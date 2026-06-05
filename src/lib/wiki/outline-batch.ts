@@ -1,0 +1,242 @@
+/**
+ * Batch runner for the outline-pass approve step. Drives many per-page
+ * `generatePage` calls with bounded concurrency (3, per ADR-0007), pipes
+ * per-page events into the OutlineState batch slot, and applies the
+ * partial-failure-continue policy from ADR-0011.
+ *
+ * The runner is fire-and-forget — callers spawn it from the /approve route
+ * and immediately return; the PlanShell polls /state to see updates. The
+ * controller's AbortSignal is the cancellation hook: aborting drops queued
+ * pages and SIGTERMs in-flight agent children via generatePage's signal.
+ */
+
+import { generatePage } from "@/lib/wiki/generate-page";
+import {
+  appendBatchStdout,
+  getAbortController,
+  getState,
+  killAllChildren,
+  patchBatchPage,
+  patchState,
+  registerChild,
+  transitionPhase,
+  type BatchPageState,
+} from "@/lib/wiki/outline-state";
+import type { AgentStatus } from "@/lib/agents";
+
+export const BATCH_CONCURRENCY = 3;
+
+type RunOnePageOptions = {
+  projectPath: string;
+  page: BatchPageState;
+  agent: AgentStatus;
+  cwd: string;
+  abortSignal: AbortSignal;
+};
+
+async function runOnePage(opts: RunOnePageOptions): Promise<void> {
+  const { projectPath, page, agent, cwd, abortSignal } = opts;
+  patchBatchPage(projectPath, page.id, {
+    status: "running",
+    startedAt: new Date().toISOString(),
+  });
+
+  try {
+    const result = await generatePage({
+      agent,
+      topic: page.topic,
+      type: page.type,
+      cwd,
+      abortSignal,
+      onChild: (child) => registerChild(projectPath, child),
+      onEvent: (event) => {
+        switch (event.kind) {
+          case "agent-stdout":
+          case "agent-stderr":
+            appendBatchStdout(projectPath, page.id, event.data);
+            break;
+          case "phase":
+            appendBatchStdout(
+              projectPath,
+              page.id,
+              `\n[phase: ${event.phase}${event.code != null ? ` code=${event.code}` : ""}]\n`,
+            );
+            break;
+          case "validation-error":
+            appendBatchStdout(
+              projectPath,
+              page.id,
+              `\n--- validation failed, attempt ${event.attempt} ---\n${event.errors.map((e) => `  ${e}`).join("\n")}\n`,
+            );
+            patchBatchPage(projectPath, page.id, {
+              attempts: event.attempt + 1,
+            });
+            break;
+          default:
+            break;
+        }
+      },
+    });
+
+    if (result.ok) {
+      patchBatchPage(projectPath, page.id, {
+        status: "done",
+        slug: result.slug,
+        path: result.path,
+        url: result.url,
+        attempts: result.attempts,
+        finishedAt: new Date().toISOString(),
+      });
+    } else if (result.phase === "cancelled") {
+      // Cancellation isn't a failure of this page — the outer cancel
+      // handler at the end of runBatch will sweep through and mark this
+      // row with a "Cancelled by user" error. Skip writing a per-page
+      // generic failure here so we don't race ahead with a noisier message.
+      patchBatchPage(projectPath, page.id, {
+        status: "failed",
+        error: "Cancelled by user",
+        attempts: result.attempts,
+        finishedAt: new Date().toISOString(),
+      });
+    } else {
+      patchBatchPage(projectPath, page.id, {
+        status: "failed",
+        error:
+          result.message ??
+          result.errors.join("; ") ??
+          `Failed in phase ${result.phase}`,
+        errors: result.errors,
+        attempts: result.attempts,
+        finishedAt: new Date().toISOString(),
+      });
+    }
+  } catch (err) {
+    patchBatchPage(projectPath, page.id, {
+      status: "failed",
+      error: err instanceof Error ? err.message : String(err),
+      finishedAt: new Date().toISOString(),
+    });
+  }
+}
+
+export type StartBatchOptions = {
+  projectPath: string;
+  agent: AgentStatus;
+  cwd: string;
+};
+
+/**
+ * Kick off the batch in the background. Caller must have already populated
+ * state.batch with queued entries and called transitionPhase("batching").
+ * Resolves when the entire batch reaches a terminal phase ("summary").
+ */
+export async function runBatch(
+  opts: StartBatchOptions,
+): Promise<void> {
+  const { projectPath, agent, cwd } = opts;
+  const controller = getAbortController(projectPath);
+  if (!controller) throw new Error("No abort controller for batch run");
+  const signal = controller.signal;
+
+  const state = getState(projectPath);
+  const queue = state.batch.filter((p) => p.status === "queued").map((p) => p.id);
+
+  let cursor = 0;
+  const inFlight: Set<Promise<void>> = new Set();
+
+  const launchNext = (): boolean => {
+    if (signal.aborted) return false;
+    if (cursor >= queue.length) return false;
+    const id = queue[cursor++];
+    const current = getState(projectPath);
+    const page = current.batch.find((p) => p.id === id);
+    if (!page) return launchNext();
+    if (page.status !== "queued") return launchNext();
+    const p = runOnePage({
+      projectPath,
+      page,
+      agent,
+      cwd,
+      abortSignal: signal,
+    }).finally(() => {
+      inFlight.delete(p);
+    });
+    inFlight.add(p);
+    return true;
+  };
+
+  // Prime the pump.
+  for (let i = 0; i < BATCH_CONCURRENCY; i++) {
+    if (!launchNext()) break;
+  }
+
+  while (inFlight.size > 0) {
+    await Promise.race(inFlight);
+    while (inFlight.size < BATCH_CONCURRENCY) {
+      if (!launchNext()) break;
+    }
+  }
+
+  // Cancellation: mark queued/running as failed-cancelled.
+  if (signal.aborted) {
+    killAllChildren(projectPath);
+    const s = getState(projectPath);
+    for (const p of s.batch) {
+      if (p.status === "queued" || p.status === "running") {
+        patchBatchPage(projectPath, p.id, {
+          status: "failed",
+          error: "Cancelled by user",
+          finishedAt: new Date().toISOString(),
+        });
+      }
+    }
+  }
+
+  // Pick a done-landing slug if any page produced an overview, else the
+  // alphabetically-first generated page. Used by the Summary "Back to wiki"
+  // CTA per ADR-0011.
+  const final = getState(projectPath);
+  const done = final.batch.filter((p) => p.status === "done");
+  const overview = done.find((p) => p.type === "overview");
+  const fallback = [...done].sort((a, b) => (a.slug ?? "").localeCompare(b.slug ?? ""))[0];
+  const landing = overview?.slug ?? fallback?.slug;
+
+  patchState(projectPath, { doneRedirectSlug: landing });
+  transitionPhase(projectPath, "summary", ["batching"]);
+}
+
+/**
+ * Re-run a single failed page in place. Used by the Summary view's
+ * "Retry just this one" button.
+ */
+export async function retryOnePage(opts: {
+  projectPath: string;
+  pageId: string;
+  agent: AgentStatus;
+  cwd: string;
+}): Promise<void> {
+  const { projectPath, pageId, agent, cwd } = opts;
+  const controller = getAbortController(projectPath);
+  if (!controller) throw new Error("No abort controller for retry");
+  const state = getState(projectPath);
+  const page = state.batch.find((p) => p.id === pageId);
+  if (!page) throw new Error(`Batch page "${pageId}" not found`);
+
+  patchBatchPage(projectPath, pageId, {
+    status: "running",
+    error: undefined,
+    errors: undefined,
+    stdout: "",
+    startedAt: new Date().toISOString(),
+    finishedAt: undefined,
+  });
+  // Phase remains "summary" — the failed-row transitions back to running
+  // visually without leaving /wiki/plan per ADR-0011.
+  await runOnePage({
+    projectPath,
+    page: { ...page, status: "running" },
+    agent,
+    cwd,
+    abortSignal: controller.signal,
+  });
+}

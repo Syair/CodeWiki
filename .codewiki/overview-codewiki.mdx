@@ -1,0 +1,91 @@
+---
+title: What is CodeWiki?
+type: overview
+generated_at_sha: "b8a7736"
+generated_at: "2026-05-25T21:27:13.000Z"
+generated_by:
+  agent_id: "claude"
+  version: "2.1.150 (Claude Code)"
+references:
+  - kind: file
+    path: VISION.md
+  - kind: file
+    path: CONTEXT.md
+  - kind: file
+    path: docs/adr/0004-pages-stored-as-mdx.md
+  - kind: file
+    path: docs/adr/0006-local-cli-agents-instead-of-sdk.md
+  - kind: file
+    path: docs/adr/0007-generation-flow.md
+  - kind: file
+    path: docs/adr/0009-multi-project-switcher.md
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: PAGE_TYPES
+  - kind: symbol
+    path: src/components/mdx/index.ts
+    symbol: MDX_COMPONENTS
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: loadRegistry
+---
+
+CodeWiki is a Notion-style wiki generator that documents a codebase by spawning a locally-installed coding agent (`claude` or `codex`) to read the code and write MDX pages into a `.codewiki/` directory at the codebase's root. One CodeWiki process can target multiple projects via a top-bar dropdown — the page you are reading is itself a CodeWiki page documenting the CodeWiki repo.
+
+## Why this exists
+
+As more code is written by AI agents, the human mental model of the codebase is what erodes first. CodeWiki tries to keep that model in sync by treating documentation the way an AI codes: read the source, propose a structure, generate prose, store it next to the code, regenerate as the code drifts.
+
+See <Citation path="VISION.md" /> for the longer pitch and <Citation path="CONTEXT.md" /> for the domain glossary.
+
+## The page model
+
+A wiki is a graph of pages. Every page has one of four types — <Citation path="src/lib/wiki/schema.ts" symbol="PAGE_TYPES" />:
+
+- **Flow** — narrative answer to "how does X happen?", typically spanning several files. The highest-value type.
+- **Overview** — what a codebase or area is and why it exists. This page is one.
+- **Module** — exports + responsibilities for one directory.
+- **Glossary** — domain terms that survive refactors.
+
+Pages live as `.mdx` files in `.codewiki/` at the repo root (locked in <Citation path="docs/adr/0004-pages-stored-as-mdx.md" />) so they version with the code. Every page declares the symbols and files it cites in its frontmatter `references` block; that list is how drift detection will eventually decide a page is stale.
+
+## How a page gets made
+
+<Mermaid chart="sequenceDiagram
+    participant User
+    participant API as /api/generate/page
+    participant Agent as claude / codex
+    participant Disk
+    User->>API: POST {agentId, topic, type}
+    API->>Agent: spawn with one-shot prompt
+    Agent-->>API: MDX in fenced block
+    API->>API: extract, validate JSX, compile
+    API->>Disk: atomic write .codewiki/slug.mdx
+    API-->>User: SSE done {url}" />
+
+For the full walkthrough, see <CrossLink page="Page generation flow" />. The decision to invoke local CLI agents (not the Anthropic SDK) is in <Citation path="docs/adr/0006-local-cli-agents-instead-of-sdk.md" />; the retry-once validation loop is in <Citation path="docs/adr/0007-generation-flow.md" />.
+
+## Locked MDX vocabulary
+
+Generated pages may only use a closed set of components — anything else fails validation and triggers one retry. The list lives at <Citation path="src/components/mdx/index.ts" symbol="MDX_COMPONENTS" />: `Citation`, `CrossLink`, `Mermaid`, `Note`, `Step`/`StepList`, `Screenshot`/`ScreenshotAnnotation`, `CodeEmbed`, `Tabs`/`Tab`.
+
+<Note type="info" title="Why a closed vocabulary">
+  Open MDX would let an agent invent components the renderer doesn't know how to draw. The allowlist makes "what does a CodeWiki page look like?" a finite design question instead of an unbounded one.
+</Note>
+
+## One process, many projects
+
+A single running CodeWiki process serves any number of registered codebases. The dropdown in the top-right swaps the active target; every server-side wiki read/write goes through <Citation path="src/lib/projects/registry.ts" symbol="loadRegistry" /> to find the current path. See <Citation path="docs/adr/0009-multi-project-switcher.md" /> for why this beat one-process-per-project.
+
+## What's already real
+
+| Capability | Status |
+| --- | --- |
+| Local agent detection (PATH walk, version probe) | shipped — see <CrossLink page="Local Agent Scanner" /> |
+| Single-page Generate pass (spawn → extract → validate → write) | shipped — see <CrossLink page="Page generation flow" /> |
+| MDX render pipeline at `/wiki/[slug]` | shipped — see <CrossLink page="Wiki Layer" /> |
+| Multi-project switcher | shipped (ADR-0009) |
+| Outline pass (multi-page proposal) | not yet |
+| Survey pass | not yet |
+| Drift detection from `references` | not yet |
+| `npx codewiki` shim | not yet (ADR-0008) |

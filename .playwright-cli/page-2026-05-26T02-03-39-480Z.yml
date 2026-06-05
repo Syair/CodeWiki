@@ -1,0 +1,360 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e2]:
+    - banner [ref=e3]:
+      - generic [ref=e4]:
+        - generic [ref=e6]: CodeWiki
+        - generic [ref=e7]: ·
+        - generic [ref=e8]: BillingApp
+      - generic [ref=e9]:
+        - img [ref=e10]
+        - textbox "Search wiki…" [ref=e13]
+        - generic [ref=e14]: ⌘K
+      - button [ref=e15]:
+        - img [ref=e16]
+    - generic [ref=e19]:
+      - complementary [ref=e20]:
+        - generic [ref=e21]:
+          - button "Flows" [ref=e22]:
+            - img [ref=e23]
+            - heading "Flows" [level=2] [ref=e25]
+          - list [ref=e26]:
+            - listitem [ref=e27]:
+              - button "Login flow" [ref=e28]:
+                - generic [ref=e30]: Login flow
+            - listitem [ref=e31]:
+              - button "Stripe checkout flow" [ref=e32]:
+                - generic [ref=e34]: Stripe checkout flow
+            - listitem [ref=e35]:
+              - button "Webhook → DB sync" [ref=e36]:
+                - generic [ref=e38]: Webhook → DB sync
+            - listitem [ref=e39]:
+              - button "Password reset flow" [ref=e40]:
+                - generic [ref=e42]: Password reset flow
+            - listitem [ref=e43]:
+              - button "Background job dispatch" [ref=e44]:
+                - generic [ref=e46]: Background job dispatch
+            - listitem [ref=e47]:
+              - button "Old auth middleware" [ref=e48]:
+                - generic [ref=e50]: Old auth middleware
+        - generic [ref=e51]:
+          - button "Overview" [ref=e52]:
+            - img [ref=e53]
+            - heading "Overview" [level=2] [ref=e55]
+          - list [ref=e56]:
+            - listitem [ref=e57]:
+              - button "What is BillingApp?" [ref=e58]:
+                - generic [ref=e60]: What is BillingApp?
+        - generic [ref=e61]:
+          - button "Modules" [ref=e62]:
+            - img [ref=e63]
+            - heading "Modules" [level=2] [ref=e65]
+          - list [ref=e66]:
+            - listitem [ref=e67]:
+              - button "src/auth/" [ref=e68]:
+                - generic [ref=e70]: src/auth/
+            - listitem [ref=e71]:
+              - button "src/billing/" [ref=e72]:
+                - generic [ref=e74]: src/billing/
+            - listitem [ref=e75]:
+              - button "src/jobs/" [ref=e76]:
+                - generic [ref=e78]: src/jobs/
+        - generic [ref=e79]:
+          - button "Glossary" [ref=e80]:
+            - img [ref=e81]
+            - heading "Glossary" [level=2] [ref=e83]
+          - list [ref=e84]:
+            - listitem [ref=e85]:
+              - button "Domain terms" [ref=e86]:
+                - generic [ref=e88]: Domain terms
+      - main [ref=e89]:
+        - article [ref=e91]:
+          - generic [ref=e92]:
+            - generic [ref=e93]: Flow
+            - generic [ref=e94]: src/billing/checkout.ts · src/lib/stripe.ts
+          - heading "Stripe checkout flow" [level=1] [ref=e95]
+          - paragraph [ref=e96]: Generated at a1b2c3d · all references fresh
+          - paragraph [ref=e97]:
+            - text: From the moment a user clicks
+            - emphasis [ref=e98]: Upgrade
+            - text: on the pricing page, we redirect them through Stripe Checkout and back. The local subscription record is created not on the redirect-back, but by the
+            - button "Webhook → DB sync" [ref=e99]:
+              - img [ref=e100]
+              - text: Webhook → DB sync
+            - text: flow that processes Stripe's signed webhook events.
+          - heading "Sequence" [level=2] [ref=e102]
+          - generic [ref=e103]: Rendering diagram…
+          - generic [ref=e104]:
+            - img [ref=e105]
+            - generic [ref=e107]:
+              - paragraph [ref=e108]: Why two redirects, not one
+              - paragraph [ref=e110]:
+                - text: The user sees
+                - code [ref=e111]: /billing/success
+                - text: the instant Stripe redirects them — but the local
+                - code [ref=e112]: Subscription
+                - text: row may not exist yet, because the webhook can arrive seconds later. The success page polls for up to 10s before showing the dashboard.
+          - heading "Subscription state machine" [level=2] [ref=e113]
+          - paragraph [ref=e114]:
+            - text: The state column on the
+            - code [ref=e115]: Subscription
+            - text: row, driven entirely by Stripe webhooks after the initial checkout.
+          - generic [ref=e116]: Rendering diagram…
+          - heading "How the user experiences it" [level=2] [ref=e117]
+          - paragraph [ref=e118]: Three screens, two of them on Stripe's domain. Screenshots are annotated so the relevant UI element is unambiguous.
+          - list [ref=e119]:
+            - listitem [ref=e120]:
+              - generic [ref=e122]: "1"
+              - generic [ref=e124]:
+                - heading "User picks a plan" [level=3] [ref=e125]
+                - generic [ref=e126]:
+                  - paragraph [ref=e127]:
+                    - text: The pricing page renders three plans. Clicking
+                    - strong [ref=e128]: Upgrade
+                    - text: on the Pro card posts to
+                    - button "src/app/api/billing/checkout/ route.ts POST" [ref=e129]:
+                      - img [ref=e130]
+                      - generic [ref=e135]: src/app/api/billing/checkout/
+                      - generic [ref=e136]: route.ts
+                      - img [ref=e137]
+                      - generic [ref=e140]: POST
+                    - text: ", which calls"
+                    - button "src/billing/ checkout.ts startCheckout" [ref=e141]:
+                      - img [ref=e142]
+                      - generic [ref=e147]: src/billing/
+                      - generic [ref=e148]: checkout.ts
+                      - img [ref=e149]
+                      - generic [ref=e152]: startCheckout
+                    - text: .
+                  - figure "The pricing page in production" [ref=e153]:
+                    - generic [ref=e154]:
+                      - img "BillingApp pricing page" [ref=e155]
+                      - button "Clicking 'Upgrade' fires POST /api/billing/checkout with the plan id." [ref=e158] [cursor=pointer]: "1"
+                      - button "The 'POPULAR' badge is configured per-plan in src/billing/plans.ts." [ref=e159] [cursor=pointer]: "2"
+                    - generic [ref=e160]: The pricing page in production
+            - listitem [ref=e161]:
+              - generic [ref=e163]: "2"
+              - generic [ref=e165]:
+                - heading "Stripe Checkout collects payment" [level=3] [ref=e166]
+                - generic [ref=e167]:
+                  - paragraph [ref=e168]:
+                    - text: The API returns a session URL and the browser is 303-redirected to
+                    - code [ref=e169]: checkout.stripe.com
+                    - text: . From here, the user is on Stripe's domain — we have no visibility into what they do.
+                  - figure "Stripe-hosted checkout — outside our app entirely" [ref=e170]:
+                    - generic [ref=e171]:
+                      - img "Stripe Checkout page" [ref=e172]
+                      - button "Line items are pre-populated from the Stripe Price we created with the session." [ref=e175] [cursor=pointer]: "1"
+                      - button "On submit, Stripe handles 3D Secure and any retries. We never see the card." [ref=e178] [cursor=pointer]: "2"
+                    - generic [ref=e179]: Stripe-hosted checkout — outside our app entirely
+            - listitem [ref=e180]:
+              - generic [ref=e182]: "3"
+              - generic [ref=e184]:
+                - heading "Success page polls for the subscription row" [level=3] [ref=e185]
+                - generic [ref=e186]:
+                  - paragraph [ref=e187]:
+                    - text: Stripe redirects to
+                    - code [ref=e188]: /billing/success?session_id=…
+                    - text: . The page calls
+                    - button "src/billing/ subscriptions.ts findBySessionId" [ref=e189]:
+                      - img [ref=e190]
+                      - generic [ref=e195]: src/billing/
+                      - generic [ref=e196]: subscriptions.ts
+                      - img [ref=e197]
+                      - generic [ref=e200]: findBySessionId
+                    - text: and polls for up to 10s. The row appears once the webhook lands.
+                  - figure "The success page — but the DB row may still be pending" [ref=e201]:
+                    - generic [ref=e202]:
+                      - img "BillingApp success page" [ref=e203]
+                      - button "The check icon shows as soon as we get here — even before the webhook has created the row." [ref=e204] [cursor=pointer]: "!"
+                    - generic [ref=e205]: The success page — but the DB row may still be pending
+          - heading "Key code" [level=2] [ref=e206]
+          - paragraph [ref=e207]:
+            - text: The entry point is
+            - button "src/billing/ checkout.ts startCheckout" [ref=e208]:
+              - img [ref=e209]
+              - generic [ref=e214]: src/billing/
+              - generic [ref=e215]: checkout.ts
+              - img [ref=e216]
+              - generic [ref=e219]: startCheckout
+            - text: . Everything else is glue.
+          - generic [ref=e220]:
+            - generic [ref=e221]:
+              - img [ref=e222]
+              - generic [ref=e227]: src/billing/checkout.ts
+              - generic [ref=e228]: ·
+              - generic [ref=e229]: startCheckout
+              - generic [ref=e230]: typescript
+            - generic [ref=e231]:
+              - generic [ref=e232]:
+                - generic [ref=e233]: "1"
+                - code [ref=e234]: export async function startCheckout(
+              - generic [ref=e235]:
+                - generic [ref=e236]: "2"
+                - code [ref=e237]: "userId: string,"
+              - generic [ref=e238]:
+                - generic [ref=e239]: "3"
+                - code [ref=e240]: "planId: string,"
+              - generic [ref=e241]:
+                - generic [ref=e242]: "4"
+                - code [ref=e243]: "): Promise<{ url: string }> {"
+              - generic [ref=e244]:
+                - generic [ref=e245]: "5"
+                - code [ref=e246]: const plan = await getPlanById(planId);
+              - generic [ref=e247]:
+                - generic [ref=e248]: "6"
+                - code [ref=e249]: if (!plan) throw new Error("Unknown plan");
+              - generic [ref=e250]:
+                - generic [ref=e251]: "7"
+                - code [ref=e252]
+              - generic [ref=e253]:
+                - generic [ref=e254]: "8"
+                - code [ref=e255]: "const session = await stripe.checkout.sessions.create({"
+              - generic [ref=e256]:
+                - generic [ref=e257]: "9"
+                - code [ref=e258]: "mode: \"subscription\","
+              - generic [ref=e259]:
+                - generic [ref=e260]: "10"
+                - code [ref=e261]: "customer: await ensureStripeCustomer(userId),"
+              - generic [ref=e262]:
+                - generic [ref=e263]: "11"
+                - code [ref=e264]: "line_items: [{ price: plan.stripePriceId, quantity: 1 }],"
+              - generic [ref=e265]:
+                - generic [ref=e266]: "12"
+                - code [ref=e267]: "success_url: `${APP_URL}/billing/success?session_id={CHECKOUT_SESSION_ID}`,"
+              - generic [ref=e268]:
+                - generic [ref=e269]: "13"
+                - code [ref=e270]: "cancel_url: `${APP_URL}/pricing`,"
+              - generic [ref=e271]:
+                - generic [ref=e272]: "14"
+                - code [ref=e273]: "});"
+              - generic [ref=e274]:
+                - generic [ref=e275]: "15"
+                - code [ref=e276]
+              - generic [ref=e277]:
+                - generic [ref=e278]: "16"
+                - code [ref=e279]: "return { url: session.url! };"
+              - generic [ref=e280]:
+                - generic [ref=e281]: "17"
+                - code [ref=e282]: "}"
+          - generic [ref=e283]:
+            - generic [ref=e284]:
+              - button "Before refactor" [ref=e285]
+              - button "After refactor" [ref=e286]
+            - generic [ref=e288]:
+              - generic [ref=e289]:
+                - img [ref=e290]
+                - generic [ref=e295]: src/billing/checkout.ts
+                - generic [ref=e296]: ·
+                - generic [ref=e297]: startCheckout
+                - generic [ref=e298]: typescript
+              - generic [ref=e299]:
+                - generic [ref=e300]:
+                  - generic [ref=e301]: "1"
+                  - code [ref=e302]: // Old version — created the Subscription row immediately
+                - generic [ref=e303]:
+                  - generic [ref=e304]: "2"
+                  - code [ref=e305]: "const session = await stripe.checkout.sessions.create({ ... });"
+                - generic [ref=e306]:
+                  - generic [ref=e307]: "3"
+                  - code [ref=e308]: "await db.subscription.create({"
+                - generic [ref=e309]:
+                  - generic [ref=e310]: "4"
+                  - code [ref=e311]: userId,
+                - generic [ref=e312]:
+                  - generic [ref=e313]: "5"
+                  - code [ref=e314]: "status: \"incomplete\","
+                - generic [ref=e315]:
+                  - generic [ref=e316]: "6"
+                  - code [ref=e317]: "stripeSessionId: session.id,"
+                - generic [ref=e318]:
+                  - generic [ref=e319]: "7"
+                  - code [ref=e320]: "});"
+                - generic [ref=e321]:
+                  - generic [ref=e322]: "8"
+                  - code [ref=e323]: "return { url: session.url! };"
+          - generic [ref=e324]:
+            - img [ref=e325]
+            - generic [ref=e327]:
+              - paragraph [ref=e328]: Webhook is the source of truth
+              - paragraph [ref=e330]:
+                - text: We deliberately do not write to the database before the webhook. Earlier versions did, and it led to orphan
+                - code [ref=e331]: incomplete
+                - text: rows when users abandoned checkout. See
+                - button "Webhook → DB sync" [ref=e332]:
+                  - img [ref=e333]
+                  - text: Webhook → DB sync
+                - text: for the actual write path.
+          - heading "What if the webhook never arrives?" [level=2] [ref=e335]
+          - generic [ref=e336]: Rendering diagram…
+          - generic [ref=e337]:
+            - img [ref=e338]
+            - generic [ref=e340]:
+              - paragraph [ref=e341]: Reconciliation worker
+              - paragraph [ref=e343]:
+                - text: The background job that catches lost webhooks lives in
+                - button "src/jobs/handlers/ stripeReconcile.ts run" [ref=e344]:
+                  - img [ref=e345]
+                  - generic [ref=e350]: src/jobs/handlers/
+                  - generic [ref=e351]: stripeReconcile.ts
+                  - img [ref=e352]
+                  - generic [ref=e355]: run
+                - text: . It runs every 5 minutes and lists Stripe sessions with no local row.
+          - heading "Related" [level=2] [ref=e356]
+          - generic [ref=e357]:
+            - button "Webhook → DB sync" [ref=e358]:
+              - img [ref=e359]
+              - text: Webhook → DB sync
+            - button "Background job dispatch" [ref=e361]:
+              - img [ref=e362]
+              - text: Background job dispatch
+            - button "src/billing/" [ref=e364]:
+              - img [ref=e365]
+              - text: src/billing/
+            - button "Domain terms" [ref=e367]:
+              - img [ref=e368]
+              - text: Domain terms
+          - generic [ref=e370]:
+            - paragraph [ref=e371]: Components used on this page (MDX)
+            - list [ref=e372]:
+              - listitem [ref=e373]: <Citation>
+              - listitem [ref=e374]: <CrossLink>
+              - listitem [ref=e375]: <Mermaid> (sequence)
+              - listitem [ref=e376]: <Mermaid> (state)
+              - listitem [ref=e377]: <Mermaid> (flowchart)
+              - listitem [ref=e378]: <StepList>/<Step>
+              - listitem [ref=e379]: <Screenshot> w/ annotations
+              - listitem [ref=e380]: <CodeEmbed> w/ highlight
+              - listitem [ref=e381]: <Note> (info/warning/tip)
+              - listitem [ref=e382]: <Tabs>
+        - complementary [ref=e383]:
+          - generic [ref=e384]:
+            - paragraph [ref=e385]:
+              - img [ref=e386]
+              - text: On this page
+            - list [ref=e387]:
+              - listitem [ref=e388]:
+                - button "Sequence" [ref=e389]
+              - listitem [ref=e390]:
+                - button "Subscription state machine" [ref=e391]
+              - listitem [ref=e392]:
+                - button "How the user experiences it" [ref=e393]
+              - listitem [ref=e394]:
+                - button "Key code" [ref=e395]
+              - listitem [ref=e396]:
+                - button "What if the webhook never arrives?" [ref=e397]
+              - listitem [ref=e398]:
+                - button "Related" [ref=e399]
+            - generic [ref=e400]:
+              - paragraph [ref=e401]: Page info
+              - generic [ref=e402]:
+                - generic [ref=e403]:
+                  - term [ref=e404]: Type
+                  - definition [ref=e405]: flow
+                - generic [ref=e406]:
+                  - term [ref=e407]: Generated
+                  - definition [ref=e408]: a1b2c3d
+                - generic [ref=e409]:
+                  - term [ref=e410]: State
+                  - definition [ref=e411]: fresh
+  - button "Open Next.js Dev Tools" [ref=e417] [cursor=pointer]:
+    - img [ref=e418]

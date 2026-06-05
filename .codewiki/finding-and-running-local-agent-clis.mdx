@@ -1,0 +1,168 @@
+---
+title: Finding and running local agent CLIs
+type: flow
+generated_at_sha: "b8a7736"
+generated_at: "2026-05-26T00:24:55.586Z"
+generated_by:
+  agent_id: "claude"
+  version: "2.1.150 (Claude Code)"
+references:
+  - kind: symbol
+    path: src/lib/agents/catalog.ts
+    symbol: AGENTS
+  - kind: symbol
+    path: src/lib/agents/catalog.ts
+    symbol: Agent
+  - kind: symbol
+    path: src/lib/agents/detect.ts
+    symbol: detect
+  - kind: symbol
+    path: src/lib/agents/detect.ts
+    symbol: findOnPath
+  - kind: symbol
+    path: src/lib/agents/detect.ts
+    symbol: getPathExtensions
+  - kind: symbol
+    path: src/lib/agents/detect.ts
+    symbol: probeVersion
+  - kind: symbol
+    path: src/lib/agents/detect.ts
+    symbol: AgentStatus
+  - kind: symbol
+    path: src/lib/agents/invoke.ts
+    symbol: invokeAgent
+  - kind: symbol
+    path: src/lib/agents/index.ts
+    symbol: detectAgents
+  - kind: symbol
+    path: src/lib/agents/index.ts
+    symbol: rescan
+  - kind: symbol
+    path: src/app/api/chat/route.ts
+    symbol: POST
+  - kind: lines
+    path: package.json
+    lines: [11, 36]
+  - kind: file
+    path: docs/adr/0006-local-cli-agents-instead-of-sdk.md
+---
+
+CodeWiki does not link an LLM SDK. Generation is delegated to whatever coding-agent CLI the user already has on `PATH` — currently `claude` or `codex`. This page walks the three modules under `src/lib/agents/` that find those binaries and spawn them: a tiny **catalog** of known agents, a **detector** that scans `PATH`, and an **invoker** that drives the child process. The rationale for the whole approach lives in [ADR-0006](docs/adr/0006-local-cli-agents-instead-of-sdk.md); this page is about how it is wired.
+
+## Sequence
+
+<Mermaid chart={`sequenceDiagram
+  participant UI as Browser
+  participant Route as POST /api/chat
+  participant Idx as agents/index
+  participant Det as agents/detect
+  participant Inv as agents/invoke
+  participant CLI as claude | codex
+  UI->>Route: { agentId, prompt, cwd }
+  Route->>Idx: detectAgents()
+  Idx->>Det: detect() (first call only)
+  Det->>Det: walk PATH × PATHEXT
+  Det->>CLI: spawnSync(binary, --version)
+  CLI-->>Det: stdout (version)
+  Det-->>Idx: AgentStatus[]
+  Idx-->>Route: cached AgentStatus[]
+  Route->>Inv: invokeAgent(agent, prompt, { cwd })
+  Inv->>CLI: spawn(path, buildArgs(prompt), shell:false)
+  CLI-->>Route: stdout / stderr chunks
+  Route-->>UI: SSE stdout / stderr / exit
+  UI--xRoute: client abort
+  Route->>CLI: SIGTERM`} />
+
+## The two-entry catalog
+
+`src/lib/agents/catalog.ts` is the one place that has to change when a new CLI is added. Each entry is a literal describing the binary name, the argv tail for a version probe, and a `buildArgs(prompt)` function that returns the argv tail for a one-shot, non-interactive run.
+
+<CodeEmbed path="src/lib/agents/catalog.ts" symbol="AGENTS">{`export const AGENTS: readonly Agent[] = [
+  {
+    id: "claude",
+    name: "Claude Code",
+    binary: "claude",
+    versionArgs: ["--version"],
+    buildArgs: (prompt) => ["-p", prompt],
+  },
+  {
+    id: "codex",
+    name: "Codex",
+    binary: "codex",
+    versionArgs: ["--version"],
+    buildArgs: (prompt) => ["exec", prompt],
+  },
+] as const;`}</CodeEmbed>
+
+The two flags are not interchangeable — `claude` takes `-p <prompt>` (print mode), while `codex` takes `exec <prompt>` (a subcommand). Hiding this difference behind `buildArgs` is what lets the rest of the app treat agents uniformly. `buildArgs` is a *function*, not a template string, because the prompt is always handed to `spawn` as a discrete argv element — see <Citation path="src/lib/agents/catalog.ts" symbol="Agent" /> and the shell-quoting note below.
+
+## Detection: walking PATH, optionally with PATHEXT
+
+<Citation path="src/lib/agents/detect.ts" symbol="detect" /> iterates the catalog and, for each entry, calls <Citation path="src/lib/agents/detect.ts" symbol="findOnPath" />:
+
+<CodeEmbed path="src/lib/agents/detect.ts" symbol="findOnPath">{`function findOnPath(binary: string): string | null {
+  const dirs = getPathDirs();
+  const exts = getPathExtensions();
+  for (const dir of dirs) {
+    for (const ext of exts) {
+      const candidate = join(dir, binary + ext);
+      if (isExecutableFile(candidate)) return candidate;
+    }
+  }
+  return null;
+}`}</CodeEmbed>
+
+On POSIX systems <Citation path="src/lib/agents/detect.ts" symbol="getPathExtensions" /> returns a single empty string, so the inner loop collapses to one candidate per directory and the check is "file exists and has the executable bit set."
+
+On Windows the function expands `PATHEXT` (defaulting to `.COM;.EXE;.BAT;.CMD`) and *prepends an empty entry*. The empty entry matters: it allows matching a binary whose name already includes the extension (`claude.exe`), which happens when `PATH` is hand-crafted with explicit extensions. On Windows the executable-bit check is skipped — Windows derives executability from the file extension, not from POSIX permission bits.
+
+<Note type="info" title="Why no shell glob">
+`findOnPath` never asks a shell to do PATH resolution. Doing it in TypeScript means the same code answers identically on every platform, and a malformed `PATH` entry can't introduce shell behavior (see also `shell: false` below).
+</Note>
+
+### Version probing
+
+Once a binary is located, <Citation path="src/lib/agents/detect.ts" symbol="probeVersion" /> runs it with `versionArgs` under `spawnSync` with a 3-second timeout. The probe is best-effort:
+
+<CodeEmbed path="src/lib/agents/detect.ts" symbol="probeVersion">{`const result = spawnSync(binaryPath, [...versionArgs], {
+  timeout: VERSION_PROBE_TIMEOUT_MS,
+  // shell: false (the default) — versionArgs are passed as discrete argv
+  // elements so a malformed PATH entry can't inject shell behavior.
+  encoding: "utf8",
+  stdio: ["ignore", "pipe", "pipe"],
+});`}</CodeEmbed>
+
+A failed probe (timeout, non-zero exit, spawn error, empty output) returns `null` but does **not** disqualify the agent — `available` stays `true` as long as the binary was found. The first non-empty line of combined stdout/stderr becomes the displayed version string.
+
+### The detection cache
+
+<Citation path="src/lib/agents/index.ts" symbol="detectAgents" /> memoizes the scan result. Repeated calls return the same array without re-walking `PATH`. Users who install a CLI *after* CodeWiki starts can invalidate the cache through <Citation path="src/lib/agents/index.ts" symbol="rescan" />, which the agents API surfaces as `GET /api/agents?rescan=1`.
+
+## Invocation
+
+<Citation path="src/lib/agents/invoke.ts" symbol="invokeAgent" /> is a thin wrapper over `child_process.spawn`. It returns the live `ChildProcess` — the caller (currently `POST /api/chat`) wires its own listeners onto stdout, stderr, `error`, and `close`.
+
+<CodeEmbed path="src/lib/agents/invoke.ts" symbol="invokeAgent">{`const args = agent.buildArgs(prompt);
+return spawn(agent.path, args, {
+  cwd: options.cwd ?? process.cwd(),
+  shell: false,
+  stdio: ["ignore", "pipe", "pipe"],
+});`}</CodeEmbed>
+
+Three deliberate choices in those four lines:
+
+<StepList>
+  <Step number={1} title="shell: false">
+    Without this, Node would re-stringify the argv and hand it to `/bin/sh -c` (or `cmd.exe /c`), which would then re-tokenize. Any quote, backtick, dollar sign, or newline inside the prompt would be interpreted by the shell. With `shell: false`, the prompt travels as a single C-level argv element — `execve` does not parse it.
+  </Step>
+  <Step number={2} title="stdio: ['ignore', 'pipe', 'pipe']">
+    Stdin is closed (`'ignore'`), which signals the CLI that it is running non-interactively — it should produce its output and exit rather than wait for a TTY prompt. Stdout and stderr are piped back to the parent so the route handler can stream them.
+  </Step>
+  <Step number={3} title="cwd defaults to process.cwd()">
+    A coding-agent CLI reads the local filesystem from its working directory, so the caller's `cwd` is what determines which codebase the agent sees. The chat route forwards a `cwd` from the request body when present.
+  </Step>
+</StepList>
+
+### Why the prompt is a discrete argv element
+
+The catalog's `buildArgs(prompt)` always returns `[flag, prompt]` as two array entries — never `["${flag} ${prompt}"]` or anything string-interpolated. Combined with `shell: false`, that means the prompt is delivered to the child process **byte-for-byte** as a single argument, with no quoting layer to escape. A prompt like:

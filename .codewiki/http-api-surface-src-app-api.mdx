@@ -1,0 +1,162 @@
+---
+title: HTTP API Surface (src/app/api)
+type: module
+generated_at_sha: "b8a7736"
+generated_at: "2026-05-26T01:48:54.940Z"
+generated_by:
+  agent_id: "claude"
+  version: "2.1.150 (Claude Code)"
+references:
+  - kind: file
+    path: src/app/api/outline/start/route.ts
+  - kind: file
+    path: src/app/api/outline/state/route.ts
+  - kind: file
+    path: src/app/api/outline/edit/route.ts
+  - kind: file
+    path: src/app/api/outline/re-propose/route.ts
+  - kind: file
+    path: src/app/api/outline/approve/route.ts
+  - kind: file
+    path: src/app/api/outline/retry/route.ts
+  - kind: file
+    path: src/app/api/outline/cancel/route.ts
+  - kind: file
+    path: src/app/api/generate/page/route.ts
+  - kind: file
+    path: src/app/api/agents/route.ts
+  - kind: file
+    path: src/app/api/projects/route.ts
+  - kind: file
+    path: src/app/api/projects/current/route.ts
+  - kind: file
+    path: src/app/api/source/route.ts
+  - kind: file
+    path: src/app/api/chat/route.ts
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: OutlinePhase
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: OutlineState
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: BatchPageState
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: getState
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: isTerminal
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: killAllChildren
+  - kind: symbol
+    path: src/lib/wiki/generate-page.ts
+    symbol: GenEvent
+  - kind: symbol
+    path: src/lib/wiki/outline-run.ts
+    symbol: runOutlinePipeline
+  - kind: symbol
+    path: src/lib/wiki/outline-batch.ts
+    symbol: runBatch
+  - kind: symbol
+    path: src/lib/wiki/outline-batch.ts
+    symbol: retryOnePage
+  - kind: symbol
+    path: src/lib/agents.ts
+    symbol: detectAgents
+  - kind: symbol
+    path: src/lib/agents.ts
+    symbol: invokeAgent
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: addProject
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: setCurrentProject
+  - kind: symbol
+    path: src/lib/wiki/target.ts
+    symbol: getTargetCwd
+---
+
+The HTTP surface under `src/app/api/` is the seam between the React UI in `/wiki/plan` and the background agent pipelines that own the on-disk wiki. Every route runs on the Node runtime (`runtime = "nodejs"`), is marked `dynamic = "force-dynamic"`, and resolves the target codebase via `getTargetCwd()` unless the caller passes an explicit `cwd`.
+
+There are four functional groupings:
+
+1. **Outline namespace** — orchestrates the two-agent survey + outline pipeline and the bounded-concurrency batch runner. State lives in-memory keyed by project path.
+2. **Per-page generate** — Server-Sent Events stream for a single `generatePage` invocation.
+3. **Project / agent metadata** — registry CRUD and CLI agent discovery.
+4. **Source + chat** — the in-app code reader and one orphaned generic-agent SSE.
+
+## Outline namespace
+
+All seven outline routes mutate the shared `OutlineState` map (see <Citation path="src/lib/wiki/outline-state.ts" symbol="OutlineState" />) and are guarded by the phase machine in <Citation path="src/lib/wiki/outline-state.ts" symbol="OutlinePhase" />:
+
+<Mermaid chart={`stateDiagram-v2
+  [*] --> idle
+  idle --> surveying : POST /start
+  surveying --> outlining : pipeline
+  outlining --> review : pipeline
+  review --> outlining : POST /re-propose
+  review --> batching : POST /approve
+  batching --> summary : runBatch finishes
+  batching --> summary : POST /cancel
+  surveying --> error : POST /cancel
+  outlining --> error : POST /cancel
+  review --> idle : POST /cancel
+  summary --> batching : POST /retry (per page)
+  error --> outlining : POST /re-propose`} />
+
+Every response body is the post-mutation `OutlineState` snapshot returned by `getState(cwd)` — clients (`PlanShell`) drive the UI by polling `/api/outline/state` every ~1s.
+
+### POST /api/outline/start
+
+Body: `{ agentId: string; cwd?: string }`.
+
+Validates the agent via `detectAgents()`, refuses with `409` if `!isTerminal(current.phase)`, then `resetState(cwd)`, creates a fresh `AbortController`, pre-transitions to `"surveying"` so the next poll already shows the new phase, snapshots the existing on-disk pages via `listPagesWithFrontmatter(cwd)`, and fires `runOutlinePipeline(...)` fire-and-forget. Returns the state snapshot immediately.
+
+Side effects: resets the in-memory state for `cwd`; spawns the Survey + Outline child processes (tracked in the per-project `CHILDREN` set so cancel can kill them). No disk writes here — drafts are only proposals.
+
+<Note type="info" title="409 semantics">A 409 means "another run is in flight for this project — call `/cancel` first." 400 is reserved for malformed bodies; 404 for unknown agentId.</Note>
+
+### GET /api/outline/state
+
+Query: `?cwd=<optional override>`. Pure read; returns `getState(cwd)` verbatim. The PlanShell polls this on a ~1s timer while phase is non-terminal.
+
+### POST /api/outline/edit
+
+Body is one of four discriminated-union variants validated by zod: `rename`, `delete`, `update`, or `add`. Only valid while `phase === "review"` (else 409). Mutates `state.draftPages` in place via `patchDraftPage` / `removeDraftPage` / `addDraftPage`. `add` synthesises a `DraftPage` with `origin: "user"` so the UI can render the badge.
+
+### POST /api/outline/re-propose
+
+Body: `{ agentId: string }`. Valid from `"review"` or `"error"`, and only if `state.surveyMarkdown` exists. Wipes the prior draft but **keeps the survey markdown and existingPages**, then re-runs only the Outline agent (`outlineOnly: true`). This is the cheap re-roll path documented in ADR-0011 — surveys are expensive, outlines are not.
+
+### POST /api/outline/approve
+
+Body: `{ agentId: string; pageIds: string[] }`. Only valid from `"review"`. Seeds `state.batch` by mapping the matching `DraftPage` ids to `BatchPageState` rows in `"queued"` status, then fires `runBatch(...)` (bounded-concurrency runner from <Citation path="src/lib/wiki/outline-batch.ts" symbol="runBatch" />). Disk writes happen later inside `runBatch` as each page completes.
+
+### POST /api/outline/retry
+
+Body: `{ agentId: string; pageId: string }`. Valid from `"summary"` or `"batching"`. The target `BatchPageState` must be in `"failed"`. Spawns `retryOnePage(...)` fire-and-forget; the row's status flips to `"running"` and the existing UI re-renders without a navigation per ADR-0011.
+
+### POST /api/outline/cancel
+
+No body. Behaviour fans out on the current phase:
+
+| From phase | Action |
+|---|---|
+| `surveying` / `outlining` | `controller.abort()`, `killAllChildren(cwd)`, `setError(cwd, "Cancelled")` |
+| `review` | `resetState(cwd)` — drops the draft (no work in flight) |
+| `batching` | `controller.abort()`, `killAllChildren(cwd)`, mark queued/running rows as `failed`, force-transition to `"summary"` |
+| `summary` / `error` / `idle` | no-op |
+
+This is the only route that touches `killAllChildren` directly — see <Citation path="src/lib/wiki/outline-state.ts" symbol="killAllChildren" />.
+
+## POST /api/generate/page
+
+Body: `{ agentId, topic?, type?, cwd?, overwriteSlug? }`. Returns `text/event-stream` instead of JSON.
+
+If `overwriteSlug` is provided, the route loads the existing page via `readPage`, parses its frontmatter, and falls back to the stored `title` and `type` when the request omits them — that's how regen-in-place from the wiki UI works without re-typing the topic.
+
+The response body is an SSE stream of `GenEvent` (see <Citation path="src/lib/wiki/generate-page.ts" symbol="GenEvent" />):

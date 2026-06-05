@@ -1,0 +1,107 @@
+---
+title: Page generation flow
+type: flow
+generated_at_sha: "b8a7736"
+generated_at: "2026-05-25T21:27:13.000Z"
+generated_by:
+  agent_id: "claude"
+  version: "2.1.150 (Claude Code)"
+references:
+  - kind: symbol
+    path: src/app/api/generate/page/route.ts
+    symbol: POST
+  - kind: symbol
+    path: src/lib/wiki/prompts.ts
+    symbol: buildPagePrompt
+  - kind: symbol
+    path: src/lib/agents/invoke.ts
+    symbol: invokeAgent
+  - kind: symbol
+    path: src/lib/wiki/extract.ts
+    symbol: extractMdx
+  - kind: symbol
+    path: src/lib/wiki/validate.ts
+    symbol: validateComponents
+  - kind: symbol
+    path: src/lib/wiki/render.tsx
+    symbol: compilePage
+  - kind: symbol
+    path: src/lib/wiki/write.ts
+    symbol: resolveSlug
+  - kind: symbol
+    path: src/lib/wiki/write.ts
+    symbol: writePage
+  - kind: symbol
+    path: src/lib/wiki/target.ts
+    symbol: getTargetCwd
+  - kind: file
+    path: docs/adr/0007-generation-flow.md
+---
+
+One CodeWiki page is built by spawning a locally-installed coding agent (`claude` or `codex`) with a single agent-neutral prompt, then extracting and validating its MDX response, then atomically writing the file into `.codewiki/`. The whole flow is one POST to `/api/generate/page` and streams progress back as Server-Sent Events.
+
+## Sequence
+
+<Mermaid chart="sequenceDiagram
+    participant Client
+    participant Route as POST /api/generate/page
+    participant Registry as registry+target
+    participant Agent as claude or codex
+    participant Disk as .codewiki/
+
+    Client->>Route: { agentId, topic, type? }
+    Route->>Registry: getTargetCwd()
+    Route->>Route: buildPagePrompt(...)
+    Route-->>Client: SSE phase: spawning
+    Route->>Agent: invokeAgent(agent, prompt, {cwd})
+    Agent-->>Route: stdout (streamed to client)
+    Route-->>Client: SSE phase: agent-exited
+    Route->>Route: extractMdx(stdout)
+    Route->>Route: validateComponents + compilePage
+    alt validation failed
+        Route-->>Client: validation-error
+        Route->>Agent: retry with errors appended
+        Agent-->>Route: stdout
+        Route->>Route: validate again
+    end
+    Route->>Disk: writePage(slug, source)
+    Route-->>Client: SSE done { url }" />
+
+## Step by step
+
+<StepList>
+  <Step number={1} title="Resolve the target codebase">
+    The route handler — <Citation path="src/app/api/generate/page/route.ts" symbol="POST" /> — calls <Citation path="src/lib/wiki/target.ts" symbol="getTargetCwd" /> to pick the codebase being documented. That reads the current project from the multi-project registry; the `.codewiki/` directory is rooted there.
+  </Step>
+  <Step number={2} title="Build the agent-neutral prompt">
+    <Citation path="src/lib/wiki/prompts.ts" symbol="buildPagePrompt" /> assembles the instructions, the locked component allowlist, the required frontmatter shape, and stamps in `generated_at_sha`, `generated_at`, the agent id and version. The prompt string is identical across agents per <Citation path="docs/adr/0007-generation-flow.md" />.
+  </Step>
+  <Step number={3} title="Spawn the agent">
+    <Citation path="src/lib/agents/invoke.ts" symbol="invokeAgent" /> spawns the CLI with `shell: false` and the prompt as a discrete argv element — quotes and metacharacters in the prompt can't be re-parsed by a shell. Stdout streams back to the client via SSE as it arrives.
+  </Step>
+  <Step number={4} title="Extract the MDX block">
+    <Citation path="src/lib/wiki/extract.ts" symbol="extractMdx" /> peels the agent's response down to a single MDX document. It prefers a labeled ` ```mdx ` fence, falls back to a single unlabeled fence, then to a multi-fence "largest-with-frontmatter" heuristic, then to raw output beginning with `---`.
+  </Step>
+  <Step number={5} title="Validate components and frontmatter">
+    <Citation path="src/lib/wiki/validate.ts" symbol="validateComponents" /> scans the body for PascalCase JSX tags and rejects anything outside the allowlist. <Citation path="src/lib/wiki/render.tsx" symbol="compilePage" /> then compiles the MDX and parses the frontmatter through a Zod schema — `title`, `type`, `generated_at_sha`, and a fully-typed `references` discriminated union.
+  </Step>
+  <Step number={6} title="Retry once on failure">
+    If either validation step fails, the route re-invokes the agent with the same prompt plus an appended list of the specific errors. One retry only — ADR-0007 trades determinism for cost.
+  </Step>
+  <Step number={7} title="Atomic write">
+    <Citation path="src/lib/wiki/write.ts" symbol="resolveSlug" /> picks a non-colliding kebab-case slug from the validated `title`. <Citation path="src/lib/wiki/write.ts" symbol="writePage" /> writes to `<slug>.mdx.tmp`, then renames into place — a reader that races the write either sees the previous version or the new one, never a partial file.
+  </Step>
+  <Step number={8} title="Stream done">
+    The route emits an SSE `done` event with `{ slug, path, attempts, url }`. The client navigates to the wiki page; the SSE stream closes.
+  </Step>
+</StepList>
+
+<Note type="warning" title="The retry budget is one attempt">
+  If the agent's first response and its corrected retry both fail validation, the route returns an `error` event with the preserved source so the client can surface the agent's last attempt without writing it to disk. Going to two retries doubles cost in the failure mode CodeWiki cares least about — an agent that consistently misbehaves should be diagnosed, not papered over.
+</Note>
+
+## Where this fits
+
+- The agent layer that gets spawned: <CrossLink page="Local Agent Scanner" />
+- The persistence and validation primitives used here: <CrossLink page="Wiki Layer" />
+- High-level context: <CrossLink page="What is CodeWiki?" />

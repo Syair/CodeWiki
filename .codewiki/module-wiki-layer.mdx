@@ -1,0 +1,118 @@
+---
+title: Wiki Layer
+type: module
+generated_at_sha: "b8a7736"
+generated_at: "2026-05-25T21:27:13.000Z"
+generated_by:
+  agent_id: "claude"
+  version: "2.1.150 (Claude Code)"
+references:
+  - kind: file
+    path: src/lib/wiki/read.ts
+  - kind: file
+    path: src/lib/wiki/write.ts
+  - kind: file
+    path: src/lib/wiki/render.tsx
+  - kind: file
+    path: src/lib/wiki/schema.ts
+  - kind: file
+    path: src/lib/wiki/extract.ts
+  - kind: file
+    path: src/lib/wiki/validate.ts
+  - kind: file
+    path: src/lib/wiki/prompts.ts
+  - kind: file
+    path: src/lib/wiki/target.ts
+  - kind: symbol
+    path: src/lib/wiki/read.ts
+    symbol: WIKI_DIR
+  - kind: symbol
+    path: src/lib/wiki/read.ts
+    symbol: listSlugs
+  - kind: symbol
+    path: src/lib/wiki/read.ts
+    symbol: readPage
+  - kind: symbol
+    path: src/lib/wiki/read.ts
+    symbol: isValidSlug
+  - kind: symbol
+    path: src/lib/wiki/write.ts
+    symbol: slugify
+  - kind: symbol
+    path: src/lib/wiki/write.ts
+    symbol: resolveSlug
+  - kind: symbol
+    path: src/lib/wiki/write.ts
+    symbol: writePage
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: FrontmatterSchema
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: ReferenceSchema
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: ALLOWED_JSX_TAGS
+  - kind: symbol
+    path: src/lib/wiki/render.tsx
+    symbol: compilePage
+  - kind: symbol
+    path: src/lib/wiki/extract.ts
+    symbol: extractMdx
+  - kind: symbol
+    path: src/lib/wiki/validate.ts
+    symbol: validateComponents
+  - kind: symbol
+    path: src/lib/wiki/prompts.ts
+    symbol: buildPagePrompt
+  - kind: symbol
+    path: src/lib/wiki/target.ts
+    symbol: getTargetCwd
+---
+
+`src/lib/wiki/` is the pure persistence and validation layer for CodeWiki pages. Nothing here knows about HTTP, React UI state, or the agent that produced a page — those concerns live above it. Everything in this module operates on `.codewiki/` directories on disk.
+
+## Files
+
+- <Citation path="src/lib/wiki/read.ts" /> — discovery and reading
+- <Citation path="src/lib/wiki/write.ts" /> — slug picking and atomic writes
+- <Citation path="src/lib/wiki/schema.ts" /> — Zod frontmatter + reference schemas, component allowlist
+- <Citation path="src/lib/wiki/render.tsx" /> — MDX → React tree compilation
+- <Citation path="src/lib/wiki/extract.ts" /> — peel MDX out of an agent's stdout
+- <Citation path="src/lib/wiki/validate.ts" /> — JSX allowlist scanner
+- <Citation path="src/lib/wiki/prompts.ts" /> — the agent-neutral generation prompt
+- <Citation path="src/lib/wiki/target.ts" /> — resolve which codebase to read/write against
+
+## Reading pages
+
+<Citation path="src/lib/wiki/read.ts" symbol="WIKI_DIR" /> is the hardcoded `.codewiki` directory name. <Citation path="src/lib/wiki/read.ts" symbol="listSlugs" /> returns all `.mdx` filenames (sans extension), sorted, and returns `[]` if the directory is missing. <Citation path="src/lib/wiki/read.ts" symbol="readPage" /> returns one page or `null` if missing. <Citation path="src/lib/wiki/read.ts" symbol="isValidSlug" /> restricts the URL-segment character set so a malicious slug can't escape via `../`.
+
+## Writing pages
+
+<Citation path="src/lib/wiki/write.ts" symbol="slugify" /> kebab-cases a title (NFKD-normalize, strip diacritics, ASCII-only). <Citation path="src/lib/wiki/write.ts" symbol="resolveSlug" /> appends `-2`, `-3`, … until a free filename is found. <Citation path="src/lib/wiki/write.ts" symbol="writePage" /> writes to `<slug>.mdx.tmp` and renames — readers never see a partial file.
+
+## Schemas and the allowlist
+
+<Citation path="src/lib/wiki/schema.ts" symbol="FrontmatterSchema" /> is the Zod shape every page must pass. <Citation path="src/lib/wiki/schema.ts" symbol="ReferenceSchema" /> is the discriminated union over `kind: symbol | lines | file`. <Citation path="src/lib/wiki/schema.ts" symbol="ALLOWED_JSX_TAGS" /> is the JSX-tag allowlist — re-exported from the locked component vocabulary.
+
+## Compilation, extraction, validation
+
+<Citation path="src/lib/wiki/render.tsx" symbol="compilePage" /> uses `next-mdx-remote/rsc` to turn raw MDX into a server-rendered React tree, then parses the frontmatter via `FrontmatterSchema.safeParse`. Throws on invalid frontmatter.
+
+<Citation path="src/lib/wiki/extract.ts" symbol="extractMdx" /> handles agent output: prefer a labeled ` ```mdx ` fence, fall back to a single unlabeled fence, then to multi-fence largest-with-frontmatter, then to raw output starting with `---`.
+
+<Citation path="src/lib/wiki/validate.ts" symbol="validateComponents" /> scans for PascalCase JSX tags — after stripping frontmatter, fenced code, and inline code — and rejects anything outside `ALLOWED_JSX_TAGS`.
+
+## Prompting
+
+<Citation path="src/lib/wiki/prompts.ts" symbol="buildPagePrompt" /> assembles the single agent-neutral generation prompt — same string for `claude` and `codex`, stamped with the git sha, the timestamp, and the agent id/version that go into the page's `generated_by` frontmatter.
+
+## Target resolution
+
+<Citation path="src/lib/wiki/target.ts" symbol="getTargetCwd" /> reads the current project from the multi-project registry (ADR-0009) and returns its path. The fallback chain is `registry.currentPath → CODEWIKI_TARGET env → process.cwd()`.
+
+## Flows that use this module
+
+- <CrossLink page="Page generation flow" />
+- <CrossLink page="Local Agent Scanner" />
+- <CrossLink page="What is CodeWiki?" />

@@ -1,0 +1,170 @@
+# CodeWiki — Vision & Brief
+
+> Brainstorming document. Captures what's locked, what's still open, and the reasoning behind the framing. Not a spec.
+
+## The Problem
+
+Two years ago you understood your codebase. Then AI agents started shipping. PR #47, #48, #49 — most are mostly fine. You skim. You approve. Six months later, 60% of the code was written by something that wasn't you, and you couldn't draw the architecture if someone paid you.
+
+**The codebase has stopped being a thing you *understand* and become a thing you *administer*.**
+
+This isn't a documentation problem. Doxygen / JSDoc / auto-reference docs already exist. The real problem is that the human mental model has decoupled from the code, and the rate of decoupling now exceeds the rate at which humans can re-couple by reading PRs.
+
+## The Goal
+
+**Give the human back the mental model. The AI writes the code. The human keeps the understanding.**
+
+CodeWiki is the layer that lets ownership of a codebase survive 10× code volume.
+
+## What It Is
+
+A web app that:
+
+1. Reads a local codebase
+2. Asks Claude to produce a **page graph** describing the *system* (not the filesystem)
+3. Renders those pages Notion-style — readable, hyperlinked, deep-linked back into the code
+4. Tracks staleness — each page knows which commit it was generated from
+5. Regenerates incrementally as the code drifts — only pages whose references shifted
+
+Pages are markdown files in `.codewiki/`, owned by the user, committable to git.
+
+## Core Differentiators
+
+- **vs. Doxygen / JSDoc / TSDoc** — narrative pages explaining *flows* and *why*, not symbol manifests
+- **vs. DeepWiki / Sourcegraph** — user-owned content stored in the repo; regenerable; drift-aware
+- **vs. Notion / Confluence** — knows the code, links into specific lines, never goes stale silently
+- **vs. just asking Claude in a chat** — the mental model is *persistent*, *navigable*, and *visibly tied to a specific commit*
+
+## Page Model
+
+Pages are **not** a 1:1 mirror of the directory tree — that model fails for cross-cutting concerns. The wiki is a **page graph** with four types, in priority order:
+
+1. **Flow / Concept** — cross-cutting narrative (e.g. "Login flow", "Request lifecycle", "Data pipeline"). Spans multiple files. *This is where mental model actually lives.* **Highest priority.**
+2. **Overview** — one root page: what this codebase is, at a glance
+3. **Module** — anchored to a directory/package. Necessary reference, less interesting.
+4. **Glossary** — key domain terms and types
+
+Each page carries frontmatter:
+
+```yaml
+---
+title: Login flow
+type: flow
+generated_at_sha: a1b2c3d
+references:
+  - src/auth/login.ts:12-80
+  - src/auth/session.ts
+  - src/api/middleware/auth.ts:40-120
+---
+```
+
+The `references:` list is the linchpin. It enables:
+
+- **Forward index** (page → code): readers click any range to see the source inline
+- **Reverse index** (file → pages-that-document-it): computed at render time
+- **Drift detection**: if any referenced file has changed since `generated_at_sha`, the page is flagged stale
+
+## Read Experience
+
+Notion-style three-pane:
+
+- **Left sidebar** — page tree grouped by type (Flows / Overview / Modules / Glossary), with a "Recently changed" section at top
+- **Center** — rendered page with breadcrumbs and an explicit freshness banner: `Generated at a1b2c3d · 3 referenced files have changed since · [regenerate]`
+- **Right slide-over** — clicking a code reference opens the source inline, syntax-highlighted, anchored to the line range
+
+Custom markdown blocks:
+
+- `[[Page Name]]` — wiki cross-link
+- `src/foo.ts:42` or `src/foo.ts:40-120` — code reference pill
+- Embedded file previews
+
+## Generation Flow
+
+Two-pass:
+
+1. **Survey** — Claude reads the tree, package manifests, READMEs, and a sample of key files to understand the system shape
+2. **Outline** — Claude proposes a page graph; user reviews and confirms before per-page generation runs
+
+Subsequent runs are **diff-aware**: compare HEAD against each page's `generated_at_sha`, and only regenerate pages whose `references:` touch changed files.
+
+## v1 Scope — Locked
+
+| | |
+|---|---|
+| Input | Local folder path only (git repo required — see ADR-0002) |
+| Generation | User-installed coding-agent CLIs (`claude`, `codex`, extensible) discovered on `PATH` — supersedes original "Anthropic Claude API" choice, see ADR-0006 |
+| Storage | `.codewiki/` MDX files in the repo (see ADR-0004) |
+| UI | Read-only docs-site reader (see ADR-0005). On-disk format is MDX so the bulk of each page stays hand-editable as prose. |
+| Generation flow | Two-pass (survey → outline → confirm → generate) |
+| Staleness | Per-page `generated_at_sha`; per-symbol hashes for drift detection (see ADR-0002); Fresh / Stale / Broken sub-states |
+| Page persistence | Slug-stable across regens; only the user merges/splits/deletes (see ADR-0003) |
+| Page priority | Flows ≫ Overview ≫ Modules ≫ Glossary |
+| Distribution | npm package; `npx codewiki` starts a local Next.js server and opens the browser (see ADR-0008). Electron/Tauri wrap deferred past v1. |
+
+## Tech Stack
+
+- Next.js 16 (App Router) + TypeScript + Tailwind 4
+- shadcn/ui (Base UI) for the shell
+- MDX with a capped component vocabulary for page bodies; Mermaid for diagrams; `react-markdown` available for non-MDX rendering paths
+- Shiki for code syntax highlighting
+- **No LLM SDK dependency.** Generation spawns user-installed CLI agents (`claude`, `codex`, …) via `node:child_process` from Next.js Route Handlers under `runtime = "nodejs"` (see ADR-0006).
+- `fast-glob` + `ignore` for repo scanning that respects `.gitignore`
+- Zustand for client state
+
+## Open Questions
+
+The framing is locked. The prioritization isn't. Before committing to UX shape:
+
+### 1. What's the primary user trigger?
+
+The "regain control" thesis implies repeated use, not one-shot. The single most important moment is probably:
+
+- **(a) Monday catch-up on AI activity** — user opens the app after a week of agent merges, wants to be re-grounded fast → optimize for delta view, blind-spot surfacing
+- **(b) Cold-start on an unfamiliar repo** — user inherited / forked / is auditing → optimize for great Overview + Flow pages
+- **(c) Pre-review / pre-deploy audit** — user is about to ship and wants change-set framing tied to specific commits
+
+These aren't mutually exclusive, but **the one we lead with shapes the home screen**. Default lean: (a), since it's the moment most directly aligned with the thesis.
+
+### 2. How rich should staleness tracking be in v1?
+
+- Per-page commit pin + diff-aware regen (matches the thesis, more to build)
+- Whole-wiki snapshot per generation (simpler, less satisfying)
+- Skip in v1 (risky — drift detection *is* the product)
+
+### 3. Where does the "what changed" signal come from?
+
+- Local git (works offline, captures every merge regardless of author)
+- PR-aware via GitHub API (richer narrative, AI-vs-human signal, but contradicts v1 "local only")
+- File mtime fallback (works in non-git dirs, less precise)
+
+### 4. How does the user shape the outline?
+
+Auto-detect-then-confirm is locked, but:
+
+- Does the user see the outline as an editable list, or as a graph?
+- Can they remove proposed pages, or only approve as-is?
+- Can they *add* pages by typing a concept ("document the rate limiter")?
+
+### 5. Trust & verification
+
+If "regain control" is the goal, the wiki must never silently hallucinate. Open questions:
+
+- Should every claim in a page cite a specific line range? (Strict citation mode)
+- Should the user be able to "verify" a page — re-run Claude against just the references and check for drift between what's written and what the code says?
+- What happens when Claude is uncertain? Does it say so, or fabricate confidently?
+
+## Out of Scope for v1
+
+- Editing wiki pages in-app
+- GitHub / GitLab remote ingest
+- Multi-user / hosted version
+- Non-Anthropic LLM providers
+- Real-time updates (e.g. watching the filesystem)
+- Diagrams (Mermaid etc.) — likely v1.1
+
+## Current State
+
+- Repo scaffolded: Next.js 16, React 19, Tailwind 4, `src/` layout, `@/*` import alias
+- Core dependencies installed: Claude SDK, unified/remark/rehype, Shiki, Zustand, fast-glob, ignore, lucide-react, zod
+- shadcn/ui **not yet initialized**
+- **No application code written** — paused at brainstorming

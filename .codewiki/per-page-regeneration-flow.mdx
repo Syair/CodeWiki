@@ -1,0 +1,250 @@
+---
+title: Per-page regeneration flow
+type: flow
+generated_at_sha: "b8a7736"
+generated_at: "2026-05-26T00:19:33.597Z"
+generated_by:
+  agent_id: "claude"
+  version: "2.1.150 (Claude Code)"
+references:
+  - kind: symbol
+    path: src/components/wiki/reader-shell.tsx
+    symbol: ReaderShell
+  - kind: symbol
+    path: src/components/wiki/regenerate-modal.tsx
+    symbol: RegenerateModal
+  - kind: symbol
+    path: src/components/wiki/regenerate-modal.tsx
+    symbol: ConfirmView
+  - kind: symbol
+    path: src/components/wiki/regenerate-modal.tsx
+    symbol: ProgressView
+  - kind: symbol
+    path: src/app/api/generate/page/route.ts
+    symbol: POST
+  - kind: symbol
+    path: src/lib/wiki/generate-page.ts
+    symbol: generatePage
+  - kind: symbol
+    path: src/lib/wiki/generate-page.ts
+    symbol: GenEvent
+  - kind: symbol
+    path: src/lib/wiki/write.ts
+    symbol: writePage
+  - kind: symbol
+    path: src/lib/wiki/write.ts
+    symbol: resolveSlug
+  - kind: symbol
+    path: src/lib/wiki/read.ts
+    symbol: readPage
+  - kind: symbol
+    path: src/lib/wiki/read.ts
+    symbol: isValidSlug
+  - kind: symbol
+    path: src/lib/wiki/extract.ts
+    symbol: extractMdx
+  - kind: symbol
+    path: src/lib/wiki/validate.ts
+    symbol: validateComponents
+  - kind: symbol
+    path: src/lib/wiki/render.tsx
+    symbol: compilePage
+  - kind: symbol
+    path: src/lib/wiki/outline-prompts.ts
+    symbol: buildOutlinePrompt
+  - kind: symbol
+    path: src/lib/wiki/outline-run.ts
+    symbol: runOutlinePipeline
+  - kind: symbol
+    path: src/app/api/outline/start/route.ts
+    symbol: POST
+  - kind: lines
+    path: src/components/wiki/regenerate-modal.tsx
+    lines: [153, 214]
+  - kind: lines
+    path: src/lib/wiki/generate-page.ts
+    lines: [207, 254]
+---
+
+Per-page regeneration is the cheap path back into the agent pipeline: the user is already reading a page, the page already has an identity on disk, so the flow skips title-picking and slug-resolution entirely. <Citation path="src/components/wiki/reader-shell.tsx" symbol="ReaderShell" /> hands a slug + title + the stamped `generated_at_sha` to <Citation path="src/components/wiki/regenerate-modal.tsx" symbol="RegenerateModal" />, which posts to the same `/api/generate/page` route used by the New-page modal — only with `overwriteSlug` set. The route hydrates any missing topic/type from the existing frontmatter, the SSE stream of <Citation path="src/lib/wiki/generate-page.ts" symbol="GenEvent" /> frames drives the same progress UI, and <Citation path="src/lib/wiki/write.ts" symbol="writePage" /> lands the result back at the same filename via a tmp+rename.
+
+## Sequence
+
+<Mermaid chart={`sequenceDiagram
+  participant U as User
+  participant RS as ReaderShell
+  participant RM as RegenerateModal
+  participant API as POST /api/generate/page
+  participant GP as generatePage
+  participant Agent as Coding agent (child proc)
+  participant FS as .codewiki/<slug>.mdx
+
+  U->>RS: Click "Regenerate"
+  RS->>RM: open=true, slug/title/currentSha/headSha
+  RM->>RM: GET /api/agents → pick available
+  U->>RM: Confirm + pick agent
+  RM->>API: POST { agentId, overwriteSlug }
+  API->>FS: readPage(overwriteSlug) → frontmatter
+  API->>GP: generatePage({ topic, type, overwriteSlug })
+  GP->>Agent: spawn with buildPagePrompt
+  Agent-->>GP: stdout chunks
+  GP-->>RM: SSE phase / agent-stdout frames
+  GP->>GP: extractMdx → validateComponents → compilePage
+  alt validation fails
+    GP-->>RM: validation-error (attempt 1)
+    GP->>Agent: retry with error appendix
+    Agent-->>GP: stdout
+    GP->>GP: re-validate
+  end
+  GP->>FS: writeFile tmp → rename → <slug>.mdx
+  GP-->>RM: done { slug, url, attempts }
+  RM->>RS: router.refresh() on "Done"`} />
+
+## Step-by-step
+
+<StepList>
+  <Step number={1} title="Reader opens the modal">
+    The Regenerate button lives in the right rail of `ReaderShell`, next to the
+    HEAD-vs-`generated_at_sha` comparison. Clicking it flips `regenOpen` and
+    passes the page's identity straight in — slug, title, the SHA stamped into
+    the frontmatter, and the live HEAD SHA computed at server-render time.
+    <Citation path="src/components/wiki/reader-shell.tsx" symbol="ReaderShell" />
+  </Step>
+
+  <Step number={2} title="ConfirmView gathers intent">
+    The modal mounts in `idle` phase rendering `ConfirmView` — there is no
+    topic field because the page already exists. The view shows code-freshness
+    (page SHA vs HEAD, amber if they differ), a destructive-action warning
+    that the on-disk `.codewiki/<slug>.mdx` will be overwritten, and a radio
+    list of detected agents fetched from `/api/agents`. The only user input is
+    *which agent to run*. <Citation path="src/components/wiki/regenerate-modal.tsx" symbol="ConfirmView" />
+  </Step>
+
+  <Step number={3} title="POST with overwriteSlug only">
+    On confirm, `submit` posts `{ agentId, overwriteSlug }` — no topic, no
+    type. The fetch streams the response back; an `AbortController` is held in
+    a ref so closing the modal or hitting "Cancel run" tears down the stream
+    and (via `req.signal`) kills the child process server-side.
+    <Citation path="src/components/wiki/regenerate-modal.tsx" symbol="RegenerateModal" />
+  </Step>
+
+  <Step number={4} title="Route hydrates topic/type from frontmatter">
+    The route validates `overwriteSlug` against `isValidSlug` (kebab-case,
+    rejects reserved paths like `plan`), reads the existing page off disk via
+    `readPage`, and runs the MDX through `compilePage` purely to extract typed
+    frontmatter. Any `topic` the caller didn't send falls back to
+    `frontmatter.title`; any missing `type` falls back to `frontmatter.type`.
+    This is what lets the modal post only `{ agentId, overwriteSlug }`.
+    <Citation path="src/app/api/generate/page/route.ts" symbol="POST" />
+  </Step>
+
+  <Step number={5} title="generatePage drives the agent">
+    The route opens an SSE `ReadableStream` and hands control to
+    `generatePage`, which: spawns the agent child with `invokeAgent`, streams
+    stdout chunks out as `agent-stdout` frames, emits `phase` transitions at
+    each stage boundary, and on a non-zero exit emits an `error` frame and
+    bails. The modal's `handle` function pushes those frames into React state.
+    <Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" />
+  </Step>
+
+  <Step number={6} title="Extract → validate → compile, with one retry">
+    Agent stdout passes through `extractMdx` (pulls the fenced MDX block),
+    then `validateComponents` (regex-scans for disallowed JSX tags), then
+    `compilePage` (parses frontmatter via Zod). If any step fails, the route
+    emits `validation-error` and re-prompts the agent **exactly once** with
+    the error list appended — the ADR-0007 "one retry" discipline.
+    <Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" />
+  </Step>
+
+  <Step number={7} title="Atomic write to the same slug">
+    With `overwrite: true`, `writePage` skips the existence check, writes the
+    new source to `<slug>.mdx.tmp`, and renames it onto `<slug>.mdx`. A reader
+    holding the file open during the long agent run never sees a half-written
+    page — the inode swap is atomic on POSIX.
+    <Citation path="src/lib/wiki/write.ts" symbol="writePage" />
+  </Step>
+
+  <Step number={8} title="Done event, refresh in place">
+    `generatePage` emits `done { slug, url, attempts }`. The modal flips to
+    its success state; "Done — show new page" calls `router.refresh()` so the
+    server component re-reads the freshly-renamed file and the reader sees the
+    new MDX without a navigation. <Citation path="src/components/wiki/regenerate-modal.tsx" symbol="RegenerateModal" />
+  </Step>
+</StepList>
+
+## How `overwriteSlug` short-circuits slug resolution
+
+The branch is tiny but load-bearing — it's the entire difference between
+"create a new page" and "regenerate this page".
+
+<CodeEmbed path="src/app/api/generate/page/route.ts" symbol="POST">{`if (body.overwriteSlug) {
+  const raw = await readPage(body.overwriteSlug, cwd);
+  if (!raw) return new Response(\`Page "..." not found\`, { status: 404 });
+  const { frontmatter } = await compilePage(raw.source);
+  if (!topic) topic = frontmatter.title;
+  if (!type) type = frontmatter.type;
+}`}</CodeEmbed>
+
+And in `generatePage`, the same flag swaps `resolveSlug` (which would append
+`-2`, `-3`, … to avoid collision) for the literal slug, then passes
+`overwrite: true` to `writePage`:
+
+<CodeEmbed path="src/lib/wiki/generate-page.ts" symbol="generatePage">{`let slug: string;
+if (opts.overwriteSlug) {
+  slug = opts.overwriteSlug;
+} else {
+  slug = await resolveSlug(title, cwd);
+}
+const result = await writePage(slug, source, {
+  cwd,
+  overwrite: !!opts.overwriteSlug,
+});`}</CodeEmbed>
+
+Without the flag, `writePage` throws if the target file exists; with it, the
+file is replaced. The two callers (New-page modal vs. Regenerate modal) are
+distinguished by exactly this boolean. <Citation path="src/lib/wiki/write.ts" symbol="writePage" />
+
+## SSE frames the modal listens for
+
+The route emits Server-Sent Events as one JSON object per `data:` frame.
+`RegenerateModal` parses each frame and routes it through a `switch` on
+`event.kind`.
+
+| Frame kind | Modal effect |
+| --- | --- |
+| `phase` | `setPhase` for `spawning` → `agent-running` → `agent-exited` → `extracting` → `validating` → `writing` |
+| `agent-stdout` | Appends to the live terminal pre; auto-scrolls |
+| `agent-stderr` | Same buffer as stdout (mixed for the user) |
+| `validation-error` | Records errors, increments attempts, prints a `--- retry N ---` marker |
+| `done` | Flips to success card; "Done — show new page" calls `router.refresh()` |
+| `error` | Flips to failure card with the message + any validation errors |
+
+The frame-handler is small and switch-driven — the heavy lifting is the
+streaming reader loop that splits on `\n\n` and JSON-parses each chunk.
+<Citation path="src/components/wiki/regenerate-modal.tsx" symbol="RegenerateModal" />
+
+## Validation retry, in detail
+
+<Note type="info" title="One retry — that's the contract">
+  Per ADR-0007, the agent gets exactly one chance to fix validation errors.
+  After two failed attempts, the route emits a final `error` frame with
+  `preserved_source` set to the last extracted MDX so the user can see what
+  the agent produced. The modal renders this as "Regeneration failed" with a
+  "Try again" button that re-posts from scratch.
+</Note>
+
+The retry prompt is the original page prompt with an appendix:
+
+<CodeEmbed path="src/lib/wiki/generate-page.ts" symbol="generatePage">{`const retryPrompt = \`\${firstPrompt}
+
+---
+
+Your previous attempt failed validation with these errors:
+
+\${valid.errors.map((e) => \`- \${e}\`).join("\\n")}
+
+Regenerate the page, fixing the errors. Respond with the fenced MDX block only.\`;`}</CodeEmbed>
+
+The three validation gates are layered:
+
+1. **Extraction** — `extractMdx` looks for `

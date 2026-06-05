@@ -1,0 +1,356 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import {
+  CheckCircle2,
+  XCircle,
+  Loader2,
+  Clock,
+  X as XIcon,
+  RefreshCw,
+  ExternalLink,
+  Terminal,
+} from "lucide-react";
+import { useRouter } from "next/navigation";
+import type { PageType } from "@/lib/wiki/schema";
+import { PAGE_TYPE_LABEL } from "./types";
+import type {
+  OutlineStateSnapshot,
+  BatchPageState,
+  BatchPageStatus,
+  Agent,
+} from "./types";
+
+const STATUS_LABEL: Record<BatchPageStatus, string> = {
+  queued: "Queued",
+  running: "Running",
+  done: "Done",
+  failed: "Failed",
+};
+
+function StatusIcon({ status }: { status: BatchPageStatus }) {
+  if (status === "running")
+    return <Loader2 className="size-4 shrink-0 animate-spin text-indigo-600" />;
+  if (status === "done")
+    return <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />;
+  if (status === "failed")
+    return <XCircle className="size-4 shrink-0 text-red-600" />;
+  return <Clock className="size-4 shrink-0 text-muted-foreground/60" />;
+}
+
+type Props = {
+  state: OutlineStateSnapshot;
+  agent: Agent | null;
+  onCancel: () => Promise<void>;
+  onRetry: (pageId: string) => Promise<void>;
+};
+
+export function BatchProgressView({ state, agent, onCancel, onRetry }: Props) {
+  const router = useRouter();
+  // User's explicit focus, sticky once they click a row. Auto-pick falls
+  // back to whatever is currently "active" so a fresh batch view lands on
+  // running work. Derived rather than stored to avoid sync-via-effect.
+  const [focusOverride, setFocusOverride] = useState<string | null>(null);
+  const autoFocus =
+    state.batch.find((p) => p.status === "running")?.id ??
+    state.batch.find((p) => p.status === "failed")?.id ??
+    state.batch.find((p) => p.status === "done")?.id ??
+    state.batch[0]?.id ??
+    "";
+  const overrideMatchesLive =
+    !!focusOverride && state.batch.some((p) => p.id === focusOverride);
+  const focusedId = overrideMatchesLive ? focusOverride! : autoFocus;
+  const focused =
+    state.batch.find((p) => p.id === focusedId) ?? state.batch[0];
+  const setFocusedId = setFocusOverride;
+
+  const stats = {
+    total: state.batch.length,
+    done: state.batch.filter((p) => p.status === "done").length,
+    running: state.batch.filter((p) => p.status === "running").length,
+    queued: state.batch.filter((p) => p.status === "queued").length,
+    failed: state.batch.filter((p) => p.status === "failed").length,
+  };
+  const isComplete = state.phase === "summary";
+
+  const goToDoneLanding = () => {
+    const slug = state.doneRedirectSlug;
+    router.refresh();
+    if (slug) {
+      router.push(`/wiki/${slug}`);
+    } else {
+      router.push("/");
+    }
+  };
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* Progress strip */}
+      <div className="flex items-center gap-4 border-b border-border bg-muted/20 px-6 py-2.5">
+        <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          {isComplete ? "Generation complete" : "Generating wiki"}
+        </span>
+        <ProgressBar pages={state.batch} />
+        <div className="flex items-center gap-3 font-mono text-xs">
+          <span className="text-emerald-700 dark:text-emerald-400">
+            {stats.done} done
+          </span>
+          {stats.running > 0 && (
+            <span className="text-indigo-700 dark:text-indigo-400">
+              {stats.running} running
+            </span>
+          )}
+          {stats.queued > 0 && (
+            <span className="text-muted-foreground">{stats.queued} queued</span>
+          )}
+          {stats.failed > 0 && (
+            <span className="text-red-700 dark:text-red-400">
+              {stats.failed} failed
+            </span>
+          )}
+        </div>
+        <div className="ml-auto">
+          {!isComplete ? (
+            <button
+              onClick={() => onCancel()}
+              className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs hover:bg-muted"
+            >
+              <XIcon className="size-3" />
+              Cancel remaining
+            </button>
+          ) : (
+            <button
+              onClick={goToDoneLanding}
+              className="rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+            >
+              Done — back to wiki
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Two-pane body */}
+      <div className="flex min-h-0 flex-1">
+        {/* Left list */}
+        <div className="w-96 shrink-0 overflow-y-auto border-r border-border bg-muted/5 px-3 py-3">
+          <ul className="space-y-0.5">
+            {state.batch.map((p) => (
+              <li key={p.id}>
+                <button
+                  onClick={() => setFocusedId(p.id)}
+                  className={`group flex w-full items-start gap-3 rounded-md px-2.5 py-2 text-left transition-colors ${
+                    p.id === focusedId
+                      ? "bg-primary/10"
+                      : "hover:bg-muted/60"
+                  }`}
+                >
+                  <StatusIcon status={p.status} />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-2">
+                      <span
+                        className={`truncate text-sm ${
+                          p.status === "queued"
+                            ? "text-muted-foreground"
+                            : "font-medium"
+                        }`}
+                      >
+                        {p.title}
+                      </span>
+                      <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[9px] uppercase tracking-wider text-muted-foreground">
+                        {PAGE_TYPE_LABEL[p.type as PageType]}
+                      </span>
+                    </span>
+                    <span
+                      className={`mt-0.5 block truncate font-mono text-[10px] ${
+                        p.status === "failed"
+                          ? "text-red-700 dark:text-red-400"
+                          : p.status === "running"
+                            ? "text-indigo-700 dark:text-indigo-400"
+                            : "text-muted-foreground"
+                      }`}
+                    >
+                      {p.status === "running" && (lastLine(p.stdout) ?? "Starting…")}
+                      {p.status === "done" && `.codewiki/${p.slug}.mdx`}
+                      {p.status === "failed" && truncateError(p.error)}
+                      {p.status === "queued" && "Waiting in queue…"}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        {/* Right detail */}
+        <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
+          {focused && (
+            <FocusedPanel
+              page={focused}
+              agent={agent}
+              onRetry={onRetry}
+            />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function FocusedPanel({
+  page,
+  agent,
+  onRetry,
+}: {
+  page: BatchPageState;
+  agent: Agent | null;
+  onRetry: (pageId: string) => Promise<void>;
+}) {
+  const router = useRouter();
+  const stdoutRef = useRef<HTMLPreElement>(null);
+  const [retrying, setRetrying] = useState(false);
+
+  useEffect(() => {
+    if (stdoutRef.current) {
+      stdoutRef.current.scrollTop = stdoutRef.current.scrollHeight;
+    }
+  }, [page.stdout]);
+
+  const goToPage = () => {
+    if (!page.slug) return;
+    router.refresh();
+    router.push(`/wiki/${page.slug}`);
+  };
+
+  const handleRetry = async () => {
+    if (retrying || !agent) return;
+    setRetrying(true);
+    try {
+      await onRetry(page.id);
+    } finally {
+      setRetrying(false);
+    }
+  };
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col px-8 py-6">
+      <div className="mb-1 flex items-center gap-2">
+        <span className="rounded bg-indigo-100 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-indigo-900 dark:bg-indigo-950 dark:text-indigo-100">
+          {PAGE_TYPE_LABEL[page.type as PageType]}
+        </span>
+        <span className="rounded bg-muted px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+          {STATUS_LABEL[page.status]}
+        </span>
+        {page.attempts > 1 && (
+          <span className="text-[10px] text-muted-foreground">
+            attempt {page.attempts}
+          </span>
+        )}
+      </div>
+      <h1 className="text-2xl font-semibold tracking-tight">{page.title}</h1>
+
+      {page.status === "done" && (
+        <div className="mt-6 flex items-start gap-3 rounded-md border border-emerald-300 bg-emerald-50 px-4 py-3 dark:border-emerald-900 dark:bg-emerald-950/40">
+          <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+          <div className="flex-1">
+            <p className="text-sm font-medium text-emerald-900 dark:text-emerald-100">
+              Generated successfully
+            </p>
+            <p className="mt-0.5 font-mono text-xs text-emerald-800 dark:text-emerald-200">
+              .codewiki/{page.slug}.mdx
+            </p>
+            <button
+              onClick={goToPage}
+              className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+            >
+              <ExternalLink className="size-3" />
+              Open page
+            </button>
+          </div>
+        </div>
+      )}
+
+      {page.status === "failed" && (
+        <div className="mt-6 flex items-start gap-3 rounded-md border border-red-300 bg-red-50 px-4 py-3 dark:border-red-900 dark:bg-red-950/40">
+          <XCircle className="mt-0.5 size-4 shrink-0 text-red-600" />
+          <div className="flex-1">
+            <p className="text-sm font-medium text-red-900 dark:text-red-100">
+              Generation failed
+            </p>
+            <p className="mt-1 text-xs text-red-800 dark:text-red-200">
+              {page.error ?? "Unknown error"}
+            </p>
+            <button
+              onClick={handleRetry}
+              disabled={retrying || !agent}
+              className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {retrying ? (
+                <Loader2 className="size-3 animate-spin" />
+              ) : (
+                <RefreshCw className="size-3" />
+              )}
+              Retry just this one
+            </button>
+          </div>
+        </div>
+      )}
+
+      {page.status === "queued" && (
+        <div className="mt-6 rounded-md border border-border bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
+          Waiting in queue. Three pages generate in parallel; the next page starts as soon as one finishes.
+        </div>
+      )}
+
+      {(page.stdout || page.status === "running") && (
+        <div className="mt-6 min-h-0 flex-1">
+          <p className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <Terminal className="size-3" />
+            Agent output
+          </p>
+          <pre
+            ref={stdoutRef}
+            className="h-full max-h-[60vh] overflow-y-auto rounded-md border border-border bg-muted/30 p-3 font-mono text-[11px] leading-relaxed text-foreground/80"
+          >
+            {page.stdout || "Waiting for agent to start…"}
+            {page.status === "running" && (
+              <span className="ml-1 inline-block animate-pulse">▊</span>
+            )}
+          </pre>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ProgressBar({ pages }: { pages: BatchPageState[] }) {
+  return (
+    <div className="flex h-1.5 max-w-md flex-1 overflow-hidden rounded-full bg-muted">
+      {pages.map((p) => (
+        <div
+          key={p.id}
+          className={`flex-1 ${
+            p.status === "done"
+              ? "bg-emerald-500"
+              : p.status === "failed"
+                ? "bg-red-500"
+                : p.status === "running"
+                  ? "bg-indigo-500"
+                  : "bg-transparent"
+          } border-r border-background last:border-r-0`}
+        />
+      ))}
+    </div>
+  );
+}
+
+function lastLine(stdout: string): string | null {
+  if (!stdout) return null;
+  const lines = stdout.split("\n").map((l) => l.trim()).filter(Boolean);
+  return lines[lines.length - 1] ?? null;
+}
+
+function truncateError(err: string | undefined): string {
+  if (!err) return "Failed";
+  const first = err.split("\n")[0];
+  return first.length > 80 ? first.slice(0, 80) + "…" : first;
+}

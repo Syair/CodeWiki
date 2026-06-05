@@ -1,0 +1,88 @@
+# CodeWiki
+
+A web app that generates and maintains a Notion-style wiki for a local codebase, with citations back to code that stay accurate as the code drifts. The goal is to let a human retain the mental model of a codebase where most of the code is now being written by AI agents.
+
+## Language
+
+### Page types
+
+**Page**:
+An MDX file in `.codewiki/` representing one unit of the user's mental model of the codebase. The body is mostly markdown prose; JSX is reserved for a fixed, small set of structural primitives (see _Component_). Authored by the chosen Agent (see _Agent_), owned by the user, committed to git.
+_Avoid_: Doc, article, entry, note
+
+**Component**:
+A typed React primitive available inside MDX pages. The vocabulary is intentionally small and stable: `<Citation>`, `<CrossLink>`, `<Mermaid>`, `<Step>`/`<StepList>`, `<Screenshot>`, `<CodeEmbed>`, `<Note>`, `<Tabs>`. Adding a new component is an ADR-level decision because each one becomes part of the page format every existing page must keep working with.
+_Avoid_: Block, widget, primitive (as nouns for these specifically)
+
+**Page graph**:
+The full set of pages plus their relationships — cross-links between pages and references from pages to code. Not a tree; pages link to each other freely.
+_Avoid_: Wiki tree, page hierarchy, doc tree
+
+**Flow**:
+A page type. Cross-cutting narrative explaining how a behavior unfolds across the codebase (e.g., "Login flow", "Request lifecycle", "Data pipeline"). Highest-priority page type — this is where the mental model lives.
+_Avoid_: Concept, sequence, walkthrough
+
+**Overview**:
+A page type. Single root page describing what the codebase is at a glance.
+
+**Module**:
+A page type. Reference page anchored to a directory or package. Lists exports and links to the Flows that touch this code. Intentionally thin — Modules are navigational, not narrative.
+_Avoid_: Package page, folder doc
+
+**Glossary** (as a page type):
+A page type. Defines key domain terms specific to *the user's* codebase. Distinct from this file, which is CodeWiki's own glossary.
+
+### Citation model
+
+**Reference**:
+A citation from a Page to a specific piece of code. Symbol-anchored when possible (e.g., a named function or class in a specific file); line-range fallback only when no enclosing symbol exists (config blocks, top-level constants, prose comments). Resolved against the current source at view time via tree-sitter.
+_Avoid_: Link, pointer, citation
+
+**Forward index**:
+Page → code. A page's `references:` list lets the reader open any cited symbol inline.
+
+**Reverse index**:
+File → pages-that-document-it. Computed at render time by inverting all pages' `references:` lists. Lets a reader land on a code file and discover the wiki pages that cover it.
+
+### Generation
+
+**Agent**:
+A local coding-agent CLI (e.g. `claude`, `codex`) installed on the user's `PATH`, which CodeWiki spawns to perform generation. CodeWiki does not call any LLM provider directly — it delegates to whichever Agent the user has installed and selected. Detection of available Agents happens on app start and on demand. See ADR-0006.
+_Avoid_: Model, provider, LLM (as nouns for this specifically — Agent is what we run; the model is what the Agent talks to)
+
+**Survey pass**:
+First generation step — the chosen Agent reads the file tree, manifests, READMEs, and a sample of source to understand the system shape.
+
+**Outline pass**:
+Second generation step — the Agent proposes a page graph; the user confirms before per-page generation runs.
+
+### Freshness
+
+**`generated_at_sha`**:
+The git commit at which a page was generated. Stored in page frontmatter. Anchors drift detection. CodeWiki assumes the target codebase is a git repo; this is a v1 hard requirement.
+
+**Drift**:
+General term for any state where a page's references no longer match current code. Has two distinct sub-states — **Stale** and **Broken** — with different UX consequences. Detected per-reference, not per-file.
+
+**Fresh**:
+Every cited symbol resolves at its captured location, and its source content hash matches what was captured at generation time. No banner.
+
+**Stale**:
+Every cited symbol still resolves, but at least one's content has changed since generation. Banner + `[regenerate]` action.
+
+**Broken**:
+At least one cited symbol no longer resolves at its captured location — renamed, deleted, or moved out of file. Stronger banner; "regenerate" would feed Claude nothing to anchor on, so the action is `[investigate]` instead.
+
+## Example dialogue
+
+> **Dev**: Should "Login flow" cover password reset too?
+>
+> **Maintainer**: No — those are two Flows. They share the User entity but their narratives are different. Make them separate Pages and cross-link.
+>
+> **Dev**: What if I just bump the line range on "Login flow" to also cover `resetPassword`?
+>
+> **Maintainer**: Don't — References should be symbol-anchored. A Flow page that cites `loginHandler` and `resetPasswordHandler` mixes two narratives. Two Pages, each citing the symbols that belong to its story.
+>
+> **Dev**: And the `src/auth/` Module page — does that go away?
+>
+> **Maintainer**: No, it stays. The Module page is for the reader who's navigating *by code location*; the Flows are for the reader navigating *by behavior*. Same code, two lenses. The Module page just lists exports and links back to the Flows.

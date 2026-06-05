@@ -1,0 +1,330 @@
+/**
+ * Per-project outline-pass state. One state machine per target codebase,
+ * stored in a module-level Map and treated as a singleton — there is one
+ * Node process per CodeWiki install and at most one in-flight outline run per
+ * project. See ADR-0011.
+ *
+ * State is ephemeral. There is no disk persistence — closing the tab or
+ * restarting the server drops everything that hasn't already been written to
+ * `.codewiki/`. We considered persisting drafts to disk and explicitly
+ * rejected it (see ADR-0011 §"Draft outline lives in server memory").
+ */
+
+import type { ChildProcess } from "node:child_process";
+import type { PageSummary } from "./read";
+import type { ProposedPage, CandidateReference } from "./outline-schema";
+import type { PageType } from "./schema";
+
+export type OutlinePhase =
+  | "idle"
+  | "surveying"
+  | "outlining"
+  | "review"
+  | "batching"
+  | "summary"
+  | "error";
+
+/**
+ * A proposed page held in the draft. `id` is synthesised on creation and
+ * stays stable through rename/edit so the UI can scroll-target it. `origin`
+ * separates agent proposals from user-typed concepts (the latter still go
+ * through per-page Generate; they just bypassed the Outline agent).
+ */
+export type DraftPage = {
+  id: string;
+  origin: "agent" | "user";
+  title: string;
+  type: PageType;
+  purpose: string;
+  topic: string;
+  candidate_references: CandidateReference[];
+};
+
+export type BatchPageStatus = "queued" | "running" | "done" | "failed";
+
+export type BatchPageState = {
+  id: string;
+  title: string;
+  type: PageType;
+  topic: string;
+  status: BatchPageStatus;
+  stdout: string;
+  error?: string;
+  errors?: string[];
+  slug?: string;
+  path?: string;
+  url?: string;
+  attempts: number;
+  startedAt?: string;
+  finishedAt?: string;
+};
+
+export type OutlineState = {
+  projectPath: string;
+  phase: OutlinePhase;
+  startedAt: string;
+  updatedAt: string;
+
+  surveyMarkdown: string;
+  surveyDone: boolean;
+
+  outlineStdout: string;
+  outlineAttempt: number;
+  outlineErrors: string[];
+
+  existingPages: PageSummary[];
+
+  draftPages: DraftPage[];
+
+  batch: BatchPageState[];
+
+  doneRedirectSlug?: string;
+  errorMessage?: string;
+};
+
+/**
+ * Serializable shape exposed by /api/outline/state. Same as OutlineState but
+ * declared as a type so future fields that aren't safe for JSON can be
+ * filtered explicitly.
+ */
+export type OutlineStateSnapshot = OutlineState;
+
+const STATE = new Map<string, OutlineState>();
+const ABORTS = new Map<string, AbortController>();
+const CHILDREN = new Map<string, Set<ChildProcess>>();
+
+function nowIso(): string {
+  return new Date().toISOString();
+}
+
+function freshState(projectPath: string): OutlineState {
+  const now = nowIso();
+  return {
+    projectPath,
+    phase: "idle",
+    startedAt: now,
+    updatedAt: now,
+    surveyMarkdown: "",
+    surveyDone: false,
+    outlineStdout: "",
+    outlineAttempt: 0,
+    outlineErrors: [],
+    existingPages: [],
+    draftPages: [],
+    batch: [],
+  };
+}
+
+export function getState(projectPath: string): OutlineState {
+  let s = STATE.get(projectPath);
+  if (!s) {
+    s = freshState(projectPath);
+    STATE.set(projectPath, s);
+  }
+  return s;
+}
+
+export function resetState(projectPath: string): OutlineState {
+  const s = freshState(projectPath);
+  STATE.set(projectPath, s);
+  return s;
+}
+
+/**
+ * Apply a shallow patch and bump updatedAt. The mutation is in-place so any
+ * holder of the same state reference sees the update.
+ */
+export function patchState(
+  projectPath: string,
+  patch: Partial<OutlineState>,
+): OutlineState {
+  const s = getState(projectPath);
+  Object.assign(s, patch, { updatedAt: nowIso() });
+  return s;
+}
+
+export function patchDraftPage(
+  projectPath: string,
+  pageId: string,
+  patch: Partial<DraftPage>,
+): boolean {
+  const s = getState(projectPath);
+  const idx = s.draftPages.findIndex((p) => p.id === pageId);
+  if (idx === -1) return false;
+  s.draftPages[idx] = { ...s.draftPages[idx], ...patch };
+  s.updatedAt = nowIso();
+  return true;
+}
+
+export function removeDraftPage(projectPath: string, pageId: string): boolean {
+  const s = getState(projectPath);
+  const before = s.draftPages.length;
+  s.draftPages = s.draftPages.filter((p) => p.id !== pageId);
+  if (s.draftPages.length === before) return false;
+  s.updatedAt = nowIso();
+  return true;
+}
+
+export function addDraftPage(
+  projectPath: string,
+  page: Omit<DraftPage, "id">,
+): DraftPage {
+  const s = getState(projectPath);
+  const id = `dp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const draft: DraftPage = { id, ...page };
+  s.draftPages.push(draft);
+  s.updatedAt = nowIso();
+  return draft;
+}
+
+export function patchBatchPage(
+  projectPath: string,
+  pageId: string,
+  patch: Partial<BatchPageState>,
+): boolean {
+  const s = getState(projectPath);
+  const idx = s.batch.findIndex((p) => p.id === pageId);
+  if (idx === -1) return false;
+  s.batch[idx] = { ...s.batch[idx], ...patch };
+  s.updatedAt = nowIso();
+  return true;
+}
+
+export function appendBatchStdout(
+  projectPath: string,
+  pageId: string,
+  chunk: string,
+): boolean {
+  const s = getState(projectPath);
+  const idx = s.batch.findIndex((p) => p.id === pageId);
+  if (idx === -1) return false;
+  s.batch[idx] = {
+    ...s.batch[idx],
+    stdout: s.batch[idx].stdout + chunk,
+  };
+  s.updatedAt = nowIso();
+  return true;
+}
+
+/**
+ * Drift detection on phase transitions: only allow legal moves so a stale
+ * client can't push the state into a contradictory shape. Returns whether
+ * the transition was applied.
+ */
+export function transitionPhase(
+  projectPath: string,
+  to: OutlinePhase,
+  expectedFrom?: OutlinePhase[],
+): boolean {
+  const s = getState(projectPath);
+  if (expectedFrom && !expectedFrom.includes(s.phase)) return false;
+  s.phase = to;
+  s.updatedAt = nowIso();
+  return true;
+}
+
+export function setError(projectPath: string, message: string): OutlineState {
+  return patchState(projectPath, { phase: "error", errorMessage: message });
+}
+
+/* ------------------------------------------------------------------------ */
+/* Abort + child tracking — not serialised into snapshots.                  */
+/* ------------------------------------------------------------------------ */
+
+export function newAbortController(projectPath: string): AbortController {
+  const old = ABORTS.get(projectPath);
+  if (old && !old.signal.aborted) old.abort();
+  const controller = new AbortController();
+  ABORTS.set(projectPath, controller);
+  return controller;
+}
+
+export function getAbortController(
+  projectPath: string,
+): AbortController | undefined {
+  return ABORTS.get(projectPath);
+}
+
+export function clearAbortController(projectPath: string): void {
+  ABORTS.delete(projectPath);
+}
+
+export function registerChild(projectPath: string, child: ChildProcess): void {
+  let set = CHILDREN.get(projectPath);
+  if (!set) {
+    set = new Set();
+    CHILDREN.set(projectPath, set);
+  }
+  set.add(child);
+  child.once("close", () => set!.delete(child));
+}
+
+export function killAllChildren(projectPath: string): number {
+  const set = CHILDREN.get(projectPath);
+  if (!set) return 0;
+  let killed = 0;
+  for (const child of set) {
+    try {
+      child.kill("SIGTERM");
+      killed++;
+    } catch {
+      // already dead
+    }
+  }
+  set.clear();
+  return killed;
+}
+
+/* ------------------------------------------------------------------------ */
+/* Helpers used by the UI / API routes                                       */
+/* ------------------------------------------------------------------------ */
+
+export function isTerminal(phase: OutlinePhase): boolean {
+  return phase === "idle" || phase === "summary" || phase === "error";
+}
+
+export function batchTerminalCount(state: OutlineState): {
+  done: number;
+  failed: number;
+  running: number;
+  queued: number;
+  total: number;
+} {
+  return {
+    total: state.batch.length,
+    done: state.batch.filter((p) => p.status === "done").length,
+    failed: state.batch.filter((p) => p.status === "failed").length,
+    running: state.batch.filter((p) => p.status === "running").length,
+    queued: state.batch.filter((p) => p.status === "queued").length,
+  };
+}
+
+export function nextDraftId(prefix = "dp"): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/**
+ * Convert a ProposedPage from the Outline agent into a DraftPage held in
+ * state. Synthesises a stable id.
+ */
+export function draftFromProposed(p: ProposedPage): DraftPage {
+  return {
+    id: nextDraftId(),
+    origin: "agent",
+    title: p.title,
+    type: p.type,
+    purpose: p.purpose,
+    topic: p.topic,
+    candidate_references: p.candidate_references,
+  };
+}
+
+export function proposedFromDraft(d: DraftPage): ProposedPage {
+  return {
+    title: d.title,
+    type: d.type,
+    purpose: d.purpose,
+    topic: d.topic,
+    candidate_references: d.candidate_references,
+  };
+}

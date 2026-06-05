@@ -1,0 +1,90 @@
+---
+title: Local Agent Scanner
+type: module
+generated_at_sha: "b8a7736"
+generated_at: "2026-05-25T21:06:54.235Z"
+generated_by:
+  agent_id: "claude"
+  version: "2.1.150 (Claude Code)"
+references:
+  - kind: file
+    path: src/lib/agents/index.ts
+  - kind: symbol
+    path: src/lib/agents/index.ts
+    symbol: detectAgents
+  - kind: symbol
+    path: src/lib/agents/index.ts
+    symbol: rescan
+  - kind: symbol
+    path: src/lib/agents/catalog.ts
+    symbol: AGENTS
+  - kind: symbol
+    path: src/lib/agents/catalog.ts
+    symbol: Agent
+  - kind: symbol
+    path: src/lib/agents/detect.ts
+    symbol: detect
+  - kind: symbol
+    path: src/lib/agents/detect.ts
+    symbol: findOnPath
+  - kind: symbol
+    path: src/lib/agents/detect.ts
+    symbol: probeVersion
+  - kind: symbol
+    path: src/lib/agents/detect.ts
+    symbol: AgentStatus
+  - kind: symbol
+    path: src/lib/agents/invoke.ts
+    symbol: invokeAgent
+  - kind: lines
+    path: src/lib/agents/detect.ts
+    lines: [27, 33]
+---
+
+`src/lib/agents/` is the framework-agnostic primitive layer that finds locally-installed coding-agent CLIs on the host machine and spawns them in one-shot mode. Importing the module has no side effects — no scans, no spawns, no env mutation.
+
+## Exports
+
+The public surface lives in <Citation path="src/lib/agents/index.ts" />:
+
+- <Citation path="src/lib/agents/catalog.ts" symbol="AGENTS" /> — the static catalog of known agents
+- <Citation path="src/lib/agents/catalog.ts" symbol="Agent" /> — the catalog entry shape
+- <Citation path="src/lib/agents/detect.ts" symbol="AgentStatus" /> — per-agent detection result
+- <Citation path="src/lib/agents/index.ts" symbol="detectAgents" /> — memoized scan of PATH
+- <Citation path="src/lib/agents/index.ts" symbol="rescan" /> — invalidate the cache and re-detect
+- <Citation path="src/lib/agents/invoke.ts" symbol="invokeAgent" /> — spawn an agent with a prompt
+
+## The AGENTS catalog
+
+<Citation path="src/lib/agents/catalog.ts" symbol="AGENTS" /> is a single object-literal array. Adding an agent is a one-file change — no other code needs to learn about it.
+
+Each entry binds an `id`/`name` to a `binary` to probe on PATH, a `versionArgs` tail for the version probe, and a `buildArgs(prompt)` function that returns the argv tail for a non-interactive run. `buildArgs` is a function (not a template string) so the prompt always lands as a discrete argv element — callers never have to escape quotes or shell metacharacters.
+
+Current entries: `claude` (invoked as `claude -p <prompt>`) and `codex` (invoked as `codex exec <prompt>`).
+
+## detect() walks PATH
+
+<Citation path="src/lib/agents/detect.ts" symbol="detect" /> maps each catalog entry to an `AgentStatus` by:
+
+<StepList>
+  <Step number={1} title="Split PATH">
+    Read `process.env.PATH` and split on the platform delimiter (`:` on POSIX, `;` on Windows). Empty entries are filtered out.
+  </Step>
+  <Step number={2} title="Collect extensions">
+    On Windows, expand `PATHEXT` (defaulting to `.COM;.EXE;.BAT;.CMD`) and prepend an empty string so binaries that already carry their extension still match. On POSIX, the extension list is just `[""]`. See <Citation path="src/lib/agents/detect.ts" symbol="findOnPath" />.
+  </Step>
+  <Step number={3} title="Resolve to an executable file">
+    For every `dir × ext` pair, build `join(dir, binary + ext)` and check it with `statSync` + `accessSync(X_OK)`. Windows skips the executable-bit check and trusts the extension. First hit wins.
+  </Step>
+  <Step number={4} title="Probe version (best-effort)">
+    If a path was found, <Citation path="src/lib/agents/detect.ts" symbol="probeVersion" /> runs `spawnSync(path, versionArgs, { shell: false, timeout: 3000 })` and takes the first non-empty line of combined stdout/stderr. A timeout, non-zero exit, or spawn error returns `null` — the agent is still reported as `available: true` as long as the binary exists.
+  </Step>
+</StepList>
+
+<Note type="info" title="Caching">
+  `detectAgents()` memoizes the result in a module-scoped `cache`. Users install CLIs after the app starts, so a UI affordance or periodic refresh should call `rescan()` to invalidate.
+</Note>
+
+## invokeAgent spawns the CLI
+
+<Citation path="src/lib/agents/invoke.ts" symbol="invokeAgent" /> takes an `AgentStatus`, a prompt, and optional `cwd`, and returns a `ChildProcess` with `stdin` closed and `stdout`/`stderr` piped. The caller wires its own listeners.

@@ -1,0 +1,291 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e2]:
+    - banner [ref=e3]:
+      - link "CodeWiki" [ref=e4] [cursor=pointer]:
+        - /url: /
+        - text: CodeWiki
+      - button "CodeWiki" [ref=e7]:
+        - img [ref=e8]
+        - generic [ref=e10]: CodeWiki
+        - img [ref=e11]
+    - main [ref=e14]:
+      - generic [ref=e15]:
+        - complementary [ref=e16]:
+          - button "New page" [ref=e17]:
+            - img [ref=e18]
+            - text: New page
+          - link "Plan pages" [ref=e21] [cursor=pointer]:
+            - /url: /wiki/plan
+            - img [ref=e22]
+            - text: Plan pages
+          - generic [ref=e24]:
+            - button "Flows" [ref=e25]:
+              - img [ref=e26]
+              - heading "Flows" [level=2] [ref=e28]
+            - list [ref=e29]:
+              - listitem [ref=e30]:
+                - link "Citation Peek Flow" [ref=e31] [cursor=pointer]:
+                  - /url: /wiki/citation-peek-flow
+                  - generic [ref=e33]: Citation Peek Flow
+              - listitem [ref=e34]:
+                - link "Drift detection (today vs. planned)" [ref=e35] [cursor=pointer]:
+                  - /url: /wiki/drift-detection-today-vs-planned
+                  - generic [ref=e37]: Drift detection (today vs. planned)
+              - listitem [ref=e38]:
+                - link "Finding and running local agent CLIs" [ref=e39] [cursor=pointer]:
+                  - /url: /wiki/finding-and-running-local-agent-clis
+                  - generic [ref=e41]: Finding and running local agent CLIs
+              - listitem [ref=e42]:
+                - link "Page generation flow" [ref=e43] [cursor=pointer]:
+                  - /url: /wiki/flow-page-generation
+                  - generic [ref=e45]: Page generation flow
+              - listitem [ref=e46]:
+                - link "From .mdx file to rendered wiki page" [ref=e47] [cursor=pointer]:
+                  - /url: /wiki/from-mdx-file-to-rendered-wiki-page
+                  - generic [ref=e49]: From .mdx file to rendered wiki page
+              - listitem [ref=e50]:
+                - link "How the multi-project switch works" [ref=e51] [cursor=pointer]:
+                  - /url: /wiki/how-the-multi-project-switch-works
+                  - generic [ref=e53]: How the multi-project switch works
+              - listitem [ref=e54]:
+                - link "Per-page regeneration flow" [ref=e55] [cursor=pointer]:
+                  - /url: /wiki/per-page-regeneration-flow
+                  - generic [ref=e57]: Per-page regeneration flow
+              - listitem [ref=e58]:
+                - link "Post-Generation Validation Pipeline" [ref=e59] [cursor=pointer]:
+                  - /url: /wiki/post-generation-validation-pipeline
+                  - generic [ref=e61]: Post-Generation Validation Pipeline
+              - listitem [ref=e62]:
+                - link "Project switching across the stack" [ref=e63] [cursor=pointer]:
+                  - /url: /wiki/project-switching-across-the-stack
+                  - generic [ref=e65]: Project switching across the stack
+          - generic [ref=e66]:
+            - button "Overview" [ref=e67]:
+              - img [ref=e68]
+              - heading "Overview" [level=2] [ref=e70]
+            - list [ref=e71]:
+              - listitem [ref=e72]:
+                - link "What is CodeWiki?" [ref=e73] [cursor=pointer]:
+                  - /url: /wiki/overview-codewiki
+                  - generic [ref=e75]: What is CodeWiki?
+          - generic [ref=e76]:
+            - button "Modules" [ref=e77]:
+              - img [ref=e78]
+              - heading "Modules" [level=2] [ref=e80]
+            - list [ref=e81]:
+              - listitem [ref=e82]:
+                - link "HTTP API Surface (src/app/api)" [ref=e83] [cursor=pointer]:
+                  - /url: /wiki/http-api-surface-src-app-api
+                  - generic [ref=e85]: HTTP API Surface (src/app/api)
+              - listitem [ref=e86]:
+                - link "Local Agent Scanner" [ref=e87] [cursor=pointer]:
+                  - /url: /wiki/local-agent-scanner
+                  - generic [ref=e89]: Local Agent Scanner
+              - listitem [ref=e90]:
+                - link "Locked MDX Component Vocabulary" [ref=e91] [cursor=pointer]:
+                  - /url: /wiki/locked-mdx-component-vocabulary
+                  - generic [ref=e93]: Locked MDX Component Vocabulary
+              - listitem [ref=e94]:
+                - link "Wiki Layer" [ref=e95] [cursor=pointer]:
+                  - /url: /wiki/module-wiki-layer
+                  - generic [ref=e97]: Wiki Layer
+              - listitem [ref=e98]:
+                - link "Outline pipeline module" [ref=e99] [cursor=pointer]:
+                  - /url: /wiki/outline-pipeline-module
+                  - generic [ref=e101]: Outline pipeline module
+        - generic [ref=e103]:
+          - article [ref=e105]:
+            - generic [ref=e106]:
+              - generic [ref=e107]: overview
+              - generic [ref=e108]: .codewiki/overview-codewiki.mdx
+            - heading "What is CodeWiki?" [level=1] [ref=e109]
+            - paragraph [ref=e110]:
+              - text: Generated at b8a7736 by claude
+              - generic [ref=e111]: (2.1.150 (Claude Code))
+              - text: · 9 references
+            - generic [ref=e112]:
+              - paragraph [ref=e113]:
+                - text: CodeWiki is a Notion-style wiki generator that documents a codebase by spawning a locally-installed coding agent (
+                - code [ref=e114]: claude
+                - text: or
+                - code [ref=e115]: codex
+                - text: ) to read the code and write MDX pages into a
+                - code [ref=e116]: .codewiki/
+                - text: directory at the codebase's root. One CodeWiki process can target multiple projects via a top-bar dropdown — the page you are reading is itself a CodeWiki page documenting the CodeWiki repo.
+              - heading "Why this exists" [level=2] [ref=e117]
+              - paragraph [ref=e118]: "As more code is written by AI agents, the human mental model of the codebase is what erodes first. CodeWiki tries to keep that model in sync by treating documentation the way an AI codes: read the source, propose a structure, generate prose, store it next to the code, regenerate as the code drifts."
+              - paragraph [ref=e119]:
+                - text: See
+                - button "VISION.md" [ref=e120]:
+                  - img [ref=e121]
+                  - generic [ref=e126]: VISION.md
+                - text: for the longer pitch and
+                - button "CONTEXT.md" [ref=e127]:
+                  - img [ref=e128]
+                  - generic [ref=e133]: CONTEXT.md
+                - text: for the domain glossary.
+              - heading "The page model" [level=2] [ref=e134]
+              - paragraph [ref=e135]:
+                - text: A wiki is a graph of pages. Every page has one of four types —
+                - button "src/lib/wiki/ schema.ts PAGE_TYPES" [ref=e136]:
+                  - img [ref=e137]
+                  - generic [ref=e142]: src/lib/wiki/
+                  - generic [ref=e143]: schema.ts
+                  - img [ref=e144]
+                  - generic [ref=e147]: PAGE_TYPES
+                - text: ":"
+              - list [ref=e148]:
+                - listitem [ref=e149]:
+                  - strong [ref=e150]: Flow
+                  - text: — narrative answer to "how does X happen?", typically spanning several files. The highest-value type.
+                - listitem [ref=e151]:
+                  - strong [ref=e152]: Overview
+                  - text: — what a codebase or area is and why it exists. This page is one.
+                - listitem [ref=e153]:
+                  - strong [ref=e154]: Module
+                  - text: — exports + responsibilities for one directory.
+                - listitem [ref=e155]:
+                  - strong [ref=e156]: Glossary
+                  - text: — domain terms that survive refactors.
+              - paragraph [ref=e157]:
+                - text: Pages live as
+                - code [ref=e158]: .mdx
+                - text: files in
+                - code [ref=e159]: .codewiki/
+                - text: at the repo root (locked in
+                - button "docs/adr/ 0004-pages-stored-as-mdx.md" [ref=e160]:
+                  - img [ref=e161]
+                  - generic [ref=e166]: docs/adr/
+                  - generic [ref=e167]: 0004-pages-stored-as-mdx.md
+                - text: ) so they version with the code. Every page declares the symbols and files it cites in its frontmatter
+                - code [ref=e168]: references
+                - text: block; that list is how drift detection will eventually decide a page is stale.
+              - heading "How a page gets made" [level=2] [ref=e169]
+              - generic [ref=e170]: Rendering diagram…
+              - paragraph [ref=e171]:
+                - text: For the full walkthrough, see
+                - button "Page generation flow" [ref=e172]:
+                  - img [ref=e173]
+                  - text: Page generation flow
+                - text: . The decision to invoke local CLI agents (not the Anthropic SDK) is in
+                - button "docs/adr/ 0006-local-cli-agents-instead-of-sdk.md" [ref=e175]:
+                  - img [ref=e176]
+                  - generic [ref=e181]: docs/adr/
+                  - generic [ref=e182]: 0006-local-cli-agents-instead-of-sdk.md
+                - text: ; the retry-once validation loop is in
+                - button "docs/adr/ 0007-generation-flow.md" [ref=e183]:
+                  - img [ref=e184]
+                  - generic [ref=e189]: docs/adr/
+                  - generic [ref=e190]: 0007-generation-flow.md
+                - text: .
+              - heading "Locked MDX vocabulary" [level=2] [ref=e191]
+              - paragraph [ref=e192]:
+                - text: Generated pages may only use a closed set of components — anything else fails validation and triggers one retry. The list lives at
+                - button "src/components/mdx/ index.ts MDX_COMPONENTS" [ref=e193]:
+                  - img [ref=e194]
+                  - generic [ref=e199]: src/components/mdx/
+                  - generic [ref=e200]: index.ts
+                  - img [ref=e201]
+                  - generic [ref=e204]: MDX_COMPONENTS
+                - text: ":"
+                - code [ref=e205]: Citation
+                - text: ","
+                - code [ref=e206]: CrossLink
+                - text: ","
+                - code [ref=e207]: Mermaid
+                - text: ","
+                - code [ref=e208]: Note
+                - text: ","
+                - code [ref=e209]: Step
+                - text: /
+                - code [ref=e210]: StepList
+                - text: ","
+                - code [ref=e211]: Screenshot
+                - text: /
+                - code [ref=e212]: ScreenshotAnnotation
+                - text: ","
+                - code [ref=e213]: CodeEmbed
+                - text: ","
+                - code [ref=e214]: Tabs
+                - text: /
+                - code [ref=e215]: Tab
+                - text: .
+              - generic [ref=e216]:
+                - img [ref=e217]
+                - generic [ref=e219]:
+                  - paragraph [ref=e220]: Why a closed vocabulary
+                  - paragraph [ref=e222]: Open MDX would let an agent invent components the renderer doesn't know how to draw. The allowlist makes "what does a CodeWiki page look like?" a finite design question instead of an unbounded one.
+              - heading "One process, many projects" [level=2] [ref=e223]
+              - paragraph [ref=e224]:
+                - text: A single running CodeWiki process serves any number of registered codebases. The dropdown in the top-right swaps the active target; every server-side wiki read/write goes through
+                - button "src/lib/projects/ registry.ts loadRegistry" [ref=e225]:
+                  - img [ref=e226]
+                  - generic [ref=e231]: src/lib/projects/
+                  - generic [ref=e232]: registry.ts
+                  - img [ref=e233]
+                  - generic [ref=e236]: loadRegistry
+                - text: to find the current path. See
+                - button "docs/adr/ 0009-multi-project-switcher.md" [ref=e237]:
+                  - img [ref=e238]
+                  - generic [ref=e243]: docs/adr/
+                  - generic [ref=e244]: 0009-multi-project-switcher.md
+                - text: for why this beat one-process-per-project.
+              - heading "What's already real" [level=2] [ref=e245]
+              - paragraph [ref=e246]:
+                - text: "| Capability | Status | | --- | --- | | Local agent detection (PATH walk, version probe) | shipped — see"
+                - button "Local Agent Scanner" [ref=e247]:
+                  - img [ref=e248]
+                  - text: Local Agent Scanner
+                - text: "| | Single-page Generate pass (spawn → extract → validate → write) | shipped — see"
+                - button "Page generation flow" [ref=e250]:
+                  - img [ref=e251]
+                  - text: Page generation flow
+                - text: "| | MDX render pipeline at"
+                - code [ref=e253]: /wiki/[slug]
+                - text: "| shipped — see"
+                - button "Wiki Layer" [ref=e254]:
+                  - img [ref=e255]
+                  - text: Wiki Layer
+                - text: "| | Multi-project switcher | shipped (ADR-0009) | | Outline pass (multi-page proposal) | not yet | | Survey pass | not yet | | Drift detection from"
+                - code [ref=e257]: references
+                - text: "| not yet | |"
+                - code [ref=e258]: npx codewiki
+                - text: shim | not yet (ADR-0008) |
+          - complementary [ref=e259]:
+            - generic [ref=e260]:
+              - paragraph [ref=e261]:
+                - img [ref=e262]
+                - text: On this page
+              - list [ref=e263]:
+                - listitem [ref=e264]:
+                  - button "Why this exists" [ref=e265]
+                - listitem [ref=e266]:
+                  - button "The page model" [ref=e267]
+                - listitem [ref=e268]:
+                  - button "How a page gets made" [ref=e269]
+                - listitem [ref=e270]:
+                  - button "Locked MDX vocabulary" [ref=e271]
+                - listitem [ref=e272]:
+                  - button "One process, many projects" [ref=e273]
+                - listitem [ref=e274]:
+                  - button "What's already real" [ref=e275]
+              - generic [ref=e276]:
+                - paragraph [ref=e277]: Page info
+                - generic [ref=e278]:
+                  - generic [ref=e279]:
+                    - term [ref=e280]: Type
+                    - definition [ref=e281]: overview
+                  - generic [ref=e282]:
+                    - term [ref=e283]: Generated
+                    - definition [ref=e284]: b8a7736
+                  - generic [ref=e285]:
+                    - term [ref=e286]: HEAD
+                    - definition [ref=e287]: b8a7736
+                  - generic [ref=e288]:
+                    - term [ref=e289]: State
+                    - definition [ref=e290]: fresh
+                - button "Regenerate" [ref=e291]:
+                  - img [ref=e292]
+                  - text: Regenerate
+  - button "Open Next.js Dev Tools" [ref=e302] [cursor=pointer]:
+    - img [ref=e303]

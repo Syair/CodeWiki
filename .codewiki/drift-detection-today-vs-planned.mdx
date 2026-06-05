@@ -1,0 +1,52 @@
+---
+title: Drift detection (today vs. planned)
+type: flow
+generated_at_sha: "b8a7736"
+generated_at: "2026-05-26T00:25:49.081Z"
+generated_by:
+  agent_id: "claude"
+  version: "2.1.150 (Claude Code)"
+references:
+  - kind: symbol
+    path: src/app/(app)/wiki/[slug]/page.tsx
+    symbol: getHeadSha
+  - kind: symbol
+    path: src/app/(app)/wiki/[slug]/page.tsx
+    symbol: WikiPage
+  - kind: symbol
+    path: src/components/wiki/reader-shell.tsx
+    symbol: ReaderShell
+  - kind: lines
+    path: src/components/wiki/reader-shell.tsx
+    lines: [205, 248]
+  - kind: symbol
+    path: src/components/wiki/regenerate-modal.tsx
+    symbol: ConfirmView
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: ReferenceSchema
+  - kind: file
+    path: docs/adr/0001-symbol-anchored-references.md
+  - kind: file
+    path: docs/adr/0002-drift-detection-per-symbol-hash.md
+---
+
+Drift detection is the load-bearing claim of CodeWiki: the wiki must visibly know when the code it cites has moved underneath it. Today, the implementation is a single SHA comparison painted into the reader sidebar — enough to flag *something* changed in the repo, but not which symbol, and not whether this page in particular is stale. The planned end-state, locked in [ADR-0001](#) and [ADR-0002](#), replaces that whole-repo heuristic with per-symbol content hashes resolved via tree-sitter, driving a three-state `Fresh / Stale / Broken` machine. This page walks the current path, then the planned one, then names the gap.
+
+## What runs today
+
+When the reader navigates to `/wiki/[slug]`, the server component shells out to git and reads `HEAD` once per request.
+
+<Citation path="src/app/(app)/wiki/[slug]/page.tsx" symbol="getHeadSha" />
+
+The short SHA is fetched in parallel with the page source and passed into `<ReaderShell>` alongside the page's frontmatter:
+
+<Citation path="src/app/(app)/wiki/[slug]/page.tsx" symbol="WikiPage" />
+
+In the sidebar's **Page info** block, `ReaderShell` side-by-sides the frontmatter's `generated_at_sha` against `currentHeadSha`. When they diverge, the HEAD value is painted amber (`text-amber-700 dark:text-amber-400`); when they match, no special styling is applied.
+
+<Citation path="src/components/wiki/reader-shell.tsx" symbol="ReaderShell" />
+
+Directly beneath that comparison sits a third row labelled **State**, which is **hardcoded to the literal string `fresh`** painted in emerald — regardless of whether the SHAs agree:
+
+<Citation path="src/components/wiki/reader-shell.tsx" symbol="ReaderShell" />

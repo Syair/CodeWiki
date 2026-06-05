@@ -1,0 +1,19 @@
+# One CodeWiki process serves multiple projects via a top-bar switcher
+
+A running CodeWiki process can target any of multiple codebases, tracked in a small registry at `~/.codewiki/config.json`. The user switches the active target via a dropdown in the app's top bar. The registry holds `{ projects: [{ path, name, addedAt }], currentPath }`; every server-side read/write operation against the wiki resolves its target through `getTargetCwd()`, which reads `currentPath` from the registry. `.codewiki/` itself still lives at each target project's own root (ADR-0004 unchanged); the registry is just an out-of-tree index of which projects this user has opened.
+
+We chose this over the simpler "one process per project" model (which `npx codewiki [path]` from ADR-0008 implies) because the user explicitly asked for in-app project switching, and the simpler model forces a separate process and browser tab per project. The cost is real: server state crosses project boundaries within one process, a tab open to project A and another tab open to project B will fight over `currentPath`, and the registry adds a small persistence surface we now maintain. We accept these because (a) the registry is local, single-user, easy to wipe; (b) the dominant usage pattern is one tab at a time even when multiple projects are registered; (c) per-tab project context can be layered on later as `?project=` URL params without changing the registry model.
+
+Bootstrap behaviour: on first ever access the registry auto-registers the current `process.cwd()` (or `CODEWIKI_TARGET` if set by the future shim) as the initial project. A user who runs `pnpm dev` from a clean clone lands directly on a working wiki without any onboarding flow.
+
+We accept these costs:
+
+- **Server cross-project state.** Two tabs open to two different projects will see the same `currentPath` after either tab switches. Mitigation: this is a single-user local app; if users complain, layer in per-tab project via a URL param.
+- **Security surface widens.** The server can now read/write any registered project. Mitigated by being local-only — the user added every project on the list themselves. Production hardening (path-traversal checks beyond the slug validator, refusing paths outside registered projects) is straightforward when needed.
+- **The `npx codewiki [path]` shim semantics change slightly.** `path` becomes "open this project (register if new) and switch to it," not "this is the only project for this process." Cleaner, not breaking.
+
+Considered options:
+
+- **One process per project** (the original implication of ADR-0008). Rejected: the user wants in-app switching, and per-process means a kill/restart loop or many tabs to manage. Still a fine v1 fallback if registry persistence proves brittle.
+- **URL-prefixed routes** (`/p/[projectId]/wiki/[slug]`). Rejected for v1: every existing route would need re-pathing, the project id has to be stable (path hashing or persistent ids), and the gain — per-tab project context — isn't a current pain point.
+- **Hosted registry.** Out of scope: no backend, no cloud.

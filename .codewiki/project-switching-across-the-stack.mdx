@@ -1,0 +1,231 @@
+---
+title: Project switching across the stack
+type: flow
+generated_at_sha: "b8a7736"
+generated_at: "2026-05-26T00:23:54.678Z"
+generated_by:
+  agent_id: "claude"
+  version: "2.1.150 (Claude Code)"
+references:
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: Registry
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: loadRegistry
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: setCurrentProject
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: getCurrentProject
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: writeRaw
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: readRaw
+  - kind: lines
+    path: src/lib/projects/registry.ts
+    lines: [30, 33]
+  - kind: symbol
+    path: src/lib/wiki/target.ts
+    symbol: getTargetCwd
+  - kind: symbol
+    path: src/components/project-switcher.tsx
+    symbol: ProjectSwitcher
+  - kind: symbol
+    path: src/app/api/projects/current/route.ts
+    symbol: POST
+  - kind: symbol
+    path: src/app/api/projects/route.ts
+    symbol: GET
+  - kind: file
+    path: src/app/(app)/layout.tsx
+  - kind: file
+    path: src/app/(app)/wiki/layout.tsx
+  - kind: lines
+    path: src/app/api/source/route.ts
+    lines: [90, 95]
+  - kind: lines
+    path: src/app/api/generate/page/route.ts
+    lines: [57, 57]
+  - kind: lines
+    path: src/app/api/chat/route.ts
+    lines: [42, 42]
+  - kind: file
+    path: docs/adr/0009-multi-project-switcher.md
+---
+
+One running CodeWiki process can document many codebases. The active target lives in a small JSON registry at `~/.codewiki/config.json`, and every server-side operation — file reads, MDX writes, agent spawns — re-resolves the target through <Citation path="src/lib/wiki/target.ts" symbol="getTargetCwd" /> on each request. The top-bar <Citation path="src/components/project-switcher.tsx" symbol="ProjectSwitcher" /> mutates `currentPath` via `POST /api/projects/current`, and because no server-side cache sits in front of the registry, the *next* request from any tab immediately sees the new target.
+
+See <CrossLink page="ADR-0009: Multi-project switcher" /> for the rationale; this page is the mechanism.
+
+## The whole switch, end to end
+
+<Mermaid chart={`sequenceDiagram
+  participant User
+  participant UI as ProjectSwitcher (client)
+  participant API as /api/projects/current
+  participant Reg as registry.ts
+  participant FS as ~/.codewiki/config.json
+  participant Next as Next request (any tab)
+  participant Target as getTargetCwd()
+
+  User->>UI: click "Project B"
+  UI->>API: POST {path: "/abs/B"}
+  API->>Reg: setCurrentProject(path)
+  Reg->>FS: writeRaw (tmp + rename)
+  FS-->>Reg: ok
+  Reg-->>API: Project
+  API-->>UI: 200 JSON
+  UI->>UI: router.refresh()
+  Next->>Target: getTargetCwd()
+  Target->>Reg: getCurrentProject()
+  Reg->>FS: readRaw()
+  FS-->>Reg: {projects, currentPath: "/abs/B"}
+  Reg-->>Target: Project B
+  Target-->>Next: "/abs/B"
+`} />
+
+## On-disk format
+
+The registry is a single JSON file at `~/.codewiki/config.json`, defined by <Citation path="src/lib/projects/registry.ts" symbol="Registry" />:
+
+<CodeEmbed path="src/lib/projects/registry.ts" symbol="Registry">{`export type Project = {
+  path: string;     // absolute path to the target codebase root
+  name: string;     // display name, defaults to basename(path)
+  addedAt: string;  // ISO-8601
+};
+
+export type Registry = {
+  projects: Project[];
+  currentPath: string | null;  // absolute path of the active project
+};`}</CodeEmbed>
+
+`CONFIG_DIR` and `CONFIG_PATH` are derived once at module load from `homedir()` — see <Citation path="src/lib/projects/registry.ts" symbol="writeRaw" /> for the directory it creates on demand. Note that `.codewiki/` (the generated wiki itself) still lives inside each *target* project's root; this registry is an out-of-tree index of which projects this user has opened.
+
+## Auto-bootstrap on first read
+
+<Citation path="src/lib/projects/registry.ts" symbol="loadRegistry" /> is the entry point used by both the API layer and the layout. If the file is missing or empty, it falls through a two-step bootstrap so a fresh `pnpm dev` lands the user on a working wiki with zero setup.
+
+<StepList>
+  <Step number={1} title="Read raw JSON, tolerating ENOENT">
+    <Citation path="src/lib/projects/registry.ts" symbol="readRaw" /> returns an empty `{ projects: [], currentPath: null }` if the file does not exist. Any other read error propagates.
+  </Step>
+  <Step number={2} title="Short-circuit if already populated">
+    If `projects.length > 0 && currentPath`, return immediately. The bootstrap only runs on the very first access.
+  </Step>
+  <Step number={3} title="Pick a fallback path">
+    `process.env.CODEWIKI_TARGET ?? process.cwd()`. The env var is reserved for the future `npx codewiki [path]` shim; in developer mode it's just the cwd of the Next.js server (typically the CodeWiki repo itself).
+  </Step>
+  <Step number={4} title="Verify it's a directory and persist">
+    A non-directory fallback is silently dropped (returning the empty registry). Otherwise the path is registered as a `Project` and written back via the atomic writer.
+  </Step>
+</StepList>
+
+<Note type="tip" title="Why the bootstrap matters">
+Without it, a clean clone would land on an empty switcher and the user would have to click "Add project…" before any wiki page resolved. The bootstrap means CodeWiki documents itself by default.
+</Note>
+
+## Atomic writes
+
+Every mutating path (`addProject`, `setCurrentProject`, `removeProject`, and the bootstrap itself) funnels through <Citation path="src/lib/projects/registry.ts" symbol="writeRaw" />, which uses a write-to-tmp-then-rename dance:
+
+<CodeEmbed path="src/lib/projects/registry.ts" symbol="writeRaw">{`async function writeRaw(registry: Registry): Promise<void> {
+  await mkdir(CONFIG_DIR, { recursive: true });
+  const tmp = CONFIG_PATH + ".tmp";
+  await writeFile(tmp, JSON.stringify(registry, null, 2), "utf8");
+  await rename(tmp, CONFIG_PATH);
+}`}</CodeEmbed>
+
+`rename` is atomic on the same filesystem, so a concurrent `readRaw` either sees the entire old file or the entire new file — never a half-written one. This matters because the registry is read on *every* server-side request; there is no in-process cache to absorb torn reads.
+
+## Resolving the target on every request
+
+<Citation path="src/lib/wiki/target.ts" symbol="getTargetCwd" /> is the single chokepoint every server-side operation flows through. It calls `getCurrentProject()` (which calls `loadRegistry()`, which calls `readRaw()`), so the value reflects the current on-disk state of the registry at the moment of the call.
+
+<CodeEmbed path="src/lib/wiki/target.ts" symbol="getTargetCwd">{`export async function getTargetCwd(): Promise<string> {
+  const current = await getCurrentProject();
+  if (current) return current.path;
+  return process.env.CODEWIKI_TARGET ?? process.cwd();
+}`}</CodeEmbed>
+
+The deliberate absence of caching is what makes the switch instant across tabs. There is no module-level memo, no `unstable_cache`, no React `cache()` wrapper — just `readFile` on each call. The cost (a small JSON parse per request) is negligible against the inherent latency of the operations it gates.
+
+### Call sites
+
+<Tabs>
+  <Tab id="reads" label="File reads">
+    The source-fetch endpoint resolves the target before every read and uses it both for path resolution and as the containment root:
+
+    <CodeEmbed path="src/app/api/source/route.ts">{`const cwd = await getTargetCwd();
+const abs = resolve(cwd, normalize(path));
+// Containment check — resolved path must be inside cwd.
+if (abs !== cwd && !abs.startsWith(cwd + sep)) {
+  return new Response("Path escapes the project root", { status: 400 });
+}`}</CodeEmbed>
+
+    The wiki layout uses it to list pages: see <Citation path="src/app/(app)/wiki/layout.tsx" />, which passes `cwd` into `listPagesWithFrontmatter`.
+  </Tab>
+  <Tab id="writes" label="MDX writes">
+    Every generation/outline endpoint resolves `cwd` the same way before writing into `<target>/.codewiki/`. From <Citation path="src/app/api/generate/page/route.ts" />:
+
+    `const cwd = body.cwd ?? (await getTargetCwd());`
+
+    The `body.cwd` override is for tests; in normal client traffic the value comes from the registry. The same pattern appears in every `outline/*` route.
+  </Tab>
+  <Tab id="agents" label="Agent spawns">
+    <Citation path="src/app/api/chat/route.ts" /> spawns the documenting agent (e.g. `claude`) with `cwd` set to the resolved target. The agent then sees that project as its working directory — its file tools operate on the active target, not on CodeWiki's own root.
+  </Tab>
+</Tabs>
+
+## The client side: ProjectSwitcher
+
+The switcher lives in the top bar and is rendered by <Citation path="src/app/(app)/layout.tsx" /> with the server-loaded registry as `initial` props, so the first paint already shows the right project name.
+
+User interaction goes through two REST endpoints:
+
+| Action | Endpoint | Handler |
+| --- | --- | --- |
+| List projects | `GET /api/projects` | <Citation path="src/app/api/projects/route.ts" symbol="GET" /> |
+| Add project | `POST /api/projects {path,name?}` | <Citation path="src/app/api/projects/route.ts" symbol="POST" /> |
+| Remove project | `DELETE /api/projects {path}` | <Citation path="src/app/api/projects/route.ts" symbol="DELETE" /> |
+| **Switch active** | `POST /api/projects/current {path}` | <Citation path="src/app/api/projects/current/route.ts" symbol="POST" /> |
+
+The switch path is the interesting one. From <Citation path="src/components/project-switcher.tsx" symbol="ProjectSwitcher" />:
+
+<CodeEmbed path="src/components/project-switcher.tsx" symbol="ProjectSwitcher">{`const switchTo = async (path: string) => {
+  setError(null);
+  const res = await fetch("/api/projects/current", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ path }),
+  });
+  if (!res.ok) { setError(await res.text()); return; }
+  await refresh();                               // re-GET /api/projects
+  setOpen(false);
+  startTransition(() => router.refresh());       // re-render RSC tree
+};`}</CodeEmbed>
+
+The `router.refresh()` is what propagates the switch into the rest of the UI: it re-runs every server component in the route tree, which means the wiki layout calls `getTargetCwd()` again, lists pages from the new project, and the active page re-renders against the new target.
+
+## Why "the next request sees it" works
+
+There is no broadcast, no websocket, no shared in-memory map. The mechanism is mundane and that's the point:
+
+1. The mutating request finishes its `rename` — the registry on disk now says `currentPath: /abs/B`.
+2. Any subsequent server entry point (RSC render, API route, server action) that calls `getTargetCwd()` will `readFile` the registry and see `/abs/B`.
+3. There is no read cache to invalidate because there is no read cache.
+
+The flip side, called out in ADR-0009, is that two tabs open to two different projects will fight over `currentPath`. Per-tab project context (`?project=`) is a future layering, not a current concern.
+
+<Note type="warning" title="Single-user, local-only">
+The registry is unauthenticated and the API routes will happily switch to any registered project. This is acceptable because CodeWiki is a local dev tool — every project on the list was added by the same human sitting at the same machine. See ADR-0009 §"Security surface widens" for the rationale.
+</Note>
+
+## Related pages
+
+- <CrossLink page="Generating a page" /> — how `getTargetCwd()` feeds the MDX write loop.
+- <CrossLink page="Wiki sidebar and routing" /> — how the page list re-renders after a switch.
+- <CrossLink page="ADR-0009: Multi-project switcher" /> — why we chose one process for many projects.

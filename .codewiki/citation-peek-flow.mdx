@@ -1,0 +1,176 @@
+---
+title: Citation Peek Flow
+type: flow
+generated_at_sha: "b8a7736"
+generated_at: "2026-05-26T01:58:49.548Z"
+generated_by:
+  agent_id: "claude"
+  version: "2.1.150 (Claude Code)"
+references:
+  - kind: symbol
+    path: src/components/mdx/Citation.tsx
+    symbol: Citation
+  - kind: symbol
+    path: src/components/mdx/Citation.tsx
+    symbol: CitationProvider
+  - kind: symbol
+    path: src/components/mdx/Citation.tsx
+    symbol: CitationRef
+  - kind: symbol
+    path: src/components/wiki/reader-shell.tsx
+    symbol: ReaderShell
+  - kind: symbol
+    path: src/components/wiki/reader-shell.tsx
+    symbol: CitationModal
+  - kind: symbol
+    path: src/components/wiki/reader-shell.tsx
+    symbol: SourceView
+  - kind: lines
+    path: src/components/wiki/reader-shell.tsx
+    lines: [22, 31]
+  - kind: symbol
+    path: src/app/api/source/route.ts
+    symbol: GET
+  - kind: symbol
+    path: src/app/api/source/route.ts
+    symbol: locateSymbolLine
+  - kind: lines
+    path: src/app/api/source/route.ts
+    lines: [9, 40]
+  - kind: symbol
+    path: src/lib/wiki/target.ts
+    symbol: getTargetCwd
+  - kind: file
+    path: docs/adr/0001-symbol-anchored-references.md
+  - kind: file
+    path: docs/adr/0002-drift-detection-per-symbol-hash.md
+---
+
+A `<Citation>` inside an MDX page is a button. Clicking it tells a React context to open a modal that fetches a slice of the cited file from `/api/source` and renders it line-numbered, with an "Open in editor" deep-link to VS Code. Symbol resolution is regex-based today — a deliberate stopgap until tree-sitter lands, per <CrossLink page="ADR-0001: Symbol-anchored references" /> and <CrossLink page="ADR-0002: Drift detection via per-symbol content hashes" />.
+
+## Sequence
+
+<Mermaid chart={`sequenceDiagram
+  participant U as User
+  participant C as Citation (button)
+  participant Ctx as CitationContext
+  participant RS as ReaderShell
+  participant M as CitationModal
+  participant API as GET /api/source
+  participant FS as Target repo (fs)
+  U->>C: click chip
+  C->>Ctx: onOpen({ path, symbol?, lines? })
+  Ctx->>RS: setOpenCitation(ref)
+  RS->>M: mount with target=ref
+  M->>API: fetch ?path=&symbol=&lines=
+  API->>API: ext allow-list + containment check
+  API->>FS: readFile(abs, utf8)
+  API->>API: locateSymbolLine OR parse lines OR full file
+  API-->>M: { startLine, endLine, symbolLine, truncated, body }
+  M->>U: render line-numbered code + vscode:// link
+`} />
+
+## 1 · The `<Citation>` chip
+
+`<Citation>` is a presentational button with no side effects of its own. It reads an `onOpen` callback from `CitationContext` and invokes it with the citation reference; if no provider is mounted (e.g. when MDX is rendered outside the reader shell), `onOpen` is undefined and the chip is non-interactive.
+
+<Citation path="src/components/mdx/Citation.tsx" symbol="Citation" />
+
+The `CitationRef` payload is small and structural — a path, optionally a symbol name, optionally an inclusive line range:
+
+<Citation path="src/components/mdx/Citation.tsx" symbol="CitationRef" />
+
+The provider is just the raw `Context.Provider` re-exported, so the parent decides what `onOpen` does:
+
+<Citation path="src/components/mdx/Citation.tsx" symbol="CitationProvider" />
+
+## 2 · `ReaderShell` wires the context to local state
+
+`ReaderShell` holds the single `openCitation` slot and binds the context's `onOpen` to `setOpenCitation`. When that slot is non-null, `<CitationModal>` mounts. An effect listens for `Escape` and closes it.
+
+<Citation path="src/components/wiki/reader-shell.tsx" symbol="ReaderShell" />
+
+<Note type="info" title="Why state, not a router param?">
+The peek is a transient overlay, not a navigable destination. Holding it in component state keeps deep links unchanged and lets the modal cleanly unmount when the user closes it. Cross-page navigation goes through `CrossLinkProvider`, a separate channel on the same shell.
+</Note>
+
+## 3 · `CitationModal` issues the source request
+
+The modal builds the query string synchronously from the ref. `symbol` and `lines` are mutually exclusive in intent — if both are present, `lines` wins on the server (see step 4).
+
+<Citation path="src/components/wiki/reader-shell.tsx" symbol="CitationModal" />
+
+The fetch effect is keyed on `target.path`, `target.symbol`, and `target.lines`, so clicking a second citation tears down the in-flight request via the `cancelled` flag before showing the new one. The local state machine has three shapes: `loading`, `ok`, and `error`.
+
+The `ok` shape carries a `SourceResponse` whose fields drive both the footer ("lines N–M of total") and the `vscode://` deep-link:
+
+<Citation path="src/components/wiki/reader-shell.tsx" lines={[22, 31]} />
+
+## 4 · `GET /api/source` — the server side
+
+The handler lives at `src/app/api/source/route.ts`, runs on the Node runtime (it touches the filesystem), and is `force-dynamic` so it never gets statically cached.
+
+<Citation path="src/app/api/source/route.ts" symbol="GET" />
+
+It enforces four guardrails before reading a byte of the file:
+
+<StepList>
+<Step number={1} title="Reject absolute paths and NUL bytes">
+The `path` query param must be project-relative. `isAbsolute(path)` or a NUL injection yields a `400`.
+</Step>
+<Step number={2} title="Extension allow-list">
+Only source/markup extensions in the explicit set are readable — `.ts`, `.tsx`, `.py`, `.rs`, `.md`, `.prisma`, and friends. Anything else is `400`. This blocks reads of `.env`, lockfiles, binaries, or arbitrary dotfiles.
+
+<Citation path="src/app/api/source/route.ts" lines={[9, 40]} />
+</Step>
+<Step number={3} title="Resolve target cwd">
+The base directory comes from `getTargetCwd()`, which honors the multi-project registry (ADR-0009) before falling back to `CODEWIKI_TARGET` or `process.cwd()`.
+
+<Citation path="src/lib/wiki/target.ts" symbol="getTargetCwd" />
+</Step>
+<Step number={4} title="Containment check">
+After `resolve(cwd, normalize(path))`, the resolved absolute path must equal `cwd` or start with `cwd + sep`. This is what prevents `../../etc/passwd`-style escapes once the symlinks and `..` segments are collapsed.
+</Step>
+</StepList>
+
+### Slicing the file
+
+The file is read once, capped at 200 KB (`MAX_BYTES`), then sliced by one of three strategies:
+
+| Inputs | Behavior |
+| --- | --- |
+| `lines=N-M` | Explicit range wins. Clamped to `[1, totalLines]`. |
+| `symbol=...` (no `lines`) | Regex-locate the declaration, then return a ~36-line window — 5 lines above the hit to ~30 lines below. |
+| Neither | Full file, still hard-capped at `MAX_LINES = 600`. |
+
+The window heuristic — `SYMBOL_WINDOW = 60`, `startLine = symbolLine - 5`, `endLine = symbolLine + half` — is tuned for "show me the head of this function with a little context above," not "show me the whole body."
+
+### Regex symbol locator
+
+`locateSymbolLine` is best-effort. It escapes the symbol name, scans top-down, and returns the first line matching one of eight patterns covering common JS/TS/Python declaration shapes (`function`, `class`, `const|let|var`, `type|interface|enum`, `def`, and two bare property-style fallbacks). No AST, no scoping, no language detection.
+
+<Citation path="src/app/api/source/route.ts" symbol="locateSymbolLine" />
+
+<Note type="warning" title="Known limitations of the regex locator">
+- **First-match wins.** Two functions named `parse` in the same file? You always get the top one.
+- **No scope awareness.** A `const parse = ...` inside a function body matches the same pattern as a top-level export.
+- **No language routing.** Python's `def` patterns are tried against `.ts` files too — harmless, but the order of patterns is the only tiebreaker.
+- **Property/method declarations** like `parse(arg) {` only match through the very loose `^\s*name\s*\(` fallback, which has false positives (any function *call* on its own line will match).
+- **Re-exports and barrel files** return the re-export line, not the original definition.
+
+This is the floor, not the ceiling — see the ADRs linked at the top.
+</Note>
+
+## 5 · Rendering: `SourceView` + the editor deep-link
+
+`SourceView` is intentionally dumb: split the returned `body` on newlines, render each line in a gutter + code row, and base the gutter number off `startLine`. No syntax highlighting yet — the modal is a peek, not a viewer.
+
+<Citation path="src/components/wiki/reader-shell.tsx" symbol="SourceView" />
+
+The modal footer reads `state.data.symbolLine` (when present) and emits a `vscode://file/${path}:${line}` href. Clicking it bounces the user out to their local editor at the exact line the regex matched — the escape hatch when the in-modal slice isn't enough.
+
+## What this flow is not
+
+- **Not** a code search. There is no way to ask "show me everywhere `foo` is used" from a citation — that lives elsewhere (or doesn't exist yet).
+- **Not** stable across renames. A regex-anchored peek will silently start pointing at a different definition (or none) once the symbol moves. The drift story belongs to <CrossLink page="ADR-0002: Drift detection via per-symbol content hashes" />, not this flow.
+- **Not** a way to read arbitrary files. The extension allow-list is the trust boundary — adding `.env` or `package-lock.json` to that set would be a regression, not a feature.

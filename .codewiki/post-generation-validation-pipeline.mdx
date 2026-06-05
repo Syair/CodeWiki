@@ -1,0 +1,164 @@
+---
+title: Post-Generation Validation Pipeline
+type: flow
+generated_at_sha: "b8a7736"
+generated_at: "2026-05-26T00:23:36.907Z"
+generated_by:
+  agent_id: "claude"
+  version: "2.1.150 (Claude Code)"
+references:
+  - kind: symbol
+    path: src/lib/wiki/generate-page.ts
+    symbol: generatePage
+  - kind: symbol
+    path: src/lib/wiki/extract.ts
+    symbol: extractMdx
+  - kind: symbol
+    path: src/lib/wiki/validate.ts
+    symbol: validateComponents
+  - kind: symbol
+    path: src/lib/wiki/render.tsx
+    symbol: compilePage
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: FrontmatterSchema
+  - kind: lines
+    path: src/lib/wiki/schema.ts
+    lines: [58, 62]
+  - kind: symbol
+    path: src/components/mdx/index.ts
+    symbol: ALLOWED_COMPONENT_NAMES
+  - kind: symbol
+    path: src/lib/wiki/write.ts
+    symbol: resolveSlug
+  - kind: symbol
+    path: src/lib/wiki/write.ts
+    symbol: writePage
+  - kind: symbol
+    path: src/lib/wiki/write.ts
+    symbol: slugify
+  - kind: lines
+    path: src/lib/wiki/generate-page.ts
+    lines: [213, 232]
+---
+
+The agent's stdout is not a wiki page yet — it's a blob of text that might contain commentary, multiple code fences, or stray angle brackets that would crash the MDX compiler. The pipeline between `invokeAgent` returning and a file appearing in `.codewiki/` is a four-stage funnel: **extract**, **scan for disallowed tags**, **compile through the frontmatter schema**, and **atomically write under a non-colliding slug**. If either of the two validation gates rejects the output, the agent gets exactly one retry — with its own errors pasted back into the prompt — and then the run fails.
+
+## Sequence
+
+<Mermaid chart={`sequenceDiagram
+  participant Caller
+  participant generatePage
+  participant Agent
+  participant extractMdx
+  participant validateComponents
+  participant compilePage
+  participant writePage
+  Caller->>generatePage: topic, type, cwd
+  generatePage->>Agent: buildPagePrompt(...)
+  Agent-->>generatePage: stdout
+  generatePage->>extractMdx: stdout
+  extractMdx-->>generatePage: source or null
+  generatePage->>validateComponents: source
+  alt disallowed tag
+    validateComponents-->>generatePage: errors
+    generatePage->>Agent: original prompt + errors (retry #2)
+    Agent-->>generatePage: stdout
+    generatePage->>extractMdx: stdout
+    generatePage->>validateComponents: source
+    generatePage->>compilePage: source
+  else clean
+    generatePage->>compilePage: source
+  end
+  compilePage-->>generatePage: { content, frontmatter }
+  generatePage->>writePage: slug, source
+  writePage-->>generatePage: { slug, path }
+  generatePage-->>Caller: { ok: true, slug, url, attempts }`} />
+
+## 1. Extracting the MDX block
+
+Agents tend to ignore the "fenced block only" instruction — they wrap responses in a fenced code block, sometimes with a language tag, sometimes without, and may add commentary before or after. <Citation path="src/lib/wiki/extract.ts" symbol="extractMdx" /> implements a four-step recovery, in order of preference:
+
+1. A labeled fence (`mdx`, `markdown`, or `md`) — take its body.
+2. Exactly one unlabeled fence — take its body.
+3. Multiple fences — take the largest one whose body begins with `---` (a frontmatter delimiter).
+4. The raw output already starts with `---` — the agent ignored the fence instruction but produced valid MDX. Take the whole output.
+
+If none match, the function returns `null` and the caller treats this as a validation failure with the message `"Could not extract MDX from agent output."`.
+
+## 2. Component allowlist — the first gate
+
+<Citation path="src/lib/wiki/validate.ts" symbol="validateComponents" /> does a **regex scan**, not an AST parse. It strips frontmatter, fenced code, and inline code (so example snippets containing tag-like syntax do not trigger false positives), then matches every `PascalCase` JSX tag opening with `/<([A-Z][A-Za-z0-9]*)\b/g` and checks each name against `ALLOWED_JSX_TAGS`.
+
+<CodeEmbed path="src/lib/wiki/schema.ts" symbol="ALLOWED_JSX_TAGS">{`export const ALLOWED_JSX_TAGS = new Set<string>(ALLOWED_COMPONENT_NAMES);`}</CodeEmbed>
+
+`ALLOWED_COMPONENT_NAMES` is derived from the keys of `MDX_COMPONENTS` in <Citation path="src/components/mdx/index.ts" symbol="MDX_COMPONENTS" /> — the same map passed to `next-mdx-remote` as the renderer's component table. There is only one source of truth: if a component is rendered, it is allowed; if it is not in the map, the validator rejects it. Today that vocabulary is `Citation`, `CodeEmbed`, `CrossLink`, `Mermaid`, `Note`, `Screenshot`, `ScreenshotAnnotation`, `Step`, `StepList`, `Tab`, `Tabs`.
+
+<Note type="info" title="Why regex over AST?">
+False positives are possible — a JSX expression that contains a string looking like a tag could trigger the scanner. The trade-off is intentional: an AST parse would require running the MDX compiler twice. A false positive costs one retry, not a wrong page. See `validateComponents`' own comment.
+</Note>
+
+## 3. compilePage — the second gate
+
+If the tag scan passes, <Citation path="src/lib/wiki/render.tsx" symbol="compilePage" /> runs `compileMDX` from `next-mdx-remote/rsc` with `parseFrontmatter: true`. The compiled `frontmatter` object is then validated through <Citation path="src/lib/wiki/schema.ts" symbol="FrontmatterSchema" />, which enforces:
+
+- `title` is non-empty
+- `type` is one of `flow | overview | module | glossary`
+- `generated_at_sha` is non-empty
+- `references` is a discriminated union over `symbol`, `lines`, and `file` shapes
+
+If `safeParse` fails, `compilePage` throws an `Error` with the joined Zod issue messages. The MDX compiler itself can also throw — for example on an unclosed tag, which surfaces as `Expected a closing tag for ...`. Either kind of throw is caught in `tryValidate` and surfaces back through the same `{ ok: false, errors }` channel as the regex gate. From the retry logic's point of view, *any* failure between extraction and write is a validation failure.
+
+## 4. The one-shot retry loop
+
+The retry policy is the simplest thing that could work — a single boolean's worth of state:
+
+<CodeEmbed path="src/lib/wiki/generate-page.ts" symbol="generatePage">{`if (!valid.ok) {
+  emit({ kind: "validation-error", attempt, errors: valid.errors });
+  attempt = 2;
+  const retryPrompt = \`\${firstPrompt}\\n\\n---\\n\\nYour previous attempt failed validation with these errors:\\n\\n\${valid.errors
+    .map((e) => \`- \${e}\`)
+    .join("\\n")}\\n\\nRegenerate the page, fixing the errors. Respond with the fenced MDX block only.\`;
+  // ... re-run, re-extract, re-validate, fall through
+}`}</CodeEmbed>
+
+The retry prompt is the **original prompt verbatim**, followed by a `---` separator, the list of validation errors as a bulleted list, and a one-line instruction to regenerate. There is no diff, no per-error guidance, no targeted correction — the agent sees its own errors and the same instructions it had the first time.
+
+<Note type="warning" title="Retry count is hard-coded to 1 in v1">
+There is no configuration knob for retries. The literal `attempt = 2` is the entire loop. Two attempts cap the worst-case cost at roughly twice a single generation; the alternative — unbounded retries — was rejected because validation failures usually indicate prompt misunderstanding, not transient flakiness. If the second attempt still fails, `generatePage` returns `{ ok: false, phase: "validation", errors, attempts: 2 }` and the source is surfaced back via `preserved_source` so the caller can offer a manual-edit fallback.
+</Note>
+
+## 5. resolveSlug, overwriteSlug, and the atomic write
+
+Once validation passes, slug resolution decides where the page lands. There are two paths:
+
+<StepList>
+<Step number={1} title="Regen-in-place">
+If the caller passed `overwriteSlug`, that slug is used directly and `writePage` is called with `overwrite: true`. This is the path the reader's "regenerate this page" action takes. `overwriteSlug` is validated up front against `isValidSlug` so a malformed override aborts before the agent is spawned.
+</Step>
+<Step number={2} title="New page">
+Otherwise <Citation path="src/lib/wiki/write.ts" symbol="resolveSlug" /> runs. It kebab-cases the title via <Citation path="src/lib/wiki/write.ts" symbol="slugify" /> (NFKD normalize, strip combining marks, lowercase, replace non-alphanumerics with hyphens), then loops `slug`, `slug-2`, `slug-3`, … picking the first one that does not exist on disk. This is the only collision policy — there is no "merge" or "rename existing".
+</Step>
+</StepList>
+
+The write itself is atomic. <Citation path="src/lib/wiki/write.ts" symbol="writePage" /> writes to `<slug>.mdx.tmp` and then renames to `<slug>.mdx`. A reader that lists or reads pages mid-generation will either see the previous version or the new version — never a half-written file.
+
+<CodeEmbed path="src/lib/wiki/write.ts" symbol="writePage">{`await mkdir(dirname(path), { recursive: true });
+
+if (!options.overwrite && (await exists(path))) {
+  throw new Error(
+    \`Page "\${slug}" already exists at \${path}. Pass overwrite:true to replace it.\`,
+  );
+}
+
+await writeFile(tmp, mdxSource, "utf8");
+await rename(tmp, path);`}</CodeEmbed>
+
+The `overwrite: false` default is a safety net: if `resolveSlug` and `writePage` somehow disagree about uniqueness (e.g., a parallel run wrote `slug.mdx` between the existence check and the write), the rename target will be rejected rather than silently clobbered.
+
+## What the caller observes
+
+`generatePage` emits a typed `GenEvent` stream — `start`, `phase`, `agent-stdout`, `agent-stderr`, `validation-error`, `done`, `error` — that the HTTP route adapts into SSE frames and the outline batch runner pipes into per-page state. The `attempts` field on the final `done` or `error` event tells callers whether the page was a first-pass success or a retry success.
+
+<CrossLink page="Per-page regeneration flow" />
+<CrossLink page="Flow page generation" />
