@@ -9,6 +9,9 @@ import {
   X,
   Loader2,
   RefreshCw,
+  AlertTriangle,
+  Unlink,
+  ChevronDown,
 } from "lucide-react";
 import {
   CitationProvider,
@@ -16,7 +19,8 @@ import {
   type CitationRef,
 } from "@/components/mdx";
 import type { PageSummary } from "@/lib/wiki/read";
-import type { Frontmatter } from "@/lib/wiki/schema";
+import type { Frontmatter, Reference } from "@/lib/wiki/schema";
+import type { DriftReport, RefDrift, RefStatus } from "@/lib/drift";
 import { RegenerateModal } from "./regenerate-modal";
 
 type SourceResponse = {
@@ -38,6 +42,9 @@ type Props = {
   /** Short SHA at HEAD when the page was server-rendered, or null if the
    *  target isn't a git repo. Drives the Regenerate confirm dialog. */
   currentHeadSha: string | null;
+  /** Per-reference drift computed server-side at view time (ADR-0002).
+   *  Null when the check itself failed — rendered as "unknown". */
+  drift: DriftReport | null;
   children: React.ReactNode;
 };
 
@@ -47,6 +54,7 @@ export function ReaderShell({
   tocEntries,
   pages,
   currentHeadSha,
+  drift,
   children,
 }: Props) {
   const router = useRouter();
@@ -134,6 +142,14 @@ export function ReaderShell({
               ref={contentRef}
               className="mx-auto max-w-3xl px-8 pb-24 pt-10"
             >
+              {drift && (drift.state === "stale" || drift.state === "broken") && (
+                <DriftBanner
+                  drift={drift}
+                  generatedAtSha={frontmatter.generated_at_sha}
+                  onRegenerate={() => setRegenOpen(true)}
+                  onOpenRef={setOpenCitation}
+                />
+              )}
               <div className="mb-2 flex items-center gap-2">
                 <span className="rounded bg-indigo-100 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-indigo-900 dark:bg-indigo-950 dark:text-indigo-100">
                   {frontmatter.type}
@@ -233,8 +249,8 @@ export function ReaderShell({
                   )}
                   <div className="flex justify-between">
                     <dt className="text-muted-foreground">State</dt>
-                    <dd className="text-emerald-700 dark:text-emerald-400">
-                      fresh
+                    <dd className={STATE_TEXT[drift?.state ?? "unknown"]}>
+                      {drift?.state ?? "unknown"}
                     </dd>
                   </div>
                 </dl>
@@ -267,6 +283,125 @@ export function ReaderShell({
         />
       </CrossLinkProvider>
     </CitationProvider>
+  );
+}
+
+const STATE_TEXT: Record<RefStatus, string> = {
+  fresh: "text-emerald-700 dark:text-emerald-400",
+  stale: "text-amber-700 dark:text-amber-400",
+  broken: "text-rose-700 dark:text-rose-400",
+  unknown: "text-muted-foreground",
+};
+
+const STATE_DOT: Record<RefStatus, string> = {
+  fresh: "bg-emerald-500",
+  stale: "bg-amber-500",
+  broken: "bg-rose-500",
+  unknown: "bg-muted-foreground/50",
+};
+
+function refToCitation(ref: Reference): CitationRef {
+  if (ref.kind === "symbol") return { path: ref.path, symbol: ref.symbol };
+  if (ref.kind === "lines") return { path: ref.path, lines: ref.lines };
+  return { path: ref.path };
+}
+
+function refLabel(ref: Reference): string {
+  if (ref.kind === "symbol") return `${ref.path} # ${ref.symbol}`;
+  if (ref.kind === "lines") return `${ref.path}:${ref.lines[0]}-${ref.lines[1]}`;
+  return ref.path;
+}
+
+/**
+ * Freshness banner (CONTEXT.md "Freshness"). Stale keeps every symbol
+ * resolvable, so the action is [Regenerate]; Broken means regeneration would
+ * have nothing to anchor on, so the action is [Investigate] — an expandable
+ * per-reference list where each row opens the cited source.
+ */
+function DriftBanner({
+  drift,
+  generatedAtSha,
+  onRegenerate,
+  onOpenRef,
+}: {
+  drift: DriftReport;
+  generatedAtSha: string;
+  onRegenerate: () => void;
+  onOpenRef: (ref: CitationRef) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const broken = drift.refs.filter((r) => r.status === "broken");
+  const stale = drift.refs.filter((r) => r.status === "stale");
+  const isBroken = drift.state === "broken";
+
+  const tone = isBroken
+    ? "border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-100"
+    : "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100";
+
+  const summary = isBroken
+    ? `${broken.length} cited reference${broken.length === 1 ? "" : "s"} no longer resolve${broken.length === 1 ? "s" : ""}${
+        stale.length > 0 ? ` (and ${stale.length} more changed)` : ""
+      }.`
+    : `${stale.length} cited reference${stale.length === 1 ? "" : "s"} changed since `;
+
+  return (
+    <div className={`mb-6 rounded-lg border px-4 py-3 text-sm ${tone}`}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        {isBroken ? (
+          <Unlink className="size-4 shrink-0" />
+        ) : (
+          <AlertTriangle className="size-4 shrink-0" />
+        )}
+        <p className="min-w-0 flex-1">
+          {summary}
+          {!isBroken && <span className="font-mono">{generatedAtSha}</span>}
+          {!isBroken && "."}
+        </p>
+        {!isBroken && (
+          <button
+            onClick={onRegenerate}
+            className="flex items-center gap-1.5 rounded-md border border-amber-400/60 bg-background/60 px-2.5 py-1 text-xs font-medium transition-colors hover:bg-background dark:border-amber-700"
+          >
+            <RefreshCw className="size-3" />
+            Regenerate
+          </button>
+        )}
+        <button
+          onClick={() => setExpanded((v) => !v)}
+          className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors ${
+            isBroken
+              ? "border border-rose-400/60 bg-background/60 hover:bg-background dark:border-rose-700"
+              : "hover:underline"
+          }`}
+        >
+          {isBroken ? "Investigate" : "Details"}
+          <ChevronDown
+            className={`size-3 transition-transform ${expanded ? "rotate-180" : ""}`}
+          />
+        </button>
+      </div>
+      {expanded && (
+        <ul className="mt-3 space-y-1 border-t border-current/15 pt-3">
+          {drift.refs.map((r: RefDrift, i: number) => (
+            <li key={i} className="flex items-start gap-2">
+              <span
+                className={`mt-1.5 size-1.5 shrink-0 rounded-full ${STATE_DOT[r.status]}`}
+              />
+              <div className="min-w-0">
+                <button
+                  onClick={() => onOpenRef(refToCitation(r.ref))}
+                  className="block max-w-full truncate text-left font-mono text-xs hover:underline"
+                  title={refLabel(r.ref)}
+                >
+                  {refLabel(r.ref)}
+                </button>
+                <p className="text-[11px] opacity-75">{r.reason}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

@@ -8,6 +8,7 @@ import {
 } from "@/lib/wiki/read";
 import { compilePage } from "@/lib/wiki/render";
 import { getTargetCwd } from "@/lib/wiki/target";
+import { checkPageDrift } from "@/lib/drift";
 import { ReaderShell } from "@/components/wiki/reader-shell";
 
 const exec = promisify(execCb);
@@ -29,10 +30,13 @@ export default async function WikiPage({ params }: { params: Params }) {
   const raw = await readPage(slug, cwd);
   if (!raw) notFound();
 
-  const [{ content, frontmatter }, pages, currentHeadSha] = await Promise.all([
-    compilePage(raw.source),
+  const { content, frontmatter } = await compilePage(raw.source);
+  const [pages, currentHeadSha, drift] = await Promise.all([
     listPagesWithFrontmatter(cwd),
     getHeadSha(cwd),
+    // Drift never blocks the read experience — a failed check renders as
+    // "unknown", not an error page.
+    checkPageDrift(frontmatter, cwd).catch(() => null),
   ]);
   const tocEntries = extractH2Headings(raw.source);
 
@@ -43,6 +47,7 @@ export default async function WikiPage({ params }: { params: Params }) {
       tocEntries={tocEntries}
       pages={pages}
       currentHeadSha={currentHeadSha}
+      drift={drift}
     >
       {content}
     </ReaderShell>

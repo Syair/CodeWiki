@@ -21,6 +21,7 @@ import { extractMdx } from "@/lib/wiki/extract";
 import { validateComponents } from "@/lib/wiki/validate";
 import { compilePage } from "@/lib/wiki/render";
 import { resolveSlug, writePage } from "@/lib/wiki/write";
+import { captureReferenceHashes } from "@/lib/drift";
 import { isValidSlug } from "@/lib/wiki/read";
 import type { PageType } from "@/lib/wiki/schema";
 import { exec as execCb } from "node:child_process";
@@ -269,6 +270,13 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
   }
 
   emit({ kind: "phase", phase: "writing" });
+
+  // Drift capture (ADR-0002): stamp body/signature hashes for every
+  // resolvable reference before the page hits disk. Best-effort — a failed
+  // capture writes the page as-is and the view-time check degrades to its
+  // git fallback.
+  source = await captureReferenceHashes(source, cwd);
+
   const title = valid.frontmatterTitle ?? topic;
 
   let slug: string;

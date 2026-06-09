@@ -164,7 +164,9 @@ If "regain control" is the goal, the wiki must never silently hallucinate. Open 
 
 ## Current State
 
-- Repo scaffolded: Next.js 16, React 19, Tailwind 4, `src/` layout, `@/*` import alias
-- Core dependencies installed: Claude SDK, unified/remark/rehype, Shiki, Zustand, fast-glob, ignore, lucide-react, zod
-- shadcn/ui **not yet initialized**
-- **No application code written** — paused at brainstorming
+- **Reader shipped** — three-pane docs site at `/wiki/[slug]` (ADR-0005): sidebar grouped by page type, MDX rendering with the locked component vocabulary, citation peek via `/api/source`
+- **Generation shipped** — local CLI agent detection/invocation (ADR-0006), full outline pass (Survey → Outline → `/wiki/plan` review → batch generate, ADR-0011), per-page generate + regen-in-place (ADR-0010), post-generation validation (ADR-0007)
+- **Drift detection shipped** — per-symbol `body_hash`/`signature_hash` captured at generation time, re-resolved via tree-sitter (web-tree-sitter; TS/TSX/JS/Python) at view time, Fresh/Stale/Broken state machine with git-diff fallback for pre-hash pages (ADR-0001/0002); reader shows the freshness banner with `[regenerate]` (stale) / `[investigate]` (broken); `/api/drift?slug=` for on-demand re-checks
+- **Multi-project switcher shipped** (ADR-0009)
+- Dogfooded: `.codewiki/` holds CodeWiki's own generated wiki
+- **Not yet built**: npm distribution / `npx codewiki` (ADR-0008), sidebar-wide "check all" drift badges, "Recently changed" sidebar section
