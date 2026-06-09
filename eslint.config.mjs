@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Assembled npm bundle (scripts/prepare-standalone.mjs) — generated code.
+    "dist/**",
   ]),
 ]);
 

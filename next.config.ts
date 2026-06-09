@@ -1,9 +1,59 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // ADR-0008: ship as `npx codewiki` — the published artifact is the
+  // standalone server bundle assembled into dist/ by scripts/prepare-standalone.mjs.
+  output: "standalone",
   // web-tree-sitter is an emscripten module that locates its WASM at runtime
   // via fs — it must stay external to the server bundle (see lib/drift).
   serverExternalPackages: ["web-tree-sitter"],
+  // The grammar WASM binaries are read with fs at runtime (never imported),
+  // so file tracing can't discover them. Force them into the standalone
+  // output for every route that can touch drift capture/check.
+  // The generation pipeline does fs work against dynamic paths, which makes
+  // file tracing sweep the whole project root into the standalone output.
+  // None of these are needed by the running server — and .codewiki/docs/src
+  // must not leak into the published package.
+  outputFileTracingExcludes: {
+    "*": [
+      "./.agents/**",
+      "./.codewiki/**",
+      "./.playwright-cli/**",
+      "./bin/**",
+      "./dist/**",
+      "./docs/**",
+      "./scripts/**",
+      "./src/**",
+      "./CLAUDE.md",
+      "./CONTEXT.md",
+      "./VISION.md",
+      "./LICENSE",
+      "./components.json",
+      "./skills-lock.json",
+      "./eslint.config.mjs",
+      "./postcss.config.mjs",
+      "./next.config.ts",
+      "./tsconfig.json",
+      "./pnpm-lock.yaml",
+    ],
+  },
+  outputFileTracingIncludes: Object.fromEntries(
+    [
+      "/wiki/[slug]",
+      "/api/drift",
+      "/api/generate/page",
+      "/api/outline/approve",
+      "/api/outline/retry",
+    ].map((route) => [
+      route,
+      [
+        "node_modules/web-tree-sitter/*.wasm",
+        "node_modules/tree-sitter-typescript/*.wasm",
+        "node_modules/tree-sitter-javascript/*.wasm",
+        "node_modules/tree-sitter-python/*.wasm",
+      ],
+    ]),
+  ),
 };
 
 export default nextConfig;

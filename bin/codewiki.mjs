@@ -1,0 +1,198 @@
+#!/usr/bin/env node
+/**
+ * `npx codewiki [path]` — the distribution shim (ADR-0008).
+ *
+ * Finds a free port, starts the bundled standalone Next.js server with the
+ * target codebase path in env, waits until it answers, then opens the
+ * default browser. The server bundle is assembled into dist/ at publish
+ * time by scripts/prepare-standalone.mjs.
+ *
+ * Flags:
+ *   [path]      target codebase to document (default: current directory)
+ *   --port N    first port to try (default: 3000; falls back to next free)
+ *   --no-open   print the URL instead of opening a browser
+ *               (also suppressed by CODEWIKI_NO_OPEN, or on Linux when
+ *                neither DISPLAY nor WAYLAND_DISPLAY is set)
+ */
+
+import { spawn } from "node:child_process";
+import { createServer } from "node:net";
+import { existsSync, statSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import process from "node:process";
+
+const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+function fail(message) {
+  console.error(`codewiki: ${message}`);
+  process.exit(1);
+}
+
+// ---- argv ------------------------------------------------------------
+
+let targetArg = null;
+let portArg = null;
+let noOpenFlag = false;
+
+const argv = process.argv.slice(2);
+for (let i = 0; i < argv.length; i++) {
+  const a = argv[i];
+  if (a === "--no-open") noOpenFlag = true;
+  else if (a === "--port") {
+    portArg = Number(argv[++i]);
+    if (!Number.isInteger(portArg) || portArg < 1 || portArg > 65535) {
+      fail("--port expects an integer between 1 and 65535");
+    }
+  } else if (a === "--help" || a === "-h") {
+    console.log("Usage: codewiki [path] [--port N] [--no-open]");
+    process.exit(0);
+  } else if (a.startsWith("-")) {
+    fail(`unknown flag ${a} (try --help)`);
+  } else if (targetArg === null) {
+    targetArg = a;
+  } else {
+    fail("only one target path may be given");
+  }
+}
+
+const explicitTarget = targetArg !== null;
+const target = resolve(targetArg ?? process.cwd());
+
+if (!existsSync(target) || !statSync(target).isDirectory()) {
+  fail(`target is not a directory: ${target}`);
+}
+if (!existsSync(join(target, ".git"))) {
+  // Git is a v1 hard requirement (ADR-0002) — drift detection and
+  // generated_at_sha stamps need it. Warn loudly but let the reader run.
+  console.warn(
+    `codewiki: warning — ${target} is not a git repository; freshness tracking will be degraded.`,
+  );
+}
+
+const serverJs = join(pkgRoot, "dist", "server.js");
+if (!existsSync(serverJs)) {
+  fail(
+    `server bundle missing at ${serverJs}.\n` +
+      "If you are running from a source checkout, build it first:\n" +
+      "  pnpm build:dist",
+  );
+}
+
+// ---- free port -------------------------------------------------------
+
+function probePort(port) {
+  return new Promise((resolvePromise) => {
+    const srv = createServer();
+    srv.unref();
+    srv.once("error", () => resolvePromise(false));
+    srv.listen(port, "127.0.0.1", () => {
+      srv.close(() => resolvePromise(true));
+    });
+  });
+}
+
+async function findFreePort(start) {
+  for (let port = start; port < start + 100; port++) {
+    if (await probePort(port)) return port;
+  }
+  fail(`no free port found in ${start}-${start + 99}`);
+}
+
+// ---- run -------------------------------------------------------------
+
+const port = await findFreePort(portArg ?? 3000);
+const url = `http://localhost:${port}`;
+
+const child = spawn(process.execPath, [serverJs], {
+  cwd: join(pkgRoot, "dist"),
+  env: {
+    ...process.env,
+    NODE_ENV: "production",
+    PORT: String(port),
+    HOSTNAME: "127.0.0.1",
+    CODEWIKI_TARGET: target,
+  },
+  stdio: "inherit",
+});
+
+child.on("exit", (code, signal) => {
+  process.exit(signal ? 1 : (code ?? 0));
+});
+for (const sig of ["SIGINT", "SIGTERM"]) {
+  process.on(sig, () => {
+    child.kill(sig);
+  });
+}
+
+async function waitForReady() {
+  const deadline = Date.now() + 30_000;
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null) fail("server exited before becoming ready");
+    try {
+      const res = await fetch(url, { redirect: "manual" });
+      if (res.status < 500) return;
+    } catch {
+      // not listening yet
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  fail("server did not become ready within 30s");
+}
+
+/**
+ * An explicitly-passed path must win even when the registry already has a
+ * current project (the env var only seeds an *empty* registry). Register
+ * and select it through the running server so registry logic stays in one
+ * place (ADR-0009).
+ */
+async function selectTarget() {
+  if (!explicitTarget) return;
+  try {
+    await fetch(`${url}/api/projects`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ path: target }),
+    });
+    await fetch(`${url}/api/projects/current`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ path: target }),
+    });
+  } catch {
+    console.warn("codewiki: warning — could not select the target project");
+  }
+}
+
+function shouldOpenBrowser() {
+  if (noOpenFlag || process.env.CODEWIKI_NO_OPEN) return false;
+  if (
+    process.platform !== "win32" &&
+    process.platform !== "darwin" &&
+    !process.env.DISPLAY &&
+    !process.env.WAYLAND_DISPLAY
+  ) {
+    return false; // headless Linux / WSL without an X server
+  }
+  return true;
+}
+
+function openBrowser() {
+  const opts = { stdio: "ignore", detached: true };
+  let opener;
+  if (process.platform === "win32") {
+    opener = spawn("cmd", ["/c", "start", "", url], opts);
+  } else if (process.platform === "darwin") {
+    opener = spawn("open", [url], opts);
+  } else {
+    opener = spawn("xdg-open", [url], opts);
+  }
+  opener.on("error", () => {});
+  opener.unref();
+}
+
+await waitForReady();
+await selectTarget();
+console.log(`\n  CodeWiki reading ${target}`);
+console.log(`  ${url}\n`);
+if (shouldOpenBrowser()) openBrowser();

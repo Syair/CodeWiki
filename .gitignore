@@ -17,6 +17,9 @@
 /.next/
 /out/
 
+# assembled npm bundle (scripts/prepare-standalone.mjs)
+/dist/
+
 # production
 /build
 

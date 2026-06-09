@@ -168,5 +168,6 @@ If "regain control" is the goal, the wiki must never silently hallucinate. Open 
 - **Generation shipped** — local CLI agent detection/invocation (ADR-0006), full outline pass (Survey → Outline → `/wiki/plan` review → batch generate, ADR-0011), per-page generate + regen-in-place (ADR-0010), post-generation validation (ADR-0007)
 - **Drift detection shipped** — per-symbol `body_hash`/`signature_hash` captured at generation time, re-resolved via tree-sitter (web-tree-sitter; TS/TSX/JS/Python) at view time, Fresh/Stale/Broken state machine with git-diff fallback for pre-hash pages (ADR-0001/0002); reader shows the freshness banner with `[regenerate]` (stale) / `[investigate]` (broken); `/api/drift?slug=` for on-demand re-checks
 - **Multi-project switcher shipped** (ADR-0009)
+- **Distribution shipped** — `npx codewiki [path]` (ADR-0008): `bin/codewiki.mjs` shim finds a free port, runs the standalone bundle assembled into `dist/` by `pnpm build:dist`, registers/selects the target project, opens the browser (suppressed by `--no-open` / `CODEWIKI_NO_OPEN` / headless Linux); prototype routes 404 in production builds
 - Dogfooded: `.codewiki/` holds CodeWiki's own generated wiki
-- **Not yet built**: npm distribution / `npx codewiki` (ADR-0008), sidebar-wide "check all" drift badges, "Recently changed" sidebar section
+- **Not yet built**: sidebar-wide "check all" drift badges, "Recently changed" sidebar section, actual first `npm publish`
