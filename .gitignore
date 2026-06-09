@@ -50,3 +50,5 @@ next-env.d.ts
 
 # codewiki scratch — survey drafts and other dotfiles inside the wiki output
 /.codewiki/.*
+
+.playwright-cli
