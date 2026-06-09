@@ -128,3 +128,67 @@
     @apply font-sans;
   }
 }
+
+/* Typography for rendered wiki page bodies (and the Survey panel). MDX
+   compiles prose to intrinsic elements which Tailwind preflight unstyles —
+   everything inside .prose-content gets its document look back here. */
+@layer components {
+  .prose-content {
+    @apply text-[15px] leading-7;
+  }
+  .prose-content h1 {
+    @apply mt-10 mb-3 text-2xl font-semibold tracking-tight;
+  }
+  .prose-content h2 {
+    @apply mt-10 mb-3 border-b border-border pb-1.5 text-xl font-semibold tracking-tight;
+  }
+  .prose-content h3 {
+    @apply mt-8 mb-2 text-lg font-semibold tracking-tight;
+  }
+  .prose-content h4 {
+    @apply mt-6 mb-2 text-base font-semibold;
+  }
+  .prose-content p {
+    @apply my-4;
+  }
+  .prose-content ul {
+    @apply my-4 list-disc pl-6;
+  }
+  .prose-content ol {
+    @apply my-4 list-decimal pl-6;
+  }
+  .prose-content li {
+    @apply my-1.5;
+  }
+  .prose-content li > ul,
+  .prose-content li > ol {
+    @apply my-1.5;
+  }
+  .prose-content a {
+    @apply font-medium underline decoration-border underline-offset-4 transition-colors hover:decoration-foreground;
+  }
+  .prose-content blockquote {
+    @apply my-4 border-l-2 border-border pl-4 text-muted-foreground italic;
+  }
+  .prose-content hr {
+    @apply my-8 border-border;
+  }
+  .prose-content code {
+    @apply rounded bg-muted px-1.5 py-0.5 font-mono text-[0.85em];
+  }
+  .prose-content pre {
+    @apply my-4 overflow-x-auto rounded-lg border border-border bg-muted/50 p-4 text-[13px] leading-6;
+  }
+  .prose-content pre code {
+    @apply rounded-none bg-transparent p-0;
+  }
+  .prose-content table {
+    @apply my-5 w-full border-collapse text-sm;
+  }
+  .prose-content th {
+    @apply border-b border-border px-3 py-2 text-left font-semibold;
+  }
+  .prose-content td {
+    @apply border-b border-border/60 px-3 py-2 align-top;
+  }
+}

@@ -1,4 +1,5 @@
 import { compileMDX } from "next-mdx-remote/rsc";
+import remarkGfm from "remark-gfm";
 import { MDX_COMPONENTS } from "@/components/mdx";
 import { FrontmatterSchema, type Frontmatter } from "./schema";
 
@@ -22,9 +23,10 @@ export async function compilePage(source: string): Promise<CompiledPage> {
     options: {
       parseFrontmatter: true,
       mdxOptions: {
-        // GFM (tables, strikethrough, task lists, GitHub-style alerts) is
-        // available out of the box via remark-gfm if we add it later; for now
-        // the locked component vocabulary handles callouts via <Note>.
+        // GFM gives generated pages tables, strikethrough, and task lists —
+        // agents emit pipe tables constantly and they must not render as
+        // raw text. Callouts stay with <Note> from the locked vocabulary.
+        remarkPlugins: [remarkGfm],
       },
     },
   });
