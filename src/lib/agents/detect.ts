@@ -10,7 +10,7 @@ export type AgentStatus = {
   available: boolean;
   path: string | null;
   version: string | null;
-  buildArgs: (prompt: string) => string[];
+  invokeArgs: readonly string[];
 };
 
 const VERSION_PROBE_TIMEOUT_MS = 3000;
@@ -26,10 +26,12 @@ function getPathDirs(): string[] {
 
 function getPathExtensions(): string[] {
   if (!isWindows()) return [""];
+  // PATHEXT extensions only — deliberately NOT the bare name. npm installs
+  // an extensionless POSIX sh shim next to its .cmd/.ps1 shims; Windows
+  // cannot execute it, but it used to win detection and then fail every
+  // spawn (the "version unknown" Codex bug).
   const raw = process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD";
-  // Empty first entry allows matching binaries that already include their
-  // extension (common when PATH is munged with explicit `binary.exe` entries).
-  return ["", ...raw.split(";").filter(Boolean)];
+  return raw.split(";").filter(Boolean);
 }
 
 function isExecutableFile(candidate: string): boolean {
@@ -62,6 +64,27 @@ function findOnPath(binary: string): string | null {
 }
 
 /**
+ * Node refuses to spawn .cmd/.bat without a shell (CVE-2024-27980). These
+ * are npm's shims, so they're unavoidable on Windows. Routing them through
+ * cmd.exe is safe here because every argv element we ever pass is a fixed
+ * string from the catalog ("--version", "exec", "-", "-p") — prompts travel
+ * over stdin, never through the shell.
+ */
+export function spawnSpecFor(
+  binaryPath: string,
+  args: readonly string[],
+): { file: string; args: string[]; shell: boolean } {
+  const needsShell = isWindows() && /\.(cmd|bat)$/i.test(binaryPath);
+  return {
+    // With shell:true Node concatenates file+args verbatim; quote the path
+    // so directories with spaces survive cmd.exe parsing.
+    file: needsShell ? `"${binaryPath}"` : binaryPath,
+    args: [...args],
+    shell: needsShell,
+  };
+}
+
+/**
  * Probe the version string. A failed probe does NOT disqualify the agent —
  * we still report available:true as long as the binary exists. Returns null
  * on timeout, non-zero exit, or any spawn error.
@@ -71,10 +94,10 @@ function probeVersion(
   versionArgs: readonly string[],
 ): string | null {
   try {
-    const result = spawnSync(binaryPath, [...versionArgs], {
+    const spec = spawnSpecFor(binaryPath, versionArgs);
+    const result = spawnSync(spec.file, spec.args, {
       timeout: VERSION_PROBE_TIMEOUT_MS,
-      // shell: false (the default) — versionArgs are passed as discrete argv
-      // elements so a malformed PATH entry can't inject shell behavior.
+      shell: spec.shell,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -103,7 +126,7 @@ export function detect(): AgentStatus[] {
       available,
       path,
       version,
-      buildArgs: agent.buildArgs,
+      invokeArgs: agent.invokeArgs,
     };
   });
 }

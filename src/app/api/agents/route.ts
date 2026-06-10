@@ -4,14 +4,13 @@ import { detectAgents, rescan, type AgentStatus } from "@/lib/agents";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-type SerializedAgent = Omit<AgentStatus, "buildArgs">;
+type SerializedAgent = Omit<AgentStatus, "invokeArgs">;
 
 function serialize(agents: AgentStatus[]): SerializedAgent[] {
-  // buildArgs is a function — strip before JSON.stringify so the route can
-  // serialize cleanly. Callers that want to invoke the agent should go
-  // through POST /api/chat, which has access to the live buildArgs.
+  // invokeArgs is an internal spawn detail — clients never invoke a CLI
+  // themselves, they pass an agentId to a server route that does.
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  return agents.map(({ buildArgs, ...rest }) => rest);
+  return agents.map(({ invokeArgs, ...rest }) => rest);
 }
 
 export async function GET(req: NextRequest) {

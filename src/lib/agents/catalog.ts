@@ -8,12 +8,16 @@
  *   - binary      executable name to look up on PATH (no extension; Windows
  *                 PATHEXT resolution is handled by the detector)
  *   - versionArgs argv tail used to probe the binary's version
- *   - buildArgs   given a prompt string, returns the full argv tail for a
- *                 non-interactive one-shot invocation
+ *   - invokeArgs  fixed argv tail for a non-interactive one-shot invocation
+ *                 that reads the prompt from stdin
  *
- * `buildArgs` is a function so the caller never has to concatenate prompts
- * into shell strings — the prompt is always a discrete argv element, which
- * means quotes and special characters in the prompt do not need escaping.
+ * The prompt always travels over stdin, never argv. Two Windows realities
+ * force this: npm-installed CLIs resolve to `.cmd` shims that Node will only
+ * spawn through cmd.exe (CVE-2024-27980 guard), where argv escaping of
+ * arbitrary text is unsafe — and the whole command line is capped at ~32K
+ * characters, which real prompts (survey context, existing-page lists)
+ * can exceed. stdin has neither problem, and because invokeArgs is a fixed
+ * allowlisted array, nothing user- or agent-controlled ever reaches a shell.
  */
 
 export type Agent = {
@@ -21,7 +25,7 @@ export type Agent = {
   name: string;
   binary: string;
   versionArgs: readonly string[];
-  buildArgs: (prompt: string) => string[];
+  invokeArgs: readonly string[];
 };
 
 export const AGENTS: readonly Agent[] = [
@@ -30,13 +34,15 @@ export const AGENTS: readonly Agent[] = [
     name: "Claude Code",
     binary: "claude",
     versionArgs: ["--version"],
-    buildArgs: (prompt) => ["-p", prompt],
+    // `claude -p` with no prompt argument reads the prompt from stdin.
+    invokeArgs: ["-p"],
   },
   {
     id: "codex",
     name: "Codex",
     binary: "codex",
     versionArgs: ["--version"],
-    buildArgs: (prompt) => ["exec", prompt],
+    // `codex exec -` reads the prompt from stdin.
+    invokeArgs: ["exec", "-"],
   },
 ] as const;
