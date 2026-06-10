@@ -86,6 +86,10 @@ export function PlanShell() {
     });
     if (!res.ok) {
       setActionError(await res.text());
+      // A 409 means a run is already in flight that this view didn't know
+      // about — re-fetch so the UI repaints to that run (where Cancel lives)
+      // instead of stranding the user on the start screen.
+      void fetchState();
       return;
     }
     void fetchState();

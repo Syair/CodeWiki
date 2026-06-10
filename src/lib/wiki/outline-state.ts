@@ -89,9 +89,34 @@ export type OutlineState = {
  */
 export type OutlineStateSnapshot = OutlineState;
 
-const STATE = new Map<string, OutlineState>();
-const ABORTS = new Map<string, AbortController>();
-const CHILDREN = new Map<string, Set<ChildProcess>>();
+/**
+ * The store must be a true per-process singleton. Module-level Maps are NOT:
+ * the Next.js dev server (and route-level bundling generally) can
+ * instantiate this module once per route bundle, giving /api/outline/start
+ * and /api/outline/state divergent copies — the UI then reports "idle"
+ * while start refuses with "a run is already in flight" that nothing can
+ * see or cancel. Anchoring on globalThis guarantees one store per process,
+ * surviving hot reloads.
+ */
+type OutlineStore = {
+  state: Map<string, OutlineState>;
+  aborts: Map<string, AbortController>;
+  children: Map<string, Set<ChildProcess>>;
+};
+
+const globalStore = globalThis as unknown as {
+  __codewikiOutlineStore?: OutlineStore;
+};
+
+const store: OutlineStore = (globalStore.__codewikiOutlineStore ??= {
+  state: new Map(),
+  aborts: new Map(),
+  children: new Map(),
+});
+
+const STATE = store.state;
+const ABORTS = store.aborts;
+const CHILDREN = store.children;
 
 function nowIso(): string {
   return new Date().toISOString();
