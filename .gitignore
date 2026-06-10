@@ -52,3 +52,5 @@ next-env.d.ts
 /.codewiki/.*
 
 .playwright-cli
+# cygwin/git-bash crash artifacts
+*.stackdump
