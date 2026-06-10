@@ -9,13 +9,21 @@ import { NextResponse } from "next/server";
 import { readPage } from "@/lib/wiki/read";
 import { getTargetCwd } from "@/lib/wiki/target";
 import { splitPage } from "@/lib/drift/frontmatter";
-import { checkPageDrift } from "@/lib/drift";
+import { checkAllPages, checkPageDrift } from "@/lib/drift";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
-  const slug = new URL(req.url).searchParams.get("slug");
+  const url = new URL(req.url);
+
+  // ?all=1 — the "check all" rollup that feeds the sidebar freshness dots.
+  if (url.searchParams.get("all") === "1") {
+    const pages = await checkAllPages(await getTargetCwd());
+    return NextResponse.json({ pages });
+  }
+
+  const slug = url.searchParams.get("slug");
   if (!slug) return new Response("Missing slug", { status: 400 });
 
   const cwd = await getTargetCwd();

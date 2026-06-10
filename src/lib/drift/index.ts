@@ -1,7 +1,9 @@
 export { captureReferenceHashes } from "./capture";
 export {
   checkPageDrift,
+  checkAllPages,
   type DriftReport,
+  type PageDriftSummary,
   type RefDrift,
   type RefStatus,
 } from "./check";

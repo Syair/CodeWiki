@@ -10,9 +10,11 @@ import {
   Map as MapIcon,
   ArrowRight,
   Loader2,
+  History,
 } from "lucide-react";
 import type { PageSummary } from "@/lib/wiki/read";
 import type { PageType } from "@/lib/wiki/schema";
+import type { RefStatus } from "@/lib/drift";
 import { GenerateModal } from "./generate-modal";
 import type {
   OutlineStateSnapshot,
@@ -33,6 +35,41 @@ const PHASE_LABEL: Partial<Record<OutlinePhase, string>> = {
   batching: "Generating pages…",
 };
 
+/** Sidebar freshness dot per drift state. Unknown/pending stays neutral. */
+const DOT_BY_STATE: Record<RefStatus, string> = {
+  fresh: "bg-emerald-500",
+  stale: "bg-amber-500",
+  broken: "bg-rose-500",
+  unknown: "bg-muted-foreground/30",
+};
+
+function PageLink({
+  page,
+  isSelected,
+  state,
+}: {
+  page: PageSummary;
+  isSelected: boolean;
+  state: RefStatus | undefined;
+}) {
+  return (
+    <Link
+      href={`/wiki/${page.slug}`}
+      className={`group flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm transition-colors ${
+        isSelected
+          ? "bg-primary/15 font-medium text-foreground"
+          : "text-foreground/80 hover:bg-muted/60 hover:text-foreground"
+      }`}
+    >
+      <span
+        title={state ?? "checking…"}
+        className={`size-1.5 shrink-0 rounded-full ${DOT_BY_STATE[state ?? "unknown"]}`}
+      />
+      <span className="flex-1 truncate">{page.title}</span>
+    </Link>
+  );
+}
+
 export function WikiSidebar({ pages }: { pages: PageSummary[] }) {
   const pathname = usePathname();
   const currentSlug = pathname?.startsWith("/wiki/")
@@ -42,6 +79,31 @@ export function WikiSidebar({ pages }: { pages: PageSummary[] }) {
   const [collapsed, setCollapsed] = useState<Set<PageType>>(new Set());
   const [generateOpen, setGenerateOpen] = useState(false);
   const [outlinePhase, setOutlinePhase] = useState<OutlinePhase>("idle");
+  const [driftBySlug, setDriftBySlug] = useState<Record<string, RefStatus>>({});
+
+  // "Check all" (ADR-0002): one rollup fetch paints every page's freshness
+  // dot. Re-runs when the page set changes (e.g. after generation).
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/drift?all=1", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { pages: { slug: string; state: RefStatus }[] } | null) => {
+        if (cancelled || !d) return;
+        const map: Record<string, RefStatus> = {};
+        for (const p of d.pages) map[p.slug] = p.state;
+        setDriftBySlug(map);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pages.map((p) => p.slug).join(",")]);
+
+  const recentPages = [...pages]
+    .filter((p) => p.generatedAt)
+    .sort((a, b) => (b.generatedAt! < a.generatedAt! ? -1 : 1))
+    .slice(0, 4);
 
   // Light-touch poll of outline state so the "Plan pages" button can show
   // "Resume planning →" when something is in flight. 5s is enough — this is
@@ -124,7 +186,29 @@ export function WikiSidebar({ pages }: { pages: PageSummary[] }) {
           <strong>New page</strong> to generate one ad-hoc.
         </p>
       ) : (
-        TYPE_GROUPS.map((g) => {
+        <>
+        {recentPages.length > 0 && (
+          <section className="mb-3">
+            <div className="flex items-center gap-1 px-1 py-1">
+              <History className="size-3 text-muted-foreground" />
+              <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Recently changed
+              </h2>
+            </div>
+            <ul className="mt-0.5 space-y-px">
+              {recentPages.map((p) => (
+                <li key={`recent-${p.slug}`}>
+                  <PageLink
+                    page={p}
+                    isSelected={p.slug === currentSlug}
+                    state={driftBySlug[p.slug]}
+                  />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {TYPE_GROUPS.map((g) => {
           const groupPages = pages.filter((p) => p.type === g.type);
           if (groupPages.length === 0) return null;
           const isCollapsed = collapsed.has(g.type);
@@ -145,29 +229,21 @@ export function WikiSidebar({ pages }: { pages: PageSummary[] }) {
               </button>
               {!isCollapsed && (
                 <ul className="mt-0.5 space-y-px">
-                  {groupPages.map((p) => {
-                    const isSelected = p.slug === currentSlug;
-                    return (
-                      <li key={p.slug}>
-                        <Link
-                          href={`/wiki/${p.slug}`}
-                          className={`group flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm transition-colors ${
-                            isSelected
-                              ? "bg-primary/15 font-medium text-foreground"
-                              : "text-foreground/80 hover:bg-muted/60 hover:text-foreground"
-                          }`}
-                        >
-                          <span className="size-1.5 shrink-0 rounded-full bg-emerald-500" />
-                          <span className="flex-1 truncate">{p.title}</span>
-                        </Link>
-                      </li>
-                    );
-                  })}
+                  {groupPages.map((p) => (
+                    <li key={p.slug}>
+                      <PageLink
+                        page={p}
+                        isSelected={p.slug === currentSlug}
+                        state={driftBySlug[p.slug]}
+                      />
+                    </li>
+                  ))}
                 </ul>
               )}
             </section>
           );
-        })
+        })}
+        </>
       )}
     </aside>
   );

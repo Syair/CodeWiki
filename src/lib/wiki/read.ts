@@ -17,6 +17,8 @@ export type PageSummary = {
   slug: string;
   title: string;
   type: PageType;
+  /** ISO timestamp from frontmatter `generated_at`, when present. */
+  generatedAt: string | null;
 };
 
 function wikiRoot(cwd: string = process.cwd()): string {
@@ -143,7 +145,12 @@ export async function listPagesWithFrontmatter(
       const fm = parseFrontmatterScalars(source);
       if (!fm.title) continue;
       if (!PAGE_TYPES.includes(fm.type as PageType)) continue;
-      out.push({ slug, title: fm.title, type: fm.type as PageType });
+      out.push({
+        slug,
+        title: fm.title,
+        type: fm.type as PageType,
+        generatedAt: fm.generated_at ?? null,
+      });
     } catch {
       // skip unreadable pages
     }

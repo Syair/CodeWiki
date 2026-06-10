@@ -61,7 +61,13 @@ export function ProjectSwitcher({ initial }: Props) {
     }
     await refresh();
     setOpen(false);
-    startTransition(() => router.refresh());
+    // Land on / — it resolves to the *new* project's overview/first page.
+    // Staying on the current URL would 404: the old project's slug almost
+    // never exists in the new project's wiki.
+    startTransition(() => {
+      router.push("/");
+      router.refresh();
+    });
   };
 
   const addAndSwitch = async () => {
@@ -89,6 +95,7 @@ export function ProjectSwitcher({ initial }: Props) {
   const remove = async (path: string) => {
     if (!confirm(`Remove ${path} from the project list?`)) return;
     setError(null);
+    const wasCurrent = path === registry.currentPath;
     const res = await fetch("/api/projects", {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
@@ -99,7 +106,12 @@ export function ProjectSwitcher({ initial }: Props) {
       return;
     }
     await refresh();
-    startTransition(() => router.refresh());
+    startTransition(() => {
+      // Removing the current project silently switches to another one —
+      // same stale-slug problem as switchTo, so re-land on /.
+      if (wasCurrent) router.push("/");
+      router.refresh();
+    });
   };
 
   return (

@@ -32,6 +32,10 @@ type SourceResponse = {
   totalLines: number;
   truncated: boolean;
   body: string;
+  /** Per-line Shiki HTML, or null when the language isn't highlightable. */
+  linesHtml: string[] | null;
+  /** Reverse index: other pages citing this file. */
+  citedBy: { slug: string; title: string }[];
 };
 
 type Props = {
@@ -269,6 +273,7 @@ export function ReaderShell({
         {openCitation && (
           <CitationModal
             target={openCitation}
+            fromSlug={slug}
             onClose={() => setOpenCitation(null)}
           />
         )}
@@ -407,11 +412,14 @@ function DriftBanner({
 
 function CitationModal({
   target,
+  fromSlug,
   onClose,
 }: {
   target: CitationRef;
+  fromSlug: string;
   onClose: () => void;
 }) {
+  const router = useRouter();
   const [state, setState] = useState<
     | { kind: "loading" }
     | { kind: "ok"; data: SourceResponse }
@@ -419,7 +427,7 @@ function CitationModal({
   >({ kind: "loading" });
 
   useEffect(() => {
-    const params = new URLSearchParams({ path: target.path });
+    const params = new URLSearchParams({ path: target.path, from: fromSlug });
     if (target.symbol) params.set("symbol", target.symbol);
     if (target.lines) params.set("lines", `${target.lines[0]}-${target.lines[1]}`);
     let cancelled = false;
@@ -444,7 +452,7 @@ function CitationModal({
     return () => {
       cancelled = true;
     };
-  }, [target.path, target.symbol, target.lines]);
+  }, [target.path, target.symbol, target.lines, fromSlug]);
 
   return (
     <>
@@ -494,21 +502,42 @@ function CitationModal({
             {state.kind === "ok" && <SourceView data={state.data} />}
           </div>
           {state.kind === "ok" && (
-            <footer className="flex items-center justify-between gap-3 border-t border-border bg-muted/20 px-5 py-2 text-[11px] text-muted-foreground">
-              <span className="font-mono">
-                lines {state.data.startLine}–{state.data.endLine} of{" "}
-                {state.data.totalLines}
-                {state.data.truncated && " (truncated)"}
-              </span>
-              <a
-                className="flex items-center gap-1.5 rounded border border-border px-2 py-1 hover:bg-muted hover:text-foreground"
-                href={`vscode://file/${target.path}${
-                  state.data.symbolLine ? `:${state.data.symbolLine}` : ""
-                }`}
-              >
-                <ExternalLink className="size-3" />
-                Open in editor
-              </a>
+            <footer className="border-t border-border bg-muted/20 px-5 py-2 text-[11px] text-muted-foreground">
+              <div className="flex items-center justify-between gap-3">
+                <span className="font-mono">
+                  lines {state.data.startLine}–{state.data.endLine} of{" "}
+                  {state.data.totalLines}
+                  {state.data.truncated && " (truncated)"}
+                </span>
+                <a
+                  className="flex items-center gap-1.5 rounded border border-border px-2 py-1 hover:bg-muted hover:text-foreground"
+                  href={`vscode://file/${target.path}${
+                    state.data.symbolLine ? `:${state.data.symbolLine}` : ""
+                  }`}
+                >
+                  <ExternalLink className="size-3" />
+                  Open in editor
+                </a>
+              </div>
+              {state.data.citedBy.length > 0 && (
+                <p className="mt-1.5 truncate">
+                  Also cited by:{" "}
+                  {state.data.citedBy.map((p, i) => (
+                    <span key={p.slug}>
+                      {i > 0 && ", "}
+                      <button
+                        className="underline underline-offset-2 hover:text-foreground"
+                        onClick={() => {
+                          onClose();
+                          router.push(`/wiki/${p.slug}`);
+                        }}
+                      >
+                        {p.title}
+                      </button>
+                    </span>
+                  ))}
+                </p>
+              )}
             </footer>
           )}
         </div>
@@ -519,6 +548,11 @@ function CitationModal({
 
 function SourceView({ data }: { data: SourceResponse }) {
   const lines = data.body.split("\n");
+  // Shiki output is per-line HTML built server-side from token colors only
+  // (see /api/source) — safe to inject, falls back to plain text.
+  const html = data.linesHtml && data.linesHtml.length === lines.length
+    ? data.linesHtml
+    : null;
   return (
     <pre className="p-5 text-xs leading-relaxed">
       {lines.map((line, i) => (
@@ -526,7 +560,14 @@ function SourceView({ data }: { data: SourceResponse }) {
           <span className="mr-4 inline-block w-10 shrink-0 text-right text-muted-foreground/50 select-none">
             {data.startLine + i}
           </span>
-          <code className="flex-1 font-mono whitespace-pre">{line || " "}</code>
+          {html ? (
+            <code
+              className="flex-1 font-mono whitespace-pre"
+              dangerouslySetInnerHTML={{ __html: html[i] || " " }}
+            />
+          ) : (
+            <code className="flex-1 font-mono whitespace-pre">{line || " "}</code>
+          )}
         </div>
       ))}
     </pre>

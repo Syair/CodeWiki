@@ -205,8 +205,18 @@ const SEVERITY: Record<RefStatus, number> = {
 export async function checkPageDrift(
   frontmatter: Pick<Frontmatter, "references" | "generated_at_sha">,
   cwd: string,
+  /** Optional pre-computed changed-file set, keyed per generated_at_sha —
+   *  lets checkAllPages run one git diff per distinct sha, not per page. */
+  changedCache?: Map<string, Set<string> | null>,
 ): Promise<DriftReport> {
-  const changed = await changedFilesSince(frontmatter.generated_at_sha, cwd);
+  const sha = frontmatter.generated_at_sha;
+  let changed: Set<string> | null;
+  if (changedCache?.has(sha)) {
+    changed = changedCache.get(sha)!;
+  } else {
+    changed = await changedFilesSince(sha, cwd);
+    changedCache?.set(sha, changed);
+  }
 
   const refs: RefDrift[] = [];
   for (const ref of frontmatter.references) {
@@ -219,4 +229,37 @@ export async function checkPageDrift(
   );
 
   return { state, refs };
+}
+
+export type PageDriftSummary = {
+  slug: string;
+  state: RefStatus;
+};
+
+/**
+ * The "check all" surface from ADR-0002: roll every page in the wiki up to
+ * its drift state. Drives the sidebar's per-page freshness dots. Pages whose
+ * frontmatter can't be parsed report "unknown" rather than failing the lot.
+ */
+export async function checkAllPages(cwd: string): Promise<PageDriftSummary[]> {
+  const { listSlugs, readPage } = await import("@/lib/wiki/read");
+  const { splitPage } = await import("./frontmatter");
+  const slugs = await listSlugs(cwd);
+  const changedCache = new Map<string, Set<string> | null>();
+  const out: PageDriftSummary[] = [];
+  for (const slug of slugs) {
+    try {
+      const raw = await readPage(slug, cwd);
+      const page = raw ? splitPage(raw.source) : null;
+      if (!page) {
+        out.push({ slug, state: "unknown" });
+        continue;
+      }
+      const report = await checkPageDrift(page.frontmatter, cwd, changedCache);
+      out.push({ slug, state: report.state });
+    } catch {
+      out.push({ slug, state: "unknown" });
+    }
+  }
+  return out;
 }
