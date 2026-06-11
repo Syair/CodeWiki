@@ -22,6 +22,7 @@ import type { PageSummary } from "@/lib/wiki/read";
 import type { Frontmatter, Reference } from "@/lib/wiki/schema";
 import type { DriftReport, RefDrift, RefStatus } from "@/lib/drift";
 import { RegenerateModal } from "./regenerate-modal";
+import { RepairPanel } from "./repair-panel";
 
 type SourceResponse = {
   path: string;
@@ -148,6 +149,7 @@ export function ReaderShell({
             >
               {drift && (drift.state === "stale" || drift.state === "broken") && (
                 <DriftBanner
+                  slug={slug}
                   drift={drift}
                   generatedAtSha={frontmatter.generated_at_sha}
                   onRegenerate={() => setRegenOpen(true)}
@@ -321,14 +323,17 @@ function refLabel(ref: Reference): string {
  * Freshness banner (CONTEXT.md "Freshness"). Stale keeps every symbol
  * resolvable, so the action is [Regenerate]; Broken means regeneration would
  * have nothing to anchor on, so the action is [Investigate] — an expandable
- * per-reference list where each row opens the cited source.
+ * per-reference list where each row opens the cited source, plus the repair
+ * panel proposing new anchors for the references that no longer resolve.
  */
 function DriftBanner({
+  slug,
   drift,
   generatedAtSha,
   onRegenerate,
   onOpenRef,
 }: {
+  slug: string;
   drift: DriftReport;
   generatedAtSha: string;
   onRegenerate: () => void;
@@ -386,25 +391,28 @@ function DriftBanner({
         </button>
       </div>
       {expanded && (
-        <ul className="mt-3 space-y-1 border-t border-current/15 pt-3">
-          {drift.refs.map((r: RefDrift, i: number) => (
-            <li key={i} className="flex items-start gap-2">
-              <span
-                className={`mt-1.5 size-1.5 shrink-0 rounded-full ${STATE_DOT[r.status]}`}
-              />
-              <div className="min-w-0">
-                <button
-                  onClick={() => onOpenRef(refToCitation(r.ref))}
-                  className="block max-w-full truncate text-left font-mono text-xs hover:underline"
-                  title={refLabel(r.ref)}
-                >
-                  {refLabel(r.ref)}
-                </button>
-                <p className="text-[11px] opacity-75">{r.reason}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className="mt-3 space-y-1 border-t border-current/15 pt-3">
+            {drift.refs.map((r: RefDrift, i: number) => (
+              <li key={i} className="flex items-start gap-2">
+                <span
+                  className={`mt-1.5 size-1.5 shrink-0 rounded-full ${STATE_DOT[r.status]}`}
+                />
+                <div className="min-w-0">
+                  <button
+                    onClick={() => onOpenRef(refToCitation(r.ref))}
+                    className="block max-w-full truncate text-left font-mono text-xs hover:underline"
+                    title={refLabel(r.ref)}
+                  >
+                    {refLabel(r.ref)}
+                  </button>
+                  <p className="text-[11px] opacity-75">{r.reason}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {isBroken && <RepairPanel slug={slug} />}
+        </>
       )}
     </div>
   );

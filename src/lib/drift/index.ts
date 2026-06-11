@@ -11,3 +11,12 @@ export {
 } from "./check";
 export { langForPath, resolveSymbol, type ResolvedSymbol } from "./treesitter";
 export { contentHash } from "./hash";
+export {
+  proposeRepairsForPage,
+  applyRepair,
+  type PageRepairs,
+  type RefRepair,
+  type RepairCandidate,
+  type RepairConfidence,
+  type ApplyRepairResult,
+} from "./repair";
