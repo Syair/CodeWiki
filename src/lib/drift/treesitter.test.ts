@@ -1,0 +1,326 @@
+import { describe, expect, it } from "vitest";
+import { langForPath, resolveSymbol } from "./treesitter";
+
+describe("langForPath", () => {
+  it.each([
+    ["src/a.ts", "typescript"],
+    ["src/a.mts", "typescript"],
+    ["src/a.cts", "typescript"],
+    ["src/a.tsx", "tsx"],
+    ["src/a.js", "javascript"],
+    ["src/a.mjs", "javascript"],
+    ["src/a.cjs", "javascript"],
+    ["src/a.jsx", "javascript"],
+    ["src/a.py", "python"],
+    ["src/a.go", "go"],
+    ["src/a.rs", "rust"],
+    ["src/A.java", "java"],
+  ] as const)("%s → %s", (path, lang) => {
+    expect(langForPath(path)).toBe(lang);
+  });
+
+  it("returns null for unsupported extensions", () => {
+    expect(langForPath("src/a.rb")).toBeNull();
+    expect(langForPath("Makefile")).toBeNull();
+    expect(langForPath("src/a.TS".toLowerCase())).toBe("typescript");
+  });
+});
+
+const TS_SOURCE = `import { x } from "./x";
+
+export function login(user: string): boolean {
+  return user.length > 0;
+}
+
+export const RETRIES = 3;
+
+const arrowFn = (a: number) => a * 2;
+
+export class Session {
+  expires: number = 0;
+
+  refresh(token: string): void {
+    this.expires = token.length;
+  }
+}
+
+interface Options {
+  retries: number;
+}
+
+type Result = { ok: boolean };
+
+enum Mode {
+  A,
+  B,
+}
+
+const mention = "function notAFunction() {}";
+// function alsoNotAFunction() {}
+`;
+
+describe("resolveSymbol (typescript)", () => {
+  it("resolves a function declaration with line range and signature", async () => {
+    const resolved = await resolveSymbol(TS_SOURCE, "typescript", "login");
+    expect(resolved).not.toBeNull();
+    expect(resolved!.startLine).toBe(3);
+    expect(resolved!.endLine).toBe(5);
+    expect(resolved!.text).toContain("export function login");
+    expect(resolved!.signature).toBe(
+      "function login(user: string): boolean",
+    );
+  });
+
+  it("covers the export statement for exported consts", async () => {
+    const resolved = await resolveSymbol(TS_SOURCE, "typescript", "RETRIES");
+    expect(resolved!.text).toBe("export const RETRIES = 3;");
+  });
+
+  it("covers the whole statement for arrow functions", async () => {
+    const resolved = await resolveSymbol(TS_SOURCE, "typescript", "arrowFn");
+    expect(resolved!.text).toBe("const arrowFn = (a: number) => a * 2;");
+  });
+
+  it("resolves classes, interfaces, type aliases, and enums", async () => {
+    for (const symbol of ["Session", "Options", "Result", "Mode"]) {
+      expect(await resolveSymbol(TS_SOURCE, "typescript", symbol)).not.toBeNull();
+    }
+  });
+
+  it("resolves a method through a dotted name", async () => {
+    const resolved = await resolveSymbol(
+      TS_SOURCE,
+      "typescript",
+      "Session.refresh",
+    );
+    expect(resolved).not.toBeNull();
+    expect(resolved!.text).toContain("refresh(token: string)");
+    expect(resolved!.signature).toBe("refresh(token: string): void");
+  });
+
+  it("returns null for a symbol that does not exist", async () => {
+    expect(await resolveSymbol(TS_SOURCE, "typescript", "logout")).toBeNull();
+  });
+
+  it("does not match names that only appear inside strings or comments", async () => {
+    expect(
+      await resolveSymbol(TS_SOURCE, "typescript", "notAFunction"),
+    ).toBeNull();
+    expect(
+      await resolveSymbol(TS_SOURCE, "typescript", "alsoNotAFunction"),
+    ).toBeNull();
+  });
+});
+
+describe("resolveSymbol (tsx)", () => {
+  it("resolves a component function in a tsx file", async () => {
+    const source = `export function Button({ label }: { label: string }) {\n  return <button>{label}</button>;\n}\n`;
+    const resolved = await resolveSymbol(source, "tsx", "Button");
+    expect(resolved).not.toBeNull();
+    expect(resolved!.startLine).toBe(1);
+  });
+});
+
+describe("resolveSymbol (javascript)", () => {
+  it("resolves functions and vars", async () => {
+    const source = `function greet(name) {\n  return "hi " + name;\n}\nmodule.exports = { greet };\nvar LIMIT = 10;\n`;
+    expect(await resolveSymbol(source, "javascript", "greet")).not.toBeNull();
+    const limit = await resolveSymbol(source, "javascript", "LIMIT");
+    expect(limit!.text).toBe("var LIMIT = 10;");
+  });
+});
+
+const PY_SOURCE = `import os
+
+MAX_RETRIES = 5
+
+def login(user):
+    return bool(user)
+
+class Session:
+    def refresh(self, token):
+        self.expires = len(token)
+`;
+
+describe("resolveSymbol (python)", () => {
+  it("resolves a function definition with signature", async () => {
+    const resolved = await resolveSymbol(PY_SOURCE, "python", "login");
+    expect(resolved).not.toBeNull();
+    expect(resolved!.startLine).toBe(5);
+    expect(resolved!.signature).toBe("def login(user):");
+  });
+
+  it("resolves a class and a dotted method", async () => {
+    expect(await resolveSymbol(PY_SOURCE, "python", "Session")).not.toBeNull();
+    const method = await resolveSymbol(PY_SOURCE, "python", "Session.refresh");
+    expect(method!.text).toContain("def refresh");
+  });
+
+  it("resolves a module-level assignment as the whole statement", async () => {
+    const resolved = await resolveSymbol(PY_SOURCE, "python", "MAX_RETRIES");
+    expect(resolved!.text).toBe("MAX_RETRIES = 5");
+  });
+
+  it("returns null for a missing symbol", () => {
+    return expect(
+      resolveSymbol(PY_SOURCE, "python", "logout"),
+    ).resolves.toBeNull();
+  });
+});
+
+const GO_SOURCE = `package auth
+
+const MaxRetries = 5
+
+type Session struct {
+	Expires int
+}
+
+func Login(user string) bool {
+	return len(user) > 0
+}
+
+func (s *Session) Refresh(token string) {
+	s.Expires = len(token)
+}
+
+var msg = "func NotAFunc() {}"
+`;
+
+describe("resolveSymbol (go)", () => {
+  it("resolves a function declaration with signature", async () => {
+    const resolved = await resolveSymbol(GO_SOURCE, "go", "Login");
+    expect(resolved).not.toBeNull();
+    expect(resolved!.signature).toBe("func Login(user string) bool");
+  });
+
+  it("resolves a type declaration as the whole statement", async () => {
+    const resolved = await resolveSymbol(GO_SOURCE, "go", "Session");
+    expect(resolved!.text).toContain("type Session struct");
+  });
+
+  it("resolves a method, including via dotted name", async () => {
+    const direct = await resolveSymbol(GO_SOURCE, "go", "Refresh");
+    expect(direct).not.toBeNull();
+    const dotted = await resolveSymbol(GO_SOURCE, "go", "Session.Refresh");
+    expect(dotted!.text).toContain("func (s *Session) Refresh");
+  });
+
+  it("resolves a const declaration", async () => {
+    const resolved = await resolveSymbol(GO_SOURCE, "go", "MaxRetries");
+    expect(resolved!.text).toContain("MaxRetries = 5");
+  });
+
+  it("ignores names inside string literals", async () => {
+    expect(await resolveSymbol(GO_SOURCE, "go", "NotAFunc")).toBeNull();
+  });
+});
+
+const RUST_SOURCE = `pub const MAX_RETRIES: u32 = 5;
+
+pub struct Session {
+    expires: u64,
+}
+
+pub trait Refreshable {
+    fn refresh(&mut self, token: &str);
+}
+
+impl Session {
+    pub fn login(user: &str) -> bool {
+        !user.is_empty()
+    }
+}
+
+pub enum Mode {
+    A,
+    B,
+}
+
+// fn not_a_fn() {}
+const MSG: &str = "fn also_not_a_fn() {}";
+`;
+
+describe("resolveSymbol (rust)", () => {
+  it("resolves a function inside an impl block with signature", async () => {
+    const resolved = await resolveSymbol(RUST_SOURCE, "rust", "login");
+    expect(resolved).not.toBeNull();
+    expect(resolved!.signature).toBe("pub fn login(user: &str) -> bool");
+  });
+
+  it("resolves a dotted impl method name", async () => {
+    const resolved = await resolveSymbol(RUST_SOURCE, "rust", "Session.login");
+    expect(resolved).not.toBeNull();
+  });
+
+  it("resolves structs, traits, enums, and consts", async () => {
+    for (const symbol of ["Session", "Refreshable", "Mode", "MAX_RETRIES"]) {
+      expect(await resolveSymbol(RUST_SOURCE, "rust", symbol)).not.toBeNull();
+    }
+  });
+
+  it("ignores names inside comments and strings", async () => {
+    expect(await resolveSymbol(RUST_SOURCE, "rust", "not_a_fn")).toBeNull();
+    expect(await resolveSymbol(RUST_SOURCE, "rust", "also_not_a_fn")).toBeNull();
+  });
+
+  it("returns null for a missing symbol", async () => {
+    expect(await resolveSymbol(RUST_SOURCE, "rust", "logout")).toBeNull();
+  });
+});
+
+const JAVA_SOURCE = `package com.example;
+
+public class Session {
+    private int expires;
+
+    public static final int MAX_RETRIES = 5;
+
+    public Session(int expires) {
+        this.expires = expires;
+    }
+
+    public boolean login(String user) {
+        return !user.isEmpty();
+    }
+}
+
+interface Refreshable {
+    void refresh(String token);
+}
+
+enum Mode { A, B }
+
+// class NotAClass {}
+`;
+
+describe("resolveSymbol (java)", () => {
+  it("resolves a method with signature", async () => {
+    const resolved = await resolveSymbol(JAVA_SOURCE, "java", "login");
+    expect(resolved).not.toBeNull();
+    expect(resolved!.signature).toBe("public boolean login(String user)");
+  });
+
+  it("resolves classes, interfaces, enums, constructors, and fields", async () => {
+    for (const symbol of ["Session", "Refreshable", "Mode", "MAX_RETRIES"]) {
+      expect(await resolveSymbol(JAVA_SOURCE, "java", symbol)).not.toBeNull();
+    }
+  });
+
+  it("resolves a dotted method name", async () => {
+    const resolved = await resolveSymbol(JAVA_SOURCE, "java", "Session.login");
+    expect(resolved).not.toBeNull();
+    expect(resolved!.text).toContain("public boolean login");
+  });
+
+  it("covers the whole field declaration for constants", async () => {
+    const resolved = await resolveSymbol(JAVA_SOURCE, "java", "MAX_RETRIES");
+    expect(resolved!.text).toBe(
+      "public static final int MAX_RETRIES = 5;",
+    );
+  });
+
+  it("ignores names inside comments", async () => {
+    expect(await resolveSymbol(JAVA_SOURCE, "java", "NotAClass")).toBeNull();
+  });
+});

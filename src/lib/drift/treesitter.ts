@@ -4,7 +4,8 @@
  * A Reference cites a symbol by name in a specific file. This module resolves
  * that name against the *current* source: parse the file with the grammar for
  * its language and walk the tree for declaration-shaped nodes whose name
- * matches. v1 languages are TypeScript/JavaScript and Python, per ADR-0001.
+ * matches. v1 languages were TypeScript/JavaScript and Python, per ADR-0001;
+ * Go, Rust, and Java were added on the same mechanism.
  *
  * Runs only under Node.js (Route Handlers / server components with
  * `runtime = "nodejs"`): the WASM runtime and grammar binaries are read from
@@ -15,13 +16,23 @@
 import { Parser, Language, type Node } from "web-tree-sitter";
 import { resolve } from "node:path";
 
-export type LangId = "typescript" | "tsx" | "javascript" | "python";
+export type LangId =
+  | "typescript"
+  | "tsx"
+  | "javascript"
+  | "python"
+  | "go"
+  | "rust"
+  | "java";
 
 const GRAMMAR_WASM: Record<LangId, string> = {
   typescript: "tree-sitter-typescript/tree-sitter-typescript.wasm",
   tsx: "tree-sitter-typescript/tree-sitter-tsx.wasm",
   javascript: "tree-sitter-javascript/tree-sitter-javascript.wasm",
   python: "tree-sitter-python/tree-sitter-python.wasm",
+  go: "tree-sitter-go/tree-sitter-go.wasm",
+  rust: "tree-sitter-rust/tree-sitter-rust.wasm",
+  java: "tree-sitter-java/tree-sitter-java.wasm",
 };
 
 /** Map a file path to the grammar that parses it, or null if unsupported. */
@@ -42,6 +53,12 @@ export function langForPath(path: string): LangId | null {
       return "javascript";
     case ".py":
       return "python";
+    case ".go":
+      return "go";
+    case ".rs":
+      return "rust";
+    case ".java":
+      return "java";
     default:
       return null;
   }
@@ -105,10 +122,46 @@ const DECLARATION_TYPES = new Set([
   // Python
   "function_definition",
   "class_definition",
+  // Go (method_declaration also appears in Java trees — name-field match
+  // works identically there). The *_spec types carry the name inside a
+  // declaration statement; hashTarget lifts to the enclosing declaration.
+  "method_declaration",
+  "type_spec",
+  "const_spec",
+  "var_spec",
+  // Rust
+  "function_item",
+  "struct_item",
+  "enum_item",
+  "trait_item",
+  "type_item",
+  "const_item",
+  "static_item",
+  "mod_item",
+  "union_item",
+  "macro_definition",
+  // Java (class/interface/enum_declaration shared with the TS set above)
+  "record_declaration",
+  "constructor_declaration",
+  "annotation_type_declaration",
+  "enum_constant",
 ]);
 
 /** Node types we never descend into — declarations can't live inside them. */
-const SKIP_SUBTREES = new Set(["string", "template_string", "comment"]);
+const SKIP_SUBTREES = new Set([
+  // TS / JS / Python
+  "string",
+  "template_string",
+  "comment",
+  // Go
+  "interpreted_string_literal",
+  "raw_string_literal",
+  // Rust / Java
+  "string_literal",
+  "line_comment",
+  "block_comment",
+  "text_block",
+]);
 
 function declarationName(node: Node): string | null {
   if (DECLARATION_TYPES.has(node.type)) {
@@ -135,7 +188,11 @@ function declarationName(node: Node): string | null {
 function hashTarget(node: Node): Node {
   let target = node;
   if (node.type === "variable_declarator" && node.parent) {
-    target = node.parent; // lexical_declaration | variable_declaration
+    target = node.parent; // lexical_declaration | variable_declaration | java field_declaration
+  }
+  // Go: the spec carries the name, the declaration is the statement.
+  if (/^(type|const|var)_spec$/.test(node.type) && node.parent) {
+    target = node.parent; // type_declaration | const_declaration | var_declaration
   }
   if (node.type === "assignment" && node.parent?.type === "expression_statement") {
     target = node.parent;
