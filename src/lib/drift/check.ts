@@ -236,29 +236,72 @@ export type PageDriftSummary = {
   state: RefStatus;
 };
 
+export type PageDriftDetail = {
+  slug: string;
+  /** Falls back to the slug when frontmatter can't be parsed. */
+  title: string;
+  type: string | null;
+  generated_at_sha: string | null;
+  state: RefStatus;
+  refs: RefDrift[];
+};
+
 /**
  * The "check all" surface from ADR-0002: roll every page in the wiki up to
  * its drift state. Drives the sidebar's per-page freshness dots. Pages whose
  * frontmatter can't be parsed report "unknown" rather than failing the lot.
  */
 export async function checkAllPages(cwd: string): Promise<PageDriftSummary[]> {
+  const detailed = await checkAllPagesDetailed(cwd);
+  return detailed.map(({ slug, state }) => ({ slug, state }));
+}
+
+/**
+ * Full per-reference detail for every page — the drift dashboard's data
+ * source. Same degradation rules as the rollup: a page that can't be parsed
+ * reports "unknown" with no refs instead of failing the sweep.
+ */
+export async function checkAllPagesDetailed(
+  cwd: string,
+): Promise<PageDriftDetail[]> {
   const { listSlugs, readPage } = await import("@/lib/wiki/read");
   const { splitPage } = await import("./frontmatter");
   const slugs = await listSlugs(cwd);
   const changedCache = new Map<string, Set<string> | null>();
-  const out: PageDriftSummary[] = [];
+  const out: PageDriftDetail[] = [];
   for (const slug of slugs) {
     try {
       const raw = await readPage(slug, cwd);
       const page = raw ? splitPage(raw.source) : null;
       if (!page) {
-        out.push({ slug, state: "unknown" });
+        out.push({
+          slug,
+          title: slug,
+          type: null,
+          generated_at_sha: null,
+          state: "unknown",
+          refs: [],
+        });
         continue;
       }
       const report = await checkPageDrift(page.frontmatter, cwd, changedCache);
-      out.push({ slug, state: report.state });
+      out.push({
+        slug,
+        title: page.frontmatter.title,
+        type: page.frontmatter.type,
+        generated_at_sha: page.frontmatter.generated_at_sha,
+        state: report.state,
+        refs: report.refs,
+      });
     } catch {
-      out.push({ slug, state: "unknown" });
+      out.push({
+        slug,
+        title: slug,
+        type: null,
+        generated_at_sha: null,
+        state: "unknown",
+        refs: [],
+      });
     }
   }
   return out;

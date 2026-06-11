@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
+  Activity,
   ChevronDown,
   ChevronRight,
   Sparkles,
@@ -76,6 +77,7 @@ export function WikiSidebar({ pages }: { pages: PageSummary[] }) {
     ? pathname.slice("/wiki/".length)
     : null;
   const onPlanRoute = pathname === "/wiki/plan";
+  const onDriftRoute = pathname === "/wiki/drift";
   const [collapsed, setCollapsed] = useState<Set<PageType>>(new Set());
   const [generateOpen, setGenerateOpen] = useState(false);
   const [outlinePhase, setOutlinePhase] = useState<OutlinePhase>("idle");
@@ -152,7 +154,7 @@ export function WikiSidebar({ pages }: { pages: PageSummary[] }) {
 
       <Link
         href="/wiki/plan"
-        className={`mb-3 flex w-full items-center justify-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors ${
+        className={`mb-2 flex w-full items-center justify-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors ${
           onPlanRoute
             ? "border-primary bg-primary/10 text-foreground"
             : planActive
@@ -173,6 +175,18 @@ export function WikiSidebar({ pages }: { pages: PageSummary[] }) {
         ) : (
           "Plan pages"
         )}
+      </Link>
+
+      <Link
+        href="/wiki/drift"
+        className={`mb-3 flex w-full items-center justify-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors ${
+          onDriftRoute
+            ? "border-primary bg-primary/10 text-foreground"
+            : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
+        }`}
+      >
+        <Activity className="size-3.5" />
+        Drift
       </Link>
 
       <GenerateModal
