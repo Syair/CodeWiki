@@ -1,0 +1,111 @@
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { captureReferenceHashes } from "./capture";
+import { splitPage } from "./frontmatter";
+import { contentHash } from "./hash";
+
+const TS_FILE = `export function login(user: string): boolean {
+  return user.length > 0;
+}
+`;
+
+function pageWith(referencesYaml: string): string {
+  return `---
+title: Test page
+type: flow
+generated_at_sha: abc123
+custom_key: kept
+references:
+${referencesYaml}
+---
+
+Body.
+`;
+}
+
+describe("captureReferenceHashes", () => {
+  let dir: string;
+
+  beforeAll(async () => {
+    dir = await realpath(await mkdtemp(join(tmpdir(), "codewiki-cap-")));
+    await writeFile(join(dir, "login.ts"), TS_FILE, "utf8");
+  });
+
+  afterAll(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("stamps body and signature hashes on resolvable symbol references", async () => {
+    const source = pageWith(
+      "  - kind: symbol\n    path: login.ts\n    symbol: login",
+    );
+    const out = await captureReferenceHashes(source, dir);
+    const ref = splitPage(out)!.frontmatter.references[0];
+    expect(ref.kind).toBe("symbol");
+    if (ref.kind === "symbol") {
+      expect(ref.body_hash).toMatch(/^[0-9a-f]{16}$/);
+      expect(ref.signature_hash).toMatch(/^[0-9a-f]{16}$/);
+      expect(ref.body_hash).toBe(contentHash(TS_FILE.trim()));
+    }
+  });
+
+  it("stamps a body hash on lines references", async () => {
+    const source = pageWith(
+      "  - kind: lines\n    path: login.ts\n    lines: [1, 2]",
+    );
+    const out = await captureReferenceHashes(source, dir);
+    const ref = splitPage(out)!.frontmatter.references[0];
+    if (ref.kind === "lines") {
+      expect(ref.body_hash).toBe(
+        contentHash(TS_FILE.split("\n").slice(0, 2).join("\n")),
+      );
+    } else {
+      throw new Error("expected lines ref");
+    }
+  });
+
+  it("leaves file references and unresolvable references hashless", async () => {
+    const source = pageWith(
+      [
+        "  - kind: file",
+        "    path: login.ts",
+        "  - kind: symbol",
+        "    path: login.ts",
+        "    symbol: doesNotExist",
+        "  - kind: symbol",
+        "    path: missing.ts",
+        "    symbol: login",
+        "  - kind: lines",
+        "    path: login.ts",
+        "    lines: [50, 60]",
+      ].join("\n"),
+    );
+    const out = await captureReferenceHashes(source, dir);
+    for (const ref of splitPage(out)!.frontmatter.references) {
+      expect("body_hash" in ref && ref.body_hash).toBeFalsy();
+    }
+  });
+
+  it("preserves frontmatter keys outside the schema", async () => {
+    const source = pageWith(
+      "  - kind: symbol\n    path: login.ts\n    symbol: login",
+    );
+    const out = await captureReferenceHashes(source, dir);
+    expect(splitPage(out)!.data.custom_key).toBe("kept");
+  });
+
+  it("returns sources without valid frontmatter unchanged", async () => {
+    expect(await captureReferenceHashes("# no frontmatter", dir)).toBe(
+      "# no frontmatter",
+    );
+    const invalid = "---\ntitle: only\n---\n\nbody";
+    expect(await captureReferenceHashes(invalid, dir)).toBe(invalid);
+  });
+
+  it("returns pages with no references unchanged", async () => {
+    const source = `---\ntitle: t\ntype: flow\ngenerated_at_sha: a\n---\n\nbody`;
+    expect(await captureReferenceHashes(source, dir)).toBe(source);
+  });
+});

@@ -30,7 +30,10 @@ export function splitPage(source: string): SplitPage | null {
   const close = source.indexOf("\n---", 3);
   if (close === -1) return null;
   const rawYaml = source.slice(source.indexOf("\n", 0) + 1, close);
-  const body = source.slice(close + 4).replace(/^\r?\n/, "");
+  // Strip all leading blank lines, not just one — joinPage always inserts a
+  // blank line after the fence, so stripping a single newline would grow the
+  // body by one blank line per split/join round-trip.
+  const body = source.slice(close + 4).replace(/^(?:\r?\n)+/, "");
 
   let data: unknown;
   try {
