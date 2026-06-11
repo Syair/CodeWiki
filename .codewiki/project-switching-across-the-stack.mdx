@@ -50,9 +50,6 @@ references:
   - kind: lines
     path: src/app/api/generate/page/route.ts
     lines: [57, 57]
-  - kind: lines
-    path: src/app/api/chat/route.ts
-    lines: [42, 42]
   - kind: file
     path: docs/adr/0009-multi-project-switcher.md
 ---
@@ -176,7 +173,7 @@ if (abs !== cwd && !abs.startsWith(cwd + sep)) {
     The `body.cwd` override is for tests; in normal client traffic the value comes from the registry. The same pattern appears in every `outline/*` route.
   </Tab>
   <Tab id="agents" label="Agent spawns">
-    <Citation path="src/app/api/chat/route.ts" /> spawns the documenting agent (e.g. `claude`) with `cwd` set to the resolved target. The agent then sees that project as its working directory — its file tools operate on the active target, not on CodeWiki's own root.
+    <Citation path="src/app/api/generate/page/route.ts" /> spawns the documenting agent (e.g. `claude`) with `cwd` set to the resolved target. The agent then sees that project as its working directory — its file tools operate on the active target, not on CodeWiki's own root.
   </Tab>
 </Tabs>
 

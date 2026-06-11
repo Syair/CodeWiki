@@ -38,7 +38,7 @@ references:
     path: src/lib/agents/index.ts
     symbol: rescan
   - kind: symbol
-    path: src/app/api/chat/route.ts
+    path: src/app/api/generate/page/route.ts
     symbol: POST
   - kind: lines
     path: package.json
@@ -53,12 +53,12 @@ CodeWiki does not link an LLM SDK. Generation is delegated to whatever coding-ag
 
 <Mermaid chart={`sequenceDiagram
   participant UI as Browser
-  participant Route as POST /api/chat
+  participant Route as POST /api/generate/page
   participant Idx as agents/index
   participant Det as agents/detect
   participant Inv as agents/invoke
   participant CLI as claude | codex
-  UI->>Route: { agentId, prompt, cwd }
+  UI->>Route: { agentId, topic, cwd }
   Route->>Idx: detectAgents()
   Idx->>Det: detect() (first call only)
   Det->>Det: walk PATH × PATHEXT
@@ -69,7 +69,7 @@ CodeWiki does not link an LLM SDK. Generation is delegated to whatever coding-ag
   Route->>Inv: invokeAgent(agent, prompt, { cwd })
   Inv->>CLI: spawn(path, buildArgs(prompt), shell:false)
   CLI-->>Route: stdout / stderr chunks
-  Route-->>UI: SSE stdout / stderr / exit
+  Route-->>UI: SSE generation events
   UI--xRoute: client abort
   Route->>CLI: SIGTERM`} />
 
@@ -140,7 +140,7 @@ A failed probe (timeout, non-zero exit, spawn error, empty output) returns `null
 
 ## Invocation
 
-<Citation path="src/lib/agents/invoke.ts" symbol="invokeAgent" /> is a thin wrapper over `child_process.spawn`. It returns the live `ChildProcess` — the caller (currently `POST /api/chat`) wires its own listeners onto stdout, stderr, `error`, and `close`.
+<Citation path="src/lib/agents/invoke.ts" symbol="invokeAgent" /> is a thin wrapper over `child_process.spawn`. It returns the live `ChildProcess` — the callers (the per-page generation pipeline behind `POST /api/generate/page` and the outline runner) wire their own listeners onto stdout, stderr, `error`, and `close`.
 
 <CodeEmbed path="src/lib/agents/invoke.ts" symbol="invokeAgent">{`const args = agent.buildArgs(prompt);
 return spawn(agent.path, args, {

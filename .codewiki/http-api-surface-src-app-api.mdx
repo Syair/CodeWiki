@@ -31,8 +31,6 @@ references:
     path: src/app/api/projects/current/route.ts
   - kind: file
     path: src/app/api/source/route.ts
-  - kind: file
-    path: src/app/api/chat/route.ts
   - kind: symbol
     path: src/lib/wiki/outline-state.ts
     symbol: OutlinePhase
@@ -87,7 +85,7 @@ There are four functional groupings:
 1. **Outline namespace** — orchestrates the two-agent survey + outline pipeline and the bounded-concurrency batch runner. State lives in-memory keyed by project path.
 2. **Per-page generate** — Server-Sent Events stream for a single `generatePage` invocation.
 3. **Project / agent metadata** — registry CRUD and CLI agent discovery.
-4. **Source + chat** — the in-app code reader and one orphaned generic-agent SSE.
+4. **Source** — the in-app code reader.
 
 ## Outline namespace
 
