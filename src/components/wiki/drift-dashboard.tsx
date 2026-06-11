@@ -14,7 +14,9 @@ import {
   XCircle,
 } from "lucide-react";
 import type { PageDriftDetail, RefDrift, RefStatus } from "@/lib/drift";
+import type { GraphHealth } from "@/lib/wiki/graph";
 import type { Reference } from "@/lib/wiki/schema";
+import { GraphHealthSection } from "./graph-health";
 
 type Agent = {
   id: string;
@@ -28,6 +30,7 @@ type RunStatus = "idle" | "queued" | "running" | "done" | "failed";
 
 type Props = {
   pages: PageDriftDetail[];
+  graph: GraphHealth;
   headSha: string | null;
 };
 
@@ -69,7 +72,7 @@ function refLabel(ref: Reference): string {
  * agent would have nothing to anchor on); they link to the page's
  * [Investigate] surface instead.
  */
-export function DriftDashboard({ pages, headSha }: Props) {
+export function DriftDashboard({ pages, graph, headSha }: Props) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [agents, setAgents] = useState<Agent[] | null>(null);
@@ -304,6 +307,8 @@ export function DriftDashboard({ pages, headSha }: Props) {
             ))}
           </ul>
         )}
+
+        {pages.length > 0 && <GraphHealthSection graph={graph} />}
       </div>
     </div>
   );
