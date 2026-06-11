@@ -7,12 +7,14 @@ import {
   Activity,
   ChevronDown,
   ChevronRight,
+  Search,
   Sparkles,
   Map as MapIcon,
   ArrowRight,
   Loader2,
   History,
 } from "lucide-react";
+import { OPEN_SEARCH_EVENT } from "./command-palette";
 import type { PageSummary } from "@/lib/wiki/read";
 import type { PageType } from "@/lib/wiki/schema";
 import type { RefStatus } from "@/lib/drift";
@@ -144,6 +146,17 @@ export function WikiSidebar({ pages }: { pages: PageSummary[] }) {
 
   return (
     <aside className="hidden w-64 shrink-0 overflow-y-auto border-r border-border bg-muted/10 px-3 py-4 md:block">
+      <button
+        onClick={() => window.dispatchEvent(new CustomEvent(OPEN_SEARCH_EVENT))}
+        className="mb-2 flex w-full items-center gap-2 rounded-md border border-border bg-background px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+      >
+        <Search className="size-3.5" />
+        <span className="flex-1 text-left">Search…</span>
+        <kbd className="rounded border border-border px-1 py-0.5 text-[10px]">
+          Ctrl K
+        </kbd>
+      </button>
+
       <button
         onClick={() => setGenerateOpen(true)}
         className="mb-2 flex w-full items-center justify-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"

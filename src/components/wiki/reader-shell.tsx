@@ -23,6 +23,7 @@ import type { Frontmatter, Reference } from "@/lib/wiki/schema";
 import type { DriftReport, RefDrift, RefStatus } from "@/lib/drift";
 import { RegenerateModal } from "./regenerate-modal";
 import { RepairPanel } from "./repair-panel";
+import { SCROLL_HEADING_EVENT } from "./command-palette";
 
 type SourceResponse = {
   path: string;
@@ -88,6 +89,21 @@ export function ReaderShell({
       }
     }
   };
+
+  // Search palette deep-links to a heading: cross-page via the `?h=` query
+  // param (we remount on slug change), same-page via the scroll event (we
+  // never remount, so the param alone wouldn't re-trigger anything).
+  useEffect(() => {
+    const param = new URLSearchParams(window.location.search).get("h");
+    if (param) scrollToHeading(param);
+    const onScrollTo = (e: Event) => {
+      const heading = (e as CustomEvent<string>).detail;
+      if (heading) scrollToHeading(heading);
+    };
+    window.addEventListener(SCROLL_HEADING_EVENT, onScrollTo);
+    return () => window.removeEventListener(SCROLL_HEADING_EVENT, onScrollTo);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slug]);
 
   // Track active heading on scroll.
   useEffect(() => {
