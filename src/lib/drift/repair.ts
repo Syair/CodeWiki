@@ -60,7 +60,9 @@ export type PageRepairs = {
 const MAX_CANDIDATES = 5;
 /** Hard cap on files we run tree-sitter over per broken symbol. */
 const MAX_PARSED_FILES = 500;
-const EXEC_OPTS = { maxBuffer: 50 * 1024 * 1024 };
+// timeout: a hung git must not pin the request — every call site catches
+// and degrades to its no-git-baseline path.
+const EXEC_OPTS = { maxBuffer: 50 * 1024 * 1024, timeout: 30_000 };
 
 function posix(p: string): string {
   return p.replace(/\\/g, "/");

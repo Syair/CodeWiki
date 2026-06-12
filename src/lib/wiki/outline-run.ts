@@ -16,7 +16,7 @@
 
 import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
 import { join } from "node:path";
-import { invokeAgent, type AgentStatus } from "@/lib/agents";
+import { collectAgentOutput, invokeAgent, type AgentStatus } from "@/lib/agents";
 import { WIKI_DIR } from "@/lib/wiki/read";
 import { buildSurveyPrompt, buildOutlinePrompt } from "@/lib/wiki/outline-prompts";
 import {
@@ -36,42 +36,6 @@ import {
 import type { PageSummary } from "@/lib/wiki/read";
 
 const SURVEY_FILE = ".survey.md";
-
-function collect(
-  child: ReturnType<typeof invokeAgent>,
-  signal: AbortSignal,
-  onChunk: (s: string) => void,
-): Promise<{ stdout: string; stderr: string; code: number | null }> {
-  return new Promise((resolve, reject) => {
-    let stdout = "";
-    let stderr = "";
-    const onAbort = () => {
-      try {
-        child.kill("SIGTERM");
-      } catch {
-        // ignore
-      }
-    };
-    if (signal.aborted) onAbort();
-    else signal.addEventListener("abort", onAbort, { once: true });
-    child.stdout.on("data", (b: Buffer) => {
-      const s = b.toString("utf8");
-      stdout += s;
-      onChunk(s);
-    });
-    child.stderr.on("data", (b: Buffer) => {
-      stderr += b.toString("utf8");
-    });
-    child.on("error", (err) => {
-      signal.removeEventListener("abort", onAbort);
-      reject(err);
-    });
-    child.on("close", (code) => {
-      signal.removeEventListener("abort", onAbort);
-      resolve({ stdout, stderr, code });
-    });
-  });
-}
 
 async function readPreviousSurvey(cwd: string): Promise<string | null> {
   try {
@@ -125,7 +89,10 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         state.surveyMarkdown += s;
         state.updatedAt = new Date().toISOString();
       };
-      const surveyResult = await collect(surveyChild, signal, onChunk);
+      const surveyResult = await collectAgentOutput(surveyChild, {
+        signal,
+        onChunk,
+      });
       if (signal.aborted) {
         setError(projectPath, "Cancelled");
         return;
@@ -169,10 +136,13 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
 
       const child = invokeAgent(agent, prompt, { cwd });
       registerChild(projectPath, child);
-      const collected = await collect(child, signal, (s) => {
-        const state = getState(projectPath);
-        state.outlineStdout += s;
-        state.updatedAt = new Date().toISOString();
+      const collected = await collectAgentOutput(child, {
+        signal,
+        onChunk: (s) => {
+          const state = getState(projectPath);
+          state.outlineStdout += s;
+          state.updatedAt = new Date().toISOString();
+        },
       });
 
       if (signal.aborted) {

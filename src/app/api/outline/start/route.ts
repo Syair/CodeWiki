@@ -7,6 +7,7 @@ import {
   isTerminal,
   newAbortController,
   resetState,
+  setError,
   transitionPhase,
 } from "@/lib/wiki/outline-state";
 import { runOutlinePipeline } from "@/lib/wiki/outline-run";
@@ -59,18 +60,31 @@ export async function POST(req: Request) {
   // Pre-transition so /state polls immediately see "surveying".
   transitionPhase(cwd, "surveying", ["idle"]);
 
-  const existingPages = await listPagesWithFrontmatter(cwd);
+  // Phase is already "surveying" — a throw here with no pipeline running
+  // would otherwise hang the UI on that phase forever.
+  let existingPages;
+  try {
+    existingPages = await listPagesWithFrontmatter(cwd);
+  } catch (err) {
+    const message = `Failed to list existing pages: ${err instanceof Error ? err.message : String(err)}`;
+    setError(cwd, message);
+    return new Response(message, { status: 500 });
+  }
   const state = getState(cwd);
   state.existingPages = existingPages;
 
-  // Fire-and-forget; signal lives on the state map.
+  // Fire-and-forget; signal lives on the state map. runOutlinePipeline
+  // catches its own errors → state.errorMessage; this catch is the backstop
+  // for anything thrown outside its try (otherwise the UI polls "surveying"
+  // forever against a pipeline that died silently).
   void runOutlinePipeline({
     projectPath: cwd,
     agent,
     cwd,
     existingPages,
-  }).catch(() => {
-    // runOutlinePipeline catches its own errors → state.errorMessage.
+  }).catch((err) => {
+    console.error("[api/outline/start] Pipeline crashed:", err);
+    setError(cwd, err instanceof Error ? err.message : String(err));
   });
   void controller;
 

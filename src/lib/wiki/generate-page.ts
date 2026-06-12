@@ -15,12 +15,12 @@
  * stays thin.
  */
 
-import { invokeAgent, type AgentStatus } from "@/lib/agents";
+import { collectAgentOutput, invokeAgent, type AgentStatus } from "@/lib/agents";
 import { buildPagePrompt } from "@/lib/wiki/prompts";
 import { extractMdx } from "@/lib/wiki/extract";
 import { validateComponents } from "@/lib/wiki/validate";
 import { compilePage } from "@/lib/wiki/render";
-import { resolveSlug, writePage } from "@/lib/wiki/write";
+import { PageExistsError, resolveSlug, writePage } from "@/lib/wiki/write";
 import { captureReferenceHashes } from "@/lib/drift";
 import { isValidSlug } from "@/lib/wiki/read";
 import type { PageType } from "@/lib/wiki/schema";
@@ -85,49 +85,14 @@ export type GenerateOptions = {
 
 async function getHeadSha(cwd: string): Promise<string> {
   try {
-    const { stdout } = await exec("git rev-parse --short HEAD", { cwd });
+    const { stdout } = await exec("git rev-parse --short HEAD", {
+      cwd,
+      timeout: 10_000,
+    });
     return stdout.trim();
   } catch {
     return "unknown";
   }
-}
-
-function collectStdout(
-  child: ChildProcess,
-  abort: AbortSignal | undefined,
-  onChunk: (chunk: string) => void,
-): Promise<{ stdout: string; stderr: string; code: number | null }> {
-  return new Promise((resolve, reject) => {
-    let stdout = "";
-    let stderr = "";
-    const onAbort = () => {
-      try {
-        child.kill("SIGTERM");
-      } catch {
-        // already dead
-      }
-    };
-    if (abort) {
-      if (abort.aborted) onAbort();
-      else abort.addEventListener("abort", onAbort, { once: true });
-    }
-    child.stdout?.on("data", (b: Buffer) => {
-      const s = b.toString("utf8");
-      stdout += s;
-      onChunk(s);
-    });
-    child.stderr?.on("data", (b: Buffer) => {
-      stderr += b.toString("utf8");
-    });
-    child.on("error", (err) => {
-      if (abort) abort.removeEventListener("abort", onAbort);
-      reject(err);
-    });
-    child.on("close", (code) => {
-      if (abort) abort.removeEventListener("abort", onAbort);
-      resolve({ stdout, stderr, code });
-    });
-  });
 }
 
 export async function generatePage(opts: GenerateOptions): Promise<GenerateResult> {
@@ -164,8 +129,11 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
     emit({ kind: "phase", phase: "spawning" });
     const child = invokeAgent(agent, prompt, { cwd });
     opts.onChild?.(child);
-    const { stdout, stderr, code } = await collectStdout(child, abortSignal, (chunk) => {
-      emit({ kind: "agent-stdout", data: chunk });
+    const { stdout, stderr, code } = await collectAgentOutput(child, {
+      signal: abortSignal,
+      onChunk: (chunk) => {
+        emit({ kind: "agent-stdout", data: chunk });
+      },
     });
     if (stderr) emit({ kind: "agent-stderr", data: stderr });
     emit({ kind: "phase", phase: "agent-exited", code });
@@ -279,13 +247,24 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
 
   const title = valid.frontmatterTitle ?? topic;
 
-  let slug: string;
+  let result: { slug: string; path: string };
   if (opts.overwriteSlug) {
-    slug = opts.overwriteSlug;
+    result = await writePage(opts.overwriteSlug, source, { cwd, overwrite: true });
   } else {
-    slug = await resolveSlug(title, cwd);
+    // resolveSlug → writePage is check-then-act: a concurrent generation
+    // (batch runner runs 3 at once) can claim the slug between the two.
+    // writePage's claim is atomic, so on collision just re-resolve and retry.
+    result = await (async () => {
+      for (let i = 0; ; i++) {
+        const slug = await resolveSlug(title, cwd);
+        try {
+          return await writePage(slug, source, { cwd, overwrite: false });
+        } catch (err) {
+          if (!(err instanceof PageExistsError) || i >= 4) throw err;
+        }
+      }
+    })();
   }
-  const result = await writePage(slug, source, { cwd, overwrite: !!opts.overwriteSlug });
 
   emit({
     kind: "done",

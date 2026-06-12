@@ -30,13 +30,24 @@ export async function POST(req: Request) {
   }
 
   const cwd = await getTargetCwd();
-  const result = await applyRepair(
-    body.slug,
-    body.refIndex,
-    body.original,
-    body.replacement,
-    cwd,
-  );
+  let result: Awaited<ReturnType<typeof applyRepair>>;
+  try {
+    result = await applyRepair(
+      body.slug,
+      body.refIndex,
+      body.original,
+      body.replacement,
+      cwd,
+    );
+  } catch (err) {
+    // Disk full, permissions, .codewiki/ vanished mid-write — surface a
+    // clean error instead of an unhandled 500.
+    console.error(`[api/repair/apply] Failed for "${body.slug}":`, err);
+    return new Response(
+      `Failed to write the repaired page: ${err instanceof Error ? err.message : String(err)}`,
+      { status: 500 },
+    );
+  }
 
   switch (result.kind) {
     case "ok":

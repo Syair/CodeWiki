@@ -195,6 +195,9 @@ export async function GET(req: Request) {
   if (isAbsolute(path) || path.includes("\0")) {
     return new Response("Path must be project-relative", { status: 400 });
   }
+  if (symbol && symbol.length > 256) {
+    return new Response("Symbol too long", { status: 400 });
+  }
   if (!ALLOWED_EXT.has(extOf(path))) {
     return new Response(`Extension not allowed: ${extOf(path)}`, {
       status: 400,
@@ -212,10 +215,18 @@ export async function GET(req: Request) {
   try {
     raw = await readFile(abs, "utf8");
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") {
       return new Response("File not found", { status: 404 });
     }
-    throw err;
+    if (code === "EISDIR") {
+      return new Response("Path is a directory", { status: 400 });
+    }
+    if (code === "EACCES" || code === "EPERM") {
+      return new Response("File is not readable", { status: 403 });
+    }
+    console.error(`[api/source] Failed to read ${abs}:`, err);
+    return new Response("Failed to read file", { status: 500 });
   }
 
   const truncatedByBytes = raw.length > MAX_BYTES;

@@ -6,6 +6,7 @@ import {
   getState,
   newAbortController,
   patchState,
+  setError,
   transitionPhase,
   type BatchPageState,
 } from "@/lib/wiki/outline-state";
@@ -83,8 +84,13 @@ export async function POST(req: Request) {
   newAbortController(cwd);
   transitionPhase(cwd, "batching", ["review"]);
 
-  // Fire-and-forget. PlanShell polls /state to watch progress.
-  void runBatch({ projectPath: cwd, agent, cwd }).catch(() => {});
+  // Fire-and-forget. PlanShell polls /state to watch progress. The catch is
+  // the backstop for throws outside runBatch's per-page handling — without
+  // it the UI polls "batching" forever against a runner that died silently.
+  void runBatch({ projectPath: cwd, agent, cwd }).catch((err) => {
+    console.error("[api/outline/approve] Batch runner crashed:", err);
+    setError(cwd, err instanceof Error ? err.message : String(err));
+  });
 
   return NextResponse.json(getState(cwd));
 }

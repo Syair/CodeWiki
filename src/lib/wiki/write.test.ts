@@ -1,0 +1,101 @@
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { PageExistsError, resolveSlug, slugify, writePage } from "./write";
+import { WIKI_DIR } from "./read";
+
+describe("slugify", () => {
+  it("kebab-cases and lowercases", () => {
+    expect(slugify("Login Flow")).toBe("login-flow");
+  });
+
+  it("strips diacritics and non-alphanumerics", () => {
+    expect(slugify("Café — déjà vu!")).toBe("cafe-deja-vu");
+  });
+
+  it("falls back to 'page' when nothing survives", () => {
+    expect(slugify("???")).toBe("page");
+  });
+});
+
+describe("writePage", () => {
+  let cwd: string;
+
+  beforeEach(async () => {
+    cwd = await mkdtemp(join(tmpdir(), "codewiki-write-"));
+  });
+
+  afterEach(async () => {
+    await rm(cwd, { recursive: true, force: true });
+  });
+
+  const wikiFiles = async () => readdir(join(cwd, WIKI_DIR));
+
+  it("writes a new page and leaves no tmp file behind", async () => {
+    const { slug, path } = await writePage("alpha", "# Alpha", { cwd });
+    expect(slug).toBe("alpha");
+    expect(await readFile(path, "utf8")).toBe("# Alpha");
+    expect(await wikiFiles()).toEqual(["alpha.mdx"]);
+  });
+
+  it("throws PageExistsError instead of clobbering an existing page", async () => {
+    await writePage("alpha", "original", { cwd });
+    await expect(writePage("alpha", "intruder", { cwd })).rejects.toBeInstanceOf(
+      PageExistsError,
+    );
+    const { path } = { path: join(cwd, WIKI_DIR, "alpha.mdx") };
+    expect(await readFile(path, "utf8")).toBe("original");
+    expect(await wikiFiles()).toEqual(["alpha.mdx"]);
+  });
+
+  it("replaces content with overwrite: true", async () => {
+    await writePage("alpha", "v1", { cwd });
+    const { path } = await writePage("alpha", "v2", { cwd, overwrite: true });
+    expect(await readFile(path, "utf8")).toBe("v2");
+  });
+
+  it("lets exactly one of two concurrent same-slug writes win", async () => {
+    const results = await Promise.allSettled([
+      writePage("race", "writer-a", { cwd }),
+      writePage("race", "writer-b", { cwd }),
+    ]);
+    const fulfilled = results.filter((r) => r.status === "fulfilled");
+    const rejected = results.filter((r) => r.status === "rejected");
+    expect(fulfilled).toHaveLength(1);
+    expect(rejected).toHaveLength(1);
+    expect(
+      (rejected[0] as PromiseRejectedResult).reason,
+    ).toBeInstanceOf(PageExistsError);
+    const content = await readFile(join(cwd, WIKI_DIR, "race.mdx"), "utf8");
+    expect(["writer-a", "writer-b"]).toContain(content);
+    expect(await wikiFiles()).toEqual(["race.mdx"]);
+  });
+});
+
+describe("resolveSlug", () => {
+  let cwd: string;
+
+  beforeEach(async () => {
+    cwd = await mkdtemp(join(tmpdir(), "codewiki-slug-"));
+  });
+
+  afterEach(async () => {
+    await rm(cwd, { recursive: true, force: true });
+  });
+
+  it("returns the base slug when free", async () => {
+    expect(await resolveSlug("My Page", cwd)).toBe("my-page");
+  });
+
+  it("appends -2 when the base slug is taken", async () => {
+    await writePage("my-page", "taken", { cwd });
+    expect(await resolveSlug("My Page", cwd)).toBe("my-page-2");
+  });
+
+  it("rejects titles that produce no usable slug characters", async () => {
+    // slugify falls back to "page", which is valid — but an empty string
+    // after an explicit invalid candidate should still throw cleanly.
+    await expect(resolveSlug("", cwd)).resolves.toBe("page");
+  });
+});

@@ -15,6 +15,12 @@ import { detect, type AgentStatus } from "./detect";
 
 export { AGENTS, type Agent } from "./catalog";
 export { invokeAgent, type InvokeOptions } from "./invoke";
+export {
+  collectAgentOutput,
+  AgentOutputLimitError,
+  type CollectOptions,
+  type CollectResult,
+} from "./collect";
 export { type AgentStatus };
 
 let cache: AgentStatus[] | null = null;

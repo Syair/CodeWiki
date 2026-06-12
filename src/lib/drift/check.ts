@@ -54,6 +54,9 @@ async function changedFilesSince(
     const { stdout } = await exec(`git diff --name-only ${sha}`, {
       cwd,
       maxBuffer: 10 * 1024 * 1024,
+      // A hung git (network FS, lock contention) must not pin the request;
+      // on timeout the catch below degrades to the no-baseline path.
+      timeout: 30_000,
     });
     return new Set(
       stdout

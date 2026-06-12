@@ -1,7 +1,19 @@
-import { mkdir, rename, writeFile, access } from "node:fs/promises";
+import { mkdir, rename, writeFile, access, link, unlink } from "node:fs/promises";
 import { constants } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import { WIKI_DIR, isValidSlug } from "./read";
+
+/** A non-overwrite write lost the slug to an existing page. Callers can
+ * re-resolve the slug and retry. */
+export class PageExistsError extends Error {
+  constructor(slug: string, path: string) {
+    super(
+      `Page "${slug}" already exists at ${path}. Pass overwrite:true to replace it.`,
+    );
+    this.name = "PageExistsError";
+  }
+}
 
 /**
  * Build a URL-safe slug from a title. Kebab-case, lowercased, ASCII-only.
@@ -44,7 +56,6 @@ export async function resolveSlug(
   const dir = join(cwd, WIKI_DIR);
   let slug = base;
   let i = 2;
-  // eslint-disable-next-line no-constant-condition
   while (true) {
     const path = join(dir, `${slug}.mdx`);
     if (!(await exists(path))) return slug;
@@ -53,11 +64,15 @@ export async function resolveSlug(
 }
 
 /**
- * Atomic write: write to `<slug>.mdx.tmp` and rename. Prevents a reader from
- * seeing a partial file during a long write. Creates the wiki directory if it
- * does not exist.
+ * Atomic write: write to `<slug>.mdx.tmp` then publish. Prevents a reader
+ * from seeing a partial file during a long write. Creates the wiki directory
+ * if it does not exist.
  *
- * `overwrite` defaults to false; pass true for regen-in-place.
+ * `overwrite` defaults to false; in that mode the publish step is an atomic
+ * claim (hardlink fails on an existing target), so two concurrent writes to
+ * the same slug cannot silently clobber each other — the loser gets a
+ * PageExistsError and can re-resolve its slug. `overwrite: true` is
+ * regen-in-place and replaces unconditionally via rename.
  */
 export async function writePage(
   slug: string,
@@ -70,18 +85,37 @@ export async function writePage(
   const cwd = options.cwd ?? process.cwd();
   const dir = join(cwd, WIKI_DIR);
   const path = join(dir, `${slug}.mdx`);
-  const tmp = `${path}.tmp`;
+  // Unique per write — concurrent writers to the same slug must not share a
+  // staging file, or one can publish the other's half-written content.
+  const tmp = `${path}.${randomUUID()}.tmp`;
 
   await mkdir(dirname(path), { recursive: true });
 
-  if (!options.overwrite && (await exists(path))) {
-    throw new Error(
-      `Page "${slug}" already exists at ${path}. Pass overwrite:true to replace it.`,
-    );
+  if (options.overwrite) {
+    await writeFile(tmp, mdxSource, "utf8");
+    await rename(tmp, path);
+    return { slug, path };
   }
 
   await writeFile(tmp, mdxSource, "utf8");
-  await rename(tmp, path);
+  try {
+    await link(tmp, path);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "EEXIST") {
+      throw new PageExistsError(slug, path);
+    }
+    // Filesystem without hardlink support — fall back to the best-effort
+    // check-then-rename. Loses the atomic claim but keeps working.
+    if (code === "EPERM" || code === "ENOSYS" || code === "EXDEV") {
+      if (await exists(path)) throw new PageExistsError(slug, path);
+      await rename(tmp, path);
+      return { slug, path };
+    }
+    throw err;
+  } finally {
+    await unlink(tmp).catch(() => {});
+  }
 
   return { slug, path };
 }

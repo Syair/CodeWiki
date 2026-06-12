@@ -5,6 +5,7 @@ import { getTargetCwd } from "@/lib/wiki/target";
 import {
   getState,
   newAbortController,
+  patchBatchPage,
 } from "@/lib/wiki/outline-state";
 import { retryOnePage } from "@/lib/wiki/outline-batch";
 
@@ -63,8 +64,17 @@ export async function POST(req: Request) {
   // Ensure the project has a live AbortController for the retry run.
   newAbortController(cwd);
 
-  // Fire-and-forget; polling sees the transition.
-  void retryOnePage({ projectPath: cwd, pageId, agent, cwd }).catch(() => {});
+  // Fire-and-forget; polling sees the transition. The catch puts the row
+  // back into "failed" — otherwise an unexpected throw leaves it spinning
+  // on "running" forever.
+  void retryOnePage({ projectPath: cwd, pageId, agent, cwd }).catch((err) => {
+    console.error(`[api/outline/retry] Retry of "${pageId}" crashed:`, err);
+    patchBatchPage(cwd, pageId, {
+      status: "failed",
+      error: err instanceof Error ? err.message : String(err),
+      finishedAt: new Date().toISOString(),
+    });
+  });
 
   return NextResponse.json(getState(cwd));
 }
