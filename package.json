@@ -1,8 +1,27 @@
 {
-  "name": "codewiki",
+  "name": "@syair/codewiki",
   "version": "0.1.0",
   "description": "Generates and maintains a Notion-style wiki for a local codebase, with citations back to code that stay accurate as the code drifts.",
   "license": "Apache-2.0",
+  "author": "Yang",
+  "keywords": [
+    "documentation",
+    "wiki",
+    "codebase",
+    "code-navigation",
+    "mdx",
+    "drift-detection",
+    "developer-tools",
+    "ai"
+  ],
+  "homepage": "https://github.com/Syair/CodeWiki#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Syair/CodeWiki.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Syair/CodeWiki/issues"
+  },
   "bin": {
     "codewiki": "bin/codewiki.mjs"
   },
@@ -12,6 +31,9 @@
   ],
   "engines": {
     "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "dev": "next dev",
