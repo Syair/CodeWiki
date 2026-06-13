@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   Activity,
+  CalendarClock,
   ChevronDown,
   ChevronRight,
   Search,
@@ -80,6 +81,7 @@ export function WikiSidebar({ pages }: { pages: PageSummary[] }) {
     : null;
   const onPlanRoute = pathname === "/wiki/plan";
   const onDriftRoute = pathname === "/wiki/drift";
+  const onCatchupRoute = pathname === "/wiki/catchup";
   const [collapsed, setCollapsed] = useState<Set<PageType>>(new Set());
   const [generateOpen, setGenerateOpen] = useState(false);
   const [outlinePhase, setOutlinePhase] = useState<OutlinePhase>("idle");
@@ -188,6 +190,18 @@ export function WikiSidebar({ pages }: { pages: PageSummary[] }) {
         ) : (
           "Plan pages"
         )}
+      </Link>
+
+      <Link
+        href="/wiki/catchup"
+        className={`mb-2 flex w-full items-center justify-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors ${
+          onCatchupRoute
+            ? "border-primary bg-primary/10 text-foreground"
+            : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
+        }`}
+      >
+        <CalendarClock className="size-3.5" />
+        Catch up
       </Link>
 
       <Link

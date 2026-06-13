@@ -19,6 +19,15 @@ export type Project = {
   name: string;
   /** ISO-8601 timestamp when this project was added. */
   addedAt: string;
+  /**
+   * Per-user "Monday catch-up" baseline (ADR-0012): the commit the user last
+   * marked reviewed. The catch-up delta is HEAD vs. this. Personal and
+   * machine-local — it lives here, never in the repo's committed `.codewiki/`.
+   * Optional so registries written before catch-up load unchanged.
+   */
+  lastReviewedSha?: string;
+  /** ISO-8601 timestamp of the last "Mark as caught up" action. */
+  lastReviewedAt?: string;
 };
 
 export type Registry = {
@@ -132,6 +141,25 @@ export async function setCurrentProject(path: string): Promise<Project> {
     throw new Error(`Project not registered: ${path}`);
   }
   reg.currentPath = path;
+  await writeRaw(reg);
+  return target;
+}
+
+/**
+ * Advance a project's catch-up baseline (ADR-0012) to `sha` and stamp the
+ * review time. No-op-throws if the project isn't registered.
+ */
+export async function markReviewed(
+  path: string,
+  sha: string,
+): Promise<Project> {
+  const reg = await loadRegistry();
+  const target = reg.projects.find((p) => p.path === path);
+  if (!target) {
+    throw new Error(`Project not registered: ${path}`);
+  }
+  target.lastReviewedSha = sha;
+  target.lastReviewedAt = new Date().toISOString();
   await writeRaw(reg);
   return target;
 }
