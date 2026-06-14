@@ -19,6 +19,10 @@ export type PageSummary = {
   type: PageType;
   /** ISO timestamp from frontmatter `generated_at`, when present. */
   generatedAt: string | null;
+  /** Immutable page id (ADR-0013); null on pre-migration pages. */
+  id: string | null;
+  /** Forest parent's page id; null ⇒ a root. */
+  parent: string | null;
 };
 
 function wikiRoot(cwd: string = process.cwd()): string {
@@ -150,6 +154,8 @@ export async function listPagesWithFrontmatter(
         title: fm.title,
         type: fm.type as PageType,
         generatedAt: fm.generated_at ?? null,
+        id: fm.id ?? null,
+        parent: fm.parent ?? null,
       });
     } catch {
       // skip unreadable pages
