@@ -1,0 +1,197 @@
+---
+title: Reader UI map
+type: module
+generated_at_sha: 06eb106
+generated_at: 2026-06-13T10:01:26.691Z
+generated_by:
+  agent_id: claude
+  version: 2.1.177 (Claude Code)
+references:
+  - kind: symbol
+    path: src/app/(app)/layout.tsx
+    symbol: AppLayout
+    body_hash: ea4f56f8bf7fe1c3
+    signature_hash: dd4fa24aaf17378d
+  - kind: symbol
+    path: src/app/(app)/wiki/layout.tsx
+    symbol: WikiLayout
+    body_hash: f63707309287290a
+    signature_hash: 42f9fc4fa89aa740
+  - kind: symbol
+    path: src/app/(app)/wiki/[slug]/page.tsx
+    symbol: WikiPage
+    body_hash: 34b9e15549e5087f
+    signature_hash: 86e94e8cad335df8
+  - kind: symbol
+    path: src/app/(app)/wiki/plan/page.tsx
+    symbol: PlanPage
+    body_hash: 8aa82c2fc632f9e4
+    signature_hash: a7db2ff8c93cc20d
+  - kind: symbol
+    path: src/app/(app)/wiki/drift/page.tsx
+    symbol: DriftPage
+    body_hash: 3f81b7e1fd7b9baa
+    signature_hash: 56ceb791cacf5f0c
+  - kind: symbol
+    path: src/app/(app)/wiki/catchup/page.tsx
+    symbol: CatchupPage
+    body_hash: 294317a6d30b63e1
+    signature_hash: e94778aafbc23264
+  - kind: symbol
+    path: src/components/wiki/reader-shell.tsx
+    symbol: ReaderShell
+    body_hash: 98c833f42842e607
+    signature_hash: e503c683f240070b
+  - kind: symbol
+    path: src/components/wiki/reader-shell.tsx
+    symbol: DriftBanner
+    body_hash: d80085d8cadfbd89
+    signature_hash: 2f27ae66148b8ee8
+  - kind: symbol
+    path: src/components/wiki/reader-shell.tsx
+    symbol: CitationModal
+    body_hash: 9ffef2e02bc6b1aa
+    signature_hash: b613a4a683b33e91
+  - kind: symbol
+    path: src/components/wiki/sidebar.tsx
+    symbol: WikiSidebar
+    body_hash: c1b641f68f770467
+    signature_hash: 68571b973090e288
+  - kind: symbol
+    path: src/components/wiki/header-actions.tsx
+    symbol: HeaderActions
+    body_hash: 0bafe503614f7cb9
+    signature_hash: 2c769f084e36bd7c
+  - kind: symbol
+    path: src/components/wiki/generate-modal.tsx
+    symbol: GenerateModal
+    body_hash: 7a9299a6f57bce6a
+    signature_hash: 98f9622f70942c53
+  - kind: symbol
+    path: src/components/wiki/regenerate-modal.tsx
+    symbol: RegenerateModal
+    body_hash: 7a955bb0c1caade2
+    signature_hash: 280583abf01700b2
+  - kind: symbol
+    path: src/components/wiki/repair-panel.tsx
+    symbol: RepairPanel
+    body_hash: 38cde886768461d8
+    signature_hash: 477857e6a67d3dba
+  - kind: symbol
+    path: src/components/wiki/drift-dashboard.tsx
+    symbol: DriftDashboard
+    body_hash: acf3f149416467db
+    signature_hash: 239dbcbee218a8b2
+  - kind: symbol
+    path: src/components/wiki/graph-health.tsx
+    symbol: GraphHealthSection
+    body_hash: 663bd249bcd3d165
+    signature_hash: 2900b074c4ae3ae8
+  - kind: symbol
+    path: src/components/wiki/catchup-view.tsx
+    symbol: CatchupView
+    body_hash: 00cd510a595c80bd
+    signature_hash: 6177b3e8e0023343
+  - kind: symbol
+    path: src/components/wiki/command-palette.tsx
+    symbol: CommandPalette
+    body_hash: b8c95a17a551d01c
+    signature_hash: cfb30a63ddab31ce
+  - kind: symbol
+    path: src/components/project-switcher.tsx
+    symbol: ProjectSwitcher
+    body_hash: 4c19b4eb91b59f95
+    signature_hash: 69659ac5f3bd6d0e
+  - kind: symbol
+    path: src/components/wiki/plan/PlanShell.tsx
+    symbol: PlanShell
+    body_hash: 26cb68ad048792c8
+    signature_hash: 0d22007362a149a3
+  - kind: symbol
+    path: src/components/wiki/plan/SurveyView.tsx
+    symbol: SurveyView
+    body_hash: 3ca9c988ae12fbe9
+    signature_hash: 7217692c068fcc72
+  - kind: symbol
+    path: src/components/wiki/plan/ReviewView.tsx
+    symbol: ReviewView
+    body_hash: c01b2111a0c8e4da
+    signature_hash: bcdc77688f16769c
+  - kind: symbol
+    path: src/components/wiki/plan/BatchProgressView.tsx
+    symbol: BatchProgressView
+    body_hash: cd8f9aa554e59252
+    signature_hash: 1a66214484d6d35f
+  - kind: file
+    path: src/components/wiki/plan/SummaryView.tsx
+  - kind: symbol
+    path: src/components/mdx/index.ts
+    symbol: MDX_COMPONENTS
+    body_hash: 895af14eff1ec96a
+    signature_hash: 8c863fcfc7c77d86
+---
+
+This is the front-end half of CodeWiki: the React components under `src/components/` and the Next.js routes under `src/app/(app)/` that turn `.codewiki/*.mdx` files into a navigable, self-maintaining wiki. The routes are thin — each server component reads from disk and hands data to one client component that owns the interaction. This page maps those pieces and points each non-trivial one at the flow that explains its behavior in depth. It deliberately skips how MDX itself renders; that lives in <CrossLink page="From .mdx file to rendered wiki page" />, and the components every page is allowed to use are catalogued in <CrossLink page="Locked MDX Component Vocabulary" />.
+
+## The route tree
+
+Two nested layouts wrap everything. <Citation path="src/app/(app)/layout.tsx" symbol="AppLayout" /> draws the top bar (logo, header actions, project switcher) and is the only layout that loads the project registry. <Citation path="src/app/(app)/wiki/layout.tsx" symbol="WikiLayout" /> sits inside it and supplies the left rail plus the always-mounted command palette, reading the page list once and passing it to the sidebar. Each leaf route then renders into the remaining column.
+
+<Mermaid chart={`flowchart TD
+  A["AppLayout — top bar"] --> H["HeaderActions + ProjectSwitcher"]
+  A --> W["WikiLayout"]
+  W --> S["WikiSidebar (left rail)"]
+  W --> P["CommandPalette (overlay)"]
+  W --> R{"leaf route"}
+  R --> SLUG["/wiki/[slug] → ReaderShell"]
+  R --> PLAN["/wiki/plan → PlanShell"]
+  R --> DRIFT["/wiki/drift → DriftDashboard"]
+  R --> CATCH["/wiki/catchup → CatchupView"]`} />
+
+## App chrome
+
+- <Citation path="src/components/wiki/header-actions.tsx" symbol="HeaderActions" /> — the two global actions promoted into the top bar. "Search…" dispatches the same window event the palette listens for; "New page" owns the generate modal directly so the sidebar doesn't have to.
+- <Citation path="src/components/project-switcher.tsx" symbol="ProjectSwitcher" /> — the dropdown that lists registered codebases, adds new ones by absolute path, and switches the active project. Switching always re-lands on `/` because the old project's slug rarely exists in the new one. See <CrossLink page="Project switching across the stack" /> and <CrossLink page="How the multi-project switch works" />.
+- <Citation path="src/components/wiki/command-palette.tsx" symbol="CommandPalette" /> — the Ctrl/Cmd-K overlay searching page titles, H2 headings, and cited code references in one fetched corpus. Heading hits deep-link with an `?h=` query param the reader scrolls to. Full behavior in <CrossLink page="Command-palette search flow" />.
+
+## The reading surface
+
+<Citation path="src/app/(app)/wiki/[slug]/page.tsx" symbol="WikiPage" /> is the per-page server route: it reads the raw MDX, compiles it, runs a server-side drift check, fetches the current `HEAD` sha, and passes all of it into the reader shell as props (with the compiled content as `children`).
+
+- <Citation path="src/components/wiki/sidebar.tsx" symbol="WikiSidebar" /> — the left rail. It groups pages by type, links to the Plan/Catch up/Drift views, and paints a per-page freshness dot from a single `/api/drift?all=1` rollup. The "Plan pages" entry polls outline state so it can show "Resume planning →" when a run is in flight.
+- <Citation path="src/components/wiki/reader-shell.tsx" symbol="ReaderShell" /> — the client shell around one page. It owns the "On this page" rail and scroll-spy, the citation provider, the cross-link navigation handler, and the page-info panel with its Regenerate button. The MDX body renders as `children`; the shell itself never parses MDX.
+- <Citation path="src/components/wiki/reader-shell.tsx" symbol="DriftBanner" /> — the stale/broken banner at the top of a drifted page. Stale offers `[Regenerate]`; broken offers `[Investigate]`, which expands a per-reference list and mounts the repair panel. Backed by <CrossLink page="Drift detection (today vs. planned)" />.
+- <Citation path="src/components/wiki/reader-shell.tsx" symbol="CitationModal" /> — the source-peek modal opened when a reader clicks a `<Citation>`. It fetches `/api/source`, shows the highlighted slice, an "Open in editor" deep link, and a reverse "Also cited by" list. See <CrossLink page="Citation Peek Flow" />.
+
+<Note type="info" title="Server reads, client interacts">
+Every route under `(app)` is a server component that resolves the active project, reads `.codewiki/`, and computes drift before rendering. The interactive surface — modals, scroll-spy, SSE streaming — lives entirely in the `"use client"` components it hands data to.
+</Note>
+
+## Generating and regenerating
+
+Both modals stream the same Server-Sent-Events pipeline from `/api/generate/page`, rendering phase labels and live agent stdout; they differ only in their opening form.
+
+- <Citation path="src/components/wiki/generate-modal.tsx" symbol="GenerateModal" /> — the "New page" modal: a topic field, an optional page-type override, and an agent picker, then the streaming progress view. Detailed in <CrossLink page="Page generation flow" />, with the agent picker explained by <CrossLink page="Finding and running local agent CLIs" /> and the validate-retry loop by <CrossLink page="Post-generation validation pipeline" />.
+- <Citation path="src/components/wiki/regenerate-modal.tsx" symbol="RegenerateModal" /> — the per-page variant. The page already has an identity, so the form is replaced by a confirmation comparing `generated_at_sha` against `HEAD` and warning that regeneration overwrites the file in place. Same SSE route, with `overwriteSlug` set. See <CrossLink page="Per-page regeneration flow" />.
+
+## Planning a whole wiki
+
+`/wiki/plan` (<Citation path="src/app/(app)/wiki/plan/page.tsx" symbol="PlanPage" />) renders <Citation path="src/components/wiki/plan/PlanShell.tsx" symbol="PlanShell" />, a phase machine that polls `/api/outline/state` and swaps in one sub-view per phase. The deeper mechanics live in <CrossLink page="The two-pass planning flow" /> and <CrossLink page="Outline pipeline module" />.
+
+- <Citation path="src/components/wiki/plan/SurveyView.tsx" symbol="SurveyView" /> — renders the agent's survey markdown during the surveying/outlining passes; also embeds as a collapsible "View survey" inside review.
+- <Citation path="src/components/wiki/plan/ReviewView.tsx" symbol="ReviewView" /> — the outline-review surface: a left tree of proposed pages (grouped by type, with select/deselect checkboxes) and a right detail pane for inline-editing title, purpose, topic, and type, adding concepts, or re-proposing before approval.
+- <Citation path="src/components/wiki/plan/BatchProgressView.tsx" symbol="BatchProgressView" /> — the batch-generation surface: a progress strip plus a per-page list (queued/running/done/failed) with live stdout and per-page retry. Three pages generate in parallel.
+- <Citation path="src/components/wiki/plan/SummaryView.tsx" /> — the terminal "generation complete" state PlanShell shows when the batch finishes.
+
+## Freshness, repair, and catch-up
+
+These views answer "where has the wiki fallen out of sync with the code?" at three scopes.
+
+- <Citation path="src/components/wiki/drift-dashboard.tsx" symbol="DriftDashboard" /> — the wiki-wide drift table (`/wiki/drift`, via <Citation path="src/app/(app)/wiki/drift/page.tsx" symbol="DriftPage" />), worst-first, with sequential bulk regeneration of all stale pages. Broken pages are excluded from bulk regen and link to their Investigate surface instead. Concepts in <CrossLink page="Drift detection (today vs. planned)" />.
+- <Citation path="src/components/wiki/graph-health.tsx" symbol="GraphHealthSection" /> — the "Page graph" section appended to the drift dashboard. Where drift covers page→code references, this covers page→page links: dangling `<CrossLink>` targets and orphan pages with no inbound links.
+- <Citation path="src/components/wiki/repair-panel.tsx" symbol="RepairPanel" /> — the repair half of a broken page's Investigate surface. It proposes where each broken citation likely moved (`/api/repair/propose`) and re-points one anchor on accept — rewriting the frontmatter reference, not the prose. Anchor resolution is covered in <CrossLink page="Resolving a reference to a source location" />.
+- <Citation path="src/components/wiki/catchup-view.tsx" symbol="CatchupView" /> — the Monday catch-up view (`/wiki/catchup`, via <Citation path="src/app/(app)/wiki/catchup/page.tsx" symbol="CatchupPage" />): what changed since the user's last baseline, split into affected pages and blind spots, with "Mark as caught up" to advance the baseline. See <CrossLink page="Monday catch-up delta engine" />.
+
+## Shared rendering vocabulary
+
+Every reader surface that displays page bodies — the reader shell, the survey panes, the batch detail — renders MDX through the same locked component map in <Citation path="src/components/mdx/index.ts" symbol="MDX_COMPONENTS" />. That set (`Citation`, `CodeEmbed`, `CrossLink`, `Mermaid`, `Note`, `Screenshot`/`ScreenshotAnnotation`, `Step`/`StepList`, `Tab`/`Tabs`) is the only vocabulary a generated page may use, and adding to it is an ADR-level decision. The full catalogue and rationale are in <CrossLink page="Locked MDX Component Vocabulary" />; the new-reader orientation is <CrossLink page="What is CodeWiki?" />.

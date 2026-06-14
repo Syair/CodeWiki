@@ -1,0 +1,193 @@
+---
+title: Command-palette search flow
+type: flow
+generated_at_sha: 06eb106
+generated_at: 2026-06-13T09:57:04.321Z
+generated_by:
+  agent_id: claude
+  version: 2.1.177 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/search-index.ts
+    symbol: buildSearchIndex
+    body_hash: b9a3ad1e18203127
+    signature_hash: 67f291b0ecb84d7b
+  - kind: symbol
+    path: src/lib/wiki/search-index.ts
+    symbol: SearchEntry
+    body_hash: 42f73cfb79ef34d3
+    signature_hash: 4b8bc081de7045eb
+  - kind: symbol
+    path: src/lib/wiki/read.ts
+    symbol: extractH2Headings
+    body_hash: ffa71f835e4edc3e
+    signature_hash: 454d8f9c1c2b62bb
+  - kind: symbol
+    path: src/lib/wiki/read.ts
+    symbol: listSlugs
+    body_hash: 9f837aaaddb4821f
+    signature_hash: 657558dded65ffd8
+  - kind: symbol
+    path: src/lib/drift/frontmatter.ts
+    symbol: splitPage
+    body_hash: 8d193bff1b62d7e2
+    signature_hash: ab38a34027e89067
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: Reference
+    body_hash: d42f95e4a527726a
+    signature_hash: 23e2a3fd95af366b
+  - kind: symbol
+    path: src/app/api/search-index/route.ts
+    symbol: GET
+    body_hash: 6e96516b2389cd1c
+    signature_hash: d374f5b7656e2eac
+  - kind: symbol
+    path: src/lib/wiki/target.ts
+    symbol: getTargetCwd
+    body_hash: 9c77e117030c2e8e
+    signature_hash: ad04c0050fb441b0
+  - kind: symbol
+    path: src/components/wiki/command-palette.tsx
+    symbol: CommandPalette
+    body_hash: b8c95a17a551d01c
+    signature_hash: cfb30a63ddab31ce
+  - kind: symbol
+    path: src/components/wiki/command-palette.tsx
+    symbol: matchScore
+    body_hash: 7500f858db6753c2
+    signature_hash: 071f4139cec6035c
+  - kind: lines
+    path: src/components/wiki/command-palette.tsx
+    lines:
+      - 13
+      - 23
+    body_hash: e7014396b69a5738
+  - kind: symbol
+    path: src/components/wiki/header-actions.tsx
+    symbol: HeaderActions
+    body_hash: 0bafe503614f7cb9
+    signature_hash: 2c769f084e36bd7c
+  - kind: symbol
+    path: src/components/wiki/reader-shell.tsx
+    symbol: ReaderShell
+    body_hash: 98c833f42842e607
+    signature_hash: e503c683f240070b
+  - kind: symbol
+    path: src/app/(app)/wiki/layout.tsx
+    symbol: WikiLayout
+    body_hash: f63707309287290a
+    signature_hash: 42f9fc4fa89aa740
+---
+
+Cmd/Ctrl-K opens a search box over the whole wiki — page titles, in-page H2 headings, and cited code references — and a chosen result navigates you to the page, scrolls you to a heading anchor, or jumps to the page that cites a snippet. The corpus is small (tens of pages), so CodeWiki ships the *entire* searchable index to the client in one fetch and does all matching and ranking in the browser. There is no persisted index and no server-side query: `buildSearchIndex` flattens every page into a list of entries, the `/api/search-index` route hands that list back whole, and the `CommandPalette` component scores it against your query locally.
+
+<Mermaid chart={`sequenceDiagram
+  participant U as User
+  participant H as HeaderActions
+  participant P as CommandPalette
+  participant A as /api/search-index
+  participant B as buildSearchIndex
+  participant R as ReaderShell
+  U->>P: Ctrl/Cmd-K
+  H-->>P: codewiki:open-search (header button)
+  P->>A: GET (cache: no-store, once per open)
+  A->>B: buildSearchIndex(getTargetCwd())
+  B-->>A: SearchEntry[]
+  A-->>P: { entries }
+  U->>P: type query
+  P->>P: matchScore + rank, slice to 12
+  U->>P: Enter / click
+  alt heading result
+    P->>R: router.push(?h=heading) + scroll event
+    R->>R: scrollToHeading()
+  else page or reference result
+    P->>R: router.push(/wiki/slug)
+  end`} />
+
+## Building the index
+
+`buildSearchIndex(cwd)` walks every `.mdx` file in the target wiki and flattens each one into a flat list of `SearchEntry` records. It lists slugs with `listSlugs` (filenames without extension, sorted), reads each page, and validates its frontmatter through `splitPage` — the same real-YAML splitter the drift layer uses, so the `references` array comes back fully typed. A page that won't read or won't parse is skipped, not thrown: the loop wraps each page in `try/catch` and `continue`s past a `null` split, "the same degradation as the sidebar."
+
+Each page contributes three kinds of entry, which is exactly the `SearchEntry` union:
+
+- **`page`** — one entry per file, carrying `slug`, `title`, and `type` (`PageType`).
+- **`heading`** — one per H2, pulled with `extractH2Headings`. That helper strips the frontmatter block *and* fenced code blocks first, so a `##` that appears inside an example snippet never becomes a searchable heading.
+- **`reference`** — one per entry in the page's `references` frontmatter, rendered into a display `label`. The label shape depends on the `Reference` kind:
+
+<CodeEmbed path="src/lib/wiki/search-index.ts" symbol="buildSearchIndex">{`const label =
+  ref.kind === "symbol"
+    ? \`\${ref.path} # \${ref.symbol}\`
+    : ref.kind === "lines"
+      ? \`\${ref.path}:\${ref.lines[0]}-\${ref.lines[1]}\`
+      : ref.path;`}</CodeEmbed>
+
+So a symbol citation indexes as `src/auth.ts # login`, a line range as `config.ts:3-9`, and a bare file as `README.md`. <Citation path="src/lib/wiki/search-index.ts" symbol="buildSearchIndex" /> Note that a reference entry remembers only the *page* that cited the code (`slug` + `pageTitle`) and the label — it does not carry the raw `Reference`, so picking one navigates to the citing page rather than opening the source peek directly (see <CrossLink page="Citation Peek Flow" />).
+
+## Serving the corpus
+
+The index is exposed by a single route handler. `GET` on `/api/search-index` resolves the currently-selected project with `getTargetCwd`, builds the index for that codebase on the spot, and returns it as `NextResponse.json({ entries })`. <Citation path="src/app/api/search-index/route.ts" symbol="GET" />
+
+There is deliberately no caching layer. The route is declared `runtime = "nodejs"` and `dynamic = "force-dynamic"`, so it re-reads the `.codewiki` directory on every hit. Because `getTargetCwd` reads the multi-project registry, the same endpoint returns a different corpus after you switch projects in the top bar (ADR-0009 — see <CrossLink page="How the multi-project switch works" />). This route is part of the broader <CrossLink page="HTTP API Surface" />.
+
+## Opening the palette and fetching
+
+`CommandPalette` is mounted once, in the wiki layout (`WikiLayout`), alongside the sidebar and the page content — so a single instance serves every wiki route. <Citation path="src/app/(app)/wiki/layout.tsx" symbol="WikiLayout" /> It opens two ways:
+
+<StepList>
+<Step number={1} title="Keyboard">A global `keydown` listener toggles the palette when `metaKey || ctrlKey` is held with `k`, preventing the browser's default.</Step>
+<Step number={2} title="Header button">The header's Search button dispatches a <code>codewiki:open-search</code> `CustomEvent` (`OPEN_SEARCH_EVENT`); the palette listens for it and opens. This keeps the chrome decoupled — `HeaderActions` never imports the palette's internals, only the event name.</Step>
+</StepList>
+
+Every time the palette opens, it refetches. An effect keyed on `open` resets `entries` to `null`, clears the query and selection, then `fetch("/api/search-index", { cache: "no-store" })`s a fresh corpus and focuses the input on the next animation frame. The fetch is cancellable via a `cancelled` flag so a fast close-then-reopen can't write stale results. While `entries === null`, the palette shows an "Indexing…" spinner. <Citation path="src/components/wiki/command-palette.tsx" symbol="CommandPalette" />
+
+<Note type="info" title="When the index is built or refreshed">
+The index is never stored. It is rebuilt **server-side on every GET** to `/api/search-index`, and the palette issues that GET **once per open** with `cache: "no-store"`. So opening the palette always reflects the current state of the `.codewiki` directory — pages generated, regenerated, or deleted since the last open show up immediately, with no invalidation step to wire up.
+</Note>
+
+## Querying and ranking
+
+Matching happens entirely in a `useMemo` over `entries` and `query`. The query is lowercased and split on whitespace into tokens; with **no tokens** the palette enters *browse mode* and simply lists the `page` entries in sidebar order, capped at `MAX_RESULTS` (12). With tokens, every entry is scored by `matchScore` and the non-matches (`null`) are dropped:
+
+<CodeEmbed path="src/components/wiki/command-palette.tsx" symbol="matchScore">{`function matchScore(e: SearchEntry, tokens: string[]): number | null {
+  const haystack = \`\${searchText(e)} \${contextText(e)}\`.toLowerCase();
+  let total = 0;
+  for (const tok of tokens) {
+    const i = haystack.indexOf(tok);
+    if (i === -1) return null;
+    total += i === 0 ? 0 : /[^a-z0-9]/.test(haystack[i - 1]) ? 1 : 2;
+  }
+  return total;
+}`}</CodeEmbed>
+
+The haystack for each entry is its primary text plus its context: a page matches on `title` + `type`, a heading on `heading` + its `pageTitle`, a reference on its `label` + `pageTitle`. **Every** token must appear somewhere in that haystack or the entry is excluded. Each token contributes to the score by *where* it matched — `0` for a prefix hit, `1` for a word-boundary hit (preceded by a non-alphanumeric character), `2` for a bare mid-word substring — and **lower totals rank higher**. <Citation path="src/components/wiki/command-palette.tsx" symbol="matchScore" />
+
+Survivors are sorted by score ascending, then by kind (`page` → `heading` → `reference`) as a tiebreak, then alphabetically, and the top `MAX_RESULTS` are kept. <Citation path="src/components/wiki/command-palette.tsx" symbol="CommandPalette" /> Arrow keys move the selection (clamped to the result bounds), the selected row is kept scrolled into view, Enter navigates it, and Escape closes. When the query matches nothing the palette shows a "No matches" line; an empty corpus shows "No pages yet."
+
+## Grouping results by kind
+
+Results are visually grouped by kind using two lookup tables defined at the top of the component — `KIND_ORDER` for the tiebreak above and `GROUP_LABEL` mapping each kind to a header ("Pages", "Headings", "Code references"). <Citation path="src/components/wiki/command-palette.tsx" symbol="SearchEntry" />
+
+The grouping is **adjacency-based**, not a fixed set of sections: a header is rendered for a row only when its `kind` differs from the row directly above it (`i === 0 || results[i - 1].kind !== entry.kind`). Since ranking is by *score* first and kind only as a tiebreak, kinds can interleave, so a label reappears whenever the kind changes down the list. In browse mode (empty query) every row is a page, so you see a single "Pages" header. Each row also gets a kind icon — a document for pages, a hash for headings, a code-file glyph for references (rendered in a monospace font) — with the page `type` or the source `pageTitle` shown on the right as context.
+
+## Navigating to a result
+
+Selecting a result closes the palette and routes by kind:
+
+<Tabs>
+<Tab id="page" label="Page">
+A `page` (or a `reference`, which also resolves to its citing page) does a plain `router.push('/wiki/<slug>')`.
+</Tab>
+<Tab id="heading" label="Heading">
+A `heading` result needs to land on a specific anchor, so the palette does **two** things at once: it pushes `'/wiki/<slug>?h=<heading>'` *and* dispatches a <code>codewiki:scroll-heading</code> `CustomEvent` (`SCROLL_HEADING_EVENT`) carrying the heading text.
+</Tab>
+<Tab id="reference" label="Reference">
+A `reference` routes to the page that cited the code (`'/wiki/<slug>'`) — the index only stores the citing page and the display label, not the raw citation target.
+</Tab>
+</Tabs>
+
+The double-fire for headings exists because two cases behave differently in `ReaderShell`. **Cross-page**: the slug changes, the reader remounts, and its mount effect reads the `?h=` query param via `URLSearchParams` and calls `scrollToHeading`, which finds the matching `<h2>` by text and smooth-scrolls to it. **Same-page**: the reader never remounts, so the `?h=` param alone wouldn't re-trigger anything — the dispatched scroll event reaches the reader's listener and drives the same `scrollToHeading`. <Citation path="src/components/wiki/reader-shell.tsx" symbol="ReaderShell" />
+
+<Note type="tip" title="Why client-side search at all">
+ADR-0005 makes the reader a docs site, and a docs site needs a search box. Because the wiki is only tens of pages, shipping the whole corpus and matching in the palette is simpler and faster than standing up a server-side search index — and it means search is always exactly as fresh as the directory on disk.
+</Note>

@@ -1,134 +1,192 @@
 ---
 title: Outline pipeline module
 type: module
-generated_at_sha: "b8a7736"
-generated_at: "2026-05-26T00:26:35.331Z"
+generated_at_sha: 06eb106
+generated_at: 2026-06-13T04:41:04.276Z
 generated_by:
-  agent_id: "claude"
-  version: "2.1.150 (Claude Code)"
+  agent_id: claude
+  version: 2.1.177 (Claude Code)
 references:
   - kind: file
     path: src/lib/wiki/outline-run.ts
   - kind: symbol
     path: src/lib/wiki/outline-run.ts
     symbol: runOutlinePipeline
+    body_hash: af681a4d972c9367
+    signature_hash: 0e7d801cea84bdb4
+  - kind: symbol
+    path: src/lib/wiki/outline-run.ts
+    symbol: RunPipelineOptions
+    body_hash: 490d2432661391bd
+    signature_hash: adc80b935cb17c3f
   - kind: file
     path: src/lib/wiki/outline-batch.ts
   - kind: symbol
     path: src/lib/wiki/outline-batch.ts
     symbol: runBatch
+    body_hash: 941e8bb5e437f495
+    signature_hash: d51718a48b07b95e
   - kind: symbol
     path: src/lib/wiki/outline-batch.ts
     symbol: retryOnePage
-  - kind: lines
+    body_hash: 6d9ed54ed29ab55b
+    signature_hash: a25832e0cb753821
+  - kind: symbol
     path: src/lib/wiki/outline-batch.ts
-    lines: [27, 27]
+    symbol: BATCH_CONCURRENCY
+    body_hash: ea91b7e3c6b7b9e5
+    signature_hash: 8c43e8708ff29eda
   - kind: file
     path: src/lib/wiki/outline-state.ts
   - kind: symbol
     path: src/lib/wiki/outline-state.ts
     symbol: OutlineState
+    body_hash: cfb4fa0659905894
+    signature_hash: 1ade88a22565d0d6
   - kind: symbol
     path: src/lib/wiki/outline-state.ts
     symbol: OutlinePhase
+    body_hash: f9bd4d1dc4bf31ee
+    signature_hash: 60950e4251e34fa0
   - kind: symbol
     path: src/lib/wiki/outline-state.ts
     symbol: DraftPage
+    body_hash: 5e9966921461ff15
+    signature_hash: 6c85fa6751e34f87
   - kind: symbol
     path: src/lib/wiki/outline-state.ts
     symbol: BatchPageState
+    body_hash: 30fe2a4ff7350ee0
+    signature_hash: 99dc5b88e004ebcd
   - kind: symbol
     path: src/lib/wiki/outline-state.ts
     symbol: transitionPhase
+    body_hash: 5a34e1206205ba8e
+    signature_hash: 735f471355abc421
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: patchState
+    body_hash: a777e8a291f024ef
+    signature_hash: c13ace152d66597b
   - kind: symbol
     path: src/lib/wiki/outline-state.ts
     symbol: draftFromProposed
+    body_hash: 61a5d4395debdbc5
+    signature_hash: 3b485cbedeeceea6
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: killAllChildren
+    body_hash: 953431042ba3cd84
+    signature_hash: 64c080442b31a3dc
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: newAbortController
+    body_hash: adc9983db601ed04
+    signature_hash: 06337f3783e76e5a
   - kind: file
     path: src/lib/wiki/outline-schema.ts
   - kind: symbol
     path: src/lib/wiki/outline-schema.ts
     symbol: OutlineSchema
+    body_hash: 38092364d7bb3e09
+    signature_hash: 4df38e8c0162c7cd
   - kind: symbol
     path: src/lib/wiki/outline-schema.ts
     symbol: ProposedPageSchema
+    body_hash: baf4d2dcec4d9a9c
+    signature_hash: 83c13b6430980617
+  - kind: symbol
+    path: src/lib/wiki/outline-schema.ts
+    symbol: CandidateReferenceSchema
+    body_hash: 587d903c0daf7a12
+    signature_hash: 1f6904fefd5563ce
   - kind: symbol
     path: src/lib/wiki/outline-schema.ts
     symbol: extractOutlineJson
+    body_hash: dc36f9836e606558
+    signature_hash: c61ff97e002170ee
   - kind: file
     path: src/lib/wiki/outline-prompts.ts
   - kind: symbol
     path: src/lib/wiki/outline-prompts.ts
     symbol: buildSurveyPrompt
+    body_hash: 93360c437bd09fe4
+    signature_hash: 4ffcc98f75f3d7e5
   - kind: symbol
     path: src/lib/wiki/outline-prompts.ts
     symbol: buildOutlinePrompt
-  - kind: file
-    path: src/lib/wiki/generate-page.ts
+    body_hash: 9d3ebf84115ba6f2
+    signature_hash: c51f8669b9f67710
   - kind: symbol
     path: src/lib/wiki/generate-page.ts
     symbol: generatePage
+    body_hash: f1bd6f44389a3a06
+    signature_hash: 446e67d21ca98495
   - kind: file
-    path: src/lib/wiki/prompts.ts
-  - kind: symbol
-    path: src/lib/wiki/prompts.ts
-    symbol: buildPagePrompt
+    path: src/app/api/outline/start/route.ts
   - kind: file
-    path: src/lib/wiki/target.ts
-  - kind: symbol
-    path: src/lib/wiki/target.ts
-    symbol: getTargetCwd
+    path: src/app/api/outline/approve/route.ts
+  - kind: file
+    path: src/app/api/outline/re-propose/route.ts
   - kind: file
     path: docs/adr/0011-outline-pass-pipeline-and-review-surface.md
 ---
 
-The outline pipeline is the set of `src/lib/wiki/` files that drive the **Survey → Outline → Review → Batch** flow: an agent surveys the codebase, a second agent proposes a page graph, the user edits the draft, then a bounded-concurrency runner fans out per-page generation. The consolidated rationale for the pipeline shape — server-memory state, validation discipline, page-type bias, partial-failure-continue — lives in ADR-0011.
+The outline pipeline is the cluster of `src/lib/wiki/outline-*.ts` files that turns "user clicks **Plan pages**" into a whole wiki: one agent **surveys** the codebase, a second agent **proposes** a page graph, the user **reviews** and edits the draft, then a bounded-concurrency runner **batches** per-page generation. Every file here is server-side and agent-neutral; the consolidated rationale for the shape — two sequential agents, server-memory state, one validation retry, Flow-biased page counts, partial-failure-continue — lives in <Citation path="docs/adr/0011-outline-pass-pipeline-and-review-surface.md" />.
 
-This page is a thin map of the files and their important exports. For the end-to-end narrative, see <CrossLink page="Outline pass pipeline" />.
+This is a thin map of the files and their exports. For where the per-page work happens once a draft is approved, see <CrossLink page="Page generation flow" />; for the pure read/write/validate helpers these files build on, see <CrossLink page="Wiki Layer" />; for the HTTP routes that drive them, see <CrossLink page="HTTP API Surface (src/app/api)" />.
 
 ## Pipeline shape
 
-<Mermaid chart="flowchart LR&#10;  A[runOutlinePipeline] -->|surveyMarkdown| B[Outline agent]&#10;  B -->|OutlineSchema| C[draftPages]&#10;  C -->|user review| D[runBatch]&#10;  D -->|per page| E[generatePage]&#10;  E --> F[writePage]" />
+<Mermaid chart={`flowchart LR
+  S["runOutlinePipeline<br/>(survey pass)"] -->|".survey.md + surveyMarkdown"| O["runOutlinePipeline<br/>(outline pass)"]
+  O -->|"OutlineSchema → draftPages"| R["review (user edits)"]
+  R -->|"approve subset"| B["runBatch"]
+  B -->|"≤3 in flight"| G["generatePage × N"]
+  G --> W["pages written to .codewiki/"]`} />
+
+The phases line up 1:1 with <Citation path="src/lib/wiki/outline-state.ts" symbol="OutlinePhase" />: `idle → surveying → outlining → review → batching → summary`, with `error` reachable from anywhere.
 
 ## Files
 
-### outline-run.ts — Survey + Outline orchestrator
+### `outline-run.ts` — Survey + Outline orchestrator
 
-Fire-and-forget runner kicked off by the `/api/outline/run` route. Drives the two agent invocations, streams stdout into <Citation path="src/lib/wiki/outline-state.ts" symbol="OutlineState" /> as chunks arrive, persists the survey to `.codewiki/.survey.md`, and lands in the `review` phase on success.
+Fire-and-forget runner kicked off by `POST /api/outline/start` (and, with `outlineOnly`, by `/api/outline/re-propose`). It drives the two agent invocations, streams each agent's stdout into state as chunks arrive so the poller sees live progress, writes the survey to `.codewiki/.survey.md` via a temp-file rename, and lands in the `review` phase on success.
 
-- <Citation path="src/lib/wiki/outline-run.ts" symbol="runOutlinePipeline" /> — entry point. Honours `outlineOnly` to skip the survey on re-propose.
-- <Citation path="src/lib/wiki/outline-run.ts" symbol="RunPipelineOptions" /> — the option bag (projectPath, agent, cwd, existingPages, outlineOnly).
+- <Citation path="src/lib/wiki/outline-run.ts" symbol="runOutlinePipeline" /> — the entry point. Honours `outlineOnly` to skip the survey and re-run only the outline pass.
+- <Citation path="src/lib/wiki/outline-run.ts" symbol="RunPipelineOptions" /> — the option bag (`projectPath`, `agent`, `cwd`, `existingPages`, `outlineOnly`).
 
-The outline-agent step is wrapped in a `while (attempt <= 2)` loop — **one validation retry**, per ADR-0011. On extract/parse/Zod failure the prior errors are fed back via <Citation path="src/lib/wiki/outline-prompts.ts" symbol="buildOutlinePrompt" />'s `validationErrors` argument.
+The outline step runs inside a `while (attempt <= 2)` loop — **one** validation retry. On extract/parse/Zod failure the prior complaints are fed back through <Citation path="src/lib/wiki/outline-prompts.ts" symbol="buildOutlinePrompt" />'s `validationErrors` argument before the second try.
 
-### outline-batch.ts — Bounded-concurrency fan-out
+### `outline-batch.ts` — Bounded-concurrency fan-out
 
-Once the user approves the draft, the batch runner kicks off many <Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" /> calls in parallel and reports per-page progress into <Citation path="src/lib/wiki/outline-state.ts" symbol="BatchPageState" />.
+Once the user approves a subset, `POST /api/outline/approve` seeds the queue and this runner drains it, calling <Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" /> per page and piping events into each <Citation path="src/lib/wiki/outline-state.ts" symbol="BatchPageState" />.
 
-- <Citation path="src/lib/wiki/outline-batch.ts" symbol="BATCH_CONCURRENCY" /> — `= 3`. The cap on in-flight generations, taken from ADR-0007 / ADR-0011.
-- <Citation path="src/lib/wiki/outline-batch.ts" symbol="runBatch" /> — primes three workers, then refills as each promise settles via `Promise.race`. Picks a "landing slug" (prefers an `overview` page, else alphabetically-first done) for the Summary CTA.
-- <Citation path="src/lib/wiki/outline-batch.ts" symbol="retryOnePage" /> — single-row retry from the Summary view; keeps phase at `summary`, only the row flips back to `running`.
+- <Citation path="src/lib/wiki/outline-batch.ts" symbol="BATCH_CONCURRENCY" /> — `= 3`. The cap on simultaneous generations (ADR-0007 / ADR-0011).
+- <Citation path="src/lib/wiki/outline-batch.ts" symbol="runBatch" /> — primes three workers, then refills as each promise settles via `Promise.race`. At the end it picks a landing slug (prefer an `overview` page, else alphabetically-first done) for the Summary "Back to wiki" CTA.
+- <Citation path="src/lib/wiki/outline-batch.ts" symbol="retryOnePage" /> — single-row retry from the Summary view; phase stays `summary` while just that row flips back to `running`.
 
 <Note type="info" title="Partial-failure-continue">
-A single failed page never aborts the batch. Failures land in `BatchPageState.error` / `errors`; the runner keeps draining the queue. This is the ADR-0011 policy that makes long batches survivable.
+A single page's failed validation retry never aborts the batch — its error lands in `BatchPageState.error` / `errors` and the runner keeps draining the queue. Cancellation is the only thing that stops it: the controller's `AbortSignal` drops queued pages and `killAllChildren` SIGTERMs the in-flight agent children.
 </Note>
 
-### outline-state.ts — Per-project state machine
+### `outline-state.ts` — Per-project state machine
 
-Module-level `Map<projectPath, OutlineState>` plus an `AbortController` map and a `ChildProcess` set for SIGTERM-on-cancel. State is **ephemeral**: ADR-0011 explicitly rejects persisting drafts to disk.
+A `globalThis`-anchored `Map<projectPath, OutlineState>` (one store per process, surviving hot reloads), plus an `AbortController` map and a `ChildProcess` set for cancel-on-demand. State is **ephemeral** — ADR-0011 explicitly rejects persisting drafts to disk.
 
+- <Citation path="src/lib/wiki/outline-state.ts" symbol="OutlineState" /> — the full per-project record: survey buffer, outline buffer, `draftPages`, `batch`, `errorMessage`.
 - <Citation path="src/lib/wiki/outline-state.ts" symbol="OutlinePhase" /> — `idle | surveying | outlining | review | batching | summary | error`.
-- <Citation path="src/lib/wiki/outline-state.ts" symbol="OutlineState" /> — the full per-project record (survey buffer, outline buffer, draftPages, batch, errorMessage).
-- <Citation path="src/lib/wiki/outline-state.ts" symbol="DraftPage" /> / <Citation path="src/lib/wiki/outline-state.ts" symbol="BatchPageState" /> — the two row shapes the UI renders.
-- <Citation path="src/lib/wiki/outline-state.ts" symbol="transitionPhase" /> — gated transitions: rejects moves whose `expectedFrom` doesn't match, so a stale client cannot push state into a contradictory shape.
-- <Citation path="src/lib/wiki/outline-state.ts" symbol="patchState" /> / `patchDraftPage` / `patchBatchPage` / `appendBatchStdout` — in-place mutators that bump `updatedAt` so polling clients see fresh timestamps.
-- <Citation path="src/lib/wiki/outline-state.ts" symbol="newAbortController" /> / `getAbortController` / `killAllChildren` — cancellation plumbing.
-- <Citation path="src/lib/wiki/outline-state.ts" symbol="draftFromProposed" /> / `proposedFromDraft` — the conversion between the Outline agent's JSON and the in-state draft (the latter carries a synthesised stable `id`).
+- <Citation path="src/lib/wiki/outline-state.ts" symbol="DraftPage" /> / <Citation path="src/lib/wiki/outline-state.ts" symbol="BatchPageState" /> — the two row shapes the review and progress panes render.
+- <Citation path="src/lib/wiki/outline-state.ts" symbol="transitionPhase" /> — gated transitions: a move whose `expectedFrom` doesn't match the current phase is rejected, so a stale client can't push state into a contradictory shape.
+- <Citation path="src/lib/wiki/outline-state.ts" symbol="patchState" /> (and the row-level `patchDraftPage` / `patchBatchPage` / `appendBatchStdout`) — in-place mutators that bump `updatedAt` so polling clients see fresh timestamps.
+- <Citation path="src/lib/wiki/outline-state.ts" symbol="newAbortController" /> / `getAbortController` / <Citation path="src/lib/wiki/outline-state.ts" symbol="killAllChildren" /> — the cancellation plumbing.
+- <Citation path="src/lib/wiki/outline-state.ts" symbol="draftFromProposed" /> / `proposedFromDraft` — convert between the Outline agent's JSON and the in-state draft (the latter carries a synthesised stable `id`).
 
-### outline-schema.ts — Zod schema + JSON extractor
+### `outline-schema.ts` — Zod contract + JSON extractor
 
-The contract the Outline agent must satisfy and the resilient extractor that pulls its JSON block out of a noisy stdout.
+The shape the Outline agent must satisfy, plus the resilient extractor that pulls its JSON out of a noisy stdout. The schema deliberately mirrors per-page Generate frontmatter so `topic` and `candidate_references` flow straight through into per-page runs.
 
-- <Citation path="src/lib/wiki/outline-schema.ts" symbol="OutlineSchema" /> — `{ pages: ProposedPage[] }`, minimum one page.
-- <Citation path="src/lib/wiki/outline-schema.ts" symbol="ProposedPageSchema" /> — `title`, `type`, `purpose`, `topic`, `candidate_references`. The shape is deliberately aligned with per-page Generate frontmatter so `topic` and `candidate_references` flow through unchanged.
-- <Citation path="src/lib/wiki/outline-schema.ts" symbol="CandidateReferenceSchema" /> — discriminated union over `symbol | lines | file`.
-- <Citation path="src/lib/wiki/outline-schema.ts" symbol="extractOutlineJson" /> — accepts a
+- <Citation path="src/lib/wiki/outline-schema.ts" symbol="OutlineSchema" /> — `{ pages: ProposedPage[] }`, at least one page.
+- <Citation path="src/lib/wiki/outline-schema.ts" symbol="ProposedPageSchema" /> — `title`, `type`, `purpose`, `topic`, `candidate_references`.
+- <Citation path="src/lib/wiki/outline-schema.ts" symbol="CandidateReferenceSchema" /> — discriminated union over `symbol | lines | file`. Advisory only; per-page Generate writes the authoritative `references`.
+- <Citation path="src/lib/wiki/outline-schema.ts" symbol="extractOutlineJson" /> — accepts a labeled `

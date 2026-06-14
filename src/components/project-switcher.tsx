@@ -138,7 +138,10 @@ export function ProjectSwitcher({ initial }: Props) {
               {registry.projects.map((p) => {
                 const isCurrent = p.path === registry.currentPath;
                 return (
-                  <li key={p.path} className="group flex items-center gap-1">
+                  <li
+                    key={p.path}
+                    className="group flex items-center gap-1 focus-within:bg-muted/30 rounded-md"
+                  >
                     <button
                       onClick={() => switchTo(p.path)}
                       className={`flex flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted/60 ${
@@ -161,7 +164,8 @@ export function ProjectSwitcher({ initial }: Props) {
                     </button>
                     <button
                       onClick={() => remove(p.path)}
-                      className="rounded p-1 opacity-0 hover:bg-destructive/10 group-hover:opacity-100"
+                      title={`Remove ${p.name} from the project list`}
+                      className="rounded p-1 opacity-0 transition-opacity hover:bg-destructive/10 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100"
                       aria-label={`Remove ${p.name}`}
                     >
                       <Trash2 className="size-3 text-destructive" />

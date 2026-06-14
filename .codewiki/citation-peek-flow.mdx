@@ -1,52 +1,86 @@
 ---
 title: Citation Peek Flow
 type: flow
-generated_at_sha: "b8a7736"
-generated_at: "2026-05-26T01:58:49.548Z"
+generated_at_sha: 06eb106
+generated_at: 2026-06-13T04:14:05.158Z
 generated_by:
-  agent_id: "claude"
-  version: "2.1.150 (Claude Code)"
+  agent_id: claude
+  version: 2.1.177 (Claude Code)
 references:
   - kind: symbol
     path: src/components/mdx/Citation.tsx
     symbol: Citation
+    body_hash: 3a1c5933174f46db
+    signature_hash: 31eb89ae8672a32d
   - kind: symbol
     path: src/components/mdx/Citation.tsx
     symbol: CitationProvider
+    body_hash: 2db87b2cb18c29ee
+    signature_hash: b9032869e1c99fa2
   - kind: symbol
     path: src/components/mdx/Citation.tsx
     symbol: CitationRef
+    body_hash: 6a08240df12fcbf3
+    signature_hash: 3d1ea631593786e0
   - kind: symbol
     path: src/components/wiki/reader-shell.tsx
     symbol: ReaderShell
+    body_hash: 18883041a413d10f
+    signature_hash: e503c683f240070b
   - kind: symbol
     path: src/components/wiki/reader-shell.tsx
     symbol: CitationModal
+    body_hash: 9ffef2e02bc6b1aa
+    signature_hash: b613a4a683b33e91
   - kind: symbol
     path: src/components/wiki/reader-shell.tsx
     symbol: SourceView
+    body_hash: dd3be1f725ddc473
+    signature_hash: 3b436bdf5a3ae6e6
   - kind: lines
     path: src/components/wiki/reader-shell.tsx
-    lines: [22, 31]
+    lines:
+      - 28
+      - 41
+    body_hash: f440673980d8a0a1
   - kind: symbol
     path: src/app/api/source/route.ts
     symbol: GET
+    body_hash: 8d023435358f5c54
+    signature_hash: a422f8e3cc2cd88c
   - kind: symbol
     path: src/app/api/source/route.ts
     symbol: locateSymbolLine
+    body_hash: ad7aed6190cd25ff
+    signature_hash: f763f3daed971bfd
+  - kind: symbol
+    path: src/app/api/source/route.ts
+    symbol: highlightLines
+    body_hash: cccdde4231336b38
+    signature_hash: dcd62fe63b6032b5
+  - kind: symbol
+    path: src/app/api/source/route.ts
+    symbol: citedBy
+    body_hash: 731fe08773708867
+    signature_hash: 5304a10d49417f38
   - kind: lines
     path: src/app/api/source/route.ts
-    lines: [9, 40]
+    lines:
+      - 11
+      - 42
+    body_hash: 71e0db84983d1c19
   - kind: symbol
     path: src/lib/wiki/target.ts
     symbol: getTargetCwd
+    body_hash: 9c77e117030c2e8e
+    signature_hash: ad04c0050fb441b0
   - kind: file
     path: docs/adr/0001-symbol-anchored-references.md
   - kind: file
     path: docs/adr/0002-drift-detection-per-symbol-hash.md
 ---
 
-A `<Citation>` inside an MDX page is a button. Clicking it tells a React context to open a modal that fetches a slice of the cited file from `/api/source` and renders it line-numbered, with an "Open in editor" deep-link to VS Code. Symbol resolution is regex-based today — a deliberate stopgap until tree-sitter lands, per <CrossLink page="ADR-0001: Symbol-anchored references" /> and <CrossLink page="ADR-0002: Drift detection via per-symbol content hashes" />.
+A `Citation` inside an MDX page is a button. Clicking it tells a React context to open a modal that fetches a slice of the cited file from `/api/source`, renders it line-numbered with server-side syntax highlighting, and offers an "Open in editor" deep-link to VS Code plus a "cited by" list of other pages that reference the same file. Symbol resolution is regex-based today — a deliberate stopgap until tree-sitter lands, per <CrossLink page="ADR-0001: Symbol-anchored references" /> and <CrossLink page="ADR-0002: Drift detection via per-symbol content hashes" />.
 
 ## Sequence
 
@@ -62,17 +96,18 @@ A `<Citation>` inside an MDX page is a button. Clicking it tells a React context
   C->>Ctx: onOpen({ path, symbol?, lines? })
   Ctx->>RS: setOpenCitation(ref)
   RS->>M: mount with target=ref
-  M->>API: fetch ?path=&symbol=&lines=
-  API->>API: ext allow-list + containment check
+  M->>API: fetch ?path=&symbol=&lines=&from=
+  API->>API: abs-path / NUL / ext allow-list / containment checks
   API->>FS: readFile(abs, utf8)
   API->>API: locateSymbolLine OR parse lines OR full file
-  API-->>M: { startLine, endLine, symbolLine, truncated, body }
-  M->>U: render line-numbered code + vscode:// link
+  API->>API: highlightLines (Shiki) + citedBy (reverse index)
+  API-->>M: { startLine, endLine, symbolLine, truncated, body, linesHtml, citedBy }
+  M->>U: render gutter + highlighted code + vscode:// link
 `} />
 
-## 1 · The `<Citation>` chip
+## 1 · The `Citation` chip
 
-`<Citation>` is a presentational button with no side effects of its own. It reads an `onOpen` callback from `CitationContext` and invokes it with the citation reference; if no provider is mounted (e.g. when MDX is rendered outside the reader shell), `onOpen` is undefined and the chip is non-interactive.
+`Citation` is a presentational button with no side effects of its own. It reads an `onOpen` callback from `CitationContext` and invokes it with the citation reference; if no provider is mounted (e.g. when MDX is rendered outside the reader shell), `onOpen` is undefined and the chip is non-interactive.
 
 <Citation path="src/components/mdx/Citation.tsx" symbol="Citation" />
 
@@ -86,7 +121,7 @@ The provider is just the raw `Context.Provider` re-exported, so the parent decid
 
 ## 2 · `ReaderShell` wires the context to local state
 
-`ReaderShell` holds the single `openCitation` slot and binds the context's `onOpen` to `setOpenCitation`. When that slot is non-null, `<CitationModal>` mounts. An effect listens for `Escape` and closes it.
+`ReaderShell` holds the single `openCitation` slot and binds the context's `onOpen` to `setOpenCitation`. When that slot is non-null, the `CitationModal` mounts. An effect listens for `Escape` and closes it. The same `setOpenCitation` setter is also handed to the drift banner, so clicking a stale/broken reference row opens its source in the very same modal.
 
 <Citation path="src/components/wiki/reader-shell.tsx" symbol="ReaderShell" />
 
@@ -96,15 +131,15 @@ The peek is a transient overlay, not a navigable destination. Holding it in comp
 
 ## 3 · `CitationModal` issues the source request
 
-The modal builds the query string synchronously from the ref. `symbol` and `lines` are mutually exclusive in intent — if both are present, `lines` wins on the server (see step 4).
+The modal builds the query string synchronously from the ref, including `from=<slug>` so the server can exclude the current page from the "cited by" list. `symbol` and `lines` are mutually exclusive in intent — if both are present, `lines` wins on the server (see step 4).
 
 <Citation path="src/components/wiki/reader-shell.tsx" symbol="CitationModal" />
 
-The fetch effect is keyed on `target.path`, `target.symbol`, and `target.lines`, so clicking a second citation tears down the in-flight request via the `cancelled` flag before showing the new one. The local state machine has three shapes: `loading`, `ok`, and `error`.
+The fetch effect is keyed on `target.path`, `target.symbol`, `target.lines`, and `fromSlug`, so clicking a second citation tears down the in-flight request via the `cancelled` flag before showing the new one. The local state machine has three shapes: `loading`, `ok`, and `error`.
 
-The `ok` shape carries a `SourceResponse` whose fields drive both the footer ("lines N–M of total") and the `vscode://` deep-link:
+The `ok` shape carries a `SourceResponse` whose fields drive the gutter, the footer ("lines N–M of total"), the `vscode://` deep-link, and the cited-by row:
 
-<Citation path="src/components/wiki/reader-shell.tsx" lines={[22, 31]} />
+<Citation path="src/components/wiki/reader-shell.tsx" lines={[28, 41]} />
 
 ## 4 · `GET /api/source` — the server side
 
@@ -112,16 +147,16 @@ The handler lives at `src/app/api/source/route.ts`, runs on the Node runtime (it
 
 <Citation path="src/app/api/source/route.ts" symbol="GET" />
 
-It enforces four guardrails before reading a byte of the file:
+It enforces a series of guardrails before reading a byte of the file:
 
 <StepList>
 <Step number={1} title="Reject absolute paths and NUL bytes">
-The `path` query param must be project-relative. `isAbsolute(path)` or a NUL injection yields a `400`.
+The `path` query param must be project-relative. `isAbsolute(path)` or a NUL injection yields a `400`. An over-long `symbol` (> 256 chars) is also rejected here.
 </Step>
 <Step number={2} title="Extension allow-list">
-Only source/markup extensions in the explicit set are readable — `.ts`, `.tsx`, `.py`, `.rs`, `.md`, `.prisma`, and friends. Anything else is `400`. This blocks reads of `.env`, lockfiles, binaries, or arbitrary dotfiles.
+Only source/markup extensions in the explicit `ALLOWED_EXT` set are readable — `.ts`, `.tsx`, `.py`, `.rs`, `.md`, `.prisma`, and friends. Anything else is `400`. This blocks reads of `.env`, lockfiles, binaries, or arbitrary dotfiles.
 
-<Citation path="src/app/api/source/route.ts" lines={[9, 40]} />
+<Citation path="src/app/api/source/route.ts" lines={[11, 42]} />
 </Step>
 <Step number={3} title="Resolve target cwd">
 The base directory comes from `getTargetCwd()`, which honors the multi-project registry (ADR-0009) before falling back to `CODEWIKI_TARGET` or `process.cwd()`.
@@ -161,16 +196,28 @@ The window heuristic — `SYMBOL_WINDOW = 60`, `startLine = symbolLine - 5`, `en
 This is the floor, not the ceiling — see the ADRs linked at the top.
 </Note>
 
+### Enriching the response
+
+Before returning, the handler runs two enrichments in parallel via `Promise.all`:
+
+- `highlightLines` tokenizes the sliced `body` with Shiki and emits **per-line HTML** (one `<span style="color:…">` run per token), so the modal can keep its own gutter while still showing colors. It returns `null` on any failure or unknown language — the client then falls back to plain text, never an error.
+
+  <Citation path="src/app/api/source/route.ts" symbol="highlightLines" />
+
+- `citedBy` builds the reverse index: it walks every page's frontmatter `references` and collects the ones whose `path` matches this file, excluding the page named by `from`. That list powers the "Also cited by" row in the modal footer.
+
+  <Citation path="src/app/api/source/route.ts" symbol="citedBy" />
+
 ## 5 · Rendering: `SourceView` + the editor deep-link
 
-`SourceView` is intentionally dumb: split the returned `body` on newlines, render each line in a gutter + code row, and base the gutter number off `startLine`. No syntax highlighting yet — the modal is a peek, not a viewer.
+`SourceView` splits the returned `body` on newlines and renders each line as a gutter number (based off `startLine`) plus a code row. When `linesHtml` is present and its length matches the line count, each row injects the pre-highlighted HTML via `dangerouslySetInnerHTML`; otherwise it renders the raw line as plain text.
 
 <Citation path="src/components/wiki/reader-shell.tsx" symbol="SourceView" />
 
-The modal footer reads `state.data.symbolLine` (when present) and emits a `vscode://file/${path}:${line}` href. Clicking it bounces the user out to their local editor at the exact line the regex matched — the escape hatch when the in-modal slice isn't enough.
+The modal footer reads `state.data.symbolLine` (when present) and emits a `vscode://file/${path}:${line}` href. Clicking it bounces the user out to their local editor at the exact line the regex matched — the escape hatch when the in-modal slice isn't enough. Below it, each "Also cited by" entry closes the modal and routes to that page's slug.
 
 ## What this flow is not
 
-- **Not** a code search. There is no way to ask "show me everywhere `foo` is used" from a citation — that lives elsewhere (or doesn't exist yet).
+- **Not** a code search. There is no way to ask "show me everywhere `foo` is used" from a citation — the reverse index only answers "which *pages* cite this file," not "where in the code is this symbol referenced."
 - **Not** stable across renames. A regex-anchored peek will silently start pointing at a different definition (or none) once the symbol moves. The drift story belongs to <CrossLink page="ADR-0002: Drift detection via per-symbol content hashes" />, not this flow.
-- **Not** a way to read arbitrary files. The extension allow-list is the trust boundary — adding `.env` or `package-lock.json` to that set would be a regression, not a feature.
+- **Not** a way to read arbitrary files. The `ALLOWED_EXT` allow-list is the trust boundary — adding `.env` or `package-lock.json` to that set would be a regression, not a feature.

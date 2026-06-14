@@ -1,152 +1,131 @@
 ---
 title: Locked MDX Component Vocabulary
 type: module
-generated_at_sha: "b8a7736"
-generated_at: "2026-05-26T00:26:28.516Z"
+generated_at_sha: 06eb106
+generated_at: 2026-06-13T04:37:17.731Z
 generated_by:
-  agent_id: "claude"
-  version: "2.1.150 (Claude Code)"
+  agent_id: claude
+  version: 2.1.177 (Claude Code)
 references:
   - kind: symbol
     path: src/components/mdx/index.ts
     symbol: MDX_COMPONENTS
+    body_hash: 895af14eff1ec96a
+    signature_hash: 8c863fcfc7c77d86
   - kind: symbol
     path: src/components/mdx/index.ts
     symbol: ALLOWED_COMPONENT_NAMES
+    body_hash: 128193b5d738c33d
+    signature_hash: b5102f17b2076a20
   - kind: symbol
     path: src/lib/wiki/schema.ts
     symbol: ALLOWED_JSX_TAGS
+    body_hash: 1061fc3d4eaedfc1
+    signature_hash: 9ec8684cc63b8618
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: INTRINSIC_HTML
+    body_hash: 999a9cb864eaf3cc
+    signature_hash: 0667741e42eab7b9
   - kind: symbol
     path: src/lib/wiki/validate.ts
     symbol: validateComponents
+    body_hash: 4cc252529e79e16b
+    signature_hash: 660a61ed033b6f8b
+  - kind: symbol
+    path: src/lib/wiki/render.tsx
+    symbol: compilePage
+    body_hash: 7a84b348d7c74182
+    signature_hash: 5cf773f70158ab29
   - kind: symbol
     path: src/lib/wiki/prompts.ts
     symbol: buildPagePrompt
-  - kind: file
-    path: src/components/mdx/Citation.tsx
-  - kind: file
-    path: src/components/mdx/CodeEmbed.tsx
-  - kind: file
-    path: src/components/mdx/CrossLink.tsx
-  - kind: file
-    path: src/components/mdx/Mermaid.tsx
-  - kind: file
-    path: src/components/mdx/Note.tsx
-  - kind: file
-    path: src/components/mdx/Screenshot.tsx
-  - kind: file
-    path: src/components/mdx/Step.tsx
-  - kind: file
-    path: src/components/mdx/Tabs.tsx
+    body_hash: cc424adc348e4e58
+    signature_hash: b66e586cd4f25703
   - kind: file
     path: docs/adr/0004-pages-stored-as-mdx.md
+  - kind: file
+    path: docs/adr/0007-generation-flow.md
 ---
 
-The wiki's body is mostly markdown prose, but every `.codewiki/*.mdx` page may also reach for a fixed set of typed React primitives. That set is **locked** — a single TypeScript map names every legal JSX tag, and both the generation prompt and the post-generation validator are derived from it. Anything outside the map is a generation error.
+A CodeWiki page is mostly markdown prose, but the structurally-visual parts — citations, diagrams, annotated screenshots, code embeds — are typed React primitives. The set of those primitives is **locked**: exactly eleven component names, defined in one place, and treated as product API. Adding or renaming one affects every page ever generated, so it is an ADR-level decision, not an inline judgement call (<Citation path="docs/adr/0004-pages-stored-as-mdx.md" />).
 
-## The eight component primitives
+This module is the single source of truth for that vocabulary. Everything downstream — the generation prompt, the validation gate, and the renderer — reads from it rather than hard-coding its own copy.
 
-| Component | Purpose |
-| --- | --- |
-| `Citation` | Anchors a claim to a specific symbol or file range in the codebase. |
-| `CodeEmbed` | Embeds a literal code snippet, attributed back to a source symbol. |
-| `CrossLink` | Links by *page title* to another wiki page, resolved at render time. |
-| `Mermaid` | Renders a Mermaid chart string (sequence, flowchart, ER, state). |
-| `Note` | Callout box with `info | warning | tip | danger` styling. |
-| `Screenshot` / `ScreenshotAnnotation` | Image with numbered overlay markers pointing at exact UI elements. |
-| `Step` / `StepList` | Numbered walkthrough of a user-facing flow. |
-| `Tabs` / `Tab` | Side-by-side variants (e.g. before/after, OS-specific, code/output). |
+## The locked set
 
-Each of these is a real exported React component:
+`MDX_COMPONENTS` in `src/components/mdx/index.ts` is the map handed to the MDX renderer, and `ALLOWED_COMPONENT_NAMES` is just its keys. Eleven entries:
 
-<Citation path="src/components/mdx/Citation.tsx" symbol="Citation" />
-<Citation path="src/components/mdx/CodeEmbed.tsx" symbol="CodeEmbed" />
-<Citation path="src/components/mdx/CrossLink.tsx" symbol="CrossLink" />
-<Citation path="src/components/mdx/Mermaid.tsx" symbol="Mermaid" />
-<Citation path="src/components/mdx/Note.tsx" symbol="Note" />
-<Citation path="src/components/mdx/Screenshot.tsx" symbol="Screenshot" />
-<Citation path="src/components/mdx/Step.tsx" symbol="StepList" />
-<Citation path="src/components/mdx/Tabs.tsx" symbol="Tabs" />
+| Name | File | Purpose |
+| --- | --- | --- |
+| `Citation` | `Citation.tsx` | Inline reference to a symbol or file with hover peek |
+| `CodeEmbed` | `CodeEmbed.tsx` | Embedded source snippet with highlighted lines |
+| `CrossLink` | `CrossLink.tsx` | Link to another wiki page by title |
+| `Mermaid` | `Mermaid.tsx` | Sequence/state/flow/ER diagrams |
+| `Note` | `Note.tsx` | Callout (info / warning / tip / danger) |
+| `Screenshot` | `Screenshot.tsx` | UI screenshot wrapper |
+| `ScreenshotAnnotation` | `Screenshot.tsx` | Numbered callout pinned to a screenshot |
+| `Step` | `Step.tsx` | One step in a walkthrough |
+| `StepList` | `Step.tsx` | Ordered container for `Step`s |
+| `Tab` | `Tabs.tsx` | One tab pane |
+| `Tabs` | `Tabs.tsx` | Tabbed container (e.g. before/after) |
 
-## The single source of truth
+<Citation path="src/components/mdx/index.ts" symbol="MDX_COMPONENTS" />
 
-The map lives in <Citation path="src/components/mdx/index.ts" symbol="MDX_COMPONENTS" />. Adding a key here is the only place a new tag becomes legal — everything else is downstream.
-
-<CodeEmbed path="src/components/mdx/index.ts" symbol="MDX_COMPONENTS">{`export const MDX_COMPONENTS: Record<string, ComponentType<any>> = {
-  Citation,
-  CodeEmbed,
-  CrossLink,
-  Mermaid,
-  Note,
-  Screenshot,
-  ScreenshotAnnotation,
-  Step,
-  StepList,
-  Tab,
-  Tabs,
-};
-
-export const ALLOWED_COMPONENT_NAMES = Object.keys(MDX_COMPONENTS);`}</CodeEmbed>
-
-Two downstream consumers read from this same export — they cannot drift.
-
-## Dual enforcement
-
-<Mermaid chart={`flowchart LR
-  M["MDX_COMPONENTS<br/>(index.ts)"] --> N["ALLOWED_COMPONENT_NAMES"]
-  N --> P["buildPagePrompt()<br/>tells the agent which tags it may emit"]
-  N --> S["ALLOWED_JSX_TAGS<br/>(schema.ts)"]
-  S --> V["validateComponents()<br/>rejects unknown tags post-generation"]
-  P -.->|generates MDX| A[Agent]
-  A -.->|MDX source| V`} />
-
-### 1. The prompt — tells the agent what it may emit
-
-<Citation path="src/lib/wiki/prompts.ts" symbol="buildPagePrompt" /> interpolates `ALLOWED_COMPONENT_NAMES` directly into the system prompt sent to every generation Agent, so the model is never asked to guess the vocabulary:
-
-<CodeEmbed path="src/lib/wiki/prompts.ts" symbol="buildPagePrompt">{`const allowedList = ALLOWED_COMPONENT_NAMES.map((n) => \`\\\`\${n}\\\`\`).join(", ");
-// ...
-return \`...
-## Body — components you may use
-
-You may use **only** these components: \${allowedList}.
-...\`;`}</CodeEmbed>
-
-### 2. The validator — rejects anything else after generation
-
-<Citation path="src/lib/wiki/schema.ts" symbol="ALLOWED_JSX_TAGS" /> is constructed from the same export, then consumed by <Citation path="src/lib/wiki/validate.ts" symbol="validateComponents" />:
-
-<CodeEmbed path="src/lib/wiki/schema.ts" symbol="ALLOWED_JSX_TAGS">{`export const ALLOWED_JSX_TAGS = new Set<string>(ALLOWED_COMPONENT_NAMES);`}</CodeEmbed>
-
-`validateComponents` strips frontmatter, fenced code, and inline code from the MDX, then regex-scans for any PascalCase JSX tag. Any tag not in `ALLOWED_JSX_TAGS` produces an error, which feeds into the one-retry loop in <Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" />.
-
-<Note type="info" title="Why both gates?">
-The prompt is best-effort guidance — an agent might still hallucinate a `<Card>` or `<Table>`. The validator is the hard wall: it runs on every generated page and a disallowed tag triggers an automatic regeneration with the error attached. Together they make the vocabulary contract effectively closed.
+<Note type="info" title="Why these and not plain markdown">
+ADR-0004 motivates the cost of locking in a renderer: annotated screenshots with numbered callouts, code embeds with highlighted lines, and before/after tabs do not survive translation to plain markdown. `Mermaid` covers diagrams in either format, but the screenshot-annotation case alone justifies MDX over markdown-plus-Mermaid.
 </Note>
 
-## Adding a component is an ADR decision
+## One definition, three consumers
 
-The vocabulary is product API. Once a page ships referencing `<FooBar>`, every future renderer must keep `FooBar` working — there is no migration path that doesn't break already-generated pages. ADR-0004 captures this constraint explicitly:
+The map is exported once and consumed three ways. Nothing redefines the list.
 
-> *Component vocabulary becomes product API. Adding or changing a component affects every page ever generated. New components require ADR-level deliberation.*
+<Mermaid chart={`flowchart TD
+  A["MDX_COMPONENTS / ALLOWED_COMPONENT_NAMES<br/>src/components/mdx/index.ts"]
+  A -->|"injected into prompt"| B["buildPagePrompt<br/>prompts.ts"]
+  A -->|"wrapped as ALLOWED_JSX_TAGS"| C["validateComponents<br/>validate.ts"]
+  A -->|"passed to renderer"| D["compilePage<br/>render.tsx"]
+  B --> E["Agent generates MDX"]
+  E --> C
+  C -->|"passes"| D
+  C -->|"disallowed tag"| F["one retry with errors fed back"]`} />
 
-The header comment on `src/components/mdx/index.ts` repeats the rule so it's visible at the point of temptation:
+<StepList>
+<Step number={1} title="Prompt — tell the agent what it may use">
+`buildPagePrompt` derives its allowed-component list straight from `ALLOWED_COMPONENT_NAMES`, so the instruction the agent reads can never drift from what the validator enforces. The per-component usage table (`COMPONENT_REFERENCE`) lives alongside it.
 
-<CodeEmbed path="src/components/mdx/index.ts" symbol="MDX_COMPONENTS">{`/**
- * The locked component vocabulary available inside \`.codewiki/*.mdx\` pages.
- *
- * This map is passed to next-mdx-remote's renderer. Adding a new component
- * is an ADR-level decision (see ADR-0004) — every page already generated
- * must keep working with the resulting vocabulary.
- */`}</CodeEmbed>
+<Citation path="src/lib/wiki/prompts.ts" symbol="buildPagePrompt" />
+</Step>
 
-<Note type="warning" title="Don't add a component just because a page wants it">
-If a generation pass produces JSX for a tag that doesn't exist, the right fix is almost always to teach the prompt to use an existing primitive (a `Note`, a `Mermaid` diagram, a `Tabs`/`Tab` pair), not to grow the vocabulary. Only open a new ADR if a recurring class of explanatory artifact genuinely has no representation.
+<Step number={2} title="Validate — reject anything off-list">
+`ALLOWED_JSX_TAGS` in `schema.ts` is a `Set` built from the same names. `validateComponents` regex-scans the generated body (after stripping frontmatter, code fences, and inline code) for PascalCase `<Tag>` openers and fails the page if any tag is not in the set. This is the post-generation gate from ADR-0007.
+
+<Citation path="src/lib/wiki/validate.ts" symbol="validateComponents" />
+</Step>
+
+<Step number={3} title="Render — bind names to real components">
+`compilePage` passes `MDX_COMPONENTS` to `next-mdx-remote`. Only the locked names resolve to a component; anything that slipped past validation would have no binding.
+
+<Citation path="src/lib/wiki/render.tsx" symbol="compilePage" />
+</Step>
+</StepList>
+
+## What passes through without being on the list
+
+Markdown prose compiles to intrinsic HTML (`p`, `h1`–`h6`, `ul`, `table`, `a`, …). These are **not** validated against the allowlist — the MDX compiler emits them from prose syntax, not from explicit JSX — but `INTRINSIC_HTML` documents the set for reference. GFM tables, strikethrough, and task lists also pass through, via the `remarkGfm` plugin wired up in `compilePage`.
+
+<Citation path="src/lib/wiki/schema.ts" symbol="INTRINSIC_HTML" />
+
+<Note type="warning" title="The PascalCase trap">
+Because the validator keys on `<Capitalized>` openers, a bare TypeScript type name in prose — `<ChildProcess>`, `<ReactNode>` — reads as a disallowed component and fails the page. Generated prose must backtick every type, class, and enum name. The regex scan is deliberately not a full AST parse: a false positive costs one validation retry, never a wrong page.
 </Note>
+
+## Changing the vocabulary
+
+To add a component: create it under `src/components/mdx/`, register it in `MDX_COMPONENTS`, and write the ADR. The prompt's allowed-list and the validator's allowlist update automatically because both read from `ALLOWED_COMPONENT_NAMES` — but the usage examples in `COMPONENT_REFERENCE` (prompts.ts) and the prop hints are hand-maintained and must be updated too. Per ADR-0004 the cap is intentional: growing it requires an explicit decision.
 
 ## Related pages
 
-<CrossLink page="Post-generation validation pipeline" />
-<CrossLink page="Per-page regeneration flow" />
-<CrossLink page="Module: wiki layer" />
-<CrossLink page="Flow: page generation" />
+- <CrossLink page="Page generation flow" /> — how the prompt is built and the agent is invoked
+- <CrossLink page="Post-Generation Validation Pipeline" /> — the full validate-and-retry gate
+- <CrossLink page="From .mdx file to rendered wiki page" /> — how `compilePage` turns stored MDX into the reader view

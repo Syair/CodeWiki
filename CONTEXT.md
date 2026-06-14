@@ -15,8 +15,8 @@ A typed React primitive available inside MDX pages. The vocabulary is intentiona
 _Avoid_: Block, widget, primitive (as nouns for these specifically)
 
 **Page graph**:
-The full set of pages plus their relationships — cross-links between pages and references from pages to code. Not a tree; pages link to each other freely.
-_Avoid_: Wiki tree, page hierarchy, doc tree
+The full set of pages plus their *link* relationships — cross-links between pages and references from pages to code. Many-to-many: pages link to each other freely. Distinct from the **Navigation forest**, a separate tree-shaped overlay for sidebar placement; a page's position in the link graph and in the forest are independent.
+_Avoid_: Wiki tree, doc tree (the link graph is not the navigation tree)
 
 **Flow**:
 A page type. Cross-cutting narrative explaining how a behavior unfolds across the codebase (e.g., "Login flow", "Request lifecycle", "Data pipeline"). Highest-priority page type — this is where the mental model lives.
@@ -31,6 +31,24 @@ _Avoid_: Package page, folder doc
 
 **Glossary** (as a page type):
 A page type. Defines key domain terms specific to *the user's* codebase. Distinct from this file, which is CodeWiki's own glossary.
+
+### Page identity & hierarchy
+
+**Page id**:
+An immutable identifier stamped into a page's frontmatter at creation, which cross-links and reader routes resolve against — so a page keeps its identity and inbound links when it is moved or re-parented.
+_Avoid_: slug-as-identity, title-as-identity (slug = current on-disk location/URL, changes on move; title = display only)
+
+**Sub-page**:
+A Page whose **Parent** is another Page; a full Page in every other respect (own id, references, drift state) — "sub" describes only its position in the forest.
+_Avoid_: Section, child doc, nested note
+
+**Root**:
+A Page with no **Parent**. The Overview is one Root among several, not a single mandatory top.
+_Avoid_: Home, index
+
+**Navigation forest**:
+The tree-shaped sidebar overlay — multiple Roots, each Page reachable by exactly one path — that replaces the type-grouped sidebar. **Type** (flow/overview/module/glossary) survives as page metadata (drift sorting, outline bias) but no longer drives navigation.
+_Avoid_: Page hierarchy (ambiguous with the link graph)
 
 ### Citation model
 

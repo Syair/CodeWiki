@@ -1,20 +1,20 @@
 ---
 title: Wiki Layer
 type: module
-generated_at_sha: "b8a7736"
-generated_at: "2026-05-25T21:27:13.000Z"
+generated_at_sha: 06eb106
+generated_at: 2026-06-13T04:38:57.973Z
 generated_by:
-  agent_id: "claude"
-  version: "2.1.150 (Claude Code)"
+  agent_id: claude
+  version: 2.1.177 (Claude Code)
 references:
   - kind: file
     path: src/lib/wiki/read.ts
   - kind: file
     path: src/lib/wiki/write.ts
   - kind: file
-    path: src/lib/wiki/render.tsx
-  - kind: file
     path: src/lib/wiki/schema.ts
+  - kind: file
+    path: src/lib/wiki/render.tsx
   - kind: file
     path: src/lib/wiki/extract.ts
   - kind: file
@@ -23,96 +23,183 @@ references:
     path: src/lib/wiki/prompts.ts
   - kind: file
     path: src/lib/wiki/target.ts
+  - kind: file
+    path: src/lib/wiki/generate-page.ts
+  - kind: file
+    path: src/lib/wiki/graph.ts
+  - kind: file
+    path: src/lib/wiki/search-index.ts
   - kind: symbol
     path: src/lib/wiki/read.ts
     symbol: WIKI_DIR
+    body_hash: 061793fbc4ded638
+    signature_hash: 2fb7a3cca5ce7ab7
   - kind: symbol
     path: src/lib/wiki/read.ts
     symbol: listSlugs
+    body_hash: 9f837aaaddb4821f
+    signature_hash: 657558dded65ffd8
   - kind: symbol
     path: src/lib/wiki/read.ts
     symbol: readPage
+    body_hash: a17e43018283aded
+    signature_hash: 6ab1d9d706e18cb7
   - kind: symbol
     path: src/lib/wiki/read.ts
     symbol: isValidSlug
+    body_hash: f906c8196835dbe2
+    signature_hash: afd6c70f1cf5b800
+  - kind: symbol
+    path: src/lib/wiki/read.ts
+    symbol: RESERVED_SLUGS
+    body_hash: 04e9ff2a0c31eb73
+    signature_hash: 3dccab325deeaac2
+  - kind: symbol
+    path: src/lib/wiki/read.ts
+    symbol: extractH2Headings
+    body_hash: ffa71f835e4edc3e
+    signature_hash: 454d8f9c1c2b62bb
+  - kind: symbol
+    path: src/lib/wiki/read.ts
+    symbol: listPagesWithFrontmatter
+    body_hash: 18e57df5b646b2cb
+    signature_hash: ec24ad00eec02351
   - kind: symbol
     path: src/lib/wiki/write.ts
     symbol: slugify
+    body_hash: d0d28c37dce521cc
+    signature_hash: 4c447aec2b5923af
   - kind: symbol
     path: src/lib/wiki/write.ts
     symbol: resolveSlug
+    body_hash: 5468967e273007ae
+    signature_hash: 447a5a5c8793ba1e
   - kind: symbol
     path: src/lib/wiki/write.ts
     symbol: writePage
+    body_hash: 4b98a581dc55231b
+    signature_hash: fa1a4f1a2531a087
+  - kind: symbol
+    path: src/lib/wiki/write.ts
+    symbol: PageExistsError
+    body_hash: f20f07e761674970
+    signature_hash: 9d53e02ecca31c2d
   - kind: symbol
     path: src/lib/wiki/schema.ts
     symbol: FrontmatterSchema
+    body_hash: 55a4fc062c5846ba
+    signature_hash: 70dfa3e26592e101
   - kind: symbol
     path: src/lib/wiki/schema.ts
     symbol: ReferenceSchema
+    body_hash: 285ffd753433afa4
+    signature_hash: 4f69662fee1b3ffb
   - kind: symbol
     path: src/lib/wiki/schema.ts
     symbol: ALLOWED_JSX_TAGS
+    body_hash: 1061fc3d4eaedfc1
+    signature_hash: 9ec8684cc63b8618
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: PAGE_TYPES
+    body_hash: dc6fc77c456fa450
+    signature_hash: 5f949b3f0780bbfc
   - kind: symbol
     path: src/lib/wiki/render.tsx
     symbol: compilePage
+    body_hash: 7a84b348d7c74182
+    signature_hash: 5cf773f70158ab29
   - kind: symbol
     path: src/lib/wiki/extract.ts
     symbol: extractMdx
+    body_hash: 1b67816e29ab23f5
+    signature_hash: cf0d0ea7586befec
   - kind: symbol
     path: src/lib/wiki/validate.ts
     symbol: validateComponents
+    body_hash: 4cc252529e79e16b
+    signature_hash: 660a61ed033b6f8b
   - kind: symbol
     path: src/lib/wiki/prompts.ts
     symbol: buildPagePrompt
+    body_hash: cc424adc348e4e58
+    signature_hash: b66e586cd4f25703
   - kind: symbol
     path: src/lib/wiki/target.ts
     symbol: getTargetCwd
+    body_hash: 9c77e117030c2e8e
+    signature_hash: ad04c0050fb441b0
+  - kind: symbol
+    path: src/lib/wiki/generate-page.ts
+    symbol: generatePage
+    body_hash: f1bd6f44389a3a06
+    signature_hash: 446e67d21ca98495
+  - kind: symbol
+    path: src/lib/wiki/generate-page.ts
+    symbol: CancelledError
+    body_hash: 06c14d0445d66863
+    signature_hash: 169978b4fe871046
+  - kind: symbol
+    path: src/lib/wiki/graph.ts
+    symbol: checkPageGraph
+    body_hash: aba223facd3cc693
+    signature_hash: a3eac372a3cdc06f
+  - kind: symbol
+    path: src/lib/wiki/search-index.ts
+    symbol: buildSearchIndex
+    body_hash: b9a3ad1e18203127
+    signature_hash: 67f291b0ecb84d7b
 ---
 
-`src/lib/wiki/` is the pure persistence and validation layer for CodeWiki pages. Nothing here knows about HTTP, React UI state, or the agent that produced a page — those concerns live above it. Everything in this module operates on `.codewiki/` directories on disk.
+`src/lib/wiki/` is the persistence, validation, and generation-orchestration layer for CodeWiki pages. Everything here operates on `.codewiki/` directories on disk and on raw MDX strings. The pure helpers (read/write/schema/validate/extract) know nothing about HTTP, React UI state, or which agent produced a page — those concerns live in the route layer and the reader. The one orchestrator, <Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" />, wires the pure helpers together but stays SSE-agnostic by surfacing progress through a callback.
 
 ## Files
 
-- <Citation path="src/lib/wiki/read.ts" /> — discovery and reading
-- <Citation path="src/lib/wiki/write.ts" /> — slug picking and atomic writes
-- <Citation path="src/lib/wiki/schema.ts" /> — Zod frontmatter + reference schemas, component allowlist
-- <Citation path="src/lib/wiki/render.tsx" /> — MDX → React tree compilation
+- <Citation path="src/lib/wiki/read.ts" /> — discovery, reading, frontmatter/heading scraping
+- <Citation path="src/lib/wiki/write.ts" /> — slug picking and atomic, collision-safe writes
+- <Citation path="src/lib/wiki/schema.ts" /> — Zod frontmatter + reference schemas, the JSX allowlist
+- <Citation path="src/lib/wiki/render.tsx" /> — MDX → server-rendered React tree
 - <Citation path="src/lib/wiki/extract.ts" /> — peel MDX out of an agent's stdout
 - <Citation path="src/lib/wiki/validate.ts" /> — JSX allowlist scanner
 - <Citation path="src/lib/wiki/prompts.ts" /> — the agent-neutral generation prompt
+- <Citation path="src/lib/wiki/generate-page.ts" /> — the per-page generation pipeline (extract → validate → write)
 - <Citation path="src/lib/wiki/target.ts" /> — resolve which codebase to read/write against
+- <Citation path="src/lib/wiki/graph.ts" /> — cross-link graph health (orphans, dangling links)
+- <Citation path="src/lib/wiki/search-index.ts" /> — build the command-palette search index
+
+The outline/batch generation files (`outline-*.ts`) also live in this directory but are documented separately in <CrossLink page="Outline pipeline module" />.
 
 ## Reading pages
 
-<Citation path="src/lib/wiki/read.ts" symbol="WIKI_DIR" /> is the hardcoded `.codewiki` directory name. <Citation path="src/lib/wiki/read.ts" symbol="listSlugs" /> returns all `.mdx` filenames (sans extension), sorted, and returns `[]` if the directory is missing. <Citation path="src/lib/wiki/read.ts" symbol="readPage" /> returns one page or `null` if missing. <Citation path="src/lib/wiki/read.ts" symbol="isValidSlug" /> restricts the URL-segment character set so a malicious slug can't escape via `../`.
+<Citation path="src/lib/wiki/read.ts" symbol="WIKI_DIR" /> is the hardcoded `.codewiki` directory name, resolved against the target codebase. <Citation path="src/lib/wiki/read.ts" symbol="listSlugs" /> returns every non-hidden `.mdx` filename (sans extension), sorted, and degrades to `[]` if the directory is missing. <Citation path="src/lib/wiki/read.ts" symbol="readPage" /> returns one `RawPage` or `null`. <Citation path="src/lib/wiki/read.ts" symbol="listPagesWithFrontmatter" /> powers the sidebar — it scrapes `title`/`type` with a narrow non-YAML parser and skips malformed pages instead of throwing. <Citation path="src/lib/wiki/read.ts" symbol="extractH2Headings" /> feeds the "On this page" rail, stripping fenced code first so example headings don't leak into the table of contents.
+
+<Note type="warning" title="Slug safety">
+<Citation path="src/lib/wiki/read.ts" symbol="isValidSlug" /> restricts slugs to `^[a-z0-9][a-z0-9-]*$` so a crafted slug can't escape the wiki directory via `../`, and rejects anything in <Citation path="src/lib/wiki/read.ts" symbol="RESERVED_SLUGS" /> (`plan`, `drift`) so a generated page can't shadow a real `/wiki/*` route. Both read and write paths gate on it.
+</Note>
 
 ## Writing pages
 
-<Citation path="src/lib/wiki/write.ts" symbol="slugify" /> kebab-cases a title (NFKD-normalize, strip diacritics, ASCII-only). <Citation path="src/lib/wiki/write.ts" symbol="resolveSlug" /> appends `-2`, `-3`, … until a free filename is found. <Citation path="src/lib/wiki/write.ts" symbol="writePage" /> writes to `<slug>.mdx.tmp` and renames — readers never see a partial file.
+<Citation path="src/lib/wiki/write.ts" symbol="slugify" /> kebab-cases a title (NFKD-normalize, strip diacritics, ASCII-only). <Citation path="src/lib/wiki/write.ts" symbol="resolveSlug" /> appends `-2`, `-3`, … until a free filename is found. <Citation path="src/lib/wiki/write.ts" symbol="writePage" /> writes to a per-write `<slug>.mdx.<uuid>.tmp` staging file, then publishes. In the default non-overwrite mode the publish is an atomic *claim* via hardlink — if the target exists the loser gets a `PageExistsError` (see <Citation path="src/lib/wiki/write.ts" symbol="PageExistsError" />) and re-resolves, so the three concurrent batch generations can't clobber each other. `overwrite: true` (regen-in-place) replaces unconditionally via `rename`.
 
 ## Schemas and the allowlist
 
-<Citation path="src/lib/wiki/schema.ts" symbol="FrontmatterSchema" /> is the Zod shape every page must pass. <Citation path="src/lib/wiki/schema.ts" symbol="ReferenceSchema" /> is the discriminated union over `kind: symbol | lines | file`. <Citation path="src/lib/wiki/schema.ts" symbol="ALLOWED_JSX_TAGS" /> is the JSX-tag allowlist — re-exported from the locked component vocabulary.
+<Citation path="src/lib/wiki/schema.ts" symbol="FrontmatterSchema" /> is the Zod shape every page must satisfy. <Citation path="src/lib/wiki/schema.ts" symbol="ReferenceSchema" /> is the discriminated union over `kind: symbol | lines | file` — the `symbol` and `lines` variants carry optional `body_hash`/`signature_hash` fields that the drift layer stamps. <Citation path="src/lib/wiki/schema.ts" symbol="PAGE_TYPES" /> enumerates `flow | overview | module | glossary`. <Citation path="src/lib/wiki/schema.ts" symbol="ALLOWED_JSX_TAGS" /> is the JSX-tag allowlist, derived from the locked component vocabulary.
 
-## Compilation, extraction, validation
+## The generation gate
 
-<Citation path="src/lib/wiki/render.tsx" symbol="compilePage" /> uses `next-mdx-remote/rsc` to turn raw MDX into a server-rendered React tree, then parses the frontmatter via `FrontmatterSchema.safeParse`. Throws on invalid frontmatter.
+<Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" /> drives one page from prompt to disk, with a single validation-failure retry (ADR-0007). It is reused by both the HTTP route and the batch runner; it emits `GenEvent`s through an `onEvent` callback rather than touching SSE itself, and maps a SIGTERM exit to <Citation path="src/lib/wiki/generate-page.ts" symbol="CancelledError" /> so a clean cancel doesn't surface as an error.
 
-<Citation path="src/lib/wiki/extract.ts" symbol="extractMdx" /> handles agent output: prefer a labeled ` ```mdx ` fence, fall back to a single unlabeled fence, then to multi-fence largest-with-frontmatter, then to raw output starting with `---`.
+<Mermaid chart={`flowchart LR
+  A["buildPagePrompt"] --> B["invokeAgent + collect stdout"]
+  B --> C["extractMdx"]
+  C --> D["validateComponents"]
+  D --> E["compilePage (frontmatter)"]
+  E -->|invalid| R["retry once with errors"]
+  R --> B
+  E -->|valid| F["captureReferenceHashes"]
+  F --> G["resolveSlug + writePage"]`} />
 
-<Citation path="src/lib/wiki/validate.ts" symbol="validateComponents" /> scans for PascalCase JSX tags — after stripping frontmatter, fenced code, and inline code — and rejects anything outside `ALLOWED_JSX_TAGS`.
+Each stage in the gate is a single-purpose helper in this module:
 
-## Prompting
-
-<Citation path="src/lib/wiki/prompts.ts" symbol="buildPagePrompt" /> assembles the single agent-neutral generation prompt — same string for `claude` and `codex`, stamped with the git sha, the timestamp, and the agent id/version that go into the page's `generated_by` frontmatter.
-
-## Target resolution
-
-<Citation path="src/lib/wiki/target.ts" symbol="getTargetCwd" /> reads the current project from the multi-project registry (ADR-0009) and returns its path. The fallback chain is `registry.currentPath → CODEWIKI_TARGET env → process.cwd()`.
-
-## Flows that use this module
-
-- <CrossLink page="Page generation flow" />
-- <CrossLink page="Local Agent Scanner" />
-- <CrossLink page="What is CodeWiki?" />
+- <Citation path="src/lib/wiki/prompts.ts" symbol="buildPagePrompt" /> assembles the agent-neutral prompt — the same string for `claude` and `codex`, stamped with the git sha, timestamp, and agent id/version that land in `generated_by`.
+- <Citation path="src/lib/wiki/extract.ts" symbol="extractMdx" /> peels the MDX out of stdout: labeled `

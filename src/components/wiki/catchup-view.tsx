@@ -130,6 +130,7 @@ export function CatchupView({ report }: { report: LoadedCatchup }) {
                 onMark={markCaughtUp}
                 disabled={report.changedFileCount === 0}
                 label="Mark as caught up"
+                title="Advance your baseline to the current HEAD. The next visit shows only what changes after this point."
               />
             </div>
             {markError && (
@@ -233,16 +234,19 @@ function MarkButton({
   onMark,
   disabled,
   label,
+  title,
 }: {
   marking: boolean;
   onMark: () => void;
   disabled?: boolean;
   label: string;
+  title?: string;
 }) {
   return (
     <button
       onClick={onMark}
       disabled={marking || disabled}
+      title={title}
       className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
     >
       {marking ? (
@@ -353,6 +357,7 @@ function NoBaseline({
           marking={marking}
           onMark={onMark}
           label="Set baseline to current HEAD"
+          title="Records the current commit as your starting point. From here on, Catch up lists every commit and changed file since."
         />
       </div>
       {error && (

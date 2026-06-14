@@ -80,6 +80,9 @@ export function DriftDashboard({ pages, graph, headSha }: Props) {
   const [runState, setRunState] = useState<Record<string, RunStatus>>({});
   const [runErrors, setRunErrors] = useState<Record<string, string>>({});
   const [running, setRunning] = useState(false);
+  // Bulk regen spawns an agent per page and overwrites each file on disk, so
+  // it gets an explicit confirm step rather than firing on the first click.
+  const [confirmingBulk, setConfirmingBulk] = useState(false);
   const cancelRef = useRef<{ cancelled: boolean; abort: AbortController | null }>(
     { cancelled: false, abort: null },
   );
@@ -240,7 +243,7 @@ export function DriftDashboard({ pages, graph, headSha }: Props) {
             </span>
           ))}
           <span className="flex-1" />
-          {stalePages.length > 0 && !running && (
+          {stalePages.length > 0 && !running && !confirmingBulk && (
             <div className="flex items-center gap-2">
               {availableAgents.length > 1 && (
                 <select
@@ -256,13 +259,13 @@ export function DriftDashboard({ pages, graph, headSha }: Props) {
                 </select>
               )}
               <button
-                onClick={() => runBulk(stalePages.map((p) => p.slug))}
+                onClick={() => setConfirmingBulk(true)}
                 disabled={!agentId || availableAgents.length === 0}
                 className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <RefreshCw className="size-3" />
                 Regenerate {stalePages.length} stale page
-                {stalePages.length === 1 ? "" : "s"}
+                {stalePages.length === 1 ? "" : "s"}…
               </button>
             </div>
           )}
@@ -276,6 +279,45 @@ export function DriftDashboard({ pages, graph, headSha }: Props) {
             </button>
           )}
         </div>
+
+        {confirmingBulk && stalePages.length > 0 && !running && (
+          <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 dark:border-amber-900 dark:bg-amber-950/40">
+            <p className="flex items-center gap-1.5 text-sm font-medium text-amber-900 dark:text-amber-100">
+              <AlertTriangle className="size-4 shrink-0" />
+              Regenerate {stalePages.length} stale page
+              {stalePages.length === 1 ? "" : "s"}?
+            </p>
+            <p className="mt-1.5 text-xs text-amber-800 dark:text-amber-200/90">
+              This runs{" "}
+              <span className="font-medium">
+                {availableAgents.find((a) => a.id === agentId)?.name ?? agentId}
+              </span>{" "}
+              on each page in turn — one agent at a time — and overwrites every{" "}
+              <code className="font-mono">.codewiki/*.mdx</code> in place. Any
+              hand-edits to those pages will be lost. You can cancel partway
+              through; pages already rewritten stay rewritten.
+            </p>
+            <div className="mt-3 flex items-center gap-2">
+              <button
+                onClick={() => {
+                  setConfirmingBulk(false);
+                  runBulk(stalePages.map((p) => p.slug));
+                }}
+                className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+              >
+                <RefreshCw className="size-3" />
+                Yes, regenerate {stalePages.length} page
+                {stalePages.length === 1 ? "" : "s"}
+              </button>
+              <button
+                onClick={() => setConfirmingBulk(false)}
+                className="rounded-md px-3 py-1.5 text-xs text-amber-900 hover:bg-amber-100 dark:text-amber-100 dark:hover:bg-amber-900/40"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
 
         {agents !== null && availableAgents.length === 0 && stalePages.length > 0 && (
           <p className="mt-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
@@ -400,24 +442,29 @@ function PageRow({
       )}
 
       {expanded && drifted.length > 0 && (
-        <ul className="mt-3 space-y-1 border-t border-border pt-3">
-          {drifted.map((r: RefDrift, i: number) => (
-            <li key={i} className="flex items-start gap-2">
-              <span
-                className={`mt-1.5 size-1.5 shrink-0 rounded-full ${STATE_DOT[r.status]}`}
-              />
-              <div className="min-w-0">
-                <p
-                  className="truncate font-mono text-xs"
-                  title={refLabel(r.ref)}
-                >
-                  {refLabel(r.ref)}
-                </p>
-                <p className="text-[11px] text-muted-foreground">{r.reason}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
+        <div className="mt-3 rounded-md border border-border bg-muted/40 p-3">
+          <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+            Changed references ({drifted.length})
+          </p>
+          <ul className="space-y-1.5">
+            {drifted.map((r: RefDrift, i: number) => (
+              <li key={i} className="flex items-start gap-2">
+                <span
+                  className={`mt-1.5 size-1.5 shrink-0 rounded-full ${STATE_DOT[r.status]}`}
+                />
+                <div className="min-w-0">
+                  <p
+                    className="truncate font-mono text-xs"
+                    title={refLabel(r.ref)}
+                  >
+                    {refLabel(r.ref)}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">{r.reason}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </li>
   );

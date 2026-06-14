@@ -120,11 +120,18 @@ export function RepairPanel({ slug }: { slug: string }) {
   }
 
   return (
-    <div className="mt-3 space-y-3 border-t border-current/15 pt-3">
-      <p className="flex items-center gap-1.5 text-xs font-medium">
-        <Wrench className="size-3.5" />
-        Proposed repairs
-      </p>
+    <div className="mt-1 space-y-3 rounded-md border border-current/25 bg-background/50 p-3">
+      <div>
+        <p className="flex items-center gap-1.5 text-xs font-semibold">
+          <Wrench className="size-3.5" />
+          Proposed repairs
+        </p>
+        <p className="mt-0.5 text-[11px] opacity-70">
+          Where each broken citation likely moved, found by searching the
+          current tree. Accepting one re-points the page&apos;s anchor — it
+          rewrites the frontmatter reference, not the prose.
+        </p>
+      </div>
       {applyError && (
         <p className="text-xs text-rose-700 dark:text-rose-300">{applyError}</p>
       )}
@@ -175,7 +182,7 @@ export function RepairPanel({ slug }: { slug: string }) {
                       ) : (
                         <Check className="size-3" />
                       )}
-                      Accept
+                      Accept repair
                     </button>
                     <p className="w-full text-[11px] opacity-70">{c.reason}</p>
                   </li>

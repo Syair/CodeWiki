@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>CodeWiki — left panel redesign options</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .frame { box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 8px 24px -12px rgba(0,0,0,.18); }
+  /* freshness dots */
+  .dot { width: 7px; height: 7px; border-radius: 9999px; flex: none; }
+  .fresh { background:#10b981; } .stale { background:#f59e0b; } .broken { background:#f43f5e; } .unknown { background: #cbd5e1; }
+  .seclabel { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color:#9ca3af; font-weight:600; }
+</style>
+</head>
+<body class="bg-neutral-100 text-neutral-800">
+
+<!-- icon sprite -->
+<svg width="0" height="0" class="hidden"><defs>
+  <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 3 1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3z"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></symbol>
+    <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></symbol>
+    <symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 3v5h5"/><path d="M3.05 13A9 9 0 1 0 6 5.3L3 8"/><path d="M12 7v5l4 2"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></symbol>
+  </g>
+</defs></svg>
+
+<header class="mx-auto max-w-[1500px] px-6 pt-8 pb-4">
+  <h1 class="text-2xl font-semibold tracking-tight">CodeWiki — left panel redesign</h1>
+  <p class="mt-2 max-w-3xl text-sm text-neutral-600">
+    Four directions for rethinking the sidebar, next to today's version for comparison. The questions on the table:
+    where should the <em>action</em> buttons (New page, Plan) live vs. pure <em>navigation</em>; how to separate
+    "Recently changed" from the full tree; and how much chrome the rail should carry. Hover a frame to focus it.
+  </p>
+  <div class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-neutral-500">
+    <span class="inline-flex items-center gap-1.5"><span class="dot fresh"></span> fresh</span>
+    <span class="inline-flex items-center gap-1.5"><span class="dot stale"></span> stale</span>
+    <span class="inline-flex items-center gap-1.5"><span class="dot broken"></span> broken</span>
+  </div>
+</header>
+
+<main class="mx-auto max-w-[1500px] px-6 pb-20">
+  <div class="flex gap-6 overflow-x-auto pb-4 [&>*]:flex-none">
+
+    <!-- ============ CURRENT ============ -->
+    <section class="w-[280px]">
+      <div class="mb-2 flex items-baseline gap-2">
+        <h2 class="text-sm font-semibold text-neutral-700">Current</h2>
+        <span class="text-xs text-neutral-400">for reference</span>
+      </div>
+      <div class="frame overflow-hidden rounded-xl border border-neutral-200 bg-white">
+        <!-- top app bar -->
+        <div class="flex items-center gap-2 border-b border-neutral-200 px-3 py-2.5">
+          <span class="h-4 w-4 rounded bg-neutral-900"></span>
+          <span class="text-sm font-semibold">CodeWiki</span>
+        </div>
+        <div class="space-y-2 p-3 text-sm">
+          <button class="flex w-full items-center gap-2 rounded-md border border-neutral-200 px-3 py-1.5 text-xs text-neutral-500">
+            <svg class="h-3.5 w-3.5"><use href="#i-search"/></svg><span class="flex-1 text-left">Search…</span>
+            <kbd class="rounded border border-neutral-200 px-1 text-[10px]">Ctrl K</kbd>
+          </button>
+          <button class="flex w-full items-center justify-center gap-1.5 rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white"><svg class="h-3.5 w-3.5"><use href="#i-spark"/></svg> New page</button>
+          <button class="flex w-full items-center justify-center gap-1.5 rounded-md border border-neutral-300 bg-neutral-100 px-3 py-1.5 text-xs font-medium text-neutral-700">Surveying… →</button>
+          <button class="flex w-full items-center justify-center gap-1.5 rounded-md border border-neutral-200 px-3 py-1.5 text-xs font-medium text-neutral-500"><svg class="h-3.5 w-3.5"><use href="#i-cal"/></svg> Catch up</button>
+          <button class="flex w-full items-center justify-center gap-1.5 rounded-md border border-neutral-200 px-3 py-1.5 text-xs font-medium text-neutral-500"><svg class="h-3.5 w-3.5"><use href="#i-activity"/></svg> Drift <span class="font-normal text-neutral-400">· Freshness</span></button>
+
+          <div class="pt-1">
+            <p class="seclabel flex items-center gap-1 px-1"><svg class="h-3 w-3"><use href="#i-history"/></svg> Recently changed</p>
+            <ul class="mt-1 space-y-0.5">
+              <li class="flex items-center gap-2 px-2 py-1"><span class="dot fresh"></span><span class="truncate">HTTP API Surface</span></li>
+              <li class="flex items-center gap-2 px-2 py-1"><span class="dot fresh"></span><span class="truncate">What is CodeWiki?</span></li>
+              <li class="flex items-center gap-2 px-2 py-1"><span class="dot stale"></span><span class="truncate">Project switching…</span></li>
+            </ul>
+          </div>
+          <div>
+            <p class="seclabel flex items-center gap-1 px-1"><svg class="h-3 w-3"><use href="#i-down"/></svg> Flows</p>
+            <ul class="mt-1 space-y-0.5">
+              <li class="flex items-center gap-2 px-2 py-1"><span class="dot stale"></span><span class="truncate">Citation Peek Flow</span></li>
+              <li class="flex items-center gap-2 px-2 py-1"><span class="dot fresh"></span><span class="truncate">Finding & running…</span></li>
+            </ul>
+          </div>
+          <div>
+            <p class="seclabel flex items-center gap-1 px-1"><svg class="h-3 w-3"><use href="#i-down"/></svg> Modules</p>
+            <ul class="mt-1 space-y-0.5">
+              <li class="flex items-center gap-2 px-2 py-1"><span class="dot fresh"></span><span class="truncate">HTTP API Surface</span></li>
+              <li class="flex items-center gap-2 px-2 py-1"><span class="dot broken"></span><span class="truncate">Wiki Layer</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <ul class="mt-3 space-y-1 text-xs text-neutral-500">
+        <li>• 4 stacked buttons + 4 list sections compete for the top.</li>
+        <li>• Recent items repeat in the groups below.</li>
+      </ul>
+    </section>
+
+    <!-- ============ A — ZONED ============ -->
+    <section class="w-[280px]">
+      <div class="mb-2 flex items-baseline gap-2">
+        <h2 class="text-sm font-semibold text-neutral-700">A · Zoned rail</h2>
+        <span class="text-xs text-neutral-400">least disruptive</span>
+      </div>
+      <div class="frame overflow-hidden rounded-xl border border-neutral-200 bg-white">
+        <div class="flex items-center gap-2 border-b border-neutral-200 px-3 py-2.5">
+          <span class="h-4 w-4 rounded bg-neutral-900"></span><span class="text-sm font-semibold">CodeWiki</span>
+        </div>
+        <div class="p-3 text-sm">
+          <button class="mb-3 flex w-full items-center gap-2 rounded-md border border-neutral-200 px-3 py-1.5 text-xs text-neutral-500">
+            <svg class="h-3.5 w-3.5"><use href="#i-search"/></svg><span class="flex-1 text-left">Search…</span><kbd class="rounded border border-neutral-200 px-1 text-[10px]">Ctrl K</kbd>
+          </button>
+
+          <p class="seclabel mb-1 px-1">Create</p>
+          <div class="mb-3 space-y-1.5">
+            <button class="flex w-full items-center gap-2 rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white"><svg class="h-3.5 w-3.5"><use href="#i-plus"/></svg> New page</button>
+            <button class="flex w-full items-center gap-2 rounded-md border border-neutral-200 px-3 py-1.5 text-xs font-medium text-neutral-600"><svg class="h-3.5 w-3.5"><use href="#i-list"/></svg> Plan pages</button>
+          </div>
+
+          <p class="seclabel mb-1 px-1">Views</p>
+          <div class="mb-3">
+            <button class="flex w-full items-center gap-2 rounded border-l-2 border-transparent px-2 py-1.5 text-xs text-neutral-600 hover:bg-neutral-100"><svg class="h-3.5 w-3.5"><use href="#i-cal"/></svg> Catch up</button>
+            <button class="flex w-full items-center gap-2 rounded border-l-2 border-neutral-900 bg-neutral-900/5 px-2 py-1.5 text-xs font-medium text-neutral-900"><svg class="h-3.5 w-3.5"><use href="#i-activity"/></svg> Drift &amp; Freshness</button>
+          </div>
+
+          <div class="-mx-3 mb-3 border-t border-neutral-200"></div>
+
+          <p class="seclabel mb-1 px-1">Pages</p>
+          <div>
+            <p class="flex items-center gap-1 px-1 py-0.5 text-[11px] text-neutral-400"><svg class="h-3 w-3"><use href="#i-down"/></svg> Flows</p>
+            <ul class="space-y-0.5">
+              <li class="flex items-center gap-2 px-2 py-1"><span class="dot stale"></span><span class="truncate">Citation Peek Flow</span></li>
+              <li class="flex items-center gap-2 px-2 py-1"><span class="dot fresh"></span><span class="truncate">Finding & running…</span></li>
+            </ul>
+            <p class="mt-1 flex items-center gap-1 px-1 py-0.5 text-[11px] text-neutral-400"><svg class="h-3 w-3"><use href="#i-down"/></svg> Modules</p>
+            <ul class="space-y-0.5">
+              <li class="flex items-center gap-2 px-2 py-1"><span class="dot fresh"></span><span class="truncate">HTTP API Surface</span></li>
+              <li class="flex items-center gap-2 px-2 py-1"><span class="dot broken"></span><span class="truncate">Wiki Layer</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <ul class="mt-3 space-y-1 text-xs text-neutral-500">
+        <li>• Same rail, grouped into <b>Create / Views / Pages</b> with a divider.</li>
+        <li>• Views become left-aligned nav with an active accent bar.</li>
+        <li>• "Recently changed" dropped — search + active dot cover recency.</li>
+        <li>• Lowest risk; keeps everything one click away.</li>
+      </ul>
+    </section>
+
+    <!-- ============ B — HEADER ACTIONS ============ -->
+    <section class="w-[280px]">
+      <div class="mb-2 flex items-baseline gap-2">
+        <h2 class="text-sm font-semibold text-neutral-700">B · Actions in header</h2>
+        <span class="text-xs text-neutral-400">nav-only rail</span>
+      </div>
+      <div class="frame overflow-hidden rounded-xl border border-neutral-200 bg-white">
+        <!-- richer top bar carrying the actions -->
+        <div class="flex items-center gap-2 border-b border-neutral-200 px-3 py-2">
+          <span class="h-4 w-4 rounded bg-neutral-900"></span><span class="text-sm font-semibold">CodeWiki</span>
+          <div class="ml-1 flex flex-1 items-center gap-1 rounded-md border border-neutral-200 px-2 py-1 text-[11px] text-neutral-400">
+            <svg class="h-3 w-3"><use href="#i-search"/></svg> Search…
+          </div>
+          <button class="flex items-center gap-1 rounded-md bg-neutral-900 px-2 py-1 text-[11px] font-medium text-white"><svg class="h-3 w-3"><use href="#i-plus"/></svg> New</button>
+        </div>
+        <div class="p-3 text-sm">
+          <p class="seclabel mb-1 px-1">Views</p>
+          <div class="mb-3">
+            <button class="flex w-full items-center gap-2 rounded border-l-2 border-neutral-900 bg-neutral-900/5 px-2 py-1.5 text-xs font-medium text-neutral-900"><svg class="h-3.5 w-3.5"><use href="#i-list"/></svg> Plan pages</button>
+            <button class="flex w-full items-center gap-2 rounded border-l-2 border-transparent px-2 py-1.5 text-xs text-neutral-600 hover:bg-neutral-100"><svg class="h-3.5 w-3.5"><use href="#i-cal"/></svg> Catch up</button>
+            <button class="flex w-full items-center gap-2 rounded border-l-2 border-transparent px-2 py-1.5 text-xs text-neutral-600 hover:bg-neutral-100"><svg class="h-3.5 w-3.5"><use href="#i-activity"/></svg> Drift &amp; Freshness</button>
+          </div>
+
+          <div class="-mx-3 mb-3 border-t border-neutral-200"></div>
+
+          <p class="seclabel mb-1 px-1">Pages</p>
+          <div>
+            <p class="flex items-center gap-1 px-1 py-0.5 text-[11px] text-neutral-400"><svg class="h-3 w-3"><use href="#i-down"/></svg> Flows</p>
+            <ul class="space-y-0.5">
+              <li class="flex items-center gap-2 rounded bg-neutral-900/5 px-2 py-1"><span class="dot stale"></span><span class="truncate font-medium">Citation Peek Flow</span></li>
+              <li class="flex items-center gap-2 px-2 py-1"><span class="dot fresh"></span><span class="truncate">Finding & running…</span></li>
+              <li class="flex items-center gap-2 px-2 py-1"><span class="dot stale"></span><span class="truncate">Page generation flow</span></li>
+            </ul>
+            <p class="mt-1 flex items-center gap-1 px-1 py-0.5 text-[11px] text-neutral-400"><svg class="h-3 w-3"><use href="#i-down"/></svg> Overview</p>
+            <ul class="space-y-0.5">
+              <li class="flex items-center gap-2 px-2 py-1"><span class="dot fresh"></span><span class="truncate">What is CodeWiki?</span></li>
+            </ul>
+            <p class="mt-1 flex items-center gap-1 px-1 py-0.5 text-[11px] text-neutral-400"><svg class="h-3 w-3"><use href="#i-down"/></svg> Modules</p>
+            <ul class="space-y-0.5">
+              <li class="flex items-center gap-2 px-2 py-1"><span class="dot fresh"></span><span class="truncate">HTTP API Surface</span></li>
+              <li class="flex items-center gap-2 px-2 py-1"><span class="dot broken"></span><span class="truncate">Wiki Layer</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <ul class="mt-3 space-y-1 text-xs text-neutral-500">
+        <li>• <b>New page</b> + search move into the top bar (global, always visible).</li>
+        <li>• Rail is pure navigation: Views + the page tree.</li>
+        <li>• Most "app-like" (Linear/Notion); calmest sidebar.</li>
+        <li>• Cost: header gets busier; New is smaller/less of a hero.</li>
+      </ul>
+    </section>
+
+    <!-- ============ C — COMMAND-FIRST ============ -->
+    <section class="w-[280px]">
+      <div class="mb-2 flex items-baseline gap-2">
+        <h2 class="text-sm font-semibold text-neutral-700">C · Command-first</h2>
+        <span class="text-xs text-neutral-400">minimal chrome</span>
+      </div>
+      <div class="frame overflow-hidden rounded-xl border border-neutral-200 bg-white">
+        <div class="flex items-center gap-2 border-b border-neutral-200 px-3 py-2.5">
+          <span class="h-4 w-4 rounded bg-neutral-900"></span><span class="text-sm font-semibold">CodeWiki</span>
+        </div>
+        <div class="p-3 text-sm">
+          <div class="mb-3 flex items-center gap-2">
+            <button class="flex flex-1 items-center gap-2 rounded-md border border-neutral-300 px-3 py-2 text-xs text-neutral-500 shadow-sm">
+              <svg class="h-3.5 w-3.5"><use href="#i-search"/></svg><span class="flex-1 text-left">Search or run a command…</span><kbd class="rounded border border-neutral-200 px-1 text-[10px]">Ctrl K</kbd>
+            </button>
+          </div>
+          <p class="mb-2 px-1 text-[11px] text-neutral-400">New page · Plan · Catch up all live in <span class="font-medium text-neutral-500">⌘K</span>.</p>
+
+          <!-- compact view pills -->
+          <div class="mb-3 flex gap-1.5">
+            <button class="flex flex-1 items-center justify-center gap-1 rounded-md bg-neutral-900/5 px-2 py-1 text-[11px] font-medium text-neutral-900"><svg class="h-3 w-3"><use href="#i-activity"/></svg> Drift</button>
+            <button class="flex flex-1 items-center justify-center gap-1 rounded-md px-2 py-1 text-[11px] text-neutral-500 hover:bg-neutral-100"><svg class="h-3 w-3"><use href="#i-cal"/></svg> Catch up</button>
+          </div>
+
+          <div class="-mx-3 mb-2 border-t border-neutral-200"></div>
+
+          <div>
+            <p class="flex items-center gap-1 px-1 py-0.5 text-[11px] text-neutral-400"><svg class="h-3 w-3"><use href="#i-down"/></svg> Flows</p>
+            <ul class="space-y-0.5">
+              <li class="flex items-center gap-2 px-2 py-1"><span class="dot stale"></span><span class="truncate">Citation Peek Flow</span></li>
+              <li class="flex items-center gap-2 px-2 py-1"><span class="dot fresh"></span><span class="truncate">Finding & running…</span></li>
+              <li class="flex items-center gap-2 px-2 py-1"><span class="dot stale"></span><span class="truncate">Page generation flow</span></li>
+            </ul>
+            <p class="mt-1 flex items-center gap-1 px-1 py-0.5 text-[11px] text-neutral-400"><svg class="h-3 w-3"><use href="#i-down"/></svg> Overview</p>
+            <ul class="space-y-0.5">
+              <li class="flex items-center gap-2 px-2 py-1"><span class="dot fresh"></span><span class="truncate">What is CodeWiki?</span></li>
+            </ul>
+            <p class="mt-1 flex items-center gap-1 px-1 py-0.5 text-[11px] text-neutral-400"><svg class="h-3 w-3"><use href="#i-down"/></svg> Modules</p>
+            <ul class="space-y-0.5">
+              <li class="flex items-center gap-2 px-2 py-1"><span class="dot fresh"></span><span class="truncate">HTTP API Surface</span></li>
+              <li class="flex items-center gap-2 px-2 py-1"><span class="dot broken"></span><span class="truncate">Wiki Layer</span></li>
+            </ul>
+          </div>
+          <button class="mt-3 flex items-center gap-1 px-1 text-[11px] text-neutral-400 hover:text-neutral-600"><svg class="h-3 w-3"><use href="#i-help"/></svg> Freshness legend</button>
+        </div>
+      </div>
+      <ul class="mt-3 space-y-1 text-xs text-neutral-500">
+        <li>• One hero <b>Search / command bar</b> absorbs New, Plan, jump-to-page.</li>
+        <li>• Views collapse to two small pills; tree dominates.</li>
+        <li>• Most spacious for the page list; very few buttons.</li>
+        <li>• Cost: discoverability leans on people learning ⌘K.</li>
+      </ul>
+    </section>
+
+    <!-- ============ D — ICON RAIL ============ -->
+    <section class="w-[300px]">
+      <div class="mb-2 flex items-baseline gap-2">
+        <h2 class="text-sm font-semibold text-neutral-700">D · Icon rail + tree</h2>
+        <span class="text-xs text-neutral-400">power-dense</span>
+      </div>
+      <div class="frame overflow-hidden rounded-xl border border-neutral-200 bg-white">
+        <div class="flex items-center gap-2 border-b border-neutral-200 px-3 py-2.5">
+          <span class="h-4 w-4 rounded bg-neutral-900"></span><span class="text-sm font-semibold">CodeWiki</span>
+        </div>
+        <div class="flex">
+          <!-- slim icon rail -->
+          <div class="flex w-12 flex-none flex-col items-center gap-1 border-r border-neutral-200 bg-neutral-50 py-3">
+            <button title="Search" class="flex h-8 w-8 items-center justify-center rounded-md text-neutral-500 hover:bg-neutral-200"><svg class="h-4 w-4"><use href="#i-search"/></svg></button>
+            <button title="New page" class="flex h-8 w-8 items-center justify-center rounded-md bg-neutral-900 text-white"><svg class="h-4 w-4"><use href="#i-plus"/></svg></button>
+            <button title="Plan pages" class="flex h-8 w-8 items-center justify-center rounded-md text-neutral-500 hover:bg-neutral-200"><svg class="h-4 w-4"><use href="#i-list"/></svg></button>
+            <div class="my-1 h-px w-6 bg-neutral-200"></div>
+            <button title="Catch up" class="flex h-8 w-8 items-center justify-center rounded-md text-neutral-500 hover:bg-neutral-200"><svg class="h-4 w-4"><use href="#i-cal"/></svg></button>
+            <button title="Drift & Freshness" class="relative flex h-8 w-8 items-center justify-center rounded-md bg-neutral-900/5 text-neutral-900"><span class="absolute left-0 top-1.5 h-5 w-0.5 rounded bg-neutral-900"></span><svg class="h-4 w-4"><use href="#i-activity"/></svg></button>
+          </div>
+          <!-- tree panel -->
+          <div class="min-w-0 flex-1 p-3 text-sm">
+            <p class="seclabel flex items-center gap-1 px-1"><svg class="h-3 w-3"><use href="#i-history"/></svg> Recent</p>
+            <ul class="mt-1 space-y-0.5">
+              <li class="flex items-center gap-2 px-2 py-1"><span class="dot fresh"></span><span class="truncate">HTTP API Surface</span></li>
+              <li class="flex items-center gap-2 px-2 py-1"><span class="dot stale"></span><span class="truncate">Project switching…</span></li>
+            </ul>
+            <div class="-mx-3 my-2 border-t border-neutral-200"></div>
+            <p class="flex items-center gap-1 px-1 py-0.5 text-[11px] text-neutral-400"><svg class="h-3 w-3"><use href="#i-down"/></svg> Flows</p>
+            <ul class="space-y-0.5">
+              <li class="flex items-center gap-2 px-2 py-1"><span class="dot stale"></span><span class="truncate">Citation Peek Flow</span></li>
+              <li class="flex items-center gap-2 px-2 py-1"><span class="dot fresh"></span><span class="truncate">Finding & running…</span></li>
+            </ul>
+            <p class="mt-1 flex items-center gap-1 px-1 py-0.5 text-[11px] text-neutral-400"><svg class="h-3 w-3"><use href="#i-down"/></svg> Modules</p>
+            <ul class="space-y-0.5">
+              <li class="flex items-center gap-2 px-2 py-1"><span class="dot fresh"></span><span class="truncate">HTTP API Surface</span></li>
+              <li class="flex items-center gap-2 px-2 py-1"><span class="dot broken"></span><span class="truncate">Wiki Layer</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <ul class="mt-3 space-y-1 text-xs text-neutral-500">
+        <li>• Actions become a slim <b>icon rail</b>; the wide panel is all tree.</li>
+        <li>• Recent + groups separated by a divider, with room to spare.</li>
+        <li>• Scales best to many pages; familiar to VS Code users.</li>
+        <li>• Cost: icon-only needs tooltips; two columns = more build.</li>
+      </ul>
+    </section>
+
+  </div>
+
+  <section class="mt-8 max-w-3xl rounded-xl border border-neutral-200 bg-white p-5 text-sm text-neutral-700">
+    <h3 class="font-semibold">Quick read</h3>
+    <ul class="mt-2 space-y-1.5">
+      <li><b>Want the smallest change?</b> → <b>A (Zoned)</b>: same rail, just grouped with labels + a divider, and the divider you originally asked about falls out for free.</li>
+      <li><b>Want the calmest, most modern rail?</b> → <b>B (Header actions)</b>: move New + Search up top, leave the sidebar to navigation.</li>
+      <li><b>Lean into the command palette you already built?</b> → <b>C (Command-first)</b>.</li>
+      <li><b>Expect lots of pages / power users?</b> → <b>D (Icon rail)</b>.</li>
+    </ul>
+    <p class="mt-3 text-neutral-500">Tell me which one to take further and I'll turn it into the real components (and we can A/B details like the Recently-changed divider inside it).</p>
+  </section>
+</main>
+
+</body>
+</html>

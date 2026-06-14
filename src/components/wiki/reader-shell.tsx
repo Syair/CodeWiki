@@ -269,10 +269,17 @@ export function ReaderShell({
                       </dd>
                     </div>
                   )}
-                  <div className="flex justify-between">
+                  <div className="flex items-center justify-between">
                     <dt className="text-muted-foreground">State</dt>
-                    <dd className={STATE_TEXT[drift?.state ?? "unknown"]}>
-                      {drift?.state ?? "unknown"}
+                    <dd>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium capitalize ${STATE_BADGE[drift?.state ?? "unknown"]}`}
+                      >
+                        <span
+                          className={`size-1.5 rounded-full ${STATE_DOT[drift?.state ?? "unknown"]}`}
+                        />
+                        {drift?.state ?? "unknown"}
+                      </span>
                     </dd>
                   </div>
                 </dl>
@@ -309,18 +316,19 @@ export function ReaderShell({
   );
 }
 
-const STATE_TEXT: Record<RefStatus, string> = {
-  fresh: "text-emerald-700 dark:text-emerald-400",
-  stale: "text-amber-700 dark:text-amber-400",
-  broken: "text-rose-700 dark:text-rose-400",
-  unknown: "text-muted-foreground",
-};
-
 const STATE_DOT: Record<RefStatus, string> = {
   fresh: "bg-emerald-500",
   stale: "bg-amber-500",
   broken: "bg-rose-500",
   unknown: "bg-muted-foreground/50",
+};
+
+const STATE_BADGE: Record<RefStatus, string> = {
+  fresh:
+    "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100",
+  stale: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-100",
+  broken: "bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-100",
+  unknown: "bg-muted text-muted-foreground",
 };
 
 function refToCitation(ref: Reference): CitationRef {
@@ -358,6 +366,8 @@ function DriftBanner({
   const [expanded, setExpanded] = useState(false);
   const broken = drift.refs.filter((r) => r.status === "broken");
   const stale = drift.refs.filter((r) => r.status === "stale");
+  const unknown = drift.refs.filter((r) => r.status === "unknown");
+  const fresh = drift.refs.filter((r) => r.status === "fresh");
   const isBroken = drift.state === "broken";
 
   const tone = isBroken
@@ -407,29 +417,89 @@ function DriftBanner({
         </button>
       </div>
       {expanded && (
-        <>
-          <ul className="mt-3 space-y-1 border-t border-current/15 pt-3">
-            {drift.refs.map((r: RefDrift, i: number) => (
-              <li key={i} className="flex items-start gap-2">
-                <span
-                  className={`mt-1.5 size-1.5 shrink-0 rounded-full ${STATE_DOT[r.status]}`}
-                />
-                <div className="min-w-0">
-                  <button
-                    onClick={() => onOpenRef(refToCitation(r.ref))}
-                    className="block max-w-full truncate text-left font-mono text-xs hover:underline"
-                    title={refLabel(r.ref)}
-                  >
-                    {refLabel(r.ref)}
-                  </button>
-                  <p className="text-[11px] opacity-75">{r.reason}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
+        <div className="mt-3 space-y-4 border-t border-current/15 pt-3">
+          {broken.length > 0 && (
+            <RefGroup
+              label="Broken"
+              hint="the cited code no longer resolves — click to see where it last lived"
+              dotClass={STATE_DOT.broken}
+              refs={broken}
+              onOpenRef={onOpenRef}
+            />
+          )}
+          {stale.length > 0 && (
+            <RefGroup
+              label="Changed"
+              hint="still resolves, but the code moved or changed since generation"
+              dotClass={STATE_DOT.stale}
+              refs={stale}
+              onOpenRef={onOpenRef}
+            />
+          )}
+          {unknown.length > 0 && (
+            <RefGroup
+              label="Unknown"
+              hint="couldn't be checked against the current tree"
+              dotClass={STATE_DOT.unknown}
+              refs={unknown}
+              onOpenRef={onOpenRef}
+            />
+          )}
+          {fresh.length > 0 && (
+            <p className="text-[11px] opacity-70">
+              {fresh.length} other reference{fresh.length === 1 ? "" : "s"} still
+              resolve{fresh.length === 1 ? "s" : ""} cleanly.
+            </p>
+          )}
           {isBroken && <RepairPanel slug={slug} />}
-        </>
+        </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * One status bucket inside the expanded drift banner. The header carries the
+ * count and a plain-English meaning so the rows below don't have to repeat it;
+ * each row opens the cited source.
+ */
+function RefGroup({
+  label,
+  hint,
+  dotClass,
+  refs,
+  onOpenRef,
+}: {
+  label: string;
+  hint: string;
+  dotClass: string;
+  refs: RefDrift[];
+  onOpenRef: (ref: CitationRef) => void;
+}) {
+  return (
+    <div>
+      <p className="flex flex-wrap items-baseline gap-x-1.5 text-[11px] font-semibold uppercase tracking-wider">
+        <span className={`size-1.5 self-center rounded-full ${dotClass}`} />
+        {label}
+        <span className="opacity-60">· {refs.length}</span>
+        <span className="font-normal normal-case tracking-normal opacity-70">
+          — {hint}
+        </span>
+      </p>
+      <ul className="mt-1.5 space-y-1 pl-3">
+        {refs.map((r, i) => (
+          <li key={i}>
+            <button
+              onClick={() => onOpenRef(refToCitation(r.ref))}
+              className="block max-w-full truncate text-left font-mono text-xs hover:underline"
+              title={`Open source · ${refLabel(r.ref)}`}
+            >
+              {refLabel(r.ref)}
+            </button>
+            <p className="text-[11px] opacity-75">{r.reason}</p>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

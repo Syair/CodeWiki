@@ -1,0 +1,245 @@
+---
+title: The drift detection module
+type: module
+generated_at_sha: 06eb106
+generated_at: 2026-06-13T10:00:17.592Z
+generated_by:
+  agent_id: claude
+  version: 2.1.177 (Claude Code)
+references:
+  - kind: file
+    path: src/lib/drift/index.ts
+  - kind: symbol
+    path: src/lib/drift/treesitter.ts
+    symbol: resolveSymbol
+    body_hash: 47a1ad692279e419
+    signature_hash: e953b3f34bf5a525
+  - kind: symbol
+    path: src/lib/drift/treesitter.ts
+    symbol: langForPath
+    body_hash: dd7c09ad004e619c
+    signature_hash: d34733ade9371c35
+  - kind: symbol
+    path: src/lib/drift/treesitter.ts
+    symbol: ResolvedSymbol
+    body_hash: be538ce54d7730d4
+    signature_hash: bdb95eaaa9261d6d
+  - kind: symbol
+    path: src/lib/drift/treesitter.ts
+    symbol: signatureOf
+    body_hash: f5606f4e4dd34b50
+    signature_hash: d77a31d69b16970b
+  - kind: symbol
+    path: src/lib/drift/treesitter.ts
+    symbol: hashTarget
+    body_hash: 60381834d85338bc
+    signature_hash: 753e1c9b72689eac
+  - kind: symbol
+    path: src/lib/drift/hash.ts
+    symbol: contentHash
+    body_hash: e5c668de1d691b5f
+    signature_hash: c0b8948945494537
+  - kind: symbol
+    path: src/lib/drift/hash.ts
+    symbol: normalizeForHash
+    body_hash: 0c1456c498236ebf
+    signature_hash: 57e51041ea9bb6d2
+  - kind: symbol
+    path: src/lib/drift/capture.ts
+    symbol: captureReferenceHashes
+    body_hash: 9dd4d738d34919d4
+    signature_hash: 2f659752488160f9
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: checkReference
+    body_hash: 500e69147e046e63
+    signature_hash: 03c3538e53ac9f62
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: checkPageDrift
+    body_hash: fb3ab58f0c1e9c6b
+    signature_hash: bf55c5e1e8cecea6
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: checkAllPages
+    body_hash: cbd35c4dfc2cdcf0
+    signature_hash: ceae8f90d9bbd1e6
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: checkAllPagesDetailed
+    body_hash: 2fc731ad8e775d09
+    signature_hash: d8db93827de88cbb
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: changedFilesSince
+    body_hash: 64833573bf585ba5
+    signature_hash: 679e410e7db78946
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: SEVERITY
+    body_hash: 364ba94d464e8842
+    signature_hash: 9b3353d04fd9560f
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: RefStatus
+    body_hash: 31887cbd28d5064d
+    signature_hash: 8021490f8b311695
+  - kind: symbol
+    path: src/lib/drift/repair.ts
+    symbol: proposeRepairsForPage
+    body_hash: 43b374ca745a2cdf
+    signature_hash: c509d2bee0b1057d
+  - kind: symbol
+    path: src/lib/drift/repair.ts
+    symbol: applyRepair
+    body_hash: 4382d75c9f9c316b
+    signature_hash: f2d38273faa850cf
+  - kind: symbol
+    path: src/lib/drift/repair.ts
+    symbol: proposeForSymbol
+    body_hash: e25bea72ad6ab437
+    signature_hash: 25b07cb8c7e66d47
+  - kind: symbol
+    path: src/lib/drift/repair.ts
+    symbol: RepairConfidence
+    body_hash: 6f3f76e4a89e9976
+    signature_hash: b7f5c56627e5e810
+  - kind: symbol
+    path: src/lib/drift/frontmatter.ts
+    symbol: splitPage
+    body_hash: 8d193bff1b62d7e2
+    signature_hash: ab38a34027e89067
+  - kind: symbol
+    path: src/lib/drift/frontmatter.ts
+    symbol: joinPage
+    body_hash: d351b2aaa867b63d
+    signature_hash: 80969e887dfa90af
+  - kind: symbol
+    path: src/lib/drift/read-source.ts
+    symbol: readProjectFile
+    body_hash: f42ef66866503698
+    signature_hash: 87792ab8194fe638
+  - kind: symbol
+    path: src/lib/drift/read-source.ts
+    symbol: sliceLines
+    body_hash: aec0acaa69777046
+    signature_hash: 4fcfaf120ed14610
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: ReferenceSchema
+    body_hash: 285ffd753433afa4
+    signature_hash: 4f69662fee1b3ffb
+---
+
+`src/lib/drift/` answers one question for every citation in the wiki: **does the code this page points at still look the way it did when the page was written?** A page cites symbols and line ranges through `Reference` objects in its frontmatter. This module stamps a fingerprint onto each one at generation time, re-checks it at view time, and — when the fingerprint can no longer be found at all — proposes where the cited code went.
+
+The public surface is the barrel in <Citation path="src/lib/drift/index.ts" />: capture, check, resolve, hash, and repair. Everything else is internal plumbing.
+
+## Two rules that govern the whole module
+
+<Note type="warning" title="Rule 1 — per-symbol hashes are the source of truth; git is only an optimization and fallback">
+The authoritative signal is whether a symbol's content hash still matches the one captured into the page. Git is consulted for two cheaper-but-weaker things only: to skip work (a file untouched since `generated_at_sha` can't have drifted) and to answer when there is no captured hash (pre-capture pages, line ranges with no hash). When git and the hash disagree, the hash wins. See the `fileChanged === false` fast-path and the hash comparisons in <Citation path="src/lib/drift/check.ts" symbol="checkReference" />.
+</Note>
+
+<Note type="danger" title="Rule 2 — every git, parse, and symbol operation degrades gracefully">
+No single failure may fail the sweep. A hung `git` times out (30s) and degrades to the no-baseline path; an unparseable page reports `unknown` instead of throwing; a symbol that won't resolve becomes `broken`, not an exception; a capture that hits an unexpected error returns the page **unchanged** rather than losing a validated page. Each external call sits inside its own `try`/`catch` that falls back to the safe answer.
+</Note>
+
+## How the files compose
+
+<Mermaid chart={`flowchart TB
+  subgraph prim["Primitives"]
+    TS["treesitter.ts<br/>resolveSymbol"]
+    H["hash.ts<br/>contentHash"]
+  end
+  subgraph io["I/O + parsing"]
+    RS["read-source.ts<br/>readProjectFile / sliceLines"]
+    FM["frontmatter.ts<br/>splitPage / joinPage"]
+  end
+  CAP["capture.ts<br/>stamp hashes at generation"]
+  CHK["check.ts<br/>classify at view time"]
+  REP["repair.ts<br/>re-anchor Broken refs"]
+
+  TS --> CAP
+  H --> CAP
+  RS --> CAP
+  FM --> CAP
+  TS --> CHK
+  H --> CHK
+  RS --> CHK
+  CHK --> REP
+  TS --> REP
+  H --> REP
+  FM --> REP
+  RS --> REP
+`} />
+
+Read it as four layers. **read-source.ts** and **frontmatter.ts** are the foundation: safe file access and real-YAML round-tripping. **treesitter.ts** and **hash.ts** are the primitives both halves share — the same resolve-then-hash pipeline runs at capture and at check, which is what makes a hash comparison meaningful. **capture.ts** is the write side (generation time); **check.ts** is the read side (view time); **repair.ts** is the escape hatch from the one state check can't fix on its own.
+
+## The state machine
+
+Each `Reference` is classified into one of four states, and a page rolls up to the **worst** state among its references.
+
+<Mermaid chart={`stateDiagram-v2
+  [*] --> Fresh: capture stamps body_hash / signature_hash
+  Fresh --> Stale: cited content edited (hash differs, symbol still resolves)
+  Fresh --> Broken: symbol renamed/deleted, file gone, line range off the end
+  Fresh --> Unknown: no captured hash AND no git baseline
+  Stale --> Fresh: Regenerate flow rewrites the page
+  Broken --> Stale: repair re-anchors; original hash travels, content differs
+  Broken --> Fresh: repair re-anchors; content identical
+  Unknown --> Fresh: capture backfills a hash on next generation
+`} />
+
+| State | Meaning | How it's reached |
+| --- | --- | --- |
+| `fresh` | Resolves and matches the captured hash | hash equal, or git says the file is untouched |
+| `stale` | Still resolves, but cited content changed | hash differs (symbol still found) |
+| `broken` | The anchor no longer resolves at all | symbol gone, file missing, range past EOF, path escapes root |
+| `unknown` | Genuinely undecidable | no captured hash **and** no git baseline |
+
+Severity ordering lives in <Citation path="src/lib/drift/check.ts" symbol="SEVERITY" /> (`fresh` < `unknown` < `stale` < `broken`), and the page rollup is a reduce that keeps the worst. The four-way classification decision is the body of <Citation path="src/lib/drift/check.ts" symbol="checkReference" />.
+
+## File-by-file
+
+### treesitter.ts — resolve a cited symbol against current source
+
+Parses a file with the WebAssembly grammar for its language and walks the tree for a declaration node whose `name` matches the cited symbol. <Citation path="src/lib/drift/treesitter.ts" symbol="langForPath" /> maps an extension to one of TypeScript, TSX, JavaScript, Python, Go, Rust, or Java; <Citation path="src/lib/drift/treesitter.ts" symbol="resolveSymbol" /> returns a `ResolvedSymbol` — 1-based line range, full declaration text, and a `signature` (the head before the body) — or `null`, which is precisely what *Broken* means downstream. Dotted names like `Class.method` match on the final segment, and `hashTarget` lifts a bare declarator up to its enclosing statement so the hash covers `export const x = …`, not just `x = …`. Runs Node-only; the WASM binaries are read from CodeWiki's own `node_modules`, never the documented repo. See <CrossLink page="Resolving a reference to a source location" /> for the resolution walk in depth.
+
+### hash.ts — the fingerprint
+
+<Citation path="src/lib/drift/hash.ts" symbol="contentHash" /> is 16 hex chars of SHA-256 over normalized text. The whole module hinges on <Citation path="src/lib/drift/hash.ts" symbol="normalizeForHash" /> running *identically* at capture and check: it converts CRLF to LF, strips trailing whitespace per line, and trims, so a mismatch can only ever mean the code actually changed — never that two reads disagreed about line endings.
+
+### read-source.ts — contained reads + line slicing
+
+<Citation path="src/lib/drift/read-source.ts" symbol="readProjectFile" /> resolves a frontmatter-relative path and refuses anything that escapes the project root (returning `unsafe-path`) or doesn't exist (`missing`) — both of which check.ts treats as Broken. <Citation path="src/lib/drift/read-source.ts" symbol="sliceLines" /> extracts a 1-based inclusive range and returns `null` when the range runs past the end of the file, the Broken condition for a `lines` reference.
+
+### frontmatter.ts — real-YAML round-tripping
+
+The sidebar's scalar parser can't handle the nested `references:` list, so <Citation path="src/lib/drift/frontmatter.ts" symbol="splitPage" /> parses the full block with the `yaml` package and validates it against `ReferenceSchema`. Crucially it returns **both** the schema-validated `frontmatter` and the raw `data` object; capture and repair mutate `data` so that keys outside the schema (the hashes themselves) survive the <Citation path="src/lib/drift/frontmatter.ts" symbol="joinPage" /> round-trip. An unparseable page returns `null` → treated as `unknown`.
+
+### capture.ts — stamp hashes at generation time
+
+<Citation path="src/lib/drift/capture.ts" symbol="captureReferenceHashes" /> runs after a page passes validation and before it is written (see <CrossLink page="Post-generation validation pipeline" />). For each `symbol` reference it resolves and writes `body_hash` + `signature_hash`; for each `lines` reference it slices and writes `body_hash`; `file` references carry none. It is best-effort by design — a reference that doesn't resolve is left **hashless** (the check side will honestly report it as Broken), and any unexpected throw returns the source unchanged.
+
+### check.ts — classify at view time, roll pages up
+
+<Citation path="src/lib/drift/check.ts" symbol="checkReference" /> applies the per-reference logic; <Citation path="src/lib/drift/check.ts" symbol="checkPageDrift" /> rolls a single page up to its worst state. The git optimization lives in <Citation path="src/lib/drift/check.ts" symbol="changedFilesSince" />, which diffs `generated_at_sha` against the **working tree** (staged, unstaged, and committed edits all count) and returns `null` on any failure. <Citation path="src/lib/drift/check.ts" symbol="checkAllPages" /> and <Citation path="src/lib/drift/check.ts" symbol="checkAllPagesDetailed" /> sweep the whole wiki for the sidebar dots and the drift dashboard, sharing one changed-file set per distinct sha so the sweep runs at most one `git diff` per generation point.
+
+### repair.ts — the exit from Broken
+
+Regeneration can't help a Broken reference — there's nothing left to anchor on — so <Citation path="src/lib/drift/repair.ts" symbol="proposeRepairsForPage" /> finds where the cited code *went*. <Citation path="src/lib/drift/repair.ts" symbol="proposeForSymbol" /> re-resolves the symbol across project files (capped at 500 parses), ranking candidates by `RepairConfidence`: `exact` body-hash match, then intact `signature`, then git `rename`, then `name`-only. Line refs recover the original text via `git show <sha>:<path>` and search for it verbatim; file refs follow git rename detection. A repair **re-points the anchor but never re-stamps hashes** — the original `body_hash` travels to the replacement, so once <Citation path="src/lib/drift/repair.ts" symbol="applyRepair" /> rewrites the page, the ordinary check reports the truth: identical content → `fresh`, changed content → `stale` (where the <CrossLink page="Per-page regeneration flow" /> takes over). `applyRepair` re-verifies the anchor still matches disk before writing, so a proposal made against a since-regenerated page is rejected rather than clobbering it.
+
+## Public exports
+
+| Export | From | Purpose |
+| --- | --- | --- |
+| `captureReferenceHashes` | capture.ts | Stamp hashes before a page is written |
+| `checkPageDrift` / `checkAllPages` / `checkAllPagesDetailed` | check.ts | Classify one page or sweep the wiki |
+| `DriftReport`, `RefDrift`, `RefStatus`, `PageDriftSummary`, `PageDriftDetail` | check.ts | Result types |
+| `resolveSymbol`, `langForPath`, `ResolvedSymbol` | treesitter.ts | Resolve a symbol in current source |
+| `contentHash` | hash.ts | The shared fingerprint |
+| `proposeRepairsForPage`, `applyRepair` | repair.ts | Propose and apply new anchors for Broken refs |
+| `PageRepairs`, `RefRepair`, `RepairCandidate`, `RepairConfidence`, `ApplyRepairResult` | repair.ts | Repair types |
+
+The `Reference` shape these all operate on is defined by <Citation path="src/lib/wiki/schema.ts" symbol="ReferenceSchema" />. For where this module sits in the product and what's planned next, see <CrossLink page="Drift detection (today vs. planned)" />.

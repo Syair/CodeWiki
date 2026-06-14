@@ -1,0 +1,115 @@
+---
+title: Streaming progress over Server-Sent Events
+type: flow
+generated_at_sha: 06eb106
+generated_at: 2026-06-13T09:59:50.084Z
+generated_by:
+  agent_id: claude
+  version: 2.1.177 (Claude Code)
+references:
+  - kind: symbol
+    path: src/app/api/generate/page/route.ts
+    symbol: sse
+    body_hash: 51f50b21f504db0e
+    signature_hash: e6b886dda98500bd
+  - kind: symbol
+    path: src/app/api/generate/page/route.ts
+    symbol: POST
+    body_hash: 87c9d57321258979
+    signature_hash: 33b4e7726a580bb2
+  - kind: lines
+    path: src/app/api/generate/page/route.ts
+    lines:
+      - 128
+      - 135
+    body_hash: efe7372e188134fb
+  - kind: lines
+    path: src/app/api/generate/page/route.ts
+    lines:
+      - 8
+      - 9
+    body_hash: 77d156c873cc8422
+  - kind: symbol
+    path: src/lib/wiki/generate-page.ts
+    symbol: GenEvent
+    body_hash: ffb4dabd10d74d85
+    signature_hash: f39679949046ee05
+  - kind: symbol
+    path: src/lib/wiki/generate-page.ts
+    symbol: generatePage
+    body_hash: f1bd6f44389a3a06
+    signature_hash: 446e67d21ca98495
+  - kind: symbol
+    path: src/components/wiki/generate-modal.tsx
+    symbol: GenerateModal
+    body_hash: 7a9299a6f57bce6a
+    signature_hash: 98f9622f70942c53
+  - kind: symbol
+    path: src/components/wiki/regenerate-modal.tsx
+    symbol: RegenerateModal
+    body_hash: 7a955bb0c1caade2
+    signature_hash: 280583abf01700b2
+  - kind: symbol
+    path: src/app/api/outline/start/route.ts
+    symbol: POST
+    body_hash: 9a7a7b8fbdd0ac19
+    signature_hash: 33b4e7726a580bb2
+  - kind: symbol
+    path: src/app/api/outline/state/route.ts
+    symbol: GET
+    body_hash: 0d028cd114dce0d7
+    signature_hash: a422f8e3cc2cd88c
+  - kind: symbol
+    path: src/app/api/outline/cancel/route.ts
+    symbol: POST
+    body_hash: c5beb355b40fea61
+    signature_hash: 224a32ba3509e290
+  - kind: symbol
+    path: src/lib/wiki/outline-run.ts
+    symbol: runOutlinePipeline
+    body_hash: af681a4d972c9367
+    signature_hash: 0e7d801cea84bdb4
+  - kind: symbol
+    path: src/lib/wiki/outline-batch.ts
+    symbol: runBatch
+    body_hash: 941e8bb5e437f495
+    signature_hash: d51718a48b07b95e
+  - kind: symbol
+    path: src/components/wiki/plan/PlanShell.tsx
+    symbol: PlanShell
+    body_hash: 26cb68ad048792c8
+    signature_hash: 0d22007362a149a3
+---
+
+A page-generation run can take a minute or more — the agent CLI reads the codebase, drafts MDX, and the server validates and writes it. To keep the reader from staring at a spinner, CodeWiki streams that work back as it happens. Exactly **one** route does this with Server-Sent Events: `POST /api/generate/page`. It returns a `text/event-stream` body whose frames are JSON-encoded `GenEvent` values, and the browser drains that body with a streaming `fetch` reader (not `EventSource` — more on why below) to drive the live progress you see in the **Generate** and **Regenerate** modals.
+
+<Note type="warning" title="The /wiki/plan batch surface does NOT use SSE">
+It's natural to assume the outline batch streams the same way — it doesn't. The two-pass planner and the approve-step batch are **fire-and-forget background jobs** whose progress lives in an in-memory state object that <CrossLink page="The two-pass planning flow" />'s `PlanShell` **polls** once a second. SSE is reserved for the single-page generation path. The contrast is covered in its own section at the end of this page.
+</Note>
+
+## The single-page SSE flow at a glance
+
+<Mermaid chart={`sequenceDiagram
+  participant Modal as GenerateModal (client)
+  participant Route as POST /api/generate/page
+  participant Gen as generatePage()
+  participant CLI as Agent child process
+  Modal->>Route: fetch POST {agentId, topic}
+  Route->>Route: new ReadableStream(start)
+  Route-->>Modal: 200 — text/event-stream
+  Route->>Gen: generatePage({ onEvent: emit, abortSignal })
+  Gen->>CLI: spawn agent
+  CLI-->>Gen: stdout chunks
+  Gen-->>Route: onEvent({kind:"agent-stdout"})
+  Route-->>Modal: data: {…}\\n\\n
+  Gen-->>Route: onEvent({kind:"phase", phase:"validating"})
+  Route-->>Modal: data: {…}\\n\\n
+  Gen-->>Route: onEvent({kind:"done", url})
+  Route-->>Modal: data: {kind:"done"}\\n\\n
+  Route->>Route: controller.close()`} />
+
+## The Route Handler pattern
+
+### Response shape and event framing
+
+The handler builds a `ReadableStream<Uint8Array>` and hands it to the `Response` constructor. A `TextEncoder` turns each event into bytes; the framing is a single helper — every event is serialized to JSON and wrapped in one SSE `data:` field terminated by a blank line:

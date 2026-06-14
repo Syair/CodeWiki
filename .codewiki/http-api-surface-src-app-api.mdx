@@ -1,160 +1,201 @@
 ---
-title: HTTP API Surface (src/app/api)
+title: HTTP API Surface
 type: module
-generated_at_sha: "b8a7736"
-generated_at: "2026-05-26T01:48:54.940Z"
+generated_at_sha: 06eb106
+generated_at: 2026-06-13T08:16:26.998Z
 generated_by:
-  agent_id: "claude"
-  version: "2.1.150 (Claude Code)"
+  agent_id: codex
+  version: codex-cli 0.130.0
 references:
   - kind: file
-    path: src/app/api/outline/start/route.ts
+    path: src/app/api/agents/route.ts
+  - kind: symbol
+    path: src/app/api/agents/route.ts
+    symbol: GET
+    body_hash: 734530a8b53eef29
+    signature_hash: adc400b9a5f719a7
   - kind: file
-    path: src/app/api/outline/state/route.ts
+    path: src/app/api/catchup/route.ts
+  - kind: symbol
+    path: src/app/api/catchup/route.ts
+    symbol: GET
+    body_hash: 208bb9c4e8f11f7a
+    signature_hash: d374f5b7656e2eac
+  - kind: symbol
+    path: src/app/api/catchup/route.ts
+    symbol: POST
+    body_hash: e64967fe6d98daac
+    signature_hash: 33b4e7726a580bb2
   - kind: file
-    path: src/app/api/outline/edit/route.ts
-  - kind: file
-    path: src/app/api/outline/re-propose/route.ts
-  - kind: file
-    path: src/app/api/outline/approve/route.ts
-  - kind: file
-    path: src/app/api/outline/retry/route.ts
-  - kind: file
-    path: src/app/api/outline/cancel/route.ts
+    path: src/app/api/drift/route.ts
+  - kind: symbol
+    path: src/app/api/drift/route.ts
+    symbol: GET
+    body_hash: 9045a75f2b076787
+    signature_hash: a422f8e3cc2cd88c
   - kind: file
     path: src/app/api/generate/page/route.ts
+  - kind: symbol
+    path: src/app/api/generate/page/route.ts
+    symbol: POST
+    body_hash: 87c9d57321258979
+    signature_hash: 33b4e7726a580bb2
   - kind: file
-    path: src/app/api/agents/route.ts
+    path: src/app/api/outline/start/route.ts
+  - kind: symbol
+    path: src/app/api/outline/start/route.ts
+    symbol: POST
+    body_hash: 9a7a7b8fbdd0ac19
+    signature_hash: 33b4e7726a580bb2
+  - kind: file
+    path: src/app/api/outline/state/route.ts
+  - kind: symbol
+    path: src/app/api/outline/state/route.ts
+    symbol: GET
+    body_hash: 0d028cd114dce0d7
+    signature_hash: a422f8e3cc2cd88c
+  - kind: file
+    path: src/app/api/outline/approve/route.ts
+  - kind: symbol
+    path: src/app/api/outline/approve/route.ts
+    symbol: POST
+    body_hash: 1eafd80e65e48bf5
+    signature_hash: 33b4e7726a580bb2
+  - kind: file
+    path: src/app/api/outline/cancel/route.ts
+  - kind: symbol
+    path: src/app/api/outline/cancel/route.ts
+    symbol: POST
+    body_hash: c5beb355b40fea61
+    signature_hash: 224a32ba3509e290
+  - kind: file
+    path: src/app/api/outline/edit/route.ts
+  - kind: symbol
+    path: src/app/api/outline/edit/route.ts
+    symbol: POST
+    body_hash: 816c84be4f2b9dea
+    signature_hash: 33b4e7726a580bb2
+  - kind: file
+    path: src/app/api/outline/re-propose/route.ts
+  - kind: symbol
+    path: src/app/api/outline/re-propose/route.ts
+    symbol: POST
+    body_hash: 7002d4a795292f94
+    signature_hash: 33b4e7726a580bb2
+  - kind: file
+    path: src/app/api/outline/retry/route.ts
+  - kind: symbol
+    path: src/app/api/outline/retry/route.ts
+    symbol: POST
+    body_hash: 725a5b1847a23fa1
+    signature_hash: 33b4e7726a580bb2
   - kind: file
     path: src/app/api/projects/route.ts
+  - kind: symbol
+    path: src/app/api/projects/route.ts
+    symbol: GET
+    body_hash: 63f95ba49f5d3fae
+    signature_hash: d374f5b7656e2eac
+  - kind: symbol
+    path: src/app/api/projects/route.ts
+    symbol: POST
+    body_hash: 272cad66169113b4
+    signature_hash: 33b4e7726a580bb2
+  - kind: symbol
+    path: src/app/api/projects/route.ts
+    symbol: DELETE
+    body_hash: a0956129c6456f1c
+    signature_hash: 3f3cc1475a383d4a
   - kind: file
     path: src/app/api/projects/current/route.ts
+  - kind: symbol
+    path: src/app/api/projects/current/route.ts
+    symbol: POST
+    body_hash: 0a72caad5f3b1450
+    signature_hash: 33b4e7726a580bb2
+  - kind: file
+    path: src/app/api/repair/propose/route.ts
+  - kind: symbol
+    path: src/app/api/repair/propose/route.ts
+    symbol: GET
+    body_hash: 26e8a9b425007335
+    signature_hash: a422f8e3cc2cd88c
+  - kind: file
+    path: src/app/api/repair/apply/route.ts
+  - kind: symbol
+    path: src/app/api/repair/apply/route.ts
+    symbol: POST
+    body_hash: bfb334daa3053fd8
+    signature_hash: 33b4e7726a580bb2
+  - kind: file
+    path: src/app/api/search-index/route.ts
+  - kind: symbol
+    path: src/app/api/search-index/route.ts
+    symbol: GET
+    body_hash: 6e96516b2389cd1c
+    signature_hash: d374f5b7656e2eac
   - kind: file
     path: src/app/api/source/route.ts
   - kind: symbol
-    path: src/lib/wiki/outline-state.ts
-    symbol: OutlinePhase
-  - kind: symbol
-    path: src/lib/wiki/outline-state.ts
-    symbol: OutlineState
-  - kind: symbol
-    path: src/lib/wiki/outline-state.ts
-    symbol: BatchPageState
-  - kind: symbol
-    path: src/lib/wiki/outline-state.ts
-    symbol: getState
-  - kind: symbol
-    path: src/lib/wiki/outline-state.ts
-    symbol: isTerminal
-  - kind: symbol
-    path: src/lib/wiki/outline-state.ts
-    symbol: killAllChildren
-  - kind: symbol
-    path: src/lib/wiki/generate-page.ts
-    symbol: GenEvent
-  - kind: symbol
-    path: src/lib/wiki/outline-run.ts
-    symbol: runOutlinePipeline
-  - kind: symbol
-    path: src/lib/wiki/outline-batch.ts
-    symbol: runBatch
-  - kind: symbol
-    path: src/lib/wiki/outline-batch.ts
-    symbol: retryOnePage
-  - kind: symbol
-    path: src/lib/agents.ts
-    symbol: detectAgents
-  - kind: symbol
-    path: src/lib/agents.ts
-    symbol: invokeAgent
-  - kind: symbol
-    path: src/lib/projects/registry.ts
-    symbol: addProject
-  - kind: symbol
-    path: src/lib/projects/registry.ts
-    symbol: setCurrentProject
-  - kind: symbol
-    path: src/lib/wiki/target.ts
-    symbol: getTargetCwd
+    path: src/app/api/source/route.ts
+    symbol: GET
+    body_hash: 8d023435358f5c54
+    signature_hash: a422f8e3cc2cd88c
 ---
 
-The HTTP surface under `src/app/api/` is the seam between the React UI in `/wiki/plan` and the background agent pipelines that own the on-disk wiki. Every route runs on the Node runtime (`runtime = "nodejs"`), is marked `dynamic = "force-dynamic"`, and resolves the target codebase via `getTargetCwd()` unless the caller passes an explicit `cwd`.
+`src/app/api` is the server-side boundary for CodeWiki's UI. Every route is a Node.js, force-dynamic Next.js route handler, because the API reads the current target repository, starts local agent processes, checks git state, and writes wiki files.
 
-There are four functional groupings:
+## Route Map
 
-1. **Outline namespace** — orchestrates the two-agent survey + outline pipeline and the bounded-concurrency batch runner. State lives in-memory keyed by project path.
-2. **Per-page generate** — Server-Sent Events stream for a single `generatePage` invocation.
-3. **Project / agent metadata** — registry CRUD and CLI agent discovery.
-4. **Source** — the in-app code reader.
+| Route | Methods | Responsibility |
+| --- | --- | --- |
+| `/api/agents` | `GET` | Lists detected local agents, optionally rescanning, and strips internal invocation args before returning them. <Citation path="src/app/api/agents/route.ts" symbol="GET" /> |
+| `/api/projects` | `GET`, `POST`, `DELETE` | Loads the project registry, adds a project by path, or removes a project by path. <Citation path="src/app/api/projects/route.ts" symbol="GET" /> <Citation path="src/app/api/projects/route.ts" symbol="POST" /> <Citation path="src/app/api/projects/route.ts" symbol="DELETE" /> |
+| `/api/projects/current` | `POST` | Switches the current project in the registry. <Citation path="src/app/api/projects/current/route.ts" symbol="POST" /> |
+| `/api/search-index` | `GET` | Returns the client-side command palette corpus for page titles, headings, and cited references. <Citation path="src/app/api/search-index/route.ts" symbol="GET" /> |
+| `/api/source` | `GET` | Reads a project-relative source file snippet, highlights it when possible, and returns reverse wiki citations. <Citation path="src/app/api/source/route.ts" symbol="GET" /> |
+| `/api/drift` | `GET` | Checks drift for one page by slug, or all pages with `?all=1`. <Citation path="src/app/api/drift/route.ts" symbol="GET" /> |
+| `/api/repair/propose` | `GET` | Proposes repair candidates for broken page references without writing changes. <Citation path="src/app/api/repair/propose/route.ts" symbol="GET" /> |
+| `/api/repair/apply` | `POST` | Applies one accepted reference repair, rejecting stale proposals by comparing the original reference. <Citation path="src/app/api/repair/apply/route.ts" symbol="POST" /> |
+| `/api/catchup` | `GET`, `POST` | Computes the Monday catch-up delta or marks the current project reviewed at git `HEAD`. <Citation path="src/app/api/catchup/route.ts" symbol="GET" /> <Citation path="src/app/api/catchup/route.ts" symbol="POST" /> |
+| `/api/generate/page` | `POST` | Streams page generation events over server-sent events for a selected agent and topic. <Citation path="src/app/api/generate/page/route.ts" symbol="POST" /> |
 
-## Outline namespace
+## Outline Pipeline Routes
 
-All seven outline routes mutate the shared `OutlineState` map (see <Citation path="src/lib/wiki/outline-state.ts" symbol="OutlineState" />) and are guarded by the phase machine in <Citation path="src/lib/wiki/outline-state.ts" symbol="OutlinePhase" />:
+The outline API is a small state machine around survey, outline review, batch generation, cancellation, and retry.
 
 <Mermaid chart={`stateDiagram-v2
   [*] --> idle
-  idle --> surveying : POST /start
-  surveying --> outlining : pipeline
-  outlining --> review : pipeline
-  review --> outlining : POST /re-propose
-  review --> batching : POST /approve
-  batching --> summary : runBatch finishes
-  batching --> summary : POST /cancel
-  surveying --> error : POST /cancel
-  outlining --> error : POST /cancel
-  review --> idle : POST /cancel
-  summary --> batching : POST /retry (per page)
-  error --> outlining : POST /re-propose`} />
+  idle --> surveying: POST /api/outline/start
+  surveying --> outlining: pipeline advances
+  outlining --> review: draft pages ready
+  review --> batching: POST /api/outline/approve
+  review --> outlining: POST /api/outline/re-propose
+  review --> idle: POST /api/outline/cancel
+  batching --> summary: batch completes or cancel
+  summary --> batching: POST /api/outline/retry
+  surveying --> error: cancel or failure
+  outlining --> error: failure
+  error --> outlining: POST /api/outline/re-propose
+`} />
 
-Every response body is the post-mutation `OutlineState` snapshot returned by `getState(cwd)` — clients (`PlanShell`) drive the UI by polling `/api/outline/state` every ~1s.
+| Route | Methods | Responsibility |
+| --- | --- | --- |
+| `/api/outline/start` | `POST` | Validates the agent, refuses concurrent runs, seeds existing pages, transitions to `surveying`, and starts the outline pipeline in the background. <Citation path="src/app/api/outline/start/route.ts" symbol="POST" /> |
+| `/api/outline/state` | `GET` | Returns the current outline state snapshot for polling, with optional `cwd` override. <Citation path="src/app/api/outline/state/route.ts" symbol="GET" /> |
+| `/api/outline/edit` | `POST` | Mutates draft pages during `review` using zod-validated `rename`, `delete`, `update`, and `add` operations. <Citation path="src/app/api/outline/edit/route.ts" symbol="POST" /> |
+| `/api/outline/approve` | `POST` | Seeds the selected draft pages into a batch queue and starts bounded-concurrency generation. <Citation path="src/app/api/outline/approve/route.ts" symbol="POST" /> |
+| `/api/outline/cancel` | `POST` | Aborts active outline work, resets review state, or marks queued and running batch items failed before moving to summary. <Citation path="src/app/api/outline/cancel/route.ts" symbol="POST" /> |
+| `/api/outline/re-propose` | `POST` | Re-runs the outline-only phase from existing survey markdown. <Citation path="src/app/api/outline/re-propose/route.ts" symbol="POST" /> |
+| `/api/outline/retry` | `POST` | Re-runs one failed batch page while in `summary` or `batching`. <Citation path="src/app/api/outline/retry/route.ts" symbol="POST" /> |
 
-### POST /api/outline/start
+## Mental Model
 
-Body: `{ agentId: string; cwd?: string }`.
+Most routes follow the same pattern:
 
-Validates the agent via `detectAgents()`, refuses with `409` if `!isTerminal(current.phase)`, then `resetState(cwd)`, creates a fresh `AbortController`, pre-transitions to `"surveying"` so the next poll already shows the new phase, snapshots the existing on-disk pages via `listPagesWithFrontmatter(cwd)`, and fires `runOutlinePipeline(...)` fire-and-forget. Returns the state snapshot immediately.
+1. Parse and validate the request body or query string.
+2. Resolve the target project with `getTargetCwd` unless the endpoint is managing the project registry itself.
+3. Delegate domain work to `src/lib`, keeping route handlers thin.
+4. Return `NextResponse.json` for structured responses, plain `Response` for simple errors, or an event stream for page generation.
 
-Side effects: resets the in-memory state for `cwd`; spawns the Survey + Outline child processes (tracked in the per-project `CHILDREN` set so cancel can kill them). No disk writes here — drafts are only proposals.
-
-<Note type="info" title="409 semantics">A 409 means "another run is in flight for this project — call `/cancel` first." 400 is reserved for malformed bodies; 404 for unknown agentId.</Note>
-
-### GET /api/outline/state
-
-Query: `?cwd=<optional override>`. Pure read; returns `getState(cwd)` verbatim. The PlanShell polls this on a ~1s timer while phase is non-terminal.
-
-### POST /api/outline/edit
-
-Body is one of four discriminated-union variants validated by zod: `rename`, `delete`, `update`, or `add`. Only valid while `phase === "review"` (else 409). Mutates `state.draftPages` in place via `patchDraftPage` / `removeDraftPage` / `addDraftPage`. `add` synthesises a `DraftPage` with `origin: "user"` so the UI can render the badge.
-
-### POST /api/outline/re-propose
-
-Body: `{ agentId: string }`. Valid from `"review"` or `"error"`, and only if `state.surveyMarkdown` exists. Wipes the prior draft but **keeps the survey markdown and existingPages**, then re-runs only the Outline agent (`outlineOnly: true`). This is the cheap re-roll path documented in ADR-0011 — surveys are expensive, outlines are not.
-
-### POST /api/outline/approve
-
-Body: `{ agentId: string; pageIds: string[] }`. Only valid from `"review"`. Seeds `state.batch` by mapping the matching `DraftPage` ids to `BatchPageState` rows in `"queued"` status, then fires `runBatch(...)` (bounded-concurrency runner from <Citation path="src/lib/wiki/outline-batch.ts" symbol="runBatch" />). Disk writes happen later inside `runBatch` as each page completes.
-
-### POST /api/outline/retry
-
-Body: `{ agentId: string; pageId: string }`. Valid from `"summary"` or `"batching"`. The target `BatchPageState` must be in `"failed"`. Spawns `retryOnePage(...)` fire-and-forget; the row's status flips to `"running"` and the existing UI re-renders without a navigation per ADR-0011.
-
-### POST /api/outline/cancel
-
-No body. Behaviour fans out on the current phase:
-
-| From phase | Action |
-|---|---|
-| `surveying` / `outlining` | `controller.abort()`, `killAllChildren(cwd)`, `setError(cwd, "Cancelled")` |
-| `review` | `resetState(cwd)` — drops the draft (no work in flight) |
-| `batching` | `controller.abort()`, `killAllChildren(cwd)`, mark queued/running rows as `failed`, force-transition to `"summary"` |
-| `summary` / `error` / `idle` | no-op |
-
-This is the only route that touches `killAllChildren` directly — see <Citation path="src/lib/wiki/outline-state.ts" symbol="killAllChildren" />.
-
-## POST /api/generate/page
-
-Body: `{ agentId, topic?, type?, cwd?, overwriteSlug? }`. Returns `text/event-stream` instead of JSON.
-
-If `overwriteSlug` is provided, the route loads the existing page via `readPage`, parses its frontmatter, and falls back to the stored `title` and `type` when the request omits them — that's how regen-in-place from the wiki UI works without re-typing the topic.
-
-The response body is an SSE stream of `GenEvent` (see <Citation path="src/lib/wiki/generate-page.ts" symbol="GenEvent" />):
+The exceptions are the long-running agent routes. `/api/generate/page` owns a server-sent event stream, while `/api/outline/*` owns background orchestration through shared outline state and polling.

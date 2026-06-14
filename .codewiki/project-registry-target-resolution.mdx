@@ -1,0 +1,170 @@
+---
+title: Project registry & target resolution
+type: module
+generated_at_sha: 06eb106
+generated_at: 2026-06-13T10:02:06.809Z
+generated_by:
+  agent_id: claude
+  version: 2.1.177 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: Project
+    body_hash: 495ba62327ad3c2d
+    signature_hash: 1913320916b73f0a
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: Registry
+    body_hash: 9311a66c208f91d8
+    signature_hash: 7aacb39fbbd9e4e7
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: loadRegistry
+    body_hash: 5fcd3a1fb892805b
+    signature_hash: fd2db3a46b6e9a14
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: getCurrentProject
+    body_hash: 4e497aa967cd044b
+    signature_hash: 715a34334569e02a
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: addProject
+    body_hash: eec13f8333da4294
+    signature_hash: e092e1716fcbaf34
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: setCurrentProject
+    body_hash: 91959706ddaf96e6
+    signature_hash: 4dc91f8b5d45afae
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: markReviewed
+    body_hash: b056bb8bef6eba58
+    signature_hash: cb346aac62c57ac7
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: removeProject
+    body_hash: 172ceff2871e0977
+    signature_hash: 05adefd42e3e5cd8
+  - kind: lines
+    path: src/lib/projects/registry.ts
+    lines:
+      - 39
+      - 42
+    body_hash: dd65791b6eda79bc
+  - kind: symbol
+    path: src/lib/wiki/target.ts
+    symbol: getTargetCwd
+    body_hash: 9c77e117030c2e8e
+    signature_hash: ad04c0050fb441b0
+  - kind: file
+    path: src/app/api/projects/route.ts
+  - kind: file
+    path: src/app/api/projects/current/route.ts
+  - kind: file
+    path: src/app/api/catchup/route.ts
+  - kind: file
+    path: src/app/api/drift/route.ts
+  - kind: file
+    path: docs/adr/0009-multi-project-switcher.md
+---
+
+One running CodeWiki process can document many codebases. Which one it is *currently* documenting is not a startup flag or an environment variable — it's a single field in a small JSON file in your home directory. This module owns that file: the registry at `~/.codewiki/config.json`, the read/mutate operations over it, and the one function (<Citation path="src/lib/wiki/target.ts" symbol="getTargetCwd" />) that every request calls to learn which repo to operate on.
+
+The design decision behind it is recorded in <Citation path="docs/adr/0009-multi-project-switcher.md" />: one process, multiple targets, switched in-app rather than one process per project. See <CrossLink page="How the multi-project switch works" /> and <CrossLink page="Project switching across the stack" /> for the end-to-end UI/server flow; this page is the data layer underneath them.
+
+## The registry file
+
+The registry is two top-level types in `src/lib/projects/registry.ts`. A <Citation path="src/lib/projects/registry.ts" symbol="Registry" /> is the whole file; a <Citation path="src/lib/projects/registry.ts" symbol="Project" /> is one registered codebase.
+
+<CodeEmbed path="src/lib/projects/registry.ts" symbol="Project">{`export type Project = {
+  path: string;        // absolute path to the target codebase root
+  name: string;        // display name; defaults to the directory basename
+  addedAt: string;     // ISO-8601 timestamp when added
+  lastReviewedSha?: string;  // catch-up baseline (ADR-0012), per-user
+  lastReviewedAt?: string;   // ISO-8601 of last "Mark as caught up"
+};
+
+export type Registry = {
+  projects: Project[];
+  currentPath: string | null;  // absolute path of the active project
+};`}</CodeEmbed>
+
+Three concerns live in this shape:
+
+- **Registered projects** — the `projects` array, every codebase this user has opened.
+- **The current selection** — `currentPath`, a pointer (by absolute path) into that array. The active `Project` is whichever entry's `path` equals `currentPath`.
+- **Per-project, per-user state** — `lastReviewedSha` / `lastReviewedAt`, the Monday catch-up baseline. These are intentionally a property of the *registry entry*, not of the target repo. See the rationale below and the <CrossLink page="Monday catch-up delta engine" />.
+
+The file path itself is fixed relative to the home directory:
+
+<CodeEmbed path="src/lib/projects/registry.ts">{`const CONFIG_DIR = join(homedir(), ".codewiki");
+const CONFIG_PATH = join(CONFIG_DIR, "config.json");`}</CodeEmbed>
+
+<Note type="info" title="Two different .codewiki/ directories">
+Don't confuse `~/.codewiki/config.json` (this registry, in your home directory, out of tree) with the `.codewiki/` folder at each **target repo's** root, which holds that project's committed wiki pages. The registry is just an out-of-tree index of which projects you've opened; ADR-0009 leaves the per-repo `.codewiki/` from ADR-0004 unchanged.
+</Note>
+
+## Registry operations
+
+Every exported function reads or rewrites the whole file — there is no in-memory cache. A switch made by one browser tab is therefore visible to the very next request from any tab. Writes go through a private `writeRaw` helper that writes a `.tmp` file then `rename`s it, so a concurrent reader never sees a half-written JSON.
+
+| Export | Role |
+| --- | --- |
+| <Citation path="src/lib/projects/registry.ts" symbol="loadRegistry" /> | Read the file; **auto-bootstrap** on first access |
+| <Citation path="src/lib/projects/registry.ts" symbol="getCurrentProject" /> | Resolve `currentPath` to its `Project`, or `null` |
+| <Citation path="src/lib/projects/registry.ts" symbol="addProject" /> | Register a new codebase (idempotent on `path`) |
+| <Citation path="src/lib/projects/registry.ts" symbol="setCurrentProject" /> | Point `currentPath` at an already-registered project |
+| <Citation path="src/lib/projects/registry.ts" symbol="markReviewed" /> | Advance a project's catch-up baseline to a sha |
+| <Citation path="src/lib/projects/registry.ts" symbol="removeProject" /> | Unregister; re-home `currentPath` if it was the one removed |
+
+A few behaviours worth internalizing:
+
+- **Bootstrap.** <Citation path="src/lib/projects/registry.ts" symbol="loadRegistry" /> is the only reader that can also write. If the file is missing or empty, it registers `CODEWIKI_TARGET` (set by the `npx codewiki` shim — see <CrossLink page="How npx codewiki boots" />) or, failing that, `process.cwd()`, and makes it current. A clean `pnpm dev` thus lands on a working wiki with no onboarding step.
+- **Idempotent add.** <Citation path="src/lib/projects/registry.ts" symbol="addProject" /> validates that `path` is a real directory, then returns the existing entry if already registered (optionally renaming it) rather than duplicating it.
+- **Safe removal.** <Citation path="src/lib/projects/registry.ts" symbol="removeProject" /> is a no-op if the path isn't present, and if you remove the *current* project it falls back to the first remaining one (or `null`).
+
+These map directly onto the HTTP surface (<CrossLink page="HTTP API Surface" />): `GET/POST/DELETE` <Citation path="src/app/api/projects/route.ts" /> list/add/remove, and `POST` <Citation path="src/app/api/projects/current/route.ts" /> switches the selection.
+
+## How a request finds its repo
+
+Server logic never reads `currentPath` directly. It calls <Citation path="src/lib/wiki/target.ts" symbol="getTargetCwd" />, which returns the absolute path of the active project. This is the single choke point that makes "the selected project" a global fact for the request lifecycle.
+
+<CodeEmbed path="src/lib/wiki/target.ts" symbol="getTargetCwd">{`export async function getTargetCwd(): Promise<string> {
+  const current = await getCurrentProject();
+  if (current) return current.path;
+  // Bootstrap should have set currentPath; if the fallback dir didn't
+  // exist, keep working off the env var or cwd anyway.
+  return process.env.CODEWIKI_TARGET ?? process.cwd();
+}`}</CodeEmbed>
+
+Because <Citation path="src/lib/projects/registry.ts" symbol="loadRegistry" /> bootstraps `currentPath`, the happy path always returns a project the registry knows; the env/cwd tail is a defensive fallback for the case where the bootstrap directory didn't exist.
+
+<Mermaid chart={`sequenceDiagram
+  participant Route as API route (e.g. /api/catchup)
+  participant Target as getTargetCwd
+  participant Reg as registry.ts
+  participant FS as ~/.codewiki/config.json
+  Route->>Target: getTargetCwd()
+  Target->>Reg: getCurrentProject()
+  Reg->>FS: read config.json
+  FS-->>Reg: { projects, currentPath }
+  Reg-->>Target: Project | null
+  Target-->>Route: absolute repo path (cwd)
+  Route->>Route: run git / read .codewiki/ against cwd`} />
+
+Every server-side operation that touches a codebase threads this `cwd` through. For example, the drift route resolves it before reading pages or running its "check all" rollup (<Citation path="src/app/api/drift/route.ts" />), and the catch-up route uses it both to find git `HEAD` and to load the delta (<Citation path="src/app/api/catchup/route.ts" />). The rule of thumb: a route that operates on the repo opens with `const cwd = await getTargetCwd()` and passes `cwd` downward, so the same handler transparently serves whichever project is selected.
+
+## Why the baseline lives in the home directory
+
+The catch-up baseline (`lastReviewedSha`) records the commit *you personally* last marked reviewed; the catch-up delta is `HEAD` vs. that sha. It is deliberately stored in the registry rather than in the target repo's committed `.codewiki/` for two reasons:
+
+1. **It's per-user and machine-local.** "What I last reviewed" is not a property of the codebase — your teammate's baseline differs from yours. Committing it would mean every reviewer overwriting each other's progress.
+2. **The registry is intentionally uncommitted.** `~/.codewiki/config.json` is outside any repo, so per-user state placed there never enters version control, never causes a spurious diff, and never leaks one engineer's review state into the shared wiki.
+
+This is why the catch-up route (<Citation path="src/app/api/catchup/route.ts" />) writes the baseline through <Citation path="src/lib/projects/registry.ts" symbol="markReviewed" />, keyed by the current project's `path`, rather than writing a file into the repo. The delta computation itself stays pure and repo-only; only the *baseline selection* reaches into the registry. See the <CrossLink page="Monday catch-up delta engine" /> for that split.
+
+<Note type="tip" title="Wiping state">
+Because everything in this module is one JSON file you can read and delete, recovering from a confused registry is trivial: delete `~/.codewiki/config.json` and the next request re-bootstraps from `process.cwd()`.
+</Note>

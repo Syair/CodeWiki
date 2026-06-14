@@ -14,6 +14,17 @@ export function GraphHealthSection({ graph }: { graph: GraphHealth }) {
   const { dangling, orphans } = graph;
   const healthy = dangling.length === 0 && orphans.length === 0;
 
+  // Group dangling links by the missing target so a page everyone links to
+  // shows once with its inbound list, instead of one near-identical row per
+  // link (which read as repetitive noise).
+  const byTarget = new Map<string, { fromSlug: string; fromTitle: string }[]>();
+  for (const d of dangling) {
+    const list = byTarget.get(d.target) ?? [];
+    list.push({ fromSlug: d.fromSlug, fromTitle: d.fromTitle });
+    byTarget.set(d.target, list);
+  }
+  const danglingGroups = [...byTarget.entries()];
+
   return (
     <section className="mt-8">
       <div className="flex items-center gap-2">
@@ -33,20 +44,33 @@ export function GraphHealthSection({ graph }: { graph: GraphHealth }) {
               <p className="flex items-center gap-1.5 text-xs font-medium text-rose-900 dark:text-rose-100">
                 <Link2Off className="size-3.5" />
                 {dangling.length} dangling cross-link
-                {dangling.length === 1 ? "" : "s"} — the target title matches
-                no page
+                {dangling.length === 1 ? "" : "s"} to {danglingGroups.length}{" "}
+                missing page{danglingGroups.length === 1 ? "" : "s"} — rename the
+                link or generate the target
               </p>
-              <ul className="mt-2 space-y-1">
-                {dangling.map((d, i) => (
-                  <li key={i} className="text-xs text-rose-900/90 dark:text-rose-100/90">
-                    <Link
-                      href={`/wiki/${d.fromSlug}`}
-                      className="font-medium hover:underline"
-                    >
-                      {d.fromTitle}
-                    </Link>{" "}
-                    links to &ldquo;{d.target}&rdquo;, which doesn&rsquo;t
-                    exist. Rename the link or generate that page.
+              <ul className="mt-2.5 space-y-2.5">
+                {danglingGroups.map(([target, sources]) => (
+                  <li key={target} className="text-xs">
+                    <p className="text-rose-900 dark:text-rose-100">
+                      Missing:{" "}
+                      <span className="font-medium">
+                        &ldquo;{target}&rdquo;
+                      </span>
+                    </p>
+                    <p className="mt-0.5 text-rose-900/80 dark:text-rose-100/80">
+                      linked from{" "}
+                      {sources.map((s, i) => (
+                        <span key={`${s.fromSlug}-${i}`}>
+                          {i > 0 && ", "}
+                          <Link
+                            href={`/wiki/${s.fromSlug}`}
+                            className="font-medium underline-offset-2 hover:underline"
+                          >
+                            {s.fromTitle}
+                          </Link>
+                        </span>
+                      ))}
+                    </p>
                   </li>
                 ))}
               </ul>

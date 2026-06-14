@@ -1,0 +1,241 @@
+---
+title: How npx codewiki boots
+type: flow
+generated_at_sha: 06eb106
+generated_at: 2026-06-13T09:59:29.509Z
+generated_by:
+  agent_id: claude
+  version: 2.1.177 (Claude Code)
+references:
+  - kind: lines
+    path: package.json
+    lines:
+      - 25
+      - 31
+    body_hash: 0c2e9e081d1025ae
+  - kind: lines
+    path: bin/codewiki.mjs
+    lines:
+      - 59
+      - 80
+    body_hash: 8eb568b6932ba24c
+  - kind: symbol
+    path: bin/codewiki.mjs
+    symbol: findFreePort
+    body_hash: dcf175e0e8a7c6f5
+    signature_hash: 02cf5b47239d2817
+  - kind: symbol
+    path: bin/codewiki.mjs
+    symbol: probePort
+    body_hash: 3db7322a840e5025
+    signature_hash: 69eea743346d8ab6
+  - kind: lines
+    path: bin/codewiki.mjs
+    lines:
+      - 104
+      - 126
+    body_hash: 9b9224d7d3aedee7
+  - kind: symbol
+    path: bin/codewiki.mjs
+    symbol: waitForReady
+    body_hash: b8d6bc9a1a55ff72
+    signature_hash: 6d3c48311438535c
+  - kind: symbol
+    path: bin/codewiki.mjs
+    symbol: selectTarget
+    body_hash: 059e99ec7c5c1ad3
+    signature_hash: 800e90d8fbecb1b4
+  - kind: symbol
+    path: bin/codewiki.mjs
+    symbol: shouldOpenBrowser
+    body_hash: 1f800803c137cea3
+    signature_hash: 1631fc03391e3878
+  - kind: symbol
+    path: bin/codewiki.mjs
+    symbol: openBrowser
+    body_hash: 82c98120e49a7a5e
+    signature_hash: f864901ac4cdd170
+  - kind: file
+    path: scripts/prepare-standalone.mjs
+  - kind: lines
+    path: next.config.ts
+    lines:
+      - 3
+      - 9
+    body_hash: 9daa5914305a4605
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: loadRegistry
+    body_hash: 5fcd3a1fb892805b
+    signature_hash: fd2db3a46b6e9a14
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: addProject
+    body_hash: eec13f8333da4294
+    signature_hash: e092e1716fcbaf34
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: setCurrentProject
+    body_hash: 91959706ddaf96e6
+    signature_hash: 4dc91f8b5d45afae
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: Registry
+    body_hash: 9311a66c208f91d8
+    signature_hash: 7aacb39fbbd9e4e7
+  - kind: symbol
+    path: src/lib/wiki/target.ts
+    symbol: getTargetCwd
+    body_hash: 9c77e117030c2e8e
+    signature_hash: ad04c0050fb441b0
+  - kind: symbol
+    path: src/app/api/projects/route.ts
+    symbol: POST
+    body_hash: 272cad66169113b4
+    signature_hash: 33b4e7726a580bb2
+  - kind: symbol
+    path: src/app/api/projects/current/route.ts
+    symbol: POST
+    body_hash: 0a72caad5f3b1450
+    signature_hash: 33b4e7726a580bb2
+  - kind: symbol
+    path: src/lib/agents/invoke.ts
+    symbol: invokeAgent
+    body_hash: 29480246ae2bc5ad
+    signature_hash: 17a9af44141aa39a
+  - kind: file
+    path: docs/adr/0008-distribution-as-npm-package.md
+  - kind: file
+    path: docs/adr/0006-local-cli-agents-instead-of-sdk.md
+---
+
+When you run `npx @syair/codewiki [path]`, npm resolves the `bin` entry to `bin/codewiki.mjs` and runs it on your local Node. That shim is the entire entry point: it picks a free port, spawns the **prebuilt** standalone Next.js server (assembled into `dist/` at publish time, never built on your machine), waits for it to answer, registers the target codebase in the cross-project registry at `~/.codewiki/config.json`, and opens your browser at the reader. There is no compile step, no server framework boot you have to understand — the shim's whole job is plumbing a localhost server to a directory and a browser tab. See <CrossLink page="What is CodeWiki?" /> for what that server then does.
+
+<Citation path="package.json" symbol="bin" />
+
+## The startup sequence
+
+<Mermaid chart={`sequenceDiagram
+  participant U as User shell
+  participant Shim as bin/codewiki.mjs
+  participant Srv as dist/server.js (Next.js)
+  participant Reg as ~/.codewiki/config.json
+  participant B as Browser
+  U->>Shim: npx @syair/codewiki [path]
+  Shim->>Shim: resolve target dir, check .git
+  Shim->>Shim: assert dist/server.js exists
+  Shim->>Shim: findFreePort(3000)
+  Shim->>Srv: spawn(node, [server.js], env CODEWIKI_TARGET, PORT)
+  loop until HTTP < 500 or 30s
+    Shim->>Srv: fetch(url)
+  end
+  Note over Shim,Reg: only when an explicit path was passed
+  Shim->>Srv: POST /api/projects {path}
+  Srv->>Reg: addProject()
+  Shim->>Srv: POST /api/projects/current {path}
+  Srv->>Reg: setCurrentProject()
+  Shim->>B: open http://localhost:PORT
+  B->>Srv: GET / (reader)`} />
+
+## Walkthrough
+
+<StepList>
+
+<Step number={1} title="Resolve and validate the target">
+The shim parses `argv` for an optional `[path]`, `--port N`, and `--no-open`. The target is `resolve(targetArg ?? process.cwd())`, so a bare `npx codewiki` documents the directory you're standing in. It must be a real directory or the shim exits; if it lacks a `.git` folder it warns but continues (git is a v1 requirement for drift and `generated_at_sha` stamps, per ADR-0002). It also asserts `dist/server.js` is present — if you're running from a source checkout that hasn't been bundled, it tells you to run `pnpm build:dist` first.
+
+<Citation path="bin/codewiki.mjs" symbol="fail" />
+</Step>
+
+<Step number={2} title="Find a free port">
+<Citation path="bin/codewiki.mjs" symbol="findFreePort" /> walks upward from the requested start port (default `3000`) for up to 100 ports, calling <Citation path="bin/codewiki.mjs" symbol="probePort" /> on each. `probePort` opens a throwaway `net` server bound to `127.0.0.1`; a successful `listen`/`close` means the port is free, an `error` means it's taken. This is the shim's answer to the classic "port 3000 already in use" problem — it just steps to the next open one.
+</Step>
+
+<Step number={3} title="Spawn the prebuilt standalone server">
+The shim launches the bundled server with `spawn(process.execPath, [serverJs], …)` — `process.execPath` is the same Node binary running the shim, so no global install is assumed. The child's working directory is `dist/`, `stdio` is inherited so the server's logs land in your terminal, and the chosen port plus the resolved codebase path are handed down through the environment:
+
+<CodeEmbed path="bin/codewiki.mjs" symbol="child">{`const child = spawn(process.execPath, [serverJs], {
+  cwd: join(pkgRoot, "dist"),
+  env: {
+    ...process.env,
+    NODE_ENV: "production",
+    PORT: String(port),
+    HOSTNAME: "127.0.0.1",
+    CODEWIKI_TARGET: target,
+  },
+  stdio: "inherit",
+});`}</CodeEmbed>
+
+`CODEWIKI_TARGET` is the seed the server reads on first access (more in step 5). The shim also forwards `SIGINT`/`SIGTERM` to the child and mirrors the child's exit code, so Ctrl-C cleanly tears down the server.
+</Step>
+
+<Step number={4} title="Wait until the server answers">
+<Citation path="bin/codewiki.mjs" symbol="waitForReady" /> polls the URL every 250 ms against a 30-second deadline. Any HTTP status below 500 counts as ready (a redirect or a 404 still proves the server is listening). If the child process exits before then, the shim reports that the server died during startup rather than hanging.
+</Step>
+
+<Step number={5} title="Register and select the target — only if explicit">
+This is the subtle part. The server can boot with no registry at all: <Citation path="src/lib/projects/registry.ts" symbol="loadRegistry" /> **auto-bootstraps** an empty `~/.codewiki/config.json` from `CODEWIKI_TARGET` (the env var from step 3), so the common `npx codewiki` case needs no registry write from the shim. But the env var only seeds an *empty* registry — if you already have projects registered, it's ignored. So when you pass an explicit path, <Citation path="bin/codewiki.mjs" symbol="selectTarget" /> makes that path win by going through the running server's own API:
+
+<CodeEmbed path="bin/codewiki.mjs" symbol="selectTarget">{`await fetch(\`\${url}/api/projects\`, {
+  method: "POST",
+  body: JSON.stringify({ path: target }),
+});
+await fetch(\`\${url}/api/projects/current\`, {
+  method: "POST",
+  body: JSON.stringify({ path: target }),
+});`}</CodeEmbed>
+
+The first call hits <Citation path="src/app/api/projects/route.ts" symbol="POST" /> → <Citation path="src/lib/projects/registry.ts" symbol="addProject" /> to add the project; the second hits <Citation path="src/app/api/projects/current/route.ts" symbol="POST" /> → <Citation path="src/lib/projects/registry.ts" symbol="setCurrentProject" /> to make it active. Driving this through HTTP — rather than writing `config.json` from the shim — keeps all registry logic in one place (ADR-0009), shared with the in-product project switcher. Failures here only warn; a flaky select shouldn't block the reader from opening.
+
+<Note type="info" title="Why the env var isn't enough">
+`CODEWIKI_TARGET` seeds the registry but never overrides an existing `currentPath`. Without this explicit register-and-select handshake, `npx codewiki ../other-repo` would silently reopen whatever project you last viewed. See <CrossLink page="Project switching across the stack" /> and <CrossLink page="How the multi-project switch works" /> for the registry's full surface.
+</Note>
+</Step>
+
+<Step number={6} title="Open the browser">
+<Citation path="bin/codewiki.mjs" symbol="shouldOpenBrowser" /> decides whether to launch a browser, suppressing it on `--no-open`, when `CODEWIKI_NO_OPEN` is set, or on headless Linux/WSL where neither `DISPLAY` nor `WAYLAND_DISPLAY` exists (there, the printed URL is what you want). <Citation path="bin/codewiki.mjs" symbol="openBrowser" /> then shells out per platform — `cmd /c start` on Windows, `open` on macOS, `xdg-open` elsewhere — as a detached, unref'd child so the shim doesn't wait on it. Either way the terminal prints the target and the URL.
+</Step>
+
+</StepList>
+
+## How `dist/` gets there: the prepare-standalone script
+
+The shim runs a bundle it never builds. That bundle is produced at publish time by `scripts/prepare-standalone.mjs`, wired into `pnpm build:dist` (`next build && node scripts/prepare-standalone.mjs`) and triggered automatically by `prepublishOnly`.
+
+Next.js with `output: "standalone"` emits `.next/standalone/` containing a self-contained `server.js` plus a traced subset of `node_modules`. But per the Next.js docs, the static assets and `public/` aren't copied in automatically — so the script assembles the publishable `dist/` by hand:
+
+<CodeEmbed path="scripts/prepare-standalone.mjs">{`await cp(standalone, dist, { recursive: true, dereference: true });
+await cp(join(root, ".next", "static"), join(dist, ".next", "static"), {
+  recursive: true,
+  dereference: true,
+});
+if (await exists(join(root, "public"))) {
+  await cp(join(root, "public"), join(dist, "public"), { … });
+}`}</CodeEmbed>
+
+The `dereference: true` flag matters: pnpm's store is symlinked, and once the traced `node_modules` are copied out of `.next/`, junction-style links would dangle — so the script materializes them into real files. Only `bin` and `dist` are in the package's `files` allowlist, so this is exactly what end users download.
+
+<Citation path="next.config.ts" symbol="nextConfig" />
+
+<Note type="tip" title="The build artifact, not your machine">
+`npx` users never run `next build`. They download a pre-traced server and run it with their own Node. That's why the shim's only hard precondition is that `dist/server.js` exists in the package — see ADR-0008 for why distribution is an npm package rather than a hosted service or a packaged binary.
+</Note>
+
+## Why the server stays on the Node runtime
+
+Every API route that does generation or drift work pins `export const runtime = "nodejs"` rather than Edge or Wasm. That isn't incidental — it's forced by the product's core mechanic. CodeWiki doesn't call an LLM SDK with an app-managed key; it spawns the user's *local* coding-agent CLIs (`claude`, `codex`, …) as child processes, in the target codebase's directory, so the agent can read files directly off disk (ADR-0006).
+
+<Citation path="src/lib/agents/invoke.ts" symbol="invokeAgent" />
+
+That spawning goes through `node:child_process`, which **only exists on the Node runtime** — Edge and Wasm runtimes cannot fork a process. The chain is direct:
+
+- The reader must spawn local agent CLIs → it needs `child_process`.
+- `child_process` requires the Node runtime → route handlers pin `runtime = "nodejs"`.
+- A Node-runtime server can't be a hosted/Edge web service → it must run *on the user's machine*.
+- Running on the user's machine, reachable in a browser → the `npx` shim + localhost server in this very flow.
+
+The same Node requirement also covers the `.codewiki/` filesystem writes, tree-sitter symbol indexing, and git operations, so the constraint was implicit anyway. `invokeAgent` returns a piped `AgentProcess` (a `ChildProcessByStdio`) whose stdout the route handler streams back to the browser as Server-Sent Events. For the catalog and detection side of this, see <CrossLink page="Finding and running local agent CLIs" />.
+
+## Where the running server reads the target
+
+Once booted, server-side code never reads `CODEWIKI_TARGET` directly for the active project. It calls <Citation path="src/lib/wiki/target.ts" symbol="getTargetCwd" />, which resolves the registry's `currentPath` first and only falls back to the env var or `process.cwd()` if the registry somehow has no selection. So the path the shim plumbed in via env in step 3 and the path it selected via HTTP in step 5 converge on the same source of truth — the <Citation path="src/lib/projects/registry.ts" symbol="Registry" /> at `~/.codewiki/config.json` — which is also what the in-product switcher mutates. The <CrossLink page="HTTP API Surface" /> page catalogs the routes the shim and the UI share.

@@ -1,0 +1,213 @@
+---
+title: CodeWiki vocabulary
+type: glossary
+generated_at_sha: 06eb106
+generated_at: 2026-06-13T10:03:23.942Z
+generated_by:
+  agent_id: claude
+  version: 2.1.177 (Claude Code)
+references:
+  - kind: file
+    path: CONTEXT.md
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: PAGE_TYPES
+    body_hash: dc6fc77c456fa450
+    signature_hash: 5f949b3f0780bbfc
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: ReferenceSchema
+    body_hash: 285ffd753433afa4
+    signature_hash: 4f69662fee1b3ffb
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: FrontmatterSchema
+    body_hash: 55a4fc062c5846ba
+    signature_hash: 70dfa3e26592e101
+  - kind: symbol
+    path: src/lib/catchup/compute.ts
+    symbol: TYPE_RANK
+    body_hash: 10006d17013a4a9c
+    signature_hash: a147f7faeef19414
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: RefStatus
+    body_hash: 31887cbd28d5064d
+    signature_hash: 8021490f8b311695
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: checkReference
+    body_hash: 500e69147e046e63
+    signature_hash: 03c3538e53ac9f62
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: checkPageDrift
+    body_hash: fb3ab58f0c1e9c6b
+    signature_hash: bf55c5e1e8cecea6
+  - kind: symbol
+    path: src/lib/drift/capture.ts
+    symbol: captureReferenceHashes
+    body_hash: 9dd4d738d34919d4
+    signature_hash: 2f659752488160f9
+  - kind: symbol
+    path: src/lib/drift/repair.ts
+    symbol: sameAnchor
+    body_hash: 37826aea77887b91
+    signature_hash: 6f5dcc539b518baf
+  - kind: symbol
+    path: src/components/mdx/Citation.tsx
+    symbol: Citation
+    body_hash: 3a1c5933174f46db
+    signature_hash: 31eb89ae8672a32d
+  - kind: symbol
+    path: src/components/mdx/CrossLink.tsx
+    symbol: CrossLink
+    body_hash: 6dca5a5eccb6abf3
+    signature_hash: 700b82da06d06c38
+  - kind: symbol
+    path: src/lib/wiki/graph.ts
+    symbol: CrossLinkEdge
+    body_hash: 8e92c51d3b59f7df
+    signature_hash: 9d2ed013e39cbb6d
+  - kind: symbol
+    path: src/lib/catchup/compute.ts
+    symbol: computeCatchup
+    body_hash: e7aaed8a7d4d4c02
+    signature_hash: 23670ff8ce255bef
+  - kind: symbol
+    path: src/lib/catchup/compute.ts
+    symbol: AffectedPage
+    body_hash: b9792c5c2a7b39c9
+    signature_hash: 595c949fbe623ea2
+  - kind: symbol
+    path: src/lib/catchup/compute.ts
+    symbol: BlindSpot
+    body_hash: 61295a478eb3ade7
+    signature_hash: af88169f09665464
+  - kind: symbol
+    path: src/lib/catchup/compute.ts
+    symbol: modalGeneratedSha
+    body_hash: 919117f846854677
+    signature_hash: df69e3a5b5427faa
+  - kind: symbol
+    path: src/lib/catchup/load.ts
+    symbol: loadCatchup
+    body_hash: 47506ebb29842c44
+    signature_hash: d31169f61c706030
+  - kind: file
+    path: docs/adr/0010-two-regen-flows-structural-and-content.md
+---
+
+The words CodeWiki uses for itself. Each term has a one- or two-sentence definition, the terms the project deliberately *avoids*, and a link to the flow or module where the concept does its work. The source of truth is <Citation path="CONTEXT.md" /> for the language and the Zod schemas in <Citation path="src/lib/wiki/schema.ts" symbol="FrontmatterSchema" /> for what the code actually enforces.
+
+<Note type="info" title="This page vs. a Glossary page">
+  This is CodeWiki's *own* vocabulary. **Glossary** is also one of the four page *types* — but a Glossary page defines terms specific to **the user's** codebase, not CodeWiki's. Same word, two scopes; don't conflate them.
+</Note>
+
+## Page types
+
+A **Page** is one MDX file in `.codewiki/` representing a single unit of the reader's mental model — markdown prose with a small set of structural JSX components. Every page declares a `type`, and the four types have a fixed **priority order**, codified in <Citation path="src/lib/wiki/schema.ts" symbol="PAGE_TYPES" /> and used as a sort key wherever pages compete for attention (e.g. the catch-up digest's <Citation path="src/lib/catchup/compute.ts" symbol="TYPE_RANK" />).
+
+<CodeEmbed path="src/lib/wiki/schema.ts" symbol="PAGE_TYPES">{`export const PAGE_TYPES = ["flow", "overview", "module", "glossary"] as const;`}</CodeEmbed>
+
+| Type | What it's for | Deliberately *not* called |
+| --- | --- | --- |
+| **Flow** | Cross-cutting narrative for how one behavior unfolds across the codebase. The **highest-priority** type — this is where the mental model lives. | concept, sequence, walkthrough |
+| **Overview** | The single root page: what the codebase *is* at a glance. | — |
+| **Module** | A thin reference page anchored to a directory/package. Lists exports and links out to the Flows that touch the code. Navigational, not narrative. | package page, folder doc |
+| **Glossary** | Defines domain terms specific to the user's codebase. | — |
+
+The ordering is not cosmetic: Flows sort first because, per CONTEXT.md, they carry the mental model. See <CrossLink page="Page generation flow" /> for how a page of each type is produced, and <CrossLink page="Wiki Layer" /> for where types are read and rolled up.
+
+<Note type="tip" title="Avoided: the word &quot;Page&quot; itself has rivals">
+  The project says **Page** and avoids *doc, article, entry, note*. The fixed component set (<code>&lt;Citation&gt;</code>, <code>&lt;CrossLink&gt;</code>, <code>&lt;Mermaid&gt;</code>, …) is called the **Component** vocabulary — avoid *block, widget, primitive*. Adding one is an ADR-level decision (see <CrossLink page="Locked MDX Component Vocabulary" />).
+</Note>
+
+## Reference, and what "symbol-anchored" means
+
+A **Reference** is a citation from a Page to a specific piece of code, stored in the page's `references:` frontmatter and validated by <Citation path="src/lib/wiki/schema.ts" symbol="ReferenceSchema" />. It comes in three `kind`s, in order of preference:
+
+<Tabs>
+  <Tab id="symbol" label="symbol (preferred)">
+    `{ kind: "symbol", path, symbol }` — a named function, class, or type in a file. This is what **symbol-anchored** means: the reference points at a *name*, not a line number, so it survives the code moving around the file. Resolution happens against the current source at view time via tree-sitter — see <CrossLink page="Resolving a reference to a source location" />.
+  </Tab>
+  <Tab id="lines" label="lines (fallback)">
+    `{ kind: "lines", path, lines: [start, end] }` — a line range. Used **only** when no enclosing symbol exists: config blocks, top-level constants, prose comments.
+  </Tab>
+  <Tab id="file" label="file">
+    `{ kind: "file", path }` — a whole-file reference, typical of Module pages that point at a directory's contents rather than one declaration.
+  </Tab>
+</Tabs>
+
+The forward direction (page → code) is the `references:` list; inverting every page's list yields the **reverse index** (file → pages-that-document-it). Note the deliberate naming tension: a Reference is the *concept*, but the project **avoids calling it a "citation"** (also avoids *link, pointer*) — "citation" is reserved for the inline UI component, below.
+
+## Anchor, Citation, CrossLink
+
+**Anchor** — the *identity* half of a Reference: its `kind`, `path`, and either `symbol` or `lines`, with hashes excluded. Anchor identity is what <Citation path="src/lib/drift/repair.ts" symbol="sameAnchor" /> compares; hashes (`body_hash`, `signature_hash`) are stamped separately at generation time by <Citation path="src/lib/drift/capture.ts" symbol="captureReferenceHashes" />. "Broken" means the anchor no longer resolves; repair re-points the anchor without re-stamping hashes.
+
+**Citation** — the inline component, <Citation path="src/components/mdx/Citation.tsx" symbol="Citation" />, that renders a Reference as a clickable chip and opens the cited code in a peek panel. See <CrossLink page="Citation Peek Flow" />.
+
+**CrossLink** — the inline component, <Citation path="src/components/mdx/CrossLink.tsx" symbol="CrossLink" />, linking one page to another. Critically, **CrossLinks resolve by *title***, not by slug or file path: `<CrossLink page="Login flow" />` navigates through a title→slug map at render time. That's why the page graph can rot in ways drift never sees — a link whose title matches no page is **dangling** (`resolvedSlug: null` in <Citation path="src/lib/wiki/graph.ts" symbol="CrossLinkEdge" />), and a page nothing links to is an **orphan**.
+
+<Note type="warning" title="Title-resolution consequence">
+  Renaming a page's `title:` silently breaks every <code>&lt;CrossLink&gt;</code> that pointed at the old title. Graph health (in <CrossLink page="Wiki Layer" />) exists precisely to catch these, since the drift check only looks at code references.
+</Note>
+
+## Drift states
+
+**Drift** is any state where a page's References no longer match current code, classified **per-reference** by <Citation path="src/lib/drift/check.ts" symbol="checkReference" /> and then **rolled up to the worst case** for the page by <Citation path="src/lib/drift/check.ts" symbol="checkPageDrift" />. The four states are the union type <Citation path="src/lib/drift/check.ts" symbol="RefStatus" />:
+
+<CodeEmbed path="src/lib/drift/check.ts" symbol="RefStatus">{`export type RefStatus = "fresh" | "stale" | "broken" | "unknown";`}</CodeEmbed>
+
+| State | Triggered when | Reader sees |
+| --- | --- | --- |
+| **Fresh** | Every cited symbol resolves at its captured location and its content hash matches generation time — *or* git reports the file untouched since `generated_at_sha` (the cheap path). | No banner. |
+| **Stale** | Everything still resolves, but at least one symbol's content changed since generation (hash mismatch, or file changed with no captured hash). | Banner + `[regenerate]`. |
+| **Broken** | At least one reference no longer resolves at all — file missing, symbol renamed/deleted/moved out of file, or a line range fell off the end. | Stronger banner + `[investigate]`/repair (regenerating would have nothing to anchor on). |
+| **Unknown** | We genuinely can't tell — no captured hash *and* no git baseline (a pre-capture page, an unsupported language, or a `file`-kind ref with no baseline). | Honest "can't tell," never a false Fresh. |
+
+Git is an optimization and a fallback, never the source of truth, and the rollup takes the loudest reference: a page is Broken if any one reference is. The decision per reference:
+
+<Mermaid chart={`flowchart TD
+  A[Reference] --> B{File exists & path safe?}
+  B -- no --> BR[Broken]
+  B -- yes --> C{File changed since sha?}
+  C -- no --> F[Fresh]
+  C -- "yes / no baseline" --> D{Symbol resolves?}
+  D -- no --> BR
+  D -- yes --> E{body_hash present?}
+  E -- "yes, matches" --> F
+  E -- "yes, differs" --> S[Stale]
+  E -- "no, file changed" --> S
+  E -- "no, no baseline" --> U[Unknown]`} />
+
+Where this is shown in action: <CrossLink page="The drift detection module" /> and <CrossLink page="Drift detection (today vs. planned)" />.
+
+## Catch-up terms
+
+The Monday catch-up surface answers "what changed since I last reviewed the wiki, and which pages does it touch?" against an explicit **baseline** commit. The engine, <Citation path="src/lib/catchup/compute.ts" symbol="computeCatchup" />, is pure with respect to that baseline; baseline *selection* lives in <Citation path="src/lib/catchup/load.ts" symbol="loadCatchup" />.
+
+- **Baseline / `lastReviewedSha`** — the commit the delta is measured from. First choice is the user's per-project marker `lastReviewedSha` (stored in the project registry); when there's no marker yet, it falls back to <Citation path="src/lib/catchup/compute.ts" symbol="modalGeneratedSha" /> — the `generated_at_sha` shared by the most pages, i.e. "what changed since this wiki was built."
+- **Affected pages** — pages that cite a file changed since the baseline, each carrying its current drift state. Modeled by <Citation path="src/lib/catchup/compute.ts" symbol="AffectedPage" /> and sorted by page type, then drift loudness.
+- **Blind spots** — changed files that **no page cites**: coverage gaps the drift check structurally can't see (it only inspects files that *are* cited). Grouped by top-level directory in <Citation path="src/lib/catchup/compute.ts" symbol="BlindSpot" />.
+
+The full walkthrough lives in <CrossLink page="Monday catch-up delta engine" />.
+
+## Structural vs. content regeneration
+
+There are two distinct user actions that both read as "regenerate," and conflating them is the obvious-but-wrong shape (ADR-0010, <Citation path="docs/adr/0010-two-regen-flows-structural-and-content.md" />):
+
+<StepList>
+  <Step number={1} title="Structural regeneration — the outline pass">
+    Answers *"what pages should exist?"* It is strictly **additive**: it proposes new pages for topics that have emerged, with existing pages flowing in as locked context. Runs through the planning route (Survey → Outline → batch Generate). Shown in <CrossLink page="The two-pass planning flow" />.
+  </Step>
+  <Step number={2} title="Content regeneration — per-page regen">
+    Answers *"should this one page's body be refreshed?"* **Same slug, same identity, new body** — a single page write with `overwrite: true`, triggered manually from the reader or (eventually) by drift. Shown in <CrossLink page="Per-page regeneration flow" />.
+  </Step>
+</StepList>
+
+The two share no UI surface and no API endpoint, because they have genuinely different semantics: structural asks for *judgment about what pages exist*, content asks for *fresh text for a page that already exists*. There is deliberately **no "regenerate everything" power tool** — that path is "delete `.codewiki/` and re-run the outline pass."
+
+<Note type="info" title="Avoided: &quot;Agent&quot; ≠ model">
+  Generation is performed by an **Agent** — a local coding-CLI on the user's `PATH` (e.g. `claude`, `codex`). CodeWiki never calls an LLM provider directly, so the project avoids *model, provider, LLM* as names for this thing: the Agent is what we run; the model is what the Agent talks to. See <CrossLink page="Finding and running local agent CLIs" />.
+</Note>

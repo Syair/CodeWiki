@@ -1,101 +1,22 @@
 ---
 title: What is CodeWiki?
 type: overview
-generated_at_sha: 135d90e
-generated_at: 2026-06-10T00:16:45.198Z
+generated_at_sha: 06eb106
+generated_at: 2026-06-13T07:48:41.168Z
 generated_by:
-  agent_id: codex
-  version: codex-cli 0.130.0
+  agent_id: claude
+  version: 2.1.177 (Claude Code)
 references:
   - kind: lines
     path: package.json
     lines:
       - 2
-      - 59
-    body_hash: 3b15f7dd1927f613
-  - kind: lines
+      - 4
+    body_hash: d6cb2d6bbd401363
+  - kind: file
     path: CONTEXT.md
-    lines:
-      - 1
-      - 74
-    body_hash: 2be9dcd7048fe43b
-  - kind: lines
-    path: VISION.md
-    lines:
-      - 19
-      - 113
-    body_hash: 95d0ca570dc43fd6
-  - kind: lines
-    path: VISION.md
-    lines:
-      - 165
-      - 171
-    body_hash: e8a49413a27a2adc
-  - kind: symbol
-    path: src/lib/wiki/schema.ts
-    symbol: PAGE_TYPES
-    body_hash: dc6fc77c456fa450
-    signature_hash: 5f949b3f0780bbfc
-  - kind: symbol
-    path: src/lib/wiki/schema.ts
-    symbol: ReferenceSchema
-    body_hash: 285ffd753433afa4
-    signature_hash: 4f69662fee1b3ffb
-  - kind: symbol
-    path: src/lib/wiki/schema.ts
-    symbol: FrontmatterSchema
-    body_hash: 55a4fc062c5846ba
-    signature_hash: 70dfa3e26592e101
-  - kind: symbol
-    path: src/components/mdx/index.ts
-    symbol: MDX_COMPONENTS
-    body_hash: 895af14eff1ec96a
-    signature_hash: 8c863fcfc7c77d86
-  - kind: symbol
-    path: src/lib/wiki/read.ts
-    symbol: WIKI_DIR
-    body_hash: 061793fbc4ded638
-    signature_hash: 2fb7a3cca5ce7ab7
-  - kind: symbol
-    path: src/lib/wiki/read.ts
-    symbol: readPage
-    body_hash: a17e43018283aded
-    signature_hash: 6ab1d9d706e18cb7
-  - kind: symbol
-    path: src/lib/wiki/render.tsx
-    symbol: compilePage
-    body_hash: 7a84b348d7c74182
-    signature_hash: 5cf773f70158ab29
-  - kind: symbol
-    path: src/lib/wiki/validate.ts
-    symbol: validateComponents
-    body_hash: 4cc252529e79e16b
-    signature_hash: 660a61ed033b6f8b
-  - kind: symbol
-    path: src/lib/wiki/write.ts
-    symbol: resolveSlug
-    body_hash: 24a63f39c02cd0d7
-    signature_hash: 447a5a5c8793ba1e
-  - kind: symbol
-    path: src/lib/wiki/write.ts
-    symbol: writePage
-    body_hash: 607c9e96bff7e6b4
-    signature_hash: fa1a4f1a2531a087
-  - kind: symbol
-    path: src/app/(app)/wiki/[slug]/page.tsx
-    symbol: WikiPage
-    body_hash: 34b9e15549e5087f
-    signature_hash: 86e94e8cad335df8
-  - kind: symbol
-    path: src/components/wiki/reader-shell.tsx
-    symbol: ReaderShell
-    body_hash: 46da1737a0b70c53
-    signature_hash: e503c683f240070b
-  - kind: symbol
-    path: src/app/api/source/route.ts
-    symbol: GET
-    body_hash: c5a99aacccd78561
-    signature_hash: a422f8e3cc2cd88c
+  - kind: file
+    path: bin/codewiki.mjs
   - kind: symbol
     path: src/lib/agents/catalog.ts
     symbol: AGENTS
@@ -112,114 +33,66 @@ references:
     body_hash: 29480246ae2bc5ad
     signature_hash: 17a9af44141aa39a
   - kind: symbol
-    path: src/lib/wiki/outline-run.ts
-    symbol: runOutlinePipeline
-    body_hash: f8a74a648f64a127
-    signature_hash: 0e7d801cea84bdb4
-  - kind: symbol
-    path: src/lib/wiki/outline-batch.ts
-    symbol: runBatch
-    body_hash: 941e8bb5e437f495
-    signature_hash: d51718a48b07b95e
-  - kind: symbol
     path: src/lib/wiki/generate-page.ts
     symbol: generatePage
-    body_hash: 9cc830bab7f2c9d3
+    body_hash: f1bd6f44389a3a06
     signature_hash: 446e67d21ca98495
   - kind: symbol
-    path: src/lib/drift/capture.ts
-    symbol: captureReferenceHashes
-    body_hash: 9dd4d738d34919d4
-    signature_hash: 2f659752488160f9
+    path: src/lib/wiki/schema.ts
+    symbol: FrontmatterSchema
+    body_hash: 55a4fc062c5846ba
+    signature_hash: 70dfa3e26592e101
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: ReferenceSchema
+    body_hash: 285ffd753433afa4
+    signature_hash: 4f69662fee1b3ffb
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: ALLOWED_JSX_TAGS
+    body_hash: 1061fc3d4eaedfc1
+    signature_hash: 9ec8684cc63b8618
+  - kind: symbol
+    path: src/lib/wiki/validate.ts
+    symbol: validateComponents
+    body_hash: 4cc252529e79e16b
+    signature_hash: 660a61ed033b6f8b
   - kind: symbol
     path: src/lib/drift/check.ts
     symbol: checkPageDrift
-    body_hash: 983e142b90f01ee8
-    signature_hash: 5538679d4f5f8dfb
+    body_hash: fb3ab58f0c1e9c6b
+    signature_hash: bf55c5e1e8cecea6
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: checkAllPagesDetailed
+    body_hash: 2fc731ad8e775d09
+    signature_hash: d8db93827de88cbb
+  - kind: symbol
+    path: src/lib/wiki/graph.ts
+    symbol: checkPageGraph
+    body_hash: aba223facd3cc693
+    signature_hash: a3eac372a3cdc06f
   - kind: symbol
     path: src/lib/projects/registry.ts
     symbol: loadRegistry
     body_hash: 5fcd3a1fb892805b
     signature_hash: fd2db3a46b6e9a14
-  - kind: symbol
-    path: src/lib/wiki/target.ts
-    symbol: getTargetCwd
-    body_hash: 9c77e117030c2e8e
-    signature_hash: ad04c0050fb441b0
-  - kind: file
-    path: bin/codewiki.mjs
 ---
 
+CodeWiki is a web app that **generates and maintains a Notion-style wiki for a local codebase, with citations back to code that stay accurate as the code drifts**. <Citation path="package.json" symbol="description" />
 
-CodeWiki is a local documentation app that turns a codebase into a Notion-style wiki stored beside the code. Its own package description says it generates and maintains a wiki for a local codebase, with citations that remain tied back to code as the code drifts <Citation path="package.json" lines={[2, 59]} />.
+The motivating problem is stated plainly in the project's own glossary: *let a human retain the mental model of a codebase where most of the code is now being written by AI agents.* <Citation path="CONTEXT.md" symbol="overview" /> When agents write most of the diff, the bottleneck shifts from *typing* code to *understanding* it. CodeWiki's bet is that a living, cited, prose-first wiki is the right shape for that understanding — and that the wiki only earns trust if it visibly tells you when it has gone out of date.
 
-The product thesis is narrower than "generate docs": preserve the human mental model when coding agents are writing more of the system. That language is explicit in the project context and vision docs <Citation path="CONTEXT.md" lines={[1, 74]} /> <Citation path="VISION.md" lines={[19, 113]} />.
-
-## The Shape
-
-A CodeWiki wiki is not a directory mirror. It is a page graph made from four page types: `flow`, `overview`, `module`, and `glossary` <Citation path="src/lib/wiki/schema.ts" symbol="PAGE_TYPES" />. The pages live as `.mdx` files under `.codewiki/`, which is the fixed wiki directory <Citation path="src/lib/wiki/read.ts" symbol="WIKI_DIR" />.
-
-Each page carries frontmatter validated by `FrontmatterSchema`, and every cited code location is represented by `ReferenceSchema` as a symbol, line range, or file reference <Citation path="src/lib/wiki/schema.ts" symbol="FrontmatterSchema" /> <Citation path="src/lib/wiki/schema.ts" symbol="ReferenceSchema" />. That frontmatter is the bridge between prose and source code.
-
-<Note type="info" title="The important invariant">
-A CodeWiki page is user-owned prose, but its claims are meant to stay inspectable through explicit references back to the target repo.
+<Note type="info" title="The whole product in one sentence">
+A wiki **page** is an MDX file in `.codewiki/`. Its prose is written by a coding agent, every claim is anchored to a **reference** in real source, and a view-time **drift** check re-resolves those references against the current working tree so the page can flag itself as fresh, stale, or broken.
 </Note>
 
-## What It Runs
+## The three nouns
 
-CodeWiki is a Next.js app distributed as an npm CLI. The `codewiki` binary starts the bundled server, chooses a target codebase, sets `CODEWIKI_TARGET`, and opens the browser unless that is suppressed <Citation path="bin/codewiki.mjs" />.
+Almost everything in the codebase is one of three things. They map directly to the language in <CrossLink page="CONTEXT.md" /> (the project's glossary):
 
-At runtime, the app can serve multiple codebases from one process. The current target is stored in the registry loaded by `loadRegistry`, and server-side wiki operations resolve the active target through `getTargetCwd` <Citation path="src/lib/projects/registry.ts" symbol="loadRegistry" /> <Citation path="src/lib/wiki/target.ts" symbol="getTargetCwd" />.
+- **Page** — one unit of your mental model, stored as `.codewiki/<slug>.mdx`, committed to git, owned by you. The body is mostly markdown; JSX is restricted to a small, locked set of structural components. Pages come in four types — `flow`, `overview`, `module`, `glossary` — defined as `PAGE_TYPES`. <Citation path="src/lib/wiki/schema.ts" symbol="PAGE_TYPES" />
+- **Reference** — a citation from a page to a specific piece of code, symbol-anchored when a named function/class exists, with a line-range fallback otherwise. The shape is enforced by `ReferenceSchema`. <Citation path="src/lib/wiki/schema.ts" symbol="ReferenceSchema" />
+- **Agent** — a local coding-agent CLI (`claude`, `codex`, …) that CodeWiki *spawns* to do generation. CodeWiki never calls an LLM provider itself; it delegates to whatever Agent you have on your `PATH`. <Citation path="src/lib/agents/catalog.ts" symbol="AGENTS" />
 
-## How A Page Is Read
-
-When a reader opens `/wiki/[slug]`, `WikiPage` resolves the current target repo, reads the `.codewiki` page, compiles the MDX, computes headings and drift state, then renders everything through `ReaderShell` <Citation path="src/app/(app)/wiki/[slug]/page.tsx" symbol="WikiPage" /> <Citation path="src/components/wiki/reader-shell.tsx" symbol="ReaderShell" />.
-
-The MDX path is intentionally constrained. `compilePage` renders MDX with the app's component map and validates frontmatter; `validateComponents` rejects any PascalCase JSX tag outside the locked vocabulary exported by `MDX_COMPONENTS` <Citation path="src/lib/wiki/render.tsx" symbol="compilePage" /> <Citation path="src/lib/wiki/validate.ts" symbol="validateComponents" /> <Citation path="src/components/mdx/index.ts" symbol="MDX_COMPONENTS" />.
-
-Citations are interactive rather than decorative. When the reader opens a citation, the `/api/source` route reads a project-relative file, optionally locates a symbol or line range, bounds the returned source, and sends it back to the citation modal <Citation path="src/app/api/source/route.ts" symbol="GET" />.
-
-## How Pages Are Generated
-
-CodeWiki does not call an LLM SDK directly. It knows about local coding-agent CLIs through `AGENTS`, detects available binaries with `detect`, and invokes the selected agent with `invokeAgent` by passing the prompt over stdin <Citation path="src/lib/agents/catalog.ts" symbol="AGENTS" /> <Citation path="src/lib/agents/detect.ts" symbol="detect" /> <Citation path="src/lib/agents/invoke.ts" symbol="invokeAgent" />.
-
-<Mermaid chart={`sequenceDiagram
-  participant User
-  participant Plan as Outline pipeline
-  participant Agent as Local agent CLI
-  participant Gen as Page generator
-  participant Disk as .codewiki files
-  User->>Plan: start survey and outline
-  Plan->>Agent: survey prompt
-  Agent-->>Plan: markdown survey
-  Plan->>Agent: outline prompt
-  Agent-->>Plan: proposed page graph
-  User->>Plan: approve pages
-  Plan->>Gen: run batch generation
-  Gen->>Agent: per-page MDX prompt
-  Agent-->>Gen: fenced MDX
-  Gen->>Gen: extract, validate, compile, capture hashes
-  Gen->>Disk: atomic page write
-`} />
-
-The multi-page path is `runOutlinePipeline`: survey the codebase, ask the agent for a draft page graph, then move the UI into review. After approval, `runBatch` drives bounded-concurrency calls to the per-page generator <Citation path="src/lib/wiki/outline-run.ts" symbol="runOutlinePipeline" /> <Citation path="src/lib/wiki/outline-batch.ts" symbol="runBatch" />.
-
-The single-page unit is `generatePage`. It builds the prompt, invokes the agent, extracts MDX, validates components, compiles the page, stamps drift hashes, resolves a slug, and writes the page <Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" /> <Citation path="src/lib/wiki/write.ts" symbol="resolveSlug" /> <Citation path="src/lib/wiki/write.ts" symbol="writePage" />.
-
-## Why It Can Notice Drift
-
-Freshness is a first-class part of the model. At generation time, `captureReferenceHashes` resolves cited symbols or line ranges and writes content hashes into frontmatter when possible <Citation path="src/lib/drift/capture.ts" symbol="captureReferenceHashes" />. At view time, `checkPageDrift` compares those references against the current working tree and classifies the page as fresh, stale, broken, or unknown <Citation path="src/lib/drift/check.ts" symbol="checkPageDrift" />.
-
-This is why CodeWiki's references are not just links. They are the data structure that makes regeneration and trust possible.
-
-## Current State
-
-The vision doc says the reader, generation flow, drift detection, multi-project switcher, and `npx codewiki [path]` distribution path are implemented, while sidebar-wide drift badges and first npm publish remain unfinished <Citation path="VISION.md" lines={[165, 171]} />.
-
-Useful next pages:
-
-- <CrossLink page="Page generation flow" />
-- <CrossLink page="From .mdx file to rendered wiki page" />
-- <CrossLink page="Project switching across the stack" />
-- <CrossLink page="Drift detection (today vs. planned)" />
-- <CrossLink page="Locked MDX Component Vocabulary" />
+## How the pieces fit together

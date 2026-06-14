@@ -1,107 +1,194 @@
 ---
 title: Page generation flow
 type: flow
-generated_at_sha: "b8a7736"
-generated_at: "2026-05-25T21:27:13.000Z"
+generated_at_sha: 06eb106
+generated_at: 2026-06-13T04:24:41.885Z
 generated_by:
-  agent_id: "claude"
-  version: "2.1.150 (Claude Code)"
+  agent_id: claude
+  version: 2.1.177 (Claude Code)
 references:
   - kind: symbol
-    path: src/app/api/generate/page/route.ts
-    symbol: POST
+    path: src/lib/wiki/generate-page.ts
+    symbol: generatePage
+    body_hash: f1bd6f44389a3a06
+    signature_hash: 446e67d21ca98495
   - kind: symbol
-    path: src/lib/wiki/prompts.ts
-    symbol: buildPagePrompt
+    path: src/lib/wiki/generate-page.ts
+    symbol: GenEvent
+    body_hash: ffb4dabd10d74d85
+    signature_hash: f39679949046ee05
+  - kind: symbol
+    path: src/lib/wiki/generate-page.ts
+    symbol: GenPhase
+    body_hash: deca2602d61f0c05
+    signature_hash: 29ed50c36d34f323
+  - kind: symbol
+    path: src/lib/wiki/generate-page.ts
+    symbol: CancelledError
+    body_hash: 06c14d0445d66863
+    signature_hash: 169978b4fe871046
   - kind: symbol
     path: src/lib/agents/invoke.ts
     symbol: invokeAgent
+    body_hash: 29480246ae2bc5ad
+    signature_hash: 17a9af44141aa39a
+  - kind: symbol
+    path: src/lib/agents/collect.ts
+    symbol: collectAgentOutput
+    body_hash: 0269001cc735d5d9
+    signature_hash: 544ed7e4b3305698
+  - kind: symbol
+    path: src/lib/wiki/prompts.ts
+    symbol: buildPagePrompt
+    body_hash: cc424adc348e4e58
+    signature_hash: b66e586cd4f25703
   - kind: symbol
     path: src/lib/wiki/extract.ts
     symbol: extractMdx
+    body_hash: 1b67816e29ab23f5
+    signature_hash: cf0d0ea7586befec
   - kind: symbol
     path: src/lib/wiki/validate.ts
     symbol: validateComponents
+    body_hash: 4cc252529e79e16b
+    signature_hash: 660a61ed033b6f8b
   - kind: symbol
     path: src/lib/wiki/render.tsx
     symbol: compilePage
+    body_hash: 7a84b348d7c74182
+    signature_hash: 5cf773f70158ab29
   - kind: symbol
-    path: src/lib/wiki/write.ts
-    symbol: resolveSlug
+    path: src/lib/drift/capture.ts
+    symbol: captureReferenceHashes
+    body_hash: 9dd4d738d34919d4
+    signature_hash: 2f659752488160f9
   - kind: symbol
     path: src/lib/wiki/write.ts
     symbol: writePage
+    body_hash: 4b98a581dc55231b
+    signature_hash: fa1a4f1a2531a087
   - kind: symbol
-    path: src/lib/wiki/target.ts
-    symbol: getTargetCwd
-  - kind: file
-    path: docs/adr/0007-generation-flow.md
+    path: src/lib/wiki/write.ts
+    symbol: resolveSlug
+    body_hash: 5468967e273007ae
+    signature_hash: 447a5a5c8793ba1e
+  - kind: symbol
+    path: src/lib/wiki/write.ts
+    symbol: PageExistsError
+    body_hash: f20f07e761674970
+    signature_hash: 9d53e02ecca31c2d
+  - kind: symbol
+    path: src/app/api/generate/page/route.ts
+    symbol: POST
+    body_hash: 87c9d57321258979
+    signature_hash: 33b4e7726a580bb2
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: FrontmatterSchema
+    body_hash: 55a4fc062c5846ba
+    signature_hash: 70dfa3e26592e101
 ---
 
-One CodeWiki page is built by spawning a locally-installed coding agent (`claude` or `codex`) with a single agent-neutral prompt, then extracting and validating its MDX response, then atomically writing the file into `.codewiki/`. The whole flow is one POST to `/api/generate/page` and streams progress back as Server-Sent Events.
+Generating one wiki page means spawning a local coding agent, feeding it a strict prompt, and then refusing to trust whatever it hands back until the output has survived extraction, component validation, and an MDX compile. The whole sequence lives in one reusable function, <Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" />, which is deliberately ignorant of HTTP and SSE — it reports progress through a caller-supplied `onEvent` callback so the same pipeline drives both the single-page HTTP route and the parallel outline batch runner.
 
-## Sequence
-
-<Mermaid chart="sequenceDiagram
-    participant Client
-    participant Route as POST /api/generate/page
-    participant Registry as registry+target
-    participant Agent as claude or codex
-    participant Disk as .codewiki/
-
-    Client->>Route: { agentId, topic, type? }
-    Route->>Registry: getTargetCwd()
-    Route->>Route: buildPagePrompt(...)
-    Route-->>Client: SSE phase: spawning
-    Route->>Agent: invokeAgent(agent, prompt, {cwd})
-    Agent-->>Route: stdout (streamed to client)
-    Route-->>Client: SSE phase: agent-exited
-    Route->>Route: extractMdx(stdout)
-    Route->>Route: validateComponents + compilePage
-    alt validation failed
-        Route-->>Client: validation-error
-        Route->>Agent: retry with errors appended
-        Agent-->>Route: stdout
-        Route->>Route: validate again
-    end
-    Route->>Disk: writePage(slug, source)
-    Route-->>Client: SSE done { url }" />
-
-## Step by step
-
-<StepList>
-  <Step number={1} title="Resolve the target codebase">
-    The route handler — <Citation path="src/app/api/generate/page/route.ts" symbol="POST" /> — calls <Citation path="src/lib/wiki/target.ts" symbol="getTargetCwd" /> to pick the codebase being documented. That reads the current project from the multi-project registry; the `.codewiki/` directory is rooted there.
-  </Step>
-  <Step number={2} title="Build the agent-neutral prompt">
-    <Citation path="src/lib/wiki/prompts.ts" symbol="buildPagePrompt" /> assembles the instructions, the locked component allowlist, the required frontmatter shape, and stamps in `generated_at_sha`, `generated_at`, the agent id and version. The prompt string is identical across agents per <Citation path="docs/adr/0007-generation-flow.md" />.
-  </Step>
-  <Step number={3} title="Spawn the agent">
-    <Citation path="src/lib/agents/invoke.ts" symbol="invokeAgent" /> spawns the CLI with `shell: false` and the prompt as a discrete argv element — quotes and metacharacters in the prompt can't be re-parsed by a shell. Stdout streams back to the client via SSE as it arrives.
-  </Step>
-  <Step number={4} title="Extract the MDX block">
-    <Citation path="src/lib/wiki/extract.ts" symbol="extractMdx" /> peels the agent's response down to a single MDX document. It prefers a labeled ` ```mdx ` fence, falls back to a single unlabeled fence, then to a multi-fence "largest-with-frontmatter" heuristic, then to raw output beginning with `---`.
-  </Step>
-  <Step number={5} title="Validate components and frontmatter">
-    <Citation path="src/lib/wiki/validate.ts" symbol="validateComponents" /> scans the body for PascalCase JSX tags and rejects anything outside the allowlist. <Citation path="src/lib/wiki/render.tsx" symbol="compilePage" /> then compiles the MDX and parses the frontmatter through a Zod schema — `title`, `type`, `generated_at_sha`, and a fully-typed `references` discriminated union.
-  </Step>
-  <Step number={6} title="Retry once on failure">
-    If either validation step fails, the route re-invokes the agent with the same prompt plus an appended list of the specific errors. One retry only — ADR-0007 trades determinism for cost.
-  </Step>
-  <Step number={7} title="Atomic write">
-    <Citation path="src/lib/wiki/write.ts" symbol="resolveSlug" /> picks a non-colliding kebab-case slug from the validated `title`. <Citation path="src/lib/wiki/write.ts" symbol="writePage" /> writes to `<slug>.mdx.tmp`, then renames into place — a reader that races the write either sees the previous version or the new one, never a partial file.
-  </Step>
-  <Step number={8} title="Stream done">
-    The route emits an SSE `done` event with `{ slug, path, attempts, url }`. The client navigates to the wiki page; the SSE stream closes.
-  </Step>
-</StepList>
-
-<Note type="warning" title="The retry budget is one attempt">
-  If the agent's first response and its corrected retry both fail validation, the route returns an `error` event with the preserved source so the client can surface the agent's last attempt without writing it to disk. Going to two retries doubles cost in the failure mode CodeWiki cares least about — an agent that consistently misbehaves should be diagnosed, not papered over.
+<Note type="info" title="Two entry points, one pipeline">
+The streaming HTTP route <Citation path="src/app/api/generate/page/route.ts" symbol="POST" /> (the New-page modal and reader regen) and the outline batch runner both call `generatePage`. The route adapts each `GenEvent` into an SSE `data:` frame; the batch runner pipes the same events into per-page state. Nothing about generation logic is duplicated between them.
 </Note>
 
-## Where this fits
+## The flow at a glance
 
-- The agent layer that gets spawned: <CrossLink page="Local Agent Scanner" />
-- The persistence and validation primitives used here: <CrossLink page="Wiki Layer" />
-- High-level context: <CrossLink page="What is CodeWiki?" />
+<Mermaid chart={`sequenceDiagram
+  participant C as Route / Batch
+  participant G as generatePage
+  participant A as Agent CLI
+  participant X as extractMdx
+  participant V as validate + compile
+  participant W as writePage
+  C->>G: generatePage(opts)
+  G->>A: invokeAgent → collectAgentOutput
+  A-->>G: stdout, stderr, exit code
+  G->>X: extractMdx(stdout)
+  X-->>G: MDX source or null
+  G->>V: validateComponents + compilePage
+  alt invalid (one retry)
+    G->>A: re-run, errors appended to prompt
+    A-->>V: second attempt
+  end
+  V-->>G: ok + frontmatter title
+  G->>W: captureReferenceHashes → writePage
+  W-->>G: { slug, path }
+  G-->>C: done event`} />
+
+## Walking the pipeline
+
+<StepList>
+
+<Step number={1} title="Stamp identity and announce start">
+`generatePage` resolves the git SHA via `git rev-parse --short HEAD` (falling back to `"unknown"`), the ISO timestamp, and the optional page type. If a regen-in-place `overwriteSlug` was passed, it is validated up front. It then emits a `start` event carrying the agent id, topic, type, SHA, and cwd.
+</Step>
+
+<Step number={2} title="Build the prompt and spawn the agent">
+The first prompt comes from <Citation path="src/lib/wiki/prompts.ts" symbol="buildPagePrompt" /> — an agent-neutral string that embeds the frontmatter shape, the locked component allowlist, and the SHA/timestamp to stamp. The nested `runOnce` helper emits the `spawning` phase, then <Citation path="src/lib/agents/invoke.ts" symbol="invokeAgent" /> launches the agent CLI in non-interactive mode and delivers the prompt over stdin — never argv, never a shell.
+</Step>
+
+<Step number={3} title="Collect output under caps and an abort signal">
+<Citation path="src/lib/agents/collect.ts" symbol="collectAgentOutput" /> accumulates stdout and stderr to completion, streaming each chunk back through `onChunk` (which becomes an `agent-stdout` event for live UIs). It enforces hard size caps so a looping agent cannot OOM the server, and it SIGTERMs the child if the caller's `AbortSignal` fires. On a non-zero exit the pipeline distinguishes a real failure from a cancel: exit code 143 (128 + SIGTERM) or an already-aborted signal throws `CancelledError`; anything else throws a plain failure.
+</Step>
+
+<Step number={4} title="Extract the MDX from raw stdout">
+Agents wrap their answer in a fenced block and sometimes add stray commentary despite the instruction not to. <Citation path="src/lib/wiki/extract.ts" symbol="extractMdx" /> recovers the body in priority order: a labeled mdx/markdown/md fence, then a lone unlabeled fence, then the largest fenced block that begins with a frontmatter delimiter, and finally raw output that itself starts with the delimiter. If none match it returns `null`, which the caller treats as a validation failure.
+</Step>
+
+<Step number={5} title="Validate components, then compile">
+Validation is two gates. <Citation path="src/lib/wiki/validate.ts" symbol="validateComponents" /> strips frontmatter, fenced blocks, and inline code, then regex-scans for PascalCase JSX tags and rejects any outside the allowlist. If that passes, <Citation path="src/lib/wiki/render.tsx" symbol="compilePage" /> actually compiles the MDX and parses the frontmatter against <Citation path="src/lib/wiki/schema.ts" symbol="FrontmatterSchema" />; a malformed tag or bad frontmatter throws here and is captured as an error string. Both gates feed the same `validating` phase.
+</Step>
+
+<Step number={6} title="Capture drift hashes and write atomically">
+On success the pipeline emits the `writing` phase, then <Citation path="src/lib/drift/capture.ts" symbol="captureReferenceHashes" /> stamps body and signature hashes onto every resolvable reference (best-effort — a miss degrades to the git fallback at view time). Finally <Citation path="src/lib/wiki/write.ts" symbol="writePage" /> publishes the page via a staging file and atomic claim, and a `done` event carries the slug, path, and `/wiki/<slug>` URL.
+</Step>
+
+</StepList>
+
+## The one-retry contract
+
+Validation failure is not fatal on the first attempt. Per ADR-0007 the pipeline grants exactly one retry: it emits a `validation-error` event, appends the failure messages to the original prompt, and re-runs the agent so it can self-correct. This very page is an example — the error you are reading was produced by that loop. After the second attempt the verdict is final.
+
+<CodeEmbed path="src/lib/wiki/generate-page.ts" symbol="generatePage">{`if (!valid.ok) {
+  emit({ kind: "validation-error", attempt, errors: valid.errors });
+  attempt = 2;
+  // re-run runOnce with the same prompt + the errors appended,
+  // then validate the second attempt. No third attempt.
+}`}</CodeEmbed>
+
+If the retry also fails, `generatePage` emits an `error` event with `phase: "validation"` and a `preserved_source` field carrying the rejected MDX, so a human can inspect what the agent produced rather than losing it.
+
+See <CrossLink page="Post-Generation Validation Pipeline" /> for the full validation-gate design and the reasoning behind regex-based component scanning.
+
+## Slug resolution and concurrency
+
+Writing splits on whether this is a fresh page or a regen:
+
+- **Regen-in-place** (`overwriteSlug` set) skips slug resolution and overwrites unconditionally via an atomic rename. This is the path the reader's regenerate button takes — see <CrossLink page="Per-page regeneration flow" />.
+- **New page** runs <Citation path="src/lib/wiki/write.ts" symbol="resolveSlug" /> to pick a non-colliding slug, then `writePage` without overwrite. Because the batch runner generates several pages at once, `resolveSlug` → `writePage` is check-then-act: a concurrent run can claim the slug in between. `writePage` makes its claim atomic via a hardlink, so the loser receives a <Citation path="src/lib/wiki/write.ts" symbol="PageExistsError" /> and the loop simply re-resolves and retries (up to five times).
+
+<Note type="tip" title="Why a hardlink?">
+The publish step hardlinks a unique per-write temp file to the final path. On an existing target the link fails with `EEXIST`, which becomes a `PageExistsError` — that is how two concurrent writers to the same slug are prevented from silently clobbering each other. Filesystems without hardlink support fall back to a best-effort check-then-rename.
+</Note>
+
+## Progress vocabulary
+
+Everything the caller observes arrives as a `GenEvent`. The phase machine is the `GenPhase` union; the full event set is broader:
+
+| `GenEvent` kind | Meaning |
+| --- | --- |
+| `start` | Run accepted; identity and topic stamped |
+| `phase` | Phase transition (`spawning` → `agent-exited` → `extracting` → `validating` → `writing`) |
+| `agent-stdout` / `agent-stderr` | Live agent output chunks |
+| `validation-error` | First attempt rejected; retry incoming |
+| `cancelled` | Aborted via `CancelledError` |
+| `done` | Page written; slug, path, URL, attempt count |
+| `error` | Terminal failure with phase, message, and any `preserved_source` |
+
+Both the typed event union <Citation path="src/lib/wiki/generate-page.ts" symbol="GenEvent" /> and the phase enum <Citation path="src/lib/wiki/generate-page.ts" symbol="GenPhase" /> are exported so callers stay in lockstep with the orchestrator. Cancellation flows through <Citation path="src/lib/wiki/generate-page.ts" symbol="CancelledError" />, which the route maps to a calm "Cancelled" state instead of a scary error.
+
+For how the agent binary is located and spawned in the first place, see <CrossLink page="Finding and running local agent CLIs" />. For what happens to the reference hashes captured in step 6, see <CrossLink page="Drift detection (today vs. planned)" />.

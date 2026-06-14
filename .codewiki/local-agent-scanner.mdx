@@ -1,90 +1,133 @@
 ---
 title: Local Agent Scanner
 type: module
-generated_at_sha: "b8a7736"
-generated_at: "2026-05-25T21:06:54.235Z"
+generated_at_sha: 06eb106
+generated_at: 2026-06-13T04:34:43.360Z
 generated_by:
-  agent_id: "claude"
-  version: "2.1.150 (Claude Code)"
+  agent_id: claude
+  version: 2.1.177 (Claude Code)
 references:
   - kind: file
     path: src/lib/agents/index.ts
   - kind: symbol
     path: src/lib/agents/index.ts
     symbol: detectAgents
+    body_hash: 08a82c3a3d813af6
+    signature_hash: 11d36a16e89bcf50
   - kind: symbol
     path: src/lib/agents/index.ts
     symbol: rescan
+    body_hash: 049bdf02899f34c0
+    signature_hash: ee96e58730278079
   - kind: symbol
     path: src/lib/agents/catalog.ts
     symbol: AGENTS
+    body_hash: c34b47170b32d19a
+    signature_hash: edbc6bdb8ba40797
   - kind: symbol
     path: src/lib/agents/catalog.ts
     symbol: Agent
+    body_hash: e34783f7e56f67c5
+    signature_hash: f4f17173514edb34
   - kind: symbol
     path: src/lib/agents/detect.ts
     symbol: detect
-  - kind: symbol
-    path: src/lib/agents/detect.ts
-    symbol: findOnPath
-  - kind: symbol
-    path: src/lib/agents/detect.ts
-    symbol: probeVersion
+    body_hash: 634127beaf30874f
+    signature_hash: 70f132e2e1ac0f96
   - kind: symbol
     path: src/lib/agents/detect.ts
     symbol: AgentStatus
+    body_hash: 3e5293bc841829e5
+    signature_hash: 0cdb2720a54a181d
+  - kind: symbol
+    path: src/lib/agents/detect.ts
+    symbol: spawnSpecFor
+    body_hash: 543664e61dfeaefc
+    signature_hash: 17d2c8a7b6851d1a
   - kind: symbol
     path: src/lib/agents/invoke.ts
     symbol: invokeAgent
-  - kind: lines
-    path: src/lib/agents/detect.ts
-    lines: [27, 33]
+    body_hash: 29480246ae2bc5ad
+    signature_hash: 17a9af44141aa39a
+  - kind: symbol
+    path: src/lib/agents/invoke.ts
+    symbol: AgentProcess
+    body_hash: b67c05a2d57b013a
+    signature_hash: d5c6160b42b47039
+  - kind: symbol
+    path: src/lib/agents/collect.ts
+    symbol: collectAgentOutput
+    body_hash: 0269001cc735d5d9
+    signature_hash: 544ed7e4b3305698
+  - kind: symbol
+    path: src/lib/agents/collect.ts
+    symbol: AgentOutputLimitError
+    body_hash: 7d0d09f471725e0e
+    signature_hash: 265e877777074b57
 ---
 
-`src/lib/agents/` is the framework-agnostic primitive layer that finds locally-installed coding-agent CLIs on the host machine and spawns them in one-shot mode. Importing the module has no side effects — no scans, no spawns, no env mutation.
+The **Local Agent Scanner** (`src/lib/agents/`) is the module that lets CodeWiki find and drive the coding-agent CLIs — `claude`, `codex` — a user already has installed and authenticated on their `PATH`. CodeWiki never talks to an LLM provider directly; this module is the entire bridge between the app and those local binaries. It discovers them, probes their versions, spawns the chosen one in a target codebase, and drains its output under hard size caps.
+
+The public surface is <Citation path="src/lib/agents/index.ts" symbol="detectAgents" />'s home file, `index.ts`. It is framework-agnostic and **side-effect-free on import** — no scans, no spawns, no env mutation happen until you call something.
+
+<Note type="info" title="This is the module map; the flow lives elsewhere">
+This page lists what the module exports and how the files fit together. For the end-to-end narrative — the `PATH` walk, the shell decision, the EPIPE handling, the Windows `PATHEXT` bug — read <CrossLink page="Finding and running local agent CLIs" />.
+</Note>
+
+## Files
+
+| File | Responsibility |
+| --- | --- |
+| `catalog.ts` | The hard-coded list of known agents. Adding a CLI is one object literal. |
+| `detect.ts` | Walks `PATH`, confirms executability, probes versions, decides shell routing. |
+| `invoke.ts` | Spawns the chosen agent with the prompt on stdin. |
+| `collect.ts` | Accumulates a spawned agent's stdio to completion under size caps. |
+| `index.ts` | The public surface — re-exports the above and adds memoized scanning. |
+
+<Mermaid chart={`flowchart TD
+  index["index.ts · public surface"]
+  catalog["catalog.ts · AGENTS"]
+  detect["detect.ts · detect / spawnSpecFor"]
+  invoke["invoke.ts · invokeAgent"]
+  collect["collect.ts · collectAgentOutput"]
+  index --> catalog
+  index --> detect
+  index --> invoke
+  index --> collect
+  detect --> catalog
+  invoke --> detect`} />
 
 ## Exports
 
-The public surface lives in <Citation path="src/lib/agents/index.ts" />:
+### Detection
 
-- <Citation path="src/lib/agents/catalog.ts" symbol="AGENTS" /> — the static catalog of known agents
-- <Citation path="src/lib/agents/catalog.ts" symbol="Agent" /> — the catalog entry shape
-- <Citation path="src/lib/agents/detect.ts" symbol="AgentStatus" /> — per-agent detection result
-- <Citation path="src/lib/agents/index.ts" symbol="detectAgents" /> — memoized scan of PATH
-- <Citation path="src/lib/agents/index.ts" symbol="rescan" /> — invalidate the cache and re-detect
-- <Citation path="src/lib/agents/invoke.ts" symbol="invokeAgent" /> — spawn an agent with a prompt
+- <Citation path="src/lib/agents/detect.ts" symbol="detect" /> — scans every catalog entry once and returns an `AgentStatus[]`. No caching of its own.
+- <Citation path="src/lib/agents/index.ts" symbol="detectAgents" /> — lazy + **memoized** wrapper around `detect`; scans on first call, returns the cache after. Safe to call repeatedly.
+- <Citation path="src/lib/agents/index.ts" symbol="rescan" /> — invalidates the cache and re-detects. Backs the UI "Rescan" action, since users install CLIs *after* the app starts.
+- <Citation path="src/lib/agents/detect.ts" symbol="spawnSpecFor" /> — decides whether a binary must route through `cmd.exe` (npm `.cmd`/`.bat` shims) or spawn directly. Shared by both the version probe and the real invocation, so the shell rule lives in exactly one place.
 
-## The AGENTS catalog
+### Invocation
 
-<Citation path="src/lib/agents/catalog.ts" symbol="AGENTS" /> is a single object-literal array. Adding an agent is a one-file change — no other code needs to learn about it.
+- <Citation path="src/lib/agents/invoke.ts" symbol="invokeAgent" /> — spawns the agent in non-interactive mode, writes the prompt to stdin, closes it, and returns the live process. Throws if the agent is unavailable. The prompt **never** touches argv or a shell.
 
-Each entry binds an `id`/`name` to a `binary` to probe on PATH, a `versionArgs` tail for the version probe, and a `buildArgs(prompt)` function that returns the argv tail for a non-interactive run. `buildArgs` is a function (not a template string) so the prompt always lands as a discrete argv element — callers never have to escape quotes or shell metacharacters.
+### Output collection
 
-Current entries: `claude` (invoked as `claude -p <prompt>`) and `codex` (invoked as `codex exec <prompt>`).
+- <Citation path="src/lib/agents/collect.ts" symbol="collectAgentOutput" /> — drains stdout/stderr to completion, honoring an `AbortSignal` and an `onChunk` streaming callback, with hard caps so a runaway agent cannot OOM the server.
+- <Citation path="src/lib/agents/collect.ts" symbol="AgentOutputLimitError" /> — thrown when stdout exceeds the cap; lets callers tell a stuck agent apart from a real failure.
 
-## detect() walks PATH
+### Catalog & types
 
-<Citation path="src/lib/agents/detect.ts" symbol="detect" /> maps each catalog entry to an `AgentStatus` by:
+- <Citation path="src/lib/agents/catalog.ts" symbol="AGENTS" /> — the readonly array of known agents (currently Claude Code and Codex).
+- `Agent` (<Citation path="src/lib/agents/catalog.ts" symbol="Agent" />) — one catalog entry: `id`, `name`, `binary`, `versionArgs`, `invokeArgs`.
+- `AgentStatus` (<Citation path="src/lib/agents/detect.ts" symbol="AgentStatus" />) — the scan result per entry: `available`, resolved `path`, `version`, plus the cached `invokeArgs`.
+- `AgentProcess` (<Citation path="src/lib/agents/invoke.ts" symbol="AgentProcess" />) — a `ChildProcessByStdio` handle with piped stdio; stdin is already written and closed.
 
-<StepList>
-  <Step number={1} title="Split PATH">
-    Read `process.env.PATH` and split on the platform delimiter (`:` on POSIX, `;` on Windows). Empty entries are filtered out.
-  </Step>
-  <Step number={2} title="Collect extensions">
-    On Windows, expand `PATHEXT` (defaulting to `.COM;.EXE;.BAT;.CMD`) and prepend an empty string so binaries that already carry their extension still match. On POSIX, the extension list is just `[""]`. See <Citation path="src/lib/agents/detect.ts" symbol="findOnPath" />.
-  </Step>
-  <Step number={3} title="Resolve to an executable file">
-    For every `dir × ext` pair, build `join(dir, binary + ext)` and check it with `statSync` + `accessSync(X_OK)`. Windows skips the executable-bit check and trusts the extension. First hit wins.
-  </Step>
-  <Step number={4} title="Probe version (best-effort)">
-    If a path was found, <Citation path="src/lib/agents/detect.ts" symbol="probeVersion" /> runs `spawnSync(path, versionArgs, { shell: false, timeout: 3000 })` and takes the first non-empty line of combined stdout/stderr. A timeout, non-zero exit, or spawn error returns `null` — the agent is still reported as `available: true` as long as the binary exists.
-  </Step>
-</StepList>
+## Data model
 
-<Note type="info" title="Caching">
-  `detectAgents()` memoizes the result in a module-scoped `cache`. Users install CLIs after the app starts, so a UI affordance or periodic refresh should call `rescan()` to invalidate.
-</Note>
+A scan turns the static `Agent` catalog into a list of `AgentStatus` records — the difference being that `Agent` describes *what to look for* and `AgentStatus` records *what was found*. An `AgentStatus` stays `available: true` as long as the binary resolves on `PATH`, even when the version probe times out (`version: null`); a failed probe never disqualifies an agent. Callers downstream pass only an agent `id` over HTTP — the `invokeArgs` are stripped before serialization, so clients never construct a spawn themselves.
 
-## invokeAgent spawns the CLI
+## Where it's used
 
-<Citation path="src/lib/agents/invoke.ts" symbol="invokeAgent" /> takes an `AgentStatus`, a prompt, and optional `cwd`, and returns a `ChildProcess` with `stdin` closed and `stdout`/`stderr` piped. The caller wires its own listeners.
+This module is consumed by the HTTP routes and the page-generation pipeline rather than the UI directly. The `/api/agents` route surfaces `detectAgents()` / `rescan()`; `/api/generate/page` re-resolves an agent `id` and hands the `AgentStatus` to the generator, which spawns via `invokeAgent` and drains via `collectAgentOutput`. Those steps — prompt building, MDX extraction, the one validation retry, the atomic write — are traced in <CrossLink page="Generating a wiki page end to end" />.
+
+The decision to depend on local CLIs at all, rather than an SDK, is recorded in <CrossLink page="Generation is delegated to user-installed coding-agent CLIs (ADR-0006)" />.

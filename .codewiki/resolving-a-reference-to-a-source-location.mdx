@@ -1,0 +1,292 @@
+---
+title: Resolving a reference to a source location
+type: flow
+generated_at_sha: 06eb106
+generated_at: 2026-06-13T09:54:01.400Z
+generated_by:
+  agent_id: claude
+  version: 2.1.177 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: ReferenceSchema
+    body_hash: 285ffd753433afa4
+    signature_hash: 4f69662fee1b3ffb
+  - kind: symbol
+    path: src/lib/drift/treesitter.ts
+    symbol: resolveSymbol
+    body_hash: 47a1ad692279e419
+    signature_hash: e953b3f34bf5a525
+  - kind: symbol
+    path: src/lib/drift/treesitter.ts
+    symbol: langForPath
+    body_hash: dd7c09ad004e619c
+    signature_hash: d34733ade9371c35
+  - kind: symbol
+    path: src/lib/drift/treesitter.ts
+    symbol: loadLanguage
+    body_hash: 2a478c08df509561
+    signature_hash: 51ebdc121d8fb3b8
+  - kind: symbol
+    path: src/lib/drift/treesitter.ts
+    symbol: declarationName
+    body_hash: e04d2f157db0345e
+    signature_hash: bbae3c48f386bc59
+  - kind: symbol
+    path: src/lib/drift/treesitter.ts
+    symbol: hashTarget
+    body_hash: 60381834d85338bc
+    signature_hash: 753e1c9b72689eac
+  - kind: symbol
+    path: src/lib/drift/treesitter.ts
+    symbol: signatureOf
+    body_hash: f5606f4e4dd34b50
+    signature_hash: d77a31d69b16970b
+  - kind: symbol
+    path: src/lib/drift/treesitter.ts
+    symbol: GRAMMAR_WASM
+    body_hash: c46cdd6321d20a33
+    signature_hash: b070ddd3c15ddda4
+  - kind: symbol
+    path: src/lib/drift/treesitter.ts
+    symbol: DECLARATION_TYPES
+    body_hash: 636260d21a55f9c5
+    signature_hash: 6010652a047eef6d
+  - kind: symbol
+    path: src/lib/drift/treesitter.ts
+    symbol: LangId
+    body_hash: b3058ed70d1aadb4
+    signature_hash: 0d371b6a8dfe5f71
+  - kind: symbol
+    path: src/lib/drift/treesitter.ts
+    symbol: ResolvedSymbol
+    body_hash: be538ce54d7730d4
+    signature_hash: bdb95eaaa9261d6d
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: checkReference
+    body_hash: 500e69147e046e63
+    signature_hash: 03c3538e53ac9f62
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: checkPageDrift
+    body_hash: fb3ab58f0c1e9c6b
+    signature_hash: bf55c5e1e8cecea6
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: changedFilesSince
+    body_hash: 64833573bf585ba5
+    signature_hash: 679e410e7db78946
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: checkAllPagesDetailed
+    body_hash: 2fc731ad8e775d09
+    signature_hash: d8db93827de88cbb
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: RefStatus
+    body_hash: 31887cbd28d5064d
+    signature_hash: 8021490f8b311695
+  - kind: symbol
+    path: src/lib/drift/read-source.ts
+    symbol: sliceLines
+    body_hash: aec0acaa69777046
+    signature_hash: 4fcfaf120ed14610
+  - kind: symbol
+    path: src/lib/drift/read-source.ts
+    symbol: readProjectFile
+    body_hash: f42ef66866503698
+    signature_hash: 87792ab8194fe638
+  - kind: symbol
+    path: src/lib/drift/capture.ts
+    symbol: captureReferenceHashes
+    body_hash: 9dd4d738d34919d4
+    signature_hash: 2f659752488160f9
+  - kind: file
+    path: docs/adr/0001-symbol-anchored-references.md
+  - kind: file
+    path: docs/adr/0002-drift-detection-per-symbol-hash.md
+---
+
+A page's frontmatter never stores a line number it expects to find code at. It stores a *reference* — a discriminated union of `symbol`, `lines`, or `file` — and the concrete source location is recomputed every time the page is viewed. For a `symbol` reference, that means re-parsing the cited file with tree-sitter and walking the syntax tree for a declaration whose name matches, yielding a fresh 1-based line range against today's source. This is the resolution half of drift detection (the capture half stamps content hashes at generation time); the result is one of four states — `fresh`, `stale`, `broken`, or `unknown` — and a careful set of fallbacks ensures that "I can't tell" never gets confused with "this is gone." See <CrossLink page="Drift detection (today vs. planned)" /> for the surrounding system, and contrast with the regex-based view-time locator in <CrossLink page="Citation Peek Flow" />.
+
+## Why symbols, not line ranges
+
+The naïve anchor is `file:start-end`. It is also useless for a living codebase: a line range shifts the moment anything is inserted above it — an import, a comment, a formatter run — so every cited block downstream of an edit reports as changed even though its own bytes are untouched. That is constant false-positive drift, and an untrusted freshness banner is no signal at all.
+
+So a reference anchors to a **name** that survives motion. A symbol declared at line 40 today and pushed to line 80 by edits above it is still the same symbol; tree-sitter relocates it by name and the freshness check compares only its own content. Line ranges and whole-file references survive as *fallbacks* — used when there is genuinely no enclosing symbol to name (config blocks, top-level constants, prose). The cost, per <CrossLink page="Drift detection (today vs. planned)" />, is a tree-sitter grammar per supported language; the rationale lives in ADR-0001.
+
+<Note type="info" title="Two anchoring rationales, one decision">
+ADR-0001 fixes the anchor (symbols over line ranges); ADR-0002 fixes the comparison (per-symbol content hashes over git-hunk diffing). Resolution sits between them: it turns a stored name into a location *and* the current bytes, so the hash check has something to compare.
+</Note>
+
+## The reference schema
+
+References are a Zod discriminated union keyed on `kind`. The static shape itself encodes the fallback ladder — `symbol` is preferred, `lines` is the fallback when no symbol encloses the span, `file` is the coarsest anchor.
+
+<Citation path="src/lib/wiki/schema.ts" symbol="ReferenceSchema" />
+
+<Tabs>
+<Tab id="symbol" label="kind: symbol">
+A named function/class/type in a file. Carries `body_hash` and `signature_hash` (both optional — present only after generation-time capture ran). This is the only kind that goes through tree-sitter resolution. The split hashes let the check distinguish a body-only change (signature intact → still `stale`, but a softer signal) from a signature change.
+</Tab>
+<Tab id="lines" label="kind: lines">
+A 1-based inclusive `[start, end]` tuple and an optional `body_hash`. The fallback when no enclosing symbol exists. Resolution is a pure string slice — no parser involved — so it works for any file type, including `.prisma` or `.toml`.
+</Tab>
+<Tab id="file" label="kind: file">
+A path and nothing else. The coarsest anchor, used mostly by Module pages and prose links to docs. It has no captured hash, so its freshness can only ever be answered at the granularity git provides.
+</Tab>
+</Tabs>
+
+## View-time resolution, end to end
+
+Resolution runs per page at view time and on demand from the "check all" sweep. `checkPageDrift` classifies every reference and rolls the page up to its worst state; `checkReference` is where a single reference becomes a state.
+
+<Mermaid chart={`flowchart TD
+  A["checkReference(ref)"] --> B{readProjectFile}
+  B -->|unsafe-path / missing| BR["broken"]
+  B -->|ok| C{"git: file changed since generated_at_sha?"}
+  C -->|unchanged| FR["fresh — resolution skipped"]
+  C -->|changed or no baseline| D{ref.kind}
+  D -->|file| E{changed?}
+  E -->|yes| ST1["stale"]
+  E -->|no baseline| UK1["unknown"]
+  D -->|lines| F{"sliceLines in range?"}
+  F -->|out of range| BR2["broken"]
+  F -->|"hash present"| G{hash match?}
+  G -->|match| FR2["fresh"]
+  G -->|differ| ST2["stale"]
+  D -->|symbol| H{langForPath}
+  H -->|no grammar| UK2["unknown / stale"]
+  H -->|grammar| I{resolveSymbol}
+  I -->|throws| UK3["unknown"]
+  I -->|null| BR3["broken"]
+  I -->|"ResolvedSymbol + hash"| J{hash match?}
+  J -->|match| FR3["fresh"]
+  J -->|differ| ST3["stale"]
+`} />
+
+### The git short-circuit comes first
+
+Before any parsing, `checkReference` asks git whether the file changed at all since the page's `generated_at_sha`. `changedFilesSince` diffs the recorded sha against the **working tree** — so staged, unstaged, and committed edits all count — and returns a `Set<string>` of changed paths, or `null` when there is no usable baseline (not a repo, or the sha doesn't exist here).
+
+<Citation path="src/lib/drift/check.ts" symbol="changedFilesSince" />
+
+If the file is provably unchanged, the reference is `fresh` and tree-sitter is never invoked. Git is an optimization and a fallback here, never the source of truth — exactly the stance of ADR-0002.
+
+<Citation path="src/lib/drift/check.ts" symbol="checkReference" />
+
+### Containment before reading
+
+Every read goes through `readProjectFile`, which rejects absolute paths and NUL bytes outright and, after `resolve(cwd, normalize(path))`, requires the result to stay inside the target root. A path that escapes resolves to `broken` ("Path escapes the project root"), and a missing file to `broken` ("File no longer exists") — both honest, neither an exception.
+
+<Citation path="src/lib/drift/read-source.ts" symbol="readProjectFile" />
+
+## treesitter.ts — name to location
+
+For a `symbol` reference whose file changed (or has no git baseline), `resolveSymbol` does the real work: load the right grammar, parse the source, walk for a matching declaration, and report where it landed.
+
+<Mermaid chart={`sequenceDiagram
+  participant Chk as checkReference
+  participant TS as resolveSymbol
+  participant RT as Parser.init (WASM runtime)
+  participant G as Language.load (grammar)
+  participant Tree as syntax tree
+  Chk->>TS: resolveSymbol(source, lang, symbol)
+  TS->>RT: init WASM runtime (once, cached)
+  TS->>G: load grammar for LangId (cached)
+  TS->>Tree: parser.parse(source)
+  TS->>Tree: walk named children, skip strings/comments
+  Tree-->>TS: first declaration whose name field matches
+  TS->>TS: hashTarget + signatureOf
+  TS-->>Chk: ResolvedSymbol{ startLine, endLine, text, signature }
+`} />
+
+### Per-language grammar loading
+
+`langForPath` maps a file extension to a `LangId` — one of TypeScript, TSX, JavaScript, Python, Go, Rust, or Java — or `null` for anything unsupported.
+
+<Citation path="src/lib/drift/treesitter.ts" symbol="langForPath" />
+
+Each `LangId` points at a `.wasm` grammar binary shipped in CodeWiki's *own* `node_modules`, resolved from the app's `process.cwd()` and never from the codebase being documented.
+
+<Citation path="src/lib/drift/treesitter.ts" symbol="GRAMMAR_WASM" />
+
+`loadLanguage` initializes the `web-tree-sitter` WASM runtime exactly once and memoizes each `Language` in a per-`LangId` cache, so a sweep over hundreds of references pays the load cost a handful of times. A single `Parser` instance is reused, re-pointed at the right language per call. The module runs only under the Node runtime — the runtime and grammars are read off disk, and `web-tree-sitter` is listed in `serverExternalPackages` so the bundler leaves its dynamic `fs` access alone.
+
+<Citation path="src/lib/drift/treesitter.ts" symbol="loadLanguage" />
+
+### Locating the symbol by name
+
+`resolveSymbol` parses the source and walks named children depth-first, returning the **first** declaration in document order whose `name` field equals the wanted symbol. Dotted names like `Class.method` match on the final segment. String and comment subtrees are skipped so a name mentioned in a docstring can't masquerade as a declaration.
+
+<Citation path="src/lib/drift/treesitter.ts" symbol="resolveSymbol" />
+
+What counts as a citable declaration is a single language-agnostic set. Tree-sitter's TypeScript grammar is a superset of JavaScript, so one entry covers TS/TSX/JS/JSX; the Python, Go, Rust, and Java node types simply never appear in trees from the other languages. The `name`-field convention is shared across grammars, which is what lets one walk serve seven languages.
+
+<Citation path="src/lib/drift/treesitter.ts" symbol="declarationName" />
+
+Two helpers shape the result. `hashTarget` lifts a bare declarator up to its enclosing statement — so a `const x = …` hashes the whole `export const x = …`, not just the inner `x = …` — and `signatureOf` extracts the declaration head (everything before the body) so a body-only edit can be told apart from a signature change.
+
+<Tabs>
+<Tab id="hashtarget" label="hashTarget">
+<Citation path="src/lib/drift/treesitter.ts" symbol="hashTarget" />
+
+Walks up from a `variable_declarator`, Go `*_spec`, or Python `assignment` to the statement that owns it, then up once more through an `export_statement`. This is the node whose text becomes `body_hash`.
+</Tab>
+<Tab id="signatureof" label="signatureOf">
+<Citation path="src/lib/drift/treesitter.ts" symbol="signatureOf" />
+
+Slices the text up to the `body` field for function-like nodes, or falls back to the first line. This is what `signature_hash` is computed over.
+</Tab>
+</Tabs>
+
+A successful resolution returns a `ResolvedSymbol`: the concrete 1-based line range in *today's* source, the full declaration text, and the signature. That line range is the "concrete source location" the whole flow exists to produce.
+
+<Citation path="src/lib/drift/treesitter.ts" symbol="ResolvedSymbol" />
+
+## The fallback order, kind by kind
+
+Within `checkReference`, each kind has its own resolution path, and the kinds form a descending ladder of precision.
+
+<StepList>
+<Step number={1} title="symbol — tree-sitter resolution">
+If the language is supported, parse and locate. A match plus a captured `body_hash` yields `fresh` (bytes identical) or `stale` (changed — softened to "signature intact" when only the body moved). A match with no captured hash falls back to git: `stale` if the file changed, else `unknown`. No match at all means the symbol genuinely resolved away — `broken`.
+</Step>
+<Step number={2} title="lines — string slice">
+`sliceLines` cuts the 1-based inclusive range out of the file. Out of range → `broken`. With a `body_hash`, compare slices → `fresh` / `stale`. Without one, fall back to git → `stale` if changed, else `unknown`. No grammar is touched, so any file type works.
+
+<Citation path="src/lib/drift/read-source.ts" symbol="sliceLines" />
+</Step>
+<Step number={3} title="file — git only">
+No symbol, no hash, nothing to slice. The only signal available is whether git saw the file change: `stale` if so, otherwise `unknown`.
+</Step>
+</StepList>
+
+The hashes that steps 1 and 2 compare against are written at generation time by `captureReferenceHashes` — best-effort, so a reference that doesn't resolve at capture is simply left hashless and the view-time check reports it honestly rather than the generation failing.
+
+<Citation path="src/lib/drift/capture.ts" symbol="captureReferenceHashes" />
+
+## Graceful degradation: Unknown, not failure
+
+The cardinal rule is that the sweep must never crash, and "I can't tell" must never be reported as "this is gone." `unknown` sits between `fresh` and `stale` in severity, so it never inflates a page's state — it just declines to make a claim.
+
+There are three layers where resolution declines rather than fails:
+
+- **Missing grammar.** `langForPath` returns `null` for an unsupported extension. The symbol reference can't be checked at symbol level, so it degrades to a git-level answer — `stale` if the file changed, `unknown` if there is no baseline.
+- **Unparseable file or runtime failure.** Any throw from inside `resolveSymbol` — a grammar binary that won't load, a WASM runtime init failure, a tree that won't build — is caught by `checkReference` and turned into `unknown` ("Symbol resolution failed unexpectedly"), never a thrown error.
+- **Unreadable page.** In the "check all" sweep, a page whose frontmatter can't even be parsed is recorded as `unknown` with no references, inside a `try/catch`, so one malformed page can't fail the lot.
+
+<Citation path="src/lib/drift/checkAllPagesDetailed" symbol="checkAllPagesDetailed" path="src/lib/drift/check.ts" />
+
+<Note type="warning" title="Unknown is not Broken">
+A file that *parses cleanly* but no longer contains the cited symbol is `broken` — an honest "this declaration is gone." Degradation to `unknown` is reserved for the cases where the system genuinely could not look: no grammar, a parse/load that threw, or no captured hash and no git baseline. Conflating the two would either cry wolf or hide real rot.
+</Note>
+
+The four-state vocabulary is the contract the whole flow upholds:
+
+<Citation path="src/lib/drift/check.ts" symbol="RefStatus" />
+
+And the page rollup simply takes the worst reference state across the page, so a single `broken` reference surfaces immediately while a lone `unknown` stays quietly out of the way.
+
+<Citation path="src/lib/drift/check.ts" symbol="checkPageDrift" />

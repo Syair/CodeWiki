@@ -1,0 +1,135 @@
+---
+title: Monday catch-up delta engine
+type: flow
+generated_at_sha: 06eb106
+generated_at: 2026-06-13T09:51:51.099Z
+generated_by:
+  agent_id: claude
+  version: 2.1.177 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/catchup/compute.ts
+    symbol: computeCatchup
+    body_hash: e7aaed8a7d4d4c02
+    signature_hash: 23670ff8ce255bef
+  - kind: symbol
+    path: src/lib/catchup/compute.ts
+    symbol: changedFilesSince
+    body_hash: 96b7bc2bcf5b2ba1
+    signature_hash: a351b459fd8085c1
+  - kind: symbol
+    path: src/lib/catchup/compute.ts
+    symbol: groupBlindSpots
+    body_hash: f9a9b9d4e670566e
+    signature_hash: cedbb6fcf55cfd38
+  - kind: symbol
+    path: src/lib/catchup/compute.ts
+    symbol: commitCountSince
+    body_hash: 6c794f05b877dea7
+    signature_hash: f1a6ab2fdd721bc7
+  - kind: symbol
+    path: src/lib/catchup/compute.ts
+    symbol: modalGeneratedSha
+    body_hash: 919117f846854677
+    signature_hash: df69e3a5b5427faa
+  - kind: symbol
+    path: src/lib/catchup/compute.ts
+    symbol: CatchupReport
+    body_hash: fb73e01aa610ea93
+    signature_hash: 6bdd962af705a9ca
+  - kind: symbol
+    path: src/lib/catchup/compute.ts
+    symbol: AffectedPage
+    body_hash: b9792c5c2a7b39c9
+    signature_hash: 595c949fbe623ea2
+  - kind: symbol
+    path: src/lib/catchup/compute.ts
+    symbol: BlindSpot
+    body_hash: 61295a478eb3ade7
+    signature_hash: af88169f09665464
+  - kind: lines
+    path: src/lib/catchup/compute.ts
+    lines:
+      - 28
+      - 42
+    body_hash: b11ff1b4d762edfc
+  - kind: lines
+    path: src/lib/catchup/compute.ts
+    lines:
+      - 78
+      - 78
+    body_hash: a7cc13a22d4e872d
+  - kind: symbol
+    path: src/lib/catchup/load.ts
+    symbol: loadCatchup
+    body_hash: 47506ebb29842c44
+    signature_hash: d31169f61c706030
+  - kind: symbol
+    path: src/lib/catchup/load.ts
+    symbol: LoadedCatchup
+    body_hash: 2f7b98bf804b2658
+    signature_hash: 109ac97c0fe9d7bd
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: markReviewed
+    body_hash: b056bb8bef6eba58
+    signature_hash: cb346aac62c57ac7
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: getCurrentProject
+    body_hash: 4e497aa967cd044b
+    signature_hash: 715a34334569e02a
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: Project
+    body_hash: 495ba62327ad3c2d
+    signature_hash: 1913320916b73f0a
+  - kind: lines
+    path: src/lib/projects/registry.ts
+    lines:
+      - 39
+      - 40
+    body_hash: 976f9dc790cb6bd6
+  - kind: symbol
+    path: src/app/api/catchup/route.ts
+    symbol: GET
+    body_hash: 208bb9c4e8f11f7a
+    signature_hash: d374f5b7656e2eac
+  - kind: symbol
+    path: src/app/api/catchup/route.ts
+    symbol: POST
+    body_hash: e64967fe6d98daac
+    signature_hash: 33b4e7726a580bb2
+  - kind: symbol
+    path: src/components/wiki/catchup-view.tsx
+    symbol: CatchupView
+    body_hash: 00cd510a595c80bd
+    signature_hash: 6177b3e8e0023343
+  - kind: symbol
+    path: src/app/(app)/wiki/catchup/page.tsx
+    symbol: CatchupPage
+    body_hash: 294317a6d30b63e1
+    signature_hash: e94778aafbc23264
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: checkPageDrift
+    body_hash: fb3ab58f0c1e9c6b
+    signature_hash: bf55c5e1e8cecea6
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: RefStatus
+    body_hash: 31887cbd28d5064d
+    signature_hash: 8021490f8b311695
+  - kind: file
+    path: docs/adr/0012-monday-catchup-delta-view.md
+---
+
+The Monday catch-up engine answers one question: *what changed in the codebase since I last reviewed the wiki, and which of my mental-model pages does it touch?* It diffs the current `HEAD` against a per-user baseline commit and produces two ranked outputs — **affected pages** (existing pages whose cited code moved, surfaced Flows-first and annotated with their drift state) and **blind spots** (changed files no page covers at all). The compute core in <Citation path="src/lib/catchup/compute.ts" symbol="computeCatchup" /> is pure with respect to the baseline `sinceSha`; *selecting* that baseline — the personal marker, or a first-run fallback — lives one layer up, so the engine stays unit-testable against fixture repos. The whole surface is defined by [ADR-0012](docs/adr/0012-monday-catchup-delta-view.md).
+
+<Note type="info" title="Why a separate lens from drift">
+The <CrossLink page="Drift detection (today vs. planned)" /> dashboard answers *"what is stale right now"* — every page versus its own `generated_at_sha`. Catch-up answers a different question against a **moving baseline the user controls**: *what landed since my last visit*, including code with **no page at all**. Drift can never surface blind spots, because it only inspects references that already exist. The two share the git-diff and reference-resolution machinery but are distinct lenses.
+</Note>
+
+## The three layers
+
+The catch-up surface is deliberately split so the hard-to-test parts (git, the home-dir registry) are thin and the algorithm is pure.
