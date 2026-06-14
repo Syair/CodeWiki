@@ -137,3 +137,74 @@ export function proposeConsolidation(
 
   return { merges, reparents };
 }
+
+// --- accumulation status + UI enrichment (ADR-0015) -----------------------
+
+export type ConsolidationStatus = {
+  /** True when enough has piled up to prompt a consolidation on open. */
+  due: boolean;
+  /** Current total page count. */
+  currentCount: number;
+  /** Page count at last consolidation, or null if never run. */
+  baseline: number | null;
+  /** Pages added since the baseline (current − baseline, floored at 0). */
+  sinceCount: number;
+  threshold: number;
+};
+
+/**
+ * Whether consolidation is "due": pages added since the last consolidation
+ * meet the threshold. With no baseline yet, the baseline is treated as 0, so a
+ * freshly-generated wiki is due — its first consolidation doubles as the
+ * id/parent migration (ADR-0013).
+ */
+export function consolidationStatus(
+  map: RoutingMap,
+  baseline: number | null,
+  threshold = 5,
+): ConsolidationStatus {
+  const currentCount = map.pages.length;
+  const sinceCount = Math.max(0, currentCount - (baseline ?? 0));
+  return { due: sinceCount >= threshold, currentCount, baseline, sinceCount, threshold };
+}
+
+export type PageRef = { id: string; slug: string; title: string; url: string };
+
+function ref(id: string, map: RoutingMap): PageRef | null {
+  const e = map.pages.find((p) => p.id === id);
+  return e ? { id: e.id, slug: e.slug, title: e.title, url: `/wiki/${e.slug}` } : null;
+}
+
+export type EnrichedMerge = {
+  keep: PageRef;
+  dissolve: PageRef;
+  score: number;
+  sharedRefs: string[];
+};
+export type EnrichedReparent = { page: PageRef; newParent: PageRef; score: number };
+export type EnrichedProposal = { merges: EnrichedMerge[]; reparents: EnrichedReparent[] };
+
+/**
+ * Resolve a proposal's candidate ids to page refs (title/slug/url) for the
+ * review UI. Candidates whose ids no longer resolve are dropped.
+ */
+export function enrichProposal(
+  proposal: ConsolidationProposal,
+  map: RoutingMap,
+): EnrichedProposal {
+  const merges: EnrichedMerge[] = [];
+  for (const m of proposal.merges) {
+    const keep = ref(m.keep, map);
+    const dissolve = ref(m.dissolve, map);
+    if (keep && dissolve) {
+      merges.push({ keep, dissolve, score: m.score, sharedRefs: m.sharedRefs });
+    }
+  }
+  const reparents: EnrichedReparent[] = [];
+  for (const r of proposal.reparents) {
+    const page = ref(r.page, map);
+    const newParent = ref(r.newParent, map);
+    if (page && newParent) reparents.push({ page, newParent, score: r.score });
+  }
+  return { merges, reparents };
+}

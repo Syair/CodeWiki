@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { buildRoutingMap, type PageInput } from "./routing-map";
-import { proposeConsolidation } from "./consolidate";
+import { proposeConsolidation, consolidationStatus, enrichProposal } from "./consolidate";
 import type { PageType } from "./schema";
 
 const page = (
@@ -71,5 +71,44 @@ describe("proposeConsolidation", () => {
     const prop = proposeConsolidation(sparse);
     expect(prop.merges).toHaveLength(0);
     expect(prop.reparents).toHaveLength(0);
+  });
+});
+
+describe("consolidationStatus", () => {
+  // `map` has 4 pages (C, D, E, F)
+  it("is not due at/below the baseline, due once enough piles up", () => {
+    expect(consolidationStatus(map, 4).due).toBe(false); // since = 0
+    expect(consolidationStatus(map, 0, 4).due).toBe(true); // since = 4 ≥ 4
+  });
+
+  it("treats a missing baseline as 0 (first run is due → migration)", () => {
+    expect(consolidationStatus(map, null, 4)).toMatchObject({
+      due: true,
+      sinceCount: 4,
+      currentCount: 4,
+      baseline: null,
+    });
+  });
+
+  it("reports the accumulation since the baseline", () => {
+    expect(consolidationStatus(map, 2, 1)).toMatchObject({
+      sinceCount: 2,
+      currentCount: 4,
+      baseline: 2,
+    });
+  });
+});
+
+describe("enrichProposal", () => {
+  it("resolves candidate ids to page refs for the review UI", () => {
+    const enriched = enrichProposal(proposeConsolidation(map), map);
+    expect(enriched.merges[0].keep).toMatchObject({
+      id: "ID_F",
+      slug: "drift-planned",
+      url: "/wiki/drift-planned",
+    });
+    expect(enriched.merges[0].dissolve.id).toBe("ID_E");
+    expect(enriched.reparents[0].page.id).toBe("ID_D");
+    expect(enriched.reparents[0].newParent).toMatchObject({ id: "ID_C", slug: "wiki-layer" });
   });
 });
