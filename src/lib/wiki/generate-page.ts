@@ -25,7 +25,8 @@ import { captureReferenceHashes } from "@/lib/drift";
 import { isValidSlug, readPage } from "@/lib/wiki/read";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { newPageId } from "@/lib/wiki/id";
-import { stampIdentity, writeRoutingMap } from "@/lib/wiki/routing-map";
+import { stampIdentity, writeRoutingMap, loadRoutingMap } from "@/lib/wiki/routing-map";
+import { bindCrossLinkIds } from "@/lib/wiki/crosslinks";
 import type { PageType, Provenance } from "@/lib/wiki/schema";
 import { exec as execCb } from "node:child_process";
 import { promisify } from "node:util";
@@ -265,6 +266,12 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
     provenance: opts.provenance ?? "outline",
     parent: opts.parent ?? null,
   });
+
+  // Bind this page's cross-links to their targets' ids (ADR-0013) so they
+  // survive a later rename or merge. Targets not yet in the map stay
+  // title-only and get bound on a future regen.
+  const existingMap = await loadRoutingMap(cwd);
+  if (existingMap) source = bindCrossLinkIds(source, existingMap);
 
   const title = valid.frontmatterTitle ?? topic;
 

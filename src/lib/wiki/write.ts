@@ -119,3 +119,24 @@ export async function writePage(
 
   return { slug, path };
 }
+
+/**
+ * Delete a page file. Returns true if a file was removed, false if it was
+ * already gone. The caller is responsible for rebuilding the routing map and
+ * for any inbound-link rewrites (see consolidation merge, ADR-0015).
+ */
+export async function deletePage(
+  slug: string,
+  options: { cwd?: string } = {},
+): Promise<boolean> {
+  if (!isValidSlug(slug)) throw new Error(`Invalid slug "${slug}"`);
+  const cwd = options.cwd ?? process.cwd();
+  const path = join(cwd, WIKI_DIR, `${slug}.mdx`);
+  try {
+    await unlink(path);
+    return true;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw err;
+  }
+}
