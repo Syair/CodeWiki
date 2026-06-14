@@ -23,6 +23,7 @@ import type { Frontmatter, Reference } from "@/lib/wiki/schema";
 import type { DriftReport, RefDrift, RefStatus } from "@/lib/drift";
 import { RegenerateModal } from "./regenerate-modal";
 import { RepairPanel } from "./repair-panel";
+import { SelectionToolbar } from "./selection-toolbar";
 import { SCROLL_HEADING_EVENT } from "./command-palette";
 
 type SourceResponse = {
@@ -294,6 +295,8 @@ export function ReaderShell({
             </div>
           </aside>
         </div>
+
+        <SelectionToolbar contentRef={contentRef} parentId={frontmatter.id ?? null} />
 
         {openCitation && (
           <CitationModal
