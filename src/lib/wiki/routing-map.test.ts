@@ -1,0 +1,197 @@
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { newPageId, isValidPageId } from "./id";
+import {
+  buildRoutingMap,
+  ensurePageIds,
+  writeRoutingMap,
+  loadRoutingMap,
+  referencePaths,
+  stampIdentity,
+  type PageInput,
+} from "./routing-map";
+import { splitPage } from "@/lib/drift/frontmatter";
+
+describe("page ids", () => {
+  it("mints sortable, well-formed, unique ids", () => {
+    const a = newPageId(1_700_000_000_000);
+    const b = newPageId(1_700_000_000_001);
+    expect(isValidPageId(a)).toBe(true);
+    expect(a).toHaveLength(26);
+    expect(a).not.toEqual(b);
+    // earlier timestamp sorts first
+    expect(a < b).toBe(true);
+  });
+
+  it("rejects malformed ids", () => {
+    expect(isValidPageId("not-an-id")).toBe(false);
+    expect(isValidPageId("")).toBe(false);
+    expect(isValidPageId("01J8Z".repeat(2))).toBe(false); // wrong length
+  });
+});
+
+describe("buildRoutingMap (pure)", () => {
+  const inputs: PageInput[] = [
+    {
+      id: "ID_WIKI",
+      slug: "wiki-layer",
+      title: "Wiki Layer",
+      type: "module",
+      parent: null,
+      provenance: "outline",
+      referencePaths: ["src/lib/wiki/read.ts", "src/lib/wiki/read.ts"],
+    },
+    {
+      id: "ID_DRIFT",
+      slug: "drift-module",
+      title: "The drift detection module",
+      type: "module",
+      parent: "ID_WIKI",
+      provenance: "outline",
+      referencePaths: ["src/lib/drift/check.ts", "src/lib/wiki/read.ts"],
+    },
+  ];
+
+  it("emits pages in slug order with flat paths", () => {
+    const map = buildRoutingMap(inputs);
+    expect(map.pages.map((p) => p.slug)).toEqual(["drift-module", "wiki-layer"]);
+    expect(map.pages.find((p) => p.slug === "wiki-layer")!.path).toBe("wiki-layer.mdx");
+  });
+
+  it("preserves the forest parent pointer", () => {
+    const map = buildRoutingMap(inputs);
+    expect(map.pages.find((p) => p.slug === "drift-module")!.parent).toBe("ID_WIKI");
+    expect(map.pages.find((p) => p.slug === "wiki-layer")!.parent).toBeNull();
+  });
+
+  it("de-duplicates a page's reference paths", () => {
+    const map = buildRoutingMap(inputs);
+    expect(map.pages.find((p) => p.slug === "wiki-layer")!.references).toEqual([
+      "src/lib/wiki/read.ts",
+    ]);
+  });
+
+  it("materializes the reverse index (file -> citing ids)", () => {
+    const map = buildRoutingMap(inputs);
+    expect(map.byFile["src/lib/wiki/read.ts"]).toEqual(["ID_DRIFT", "ID_WIKI"]);
+    expect(map.byFile["src/lib/drift/check.ts"]).toEqual(["ID_DRIFT"]);
+  });
+});
+
+describe("referencePaths", () => {
+  it("pulls distinct paths across symbol/lines/file references", () => {
+    const split = splitPage(
+      [
+        "---",
+        "title: X",
+        "type: flow",
+        "generated_at_sha: abc1234",
+        "references:",
+        "  - kind: file",
+        "    path: src/a.ts",
+        "  - kind: symbol",
+        "    path: src/a.ts",
+        "    symbol: foo",
+        "  - kind: lines",
+        "    path: src/b.ts",
+        "    lines: [1, 9]",
+        "---",
+        "",
+        "body",
+      ].join("\n"),
+    );
+    expect(split).not.toBeNull();
+    expect(referencePaths(split!.frontmatter)).toEqual(["src/a.ts", "src/b.ts"]);
+  });
+});
+
+describe("ensurePageIds + writeRoutingMap (on disk)", () => {
+  let dir: string;
+
+  const page = (title: string, type: string, refs: string) =>
+    `---\ntitle: ${title}\ntype: ${type}\ngenerated_at_sha: abc1234\n${refs}---\n\nbody\n`;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "codewiki-map-"));
+    await mkdir(join(dir, ".codewiki"), { recursive: true });
+    await writeFile(
+      join(dir, ".codewiki", "wiki-layer.mdx"),
+      page("Wiki Layer", "module", "references:\n  - kind: file\n    path: src/lib/wiki/read.ts\n"),
+    );
+    await writeFile(
+      join(dir, ".codewiki", "drift-module.mdx"),
+      page(
+        "Drift module",
+        "module",
+        "references:\n  - kind: symbol\n    path: src/lib/drift/check.ts\n    symbol: checkDrift\n",
+      ),
+    );
+  });
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("stamps ids + default provenance, idempotently", async () => {
+    const first = await ensurePageIds(dir);
+    expect(first).toHaveLength(2);
+
+    const raw = await readFile(join(dir, ".codewiki", "wiki-layer.mdx"), "utf8");
+    const split = splitPage(raw)!;
+    expect(isValidPageId(split.frontmatter.id!)).toBe(true);
+    expect(split.frontmatter.provenance).toBe("outline");
+
+    // Running again stamps nothing — ids are immutable.
+    expect(await ensurePageIds(dir)).toHaveLength(0);
+  });
+
+  it("builds + loads a routing map keyed by the stamped ids", async () => {
+    await ensurePageIds(dir);
+    const written = await writeRoutingMap(dir);
+    const loaded = await loadRoutingMap(dir);
+
+    expect(loaded).toEqual(written);
+    expect(loaded!.pages.map((p) => p.slug)).toEqual(["drift-module", "wiki-layer"]);
+
+    const wikiId = loaded!.pages.find((p) => p.slug === "wiki-layer")!.id;
+    expect(loaded!.byFile["src/lib/wiki/read.ts"]).toEqual([wikiId]);
+  });
+
+  it("returns null when no map has been written yet", async () => {
+    expect(await loadRoutingMap(dir)).toBeNull();
+  });
+});
+
+describe("stampIdentity", () => {
+  const base = [
+    "---",
+    "title: Login flow",
+    "type: flow",
+    "generated_at_sha: abc1234",
+    "references: []",
+    "---",
+    "",
+    "Body stays.",
+  ].join("\n");
+
+  it("stamps id + provenance and preserves the body", () => {
+    const out = stampIdentity(base, { id: "ID_X", provenance: "selection" });
+    const split = splitPage(out)!;
+    expect(split.frontmatter.id).toBe("ID_X");
+    expect(split.frontmatter.provenance).toBe("selection");
+    expect(split.body.trim()).toBe("Body stays.");
+  });
+
+  it("sets a parent, and clears it when null (root)", () => {
+    const withParent = stampIdentity(base, { id: "ID_X", parent: "ID_P" });
+    expect(splitPage(withParent)!.frontmatter.parent).toBe("ID_P");
+    const rooted = stampIdentity(withParent, { id: "ID_X", parent: null });
+    expect(splitPage(rooted)!.frontmatter.parent).toBeUndefined();
+  });
+
+  it("returns source untouched when frontmatter can't be parsed", () => {
+    expect(stampIdentity("no frontmatter", { id: "ID_X" })).toBe("no frontmatter");
+  });
+});

@@ -17,6 +17,14 @@ import { ALLOWED_COMPONENT_NAMES } from "@/components/mdx";
 export const PAGE_TYPES = ["flow", "overview", "module", "glossary"] as const;
 export type PageType = (typeof PAGE_TYPES)[number];
 
+/**
+ * Where a page came from (ADR-0014). `outline` = the top-down outline pass;
+ * `selection` = Feature 1's in-reader expand; `agent-expand` = Feature 2's
+ * expand endpoint. Drives the "grown by agents" catch-up band.
+ */
+export const PROVENANCE = ["outline", "selection", "agent-expand"] as const;
+export type Provenance = (typeof PROVENANCE)[number];
+
 export const ReferenceSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("symbol"),
@@ -40,8 +48,18 @@ export const ReferenceSchema = z.discriminatedUnion("kind", [
 export type Reference = z.infer<typeof ReferenceSchema>;
 
 export const FrontmatterSchema = z.object({
+  /**
+   * Immutable page identity (ADR-0013). Optional in the schema so pre-pivot
+   * pages still validate; the migration (`ensurePageIds`) stamps any page
+   * missing one, after which it is effectively required.
+   */
+  id: z.string().min(1).optional(),
   title: z.string().min(1),
   type: z.enum(PAGE_TYPES),
+  /** Forest parent's page id (ADR-0013). Absent ⇒ this page is a root. */
+  parent: z.string().min(1).optional(),
+  /** How this page was created (ADR-0014). Defaults to `outline` when absent. */
+  provenance: z.enum(PROVENANCE).optional(),
   generated_at_sha: z.string().min(1),
   generated_at: z.string().datetime().optional(),
   generated_by: z

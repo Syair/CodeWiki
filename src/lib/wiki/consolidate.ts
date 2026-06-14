@@ -1,0 +1,139 @@
+/**
+ * Consolidation candidate detection (ADR-0015).
+ *
+ * Expansion grows leaf pages on demand; left unchecked the forest sprawls.
+ * This module cheaply *detects* consolidation candidates from the routing map
+ * — it does not apply them. The candidates feed the proposal an agent judges
+ * and the user approves (the proposal-gate); applying merges/re-parents is a
+ * separate, transactional step.
+ *
+ * Two cheap signals, both over each page's cited code files:
+ *   - **merge**: two pages with high reference Jaccard cover the same code.
+ *   - **re-parent**: an orphan (root) whose references are a subset of another
+ *     page's belongs *under* that page as a sub-page.
+ *
+ * Pure and deterministic, so it is unit-testable against a fixture map.
+ */
+
+import type { RoutingMap, RoutingMapEntry } from "@/lib/wiki/routing-map";
+
+type WithRefs = { entry: RoutingMapEntry; refs: Set<string> };
+
+function jaccard(a: Set<string>, b: Set<string>): number {
+  let inter = 0;
+  for (const x of a) if (b.has(x)) inter++;
+  const union = a.size + b.size - inter;
+  return union === 0 ? 0 : inter / union;
+}
+
+/** Fraction of `child`'s refs contained in `parent` — "is child a subset?". */
+function subsetScore(child: Set<string>, parent: Set<string>): number {
+  if (child.size === 0) return 0;
+  let inter = 0;
+  for (const x of child) if (parent.has(x)) inter++;
+  return inter / child.size;
+}
+
+function sharedRefs(a: Set<string>, b: Set<string>): string[] {
+  return [...a].filter((x) => b.has(x)).sort();
+}
+
+export type MergeCandidate = {
+  /** Page id that survives the merge (the more comprehensive one). */
+  keep: string;
+  /** Page id dissolved into `keep`. */
+  dissolve: string;
+  score: number;
+  sharedRefs: string[];
+};
+
+export type ReparentCandidate = {
+  /** Orphan page id to file under a parent. */
+  page: string;
+  /** Proposed parent page id. */
+  newParent: string;
+  score: number;
+};
+
+export type ConsolidationProposal = {
+  merges: MergeCandidate[];
+  reparents: ReparentCandidate[];
+};
+
+export type ConsolidateOptions = {
+  /** Min reference Jaccard for a merge candidate. */
+  mergeThreshold?: number;
+  /** Min subset score for a re-parent candidate. */
+  reparentThreshold?: number;
+};
+
+/**
+ * Detect merge and re-parent candidates from the routing map. Merges are
+ * resolved greedily highest-score-first so no page appears in two merges;
+ * pages consumed by a merge are excluded from re-parenting (as both source
+ * and target), so the two op sets never contradict each other.
+ */
+export function proposeConsolidation(
+  map: RoutingMap,
+  opts: ConsolidateOptions = {},
+): ConsolidationProposal {
+  const mergeThreshold = opts.mergeThreshold ?? 0.5;
+  const reparentThreshold = opts.reparentThreshold ?? 0.6;
+
+  const withRefs: WithRefs[] = map.pages
+    .filter((p) => p.references.length > 0)
+    .map((p) => ({ entry: p, refs: new Set(p.references) }));
+
+  // --- merge candidates ---------------------------------------------------
+  type Pair = { a: WithRefs; b: WithRefs; score: number };
+  const pairs: Pair[] = [];
+  for (let i = 0; i < withRefs.length; i++) {
+    for (let j = i + 1; j < withRefs.length; j++) {
+      const score = jaccard(withRefs[i].refs, withRefs[j].refs);
+      if (score >= mergeThreshold) pairs.push({ a: withRefs[i], b: withRefs[j], score });
+    }
+  }
+  pairs.sort((p, q) => q.score - p.score || p.a.entry.slug.localeCompare(q.a.entry.slug));
+
+  const consumed = new Set<string>();
+  const merges: MergeCandidate[] = [];
+  for (const { a, b, score } of pairs) {
+    if (consumed.has(a.entry.id) || consumed.has(b.entry.id)) continue;
+    // Keep the more comprehensive page (more references); ties → smaller id.
+    const keepA =
+      a.refs.size > b.refs.size ||
+      (a.refs.size === b.refs.size && a.entry.id <= b.entry.id);
+    const keep = keepA ? a : b;
+    const dissolve = keepA ? b : a;
+    consumed.add(keep.entry.id);
+    consumed.add(dissolve.entry.id);
+    merges.push({
+      keep: keep.entry.id,
+      dissolve: dissolve.entry.id,
+      score,
+      sharedRefs: sharedRefs(a.refs, b.refs),
+    });
+  }
+
+  // --- re-parent candidates ----------------------------------------------
+  const reparents: ReparentCandidate[] = [];
+  const orphans = withRefs.filter(
+    (r) =>
+      r.entry.parent === null &&
+      r.entry.type !== "overview" &&
+      !consumed.has(r.entry.id),
+  );
+  for (const orphan of orphans) {
+    let best: { id: string; score: number } | null = null;
+    for (const other of withRefs) {
+      if (other.entry.id === orphan.entry.id || consumed.has(other.entry.id)) continue;
+      const score = subsetScore(orphan.refs, other.refs);
+      if (score > (best?.score ?? 0)) best = { id: other.entry.id, score };
+    }
+    if (best && best.score >= reparentThreshold) {
+      reparents.push({ page: orphan.entry.id, newParent: best.id, score: best.score });
+    }
+  }
+
+  return { merges, reparents };
+}
