@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { buildRoutingMap, type PageInput } from "./routing-map";
-import { findCoverage, tokenize } from "./expand";
+import { findCoverage, findRelated, tokenize } from "./expand";
 
 const page = (id: string, slug: string, title: string): PageInput => ({
   id,
@@ -53,5 +53,23 @@ describe("findCoverage", () => {
     // = 0.5: a gap at the default 0.6, but a hit under a looser 0.3.
     expect(findCoverage(map, "reference repair")).toBeNull();
     expect(findCoverage(map, "reference repair", 0.3)?.entry.id).toBe("ID_REF");
+  });
+});
+
+describe("findRelated", () => {
+  it("returns ranked related pages above the loose threshold", () => {
+    const rel = findRelated(map, "drift detection search");
+    expect(rel.map((r) => r.entry.id)).toEqual(["ID_DRIFT", "ID_SEARCH"]);
+    expect(rel[0].score).toBeGreaterThan(rel[1].score);
+  });
+
+  it("honors the limit", () => {
+    expect(
+      findRelated(map, "drift detection search", { limit: 1 }).map((r) => r.entry.id),
+    ).toEqual(["ID_DRIFT"]);
+  });
+
+  it("returns nothing for an unrelated query", () => {
+    expect(findRelated(map, "kubernetes ingress autoscaling")).toEqual([]);
   });
 });

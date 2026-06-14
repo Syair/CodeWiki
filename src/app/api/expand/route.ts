@@ -20,9 +20,22 @@ import {
   type RoutingMapEntry,
 } from "@/lib/wiki/routing-map";
 import { findCoverage } from "@/lib/wiki/expand";
+import { createRateLimiter } from "@/lib/wiki/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+/** Positive integer from env, else the default. */
+function envInt(name: string, dflt: number): number {
+  const n = Number(process.env[name]);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : dflt;
+}
+
+// Soft cap on agent-expand *generations* (dedup hits are free). Per-process.
+const expandLimiter = createRateLimiter({
+  limit: envInt("CODEWIKI_EXPAND_CAP", 10),
+  windowMs: envInt("CODEWIKI_EXPAND_WINDOW_MS", 10 * 60_000),
+});
 
 type Body = {
   concept?: string;
@@ -56,6 +69,15 @@ export async function POST(req: Request) {
   const hit = findCoverage(map, concept);
   if (hit) {
     return Response.json({ status: "exists", score: hit.score, page: pageRef(hit.entry) });
+  }
+
+  // Soft rate cap — only generations consume a slot, not the cheap dedup hits.
+  const gate = expandLimiter.tryAcquire();
+  if (!gate.ok) {
+    return Response.json(
+      { status: "rate-limited", retryAfterMs: gate.retryAfterMs },
+      { status: 429, headers: { "Retry-After": String(Math.ceil(gate.retryAfterMs / 1000)) } },
+    );
   }
 
   // Generate: requested agent, else the first available one.

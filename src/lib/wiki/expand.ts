@@ -58,3 +58,24 @@ export function findCoverage(
   }
   return best && best.score >= threshold ? best : null;
 }
+
+/**
+ * Top-N existing pages related to `query`, for Button A "find related"
+ * (ADR-0014) — read-only retrieval over the routing map. Looser than
+ * `findCoverage`'s dedup: a lower default threshold and a ranked list rather
+ * than a single best match. Ties break by slug so results are deterministic.
+ */
+export function findRelated(
+  map: RoutingMap,
+  query: string,
+  opts: { limit?: number; minScore?: number } = {},
+): Coverage[] {
+  const limit = opts.limit ?? 5;
+  const minScore = opts.minScore ?? 0.2;
+  const q = tokenize(query);
+  return map.pages
+    .map((entry) => ({ entry, score: overlapCoefficient(q, tokenize(entry.title)) }))
+    .filter((c) => c.score >= minScore)
+    .sort((a, b) => b.score - a.score || a.entry.slug.localeCompare(b.entry.slug))
+    .slice(0, limit);
+}
