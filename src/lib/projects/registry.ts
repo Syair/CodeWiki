@@ -28,6 +28,15 @@ export type Project = {
   lastReviewedSha?: string;
   /** ISO-8601 timestamp of the last "Mark as caught up" action. */
   lastReviewedAt?: string;
+  /**
+   * Accumulation marker for consolidation (ADR-0015): the total page count at
+   * the last consolidation. "Pages added since" = current count − this, which
+   * drives the on-open "time to consolidate" prompt. Optional; older
+   * registries load unchanged.
+   */
+  lastConsolidatedPageCount?: number;
+  /** ISO-8601 timestamp of the last consolidation. */
+  lastConsolidatedAt?: string;
 };
 
 export type Registry = {
@@ -160,6 +169,25 @@ export async function markReviewed(
   }
   target.lastReviewedSha = sha;
   target.lastReviewedAt = new Date().toISOString();
+  await writeRaw(reg);
+  return target;
+}
+
+/**
+ * Advance a project's consolidation marker (ADR-0015) to the current page
+ * count and stamp the time. Throws if the project isn't registered.
+ */
+export async function markConsolidated(
+  path: string,
+  pageCount: number,
+): Promise<Project> {
+  const reg = await loadRegistry();
+  const target = reg.projects.find((p) => p.path === path);
+  if (!target) {
+    throw new Error(`Project not registered: ${path}`);
+  }
+  target.lastConsolidatedPageCount = pageCount;
+  target.lastConsolidatedAt = new Date().toISOString();
   await writeRaw(reg);
   return target;
 }

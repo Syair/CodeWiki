@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { computeCatchup, modalGeneratedSha } from "./compute";
+import { computeCatchup, modalGeneratedSha, agentGrownSince } from "./compute";
 
 const exec = promisify(execCb);
 
@@ -170,5 +170,27 @@ describe("modalGeneratedSha", () => {
 
   it("returns null when there is no usable sha", () => {
     expect(modalGeneratedSha([null, "unknown", undefined])).toBeNull();
+  });
+});
+
+describe("agentGrownSince", () => {
+  const pages = [
+    { slug: "a", title: "A", provenance: "agent-expand", generatedAt: "2026-06-10T00:00:00Z" },
+    { slug: "b", title: "B", provenance: "outline", generatedAt: "2026-06-12T00:00:00Z" },
+    { slug: "c", title: "C", provenance: "agent-expand", generatedAt: "2026-06-13T00:00:00Z" },
+    { slug: "d", title: "D", provenance: "selection", generatedAt: "2026-06-13T00:00:00Z" },
+  ];
+
+  it("returns only agent-expand pages, newest first, when there's no baseline", () => {
+    expect(agentGrownSince(pages, null).map((p) => p.slug)).toEqual(["c", "a"]);
+  });
+
+  it("filters to pages generated after the baseline timestamp", () => {
+    expect(agentGrownSince(pages, "2026-06-11T00:00:00Z").map((p) => p.slug)).toEqual(["c"]);
+  });
+
+  it("is empty when no page was grown by an agent", () => {
+    const noneAgent = pages.filter((p) => p.provenance !== "agent-expand");
+    expect(agentGrownSince(noneAgent, null)).toEqual([]);
   });
 });

@@ -19,6 +19,10 @@ export type PageSummary = {
   type: PageType;
   /** ISO timestamp from frontmatter `generated_at`, when present. */
   generatedAt: string | null;
+  /** Immutable page id (ADR-0013); null on pre-migration pages. */
+  id: string | null;
+  /** Forest parent's page id; null ⇒ a root. */
+  parent: string | null;
 };
 
 function wikiRoot(cwd: string = process.cwd()): string {
@@ -66,7 +70,12 @@ export async function readPage(
  * these slugs are refused at read+write time so a generated page can't shadow
  * the route. Keep in sync with sibling routes under `src/app/(app)/wiki/`.
  */
-export const RESERVED_SLUGS = new Set<string>(["plan", "drift"]);
+export const RESERVED_SLUGS = new Set<string>([
+  "plan",
+  "drift",
+  "catchup",
+  "consolidate",
+]);
 
 /**
  * Slugs are URL path segments — restrict to a safe character set so a
@@ -150,6 +159,8 @@ export async function listPagesWithFrontmatter(
         title: fm.title,
         type: fm.type as PageType,
         generatedAt: fm.generated_at ?? null,
+        id: fm.id ?? null,
+        parent: fm.parent ?? null,
       });
     } catch {
       // skip unreadable pages

@@ -1,5 +1,7 @@
 # Outline pass: pipeline shape, persistence, and review surface
 
+> **Amended by [ADR-0013](0013-hierarchical-identity-forest-and-routing-map.md).** Outline-pass pages now receive an immutable **id** and land as forest **roots**; filing them under parents in the navigation forest is deferred to **Consolidation** (ADR-0015), not done by the outline pass. The review surface and pipeline below are otherwise unchanged.
+
 The "user clicks Plan pages → wiki appears" flow is parameterised by twelve coupled decisions, captured here in one ADR because they reinforce each other. Each subsection is one decision plus the reasoning that's not derivable from the code alone.
 
 **Two-agent pipeline.** The outline pass runs as two sequential agent invocations: a **Survey** call that reads the codebase and writes `.codewiki/.survey.md` (markdown, committed), and an **Outline** call that emits a JSON proposal of pages. We chose this over one combined invocation because the Survey artifact is the only way to debug "what did the agent think this codebase was" after the fact, and because the Survey is reusable — if the user rejects the proposed Outline, we re-run only the Outline pass, not the full survey. The cost is two prompts to maintain instead of one and ~2× wall-clock latency from sequential runs; we accept both because audit and cheap re-roll are load-bearing for the regen story.

@@ -11,6 +11,7 @@ import {
   Map as MapIcon,
   ArrowRight,
   Loader2,
+  Combine,
 } from "lucide-react";
 import type { PageSummary } from "@/lib/wiki/read";
 import type { PageType } from "@/lib/wiki/schema";
@@ -20,12 +21,18 @@ import type {
   OutlinePhase,
 } from "@/components/wiki/plan/types";
 
-const TYPE_GROUPS: { type: PageType; label: string }[] = [
-  { type: "flow", label: "Flows" },
-  { type: "overview", label: "Overview" },
-  { type: "module", label: "Modules" },
-  { type: "glossary", label: "Glossary" },
-];
+// Type no longer groups the sidebar (ADR-0013: navigation is a forest). It
+// still orders roots and siblings so the Overview and Flows surface first.
+const TYPE_ORDER: Record<PageType, number> = {
+  overview: 0,
+  flow: 1,
+  module: 2,
+  glossary: 3,
+};
+
+function byTypeThenTitle(a: PageSummary, b: PageSummary): number {
+  return TYPE_ORDER[a.type] - TYPE_ORDER[b.type] || a.title.localeCompare(b.title);
+}
 
 const PHASE_LABEL: Partial<Record<OutlinePhase, string>> = {
   surveying: "Surveying…",
@@ -77,6 +84,77 @@ function PageLink({
   );
 }
 
+/**
+ * One node in the navigation forest (ADR-0013): a page link plus, when it has
+ * sub-pages, an expand/collapse chevron and its nested subtree. Indents by
+ * depth; type drives ordering, not grouping.
+ */
+function ForestNode({
+  page,
+  depth,
+  childrenByParent,
+  currentSlug,
+  driftBySlug,
+  collapsed,
+  onToggle,
+}: {
+  page: PageSummary;
+  depth: number;
+  childrenByParent: Map<string, PageSummary[]>;
+  currentSlug: string | null;
+  driftBySlug: Record<string, RefStatus>;
+  collapsed: Set<string>;
+  onToggle: (slug: string) => void;
+}) {
+  const kids = (page.id ? childrenByParent.get(page.id) : undefined) ?? [];
+  const hasKids = kids.length > 0;
+  const isCollapsed = collapsed.has(page.slug);
+  return (
+    <li>
+      <div className="flex items-center gap-0.5" style={{ paddingLeft: depth * 12 }}>
+        {hasKids ? (
+          <button
+            onClick={() => onToggle(page.slug)}
+            className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-foreground"
+            aria-label={isCollapsed ? "Expand section" : "Collapse section"}
+          >
+            {isCollapsed ? (
+              <ChevronRight className="size-3" />
+            ) : (
+              <ChevronDown className="size-3" />
+            )}
+          </button>
+        ) : (
+          <span className="w-4 shrink-0" />
+        )}
+        <div className="min-w-0 flex-1">
+          <PageLink
+            page={page}
+            isSelected={page.slug === currentSlug}
+            state={driftBySlug[page.slug]}
+          />
+        </div>
+      </div>
+      {hasKids && !isCollapsed && (
+        <ul className="space-y-px">
+          {kids.map((k) => (
+            <ForestNode
+              key={k.slug}
+              page={k}
+              depth={depth + 1}
+              childrenByParent={childrenByParent}
+              currentSlug={currentSlug}
+              driftBySlug={driftBySlug}
+              collapsed={collapsed}
+              onToggle={onToggle}
+            />
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+}
+
 export function WikiSidebar({ pages }: { pages: PageSummary[] }) {
   const pathname = usePathname();
   const currentSlug = pathname?.startsWith("/wiki/")
@@ -85,7 +163,8 @@ export function WikiSidebar({ pages }: { pages: PageSummary[] }) {
   const onPlanRoute = pathname === "/wiki/plan";
   const onDriftRoute = pathname === "/wiki/drift";
   const onCatchupRoute = pathname === "/wiki/catchup";
-  const [collapsed, setCollapsed] = useState<Set<PageType>>(new Set());
+  const onConsolidateRoute = pathname === "/wiki/consolidate";
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [outlinePhase, setOutlinePhase] = useState<OutlinePhase>("idle");
   const [driftBySlug, setDriftBySlug] = useState<Record<string, RefStatus>>({});
 
@@ -138,17 +217,35 @@ export function WikiSidebar({ pages }: { pages: PageSummary[] }) {
     };
   }, []);
 
-  const toggle = (t: PageType) => {
+  const toggle = (slug: string) => {
     setCollapsed((s) => {
       const n = new Set(s);
-      if (n.has(t)) n.delete(t);
-      else n.add(t);
+      if (n.has(slug)) n.delete(slug);
+      else n.add(slug);
       return n;
     });
   };
 
   const planActive =
     outlinePhase !== "idle" && outlinePhase !== "summary" && outlinePhase !== "error";
+
+  // Navigation forest (ADR-0013): roots + children-by-parent derived from the
+  // `parent` pointers. Pre-migration pages (no id/parent) all read as roots, so
+  // this degrades to a flat list until the first consolidation/migration runs.
+  const ids = new Set(pages.map((p) => p.id).filter(Boolean) as string[]);
+  const childrenByParent = new Map<string, PageSummary[]>();
+  const roots: PageSummary[] = [];
+  for (const p of pages) {
+    if (p.parent && ids.has(p.parent)) {
+      const arr = childrenByParent.get(p.parent) ?? [];
+      arr.push(p);
+      childrenByParent.set(p.parent, arr);
+    } else {
+      roots.push(p);
+    }
+  }
+  roots.sort(byTypeThenTitle);
+  for (const arr of childrenByParent.values()) arr.sort(byTypeThenTitle);
 
   return (
     <aside className="hidden w-64 shrink-0 overflow-y-auto border-r border-border bg-muted/10 px-3 py-4 md:block">
@@ -200,6 +297,15 @@ export function WikiSidebar({ pages }: { pages: PageSummary[] }) {
             </span>
           </span>
         </NavLink>
+
+        <NavLink
+          href="/wiki/consolidate"
+          active={onConsolidateRoute}
+          title="Merge duplicate pages and re-file orphans as the wiki grows"
+        >
+          <Combine className="size-3.5 shrink-0" />
+          <span className="flex-1 truncate">Consolidate</span>
+        </NavLink>
       </nav>
 
       <div className="-mx-3 my-3 border-t border-border" />
@@ -215,41 +321,20 @@ export function WikiSidebar({ pages }: { pages: PageSummary[] }) {
         <p className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
           Pages
         </p>
-        {TYPE_GROUPS.map((g) => {
-          const groupPages = pages.filter((p) => p.type === g.type);
-          if (groupPages.length === 0) return null;
-          const isCollapsed = collapsed.has(g.type);
-          return (
-            <section key={g.type} className="mb-3">
-              <button
-                onClick={() => toggle(g.type)}
-                className="flex w-full items-center gap-1 px-1 py-1 text-left"
-              >
-                {isCollapsed ? (
-                  <ChevronRight className="size-3 text-muted-foreground" />
-                ) : (
-                  <ChevronDown className="size-3 text-muted-foreground" />
-                )}
-                <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  {g.label}
-                </h2>
-              </button>
-              {!isCollapsed && (
-                <ul className="mt-0.5 space-y-px">
-                  {groupPages.map((p) => (
-                    <li key={p.slug}>
-                      <PageLink
-                        page={p}
-                        isSelected={p.slug === currentSlug}
-                        state={driftBySlug[p.slug]}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          );
-        })}
+        <ul className="space-y-px">
+          {roots.map((p) => (
+            <ForestNode
+              key={p.slug}
+              page={p}
+              depth={0}
+              childrenByParent={childrenByParent}
+              currentSlug={currentSlug}
+              driftBySlug={driftBySlug}
+              collapsed={collapsed}
+              onToggle={toggle}
+            />
+          ))}
+        </ul>
 
         <FreshnessLegend />
         </>

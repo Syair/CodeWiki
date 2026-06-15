@@ -1,5 +1,7 @@
 # Reader uses a docs-site shape, not a Notion-style three-pane
 
+> **Amended by [ADR-0013](0013-hierarchical-identity-forest-and-routing-map.md) and [ADR-0014](0014-demand-driven-expansion.md).** The left sidebar's page tree is now a **navigation forest** (multiple roots, sub-pages nested under their parent), not a type-grouped list — `type` is metadata only. The docs-site shape, right-rail TOC, and citation-modal decisions are unchanged. ADR-0014 adds a floating **selection** toolbar (find-related / expand) as a new reader affordance.
+
 The wiki reader has a top nav (project name + search + settings), a left sidebar with the page tree, the page content in the center, and a right rail with an in-page table of contents that scroll-tracks the current heading. Citations open as modal dialogs (not a right slide-over and not an inline expansion) with an "Open in editor" affordance.
 
 We chose this over a Notion-style three-pane (sidebar + center + right slide-over) and over a reader-first minimal layout (no permanent sidebar; citations pinned to a bottom dock) because the right TOC adds load-bearing value that neither alternative has, the modal treats citations as deliberate context switches into code rather than ambient peeks, and the docs-site shape is one engineers already know how to navigate from Docusaurus / Mintlify / Stripe docs / etc. Onboarding friction against the "regain the mental model" thesis is harmful, so we don't make readers learn a new reader UI.

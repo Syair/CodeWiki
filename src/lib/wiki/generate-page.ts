@@ -22,8 +22,12 @@ import { validateComponents } from "@/lib/wiki/validate";
 import { compilePage } from "@/lib/wiki/render";
 import { PageExistsError, resolveSlug, writePage } from "@/lib/wiki/write";
 import { captureReferenceHashes } from "@/lib/drift";
-import { isValidSlug } from "@/lib/wiki/read";
-import type { PageType } from "@/lib/wiki/schema";
+import { isValidSlug, readPage } from "@/lib/wiki/read";
+import { splitPage } from "@/lib/drift/frontmatter";
+import { newPageId } from "@/lib/wiki/id";
+import { stampIdentity, writeRoutingMap, loadRoutingMap } from "@/lib/wiki/routing-map";
+import { bindCrossLinkIds } from "@/lib/wiki/crosslinks";
+import type { PageType, Provenance } from "@/lib/wiki/schema";
 import { exec as execCb } from "node:child_process";
 import { promisify } from "node:util";
 import type { ChildProcess } from "node:child_process";
@@ -71,6 +75,10 @@ export type GenerateOptions = {
   cwd: string;
   /** If set, regen-in-place: skip resolveSlug, overwrite the existing page. */
   overwriteSlug?: string;
+  /** How this page was created (ADR-0014). Defaults to "outline". */
+  provenance?: Provenance;
+  /** Forest parent's page id (ADR-0013). Omit/null ⇒ this page is a root. */
+  parent?: string | null;
   /** Optional override for the SHA stamp (rare; defaults to git HEAD in cwd). */
   generatedAtSha?: string;
   /** Optional override for the ISO timestamp (rare; defaults to now). */
@@ -245,6 +253,26 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
   // git fallback.
   source = await captureReferenceHashes(source, cwd);
 
+  // Stamp immutable identity (ADR-0013). On regen, reuse the existing page's
+  // id so identity — and every inbound cross-link — survives the rewrite.
+  let pageId: string | undefined;
+  if (opts.overwriteSlug) {
+    const existing = await readPage(opts.overwriteSlug, cwd);
+    pageId = existing ? splitPage(existing.source)?.frontmatter.id : undefined;
+  }
+  pageId ??= newPageId();
+  source = stampIdentity(source, {
+    id: pageId,
+    provenance: opts.provenance ?? "outline",
+    parent: opts.parent ?? null,
+  });
+
+  // Bind this page's cross-links to their targets' ids (ADR-0013) so they
+  // survive a later rename or merge. Targets not yet in the map stay
+  // title-only and get bound on a future regen.
+  const existingMap = await loadRoutingMap(cwd);
+  if (existingMap) source = bindCrossLinkIds(source, existingMap);
+
   const title = valid.frontmatterTitle ?? topic;
 
   let result: { slug: string; path: string };
@@ -265,6 +293,11 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
       }
     })();
   }
+
+  // Refresh the derived routing map (ADR-0013). Best-effort: the page is
+  // already on disk, so a failed rebuild self-heals on the next structural
+  // change rather than failing an otherwise-successful generation.
+  await writeRoutingMap(cwd).catch(() => {});
 
   emit({
     kind: "done",

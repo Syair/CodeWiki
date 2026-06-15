@@ -1,0 +1,295 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Search, Sparkles, Loader2, ArrowRight, AlertCircle } from "lucide-react";
+
+/**
+ * Feature 1 selection toolbar (ADR-0014). Selecting text in a page floats two
+ * actions near the selection:
+ *   - Find related → read-only retrieval over the routing map (/api/find-related)
+ *   - Expand       → generate a sub-page that deepens this page, parented to it
+ *                    (/api/generate/page with provenance "selection")
+ * The selection itself is the precise control, so Expand uses the first
+ * available agent silently rather than prompting for one.
+ */
+
+type Related = { id: string; slug: string; title: string; url: string; score: number };
+
+const PHASE_LABEL: Record<string, string> = {
+  spawning: "Spawning agent…",
+  "agent-running": "Reading the codebase…",
+  "agent-exited": "Parsing output…",
+  extracting: "Extracting MDX…",
+  validating: "Validating…",
+  writing: "Writing page…",
+};
+
+type Mode =
+  | { kind: "toolbar" }
+  | { kind: "related"; loading: boolean; results: Related[] }
+  | { kind: "expanding"; phase: string; error?: string }
+  | { kind: "expanded"; url: string };
+
+type Selection = { text: string; top: number; left: number };
+
+export function SelectionToolbar({
+  contentRef,
+  parentId,
+}: {
+  contentRef: React.RefObject<HTMLElement | null>;
+  parentId: string | null;
+}) {
+  const router = useRouter();
+  const [sel, setSel] = useState<Selection | null>(null);
+  const [mode, setMode] = useState<Mode>({ kind: "toolbar" });
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  const dismiss = useCallback(() => {
+    setSel(null);
+    setMode({ kind: "toolbar" });
+  }, []);
+
+  // Capture a selection inside the article on mouse-up.
+  useEffect(() => {
+    const onMouseUp = (e: MouseEvent) => {
+      // Clicks inside our own panel must not re-evaluate the selection.
+      if (panelRef.current && e.target instanceof Node && panelRef.current.contains(e.target)) {
+        return;
+      }
+      const selection = window.getSelection();
+      const text = selection?.toString().trim() ?? "";
+      const content = contentRef.current;
+      if (!selection || text.length < 3 || !content || !selection.anchorNode) {
+        dismiss();
+        return;
+      }
+      if (!content.contains(selection.anchorNode)) {
+        dismiss();
+        return;
+      }
+      const rect = selection.getRangeAt(0).getBoundingClientRect();
+      setSel({ text, top: rect.top, left: rect.left });
+      setMode({ kind: "toolbar" });
+    };
+    document.addEventListener("mouseup", onMouseUp);
+    return () => document.removeEventListener("mouseup", onMouseUp);
+  }, [contentRef, dismiss]);
+
+  // Esc dismisses; scrolling dismisses unless a generation is in flight.
+  useEffect(() => {
+    if (!sel) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") dismiss();
+    };
+    const onScroll = () => {
+      if (mode.kind === "toolbar" || mode.kind === "related") dismiss();
+    };
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", onScroll, true);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", onScroll, true);
+    };
+  }, [sel, mode.kind, dismiss]);
+
+  const findRelated = useCallback(async () => {
+    if (!sel) return;
+    setMode({ kind: "related", loading: true, results: [] });
+    try {
+      const res = await fetch("/api/find-related", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: sel.text }),
+      });
+      const data = res.ok ? ((await res.json()) as { related: Related[] }) : { related: [] };
+      setMode({ kind: "related", loading: false, results: data.related });
+    } catch {
+      setMode({ kind: "related", loading: false, results: [] });
+    }
+  }, [sel]);
+
+  const expand = useCallback(async () => {
+    if (!sel) return;
+    setMode({ kind: "expanding", phase: "Starting…" });
+
+    let agentId = "";
+    try {
+      const r = await fetch("/api/agents", { cache: "no-store" });
+      const d = (await r.json()) as { agents: { id: string; available: boolean }[] };
+      agentId = d.agents.find((a) => a.available)?.id ?? "";
+    } catch {
+      // fall through to the no-agent error
+    }
+    if (!agentId) {
+      setMode({ kind: "expanding", phase: "", error: "No coding agent available on PATH." });
+      return;
+    }
+
+    try {
+      const res = await fetch("/api/generate/page", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          agentId,
+          topic: sel.text,
+          parent: parentId ?? undefined,
+          provenance: "selection",
+        }),
+      });
+      if (!res.ok || !res.body) {
+        setMode({ kind: "expanding", phase: "", error: res.ok ? "No response body" : await res.text() });
+        return;
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const frames = buffer.split("\n\n");
+        buffer = frames.pop() ?? "";
+        for (const frame of frames) {
+          const line = frame.startsWith("data: ") ? frame.slice(6) : frame;
+          if (!line.trim()) continue;
+          let ev: { kind: string; phase?: string; url?: string; message?: string; errors?: string[] };
+          try {
+            ev = JSON.parse(line);
+          } catch {
+            continue;
+          }
+          if (ev.kind === "phase" && ev.phase) {
+            setMode({ kind: "expanding", phase: PHASE_LABEL[ev.phase] ?? ev.phase });
+          } else if (ev.kind === "done" && ev.url) {
+            setMode({ kind: "expanded", url: ev.url });
+          } else if (ev.kind === "error") {
+            setMode({
+              kind: "expanding",
+              phase: "",
+              error: ev.message || (ev.errors && ev.errors.join("; ")) || "Generation failed",
+            });
+          }
+        }
+      }
+    } catch (err) {
+      setMode({ kind: "expanding", phase: "", error: err instanceof Error ? err.message : String(err) });
+    }
+  }, [sel, parentId]);
+
+  if (!sel) return null;
+
+  const top = Math.max(8, sel.top - 46);
+  const left = Math.min(Math.max(8, sel.left), (typeof window !== "undefined" ? window.innerWidth : 1024) - 320);
+
+  return (
+    <div
+      ref={panelRef}
+      style={{ position: "fixed", top, left, zIndex: 60 }}
+      className="w-72 overflow-hidden rounded-lg border border-border bg-background shadow-2xl"
+    >
+      {mode.kind === "toolbar" && (
+        <div className="flex divide-x divide-border">
+          <ToolbarButton onClick={findRelated} icon={<Search className="size-3.5" />}>
+            Find related
+          </ToolbarButton>
+          <ToolbarButton onClick={expand} icon={<Sparkles className="size-3.5" />}>
+            Expand
+          </ToolbarButton>
+        </div>
+      )}
+
+      {mode.kind === "related" && (
+        <div className="max-h-72 overflow-y-auto p-1.5">
+          <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+            Related pages
+          </p>
+          {mode.loading ? (
+            <div className="flex items-center gap-2 px-2 py-3 text-xs text-muted-foreground">
+              <Loader2 className="size-3.5 animate-spin" /> Searching…
+            </div>
+          ) : mode.results.length === 0 ? (
+            <p className="px-2 py-3 text-xs text-muted-foreground">
+              No related pages. Try <strong>Expand</strong> to generate one.
+            </p>
+          ) : (
+            <ul>
+              {mode.results.map((r) => (
+                <li key={r.id}>
+                  <button
+                    onClick={() => {
+                      dismiss();
+                      router.push(r.url);
+                    }}
+                    className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-muted"
+                  >
+                    <span className="flex-1 truncate">{r.title}</span>
+                    <ArrowRight className="size-3 shrink-0 text-muted-foreground" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {mode.kind === "expanding" && (
+        <div className="p-3">
+          {mode.error ? (
+            <div className="flex items-start gap-2 text-xs text-red-700 dark:text-red-300">
+              <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+              <span>{mode.error}</span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <Loader2 className="size-3.5 animate-spin" />
+              <span>{mode.phase || "Generating sub-page…"}</span>
+            </div>
+          )}
+          <p className="mt-2 truncate text-[11px] text-muted-foreground/70" title={sel.text}>
+            “{sel.text}”
+          </p>
+        </div>
+      )}
+
+      {mode.kind === "expanded" && (
+        <div className="p-3">
+          <p className="text-xs font-medium text-emerald-700 dark:text-emerald-300">
+            Sub-page generated.
+          </p>
+          <button
+            onClick={() => {
+              const url = mode.url;
+              dismiss();
+              router.push(url);
+              router.refresh();
+            }}
+            className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+          >
+            Open new page <ArrowRight className="size-3" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ToolbarButton({
+  onClick,
+  icon,
+  children,
+}: {
+  onClick: () => void;
+  icon: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className="flex flex-1 items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-foreground/80 transition-colors hover:bg-muted hover:text-foreground"
+    >
+      {icon}
+      {children}
+    </button>
+  );
+}

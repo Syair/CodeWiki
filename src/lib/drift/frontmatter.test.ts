@@ -76,3 +76,35 @@ describe("joinPage", () => {
     }
   });
 });
+
+describe("coercible-scalar recovery (sci-notation shas)", () => {
+  const page = (sha: string, title = "Login flow") =>
+    `---\ntitle: ${title}\ntype: flow\ngenerated_at_sha: ${sha}\nreferences: []\n---\n\nBody.\n`;
+
+  it("recovers a sci-notation-shaped short sha instead of dropping the page", () => {
+    const split = splitPage(page("9e55896"));
+    expect(split).not.toBeNull();
+    expect(split!.frontmatter.generated_at_sha).toBe("9e55896");
+  });
+
+  it("recovers an all-digit sha", () => {
+    expect(splitPage(page("1234567"))!.frontmatter.generated_at_sha).toBe("1234567");
+  });
+
+  it("leaves a normal hex sha (with letters) untouched", () => {
+    expect(splitPage(page("06eb106"))!.frontmatter.generated_at_sha).toBe("06eb106");
+  });
+
+  it("does not mangle a normal string title", () => {
+    expect(
+      splitPage(page("06eb106", "How retries back off"))!.frontmatter.title,
+    ).toBe("How retries back off");
+  });
+
+  it("re-serializes the recovered sha as a quoted string that round-trips", () => {
+    const split = splitPage(page("9e55896"))!;
+    const out = joinPage(split.data, split.body);
+    expect(out).toMatch(/generated_at_sha: ["']9e55896["']/);
+    expect(splitPage(out)!.frontmatter.generated_at_sha).toBe("9e55896");
+  });
+});

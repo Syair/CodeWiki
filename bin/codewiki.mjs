@@ -17,8 +17,9 @@
 
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
-import { existsSync, statSync } from "node:fs";
+import { existsSync, statSync, writeFileSync, rmSync, mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import process from "node:process";
 
@@ -117,6 +118,7 @@ const child = spawn(process.execPath, [serverJs], {
 });
 
 child.on("exit", (code, signal) => {
+  clearServerInfo();
   process.exit(signal ? 1 : (code ?? 0));
 });
 for (const sig of ["SIGINT", "SIGTERM"]) {
@@ -191,7 +193,36 @@ function openBrowser() {
   opener.unref();
 }
 
+// Advertise the live server so an agent skill can discover the expand
+// endpoint (ADR-0014). One global file; the expand endpoint resolves the
+// project per request, so a single server.json suffices for the common case.
+const serverInfoPath = join(homedir(), ".codewiki", "server.json");
+function writeServerInfo() {
+  try {
+    mkdirSync(dirname(serverInfoPath), { recursive: true });
+    writeFileSync(
+      serverInfoPath,
+      JSON.stringify(
+        { url, port, pid: child.pid, target, startedAt: new Date().toISOString() },
+        null,
+        2,
+      ),
+    );
+  } catch {
+    // best-effort — discovery is a convenience, not load-bearing for the reader
+  }
+}
+function clearServerInfo() {
+  try {
+    rmSync(serverInfoPath, { force: true });
+  } catch {
+    // ignore
+  }
+}
+process.on("exit", clearServerInfo);
+
 await waitForReady();
+writeServerInfo();
 await selectTarget();
 console.log(`\n  CodeWiki reading ${target}`);
 console.log(`  ${url}\n`);

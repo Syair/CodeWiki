@@ -36,7 +36,7 @@ A page type. Defines key domain terms specific to *the user's* codebase. Distinc
 
 **Page id**:
 An immutable identifier stamped into a page's frontmatter at creation, which cross-links and reader routes resolve against — so a page keeps its identity and inbound links when it is moved or re-parented.
-_Avoid_: slug-as-identity, title-as-identity (slug = current on-disk location/URL, changes on move; title = display only)
+_Avoid_: slug-as-identity, title-as-identity (slug = flat filename/URL, stable across re-parents; title = display only)
 
 **Sub-page**:
 A Page whose **Parent** is another Page; a full Page in every other respect (own id, references, drift state) — "sub" describes only its position in the forest.
@@ -60,7 +60,11 @@ _Avoid_: Link, pointer, citation
 Page → code. A page's `references:` list lets the reader open any cited symbol inline.
 
 **Reverse index**:
-File → pages-that-document-it. Computed at render time by inverting all pages' `references:` lists. Lets a reader land on a code file and discover the wiki pages that cover it.
+File → pages-that-document-it. Computed by inverting all pages' `references:` lists; materialized into the **Routing map**. Lets a reader land on a code file and discover the wiki pages that cover it.
+
+**Routing map**:
+A committed, derived index (`.codewiki/index.json`) of the whole wiki — each page's id, title, path, parent, type, one-line purpose, and referenced code paths — regenerated on every structural change and rebuildable from page frontmatter at any time. The pages stay the source of truth; the map is a cache that materializes the **Reverse index** and search index into one artifact, and is the offline contract an external **Agent** reads to navigate the forest and detect coverage gaps.
+_Avoid_: Sitemap, manifest, TOC (it is read by agents, not only humans)
 
 ### Generation
 
@@ -73,6 +77,24 @@ First generation step — the chosen Agent reads the file tree, manifests, READM
 
 **Outline pass**:
 Second generation step — the Agent proposes a page graph; the user confirms before per-page generation runs.
+
+### Growth & maintenance
+
+**Expansion**:
+On-demand growth of the wiki at a specific anchor, producing a **Sub-page** that *deepens* that anchor — triggered either by a user **Selection** in the reader (Feature 1) or by an external **Agent**'s expand call (Feature 2). Additive and autonomous (no review gate), in contrast to the top-down **Outline pass**. Dedup-at-source: an expand for already-covered content returns the existing page instead of creating a duplicate.
+_Avoid_: Elaboration, drill-down (as the canonical noun)
+
+**Selection**:
+A range of text a reader highlights in a rendered page, the anchor for the two Feature-1 actions — *find related* (read-only retrieval over the **Routing map**) and *expand* (generate a deepening **Sub-page**).
+_Avoid_: Highlight, span
+
+**Consolidation**:
+The gated, accumulation-triggered reorganization that counters **Expansion** sprawl: it merges duplicate pages, re-parents orphans, and forms new grouping pages. The *only* flow in which AI proposes structural change (merge / move / new hub) — the user approves before anything is written, and a merge rewrites inbound id-links before deleting the dissolved page.
+_Avoid_: Cleanup, refactor, regroup (as the canonical noun)
+
+**Provenance**:
+The origin stamped into a page's frontmatter — `outline`, `selection`, or `agent-expand` — so autonomously-grown pages can be surfaced in **catch-up** for review.
+_Avoid_: Source, author
 
 ### Freshness
 

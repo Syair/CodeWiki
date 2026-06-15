@@ -1,6 +1,6 @@
 import { detectAgents } from "@/lib/agents";
 import { generatePage, type GenEvent } from "@/lib/wiki/generate-page";
-import { PAGE_TYPES, type PageType } from "@/lib/wiki/schema";
+import { PAGE_TYPES, PROVENANCE, type PageType, type Provenance } from "@/lib/wiki/schema";
 import { getTargetCwd } from "@/lib/wiki/target";
 import { isValidSlug, readPage } from "@/lib/wiki/read";
 import { compilePage } from "@/lib/wiki/render";
@@ -23,6 +23,10 @@ type Body = {
    * title so the agent has a topic seed.
    */
   overwriteSlug?: string;
+  /** Provenance to stamp (ADR-0014). Defaults to "outline" when omitted. */
+  provenance?: Provenance;
+  /** Forest parent's page id (ADR-0013) for selection/agent expansion. */
+  parent?: string;
 };
 
 function sse(event: GenEvent): string {
@@ -41,6 +45,9 @@ export async function POST(req: Request) {
   }
   if (body.type && !PAGE_TYPES.includes(body.type)) {
     return new Response(`Unknown type "${body.type}"`, { status: 400 });
+  }
+  if (body.provenance && !PROVENANCE.includes(body.provenance)) {
+    return new Response(`Unknown provenance "${body.provenance}"`, { status: 400 });
   }
   if (body.overwriteSlug && !isValidSlug(body.overwriteSlug)) {
     return new Response(`Invalid overwriteSlug "${body.overwriteSlug}"`, {
@@ -109,6 +116,8 @@ export async function POST(req: Request) {
           type,
           cwd,
           overwriteSlug: body.overwriteSlug,
+          provenance: body.provenance,
+          parent: body.parent,
           abortSignal: abort.signal,
           onEvent: emit,
         });

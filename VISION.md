@@ -37,19 +37,27 @@ Pages are markdown files in `.codewiki/`, owned by the user, committable to git.
 
 ## Page Model
 
-Pages are **not** a 1:1 mirror of the directory tree — that model fails for cross-cutting concerns. The wiki is a **page graph** with four types, in priority order:
+Pages are **not** a 1:1 mirror of the directory tree — that model fails for cross-cutting concerns. Two independent structures sit over the pages (see ADR-0013):
 
-1. **Flow / Concept** — cross-cutting narrative (e.g. "Login flow", "Request lifecycle", "Data pipeline"). Spans multiple files. *This is where mental model actually lives.* **Highest priority.**
-2. **Overview** — one root page: what this codebase is, at a glance
-3. **Module** — anchored to a directory/package. Necessary reference, less interesting.
+- The **link graph** — pages cross-link each other freely (many-to-many) and cite code. *Not* a tree.
+- The **navigation forest** — what the sidebar renders: multiple **roots**, each page nested under at most one **parent**. A **sub-page** *deepens* its parent.
+
+Every page carries an immutable **id** (identity that survives moves and merges; the slug is just location) and one of four content **types** — now metadata rather than a navigation grouping, but still ordered by how much mental model they carry:
+
+1. **Flow / Concept** — cross-cutting narrative (e.g. "Login flow", "Request lifecycle"). Spans multiple files. *This is where mental model actually lives.* **Highest priority.**
+2. **Overview** — what this codebase is, at a glance
+3. **Module** — anchored to a directory/package; a natural hub for the Flows that touch it. Necessary reference, less interesting.
 4. **Glossary** — key domain terms and types
 
 Each page carries frontmatter:
 
 ```yaml
 ---
+id: 01J8Z...            # immutable; cross-links & routes resolve by this
 title: Login flow
-type: flow
+type: flow              # metadata only (drift sort, outline bias)
+parent: 01J8A...        # forest parent; absent ⇒ this page is a root
+provenance: outline     # outline | selection | agent-expand
 generated_at_sha: a1b2c3d
 references:
   - src/auth/login.ts:12-80
@@ -61,16 +69,17 @@ references:
 The `references:` list is the linchpin. It enables:
 
 - **Forward index** (page → code): readers click any range to see the source inline
-- **Reverse index** (file → pages-that-document-it): computed at render time
+- **Reverse index** (file → pages-that-document-it): materialized into the **routing map** (`.codewiki/index.json`) — a committed, derived index regenerated on every structural change, and the offline contract an external agent reads to navigate the forest and find coverage gaps
 - **Drift detection**: if any referenced file has changed since `generated_at_sha`, the page is flagged stale
 
 ## Read Experience
 
 Notion-style three-pane:
 
-- **Left sidebar** — page tree grouped by type (Flows / Overview / Modules / Glossary), with a "Recently changed" section at top
+- **Left sidebar** — the **navigation forest**: roots with their sub-pages nested beneath, plus a "Recently changed" section at top (type-grouping retired — see ADR-0013)
 - **Center** — rendered page with breadcrumbs and an explicit freshness banner: `Generated at a1b2c3d · 3 referenced files have changed since · [regenerate]`
 - **Right slide-over** — clicking a code reference opens the source inline, syntax-highlighted, anchored to the line range
+- **Selection toolbar** — selecting text in a page floats two actions: *find related* (jump to existing pages that cover it) and *expand* (generate a sub-page that deepens it). See ADR-0014.
 
 Custom markdown blocks:
 
@@ -87,6 +96,8 @@ Two-pass:
 
 Subsequent runs are **diff-aware**: compare HEAD against each page's `generated_at_sha`, and only regenerate pages whose `references:` touch changed files.
 
+Beyond this top-down pass, the wiki also grows **bottom-up** (ADR-0014): a reader selection or an external agent can **expand** it with a sub-page that deepens a specific anchor — additive and autonomous, with dedup-at-source so the same concept isn't generated twice. Because on-demand growth sprawls, an accumulation-triggered **consolidation** (ADR-0015) periodically *proposes* merges, re-parenting, and new grouping pages for the user to approve on open. The governing seam: **growth is autonomous; structural change stays gated.**
+
 ## v1 Scope — Locked
 
 | | |
@@ -94,12 +105,16 @@ Subsequent runs are **diff-aware**: compare HEAD against each page's `generated_
 | Input | Local folder path only (git repo required — see ADR-0002) |
 | Generation | User-installed coding-agent CLIs (`claude`, `codex`, extensible) discovered on `PATH` — supersedes original "Anthropic Claude API" choice, see ADR-0006 |
 | Storage | `.codewiki/` MDX files in the repo (see ADR-0004) |
-| UI | Read-only docs-site reader (see ADR-0005). On-disk format is MDX so the bulk of each page stays hand-editable as prose. |
+| UI | Docs-site reader over a **navigation forest** (ADR-0005/0013); read-mostly, with a selection toolbar that triggers expansion (ADR-0014). On-disk format is MDX so the bulk of each page stays hand-editable as prose. |
 | Generation flow | Two-pass (survey → outline → confirm → generate) |
 | Staleness | Per-page `generated_at_sha`; per-symbol hashes for drift detection (see ADR-0002); Fresh / Stale / Broken sub-states |
-| Page persistence | Slug-stable across regens; only the user merges/splits/deletes (see ADR-0003) |
-| Page priority | Flows ≫ Overview ≫ Modules ≫ Glossary |
+| Page identity | Immutable per-page **id**; cross-links/routes resolve by id, slug is location (ADR-0013). AI adds pages freely; only the user *commits* merges/splits/deletes, though AI may *propose* them (ADR-0003 as amended, ADR-0015) |
+| Page priority | Flows ≫ Overview ≫ Modules ≫ Glossary — now a *content* priority (metadata), not sidebar grouping; navigation is the forest (ADR-0013) |
 | Distribution | npm package; `npx @syair/codewiki` starts a local Next.js server and opens the browser (see ADR-0008). Electron/Tauri wrap deferred past v1. |
+| Growth | Bottom-up **expansion** — a reader selection or an external agent generates a deepening sub-page; additive, autonomous, dedup-at-source (ADR-0014) |
+| Maintenance | Accumulation-triggered **consolidation** proposes merges / re-parenting / new hubs on open; user approves, git is the undo (ADR-0015) |
+| Indexing | Committed, derived **routing map** (`.codewiki/index.json`); materializes the reverse index and is the offline contract for agents (ADR-0013) |
+| Agent access | Skill (installed into the user's coding agent) reads `.codewiki/` + the routing map, and calls a retrieve-or-generate **expand** endpoint on coverage gaps (ADR-0014) |
 
 ## Tech Stack
 
@@ -155,7 +170,7 @@ If "regain control" is the goal, the wiki must never silently hallucinate. Open 
 
 ## Out of Scope for v1
 
-- Editing wiki pages in-app
+- Free-form editing of wiki *prose* in-app (generating **new** sub-pages via selection/agent expansion is now in scope — ADR-0014 — but hand-editing existing prose is not)
 - GitHub / GitLab remote ingest
 - Multi-user / hosted version
 - Non-Anthropic LLM providers
@@ -172,4 +187,5 @@ If "regain control" is the goal, the wiki must never silently hallucinate. Open 
 - **Distribution shipped** — `npx @syair/codewiki [path]` (ADR-0008): `bin/codewiki.mjs` shim finds a free port, runs the standalone bundle assembled into `dist/` by `pnpm build:dist`, registers/selects the target project, opens the browser (suppressed by `--no-open` / `CODEWIKI_NO_OPEN` / headless Linux); prototype routes 404 in production builds
 - **Reader chrome complete** — sidebar "check all" drift dots (`/api/drift?all=1`), "Recently changed" section, Shiki-highlighted citation peek with reverse-index "Also cited by", custom 404, project switch lands on the new project's wiki
 - Dogfooded: `.codewiki/` holds CodeWiki's own generated wiki (overview regenerated by Codex via the stdin pipeline)
+- **Built on a branch, not yet merged** — the hierarchy/expansion/consolidation pivot: immutable ids + **flat storage with a derived navigation forest** + routing map (ADR-0013), selection & agent **expansion** (ADR-0014), accumulation-triggered **consolidation** (ADR-0015). Supersedes the type-grouped sidebar; the first consolidation run doubles as the id/parent migration of the existing pages.
 - **Not yet built**: actual first `npm publish`
