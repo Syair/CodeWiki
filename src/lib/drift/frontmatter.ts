@@ -21,6 +21,50 @@ export type SplitPage = {
 };
 
 /**
+ * Frontmatter keys that are always strings in our schema. A git short-sha like
+ * `9e55896` is valid YAML *scientific notation*, so an unquoted value gets
+ * coerced to a number (here, Infinity) and fails `z.string()` — silently
+ * dropping the page from every sweep (drift, catch-up, sidebar, routing map).
+ * Same hazard for all-digit shas and numeric-looking titles.
+ */
+const STRING_SCALAR_KEYS = new Set([
+  "id",
+  "title",
+  "type",
+  "parent",
+  "provenance",
+  "generated_at_sha",
+  "generated_at",
+]);
+
+/** Values YAML would coerce away from string (numbers, sci-notation, bools, null). */
+const YAML_COERCIBLE =
+  /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$|^(?:true|false|null|yes|no|on|off|~|\.inf|\.nan)$/i;
+
+/**
+ * Quote the value of any top-level string-typed key that YAML would otherwise
+ * coerce to a non-string. Pure preservation: a quoted string has the same value
+ * as the bare token, so this only *prevents* misparsing — and because the
+ * coercible tokens have no spaces or quotes, no escaping is needed. Only
+ * top-level keys (no leading whitespace) are touched, so nested `references`
+ * entries and `lines: [1, 9]` are untouched.
+ */
+function requoteStringScalars(rawYaml: string): string {
+  return rawYaml
+    .split("\n")
+    .map((line) => {
+      const m = /^([A-Za-z_][A-Za-z0-9_]*):[ \t]+(\S.*?)[ \t]*$/.exec(line);
+      if (!m) return line;
+      const [, key, value] = m;
+      if (!STRING_SCALAR_KEYS.has(key)) return line;
+      if (/^["']/.test(value)) return line; // already quoted
+      if (!YAML_COERCIBLE.test(value)) return line; // a genuine string — leave it
+      return `${key}: "${value}"`;
+    })
+    .join("\n");
+}
+
+/**
  * Split an MDX page into validated frontmatter and body. Returns null when
  * the page has no parseable/valid frontmatter — callers treat that as
  * "drift unknown", not an error.
@@ -39,8 +83,9 @@ export function splitPage(source: string): SplitPage | null {
   try {
     // CRLF pages: the slice up to "\n---" keeps a trailing "\r" that the
     // yaml parser folds into the last scalar. Frontmatter is structural —
-    // carriage returns are never content here.
-    data = parse(rawYaml.replace(/\r/g, ""));
+    // carriage returns are never content here. Re-quote coercible string
+    // scalars first so a sci-notation-shaped sha survives as a string.
+    data = parse(requoteStringScalars(rawYaml.replace(/\r/g, "")));
   } catch {
     return null;
   }
