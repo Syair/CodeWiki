@@ -11,6 +11,7 @@ import {
   Map as MapIcon,
   ArrowRight,
   Loader2,
+  Combine,
 } from "lucide-react";
 import type { PageSummary } from "@/lib/wiki/read";
 import type { PageType } from "@/lib/wiki/schema";
@@ -162,6 +163,7 @@ export function WikiSidebar({ pages }: { pages: PageSummary[] }) {
   const onPlanRoute = pathname === "/wiki/plan";
   const onDriftRoute = pathname === "/wiki/drift";
   const onCatchupRoute = pathname === "/wiki/catchup";
+  const onConsolidateRoute = pathname === "/wiki/consolidate";
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [outlinePhase, setOutlinePhase] = useState<OutlinePhase>("idle");
   const [driftBySlug, setDriftBySlug] = useState<Record<string, RefStatus>>({});
@@ -294,6 +296,15 @@ export function WikiSidebar({ pages }: { pages: PageSummary[] }) {
               · Freshness
             </span>
           </span>
+        </NavLink>
+
+        <NavLink
+          href="/wiki/consolidate"
+          active={onConsolidateRoute}
+          title="Merge duplicate pages and re-file orphans as the wiki grows"
+        >
+          <Combine className="size-3.5 shrink-0" />
+          <span className="flex-1 truncate">Consolidate</span>
         </NavLink>
       </nav>
 

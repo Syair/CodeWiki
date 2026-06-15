@@ -70,7 +70,12 @@ export async function readPage(
  * these slugs are refused at read+write time so a generated page can't shadow
  * the route. Keep in sync with sibling routes under `src/app/(app)/wiki/`.
  */
-export const RESERVED_SLUGS = new Set<string>(["plan", "drift"]);
+export const RESERVED_SLUGS = new Set<string>([
+  "plan",
+  "drift",
+  "catchup",
+  "consolidate",
+]);
 
 /**
  * Slugs are URL path segments — restrict to a safe character set so a
