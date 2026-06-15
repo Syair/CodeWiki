@@ -1,5 +1,7 @@
 # Monday catch-up: a delta view of what changed since you last looked
 
+> **Extended by [ADR-0014](0014-demand-driven-expansion.md) and [ADR-0015](0015-accumulation-triggered-consolidation.md).** Catch-up gains a "grown by agents since you last looked" band fed by page **provenance** (0014); the consolidation trigger (0015) reuses this view's baseline-marker pattern with its own per-project marker.
+
 VISION open question #1 leans toward the "Monday catch-up" trigger as the moment CodeWiki leads with: a developer opens the app after a week of agent merges and wants to be re-grounded fast. This ADR commits to that surface and fixes its shape.
 
 ## Decision
