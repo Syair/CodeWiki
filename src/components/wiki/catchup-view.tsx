@@ -12,6 +12,7 @@ import {
   FileQuestion,
   GitCommitHorizontal,
   Loader2,
+  Sparkles,
 } from "lucide-react";
 import type { LoadedCatchup } from "@/lib/catchup/load";
 import type { AffectedPage } from "@/lib/catchup/compute";
@@ -124,6 +125,13 @@ export function CatchupView({ report }: { report: LoadedCatchup }) {
                 label="blind spots"
                 value={blindSpotFileCount}
               />
+              {report.agentGrown.length > 0 && (
+                <Stat
+                  icon={<Sparkles className="size-3.5" />}
+                  label="grown by agents"
+                  value={report.agentGrown.length}
+                />
+              )}
               <span className="flex-1" />
               <MarkButton
                 marking={marking}
@@ -138,6 +146,38 @@ export function CatchupView({ report }: { report: LoadedCatchup }) {
                 <AlertTriangle className="size-3" />
                 {markError}
               </p>
+            )}
+
+            {report.agentGrown.length > 0 && (
+              <Section
+                title="Grown by agents"
+                hint="Pages an agent generated to fill gaps since your baseline — review what it added."
+              >
+                <ul className="space-y-2">
+                  {report.agentGrown.map((p) => (
+                    <li
+                      key={p.slug}
+                      className="flex items-center gap-3 rounded-lg border border-border bg-background px-4 py-3"
+                    >
+                      <Sparkles className="size-3.5 shrink-0 text-indigo-500" />
+                      <Link
+                        href={`/wiki/${p.slug}`}
+                        className="min-w-0 flex-1 truncate text-sm font-medium hover:underline"
+                      >
+                        {p.title}
+                      </Link>
+                      <span className="shrink-0 rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-medium text-indigo-900 dark:bg-indigo-950 dark:text-indigo-100">
+                        agent
+                      </span>
+                      {p.generatedAt && (
+                        <span className="shrink-0 text-[11px] text-muted-foreground">
+                          {relativeTime(p.generatedAt)}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </Section>
             )}
 
             {report.changedFileCount === 0 ? (

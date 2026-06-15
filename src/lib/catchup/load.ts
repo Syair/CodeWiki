@@ -11,7 +11,9 @@ import { splitPage } from "@/lib/drift/frontmatter";
 import {
   computeCatchup,
   modalGeneratedSha,
+  agentGrownSince,
   type CatchupReport,
+  type AgentGrownPage,
 } from "./compute";
 
 export type BaselineSource = "marker" | "modal-sha" | "none";
@@ -21,18 +23,36 @@ export type LoadedCatchup = CatchupReport & {
    * generated_at_sha, or nothing usable. */
   baselineSource: BaselineSource;
   lastReviewedAt: string | null;
+  /** Pages an agent grew via expand since the baseline (ADR-0014). */
+  agentGrown: AgentGrownPage[];
 };
 
-/** All pages' generated_at_sha, for the first-run modal-sha fallback. */
-async function generatedShas(cwd: string): Promise<(string | null)[]> {
-  const out: (string | null)[] = [];
+type PageMeta = {
+  slug: string;
+  title: string;
+  provenance: string | null;
+  generatedAt: string | null;
+  generatedSha: string | null;
+};
+
+/** Read each page's catch-up-relevant frontmatter once: the modal-sha fallback
+ * and the agent-grown band both derive from this single pass. */
+async function loadPageMetas(cwd: string): Promise<PageMeta[]> {
+  const out: PageMeta[] = [];
   for (const slug of await listSlugs(cwd)) {
     try {
       const raw = await readPage(slug, cwd);
       const page = raw ? splitPage(raw.source) : null;
-      out.push(page?.frontmatter.generated_at_sha ?? null);
+      if (!page) continue;
+      out.push({
+        slug,
+        title: page.frontmatter.title,
+        provenance: page.frontmatter.provenance ?? null,
+        generatedAt: page.frontmatter.generated_at ?? null,
+        generatedSha: page.frontmatter.generated_at_sha ?? null,
+      });
     } catch {
-      out.push(null);
+      // unreadable page — skip
     }
   }
   return out;
@@ -40,11 +60,12 @@ async function generatedShas(cwd: string): Promise<(string | null)[]> {
 
 export async function loadCatchup(cwd: string): Promise<LoadedCatchup> {
   const project = await getCurrentProject();
+  const metas = await loadPageMetas(cwd);
 
   let sinceSha: string | null = project?.lastReviewedSha ?? null;
   let baselineSource: BaselineSource = sinceSha ? "marker" : "none";
   if (!sinceSha) {
-    const modal = modalGeneratedSha(await generatedShas(cwd));
+    const modal = modalGeneratedSha(metas.map((m) => m.generatedSha));
     if (modal) {
       sinceSha = modal;
       baselineSource = "modal-sha";
@@ -56,5 +77,6 @@ export async function loadCatchup(cwd: string): Promise<LoadedCatchup> {
     ...report,
     baselineSource,
     lastReviewedAt: project?.lastReviewedAt ?? null,
+    agentGrown: agentGrownSince(metas, project?.lastReviewedAt ?? null),
   };
 }

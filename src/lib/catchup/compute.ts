@@ -307,3 +307,31 @@ export function modalGeneratedSha(
   }
   return best;
 }
+
+export type AgentGrownPage = {
+  slug: string;
+  title: string;
+  generatedAt: string | null;
+};
+
+/**
+ * Pages an external agent grew via the expand endpoint (provenance
+ * "agent-expand") since the user's baseline — the "grown by agents while you
+ * were away" band (ADR-0014). Without a baseline timestamp every agent-grown
+ * page counts as new. Newest first.
+ */
+export function agentGrownSince(
+  pages: {
+    slug: string;
+    title: string;
+    provenance?: string | null;
+    generatedAt?: string | null;
+  }[],
+  lastReviewedAt: string | null,
+): AgentGrownPage[] {
+  return pages
+    .filter((p) => p.provenance === "agent-expand")
+    .filter((p) => !lastReviewedAt || (p.generatedAt != null && p.generatedAt > lastReviewedAt))
+    .map((p) => ({ slug: p.slug, title: p.title, generatedAt: p.generatedAt ?? null }))
+    .sort((a, b) => (b.generatedAt ?? "").localeCompare(a.generatedAt ?? ""));
+}
