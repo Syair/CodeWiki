@@ -68,6 +68,8 @@ references:
     path: src/app/api/drift/route.ts
   - kind: file
     path: docs/adr/0009-multi-project-switcher.md
+id: 01KV55ZDGHE20JJCMP93NHR49S
+provenance: outline
 ---
 
 One running CodeWiki process can document many codebases. Which one it is *currently* documenting is not a startup flag or an environment variable — it's a single field in a small JSON file in your home directory. This module owns that file: the registry at `~/.codewiki/config.json`, the read/mutate operations over it, and the one function (<Citation path="src/lib/wiki/target.ts" symbol="getTargetCwd" />) that every request calls to learn which repo to operate on.

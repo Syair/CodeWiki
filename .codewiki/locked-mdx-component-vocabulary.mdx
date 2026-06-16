@@ -46,6 +46,8 @@ references:
     path: docs/adr/0004-pages-stored-as-mdx.md
   - kind: file
     path: docs/adr/0007-generation-flow.md
+id: 01KV55ZDEKBTNB961T6CFPM1XY
+provenance: outline
 ---
 
 A CodeWiki page is mostly markdown prose, but the structurally-visual parts — citations, diagrams, annotated screenshots, code embeds — are typed React primitives. The set of those primitives is **locked**: exactly eleven component names, defined in one place, and treated as product API. Adding or renaming one affects every page ever generated, so it is an ADR-level decision, not an inline judgement call (<Citation path="docs/adr/0004-pages-stored-as-mdx.md" />).

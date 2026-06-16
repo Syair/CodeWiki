@@ -64,6 +64,8 @@ references:
     symbol: AgentOutputLimitError
     body_hash: 7d0d09f471725e0e
     signature_hash: 265e877777074b57
+id: 01KV55ZDEFA9XNTQH2QVXDDH2K
+provenance: outline
 ---
 
 The **Local Agent Scanner** (`src/lib/agents/`) is the module that lets CodeWiki find and drive the coding-agent CLIs — `claude`, `codex` — a user already has installed and authenticated on their `PATH`. CodeWiki never talks to an LLM provider directly; this module is the entire bridge between the app and those local binaries. It discovers them, probes their versions, spawns the chosen one in a target codebase, and drains its output under hard size caps.

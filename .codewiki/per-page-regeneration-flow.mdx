@@ -79,6 +79,8 @@ references:
     symbol: buildPagePrompt
     body_hash: cc424adc348e4e58
     signature_hash: b66e586cd4f25703
+id: 01KV55ZDG43C3ZFAZQC671DJ45
+provenance: outline
 ---
 
 Regenerating a single page re-runs a coding agent against the *current* code and overwrites the existing `.codewiki/<slug>.mdx` in place. It reuses the exact same pipeline as new-page generation — the only difference is one field: the request carries an `overwriteSlug`, which tells the server to skip slug resolution and replace the page that already exists rather than minting a new one. The reader streams the agent's progress live over Server-Sent Events, retries once if the output fails component/frontmatter validation, re-stamps drift hashes, and then refreshes the page in the browser.

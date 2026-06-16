@@ -109,6 +109,8 @@ references:
     signature_hash: 33b4e7726a580bb2
   - kind: file
     path: docs/adr/0009-multi-project-switcher.md
+id: 01KV55ZDGPJGG8T4P93ENFCS42
+provenance: outline
 ---
 
 One running CodeWiki process can document many codebases, and the one it's pointed at *right now* is a single field — `currentPath` — in a small JSON registry at `~/.codewiki/config.json`, out of tree and shared by every browser tab. Switching projects is a journey straight down the stack and back up: a client click in the top bar `POST`s a new path, the registry module rewrites that one field atomically to disk, the switcher forces Next.js to re-render its server tree, and on the way back up *every* server read re-resolves which codebase it's looking at through one function, <Citation path="src/lib/wiki/target.ts" symbol="getTargetCwd" />. There is no in-memory cache anywhere on that path, so the write is visible to the very next request from any tab. This is the design recorded in <Citation path="docs/adr/0009-multi-project-switcher.md" /> (ADR-0009).

@@ -106,6 +106,8 @@ references:
     path: docs/adr/0001-symbol-anchored-references.md
   - kind: file
     path: docs/adr/0002-drift-detection-per-symbol-hash.md
+id: 01KV55ZDH4XDST2HYJKNRK7RY4
+provenance: outline
 ---
 
 A page's frontmatter never stores a line number it expects to find code at. It stores a *reference* — a discriminated union of `symbol`, `lines`, or `file` — and the concrete source location is recomputed every time the page is viewed. For a `symbol` reference, that means re-parsing the cited file with tree-sitter and walking the syntax tree for a declaration whose name matches, yielding a fresh 1-based line range against today's source. This is the resolution half of drift detection (the capture half stamps content hashes at generation time); the result is one of four states — `fresh`, `stale`, `broken`, or `unknown` — and a careful set of fallbacks ensures that "I can't tell" never gets confused with "this is gone." See <CrossLink page="Drift detection (today vs. planned)" /> for the surrounding system, and contrast with the regex-based view-time locator in <CrossLink page="Citation Peek Flow" />.

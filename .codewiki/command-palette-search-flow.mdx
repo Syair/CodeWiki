@@ -78,6 +78,8 @@ references:
     symbol: WikiLayout
     body_hash: f63707309287290a
     signature_hash: 42f9fc4fa89aa740
+id: 01KV55ZDBX8TMWCH26BFCPQVZ5
+provenance: outline
 ---
 
 Cmd/Ctrl-K opens a search box over the whole wiki — page titles, in-page H2 headings, and cited code references — and a chosen result navigates you to the page, scrolls you to a heading anchor, or jumps to the page that cites a snippet. The corpus is small (tens of pages), so CodeWiki ships the *entire* searchable index to the client in one fetch and does all matching and ranking in the browser. There is no persisted index and no server-side query: `buildSearchIndex` flattens every page into a list of entries, the `/api/search-index` route hands that list back whole, and the `CommandPalette` component scores it against your query locally.

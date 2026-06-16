@@ -87,6 +87,8 @@ references:
     symbol: FrontmatterSchema
     body_hash: 55a4fc062c5846ba
     signature_hash: 70dfa3e26592e101
+id: 01KV55ZDCX2VJ4XEW0WQ9PFH4G
+provenance: outline
 ---
 
 Generating one wiki page means spawning a local coding agent, feeding it a strict prompt, and then refusing to trust whatever it hands back until the output has survived extraction, component validation, and an MDX compile. The whole sequence lives in one reusable function, <Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" />, which is deliberately ignorant of HTTP and SSE — it reports progress through a caller-supplied `onEvent` callback so the same pipeline drives both the single-page HTTP route and the parallel outline batch runner.

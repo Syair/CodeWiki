@@ -92,6 +92,8 @@ references:
     path: docs/adr/0001-symbol-anchored-references.md
   - kind: file
     path: docs/adr/0002-drift-detection-per-symbol-hash.md
+id: 01KV55ZDC7KK94ZX7V8JJDANCF
+provenance: outline
 ---
 
 Drift detection is the load-bearing promise of CodeWiki: the wiki must visibly know when the code it cites has moved underneath it. "Planned" here is the snapshot the page was written against — the source each citation pointed at when the page was generated, fingerprinted and frozen into the page's frontmatter. "Today" is the working tree as it stands the moment a reader opens the page. Drift is the gap between the two, computed per *reference* (not per file) and rolled up to one of four page states: **Fresh**, **Stale**, **Broken**, or **Unknown**. The mechanism is two symmetric halves — a capture pass at generation and a check pass at view — bridged by tree-sitter symbol resolution and a content hash, per [ADR-0001](docs/adr/0001-symbol-anchored-references.md) and [ADR-0002](docs/adr/0002-drift-detection-per-symbol-hash.md).

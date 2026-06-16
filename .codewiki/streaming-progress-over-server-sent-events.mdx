@@ -79,6 +79,8 @@ references:
     symbol: PlanShell
     body_hash: 26cb68ad048792c8
     signature_hash: 0d22007362a149a3
+id: 01KV55ZDHAFNXACPH8G05D03Q7
+provenance: outline
 ---
 
 A page-generation run can take a minute or more — the agent CLI reads the codebase, drafts MDX, and the server validates and writes it. To keep the reader from staring at a spinner, CodeWiki streams that work back as it happens. Exactly **one** route does this with Server-Sent Events: `POST /api/generate/page`. It returns a `text/event-stream` body whose frames are JSON-encoded `GenEvent` values, and the browser drains that body with a streaming `fetch` reader (not `EventSource` — more on why below) to drive the live progress you see in the **Generate** and **Regenerate** modals.

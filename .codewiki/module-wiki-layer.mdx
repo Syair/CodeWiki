@@ -149,6 +149,8 @@ references:
     symbol: buildSearchIndex
     body_hash: b9a3ad1e18203127
     signature_hash: 67f291b0ecb84d7b
+id: 01KV55ZDEWSP7H4TH7HJK8YKD4
+provenance: outline
 ---
 
 `src/lib/wiki/` is the persistence, validation, and generation-orchestration layer for CodeWiki pages. Everything here operates on `.codewiki/` directories on disk and on raw MDX strings. The pure helpers (read/write/schema/validate/extract) know nothing about HTTP, React UI state, or which agent produced a page — those concerns live in the route layer and the reader. The one orchestrator, <Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" />, wires the pure helpers together but stays SSE-agnostic by surfacing progress through a callback.

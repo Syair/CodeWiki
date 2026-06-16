@@ -129,6 +129,8 @@ references:
     symbol: ReferenceSchema
     body_hash: 285ffd753433afa4
     signature_hash: 4f69662fee1b3ffb
+id: 01KV55ZDHHJMPSG527J7W7KNAQ
+provenance: outline
 ---
 
 `src/lib/drift/` answers one question for every citation in the wiki: **does the code this page points at still look the way it did when the page was written?** A page cites symbols and line ranges through `Reference` objects in its frontmatter. This module stamps a fingerprint onto each one at generation time, re-checks it at view time, and — when the fingerprint can no longer be found at all — proposes where the cited code went.

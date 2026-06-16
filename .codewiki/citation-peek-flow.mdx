@@ -78,6 +78,8 @@ references:
     path: docs/adr/0001-symbol-anchored-references.md
   - kind: file
     path: docs/adr/0002-drift-detection-per-symbol-hash.md
+id: 01KV55ZDB33NCC08DCDCZKFDWW
+provenance: outline
 ---
 
 A `Citation` inside an MDX page is a button. Clicking it tells a React context to open a modal that fetches a slice of the cited file from `/api/source`, renders it line-numbered with server-side syntax highlighting, and offers an "Open in editor" deep-link to VS Code plus a "cited by" list of other pages that reference the same file. Symbol resolution is regex-based today — a deliberate stopgap until tree-sitter lands, per <CrossLink page="ADR-0001: Symbol-anchored references" /> and <CrossLink page="ADR-0002: Drift detection via per-symbol content hashes" />.
