@@ -128,6 +128,8 @@ references:
     path: docs/adr/0011-outline-pass-pipeline-and-review-surface.md
   - kind: file
     path: docs/adr/0010-two-regen-flows-structural-and-content.md
+id: 01KV55ZDJ1HYY138GF22H4BAT0
+provenance: outline
 ---
 
 Clicking **Plan pages** in the sidebar starts a two-agent pipeline that answers one question — *what pages should this wiki contain?* — and stops for human approval before writing anything. A **Survey** agent reads the codebase and commits its understanding to `.codewiki/.survey.md`; an **Outline** agent turns that survey into a fenced-JSON list of proposed pages; the proposal lives in server memory while you curate it at `/wiki/plan`; and only the pages you approve drive a bounded-parallelism batch of per-page generation. The whole pass is **structural** and **strictly additive** — it proposes *new* pages and never touches the structure or content of pages that already exist (ADR-0003, ADR-0010).

@@ -107,6 +107,8 @@ references:
     path: docs/adr/0008-distribution-as-npm-package.md
   - kind: file
     path: docs/adr/0006-local-cli-agents-instead-of-sdk.md
+id: 01KV55ZDDF2VE9TWMR9PSQG08X
+provenance: outline
 ---
 
 When you run `npx @syair/codewiki [path]`, npm resolves the `bin` entry to `bin/codewiki.mjs` and runs it on your local Node. That shim is the entire entry point: it picks a free port, spawns the **prebuilt** standalone Next.js server (assembled into `dist/` at publish time, never built on your machine), waits for it to answer, registers the target codebase in the cross-project registry at `~/.codewiki/config.json`, and opens your browser at the reader. There is no compile step, no server framework boot you have to understand — the shim's whole job is plumbing a localhost server to a directory and a browser tab. See <CrossLink page="What is CodeWiki?" /> for what that server then does.

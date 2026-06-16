@@ -106,6 +106,8 @@ references:
     symbol: ReferenceSchema
     body_hash: 285ffd753433afa4
     signature_hash: 4f69662fee1b3ffb
+id: 01KV55ZDHRR3TK0C1BBRDH8W2B
+provenance: outline
 ---
 
 When drift detection marks a page **Broken**, at least one cited anchor no longer resolves — a symbol was renamed, a file moved, or a line range fell off the end. Regeneration can't help here: there's nothing left to anchor on. Repair is the dedicated exit from Broken. It doesn't rewrite prose; it *re-points the anchor* — finding where the cited code went and rewriting the frontmatter `references:` entry to point at the new location, **carrying the original `body_hash` forward unchanged**. That last detail is the whole design: because repair never re-stamps hashes, the next ordinary drift check decides freshness honestly. If the moved code is byte-identical, the page lands on Fresh; if the body also changed, it lands on Stale, and the regeneration flow takes over from there.

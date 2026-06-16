@@ -63,6 +63,8 @@ references:
     symbol: RefStatus
     body_hash: 31887cbd28d5064d
     signature_hash: 8021490f8b311695
+id: 01KV55ZDFXXYR3YJHFFB85FNSD
+provenance: outline
 ---
 
 CodeWiki runs **two** independent rot checks over a wiki, and they look at different edges. *Drift* asks whether each page's citations still match the source code (page→code). *Graph integrity* asks whether the pages still link to each other coherently (page→page): every `<CrossLink>` should land on a page that exists, and every page should be reachable by following links from somewhere else. <Citation path="src/lib/wiki/graph.ts" symbol="checkPageGraph" /> builds the link graph and reports exactly two defects — **dangling cross-links** and **orphan pages** — and it does so entirely from the `.mdx` files on disk at view time. Nothing about the graph is persisted, the same way drift state is recomputed on every load.

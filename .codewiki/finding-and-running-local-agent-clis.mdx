@@ -100,6 +100,8 @@ references:
     signature_hash: 446e67d21ca98495
   - kind: file
     path: docs/adr/0006-local-cli-agents-instead-of-sdk.md
+id: 01KV55ZDCJ9BJCS6N295SQVG8A
+provenance: outline
 ---
 
 CodeWiki never talks to an LLM provider directly. Every piece of generation is delegated to a local coding-agent CLI — `claude` or `codex` — that the user already has installed and authenticated on their `PATH` (see <CrossLink page="Generation is delegated to user-installed coding-agent CLIs (ADR-0006)" />). This page traces the two halves of that delegation: **finding** which agents exist on the machine, and **running** the chosen one to produce a page. Finding is a memoized walk of `PATH` that probes each known binary for a version string; running spawns that binary in the target codebase, feeds the prompt over stdin, and drains its output under hard size caps. The whole surface is small and lives under `src/lib/agents/`.

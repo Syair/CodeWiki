@@ -130,6 +130,8 @@ references:
     path: src/app/api/outline/re-propose/route.ts
   - kind: file
     path: docs/adr/0011-outline-pass-pipeline-and-review-surface.md
+id: 01KV55ZDFE5HVBES11X481TGHC
+provenance: outline
 ---
 
 The outline pipeline is the cluster of `src/lib/wiki/outline-*.ts` files that turns "user clicks **Plan pages**" into a whole wiki: one agent **surveys** the codebase, a second agent **proposes** a page graph, the user **reviews** and edits the draft, then a bounded-concurrency runner **batches** per-page generation. Every file here is server-side and agent-neutral; the consolidated rationale for the shape — two sequential agents, server-memory state, one validation retry, Flow-biased page counts, partial-failure-continue — lives in <Citation path="docs/adr/0011-outline-pass-pipeline-and-review-surface.md" />.

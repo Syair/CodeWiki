@@ -1,11 +1,11 @@
 ---
 title: From .mdx file to rendered wiki page
 type: flow
-generated_at_sha: "b8a7736"
-generated_at: "2026-05-26T00:23:15.340Z"
+generated_at_sha: b8a7736
+generated_at: 2026-05-26T00:23:15.340Z
 generated_by:
-  agent_id: "claude"
-  version: "2.1.150 (Claude Code)"
+  agent_id: claude
+  version: 2.1.150 (Claude Code)
 references:
   - kind: symbol
     path: src/app/(app)/wiki/[slug]/page.tsx
@@ -27,7 +27,9 @@ references:
     symbol: ReferenceSchema
   - kind: lines
     path: src/components/mdx/index.ts
-    lines: [29, 41]
+    lines:
+      - 29
+      - 41
   - kind: symbol
     path: src/lib/wiki/read.ts
     symbol: readPage
@@ -42,7 +44,9 @@ references:
     symbol: isValidSlug
   - kind: lines
     path: src/lib/wiki/read.ts
-    lines: [86, 106]
+    lines:
+      - 86
+      - 106
   - kind: symbol
     path: src/components/wiki/reader-shell.tsx
     symbol: ReaderShell
@@ -52,6 +56,8 @@ references:
   - kind: symbol
     path: src/components/mdx/CrossLink.tsx
     symbol: CrossLinkProvider
+id: 01KV55ZDD6N4VGZDE6WFJQMEFT
+provenance: outline
 ---
 
 A request for `/wiki/[slug]` is a server component that reads one `.mdx` file from `.codewiki/`, hands the raw source to `compileMDX` with the locked component vocabulary, and validates the parsed frontmatter against a Zod schema before any of it reaches the client. The compiled React tree is then handed to the client `ReaderShell`, which wraps it in two context providers — one for citation modals, one for cross-link navigation — and drives the active-heading TOC with an `IntersectionObserver`. The sidebar lister takes a separate, deliberately shallower path through `parseFrontmatterScalars`, which is a hand-rolled regex over the YAML block.

@@ -1,0 +1,1028 @@
+{
+  "version": 1,
+  "pages": [
+    {
+      "id": "01KV55ZDB33NCC08DCDCZKFDWW",
+      "slug": "citation-peek-flow",
+      "path": "citation-peek-flow.mdx",
+      "title": "Citation Peek Flow",
+      "type": "flow",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/components/mdx/Citation.tsx",
+        "src/components/wiki/reader-shell.tsx",
+        "src/app/api/source/route.ts",
+        "src/lib/wiki/target.ts",
+        "docs/adr/0001-symbol-anchored-references.md",
+        "docs/adr/0002-drift-detection-per-symbol-hash.md"
+      ]
+    },
+    {
+      "id": "01KV55ZDBKRWPQ2JZWEWDY7P5Y",
+      "slug": "codewiki-vocabulary",
+      "path": "codewiki-vocabulary.mdx",
+      "title": "CodeWiki vocabulary",
+      "type": "glossary",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "CONTEXT.md",
+        "src/lib/wiki/schema.ts",
+        "src/lib/catchup/compute.ts",
+        "src/lib/drift/check.ts",
+        "src/lib/drift/capture.ts",
+        "src/lib/drift/repair.ts",
+        "src/components/mdx/Citation.tsx",
+        "src/components/mdx/CrossLink.tsx",
+        "src/lib/wiki/graph.ts",
+        "src/lib/catchup/load.ts",
+        "docs/adr/0010-two-regen-flows-structural-and-content.md"
+      ]
+    },
+    {
+      "id": "01KV55ZDBX8TMWCH26BFCPQVZ5",
+      "slug": "command-palette-search-flow",
+      "path": "command-palette-search-flow.mdx",
+      "title": "Command-palette search flow",
+      "type": "flow",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/lib/wiki/search-index.ts",
+        "src/lib/wiki/read.ts",
+        "src/lib/drift/frontmatter.ts",
+        "src/lib/wiki/schema.ts",
+        "src/app/api/search-index/route.ts",
+        "src/lib/wiki/target.ts",
+        "src/components/wiki/command-palette.tsx",
+        "src/components/wiki/header-actions.tsx",
+        "src/components/wiki/reader-shell.tsx",
+        "src/app/(app)/wiki/layout.tsx"
+      ]
+    },
+    {
+      "id": "01KV55ZDC7KK94ZX7V8JJDANCF",
+      "slug": "drift-detection-today-vs-planned",
+      "path": "drift-detection-today-vs-planned.mdx",
+      "title": "Drift detection (today vs. planned)",
+      "type": "flow",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/lib/drift/capture.ts",
+        "src/lib/drift/check.ts",
+        "src/lib/drift/treesitter.ts",
+        "src/lib/drift/hash.ts",
+        "src/lib/wiki/schema.ts",
+        "src/app/(app)/wiki/[slug]/page.tsx",
+        "src/components/wiki/reader-shell.tsx",
+        "src/components/wiki/drift-dashboard.tsx",
+        "src/app/api/drift/route.ts",
+        "docs/adr/0001-symbol-anchored-references.md",
+        "docs/adr/0002-drift-detection-per-symbol-hash.md"
+      ]
+    },
+    {
+      "id": "01KV55ZDCJ9BJCS6N295SQVG8A",
+      "slug": "finding-and-running-local-agent-clis",
+      "path": "finding-and-running-local-agent-clis.mdx",
+      "title": "Finding and running local agent CLIs",
+      "type": "flow",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/lib/agents/catalog.ts",
+        "src/lib/agents/detect.ts",
+        "src/lib/agents/index.ts",
+        "src/lib/agents/invoke.ts",
+        "src/lib/agents/collect.ts",
+        "src/app/api/agents/route.ts",
+        "src/app/api/generate/page/route.ts",
+        "src/lib/wiki/generate-page.ts",
+        "docs/adr/0006-local-cli-agents-instead-of-sdk.md"
+      ]
+    },
+    {
+      "id": "01KV55ZDCX2VJ4XEW0WQ9PFH4G",
+      "slug": "flow-page-generation",
+      "path": "flow-page-generation.mdx",
+      "title": "Page generation flow",
+      "type": "flow",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/lib/wiki/generate-page.ts",
+        "src/lib/agents/invoke.ts",
+        "src/lib/agents/collect.ts",
+        "src/lib/wiki/prompts.ts",
+        "src/lib/wiki/extract.ts",
+        "src/lib/wiki/validate.ts",
+        "src/lib/wiki/render.tsx",
+        "src/lib/drift/capture.ts",
+        "src/lib/wiki/write.ts",
+        "src/app/api/generate/page/route.ts",
+        "src/lib/wiki/schema.ts"
+      ]
+    },
+    {
+      "id": "01KV55ZDD6N4VGZDE6WFJQMEFT",
+      "slug": "from-mdx-file-to-rendered-wiki-page",
+      "path": "from-mdx-file-to-rendered-wiki-page.mdx",
+      "title": "From .mdx file to rendered wiki page",
+      "type": "flow",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/app/(app)/wiki/[slug]/page.tsx",
+        "src/lib/wiki/render.tsx",
+        "src/lib/wiki/schema.ts",
+        "src/components/mdx/index.ts",
+        "src/lib/wiki/read.ts",
+        "src/components/wiki/reader-shell.tsx",
+        "src/components/mdx/Citation.tsx",
+        "src/components/mdx/CrossLink.tsx"
+      ]
+    },
+    {
+      "id": "01KV55ZDDF2VE9TWMR9PSQG08X",
+      "slug": "how-npx-codewiki-boots",
+      "path": "how-npx-codewiki-boots.mdx",
+      "title": "How npx codewiki boots",
+      "type": "flow",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "package.json",
+        "bin/codewiki.mjs",
+        "scripts/prepare-standalone.mjs",
+        "next.config.ts",
+        "src/lib/projects/registry.ts",
+        "src/lib/wiki/target.ts",
+        "src/app/api/projects/route.ts",
+        "src/app/api/projects/current/route.ts",
+        "src/lib/agents/invoke.ts",
+        "docs/adr/0008-distribution-as-npm-package.md",
+        "docs/adr/0006-local-cli-agents-instead-of-sdk.md"
+      ]
+    },
+    {
+      "id": "01KV55ZDDTH5YV5NZP94TBBMBN",
+      "slug": "how-the-multi-project-switch-works",
+      "path": "how-the-multi-project-switch-works.mdx",
+      "title": "How the multi-project switch works",
+      "type": "flow",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/lib/projects/registry.ts",
+        "src/lib/wiki/target.ts",
+        "src/components/project-switcher.tsx",
+        "src/app/api/projects/current/route.ts",
+        "src/app/api/projects/route.ts",
+        "src/app/(app)/layout.tsx",
+        "src/app/page.tsx",
+        "docs/adr/0009-multi-project-switcher.md"
+      ]
+    },
+    {
+      "id": "01KV55ZDE6DB87QMZBNT3T4WAR",
+      "slug": "http-api-surface-src-app-api",
+      "path": "http-api-surface-src-app-api.mdx",
+      "title": "HTTP API Surface",
+      "type": "module",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/app/api/agents/route.ts",
+        "src/app/api/catchup/route.ts",
+        "src/app/api/drift/route.ts",
+        "src/app/api/generate/page/route.ts",
+        "src/app/api/outline/start/route.ts",
+        "src/app/api/outline/state/route.ts",
+        "src/app/api/outline/approve/route.ts",
+        "src/app/api/outline/cancel/route.ts",
+        "src/app/api/outline/edit/route.ts",
+        "src/app/api/outline/re-propose/route.ts",
+        "src/app/api/outline/retry/route.ts",
+        "src/app/api/projects/route.ts",
+        "src/app/api/projects/current/route.ts",
+        "src/app/api/repair/propose/route.ts",
+        "src/app/api/repair/apply/route.ts",
+        "src/app/api/search-index/route.ts",
+        "src/app/api/source/route.ts"
+      ]
+    },
+    {
+      "id": "01KV55ZDEFA9XNTQH2QVXDDH2K",
+      "slug": "local-agent-scanner",
+      "path": "local-agent-scanner.mdx",
+      "title": "Local Agent Scanner",
+      "type": "module",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/lib/agents/index.ts",
+        "src/lib/agents/catalog.ts",
+        "src/lib/agents/detect.ts",
+        "src/lib/agents/invoke.ts",
+        "src/lib/agents/collect.ts"
+      ]
+    },
+    {
+      "id": "01KV55ZDEKBTNB961T6CFPM1XY",
+      "slug": "locked-mdx-component-vocabulary",
+      "path": "locked-mdx-component-vocabulary.mdx",
+      "title": "Locked MDX Component Vocabulary",
+      "type": "module",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/components/mdx/index.ts",
+        "src/lib/wiki/schema.ts",
+        "src/lib/wiki/validate.ts",
+        "src/lib/wiki/render.tsx",
+        "src/lib/wiki/prompts.ts",
+        "docs/adr/0004-pages-stored-as-mdx.md",
+        "docs/adr/0007-generation-flow.md"
+      ]
+    },
+    {
+      "id": "01KV55ZDEWSP7H4TH7HJK8YKD4",
+      "slug": "module-wiki-layer",
+      "path": "module-wiki-layer.mdx",
+      "title": "Wiki Layer",
+      "type": "module",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/lib/wiki/read.ts",
+        "src/lib/wiki/write.ts",
+        "src/lib/wiki/schema.ts",
+        "src/lib/wiki/render.tsx",
+        "src/lib/wiki/extract.ts",
+        "src/lib/wiki/validate.ts",
+        "src/lib/wiki/prompts.ts",
+        "src/lib/wiki/target.ts",
+        "src/lib/wiki/generate-page.ts",
+        "src/lib/wiki/graph.ts",
+        "src/lib/wiki/search-index.ts"
+      ]
+    },
+    {
+      "id": "01KV55ZDF4990EX6268G0S08K9",
+      "slug": "monday-catch-up-delta-engine",
+      "path": "monday-catch-up-delta-engine.mdx",
+      "title": "Monday catch-up delta engine",
+      "type": "flow",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/lib/catchup/compute.ts",
+        "src/lib/catchup/load.ts",
+        "src/lib/projects/registry.ts",
+        "src/app/api/catchup/route.ts",
+        "src/components/wiki/catchup-view.tsx",
+        "src/app/(app)/wiki/catchup/page.tsx",
+        "src/lib/drift/check.ts",
+        "docs/adr/0012-monday-catchup-delta-view.md"
+      ]
+    },
+    {
+      "id": "01KV55ZDFE5HVBES11X481TGHC",
+      "slug": "outline-pipeline-module",
+      "path": "outline-pipeline-module.mdx",
+      "title": "Outline pipeline module",
+      "type": "module",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/lib/wiki/outline-run.ts",
+        "src/lib/wiki/outline-batch.ts",
+        "src/lib/wiki/outline-state.ts",
+        "src/lib/wiki/outline-schema.ts",
+        "src/lib/wiki/outline-prompts.ts",
+        "src/lib/wiki/generate-page.ts",
+        "src/app/api/outline/start/route.ts",
+        "src/app/api/outline/approve/route.ts",
+        "src/app/api/outline/re-propose/route.ts",
+        "docs/adr/0011-outline-pass-pipeline-and-review-surface.md"
+      ]
+    },
+    {
+      "id": "01KV55ZDFP26KAAVGYFKFPDN7X",
+      "slug": "overview-codewiki",
+      "path": "overview-codewiki.mdx",
+      "title": "What is CodeWiki?",
+      "type": "overview",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "package.json",
+        "CONTEXT.md",
+        "bin/codewiki.mjs",
+        "src/lib/agents/catalog.ts",
+        "src/lib/agents/detect.ts",
+        "src/lib/agents/invoke.ts",
+        "src/lib/wiki/generate-page.ts",
+        "src/lib/wiki/schema.ts",
+        "src/lib/wiki/validate.ts",
+        "src/lib/drift/check.ts",
+        "src/lib/wiki/graph.ts",
+        "src/lib/projects/registry.ts"
+      ]
+    },
+    {
+      "id": "01KV55ZDFXXYR3YJHFFB85FNSD",
+      "slug": "page-graph-integrity-checks",
+      "path": "page-graph-integrity-checks.mdx",
+      "title": "Page graph integrity checks",
+      "type": "flow",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/lib/wiki/graph.ts",
+        "src/components/wiki/graph-health.tsx",
+        "src/components/wiki/drift-dashboard.tsx",
+        "src/app/(app)/wiki/drift/page.tsx",
+        "src/components/mdx/CrossLink.tsx",
+        "src/components/wiki/reader-shell.tsx",
+        "src/lib/drift/check.ts"
+      ]
+    },
+    {
+      "id": "01KV55ZDG43C3ZFAZQC671DJ45",
+      "slug": "per-page-regeneration-flow",
+      "path": "per-page-regeneration-flow.mdx",
+      "title": "Per-page regeneration flow",
+      "type": "flow",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/components/wiki/reader-shell.tsx",
+        "src/components/wiki/regenerate-modal.tsx",
+        "src/app/api/generate/page/route.ts",
+        "src/lib/wiki/generate-page.ts",
+        "src/lib/agents/invoke.ts",
+        "src/lib/agents/collect.ts",
+        "src/lib/wiki/extract.ts",
+        "src/lib/wiki/validate.ts",
+        "src/lib/wiki/render.tsx",
+        "src/lib/drift/capture.ts",
+        "src/lib/wiki/write.ts",
+        "src/lib/wiki/prompts.ts"
+      ]
+    },
+    {
+      "id": "01KV55ZDGCMD680XFNH60ZHWBX",
+      "slug": "post-generation-validation-pipeline",
+      "path": "post-generation-validation-pipeline.mdx",
+      "title": "Post-generation validation pipeline",
+      "type": "flow",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/lib/wiki/generate-page.ts",
+        "src/lib/wiki/validate.ts",
+        "src/lib/wiki/render.tsx",
+        "src/lib/wiki/schema.ts",
+        "src/components/mdx/index.ts",
+        "src/lib/wiki/extract.ts",
+        "docs/adr/0007-generation-flow.md",
+        "src/app/api/generate/page/route.ts"
+      ]
+    },
+    {
+      "id": "01KV55ZDGHE20JJCMP93NHR49S",
+      "slug": "project-registry-target-resolution",
+      "path": "project-registry-target-resolution.mdx",
+      "title": "Project registry & target resolution",
+      "type": "module",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/lib/projects/registry.ts",
+        "src/lib/wiki/target.ts",
+        "src/app/api/projects/route.ts",
+        "src/app/api/projects/current/route.ts",
+        "src/app/api/catchup/route.ts",
+        "src/app/api/drift/route.ts",
+        "docs/adr/0009-multi-project-switcher.md"
+      ]
+    },
+    {
+      "id": "01KV55ZDGPJGG8T4P93ENFCS42",
+      "slug": "project-switching-across-the-stack",
+      "path": "project-switching-across-the-stack.mdx",
+      "title": "Project switching across the stack",
+      "type": "flow",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/lib/projects/registry.ts",
+        "src/lib/wiki/target.ts",
+        "src/components/project-switcher.tsx",
+        "src/app/api/projects/current/route.ts",
+        "src/app/api/projects/route.ts",
+        "src/app/(app)/layout.tsx",
+        "src/app/(app)/wiki/layout.tsx",
+        "src/app/page.tsx",
+        "src/app/api/source/route.ts",
+        "src/app/api/generate/page/route.ts",
+        "docs/adr/0009-multi-project-switcher.md"
+      ]
+    },
+    {
+      "id": "01KV55ZDGY0ETP7M0BF9XR74NR",
+      "slug": "reader-ui-map",
+      "path": "reader-ui-map.mdx",
+      "title": "Reader UI map",
+      "type": "module",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/app/(app)/layout.tsx",
+        "src/app/(app)/wiki/layout.tsx",
+        "src/app/(app)/wiki/[slug]/page.tsx",
+        "src/app/(app)/wiki/plan/page.tsx",
+        "src/app/(app)/wiki/drift/page.tsx",
+        "src/app/(app)/wiki/catchup/page.tsx",
+        "src/components/wiki/reader-shell.tsx",
+        "src/components/wiki/sidebar.tsx",
+        "src/components/wiki/header-actions.tsx",
+        "src/components/wiki/generate-modal.tsx",
+        "src/components/wiki/regenerate-modal.tsx",
+        "src/components/wiki/repair-panel.tsx",
+        "src/components/wiki/drift-dashboard.tsx",
+        "src/components/wiki/graph-health.tsx",
+        "src/components/wiki/catchup-view.tsx",
+        "src/components/wiki/command-palette.tsx",
+        "src/components/project-switcher.tsx",
+        "src/components/wiki/plan/PlanShell.tsx",
+        "src/components/wiki/plan/SurveyView.tsx",
+        "src/components/wiki/plan/ReviewView.tsx",
+        "src/components/wiki/plan/BatchProgressView.tsx",
+        "src/components/wiki/plan/SummaryView.tsx",
+        "src/components/mdx/index.ts"
+      ]
+    },
+    {
+      "id": "01KV55ZDH4XDST2HYJKNRK7RY4",
+      "slug": "resolving-a-reference-to-a-source-location",
+      "path": "resolving-a-reference-to-a-source-location.mdx",
+      "title": "Resolving a reference to a source location",
+      "type": "flow",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/lib/wiki/schema.ts",
+        "src/lib/drift/treesitter.ts",
+        "src/lib/drift/check.ts",
+        "src/lib/drift/read-source.ts",
+        "src/lib/drift/capture.ts",
+        "docs/adr/0001-symbol-anchored-references.md",
+        "docs/adr/0002-drift-detection-per-symbol-hash.md"
+      ]
+    },
+    {
+      "id": "01KV55ZDHAFNXACPH8G05D03Q7",
+      "slug": "streaming-progress-over-server-sent-events",
+      "path": "streaming-progress-over-server-sent-events.mdx",
+      "title": "Streaming progress over Server-Sent Events",
+      "type": "flow",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/app/api/generate/page/route.ts",
+        "src/lib/wiki/generate-page.ts",
+        "src/components/wiki/generate-modal.tsx",
+        "src/components/wiki/regenerate-modal.tsx",
+        "src/app/api/outline/start/route.ts",
+        "src/app/api/outline/state/route.ts",
+        "src/app/api/outline/cancel/route.ts",
+        "src/lib/wiki/outline-run.ts",
+        "src/lib/wiki/outline-batch.ts",
+        "src/components/wiki/plan/PlanShell.tsx"
+      ]
+    },
+    {
+      "id": "01KV55ZDHHJMPSG527J7W7KNAQ",
+      "slug": "the-drift-detection-module",
+      "path": "the-drift-detection-module.mdx",
+      "title": "The drift detection module",
+      "type": "module",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/lib/drift/index.ts",
+        "src/lib/drift/treesitter.ts",
+        "src/lib/drift/hash.ts",
+        "src/lib/drift/capture.ts",
+        "src/lib/drift/check.ts",
+        "src/lib/drift/repair.ts",
+        "src/lib/drift/frontmatter.ts",
+        "src/lib/drift/read-source.ts",
+        "src/lib/wiki/schema.ts"
+      ]
+    },
+    {
+      "id": "01KV55ZDHRR3TK0C1BBRDH8W2B",
+      "slug": "the-reference-repair-flow",
+      "path": "the-reference-repair-flow.mdx",
+      "title": "The reference-repair flow",
+      "type": "flow",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/lib/drift/repair.ts",
+        "src/components/wiki/repair-panel.tsx",
+        "src/components/wiki/reader-shell.tsx",
+        "src/components/wiki/drift-dashboard.tsx",
+        "src/lib/drift/check.ts",
+        "src/app/api/repair/propose/route.ts",
+        "src/app/api/repair/apply/route.ts",
+        "src/lib/wiki/schema.ts"
+      ]
+    },
+    {
+      "id": "01KV55ZDJ1HYY138GF22H4BAT0",
+      "slug": "the-two-pass-planning-flow",
+      "path": "the-two-pass-planning-flow.mdx",
+      "title": "The two-pass planning flow",
+      "type": "flow",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/lib/wiki/outline-run.ts",
+        "src/lib/wiki/outline-schema.ts",
+        "src/lib/wiki/outline-state.ts",
+        "src/lib/wiki/outline-batch.ts",
+        "src/lib/wiki/outline-prompts.ts",
+        "src/app/api/outline/start/route.ts",
+        "src/app/api/outline/edit/route.ts",
+        "src/app/api/outline/approve/route.ts",
+        "src/app/api/outline/re-propose/route.ts",
+        "src/app/api/outline/retry/route.ts",
+        "src/app/api/outline/cancel/route.ts",
+        "src/components/wiki/plan/PlanShell.tsx",
+        "src/components/wiki/plan/ReviewView.tsx",
+        "docs/adr/0011-outline-pass-pipeline-and-review-surface.md",
+        "docs/adr/0010-two-regen-flows-structural-and-content.md"
+      ]
+    }
+  ],
+  "byFile": {
+    "src/components/mdx/Citation.tsx": [
+      "01KV55ZDB33NCC08DCDCZKFDWW",
+      "01KV55ZDBKRWPQ2JZWEWDY7P5Y",
+      "01KV55ZDD6N4VGZDE6WFJQMEFT"
+    ],
+    "src/components/wiki/reader-shell.tsx": [
+      "01KV55ZDB33NCC08DCDCZKFDWW",
+      "01KV55ZDBX8TMWCH26BFCPQVZ5",
+      "01KV55ZDC7KK94ZX7V8JJDANCF",
+      "01KV55ZDD6N4VGZDE6WFJQMEFT",
+      "01KV55ZDFXXYR3YJHFFB85FNSD",
+      "01KV55ZDG43C3ZFAZQC671DJ45",
+      "01KV55ZDGY0ETP7M0BF9XR74NR",
+      "01KV55ZDHRR3TK0C1BBRDH8W2B"
+    ],
+    "src/app/api/source/route.ts": [
+      "01KV55ZDB33NCC08DCDCZKFDWW",
+      "01KV55ZDE6DB87QMZBNT3T4WAR",
+      "01KV55ZDGPJGG8T4P93ENFCS42"
+    ],
+    "src/lib/wiki/target.ts": [
+      "01KV55ZDB33NCC08DCDCZKFDWW",
+      "01KV55ZDBX8TMWCH26BFCPQVZ5",
+      "01KV55ZDDF2VE9TWMR9PSQG08X",
+      "01KV55ZDDTH5YV5NZP94TBBMBN",
+      "01KV55ZDEWSP7H4TH7HJK8YKD4",
+      "01KV55ZDGHE20JJCMP93NHR49S",
+      "01KV55ZDGPJGG8T4P93ENFCS42"
+    ],
+    "docs/adr/0001-symbol-anchored-references.md": [
+      "01KV55ZDB33NCC08DCDCZKFDWW",
+      "01KV55ZDC7KK94ZX7V8JJDANCF",
+      "01KV55ZDH4XDST2HYJKNRK7RY4"
+    ],
+    "docs/adr/0002-drift-detection-per-symbol-hash.md": [
+      "01KV55ZDB33NCC08DCDCZKFDWW",
+      "01KV55ZDC7KK94ZX7V8JJDANCF",
+      "01KV55ZDH4XDST2HYJKNRK7RY4"
+    ],
+    "CONTEXT.md": [
+      "01KV55ZDBKRWPQ2JZWEWDY7P5Y",
+      "01KV55ZDFP26KAAVGYFKFPDN7X"
+    ],
+    "src/lib/wiki/schema.ts": [
+      "01KV55ZDBKRWPQ2JZWEWDY7P5Y",
+      "01KV55ZDBX8TMWCH26BFCPQVZ5",
+      "01KV55ZDC7KK94ZX7V8JJDANCF",
+      "01KV55ZDCX2VJ4XEW0WQ9PFH4G",
+      "01KV55ZDD6N4VGZDE6WFJQMEFT",
+      "01KV55ZDEKBTNB961T6CFPM1XY",
+      "01KV55ZDEWSP7H4TH7HJK8YKD4",
+      "01KV55ZDFP26KAAVGYFKFPDN7X",
+      "01KV55ZDGCMD680XFNH60ZHWBX",
+      "01KV55ZDH4XDST2HYJKNRK7RY4",
+      "01KV55ZDHHJMPSG527J7W7KNAQ",
+      "01KV55ZDHRR3TK0C1BBRDH8W2B"
+    ],
+    "src/lib/catchup/compute.ts": [
+      "01KV55ZDBKRWPQ2JZWEWDY7P5Y",
+      "01KV55ZDF4990EX6268G0S08K9"
+    ],
+    "src/lib/drift/check.ts": [
+      "01KV55ZDBKRWPQ2JZWEWDY7P5Y",
+      "01KV55ZDC7KK94ZX7V8JJDANCF",
+      "01KV55ZDF4990EX6268G0S08K9",
+      "01KV55ZDFP26KAAVGYFKFPDN7X",
+      "01KV55ZDFXXYR3YJHFFB85FNSD",
+      "01KV55ZDH4XDST2HYJKNRK7RY4",
+      "01KV55ZDHHJMPSG527J7W7KNAQ",
+      "01KV55ZDHRR3TK0C1BBRDH8W2B"
+    ],
+    "src/lib/drift/capture.ts": [
+      "01KV55ZDBKRWPQ2JZWEWDY7P5Y",
+      "01KV55ZDC7KK94ZX7V8JJDANCF",
+      "01KV55ZDCX2VJ4XEW0WQ9PFH4G",
+      "01KV55ZDG43C3ZFAZQC671DJ45",
+      "01KV55ZDH4XDST2HYJKNRK7RY4",
+      "01KV55ZDHHJMPSG527J7W7KNAQ"
+    ],
+    "src/lib/drift/repair.ts": [
+      "01KV55ZDBKRWPQ2JZWEWDY7P5Y",
+      "01KV55ZDHHJMPSG527J7W7KNAQ",
+      "01KV55ZDHRR3TK0C1BBRDH8W2B"
+    ],
+    "src/components/mdx/CrossLink.tsx": [
+      "01KV55ZDBKRWPQ2JZWEWDY7P5Y",
+      "01KV55ZDD6N4VGZDE6WFJQMEFT",
+      "01KV55ZDFXXYR3YJHFFB85FNSD"
+    ],
+    "src/lib/wiki/graph.ts": [
+      "01KV55ZDBKRWPQ2JZWEWDY7P5Y",
+      "01KV55ZDEWSP7H4TH7HJK8YKD4",
+      "01KV55ZDFP26KAAVGYFKFPDN7X",
+      "01KV55ZDFXXYR3YJHFFB85FNSD"
+    ],
+    "src/lib/catchup/load.ts": [
+      "01KV55ZDBKRWPQ2JZWEWDY7P5Y",
+      "01KV55ZDF4990EX6268G0S08K9"
+    ],
+    "docs/adr/0010-two-regen-flows-structural-and-content.md": [
+      "01KV55ZDBKRWPQ2JZWEWDY7P5Y",
+      "01KV55ZDJ1HYY138GF22H4BAT0"
+    ],
+    "src/lib/wiki/search-index.ts": [
+      "01KV55ZDBX8TMWCH26BFCPQVZ5",
+      "01KV55ZDEWSP7H4TH7HJK8YKD4"
+    ],
+    "src/lib/wiki/read.ts": [
+      "01KV55ZDBX8TMWCH26BFCPQVZ5",
+      "01KV55ZDD6N4VGZDE6WFJQMEFT",
+      "01KV55ZDEWSP7H4TH7HJK8YKD4"
+    ],
+    "src/lib/drift/frontmatter.ts": [
+      "01KV55ZDBX8TMWCH26BFCPQVZ5",
+      "01KV55ZDHHJMPSG527J7W7KNAQ"
+    ],
+    "src/app/api/search-index/route.ts": [
+      "01KV55ZDBX8TMWCH26BFCPQVZ5",
+      "01KV55ZDE6DB87QMZBNT3T4WAR"
+    ],
+    "src/components/wiki/command-palette.tsx": [
+      "01KV55ZDBX8TMWCH26BFCPQVZ5",
+      "01KV55ZDGY0ETP7M0BF9XR74NR"
+    ],
+    "src/components/wiki/header-actions.tsx": [
+      "01KV55ZDBX8TMWCH26BFCPQVZ5",
+      "01KV55ZDGY0ETP7M0BF9XR74NR"
+    ],
+    "src/app/(app)/wiki/layout.tsx": [
+      "01KV55ZDBX8TMWCH26BFCPQVZ5",
+      "01KV55ZDGPJGG8T4P93ENFCS42",
+      "01KV55ZDGY0ETP7M0BF9XR74NR"
+    ],
+    "src/lib/drift/treesitter.ts": [
+      "01KV55ZDC7KK94ZX7V8JJDANCF",
+      "01KV55ZDH4XDST2HYJKNRK7RY4",
+      "01KV55ZDHHJMPSG527J7W7KNAQ"
+    ],
+    "src/lib/drift/hash.ts": [
+      "01KV55ZDC7KK94ZX7V8JJDANCF",
+      "01KV55ZDHHJMPSG527J7W7KNAQ"
+    ],
+    "src/app/(app)/wiki/[slug]/page.tsx": [
+      "01KV55ZDC7KK94ZX7V8JJDANCF",
+      "01KV55ZDD6N4VGZDE6WFJQMEFT",
+      "01KV55ZDGY0ETP7M0BF9XR74NR"
+    ],
+    "src/components/wiki/drift-dashboard.tsx": [
+      "01KV55ZDC7KK94ZX7V8JJDANCF",
+      "01KV55ZDFXXYR3YJHFFB85FNSD",
+      "01KV55ZDGY0ETP7M0BF9XR74NR",
+      "01KV55ZDHRR3TK0C1BBRDH8W2B"
+    ],
+    "src/app/api/drift/route.ts": [
+      "01KV55ZDC7KK94ZX7V8JJDANCF",
+      "01KV55ZDE6DB87QMZBNT3T4WAR",
+      "01KV55ZDGHE20JJCMP93NHR49S"
+    ],
+    "src/lib/agents/catalog.ts": [
+      "01KV55ZDCJ9BJCS6N295SQVG8A",
+      "01KV55ZDEFA9XNTQH2QVXDDH2K",
+      "01KV55ZDFP26KAAVGYFKFPDN7X"
+    ],
+    "src/lib/agents/detect.ts": [
+      "01KV55ZDCJ9BJCS6N295SQVG8A",
+      "01KV55ZDEFA9XNTQH2QVXDDH2K",
+      "01KV55ZDFP26KAAVGYFKFPDN7X"
+    ],
+    "src/lib/agents/index.ts": [
+      "01KV55ZDCJ9BJCS6N295SQVG8A",
+      "01KV55ZDEFA9XNTQH2QVXDDH2K"
+    ],
+    "src/lib/agents/invoke.ts": [
+      "01KV55ZDCJ9BJCS6N295SQVG8A",
+      "01KV55ZDCX2VJ4XEW0WQ9PFH4G",
+      "01KV55ZDDF2VE9TWMR9PSQG08X",
+      "01KV55ZDEFA9XNTQH2QVXDDH2K",
+      "01KV55ZDFP26KAAVGYFKFPDN7X",
+      "01KV55ZDG43C3ZFAZQC671DJ45"
+    ],
+    "src/lib/agents/collect.ts": [
+      "01KV55ZDCJ9BJCS6N295SQVG8A",
+      "01KV55ZDCX2VJ4XEW0WQ9PFH4G",
+      "01KV55ZDEFA9XNTQH2QVXDDH2K",
+      "01KV55ZDG43C3ZFAZQC671DJ45"
+    ],
+    "src/app/api/agents/route.ts": [
+      "01KV55ZDCJ9BJCS6N295SQVG8A",
+      "01KV55ZDE6DB87QMZBNT3T4WAR"
+    ],
+    "src/app/api/generate/page/route.ts": [
+      "01KV55ZDCJ9BJCS6N295SQVG8A",
+      "01KV55ZDCX2VJ4XEW0WQ9PFH4G",
+      "01KV55ZDE6DB87QMZBNT3T4WAR",
+      "01KV55ZDG43C3ZFAZQC671DJ45",
+      "01KV55ZDGCMD680XFNH60ZHWBX",
+      "01KV55ZDGPJGG8T4P93ENFCS42",
+      "01KV55ZDHAFNXACPH8G05D03Q7"
+    ],
+    "src/lib/wiki/generate-page.ts": [
+      "01KV55ZDCJ9BJCS6N295SQVG8A",
+      "01KV55ZDCX2VJ4XEW0WQ9PFH4G",
+      "01KV55ZDEWSP7H4TH7HJK8YKD4",
+      "01KV55ZDFE5HVBES11X481TGHC",
+      "01KV55ZDFP26KAAVGYFKFPDN7X",
+      "01KV55ZDG43C3ZFAZQC671DJ45",
+      "01KV55ZDGCMD680XFNH60ZHWBX",
+      "01KV55ZDHAFNXACPH8G05D03Q7"
+    ],
+    "docs/adr/0006-local-cli-agents-instead-of-sdk.md": [
+      "01KV55ZDCJ9BJCS6N295SQVG8A",
+      "01KV55ZDDF2VE9TWMR9PSQG08X"
+    ],
+    "src/lib/wiki/prompts.ts": [
+      "01KV55ZDCX2VJ4XEW0WQ9PFH4G",
+      "01KV55ZDEKBTNB961T6CFPM1XY",
+      "01KV55ZDEWSP7H4TH7HJK8YKD4",
+      "01KV55ZDG43C3ZFAZQC671DJ45"
+    ],
+    "src/lib/wiki/extract.ts": [
+      "01KV55ZDCX2VJ4XEW0WQ9PFH4G",
+      "01KV55ZDEWSP7H4TH7HJK8YKD4",
+      "01KV55ZDG43C3ZFAZQC671DJ45",
+      "01KV55ZDGCMD680XFNH60ZHWBX"
+    ],
+    "src/lib/wiki/validate.ts": [
+      "01KV55ZDCX2VJ4XEW0WQ9PFH4G",
+      "01KV55ZDEKBTNB961T6CFPM1XY",
+      "01KV55ZDEWSP7H4TH7HJK8YKD4",
+      "01KV55ZDFP26KAAVGYFKFPDN7X",
+      "01KV55ZDG43C3ZFAZQC671DJ45",
+      "01KV55ZDGCMD680XFNH60ZHWBX"
+    ],
+    "src/lib/wiki/render.tsx": [
+      "01KV55ZDCX2VJ4XEW0WQ9PFH4G",
+      "01KV55ZDD6N4VGZDE6WFJQMEFT",
+      "01KV55ZDEKBTNB961T6CFPM1XY",
+      "01KV55ZDEWSP7H4TH7HJK8YKD4",
+      "01KV55ZDG43C3ZFAZQC671DJ45",
+      "01KV55ZDGCMD680XFNH60ZHWBX"
+    ],
+    "src/lib/wiki/write.ts": [
+      "01KV55ZDCX2VJ4XEW0WQ9PFH4G",
+      "01KV55ZDEWSP7H4TH7HJK8YKD4",
+      "01KV55ZDG43C3ZFAZQC671DJ45"
+    ],
+    "src/components/mdx/index.ts": [
+      "01KV55ZDD6N4VGZDE6WFJQMEFT",
+      "01KV55ZDEKBTNB961T6CFPM1XY",
+      "01KV55ZDGCMD680XFNH60ZHWBX",
+      "01KV55ZDGY0ETP7M0BF9XR74NR"
+    ],
+    "package.json": [
+      "01KV55ZDDF2VE9TWMR9PSQG08X",
+      "01KV55ZDFP26KAAVGYFKFPDN7X"
+    ],
+    "bin/codewiki.mjs": [
+      "01KV55ZDDF2VE9TWMR9PSQG08X",
+      "01KV55ZDFP26KAAVGYFKFPDN7X"
+    ],
+    "scripts/prepare-standalone.mjs": [
+      "01KV55ZDDF2VE9TWMR9PSQG08X"
+    ],
+    "next.config.ts": [
+      "01KV55ZDDF2VE9TWMR9PSQG08X"
+    ],
+    "src/lib/projects/registry.ts": [
+      "01KV55ZDDF2VE9TWMR9PSQG08X",
+      "01KV55ZDDTH5YV5NZP94TBBMBN",
+      "01KV55ZDF4990EX6268G0S08K9",
+      "01KV55ZDFP26KAAVGYFKFPDN7X",
+      "01KV55ZDGHE20JJCMP93NHR49S",
+      "01KV55ZDGPJGG8T4P93ENFCS42"
+    ],
+    "src/app/api/projects/route.ts": [
+      "01KV55ZDDF2VE9TWMR9PSQG08X",
+      "01KV55ZDDTH5YV5NZP94TBBMBN",
+      "01KV55ZDE6DB87QMZBNT3T4WAR",
+      "01KV55ZDGHE20JJCMP93NHR49S",
+      "01KV55ZDGPJGG8T4P93ENFCS42"
+    ],
+    "src/app/api/projects/current/route.ts": [
+      "01KV55ZDDF2VE9TWMR9PSQG08X",
+      "01KV55ZDDTH5YV5NZP94TBBMBN",
+      "01KV55ZDE6DB87QMZBNT3T4WAR",
+      "01KV55ZDGHE20JJCMP93NHR49S",
+      "01KV55ZDGPJGG8T4P93ENFCS42"
+    ],
+    "docs/adr/0008-distribution-as-npm-package.md": [
+      "01KV55ZDDF2VE9TWMR9PSQG08X"
+    ],
+    "src/components/project-switcher.tsx": [
+      "01KV55ZDDTH5YV5NZP94TBBMBN",
+      "01KV55ZDGPJGG8T4P93ENFCS42",
+      "01KV55ZDGY0ETP7M0BF9XR74NR"
+    ],
+    "src/app/(app)/layout.tsx": [
+      "01KV55ZDDTH5YV5NZP94TBBMBN",
+      "01KV55ZDGPJGG8T4P93ENFCS42",
+      "01KV55ZDGY0ETP7M0BF9XR74NR"
+    ],
+    "src/app/page.tsx": [
+      "01KV55ZDDTH5YV5NZP94TBBMBN",
+      "01KV55ZDGPJGG8T4P93ENFCS42"
+    ],
+    "docs/adr/0009-multi-project-switcher.md": [
+      "01KV55ZDDTH5YV5NZP94TBBMBN",
+      "01KV55ZDGHE20JJCMP93NHR49S",
+      "01KV55ZDGPJGG8T4P93ENFCS42"
+    ],
+    "src/app/api/catchup/route.ts": [
+      "01KV55ZDE6DB87QMZBNT3T4WAR",
+      "01KV55ZDF4990EX6268G0S08K9",
+      "01KV55ZDGHE20JJCMP93NHR49S"
+    ],
+    "src/app/api/outline/start/route.ts": [
+      "01KV55ZDE6DB87QMZBNT3T4WAR",
+      "01KV55ZDFE5HVBES11X481TGHC",
+      "01KV55ZDHAFNXACPH8G05D03Q7",
+      "01KV55ZDJ1HYY138GF22H4BAT0"
+    ],
+    "src/app/api/outline/state/route.ts": [
+      "01KV55ZDE6DB87QMZBNT3T4WAR",
+      "01KV55ZDHAFNXACPH8G05D03Q7"
+    ],
+    "src/app/api/outline/approve/route.ts": [
+      "01KV55ZDE6DB87QMZBNT3T4WAR",
+      "01KV55ZDFE5HVBES11X481TGHC",
+      "01KV55ZDJ1HYY138GF22H4BAT0"
+    ],
+    "src/app/api/outline/cancel/route.ts": [
+      "01KV55ZDE6DB87QMZBNT3T4WAR",
+      "01KV55ZDHAFNXACPH8G05D03Q7",
+      "01KV55ZDJ1HYY138GF22H4BAT0"
+    ],
+    "src/app/api/outline/edit/route.ts": [
+      "01KV55ZDE6DB87QMZBNT3T4WAR",
+      "01KV55ZDJ1HYY138GF22H4BAT0"
+    ],
+    "src/app/api/outline/re-propose/route.ts": [
+      "01KV55ZDE6DB87QMZBNT3T4WAR",
+      "01KV55ZDFE5HVBES11X481TGHC",
+      "01KV55ZDJ1HYY138GF22H4BAT0"
+    ],
+    "src/app/api/outline/retry/route.ts": [
+      "01KV55ZDE6DB87QMZBNT3T4WAR",
+      "01KV55ZDJ1HYY138GF22H4BAT0"
+    ],
+    "src/app/api/repair/propose/route.ts": [
+      "01KV55ZDE6DB87QMZBNT3T4WAR",
+      "01KV55ZDHRR3TK0C1BBRDH8W2B"
+    ],
+    "src/app/api/repair/apply/route.ts": [
+      "01KV55ZDE6DB87QMZBNT3T4WAR",
+      "01KV55ZDHRR3TK0C1BBRDH8W2B"
+    ],
+    "docs/adr/0004-pages-stored-as-mdx.md": [
+      "01KV55ZDEKBTNB961T6CFPM1XY"
+    ],
+    "docs/adr/0007-generation-flow.md": [
+      "01KV55ZDEKBTNB961T6CFPM1XY",
+      "01KV55ZDGCMD680XFNH60ZHWBX"
+    ],
+    "src/components/wiki/catchup-view.tsx": [
+      "01KV55ZDF4990EX6268G0S08K9",
+      "01KV55ZDGY0ETP7M0BF9XR74NR"
+    ],
+    "src/app/(app)/wiki/catchup/page.tsx": [
+      "01KV55ZDF4990EX6268G0S08K9",
+      "01KV55ZDGY0ETP7M0BF9XR74NR"
+    ],
+    "docs/adr/0012-monday-catchup-delta-view.md": [
+      "01KV55ZDF4990EX6268G0S08K9"
+    ],
+    "src/lib/wiki/outline-run.ts": [
+      "01KV55ZDFE5HVBES11X481TGHC",
+      "01KV55ZDHAFNXACPH8G05D03Q7",
+      "01KV55ZDJ1HYY138GF22H4BAT0"
+    ],
+    "src/lib/wiki/outline-batch.ts": [
+      "01KV55ZDFE5HVBES11X481TGHC",
+      "01KV55ZDHAFNXACPH8G05D03Q7",
+      "01KV55ZDJ1HYY138GF22H4BAT0"
+    ],
+    "src/lib/wiki/outline-state.ts": [
+      "01KV55ZDFE5HVBES11X481TGHC",
+      "01KV55ZDJ1HYY138GF22H4BAT0"
+    ],
+    "src/lib/wiki/outline-schema.ts": [
+      "01KV55ZDFE5HVBES11X481TGHC",
+      "01KV55ZDJ1HYY138GF22H4BAT0"
+    ],
+    "src/lib/wiki/outline-prompts.ts": [
+      "01KV55ZDFE5HVBES11X481TGHC",
+      "01KV55ZDJ1HYY138GF22H4BAT0"
+    ],
+    "docs/adr/0011-outline-pass-pipeline-and-review-surface.md": [
+      "01KV55ZDFE5HVBES11X481TGHC",
+      "01KV55ZDJ1HYY138GF22H4BAT0"
+    ],
+    "src/components/wiki/graph-health.tsx": [
+      "01KV55ZDFXXYR3YJHFFB85FNSD",
+      "01KV55ZDGY0ETP7M0BF9XR74NR"
+    ],
+    "src/app/(app)/wiki/drift/page.tsx": [
+      "01KV55ZDFXXYR3YJHFFB85FNSD",
+      "01KV55ZDGY0ETP7M0BF9XR74NR"
+    ],
+    "src/components/wiki/regenerate-modal.tsx": [
+      "01KV55ZDG43C3ZFAZQC671DJ45",
+      "01KV55ZDGY0ETP7M0BF9XR74NR",
+      "01KV55ZDHAFNXACPH8G05D03Q7"
+    ],
+    "src/app/(app)/wiki/plan/page.tsx": [
+      "01KV55ZDGY0ETP7M0BF9XR74NR"
+    ],
+    "src/components/wiki/sidebar.tsx": [
+      "01KV55ZDGY0ETP7M0BF9XR74NR"
+    ],
+    "src/components/wiki/generate-modal.tsx": [
+      "01KV55ZDGY0ETP7M0BF9XR74NR",
+      "01KV55ZDHAFNXACPH8G05D03Q7"
+    ],
+    "src/components/wiki/repair-panel.tsx": [
+      "01KV55ZDGY0ETP7M0BF9XR74NR",
+      "01KV55ZDHRR3TK0C1BBRDH8W2B"
+    ],
+    "src/components/wiki/plan/PlanShell.tsx": [
+      "01KV55ZDGY0ETP7M0BF9XR74NR",
+      "01KV55ZDHAFNXACPH8G05D03Q7",
+      "01KV55ZDJ1HYY138GF22H4BAT0"
+    ],
+    "src/components/wiki/plan/SurveyView.tsx": [
+      "01KV55ZDGY0ETP7M0BF9XR74NR"
+    ],
+    "src/components/wiki/plan/ReviewView.tsx": [
+      "01KV55ZDGY0ETP7M0BF9XR74NR",
+      "01KV55ZDJ1HYY138GF22H4BAT0"
+    ],
+    "src/components/wiki/plan/BatchProgressView.tsx": [
+      "01KV55ZDGY0ETP7M0BF9XR74NR"
+    ],
+    "src/components/wiki/plan/SummaryView.tsx": [
+      "01KV55ZDGY0ETP7M0BF9XR74NR"
+    ],
+    "src/lib/drift/read-source.ts": [
+      "01KV55ZDH4XDST2HYJKNRK7RY4",
+      "01KV55ZDHHJMPSG527J7W7KNAQ"
+    ],
+    "src/lib/drift/index.ts": [
+      "01KV55ZDHHJMPSG527J7W7KNAQ"
+    ]
+  }
+}

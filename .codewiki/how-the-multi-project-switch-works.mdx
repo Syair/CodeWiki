@@ -79,6 +79,8 @@ references:
     signature_hash: 8637d2f6227e2b56
   - kind: file
     path: docs/adr/0009-multi-project-switcher.md
+id: 01KV55ZDDTH5YV5NZP94TBBMBN
+provenance: outline
 ---
 
 One running CodeWiki process can document many codebases. Which one it's pointed at *right now* is a single field — `currentPath` — in a small JSON registry at `~/.codewiki/config.json`, out of tree and shared by every tab. The top-bar dropdown writes that field; the rest of the server reads it back through one function, <Citation path="src/lib/wiki/target.ts" symbol="getTargetCwd" />. Switching projects is therefore not a navigation event so much as a *write-then-re-render*: the dropdown `POST`s the new path, then forces Next.js to re-run its server components, each of which re-resolves the target and reads from the newly-selected codebase. This is the design recorded in <Citation path="docs/adr/0009-multi-project-switcher.md" /> (ADR-0009).

@@ -129,6 +129,8 @@ references:
     symbol: MDX_COMPONENTS
     body_hash: 895af14eff1ec96a
     signature_hash: 8c863fcfc7c77d86
+id: 01KV55ZDGY0ETP7M0BF9XR74NR
+provenance: outline
 ---
 
 This is the front-end half of CodeWiki: the React components under `src/components/` and the Next.js routes under `src/app/(app)/` that turn `.codewiki/*.mdx` files into a navigable, self-maintaining wiki. The routes are thin — each server component reads from disk and hands data to one client component that owns the interaction. This page maps those pieces and points each non-trivial one at the flow that explains its behavior in depth. It deliberately skips how MDX itself renders; that lives in <CrossLink page="From .mdx file to rendered wiki page" />, and the components every page is allowed to use are catalogued in <CrossLink page="Locked MDX Component Vocabulary" />.

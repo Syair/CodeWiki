@@ -122,6 +122,8 @@ references:
     signature_hash: 8021490f8b311695
   - kind: file
     path: docs/adr/0012-monday-catchup-delta-view.md
+id: 01KV55ZDF4990EX6268G0S08K9
+provenance: outline
 ---
 
 The Monday catch-up engine answers one question: *what changed in the codebase since I last reviewed the wiki, and which of my mental-model pages does it touch?* It diffs the current `HEAD` against a per-user baseline commit and produces two ranked outputs — **affected pages** (existing pages whose cited code moved, surfaced Flows-first and annotated with their drift state) and **blind spots** (changed files no page covers at all). The compute core in <Citation path="src/lib/catchup/compute.ts" symbol="computeCatchup" /> is pure with respect to the baseline `sinceSha`; *selecting* that baseline — the personal marker, or a first-run fallback — lives one layer up, so the engine stays unit-testable against fixture repos. The whole surface is defined by [ADR-0012](docs/adr/0012-monday-catchup-delta-view.md).
