@@ -9,21 +9,22 @@ import { buildPageGraphData } from "./page-graph";
 async function page(
   dir: string,
   slug: string,
-  fm: { id: string; title: string; type: string },
+  fm: { id: string; title: string; type: string; refs?: string[] },
   body: string,
 ) {
-  const front = [
+  const lines = [
     "---",
     `id: ${fm.id}`,
     `title: ${fm.title}`,
     `type: ${fm.type}`,
     "generated_at_sha: abc1234",
-    "---",
-    "",
-    body,
-    "",
-  ].join("\n");
-  await writeFile(join(dir, WIKI_DIR, `${slug}.mdx`), front, "utf8");
+  ];
+  if (fm.refs?.length) {
+    lines.push("references:");
+    for (const p of fm.refs) lines.push(`  - kind: file`, `    path: ${p}`);
+  }
+  lines.push("---", "", body, "");
+  await writeFile(join(dir, WIKI_DIR, `${slug}.mdx`), lines.join("\n"), "utf8");
 }
 
 describe("buildPageGraphData", () => {
@@ -49,9 +50,11 @@ describe("buildPageGraphData", () => {
     // glossary: orphan — nothing links to it
     await page(cwd, "terms", { id: "GL", title: "Terms", type: "glossary" }, `Words.`);
 
-    const { nodes, edges } = await buildPageGraphData(cwd);
+    const { nodes, edges, files } = await buildPageGraphData(cwd);
 
     expect(nodes.map((n) => n.id).sort()).toEqual(["FA", "GL", "MX", "OV"]);
+    // No references in these fixtures → no cited files.
+    expect(files).toEqual([]);
 
     // Only resolved, deduped, non-self edges: OV→FA and FA→MX.
     expect(edges).toEqual([
@@ -66,7 +69,19 @@ describe("buildPageGraphData", () => {
     expect(nodes.find((n) => n.id === "OV")!.isOrphan).toBe(false);
   });
 
+  it("derives cited files (reverse index) for the code neighborhood", async () => {
+    await page(cwd, "alpha", { id: "A", title: "Alpha", type: "flow", refs: ["src/shared.ts"] }, `A`);
+    await page(cwd, "bravo", { id: "B", title: "Bravo", type: "flow", refs: ["src/shared.ts", "src/solo.ts"] }, `B`);
+
+    const { files } = await buildPageGraphData(cwd);
+
+    expect(files).toEqual([
+      { path: "src/shared.ts", pageIds: ["A", "B"] }, // both cite it, sorted by slug
+      { path: "src/solo.ts", pageIds: ["B"] },
+    ]);
+  });
+
   it("returns an empty graph when there are no pages", async () => {
-    expect(await buildPageGraphData(cwd)).toEqual({ nodes: [], edges: [] });
+    expect(await buildPageGraphData(cwd)).toEqual({ nodes: [], edges: [], files: [] });
   });
 });
