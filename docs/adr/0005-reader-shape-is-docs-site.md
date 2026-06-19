@@ -1,6 +1,8 @@
 # Reader uses a docs-site shape, not a Notion-style three-pane
 
 > **Amended by [ADR-0013](0013-hierarchical-identity-forest-and-routing-map.md) and [ADR-0014](0014-demand-driven-expansion.md).** The left sidebar's page tree is now a **navigation forest** (multiple roots, sub-pages nested under their parent), not a type-grouped list — `type` is metadata only. The docs-site shape, right-rail TOC, and citation-modal decisions are unchanged. ADR-0014 adds a floating **selection** toolbar (find-related / expand) as a new reader affordance.
+>
+> **Extended by [ADR-0016](0016-knowledge-graph-view-is-page-centric.md) and [ADR-0017](0017-knowledge-graph-view-renders-with-sigma.md).** A new full-canvas **Knowledge graph view** route (`/wiki/graph`) is added as a top-nav destination — a force-directed, page-centric rendering of the **Page graph** for co-equal comprehension and navigation. It does not change the per-page reader layout described here.
 
 The wiki reader has a top nav (project name + search + settings), a left sidebar with the page tree, the page content in the center, and a right rail with an in-page table of contents that scroll-tracks the current heading. Citations open as modal dialogs (not a right slide-over and not an inline expansion) with an "Open in editor" affordance.
 

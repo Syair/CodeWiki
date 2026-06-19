@@ -1,0 +1,336 @@
+"use client";
+
+/**
+ * Knowledge graph view shell (ADR-0016/0017) — the renderer-agnostic side of
+ * the boundary. Owns interaction state (selection, type filters, drift overlay,
+ * search) and the controls/peek-card chrome; delegates drawing to GraphCanvas,
+ * which is the only sigma-coupled piece and is loaded client-only (sigma needs
+ * `window`).
+ */
+
+import { useMemo, useState } from "react";
+import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
+import { Search, Activity, Loader2, X, ExternalLink } from "lucide-react";
+import type { PageType } from "@/lib/wiki/schema";
+import type { RefStatus } from "@/lib/drift";
+import type { PageGraphData } from "@/lib/wiki/page-graph";
+import { TYPE_COLOR, TYPE_LABEL, TYPE_ORDER, ORPHAN_RING } from "./graph-theme";
+
+const GraphCanvas = dynamic(() => import("./graph-canvas"), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-full w-full items-center justify-center text-sm text-muted-foreground">
+      <Loader2 className="mr-2 size-4 animate-spin" /> Laying out graph…
+    </div>
+  ),
+});
+
+export function GraphView({
+  data,
+  currentSlug,
+}: {
+  data: PageGraphData;
+  currentSlug: string | null;
+}) {
+  const router = useRouter();
+
+  const nodeById = useMemo(
+    () => new Map(data.nodes.map((n) => [n.id, n])),
+    [data.nodes],
+  );
+  const idBySlug = useMemo(
+    () => new Map(data.nodes.map((n) => [n.slug, n.id])),
+    [data.nodes],
+  );
+  // Adjacency (undirected) + directed in/out, by node id.
+  const adjacency = useMemo(() => {
+    const out = new Map<string, Set<string>>();
+    const inn = new Map<string, Set<string>>();
+    for (const n of data.nodes) {
+      out.set(n.id, new Set());
+      inn.set(n.id, new Set());
+    }
+    for (const e of data.edges) {
+      out.get(e.source)?.add(e.target);
+      inn.get(e.target)?.add(e.source);
+    }
+    return { out, inn };
+  }, [data.nodes, data.edges]);
+
+  const orphanCount = useMemo(
+    () => data.nodes.filter((n) => n.isOrphan).length,
+    [data.nodes],
+  );
+
+  // "You are here": focus the page we arrived from (if any) on first render.
+  const [selectedId, setSelectedId] = useState<string | null>(
+    () => (currentSlug ? idBySlug.get(currentSlug) ?? null : null),
+  );
+  const [centerSignal, setCenterSignal] = useState(() => (currentSlug ? 1 : 0));
+  const [visibleTypes, setVisibleTypes] = useState<Set<PageType>>(
+    () => new Set(TYPE_ORDER),
+  );
+  const [query, setQuery] = useState("");
+  const [driftOn, setDriftOn] = useState(false);
+  const [driftBySlug, setDriftBySlug] = useState<Record<string, RefStatus> | null>(
+    null,
+  );
+  const [driftLoading, setDriftLoading] = useState(false);
+
+  // Drift overlay (COD-11): fetch the existing per-page sweep on first enable,
+  // reusing the same endpoint the sidebar dots use — no second drift path.
+  const ensureDrift = () => {
+    if (driftBySlug || driftLoading) return;
+    setDriftLoading(true);
+    fetch("/api/drift?all=1", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { pages: { slug: string; state: RefStatus }[] } | null) => {
+        const map: Record<string, RefStatus> = {};
+        for (const p of d?.pages ?? []) map[p.slug] = p.state;
+        setDriftBySlug(map);
+      })
+      .catch(() => setDriftBySlug({}))
+      .finally(() => setDriftLoading(false));
+  };
+
+  const toggleDrift = () => {
+    const next = !driftOn;
+    setDriftOn(next);
+    if (next) ensureDrift();
+  };
+
+  const toggleType = (t: PageType) =>
+    setVisibleTypes((prev) => {
+      const next = new Set(prev);
+      if (next.has(t)) next.delete(t);
+      else next.add(t);
+      return next;
+    });
+
+  const selectAndCenter = (id: string) => {
+    setSelectedId(id);
+    setCenterSignal((s) => s + 1);
+    setQuery("");
+  };
+
+  const matches = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    return data.nodes
+      .filter((n) => n.title.toLowerCase().includes(q))
+      .slice(0, 8);
+  }, [query, data.nodes]);
+
+  const selected = selectedId ? nodeById.get(selectedId) : null;
+
+  if (data.nodes.length === 0) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
+        <p className="text-sm font-medium">No pages to graph yet</p>
+        <p className="max-w-xs text-xs text-muted-foreground">
+          Generate some wiki pages (Plan pages, or New page) and they&apos;ll
+          appear here as a force-directed graph.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative h-full w-full overflow-hidden">
+      <GraphCanvas
+        data={data}
+        selectedId={selectedId}
+        visibleTypes={visibleTypes}
+        driftBySlug={driftOn ? driftBySlug : null}
+        centerSignal={centerSignal}
+        onSelectNode={setSelectedId}
+        onOpenNode={(slug) => router.push(`/wiki/${slug}`)}
+      />
+
+      {/* Top-left: legend + type filters + counts */}
+      <div className="pointer-events-auto absolute left-4 top-4 w-56 rounded-lg border border-border bg-background/90 p-3 text-xs shadow-sm backdrop-blur">
+        <p className="mb-2 font-semibold uppercase tracking-wider text-[10px] text-muted-foreground">
+          Page types
+        </p>
+        <ul className="space-y-1">
+          {TYPE_ORDER.map((t) => {
+            const on = visibleTypes.has(t);
+            return (
+              <li key={t}>
+                <button
+                  onClick={() => toggleType(t)}
+                  className={`flex w-full items-center gap-2 rounded px-1 py-0.5 text-left transition-colors hover:bg-muted ${
+                    on ? "" : "opacity-40"
+                  }`}
+                >
+                  <span
+                    className="size-2.5 shrink-0 rounded-full"
+                    style={{ background: TYPE_COLOR[t] }}
+                  />
+                  <span className="flex-1">{TYPE_LABEL[t]}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="mt-2 flex items-center gap-2 border-t border-border pt-2 text-[11px] text-muted-foreground">
+          <span
+            className="size-2.5 shrink-0 rounded-full ring-2"
+            style={{ color: ORPHAN_RING, boxShadow: `0 0 0 2px ${ORPHAN_RING}` }}
+          />
+          <span>
+            {orphanCount} orphan{orphanCount === 1 ? "" : "s"}
+          </span>
+        </div>
+        <p className="mt-2 border-t border-border pt-2 text-[11px] text-muted-foreground">
+          {data.nodes.length} pages · {data.edges.length} links
+        </p>
+      </div>
+
+      {/* Top-right: search + drift toggle */}
+      <div className="absolute right-4 top-4 flex w-64 flex-col gap-2">
+        <div className="relative">
+          <div className="flex items-center gap-2 rounded-md border border-border bg-background/90 px-2.5 py-1.5 text-xs shadow-sm backdrop-blur">
+            <Search className="size-3.5 text-muted-foreground" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Find a page…"
+              className="w-full bg-transparent outline-none placeholder:text-muted-foreground"
+            />
+          </div>
+          {matches.length > 0 && (
+            <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded-md border border-border bg-popover shadow-md">
+              {matches.map((n) => (
+                <li key={n.id}>
+                  <button
+                    onClick={() => selectAndCenter(n.id)}
+                    className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs hover:bg-muted"
+                  >
+                    <span
+                      className="size-2 shrink-0 rounded-full"
+                      style={{ background: TYPE_COLOR[n.type] }}
+                    />
+                    <span className="flex-1 truncate">{n.title}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <button
+          onClick={toggleDrift}
+          className={`flex items-center justify-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs shadow-sm backdrop-blur transition-colors ${
+            driftOn
+              ? "border-primary bg-primary/10 font-medium text-foreground"
+              : "border-border bg-background/90 text-muted-foreground hover:text-foreground"
+          }`}
+          title="Ring each page by drift state (stale/broken). Runs the freshness sweep on first use."
+        >
+          {driftLoading ? (
+            <Loader2 className="size-3.5 animate-spin" />
+          ) : (
+            <Activity className="size-3.5" />
+          )}
+          {driftOn ? "Drift overlay on" : "Show drift"}
+        </button>
+      </div>
+
+      {/* Peek card for the focused node */}
+      {selected && (
+        <div className="absolute bottom-4 left-4 w-72 rounded-lg border border-border bg-background/95 p-3 shadow-md backdrop-blur">
+          <div className="flex items-start gap-2">
+            <span
+              className="mt-1 size-2.5 shrink-0 rounded-full"
+              style={{ background: TYPE_COLOR[selected.type] }}
+            />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium">{selected.title}</p>
+              <p className="text-[11px] text-muted-foreground">
+                {TYPE_LABEL[selected.type]}
+                {selected.isOrphan && " · orphan"}
+                {driftOn &&
+                  driftBySlug &&
+                  ` · ${driftBySlug[selected.slug] ?? "unknown"}`}
+              </p>
+            </div>
+            <button
+              onClick={() => setSelectedId(null)}
+              className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-foreground"
+              aria-label="Close"
+            >
+              <X className="size-3.5" />
+            </button>
+          </div>
+
+          <p className="mt-2 text-[11px] text-muted-foreground">
+            {adjacency.inn.get(selected.id)?.size ?? 0} inbound ·{" "}
+            {adjacency.out.get(selected.id)?.size ?? 0} outbound
+          </p>
+
+          <NeighborChips
+            ids={[
+              ...(adjacency.out.get(selected.id) ?? []),
+              ...(adjacency.inn.get(selected.id) ?? []),
+            ]}
+            nodeById={nodeById}
+            onPick={selectAndCenter}
+          />
+
+          <button
+            onClick={() => router.push(`/wiki/${selected.slug}`)}
+            className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+          >
+            <ExternalLink className="size-3.5" />
+            Open page
+          </button>
+          <p className="mt-1.5 text-center text-[10px] text-muted-foreground">
+            Double-click a node to open it
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function NeighborChips({
+  ids,
+  nodeById,
+  onPick,
+}: {
+  ids: string[];
+  nodeById: Map<string, { id: string; title: string; type: PageType }>;
+  onPick: (id: string) => void;
+}) {
+  const unique = [...new Set(ids)].slice(0, 6);
+  if (unique.length === 0) {
+    return (
+      <p className="mt-2 text-[11px] italic text-muted-foreground">
+        No linked pages.
+      </p>
+    );
+  }
+  return (
+    <div className="mt-2 flex flex-wrap gap-1">
+      {unique.map((id) => {
+        const n = nodeById.get(id);
+        if (!n) return null;
+        return (
+          <button
+            key={id}
+            onClick={() => onPick(id)}
+            className="flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[11px] text-foreground/80 hover:bg-muted"
+          >
+            <span
+              className="size-1.5 rounded-full"
+              style={{ background: TYPE_COLOR[n.type] }}
+            />
+            <span className="max-w-[8rem] truncate">{n.title}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}

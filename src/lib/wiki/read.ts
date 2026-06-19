@@ -75,6 +75,7 @@ export const RESERVED_SLUGS = new Set<string>([
   "drift",
   "catchup",
   "consolidate",
+  "graph",
 ]);
 
 /**

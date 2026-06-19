@@ -12,6 +12,7 @@ import {
   ArrowRight,
   Loader2,
   Combine,
+  Network,
 } from "lucide-react";
 import type { PageSummary } from "@/lib/wiki/read";
 import type { PageType } from "@/lib/wiki/schema";
@@ -164,6 +165,7 @@ export function WikiSidebar({ pages }: { pages: PageSummary[] }) {
   const onDriftRoute = pathname === "/wiki/drift";
   const onCatchupRoute = pathname === "/wiki/catchup";
   const onConsolidateRoute = pathname === "/wiki/consolidate";
+  const onGraphRoute = pathname === "/wiki/graph";
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [outlinePhase, setOutlinePhase] = useState<OutlinePhase>("idle");
   const [driftBySlug, setDriftBySlug] = useState<Record<string, RefStatus>>({});
@@ -274,6 +276,15 @@ export function WikiSidebar({ pages }: { pages: PageSummary[] }) {
           </span>
           {planActive && <ArrowRight className="size-3 shrink-0" />}
         </Link>
+
+        <NavLink
+          href="/wiki/graph"
+          active={onGraphRoute}
+          title="See the wiki's shape as a force-directed graph — clusters, orphans, and how pages link"
+        >
+          <Network className="size-3.5 shrink-0" />
+          <span className="flex-1 truncate">Graph</span>
+        </NavLink>
 
         <NavLink
           href="/wiki/catchup"
