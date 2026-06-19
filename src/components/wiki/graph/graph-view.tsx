@@ -11,10 +11,10 @@
 import { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { Search, Activity, Loader2, X, ExternalLink } from "lucide-react";
+import { Search, Activity, Loader2, X, ExternalLink, FileCode } from "lucide-react";
 import type { PageType } from "@/lib/wiki/schema";
 import type { RefStatus } from "@/lib/drift";
-import type { PageGraphData } from "@/lib/wiki/page-graph";
+import type { PageGraphData, CitedFile } from "@/lib/wiki/page-graph";
 import { TYPE_COLOR, TYPE_LABEL, TYPE_ORDER, ORPHAN_RING } from "./graph-theme";
 
 const GraphCanvas = dynamic(() => import("./graph-canvas"), {
@@ -77,6 +77,8 @@ export function GraphView({
     null,
   );
   const [driftLoading, setDriftLoading] = useState(false);
+  // Code neighborhood (COD-14): the focused file, or null for the page graph.
+  const [focusedFile, setFocusedFile] = useState<CitedFile | null>(null);
 
   // Drift overlay (COD-11): fetch the existing per-page sweep on first enable,
   // reusing the same endpoint the sidebar dots use — no second drift path.
@@ -119,8 +121,23 @@ export function GraphView({
     if (!q) return [];
     return data.nodes
       .filter((n) => n.title.toLowerCase().includes(q))
-      .slice(0, 8);
+      .slice(0, 6);
   }, [query, data.nodes]);
+
+  // File matches for the code neighborhood (COD-14).
+  const fileMatches = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    return data.files
+      .filter((f) => f.path.toLowerCase().includes(q))
+      .slice(0, 5);
+  }, [query, data.files]);
+
+  const focusFile = (f: CitedFile) => {
+    setFocusedFile(f);
+    setSelectedId(null);
+    setQuery("");
+  };
 
   const selected = selectedId ? nodeById.get(selectedId) : null;
 
@@ -143,10 +160,32 @@ export function GraphView({
         selectedId={selectedId}
         visibleTypes={visibleTypes}
         driftBySlug={driftOn ? driftBySlug : null}
+        focusedFile={focusedFile}
         centerSignal={centerSignal}
         onSelectNode={setSelectedId}
         onOpenNode={(slug) => router.push(`/wiki/${slug}`)}
       />
+
+      {/* Code-neighborhood banner (COD-14) */}
+      {focusedFile && (
+        <div className="absolute left-1/2 top-4 flex -translate-x-1/2 items-center gap-2 rounded-md border border-border bg-background/95 px-3 py-1.5 text-xs shadow-sm backdrop-blur">
+          <FileCode className="size-3.5 text-slate-500" />
+          <span className="text-muted-foreground">Pages citing</span>
+          <span className="font-medium" title={focusedFile.path}>
+            {focusedFile.path.split("/").pop()}
+          </span>
+          <span className="text-muted-foreground">
+            ({focusedFile.pageIds.length})
+          </span>
+          <button
+            onClick={() => setFocusedFile(null)}
+            className="ml-1 rounded p-0.5 text-muted-foreground hover:text-foreground"
+            aria-label="Exit code neighborhood"
+          >
+            <X className="size-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Top-left: legend + type filters + counts */}
       <div className="pointer-events-auto absolute left-4 top-4 w-56 rounded-lg border border-border bg-background/90 p-3 text-xs shadow-sm backdrop-blur">
@@ -196,11 +235,11 @@ export function GraphView({
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Find a page…"
+              placeholder="Find a page or file…"
               className="w-full bg-transparent outline-none placeholder:text-muted-foreground"
             />
           </div>
-          {matches.length > 0 && (
+          {(matches.length > 0 || fileMatches.length > 0) && (
             <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded-md border border-border bg-popover shadow-md">
               {matches.map((n) => (
                 <li key={n.id}>
@@ -213,6 +252,26 @@ export function GraphView({
                       style={{ background: TYPE_COLOR[n.type] }}
                     />
                     <span className="flex-1 truncate">{n.title}</span>
+                  </button>
+                </li>
+              ))}
+              {fileMatches.length > 0 && (
+                <li className="border-t border-border px-2.5 pb-0.5 pt-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Code files
+                </li>
+              )}
+              {fileMatches.map((f) => (
+                <li key={f.path}>
+                  <button
+                    onClick={() => focusFile(f)}
+                    className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs hover:bg-muted"
+                    title={`${f.path} — cited by ${f.pageIds.length} page${f.pageIds.length === 1 ? "" : "s"}`}
+                  >
+                    <FileCode className="size-3 shrink-0 text-slate-500" />
+                    <span className="flex-1 truncate">{f.path}</span>
+                    <span className="shrink-0 text-[10px] text-muted-foreground">
+                      {f.pageIds.length}
+                    </span>
                   </button>
                 </li>
               ))}
