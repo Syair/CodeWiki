@@ -18,6 +18,10 @@ _Avoid_: Block, widget, primitive (as nouns for these specifically)
 The full set of pages plus their *link* relationships — cross-links between pages and references from pages to code. Many-to-many: pages link to each other freely. Distinct from the **Navigation forest**, a separate tree-shaped overlay for sidebar placement; a page's position in the link graph and in the forest are independent.
 _Avoid_: Wiki tree, doc tree (the link graph is not the navigation tree)
 
+**Knowledge graph view**:
+The force-directed *visual rendering* of the **Page graph** — a full-canvas reader route where nodes are Pages (colored by type) and edges are page→page relationships. It is **page-centric**: code is never a first-class node, only a **Reference** target or **Reverse index** key surfaced on demand (ADR-0016). It serves a human co-equal comprehension+navigation job (see the codebase's shape; click a node to travel). Distinct from the **Page graph** itself (the data) and from agent traversal of that data (the **Routing map** / live endpoint).
+_Avoid_: Code graph, dependency graph (it does not index code files); call-graph
+
 **Flow**:
 A page type. Cross-cutting narrative explaining how a behavior unfolds across the codebase (e.g., "Login flow", "Request lifecycle", "Data pipeline"). Highest-priority page type — this is where the mental model lives.
 _Avoid_: Concept, sequence, walkthrough
