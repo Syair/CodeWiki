@@ -11,11 +11,26 @@
 import { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { Search, Activity, Loader2, X, ExternalLink, FileCode } from "lucide-react";
+import {
+  Search,
+  Activity,
+  Loader2,
+  X,
+  ExternalLink,
+  FileCode,
+  Spline,
+  Boxes,
+} from "lucide-react";
 import type { PageType } from "@/lib/wiki/schema";
 import type { RefStatus } from "@/lib/drift";
 import type { PageGraphData, CitedFile } from "@/lib/wiki/page-graph";
-import { TYPE_COLOR, TYPE_LABEL, TYPE_ORDER, ORPHAN_RING } from "./graph-theme";
+import {
+  TYPE_COLOR,
+  TYPE_LABEL,
+  TYPE_ORDER,
+  ORPHAN_RING,
+  OVERLAP_EDGE_COLOR,
+} from "./graph-theme";
 
 const GraphCanvas = dynamic(() => import("./graph-canvas"), {
   ssr: false,
@@ -79,6 +94,9 @@ export function GraphView({
   const [driftLoading, setDriftLoading] = useState(false);
   // Code neighborhood (COD-14): the focused file, or null for the page graph.
   const [focusedFile, setFocusedFile] = useState<CitedFile | null>(null);
+  // Density layers: shared-citation overlap edges (COD-12) and Louvain hulls (COD-13).
+  const [showOverlap, setShowOverlap] = useState(false);
+  const [showHulls, setShowHulls] = useState(false);
 
   // Drift overlay (COD-11): fetch the existing per-page sweep on first enable,
   // reusing the same endpoint the sidebar dots use — no second drift path.
@@ -160,6 +178,8 @@ export function GraphView({
         selectedId={selectedId}
         visibleTypes={visibleTypes}
         driftBySlug={driftOn ? driftBySlug : null}
+        showOverlap={showOverlap}
+        showHulls={showHulls}
         focusedFile={focusedFile}
         centerSignal={centerSignal}
         onSelectNode={setSelectedId}
@@ -294,6 +314,36 @@ export function GraphView({
             <Activity className="size-3.5" />
           )}
           {driftOn ? "Drift overlay on" : "Show drift"}
+        </button>
+
+        {/* Shared-citation overlap edges (COD-12) */}
+        <button
+          onClick={() => setShowOverlap((v) => !v)}
+          disabled={data.overlapEdges.length === 0}
+          className={`flex items-center justify-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs shadow-sm backdrop-blur transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+            showOverlap
+              ? "border-primary bg-primary/10 font-medium text-foreground"
+              : "border-border bg-background/90 text-muted-foreground hover:text-foreground"
+          }`}
+          title="Show shared-citation links: page pairs that cite the same code but aren't cross-linked."
+        >
+          <Spline className="size-3.5" style={showOverlap ? { color: OVERLAP_EDGE_COLOR } : undefined} />
+          {showOverlap ? "Shared-citation on" : "Shared-citation links"}
+          <span className="text-[10px] opacity-70">{data.overlapEdges.length}</span>
+        </button>
+
+        {/* Louvain community hulls (COD-13) */}
+        <button
+          onClick={() => setShowHulls((v) => !v)}
+          className={`flex items-center justify-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs shadow-sm backdrop-blur transition-colors ${
+            showHulls
+              ? "border-primary bg-primary/10 font-medium text-foreground"
+              : "border-border bg-background/90 text-muted-foreground hover:text-foreground"
+          }`}
+          title="Shade clusters: communities detected over links + shared citations, drawn as background regions."
+        >
+          <Boxes className="size-3.5" />
+          {showHulls ? "Clusters on" : "Show clusters"}
         </button>
       </div>
 
