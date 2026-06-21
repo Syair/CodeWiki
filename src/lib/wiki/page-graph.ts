@@ -16,7 +16,11 @@
 
 import { splitPage } from "@/lib/drift/frontmatter";
 import type { PageType } from "@/lib/wiki/schema";
-import { loadRoutingMap, writeRoutingMap } from "@/lib/wiki/routing-map";
+import {
+  loadRoutingMap,
+  writeRoutingMap,
+  type RoutingMap,
+} from "@/lib/wiki/routing-map";
 import { extractCrossLinkProps, resolveCrossLink } from "@/lib/wiki/crosslinks";
 import { listSlugs, readPage } from "@/lib/wiki/read";
 import { overlapEdges, pairKey, type OverlapEdge } from "@/lib/wiki/relevance";
@@ -68,6 +72,44 @@ export type PageGraphData = {
 };
 
 /**
+ * Scan every page body for `<CrossLink>` tags and resolve them to id-keyed,
+ * directed, deduped edges (source page id → target page id). Self-links and
+ * unresolvable (dangling) links are dropped, and both endpoints are guaranteed
+ * to be real pages in `map`. Shared by the graph data layer (for nodes/orphans)
+ * and the reader's related-pages rail (for the `linked` signal, COD-18) so the
+ * two agree on what "cross-linked" means.
+ */
+export async function crossLinkEdges(
+  cwd: string,
+  map: RoutingMap,
+): Promise<GraphEdge[]> {
+  const nodeIds = new Set(map.pages.map((p) => p.id));
+  const seen = new Set<string>();
+  const edges: GraphEdge[] = [];
+
+  for (const slug of await listSlugs(cwd)) {
+    const raw = await readPage(slug, cwd);
+    if (!raw) continue;
+    const split = splitPage(raw.source);
+    if (!split?.frontmatter.id) continue;
+    const sourceId = split.frontmatter.id;
+    if (!nodeIds.has(sourceId)) continue;
+
+    for (const props of extractCrossLinkProps(split.body)) {
+      const resolved = resolveCrossLink(props, map);
+      if (!resolved) continue; // dangling — no node to point at
+      const targetId = resolved.id;
+      if (targetId === sourceId) continue; // self-link
+      const key = `${sourceId} ${targetId}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      edges.push({ source: sourceId, target: targetId });
+    }
+  }
+  return edges;
+}
+
+/**
  * Build the page-centric graph for the view. Reads nodes from the routing map
  * (rebuilding it once if it hasn't been generated yet) and resolves every
  * `<CrossLink>` to a target page id. Self-links and duplicate edges are
@@ -92,30 +134,10 @@ export async function buildPageGraphData(cwd: string): Promise<PageGraphData> {
   const nodeIds = new Set(nodes.map((n) => n.id));
   const slugById = new Map(nodes.map((n) => [n.id, n.slug]));
 
-  // Resolve cross-links per page → id-keyed edges, deduped.
-  const seen = new Set<string>();
-  const edges: GraphEdge[] = [];
+  const edges = await crossLinkEdges(cwd, map);
   const inbound = new Map<string, number>(nodes.map((n) => [n.id, 0]));
-
-  for (const slug of await listSlugs(cwd)) {
-    const raw = await readPage(slug, cwd);
-    if (!raw) continue;
-    const split = splitPage(raw.source);
-    if (!split?.frontmatter.id) continue;
-    const sourceId = split.frontmatter.id;
-    if (!nodeIds.has(sourceId)) continue;
-
-    for (const props of extractCrossLinkProps(split.body)) {
-      const resolved = resolveCrossLink(props, map);
-      if (!resolved) continue; // dangling — no node to point at
-      const targetId = resolved.id;
-      if (targetId === sourceId) continue; // self-link
-      const key = `${sourceId} ${targetId}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      edges.push({ source: sourceId, target: targetId });
-      inbound.set(targetId, (inbound.get(targetId) ?? 0) + 1);
-    }
+  for (const e of edges) {
+    inbound.set(e.target, (inbound.get(e.target) ?? 0) + 1);
   }
 
   for (const node of nodes) {

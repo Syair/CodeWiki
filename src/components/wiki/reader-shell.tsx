@@ -12,6 +12,8 @@ import {
   AlertTriangle,
   Unlink,
   ChevronDown,
+  Link2,
+  Sparkles,
 } from "lucide-react";
 import {
   CitationProvider,
@@ -21,6 +23,7 @@ import {
 import type { PageSummary } from "@/lib/wiki/read";
 import type { Frontmatter, Reference } from "@/lib/wiki/schema";
 import type { DriftReport, RefDrift, RefStatus } from "@/lib/drift";
+import type { RelatedPageView } from "@/lib/wiki/related";
 import { RegenerateModal } from "./regenerate-modal";
 import { RepairPanel } from "./repair-panel";
 import { SelectionToolbar } from "./selection-toolbar";
@@ -52,6 +55,8 @@ type Props = {
   /** Per-reference drift computed server-side at view time (ADR-0002).
    *  Null when the check itself failed — rendered as "unknown". */
   drift: DriftReport | null;
+  /** Top related pages by source overlap + cross-link (ADR-0018, COD-18). */
+  related: RelatedPageView[];
   children: React.ReactNode;
 };
 
@@ -62,6 +67,7 @@ export function ReaderShell({
   pages,
   currentHeadSha,
   drift,
+  related,
   children,
 }: Props) {
   const router = useRouter();
@@ -241,6 +247,12 @@ export function ReaderShell({
                   No headings on this page.
                 </p>
               )}
+              {related.length > 0 && (
+                <RelatedRail
+                  related={related}
+                  onNavigate={(s) => router.push(`/wiki/${s}`)}
+                />
+              )}
               <div className="mt-6 border-t border-border pt-4">
                 <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                   Page info
@@ -317,6 +329,73 @@ export function ReaderShell({
       </CrossLinkProvider>
     </CitationProvider>
   );
+}
+
+/**
+ * "Related pages" rail (ADR-0018, COD-18): the top pages that cite the same
+ * code as the one being read, plus any cross-linked neighbour that also
+ * overlaps. Each row self-explains *why* it's related — a "linked" chip when a
+ * cross-link joins them, and the strongest shared file — so the relatedness is
+ * legible, not a black-box score. Overlap is what surfaces a candidate; the
+ * link is an annotation and a ranking bonus, never the sole reason a page
+ * appears here (a purely-linked page with no shared code won't show).
+ */
+function RelatedRail({
+  related,
+  onNavigate,
+}: {
+  related: RelatedPageView[];
+  onNavigate: (slug: string) => void;
+}) {
+  return (
+    <div className="mt-6 border-t border-border pt-4">
+      <p className="flex items-center gap-1.5 pb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+        <Sparkles className="size-3" />
+        Related pages
+      </p>
+      <ul className="space-y-2.5">
+        {related.map((r) => {
+          const topName = r.sharedFiles[0]?.split("/").pop() ?? null;
+          const extra = r.sharedFiles.length - 1;
+          return (
+            <li key={r.pageId}>
+              <button
+                onClick={() => onNavigate(r.slug)}
+                className="group block w-full text-left"
+                title={relatedReason(r)}
+              >
+                <span className="block truncate text-xs text-foreground group-hover:text-primary group-hover:underline">
+                  {r.title}
+                </span>
+                <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10px] text-muted-foreground">
+                  {r.linked && (
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-indigo-100 px-1.5 py-px font-medium text-indigo-900 dark:bg-indigo-950 dark:text-indigo-100">
+                      <Link2 className="size-2.5" />
+                      linked
+                    </span>
+                  )}
+                  {topName && (
+                    <span className="min-w-0 truncate">
+                      shares <span className="font-mono">{topName}</span>
+                      {extra > 0 && ` +${extra}`}
+                    </span>
+                  )}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+/** Full, plain-English relatedness explanation for a row's hover title. */
+function relatedReason(r: RelatedPageView): string {
+  const parts: string[] = [];
+  if (r.linked) parts.push("Cross-linked");
+  if (r.sharedFiles.length > 0) parts.push(`Shares ${r.sharedFiles.join(", ")}`);
+  return parts.join(" · ");
 }
 
 const STATE_DOT: Record<RefStatus, string> = {
