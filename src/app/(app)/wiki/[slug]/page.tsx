@@ -9,6 +9,7 @@ import {
 import { compilePage } from "@/lib/wiki/render";
 import { getTargetCwd } from "@/lib/wiki/target";
 import { checkPageDrift } from "@/lib/drift";
+import { relatedPagesForReader } from "@/lib/wiki/related";
 import { ReaderShell } from "@/components/wiki/reader-shell";
 
 const exec = promisify(execCb);
@@ -31,12 +32,17 @@ export default async function WikiPage({ params }: { params: Params }) {
   if (!raw) notFound();
 
   const { content, frontmatter } = await compilePage(raw.source);
-  const [pages, currentHeadSha, drift] = await Promise.all([
+  const [pages, currentHeadSha, drift, related] = await Promise.all([
     listPagesWithFrontmatter(cwd),
     getHeadSha(cwd),
     // Drift never blocks the read experience — a failed check renders as
     // "unknown", not an error page.
     checkPageDrift(frontmatter, cwd).catch(() => null),
+    // Related-pages rail (COD-18). A page with no stamped id can't be scored;
+    // relevance failures never block the read, so they degrade to an empty rail.
+    frontmatter.id
+      ? relatedPagesForReader(cwd, frontmatter.id).catch(() => [])
+      : Promise.resolve([]),
   ]);
   const tocEntries = extractH2Headings(raw.source);
 
@@ -48,6 +54,7 @@ export default async function WikiPage({ params }: { params: Params }) {
       pages={pages}
       currentHeadSha={currentHeadSha}
       drift={drift}
+      related={related}
     >
       {content}
     </ReaderShell>
