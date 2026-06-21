@@ -66,6 +66,14 @@ Page → code. A page's `references:` list lets the reader open any cited symbol
 **Reverse index**:
 File → pages-that-document-it. Computed by inverting all pages' `references:` lists; materialized into the **Routing map**. Lets a reader land on a code file and discover the wiki pages that cover it.
 
+**Source overlap**:
+Two pages are *related* when they cite the same code, even if neither cross-links the other — derived for free from the **Reverse index**. The strength is **Adamic-Adar-weighted**: a shared file counts more the *fewer* pages cite it (sharing a rarely-cited file is strong evidence; sharing a hub file like `index.ts` is near-noise), and the total is cosine-normalized for citation breadth. The basis of **Page relatedness**; not the same as a **Reference** (a citation to code) or a cross-link (an authored page→page link). See ADR-0018.
+_Avoid_: Co-citation, similarity (as the canonical noun)
+
+**Page relatedness**:
+A page→page relevance score combining two signals — direct cross-links and **Source overlap** — used to rank a page's related pages and to draw the graph's shared-citation edge layer. Page-anchored (needs a source page), distinct from query-based *find related* (which ranks pages by text match against a **Selection**). File-level in v1; symbol-level deferred. See ADR-0018.
+_Avoid_: Relevance (ambiguous with text search), recommendation
+
 **Routing map**:
 A committed, derived index (`.codewiki/index.json`) of the whole wiki — each page's id, title, path, parent, type, one-line purpose, and referenced code paths — regenerated on every structural change and rebuildable from page frontmatter at any time. The pages stay the source of truth; the map is a cache that materializes the **Reverse index** and search index into one artifact, and is the offline contract an external **Agent** reads to navigate the forest and detect coverage gaps.
 _Avoid_: Sitemap, manifest, TOC (it is read by agents, not only humans)

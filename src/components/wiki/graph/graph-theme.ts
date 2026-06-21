@@ -46,3 +46,33 @@ export const DRIFT_RING: Record<RefStatus, string | null> = {
 
 /** Ring thickness in pixels when a ring is shown. */
 export const RING_SIZE = 3;
+
+/** Authored cross-link edges (the always-on layer). */
+export const LINK_EDGE_COLOR = "#d8dee9"; // slate-200
+
+/**
+ * Shared-citation overlap edges (COD-12) — a visibly distinct, cooler hue so
+ * the "related but unlinked" layer reads apart from authored cross-links.
+ */
+export const OVERLAP_EDGE_COLOR = "#5eead4"; // teal-300
+
+/**
+ * Categorical palette for Louvain community hulls (COD-13), drawn as low-opacity
+ * background regions *behind* the type-colored nodes (color stays the type
+ * channel — ADR-0017 Q8). Communities beyond the palette wrap around; the fill
+ * is faint enough that collisions read as "same cluster-ish", not a miscolor.
+ */
+export const COMMUNITY_COLORS = [
+  "#6366f1", // indigo
+  "#f59e0b", // amber
+  "#10b981", // emerald
+  "#ec4899", // pink
+  "#0ea5e9", // sky
+  "#a855f7", // purple
+  "#ef4444", // red
+  "#14b8a6", // teal
+];
+
+export function communityColor(community: number): string {
+  return COMMUNITY_COLORS[community % COMMUNITY_COLORS.length];
+}
