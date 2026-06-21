@@ -1,31 +1,42 @@
 /**
- * Page→page relatedness (ADR-0018).
+ * Page→page relatedness (ADR-0018, ADR-0019).
  *
  * Two signals: a direct cross-link, and **Adamic-Adar-weighted source overlap**
  * — two pages are related when they cite the same code, weighted so a rarely-
- * cited shared file counts far more than a hub file everything cites, then
- * cosine-normalized for citation breadth. Pure derivation over the routing map
- * (`references` + `byFile`); no schema change, no generation.
+ * cited shared unit counts far more than a hub everything cites, then cosine-
+ * normalized for citation breadth. Pure derivation over the routing map; no
+ * generation.
+ *
+ * Overlap is **symbol-level** (ADR-0019): the shared atom is a *citation unit*
+ * — a `path#symbol` for a symbol reference, a whole-`path` for a file
+ * reference, or a `path#Lstart-end` for a line range. Units match
+ * **hierarchically**: identical symbols match; a whole-file citation subsumes
+ * every symbol/line unit of that file (the overview→detail relationship); line
+ * ranges never match symbols. Adamic-Adar uses a unit's **effective degree** —
+ * a symbol's commonness counts explicit citers *plus* whole-file citers of its
+ * path — so matching and weighting agree.
  *
  * The cross-link signal lives in page bodies, not the routing map, so the
  * caller supplies it as a set of undirected pair keys (`linkedPairs`); the
  * graph data layer already extracts those edges. This keeps the module a pure
  * function of (map, linkedPairs) and trivially testable.
  *
- * File-level in v1 — symbol-level overlap is deferred (COD-19) since it needs a
- * per-symbol reverse index. The query→page `findRelated` in `expand.ts` is a
- * different thing (text match against a free-text selection) and is untouched.
+ * The query→page `findRelated` in `expand.ts` is a different thing (text match
+ * against a free-text selection) and is untouched.
  */
 
 import type { RoutingMap } from "@/lib/wiki/routing-map";
 
-/** One related page with its explanation (ADR-0018: results self-explain). */
+/** One related page with its explanation (results self-explain). */
 export type RelatedPage = {
   pageId: string;
   /** Cosine-normalized Adamic-Adar overlap, ~[0,1]. */
   overlapScore: number;
-  /** The shared (non-hub) files that produced the score, strongest first. */
-  sharedFiles: string[];
+  /**
+   * The shared **citation units** that produced the score, strongest first —
+   * `path#symbol`, whole-`path`, or `path#Lstart-end` (ADR-0019).
+   */
+  sharedUnits: string[];
   /** Whether a cross-link joins the two pages (from `linkedPairs`). */
   linked: boolean;
   /** Blended rank: `overlapScore + linkBonus·linked`. */
@@ -38,7 +49,7 @@ export type RelevanceOpts = {
   /** Minimum `overlapScore` for a pair to count. */
   minScore?: number;
   /**
-   * Files cited by more than this many pages are treated as hubs and ignored
+   * Units whose effective degree exceeds this are treated as hubs and ignored
    * for overlap — they're near-noise and would add O(n²) candidate cost. AA
    * already down-weights them; this is the hard cutoff (ADR-0018).
    */
@@ -59,66 +70,151 @@ export function pairKey(a: string, b: string): string {
   return a < b ? `${a}\t${b}` : `${b}\t${a}`;
 }
 
-/** Adamic-Adar weight of a file shared by `degree` pages: 1/ln(degree). */
+/** Adamic-Adar weight of a unit shared by `degree` pages: 1/ln(degree). */
 function fileWeight(degree: number): number {
-  // degree ≥ 2 for any *shared* file (a 1-citer file is never in an
+  // degree ≥ 2 for any *shared* unit (a 1-citer unit is never in an
   // intersection), so ln(degree) ≥ ln 2 > 0 — never divides by zero.
   return 1 / Math.log(degree);
 }
 
+/** The file path a `path#symbol` or `path#Lstart-end` unit lives in. */
+function unitPath(unit: string): string {
+  const i = unit.lastIndexOf("#");
+  return i === -1 ? unit : unit.slice(0, i);
+}
+
+/** Set union size without allocating the union. */
+function unionSize(a: ReadonlySet<string>, b?: ReadonlySet<string>): number {
+  if (!b || b.size === 0) return a.size;
+  let extra = 0;
+  for (const x of b) if (!a.has(x)) extra++;
+  return a.size + extra;
+}
+
+type PageUnits = { symbols: Set<string>; files: Set<string>; lines: Set<string> };
+
 /** Internal: everything the scorers need, derived once from the map. */
 type Index = {
-  /** page id → its distinct cited file paths. */
-  filesByPage: Map<string, string[]>;
-  /** page id → citation breadth (count of cited files), for normalization. */
+  /** page id → its citation units, split by kind. */
+  unitsByPage: Map<string, PageUnits>;
+  /** page id → citation-unit count, for normalization. */
   breadth: Map<string, number>;
-  /** file → number of pages citing it. */
-  degree: Map<string, number>;
-  /** file → citing page ids (the reverse index, as-is). */
-  pagesByFile: Map<string, string[]>;
+  /** `path#symbol` → pages citing it explicitly. */
+  symbolCiters: Map<string, Set<string>>;
+  /** `path#Lstart-end` → pages citing it explicitly. */
+  lineCiters: Map<string, Set<string>>;
+  /** file path → pages citing it as a whole file (`kind:"file"`). */
+  fileWholeCiters: Map<string, Set<string>>;
+  /** file path → pages citing *anything* in it (the routing map's `byFile`). */
+  byFileAny: Map<string, Set<string>>;
 };
 
+function add(index: Map<string, Set<string>>, key: string, id: string): void {
+  const set = index.get(key);
+  if (set) set.add(id);
+  else index.set(key, new Set([id]));
+}
+
 function buildIndex(map: RoutingMap): Index {
-  const filesByPage = new Map<string, string[]>();
+  const unitsByPage = new Map<string, PageUnits>();
   const breadth = new Map<string, number>();
+  const symbolCiters = new Map<string, Set<string>>();
+  const lineCiters = new Map<string, Set<string>>();
+  const fileWholeCiters = new Map<string, Set<string>>();
+
   for (const p of map.pages) {
-    filesByPage.set(p.id, p.references);
-    breadth.set(p.id, p.references.length);
+    const symbols = new Set(p.symbols ?? []);
+    const files = new Set(p.files ?? []);
+    const lines = new Set(p.lines ?? []);
+    unitsByPage.set(p.id, { symbols, files, lines });
+    breadth.set(p.id, symbols.size + files.size + lines.size);
+    for (const s of symbols) add(symbolCiters, s, p.id);
+    for (const l of lines) add(lineCiters, l, p.id);
+    for (const f of files) add(fileWholeCiters, f, p.id);
   }
-  const degree = new Map<string, number>();
-  const pagesByFile = new Map<string, string[]>();
+
+  const byFileAny = new Map<string, Set<string>>();
   for (const [file, ids] of Object.entries(map.byFile)) {
-    degree.set(file, ids.length);
-    pagesByFile.set(file, ids);
+    byFileAny.set(file, new Set(ids));
   }
-  return { filesByPage, breadth, degree, pagesByFile };
+
+  return { unitsByPage, breadth, symbolCiters, lineCiters, fileWholeCiters, byFileAny };
+}
+
+/** Effective degree of a unit: explicit citers plus whole-file citers of its path. */
+function effectiveDegree(
+  ix: Index,
+  unit: string,
+  kind: "symbol" | "file" | "lines",
+): number {
+  if (kind === "file") {
+    // A file unit is shared only between whole-file citers; its rarity is how
+    // many pages cite the whole file.
+    return ix.fileWholeCiters.get(unit)?.size ?? 0;
+  }
+  const direct = (kind === "symbol" ? ix.symbolCiters : ix.lineCiters).get(unit);
+  const whole = ix.fileWholeCiters.get(unitPath(unit));
+  if (!direct) return whole?.size ?? 0;
+  return unionSize(direct, whole);
 }
 
 /**
- * Score one ordered pair (source → candidate) by cosine-normalized AA overlap.
- * Returns the shared non-hub files (strongest first) and the score, or null if
- * there's no usable overlap. Pure given the prebuilt index.
+ * The shared citation units between two pages under hierarchical matching
+ * (ADR-0019). A unit counts when *both* pages cover it: a page covers a symbol
+ * (or line) unit if it cites it explicitly **or** cites that file as a whole;
+ * a file unit is covered only by an explicit whole-file citation.
+ */
+function sharedUnitsOf(
+  uP: PageUnits,
+  uQ: PageUnits,
+): { unit: string; kind: "symbol" | "file" | "lines" }[] {
+  const out: { unit: string; kind: "symbol" | "file" | "lines" }[] = [];
+
+  const covers = (u: PageUnits, unit: string, own: Set<string>) =>
+    own.has(unit) || u.files.has(unitPath(unit));
+
+  // Symbols: candidates are any symbol explicitly cited by either page.
+  for (const s of new Set([...uP.symbols, ...uQ.symbols])) {
+    if (covers(uP, s, uP.symbols) && covers(uQ, s, uQ.symbols)) {
+      out.push({ unit: s, kind: "symbol" });
+    }
+  }
+  // Whole files: both must cite the whole file (file↔symbol cases are symbols).
+  for (const f of uP.files) {
+    if (uQ.files.has(f)) out.push({ unit: f, kind: "file" });
+  }
+  // Lines: subsumed by a whole-file citation, never matched against symbols.
+  for (const l of new Set([...uP.lines, ...uQ.lines])) {
+    if (covers(uP, l, uP.lines) && covers(uQ, l, uQ.lines)) {
+      out.push({ unit: l, kind: "lines" });
+    }
+  }
+  return out;
+}
+
+/**
+ * Score one pair by cosine-normalized AA overlap over shared citation units.
+ * Returns the shared units (strongest first) and the score, or null if there's
+ * no usable overlap. Pure given the prebuilt index.
  */
 function scorePair(
   ix: Index,
   sourceId: string,
   candidateId: string,
   hubFileCap: number,
-): { overlapScore: number; sharedFiles: string[] } | null {
-  const aFiles = ix.filesByPage.get(sourceId);
-  const bFiles = ix.filesByPage.get(candidateId);
-  if (!aFiles || !bFiles) return null;
-  const bSet = new Set(bFiles);
+): { overlapScore: number; sharedUnits: string[] } | null {
+  const uP = ix.unitsByPage.get(sourceId);
+  const uQ = ix.unitsByPage.get(candidateId);
+  if (!uP || !uQ) return null;
 
-  const contributions: { file: string; weight: number }[] = [];
+  const contributions: { unit: string; weight: number }[] = [];
   let overlapRaw = 0;
-  for (const f of aFiles) {
-    if (!bSet.has(f)) continue;
-    const deg = ix.degree.get(f) ?? 0;
+  for (const { unit, kind } of sharedUnitsOf(uP, uQ)) {
+    const deg = effectiveDegree(ix, unit, kind);
     if (deg < 2 || deg > hubFileCap) continue; // unshared or hub — skip
     const w = fileWeight(deg);
     overlapRaw += w;
-    contributions.push({ file: f, weight: w });
+    contributions.push({ unit, weight: w });
   }
   if (contributions.length === 0) return null;
 
@@ -127,26 +223,41 @@ function scorePair(
   );
   if (denom === 0) return null;
 
-  contributions.sort((x, y) => y.weight - x.weight || x.file.localeCompare(y.file));
+  contributions.sort((x, y) => y.weight - x.weight || x.unit.localeCompare(y.unit));
   return {
     overlapScore: overlapRaw / denom,
-    sharedFiles: contributions.map((c) => c.file),
+    sharedUnits: contributions.map((c) => c.unit),
   };
 }
 
 /**
- * Candidate page ids for a source page: those co-citing one of its non-hub
- * files, via the reverse index — never an all-pairs scan (ADR-0018). Excludes
- * the source itself.
+ * Candidate page ids for a source page: those co-citing one of its units, via
+ * the reverse indexes — never an all-pairs scan. Symbol/line co-citers (and the
+ * whole-file citers that subsume them) are always included; for the source's
+ * own whole-file units, pages citing *anything* in that file are included
+ * unless the file is a hub (above the cap), since those add O(n²) cost.
  */
 function candidatesFor(ix: Index, sourceId: string, hubFileCap: number): Set<string> {
   const out = new Set<string>();
-  for (const f of ix.filesByPage.get(sourceId) ?? []) {
-    const deg = ix.degree.get(f) ?? 0;
-    if (deg < 2 || deg > hubFileCap) continue;
-    for (const id of ix.pagesByFile.get(f) ?? []) {
-      if (id !== sourceId) out.add(id);
-    }
+  const u = ix.unitsByPage.get(sourceId);
+  if (!u) return out;
+
+  const drain = (set?: Set<string>) => {
+    if (set) for (const id of set) if (id !== sourceId) out.add(id);
+  };
+
+  for (const s of u.symbols) {
+    drain(ix.symbolCiters.get(s));
+    drain(ix.fileWholeCiters.get(unitPath(s)));
+  }
+  for (const l of u.lines) {
+    drain(ix.lineCiters.get(l));
+    drain(ix.fileWholeCiters.get(unitPath(l)));
+  }
+  for (const f of u.files) {
+    drain(ix.fileWholeCiters.get(f)); // file↔file, always cheap
+    const any = ix.byFileAny.get(f); // f subsumes others' symbols/lines in it
+    if (any && any.size <= hubFileCap) drain(any);
   }
   return out;
 }
@@ -169,7 +280,7 @@ export function relatedPages(
   const linkedPairs = opts.linkedPairs ?? new Set<string>();
 
   const ix = buildIndex(map);
-  if (!ix.filesByPage.has(pageId)) return [];
+  if (!ix.unitsByPage.has(pageId)) return [];
 
   const out: RelatedPage[] = [];
   for (const candidateId of candidatesFor(ix, pageId, hubFileCap)) {
@@ -179,7 +290,7 @@ export function relatedPages(
     out.push({
       pageId: candidateId,
       overlapScore: scored.overlapScore,
-      sharedFiles: scored.sharedFiles,
+      sharedUnits: scored.sharedUnits,
       linked,
       score: scored.overlapScore + (linked ? linkBonus : 0),
     });
@@ -193,7 +304,8 @@ export type OverlapEdge = {
   source: string;
   target: string;
   overlapScore: number;
-  sharedFiles: string[];
+  /** The shared citation units behind the edge, strongest first (ADR-0019). */
+  sharedUnits: string[];
 };
 
 /**
@@ -214,7 +326,7 @@ export function overlapEdges(map: RoutingMap, opts: RelevanceOpts = {}): Overlap
 
   for (const page of map.pages) {
     const sourceId = page.id;
-    const scored: { id: string; overlapScore: number; sharedFiles: string[] }[] = [];
+    const scored: { id: string; overlapScore: number; sharedUnits: string[] }[] = [];
     for (const candidateId of candidatesFor(ix, sourceId, hubFileCap)) {
       if (linkedPairs.has(pairKey(sourceId, candidateId))) continue; // already linked
       const s = scorePair(ix, sourceId, candidateId, hubFileCap);
@@ -226,7 +338,7 @@ export function overlapEdges(map: RoutingMap, opts: RelevanceOpts = {}): Overlap
       const key = pairKey(sourceId, c.id);
       // Symmetric kNN: a pair surfaced from either side is kept once. The first
       // sighting wins; the score is identical from both sides (overlap is
-      // symmetric — only sharedFiles ordering could differ, and the source-side
+      // symmetric — only sharedUnits ordering could differ, and the source-side
       // ordering is fine).
       if (!byKey.has(key)) {
         const [a, b] = sourceId < c.id ? [sourceId, c.id] : [c.id, sourceId];
@@ -234,7 +346,7 @@ export function overlapEdges(map: RoutingMap, opts: RelevanceOpts = {}): Overlap
           source: a,
           target: b,
           overlapScore: c.overlapScore,
-          sharedFiles: c.sharedFiles,
+          sharedUnits: c.sharedUnits,
         });
       }
     }

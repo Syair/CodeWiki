@@ -52,7 +52,7 @@ describe("relatedPagesForReader", () => {
     const [c, b] = related;
     expect(c).toMatchObject({ pageId: "C", slug: "page-c", title: "Page C", type: "glossary", linked: true });
     expect(b).toMatchObject({ pageId: "B", slug: "page-b", title: "Page B", type: "flow", linked: false });
-    expect(c.sharedFiles).toEqual(["shared.ts"]);
+    expect(c.sharedUnits).toEqual(["shared.ts"]);
     expect(c.score).toBeGreaterThan(b.score);
   });
 

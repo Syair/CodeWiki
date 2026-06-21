@@ -93,7 +93,7 @@ describe("buildPageGraphData", () => {
     expect(overlapEdges[0]).toMatchObject({
       source: "A",
       target: "B",
-      sharedFiles: ["src/rare.ts"],
+      sharedUnits: ["src/rare.ts"],
     });
   });
 

@@ -78,6 +78,61 @@ describe("buildRoutingMap (pure)", () => {
     expect(map.byFile["src/lib/wiki/read.ts"]).toEqual(["ID_DRIFT", "ID_WIKI"]);
     expect(map.byFile["src/lib/drift/check.ts"]).toEqual(["ID_DRIFT"]);
   });
+
+  it("is version 2", () => {
+    expect(buildRoutingMap(inputs).version).toBe(2);
+  });
+
+  it("records per-page citation units and the bySymbol reverse index (ADR-0019)", () => {
+    const map = buildRoutingMap([
+      {
+        id: "A",
+        slug: "a",
+        title: "A",
+        type: "module",
+        parent: null,
+        provenance: "outline",
+        referencePaths: ["src/x.ts", "src/y.ts"],
+        units: {
+          symbols: ["src/x.ts#foo"],
+          files: ["src/y.ts"],
+          lines: ["src/x.ts#L1-9"],
+        },
+      },
+      {
+        id: "B",
+        slug: "b",
+        title: "B",
+        type: "flow",
+        parent: null,
+        provenance: "outline",
+        referencePaths: ["src/x.ts"],
+        units: { symbols: ["src/x.ts#foo"], files: [], lines: [] },
+      },
+    ]);
+
+    const a = map.pages.find((p) => p.id === "A")!;
+    expect(a.symbols).toEqual(["src/x.ts#foo"]);
+    expect(a.files).toEqual(["src/y.ts"]);
+    expect(a.lines).toEqual(["src/x.ts#L1-9"]);
+    // Both pages cite the same symbol → bySymbol lists both, in slug order.
+    expect(map.bySymbol["src/x.ts#foo"]).toEqual(["A", "B"]);
+  });
+});
+
+describe("citationUnits", () => {
+  it("splits references into symbol / file / line units, distinct + sorted", async () => {
+    const { citationUnits } = await import("./routing-map");
+    const units = citationUnits([
+      { kind: "symbol", path: "src/a.ts", symbol: "foo" },
+      { kind: "symbol", path: "src/a.ts", symbol: "foo" }, // dupe
+      { kind: "file", path: "src/b.ts" },
+      { kind: "lines", path: "src/c.ts", lines: [3, 12] },
+    ]);
+    expect(units.symbols).toEqual(["src/a.ts#foo"]);
+    expect(units.files).toEqual(["src/b.ts"]);
+    expect(units.lines).toEqual(["src/c.ts#L3-12"]);
+  });
 });
 
 describe("referencePaths", () => {
