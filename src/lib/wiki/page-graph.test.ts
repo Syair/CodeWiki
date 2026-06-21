@@ -9,21 +9,22 @@ import { buildPageGraphData } from "./page-graph";
 async function page(
   dir: string,
   slug: string,
-  fm: { id: string; title: string; type: string },
+  fm: { id: string; title: string; type: string; refs?: string[] },
   body: string,
 ) {
-  const front = [
+  const lines = [
     "---",
     `id: ${fm.id}`,
     `title: ${fm.title}`,
     `type: ${fm.type}`,
     "generated_at_sha: abc1234",
-    "---",
-    "",
-    body,
-    "",
-  ].join("\n");
-  await writeFile(join(dir, WIKI_DIR, `${slug}.mdx`), front, "utf8");
+  ];
+  if (fm.refs?.length) {
+    lines.push("references:");
+    for (const p of fm.refs) lines.push(`  - kind: file`, `    path: ${p}`);
+  }
+  lines.push("---", "", body, "");
+  await writeFile(join(dir, WIKI_DIR, `${slug}.mdx`), lines.join("\n"), "utf8");
 }
 
 describe("buildPageGraphData", () => {
@@ -66,7 +67,33 @@ describe("buildPageGraphData", () => {
     expect(nodes.find((n) => n.id === "OV")!.isOrphan).toBe(false);
   });
 
+  it("adds shared-citation overlap edges for unlinked, co-citing pages", async () => {
+    // A and B both cite rare.ts but never cross-link → one overlap edge.
+    // C cites a different file → no overlap.
+    await page(cwd, "alpha", { id: "A", title: "Alpha", type: "flow", refs: ["src/rare.ts"] }, `A`);
+    await page(cwd, "bravo", { id: "B", title: "Bravo", type: "flow", refs: ["src/rare.ts"] }, `B`);
+    await page(cwd, "charlie", { id: "C", title: "Charlie", type: "flow", refs: ["src/solo.ts"] }, `C`);
+
+    const { overlapEdges } = await buildPageGraphData(cwd);
+    expect(overlapEdges).toHaveLength(1);
+    expect(overlapEdges[0]).toMatchObject({
+      source: "A",
+      target: "B",
+      sharedFiles: ["src/rare.ts"],
+    });
+  });
+
+  it("excludes a co-citing pair from overlap edges when they are cross-linked", async () => {
+    await page(cwd, "alpha", { id: "A", title: "Alpha", type: "flow", refs: ["src/rare.ts"] },
+      `<CrossLink id="B" page="Bravo" />`);
+    await page(cwd, "bravo", { id: "B", title: "Bravo", type: "flow", refs: ["src/rare.ts"] }, `B`);
+
+    const { edges, overlapEdges } = await buildPageGraphData(cwd);
+    expect(edges).toEqual([{ source: "A", target: "B" }]); // authored cross-link
+    expect(overlapEdges).toEqual([]); // already linked → not duplicated as overlap
+  });
+
   it("returns an empty graph when there are no pages", async () => {
-    expect(await buildPageGraphData(cwd)).toEqual({ nodes: [], edges: [] });
+    expect(await buildPageGraphData(cwd)).toEqual({ nodes: [], edges: [], overlapEdges: [] });
   });
 });
