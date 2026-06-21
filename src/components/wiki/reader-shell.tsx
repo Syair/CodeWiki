@@ -335,10 +335,11 @@ export function ReaderShell({
  * "Related pages" rail (ADR-0018, COD-18): the top pages that cite the same
  * code as the one being read, plus any cross-linked neighbour that also
  * overlaps. Each row self-explains *why* it's related — a "linked" chip when a
- * cross-link joins them, and the strongest shared file — so the relatedness is
- * legible, not a black-box score. Overlap is what surfaces a candidate; the
- * link is an annotation and a ranking bonus, never the sole reason a page
- * appears here (a purely-linked page with no shared code won't show).
+ * cross-link joins them, and the strongest shared **citation unit** (a symbol,
+ * with a file-name fallback) — so the relatedness is legible, not a black-box
+ * score. Overlap is what surfaces a candidate; the link is an annotation and a
+ * ranking bonus, never the sole reason a page appears here (a purely-linked
+ * page with no shared code won't show).
  */
 function RelatedRail({
   related,
@@ -355,8 +356,8 @@ function RelatedRail({
       </p>
       <ul className="space-y-2.5">
         {related.map((r) => {
-          const topName = r.sharedFiles[0]?.split("/").pop() ?? null;
-          const extra = r.sharedFiles.length - 1;
+          const topName = r.sharedUnits[0] ? unitLabel(r.sharedUnits[0]) : null;
+          const extra = r.sharedUnits.length - 1;
           return (
             <li key={r.pageId}>
               <button
@@ -390,11 +391,27 @@ function RelatedRail({
   );
 }
 
+/**
+ * Short label for a citation unit (ADR-0019): the symbol name for a
+ * `path#symbol` unit, `file:start-end` for a line range, the basename for a
+ * whole-file unit. The shown reason then matches the symbol-level signal.
+ */
+function unitLabel(unit: string): string {
+  const i = unit.lastIndexOf("#");
+  if (i === -1) return unit.split("/").pop() ?? unit; // whole file → basename
+  const frag = unit.slice(i + 1);
+  if (/^L\d+-\d+$/.test(frag)) {
+    const base = unit.slice(0, i).split("/").pop() ?? unit.slice(0, i);
+    return `${base}:${frag.slice(1)}`; // line range → file:start-end
+  }
+  return frag; // symbol name
+}
+
 /** Full, plain-English relatedness explanation for a row's hover title. */
 function relatedReason(r: RelatedPageView): string {
   const parts: string[] = [];
   if (r.linked) parts.push("Cross-linked");
-  if (r.sharedFiles.length > 0) parts.push(`Shares ${r.sharedFiles.join(", ")}`);
+  if (r.sharedUnits.length > 0) parts.push(`Shares ${r.sharedUnits.join(", ")}`);
   return parts.join(" · ");
 }
 

@@ -64,14 +64,18 @@ _Avoid_: Link, pointer, citation
 Page → code. A page's `references:` list lets the reader open any cited symbol inline.
 
 **Reverse index**:
-File → pages-that-document-it. Computed by inverting all pages' `references:` lists; materialized into the **Routing map**. Lets a reader land on a code file and discover the wiki pages that cover it.
+Code → pages-that-document-it. Computed by inverting all pages' `references:` lists; materialized into the **Routing map** at two granularities — `byFile` (file path → pages) and `bySymbol` (`path#symbol` → pages). Lets a reader land on a code file *or symbol* and discover the wiki pages that cover it.
+
+**Citation unit**:
+The atom two pages can *share* for **Source overlap**: a symbol **Reference** contributes `path#symbol`, a whole-file Reference contributes `path`, a line-range Reference contributes `path#Lstart-end`. Overlap is the weighted intersection of two pages' citation units. Matching is **hierarchical**: identical symbols match; a whole-`file` citation *subsumes* every symbol unit of that file (the overview→detail relationship); line ranges are their own units. See ADR-0019.
+_Avoid_: Token, granule
 
 **Source overlap**:
-Two pages are *related* when they cite the same code, even if neither cross-links the other — derived for free from the **Reverse index**. The strength is **Adamic-Adar-weighted**: a shared file counts more the *fewer* pages cite it (sharing a rarely-cited file is strong evidence; sharing a hub file like `index.ts` is near-noise), and the total is cosine-normalized for citation breadth. The basis of **Page relatedness**; not the same as a **Reference** (a citation to code) or a cross-link (an authored page→page link). See ADR-0018.
+Two pages are *related* when they cite the same code, even if neither cross-links the other — derived for free from the **Reverse index**. The shared atom is a **Citation unit** (symbol-level, with a file-level fallback). The strength is **Adamic-Adar-weighted**: a shared unit counts more the *fewer* pages cite it (sharing a rarely-cited symbol is strong evidence; sharing a hub everything cites is near-noise) — weighted by *effective* degree, where a whole-file citer also counts toward its symbols' commonness — and the total is cosine-normalized for citation breadth. The basis of **Page relatedness**; not the same as a **Reference** (a citation to code) or a cross-link (an authored page→page link). See ADR-0018, ADR-0019.
 _Avoid_: Co-citation, similarity (as the canonical noun)
 
 **Page relatedness**:
-A page→page relevance score combining two signals — direct cross-links and **Source overlap** — used to rank a page's related pages and to draw the graph's shared-citation edge layer. Page-anchored (needs a source page), distinct from query-based *find related* (which ranks pages by text match against a **Selection**). File-level in v1; symbol-level deferred. See ADR-0018.
+A page→page relevance score combining two signals — direct cross-links and **Source overlap** — used to rank a page's related pages and to draw the graph's shared-citation edge layer. Page-anchored (needs a source page), distinct from query-based *find related* (which ranks pages by text match against a **Selection**). Symbol-level: scored over **Citation units**, so two pages citing different symbols of the same file are not falsely related (ADR-0019). See ADR-0018.
 _Avoid_: Relevance (ambiguous with text search), recommendation
 
 **Routing map**:

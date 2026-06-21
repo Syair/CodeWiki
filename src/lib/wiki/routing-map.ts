@@ -17,12 +17,58 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { splitPage, joinPage } from "@/lib/drift/frontmatter";
-import type { Frontmatter, PageType, Provenance } from "@/lib/wiki/schema";
+import type { Frontmatter, PageType, Provenance, Reference } from "@/lib/wiki/schema";
 import { newPageId } from "@/lib/wiki/id";
 import { WIKI_DIR, listSlugs, readPage } from "@/lib/wiki/read";
 
 export const ROUTING_MAP_FILE = "index.json";
-export const ROUTING_MAP_VERSION = 1 as const;
+// v2 (ADR-0019): added per-page citation units (symbols/files/lines) + the
+// `bySymbol` reverse index. Bumping the version invalidates any v1 `index.json`
+// so it is rebuilt on next load — the map is a derived cache, no migration.
+export const ROUTING_MAP_VERSION = 2 as const;
+
+/**
+ * The atoms two pages can share for source overlap (ADR-0019). A symbol
+ * reference contributes `path#symbol`, a whole-file reference contributes
+ * `path`, a line-range reference contributes `path#Lstart-end`. Kept in three
+ * lists (rather than one tagged list) so consumers can match hierarchically —
+ * a whole-`file` unit subsumes that path's symbol/line units.
+ */
+export type CitationUnits = {
+  /** `path#symbol` for every `kind:"symbol"` reference. */
+  symbols: string[];
+  /** `path` for every whole-file (`kind:"file"`) reference. */
+  files: string[];
+  /** `path#Lstart-end` for every `kind:"lines"` reference. */
+  lines: string[];
+};
+
+/** Stable key for a symbol citation unit. */
+export function symbolUnit(path: string, symbol: string): string {
+  return `${path}#${symbol}`;
+}
+
+/** Stable key for a line-range citation unit. */
+export function linesUnit(path: string, lines: readonly [number, number]): string {
+  return `${path}#L${lines[0]}-${lines[1]}`;
+}
+
+/** Derive a page's citation units from its frontmatter references. */
+export function citationUnits(refs: Reference[]): CitationUnits {
+  const symbols: string[] = [];
+  const files: string[] = [];
+  const lines: string[] = [];
+  for (const r of refs) {
+    if (r.kind === "symbol") symbols.push(symbolUnit(r.path, r.symbol));
+    else if (r.kind === "lines") lines.push(linesUnit(r.path, r.lines));
+    else files.push(r.path);
+  }
+  return {
+    symbols: distinct(symbols).sort(),
+    files: distinct(files).sort(),
+    lines: distinct(lines).sort(),
+  };
+}
 
 /** One page as the pure builder sees it — already parsed off disk. */
 export type PageInput = {
@@ -32,8 +78,14 @@ export type PageInput = {
   type: PageType;
   parent: string | null;
   provenance: Provenance | null;
-  /** Distinct code file paths this page cites. */
+  /** Distinct code file paths this page cites (across all reference kinds). */
   referencePaths: string[];
+  /**
+   * This page's citation units (ADR-0019). Optional only so non-disk callers
+   * (older tests that exercise file-level behaviour) can omit it; the disk
+   * builder always supplies it. Absent ⇒ no symbol/line units.
+   */
+  units?: CitationUnits;
 };
 
 export type RoutingMapEntry = {
@@ -46,6 +98,12 @@ export type RoutingMapEntry = {
   parent: string | null;
   provenance: Provenance | null;
   references: string[];
+  /** `path#symbol` units this page cites (ADR-0019). */
+  symbols: string[];
+  /** Whole-file (`path`) units this page cites (ADR-0019). */
+  files: string[];
+  /** `path#Lstart-end` units this page cites (ADR-0019). */
+  lines: string[];
 };
 
 export type RoutingMap = {
@@ -53,6 +111,8 @@ export type RoutingMap = {
   pages: RoutingMapEntry[];
   /** Reverse index: code file path → ids of pages that cite it. */
   byFile: Record<string, string[]>;
+  /** Reverse index: `path#symbol` → ids of pages that cite that symbol (ADR-0019). */
+  bySymbol: Record<string, string[]>;
 };
 
 function distinct(values: string[]): string[] {
@@ -88,16 +148,25 @@ export function buildRoutingMap(pages: PageInput[]): RoutingMap {
       parent: p.parent,
       provenance: p.provenance,
       references: distinct(p.referencePaths),
+      symbols: p.units?.symbols ?? [],
+      files: p.units?.files ?? [],
+      lines: p.units?.lines ?? [],
     }))
     .sort((a, b) => a.slug.localeCompare(b.slug));
 
+  // Reverse indexes: citing page ids appear in slug order (entries are sorted),
+  // matching how `byFile` orders them, so the map's git diff stays stable.
   const byFile: Record<string, string[]> = {};
+  const bySymbol: Record<string, string[]> = {};
   for (const entry of entries) {
     for (const file of entry.references) {
       (byFile[file] ??= []).push(entry.id);
     }
+    for (const sym of entry.symbols) {
+      (bySymbol[sym] ??= []).push(entry.id);
+    }
   }
-  return { version: ROUTING_MAP_VERSION, pages: entries, byFile };
+  return { version: ROUTING_MAP_VERSION, pages: entries, byFile, bySymbol };
 }
 
 /**
@@ -121,6 +190,7 @@ export async function pageInputsFromDisk(cwd: string): Promise<PageInput[]> {
       parent: fm.parent ?? null,
       provenance: fm.provenance ?? null,
       referencePaths: referencePaths(fm),
+      units: citationUnits(fm.references),
     });
   }
   return out;
