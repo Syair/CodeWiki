@@ -26,8 +26,20 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      // The boot script below sets `.dark` before paint, diverging from the
+      // server-rendered class — expected, so silence the hydration warning.
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
+      <head>
+        {/* No-flash theme boot: apply the saved/system theme before first
+            paint. Mirrors the resolution in ThemeToggle. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem('theme');if(t==='dark'||((!t||t==='system')&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark');}catch(e){}})();`,
+          }}
+        />
+      </head>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );

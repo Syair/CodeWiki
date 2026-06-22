@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { loadRegistry } from "@/lib/projects/registry";
 import { ProjectSwitcher } from "@/components/project-switcher";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { HeaderActions } from "@/components/wiki/header-actions";
 
 export default async function AppLayout({
@@ -21,6 +22,7 @@ export default async function AppLayout({
           CodeWiki
         </Link>
         <HeaderActions />
+        <ThemeToggle />
         <ProjectSwitcher initial={registry} />
       </header>
       <main className="flex min-h-0 flex-1">{children}</main>

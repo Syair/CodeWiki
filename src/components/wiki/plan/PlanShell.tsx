@@ -14,6 +14,7 @@ import type {
   OutlinePhase,
 } from "./types";
 import { isTerminalPhase } from "./types";
+import { Button } from "@/components/ui/button";
 import { SurveyView } from "./SurveyView";
 import { ReviewView } from "./ReviewView";
 import { BatchProgressView } from "./BatchProgressView";
@@ -378,15 +379,16 @@ function IdleView({
         )}
       </div>
 
-      <button
+      <Button
+        size="lg"
         onClick={() => onStart()}
         disabled={!agent}
-        className="flex items-center gap-2 rounded-md bg-primary px-6 py-2.5 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+        className="px-6 shadow-sm"
       >
         <Sparkles className="size-4" />
         {isRegen ? "Survey for new pages" : "Start planning"}
         <ArrowRight className="size-4" />
-      </button>
+      </Button>
 
       <p className="text-[11px] text-muted-foreground">
         Survey takes ~1 minute. Outline takes ~1 minute. You&apos;ll review before any pages are generated.

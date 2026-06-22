@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Search, Sparkles } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { OPEN_SEARCH_EVENT } from "./command-palette";
 import { GenerateModal } from "./generate-modal";
 
@@ -18,22 +19,19 @@ export function HeaderActions() {
     <div className="flex flex-1 items-center gap-2">
       <button
         onClick={() => window.dispatchEvent(new CustomEvent(OPEN_SEARCH_EVENT))}
-        className="flex w-full max-w-xs items-center gap-2 rounded-md border border-border bg-background px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        className="flex h-8 w-full max-w-md items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 text-sm text-muted-foreground transition-colors hover:border-ring/40 hover:bg-muted hover:text-foreground"
       >
-        <Search className="size-3.5" />
-        <span className="flex-1 text-left">Search…</span>
-        <kbd className="rounded border border-border px-1 py-0.5 text-[10px]">
-          Ctrl K
+        <Search className="size-4" />
+        <span className="flex-1 text-left">Search wiki…</span>
+        <kbd className="rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[10px]">
+          ⌘K
         </kbd>
       </button>
 
-      <button
-        onClick={() => setGenerateOpen(true)}
-        className="flex shrink-0 items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
-      >
+      <Button className="shrink-0" onClick={() => setGenerateOpen(true)}>
         <Sparkles className="size-3.5" />
         New page
-      </button>
+      </Button>
 
       <GenerateModal open={generateOpen} onClose={() => setGenerateOpen(false)} />
     </div>

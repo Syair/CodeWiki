@@ -1,0 +1,111 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { Sun, Moon, Monitor, Check, type LucideIcon } from "lucide-react";
+
+type Theme = "light" | "dark" | "system";
+
+const STORAGE_KEY = "theme";
+
+const OPTIONS: { value: Theme; label: string; icon: LucideIcon }[] = [
+  { value: "light", label: "Light", icon: Sun },
+  { value: "dark", label: "Dark", icon: Moon },
+  { value: "system", label: "System", icon: Monitor },
+];
+
+/** Resolve a theme choice to the concrete class on <html>. The no-flash
+ *  script in the root layout applies the same logic on first paint; this keeps
+ *  it in sync on every change. */
+function apply(theme: Theme) {
+  const dark =
+    theme === "dark" ||
+    (theme === "system" &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.classList.toggle("dark", dark);
+}
+
+/**
+ * Light / Dark / System theme switcher. "System" (the default) follows the OS
+ * preference and tracks it live; an explicit Light/Dark choice persists in
+ * localStorage under the same `theme` key the root-layout boot script reads to
+ * avoid a flash of the wrong theme.
+ */
+export function ThemeToggle() {
+  // Both SSR and the first client render start at "system" so hydration
+  // matches; the stored choice is read in the mount effect below.
+  const [theme, setTheme] = useState<Theme>("system");
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const stored = localStorage.getItem(STORAGE_KEY) as Theme | null;
+    if (stored === "light" || stored === "dark") setTheme(stored);
+  }, []);
+
+  // Keep "system" live — re-apply when the OS flips light/dark.
+  useEffect(() => {
+    if (theme !== "system") return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => apply("system");
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, [theme]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [open]);
+
+  const choose = (t: Theme) => {
+    setTheme(t);
+    try {
+      if (t === "system") localStorage.removeItem(STORAGE_KEY);
+      else localStorage.setItem(STORAGE_KEY, t);
+    } catch {
+      // private mode / storage disabled — apply for the session anyway
+    }
+    apply(t);
+    setOpen(false);
+  };
+
+  const CurrentIcon =
+    OPTIONS.find((o) => o.value === theme)?.icon ?? Monitor;
+
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        onClick={() => setOpen((v) => !v)}
+        title="Theme"
+        aria-label="Change theme"
+        className="flex size-8 items-center justify-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+      >
+        <CurrentIcon className="size-4" />
+      </button>
+
+      {open && (
+        <div className="absolute right-0 top-9 z-50 w-36 rounded-lg border border-border bg-popover p-1 shadow-xl">
+          {OPTIONS.map((o) => {
+            const active = o.value === theme;
+            return (
+              <button
+                key={o.value}
+                onClick={() => choose(o.value)}
+                className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-muted ${
+                  active ? "font-medium text-foreground" : "text-muted-foreground"
+                }`}
+              >
+                <o.icon className="size-3.5" />
+                <span className="flex-1">{o.label}</span>
+                {active && <Check className="size-3.5 text-primary" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

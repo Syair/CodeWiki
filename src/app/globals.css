@@ -7,9 +7,9 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
+  --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-sans);
+  --font-heading: var(--font-geist-sans);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -49,38 +49,43 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  /* Soft cool off-white app surface; pure-white cards/popovers lift off it
+     to create depth (the old all-white theme read as flat and overbright). */
+  --background: oklch(0.985 0.0015 277);
+  --foreground: oklch(0.205 0 0);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card-foreground: oklch(0.205 0 0);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.205 0 0);
+  /* Indigo brand accent — drives links, primary buttons, active nav, focus
+     ring, logo. Echoes the indigo type/"linked" badges already in the UI. */
+  --primary: oklch(0.51 0.18 277);
   --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.967 0.004 277);
+  --secondary-foreground: oklch(0.27 0.03 277);
+  --muted: oklch(0.967 0.004 277);
+  --muted-foreground: oklch(0.505 0.012 277);
+  --accent: oklch(0.955 0.012 277);
+  --accent-foreground: oklch(0.34 0.09 277);
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
+  --border: oklch(0.905 0.004 277);
+  --input: oklch(0.905 0.004 277);
+  --ring: oklch(0.51 0.18 277);
+  --chart-1: oklch(0.51 0.18 277);
+  --chart-2: oklch(0.6 0.13 230);
+  --chart-3: oklch(0.65 0.15 160);
+  --chart-4: oklch(0.7 0.15 75);
+  --chart-5: oklch(0.62 0.2 20);
   --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
+  /* Tinted panel — distinct from both the off-white bg and the white cards. */
+  --sidebar: oklch(0.972 0.004 277);
+  --sidebar-foreground: oklch(0.205 0 0);
+  --sidebar-primary: oklch(0.51 0.18 277);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar-accent: oklch(0.945 0.015 277);
+  --sidebar-accent-foreground: oklch(0.34 0.09 277);
+  --sidebar-border: oklch(0.905 0.004 277);
+  --sidebar-ring: oklch(0.51 0.18 277);
 }
 
 .dark {
@@ -90,31 +95,31 @@
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.205 0 0);
   --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
+  --primary: oklch(0.62 0.17 277);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.269 0.01 277);
   --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
+  --muted: oklch(0.269 0.01 277);
+  --muted-foreground: oklch(0.708 0.015 277);
+  --accent: oklch(0.31 0.03 277);
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
+  --ring: oklch(0.62 0.17 277);
+  --chart-1: oklch(0.62 0.17 277);
+  --chart-2: oklch(0.65 0.13 230);
+  --chart-3: oklch(0.7 0.14 160);
+  --chart-4: oklch(0.75 0.15 75);
+  --chart-5: oklch(0.68 0.2 20);
+  --sidebar: oklch(0.205 0.005 277);
   --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary: oklch(0.62 0.17 277);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent: oklch(0.31 0.03 277);
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --sidebar-ring: oklch(0.62 0.17 277);
 }
 
 @layer base {
@@ -134,7 +139,7 @@
    everything inside .prose-content gets its document look back here. */
 @layer components {
   .prose-content {
-    @apply text-[15px] leading-7;
+    @apply text-[15px] leading-[1.7] text-foreground/90;
   }
   .prose-content h1 {
     @apply mt-10 mb-3 text-2xl font-semibold tracking-tight;
@@ -165,7 +170,7 @@
     @apply my-1.5;
   }
   .prose-content a {
-    @apply font-medium underline decoration-border underline-offset-4 transition-colors hover:decoration-foreground;
+    @apply font-medium text-primary underline decoration-primary/30 underline-offset-4 transition-colors hover:decoration-primary;
   }
   .prose-content blockquote {
     @apply my-4 border-l-2 border-border pl-4 text-muted-foreground italic;
