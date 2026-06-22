@@ -1,0 +1,105 @@
+import { describe, it, expect } from "vitest";
+import {
+  buildReviewQueue,
+  excerptFromBody,
+  type ReviewQueueMeta,
+} from "./review-queue";
+
+function meta(over: Partial<ReviewQueueMeta>): ReviewQueueMeta {
+  return {
+    id: null,
+    slug: "s",
+    title: "T",
+    provenance: "agent-expand",
+    generatedAt: null,
+    parent: null,
+    excerpt: null,
+    ...over,
+  };
+}
+
+describe("buildReviewQueue", () => {
+  it("includes selection + agent-expand and excludes outline", () => {
+    const metas = [
+      meta({ id: "a", slug: "a", provenance: "agent-expand" }),
+      meta({ id: "b", slug: "b", provenance: "selection" }),
+      meta({ id: "c", slug: "c", provenance: "outline" }),
+      meta({ id: "d", slug: "d", provenance: null }),
+    ];
+    expect(buildReviewQueue(metas, [], null).map((i) => i.slug)).toEqual([
+      "a",
+      "b",
+    ]);
+  });
+
+  it("groups agent-expand before selection, then newest-first within a group", () => {
+    const metas = [
+      meta({ id: "sel-old", slug: "sel-old", provenance: "selection", generatedAt: "2026-06-01T00:00:00Z" }),
+      meta({ id: "ag-old", slug: "ag-old", provenance: "agent-expand", generatedAt: "2026-06-02T00:00:00Z" }),
+      meta({ id: "ag-new", slug: "ag-new", provenance: "agent-expand", generatedAt: "2026-06-05T00:00:00Z" }),
+      meta({ id: "sel-new", slug: "sel-new", provenance: "selection", generatedAt: "2026-06-04T00:00:00Z" }),
+    ];
+    expect(buildReviewQueue(metas, [], null).map((i) => i.slug)).toEqual([
+      "ag-new",
+      "ag-old",
+      "sel-new",
+      "sel-old",
+    ]);
+  });
+
+  it("drops pages already in the reviewed-set", () => {
+    const metas = [
+      meta({ id: "a", slug: "a" }),
+      meta({ id: "b", slug: "b" }),
+    ];
+    expect(buildReviewQueue(metas, ["a"], null).map((i) => i.slug)).toEqual([
+      "b",
+    ]);
+  });
+
+  it("windows by the baseline timestamp", () => {
+    const metas = [
+      meta({ id: "old", slug: "old", generatedAt: "2026-06-01T00:00:00Z" }),
+      meta({ id: "new", slug: "new", generatedAt: "2026-06-10T00:00:00Z" }),
+    ];
+    expect(
+      buildReviewQueue(metas, [], "2026-06-05T00:00:00Z").map((i) => i.slug),
+    ).toEqual(["new"]);
+  });
+
+  it("keeps id-less pages (accept can't dismiss what it can't key)", () => {
+    const metas = [meta({ id: null, slug: "noid" })];
+    expect(buildReviewQueue(metas, [], null).map((i) => i.slug)).toEqual([
+      "noid",
+    ]);
+  });
+
+  it("resolves the parent breadcrumb title", () => {
+    const metas = [
+      meta({ id: "parent", slug: "parent", title: "Parent Page", provenance: "outline" }),
+      meta({ id: "child", slug: "child", provenance: "agent-expand", parent: "parent" }),
+    ];
+    const q = buildReviewQueue(metas, [], null);
+    expect(q).toHaveLength(1);
+    expect(q[0].parentTitle).toBe("Parent Page");
+  });
+});
+
+describe("excerptFromBody", () => {
+  it("returns the first prose paragraph, skipping headings and JSX", () => {
+    const body = "# Title\n\n<Note>hi</Note>\n\nThe login flow starts at the handler.";
+    expect(excerptFromBody(body)).toBe("The login flow starts at the handler.");
+  });
+
+  it("strips markdown emphasis and truncates", () => {
+    const body = "This is **very** important prose that runs on " + "x".repeat(200);
+    const out = excerptFromBody(body, 40);
+    expect(out?.length).toBeLessThanOrEqual(40);
+    expect(out).not.toContain("**");
+    expect(out?.endsWith("…")).toBe(true);
+  });
+
+  it("returns null for a body with no prose", () => {
+    expect(excerptFromBody("# Only a heading\n\n```\ncode\n```")).toBeNull();
+  });
+});
