@@ -73,7 +73,7 @@ function PageLink({
       className={`group flex w-full items-center gap-2 rounded border-l-2 px-2 py-1.5 text-left text-sm transition-colors ${
         isSelected
           ? "border-primary bg-primary/15 font-medium text-foreground"
-          : "border-transparent text-foreground/80 hover:bg-muted/60 hover:text-foreground"
+          : "border-transparent text-foreground/80 hover:bg-primary/5 hover:text-foreground"
       }`}
     >
       <span
@@ -250,7 +250,7 @@ export function WikiSidebar({ pages }: { pages: PageSummary[] }) {
   for (const arr of childrenByParent.values()) arr.sort(byTypeThenTitle);
 
   return (
-    <aside className="hidden w-64 shrink-0 overflow-y-auto border-r border-border bg-muted/10 px-3 py-4 md:block">
+    <aside className="hidden w-64 shrink-0 overflow-y-auto border-r border-border bg-sidebar px-3 py-4 md:block">
       <p className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
         Views
       </p>
@@ -258,12 +258,12 @@ export function WikiSidebar({ pages }: { pages: PageSummary[] }) {
         <Link
           href="/wiki/plan"
           title="Survey the codebase and propose a full set of wiki pages"
-          className={`flex w-full items-center gap-2 rounded border-l-2 px-2 py-1.5 text-xs transition-colors ${
+          className={`flex w-full items-center gap-2 rounded border-l-2 px-2 py-1.5 text-sm transition-colors ${
             onPlanRoute
               ? "border-primary bg-primary/10 font-medium text-foreground"
               : planActive
                 ? "border-indigo-500 bg-indigo-50 font-medium text-indigo-900 hover:bg-indigo-100 dark:border-indigo-500 dark:bg-indigo-950/40 dark:text-indigo-100"
-                : "border-transparent text-muted-foreground hover:bg-muted hover:text-foreground"
+                : "border-transparent text-muted-foreground hover:bg-primary/5 hover:text-foreground"
           }`}
         >
           {planActive ? (
@@ -370,10 +370,10 @@ function NavLink({
     <Link
       href={href}
       title={title}
-      className={`flex w-full items-center gap-2 rounded border-l-2 px-2 py-1.5 text-xs transition-colors ${
+      className={`flex w-full items-center gap-2 rounded border-l-2 px-2 py-1.5 text-sm transition-colors ${
         active
           ? "border-primary bg-primary/10 font-medium text-foreground"
-          : "border-transparent text-muted-foreground hover:bg-muted hover:text-foreground"
+          : "border-transparent text-muted-foreground hover:bg-primary/5 hover:text-foreground"
       }`}
     >
       {children}

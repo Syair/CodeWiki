@@ -24,6 +24,7 @@ import type { PageSummary } from "@/lib/wiki/read";
 import type { Frontmatter, Reference } from "@/lib/wiki/schema";
 import type { DriftReport, RefDrift, RefStatus } from "@/lib/drift";
 import type { RelatedPageView } from "@/lib/wiki/related";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { RegenerateModal } from "./regenerate-modal";
 import { RepairPanel } from "./repair-panel";
 import { SelectionToolbar } from "./selection-toolbar";
@@ -190,34 +191,47 @@ export function ReaderShell({
               <h1 className="text-3xl font-semibold tracking-tight">
                 {frontmatter.title}
               </h1>
-              <p className="mt-3 text-sm text-muted-foreground">
-                Generated at{" "}
-                <span className="font-mono">
+              <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs">
+                {/* Freshness is the product's headline signal — surface it
+                    here next to the title, not only in the right rail. */}
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 font-medium capitalize ${STATE_BADGE[drift?.state ?? "unknown"]}`}
+                >
+                  <span
+                    className={`size-1.5 rounded-full ${STATE_DOT[drift?.state ?? "unknown"]}`}
+                  />
+                  {drift?.state ?? "unknown"}
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2 py-0.5 text-muted-foreground">
+                  <FileCode2 className="size-3" />
+                  {frontmatter.references.length} reference
+                  {frontmatter.references.length === 1 ? "" : "s"}
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2 py-0.5 font-mono text-muted-foreground">
                   {frontmatter.generated_at_sha}
                 </span>
                 {frontmatter.generated_by && (
-                  <>
-                    {" by "}
+                  <span className="text-muted-foreground/70">
+                    by{" "}
                     <span className="font-mono">
                       {frontmatter.generated_by.agent_id}
                     </span>
                     {frontmatter.generated_by.version && (
-                      <span className="text-muted-foreground/70">
-                        {" "}
-                        ({frontmatter.generated_by.version})
-                      </span>
+                      <> ({frontmatter.generated_by.version})</>
                     )}
-                  </>
-                )}{" "}
-                · {frontmatter.references.length} reference
-                {frontmatter.references.length === 1 ? "" : "s"}
-              </p>
-              <div className="prose-content mt-6">{children}</div>
+                  </span>
+                )}
+              </div>
+              <div className="prose-content mt-8">{children}</div>
             </article>
           </div>
 
-          <aside className="hidden w-56 shrink-0 px-4 py-10 lg:block">
-            <div className="sticky top-0">
+          {/* `self-start` keeps the rail at its content height (not stretched
+              by the flex row) so `sticky` has room to travel as the article
+              column scrolls; it scrolls internally only if taller than the
+              viewport. */}
+          <aside className="sticky top-0 hidden max-h-[calc(100vh-3.25rem)] w-56 shrink-0 self-start overflow-y-auto px-4 py-10 lg:block">
+            <div>
               <p className="flex items-center gap-1.5 pb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                 <List className="size-3" />
                 On this page
@@ -254,14 +268,12 @@ export function ReaderShell({
                 />
               )}
               <div className="mt-6 border-t border-border pt-4">
+                {/* Type and freshness now live in the masthead; the rail keeps
+                    the git delta (generated → HEAD) that only it shows. */}
                 <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  Page info
+                  Version
                 </p>
                 <dl className="mt-2 space-y-1 text-[11px]">
-                  <div className="flex justify-between">
-                    <dt className="text-muted-foreground">Type</dt>
-                    <dd className="capitalize">{frontmatter.type}</dd>
-                  </div>
                   <div className="flex justify-between">
                     <dt className="text-muted-foreground">Generated</dt>
                     <dd className="font-mono">
@@ -282,27 +294,16 @@ export function ReaderShell({
                       </dd>
                     </div>
                   )}
-                  <div className="flex items-center justify-between">
-                    <dt className="text-muted-foreground">State</dt>
-                    <dd>
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium capitalize ${STATE_BADGE[drift?.state ?? "unknown"]}`}
-                      >
-                        <span
-                          className={`size-1.5 rounded-full ${STATE_DOT[drift?.state ?? "unknown"]}`}
-                        />
-                        {drift?.state ?? "unknown"}
-                      </span>
-                    </dd>
-                  </div>
                 </dl>
-                <button
+                <Button
+                  variant="outline"
+                  size="sm"
                   onClick={() => setRegenOpen(true)}
-                  className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  className="mt-3 w-full"
                 >
                   <RefreshCw className="size-3" />
                   Regenerate
-                </button>
+                </Button>
               </div>
             </div>
           </aside>
@@ -354,7 +355,7 @@ function RelatedRail({
         <Sparkles className="size-3" />
         Related pages
       </p>
-      <ul className="space-y-2.5">
+      <ul className="-mx-1.5 space-y-0.5">
         {related.map((r) => {
           const topName = r.sharedUnits[0] ? unitLabel(r.sharedUnits[0]) : null;
           const extra = r.sharedUnits.length - 1;
@@ -362,13 +363,13 @@ function RelatedRail({
             <li key={r.pageId}>
               <button
                 onClick={() => onNavigate(r.slug)}
-                className="group block w-full text-left"
+                className="group block w-full rounded-md px-1.5 py-1.5 text-left transition-colors hover:bg-muted/60"
                 title={relatedReason(r)}
               >
-                <span className="block truncate text-xs text-foreground group-hover:text-primary group-hover:underline">
+                <span className="block truncate text-xs font-medium text-foreground group-hover:text-primary">
                   {r.title}
                 </span>
-                <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10px] text-muted-foreground">
+                <span className="mt-1 flex flex-wrap items-center gap-1 text-[10px]">
                   {r.linked && (
                     <span className="inline-flex items-center gap-0.5 rounded-full bg-indigo-100 px-1.5 py-px font-medium text-indigo-900 dark:bg-indigo-950 dark:text-indigo-100">
                       <Link2 className="size-2.5" />
@@ -376,9 +377,12 @@ function RelatedRail({
                     </span>
                   )}
                   {topName && (
-                    <span className="min-w-0 truncate">
-                      shares <span className="font-mono">{topName}</span>
-                      {extra > 0 && ` +${extra}`}
+                    <span className="inline-flex min-w-0 items-center gap-1 rounded-full bg-muted px-1.5 py-px text-muted-foreground">
+                      <span className="opacity-70">shares</span>
+                      <span className="truncate font-mono text-foreground/80">
+                        {topName}
+                      </span>
+                      {extra > 0 && <span className="opacity-70">+{extra}</span>}
                     </span>
                   )}
                 </span>
@@ -482,38 +486,34 @@ function DriftBanner({
   return (
     <div className={`mb-6 rounded-lg border px-4 py-3 text-sm ${tone}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        {isBroken ? (
-          <Unlink className="size-4 shrink-0" />
-        ) : (
-          <AlertTriangle className="size-4 shrink-0" />
-        )}
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-current/10">
+          {isBroken ? (
+            <Unlink className="size-4" />
+          ) : (
+            <AlertTriangle className="size-4" />
+          )}
+        </span>
         <p className="min-w-0 flex-1">
           {summary}
           {!isBroken && <span className="font-mono">{generatedAtSha}</span>}
           {!isBroken && "."}
         </p>
         {!isBroken && (
-          <button
-            onClick={onRegenerate}
-            className="flex items-center gap-1.5 rounded-md border border-amber-400/60 bg-background/60 px-2.5 py-1 text-xs font-medium transition-colors hover:bg-background dark:border-amber-700"
-          >
+          <Button variant="outline" size="sm" onClick={onRegenerate}>
             <RefreshCw className="size-3" />
             Regenerate
-          </button>
+          </Button>
         )}
-        <button
+        <Button
+          variant={isBroken ? "outline" : "ghost"}
+          size="sm"
           onClick={() => setExpanded((v) => !v)}
-          className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors ${
-            isBroken
-              ? "border border-rose-400/60 bg-background/60 hover:bg-background dark:border-rose-700"
-              : "hover:underline"
-          }`}
         >
           {isBroken ? "Investigate" : "Details"}
           <ChevronDown
             className={`size-3 transition-transform ${expanded ? "rotate-180" : ""}`}
           />
-        </button>
+        </Button>
       </div>
       {expanded && (
         <div className="mt-3 space-y-4 border-t border-current/15 pt-3">
@@ -654,9 +654,11 @@ function CitationModal({
         onClick={onClose}
       />
       <div className="fixed inset-0 z-50 flex items-center justify-center p-6">
-        <div className="flex max-h-[80vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-border bg-background shadow-2xl">
+        <div className="flex max-h-[80vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-border bg-popover shadow-2xl">
           <header className="flex items-center gap-3 border-b border-border bg-muted/30 px-5 py-3">
-            <FileCode2 className="size-4 text-muted-foreground" />
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+              <FileCode2 className="size-4" />
+            </span>
             <div className="min-w-0 flex-1">
               <p className="truncate font-mono text-xs text-muted-foreground">
                 {target.path}
@@ -672,13 +674,14 @@ function CitationModal({
                 </p>
               )}
             </div>
-            <button
-              className="rounded p-1 hover:bg-muted"
+            <Button
+              variant="ghost"
+              size="icon-sm"
               onClick={onClose}
               aria-label="Close"
             >
-              <X className="size-4 text-muted-foreground" />
-            </button>
+              <X className="size-4" />
+            </Button>
           </header>
           <div className="flex-1 overflow-y-auto">
             {state.kind === "loading" && (
@@ -703,7 +706,7 @@ function CitationModal({
                   {state.data.truncated && " (truncated)"}
                 </span>
                 <a
-                  className="flex items-center gap-1.5 rounded border border-border px-2 py-1 hover:bg-muted hover:text-foreground"
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
                   href={`vscode://file/${target.path}${
                     state.data.symbolLine ? `:${state.data.symbolLine}` : ""
                   }`}
@@ -748,21 +751,39 @@ function SourceView({ data }: { data: SourceResponse }) {
     : null;
   return (
     <pre className="p-5 text-xs leading-relaxed">
-      {lines.map((line, i) => (
-        <div key={i} className="flex">
-          <span className="mr-4 inline-block w-10 shrink-0 text-right text-muted-foreground/50 select-none">
-            {data.startLine + i}
-          </span>
-          {html ? (
-            <code
-              className="flex-1 font-mono whitespace-pre"
-              dangerouslySetInnerHTML={{ __html: html[i] || " " }}
-            />
-          ) : (
-            <code className="flex-1 font-mono whitespace-pre">{line || " "}</code>
-          )}
-        </div>
-      ))}
+      {lines.map((line, i) => {
+        const lineNo = data.startLine + i;
+        // Mark the line the cited symbol resolves to, so the eye lands on the
+        // relevant code instead of the top of the window. Full-bleed via -mx-5
+        // to escape the <pre> padding, then realign with matching pl/pr.
+        const isSymbol = data.symbolLine != null && lineNo === data.symbolLine;
+        return (
+          <div
+            key={i}
+            className={`flex ${
+              isSymbol
+                ? "-mx-5 border-l-2 border-primary bg-primary/[0.07] pr-5 pl-[18px]"
+                : ""
+            }`}
+          >
+            <span
+              className={`mr-4 inline-block w-10 shrink-0 text-right select-none ${
+                isSymbol ? "font-medium text-primary" : "text-muted-foreground/50"
+              }`}
+            >
+              {lineNo}
+            </span>
+            {html ? (
+              <code
+                className="flex-1 font-mono whitespace-pre"
+                dangerouslySetInnerHTML={{ __html: html[i] || " " }}
+              />
+            ) : (
+              <code className="flex-1 font-mono whitespace-pre">{line || " "}</code>
+            )}
+          </div>
+        );
+      })}
     </pre>
   );
 }
