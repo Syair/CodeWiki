@@ -116,6 +116,14 @@ _Avoid_: Cleanup, refactor, regroup (as the canonical noun)
 The origin stamped into a page's frontmatter — `outline`, `selection`, or `agent-expand` — so autonomously-grown pages can be surfaced in **catch-up** for review.
 _Avoid_: Source, author
 
+**Review queue**:
+The interactive form of **catch-up**'s "grown by agents" band — the asynchronous inbox where ungated additive growth lands for per-page review. It is *not* a separate surface: it is that band of `/wiki/catchup` gaining per-page actions (accept / edit / merge / discard) in place of catch-up's single bulk "Mark as caught up." Membership is every page whose **Provenance** is `selection` or `agent-expand` and that the current user has not yet reviewed; `outline` pages are excluded (the **Outline pass** is gated at birth). Pages are grouped by provenance, `agent-expand` first (grown while you were away) then `selection`. Sits between **Consolidation** (gated, structural) and **Expansion** (autonomous, additive) as the post-hoc catch for ungated additive growth.
+_Avoid_: Review gate (the queue is explicitly *not* a gate — growth already happened), approval queue
+
+**Reviewed-set**:
+The per-user, per-machine record of which grown pages a user has dismissed from their **Review queue** via *accept* — a set of page ids kept on the home-dir registry (`~/.codewiki/config.json`, ADR-0009), alongside catch-up's `lastReviewedSha`. Personal and never committed, so two developers sharing a repo each review independently. Only *accept* writes here; *edit* / *merge* / *discard* are committed repo mutations that remove a page from the queue by changing what it is, not by recording a dismissal.
+_Avoid_: Approved pages, reviewed flag (it is not a committed frontmatter stamp)
+
 ### Freshness
 
 **`generated_at_sha`**:
