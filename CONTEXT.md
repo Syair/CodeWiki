@@ -79,8 +79,12 @@ A page→page relevance score combining two signals — direct cross-links and *
 _Avoid_: Relevance (ambiguous with text search), recommendation
 
 **Routing map**:
-A committed, derived index (`.codewiki/index.json`) of the whole wiki — each page's id, title, path, parent, type, one-line purpose, and referenced code paths — regenerated on every structural change and rebuildable from page frontmatter at any time. The pages stay the source of truth; the map is a cache that materializes the **Reverse index** and search index into one artifact, and is the offline contract an external **Agent** reads to navigate the forest and detect coverage gaps.
+A committed, derived index (`.codewiki/index.json`) of the whole wiki — each page's id, title, path, parent, type, one-line purpose, and referenced code paths — regenerated on every structural change and rebuildable from page frontmatter at any time. The pages stay the source of truth; the map is a cache that materializes the **Reverse index** and search index into one artifact, and is the offline contract an external **Agent** reads to navigate the forest and detect coverage gaps. Its live counterpart is the **Live endpoint**.
 _Avoid_: Sitemap, manifest, TOC (it is read by agents, not only humans)
+
+**Live endpoint**:
+The local process through which an external **Agent** *invokes* CodeWiki operations — **Expansion** and query-based *find related* — rather than only reading the static **Routing map**. The live counterpart to the map's offline contract: the map is read, the live endpoint is called. It mirrors the human reader's **Selection** actions for a non-human caller, honors **dedup-at-source** (an expand for already-covered content returns the existing page), and serializes writes so concurrent expansions can't duplicate a page. Operates on the codebase it is pointed at, never the desktop app's current project. See ADR-0020.
+_Avoid_: API, server, MCP, HTTP (these name how it is realized; the domain term is the live endpoint)
 
 ### Generation
 

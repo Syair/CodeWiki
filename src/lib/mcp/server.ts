@@ -1,0 +1,345 @@
+/**
+ * The CodeWiki live endpoint as an MCP server (ADR-0020).
+ *
+ * A thin adapter: it registers the read **Resources** (`codewiki://routing-map`,
+ * `codewiki://page/{slug}`) and the **Tools** (`find_related`, `get_page`,
+ * `get_routing_map`, `expand`) over the domain operations in `operations.ts`
+ * and the shared `expandConcept`, then maps their results onto MCP content.
+ *
+ * Result convention (ADR-0020): tools return `structuredContent` (validated
+ * against a declared output schema — the caller's contract) plus a short text
+ * summary. `isError` is reserved for "could not complete" (a missing target, a
+ * missing `CODEWIKI_AGENT`, a generation that failed, a `get_page` miss);
+ * expected outcomes the caller should branch on — `exists`, `created`, `busy`,
+ * `rate-limited` — are normal results carrying a `status` field.
+ *
+ * Constructing the server has no side effects (no stdio, no scans), so it can be
+ * driven from an in-memory transport in tests. `main.ts` wires the stdio
+ * transport for the published bin.
+ */
+
+import { z, type ZodRawShape } from "zod";
+import {
+  McpServer,
+  ResourceTemplate,
+} from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { GenEvent } from "@/lib/wiki/generate-page";
+import { expandConcept } from "@/lib/wiki/expand-service";
+import {
+  findRelatedOp,
+  getPageOp,
+  getRoutingMapOp,
+  listPageSlugs,
+  McpUserError,
+  resolveAgent,
+  resolveTarget,
+} from "@/lib/mcp/operations";
+
+export const SERVER_NAME = "codewiki";
+export const SERVER_VERSION = "0.1.0";
+
+/** Minimal view of the tool-callback extra we rely on (progress + cancel). */
+type ToolExtra = {
+  _meta?: { progressToken?: string | number };
+  sendNotification?: (notification: {
+    method: string;
+    params: Record<string, unknown>;
+  }) => Promise<void>;
+};
+
+type ToolResult = {
+  content: { type: "text"; text: string }[];
+  structuredContent?: Record<string, unknown>;
+  isError?: boolean;
+};
+
+function text(summary: string): { type: "text"; text: string }[] {
+  return [{ type: "text", text: summary }];
+}
+
+function errorResult(message: string): ToolResult {
+  return { content: text(message), isError: true };
+}
+
+/** Run a tool body, mapping caller-facing + unexpected errors to `isError`. */
+async function guard(fn: () => Promise<ToolResult>): Promise<ToolResult> {
+  try {
+    return await fn();
+  } catch (err) {
+    if (err instanceof McpUserError) return errorResult(err.message);
+    const message = err instanceof Error ? err.message : String(err);
+    return errorResult(`Unexpected error: ${message}`);
+  }
+}
+
+type ToolHandler<I extends ZodRawShape> = (
+  args: z.infer<z.ZodObject<I>>,
+  extra: ToolExtra,
+) => Promise<ToolResult>;
+
+/**
+ * Register a tool with fully-typed handler args. The cast is needed only
+ * because the SDK bundles its own copy of zod, so its registerTool generics
+ * reference a nominally-distinct `$ZodType` brand than this package's zod and
+ * won't unify in types. The schemas are valid zod v4 and validate at runtime;
+ * the handler keeps real types via `z.infer` on the input shape.
+ */
+function addTool<I extends ZodRawShape>(
+  server: McpServer,
+  name: string,
+  config: {
+    title?: string;
+    description?: string;
+    inputSchema?: I;
+    outputSchema?: ZodRawShape;
+  },
+  handler: ToolHandler<I>,
+): void {
+  const register = server.registerTool.bind(server) as unknown as (
+    n: string,
+    c: unknown,
+    h: (a: unknown, e: unknown) => Promise<ToolResult>,
+  ) => void;
+  register(name, config, handler as (a: unknown, e: unknown) => Promise<ToolResult>);
+}
+
+export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpServer {
+  const readOnly =
+    opts.readOnly ?? Boolean(process.env.CODEWIKI_MCP_READONLY);
+
+  const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION });
+
+  // ---- Resources (primary read surface) -------------------------------
+
+  server.registerResource(
+    "routing-map",
+    "codewiki://routing-map",
+    {
+      title: "Routing map",
+      description:
+        "The whole wiki's derived index — pages, forest, and the code→pages reverse index. The offline navigation contract.",
+      mimeType: "application/json",
+    },
+    async (uri) => {
+      const cwd = await resolveTarget();
+      const map = await getRoutingMapOp(cwd);
+      return {
+        contents: [
+          {
+            uri: uri.href,
+            mimeType: "application/json",
+            text: JSON.stringify(map, null, 2),
+          },
+        ],
+      };
+    },
+  );
+
+  server.registerResource(
+    "page",
+    new ResourceTemplate("codewiki://page/{slug}", {
+      list: async () => {
+        const cwd = await resolveTarget();
+        const slugs = await listPageSlugs(cwd);
+        return {
+          resources: slugs.map((slug) => ({
+            name: slug,
+            uri: `codewiki://page/${slug}`,
+            mimeType: "text/markdown",
+          })),
+        };
+      },
+    }),
+    {
+      title: "Wiki page",
+      description: "A single wiki page's MDX body, by slug.",
+      mimeType: "text/markdown",
+    },
+    async (uri, variables) => {
+      const cwd = await resolveTarget();
+      const slug = String(variables.slug);
+      const page = await getPageOp(cwd, slug);
+      if (!page) throw new McpUserError(`No page with slug "${slug}".`);
+      return {
+        contents: [
+          { uri: uri.href, mimeType: "text/markdown", text: page.body },
+        ],
+      };
+    },
+  );
+
+  // ---- Tools ----------------------------------------------------------
+
+  const relatedHitShape = {
+    id: z.string(),
+    slug: z.string(),
+    title: z.string(),
+    url: z.string(),
+    score: z.number(),
+  };
+
+  addTool(server, "find_related",
+    {
+      title: "Find related pages",
+      description:
+        "Query→page text search over the wiki. Returns the pages whose titles best match the query (empty list when nothing is related).",
+      inputSchema: { query: z.string().min(1) },
+      outputSchema: { related: z.array(z.object(relatedHitShape)) },
+    },
+    async ({ query }) =>
+      guard(async () => {
+        const cwd = await resolveTarget();
+        const related = await findRelatedOp(cwd, query);
+        const summary = related.length
+          ? `${related.length} related page(s): ${related.map((r) => r.title).join(", ")}`
+          : "No related pages.";
+        return { content: text(summary), structuredContent: { related } };
+      }),
+  );
+
+  addTool(server, "get_page",
+    {
+      title: "Get a wiki page",
+      description:
+        "Fetch one page's content by slug or immutable id. Errors if no such page exists.",
+      inputSchema: { ref: z.string().min(1) },
+      outputSchema: {
+        slug: z.string(),
+        id: z.string().nullable(),
+        title: z.string(),
+        type: z.string(),
+        body: z.string(),
+      },
+    },
+    async ({ ref }) =>
+      guard(async () => {
+        const cwd = await resolveTarget();
+        const page = await getPageOp(cwd, ref);
+        if (!page) return errorResult(`No page with slug or id "${ref}".`);
+        return {
+          content: text(`# ${page.title}\n\n${page.body}`),
+          structuredContent: {
+            slug: page.slug,
+            id: page.id,
+            title: page.title,
+            type: page.type,
+            body: page.body,
+          },
+        };
+      }),
+  );
+
+  addTool(server, "get_routing_map",
+    {
+      title: "Get the routing map",
+      description:
+        "Return the whole routing map JSON — the navigation contract (pages, forest, reverse index). A tool mirror of the codewiki://routing-map resource.",
+      inputSchema: {},
+    },
+    async () =>
+      guard(async () => {
+        const cwd = await resolveTarget();
+        const map = await getRoutingMapOp(cwd);
+        return {
+          content: text(JSON.stringify(map, null, 2)),
+          structuredContent: map as unknown as Record<string, unknown>,
+        };
+      }),
+  );
+
+  // expand is the only mutating tool; omitted entirely in read-only mode so it
+  // never appears in tools/list.
+  if (!readOnly) {
+    addTool(server, "expand",
+      {
+        title: "Expand the wiki",
+        description:
+          "Retrieve-or-generate a page for a concept. Returns the existing page when already covered (dedup-at-source); otherwise generates a new sub-page. status is one of exists | created | busy | rate-limited.",
+        inputSchema: {
+          concept: z.string().min(1),
+          parentId: z.string().optional(),
+          cwd: z.string().optional(),
+        },
+        outputSchema: {
+          status: z.enum(["exists", "created", "busy", "rate-limited"]),
+          page: z
+            .object({
+              id: z.string(),
+              slug: z.string(),
+              title: z.string(),
+              url: z.string(),
+            })
+            .optional(),
+          score: z.number().optional(),
+          retryAfterMs: z.number().optional(),
+        },
+      },
+      async ({ concept, parentId, cwd: callCwd }, extra) =>
+        guard(async () => {
+          const cwd = await resolveTarget(callCwd);
+          // Required up front: expand without an Agent is always an error.
+          const agent = resolveAgent();
+
+          const onEvent = makeProgressForwarder(extra);
+          const outcome = await expandConcept({
+            cwd,
+            concept,
+            parentId: parentId ?? null,
+            agent,
+            onEvent,
+          });
+
+          if (outcome.status === "generation-failed") {
+            return errorResult(
+              `Generation failed (${outcome.phase}): ${outcome.errors.join("; ")}`,
+            );
+          }
+
+          const summary =
+            outcome.status === "exists"
+              ? `Already covered by "${outcome.page.title}" (${outcome.page.url}).`
+              : outcome.status === "created"
+                ? `Created "${outcome.page.title}" (${outcome.page.url}).`
+                : outcome.status === "busy"
+                  ? "Another expand is in progress; try again shortly."
+                  : `Rate limited; retry in ~${Math.ceil(outcome.retryAfterMs / 1000)}s.`;
+
+          const structured: Record<string, unknown> = { status: outcome.status };
+          if (outcome.status === "exists") {
+            structured.page = outcome.page;
+            structured.score = outcome.score;
+          } else if (outcome.status === "created") {
+            structured.page = outcome.page;
+          } else if (outcome.status === "rate-limited") {
+            structured.retryAfterMs = outcome.retryAfterMs;
+          }
+          return { content: text(summary), structuredContent: structured };
+        }),
+    );
+  }
+
+  return server;
+}
+
+/**
+ * Forward generation phase events as MCP progress notifications, when the caller
+ * supplied a progressToken. Best-effort — progress is a convenience, so any
+ * failure to notify is swallowed rather than failing the expand.
+ */
+function makeProgressForwarder(
+  extra: ToolExtra,
+): ((event: GenEvent) => void) | undefined {
+  const progressToken = extra?._meta?.progressToken;
+  const send = extra?.sendNotification;
+  if (progressToken === undefined || !send) return undefined;
+
+  let progress = 0;
+  return (event: GenEvent) => {
+    if (event.kind !== "phase") return;
+    progress += 1;
+    void send({
+      method: "notifications/progress",
+      params: { progressToken, progress, message: event.phase },
+    }).catch(() => {});
+  };
+}
