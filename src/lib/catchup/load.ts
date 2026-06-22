@@ -3,6 +3,9 @@
  * Shared by the `/api/catchup` route and the `/wiki/catchup` server page so
  * the "which commit is the baseline?" rule lives in exactly one place. The
  * delta engine (computeCatchup) stays pure and baseline-agnostic.
+ *
+ * Also assembles the review queue (ADR-0021) — the interactive form of the
+ * "grown by agents" band — from the same single frontmatter pass.
  */
 
 import { getCurrentProject } from "@/lib/projects/registry";
@@ -11,10 +14,14 @@ import { splitPage } from "@/lib/drift/frontmatter";
 import {
   computeCatchup,
   modalGeneratedSha,
-  agentGrownSince,
   type CatchupReport,
-  type AgentGrownPage,
 } from "./compute";
+import {
+  buildReviewQueue,
+  excerptFromBody,
+  type ReviewQueueItem,
+  type ReviewQueueMeta,
+} from "./review-queue";
 
 export type BaselineSource = "marker" | "modal-sha" | "none";
 
@@ -23,32 +30,29 @@ export type LoadedCatchup = CatchupReport & {
    * generated_at_sha, or nothing usable. */
   baselineSource: BaselineSource;
   lastReviewedAt: string | null;
-  /** Pages an agent grew via expand since the baseline (ADR-0014). */
-  agentGrown: AgentGrownPage[];
-};
-
-type PageMeta = {
-  slug: string;
-  title: string;
-  provenance: string | null;
-  generatedAt: string | null;
-  generatedSha: string | null;
+  /** Ungated additive growth awaiting per-page review (ADR-0021). */
+  reviewQueue: ReviewQueueItem[];
 };
 
 /** Read each page's catch-up-relevant frontmatter once: the modal-sha fallback
- * and the agent-grown band both derive from this single pass. */
-async function loadPageMetas(cwd: string): Promise<PageMeta[]> {
-  const out: PageMeta[] = [];
+ * and the review queue both derive from this single pass. */
+async function loadPageMetas(
+  cwd: string,
+): Promise<(ReviewQueueMeta & { generatedSha: string | null })[]> {
+  const out: (ReviewQueueMeta & { generatedSha: string | null })[] = [];
   for (const slug of await listSlugs(cwd)) {
     try {
       const raw = await readPage(slug, cwd);
       const page = raw ? splitPage(raw.source) : null;
       if (!page) continue;
       out.push({
+        id: page.frontmatter.id ?? null,
         slug,
         title: page.frontmatter.title,
         provenance: page.frontmatter.provenance ?? null,
         generatedAt: page.frontmatter.generated_at ?? null,
+        parent: page.frontmatter.parent ?? null,
+        excerpt: excerptFromBody(page.body),
         generatedSha: page.frontmatter.generated_at_sha ?? null,
       });
     } catch {
@@ -77,6 +81,24 @@ export async function loadCatchup(cwd: string): Promise<LoadedCatchup> {
     ...report,
     baselineSource,
     lastReviewedAt: project?.lastReviewedAt ?? null,
-    agentGrown: agentGrownSince(metas, project?.lastReviewedAt ?? null),
+    reviewQueue: buildReviewQueue(
+      metas,
+      project?.reviewedPageIds ?? [],
+      project?.lastReviewedAt ?? null,
+    ),
   };
+}
+
+/**
+ * The review queue alone (ADR-0021) — the cheap, git-free path the sidebar
+ * badge uses to show a pending count without computing the full git delta.
+ */
+export async function loadReviewQueue(cwd: string): Promise<ReviewQueueItem[]> {
+  const project = await getCurrentProject();
+  const metas = await loadPageMetas(cwd);
+  return buildReviewQueue(
+    metas,
+    project?.reviewedPageIds ?? [],
+    project?.lastReviewedAt ?? null,
+  );
 }

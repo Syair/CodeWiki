@@ -1,0 +1,118 @@
+/**
+ * Review queue for autonomous growth (ADR-0021).
+ *
+ * The interactive form of catch-up's "grown by agents" band: the queue of
+ * ungated additive growth a user reviews asynchronously. Membership is every
+ * page whose provenance is `selection` or `agent-expand`, generated since the
+ * baseline, that the user hasn't yet dismissed (accepted) — `outline` pages are
+ * excluded (the outline pass is gated at birth). Grouped by provenance,
+ * `agent-expand` first ("grown while you were away"), then `selection".
+ *
+ * Pure with respect to its inputs so it is unit-testable, mirroring the rest of
+ * the catch-up engine. Baseline *selection* and the reviewed-set both live in
+ * the caller (load.ts / the route), never here.
+ */
+
+/** The two provenances that flow through the review queue. `outline` never does. */
+export type ReviewProvenance = "selection" | "agent-expand";
+
+/** One row of catch-up-relevant frontmatter, the queue's raw input. */
+export type ReviewQueueMeta = {
+  id: string | null;
+  slug: string;
+  title: string;
+  provenance: string | null;
+  generatedAt: string | null;
+  parent: string | null;
+  excerpt: string | null;
+};
+
+/** A page awaiting review, with the breadcrumb + excerpt the band renders. */
+export type ReviewQueueItem = {
+  id: string | null;
+  slug: string;
+  title: string;
+  provenance: ReviewProvenance;
+  generatedAt: string | null;
+  /** The parent page's title, for the "deepens X" breadcrumb. */
+  parentTitle: string | null;
+  excerpt: string | null;
+};
+
+/** agent-expand sorts ahead of selection — it carries more "I wasn't here" risk. */
+const PROV_RANK: Record<ReviewProvenance, number> = {
+  "agent-expand": 0,
+  selection: 1,
+};
+
+function isReviewProvenance(p: string | null): p is ReviewProvenance {
+  return p === "selection" || p === "agent-expand";
+}
+
+/**
+ * Build the review queue from page metas, the user's reviewed-set, and the
+ * baseline timestamp. A page is included when:
+ *   - its provenance is `selection` or `agent-expand` (not `outline`),
+ *   - its id isn't in the reviewed-set (untracked-id pages are always shown,
+ *     since accept can't dismiss what it can't key), and
+ *   - it was generated after the baseline (no baseline ⇒ everything counts).
+ * Sorted by provenance group, then newest-first, then title.
+ */
+export function buildReviewQueue(
+  metas: ReviewQueueMeta[],
+  reviewedPageIds: string[],
+  lastReviewedAt: string | null,
+): ReviewQueueItem[] {
+  const reviewed = new Set(reviewedPageIds);
+  const titleById = new Map(
+    metas.filter((m) => m.id).map((m) => [m.id as string, m.title]),
+  );
+  return metas
+    .filter((m) => isReviewProvenance(m.provenance))
+    .filter((m) => !(m.id && reviewed.has(m.id)))
+    .filter(
+      (m) =>
+        !lastReviewedAt ||
+        (m.generatedAt != null && m.generatedAt > lastReviewedAt),
+    )
+    .map((m) => ({
+      id: m.id,
+      slug: m.slug,
+      title: m.title,
+      provenance: m.provenance as ReviewProvenance,
+      generatedAt: m.generatedAt,
+      parentTitle: m.parent ? (titleById.get(m.parent) ?? null) : null,
+      excerpt: m.excerpt,
+    }))
+    .sort(
+      (a, b) =>
+        PROV_RANK[a.provenance] - PROV_RANK[b.provenance] ||
+        (b.generatedAt ?? "").localeCompare(a.generatedAt ?? "") ||
+        a.title.localeCompare(b.title),
+    );
+}
+
+/**
+ * First prose paragraph of an MDX body, flattened to a short plain-text
+ * excerpt for the queue card. Skips frontmatter-less bodies' headings, fenced
+ * code, and block JSX (our structural components) so the snippet reads as prose.
+ */
+export function excerptFromBody(body: string, max = 160): string | null {
+  const cleaned = body
+    .replace(/```[\s\S]*?```/g, "") // fenced code
+    .replace(/^import .*$/gm, ""); // mdx imports, if any
+  for (const rawLine of cleaned.split(/\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    if (line.startsWith("#")) continue; // heading
+    if (line.startsWith("<") || line.startsWith("{")) continue; // block JSX
+    // Strip inline markdown emphasis/link syntax to keep the snippet clean.
+    const text = line
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1") // links/images → label
+      .replace(/[*_`>#]/g, "")
+      .trim();
+    if (!text) continue;
+    return text.length > max ? text.slice(0, max - 1).trimEnd() + "…" : text;
+  }
+  return null;
+}

@@ -29,6 +29,16 @@ export type Project = {
   /** ISO-8601 timestamp of the last "Mark as caught up" action. */
   lastReviewedAt?: string;
   /**
+   * Per-user review-queue dismissals (ADR-0021): the ids of autonomously-grown
+   * pages this user has *accepted* from the catch-up review queue. Personal and
+   * machine-local, like the baseline above — never a committed frontmatter
+   * stamp. Coupled to the baseline: "Mark as caught up" advances
+   * `lastReviewedSha` and clears this set (everything before the baseline is
+   * hidden anyway), so it stays bounded. Optional; older registries load
+   * unchanged.
+   */
+  reviewedPageIds?: string[];
+  /**
    * Accumulation marker for consolidation (ADR-0015): the total page count at
    * the last consolidation. "Pages added since" = current count − this, which
    * drives the on-open "time to consolidate" prompt. Optional; older
@@ -156,7 +166,10 @@ export async function setCurrentProject(path: string): Promise<Project> {
 
 /**
  * Advance a project's catch-up baseline (ADR-0012) to `sha` and stamp the
- * review time. No-op-throws if the project isn't registered.
+ * review time. Also clears the per-user review-queue dismissals (ADR-0021):
+ * advancing the baseline hides everything generated before it, so the
+ * reviewed-set is now redundant and must not grow unbounded. No-op-throws if
+ * the project isn't registered.
  */
 export async function markReviewed(
   path: string,
@@ -169,6 +182,38 @@ export async function markReviewed(
   }
   target.lastReviewedSha = sha;
   target.lastReviewedAt = new Date().toISOString();
+  delete target.reviewedPageIds; // coupling: bulk-accept clears the granular set
+  await writeRaw(reg);
+  return target;
+}
+
+/**
+ * Read the per-user review-queue dismissals for a project (ADR-0021). Empty
+ * array when the project isn't registered or has dismissed nothing.
+ */
+export async function getReviewedPageIds(path: string): Promise<string[]> {
+  const reg = await loadRegistry();
+  const target = reg.projects.find((p) => p.path === path);
+  return target?.reviewedPageIds ?? [];
+}
+
+/**
+ * Record that the user accepted (dismissed) a grown page from the review queue
+ * (ADR-0021) by adding its id to the per-user reviewed-set. Idempotent. Throws
+ * if the project isn't registered.
+ */
+export async function markPageReviewed(
+  path: string,
+  pageId: string,
+): Promise<Project> {
+  const reg = await loadRegistry();
+  const target = reg.projects.find((p) => p.path === path);
+  if (!target) {
+    throw new Error(`Project not registered: ${path}`);
+  }
+  const set = new Set(target.reviewedPageIds ?? []);
+  set.add(pageId);
+  target.reviewedPageIds = [...set];
   await writeRaw(reg);
   return target;
 }

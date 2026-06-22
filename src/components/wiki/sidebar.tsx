@@ -156,7 +156,14 @@ function ForestNode({
   );
 }
 
-export function WikiSidebar({ pages }: { pages: PageSummary[] }) {
+export function WikiSidebar({
+  pages,
+  reviewQueueCount = 0,
+}: {
+  pages: PageSummary[];
+  /** Pending review-queue pages (ADR-0021) — drives the Catch up badge. */
+  reviewQueueCount?: number;
+}) {
   const pathname = usePathname();
   const currentSlug = pathname?.startsWith("/wiki/")
     ? pathname.slice("/wiki/".length)
@@ -293,6 +300,14 @@ export function WikiSidebar({ pages }: { pages: PageSummary[] }) {
         >
           <CalendarClock className="size-3.5 shrink-0" />
           <span className="flex-1 truncate">Catch up</span>
+          {reviewQueueCount > 0 && (
+            <span
+              title={`${reviewQueueCount} page${reviewQueueCount === 1 ? "" : "s"} grown by agents or selections awaiting review`}
+              className="shrink-0 rounded-full bg-indigo-100 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-indigo-900 dark:bg-indigo-950 dark:text-indigo-100"
+            >
+              {reviewQueueCount > 99 ? "99+" : reviewQueueCount}
+            </span>
+          )}
         </NavLink>
 
         <NavLink
