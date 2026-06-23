@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { checkPageDrift } from "./check";
+import { checkPageDrift, rollUpState } from "./check";
 import { contentHash } from "./hash";
 import { resolveSymbol } from "./treesitter";
 import type { Reference } from "@/lib/wiki/schema";
@@ -283,5 +283,33 @@ describe("checkPageDrift", () => {
       cache,
     );
     expect(report.state).toBe("stale");
+  });
+});
+
+describe("rollUpState (coarse overview freshness, COD-36)", () => {
+  const refs = (...s: ("fresh" | "stale" | "broken" | "unknown")[]) =>
+    s.map((status) => ({ status }));
+
+  it("normal mode takes the worst per-ref status", () => {
+    expect(rollUpState(refs("fresh", "stale"))).toBe("stale");
+    expect(rollUpState(refs("fresh", "broken", "stale"))).toBe("broken");
+    expect(rollUpState(refs("fresh", "fresh"))).toBe("fresh");
+  });
+
+  it("coarse mode treats per-citation stale as fresh", () => {
+    expect(rollUpState(refs("fresh", "stale", "stale"), true)).toBe("fresh");
+  });
+
+  it("coarse mode still surfaces structural breakage", () => {
+    expect(rollUpState(refs("stale", "broken"), true)).toBe("broken");
+  });
+
+  it("coarse mode keeps unknown", () => {
+    expect(rollUpState(refs("stale", "unknown"), true)).toBe("unknown");
+  });
+
+  it("empty refs are fresh in both modes", () => {
+    expect(rollUpState([])).toBe("fresh");
+    expect(rollUpState([], true)).toBe("fresh");
   });
 });
