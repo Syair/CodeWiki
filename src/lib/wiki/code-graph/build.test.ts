@@ -1,0 +1,67 @@
+import { mkdtemp, rm, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  computeAreas,
+  toArtifact,
+  writeClustersArtifact,
+  readClustersArtifact,
+  CLUSTERS_FILE,
+} from "./build";
+
+describe("computeAreas", () => {
+  it("partitions injected sources into Areas via the real edge builder", async () => {
+    const sources: Record<string, string> = {
+      // Cluster 1: a-files import each other.
+      "src/a/one.ts": `import { two } from "./two";\nimport { three } from "./three";`,
+      "src/a/two.ts": `import { three } from "./three";`,
+      "src/a/three.ts": `export const three = 3;`,
+      // Cluster 2: b-files import each other, plus an external import (dropped).
+      "src/b/one.ts": `import { two } from "./two";\nimport x from "react";`,
+      "src/b/two.ts": `import { three } from "./three";`,
+      "src/b/three.ts": `export const three = 3;`,
+    };
+    const { areas, fileCount } = await computeAreas(
+      Object.keys(sources),
+      async (p) => sources[p],
+      { minClusterSize: 3, maxAreas: 12 },
+    );
+    expect(fileCount).toBe(6);
+    expect(areas).toHaveLength(2);
+    for (const a of areas) {
+      const dirs = new Set(a.files.map((f) => f.split("/")[1]));
+      expect(dirs.size).toBe(1); // a-files together, b-files together
+    }
+  });
+});
+
+describe("clusters artifact", () => {
+  let dir: string;
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "cw-clusters-"));
+  });
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("round-trips through .codewiki/.clusters.json", async () => {
+    const areas = [{ id: 0, files: ["src/a.ts", "src/b.ts"] }];
+    const when = new Date("2026-06-23T00:00:00.000Z");
+    const artifact = toArtifact(areas, 2, when);
+    await writeClustersArtifact(dir, artifact);
+
+    const onDisk = JSON.parse(
+      await readFile(join(dir, ".codewiki", CLUSTERS_FILE), "utf8"),
+    );
+    expect(onDisk.version).toBe(1);
+    expect(onDisk.generatedAt).toBe("2026-06-23T00:00:00.000Z");
+    expect(onDisk.areas).toEqual(areas);
+
+    expect(await readClustersArtifact(dir)).toEqual(artifact);
+  });
+
+  it("returns null when no artifact exists", async () => {
+    expect(await readClustersArtifact(dir)).toBeNull();
+  });
+});

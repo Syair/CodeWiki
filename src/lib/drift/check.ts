@@ -205,12 +205,31 @@ const SEVERITY: Record<RefStatus, number> = {
   broken: 3,
 };
 
+/**
+ * Roll a set of per-reference statuses up to a single page state — the worst
+ * wins. In **coarse** mode (overview/Area pages, ADR-0022 COD-36) a per-citation
+ * `stale` (a cited file was merely edited) is treated as `fresh`: a subsystem
+ * overview loosely cites many files and would otherwise sit perpetually amber.
+ * Structural breakage (`broken` — a cited file/symbol is gone) still counts.
+ */
+export function rollUpState(
+  refs: readonly { status: RefStatus }[],
+  coarse = false,
+): RefStatus {
+  return refs.reduce<RefStatus>((worst, r) => {
+    const status = coarse && r.status === "stale" ? "fresh" : r.status;
+    return SEVERITY[status] > SEVERITY[worst] ? status : worst;
+  }, "fresh");
+}
+
 export async function checkPageDrift(
   frontmatter: Pick<Frontmatter, "references" | "generated_at_sha">,
   cwd: string,
   /** Optional pre-computed changed-file set, keyed per generated_at_sha —
    *  lets checkAllPages run one git diff per distinct sha, not per page. */
   changedCache?: Map<string, Set<string> | null>,
+  /** Coarse roll-up for overview/Area pages (ADR-0022 COD-36). */
+  opts?: { coarse?: boolean },
 ): Promise<DriftReport> {
   const sha = frontmatter.generated_at_sha;
   let changed: Set<string> | null;
@@ -226,10 +245,7 @@ export async function checkPageDrift(
     refs.push(await checkReference(ref, changed, cwd));
   }
 
-  const state = refs.reduce<RefStatus>(
-    (worst, r) => (SEVERITY[r.status] > SEVERITY[worst] ? r.status : worst),
-    "fresh",
-  );
+  const state = rollUpState(refs, opts?.coarse ?? false);
 
   return { state, refs };
 }
@@ -287,7 +303,9 @@ export async function checkAllPagesDetailed(
         });
         continue;
       }
-      const report = await checkPageDrift(page.frontmatter, cwd, changedCache);
+      const report = await checkPageDrift(page.frontmatter, cwd, changedCache, {
+        coarse: page.frontmatter.type === "overview",
+      });
       out.push({
         slug,
         title: page.frontmatter.title,

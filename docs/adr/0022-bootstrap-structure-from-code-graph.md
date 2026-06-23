@@ -1,0 +1,47 @@
+# Bootstrap wiki structure from a code-graph: authoritative Louvain areas, agent-named, staged detail
+
+> **Amends [ADR-0011](0011-outline-pass-pipeline-and-review-surface.md) and builds on [ADR-0013](0013-hierarchical-identity-forest-and-routing-map.md).** ADR-0011's outline pass authored a *flat* page set whose nesting was deferred to Consolidation (ADR-0015); this ADR makes pages **born nested** — structure is decided at bootstrap by a code-graph partition, not retrofitted later. Round-2 detail generation is **Expansion-shaped** (ADR-0014). The bootstrap code-graph does **not** revise the page-centric knowledge-graph view ([ADR-0016](0016-knowledge-graph-view-is-page-centric.md)) — see *Considered and rejected*.
+
+The wiki reads like a **runbook, not a wiki**. The left panel is a flat, uncategorized list of ~27 pages with verb/process titles — "How npx codewiki boots", "Finding and running local agent CLIs", "Per-page regeneration flow". Two diseases, one root cause in the generation layer: pages are **born flat** (the outline pass emits a flat `pages[]`; `parent` is only ever assigned later, reactively, by Consolidation per ADR-0015) and **born flow-biased** (`outline-prompts.ts` literally instructs the agent to bias toward Flows). The sidebar already renders a forest (`ForestNode`, ADR-0013) — it has just never had any parents to draw. The fix belongs where the disease originates: how structure and identity are decided at generation time, not in the sidebar.
+
+## Decision
+
+**Structure is born, not retrofitted.** A page's place in the navigation forest (ADR-0013) is decided **at bootstrap**, before any page is written — not discovered afterward by Consolidation. Consolidation remains the tool for *drift* in structure as the wiki grows; it is no longer the *only* source of structure.
+
+**The bootstrap partition comes from a code-graph, and it is authoritative.** Before any page exists there is nothing to cluster in the *page* graph, so we cluster the **code** instead. We build a graph whose **nodes are source files** and whose **edges are intra-repo import relationships** (weighted by import count; external-package imports excluded — otherwise everything that imports a common framework collapses into one community). We run **Louvain** (`graphology-communities-louvain`, already a dependency, runs server-side) to partition files into communities. **Each community is an Area** — a forest root. The partition is **authoritative**: it decides which files belong to which area. This is the entire justification for building the code-graph; a merely *advisory* partition would duplicate the survey's own subsystem list at the cost of an extractor the agent is free to ignore, so we rejected advisory (see below).
+
+**The agent names; it does not partition.** Louvain decides the *boundaries*; an agent decides the *names and prose*. For each community the agent — given the **Survey** (ADR-0011) as naming context — writes the Area's **overview page**: a short narrative orienting the reader to the subsystem plus an auto-rendered index of the Area's child pages. The agent may **propose merges** of two communities, but only as a **reviewable suggestion surfaced in the `/wiki/plan` review** — never a silent reshaping. This keeps `area.files` stable and equal to its Louvain community, which Round-2 scoping depends on (below).
+
+**The code-graph is a transient structural input, not a new universe.** It exists only during bootstrap (and re-clustering), persisted as a `.codewiki/.clusters.json` artifact mapping `area → file[]`. It is **not** the knowledge-graph view, which stays page-centric (ADR-0016): code files never become first-class nodes in the rendered graph. The two are different graphs with different lifetimes — one is a one-shot partitioner over code, the other a live picture of pages.
+
+**Titles are topic nouns, decoupled from type.** Every page — Area roots and detail pages alike, regardless of `type` — gets a **noun phrase naming its subject**, never a verb or a "how it works". A page may be `type: flow` in *content* (a narrative walkthrough) while titled "Page generation", not "Page generation flow". The generator strips leading `How…/Finding…/From…`, trailing "flow", and parentheticals. `type` keeps its jobs (content style, sidebar ordering) but is no longer allowed to leak into the title.
+
+**Generation is two staged rounds.**
+
+- **Round 1 (skeleton, automatic).** Build code-graph → Louvain → Areas → one **overview page per Area**, born as forest roots. The user reviews/renames/accepts the Areas in `/wiki/plan`. After Round 1 the wiki is *only* Area overviews — a navigable map with no detail yet, by design.
+- **Round 2 (detail, on demand).** The user picks an Area and runs an **Area-scoped outline**: a fresh outline pass **scoped to that Area's file set** (`area.files` from the artifact) proposes detail pages — flows, modules, API surfaces — which the user approves and generates as **children** of the Area. Each Round-2 plan is self-contained and sees the latest code. This is Expansion (ADR-0014) in shape — bottom-up, anchored, on-demand — scoped to an Area rather than a selection.
+
+**Cluster quality is guarded before the agent sees it.** Louvain resolution is tuned to land **~5–12 communities**, and singleton/tiny communities (`< 3` files) are merged into their nearest neighbor before becoming Areas. The code-graph **excludes** test files, configs, generated output, and vendored code — an authoritative partition over polluted nodes yields polluted Areas, so the exclude set is load-bearing, not cosmetic.
+
+**Area overviews get a coarser freshness rule.** An overview loosely cites many files across its subsystem, so per-citation-hash drift (ADR-0002) would keep it perpetually amber. Overview-type pages instead surface an **Area-level "subsystem changed" signal** rather than per-citation staleness.
+
+**This wiki is fully regenerated.** The existing 27 runbook pages — the artifact of the disease — are discarded; the project bootstraps clean as the end-to-end test of this pipeline. A **"generate all Areas" convenience** keeps full-regen from being N manual Round-2 clicks.
+
+## Consequences
+
+- **New build surface:** a multi-language import extractor (tree-sitter grammars for TS/JS/Python/Rust/Go/Java are already installed; import-statement parsing is net-new), a server-side code-graph builder + Louvain wrapper with the guardrails above, and the `.codewiki/.clusters.json` artifact.
+- **The outline pass forks by round.** Round 1 no longer asks the agent to *propose* a page set — it asks the agent to *name and overview* an already-decided partition. Round 2 is a fresh, Area-scoped outline. ADR-0011's single flat outline is superseded by this two-round shape; its review surface and persistence are otherwise reused.
+- **The survey narrows in role** from partition-author to naming/overview *context*. It still runs; it no longer decides structure.
+- **Consolidation (ADR-0015) loses its monopoly on structure** but keeps its job: reconciling structural drift as the wiki grows. Once real pages exist, page-graph Louvain (the knowledge-graph view's clustering) can inform re-grouping — but bootstrap no longer waits for it.
+- **Round-2 scoping is well-defined** precisely because the partition is authoritative and merges are reviewable, not silent: `area.files` is a stable set.
+- **First-run is intentionally thin** — a map before territory. The product bet is that a reader oriented by ~8 subsystem overviews, who then deepens the areas they care about, beats a flat dump of 27 process pages.
+
+## Considered and rejected
+
+- **Advisory clusters (Louvain *feeds* the outline agent).** Pays the full cost of the code-graph while discarding its only benefit — determinism. The agent could overrule or ignore the partition, collapsing to survey-quality Areas at code-graph cost, and it leaves `area.files` undefined so Round-2 scoping has nothing stable to scope with. Authoritative-partition / agent-names is the coherent split.
+- **Survey subsystems as the bootstrap partition (no code-graph).** The cheaper coherent path — the survey already enumerates "Major subsystems / domains". Rejected because it is agent-judgment all the way down; we want a **structural, reproducible** partition that a second run of the same code reproduces, and that anchors the agent rather than the reverse.
+- **Symbol-level or directory-level nodes.** Symbols need cross-file reference resolution across six languages (a near call-graph) for finer communities than the overview granularity wants; directories risk merely re-deriving the folder tree. Files + imports is the right altitude.
+- **Code files as first-class nodes in the knowledge-graph view.** Already rejected in ADR-0016 and not reopened: the bootstrap code-graph is a transient partitioner, not the rendered page graph.
+- **Generate the full Area + child tree up front.** Contradicts the staged bet and front-loads cost on pages the user may never read. Round 1 buys the map cheaply; Round 2 spends only where the user invests attention.
+- **Retitle/re-parent the existing 27 pages in place.** Preserves content but doesn't exercise the new code-graph path at all — a weaker test for a tool whose output quality *is* the product. Full regenerate is the honest validation.
+- **Leaking type into titles (keep "…flow", "How … works").** The runbook smell itself; the noun-title rule exists to kill it.

@@ -82,6 +82,9 @@ export async function POST(req: Request) {
     agent,
     cwd,
     existingPages,
+    // ADR-0022 Round 1: opt-in via env until COD-41 validates the code-graph
+    // bootstrap end to end, then this becomes the default.
+    useAreaBootstrap: process.env.CODEWIKI_AREA_BOOTSTRAP === "1",
   }).catch((err) => {
     console.error("[api/outline/start] Pipeline crashed:", err);
     setError(cwd, err instanceof Error ? err.message : String(err));

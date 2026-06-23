@@ -26,6 +26,7 @@ import type { DriftReport, RefDrift, RefStatus } from "@/lib/drift";
 import type { RelatedPageView } from "@/lib/wiki/related";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { RegenerateModal } from "./regenerate-modal";
+import { AreaDetailPanel } from "./area-detail-panel";
 import { RepairPanel } from "./repair-panel";
 import { SelectionToolbar } from "./selection-toolbar";
 import { SCROLL_HEADING_EVENT } from "./command-palette";
@@ -222,6 +223,9 @@ export function ReaderShell({
                   </span>
                 )}
               </div>
+              {frontmatter.type === "overview" && (
+                <AreaDetailPanel slug={slug} />
+              )}
               <div className="prose-content mt-8">{children}</div>
             </article>
           </div>

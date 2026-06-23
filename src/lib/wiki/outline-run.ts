@@ -19,6 +19,8 @@ import { join } from "node:path";
 import { collectAgentOutput, invokeAgent, type AgentStatus } from "@/lib/agents";
 import { WIKI_DIR } from "@/lib/wiki/read";
 import { buildSurveyPrompt, buildOutlinePrompt } from "@/lib/wiki/outline-prompts";
+import { flagRunbookTitle } from "@/lib/wiki/title-rule";
+import { produceAreaOutline, type Invoke } from "@/lib/wiki/code-graph/area-outline";
 import {
   extractOutlineJson,
   OutlineSchema,
@@ -62,6 +64,12 @@ export type RunPipelineOptions = {
   existingPages: PageSummary[];
   /** If true, skip the survey and re-run only the outline pass. */
   outlineOnly?: boolean;
+  /**
+   * ADR-0022 Round 1: bootstrap structure from the code-graph partition (Areas
+   * → overview roots) instead of the flat outline agent. Only applies on a
+   * fresh wiki (no existing pages). Opt-in until COD-41 validates it.
+   */
+  useAreaBootstrap?: boolean;
 };
 
 /**
@@ -70,7 +78,7 @@ export type RunPipelineOptions = {
  * (review on success, error on failure).
  */
 export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void> {
-  const { projectPath, agent, cwd, existingPages, outlineOnly } = opts;
+  const { projectPath, agent, cwd, existingPages, outlineOnly, useAreaBootstrap } = opts;
   const controller = getAbortController(projectPath);
   if (!controller) throw new Error("No abort controller for outline run");
   const signal = controller.signal;
@@ -122,6 +130,43 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
     });
 
     const survey = getState(projectPath).surveyMarkdown;
+
+    /* Round-1 area bootstrap (ADR-0022): the code-graph partition is the
+       outline. Only on a fresh wiki; opt-in until COD-41 validates it. */
+    if (useAreaBootstrap && existingPages.length === 0) {
+      const invoke: Invoke = async (prompt) => {
+        const child = invokeAgent(agent, prompt, { cwd });
+        registerChild(projectPath, child);
+        const collected = await collectAgentOutput(child, {
+          signal,
+          onChunk: (s) => {
+            const st = getState(projectPath);
+            st.outlineStdout += s;
+            st.updatedAt = new Date().toISOString();
+          },
+        });
+        return {
+          stdout: collected.stdout,
+          code: collected.code ?? 0,
+          stderr: collected.stderr ?? "",
+        };
+      };
+
+      const result = await produceAreaOutline({ cwd, survey, invoke, signal });
+      if (signal.aborted) {
+        setError(projectPath, "Cancelled");
+        return;
+      }
+      if (!result.ok) {
+        setError(projectPath, result.error);
+        return;
+      }
+      const draftPages = result.pages.map((p) => draftFromProposed(p));
+      patchState(projectPath, { draftPages });
+      transitionPhase(projectPath, "review", ["outlining"]);
+      return;
+    }
+
     let attempt = 1;
     let outline: Outline | null = null;
     let lastErrors: string[] = [];
@@ -182,6 +227,21 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         lastErrors = parsed.error.issues.map(
           (i) => `${i.path.join(".") || "<root>"}: ${i.message}`,
         );
+        patchState(projectPath, { outlineErrors: lastErrors });
+        attempt++;
+        continue;
+      }
+
+      // Topic-noun title rule (ADR-0022, COD-35): reject runbook titles so the
+      // agent retries with topic nouns instead of process/how-to phrasing.
+      const titleIssues = parsed.data.pages
+        .map((p) => {
+          const reason = flagRunbookTitle(p.title);
+          return reason ? `title "${p.title}": ${reason}` : null;
+        })
+        .filter((x): x is string => x !== null);
+      if (titleIssues.length > 0) {
+        lastErrors = titleIssues;
         patchState(projectPath, { outlineErrors: lastErrors });
         attempt++;
         continue;
