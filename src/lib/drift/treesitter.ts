@@ -90,6 +90,29 @@ async function loadLanguage(id: LangId): Promise<Language> {
   return lang;
 }
 
+/**
+ * Parse `source` with the grammar for `lang` and hand the root node to `fn`,
+ * deleting the tree afterward. The shared parser is reused across calls — fine
+ * for the sequential, per-file walks the code-graph extractor (ADR-0022) does.
+ * Returns `fn`'s result, or null when the source fails to parse.
+ */
+export async function withTree<T>(
+  source: string,
+  lang: LangId,
+  fn: (root: Node) => T,
+): Promise<T | null> {
+  const language = await loadLanguage(lang);
+  sharedParser ??= new Parser();
+  sharedParser.setLanguage(language);
+  const tree = sharedParser.parse(source);
+  if (!tree) return null;
+  try {
+    return fn(tree.rootNode);
+  } finally {
+    tree.delete();
+  }
+}
+
 export type ResolvedSymbol = {
   /** 1-based inclusive line range of the declaration in the current source. */
   startLine: number;
