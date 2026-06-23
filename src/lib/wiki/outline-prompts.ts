@@ -1,5 +1,6 @@
 import { PAGE_TYPES } from "./schema";
 import type { PageSummary } from "./read";
+import { TITLE_RULE_PROMPT } from "./title-rule";
 
 /**
  * Build the Survey prompt — the first agent invocation in the outline pass.
@@ -111,7 +112,7 @@ The four page types are: ${PAGE_TYPES.map((t) => `\`${t}\``).join(", ")}.
 
 For each proposed page emit:
 
-- **title** — short, descriptive, under 60 chars. Sentence case.
+- **title** — short, descriptive, under 60 chars. Sentence case. ${TITLE_RULE_PROMPT}
 - **type** — one of: ${PAGE_TYPES.join(" | ")}.
 - **purpose** — one-paragraph description of what the page should cover and why it matters. Written for a human reviewer who'll decide whether to keep/skip this page.
 - **topic** — the natural-language description that will be fed verbatim into the per-page generation prompt as the topic. Should be a complete instruction (e.g. "Document how the request middleware chain composes — how each middleware wraps the next handler, what context it adds, and when it short-circuits.").

@@ -19,6 +19,7 @@ import { join } from "node:path";
 import { collectAgentOutput, invokeAgent, type AgentStatus } from "@/lib/agents";
 import { WIKI_DIR } from "@/lib/wiki/read";
 import { buildSurveyPrompt, buildOutlinePrompt } from "@/lib/wiki/outline-prompts";
+import { flagRunbookTitle } from "@/lib/wiki/title-rule";
 import {
   extractOutlineJson,
   OutlineSchema,
@@ -182,6 +183,21 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         lastErrors = parsed.error.issues.map(
           (i) => `${i.path.join(".") || "<root>"}: ${i.message}`,
         );
+        patchState(projectPath, { outlineErrors: lastErrors });
+        attempt++;
+        continue;
+      }
+
+      // Topic-noun title rule (ADR-0022, COD-35): reject runbook titles so the
+      // agent retries with topic nouns instead of process/how-to phrasing.
+      const titleIssues = parsed.data.pages
+        .map((p) => {
+          const reason = flagRunbookTitle(p.title);
+          return reason ? `title "${p.title}": ${reason}` : null;
+        })
+        .filter((x): x is string => x !== null);
+      if (titleIssues.length > 0) {
+        lastErrors = titleIssues;
         patchState(projectPath, { outlineErrors: lastErrors });
         attempt++;
         continue;
