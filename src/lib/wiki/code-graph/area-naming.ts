@@ -44,8 +44,15 @@ export function buildAreaNamingPrompt(input: {
   areas: Area[];
   survey: string;
   filesPerArea?: number;
+  validationErrors?: string[];
 }): string {
   const perArea = input.filesPerArea ?? DEFAULT_FILES_PER_AREA;
+  const retryBlock =
+    input.validationErrors && input.validationErrors.length > 0
+      ? `\n\n---\n\nYour previous attempt had these problems:\n\n${input.validationErrors
+          .map((e) => `- ${e}`)
+          .join("\n")}\n\nRegenerate the JSON, fixing them. Respond with the fenced JSON block only.`
+      : "";
   const areaBlocks = input.areas
     .map(
       (a) =>
@@ -85,7 +92,7 @@ Respond with **ONLY a single fenced JSON code block**. No prose before or after.
 }
 \`\`\`
 
-Make sure the JSON parses, with no trailing commas.`;
+Make sure the JSON parses, with no trailing commas.${retryBlock}`;
 }
 
 /** Reasons any named Area's title violates the topic-noun rule (COD-35). */
