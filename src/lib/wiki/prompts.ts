@@ -109,12 +109,14 @@ ${COMPONENT_REFERENCE}
 
 ## Content guidance
 
+- **Readability — break up walls of text.** Keep paragraphs to 2–4 sentences. When a section runs long, split it with \`##\`/\`###\` subheadings instead of one dense block. **Bold** the key file, symbol, and concept names a reader scans for. Pull important caveats into a \`<Note type="warning|info">\`. Reach for a \`<Mermaid>\` diagram whenever the relationship between parts is structural rather than something you describe in a long sentence.
 - Cite specific symbols by name with \`<Citation>\` whenever the code is named. Reserve \`lines\` fallback for non-symbolic refs.
 - Use \`<Mermaid>\` for sequence diagrams, state machines, flowcharts, ER diagrams — whenever the topic is structurally visual. **Always** pass the chart via a JSX expression with a template literal: \`<Mermaid chart={\\\`sequenceDiagram\\n  ...\\\`} />\`. Never use a double-quoted attribute with embedded newlines (\`chart="..."\` with a real newline inside) — MDX parses that inconsistently and the diagram will fail to render.
 - For step-by-step user-facing walkthroughs, use \`<StepList>\` + \`<Step>\`. For UI screenshots use \`<Screenshot>\` with \`<ScreenshotAnnotation>\` children pointing at specific UI elements.
 - Cross-link to other wiki pages by their *title* via \`<CrossLink page="Title" />\`.
 - For a Module page, keep the body thin — list exports and link out to Flows.
 - For a Flow page, lead with a one-paragraph summary, then a sequence diagram if applicable, then narrative.
+- For an Overview page, open with a one-sentence definition of the subsystem, then 2–4 *short* paragraphs (or a few \`###\` subheadings) covering its main moving parts — never one continuous essay. Add a \`<Mermaid>\` of how the parts relate when it clarifies, and close with the "In this section" index of child pages.
 - Aim for the page a careful developer would naturally navigate to. Don't pad with filler.
 
 ## Source of truth
