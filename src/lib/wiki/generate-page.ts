@@ -254,17 +254,27 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
   source = await captureReferenceHashes(source, cwd);
 
   // Stamp immutable identity (ADR-0013). On regen, reuse the existing page's
-  // id so identity — and every inbound cross-link — survives the rewrite.
+  // id so identity — and every inbound cross-link — survives the rewrite, and
+  // likewise preserve its forest `parent` and `provenance`. The agent's MDX
+  // never carries these three, so a regen that didn't read them back would
+  // orphan the page (drop its parent → it re-roots in the sidebar) and reset
+  // provenance to "outline". An explicit opt still wins (e.g. a deliberate
+  // re-parent); only an *omitted* field falls back to the existing value.
   let pageId: string | undefined;
+  let existingParent: string | null = null;
+  let existingProvenance: Provenance | null = null;
   if (opts.overwriteSlug) {
     const existing = await readPage(opts.overwriteSlug, cwd);
-    pageId = existing ? splitPage(existing.source)?.frontmatter.id : undefined;
+    const fm = existing ? splitPage(existing.source)?.frontmatter : undefined;
+    pageId = fm?.id;
+    existingParent = fm?.parent ?? null;
+    existingProvenance = fm?.provenance ?? null;
   }
   pageId ??= newPageId();
   source = stampIdentity(source, {
     id: pageId,
-    provenance: opts.provenance ?? "outline",
-    parent: opts.parent ?? null,
+    provenance: opts.provenance ?? existingProvenance ?? "outline",
+    parent: opts.parent !== undefined ? opts.parent : existingParent,
   });
 
   // Bind this page's cross-links to their targets' ids (ADR-0013) so they
