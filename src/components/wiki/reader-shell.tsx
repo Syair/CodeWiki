@@ -14,6 +14,8 @@ import {
   ChevronDown,
   Link2,
   Sparkles,
+  FolderTree,
+  GitMerge,
 } from "lucide-react";
 import {
   CitationProvider,
@@ -26,6 +28,7 @@ import type { DriftReport, RefDrift, RefStatus } from "@/lib/drift";
 import type { RelatedPageView } from "@/lib/wiki/related";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { RegenerateModal } from "./regenerate-modal";
+import { OrganizeModal } from "./organize-modal";
 import { AreaDetailPanel } from "./area-detail-panel";
 import { RepairPanel } from "./repair-panel";
 import { SelectionToolbar } from "./selection-toolbar";
@@ -75,6 +78,7 @@ export function ReaderShell({
   const router = useRouter();
   const [openCitation, setOpenCitation] = useState<CitationRef | null>(null);
   const [regenOpen, setRegenOpen] = useState(false);
+  const [organizeMode, setOrganizeMode] = useState<null | "move" | "merge">(null);
   const [activeHeading, setActiveHeading] = useState<string>(
     tocEntries[0] ?? "",
   );
@@ -308,6 +312,31 @@ export function ReaderShell({
                   <RefreshCw className="size-3" />
                   Regenerate
                 </Button>
+
+                {/* Manual consolidation (ADR-0015): re-file or merge this page
+                    by hand, for cases the auto-detector won't surface (e.g. an
+                    orphan from a regen). Applies via /api/consolidate. */}
+                <p className="mt-5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Structure
+                </p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setOrganizeMode("move")}
+                  className="mt-2 w-full"
+                >
+                  <FolderTree className="size-3" />
+                  Move under…
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setOrganizeMode("merge")}
+                  className="mt-1.5 w-full"
+                >
+                  <GitMerge className="size-3" />
+                  Merge into…
+                </Button>
               </div>
             </div>
           </aside>
@@ -331,6 +360,28 @@ export function ReaderShell({
           currentSha={frontmatter.generated_at_sha}
           headSha={currentHeadSha}
         />
+
+        {organizeMode !== null && (
+          <OrganizeModal
+            key={organizeMode}
+            open
+            mode={organizeMode}
+            onClose={() => setOrganizeMode(null)}
+            pageId={frontmatter.id ?? null}
+            slug={slug}
+            title={frontmatter.title}
+            currentParentId={frontmatter.parent ?? null}
+            pages={pages}
+            onReparented={() => {
+              setOrganizeMode(null);
+              router.refresh();
+            }}
+            onMerged={(keepSlug) => {
+              setOrganizeMode(null);
+              router.push(`/wiki/${keepSlug}`);
+            }}
+          />
+        )}
       </CrossLinkProvider>
     </CitationProvider>
   );
