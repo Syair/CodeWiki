@@ -2,7 +2,7 @@ import { mkdir, rename, writeFile, access, link, unlink } from "node:fs/promises
 import { constants } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
-import { WIKI_DIR, isValidSlug } from "./read";
+import { isValidSlug } from "./read";
 
 /** A non-overwrite write lost the slug to an existing page. Callers can
  * re-resolve the slug and retry. */
@@ -47,13 +47,13 @@ async function exists(path: string): Promise<boolean> {
  */
 export async function resolveSlug(
   candidate: string,
-  cwd: string = process.cwd(),
+  wikiDir: string,
 ): Promise<string> {
   const base = slugify(candidate);
   if (!isValidSlug(base)) {
     throw new Error(`Cannot derive a valid slug from "${candidate}"`);
   }
-  const dir = join(cwd, WIKI_DIR);
+  const dir = wikiDir;
   let slug = base;
   let i = 2;
   while (true) {
@@ -77,13 +77,12 @@ export async function resolveSlug(
 export async function writePage(
   slug: string,
   mdxSource: string,
-  options: { cwd?: string; overwrite?: boolean } = {},
+  options: { wikiDir: string; overwrite?: boolean },
 ): Promise<{ slug: string; path: string }> {
   if (!isValidSlug(slug)) {
     throw new Error(`Invalid slug "${slug}"`);
   }
-  const cwd = options.cwd ?? process.cwd();
-  const dir = join(cwd, WIKI_DIR);
+  const dir = options.wikiDir;
   const path = join(dir, `${slug}.mdx`);
   // Unique per write — concurrent writers to the same slug must not share a
   // staging file, or one can publish the other's half-written content.
@@ -127,11 +126,10 @@ export async function writePage(
  */
 export async function deletePage(
   slug: string,
-  options: { cwd?: string } = {},
+  options: { wikiDir: string },
 ): Promise<boolean> {
   if (!isValidSlug(slug)) throw new Error(`Invalid slug "${slug}"`);
-  const cwd = options.cwd ?? process.cwd();
-  const path = join(cwd, WIKI_DIR, `${slug}.mdx`);
+  const path = join(options.wikiDir, `${slug}.mdx`);
   try {
     await unlink(path);
     return true;

@@ -21,11 +21,11 @@ export type SearchEntry =
       label: string;
     };
 
-export async function buildSearchIndex(cwd: string): Promise<SearchEntry[]> {
+export async function buildSearchIndex(wikiDir: string): Promise<SearchEntry[]> {
   const entries: SearchEntry[] = [];
-  for (const slug of await listSlugs(cwd)) {
+  for (const slug of await listSlugs(wikiDir)) {
     try {
-      const raw = await readPage(slug, cwd);
+      const raw = await readPage(slug, wikiDir);
       const page = raw ? splitPage(raw.source) : null;
       if (!page) continue;
       const { title, type, references } = page.frontmatter;

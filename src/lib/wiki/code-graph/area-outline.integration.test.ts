@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { produceAreaOutline, type Invoke } from "./area-outline";
+import { WIKI_DIR } from "../read";
 
 const exec = promisify(execCb);
 
@@ -72,6 +73,7 @@ describe("produceAreaOutline (end-to-end, fake LLM)", () => {
   it("partitions a real repo, names Areas, and emits overview roots", async () => {
     const result = await produceAreaOutline({
       cwd: dir,
+      wikiDir: join(dir, WIKI_DIR),
       survey: "# Survey\nA tiny two-subsystem repo.",
       invoke: fakeNamer,
       partition: { minClusterSize: 2, maxAreas: 12 },

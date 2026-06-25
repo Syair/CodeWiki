@@ -80,15 +80,15 @@ export type PageGraphData = {
  * two agree on what "cross-linked" means.
  */
 export async function crossLinkEdges(
-  cwd: string,
+  wikiDir: string,
   map: RoutingMap,
 ): Promise<GraphEdge[]> {
   const nodeIds = new Set(map.pages.map((p) => p.id));
   const seen = new Set<string>();
   const edges: GraphEdge[] = [];
 
-  for (const slug of await listSlugs(cwd)) {
-    const raw = await readPage(slug, cwd);
+  for (const slug of await listSlugs(wikiDir)) {
+    const raw = await readPage(slug, wikiDir);
     if (!raw) continue;
     const split = splitPage(raw.source);
     if (!split?.frontmatter.id) continue;
@@ -117,11 +117,11 @@ export async function crossLinkEdges(
  * since the target isn't a node. Orphans are pages with no inbound edge,
  * excluding the Overview.
  */
-export async function buildPageGraphData(cwd: string): Promise<PageGraphData> {
-  let map = await loadRoutingMap(cwd);
+export async function buildPageGraphData(wikiDir: string): Promise<PageGraphData> {
+  let map = await loadRoutingMap(wikiDir);
   // The map is fully rebuildable from the pages (ADR-0013); if it was never
   // generated, build it once so the view has nodes to show.
-  if (!map) map = await writeRoutingMap(cwd);
+  if (!map) map = await writeRoutingMap(wikiDir);
 
   const nodes: GraphNode[] = map.pages.map((p) => ({
     id: p.id,
@@ -134,7 +134,7 @@ export async function buildPageGraphData(cwd: string): Promise<PageGraphData> {
   const nodeIds = new Set(nodes.map((n) => n.id));
   const slugById = new Map(nodes.map((n) => [n.id, n.slug]));
 
-  const edges = await crossLinkEdges(cwd, map);
+  const edges = await crossLinkEdges(wikiDir, map);
   const inbound = new Map<string, number>(nodes.map((n) => [n.id, 0]));
   for (const e of edges) {
     inbound.set(e.target, (inbound.get(e.target) ?? 0) + 1);

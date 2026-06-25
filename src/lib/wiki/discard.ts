@@ -30,10 +30,10 @@ type LoadedPage = {
   body: string;
 };
 
-async function loadPages(cwd: string): Promise<LoadedPage[]> {
+async function loadPages(wikiDir: string): Promise<LoadedPage[]> {
   const out: LoadedPage[] = [];
-  for (const slug of await listSlugs(cwd)) {
-    const raw = await readPage(slug, cwd);
+  for (const slug of await listSlugs(wikiDir)) {
+    const raw = await readPage(slug, wikiDir);
     if (!raw) continue;
     const split = splitPage(raw.source);
     if (!split) continue;
@@ -58,10 +58,10 @@ export type DiscardInspection = {
 
 /** Look before leaping: how disruptive is discarding this page id? */
 export async function inspectDiscard(
-  cwd: string,
+  wikiDir: string,
   pageId: string,
 ): Promise<DiscardInspection> {
-  const pages = await loadPages(cwd);
+  const pages = await loadPages(wikiDir);
   const target = pages.find((p) => p.id === pageId);
   if (!target) {
     return { found: false, slug: null, inboundTitles: [], childCount: 0 };
@@ -96,10 +96,10 @@ export type DiscardResult = {
  * the caller is expected to have warned about any. Throws if the id isn't found.
  */
 export async function applyDiscard(
-  cwd: string,
+  wikiDir: string,
   pageId: string,
 ): Promise<DiscardResult> {
-  const pages = await loadPages(cwd);
+  const pages = await loadPages(wikiDir);
   const target = pages.find((p) => p.id === pageId);
   if (!target) throw new Error(`Discard page ${pageId} not found`);
 
@@ -116,14 +116,14 @@ export async function applyDiscard(
       else page.data.parent = newParent;
       childrenReparented++;
       await writePage(page.slug, joinPage(page.data, page.body), {
-        cwd,
+        wikiDir,
         overwrite: true,
       });
     }
   }
 
-  await deletePage(target.slug, { cwd });
-  await writeRoutingMap(cwd);
+  await deletePage(target.slug, { wikiDir });
+  await writeRoutingMap(wikiDir);
 
   return { slug: target.slug, childrenReparented, inboundDangling };
 }

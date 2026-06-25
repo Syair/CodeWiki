@@ -343,8 +343,9 @@ function proposeForFile(
 export async function proposeRepairsForPage(
   slug: string,
   cwd: string,
+  wikiDir: string,
 ): Promise<PageRepairs | null> {
-  const raw = await readPage(slug, cwd);
+  const raw = await readPage(slug, wikiDir);
   const page = raw ? splitPage(raw.source) : null;
   if (!page) return null;
 
@@ -413,14 +414,14 @@ export async function applyRepair(
   refIndex: number,
   original: Reference,
   replacement: Reference,
-  cwd: string,
+  wikiDir: string,
 ): Promise<ApplyRepairResult> {
   const parsed = ReferenceSchema.safeParse(replacement);
   if (!parsed.success) {
     return { kind: "invalid", message: "Replacement is not a valid Reference." };
   }
 
-  const raw = await readPage(slug, cwd);
+  const raw = await readPage(slug, wikiDir);
   const page = raw ? splitPage(raw.source) : null;
   if (!page) {
     return { kind: "not-found", message: `Page "${slug}" not found or unparseable.` };
@@ -444,6 +445,6 @@ export async function applyRepair(
   }
   Object.assign(target, parsed.data);
 
-  await writePage(slug, joinPage(page.data, page.body), { cwd, overwrite: true });
+  await writePage(slug, joinPage(page.data, page.body), { wikiDir, overwrite: true });
   return { kind: "ok" };
 }

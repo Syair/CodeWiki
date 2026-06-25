@@ -61,7 +61,7 @@ async function snapshot(source: string): Promise<string> {
   };
 
   console.log("\n=== Round 1: partition + naming ===");
-  const r1 = await produceAreaOutline({ cwd: target, survey, invoke, partition: { minClusterSize: 3, maxAreas: 12 } });
+  const r1 = await produceAreaOutline({ cwd: target, wikiDir: join(target, ".codewiki"), survey, invoke, partition: { minClusterSize: 3, maxAreas: 12 } });
   if (!r1.ok) throw new Error(`Round 1 failed: ${r1.error}`);
   console.log(`areas=${r1.areas.length} files=${r1.fileCount}`);
   for (const p of r1.pages) console.log(`  [${p.type}] "${p.title}" (${p.candidate_references.length} files) ${checkTitle(p.title)}`);

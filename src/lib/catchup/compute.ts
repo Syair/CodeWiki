@@ -156,11 +156,11 @@ type LoadedPage = {
 
 /** Read every page's references once. Unparseable pages are skipped, matching
  * the sidebar/drift sweeps — one bad page never fails the digest. */
-async function loadPages(cwd: string): Promise<LoadedPage[]> {
+async function loadPages(wikiDir: string): Promise<LoadedPage[]> {
   const out: LoadedPage[] = [];
-  for (const slug of await listSlugs(cwd)) {
+  for (const slug of await listSlugs(wikiDir)) {
     try {
-      const raw = await readPage(slug, cwd);
+      const raw = await readPage(slug, wikiDir);
       const page = raw ? splitPage(raw.source) : null;
       if (!page) continue;
       out.push({
@@ -208,6 +208,7 @@ function groupBlindSpots(files: string[]): {
  */
 export async function computeCatchup(
   cwd: string,
+  wikiDir: string,
   sinceSha: string | null,
 ): Promise<CatchupReport> {
   const head = await headSha(cwd);
@@ -220,7 +221,7 @@ export async function computeCatchup(
     return emptyReport(sinceSha, head, true);
   }
 
-  const pages = await loadPages(cwd);
+  const pages = await loadPages(wikiDir);
 
   // Reverse index: changed file → pages citing it.
   const citedChangedByPage = new Map<string, Set<string>>(); // slug → changed paths
@@ -245,7 +246,7 @@ export async function computeCatchup(
     const page = bySlug.get(slug)!;
     let driftState: RefStatus = "unknown";
     try {
-      const raw = await readPage(slug, cwd);
+      const raw = await readPage(slug, wikiDir);
       const parsed = raw ? splitPage(raw.source) : null;
       if (parsed) {
         driftState = (await checkPageDrift(parsed.frontmatter, cwd)).state;

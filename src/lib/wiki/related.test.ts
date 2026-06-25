@@ -46,7 +46,7 @@ describe("relatedPagesForReader", () => {
     // D shares nothing with A — must not appear.
     await page(cwd, "page-d", { id: "D", title: "Page D", type: "module", refs: ["unrelated.ts"] }, `D.`);
 
-    const related = await relatedPagesForReader(cwd, "A");
+    const related = await relatedPagesForReader(join(cwd, WIKI_DIR), "A");
 
     expect(related.map((r) => r.pageId)).toEqual(["C", "B"]); // link bonus floats C to the top
     const [c, b] = related;
@@ -60,13 +60,13 @@ describe("relatedPagesForReader", () => {
     await page(cwd, "lonely", { id: "L", title: "Lonely", type: "module", refs: ["only-mine.ts"] }, `Alone.`);
     await page(cwd, "other", { id: "O", title: "Other", type: "module", refs: ["elsewhere.ts"] }, `Elsewhere.`);
 
-    expect(await relatedPagesForReader(cwd, "L")).toEqual([]);
+    expect(await relatedPagesForReader(join(cwd, WIKI_DIR), "L")).toEqual([]);
   });
 
   it("returns [] for an unknown page id", async () => {
     await page(cwd, "page-a", { id: "A", title: "Page A", type: "module", refs: ["shared.ts"] }, `A.`);
     await page(cwd, "page-b", { id: "B", title: "Page B", type: "module", refs: ["shared.ts"] }, `B.`);
 
-    expect(await relatedPagesForReader(cwd, "NOPE")).toEqual([]);
+    expect(await relatedPagesForReader(join(cwd, WIKI_DIR), "NOPE")).toEqual([]);
   });
 });

@@ -7,7 +7,7 @@ import {
   readPage,
 } from "@/lib/wiki/read";
 import { compilePage } from "@/lib/wiki/render";
-import { getTargetCwd } from "@/lib/wiki/target";
+import { getTargetCwd, getWikiDir } from "@/lib/wiki/target";
 import { checkPageDrift } from "@/lib/drift";
 import { relatedPagesForReader } from "@/lib/wiki/related";
 import { ReaderShell } from "@/components/wiki/reader-shell";
@@ -28,12 +28,13 @@ async function getHeadSha(cwd: string): Promise<string | null> {
 export default async function WikiPage({ params }: { params: Params }) {
   const { slug } = await params;
   const cwd = await getTargetCwd();
-  const raw = await readPage(slug, cwd);
+  const wikiDir = await getWikiDir(cwd);
+  const raw = await readPage(slug, wikiDir);
   if (!raw) notFound();
 
   const { content, frontmatter } = await compilePage(raw.source);
   const [pages, currentHeadSha, drift, related] = await Promise.all([
-    listPagesWithFrontmatter(cwd),
+    listPagesWithFrontmatter(wikiDir),
     getHeadSha(cwd),
     // Drift never blocks the read experience — a failed check renders as
     // "unknown", not an error page.
@@ -41,7 +42,7 @@ export default async function WikiPage({ params }: { params: Params }) {
     // Related-pages rail (COD-18). A page with no stamped id can't be scored;
     // relevance failures never block the read, so they degrade to an empty rail.
     frontmatter.id
-      ? relatedPagesForReader(cwd, frontmatter.id).catch(() => [])
+      ? relatedPagesForReader(wikiDir, frontmatter.id).catch(() => [])
       : Promise.resolve([]),
   ]);
   const tocEntries = extractH2Headings(raw.source);
@@ -63,7 +64,7 @@ export default async function WikiPage({ params }: { params: Params }) {
 
 export async function generateMetadata({ params }: { params: Params }) {
   const { slug } = await params;
-  const raw = await readPage(slug, await getTargetCwd());
+  const raw = await readPage(slug, await getWikiDir(await getTargetCwd()));
   if (!raw) return { title: "Not found" };
   const { frontmatter } = await compilePage(raw.source);
   return { title: frontmatter.title };

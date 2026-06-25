@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inspectDiscard, applyDiscard } from "./discard";
-import { readPage } from "./read";
+import { readPage, WIKI_DIR } from "./read";
 import { splitPage } from "@/lib/drift/frontmatter";
 
 function pageFile(o: {
@@ -50,38 +50,38 @@ describe("discard", () => {
   afterEach(async () => rm(dir, { recursive: true, force: true }));
 
   it("reports inbound links and child count without mutating", async () => {
-    const i = await inspectDiscard(dir, "ID_T");
+    const i = await inspectDiscard(join(dir, WIKI_DIR), "ID_T");
     expect(i.found).toBe(true);
     expect(i.slug).toBe("target");
     expect(i.inboundTitles).toEqual(["Linker"]);
     expect(i.childCount).toBe(1);
     // nothing deleted by inspect
-    expect(await readPage("target", dir)).not.toBeNull();
+    expect(await readPage("target", join(dir, WIKI_DIR))).not.toBeNull();
   });
 
   it("returns found:false for an unknown id", async () => {
-    expect((await inspectDiscard(dir, "NOPE")).found).toBe(false);
+    expect((await inspectDiscard(join(dir, WIKI_DIR), "NOPE")).found).toBe(false);
   });
 
   it("deletes the page and promotes its children up one level", async () => {
-    const res = await applyDiscard(dir, "ID_T");
+    const res = await applyDiscard(join(dir, WIKI_DIR), "ID_T");
     expect(res.childrenReparented).toBe(1);
     expect(res.inboundDangling).toBe(1);
-    expect(await readPage("target", dir)).toBeNull();
+    expect(await readPage("target", join(dir, WIKI_DIR))).toBeNull();
 
     // child re-parented from ID_T (gone) to ID_T's parent ID_P
-    const child = splitPage((await readPage("child", dir))!.source);
+    const child = splitPage((await readPage("child", join(dir, WIKI_DIR)))!.source);
     expect(child?.frontmatter.parent).toBe("ID_P");
   });
 
   it("promotes a discarded root's children to roots (no parent)", async () => {
     // ID_P is a root; discarding it should make ID_T a root.
-    await applyDiscard(dir, "ID_P");
-    const t = splitPage((await readPage("target", dir))!.source);
+    await applyDiscard(join(dir, WIKI_DIR), "ID_P");
+    const t = splitPage((await readPage("target", join(dir, WIKI_DIR)))!.source);
     expect(t?.frontmatter.parent).toBeUndefined();
   });
 
   it("throws when discarding an unknown id", async () => {
-    await expect(applyDiscard(dir, "NOPE")).rejects.toThrow();
+    await expect(applyDiscard(join(dir, WIKI_DIR), "NOPE")).rejects.toThrow();
   });
 });

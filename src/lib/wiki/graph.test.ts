@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { checkPageGraph, extractCrossLinkTargets } from "./graph";
+import { WIKI_DIR } from "./read";
 
 describe("extractCrossLinkTargets", () => {
   it("matches double quotes, single quotes, and braced literals", () => {
@@ -69,7 +70,7 @@ describe("checkPageGraph", () => {
       '<CrossLink page="Overview" />',
     );
 
-    const health = await checkPageGraph(dir);
+    const health = await checkPageGraph(join(dir, WIKI_DIR));
     expect(health.dangling).toEqual([]);
     expect(health.orphans).toEqual([]);
     expect(health.nodes).toHaveLength(2);
@@ -83,7 +84,7 @@ describe("checkPageGraph", () => {
       '<CrossLink page="Password reset" />',
     );
 
-    const health = await checkPageGraph(dir);
+    const health = await checkPageGraph(join(dir, WIKI_DIR));
     expect(health.dangling).toEqual([
       {
         fromSlug: "login-flow",
@@ -97,7 +98,7 @@ describe("checkPageGraph", () => {
     await page("overview", "Overview", "overview", "No links here.");
     await page("login-flow", "Login flow", "flow", "None here either.");
 
-    const health = await checkPageGraph(dir);
+    const health = await checkPageGraph(join(dir, WIKI_DIR));
     expect(health.orphans).toEqual([
       { slug: "login-flow", title: "Login flow", type: "flow" },
     ]);
@@ -111,7 +112,7 @@ describe("checkPageGraph", () => {
       '<CrossLink page="Login flow" />',
     );
 
-    const health = await checkPageGraph(dir);
+    const health = await checkPageGraph(join(dir, WIKI_DIR));
     expect(health.dangling).toEqual([]);
     expect(health.orphans.map((o) => o.slug)).toEqual(["login-flow"]);
   });
@@ -121,7 +122,7 @@ describe("checkPageGraph", () => {
     await page("login-flow", "Login flow", "flow", '<CrossLink page="Auth" />');
     await page("auth", "Auth", "module", "Linked from both.");
 
-    const health = await checkPageGraph(dir);
+    const health = await checkPageGraph(join(dir, WIKI_DIR));
     const auth = health.nodes.find((n) => n.slug === "auth")!;
     expect(auth.inboundCount).toBe(2);
   });
@@ -134,7 +135,7 @@ describe("checkPageGraph", () => {
     );
     await page("login-flow", "Login flow", "flow", "Body.");
 
-    const health = await checkPageGraph(dir);
+    const health = await checkPageGraph(join(dir, WIKI_DIR));
     expect(health.nodes.map((n) => n.slug)).toEqual(["login-flow"]);
   });
 });

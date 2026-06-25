@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { readFile } from "node:fs/promises";
 import { isAbsolute, normalize, resolve, sep } from "node:path";
-import { getTargetCwd } from "@/lib/wiki/target";
+import { getTargetCwd, getWikiDir } from "@/lib/wiki/target";
 import { listSlugs, readPage } from "@/lib/wiki/read";
 import { splitPage } from "@/lib/drift/frontmatter";
 
@@ -135,16 +135,16 @@ async function highlightLines(
  */
 async function citedBy(
   relPath: string,
-  cwd: string,
+  wikiDir: string,
   excludeSlug: string | null,
 ): Promise<{ slug: string; title: string }[]> {
   const posix = (p: string) => p.replace(/\\/g, "/");
   const wanted = posix(relPath);
   const out: { slug: string; title: string }[] = [];
-  for (const slug of await listSlugs(cwd)) {
+  for (const slug of await listSlugs(wikiDir)) {
     if (slug === excludeSlug) continue;
     try {
-      const raw = await readPage(slug, cwd);
+      const raw = await readPage(slug, wikiDir);
       const page = raw ? splitPage(raw.source) : null;
       if (!page) continue;
       if (page.frontmatter.references.some((r) => posix(r.path) === wanted)) {
@@ -205,6 +205,7 @@ export async function GET(req: Request) {
   }
 
   const cwd = await getTargetCwd();
+  const wikiDir = await getWikiDir(cwd);
   const abs = resolve(cwd, normalize(path));
   // Containment check — resolved path must be inside cwd.
   if (abs !== cwd && !abs.startsWith(cwd + sep)) {
@@ -264,7 +265,7 @@ export async function GET(req: Request) {
 
   const [linesHtml, citers] = await Promise.all([
     highlightLines(body, extOf(path)),
-    citedBy(path, cwd, fromSlug),
+    citedBy(path, wikiDir, fromSlug),
   ]);
 
   return NextResponse.json({

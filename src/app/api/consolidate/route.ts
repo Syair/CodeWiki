@@ -13,7 +13,7 @@
  */
 
 import { NextResponse } from "next/server";
-import { getTargetCwd } from "@/lib/wiki/target";
+import { getTargetCwd, getWikiDir } from "@/lib/wiki/target";
 import { getCurrentProject, markConsolidated } from "@/lib/projects/registry";
 import { loadRoutingMap, writeRoutingMap, type RoutingMap } from "@/lib/wiki/routing-map";
 import {
@@ -30,8 +30,8 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-async function currentMap(cwd: string): Promise<RoutingMap> {
-  return (await loadRoutingMap(cwd)) ?? (await writeRoutingMap(cwd));
+async function currentMap(wikiDir: string): Promise<RoutingMap> {
+  return (await loadRoutingMap(wikiDir)) ?? (await writeRoutingMap(wikiDir));
 }
 
 function message(err: unknown): string {
@@ -41,7 +41,7 @@ function message(err: unknown): string {
 export async function GET() {
   const cwd = await getTargetCwd();
   const project = await getCurrentProject();
-  const map = await currentMap(cwd);
+  const map = await currentMap(await getWikiDir(cwd));
   const status = consolidationStatus(map, project?.lastConsolidatedPageCount ?? null);
   const proposal = enrichProposal(proposeConsolidation(map), map);
   return NextResponse.json({ status, proposal });
@@ -62,13 +62,14 @@ export async function POST(req: Request) {
   }
 
   const cwd = await getTargetCwd();
+  const wikiDir = await getWikiDir(cwd);
   const project = await getCurrentProject();
   if (!project) {
     return NextResponse.json({ error: "No current project" }, { status: 409 });
   }
 
   if (body.op === "mark-consolidated") {
-    const map = await currentMap(cwd);
+    const map = await currentMap(wikiDir);
     const updated = await markConsolidated(project.path, map.pages.length);
     return NextResponse.json({
       ok: true,
@@ -85,21 +86,21 @@ export async function POST(req: Request) {
     // Merges first — they consume pages a later re-parent might reference.
     for (const m of body.merges ?? []) {
       try {
-        merged.push(await applyMerge(cwd, m));
+        merged.push(await applyMerge(wikiDir, m));
       } catch (err) {
         failed.push({ op: `merge ${m.dissolve}→${m.keep}`, error: message(err) });
       }
     }
     for (const r of body.reparents ?? []) {
       try {
-        await applyReparent(cwd, r);
+        await applyReparent(wikiDir, r);
         reparented.push(r);
       } catch (err) {
         failed.push({ op: `reparent ${r.page}→${r.newParent}`, error: message(err) });
       }
     }
 
-    const map = await currentMap(cwd);
+    const map = await currentMap(wikiDir);
     const updated = await markConsolidated(project.path, map.pages.length);
     return NextResponse.json({
       ok: failed.length === 0,

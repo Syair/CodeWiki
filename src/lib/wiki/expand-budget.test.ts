@@ -19,24 +19,24 @@ describe("chargeGenerationBudget", () => {
 
   it("charges up to the limit, then rejects with a retry hint", async () => {
     const opts = { limit: 2, windowMs: 1000, now: 1000 };
-    expect(await chargeGenerationBudget(cwd, opts)).toEqual({ ok: true });
-    expect(await chargeGenerationBudget(cwd, opts)).toEqual({ ok: true });
-    const denied = await chargeGenerationBudget(cwd, opts);
+    expect(await chargeGenerationBudget(join(cwd, WIKI_DIR), opts)).toEqual({ ok: true });
+    expect(await chargeGenerationBudget(join(cwd, WIKI_DIR), opts)).toEqual({ ok: true });
+    const denied = await chargeGenerationBudget(join(cwd, WIKI_DIR), opts);
     expect(denied.ok).toBe(false);
     if (!denied.ok) expect(denied.retryAfterMs).toBe(1000); // first hit ages out at now+window
   });
 
   it("frees a slot once the oldest hit ages out of the window", async () => {
     const opts = { limit: 1, windowMs: 1000 };
-    expect(await chargeGenerationBudget(cwd, { ...opts, now: 1000 })).toEqual({ ok: true });
+    expect(await chargeGenerationBudget(join(cwd, WIKI_DIR), { ...opts, now: 1000 })).toEqual({ ok: true });
     // Still inside the window ⇒ denied.
-    expect((await chargeGenerationBudget(cwd, { ...opts, now: 1500 })).ok).toBe(false);
+    expect((await chargeGenerationBudget(join(cwd, WIKI_DIR), { ...opts, now: 1500 })).ok).toBe(false);
     // Past the window ⇒ the old hit is pruned and a new one is allowed.
-    expect(await chargeGenerationBudget(cwd, { ...opts, now: 2001 })).toEqual({ ok: true });
+    expect(await chargeGenerationBudget(join(cwd, WIKI_DIR), { ...opts, now: 2001 })).toEqual({ ok: true });
   });
 
   it("persists the window across calls (cross-process budget)", async () => {
-    await chargeGenerationBudget(cwd, { limit: 5, windowMs: 1000, now: 1000 });
+    await chargeGenerationBudget(join(cwd, WIKI_DIR), { limit: 5, windowMs: 1000, now: 1000 });
     const raw = JSON.parse(await readFile(join(cwd, BUDGET_PATH), "utf8"));
     expect(raw.hits).toEqual([1000]);
   });
@@ -45,7 +45,7 @@ describe("chargeGenerationBudget", () => {
     await mkdir(join(cwd, WIKI_DIR, ".locks"), { recursive: true });
     const { writeFile } = await import("node:fs/promises");
     await writeFile(join(cwd, BUDGET_PATH), "not json", "utf8");
-    expect(await chargeGenerationBudget(cwd, { limit: 1, windowMs: 1000, now: 1 })).toEqual({
+    expect(await chargeGenerationBudget(join(cwd, WIKI_DIR), { limit: 1, windowMs: 1000, now: 1 })).toEqual({
       ok: true,
     });
   });

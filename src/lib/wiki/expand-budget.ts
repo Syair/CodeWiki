@@ -15,19 +15,18 @@
 
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { WIKI_DIR } from "@/lib/wiki/read";
 
 const BUDGET_FILE = ".locks/expand-budget.json";
 
 export type BudgetDecision = { ok: true } | { ok: false; retryAfterMs: number };
 
-function budgetPath(cwd: string): string {
-  return join(cwd, WIKI_DIR, BUDGET_FILE);
+function budgetPath(wikiDir: string): string {
+  return join(wikiDir, BUDGET_FILE);
 }
 
-async function readHits(cwd: string): Promise<number[]> {
+async function readHits(wikiDir: string): Promise<number[]> {
   try {
-    const parsed = JSON.parse(await readFile(budgetPath(cwd), "utf8")) as {
+    const parsed = JSON.parse(await readFile(budgetPath(wikiDir), "utf8")) as {
       hits?: unknown;
     };
     if (Array.isArray(parsed.hits)) {
@@ -45,11 +44,11 @@ async function readHits(cwd: string): Promise<number[]> {
  * is already reached. Must be called under the expand lock.
  */
 export async function chargeGenerationBudget(
-  cwd: string,
+  wikiDir: string,
   opts: { limit: number; windowMs: number; now?: number },
 ): Promise<BudgetDecision> {
   const now = opts.now ?? Date.now();
-  const hits = (await readHits(cwd)).filter((t) => t > now - opts.windowMs);
+  const hits = (await readHits(wikiDir)).filter((t) => t > now - opts.windowMs);
 
   if (hits.length >= opts.limit) {
     const retryAfterMs = hits[0] + opts.windowMs - now;
@@ -57,7 +56,7 @@ export async function chargeGenerationBudget(
   }
 
   hits.push(now);
-  await mkdir(join(cwd, WIKI_DIR, ".locks"), { recursive: true });
-  await writeFile(budgetPath(cwd), JSON.stringify({ hits }), "utf8");
+  await mkdir(join(wikiDir, ".locks"), { recursive: true });
+  await writeFile(budgetPath(wikiDir), JSON.stringify({ hits }), "utf8");
   return { ok: true };
 }

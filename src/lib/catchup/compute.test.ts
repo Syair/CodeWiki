@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { computeCatchup, modalGeneratedSha } from "./compute";
+import { WIKI_DIR } from "@/lib/wiki/read";
 
 const exec = promisify(execCb);
 
@@ -78,7 +79,7 @@ describe("computeCatchup", () => {
   });
 
   it("reports an empty delta when nothing changed since the baseline", async () => {
-    const report = await computeCatchup(dir, baseSha);
+    const report = await computeCatchup(dir, join(dir, WIKI_DIR), baseSha);
     expect(report.noBaseline).toBe(false);
     expect(report.changedFileCount).toBe(0);
     expect(report.affectedPages).toEqual([]);
@@ -90,7 +91,7 @@ describe("computeCatchup", () => {
     await git(dir, "add -A");
     await git(dir, 'commit -q -m "change login"');
 
-    const report = await computeCatchup(dir, baseSha);
+    const report = await computeCatchup(dir, join(dir, WIKI_DIR), baseSha);
     expect(report.commitCount).toBe(1);
     expect(report.changedFileCount).toBe(1);
     expect(report.affectedPages).toHaveLength(1);
@@ -109,7 +110,7 @@ describe("computeCatchup", () => {
     await git(dir, "add -A");
     await git(dir, 'commit -q -m "change handler"');
 
-    const report = await computeCatchup(dir, baseSha);
+    const report = await computeCatchup(dir, join(dir, WIKI_DIR), baseSha);
     expect(report.affectedPages).toEqual([]);
     expect(report.blindSpots).toEqual([
       { dir: "src", files: ["src/api/handler.ts"] },
@@ -124,7 +125,7 @@ describe("computeCatchup", () => {
     await git(dir, "add -A");
     await git(dir, 'commit -q -m "mixed"');
 
-    const report = await computeCatchup(dir, baseSha);
+    const report = await computeCatchup(dir, join(dir, WIKI_DIR), baseSha);
     expect(report.changedFileCount).toBe(3);
     expect(report.affectedPages.map((p) => p.slug)).toEqual(["login-flow"]);
     expect(report.affectedPages[0].changedRefs).toEqual(["src/auth/session.ts"]);
@@ -137,21 +138,21 @@ describe("computeCatchup", () => {
   });
 
   it("returns the no-baseline state when sinceSha is null", async () => {
-    const report = await computeCatchup(dir, null);
+    const report = await computeCatchup(dir, join(dir, WIKI_DIR), null);
     expect(report.noBaseline).toBe(true);
     expect(report.affectedPages).toEqual([]);
     expect(report.headSha).not.toBeNull();
   });
 
   it("treats a baseline sha absent from history as no-baseline", async () => {
-    const report = await computeCatchup(dir, "deadbeef");
+    const report = await computeCatchup(dir, join(dir, WIKI_DIR), "deadbeef");
     expect(report.noBaseline).toBe(true);
   });
 
   it("does not throw outside a git repository", async () => {
     const plain = await realpath(await mkdtemp(join(tmpdir(), "codewiki-nogit-")));
     try {
-      const report = await computeCatchup(plain, "somesha");
+      const report = await computeCatchup(plain, join(plain, WIKI_DIR), "somesha");
       expect(report.noBaseline).toBe(true);
     } finally {
       await rm(plain, { recursive: true, force: true });

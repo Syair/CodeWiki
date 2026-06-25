@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { detectAgents } from "@/lib/agents";
-import { getTargetCwd } from "@/lib/wiki/target";
+import { getTargetCwd, getWikiDir } from "@/lib/wiki/target";
 import {
   getState,
   newAbortController,
@@ -39,6 +39,7 @@ export async function POST(req: Request) {
   }
 
   const cwd = await getTargetCwd();
+  const wikiDir = await getWikiDir(cwd);
   const state = getState(cwd);
   if (state.phase !== "review" && state.phase !== "error") {
     return new Response(
@@ -68,6 +69,7 @@ export async function POST(req: Request) {
     projectPath: cwd,
     agent,
     cwd,
+    wikiDir,
     existingPages: state.existingPages,
     outlineOnly: true,
   }).catch(() => {});

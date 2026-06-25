@@ -17,7 +17,6 @@
 import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { collectAgentOutput, invokeAgent, type AgentStatus } from "@/lib/agents";
-import { WIKI_DIR } from "@/lib/wiki/read";
 import { buildSurveyPrompt, buildOutlinePrompt } from "@/lib/wiki/outline-prompts";
 import { flagRunbookTitle } from "@/lib/wiki/title-rule";
 import { produceAreaOutline, type Invoke } from "@/lib/wiki/code-graph/area-outline";
@@ -39,17 +38,17 @@ import type { PageSummary } from "@/lib/wiki/read";
 
 const SURVEY_FILE = ".survey.md";
 
-async function readPreviousSurvey(cwd: string): Promise<string | null> {
+async function readPreviousSurvey(wikiDir: string): Promise<string | null> {
   try {
-    return await readFile(join(cwd, WIKI_DIR, SURVEY_FILE), "utf8");
+    return await readFile(join(wikiDir, SURVEY_FILE), "utf8");
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
     return null;
   }
 }
 
-async function writeSurveyFile(cwd: string, markdown: string): Promise<void> {
-  const dir = join(cwd, WIKI_DIR);
+async function writeSurveyFile(wikiDir: string, markdown: string): Promise<void> {
+  const dir = wikiDir;
   await mkdir(dir, { recursive: true });
   const path = join(dir, SURVEY_FILE);
   const tmp = `${path}.tmp`;
@@ -61,6 +60,8 @@ export type RunPipelineOptions = {
   projectPath: string;
   agent: AgentStatus;
   cwd: string;
+  /** Wiki output dir (ADR-0023) — where the survey file and clusters land. */
+  wikiDir: string;
   existingPages: PageSummary[];
   /** If true, skip the survey and re-run only the outline pass. */
   outlineOnly?: boolean;
@@ -78,7 +79,8 @@ export type RunPipelineOptions = {
  * (review on success, error on failure).
  */
 export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void> {
-  const { projectPath, agent, cwd, existingPages, outlineOnly, useAreaBootstrap } = opts;
+  const { projectPath, agent, cwd, wikiDir, existingPages, outlineOnly, useAreaBootstrap } =
+    opts;
   const controller = getAbortController(projectPath);
   if (!controller) throw new Error("No abort controller for outline run");
   const signal = controller.signal;
@@ -87,7 +89,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
     /* Survey pass */
     if (!outlineOnly) {
       transitionPhase(projectPath, "surveying", ["idle", "summary", "error"]);
-      const previous = await readPreviousSurvey(cwd);
+      const previous = await readPreviousSurvey(wikiDir);
       const surveyPrompt = buildSurveyPrompt({ previousSurvey: previous });
       const surveyChild = invokeAgent(agent, surveyPrompt, { cwd });
       registerChild(projectPath, surveyChild);
@@ -117,7 +119,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         setError(projectPath, "Survey agent produced no output");
         return;
       }
-      await writeSurveyFile(cwd, survey);
+      await writeSurveyFile(wikiDir, survey);
       patchState(projectPath, { surveyDone: true });
     }
 
@@ -152,7 +154,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         };
       };
 
-      const result = await produceAreaOutline({ cwd, survey, invoke, signal });
+      const result = await produceAreaOutline({ cwd, wikiDir, survey, invoke, signal });
       if (signal.aborted) {
         setError(projectPath, "Cancelled");
         return;

@@ -8,7 +8,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ReferenceSchema } from "@/lib/wiki/schema";
-import { getTargetCwd } from "@/lib/wiki/target";
+import { getTargetCwd, getWikiDir } from "@/lib/wiki/target";
 import { applyRepair } from "@/lib/drift";
 
 export const runtime = "nodejs";
@@ -30,6 +30,7 @@ export async function POST(req: Request) {
   }
 
   const cwd = await getTargetCwd();
+  const wikiDir = await getWikiDir(cwd);
   let result: Awaited<ReturnType<typeof applyRepair>>;
   try {
     result = await applyRepair(
@@ -37,7 +38,7 @@ export async function POST(req: Request) {
       body.refIndex,
       body.original,
       body.replacement,
-      cwd,
+      wikiDir,
     );
   } catch (err) {
     // Disk full, permissions, .codewiki/ vanished mid-write — surface a

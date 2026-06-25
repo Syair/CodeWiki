@@ -27,10 +27,10 @@ type LoadedPage = {
 };
 
 /** Load every page that carries an id into a mutable {data, body} form. */
-async function loadPages(cwd: string): Promise<LoadedPage[]> {
+async function loadPages(wikiDir: string): Promise<LoadedPage[]> {
   const out: LoadedPage[] = [];
-  for (const slug of await listSlugs(cwd)) {
-    const raw = await readPage(slug, cwd);
+  for (const slug of await listSlugs(wikiDir)) {
+    const raw = await readPage(slug, wikiDir);
     if (!raw) continue;
     const split = splitPage(raw.source);
     if (!split || !split.frontmatter.id) continue;
@@ -69,12 +69,12 @@ export type MergeResult = {
  * id is missing or they're the same page.
  */
 export async function applyMerge(
-  cwd: string,
+  wikiDir: string,
   { keep, dissolve }: { keep: string; dissolve: string },
 ): Promise<MergeResult> {
   if (keep === dissolve) throw new Error("Cannot merge a page into itself");
 
-  const pages = await loadPages(cwd);
+  const pages = await loadPages(wikiDir);
   const keepPage = pages.find((p) => p.id === keep);
   const dissolvePage = pages.find((p) => p.id === dissolve);
   if (!keepPage) throw new Error(`Merge keep page ${keep} not found`);
@@ -102,15 +102,15 @@ export async function applyMerge(
       changed = true;
     }
     if (changed) {
-      await writePage(page.slug, joinPage(page.data, page.body), { cwd, overwrite: true });
+      await writePage(page.slug, joinPage(page.data, page.body), { wikiDir, overwrite: true });
     }
   }
 
   // 3. Only now delete the dissolved page — nothing points at it anymore.
-  await deletePage(dissolvePage.slug, { cwd });
+  await deletePage(dissolvePage.slug, { wikiDir });
 
   // 4. Rebuild the derived map.
-  await writeRoutingMap(cwd);
+  await writeRoutingMap(wikiDir);
 
   return {
     keepSlug: keepPage.slug,
@@ -143,12 +143,12 @@ function isAncestor(
  * descendant of it).
  */
 export async function applyReparent(
-  cwd: string,
+  wikiDir: string,
   { page, newParent }: { page: string; newParent: string },
 ): Promise<{ slug: string }> {
   if (page === newParent) throw new Error("Cannot re-parent a page under itself");
 
-  const pages = await loadPages(cwd);
+  const pages = await loadPages(wikiDir);
   const target = pages.find((p) => p.id === page);
   if (!target) throw new Error(`Re-parent page ${page} not found`);
   if (!pages.some((p) => p.id === newParent)) {
@@ -160,7 +160,7 @@ export async function applyReparent(
   }
 
   target.data.parent = newParent;
-  await writePage(target.slug, joinPage(target.data, target.body), { cwd, overwrite: true });
-  await writeRoutingMap(cwd);
+  await writePage(target.slug, joinPage(target.data, target.body), { wikiDir, overwrite: true });
+  await writeRoutingMap(wikiDir);
   return { slug: target.slug };
 }

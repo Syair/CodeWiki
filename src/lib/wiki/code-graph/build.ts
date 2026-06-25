@@ -12,7 +12,6 @@ import { execFile } from "node:child_process";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { WIKI_DIR } from "@/lib/wiki/read";
 import { buildImportEdges } from "./imports";
 import { partitionFiles, type Area, type PartitionOptions } from "./cluster";
 
@@ -29,8 +28,8 @@ export type ClusterArtifact = {
 
 export const CLUSTERS_FILE = ".clusters.json";
 
-function clustersPath(cwd: string): string {
-  return join(cwd, WIKI_DIR, CLUSTERS_FILE);
+function clustersPath(wikiDir: string): string {
+  return join(wikiDir, CLUSTERS_FILE);
 }
 
 /**
@@ -79,28 +78,35 @@ export function toArtifact(areas: Area[], fileCount: number, now: Date): Cluster
 }
 
 export async function writeClustersArtifact(
-  cwd: string,
+  wikiDir: string,
   artifact: ClusterArtifact,
 ): Promise<void> {
-  await mkdir(join(cwd, WIKI_DIR), { recursive: true });
-  await writeFile(clustersPath(cwd), JSON.stringify(artifact, null, 2) + "\n", "utf8");
+  await mkdir(wikiDir, { recursive: true });
+  await writeFile(clustersPath(wikiDir), JSON.stringify(artifact, null, 2) + "\n", "utf8");
 }
 
-export async function readClustersArtifact(cwd: string): Promise<ClusterArtifact | null> {
+export async function readClustersArtifact(
+  wikiDir: string,
+): Promise<ClusterArtifact | null> {
   try {
-    return JSON.parse(await readFile(clustersPath(cwd), "utf8")) as ClusterArtifact;
+    return JSON.parse(await readFile(clustersPath(wikiDir), "utf8")) as ClusterArtifact;
   } catch {
     return null;
   }
 }
 
-/** Build the partition and persist it. Returns the artifact written. */
+/**
+ * Build the partition and persist it. Returns the artifact written. Takes both
+ * the source root (`cwd`, for listing/reading repo files) and the wiki output
+ * dir (`wikiDir`, where `.clusters.json` lands) — ADR-0023.
+ */
 export async function bootstrapClusters(
   cwd: string,
+  wikiDir: string,
   opts: PartitionOptions & { alias?: Record<string, string>; now?: Date } = {},
 ): Promise<ClusterArtifact> {
   const { areas, fileCount } = await buildCodeGraphAreas(cwd, opts);
   const artifact = toArtifact(areas, fileCount, opts.now ?? new Date());
-  await writeClustersArtifact(cwd, artifact);
+  await writeClustersArtifact(wikiDir, artifact);
   return artifact;
 }

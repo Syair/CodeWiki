@@ -8,9 +8,20 @@
  * request from any tab. Writes are atomic (tmp + rename).
  */
 
-import { readFile, writeFile, mkdir, rename, stat } from "node:fs/promises";
-import { join, basename } from "node:path";
+import {
+  readFile,
+  writeFile,
+  mkdir,
+  rename,
+  stat,
+  readdir,
+  access,
+  cp,
+  rm,
+} from "node:fs/promises";
+import { join, basename, isAbsolute, dirname, resolve } from "node:path";
 import { homedir } from "node:os";
+import { WIKI_DIR } from "@/lib/wiki/read";
 
 export type Project = {
   /** Absolute path to the target codebase root. */
@@ -19,6 +30,15 @@ export type Project = {
   name: string;
   /** ISO-8601 timestamp when this project was added. */
   addedAt: string;
+  /**
+   * Where the wiki for this project is written (ADR-0023). Absent ⇒ the
+   * in-repo default `join(path, ".codewiki")`. When present it is the *literal*
+   * wiki directory (no nested `.codewiki/`), letting an external repo be
+   * documented without writing into it. Machine-local and per-user, like the
+   * fields below — it lives here, never in the source repo. Optional so older
+   * registries load unchanged.
+   */
+  outputPath?: string;
   /**
    * Per-user "Monday catch-up" baseline (ADR-0012): the commit the user last
    * marked reviewed. The catch-up delta is HEAD vs. this. Personal and
@@ -128,29 +148,179 @@ export async function getCurrentProject(): Promise<Project | null> {
 export async function addProject(input: {
   path: string;
   name?: string;
+  /** Optional wiki output override (ADR-0023). Blank ⇒ in-repo default. */
+  outputPath?: string;
 }): Promise<Project> {
   if (!input.path) throw new Error("path required");
   if (!(await pathIsDirectory(input.path))) {
     throw new Error(`path is not a directory: ${input.path}`);
   }
   const reg = await loadRegistry();
+  const outputPath = normalizeOutputPath(input.outputPath);
+  if (outputPath !== undefined) {
+    assertOutputPath(reg, input.path, outputPath);
+  }
   const existing = reg.projects.find((p) => p.path === input.path);
   if (existing) {
-    if (input.name && input.name !== existing.name) {
-      existing.name = input.name;
-      await writeRaw(reg);
-    }
+    if (input.name && input.name !== existing.name) existing.name = input.name;
+    if (outputPath !== undefined) existing.outputPath = outputPath;
+    await writeRaw(reg);
     return existing;
   }
   const next: Project = {
     path: input.path,
     name: input.name?.trim() || basename(input.path) || "Project",
     addedAt: new Date().toISOString(),
+    ...(outputPath !== undefined ? { outputPath } : {}),
   };
   reg.projects.push(next);
   if (!reg.currentPath) reg.currentPath = next.path;
   await writeRaw(reg);
   return next;
+}
+
+/**
+ * The directory this project's wiki is written to and read from (ADR-0023):
+ * the `outputPath` override when set, else the in-repo `.codewiki/` default.
+ */
+export function effectiveWikiDir(project: Project): string {
+  return project.outputPath ?? join(project.path, WIKI_DIR);
+}
+
+/** Look up a registered project by its source root. Null if not registered. */
+export async function getProjectByPath(path: string): Promise<Project | null> {
+  const reg = await loadRegistry();
+  return reg.projects.find((p) => p.path === path) ?? null;
+}
+
+/**
+ * Normalize a user-supplied output path: trim, treat blank as "unset"
+ * (`undefined`), and reject a relative path (it would resolve against the
+ * server's cwd unpredictably — ADR-0023).
+ */
+function normalizeOutputPath(raw: string | null | undefined): string | undefined {
+  if (raw == null) return undefined;
+  const trimmed = raw.trim();
+  if (trimmed === "") return undefined;
+  if (!isAbsolute(trimmed)) {
+    throw new Error(`Output path must be absolute: ${trimmed}`);
+  }
+  return trimmed;
+}
+
+/**
+ * Hard-refuse an output path that would collide with another project's
+ * effective wiki dir (ADR-0023): two projects writing the same directory
+ * interleave `index.json`/`.mdx` and silently corrupt both.
+ */
+function assertOutputPath(reg: Registry, path: string, outputPath: string): void {
+  const target = resolve(outputPath);
+  for (const p of reg.projects) {
+    if (p.path === path) continue;
+    if (resolve(effectiveWikiDir(p)) === target) {
+      throw new Error(
+        `Output path collides with project "${p.name}" (${p.path}). ` +
+          `Two projects cannot write the same wiki directory.`,
+      );
+    }
+  }
+}
+
+/** Whether `dir` exists and contains at least one entry. */
+async function dirHasContent(dir: string): Promise<boolean> {
+  try {
+    return (await readdir(dir)).length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether a generation lock is currently held under `dir` (see expand-lock). */
+async function isGenerationLocked(dir: string): Promise<boolean> {
+  try {
+    await access(join(dir, ".locks", "expand"));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Move a directory, falling back to copy+remove across filesystems (EXDEV). */
+async function moveDir(src: string, dest: string): Promise<void> {
+  await mkdir(dirname(dest), { recursive: true });
+  try {
+    await rename(src, dest);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "EXDEV") {
+      await cp(src, dest, { recursive: true });
+      await rm(src, { recursive: true, force: true });
+      return;
+    }
+    throw err;
+  }
+}
+
+/**
+ * Records-only repoint (ADR-0023): change a project's `outputPath` *without*
+ * moving any files. For "I already moved the wiki myself, or I'll regenerate."
+ * Blank `outputPath` clears the override (back to the in-repo default). The new
+ * dir may be empty — the reader then shows a "not generated here yet" state.
+ */
+export async function setOutputPath(
+  path: string,
+  outputPath: string | null,
+): Promise<Project> {
+  const reg = await loadRegistry();
+  const target = reg.projects.find((p) => p.path === path);
+  if (!target) throw new Error(`Project not registered: ${path}`);
+  const normalized = normalizeOutputPath(outputPath);
+  if (normalized !== undefined) assertOutputPath(reg, path, normalized);
+  if (normalized !== undefined) target.outputPath = normalized;
+  else delete target.outputPath;
+  await writeRaw(reg);
+  return target;
+}
+
+/**
+ * Migrate the wiki (ADR-0023): move the project's current wiki directory to a
+ * new location, then repoint `outputPath`. Self-contained — the source is the
+ * project's *current* effective wiki dir, so it never depends on a prior
+ * `setOutputPath`. A blank `outputPath` migrates back to the in-repo default.
+ *
+ * Guards: the destination must not be the same as the source, must be empty if
+ * it exists, must not collide with another project, and the source must have
+ * content and not be mid-generation.
+ */
+export async function migrateOutput(
+  path: string,
+  outputPath: string | null,
+): Promise<Project> {
+  const reg = await loadRegistry();
+  const target = reg.projects.find((p) => p.path === path);
+  if (!target) throw new Error(`Project not registered: ${path}`);
+
+  const normalized = normalizeOutputPath(outputPath);
+  const dest = normalized ?? join(target.path, WIKI_DIR);
+  assertOutputPath(reg, path, dest);
+
+  const src = effectiveWikiDir(target);
+  if (resolve(src) !== resolve(dest)) {
+    if (!(await dirHasContent(src))) {
+      throw new Error(`Nothing to migrate: ${src} is empty.`);
+    }
+    if (await isGenerationLocked(src)) {
+      throw new Error("A wiki generation is in progress; try again when it finishes.");
+    }
+    if (await dirHasContent(dest)) {
+      throw new Error(`Destination is not empty: ${dest}.`);
+    }
+    await moveDir(src, dest);
+  }
+
+  if (normalized !== undefined) target.outputPath = normalized;
+  else delete target.outputPath;
+  await writeRaw(reg);
+  return target;
 }
 
 export async function setCurrentProject(path: string): Promise<Project> {

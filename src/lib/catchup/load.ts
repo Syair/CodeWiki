@@ -37,12 +37,12 @@ export type LoadedCatchup = CatchupReport & {
 /** Read each page's catch-up-relevant frontmatter once: the modal-sha fallback
  * and the review queue both derive from this single pass. */
 async function loadPageMetas(
-  cwd: string,
+  wikiDir: string,
 ): Promise<(ReviewQueueMeta & { generatedSha: string | null })[]> {
   const out: (ReviewQueueMeta & { generatedSha: string | null })[] = [];
-  for (const slug of await listSlugs(cwd)) {
+  for (const slug of await listSlugs(wikiDir)) {
     try {
-      const raw = await readPage(slug, cwd);
+      const raw = await readPage(slug, wikiDir);
       const page = raw ? splitPage(raw.source) : null;
       if (!page) continue;
       out.push({
@@ -62,9 +62,12 @@ async function loadPageMetas(
   return out;
 }
 
-export async function loadCatchup(cwd: string): Promise<LoadedCatchup> {
+export async function loadCatchup(
+  cwd: string,
+  wikiDir: string,
+): Promise<LoadedCatchup> {
   const project = await getCurrentProject();
-  const metas = await loadPageMetas(cwd);
+  const metas = await loadPageMetas(wikiDir);
 
   let sinceSha: string | null = project?.lastReviewedSha ?? null;
   let baselineSource: BaselineSource = sinceSha ? "marker" : "none";
@@ -76,7 +79,7 @@ export async function loadCatchup(cwd: string): Promise<LoadedCatchup> {
     }
   }
 
-  const report = await computeCatchup(cwd, sinceSha);
+  const report = await computeCatchup(cwd, wikiDir, sinceSha);
   return {
     ...report,
     baselineSource,
@@ -93,9 +96,9 @@ export async function loadCatchup(cwd: string): Promise<LoadedCatchup> {
  * The review queue alone (ADR-0021) — the cheap, git-free path the sidebar
  * badge uses to show a pending count without computing the full git delta.
  */
-export async function loadReviewQueue(cwd: string): Promise<ReviewQueueItem[]> {
+export async function loadReviewQueue(wikiDir: string): Promise<ReviewQueueItem[]> {
   const project = await getCurrentProject();
-  const metas = await loadPageMetas(cwd);
+  const metas = await loadPageMetas(wikiDir);
   return buildReviewQueue(
     metas,
     project?.reviewedPageIds ?? [],
