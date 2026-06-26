@@ -25,16 +25,15 @@ export type PageSummary = {
   parent: string | null;
 };
 
-function wikiRoot(cwd: string = process.cwd()): string {
-  return join(cwd, WIKI_DIR);
-}
-
 /**
  * List slugs of every `.mdx` page in the wiki directory. Hidden files are
  * skipped. Returned slugs are filenames without the extension.
+ *
+ * `wikiDir` is the resolved wiki directory (ADR-0023) — `getWikiDir(cwd)`, not
+ * the source root. Same for the other readers below.
  */
-export async function listSlugs(cwd?: string): Promise<string[]> {
-  const root = wikiRoot(cwd);
+export async function listSlugs(wikiDir: string): Promise<string[]> {
+  const root = wikiDir;
   let entries: string[];
   try {
     entries = await readdir(root);
@@ -51,10 +50,10 @@ export async function listSlugs(cwd?: string): Promise<string[]> {
 /** Read a single page by slug. Returns null if the file does not exist. */
 export async function readPage(
   slug: string,
-  cwd?: string,
+  wikiDir: string,
 ): Promise<RawPage | null> {
   if (!isValidSlug(slug)) return null;
-  const root = wikiRoot(cwd);
+  const root = wikiDir;
   const path = join(root, `${slug}.mdx`);
   try {
     const source = await readFile(path, "utf8");
@@ -144,10 +143,10 @@ export function extractH2Headings(source: string): string[] {
  * should degrade gracefully if one page is malformed.
  */
 export async function listPagesWithFrontmatter(
-  cwd?: string,
+  wikiDir: string,
 ): Promise<PageSummary[]> {
-  const slugs = await listSlugs(cwd);
-  const root = wikiRoot(cwd);
+  const slugs = await listSlugs(wikiDir);
+  const root = wikiDir;
   const out: PageSummary[] = [];
   for (const slug of slugs) {
     try {

@@ -9,7 +9,7 @@
  */
 
 import { collectAgentOutput, detectAgents, invokeAgent } from "@/lib/agents";
-import { getTargetCwd } from "@/lib/wiki/target";
+import { getTargetCwd, getWikiDir } from "@/lib/wiki/target";
 import { readPage } from "@/lib/wiki/read";
 import { splitPage } from "@/lib/drift/frontmatter";
 import {
@@ -45,8 +45,9 @@ export async function POST(req: Request) {
   if (!slug) return Response.json({ error: "Missing slug" }, { status: 400 });
 
   const cwd = body.cwd ?? (await getTargetCwd());
+  const wikiDir = await getWikiDir(cwd);
 
-  const raw = await readPage(slug, cwd);
+  const raw = await readPage(slug, wikiDir);
   if (!raw) return Response.json({ error: `No page "${slug}"` }, { status: 404 });
   const page = splitPage(raw.source);
   if (!page) {
@@ -109,7 +110,7 @@ export async function POST(req: Request) {
   const parentId = page.frontmatter.id ?? null;
   const created: { title: string; status: string; slug?: string; url?: string }[] = [];
   for (const p of proposed.pages) {
-    const outcome = await expandConcept({ cwd, concept: p.title, parentId, agent });
+    const outcome = await expandConcept({ cwd, wikiDir, concept: p.title, parentId, agent });
     created.push({
       title: p.title,
       status: outcome.status,

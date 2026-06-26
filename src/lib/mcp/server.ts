@@ -18,7 +18,9 @@
  * transport for the published bin.
  */
 
+import { join } from "node:path";
 import { z, type ZodRawShape } from "zod";
+import { WIKI_DIR } from "@/lib/wiki/read";
 import {
   McpServer,
   ResourceTemplate,
@@ -283,6 +285,8 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
           const onEvent = makeProgressForwarder(extra);
           const outcome = await expandConcept({
             cwd,
+            // MCP keeps the in-repo wiki contract (ADR-0020/0023).
+            wikiDir: join(cwd, WIKI_DIR),
             concept,
             parentId: parentId ?? null,
             agent,

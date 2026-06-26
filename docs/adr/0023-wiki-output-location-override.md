@@ -1,0 +1,72 @@
+# Wiki output location is an optional per-project override stored in the registry
+
+> **Builds on [ADR-0009](0009-multi-project-switcher.md) and [ADR-0004](0004-pages-stored-as-mdx.md).** Until now a project's `path` did double duty: it was both the source root *and* — via `join(path, ".codewiki")` — the wiki's output location. This ADR breaks that coupling so an external repo can be documented without writing a `.codewiki/` folder into it. The output location is a new optional field on `Project` in the same `~/.codewiki/config.json` registry; it is machine-local, per-user, and never travels with the source repo.
+
+## Decision
+
+Add one optional field to `Project`:
+
+```ts
+type Project = {
+  path: string;          // source root — unchanged. git, file-tracing, catch-up all read this.
+  outputPath?: string;   // NEW: absolute dir the wiki is written into. Absent → join(path, WIKI_DIR).
+  // ...existing fields
+};
+```
+
+Resolution is a single rule applied everywhere the wiki dir is needed:
+
+```ts
+const wikiDir = project.outputPath ?? join(project.path, WIKI_DIR);
+```
+
+`outputPath` is the **literal wiki directory** — `.mdx`, `index.json`, `.survey.md`, `.clusters.json`, and `.locks/` are written directly into it. We do **not** append a `.codewiki/` subfolder underneath a redirect; the dotted hidden name was only ever meaningful as an *in-repo* folder. `WIKI_DIR` (`".codewiki"`) survives only as the suffix used in the absent-field fallback, so every existing project — including CodeWiki documenting itself, whose `.codewiki/` is committed on purpose — keeps writing in-repo with no migration.
+
+## Read side: split "source root" from "wiki dir" at the boundary
+
+Today ~30 entry points resolve a `cwd` via `getTargetCwd()` and ~10 lib files derive the wiki dir as `join(cwd, WIKI_DIR)`. `cwd` is used for **both** roles — reading source (git diff in `catchup/compute`, file reads in `api/source`) and locating the wiki.
+
+We decouple by threading an explicit `wikiDir`, resolved **once at each boundary**, rather than burying a registry lookup inside leaf functions:
+
+- `getTargetCwd()` keeps its meaning: the **source root**.
+- New `getWikiDir(sourceCwd)` in `lib/wiki/target.ts` looks up the project whose `path === sourceCwd` and returns `outputPath ?? join(sourceCwd, WIKI_DIR)`. It is called only at the ~30 entry points, paired with `getTargetCwd()`.
+- The ~10 lib functions take an explicit `wikiDir` argument instead of computing `join(cwd, WIKI_DIR)`. Functions that also read source take both `cwd` and `wikiDir`; wiki-only functions take just `wikiDir`.
+
+We chose this over the lower-churn alternative of swapping each inline `join(cwd, WIKI_DIR)` for `await getWikiDir(cwd)` in place. That alternative keeps signatures stable but (a) turns a pure path-join into a registry read buried in leaf code, sometimes inside per-page loops, and (b) makes every lib file secretly depend on the registry, which breaks the existing per-file tests that build a `join(cwd, WIKI_DIR)` fixture with no registry behind it. The explicit-param refactor is wider but mechanical and compiler-guided, keeps the lib pure and testable (tests pass `join(cwd, WIKI_DIR)` as `wikiDir` and barely change), and resolves the registry once per request instead of per loop iteration. The source/wiki split becomes self-documenting in every signature.
+
+## Setting and changing the location
+
+The field is set through two distinct UI controls, both surfaced where projects are managed (the project switcher / its add dialog), both ultimately writing the same registry field:
+
+- **Add-dialog field.** The "Add project…" form gains a second, **optional, blank** "Wiki output location" input. Blank means "use the in-repo default" — redirecting is always a *deliberate* act, never a prefilled default. Threaded through `POST /api/projects` into `addProject({ path, name, outputPath })`.
+- **Edit path.** Changes `outputPath` in the registry **without moving any files** — "I already moved the wiki myself, or I'll regenerate; update your records." If the new dir is empty the reader shows a "no wiki generated here yet" state; that is the accepted consequence of a records-only repoint.
+- **Migrate now.** A **separate, explicit** action that *moves files*. It is **self-contained**: source = the project's current effective wiki dir (`outputPath ?? join(path, WIKI_DIR)`), destination = a chosen path; it **moves the directory contents, then writes the new `outputPath`** as one operation. Because it carries its own source, it never depends on what Edit last wrote, so the two controls can be used in any order without stranding data. Move semantics: atomic `rename`, falling back to recursive copy + remove on `EXDEV` (cross-device). Migrate also handles **clear-to-default** — pointing back in-repo is just a migration whose destination is `join(path, WIKI_DIR)`. Migrate is disabled when the current effective dir is empty or missing (nothing to move).
+
+Why split Edit from Migrate instead of moving files automatically when the path changes: an auto-move on every path edit is surprising and risky, and a naive registry-only edit would overwrite the old path before any move could read it. The split makes each control map to one real situation — "update your records" vs. "move it for me" — and keeps the file move an explicit, guarded click.
+
+`getTargetCwd()`'s source-root meaning is untouched by all of this; catch-up baseline, `reviewedPageIds`, and consolidation markers live on `Project` in the registry (ADR-0012/0015/0021), not under `.codewiki/`, so a move never touches them.
+
+## Validation and collision rules
+
+Enforced in the registry layer (`addProject` / `setOutputPath` / Migrate) so the API, UI, and any future `npx codewiki` shim inherit them — not in the UI, where they would be bypassable:
+
+- **Absolute required.** A relative `outputPath` would resolve against the server's cwd unpredictably. Reject it.
+- **Pre-existence not required.** Unlike `path`, the destination usually does not exist yet — that is the point of a redirect. Create it on Migrate / first write (`write.ts` already `mkdir`s recursively).
+- **Cross-project uniqueness (hard error).** Refuse an `outputPath` that equals any *other* project's effective wiki dir; two projects writing the same directory would interleave `index.json`/`.mdx` and silently corrupt both. The comparison is case-insensitive on case-insensitive filesystems (Windows, default macOS APFS/HFS+) — `…/Wiki` and `…/wiki` are the same directory there, so a raw case-sensitive `===` would miss a real collision. The same comparison gates the migrate no-op check.
+- **Non-empty destination — split by operation.** Migrate refuses a non-empty destination (never clobber an existing wiki) and refuses while a `.locks/` generation lock is held (never move mid-write). Edit allows a non-empty destination, because "I already moved the files there" is exactly its use case.
+- **Inside a source repo — allow, soft-warn.** Pointing at `someRepo/docs/wiki` is legitimate for your own repo but defeats "keep external repos clean." Warn in the UI; do not block. The user owns the call.
+
+## Costs accepted
+
+- **Wider signature churn.** Every wiki-touching lib function gains a `wikiDir` parameter. Mechanical and compiler-checked, but it is a broad diff across ~10 lib files and ~30 call sites.
+- **A second path concept.** Contributors must now keep "source root" and "wiki dir" distinct; conflating them silently writes the wiki to the wrong place. Mitigated by the explicit parameter names and the single `getWikiDir` resolver.
+- **Two-step migration can briefly show an empty wiki.** Edit-then-not-yet-Migrate, or Edit-to-an-empty-dir, leaves the reader pointing at a dir with no pages. Surfaced as an explicit empty state rather than an error.
+- **Registry grows another optional field.** Older registries load unchanged (field absent → in-repo default), consistent with how `lastReviewedSha` etc. were added in 0012/0021.
+
+## Considered and rejected
+
+- **Committed in-repo config (`codewiki.config.json`) that travels with the repo.** This is the team-shared-redirect use case. Rejected for now: the driving need is keeping *external* repos clean for a single user, which is inherently machine-local and belongs in the registry; a committed config implies a new precedence story and a file we write into the very repo we are trying to keep clean.
+- **Global "wiki home" base dir** (`~/.codewiki/wikis/<basename>/`, auto-named per repo). Rejected as stored state: it adds a second setting and a name-collision problem (two repos named `api`). At most it is an add-dialog *prefill* convenience later; the stored primitive stays a single per-project `outputPath`.
+- **Redirect still nests `.codewiki/` under the chosen dir.** Rejected: once the wiki lives in a personal location it is not hidden-in-a-repo, so the dotted subfolder is pure friction. `outputPath` is the literal wiki dir.
+- **Auto-move files whenever the path changes.** Rejected: surprising, and a naive registry-only edit overwrites the source path before the move can read it. Migration is an explicit, self-contained, guarded action instead.
+- **Inline `await getWikiDir(cwd)` at each `join` site (low-churn read side).** Rejected: hides an async registry dependency inside leaf functions, adds reads inside per-page loops, and breaks the existing pure-function tests.

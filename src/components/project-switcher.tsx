@@ -7,9 +7,25 @@ import {
   Check,
   FolderPlus,
   Folder,
+  FolderInput,
   Trash2,
 } from "lucide-react";
 import type { Project, Registry } from "@/lib/projects/registry";
+
+/**
+ * The GET /api/projects response enriches each project (ADR-0023) with its
+ * resolved wiki dir and whether that dir has content (drives the Migrate
+ * button's enabled state). The `initial` prop is the bare registry; enriched
+ * fields populate on the first refresh.
+ */
+type EnrichedProject = Project & {
+  effectiveWikiDir?: string;
+  wikiHasContent?: boolean;
+};
+type EnrichedRegistry = {
+  projects: EnrichedProject[];
+  currentPath: string | null;
+};
 
 type Props = {
   initial: Registry;
@@ -17,11 +33,16 @@ type Props = {
 
 export function ProjectSwitcher({ initial }: Props) {
   const router = useRouter();
-  const [registry, setRegistry] = useState<Registry>(initial);
+  const [registry, setRegistry] = useState<EnrichedRegistry>(initial);
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [newPath, setNewPath] = useState("");
+  const [newOutput, setNewOutput] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // Which project's output editor is expanded, and its draft path.
+  const [managingPath, setManagingPath] = useState<string | null>(null);
+  const [outputDraft, setOutputDraft] = useState("");
+  const [outputError, setOutputError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -30,12 +51,18 @@ export function ProjectSwitcher({ initial }: Props) {
     registry.projects[0] ??
     null;
 
+  const refresh = async () => {
+    const res = await fetch("/api/projects", { cache: "no-store" });
+    if (res.ok) setRegistry((await res.json()) as EnrichedRegistry);
+  };
+
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
       if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
         setOpen(false);
         setAdding(false);
+        setManagingPath(null);
         setError(null);
       }
     };
@@ -43,9 +70,12 @@ export function ProjectSwitcher({ initial }: Props) {
     return () => document.removeEventListener("mousedown", onDown);
   }, [open]);
 
-  const refresh = async () => {
-    const res = await fetch("/api/projects", { cache: "no-store" });
-    if (res.ok) setRegistry((await res.json()) as Registry);
+  // Toggle the panel; on open, pull the enriched registry
+  // (effectiveWikiDir / wikiHasContent) so Migrate's enabled state is current.
+  const toggleOpen = () => {
+    const next = !open;
+    setOpen(next);
+    if (next) void refresh();
   };
 
   const switchTo = async (path: string) => {
@@ -80,7 +110,7 @@ export function ProjectSwitcher({ initial }: Props) {
     const add = await fetch("/api/projects", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ path }),
+      body: JSON.stringify({ path, outputPath: newOutput.trim() || undefined }),
     });
     if (!add.ok) {
       setError(await add.text());
@@ -88,6 +118,7 @@ export function ProjectSwitcher({ initial }: Props) {
     }
     const project = (await add.json()) as Project;
     setNewPath("");
+    setNewOutput("");
     setAdding(false);
     await switchTo(project.path);
   };
@@ -114,10 +145,37 @@ export function ProjectSwitcher({ initial }: Props) {
     });
   };
 
+  const openOutputEditor = (p: EnrichedProject) => {
+    setManagingPath(p.path);
+    setOutputDraft(p.outputPath ?? "");
+    setOutputError(null);
+  };
+
+  // op:"edit" repoints the registry only; op:"migrate" moves the wiki first.
+  const saveOutput = async (path: string, op: "edit" | "migrate") => {
+    setOutputError(null);
+    const res = await fetch("/api/projects", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        path,
+        op,
+        outputPath: outputDraft.trim() || null,
+      }),
+    });
+    if (!res.ok) {
+      setOutputError(await res.text());
+      return;
+    }
+    setManagingPath(null);
+    await refresh();
+    startTransition(() => router.refresh());
+  };
+
   return (
     <div className="relative" ref={panelRef}>
       <button
-        onClick={() => setOpen((v) => !v)}
+        onClick={toggleOpen}
         className="flex items-center gap-2 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs font-medium hover:bg-muted disabled:opacity-50"
         disabled={isPending}
       >
@@ -137,39 +195,109 @@ export function ProjectSwitcher({ initial }: Props) {
             <ul className="space-y-0.5">
               {registry.projects.map((p) => {
                 const isCurrent = p.path === registry.currentPath;
+                const isManaging = managingPath === p.path;
                 return (
                   <li
                     key={p.path}
-                    className="group flex items-center gap-1 focus-within:bg-muted/30 rounded-md"
+                    className="group rounded-md focus-within:bg-muted/30"
                   >
-                    <button
-                      onClick={() => switchTo(p.path)}
-                      className={`flex flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted/60 ${
-                        isCurrent ? "bg-muted/40" : ""
-                      }`}
-                    >
-                      <span className="flex size-3.5 items-center justify-center">
-                        {isCurrent ? (
-                          <Check className="size-3.5 text-primary" />
-                        ) : null}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-xs font-medium">
-                          {p.name}
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => switchTo(p.path)}
+                        className={`flex flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted/60 ${
+                          isCurrent ? "bg-muted/40" : ""
+                        }`}
+                      >
+                        <span className="flex size-3.5 items-center justify-center">
+                          {isCurrent ? (
+                            <Check className="size-3.5 text-primary" />
+                          ) : null}
                         </span>
-                        <span className="block truncate font-mono text-[10px] text-muted-foreground">
-                          {p.path}
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-xs font-medium">
+                            {p.name}
+                          </span>
+                          <span className="block truncate font-mono text-[10px] text-muted-foreground">
+                            {p.path}
+                          </span>
+                          {p.outputPath && (
+                            <span className="block truncate font-mono text-[10px] text-primary/70">
+                              → {p.outputPath}
+                            </span>
+                          )}
                         </span>
-                      </span>
-                    </button>
-                    <button
-                      onClick={() => remove(p.path)}
-                      title={`Remove ${p.name} from the project list`}
-                      className="rounded p-1 opacity-0 transition-opacity hover:bg-destructive/10 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100"
-                      aria-label={`Remove ${p.name}`}
-                    >
-                      <Trash2 className="size-3 text-destructive" />
-                    </button>
+                      </button>
+                      <button
+                        onClick={() =>
+                          isManaging ? setManagingPath(null) : openOutputEditor(p)
+                        }
+                        title="Wiki output location"
+                        className="rounded p-1 opacity-0 transition-opacity hover:bg-muted focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100"
+                        aria-label={`Edit wiki output location for ${p.name}`}
+                      >
+                        <FolderInput className="size-3 text-muted-foreground" />
+                      </button>
+                      <button
+                        onClick={() => remove(p.path)}
+                        title={`Remove ${p.name} from the project list`}
+                        className="rounded p-1 opacity-0 transition-opacity hover:bg-destructive/10 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100"
+                        aria-label={`Remove ${p.name}`}
+                      >
+                        <Trash2 className="size-3 text-destructive" />
+                      </button>
+                    </div>
+
+                    {isManaging && (
+                      <div className="space-y-2 px-2 pb-2 pt-1">
+                        <p className="text-[10px] text-muted-foreground">
+                          Where this wiki is written. Blank = in-repo{" "}
+                          <code className="font-mono">.codewiki/</code>. Edit
+                          repoints only; Migrate moves the existing wiki.
+                        </p>
+                        <input
+                          autoFocus
+                          value={outputDraft}
+                          onChange={(e) => setOutputDraft(e.target.value)}
+                          placeholder="/absolute/path/to/wiki (blank = in-repo)"
+                          className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs outline-none focus:ring-2 focus:ring-ring/40"
+                        />
+                        {outputError && (
+                          <p className="text-[11px] text-destructive">
+                            {outputError}
+                          </p>
+                        )}
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            onClick={() => saveOutput(p.path, "edit")}
+                            className="rounded-md border border-border px-2 py-1 text-xs hover:bg-muted"
+                            title="Update the registry only — does not move files"
+                          >
+                            Save (no move)
+                          </button>
+                          <button
+                            onClick={() => saveOutput(p.path, "migrate")}
+                            disabled={!p.wikiHasContent}
+                            className="rounded-md bg-primary px-2 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-40"
+                            title={
+                              p.wikiHasContent
+                                ? "Move the existing wiki to this location"
+                                : "Nothing to migrate — the wiki directory is empty"
+                            }
+                          >
+                            Migrate now
+                          </button>
+                          <button
+                            onClick={() => {
+                              setManagingPath(null);
+                              setOutputError(null);
+                            }}
+                            className="rounded-md px-2 py-1 text-xs text-muted-foreground hover:text-foreground"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </li>
                 );
               })}
@@ -195,6 +323,22 @@ export function ProjectSwitcher({ initial }: Props) {
                     if (e.key === "Escape") {
                       setAdding(false);
                       setNewPath("");
+                      setNewOutput("");
+                      setError(null);
+                    }
+                  }}
+                />
+                <input
+                  value={newOutput}
+                  onChange={(e) => setNewOutput(e.target.value)}
+                  placeholder="Wiki output location (optional, blank = in-repo)"
+                  className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs outline-none focus:ring-2 focus:ring-ring/40"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") addAndSwitch();
+                    if (e.key === "Escape") {
+                      setAdding(false);
+                      setNewPath("");
+                      setNewOutput("");
                       setError(null);
                     }
                   }}
@@ -213,6 +357,7 @@ export function ProjectSwitcher({ initial }: Props) {
                     onClick={() => {
                       setAdding(false);
                       setNewPath("");
+                      setNewOutput("");
                       setError(null);
                     }}
                     className="rounded-md px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground"

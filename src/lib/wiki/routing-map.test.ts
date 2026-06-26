@@ -13,6 +13,7 @@ import {
   type PageInput,
 } from "./routing-map";
 import { splitPage } from "@/lib/drift/frontmatter";
+import { WIKI_DIR } from "./read";
 
 describe("page ids", () => {
   it("mints sortable, well-formed, unique ids", () => {
@@ -190,7 +191,7 @@ describe("ensurePageIds + writeRoutingMap (on disk)", () => {
   });
 
   it("stamps ids + default provenance, idempotently", async () => {
-    const first = await ensurePageIds(dir);
+    const first = await ensurePageIds(join(dir, WIKI_DIR));
     expect(first).toHaveLength(2);
 
     const raw = await readFile(join(dir, ".codewiki", "wiki-layer.mdx"), "utf8");
@@ -199,13 +200,13 @@ describe("ensurePageIds + writeRoutingMap (on disk)", () => {
     expect(split.frontmatter.provenance).toBe("outline");
 
     // Running again stamps nothing — ids are immutable.
-    expect(await ensurePageIds(dir)).toHaveLength(0);
+    expect(await ensurePageIds(join(dir, WIKI_DIR))).toHaveLength(0);
   });
 
   it("builds + loads a routing map keyed by the stamped ids", async () => {
-    await ensurePageIds(dir);
-    const written = await writeRoutingMap(dir);
-    const loaded = await loadRoutingMap(dir);
+    await ensurePageIds(join(dir, WIKI_DIR));
+    const written = await writeRoutingMap(join(dir, WIKI_DIR));
+    const loaded = await loadRoutingMap(join(dir, WIKI_DIR));
 
     expect(loaded).toEqual(written);
     expect(loaded!.pages.map((p) => p.slug)).toEqual(["drift-module", "wiki-layer"]);
@@ -215,7 +216,7 @@ describe("ensurePageIds + writeRoutingMap (on disk)", () => {
   });
 
   it("returns null when no map has been written yet", async () => {
-    expect(await loadRoutingMap(dir)).toBeNull();
+    expect(await loadRoutingMap(join(dir, WIKI_DIR))).toBeNull();
   });
 });
 

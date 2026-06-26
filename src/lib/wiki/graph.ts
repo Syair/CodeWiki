@@ -77,7 +77,7 @@ export function extractCrossLinkTargets(body: string): string[] {
  * degrade. Self-links don't count toward inbound — a page can't rescue
  * itself from orphanhood.
  */
-export async function checkPageGraph(cwd: string): Promise<GraphHealth> {
+export async function checkPageGraph(wikiDir: string): Promise<GraphHealth> {
   type Loaded = {
     slug: string;
     title: string;
@@ -85,9 +85,9 @@ export async function checkPageGraph(cwd: string): Promise<GraphHealth> {
     targets: string[];
   };
   const loaded: Loaded[] = [];
-  for (const slug of await listSlugs(cwd)) {
+  for (const slug of await listSlugs(wikiDir)) {
     try {
-      const raw = await readPage(slug, cwd);
+      const raw = await readPage(slug, wikiDir);
       const page = raw ? splitPage(raw.source) : null;
       if (!page) continue;
       loaded.push({

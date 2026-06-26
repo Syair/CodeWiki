@@ -36,13 +36,13 @@ export type RelatedPageView = RelatedPage & {
  * scoring overlap. Results are already ranked by the blended score.
  */
 export async function relatedPagesForReader(
-  cwd: string,
+  wikiDir: string,
   pageId: string,
   opts: RelevanceOpts = {},
 ): Promise<RelatedPageView[]> {
-  const map = (await loadRoutingMap(cwd)) ?? (await writeRoutingMap(cwd));
+  const map = (await loadRoutingMap(wikiDir)) ?? (await writeRoutingMap(wikiDir));
 
-  const edges = await crossLinkEdges(cwd, map);
+  const edges = await crossLinkEdges(wikiDir, map);
   const linkedPairs = new Set(edges.map((e) => pairKey(e.source, e.target)));
 
   const related = relatedPages(map, pageId, { ...opts, linkedPairs });

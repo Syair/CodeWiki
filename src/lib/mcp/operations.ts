@@ -89,7 +89,10 @@ export async function findRelatedOp(
   cwd: string,
   query: string,
 ): Promise<RelatedHit[]> {
-  const map = (await loadRoutingMap(cwd)) ?? (await writeRoutingMap(cwd));
+  // MCP keeps the in-repo wiki contract (ADR-0020/0023): registry redirects
+  // are a GUI concern, so the agent endpoint always reads `<cwd>/.codewiki`.
+  const wikiDir = join(cwd, WIKI_DIR);
+  const map = (await loadRoutingMap(wikiDir)) ?? (await writeRoutingMap(wikiDir));
   return findRelated(map, query, { limit: 8 }).map(({ entry, score }) => ({
     id: entry.id,
     slug: entry.slug,
@@ -116,15 +119,16 @@ export async function getPageOp(
   cwd: string,
   ref: string,
 ): Promise<PageView | null> {
+  const wikiDir = join(cwd, WIKI_DIR);
   let slug = ref;
-  let raw = await readPage(slug, cwd);
+  let raw = await readPage(slug, wikiDir);
   if (!raw) {
     // Not a slug — try resolving it as a page id via the map.
-    const map = await loadRoutingMap(cwd);
+    const map = await loadRoutingMap(wikiDir);
     const byId = map?.pages.find((p) => p.id === ref);
     if (byId) {
       slug = byId.slug;
-      raw = await readPage(slug, cwd);
+      raw = await readPage(slug, wikiDir);
     }
   }
   if (!raw) return null;
@@ -143,10 +147,11 @@ export async function getPageOp(
 
 /** The whole routing map (the offline navigation contract). */
 export async function getRoutingMapOp(cwd: string): Promise<RoutingMap> {
-  return (await loadRoutingMap(cwd)) ?? (await writeRoutingMap(cwd));
+  const wikiDir = join(cwd, WIKI_DIR);
+  return (await loadRoutingMap(wikiDir)) ?? (await writeRoutingMap(wikiDir));
 }
 
 /** Page slugs, for resource listing under `codewiki://page/{slug}`. */
 export async function listPageSlugs(cwd: string): Promise<string[]> {
-  return listSlugs(cwd);
+  return listSlugs(join(cwd, WIKI_DIR));
 }

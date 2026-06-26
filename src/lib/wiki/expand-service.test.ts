@@ -37,7 +37,7 @@ describe("expandConcept", () => {
   it("returns exists on a dedup hit without generating or locking", async () => {
     await page(cwd, "retry-logic", "Retry logic");
     const generate = vi.fn();
-    const out = await expandConcept({ cwd, concept: "retry logic", agent: FAKE_AGENT, generate });
+    const out = await expandConcept({ cwd, wikiDir: join(cwd, WIKI_DIR), concept: "retry logic", agent: FAKE_AGENT, generate });
     expect(out.status).toBe("exists");
     if (out.status === "exists") expect(out.page.slug).toBe("retry-logic");
     expect(generate).not.toHaveBeenCalled();
@@ -53,7 +53,7 @@ describe("expandConcept", () => {
         attempts: 1,
       }),
     );
-    const out = await expandConcept({ cwd, concept: "brand new topic", agent: FAKE_AGENT, generate });
+    const out = await expandConcept({ cwd, wikiDir: join(cwd, WIKI_DIR), concept: "brand new topic", agent: FAKE_AGENT, generate });
     expect(out.status).toBe("created");
     if (out.status === "created") expect(out.page.url).toBe("/wiki/new-page");
     expect(generate).toHaveBeenCalledOnce();
@@ -68,15 +68,16 @@ describe("expandConcept", () => {
         attempts: 2,
       }),
     );
-    const out = await expandConcept({ cwd, concept: "unique thing", agent: FAKE_AGENT, generate });
+    const out = await expandConcept({ cwd, wikiDir: join(cwd, WIKI_DIR), concept: "unique thing", agent: FAKE_AGENT, generate });
     expect(out).toMatchObject({ status: "generation-failed", phase: "validation", errors: ["bad MDX"] });
   });
 
   it("returns busy when the global lock is already held", async () => {
-    await tryAcquireExpandLock(cwd);
+    await tryAcquireExpandLock(join(cwd, WIKI_DIR));
     const generate = vi.fn();
     const out = await expandConcept({
       cwd,
+      wikiDir: join(cwd, WIKI_DIR),
       concept: "something uncovered",
       agent: FAKE_AGENT,
       generate,
@@ -84,15 +85,16 @@ describe("expandConcept", () => {
     });
     expect(out.status).toBe("busy");
     expect(generate).not.toHaveBeenCalled();
-    await releaseExpandLock(cwd);
+    await releaseExpandLock(join(cwd, WIKI_DIR));
   });
 
   it("returns rate-limited (without generating) when the budget is spent", async () => {
     // Pre-spend the single slot, then expand with the same cap.
-    await chargeGenerationBudget(cwd, { limit: 1, windowMs: 10_000, now: 5000 });
+    await chargeGenerationBudget(join(cwd, WIKI_DIR), { limit: 1, windowMs: 10_000, now: 5000 });
     const generate = vi.fn();
     const out = await expandConcept({
       cwd,
+      wikiDir: join(cwd, WIKI_DIR),
       concept: "yet another topic",
       agent: FAKE_AGENT,
       generate,

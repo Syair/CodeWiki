@@ -61,6 +61,8 @@ function envInt(name: string, dflt: number): number {
 
 export type ExpandConceptOptions = {
   cwd: string;
+  /** Wiki output dir (ADR-0023): lock, budget, routing map, and page writes. */
+  wikiDir: string;
   concept: string;
   /** Forest parent's page id — the page the caller was reading when it hit a gap. */
   parentId?: string | null;
@@ -78,32 +80,32 @@ export type ExpandConceptOptions = {
   generate?: (opts: GenerateOptions) => Promise<GenerateResult>;
 };
 
-async function loadOrBuild(cwd: string) {
-  return (await loadRoutingMap(cwd)) ?? (await writeRoutingMap(cwd));
+async function loadOrBuild(wikiDir: string) {
+  return (await loadRoutingMap(wikiDir)) ?? (await writeRoutingMap(wikiDir));
 }
 
 export async function expandConcept(
   opts: ExpandConceptOptions,
 ): Promise<ExpandOutcome> {
-  const { cwd, concept, agent } = opts;
+  const { cwd, wikiDir, concept, agent } = opts;
 
   // 1. Dedup-at-source — no lock; the overwhelmingly common path.
-  const hit = findCoverage(await loadOrBuild(cwd), concept);
+  const hit = findCoverage(await loadOrBuild(wikiDir), concept);
   if (hit) return { status: "exists", score: hit.score, page: pageRef(hit.entry) };
 
   // 2. Serialize the generate critical section across processes.
   const result = await withExpandLock<ExpandOutcome>(
-    cwd,
+    wikiDir,
     async () => {
       // 3. Re-check dedup: a racing expand may have created it while we waited.
-      const reHit = findCoverage(await loadOrBuild(cwd), concept);
+      const reHit = findCoverage(await loadOrBuild(wikiDir), concept);
       if (reHit) {
         return { status: "exists", score: reHit.score, page: pageRef(reHit.entry) };
       }
 
       // 4. Charge the shared budget (generations only). Safe to mutate here —
       //    we hold the lock, so the read-modify-write is serialized.
-      const budget = await chargeGenerationBudget(cwd, {
+      const budget = await chargeGenerationBudget(wikiDir, {
         limit: opts.limit ?? envInt("CODEWIKI_EXPAND_CAP", 10),
         windowMs: opts.windowMs ?? envInt("CODEWIKI_EXPAND_WINDOW_MS", 10 * 60_000),
         now: opts.now,
@@ -122,6 +124,7 @@ export async function expandConcept(
         agent,
         topic: concept,
         cwd,
+        wikiDir,
         parent: opts.parentId ?? null,
         provenance: "agent-expand",
         onEvent: opts.onEvent,
@@ -130,7 +133,7 @@ export async function expandConcept(
         return { status: "generation-failed", phase: gen.phase, errors: gen.errors };
       }
 
-      const after = await loadRoutingMap(cwd);
+      const after = await loadRoutingMap(wikiDir);
       const entry = after?.pages.find((p) => p.slug === gen.slug);
       return {
         status: "created",

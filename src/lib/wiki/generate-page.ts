@@ -72,7 +72,10 @@ export type GenerateOptions = {
   agent: AgentStatus;
   topic: string;
   type?: PageType | null;
+  /** Source root: where the agent runs and references are resolved/hashed. */
   cwd: string;
+  /** Wiki output dir (ADR-0023): where the page + routing map are written. */
+  wikiDir: string;
   /** If set, regen-in-place: skip resolveSlug, overwrite the existing page. */
   overwriteSlug?: string;
   /** How this page was created (ADR-0014). Defaults to "outline". */
@@ -104,7 +107,7 @@ async function getHeadSha(cwd: string): Promise<string> {
 }
 
 export async function generatePage(opts: GenerateOptions): Promise<GenerateResult> {
-  const { agent, topic, cwd, abortSignal, onEvent } = opts;
+  const { agent, topic, cwd, wikiDir, abortSignal, onEvent } = opts;
   const emit = (e: GenEvent) => onEvent?.(e);
 
   if (opts.overwriteSlug && !isValidSlug(opts.overwriteSlug)) {
@@ -264,7 +267,7 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
   let existingParent: string | null = null;
   let existingProvenance: Provenance | null = null;
   if (opts.overwriteSlug) {
-    const existing = await readPage(opts.overwriteSlug, cwd);
+    const existing = await readPage(opts.overwriteSlug, wikiDir);
     const fm = existing ? splitPage(existing.source)?.frontmatter : undefined;
     pageId = fm?.id;
     existingParent = fm?.parent ?? null;
@@ -280,23 +283,23 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
   // Bind this page's cross-links to their targets' ids (ADR-0013) so they
   // survive a later rename or merge. Targets not yet in the map stay
   // title-only and get bound on a future regen.
-  const existingMap = await loadRoutingMap(cwd);
+  const existingMap = await loadRoutingMap(wikiDir);
   if (existingMap) source = bindCrossLinkIds(source, existingMap);
 
   const title = valid.frontmatterTitle ?? topic;
 
   let result: { slug: string; path: string };
   if (opts.overwriteSlug) {
-    result = await writePage(opts.overwriteSlug, source, { cwd, overwrite: true });
+    result = await writePage(opts.overwriteSlug, source, { wikiDir, overwrite: true });
   } else {
     // resolveSlug → writePage is check-then-act: a concurrent generation
     // (batch runner runs 3 at once) can claim the slug between the two.
     // writePage's claim is atomic, so on collision just re-resolve and retry.
     result = await (async () => {
       for (let i = 0; ; i++) {
-        const slug = await resolveSlug(title, cwd);
+        const slug = await resolveSlug(title, wikiDir);
         try {
-          return await writePage(slug, source, { cwd, overwrite: false });
+          return await writePage(slug, source, { wikiDir, overwrite: false });
         } catch (err) {
           if (!(err instanceof PageExistsError) || i >= 4) throw err;
         }
@@ -307,7 +310,7 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
   // Refresh the derived routing map (ADR-0013). Best-effort: the page is
   // already on disk, so a failed rebuild self-heals on the next structural
   // change rather than failing an otherwise-successful generation.
-  await writeRoutingMap(cwd).catch(() => {});
+  await writeRoutingMap(wikiDir).catch(() => {});
 
   emit({
     kind: "done",

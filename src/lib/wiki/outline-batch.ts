@@ -31,11 +31,12 @@ type RunOnePageOptions = {
   page: BatchPageState;
   agent: AgentStatus;
   cwd: string;
+  wikiDir: string;
   abortSignal: AbortSignal;
 };
 
 async function runOnePage(opts: RunOnePageOptions): Promise<void> {
-  const { projectPath, page, agent, cwd, abortSignal } = opts;
+  const { projectPath, page, agent, cwd, wikiDir, abortSignal } = opts;
   patchBatchPage(projectPath, page.id, {
     status: "running",
     startedAt: new Date().toISOString(),
@@ -47,6 +48,7 @@ async function runOnePage(opts: RunOnePageOptions): Promise<void> {
       topic: page.topic,
       type: page.type,
       cwd,
+      wikiDir,
       abortSignal,
       onChild: (child) => registerChild(projectPath, child),
       onEvent: (event) => {
@@ -123,6 +125,7 @@ export type StartBatchOptions = {
   projectPath: string;
   agent: AgentStatus;
   cwd: string;
+  wikiDir: string;
 };
 
 /**
@@ -133,7 +136,7 @@ export type StartBatchOptions = {
 export async function runBatch(
   opts: StartBatchOptions,
 ): Promise<void> {
-  const { projectPath, agent, cwd } = opts;
+  const { projectPath, agent, cwd, wikiDir } = opts;
   const controller = getAbortController(projectPath);
   if (!controller) throw new Error("No abort controller for batch run");
   const signal = controller.signal;
@@ -157,6 +160,7 @@ export async function runBatch(
       page,
       agent,
       cwd,
+      wikiDir,
       abortSignal: signal,
     }).finally(() => {
       inFlight.delete(p);
@@ -214,8 +218,9 @@ export async function retryOnePage(opts: {
   pageId: string;
   agent: AgentStatus;
   cwd: string;
+  wikiDir: string;
 }): Promise<void> {
-  const { projectPath, pageId, agent, cwd } = opts;
+  const { projectPath, pageId, agent, cwd, wikiDir } = opts;
   const controller = getAbortController(projectPath);
   if (!controller) throw new Error("No abort controller for retry");
   const state = getState(projectPath);
@@ -237,6 +242,7 @@ export async function retryOnePage(opts: {
     page: { ...page, status: "running" },
     agent,
     cwd,
+    wikiDir,
     abortSignal: controller.signal,
   });
 }

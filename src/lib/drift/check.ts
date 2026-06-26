@@ -270,8 +270,11 @@ export type PageDriftDetail = {
  * its drift state. Drives the sidebar's per-page freshness dots. Pages whose
  * frontmatter can't be parsed report "unknown" rather than failing the lot.
  */
-export async function checkAllPages(cwd: string): Promise<PageDriftSummary[]> {
-  const detailed = await checkAllPagesDetailed(cwd);
+export async function checkAllPages(
+  cwd: string,
+  wikiDir: string,
+): Promise<PageDriftSummary[]> {
+  const detailed = await checkAllPagesDetailed(cwd, wikiDir);
   return detailed.map(({ slug, state }) => ({ slug, state }));
 }
 
@@ -282,15 +285,16 @@ export async function checkAllPages(cwd: string): Promise<PageDriftSummary[]> {
  */
 export async function checkAllPagesDetailed(
   cwd: string,
+  wikiDir: string,
 ): Promise<PageDriftDetail[]> {
   const { listSlugs, readPage } = await import("@/lib/wiki/read");
   const { splitPage } = await import("./frontmatter");
-  const slugs = await listSlugs(cwd);
+  const slugs = await listSlugs(wikiDir);
   const changedCache = new Map<string, Set<string> | null>();
   const out: PageDriftDetail[] = [];
   for (const slug of slugs) {
     try {
-      const raw = await readPage(slug, cwd);
+      const raw = await readPage(slug, wikiDir);
       const page = raw ? splitPage(raw.source) : null;
       if (!page) {
         out.push({

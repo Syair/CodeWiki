@@ -10,6 +10,7 @@ import { splitPage, joinPage } from "./frontmatter";
 import { contentHash } from "./hash";
 import { resolveSymbol } from "./treesitter";
 import type { Reference } from "@/lib/wiki/schema";
+import { WIKI_DIR } from "@/lib/wiki/read";
 
 const exec = promisify(execCb);
 
@@ -98,7 +99,7 @@ describe("proposeRepairsForPage", () => {
       { kind: "symbol", path: "login.ts", symbol: "login", ...hashes },
     ]);
 
-    const result = await proposeRepairsForPage("testpage", dir);
+    const result = await proposeRepairsForPage("testpage", dir, join(dir, WIKI_DIR));
     expect(result).not.toBeNull();
     expect(result!.repairs).toHaveLength(1);
     const [repair] = result!.repairs;
@@ -126,7 +127,7 @@ describe("proposeRepairsForPage", () => {
       { kind: "symbol", path: "login.ts", symbol: "login" },
     ]);
 
-    const result = await proposeRepairsForPage("testpage", dir);
+    const result = await proposeRepairsForPage("testpage", dir, join(dir, WIKI_DIR));
     const best = result!.repairs[0].candidates[0];
     expect(best.confidence).toBe("exact");
     expect(best.ref).toMatchObject({ kind: "symbol", path: "auth.ts" });
@@ -140,7 +141,7 @@ describe("proposeRepairsForPage", () => {
       { kind: "symbol", path: "login.ts", symbol: "login", ...hashes },
     ]);
 
-    const result = await proposeRepairsForPage("testpage", dir);
+    const result = await proposeRepairsForPage("testpage", dir, join(dir, WIKI_DIR));
     const best = result!.repairs[0].candidates[0];
     expect(best.confidence).toBe("exact");
     expect(best.ref).toMatchObject({ kind: "symbol", path: "session.ts" });
@@ -163,7 +164,7 @@ describe("proposeRepairsForPage", () => {
       { kind: "symbol", path: "login.ts", symbol: "login", ...hashes },
     ]);
 
-    const result = await proposeRepairsForPage("testpage", dir);
+    const result = await proposeRepairsForPage("testpage", dir, join(dir, WIKI_DIR));
     const best = result!.repairs[0].candidates[0];
     expect(best.confidence).toBe("signature");
     expect(best.ref).toMatchObject({ kind: "symbol", path: "auth.ts" });
@@ -183,7 +184,7 @@ describe("proposeRepairsForPage", () => {
     ]);
     await writeFile(join(dir, "login.ts"), cited + "\n", "utf8");
 
-    const result = await proposeRepairsForPage("testpage", dir);
+    const result = await proposeRepairsForPage("testpage", dir, join(dir, WIKI_DIR));
     const [repair] = result!.repairs;
     expect(repair.candidates.length).toBeGreaterThan(0);
     const best = repair.candidates[0];
@@ -200,7 +201,7 @@ describe("proposeRepairsForPage", () => {
     await git(dir, 'commit -q -m "rename"');
     await writeWikiPage(dir, sha, [{ kind: "file", path: "login.ts" }]);
 
-    const result = await proposeRepairsForPage("testpage", dir);
+    const result = await proposeRepairsForPage("testpage", dir, join(dir, WIKI_DIR));
     const [repair] = result!.repairs;
     expect(repair.candidates).toHaveLength(1);
     expect(repair.candidates[0]).toMatchObject({
@@ -216,7 +217,7 @@ describe("proposeRepairsForPage", () => {
       { kind: "symbol", path: "login.ts", symbol: "login", ...hashes },
     ]);
 
-    const result = await proposeRepairsForPage("testpage", dir);
+    const result = await proposeRepairsForPage("testpage", dir, join(dir, WIKI_DIR));
     expect(result!.repairs).toHaveLength(1);
     expect(result!.repairs[0].candidates).toHaveLength(0);
   });
@@ -232,7 +233,7 @@ describe("proposeRepairsForPage", () => {
       { kind: "symbol", path: "login.ts", symbol: "login", ...hashes },
     ]);
 
-    const result = await proposeRepairsForPage("testpage", dir);
+    const result = await proposeRepairsForPage("testpage", dir, join(dir, WIKI_DIR));
     expect(result!.repairs).toHaveLength(0);
   });
 });
@@ -275,7 +276,7 @@ describe("applyRepair", () => {
       symbol: "login",
       ...hashes,
     };
-    const result = await applyRepair("testpage", 0, original, replacement, dir);
+    const result = await applyRepair("testpage", 0, original, replacement, join(dir, WIKI_DIR));
     expect(result.kind).toBe("ok");
 
     const source = await readFile(
@@ -315,7 +316,7 @@ describe("applyRepair", () => {
       0,
       original,
       { kind: "symbol", path: "auth.ts", symbol: "login" },
-      dir,
+      join(dir, WIKI_DIR),
     );
     expect(result.kind).toBe("mismatch");
   });
@@ -323,7 +324,7 @@ describe("applyRepair", () => {
   it("rejects an out-of-range index", async () => {
     await writeWikiPage(dir, sha, []);
     const ref: Reference = { kind: "file", path: "login.ts" };
-    const result = await applyRepair("testpage", 0, ref, ref, dir);
+    const result = await applyRepair("testpage", 0, ref, ref, join(dir, WIKI_DIR));
     expect(result.kind).toBe("mismatch");
   });
 });

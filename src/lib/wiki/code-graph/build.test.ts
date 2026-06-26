@@ -9,6 +9,7 @@ import {
   readClustersArtifact,
   CLUSTERS_FILE,
 } from "./build";
+import { WIKI_DIR } from "../read";
 
 describe("computeAreas", () => {
   it("partitions injected sources into Areas via the real edge builder", async () => {
@@ -49,7 +50,7 @@ describe("clusters artifact", () => {
     const areas = [{ id: 0, files: ["src/a.ts", "src/b.ts"] }];
     const when = new Date("2026-06-23T00:00:00.000Z");
     const artifact = toArtifact(areas, 2, when);
-    await writeClustersArtifact(dir, artifact);
+    await writeClustersArtifact(join(dir, WIKI_DIR), artifact);
 
     const onDisk = JSON.parse(
       await readFile(join(dir, ".codewiki", CLUSTERS_FILE), "utf8"),
@@ -58,10 +59,10 @@ describe("clusters artifact", () => {
     expect(onDisk.generatedAt).toBe("2026-06-23T00:00:00.000Z");
     expect(onDisk.areas).toEqual(areas);
 
-    expect(await readClustersArtifact(dir)).toEqual(artifact);
+    expect(await readClustersArtifact(join(dir, WIKI_DIR))).toEqual(artifact);
   });
 
   it("returns null when no artifact exists", async () => {
-    expect(await readClustersArtifact(dir)).toBeNull();
+    expect(await readClustersArtifact(join(dir, WIKI_DIR))).toBeNull();
   });
 });

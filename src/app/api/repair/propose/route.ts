@@ -5,7 +5,7 @@
  */
 
 import { NextResponse } from "next/server";
-import { getTargetCwd } from "@/lib/wiki/target";
+import { getTargetCwd, getWikiDir } from "@/lib/wiki/target";
 import { proposeRepairsForPage } from "@/lib/drift";
 
 export const runtime = "nodejs";
@@ -17,7 +17,7 @@ export async function GET(req: Request) {
   if (!slug) return new Response("Missing slug", { status: 400 });
 
   const cwd = await getTargetCwd();
-  const result = await proposeRepairsForPage(slug, cwd);
+  const result = await proposeRepairsForPage(slug, cwd, await getWikiDir(cwd));
   if (!result) {
     return new Response("Page not found or has no parseable frontmatter", {
       status: 404,

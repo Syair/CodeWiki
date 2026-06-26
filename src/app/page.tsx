@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { listPagesWithFrontmatter } from "@/lib/wiki/read";
-import { getTargetCwd } from "@/lib/wiki/target";
+import { getTargetCwd, getWikiDir } from "@/lib/wiki/target";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
  * Plan flow (the natural entry for an empty wiki).
  */
 export default async function Home() {
-  const pages = await listPagesWithFrontmatter(await getTargetCwd());
+  const pages = await listPagesWithFrontmatter(await getWikiDir(await getTargetCwd()));
   const overview = pages.find((p) => p.type === "overview");
   const landing = overview ?? pages[0];
   redirect(landing ? `/wiki/${landing.slug}` : "/wiki/plan");

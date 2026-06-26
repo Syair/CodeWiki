@@ -114,6 +114,8 @@ export async function nameAreas(input: {
  */
 export async function produceAreaOutline(input: {
   cwd: string;
+  /** Wiki output dir where `.clusters.json` is persisted (ADR-0023). */
+  wikiDir: string;
   survey: string;
   invoke: Invoke;
   partition?: PartitionOptions & { alias?: Record<string, string> };
@@ -128,7 +130,7 @@ export async function produceAreaOutline(input: {
       error: "Code-graph produced no Areas — no resolvable intra-repo imports found.",
     };
   }
-  await writeClustersArtifact(input.cwd, toArtifact(areas, fileCount, input.now ?? new Date()));
+  await writeClustersArtifact(input.wikiDir, toArtifact(areas, fileCount, input.now ?? new Date()));
 
   const named = await nameAreas({
     areas,

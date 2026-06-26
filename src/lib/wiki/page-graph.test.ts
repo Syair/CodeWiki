@@ -50,7 +50,7 @@ describe("buildPageGraphData", () => {
     // glossary: orphan — nothing links to it
     await page(cwd, "terms", { id: "GL", title: "Terms", type: "glossary" }, `Words.`);
 
-    const { nodes, edges, files } = await buildPageGraphData(cwd);
+    const { nodes, edges, files } = await buildPageGraphData(join(cwd, WIKI_DIR));
 
     expect(nodes.map((n) => n.id).sort()).toEqual(["FA", "GL", "MX", "OV"]);
     // No references in these fixtures → no cited files.
@@ -73,7 +73,7 @@ describe("buildPageGraphData", () => {
     await page(cwd, "alpha", { id: "A", title: "Alpha", type: "flow", refs: ["src/shared.ts"] }, `A`);
     await page(cwd, "bravo", { id: "B", title: "Bravo", type: "flow", refs: ["src/shared.ts", "src/solo.ts"] }, `B`);
 
-    const { files } = await buildPageGraphData(cwd);
+    const { files } = await buildPageGraphData(join(cwd, WIKI_DIR));
 
     expect(files).toEqual([
       { path: "src/shared.ts", pageIds: ["A", "B"] }, // both cite it, sorted by slug
@@ -88,7 +88,7 @@ describe("buildPageGraphData", () => {
     await page(cwd, "bravo", { id: "B", title: "Bravo", type: "flow", refs: ["src/rare.ts"] }, `B`);
     await page(cwd, "charlie", { id: "C", title: "Charlie", type: "flow", refs: ["src/solo.ts"] }, `C`);
 
-    const { overlapEdges } = await buildPageGraphData(cwd);
+    const { overlapEdges } = await buildPageGraphData(join(cwd, WIKI_DIR));
     expect(overlapEdges).toHaveLength(1);
     expect(overlapEdges[0]).toMatchObject({
       source: "A",
@@ -102,13 +102,13 @@ describe("buildPageGraphData", () => {
       `<CrossLink id="B" page="Bravo" />`);
     await page(cwd, "bravo", { id: "B", title: "Bravo", type: "flow", refs: ["src/rare.ts"] }, `B`);
 
-    const { edges, overlapEdges } = await buildPageGraphData(cwd);
+    const { edges, overlapEdges } = await buildPageGraphData(join(cwd, WIKI_DIR));
     expect(edges).toEqual([{ source: "A", target: "B" }]); // authored cross-link
     expect(overlapEdges).toEqual([]); // already linked → not duplicated as overlap
   });
 
   it("returns an empty graph when there are no pages", async () => {
-    expect(await buildPageGraphData(cwd)).toEqual({
+    expect(await buildPageGraphData(join(cwd, WIKI_DIR))).toEqual({
       nodes: [],
       edges: [],
       files: [],

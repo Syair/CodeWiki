@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildSearchIndex } from "./search-index";
+import { WIKI_DIR } from "./read";
 
 describe("buildSearchIndex", () => {
   let dir: string;
@@ -41,7 +42,7 @@ describe("buildSearchIndex", () => {
     ].join("\n");
     await writeFile(join(dir, ".codewiki", "login-flow.mdx"), source, "utf8");
 
-    const entries = await buildSearchIndex(dir);
+    const entries = await buildSearchIndex(join(dir, WIKI_DIR));
     expect(entries).toEqual([
       { kind: "page", slug: "login-flow", title: "Login flow", type: "flow" },
       {
@@ -79,6 +80,6 @@ describe("buildSearchIndex", () => {
 
   it("skips unparseable pages and returns an empty index for an empty wiki", async () => {
     await writeFile(join(dir, ".codewiki", "bad.mdx"), "garbage", "utf8");
-    expect(await buildSearchIndex(dir)).toEqual([]);
+    expect(await buildSearchIndex(join(dir, WIKI_DIR))).toEqual([]);
   });
 });

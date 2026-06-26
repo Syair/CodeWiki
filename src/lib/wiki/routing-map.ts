@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { splitPage, joinPage } from "@/lib/drift/frontmatter";
 import type { Frontmatter, PageType, Provenance, Reference } from "@/lib/wiki/schema";
 import { newPageId } from "@/lib/wiki/id";
-import { WIKI_DIR, listSlugs, readPage } from "@/lib/wiki/read";
+import { listSlugs, readPage } from "@/lib/wiki/read";
 
 export const ROUTING_MAP_FILE = "index.json";
 // v2 (ADR-0019): added per-page citation units (symbols/files/lines) + the
@@ -174,10 +174,10 @@ export function buildRoutingMap(pages: PageInput[]): RoutingMap {
  * `id` are skipped (run `ensurePageIds` first); unparseable pages are skipped,
  * not thrown — the map degrades gracefully like the other wiki sweeps.
  */
-export async function pageInputsFromDisk(cwd: string): Promise<PageInput[]> {
+export async function pageInputsFromDisk(wikiDir: string): Promise<PageInput[]> {
   const out: PageInput[] = [];
-  for (const slug of await listSlugs(cwd)) {
-    const raw = await readPage(slug, cwd);
+  for (const slug of await listSlugs(wikiDir)) {
+    const raw = await readPage(slug, wikiDir);
     if (!raw) continue;
     const split = splitPage(raw.source);
     if (!split || !split.frontmatter.id) continue;
@@ -206,18 +206,18 @@ async function atomicWrite(path: string, contents: string): Promise<void> {
  * Rebuild the routing map from the pages on disk and write it atomically to
  * `.codewiki/index.json`. Returns the map that was written.
  */
-export async function writeRoutingMap(cwd: string): Promise<RoutingMap> {
-  const map = buildRoutingMap(await pageInputsFromDisk(cwd));
-  const dir = join(cwd, WIKI_DIR);
+export async function writeRoutingMap(wikiDir: string): Promise<RoutingMap> {
+  const map = buildRoutingMap(await pageInputsFromDisk(wikiDir));
+  const dir = wikiDir;
   await mkdir(dir, { recursive: true });
   await atomicWrite(join(dir, ROUTING_MAP_FILE), JSON.stringify(map, null, 2) + "\n");
   return map;
 }
 
 /** Load the committed routing map, or null if it hasn't been built yet. */
-export async function loadRoutingMap(cwd: string): Promise<RoutingMap | null> {
+export async function loadRoutingMap(wikiDir: string): Promise<RoutingMap | null> {
   try {
-    const raw = await readFile(join(cwd, WIKI_DIR, ROUTING_MAP_FILE), "utf8");
+    const raw = await readFile(join(wikiDir, ROUTING_MAP_FILE), "utf8");
     const parsed = JSON.parse(raw) as RoutingMap;
     if (parsed?.version !== ROUTING_MAP_VERSION) return null;
     return parsed;
@@ -258,10 +258,10 @@ export type StampedId = { slug: string; id: string };
  * Parent assignment is *not* done here; that's the first Consolidation run
  * (ADR-0015). Returns the pages that were freshly stamped.
  */
-export async function ensurePageIds(cwd: string): Promise<StampedId[]> {
+export async function ensurePageIds(wikiDir: string): Promise<StampedId[]> {
   const stamped: StampedId[] = [];
-  for (const slug of await listSlugs(cwd)) {
-    const raw = await readPage(slug, cwd);
+  for (const slug of await listSlugs(wikiDir)) {
+    const raw = await readPage(slug, wikiDir);
     if (!raw) continue;
     const split = splitPage(raw.source);
     if (!split) continue;

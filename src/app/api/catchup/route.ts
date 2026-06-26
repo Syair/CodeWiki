@@ -17,7 +17,7 @@
 import { NextResponse } from "next/server";
 import { exec as execCb } from "node:child_process";
 import { promisify } from "node:util";
-import { getTargetCwd } from "@/lib/wiki/target";
+import { getTargetCwd, getWikiDir } from "@/lib/wiki/target";
 import {
   getCurrentProject,
   markReviewed,
@@ -54,7 +54,7 @@ function message(err: unknown): string {
 
 export async function GET() {
   const cwd = await getTargetCwd();
-  return NextResponse.json(await loadCatchup(cwd));
+  return NextResponse.json(await loadCatchup(cwd, await getWikiDir(cwd)));
 }
 
 export async function POST(req: Request) {
@@ -69,6 +69,7 @@ export async function POST(req: Request) {
   }
 
   const cwd = await getTargetCwd();
+  const wikiDir = await getWikiDir(cwd);
   const project = await getCurrentProject();
   if (!project) {
     return NextResponse.json(
@@ -122,7 +123,7 @@ export async function POST(req: Request) {
       );
     }
     try {
-      const inspection = await inspectDiscard(cwd, body.pageId);
+      const inspection = await inspectDiscard(wikiDir, body.pageId);
       if (!inspection.found) {
         return NextResponse.json(
           { error: "Page not found (already gone?)" },
@@ -138,7 +139,7 @@ export async function POST(req: Request) {
           childCount: inspection.childCount,
         });
       }
-      const result = await applyDiscard(cwd, body.pageId);
+      const result = await applyDiscard(wikiDir, body.pageId);
       return NextResponse.json({ ok: true, ...result });
     } catch (err) {
       console.error("[api/catchup] discard failed:", err);

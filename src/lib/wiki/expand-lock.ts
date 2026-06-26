@@ -23,7 +23,6 @@
 import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import { join } from "node:path";
-import { WIKI_DIR } from "@/lib/wiki/read";
 
 const LOCK_DIR = ".locks/expand";
 const META_FILE = "meta.json";
@@ -36,11 +35,11 @@ const POLL_MS = 100;
 
 type LockMeta = { pid: number; host: string; startedAt: number };
 
-function lockPath(cwd: string): string {
-  return join(cwd, WIKI_DIR, LOCK_DIR);
+function lockPath(wikiDir: string): string {
+  return join(wikiDir, LOCK_DIR);
 }
-function metaPath(cwd: string): string {
-  return join(lockPath(cwd), META_FILE);
+function metaPath(wikiDir: string): string {
+  return join(lockPath(wikiDir), META_FILE);
 }
 
 /** True if `pid` names a live process on this host. EPERM ⇒ alive but not ours. */
@@ -53,9 +52,9 @@ function pidAlive(pid: number): boolean {
   }
 }
 
-async function readMeta(cwd: string): Promise<LockMeta | null> {
+async function readMeta(wikiDir: string): Promise<LockMeta | null> {
   try {
-    const parsed = JSON.parse(await readFile(metaPath(cwd), "utf8")) as LockMeta;
+    const parsed = JSON.parse(await readFile(metaPath(wikiDir), "utf8")) as LockMeta;
     if (typeof parsed?.pid === "number" && typeof parsed?.startedAt === "number") {
       return parsed;
     }
@@ -66,10 +65,10 @@ async function readMeta(cwd: string): Promise<LockMeta | null> {
 }
 
 /** Break the lock if its holder is dead (same host) or it has aged out (TTL). */
-async function breakIfStale(cwd: string, ttlMs: number, now: number): Promise<void> {
-  const dirStat = await stat(lockPath(cwd)).catch(() => null);
+async function breakIfStale(wikiDir: string, ttlMs: number, now: number): Promise<void> {
+  const dirStat = await stat(lockPath(wikiDir)).catch(() => null);
   if (!dirStat) return; // not held
-  const meta = await readMeta(cwd);
+  const meta = await readMeta(wikiDir);
 
   let stale: boolean;
   if (!meta) {
@@ -85,7 +84,7 @@ async function breakIfStale(cwd: string, ttlMs: number, now: number): Promise<vo
     console.warn(
       `codewiki: breaking stale expand lock (pid ${meta?.pid ?? "?"}, host ${meta?.host ?? "?"})`,
     );
-    await rm(lockPath(cwd), { recursive: true, force: true });
+    await rm(lockPath(wikiDir), { recursive: true, force: true });
   }
 }
 
@@ -95,17 +94,17 @@ async function breakIfStale(cwd: string, ttlMs: number, now: number): Promise<vo
  * Exported for tests; callers should prefer {@link withExpandLock}.
  */
 export async function tryAcquireExpandLock(
-  cwd: string,
+  wikiDir: string,
   opts: { ttlMs?: number; now?: number } = {},
 ): Promise<boolean> {
   const ttlMs = opts.ttlMs ?? DEFAULT_TTL_MS;
   const now = opts.now ?? Date.now();
   // Ensure the `.locks` parent exists, then create the leaf *exclusively*
   // (recursive:false ⇒ EEXIST when another holder has it).
-  await mkdir(join(cwd, WIKI_DIR, ".locks"), { recursive: true });
+  await mkdir(join(wikiDir, ".locks"), { recursive: true });
   const create = async (): Promise<boolean> => {
     try {
-      await mkdir(lockPath(cwd));
+      await mkdir(lockPath(wikiDir));
       return true;
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === "EEXIST") return false;
@@ -113,25 +112,25 @@ export async function tryAcquireExpandLock(
     }
   };
   if (await create()) {
-    await writeAcquiredMeta(cwd, now);
+    await writeAcquiredMeta(wikiDir, now);
     return true;
   }
-  await breakIfStale(cwd, ttlMs, now);
+  await breakIfStale(wikiDir, ttlMs, now);
   if (await create()) {
-    await writeAcquiredMeta(cwd, now);
+    await writeAcquiredMeta(wikiDir, now);
     return true;
   }
   return false;
 }
 
-async function writeAcquiredMeta(cwd: string, now: number): Promise<void> {
+async function writeAcquiredMeta(wikiDir: string, now: number): Promise<void> {
   const meta: LockMeta = { pid: process.pid, host: hostname(), startedAt: now };
-  await writeFile(metaPath(cwd), JSON.stringify(meta), "utf8");
+  await writeFile(metaPath(wikiDir), JSON.stringify(meta), "utf8");
 }
 
 /** Release a held lock. Safe to call even if already gone. */
-export async function releaseExpandLock(cwd: string): Promise<void> {
-  await rm(lockPath(cwd), { recursive: true, force: true }).catch(() => {});
+export async function releaseExpandLock(wikiDir: string): Promise<void> {
+  await rm(lockPath(wikiDir), { recursive: true, force: true }).catch(() => {});
 }
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -147,7 +146,7 @@ export type LockResult<T> =
  * even if `fn` throws (the error propagates).
  */
 export async function withExpandLock<T>(
-  cwd: string,
+  wikiDir: string,
   fn: () => Promise<T>,
   opts: { waitMs?: number; ttlMs?: number } = {},
 ): Promise<LockResult<T>> {
@@ -155,16 +154,16 @@ export async function withExpandLock<T>(
   const ttlMs = opts.ttlMs ?? DEFAULT_TTL_MS;
   const deadline = Date.now() + waitMs;
 
-  let held = await tryAcquireExpandLock(cwd, { ttlMs });
+  let held = await tryAcquireExpandLock(wikiDir, { ttlMs });
   while (!held && Date.now() < deadline) {
     await sleep(POLL_MS);
-    held = await tryAcquireExpandLock(cwd, { ttlMs });
+    held = await tryAcquireExpandLock(wikiDir, { ttlMs });
   }
   if (!held) return { ok: false, reason: "busy" };
 
   try {
     return { ok: true, value: await fn() };
   } finally {
-    await releaseExpandLock(cwd);
+    await releaseExpandLock(wikiDir);
   }
 }

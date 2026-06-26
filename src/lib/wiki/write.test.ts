@@ -33,15 +33,15 @@ describe("writePage", () => {
   const wikiFiles = async () => readdir(join(cwd, WIKI_DIR));
 
   it("writes a new page and leaves no tmp file behind", async () => {
-    const { slug, path } = await writePage("alpha", "# Alpha", { cwd });
+    const { slug, path } = await writePage("alpha", "# Alpha", { wikiDir: join(cwd, WIKI_DIR) });
     expect(slug).toBe("alpha");
     expect(await readFile(path, "utf8")).toBe("# Alpha");
     expect(await wikiFiles()).toEqual(["alpha.mdx"]);
   });
 
   it("throws PageExistsError instead of clobbering an existing page", async () => {
-    await writePage("alpha", "original", { cwd });
-    await expect(writePage("alpha", "intruder", { cwd })).rejects.toBeInstanceOf(
+    await writePage("alpha", "original", { wikiDir: join(cwd, WIKI_DIR) });
+    await expect(writePage("alpha", "intruder", { wikiDir: join(cwd, WIKI_DIR) })).rejects.toBeInstanceOf(
       PageExistsError,
     );
     const { path } = { path: join(cwd, WIKI_DIR, "alpha.mdx") };
@@ -50,15 +50,15 @@ describe("writePage", () => {
   });
 
   it("replaces content with overwrite: true", async () => {
-    await writePage("alpha", "v1", { cwd });
-    const { path } = await writePage("alpha", "v2", { cwd, overwrite: true });
+    await writePage("alpha", "v1", { wikiDir: join(cwd, WIKI_DIR) });
+    const { path } = await writePage("alpha", "v2", { wikiDir: join(cwd, WIKI_DIR), overwrite: true });
     expect(await readFile(path, "utf8")).toBe("v2");
   });
 
   it("lets exactly one of two concurrent same-slug writes win", async () => {
     const results = await Promise.allSettled([
-      writePage("race", "writer-a", { cwd }),
-      writePage("race", "writer-b", { cwd }),
+      writePage("race", "writer-a", { wikiDir: join(cwd, WIKI_DIR) }),
+      writePage("race", "writer-b", { wikiDir: join(cwd, WIKI_DIR) }),
     ]);
     const fulfilled = results.filter((r) => r.status === "fulfilled");
     const rejected = results.filter((r) => r.status === "rejected");
@@ -85,17 +85,17 @@ describe("resolveSlug", () => {
   });
 
   it("returns the base slug when free", async () => {
-    expect(await resolveSlug("My Page", cwd)).toBe("my-page");
+    expect(await resolveSlug("My Page", join(cwd, WIKI_DIR))).toBe("my-page");
   });
 
   it("appends -2 when the base slug is taken", async () => {
-    await writePage("my-page", "taken", { cwd });
-    expect(await resolveSlug("My Page", cwd)).toBe("my-page-2");
+    await writePage("my-page", "taken", { wikiDir: join(cwd, WIKI_DIR) });
+    expect(await resolveSlug("My Page", join(cwd, WIKI_DIR))).toBe("my-page-2");
   });
 
   it("rejects titles that produce no usable slug characters", async () => {
     // slugify falls back to "page", which is valid — but an empty string
     // after an explicit invalid candidate should still throw cleanly.
-    await expect(resolveSlug("", cwd)).resolves.toBe("page");
+    await expect(resolveSlug("", join(cwd, WIKI_DIR))).resolves.toBe("page");
   });
 });

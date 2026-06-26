@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { detectAgents } from "@/lib/agents";
 import { listPagesWithFrontmatter } from "@/lib/wiki/read";
-import { getTargetCwd } from "@/lib/wiki/target";
+import { getTargetCwd, getWikiDir } from "@/lib/wiki/target";
 import {
   getState,
   isTerminal,
@@ -46,6 +46,7 @@ export async function POST(req: Request) {
   }
 
   const cwd = body.cwd ?? (await getTargetCwd());
+  const wikiDir = await getWikiDir(cwd);
 
   const current = getState(cwd);
   if (!isTerminal(current.phase)) {
@@ -64,7 +65,7 @@ export async function POST(req: Request) {
   // would otherwise hang the UI on that phase forever.
   let existingPages;
   try {
-    existingPages = await listPagesWithFrontmatter(cwd);
+    existingPages = await listPagesWithFrontmatter(wikiDir);
   } catch (err) {
     const message = `Failed to list existing pages: ${err instanceof Error ? err.message : String(err)}`;
     setError(cwd, message);
@@ -81,6 +82,7 @@ export async function POST(req: Request) {
     projectPath: cwd,
     agent,
     cwd,
+    wikiDir,
     existingPages,
     // ADR-0022 Round 1: opt-in via env until COD-41 validates the code-graph
     // bootstrap end to end, then this becomes the default.

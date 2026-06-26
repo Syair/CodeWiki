@@ -8,7 +8,7 @@
  */
 
 import { NextResponse } from "next/server";
-import { getTargetCwd } from "@/lib/wiki/target";
+import { getTargetCwd, getWikiDir } from "@/lib/wiki/target";
 import { loadRoutingMap, writeRoutingMap } from "@/lib/wiki/routing-map";
 import { findRelated } from "@/lib/wiki/expand";
 
@@ -27,7 +27,8 @@ export async function POST(req: Request) {
   if (!query) return NextResponse.json({ error: "Missing query" }, { status: 400 });
 
   const cwd = typeof body.cwd === "string" ? body.cwd : await getTargetCwd();
-  const map = (await loadRoutingMap(cwd)) ?? (await writeRoutingMap(cwd));
+  const wikiDir = await getWikiDir(cwd);
+  const map = (await loadRoutingMap(wikiDir)) ?? (await writeRoutingMap(wikiDir));
 
   const related = findRelated(map, query, { limit: 8 }).map(({ entry, score }) => ({
     id: entry.id,

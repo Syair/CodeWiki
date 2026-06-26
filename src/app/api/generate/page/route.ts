@@ -1,7 +1,7 @@
 import { detectAgents } from "@/lib/agents";
 import { generatePage, type GenEvent } from "@/lib/wiki/generate-page";
 import { PAGE_TYPES, PROVENANCE, type PageType, type Provenance } from "@/lib/wiki/schema";
-import { getTargetCwd } from "@/lib/wiki/target";
+import { getTargetCwd, getWikiDir } from "@/lib/wiki/target";
 import { isValidSlug, readPage } from "@/lib/wiki/read";
 import { compilePage } from "@/lib/wiki/render";
 
@@ -62,12 +62,13 @@ export async function POST(req: Request) {
   }
 
   const cwd = body.cwd ?? (await getTargetCwd());
+  const wikiDir = await getWikiDir(cwd);
 
   let topic = body.topic?.trim();
   let type: PageType | undefined = body.type;
 
   if (body.overwriteSlug) {
-    const raw = await readPage(body.overwriteSlug, cwd);
+    const raw = await readPage(body.overwriteSlug, wikiDir);
     if (!raw) {
       return new Response(
         `Page "${body.overwriteSlug}" not found at ${cwd}`,
@@ -115,6 +116,7 @@ export async function POST(req: Request) {
           topic: topic!,
           type,
           cwd,
+          wikiDir,
           overwriteSlug: body.overwriteSlug,
           provenance: body.provenance,
           parent: body.parent,
