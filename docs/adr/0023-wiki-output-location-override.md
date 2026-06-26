@@ -52,7 +52,7 @@ Enforced in the registry layer (`addProject` / `setOutputPath` / Migrate) so the
 
 - **Absolute required.** A relative `outputPath` would resolve against the server's cwd unpredictably. Reject it.
 - **Pre-existence not required.** Unlike `path`, the destination usually does not exist yet — that is the point of a redirect. Create it on Migrate / first write (`write.ts` already `mkdir`s recursively).
-- **Cross-project uniqueness (hard error).** Refuse an `outputPath` that equals any *other* project's effective wiki dir; two projects writing the same directory would interleave `index.json`/`.mdx` and silently corrupt both.
+- **Cross-project uniqueness (hard error).** Refuse an `outputPath` that equals any *other* project's effective wiki dir; two projects writing the same directory would interleave `index.json`/`.mdx` and silently corrupt both. The comparison is case-insensitive on case-insensitive filesystems (Windows, default macOS APFS/HFS+) — `…/Wiki` and `…/wiki` are the same directory there, so a raw case-sensitive `===` would miss a real collision. The same comparison gates the migrate no-op check.
 - **Non-empty destination — split by operation.** Migrate refuses a non-empty destination (never clobber an existing wiki) and refuses while a `.locks/` generation lock is held (never move mid-write). Edit allows a non-empty destination, because "I already moved the files there" is exactly its use case.
 - **Inside a source repo — allow, soft-warn.** Pointing at `someRepo/docs/wiki` is legitimate for your own repo but defeats "keep external repos clean." Warn in the UI; do not block. The user owns the call.
 

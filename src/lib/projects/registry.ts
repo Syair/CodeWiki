@@ -209,15 +209,41 @@ function normalizeOutputPath(raw: string | null | undefined): string | undefined
 }
 
 /**
+ * Whether the host filesystem is case-insensitive. Windows and default macOS
+ * (APFS/HFS+) treat `…/Wiki` and `…/wiki` as the SAME directory; most Linux
+ * filesystems do not. We key off the OS rather than probing, because the paths
+ * we compare often don't exist yet (a redirect targets a not-yet-created dir).
+ */
+const CASE_INSENSITIVE_FS =
+  process.platform === "win32" || process.platform === "darwin";
+
+/**
+ * Canonical form of a path for *equality comparison* (ADR-0023). `resolve()`
+ * normalizes separators and `.`/`..` but not case, so on a case-insensitive
+ * volume two paths that name the same directory can compare unequal. Fold case
+ * there. The fold is conservative — on a case-sensitive volume that happens to
+ * be mounted on macOS it may over-match — but a false collision (we refuse a
+ * redirect) is far safer than a missed one (two wikis silently corrupt a dir).
+ */
+function canonicalPath(p: string): string {
+  const resolved = resolve(p);
+  return CASE_INSENSITIVE_FS ? resolved.toLowerCase() : resolved;
+}
+
+/** Whether two paths refer to the same directory on this platform. */
+export function samePath(a: string, b: string): boolean {
+  return canonicalPath(a) === canonicalPath(b);
+}
+
+/**
  * Hard-refuse an output path that would collide with another project's
  * effective wiki dir (ADR-0023): two projects writing the same directory
  * interleave `index.json`/`.mdx` and silently corrupt both.
  */
 function assertOutputPath(reg: Registry, path: string, outputPath: string): void {
-  const target = resolve(outputPath);
   for (const p of reg.projects) {
     if (p.path === path) continue;
-    if (resolve(effectiveWikiDir(p)) === target) {
+    if (samePath(effectiveWikiDir(p), outputPath)) {
       throw new Error(
         `Output path collides with project "${p.name}" (${p.path}). ` +
           `Two projects cannot write the same wiki directory.`,
@@ -304,7 +330,7 @@ export async function migrateOutput(
   assertOutputPath(reg, path, dest);
 
   const src = effectiveWikiDir(target);
-  if (resolve(src) !== resolve(dest)) {
+  if (!samePath(src, dest)) {
     if (!(await dirHasContent(src))) {
       throw new Error(`Nothing to migrate: ${src} is empty.`);
     }
