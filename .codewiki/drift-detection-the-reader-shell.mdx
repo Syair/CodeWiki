@@ -1,0 +1,144 @@
+---
+title: Drift Detection & the Reader Shell
+type: overview
+generated_at_sha: 84f1b55
+generated_at: 2026-06-24T04:31:19.527Z
+generated_by:
+  agent_id: claude
+  version: 2.1.187 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: checkPageDrift
+    body_hash: 2819dab87434d45e
+    signature_hash: 4fdb5c3ff7d9f1c0
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: checkReference
+    body_hash: 500e69147e046e63
+    signature_hash: 03c3538e53ac9f62
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: rollUpState
+    body_hash: 1f8aa4b10f186b83
+    signature_hash: fbbddd0ab7e467da
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: checkAllPagesDetailed
+    body_hash: b12eedcd10ab16e2
+    signature_hash: d8db93827de88cbb
+  - kind: symbol
+    path: src/lib/drift/capture.ts
+    symbol: captureReferenceHashes
+    body_hash: 9dd4d738d34919d4
+    signature_hash: 2f659752488160f9
+  - kind: symbol
+    path: src/lib/drift/hash.ts
+    symbol: contentHash
+    body_hash: e5c668de1d691b5f
+    signature_hash: c0b8948945494537
+  - kind: symbol
+    path: src/lib/drift/repair.ts
+    symbol: proposeRepairsForPage
+    body_hash: 43b374ca745a2cdf
+    signature_hash: c509d2bee0b1057d
+  - kind: symbol
+    path: src/lib/drift/repair.ts
+    symbol: applyRepair
+    body_hash: 4382d75c9f9c316b
+    signature_hash: f2d38273faa850cf
+  - kind: symbol
+    path: src/lib/drift/read-source.ts
+    symbol: readProjectFile
+    body_hash: f42ef66866503698
+    signature_hash: 87792ab8194fe638
+  - kind: file
+    path: src/lib/drift/index.ts
+  - kind: symbol
+    path: src/components/wiki/reader-shell.tsx
+    symbol: ReaderShell
+    body_hash: d03acc4186c0b86d
+    signature_hash: 5349e1f673c82eb8
+  - kind: symbol
+    path: src/components/wiki/drift-dashboard.tsx
+    symbol: DriftDashboard
+    body_hash: acf3f149416467db
+    signature_hash: 239dbcbee218a8b2
+  - kind: symbol
+    path: src/components/wiki/repair-panel.tsx
+    symbol: RepairPanel
+    body_hash: 38cde886768461d8
+    signature_hash: 477857e6a67d3dba
+  - kind: symbol
+    path: src/components/wiki/area-detail-panel.tsx
+    symbol: AreaDetailPanel
+    body_hash: 70679e7bc2376041
+    signature_hash: eee741a6e931e329
+  - kind: symbol
+    path: src/components/wiki/graph-health.tsx
+    symbol: GraphHealthSection
+    body_hash: 663bd249bcd3d165
+    signature_hash: 2900b074c4ae3ae8
+  - kind: symbol
+    path: src/components/wiki/graph/graph-view.tsx
+    symbol: GraphView
+    body_hash: d6863cc375de7275
+    signature_hash: 58862bbe3419f22f
+  - kind: symbol
+    path: src/components/wiki/graph/graph-canvas.tsx
+    symbol: GraphCanvas
+    body_hash: d2d86ce80a50664e
+    signature_hash: e063fb30121acb1d
+  - kind: file
+    path: src/components/wiki/graph/graph-theme.ts
+  - kind: symbol
+    path: src/components/wiki/graph/hull.ts
+    symbol: convexHull
+    body_hash: 6aba089037f34c2b
+    signature_hash: ad9cf63f832c357e
+  - kind: symbol
+    path: src/app/api/drift/route.ts
+    symbol: GET
+    body_hash: 9045a75f2b076787
+    signature_hash: a422f8e3cc2cd88c
+  - kind: symbol
+    path: src/app/api/repair/apply/route.ts
+    symbol: POST
+    body_hash: bfb334daa3053fd8
+    signature_hash: 33b4e7726a580bb2
+  - kind: file
+    path: src/app/(app)/wiki/drift/page.tsx
+id: 01KVVYD46Z0A7WJ5WEDWNKY9S4
+provenance: outline
+---
+
+This subsystem answers the question that makes an AI-generated wiki trustworthy: **is this page still true?** A CodeWiki page cites specific code — a symbol, a line range, a file — and over time that code moves, changes, or disappears. The drift layer detects exactly *which* citations have decayed and *how badly*, while the reader shell and graph views are the UI that surface that signal to a developer and offer the exits: regenerate, repair, or investigate.
+
+The mechanism is a two-sided hash protocol implemented under `src/lib/drift/` (re-exported from <Citation path="src/lib/drift/index.ts" />). At **generation time**, <Citation path="src/lib/drift/capture.ts" symbol="captureReferenceHashes" /> resolves every symbol/lines reference against the code as it exists *now* and stamps a `body_hash` (and `signature_hash`) into the page frontmatter. At **view time**, <Citation path="src/lib/drift/check.ts" symbol="checkReference" /> re-resolves each reference and compares hashes, classifying it as `fresh`, `stale`, `broken`, or `unknown`; <Citation path="src/lib/drift/check.ts" symbol="rollUpState" /> then folds the per-reference verdicts into one worst-wins page state. Both sides normalize identically through <Citation path="src/lib/drift/hash.ts" symbol="contentHash" />, so a mismatch always means the code changed — never that line endings differed. Git is used only as an optimization and fallback (an untouched file can't have drifted) and `readProjectFile` keeps every path contained to the target repo. See ADR-0002 for the full rationale.
+
+<Mermaid chart={`flowchart LR
+  G["Generate page"] --> C["captureReferenceHashes\nstamp body_hash"]
+  C --> F["page.mdx frontmatter"]
+  F --> V["checkPageDrift at view time"]
+  V -->|fresh| OK["clean"]
+  V -->|stale| R["Regenerate"]
+  V -->|broken| P["proposeRepairsForPage\n→ applyRepair"]`} />
+
+On the read side, <Citation path="src/components/wiki/reader-shell.tsx" symbol="ReaderShell" /> wraps every page: it renders the freshness badge in the masthead and, when a page is stale or broken, a `DriftBanner`. **Stale** offers *Regenerate*; **Broken** offers *Investigate*, which opens <Citation path="src/components/wiki/repair-panel.tsx" symbol="RepairPanel" /> — repairs are the dedicated exit from Broken, because regeneration would have nothing left to anchor on. <Citation path="src/lib/drift/repair.ts" symbol="proposeRepairsForPage" /> hunts the working tree for where the cited code went (ranked by git renames, intact signatures, exact body match), and <Citation path="src/lib/drift/repair.ts" symbol="applyRepair" /> re-points the anchor without re-stamping hashes — so a repaired-but-changed citation honestly resurfaces as Stale. The wiki-wide rollup lives in <Citation path="src/components/wiki/drift-dashboard.tsx" symbol="DriftDashboard" /> (fed by <Citation path="src/lib/drift/check.ts" symbol="checkAllPagesDetailed" />), which lists every page worst-first and can bulk-regenerate all stale pages one agent at a time.
+
+Alongside per-page drift, this area carries the **knowledge graph**: <Citation path="src/components/wiki/graph-health.tsx" symbol="GraphHealthSection" /> reports page→page link health (dangling cross-links, orphans), while <Citation path="src/components/wiki/graph/graph-view.tsx" symbol="GraphView" /> is the interactive force-directed view. The graph keeps a strict renderer boundary (ADR-0016/0017): all interaction state and chrome live in `GraphView`, and the only sigma-coupled code is <Citation path="src/components/wiki/graph/graph-canvas.tsx" symbol="GraphCanvas" />, with its shared palette in <Citation path="src/components/wiki/graph/graph-theme.ts" /> and community-hull geometry in <Citation path="src/components/wiki/graph/hull.ts" symbol="convexHull" />. The graph's drift overlay reuses the very same sweep endpoint as the sidebar dots — <Citation path="src/app/api/drift/route.ts" symbol="GET" /> (`?all=1`) — so there is never a second drift code path. Repairs are applied through <Citation path="src/app/api/repair/apply/route.ts" symbol="POST" />, and <Citation path="src/components/wiki/area-detail-panel.tsx" symbol="AreaDetailPanel" /> is the Round-2 affordance that lets a reader generate an Area's detail pages on demand.
+
+<Note type="info" title="Coarse vs. fine freshness">
+Overview/Area pages (like this one) loosely cite many files, so they roll up in **coarse** mode: a merely-edited citation counts as fresh, and only structural breakage (a cited file or symbol *gone*) trips the page. Module and Flow pages cite tightly and use the strict roll-up. See <Citation path="src/lib/drift/check.ts" symbol="rollUpState" /> and ADR-0022.
+</Note>
+
+## In this section
+
+Detail pages that will live under this Area:
+
+- **Drift check & roll-up** — the view-time classifier: how `checkReference` maps each reference kind to `fresh`/`stale`/`broken`/`unknown`, the git-baseline optimization, and coarse vs. strict roll-up.
+- **Hash capture & content hashing** — generation-time stamping in `captureReferenceHashes` and the shared `normalizeForHash`/`contentHash` contract.
+- **Repair proposals & apply** — finding where broken citations moved (`proposeForSymbol`, `proposeForLines`, rename detection) and the safe anchor-swap in `applyRepair`.
+- **Reader shell & drift banner** — the page chrome, freshness masthead, citation modal, and the Stale→Regenerate / Broken→Investigate split.
+- **The drift dashboard** — wiki-wide rollup, sequential bulk regeneration, and graph-health reporting.
+- **Knowledge graph view** — the renderer boundary, sigma canvas, theme palette, Louvain hulls, and the shared drift overlay endpoint.

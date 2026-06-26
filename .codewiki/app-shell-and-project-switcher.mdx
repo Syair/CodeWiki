@@ -1,0 +1,93 @@
+---
+title: App shell and project switcher
+type: overview
+generated_at_sha: 15914c9
+generated_at: 2026-06-24T16:35:30.598Z
+generated_by:
+  agent_id: claude
+  version: 2.1.190 (Claude Code)
+references:
+  - kind: symbol
+    path: src/app/(app)/layout.tsx
+    symbol: AppLayout
+    body_hash: 372ff3ccfacedc31
+    signature_hash: dd4fa24aaf17378d
+  - kind: symbol
+    path: src/app/(app)/wiki/layout.tsx
+    symbol: WikiLayout
+    body_hash: a0280a946e3fae9e
+    signature_hash: 42f9fc4fa89aa740
+  - kind: symbol
+    path: src/app/layout.tsx
+    symbol: RootLayout
+    body_hash: ff41403bfca81967
+    signature_hash: 6374e639d86e8b16
+  - kind: symbol
+    path: src/app/page.tsx
+    symbol: Home
+    body_hash: ef4dbc830f592a4a
+    signature_hash: 8637d2f6227e2b56
+  - kind: symbol
+    path: src/components/project-switcher.tsx
+    symbol: ProjectSwitcher
+    body_hash: 4c19b4eb91b59f95
+    signature_hash: 69659ac5f3bd6d0e
+  - kind: symbol
+    path: src/components/wiki/header-actions.tsx
+    symbol: HeaderActions
+    body_hash: a743c19145ad101b
+    signature_hash: 2c769f084e36bd7c
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: loadRegistry
+    body_hash: 5fcd3a1fb892805b
+    signature_hash: fd2db3a46b6e9a14
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: setCurrentProject
+    body_hash: 91959706ddaf96e6
+    signature_hash: 4dc91f8b5d45afae
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: addProject
+    body_hash: eec13f8333da4294
+    signature_hash: e092e1716fcbaf34
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: removeProject
+    body_hash: 172ceff2871e0977
+    signature_hash: 05adefd42e3e5cd8
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: Registry
+    body_hash: 9311a66c208f91d8
+    signature_hash: 7aacb39fbbd9e4e7
+  - kind: symbol
+    path: src/lib/wiki/target.ts
+    symbol: getTargetCwd
+    body_hash: 9c77e117030c2e8e
+    signature_hash: ad04c0050fb441b0
+  - kind: symbol
+    path: src/app/api/projects/route.ts
+    symbol: POST
+    body_hash: 272cad66169113b4
+    signature_hash: 33b4e7726a580bb2
+  - kind: symbol
+    path: src/app/api/projects/current/route.ts
+    symbol: POST
+    body_hash: 0a72caad5f3b1450
+    signature_hash: 33b4e7726a580bb2
+  - kind: file
+    path: docs/adr/0009-multi-project-switcher.md
+id: 01KVX7VWB4F86C0BWZD2EKVRKK
+provenance: agent-expand
+parent: 01KVVYDD0YWJA7JY7GRH11WMQJ
+---
+
+The **app shell** is the persistent chrome around every wiki view — a top header with the CodeWiki mark, global search, "New page", a theme toggle, and the **project switcher** — while a single running process can document *several* codebases. The switcher picks which one; everything below it re-resolves to that target.
+
+## The two-layer layout
+
+CodeWiki nests three layouts. The outermost **`RootLayout`** sets fonts and runs a no-flash theme boot script before paint. Inside it, the `(app)` route group's **`AppLayout`** renders the top header, and the nested **`WikiLayout`** adds the page-tree sidebar and command palette.
+
+<Citation path="src/app/(app)/layout.tsx" symbol="AppLayout" />

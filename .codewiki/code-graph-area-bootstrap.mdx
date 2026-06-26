@@ -1,0 +1,118 @@
+---
+title: Code-graph area bootstrap
+type: overview
+generated_at_sha: 84f1b55
+generated_at: 2026-06-24T04:31:49.513Z
+generated_by:
+  agent_id: claude
+  version: 2.1.187 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/code-graph/build.ts
+    symbol: bootstrapClusters
+    body_hash: 8f38ae9178ac48bd
+    signature_hash: 594bd78ddb73877d
+  - kind: symbol
+    path: src/lib/wiki/code-graph/build.ts
+    symbol: computeAreas
+    body_hash: 327f6e1d9c41bce8
+    signature_hash: 5d7a187f909c4aba
+  - kind: symbol
+    path: src/lib/wiki/code-graph/imports.ts
+    symbol: buildImportEdges
+    body_hash: 7f293dffdeef369b
+    signature_hash: ff70cf8ab45fb31e
+  - kind: symbol
+    path: src/lib/wiki/code-graph/imports.ts
+    symbol: DEFAULT_EXCLUDE
+    body_hash: 88283faa57d0000f
+    signature_hash: d277a1b9b56b2118
+  - kind: symbol
+    path: src/lib/wiki/code-graph/cluster.ts
+    symbol: partitionFiles
+    body_hash: 5d3a1f376af360c3
+    signature_hash: 28634c9f40de21ce
+  - kind: symbol
+    path: src/lib/wiki/code-graph/cluster.ts
+    symbol: Area
+    body_hash: 0c5319eb1cd7635d
+    signature_hash: a212239ab51a4c89
+  - kind: symbol
+    path: src/lib/wiki/code-graph/area-naming.ts
+    symbol: areasToProposedPages
+    body_hash: 8c1a43c84a15cd29
+    signature_hash: b9032b09116defbb
+  - kind: symbol
+    path: src/lib/wiki/code-graph/area-naming.ts
+    symbol: buildAreaNamingPrompt
+    body_hash: a7ddafcc665f4943
+    signature_hash: 288e9482266c092a
+  - kind: symbol
+    path: src/lib/wiki/code-graph/area-outline.ts
+    symbol: produceAreaOutline
+    body_hash: c7ca5bdf58330391
+    signature_hash: eccca77fe29e3f7b
+  - kind: symbol
+    path: src/lib/wiki/code-graph/area-detail.ts
+    symbol: proposeAreaDetail
+    body_hash: ab83ae37f1c1cd0f
+    signature_hash: 9fff02fb0c0e082c
+  - kind: symbol
+    path: src/lib/wiki/code-graph/area-detail.ts
+    symbol: areaFilesFromReferences
+    body_hash: 4dc5f418767e954d
+    signature_hash: 2d374d56d18143ca
+  - kind: symbol
+    path: src/app/api/area/detail/route.ts
+    symbol: POST
+    body_hash: 781ab3ba61a5db54
+    signature_hash: 33b4e7726a580bb2
+  - kind: symbol
+    path: src/lib/wiki/title-rule.ts
+    symbol: flagRunbookTitle
+    body_hash: 6f04d53206e1d2a0
+    signature_hash: ed2f3bf1aee3a24a
+  - kind: symbol
+    path: src/lib/wiki/outline-schema.ts
+    symbol: ProposedPage
+    body_hash: f9b9ac94165aec05
+    signature_hash: 941dd2164cfdffc7
+  - kind: symbol
+    path: src/lib/wiki/validate.ts
+    symbol: validateComponents
+    body_hash: 4cc252529e79e16b
+    signature_hash: 660a61ed033b6f8b
+  - kind: file
+    path: scripts/validate-area-bootstrap.ts
+id: 01KVVYDKKCYH7BVQH2V7XA6S04
+provenance: outline
+---
+
+This subsystem answers a question every wiki has to answer first: **what are the subsystems?** Instead of asking an LLM to guess the shape of a codebase, the code-graph bootstrap (ADR-0022) derives that shape *structurally* — it reads the repo's own import graph, partitions files into communities, and hands those communities to an agent only to be *named*. The partition is authoritative; the agent never repartitions, it only supplies a title and a one-line purpose. The result is a stable `area → files` mapping persisted as `.codewiki/.clusters.json`, plus a set of overview pages (one per Area) that seed the rest of the wiki.
+
+The pipeline has three structural stages, all orchestrated by <Citation path="src/lib/wiki/code-graph/build.ts" symbol="bootstrapClusters" />. First, <Citation path="src/lib/wiki/code-graph/imports.ts" symbol="buildImportEdges" /> turns source files into a weighted, directed graph — it parses each file with tree-sitter, resolves every import specifier against the known file set (dropping external packages so `react` doesn't collapse every consumer into one community), and drops test/config/generated files via the load-bearing <Citation path="src/lib/wiki/code-graph/imports.ts" symbol="DEFAULT_EXCLUDE" />. Second, <Citation path="src/lib/wiki/code-graph/cluster.ts" symbol="partitionFiles" /> runs a **seeded Louvain** community detection over that graph and produces an array of `Area` records, applying two guardrails: tiny communities merge into their strongest neighbour and a hard `maxAreas` cap merges the smallest down. Seeding the RNG keeps the same code reproducing the same Areas across runs.
+
+<Mermaid chart={`flowchart LR
+  A[git ls-files] --> B[buildImportEdges<br/>tree-sitter + resolve]
+  B --> C[partitionFiles<br/>seeded Louvain + guardrails]
+  C --> D[.clusters.json artifact]
+  C --> E[nameAreas<br/>naming agent + retry]
+  E --> F[overview ProposedPages]
+  F -. Round 2 .-> G[proposeAreaDetail<br/>scoped to Area files]
+  G --> H[detail pages as children]`} />
+
+The third stage is naming. <Citation path="src/lib/wiki/code-graph/area-outline.ts" symbol="produceAreaOutline" /> persists the partition and then drives a naming agent through <Citation path="src/lib/wiki/code-graph/area-naming.ts" symbol="buildAreaNamingPrompt" />, retrying on extraction, schema, or title-rule failures. Valid names become `overview`-typed <Citation path="src/lib/wiki/outline-schema.ts" symbol="ProposedPage" /> roots via <Citation path="src/lib/wiki/code-graph/area-naming.ts" symbol="areasToProposedPages" />, so Round 1 reuses the existing review and batch machinery rather than a parallel pipeline. Two shared rules guard quality throughout: <Citation path="src/lib/wiki/title-rule.ts" symbol="flagRunbookTitle" /> enforces topic-noun titles ("Page generation", not "Page generation flow"), and <Citation path="src/lib/wiki/validate.ts" symbol="validateComponents" /> gates generated MDX against the locked component allowlist.
+
+**Round 2 (area deepening)** sits on top. Once an Area's overview exists, <Citation path="src/app/api/area/detail/route.ts" symbol="POST" /> (the `POST /api/area/detail` endpoint) recovers that Area's file set straight from the overview's own citations via <Citation path="src/lib/wiki/code-graph/area-detail.ts" symbol="areaFilesFromReferences" /> — no extra bookkeeping — and calls <Citation path="src/lib/wiki/code-graph/area-detail.ts" symbol="proposeAreaDetail" /> to propose 3–8 detail pages scoped to those files, generating each as a *child* of the overview through `expandConcept` so it inherits dedup, budget, locking, and forest parenting.
+
+<Note type="info" title="Validating the whole loop">
+<Citation path="scripts/validate-area-bootstrap.ts" symbol="snapshot" /> (COD-41) is the non-destructive end-to-end harness: it archives the repo into a throwaway git dir, then drives **real** agents through Round 1 and Round 2, asserting the acceptance criteria — areas in band, topic-noun titles everywhere, overview roots, and correctly-typed children.
+</Note>
+
+## In this section
+
+- **Import graph construction** — how `imports.ts` parses specifiers with tree-sitter, resolves intra-repo paths, and why the exclude set is load-bearing.
+- **Louvain partition & guardrails** — the seeded community detection in `cluster.ts`, deterministic reproducibility, and the tiny-merge / max-areas folding.
+- **Round 1: area naming** — the naming prompt, schema/title-rule retry loop, and the conversion of named Areas into overview `ProposedPage` roots.
+- **Round 2: area deepening** — the `POST /api/area/detail` flow, recovering scope from citations, and child-page generation via `expandConcept`.
+- **Title rule & component validation** — the shared topic-noun and JSX-allowlist gates reused across both rounds.

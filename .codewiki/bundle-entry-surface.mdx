@@ -1,0 +1,77 @@
+---
+title: Bundle Entry Surface
+type: overview
+generated_at_sha: 84f1b55
+generated_at: 2026-06-24T06:17:05.434Z
+generated_by:
+  agent_id: claude
+  version: 2.1.187 (Claude Code)
+references:
+  - kind: lines
+    path: package.json
+    lines:
+      - 29
+      - 38
+    body_hash: 7fedb605e88cfdaf
+  - kind: file
+    path: bin/codewiki.mjs
+  - kind: file
+    path: bin/codewiki-mcp.mjs
+  - kind: file
+    path: scripts/prepare-standalone.mjs
+  - kind: file
+    path: scripts/build-mcp.mjs
+  - kind: symbol
+    path: src/lib/mcp/main.ts
+    symbol: main
+    body_hash: 5fc4e2bcbd16e5d7
+    signature_hash: 9611a7646306ee29
+  - kind: lines
+    path: next.config.ts
+    lines:
+      - 3
+      - 9
+    body_hash: 9daa5914305a4605
+  - kind: symbol
+    path: src/lib/wiki/target.ts
+    symbol: getTargetCwd
+    body_hash: 9c77e117030c2e8e
+    signature_hash: ad04c0050fb441b0
+  - kind: lines
+    path: bin/codewiki.mjs
+    lines:
+      - 199
+      - 222
+    body_hash: 6c1cedf505f75b97
+id: 01KVVYWTF98CJM3P8DRRA4W8KK
+provenance: outline
+parent: 01KVVYC37EPN5BNVWPRMW20VNX
+---
+
+CodeWiki ships as one npm package (`@syair/codewiki`) that exposes **two** executables, each backed by a **different** build artifact. The reader UI runs as a bundled Next.js standalone server; the live agent endpoint runs as a standalone esbuild bundle with no Next runtime at all. Both are launched by thin shims in `bin/`, and both resolve which codebase to document from the same environment contract.
+
+This page maps that surface: what the two entry points are, what build produces each, and how the launch boundary hands a target codebase to the running process.
+
+## The two declared bins
+
+The package declares both executables and publishes only the shims plus the built artifacts — source never ships.
+
+<CodeEmbed path="package.json" symbol="bin">{`"bin": {
+  "codewiki": "bin/codewiki.mjs",
+  "codewiki-mcp": "bin/codewiki-mcp.mjs"
+},
+"files": [
+  "bin",
+  "dist"
+]`}</CodeEmbed>
+
+| Entry | Shim | Artifact | Runtime | Purpose |
+| --- | --- | --- | --- | --- |
+| `codewiki` | `bin/codewiki.mjs` | `dist/server.js` (Next standalone) | Next.js server | Open the reader UI in a browser |
+| `codewiki-mcp` | `bin/codewiki-mcp.mjs` | `dist/mcp/server.mjs` (esbuild ESM) | bare Node, stdio | Live agent endpoint (JSON-RPC over stdio) |
+
+<Note type="info" title="Two artifacts, one package">
+The split is deliberate (<Citation path="scripts/build-mcp.mjs" symbol="EXTERNAL_PACKAGES" />): the MCP endpoint must run **without** the Next runtime, so it can't reuse the standalone bundle. `pnpm build:dist` runs both builds — `next build`, then <Citation path="scripts/prepare-standalone.mjs" />, then <Citation path="scripts/build-mcp.mjs" /> — into one `dist/`.
+</Note>
+
+## How the two artifacts get built

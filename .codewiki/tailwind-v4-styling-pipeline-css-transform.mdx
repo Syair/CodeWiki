@@ -1,0 +1,90 @@
+---
+title: Tailwind v4 Styling Pipeline & CSS Transform
+type: overview
+generated_at_sha: 84f1b55
+generated_at: 2026-06-24T04:40:57.619Z
+generated_by:
+  agent_id: claude
+  version: 2.1.187 (Claude Code)
+references:
+  - kind: lines
+    path: postcss.config.mjs
+    lines:
+      - 1
+      - 7
+    body_hash: a9543088acd44a3d
+  - kind: lines
+    path: src/app/globals.css
+    lines:
+      - 1
+      - 49
+    body_hash: e4355c18b90cfe9b
+  - kind: lines
+    path: src/app/globals.css
+    lines:
+      - 125
+      - 199
+    body_hash: 5f3c8dd086f5253f
+  - kind: symbol
+    path: src/app/layout.tsx
+    symbol: RootLayout
+    body_hash: ff41403bfca81967
+    signature_hash: 6374e639d86e8b16
+  - kind: symbol
+    path: src/lib/utils.ts
+    symbol: cn
+    body_hash: d35d6a7cba9ab2b6
+    signature_hash: 82a1529b0e9c34bb
+  - kind: lines
+    path: components.json
+    lines:
+      - 6
+      - 12
+    body_hash: d16bc9c9a9632b5c
+  - kind: lines
+    path: src/components/wiki/reader-shell.tsx
+    lines:
+      - 229
+      - 229
+    body_hash: 69efdb798c16afb2
+  - kind: lines
+    path: src/components/wiki/plan/SurveyView.tsx
+    lines:
+      - 83
+      - 83
+    body_hash: 26ac3f61557d654f
+id: 01KVVYYSC41TEX86QZZ2GVZ17Z
+provenance: agent-expand
+parent: 01KVVYC37EPN5BNVWPRMW20VNX
+---
+
+CodeWiki has **no `tailwind.config.js`**. The entire styling system is plumbed through Tailwind v4's CSS-first model: a single PostCSS plugin transforms `src/app/globals.css` at build time, and that one CSS file is where theme tokens, dark mode, and the MDX prose styles are all declared. This page traces how a class like `bg-background` written in a component becomes real CSS in the browser — the "CSS transform" pipeline.
+
+## The transform at a glance
+
+<Mermaid chart={`flowchart LR
+  A["component className\n(bg-background, etc.)"] --> B["Tailwind v4 engine"]
+  C["globals.css\n@import tailwindcss\n@theme inline"] --> B
+  D["postcss.config.mjs\n@tailwindcss/postcss"] --> B
+  B --> E["generated utility CSS\n+ @layer base/components"]
+  E --> F["browser"]`} />
+
+The only build wiring is the PostCSS plugin — there is no standalone Tailwind config file to scan.
+
+<CodeEmbed path="postcss.config.mjs">{`const config = {
+  plugins: {
+    "@tailwindcss/postcss": {},
+  },
+};
+
+export default config;`}</CodeEmbed>
+
+<Note type="info" title="Where config lives now">
+`components.json` points the shadcn tooling at <Citation path="components.json" symbol="tailwind" /> with an **empty** `config` field and `css: "src/app/globals.css"`. In Tailwind v4 the CSS file *is* the config — there is no JS config to point at.
+</Note>
+
+## Stage 1 — Imports and theme tokens
+
+`globals.css` opens by pulling in Tailwind itself plus the animation and shadcn layers, then declares the design tokens with `@theme inline`.
+
+<Citation path="src/app/globals.css" symbol="@theme inline" />

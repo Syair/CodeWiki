@@ -1,0 +1,118 @@
+---
+title: MDX & UI Component Library
+type: overview
+generated_at_sha: 84f1b55
+generated_at: 2026-06-24T04:30:29.106Z
+generated_by:
+  agent_id: claude
+  version: 2.1.187 (Claude Code)
+references:
+  - kind: symbol
+    path: src/components/mdx/index.ts
+    symbol: MDX_COMPONENTS
+    body_hash: 895af14eff1ec96a
+    signature_hash: 8c863fcfc7c77d86
+  - kind: symbol
+    path: src/components/mdx/index.ts
+    symbol: ALLOWED_COMPONENT_NAMES
+    body_hash: 128193b5d738c33d
+    signature_hash: b5102f17b2076a20
+  - kind: symbol
+    path: src/components/mdx/Citation.tsx
+    symbol: Citation
+    body_hash: 3a1c5933174f46db
+    signature_hash: 31eb89ae8672a32d
+  - kind: symbol
+    path: src/components/mdx/Citation.tsx
+    symbol: CitationProvider
+    body_hash: 2db87b2cb18c29ee
+    signature_hash: b9032869e1c99fa2
+  - kind: symbol
+    path: src/components/mdx/CrossLink.tsx
+    symbol: CrossLink
+    body_hash: 6dca5a5eccb6abf3
+    signature_hash: 700b82da06d06c38
+  - kind: symbol
+    path: src/components/mdx/Mermaid.tsx
+    symbol: Mermaid
+    body_hash: 6b89e54b22a55cac
+    signature_hash: 53c14ed6302e389d
+  - kind: symbol
+    path: src/components/mdx/CodeEmbed.tsx
+    symbol: CodeEmbed
+    body_hash: 17ce7bb81ba5f075
+    signature_hash: 1b6d18e4ab1c6cdc
+  - kind: symbol
+    path: src/components/mdx/Screenshot.tsx
+    symbol: Screenshot
+    body_hash: 72ae09970e48bf1c
+    signature_hash: d8786f1295a3e24d
+  - kind: symbol
+    path: src/components/mdx/Screenshot.tsx
+    symbol: ScreenshotAnnotation
+    body_hash: 5f18d4442ce97c45
+    signature_hash: f52089f9c67a11cf
+  - kind: symbol
+    path: src/components/mdx/Tabs.tsx
+    symbol: Tab
+    body_hash: 2de051cf77f9a998
+    signature_hash: afb160762ae50d92
+  - kind: symbol
+    path: src/components/mdx/Tabs.tsx
+    symbol: Tabs
+    body_hash: a07f7b1bb8f36c31
+    signature_hash: 4fed2cdb78df6af7
+  - kind: symbol
+    path: src/components/mdx/Step.tsx
+    symbol: StepList
+    body_hash: a342c63fb4c3ae68
+    signature_hash: 55d48b5d2f70e3b1
+  - kind: symbol
+    path: src/app/prototype/page-shape/variants/VariantMDX.tsx
+    symbol: VariantMDX
+    body_hash: ad09bd3b2fcce913
+    signature_hash: ee85717de8a3a2d4
+  - kind: symbol
+    path: src/app/prototype/reader/variants/VariantC.tsx
+    symbol: VariantC
+    body_hash: ae823711ca8dfe50
+    signature_hash: cb78c1896b95e931
+  - kind: file
+    path: .design-sync/entry.tsx
+  - kind: symbol
+    path: src/app/prototype/reader/_mock-source.ts
+    symbol: findSource
+    body_hash: 9252fb7461b56ec6
+    signature_hash: 19950c68861a92ef
+  - kind: symbol
+    path: src/components/ui/button.tsx
+    symbol: Button
+    body_hash: 9b0c42bc69b7fe92
+    signature_hash: 5794e7e0bcedd3cb
+  - kind: symbol
+    path: src/components/ui/badge.tsx
+    symbol: Badge
+    body_hash: 66618a3758f9e05d
+    signature_hash: 9e617123acf3c07e
+id: 01KVVYB5YCRAYNZ3NWGD795F5R
+provenance: outline
+---
+
+This subsystem is the **rendering vocabulary** for CodeWiki pages — the fixed set of React components that a Claude-generated `.codewiki/<slug>.mdx` file is allowed to use, plus the lower-level shadcn / base-ui primitives they're built on, plus the prototype routes that prove the whole thing renders. Pages are written in MDX and compiled with next-mdx-remote; the component map handed to that renderer is <Citation path="src/components/mdx/index.ts" symbol="MDX_COMPONENTS" />, with <Citation path="src/components/mdx/index.ts" symbol="ALLOWED_COMPONENT_NAMES" /> derived from it as the validation allow-list. Adding a component to this map is deliberately an ADR-level decision — every page already on disk must keep rendering against whatever vocabulary results.
+
+The MDX components fall into a few shapes. **Interactive pills** — <Citation path="src/components/mdx/Citation.tsx" symbol="Citation" /> and <Citation path="src/components/mdx/CrossLink.tsx" symbol="CrossLink" /> — render inline and defer their behavior to React context, so the same component is a static chip when generated and a live affordance when a host wires up <Citation path="src/components/mdx/Citation.tsx" symbol="CitationProvider" /> or `CrossLinkProvider`. **Marker components** — `Tab`, <Citation path="src/components/mdx/Screenshot.tsx" symbol="ScreenshotAnnotation" />, and the `Step` inside <Citation path="src/components/mdx/Step.tsx" symbol="StepList" /> — return `null` and exist only so their parent (<Citation path="src/components/mdx/Tabs.tsx" symbol="Tabs" />, <Citation path="src/components/mdx/Screenshot.tsx" symbol="Screenshot" />) can read their props out of `children`; this is what makes them comfortable to author in MDX. And <Citation path="src/components/mdx/CodeEmbed.tsx" symbol="CodeEmbed" /> embeds source either via a `code` prop or as JSX children. The one special case is <Citation path="src/components/mdx/Mermaid.tsx" symbol="Mermaid" />, which dynamic-imports the mermaid library lazily and defends against malformed `chart` props with a clean diagnostic.
+
+<Note type="info" title="Why Mermaid is split out of the design-sync bundle">
+The barrel at `.design-sync/entry.tsx` re-exports the UI primitives and most MDX components for the design-sync IIFE bundle, but deliberately **omits** `Mermaid` — its transitive deps (d3/dagre/cytoscape/katex) inline to ~7 MB and blow past the 5 MB upload limit. Mermaid stays in the app's live MDX vocabulary regardless; it's just not part of the synced design-system surface.
+</Note>
+
+Underneath the content components sit the shadcn / base-ui **UI primitives** in `src/components/ui` — <Citation path="src/components/ui/button.tsx" symbol="Button" />, <Citation path="src/components/ui/badge.tsx" symbol="Badge" />, `Card`, and `Checkbox` — each a thin `cva` variant wrapper over a base-ui primitive. The two prototype routes are where everything is exercised end to end: <Citation path="src/app/prototype/page-shape/variants/VariantMDX.tsx" symbol="VariantMDX" /> is a hand-written page that mirrors what a compiled MDX flow page looks like (a fake Stripe checkout), and <Citation path="src/app/prototype/reader/variants/VariantC.tsx" symbol="VariantC" /> wraps it in the locked docs-site shell — sidebar, table of contents, drift banners, and a citation modal backed by mock source from <Citation path="src/app/prototype/reader/_mock-source.ts" symbol="findSource" />.
+
+## In this section
+
+- **Citation & CrossLink: context-driven affordances** — how the provider pattern turns inert pills into live navigation and the source-peek modal.
+- **The locked MDX vocabulary (ADR-0004)** — what `MDX_COMPONENTS` contains, why the set is frozen, and how `ALLOWED_COMPONENT_NAMES` gates validation.
+- **Mermaid & the design-sync bundle boundary** — lazy loading, the prop-coercion guard, and why `.design-sync/entry.tsx` excludes heavy components.
+- **Marker components (Tabs, Steps, Screenshot)** — the `children`-as-data idiom and how parents read marker props.
+- **UI primitives in `src/components/ui`** — the base-ui + `cva` convention shared across Button, Badge, Card, and Checkbox.
+- **Reader prototype shell (Variant C)** — the docs-site shape that hosts a rendered page, see also <CrossLink page="Stripe checkout flow" />.

@@ -1,0 +1,201 @@
+---
+title: Design-sync bundle configuration
+type: overview
+generated_at_sha: 84f1b55
+generated_at: 2026-06-24T04:38:47.603Z
+generated_by:
+  agent_id: claude
+  version: 2.1.187 (Claude Code)
+references:
+  - kind: lines
+    path: .design-sync/config.json
+    lines:
+      - 1
+      - 59
+    body_hash: 941ffbf0edf41bf8
+  - kind: file
+    path: .design-sync/entry.tsx
+  - kind: file
+    path: .design-sync/conventions.md
+  - kind: file
+    path: .design-sync/NOTES.md
+  - kind: lines
+    path: .design-sync/postbuild-css.mjs
+    lines:
+      - 1
+      - 30
+    body_hash: 660891e7c61de2db
+  - kind: file
+    path: .design-sync/postbuild-css.mjs
+id: 01KVVYTQ82PZFRPRW6QNXAGPVP
+provenance: agent-expand
+parent: 01KVVYC37EPN5BNVWPRMW20VNX
+---
+
+The `.design-sync/` directory configures how CodeWiki's shipped UI is packaged and
+uploaded as a **design system** to claude.ai/design. CodeWiki is a Next.js app, not a
+component library, so there is no natural `dist`/`exports` surface to point a converter
+at. `.design-sync/config.json` is the hand-authored manifest that defines that surface:
+which components ship, where their source lives, how Tailwind is compiled, and what
+prop contracts each component exposes. This page maps every field in that config and how
+it threads into the build → transform → validate pipeline.
+
+<Note type="info" title="Why this config exists at all">
+The `package` shape with a synthesized entry would otherwise scan all of `src/` and pull
+in unbundlable app/server code (`next/*`, zustand stores, web-tree-sitter, sigma,
+graphology). The config redirects the converter at a **hand-written barrel** so the IIFE
+bundle stays clean. See <CrossLink page="design-sync entry barrel and scope" />.
+</Note>
+
+## The config at a glance
+
+<CodeEmbed path=".design-sync/config.json" language="json">{`{
+  "pkg": "@syair/codewiki",
+  "globalName": "CodeWiki",
+  "shape": "package",
+  "entry": "./.design-sync/entry.tsx",
+  "tsconfig": "tsconfig.json",
+  "srcDir": "src",
+  "buildCmd": "npx -y @tailwindcss/cli@4.3.0 -i src/app/globals.css -o .design-sync/.cache/compiled.css --minify",
+  "cssEntry": ".design-sync/.cache/compiled.css",
+  "componentSrcMap": { /* 19 components → source files */ },
+  "overrides":      { /* per-card render hints */ },
+  "dtsPropsFor":    { /* hand-written prop contracts */ }
+}`}</CodeEmbed>
+
+## Field reference
+
+### Identity & shape
+
+- **`pkg`** (`@syair/codewiki`) — the bare module specifier preview files import from. The
+  story-imports plugin maps it to `window.CodeWiki` at render time.
+- **`globalName`** (`CodeWiki`) — the IIFE global the bundle attaches every export to.
+- **`shape`** (`package`) — selects package-mode. Combined with an explicit `entry`, this
+  is the **synth-entry** variant: a real package shape, but with a curated barrel instead
+  of a synthesized one.
+- **`projectId`** — the claude.ai/design project this DS uploads to. Stable across re-syncs
+  so the `_ds_sync.json` anchor stays valid.
+
+### Source resolution
+
+- **`entry`** → [`.design-sync/entry.tsx`](.design-sync/entry.tsx), the barrel that
+  `export *`s only `components/ui/*` and most of `components/mdx/*`.
+- **`tsconfig`** / **`srcDir`** — point the converter at the repo's TS config and `src`
+  root so the `@/` path alias in the barrel resolves.
+
+<Citation path=".design-sync/entry.tsx" />
+
+### Tailwind compile
+
+CodeWiki styles components purely with Tailwind v4 utilities; `globals.css` is *source*
+(`@import "tailwindcss"`), not a usable stylesheet. Two fields bridge that gap:
+
+- **`buildCmd`** — compiles a real, minified stylesheet from `globals.css` into the cache.
+- **`cssEntry`** — points the bundler at that compiled file.
+
+<Note type="warning" title="buildCmd is a moving part">
+Re-run <code>buildCmd</code> before every <code>package-build</code> whenever component or
+source classes change, or the bundle ships a stale/incomplete stylesheet. The pinned
+<code>@tailwindcss/cli@4.3.0</code> must match the repo's <code>tailwindcss</code> version
+— bump both together. Re-running when nothing changed is a deterministic no-op.
+</Note>
+
+### `componentSrcMap` — the explicit scope
+
+A flat map of **19 component names → source files**. This is the *single source of truth*
+for what ships. Several names intentionally collapse to one file (`Step`/`StepList` →
+`Step.tsx`; `Tab`/`Tabs` → `Tabs.tsx`; `Screenshot`/`ScreenshotAnnotation` →
+`Screenshot.tsx`) because they are compound components living together.
+
+<Note type="danger" title="No auto-discovery">
+New ui/mdx components are NOT discovered automatically. To add one you must edit BOTH
+<code>componentSrcMap</code> AND <code>entry.tsx</code>. Drift between them is the most
+common re-sync break.
+</Note>
+
+### `overrides` — per-card render hints
+
+Keyed by component name; only the portal-based overlays need them:
+
+<Tabs>
+  <Tab id="tooltip" label="Tooltip">
+  `{ "cardMode": "single", "viewport": "360x200" }` — frames the open popover inside one
+  card cell. The preview renders the OPEN state via `defaultOpen`.
+  </Tab>
+  <Tab id="dropdown" label="DropdownMenu">
+  `{ "cardMode": "single", "viewport": "460x440" }` — taller viewport so the open menu
+  fits. Both overlays render and position correctly headless.
+  </Tab>
+</Tabs>
+
+### `dtsPropsFor` — hand-written prop contracts
+
+In synth-entry mode the converter cannot resolve the components' prop types (base-ui
+`*.Props` intersections + cva `VariantProps`), so the auto-extracted `.d.ts` degrades to
+`[key: string]: unknown`. `dtsPropsFor` supplies the real contract per component as a TS
+property-signature string — e.g. `Button`'s `variant`/`size` unions, `Note`'s
+`type` enum, `Citation`'s `path`/`symbol`/`lines`.
+
+<Note type="warning" title="Keep these in sync by hand">
+<code>dtsPropsFor</code> bodies are NOT auto-derived. If a component's prop API changes,
+update its entry here too — it is the source of the API contract until a real
+component-library build emits real <code>.d.ts</code> files.
+</Note>
+
+## How the config drives the pipeline
+
+<Mermaid chart={`flowchart TD
+  A[config.json] -->|buildCmd| B[compiled.css in cache]
+  A -->|entry + componentSrcMap| C[package-build.mjs]
+  B -->|cssEntry| C
+  C --> D[ds-bundle/_ds_bundle.css + IIFE]
+  D -->|"manual: postbuild-css.mjs"| E[--tw-* cleanup]
+  E --> F[package-validate.mjs]
+  F --> G[upload to projectId]
+  A -.dtsPropsFor.-> H[synthesized prompt.md + .d.ts]
+  H --> F`} />
+
+After `package-build.mjs` emits `_ds_bundle.css`, a **manual** post-build step rewrites it
+to strip Tailwind v4 `--tw-*` plumbing that the design scanner flags as unclassified
+tokens. This is not wired into the resync driver — it must be run by hand on every sync.
+
+<CodeEmbed path=".design-sync/postbuild-css.mjs" language="bash">{`node .design-sync/postbuild-css.mjs ds-bundle/_ds_bundle.css`}</CodeEmbed>
+
+<Citation path=".design-sync/postbuild-css.mjs" />
+
+The transform is proven pixel-identical by a computed-style render-diff over all 19
+component cards; see <CrossLink page="design-sync CSS token cleanup" /> for what it removes
+and what it deliberately leaves intact.
+
+## Re-sync checklist
+
+<StepList>
+  <Step number={1} title="Sync the barrel and the map">
+  If components changed, ensure `entry.tsx` and `componentSrcMap` agree (and update
+  `dtsPropsFor` if any prop API moved).
+  </Step>
+  <Step number={2} title="Recompile Tailwind">
+  Run `buildCmd` so `compiled.css` reflects current classes. No-op if nothing changed.
+  </Step>
+  <Step number={3} title="Build the bundle">
+  Run `package-build.mjs` to produce `ds-bundle/_ds_bundle.css` and the IIFE.
+  </Step>
+  <Step number={4} title="Run the CSS cleanup">
+  `node .design-sync/postbuild-css.mjs ds-bundle/_ds_bundle.css` — before validate/upload.
+  </Step>
+  <Step number={5} title="Validate">
+  `package-validate.mjs` should exit 0 with exactly one expected non-blocking
+  `[TOKENS_MISSING]` warning (5 known vars). Anything else is new — investigate.
+  </Step>
+</StepList>
+
+<Note type="tip" title="Bundle-size guardrail">
+The upload limit is 5 MB. `Mermaid` is intentionally excluded from both `entry.tsx` and
+`componentSrcMap` because it dynamic-imports the `mermaid` lib (d3/dagre/cytoscape/katex),
+inlining to ~7.7 MB. It stays in the app's MDX vocabulary but is not a synced DS component.
+Adding any component with heavy transitive deps risks re-crossing the limit.
+</Note>
+
+Authoring conventions for the design system itself live in
+[`.design-sync/conventions.md`](.design-sync/conventions.md); repo-specific gotchas and the
+full re-sync watch-list live in [`.design-sync/NOTES.md`](.design-sync/NOTES.md).

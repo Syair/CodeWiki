@@ -1,0 +1,163 @@
+---
+title: Project APIs
+type: overview
+generated_at_sha: 15914c9
+generated_at: 2026-06-24T16:04:37.553Z
+generated_by:
+  agent_id: claude
+  version: 2.1.190 (Claude Code)
+references:
+  - kind: file
+    path: src/app/api/projects/route.ts
+  - kind: symbol
+    path: src/app/api/projects/current/route.ts
+    symbol: POST
+    body_hash: 0a72caad5f3b1450
+    signature_hash: 33b4e7726a580bb2
+  - kind: symbol
+    path: src/app/api/generate/page/route.ts
+    symbol: POST
+    body_hash: ae1aa4e47ed43d9b
+    signature_hash: 33b4e7726a580bb2
+  - kind: symbol
+    path: src/app/api/expand/route.ts
+    symbol: POST
+    body_hash: f4d7712e86655c00
+    signature_hash: 33b4e7726a580bb2
+  - kind: symbol
+    path: src/app/api/find-related/route.ts
+    symbol: POST
+    body_hash: ca8f79b42158119a
+    signature_hash: 33b4e7726a580bb2
+  - kind: symbol
+    path: src/app/api/area/detail/route.ts
+    symbol: POST
+    body_hash: 781ab3ba61a5db54
+    signature_hash: 33b4e7726a580bb2
+  - kind: file
+    path: src/app/api/outline/start/route.ts
+  - kind: symbol
+    path: src/app/api/outline/state/route.ts
+    symbol: GET
+    body_hash: 0d028cd114dce0d7
+    signature_hash: a422f8e3cc2cd88c
+  - kind: file
+    path: src/app/api/outline/approve/route.ts
+  - kind: file
+    path: src/app/api/drift/route.ts
+  - kind: file
+    path: src/app/api/catchup/route.ts
+  - kind: file
+    path: src/app/api/consolidate/route.ts
+  - kind: file
+    path: src/app/api/repair/propose/route.ts
+  - kind: file
+    path: src/app/api/repair/apply/route.ts
+  - kind: symbol
+    path: src/app/api/source/route.ts
+    symbol: GET
+    body_hash: 8d023435358f5c54
+    signature_hash: a422f8e3cc2cd88c
+  - kind: symbol
+    path: src/app/api/search-index/route.ts
+    symbol: GET
+    body_hash: 6e96516b2389cd1c
+    signature_hash: d374f5b7656e2eac
+  - kind: symbol
+    path: src/app/api/agents/route.ts
+    symbol: GET
+    body_hash: 734530a8b53eef29
+    signature_hash: adc400b9a5f719a7
+  - kind: symbol
+    path: src/lib/wiki/target.ts
+    symbol: getTargetCwd
+    body_hash: 9c77e117030c2e8e
+    signature_hash: ad04c0050fb441b0
+  - kind: lines
+    path: src/lib/mcp/server.ts
+    lines:
+      - 115
+      - 260
+    body_hash: 37690fc70b1aa1fe
+id: 01KVX7S6KA3MNBGNRK2X2CTZJ1
+provenance: agent-expand
+parent: 01KVVYDD0YWJA7JY7GRH11WMQJ
+---
+
+CodeWiki's APIs are the **Next.js Route Handlers** under `src/app/api/` — the HTTP surface the reader UI, the CLI, and AI agents call to read and grow the wiki. A parallel **MCP server** (`src/lib/mcp/server.ts`) exposes a thin, agent-native slice of the same operations.
+
+Every route follows the same two conventions: it runs on the Node runtime (`export const runtime = "nodejs"`) and opts out of caching (`export const dynamic = "force-dynamic"`), because each call reads live files from a target codebase that drifts.
+
+## Where requests are aimed
+
+Almost no route takes an absolute path. Instead they resolve the **target codebase** through <Citation path="src/lib/wiki/target.ts" symbol="getTargetCwd" />, which falls back through an explicit `cwd` in the body, then the `CODEWIKI_TARGET` env var, then the registry's current project, then `process.cwd()`. That single helper is why the same server can document whichever repo you point it at.
+
+<Note type="info" title="Two response shapes">
+Most routes return plain JSON. The long-running generators — **page generation** and the **outline pipeline** — instead stream Server-Sent Events or expose a pollable state snapshot, because an agent run can take minutes.
+</Note>
+
+## How the route groups relate
+
+<Mermaid chart={`flowchart TD
+  UI[Reader UI / CLI] --> P[Projects + registry]
+  UI --> O[Outline pipeline]
+  UI --> M[Maintenance surfaces]
+  UI --> U[Reader utilities]
+  Agent[AI agent] --> G[Generation + expansion]
+  Agent --> MCP[MCP server]
+  O --> G
+  M --> G
+  MCP --> G
+  G --> CWD[(target codebase\nvia getTargetCwd)]
+  U --> CWD`} />
+
+### Projects & registry
+
+The control plane for *which* codebase is active. <Citation path="src/app/api/projects/route.ts" symbol="GET" /> lists the registry; `POST` adds a project and `DELETE` removes one. <Citation path="src/app/api/projects/current/route.ts" symbol="POST" /> switches the current project. Bad input is rejected early with `400`, and registry failures surface as `400` with the thrown message.
+
+### The outline pipeline
+
+A **stateful, polled** workflow that surveys a repo and proposes its page set. <Citation path="src/app/api/outline/start/route.ts" symbol="POST" /> kicks off the survey-and-outline run and returns an initial snapshot immediately; clients then poll <Citation path="src/app/api/outline/state/route.ts" symbol="GET" /> roughly once a second to watch the survey stream in and draft pages populate.
+
+The remaining outline routes act on that shared state: `approve`, `edit`, `re-propose`, `retry`, and `cancel`. Starting a second run while one is in flight returns `409`.
+
+### Generation & expansion
+
+The routes that actually write pages, mostly agent-facing.
+
+- <Citation path="src/app/api/generate/page/route.ts" symbol="POST" /> — generate (or regenerate-in-place via `overwriteSlug`) a single page, streaming progress as **SSE** `GenEvent` frames.
+- <Citation path="src/app/api/expand/route.ts" symbol="POST" /> — the agent's "I hit a gap" endpoint: a **blocking JSON** retrieve-or-generate that shares the race-free `expandConcept` flow with the MCP server.
+- <Citation path="src/app/api/find-related/route.ts" symbol="POST" /> — the read-only half of selection: returns top related pages from the routing map, no agent spawn.
+- <Citation path="src/app/api/area/detail/route.ts" symbol="POST" /> — Round-2 deepening that proposes and generates detail pages as children of an Area overview.
+
+<Note type="warning" title="One generation budget">
+`expand`, `area/detail`, and the live MCP endpoint all funnel through `expandConcept`, which holds a cross-process lock and a shared generation budget. That's why a concurrent expand returns `status: "busy"` (`409`) and an over-budget one returns `rate-limited` (`429`) rather than racing.
+</Note>
+
+### Maintenance surfaces
+
+The routes that keep an existing wiki honest as code drifts:
+
+- <Citation path="src/app/api/drift/route.ts" symbol="GET" /> — on-demand drift re-check for one page.
+- <Citation path="src/app/api/catchup/route.ts" symbol="GET" /> — the Monday catch-up delta plus review-queue actions (`mark-reviewed`, `accept`, `discard`) on `POST`.
+- <Citation path="src/app/api/consolidate/route.ts" symbol="GET" /> — accumulation status and merge/re-parent proposals; `POST` applies or dismisses them.
+- <Citation path="src/app/api/repair/propose/route.ts" symbol="GET" /> proposes anchors for broken references; <Citation path="src/app/api/repair/apply/route.ts" symbol="POST" /> re-points one, rejecting stale proposals.
+
+### Reader utilities
+
+Read-only endpoints that power the UI chrome:
+
+- <Citation path="src/app/api/source/route.ts" symbol="GET" /> — serves a bounded, Shiki-highlighted window of a cited source file, with a containment check so requests can't escape the project root, plus the reverse "cited by" index.
+- <Citation path="src/app/api/search-index/route.ts" symbol="GET" /> — the whole searchable corpus for the command palette (matching happens client-side).
+- <Citation path="src/app/api/agents/route.ts" symbol="GET" /> — detected agent CLIs and their availability, with `?rescan=1` to re-probe `PATH`.
+
+## The MCP server: APIs for agents
+
+Beyond HTTP, CodeWiki ships an **MCP server** (`src/lib/mcp/server.ts`) so an agent working in another repo can treat the wiki as a tool. It exposes `find_related`, `get_page`, `get_routing_map`, and `expand` — the same retrieve-and-grow primitives, named for tool-calling rather than REST.
+
+## In this section
+
+- <CrossLink page="Outline Pipeline" /> — the survey → draft → approve flow behind the `outline/*` routes
+- <CrossLink page="Page Generation and Expansion" /> — `generatePage`, `expandConcept`, and the shared generation budget
+- <CrossLink page="Drift Detection" /> — what the `drift`, `catchup`, and `repair` surfaces compute
+- <CrossLink page="MCP Server" /> — the agent-facing tool API

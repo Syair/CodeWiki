@@ -1,0 +1,63 @@
+---
+title: Standalone Output & File Tracing Config
+type: module
+generated_at_sha: 15914c9
+generated_at: 2026-06-24T16:37:47.297Z
+generated_by:
+  agent_id: claude
+  version: 2.1.190 (Claude Code)
+references:
+  - kind: lines
+    path: next.config.ts
+    lines:
+      - 3
+      - 60
+    body_hash: c3f1e99f27853dff
+  - kind: lines
+    path: next.config.ts
+    lines:
+      - 6
+      - 6
+    body_hash: c9c2b44df5d584a5
+  - kind: lines
+    path: next.config.ts
+    lines:
+      - 9
+      - 9
+    body_hash: 42a5fa57213abc40
+  - kind: lines
+    path: next.config.ts
+    lines:
+      - 17
+      - 39
+    body_hash: 91bce0949aee4431
+  - kind: lines
+    path: next.config.ts
+    lines:
+      - 40
+      - 59
+    body_hash: bbfd79a5d9c43f28
+  - kind: file
+    path: scripts/prepare-standalone.mjs
+  - kind: lines
+    path: package.json
+    lines:
+      - 41
+      - 46
+    body_hash: 2f66aa4baff5f853
+  - kind: file
+    path: docs/adr/0008-ships-as-npm-package-local-server.md
+id: 01KVX83HFS3J9AFBHYNANP0YET
+provenance: agent-expand
+parent: 01KVVYWTF98CJM3P8DRRA4W8KK
+---
+
+The entire tracing surface of CodeWiki lives in one file: **`next.config.ts`**. There is no OpenTelemetry, LangSmith, or distributed-tracing setup here — "tracing" means Next.js **output file tracing**, the static analysis that decides which files travel with the published server bundle when `output: "standalone"` is set.
+
+This page documents that config block and why each knob exists. If you came looking for runtime observability, there isn't any — the app logs to `console` and exits.
+
+## Why standalone output exists
+
+Per <CrossLink page="CodeWiki ships as an npm package that starts a local Next.js server" />, the published artifact is a self-contained server you run with `npx @syair/codewiki`. Setting `output: "standalone"` tells Next.js to emit `.next/standalone/` with a bundled `server.js` plus only the `node_modules` files its tracer believes the server touches.
+
+<Citation path="next.config.ts" symbol="nextConfig" />

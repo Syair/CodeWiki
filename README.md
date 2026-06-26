@@ -1,0 +1,186 @@
+# CodeWiki
+
+CodeWiki generates and maintains a Notion-style wiki for a local codebase. It stores the wiki as MDX in the target repository, cites the code each page describes, and tracks when those citations become stale or broken as the code changes.
+
+The goal is simple: let AI agents write more of the code without the human losing the mental model of the system.
+
+## What CodeWiki Does
+
+- Generates a page graph for a local git repository.
+- Renders the pages in a docs-style reader with navigation, cross-links, code citations, and graph views.
+- Stores pages as user-owned `.codewiki/*.mdx` files that can be committed with the repo.
+- Tracks drift with per-reference hashes and `generated_at_sha` metadata.
+- Regenerates stale pages through local coding-agent CLIs such as Claude Code or Codex.
+- Supports bottom-up expansion: select a concept, or ask through MCP, and CodeWiki can retrieve or generate a deeper page.
+- Provides catch-up and review surfaces for changes made since the user's last reviewed commit.
+
+CodeWiki does not call an LLM provider directly. It delegates generation to an installed local agent CLI on your `PATH`.
+
+## Status
+
+This is an early local-first developer tool. The npm packaging path is implemented, but the first public npm publish may not have happened yet. From a source checkout, use the development commands below.
+
+## Requirements
+
+- Node.js 20 or newer
+- pnpm
+- A target codebase that is a git repository
+- At least one supported local agent CLI on `PATH` for generation:
+  - `claude` for Claude Code
+  - `codex` for Codex
+
+CodeWiki can still open and read an existing wiki without an agent, but generation and regeneration need one.
+
+## Quick Start From Source
+
+```bash
+pnpm install
+pnpm dev
+```
+
+Then open the URL printed by Next.js, usually:
+
+```text
+http://localhost:3000
+```
+
+On first access, CodeWiki registers the current working directory as the target project. To point the dev server at another repository:
+
+```bash
+CODEWIKI_TARGET=/absolute/path/to/repo pnpm dev
+```
+
+The app redirects `/` to the current wiki's Overview page when one exists, to the first page when a wiki exists, or to `/wiki/plan` to start generation.
+
+## Generate A Wiki
+
+1. Start the app with `pnpm dev`.
+2. Open `/wiki/plan`.
+3. Choose an available agent.
+4. Run the survey and outline pass.
+5. Review the proposed page plan.
+6. Approve the plan to generate MDX pages in `.codewiki/`.
+
+The generated pages are ordinary files owned by the target repository. Commit them when you want the wiki to travel with the codebase.
+
+## Run As A Packaged App
+
+The distribution shim is:
+
+```bash
+npx @syair/codewiki /absolute/path/to/repo
+```
+
+Useful flags:
+
+```bash
+npx @syair/codewiki /absolute/path/to/repo --port 3010
+npx @syair/codewiki /absolute/path/to/repo --no-open
+```
+
+`--no-open` is also implied by `CODEWIKI_NO_OPEN=1` and by headless Linux environments without a display server.
+
+From a source checkout, build the standalone bundle first:
+
+```bash
+pnpm build:dist
+node bin/codewiki.mjs /absolute/path/to/repo
+```
+
+## MCP Live Endpoint
+
+CodeWiki also ships a stdio MCP server for agents that want to read or expand an existing wiki.
+
+```json
+{
+  "mcpServers": {
+    "codewiki": {
+      "command": "codewiki-mcp",
+      "env": {
+        "CODEWIKI_TARGET": "/absolute/path/to/repo",
+        "CODEWIKI_AGENT": "codex"
+      }
+    }
+  }
+}
+```
+
+The MCP server exposes:
+
+- Resources:
+  - `codewiki://routing-map`
+  - `codewiki://page/{slug}`
+- Tools:
+  - `find_related`
+  - `get_page`
+  - `get_routing_map`
+  - `expand`
+
+Set `CODEWIKI_MCP_READONLY=1` to omit the mutating `expand` tool.
+
+## Agent Skill
+
+The repository includes a portable skill at:
+
+```text
+skills/codewiki-wiki/SKILL.md
+```
+
+Install it into an agent that supports `SKILL.md` files to teach that agent how to read `.codewiki/index.json`, navigate wiki pages, and call the expand endpoint only when it finds a genuine coverage gap.
+
+## Project Data
+
+CodeWiki writes project-owned wiki artifacts into:
+
+```text
+.codewiki/
+```
+
+Important files include:
+
+- `.codewiki/*.mdx` - generated wiki pages
+- `.codewiki/index.json` - the routing map and reverse index
+- `.codewiki/.survey.md` - survey output from the generation flow
+
+Per-user machine-local state lives under:
+
+```text
+~/.codewiki/
+```
+
+That includes the project registry, current project selection, catch-up review baseline, reviewed page ids, and live server discovery data.
+
+## Development
+
+```bash
+pnpm dev          # Start the Next.js dev server
+pnpm test         # Run Vitest
+pnpm test:watch   # Run Vitest in watch mode
+pnpm lint         # Run ESLint
+pnpm build        # Build the Next.js app
+pnpm build:mcp    # Build the MCP server bundle
+pnpm build:dist   # Build the publishable standalone app + MCP bundle
+```
+
+The app is built with Next.js App Router, React, TypeScript, Tailwind CSS, MDX, Shiki, tree-sitter, Sigma, graphology, and the Model Context Protocol SDK.
+
+## Repository Layout
+
+```text
+bin/                  CLI shims for the app and MCP server
+docs/adr/             Architectural decision records
+scripts/              Build and validation scripts
+skills/               Agent skill for reading CodeWiki wikis
+src/app/              Next.js routes and API endpoints
+src/components/       Reader, planning, graph, and UI components
+src/lib/agents/       Local agent detection and invocation
+src/lib/catchup/      Catch-up and review queue logic
+src/lib/drift/        Citation resolution and drift detection
+src/lib/mcp/          MCP server and operations
+src/lib/projects/     Local project registry
+src/lib/wiki/         Wiki generation, reading, indexing, expansion, and validation
+```
+
+## License
+
+Apache-2.0. See [LICENSE](LICENSE).

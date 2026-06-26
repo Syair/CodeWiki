@@ -1,0 +1,98 @@
+---
+title: Review queue
+type: flow
+generated_at_sha: 15914c9
+generated_at: 2026-06-24T16:02:40.811Z
+generated_by:
+  agent_id: claude
+  version: 2.1.190 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/catchup/review-queue.ts
+    symbol: buildReviewQueue
+    body_hash: 9348561cbe08d6c5
+    signature_hash: 19880ea127790ef3
+  - kind: symbol
+    path: src/lib/catchup/review-queue.ts
+    symbol: ReviewProvenance
+    body_hash: 0208fb89cd3fde47
+    signature_hash: 0ac776938762cc1e
+  - kind: symbol
+    path: src/lib/catchup/review-queue.ts
+    symbol: ReviewQueueItem
+    body_hash: ac201a9c63ce4475
+    signature_hash: 7eb675541ab70c58
+  - kind: symbol
+    path: src/lib/catchup/review-queue.ts
+    symbol: excerptFromBody
+    body_hash: c14c512f796e3825
+    signature_hash: b06ef128bbe88273
+  - kind: symbol
+    path: src/lib/catchup/load.ts
+    symbol: loadReviewQueue
+    body_hash: 936169fb796f23e9
+    signature_hash: c57331bce9e5dc77
+  - kind: symbol
+    path: src/lib/catchup/load.ts
+    symbol: loadCatchup
+    body_hash: 5e314371a7283f26
+    signature_hash: d31169f61c706030
+  - kind: symbol
+    path: src/lib/catchup/load.ts
+    symbol: loadPageMetas
+    body_hash: 0f863c413602d24b
+    signature_hash: f751aa9059a891c9
+  - kind: symbol
+    path: src/app/api/catchup/route.ts
+    symbol: POST
+    body_hash: 4b2a44f0c24e436d
+    signature_hash: 33b4e7726a580bb2
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: markPageReviewed
+    body_hash: 1efce04a06acd056
+    signature_hash: 05bec1e8bae944f0
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: markReviewed
+    body_hash: bf7cd0ef8a19ac25
+    signature_hash: cb346aac62c57ac7
+  - kind: symbol
+    path: src/components/wiki/catchup-view.tsx
+    symbol: ReviewQueue
+    body_hash: e36a9bd455542b20
+    signature_hash: af855c0b33d6ccfa
+  - kind: symbol
+    path: src/components/wiki/catchup-view.tsx
+    symbol: QueueCard
+    body_hash: 48eec46caecb0861
+    signature_hash: 1d24e50a30e196de
+id: 01KVX60MZV2KR9GZB63N2QK6ZC
+provenance: agent-expand
+parent: 01KVVYDD0YWJA7JY7GRH11WMQJ
+---
+
+The **review queue** is the interactive form of catch-up's "grown by agents" band (ADR-0021): the list of *ungated additive growth* a user reviews asynchronously, one page at a time. When pages are created without a birth-time review gate — grown by an agent while you were away, or expanded from one of your own selections — they land here until you accept, edit, merge, or discard them.
+
+Membership is computed purely from page frontmatter, so the queue is unit-testable and the cheap sidebar badge can read it without touching git.
+
+## What qualifies as a queue member
+
+A page enters the queue when **all three** conditions hold, evaluated by <Citation path="src/lib/catchup/review-queue.ts" symbol="buildReviewQueue" />:
+
+1. Its `provenance` is `selection` or `agent-expand` — the two values of <Citation path="src/lib/catchup/review-queue.ts" symbol="ReviewProvenance" />. Pages with provenance `outline` are excluded, because the outline pass is **gated at birth** and needs no after-the-fact review.
+2. Its `id` is **not** in the per-user reviewed-set. Pages lacking an id are always shown — accept can't dismiss what it can't key.
+3. It was generated **after the baseline** (`lastReviewedAt`). With no baseline, everything counts.
+
+<Note type="info" title="Two provenances, ranked">
+`agent-expand` sorts ahead of `selection` — it carries more "I wasn't here" risk. Within each group, rows are newest-first, then alphabetical by title. See the `PROV_RANK` table in `review-queue.ts`.
+</Note>
+
+## Building the queue
+
+Both entry points feed off a single frontmatter pass, <Citation path="src/lib/catchup/load.ts" symbol="loadPageMetas" />, which reads every page's id, title, provenance, `generated_at`, parent, and a prose **excerpt** (the first real paragraph, extracted by <Citation path="src/lib/catchup/review-queue.ts" symbol="excerptFromBody" />).
+
+- <Citation path="src/lib/catchup/load.ts" symbol="loadCatchup" /> assembles the queue **alongside** the full git delta for the Catch-up page.
+- <Citation path="src/lib/catchup/load.ts" symbol="loadReviewQueue" /> returns **only** the queue — the git-free path the sidebar badge uses to show a pending count without computing the delta.
+
+Each surviving meta becomes a <Citation path="src/lib/catchup/review-queue.ts" symbol="ReviewQueueItem" />, resolving the page's `parent` id into a **parentTitle** for the "deepens X" breadcrumb.

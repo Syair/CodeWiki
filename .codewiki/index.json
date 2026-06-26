@@ -1,0 +1,1540 @@
+{
+  "version": 2,
+  "pages": [
+    {
+      "id": "01KVX7VWB4F86C0BWZD2EKVRKK",
+      "slug": "app-shell-and-project-switcher",
+      "path": "app-shell-and-project-switcher.mdx",
+      "title": "App shell and project switcher",
+      "type": "overview",
+      "parent": "01KVVYDD0YWJA7JY7GRH11WMQJ",
+      "provenance": "agent-expand",
+      "references": [
+        "src/app/(app)/layout.tsx",
+        "src/app/(app)/wiki/layout.tsx",
+        "src/app/layout.tsx",
+        "src/app/page.tsx",
+        "src/components/project-switcher.tsx",
+        "src/components/wiki/header-actions.tsx",
+        "src/lib/projects/registry.ts",
+        "src/lib/wiki/target.ts",
+        "src/app/api/projects/route.ts",
+        "src/app/api/projects/current/route.ts",
+        "docs/adr/0009-multi-project-switcher.md"
+      ],
+      "symbols": [
+        "src/app/(app)/layout.tsx#AppLayout",
+        "src/app/(app)/wiki/layout.tsx#WikiLayout",
+        "src/app/api/projects/current/route.ts#POST",
+        "src/app/api/projects/route.ts#POST",
+        "src/app/layout.tsx#RootLayout",
+        "src/app/page.tsx#Home",
+        "src/components/project-switcher.tsx#ProjectSwitcher",
+        "src/components/wiki/header-actions.tsx#HeaderActions",
+        "src/lib/projects/registry.ts#Registry",
+        "src/lib/projects/registry.ts#addProject",
+        "src/lib/projects/registry.ts#loadRegistry",
+        "src/lib/projects/registry.ts#removeProject",
+        "src/lib/projects/registry.ts#setCurrentProject",
+        "src/lib/wiki/target.ts#getTargetCwd"
+      ],
+      "files": [
+        "docs/adr/0009-multi-project-switcher.md"
+      ],
+      "lines": []
+    },
+    {
+      "id": "01KVVYC37EPN5BNVWPRMW20VNX",
+      "slug": "build-packaging-design-sync-tooling",
+      "path": "build-packaging-design-sync-tooling.mdx",
+      "title": "Build, Packaging & Design-Sync Tooling",
+      "type": "overview",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "package.json",
+        "next.config.ts",
+        "scripts/prepare-standalone.mjs",
+        "scripts/build-mcp.mjs",
+        "bin/codewiki.mjs",
+        "bin/codewiki-mcp.mjs",
+        ".design-sync/config.json",
+        ".design-sync/postbuild-css.mjs",
+        ".design-sync/render-fingerprint.mjs",
+        ".design-sync/entry.tsx",
+        "docs/adr/0008-distribution-as-npm-package.md",
+        "docs/adr/0020-live-agent-endpoint-is-a-stdio-mcp-server.md"
+      ],
+      "symbols": [
+        "bin/codewiki.mjs#findFreePort",
+        "bin/codewiki.mjs#writeServerInfo",
+        "next.config.ts#nextConfig",
+        "scripts/build-mcp.mjs#EXTERNAL_PACKAGES"
+      ],
+      "files": [
+        ".design-sync/entry.tsx",
+        "bin/codewiki-mcp.mjs",
+        "docs/adr/0008-distribution-as-npm-package.md",
+        "docs/adr/0020-live-agent-endpoint-is-a-stdio-mcp-server.md"
+      ],
+      "lines": [
+        ".design-sync/config.json#L1-13",
+        ".design-sync/postbuild-css.mjs#L1-28",
+        ".design-sync/render-fingerprint.mjs#L25-42",
+        "package.json#L22-47",
+        "scripts/prepare-standalone.mjs#L30-54"
+      ]
+    },
+    {
+      "id": "01KVVYWTF98CJM3P8DRRA4W8KK",
+      "slug": "bundle-entry-surface",
+      "path": "bundle-entry-surface.mdx",
+      "title": "Bundle Entry Surface",
+      "type": "overview",
+      "parent": "01KVVYC37EPN5BNVWPRMW20VNX",
+      "provenance": "outline",
+      "references": [
+        "package.json",
+        "bin/codewiki.mjs",
+        "bin/codewiki-mcp.mjs",
+        "scripts/prepare-standalone.mjs",
+        "scripts/build-mcp.mjs",
+        "src/lib/mcp/main.ts",
+        "next.config.ts",
+        "src/lib/wiki/target.ts"
+      ],
+      "symbols": [
+        "src/lib/mcp/main.ts#main",
+        "src/lib/wiki/target.ts#getTargetCwd"
+      ],
+      "files": [
+        "bin/codewiki-mcp.mjs",
+        "bin/codewiki.mjs",
+        "scripts/build-mcp.mjs",
+        "scripts/prepare-standalone.mjs"
+      ],
+      "lines": [
+        "bin/codewiki.mjs#L199-222",
+        "next.config.ts#L3-9",
+        "package.json#L29-38"
+      ]
+    },
+    {
+      "id": "01KVX5Q8PPQEXZBJ0X6AJC47CJ",
+      "slug": "catch-up-digest",
+      "path": "catch-up-digest.mdx",
+      "title": "Catch-up digest",
+      "type": "flow",
+      "parent": "01KVVYDD0YWJA7JY7GRH11WMQJ",
+      "provenance": "agent-expand",
+      "references": [
+        "src/lib/catchup/compute.ts",
+        "src/lib/catchup/load.ts",
+        "src/lib/catchup/review-queue.ts",
+        "src/lib/projects/registry.ts",
+        "src/app/api/catchup/route.ts",
+        "src/components/wiki/catchup-view.tsx",
+        "src/app/(app)/wiki/catchup/page.tsx"
+      ],
+      "symbols": [
+        "src/app/api/catchup/route.ts#POST",
+        "src/components/wiki/catchup-view.tsx#CatchupView",
+        "src/lib/catchup/compute.ts#AffectedPage",
+        "src/lib/catchup/compute.ts#BlindSpot",
+        "src/lib/catchup/compute.ts#CatchupReport",
+        "src/lib/catchup/compute.ts#changedFilesSince",
+        "src/lib/catchup/compute.ts#computeCatchup",
+        "src/lib/catchup/compute.ts#modalGeneratedSha",
+        "src/lib/catchup/load.ts#LoadedCatchup",
+        "src/lib/catchup/load.ts#loadCatchup",
+        "src/lib/catchup/load.ts#loadReviewQueue",
+        "src/lib/catchup/review-queue.ts#ReviewQueueItem",
+        "src/lib/catchup/review-queue.ts#buildReviewQueue",
+        "src/lib/projects/registry.ts#markPageReviewed",
+        "src/lib/projects/registry.ts#markReviewed"
+      ],
+      "files": [
+        "src/app/(app)/wiki/catchup/page.tsx"
+      ],
+      "lines": []
+    },
+    {
+      "id": "01KVVYDD0YWJA7JY7GRH11WMQJ",
+      "slug": "catch-up-project-registry",
+      "path": "catch-up-project-registry.mdx",
+      "title": "Catch-up & Project Registry",
+      "type": "overview",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/lib/projects/registry.ts",
+        "src/lib/catchup/compute.ts",
+        "src/lib/catchup/load.ts",
+        "src/lib/catchup/review-queue.ts",
+        "src/app/api/catchup/route.ts",
+        "src/app/api/projects/route.ts",
+        "src/app/api/projects/current/route.ts",
+        "src/app/(app)/wiki/catchup/page.tsx",
+        "src/components/wiki/catchup-view.tsx",
+        "src/components/project-switcher.tsx",
+        "src/components/theme-toggle.tsx",
+        "src/app/(app)/layout.tsx"
+      ],
+      "symbols": [
+        "src/app/(app)/wiki/catchup/page.tsx#CatchupPage",
+        "src/app/api/catchup/route.ts#POST",
+        "src/app/api/projects/current/route.ts#POST",
+        "src/app/api/projects/route.ts#POST",
+        "src/components/project-switcher.tsx#ProjectSwitcher",
+        "src/components/theme-toggle.tsx#ThemeToggle",
+        "src/components/wiki/catchup-view.tsx#CatchupView",
+        "src/lib/catchup/compute.ts#CatchupReport",
+        "src/lib/catchup/compute.ts#computeCatchup",
+        "src/lib/catchup/compute.ts#modalGeneratedSha",
+        "src/lib/catchup/load.ts#loadCatchup",
+        "src/lib/catchup/review-queue.ts#buildReviewQueue",
+        "src/lib/projects/registry.ts#Project",
+        "src/lib/projects/registry.ts#loadRegistry",
+        "src/lib/projects/registry.ts#markReviewed"
+      ],
+      "files": [
+        "src/app/(app)/layout.tsx"
+      ],
+      "lines": []
+    },
+    {
+      "id": "01KVVYDKKCYH7BVQH2V7XA6S04",
+      "slug": "code-graph-area-bootstrap",
+      "path": "code-graph-area-bootstrap.mdx",
+      "title": "Code-graph area bootstrap",
+      "type": "overview",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/lib/wiki/code-graph/build.ts",
+        "src/lib/wiki/code-graph/imports.ts",
+        "src/lib/wiki/code-graph/cluster.ts",
+        "src/lib/wiki/code-graph/area-naming.ts",
+        "src/lib/wiki/code-graph/area-outline.ts",
+        "src/lib/wiki/code-graph/area-detail.ts",
+        "src/app/api/area/detail/route.ts",
+        "src/lib/wiki/title-rule.ts",
+        "src/lib/wiki/outline-schema.ts",
+        "src/lib/wiki/validate.ts",
+        "scripts/validate-area-bootstrap.ts"
+      ],
+      "symbols": [
+        "src/app/api/area/detail/route.ts#POST",
+        "src/lib/wiki/code-graph/area-detail.ts#areaFilesFromReferences",
+        "src/lib/wiki/code-graph/area-detail.ts#proposeAreaDetail",
+        "src/lib/wiki/code-graph/area-naming.ts#areasToProposedPages",
+        "src/lib/wiki/code-graph/area-naming.ts#buildAreaNamingPrompt",
+        "src/lib/wiki/code-graph/area-outline.ts#produceAreaOutline",
+        "src/lib/wiki/code-graph/build.ts#bootstrapClusters",
+        "src/lib/wiki/code-graph/build.ts#computeAreas",
+        "src/lib/wiki/code-graph/cluster.ts#Area",
+        "src/lib/wiki/code-graph/cluster.ts#partitionFiles",
+        "src/lib/wiki/code-graph/imports.ts#DEFAULT_EXCLUDE",
+        "src/lib/wiki/code-graph/imports.ts#buildImportEdges",
+        "src/lib/wiki/outline-schema.ts#ProposedPage",
+        "src/lib/wiki/title-rule.ts#flagRunbookTitle",
+        "src/lib/wiki/validate.ts#validateComponents"
+      ],
+      "files": [
+        "scripts/validate-area-bootstrap.ts"
+      ],
+      "lines": []
+    },
+    {
+      "id": "01KVVYTQ82PZFRPRW6QNXAGPVP",
+      "slug": "design-sync-bundle-configuration",
+      "path": "design-sync-bundle-configuration.mdx",
+      "title": "Design-sync bundle configuration",
+      "type": "overview",
+      "parent": "01KVVYC37EPN5BNVWPRMW20VNX",
+      "provenance": "agent-expand",
+      "references": [
+        ".design-sync/config.json",
+        ".design-sync/entry.tsx",
+        ".design-sync/conventions.md",
+        ".design-sync/NOTES.md",
+        ".design-sync/postbuild-css.mjs"
+      ],
+      "symbols": [],
+      "files": [
+        ".design-sync/NOTES.md",
+        ".design-sync/conventions.md",
+        ".design-sync/entry.tsx",
+        ".design-sync/postbuild-css.mjs"
+      ],
+      "lines": [
+        ".design-sync/config.json#L1-59",
+        ".design-sync/postbuild-css.mjs#L1-30"
+      ]
+    },
+    {
+      "id": "01KVX5X2Z2TT17DFQ05YT5M5Z7",
+      "slug": "digest-computation",
+      "path": "digest-computation.mdx",
+      "title": "Digest Computation",
+      "type": "flow",
+      "parent": "01KVVYDD0YWJA7JY7GRH11WMQJ",
+      "provenance": "agent-expand",
+      "references": [
+        "src/lib/drift/hash.ts",
+        "src/lib/drift/capture.ts",
+        "src/lib/drift/check.ts",
+        "src/lib/drift/treesitter.ts",
+        "src/lib/wiki/schema.ts",
+        "docs/adr/0002-drift-detection-per-symbol-hash.md"
+      ],
+      "symbols": [
+        "src/lib/drift/capture.ts#captureReferenceHashes",
+        "src/lib/drift/check.ts#checkReference",
+        "src/lib/drift/hash.ts#contentHash",
+        "src/lib/drift/hash.ts#normalizeForHash",
+        "src/lib/drift/treesitter.ts#ResolvedSymbol"
+      ],
+      "files": [
+        "docs/adr/0002-drift-detection-per-symbol-hash.md"
+      ],
+      "lines": [
+        "src/lib/wiki/schema.ts#L28-46"
+      ]
+    },
+    {
+      "id": "01KVX7XC3BTH3YVKM1NP0WHB2M",
+      "slug": "distribution-bundle-assembly",
+      "path": "distribution-bundle-assembly.mdx",
+      "title": "Distribution Bundle Assembly",
+      "type": "flow",
+      "parent": "01KVVYWTF98CJM3P8DRRA4W8KK",
+      "provenance": "agent-expand",
+      "references": [
+        "package.json",
+        "scripts/prepare-standalone.mjs",
+        "scripts/build-mcp.mjs",
+        "next.config.ts",
+        "bin/codewiki.mjs",
+        "bin/codewiki-mcp.mjs",
+        "docs/adr/0008-distribution-as-npm-package.md"
+      ],
+      "symbols": [],
+      "files": [
+        "bin/codewiki-mcp.mjs",
+        "bin/codewiki.mjs",
+        "docs/adr/0008-distribution-as-npm-package.md",
+        "next.config.ts",
+        "scripts/build-mcp.mjs",
+        "scripts/prepare-standalone.mjs"
+      ],
+      "lines": [
+        "package.json#L24-47",
+        "scripts/build-mcp.mjs#L30-42"
+      ]
+    },
+    {
+      "id": "01KVVYD46Z0A7WJ5WEDWNKY9S4",
+      "slug": "drift-detection-the-reader-shell",
+      "path": "drift-detection-the-reader-shell.mdx",
+      "title": "Drift Detection & the Reader Shell",
+      "type": "overview",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/lib/drift/check.ts",
+        "src/lib/drift/capture.ts",
+        "src/lib/drift/hash.ts",
+        "src/lib/drift/repair.ts",
+        "src/lib/drift/read-source.ts",
+        "src/lib/drift/index.ts",
+        "src/components/wiki/reader-shell.tsx",
+        "src/components/wiki/drift-dashboard.tsx",
+        "src/components/wiki/repair-panel.tsx",
+        "src/components/wiki/area-detail-panel.tsx",
+        "src/components/wiki/graph-health.tsx",
+        "src/components/wiki/graph/graph-view.tsx",
+        "src/components/wiki/graph/graph-canvas.tsx",
+        "src/components/wiki/graph/graph-theme.ts",
+        "src/components/wiki/graph/hull.ts",
+        "src/app/api/drift/route.ts",
+        "src/app/api/repair/apply/route.ts",
+        "src/app/(app)/wiki/drift/page.tsx"
+      ],
+      "symbols": [
+        "src/app/api/drift/route.ts#GET",
+        "src/app/api/repair/apply/route.ts#POST",
+        "src/components/wiki/area-detail-panel.tsx#AreaDetailPanel",
+        "src/components/wiki/drift-dashboard.tsx#DriftDashboard",
+        "src/components/wiki/graph-health.tsx#GraphHealthSection",
+        "src/components/wiki/graph/graph-canvas.tsx#GraphCanvas",
+        "src/components/wiki/graph/graph-view.tsx#GraphView",
+        "src/components/wiki/graph/hull.ts#convexHull",
+        "src/components/wiki/reader-shell.tsx#ReaderShell",
+        "src/components/wiki/repair-panel.tsx#RepairPanel",
+        "src/lib/drift/capture.ts#captureReferenceHashes",
+        "src/lib/drift/check.ts#checkAllPagesDetailed",
+        "src/lib/drift/check.ts#checkPageDrift",
+        "src/lib/drift/check.ts#checkReference",
+        "src/lib/drift/check.ts#rollUpState",
+        "src/lib/drift/hash.ts#contentHash",
+        "src/lib/drift/read-source.ts#readProjectFile",
+        "src/lib/drift/repair.ts#applyRepair",
+        "src/lib/drift/repair.ts#proposeRepairsForPage"
+      ],
+      "files": [
+        "src/app/(app)/wiki/drift/page.tsx",
+        "src/components/wiki/graph/graph-theme.ts",
+        "src/lib/drift/index.ts"
+      ],
+      "lines": []
+    },
+    {
+      "id": "01KVVYB5YCRAYNZ3NWGD795F5R",
+      "slug": "mdx-ui-component-library",
+      "path": "mdx-ui-component-library.mdx",
+      "title": "MDX & UI Component Library",
+      "type": "overview",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/components/mdx/index.ts",
+        "src/components/mdx/Citation.tsx",
+        "src/components/mdx/CrossLink.tsx",
+        "src/components/mdx/Mermaid.tsx",
+        "src/components/mdx/CodeEmbed.tsx",
+        "src/components/mdx/Screenshot.tsx",
+        "src/components/mdx/Tabs.tsx",
+        "src/components/mdx/Step.tsx",
+        "src/app/prototype/page-shape/variants/VariantMDX.tsx",
+        "src/app/prototype/reader/variants/VariantC.tsx",
+        ".design-sync/entry.tsx",
+        "src/app/prototype/reader/_mock-source.ts",
+        "src/components/ui/button.tsx",
+        "src/components/ui/badge.tsx"
+      ],
+      "symbols": [
+        "src/app/prototype/page-shape/variants/VariantMDX.tsx#VariantMDX",
+        "src/app/prototype/reader/_mock-source.ts#findSource",
+        "src/app/prototype/reader/variants/VariantC.tsx#VariantC",
+        "src/components/mdx/Citation.tsx#Citation",
+        "src/components/mdx/Citation.tsx#CitationProvider",
+        "src/components/mdx/CodeEmbed.tsx#CodeEmbed",
+        "src/components/mdx/CrossLink.tsx#CrossLink",
+        "src/components/mdx/Mermaid.tsx#Mermaid",
+        "src/components/mdx/Screenshot.tsx#Screenshot",
+        "src/components/mdx/Screenshot.tsx#ScreenshotAnnotation",
+        "src/components/mdx/Step.tsx#StepList",
+        "src/components/mdx/Tabs.tsx#Tab",
+        "src/components/mdx/Tabs.tsx#Tabs",
+        "src/components/mdx/index.ts#ALLOWED_COMPONENT_NAMES",
+        "src/components/mdx/index.ts#MDX_COMPONENTS",
+        "src/components/ui/badge.tsx#Badge",
+        "src/components/ui/button.tsx#Button"
+      ],
+      "files": [
+        ".design-sync/entry.tsx"
+      ],
+      "lines": []
+    },
+    {
+      "id": "01KVVYBRAN5G7VRZAWZ8GA52H4",
+      "slug": "page-generation-growth-indexing",
+      "path": "page-generation-growth-indexing.mdx",
+      "title": "Page Generation, Growth & Indexing",
+      "type": "overview",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/lib/wiki/generate-page.ts",
+        "src/lib/wiki/expand-service.ts",
+        "src/lib/wiki/expand.ts",
+        "src/lib/wiki/expand-lock.ts",
+        "src/lib/wiki/expand-budget.ts",
+        "src/lib/wiki/consolidate.ts",
+        "src/lib/wiki/consolidate-apply.ts",
+        "src/lib/wiki/discard.ts",
+        "src/lib/wiki/page-graph.ts",
+        "src/lib/wiki/crosslinks.ts",
+        "src/lib/wiki/id.ts",
+        "src/lib/wiki/extract.ts",
+        "src/lib/wiki/prompts.ts",
+        "src/lib/drift/frontmatter.ts",
+        "src/lib/mcp/server.ts",
+        "src/lib/mcp/operations.ts",
+        "src/lib/mcp/main.ts",
+        "src/app/api/consolidate/route.ts",
+        "src/app/api/find-related/route.ts",
+        "src/app/(app)/wiki/graph/page.tsx"
+      ],
+      "symbols": [
+        "src/app/api/consolidate/route.ts#POST",
+        "src/app/api/find-related/route.ts#POST",
+        "src/lib/drift/frontmatter.ts#splitPage",
+        "src/lib/mcp/operations.ts#findRelatedOp",
+        "src/lib/mcp/server.ts#createCodewikiMcpServer",
+        "src/lib/wiki/consolidate-apply.ts#applyMerge",
+        "src/lib/wiki/consolidate.ts#proposeConsolidation",
+        "src/lib/wiki/crosslinks.ts#bindCrossLinkIds",
+        "src/lib/wiki/crosslinks.ts#resolveCrossLink",
+        "src/lib/wiki/discard.ts#applyDiscard",
+        "src/lib/wiki/expand-budget.ts#chargeGenerationBudget",
+        "src/lib/wiki/expand-lock.ts#withExpandLock",
+        "src/lib/wiki/expand-service.ts#expandConcept",
+        "src/lib/wiki/expand.ts#findCoverage",
+        "src/lib/wiki/expand.ts#findRelated",
+        "src/lib/wiki/extract.ts#extractMdx",
+        "src/lib/wiki/generate-page.ts#generatePage",
+        "src/lib/wiki/id.ts#newPageId",
+        "src/lib/wiki/page-graph.ts#buildPageGraphData",
+        "src/lib/wiki/prompts.ts#buildPagePrompt"
+      ],
+      "files": [
+        "src/lib/mcp/main.ts"
+      ],
+      "lines": [
+        "src/app/(app)/wiki/graph/page.tsx#L9-22"
+      ]
+    },
+    {
+      "id": "01KVVYE87WH82JZ5H6F9FZ3025",
+      "slug": "plan-and-review-screens",
+      "path": "plan-and-review-screens.mdx",
+      "title": "Plan and review screens",
+      "type": "overview",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/app/(app)/wiki/plan/page.tsx",
+        "src/components/wiki/plan/PlanShell.tsx",
+        "src/components/wiki/plan/types.ts",
+        "src/components/wiki/plan/SurveyView.tsx",
+        "src/components/wiki/plan/ReviewView.tsx",
+        "src/components/wiki/plan/BatchProgressView.tsx",
+        "src/components/wiki/plan/SummaryView.tsx"
+      ],
+      "symbols": [
+        "src/app/(app)/wiki/plan/page.tsx#PlanPage",
+        "src/components/wiki/plan/BatchProgressView.tsx#BatchProgressView",
+        "src/components/wiki/plan/PlanShell.tsx#PlanShell",
+        "src/components/wiki/plan/ReviewView.tsx#ReviewView",
+        "src/components/wiki/plan/SummaryView.tsx#SummaryView",
+        "src/components/wiki/plan/SurveyView.tsx#SurveyView",
+        "src/components/wiki/plan/types.ts#OutlinePhase",
+        "src/components/wiki/plan/types.ts#OutlineStateSnapshot",
+        "src/components/wiki/plan/types.ts#isTerminalPhase"
+      ],
+      "files": [],
+      "lines": []
+    },
+    {
+      "id": "01KVX7S6KA3MNBGNRK2X2CTZJ1",
+      "slug": "project-apis",
+      "path": "project-apis.mdx",
+      "title": "Project APIs",
+      "type": "overview",
+      "parent": "01KVVYDD0YWJA7JY7GRH11WMQJ",
+      "provenance": "agent-expand",
+      "references": [
+        "src/app/api/projects/route.ts",
+        "src/app/api/projects/current/route.ts",
+        "src/app/api/generate/page/route.ts",
+        "src/app/api/expand/route.ts",
+        "src/app/api/find-related/route.ts",
+        "src/app/api/area/detail/route.ts",
+        "src/app/api/outline/start/route.ts",
+        "src/app/api/outline/state/route.ts",
+        "src/app/api/outline/approve/route.ts",
+        "src/app/api/drift/route.ts",
+        "src/app/api/catchup/route.ts",
+        "src/app/api/consolidate/route.ts",
+        "src/app/api/repair/propose/route.ts",
+        "src/app/api/repair/apply/route.ts",
+        "src/app/api/source/route.ts",
+        "src/app/api/search-index/route.ts",
+        "src/app/api/agents/route.ts",
+        "src/lib/wiki/target.ts",
+        "src/lib/mcp/server.ts"
+      ],
+      "symbols": [
+        "src/app/api/agents/route.ts#GET",
+        "src/app/api/area/detail/route.ts#POST",
+        "src/app/api/expand/route.ts#POST",
+        "src/app/api/find-related/route.ts#POST",
+        "src/app/api/generate/page/route.ts#POST",
+        "src/app/api/outline/state/route.ts#GET",
+        "src/app/api/projects/current/route.ts#POST",
+        "src/app/api/search-index/route.ts#GET",
+        "src/app/api/source/route.ts#GET",
+        "src/lib/wiki/target.ts#getTargetCwd"
+      ],
+      "files": [
+        "src/app/api/catchup/route.ts",
+        "src/app/api/consolidate/route.ts",
+        "src/app/api/drift/route.ts",
+        "src/app/api/outline/approve/route.ts",
+        "src/app/api/outline/start/route.ts",
+        "src/app/api/projects/route.ts",
+        "src/app/api/repair/apply/route.ts",
+        "src/app/api/repair/propose/route.ts"
+      ],
+      "lines": [
+        "src/lib/mcp/server.ts#L115-260"
+      ]
+    },
+    {
+      "id": "01KVVZ2B8GP0H33CCSCG375WDZ",
+      "slug": "render-diff-oracle",
+      "path": "render-diff-oracle.mdx",
+      "title": "Render-diff oracle",
+      "type": "flow",
+      "parent": "01KVVYC37EPN5BNVWPRMW20VNX",
+      "provenance": "agent-expand",
+      "references": [
+        ".design-sync/render-fingerprint.mjs",
+        ".design-sync/render-fingerprint-diff.mjs",
+        ".design-sync/NOTES.md"
+      ],
+      "symbols": [],
+      "files": [],
+      "lines": [
+        ".design-sync/NOTES.md#L16-28",
+        ".design-sync/render-fingerprint-diff.mjs#L1-34",
+        ".design-sync/render-fingerprint-diff.mjs#L10-24",
+        ".design-sync/render-fingerprint.mjs#L1-64",
+        ".design-sync/render-fingerprint.mjs#L25-42",
+        ".design-sync/render-fingerprint.mjs#L44-60"
+      ]
+    },
+    {
+      "id": "01KVX60MZV2KR9GZB63N2QK6ZC",
+      "slug": "review-queue",
+      "path": "review-queue.mdx",
+      "title": "Review queue",
+      "type": "flow",
+      "parent": "01KVVYDD0YWJA7JY7GRH11WMQJ",
+      "provenance": "agent-expand",
+      "references": [
+        "src/lib/catchup/review-queue.ts",
+        "src/lib/catchup/load.ts",
+        "src/app/api/catchup/route.ts",
+        "src/lib/projects/registry.ts",
+        "src/components/wiki/catchup-view.tsx"
+      ],
+      "symbols": [
+        "src/app/api/catchup/route.ts#POST",
+        "src/components/wiki/catchup-view.tsx#QueueCard",
+        "src/components/wiki/catchup-view.tsx#ReviewQueue",
+        "src/lib/catchup/load.ts#loadCatchup",
+        "src/lib/catchup/load.ts#loadPageMetas",
+        "src/lib/catchup/load.ts#loadReviewQueue",
+        "src/lib/catchup/review-queue.ts#ReviewProvenance",
+        "src/lib/catchup/review-queue.ts#ReviewQueueItem",
+        "src/lib/catchup/review-queue.ts#buildReviewQueue",
+        "src/lib/catchup/review-queue.ts#excerptFromBody",
+        "src/lib/projects/registry.ts#markPageReviewed",
+        "src/lib/projects/registry.ts#markReviewed"
+      ],
+      "files": [],
+      "lines": []
+    },
+    {
+      "id": "01KVX83HFS3J9AFBHYNANP0YET",
+      "slug": "standalone-output-file-tracing-config",
+      "path": "standalone-output-file-tracing-config.mdx",
+      "title": "Standalone Output & File Tracing Config",
+      "type": "module",
+      "parent": "01KVVYWTF98CJM3P8DRRA4W8KK",
+      "provenance": "agent-expand",
+      "references": [
+        "next.config.ts",
+        "scripts/prepare-standalone.mjs",
+        "package.json",
+        "docs/adr/0008-ships-as-npm-package-local-server.md"
+      ],
+      "symbols": [],
+      "files": [
+        "docs/adr/0008-ships-as-npm-package-local-server.md",
+        "scripts/prepare-standalone.mjs"
+      ],
+      "lines": [
+        "next.config.ts#L17-39",
+        "next.config.ts#L3-60",
+        "next.config.ts#L40-59",
+        "next.config.ts#L6-6",
+        "next.config.ts#L9-9",
+        "package.json#L41-46"
+      ]
+    },
+    {
+      "id": "01KVVYYSC41TEX86QZZ2GVZ17Z",
+      "slug": "tailwind-v4-styling-pipeline-css-transform",
+      "path": "tailwind-v4-styling-pipeline-css-transform.mdx",
+      "title": "Tailwind v4 Styling Pipeline & CSS Transform",
+      "type": "overview",
+      "parent": "01KVVYC37EPN5BNVWPRMW20VNX",
+      "provenance": "agent-expand",
+      "references": [
+        "postcss.config.mjs",
+        "src/app/globals.css",
+        "src/app/layout.tsx",
+        "src/lib/utils.ts",
+        "components.json",
+        "src/components/wiki/reader-shell.tsx",
+        "src/components/wiki/plan/SurveyView.tsx"
+      ],
+      "symbols": [
+        "src/app/layout.tsx#RootLayout",
+        "src/lib/utils.ts#cn"
+      ],
+      "files": [],
+      "lines": [
+        "components.json#L6-12",
+        "postcss.config.mjs#L1-7",
+        "src/app/globals.css#L1-49",
+        "src/app/globals.css#L125-199",
+        "src/components/wiki/plan/SurveyView.tsx#L83-83",
+        "src/components/wiki/reader-shell.tsx#L229-229"
+      ]
+    }
+  ],
+  "byFile": {
+    "src/app/(app)/layout.tsx": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK",
+      "01KVVYDD0YWJA7JY7GRH11WMQJ"
+    ],
+    "src/app/(app)/wiki/layout.tsx": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK"
+    ],
+    "src/app/layout.tsx": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK",
+      "01KVVYYSC41TEX86QZZ2GVZ17Z"
+    ],
+    "src/app/page.tsx": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK"
+    ],
+    "src/components/project-switcher.tsx": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK",
+      "01KVVYDD0YWJA7JY7GRH11WMQJ"
+    ],
+    "src/components/wiki/header-actions.tsx": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK"
+    ],
+    "src/lib/projects/registry.ts": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK",
+      "01KVX5Q8PPQEXZBJ0X6AJC47CJ",
+      "01KVVYDD0YWJA7JY7GRH11WMQJ",
+      "01KVX60MZV2KR9GZB63N2QK6ZC"
+    ],
+    "src/lib/wiki/target.ts": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK",
+      "01KVVYWTF98CJM3P8DRRA4W8KK",
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "src/app/api/projects/route.ts": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK",
+      "01KVVYDD0YWJA7JY7GRH11WMQJ",
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "src/app/api/projects/current/route.ts": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK",
+      "01KVVYDD0YWJA7JY7GRH11WMQJ",
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "docs/adr/0009-multi-project-switcher.md": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK"
+    ],
+    "package.json": [
+      "01KVVYC37EPN5BNVWPRMW20VNX",
+      "01KVVYWTF98CJM3P8DRRA4W8KK",
+      "01KVX7XC3BTH3YVKM1NP0WHB2M",
+      "01KVX83HFS3J9AFBHYNANP0YET"
+    ],
+    "next.config.ts": [
+      "01KVVYC37EPN5BNVWPRMW20VNX",
+      "01KVVYWTF98CJM3P8DRRA4W8KK",
+      "01KVX7XC3BTH3YVKM1NP0WHB2M",
+      "01KVX83HFS3J9AFBHYNANP0YET"
+    ],
+    "scripts/prepare-standalone.mjs": [
+      "01KVVYC37EPN5BNVWPRMW20VNX",
+      "01KVVYWTF98CJM3P8DRRA4W8KK",
+      "01KVX7XC3BTH3YVKM1NP0WHB2M",
+      "01KVX83HFS3J9AFBHYNANP0YET"
+    ],
+    "scripts/build-mcp.mjs": [
+      "01KVVYC37EPN5BNVWPRMW20VNX",
+      "01KVVYWTF98CJM3P8DRRA4W8KK",
+      "01KVX7XC3BTH3YVKM1NP0WHB2M"
+    ],
+    "bin/codewiki.mjs": [
+      "01KVVYC37EPN5BNVWPRMW20VNX",
+      "01KVVYWTF98CJM3P8DRRA4W8KK",
+      "01KVX7XC3BTH3YVKM1NP0WHB2M"
+    ],
+    "bin/codewiki-mcp.mjs": [
+      "01KVVYC37EPN5BNVWPRMW20VNX",
+      "01KVVYWTF98CJM3P8DRRA4W8KK",
+      "01KVX7XC3BTH3YVKM1NP0WHB2M"
+    ],
+    ".design-sync/config.json": [
+      "01KVVYC37EPN5BNVWPRMW20VNX",
+      "01KVVYTQ82PZFRPRW6QNXAGPVP"
+    ],
+    ".design-sync/postbuild-css.mjs": [
+      "01KVVYC37EPN5BNVWPRMW20VNX",
+      "01KVVYTQ82PZFRPRW6QNXAGPVP"
+    ],
+    ".design-sync/render-fingerprint.mjs": [
+      "01KVVYC37EPN5BNVWPRMW20VNX",
+      "01KVVZ2B8GP0H33CCSCG375WDZ"
+    ],
+    ".design-sync/entry.tsx": [
+      "01KVVYC37EPN5BNVWPRMW20VNX",
+      "01KVVYTQ82PZFRPRW6QNXAGPVP",
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "docs/adr/0008-distribution-as-npm-package.md": [
+      "01KVVYC37EPN5BNVWPRMW20VNX",
+      "01KVX7XC3BTH3YVKM1NP0WHB2M"
+    ],
+    "docs/adr/0020-live-agent-endpoint-is-a-stdio-mcp-server.md": [
+      "01KVVYC37EPN5BNVWPRMW20VNX"
+    ],
+    "src/lib/mcp/main.ts": [
+      "01KVVYWTF98CJM3P8DRRA4W8KK",
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/lib/catchup/compute.ts": [
+      "01KVX5Q8PPQEXZBJ0X6AJC47CJ",
+      "01KVVYDD0YWJA7JY7GRH11WMQJ"
+    ],
+    "src/lib/catchup/load.ts": [
+      "01KVX5Q8PPQEXZBJ0X6AJC47CJ",
+      "01KVVYDD0YWJA7JY7GRH11WMQJ",
+      "01KVX60MZV2KR9GZB63N2QK6ZC"
+    ],
+    "src/lib/catchup/review-queue.ts": [
+      "01KVX5Q8PPQEXZBJ0X6AJC47CJ",
+      "01KVVYDD0YWJA7JY7GRH11WMQJ",
+      "01KVX60MZV2KR9GZB63N2QK6ZC"
+    ],
+    "src/app/api/catchup/route.ts": [
+      "01KVX5Q8PPQEXZBJ0X6AJC47CJ",
+      "01KVVYDD0YWJA7JY7GRH11WMQJ",
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1",
+      "01KVX60MZV2KR9GZB63N2QK6ZC"
+    ],
+    "src/components/wiki/catchup-view.tsx": [
+      "01KVX5Q8PPQEXZBJ0X6AJC47CJ",
+      "01KVVYDD0YWJA7JY7GRH11WMQJ",
+      "01KVX60MZV2KR9GZB63N2QK6ZC"
+    ],
+    "src/app/(app)/wiki/catchup/page.tsx": [
+      "01KVX5Q8PPQEXZBJ0X6AJC47CJ",
+      "01KVVYDD0YWJA7JY7GRH11WMQJ"
+    ],
+    "src/components/theme-toggle.tsx": [
+      "01KVVYDD0YWJA7JY7GRH11WMQJ"
+    ],
+    "src/lib/wiki/code-graph/build.ts": [
+      "01KVVYDKKCYH7BVQH2V7XA6S04"
+    ],
+    "src/lib/wiki/code-graph/imports.ts": [
+      "01KVVYDKKCYH7BVQH2V7XA6S04"
+    ],
+    "src/lib/wiki/code-graph/cluster.ts": [
+      "01KVVYDKKCYH7BVQH2V7XA6S04"
+    ],
+    "src/lib/wiki/code-graph/area-naming.ts": [
+      "01KVVYDKKCYH7BVQH2V7XA6S04"
+    ],
+    "src/lib/wiki/code-graph/area-outline.ts": [
+      "01KVVYDKKCYH7BVQH2V7XA6S04"
+    ],
+    "src/lib/wiki/code-graph/area-detail.ts": [
+      "01KVVYDKKCYH7BVQH2V7XA6S04"
+    ],
+    "src/app/api/area/detail/route.ts": [
+      "01KVVYDKKCYH7BVQH2V7XA6S04",
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "src/lib/wiki/title-rule.ts": [
+      "01KVVYDKKCYH7BVQH2V7XA6S04"
+    ],
+    "src/lib/wiki/outline-schema.ts": [
+      "01KVVYDKKCYH7BVQH2V7XA6S04"
+    ],
+    "src/lib/wiki/validate.ts": [
+      "01KVVYDKKCYH7BVQH2V7XA6S04"
+    ],
+    "scripts/validate-area-bootstrap.ts": [
+      "01KVVYDKKCYH7BVQH2V7XA6S04"
+    ],
+    ".design-sync/conventions.md": [
+      "01KVVYTQ82PZFRPRW6QNXAGPVP"
+    ],
+    ".design-sync/NOTES.md": [
+      "01KVVYTQ82PZFRPRW6QNXAGPVP",
+      "01KVVZ2B8GP0H33CCSCG375WDZ"
+    ],
+    "src/lib/drift/hash.ts": [
+      "01KVX5X2Z2TT17DFQ05YT5M5Z7",
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/lib/drift/capture.ts": [
+      "01KVX5X2Z2TT17DFQ05YT5M5Z7",
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/lib/drift/check.ts": [
+      "01KVX5X2Z2TT17DFQ05YT5M5Z7",
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/lib/drift/treesitter.ts": [
+      "01KVX5X2Z2TT17DFQ05YT5M5Z7"
+    ],
+    "src/lib/wiki/schema.ts": [
+      "01KVX5X2Z2TT17DFQ05YT5M5Z7"
+    ],
+    "docs/adr/0002-drift-detection-per-symbol-hash.md": [
+      "01KVX5X2Z2TT17DFQ05YT5M5Z7"
+    ],
+    "src/lib/drift/repair.ts": [
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/lib/drift/read-source.ts": [
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/lib/drift/index.ts": [
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/components/wiki/reader-shell.tsx": [
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4",
+      "01KVVYYSC41TEX86QZZ2GVZ17Z"
+    ],
+    "src/components/wiki/drift-dashboard.tsx": [
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/components/wiki/repair-panel.tsx": [
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/components/wiki/area-detail-panel.tsx": [
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/components/wiki/graph-health.tsx": [
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/components/wiki/graph/graph-view.tsx": [
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/components/wiki/graph/graph-canvas.tsx": [
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/components/wiki/graph/graph-theme.ts": [
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/components/wiki/graph/hull.ts": [
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/app/api/drift/route.ts": [
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4",
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "src/app/api/repair/apply/route.ts": [
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4",
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "src/app/(app)/wiki/drift/page.tsx": [
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/components/mdx/index.ts": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/mdx/Citation.tsx": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/mdx/CrossLink.tsx": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/mdx/Mermaid.tsx": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/mdx/CodeEmbed.tsx": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/mdx/Screenshot.tsx": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/mdx/Tabs.tsx": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/mdx/Step.tsx": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/app/prototype/page-shape/variants/VariantMDX.tsx": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/app/prototype/reader/variants/VariantC.tsx": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/app/prototype/reader/_mock-source.ts": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/ui/button.tsx": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/ui/badge.tsx": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/lib/wiki/generate-page.ts": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/lib/wiki/expand-service.ts": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/lib/wiki/expand.ts": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/lib/wiki/expand-lock.ts": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/lib/wiki/expand-budget.ts": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/lib/wiki/consolidate.ts": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/lib/wiki/consolidate-apply.ts": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/lib/wiki/discard.ts": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/lib/wiki/page-graph.ts": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/lib/wiki/crosslinks.ts": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/lib/wiki/id.ts": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/lib/wiki/extract.ts": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/lib/wiki/prompts.ts": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/lib/drift/frontmatter.ts": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/lib/mcp/server.ts": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4",
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "src/lib/mcp/operations.ts": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/app/api/consolidate/route.ts": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4",
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "src/app/api/find-related/route.ts": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4",
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "src/app/(app)/wiki/graph/page.tsx": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/app/(app)/wiki/plan/page.tsx": [
+      "01KVVYE87WH82JZ5H6F9FZ3025"
+    ],
+    "src/components/wiki/plan/PlanShell.tsx": [
+      "01KVVYE87WH82JZ5H6F9FZ3025"
+    ],
+    "src/components/wiki/plan/types.ts": [
+      "01KVVYE87WH82JZ5H6F9FZ3025"
+    ],
+    "src/components/wiki/plan/SurveyView.tsx": [
+      "01KVVYE87WH82JZ5H6F9FZ3025",
+      "01KVVYYSC41TEX86QZZ2GVZ17Z"
+    ],
+    "src/components/wiki/plan/ReviewView.tsx": [
+      "01KVVYE87WH82JZ5H6F9FZ3025"
+    ],
+    "src/components/wiki/plan/BatchProgressView.tsx": [
+      "01KVVYE87WH82JZ5H6F9FZ3025"
+    ],
+    "src/components/wiki/plan/SummaryView.tsx": [
+      "01KVVYE87WH82JZ5H6F9FZ3025"
+    ],
+    "src/app/api/generate/page/route.ts": [
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "src/app/api/expand/route.ts": [
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "src/app/api/outline/start/route.ts": [
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "src/app/api/outline/state/route.ts": [
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "src/app/api/outline/approve/route.ts": [
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "src/app/api/repair/propose/route.ts": [
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "src/app/api/source/route.ts": [
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "src/app/api/search-index/route.ts": [
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "src/app/api/agents/route.ts": [
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    ".design-sync/render-fingerprint-diff.mjs": [
+      "01KVVZ2B8GP0H33CCSCG375WDZ"
+    ],
+    "docs/adr/0008-ships-as-npm-package-local-server.md": [
+      "01KVX83HFS3J9AFBHYNANP0YET"
+    ],
+    "postcss.config.mjs": [
+      "01KVVYYSC41TEX86QZZ2GVZ17Z"
+    ],
+    "src/app/globals.css": [
+      "01KVVYYSC41TEX86QZZ2GVZ17Z"
+    ],
+    "src/lib/utils.ts": [
+      "01KVVYYSC41TEX86QZZ2GVZ17Z"
+    ],
+    "components.json": [
+      "01KVVYYSC41TEX86QZZ2GVZ17Z"
+    ]
+  },
+  "bySymbol": {
+    "src/app/(app)/layout.tsx#AppLayout": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK"
+    ],
+    "src/app/(app)/wiki/layout.tsx#WikiLayout": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK"
+    ],
+    "src/app/api/projects/current/route.ts#POST": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK",
+      "01KVVYDD0YWJA7JY7GRH11WMQJ",
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "src/app/api/projects/route.ts#POST": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK",
+      "01KVVYDD0YWJA7JY7GRH11WMQJ"
+    ],
+    "src/app/layout.tsx#RootLayout": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK",
+      "01KVVYYSC41TEX86QZZ2GVZ17Z"
+    ],
+    "src/app/page.tsx#Home": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK"
+    ],
+    "src/components/project-switcher.tsx#ProjectSwitcher": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK",
+      "01KVVYDD0YWJA7JY7GRH11WMQJ"
+    ],
+    "src/components/wiki/header-actions.tsx#HeaderActions": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK"
+    ],
+    "src/lib/projects/registry.ts#Registry": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK"
+    ],
+    "src/lib/projects/registry.ts#addProject": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK"
+    ],
+    "src/lib/projects/registry.ts#loadRegistry": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK",
+      "01KVVYDD0YWJA7JY7GRH11WMQJ"
+    ],
+    "src/lib/projects/registry.ts#removeProject": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK"
+    ],
+    "src/lib/projects/registry.ts#setCurrentProject": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK"
+    ],
+    "src/lib/wiki/target.ts#getTargetCwd": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK",
+      "01KVVYWTF98CJM3P8DRRA4W8KK",
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "bin/codewiki.mjs#findFreePort": [
+      "01KVVYC37EPN5BNVWPRMW20VNX"
+    ],
+    "bin/codewiki.mjs#writeServerInfo": [
+      "01KVVYC37EPN5BNVWPRMW20VNX"
+    ],
+    "next.config.ts#nextConfig": [
+      "01KVVYC37EPN5BNVWPRMW20VNX"
+    ],
+    "scripts/build-mcp.mjs#EXTERNAL_PACKAGES": [
+      "01KVVYC37EPN5BNVWPRMW20VNX"
+    ],
+    "src/lib/mcp/main.ts#main": [
+      "01KVVYWTF98CJM3P8DRRA4W8KK"
+    ],
+    "src/app/api/catchup/route.ts#POST": [
+      "01KVX5Q8PPQEXZBJ0X6AJC47CJ",
+      "01KVVYDD0YWJA7JY7GRH11WMQJ",
+      "01KVX60MZV2KR9GZB63N2QK6ZC"
+    ],
+    "src/components/wiki/catchup-view.tsx#CatchupView": [
+      "01KVX5Q8PPQEXZBJ0X6AJC47CJ",
+      "01KVVYDD0YWJA7JY7GRH11WMQJ"
+    ],
+    "src/lib/catchup/compute.ts#AffectedPage": [
+      "01KVX5Q8PPQEXZBJ0X6AJC47CJ"
+    ],
+    "src/lib/catchup/compute.ts#BlindSpot": [
+      "01KVX5Q8PPQEXZBJ0X6AJC47CJ"
+    ],
+    "src/lib/catchup/compute.ts#CatchupReport": [
+      "01KVX5Q8PPQEXZBJ0X6AJC47CJ",
+      "01KVVYDD0YWJA7JY7GRH11WMQJ"
+    ],
+    "src/lib/catchup/compute.ts#changedFilesSince": [
+      "01KVX5Q8PPQEXZBJ0X6AJC47CJ"
+    ],
+    "src/lib/catchup/compute.ts#computeCatchup": [
+      "01KVX5Q8PPQEXZBJ0X6AJC47CJ",
+      "01KVVYDD0YWJA7JY7GRH11WMQJ"
+    ],
+    "src/lib/catchup/compute.ts#modalGeneratedSha": [
+      "01KVX5Q8PPQEXZBJ0X6AJC47CJ",
+      "01KVVYDD0YWJA7JY7GRH11WMQJ"
+    ],
+    "src/lib/catchup/load.ts#LoadedCatchup": [
+      "01KVX5Q8PPQEXZBJ0X6AJC47CJ"
+    ],
+    "src/lib/catchup/load.ts#loadCatchup": [
+      "01KVX5Q8PPQEXZBJ0X6AJC47CJ",
+      "01KVVYDD0YWJA7JY7GRH11WMQJ",
+      "01KVX60MZV2KR9GZB63N2QK6ZC"
+    ],
+    "src/lib/catchup/load.ts#loadReviewQueue": [
+      "01KVX5Q8PPQEXZBJ0X6AJC47CJ",
+      "01KVX60MZV2KR9GZB63N2QK6ZC"
+    ],
+    "src/lib/catchup/review-queue.ts#ReviewQueueItem": [
+      "01KVX5Q8PPQEXZBJ0X6AJC47CJ",
+      "01KVX60MZV2KR9GZB63N2QK6ZC"
+    ],
+    "src/lib/catchup/review-queue.ts#buildReviewQueue": [
+      "01KVX5Q8PPQEXZBJ0X6AJC47CJ",
+      "01KVVYDD0YWJA7JY7GRH11WMQJ",
+      "01KVX60MZV2KR9GZB63N2QK6ZC"
+    ],
+    "src/lib/projects/registry.ts#markPageReviewed": [
+      "01KVX5Q8PPQEXZBJ0X6AJC47CJ",
+      "01KVX60MZV2KR9GZB63N2QK6ZC"
+    ],
+    "src/lib/projects/registry.ts#markReviewed": [
+      "01KVX5Q8PPQEXZBJ0X6AJC47CJ",
+      "01KVVYDD0YWJA7JY7GRH11WMQJ",
+      "01KVX60MZV2KR9GZB63N2QK6ZC"
+    ],
+    "src/app/(app)/wiki/catchup/page.tsx#CatchupPage": [
+      "01KVVYDD0YWJA7JY7GRH11WMQJ"
+    ],
+    "src/components/theme-toggle.tsx#ThemeToggle": [
+      "01KVVYDD0YWJA7JY7GRH11WMQJ"
+    ],
+    "src/lib/projects/registry.ts#Project": [
+      "01KVVYDD0YWJA7JY7GRH11WMQJ"
+    ],
+    "src/app/api/area/detail/route.ts#POST": [
+      "01KVVYDKKCYH7BVQH2V7XA6S04",
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "src/lib/wiki/code-graph/area-detail.ts#areaFilesFromReferences": [
+      "01KVVYDKKCYH7BVQH2V7XA6S04"
+    ],
+    "src/lib/wiki/code-graph/area-detail.ts#proposeAreaDetail": [
+      "01KVVYDKKCYH7BVQH2V7XA6S04"
+    ],
+    "src/lib/wiki/code-graph/area-naming.ts#areasToProposedPages": [
+      "01KVVYDKKCYH7BVQH2V7XA6S04"
+    ],
+    "src/lib/wiki/code-graph/area-naming.ts#buildAreaNamingPrompt": [
+      "01KVVYDKKCYH7BVQH2V7XA6S04"
+    ],
+    "src/lib/wiki/code-graph/area-outline.ts#produceAreaOutline": [
+      "01KVVYDKKCYH7BVQH2V7XA6S04"
+    ],
+    "src/lib/wiki/code-graph/build.ts#bootstrapClusters": [
+      "01KVVYDKKCYH7BVQH2V7XA6S04"
+    ],
+    "src/lib/wiki/code-graph/build.ts#computeAreas": [
+      "01KVVYDKKCYH7BVQH2V7XA6S04"
+    ],
+    "src/lib/wiki/code-graph/cluster.ts#Area": [
+      "01KVVYDKKCYH7BVQH2V7XA6S04"
+    ],
+    "src/lib/wiki/code-graph/cluster.ts#partitionFiles": [
+      "01KVVYDKKCYH7BVQH2V7XA6S04"
+    ],
+    "src/lib/wiki/code-graph/imports.ts#DEFAULT_EXCLUDE": [
+      "01KVVYDKKCYH7BVQH2V7XA6S04"
+    ],
+    "src/lib/wiki/code-graph/imports.ts#buildImportEdges": [
+      "01KVVYDKKCYH7BVQH2V7XA6S04"
+    ],
+    "src/lib/wiki/outline-schema.ts#ProposedPage": [
+      "01KVVYDKKCYH7BVQH2V7XA6S04"
+    ],
+    "src/lib/wiki/title-rule.ts#flagRunbookTitle": [
+      "01KVVYDKKCYH7BVQH2V7XA6S04"
+    ],
+    "src/lib/wiki/validate.ts#validateComponents": [
+      "01KVVYDKKCYH7BVQH2V7XA6S04"
+    ],
+    "src/lib/drift/capture.ts#captureReferenceHashes": [
+      "01KVX5X2Z2TT17DFQ05YT5M5Z7",
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/lib/drift/check.ts#checkReference": [
+      "01KVX5X2Z2TT17DFQ05YT5M5Z7",
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/lib/drift/hash.ts#contentHash": [
+      "01KVX5X2Z2TT17DFQ05YT5M5Z7",
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/lib/drift/hash.ts#normalizeForHash": [
+      "01KVX5X2Z2TT17DFQ05YT5M5Z7"
+    ],
+    "src/lib/drift/treesitter.ts#ResolvedSymbol": [
+      "01KVX5X2Z2TT17DFQ05YT5M5Z7"
+    ],
+    "src/app/api/drift/route.ts#GET": [
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/app/api/repair/apply/route.ts#POST": [
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/components/wiki/area-detail-panel.tsx#AreaDetailPanel": [
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/components/wiki/drift-dashboard.tsx#DriftDashboard": [
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/components/wiki/graph-health.tsx#GraphHealthSection": [
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/components/wiki/graph/graph-canvas.tsx#GraphCanvas": [
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/components/wiki/graph/graph-view.tsx#GraphView": [
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/components/wiki/graph/hull.ts#convexHull": [
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/components/wiki/reader-shell.tsx#ReaderShell": [
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/components/wiki/repair-panel.tsx#RepairPanel": [
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/lib/drift/check.ts#checkAllPagesDetailed": [
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/lib/drift/check.ts#checkPageDrift": [
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/lib/drift/check.ts#rollUpState": [
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/lib/drift/read-source.ts#readProjectFile": [
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/lib/drift/repair.ts#applyRepair": [
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/lib/drift/repair.ts#proposeRepairsForPage": [
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/app/prototype/page-shape/variants/VariantMDX.tsx#VariantMDX": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/app/prototype/reader/_mock-source.ts#findSource": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/app/prototype/reader/variants/VariantC.tsx#VariantC": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/mdx/Citation.tsx#Citation": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/mdx/Citation.tsx#CitationProvider": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/mdx/CodeEmbed.tsx#CodeEmbed": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/mdx/CrossLink.tsx#CrossLink": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/mdx/Mermaid.tsx#Mermaid": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/mdx/Screenshot.tsx#Screenshot": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/mdx/Screenshot.tsx#ScreenshotAnnotation": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/mdx/Step.tsx#StepList": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/mdx/Tabs.tsx#Tab": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/mdx/Tabs.tsx#Tabs": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/mdx/index.ts#ALLOWED_COMPONENT_NAMES": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/mdx/index.ts#MDX_COMPONENTS": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/ui/badge.tsx#Badge": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/ui/button.tsx#Button": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/app/api/consolidate/route.ts#POST": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/app/api/find-related/route.ts#POST": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4",
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "src/lib/drift/frontmatter.ts#splitPage": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/lib/mcp/operations.ts#findRelatedOp": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/lib/mcp/server.ts#createCodewikiMcpServer": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/lib/wiki/consolidate-apply.ts#applyMerge": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/lib/wiki/consolidate.ts#proposeConsolidation": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/lib/wiki/crosslinks.ts#bindCrossLinkIds": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/lib/wiki/crosslinks.ts#resolveCrossLink": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/lib/wiki/discard.ts#applyDiscard": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/lib/wiki/expand-budget.ts#chargeGenerationBudget": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/lib/wiki/expand-lock.ts#withExpandLock": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/lib/wiki/expand-service.ts#expandConcept": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/lib/wiki/expand.ts#findCoverage": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/lib/wiki/expand.ts#findRelated": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/lib/wiki/extract.ts#extractMdx": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/lib/wiki/generate-page.ts#generatePage": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/lib/wiki/id.ts#newPageId": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/lib/wiki/page-graph.ts#buildPageGraphData": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/lib/wiki/prompts.ts#buildPagePrompt": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
+    "src/app/(app)/wiki/plan/page.tsx#PlanPage": [
+      "01KVVYE87WH82JZ5H6F9FZ3025"
+    ],
+    "src/components/wiki/plan/BatchProgressView.tsx#BatchProgressView": [
+      "01KVVYE87WH82JZ5H6F9FZ3025"
+    ],
+    "src/components/wiki/plan/PlanShell.tsx#PlanShell": [
+      "01KVVYE87WH82JZ5H6F9FZ3025"
+    ],
+    "src/components/wiki/plan/ReviewView.tsx#ReviewView": [
+      "01KVVYE87WH82JZ5H6F9FZ3025"
+    ],
+    "src/components/wiki/plan/SummaryView.tsx#SummaryView": [
+      "01KVVYE87WH82JZ5H6F9FZ3025"
+    ],
+    "src/components/wiki/plan/SurveyView.tsx#SurveyView": [
+      "01KVVYE87WH82JZ5H6F9FZ3025"
+    ],
+    "src/components/wiki/plan/types.ts#OutlinePhase": [
+      "01KVVYE87WH82JZ5H6F9FZ3025"
+    ],
+    "src/components/wiki/plan/types.ts#OutlineStateSnapshot": [
+      "01KVVYE87WH82JZ5H6F9FZ3025"
+    ],
+    "src/components/wiki/plan/types.ts#isTerminalPhase": [
+      "01KVVYE87WH82JZ5H6F9FZ3025"
+    ],
+    "src/app/api/agents/route.ts#GET": [
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "src/app/api/expand/route.ts#POST": [
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "src/app/api/generate/page/route.ts#POST": [
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "src/app/api/outline/state/route.ts#GET": [
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "src/app/api/search-index/route.ts#GET": [
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "src/app/api/source/route.ts#GET": [
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "src/components/wiki/catchup-view.tsx#QueueCard": [
+      "01KVX60MZV2KR9GZB63N2QK6ZC"
+    ],
+    "src/components/wiki/catchup-view.tsx#ReviewQueue": [
+      "01KVX60MZV2KR9GZB63N2QK6ZC"
+    ],
+    "src/lib/catchup/load.ts#loadPageMetas": [
+      "01KVX60MZV2KR9GZB63N2QK6ZC"
+    ],
+    "src/lib/catchup/review-queue.ts#ReviewProvenance": [
+      "01KVX60MZV2KR9GZB63N2QK6ZC"
+    ],
+    "src/lib/catchup/review-queue.ts#excerptFromBody": [
+      "01KVX60MZV2KR9GZB63N2QK6ZC"
+    ],
+    "src/lib/utils.ts#cn": [
+      "01KVVYYSC41TEX86QZZ2GVZ17Z"
+    ]
+  }
+}
