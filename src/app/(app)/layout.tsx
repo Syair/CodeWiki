@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import { loadRegistry } from "@/lib/projects/registry";
 import { ProjectSwitcher } from "@/components/project-switcher";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -18,7 +19,14 @@ export default async function AppLayout({
           href="/"
           className="flex shrink-0 items-center gap-2 text-sm font-semibold"
         >
-          <span className="size-5 rounded bg-primary" />
+          <Image
+            src="/logo.png"
+            alt=""
+            width={24}
+            height={24}
+            className="size-6 rounded"
+            priority
+          />
           CodeWiki
         </Link>
         <HeaderActions />
