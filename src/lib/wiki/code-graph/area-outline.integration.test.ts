@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { produceAreaOutline, type Invoke } from "./area-outline";
+import { createFakeAgent } from "@/lib/agents";
+import { produceAreaOutline } from "./area-outline";
 import { WIKI_DIR } from "../read";
 
 const exec = promisify(execCb);
@@ -47,19 +48,17 @@ async function makeRepo(): Promise<string> {
 }
 
 /** Names every Area the prompt lists (parses the "### Area N" headers). */
-const fakeNamer: Invoke = (prompt) => {
-  const ids = [...prompt.matchAll(/### Area (\d+)/g)].map((m) => Number(m[1]));
-  const areas = ids.map((id) => ({
-    id,
-    title: `Subsystem ${id}`,
-    purpose: `Files of subsystem ${id}.`,
-  }));
-  return Promise.resolve({
-    stdout: "```json\n" + JSON.stringify({ areas }) + "\n```",
-    code: 0,
-    stderr: "",
-  });
-};
+const fakeNamer = createFakeAgent({
+  respond: (prompt) => {
+    const ids = [...prompt.matchAll(/### Area (\d+)/g)].map((m) => Number(m[1]));
+    const areas = ids.map((id) => ({
+      id,
+      title: `Subsystem ${id}`,
+      purpose: `Files of subsystem ${id}.`,
+    }));
+    return "```json\n" + JSON.stringify({ areas }) + "\n```";
+  },
+});
 
 describe("produceAreaOutline (end-to-end, fake LLM)", () => {
   let dir: string;
@@ -75,7 +74,7 @@ describe("produceAreaOutline (end-to-end, fake LLM)", () => {
       cwd: dir,
       wikiDir: join(dir, WIKI_DIR),
       survey: "# Survey\nA tiny two-subsystem repo.",
-      invoke: fakeNamer,
+      agent: fakeNamer,
       partition: { minClusterSize: 2, maxAreas: 12 },
       now: new Date("2026-06-23T00:00:00.000Z"),
     });

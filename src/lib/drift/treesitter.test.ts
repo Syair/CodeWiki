@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { langForPath, resolveSymbol } from "./treesitter";
+import { langForPath, locateSymbolLine, resolveSymbol } from "./treesitter";
 
 describe("langForPath", () => {
   it.each([
@@ -322,5 +322,24 @@ describe("resolveSymbol (java)", () => {
 
   it("ignores names inside comments", async () => {
     expect(await resolveSymbol(JAVA_SOURCE, "java", "NotAClass")).toBeNull();
+  });
+});
+
+describe("locateSymbolLine (COD-45: tree-sitter-first, regex fallback)", () => {
+  it("uses tree-sitter for a parseable file", async () => {
+    const body = "// header\n\nexport function login() {\n  return true;\n}\n";
+    // login is declared on line 3 — tree-sitter's authoritative startLine.
+    expect(await locateSymbolLine(body, "src/a.ts", "login")).toBe(3);
+  });
+
+  it("falls back to the regex for an unsupported language", async () => {
+    // Ruby isn't a tree-sitter grammar here; the regex finds `def login`.
+    const body = "class Session\n  def login\n  end\nend\n";
+    expect(await locateSymbolLine(body, "lib/session.rb", "login")).toBe(2);
+  });
+
+  it("returns null when the symbol is nowhere to be found", async () => {
+    const body = "export function login() {}\n";
+    expect(await locateSymbolLine(body, "src/a.ts", "logout")).toBeNull();
   });
 });

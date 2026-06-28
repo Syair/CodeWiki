@@ -7,7 +7,7 @@ import {
   readPage,
 } from "@/lib/wiki/read";
 import { compilePage } from "@/lib/wiki/render";
-import { getTargetCwd, getWikiDir } from "@/lib/wiki/target";
+import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { checkPageDrift } from "@/lib/drift";
 import { relatedPagesForReader } from "@/lib/wiki/related";
 import { ReaderShell } from "@/components/wiki/reader-shell";
@@ -27,8 +27,7 @@ async function getHeadSha(cwd: string): Promise<string | null> {
 
 export default async function WikiPage({ params }: { params: Params }) {
   const { slug } = await params;
-  const cwd = await getTargetCwd();
-  const wikiDir = await getWikiDir(cwd);
+  const { cwd, wikiDir } = await resolveAppWikiTarget();
   const raw = await readPage(slug, wikiDir);
   if (!raw) notFound();
 
@@ -64,7 +63,8 @@ export default async function WikiPage({ params }: { params: Params }) {
 
 export async function generateMetadata({ params }: { params: Params }) {
   const { slug } = await params;
-  const raw = await readPage(slug, await getWikiDir(await getTargetCwd()));
+  const { wikiDir } = await resolveAppWikiTarget();
+  const raw = await readPage(slug, wikiDir);
   if (!raw) return { title: "Not found" };
   const { frontmatter } = await compilePage(raw.source);
   return { title: frontmatter.title };

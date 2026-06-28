@@ -27,7 +27,7 @@ import { writePage } from "@/lib/wiki/write";
 import { splitPage, joinPage } from "./frontmatter";
 import { checkPageDrift } from "./check";
 import { contentHash } from "./hash";
-import { langForPath, resolveSymbol } from "./treesitter";
+import { langForPath, defaultSymbolResolver } from "./treesitter";
 import { readProjectFile, sliceLines } from "./read-source";
 
 const exec = promisify(execCb);
@@ -167,7 +167,7 @@ async function proposeForSymbol(
     const lang = langForPath(ref.path);
     const original = lang ? await fileAtSha(sha, ref.path, cwd) : null;
     if (original && lang) {
-      const resolved = await resolveSymbol(original, lang, ref.symbol).catch(
+      const resolved = await defaultSymbolResolver(original, lang, ref.symbol).catch(
         () => null,
       );
       if (resolved) {
@@ -201,7 +201,7 @@ async function proposeForSymbol(
     const lang = langForPath(file);
     if (!lang) continue;
     parsed++;
-    const resolved = await resolveSymbol(read.text, lang, ref.symbol).catch(
+    const resolved = await defaultSymbolResolver(read.text, lang, ref.symbol).catch(
       () => null,
     );
     if (!resolved) continue;

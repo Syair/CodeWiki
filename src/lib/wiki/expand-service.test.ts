@@ -3,21 +3,15 @@ import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WIKI_DIR } from "./read";
-import type { AgentStatus } from "@/lib/agents";
+import { createFakeAgent } from "@/lib/agents";
 import type { GenerateResult } from "./generate-page";
 import { expandConcept } from "./expand-service";
 import { tryAcquireExpandLock, releaseExpandLock } from "./expand-lock";
 import { chargeGenerationBudget } from "./expand-budget";
 
-const FAKE_AGENT = {
-  id: "claude",
-  name: "Claude",
-  binary: "claude",
-  available: true,
-  path: "/usr/bin/claude",
-  version: "1.0",
-  invokeArgs: [],
-} satisfies AgentStatus;
+// expandConcept only forwards the agent to `generate` (injected here), so a
+// bare fake — never invoked — is enough.
+const FAKE_AGENT = createFakeAgent({ id: "claude", version: "1.0", respond: "" });
 
 async function page(dir: string, slug: string, title: string) {
   const src = ["---", `id: ${slug.toUpperCase()}`, `title: ${title}`, "type: flow", "generated_at_sha: abc1234", "---", "", "Body.", ""].join("\n");

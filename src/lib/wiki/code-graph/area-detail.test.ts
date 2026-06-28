@@ -1,14 +1,13 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
+import { createFakeAgent } from "@/lib/agents";
 import {
   areaFilesFromReferences,
   buildAreaDetailPrompt,
   proposeAreaDetail,
 } from "./area-detail";
-import type { Invoke } from "./area-outline";
 import type { Reference } from "../schema";
 
-const ok = (stdout: string): ReturnType<Invoke> =>
-  Promise.resolve({ stdout, code: 0, stderr: "" });
+const fence = (json: string) => "```json\n" + json + "\n```";
 
 const goodDetail = JSON.stringify({
   pages: [
@@ -62,11 +61,11 @@ describe("buildAreaDetailPrompt", () => {
 
 describe("proposeAreaDetail", () => {
   it("returns validated detail pages on a clean response", async () => {
-    const invoke = vi.fn<Invoke>(() => ok("```json\n" + goodDetail + "\n```"));
+    const agent = createFakeAgent({ respond: fence(goodDetail) });
     const r = await proposeAreaDetail({
       areaTitle: "Page generation",
       files: ["src/lib/wiki/outline-run.ts"],
-      invoke,
+      agent,
     });
     expect(r.ok).toBe(true);
     if (r.ok) {
@@ -81,19 +80,16 @@ describe("proposeAreaDetail", () => {
         { title: "How outlining works", type: "flow", purpose: "x", topic: "y", candidate_references: [] },
       ],
     });
-    const invoke = vi
-      .fn<Invoke>()
-      .mockReturnValueOnce(ok("```json\n" + bad + "\n```"))
-      .mockReturnValueOnce(ok("```json\n" + goodDetail + "\n```"));
-    const r = await proposeAreaDetail({ areaTitle: "A", files: ["src/x.ts"], invoke });
+    const agent = createFakeAgent({ respond: [fence(bad), fence(goodDetail)] });
+    const r = await proposeAreaDetail({ areaTitle: "A", files: ["src/x.ts"], agent });
     expect(r.ok).toBe(true);
-    expect(invoke).toHaveBeenCalledTimes(2);
+    expect(agent.calls).toHaveLength(2);
   });
 
   it("fails after maxAttempts on bad JSON", async () => {
-    const invoke = vi.fn<Invoke>(() => ok("nope"));
-    const r = await proposeAreaDetail({ areaTitle: "A", files: ["src/x.ts"], invoke, maxAttempts: 2 });
+    const agent = createFakeAgent({ respond: "nope" });
+    const r = await proposeAreaDetail({ areaTitle: "A", files: ["src/x.ts"], agent, maxAttempts: 2 });
     expect(r.ok).toBe(false);
-    expect(invoke).toHaveBeenCalledTimes(2);
+    expect(agent.calls).toHaveLength(2);
   });
 });

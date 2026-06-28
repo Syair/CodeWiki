@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { readFile } from "node:fs/promises";
 import { isAbsolute, normalize, resolve, sep } from "node:path";
-import { getTargetCwd, getWikiDir } from "@/lib/wiki/target";
+import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { listSlugs, readPage } from "@/lib/wiki/read";
 import { splitPage } from "@/lib/drift/frontmatter";
+import { locateSymbolLine } from "@/lib/drift/treesitter";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -157,33 +158,6 @@ async function citedBy(
   return out;
 }
 
-/**
- * Find the 1-based line number where a symbol is most likely defined. We
- * scan top-down for the first line matching common declaration shapes
- * (`function symbol`, `class symbol`, `const symbol`, `def symbol`,
- * `export function symbol`, etc.). Best-effort: there is no AST here.
- */
-function locateSymbolLine(body: string, symbol: string): number | null {
-  const safe = symbol.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const patterns = [
-    new RegExp(`(?:^|\\s)(?:export\\s+)?(?:async\\s+)?function\\s+${safe}\\b`),
-    new RegExp(`(?:^|\\s)(?:export\\s+)?class\\s+${safe}\\b`),
-    new RegExp(`(?:^|\\s)(?:export\\s+)?(?:const|let|var)\\s+${safe}\\b`),
-    new RegExp(`(?:^|\\s)(?:export\\s+)?(?:type|interface|enum)\\s+${safe}\\b`),
-    new RegExp(`(?:^|\\s)def\\s+${safe}\\b`),
-    new RegExp(`(?:^|\\s)class\\s+${safe}\\b`),
-    new RegExp(`^\\s*${safe}\\s*[:=]`),
-    new RegExp(`^\\s*${safe}\\s*\\(`),
-  ];
-  const lines = body.split("\n");
-  for (let i = 0; i < lines.length; i++) {
-    for (const re of patterns) {
-      if (re.test(lines[i])) return i + 1;
-    }
-  }
-  return null;
-}
-
 export async function GET(req: Request) {
   const url = new URL(req.url);
   const path = url.searchParams.get("path");
@@ -204,8 +178,7 @@ export async function GET(req: Request) {
     });
   }
 
-  const cwd = await getTargetCwd();
-  const wikiDir = await getWikiDir(cwd);
+  const { cwd, wikiDir } = await resolveAppWikiTarget();
   const abs = resolve(cwd, normalize(path));
   // Containment check — resolved path must be inside cwd.
   if (abs !== cwd && !abs.startsWith(cwd + sep)) {
@@ -246,7 +219,7 @@ export async function GET(req: Request) {
       endLine = Math.min(allLines.length, parseInt(m[2], 10));
     }
   } else if (symbol) {
-    symbolLine = locateSymbolLine(raw, symbol);
+    symbolLine = await locateSymbolLine(raw, path, symbol);
     if (symbolLine !== null) {
       const half = Math.floor(SYMBOL_WINDOW / 2);
       startLine = Math.max(1, symbolLine - 5);

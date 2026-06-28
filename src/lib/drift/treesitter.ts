@@ -240,6 +240,18 @@ function signatureOf(node: Node): string {
  * the final segment. Returns the first match in document order, or null when
  * the symbol no longer exists in this file — which is what Broken means.
  */
+/**
+ * The **SymbolResolver** seam (COD-45): resolve a symbol name to its current
+ * declaration, or null if it's gone. `check.ts` takes one of these injected
+ * (defaulting to {@link defaultSymbolResolver}) so the drift rule can be tested
+ * against a fake; `capture.ts` and `repair.ts` use the canonical const directly.
+ */
+export type SymbolResolver = (
+  source: string,
+  lang: LangId,
+  symbol: string,
+) => Promise<ResolvedSymbol | null>;
+
 export async function resolveSymbol(
   source: string,
   lang: LangId,
@@ -282,4 +294,58 @@ export async function resolveSymbol(
   } finally {
     tree.delete();
   }
+}
+
+/** The canonical SymbolResolver — the real tree-sitter adapter. */
+export const defaultSymbolResolver: SymbolResolver = resolveSymbol;
+
+/**
+ * Regex declaration-finder: scans top-down for the first line matching common
+ * declaration shapes. Best-effort, no AST — the fallback for the ~18 file types
+ * the source viewer allows but tree-sitter can't parse. Lifted out of
+ * `/api/source` so it stays one copy behind {@link locateSymbolLine}.
+ */
+function regexLocate(body: string, symbol: string): number | null {
+  const safe = symbol.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const patterns = [
+    new RegExp(`(?:^|\\s)(?:export\\s+)?(?:async\\s+)?function\\s+${safe}\\b`),
+    new RegExp(`(?:^|\\s)(?:export\\s+)?class\\s+${safe}\\b`),
+    new RegExp(`(?:^|\\s)(?:export\\s+)?(?:const|let|var)\\s+${safe}\\b`),
+    new RegExp(`(?:^|\\s)(?:export\\s+)?(?:type|interface|enum)\\s+${safe}\\b`),
+    new RegExp(`(?:^|\\s)def\\s+${safe}\\b`),
+    new RegExp(`(?:^|\\s)class\\s+${safe}\\b`),
+    new RegExp(`^\\s*${safe}\\s*[:=]`),
+    new RegExp(`^\\s*${safe}\\s*\\(`),
+  ];
+  const lines = body.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    for (const re of patterns) {
+      if (re.test(lines[i])) return i + 1;
+    }
+  }
+  return null;
+}
+
+/**
+ * The 1-based line where `symbol` is most likely declared in `body`. Tree-sitter
+ * is authoritative wherever it can parse the file ({@link langForPath}); the
+ * regex {@link regexLocate} is the fallback for the file types it can't. This is
+ * the one symbol locator shared by drift and the `/api/source` viewer (COD-45),
+ * so the two can no longer disagree on a parseable file's symbol.
+ */
+export async function locateSymbolLine(
+  body: string,
+  path: string,
+  symbol: string,
+): Promise<number | null> {
+  const lang = langForPath(path);
+  if (lang) {
+    try {
+      const resolved = await defaultSymbolResolver(body, lang, symbol);
+      if (resolved) return resolved.startLine;
+    } catch {
+      // Parser failure (rare) — fall through to the regex.
+    }
+  }
+  return regexLocate(body, symbol);
 }

@@ -8,7 +8,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ReferenceSchema } from "@/lib/wiki/schema";
-import { getTargetCwd, getWikiDir } from "@/lib/wiki/target";
+import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { applyRepair } from "@/lib/drift";
 
 export const runtime = "nodejs";
@@ -29,8 +29,7 @@ export async function POST(req: Request) {
     return new Response("Invalid request body", { status: 400 });
   }
 
-  const cwd = await getTargetCwd();
-  const wikiDir = await getWikiDir(cwd);
+  const { wikiDir } = await resolveAppWikiTarget();
   let result: Awaited<ReturnType<typeof applyRepair>>;
   try {
     result = await applyRepair(

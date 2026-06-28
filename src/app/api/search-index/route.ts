@@ -5,13 +5,14 @@
  */
 
 import { NextResponse } from "next/server";
-import { getTargetCwd, getWikiDir } from "@/lib/wiki/target";
+import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { buildSearchIndex } from "@/lib/wiki/search-index";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const entries = await buildSearchIndex(await getWikiDir(await getTargetCwd()));
+  const { wikiDir } = await resolveAppWikiTarget();
+  const entries = await buildSearchIndex(wikiDir);
   return NextResponse.json({ entries });
 }

@@ -20,7 +20,7 @@
  * allowlisted array, nothing user- or agent-controlled ever reaches a shell.
  */
 
-export type Agent = {
+export type AgentCatalogEntry = {
   id: string;
   name: string;
   binary: string;
@@ -28,7 +28,7 @@ export type Agent = {
   invokeArgs: readonly string[];
 };
 
-export const AGENTS: readonly Agent[] = [
+export const AGENTS: readonly AgentCatalogEntry[] = [
   {
     id: "claude",
     name: "Claude Code",

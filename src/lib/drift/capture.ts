@@ -11,7 +11,7 @@
  * must never lose a validated page.
  */
 
-import { langForPath, resolveSymbol } from "./treesitter";
+import { langForPath, defaultSymbolResolver } from "./treesitter";
 import { contentHash } from "./hash";
 import { splitPage, joinPage } from "./frontmatter";
 import { readProjectFile, sliceLines } from "./read-source";
@@ -43,7 +43,7 @@ export async function captureReferenceHashes(
         if (ref.kind === "symbol") {
           const lang = langForPath(ref.path);
           if (!lang) continue;
-          const resolved = await resolveSymbol(file.text, lang, ref.symbol);
+          const resolved = await defaultSymbolResolver(file.text, lang, ref.symbol);
           if (!resolved) continue;
           raw.body_hash = contentHash(resolved.text);
           raw.signature_hash = contentHash(resolved.signature);

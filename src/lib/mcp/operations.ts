@@ -14,14 +14,17 @@ import { access } from "node:fs/promises";
 import { join } from "node:path";
 import { detectAgents, type AgentStatus } from "@/lib/agents";
 import { splitPage } from "@/lib/drift/frontmatter";
-import { findRelated } from "@/lib/wiki/expand";
+import { findRelatedHits, type RelatedHit } from "@/lib/wiki/find-related";
 import { listSlugs, readPage, WIKI_DIR } from "@/lib/wiki/read";
 import type { Frontmatter, PageType } from "@/lib/wiki/schema";
+import type { WikiTarget } from "@/lib/wiki/target";
 import {
   loadRoutingMap,
   writeRoutingMap,
   type RoutingMap,
 } from "@/lib/wiki/routing-map";
+
+export type { RelatedHit };
 
 /**
  * A caller-facing error the MCP layer should surface as a tool result with
@@ -34,18 +37,28 @@ export class McpUserError extends Error {
   }
 }
 
-/** Resolve + validate the target codebase. Registry is intentionally bypassed. */
-export async function resolveTarget(callCwd?: string): Promise<string> {
+/**
+ * The **agent** adapter (COD-44): resolve + validate a {@link WikiTarget} for an
+ * MCP call. `cwd = callCwd ?? CODEWIKI_TARGET ?? process.cwd()`. The multi-project
+ * registry is intentionally bypassed — it tracks the human's GUI selection, the
+ * wrong thing for a headless agent working inside some repo — so `wikiDir` is
+ * always the in-repo `<cwd>/.codewiki` (ADR-0020/0023). Unlike the app adapter,
+ * this *validates* the wiki exists and throws {@link McpUserError} if not.
+ */
+export async function resolveAgentWikiTarget(
+  callCwd?: string,
+): Promise<WikiTarget> {
   const cwd = callCwd ?? process.env.CODEWIKI_TARGET ?? process.cwd();
+  const wikiDir = join(cwd, WIKI_DIR);
   try {
-    await access(join(cwd, WIKI_DIR));
+    await access(wikiDir);
   } catch {
     throw new McpUserError(
       `Not a CodeWiki project: no ${WIKI_DIR}/ directory at ${cwd}. ` +
         `Point CODEWIKI_TARGET at a codebase whose wiki has been generated.`,
     );
   }
-  return cwd;
+  return { cwd, wikiDir };
 }
 
 function availableIds(agents: AgentStatus[]): string {
@@ -76,30 +89,13 @@ export function resolveAgent(): AgentStatus {
   return agent;
 }
 
-export type RelatedHit = {
-  id: string;
-  slug: string;
-  title: string;
-  url: string;
-  score: number;
-};
-
 /** Query→page text search over the routing map (read-only). */
 export async function findRelatedOp(
-  cwd: string,
   query: string,
+  callCwd?: string,
 ): Promise<RelatedHit[]> {
-  // MCP keeps the in-repo wiki contract (ADR-0020/0023): registry redirects
-  // are a GUI concern, so the agent endpoint always reads `<cwd>/.codewiki`.
-  const wikiDir = join(cwd, WIKI_DIR);
-  const map = (await loadRoutingMap(wikiDir)) ?? (await writeRoutingMap(wikiDir));
-  return findRelated(map, query, { limit: 8 }).map(({ entry, score }) => ({
-    id: entry.id,
-    slug: entry.slug,
-    title: entry.title,
-    url: `/wiki/${entry.slug}`,
-    score,
-  }));
+  const { wikiDir } = await resolveAgentWikiTarget(callCwd);
+  return findRelatedHits(wikiDir, query);
 }
 
 export type PageView = {
@@ -116,10 +112,10 @@ export type PageView = {
  * null when nothing matches — the caller turns that into an `isError` result.
  */
 export async function getPageOp(
-  cwd: string,
   ref: string,
+  callCwd?: string,
 ): Promise<PageView | null> {
-  const wikiDir = join(cwd, WIKI_DIR);
+  const { wikiDir } = await resolveAgentWikiTarget(callCwd);
   let slug = ref;
   let raw = await readPage(slug, wikiDir);
   if (!raw) {
@@ -146,12 +142,13 @@ export async function getPageOp(
 }
 
 /** The whole routing map (the offline navigation contract). */
-export async function getRoutingMapOp(cwd: string): Promise<RoutingMap> {
-  const wikiDir = join(cwd, WIKI_DIR);
+export async function getRoutingMapOp(callCwd?: string): Promise<RoutingMap> {
+  const { wikiDir } = await resolveAgentWikiTarget(callCwd);
   return (await loadRoutingMap(wikiDir)) ?? (await writeRoutingMap(wikiDir));
 }
 
 /** Page slugs, for resource listing under `codewiki://page/{slug}`. */
-export async function listPageSlugs(cwd: string): Promise<string[]> {
-  return listSlugs(join(cwd, WIKI_DIR));
+export async function listPageSlugs(callCwd?: string): Promise<string[]> {
+  const { wikiDir } = await resolveAgentWikiTarget(callCwd);
+  return listSlugs(wikiDir);
 }

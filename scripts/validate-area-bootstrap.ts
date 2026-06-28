@@ -17,8 +17,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { detectAgents, invokeAgent, collectAgentOutput } from "@/lib/agents";
-import { produceAreaOutline, type Invoke } from "@/lib/wiki/code-graph/area-outline";
+import { createCliAgent, detectAgents } from "@/lib/agents";
+import { produceAreaOutline } from "@/lib/wiki/code-graph/area-outline";
 import { proposeAreaDetail } from "@/lib/wiki/code-graph/area-detail";
 import { flagRunbookTitle } from "@/lib/wiki/title-rule";
 
@@ -45,10 +45,7 @@ async function snapshot(source: string): Promise<string> {
   if (!agent) throw new Error("No agent available on PATH");
   console.log(`agent: ${agent.id}`);
 
-  const invoke: Invoke = async (prompt) => {
-    const c = await collectAgentOutput(invokeAgent(agent, prompt, { cwd: target }), {});
-    return { stdout: c.stdout, code: c.code ?? 0, stderr: c.stderr ?? "" };
-  };
+  const cliAgent = createCliAgent(agent);
 
   const survey =
     "# Survey: CodeWiki\nA Notion-style wiki generator for codebases — subsystems span wiki generation, drift detection, the reader UI, local CLI agents, the project registry, catch-up, and the code-graph bootstrap.";
@@ -61,7 +58,7 @@ async function snapshot(source: string): Promise<string> {
   };
 
   console.log("\n=== Round 1: partition + naming ===");
-  const r1 = await produceAreaOutline({ cwd: target, wikiDir: join(target, ".codewiki"), survey, invoke, partition: { minClusterSize: 3, maxAreas: 12 } });
+  const r1 = await produceAreaOutline({ cwd: target, wikiDir: join(target, ".codewiki"), survey, agent: cliAgent, partition: { minClusterSize: 3, maxAreas: 12 } });
   if (!r1.ok) throw new Error(`Round 1 failed: ${r1.error}`);
   console.log(`areas=${r1.areas.length} files=${r1.fileCount}`);
   for (const p of r1.pages) console.log(`  [${p.type}] "${p.title}" (${p.candidate_references.length} files) ${checkTitle(p.title)}`);
@@ -70,7 +67,7 @@ async function snapshot(source: string): Promise<string> {
 
   console.log("\n=== Round 2: detail outline for area 0 ===");
   const a0 = r1.pages[0];
-  const r2 = await proposeAreaDetail({ areaTitle: a0.title, files: a0.candidate_references.map((r) => r.path), invoke });
+  const r2 = await proposeAreaDetail({ areaTitle: a0.title, files: a0.candidate_references.map((r) => r.path), agent: cliAgent, cwd: target });
   if (!r2.ok) throw new Error(`Round 2 failed: ${r2.error}`);
   for (const p of r2.pages) console.log(`  [${p.type}] "${p.title}" ${checkTitle(p.title)}`);
   if (r2.pages.some((p) => p.type === "overview")) ok = false;

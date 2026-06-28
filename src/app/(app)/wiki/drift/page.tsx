@@ -2,7 +2,7 @@ import { exec as execCb } from "node:child_process";
 import { promisify } from "node:util";
 import { checkAllPagesDetailed } from "@/lib/drift";
 import { checkPageGraph } from "@/lib/wiki/graph";
-import { getTargetCwd, getWikiDir } from "@/lib/wiki/target";
+import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { DriftDashboard } from "@/components/wiki/drift-dashboard";
 
 const exec = promisify(execCb);
@@ -21,8 +21,7 @@ async function getHeadSha(cwd: string): Promise<string | null> {
 }
 
 export default async function DriftPage() {
-  const cwd = await getTargetCwd();
-  const wikiDir = await getWikiDir(cwd);
+  const { cwd, wikiDir } = await resolveAppWikiTarget();
   const [pages, graph, headSha] = await Promise.all([
     checkAllPagesDetailed(cwd, wikiDir),
     checkPageGraph(wikiDir),

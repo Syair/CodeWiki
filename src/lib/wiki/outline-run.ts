@@ -16,10 +16,10 @@
 
 import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
 import { join } from "node:path";
-import { collectAgentOutput, invokeAgent, type AgentStatus } from "@/lib/agents";
+import type { Agent } from "@/lib/agents";
 import { buildSurveyPrompt, buildOutlinePrompt } from "@/lib/wiki/outline-prompts";
 import { flagRunbookTitle } from "@/lib/wiki/title-rule";
-import { produceAreaOutline, type Invoke } from "@/lib/wiki/code-graph/area-outline";
+import { produceAreaOutline } from "@/lib/wiki/code-graph/area-outline";
 import {
   extractOutlineJson,
   OutlineSchema,
@@ -29,7 +29,6 @@ import {
   draftFromProposed,
   getAbortController,
   patchState,
-  registerChild,
   setError,
   transitionPhase,
   getState,
@@ -58,7 +57,7 @@ async function writeSurveyFile(wikiDir: string, markdown: string): Promise<void>
 
 export type RunPipelineOptions = {
   projectPath: string;
-  agent: AgentStatus;
+  agent: Agent;
   cwd: string;
   /** Wiki output dir (ADR-0023) — where the survey file and clusters land. */
   wikiDir: string;
@@ -91,15 +90,13 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
       transitionPhase(projectPath, "surveying", ["idle", "summary", "error"]);
       const previous = await readPreviousSurvey(wikiDir);
       const surveyPrompt = buildSurveyPrompt({ previousSurvey: previous });
-      const surveyChild = invokeAgent(agent, surveyPrompt, { cwd });
-      registerChild(projectPath, surveyChild);
-
       const onChunk = (s: string) => {
         const state = getState(projectPath);
         state.surveyMarkdown += s;
         state.updatedAt = new Date().toISOString();
       };
-      const surveyResult = await collectAgentOutput(surveyChild, {
+      const surveyResult = await agent.invoke(surveyPrompt, {
+        cwd,
         signal,
         onChunk,
       });
@@ -136,25 +133,18 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
     /* Round-1 area bootstrap (ADR-0022): the code-graph partition is the
        outline. Only on a fresh wiki; opt-in until COD-41 validates it. */
     if (useAreaBootstrap && existingPages.length === 0) {
-      const invoke: Invoke = async (prompt) => {
-        const child = invokeAgent(agent, prompt, { cwd });
-        registerChild(projectPath, child);
-        const collected = await collectAgentOutput(child, {
-          signal,
-          onChunk: (s) => {
-            const st = getState(projectPath);
-            st.outlineStdout += s;
-            st.updatedAt = new Date().toISOString();
-          },
-        });
-        return {
-          stdout: collected.stdout,
-          code: collected.code ?? 0,
-          stderr: collected.stderr ?? "",
-        };
-      };
-
-      const result = await produceAreaOutline({ cwd, wikiDir, survey, invoke, signal });
+      const result = await produceAreaOutline({
+        cwd,
+        wikiDir,
+        survey,
+        agent,
+        signal,
+        onChunk: (s) => {
+          const st = getState(projectPath);
+          st.outlineStdout += s;
+          st.updatedAt = new Date().toISOString();
+        },
+      });
       if (signal.aborted) {
         setError(projectPath, "Cancelled");
         return;
@@ -181,9 +171,8 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
       });
       patchState(projectPath, { outlineAttempt: attempt });
 
-      const child = invokeAgent(agent, prompt, { cwd });
-      registerChild(projectPath, child);
-      const collected = await collectAgentOutput(child, {
+      const collected = await agent.invoke(prompt, {
+        cwd,
         signal,
         onChunk: (s) => {
           const state = getState(projectPath);

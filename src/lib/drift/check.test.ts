@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { checkPageDrift, rollUpState } from "./check";
+import { checkPageDrift } from "./check";
 import { contentHash } from "./hash";
 import { resolveSymbol } from "./treesitter";
 import type { Reference } from "@/lib/wiki/schema";
@@ -284,32 +284,37 @@ describe("checkPageDrift", () => {
     );
     expect(report.state).toBe("stale");
   });
+
+  it("injects the SymbolResolver seam — skips it for an unchanged file, runs it on change", async () => {
+    let calls = 0;
+    const fakeResolver = async () => {
+      calls++;
+      return { startLine: 1, endLine: 3, text: "x", signature: "x" };
+    };
+    const ref: Reference[] = [{ kind: "symbol", path: "login.ts", symbol: "login" }];
+
+    // Unchanged file → git optimization skips the resolver entirely.
+    const unchanged = await checkPageDrift(frontmatter(ref), dir, undefined, {
+      resolver: fakeResolver,
+    });
+    expect(unchanged.state).toBe("fresh");
+    expect(calls).toBe(0);
+
+    // Change the file → the resolver runs; no captured hash ⇒ stale.
+    await writeFile(
+      join(dir, "login.ts"),
+      TS_FILE + "\nexport const extra = 1;\n",
+      "utf8",
+    );
+    const changed = await checkPageDrift(frontmatter(ref), dir, undefined, {
+      resolver: fakeResolver,
+    });
+    expect(calls).toBe(1);
+    expect(changed.refs[0].status).toBe("stale");
+  });
 });
 
-describe("rollUpState (coarse overview freshness, COD-36)", () => {
-  const refs = (...s: ("fresh" | "stale" | "broken" | "unknown")[]) =>
-    s.map((status) => ({ status }));
-
-  it("normal mode takes the worst per-ref status", () => {
-    expect(rollUpState(refs("fresh", "stale"))).toBe("stale");
-    expect(rollUpState(refs("fresh", "broken", "stale"))).toBe("broken");
-    expect(rollUpState(refs("fresh", "fresh"))).toBe("fresh");
-  });
-
-  it("coarse mode treats per-citation stale as fresh", () => {
-    expect(rollUpState(refs("fresh", "stale", "stale"), true)).toBe("fresh");
-  });
-
-  it("coarse mode still surfaces structural breakage", () => {
-    expect(rollUpState(refs("stale", "broken"), true)).toBe("broken");
-  });
-
-  it("coarse mode keeps unknown", () => {
-    expect(rollUpState(refs("stale", "unknown"), true)).toBe("unknown");
-  });
-
-  it("empty refs are fresh in both modes", () => {
-    expect(rollUpState([])).toBe("fresh");
-    expect(rollUpState([], true)).toBe("fresh");
-  });
-});
+// rollUpState + the per-status classification rules moved to classify.test.ts
+// (COD-45) — they're pure now and need no git fixtures. The cases above keep
+// the real-git wiring smokes (the changedCache reuse, the fileChanged
+// optimization, uncommitted-edit detection) end-to-end through tree-sitter.

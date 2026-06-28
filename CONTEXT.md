@@ -86,6 +86,12 @@ _Avoid_: Sitemap, manifest, TOC (it is read by agents, not only humans)
 The local process through which an external **Agent** *invokes* CodeWiki operations — **Expansion** and query-based *find related* — rather than only reading the static **Routing map**. The live counterpart to the map's offline contract: the map is read, the live endpoint is called. It mirrors the human reader's **Selection** actions for a non-human caller, honors **dedup-at-source** (an expand for already-covered content returns the existing page), and serializes writes so concurrent expansions can't duplicate a page. Operates on the codebase it is pointed at, never the desktop app's current project. See ADR-0020.
 _Avoid_: API, server, MCP, HTTP (these name how it is realized; the domain term is the live endpoint)
 
+### Targeting
+
+**WikiTarget**:
+The pair of directories every read/write resolves against: the **source root** (`cwd` — the codebase being documented, used for git, file-tracing, and Agent runs) and the **wiki dir** (`wikiDir` — where the wiki is written and read). "Which codebase, which wiki dir" is one decision with one shape, resolved once at each request/render boundary and threaded into the wiki layer as explicit values. Two sibling adapters resolve it: the **app** adapter (`resolveAppWikiTarget`) honours the multi-project registry and a project's `outputPath` override (ADR-0009/0023) and tolerates a not-yet-generated wiki; the **agent** adapter (`resolveAgentWikiTarget`) bypasses the registry — always the in-repo `<cwd>/.codewiki` — and validates the wiki exists (ADR-0020). The divergence is by design: the registry tracks the human's GUI selection, the wrong thing for a headless Agent working inside some repo.
+_Avoid_: project dir, target dir (as the canonical noun for the resolved pair)
+
 ### Generation
 
 **Agent**:

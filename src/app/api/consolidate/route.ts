@@ -13,7 +13,7 @@
  */
 
 import { NextResponse } from "next/server";
-import { getTargetCwd, getWikiDir } from "@/lib/wiki/target";
+import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { getCurrentProject, markConsolidated } from "@/lib/projects/registry";
 import { loadRoutingMap, writeRoutingMap, type RoutingMap } from "@/lib/wiki/routing-map";
 import {
@@ -39,9 +39,9 @@ function message(err: unknown): string {
 }
 
 export async function GET() {
-  const cwd = await getTargetCwd();
   const project = await getCurrentProject();
-  const map = await currentMap(await getWikiDir(cwd));
+  const { wikiDir } = await resolveAppWikiTarget();
+  const map = await currentMap(wikiDir);
   const status = consolidationStatus(map, project?.lastConsolidatedPageCount ?? null);
   const proposal = enrichProposal(proposeConsolidation(map), map);
   return NextResponse.json({ status, proposal });
@@ -61,8 +61,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
-  const cwd = await getTargetCwd();
-  const wikiDir = await getWikiDir(cwd);
+  const { wikiDir } = await resolveAppWikiTarget();
   const project = await getCurrentProject();
   if (!project) {
     return NextResponse.json({ error: "No current project" }, { status: 409 });

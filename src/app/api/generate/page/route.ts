@@ -1,7 +1,7 @@
-import { detectAgents } from "@/lib/agents";
+import { createCliAgent, detectAgents } from "@/lib/agents";
 import { generatePage, type GenEvent } from "@/lib/wiki/generate-page";
 import { PAGE_TYPES, PROVENANCE, type PageType, type Provenance } from "@/lib/wiki/schema";
-import { getTargetCwd, getWikiDir } from "@/lib/wiki/target";
+import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { isValidSlug, readPage } from "@/lib/wiki/read";
 import { compilePage } from "@/lib/wiki/render";
 
@@ -61,8 +61,7 @@ export async function POST(req: Request) {
     return new Response(`Agent "${agent.id}" not on PATH`, { status: 409 });
   }
 
-  const cwd = body.cwd ?? (await getTargetCwd());
-  const wikiDir = await getWikiDir(cwd);
+  const { cwd, wikiDir } = await resolveAppWikiTarget({ cwd: body.cwd });
 
   let topic = body.topic?.trim();
   let type: PageType | undefined = body.type;
@@ -112,7 +111,7 @@ export async function POST(req: Request) {
 
       try {
         await generatePage({
-          agent,
+          agent: createCliAgent(agent),
           topic: topic!,
           type,
           cwd,

@@ -1,0 +1,129 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createFakeAgent } from "@/lib/agents";
+import { generatePage, type GenEvent } from "./generate-page";
+import { WIKI_DIR } from "./read";
+
+/**
+ * Fake-driven tests for the per-page generation pipeline — the payoff of the
+ * Agent seam (COD-42). Before the port, this module spawned a real CLI and had
+ * no tests; injecting a `createFakeAgent` makes the interface its test surface,
+ * exercising phase transitions, streaming, the validation retry, agent failure,
+ * and cancellation with no `claude`/`codex` on PATH.
+ */
+
+const fence = (body: string) => "```mdx\n" + body + "\n```";
+
+const validPage = (title: string, extra = "") =>
+  fence(
+    `---\ntitle: ${title}\ntype: module\ngenerated_at_sha: abc123\n---\n\nBody prose.${extra ? `\n\n${extra}` : ""}\n`,
+  );
+
+describe("generatePage (fake agent)", () => {
+  let cwd: string;
+  let wikiDir: string;
+  beforeEach(async () => {
+    cwd = await mkdtemp(join(tmpdir(), "gen-page-"));
+    wikiDir = join(cwd, WIKI_DIR);
+    await mkdir(wikiDir, { recursive: true });
+  });
+  afterEach(async () => {
+    await rm(cwd, { recursive: true, force: true });
+  });
+
+  it("generates a page, streams stdout, and writes it to disk", async () => {
+    const agent = createFakeAgent({ respond: validPage("Retry logic") });
+    const events: GenEvent[] = [];
+    const result = await generatePage({
+      agent,
+      topic: "Retry logic",
+      cwd,
+      wikiDir,
+      generatedAtSha: "deadbee",
+      onEvent: (e) => events.push(e),
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.slug).toBe("retry-logic");
+    expect(result.attempts).toBe(1);
+
+    // The page landed on disk under the resolved slug.
+    const written = await readFile(join(wikiDir, "retry-logic.mdx"), "utf8");
+    expect(written).toContain("title: Retry logic");
+
+    // The agent saw exactly one invocation, in the source root.
+    expect(agent.calls).toHaveLength(1);
+    expect(agent.calls[0].opts.cwd).toBe(cwd);
+
+    // Phase markers + streamed stdout + done all surfaced through onEvent.
+    const kinds = events.map((e) => e.kind);
+    expect(kinds).toContain("start");
+    expect(kinds).toContain("done");
+    const streamed = events
+      .filter((e): e is Extract<GenEvent, { kind: "agent-stdout" }> => e.kind === "agent-stdout")
+      .map((e) => e.data)
+      .join("");
+    expect(streamed).toContain("title: Retry logic");
+  });
+
+  it("retries once on a validation failure, carrying the errors into the retry prompt", async () => {
+    const agent = createFakeAgent({
+      // Attempt 1 references an unknown JSX component → validateComponents fails.
+      respond: [validPage("Retry logic", "<Bogus />"), validPage("Retry logic")],
+    });
+    const events: GenEvent[] = [];
+    const result = await generatePage({
+      agent,
+      topic: "Retry logic",
+      cwd,
+      wikiDir,
+      onEvent: (e) => events.push(e),
+    });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.attempts).toBe(2);
+    expect(agent.calls).toHaveLength(2);
+    // The retry prompt restates the first attempt's validation errors.
+    expect(agent.calls[1].prompt).toContain("previous attempt failed validation");
+    expect(events.some((e) => e.kind === "validation-error")).toBe(true);
+  });
+
+  it("returns a validation error after the retry also fails to extract MDX", async () => {
+    const agent = createFakeAgent({ respond: "no fenced block here, just prose" });
+    const result = await generatePage({ agent, topic: "Thing", cwd, wikiDir });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.phase).toBe("validation");
+      expect(result.attempts).toBe(2);
+    }
+    expect(agent.calls).toHaveLength(2);
+  });
+
+  it("surfaces a non-zero agent exit as an agent-phase failure", async () => {
+    const agent = createFakeAgent({ respond: { stdout: "", stderr: "kaboom", code: 1 } });
+    const result = await generatePage({ agent, topic: "Thing", cwd, wikiDir });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.phase).toBe("agent");
+  });
+
+  it("maps an aborted signal to a cancelled result", async () => {
+    const agent = createFakeAgent({ respond: validPage("Retry logic") });
+    const controller = new AbortController();
+    controller.abort();
+    const events: GenEvent[] = [];
+    const result = await generatePage({
+      agent,
+      topic: "Retry logic",
+      cwd,
+      wikiDir,
+      abortSignal: controller.signal,
+      onEvent: (e) => events.push(e),
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.phase).toBe("cancelled");
+    expect(events.some((e) => e.kind === "cancelled")).toBe(true);
+  });
+});

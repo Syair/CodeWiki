@@ -17,19 +17,27 @@
 import { exec as execCb } from "node:child_process";
 import { promisify } from "node:util";
 import type { Frontmatter, Reference } from "@/lib/wiki/schema";
-import { langForPath, resolveSymbol } from "./treesitter";
-import { contentHash } from "./hash";
+import {
+  langForPath,
+  defaultSymbolResolver,
+  type SymbolResolver,
+} from "./treesitter";
+import {
+  classifyReference,
+  rollUpState,
+  type Detail,
+  type RefDrift,
+  type RefStatus,
+  type SymbolResolution,
+} from "./classify";
 import { readProjectFile, sliceLines } from "./read-source";
 
 const exec = promisify(execCb);
 
-export type RefStatus = "fresh" | "stale" | "broken" | "unknown";
-
-export type RefDrift = {
-  ref: Reference;
-  status: RefStatus;
-  reason: string;
-};
+// The drift rule and its roll-up live in classify.ts now (COD-45); re-export so
+// existing importers (drift/index, the dashboard, repair) are unaffected.
+export { rollUpState };
+export type { RefDrift, RefStatus };
 
 export type DriftReport = {
   state: RefStatus;
@@ -70,156 +78,60 @@ async function changedFilesSince(
   }
 }
 
+/**
+ * Probe a symbol reference's current structural state. The orchestrator's one
+ * optimization lives here: the resolver is invoked iff the file changed
+ * (`fileChanged !== false`) — an untouched file is fresh by the git rule and
+ * the classifier never inspects the resolution.
+ */
+async function probeSymbol(
+  ref: Extract<Reference, { kind: "symbol" }>,
+  text: string,
+  fileChanged: boolean | null,
+  resolver: SymbolResolver,
+): Promise<Detail> {
+  const lang = langForPath(ref.path);
+  if (!lang) return { kind: "symbol", langSupported: false };
+  if (fileChanged === false) {
+    return { kind: "symbol", langSupported: true, resolution: { status: "skipped" } };
+  }
+  let resolution: SymbolResolution;
+  try {
+    const resolved = await resolver(text, lang, ref.symbol);
+    resolution = resolved ? { status: "resolved", resolved } : { status: "gone" };
+  } catch {
+    resolution = { status: "failed" };
+  }
+  return { kind: "symbol", langSupported: true, resolution };
+}
+
+/**
+ * Resolve a reference to a {@link Probe} — all the file I/O, line slicing, and
+ * symbol resolution — then hand it to the pure {@link classifyReference} rule.
+ * The orchestrator does effects; the rule decides the status.
+ */
 async function checkReference(
   ref: Reference,
   changed: Set<string> | null,
   cwd: string,
+  resolver: SymbolResolver,
 ): Promise<RefDrift> {
   const file = await readProjectFile(cwd, ref.path);
-  if (file.kind === "unsafe-path") {
-    return { ref, status: "broken", reason: "Path escapes the project root." };
-  }
-  if (file.kind === "missing") {
-    return { ref, status: "broken", reason: "File no longer exists." };
-  }
+  if (file.kind === "unsafe-path") return classifyReference(ref, { file: "unsafe-path" });
+  if (file.kind === "missing") return classifyReference(ref, { file: "missing" });
 
   const fileChanged = changed ? changed.has(posix(ref.path)) : null;
 
-  // Git optimization (ADR-0002): an untouched file can't have drifted.
-  if (fileChanged === false) {
-    return { ref, status: "fresh", reason: "File unchanged since generation." };
-  }
-
+  let detail: Detail;
   if (ref.kind === "file") {
-    if (fileChanged) {
-      return { ref, status: "stale", reason: "File changed since generation." };
-    }
-    return {
-      ref,
-      status: "unknown",
-      reason: "File-level reference with no git baseline to compare against.",
-    };
+    detail = { kind: "file" };
+  } else if (ref.kind === "lines") {
+    detail = { kind: "lines", slice: sliceLines(file.text, ref.lines) };
+  } else {
+    detail = await probeSymbol(ref, file.text, fileChanged, resolver);
   }
 
-  if (ref.kind === "lines") {
-    const slice = sliceLines(file.text, ref.lines);
-    if (slice === null) {
-      return {
-        ref,
-        status: "broken",
-        reason: `Line range ${ref.lines[0]}–${ref.lines[1]} is beyond the end of the file.`,
-      };
-    }
-    if (ref.body_hash) {
-      return contentHash(slice) === ref.body_hash
-        ? { ref, status: "fresh", reason: "Cited lines match the captured hash." }
-        : { ref, status: "stale", reason: "Content in the cited line range changed." };
-    }
-    if (fileChanged) {
-      return {
-        ref,
-        status: "stale",
-        reason: "File changed since generation; no captured hash for the cited lines.",
-      };
-    }
-    return {
-      ref,
-      status: "unknown",
-      reason: "No captured hash and no git baseline.",
-    };
-  }
-
-  // kind === "symbol"
-  const lang = langForPath(ref.path);
-  if (!lang) {
-    if (fileChanged) {
-      return {
-        ref,
-        status: "stale",
-        reason: "File changed since generation (language not supported for symbol-level check).",
-      };
-    }
-    return {
-      ref,
-      status: "unknown",
-      reason: "Language not supported for symbol-level check and no git baseline.",
-    };
-  }
-
-  let resolved;
-  try {
-    resolved = await resolveSymbol(file.text, lang, ref.symbol);
-  } catch {
-    return {
-      ref,
-      status: "unknown",
-      reason: "Symbol resolution failed unexpectedly.",
-    };
-  }
-  if (!resolved) {
-    return {
-      ref,
-      status: "broken",
-      reason: `Symbol "${ref.symbol}" no longer resolves in this file.`,
-    };
-  }
-
-  if (ref.body_hash) {
-    if (contentHash(resolved.text) === ref.body_hash) {
-      return {
-        ref,
-        status: "fresh",
-        reason: "Symbol resolves and matches the captured hash.",
-      };
-    }
-    const signatureIntact =
-      !!ref.signature_hash &&
-      contentHash(resolved.signature) === ref.signature_hash;
-    return {
-      ref,
-      status: "stale",
-      reason: signatureIntact
-        ? "Symbol body changed since generation (signature intact)."
-        : "Symbol signature and body changed since generation.",
-    };
-  }
-
-  if (fileChanged) {
-    return {
-      ref,
-      status: "stale",
-      reason: "File changed since generation; no captured hash for this symbol.",
-    };
-  }
-  return {
-    ref,
-    status: "unknown",
-    reason: "Symbol resolves, but there is no captured hash and no git baseline.",
-  };
-}
-
-const SEVERITY: Record<RefStatus, number> = {
-  fresh: 0,
-  unknown: 1,
-  stale: 2,
-  broken: 3,
-};
-
-/**
- * Roll a set of per-reference statuses up to a single page state — the worst
- * wins. In **coarse** mode (overview/Area pages, ADR-0022 COD-36) a per-citation
- * `stale` (a cited file was merely edited) is treated as `fresh`: a subsystem
- * overview loosely cites many files and would otherwise sit perpetually amber.
- * Structural breakage (`broken` — a cited file/symbol is gone) still counts.
- */
-export function rollUpState(
-  refs: readonly { status: RefStatus }[],
-  coarse = false,
-): RefStatus {
-  return refs.reduce<RefStatus>((worst, r) => {
-    const status = coarse && r.status === "stale" ? "fresh" : r.status;
-    return SEVERITY[status] > SEVERITY[worst] ? status : worst;
-  }, "fresh");
+  return classifyReference(ref, { file: "ok", fileChanged, detail });
 }
 
 export async function checkPageDrift(
@@ -228,9 +140,11 @@ export async function checkPageDrift(
   /** Optional pre-computed changed-file set, keyed per generated_at_sha —
    *  lets checkAllPages run one git diff per distinct sha, not per page. */
   changedCache?: Map<string, Set<string> | null>,
-  /** Coarse roll-up for overview/Area pages (ADR-0022 COD-36). */
-  opts?: { coarse?: boolean },
+  /** Coarse roll-up for overview/Area pages (ADR-0022 COD-36); inject a fake
+   *  SymbolResolver in tests (COD-45). Defaults to the real tree-sitter one. */
+  opts?: { coarse?: boolean; resolver?: SymbolResolver },
 ): Promise<DriftReport> {
+  const resolver = opts?.resolver ?? defaultSymbolResolver;
   const sha = frontmatter.generated_at_sha;
   let changed: Set<string> | null;
   if (changedCache?.has(sha)) {
@@ -242,7 +156,7 @@ export async function checkPageDrift(
 
   const refs: RefDrift[] = [];
   for (const ref of frontmatter.references) {
-    refs.push(await checkReference(ref, changed, cwd));
+    refs.push(await checkReference(ref, changed, cwd, resolver));
   }
 
   const state = rollUpState(refs, opts?.coarse ?? false);

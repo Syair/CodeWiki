@@ -17,7 +17,7 @@
 import { NextResponse } from "next/server";
 import { exec as execCb } from "node:child_process";
 import { promisify } from "node:util";
-import { getTargetCwd, getWikiDir } from "@/lib/wiki/target";
+import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import {
   getCurrentProject,
   markReviewed,
@@ -53,8 +53,8 @@ function message(err: unknown): string {
 }
 
 export async function GET() {
-  const cwd = await getTargetCwd();
-  return NextResponse.json(await loadCatchup(cwd, await getWikiDir(cwd)));
+  const { cwd, wikiDir } = await resolveAppWikiTarget();
+  return NextResponse.json(await loadCatchup(cwd, wikiDir));
 }
 
 export async function POST(req: Request) {
@@ -68,8 +68,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Missing op" }, { status: 400 });
   }
 
-  const cwd = await getTargetCwd();
-  const wikiDir = await getWikiDir(cwd);
+  const { cwd, wikiDir } = await resolveAppWikiTarget();
   const project = await getCurrentProject();
   if (!project) {
     return NextResponse.json(
