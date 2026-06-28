@@ -29,7 +29,8 @@ export type PageSummary = {
  * List slugs of every `.mdx` page in the wiki directory. Hidden files are
  * skipped. Returned slugs are filenames without the extension.
  *
- * `wikiDir` is the resolved wiki directory (ADR-0023) — `getWikiDir(cwd)`, not
+ * `wikiDir` is the resolved wiki directory (ADR-0023) — the `wikiDir` half of a
+ * resolved `WikiTarget` (`resolveAppWikiTarget` / `resolveAgentWikiTarget`), not
  * the source root. Same for the other readers below.
  */
 export async function listSlugs(wikiDir: string): Promise<string[]> {

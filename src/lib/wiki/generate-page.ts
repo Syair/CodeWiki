@@ -15,7 +15,7 @@
  * stays thin.
  */
 
-import { collectAgentOutput, invokeAgent, type AgentStatus } from "@/lib/agents";
+import type { Agent } from "@/lib/agents";
 import { buildPagePrompt } from "@/lib/wiki/prompts";
 import { extractMdx } from "@/lib/wiki/extract";
 import { validateComponents } from "@/lib/wiki/validate";
@@ -30,7 +30,6 @@ import { bindCrossLinkIds } from "@/lib/wiki/crosslinks";
 import type { PageType, Provenance } from "@/lib/wiki/schema";
 import { exec as execCb } from "node:child_process";
 import { promisify } from "node:util";
-import type { ChildProcess } from "node:child_process";
 
 const exec = promisify(execCb);
 
@@ -69,7 +68,7 @@ export type GenerateResult =
   | { ok: false; phase: string; errors: string[]; attempts: number; message?: string };
 
 export type GenerateOptions = {
-  agent: AgentStatus;
+  agent: Agent;
   topic: string;
   type?: PageType | null;
   /** Source root: where the agent runs and references are resolved/hashed. */
@@ -86,10 +85,8 @@ export type GenerateOptions = {
   generatedAtSha?: string;
   /** Optional override for the ISO timestamp (rare; defaults to now). */
   generatedAt?: string;
-  /** Abort signal to cancel mid-run. Spawned children are killed. */
+  /** Abort signal to cancel mid-run. The agent's child is SIGTERMed. */
   abortSignal?: AbortSignal;
-  /** Optional hook to observe the spawned child (e.g. for tracking). */
-  onChild?: (child: ChildProcess) => void;
   /** Event callback for progress/log/done/error. Always called sequentially. */
   onEvent?: (event: GenEvent) => void;
 };
@@ -138,9 +135,8 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
     prompt: string,
   ): Promise<{ source: string | null; rawStdout: string; code: number | null }> => {
     emit({ kind: "phase", phase: "spawning" });
-    const child = invokeAgent(agent, prompt, { cwd });
-    opts.onChild?.(child);
-    const { stdout, stderr, code } = await collectAgentOutput(child, {
+    const { stdout, stderr, code } = await agent.invoke(prompt, {
+      cwd,
       signal: abortSignal,
       onChunk: (chunk) => {
         emit({ kind: "agent-stdout", data: chunk });

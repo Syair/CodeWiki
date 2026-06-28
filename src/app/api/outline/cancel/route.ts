@@ -3,7 +3,6 @@ import { getTargetCwd } from "@/lib/wiki/target";
 import {
   getAbortController,
   getState,
-  killAllChildren,
   patchBatchPage,
   resetState,
   setError,
@@ -36,7 +35,6 @@ export async function POST() {
     case "outlining": {
       const controller = getAbortController(cwd);
       controller?.abort();
-      killAllChildren(cwd);
       setError(cwd, "Cancelled");
       return NextResponse.json(getState(cwd));
     }
@@ -48,7 +46,6 @@ export async function POST() {
     case "batching": {
       const controller = getAbortController(cwd);
       controller?.abort();
-      killAllChildren(cwd);
       const s = getState(cwd);
       for (const p of s.batch) {
         if (p.status === "queued" || p.status === "running") {

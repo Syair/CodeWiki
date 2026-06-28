@@ -18,14 +18,13 @@
  * transport for the published bin.
  */
 
-import { join } from "node:path";
 import { z, type ZodRawShape } from "zod";
-import { WIKI_DIR } from "@/lib/wiki/read";
 import {
   McpServer,
   ResourceTemplate,
 } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { GenEvent } from "@/lib/wiki/generate-page";
+import { createCliAgent } from "@/lib/agents";
 import { expandConcept } from "@/lib/wiki/expand-service";
 import {
   findRelatedOp,
@@ -34,7 +33,7 @@ import {
   listPageSlugs,
   McpUserError,
   resolveAgent,
-  resolveTarget,
+  resolveAgentWikiTarget,
 } from "@/lib/mcp/operations";
 
 export const SERVER_NAME = "codewiki";
@@ -123,8 +122,7 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
       mimeType: "application/json",
     },
     async (uri) => {
-      const cwd = await resolveTarget();
-      const map = await getRoutingMapOp(cwd);
+      const map = await getRoutingMapOp();
       return {
         contents: [
           {
@@ -141,8 +139,7 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
     "page",
     new ResourceTemplate("codewiki://page/{slug}", {
       list: async () => {
-        const cwd = await resolveTarget();
-        const slugs = await listPageSlugs(cwd);
+        const slugs = await listPageSlugs();
         return {
           resources: slugs.map((slug) => ({
             name: slug,
@@ -158,9 +155,8 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
       mimeType: "text/markdown",
     },
     async (uri, variables) => {
-      const cwd = await resolveTarget();
       const slug = String(variables.slug);
-      const page = await getPageOp(cwd, slug);
+      const page = await getPageOp(slug);
       if (!page) throw new McpUserError(`No page with slug "${slug}".`);
       return {
         contents: [
@@ -190,8 +186,7 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
     },
     async ({ query }) =>
       guard(async () => {
-        const cwd = await resolveTarget();
-        const related = await findRelatedOp(cwd, query);
+        const related = await findRelatedOp(query);
         const summary = related.length
           ? `${related.length} related page(s): ${related.map((r) => r.title).join(", ")}`
           : "No related pages.";
@@ -215,8 +210,7 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
     },
     async ({ ref }) =>
       guard(async () => {
-        const cwd = await resolveTarget();
-        const page = await getPageOp(cwd, ref);
+        const page = await getPageOp(ref);
         if (!page) return errorResult(`No page with slug or id "${ref}".`);
         return {
           content: text(`# ${page.title}\n\n${page.body}`),
@@ -240,8 +234,7 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
     },
     async () =>
       guard(async () => {
-        const cwd = await resolveTarget();
-        const map = await getRoutingMapOp(cwd);
+        const map = await getRoutingMapOp();
         return {
           content: text(JSON.stringify(map, null, 2)),
           structuredContent: map as unknown as Record<string, unknown>,
@@ -278,15 +271,15 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
       },
       async ({ concept, parentId, cwd: callCwd }, extra) =>
         guard(async () => {
-          const cwd = await resolveTarget(callCwd);
+          // MCP keeps the in-repo wiki contract (ADR-0020/0023).
+          const { cwd, wikiDir } = await resolveAgentWikiTarget(callCwd);
           // Required up front: expand without an Agent is always an error.
-          const agent = resolveAgent();
+          const agent = createCliAgent(resolveAgent());
 
           const onEvent = makeProgressForwarder(extra);
           const outcome = await expandConcept({
             cwd,
-            // MCP keeps the in-repo wiki contract (ADR-0020/0023).
-            wikiDir: join(cwd, WIKI_DIR),
+            wikiDir,
             concept,
             parentId: parentId ?? null,
             agent,

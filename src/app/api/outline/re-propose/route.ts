@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { detectAgents } from "@/lib/agents";
-import { getTargetCwd, getWikiDir } from "@/lib/wiki/target";
+import { createCliAgent, detectAgents } from "@/lib/agents";
+import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import {
   getState,
   newAbortController,
@@ -38,8 +38,7 @@ export async function POST(req: Request) {
     return new Response(`Agent "${agent.id}" not on PATH`, { status: 409 });
   }
 
-  const cwd = await getTargetCwd();
-  const wikiDir = await getWikiDir(cwd);
+  const { cwd, wikiDir } = await resolveAppWikiTarget();
   const state = getState(cwd);
   if (state.phase !== "review" && state.phase !== "error") {
     return new Response(
@@ -67,7 +66,7 @@ export async function POST(req: Request) {
 
   void runOutlinePipeline({
     projectPath: cwd,
-    agent,
+    agent: createCliAgent(agent),
     cwd,
     wikiDir,
     existingPages: state.existingPages,

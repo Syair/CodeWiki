@@ -11,10 +11,11 @@
  * agent (same pattern as `area-outline.ts`).
  */
 
+import type { Agent } from "@/lib/agents";
 import { OutlineSchema, type ProposedPage } from "../outline-schema";
 import type { Reference } from "../schema";
 import { TITLE_RULE_PROMPT, flagRunbookTitle } from "../title-rule";
-import { extractJsonBlock, type Invoke } from "./area-outline";
+import { extractJsonBlock } from "./area-outline";
 
 const DEFAULT_FILES_LIMIT = 40;
 
@@ -99,9 +100,11 @@ export async function proposeAreaDetail(input: {
   areaTitle: string;
   files: string[];
   survey?: string;
-  invoke: Invoke;
+  agent: Agent;
   maxAttempts?: number;
   signal?: AbortSignal;
+  /** Working dir for the agent run (the target codebase). */
+  cwd?: string;
 }): Promise<ProposeDetailResult> {
   const maxAttempts = input.maxAttempts ?? 2;
   let errors: string[] = [];
@@ -113,7 +116,10 @@ export async function proposeAreaDetail(input: {
       survey: input.survey,
       validationErrors: errors.length > 0 ? errors : undefined,
     });
-    const res = await input.invoke(prompt);
+    const res = await input.agent.invoke(prompt, {
+      cwd: input.cwd,
+      signal: input.signal,
+    });
     if (input.signal?.aborted) return { ok: false, error: "Cancelled" };
     if (res.code !== 0) {
       return {

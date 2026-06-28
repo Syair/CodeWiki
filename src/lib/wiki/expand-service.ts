@@ -17,7 +17,7 @@
  * onto its transport (HTTP status codes / MCP tool result).
  */
 
-import type { AgentStatus } from "@/lib/agents";
+import type { Agent } from "@/lib/agents";
 import { findCoverage } from "@/lib/wiki/expand";
 // Type-only: generatePage statically pulls the Next MDX/RSC runtime (render.tsx)
 // and tree-sitter. We load it *dynamically* in the generate branch (below) so
@@ -67,7 +67,7 @@ export type ExpandConceptOptions = {
   /** Forest parent's page id — the page the caller was reading when it hit a gap. */
   parentId?: string | null;
   /** Resolved Agent used only if generation is actually needed. */
-  agent: AgentStatus;
+  agent: Agent;
   /** Forwarded generation phase events (for MCP progress notifications). */
   onEvent?: (event: GenEvent) => void;
   /** Generation cap and window; default to env/10-per-10min. */

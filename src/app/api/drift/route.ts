@@ -7,7 +7,7 @@
 
 import { NextResponse } from "next/server";
 import { readPage } from "@/lib/wiki/read";
-import { getTargetCwd, getWikiDir } from "@/lib/wiki/target";
+import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { checkAllPages, checkPageDrift } from "@/lib/drift";
 
@@ -19,16 +19,16 @@ export async function GET(req: Request) {
 
   // ?all=1 — the "check all" rollup that feeds the sidebar freshness dots.
   if (url.searchParams.get("all") === "1") {
-    const cwd = await getTargetCwd();
-    const pages = await checkAllPages(cwd, await getWikiDir(cwd));
+    const { cwd, wikiDir } = await resolveAppWikiTarget();
+    const pages = await checkAllPages(cwd, wikiDir);
     return NextResponse.json({ pages });
   }
 
   const slug = url.searchParams.get("slug");
   if (!slug) return new Response("Missing slug", { status: 400 });
 
-  const cwd = await getTargetCwd();
-  const raw = await readPage(slug, await getWikiDir(cwd));
+  const { cwd, wikiDir } = await resolveAppWikiTarget();
+  const raw = await readPage(slug, wikiDir);
   if (!raw) return new Response("Page not found", { status: 404 });
 
   const page = splitPage(raw.source);

@@ -8,6 +8,7 @@
  * without spawning a real CLI agent.
  */
 
+import type { Agent } from "@/lib/agents";
 import type { ProposedPage } from "../outline-schema";
 import type { Area, PartitionOptions } from "./cluster";
 import { buildCodeGraphAreas, toArtifact, writeClustersArtifact } from "./build";
@@ -18,10 +19,6 @@ import {
   validateAreaNames,
   type AreaName,
 } from "./area-naming";
-
-export type InvokeResult = { stdout: string; code: number; stderr: string };
-/** Single-shot agent invocation: prompt in, collected output out. */
-export type Invoke = (prompt: string) => Promise<InvokeResult>;
 
 export type NameAreasResult =
   | { ok: true; pages: ProposedPage[]; names: AreaName[] }
@@ -50,9 +47,13 @@ export function extractJsonBlock(stdout: string): string | null {
 export async function nameAreas(input: {
   areas: Area[];
   survey: string;
-  invoke: Invoke;
+  agent: Agent;
   maxAttempts?: number;
   signal?: AbortSignal;
+  /** Working dir for the agent run (the target codebase). */
+  cwd?: string;
+  /** Live stdout sink for progress UIs. */
+  onChunk?: (chunk: string) => void;
 }): Promise<NameAreasResult> {
   const maxAttempts = input.maxAttempts ?? 2;
   let errors: string[] = [];
@@ -63,7 +64,11 @@ export async function nameAreas(input: {
       survey: input.survey,
       validationErrors: errors.length > 0 ? errors : undefined,
     });
-    const res = await input.invoke(prompt);
+    const res = await input.agent.invoke(prompt, {
+      cwd: input.cwd,
+      signal: input.signal,
+      onChunk: input.onChunk,
+    });
     if (input.signal?.aborted) return { ok: false, error: "Cancelled" };
     if (res.code !== 0) {
       return {
@@ -117,11 +122,13 @@ export async function produceAreaOutline(input: {
   /** Wiki output dir where `.clusters.json` is persisted (ADR-0023). */
   wikiDir: string;
   survey: string;
-  invoke: Invoke;
+  agent: Agent;
   partition?: PartitionOptions & { alias?: Record<string, string> };
   maxAttempts?: number;
   now?: Date;
   signal?: AbortSignal;
+  /** Live stdout sink for progress UIs. */
+  onChunk?: (chunk: string) => void;
 }): Promise<AreaOutlineResult> {
   const { areas, fileCount } = await buildCodeGraphAreas(input.cwd, input.partition);
   if (areas.length === 0) {
@@ -135,9 +142,11 @@ export async function produceAreaOutline(input: {
   const named = await nameAreas({
     areas,
     survey: input.survey,
-    invoke: input.invoke,
+    agent: input.agent,
     maxAttempts: input.maxAttempts,
     signal: input.signal,
+    cwd: input.cwd,
+    onChunk: input.onChunk,
   });
   if (!named.ok) return named;
   return { ok: true, pages: named.pages, names: named.names, areas, fileCount };

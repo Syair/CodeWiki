@@ -29,17 +29,35 @@ export async function getTargetCwd(): Promise<string> {
 }
 
 /**
- * Resolve the *wiki output directory* for a source root (ADR-0023). This is the
- * companion to {@link getTargetCwd}: that returns the source root (for git,
- * file-tracing, catch-up); this returns where the wiki is written/read, which
- * may be redirected away from the repo via a project's `outputPath`.
+ * A resolved **WikiTarget** (COD-44): the source root the running process is
+ * documenting (`cwd`) paired with the directory its wiki is written to and read
+ * from (`wikiDir`). "Which codebase, which wiki dir" is one decision; this is
+ * its single shape, resolved once per request/render boundary and threaded into
+ * the wiki layer as explicit values rather than re-derived in leaf code.
  *
- * Resolve this once at each request/render boundary and thread the result into
- * the wiki-layer functions as an explicit `wikiDir`, rather than re-deriving it
- * deep in leaf code. Falls back to the in-repo `.codewiki/` for an
- * unregistered source root (e.g. a `cwd` override that isn't a known project).
+ * Two sibling adapters resolve it: {@link resolveAppWikiTarget} (the registry-
+ * aware GUI path, here) and `resolveAgentWikiTarget` (the env-aware, in-repo MCP
+ * path, in `@/lib/mcp/operations`). The two diverge by design — see ADR-0020/0023.
  */
-export async function getWikiDir(sourceCwd: string): Promise<string> {
-  const project = await getProjectByPath(sourceCwd);
-  return project ? effectiveWikiDir(project) : join(sourceCwd, WIKI_DIR);
+export type WikiTarget = { cwd: string; wikiDir: string };
+
+/**
+ * The **app** adapter (GUI / HTTP routes): resolve `{ cwd, wikiDir }` for the
+ * desktop app's current project, honouring a project's `outputPath` override
+ * (ADR-0023). `opts.cwd` overrides the registry's current selection (the 5
+ * routes that accept a `body.cwd` pass it here).
+ *
+ * `wikiDir` comes from the registry; an unregistered `cwd` (e.g. a dev-mode
+ * in-repo path or a `cwd` override that isn't a known project) falls back to the
+ * in-repo `.codewiki/`. No existence validation — the GUI tolerates a not-yet-
+ * generated wiki. (The MCP adapter validates instead; that asymmetry is
+ * deliberate.)
+ */
+export async function resolveAppWikiTarget(
+  opts: { cwd?: string } = {},
+): Promise<WikiTarget> {
+  const cwd = opts.cwd ?? (await getTargetCwd());
+  const project = await getProjectByPath(cwd);
+  const wikiDir = project ? effectiveWikiDir(project) : join(cwd, WIKI_DIR);
+  return { cwd, wikiDir };
 }

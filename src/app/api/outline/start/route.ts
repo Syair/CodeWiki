@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { detectAgents } from "@/lib/agents";
+import { createCliAgent, detectAgents } from "@/lib/agents";
+import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { listPagesWithFrontmatter } from "@/lib/wiki/read";
-import { getTargetCwd, getWikiDir } from "@/lib/wiki/target";
 import {
   getState,
   isTerminal,
@@ -45,8 +45,7 @@ export async function POST(req: Request) {
     return new Response(`Agent "${agent.id}" not on PATH`, { status: 409 });
   }
 
-  const cwd = body.cwd ?? (await getTargetCwd());
-  const wikiDir = await getWikiDir(cwd);
+  const { cwd, wikiDir } = await resolveAppWikiTarget({ cwd: body.cwd });
 
   const current = getState(cwd);
   if (!isTerminal(current.phase)) {
@@ -80,7 +79,7 @@ export async function POST(req: Request) {
   // forever against a pipeline that died silently).
   void runOutlinePipeline({
     projectPath: cwd,
-    agent,
+    agent: createCliAgent(agent),
     cwd,
     wikiDir,
     existingPages,

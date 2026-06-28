@@ -1,4 +1,4 @@
-import { getTargetCwd, getWikiDir } from "@/lib/wiki/target";
+import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { buildPageGraphData } from "@/lib/wiki/page-graph";
 import { GraphView } from "@/components/wiki/graph/graph-view";
 
@@ -11,8 +11,11 @@ export default async function GraphPage({
 }: {
   searchParams: Promise<{ focus?: string }>;
 }) {
-  const [cwd, { focus }] = await Promise.all([getTargetCwd(), searchParams]);
-  const data = await buildPageGraphData(await getWikiDir(cwd));
+  const [{ wikiDir }, { focus }] = await Promise.all([
+    resolveAppWikiTarget(),
+    searchParams,
+  ]);
+  const data = await buildPageGraphData(wikiDir);
 
   return (
     <div className="relative min-h-0 flex-1">

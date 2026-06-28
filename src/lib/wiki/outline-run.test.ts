@@ -1,0 +1,139 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createFakeAgent } from "@/lib/agents";
+import { runOutlinePipeline } from "./outline-run";
+import { WIKI_DIR } from "./read";
+import { getState, newAbortController, patchState } from "./outline-state";
+
+/**
+ * Fake-driven tests for the outline pipeline — the payoff of the Agent seam
+ * (COD-42). Before the port this module spawned two real CLI passes and had no
+ * tests; injecting a `createFakeAgent` lets us drive the survey pass, the
+ * outline validation/retry loop, agent failure, and cancellation with no CLI
+ * on PATH. State is keyed by `projectPath`, so each test uses its own temp dir.
+ */
+
+const SURVEY = "# Survey\nA tiny repo.";
+
+const outlineJson = (title: string) =>
+  "```json\n" +
+  JSON.stringify({
+    pages: [
+      {
+        title,
+        type: "module",
+        purpose: "Why this page exists.",
+        topic: "Document the thing.",
+        candidate_references: [],
+      },
+    ],
+  }) +
+  "\n```";
+
+describe("runOutlinePipeline (fake agent)", () => {
+  let cwd: string;
+  let wikiDir: string;
+  beforeEach(async () => {
+    cwd = await mkdtemp(join(tmpdir(), "outline-run-"));
+    wikiDir = join(cwd, WIKI_DIR);
+    await mkdir(wikiDir, { recursive: true });
+    newAbortController(cwd);
+  });
+  afterEach(async () => {
+    await rm(cwd, { recursive: true, force: true });
+  });
+
+  it("runs survey + outline and reaches review with draft pages", async () => {
+    const agent = createFakeAgent({ respond: [SURVEY, outlineJson("Retry logic")] });
+    await runOutlinePipeline({
+      projectPath: cwd,
+      agent,
+      cwd,
+      wikiDir,
+      existingPages: [],
+    });
+
+    const state = getState(cwd);
+    expect(state.phase).toBe("review");
+    expect(state.surveyMarkdown).toContain("A tiny repo.");
+    expect(state.draftPages).toHaveLength(1);
+    expect(state.draftPages[0].title).toBe("Retry logic");
+    expect(agent.calls).toHaveLength(2);
+
+    // The survey was persisted for future regen runs (ADR-0011).
+    const survey = await readFile(join(wikiDir, ".survey.md"), "utf8");
+    expect(survey).toContain("A tiny repo.");
+  });
+
+  it("retries the outline pass on invalid JSON, then succeeds", async () => {
+    const agent = createFakeAgent({
+      respond: [SURVEY, "no json here at all", outlineJson("Retry logic")],
+    });
+    await runOutlinePipeline({
+      projectPath: cwd,
+      agent,
+      cwd,
+      wikiDir,
+      existingPages: [],
+    });
+
+    const state = getState(cwd);
+    expect(state.phase).toBe("review");
+    expect(state.draftPages).toHaveLength(1);
+    // survey + two outline attempts
+    expect(agent.calls).toHaveLength(3);
+  });
+
+  it("skips the survey when outlineOnly and reuses existing survey markdown", async () => {
+    patchState(cwd, { surveyMarkdown: SURVEY, surveyDone: true, phase: "review" });
+    const agent = createFakeAgent({ respond: [outlineJson("Page schema")] });
+    await runOutlinePipeline({
+      projectPath: cwd,
+      agent,
+      cwd,
+      wikiDir,
+      existingPages: [],
+      outlineOnly: true,
+    });
+
+    const state = getState(cwd);
+    expect(state.phase).toBe("review");
+    expect(state.draftPages[0].title).toBe("Page schema");
+    // Only the outline pass ran — no survey invocation.
+    expect(agent.calls).toHaveLength(1);
+  });
+
+  it("sets an error phase when the survey agent exits non-zero", async () => {
+    const agent = createFakeAgent({ respond: { stdout: "", stderr: "oops", code: 1 } });
+    await runOutlinePipeline({
+      projectPath: cwd,
+      agent,
+      cwd,
+      wikiDir,
+      existingPages: [],
+    });
+
+    const state = getState(cwd);
+    expect(state.phase).toBe("error");
+    expect(state.errorMessage).toMatch(/exited with code 1/);
+  });
+
+  it("cancels cleanly when the controller is already aborted", async () => {
+    const controller = newAbortController(cwd);
+    controller.abort();
+    const agent = createFakeAgent({ respond: [SURVEY, outlineJson("Retry logic")] });
+    await runOutlinePipeline({
+      projectPath: cwd,
+      agent,
+      cwd,
+      wikiDir,
+      existingPages: [],
+    });
+
+    const state = getState(cwd);
+    expect(state.phase).toBe("error");
+    expect(state.errorMessage).toBe("Cancelled");
+  });
+});

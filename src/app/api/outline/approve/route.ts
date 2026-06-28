@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { detectAgents } from "@/lib/agents";
-import { getTargetCwd, getWikiDir } from "@/lib/wiki/target";
+import { createCliAgent, detectAgents } from "@/lib/agents";
+import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import {
   getState,
   newAbortController,
@@ -54,8 +54,7 @@ export async function POST(req: Request) {
     return new Response(`Agent "${agent.id}" not on PATH`, { status: 409 });
   }
 
-  const cwd = await getTargetCwd();
-  const wikiDir = await getWikiDir(cwd);
+  const { cwd, wikiDir } = await resolveAppWikiTarget();
   const state = getState(cwd);
   if (state.phase !== "review") {
     return new Response(
@@ -88,7 +87,7 @@ export async function POST(req: Request) {
   // Fire-and-forget. PlanShell polls /state to watch progress. The catch is
   // the backstop for throws outside runBatch's per-page handling — without
   // it the UI polls "batching" forever against a runner that died silently.
-  void runBatch({ projectPath: cwd, agent, cwd, wikiDir }).catch((err) => {
+  void runBatch({ projectPath: cwd, agent: createCliAgent(agent), cwd, wikiDir }).catch((err) => {
     console.error("[api/outline/approve] Batch runner crashed:", err);
     setError(cwd, err instanceof Error ? err.message : String(err));
   });

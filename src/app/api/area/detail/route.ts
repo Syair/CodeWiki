@@ -8,15 +8,14 @@
  * the cross-process lock, and forest parenting for free.
  */
 
-import { collectAgentOutput, detectAgents, invokeAgent } from "@/lib/agents";
-import { getTargetCwd, getWikiDir } from "@/lib/wiki/target";
+import { createCliAgent, detectAgents } from "@/lib/agents";
+import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { readPage } from "@/lib/wiki/read";
 import { splitPage } from "@/lib/drift/frontmatter";
 import {
   areaFilesFromReferences,
   proposeAreaDetail,
 } from "@/lib/wiki/code-graph/area-detail";
-import type { Invoke } from "@/lib/wiki/code-graph/area-outline";
 import { expandConcept } from "@/lib/wiki/expand-service";
 
 export const runtime = "nodejs";
@@ -44,8 +43,7 @@ export async function POST(req: Request) {
   const slug = body.slug?.trim();
   if (!slug) return Response.json({ error: "Missing slug" }, { status: 400 });
 
-  const cwd = body.cwd ?? (await getTargetCwd());
-  const wikiDir = await getWikiDir(cwd);
+  const { cwd, wikiDir } = await resolveAppWikiTarget({ cwd: body.cwd });
 
   const raw = await readPage(slug, wikiDir);
   if (!raw) return Response.json({ error: `No page "${slug}"` }, { status: 404 });
@@ -82,20 +80,13 @@ export async function POST(req: Request) {
     return Response.json({ error: `Agent "${agent.id}" not on PATH` }, { status: 409 });
   }
 
-  const invoke: Invoke = async (prompt) => {
-    const child = invokeAgent(agent, prompt, { cwd });
-    const collected = await collectAgentOutput(child, {});
-    return {
-      stdout: collected.stdout,
-      code: collected.code ?? 0,
-      stderr: collected.stderr ?? "",
-    };
-  };
+  const cliAgent = createCliAgent(agent);
 
   const proposed = await proposeAreaDetail({
     areaTitle: page.frontmatter.title,
     files,
-    invoke,
+    agent: cliAgent,
+    cwd,
   });
   if (!proposed.ok) {
     return Response.json({ error: proposed.error }, { status: 502 });
@@ -110,7 +101,7 @@ export async function POST(req: Request) {
   const parentId = page.frontmatter.id ?? null;
   const created: { title: string; status: string; slug?: string; url?: string }[] = [];
   for (const p of proposed.pages) {
-    const outcome = await expandConcept({ cwd, wikiDir, concept: p.title, parentId, agent });
+    const outcome = await expandConcept({ cwd, wikiDir, concept: p.title, parentId, agent: cliAgent });
     created.push({
       title: p.title,
       status: outcome.status,

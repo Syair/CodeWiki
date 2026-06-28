@@ -9,11 +9,12 @@
  *                    after the app starts; call this from a UI "Rescan" action
  *                    or a periodic refresh)
  *   - invokeAgent()  spawn the chosen CLI and return a ChildProcess
+ *   - createCliAgent / createFakeAgent  the Agent port's two adapters
  */
 
 import { detect, type AgentStatus } from "./detect";
 
-export { AGENTS, type Agent } from "./catalog";
+export { AGENTS, type AgentCatalogEntry } from "./catalog";
 export { invokeAgent, type InvokeOptions } from "./invoke";
 export {
   collectAgentOutput,
@@ -21,6 +22,17 @@ export {
   type CollectOptions,
   type CollectResult,
 } from "./collect";
+export {
+  type Agent,
+  type AgentInvokeOptions,
+  type AgentResult,
+  type FakeResponse,
+  type FakeAgentSpec,
+  type FakeAgent,
+  type FakeAgentCall,
+  createCliAgent,
+  createFakeAgent,
+} from "./agent";
 export { type AgentStatus };
 
 let cache: AgentStatus[] | null = null;

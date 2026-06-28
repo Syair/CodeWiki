@@ -10,7 +10,6 @@
  * rejected it (see ADR-0011 §"Draft outline lives in server memory").
  */
 
-import type { ChildProcess } from "node:child_process";
 import type { PageSummary } from "./read";
 import type { ProposedPage, CandidateReference } from "./outline-schema";
 import type { PageType } from "./schema";
@@ -101,7 +100,6 @@ export type OutlineStateSnapshot = OutlineState;
 type OutlineStore = {
   state: Map<string, OutlineState>;
   aborts: Map<string, AbortController>;
-  children: Map<string, Set<ChildProcess>>;
 };
 
 const globalStore = globalThis as unknown as {
@@ -111,12 +109,10 @@ const globalStore = globalThis as unknown as {
 const store: OutlineStore = (globalStore.__codewikiOutlineStore ??= {
   state: new Map(),
   aborts: new Map(),
-  children: new Map(),
 });
 
 const STATE = store.state;
 const ABORTS = store.aborts;
-const CHILDREN = store.children;
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -253,7 +249,9 @@ export function setError(projectPath: string, message: string): OutlineState {
 }
 
 /* ------------------------------------------------------------------------ */
-/* Abort + child tracking — not serialised into snapshots.                  */
+/* Abort control — not serialised into snapshots. Cancellation is signal-    */
+/* only (ADR-0006/COD-42): aborting the controller SIGTERMs in-flight agent  */
+/* children through collectAgentOutput, so no separate child registry.       */
 /* ------------------------------------------------------------------------ */
 
 export function newAbortController(projectPath: string): AbortController {
@@ -272,32 +270,6 @@ export function getAbortController(
 
 export function clearAbortController(projectPath: string): void {
   ABORTS.delete(projectPath);
-}
-
-export function registerChild(projectPath: string, child: ChildProcess): void {
-  let set = CHILDREN.get(projectPath);
-  if (!set) {
-    set = new Set();
-    CHILDREN.set(projectPath, set);
-  }
-  set.add(child);
-  child.once("close", () => set!.delete(child));
-}
-
-export function killAllChildren(projectPath: string): number {
-  const set = CHILDREN.get(projectPath);
-  if (!set) return 0;
-  let killed = 0;
-  for (const child of set) {
-    try {
-      child.kill("SIGTERM");
-      killed++;
-    } catch {
-      // already dead
-    }
-  }
-  set.clear();
-  return killed;
 }
 
 /* ------------------------------------------------------------------------ */

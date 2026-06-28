@@ -9,7 +9,20 @@ export {
   type RefDrift,
   type RefStatus,
 } from "./check";
-export { langForPath, resolveSymbol, type ResolvedSymbol } from "./treesitter";
+export {
+  langForPath,
+  resolveSymbol,
+  defaultSymbolResolver,
+  locateSymbolLine,
+  type ResolvedSymbol,
+  type SymbolResolver,
+} from "./treesitter";
+export {
+  classifyReference,
+  type Probe,
+  type Detail,
+  type SymbolResolution,
+} from "./classify";
 export { contentHash } from "./hash";
 export {
   proposeRepairsForPage,

@@ -15,21 +15,19 @@ import {
   appendBatchStdout,
   getAbortController,
   getState,
-  killAllChildren,
   patchBatchPage,
   patchState,
-  registerChild,
   transitionPhase,
   type BatchPageState,
 } from "@/lib/wiki/outline-state";
-import type { AgentStatus } from "@/lib/agents";
+import type { Agent } from "@/lib/agents";
 
 export const BATCH_CONCURRENCY = 3;
 
 type RunOnePageOptions = {
   projectPath: string;
   page: BatchPageState;
-  agent: AgentStatus;
+  agent: Agent;
   cwd: string;
   wikiDir: string;
   abortSignal: AbortSignal;
@@ -50,7 +48,6 @@ async function runOnePage(opts: RunOnePageOptions): Promise<void> {
       cwd,
       wikiDir,
       abortSignal,
-      onChild: (child) => registerChild(projectPath, child),
       onEvent: (event) => {
         switch (event.kind) {
           case "agent-stdout":
@@ -123,7 +120,7 @@ async function runOnePage(opts: RunOnePageOptions): Promise<void> {
 
 export type StartBatchOptions = {
   projectPath: string;
-  agent: AgentStatus;
+  agent: Agent;
   cwd: string;
   wikiDir: string;
 };
@@ -181,9 +178,9 @@ export async function runBatch(
     }
   }
 
-  // Cancellation: mark queued/running as failed-cancelled.
+  // Cancellation: mark queued/running as failed-cancelled. In-flight agent
+  // children are already SIGTERMed by generatePage via the shared signal.
   if (signal.aborted) {
-    killAllChildren(projectPath);
     const s = getState(projectPath);
     for (const p of s.batch) {
       if (p.status === "queued" || p.status === "running") {
@@ -216,7 +213,7 @@ export async function runBatch(
 export async function retryOnePage(opts: {
   projectPath: string;
   pageId: string;
-  agent: AgentStatus;
+  agent: Agent;
   cwd: string;
   wikiDir: string;
 }): Promise<void> {

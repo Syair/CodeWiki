@@ -9,8 +9,8 @@
  * onto HTTP.
  */
 
-import { detectAgents } from "@/lib/agents";
-import { getTargetCwd, getWikiDir } from "@/lib/wiki/target";
+import { createCliAgent, detectAgents } from "@/lib/agents";
+import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { expandConcept } from "@/lib/wiki/expand-service";
 
 export const runtime = "nodejs";
@@ -37,8 +37,7 @@ export async function POST(req: Request) {
   const concept = body.concept?.trim();
   if (!concept) return Response.json({ error: "Missing concept" }, { status: 400 });
 
-  const cwd = body.cwd ?? (await getTargetCwd());
-  const wikiDir = await getWikiDir(cwd);
+  const { cwd, wikiDir } = await resolveAppWikiTarget({ cwd: body.cwd });
 
   // Resolve the generation Agent up front (requested, else first available).
   // Mirrors prior behaviour; expandConcept only uses it on a real generation.
@@ -61,7 +60,7 @@ export async function POST(req: Request) {
     wikiDir,
     concept,
     parentId: body.parentId ?? null,
-    agent,
+    agent: createCliAgent(agent),
   });
 
   switch (outcome.status) {

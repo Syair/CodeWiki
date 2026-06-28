@@ -1,7 +1,7 @@
 import { statSync, constants, accessSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { AGENTS, type Agent } from "./catalog";
+import { AGENTS, type AgentCatalogEntry } from "./catalog";
 
 export type AgentStatus = {
   id: string;
@@ -115,7 +115,7 @@ function probeVersion(
 }
 
 export function detect(): AgentStatus[] {
-  return AGENTS.map((agent: Agent): AgentStatus => {
+  return AGENTS.map((agent: AgentCatalogEntry): AgentStatus => {
     const path = findOnPath(agent.binary);
     const available = path !== null;
     const version = available ? probeVersion(path!, agent.versionArgs) : null;

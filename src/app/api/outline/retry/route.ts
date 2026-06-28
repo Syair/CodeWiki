@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { detectAgents } from "@/lib/agents";
-import { getTargetCwd, getWikiDir } from "@/lib/wiki/target";
+import { createCliAgent, detectAgents } from "@/lib/agents";
+import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import {
   getState,
   newAbortController,
@@ -44,8 +44,7 @@ export async function POST(req: Request) {
     return new Response(`Agent "${agent.id}" not on PATH`, { status: 409 });
   }
 
-  const cwd = await getTargetCwd();
-  const wikiDir = await getWikiDir(cwd);
+  const { cwd, wikiDir } = await resolveAppWikiTarget();
   const state = getState(cwd);
   if (state.phase !== "summary" && state.phase !== "batching") {
     return new Response(
@@ -68,7 +67,7 @@ export async function POST(req: Request) {
   // Fire-and-forget; polling sees the transition. The catch puts the row
   // back into "failed" — otherwise an unexpected throw leaves it spinning
   // on "running" forever.
-  void retryOnePage({ projectPath: cwd, pageId, agent, cwd, wikiDir }).catch((err) => {
+  void retryOnePage({ projectPath: cwd, pageId, agent: createCliAgent(agent), cwd, wikiDir }).catch((err) => {
     console.error(`[api/outline/retry] Retry of "${pageId}" crashed:`, err);
     patchBatchPage(cwd, pageId, {
       status: "failed",
