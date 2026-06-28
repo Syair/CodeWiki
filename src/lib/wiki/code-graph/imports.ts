@@ -32,6 +32,11 @@ const SUPPORTED: ReadonlySet<LangId> = new Set<LangId>([
  * Paths excluded from the graph entirely (ADR-0022: "the exclude set is
  * load-bearing"). An authoritative partition over test/config/generated/vendored
  * nodes yields polluted Areas, so these never become nodes *or* edge endpoints.
+ *
+ * This is **fixed module policy**, not a caller-tunable option — deliberately
+ * unlike `alias`, which varies per repo (path-alias conventions differ). The
+ * exclude set is a quality guard the bootstrap owns; it is exported only so it
+ * can be unit-tested (COD-46).
  */
 export const DEFAULT_EXCLUDE: readonly RegExp[] = [
   /(^|\/)node_modules\//,
@@ -188,11 +193,10 @@ export async function extractSpecifiers(
 export async function buildImportEdges(
   allFiles: readonly string[],
   read: (path: string) => Promise<string>,
-  opts: { alias?: Record<string, string>; exclude?: readonly RegExp[] } = {},
+  opts: { alias?: Record<string, string> } = {},
 ): Promise<{ nodes: string[]; edges: ImportEdge[] }> {
-  const exclude = opts.exclude ?? DEFAULT_EXCLUDE;
   const nodes = allFiles.filter(
-    (f) => langForPath(f) !== null && !isExcluded(f, exclude),
+    (f) => langForPath(f) !== null && !isExcluded(f),
   );
   const fileSet = new Set(nodes);
   const weights = new Map<string, number>(); // "from\0to" -> weight

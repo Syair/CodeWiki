@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { createCliAgent, detectAgents } from "@/lib/agents";
-import { produceAreaOutline } from "@/lib/wiki/code-graph/area-outline";
+import { bootstrapCodeGraph } from "@/lib/wiki/code-graph/area-outline";
 import { proposeAreaDetail } from "@/lib/wiki/code-graph/area-detail";
 import { flagRunbookTitle } from "@/lib/wiki/title-rule";
 
@@ -58,7 +58,7 @@ async function snapshot(source: string): Promise<string> {
   };
 
   console.log("\n=== Round 1: partition + naming ===");
-  const r1 = await produceAreaOutline({ cwd: target, wikiDir: join(target, ".codewiki"), survey, agent: cliAgent, partition: { minClusterSize: 3, maxAreas: 12 } });
+  const r1 = await bootstrapCodeGraph({ cwd: target, wikiDir: join(target, ".codewiki"), survey, agent: cliAgent, partition: { minClusterSize: 3, maxAreas: 12 } });
   if (!r1.ok) throw new Error(`Round 1 failed: ${r1.error}`);
   console.log(`areas=${r1.areas.length} files=${r1.fileCount}`);
   for (const p of r1.pages) console.log(`  [${p.type}] "${p.title}" (${p.candidate_references.length} files) ${checkTitle(p.title)}`);

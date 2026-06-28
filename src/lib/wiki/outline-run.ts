@@ -19,7 +19,7 @@ import { join } from "node:path";
 import type { Agent } from "@/lib/agents";
 import { buildSurveyPrompt, buildOutlinePrompt } from "@/lib/wiki/outline-prompts";
 import { flagRunbookTitle } from "@/lib/wiki/title-rule";
-import { produceAreaOutline } from "@/lib/wiki/code-graph/area-outline";
+import { bootstrapCodeGraph } from "@/lib/wiki/code-graph/area-outline";
 import {
   extractOutlineJson,
   OutlineSchema,
@@ -133,7 +133,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
     /* Round-1 area bootstrap (ADR-0022): the code-graph partition is the
        outline. Only on a fresh wiki; opt-in until COD-41 validates it. */
     if (useAreaBootstrap && existingPages.length === 0) {
-      const result = await produceAreaOutline({
+      const result = await bootstrapCodeGraph({
         cwd,
         wikiDir,
         survey,
