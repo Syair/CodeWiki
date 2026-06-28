@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildSearchIndex } from "./search-index";
+import { loadWikiPages } from "./wiki-pages";
 import { WIKI_DIR } from "./read";
 
 describe("buildSearchIndex", () => {
@@ -81,5 +82,29 @@ describe("buildSearchIndex", () => {
   it("skips unparseable pages and returns an empty index for an empty wiki", async () => {
     await writeFile(join(dir, ".codewiki", "bad.mdx"), "garbage", "utf8");
     expect(await buildSearchIndex(join(dir, WIKI_DIR))).toEqual([]);
+  });
+
+  it("uses injected pages instead of re-reading disk (COD-47)", async () => {
+    const source = [
+      "---",
+      "title: Doc",
+      "type: module",
+      "generated_at_sha: abc1234",
+      "---",
+      "",
+      "## Heads",
+    ].join("\n");
+    await writeFile(join(dir, ".codewiki", "doc.mdx"), source, "utf8");
+    const pages = await loadWikiPages(join(dir, WIKI_DIR));
+
+    // A bogus wikiDir proves the injected pages — not the disk — are indexed.
+    const entries = await buildSearchIndex("/no/such/dir", pages);
+    expect(entries).toContainEqual({ kind: "page", slug: "doc", title: "Doc", type: "module" });
+    expect(entries).toContainEqual({
+      kind: "heading",
+      slug: "doc",
+      pageTitle: "Doc",
+      heading: "Heads",
+    });
   });
 });

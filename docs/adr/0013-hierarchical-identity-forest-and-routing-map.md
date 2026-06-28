@@ -27,3 +27,13 @@ Considered and rejected:
 - **Single-rooted tree / DAG navigation.** Orphan pile-up and non-tree ambiguity respectively.
 - **Slug as identity (status quo).** Breaks when a title changes or a page is merged.
 - **Map as the authoritative structure.** Two sources of truth to reconcile; a hand-moved file would silently disagree with the map.
+
+## Addendum (COD-47, 2026-06-28): materialize the index once per request
+
+The routing map is the single derived cache, but readers had each re-load-or-build it: the `loadRoutingMap ?? writeRoutingMap` idiom was copied across six call sites, and one reader render walked the pages directory several times over (the layout sidebar, the page sidebar, the cross-link scan). This addendum concentrates that without changing the contract.
+
+- **One load-or-build.** `loadOrBuildRoutingMap(wikiDir)` (`routing-map.ts`) is the single home for the idiom. A present, current-version map is trusted; only a missing/old one is rebuilt. Writers still call `writeRoutingMap` directly — they rebuild *because* structure changed, and the map remains a cache that an out-of-band edit desyncs only until the next write (unchanged from above).
+- **One page read per render.** `loadWikiPages(wikiDir)` (`wiki-pages.ts`) reads + parses every page once; the sidebar, cross-link scan, and search corpus take it as an injected list, so a render reads each page once instead of two or three times.
+- **Request-scoped, not process-level.** The shared variants `loadWikiPagesCached` / `ensureRoutingMap` (`wiki-index.ts`) wrap the cores in React's `cache()`, so one server render materializes each at most once and shares it across components. Scope is deliberately the request: the map and the read also depend on page *bodies*, so a longer-lived cache would risk the freshness contract this ADR (and ADR-0019) rely on. `cache()` outside a render is a safe no-op, so the plain cores serve the MCP server, route handlers, and tests, keeping `react` out of the MCP bundle.
+
+No decision here changes; the pages stay the source of truth and the map stays a rebuildable cache. This only stops callers from re-materializing it ad hoc. (Relatedness scoring, ADR-0018/0019, was left untouched — its index is already built once per request, since the related rail and the graph overlap layer render on separate routes.)

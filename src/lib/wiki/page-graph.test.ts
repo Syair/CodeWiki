@@ -3,7 +3,9 @@ import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WIKI_DIR } from "./read";
-import { buildPageGraphData } from "./page-graph";
+import { buildPageGraphData, crossLinkEdges } from "./page-graph";
+import { loadWikiPages } from "./wiki-pages";
+import { loadOrBuildRoutingMap } from "./routing-map";
 
 /** Write a page with the minimal valid frontmatter the schema requires. */
 async function page(
@@ -114,5 +116,33 @@ describe("buildPageGraphData", () => {
       files: [],
       overlapEdges: [],
     });
+  });
+});
+
+describe("crossLinkEdges injected pages (COD-47)", () => {
+  let cwd: string;
+  beforeEach(async () => {
+    cwd = await mkdtemp(join(tmpdir(), "kg-xlink-"));
+    await mkdir(join(cwd, WIKI_DIR), { recursive: true });
+  });
+  afterEach(async () => {
+    await rm(cwd, { recursive: true, force: true });
+  });
+
+  it("produces the same edges from injected pages as from disk", async () => {
+    await page(cwd, "a", { id: "A", title: "Alpha", type: "module" },
+      `<CrossLink id="B" page="Beta" />`);
+    await page(cwd, "b", { id: "B", title: "Beta", type: "module" }, `Leaf.`);
+
+    const wikiDir = join(cwd, WIKI_DIR);
+    const map = await loadOrBuildRoutingMap(wikiDir);
+    const pages = await loadWikiPages(wikiDir);
+
+    const fromDisk = await crossLinkEdges(wikiDir, map);
+    // A bogus dir proves the injected pages are used, not the filesystem.
+    const injected = await crossLinkEdges("/no/such/dir", map, pages);
+
+    expect(injected).toEqual(fromDisk);
+    expect(injected).toEqual([{ source: "A", target: "B" }]);
   });
 });

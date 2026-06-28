@@ -6,8 +6,8 @@
  * fresh per request; nothing is stored.
  */
 
-import { splitPage } from "@/lib/drift/frontmatter";
-import { extractH2Headings, listSlugs, readPage } from "./read";
+import { extractH2Headings } from "./read";
+import { loadWikiPages, type LoadedPage } from "./wiki-pages";
 import type { PageType } from "./schema";
 
 export type SearchEntry =
@@ -21,32 +21,31 @@ export type SearchEntry =
       label: string;
     };
 
-export async function buildSearchIndex(wikiDir: string): Promise<SearchEntry[]> {
+export async function buildSearchIndex(
+  wikiDir: string,
+  pages?: LoadedPage[],
+): Promise<SearchEntry[]> {
+  const loaded = pages ?? (await loadWikiPages(wikiDir));
   const entries: SearchEntry[] = [];
-  for (const slug of await listSlugs(wikiDir)) {
-    try {
-      const raw = await readPage(slug, wikiDir);
-      const page = raw ? splitPage(raw.source) : null;
-      if (!page) continue;
-      const { title, type, references } = page.frontmatter;
+  for (const page of loaded) {
+    if (!page.frontmatter) continue; // unparseable — skip, same as the sidebar
+    const { slug } = page;
+    const { title, type, references } = page.frontmatter;
 
-      entries.push({ kind: "page", slug, title, type });
+    entries.push({ kind: "page", slug, title, type });
 
-      for (const heading of extractH2Headings(raw!.source)) {
-        entries.push({ kind: "heading", slug, pageTitle: title, heading });
-      }
+    for (const heading of extractH2Headings(page.source)) {
+      entries.push({ kind: "heading", slug, pageTitle: title, heading });
+    }
 
-      for (const ref of references) {
-        const label =
-          ref.kind === "symbol"
-            ? `${ref.path} # ${ref.symbol}`
-            : ref.kind === "lines"
-              ? `${ref.path}:${ref.lines[0]}-${ref.lines[1]}`
-              : ref.path;
-        entries.push({ kind: "reference", slug, pageTitle: title, label });
-      }
-    } catch {
-      // unreadable page — skip, same degradation as the sidebar
+    for (const ref of references) {
+      const label =
+        ref.kind === "symbol"
+          ? `${ref.path} # ${ref.symbol}`
+          : ref.kind === "lines"
+            ? `${ref.path}:${ref.lines[0]}-${ref.lines[1]}`
+            : ref.path;
+      entries.push({ kind: "reference", slug, pageTitle: title, label });
     }
   }
   return entries;

@@ -228,6 +228,21 @@ export async function loadRoutingMap(wikiDir: string): Promise<RoutingMap | null
 }
 
 /**
+ * The one load-or-build (COD-47). Readers want "the current map"; the map is a
+ * cache rebuildable from frontmatter (ADR-0013), so a present, current-version
+ * map is trusted and only a missing/old one is rebuilt and persisted. This is
+ * the single home for the `loadRoutingMap ?? writeRoutingMap` idiom that used to
+ * be copied across readers. Writers still call `writeRoutingMap` directly — they
+ * rebuild *because* structure changed, not because the map might be absent.
+ *
+ * Plain core: callers inside a React render should use `ensureRoutingMap`
+ * (`wiki-index.ts`) so the load is shared across the request.
+ */
+export async function loadOrBuildRoutingMap(wikiDir: string): Promise<RoutingMap> {
+  return (await loadRoutingMap(wikiDir)) ?? (await writeRoutingMap(wikiDir));
+}
+
+/**
  * Stamp identity frontmatter (ADR-0013) onto a freshly generated page's MDX:
  * its immutable `id`, its `provenance`, and (optionally) its forest `parent`.
  * Pure — returns the rewritten source. On regen the caller passes the *existing*

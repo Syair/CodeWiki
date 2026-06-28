@@ -14,15 +14,11 @@
  * server-rendered human view (ADR-0016).
  */
 
-import { splitPage } from "@/lib/drift/frontmatter";
 import type { PageType } from "@/lib/wiki/schema";
-import {
-  loadRoutingMap,
-  writeRoutingMap,
-  type RoutingMap,
-} from "@/lib/wiki/routing-map";
+import { type RoutingMap } from "@/lib/wiki/routing-map";
 import { extractCrossLinkProps, resolveCrossLink } from "@/lib/wiki/crosslinks";
-import { listSlugs, readPage } from "@/lib/wiki/read";
+import { loadWikiPages, type LoadedPage } from "@/lib/wiki/wiki-pages";
+import { loadWikiPagesCached, ensureRoutingMap } from "@/lib/wiki/wiki-index";
 import { overlapEdges, pairKey, type OverlapEdge } from "@/lib/wiki/relevance";
 
 export type GraphNode = {
@@ -82,20 +78,18 @@ export type PageGraphData = {
 export async function crossLinkEdges(
   wikiDir: string,
   map: RoutingMap,
+  pages?: LoadedPage[],
 ): Promise<GraphEdge[]> {
+  const loaded = pages ?? (await loadWikiPages(wikiDir));
   const nodeIds = new Set(map.pages.map((p) => p.id));
   const seen = new Set<string>();
   const edges: GraphEdge[] = [];
 
-  for (const slug of await listSlugs(wikiDir)) {
-    const raw = await readPage(slug, wikiDir);
-    if (!raw) continue;
-    const split = splitPage(raw.source);
-    if (!split?.frontmatter.id) continue;
-    const sourceId = split.frontmatter.id;
-    if (!nodeIds.has(sourceId)) continue;
+  for (const page of loaded) {
+    const sourceId = page.id;
+    if (!sourceId || page.body === null || !nodeIds.has(sourceId)) continue;
 
-    for (const props of extractCrossLinkProps(split.body)) {
+    for (const props of extractCrossLinkProps(page.body)) {
       const resolved = resolveCrossLink(props, map);
       if (!resolved) continue; // dangling — no node to point at
       const targetId = resolved.id;
@@ -118,10 +112,13 @@ export async function crossLinkEdges(
  * excluding the Overview.
  */
 export async function buildPageGraphData(wikiDir: string): Promise<PageGraphData> {
-  let map = await loadRoutingMap(wikiDir);
-  // The map is fully rebuildable from the pages (ADR-0013); if it was never
-  // generated, build it once so the view has nodes to show.
-  if (!map) map = await writeRoutingMap(wikiDir);
+  // One page read + one map materialization, shared across this render (COD-47).
+  // The map is fully rebuildable from the pages (ADR-0013); ensureRoutingMap
+  // builds it once if it was never generated.
+  const [pages, map] = await Promise.all([
+    loadWikiPagesCached(wikiDir),
+    ensureRoutingMap(wikiDir),
+  ]);
 
   const nodes: GraphNode[] = map.pages.map((p) => ({
     id: p.id,
@@ -134,7 +131,7 @@ export async function buildPageGraphData(wikiDir: string): Promise<PageGraphData
   const nodeIds = new Set(nodes.map((n) => n.id));
   const slugById = new Map(nodes.map((n) => [n.id, n.slug]));
 
-  const edges = await crossLinkEdges(wikiDir, map);
+  const edges = await crossLinkEdges(wikiDir, map, pages);
   const inbound = new Map<string, number>(nodes.map((n) => [n.id, 0]));
   for (const e of edges) {
     inbound.set(e.target, (inbound.get(e.target) ?? 0) + 1);

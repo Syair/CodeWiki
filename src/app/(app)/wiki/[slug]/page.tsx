@@ -6,6 +6,7 @@ import {
   listPagesWithFrontmatter,
   readPage,
 } from "@/lib/wiki/read";
+import { loadWikiPagesCached } from "@/lib/wiki/wiki-index";
 import { compilePage } from "@/lib/wiki/render";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { checkPageDrift } from "@/lib/drift";
@@ -32,8 +33,10 @@ export default async function WikiPage({ params }: { params: Params }) {
   if (!raw) notFound();
 
   const { content, frontmatter } = await compilePage(raw.source);
+  // One page read shared with the layout sidebar and the related rail (COD-47).
+  const loaded = await loadWikiPagesCached(wikiDir);
   const [pages, currentHeadSha, drift, related] = await Promise.all([
-    listPagesWithFrontmatter(wikiDir),
+    listPagesWithFrontmatter(wikiDir, loaded),
     getHeadSha(cwd),
     // Drift never blocks the read experience — a failed check renders as
     // "unknown", not an error page.
@@ -41,7 +44,7 @@ export default async function WikiPage({ params }: { params: Params }) {
     // Related-pages rail (COD-18). A page with no stamped id can't be scored;
     // relevance failures never block the read, so they degrade to an empty rail.
     frontmatter.id
-      ? relatedPagesForReader(wikiDir, frontmatter.id).catch(() => [])
+      ? relatedPagesForReader(wikiDir, frontmatter.id, {}, loaded).catch(() => [])
       : Promise.resolve([]),
   ]);
   const tocEntries = extractH2Headings(raw.source);

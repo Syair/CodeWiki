@@ -12,7 +12,7 @@
  * this is the thin I/O wrapper that loads the map first.
  */
 
-import { loadRoutingMap, writeRoutingMap } from "@/lib/wiki/routing-map";
+import { loadOrBuildRoutingMap } from "@/lib/wiki/routing-map";
 import { findRelated } from "@/lib/wiki/expand";
 
 export type RelatedHit = {
@@ -28,7 +28,7 @@ export async function findRelatedHits(
   wikiDir: string,
   query: string,
 ): Promise<RelatedHit[]> {
-  const map = (await loadRoutingMap(wikiDir)) ?? (await writeRoutingMap(wikiDir));
+  const map = await loadOrBuildRoutingMap(wikiDir);
   return findRelated(map, query, { limit: 8 }).map(({ entry, score }) => ({
     id: entry.id,
     slug: entry.slug,
