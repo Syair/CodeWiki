@@ -1,11 +1,16 @@
 /**
- * Code-graph bootstrap orchestration (ADR-0022, COD-37).
+ * Code-graph partition layer (ADR-0022, COD-37) — the internal seams beneath the
+ * `bootstrapCodeGraph` facade (`area-outline.ts`, COD-46). Lists the target
+ * repo's tracked source files, builds the weighted import graph (COD-34), runs
+ * the authoritative Louvain partition (`cluster.ts`), and persists the result as
+ * the `.codewiki/.clusters.json` artifact — the stable `area → files` mapping.
  *
- * Lists the target repo's tracked source files, builds the weighted import
- * graph (COD-34), runs the authoritative Louvain partition (`cluster.ts`), and
- * persists the result as the `.codewiki/.clusters.json` artifact — the stable
- * `area → files` mapping that Round-1 naming (COD-38) and Round-2 scoping
- * (COD-39) both read.
+ * The artifact is written for audit and future re-clustering: Round-1 naming
+ * (COD-38) consumes the in-memory Areas, and Round-2 scoping (COD-39) recovers
+ * an Area's files from its overview page's own citations
+ * (`areaFilesFromReferences`), not from the artifact. `computeAreas` (IO
+ * injected via `read`) is the unit-test seam; `buildCodeGraphAreas` is its
+ * on-disk adapter.
  */
 
 import { execFile } from "node:child_process";
@@ -93,20 +98,4 @@ export async function readClustersArtifact(
   } catch {
     return null;
   }
-}
-
-/**
- * Build the partition and persist it. Returns the artifact written. Takes both
- * the source root (`cwd`, for listing/reading repo files) and the wiki output
- * dir (`wikiDir`, where `.clusters.json` lands) — ADR-0023.
- */
-export async function bootstrapClusters(
-  cwd: string,
-  wikiDir: string,
-  opts: PartitionOptions & { alias?: Record<string, string>; now?: Date } = {},
-): Promise<ClusterArtifact> {
-  const { areas, fileCount } = await buildCodeGraphAreas(cwd, opts);
-  const artifact = toArtifact(areas, fileCount, opts.now ?? new Date());
-  await writeClustersArtifact(wikiDir, artifact);
-  return artifact;
 }

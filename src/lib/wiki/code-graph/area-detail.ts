@@ -12,10 +12,15 @@
  */
 
 import type { Agent } from "@/lib/agents";
-import { OutlineSchema, type ProposedPage } from "../outline-schema";
+import {
+  OutlineSchema,
+  extractOutlineJson,
+  type Outline,
+  type ProposedPage,
+} from "../outline-schema";
+import { generateValidatedJson } from "../agent-json";
 import type { Reference } from "../schema";
 import { TITLE_RULE_PROMPT, flagRunbookTitle } from "../title-rule";
-import { extractJsonBlock } from "./area-outline";
 
 const DEFAULT_FILES_LIMIT = 40;
 
@@ -95,7 +100,12 @@ export type ProposeDetailResult =
   | { ok: true; pages: ProposedPage[] }
   | { ok: false; error: string };
 
-/** Drive the detail-outline agent over one Area's files, with retry. */
+/**
+ * Drive the detail-outline agent over one Area's files, with retry. The
+ * validate/retry loop is the shared `generateValidatedJson` (COD-46); this only
+ * supplies the detail specifics — prompt, the pages-shaped `OutlineSchema`, the
+ * pages-aware `extractOutlineJson`, and the title-rule transform.
+ */
 export async function proposeAreaDetail(input: {
   areaTitle: string;
   files: string[];
@@ -106,60 +116,32 @@ export async function proposeAreaDetail(input: {
   /** Working dir for the agent run (the target codebase). */
   cwd?: string;
 }): Promise<ProposeDetailResult> {
-  const maxAttempts = input.maxAttempts ?? 2;
-  let errors: string[] = [];
-
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    const prompt = buildAreaDetailPrompt({
-      areaTitle: input.areaTitle,
-      files: input.files,
-      survey: input.survey,
-      validationErrors: errors.length > 0 ? errors : undefined,
-    });
-    const res = await input.agent.invoke(prompt, {
-      cwd: input.cwd,
-      signal: input.signal,
-    });
-    if (input.signal?.aborted) return { ok: false, error: "Cancelled" };
-    if (res.code !== 0) {
-      return {
-        ok: false,
-        error: `Detail agent exited with code ${res.code}${res.stderr ? `: ${res.stderr.trim()}` : ""}`,
-      };
-    }
-
-    const json = extractJsonBlock(res.stdout);
-    if (!json) {
-      errors = ["Could not extract a JSON block from the agent output."];
-      continue;
-    }
-    let parsedJson: unknown;
-    try {
-      parsedJson = JSON.parse(json);
-    } catch (e) {
-      errors = [`JSON failed to parse: ${e instanceof Error ? e.message : String(e)}`];
-      continue;
-    }
-    const parsed = OutlineSchema.safeParse(parsedJson);
-    if (!parsed.success) {
-      errors = parsed.error.issues.map((i) => `${i.path.join(".") || "<root>"}: ${i.message}`);
-      continue;
-    }
-    const titleIssues = parsed.data.pages
-      .map((p) => {
-        const reason = flagRunbookTitle(p.title);
-        return reason ? `title "${p.title}": ${reason}` : null;
-      })
-      .filter((x): x is string => x !== null);
-    if (titleIssues.length > 0) {
-      errors = titleIssues;
-      continue;
-    }
-    return { ok: true, pages: parsed.data.pages };
-  }
-
-  return {
-    ok: false,
-    error: `Area detail outline failed after ${maxAttempts} attempts${errors.length ? `: ${errors.join("; ")}` : ""}`,
-  };
+  const outcome = await generateValidatedJson<Outline, ProposedPage[]>({
+    agent: input.agent,
+    label: "Detail",
+    buildPrompt: (validationErrors) =>
+      buildAreaDetailPrompt({
+        areaTitle: input.areaTitle,
+        files: input.files,
+        survey: input.survey,
+        validationErrors: validationErrors.length > 0 ? validationErrors : undefined,
+      }),
+    extract: extractOutlineJson,
+    schema: OutlineSchema,
+    transform: (data) => {
+      const titleIssues = data.pages
+        .map((p) => {
+          const reason = flagRunbookTitle(p.title);
+          return reason ? `title "${p.title}": ${reason}` : null;
+        })
+        .filter((x): x is string => x !== null);
+      if (titleIssues.length > 0) return { errors: titleIssues };
+      return { value: data.pages };
+    },
+    maxAttempts: input.maxAttempts,
+    cwd: input.cwd,
+    signal: input.signal,
+  });
+  if (!outcome.ok) return { ok: false, error: outcome.error };
+  return { ok: true, pages: outcome.value };
 }

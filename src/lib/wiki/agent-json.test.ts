@@ -1,0 +1,150 @@
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { createFakeAgent } from "@/lib/agents";
+import { generateValidatedJson } from "./agent-json";
+
+/**
+ * The shared agent→JSON→validate→retry loop (COD-46), tested in isolation
+ * through a fake Agent — no CLI, no real schema/prompt. Each branch (extract /
+ * parse / schema / transform failure, abort, non-zero exit, exhaustion) gets a
+ * case; the code-graph passes that consume it keep their own end-to-end tests.
+ */
+
+const Schema = z.object({ n: z.number() });
+type S = z.infer<typeof Schema>;
+
+/** Trivial extractor: pass through anything that looks like a JSON object. */
+const extract = (s: string) => {
+  const t = s.trim();
+  return t.startsWith("{") ? t : null;
+};
+
+describe("generateValidatedJson", () => {
+  it("returns the transformed value on a clean first attempt", async () => {
+    const agent = createFakeAgent({ respond: '{"n":21}' });
+    const r = await generateValidatedJson<S, number>({
+      agent,
+      label: "Test",
+      buildPrompt: () => "p",
+      extract,
+      schema: Schema,
+      transform: (d) => ({ value: d.n * 2 }),
+    });
+    expect(r).toEqual({ ok: true, value: 42 });
+    expect(agent.calls).toHaveLength(1);
+  });
+
+  it("fails immediately on a non-zero agent exit (no retry)", async () => {
+    const agent = createFakeAgent({ respond: { stdout: "", code: 1, stderr: "boom" } });
+    const r = await generateValidatedJson<S, number>({
+      agent,
+      label: "Naming",
+      buildPrompt: () => "p",
+      extract,
+      schema: Schema,
+      transform: (d) => ({ value: d.n }),
+    });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toMatch(/Naming agent exited with code 1: boom/);
+    expect(agent.calls).toHaveLength(1);
+  });
+
+  it("short-circuits to Cancelled when the signal is aborted", async () => {
+    const ac = new AbortController();
+    ac.abort();
+    const agent = createFakeAgent({ respond: '{"n":1}' });
+    const r = await generateValidatedJson<S, number>({
+      agent,
+      label: "Test",
+      buildPrompt: () => "p",
+      extract,
+      schema: Schema,
+      transform: (d) => ({ value: d.n }),
+      signal: ac.signal,
+    });
+    expect(r).toEqual({ ok: false, error: "Cancelled" });
+  });
+
+  it("retries on an unextractable response, feeding the error into the next prompt", async () => {
+    const agent = createFakeAgent({ respond: ["no json here", '{"n":5}'] });
+    const r = await generateValidatedJson<S, number>({
+      agent,
+      label: "Test",
+      buildPrompt: (errs) => (errs.length ? `retry:${errs.join("|")}` : "first"),
+      extract,
+      schema: Schema,
+      transform: (d) => ({ value: d.n }),
+    });
+    expect(r).toEqual({ ok: true, value: 5 });
+    expect(agent.calls).toHaveLength(2);
+    expect(agent.calls[1].prompt).toContain("Could not extract");
+  });
+
+  it("retries on invalid JSON and fails after maxAttempts", async () => {
+    const agent = createFakeAgent({ respond: () => "{not valid json" });
+    const r = await generateValidatedJson<S, number>({
+      agent,
+      label: "Test",
+      buildPrompt: () => "p",
+      extract,
+      schema: Schema,
+      transform: (d) => ({ value: d.n }),
+      maxAttempts: 2,
+    });
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.error).toMatch(/after 2 attempts/);
+      expect(r.error).toMatch(/JSON failed to parse/);
+    }
+    expect(agent.calls).toHaveLength(2);
+  });
+
+  it("retries on a schema mismatch and surfaces the field path", async () => {
+    const agent = createFakeAgent({ respond: () => '{"n":"not-a-number"}' });
+    const r = await generateValidatedJson<S, number>({
+      agent,
+      label: "Test",
+      buildPrompt: () => "p",
+      extract,
+      schema: Schema,
+      transform: (d) => ({ value: d.n }),
+      maxAttempts: 2,
+    });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toMatch(/after 2 attempts/);
+    expect(agent.calls).toHaveLength(2);
+  });
+
+  it("retries when the transform rejects, then accepts a good payload", async () => {
+    const agent = createFakeAgent({ respond: ['{"n":3}', '{"n":4}'] });
+    const r = await generateValidatedJson<S, number>({
+      agent,
+      label: "Test",
+      buildPrompt: (errs) => (errs.length ? `retry:${errs.join("|")}` : "first"),
+      extract,
+      schema: Schema,
+      transform: (d) => (d.n % 2 === 0 ? { value: d.n * 10 } : { errors: ["n must be even"] }),
+    });
+    expect(r).toEqual({ ok: true, value: 40 });
+    expect(agent.calls).toHaveLength(2);
+    expect(agent.calls[1].prompt).toContain("n must be even");
+  });
+
+  it("invokes onAttempt each attempt with the prior attempt's errors", async () => {
+    const seen: Array<{ attempt: number; errors: string[] }> = [];
+    const agent = createFakeAgent({ respond: ["nope", '{"n":1}'] });
+    await generateValidatedJson<S, number>({
+      agent,
+      label: "Test",
+      buildPrompt: () => "p",
+      extract,
+      schema: Schema,
+      transform: (d) => ({ value: d.n }),
+      onAttempt: (attempt, errors) => seen.push({ attempt, errors: [...errors] }),
+    });
+    expect(seen).toEqual([
+      { attempt: 1, errors: [] },
+      { attempt: 2, errors: ["Could not extract a JSON block from the agent output."] },
+    ]);
+  });
+});

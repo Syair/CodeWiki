@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createFakeAgent } from "@/lib/agents";
-import { produceAreaOutline } from "./area-outline";
+import { bootstrapCodeGraph } from "./area-outline";
 import { WIKI_DIR } from "../read";
 
 const exec = promisify(execCb);
@@ -60,7 +60,7 @@ const fakeNamer = createFakeAgent({
   },
 });
 
-describe("produceAreaOutline (end-to-end, fake LLM)", () => {
+describe("bootstrapCodeGraph (end-to-end, fake LLM)", () => {
   let dir: string;
   beforeEach(async () => {
     dir = await makeRepo();
@@ -70,7 +70,7 @@ describe("produceAreaOutline (end-to-end, fake LLM)", () => {
   });
 
   it("partitions a real repo, names Areas, and emits overview roots", async () => {
-    const result = await produceAreaOutline({
+    const result = await bootstrapCodeGraph({
       cwd: dir,
       wikiDir: join(dir, WIKI_DIR),
       survey: "# Survey\nA tiny two-subsystem repo.",
