@@ -15,7 +15,7 @@
 import { NextResponse } from "next/server";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { getCurrentProject, markConsolidated } from "@/lib/projects/registry";
-import { loadRoutingMap, writeRoutingMap, type RoutingMap } from "@/lib/wiki/routing-map";
+import { loadOrBuildRoutingMap } from "@/lib/wiki/routing-map";
 import {
   proposeConsolidation,
   consolidationStatus,
@@ -30,10 +30,6 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-async function currentMap(wikiDir: string): Promise<RoutingMap> {
-  return (await loadRoutingMap(wikiDir)) ?? (await writeRoutingMap(wikiDir));
-}
-
 function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
@@ -41,7 +37,7 @@ function message(err: unknown): string {
 export async function GET() {
   const project = await getCurrentProject();
   const { wikiDir } = await resolveAppWikiTarget();
-  const map = await currentMap(wikiDir);
+  const map = await loadOrBuildRoutingMap(wikiDir);
   const status = consolidationStatus(map, project?.lastConsolidatedPageCount ?? null);
   const proposal = enrichProposal(proposeConsolidation(map), map);
   return NextResponse.json({ status, proposal });
@@ -68,7 +64,7 @@ export async function POST(req: Request) {
   }
 
   if (body.op === "mark-consolidated") {
-    const map = await currentMap(wikiDir);
+    const map = await loadOrBuildRoutingMap(wikiDir);
     const updated = await markConsolidated(project.path, map.pages.length);
     return NextResponse.json({
       ok: true,
@@ -99,7 +95,7 @@ export async function POST(req: Request) {
       }
     }
 
-    const map = await currentMap(wikiDir);
+    const map = await loadOrBuildRoutingMap(wikiDir);
     const updated = await markConsolidated(project.path, map.pages.length);
     return NextResponse.json({
       ok: failed.length === 0,

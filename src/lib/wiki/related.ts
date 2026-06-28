@@ -14,7 +14,8 @@
  */
 
 import type { PageType } from "@/lib/wiki/schema";
-import { loadRoutingMap, writeRoutingMap } from "@/lib/wiki/routing-map";
+import { ensureRoutingMap } from "@/lib/wiki/wiki-index";
+import type { LoadedPage } from "@/lib/wiki/wiki-pages";
 import { crossLinkEdges } from "@/lib/wiki/page-graph";
 import {
   relatedPages,
@@ -39,10 +40,11 @@ export async function relatedPagesForReader(
   wikiDir: string,
   pageId: string,
   opts: RelevanceOpts = {},
+  pages?: LoadedPage[],
 ): Promise<RelatedPageView[]> {
-  const map = (await loadRoutingMap(wikiDir)) ?? (await writeRoutingMap(wikiDir));
+  const map = await ensureRoutingMap(wikiDir);
 
-  const edges = await crossLinkEdges(wikiDir, map);
+  const edges = await crossLinkEdges(wikiDir, map, pages);
   const linkedPairs = new Set(edges.map((e) => pairKey(e.source, e.target)));
 
   const related = relatedPages(map, pageId, { ...opts, linkedPairs });

@@ -20,7 +20,7 @@ import type { Frontmatter, PageType } from "@/lib/wiki/schema";
 import type { WikiTarget } from "@/lib/wiki/target";
 import {
   loadRoutingMap,
-  writeRoutingMap,
+  loadOrBuildRoutingMap,
   type RoutingMap,
 } from "@/lib/wiki/routing-map";
 
@@ -144,7 +144,7 @@ export async function getPageOp(
 /** The whole routing map (the offline navigation contract). */
 export async function getRoutingMapOp(callCwd?: string): Promise<RoutingMap> {
   const { wikiDir } = await resolveAgentWikiTarget(callCwd);
-  return (await loadRoutingMap(wikiDir)) ?? (await writeRoutingMap(wikiDir));
+  return loadOrBuildRoutingMap(wikiDir);
 }
 
 /** Page slugs, for resource listing under `codewiki://page/{slug}`. */

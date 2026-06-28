@@ -29,7 +29,7 @@ import type {
 } from "@/lib/wiki/generate-page";
 import {
   loadRoutingMap,
-  writeRoutingMap,
+  loadOrBuildRoutingMap,
   type RoutingMapEntry,
 } from "@/lib/wiki/routing-map";
 import { withExpandLock } from "@/lib/wiki/expand-lock";
@@ -80,17 +80,13 @@ export type ExpandConceptOptions = {
   generate?: (opts: GenerateOptions) => Promise<GenerateResult>;
 };
 
-async function loadOrBuild(wikiDir: string) {
-  return (await loadRoutingMap(wikiDir)) ?? (await writeRoutingMap(wikiDir));
-}
-
 export async function expandConcept(
   opts: ExpandConceptOptions,
 ): Promise<ExpandOutcome> {
   const { cwd, wikiDir, concept, agent } = opts;
 
   // 1. Dedup-at-source — no lock; the overwhelmingly common path.
-  const hit = findCoverage(await loadOrBuild(wikiDir), concept);
+  const hit = findCoverage(await loadOrBuildRoutingMap(wikiDir), concept);
   if (hit) return { status: "exists", score: hit.score, page: pageRef(hit.entry) };
 
   // 2. Serialize the generate critical section across processes.
@@ -98,7 +94,7 @@ export async function expandConcept(
     wikiDir,
     async () => {
       // 3. Re-check dedup: a racing expand may have created it while we waited.
-      const reHit = findCoverage(await loadOrBuild(wikiDir), concept);
+      const reHit = findCoverage(await loadOrBuildRoutingMap(wikiDir), concept);
       if (reHit) {
         return { status: "exists", score: reHit.score, page: pageRef(reHit.entry) };
       }

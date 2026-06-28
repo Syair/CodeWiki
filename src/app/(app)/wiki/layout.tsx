@@ -1,4 +1,5 @@
 import { listPagesWithFrontmatter } from "@/lib/wiki/read";
+import { loadWikiPagesCached } from "@/lib/wiki/wiki-index";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { loadReviewQueue } from "@/lib/catchup/load";
 import { WikiSidebar } from "@/components/wiki/sidebar";
@@ -10,7 +11,10 @@ export default async function WikiLayout({
   children: React.ReactNode;
 }) {
   const { wikiDir } = await resolveAppWikiTarget();
-  const pages = await listPagesWithFrontmatter(wikiDir);
+  // One page read shared across this render (COD-47) — the sidebar here, the
+  // page's own sidebar, and the related-pages rail all draw on it via cache().
+  const loaded = await loadWikiPagesCached(wikiDir);
+  const pages = await listPagesWithFrontmatter(wikiDir, loaded);
   // Proactive review-queue count (ADR-0021): server-rendered so it refreshes
   // with the rest of the sidebar on router.refresh() after a queue action.
   const reviewQueueCount = (await loadReviewQueue(wikiDir)).length;
