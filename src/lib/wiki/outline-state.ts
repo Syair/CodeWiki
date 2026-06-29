@@ -13,15 +13,9 @@
 import type { PageSummary } from "./read";
 import type { ProposedPage, CandidateReference } from "./outline-schema";
 import type { PageType } from "./schema";
+import { canTransition, type OutlinePhase } from "./outline-phase";
 
-export type OutlinePhase =
-  | "idle"
-  | "surveying"
-  | "outlining"
-  | "review"
-  | "batching"
-  | "summary"
-  | "error";
+export type { OutlinePhase };
 
 /**
  * A proposed page held in the draft. `id` is synthesised on creation and
@@ -228,17 +222,18 @@ export function appendBatchStdout(
 }
 
 /**
- * Drift detection on phase transitions: only allow legal moves so a stale
- * client can't push the state into a contradictory shape. Returns whether
- * the transition was applied.
+ * Apply a phase transition iff it is legal per the transition table
+ * (`outline-phase.ts`), so a stale client can't push the state into a
+ * contradictory shape. Returns whether the move was applied. Failures route
+ * through `setError`, which bypasses this guard (`error` is the universal
+ * escape hatch).
  */
 export function transitionPhase(
   projectPath: string,
   to: OutlinePhase,
-  expectedFrom?: OutlinePhase[],
 ): boolean {
   const s = getState(projectPath);
-  if (expectedFrom && !expectedFrom.includes(s.phase)) return false;
+  if (!canTransition(s.phase, to)) return false;
   s.phase = to;
   s.updatedAt = nowIso();
   return true;
@@ -275,10 +270,6 @@ export function clearAbortController(projectPath: string): void {
 /* ------------------------------------------------------------------------ */
 /* Helpers used by the UI / API routes                                       */
 /* ------------------------------------------------------------------------ */
-
-export function isTerminal(phase: OutlinePhase): boolean {
-  return phase === "idle" || phase === "summary" || phase === "error";
-}
 
 export function batchTerminalCount(state: OutlineState): {
   done: number;

@@ -87,7 +87,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
   try {
     /* Survey pass */
     if (!outlineOnly) {
-      transitionPhase(projectPath, "surveying", ["idle", "summary", "error"]);
+      transitionPhase(projectPath, "surveying");
       const previous = await readPreviousSurvey(wikiDir);
       const surveyPrompt = buildSurveyPrompt({ previousSurvey: previous });
       const onChunk = (s: string) => {
@@ -121,7 +121,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
     }
 
     /* Outline pass */
-    transitionPhase(projectPath, "outlining", ["surveying", "review"]);
+    transitionPhase(projectPath, "outlining");
     patchState(projectPath, {
       outlineStdout: "",
       outlineAttempt: 1,
@@ -155,7 +155,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
       }
       const draftPages = result.pages.map((p) => draftFromProposed(p));
       patchState(projectPath, { draftPages });
-      transitionPhase(projectPath, "review", ["outlining"]);
+      transitionPhase(projectPath, "review");
       return;
     }
 
@@ -251,7 +251,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
 
     const draftPages = outline.pages.map((p) => draftFromProposed(p));
     patchState(projectPath, { draftPages });
-    transitionPhase(projectPath, "review", ["outlining"]);
+    transitionPhase(projectPath, "review");
   } catch (err) {
     setError(
       projectPath,

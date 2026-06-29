@@ -1,0 +1,313 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { mkdtemp, mkdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createFakeAgent, type Agent } from "@/lib/agents";
+import { WIKI_DIR } from "./read";
+import { getState, patchState, type DraftPage } from "./outline-state";
+import type { RunPipelineOptions } from "./outline-run";
+import type { StartBatchOptions } from "./outline-batch";
+import {
+  approveOutline,
+  cancelOutline,
+  editOutline,
+  outlineSnapshot,
+  reproposeOutline,
+  retryOutlinePage,
+  startOutline,
+  type OpResult,
+  type OutlineOpDeps,
+} from "./outline-ops";
+
+/**
+ * The ops own what the seven /api/outline routes used to: phase guards, state
+ * seeding, and the fire-and-forget spawn. They get a plain vitest surface — a
+ * temp-dir `cwd` isolates the global store per test (as outline-run.test.ts
+ * does), and the background runners are injected as synchronous recording fakes
+ * so the spawn can't race teardown and we can assert it fired with the right
+ * args without a CLI on PATH.
+ */
+
+type RetryArgs = {
+  projectPath: string;
+  pageId: string;
+  agent: Agent;
+  cwd: string;
+  wikiDir: string;
+};
+
+function makeDeps(over: Partial<OutlineOpDeps> = {}) {
+  const calls = {
+    runPipeline: [] as RunPipelineOptions[],
+    runBatch: [] as StartBatchOptions[],
+    retryOnePage: [] as RetryArgs[],
+  };
+  const deps: OutlineOpDeps = {
+    resolveAgent: () => ({ ok: true, agent: createFakeAgent({ respond: [] }) }),
+    runPipeline: async (o) => {
+      calls.runPipeline.push(o);
+    },
+    runBatch: async (o) => {
+      calls.runBatch.push(o);
+    },
+    retryOnePage: async (o) => {
+      calls.retryOnePage.push(o);
+    },
+    ...over,
+  };
+  return { deps, calls };
+}
+
+const errCode = (r: OpResult) => (r.ok ? null : r.error.code);
+
+const draft = (id: string, over: Partial<DraftPage> = {}): DraftPage => ({
+  id,
+  origin: "agent",
+  title: id.toUpperCase(),
+  type: "module",
+  purpose: "",
+  topic: "topic",
+  candidate_references: [],
+  ...over,
+});
+
+describe("outline-ops", () => {
+  let cwd: string;
+  let wikiDir: string;
+  beforeEach(async () => {
+    cwd = await mkdtemp(join(tmpdir(), "outline-ops-"));
+    wikiDir = join(cwd, WIKI_DIR);
+    await mkdir(wikiDir, { recursive: true });
+  });
+  afterEach(async () => {
+    await rm(cwd, { recursive: true, force: true });
+  });
+
+  describe("startOutline", () => {
+    it("resets, moves to surveying, and fires the pipeline once", async () => {
+      const { deps, calls } = makeDeps();
+      const r = await startOutline({ cwd, wikiDir, agentId: "claude" }, deps);
+
+      expect(r.ok).toBe(true);
+      expect(getState(cwd).phase).toBe("surveying");
+      expect(calls.runPipeline).toHaveLength(1);
+      expect(calls.runPipeline[0]).toMatchObject({
+        projectPath: cwd,
+        existingPages: [],
+        useAreaBootstrap: false, // a full run, not an outline-only re-roll
+      });
+      expect(calls.runPipeline[0].outlineOnly).toBeUndefined();
+    });
+
+    it("409s when a run is already in flight", async () => {
+      patchState(cwd, { phase: "surveying" });
+      const { deps, calls } = makeDeps();
+      const r = await startOutline({ cwd, wikiDir, agentId: "claude" }, deps);
+
+      expect(errCode(r)).toBe("conflict");
+      expect(calls.runPipeline).toHaveLength(0);
+    });
+
+    it("maps an unknown agent to not-found and an unavailable one to conflict", async () => {
+      const unknown = makeDeps({
+        resolveAgent: () => ({ ok: false, reason: "unknown", message: "no" }),
+      });
+      const unavailable = makeDeps({
+        resolveAgent: () => ({ ok: false, reason: "unavailable", message: "no" }),
+      });
+
+      expect(errCode(await startOutline({ cwd, wikiDir, agentId: "x" }, unknown.deps))).toBe(
+        "not-found",
+      );
+      expect(
+        errCode(await startOutline({ cwd, wikiDir, agentId: "x" }, unavailable.deps)),
+      ).toBe("conflict");
+    });
+
+    it("parks the run in error and 500s when listing existing pages fails", async () => {
+      // wikiDir points at a regular file → listing throws ENOTDIR.
+      const fileDir = join(cwd, "not-a-dir");
+      await (await import("node:fs/promises")).writeFile(fileDir, "x", "utf8");
+      const { deps, calls } = makeDeps();
+
+      const r = await startOutline({ cwd, wikiDir: fileDir, agentId: "claude" }, deps);
+
+      expect(errCode(r)).toBe("internal");
+      expect(getState(cwd).phase).toBe("error");
+      expect(calls.runPipeline).toHaveLength(0);
+    });
+  });
+
+  describe("reproposeOutline", () => {
+    it("re-rolls only the outline pass from review", () => {
+      patchState(cwd, { phase: "review", surveyMarkdown: "# S", draftPages: [draft("a")] });
+      const { deps, calls } = makeDeps();
+
+      const r = reproposeOutline({ cwd, wikiDir, agentId: "claude" }, deps);
+
+      expect(r.ok).toBe(true);
+      expect(getState(cwd).phase).toBe("outlining");
+      expect(getState(cwd).draftPages).toEqual([]); // prior draft wiped
+      expect(calls.runPipeline[0]).toMatchObject({ outlineOnly: true });
+    });
+
+    it("409s without survey markdown, and from a non-review/error phase", () => {
+      patchState(cwd, { phase: "review", surveyMarkdown: "" });
+      expect(errCode(reproposeOutline({ cwd, wikiDir, agentId: "c" }, makeDeps().deps))).toBe(
+        "conflict",
+      );
+
+      patchState(cwd, { phase: "idle", surveyMarkdown: "# S" });
+      expect(errCode(reproposeOutline({ cwd, wikiDir, agentId: "c" }, makeDeps().deps))).toBe(
+        "conflict",
+      );
+    });
+  });
+
+  describe("approveOutline", () => {
+    it("seeds the selected pages, moves to batching, fires the runner", () => {
+      patchState(cwd, { phase: "review", draftPages: [draft("a"), draft("b")] });
+      const { deps, calls } = makeDeps();
+
+      const r = approveOutline({ cwd, wikiDir, agentId: "c", pageIds: ["a"] }, deps);
+
+      expect(r.ok).toBe(true);
+      expect(getState(cwd).phase).toBe("batching");
+      expect(getState(cwd).batch.map((p) => p.id)).toEqual(["a"]);
+      expect(getState(cwd).batch[0].status).toBe("queued");
+      expect(calls.runBatch).toHaveLength(1);
+    });
+
+    it("400s when no selected id matches a draft page", () => {
+      patchState(cwd, { phase: "review", draftPages: [draft("a")] });
+      const { deps, calls } = makeDeps();
+      const r = approveOutline({ cwd, wikiDir, agentId: "c", pageIds: ["zzz"] }, deps);
+
+      expect(errCode(r)).toBe("bad-request");
+      expect(calls.runBatch).toHaveLength(0);
+    });
+
+    it("409s outside review", () => {
+      patchState(cwd, { phase: "idle", draftPages: [draft("a")] });
+      expect(
+        errCode(approveOutline({ cwd, wikiDir, agentId: "c", pageIds: ["a"] }, makeDeps().deps)),
+      ).toBe("conflict");
+    });
+  });
+
+  describe("retryOutlinePage", () => {
+    const failed = {
+      id: "p",
+      title: "P",
+      type: "module" as const,
+      topic: "t",
+      status: "failed" as const,
+      stdout: "",
+      attempts: 1,
+    };
+
+    it("re-runs a failed page from summary", () => {
+      patchState(cwd, { phase: "summary", batch: [failed] });
+      const { deps, calls } = makeDeps();
+
+      const r = retryOutlinePage({ cwd, wikiDir, agentId: "c", pageId: "p" }, deps);
+
+      expect(r.ok).toBe(true);
+      expect(calls.retryOnePage[0]).toMatchObject({ pageId: "p" });
+    });
+
+    it("404s an unknown page and 409s a non-failed page or wrong phase", () => {
+      patchState(cwd, { phase: "summary", batch: [failed] });
+      expect(
+        errCode(retryOutlinePage({ cwd, wikiDir, agentId: "c", pageId: "ghost" }, makeDeps().deps)),
+      ).toBe("not-found");
+
+      patchState(cwd, { phase: "summary", batch: [{ ...failed, status: "done" }] });
+      expect(
+        errCode(retryOutlinePage({ cwd, wikiDir, agentId: "c", pageId: "p" }, makeDeps().deps)),
+      ).toBe("conflict");
+
+      patchState(cwd, { phase: "review", batch: [failed] });
+      expect(
+        errCode(retryOutlinePage({ cwd, wikiDir, agentId: "c", pageId: "p" }, makeDeps().deps)),
+      ).toBe("conflict");
+    });
+  });
+
+  describe("editOutline", () => {
+    beforeEach(() => {
+      patchState(cwd, { phase: "review", draftPages: [draft("a", { title: "Old" })] });
+    });
+
+    it("renames, updates, adds, and deletes draft pages", () => {
+      expect(editOutline({ cwd, action: { op: "rename", id: "a", title: "New" } }).ok).toBe(true);
+      expect(getState(cwd).draftPages[0].title).toBe("New");
+
+      editOutline({ cwd, action: { op: "update", id: "a", purpose: "why", type: "flow" } });
+      expect(getState(cwd).draftPages[0]).toMatchObject({ purpose: "why", type: "flow" });
+
+      editOutline({
+        cwd,
+        action: { op: "add", title: "Added", type: "module", topic: "t", purpose: "" },
+      });
+      expect(getState(cwd).draftPages.map((p) => p.title)).toContain("Added");
+
+      editOutline({ cwd, action: { op: "delete", id: "a" } });
+      expect(getState(cwd).draftPages.find((p) => p.id === "a")).toBeUndefined();
+    });
+
+    it("404s editing a missing page and 409s outside review", () => {
+      expect(
+        errCode(editOutline({ cwd, action: { op: "rename", id: "ghost", title: "X" } })),
+      ).toBe("not-found");
+
+      patchState(cwd, { phase: "idle" });
+      expect(errCode(editOutline({ cwd, action: { op: "delete", id: "a" } }))).toBe("conflict");
+    });
+  });
+
+  describe("cancelOutline", () => {
+    it("aborts an in-flight survey/outline into error", () => {
+      patchState(cwd, { phase: "surveying" });
+      const r = cancelOutline({ cwd });
+      expect(r.ok).toBe(true);
+      expect(getState(cwd).phase).toBe("error");
+      expect(getState(cwd).errorMessage).toBe("Cancelled");
+    });
+
+    it("discards the draft from review back to idle", () => {
+      patchState(cwd, { phase: "review", draftPages: [draft("a")] });
+      cancelOutline({ cwd });
+      expect(getState(cwd).phase).toBe("idle");
+      expect(getState(cwd).draftPages).toEqual([]);
+    });
+
+    it("fails queued/running pages and lands on summary from batching", () => {
+      patchState(cwd, {
+        phase: "batching",
+        batch: [
+          { id: "a", title: "A", type: "module", topic: "t", status: "running", stdout: "", attempts: 1 },
+          { id: "b", title: "B", type: "module", topic: "t", status: "done", stdout: "", attempts: 1, slug: "b" },
+        ],
+      });
+      cancelOutline({ cwd });
+      const s = getState(cwd);
+      expect(s.phase).toBe("summary");
+      expect(s.batch.find((p) => p.id === "a")!.status).toBe("failed");
+      expect(s.batch.find((p) => p.id === "b")!.status).toBe("done"); // already-done untouched
+    });
+
+    it("is a no-op in a terminal phase", () => {
+      const r = cancelOutline({ cwd }); // fresh state = idle
+      expect(r.ok).toBe(true);
+      expect(getState(cwd).phase).toBe("idle");
+    });
+  });
+
+  describe("outlineSnapshot", () => {
+    it("returns the current state", () => {
+      patchState(cwd, { phase: "review" });
+      expect(outlineSnapshot({ cwd }).phase).toBe("review");
+    });
+  });
+});
