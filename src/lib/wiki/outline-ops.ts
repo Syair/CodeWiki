@@ -1,0 +1,408 @@
+/**
+ * Outline-pass operations — the one seam every `/api/outline/*` route dispatches
+ * through (COD-48, ADR-0011).
+ *
+ * Each route used to carry its own guard + state-mutation + spawn orchestration
+ * against the `outline-state` singleton; the logic was untestable without the
+ * Next.js route machinery. These ops hold that logic instead, so routes shrink
+ * to parse → validate → resolve target → call op → map result, and the logic
+ * gets a plain vitest surface (drive it with a temp-dir `cwd` and injected
+ * `deps`).
+ *
+ * Contract:
+ *   - Every op returns an {@link OpResult}: a fresh snapshot on success, or an
+ *     {@link OpError} with a semantic `code` the route maps to an HTTP status
+ *     (`bad-request`→400, `not-found`→404, `conflict`→409, `internal`→500).
+ *     HTTP status codes never appear here — that mapping lives at the route.
+ *   - The background runners (survey/outline pipeline, the batch, single-page
+ *     retry) are injected via {@link OutlineOpDeps}, defaulting to the real
+ *     impls. Tests pass synchronous fakes so the fire-and-forget spawn can't
+ *     race test teardown. The store itself is imported directly and isolated by
+ *     `projectPath` (the temp `cwd`), exactly as `outline-run.test.ts` does.
+ */
+
+import {
+  resolveAgent as resolveAgentImpl,
+  type ResolveAgentResult,
+} from "@/lib/agents";
+import type { PageType } from "./schema";
+import { isTerminal } from "./outline-phase";
+import {
+  getAbortController,
+  getState,
+  newAbortController,
+  patchBatchPage,
+  patchState,
+  resetState,
+  setError,
+  transitionPhase,
+  addDraftPage,
+  patchDraftPage,
+  removeDraftPage,
+  type BatchPageState,
+  type OutlineStateSnapshot,
+} from "./outline-state";
+import { listPagesWithFrontmatter } from "./read";
+import { runOutlinePipeline, type RunPipelineOptions } from "./outline-run";
+import { runBatch, retryOnePage, type StartBatchOptions } from "./outline-batch";
+
+/* ------------------------------------------------------------------------ */
+/* Result + error contract                                                   */
+/* ------------------------------------------------------------------------ */
+
+export type OpErrorCode = "bad-request" | "not-found" | "conflict" | "internal";
+export type OpError = { code: OpErrorCode; message: string };
+export type OpResult =
+  | { ok: true; snapshot: OutlineStateSnapshot }
+  | { ok: false; error: OpError };
+
+const ok = (cwd: string): OpResult => ({ ok: true, snapshot: getState(cwd) });
+const fail = (code: OpErrorCode, message: string): OpResult => ({
+  ok: false,
+  error: { code, message },
+});
+
+/** Map the agent-resolver's neutral reason onto our error vocabulary. */
+function agentError(r: Extract<ResolveAgentResult, { ok: false }>): OpResult {
+  return fail(r.reason === "unknown" ? "not-found" : "conflict", r.message);
+}
+
+/* ------------------------------------------------------------------------ */
+/* Injected seam — background runners + agent resolution                     */
+/* ------------------------------------------------------------------------ */
+
+export type OutlineOpDeps = {
+  resolveAgent: (agentId: string) => ResolveAgentResult;
+  runPipeline: (opts: RunPipelineOptions) => Promise<void>;
+  runBatch: (opts: StartBatchOptions) => Promise<void>;
+  retryOnePage: (opts: Parameters<typeof retryOnePage>[0]) => Promise<void>;
+};
+
+const defaultDeps: OutlineOpDeps = {
+  resolveAgent: resolveAgentImpl,
+  runPipeline: runOutlinePipeline,
+  runBatch,
+  retryOnePage,
+};
+
+/* ------------------------------------------------------------------------ */
+/* Edit action — the one structured op input. The Zod schema that validates  */
+/* the wire body stays in the /edit route; this is its narrowed domain type. */
+/* ------------------------------------------------------------------------ */
+
+export type EditAction =
+  | { op: "rename"; id: string; title: string }
+  | { op: "delete"; id: string }
+  | { op: "update"; id: string; purpose?: string; topic?: string; type?: PageType }
+  | { op: "add"; title: string; type: PageType; topic: string; purpose: string };
+
+/* ------------------------------------------------------------------------ */
+/* Operations                                                                */
+/* ------------------------------------------------------------------------ */
+
+/**
+ * Start the survey + outline pipeline for a project. 409 if a run is already in
+ * flight (non-terminal phase). Lists existing pages synchronously (a failure
+ * parks the run in `error` and surfaces as 500) before firing the pipeline.
+ */
+export async function startOutline(
+  input: { cwd: string; wikiDir: string; agentId: string },
+  deps: OutlineOpDeps = defaultDeps,
+): Promise<OpResult> {
+  const { cwd, wikiDir, agentId } = input;
+  const resolved = deps.resolveAgent(agentId);
+  if (!resolved.ok) return agentError(resolved);
+
+  const current = getState(cwd);
+  if (!isTerminal(current.phase)) {
+    return fail(
+      "conflict",
+      `An outline run is already in flight (phase: ${current.phase}). Cancel it first.`,
+    );
+  }
+
+  resetState(cwd);
+  newAbortController(cwd);
+  // Pre-transition so /state polls immediately see "surveying".
+  transitionPhase(cwd, "surveying");
+
+  // Phase is already "surveying" — a throw here with no pipeline running would
+  // otherwise hang the UI on that phase forever, so park it in error.
+  let existingPages;
+  try {
+    existingPages = await listPagesWithFrontmatter(wikiDir);
+  } catch (err) {
+    const message = `Failed to list existing pages: ${
+      err instanceof Error ? err.message : String(err)
+    }`;
+    setError(cwd, message);
+    return fail("internal", message);
+  }
+  getState(cwd).existingPages = existingPages;
+
+  // Fire-and-forget; the pipeline catches its own errors → state.errorMessage.
+  // This catch is the backstop for anything thrown outside its try (otherwise
+  // the UI polls "surveying" forever against a pipeline that died silently).
+  void deps
+    .runPipeline({
+      projectPath: cwd,
+      agent: resolved.agent,
+      cwd,
+      wikiDir,
+      existingPages,
+      // ADR-0022 Round 1: opt-in via env until COD-41 validates the code-graph
+      // bootstrap end to end, then this becomes the default.
+      useAreaBootstrap: process.env.CODEWIKI_AREA_BOOTSTRAP === "1",
+    })
+    .catch((err) => {
+      console.error("[outline-ops] start pipeline crashed:", err);
+      setError(cwd, err instanceof Error ? err.message : String(err));
+    });
+
+  return ok(cwd);
+}
+
+/**
+ * Re-run only the Outline agent against the existing survey markdown — a cheap
+ * re-roll without another Survey pass. Valid from `review` or `error`.
+ */
+export function reproposeOutline(
+  input: { cwd: string; wikiDir: string; agentId: string },
+  deps: OutlineOpDeps = defaultDeps,
+): OpResult {
+  const { cwd, wikiDir, agentId } = input;
+  const resolved = deps.resolveAgent(agentId);
+  if (!resolved.ok) return agentError(resolved);
+
+  const state = getState(cwd);
+  if (state.phase !== "review" && state.phase !== "error") {
+    return fail(
+      "conflict",
+      `Cannot re-propose in phase "${state.phase}". Re-propose is only valid from review or error.`,
+    );
+  }
+  if (!state.surveyMarkdown) {
+    return fail(
+      "conflict",
+      "No survey markdown available — run /api/outline/start first.",
+    );
+  }
+
+  newAbortController(cwd);
+  // Wipe the prior draft + outline output but keep survey + existingPages.
+  patchState(cwd, {
+    draftPages: [],
+    outlineStdout: "",
+    outlineAttempt: 0,
+    outlineErrors: [],
+    errorMessage: undefined,
+  });
+  transitionPhase(cwd, "outlining");
+
+  void deps
+    .runPipeline({
+      projectPath: cwd,
+      agent: resolved.agent,
+      cwd,
+      wikiDir,
+      existingPages: state.existingPages,
+      outlineOnly: true,
+    })
+    .catch(() => {});
+
+  return ok(cwd);
+}
+
+/**
+ * Accept the chosen subset of draft pages, seed the batch queue, move to
+ * `batching`, and kick off the bounded-concurrency runner. Valid from `review`.
+ */
+export function approveOutline(
+  input: { cwd: string; wikiDir: string; agentId: string; pageIds: string[] },
+  deps: OutlineOpDeps = defaultDeps,
+): OpResult {
+  const { cwd, wikiDir, agentId, pageIds } = input;
+  const resolved = deps.resolveAgent(agentId);
+  if (!resolved.ok) return agentError(resolved);
+
+  const state = getState(cwd);
+  if (state.phase !== "review") {
+    return fail("conflict", `Cannot approve in phase "${state.phase}".`);
+  }
+
+  const wanted = new Set(pageIds);
+  const seeded: BatchPageState[] = state.draftPages
+    .filter((p) => wanted.has(p.id))
+    .map((p) => ({
+      id: p.id,
+      title: p.title,
+      type: p.type,
+      topic: p.topic,
+      status: "queued",
+      stdout: "",
+      attempts: 0,
+    }));
+  if (seeded.length === 0) {
+    return fail("bad-request", "No matching draft pages to approve");
+  }
+
+  patchState(cwd, { batch: seeded });
+  newAbortController(cwd);
+  transitionPhase(cwd, "batching");
+
+  void deps
+    .runBatch({ projectPath: cwd, agent: resolved.agent, cwd, wikiDir })
+    .catch((err) => {
+      console.error("[outline-ops] batch runner crashed:", err);
+      setError(cwd, err instanceof Error ? err.message : String(err));
+    });
+
+  return ok(cwd);
+}
+
+/**
+ * Re-run one failed batch page in place. Valid from `summary` (the usual case
+ * after a partial failure) or `batching`.
+ */
+export function retryOutlinePage(
+  input: { cwd: string; wikiDir: string; agentId: string; pageId: string },
+  deps: OutlineOpDeps = defaultDeps,
+): OpResult {
+  const { cwd, wikiDir, agentId, pageId } = input;
+  const resolved = deps.resolveAgent(agentId);
+  if (!resolved.ok) return agentError(resolved);
+
+  const state = getState(cwd);
+  if (state.phase !== "summary" && state.phase !== "batching") {
+    return fail("conflict", `Cannot retry in phase "${state.phase}".`);
+  }
+  const page = state.batch.find((p) => p.id === pageId);
+  if (!page) return fail("not-found", "Batch page not found");
+  if (page.status !== "failed") {
+    return fail(
+      "conflict",
+      `Page is not in "failed" status (currently: ${page.status})`,
+    );
+  }
+
+  // Ensure the project has a live AbortController for the retry run.
+  newAbortController(cwd);
+
+  void deps
+    .retryOnePage({
+      projectPath: cwd,
+      pageId,
+      agent: resolved.agent,
+      cwd,
+      wikiDir,
+    })
+    .catch((err) => {
+      console.error(`[outline-ops] retry of "${pageId}" crashed:`, err);
+      patchBatchPage(cwd, pageId, {
+        status: "failed",
+        error: err instanceof Error ? err.message : String(err),
+        finishedAt: new Date().toISOString(),
+      });
+    });
+
+  return ok(cwd);
+}
+
+/**
+ * Hard cancel for the in-flight run. Behaviour depends on phase (ADR-0011):
+ * surveying/outlining abort → error; review discards the draft → idle; batching
+ * aborts in-flight + drops queued → summary. Terminal phases are a no-op.
+ * Never fails.
+ */
+export function cancelOutline(input: { cwd: string }): OpResult {
+  const { cwd } = input;
+  const state = getState(cwd);
+
+  switch (state.phase) {
+    case "surveying":
+    case "outlining": {
+      getAbortController(cwd)?.abort();
+      setError(cwd, "Cancelled");
+      return ok(cwd);
+    }
+    case "review": {
+      // No background work; just discard the draft.
+      resetState(cwd);
+      return ok(cwd);
+    }
+    case "batching": {
+      getAbortController(cwd)?.abort();
+      for (const p of getState(cwd).batch) {
+        if (p.status === "queued" || p.status === "running") {
+          patchBatchPage(cwd, p.id, {
+            status: "failed",
+            error: "Cancelled by user",
+            finishedAt: new Date().toISOString(),
+          });
+        }
+      }
+      // runBatch will see the abort and self-transition to summary, but if it
+      // hasn't yet, force the move so the UI updates immediately.
+      transitionPhase(cwd, "summary");
+      return ok(cwd);
+    }
+    default:
+      return ok(cwd);
+  }
+}
+
+/**
+ * Mutate the draft outline (rename / delete / update / add). Valid from
+ * `review` only. The wire body is Zod-validated at the route; `action` is the
+ * narrowed result.
+ */
+export function editOutline(input: { cwd: string; action: EditAction }): OpResult {
+  const { cwd, action } = input;
+  const state = getState(cwd);
+  if (state.phase !== "review") {
+    return fail("conflict", `Cannot edit outline in phase "${state.phase}"`);
+  }
+
+  switch (action.op) {
+    case "rename": {
+      if (!patchDraftPage(cwd, action.id, { title: action.title })) {
+        return fail("not-found", "Page not found");
+      }
+      break;
+    }
+    case "delete": {
+      if (!removeDraftPage(cwd, action.id)) {
+        return fail("not-found", "Page not found");
+      }
+      break;
+    }
+    case "update": {
+      const patch: { purpose?: string; topic?: string; type?: PageType } = {};
+      if (action.purpose !== undefined) patch.purpose = action.purpose;
+      if (action.topic !== undefined) patch.topic = action.topic;
+      if (action.type !== undefined) patch.type = action.type;
+      if (!patchDraftPage(cwd, action.id, patch)) {
+        return fail("not-found", "Page not found");
+      }
+      break;
+    }
+    case "add": {
+      addDraftPage(cwd, {
+        origin: "user",
+        title: action.title,
+        type: action.type,
+        purpose: action.purpose,
+        topic: action.topic,
+        candidate_references: [],
+      });
+      break;
+    }
+  }
+
+  return ok(cwd);
+}
+
+/** The full snapshot for a project. Cheap; the PlanShell polls it every ~1s. */
+export function outlineSnapshot(input: { cwd: string }): OutlineStateSnapshot {
+  return getState(input.cwd);
+}

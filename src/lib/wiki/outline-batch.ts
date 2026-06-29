@@ -203,7 +203,7 @@ export async function runBatch(
   const landing = overview?.slug ?? fallback?.slug;
 
   patchState(projectPath, { doneRedirectSlug: landing });
-  transitionPhase(projectPath, "summary", ["batching"]);
+  transitionPhase(projectPath, "summary");
 }
 
 /**
