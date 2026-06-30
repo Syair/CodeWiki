@@ -33,11 +33,20 @@ export type PageGraphNode = {
   inboundCount: number;
 };
 
+/**
+ * A closest existing page to re-point a dangling link at. `confident` means the
+ * titles differ only in case/punctuation/whitespace (a safe one-click + bulk
+ * fix); a non-confident suggestion is a looser token match to review.
+ */
+export type RepointSuggestion = { title: string; slug: string; confident: boolean };
+
 export type DanglingLink = {
   fromSlug: string;
   fromTitle: string;
   /** The title the CrossLink points at, which no page carries. */
   target: string;
+  /** Closest existing page to re-point at, or null when nothing is close. */
+  suggestion: RepointSuggestion | null;
 };
 
 export type OrphanPage = {
@@ -77,6 +86,59 @@ export function extractCrossLinkTargets(body: string): string[] {
  * degrade. Self-links don't count toward inbound — a page can't rescue
  * itself from orphanhood.
  */
+/** Min blended token score for a non-exact title to count as a suggestion. */
+const REPOINT_CLOSE_BAR = 0.4;
+
+const titleTokens = (s: string): string[] =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+
+/**
+ * Find the existing page a dangling `target` title most likely meant, by
+ * comparing normalized tokens. A normalized-exact match (case/punctuation only)
+ * is `confident`; a strong-but-inexact token match is offered to review. Pure
+ * and deterministic — ties break toward the shorter title.
+ */
+export function suggestRepoint(
+  target: string,
+  candidates: { title: string; slug: string }[],
+): RepointSuggestion | null {
+  const tNorm = titleTokens(target);
+  const tStr = tNorm.join(" ");
+  const tSet = new Set(tNorm);
+  if (tSet.size === 0) return null;
+
+  let best: { title: string; slug: string; score: number; exact: boolean } | null = null;
+  for (const c of candidates) {
+    if (c.title === target) continue;
+    const cTok = titleTokens(c.title);
+    if (cTok.length === 0) continue;
+    const cSet = new Set(cTok);
+    const exact = cTok.join(" ") === tStr;
+    let inter = 0;
+    for (const x of tSet) if (cSet.has(x)) inter++;
+    const jaccard = inter / (tSet.size + cSet.size - inter);
+    const containment = inter / Math.min(tSet.size, cSet.size);
+    const score = exact ? 1 : 0.5 * jaccard + 0.5 * containment;
+    if (
+      !best ||
+      score > best.score ||
+      (score === best.score && c.title.length < best.title.length)
+    ) {
+      best = { title: c.title, slug: c.slug, score, exact };
+    }
+  }
+  if (!best) return null;
+  if (best.exact) return { title: best.title, slug: best.slug, confident: true };
+  if (best.score >= REPOINT_CLOSE_BAR)
+    return { title: best.title, slug: best.slug, confident: false };
+  return null;
+}
+
 export async function checkPageGraph(wikiDir: string): Promise<GraphHealth> {
   type Loaded = {
     slug: string;
@@ -121,14 +183,23 @@ export async function checkPageGraph(wikiDir: string): Promise<GraphHealth> {
     inboundCount: 0,
   }));
 
+  const candidateTitles = loaded.map((p) => ({ title: p.title, slug: p.slug }));
+  // One suggestion per distinct target — the work is identical across edges
+  // sharing a target, and the dangling list repeats targets heavily.
+  const suggestionByTarget = new Map<string, RepointSuggestion | null>();
+
   const dangling: DanglingLink[] = [];
   for (const node of nodes) {
     for (const edge of node.outbound) {
       if (edge.resolvedSlug === null) {
+        if (!suggestionByTarget.has(edge.target)) {
+          suggestionByTarget.set(edge.target, suggestRepoint(edge.target, candidateTitles));
+        }
         dangling.push({
           fromSlug: node.slug,
           fromTitle: node.title,
           target: edge.target,
+          suggestion: suggestionByTarget.get(edge.target) ?? null,
         });
       } else if (edge.resolvedSlug !== node.slug) {
         inbound.set(edge.resolvedSlug, (inbound.get(edge.resolvedSlug) ?? 0) + 1);

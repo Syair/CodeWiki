@@ -71,6 +71,56 @@ export function rewriteCrossLinkId(
 }
 
 /**
+ * Re-point every cross-link whose `page` title equals `from` to point at `to`
+ * instead — the fix for a dangling link caused by title drift (the target page
+ * exists under a slightly different title). Rewrites the visible `page` label
+ * and drops any stale `id` so the next bind re-attaches it to the new target.
+ * Returns the new body and how many links moved. Pure string transform.
+ */
+export function repointCrossLinkTitle(
+  body: string,
+  from: string,
+  to: string,
+): { body: string; repointed: number } {
+  let repointed = 0;
+  const next = mapTags(body, (tag) => {
+    if (readAttr(tag, "page") !== from) return tag;
+    repointed++;
+    const repaged = tag.replace(
+      /\bpage=(?:"[^"]*"|'[^']*'|\{\s*["'][^"']*["']\s*\})/,
+      `page="${to}"`,
+    );
+    // Drop a stale binding — it pointed at the old (wrong) target.
+    return repaged.replace(
+      /\s+id=(?:"[^"]*"|'[^']*'|\{\s*["'][^"']*["']\s*\})/,
+      "",
+    );
+  });
+  return { body: next, repointed };
+}
+
+/**
+ * Remove every cross-link to `target`, leaving its visible text behind: a
+ * `<CrossLink page="X">label</CrossLink>` becomes `label`, and a self-closing
+ * `<CrossLink page="X" />` becomes the title text `X`. The fallback for a
+ * dangling link whose target genuinely doesn't exist and shouldn't be created.
+ * Returns the new body and how many links were unwrapped. Pure.
+ */
+export function unwrapCrossLink(
+  body: string,
+  target: string,
+): { body: string; removed: number } {
+  let removed = 0;
+  const re = /<CrossLink\b([^>]*?)(?:\/>|>([\s\S]*?)<\/CrossLink>)/g;
+  const next = body.replace(re, (full, attrs: string, children?: string) => {
+    if (readAttr(`<CrossLink${attrs}>`, "page") !== target) return full;
+    removed++;
+    return children != null && children.trim() !== "" ? children : target;
+  });
+  return { body: next, removed };
+}
+
+/**
  * Pull the `{ id, page }` props off every `<CrossLink>` tag in a body, in
  * document order. The id-based counterpart to `graph.ts`'s title-only
  * `extractCrossLinkTargets` — feeding `resolveCrossLink` lets a consumer build

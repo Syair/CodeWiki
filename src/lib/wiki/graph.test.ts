@@ -2,8 +2,39 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { checkPageGraph, extractCrossLinkTargets } from "./graph";
+import { checkPageGraph, extractCrossLinkTargets, suggestRepoint } from "./graph";
 import { WIKI_DIR } from "./read";
+
+describe("suggestRepoint", () => {
+  const titles = [
+    { title: "Drift Detection & the Reader Shell", slug: "drift" },
+    { title: "Outline pipeline & plan phase", slug: "outline" },
+    { title: "How CodeWiki Runs an Agent", slug: "agent" },
+  ];
+
+  it("flags a case/punctuation-only difference as a confident match", () => {
+    // Differs only in casing → safe one-click + bulk re-point.
+    expect(suggestRepoint("how codewiki runs an agent", titles)).toEqual({
+      title: "How CodeWiki Runs an Agent",
+      slug: "agent",
+      confident: true,
+    });
+  });
+
+  it("offers a strong token match as a non-confident (review) suggestion", () => {
+    const s = suggestRepoint("Outline Pipeline", titles);
+    expect(s).toMatchObject({ title: "Outline pipeline & plan phase", confident: false });
+  });
+
+  it("returns null when nothing is close", () => {
+    expect(suggestRepoint("Stripe checkout flow", titles)).toBeNull();
+    expect(suggestRepoint("MCP Server", titles)).toBeNull();
+  });
+
+  it("returns null for an empty/punctuation-only target", () => {
+    expect(suggestRepoint("—", titles)).toBeNull();
+  });
+});
 
 describe("extractCrossLinkTargets", () => {
   it("matches double quotes, single quotes, and braced literals", () => {
@@ -90,6 +121,7 @@ describe("checkPageGraph", () => {
         fromSlug: "login-flow",
         fromTitle: "Login flow",
         target: "Password reset",
+        suggestion: null,
       },
     ]);
   });

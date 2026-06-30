@@ -5,6 +5,8 @@ import {
   rewriteCrossLinkId,
   extractCrossLinkIds,
   resolveCrossLink,
+  repointCrossLinkTitle,
+  unwrapCrossLink,
 } from "./crosslinks";
 
 const page = (id: string, slug: string, title: string): PageInput => ({
@@ -42,6 +44,65 @@ describe("bindCrossLinkIds", () => {
     );
     expect(out).toContain('id="ID_LOGIN"');
     expect(out).toContain('id="ID_SESSION"');
+  });
+});
+
+describe("repointCrossLinkTitle", () => {
+  it("rewrites the page label and drops a stale id so it rebinds", () => {
+    const out = repointCrossLinkTitle(
+      'See <CrossLink id="ID_OLD" page="Login" />.',
+      "Login",
+      "Login flow",
+    );
+    expect(out.repointed).toBe(1);
+    expect(out.body).toBe('See <CrossLink page="Login flow" />.');
+  });
+
+  it("re-points every matching link and leaves others alone", () => {
+    const out = repointCrossLinkTitle(
+      '<CrossLink page="Login" /> <CrossLink page="Login" /> <CrossLink page="Session management" />',
+      "Login",
+      "Login flow",
+    );
+    expect(out.repointed).toBe(2);
+    expect(out.body).toBe(
+      '<CrossLink page="Login flow" /> <CrossLink page="Login flow" /> <CrossLink page="Session management" />',
+    );
+  });
+
+  it("preserves the visible children of a non-self-closing link", () => {
+    const out = repointCrossLinkTitle(
+      '<CrossLink page="Login">the login flow</CrossLink>',
+      "Login",
+      "Login flow",
+    );
+    expect(out.body).toBe('<CrossLink page="Login flow">the login flow</CrossLink>');
+  });
+});
+
+describe("unwrapCrossLink", () => {
+  it("drops a self-closing link to its title text", () => {
+    const out = unwrapCrossLink('See <CrossLink page="Gone" />.', "Gone");
+    expect(out.removed).toBe(1);
+    expect(out.body).toBe("See Gone.");
+  });
+
+  it("keeps the visible label of a link with children", () => {
+    const out = unwrapCrossLink(
+      'Read <CrossLink page="Gone">the gone page</CrossLink>!',
+      "Gone",
+    );
+    expect(out.removed).toBe(1);
+    expect(out.body).toBe("Read the gone page!");
+  });
+
+  it("only touches the named target", () => {
+    const out = unwrapCrossLink(
+      '<CrossLink page="Gone" /> <CrossLink page="Login flow" />',
+      "Gone",
+    );
+    expect(out.removed).toBe(1);
+    expect(out.body).toBe('Gone <CrossLink page="Login flow" />');
   });
 });
 

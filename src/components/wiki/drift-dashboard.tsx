@@ -350,7 +350,9 @@ export function DriftDashboard({ pages, graph, headSha }: Props) {
           </ul>
         )}
 
-        {pages.length > 0 && <GraphHealthSection graph={graph} />}
+        {pages.length > 0 && (
+          <GraphHealthSection graph={graph} agents={agents} agentId={agentId} />
+        )}
       </div>
     </div>
   );
