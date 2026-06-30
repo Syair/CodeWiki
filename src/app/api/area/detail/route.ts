@@ -8,6 +8,8 @@
  * the cross-process lock, and forest parenting for free.
  */
 
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { createCliAgent, detectAgents } from "@/lib/agents";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { readPage } from "@/lib/wiki/read";
@@ -16,7 +18,11 @@ import {
   areaFilesFromReferences,
   proposeAreaDetail,
 } from "@/lib/wiki/code-graph/area-detail";
+import { collectIntentMarkers } from "@/lib/wiki/code-graph/intent-markers";
 import { expandConcept } from "@/lib/wiki/expand-service";
+
+/** Cap on intent markers fed to the detail prompt, to bound its size. */
+const MAX_INTENT_MARKERS = 80;
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -82,9 +88,16 @@ export async function POST(req: Request) {
 
   const cliAgent = createCliAgent(agent);
 
+  // Surface the documented "why" (NOTE/WHY/HACK/… comments) from this Area's
+  // files so the detail outline can fold the rationale into pages (COD-52/COD-55).
+  const markers = (
+    await collectIntentMarkers(files, (p) => readFile(join(cwd, p), "utf8"))
+  ).slice(0, MAX_INTENT_MARKERS);
+
   const proposed = await proposeAreaDetail({
     areaTitle: page.frontmatter.title,
     files,
+    markers,
     agent: cliAgent,
     cwd,
   });
