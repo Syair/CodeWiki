@@ -13,10 +13,12 @@
  * down. Order is split → merge-tiny → cap, so the merge guardrails still bound the
  * final Area count. Louvain is seeded so the same code reproduces the same Areas.
  *
- * The split guardrail borrows graphify's idea (cluster.py, MIT — Copyright (c)
- * 2026 Safi Shamsi): re-run community detection on any community exceeding a
- * fraction of the whole graph and splice the sub-communities back in. We do it
- * natively with our own seeded `louvain()` rather than porting code.
+ * The split guardrail borrows graphify's idea (cluster.py / analyze.py, MIT —
+ * Copyright (c) 2026 Safi Shamsi): re-run community detection on any community
+ * that is either *oversized* (more than a fraction of the whole graph) or *low
+ * cohesion* (large enough yet too sparsely connected to be one coherent Area),
+ * and splice the sub-communities back in. We do it natively with our own seeded
+ * `louvain()` rather than porting code.
  */
 
 import Graph from "graphology";
@@ -38,8 +40,17 @@ export type PartitionOptions = {
    * re-partitioned before the merge guardrails run. Default 0.25.
    */
   oversizeFraction?: number;
-  /** A community is only ever split if it has at least this many files. Default 10. */
+  /** A community is only ever split on *size* if it has at least this many files. Default 10. */
   minSplitSize?: number;
+  /**
+   * A community at/above `minCohesionSize` whose internal-edge density (see
+   * `cohesion`) is below this is re-partitioned even when it isn't oversized — a
+   * medium-but-incoherent Area is a better split candidate than a large cohesive
+   * one. Default 0.15.
+   */
+  minCohesion?: number;
+  /** A community is only ever split on *cohesion* if it has at least this many files. Default 5. */
+  minCohesionSize?: number;
   /** Seed for the deterministic RNG, so partitions are reproducible. */
   seed?: number;
 };
@@ -184,22 +195,50 @@ function deriveSplitSeed(base: number, members: readonly string[]): number {
 }
 
 /**
- * Recursively split communities that dominate the graph (graphify idea, MIT —
- * Copyright (c) 2026 Safi Shamsi). A community is split when it is both larger
- * than `oversizeFraction * totalFiles` and has at least `minSplitSize` files: we
- * induce its subgraph and re-run `louvain()` with a re-derived seed, recursing
- * into the pieces. If the re-partition doesn't actually break it up (one
- * community out, or no internal edges) the original is kept. The fraction is
- * always measured against the *whole* graph, so the threshold is stable across
- * recursion depth.
+ * Internal-edge **density** of `files` within `graph`: the number of distinct
+ * edges with both endpoints in the set, divided by the number possible between
+ * them (`n*(n-1)/2`). A value in `[0, 1]` — `1` is fully connected, near `0` is
+ * a sparse, tree-like sprawl. Edge *weights* are intentionally ignored: this
+ * measures structural connectedness (how tangled the files are), not import
+ * traffic. A set of fewer than two files is trivially cohesive (`1`).
+ *
+ * This is the cohesion signal graphify checks before subdividing a community
+ * (analyze.py `cohesion_score`; MIT — Copyright (c) 2026 Safi Shamsi).
  */
-function splitOversized(
+export function cohesion(graph: Graph, files: readonly string[]): number {
+  const n = files.length;
+  if (n < 2) return 1;
+  const inside = new Set(files);
+  let internal = 0;
+  graph.forEachEdge((_e, _attr, source, target) => {
+    if (inside.has(source) && inside.has(target)) internal++;
+  });
+  return internal / ((n * (n - 1)) / 2);
+}
+
+/**
+ * Recursively split communities that are too big or too incoherent to be one
+ * Area (graphify idea, MIT — Copyright (c) 2026 Safi Shamsi). A community is
+ * split when it is either
+ *   - **oversized**: more than `oversizeFraction * totalFiles` files and at
+ *     least `minSplitSize` files; or
+ *   - **low cohesion**: at least `minCohesionSize` files and `cohesion` below
+ *     `minCohesion`.
+ * We induce its subgraph and re-run `louvain()` with a re-derived seed, recursing
+ * into the pieces. If the re-partition doesn't actually break it up (one
+ * community out, or no internal edges) the original is kept. The oversize
+ * fraction is always measured against the *whole* graph, so the threshold is
+ * stable across recursion depth.
+ */
+function splitCommunities(
   graph: Graph,
   communities: CommMap,
   opts: {
     totalFiles: number;
     oversizeFraction: number;
     minSplitSize: number;
+    minCohesion: number;
+    minCohesionSize: number;
     resolution: number;
     seed: number;
   },
@@ -209,8 +248,11 @@ function splitOversized(
   let nextId = 0;
 
   const recurse = (members: string[]): void => {
-    const oversized = members.length > threshold && members.length >= opts.minSplitSize;
-    const sub = oversized ? induceSubgraph(graph, members) : null;
+    const n = members.length;
+    const oversized = n > threshold && n >= opts.minSplitSize;
+    const incoherent =
+      n >= opts.minCohesionSize && cohesion(graph, members) < opts.minCohesion;
+    const sub = oversized || incoherent ? induceSubgraph(graph, members) : null;
     if (!sub || sub.size === 0) {
       out.set(nextId++, members);
       return;
@@ -253,6 +295,8 @@ export function partitionFiles(
   const resolution = opts.resolution ?? 1;
   const oversizeFraction = opts.oversizeFraction ?? 0.25;
   const minSplitSize = opts.minSplitSize ?? 10;
+  const minCohesion = opts.minCohesion ?? 0.15;
+  const minCohesionSize = opts.minCohesionSize ?? 5;
   const seed = opts.seed ?? 0x5eed;
   if (nodes.length === 0) return [];
 
@@ -284,10 +328,12 @@ export function partitionFiles(
     else communities.set(c, [n]);
   }
 
-  const split = splitOversized(graph, communities, {
+  const split = splitCommunities(graph, communities, {
     totalFiles: nodes.length,
     oversizeFraction,
     minSplitSize,
+    minCohesion,
+    minCohesionSize,
     resolution,
     seed,
   });

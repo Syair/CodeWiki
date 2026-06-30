@@ -1,6 +1,16 @@
+import Graph from "graphology";
 import { describe, expect, it } from "vitest";
-import { partitionFiles } from "./cluster";
+import { cohesion, partitionFiles } from "./cluster";
 import type { ImportEdge } from "./imports";
+
+/** A fully-connected clique of `n` files, plus the edges to wire it. */
+function clique(prefix: string, n: number, w = 5): { nodes: string[]; edges: ImportEdge[] } {
+  const nodes = Array.from({ length: n }, (_, i) => `${prefix}${i}`);
+  const edges: ImportEdge[] = [];
+  for (let i = 0; i < n; i++)
+    for (let j = i + 1; j < n; j++) edges.push({ from: nodes[i], to: nodes[j], weight: w });
+  return { nodes, edges };
+}
 
 /** Two fully-connected triangles joined by a single weak bridge edge. */
 function twoTriangles(): { nodes: string[]; edges: ImportEdge[] } {
@@ -148,11 +158,76 @@ describe("partitionFiles", () => {
     expect(areas.flatMap((a) => a.files).sort()).toEqual(nodes.slice().sort());
   });
 
+  it("splits a large low-cohesion community even when it isn't oversized", () => {
+    const { nodes, edges, dFiles } = dominantRegion();
+    // Oversize disabled (fraction 1); only the cohesion trigger can fire. The
+    // dominant region's density (~0.33) is below the test threshold, so it is
+    // treated as incoherent and re-partitioned.
+    const areas = partitionFiles(nodes, edges, {
+      minClusterSize: 3,
+      maxAreas: 99,
+      oversizeFraction: 1,
+      minCohesion: 0.9,
+      minCohesionSize: 5,
+    });
+    const areasWithD = areas.filter((a) => a.files.some((f) => f.startsWith("d")));
+    expect(areasWithD.length).toBeGreaterThan(1);
+    expect(areas.some((a) => dFiles.every((f) => a.files.includes(f)))).toBe(false);
+    expect(areas.flatMap((a) => a.files).sort()).toEqual(nodes.slice().sort());
+  });
+
+  it("does not split a large high-cohesion community on cohesion grounds", () => {
+    // A 12-file clique (cohesion 1.0) plus a small separate group. With oversize
+    // disabled and the default cohesion threshold, the clique stays one Area.
+    const big = clique("k", 12);
+    const small = clique("z", 4);
+    const nodes = [...big.nodes, ...small.nodes];
+    const edges = [...big.edges, ...small.edges, { from: "k0", to: "z0", weight: 1 }];
+    const areas = partitionFiles(nodes, edges, {
+      minClusterSize: 3,
+      maxAreas: 99,
+      oversizeFraction: 1,
+    });
+    expect(areas.find((a) => a.files.length === 12)?.files).toEqual(big.nodes.slice().sort());
+  });
+
   it("handles an empty repo and an edgeless repo", () => {
     expect(partitionFiles([], [])).toEqual([]);
     const areas = partitionFiles(["x", "y"], [], { minClusterSize: 3 });
     // No edges → folded into a single Area by the tiny-merge fallback.
     expect(areas).toHaveLength(1);
     expect(areas[0].files).toEqual(["x", "y"]);
+  });
+});
+
+describe("cohesion", () => {
+  /** Build an undirected graph from nodes + (unweighted) edges. */
+  function graphOf(nodes: string[], edges: [string, string][]): Graph {
+    const g = new Graph({ type: "undirected" });
+    for (const n of nodes) g.addNode(n);
+    for (const [a, b] of edges) g.addEdge(a, b, { weight: 1 });
+    return g;
+  }
+
+  it("is 1 for a fully-connected set and for sets of fewer than two files", () => {
+    const g = graphOf(["a", "b", "c"], [["a", "b"], ["b", "c"], ["a", "c"]]);
+    expect(cohesion(g, ["a", "b", "c"])).toBe(1); // 3 internal / 3 possible
+    expect(cohesion(g, ["a"])).toBe(1);
+    expect(cohesion(g, [])).toBe(1);
+  });
+
+  it("is the internal-edge density for a partly-connected set", () => {
+    // Path a-b-c-d: 3 internal edges, 6 possible → 0.5.
+    const g = graphOf(["a", "b", "c", "d"], [["a", "b"], ["b", "c"], ["c", "d"]]);
+    expect(cohesion(g, ["a", "b", "c", "d"])).toBe(0.5);
+  });
+
+  it("counts only edges with both endpoints inside the set", () => {
+    // Triangle a-b-c plus an edge a-x leaving the set; x must not count.
+    const g = graphOf(
+      ["a", "b", "c", "x"],
+      [["a", "b"], ["b", "c"], ["a", "c"], ["a", "x"]],
+    );
+    expect(cohesion(g, ["a", "b", "c"])).toBe(1);
   });
 });
