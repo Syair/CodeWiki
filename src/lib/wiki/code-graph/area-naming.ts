@@ -11,6 +11,8 @@
 
 import { z } from "zod";
 import type { Area } from "./cluster";
+import type { GodNode } from "./god-nodes";
+import type { ImportCycle } from "./cycles";
 import type { ProposedPage } from "../outline-schema";
 import { TITLE_RULE_PROMPT, flagRunbookTitle } from "../title-rule";
 
@@ -26,6 +28,8 @@ export type AreaName = z.infer<typeof AreaNameSchema>;
 const DEFAULT_FILES_PER_AREA = 24;
 /** File citations attached to each generated overview, capped. */
 const DEFAULT_MAX_REFS = 20;
+/** Cross-cutting signals (god nodes / cycles) shown in the naming prompt, capped. */
+const DEFAULT_SIGNALS_LIMIT = 10;
 
 function fileList(files: readonly string[], limit: number): string {
   const shown = files.slice(0, limit);
@@ -37,12 +41,50 @@ function fileList(files: readonly string[], limit: number): string {
 }
 
 /**
+ * Render the cross-cutting signals mined from the import graph (COD-50/51): the
+ * load-bearing files and the import cycles. Advisory context for the namer — it
+ * can foreground core abstractions in titles/overviews and flag tangled coupling
+ * in an Area's purpose. Returns "" when there is nothing to show.
+ */
+function signalsBlock(
+  godNodes: readonly GodNode[],
+  cycles: readonly ImportCycle[],
+  limit: number,
+): string {
+  const parts: string[] = [];
+  if (godNodes.length > 0) {
+    const rows = godNodes
+      .slice(0, limit)
+      .map((g) => `- ${g.file} (imported by ${g.inDegree})`)
+      .join("\n");
+    parts.push(
+      `**Load-bearing files** — the most-connected files; likely core abstractions everything flows through. Give the Area that owns each its due weight and foreground it in that Area's overview.\n\n${rows}`,
+    );
+  }
+  if (cycles.length > 0) {
+    const rows = cycles
+      .slice(0, limit)
+      .map((c) => `- ${[...c, c[0]].join(" → ")}`)
+      .join("\n");
+    parts.push(
+      `**Tangled coupling** — circular imports (these modules import each other). Where one sits inside an Area, note the coupling in that Area's purpose.\n\n${rows}`,
+    );
+  }
+  if (parts.length === 0) return "";
+  return `## Cross-cutting signals (advisory — from the import graph)\n\n${parts.join("\n\n")}\n\n`;
+}
+
+/**
  * Build the prompt that asks the agent to name each Area (the partition is
  * fixed; the agent supplies a topic-noun title + a one-line purpose).
  */
 export function buildAreaNamingPrompt(input: {
   areas: Area[];
   survey: string;
+  /** Load-bearing files mined from the import graph (COD-51), advisory context. */
+  godNodes?: GodNode[];
+  /** Import cycles mined from the import graph (COD-50), advisory context. */
+  cycles?: ImportCycle[];
   filesPerArea?: number;
   validationErrors?: string[];
 }): string {
@@ -59,6 +101,7 @@ export function buildAreaNamingPrompt(input: {
         `### Area ${a.id} (${a.files.length} files)\n${fileList(a.files, perArea)}`,
     )
     .join("\n\n");
+  const signals = signalsBlock(input.godNodes ?? [], input.cycles ?? [], DEFAULT_SIGNALS_LIMIT);
 
   return `You are naming the subsystems of a codebase for CodeWiki. A structural analysis has already **partitioned the source files into Areas** (communities of files that import each other). You do NOT decide the partition — it is fixed. Your job is to give each Area a human title and a one-line purpose.
 
@@ -70,7 +113,7 @@ ${input.survey}
 
 ${areaBlocks}
 
-## Your task
+${signals}## Your task
 
 For **each** Area above, emit a JSON object with:
 

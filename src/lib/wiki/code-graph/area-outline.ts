@@ -12,6 +12,8 @@ import type { Agent } from "@/lib/agents";
 import type { ProposedPage } from "../outline-schema";
 import { generateValidatedJson } from "../agent-json";
 import type { Area, PartitionOptions } from "./cluster";
+import type { GodNode } from "./god-nodes";
+import type { ImportCycle } from "./cycles";
 import { buildCodeGraphAreas, toArtifact, writeClustersArtifact } from "./build";
 import {
   AreaNamesSchema,
@@ -50,6 +52,10 @@ export function extractJsonBlock(stdout: string): string | null {
 export async function nameAreas(input: {
   areas: Area[];
   survey: string;
+  /** Load-bearing files mined from the import graph (COD-51), advisory naming context. */
+  godNodes?: GodNode[];
+  /** Import cycles mined from the import graph (COD-50), advisory naming context. */
+  cycles?: ImportCycle[];
   agent: Agent;
   maxAttempts?: number;
   signal?: AbortSignal;
@@ -68,6 +74,8 @@ export async function nameAreas(input: {
       buildAreaNamingPrompt({
         areas: input.areas,
         survey: input.survey,
+        godNodes: input.godNodes,
+        cycles: input.cycles,
         validationErrors: validationErrors.length > 0 ? validationErrors : undefined,
       }),
     extract: extractJsonBlock,
@@ -110,7 +118,10 @@ export async function bootstrapCodeGraph(input: {
   /** Live stdout sink for progress UIs. */
   onChunk?: (chunk: string) => void;
 }): Promise<AreaOutlineResult> {
-  const { areas, fileCount } = await buildCodeGraphAreas(input.cwd, input.partition);
+  const { areas, fileCount, godNodes, cycles } = await buildCodeGraphAreas(
+    input.cwd,
+    input.partition,
+  );
   if (areas.length === 0) {
     return {
       ok: false,
@@ -122,6 +133,8 @@ export async function bootstrapCodeGraph(input: {
   const named = await nameAreas({
     areas,
     survey: input.survey,
+    godNodes,
+    cycles,
     agent: input.agent,
     maxAttempts: input.maxAttempts,
     signal: input.signal,

@@ -99,5 +99,11 @@ describe("bootstrapCodeGraph (end-to-end, fake LLM)", () => {
     expect(artifact.version).toBe(1);
     expect(artifact.fileCount).toBe(6);
     expect(artifact.areas).toHaveLength(2);
+
+    // The cross-cutting signals (COD-54) reached the naming prompt: three.ts and
+    // r.ts are each imported by their two siblings, so they rank as load-bearing.
+    const namingPrompt = fakeNamer.calls.at(-1)?.prompt ?? "";
+    expect(namingPrompt).toContain("Load-bearing files");
+    expect(namingPrompt).toMatch(/src\/[ab]\/(three|r)\.ts \(imported by 2\)/);
   });
 });
