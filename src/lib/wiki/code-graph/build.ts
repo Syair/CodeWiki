@@ -20,6 +20,7 @@ import { promisify } from "node:util";
 import { buildImportEdges } from "./imports";
 import { partitionFiles, type Area, type PartitionOptions } from "./cluster";
 import { rankLoadBearing, type GodNode } from "./god-nodes";
+import { findImportCycles, type ImportCycle } from "./cycles";
 
 const execFileAsync = promisify(execFile);
 
@@ -58,26 +59,28 @@ export async function listTrackedFiles(cwd: string): Promise<string[]> {
 
 /**
  * The heart of the bootstrap, IO injected for testability: given the file list
- * and a reader, build edges, partition into Areas, and rank the load-bearing
- * files (COD-51) off the same import graph. `godNodes` is offered to page
- * selection and the Overview; threading it into the naming prompt is a follow-up.
+ * and a reader, build edges, partition into Areas, and mine the same import graph
+ * for two architectural signals — the load-bearing files (COD-51) and the import
+ * cycles (COD-50). `godNodes`/`cycles` are offered to page selection, the Overview
+ * and per-Area warnings; threading them into the naming prompt is a follow-up.
  */
 export async function computeAreas(
   files: readonly string[],
   read: (path: string) => Promise<string>,
   opts: PartitionOptions & { alias?: Record<string, string> } = {},
-): Promise<{ areas: Area[]; fileCount: number; godNodes: GodNode[] }> {
+): Promise<{ areas: Area[]; fileCount: number; godNodes: GodNode[]; cycles: ImportCycle[] }> {
   const { nodes, edges } = await buildImportEdges(files, read, { alias: opts.alias });
   const areas = partitionFiles(nodes, edges, opts);
   const godNodes = rankLoadBearing(nodes, edges);
-  return { areas, fileCount: nodes.length, godNodes };
+  const cycles = findImportCycles(edges);
+  return { areas, fileCount: nodes.length, godNodes, cycles };
 }
 
 /** Run the full bootstrap against a real repo on disk. */
 export async function buildCodeGraphAreas(
   cwd: string,
   opts: PartitionOptions & { alias?: Record<string, string> } = {},
-): Promise<{ areas: Area[]; fileCount: number; godNodes: GodNode[] }> {
+): Promise<{ areas: Area[]; fileCount: number; godNodes: GodNode[]; cycles: ImportCycle[] }> {
   const files = await listTrackedFiles(cwd);
   return computeAreas(files, (p) => readFile(join(cwd, p), "utf8"), opts);
 }

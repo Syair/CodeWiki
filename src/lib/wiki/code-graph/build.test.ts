@@ -23,12 +23,13 @@ describe("computeAreas", () => {
       "src/b/two.ts": `import { three } from "./three";`,
       "src/b/three.ts": `export const three = 3;`,
     };
-    const { areas, fileCount, godNodes } = await computeAreas(
+    const { areas, fileCount, godNodes, cycles } = await computeAreas(
       Object.keys(sources),
       async (p) => sources[p],
       { minClusterSize: 3, maxAreas: 12 },
     );
     expect(fileCount).toBe(6);
+    expect(cycles).toEqual([]); // the fixture imports are acyclic
     expect(areas).toHaveLength(2);
     for (const a of areas) {
       const dirs = new Set(a.files.map((f) => f.split("/")[1]));
