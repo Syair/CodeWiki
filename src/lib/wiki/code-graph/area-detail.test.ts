@@ -57,6 +57,21 @@ describe("buildAreaDetailPrompt", () => {
     const prompt = buildAreaDetailPrompt({ areaTitle: "A", files, filesLimit: 10 });
     expect(prompt).toContain("…and 40 more");
   });
+
+  it("includes documented intent markers when provided", () => {
+    const prompt = buildAreaDetailPrompt({
+      areaTitle: "A",
+      files: ["src/a.ts"],
+      markers: [{ kind: "WHY", text: "debounce avoids thrashing", file: "src/a.ts", line: 12 }],
+    });
+    expect(prompt).toContain("Documented intent");
+    expect(prompt).toContain("- src/a.ts:12 [WHY] debounce avoids thrashing");
+  });
+
+  it("omits the intent section when there are no markers", () => {
+    const prompt = buildAreaDetailPrompt({ areaTitle: "A", files: ["src/a.ts"] });
+    expect(prompt).not.toContain("Documented intent");
+  });
 });
 
 describe("proposeAreaDetail", () => {
