@@ -6,10 +6,17 @@
  * forest root). The partition is *authoritative*; the naming agent (COD-38) only
  * names communities and may propose merges, it never repartitions.
  *
- * Two guardrails run before anyone sees the result (ADR-0022 "Cluster quality is
- * guarded"): tiny communities (`< minClusterSize` files) are merged into their
- * strongest neighbour, and if more than `maxAreas` remain the smallest are
- * merged down. Louvain is seeded so the same code reproduces the same Areas.
+ * Three guardrails run before anyone sees the result (ADR-0022 "Cluster quality
+ * is guarded"): a community that dominates the graph is recursively re-partitioned
+ * (split); tiny communities (`< minClusterSize` files) are merged into their
+ * strongest neighbour; and if more than `maxAreas` remain the smallest are merged
+ * down. Order is split → merge-tiny → cap, so the merge guardrails still bound the
+ * final Area count. Louvain is seeded so the same code reproduces the same Areas.
+ *
+ * The split guardrail borrows graphify's idea (cluster.py, MIT — Copyright (c)
+ * 2026 Safi Shamsi): re-run community detection on any community exceeding a
+ * fraction of the whole graph and splice the sub-communities back in. We do it
+ * natively with our own seeded `louvain()` rather than porting code.
  */
 
 import Graph from "graphology";
@@ -26,6 +33,13 @@ export type PartitionOptions = {
   minClusterSize?: number;
   /** Hard cap on Areas; the smallest are merged down to reach it. Default 12. */
   maxAreas?: number;
+  /**
+   * A community larger than this fraction of the whole graph is recursively
+   * re-partitioned before the merge guardrails run. Default 0.25.
+   */
+  oversizeFraction?: number;
+  /** A community is only ever split if it has at least this many files. Default 10. */
+  minSplitSize?: number;
   /** Seed for the deterministic RNG, so partitions are reproducible. */
   seed?: number;
 };
@@ -142,6 +156,88 @@ function capCount(graph: Graph, communities: CommMap, maxAreas: number): void {
   }
 }
 
+/** Induce the weighted subgraph on `members` (only edges with both ends inside). */
+function induceSubgraph(graph: Graph, members: readonly string[]): Graph {
+  const memberSet = new Set(members);
+  const sub = new Graph({ type: "undirected" });
+  for (const m of members) sub.addNode(m);
+  graph.forEachEdge((_e, attr, source, target) => {
+    if (memberSet.has(source) && memberSet.has(target)) {
+      sub.addEdge(source, target, { weight: attr.weight });
+    }
+  });
+  return sub;
+}
+
+/**
+ * Re-derive a deterministic seed from the base seed and a community's members
+ * (FNV-style fold over the sorted file list), so each induced re-partition is
+ * reproducible yet distinct from the top-level pass.
+ */
+function deriveSplitSeed(base: number, members: readonly string[]): number {
+  let h = (base ^ 0x9e3779b9) >>> 0;
+  for (const f of [...members].sort()) {
+    for (let i = 0; i < f.length; i++) h = Math.imul(h ^ f.charCodeAt(i), 0x01000193) >>> 0;
+    h = (h ^ 0x85ebca6b) >>> 0;
+  }
+  return h >>> 0;
+}
+
+/**
+ * Recursively split communities that dominate the graph (graphify idea, MIT —
+ * Copyright (c) 2026 Safi Shamsi). A community is split when it is both larger
+ * than `oversizeFraction * totalFiles` and has at least `minSplitSize` files: we
+ * induce its subgraph and re-run `louvain()` with a re-derived seed, recursing
+ * into the pieces. If the re-partition doesn't actually break it up (one
+ * community out, or no internal edges) the original is kept. The fraction is
+ * always measured against the *whole* graph, so the threshold is stable across
+ * recursion depth.
+ */
+function splitOversized(
+  graph: Graph,
+  communities: CommMap,
+  opts: {
+    totalFiles: number;
+    oversizeFraction: number;
+    minSplitSize: number;
+    resolution: number;
+    seed: number;
+  },
+): CommMap {
+  const threshold = opts.oversizeFraction * opts.totalFiles;
+  const out: CommMap = new Map();
+  let nextId = 0;
+
+  const recurse = (members: string[]): void => {
+    const oversized = members.length > threshold && members.length >= opts.minSplitSize;
+    const sub = oversized ? induceSubgraph(graph, members) : null;
+    if (!sub || sub.size === 0) {
+      out.set(nextId++, members);
+      return;
+    }
+    const mapping = louvain(sub, {
+      resolution: opts.resolution,
+      getEdgeWeight: "weight",
+      rng: mulberry32(deriveSplitSeed(opts.seed, members)),
+    });
+    const groups = new Map<number, string[]>();
+    for (const m of members) {
+      const c = mapping[m] ?? 0;
+      const arr = groups.get(c);
+      if (arr) arr.push(m);
+      else groups.set(c, [m]);
+    }
+    if (groups.size <= 1) {
+      out.set(nextId++, members); // re-partition didn't break it up — keep original
+      return;
+    }
+    for (const g of groups.values()) recurse(g);
+  };
+
+  for (const files of communities.values()) recurse(files);
+  return out;
+}
+
 /**
  * Partition repo files into Areas. `nodes` is the full file set (isolated files
  * included — they get folded into a neighbour or the largest Area). Returns
@@ -155,6 +251,9 @@ export function partitionFiles(
   const minSize = opts.minClusterSize ?? 3;
   const maxAreas = opts.maxAreas ?? 12;
   const resolution = opts.resolution ?? 1;
+  const oversizeFraction = opts.oversizeFraction ?? 0.25;
+  const minSplitSize = opts.minSplitSize ?? 10;
+  const seed = opts.seed ?? 0x5eed;
   if (nodes.length === 0) return [];
 
   const graph = new Graph({ type: "undirected" });
@@ -173,7 +272,7 @@ export function partitionFiles(
       ? louvain(graph, {
           resolution,
           getEdgeWeight: "weight",
-          rng: mulberry32(opts.seed ?? 0x5eed),
+          rng: mulberry32(seed),
         })
       : Object.fromEntries(nodes.map((n, i) => [n, i]));
 
@@ -185,10 +284,17 @@ export function partitionFiles(
     else communities.set(c, [n]);
   }
 
-  mergeTiny(graph, communities, minSize);
-  capCount(graph, communities, maxAreas);
+  const split = splitOversized(graph, communities, {
+    totalFiles: nodes.length,
+    oversizeFraction,
+    minSplitSize,
+    resolution,
+    seed,
+  });
+  mergeTiny(graph, split, minSize);
+  capCount(graph, split, maxAreas);
 
-  return [...communities.values()]
+  return [...split.values()]
     .map((files) => files.slice().sort())
     .sort((a, b) => b.length - a.length || a[0].localeCompare(b[0]))
     .map((files, id) => ({ id, files }));

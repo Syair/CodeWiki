@@ -14,6 +14,46 @@ function twoTriangles(): { nodes: string[]; edges: ImportEdge[] } {
   return { nodes, edges };
 }
 
+/**
+ * One dominant region of four tightly-coupled triangles plus eight weakly-chained
+ * filler triangles. The whole-graph Louvain pass lumps the dominant region into a
+ * single 12-file community (a strict subset of the 36-file graph, well over the
+ * 0.25 fraction); inducing that community and re-running splits it back into its
+ * four triangles. This is the hierarchical structure the split guardrail targets.
+ */
+function dominantRegion(): { nodes: string[]; edges: ImportEdge[]; dFiles: string[] } {
+  const e = (from: string, to: string, weight: number): ImportEdge => ({ from, to, weight });
+  const tri = (p: string) => {
+    const n = [`${p}a`, `${p}b`, `${p}c`];
+    return { n, ed: [e(n[0], n[1], 5), e(n[1], n[2], 5), e(n[0], n[2], 5)] };
+  };
+  const nodes: string[] = [];
+  const edges: ImportEdge[] = [];
+  const d: string[][] = [];
+  for (let k = 0; k < 4; k++) {
+    const t = tri(`d${k}_`);
+    nodes.push(...t.n);
+    edges.push(...t.ed);
+    d.push(t.n);
+  }
+  // Couple every dominant triangle to the next two — strong enough to merge them.
+  for (let k = 0; k < 4; k++)
+    for (const j of [k + 1, k + 2])
+      if (j < 4) {
+        edges.push(e(d[k][2], d[j][0], 5));
+        edges.push(e(d[k][1], d[j][1], 5));
+      }
+  let prev = "d0_a";
+  for (let f = 0; f < 8; f++) {
+    const t = tri(`f${f}_`);
+    nodes.push(...t.n);
+    edges.push(...t.ed);
+    edges.push(e(prev, t.n[0], 1)); // weak chain so filler stays attached but separate
+    prev = t.n[1];
+  }
+  return { nodes, edges, dFiles: nodes.filter((n) => n.startsWith("d")).sort() };
+}
+
 describe("partitionFiles", () => {
   it("separates two densely-connected groups into two Areas", () => {
     const { nodes, edges } = twoTriangles();
@@ -66,6 +106,46 @@ describe("partitionFiles", () => {
     const a = partitionFiles(nodes, edges);
     const b = partitionFiles(nodes, edges);
     expect(a).toEqual(b);
+  });
+
+  it("splits an over-large community the top-level pass lumped together", () => {
+    const { nodes, edges, dFiles } = dominantRegion();
+
+    // Split disabled (oversizeFraction 1 → no community can exceed the whole graph):
+    // the dominant region survives as one 12-file Area.
+    const off = partitionFiles(nodes, edges, { minClusterSize: 3, maxAreas: 99, oversizeFraction: 1 });
+    const dominant = off.find((a) => a.files.length === 12);
+    expect(dominant).toBeDefined();
+    expect(dominant!.files.slice().sort()).toEqual(dFiles);
+
+    // Split enabled (defaults: oversizeFraction 0.25, minSplitSize 10): the 12-file
+    // community is subdivided — its files now span several Areas, none holds all 12.
+    const on = partitionFiles(nodes, edges, { minClusterSize: 3, maxAreas: 99 });
+    const areasWithD = on.filter((a) => a.files.some((f) => f.startsWith("d")));
+    expect(areasWithD.length).toBeGreaterThan(1);
+    expect(on.some((a) => dFiles.every((f) => a.files.includes(f)))).toBe(false);
+    // No files lost or duplicated by splitting.
+    expect(on.flatMap((a) => a.files).sort()).toEqual(nodes.slice().sort());
+  });
+
+  it("split partition is deterministic across runs", () => {
+    const { nodes, edges } = dominantRegion();
+    expect(partitionFiles(nodes, edges)).toEqual(partitionFiles(nodes, edges));
+  });
+
+  it("leaves a balanced graph unchanged whether or not splitting is enabled", () => {
+    const { nodes, edges } = twoTriangles();
+    const off = partitionFiles(nodes, edges, { minClusterSize: 3, oversizeFraction: 1 });
+    const on = partitionFiles(nodes, edges, { minClusterSize: 3 });
+    expect(on).toEqual(off);
+    expect(on).toHaveLength(2);
+  });
+
+  it("still enforces maxAreas after splitting an over-large community", () => {
+    const { nodes, edges } = dominantRegion();
+    const areas = partitionFiles(nodes, edges, { minClusterSize: 3, maxAreas: 5 });
+    expect(areas.length).toBeLessThanOrEqual(5);
+    expect(areas.flatMap((a) => a.files).sort()).toEqual(nodes.slice().sort());
   });
 
   it("handles an empty repo and an edgeless repo", () => {
