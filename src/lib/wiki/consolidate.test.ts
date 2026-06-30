@@ -1,6 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { buildRoutingMap, type PageInput } from "./routing-map";
-import { proposeConsolidation, consolidationStatus, enrichProposal } from "./consolidate";
+import {
+  proposeConsolidation,
+  consolidationStatus,
+  enrichProposal,
+  pickParentByReferences,
+} from "./consolidate";
 import type { PageType } from "./schema";
 
 const page = (
@@ -45,7 +50,30 @@ describe("proposeConsolidation", () => {
   it("proposes re-parenting an orphan under the hub it's a subset of", () => {
     const { reparents } = proposeConsolidation(map);
     expect(reparents).toHaveLength(1);
-    expect(reparents[0]).toMatchObject({ page: "ID_D", newParent: "ID_C" });
+    // D's refs ⊂ C (score 1.0) → a confident, pre-checked suggestion.
+    expect(reparents[0]).toMatchObject({ page: "ID_D", newParent: "ID_C", confident: true });
+  });
+
+  it("surfaces a near-miss orphan as a ranked, non-confident suggestion", () => {
+    // G shares 1 of its 2 refs with hub H (4 refs) → subset 0.5: under the 0.6
+    // confident bar but over the 0.35 suggest floor, so it shows unchecked.
+    const m = buildRoutingMap([
+      page("ID_H", "hub", "Hub", "module", ["x/a.ts", "x/b.ts", "x/c.ts", "x/d.ts"]),
+      page("ID_G", "orphan", "Orphan", "flow", ["x/a.ts", "y/z.ts"]),
+    ]);
+    const { reparents } = proposeConsolidation(m);
+    expect(reparents).toHaveLength(1);
+    expect(reparents[0]).toMatchObject({ page: "ID_G", newParent: "ID_H", confident: false });
+    expect(reparents[0].score).toBeCloseTo(0.5);
+  });
+
+  it("hides orphans whose best match is below the suggest floor", () => {
+    // G shares 1 of 4 refs with H → subset 0.25, under the 0.35 floor.
+    const m = buildRoutingMap([
+      page("ID_H", "hub", "Hub", "module", ["x/a.ts", "x/b.ts", "x/c.ts", "x/d.ts"]),
+      page("ID_G", "orphan", "Orphan", "flow", ["x/a.ts", "y/z.ts", "y/w.ts", "y/v.ts"]),
+    ]);
+    expect(proposeConsolidation(m).reparents).toHaveLength(0);
   });
 
   it("does not put a merged page into a re-parent (op sets never conflict)", () => {
@@ -58,7 +86,11 @@ describe("proposeConsolidation", () => {
   });
 
   it("proposes nothing when thresholds are unreachable", () => {
-    const prop = proposeConsolidation(map, { mergeThreshold: 1.1, reparentThreshold: 1.1 });
+    const prop = proposeConsolidation(map, {
+      mergeThreshold: 1.1,
+      reparentThreshold: 1.1,
+      suggestThreshold: 1.1,
+    });
     expect(prop.merges).toHaveLength(0);
     expect(prop.reparents).toHaveLength(0);
   });
@@ -110,5 +142,36 @@ describe("enrichProposal", () => {
     expect(enriched.merges[0].dissolve.id).toBe("ID_E");
     expect(enriched.reparents[0].page.id).toBe("ID_D");
     expect(enriched.reparents[0].newParent).toMatchObject({ id: "ID_C", slug: "wiki-layer" });
+  });
+});
+
+describe("pickParentByReferences", () => {
+  it("files a new page under the existing page its citations are a subset of", () => {
+    // Refs ⊂ C's references → C is the parent.
+    const hit = pickParentByReferences(map, ["wiki/a.ts", "wiki/b.ts"]);
+    expect(hit).toMatchObject({ parent: "ID_C" });
+    expect(hit!.score).toBe(1);
+  });
+
+  it("returns null when nothing clears the subset threshold (stays a root)", () => {
+    expect(pickParentByReferences(map, ["unrelated/x.ts", "unrelated/y.ts"])).toBeNull();
+  });
+
+  it("returns null for a page that cites no code", () => {
+    expect(pickParentByReferences(map, [])).toBeNull();
+  });
+
+  it("never files a page under itself (excludeId)", () => {
+    // C's own refs are trivially a subset of C; excluding it picks no one else.
+    const refs = ["wiki/a.ts", "wiki/b.ts", "wiki/c.ts", "wiki/d.ts"];
+    expect(pickParentByReferences(map, refs, { excludeId: "ID_C" })).toBeNull();
+  });
+
+  it("honors a custom threshold", () => {
+    // Half of these two refs are in C → score 0.5, below the default 0.6.
+    expect(pickParentByReferences(map, ["wiki/a.ts", "other/z.ts"])).toBeNull();
+    expect(
+      pickParentByReferences(map, ["wiki/a.ts", "other/z.ts"], { threshold: 0.5 }),
+    ).toMatchObject({ parent: "ID_C" });
   });
 });

@@ -16,16 +16,24 @@
  */
 
 import type { Agent } from "@/lib/agents";
-import { buildPagePrompt } from "@/lib/wiki/prompts";
+import { buildPagePrompt, type ExistingPage } from "@/lib/wiki/prompts";
 import { extractMdx } from "@/lib/wiki/extract";
 import { validateComponents } from "@/lib/wiki/validate";
+import { validateTitle } from "@/lib/wiki/title-rule";
 import { compilePage } from "@/lib/wiki/render";
 import { PageExistsError, resolveSlug, writePage } from "@/lib/wiki/write";
 import { captureReferenceHashes } from "@/lib/drift";
 import { isValidSlug, readPage } from "@/lib/wiki/read";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { newPageId } from "@/lib/wiki/id";
-import { stampIdentity, writeRoutingMap, loadRoutingMap } from "@/lib/wiki/routing-map";
+import {
+  stampIdentity,
+  writeRoutingMap,
+  loadRoutingMap,
+  referencePaths,
+  type RoutingMap,
+} from "@/lib/wiki/routing-map";
+import { pickParentByReferences } from "@/lib/wiki/consolidate";
 import { bindCrossLinkIds } from "@/lib/wiki/crosslinks";
 import type { PageType, Provenance } from "@/lib/wiki/schema";
 import { exec as execCb } from "node:child_process";
@@ -52,7 +60,15 @@ export type GenEvent =
   | { kind: "agent-stderr"; data: string }
   | { kind: "validation-error"; attempt: number; errors: string[] }
   | { kind: "cancelled" }
-  | { kind: "done"; slug: string; path: string; attempts: number; url: string }
+  | {
+      kind: "done";
+      slug: string;
+      path: string;
+      attempts: number;
+      url: string;
+      /** When auto-filed (ADR-0015), the parent it landed under. */
+      autoFiledUnder?: { title: string; slug: string } | null;
+    }
   | { kind: "error"; phase: string; message?: string; errors?: string[]; preserved_source?: string | null };
 
 export type GenPhase =
@@ -81,6 +97,14 @@ export type GenerateOptions = {
   provenance?: Provenance;
   /** Forest parent's page id (ADR-0013). Omit/null ⇒ this page is a root. */
   parent?: string | null;
+  /**
+   * Auto-file under a parent inferred from this page's citations (ADR-0015)
+   * when no explicit `parent` is given and this isn't a regen. Set by the
+   * ad-hoc New-page route so single pages join the forest instead of landing
+   * flat; left off by the outline batch, whose forest is built by the first
+   * consolidation.
+   */
+  autoFileParent?: boolean;
   /** Optional override for the SHA stamp (rare; defaults to git HEAD in cwd). */
   generatedAtSha?: string;
   /** Optional override for the ISO timestamp (rare; defaults to now). */
@@ -158,6 +182,18 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
     return { source: extracted, rawStdout: stdout, code };
   };
 
+  // Load the wiki's current routing map once, up front. It feeds three things:
+  // the existing-pages context in the prompt (so this page cross-links instead
+  // of duplicating), the auto-file parent inference, and cross-link id binding
+  // below. Null on a fresh wiki with no map yet — every consumer degrades to
+  // "no other pages exist".
+  const existingMap: RoutingMap | null = await loadRoutingMap(wikiDir);
+  const existingPages: ExistingPage[] = existingMap
+    ? existingMap.pages
+        .filter((p) => p.slug !== opts.overwriteSlug)
+        .map((p) => ({ title: p.title, type: p.type }))
+    : [];
+
   const firstPrompt = buildPagePrompt({
     topic,
     type: type ?? undefined,
@@ -165,6 +201,7 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
     generatedAt,
     agentId: agent.id,
     agentVersion: agent.version,
+    existingPages,
   });
 
   let attempt = 1;
@@ -194,6 +231,11 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
     if (!comp.ok) return { ok: false, errors: comp.errors };
     try {
       const { frontmatter } = await compilePage(src);
+      // Topic-noun title gate (ADR-0022). A runbook/how-to title fails here and
+      // rides the existing one-retry (ADR-0007), so the generator self-corrects
+      // long sentence-style titles instead of shipping them.
+      const titleCheck = validateTitle(frontmatter.title);
+      if (!titleCheck.ok) return { ok: false, errors: titleCheck.errors };
       return { ok: true, errors: [], frontmatterTitle: frontmatter.title };
     } catch (err) {
       return {
@@ -270,16 +312,41 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
     existingProvenance = fm?.provenance ?? null;
   }
   pageId ??= newPageId();
+
+  // Resolve the forest parent. Precedence: an explicit `parent` opt always
+  // wins; on regen we preserve the page's existing parent; otherwise, when
+  // auto-filing is on (the ad-hoc New-page route), infer one from this page's
+  // citations (ADR-0015) so a single page joins the forest instead of landing
+  // flat at the root. Falls back to null — a root — when nothing clears the bar.
+  let resolvedParent: string | null;
+  let autoFiledUnder: { title: string; slug: string } | null = null;
+  if (opts.parent !== undefined) {
+    resolvedParent = opts.parent;
+  } else if (opts.overwriteSlug) {
+    resolvedParent = existingParent;
+  } else if (opts.autoFileParent && existingMap) {
+    const fm = splitPage(source)?.frontmatter;
+    const refs = fm ? referencePaths(fm) : [];
+    const suggestion = pickParentByReferences(existingMap, refs, { excludeId: pageId });
+    resolvedParent = suggestion?.parent ?? null;
+    const parentEntry = suggestion
+      ? existingMap.pages.find((p) => p.id === suggestion.parent)
+      : undefined;
+    if (parentEntry) autoFiledUnder = { title: parentEntry.title, slug: parentEntry.slug };
+  } else {
+    resolvedParent = null;
+  }
+
   source = stampIdentity(source, {
     id: pageId,
     provenance: opts.provenance ?? existingProvenance ?? "outline",
-    parent: opts.parent !== undefined ? opts.parent : existingParent,
+    parent: resolvedParent,
   });
 
   // Bind this page's cross-links to their targets' ids (ADR-0013) so they
-  // survive a later rename or merge. Targets not yet in the map stay
-  // title-only and get bound on a future regen.
-  const existingMap = await loadRoutingMap(wikiDir);
+  // survive a later rename or merge. Reuses the map loaded at the top of this
+  // call — nothing else writes this wiki between then and now. Targets not yet
+  // in the map stay title-only and get bound on a future regen.
   if (existingMap) source = bindCrossLinkIds(source, existingMap);
 
   const title = valid.frontmatterTitle ?? topic;
@@ -314,6 +381,7 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
     path: result.path,
     attempts: attempt,
     url: `/wiki/${result.slug}`,
+    autoFiledUnder,
   });
 
   return {

@@ -119,6 +119,10 @@ export async function POST(req: Request) {
           overwriteSlug: body.overwriteSlug,
           provenance: body.provenance,
           parent: body.parent,
+          // Auto-file ad-hoc pages into the forest (ADR-0015): only when the
+          // caller named no explicit parent and this isn't a regen. The
+          // selection/expand path passes `parent`, so it opts out here.
+          autoFileParent: body.parent === undefined && !body.overwriteSlug,
           abortSignal: abort.signal,
           onEvent: emit,
         });

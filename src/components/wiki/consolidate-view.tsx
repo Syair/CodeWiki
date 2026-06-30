@@ -21,7 +21,7 @@ import {
 
 type PageRef = { id: string; slug: string; title: string; url: string };
 type Merge = { keep: PageRef; dissolve: PageRef; score: number; sharedRefs: string[] };
-type Reparent = { page: PageRef; newParent: PageRef; score: number };
+type Reparent = { page: PageRef; newParent: PageRef; score: number; confident: boolean };
 type Status = {
   due: boolean;
   currentCount: number;
@@ -65,10 +65,13 @@ export function ConsolidateView() {
       }
       const data = (await res.json()) as Data;
       setState({ kind: "loaded", data });
+      // Pre-check merges and only the *confident* re-parents (≥0.6). Weaker
+      // re-parent suggestions are listed but left unchecked for the user to
+      // approve deliberately.
       setSelected(
         new Set([
           ...data.proposal.merges.map(mergeKey),
-          ...data.proposal.reparents.map(reparentKey),
+          ...data.proposal.reparents.filter((r) => r.confident).map(reparentKey),
         ]),
       );
     } catch (err) {
@@ -253,9 +256,16 @@ function LoadedView({
 
           {reparents.length > 0 && (
             <section>
-              <h2 className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <h2 className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 <FolderTree className="size-3.5" /> Re-parent ({reparents.length})
               </h2>
+              {reparents.some((r) => !r.confident) && (
+                <p className="mb-2 text-xs text-muted-foreground">
+                  Checked rows are high-confidence matches. Unchecked rows are
+                  weaker suggestions ranked by overlap — review and tick the
+                  ones that belong before applying.
+                </p>
+              )}
               <ul className="space-y-2">
                 {reparents.map((r) => {
                   const key = reparentKey(r);
@@ -264,6 +274,9 @@ function LoadedView({
                       <Row checked={selected.has(key)} onToggle={() => onToggle(key)} score={r.score}>
                         File <span className="font-medium">{r.page.title}</span> under{" "}
                         <span className="font-medium">{r.newParent.title}</span>
+                        {!r.confident && (
+                          <span className="ml-1 text-muted-foreground">· suggested</span>
+                        )}
                       </Row>
                     </li>
                   );

@@ -35,6 +35,68 @@ function byTypeThenTitle(a: PageSummary, b: PageSummary): number {
   return TYPE_ORDER[a.type] - TYPE_ORDER[b.type] || a.title.localeCompare(b.title);
 }
 
+// Resizable sidebar width. Fixed 256px clipped long/nested titles with no
+// recourse; this lets the user widen the rail and remembers the choice.
+const SIDEBAR_WIDTH_KEY = "codewiki:sidebarWidth";
+const SIDEBAR_MIN_W = 200;
+const SIDEBAR_MAX_W = 480;
+const SIDEBAR_DEFAULT_W = 256;
+
+/**
+ * Drag-to-resize the sidebar, persisted to localStorage. SSR renders the
+ * default width and the saved value is applied after mount, so first paint
+ * matches the server (no hydration mismatch). Returns the current width plus a
+ * pointer-down handler for the resize gutter.
+ */
+function useSidebarWidth(): {
+  width: number;
+  startResize: (e: React.PointerEvent) => void;
+} {
+  const [width, setWidth] = useState(SIDEBAR_DEFAULT_W);
+
+  useEffect(() => {
+    // Read the saved width *after* mount, not during render: the server has no
+    // localStorage, so initializing from it in render would make the client's
+    // first paint (the saved width) disagree with the server's (the default)
+    // and trip a hydration mismatch on the inline width. Post-mount setState is
+    // the intended pattern for hydrating from an external store.
+    const saved = Number(localStorage.getItem(SIDEBAR_WIDTH_KEY));
+    if (Number.isFinite(saved) && saved >= SIDEBAR_MIN_W && saved <= SIDEBAR_MAX_W) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate from localStorage
+      setWidth(saved);
+    }
+  }, []);
+
+  const startResize = (e: React.PointerEvent) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = width;
+    let latest = startW;
+    const onMove = (ev: PointerEvent) => {
+      latest = Math.min(
+        SIDEBAR_MAX_W,
+        Math.max(SIDEBAR_MIN_W, startW + (ev.clientX - startX)),
+      );
+      setWidth(latest);
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      document.body.style.userSelect = "";
+      try {
+        localStorage.setItem(SIDEBAR_WIDTH_KEY, String(latest));
+      } catch {
+        // ignore — width just won't persist
+      }
+    };
+    document.body.style.userSelect = "none";
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
+  return { width, startResize };
+}
+
 const PHASE_LABEL: Partial<Record<OutlinePhase, string>> = {
   surveying: "Surveying…",
   outlining: "Outlining…",
@@ -80,7 +142,9 @@ function PageLink({
         title={`${page.title} — ${STATE_LABEL[state ?? "unknown"]}`}
         className={`size-1.5 shrink-0 rounded-full ${DOT_BY_STATE[state ?? "unknown"]}`}
       />
-      <span className="flex-1 truncate">{page.title}</span>
+      <span title={page.title} className="flex-1 truncate">
+        {page.title}
+      </span>
     </Link>
   );
 }
@@ -176,6 +240,7 @@ export function WikiSidebar({
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [outlinePhase, setOutlinePhase] = useState<OutlinePhase>("idle");
   const [driftBySlug, setDriftBySlug] = useState<Record<string, RefStatus>>({});
+  const { width, startResize } = useSidebarWidth();
 
   // "Check all" (ADR-0002): one rollup fetch paints every page's freshness
   // dot. The key includes each page's generated_at, not just its slug, so the
@@ -257,7 +322,11 @@ export function WikiSidebar({
   for (const arr of childrenByParent.values()) arr.sort(byTypeThenTitle);
 
   return (
-    <aside className="hidden w-64 shrink-0 overflow-y-auto border-r border-border bg-sidebar px-3 py-4 md:block">
+    <>
+    <aside
+      style={{ width }}
+      className="hidden shrink-0 overflow-y-auto border-r border-border bg-sidebar px-3 py-4 md:block"
+    >
       <p className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
         Views
       </p>
@@ -366,6 +435,15 @@ export function WikiSidebar({
         </>
       )}
     </aside>
+    <div
+      onPointerDown={startResize}
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Resize sidebar"
+      title="Drag to resize"
+      className="hidden w-1.5 shrink-0 cursor-col-resize bg-transparent transition-colors hover:bg-primary/30 md:block"
+    />
+    </>
   );
 }
 

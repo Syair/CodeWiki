@@ -46,6 +46,7 @@ type SseEvent =
       path: string;
       attempts: number;
       url: string;
+      autoFiledUnder?: { title: string; slug: string } | null;
     }
   | {
       kind: "error";
@@ -60,7 +61,12 @@ type GenState = {
   stdout: string;
   validationErrors: string[];
   attempts: number;
-  result?: { slug: string; url: string; attempts: number };
+  result?: {
+    slug: string;
+    url: string;
+    attempts: number;
+    autoFiledUnder?: { title: string; slug: string } | null;
+  };
   errorMessage?: string;
 };
 
@@ -278,6 +284,7 @@ export function GenerateModal({
               slug: event.slug,
               url: event.url,
               attempts: event.attempts,
+              autoFiledUnder: event.autoFiledUnder ?? null,
             },
             attempts: event.attempts,
           };
@@ -628,6 +635,18 @@ function ProgressView({
               {state.result.url}
             </p>
           )}
+          {isDone &&
+            (state.result?.autoFiledUnder ? (
+              <p className="mt-1 text-xs text-emerald-800 dark:text-emerald-200">
+                Filed under <strong>{state.result.autoFiledUnder.title}</strong>.
+                Move it anytime from <strong>Consolidate</strong>.
+              </p>
+            ) : (
+              <p className="mt-1 text-xs text-muted-foreground">
+                Added as a top-level page. Run <strong>Consolidate</strong> to
+                file it under a related page.
+              </p>
+            ))}
           {state.validationErrors.length > 0 && !isDone && (
             <ul className="mt-2 space-y-0.5 text-xs">
               {state.validationErrors.map((e, i) => (

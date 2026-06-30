@@ -1,5 +1,9 @@
 import { ALLOWED_COMPONENT_NAMES } from "@/components/mdx";
 import { PAGE_TYPES, type PageType } from "./schema";
+import { TITLE_RULE_PROMPT } from "./title-rule";
+
+/** A page that already exists in the wiki, for cross-link/dedup context. */
+export type ExistingPage = { title: string; type: PageType };
 
 export type PagePromptInput = {
   /** Natural-language description of what the page should document. */
@@ -14,7 +18,39 @@ export type PagePromptInput = {
   agentId: string;
   /** Agent version string, if known. */
   agentVersion?: string | null;
+  /**
+   * Pages already in this wiki (COD: content consolidation). Listed so the
+   * agent cross-links to them rather than re-documenting their subject. Omit
+   * or pass an empty list for the first page in a fresh wiki.
+   */
+  existingPages?: ExistingPage[];
 };
+
+/** At most this many existing titles go into the prompt — keep it token-cheap. */
+const MAX_EXISTING_PAGES = 100;
+
+/** Render the "pages that already exist — cross-link, don't duplicate" block. */
+function existingPagesSection(pages: ExistingPage[]): string {
+  if (pages.length === 0) return "";
+  const shown = pages.slice(0, MAX_EXISTING_PAGES);
+  const lines = shown
+    .map((p) => `- ${p.title} *(${p.type})*`)
+    .join("\n");
+  const more =
+    pages.length > shown.length
+      ? `\n\n…and ${pages.length - shown.length} more. `
+      : "";
+  return `
+## Existing wiki pages — cross-link, don't duplicate
+
+These pages already exist in this wiki. When this page touches a subject one of
+them owns, **link to it** with \`<CrossLink page="Exact Title" />\` instead of
+re-explaining it, and keep this page focused on *its own* topic. Do not produce
+a page that substantially overlaps one below — defer to it.
+
+${lines}${more}
+`.trim();
+}
 
 const COMPONENT_REFERENCE = `
 | Component | Form |
@@ -63,11 +99,15 @@ title: ...
 prose and components here
 \`\`\`
 
+## Title rule (strict)
+
+${TITLE_RULE_PROMPT} Keep it under ~50 characters.
+
 ## Frontmatter shape (required)
 
 \`\`\`yaml
 ---
-title: <short, descriptive — under 60 chars>
+title: <topic noun phrase, sentence case, under ~50 chars — see Title rule>
 type: <one of: ${PAGE_TYPES.join(" | ")}>
 generated_at_sha: "${input.generatedAtSha}"
 generated_at: "${input.generatedAt}"
@@ -118,6 +158,8 @@ ${COMPONENT_REFERENCE}
 - For a Flow page, lead with a one-paragraph summary, then a sequence diagram if applicable, then narrative.
 - For an Overview page, open with a one-sentence definition of the subsystem, then 2–4 *short* paragraphs (or a few \`###\` subheadings) covering its main moving parts — never one continuous essay. Add a \`<Mermaid>\` of how the parts relate when it clarifies, and close with the "In this section" index of child pages.
 - Aim for the page a careful developer would naturally navigate to. Don't pad with filler.
+
+${existingPagesSection(input.existingPages ?? [])}
 
 ## Source of truth
 

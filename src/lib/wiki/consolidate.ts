@@ -53,6 +53,13 @@ export type ReparentCandidate = {
   /** Proposed parent page id. */
   newParent: string;
   score: number;
+  /**
+   * True when the match is strong enough to pre-select (≥ reparentThreshold).
+   * Weaker matches above the suggest floor are still surfaced — ranked, but
+   * unchecked — so a near-miss orphan isn't hidden the way the old hard gate
+   * hid everything below 0.6.
+   */
+  confident: boolean;
 };
 
 export type ConsolidationProposal = {
@@ -60,12 +67,53 @@ export type ConsolidationProposal = {
   reparents: ReparentCandidate[];
 };
 
+export type ParentSuggestion = { parent: string; score: number };
+
+/**
+ * Pick the best forest parent for a page whose cited code files are `refs`,
+ * using the same subset signal the consolidation re-parent uses (ADR-0015):
+ * the existing page whose references most contain this page's. Used to auto-
+ * file a freshly generated ad-hoc page instead of dropping it at the root.
+ *
+ * Returns null when nothing clears `threshold` (the page stays a root) or when
+ * the page cites no code. `excludeId` keeps a page off its own candidate list
+ * on regen.
+ */
+export function pickParentByReferences(
+  map: RoutingMap,
+  refs: string[],
+  opts: { threshold?: number; excludeId?: string } = {},
+): ParentSuggestion | null {
+  const threshold = opts.threshold ?? 0.6;
+  const child = new Set(refs);
+  if (child.size === 0) return null;
+  let best: ParentSuggestion | null = null;
+  for (const p of map.pages) {
+    if (p.id === opts.excludeId || p.references.length === 0) continue;
+    const score = subsetScore(child, new Set(p.references));
+    // Tie-break on smaller id so the choice is deterministic across rebuilds.
+    if (best === null || score > best.score || (score === best.score && p.id < best.parent)) {
+      best = { parent: p.id, score };
+    }
+  }
+  return best && best.score >= threshold ? best : null;
+}
+
 export type ConsolidateOptions = {
   /** Min reference Jaccard for a merge candidate. */
   mergeThreshold?: number;
-  /** Min subset score for a re-parent candidate. */
+  /** Min subset score to *pre-select* (mark confident) a re-parent. */
   reparentThreshold?: number;
+  /**
+   * Min subset score to *surface* a re-parent at all. Below reparentThreshold
+   * it shows ranked but unchecked. Defaults to 0.35 (capped at
+   * reparentThreshold), so near-miss orphans appear for manual approval.
+   */
+  suggestThreshold?: number;
 };
+
+/** Default floor for surfacing a (possibly unchecked) re-parent suggestion. */
+const DEFAULT_SUGGEST_THRESHOLD = 0.35;
 
 /**
  * Detect merge and re-parent candidates from the routing map. Merges are
@@ -79,6 +127,10 @@ export function proposeConsolidation(
 ): ConsolidationProposal {
   const mergeThreshold = opts.mergeThreshold ?? 0.5;
   const reparentThreshold = opts.reparentThreshold ?? 0.6;
+  // The suggest floor never exceeds the confident bar, so a "confident" match is
+  // always also surfaced.
+  const suggestThreshold =
+    opts.suggestThreshold ?? Math.min(DEFAULT_SUGGEST_THRESHOLD, reparentThreshold);
 
   const withRefs: WithRefs[] = map.pages
     .filter((p) => p.references.length > 0)
@@ -130,10 +182,18 @@ export function proposeConsolidation(
       const score = subsetScore(orphan.refs, other.refs);
       if (score > (best?.score ?? 0)) best = { id: other.entry.id, score };
     }
-    if (best && best.score >= reparentThreshold) {
-      reparents.push({ page: orphan.entry.id, newParent: best.id, score: best.score });
+    if (best && best.score >= suggestThreshold) {
+      reparents.push({
+        page: orphan.entry.id,
+        newParent: best.id,
+        score: best.score,
+        confident: best.score >= reparentThreshold,
+      });
     }
   }
+  // Rank strongest-first so the review list reads top-down; id break keeps it
+  // deterministic across rebuilds.
+  reparents.sort((a, b) => b.score - a.score || a.page.localeCompare(b.page));
 
   return { merges, reparents };
 }
@@ -181,7 +241,12 @@ export type EnrichedMerge = {
   score: number;
   sharedRefs: string[];
 };
-export type EnrichedReparent = { page: PageRef; newParent: PageRef; score: number };
+export type EnrichedReparent = {
+  page: PageRef;
+  newParent: PageRef;
+  score: number;
+  confident: boolean;
+};
 export type EnrichedProposal = { merges: EnrichedMerge[]; reparents: EnrichedReparent[] };
 
 /**
@@ -204,7 +269,8 @@ export function enrichProposal(
   for (const r of proposal.reparents) {
     const page = ref(r.page, map);
     const newParent = ref(r.newParent, map);
-    if (page && newParent) reparents.push({ page, newParent, score: r.score });
+    if (page && newParent)
+      reparents.push({ page, newParent, score: r.score, confident: r.confident });
   }
   return { merges, reparents };
 }
