@@ -23,7 +23,7 @@ describe("computeAreas", () => {
       "src/b/two.ts": `import { three } from "./three";`,
       "src/b/three.ts": `export const three = 3;`,
     };
-    const { areas, fileCount } = await computeAreas(
+    const { areas, fileCount, godNodes } = await computeAreas(
       Object.keys(sources),
       async (p) => sources[p],
       { minClusterSize: 3, maxAreas: 12 },
@@ -34,6 +34,10 @@ describe("computeAreas", () => {
       const dirs = new Set(a.files.map((f) => f.split("/")[1]));
       expect(dirs.size).toBe(1); // a-files together, b-files together
     }
+    // The load-bearing ranking comes off the same graph: src/a/three.ts is
+    // imported by both other a-files (fan-in 2), so it ranks first.
+    expect(godNodes[0].file).toBe("src/a/three.ts");
+    expect(godNodes[0].inDegree).toBe(2);
   });
 });
 

@@ -19,6 +19,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { buildImportEdges } from "./imports";
 import { partitionFiles, type Area, type PartitionOptions } from "./cluster";
+import { rankLoadBearing, type GodNode } from "./god-nodes";
 
 const execFileAsync = promisify(execFile);
 
@@ -57,23 +58,26 @@ export async function listTrackedFiles(cwd: string): Promise<string[]> {
 
 /**
  * The heart of the bootstrap, IO injected for testability: given the file list
- * and a reader, build edges and partition into Areas.
+ * and a reader, build edges, partition into Areas, and rank the load-bearing
+ * files (COD-51) off the same import graph. `godNodes` is offered to page
+ * selection and the Overview; threading it into the naming prompt is a follow-up.
  */
 export async function computeAreas(
   files: readonly string[],
   read: (path: string) => Promise<string>,
   opts: PartitionOptions & { alias?: Record<string, string> } = {},
-): Promise<{ areas: Area[]; fileCount: number }> {
+): Promise<{ areas: Area[]; fileCount: number; godNodes: GodNode[] }> {
   const { nodes, edges } = await buildImportEdges(files, read, { alias: opts.alias });
   const areas = partitionFiles(nodes, edges, opts);
-  return { areas, fileCount: nodes.length };
+  const godNodes = rankLoadBearing(nodes, edges);
+  return { areas, fileCount: nodes.length, godNodes };
 }
 
 /** Run the full bootstrap against a real repo on disk. */
 export async function buildCodeGraphAreas(
   cwd: string,
   opts: PartitionOptions & { alias?: Record<string, string> } = {},
-): Promise<{ areas: Area[]; fileCount: number }> {
+): Promise<{ areas: Area[]; fileCount: number; godNodes: GodNode[] }> {
   const files = await listTrackedFiles(cwd);
   return computeAreas(files, (p) => readFile(join(cwd, p), "utf8"), opts);
 }
