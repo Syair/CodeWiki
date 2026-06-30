@@ -29,6 +29,27 @@ describe("buildAreaNamingPrompt", () => {
     const prompt = buildAreaNamingPrompt({ areas: [big], survey: "s", filesPerArea: 5 });
     expect(prompt).toContain("…and 25 more");
   });
+
+  it("includes load-bearing files and import cycles when provided", () => {
+    const prompt = buildAreaNamingPrompt({
+      areas,
+      survey: "s",
+      godNodes: [
+        { file: "src/lib/wiki/generate-page.ts", inDegree: 5, outDegree: 1, degree: 6 },
+      ],
+      cycles: [["src/a.ts", "src/b.ts"]],
+    });
+    expect(prompt).toContain("Cross-cutting signals");
+    expect(prompt).toContain("Load-bearing files");
+    expect(prompt).toContain("src/lib/wiki/generate-page.ts (imported by 5)");
+    expect(prompt).toContain("Tangled coupling");
+    expect(prompt).toContain("src/a.ts → src/b.ts → src/a.ts");
+  });
+
+  it("omits the signals section when there are no god nodes or cycles", () => {
+    const prompt = buildAreaNamingPrompt({ areas, survey: "s" });
+    expect(prompt).not.toContain("Cross-cutting signals");
+  });
 });
 
 describe("validateAreaNames", () => {
