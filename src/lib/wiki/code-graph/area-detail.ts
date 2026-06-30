@@ -21,6 +21,7 @@ import {
 import { generateValidatedJson } from "../agent-json";
 import type { Reference } from "../schema";
 import { TITLE_RULE_PROMPT, flagRunbookTitle } from "../title-rule";
+import { formatIntentMarkers, type IntentMarker } from "./intent-markers";
 
 const DEFAULT_FILES_LIMIT = 40;
 
@@ -37,6 +38,8 @@ export function buildAreaDetailPrompt(input: {
   areaTitle: string;
   files: string[];
   survey?: string;
+  /** Intent markers (NOTE/WHY/HACK/…) scanned from this area's files (COD-52). */
+  markers?: IntentMarker[];
   filesLimit?: number;
   validationErrors?: string[];
 }): string {
@@ -49,6 +52,13 @@ export function buildAreaDetailPrompt(input: {
   const surveyBlock = input.survey
     ? `## Survey (broader context)\n\n${input.survey}\n\n`
     : "";
+
+  const markerBlock =
+    input.markers && input.markers.length > 0
+      ? `## Documented intent (from inline comments)\n\nNOTE/WHY/HACK/TODO/FIXME markers the authors left in these files — the *why* behind the code. Fold the relevant rationale into the pages and cite the \`file:line\`.\n\n${formatIntentMarkers(
+          input.markers,
+        )}\n\n`
+      : "";
 
   const retryBlock =
     input.validationErrors && input.validationErrors.length > 0
@@ -65,7 +75,7 @@ These are the source files that make up this area. Stay scoped to them — do no
 
 ${fileBlock}
 
-## Your task
+${markerBlock}## Your task
 
 Propose **3-8 detail pages** covering this area. For each page emit:
 
@@ -110,6 +120,8 @@ export async function proposeAreaDetail(input: {
   areaTitle: string;
   files: string[];
   survey?: string;
+  /** Intent markers scanned from this area's files, to surface documented rationale (COD-52). */
+  markers?: IntentMarker[];
   agent: Agent;
   maxAttempts?: number;
   signal?: AbortSignal;
@@ -124,6 +136,7 @@ export async function proposeAreaDetail(input: {
         areaTitle: input.areaTitle,
         files: input.files,
         survey: input.survey,
+        markers: input.markers,
         validationErrors: validationErrors.length > 0 ? validationErrors : undefined,
       }),
     extract: extractOutlineJson,
