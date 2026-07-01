@@ -12,19 +12,12 @@
  *   - headline:      commit/file counts + the baseline, for scale at a glance
  */
 
-import { exec as execCb } from "node:child_process";
-import { promisify } from "node:util";
+import { systemGit, type GitPort } from "@/lib/git";
 import { WIKI_DIR } from "@/lib/wiki/layout";
 import { listSlugs, readPage } from "@/lib/wiki/read";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { checkPageDrift, type RefStatus } from "@/lib/drift/check";
 import type { PageType } from "@/lib/wiki/schema";
-
-const exec = promisify(execCb);
-
-// A hung git must not pin the request; callers degrade to the no-baseline
-// path on any failure, timeout included.
-const EXEC_OPTS = { maxBuffer: 10 * 1024 * 1024, timeout: 30_000 };
 
 /** Flows carry the mental model (CONTEXT.md), so they sort first. */
 const TYPE_RANK: Record<PageType, number> = {
@@ -95,57 +88,12 @@ function emptyReport(
   };
 }
 
-async function headSha(cwd: string): Promise<string | null> {
-  try {
-    const { stdout } = await exec("git rev-parse --short HEAD", {
-      ...EXEC_OPTS,
-      cwd,
-    });
-    return stdout.trim() || null;
-  } catch {
-    return null;
-  }
-}
-
-/** Files changed between the baseline and the working tree (committed +
- * uncommitted, matching how drift defines "changed"). Null on no git baseline. */
-async function changedFilesSince(
-  sinceSha: string,
-  cwd: string,
-): Promise<Set<string> | null> {
-  try {
-    const { stdout } = await exec(`git diff --name-only ${sinceSha}`, {
-      ...EXEC_OPTS,
-      cwd,
-    });
-    // The wiki documents code, not itself — changes inside `.codewiki/` are
-    // never code-delta or blind spots, so drop them from the set.
-    const wikiPrefix = `${WIKI_DIR}/`;
-    return new Set(
-      stdout
-        .split("\n")
-        .map((l) => l.trim())
-        .filter(Boolean)
-        .map(posix)
-        .filter((p) => !p.startsWith(wikiPrefix)),
-    );
-  } catch {
-    return null;
-  }
-}
-
-/** Commits on HEAD since the baseline (exclusive). 0 on any git failure. */
-async function commitCountSince(sinceSha: string, cwd: string): Promise<number> {
-  try {
-    const { stdout } = await exec(`git rev-list --count ${sinceSha}..HEAD`, {
-      ...EXEC_OPTS,
-      cwd,
-    });
-    const n = parseInt(stdout.trim(), 10);
-    return Number.isFinite(n) ? n : 0;
-  } catch {
-    return 0;
-  }
+/** The wiki documents code, not itself — changes inside `.codewiki/` are
+ * never code-delta or blind spots, so drop them from the changed set. This is
+ * catch-up's blind-spot policy, deliberately not the GitPort's. */
+function dropWikiPaths(changed: Set<string>): Set<string> {
+  const wikiPrefix = `${WIKI_DIR}/`;
+  return new Set([...changed].filter((p) => !p.startsWith(wikiPrefix)));
 }
 
 type LoadedPage = {
@@ -211,16 +159,19 @@ export async function computeCatchup(
   cwd: string,
   wikiDir: string,
   sinceSha: string | null,
+  deps?: { git?: GitPort },
 ): Promise<CatchupReport> {
-  const head = await headSha(cwd);
+  const git = deps?.git ?? systemGit;
+  const head = await git.headSha(cwd);
   if (!sinceSha) return emptyReport(null, head, true);
 
-  const changed = await changedFilesSince(sinceSha, cwd);
-  if (changed === null) {
+  const changedRaw = await git.changedFilesSince(cwd, sinceSha);
+  if (changedRaw === null) {
     // Baseline sha doesn't exist in this repo (history rewritten, shallow
     // clone) — treat as no usable baseline rather than a silent empty delta.
     return emptyReport(sinceSha, head, true);
   }
+  const changed = dropWikiPaths(changedRaw);
 
   const pages = await loadPages(wikiDir);
 
@@ -250,7 +201,7 @@ export async function computeCatchup(
       const raw = await readPage(slug, wikiDir);
       const parsed = raw ? splitPage(raw.source) : null;
       if (parsed) {
-        driftState = (await checkPageDrift(parsed.frontmatter, cwd)).state;
+        driftState = (await checkPageDrift(parsed.frontmatter, cwd, undefined, { git })).state;
       }
     } catch {
       // leave as unknown
@@ -278,7 +229,7 @@ export async function computeCatchup(
     sinceSha,
     headSha: head,
     noBaseline: false,
-    commitCount: await commitCountSince(sinceSha, cwd),
+    commitCount: (await git.commitCountSince(cwd, sinceSha)) ?? 0,
     changedFileCount: changed.size,
     affectedPages,
     blindSpots: groups,

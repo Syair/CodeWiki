@@ -36,10 +36,7 @@ import {
 import { pickParentByReferences } from "@/lib/wiki/consolidate";
 import { bindCrossLinkIds } from "@/lib/wiki/crosslinks";
 import type { PageType, Provenance } from "@/lib/wiki/schema";
-import { exec as execCb } from "node:child_process";
-import { promisify } from "node:util";
-
-const exec = promisify(execCb);
+import { systemGit, type GitPort } from "@/lib/git";
 
 /**
  * Thrown when the agent child exits because we sent it SIGTERM in response
@@ -113,19 +110,9 @@ export type GenerateOptions = {
   abortSignal?: AbortSignal;
   /** Event callback for progress/log/done/error. Always called sequentially. */
   onEvent?: (event: GenEvent) => void;
+  /** Git seam for the `generated_at_sha` stamp; tests inject a fake. */
+  git?: GitPort;
 };
-
-async function getHeadSha(cwd: string): Promise<string> {
-  try {
-    const { stdout } = await exec("git rev-parse --short HEAD", {
-      cwd,
-      timeout: 10_000,
-    });
-    return stdout.trim();
-  } catch {
-    return "unknown";
-  }
-}
 
 export async function generatePage(opts: GenerateOptions): Promise<GenerateResult> {
   const { agent, topic, cwd, wikiDir, abortSignal, onEvent } = opts;
@@ -140,7 +127,18 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
     };
   }
 
-  const generatedAtSha = opts.generatedAtSha ?? (await getHeadSha(cwd));
+  // The sha anchors drift detection for the page's whole life (ADR-0002); a
+  // page stamped with a made-up value can never be drift-checked. Git is a v1
+  // hard requirement, so a missing HEAD is a hard error, not an "unknown" stamp.
+  const generatedAtSha =
+    opts.generatedAtSha ?? (await (opts.git ?? systemGit).headSha(cwd));
+  if (!generatedAtSha) {
+    const message =
+      `Cannot generate: ${cwd} is not a git repository (or git is unavailable). ` +
+      `CodeWiki anchors every page to a commit for drift detection.`;
+    emit({ kind: "error", phase: "git", message });
+    return { ok: false, phase: "git", errors: [message], attempts: 0, message };
+  }
   const generatedAt = opts.generatedAt ?? new Date().toISOString();
   const type = opts.type ?? null;
 

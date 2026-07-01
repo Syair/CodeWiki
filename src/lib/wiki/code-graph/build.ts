@@ -13,17 +13,14 @@
  * on-disk adapter.
  */
 
-import { execFile } from "node:child_process";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { promisify } from "node:util";
+import { systemGit, type GitPort } from "@/lib/git";
 import { clustersPath } from "@/lib/wiki/layout";
 import { buildImportEdges } from "./imports";
 import { partitionFiles, type Area, type PartitionOptions } from "./cluster";
 import { rankLoadBearing, type GodNode } from "./god-nodes";
 import { findImportCycles, type ImportCycle } from "./cycles";
-
-const execFileAsync = promisify(execFile);
 
 /** Persisted artifact: the authoritative file→Area partition for this repo. */
 export type ClusterArtifact = {
@@ -42,16 +39,11 @@ export { CLUSTERS_FILE } from "@/lib/wiki/layout";
  * Returns [] if the directory isn't a git repo or git is unavailable — callers
  * treat that as "nothing to cluster".
  */
-export async function listTrackedFiles(cwd: string): Promise<string[]> {
-  try {
-    const { stdout } = await execFileAsync("git", ["ls-files"], {
-      cwd,
-      maxBuffer: 64 * 1024 * 1024,
-    });
-    return stdout.split("\n").filter(Boolean);
-  } catch {
-    return [];
-  }
+export async function listTrackedFiles(
+  cwd: string,
+  git: GitPort = systemGit,
+): Promise<string[]> {
+  return (await git.listFiles(cwd)) ?? [];
 }
 
 /**

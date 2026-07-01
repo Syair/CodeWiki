@@ -19,8 +19,7 @@
  * stale, where the ordinary Regenerate flow takes over.
  */
 
-import { exec as execCb } from "node:child_process";
-import { promisify } from "node:util";
+import { systemGit, type GitPort } from "@/lib/git";
 import { ReferenceSchema, type Reference } from "@/lib/wiki/schema";
 import { readPage } from "@/lib/wiki/read";
 import { writePage } from "@/lib/wiki/write";
@@ -29,8 +28,6 @@ import { checkPageDrift } from "./check";
 import { contentHash } from "./hash";
 import { langForPath, defaultSymbolResolver } from "./treesitter";
 import { readProjectFile, sliceLines } from "./read-source";
-
-const exec = promisify(execCb);
 
 export type RepairConfidence = "exact" | "signature" | "rename" | "name";
 
@@ -60,66 +57,9 @@ export type PageRepairs = {
 const MAX_CANDIDATES = 5;
 /** Hard cap on files we run tree-sitter over per broken symbol. */
 const MAX_PARSED_FILES = 500;
-// timeout: a hung git must not pin the request — every call site catches
-// and degrades to its no-git-baseline path.
-const EXEC_OPTS = { maxBuffer: 50 * 1024 * 1024, timeout: 30_000 };
 
 function posix(p: string): string {
   return p.replace(/\\/g, "/");
-}
-
-/** Tracked + untracked-but-not-ignored files, posix-relative to the root. */
-async function listProjectFiles(cwd: string): Promise<string[]> {
-  try {
-    const { stdout } = await exec(
-      "git ls-files --cached --others --exclude-standard",
-      { cwd, ...EXEC_OPTS },
-    );
-    return stdout
-      .split("\n")
-      .map((l) => l.trim())
-      .filter(Boolean);
-  } catch {
-    return [];
-  }
-}
-
-/** old-path → new-path renames between `sha` and the working tree. */
-async function renamesSince(
-  sha: string,
-  cwd: string,
-): Promise<Map<string, string>> {
-  const map = new Map<string, string>();
-  try {
-    const { stdout } = await exec(
-      `git diff --name-status --find-renames ${sha}`,
-      { cwd, ...EXEC_OPTS },
-    );
-    for (const line of stdout.split("\n")) {
-      const m = /^R\d*\t([^\t]+)\t(.+)$/.exec(line.trim());
-      if (m) map.set(posix(m[1]), posix(m[2]));
-    }
-  } catch {
-    // No usable git baseline — rename hints just don't apply.
-  }
-  return map;
-}
-
-/** File contents as of `sha`, or null when git can't produce them. */
-async function fileAtSha(
-  sha: string,
-  path: string,
-  cwd: string,
-): Promise<string | null> {
-  try {
-    const { stdout } = await exec(`git show ${sha}:"${posix(path)}"`, {
-      cwd,
-      ...EXEC_OPTS,
-    });
-    return stdout;
-  } catch {
-    return null;
-  }
 }
 
 const CONFIDENCE_RANK: Record<RepairConfidence, number> = {
@@ -158,6 +98,7 @@ async function proposeForSymbol(
   cwd: string,
   renames: Map<string, string>,
   projectFiles: string[],
+  git: GitPort,
 ): Promise<RepairCandidate[]> {
   // What was originally cited, as hashes. Prefer the captured ones; for
   // pre-capture pages, recover the original declaration from git.
@@ -165,7 +106,7 @@ async function proposeForSymbol(
   let sigHash = ref.signature_hash ?? null;
   if (!bodyHash) {
     const lang = langForPath(ref.path);
-    const original = lang ? await fileAtSha(sha, ref.path, cwd) : null;
+    const original = lang ? await git.showFileAtSha(cwd, sha, ref.path) : null;
     if (original && lang) {
       const resolved = await defaultSymbolResolver(original, lang, ref.symbol).catch(
         () => null,
@@ -272,8 +213,9 @@ async function proposeForLines(
   cwd: string,
   renames: Map<string, string>,
   projectFiles: string[],
+  git: GitPort,
 ): Promise<RepairCandidate[]> {
-  const original = await fileAtSha(sha, ref.path, cwd);
+  const original = await git.showFileAtSha(cwd, sha, ref.path);
   if (!original) return [];
   const cited = sliceLines(original, ref.lines);
   if (cited === null) return [];
@@ -344,21 +286,25 @@ export async function proposeRepairsForPage(
   slug: string,
   cwd: string,
   wikiDir: string,
+  opts?: { git?: GitPort },
 ): Promise<PageRepairs | null> {
+  const git = opts?.git ?? systemGit;
   const raw = await readPage(slug, wikiDir);
   const page = raw ? splitPage(raw.source) : null;
   if (!page) return null;
 
-  const report = await checkPageDrift(page.frontmatter, cwd);
+  const report = await checkPageDrift(page.frontmatter, cwd, undefined, { git });
   const sha = page.frontmatter.generated_at_sha;
   const broken = report.refs
     .map((r, refIndex) => ({ ...r, refIndex }))
     .filter((r) => r.status === "broken");
   if (broken.length === 0) return { slug, repairs: [] };
 
+  // No usable baseline degrades each hint to its empty shape — rename hints
+  // just don't apply, and the file listing falls back to nothing.
   const [renames, projectFiles] = await Promise.all([
-    renamesSince(sha, cwd),
-    listProjectFiles(cwd),
+    git.renamedFilesSince(cwd, sha).then((m) => m ?? new Map<string, string>()),
+    git.listFiles(cwd, { untracked: true }).then((f) => f ?? []),
   ]);
 
   const repairs: RefRepair[] = [];
@@ -366,9 +312,9 @@ export async function proposeRepairsForPage(
     let candidates: RepairCandidate[] = [];
     try {
       if (r.ref.kind === "symbol") {
-        candidates = await proposeForSymbol(r.ref, sha, cwd, renames, projectFiles);
+        candidates = await proposeForSymbol(r.ref, sha, cwd, renames, projectFiles, git);
       } else if (r.ref.kind === "lines") {
-        candidates = await proposeForLines(r.ref, sha, cwd, renames, projectFiles);
+        candidates = await proposeForLines(r.ref, sha, cwd, renames, projectFiles, git);
       } else {
         candidates = proposeForFile(r.ref, renames);
       }

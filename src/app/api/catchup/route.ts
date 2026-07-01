@@ -15,8 +15,7 @@
  */
 
 import { NextResponse } from "next/server";
-import { exec as execCb } from "node:child_process";
-import { promisify } from "node:util";
+import { systemGit } from "@/lib/git";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import {
   getCurrentProject,
@@ -26,22 +25,8 @@ import {
 import { loadCatchup } from "@/lib/catchup/load";
 import { inspectDiscard, applyDiscard } from "@/lib/wiki/discard";
 
-const exec = promisify(execCb);
-
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-async function headSha(cwd: string): Promise<string | null> {
-  try {
-    const { stdout } = await exec("git rev-parse --short HEAD", {
-      cwd,
-      timeout: 10_000,
-    });
-    return stdout.trim() || null;
-  } catch {
-    return null;
-  }
-}
 
 type Body =
   | { op: "mark-reviewed" }
@@ -78,7 +63,7 @@ export async function POST(req: Request) {
   }
 
   if (body.op === "mark-reviewed") {
-    const sha = await headSha(cwd);
+    const sha = await systemGit.headSha(cwd);
     if (!sha) {
       return NextResponse.json(
         { error: "Cannot mark reviewed: no git HEAD in the target project" },

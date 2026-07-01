@@ -14,8 +14,7 @@
  * instead of lying about per-symbol freshness.
  */
 
-import { exec as execCb } from "node:child_process";
-import { promisify } from "node:util";
+import { systemGit, type GitPort } from "@/lib/git";
 import type { Frontmatter, Reference } from "@/lib/wiki/schema";
 import {
   langForPath,
@@ -32,8 +31,6 @@ import {
 } from "./classify";
 import { readProjectFile, sliceLines } from "./read-source";
 
-const exec = promisify(execCb);
-
 // The drift rule and its roll-up live in classify.ts now (COD-45); re-export so
 // existing importers (drift/index, the dashboard, repair) are unaffected.
 export { rollUpState };
@@ -44,38 +41,9 @@ export type DriftReport = {
   refs: RefDrift[];
 };
 
-/** Frontmatter paths are posix-style; keep git output comparable. */
+/** Frontmatter paths are posix-style; keep the changed-set lookups comparable. */
 function posix(path: string): string {
   return path.replace(/\\/g, "/");
-}
-
-/**
- * Files changed between `sha` and the current working tree (staged,
- * unstaged, and committed changes all count). Null when there is no usable
- * git baseline — not a repo, or the recorded sha doesn't exist here.
- */
-async function changedFilesSince(
-  sha: string,
-  cwd: string,
-): Promise<Set<string> | null> {
-  try {
-    const { stdout } = await exec(`git diff --name-only ${sha}`, {
-      cwd,
-      maxBuffer: 10 * 1024 * 1024,
-      // A hung git (network FS, lock contention) must not pin the request;
-      // on timeout the catch below degrades to the no-baseline path.
-      timeout: 30_000,
-    });
-    return new Set(
-      stdout
-        .split("\n")
-        .map((l) => l.trim())
-        .filter(Boolean)
-        .map(posix),
-    );
-  } catch {
-    return null;
-  }
 }
 
 /**
@@ -141,16 +109,17 @@ export async function checkPageDrift(
    *  lets checkAllPages run one git diff per distinct sha, not per page. */
   changedCache?: Map<string, Set<string> | null>,
   /** Coarse roll-up for overview/Area pages (ADR-0022 COD-36); inject a fake
-   *  SymbolResolver in tests (COD-45). Defaults to the real tree-sitter one. */
-  opts?: { coarse?: boolean; resolver?: SymbolResolver },
+   *  SymbolResolver in tests (COD-45), and a fake GitPort for the baseline. */
+  opts?: { coarse?: boolean; resolver?: SymbolResolver; git?: GitPort },
 ): Promise<DriftReport> {
   const resolver = opts?.resolver ?? defaultSymbolResolver;
+  const git = opts?.git ?? systemGit;
   const sha = frontmatter.generated_at_sha;
   let changed: Set<string> | null;
   if (changedCache?.has(sha)) {
     changed = changedCache.get(sha)!;
   } else {
-    changed = await changedFilesSince(sha, cwd);
+    changed = await git.changedFilesSince(cwd, sha);
     changedCache?.set(sha, changed);
   }
 
@@ -187,8 +156,9 @@ export type PageDriftDetail = {
 export async function checkAllPages(
   cwd: string,
   wikiDir: string,
+  opts?: { git?: GitPort },
 ): Promise<PageDriftSummary[]> {
-  const detailed = await checkAllPagesDetailed(cwd, wikiDir);
+  const detailed = await checkAllPagesDetailed(cwd, wikiDir, opts);
   return detailed.map(({ slug, state }) => ({ slug, state }));
 }
 
@@ -200,6 +170,7 @@ export async function checkAllPages(
 export async function checkAllPagesDetailed(
   cwd: string,
   wikiDir: string,
+  opts?: { git?: GitPort },
 ): Promise<PageDriftDetail[]> {
   const { listSlugs, readPage } = await import("@/lib/wiki/read");
   const { splitPage } = await import("./frontmatter");
@@ -223,6 +194,7 @@ export async function checkAllPagesDetailed(
       }
       const report = await checkPageDrift(page.frontmatter, cwd, changedCache, {
         coarse: page.frontmatter.type === "overview",
+        git: opts?.git,
       });
       out.push({
         slug,

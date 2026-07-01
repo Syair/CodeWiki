@@ -1,0 +1,101 @@
+import { exec as execCb } from "node:child_process";
+import { mkdir, mkdtemp, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { systemGit } from "./git";
+
+const exec = promisify(execCb);
+
+async function git(cwd: string, args: string): Promise<string> {
+  const { stdout } = await exec(
+    `git -c user.email=test@codewiki -c user.name=codewiki-test -c commit.gpgsign=false ${args}`,
+    { cwd },
+  );
+  return stdout.trim();
+}
+
+/**
+ * One fixture repo for the whole suite (the integration knowledge is tested
+ * once — consumers use `createFakeGit`):
+ *
+ *   base commit:  src/auth/login.ts, src/util.ts, README.md
+ *   second commit: renames src/util.ts → src/helpers.ts, edits login.ts
+ *   working tree:  uncommitted edit to README.md, untracked scratch.txt
+ */
+let dir: string;
+let plainDir: string;
+let baseSha: string;
+
+beforeAll(async () => {
+  dir = await realpath(await mkdtemp(join(tmpdir(), "codewiki-git-")));
+  await git(dir, "init -q");
+  await mkdir(join(dir, "src"), { recursive: true });
+  await writeFile(join(dir, "src/login.ts"), "export const login = 1;\n");
+  await writeFile(join(dir, "src/util.ts"), "export const util = 1;\n");
+  await writeFile(join(dir, "README.md"), "# Repo\n");
+  await git(dir, "add -A");
+  await git(dir, 'commit -q -m "base"');
+  baseSha = await git(dir, "rev-parse --short HEAD");
+
+  await rename(join(dir, "src/util.ts"), join(dir, "src/helpers.ts"));
+  await writeFile(join(dir, "src/login.ts"), "export const login = 2;\n");
+  await git(dir, "add -A");
+  await git(dir, 'commit -q -m "rename + edit"');
+
+  await writeFile(join(dir, "README.md"), "# Repo (edited)\n");
+  await writeFile(join(dir, "scratch.txt"), "untracked\n");
+
+  plainDir = await realpath(await mkdtemp(join(tmpdir(), "codewiki-git-plain-")));
+});
+
+afterAll(async () => {
+  await rm(dir, { recursive: true, force: true });
+  await rm(plainDir, { recursive: true, force: true });
+});
+
+describe("systemGit", () => {
+  it("headSha returns the short sha, null outside a repo", async () => {
+    expect(await systemGit.headSha(dir)).toMatch(/^[0-9a-f]{7,}$/);
+    expect(await systemGit.headSha(plainDir)).toBeNull();
+  });
+
+  it("changedFilesSince sees committed and uncommitted changes as posix paths", async () => {
+    const changed = await systemGit.changedFilesSince(dir, baseSha);
+    expect(changed).not.toBeNull();
+    expect(changed).toContain("src/login.ts");
+    expect(changed).toContain("src/helpers.ts");
+    expect(changed).toContain("README.md"); // uncommitted working-tree edit
+  });
+
+  it("changedFilesSince returns null for an unknown baseline", async () => {
+    expect(await systemGit.changedFilesSince(dir, "deadbeef")).toBeNull();
+  });
+
+  it("commitCountSince counts commits, null on failure", async () => {
+    expect(await systemGit.commitCountSince(dir, baseSha)).toBe(1);
+    expect(await systemGit.commitCountSince(plainDir, baseSha)).toBeNull();
+  });
+
+  it("renamedFilesSince maps old → new path", async () => {
+    const renames = await systemGit.renamedFilesSince(dir, baseSha);
+    expect(renames?.get("src/util.ts")).toBe("src/helpers.ts");
+  });
+
+  it("showFileAtSha recovers historical contents, null when absent", async () => {
+    expect(await systemGit.showFileAtSha(dir, baseSha, "src/login.ts")).toBe(
+      "export const login = 1;\n",
+    );
+    expect(await systemGit.showFileAtSha(dir, baseSha, "src/helpers.ts")).toBeNull();
+  });
+
+  it("listFiles lists tracked files; untracked included only on request", async () => {
+    const tracked = await systemGit.listFiles(dir);
+    expect(tracked).toContain("src/helpers.ts");
+    expect(tracked).not.toContain("scratch.txt");
+    const all = await systemGit.listFiles(dir, { untracked: true });
+    expect(all).toContain("scratch.txt");
+    expect(await systemGit.listFiles(plainDir)).toBeNull();
+  });
+});

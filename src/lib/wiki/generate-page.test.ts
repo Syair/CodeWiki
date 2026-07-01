@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeAgent } from "@/lib/agents";
+import { createFakeGit } from "@/lib/git";
 import { generatePage, type GenEvent } from "./generate-page";
 import { WIKI_DIR } from "./read";
 
@@ -15,6 +16,9 @@ import { WIKI_DIR } from "./read";
  */
 
 const fence = (body: string) => "```mdx\n" + body + "\n```";
+
+// The tmp cwd is not a git repo; the fake GitPort supplies the sha stamp.
+const fakeGit = createFakeGit({ headSha: "fake123" });
 
 const validPage = (title: string, extra = "") =>
   fence(
@@ -80,6 +84,7 @@ describe("generatePage (fake agent)", () => {
       topic: "Retry logic",
       cwd,
       wikiDir,
+      git: fakeGit,
       onEvent: (e) => events.push(e),
     });
 
@@ -93,7 +98,7 @@ describe("generatePage (fake agent)", () => {
 
   it("returns a validation error after the retry also fails to extract MDX", async () => {
     const agent = createFakeAgent({ respond: "no fenced block here, just prose" });
-    const result = await generatePage({ agent, topic: "Thing", cwd, wikiDir });
+    const result = await generatePage({ agent, topic: "Thing", cwd, wikiDir, git: fakeGit });
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.phase).toBe("validation");
@@ -102,9 +107,23 @@ describe("generatePage (fake agent)", () => {
     expect(agent.calls).toHaveLength(2);
   });
 
+  it("hard-errors when the target has no git HEAD instead of stamping a fake sha", async () => {
+    const agent = createFakeAgent({ respond: validPage("Retry logic") });
+    const result = await generatePage({
+      agent,
+      topic: "Retry logic",
+      cwd,
+      wikiDir,
+      git: createFakeGit({}), // headSha → null: not a repo
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.phase).toBe("git");
+    expect(agent.calls).toHaveLength(0); // fails before spending an agent run
+  });
+
   it("surfaces a non-zero agent exit as an agent-phase failure", async () => {
     const agent = createFakeAgent({ respond: { stdout: "", stderr: "kaboom", code: 1 } });
-    const result = await generatePage({ agent, topic: "Thing", cwd, wikiDir });
+    const result = await generatePage({ agent, topic: "Thing", cwd, wikiDir, git: fakeGit });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.phase).toBe("agent");
   });
@@ -119,6 +138,7 @@ describe("generatePage (fake agent)", () => {
       topic: "Retry logic",
       cwd,
       wikiDir,
+      git: fakeGit,
       abortSignal: controller.signal,
       onEvent: (e) => events.push(e),
     });
