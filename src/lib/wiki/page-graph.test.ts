@@ -3,7 +3,12 @@ import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WIKI_DIR } from "./read";
-import { buildPageGraphData, crossLinkEdges } from "./page-graph";
+import {
+  buildPageGraphData,
+  checkPageGraph,
+  crossLinkEdges,
+  suggestRepoint,
+} from "./page-graph";
 import { loadWikiPages } from "./wiki-pages";
 import { loadOrBuildRoutingMap } from "./routing-map";
 
@@ -116,6 +121,147 @@ describe("buildPageGraphData", () => {
       files: [],
       overlapEdges: [],
     });
+  });
+});
+
+describe("checkPageGraph", () => {
+  let cwd: string;
+  beforeEach(async () => {
+    cwd = await mkdtemp(join(tmpdir(), "kg-health-"));
+    await mkdir(join(cwd, WIKI_DIR), { recursive: true });
+  });
+  afterEach(async () => {
+    await rm(cwd, { recursive: true, force: true });
+  });
+
+  it("reports a healthy graph when links resolve and pages are reachable", async () => {
+    await page(cwd, "overview", { id: "OV", title: "Overview", type: "overview" },
+      '<CrossLink page="Login flow" />');
+    await page(cwd, "login-flow", { id: "FA", title: "Login flow", type: "flow" },
+      '<CrossLink page="Overview" />');
+
+    const health = await checkPageGraph(join(cwd, WIKI_DIR));
+    expect(health.dangling).toEqual([]);
+    expect(health.orphans).toEqual([]);
+  });
+
+  it("sees bound links regardless of attribute order (id stamped first)", async () => {
+    // Regression: bindCrossLinkIds writes the id as the FIRST attribute; the
+    // old title-only extraction required page= first, so every bound link was
+    // invisible — its target reported orphaned.
+    await page(cwd, "overview", { id: "OV", title: "Overview", type: "overview" },
+      '<CrossLink id="FA" page="Login flow" />');
+    await page(cwd, "login-flow", { id: "FA", title: "Login flow", type: "flow" },
+      '<CrossLink page="Overview" />');
+
+    const health = await checkPageGraph(join(cwd, WIKI_DIR));
+    expect(health.dangling).toEqual([]);
+    expect(health.orphans).toEqual([]);
+  });
+
+  it("does not flag a bound link whose target was merely retitled", async () => {
+    // The id resolves, so the reader's click still lands (ADR-0013) — the
+    // stale visible label is not a dangling link.
+    await page(cwd, "overview", { id: "OV", title: "Overview", type: "overview" },
+      '<CrossLink id="FA" page="Old title" />');
+    await page(cwd, "login-flow", { id: "FA", title: "Login flow", type: "flow" },
+      '<CrossLink page="Overview" />');
+
+    const health = await checkPageGraph(join(cwd, WIKI_DIR));
+    expect(health.dangling).toEqual([]);
+    expect(health.orphans).toEqual([]);
+  });
+
+  it("resolves a dead id by its title fallback before calling it dangling", async () => {
+    await page(cwd, "overview", { id: "OV", title: "Overview", type: "overview" },
+      '<CrossLink id="GONE" page="Login flow" />');
+    await page(cwd, "login-flow", { id: "FA", title: "Login flow", type: "flow" },
+      '<CrossLink page="Overview" />');
+
+    const health = await checkPageGraph(join(cwd, WIKI_DIR));
+    expect(health.dangling).toEqual([]);
+    expect(health.orphans).toEqual([]);
+  });
+
+  it("flags a CrossLink neither id nor title can resolve, with a suggestion", async () => {
+    await page(cwd, "login-flow", { id: "FA", title: "Login flow", type: "flow" },
+      '<CrossLink page="Password reset" /> and <CrossLink page="login Flow!" />');
+
+    const health = await checkPageGraph(join(cwd, WIKI_DIR));
+    expect(health.dangling).toEqual([
+      {
+        fromSlug: "login-flow",
+        fromTitle: "Login flow",
+        target: "Password reset",
+        suggestion: null, // nothing close
+      },
+      {
+        fromSlug: "login-flow",
+        fromTitle: "Login flow",
+        target: "login Flow!",
+        // Case/punctuation-only drift → confident one-click re-point.
+        suggestion: { title: "Login flow", slug: "login-flow", confident: true },
+      },
+    ]);
+  });
+
+  it("flags unreachable pages as orphans but exempts the overview", async () => {
+    await page(cwd, "overview", { id: "OV", title: "Overview", type: "overview" }, "No links.");
+    await page(cwd, "login-flow", { id: "FA", title: "Login flow", type: "flow" }, "None here.");
+
+    const health = await checkPageGraph(join(cwd, WIKI_DIR));
+    expect(health.orphans).toEqual([
+      { slug: "login-flow", title: "Login flow", type: "flow" },
+    ]);
+  });
+
+  it("does not let a self-link rescue a page from orphanhood", async () => {
+    await page(cwd, "login-flow", { id: "FA", title: "Login flow", type: "flow" },
+      '<CrossLink page="Login flow" />');
+
+    const health = await checkPageGraph(join(cwd, WIKI_DIR));
+    expect(health.dangling).toEqual([]);
+    expect(health.orphans.map((o) => o.slug)).toEqual(["login-flow"]);
+  });
+
+  it("skips pages with unparseable frontmatter", async () => {
+    await writeFile(join(cwd, WIKI_DIR, "bad.mdx"), "no frontmatter at all", "utf8");
+    await page(cwd, "login-flow", { id: "FA", title: "Login flow", type: "flow" }, "Body.");
+
+    const health = await checkPageGraph(join(cwd, WIKI_DIR));
+    expect(health.dangling).toEqual([]);
+    expect(health.orphans.map((o) => o.slug)).toEqual(["login-flow"]);
+  });
+});
+
+describe("suggestRepoint", () => {
+  const titles = [
+    { title: "Drift Detection & the Reader Shell", slug: "drift" },
+    { title: "Outline pipeline & plan phase", slug: "outline" },
+    { title: "How CodeWiki Runs an Agent", slug: "agent" },
+  ];
+
+  it("flags a case/punctuation-only difference as a confident match", () => {
+    // Differs only in casing → safe one-click + bulk re-point.
+    expect(suggestRepoint("how codewiki runs an agent", titles)).toEqual({
+      title: "How CodeWiki Runs an Agent",
+      slug: "agent",
+      confident: true,
+    });
+  });
+
+  it("offers a strong token match as a non-confident (review) suggestion", () => {
+    const s = suggestRepoint("Outline Pipeline", titles);
+    expect(s).toMatchObject({ title: "Outline pipeline & plan phase", confident: false });
+  });
+
+  it("returns null when nothing is close", () => {
+    expect(suggestRepoint("Stripe checkout flow", titles)).toBeNull();
+    expect(suggestRepoint("MCP Server", titles)).toBeNull();
+  });
+
+  it("returns null for an empty/punctuation-only target", () => {
+    expect(suggestRepoint("—", titles)).toBeNull();
   });
 });
 

@@ -128,6 +128,16 @@ describe("extractCrossLinkIds", () => {
       '<CrossLink id="ID_LOGIN" /> <CrossLink id="ID_SESSION" /> <CrossLink id="ID_LOGIN" /> <CrossLink page="unbound" />';
     expect(extractCrossLinkIds(body).sort()).toEqual(["ID_LOGIN", "ID_SESSION"]);
   });
+
+  it("ignores links inside fenced code blocks (example markup, not edges)", () => {
+    const body = [
+      "```mdx",
+      '<CrossLink id="ID_EXAMPLE" page="Example in docs" />',
+      "```",
+      '<CrossLink id="ID_LOGIN" page="Login flow" />',
+    ].join("\n");
+    expect(extractCrossLinkIds(body)).toEqual(["ID_LOGIN"]);
+  });
 });
 
 describe("resolveCrossLink", () => {

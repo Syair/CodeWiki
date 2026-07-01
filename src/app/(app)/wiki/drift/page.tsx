@@ -1,6 +1,6 @@
 import { systemGit } from "@/lib/git";
 import { checkAllPagesDetailed } from "@/lib/drift";
-import { checkPageGraph } from "@/lib/wiki/graph";
+import { checkPageGraph } from "@/lib/wiki/page-graph";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { DriftDashboard } from "@/components/wiki/drift-dashboard";
 

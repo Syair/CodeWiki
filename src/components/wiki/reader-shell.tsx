@@ -84,10 +84,15 @@ export function ReaderShell({
   );
   const contentRef = useRef<HTMLDivElement>(null);
 
+  const slugById = new Map(
+    pages.flatMap((p) => (p.id ? [[p.id, p.slug] as const] : [])),
+  );
   const titleToSlug = new Map(pages.map((p) => [p.title, p.slug]));
 
-  const navigateToTitle = (title: string) => {
-    const target = titleToSlug.get(title);
+  // Id-first with a title fallback (ADR-0013) — same rule as resolveCrossLink,
+  // so a bound link survives its target being retitled on regen.
+  const navigateToLink = ({ id, page }: { id?: string; page: string }) => {
+    const target = (id ? slugById.get(id) : undefined) ?? titleToSlug.get(page);
     if (target && target !== slug) router.push(`/wiki/${target}`);
   };
 
@@ -115,7 +120,6 @@ export function ReaderShell({
     };
     window.addEventListener(SCROLL_HEADING_EVENT, onScrollTo);
     return () => window.removeEventListener(SCROLL_HEADING_EVENT, onScrollTo);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug]);
 
   // Track active heading on scroll.
@@ -166,7 +170,7 @@ export function ReaderShell({
 
   return (
     <CitationProvider value={{ onOpen: setOpenCitation }}>
-      <CrossLinkProvider value={{ onNavigate: navigateToTitle }}>
+      <CrossLinkProvider value={{ onNavigate: navigateToLink }}>
         <div
           data-scroll-container
           className="flex min-h-0 min-w-0 flex-1 overflow-y-auto"

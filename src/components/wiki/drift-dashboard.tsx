@@ -14,7 +14,7 @@ import {
   XCircle,
 } from "lucide-react";
 import type { PageDriftDetail, RefDrift, RefStatus } from "@/lib/drift";
-import type { GraphHealth } from "@/lib/wiki/graph";
+import type { GraphHealth } from "@/lib/wiki/page-graph";
 import type { Reference } from "@/lib/wiki/schema";
 import { GraphHealthSection } from "./graph-health";
 

@@ -18,6 +18,11 @@ import type { RoutingMap } from "@/lib/wiki/routing-map";
 // Matches a whole <CrossLink ...> / <CrossLink ... /> opening tag.
 const CROSSLINK_TAG = /<CrossLink\b[^>]*?>/g;
 
+/** Drop fenced code blocks so example markup never counts as a link. */
+function stripFences(body: string): string {
+  return body.replace(/```[\s\S]*?```/g, "");
+}
+
 /** Read one attribute off a tag string. Handles `"…"`, `'…'`, and `{"…"}`. */
 function readAttr(tag: string, name: string): string | null {
   const re = new RegExp(
@@ -122,18 +127,17 @@ export function unwrapCrossLink(
 
 /**
  * Pull the `{ id, page }` props off every `<CrossLink>` tag in a body, in
- * document order. The id-based counterpart to `graph.ts`'s title-only
- * `extractCrossLinkTargets` — feeding `resolveCrossLink` lets a consumer build
- * id-keyed edges (the knowledge graph view, ADR-0016) with the title fallback
+ * document order — the one link extraction every graph consumer shares
+ * (knowledge graph, page-graph health, discard's inbound check). Feeding
+ * `resolveCrossLink` yields id-keyed edges (ADR-0016) with the title fallback
  * for not-yet-bound links. Fenced code blocks are stripped first so example
  * markup doesn't count as an edge.
  */
 export function extractCrossLinkProps(
   body: string,
 ): { id: string | null; page: string | null }[] {
-  const withoutFences = body.replace(/```[\s\S]*?```/g, "");
   const out: { id: string | null; page: string | null }[] = [];
-  for (const tag of withoutFences.match(CROSSLINK_TAG) ?? []) {
+  for (const tag of stripFences(body).match(CROSSLINK_TAG) ?? []) {
     out.push({ id: readAttr(tag, "id"), page: readAttr(tag, "page") });
   }
   return out;
@@ -142,9 +146,7 @@ export function extractCrossLinkProps(
 /** The distinct target ids referenced by bound cross-links in a body. */
 export function extractCrossLinkIds(body: string): string[] {
   const out = new Set<string>();
-  const matches = body.match(CROSSLINK_TAG) ?? [];
-  for (const tag of matches) {
-    const id = readAttr(tag, "id");
+  for (const { id } of extractCrossLinkProps(body)) {
     if (id) out.add(id);
   }
   return [...out];

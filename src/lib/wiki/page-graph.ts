@@ -1,13 +1,20 @@
 /**
- * Data layer for the knowledge graph view (ADR-0016, ADR-0017).
+ * The Page graph (CONTEXT.md): every consumer of page→page link structure.
  *
- * Renderer-independent: it produces a plain `{ nodes, edges }` graph that the
- * sigma `GraphCanvas` consumes, so the renderer choice stays swappable. Nodes
- * come from the committed routing map (`index.json`); edges are authored
- * cross-links resolved to immutable page *ids* (ADR-0016 keeps the graph
- * page-centric — code is never a node) via `crosslinks.ts`, the same id-based
- * resolver the reader uses. v1 draws cross-links only; the shared-citation
- * layer is gated on the source-overlap project (COD-12).
+ * One scan (`scanCrossLinks`) resolves every authored `<CrossLink>` through
+ * `crosslinks.ts` — id-first with a title fallback (ADR-0013) — and everything
+ * else is a projection of it:
+ *
+ *   - the knowledge graph view's `{ nodes, edges }` (ADR-0016, ADR-0017),
+ *     renderer-independent so the sigma `GraphCanvas` stays swappable
+ *   - the drift dashboard's graph health: dangling links (neither the bound id
+ *     nor the title resolves — the reader's click goes nowhere) and orphans
+ *     (no inbound link; the Overview is exempt as the root)
+ *
+ * Nodes come from the committed routing map (`index.json`); a page that has
+ * never been stamped with an id (out-of-band authorship) isn't in the map and
+ * so isn't a node — its outbound links still get dangling-checked, and the
+ * next `ensurePageIds` run heals its absence, per ADR-0013's cache contract.
  *
  * Computed at view time from the pages on disk — the offline-artifact rationale
  * for materialising into the routing map (ADR-0013) doesn't apply to a
@@ -67,31 +74,62 @@ export type PageGraphData = {
   overlapEdges: OverlapEdge[];
 };
 
+/** A cross-link neither its bound id nor its title could resolve. */
+export type UnresolvedLink = {
+  fromSlug: string;
+  fromTitle: string;
+  /** The link's visible handle — the `page` title as written (or the dead
+   *  bound id for a title-less tag). What the repair flows key on. */
+  target: string;
+};
+
+export type CrossLinkScan = {
+  /** Resolved, id-keyed, directed, deduped; self-links dropped. */
+  edges: GraphEdge[];
+  /** Dangling links, in page order — the reader's click goes nowhere. */
+  unresolved: UnresolvedLink[];
+};
+
 /**
- * Scan every page body for `<CrossLink>` tags and resolve them to id-keyed,
- * directed, deduped edges (source page id → target page id). Self-links and
- * unresolvable (dangling) links are dropped, and both endpoints are guaranteed
- * to be real pages in `map`. Shared by the graph data layer (for nodes/orphans)
- * and the reader's related-pages rail (for the `linked` signal, COD-18) so the
- * two agree on what "cross-linked" means.
+ * The one `<CrossLink>` scan (ADR-0013): resolve every tag in every page body
+ * id-first with a title fallback, splitting the results into edges between
+ * real map pages and unresolved (dangling) links. Every Page-graph consumer —
+ * the knowledge graph view, the related rail's `linked` signal (COD-18), and
+ * the drift dashboard's graph health — projects from this scan, so they agree
+ * on what "cross-linked" and "dangling" mean.
+ *
+ * Edges need both endpoints in `map`; dangling detection covers every
+ * parseable page, id-stamped or not.
  */
-export async function crossLinkEdges(
+export async function scanCrossLinks(
   wikiDir: string,
   map: RoutingMap,
   pages?: LoadedPage[],
-): Promise<GraphEdge[]> {
+): Promise<CrossLinkScan> {
   const loaded = pages ?? (await loadWikiPages(wikiDir));
   const nodeIds = new Set(map.pages.map((p) => p.id));
   const seen = new Set<string>();
   const edges: GraphEdge[] = [];
+  const unresolved: UnresolvedLink[] = [];
 
   for (const page of loaded) {
-    const sourceId = page.id;
-    if (!sourceId || page.body === null || !nodeIds.has(sourceId)) continue;
+    if (!page.frontmatter || page.body === null) continue;
 
     for (const props of extractCrossLinkProps(page.body)) {
       const resolved = resolveCrossLink(props, map);
-      if (!resolved) continue; // dangling — no node to point at
+      if (!resolved) {
+        const target = props.page ?? props.id;
+        if (target) {
+          unresolved.push({
+            fromSlug: page.slug,
+            fromTitle: page.frontmatter.title,
+            target,
+          });
+        }
+        continue;
+      }
+      const sourceId = page.id;
+      if (!sourceId || !nodeIds.has(sourceId)) continue; // source isn't a node
       const targetId = resolved.id;
       if (targetId === sourceId) continue; // self-link
       const key = `${sourceId} ${targetId}`;
@@ -100,7 +138,19 @@ export async function crossLinkEdges(
       edges.push({ source: sourceId, target: targetId });
     }
   }
-  return edges;
+  return { edges, unresolved };
+}
+
+/**
+ * Just the resolved edges — the shape the graph data layer and the reader's
+ * related-pages rail consume.
+ */
+export async function crossLinkEdges(
+  wikiDir: string,
+  map: RoutingMap,
+  pages?: LoadedPage[],
+): Promise<GraphEdge[]> {
+  return (await scanCrossLinks(wikiDir, map, pages)).edges;
 }
 
 /**
@@ -170,4 +220,119 @@ export async function buildPageGraphData(wikiDir: string): Promise<PageGraphData
   );
 
   return { nodes, edges, files, overlapEdges: overlap };
+}
+
+/**
+ * A closest existing page to re-point a dangling link at. `confident` means the
+ * titles differ only in case/punctuation/whitespace (a safe one-click + bulk
+ * fix); a non-confident suggestion is a looser token match to review.
+ */
+export type RepointSuggestion = { title: string; slug: string; confident: boolean };
+
+export type DanglingLink = {
+  fromSlug: string;
+  fromTitle: string;
+  /** The title the CrossLink points at, which no page carries. */
+  target: string;
+  /** Closest existing page to re-point at, or null when nothing is close. */
+  suggestion: RepointSuggestion | null;
+};
+
+export type OrphanPage = {
+  slug: string;
+  title: string;
+  type: PageType;
+};
+
+export type GraphHealth = {
+  dangling: DanglingLink[];
+  orphans: OrphanPage[];
+};
+
+/** Min blended token score for a non-exact title to count as a suggestion. */
+const REPOINT_CLOSE_BAR = 0.4;
+
+const titleTokens = (s: string): string[] =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+
+/**
+ * Find the existing page a dangling `target` title most likely meant, by
+ * comparing normalized tokens. A normalized-exact match (case/punctuation only)
+ * is `confident`; a strong-but-inexact token match is offered to review. Pure
+ * and deterministic — ties break toward the shorter title.
+ */
+export function suggestRepoint(
+  target: string,
+  candidates: { title: string; slug: string }[],
+): RepointSuggestion | null {
+  const tNorm = titleTokens(target);
+  const tStr = tNorm.join(" ");
+  const tSet = new Set(tNorm);
+  if (tSet.size === 0) return null;
+
+  let best: { title: string; slug: string; score: number; exact: boolean } | null = null;
+  for (const c of candidates) {
+    if (c.title === target) continue;
+    const cTok = titleTokens(c.title);
+    if (cTok.length === 0) continue;
+    const cSet = new Set(cTok);
+    const exact = cTok.join(" ") === tStr;
+    let inter = 0;
+    for (const x of tSet) if (cSet.has(x)) inter++;
+    const jaccard = inter / (tSet.size + cSet.size - inter);
+    const containment = inter / Math.min(tSet.size, cSet.size);
+    const score = exact ? 1 : 0.5 * jaccard + 0.5 * containment;
+    if (
+      !best ||
+      score > best.score ||
+      (score === best.score && c.title.length < best.title.length)
+    ) {
+      best = { title: c.title, slug: c.slug, score, exact };
+    }
+  }
+  if (!best) return null;
+  if (best.exact) return { title: best.title, slug: best.slug, confident: true };
+  if (best.score >= REPOINT_CLOSE_BAR)
+    return { title: best.title, slug: best.slug, confident: false };
+  return null;
+}
+
+/**
+ * Page-graph integrity for the drift dashboard. Like drift, computed from the
+ * pages on disk at view time; nothing is stored. Resolution is the same
+ * id-first rule as the knowledge graph and the reader (`resolveCrossLink`), so
+ * "dangling" means the reader's click actually goes nowhere — a bound link
+ * whose target was merely retitled resolves by id and is healthy.
+ */
+export async function checkPageGraph(wikiDir: string): Promise<GraphHealth> {
+  // One page read + one map materialization, shared across this render
+  // (COD-47) — the drift page computes drift and graph health side by side.
+  const [pages, map] = await Promise.all([
+    loadWikiPagesCached(wikiDir),
+    ensureRoutingMap(wikiDir),
+  ]);
+  const { edges, unresolved } = await scanCrossLinks(wikiDir, map, pages);
+
+  // One suggestion per distinct target — the work is identical across edges
+  // sharing a target, and the dangling list repeats targets heavily.
+  const candidates = map.pages.map((p) => ({ title: p.title, slug: p.slug }));
+  const suggestionByTarget = new Map<string, RepointSuggestion | null>();
+  const dangling: DanglingLink[] = unresolved.map((u) => {
+    if (!suggestionByTarget.has(u.target)) {
+      suggestionByTarget.set(u.target, suggestRepoint(u.target, candidates));
+    }
+    return { ...u, suggestion: suggestionByTarget.get(u.target) ?? null };
+  });
+
+  const linked = new Set(edges.map((e) => e.target));
+  const orphans: OrphanPage[] = map.pages
+    .filter((p) => p.type !== "overview" && !linked.has(p.id))
+    .map(({ slug, title, type }) => ({ slug, title, type }));
+
+  return { dangling, orphans };
 }

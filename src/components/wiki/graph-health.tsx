@@ -14,7 +14,7 @@ import {
   Waypoints,
   Wrench,
 } from "lucide-react";
-import type { GraphHealth, RepointSuggestion } from "@/lib/wiki/graph";
+import type { GraphHealth, RepointSuggestion } from "@/lib/wiki/page-graph";
 
 type Agent = { id: string; name: string; available: boolean };
 

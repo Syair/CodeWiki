@@ -116,7 +116,7 @@ export function VariantC() {
     <CitationProvider value={{ onOpen: setOpenCitation }}>
       <CrossLinkProvider
         value={{
-          onNavigate: (page) => {
+          onNavigate: ({ page }) => {
             const target = PAGES.find((p) => p.title === page);
             if (target) setSelectedId(target.id);
           },
