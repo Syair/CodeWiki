@@ -19,7 +19,7 @@ import { splitPage, joinPage } from "@/lib/drift/frontmatter";
 import type { Frontmatter, PageType, Provenance, Reference } from "@/lib/wiki/schema";
 import { newPageId } from "@/lib/wiki/id";
 import { routingMapPath } from "@/lib/wiki/layout";
-import { listSlugs, readPage } from "@/lib/wiki/read";
+import { loadPageDocs, loadWikiPages, setIdentity } from "@/lib/wiki/wiki-pages";
 
 // v2 (ADR-0019): added per-page citation units (symbols/files/lines) + the
 // `bySymbol` reverse index. Bumping the version invalidates any v1 `index.json`
@@ -175,15 +175,12 @@ export function buildRoutingMap(pages: PageInput[]): RoutingMap {
  */
 export async function pageInputsFromDisk(wikiDir: string): Promise<PageInput[]> {
   const out: PageInput[] = [];
-  for (const slug of await listSlugs(wikiDir)) {
-    const raw = await readPage(slug, wikiDir);
-    if (!raw) continue;
-    const split = splitPage(raw.source);
-    if (!split || !split.frontmatter.id) continue;
-    const fm = split.frontmatter;
+  for (const page of await loadWikiPages(wikiDir)) {
+    const fm = page.frontmatter;
+    if (!fm?.id) continue;
     out.push({
-      id: fm.id!,
-      slug,
+      id: fm.id,
+      slug: page.slug,
       title: fm.title,
       type: fm.type,
       parent: fm.parent ?? null,
@@ -273,18 +270,16 @@ export type StampedId = { slug: string; id: string };
  */
 export async function ensurePageIds(wikiDir: string): Promise<StampedId[]> {
   const stamped: StampedId[] = [];
-  for (const slug of await listSlugs(wikiDir)) {
-    const raw = await readPage(slug, wikiDir);
-    if (!raw) continue;
-    const split = splitPage(raw.source);
-    if (!split) continue;
-    if (split.frontmatter.id) continue;
+  for (const doc of await loadPageDocs(wikiDir)) {
+    if (doc.id) continue;
 
     const id = newPageId();
-    split.data.id = id;
-    if (split.data.provenance === undefined) split.data.provenance = "outline";
-    await atomicWrite(raw.path, joinPage(split.data, split.body));
-    stamped.push({ slug, id });
+    setIdentity(doc, {
+      id,
+      ...(doc.data.provenance === undefined ? { provenance: "outline" } : {}),
+    });
+    await atomicWrite(doc.path, joinPage(doc.data, doc.body));
+    stamped.push({ slug: doc.slug, id });
   }
   return stamped;
 }

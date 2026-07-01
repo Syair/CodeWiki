@@ -1,10 +1,7 @@
 import { notFound } from "next/navigation";
 import { systemGit } from "@/lib/git";
-import {
-  extractH2Headings,
-  listPagesWithFrontmatter,
-  readPage,
-} from "@/lib/wiki/read";
+import { extractH2Headings, readPage } from "@/lib/wiki/read";
+import { listPagesWithFrontmatter } from "@/lib/wiki/wiki-pages";
 import { loadWikiPagesCached } from "@/lib/wiki/wiki-index";
 import { compilePage } from "@/lib/wiki/render";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";

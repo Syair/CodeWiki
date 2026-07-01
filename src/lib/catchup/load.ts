@@ -9,8 +9,7 @@
  */
 
 import { getCurrentProject } from "@/lib/projects/registry";
-import { listSlugs, readPage } from "@/lib/wiki/read";
-import { splitPage } from "@/lib/drift/frontmatter";
+import { loadWikiPages } from "@/lib/wiki/wiki-pages";
 import {
   computeCatchup,
   modalGeneratedSha,
@@ -40,24 +39,19 @@ async function loadPageMetas(
   wikiDir: string,
 ): Promise<(ReviewQueueMeta & { generatedSha: string | null })[]> {
   const out: (ReviewQueueMeta & { generatedSha: string | null })[] = [];
-  for (const slug of await listSlugs(wikiDir)) {
-    try {
-      const raw = await readPage(slug, wikiDir);
-      const page = raw ? splitPage(raw.source) : null;
-      if (!page) continue;
-      out.push({
-        id: page.frontmatter.id ?? null,
-        slug,
-        title: page.frontmatter.title,
-        provenance: page.frontmatter.provenance ?? null,
-        generatedAt: page.frontmatter.generated_at ?? null,
-        parent: page.frontmatter.parent ?? null,
-        excerpt: excerptFromBody(page.body),
-        generatedSha: page.frontmatter.generated_at_sha ?? null,
-      });
-    } catch {
-      // unreadable page — skip
-    }
+  for (const page of await loadWikiPages(wikiDir)) {
+    const fm = page.frontmatter;
+    if (!fm || page.body === null) continue;
+    out.push({
+      id: fm.id ?? null,
+      slug: page.slug,
+      title: fm.title,
+      provenance: fm.provenance ?? null,
+      generatedAt: fm.generated_at ?? null,
+      parent: fm.parent ?? null,
+      excerpt: excerptFromBody(page.body),
+      generatedSha: fm.generated_at_sha ?? null,
+    });
   }
   return out;
 }

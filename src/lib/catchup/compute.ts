@@ -14,10 +14,9 @@
 
 import { systemGit, type GitPort } from "@/lib/git";
 import { WIKI_DIR } from "@/lib/wiki/layout";
-import { listSlugs, readPage } from "@/lib/wiki/read";
-import { splitPage } from "@/lib/drift/frontmatter";
+import { loadWikiPages } from "@/lib/wiki/wiki-pages";
 import { checkPageDrift, type RefStatus } from "@/lib/drift/check";
-import type { PageType } from "@/lib/wiki/schema";
+import type { Frontmatter, PageType } from "@/lib/wiki/schema";
 
 /** Flows carry the mental model (CONTEXT.md), so they sort first. */
 const TYPE_RANK: Record<PageType, number> = {
@@ -101,26 +100,24 @@ type LoadedPage = {
   title: string;
   type: PageType;
   refPaths: string[];
+  /** Kept so the affected-page drift check reuses this read instead of a re-read. */
+  frontmatter: Frontmatter;
 };
 
 /** Read every page's references once. Unparseable pages are skipped, matching
  * the sidebar/drift sweeps — one bad page never fails the digest. */
 async function loadPages(wikiDir: string): Promise<LoadedPage[]> {
   const out: LoadedPage[] = [];
-  for (const slug of await listSlugs(wikiDir)) {
-    try {
-      const raw = await readPage(slug, wikiDir);
-      const page = raw ? splitPage(raw.source) : null;
-      if (!page) continue;
-      out.push({
-        slug,
-        title: page.frontmatter.title,
-        type: page.frontmatter.type,
-        refPaths: page.frontmatter.references.map((r) => posix(r.path)),
-      });
-    } catch {
-      // unreadable page — skip
-    }
+  for (const page of await loadWikiPages(wikiDir)) {
+    const fm = page.frontmatter;
+    if (!fm) continue;
+    out.push({
+      slug: page.slug,
+      title: fm.title,
+      type: fm.type,
+      refPaths: fm.references.map((r) => posix(r.path)),
+      frontmatter: fm,
+    });
   }
   return out;
 }
@@ -198,11 +195,7 @@ export async function computeCatchup(
     const page = bySlug.get(slug)!;
     let driftState: RefStatus = "unknown";
     try {
-      const raw = await readPage(slug, wikiDir);
-      const parsed = raw ? splitPage(raw.source) : null;
-      if (parsed) {
-        driftState = (await checkPageDrift(parsed.frontmatter, cwd, undefined, { git })).state;
-      }
+      driftState = (await checkPageDrift(page.frontmatter, cwd, undefined, { git })).state;
     } catch {
       // leave as unknown
     }

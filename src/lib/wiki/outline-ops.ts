@@ -42,7 +42,7 @@ import {
   type BatchPageState,
   type OutlineStateSnapshot,
 } from "./outline-state";
-import { listPagesWithFrontmatter } from "./read";
+import { listPagesWithFrontmatter } from "./wiki-pages";
 import { runOutlinePipeline, type RunPipelineOptions } from "./outline-run";
 import { runBatch, retryOnePage, type StartBatchOptions } from "./outline-batch";
 

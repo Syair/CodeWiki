@@ -17,35 +17,11 @@
  * git is the undo for the delete itself, consistent with consolidation merge.
  */
 
-import { splitPage, joinPage } from "@/lib/drift/frontmatter";
-import { listSlugs, readPage } from "@/lib/wiki/read";
+import { joinPage } from "@/lib/drift/frontmatter";
+import { loadPageDocs, setParent } from "@/lib/wiki/wiki-pages";
 import { writePage, deletePage } from "@/lib/wiki/write";
 import { writeRoutingMap } from "@/lib/wiki/routing-map";
 import { extractCrossLinkIds } from "@/lib/wiki/crosslinks";
-
-type LoadedPage = {
-  id: string | null;
-  slug: string;
-  data: Record<string, unknown>;
-  body: string;
-};
-
-async function loadPages(wikiDir: string): Promise<LoadedPage[]> {
-  const out: LoadedPage[] = [];
-  for (const slug of await listSlugs(wikiDir)) {
-    const raw = await readPage(slug, wikiDir);
-    if (!raw) continue;
-    const split = splitPage(raw.source);
-    if (!split) continue;
-    out.push({
-      id: split.frontmatter.id ?? null,
-      slug,
-      data: split.data,
-      body: split.body,
-    });
-  }
-  return out;
-}
 
 export type DiscardInspection = {
   found: boolean;
@@ -61,7 +37,7 @@ export async function inspectDiscard(
   wikiDir: string,
   pageId: string,
 ): Promise<DiscardInspection> {
-  const pages = await loadPages(wikiDir);
+  const pages = await loadPageDocs(wikiDir);
   const target = pages.find((p) => p.id === pageId);
   if (!target) {
     return { found: false, slug: null, inboundTitles: [], childCount: 0 };
@@ -99,7 +75,7 @@ export async function applyDiscard(
   wikiDir: string,
   pageId: string,
 ): Promise<DiscardResult> {
-  const pages = await loadPages(wikiDir);
+  const pages = await loadPageDocs(wikiDir);
   const target = pages.find((p) => p.id === pageId);
   if (!target) throw new Error(`Discard page ${pageId} not found`);
 
@@ -112,8 +88,7 @@ export async function applyDiscard(
     if (page.id === pageId) continue;
     if (extractCrossLinkIds(page.body).includes(pageId)) inboundDangling++;
     if (page.data.parent === pageId) {
-      if (newParent === null) delete page.data.parent;
-      else page.data.parent = newParent;
+      setParent(page, newParent);
       childrenReparented++;
       await writePage(page.slug, joinPage(page.data, page.body), {
         wikiDir,

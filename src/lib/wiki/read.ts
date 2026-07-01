@@ -1,6 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join, extname, basename } from "node:path";
-import { PAGE_TYPES, type PageType } from "./schema";
+import type { PageType } from "./schema";
 
 // Re-exported for the many existing importers; `layout.ts` owns the constant.
 export { WIKI_DIR } from "./layout";
@@ -94,8 +94,9 @@ export function isValidSlug(slug: string): boolean {
  * Handles the narrow shape CodeWiki frontmatter uses — top-level scalars and
  * simple nested values. Not a real YAML parser; the schema-level keys we care
  * about for the sidebar (`title`, `type`) are always top-level scalars.
+ * Consumed by `listPagesWithFrontmatter` (`wiki-pages.ts`).
  */
-function parseFrontmatterScalars(source: string): Record<string, string> {
+export function parseFrontmatterScalars(source: string): Record<string, string> {
   if (!source.startsWith("---")) return {};
   const close = source.indexOf("\n---", 3);
   if (close === -1) return {};
@@ -137,50 +138,3 @@ export function extractH2Headings(source: string): string[] {
   return out;
 }
 
-/** Read every page's raw source, skipping unreadable ones. */
-async function readAllPageSources(
-  wikiDir: string,
-): Promise<{ slug: string; source: string }[]> {
-  const out: { slug: string; source: string }[] = [];
-  for (const slug of await listSlugs(wikiDir)) {
-    try {
-      out.push({ slug, source: await readFile(join(wikiDir, `${slug}.mdx`), "utf8") });
-    } catch {
-      // skip unreadable pages
-    }
-  }
-  return out;
-}
-
-/**
- * List every page in the wiki with its sidebar-relevant frontmatter scalars
- * (`title`, `type`). Pages whose frontmatter can't be parsed or whose `type`
- * isn't one of the known PAGE_TYPES are skipped, not thrown — the sidebar
- * should degrade gracefully if one page is malformed.
- *
- * Pass `pages` to reuse a render's shared page read (COD-47); omit it to read
- * from disk. The parse stays lenient (scalar-level, not the strict `splitPage`)
- * either way, so a page with valid title/type but malformed deeper frontmatter
- * still appears in the nav.
- */
-export async function listPagesWithFrontmatter(
-  wikiDir: string,
-  pages?: { slug: string; source: string }[],
-): Promise<PageSummary[]> {
-  const sources = pages ?? (await readAllPageSources(wikiDir));
-  const out: PageSummary[] = [];
-  for (const { slug, source } of sources) {
-    const fm = parseFrontmatterScalars(source);
-    if (!fm.title) continue;
-    if (!PAGE_TYPES.includes(fm.type as PageType)) continue;
-    out.push({
-      slug,
-      title: fm.title,
-      type: fm.type as PageType,
-      generatedAt: fm.generated_at ?? null,
-      id: fm.id ?? null,
-      parent: fm.parent ?? null,
-    });
-  }
-  return out;
-}

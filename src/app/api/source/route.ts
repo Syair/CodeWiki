@@ -2,8 +2,7 @@ import { NextResponse } from "next/server";
 import { readFile } from "node:fs/promises";
 import { isAbsolute, normalize, resolve, sep } from "node:path";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import { listSlugs, readPage } from "@/lib/wiki/read";
-import { splitPage } from "@/lib/drift/frontmatter";
+import { loadOrBuildRoutingMap } from "@/lib/wiki/routing-map";
 import { locateSymbolLine } from "@/lib/drift/treesitter";
 
 export const runtime = "nodejs";
@@ -130,30 +129,24 @@ async function highlightLines(
 }
 
 /**
- * Reverse index (CONTEXT.md): pages-that-cite-this-file, computed by
- * inverting every page's references list. `excludeSlug` drops the page the
- * reader is already on.
+ * Reverse index (CONTEXT.md): pages-that-cite-this-file, answered from the
+ * routing map's materialized `byFile` index instead of re-scanning every
+ * page's references per request. `excludeSlug` drops the page the reader is
+ * already on.
  */
 async function citedBy(
   relPath: string,
   wikiDir: string,
   excludeSlug: string | null,
 ): Promise<{ slug: string; title: string }[]> {
-  const posix = (p: string) => p.replace(/\\/g, "/");
-  const wanted = posix(relPath);
+  const wanted = relPath.replace(/\\/g, "/");
+  const map = await loadOrBuildRoutingMap(wikiDir);
+  const byId = new Map(map.pages.map((p) => [p.id, p]));
   const out: { slug: string; title: string }[] = [];
-  for (const slug of await listSlugs(wikiDir)) {
-    if (slug === excludeSlug) continue;
-    try {
-      const raw = await readPage(slug, wikiDir);
-      const page = raw ? splitPage(raw.source) : null;
-      if (!page) continue;
-      if (page.frontmatter.references.some((r) => posix(r.path) === wanted)) {
-        out.push({ slug, title: page.frontmatter.title });
-      }
-    } catch {
-      // unreadable page — skip
-    }
+  for (const id of map.byFile[wanted] ?? []) {
+    const page = byId.get(id);
+    if (!page || page.slug === excludeSlug) continue;
+    out.push({ slug: page.slug, title: page.title });
   }
   return out;
 }

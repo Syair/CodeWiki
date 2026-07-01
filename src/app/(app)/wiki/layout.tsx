@@ -1,4 +1,4 @@
-import { listPagesWithFrontmatter } from "@/lib/wiki/read";
+import { listPagesWithFrontmatter } from "@/lib/wiki/wiki-pages";
 import { loadWikiPagesCached } from "@/lib/wiki/wiki-index";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { loadReviewQueue } from "@/lib/catchup/load";

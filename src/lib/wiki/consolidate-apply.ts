@@ -13,47 +13,20 @@
  * links resolve to it; nothing points at nothing.
  */
 
-import { splitPage, joinPage } from "@/lib/drift/frontmatter";
-import { listSlugs, readPage } from "@/lib/wiki/read";
+import { joinPage } from "@/lib/drift/frontmatter";
+import {
+  loadPageDocs,
+  setParent,
+  unionReferences,
+  type PageDoc,
+} from "@/lib/wiki/wiki-pages";
 import { writePage, deletePage } from "@/lib/wiki/write";
 import { writeRoutingMap } from "@/lib/wiki/routing-map";
 import { rewriteCrossLinkId } from "@/lib/wiki/crosslinks";
 
-type LoadedPage = {
-  id: string;
-  slug: string;
-  data: Record<string, unknown>;
-  body: string;
-};
-
-/** Load every page that carries an id into a mutable {data, body} form. */
-async function loadPages(wikiDir: string): Promise<LoadedPage[]> {
-  const out: LoadedPage[] = [];
-  for (const slug of await listSlugs(wikiDir)) {
-    const raw = await readPage(slug, wikiDir);
-    if (!raw) continue;
-    const split = splitPage(raw.source);
-    if (!split || !split.frontmatter.id) continue;
-    out.push({ id: split.frontmatter.id, slug, data: split.data, body: split.body });
-  }
-  return out;
-}
-
-function unionReferences(
-  keep: Record<string, unknown>,
-  dissolve: Record<string, unknown>,
-): void {
-  const a = Array.isArray(keep.references) ? keep.references : [];
-  const b = Array.isArray(dissolve.references) ? dissolve.references : [];
-  const seen = new Set(a.map((r) => JSON.stringify(r)));
-  for (const r of b) {
-    const k = JSON.stringify(r);
-    if (!seen.has(k)) {
-      seen.add(k);
-      a.push(r);
-    }
-  }
-  keep.references = a;
+/** Consolidation only operates on pages that carry an id (ADR-0013). */
+async function loadPages(wikiDir: string): Promise<PageDoc[]> {
+  return (await loadPageDocs(wikiDir)).filter((d) => d.id !== null);
 }
 
 export type MergeResult = {
@@ -81,7 +54,7 @@ export async function applyMerge(
   if (!dissolvePage) throw new Error(`Merge dissolve page ${dissolve} not found`);
 
   // 1. Fold the dissolved page's references into the survivor.
-  unionReferences(keepPage.data, dissolvePage.data);
+  unionReferences(keepPage, dissolvePage);
 
   // 2. Repoint every inbound cross-link and child page to the survivor. We
   //    rewrite the keep page too (it may have linked the dissolved page).
@@ -97,7 +70,7 @@ export async function applyMerge(
       changed = true;
     }
     if (page.data.parent === dissolve) {
-      page.data.parent = keep;
+      setParent(page, keep);
       childrenReparented++;
       changed = true;
     }
@@ -122,7 +95,7 @@ export async function applyMerge(
 
 /** True if `ancestorId` is `nodeId` or any of its ancestors in the forest. */
 function isAncestor(
-  pages: LoadedPage[],
+  pages: PageDoc[],
   ancestorId: string,
   nodeId: string,
 ): boolean {
@@ -159,7 +132,7 @@ export async function applyReparent(
     throw new Error("Re-parent would create a cycle");
   }
 
-  target.data.parent = newParent;
+  setParent(target, newParent);
   await writePage(target.slug, joinPage(target.data, target.body), { wikiDir, overwrite: true });
   await writeRoutingMap(wikiDir);
   return { slug: target.slug };

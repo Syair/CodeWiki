@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { listPagesWithFrontmatter } from "@/lib/wiki/read";
+import { listPagesWithFrontmatter } from "@/lib/wiki/wiki-pages";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 
 export const dynamic = "force-dynamic";

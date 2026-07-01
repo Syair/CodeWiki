@@ -172,47 +172,38 @@ export async function checkAllPagesDetailed(
   wikiDir: string,
   opts?: { git?: GitPort },
 ): Promise<PageDriftDetail[]> {
-  const { listSlugs, readPage } = await import("@/lib/wiki/read");
-  const { splitPage } = await import("./frontmatter");
-  const slugs = await listSlugs(wikiDir);
+  const { loadWikiPages } = await import("@/lib/wiki/wiki-pages");
   const changedCache = new Map<string, Set<string> | null>();
   const out: PageDriftDetail[] = [];
-  for (const slug of slugs) {
+  for (const page of await loadWikiPages(wikiDir)) {
+    const unknownRow: PageDriftDetail = {
+      slug: page.slug,
+      title: page.slug,
+      type: null,
+      generated_at_sha: null,
+      state: "unknown",
+      refs: [],
+    };
+    const fm = page.frontmatter;
+    if (!fm) {
+      out.push(unknownRow);
+      continue;
+    }
     try {
-      const raw = await readPage(slug, wikiDir);
-      const page = raw ? splitPage(raw.source) : null;
-      if (!page) {
-        out.push({
-          slug,
-          title: slug,
-          type: null,
-          generated_at_sha: null,
-          state: "unknown",
-          refs: [],
-        });
-        continue;
-      }
-      const report = await checkPageDrift(page.frontmatter, cwd, changedCache, {
-        coarse: page.frontmatter.type === "overview",
+      const report = await checkPageDrift(fm, cwd, changedCache, {
+        coarse: fm.type === "overview",
         git: opts?.git,
       });
       out.push({
-        slug,
-        title: page.frontmatter.title,
-        type: page.frontmatter.type,
-        generated_at_sha: page.frontmatter.generated_at_sha,
+        slug: page.slug,
+        title: fm.title,
+        type: fm.type,
+        generated_at_sha: fm.generated_at_sha,
         state: report.state,
         refs: report.refs,
       });
     } catch {
-      out.push({
-        slug,
-        title: slug,
-        type: null,
-        generated_at_sha: null,
-        state: "unknown",
-        refs: [],
-      });
+      out.push(unknownRow);
     }
   }
   return out;

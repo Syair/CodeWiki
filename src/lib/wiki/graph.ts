@@ -14,8 +14,7 @@
  * is stored.
  */
 
-import { splitPage } from "@/lib/drift/frontmatter";
-import { listSlugs, readPage } from "./read";
+import { loadWikiPages } from "./wiki-pages";
 import type { PageType } from "./schema";
 
 export type CrossLinkEdge = {
@@ -147,20 +146,14 @@ export async function checkPageGraph(wikiDir: string): Promise<GraphHealth> {
     targets: string[];
   };
   const loaded: Loaded[] = [];
-  for (const slug of await listSlugs(wikiDir)) {
-    try {
-      const raw = await readPage(slug, wikiDir);
-      const page = raw ? splitPage(raw.source) : null;
-      if (!page) continue;
-      loaded.push({
-        slug,
-        title: page.frontmatter.title,
-        type: page.frontmatter.type,
-        targets: extractCrossLinkTargets(page.body),
-      });
-    } catch {
-      // unreadable page — skip
-    }
+  for (const page of await loadWikiPages(wikiDir)) {
+    if (!page.frontmatter || page.body === null) continue;
+    loaded.push({
+      slug: page.slug,
+      title: page.frontmatter.title,
+      type: page.frontmatter.type,
+      targets: extractCrossLinkTargets(page.body),
+    });
   }
 
   // Duplicate titles shouldn't happen (slugs derive from titles), but if they
