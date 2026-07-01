@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createFakeAgent } from "@/lib/agents";
-import { extractJsonBlock, nameAreas } from "./area-outline";
+import { nameAreas } from "./area-outline";
 import type { Area } from "./cluster";
 
 const areas: Area[] = [
@@ -16,18 +16,6 @@ const goodJson = JSON.stringify({
 });
 
 const fence = (json: string) => "```json\n" + json + "\n```";
-
-describe("extractJsonBlock", () => {
-  it("pulls a labeled json fence", () => {
-    expect(extractJsonBlock("noise\n```json\n{\"a\":1}\n```\ntail")).toBe('{"a":1}');
-  });
-  it("falls back to raw object", () => {
-    expect(extractJsonBlock('{"a":1}')).toBe('{"a":1}');
-  });
-  it("returns null on no json", () => {
-    expect(extractJsonBlock("just prose")).toBeNull();
-  });
-});
 
 describe("nameAreas", () => {
   it("names areas and returns overview pages on a clean response", async () => {

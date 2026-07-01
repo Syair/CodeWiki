@@ -1,0 +1,47 @@
+/**
+ * The `.codewiki/` directory layout. Every path CodeWiki mints inside the wiki
+ * dir is declared here, so no other module (and no *sibling* module — see
+ * `projects/registry.ts`'s lock probe) hard-codes the internal file layout.
+ *
+ * Committed artifacts (the `.mdx` pages, the routing map, the survey, the
+ * clusters partition) sit at the top level of the wiki dir; runtime state
+ * (locks, generation budget) lives under `.locks/`, which is gitignored.
+ */
+
+import { join } from "node:path";
+
+/** Root of the wiki directory. Resolved against the codebase being documented. */
+export const WIKI_DIR = ".codewiki";
+
+/** The committed routing map (ADR-0013) — the derived index of the whole wiki. */
+export const ROUTING_MAP_FILE = "index.json";
+export function routingMapPath(wikiDir: string): string {
+  return join(wikiDir, ROUTING_MAP_FILE);
+}
+
+/** The committed Survey artifact (ADR-0011), overwritten on each outline run. */
+export const SURVEY_FILE = ".survey.md";
+export function surveyPath(wikiDir: string): string {
+  return join(wikiDir, SURVEY_FILE);
+}
+
+/** The committed file→Area partition artifact (ADR-0022). */
+export const CLUSTERS_FILE = ".clusters.json";
+export function clustersPath(wikiDir: string): string {
+  return join(wikiDir, CLUSTERS_FILE);
+}
+
+/** Runtime-state directory: lock + budget live here, never committed. */
+export function locksDir(wikiDir: string): string {
+  return join(wikiDir, ".locks");
+}
+
+/** The global expand write-lock directory (ADR-0020). */
+export function expandLockDir(wikiDir: string): string {
+  return join(locksDir(wikiDir), "expand");
+}
+
+/** The cross-process expand generation-budget window (ADR-0020). */
+export function expandBudgetPath(wikiDir: string): string {
+  return join(locksDir(wikiDir), "expand-budget.json");
+}

@@ -1,47 +1,75 @@
 /**
- * Pull the MDX body out of an Agent's full stdout. Agents tend to wrap their
- * response in a fenced code block (sometimes labeled ```mdx, sometimes just
- * ``` or ```markdown) and may add commentary before/after even when the
- * prompt forbids it.
+ * Pull a payload out of an Agent's full stdout. Agents tend to wrap their
+ * response in a fenced code block (sometimes labeled, sometimes bare) and may
+ * add commentary before/after even when the prompt forbids it. Every "parse
+ * the agent's fenced output" call site — MDX page bodies, the outline JSON,
+ * the area-naming JSON — shares this one strategy:
  *
- * Strategy, in order:
- *   1. If there is a ```mdx, ```markdown, or ```md fenced block, take its body.
- *   2. If there is exactly one unlabeled fenced block, take its body.
- *   3. If the output begins with a YAML frontmatter delimiter `---`, take the
- *      whole output (the agent ignored the fence instruction but produced
- *      valid raw MDX).
- *   4. Otherwise, return null — extraction failed and the caller should treat
+ *   1. If there is a fence labeled with one of `labels`, take its body.
+ *   2. If there is exactly one fenced block, take its body.
+ *   3. If there are several, take the largest whose body passes
+ *      `looksLikePayload`.
+ *   4. If the raw output itself passes `looksLikeRaw`, take the whole output
+ *      (the agent ignored the fence instruction but emitted a valid payload).
+ *   5. Otherwise return null — extraction failed and the caller should treat
  *      this as a validation failure.
  */
-export function extractMdx(stdout: string): string | null {
+export function extractFencedBlock(
+  stdout: string,
+  opts: {
+    /** Fence labels accepted as an explicit match (case-insensitive). */
+    labels: string[];
+    /** Disambiguates between multiple unlabeled fences (largest match wins). */
+    looksLikePayload: (body: string) => boolean;
+    /** Accepts the whole un-fenced output as the payload. */
+    looksLikeRaw: (trimmed: string) => boolean;
+  },
+): string | null {
   const trimmed = stdout.trim();
   if (!trimmed) return null;
 
-  // Look for an explicitly labeled MDX/markdown fence first.
-  const labeledFence = /```(?:mdx|markdown|md)\s*\n([\s\S]*?)\n?```/i.exec(
-    trimmed,
-  );
-  if (labeledFence) return labeledFence[1].trim();
+  const labeled = new RegExp(
+    "```(?:" + opts.labels.join("|") + ")\\s*\\n([\\s\\S]*?)\\n?```",
+    "i",
+  ).exec(trimmed);
+  if (labeled) return labeled[1].trim();
 
-  // Any single fence, labeled or not.
   const fences = [...trimmed.matchAll(/```[a-zA-Z0-9_-]*\s*\n([\s\S]*?)\n?```/g)];
   if (fences.length === 1) return fences[0][1].trim();
-
-  // Multiple fences without a labeled MDX block — ambiguous; try the largest
-  // fence that contains a frontmatter delimiter.
   if (fences.length > 1) {
-    const withFrontmatter = fences
-      .map((m) => m[1].trim())
-      .filter((body) => body.startsWith("---"));
-    if (withFrontmatter.length > 0) {
-      return withFrontmatter.sort((a, b) => b.length - a.length)[0];
+    const candidates = fences.map((m) => m[1].trim()).filter(opts.looksLikePayload);
+    if (candidates.length > 0) {
+      return candidates.sort((a, b) => b.length - a.length)[0];
     }
   }
 
-  // Raw output starting with frontmatter delimiter.
-  if (trimmed.startsWith("---\n") || trimmed.startsWith("---\r\n")) {
-    return trimmed;
-  }
-
+  if (opts.looksLikeRaw(trimmed)) return trimmed;
   return null;
+}
+
+/**
+ * The MDX page body out of a per-page Generate run: a ```mdx / ```markdown /
+ * ```md fence, a lone bare fence, or raw output that opens with the YAML
+ * frontmatter delimiter.
+ */
+export function extractMdx(stdout: string): string | null {
+  return extractFencedBlock(stdout, {
+    labels: ["mdx", "markdown", "md"],
+    looksLikePayload: (body) => body.startsWith("---"),
+    looksLikeRaw: (t) => t.startsWith("---\n") || t.startsWith("---\r\n"),
+  });
+}
+
+/**
+ * A JSON object payload: a ```json fence, a lone bare fence, or raw output
+ * starting with `{`. `requiredKey` disambiguates when the agent emitted
+ * several fences — only a body containing `"<requiredKey>":` is a candidate.
+ */
+export function extractJson(stdout: string, opts: { requiredKey: string }): string | null {
+  const keyPattern = new RegExp(`"${opts.requiredKey}"\\s*:`);
+  return extractFencedBlock(stdout, {
+    labels: ["json"],
+    looksLikePayload: (body) => keyPattern.test(body),
+    looksLikeRaw: (t) => t.startsWith("{"),
+  });
 }

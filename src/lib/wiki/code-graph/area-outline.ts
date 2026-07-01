@@ -10,6 +10,7 @@
 
 import type { Agent } from "@/lib/agents";
 import type { ProposedPage } from "../outline-schema";
+import { extractJson } from "../extract";
 import { generateValidatedJson } from "../agent-json";
 import type { Area, PartitionOptions } from "./cluster";
 import type { GodNode } from "./god-nodes";
@@ -30,18 +31,6 @@ export type NameAreasResult =
 export type AreaOutlineResult =
   | { ok: true; pages: ProposedPage[]; names: AreaName[]; areas: Area[]; fileCount: number }
   | { ok: false; error: string };
-
-/** First fenced ```json block (or a labeled one, or raw `{`), else null. */
-export function extractJsonBlock(stdout: string): string | null {
-  const trimmed = stdout.trim();
-  if (!trimmed) return null;
-  const labeled = /```json\s*\n([\s\S]*?)\n?```/i.exec(trimmed);
-  if (labeled) return labeled[1].trim();
-  const fence = /```[a-zA-Z0-9_-]*\s*\n([\s\S]*?)\n?```/.exec(trimmed);
-  if (fence) return fence[1].trim();
-  if (trimmed.startsWith("{")) return trimmed;
-  return null;
-}
 
 /**
  * Drive the naming agent over a fixed set of Areas, retrying on extraction /
@@ -78,7 +67,7 @@ export async function nameAreas(input: {
         cycles: input.cycles,
         validationErrors: validationErrors.length > 0 ? validationErrors : undefined,
       }),
-    extract: extractJsonBlock,
+    extract: (stdout) => extractJson(stdout, { requiredKey: "areas" }),
     schema: AreaNamesSchema,
     transform: (data) => {
       const titleIssues = validateAreaNames(data.areas);

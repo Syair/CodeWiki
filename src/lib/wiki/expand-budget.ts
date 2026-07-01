@@ -14,19 +14,13 @@
  */
 
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
-
-const BUDGET_FILE = ".locks/expand-budget.json";
+import { expandBudgetPath, locksDir } from "./layout";
 
 export type BudgetDecision = { ok: true } | { ok: false; retryAfterMs: number };
 
-function budgetPath(wikiDir: string): string {
-  return join(wikiDir, BUDGET_FILE);
-}
-
 async function readHits(wikiDir: string): Promise<number[]> {
   try {
-    const parsed = JSON.parse(await readFile(budgetPath(wikiDir), "utf8")) as {
+    const parsed = JSON.parse(await readFile(expandBudgetPath(wikiDir), "utf8")) as {
       hits?: unknown;
     };
     if (Array.isArray(parsed.hits)) {
@@ -56,7 +50,7 @@ export async function chargeGenerationBudget(
   }
 
   hits.push(now);
-  await mkdir(join(wikiDir, ".locks"), { recursive: true });
-  await writeFile(budgetPath(wikiDir), JSON.stringify({ hits }), "utf8");
+  await mkdir(locksDir(wikiDir), { recursive: true });
+  await writeFile(expandBudgetPath(wikiDir), JSON.stringify({ hits }), "utf8");
   return { ok: true };
 }

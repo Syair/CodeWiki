@@ -15,13 +15,12 @@
 
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { join } from "node:path";
 import { splitPage, joinPage } from "@/lib/drift/frontmatter";
 import type { Frontmatter, PageType, Provenance, Reference } from "@/lib/wiki/schema";
 import { newPageId } from "@/lib/wiki/id";
+import { routingMapPath } from "@/lib/wiki/layout";
 import { listSlugs, readPage } from "@/lib/wiki/read";
 
-export const ROUTING_MAP_FILE = "index.json";
 // v2 (ADR-0019): added per-page citation units (symbols/files/lines) + the
 // `bySymbol` reverse index. Bumping the version invalidates any v1 `index.json`
 // so it is rebuilt on next load — the map is a derived cache, no migration.
@@ -208,16 +207,15 @@ async function atomicWrite(path: string, contents: string): Promise<void> {
  */
 export async function writeRoutingMap(wikiDir: string): Promise<RoutingMap> {
   const map = buildRoutingMap(await pageInputsFromDisk(wikiDir));
-  const dir = wikiDir;
-  await mkdir(dir, { recursive: true });
-  await atomicWrite(join(dir, ROUTING_MAP_FILE), JSON.stringify(map, null, 2) + "\n");
+  await mkdir(wikiDir, { recursive: true });
+  await atomicWrite(routingMapPath(wikiDir), JSON.stringify(map, null, 2) + "\n");
   return map;
 }
 
 /** Load the committed routing map, or null if it hasn't been built yet. */
 export async function loadRoutingMap(wikiDir: string): Promise<RoutingMap | null> {
   try {
-    const raw = await readFile(join(wikiDir, ROUTING_MAP_FILE), "utf8");
+    const raw = await readFile(routingMapPath(wikiDir), "utf8");
     const parsed = JSON.parse(raw) as RoutingMap;
     if (parsed?.version !== ROUTING_MAP_VERSION) return null;
     return parsed;

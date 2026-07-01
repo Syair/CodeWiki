@@ -14,7 +14,8 @@
 
 import { exec as execCb } from "node:child_process";
 import { promisify } from "node:util";
-import { listSlugs, readPage, WIKI_DIR } from "@/lib/wiki/read";
+import { WIKI_DIR } from "@/lib/wiki/layout";
+import { listSlugs, readPage } from "@/lib/wiki/read";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { checkPageDrift, type RefStatus } from "@/lib/drift/check";
 import type { PageType } from "@/lib/wiki/schema";

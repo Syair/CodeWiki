@@ -15,7 +15,8 @@ import { join } from "node:path";
 import { detectAgents, type AgentStatus } from "@/lib/agents";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { findRelatedHits, type RelatedHit } from "@/lib/wiki/find-related";
-import { listSlugs, readPage, WIKI_DIR } from "@/lib/wiki/read";
+import { WIKI_DIR } from "@/lib/wiki/layout";
+import { listSlugs, readPage } from "@/lib/wiki/read";
 import type { Frontmatter, PageType } from "@/lib/wiki/schema";
 import type { WikiTarget } from "@/lib/wiki/target";
 import {

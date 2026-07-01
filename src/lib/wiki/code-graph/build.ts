@@ -17,6 +17,7 @@ import { execFile } from "node:child_process";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { clustersPath } from "@/lib/wiki/layout";
 import { buildImportEdges } from "./imports";
 import { partitionFiles, type Area, type PartitionOptions } from "./cluster";
 import { rankLoadBearing, type GodNode } from "./god-nodes";
@@ -33,11 +34,7 @@ export type ClusterArtifact = {
   areas: Area[];
 };
 
-export const CLUSTERS_FILE = ".clusters.json";
-
-function clustersPath(wikiDir: string): string {
-  return join(wikiDir, CLUSTERS_FILE);
-}
+export { CLUSTERS_FILE } from "@/lib/wiki/layout";
 
 /**
  * List the repo's tracked files (relative, POSIX). Prefers `git ls-files` so we

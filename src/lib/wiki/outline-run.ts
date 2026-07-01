@@ -15,8 +15,8 @@
  */
 
 import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
-import { join } from "node:path";
 import type { Agent } from "@/lib/agents";
+import { surveyPath } from "@/lib/wiki/layout";
 import { buildSurveyPrompt, buildOutlinePrompt } from "@/lib/wiki/outline-prompts";
 import { flagRunbookTitle } from "@/lib/wiki/title-rule";
 import { bootstrapCodeGraph } from "@/lib/wiki/code-graph/area-outline";
@@ -35,11 +35,9 @@ import {
 } from "@/lib/wiki/outline-state";
 import type { PageSummary } from "@/lib/wiki/read";
 
-const SURVEY_FILE = ".survey.md";
-
 async function readPreviousSurvey(wikiDir: string): Promise<string | null> {
   try {
-    return await readFile(join(wikiDir, SURVEY_FILE), "utf8");
+    return await readFile(surveyPath(wikiDir), "utf8");
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
     return null;
@@ -47,9 +45,8 @@ async function readPreviousSurvey(wikiDir: string): Promise<string | null> {
 }
 
 async function writeSurveyFile(wikiDir: string, markdown: string): Promise<void> {
-  const dir = wikiDir;
-  await mkdir(dir, { recursive: true });
-  const path = join(dir, SURVEY_FILE);
+  await mkdir(wikiDir, { recursive: true });
+  const path = surveyPath(wikiDir);
   const tmp = `${path}.tmp`;
   await writeFile(tmp, markdown, "utf8");
   await rename(tmp, path);

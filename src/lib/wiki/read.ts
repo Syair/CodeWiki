@@ -2,8 +2,8 @@ import { readdir, readFile } from "node:fs/promises";
 import { join, extname, basename } from "node:path";
 import { PAGE_TYPES, type PageType } from "./schema";
 
-/** Root of the wiki directory. Resolved against the codebase being documented. */
-export const WIKI_DIR = ".codewiki";
+// Re-exported for the many existing importers; `layout.ts` owns the constant.
+export { WIKI_DIR } from "./layout";
 
 export type RawPage = {
   slug: string;

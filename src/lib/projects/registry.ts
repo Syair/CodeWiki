@@ -21,7 +21,7 @@ import {
 } from "node:fs/promises";
 import { join, basename, isAbsolute, dirname, resolve } from "node:path";
 import { homedir } from "node:os";
-import { WIKI_DIR } from "@/lib/wiki/read";
+import { expandLockDir, WIKI_DIR } from "@/lib/wiki/layout";
 
 export type Project = {
   /** Absolute path to the target codebase root. */
@@ -264,7 +264,7 @@ async function dirHasContent(dir: string): Promise<boolean> {
 /** Whether a generation lock is currently held under `dir` (see expand-lock). */
 async function isGenerationLocked(dir: string): Promise<boolean> {
   try {
-    await access(join(dir, ".locks", "expand"));
+    await access(expandLockDir(dir));
     return true;
   } catch {
     return false;

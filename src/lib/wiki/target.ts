@@ -4,7 +4,7 @@ import {
   getCurrentProject,
   getProjectByPath,
 } from "@/lib/projects/registry";
-import { WIKI_DIR } from "@/lib/wiki/read";
+import { WIKI_DIR } from "@/lib/wiki/layout";
 
 /**
  * Resolve the target codebase the running CodeWiki process is currently
