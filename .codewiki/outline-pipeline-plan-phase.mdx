@@ -1,0 +1,447 @@
+---
+title: Outline pipeline & plan phase
+type: flow
+generated_at_sha: 7b4f6fd
+generated_at: 2026-06-30T04:24:34.273Z
+generated_by:
+  agent_id: claude
+  version: 2.1.196 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/outline-ops.ts
+    symbol: startOutline
+    body_hash: fafcf550b532b246
+    signature_hash: 79e236f2a46fd77d
+  - kind: symbol
+    path: src/lib/wiki/outline-ops.ts
+    symbol: approveOutline
+    body_hash: 6ac0627cb2257b21
+    signature_hash: 5ebaa16248bc5a3a
+  - kind: symbol
+    path: src/lib/wiki/outline-ops.ts
+    symbol: reproposeOutline
+    body_hash: de1e605230b939af
+    signature_hash: cf91892439c17262
+  - kind: symbol
+    path: src/lib/wiki/outline-ops.ts
+    symbol: cancelOutline
+    body_hash: b2c69ec48f44b34e
+    signature_hash: b2ac56beec3d70a9
+  - kind: lines
+    path: src/lib/wiki/outline-ops.ts
+    lines:
+      - 53
+      - 68
+    body_hash: c9f4a15cfba1a744
+  - kind: symbol
+    path: src/lib/wiki/outline-run.ts
+    symbol: runOutlinePipeline
+    body_hash: 056ea8433f45d10d
+    signature_hash: 0e7d801cea84bdb4
+  - kind: symbol
+    path: src/lib/wiki/outline-run.ts
+    symbol: writeSurveyFile
+    body_hash: e1b420df153ee1b8
+    signature_hash: f488134c9f9ef4e2
+  - kind: lines
+    path: src/lib/wiki/outline-run.ts
+    lines:
+      - 36
+      - 38
+    body_hash: 61fb1ba6711f87d5
+  - kind: symbol
+    path: src/lib/wiki/outline-phase.ts
+    symbol: OutlinePhase
+    body_hash: f9bd4d1dc4bf31ee
+    signature_hash: 60950e4251e34fa0
+  - kind: symbol
+    path: src/lib/wiki/outline-phase.ts
+    symbol: ALLOWED
+    body_hash: ef54db94f5a1d378
+    signature_hash: db9dd01548a5d885
+  - kind: symbol
+    path: src/lib/wiki/outline-phase.ts
+    symbol: isTerminal
+    body_hash: 1c716e72a8e73cf7
+    signature_hash: 6b9676b4c44c4a41
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: transitionPhase
+    body_hash: e642d82635b5a740
+    signature_hash: 9925bb4f36f05041
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: setError
+    body_hash: 0ec40865d67f6e27
+    signature_hash: 6b5a5e21e8d65199
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: draftFromProposed
+    body_hash: 61a5d4395debdbc5
+    signature_hash: 3b485cbedeeceea6
+  - kind: lines
+    path: src/lib/wiki/outline-state.ts
+    lines:
+      - 94
+      - 109
+    body_hash: 264f7eef0a470845
+  - kind: symbol
+    path: src/lib/wiki/outline-schema.ts
+    symbol: OutlineSchema
+    body_hash: 38092364d7bb3e09
+    signature_hash: 4df38e8c0162c7cd
+  - kind: symbol
+    path: src/lib/wiki/outline-schema.ts
+    symbol: ProposedPageSchema
+    body_hash: baf4d2dcec4d9a9c
+    signature_hash: 83c13b6430980617
+  - kind: symbol
+    path: src/lib/wiki/outline-schema.ts
+    symbol: extractOutlineJson
+    body_hash: dc36f9836e606558
+    signature_hash: c61ff97e002170ee
+  - kind: symbol
+    path: src/lib/wiki/title-rule.ts
+    symbol: flagRunbookTitle
+    body_hash: 6f04d53206e1d2a0
+    signature_hash: ed2f3bf1aee3a24a
+  - kind: symbol
+    path: src/app/api/outline/respond.ts
+    symbol: opResponse
+    body_hash: 4ae3ba3403067b8f
+    signature_hash: c461ec0d4aee859f
+  - kind: lines
+    path: src/app/api/outline/respond.ts
+    lines:
+      - 4
+      - 9
+    body_hash: 28bbec58c59fdf9f
+  - kind: symbol
+    path: src/app/api/outline/start/route.ts
+    symbol: POST
+    body_hash: 8de55a46c4f97540
+    signature_hash: 33b4e7726a580bb2
+  - kind: symbol
+    path: src/app/api/outline/state/route.ts
+    symbol: GET
+    body_hash: b7e28f3d4927f912
+    signature_hash: a422f8e3cc2cd88c
+  - kind: symbol
+    path: src/app/api/outline/approve/route.ts
+    symbol: POST
+    body_hash: b5bee884d2cf684c
+    signature_hash: 33b4e7726a580bb2
+  - kind: symbol
+    path: src/components/wiki/plan/PlanShell.tsx
+    symbol: PlanShell
+    body_hash: 26cb68ad048792c8
+    signature_hash: 0d22007362a149a3
+  - kind: symbol
+    path: src/lib/wiki/outline-batch.ts
+    symbol: runBatch
+    body_hash: 0f9ccd3ee30ac4dc
+    signature_hash: d51718a48b07b95e
+  - kind: lines
+    path: src/lib/wiki/outline-batch.ts
+    lines:
+      - 25
+      - 25
+    body_hash: ea91b7e3c6b7b9e5
+  - kind: symbol
+    path: src/lib/wiki/outline-prompts.ts
+    symbol: buildSurveyPrompt
+    body_hash: 93360c437bd09fe4
+    signature_hash: 4ffcc98f75f3d7e5
+id: 01KWBCK9ZFHGV2359MFCC73SAS
+provenance: outline
+---
+
+When a user clicks **Start planning** in `/wiki/plan`, CodeWiki runs a two-agent
+pipeline that *proposes* a wiki outline before generating a single page. A
+**survey agent** reads the codebase and writes `.codewiki/.survey.md`; an
+**outline agent** turns that survey into a Zod-validated list of proposed pages;
+the user reviews and approves a subset; and approval seeds the per-page batch
+generator. The whole thing is driven by one in-memory state machine that the UI
+watches by polling.
+
+This page traces that flow end to end: the orchestrator
+(<Citation path="src/lib/wiki/outline-run.ts" symbol="runOutlinePipeline" />),
+the phase rules (<Citation path="src/lib/wiki/outline-phase.ts" symbol="OutlinePhase" />),
+the singleton store the UI polls, and the `outline-ops` seam every API route
+dispatches through.
+
+## The big picture
+
+<Mermaid chart={`sequenceDiagram
+  participant UI as PlanShell (/wiki/plan)
+  participant Route as /api/outline/*
+  participant Ops as outline-ops
+  participant Pipe as runOutlinePipeline
+  participant Store as outline-state (singleton)
+  UI->>Route: POST /start {agentId}
+  Route->>Ops: startOutline()
+  Ops->>Store: resetState + phase=surveying
+  Ops-->>Route: OpResult (snapshot)
+  Ops--)Pipe: fire-and-forget
+  Pipe->>Store: stream survey, write .survey.md
+  Pipe->>Store: phase=outlining, draftPages
+  Pipe->>Store: phase=review
+  loop every ~1s while non-terminal
+    UI->>Route: GET /state
+    Route->>Store: outlineSnapshot()
+    Store-->>UI: snapshot
+  end
+  UI->>Route: POST /approve {pageIds}
+  Route->>Ops: approveOutline()
+  Ops->>Store: seed batch, phase=batching
+  Ops--)Pipe: runBatch (per-page generation)`} />
+
+Notice the shape that recurs at every step: a route does almost nothing itself.
+It parses the body, resolves the target directory, calls **one op**, and hands
+the result to <Citation path="src/app/api/outline/respond.ts" symbol="opResponse" />.
+The op mutates the singleton store and (for the long-running phases) kicks off a
+background runner *fire-and-forget*, returning a snapshot immediately. The UI
+learns about progress only by polling `/state`.
+
+## Step 1 — `startOutline` kicks off the pipeline
+
+The `/start` route is a four-line dispatcher: validate the body, resolve the
+target `cwd` + `wikiDir`, call `startOutline`, wrap the result.
+
+<CodeEmbed path="src/app/api/outline/start/route.ts" symbol="POST">{`const { cwd, wikiDir } = await resolveAppWikiTarget({ cwd: body.cwd });
+return opResponse(await startOutline({ cwd, wikiDir, agentId: body.agentId }));`}</CodeEmbed>
+
+<Citation path="src/lib/wiki/outline-ops.ts" symbol="startOutline" /> is where the
+real work begins. It guards against a double-start, resets the store, and
+pre-transitions to `surveying` **before** firing the pipeline — so a poll that
+lands in the first millisecond already sees a run in flight:
+
+<StepList>
+<Step number={1} title="Resolve the agent">Map the requested `agentId` to a real coding-agent CLI. An unknown/unavailable agent returns an `OpError` (`not-found` or `conflict`) without touching state.</Step>
+<Step number={2} title="Reject if already running">`isTerminal(current.phase)` must hold. A non-terminal phase means a run is in flight → `conflict` (HTTP 409).</Step>
+<Step number={3} title="Reset + pre-transition">`resetState`, a fresh `AbortController`, then `transitionPhase(cwd, "surveying")` so `/state` polls immediately report progress.</Step>
+<Step number={4} title="List existing pages">A regen run feeds the outline agent the pages it already wrote. A failure here parks the run in `error` and returns `internal` (500).</Step>
+<Step number={5} title="Fire the pipeline">`void deps.runPipeline(...)` — not awaited. The route returns the snapshot now; the pipeline streams its progress into the store.</Step>
+</StepList>
+
+<Note type="info" title="Why fire-and-forget">
+The survey + outline agents each take ~1 minute. Holding the HTTP request open
+that long would time out and gives the UI no incremental view. Instead the op
+returns instantly and the pipeline mutates the shared store as agent output
+arrives; the `.catch()` on the un-awaited promise is the backstop that parks the
+run in `error` if the pipeline throws *outside* its own try/catch — otherwise the
+UI would poll `surveying` forever against a dead pipeline.
+</Note>
+
+## Step 2 — the survey pass writes `.survey.md`
+
+Inside <Citation path="src/lib/wiki/outline-run.ts" symbol="runOutlinePipeline" />,
+the survey pass runs first (unless `outlineOnly` is set for a re-propose). It
+builds the prompt with <Citation path="src/lib/wiki/outline-prompts.ts" symbol="buildSurveyPrompt" />,
+seeding it with any previous survey on disk, then invokes the agent with an
+`onChunk` callback that appends each streamed chunk straight onto
+`state.surveyMarkdown`. That is what makes the survey text scroll live in the UI.
+
+On success the accumulated markdown is flushed to disk by
+<Citation path="src/lib/wiki/outline-run.ts" symbol="writeSurveyFile" /> at
+`.codewiki/.survey.md` — an audit trail that future regen runs read back as
+prior context. The write is atomic (write to `.tmp`, then `rename`), and the
+pipeline sets `surveyDone: true` before moving on.
+
+<Note type="warning" title="Empty or aborted survey is fatal">
+If the agent exits non-zero, the signal was aborted, or the survey is blank, the
+pass calls `setError` and returns. The outline pass never runs against an empty
+survey.
+</Note>
+
+## Step 3 — the outline pass, validation, and the title-rule retry
+
+The pass transitions to `outlining` and invokes the outline agent, again
+streaming output (into `outlineStdout` this time). The agent is asked for a
+single fenced JSON block; <Citation path="src/lib/wiki/outline-schema.ts" symbol="extractOutlineJson" />
+pulls it out resiliently (labeled fence, lone fence, or raw `{…}`).
+
+Extraction and validation run inside a **bounded retry loop** (`while (attempt <= 2)`).
+Each iteration can fail four ways, and each failure feeds its reason back into
+the next prompt so the agent self-corrects:
+
+<StepList>
+<Step number={1} title="No JSON block">`extractOutlineJson` returns null → retry with that as the validation error.</Step>
+<Step number={2} title="Unparseable JSON">`JSON.parse` throws → retry with the parse error.</Step>
+<Step number={3} title="Schema mismatch">`OutlineSchema.safeParse` fails → each Zod issue becomes a `path: message` error fed back to the agent.</Step>
+<Step number={4} title="Runbook title">Every page title is checked by `flagRunbookTitle`; any violation is fed back as a retry reason.</Step>
+</StepList>
+
+The schema is the contract. <Citation path="src/lib/wiki/outline-schema.ts" symbol="OutlineSchema" />
+requires at least one page, and each
+<Citation path="src/lib/wiki/outline-schema.ts" symbol="ProposedPageSchema" />
+carries `title`, `type`, `purpose`, `topic`, and advisory `candidate_references`.
+
+The **topic-noun title rule** is the interesting validator. Per ADR-0022 /
+COD-35, a page title must name its *subject* as a noun phrase — "Page
+generation", not "Page generation flow".
+<Citation path="src/lib/wiki/title-rule.ts" symbol="flagRunbookTitle" /> flags the
+clear runbook smells (a leading process word, a trailing `flow`/`works`, a
+parenthetical qualifier) and returns a human-readable reason that becomes the
+retry instruction:
+
+<CodeEmbed path="src/lib/wiki/outline-run.ts" symbol="runOutlinePipeline">{`const titleIssues = parsed.data.pages
+  .map((p) => {
+    const reason = flagRunbookTitle(p.title);
+    return reason ? \`title "\${p.title}": \${reason}\` : null;
+  })
+  .filter((x): x is string => x !== null);
+if (titleIssues.length > 0) {
+  lastErrors = titleIssues;
+  patchState(projectPath, { outlineErrors: lastErrors });
+  attempt++;
+  continue;
+}`}</CodeEmbed>
+
+If two attempts still produce no valid `Outline`, the pass calls `setError` with
+the accumulated reasons. On success, each validated `ProposedPage` is converted
+to a `DraftPage` (with a synthesised stable `id`) by
+<Citation path="src/lib/wiki/outline-state.ts" symbol="draftFromProposed" />, and
+the pass transitions to `review`.
+
+<Note type="info" title="Area-bootstrap shortcut">
+On a *fresh* wiki with `CODEWIKI_AREA_BOOTSTRAP=1`, the pipeline skips the flat
+outline agent entirely and derives the draft from the code-graph partition
+(ADR-0022 Round 1), then jumps straight to `review`. The flat-agent path above is
+still the default until COD-41 validates the bootstrap end to end.
+</Note>
+
+## Step 4 — the user confirms in `/wiki/plan`
+
+The `/wiki/plan` page renders
+<Citation path="src/components/wiki/plan/PlanShell.tsx" symbol="PlanShell" />, a
+client component that polls `/api/outline/state` every second while the phase is
+non-terminal and renders a different sub-view per phase: `IdleView`,
+`SurveyView`, `ReviewView`, `BatchProgressView`, `SummaryView`, `ErrorView`.
+
+When the phase reaches `review`, the user sees the draft pages and can rename,
+delete, edit, or add pages (each a `/api/outline/edit` action), re-roll the whole
+outline (`/re-propose`), cancel, or **approve** a chosen subset. Approval posts
+the selected page ids:
+
+<CodeEmbed path="src/components/wiki/plan/PlanShell.tsx" symbol="PlanShell">{`const res = await fetch("/api/outline/approve", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ agentId: agent.id, pageIds }),
+});`}</CodeEmbed>
+
+## Step 5 — `approveOutline` seeds the batch generator
+
+<Citation path="src/lib/wiki/outline-ops.ts" symbol="approveOutline" /> is only
+valid from `review`. It filters the draft pages down to the approved `pageIds`,
+maps each into a `queued` `BatchPageState`, writes the batch into the store, and
+transitions to `batching`. Then — fire-and-forget again — it kicks off
+<Citation path="src/lib/wiki/outline-batch.ts" symbol="runBatch" />, the
+bounded-concurrency per-page generator (`BATCH_CONCURRENCY = 3`). An empty
+selection is rejected as `bad-request`.
+
+From there each page is generated in its own agent run; the batch self-transitions
+to `summary` when the queue drains, and the UI's `SummaryView` offers per-page
+retry for any failures.
+
+## The state machine
+
+The phase vocabulary and its legal moves live in their own pure, globals-free
+module, <Citation path="src/lib/wiki/outline-phase.ts" symbol="OutlinePhase" />.
+Keeping the rules separate from the store (COD-48, ADR-0011) means the transition
+table is unit-testable and there is one source of truth for legality.
+
+<Mermaid chart={`stateDiagram-v2
+  [*] --> idle
+  idle --> surveying: start
+  surveying --> outlining: survey done
+  outlining --> review: outline done
+  review --> outlining: re-propose
+  review --> batching: approve
+  review --> idle: cancel (discard)
+  batching --> summary: batch done / cancelled
+  summary --> surveying: start fresh
+  error --> surveying: start fresh
+  error --> outlining: re-propose
+  surveying --> error
+  outlining --> error
+  batching --> error
+  note right of error: any phase → error via setError`} />
+
+The allowed edges are encoded in
+<Citation path="src/lib/wiki/outline-phase.ts" symbol="ALLOWED" />, and
+<Citation path="src/lib/wiki/outline-state.ts" symbol="transitionPhase" /> refuses
+any move not in that table — so a stale client can't shove the state into a
+contradictory shape. The one exception is failure:
+<Citation path="src/lib/wiki/outline-state.ts" symbol="setError" /> is the
+universal escape hatch that jumps to `error` from *any* phase, bypassing the
+table.
+
+`isTerminal` marks the three rest states — `idle`, `summary`, `error` — and
+`/start` only accepts a new run from one of them. That same predicate is what
+stops the UI's polling loop.
+
+## The singleton store the UI polls
+
+State lives in `outline-state.ts`, one `OutlineState` per project keyed by
+`projectPath`. The store **must** be a true per-process singleton, so it is
+anchored on `globalThis` rather than a plain module-level `Map`:
+
+<CodeEmbed path="src/lib/wiki/outline-state.ts">{`const globalStore = globalThis as unknown as {
+  __codewikiOutlineStore?: OutlineStore;
+};
+
+const store: OutlineStore = (globalStore.__codewikiOutlineStore ??= {
+  state: new Map(),
+  aborts: new Map(),
+});`}</CodeEmbed>
+
+<Note type="warning" title="Why globalThis, not a module Map">
+Next.js can bundle a module once *per route*, so `/start` and `/state` would
+otherwise get divergent copies of a module-level `Map` — the UI would report
+`idle` while `/start` refuses with "a run is already in flight" that nothing can
+see or cancel. Anchoring on `globalThis` guarantees one store per process and
+survives hot reloads. The state is purely ephemeral — there is no disk
+persistence (ADR-0011); restarting the server drops any draft not yet written to
+`.codewiki/`.
+</Note>
+
+The UI reads this store through <Citation path="src/app/api/outline/state/route.ts" symbol="GET" />,
+which simply returns `outlineSnapshot({ cwd })` — a cheap call the `PlanShell`
+hits every ~1s.
+
+## The `outline-ops` seam and `OpResult`
+
+Every `/api/outline/*` route dispatches through **one** ops module so the routes
+stay thin (parse → validate → resolve target → call op → map result) and the
+orchestration logic gets a plain vitest surface. The contract is the `OpResult`:
+
+<CodeEmbed path="src/lib/wiki/outline-ops.ts">{`export type OpErrorCode = "bad-request" | "not-found" | "conflict" | "internal";
+export type OpError = { code: OpErrorCode; message: string };
+export type OpResult =
+  | { ok: true; snapshot: OutlineStateSnapshot }
+  | { ok: false; error: OpError };`}</CodeEmbed>
+
+The crucial discipline: **HTTP status codes never appear in the ops**. Each op
+returns a *semantic* `OpErrorCode`, and the route's
+<Citation path="src/app/api/outline/respond.ts" symbol="opResponse" /> is the one
+place that maps it to a status — success becomes the JSON snapshot the
+`PlanShell` re-reads, failure becomes a plain-text message the client surfaces
+via `res.text()`.
+
+| `OpErrorCode` | HTTP | Typical cause |
+| --- | --- | --- |
+| `bad-request` | 400 | No matching draft pages to approve |
+| `not-found` | 404 | Unknown agent, or a missing draft/batch page |
+| `conflict` | 409 | A run is already in flight, or the op is illegal for the current phase |
+| `internal` | 500 | Listing existing pages failed |
+
+The background runners (the survey/outline pipeline, the batch, single-page
+retry) are injected via `OutlineOpDeps`, defaulting to the real implementations —
+so tests pass synchronous fakes and the fire-and-forget spawns can't race test
+teardown.
+
+## Related pages
+
+- <CrossLink page="Page generation" /> — what each approved page runs through during `batching`.
+- <CrossLink page="Code graph & area bootstrap" /> — the ADR-0022 alternative to the flat outline agent.

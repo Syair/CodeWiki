@@ -1,0 +1,142 @@
+---
+title: Per-page generation lifecycle
+type: flow
+generated_at_sha: 7b4f6fd
+generated_at: 2026-06-30T04:24:34.275Z
+generated_by:
+  agent_id: claude
+  version: 2.1.196 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/generate-page.ts
+    symbol: generatePage
+    body_hash: 682c996aba6948b9
+    signature_hash: 446e67d21ca98495
+  - kind: symbol
+    path: src/lib/wiki/generate-page.ts
+    symbol: CancelledError
+    body_hash: 06c14d0445d66863
+    signature_hash: 169978b4fe871046
+  - kind: lines
+    path: src/lib/wiki/generate-page.ts
+    lines:
+      - 134
+      - 159
+    body_hash: 6402cf9d9fb827b5
+  - kind: symbol
+    path: src/lib/wiki/extract.ts
+    symbol: extractMdx
+    body_hash: 1b67816e29ab23f5
+    signature_hash: cf0d0ea7586befec
+  - kind: symbol
+    path: src/lib/wiki/validate.ts
+    symbol: validateComponents
+    body_hash: 4cc252529e79e16b
+    signature_hash: 660a61ed033b6f8b
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: ALLOWED_JSX_TAGS
+    body_hash: 1061fc3d4eaedfc1
+    signature_hash: 9ec8684cc63b8618
+  - kind: symbol
+    path: src/lib/wiki/render.tsx
+    symbol: compilePage
+    body_hash: 6467fef842e373c6
+    signature_hash: 5cf773f70158ab29
+  - kind: symbol
+    path: src/lib/drift/capture.ts
+    symbol: captureReferenceHashes
+    body_hash: 82326462537f0eb8
+    signature_hash: 2f659752488160f9
+  - kind: symbol
+    path: src/lib/wiki/id.ts
+    symbol: newPageId
+    body_hash: e4d3b349d704a829
+    signature_hash: 102dbbf2d30f0849
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: stampIdentity
+    body_hash: 7cc5486a718d3beb
+    signature_hash: 94fe5cf02a56f135
+  - kind: symbol
+    path: src/lib/wiki/crosslinks.ts
+    symbol: bindCrossLinkIds
+    body_hash: 8c83f1730ffe362d
+    signature_hash: 25b16d574c331af0
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: loadRoutingMap
+    body_hash: f8e46053b20f99fb
+    signature_hash: 038ca66362a3e538
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: writeRoutingMap
+    body_hash: 4c2466e8c69288b1
+    signature_hash: 15896cb96252c925
+  - kind: symbol
+    path: src/lib/wiki/write.ts
+    symbol: resolveSlug
+    body_hash: ead812a2d66af11d
+    signature_hash: 97f4c11d01229bf3
+  - kind: symbol
+    path: src/lib/wiki/write.ts
+    symbol: writePage
+    body_hash: 5439b9858de62495
+    signature_hash: 6a5d3686e6576ee7
+  - kind: symbol
+    path: src/lib/wiki/write.ts
+    symbol: PageExistsError
+    body_hash: f20f07e761674970
+    signature_hash: 9d53e02ecca31c2d
+  - kind: symbol
+    path: src/lib/agents/agent.ts
+    symbol: Agent
+    body_hash: 0db2477310130147
+    signature_hash: d35dca10bd9b49b1
+  - kind: symbol
+    path: src/lib/wiki/prompts.ts
+    symbol: buildPagePrompt
+    body_hash: e360d1f35dccabf1
+    signature_hash: b66e586cd4f25703
+  - kind: file
+    path: docs/adr/0007-generation-flow.md
+id: 01KWBCFNGSTZC2VHQZ77Z1T5WE
+provenance: outline
+parent: 01KVVYBRAN5G7VRZAWZ8GA52H4
+---
+
+**`generatePage`** is the single function that turns one topic into one page on disk. It runs the **`Agent`** port exactly once, pulls the MDX out of the agent's chatter, runs it through the component allowlist and the MDX compiler, and — at most one more time on failure — does it again with the errors fed back. Only after the output is *valid* does it touch identity: drift hashes, an immutable page id, cross-link binding, an atomic slug-claiming write, and a routing-map rebuild. The route layer and the batch runner both drive this one function; it knows nothing about HTTP or SSE, surfacing every phase change through an `onEvent` callback that emits `GenEvent` values.
+
+<Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" />
+
+## The shape of one run
+
+<Mermaid chart={`sequenceDiagram
+  participant C as Caller (route / batch)
+  participant G as generatePage
+  participant A as Agent port
+  participant V as validate + compile
+  participant FS as wikiDir (.codewiki)
+  C->>G: generatePage(opts)
+  G->>G: getHeadSha + timestamp, emit start
+  G->>A: invoke(prompt) — runOnce
+  A-->>G: stdout
+  G->>G: extractMdx(stdout)
+  G->>V: validateComponents + compilePage
+  V-->>G: ok? title : errors
+  Note over G,A: on failure, re-invoke once with errors (ADR-0007)
+  G->>G: captureReferenceHashes
+  G->>G: stampIdentity + bindCrossLinkIds
+  G->>FS: resolveSlug -> writePage (atomic claim)
+  G->>FS: writeRoutingMap (rebuild)
+  G-->>C: { ok, slug, url, attempts }`} />
+
+## One invocation, then extraction
+
+The whole agent interaction is a closure, **`runOnce`**, that calls `agent.invoke(prompt, { cwd, signal, onChunk })` and streams stdout chunks out as `agent-stdout` events. The agent runs in the source repo's **`cwd`** and reads files itself — codebase content is never pasted into the prompt (ADR-0006). The first prompt comes from **`buildPagePrompt`**, which bakes in the topic, type, SHA, timestamp, and agent identity.
+
+A non-zero exit normally throws, but exit `143` (= `128 + SIGTERM`, the signal sent on abort) is mapped to **`CancelledError`** so a clean cancel surfaces as "Cancelled" rather than a scary failure.
+
+<Citation path="src/lib/wiki/generate-page.ts" symbol="CancelledError" />
+
+On a clean exit, `runOnce` hands stdout to **`extractMdx`**. Agents wrap their answer in a fenced block (or don't), and sometimes add commentary the prompt forbade — so extraction tries a labeled `

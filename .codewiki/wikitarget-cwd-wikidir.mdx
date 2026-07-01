@@ -1,0 +1,60 @@
+---
+title: WikiTarget — { cwd, wikiDir }
+type: glossary
+generated_at_sha: 7b4f6fd
+generated_at: 2026-06-30T04:35:19.614Z
+generated_by:
+  agent_id: claude
+  version: 2.1.196 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/target.ts
+    symbol: WikiTarget
+    body_hash: 26fd207aa65e7b0a
+    signature_hash: ac3ea741e2acd3a9
+  - kind: symbol
+    path: src/lib/wiki/target.ts
+    symbol: resolveAppWikiTarget
+    body_hash: fc8ec02d55f27cdd
+    signature_hash: 5bcfef47f6da87a6
+  - kind: symbol
+    path: src/lib/wiki/target.ts
+    symbol: getTargetCwd
+    body_hash: 9c77e117030c2e8e
+    signature_hash: ad04c0050fb441b0
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: resolveAgentWikiTarget
+    body_hash: 46618b08de32f0d7
+    signature_hash: d3cdd8265c41b809
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: McpUserError
+    body_hash: 1e920f881c420751
+    signature_hash: 52275c5c443dabbf
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: effectiveWikiDir
+    body_hash: 14530f4761a09ef3
+    signature_hash: a92a65c4fda6cb71
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: getProjectByPath
+    body_hash: dbc023efd9d1e14a
+    signature_hash: 99cb4364eee5422a
+  - kind: lines
+    path: src/lib/wiki/read.ts
+    lines:
+      - 6
+      - 6
+    body_hash: 061793fbc4ded638
+id: 01KWBD2EFZC94VR7PJ69E4ESYG
+provenance: outline
+parent: 01KVX7VWB4F86C0BWZD2EKVRKK
+---
+
+A **`WikiTarget`** is the answer to one question every CodeWiki request must settle before it touches any files: *which codebase, and which wiki directory?* It is a two-field value — `{ cwd, wikiDir }` — resolved **once per request/render boundary** and then threaded into the wiki layer as explicit arguments, rather than re-derived in leaf code.
+
+<Citation path="src/lib/wiki/target.ts" symbol="WikiTarget" />
+
+## The shape

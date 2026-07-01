@@ -1,0 +1,211 @@
+---
+title: "Page Relatedness: Citation-Derived Links"
+type: overview
+generated_at_sha: 7b4f6fd
+generated_at: 2026-06-30T04:32:07.917Z
+generated_by:
+  agent_id: claude
+  version: 2.1.196 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/relevance.ts
+    symbol: relatedPages
+    body_hash: 572c806d986b634e
+    signature_hash: 2b57faee76e51bcb
+  - kind: symbol
+    path: src/lib/wiki/relevance.ts
+    symbol: overlapEdges
+    body_hash: b495f6afbce14f04
+    signature_hash: 152e25af52959404
+  - kind: symbol
+    path: src/lib/wiki/relevance.ts
+    symbol: scorePair
+    body_hash: fdf124b34e0c81b9
+    signature_hash: 6c1360f44c9e6523
+  - kind: symbol
+    path: src/lib/wiki/relevance.ts
+    symbol: sharedUnitsOf
+    body_hash: a500cecc032560b9
+    signature_hash: 4e1bedabb66bf26d
+  - kind: symbol
+    path: src/lib/wiki/relevance.ts
+    symbol: effectiveDegree
+    body_hash: fd2cc943906e5889
+    signature_hash: f4c7f22ccd469508
+  - kind: symbol
+    path: src/lib/wiki/relevance.ts
+    symbol: fileWeight
+    body_hash: 6aa7ca6db5b44719
+    signature_hash: 9eef824726ee2d28
+  - kind: symbol
+    path: src/lib/wiki/relevance.ts
+    symbol: candidatesFor
+    body_hash: c32b897d3771f921
+    signature_hash: 12ec33f7bb77ad38
+  - kind: symbol
+    path: src/lib/wiki/relevance.ts
+    symbol: buildIndex
+    body_hash: 75c6ffbddcd987c2
+    signature_hash: 4c3df32d09807207
+  - kind: symbol
+    path: src/lib/wiki/relevance.ts
+    symbol: pairKey
+    body_hash: 29236661d9026651
+    signature_hash: adbf86c85f455f20
+  - kind: symbol
+    path: src/lib/wiki/related.ts
+    symbol: relatedPagesForReader
+    body_hash: 47c15bfeabed656e
+    signature_hash: 4b7334973765dfdf
+  - kind: symbol
+    path: src/lib/wiki/page-graph.ts
+    symbol: buildPageGraphData
+    body_hash: 911ece250b3c871d
+    signature_hash: 09e4dc069e8e4872
+  - kind: symbol
+    path: src/lib/wiki/page-graph.ts
+    symbol: crossLinkEdges
+    body_hash: feabe79a0929da34
+    signature_hash: 42418e658f8af09f
+  - kind: symbol
+    path: src/lib/wiki/find-related.ts
+    symbol: findRelatedHits
+    body_hash: 3ca781a3b10ed766
+    signature_hash: 7a9c8e138158adc8
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: findRelatedOp
+    body_hash: c64573ce7c8ea4b6
+    signature_hash: f6ca9c7694eeda6c
+  - kind: symbol
+    path: src/app/api/find-related/route.ts
+    symbol: POST
+    body_hash: 4c183e7fd90a8144
+    signature_hash: 33b4e7726a580bb2
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: citationUnits
+    body_hash: 66f44008f1169031
+    signature_hash: 5c969c5ab7d567f5
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: buildRoutingMap
+    body_hash: 43c4f7ed60f62d13
+    signature_hash: 7d6e8eca2a564316
+  - kind: file
+    path: docs/adr/0018-page-relatedness-adamic-adar-source-overlap.md
+  - kind: file
+    path: docs/adr/0019-symbol-level-source-overlap.md
+  - kind: file
+    path: CONTEXT.md
+id: 01KWBCZBANEXPN4CHEKSN0NXC0
+provenance: outline
+---
+
+**Page relatedness** is the score that says two wiki pages belong together because they *cite the same code* — even when neither page links to the other. It is a pure, on-demand derivation over the routing map: no generation step, no schema migration, no persisted artifact (ADR-0018, ADR-0019).
+
+The subsystem is three small modules. **`relevance.ts`** is the pure scoring core. **`related.ts`** wires that core to the reader's related-pages rail. **`page-graph.ts`** assembles the knowledge-graph view and uses the core as a separate "related-but-unlinked" edge layer. A fourth module, **`find-related.ts`**, shares the *name* but is a different feature entirely — see the warning below.
+
+<Mermaid chart={`flowchart LR
+  FM["Page frontmatter references[]"] --> RM["Routing map: citationUnits, byFile, bySymbol"]
+  RM --> REL["relevance.ts core"]
+  REL -->|"relatedPages — keeps linked"| RAIL["related.ts → reader rail"]
+  REL -->|"overlapEdges — excludes linked"| GRAPH["page-graph.ts → graph view"]`} />
+
+## The shared atom: a citation unit
+
+Relatedness is scored over **citation units**, not raw files (ADR-0019). Each frontmatter reference becomes one unit, derived by <Citation path="src/lib/wiki/routing-map.ts" symbol="citationUnits" />:
+
+- a `kind: "symbol"` reference → `path#symbol`
+- a `kind: "file"` reference → bare `path`
+- a `kind: "lines"` reference → `path#Lstart-end`
+
+Two pages overlap on the **weighted intersection** of their units. Crucially, units match *hierarchically* rather than by strict equality — that's what makes the score precise instead of file-coarse.
+
+### Hierarchical matching: whole-file subsumes its symbols
+
+<Citation path="src/lib/wiki/relevance.ts" symbol="sharedUnitsOf" /> applies three rules:
+
+- **symbol ↔ symbol** — match only when identical. `a.ts#x` and `a.ts#y` no longer count as related; this kills the "two pages cite different things in one big file" false-positive that ADR-0018 had accepted.
+- **file ↔ symbol** — a whole-file citation of `a.ts` **subsumes** every `a.ts#*` symbol unit. This recall is *deliberate*: a high-level page citing the whole file and a detail page citing one of its symbols are the overview→detail relationship, and we want it.
+- **lines** — own units, subsumed by a whole-file citation of the same path, but never matched against symbols (a line range isn't resolved to its enclosing symbol at index time).
+
+## Adamic-Adar weighting at effective degree
+
+A plain shared-citation count over-rewards **hub files** — everything cites `types.ts`, so everything looks related. The score instead weights each shared unit by its **Adamic-Adar** weight, `1/ln(degree)`, so a rarely-cited shared unit dominates a hub one (<Citation path="src/lib/wiki/relevance.ts" symbol="fileWeight" />).
+
+The subtlety is *which* degree. Because a whole-file citation can *create* overlap on a symbol (the subsumption rule above), it must also *count* toward that symbol's commonness — otherwise a rare-looking symbol inside a file everyone cites whole gets over-weighted. So degree is **effective degree**: explicit citers *plus* whole-file citers of the unit's path. Matching and weighting agree.
+
+<CodeEmbed path="src/lib/wiki/relevance.ts" symbol="effectiveDegree">{`function effectiveDegree(ix, unit, kind) {
+  if (kind === "file") {
+    // A file unit is shared only between whole-file citers.
+    return ix.fileWholeCiters.get(unit)?.size ?? 0;
+  }
+  const direct = (kind === "symbol" ? ix.symbolCiters : ix.lineCiters).get(unit);
+  const whole = ix.fileWholeCiters.get(unitPath(unit));
+  if (!direct) return whole?.size ?? 0;
+  return unionSize(direct, whole); // explicit citers ∪ whole-file citers
+}`}</CodeEmbed>
+
+The raw weighted overlap is then **cosine-normalized** by the two pages' citation breadth, so a page citing 50 things doesn't over-relate to everyone (<Citation path="src/lib/wiki/relevance.ts" symbol="scorePair" />). Hubs whose effective degree exceeds `hubFileCap` are skipped outright — Adamic-Adar already near-zeros them, and including them would add O(n²) cost.
+
+<Note type="info" title="No all-pairs scan">
+Candidates for a page are only the pages that co-cite one of its units, found through the reverse indexes in <Citation path="src/lib/wiki/relevance.ts" symbol="candidatesFor" /> (built once by <Citation path="src/lib/wiki/buildIndex" symbol="buildIndex" />). Symbol/line co-citers and the whole-file citers that subsume them are always included; for the page's own whole-file units, pages citing *anything* in that file are pulled in unless the file is a hub.
+</Note>
+
+## Two consumers, two rules
+
+The core exposes two entry points that differ in exactly one way: whether they keep pages that are *already cross-linked*.
+
+<Tabs>
+<Tab id="rail" label="Reader rail (related.ts)">
+
+<Citation path="src/lib/wiki/related.ts" symbol="relatedPagesForReader" /> calls <Citation path="src/lib/wiki/relevance.ts" symbol="relatedPages" />, which **keeps** linked pages and ranks by a blended `score = overlapScore + linkBonus·linked`. A neighbour that both cross-links you *and* shares rare code is the strongest kind of related, so it floats to the top of the rail. The cross-link signal itself isn't in the routing map (it lives in page bodies), so `related.ts` derives it from <Citation path="src/lib/wiki/page-graph.ts" symbol="crossLinkEdges" /> and passes it in as a set of `linkedPairs` keyed by <Citation path="src/lib/wiki/relevance.ts" symbol="pairKey" />.
+
+</Tab>
+<Tab id="graph" label="Graph layer (page-graph.ts)">
+
+<Citation path="src/lib/wiki/relevance.ts" symbol="overlapEdges" /> does the opposite: it **excludes** any pair already joined by a cross-link, then keeps each page's top-k overlaps (symmetrized kNN). The result is a *toggleable* layer that surfaces only "related but **un**linked" kinship — a consolidation/coverage hint that complements the authored edges instead of doubling them.
+
+</Tab>
+</Tabs>
+
+## Assembling the page-graph from frontmatter
+
+<Citation path="src/lib/wiki/page-graph.ts" symbol="buildPageGraphData" /> builds the knowledge-graph view at request time. Its **nodes** come from the committed routing map (one per page, carrying the forest `parent`). Its authored **edges** come from <Citation path="src/lib/wiki/page-graph.ts" symbol="crossLinkEdges" />, which scans every page body for `<CrossLink>` tags and resolves them to immutable page *ids* — dropping self-links, duplicates, and dangling links.
+
+It then layers on the citation graph: it computes `linkedPairs` from those authored edges and calls `overlapEdges(map, { linkedPairs })` so the shared-citation layer adds only the unlinked kinship. The same `byFile` reverse index also yields the on-demand **cited-files** neighborhood. Code is never a first-class node (ADR-0016) — it surfaces only when a file is focused.
+
+## The naming trap: `find-related.ts` is *not* this
+
+<Note type="warning" title="Two different features both called 'find related'">
+<Citation path="src/lib/wiki/find-related.ts" symbol="findRelatedHits" /> serves the **query→page text-match** retrieval — Button-A, "this selection is already covered, jump there." It wraps `findRelated` from `expand.ts`, which scores **text-token overlap against page titles**, and is the one shared copy behind both the GUI route <Citation path="src/app/api/find-related/route.ts" symbol="POST" /> and the MCP tool <Citation path="src/lib/mcp/operations.ts" symbol="findRelatedOp" />.
+
+This is a *different signal* from citation-derived relatedness. A free-text selection has no source page, so it can carry none of the link/citation signals this page describes. ADR-0018 keeps the two deliberately separate: page→page relatedness (`relatedPages`/`overlapEdges`) vs query→page find-related (`findRelated`). The citation-derived score reaches the reader through `relatedPagesForReader`, **not** through `find-related.ts`.
+</Note>
+
+## Link graph vs. navigation forest
+
+The citation-derived link graph and the sidebar tree are **independent overlays of the same pages** (CONTEXT.md). The link graph is many-to-many — pages cite code and cross-link each other freely. The **navigation forest** is a tree: multiple roots, every page reachable by exactly one parent path. A page's position in one says nothing about its position in the other; `buildPageGraphData` even stores the forest `parent` on each node while drawing citation/cross-link edges that ignore it.
+
+<Mermaid chart={`flowchart TB
+  subgraph Forest["Navigation forest — one parent path each"]
+    direction TB
+    O["Overview"] --> FA["Flow A"]
+    O --> FB["Flow B"]
+    FA --> MX["Module X"]
+  end
+  subgraph Link["Citation / cross-link graph — many-to-many"]
+    direction LR
+    LA["Flow A"] --- LB["Flow B"]
+    LA --- LM["Module X"]
+    LB --- LM
+  end`} />
+
+A page can sit deep in the forest yet be a hub in the link graph, or be an *orphan* (no inbound cross-link, flagged in the graph view) while still having a tidy parent in the sidebar. Relatedness lives entirely in the link graph.
+
+## In this section
+
+- <CrossLink id="01KVVYD46Z0A7WJ5WEDWNKY9S4" page="Drift Detection & the Reader Shell" /> — the reader shell that hosts the related-pages rail this score feeds.
+- <CrossLink id="01KWBCNWMJPKASSA577W9K8NTE" page="How CodeWiki Runs an Agent" /> — the live MCP endpoint that exposes the (text-match) `find_related` tool.
+- <CrossLink id="01KVVYBRAN5G7VRZAWZ8GA52H4" page="Page Generation, Growth & Indexing" /> — where the routing map and its `byFile`/`bySymbol` reverse indexes are built from page frontmatter.

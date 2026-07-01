@@ -1,0 +1,180 @@
+---
+title: Import-graph insight miners (graphify borrows)
+type: overview
+generated_at_sha: 7b4f6fd
+generated_at: 2026-06-30T04:31:48.953Z
+generated_by:
+  agent_id: claude
+  version: 2.1.196 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/code-graph/cycles.ts
+    symbol: findImportCycles
+    body_hash: fa801a850f182f91
+    signature_hash: 5cca23fe6e0b4c3e
+  - kind: symbol
+    path: src/lib/wiki/code-graph/cycles.ts
+    symbol: ImportCycle
+    body_hash: 971edf9cf430e126
+    signature_hash: ef0f003680ac717d
+  - kind: symbol
+    path: src/lib/wiki/code-graph/god-nodes.ts
+    symbol: rankLoadBearing
+    body_hash: 396a5eca0c4ad341
+    signature_hash: 4f53b4c3e97d993e
+  - kind: symbol
+    path: src/lib/wiki/code-graph/god-nodes.ts
+    symbol: GodNode
+    body_hash: 30c0b6716270ca79
+    signature_hash: 27e42982549dc906
+  - kind: symbol
+    path: src/lib/wiki/code-graph/god-nodes.ts
+    symbol: BARREL_RE
+    body_hash: 88ffd8174d09e59f
+    signature_hash: 7b4cf5b9423d0af4
+  - kind: symbol
+    path: src/lib/wiki/code-graph/intent-markers.ts
+    symbol: scanIntentMarkers
+    body_hash: 383867167f8e4ff0
+    signature_hash: 72b3df82c6351d65
+  - kind: symbol
+    path: src/lib/wiki/code-graph/intent-markers.ts
+    symbol: collectIntentMarkers
+    body_hash: 885eebc4ef8bb45e
+    signature_hash: c548b22cd513d0eb
+  - kind: symbol
+    path: src/lib/wiki/code-graph/intent-markers.ts
+    symbol: DEFAULT_MARKERS
+    body_hash: c8bc36f05bde964a
+    signature_hash: 570a813e021e38cb
+  - kind: symbol
+    path: src/lib/wiki/code-graph/intent-markers.ts
+    symbol: formatIntentMarkers
+    body_hash: ab7185ed6e1681a9
+    signature_hash: 670fc3691831e96e
+  - kind: symbol
+    path: src/lib/wiki/code-graph/area-naming.ts
+    symbol: signalsBlock
+    body_hash: 7424d029023bb479
+    signature_hash: 15e54dc57b7fd81f
+  - kind: symbol
+    path: src/lib/wiki/code-graph/area-naming.ts
+    symbol: buildAreaNamingPrompt
+    body_hash: e953bbbd97983a17
+    signature_hash: f9641c0bbe5c947e
+  - kind: symbol
+    path: src/lib/wiki/code-graph/area-detail.ts
+    symbol: buildAreaDetailPrompt
+    body_hash: 57a63de6165d5302
+    signature_hash: 79689d563315e375
+  - kind: symbol
+    path: src/lib/wiki/code-graph/area-detail.ts
+    symbol: proposeAreaDetail
+    body_hash: 30283999cf81993d
+    signature_hash: 4e8f9057ac79b6eb
+  - kind: symbol
+    path: src/lib/wiki/code-graph/build.ts
+    symbol: computeAreas
+    body_hash: 70fc89d1ab476b3b
+    signature_hash: 9c10e85bf1279ba1
+  - kind: symbol
+    path: src/lib/wiki/code-graph/imports.ts
+    symbol: ImportEdge
+    body_hash: 7f8f3034e194e66c
+    signature_hash: 88d5b838c0ed41c1
+  - kind: lines
+    path: src/app/api/area/detail/route.ts
+    lines:
+      - 91
+      - 103
+    body_hash: c0667e60a88efb9b
+  - kind: file
+    path: docs/adr/0024-selective-reuse-from-graphify.md
+  - kind: file
+    path: docs/adr/0016-knowledge-graph-view-is-page-centric.md
+id: 01KWBCVHEZAJFWGD4V9XQKK929
+provenance: outline
+---
+
+The **import-graph insight miners** are three small, pure functions that mine the file-level import graph CodeWiki already builds for architectural signals — circular dependencies, load-bearing files, and documented intent — and hand them to the page-authoring agents as *advice*, never as graph nodes.
+
+All three are native TypeScript reimplementations of ideas validated in [graphify](https://github.com/safishamsi/graphify) (MIT), filed under <Citation path="docs/adr/0024-selective-reuse-from-graphify.md" />. They compute over data we already have (the `ImportEdge` set, plus raw source for the comment scan) and add no new extraction.
+
+## How the three miners relate
+
+Two miners — **cycles** and **god-nodes** — run over the `ImportEdge` set during the bootstrap and feed **Round-1 area naming**. The third — **intent-markers** — scans an Area's source files on demand and feeds **Round-2 detail authoring**.
+
+<Mermaid chart={`flowchart TD
+  E["ImportEdge[] — file import graph"] --> GN["rankLoadBearing → GodNode[]"]
+  E --> CY["findImportCycles → ImportCycle[]"]
+  SRC["Area source files"] --> IM["collectIntentMarkers → IntentMarker[]"]
+  GN --> SB["signalsBlock (area-naming.ts)"]
+  CY --> SB
+  SB --> R1["Round-1 naming prompt"]
+  IM --> R2["Round-2 detail prompt (area-detail.ts)"]
+`} />
+
+The first two are produced together in <Citation path="src/lib/wiki/code-graph/build.ts" symbol="computeAreas" />, which partitions the graph into Areas *and* mines it for `godNodes` and `cycles` in the same pass.
+
+## cycles.ts — import-cycle detection (COD-50)
+
+<Citation path="src/lib/wiki/code-graph/cycles.ts" symbol="findImportCycles" /> enumerates the **directed simple cycles** in the import graph, shortest-first, so a reader can see which modules are tangled into circular coupling. A cycle is returned as an `ImportCycle` (a `string[]`); `["a", "b", "c"]` means `a → b → c → a`.
+
+Two tricks keep it tractable and deterministic. Each cycle is recorded **only from its lexicographically smallest member** (the DFS never steps to a file ordered before its start), which deduplicates the rotations of the same loop and fixes the start point. Enumeration is bounded by `maxLength` (default 5, mirroring graphify's cap against exponential blow-up) and `limit` (default 20), and the output is sorted by length then path. Self-loops are dropped.
+
+## god-nodes.ts — degree-ranked load-bearing files (COD-51)
+
+<Citation path="src/lib/wiki/code-graph/god-nodes.ts" symbol="rankLoadBearing" /> ranks files by import-graph **degree** (`inDegree + outDegree`) to surface the "everything flows through these" abstractions — the files most worth their own page and a foregrounded mention in an Overview. Each result is a `GodNode` carrying its fan-in, fan-out, and combined degree.
+
+Degree counts *distinct* import relationships, so a file imported by ten modules outranks one imported ten times by one module. Ties break by fan-in, then path. The key noise filter is **barrels**: <Citation path="src/lib/wiki/code-graph/god-nodes.ts" symbol="BARREL_RE" /> matches `index.*` and Python `__init__.py` files, which mechanically accumulate edges without being real abstractions. Barrel edges are dropped *before* counting, so they neither rank themselves nor inflate their neighbours.
+
+## intent-markers.ts — NOTE/WHY/HACK/TODO/FIXME scanner (COD-52)
+
+<Citation path="src/lib/wiki/code-graph/intent-markers.ts" symbol="scanIntentMarkers" /> captures the *why* of a codebase — the rationale that lives in inline comments and that pure structural extraction misses. The default tokens are <Citation path="src/lib/wiki/code-graph/intent-markers.ts" symbol="DEFAULT_MARKERS" /> (`NOTE`, `WHY`, `HACK`, `TODO`, `FIXME`); each match becomes an `IntentMarker` of `{ kind, text, file, line }`.
+
+It is deliberately cheap — a comment scanner, not an AST. It understands `//`, `#`, and C-style block comments, recognises a marker only at the *start* of a comment (the conventional position, which keeps precision high), and skips `://` to avoid matching URLs. <Citation path="src/lib/wiki/code-graph/intent-markers.ts" symbol="collectIntentMarkers" /> walks a file set in order, skips files whose language isn't recognised, and <Citation path="src/lib/wiki/code-graph/intent-markers.ts" symbol="formatIntentMarkers" /> renders the result as a compact `- file:line [KIND] text` bullet list for a prompt.
+
+<Note type="info" title="Cheap by design">
+The scanner does not parse string literals, so a marker token inside a string that opens a comment-like sequence could be a false positive. That's accepted: this is a hint source for an authoring agent, not a compiler.
+</Note>
+
+## How the signals reach the agents
+
+The two graph miners are threaded into Round-1 naming through <Citation path="src/lib/wiki/code-graph/area-naming.ts" symbol="signalsBlock" />, a helper inside <Citation path="src/lib/wiki/code-graph/area-naming.ts" symbol="buildAreaNamingPrompt" />. It renders the load-bearing files and import cycles under a **"Cross-cutting signals (advisory — from the import graph)"** heading, telling the namer to give the owning Area its due weight and to note tangled coupling in an Area's purpose.
+
+Intent markers reach Round-2 separately. The detail route (<Citation path="src/app/api/area/detail/route.ts" />) scans the Area's files with `collectIntentMarkers`, caps them, and passes them to <Citation path="src/lib/wiki/code-graph/area-detail.ts" symbol="proposeAreaDetail" />, where <Citation path="src/lib/wiki/code-graph/area-detail.ts" symbol="buildAreaDetailPrompt" /> emits a **"Documented intent (from inline comments)"** block instructing the agent to fold the rationale in and cite the `file:line`.
+
+<Note type="warning" title="Advisory, not first-class nodes">
+All three outputs are **authoring signals**, never reader-graph nodes. <Citation path="docs/adr/0016-knowledge-graph-view-is-page-centric.md" /> keeps the knowledge graph page-centric — code and comments are reference targets, not nodes — so a god node, a cycle, or an intent marker influences *prose and page selection* but never appears as a vertex in the rendered graph.
+</Note>
+
+## The graphify boundary — borrowed vs. not reused
+
+graphify's honest value here was **validation that the ideas are worth doing**, not reusable code: the two projects differ in runtime (Python vs. TypeScript) and graph model (symbol-level call graphs vs. file-level import edges), so every borrow is a native reimplementation.
+
+<Tabs>
+<Tab id="borrowed" label="Borrowed (reimplemented)">
+
+- **Import-cycle detection** — graphify's length-bounded, rotation-deduped `find_import_cycles`, re-derived over our `ImportEdge` set.
+- **Load-bearing "god nodes"** — degree ranking with noise filters, as a page-selection signal rather than a display node.
+- **Inline intent markers** — the most on-brand borrow; graphify treats them as graph nodes, we treat them as an authoring signal.
+- *(Also from ADR-0024, outside these three miners:* splitting over-large communities and a low-cohesion split trigger.*)*
+
+</Tab>
+<Tab id="not-reused" label="Explicitly not reused">
+
+- **Orphans** — already flagged at the more meaningful *page* level (`isOrphan` in `page-graph.ts`).
+- **Surprising connections** — covered by our shared-citation / Adamic-Adar relatedness layer (ADR-0018).
+- **Edge-confidence levels** (`EXTRACTED`/`INFERRED`/`AMBIGUOUS`) — deferred; the taxonomy assumes symbol-level call graphs, far less meaningful for file-level edges.
+- **minhash dedup** — likely redundant against page persistence + demand-driven expansion; not added.
+- **Symbol-level multi-language extraction** — graphify's real moat and our biggest capability gap; a roadmap question, not a reuse.
+
+</Tab>
+</Tabs>
+
+## In this section
+
+- <CrossLink id="01KVVYDKKCYH7BVQH2V7XA6S04" page="Code-graph area bootstrap" /> — where `computeAreas` produces these signals alongside the partition.
+- <CrossLink id="01KWBCRZ4SDTJPMEAMWSX51ECK" page="Area Clustering — Louvain + Guardrails" /> — the partition the god-node ranking and cycle walk run beside.
+- <CrossLink id="01KWBCJY7Q9FNVKXNCRTCA900X" page="Round-2 Area deepening (/api/area/detail)" /> — where intent markers feed detail-page authoring.
+- <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" /> — the Round-1 naming → review → batch machinery the signals advise.

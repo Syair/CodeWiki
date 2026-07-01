@@ -1,0 +1,121 @@
+---
+title: Link graph vs. navigation forest
+type: glossary
+generated_at_sha: 7b4f6fd
+generated_at: 2026-06-30T04:34:41.173Z
+generated_by:
+  agent_id: claude
+  version: 2.1.196 (Claude Code)
+references:
+  - kind: file
+    path: docs/adr/0013-hierarchical-identity-forest-and-routing-map.md
+  - kind: lines
+    path: CONTEXT.md
+    lines:
+      - 17
+      - 55
+    body_hash: ee0e49e49a996f4e
+  - kind: symbol
+    path: src/lib/wiki/page-graph.ts
+    symbol: crossLinkEdges
+    body_hash: feabe79a0929da34
+    signature_hash: 42418e658f8af09f
+  - kind: symbol
+    path: src/lib/wiki/page-graph.ts
+    symbol: buildPageGraphData
+    body_hash: 911ece250b3c871d
+    signature_hash: 09e4dc069e8e4872
+  - kind: symbol
+    path: src/lib/wiki/page-graph.ts
+    symbol: GraphNode
+    body_hash: 5f67a489b34fe69b
+    signature_hash: a8a2f2bd03564d5f
+  - kind: symbol
+    path: src/lib/wiki/crosslinks.ts
+    symbol: resolveCrossLink
+    body_hash: 5a7648e5bfb78f67
+    signature_hash: f69bb323d49950aa
+  - kind: symbol
+    path: src/lib/wiki/crosslinks.ts
+    symbol: rewriteCrossLinkId
+    body_hash: 51c8e10d802b308b
+    signature_hash: 3eb70c9c69cd79fc
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: RoutingMapEntry
+    body_hash: 6db6cb95bd76a59c
+    signature_hash: 62b441cd1e0fd83d
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: stampIdentity
+    body_hash: 7cc5486a718d3beb
+    signature_hash: 94fe5cf02a56f135
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: ensurePageIds
+    body_hash: 9bbb402f152736f5
+    signature_hash: 6d60808dd0ab70a0
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: getPageOp
+    body_hash: 480133405cfdf43b
+    signature_hash: dd892fcdb9ae4837
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: getRoutingMapOp
+    body_hash: 75cdba3c71b9ccc3
+    signature_hash: 4ad04aea3b6390da
+  - kind: lines
+    path: src/components/wiki/sidebar.tsx
+    lines:
+      - 241
+      - 257
+    body_hash: 460491c6644eb34f
+id: 01KWBD0M78DAZ7PTKXF46MTHV4
+provenance: outline
+parent: 01KWBCZBANEXPN4CHEKSN0NXC0
+---
+
+Every CodeWiki page lives inside **two separate structures at once**, and confusing them is the single most common way to misread the architecture. ADR-0013 makes the split explicit: the **link graph** captures how pages *relate* (many-to-many, not a tree), while the **navigation forest** captures where a page *sits in the sidebar* (single-parent, tree-shaped). A page's position in one says nothing about its position in the other.
+
+<Note type="info" title="One sentence each">
+The **link graph** is the web of cross-links and code references between pages — genuinely non-tree. The **navigation forest** is a single-parent overlay used only for sidebar placement. They are independent structures over the same set of pages.
+</Note>
+
+## The link graph
+
+> The full set of pages plus their *link* relationships — cross-links between pages and references from pages to code. Many-to-many: pages link to each other freely. — <Citation path="CONTEXT.md" symbol="Page graph" />
+
+The link graph (called the **Page graph** in `CONTEXT.md`) has two kinds of edge:
+
+- **Cross-links** — authored page→page edges, written as `<CrossLink page="Title" />` in a page body. A page may link to any number of others, and back-links and cycles are fine. This is the "this is also relevant to that" relationship.
+- **References** — page→code edges, a page's `references:` frontmatter pointing at a file, symbol, or line range. Inverting them gives the **Reverse index** (code → pages-that-cite-it).
+
+Because any page can link any other, the link graph is **not a tree and not even a DAG** — it is an arbitrary directed multigraph over pages. ADR-0013 is emphatic that the non-tree "also relevant to" relationships belong *here* and nowhere else.
+
+### Edges resolve against immutable ids, not titles
+
+A cross-link is authored with a human-readable title, but at generation time it is **bound to the target's immutable `id`** — `<CrossLink id="01J..." page="Title" />`. From then on, resolution keys off the `id`; the title is just the visible label and a fallback for not-yet-bound links.
+
+<Citation path="src/lib/wiki/crosslinks.ts" symbol="resolveCrossLink" />
+
+This binding is what lets the two structures move independently (see [below](#why-immutable-ids-are-the-hinge)). The graph data layer walks every page body, resolves each `<CrossLink>` to a target id, and emits deduped, directed, dangling-free edges:
+
+<Citation path="src/lib/wiki/page-graph.ts" symbol="crossLinkEdges" />
+
+## The navigation forest
+
+> The tree-shaped sidebar overlay — multiple **Roots**, each Page reachable by exactly one path — that replaces the type-grouped sidebar. — <Citation path="CONTEXT.md" symbol="Navigation forest" />
+
+The forest is the **sidebar tree**. Each page carries at most one `parent` id in its frontmatter. A page with a parent is a **Sub-page**; a page with no parent is a **Root**. Multiple roots, each page reachable by exactly one path — that is the definition of a forest.
+
+ADR-0013 deliberately rejected the two obvious alternatives:
+
+| Rejected shape | Why |
+| --- | --- |
+| **Single-rooted tree** | Every orphan piles under one root, producing a deep, awkward spine. |
+| **DAG** (page under many parents) | Not actually a tree — needs a canonical render path, cycle detection, and makes a Consolidation "move" ambiguous about *which* parent. |
+
+The forest is **derived, not stored**. Pages stay flat `.codewiki/<slug>.mdx` files (ADR-0004); the tree exists only as `parent` pointers, materialized on demand. The sidebar rebuilds it on each render by bucketing children under parents and collecting the rest as roots:
+
+<Citation path="src/components/wiki/sidebar.tsx" symbol="ForestNode" />

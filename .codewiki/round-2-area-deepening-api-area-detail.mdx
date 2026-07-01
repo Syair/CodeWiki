@@ -1,0 +1,228 @@
+---
+title: Round-2 Area deepening (/api/area/detail)
+type: flow
+generated_at_sha: 7b4f6fd
+generated_at: 2026-06-30T04:27:03.161Z
+generated_by:
+  agent_id: claude
+  version: 2.1.196 (Claude Code)
+references:
+  - kind: symbol
+    path: src/app/api/area/detail/route.ts
+    symbol: POST
+    body_hash: 870bf2259305b607
+    signature_hash: 33b4e7726a580bb2
+  - kind: lines
+    path: src/app/api/area/detail/route.ts
+    lines:
+      - 24
+      - 25
+    body_hash: 72f1388451a17b75
+  - kind: symbol
+    path: src/lib/wiki/code-graph/area-detail.ts
+    symbol: areaFilesFromReferences
+    body_hash: 4dc5f418767e954d
+    signature_hash: 2d374d56d18143ca
+  - kind: symbol
+    path: src/lib/wiki/code-graph/area-detail.ts
+    symbol: buildAreaDetailPrompt
+    body_hash: 57a63de6165d5302
+    signature_hash: 79689d563315e375
+  - kind: symbol
+    path: src/lib/wiki/code-graph/area-detail.ts
+    symbol: proposeAreaDetail
+    body_hash: 30283999cf81993d
+    signature_hash: 4e8f9057ac79b6eb
+  - kind: symbol
+    path: src/lib/wiki/code-graph/intent-markers.ts
+    symbol: collectIntentMarkers
+    body_hash: 885eebc4ef8bb45e
+    signature_hash: c548b22cd513d0eb
+  - kind: symbol
+    path: src/lib/wiki/code-graph/intent-markers.ts
+    symbol: scanIntentMarkers
+    body_hash: 383867167f8e4ff0
+    signature_hash: 72b3df82c6351d65
+  - kind: symbol
+    path: src/lib/wiki/code-graph/intent-markers.ts
+    symbol: formatIntentMarkers
+    body_hash: ab7185ed6e1681a9
+    signature_hash: 670fc3691831e96e
+  - kind: symbol
+    path: src/lib/wiki/expand-service.ts
+    symbol: expandConcept
+    body_hash: df38f1730ccfad55
+    signature_hash: ea5c2383632f0d63
+  - kind: lines
+    path: src/lib/wiki/schema.ts
+    lines:
+      - 28
+      - 48
+    body_hash: a5f7985d36773ed6
+  - kind: symbol
+    path: src/lib/wiki/outline-schema.ts
+    symbol: ProposedPageSchema
+    body_hash: baf4d2dcec4d9a9c
+    signature_hash: 83c13b6430980617
+id: 01KWBCJY7Q9FNVKXNCRTCA900X
+provenance: outline
+parent: 01KWBCV8R9T8SS16NFYF07AHYN
+---
+
+**Round-2 Area deepening** turns an existing Area *overview* into a fan of child detail pages. The route `POST /api/area/detail` takes the overview's slug, recovers the Area's file set **from the overview's own citations** (not from any clustering artifact), scans those files for documented intent (the `NOTE:`/`WHY:`/`HACK:`/`TODO:`/`FIXME:` markers of COD-52/55), feeds files **and** markers into a detail-outline prompt, and then — unless `proposeOnly` — generates each proposed page as a **child** of the overview via the shared `expandConcept` primitive. Because generation flows through `expandConcept`, Round 2 inherits dedup, the generation budget, the cross-process lock, and forest parenting without re-implementing any of them.
+
+## The whole flow at a glance
+
+<Mermaid chart={`sequenceDiagram
+  participant C as Client
+  participant R as route.ts (POST)
+  participant AF as areaFilesFromReferences
+  participant IM as collectIntentMarkers
+  participant PD as proposeAreaDetail (agent)
+  participant EC as expandConcept
+  C->>R: { slug, agentId?, proposeOnly?, cwd? }
+  R->>R: readPage + splitPage, assert type === "overview"
+  R->>AF: page.frontmatter.references
+  AF-->>R: deduped, sorted file[]
+  R->>IM: files + readFile(cwd/p)
+  IM-->>R: markers (sliced to 80)
+  R->>PD: { areaTitle, files, markers }
+  PD-->>R: proposed pages (validated)
+  alt proposeOnly
+    R-->>C: { areaTitle, files, proposed }
+  else generate
+    loop each proposed page
+      R->>EC: concept = p.title, parentId = overview id
+      EC-->>R: { status, slug?, url? }
+    end
+    R-->>C: { areaTitle, files, proposed, created }
+  end`} />
+
+## Step by step
+
+<StepList>
+
+<Step number={1} title="Validate input and require an overview page">
+
+The handler parses the JSON body (`slug`, optional `agentId`, `proposeOnly`, `cwd`), trims the slug, and resolves the target codebase + wiki dir via `resolveAppWikiTarget`. It then reads the page and splits its frontmatter. Round-2 deepening is **only** meaningful for an Area overview, so the route hard-rejects anything else: if `page.frontmatter.type !== "overview"` it returns `400`.
+
+<Citation path="src/app/api/area/detail/route.ts" symbol="POST" />
+
+</Step>
+
+<Step number={2} title="Recover the Area's files from the overview's citations">
+
+This is the design pivot. Rather than re-reading the Round-1 clustering artifact (`.clusters.json`), the route reconstructs the Area's file set from **the overview page itself** — every file the overview cited *is* a file in the Area. `areaFilesFromReferences` walks `page.frontmatter.references`, collects each entry's `path` into a `Set` (dedup), and returns them sorted.
+
+<CodeEmbed path="src/lib/wiki/code-graph/area-detail.ts" symbol="areaFilesFromReferences">{`export function areaFilesFromReferences(refs: readonly Reference[]): string[] {
+  const seen = new Set<string>();
+  for (const r of refs) {
+    if (r.path) seen.add(r.path);
+  }
+  return [...seen].sort();
+}`}</CodeEmbed>
+
+Every `Reference` variant (`symbol`, `lines`, `file`) carries a `path`, so this works uniformly across citation kinds. If the recovered set is empty, the route returns `400` ("Overview cites no files — nothing to scope detail pages to").
+
+<Note type="tip" title="Why citations, not .clusters.json">
+The overview page already records its Area's files as citations, so the file set needs **no extra bookkeeping** and Round 2 carries no dependency on the clustering artifact's lifecycle. The page is the source of truth: if the overview drifts or is edited, Round-2 scoping follows it automatically.
+</Note>
+
+</Step>
+
+<Step number={3} title="Resolve an agent">
+
+The route calls `detectAgents()` and picks the one matching `body.agentId`, or the first `available` agent on `PATH`. A missing or unavailable agent returns `409` before any expensive work happens.
+
+</Step>
+
+<Step number={4} title="Scan the Area's files for intent markers (COD-52/55)">
+
+To surface the documented *why* a structural extractor would miss, the route scans each Area file's comments for intent markers. `collectIntentMarkers` is handed the file list and a reader closure that loads source relative to the **target** codebase (`readFile(join(cwd, p), "utf8")`), then the result is capped at `MAX_INTENT_MARKERS` (**80**) to bound the prompt size.
+
+<CodeEmbed path="src/app/api/area/detail/route.ts" symbol="POST">{`const markers = (
+  await collectIntentMarkers(files, (p) => readFile(join(cwd, p), "utf8"))
+).slice(0, MAX_INTENT_MARKERS);`}</CodeEmbed>
+
+Under the hood, `scanIntentMarkers` is a deliberately cheap comment scanner — no AST. It splits each file into comment segments (line comments `//`/`#` and C-style `/* */` blocks), strips leading whitespace and `*` decoration, and matches a marker token (`NOTE`/`WHY`/`HACK`/`TODO`/`FIXME` by default) at the **start** of the comment with a word boundary. Files whose language isn't recognised, or that fail to read, are skipped. Each marker carries `{ kind, text, file, line }`.
+
+<Citation path="src/lib/wiki/code-graph/intent-markers.ts" symbol="collectIntentMarkers" />
+<Citation path="src/lib/wiki/code-graph/intent-markers.ts" symbol="scanIntentMarkers" />
+
+</Step>
+
+<Step number={5} title="Propose detail pages from files + markers">
+
+`proposeAreaDetail` drives the detail-outline agent. It delegates the validate/retry loop to the shared `generateValidatedJson` and supplies only the detail specifics: the prompt from `buildAreaDetailPrompt`, the pages-shaped `OutlineSchema`, the pages-aware `extractOutlineJson`, and a title-rule transform that flags runbook-style titles into validation errors (triggering a retry).
+
+The prompt embeds **both** signals. The file list is rendered as a bullet block (capped at `DEFAULT_FILES_LIMIT` = 40, with a "…and N more" tail), and the markers — when present — are rendered by `formatIntentMarkers` into a "Documented intent" section that instructs the agent to fold the rationale in and cite the `file:line`.
+
+<CodeEmbed path="src/lib/wiki/code-graph/area-detail.ts" symbol="buildAreaDetailPrompt">{`const markerBlock =
+  input.markers && input.markers.length > 0
+    ? \`## Documented intent (from inline comments)\\n\\nNOTE/WHY/HACK/TODO/FIXME markers the authors left in these files — the *why* behind the code. Fold the relevant rationale into the pages and cite the \\\`file:line\\\`.\\n\\n\${formatIntentMarkers(
+        input.markers,
+      )}\\n\\n\`
+    : "";`}</CodeEmbed>
+
+The agent is asked for **3–8 detail pages**, each of type `flow`, `module`, or `glossary` (never `overview` — that already exists), with a `title`, `purpose`, `topic`, and advisory `candidate_references`. The result is `{ ok: true, pages }` or `{ ok: false, error }` → `502`.
+
+<Citation path="src/lib/wiki/code-graph/area-detail.ts" symbol="proposeAreaDetail" />
+<Citation path="src/lib/wiki/code-graph/area-detail.ts" symbol="buildAreaDetailPrompt" />
+
+</Step>
+
+<Step number={6} title="proposeOnly short-circuit">
+
+If `body.proposeOnly` is set, the route returns `{ areaTitle, files, proposed }` immediately — a dry run that lets a reviewer inspect the plan without spending generation budget. No pages are created.
+
+</Step>
+
+<Step number={7} title="Generate each page as a child of the overview">
+
+Otherwise, the route loops over the proposed pages and generates each through `expandConcept`, passing the proposed `title` as the `concept` and the overview's forest id (`page.frontmatter.id ?? null`) as `parentId`. It records each outcome's `status`, and `slug`/`url` when a page object is present, into `created`.
+
+<CodeEmbed path="src/app/api/area/detail/route.ts" symbol="POST">{`const parentId = page.frontmatter.id ?? null;
+for (const p of proposed.pages) {
+  const outcome = await expandConcept({ cwd, wikiDir, concept: p.title, parentId, agent: cliAgent });
+  created.push({
+    title: p.title,
+    status: outcome.status,
+    slug: "page" in outcome ? outcome.page.slug : undefined,
+    url: "page" in outcome ? outcome.page.url : undefined,
+  });
+}`}</CodeEmbed>
+
+</Step>
+
+</StepList>
+
+## What routing through `expandConcept` buys for free
+
+The whole reason Round-2 generation calls `expandConcept` per page — instead of calling the page generator directly — is reuse. `expandConcept` is the shared retrieve-or-generate critical section, and every detail page rides through the same five gates:
+
+<Mermaid chart={`flowchart TD
+  A[concept = proposed title] --> B{findCoverage?<br/>dedup, no lock}
+  B -- hit --> X[status: exists]
+  B -- miss --> C[acquire global expand lock]
+  C -- timeout --> Y[status: busy]
+  C -- held --> D{re-check dedup<br/>under lock}
+  D -- hit --> X
+  D -- miss --> E{charge generation budget}
+  E -- full --> Z[status: rate-limited]
+  E -- ok --> F[generatePage<br/>parent = overview id]
+  F --> G[status: created]`} />
+
+- **Dedup** — `findCoverage` over the routing map skips any page already covered, both before *and* re-checked under the lock (a racing expand may have just created it). A detail title that overlaps an existing page resolves to `exists`, not a duplicate.
+- **Budget** — `chargeGenerationBudget` enforces the cross-process generation cap (default 10 per 10 min). A burst of detail pages draws from the *same* shared budget as UI- and MCP-driven expands.
+- **Lock** — `withExpandLock` serializes the generate critical section across processes, so concurrent deepens don't double-generate.
+- **Forest parenting** — `parentId` is forwarded as `parent` to the generator, so each created detail page is attached under the overview in the page forest (ADR-0013).
+
+<Citation path="src/lib/wiki/expand-service.ts" symbol="expandConcept" />
+
+<Note type="info" title="One primitive, three callers">
+The same `expandConcept` powers the MCP live endpoint, the web UI's "expand", and Round-2 detail generation. Round 2 contributes nothing new to that critical section — it just feeds it a list of concepts and a parent. See <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Per-page generation lifecycle" /> for what happens inside the generate branch, and <CrossLink id="01KVVYDKKCYH7BVQH2V7XA6S04" page="Code-graph area bootstrap" /> for how the Round-1 overview (whose citations seed this flow) is built.
+</Note>
+
+## Response shape
+
+On a successful generate run the route returns `{ areaTitle, files, proposed, created }`, where `created` is an array of `{ title, status, slug?, url? }` — one entry per proposed page, with `status` being any of `exists` / `created` / `busy` / `rate-limited` / `generation-failed`. The `proposeOnly` variant returns the same minus `created`.

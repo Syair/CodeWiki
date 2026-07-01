@@ -1,0 +1,187 @@
+---
+title: "The routing map: index.json & wiki-index"
+type: overview
+generated_at_sha: 7b4f6fd
+generated_at: 2026-06-30T04:33:32.188Z
+generated_by:
+  agent_id: claude
+  version: 2.1.196 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: RoutingMap
+    body_hash: 38219a7c4a288b71
+    signature_hash: cc93f4216b7d7c5f
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: buildRoutingMap
+    body_hash: 43c4f7ed60f62d13
+    signature_hash: 7d6e8eca2a564316
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: writeRoutingMap
+    body_hash: 4c2466e8c69288b1
+    signature_hash: 15896cb96252c925
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: loadRoutingMap
+    body_hash: f8e46053b20f99fb
+    signature_hash: 038ca66362a3e538
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: loadOrBuildRoutingMap
+    body_hash: 8b271b24e2630636
+    signature_hash: 01857407b971b459
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: pageInputsFromDisk
+    body_hash: 27ac3a324816c8ea
+    signature_hash: 873aa81efa1284de
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: citationUnits
+    body_hash: 66f44008f1169031
+    signature_hash: 5c969c5ab7d567f5
+  - kind: lines
+    path: src/lib/wiki/routing-map.ts
+    lines:
+      - 24
+      - 28
+    body_hash: 6ea0c82c0be23559
+  - kind: symbol
+    path: src/lib/wiki/wiki-index.ts
+    symbol: ensureRoutingMap
+    body_hash: eedf510a3df4bedc
+    signature_hash: cef99fb662c72f3c
+  - kind: symbol
+    path: src/lib/wiki/wiki-index.ts
+    symbol: loadWikiPagesCached
+    body_hash: 23c6b13e09b2e6ad
+    signature_hash: 2d9be39da3565396
+  - kind: symbol
+    path: src/lib/wiki/wiki-pages.ts
+    symbol: loadWikiPages
+    body_hash: b8a483feb96f18ff
+    signature_hash: 09123909ed9305da
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: getRoutingMapOp
+    body_hash: 75cdba3c71b9ccc3
+    signature_hash: 4ad04aea3b6390da
+  - kind: lines
+    path: src/lib/mcp/server.ts
+    lines:
+      - 116
+      - 126
+    body_hash: e1339f0f8ad84698
+  - kind: lines
+    path: .codewiki/index.json
+    lines:
+      - 1
+      - 12
+    body_hash: 6b6d4e558b47d612
+  - kind: file
+    path: docs/adr/0013-hierarchical-identity-forest-and-routing-map.md
+  - kind: file
+    path: docs/adr/0014-demand-driven-expansion.md
+  - kind: file
+    path: docs/adr/0019-symbol-level-source-overlap.md
+id: 01KWBCXMTRJDH6ABYC40FGKEHD
+provenance: outline
+---
+
+The **routing map** is a committed, derived index of the entire wiki — written to `.codewiki/index.json` — that lets any consumer answer "which pages cover this code?" without reading every page. It is the artifact that turns a folder of MDX pages into something navigable: a reverse index from code to pages, plus the parent forest that gives the wiki its shape.
+
+Three files carry the concern, and the split between them is the whole point of this section:
+
+- **`routing-map.ts`** — the pure builder + disk I/O. Defines the shape, rebuilds it from page frontmatter, reads and writes `index.json`.
+- **`wiki-pages.ts`** — `loadWikiPages`, one shared read of every page off disk.
+- **`wiki-index.ts`** (COD-47) — thin `react`-`cache()` wrappers so a single server render materializes each at most once.
+
+## What `index.json` contains
+
+The on-disk shape is `RoutingMap` (<Citation path="src/lib/wiki/routing-map.ts" symbol="RoutingMap" />). It has four top-level keys:
+
+- **`version`** — currently `2` (ADR-0019). A version mismatch invalidates the file rather than migrating it.
+- **`pages`** — one `RoutingMapEntry` per page, in **slug order** so the git diff stays stable. Each entry carries the page's `id`, `slug`, `path`, `title`, `type`, forest `parent`, `provenance`, its de-duplicated `references`, and its citation units split into `symbols` / `files` / `lines`.
+- **`byFile`** — the reverse index: `code file path → [page ids that cite it]`.
+- **`bySymbol`** — the finer reverse index: `path#symbol → [page ids that cite that symbol]` (ADR-0019).
+
+<CodeEmbed path=".codewiki/index.json">{`{
+  "version": 2,
+  "pages": [ /* one RoutingMapEntry per page, slug-sorted */ ],
+  "byFile":   { "src/lib/wiki/routing-map.ts": ["01KWB…", "01KVX…"] },
+  "bySymbol": { "src/lib/wiki/routing-map.ts#writeRoutingMap": ["01KWB…"] }
+}`}</CodeEmbed>
+
+The two reverse indexes are built by a single sweep over the already-sorted entries in <Citation path="src/lib/wiki/routing-map.ts" symbol="buildRoutingMap" />, so the citing-id lists also come out in slug order — keeping the serialized diff deterministic.
+
+<Note type="info" title="Why symbol-level, not just file-level">
+`byFile` answers "any page touching this file," but two pages can cite the *same file* and still be about different things. `bySymbol` (and the per-entry `symbols`/`lines` units derived by <Citation path="src/lib/wiki/routing-map.ts" symbol="citationUnits" />) lets a consumer detect *symbol-level* overlap — a whole-`file` unit subsumes that path's symbol and line units. See ADR-0019.
+</Note>
+
+## Derived cache, not source of truth
+
+The **pages on disk are the source of truth**; `index.json` is a *cache* that is fully rebuildable from page frontmatter at any time. <Citation path="src/lib/wiki/pageInputsFromDisk" symbol="pageInputsFromDisk" /> walks every page, parses its frontmatter, and <Citation path="src/lib/wiki/routing-map.ts" symbol="writeRoutingMap" /> rebuilds the whole map and writes it atomically (temp file + `rename`).
+
+This is why the version bump strategy is so blunt. <Citation path="src/lib/wiki/routing-map.ts" symbol="loadRoutingMap" /> simply returns `null` when the on-disk `version` doesn't match `ROUTING_MAP_VERSION` — no migration code, because the canonical data still lives in the pages and the map is one rebuild away.
+
+<CodeEmbed path="src/lib/wiki/routing-map.ts" symbol="ROUTING_MAP_VERSION">{`export const ROUTING_MAP_VERSION = 2 as const;
+// Bumping the version invalidates any v1 index.json so it is
+// rebuilt on next load — the map is a derived cache, no migration.`}</CodeEmbed>
+
+The load-or-build seam, <Citation path="src/lib/wiki/routing-map.ts" symbol="loadOrBuildRoutingMap" />, encodes the trust rule: a present, current-version map is trusted as-is; only a missing or stale one is rebuilt and persisted. **Writers** call `writeRoutingMap` directly — they rebuild *because* structure changed, not because the map might be absent.
+
+<Mermaid chart={`flowchart LR
+  P["pages on disk<br/>(source of truth)"] -->|pageInputsFromDisk| I["PageInput[]"]
+  I -->|buildRoutingMap| M["RoutingMap"]
+  M -->|writeRoutingMap atomic| J[".codewiki/index.json<br/>(derived cache)"]
+  J -->|loadRoutingMap| R["readers"]
+  R -.->|version mismatch / ENOENT| M`} />
+
+## The offline contract, and its live counterpart
+
+Because `index.json` is committed and self-contained, it is the **offline contract** an external agent reads to navigate the wiki and to detect coverage gaps (ADR-0013/0014) — no running server required, just a file in the repo.
+
+The **live counterpart** is the MCP endpoint. <Citation path="src/lib/mcp/operations.ts" symbol="getRoutingMapOp" /> serves the very same `RoutingMap` over the `codewiki://routing-map` resource and the `get_routing_map` tool registered in `server.ts`. Same shape, two delivery channels: the file for agents reading the repo cold, the endpoint for agents talking to a running CodeWiki.
+
+<Note type="tip" title="Two channels, one shape">
+The offline file and the MCP endpoint both hand back a `RoutingMap`. An agent that learned the shape from `index.json` already knows how to read `get_routing_map`, and vice-versa.
+</Note>
+
+## Request-scoped materialization (COD-47)
+
+Inside a React Server Component render, several consumers want the same data: the layout sidebar, the page sidebar, the related-pages rail, and the code graph all draw on the pages and the map. Walking the disk once per consumer would be wasteful — and worse, could read *different* states mid-render.
+
+**`wiki-index.ts`** solves this by wrapping the plain cores in React's `cache()`:
+
+<CodeEmbed path="src/lib/wiki/wiki-index.ts" symbol="ensureRoutingMap">{`export const loadWikiPagesCached = cache(loadWikiPages);
+export const ensureRoutingMap = cache(loadOrBuildRoutingMap);`}</CodeEmbed>
+
+`cache()` is **request-scoped**: a single RSC render materializes each at most once and shares it across every component in that render. The scope is the request *deliberately* — not a process-level cache. The map and the page read both depend on page **bodies**, so a longer-lived cache would risk the freshness contract ADR-0013/0019 warn about. A stale process-wide map would silently misroute agents; a per-render one cannot outlive the data it indexed.
+
+### Why the cores stay plain
+
+<Citation path="src/lib/wiki/wiki-pages.ts" symbol="loadWikiPages" /> and <Citation path="src/lib/wiki/routing-map.ts" symbol="loadOrBuildRoutingMap" /> are kept **React-free**. The MCP server, route handlers, and tests import those plain functions directly; only RSC render paths import the `cache()`-wrapped variants. This keeps `react` out of the MCP bundle, and lets tests exercise the cores without a render context. (`cache()` outside a render is a safe no-op that just recomputes — so nothing breaks, it simply isn't shared.)
+
+<Mermaid chart={`flowchart TD
+  subgraph cores["plain cores (react-free)"]
+    LW["loadWikiPages"]
+    LB["loadOrBuildRoutingMap"]
+  end
+  subgraph wrap["wiki-index.ts (cache())"]
+    LWC["loadWikiPagesCached"]
+    ER["ensureRoutingMap"]
+  end
+  LW --> LWC
+  LB --> ER
+  RSC["RSC render paths"] --> wrap
+  MCP["MCP server"] --> cores
+  T["route handlers / tests"] --> cores`} />
+
+## In this section
+
+- <CrossLink page="How CodeWiki runs an agent" />
+- <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Per-page generation lifecycle" />
+- <CrossLink page="Consolidation — merge, re-parent, discard" />
+- <CrossLink page="Drift lifecycle — capture to view" />

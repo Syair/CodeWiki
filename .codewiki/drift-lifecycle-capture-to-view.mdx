@@ -1,0 +1,104 @@
+---
+title: "Drift Lifecycle: Capture to View"
+type: flow
+generated_at_sha: 7b4f6fd
+generated_at: 2026-06-30T04:24:34.278Z
+generated_by:
+  agent_id: claude
+  version: 2.1.196 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/drift/capture.ts
+    symbol: captureReferenceHashes
+    body_hash: 82326462537f0eb8
+    signature_hash: 2f659752488160f9
+  - kind: symbol
+    path: src/lib/drift/hash.ts
+    symbol: contentHash
+    body_hash: e5c668de1d691b5f
+    signature_hash: c0b8948945494537
+  - kind: symbol
+    path: src/lib/drift/hash.ts
+    symbol: normalizeForHash
+    body_hash: 0c1456c498236ebf
+    signature_hash: 57e51041ea9bb6d2
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: checkPageDrift
+    body_hash: b410db197f0f0a5c
+    signature_hash: f1e72a3fc42cdf98
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: checkReference
+    body_hash: 3f840fa5db67cc8a
+    signature_hash: 6e1496e08daf54ad
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: probeSymbol
+    body_hash: df25bc916a314318
+    signature_hash: 6c6dc7da2fa58cdd
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: changedFilesSince
+    body_hash: 64833573bf585ba5
+    signature_hash: 679e410e7db78946
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: checkAllPagesDetailed
+    body_hash: 2214cbab1f62bd55
+    signature_hash: 7c4a53b890378452
+  - kind: symbol
+    path: src/lib/drift/classify.ts
+    symbol: classifyReference
+    body_hash: 389e91f14bfc9c61
+    signature_hash: 19cfa882555a4890
+  - kind: symbol
+    path: src/lib/drift/classify.ts
+    symbol: rollUpState
+    body_hash: 1f8aa4b10f186b83
+    signature_hash: fbbddd0ab7e467da
+  - kind: symbol
+    path: src/lib/drift/treesitter.ts
+    symbol: langForPath
+    body_hash: dd7c09ad004e619c
+    signature_hash: d34733ade9371c35
+  - kind: symbol
+    path: src/lib/drift/treesitter.ts
+    symbol: resolveSymbol
+    body_hash: 47a1ad692279e419
+    signature_hash: e953b3f34bf5a525
+  - kind: symbol
+    path: src/lib/drift/read-source.ts
+    symbol: readProjectFile
+    body_hash: f42ef66866503698
+    signature_hash: 87792ab8194fe638
+  - kind: symbol
+    path: src/lib/drift/read-source.ts
+    symbol: sliceLines
+    body_hash: aec0acaa69777046
+    signature_hash: 4fcfaf120ed14610
+  - kind: symbol
+    path: src/app/api/drift/route.ts
+    symbol: GET
+    body_hash: b3108522760d7bf9
+    signature_hash: a422f8e3cc2cd88c
+  - kind: lines
+    path: src/lib/wiki/generate-page.ts
+    lines:
+      - 249
+      - 253
+    body_hash: 0b04ab6458e96329
+  - kind: lines
+    path: src/app/(app)/wiki/[slug]/page.tsx
+    lines:
+      - 38
+      - 49
+    body_hash: fc442a2d61cf8f5d
+id: 01KWBCJE04AQZGX646JX055AN4
+provenance: outline
+parent: 01KVVYD46Z0A7WJ5WEDWNKY9S4
+---
+
+Every wiki page carries a list of `references` — the symbols, line ranges, and files it cites. **Drift** is the question of whether those citations still describe the code as it exists *now*. CodeWiki answers it in two halves separated in time: at **capture time** (page generation) `captureReferenceHashes` stamps a content hash into each resolvable reference, and at **view time** (page navigation or an explicit re-check) `checkPageDrift` re-resolves every reference against the live working tree and rolls the page up to one of four states — **fresh**, **stale**, **broken**, or **unknown**. The whole design (ADR-0002) keeps one invariant: a hash mismatch must mean the *code* changed, never that a parser, a line ending, or a git baseline disagreed between the two reads.
+
+## The lifecycle at a glance
