@@ -8,13 +8,14 @@
 
 import { NextResponse } from "next/server";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import { citingPages, loadOrBuildRoutingMap } from "@/lib/wiki/routing-map";
+import { citingPagesFor } from "@/lib/wiki/routing-map";
 import {
   openSourceWindow,
   parseLineRange,
   type SourceWindowErrorCode,
 } from "@/lib/source/window";
 import type { SourceWireResponse } from "@/lib/source/wire";
+import { jsonError } from "@/app/api/http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -109,20 +110,10 @@ async function highlightLines(
   }
 }
 
-/** Reverse index (CONTEXT.md): pages-that-cite-this-file, via the shared
- * `citingPages` lookup. `excludeSlug` drops the page the reader is already on. */
-async function citedBy(
-  posixPath: string,
-  wikiDir: string,
-  excludeSlug: string | null,
-): Promise<{ slug: string; title: string }[]> {
-  return citingPages(await loadOrBuildRoutingMap(wikiDir), posixPath, excludeSlug);
-}
-
 export async function GET(req: Request) {
   const url = new URL(req.url);
   const path = url.searchParams.get("path");
-  if (!path) return new Response("Missing path", { status: 400 });
+  if (!path) return jsonError("Missing path", 400);
 
   const { cwd, wikiDir } = await resolveAppWikiTarget();
 
@@ -138,16 +129,16 @@ export async function GET(req: Request) {
     );
   } catch (err) {
     console.error(`[api/source] Failed to read ${path}:`, err);
-    return new Response("Failed to read file", { status: 500 });
+    return jsonError("Failed to read file", 500);
   }
   if (!result.ok) {
-    return new Response(result.message, { status: HTTP_STATUS[result.code] });
+    return jsonError(result.message, HTTP_STATUS[result.code]);
   }
 
   const w = result.window;
   const [linesHtml, citers] = await Promise.all([
     highlightLines(w.body, w.ext),
-    citedBy(w.path, wikiDir, url.searchParams.get("from")),
+    citingPagesFor(wikiDir, w.path, url.searchParams.get("from")),
   ]);
 
   const body: SourceWireResponse = { ...w, linesHtml, citedBy: citers };

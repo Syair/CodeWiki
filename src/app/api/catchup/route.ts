@@ -17,13 +17,10 @@
 import { NextResponse } from "next/server";
 import { systemGit } from "@/lib/git";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import {
-  getCurrentProject,
-  markReviewed,
-  markPageReviewed,
-} from "@/lib/projects/registry";
+import { markReviewed, markPageReviewed } from "@/lib/projects/registry";
 import { loadCatchup } from "@/lib/catchup/load";
 import { inspectDiscard, applyDiscard } from "@/lib/wiki/discard";
+import { HttpError, handle, jsonError, parseJson, requireProjectTarget } from "@/app/api/http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,87 +30,53 @@ type Body =
   | { op: "accept"; pageId?: unknown }
   | { op: "discard"; pageId?: unknown; force?: unknown };
 
-function message(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
-
 export async function GET() {
   const { cwd, wikiDir } = await resolveAppWikiTarget();
   return NextResponse.json(await loadCatchup(cwd, wikiDir));
 }
 
+/** A grown page's id from a review-queue action, or a 400 if the body omits it. */
+function requirePageId(pageId: unknown, op: string): string {
+  if (typeof pageId !== "string" || !pageId) {
+    throw new HttpError(400, `${op} requires a pageId`);
+  }
+  return pageId;
+}
+
 export async function POST(req: Request) {
-  let body: Body;
-  try {
-    body = (await req.json()) as Body;
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
-  }
-  if (typeof body !== "object" || body === null || !("op" in body)) {
-    return NextResponse.json({ error: "Missing op" }, { status: 400 });
-  }
-
-  const { cwd, wikiDir } = await resolveAppWikiTarget();
-  const project = await getCurrentProject();
-  if (!project) {
-    return NextResponse.json(
-      { error: "No current project" },
-      { status: 409 },
-    );
-  }
-
-  if (body.op === "mark-reviewed") {
-    const sha = await systemGit.headSha(cwd);
-    if (!sha) {
-      return NextResponse.json(
-        { error: "Cannot mark reviewed: no git HEAD in the target project" },
-        { status: 409 },
-      );
+  return handle(async () => {
+    const body = await parseJson<Body>(req);
+    if (typeof body !== "object" || body === null || !("op" in body)) {
+      throw new HttpError(400, "Missing op");
     }
-    try {
+
+    const { cwd, wikiDir, project } = await requireProjectTarget();
+
+    if (body.op === "mark-reviewed") {
+      const sha = await systemGit.headSha(cwd);
+      if (!sha) {
+        throw new HttpError(
+          409,
+          "Cannot mark reviewed: no git HEAD in the target project",
+        );
+      }
       const updated = await markReviewed(project.path, sha);
       return NextResponse.json({
         ok: true,
         lastReviewedSha: updated.lastReviewedSha,
         lastReviewedAt: updated.lastReviewedAt,
       });
-    } catch (err) {
-      console.error("[api/catchup] mark-reviewed failed:", err);
-      return NextResponse.json({ error: message(err) }, { status: 500 });
     }
-  }
 
-  if (body.op === "accept") {
-    if (typeof body.pageId !== "string" || !body.pageId) {
-      return NextResponse.json(
-        { error: "accept requires a pageId" },
-        { status: 400 },
-      );
-    }
-    try {
-      await markPageReviewed(project.path, body.pageId);
+    if (body.op === "accept") {
+      await markPageReviewed(project.path, requirePageId(body.pageId, "accept"));
       return NextResponse.json({ ok: true });
-    } catch (err) {
-      console.error("[api/catchup] accept failed:", err);
-      return NextResponse.json({ error: message(err) }, { status: 500 });
     }
-  }
 
-  if (body.op === "discard") {
-    if (typeof body.pageId !== "string" || !body.pageId) {
-      return NextResponse.json(
-        { error: "discard requires a pageId" },
-        { status: 400 },
-      );
-    }
-    try {
-      const inspection = await inspectDiscard(wikiDir, body.pageId);
-      if (!inspection.found) {
-        return NextResponse.json(
-          { error: "Page not found (already gone?)" },
-          { status: 404 },
-        );
-      }
+    if (body.op === "discard") {
+      const pageId = requirePageId(body.pageId, "discard");
+      const inspection = await inspectDiscard(wikiDir, pageId);
+      if (!inspection.found) throw new HttpError(404, "Page not found (already gone?)");
       // Warn before breaking inbound links — proceed only with explicit force.
       if (inspection.inboundTitles.length > 0 && body.force !== true) {
         return NextResponse.json({
@@ -123,16 +86,10 @@ export async function POST(req: Request) {
           childCount: inspection.childCount,
         });
       }
-      const result = await applyDiscard(wikiDir, body.pageId);
+      const result = await applyDiscard(wikiDir, pageId);
       return NextResponse.json({ ok: true, ...result });
-    } catch (err) {
-      console.error("[api/catchup] discard failed:", err);
-      return NextResponse.json({ error: message(err) }, { status: 500 });
     }
-  }
 
-  return NextResponse.json(
-    { error: 'Expected { op: "mark-reviewed" | "accept" | "discard" }' },
-    { status: 400 },
-  );
+    return jsonError('Expected { op: "mark-reviewed" | "accept" | "discard" }', 400);
+  });
 }

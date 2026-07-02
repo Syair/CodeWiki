@@ -1,5 +1,6 @@
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { startOutline } from "@/lib/wiki/outline-ops";
+import { handle, HttpError, parseJson } from "@/app/api/http";
 import { opResponse } from "../respond";
 
 export const runtime = "nodejs";
@@ -19,14 +20,11 @@ type Body = {
  * populate when the outline agent finishes. 409 if a run is already in flight.
  */
 export async function POST(req: Request) {
-  let body: Body;
-  try {
-    body = (await req.json()) as Body;
-  } catch {
-    return new Response("Invalid JSON body", { status: 400 });
-  }
-  if (!body.agentId) return new Response("Missing agentId", { status: 400 });
+  return handle(async () => {
+    const body = await parseJson<Body>(req);
+    if (!body.agentId) throw new HttpError(400, "Missing agentId");
 
-  const { cwd, wikiDir } = await resolveAppWikiTarget({ cwd: body.cwd });
-  return opResponse(await startOutline({ cwd, wikiDir, agentId: body.agentId }));
+    const { cwd, wikiDir } = await resolveAppWikiTarget({ cwd: body.cwd });
+    return opResponse(await startOutline({ cwd, wikiDir, agentId: body.agentId }));
+  });
 }

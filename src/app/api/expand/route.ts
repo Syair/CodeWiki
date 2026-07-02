@@ -9,9 +9,9 @@
  * onto HTTP.
  */
 
-import { resolveAgent } from "@/lib/agents";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { expandConcept } from "@/lib/wiki/expand-service";
+import { handle, HttpError, parseJson, requireAgent } from "@/app/api/http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,63 +27,53 @@ type Body = {
 };
 
 export async function POST(req: Request) {
-  let body: Body;
-  try {
-    body = (await req.json()) as Body;
-  } catch {
-    return Response.json({ error: "Invalid JSON body" }, { status: 400 });
-  }
+  return handle(async () => {
+    const body = await parseJson<Body>(req);
 
-  const concept = body.concept?.trim();
-  if (!concept) return Response.json({ error: "Missing concept" }, { status: 400 });
+    const concept = body.concept?.trim();
+    if (!concept) throw new HttpError(400, "Missing concept");
 
-  const { cwd, wikiDir } = await resolveAppWikiTarget({ cwd: body.cwd });
+    const { cwd, wikiDir } = await resolveAppWikiTarget({ cwd: body.cwd });
 
-  // Resolve the generation Agent up front (requested, else first available);
-  // expandConcept only uses it on a real generation. Unknown id is not-found;
-  // unavailable / nothing-on-PATH is a conflict (same codes as generate/page).
-  const resolved = resolveAgent(body.agentId || undefined);
-  if (!resolved.ok) {
-    return Response.json(
-      { error: resolved.message },
-      { status: resolved.reason === "unknown" ? 404 : 409 },
-    );
-  }
+    // Resolve the generation Agent up front (requested, else first available);
+    // expandConcept only uses it on a real generation.
+    const agent = requireAgent(body.agentId);
 
-  const outcome = await expandConcept({
-    cwd,
-    wikiDir,
-    concept,
-    parentId: body.parentId ?? null,
-    agent: resolved.agent,
-  });
+    const outcome = await expandConcept({
+      cwd,
+      wikiDir,
+      concept,
+      parentId: body.parentId ?? null,
+      agent,
+    });
 
-  switch (outcome.status) {
-    case "exists":
-      return Response.json({
-        status: "exists",
-        score: outcome.score,
-        page: outcome.page,
-      });
-    case "created":
-      return Response.json({ status: "created", page: outcome.page });
-    case "busy":
-      // Another expand holds the global lock; the caller may retry.
-      return Response.json({ status: "busy" }, { status: 409 });
-    case "rate-limited":
-      return Response.json(
-        { status: "rate-limited", retryAfterMs: outcome.retryAfterMs },
-        {
-          status: 429,
-          headers: {
-            "Retry-After": String(Math.ceil(outcome.retryAfterMs / 1000)),
+    switch (outcome.status) {
+      case "exists":
+        return Response.json({
+          status: "exists",
+          score: outcome.score,
+          page: outcome.page,
+        });
+      case "created":
+        return Response.json({ status: "created", page: outcome.page });
+      case "busy":
+        // Another expand holds the global lock; the caller may retry.
+        return Response.json({ status: "busy" }, { status: 409 });
+      case "rate-limited":
+        return Response.json(
+          { status: "rate-limited", retryAfterMs: outcome.retryAfterMs },
+          {
+            status: 429,
+            headers: {
+              "Retry-After": String(Math.ceil(outcome.retryAfterMs / 1000)),
+            },
           },
-        },
-      );
-    case "generation-failed":
-      return Response.json(
-        { status: "error", phase: outcome.phase, errors: outcome.errors },
-        { status: 500 },
-      );
-  }
+        );
+      case "generation-failed":
+        return Response.json(
+          { status: "error", phase: outcome.phase, errors: outcome.errors },
+          { status: 500 },
+        );
+    }
+  });
 }

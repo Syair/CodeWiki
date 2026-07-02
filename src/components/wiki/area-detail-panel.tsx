@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Loader2, Layers, ArrowRight } from "lucide-react";
+import { readActionResponse } from "@/lib/http/action-result";
 
 /**
  * Round-2 deepening affordance (ADR-0022, COD-40). Shown only on Area overview
@@ -27,13 +28,13 @@ export function AreaDetailPanel({ slug }: { slug: string }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ slug }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data?.error ?? `Request failed (${res.status})`);
+      const result = await readActionResponse<{ created?: CreatedChild[] }>(res);
+      if (!result.ok) {
+        setError(result.error);
         setState("error");
         return;
       }
-      setChildren(data.created ?? []);
+      setChildren(result.data.created ?? []);
       setState("done");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));

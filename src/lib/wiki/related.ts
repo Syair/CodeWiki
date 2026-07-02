@@ -19,7 +19,7 @@ import type { LoadedPage } from "@/lib/wiki/wiki-pages";
 import { crossLinkEdges } from "@/lib/wiki/page-graph";
 import {
   relatedPages,
-  pairKey,
+  linkedPairsFromEdges,
   type RelevanceOpts,
   type RelatedPage,
 } from "@/lib/wiki/relevance";
@@ -45,7 +45,9 @@ export async function relatedPagesForReader(
   const map = await ensureRoutingMap(wikiDir);
 
   const edges = await crossLinkEdges(wikiDir, map, pages);
-  const linkedPairs = new Set(edges.map((e) => pairKey(e.source, e.target)));
+  // Keep already-linked pairs — a cross-linked neighbour that also shares code
+  // is the strongest kind of related (the link bonus ranks it top).
+  const linkedPairs = linkedPairsFromEdges(edges);
 
   const related = relatedPages(map, pageId, { ...opts, linkedPairs });
   if (related.length === 0) return [];

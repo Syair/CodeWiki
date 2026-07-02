@@ -10,8 +10,6 @@
  * ?? process.cwd()`, never the desktop app's current project.
  */
 
-import { access } from "node:fs/promises";
-import { join } from "node:path";
 import { detectAgents, type AgentStatus } from "@/lib/agents";
 import { splitPage } from "@/lib/drift/frontmatter";
 import {
@@ -21,18 +19,18 @@ import {
   type SourceWindowRequest,
 } from "@/lib/source/window";
 import { findRelatedHits, type RelatedHit } from "@/lib/wiki/find-related";
-import { WIKI_DIR } from "@/lib/wiki/layout";
 import { listSlugs, readPage } from "@/lib/wiki/read";
 import type { Frontmatter, PageType } from "@/lib/wiki/schema";
-import type { WikiTarget } from "@/lib/wiki/target";
+import { resolveAgentWikiTarget } from "@/lib/wiki/target";
 import {
-  citingPages,
+  citingPagesFor,
   loadRoutingMap,
   loadOrBuildRoutingMap,
   type RoutingMap,
 } from "@/lib/wiki/routing-map";
 
 export type { RelatedHit };
+export { resolveAgentWikiTarget };
 
 /**
  * A caller-facing error the MCP layer should surface as a tool result with
@@ -45,30 +43,6 @@ export class McpUserError extends Error {
   }
 }
 
-/**
- * The **agent** adapter (COD-44): resolve + validate a {@link WikiTarget} for an
- * MCP call. `cwd = callCwd ?? CODEWIKI_TARGET ?? process.cwd()`. The multi-project
- * registry is intentionally bypassed — it tracks the human's GUI selection, the
- * wrong thing for a headless agent working inside some repo — so `wikiDir` is
- * always the in-repo `<cwd>/.codewiki` (ADR-0020/0023). Unlike the app adapter,
- * this *validates* the wiki exists and throws {@link McpUserError} if not.
- */
-export async function resolveAgentWikiTarget(
-  callCwd?: string,
-): Promise<WikiTarget> {
-  const cwd = callCwd ?? process.env.CODEWIKI_TARGET ?? process.cwd();
-  const wikiDir = join(cwd, WIKI_DIR);
-  try {
-    await access(wikiDir);
-  } catch {
-    throw new McpUserError(
-      `Not a CodeWiki project: no ${WIKI_DIR}/ directory at ${cwd}. ` +
-        `Point CODEWIKI_TARGET at a codebase whose wiki has been generated.`,
-    );
-  }
-  return { cwd, wikiDir };
-}
-
 function availableIds(agents: AgentStatus[]): string {
   const ids = agents.filter((a) => a.available).map((a) => a.id);
   return ids.length ? ids.join(", ") : "none";
@@ -77,9 +51,11 @@ function availableIds(agents: AgentStatus[]): string {
 /**
  * Resolve the generation Agent for `expand`. `CODEWIKI_AGENT` is required (the
  * live endpoint has no GUI session to have picked one) and must name a binary
- * on PATH; otherwise a clear, caller-facing error.
+ * on PATH; otherwise a clear, caller-facing error. Named to not collide with the
+ * neutral `resolveAgent` in `@/lib/agents` (that one returns a result object; this
+ * one is the env-driven, throw-on-missing Live-endpoint variant).
  */
-export function resolveAgent(): AgentStatus {
+export function requireConfiguredAgent(): AgentStatus {
   const want = process.env.CODEWIKI_AGENT;
   const agents = detectAgents();
   if (!want) {
@@ -173,11 +149,10 @@ export async function getSourceOp(
   const { cwd, wikiDir } = await resolveAgentWikiTarget(callCwd);
   const result = await openSourceWindow(req, { cwd });
   if (!result.ok) return result;
-  const map = await loadOrBuildRoutingMap(wikiDir);
   return {
     ok: true,
     window: result.window,
-    citedBy: citingPages(map, result.window.path),
+    citedBy: await citingPagesFor(wikiDir, result.window.path),
   };
 }
 

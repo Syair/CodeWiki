@@ -4,13 +4,8 @@ import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Loader2, SearchX, Wrench } from "lucide-react";
 import type { PageRepairs, RepairCandidate, RefRepair } from "@/lib/drift";
-import type { Reference } from "@/lib/wiki/schema";
-
-function refLabel(ref: Reference): string {
-  if (ref.kind === "symbol") return `${ref.path} # ${ref.symbol}`;
-  if (ref.kind === "lines") return `${ref.path}:${ref.lines[0]}-${ref.lines[1]}`;
-  return ref.path;
-}
+import { readActionResponse } from "@/lib/http/action-result";
+import { refLabel } from "./vocab";
 
 const CONFIDENCE_BADGE: Record<RepairCandidate["confidence"], { label: string; cls: string }> = {
   exact: {
@@ -56,14 +51,14 @@ export function RepairPanel({ slug }: { slug: string }) {
     fetch(`/api/repair/propose?slug=${encodeURIComponent(slug)}`, {
       cache: "no-store",
     })
-      .then(async (r) => {
+      .then((r) => readActionResponse<PageRepairs>(r))
+      .then((result) => {
         if (cancelled) return;
-        if (!r.ok) {
-          setState({ kind: "error", message: await r.text() });
+        if (!result.ok) {
+          setState({ kind: "error", message: result.error });
           return;
         }
-        const data = (await r.json()) as PageRepairs;
-        setState({ kind: "ok", repairs: data.repairs });
+        setState({ kind: "ok", repairs: result.data.repairs });
       })
       .catch((err) => {
         if (!cancelled) setState({ kind: "error", message: String(err) });
@@ -88,8 +83,9 @@ export function RepairPanel({ slug }: { slug: string }) {
           replacement: candidate.ref,
         }),
       });
-      if (!res.ok) {
-        setApplyError(await res.text());
+      const result = await readActionResponse(res);
+      if (!result.ok) {
+        setApplyError(result.error);
         return;
       }
       setApplied((s) => new Set(s).add(repair.refIndex));

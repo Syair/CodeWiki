@@ -1,0 +1,174 @@
+"use client";
+
+import { useState } from "react";
+import { AlertTriangle, Unlink, ChevronDown, RefreshCw } from "lucide-react";
+import type { CitationRef } from "@/components/mdx";
+import type { DriftReport, RefDrift } from "@/lib/drift";
+import type { Reference } from "@/lib/wiki/schema";
+import { Button } from "@/components/ui/button";
+import { STATE_DOT, refLabel } from "./vocab";
+import { RepairPanel } from "./repair-panel";
+
+/**
+ * Freshness banner (CONTEXT.md "Freshness"). Stale keeps every symbol
+ * resolvable, so the action is [Regenerate]; Broken means regeneration would
+ * have nothing to anchor on, so the action is [Investigate] — an expandable
+ * per-reference list where each row opens the cited source, plus the repair
+ * panel proposing new anchors for the references that no longer resolve.
+ */
+export function DriftBanner({
+  slug,
+  drift,
+  generatedAtSha,
+  onRegenerate,
+  onOpenRef,
+}: {
+  slug: string;
+  drift: DriftReport;
+  generatedAtSha: string;
+  onRegenerate: () => void;
+  onOpenRef: (ref: CitationRef) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const broken = drift.refs.filter((r) => r.status === "broken");
+  const stale = drift.refs.filter((r) => r.status === "stale");
+  const unknown = drift.refs.filter((r) => r.status === "unknown");
+  const fresh = drift.refs.filter((r) => r.status === "fresh");
+  const isBroken = drift.state === "broken";
+
+  const tone = isBroken
+    ? "border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-100"
+    : "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100";
+
+  const summary = isBroken
+    ? `${broken.length} cited reference${broken.length === 1 ? "" : "s"} no longer resolve${broken.length === 1 ? "s" : ""}${
+        stale.length > 0 ? ` (and ${stale.length} more changed)` : ""
+      }.`
+    : `${stale.length} cited reference${stale.length === 1 ? "" : "s"} changed since `;
+
+  return (
+    <div className={`mb-6 rounded-lg border px-4 py-3 text-sm ${tone}`}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-current/10">
+          {isBroken ? (
+            <Unlink className="size-4" />
+          ) : (
+            <AlertTriangle className="size-4" />
+          )}
+        </span>
+        <p className="min-w-0 flex-1">
+          {summary}
+          {!isBroken && <span className="font-mono">{generatedAtSha}</span>}
+          {!isBroken && "."}
+        </p>
+        {!isBroken && (
+          <Button variant="outline" size="sm" onClick={onRegenerate}>
+            <RefreshCw className="size-3" />
+            Regenerate
+          </Button>
+        )}
+        <Button
+          variant={isBroken ? "outline" : "ghost"}
+          size="sm"
+          onClick={() => setExpanded((v) => !v)}
+        >
+          {isBroken ? "Investigate" : "Details"}
+          <ChevronDown
+            className={`size-3 transition-transform ${expanded ? "rotate-180" : ""}`}
+          />
+        </Button>
+      </div>
+      {expanded && (
+        <div className="mt-3 space-y-4 border-t border-current/15 pt-3">
+          {broken.length > 0 && (
+            <RefGroup
+              label="Broken"
+              hint="the cited code no longer resolves — click to see where it last lived"
+              dotClass={STATE_DOT.broken}
+              refs={broken}
+              onOpenRef={onOpenRef}
+            />
+          )}
+          {stale.length > 0 && (
+            <RefGroup
+              label="Changed"
+              hint="still resolves, but the code moved or changed since generation"
+              dotClass={STATE_DOT.stale}
+              refs={stale}
+              onOpenRef={onOpenRef}
+            />
+          )}
+          {unknown.length > 0 && (
+            <RefGroup
+              label="Unknown"
+              hint="couldn't be checked against the current tree"
+              dotClass={STATE_DOT.unknown}
+              refs={unknown}
+              onOpenRef={onOpenRef}
+            />
+          )}
+          {fresh.length > 0 && (
+            <p className="text-[11px] opacity-70">
+              {fresh.length} other reference{fresh.length === 1 ? "" : "s"} still
+              resolve{fresh.length === 1 ? "s" : ""} cleanly.
+            </p>
+          )}
+          {isBroken && <RepairPanel slug={slug} />}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * One status bucket inside the expanded drift banner. The header carries the
+ * count and a plain-English meaning so the rows below don't have to repeat it;
+ * each row opens the cited source.
+ */
+function RefGroup({
+  label,
+  hint,
+  dotClass,
+  refs,
+  onOpenRef,
+}: {
+  label: string;
+  hint: string;
+  dotClass: string;
+  refs: RefDrift[];
+  onOpenRef: (ref: CitationRef) => void;
+}) {
+  return (
+    <div>
+      <p className="flex flex-wrap items-baseline gap-x-1.5 text-[11px] font-semibold uppercase tracking-wider">
+        <span className={`size-1.5 self-center rounded-full ${dotClass}`} />
+        {label}
+        <span className="opacity-60">· {refs.length}</span>
+        <span className="font-normal normal-case tracking-normal opacity-70">
+          — {hint}
+        </span>
+      </p>
+      <ul className="mt-1.5 space-y-1 pl-3">
+        {refs.map((r, i) => (
+          <li key={i}>
+            <button
+              onClick={() => onOpenRef(refToCitation(r.ref))}
+              className="block max-w-full truncate text-left font-mono text-xs hover:underline"
+              title={`Open source · ${refLabel(r.ref)}`}
+            >
+              {refLabel(r.ref)}
+            </button>
+            <p className="text-[11px] opacity-75">{r.reason}</p>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** A drift **Reference** as the citation-modal's open target. */
+function refToCitation(ref: Reference): CitationRef {
+  if (ref.kind === "symbol") return { path: ref.path, symbol: ref.symbol };
+  if (ref.kind === "lines") return { path: ref.path, lines: ref.lines };
+  return { path: ref.path };
+}

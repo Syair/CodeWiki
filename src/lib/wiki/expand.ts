@@ -7,38 +7,21 @@
  * primary guard against agent-driven sprawl.
  *
  * v1 matching is keyword/fuzzy over page titles in the routing map — no
- * embeddings (CodeWiki ships no LLM SDK). Semantic ranking is a noted later
- * refinement. The matcher is pure so it is unit-testable against a fixture map.
+ * embeddings (CodeWiki ships no LLM SDK). The title-token matcher itself lives
+ * in `title-match.ts`, shared with query retrieval (`findRelated`); this module
+ * is the *dedup* half — a single best match above a strict threshold. The
+ * matcher is pure so it is unit-testable against a fixture map.
  */
 
-import type { RoutingMap, RoutingMapEntry } from "@/lib/wiki/routing-map";
+import type { RoutingMap } from "@/lib/wiki/routing-map";
+import {
+  overlapCoefficient,
+  tokenize,
+  type TitleScore,
+} from "@/lib/wiki/title-match";
 
-// Tokens too generic to carry meaning for a title match — dropping them stops
-// "...flow" / "...module" suffixes from inflating the overlap score.
-const STOPWORDS = new Set([
-  "the", "a", "an", "of", "to", "and", "or", "for", "in", "on", "is", "how",
-  "what", "with", "by", "page", "flow", "module", "overview", "via",
-]);
-
-/** Lowercase, split on non-alphanumerics, drop stopwords and 1–2 char noise. */
-export function tokenize(s: string): Set<string> {
-  return new Set(
-    s
-      .toLowerCase()
-      .split(/[^a-z0-9]+/)
-      .filter((t) => t.length > 2 && !STOPWORDS.has(t)),
-  );
-}
-
-/** Overlap coefficient: |A ∩ B| / min(|A|, |B|). Favors "concept ⊆ title". */
-function overlapCoefficient(a: Set<string>, b: Set<string>): number {
-  if (a.size === 0 || b.size === 0) return 0;
-  let inter = 0;
-  for (const t of a) if (b.has(t)) inter++;
-  return inter / Math.min(a.size, b.size);
-}
-
-export type Coverage = { entry: RoutingMapEntry; score: number };
+/** @deprecated prefer {@link TitleScore} — kept as the coverage-flavoured name. */
+export type Coverage = TitleScore;
 
 /**
  * Best existing page covering `concept`, or null if nothing clears `threshold`.
@@ -57,25 +40,4 @@ export function findCoverage(
     if (score > (best?.score ?? 0)) best = { entry, score };
   }
   return best && best.score >= threshold ? best : null;
-}
-
-/**
- * Top-N existing pages related to `query`, for Button A "find related"
- * (ADR-0014) — read-only retrieval over the routing map. Looser than
- * `findCoverage`'s dedup: a lower default threshold and a ranked list rather
- * than a single best match. Ties break by slug so results are deterministic.
- */
-export function findRelated(
-  map: RoutingMap,
-  query: string,
-  opts: { limit?: number; minScore?: number } = {},
-): Coverage[] {
-  const limit = opts.limit ?? 5;
-  const minScore = opts.minScore ?? 0.2;
-  const q = tokenize(query);
-  return map.pages
-    .map((entry) => ({ entry, score: overlapCoefficient(q, tokenize(entry.title)) }))
-    .filter((c) => c.score >= minScore)
-    .sort((a, b) => b.score - a.score || a.entry.slug.localeCompare(b.entry.slug))
-    .slice(0, limit);
 }
