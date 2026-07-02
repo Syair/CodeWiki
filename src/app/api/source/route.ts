@@ -1,50 +1,31 @@
+/**
+ * GET /api/source — the HTTP adapter over the Source window seam
+ * (`@/lib/source/window`). The window itself (containment, allowlist, caps,
+ * symbol anchoring) lives behind that seam; this route owns only what is
+ * HTTP-and-reader-specific: query decoding, the status map, Shiki per-line
+ * HTML, and the reverse-index `citedBy` composition.
+ */
+
 import { NextResponse } from "next/server";
-import { readFile } from "node:fs/promises";
-import { isAbsolute, normalize, resolve, sep } from "node:path";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { loadOrBuildRoutingMap } from "@/lib/wiki/routing-map";
-import { locateSymbolLine } from "@/lib/drift/treesitter";
+import {
+  openSourceWindow,
+  parseLineRange,
+  type SourceWindowErrorCode,
+} from "@/lib/source/window";
+import type { SourceWireResponse } from "@/lib/source/wire";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const MAX_LINES = 600;
-const MAX_BYTES = 200_000;
-const SYMBOL_WINDOW = 60;
-const ALLOWED_EXT = new Set([
-  ".ts",
-  ".tsx",
-  ".js",
-  ".jsx",
-  ".mjs",
-  ".cjs",
-  ".py",
-  ".rs",
-  ".go",
-  ".java",
-  ".kt",
-  ".rb",
-  ".php",
-  ".cs",
-  ".swift",
-  ".md",
-  ".mdx",
-  ".json",
-  ".yaml",
-  ".yml",
-  ".toml",
-  ".prisma",
-  ".sql",
-  ".css",
-  ".scss",
-  ".html",
-  ".sh",
-]);
-
-function extOf(p: string): string {
-  const dot = p.lastIndexOf(".");
-  return dot === -1 ? "" : p.slice(dot).toLowerCase();
-}
+const HTTP_STATUS: Record<SourceWindowErrorCode, number> = {
+  "not-found": 404,
+  "is-directory": 400,
+  "not-readable": 403,
+  "extension-not-allowed": 400,
+  "escapes-root": 400,
+};
 
 /** Shiki language id per extension; null falls back to unhighlighted text. */
 const SHIKI_LANG: Record<string, string> = {
@@ -135,15 +116,14 @@ async function highlightLines(
  * already on.
  */
 async function citedBy(
-  relPath: string,
+  posixPath: string,
   wikiDir: string,
   excludeSlug: string | null,
 ): Promise<{ slug: string; title: string }[]> {
-  const wanted = relPath.replace(/\\/g, "/");
   const map = await loadOrBuildRoutingMap(wikiDir);
   const byId = new Map(map.pages.map((p) => [p.id, p]));
   const out: { slug: string; title: string }[] = [];
-  for (const id of map.byFile[wanted] ?? []) {
+  for (const id of map.byFile[posixPath] ?? []) {
     const page = byId.get(id);
     if (!page || page.slug === excludeSlug) continue;
     out.push({ slug: page.slug, title: page.title });
@@ -154,96 +134,34 @@ async function citedBy(
 export async function GET(req: Request) {
   const url = new URL(req.url);
   const path = url.searchParams.get("path");
-  const symbol = url.searchParams.get("symbol") ?? undefined;
-  const linesParam = url.searchParams.get("lines") ?? undefined;
-  const fromSlug = url.searchParams.get("from");
-
   if (!path) return new Response("Missing path", { status: 400 });
-  if (isAbsolute(path) || path.includes("\0")) {
-    return new Response("Path must be project-relative", { status: 400 });
-  }
-  if (symbol && symbol.length > 256) {
-    return new Response("Symbol too long", { status: 400 });
-  }
-  if (!ALLOWED_EXT.has(extOf(path))) {
-    return new Response(`Extension not allowed: ${extOf(path)}`, {
-      status: 400,
-    });
-  }
 
   const { cwd, wikiDir } = await resolveAppWikiTarget();
-  const abs = resolve(cwd, normalize(path));
-  // Containment check — resolved path must be inside cwd.
-  if (abs !== cwd && !abs.startsWith(cwd + sep)) {
-    return new Response("Path escapes the project root", { status: 400 });
-  }
 
-  let raw: string;
+  let result;
   try {
-    raw = await readFile(abs, "utf8");
+    result = await openSourceWindow(
+      {
+        path,
+        symbol: url.searchParams.get("symbol") ?? undefined,
+        lines: parseLineRange(url.searchParams.get("lines")),
+      },
+      { cwd },
+    );
   } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
-    if (code === "ENOENT" || code === "ENOTDIR") {
-      return new Response("File not found", { status: 404 });
-    }
-    if (code === "EISDIR") {
-      return new Response("Path is a directory", { status: 400 });
-    }
-    if (code === "EACCES" || code === "EPERM") {
-      return new Response("File is not readable", { status: 403 });
-    }
-    console.error(`[api/source] Failed to read ${abs}:`, err);
+    console.error(`[api/source] Failed to read ${path}:`, err);
     return new Response("Failed to read file", { status: 500 });
   }
-
-  const truncatedByBytes = raw.length > MAX_BYTES;
-  const trimmedRaw = truncatedByBytes ? raw.slice(0, MAX_BYTES) : raw;
-  const allLines = trimmedRaw.split("\n");
-
-  // Explicit line range wins if provided as "N-M".
-  let startLine = 1;
-  let endLine = allLines.length;
-  let symbolLine: number | null = null;
-
-  if (linesParam) {
-    const m = /^(\d+)-(\d+)$/.exec(linesParam);
-    if (m) {
-      startLine = Math.max(1, parseInt(m[1], 10));
-      endLine = Math.min(allLines.length, parseInt(m[2], 10));
-    }
-  } else if (symbol) {
-    symbolLine = await locateSymbolLine(raw, path, symbol);
-    if (symbolLine !== null) {
-      const half = Math.floor(SYMBOL_WINDOW / 2);
-      startLine = Math.max(1, symbolLine - 5);
-      endLine = Math.min(allLines.length, symbolLine + half);
-    }
+  if (!result.ok) {
+    return new Response(result.message, { status: HTTP_STATUS[result.code] });
   }
 
-  // Final hard cap on returned lines.
-  if (endLine - startLine + 1 > MAX_LINES) {
-    endLine = startLine + MAX_LINES - 1;
-  }
-
-  const body = allLines.slice(startLine - 1, endLine).join("\n");
-  const truncated =
-    truncatedByBytes || endLine < allLines.length || startLine > 1;
-
+  const w = result.window;
   const [linesHtml, citers] = await Promise.all([
-    highlightLines(body, extOf(path)),
-    citedBy(path, wikiDir, fromSlug),
+    highlightLines(w.body, w.ext),
+    citedBy(w.path, wikiDir, url.searchParams.get("from")),
   ]);
 
-  return NextResponse.json({
-    path,
-    symbol: symbol ?? null,
-    symbolLine,
-    startLine,
-    endLine,
-    totalLines: allLines.length,
-    truncated,
-    body,
-    linesHtml,
-    citedBy: citers,
-  });
+  const body: SourceWireResponse = { ...w, linesHtml, citedBy: citers };
+  return NextResponse.json(body);
 }

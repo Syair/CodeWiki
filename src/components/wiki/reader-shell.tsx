@@ -33,21 +33,7 @@ import { AreaDetailPanel } from "./area-detail-panel";
 import { RepairPanel } from "./repair-panel";
 import { SelectionToolbar } from "./selection-toolbar";
 import { SCROLL_HEADING_EVENT } from "./command-palette";
-
-type SourceResponse = {
-  path: string;
-  symbol: string | null;
-  symbolLine: number | null;
-  startLine: number;
-  endLine: number;
-  totalLines: number;
-  truncated: boolean;
-  body: string;
-  /** Per-line Shiki HTML, or null when the language isn't highlightable. */
-  linesHtml: string[] | null;
-  /** Reverse index: other pages citing this file. */
-  citedBy: { slug: string; title: string }[];
-};
+import type { SourceWireResponse } from "@/lib/source/wire";
 
 type Props = {
   slug: string;
@@ -674,7 +660,7 @@ function CitationModal({
   const router = useRouter();
   const [state, setState] = useState<
     | { kind: "loading" }
-    | { kind: "ok"; data: SourceResponse }
+    | { kind: "ok"; data: SourceWireResponse }
     | { kind: "error"; message: string }
   >({ kind: "loading" });
 
@@ -696,7 +682,7 @@ function CitationModal({
           setState({ kind: "error", message: await r.text() });
           return;
         }
-        setState({ kind: "ok", data: (await r.json()) as SourceResponse });
+        setState({ kind: "ok", data: (await r.json()) as SourceWireResponse });
       })
       .catch((err) => {
         if (!cancelled) setState({ kind: "error", message: String(err) });
@@ -801,7 +787,7 @@ function CitationModal({
   );
 }
 
-function SourceView({ data }: { data: SourceResponse }) {
+function SourceView({ data }: { data: SourceWireResponse }) {
   const lines = data.body.split("\n");
   // Shiki output is per-line HTML built server-side from token colors only
   // (see /api/source) — safe to inject, falls back to plain text.

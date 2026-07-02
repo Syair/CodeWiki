@@ -66,6 +66,10 @@ Page → code. A page's `references:` list lets the reader open any cited symbol
 **Reverse index**:
 Code → pages-that-document-it. Computed by inverting all pages' `references:` lists; materialized into the **Routing map** at two granularities — `byFile` (file path → pages) and `bySymbol` (`path#symbol` → pages). Lets a reader land on a code file *or symbol* and discover the wiki pages that cover it.
 
+**Source window**:
+The bounded slice of *current* source that a **Reference** opens onto — symbol-anchored when the Reference names a symbol (a fixed window around the line where the symbol resolves), explicit when it carries a line range, whole-file otherwise; always subject to hard byte/line caps with truncation that is never silent. Resolved at view time against the **WikiTarget**'s source root. Served to the human reader through the citation modal, and (planned) to an external **Agent** through the **Live endpoint**.
+_Avoid_: Snippet, excerpt, preview
+
 **Citation unit**:
 The atom two pages can *share* for **Source overlap**: a symbol **Reference** contributes `path#symbol`, a whole-file Reference contributes `path`, a line-range Reference contributes `path#Lstart-end`. Overlap is the weighted intersection of two pages' citation units. Matching is **hierarchical**: identical symbols match; a whole-`file` citation *subsumes* every symbol unit of that file (the overview→detail relationship); line ranges are their own units. See ADR-0019.
 _Avoid_: Token, granule

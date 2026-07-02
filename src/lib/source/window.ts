@@ -1,0 +1,247 @@
+/**
+ * The Source window seam (CONTEXT.md): the bounded slice of *current* source a
+ * Reference opens onto. Transport-neutral — raw line text + 1-based
+ * coordinates, no HTML; Shiki and the reverse-index `citedBy` are adapter
+ * compositions (`/api/source` today, the Live endpoint's `get_source` later).
+ *
+ * The safety invariants live behind this seam and no adapter can skip them:
+ * containment inside `cwd` (checked before any filesystem access), the source
+ * extension allowlist (checked before read), and the byte-then-line caps.
+ * Failures are the five domain codes below — adapters map them onto their
+ * transport (HTTP status, MCP isError). Any other errno throws: not a domain
+ * outcome, the adapter's generic 500 path.
+ *
+ * Windowing precedence: an explicit `lines` range wins and the symbol is not
+ * resolved at all; else a named symbol anchors a fixed window (5 lines above
+ * the resolved line, SYMBOL_WINDOW/2 below); else — including when the symbol
+ * doesn't resolve — the whole (capped) file. Truncation is never silent:
+ * `truncated` covers any cut, `byteCapped` distinguishes "the file's tail is
+ * unreachable" from "windowed, pageable via lines=N-M".
+ *
+ * The request is deliberately flat and structural: every `Reference` from
+ * `@/lib/wiki/schema` is assignable as-is (its extra `kind`/hash props ride
+ * along harmlessly), and wire adapters assemble {path, symbol, lines} from
+ * their params without fabricating a discriminant.
+ *
+ * Static imports are Node built-ins plus `@/lib/drift/treesitter` (itself
+ * Next- and React-free, wasm lazily loaded inside), per the expand-service
+ * discipline, so the Live endpoint's bundle can consume this module.
+ */
+
+import { readFile } from "node:fs/promises";
+import { isAbsolute, normalize, resolve, sep } from "node:path";
+import { locateSymbolLine } from "@/lib/drift/treesitter";
+
+/** Byte cap applied to the raw text before line-splitting. Not configurable. */
+export const MAX_BYTES = 200_000;
+/** Hard cap on returned lines, applied after windowing. Not configurable. */
+export const MAX_LINES = 600;
+/** Total extent of a symbol-anchored window: 5 above, ⌊60/2⌋ = 30 below. */
+export const SYMBOL_WINDOW = 60;
+/** Symbols longer than this are declined (degrade to whole-file), not errors. */
+export const MAX_SYMBOL_LENGTH = 256;
+
+/** Extensions a Source window may open. Informational export — not config. */
+export const ALLOWED_SOURCE_EXTENSIONS: ReadonlySet<string> = new Set([
+  ".ts",
+  ".tsx",
+  ".js",
+  ".jsx",
+  ".mjs",
+  ".cjs",
+  ".py",
+  ".rs",
+  ".go",
+  ".java",
+  ".kt",
+  ".rb",
+  ".php",
+  ".cs",
+  ".swift",
+  ".md",
+  ".mdx",
+  ".json",
+  ".yaml",
+  ".yml",
+  ".toml",
+  ".prisma",
+  ".sql",
+  ".css",
+  ".scss",
+  ".html",
+  ".sh",
+]);
+
+/**
+ * A request to open a Source window. Flat so a `Reference` is assignable
+ * directly; wire adapters build the same shape from query/tool params.
+ */
+export type SourceWindowRequest = {
+  /** Project-relative path (native or POSIX separators). */
+  path: string;
+  /** Symbol to anchor on. Ignored when `lines` is present. */
+  symbol?: string;
+  /** Explicit 1-based inclusive range — wins over `symbol`. Clamped, never an error. */
+  lines?: readonly [number, number];
+};
+
+export type SourceWindowOptions = {
+  /**
+   * The WikiTarget's source root — the containment boundary. Required: the
+   * module never guesses the root it is guarding.
+   */
+  cwd: string;
+  /**
+   * Test seam for windowing math. Defaults to tree-sitter's locateSymbolLine
+   * (regex fallback inside). Receives the *uncapped* raw text.
+   */
+  locateSymbol?: (
+    body: string,
+    path: string,
+    symbol: string,
+  ) => Promise<number | null>;
+};
+
+/** Transport-neutral result: raw line text + coordinates. No HTML — ever. */
+export type SourceWindow = {
+  /** Request path normalized to POSIX separators — a valid routing-map byFile key. */
+  path: string;
+  /** Lowercased extension including the dot (".tsx") — adapters key highlighting off this. */
+  ext: string;
+  symbol: string | null;
+  /** 1-based line the symbol resolved to; null with `lines`, whole-file, or a miss. */
+  symbolLine: number | null;
+  /** 1-based inclusive window bounds within the (byte-capped) file. */
+  startLine: number;
+  endLine: number;
+  /** Line count of the byte-capped text — an undercount iff `byteCapped`. */
+  totalLines: number;
+  /** Raw text of lines startLine..endLine, "\n"-joined. */
+  body: string;
+  /** True whenever the caller is not seeing the whole current file. Never silent. */
+  truncated: boolean;
+  /** True specifically when the byte cap dropped the file's tail — unlike a
+   *  windowed view, the cut content is not reachable via lines=N-M. */
+  byteCapped: boolean;
+};
+
+export type SourceWindowErrorCode =
+  | "not-found" // ENOENT / ENOTDIR
+  | "is-directory" // EISDIR
+  | "not-readable" // EACCES / EPERM
+  | "extension-not-allowed"
+  | "escapes-root"; // absolute path, NUL byte, or resolves outside cwd
+
+export type OpenSourceWindowResult =
+  | { ok: true; window: SourceWindow }
+  | { ok: false; code: SourceWindowErrorCode; message: string };
+
+/**
+ * The "N-M" range grammar shared by wire adapters (HTTP `?lines=`, MCP args).
+ * Anything malformed is `undefined` — degrading to whole-file, exactly the
+ * HTTP route's historical behavior.
+ */
+export function parseLineRange(
+  s: string | null | undefined,
+): [number, number] | undefined {
+  if (!s) return undefined;
+  const m = /^(\d+)-(\d+)$/.exec(s);
+  return m ? [parseInt(m[1], 10), parseInt(m[2], 10)] : undefined;
+}
+
+function extOf(p: string): string {
+  const dot = p.lastIndexOf(".");
+  return dot === -1 ? "" : p.slice(dot).toLowerCase();
+}
+
+function fail(
+  code: SourceWindowErrorCode,
+  message: string,
+): OpenSourceWindowResult {
+  return { ok: false, code, message };
+}
+
+/** Open a Source window. The single entry point; everything else is types. */
+export async function openSourceWindow(
+  req: SourceWindowRequest,
+  opts: SourceWindowOptions,
+): Promise<OpenSourceWindowResult> {
+  const { cwd } = opts;
+  const locate = opts.locateSymbol ?? locateSymbolLine;
+
+  // Containment, part 1 — before any path resolution or I/O.
+  if (isAbsolute(req.path) || req.path.includes("\0")) {
+    return fail("escapes-root", "Path must be project-relative");
+  }
+  const ext = extOf(req.path);
+  if (!ALLOWED_SOURCE_EXTENSIONS.has(ext)) {
+    return fail("extension-not-allowed", `Extension not allowed: ${ext}`);
+  }
+  // Containment, part 2 — the resolved path must stay inside cwd.
+  const abs = resolve(cwd, normalize(req.path));
+  if (abs !== cwd && !abs.startsWith(cwd + sep)) {
+    return fail("escapes-root", "Path escapes the project root");
+  }
+
+  let raw: string;
+  try {
+    raw = await readFile(abs, "utf8");
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") {
+      return fail("not-found", "File not found");
+    }
+    if (code === "EISDIR") {
+      return fail("is-directory", "Path is a directory");
+    }
+    if (code === "EACCES" || code === "EPERM") {
+      return fail("not-readable", "File is not readable");
+    }
+    throw err;
+  }
+
+  const byteCapped = raw.length > MAX_BYTES;
+  const capped = byteCapped ? raw.slice(0, MAX_BYTES) : raw;
+  const allLines = capped.split("\n");
+  const totalLines = allLines.length;
+
+  let startLine = 1;
+  let endLine = totalLines;
+  let symbolLine: number | null = null;
+
+  if (req.lines) {
+    startLine = Math.max(1, req.lines[0]);
+    endLine = Math.min(totalLines, req.lines[1]);
+  } else if (req.symbol && req.symbol.length <= MAX_SYMBOL_LENGTH) {
+    // Symbol location runs over the full raw text; the window is then clamped
+    // to the byte-capped line array. A miss is degradation, not an error.
+    symbolLine = await locate(raw, req.path, req.symbol);
+    if (symbolLine !== null) {
+      startLine = Math.max(1, symbolLine - 5);
+      endLine = Math.min(totalLines, symbolLine + Math.floor(SYMBOL_WINDOW / 2));
+    }
+  }
+
+  if (endLine - startLine + 1 > MAX_LINES) {
+    endLine = startLine + MAX_LINES - 1;
+  }
+
+  const body = allLines.slice(startLine - 1, endLine).join("\n");
+  const truncated = byteCapped || endLine < totalLines || startLine > 1;
+
+  return {
+    ok: true,
+    window: {
+      path: req.path.replace(/\\/g, "/"),
+      ext,
+      symbol: req.symbol ?? null,
+      symbolLine,
+      startLine,
+      endLine,
+      totalLines,
+      body,
+      truncated,
+      byteCapped,
+    },
+  };
+}

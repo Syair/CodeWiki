@@ -1,0 +1,16 @@
+/**
+ * The /api/source HTTP contract — the Source window plus the two enrichments
+ * the HTTP adapter composes on top (Shiki highlighting and the reverse-index
+ * `citedBy` lookup). Types only, zero runtime imports: the route builds this
+ * shape, the reader's CitationModal consumes it type-only, and neither side
+ * can drift from the other.
+ */
+
+import type { SourceWindow } from "./window";
+
+export type SourceWireResponse = SourceWindow & {
+  /** Per-line Shiki HTML, or null when the language isn't highlightable. */
+  linesHtml: string[] | null;
+  /** Reverse index: other pages citing this file. */
+  citedBy: { slug: string; title: string }[];
+};
