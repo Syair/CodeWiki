@@ -22,6 +22,7 @@ import {
 import type { LoadedCatchup } from "@/lib/catchup/load";
 import type { AffectedPage } from "@/lib/catchup/compute";
 import type { ReviewQueueItem } from "@/lib/catchup/review-queue";
+import { readActionResponse } from "@/lib/http/action-result";
 import { PAGE_TYPE_LABEL, STATE_BADGE, STATE_DOT } from "./vocab";
 
 /**
@@ -51,9 +52,9 @@ export function CatchupView({ report }: { report: LoadedCatchup }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ op: "mark-reviewed" }),
       });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        setMarkError(body.error ?? "Failed to mark caught up");
+      const result = await readActionResponse(res);
+      if (!result.ok) {
+        setMarkError(result.error);
         return;
       }
       startTransition(() => router.refresh());
@@ -453,24 +454,21 @@ function QueueCard({
   // gate both on a present id and fall back to "open" only).
   const trackable = Boolean(item.id);
 
-  const post = async (body: Record<string, unknown>) => {
-    const res = await fetch("/api/catchup", {
+  const post = (body: Record<string, unknown>) =>
+    fetch("/api/catchup", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    return res;
-  };
 
   const accept = async () => {
     if (busy || !item.id) return;
     setBusy("accept");
     setError(null);
     try {
-      const res = await post({ op: "accept", pageId: item.id });
-      if (!res.ok) {
-        const b = (await res.json().catch(() => ({}))) as { error?: string };
-        setError(b.error ?? "Failed to accept");
+      const result = await readActionResponse(await post({ op: "accept", pageId: item.id }));
+      if (!result.ok) {
+        setError(result.error);
         return;
       }
       onChanged();
@@ -486,22 +484,22 @@ function QueueCard({
     setBusy("discard");
     setError(null);
     try {
-      const res = await post({ op: "discard", pageId: item.id, force });
-      const b = (await res.json().catch(() => ({}))) as {
-        error?: string;
+      const result = await readActionResponse<{
         needsConfirm?: boolean;
         inboundTitles?: string[];
         childCount?: number;
-      };
-      if (b.needsConfirm) {
+      }>(await post({ op: "discard", pageId: item.id, force }));
+      // A 200 with needsConfirm is the warn-before-breaking-links path (not an
+      // HTTP error) — surface the confirmation instead of completing.
+      if (result.ok && result.data?.needsConfirm) {
         setConfirm({
-          inboundTitles: b.inboundTitles ?? [],
-          childCount: b.childCount ?? 0,
+          inboundTitles: result.data.inboundTitles ?? [],
+          childCount: result.data.childCount ?? 0,
         });
         return;
       }
-      if (!res.ok) {
-        setError(b.error ?? "Failed to discard");
+      if (!result.ok) {
+        setError(result.error);
         return;
       }
       onChanged();

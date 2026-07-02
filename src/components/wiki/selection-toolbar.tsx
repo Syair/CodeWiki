@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Search, Sparkles, Loader2, ArrowRight, AlertCircle } from "lucide-react";
 import { runGeneration } from "@/lib/wiki/gen-events";
 import type { RelatedHit } from "@/lib/wiki/find-related";
+import { readActionResponse } from "@/lib/http/action-result";
 import { fetchAgents } from "./use-agents";
 
 /**
@@ -108,8 +109,12 @@ export function SelectionToolbar({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ query: sel.text }),
       });
-      const data = res.ok ? ((await res.json()) as { related: Related[] }) : { related: [] };
-      setMode({ kind: "related", loading: false, results: data.related });
+      const result = await readActionResponse<{ related: Related[] }>(res);
+      setMode({
+        kind: "related",
+        loading: false,
+        results: result.ok ? (result.data.related ?? []) : [],
+      });
     } catch {
       setMode({ kind: "related", loading: false, results: [] });
     }

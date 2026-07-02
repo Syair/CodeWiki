@@ -10,6 +10,7 @@ import { z } from "zod";
 import { ReferenceSchema } from "@/lib/wiki/schema";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { applyRepair } from "@/lib/drift";
+import { jsonError } from "@/app/api/http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,7 +27,7 @@ export async function POST(req: Request) {
   try {
     body = BodySchema.parse(await req.json());
   } catch {
-    return new Response("Invalid request body", { status: 400 });
+    return jsonError("Invalid request body", 400);
   }
 
   const { wikiDir } = await resolveAppWikiTarget();
@@ -43,9 +44,9 @@ export async function POST(req: Request) {
     // Disk full, permissions, .codewiki/ vanished mid-write — surface a
     // clean error instead of an unhandled 500.
     console.error(`[api/repair/apply] Failed for "${body.slug}":`, err);
-    return new Response(
+    return jsonError(
       `Failed to write the repaired page: ${err instanceof Error ? err.message : String(err)}`,
-      { status: 500 },
+      500,
     );
   }
 
@@ -53,10 +54,10 @@ export async function POST(req: Request) {
     case "ok":
       return NextResponse.json({ ok: true });
     case "not-found":
-      return new Response(result.message, { status: 404 });
+      return jsonError(result.message, 404);
     case "mismatch":
-      return new Response(result.message, { status: 409 });
+      return jsonError(result.message, 409);
     case "invalid":
-      return new Response(result.message, { status: 400 });
+      return jsonError(result.message, 400);
   }
 }

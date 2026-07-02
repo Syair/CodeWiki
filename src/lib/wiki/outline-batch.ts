@@ -10,7 +10,11 @@
  * pages and SIGTERMs in-flight agent children via generatePage's signal.
  */
 
-import { generatePage } from "@/lib/wiki/generate-page";
+import {
+  generatePage,
+  type GenerateOptions,
+  type GenerateResult,
+} from "@/lib/wiki/generate-page";
 import {
   appendBatchStdout,
   getAbortController,
@@ -24,6 +28,10 @@ import type { Agent } from "@/lib/agents";
 
 export const BATCH_CONCURRENCY = 3;
 
+/** The generation call, injectable so the runner's concurrency + partial-failure
+ *  logic is unit-testable without a real Agent, filesystem, or MDX runtime. */
+export type GenerateFn = (opts: GenerateOptions) => Promise<GenerateResult>;
+
 type RunOnePageOptions = {
   projectPath: string;
   page: BatchPageState;
@@ -31,17 +39,18 @@ type RunOnePageOptions = {
   cwd: string;
   wikiDir: string;
   abortSignal: AbortSignal;
+  generate: GenerateFn;
 };
 
 async function runOnePage(opts: RunOnePageOptions): Promise<void> {
-  const { projectPath, page, agent, cwd, wikiDir, abortSignal } = opts;
+  const { projectPath, page, agent, cwd, wikiDir, abortSignal, generate } = opts;
   patchBatchPage(projectPath, page.id, {
     status: "running",
     startedAt: new Date().toISOString(),
   });
 
   try {
-    const result = await generatePage({
+    const result = await generate({
       agent,
       topic: page.topic,
       type: page.type,
@@ -123,6 +132,8 @@ export type StartBatchOptions = {
   agent: Agent;
   cwd: string;
   wikiDir: string;
+  /** Generation call; defaults to the real `generatePage`. Injected in tests. */
+  generate?: GenerateFn;
 };
 
 /**
@@ -133,7 +144,7 @@ export type StartBatchOptions = {
 export async function runBatch(
   opts: StartBatchOptions,
 ): Promise<void> {
-  const { projectPath, agent, cwd, wikiDir } = opts;
+  const { projectPath, agent, cwd, wikiDir, generate = generatePage } = opts;
   const controller = getAbortController(projectPath);
   if (!controller) throw new Error("No abort controller for batch run");
   const signal = controller.signal;
@@ -159,6 +170,7 @@ export async function runBatch(
       cwd,
       wikiDir,
       abortSignal: signal,
+      generate,
     }).finally(() => {
       inFlight.delete(p);
     });
@@ -216,8 +228,9 @@ export async function retryOnePage(opts: {
   agent: Agent;
   cwd: string;
   wikiDir: string;
+  generate?: GenerateFn;
 }): Promise<void> {
-  const { projectPath, pageId, agent, cwd, wikiDir } = opts;
+  const { projectPath, pageId, agent, cwd, wikiDir, generate = generatePage } = opts;
   const controller = getAbortController(projectPath);
   if (!controller) throw new Error("No abort controller for retry");
   const state = getState(projectPath);
@@ -241,5 +254,6 @@ export async function retryOnePage(opts: {
     cwd,
     wikiDir,
     abortSignal: controller.signal,
+    generate,
   });
 }

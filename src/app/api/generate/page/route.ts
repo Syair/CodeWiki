@@ -1,9 +1,9 @@
-import { resolveAgent } from "@/lib/agents";
 import { generatePage, type GenEvent } from "@/lib/wiki/generate-page";
 import { PAGE_TYPES, PROVENANCE, type PageType, type Provenance } from "@/lib/wiki/schema";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { isValidSlug, readPage } from "@/lib/wiki/read";
 import { compilePage } from "@/lib/wiki/render";
+import { handle, HttpError, parseJson, requireAgent } from "@/app/api/http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -34,119 +34,105 @@ function sse(event: GenEvent): string {
 }
 
 export async function POST(req: Request) {
-  let body: Body;
-  try {
-    body = (await req.json()) as Body;
-  } catch {
-    return new Response("Invalid JSON body", { status: 400 });
-  }
-  if (!body.agentId || typeof body.agentId !== "string") {
-    return new Response("Missing agentId", { status: 400 });
-  }
-  if (body.type && !PAGE_TYPES.includes(body.type)) {
-    return new Response(`Unknown type "${body.type}"`, { status: 400 });
-  }
-  if (body.provenance && !PROVENANCE.includes(body.provenance)) {
-    return new Response(`Unknown provenance "${body.provenance}"`, { status: 400 });
-  }
-  if (body.overwriteSlug && !isValidSlug(body.overwriteSlug)) {
-    return new Response(`Invalid overwriteSlug "${body.overwriteSlug}"`, {
-      status: 400,
-    });
-  }
-
-  const resolved = resolveAgent(body.agentId);
-  if (!resolved.ok) {
-    // Unknown id is not-found; unavailable-on-PATH is a conflict.
-    return new Response(resolved.message, {
-      status: resolved.reason === "unknown" ? 404 : 409,
-    });
-  }
-
-  const { cwd, wikiDir } = await resolveAppWikiTarget({ cwd: body.cwd });
-
-  let topic = body.topic?.trim();
-  let type: PageType | undefined = body.type;
-
-  if (body.overwriteSlug) {
-    const raw = await readPage(body.overwriteSlug, wikiDir);
-    if (!raw) {
-      return new Response(
-        `Page "${body.overwriteSlug}" not found at ${cwd}`,
-        { status: 404 },
-      );
+  return handle(async () => {
+    const body = await parseJson<Body>(req);
+    if (!body.agentId || typeof body.agentId !== "string") {
+      throw new HttpError(400, "Missing agentId");
     }
-    const { frontmatter } = await compilePage(raw.source);
-    if (!topic) topic = frontmatter.title;
-    if (!type) type = frontmatter.type;
-  }
+    if (body.type && !PAGE_TYPES.includes(body.type)) {
+      throw new HttpError(400, `Unknown type "${body.type}"`);
+    }
+    if (body.provenance && !PROVENANCE.includes(body.provenance)) {
+      throw new HttpError(400, `Unknown provenance "${body.provenance}"`);
+    }
+    if (body.overwriteSlug && !isValidSlug(body.overwriteSlug)) {
+      throw new HttpError(400, `Invalid overwriteSlug "${body.overwriteSlug}"`);
+    }
 
-  if (!topic) {
-    return new Response("Missing topic", { status: 400 });
-  }
+    const agent = requireAgent(body.agentId);
 
-  const encoder = new TextEncoder();
-  const stream = new ReadableStream<Uint8Array>({
-    async start(controller) {
-      let closed = false;
-      const emit = (event: GenEvent) => {
-        if (closed) return;
-        try {
-          controller.enqueue(encoder.encode(sse(event)));
-        } catch {
-          // ignore — stream is closing
-        }
-      };
-      const finish = () => {
-        if (closed) return;
-        closed = true;
-        try {
-          controller.close();
-        } catch {
-          // ignore
-        }
-      };
+    const { cwd, wikiDir } = await resolveAppWikiTarget({ cwd: body.cwd });
 
-      const abort = new AbortController();
-      const onClose = () => abort.abort();
-      req.signal.addEventListener("abort", onClose, { once: true });
+    let topic = body.topic?.trim();
+    let type: PageType | undefined = body.type;
 
-      try {
-        await generatePage({
-          agent: resolved.agent,
-          topic: topic!,
-          type,
-          cwd,
-          wikiDir,
-          overwriteSlug: body.overwriteSlug,
-          provenance: body.provenance,
-          parent: body.parent,
-          // Auto-file ad-hoc pages into the forest (ADR-0015): only when the
-          // caller named no explicit parent and this isn't a regen. The
-          // selection/expand path passes `parent`, so it opts out here.
-          autoFileParent: body.parent === undefined && !body.overwriteSlug,
-          abortSignal: abort.signal,
-          onEvent: emit,
-        });
-      } catch (err) {
-        emit({
-          kind: "error",
-          phase: "exception",
-          message: err instanceof Error ? err.message : String(err),
-        });
-      } finally {
-        req.signal.removeEventListener("abort", onClose);
-        finish();
+    if (body.overwriteSlug) {
+      const raw = await readPage(body.overwriteSlug, wikiDir);
+      if (!raw) {
+        throw new HttpError(404, `Page "${body.overwriteSlug}" not found at ${cwd}`);
       }
-    },
-  });
+      const { frontmatter } = await compilePage(raw.source);
+      if (!topic) topic = frontmatter.title;
+      if (!type) type = frontmatter.type;
+    }
 
-  return new Response(stream, {
-    headers: {
-      "Content-Type": "text/event-stream; charset=utf-8",
-      "Cache-Control": "no-cache, no-transform",
-      Connection: "keep-alive",
-      "X-Accel-Buffering": "no",
-    },
+    if (!topic) {
+      throw new HttpError(400, "Missing topic");
+    }
+
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        let closed = false;
+        const emit = (event: GenEvent) => {
+          if (closed) return;
+          try {
+            controller.enqueue(encoder.encode(sse(event)));
+          } catch {
+            // ignore — stream is closing
+          }
+        };
+        const finish = () => {
+          if (closed) return;
+          closed = true;
+          try {
+            controller.close();
+          } catch {
+            // ignore
+          }
+        };
+
+        const abort = new AbortController();
+        const onClose = () => abort.abort();
+        req.signal.addEventListener("abort", onClose, { once: true });
+
+        try {
+          await generatePage({
+            agent,
+            topic: topic!,
+            type,
+            cwd,
+            wikiDir,
+            overwriteSlug: body.overwriteSlug,
+            provenance: body.provenance,
+            parent: body.parent,
+            // Auto-file ad-hoc pages into the forest (ADR-0015): only when the
+            // caller named no explicit parent and this isn't a regen. The
+            // selection/expand path passes `parent`, so it opts out here.
+            autoFileParent: body.parent === undefined && !body.overwriteSlug,
+            abortSignal: abort.signal,
+            onEvent: emit,
+          });
+        } catch (err) {
+          emit({
+            kind: "error",
+            phase: "exception",
+            message: err instanceof Error ? err.message : String(err),
+          });
+        } finally {
+          req.signal.removeEventListener("abort", onClose);
+          finish();
+        }
+      },
+    });
+
+    return new Response(stream, {
+      headers: {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        Connection: "keep-alive",
+        "X-Accel-Buffering": "no",
+      },
+    });
   });
 }

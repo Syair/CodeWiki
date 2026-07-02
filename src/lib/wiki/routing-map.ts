@@ -80,9 +80,11 @@ export type PageInput = {
   /** Distinct code file paths this page cites (across all reference kinds). */
   referencePaths: string[];
   /**
-   * This page's citation units (ADR-0019). Optional only so non-disk callers
-   * (older tests that exercise file-level behaviour) can omit it; the disk
-   * builder always supplies it. Absent ⇒ no symbol/line units.
+   * This page's citation units (ADR-0019). Optional: a caller that only tracks
+   * file-level citations (no symbol/line granularity) may omit it, and absence
+   * means "no symbol/line units" — the map degrades to file-level overlap for
+   * that page. The disk builder (`pageInputsFromDisk`) always supplies it, so in
+   * production the units are present; the option is the file-level escape hatch.
    */
   units?: CitationUnits;
 };
@@ -134,6 +136,21 @@ export function citingPages(
     out.push({ slug: page.slug, title: page.title });
   }
   return out;
+}
+
+/**
+ * Load-or-build the map and answer the reverse-index lookup in one call — the
+ * "which pages cite this file" composition both Source-window adapters share
+ * (`/api/source` and the Live endpoint's `get_source`). `excludeSlug` drops the
+ * page the caller is already on. Keeping it here means the two adapters can't
+ * drift on how they enrich a window with its citers.
+ */
+export async function citingPagesFor(
+  wikiDir: string,
+  posixPath: string,
+  excludeSlug: string | null = null,
+): Promise<{ slug: string; title: string }[]> {
+  return citingPages(await loadOrBuildRoutingMap(wikiDir), posixPath, excludeSlug);
 }
 
 function distinct(values: string[]): string[] {

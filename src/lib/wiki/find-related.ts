@@ -1,19 +1,47 @@
 /**
- * Shared "find related pages" read op (ADR-0014, COD-44).
+ * Query-based *find related* (ADR-0014, COD-44) — the "already covered, jump
+ * there" retrieval behind a reader **Selection** and the Live endpoint's
+ * `find_related`. Text match of a free-text query against page titles over the
+ * routing map: no source page, no citation overlap.
  *
- * The Button-A retrieval — query → top related page refs from the routing map —
- * is needed by two callers: the GUI HTTP route (`/api/find-related`) and the
- * live MCP `find_related` tool (`findRelatedOp`). Both previously inlined the
- * same `loadRoutingMap → findRelated → .map(...)` block; this module is the one
- * copy. Each caller resolves its own {@link WikiTarget} (app vs agent adapter)
- * and passes the resolved `wikiDir` in.
+ * This is the *home* of query→page text relatedness — distinct from **Page
+ * relatedness** (`relevance.ts`, ADR-0018), which scores page↔page over shared
+ * code and needs an anchor page. The two share the word "related" and nothing
+ * else; keeping them in separate, named modules is the point.
  *
- * Pure title matching lives in `expand.ts` (`findRelated`, fixture-testable);
- * this is the thin I/O wrapper that loads the map first.
+ * The pure matcher (`findRelated`) is fixture-testable; `findRelatedHits` is the
+ * thin I/O wrapper both callers (the `/api/find-related` route and the MCP
+ * `findRelatedOp`) share, each passing its own resolved {@link WikiTarget}.
  */
 
+import type { RoutingMap } from "@/lib/wiki/routing-map";
 import { loadOrBuildRoutingMap } from "@/lib/wiki/routing-map";
-import { findRelated } from "@/lib/wiki/expand";
+import {
+  overlapCoefficient,
+  tokenize,
+  type TitleScore,
+} from "@/lib/wiki/title-match";
+
+/**
+ * Top-N existing pages related to `query` — read-only retrieval over the routing
+ * map. Looser than `findCoverage`'s dedup: a lower default threshold and a
+ * ranked list rather than a single best match. Ties break by slug so results are
+ * deterministic.
+ */
+export function findRelated(
+  map: RoutingMap,
+  query: string,
+  opts: { limit?: number; minScore?: number } = {},
+): TitleScore[] {
+  const limit = opts.limit ?? 5;
+  const minScore = opts.minScore ?? 0.2;
+  const q = tokenize(query);
+  return map.pages
+    .map((entry) => ({ entry, score: overlapCoefficient(q, tokenize(entry.title)) }))
+    .filter((c) => c.score >= minScore)
+    .sort((a, b) => b.score - a.score || a.entry.slug.localeCompare(b.entry.slug))
+    .slice(0, limit);
+}
 
 export type RelatedHit = {
   id: string;

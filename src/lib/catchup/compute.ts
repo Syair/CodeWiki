@@ -165,7 +165,11 @@ export async function computeCatchup(
 
   const pages = await loadPages(wikiDir);
 
-  // Reverse index: changed file → pages citing it.
+  // Coverage of the *changed* set, derived here rather than from the routing
+  // map's materialized reverse index (`byFile`) on purpose: the affected-page
+  // pass needs each page's frontmatter for its drift check (below), which the
+  // map doesn't carry, and this engine stays map-free so it unit-tests against
+  // fixture wikis (like drift/check.ts) without building an index.json first.
   const citedChangedByPage = new Map<string, Set<string>>(); // slug → changed paths
   const coveredFiles = new Set<string>();
   for (const page of pages) {

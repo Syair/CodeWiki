@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { retryOutlinePage } from "@/lib/wiki/outline-ops";
+import { handle, HttpError, parseJson } from "@/app/api/http";
 import { opResponse } from "../respond";
 
 export const runtime = "nodejs";
@@ -18,18 +19,15 @@ const Body = z.object({
  * (typical case after partial failure) or "batching".
  */
 export async function POST(req: Request) {
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return new Response("Invalid JSON body", { status: 400 });
-  }
-  const parsed = Body.safeParse(body);
-  if (!parsed.success) {
-    return new Response("Invalid body", { status: 400 });
-  }
-  const { agentId, pageId } = parsed.data;
+  return handle(async () => {
+    const body = await parseJson<unknown>(req);
+    const parsed = Body.safeParse(body);
+    if (!parsed.success) {
+      throw new HttpError(400, "Invalid body");
+    }
+    const { agentId, pageId } = parsed.data;
 
-  const { cwd, wikiDir } = await resolveAppWikiTarget();
-  return opResponse(retryOutlinePage({ cwd, wikiDir, agentId, pageId }));
+    const { cwd, wikiDir } = await resolveAppWikiTarget();
+    return opResponse(retryOutlinePage({ cwd, wikiDir, agentId, pageId }));
+  });
 }

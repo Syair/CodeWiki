@@ -13,15 +13,13 @@
  * links resolve to it; nothing points at nothing.
  */
 
-import { joinPage } from "@/lib/drift/frontmatter";
 import {
   loadPageDocs,
   setParent,
   unionReferences,
   type PageDoc,
 } from "@/lib/wiki/wiki-pages";
-import { writePage, deletePage } from "@/lib/wiki/write";
-import { writeRoutingMap } from "@/lib/wiki/routing-map";
+import { commitStructuralChange } from "@/lib/wiki/commit";
 import { rewriteCrossLinkId } from "@/lib/wiki/crosslinks";
 
 /** Consolidation only operates on pages that carry an id (ADR-0013). */
@@ -78,30 +76,30 @@ export async function applyMerge(
   //    rewrite the keep page too (it may have linked the dissolved page).
   let inboundRewritten = 0;
   let childrenReparented = 0;
+  const changed: PageDoc[] = [];
   for (const page of pages) {
     if (page.id === dissolve) continue;
-    let changed = page.id === keep; // keep always rewrites (references changed)
+    let touched = page.id === keep; // keep always rewrites (references changed)
     const rw = rewriteCrossLinkId(page.body, dissolve, keep);
     if (rw.rewritten > 0) {
       page.body = rw.body;
       inboundRewritten += rw.rewritten;
-      changed = true;
+      touched = true;
     }
     if (page.data.parent === dissolve) {
       setParent(page, keep);
       childrenReparented++;
-      changed = true;
+      touched = true;
     }
-    if (changed) {
-      await writePage(page.slug, joinPage(page.data, page.body), { wikiDir, overwrite: true });
-    }
+    if (touched) changed.push(page);
   }
 
-  // 3. Only now delete the dissolved page — nothing points at it anymore.
-  await deletePage(dissolvePage.slug, { wikiDir });
-
-  // 4. Rebuild the derived map.
-  await writeRoutingMap(wikiDir);
+  // 3. Commit: write the survivors, then delete the dissolved page (writes
+  //    precede the delete so nothing dangles), then rebuild the map.
+  await commitStructuralChange(wikiDir, {
+    write: changed,
+    delete: [dissolvePage.slug],
+  });
 
   return {
     keepSlug: keepPage.slug,
@@ -151,7 +149,46 @@ export async function applyReparent(
   }
 
   setParent(target, newParent);
-  await writePage(target.slug, joinPage(target.data, target.body), { wikiDir, overwrite: true });
-  await writeRoutingMap(wikiDir);
+  await commitStructuralChange(wikiDir, { write: [target] });
   return { slug: target.slug };
+}
+
+/**
+ * Apply an approved consolidation proposal end to end — the ordering invariant
+ * and partial-failure accounting the HTTP route used to hold. **Merges run
+ * first**: a merge consumes a page that a later re-parent might reference, so
+ * doing them first keeps re-parent targets valid. A failing op is recorded in
+ * `failed` and the rest still run — one bad op must not abort the approved rest
+ * (the caller advances the consolidation marker regardless). Callers: the
+ * consolidate route's `apply`, driving the consolidate view and organize modal.
+ */
+export async function applyConsolidation(
+  wikiDir: string,
+  ops: { merges: MergeOp[]; reparents: ReparentOp[] },
+): Promise<ApplyResults> {
+  const merged: MergeResult[] = [];
+  const reparented: ReparentOp[] = [];
+  const failed: ApplyResults["failed"] = [];
+
+  for (const m of ops.merges) {
+    try {
+      merged.push(await applyMerge(wikiDir, m));
+    } catch (err) {
+      failed.push({ op: `merge ${m.dissolve}→${m.keep}`, error: message(err) });
+    }
+  }
+  for (const r of ops.reparents) {
+    try {
+      await applyReparent(wikiDir, r);
+      reparented.push(r);
+    } catch (err) {
+      failed.push({ op: `reparent ${r.page}→${r.newParent}`, error: message(err) });
+    }
+  }
+
+  return { merged, reparented, failed };
+}
+
+function message(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
 }

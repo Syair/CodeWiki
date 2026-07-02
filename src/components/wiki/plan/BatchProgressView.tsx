@@ -14,6 +14,7 @@ import {
 import { useRouter } from "next/navigation";
 import type { PageType } from "@/lib/wiki/schema";
 import { PAGE_TYPE_LABEL } from "../vocab";
+import { pageFileLabel } from "@/lib/wiki/page-location";
 import type {
   OutlineStateSnapshot,
   BatchPageState,
@@ -170,7 +171,7 @@ export function BatchProgressView({ state, agent, onCancel, onRetry }: Props) {
                       }`}
                     >
                       {p.status === "running" && (lastLine(p.stdout) ?? "Starting…")}
-                      {p.status === "done" && `.codewiki/${p.slug}.mdx`}
+                      {p.status === "done" && pageFileLabel(p.slug ?? "")}
                       {p.status === "failed" && truncateError(p.error)}
                       {p.status === "queued" && "Waiting in queue…"}
                     </span>
@@ -256,7 +257,7 @@ function FocusedPanel({
               Generated successfully
             </p>
             <p className="mt-0.5 font-mono text-xs text-emerald-800 dark:text-emerald-200">
-              .codewiki/{page.slug}.mdx
+              {pageFileLabel(page.slug ?? "")}
             </p>
             <button
               onClick={goToPage}

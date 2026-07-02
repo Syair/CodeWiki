@@ -10,8 +10,10 @@
 
 import { join } from "node:path";
 
-/** Root of the wiki directory. Resolved against the codebase being documented. */
-export const WIKI_DIR = ".codewiki";
+// The `.codewiki` literal (and the client-safe page-file label) live in
+// page-location.ts, free of node:* imports; re-exported here so every existing
+// `import { WIKI_DIR }` keeps working.
+export { WIKI_DIR, pageFileLabel } from "./page-location";
 
 /** The committed routing map (ADR-0013) — the derived index of the whole wiki. */
 export const ROUTING_MAP_FILE = "index.json";

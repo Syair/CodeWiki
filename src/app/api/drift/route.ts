@@ -10,6 +10,7 @@ import { readPage } from "@/lib/wiki/read";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { checkAllPages, checkPageDrift } from "@/lib/drift";
+import { jsonError } from "@/app/api/http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,11 +26,11 @@ export async function GET(req: Request) {
   }
 
   const slug = url.searchParams.get("slug");
-  if (!slug) return new Response("Missing slug", { status: 400 });
+  if (!slug) return jsonError("Missing slug", 400);
 
   const { cwd, wikiDir } = await resolveAppWikiTarget();
   const raw = await readPage(slug, wikiDir);
-  if (!raw) return new Response("Page not found", { status: 404 });
+  if (!raw) return jsonError("Page not found", 404);
 
   const page = splitPage(raw.source);
   if (!page) {

@@ -28,6 +28,7 @@ import type { GenEvent } from "@/lib/wiki/generate-page";
 import { createCliAgent } from "@/lib/agents";
 import { expandConcept } from "@/lib/wiki/expand-service";
 import { parseLineRange } from "@/lib/source/window";
+import { WikiNotGeneratedError } from "@/lib/wiki/target";
 import {
   findRelatedOp,
   getPageOp,
@@ -35,7 +36,7 @@ import {
   getSourceOp,
   listPageSlugs,
   McpUserError,
-  resolveAgent,
+  requireConfiguredAgent,
   resolveAgentWikiTarget,
 } from "@/lib/mcp/operations";
 
@@ -70,7 +71,11 @@ async function guard(fn: () => Promise<ToolResult>): Promise<ToolResult> {
   try {
     return await fn();
   } catch (err) {
-    if (err instanceof McpUserError) return errorResult(err.message);
+    // A wiki-not-generated target is a caller-facing condition, same as an
+    // McpUserError — the agent pointed us at a repo with no wiki.
+    if (err instanceof McpUserError || err instanceof WikiNotGeneratedError) {
+      return errorResult(err.message);
+    }
     const message = err instanceof Error ? err.message : String(err);
     return errorResult(`Unexpected error: ${message}`);
   }
@@ -334,7 +339,7 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
           // MCP keeps the in-repo wiki contract (ADR-0020/0023).
           const { cwd, wikiDir } = await resolveAgentWikiTarget(callCwd);
           // Required up front: expand without an Agent is always an error.
-          const agent = createCliAgent(resolveAgent());
+          const agent = createCliAgent(requireConfiguredAgent());
 
           const onEvent = makeProgressForwarder(extra);
           const outcome = await expandConcept({
