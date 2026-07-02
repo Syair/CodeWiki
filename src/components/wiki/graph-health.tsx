@@ -15,8 +15,8 @@ import {
   Wrench,
 } from "lucide-react";
 import type { GraphHealth, RepointSuggestion } from "@/lib/wiki/page-graph";
-
-type Agent = { id: string; name: string; available: boolean };
+import { runGeneration } from "@/lib/wiki/gen-events";
+import type { Agent } from "./use-agents";
 
 type Source = { fromSlug: string; fromTitle: string };
 type DanglingGroup = {
@@ -111,52 +111,11 @@ export function GraphHealthSection({
     setBusy((b) => ({ ...b, [g.target]: true }));
     setErrors((e) => ({ ...e, [g.target]: "" }));
     try {
-      const res = await fetch("/api/generate/page", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agentId, topic: g.target }),
-      });
-      if (!res.ok || !res.body) {
-        const text = res.ok ? "No response body" : await res.text();
-        setErrors((e) => ({ ...e, [g.target]: text }));
-        return;
+      const outcome = await runGeneration({ agentId, topic: g.target });
+      if (outcome.ok) router.refresh();
+      else if (!outcome.cancelled) {
+        setErrors((e) => ({ ...e, [g.target]: outcome.message }));
       }
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      let failure: string | null = null;
-      let done = false;
-      while (true) {
-        const { done: streamDone, value } = await reader.read();
-        if (streamDone) break;
-        buffer += decoder.decode(value, { stream: true });
-        const frames = buffer.split("\n\n");
-        buffer = frames.pop() ?? "";
-        for (const frame of frames) {
-          const line = frame.startsWith("data: ") ? frame.slice(6) : frame;
-          if (!line.trim()) continue;
-          try {
-            const ev = JSON.parse(line) as {
-              kind: string;
-              message?: string;
-              errors?: string[];
-              phase?: string;
-            };
-            if (ev.kind === "done") done = true;
-            if (ev.kind === "error")
-              failure = ev.message || ev.errors?.join("; ") || `Failed in ${ev.phase}`;
-          } catch {
-            // skip malformed frames
-          }
-        }
-      }
-      if (!done && failure) setErrors((e) => ({ ...e, [g.target]: failure! }));
-      if (done) router.refresh();
-    } catch (err) {
-      setErrors((e) => ({
-        ...e,
-        [g.target]: err instanceof Error ? err.message : String(err),
-      }));
     } finally {
       setBusy((b) => ({ ...b, [g.target]: false }));
     }

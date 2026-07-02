@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Search, Sparkles, Loader2, ArrowRight, AlertCircle } from "lucide-react";
+import { runGeneration } from "@/lib/wiki/gen-events";
+import { fetchAgents } from "./use-agents";
 
 /**
  * Feature 1 selection toolbar (ADR-0014). Selecting text in a page floats two
@@ -16,6 +18,8 @@ import { Search, Sparkles, Loader2, ArrowRight, AlertCircle } from "lucide-react
 
 type Related = { id: string; slug: string; title: string; url: string; score: number };
 
+/** Compact labels for the toolbar's one-line status (vs the modals' fuller
+ * GEN_PHASE_LABELS — this surface is a floating sliver, not a dialog). */
 const PHASE_LABEL: Record<string, string> = {
   spawning: "Spawning agent…",
   "agent-running": "Reading the codebase…",
@@ -115,9 +119,7 @@ export function SelectionToolbar({
 
     let agentId = "";
     try {
-      const r = await fetch("/api/agents", { cache: "no-store" });
-      const d = (await r.json()) as { agents: { id: string; available: boolean }[] };
-      agentId = d.agents.find((a) => a.available)?.id ?? "";
+      agentId = (await fetchAgents()).find((a) => a.available)?.id ?? "";
     } catch {
       // fall through to the no-agent error
     }
@@ -126,55 +128,23 @@ export function SelectionToolbar({
       return;
     }
 
-    try {
-      const res = await fetch("/api/generate/page", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          agentId,
-          topic: sel.text,
-          parent: parentId ?? undefined,
-          provenance: "selection",
-        }),
-      });
-      if (!res.ok || !res.body) {
-        setMode({ kind: "expanding", phase: "", error: res.ok ? "No response body" : await res.text() });
-        return;
-      }
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const frames = buffer.split("\n\n");
-        buffer = frames.pop() ?? "";
-        for (const frame of frames) {
-          const line = frame.startsWith("data: ") ? frame.slice(6) : frame;
-          if (!line.trim()) continue;
-          let ev: { kind: string; phase?: string; url?: string; message?: string; errors?: string[] };
-          try {
-            ev = JSON.parse(line);
-          } catch {
-            continue;
-          }
-          if (ev.kind === "phase" && ev.phase) {
+    const outcome = await runGeneration(
+      {
+        agentId,
+        topic: sel.text,
+        parent: parentId ?? undefined,
+        provenance: "selection",
+      },
+      {
+        onEvent: (ev) => {
+          if (ev.kind === "phase") {
             setMode({ kind: "expanding", phase: PHASE_LABEL[ev.phase] ?? ev.phase });
-          } else if (ev.kind === "done" && ev.url) {
-            setMode({ kind: "expanded", url: ev.url });
-          } else if (ev.kind === "error") {
-            setMode({
-              kind: "expanding",
-              phase: "",
-              error: ev.message || (ev.errors && ev.errors.join("; ")) || "Generation failed",
-            });
           }
-        }
-      }
-    } catch (err) {
-      setMode({ kind: "expanding", phase: "", error: err instanceof Error ? err.message : String(err) });
-    }
+        },
+      },
+    );
+    if (outcome.ok) setMode({ kind: "expanded", url: outcome.url });
+    else setMode({ kind: "expanding", phase: "", error: outcome.message });
   }, [sel, parentId]);
 
   if (!sel) return null;

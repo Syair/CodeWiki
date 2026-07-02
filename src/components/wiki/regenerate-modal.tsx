@@ -1,58 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import {
-  X,
-  Loader2,
-  AlertCircle,
-  CheckCircle2,
-  RefreshCw,
-  Terminal,
-  AlertTriangle,
-} from "lucide-react";
-
-type Agent = {
-  id: string;
-  name: string;
-  binary: string;
-  available: boolean;
-  path?: string | null;
-  version?: string | null;
-};
-
-type Phase =
-  | "idle"
-  | "spawning"
-  | "agent-running"
-  | "agent-exited"
-  | "extracting"
-  | "validating"
-  | "writing"
-  | "done"
-  | "error";
-
-const PHASE_LABEL: Record<Phase, string> = {
-  idle: "Idle",
-  spawning: "Spawning agent…",
-  "agent-running": "Agent is reading the codebase…",
-  "agent-exited": "Agent finished, parsing output…",
-  extracting: "Extracting MDX…",
-  validating: "Validating components & frontmatter…",
-  writing: "Writing page to disk…",
-  done: "Done",
-  error: "Error",
-};
-
-type SseEvent =
-  | { kind: "start"; agentId: string }
-  | { kind: "phase"; phase: string; code?: number | null }
-  | { kind: "agent-stdout"; data: string }
-  | { kind: "agent-stderr"; data: string }
-  | { kind: "validation-error"; attempt: number; errors: string[] }
-  | { kind: "cancelled" }
-  | { kind: "done"; slug: string; url: string; attempts: number }
-  | { kind: "error"; phase: string; message?: string; errors?: string[] };
+import { X, Loader2, RefreshCw, AlertTriangle } from "lucide-react";
+import { GEN_PHASE_LABELS } from "@/lib/wiki/gen-events";
+import { useAgents, type Agent } from "./use-agents";
+import { useGeneration } from "./use-generation";
+import { GenerationProgress } from "./generation-progress";
 
 type Props = {
   open: boolean;
@@ -66,8 +20,8 @@ type Props = {
 /**
  * Per-page regen modal. Differs from GenerateModal in shape — the page
  * already has an identity (slug + title), so the form view is replaced with
- * a confirmation showing current `generated_at_sha` vs HEAD. Same SSE
- * pipeline underneath since /api/generate/page is the same route, just with
+ * a confirmation showing current `generated_at_sha` vs HEAD. Same generation
+ * machinery underneath (useGeneration → /api/generate/page), just with
  * `overwriteSlug` set.
  */
 export function RegenerateModal({
@@ -80,48 +34,12 @@ export function RegenerateModal({
 }: Props) {
   const router = useRouter();
   const [, startTransition] = useTransition();
-  const [agents, setAgents] = useState<Agent[] | null>(null);
-  const [agentId, setAgentId] = useState<string>("");
-  const [phase, setPhase] = useState<Phase>("idle");
-  const [stdout, setStdout] = useState("");
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [validationErrors, setValidationErrors] = useState<string[]>([]);
-  const [attempts, setAttempts] = useState(1);
-  const [running, setRunning] = useState(false);
-  const abortRef = useRef<AbortController | null>(null);
-  const stdoutRef = useRef<HTMLPreElement>(null);
-
-  // Load agents on open.
-  useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-    void fetch("/api/agents", { cache: "no-store" })
-      .then((r) => r.json() as Promise<{ agents: Agent[] }>)
-      .then((d) => {
-        if (cancelled) return;
-        setAgents(d.agents);
-        const first = d.agents.find((a) => a.available);
-        if (first) setAgentId(first.id);
-      })
-      .catch(() => {
-        if (!cancelled) setAgents([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [open]);
-
-  const resetRunState = () => {
-    setPhase("idle");
-    setStdout("");
-    setErrorMessage(null);
-    setValidationErrors([]);
-    setAttempts(1);
-  };
+  const { agents, agentId, setAgentId } = useAgents(open);
+  const { progress, running, run, cancel, reset } = useGeneration();
 
   const closeAndReset = () => {
     if (running) return;
-    resetRunState();
+    reset();
     onClose();
   };
 
@@ -136,131 +54,18 @@ export function RegenerateModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, running]);
 
-  // Auto-scroll stdout pre.
-  useEffect(() => {
-    if (stdoutRef.current) {
-      stdoutRef.current.scrollTop = stdoutRef.current.scrollHeight;
-    }
-  }, [stdout]);
-
   // Abort streaming if the modal closes mid-flight.
   useEffect(() => {
-    if (!open && abortRef.current) {
-      abortRef.current.abort();
-      abortRef.current = null;
-    }
-  }, [open]);
+    if (!open) cancel();
+  }, [open, cancel]);
 
-  const submit = async () => {
+  const submit = () => {
     if (running || !agentId) return;
-    setPhase("spawning");
-    setStdout("");
-    setErrorMessage(null);
-    setValidationErrors([]);
-    setAttempts(1);
-    setRunning(true);
-
-    const controller = new AbortController();
-    abortRef.current = controller;
-
-    try {
-      const res = await fetch("/api/generate/page", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          agentId,
-          overwriteSlug: slug,
-        }),
-        signal: controller.signal,
-      });
-      if (!res.ok) {
-        setPhase("error");
-        setErrorMessage(await res.text());
-        return;
-      }
-      if (!res.body) {
-        setPhase("error");
-        setErrorMessage("Server returned no body");
-        return;
-      }
-
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const frames = buffer.split("\n\n");
-        buffer = frames.pop() ?? "";
-        for (const frame of frames) {
-          const line = frame.startsWith("data: ") ? frame.slice(6) : frame;
-          if (!line.trim()) continue;
-          try {
-            handle(JSON.parse(line) as SseEvent);
-          } catch {
-            // skip malformed
-          }
-        }
-      }
-    } catch (err) {
-      if ((err as Error).name === "AbortError") return;
-      setPhase("error");
-      setErrorMessage(err instanceof Error ? err.message : String(err));
-    } finally {
-      setRunning(false);
-      abortRef.current = null;
-    }
-  };
-
-  const handle = (event: SseEvent) => {
-    switch (event.kind) {
-      case "phase": {
-        const p = event.phase as Phase;
-        if (
-          ["spawning", "agent-running", "agent-exited", "extracting", "validating", "writing"].includes(p)
-        ) {
-          setPhase(p);
-        }
-        break;
-      }
-      case "agent-stdout":
-        setStdout((s) => s + event.data);
-        setPhase("agent-running");
-        break;
-      case "agent-stderr":
-        setStdout((s) => s + event.data);
-        break;
-      case "validation-error":
-        setValidationErrors(event.errors);
-        setAttempts(event.attempt + 1);
-        setStdout((s) => s + `\n--- retry ${event.attempt + 1} ---\n`);
-        break;
-      case "cancelled":
-        resetRunState();
-        break;
-      case "done":
-        setPhase("done");
-        setAttempts(event.attempts);
-        break;
-      case "error":
-        setPhase("error");
-        setErrorMessage(
-          event.message ||
-            (event.errors && event.errors.length > 0
-              ? event.errors.join("; ")
-              : `Failed in phase ${event.phase}`),
-        );
-        setValidationErrors(event.errors ?? []);
-        break;
-      default:
-        break;
-    }
+    void run({ agentId, overwriteSlug: slug });
   };
 
   const finishAndRefresh = () => {
-    resetRunState();
+    reset();
     onClose();
     startTransition(() => {
       router.refresh();
@@ -270,11 +75,13 @@ export function RegenerateModal({
   if (!open) return null;
 
   const availableAgents = agents?.filter((a) => a.available) ?? [];
-  const showingConfirm = phase === "idle";
+  const showingConfirm = progress.phase === "idle";
   const showingProgress =
-    phase !== "idle" && phase !== "done" && phase !== "error";
-  const showingDone = phase === "done";
-  const showingError = phase === "error";
+    progress.phase !== "idle" &&
+    progress.phase !== "done" &&
+    progress.phase !== "error";
+  const showingDone = progress.phase === "done";
+  const showingError = progress.phase === "error";
   const shaChanged = !!headSha && headSha !== currentSha;
 
   return (
@@ -320,14 +127,7 @@ export function RegenerateModal({
             )}
 
             {(showingProgress || showingDone || showingError) && (
-              <ProgressView
-                phase={phase}
-                stdout={stdout}
-                attempts={attempts}
-                errorMessage={errorMessage}
-                validationErrors={validationErrors}
-                stdoutRef={stdoutRef}
-              />
+              <GenerationProgress progress={progress} />
             )}
           </div>
 
@@ -337,9 +137,9 @@ export function RegenerateModal({
                 (availableAgents.length === 0
                   ? "No coding agents detected on PATH."
                   : `Will overwrite this page using ${availableAgents.find((a) => a.id === agentId)?.name ?? agentId}.`)}
-              {showingProgress && PHASE_LABEL[phase]}
+              {showingProgress && GEN_PHASE_LABELS[progress.phase]}
               {showingDone &&
-                `Regenerated in ${attempts} attempt${attempts === 1 ? "" : "s"}.`}
+                `Regenerated in ${progress.attempts} attempt${progress.attempts === 1 ? "" : "s"}.`}
               {showingError && "Regeneration failed."}
             </p>
 
@@ -366,10 +166,8 @@ export function RegenerateModal({
               {showingProgress && (
                 <button
                   onClick={() => {
-                    abortRef.current?.abort();
-                    setRunning(false);
-                    abortRef.current = null;
-                    resetRunState();
+                    cancel();
+                    reset();
                     onClose();
                   }}
                   className="rounded-md border border-border px-3 py-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -534,95 +332,6 @@ function ConfirmView({
             None of the detected entries are currently executable.
           </p>
         )}
-      </div>
-    </div>
-  );
-}
-
-function ProgressView({
-  phase,
-  stdout,
-  attempts,
-  errorMessage,
-  validationErrors,
-  stdoutRef,
-}: {
-  phase: Phase;
-  stdout: string;
-  attempts: number;
-  errorMessage: string | null;
-  validationErrors: string[];
-  stdoutRef: React.RefObject<HTMLPreElement | null>;
-}) {
-  const isError = phase === "error";
-  const isDone = phase === "done";
-  return (
-    <div className="space-y-4 p-5">
-      <div
-        className={`flex items-start gap-3 rounded-md border px-3 py-2 ${
-          isError
-            ? "border-red-300 bg-red-50 dark:border-red-900 dark:bg-red-950/40"
-            : isDone
-              ? "border-emerald-300 bg-emerald-50 dark:border-emerald-900 dark:bg-emerald-950/40"
-              : "border-border bg-muted/30"
-        }`}
-      >
-        <span className="mt-0.5">
-          {isError ? (
-            <AlertCircle className="size-4 text-red-600 dark:text-red-400" />
-          ) : isDone ? (
-            <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
-          ) : (
-            <Loader2 className="size-4 animate-spin text-muted-foreground" />
-          )}
-        </span>
-        <div className="min-w-0 flex-1 text-sm">
-          <p
-            className={
-              isError
-                ? "font-medium text-red-900 dark:text-red-100"
-                : isDone
-                  ? "font-medium text-emerald-900 dark:text-emerald-100"
-                  : "font-medium"
-            }
-          >
-            {PHASE_LABEL[phase]}
-            {attempts > 1 && (
-              <span className="ml-2 text-xs text-muted-foreground">
-                (attempt {attempts})
-              </span>
-            )}
-          </p>
-          {errorMessage && (
-            <p className="mt-1 text-xs text-red-800 dark:text-red-200">
-              {errorMessage}
-            </p>
-          )}
-          {validationErrors.length > 0 && !isDone && (
-            <ul className="mt-2 space-y-0.5 text-xs">
-              {validationErrors.map((e, i) => (
-                <li key={i} className="text-amber-800 dark:text-amber-200">
-                  · {e}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
-
-      <div>
-        <p className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-          <Terminal className="size-3" />
-          Agent output
-        </p>
-        <pre
-          ref={stdoutRef}
-          className="h-64 overflow-y-auto rounded-md border border-border bg-muted/30 p-3 font-mono text-[11px] leading-relaxed text-foreground/80"
-        >
-          {stdout || (
-            <span className="text-muted-foreground">Waiting for output…</span>
-          )}
-        </pre>
       </div>
     </div>
   );

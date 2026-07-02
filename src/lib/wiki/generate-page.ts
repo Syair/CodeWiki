@@ -36,6 +36,7 @@ import {
 import { pickParentByReferences } from "@/lib/wiki/consolidate";
 import { bindCrossLinkIds } from "@/lib/wiki/crosslinks";
 import type { PageType, Provenance } from "@/lib/wiki/schema";
+import type { GenEvent } from "@/lib/wiki/gen-events";
 import { systemGit, type GitPort } from "@/lib/git";
 
 /**
@@ -50,31 +51,9 @@ export class CancelledError extends Error {
   }
 }
 
-export type GenEvent =
-  | { kind: "start"; agentId: string; agentVersion?: string | null; topic: string; type: PageType | null; cwd: string; generatedAtSha: string; overwriteSlug?: string }
-  | { kind: "phase"; phase: GenPhase; code?: number | null }
-  | { kind: "agent-stdout"; data: string }
-  | { kind: "agent-stderr"; data: string }
-  | { kind: "validation-error"; attempt: number; errors: string[] }
-  | { kind: "cancelled" }
-  | {
-      kind: "done";
-      slug: string;
-      path: string;
-      attempts: number;
-      url: string;
-      /** When auto-filed (ADR-0015), the parent it landed under. */
-      autoFiledUnder?: { title: string; slug: string } | null;
-    }
-  | { kind: "error"; phase: string; message?: string; errors?: string[]; preserved_source?: string | null };
-
-export type GenPhase =
-  | "spawning"
-  | "agent-running"
-  | "agent-exited"
-  | "extracting"
-  | "validating"
-  | "writing";
+// The event contract lives in gen-events.ts with the stream consumers;
+// re-exported so the server pipeline's importers are unaffected.
+export type { GenEvent, GenPhase } from "@/lib/wiki/gen-events";
 
 export type GenerateResult =
   | { ok: true; slug: string; path: string; url: string; attempts: number }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -16,14 +16,9 @@ import {
 import type { PageDriftDetail, RefDrift, RefStatus } from "@/lib/drift";
 import type { GraphHealth } from "@/lib/wiki/page-graph";
 import type { Reference } from "@/lib/wiki/schema";
+import { runGeneration } from "@/lib/wiki/gen-events";
+import { useAgents } from "./use-agents";
 import { GraphHealthSection } from "./graph-health";
-
-type Agent = {
-  id: string;
-  name: string;
-  binary: string;
-  available: boolean;
-};
 
 /** Bulk-run lifecycle of one row. `idle` rows aren't part of the run. */
 type RunStatus = "idle" | "queued" | "running" | "done" | "failed";
@@ -75,8 +70,7 @@ function refLabel(ref: Reference): string {
 export function DriftDashboard({ pages, graph, headSha }: Props) {
   const router = useRouter();
   const [, startTransition] = useTransition();
-  const [agents, setAgents] = useState<Agent[] | null>(null);
-  const [agentId, setAgentId] = useState("");
+  const { agents, agentId, setAgentId } = useAgents();
   const [runState, setRunState] = useState<Record<string, RunStatus>>({});
   const [runErrors, setRunErrors] = useState<Record<string, string>>({});
   const [running, setRunning] = useState(false);
@@ -86,24 +80,6 @@ export function DriftDashboard({ pages, graph, headSha }: Props) {
   const cancelRef = useRef<{ cancelled: boolean; abort: AbortController | null }>(
     { cancelled: false, abort: null },
   );
-
-  useEffect(() => {
-    let cancelled = false;
-    void fetch("/api/agents", { cache: "no-store" })
-      .then((r) => r.json() as Promise<{ agents: Agent[] }>)
-      .then((d) => {
-        if (cancelled) return;
-        setAgents(d.agents);
-        const first = d.agents.find((a) => a.available);
-        if (first) setAgentId(first.id);
-      })
-      .catch(() => {
-        if (!cancelled) setAgents([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   const sorted = [...pages].sort(
     (a, b) =>
@@ -122,62 +98,14 @@ export function DriftDashboard({ pages, graph, headSha }: Props) {
     cancelRef.current.abort = abort;
     setRunState((s) => ({ ...s, [slug]: "running" }));
     try {
-      const res = await fetch("/api/generate/page", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agentId, overwriteSlug: slug }),
-        signal: abort.signal,
-      });
-      if (!res.ok || !res.body) {
-        const message = res.ok ? "Server returned no body" : await res.text();
-        setRunErrors((e) => ({ ...e, [slug]: message }));
-        return false;
+      const outcome = await runGeneration(
+        { agentId, overwriteSlug: slug },
+        { signal: abort.signal },
+      );
+      if (!outcome.ok && !outcome.cancelled) {
+        setRunErrors((e) => ({ ...e, [slug]: outcome.message }));
       }
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      let succeeded = false;
-      let failure: string | null = null;
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const frames = buffer.split("\n\n");
-        buffer = frames.pop() ?? "";
-        for (const frame of frames) {
-          const line = frame.startsWith("data: ") ? frame.slice(6) : frame;
-          if (!line.trim()) continue;
-          try {
-            const event = JSON.parse(line) as {
-              kind: string;
-              message?: string;
-              errors?: string[];
-              phase?: string;
-            };
-            if (event.kind === "done") succeeded = true;
-            if (event.kind === "error") {
-              failure =
-                event.message ||
-                event.errors?.join("; ") ||
-                `Failed in phase ${event.phase}`;
-            }
-          } catch {
-            // skip malformed frames
-          }
-        }
-      }
-      if (!succeeded && failure) {
-        setRunErrors((e) => ({ ...e, [slug]: failure }));
-      }
-      return succeeded;
-    } catch (err) {
-      if ((err as Error).name !== "AbortError") {
-        setRunErrors((e) => ({
-          ...e,
-          [slug]: err instanceof Error ? err.message : String(err),
-        }));
-      }
-      return false;
+      return outcome.ok;
     } finally {
       cancelRef.current.abort = null;
     }

@@ -1,0 +1,292 @@
+/**
+ * The GenEvent stream contract — both halves of the generation seam.
+ *
+ * `generatePage` (generate-page.ts) emits typed GenEvents; the
+ * /api/generate/page route serializes them as SSE `data:` frames. This module
+ * owns everything a consumer needs to speak that wire format, so the five
+ * generation surfaces (the two modals, bulk regen, graph repair, expand)
+ * stop hand-rolling it:
+ *
+ *   - the GenEvent/GenPhase types (generate-page.ts re-exports them, so the
+ *     server pipeline and the MCP bundle keep their import surface)
+ *   - `readGenEvents`: the SSE frame parser — buffering, `data:` prefix,
+ *     malformed-frame tolerance
+ *   - `runGeneration`: POST + stream + fold into one GenOutcome — the whole
+ *     story for fire-and-observe consumers
+ *   - `reduceGenEvent` over GenProgress: the pure progress state machine the
+ *     modals render, with the shared phase vocabulary
+ *
+ * Deliberately React-free and framework-free: the parser and reducer are
+ * unit-testable, and nothing here can leak into the MCP bundle beyond types.
+ */
+
+import type { PageType, Provenance } from "@/lib/wiki/schema";
+
+export type GenEvent =
+  | { kind: "start"; agentId: string; agentVersion?: string | null; topic: string; type: PageType | null; cwd: string; generatedAtSha: string; overwriteSlug?: string }
+  | { kind: "phase"; phase: GenPhase; code?: number | null }
+  | { kind: "agent-stdout"; data: string }
+  | { kind: "agent-stderr"; data: string }
+  | { kind: "validation-error"; attempt: number; errors: string[] }
+  | { kind: "cancelled" }
+  | {
+      kind: "done";
+      slug: string;
+      path: string;
+      attempts: number;
+      url: string;
+      /** When auto-filed (ADR-0015), the parent it landed under. */
+      autoFiledUnder?: { title: string; slug: string } | null;
+    }
+  | { kind: "error"; phase: string; message?: string; errors?: string[]; preserved_source?: string | null };
+
+export type GenPhase =
+  | "spawning"
+  | "agent-running"
+  | "agent-exited"
+  | "extracting"
+  | "validating"
+  | "writing";
+
+/** One user-facing error string for an error event, derived the same way on
+ * every surface: explicit message, else the errors list, else the phase. */
+export function genErrorMessage(ev: Extract<GenEvent, { kind: "error" }>): string {
+  return (
+    ev.message ||
+    (ev.errors && ev.errors.length > 0
+      ? ev.errors.join("; ")
+      : `Failed in phase ${ev.phase}`)
+  );
+}
+
+/**
+ * Parse a /api/generate/page response body into GenEvents. Frames are
+ * `data: <json>` blocks separated by blank lines; partial frames are buffered
+ * across chunks and malformed frames are skipped — one garbled write from the
+ * agent must never kill the stream.
+ */
+export async function* readGenEvents(
+  body: ReadableStream<Uint8Array>,
+): AsyncGenerator<GenEvent> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  const parse = (frame: string): GenEvent | null => {
+    const line = frame.startsWith("data: ") ? frame.slice(6) : frame;
+    if (!line.trim()) return null;
+    try {
+      return JSON.parse(line) as GenEvent;
+    } catch {
+      return null;
+    }
+  };
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const frames = buffer.split("\n\n");
+      buffer = frames.pop() ?? "";
+      for (const frame of frames) {
+        const ev = parse(frame);
+        if (ev) yield ev;
+      }
+    }
+    // A well-formed stream ends on a frame boundary; still flush the tail so
+    // a final frame without its trailing blank line isn't dropped.
+    const tail = parse(buffer);
+    if (tail) yield tail;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+/** The /api/generate/page POST body. */
+export type GenRequest = {
+  agentId: string;
+  topic?: string;
+  type?: PageType;
+  /** Regen-in-place: overwrite this page; topic defaults to its title. */
+  overwriteSlug?: string;
+  /** How the page was created (ADR-0014). The route defaults to "outline". */
+  provenance?: Provenance;
+  /** Forest parent's page id (ADR-0013) for selection/agent expansion. */
+  parent?: string;
+  cwd?: string;
+};
+
+export type GenOutcome =
+  | {
+      ok: true;
+      slug: string;
+      url: string;
+      attempts: number;
+      autoFiledUnder: { title: string; slug: string } | null;
+    }
+  | { ok: false; cancelled: boolean; message: string };
+
+/**
+ * Run one generation to completion: POST the request, stream the events
+ * (tapping `onEvent` for progress UIs), and fold the terminal event into a
+ * single GenOutcome. HTTP failures, error events, cancellation (event or
+ * AbortSignal), and a stream that dies mid-flight all come back as a
+ * non-throwing `ok: false` — callers branch, never try/catch.
+ */
+export async function runGeneration(
+  request: GenRequest,
+  opts?: {
+    signal?: AbortSignal;
+    onEvent?: (ev: GenEvent) => void;
+    /** Injectable for tests; defaults to the global fetch. */
+    fetchImpl?: typeof fetch;
+  },
+): Promise<GenOutcome> {
+  const doFetch = opts?.fetchImpl ?? fetch;
+  try {
+    const res = await doFetch("/api/generate/page", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(request),
+      signal: opts?.signal,
+    });
+    if (!res.ok) return { ok: false, cancelled: false, message: await res.text() };
+    if (!res.body) {
+      return { ok: false, cancelled: false, message: "Server returned no body" };
+    }
+
+    let outcome: GenOutcome | null = null;
+    for await (const ev of readGenEvents(res.body)) {
+      opts?.onEvent?.(ev);
+      if (ev.kind === "done") {
+        outcome = {
+          ok: true,
+          slug: ev.slug,
+          url: ev.url,
+          attempts: ev.attempts,
+          autoFiledUnder: ev.autoFiledUnder ?? null,
+        };
+      } else if (ev.kind === "error") {
+        outcome = { ok: false, cancelled: false, message: genErrorMessage(ev) };
+      } else if (ev.kind === "cancelled") {
+        outcome = { ok: false, cancelled: true, message: "Cancelled" };
+      }
+    }
+    return (
+      outcome ?? {
+        ok: false,
+        cancelled: false,
+        message: "Stream ended without a result",
+      }
+    );
+  } catch (err) {
+    if ((err as Error).name === "AbortError") {
+      return { ok: false, cancelled: true, message: "Cancelled" };
+    }
+    return {
+      ok: false,
+      cancelled: false,
+      message: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
+/** The run phases plus the UI's resting states. */
+export type GenUiPhase = "idle" | GenPhase | "done" | "error";
+
+/** The one phase vocabulary every generation surface shows. */
+export const GEN_PHASE_LABELS: Record<GenUiPhase, string> = {
+  idle: "Idle",
+  spawning: "Spawning agent…",
+  "agent-running": "Agent is reading the codebase…",
+  "agent-exited": "Agent finished, parsing output…",
+  extracting: "Extracting MDX…",
+  validating: "Validating components & frontmatter…",
+  writing: "Writing page to disk…",
+  done: "Done",
+  error: "Error",
+};
+
+export type GenResultSummary = {
+  slug: string;
+  url: string;
+  attempts: number;
+  autoFiledUnder: { title: string; slug: string } | null;
+};
+
+/** Everything a progress UI renders about one run. */
+export type GenProgress = {
+  phase: GenUiPhase;
+  stdout: string;
+  validationErrors: string[];
+  attempts: number;
+  result: GenResultSummary | null;
+  errorMessage: string | null;
+};
+
+export const INITIAL_GEN_PROGRESS: GenProgress = {
+  phase: "idle",
+  stdout: "",
+  validationErrors: [],
+  attempts: 1,
+  result: null,
+  errorMessage: null,
+};
+
+const RUN_PHASES: readonly GenPhase[] = [
+  "spawning",
+  "agent-running",
+  "agent-exited",
+  "extracting",
+  "validating",
+  "writing",
+];
+
+/**
+ * Fold one GenEvent into the progress state — the state machine both modals
+ * used to hand-roll. Pure; wire data is untrusted (JSON off a stream), so an
+ * unknown phase or kind leaves the state unchanged rather than corrupting it.
+ */
+export function reduceGenEvent(p: GenProgress, ev: GenEvent): GenProgress {
+  switch (ev.kind) {
+    case "start":
+      return { ...p, phase: "spawning" };
+    case "phase":
+      return RUN_PHASES.includes(ev.phase) ? { ...p, phase: ev.phase } : p;
+    case "agent-stdout":
+      return { ...p, stdout: p.stdout + ev.data, phase: "agent-running" };
+    case "agent-stderr":
+      return { ...p, stdout: p.stdout + ev.data };
+    case "validation-error":
+      return {
+        ...p,
+        validationErrors: ev.errors,
+        attempts: ev.attempt + 1,
+        stdout: p.stdout + `\n--- retry ${ev.attempt + 1} ---\n`,
+      };
+    case "cancelled":
+      return INITIAL_GEN_PROGRESS;
+    case "done":
+      return {
+        ...p,
+        phase: "done",
+        attempts: ev.attempts,
+        result: {
+          slug: ev.slug,
+          url: ev.url,
+          attempts: ev.attempts,
+          autoFiledUnder: ev.autoFiledUnder ?? null,
+        },
+      };
+    case "error":
+      return {
+        ...p,
+        phase: "error",
+        errorMessage: genErrorMessage(ev),
+        validationErrors: ev.errors ?? p.validationErrors,
+      };
+    default:
+      return p;
+  }
+}
