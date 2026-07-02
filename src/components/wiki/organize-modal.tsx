@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { PageSummary } from "@/lib/wiki/read";
+import type { ApplyResults } from "@/lib/wiki/consolidate-apply";
 
 /**
  * Manual consolidation (ADR-0015) from the reader. The detection engine only
@@ -135,7 +136,7 @@ export function OrganizeModal({
       }
       const data = (await res.json()) as {
         ok: boolean;
-        results?: { failed?: { op: string; error: string }[] };
+        results?: ApplyResults;
       };
       const failed = data.results?.failed ?? [];
       if (!data.ok || failed.length > 0) {

@@ -24,7 +24,9 @@ import {
 import {
   applyMerge,
   applyReparent,
-  type MergeResult,
+  type ApplyResults,
+  type MergeOp,
+  type ReparentOp,
 } from "@/lib/wiki/consolidate-apply";
 
 export const runtime = "nodejs";
@@ -43,8 +45,6 @@ export async function GET() {
   return NextResponse.json({ status, proposal });
 }
 
-type MergeOp = { keep: string; dissolve: string };
-type ReparentOp = { page: string; newParent: string };
 type Body =
   | { op: "mark-consolidated" }
   | { op: "apply"; merges?: MergeOp[]; reparents?: ReparentOp[] };
@@ -74,9 +74,9 @@ export async function POST(req: Request) {
   }
 
   if (body.op === "apply") {
-    const merged: MergeResult[] = [];
-    const reparented: ReparentOp[] = [];
-    const failed: { op: string; error: string }[] = [];
+    const merged: ApplyResults["merged"] = [];
+    const reparented: ApplyResults["reparented"] = [];
+    const failed: ApplyResults["failed"] = [];
 
     // Merges first — they consume pages a later re-parent might reference.
     for (const m of body.merges ?? []) {

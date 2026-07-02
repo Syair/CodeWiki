@@ -11,6 +11,13 @@ import {
   AlertCircle,
   ArrowRight,
 } from "lucide-react";
+import type {
+  ConsolidationStatus,
+  EnrichedMerge,
+  EnrichedProposal,
+  EnrichedReparent,
+} from "@/lib/wiki/consolidate";
+import type { ApplyResults } from "@/lib/wiki/consolidate-apply";
 
 /**
  * Consolidation review surface (ADR-0015). Shows the proposal an agent/heuristic
@@ -19,26 +26,12 @@ import {
  * the user that git is the undo.
  */
 
-type PageRef = { id: string; slug: string; title: string; url: string };
-type Merge = { keep: PageRef; dissolve: PageRef; score: number; sharedRefs: string[] };
-type Reparent = { page: PageRef; newParent: PageRef; score: number; confident: boolean };
-type Status = {
-  due: boolean;
-  currentCount: number;
-  baseline: number | null;
-  sinceCount: number;
-  threshold: number;
-};
-type Data = { status: Status; proposal: { merges: Merge[]; reparents: Reparent[] } };
-
-type ApplyResult = {
-  ok: boolean;
-  results: {
-    merged: { keepSlug: string; dissolvedSlug: string }[];
-    reparented: unknown[];
-    failed: { op: string; error: string }[];
-  };
-};
+type Merge = EnrichedMerge;
+type Reparent = EnrichedReparent;
+/** What GET /api/consolidate returns — the lib types are the contract. */
+type Data = { status: ConsolidationStatus; proposal: EnrichedProposal };
+/** What POST {op:"apply"} returns. */
+type ApplyResult = { ok: boolean; results: ApplyResults };
 
 const mergeKey = (m: Merge) => `m:${m.dissolve.id}`;
 const reparentKey = (r: Reparent) => `r:${r.page.id}`;
@@ -172,7 +165,7 @@ export function ConsolidateView() {
   );
 }
 
-function StatusBar({ status }: { status: Status }) {
+function StatusBar({ status }: { status: ConsolidationStatus }) {
   return (
     <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-border bg-muted/20 px-4 py-2.5 text-xs">
       <span>

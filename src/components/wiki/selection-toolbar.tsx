@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Search, Sparkles, Loader2, ArrowRight, AlertCircle } from "lucide-react";
 import { runGeneration } from "@/lib/wiki/gen-events";
+import type { RelatedHit } from "@/lib/wiki/find-related";
 import { fetchAgents } from "./use-agents";
 
 /**
@@ -16,7 +17,8 @@ import { fetchAgents } from "./use-agents";
  * available agent silently rather than prompting for one.
  */
 
-type Related = { id: string; slug: string; title: string; url: string; score: number };
+/** What /api/find-related returns — the lib type is the contract. */
+type Related = RelatedHit;
 
 /** Compact labels for the toolbar's one-line status (vs the modals' fuller
  * GEN_PHASE_LABELS — this surface is a floating sliver, not a dialog). */

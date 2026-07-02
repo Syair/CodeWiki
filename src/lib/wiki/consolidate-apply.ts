@@ -29,11 +29,29 @@ async function loadPages(wikiDir: string): Promise<PageDoc[]> {
   return (await loadPageDocs(wikiDir)).filter((d) => d.id !== null);
 }
 
+/** One approved merge: dissolve one page id into another. The POST wire shape. */
+export type MergeOp = { keep: string; dissolve: string };
+
+/** One approved re-parent: move a page id under a new parent id. The POST wire shape. */
+export type ReparentOp = { page: string; newParent: string };
+
 export type MergeResult = {
   keepSlug: string;
   dissolvedSlug: string;
   inboundRewritten: number;
   childrenReparented: number;
+};
+
+/**
+ * What one apply call reports back — the shared contract between the
+ * /api/consolidate route and its two callers (consolidate view, organize
+ * modal). Per-op failures are collected, not thrown: one bad op must not
+ * abort the approved rest.
+ */
+export type ApplyResults = {
+  merged: MergeResult[];
+  reparented: ReparentOp[];
+  failed: { op: string; error: string }[];
 };
 
 /**
@@ -43,7 +61,7 @@ export type MergeResult = {
  */
 export async function applyMerge(
   wikiDir: string,
-  { keep, dissolve }: { keep: string; dissolve: string },
+  { keep, dissolve }: MergeOp,
 ): Promise<MergeResult> {
   if (keep === dissolve) throw new Error("Cannot merge a page into itself");
 
@@ -117,7 +135,7 @@ function isAncestor(
  */
 export async function applyReparent(
   wikiDir: string,
-  { page, newParent }: { page: string; newParent: string },
+  { page, newParent }: ReparentOp,
 ): Promise<{ slug: string }> {
   if (page === newParent) throw new Error("Cannot re-parent a page under itself");
 

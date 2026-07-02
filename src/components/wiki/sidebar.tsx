@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import type { PageSummary } from "@/lib/wiki/read";
 import type { PageType } from "@/lib/wiki/schema";
-import type { RefStatus } from "@/lib/drift";
+import type { PageDriftSummary, RefStatus } from "@/lib/drift";
 import type {
   OutlineStateSnapshot,
   OutlinePhase,
@@ -242,7 +242,7 @@ export function WikiSidebar({
     let cancelled = false;
     fetch("/api/drift?all=1", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d: { pages: { slug: string; state: RefStatus }[] } | null) => {
+      .then((d: { pages: PageDriftSummary[] } | null) => {
         if (cancelled || !d) return;
         const map: Record<string, RefStatus> = {};
         for (const p of d.pages) map[p.slug] = p.state;
