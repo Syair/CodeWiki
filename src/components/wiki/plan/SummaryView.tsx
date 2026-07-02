@@ -1,7 +1,8 @@
 "use client";
 
 import { BatchProgressView } from "./BatchProgressView";
-import type { OutlineStateSnapshot, Agent } from "./types";
+import type { OutlineStateSnapshot } from "./types";
+import type { Agent } from "../use-agents";
 
 /**
  * The summary state is the same two-pane shell as the batch progress view —

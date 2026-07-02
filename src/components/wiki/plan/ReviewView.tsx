@@ -18,12 +18,9 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import type { PageType } from "@/lib/wiki/schema";
-import type {
-  OutlineStateSnapshot,
-  DraftPage,
-  Agent,
-} from "./types";
+import type { OutlineStateSnapshot, DraftPage } from "./types";
 import { formatReference, PAGE_TYPE_ORDER } from "./types";
+import type { Agent } from "../use-agents";
 import { PAGE_TYPE_LABEL } from "../vocab";
 import { SurveyView } from "./SurveyView";
 

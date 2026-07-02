@@ -72,15 +72,6 @@ export type OutlineStateSnapshot = {
   errorMessage?: string;
 };
 
-export type Agent = {
-  id: string;
-  name: string;
-  binary: string;
-  available: boolean;
-  path?: string | null;
-  version?: string | null;
-};
-
 export const PAGE_TYPE_ORDER: PageType[] = [
   "flow",
   "overview",

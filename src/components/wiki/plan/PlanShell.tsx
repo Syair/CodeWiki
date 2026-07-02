@@ -8,12 +8,10 @@ import {
   ArrowRight,
   RefreshCw,
 } from "lucide-react";
-import type {
-  OutlineStateSnapshot,
-  Agent,
-  OutlinePhase,
-} from "./types";
+import type { OutlineStateSnapshot, OutlinePhase } from "./types";
 import { isTerminalPhase } from "./types";
+import { useAgents, type Agent } from "../use-agents";
+import { AgentPicker } from "../agent-picker";
 import { Button } from "@/components/ui/button";
 import { SurveyView } from "./SurveyView";
 import { ReviewView } from "./ReviewView";
@@ -24,8 +22,8 @@ const POLL_INTERVAL_MS = 1000;
 
 export function PlanShell() {
   const [state, setState] = useState<OutlineStateSnapshot | null>(null);
-  const [agents, setAgents] = useState<Agent[] | null>(null);
-  const [selectedAgentId, setSelectedAgentId] = useState<string>("");
+  const { agents, agentId: selectedAgentId, setAgentId: setSelectedAgentId } =
+    useAgents();
   const [actionError, setActionError] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -40,20 +38,12 @@ export function PlanShell() {
     }
   }, []);
 
-  // Initial state + agent load. setState happens inside async callbacks, but
-  // the React 19 lint rule still flags the await chain as effect-bound state.
-  // This is the canonical "fetch on mount" pattern — disable explicitly.
+  // Initial state load (agents come from useAgents). setState happens inside
+  // an async callback, but the React 19 lint rule still flags the await chain
+  // as effect-bound state. Canonical "fetch on mount" — disable explicitly.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void fetchState();
-    void fetch("/api/agents", { cache: "no-store" })
-      .then((r) => r.json() as Promise<{ agents: Agent[] }>)
-      .then((d) => {
-        setAgents(d.agents);
-        const first = d.agents.find((a) => a.available);
-        if (first) setSelectedAgentId(first.id);
-      })
-      .catch(() => setAgents([]));
   }, [fetchState]);
 
   // Polling while non-terminal.
@@ -75,7 +65,6 @@ export function PlanShell() {
   }, [state?.phase, fetchState, state]);
 
   const agent = agents?.find((a) => a.id === selectedAgentId) ?? null;
-  const availableAgents = agents?.filter((a) => a.available) ?? [];
 
   const handleStart = async () => {
     if (!agent) return;
@@ -186,7 +175,6 @@ export function PlanShell() {
       {state.phase === "idle" && (
         <IdleView
           agents={agents}
-          availableAgents={availableAgents}
           agent={agent}
           setSelectedAgentId={setSelectedAgentId}
           existingPagesCount={state.existingPages.length}
@@ -295,14 +283,12 @@ function CancelStrip({
 
 function IdleView({
   agents,
-  availableAgents,
   agent,
   setSelectedAgentId,
   existingPagesCount,
   onStart,
 }: {
   agents: Agent[] | null;
-  availableAgents: Agent[];
   agent: Agent | null;
   setSelectedAgentId: (id: string) => void;
   existingPagesCount: number;
@@ -329,54 +315,12 @@ function IdleView({
         <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
           Agent
         </p>
-        {agents === null ? (
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Loader2 className="size-3.5 animate-spin" />
-            Detecting…
-          </div>
-        ) : availableAgents.length === 0 ? (
-          <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
-            No coding agents found on PATH. Install <code>claude</code> or{" "}
-            <code>codex</code> and refresh.
-          </p>
-        ) : (
-          <ul className="space-y-1.5">
-            {availableAgents.map((a) => {
-              const selected = a.id === agent?.id;
-              return (
-                <li key={a.id}>
-                  <button
-                    onClick={() => setSelectedAgentId(a.id)}
-                    className={`flex w-full items-start gap-3 rounded-md border px-3 py-2 text-left transition-colors ${
-                      selected
-                        ? "border-primary bg-primary/5"
-                        : "border-border hover:bg-muted/50"
-                    }`}
-                  >
-                    <span
-                      className={`mt-0.5 size-3 shrink-0 rounded-full border-2 ${
-                        selected
-                          ? "border-primary bg-primary"
-                          : "border-muted-foreground/40"
-                      }`}
-                    />
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-center gap-1.5">
-                        <span className="text-sm font-medium">{a.name}</span>
-                        <span className="rounded bg-muted px-1 py-0.5 font-mono text-[10px] text-muted-foreground">
-                          {a.binary}
-                        </span>
-                      </span>
-                      <span className="block truncate font-mono text-[10px] text-muted-foreground">
-                        {a.version ?? "version unknown"} · {a.path}
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+        <AgentPicker
+          agents={agents}
+          agentId={agent?.id ?? ""}
+          onSelect={setSelectedAgentId}
+          availableOnly
+        />
       </div>
 
       <Button

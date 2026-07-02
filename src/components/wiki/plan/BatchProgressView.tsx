@@ -18,8 +18,8 @@ import type {
   OutlineStateSnapshot,
   BatchPageState,
   BatchPageStatus,
-  Agent,
 } from "./types";
+import type { Agent } from "../use-agents";
 
 const STATUS_LABEL: Record<BatchPageStatus, string> = {
   queued: "Queued",
