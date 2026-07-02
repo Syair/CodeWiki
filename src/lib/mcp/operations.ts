@@ -14,12 +14,19 @@ import { access } from "node:fs/promises";
 import { join } from "node:path";
 import { detectAgents, type AgentStatus } from "@/lib/agents";
 import { splitPage } from "@/lib/drift/frontmatter";
+import {
+  openSourceWindow,
+  type SourceWindow,
+  type SourceWindowErrorCode,
+  type SourceWindowRequest,
+} from "@/lib/source/window";
 import { findRelatedHits, type RelatedHit } from "@/lib/wiki/find-related";
 import { WIKI_DIR } from "@/lib/wiki/layout";
 import { listSlugs, readPage } from "@/lib/wiki/read";
 import type { Frontmatter, PageType } from "@/lib/wiki/schema";
 import type { WikiTarget } from "@/lib/wiki/target";
 import {
+  citingPages,
   loadRoutingMap,
   loadOrBuildRoutingMap,
   type RoutingMap,
@@ -139,6 +146,38 @@ export async function getPageOp(
     type: fm.type,
     body: split.body,
     frontmatter: fm,
+  };
+}
+
+export type GetSourceResult =
+  | {
+      ok: true;
+      window: SourceWindow;
+      /** Pages that cite this file, from the routing map's reverse index. */
+      citedBy: { slug: string; title: string }[];
+    }
+  | { ok: false; code: SourceWindowErrorCode; message: string };
+
+/**
+ * Open a **Source window** (CONTEXT.md) on the target codebase — the Live
+ * endpoint's read of *current* source, the second adapter over
+ * `openSourceWindow`. The safety invariants (containment inside `cwd`, the
+ * extension allowlist, byte/line caps) live behind that seam and cannot be
+ * skipped here; this operation composes only the reverse-index `citedBy`.
+ * No Shiki — the window is raw text, per the transport-neutral contract.
+ */
+export async function getSourceOp(
+  req: SourceWindowRequest,
+  callCwd?: string,
+): Promise<GetSourceResult> {
+  const { cwd, wikiDir } = await resolveAgentWikiTarget(callCwd);
+  const result = await openSourceWindow(req, { cwd });
+  if (!result.ok) return result;
+  const map = await loadOrBuildRoutingMap(wikiDir);
+  return {
+    ok: true,
+    window: result.window,
+    citedBy: citingPages(map, result.window.path),
   };
 }
 

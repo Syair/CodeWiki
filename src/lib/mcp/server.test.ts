@@ -42,14 +42,21 @@ describe("createCodewikiMcpServer", () => {
   it("exposes the read tools plus expand by default", async () => {
     const { client } = await connect();
     const names = (await client.listTools()).tools.map((t) => t.name).sort();
-    expect(names).toEqual(["expand", "find_related", "get_page", "get_routing_map"]);
+    expect(names).toEqual([
+      "expand",
+      "find_related",
+      "get_page",
+      "get_routing_map",
+      "get_source",
+    ]);
   });
 
-  it("omits expand in read-only mode", async () => {
+  it("omits expand in read-only mode, keeping the read tools", async () => {
     const { client } = await connect({ readOnly: true });
     const names = (await client.listTools()).tools.map((t) => t.name);
     expect(names).not.toContain("expand");
     expect(names).toContain("find_related");
+    expect(names).toContain("get_source");
   });
 
   it("find_related returns structured matches", async () => {
@@ -91,6 +98,53 @@ describe("createCodewikiMcpServer", () => {
     const { client } = await connect();
     const res = await client.readResource({ uri: "codewiki://page/retry-logic" });
     expect((res.contents[0] as { text: string }).text).toContain("Body text.");
+  });
+
+  it("get_source returns a Source window with citedBy", async () => {
+    await mkdir(join(cwd, "src"), { recursive: true });
+    await writeFile(
+      join(cwd, "src", "util.ts"),
+      "export const a = 1;\nexport const b = 2;\nexport const c = 3;\n",
+      "utf8",
+    );
+    const { client } = await connect();
+    const res = await client.callTool({
+      name: "get_source",
+      arguments: { path: "src/util.ts", lines: "2-3" },
+    });
+    expect(res.isError).toBeFalsy();
+    const w = res.structuredContent as {
+      path: string;
+      startLine: number;
+      endLine: number;
+      body: string;
+      truncated: boolean;
+      citedBy: unknown[];
+    };
+    expect(w.path).toBe("src/util.ts");
+    expect(w.startLine).toBe(2);
+    expect(w.endLine).toBe(3);
+    expect(w.body).toBe("export const b = 2;\nexport const c = 3;");
+    expect(w.truncated).toBe(true);
+    expect(w.citedBy).toEqual([]); // the fixture pages cite nothing
+    expect(JSON.stringify(res.content)).toContain("export const b = 2;");
+  });
+
+  it("get_source maps domain failures to isError with the code", async () => {
+    const { client } = await connect();
+    const escape = await client.callTool({
+      name: "get_source",
+      arguments: { path: "../evil.ts" },
+    });
+    expect(escape.isError).toBe(true);
+    expect(JSON.stringify(escape.content)).toContain("escapes-root");
+
+    const missing = await client.callTool({
+      name: "get_source",
+      arguments: { path: "src/nope.ts" },
+    });
+    expect(missing.isError).toBe(true);
+    expect(JSON.stringify(missing.content)).toContain("not-found");
   });
 
   it("expand errors clearly when CODEWIKI_AGENT is unset", async () => {

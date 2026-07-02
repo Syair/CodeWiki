@@ -2,7 +2,7 @@
  * The Source window seam (CONTEXT.md): the bounded slice of *current* source a
  * Reference opens onto. Transport-neutral — raw line text + 1-based
  * coordinates, no HTML; Shiki and the reverse-index `citedBy` are adapter
- * compositions (`/api/source` today, the Live endpoint's `get_source` later).
+ * compositions (`/api/source`, the Live endpoint's `get_source`).
  *
  * The safety invariants live behind this seam and no adapter can skip them:
  * containment inside `cwd` (checked before any filesystem access), the source

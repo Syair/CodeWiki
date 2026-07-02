@@ -3,8 +3,9 @@
  *
  * A thin adapter: it registers the read **Resources** (`codewiki://routing-map`,
  * `codewiki://page/{slug}`) and the **Tools** (`find_related`, `get_page`,
- * `get_routing_map`, `expand`) over the domain operations in `operations.ts`
- * and the shared `expandConcept`, then maps their results onto MCP content.
+ * `get_routing_map`, `get_source`, `expand`) over the domain operations in
+ * `operations.ts` and the shared `expandConcept`, then maps their results onto
+ * MCP content.
  *
  * Result convention (ADR-0020): tools return `structuredContent` (validated
  * against a declared output schema — the caller's contract) plus a short text
@@ -26,10 +27,12 @@ import {
 import type { GenEvent } from "@/lib/wiki/generate-page";
 import { createCliAgent } from "@/lib/agents";
 import { expandConcept } from "@/lib/wiki/expand-service";
+import { parseLineRange } from "@/lib/source/window";
 import {
   findRelatedOp,
   getPageOp,
   getRoutingMapOp,
+  getSourceOp,
   listPageSlugs,
   McpUserError,
   resolveAgent,
@@ -238,6 +241,63 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
         return {
           content: text(JSON.stringify(map, null, 2)),
           structuredContent: map as unknown as Record<string, unknown>,
+        };
+      }),
+  );
+
+  addTool(server, "get_source",
+    {
+      title: "Get a Source window",
+      description:
+        "Open a bounded window of *current* source — the code a wiki Reference points at. " +
+        'An explicit lines range ("N-M", 1-based inclusive) wins; else a symbol anchors a ' +
+        "fixed window around the line where it resolves (a miss degrades to the whole file); " +
+        "else the whole file. Hard byte/line caps apply and truncation is never silent: " +
+        "truncated=true whenever the full file is not shown, byteCapped=true when the file's " +
+        "tail is unreachable even via lines. citedBy lists the wiki pages citing this file.",
+      inputSchema: {
+        path: z.string().min(1).describe("Project-relative source path"),
+        symbol: z.string().optional().describe("Symbol to anchor the window on"),
+        lines: z
+          .string()
+          .regex(/^\d+-\d+$/, 'expected "N-M"')
+          .optional()
+          .describe('Explicit 1-based inclusive range "N-M"; wins over symbol'),
+        cwd: z.string().optional(),
+      },
+      outputSchema: {
+        path: z.string(),
+        ext: z.string(),
+        symbol: z.string().nullable(),
+        symbolLine: z.number().nullable(),
+        startLine: z.number(),
+        endLine: z.number(),
+        totalLines: z.number(),
+        body: z.string(),
+        truncated: z.boolean(),
+        byteCapped: z.boolean(),
+        citedBy: z.array(z.object({ slug: z.string(), title: z.string() })),
+      },
+    },
+    async ({ path, symbol, lines, cwd: callCwd }) =>
+      guard(async () => {
+        const result = await getSourceOp(
+          { path, symbol, lines: parseLineRange(lines) },
+          callCwd,
+        );
+        if (!result.ok) return errorResult(`${result.message} (${result.code}).`);
+        const w = result.window;
+        const anchor =
+          w.symbolLine !== null ? `, ${w.symbol} at line ${w.symbolLine}` : "";
+        const cut = w.byteCapped
+          ? " [byte-capped: the tail is unreachable]"
+          : w.truncated
+            ? " [windowed: page with lines=N-M]"
+            : "";
+        const summary = `${w.path} lines ${w.startLine}-${w.endLine} of ${w.totalLines}${anchor}${cut}`;
+        return {
+          content: text(`${summary}\n\n\`\`\`${w.ext.slice(1)}\n${w.body}\n\`\`\``),
+          structuredContent: { ...w, citedBy: result.citedBy },
         };
       }),
   );

@@ -8,7 +8,7 @@
 
 import { NextResponse } from "next/server";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import { loadOrBuildRoutingMap } from "@/lib/wiki/routing-map";
+import { citingPages, loadOrBuildRoutingMap } from "@/lib/wiki/routing-map";
 import {
   openSourceWindow,
   parseLineRange,
@@ -109,26 +109,14 @@ async function highlightLines(
   }
 }
 
-/**
- * Reverse index (CONTEXT.md): pages-that-cite-this-file, answered from the
- * routing map's materialized `byFile` index instead of re-scanning every
- * page's references per request. `excludeSlug` drops the page the reader is
- * already on.
- */
+/** Reverse index (CONTEXT.md): pages-that-cite-this-file, via the shared
+ * `citingPages` lookup. `excludeSlug` drops the page the reader is already on. */
 async function citedBy(
   posixPath: string,
   wikiDir: string,
   excludeSlug: string | null,
 ): Promise<{ slug: string; title: string }[]> {
-  const map = await loadOrBuildRoutingMap(wikiDir);
-  const byId = new Map(map.pages.map((p) => [p.id, p]));
-  const out: { slug: string; title: string }[] = [];
-  for (const id of map.byFile[posixPath] ?? []) {
-    const page = byId.get(id);
-    if (!page || page.slug === excludeSlug) continue;
-    out.push({ slug: page.slug, title: page.title });
-  }
-  return out;
+  return citingPages(await loadOrBuildRoutingMap(wikiDir), posixPath, excludeSlug);
 }
 
 export async function GET(req: Request) {

@@ -114,6 +114,28 @@ export type RoutingMap = {
   bySymbol: Record<string, string[]>;
 };
 
+/**
+ * Reverse-index lookup (CONTEXT.md): the pages that cite a code file, answered
+ * from the map's materialized `byFile` index instead of re-scanning every
+ * page's references. Shared by the Source window adapters (`/api/source`, the
+ * Live endpoint's `get_source`); `excludeSlug` drops the page the caller is
+ * already on.
+ */
+export function citingPages(
+  map: RoutingMap,
+  posixPath: string,
+  excludeSlug: string | null = null,
+): { slug: string; title: string }[] {
+  const byId = new Map(map.pages.map((p) => [p.id, p]));
+  const out: { slug: string; title: string }[] = [];
+  for (const id of map.byFile[posixPath] ?? []) {
+    const page = byId.get(id);
+    if (!page || page.slug === excludeSlug) continue;
+    out.push({ slug: page.slug, title: page.title });
+  }
+  return out;
+}
+
 function distinct(values: string[]): string[] {
   const seen = new Set<string>();
   const out: string[] = [];

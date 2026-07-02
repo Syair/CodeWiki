@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { newPageId, isValidPageId } from "./id";
 import {
   buildRoutingMap,
+  citingPages,
   ensurePageIds,
   writeRoutingMap,
   loadRoutingMap,
@@ -118,6 +119,46 @@ describe("buildRoutingMap (pure)", () => {
     expect(a.lines).toEqual(["src/x.ts#L1-9"]);
     // Both pages cite the same symbol → bySymbol lists both, in slug order.
     expect(map.bySymbol["src/x.ts#foo"]).toEqual(["A", "B"]);
+  });
+});
+
+describe("citingPages", () => {
+  const map = buildRoutingMap([
+    {
+      id: "ID_WIKI",
+      slug: "wiki-layer",
+      title: "Wiki Layer",
+      type: "module",
+      parent: null,
+      provenance: "outline",
+      referencePaths: ["src/lib/wiki/read.ts"],
+    },
+    {
+      id: "ID_DRIFT",
+      slug: "drift-module",
+      title: "The drift detection module",
+      type: "module",
+      parent: "ID_WIKI",
+      provenance: "outline",
+      referencePaths: ["src/lib/wiki/read.ts", "src/lib/drift/check.ts"],
+    },
+  ]);
+
+  it("answers pages-that-cite-this-file from byFile, in map order", () => {
+    expect(citingPages(map, "src/lib/wiki/read.ts")).toEqual([
+      { slug: "drift-module", title: "The drift detection module" },
+      { slug: "wiki-layer", title: "Wiki Layer" },
+    ]);
+  });
+
+  it("drops the excluded slug", () => {
+    expect(citingPages(map, "src/lib/wiki/read.ts", "wiki-layer")).toEqual([
+      { slug: "drift-module", title: "The drift detection module" },
+    ]);
+  });
+
+  it("returns [] for an uncited file", () => {
+    expect(citingPages(map, "src/nope.ts")).toEqual([]);
   });
 });
 
