@@ -26,11 +26,11 @@ import type { RefStatus } from "@/lib/drift";
 import type { PageGraphData, CitedFile } from "@/lib/wiki/page-graph";
 import {
   TYPE_COLOR,
-  TYPE_LABEL,
   TYPE_ORDER,
   ORPHAN_RING,
   OVERLAP_EDGE_COLOR,
 } from "./graph-theme";
+import { PAGE_TYPE_LABEL } from "../vocab";
 
 const GraphCanvas = dynamic(() => import("./graph-canvas"), {
   ssr: false,
@@ -227,7 +227,7 @@ export function GraphView({
                     className="size-2.5 shrink-0 rounded-full"
                     style={{ background: TYPE_COLOR[t] }}
                   />
-                  <span className="flex-1">{TYPE_LABEL[t]}</span>
+                  <span className="flex-1">{PAGE_TYPE_LABEL[t]}</span>
                 </button>
               </li>
             );
@@ -358,7 +358,7 @@ export function GraphView({
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">{selected.title}</p>
               <p className="text-[11px] text-muted-foreground">
-                {TYPE_LABEL[selected.type]}
+                {PAGE_TYPE_LABEL[selected.type]}
                 {selected.isOrphan && " · orphan"}
                 {driftOn &&
                   driftBySlug &&

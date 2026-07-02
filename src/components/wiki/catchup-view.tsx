@@ -22,29 +22,7 @@ import {
 import type { LoadedCatchup } from "@/lib/catchup/load";
 import type { AffectedPage } from "@/lib/catchup/compute";
 import type { ReviewQueueItem } from "@/lib/catchup/review-queue";
-import type { RefStatus } from "@/lib/drift";
-
-const STATE_DOT: Record<RefStatus, string> = {
-  fresh: "bg-emerald-500",
-  stale: "bg-amber-500",
-  broken: "bg-rose-500",
-  unknown: "bg-muted-foreground/40",
-};
-
-const STATE_BADGE: Record<RefStatus, string> = {
-  fresh:
-    "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100",
-  stale: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-100",
-  broken: "bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-100",
-  unknown: "bg-muted text-muted-foreground",
-};
-
-const TYPE_LABEL: Record<string, string> = {
-  flow: "Flow",
-  overview: "Overview",
-  module: "Module",
-  glossary: "Glossary",
-};
+import { PAGE_TYPE_LABEL, STATE_BADGE, STATE_DOT } from "./vocab";
 
 /**
  * Monday catch-up (ADR-0012): what changed in the codebase since the user last
@@ -316,7 +294,7 @@ function AffectedRow({ page }: { page: AffectedPage }) {
             {page.title}
           </Link>
           <p className="font-mono text-[11px] text-muted-foreground">
-            {TYPE_LABEL[page.type] ?? page.type}
+            {PAGE_TYPE_LABEL[page.type]}
           </p>
         </div>
         <span

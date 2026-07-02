@@ -180,7 +180,13 @@ export function classifyReference(ref: Reference, probe: Probe): RefDrift {
   }
 }
 
-const SEVERITY: Record<RefStatus, number> = {
+/**
+ * The canonical severity order of the drift vocabulary (CONTEXT.md
+ * "Freshness"): fresh < unknown < stale < broken. `rollUpState` takes the
+ * worst; surfaces that sort loudest-first sort by this descending. The one
+ * encoding — don't re-declare a rank table per surface.
+ */
+export const REF_STATUS_SEVERITY: Record<RefStatus, number> = {
   fresh: 0,
   unknown: 1,
   stale: 2,
@@ -200,6 +206,8 @@ export function rollUpState(
 ): RefStatus {
   return refs.reduce<RefStatus>((worst, r) => {
     const status = coarse && r.status === "stale" ? "fresh" : r.status;
-    return SEVERITY[status] > SEVERITY[worst] ? status : worst;
+    return REF_STATUS_SEVERITY[status] > REF_STATUS_SEVERITY[worst]
+      ? status
+      : worst;
   }, "fresh");
 }

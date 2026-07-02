@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import type { PageType } from "@/lib/wiki/schema";
-import { PAGE_TYPE_LABEL } from "./types";
+import { PAGE_TYPE_LABEL } from "../vocab";
 import type {
   OutlineStateSnapshot,
   BatchPageState,

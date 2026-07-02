@@ -81,13 +81,6 @@ export type Agent = {
   version?: string | null;
 };
 
-export const PAGE_TYPE_LABEL: Record<PageType, string> = {
-  flow: "Flow",
-  overview: "Overview",
-  module: "Module",
-  glossary: "Glossary",
-};
-
 export const PAGE_TYPE_ORDER: PageType[] = [
   "flow",
   "overview",

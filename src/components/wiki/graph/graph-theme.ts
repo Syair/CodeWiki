@@ -20,13 +20,6 @@ export const TYPE_COLOR: Record<PageType, string> = {
   glossary: "#ec4899", // pink
 };
 
-export const TYPE_LABEL: Record<PageType, string> = {
-  overview: "Overview",
-  flow: "Flow",
-  module: "Module",
-  glossary: "Glossary",
-};
-
 /** Legend/filter order — Overview and Flow first, mirroring the sidebar. */
 export const TYPE_ORDER: PageType[] = ["overview", "flow", "module", "glossary"];
 

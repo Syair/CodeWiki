@@ -19,6 +19,7 @@ export {
 } from "./treesitter";
 export {
   classifyReference,
+  REF_STATUS_SEVERITY,
   type Probe,
   type Detail,
   type SymbolResolution,

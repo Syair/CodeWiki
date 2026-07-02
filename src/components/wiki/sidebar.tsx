@@ -21,6 +21,7 @@ import type {
   OutlineStateSnapshot,
   OutlinePhase,
 } from "@/components/wiki/plan/types";
+import { STATE_DOT, STATE_LABEL } from "./vocab";
 
 // Type no longer groups the sidebar (ADR-0013: navigation is a forest). It
 // still orders roots and siblings so the Overview and Flows surface first.
@@ -104,21 +105,6 @@ const PHASE_LABEL: Partial<Record<OutlinePhase, string>> = {
   batching: "Generating pages…",
 };
 
-/** Sidebar freshness dot per drift state. Unknown/pending stays neutral. */
-const DOT_BY_STATE: Record<RefStatus, string> = {
-  fresh: "bg-emerald-500",
-  stale: "bg-amber-500",
-  broken: "bg-rose-500",
-  unknown: "bg-muted-foreground/30",
-};
-
-/** Plain-English meaning of each freshness state — dot tooltip + legend. */
-const STATE_LABEL: Record<RefStatus, string> = {
-  fresh: "Fresh — citations match the code",
-  stale: "Stale — code changed since generation",
-  broken: "Broken — citations no longer resolve",
-  unknown: "Unknown — not checked yet",
-};
 
 function PageLink({
   page,
@@ -140,7 +126,7 @@ function PageLink({
     >
       <span
         title={`${page.title} — ${STATE_LABEL[state ?? "unknown"]}`}
-        className={`size-1.5 shrink-0 rounded-full ${DOT_BY_STATE[state ?? "unknown"]}`}
+        className={`size-1.5 shrink-0 rounded-full ${STATE_DOT[state ?? "unknown"]}`}
       />
       <span title={page.title} className="flex-1 truncate">
         {page.title}
@@ -487,7 +473,7 @@ function FreshnessLegend() {
       <ul className="mt-1.5 space-y-1 px-1">
         {(["fresh", "stale", "broken", "unknown"] as const).map((s) => (
           <li key={s} className="flex items-center gap-2 text-[11px] text-muted-foreground">
-            <span className={`size-1.5 shrink-0 rounded-full ${DOT_BY_STATE[s]}`} />
+            <span className={`size-1.5 shrink-0 rounded-full ${STATE_DOT[s]}`} />
             <span>{STATE_LABEL[s]}</span>
           </li>
         ))}

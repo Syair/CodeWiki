@@ -13,7 +13,9 @@ import {
   Unlink,
   XCircle,
 } from "lucide-react";
+import { REF_STATUS_SEVERITY } from "@/lib/drift";
 import type { PageDriftDetail, RefDrift, RefStatus } from "@/lib/drift";
+import { STATE_BADGE, STATE_DOT } from "./vocab";
 import type { GraphHealth } from "@/lib/wiki/page-graph";
 import type { Reference } from "@/lib/wiki/schema";
 import { runGeneration } from "@/lib/wiki/gen-events";
@@ -29,27 +31,6 @@ type Props = {
   headSha: string | null;
 };
 
-const STATE_ORDER: Record<RefStatus, number> = {
-  broken: 0,
-  stale: 1,
-  unknown: 2,
-  fresh: 3,
-};
-
-const STATE_DOT: Record<RefStatus, string> = {
-  fresh: "bg-emerald-500",
-  stale: "bg-amber-500",
-  broken: "bg-rose-500",
-  unknown: "bg-muted-foreground/40",
-};
-
-const STATE_BADGE: Record<RefStatus, string> = {
-  fresh:
-    "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100",
-  stale: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-100",
-  broken: "bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-100",
-  unknown: "bg-muted text-muted-foreground",
-};
 
 function refLabel(ref: Reference): string {
   if (ref.kind === "symbol") return `${ref.path} # ${ref.symbol}`;
@@ -83,7 +64,8 @@ export function DriftDashboard({ pages, graph, headSha }: Props) {
 
   const sorted = [...pages].sort(
     (a, b) =>
-      STATE_ORDER[a.state] - STATE_ORDER[b.state] ||
+      // Loudest drift first — the canonical severity order, descending.
+      REF_STATUS_SEVERITY[b.state] - REF_STATUS_SEVERITY[a.state] ||
       a.title.localeCompare(b.title),
   );
   const counts = pages.reduce(

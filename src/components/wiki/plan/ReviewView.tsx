@@ -23,11 +23,8 @@ import type {
   DraftPage,
   Agent,
 } from "./types";
-import {
-  formatReference,
-  PAGE_TYPE_LABEL,
-  PAGE_TYPE_ORDER,
-} from "./types";
+import { formatReference, PAGE_TYPE_ORDER } from "./types";
+import { PAGE_TYPE_LABEL } from "../vocab";
 import { SurveyView } from "./SurveyView";
 
 const GROUP_DOT: Record<PageType, string> = {

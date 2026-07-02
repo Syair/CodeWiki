@@ -16,6 +16,7 @@ import { systemGit, type GitPort } from "@/lib/git";
 import { WIKI_DIR } from "@/lib/wiki/layout";
 import { loadWikiPages } from "@/lib/wiki/wiki-pages";
 import { checkPageDrift, type RefStatus } from "@/lib/drift/check";
+import { REF_STATUS_SEVERITY } from "@/lib/drift/classify";
 import type { Frontmatter, PageType } from "@/lib/wiki/schema";
 
 /** Flows carry the mental model (CONTEXT.md), so they sort first. */
@@ -24,14 +25,6 @@ const TYPE_RANK: Record<PageType, number> = {
   overview: 1,
   module: 2,
   glossary: 3,
-};
-
-/** Broken is the loudest, then stale; fresh/unknown sink. */
-const DRIFT_RANK: Record<RefStatus, number> = {
-  broken: 0,
-  stale: 1,
-  unknown: 2,
-  fresh: 3,
 };
 
 export type AffectedPage = {
@@ -210,7 +203,8 @@ export async function computeCatchup(
   affectedPages.sort(
     (a, b) =>
       TYPE_RANK[a.type] - TYPE_RANK[b.type] ||
-      DRIFT_RANK[a.driftState] - DRIFT_RANK[b.driftState] ||
+      // Loudest drift first — the canonical severity order, descending.
+      REF_STATUS_SEVERITY[b.driftState] - REF_STATUS_SEVERITY[a.driftState] ||
       a.title.localeCompare(b.title),
   );
 

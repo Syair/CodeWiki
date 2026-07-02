@@ -24,7 +24,7 @@ import {
 } from "@/components/mdx";
 import type { PageSummary } from "@/lib/wiki/read";
 import type { Frontmatter, Reference } from "@/lib/wiki/schema";
-import type { DriftReport, RefDrift, RefStatus } from "@/lib/drift";
+import type { DriftReport, RefDrift } from "@/lib/drift";
 import type { RelatedPageView } from "@/lib/wiki/related";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { RegenerateModal } from "./regenerate-modal";
@@ -33,6 +33,7 @@ import { AreaDetailPanel } from "./area-detail-panel";
 import { RepairPanel } from "./repair-panel";
 import { SelectionToolbar } from "./selection-toolbar";
 import { SCROLL_HEADING_EVENT } from "./command-palette";
+import { STATE_BADGE, STATE_DOT } from "./vocab";
 import type { SourceWireResponse } from "@/lib/source/wire";
 
 type Props = {
@@ -463,21 +464,6 @@ function relatedReason(r: RelatedPageView): string {
   if (r.sharedUnits.length > 0) parts.push(`Shares ${r.sharedUnits.join(", ")}`);
   return parts.join(" · ");
 }
-
-const STATE_DOT: Record<RefStatus, string> = {
-  fresh: "bg-emerald-500",
-  stale: "bg-amber-500",
-  broken: "bg-rose-500",
-  unknown: "bg-muted-foreground/50",
-};
-
-const STATE_BADGE: Record<RefStatus, string> = {
-  fresh:
-    "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100",
-  stale: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-100",
-  broken: "bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-100",
-  unknown: "bg-muted text-muted-foreground",
-};
 
 function refToCitation(ref: Reference): CitationRef {
   if (ref.kind === "symbol") return { path: ref.path, symbol: ref.symbol };
