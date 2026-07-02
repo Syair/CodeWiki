@@ -50,19 +50,40 @@ export function rescan(): AgentStatus[] {
 }
 
 /**
- * Resolve a catalog id to an invokable {@link Agent}, or the reason it can't
- * be: `unknown` (no such id) / `unavailable` (found but not on PATH). This
- * collapses the detect → find-by-id → availability-check → `createCliAgent`
- * boilerplate that every generation route repeated. Callers map the neutral
- * `reason` to their own error surface (e.g. `outline-ops` → not-found /
- * conflict), so this stays decoupled from any one transport's status codes.
+ * Resolve a catalog id — or, with no id, the first available agent — to an
+ * invokable {@link Agent}, or the reason it can't be: `unknown` (no such id),
+ * `unavailable` (found but not on PATH), `none-available` (no id given and
+ * nothing on PATH). This collapses the detect → find → availability-check →
+ * `createCliAgent` boilerplate that every generation route repeated, including
+ * the "requested agent, else first available" default the agent-facing routes
+ * use. Callers map the neutral `reason` to their own error surface (unknown →
+ * not-found, the rest → conflict, per `outline-ops`), so this stays decoupled
+ * from any one transport's status codes. `agents` is injectable for tests.
  */
 export type ResolveAgentResult =
   | { ok: true; agent: Agent }
-  | { ok: false; reason: "unknown" | "unavailable"; message: string };
+  | {
+      ok: false;
+      reason: "unknown" | "unavailable" | "none-available";
+      message: string;
+    };
 
-export function resolveAgent(agentId: string): ResolveAgentResult {
-  const status = detectAgents().find((a) => a.id === agentId);
+export function resolveAgent(
+  agentId?: string,
+  agents: AgentStatus[] = detectAgents(),
+): ResolveAgentResult {
+  if (agentId === undefined) {
+    const first = agents.find((a) => a.available);
+    if (!first) {
+      return {
+        ok: false,
+        reason: "none-available",
+        message: "No agent available on PATH",
+      };
+    }
+    return { ok: true, agent: createCliAgent(first) };
+  }
+  const status = agents.find((a) => a.id === agentId);
   if (!status) {
     return { ok: false, reason: "unknown", message: `Unknown agentId "${agentId}"` };
   }

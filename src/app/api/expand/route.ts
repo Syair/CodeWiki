@@ -9,7 +9,7 @@
  * onto HTTP.
  */
 
-import { createCliAgent, detectAgents } from "@/lib/agents";
+import { resolveAgent } from "@/lib/agents";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { expandConcept } from "@/lib/wiki/expand-service";
 
@@ -39,20 +39,15 @@ export async function POST(req: Request) {
 
   const { cwd, wikiDir } = await resolveAppWikiTarget({ cwd: body.cwd });
 
-  // Resolve the generation Agent up front (requested, else first available).
-  // Mirrors prior behaviour; expandConcept only uses it on a real generation.
-  const agents = detectAgents();
-  const agent = body.agentId
-    ? agents.find((a) => a.id === body.agentId)
-    : agents.find((a) => a.available);
-  if (!agent) {
+  // Resolve the generation Agent up front (requested, else first available);
+  // expandConcept only uses it on a real generation. Unknown id is not-found;
+  // unavailable / nothing-on-PATH is a conflict (same codes as generate/page).
+  const resolved = resolveAgent(body.agentId || undefined);
+  if (!resolved.ok) {
     return Response.json(
-      { error: body.agentId ? "Unknown agentId" : "No agent available on PATH" },
-      { status: 409 },
+      { error: resolved.message },
+      { status: resolved.reason === "unknown" ? 404 : 409 },
     );
-  }
-  if (!agent.available) {
-    return Response.json({ error: `Agent "${agent.id}" not on PATH` }, { status: 409 });
   }
 
   const outcome = await expandConcept({
@@ -60,7 +55,7 @@ export async function POST(req: Request) {
     wikiDir,
     concept,
     parentId: body.parentId ?? null,
-    agent: createCliAgent(agent),
+    agent: resolved.agent,
   });
 
   switch (outcome.status) {

@@ -10,7 +10,7 @@
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createCliAgent, detectAgents } from "@/lib/agents";
+import { resolveAgent } from "@/lib/agents";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { readPage } from "@/lib/wiki/read";
 import { splitPage } from "@/lib/drift/frontmatter";
@@ -72,21 +72,16 @@ export async function POST(req: Request) {
     );
   }
 
-  const agents = detectAgents();
-  const agent = body.agentId
-    ? agents.find((a) => a.id === body.agentId)
-    : agents.find((a) => a.available);
-  if (!agent) {
+  // Requested agent, else first available. Unknown id is not-found;
+  // unavailable / nothing-on-PATH is a conflict (same codes as generate/page).
+  const resolved = resolveAgent(body.agentId || undefined);
+  if (!resolved.ok) {
     return Response.json(
-      { error: body.agentId ? "Unknown agentId" : "No agent available on PATH" },
-      { status: 409 },
+      { error: resolved.message },
+      { status: resolved.reason === "unknown" ? 404 : 409 },
     );
   }
-  if (!agent.available) {
-    return Response.json({ error: `Agent "${agent.id}" not on PATH` }, { status: 409 });
-  }
-
-  const cliAgent = createCliAgent(agent);
+  const cliAgent = resolved.agent;
 
   // Surface the documented "why" (NOTE/WHY/HACK/… comments) from this Area's
   // files so the detail outline can fold the rationale into pages (COD-52/COD-55).

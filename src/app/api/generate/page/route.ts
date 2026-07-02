@@ -1,4 +1,4 @@
-import { createCliAgent, detectAgents } from "@/lib/agents";
+import { resolveAgent } from "@/lib/agents";
 import { generatePage, type GenEvent } from "@/lib/wiki/generate-page";
 import { PAGE_TYPES, PROVENANCE, type PageType, type Provenance } from "@/lib/wiki/schema";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
@@ -55,10 +55,12 @@ export async function POST(req: Request) {
     });
   }
 
-  const agent = detectAgents().find((a) => a.id === body.agentId);
-  if (!agent) return new Response(`Unknown agentId`, { status: 404 });
-  if (!agent.available) {
-    return new Response(`Agent "${agent.id}" not on PATH`, { status: 409 });
+  const resolved = resolveAgent(body.agentId);
+  if (!resolved.ok) {
+    // Unknown id is not-found; unavailable-on-PATH is a conflict.
+    return new Response(resolved.message, {
+      status: resolved.reason === "unknown" ? 404 : 409,
+    });
   }
 
   const { cwd, wikiDir } = await resolveAppWikiTarget({ cwd: body.cwd });
@@ -111,7 +113,7 @@ export async function POST(req: Request) {
 
       try {
         await generatePage({
-          agent: createCliAgent(agent),
+          agent: resolved.agent,
           topic: topic!,
           type,
           cwd,
