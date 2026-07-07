@@ -83,12 +83,22 @@ A page→page relevance score combining two signals — direct cross-links and *
 _Avoid_: Relevance (ambiguous with text search), recommendation
 
 **Routing map**:
-A committed, derived index (`.codewiki/index.json`) of the whole wiki — each page's id, title, path, parent, type, one-line purpose, and referenced code paths — regenerated on every structural change and rebuildable from page frontmatter at any time. The pages stay the source of truth; the map is a cache that materializes the **Reverse index** and search index into one artifact, and is the offline contract an external **Agent** reads to navigate the forest and detect coverage gaps. Its live counterpart is the **Live endpoint**.
+A committed, derived index (`.codewiki/index.json`) of the whole wiki — each page's id, title, path, parent, type, one-line purpose, and referenced code paths — regenerated on every structural change and rebuildable from page frontmatter at any time. The pages stay the source of truth; the map is a cache that materializes the **Reverse index**, the search index, and the **Capability** layer into one artifact, and is the offline contract an external **Agent** reads to navigate the forest, detect coverage gaps, and find reusable code. Its live counterpart is the **Live endpoint**.
 _Avoid_: Sitemap, manifest, TOC (it is read by agents, not only humans)
 
 **Live endpoint**:
-The local process through which an external **Agent** *invokes* CodeWiki operations — **Expansion** and query-based *find related* — rather than only reading the static **Routing map**. The live counterpart to the map's offline contract: the map is read, the live endpoint is called. It mirrors the human reader's **Selection** actions for a non-human caller, honors **dedup-at-source** (an expand for already-covered content returns the existing page), and serializes writes so concurrent expansions can't duplicate a page. Operates on the codebase it is pointed at, never the desktop app's current project. See ADR-0020.
+The local process through which an external **Agent** *invokes* CodeWiki operations — **Expansion** and query-based *find related* — rather than only reading the static **Routing map**. The live counterpart to the map's offline contract: the map is read, the live endpoint is called. It mirrors the human reader's **Selection** actions for a non-human caller, honors **dedup-at-source** (an expand for already-covered content returns the existing page), and serializes writes so concurrent expansions can't duplicate a page. Operates on the codebase it is pointed at, never the desktop app's current project. Its read-only third operation is **Capability search** — "does something already do X?" — answered over the **Capability** layer of the **Routing map**. See ADR-0020.
 _Avoid_: API, server, MCP, HTTP (these name how it is realized; the domain term is the live endpoint)
+
+### Reuse
+
+**Capability**:
+An authored, reusable unit of behavior — a function another **Module** could legitimately call — carrying an *intent-prose* description (what it does, in the words a searcher would actually type) and a **reuse status** (`exported` or `internal`). Reuse-worthiness is the **Agent**'s judgment at authoring time: export is the common *signal*, portability is the real *test* — a general-purpose `internal` function is a Capability, while an export welded to one component's local state need not be foregrounded as one. Authored onto its **Module** page's frontmatter during generation, so it is symbol-level *description* without a symbol-level *extractor* (the cost ADR-0024 deferred). Exists to answer a calling Agent's **Capability search** ("does something already do X?") so it exports-and-reuses instead of duplicating; when the match's status is `internal`, the corrective answer is "export this one," not merely "here it is."
+_Avoid_: Method, function-map, helper, symbol (the symbol is the tree-sitter anchor; a Capability is the described-reusable-thing that sits on one)
+
+**Capability search**:
+The **Live endpoint**'s read-only "does something already do X?" query — an Agent's intent-words matched against the **Capability** layer of the **Routing map**, returning candidate Capabilities with their reuse status and location. The retrieval counterpart to **Expansion**'s generation: it prevents duplicate logic the way dedup-at-source prevents duplicate pages. Distinct from query-based *find related* (which ranks **Pages** by text match against a **Selection**); Capability search ranks *code to reuse*, not pages to read.
+_Avoid_: Method search, symbol search, code search (it searches authored intent, not raw code — that is what grep is for)
 
 ### Targeting
 
