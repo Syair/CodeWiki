@@ -15,12 +15,14 @@ import {
 } from "lucide-react";
 import { REF_STATUS_SEVERITY } from "@/lib/drift";
 import type { PageDriftDetail, RefDrift, RefStatus } from "@/lib/drift";
-import { STATE_BADGE, STATE_DOT } from "./vocab";
+import { MALFORMED_BADGE, STATE_BADGE, STATE_DOT } from "./vocab";
 import type { GraphHealth } from "@/lib/wiki/page-graph";
+import type { MalformedPage } from "@/lib/wiki/format-health";
 import type { Reference } from "@/lib/wiki/schema";
 import { runGeneration } from "@/lib/wiki/gen-events";
 import { useAgents } from "./use-agents";
 import { GraphHealthSection } from "./graph-health";
+import { MalformedSection } from "./malformed-section";
 
 /** Bulk-run lifecycle of one row. `idle` rows aren't part of the run. */
 type RunStatus = "idle" | "queued" | "running" | "done" | "failed";
@@ -28,6 +30,8 @@ type RunStatus = "idle" | "queued" | "running" | "done" | "failed";
 type Props = {
   pages: PageDriftDetail[];
   graph: GraphHealth;
+  /** Pages whose files no longer parse as wiki MDX (format health). */
+  malformed: MalformedPage[];
   headSha: string | null;
 };
 
@@ -48,7 +52,7 @@ function refLabel(ref: Reference): string {
  * agent would have nothing to anchor on); they link to the page's
  * [Investigate] surface instead.
  */
-export function DriftDashboard({ pages, graph, headSha }: Props) {
+export function DriftDashboard({ pages, graph, malformed, headSha }: Props) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const { agents, agentId, setAgentId } = useAgents();
@@ -144,6 +148,13 @@ export function DriftDashboard({ pages, graph, headSha }: Props) {
         </p>
 
         <div className="mt-6 flex flex-wrap items-center gap-2">
+          {malformed.length > 0 && (
+            <span
+              className={`rounded-full px-2.5 py-1 text-xs font-medium ${MALFORMED_BADGE}`}
+            >
+              {malformed.length} malformed
+            </span>
+          )}
           {(["broken", "stale", "unknown", "fresh"] as const).map((s) => (
             <span
               key={s}
@@ -229,12 +240,23 @@ export function DriftDashboard({ pages, graph, headSha }: Props) {
           </div>
         )}
 
-        {agents !== null && availableAgents.length === 0 && stalePages.length > 0 && (
-          <p className="mt-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
-            No coding agents detected on PATH — install <code>claude</code> or{" "}
-            <code>codex</code> to regenerate from here.
-          </p>
-        )}
+        {agents !== null &&
+          availableAgents.length === 0 &&
+          (stalePages.length > 0 || malformed.length > 0) && (
+            <p className="mt-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+              No coding agents detected on PATH — install <code>claude</code> or{" "}
+              <code>codex</code> to regenerate from here.
+            </p>
+          )}
+
+        {/* Malformed files come first: a page that can't render at all is
+            louder than any freshness state below. */}
+        <MalformedSection
+          malformed={malformed}
+          agents={agents}
+          agentId={agentId}
+          disabled={running}
+        />
 
         {pages.length === 0 ? (
           <p className="mt-10 text-sm text-muted-foreground">

@@ -2,7 +2,7 @@ import { resolveAgent } from "@/lib/agents";
 import { generatePage, type GenEvent } from "@/lib/wiki/generate-page";
 import { PAGE_TYPES, PROVENANCE, type PageType, type Provenance } from "@/lib/wiki/schema";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import { isValidSlug, readPage } from "@/lib/wiki/read";
+import { isValidSlug, parseFrontmatterScalars, readPage } from "@/lib/wiki/read";
 import { compilePage } from "@/lib/wiki/render";
 
 export const runtime = "nodejs";
@@ -27,6 +27,12 @@ type Body = {
   provenance?: Provenance;
   /** Forest parent's page id (ADR-0013) for selection/agent expansion. */
   parent?: string;
+  /**
+   * Format repair for a malformed page (requires overwriteSlug). The page may
+   * not compile — that's the point — so topic/type fall back to a lenient
+   * scalar parse instead of the strict compile the regen path uses.
+   */
+  reformat?: boolean;
 };
 
 function sse(event: GenEvent): string {
@@ -54,6 +60,9 @@ export async function POST(req: Request) {
       status: 400,
     });
   }
+  if (body.reformat && !body.overwriteSlug) {
+    return new Response("reformat requires overwriteSlug", { status: 400 });
+  }
 
   const resolved = resolveAgent(body.agentId);
   if (!resolved.ok) {
@@ -76,9 +85,18 @@ export async function POST(req: Request) {
         { status: 404 },
       );
     }
-    const { frontmatter } = await compilePage(raw.source);
-    if (!topic) topic = frontmatter.title;
-    if (!type) type = frontmatter.type;
+    if (body.reformat) {
+      // A malformed page won't compile; salvage topic/type leniently.
+      const scalars = parseFrontmatterScalars(raw.source);
+      if (!topic) topic = scalars.title || body.overwriteSlug;
+      if (!type && PAGE_TYPES.includes(scalars.type as PageType)) {
+        type = scalars.type as PageType;
+      }
+    } else {
+      const { frontmatter } = await compilePage(raw.source);
+      if (!topic) topic = frontmatter.title;
+      if (!type) type = frontmatter.type;
+    }
   }
 
   if (!topic) {
@@ -119,6 +137,7 @@ export async function POST(req: Request) {
           cwd,
           wikiDir,
           overwriteSlug: body.overwriteSlug,
+          reformat: body.reformat,
           provenance: body.provenance,
           parent: body.parent,
           // Auto-file ad-hoc pages into the forest (ADR-0015): only when the

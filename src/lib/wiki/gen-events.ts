@@ -110,6 +110,11 @@ export type GenRequest = {
   type?: PageType;
   /** Regen-in-place: overwrite this page; topic defaults to its title. */
   overwriteSlug?: string;
+  /**
+   * Format repair for a malformed page (requires `overwriteSlug`): the agent
+   * gets the broken source back and fixes format only, preserving content.
+   */
+  reformat?: boolean;
   /** How the page was created (ADR-0014). The route defaults to "outline". */
   provenance?: Provenance;
   /** Forest parent's page id (ADR-0013) for selection/agent expansion. */

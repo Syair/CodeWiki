@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildPagePrompt } from "./prompts";
+import { buildPagePrompt, buildReformatPrompt } from "./prompts";
 
 const base = {
   topic: "How the multi-project switcher persists state",
@@ -45,5 +45,47 @@ describe("buildPagePrompt", () => {
     const p = buildPagePrompt({ ...base, existingPages: many });
     expect(p).toContain("…and 30 more.");
     expect(p).not.toContain("- Page 100 *(module)*");
+  });
+});
+
+describe("buildReformatPrompt", () => {
+  const rbase = {
+    brokenSource: "---\ntitle: X\n---\n\n<Bad>keep this prose</Bad>\n",
+    errors: ['Disallowed component "<Bad>".'],
+    generatedAtSha: "abc123",
+    generatedAt: "2026-06-29T00:00:00Z",
+    agentId: "claude",
+  };
+
+  it("feeds back the broken source and its validation errors", () => {
+    const p = buildReformatPrompt(rbase);
+    expect(p).toContain("<Bad>keep this prose</Bad>");
+    expect(p).toContain('- Disallowed component "<Bad>".');
+  });
+
+  it("frames the task as a content-preserving format repair", () => {
+    const p = buildReformatPrompt(rbase);
+    expect(p).toContain("preserving its content");
+    expect(p).toContain("format repair, not a regeneration");
+  });
+
+  it("carries the same frontmatter shape and component rules as generation", () => {
+    const p = buildReformatPrompt(rbase);
+    expect(p).toContain("## Frontmatter shape (required)");
+    expect(p).toContain('generated_at_sha: "abc123"');
+    expect(p).toContain("## Body — components you may use");
+  });
+
+  it("still normalizes when no errors were captured", () => {
+    const p = buildReformatPrompt({ ...rbase, errors: [] });
+    expect(p).toContain("No automated errors were captured");
+  });
+
+  it("lists existing pages so repaired cross-links use exact titles", () => {
+    const p = buildReformatPrompt({
+      ...rbase,
+      existingPages: [{ title: "Project registry", type: "module" }],
+    });
+    expect(p).toContain("- Project registry *(module)*");
   });
 });
