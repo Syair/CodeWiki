@@ -1,7 +1,7 @@
 import { generatePage, type GenEvent } from "@/lib/wiki/generate-page";
 import { PAGE_TYPES, PROVENANCE, type PageType, type Provenance } from "@/lib/wiki/schema";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import { isValidSlug, readPage } from "@/lib/wiki/read";
+import { isValidSlug, parseFrontmatterScalars, readPage } from "@/lib/wiki/read";
 import { compilePage } from "@/lib/wiki/render";
 import { handle, HttpError, parseJson, requireAgent } from "@/app/api/http";
 
@@ -27,6 +27,12 @@ type Body = {
   provenance?: Provenance;
   /** Forest parent's page id (ADR-0013) for selection/agent expansion. */
   parent?: string;
+  /**
+   * Format repair for a malformed page (requires overwriteSlug). The page may
+   * not compile — that's the point — so topic/type fall back to a lenient
+   * scalar parse instead of the strict compile the regen path uses.
+   */
+  reformat?: boolean;
 };
 
 function sse(event: GenEvent): string {
@@ -48,6 +54,9 @@ export async function POST(req: Request) {
     if (body.overwriteSlug && !isValidSlug(body.overwriteSlug)) {
       throw new HttpError(400, `Invalid overwriteSlug "${body.overwriteSlug}"`);
     }
+    if (body.reformat && !body.overwriteSlug) {
+      throw new HttpError(400, "reformat requires overwriteSlug");
+    }
 
     const agent = requireAgent(body.agentId);
 
@@ -61,9 +70,18 @@ export async function POST(req: Request) {
       if (!raw) {
         throw new HttpError(404, `Page "${body.overwriteSlug}" not found at ${cwd}`);
       }
-      const { frontmatter } = await compilePage(raw.source);
-      if (!topic) topic = frontmatter.title;
-      if (!type) type = frontmatter.type;
+      if (body.reformat) {
+        // A malformed page won't compile; salvage topic/type leniently.
+        const scalars = parseFrontmatterScalars(raw.source);
+        if (!topic) topic = scalars.title || body.overwriteSlug;
+        if (!type && PAGE_TYPES.includes(scalars.type as PageType)) {
+          type = scalars.type as PageType;
+        }
+      } else {
+        const { frontmatter } = await compilePage(raw.source);
+        if (!topic) topic = frontmatter.title;
+        if (!type) type = frontmatter.type;
+      }
     }
 
     if (!topic) {
@@ -104,6 +122,7 @@ export async function POST(req: Request) {
             cwd,
             wikiDir,
             overwriteSlug: body.overwriteSlug,
+            reformat: body.reformat,
             provenance: body.provenance,
             parent: body.parent,
             // Auto-file ad-hoc pages into the forest (ADR-0015): only when the
