@@ -22,6 +22,7 @@ import type { OutlineStateSnapshot, DraftPage } from "./types";
 import { formatReference, PAGE_TYPE_ORDER } from "./types";
 import type { Agent } from "../use-agents";
 import { PAGE_TYPE_LABEL } from "../vocab";
+import { readActionResponse } from "@/lib/http/action-result";
 import { SurveyView } from "./SurveyView";
 
 const GROUP_DOT: Record<PageType, string> = {
@@ -132,10 +133,8 @@ export function ReviewView({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    if (!res.ok) {
-      const text = await res.text();
-      throw new Error(text);
-    }
+    const result = await readActionResponse(res);
+    if (!result.ok) throw new Error(result.error);
     onMutated();
   };
 

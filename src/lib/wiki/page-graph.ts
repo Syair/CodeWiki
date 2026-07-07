@@ -26,7 +26,11 @@ import { type RoutingMap } from "@/lib/wiki/routing-map";
 import { extractCrossLinkProps, resolveCrossLink } from "@/lib/wiki/crosslinks";
 import { loadWikiPages, type LoadedPage } from "@/lib/wiki/wiki-pages";
 import { loadWikiPagesCached, ensureRoutingMap } from "@/lib/wiki/wiki-index";
-import { overlapEdges, pairKey, type OverlapEdge } from "@/lib/wiki/relevance";
+import {
+  overlapEdges,
+  linkedPairsFromEdges,
+  type OverlapEdge,
+} from "@/lib/wiki/relevance";
 
 export type GraphNode = {
   /** Immutable page id (ADR-0013) — the node key edges resolve against. */
@@ -208,7 +212,7 @@ export async function buildPageGraphData(wikiDir: string): Promise<PageGraphData
 
   // Shared-citation layer (ADR-0018): exclude pairs already cross-linked, so it
   // only adds "related but unlinked" kinship on top of the authored edges.
-  const linkedPairs = new Set(edges.map((e) => pairKey(e.source, e.target)));
+  const linkedPairs = linkedPairsFromEdges(edges);
   const overlap = overlapEdges(map, { linkedPairs });
 
   // Stable order so the rendered graph (and any snapshot) is deterministic.

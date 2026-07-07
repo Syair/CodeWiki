@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { jsonError } from "@/app/api/http";
 import type { OpResult, OpErrorCode } from "@/lib/wiki/outline-ops";
 
 const STATUS: Record<OpErrorCode, number> = {
@@ -11,12 +12,10 @@ const STATUS: Record<OpErrorCode, number> = {
 /**
  * Map an outline-op result to an HTTP response — the one place the ops' semantic
  * error codes become status codes. Success → the JSON snapshot the PlanShell
- * re-reads; failure → a plain-text message + status, because the client surfaces
- * errors via `res.text()` (PlanShell / ReviewView).
+ * re-reads; failure → the shared `{ error }` body (`jsonError`) so the client
+ * decodes every endpoint's errors the same way.
  */
 export function opResponse(result: OpResult): Response {
   if (result.ok) return NextResponse.json(result.snapshot);
-  return new Response(result.error.message, {
-    status: STATUS[result.error.code],
-  });
+  return jsonError(result.error.message, STATUS[result.error.code]);
 }

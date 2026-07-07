@@ -18,6 +18,7 @@ import type {
   EnrichedReparent,
 } from "@/lib/wiki/consolidate";
 import type { ApplyResults } from "@/lib/wiki/consolidate-apply";
+import { readActionResponse } from "@/lib/http/action-result";
 
 /**
  * Consolidation review surface (ADR-0015). Shows the proposal an agent/heuristic
@@ -52,11 +53,12 @@ export function ConsolidateView() {
     setState({ kind: "loading" });
     try {
       const res = await fetch("/api/consolidate", { cache: "no-store" });
-      if (!res.ok) {
-        setState({ kind: "error", message: await res.text() });
+      const result = await readActionResponse<Data>(res);
+      if (!result.ok) {
+        setState({ kind: "error", message: result.error });
         return;
       }
-      const data = (await res.json()) as Data;
+      const data = result.data;
       setState({ kind: "loaded", data });
       // Pre-check merges and only the *confident* re-parents (≥0.6). Weaker
       // re-parent suggestions are listed but left unchecked for the user to
@@ -98,8 +100,12 @@ export function ConsolidateView() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ op: "apply", merges, reparents }),
       });
-      const result = (await res.json()) as ApplyResult;
-      setState({ kind: "done", result });
+      const result = await readActionResponse<ApplyResult>(res);
+      if (!result.ok) {
+        setState({ kind: "error", message: result.error });
+        return;
+      }
+      setState({ kind: "done", result: result.data });
       router.refresh();
     } catch (err) {
       setState({ kind: "error", message: err instanceof Error ? err.message : String(err) });

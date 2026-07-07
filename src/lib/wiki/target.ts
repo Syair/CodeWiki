@@ -1,3 +1,4 @@
+import { access } from "node:fs/promises";
 import { join } from "node:path";
 import {
   effectiveWikiDir,
@@ -35,11 +36,24 @@ export async function getTargetCwd(): Promise<string> {
  * its single shape, resolved once per request/render boundary and threaded into
  * the wiki layer as explicit values rather than re-derived in leaf code.
  *
- * Two sibling adapters resolve it: {@link resolveAppWikiTarget} (the registry-
- * aware GUI path, here) and `resolveAgentWikiTarget` (the env-aware, in-repo MCP
- * path, in `@/lib/mcp/operations`). The two diverge by design — see ADR-0020/0023.
+ * Two sibling adapters resolve it, co-located here: {@link resolveAppWikiTarget}
+ * (the registry-aware GUI path) and {@link resolveAgentWikiTarget} (the env-aware,
+ * in-repo Live-endpoint path). The two diverge by design — see ADR-0020/0023.
  */
 export type WikiTarget = { cwd: string; wikiDir: string };
+
+/**
+ * The target names a codebase whose wiki has not been generated (no `wikiDir` on
+ * disk). A *domain* condition, not a transport fault: the caller decides how to
+ * surface it — the Live endpoint renders it as an agent-facing error result
+ * (`mcp/server.ts`), the way it treats an `McpUserError`.
+ */
+export class WikiNotGeneratedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "WikiNotGeneratedError";
+  }
+}
 
 /**
  * The **app** adapter (GUI / HTTP routes): resolve `{ cwd, wikiDir }` for the
@@ -59,5 +73,31 @@ export async function resolveAppWikiTarget(
   const cwd = opts.cwd ?? (await getTargetCwd());
   const project = await getProjectByPath(cwd);
   const wikiDir = project ? effectiveWikiDir(project) : join(cwd, WIKI_DIR);
+  return { cwd, wikiDir };
+}
+
+/**
+ * The **agent** adapter (COD-44): resolve + validate a {@link WikiTarget} for a
+ * headless caller (the Live endpoint). `cwd = callCwd ?? CODEWIKI_TARGET ??
+ * process.cwd()`. The multi-project registry is intentionally bypassed — it
+ * tracks the human's GUI selection, the wrong thing for an agent working inside
+ * some repo — so `wikiDir` is always the in-repo `<cwd>/.codewiki` (ADR-0020/0023).
+ * Unlike the app adapter, this *validates* the wiki exists and throws
+ * {@link WikiNotGeneratedError} if not. Its sibling tolerates a not-yet-generated
+ * wiki; that asymmetry is deliberate.
+ */
+export async function resolveAgentWikiTarget(
+  callCwd?: string,
+): Promise<WikiTarget> {
+  const cwd = callCwd ?? process.env.CODEWIKI_TARGET ?? process.cwd();
+  const wikiDir = join(cwd, WIKI_DIR);
+  try {
+    await access(wikiDir);
+  } catch {
+    throw new WikiNotGeneratedError(
+      `Not a CodeWiki project: no ${WIKI_DIR}/ directory at ${cwd}. ` +
+        `Point CODEWIKI_TARGET at a codebase whose wiki has been generated.`,
+    );
+  }
   return { cwd, wikiDir };
 }

@@ -13,12 +13,16 @@ import {
   Unlink,
   XCircle,
 } from "lucide-react";
-import { REF_STATUS_SEVERITY } from "@/lib/drift";
+// Import the severity map from the pure classify module, not the `@/lib/drift`
+// barrel: the barrel re-exports repair.ts, which drags web-tree-sitter (a
+// node-only module) into this client bundle. Types are erased, so the type
+// imports below can stay on the barrel.
+import { REF_STATUS_SEVERITY } from "@/lib/drift/classify";
 import type { PageDriftDetail, RefDrift, RefStatus } from "@/lib/drift";
-import { MALFORMED_BADGE, STATE_BADGE, STATE_DOT } from "./vocab";
+import { MALFORMED_BADGE, STATE_BADGE, STATE_DOT, refLabel } from "./vocab";
+import { WIKI_DIR, pageFileLabel } from "@/lib/wiki/page-location";
 import type { GraphHealth } from "@/lib/wiki/page-graph";
 import type { MalformedPage } from "@/lib/wiki/format-health";
-import type { Reference } from "@/lib/wiki/schema";
 import { runGeneration } from "@/lib/wiki/gen-events";
 import { useAgents } from "./use-agents";
 import { GraphHealthSection } from "./graph-health";
@@ -34,14 +38,6 @@ type Props = {
   malformed: MalformedPage[];
   headSha: string | null;
 };
-
-
-function refLabel(ref: Reference): string {
-  if (ref.kind === "symbol") return `${ref.path} # ${ref.symbol}`;
-  if (ref.kind === "lines")
-    return `${ref.path}:${ref.lines[0]}-${ref.lines[1]}`;
-  return ref.path;
-}
 
 /**
  * Wiki-wide drift dashboard. The reader banner answers "is this page fresh?";
@@ -214,7 +210,7 @@ export function DriftDashboard({ pages, graph, malformed, headSha }: Props) {
                 {availableAgents.find((a) => a.id === agentId)?.name ?? agentId}
               </span>{" "}
               on each page in turn — one agent at a time — and overwrites every{" "}
-              <code className="font-mono">.codewiki/*.mdx</code> in place. Any
+              <code className="font-mono">{WIKI_DIR}{"/*.mdx"}</code> in place. Any
               hand-edits to those pages will be lost. You can cancel partway
               through; pages already rewritten stay rewritten.
             </p>
@@ -320,7 +316,7 @@ function PageRow({
             {page.title}
           </Link>
           <p className="font-mono text-[11px] text-muted-foreground">
-            .codewiki/{page.slug}.mdx
+            {pageFileLabel(page.slug)}
             {page.generated_at_sha && (
               <> · generated at {page.generated_at_sha}</>
             )}

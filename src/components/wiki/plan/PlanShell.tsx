@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import type { OutlineStateSnapshot, OutlinePhase } from "./types";
 import { isTerminalPhase } from "./types";
+import { readActionResponse } from "@/lib/http/action-result";
 import { useAgents, type Agent } from "../use-agents";
 import { AgentPicker } from "../agent-picker";
 import { Button } from "@/components/ui/button";
@@ -74,8 +75,9 @@ export function PlanShell() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ agentId: agent.id }),
     });
-    if (!res.ok) {
-      setActionError(await res.text());
+    const result = await readActionResponse(res);
+    if (!result.ok) {
+      setActionError(result.error);
       // A 409 means a run is already in flight that this view didn't know
       // about — re-fetch so the UI repaints to that run (where Cancel lives)
       // instead of stranding the user on the start screen.
@@ -93,8 +95,9 @@ export function PlanShell() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ agentId: agent.id, pageIds }),
     });
-    if (!res.ok) {
-      setActionError(await res.text());
+    const result = await readActionResponse(res);
+    if (!result.ok) {
+      setActionError(result.error);
       return;
     }
     void fetchState();
@@ -108,8 +111,9 @@ export function PlanShell() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ agentId: agent.id }),
     });
-    if (!res.ok) {
-      setActionError(await res.text());
+    const result = await readActionResponse(res);
+    if (!result.ok) {
+      setActionError(result.error);
       return;
     }
     void fetchState();
@@ -118,8 +122,9 @@ export function PlanShell() {
   const handleCancel = async () => {
     setActionError(null);
     const res = await fetch("/api/outline/cancel", { method: "POST" });
-    if (!res.ok) {
-      setActionError(await res.text());
+    const result = await readActionResponse(res);
+    if (!result.ok) {
+      setActionError(result.error);
       return;
     }
     void fetchState();
@@ -133,8 +138,9 @@ export function PlanShell() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ agentId: agent.id, pageId }),
     });
-    if (!res.ok) {
-      setActionError(await res.text());
+    const result = await readActionResponse(res);
+    if (!result.ok) {
+      setActionError(result.error);
       return;
     }
     void fetchState();

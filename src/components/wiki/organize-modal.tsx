@@ -12,6 +12,8 @@ import {
 import { Button } from "@/components/ui/button";
 import type { PageSummary } from "@/lib/wiki/read";
 import type { ApplyResults } from "@/lib/wiki/consolidate-apply";
+import { readActionResponse } from "@/lib/http/action-result";
+import { pageFileLabel } from "@/lib/wiki/page-location";
 
 /**
  * Manual consolidation (ADR-0015) from the reader. The detection engine only
@@ -129,15 +131,16 @@ export function OrganizeModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      if (!res.ok) {
-        setError(await res.text());
+      const result = await readActionResponse<{
+        ok: boolean;
+        results?: ApplyResults;
+      }>(res);
+      if (!result.ok) {
+        setError(result.error);
         setApplying(false);
         return;
       }
-      const data = (await res.json()) as {
-        ok: boolean;
-        results?: ApplyResults;
-      };
+      const data = result.data;
       const failed = data.results?.failed ?? [];
       if (!data.ok || failed.length > 0) {
         setError(failed[0]?.error ?? "The operation could not be applied.");
@@ -169,7 +172,7 @@ export function OrganizeModal({
                 {isMerge ? " into…" : " under…"}
               </h2>
               <p className="font-mono text-[10px] text-muted-foreground">
-                .codewiki/{slug}.mdx
+                {pageFileLabel(slug)}
               </p>
             </div>
             <button

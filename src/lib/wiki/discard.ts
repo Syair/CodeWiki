@@ -17,10 +17,8 @@
  * git is the undo for the delete itself, consistent with consolidation merge.
  */
 
-import { joinPage } from "@/lib/drift/frontmatter";
-import { loadPageDocs, setParent } from "@/lib/wiki/wiki-pages";
-import { writePage, deletePage } from "@/lib/wiki/write";
-import { writeRoutingMap } from "@/lib/wiki/routing-map";
+import { loadPageDocs, setParent, type PageDoc } from "@/lib/wiki/wiki-pages";
+import { commitStructuralChange } from "@/lib/wiki/commit";
 import { extractCrossLinkIds } from "@/lib/wiki/crosslinks";
 
 export type DiscardInspection = {
@@ -82,23 +80,27 @@ export async function applyDiscard(
   const newParent = (target.data.parent as string | undefined) ?? null;
 
   // Promote children to the discarded page's parent (a root if it had none).
-  let childrenReparented = 0;
   let inboundDangling = 0;
+  const reparented: PageDoc[] = [];
   for (const page of pages) {
     if (page.id === pageId) continue;
     if (extractCrossLinkIds(page.body).includes(pageId)) inboundDangling++;
     if (page.data.parent === pageId) {
       setParent(page, newParent);
-      childrenReparented++;
-      await writePage(page.slug, joinPage(page.data, page.body), {
-        wikiDir,
-        overwrite: true,
-      });
+      reparented.push(page);
     }
   }
 
-  await deletePage(target.slug, { wikiDir });
-  await writeRoutingMap(wikiDir);
+  // Write the promoted children, then delete the target (writes-before-delete),
+  // then rebuild the map — the shared structural-commit tail.
+  await commitStructuralChange(wikiDir, {
+    write: reparented,
+    delete: [target.slug],
+  });
 
-  return { slug: target.slug, childrenReparented, inboundDangling };
+  return {
+    slug: target.slug,
+    childrenReparented: reparented.length,
+    inboundDangling,
+  };
 }

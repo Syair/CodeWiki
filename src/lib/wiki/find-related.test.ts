@@ -2,8 +2,43 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { findRelatedHits } from "./find-related";
+import { findRelated, findRelatedHits } from "./find-related";
+import { buildRoutingMap, type PageInput } from "./routing-map";
 import { WIKI_DIR } from "./read";
+
+const page = (id: string, slug: string, title: string): PageInput => ({
+  id,
+  slug,
+  title,
+  type: "flow",
+  parent: null,
+  provenance: "outline",
+  referencePaths: [],
+});
+
+describe("findRelated (pure title retrieval)", () => {
+  const map = buildRoutingMap([
+    page("ID_DRIFT", "drift-module", "The drift detection module"),
+    page("ID_SEARCH", "command-palette-search-flow", "Command-palette search flow"),
+    page("ID_REF", "resolving-a-reference", "Resolving a reference to a source location"),
+  ]);
+
+  it("returns ranked related pages above the loose threshold", () => {
+    const rel = findRelated(map, "drift detection search");
+    expect(rel.map((r) => r.entry.id)).toEqual(["ID_DRIFT", "ID_SEARCH"]);
+    expect(rel[0].score).toBeGreaterThan(rel[1].score);
+  });
+
+  it("honors the limit", () => {
+    expect(
+      findRelated(map, "drift detection search", { limit: 1 }).map((r) => r.entry.id),
+    ).toEqual(["ID_DRIFT"]);
+  });
+
+  it("returns nothing for an unrelated query", () => {
+    expect(findRelated(map, "kubernetes ingress autoscaling")).toEqual([]);
+  });
+});
 
 describe("findRelatedHits", () => {
   let cwd: string;

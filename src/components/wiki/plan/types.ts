@@ -1,75 +1,34 @@
 /**
- * Client-side type aliases mirroring the OutlineState shapes the server
- * returns. Defined here so client components can import without pulling in
- * any node:* code paths.
+ * The client-facing outline contract. The *types* are the lib's own, imported
+ * with `import type` — which the compiler erases before bundling, so nothing
+ * runtime is pulled into the client (outline-state's only value dependency is
+ * the pure `canTransition` anyway). Only the presentation-side helpers (type
+ * ordering, reference formatting, terminal-phase test) live here as values.
+ *
+ * This used to be a hand-typed shadow of the lib shapes that had to be kept
+ * byte-identical by hand; re-exporting the source of truth removes that drift
+ * risk, matching the "route contracts are lib types, not hand-typed shadows"
+ * direction.
  */
 
 import type { PageType } from "@/lib/wiki/schema";
+import type { CandidateReference } from "@/lib/wiki/outline-schema";
+import { refLabel } from "@/components/wiki/vocab";
+import type {
+  OutlinePhase,
+  DraftPage,
+  BatchPageStatus,
+  BatchPageState,
+  OutlineStateSnapshot,
+} from "@/lib/wiki/outline-state";
 
-export type OutlinePhase =
-  | "idle"
-  | "surveying"
-  | "outlining"
-  | "review"
-  | "batching"
-  | "summary"
-  | "error";
-
-export type CandidateReference =
-  | { kind: "symbol"; path: string; symbol: string }
-  | { kind: "lines"; path: string; lines: [number, number] }
-  | { kind: "file"; path: string };
-
-export type DraftPage = {
-  id: string;
-  origin: "agent" | "user";
-  title: string;
-  type: PageType;
-  purpose: string;
-  topic: string;
-  candidate_references: CandidateReference[];
-};
-
-export type BatchPageStatus = "queued" | "running" | "done" | "failed";
-
-export type BatchPageState = {
-  id: string;
-  title: string;
-  type: PageType;
-  topic: string;
-  status: BatchPageStatus;
-  stdout: string;
-  error?: string;
-  errors?: string[];
-  slug?: string;
-  path?: string;
-  url?: string;
-  attempts: number;
-  startedAt?: string;
-  finishedAt?: string;
-};
-
-export type ExistingPageSummary = {
-  slug: string;
-  title: string;
-  type: PageType;
-};
-
-export type OutlineStateSnapshot = {
-  projectPath: string;
-  phase: OutlinePhase;
-  startedAt: string;
-  updatedAt: string;
-  surveyMarkdown: string;
-  surveyDone: boolean;
-  outlineStdout: string;
-  outlineAttempt: number;
-  outlineErrors: string[];
-  existingPages: ExistingPageSummary[];
-  draftPages: DraftPage[];
-  batch: BatchPageState[];
-  doneRedirectSlug?: string;
-  errorMessage?: string;
+export type {
+  CandidateReference,
+  OutlinePhase,
+  DraftPage,
+  BatchPageStatus,
+  BatchPageState,
+  OutlineStateSnapshot,
 };
 
 export const PAGE_TYPE_ORDER: PageType[] = [
@@ -79,11 +38,13 @@ export const PAGE_TYPE_ORDER: PageType[] = [
   "glossary",
 ];
 
+/**
+ * Format a candidate reference for display. A CandidateReference is a Reference
+ * without the optional hash fields, so this delegates to the one home for that
+ * formatting ({@link refLabel} in vocab.ts) rather than keeping a second copy.
+ */
 export function formatReference(ref: CandidateReference): string {
-  if (ref.kind === "symbol") return `${ref.path}#${ref.symbol}`;
-  if (ref.kind === "lines")
-    return `${ref.path}:${ref.lines[0]}-${ref.lines[1]}`;
-  return ref.path;
+  return refLabel(ref);
 }
 
 export function isTerminalPhase(phase: OutlinePhase): boolean {

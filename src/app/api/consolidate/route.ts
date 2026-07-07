@@ -22,19 +22,14 @@ import {
   enrichProposal,
 } from "@/lib/wiki/consolidate";
 import {
-  applyMerge,
-  applyReparent,
-  type ApplyResults,
+  applyConsolidation,
   type MergeOp,
   type ReparentOp,
 } from "@/lib/wiki/consolidate-apply";
+import { handle, HttpError, jsonError, parseJson, requireProjectTarget } from "@/app/api/http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-function message(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
 
 export async function GET() {
   const project = await getCurrentProject();
@@ -50,62 +45,39 @@ type Body =
   | { op: "apply"; merges?: MergeOp[]; reparents?: ReparentOp[] };
 
 export async function POST(req: Request) {
-  let body: Body;
-  try {
-    body = (await req.json()) as Body;
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
-  }
-
-  const { wikiDir } = await resolveAppWikiTarget();
-  const project = await getCurrentProject();
-  if (!project) {
-    return NextResponse.json({ error: "No current project" }, { status: 409 });
-  }
-
-  if (body.op === "mark-consolidated") {
-    const map = await loadOrBuildRoutingMap(wikiDir);
-    const updated = await markConsolidated(project.path, map.pages.length);
-    return NextResponse.json({
-      ok: true,
-      baseline: updated.lastConsolidatedPageCount,
-      lastConsolidatedAt: updated.lastConsolidatedAt,
-    });
-  }
-
-  if (body.op === "apply") {
-    const merged: ApplyResults["merged"] = [];
-    const reparented: ApplyResults["reparented"] = [];
-    const failed: ApplyResults["failed"] = [];
-
-    // Merges first — they consume pages a later re-parent might reference.
-    for (const m of body.merges ?? []) {
-      try {
-        merged.push(await applyMerge(wikiDir, m));
-      } catch (err) {
-        failed.push({ op: `merge ${m.dissolve}→${m.keep}`, error: message(err) });
-      }
+  return handle(async () => {
+    const body = await parseJson<Body>(req);
+    if (typeof body !== "object" || body === null || !("op" in body)) {
+      throw new HttpError(400, 'Expected { op: "apply" | "mark-consolidated" }');
     }
-    for (const r of body.reparents ?? []) {
-      try {
-        await applyReparent(wikiDir, r);
-        reparented.push(r);
-      } catch (err) {
-        failed.push({ op: `reparent ${r.page}→${r.newParent}`, error: message(err) });
-      }
+    const { wikiDir, project } = await requireProjectTarget();
+
+    if (body.op === "mark-consolidated") {
+      const map = await loadOrBuildRoutingMap(wikiDir);
+      const updated = await markConsolidated(project.path, map.pages.length);
+      return NextResponse.json({
+        ok: true,
+        baseline: updated.lastConsolidatedPageCount,
+        lastConsolidatedAt: updated.lastConsolidatedAt,
+      });
     }
 
-    const map = await loadOrBuildRoutingMap(wikiDir);
-    const updated = await markConsolidated(project.path, map.pages.length);
-    return NextResponse.json({
-      ok: failed.length === 0,
-      results: { merged, reparented, failed },
-      baseline: updated.lastConsolidatedPageCount,
-    });
-  }
+    if (body.op === "apply") {
+      // The ordering invariant (merges before reparents) and partial-failure
+      // accounting live in the domain (applyConsolidation), not this handler.
+      const results = await applyConsolidation(wikiDir, {
+        merges: body.merges ?? [],
+        reparents: body.reparents ?? [],
+      });
+      const map = await loadOrBuildRoutingMap(wikiDir);
+      const updated = await markConsolidated(project.path, map.pages.length);
+      return NextResponse.json({
+        ok: results.failed.length === 0,
+        results,
+        baseline: updated.lastConsolidatedPageCount,
+      });
+    }
 
-  return NextResponse.json(
-    { error: 'Expected { op: "apply" | "mark-consolidated" }' },
-    { status: 400 },
-  );
+    return jsonError('Expected { op: "apply" | "mark-consolidated" }', 400);
+  });
 }

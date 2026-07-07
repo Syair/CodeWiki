@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import type { GraphHealth, RepointSuggestion } from "@/lib/wiki/page-graph";
 import { runGeneration } from "@/lib/wiki/gen-events";
+import { readActionResponse } from "@/lib/http/action-result";
 import type { Agent } from "./use-agents";
 
 type Source = { fromSlug: string; fromTitle: string };
@@ -79,10 +80,9 @@ export function GraphHealthSection({
     setErrors((e) => ({ ...e, [g.target]: "" }));
     try {
       for (const s of g.sources) {
-        const res = await post(s.fromSlug, g.target, to);
-        if (!res.ok) {
-          const text = await res.text();
-          setErrors((e) => ({ ...e, [g.target]: text }));
+        const result = await readActionResponse(await post(s.fromSlug, g.target, to));
+        if (!result.ok) {
+          setErrors((e) => ({ ...e, [g.target]: result.error }));
           return false;
         }
       }

@@ -20,6 +20,7 @@
  * unit-testable, and nothing here can leak into the MCP bundle beyond types.
  */
 
+import { readActionResponse } from "@/lib/http/action-result";
 import type { PageType, Provenance } from "@/lib/wiki/schema";
 
 export type GenEvent =
@@ -156,7 +157,17 @@ export async function runGeneration(
       body: JSON.stringify(request),
       signal: opts?.signal,
     });
-    if (!res.ok) return { ok: false, cancelled: false, message: await res.text() };
+    if (!res.ok) {
+      // The route reports pre-stream failures as JSON `{ error }` (jsonError);
+      // decode it the same way as every other mutation client so the user sees
+      // the message, not a raw JSON blob.
+      const result = await readActionResponse(res);
+      return {
+        ok: false,
+        cancelled: false,
+        message: result.ok ? `Request failed (${res.status})` : result.error,
+      };
+    }
     if (!res.body) {
       return { ok: false, cancelled: false, message: "Server returned no body" };
     }

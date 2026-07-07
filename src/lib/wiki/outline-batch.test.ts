@@ -1,0 +1,144 @@
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { createFakeAgent } from "@/lib/agents";
+import type { GenerateOptions, GenerateResult } from "@/lib/wiki/generate-page";
+import { runBatch, retryOnePage, BATCH_CONCURRENCY, type GenerateFn } from "./outline-batch";
+import {
+  getState,
+  resetState,
+  patchState,
+  newAbortController,
+  clearAbortController,
+  type BatchPageState,
+} from "./outline-state";
+import type { PageType } from "./schema";
+
+const PROJECT = "/tmp/outline-batch-test";
+const agent = createFakeAgent({ respond: "" });
+
+function queued(id: string, type: PageType = "flow"): BatchPageState {
+  return {
+    id,
+    title: id,
+    type,
+    topic: `topic ${id}`,
+    status: "queued",
+    stdout: "",
+    attempts: 0,
+  };
+}
+
+/** Seed the store with a batch of queued pages, in the "batching" phase, with a
+ *  fresh abort controller — the exact precondition runBatch documents. */
+function seedBatch(pages: BatchPageState[]) {
+  resetState(PROJECT);
+  patchState(PROJECT, { phase: "batching", batch: pages });
+  newAbortController(PROJECT);
+}
+
+/** A generate that succeeds, deriving a slug from the topic. */
+const okGenerate: GenerateFn = async (opts: GenerateOptions): Promise<GenerateResult> => {
+  const slug = opts.topic.replace(/\s+/g, "-");
+  return { ok: true, slug, path: `.codewiki/${slug}.mdx`, url: `/wiki/${slug}`, attempts: 1 };
+};
+
+const run = (generate: GenerateFn) =>
+  runBatch({ projectPath: PROJECT, agent, cwd: "/repo", wikiDir: "/repo/.codewiki", generate });
+
+describe("runBatch", () => {
+  afterEach(() => clearAbortController(PROJECT));
+
+  it("generates every queued page, marks them done, and lands in summary", async () => {
+    seedBatch([queued("a"), queued("b"), queued("c"), queued("d")]);
+    await run(okGenerate);
+
+    const s = getState(PROJECT);
+    expect(s.phase).toBe("summary");
+    expect(s.batch.every((p) => p.status === "done")).toBe(true);
+    expect(s.batch.find((p) => p.id === "a")?.slug).toBe("topic-a");
+  });
+
+  it("never runs more than BATCH_CONCURRENCY pages at once", async () => {
+    seedBatch(["a", "b", "c", "d", "e", "f"].map((id) => queued(id)));
+    let active = 0;
+    let maxActive = 0;
+    const gate: GenerateFn = async (opts) => {
+      active++;
+      maxActive = Math.max(maxActive, active);
+      await new Promise((r) => setTimeout(r, 5));
+      active--;
+      return okGenerate(opts);
+    };
+    await run(gate);
+
+    expect(maxActive).toBe(BATCH_CONCURRENCY);
+    expect(getState(PROJECT).batch.every((p) => p.status === "done")).toBe(true);
+  });
+
+  it("continues past a per-page failure and records it (partial-failure policy)", async () => {
+    seedBatch([queued("a"), queued("bad"), queued("c")]);
+    const generate: GenerateFn = async (opts) => {
+      if (opts.topic === "topic bad") {
+        return { ok: false, phase: "generate", errors: ["boom"], attempts: 2, message: "boom" };
+      }
+      return okGenerate(opts);
+    };
+    await run(generate);
+
+    const s = getState(PROJECT);
+    expect(s.phase).toBe("summary");
+    expect(s.batch.find((p) => p.id === "bad")?.status).toBe("failed");
+    expect(s.batch.find((p) => p.id === "bad")?.error).toBe("boom");
+    expect(s.batch.filter((p) => p.status === "done").map((p) => p.id).sort()).toEqual(["a", "c"]);
+  });
+
+  it("sweeps queued pages to cancelled when the run is aborted", async () => {
+    seedBatch([queued("a"), queued("b")]);
+    // Abort before running: launchNext short-circuits, then the cancel sweep runs.
+    getState(PROJECT); // ensure state exists
+    newAbortController(PROJECT).abort();
+    let called = 0;
+    await run(async (o) => {
+      called++;
+      return okGenerate(o);
+    });
+
+    const s = getState(PROJECT);
+    expect(called).toBe(0);
+    expect(s.batch.every((p) => p.status === "failed" && p.error === "Cancelled by user")).toBe(true);
+    expect(s.phase).toBe("summary");
+  });
+
+  it("picks an overview page as the done-redirect landing slug", async () => {
+    seedBatch([queued("a"), queued("home", "overview"), queued("b")]);
+    await run(okGenerate);
+    expect(getState(PROJECT).doneRedirectSlug).toBe("topic-home");
+  });
+});
+
+describe("retryOnePage", () => {
+  beforeEach(() => {
+    resetState(PROJECT);
+    patchState(PROJECT, {
+      phase: "summary",
+      batch: [{ ...queued("x"), status: "failed", error: "old" }],
+    });
+    newAbortController(PROJECT);
+  });
+  afterEach(() => clearAbortController(PROJECT));
+
+  it("re-runs a single failed page in place and marks it done", async () => {
+    await retryOnePage({
+      projectPath: PROJECT,
+      pageId: "x",
+      agent,
+      cwd: "/repo",
+      wikiDir: "/repo/.codewiki",
+      generate: okGenerate,
+    });
+    const page = getState(PROJECT).batch.find((p) => p.id === "x");
+    expect(page?.status).toBe("done");
+    expect(page?.error).toBeUndefined();
+    // Phase stays summary — retry doesn't leave the plan surface (ADR-0011).
+    expect(getState(PROJECT).phase).toBe("summary");
+  });
+});

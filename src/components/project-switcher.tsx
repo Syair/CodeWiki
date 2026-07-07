@@ -11,6 +11,8 @@ import {
   Trash2,
 } from "lucide-react";
 import type { Project, Registry } from "@/lib/projects/registry";
+import { readActionResponse } from "@/lib/http/action-result";
+import { WIKI_DIR } from "@/lib/wiki/page-location";
 
 /**
  * The GET /api/projects response enriches each project (ADR-0023) with its
@@ -85,8 +87,9 @@ export function ProjectSwitcher({ initial }: Props) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ path }),
     });
-    if (!res.ok) {
-      setError(await res.text());
+    const result = await readActionResponse(res);
+    if (!result.ok) {
+      setError(result.error);
       return;
     }
     await refresh();
@@ -112,11 +115,12 @@ export function ProjectSwitcher({ initial }: Props) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ path, outputPath: newOutput.trim() || undefined }),
     });
-    if (!add.ok) {
-      setError(await add.text());
+    const result = await readActionResponse<Project>(add);
+    if (!result.ok) {
+      setError(result.error);
       return;
     }
-    const project = (await add.json()) as Project;
+    const project = result.data;
     setNewPath("");
     setNewOutput("");
     setAdding(false);
@@ -132,8 +136,9 @@ export function ProjectSwitcher({ initial }: Props) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ path }),
     });
-    if (!res.ok) {
-      setError(await res.text());
+    const result = await readActionResponse(res);
+    if (!result.ok) {
+      setError(result.error);
       return;
     }
     await refresh();
@@ -163,8 +168,9 @@ export function ProjectSwitcher({ initial }: Props) {
         outputPath: outputDraft.trim() || null,
       }),
     });
-    if (!res.ok) {
-      setOutputError(await res.text());
+    const result = await readActionResponse(res);
+    if (!result.ok) {
+      setOutputError(result.error);
       return;
     }
     setManagingPath(null);
@@ -251,7 +257,7 @@ export function ProjectSwitcher({ initial }: Props) {
                       <div className="space-y-2 px-2 pb-2 pt-1">
                         <p className="text-[10px] text-muted-foreground">
                           Where this wiki is written. Blank = in-repo{" "}
-                          <code className="font-mono">.codewiki/</code>. Edit
+                          <code className="font-mono">{WIKI_DIR}/</code>. Edit
                           repoints only; Migrate moves the existing wiki.
                         </p>
                         <input

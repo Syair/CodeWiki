@@ -26,6 +26,7 @@ import {
   repointCrossLinkTitle,
   unwrapCrossLink,
 } from "@/lib/wiki/crosslinks";
+import { jsonError } from "@/app/api/http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -42,16 +43,16 @@ export async function POST(req: Request) {
   try {
     body = BodySchema.parse(await req.json());
   } catch {
-    return new Response("Invalid request body", { status: 400 });
+    return jsonError("Invalid request body", 400);
   }
   if (!isValidSlug(body.slug)) {
-    return new Response(`Invalid slug "${body.slug}"`, { status: 400 });
+    return jsonError(`Invalid slug "${body.slug}"`, 400);
   }
 
   const { wikiDir } = await resolveAppWikiTarget();
   const raw = await readPage(body.slug, wikiDir);
   if (!raw) {
-    return new Response(`Page "${body.slug}" not found`, { status: 404 });
+    return jsonError(`Page "${body.slug}" not found`, 404);
   }
 
   const map = await loadOrBuildRoutingMap(wikiDir);
@@ -63,13 +64,13 @@ export async function POST(req: Request) {
     // Re-point: the new target must already exist (re-pointing to a missing
     // page would just move the dangling link, not fix it).
     if (!map.pages.some((p) => p.title === body.to)) {
-      return new Response(`No page titled "${body.to}"`, { status: 400 });
+      return jsonError(`No page titled "${body.to}"`, 400);
     }
     const r = repointCrossLinkTitle(raw.source, body.from, body.to);
     if (r.repointed === 0) {
-      return new Response(
+      return jsonError(
         `No cross-link to "${body.from}" found in "${body.slug}" — the page may have changed.`,
-        { status: 409 },
+        409,
       );
     }
     // Re-bind so the re-pointed link carries the new target's id (ADR-0013).
@@ -78,9 +79,9 @@ export async function POST(req: Request) {
   } else {
     const r = unwrapCrossLink(raw.source, body.from);
     if (r.removed === 0) {
-      return new Response(
+      return jsonError(
         `No cross-link to "${body.from}" found in "${body.slug}".`,
-        { status: 409 },
+        409,
       );
     }
     source = r.body;
@@ -91,9 +92,9 @@ export async function POST(req: Request) {
     await writePage(body.slug, source, { wikiDir, overwrite: true });
   } catch (err) {
     console.error(`[api/repair/crosslink] write failed for "${body.slug}":`, err);
-    return new Response(
+    return jsonError(
       `Failed to write the page: ${err instanceof Error ? err.message : String(err)}`,
-      { status: 500 },
+      500,
     );
   }
 

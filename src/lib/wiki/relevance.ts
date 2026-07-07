@@ -21,8 +21,8 @@
  * graph data layer already extracts those edges. This keeps the module a pure
  * function of (map, linkedPairs) and trivially testable.
  *
- * The query→page `findRelated` in `expand.ts` is a different thing (text match
- * against a free-text selection) and is untouched.
+ * The query→page `findRelated` in `find-related.ts` is a different thing (text
+ * match against a free-text selection) and is untouched.
  */
 
 import type { RoutingMap } from "@/lib/wiki/routing-map";
@@ -68,6 +68,19 @@ export const DEFAULT_LINK_BONUS = 1;
 /** Order-independent key for an unordered pair of page ids. */
 export function pairKey(a: string, b: string): string {
   return a < b ? `${a}\t${b}` : `${b}\t${a}`;
+}
+
+/**
+ * The set of already-cross-linked page pairs, keyed by {@link pairKey}. Both
+ * consumers of Page relatedness build this the same way from the authored edges;
+ * they then apply *opposite* policies — the reader rail keeps linked pairs (a
+ * link is a relatedness bonus), the graph's shared-citation layer excludes them
+ * (it only adds "related but unlinked" kinship). Same set, two policies.
+ */
+export function linkedPairsFromEdges(
+  edges: readonly { source: string; target: string }[],
+): Set<string> {
+  return new Set(edges.map((e) => pairKey(e.source, e.target)));
 }
 
 /** Adamic-Adar weight of a unit shared by `degree` pages: 1/ln(degree). */
@@ -118,27 +131,39 @@ function add(index: Map<string, Set<string>>, key: string, id: string): void {
 function buildIndex(map: RoutingMap): Index {
   const unitsByPage = new Map<string, PageUnits>();
   const breadth = new Map<string, number>();
-  const symbolCiters = new Map<string, Set<string>>();
   const lineCiters = new Map<string, Set<string>>();
   const fileWholeCiters = new Map<string, Set<string>>();
 
+  // The symbol and whole-file reverse indexes are already materialized in the
+  // routing map (`bySymbol`, `byFile` — CONTEXT.md "Reverse index"); read them
+  // rather than re-derive. The finer `lineCiters` and `fileWholeCiters` are NOT
+  // in the map (they'd bloat the committed artifact for this one consumer), so
+  // those we build here from the per-page units — a deliberate extension of the
+  // map's reverse index, not a competing copy of it.
   for (const p of map.pages) {
     const symbols = new Set(p.symbols ?? []);
     const files = new Set(p.files ?? []);
     const lines = new Set(p.lines ?? []);
     unitsByPage.set(p.id, { symbols, files, lines });
     breadth.set(p.id, symbols.size + files.size + lines.size);
-    for (const s of symbols) add(symbolCiters, s, p.id);
     for (const l of lines) add(lineCiters, l, p.id);
     for (const f of files) add(fileWholeCiters, f, p.id);
   }
 
-  const byFileAny = new Map<string, Set<string>>();
-  for (const [file, ids] of Object.entries(map.byFile)) {
-    byFileAny.set(file, new Set(ids));
-  }
+  const symbolCiters = citersFromIndex(map.bySymbol);
+  const byFileAny = citersFromIndex(map.byFile);
 
   return { unitsByPage, breadth, symbolCiters, lineCiters, fileWholeCiters, byFileAny };
+}
+
+/** Rehydrate one of the routing map's materialized reverse indexes (unit → page
+ *  ids, in slug order) into the Set form the scorer works with. */
+function citersFromIndex(index: Record<string, string[]>): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  for (const [key, ids] of Object.entries(index)) {
+    out.set(key, new Set(ids));
+  }
+  return out;
 }
 
 /** Effective degree of a unit: explicit citers plus whole-file citers of its path. */

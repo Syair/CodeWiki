@@ -9,6 +9,7 @@ import { useGeneration } from "./use-generation";
 import { GenerationProgress } from "./generation-progress";
 import { AgentPicker } from "./agent-picker";
 import { ModalShell } from "./modal-shell";
+import { pageFileLabel } from "@/lib/wiki/page-location";
 
 type Props = {
   open: boolean;
@@ -84,7 +85,7 @@ export function RegenerateModal({
             Regenerate &ldquo;{title}&rdquo;
           </h2>
           <p className="font-mono text-[10px] text-muted-foreground">
-            .codewiki/{slug}.mdx
+            {pageFileLabel(slug)}
           </p>
         </>
       }
@@ -235,7 +236,7 @@ function ConfirmView({
       <div className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
         <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
         <span>
-          <strong>Heads up:</strong> regeneration overwrites <code className="font-mono">.codewiki/{slug}.mdx</code> on disk. If you&apos;ve hand-edited the page since generation, those edits will be lost.
+          <strong>Heads up:</strong> regeneration overwrites <code className="font-mono">{pageFileLabel(slug)}</code> on disk. If you&apos;ve hand-edited the page since generation, those edits will be lost.
         </span>
       </div>
 

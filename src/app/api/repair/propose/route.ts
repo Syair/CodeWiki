@@ -7,6 +7,7 @@
 import { NextResponse } from "next/server";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { proposeRepairsForPage } from "@/lib/drift";
+import { jsonError } from "@/app/api/http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,14 +15,12 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   const url = new URL(req.url);
   const slug = url.searchParams.get("slug");
-  if (!slug) return new Response("Missing slug", { status: 400 });
+  if (!slug) return jsonError("Missing slug", 400);
 
   const { cwd, wikiDir } = await resolveAppWikiTarget();
   const result = await proposeRepairsForPage(slug, cwd, wikiDir);
   if (!result) {
-    return new Response("Page not found or has no parseable frontmatter", {
-      status: 404,
-    });
+    return jsonError("Page not found or has no parseable frontmatter", 404);
   }
   return NextResponse.json(result);
 }
