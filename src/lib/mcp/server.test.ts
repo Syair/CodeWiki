@@ -80,13 +80,27 @@ describe("createCodewikiMcpServer", () => {
     expect(miss.isError).toBe(true);
   });
 
-  it("get_routing_map returns the map", async () => {
+  it("get_routing_map returns the slimmed navigation map", async () => {
     const { client } = await connect();
     const res = await client.callTool({ name: "get_routing_map", arguments: {} });
     expect(res.isError).toBeFalsy();
-    const map = res.structuredContent as { version: number; pages: unknown[] };
+    const map = res.structuredContent as Record<string, unknown> & {
+      version: number;
+      pages: Record<string, unknown>[];
+    };
     expect(map.version).toBe(3);
     expect(map.pages.length).toBe(2);
+    // Slimmed for the wire: the reverse indexes and per-page citation units are
+    // dropped, so the payload carries only what an agent navigates on.
+    expect(map.byFile).toBeUndefined();
+    expect(map.bySymbol).toBeUndefined();
+    const entry = map.pages[0];
+    expect(entry).toHaveProperty("id");
+    expect(entry).toHaveProperty("references");
+    expect(entry).toHaveProperty("capabilities");
+    expect(entry.symbols).toBeUndefined();
+    expect(entry.files).toBeUndefined();
+    expect(entry.lines).toBeUndefined();
   });
 
   it("serves the routing-map resource", async () => {

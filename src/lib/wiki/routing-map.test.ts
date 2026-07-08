@@ -10,6 +10,7 @@ import {
   writeRoutingMap,
   loadRoutingMap,
   referencePaths,
+  slimRoutingMap,
   stampIdentity,
   type PageInput,
 } from "./routing-map";
@@ -305,5 +306,70 @@ describe("stampIdentity", () => {
 
   it("returns source untouched when frontmatter can't be parsed", () => {
     expect(stampIdentity("no frontmatter", { id: "ID_X" })).toBe("no frontmatter");
+  });
+});
+
+describe("slimRoutingMap", () => {
+  const full = buildRoutingMap([
+    {
+      id: "ID_A",
+      slug: "cart-total",
+      title: "Cart total",
+      type: "module",
+      parent: null,
+      provenance: "outline",
+      referencePaths: ["src/cart.ts"],
+      units: {
+        symbols: ["src/cart.ts#cartTotal"],
+        files: [],
+        lines: [],
+      },
+      capabilities: [
+        {
+          path: "src/cart.ts",
+          symbol: "cartTotal",
+          purpose: "sum the total price of items in a cart",
+          status: "exported",
+          body_hash: "deadbeefdeadbeef",
+          signature_hash: "feedfacefeedface",
+        },
+      ],
+    },
+  ]);
+
+  it("drops the reverse indexes and per-page citation units", () => {
+    const slim = slimRoutingMap(full) as Record<string, unknown> & {
+      pages: Record<string, unknown>[];
+    };
+    expect(slim.byFile).toBeUndefined();
+    expect(slim.bySymbol).toBeUndefined();
+    const entry = slim.pages[0];
+    expect(entry.symbols).toBeUndefined();
+    expect(entry.files).toBeUndefined();
+    expect(entry.lines).toBeUndefined();
+  });
+
+  it("keeps identity, forest, references, and version", () => {
+    const slim = slimRoutingMap(full);
+    expect(slim.version).toBe(full.version);
+    const entry = slim.pages[0];
+    expect(entry.id).toBe("ID_A");
+    expect(entry.slug).toBe("cart-total");
+    expect(entry.title).toBe("Cart total");
+    expect(entry.type).toBe("module");
+    expect(entry.parent).toBeNull();
+    expect(entry.references).toEqual(["src/cart.ts"]);
+  });
+
+  it("strips drift hashes from capabilities but keeps the intent surface", () => {
+    const cap = slimRoutingMap(full).pages[0].capabilities[0];
+    expect(cap).toEqual({
+      path: "src/cart.ts",
+      symbol: "cartTotal",
+      purpose: "sum the total price of items in a cart",
+      status: "exported",
+    });
+    expect("body_hash" in cap).toBe(false);
+    expect("signature_hash" in cap).toBe(false);
   });
 });

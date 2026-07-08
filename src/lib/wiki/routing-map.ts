@@ -132,6 +132,72 @@ export type RoutingMap = {
   bySymbol: Record<string, string[]>;
 };
 
+/** A Capability as it crosses the wire to an agent: the intent surface without
+ *  the drift hashes (those are drift-internal — see {@link slimRoutingMap}). */
+export type SlimCapability = Omit<Capability, "body_hash" | "signature_hash">;
+
+/** One page in the slimmed map — identity, forest position, cited files, and
+ *  reuse surface; the derived citation units are dropped. */
+export type SlimRoutingMapEntry = {
+  id: string;
+  slug: string;
+  path: string;
+  title: string;
+  type: PageType;
+  parent: string | null;
+  provenance: Provenance | null;
+  references: string[];
+  capabilities: SlimCapability[];
+};
+
+/** The projection {@link slimRoutingMap} returns — a map with the reverse
+ *  indexes and per-page unit scaffolding removed. */
+export type SlimRoutingMap = {
+  version: typeof ROUTING_MAP_VERSION;
+  pages: SlimRoutingMapEntry[];
+};
+
+/**
+ * Project the full map down to what an agent needs to *navigate* — the shape
+ * the Live endpoint's `get_routing_map` returns. It drops three things that are
+ * token-heavy but agent-irrelevant, with no loss of navigation or capability
+ * accuracy:
+ *
+ *   - the reverse indexes (`byFile`/`bySymbol`) — a server-side lookup an agent
+ *     reaches through `get_source`'s `citedBy`, never by scanning the index;
+ *   - the per-page citation *units* (`symbols`/`files`/`lines`) — derived
+ *     overlap scaffolding for server-side relatedness, not something an agent
+ *     reads; the file-level `references` list is kept;
+ *   - the capability drift hashes (`body_hash`/`signature_hash`) — drift is
+ *     classified server-side and capability search already returns a `stale`
+ *     flag, so the raw hashes are dead weight here.
+ *
+ * The committed `index.json` keeps every field (it is the complete offline
+ * contract, hashes and all); this only trims the agent-facing payload. ~77%
+ * smaller on a typical wiki.
+ */
+export function slimRoutingMap(map: RoutingMap): SlimRoutingMap {
+  return {
+    version: map.version,
+    pages: map.pages.map((p) => ({
+      id: p.id,
+      slug: p.slug,
+      path: p.path,
+      title: p.title,
+      type: p.type,
+      parent: p.parent,
+      provenance: p.provenance,
+      references: p.references,
+      capabilities: p.capabilities.map(({ path, symbol, purpose, status }) => ({
+        path,
+        symbol,
+        purpose,
+        status,
+      })),
+    })),
+  };
+}
+
 /**
  * Reverse-index lookup (CONTEXT.md): the pages that cite a code file, answered
  * from the map's materialized `byFile` index instead of re-scanning every

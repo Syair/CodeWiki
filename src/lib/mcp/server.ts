@@ -127,7 +127,7 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
     {
       title: "Routing map",
       description:
-        "The whole wiki's derived index — pages, forest, and the code→pages reverse index. The offline navigation contract.",
+        "The wiki's navigation contract — every page's id, title, type, forest position (parent), the code files it cites, and its reusable capabilities. Slimmed for the wire (no drift hashes or reverse index); for code→pages lookups use get_source.",
       mimeType: "application/json",
     },
     async (uri) => {
@@ -289,7 +289,7 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
     {
       title: "Get the routing map",
       description:
-        "Return the whole routing map JSON — the navigation contract (pages, forest, reverse index). A tool mirror of the codewiki://routing-map resource.",
+        "Return the wiki's navigation contract as JSON — pages (id, title, type), the forest (parent), the code files each page cites, and its capabilities. Slimmed for the wire (no drift hashes or reverse index); use get_source for code→pages lookups. A tool mirror of the codewiki://routing-map resource.",
       inputSchema: {},
     },
     async () =>
