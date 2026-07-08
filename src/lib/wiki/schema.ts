@@ -47,6 +47,49 @@ export const ReferenceSchema = z.discriminatedUnion("kind", [
 
 export type Reference = z.infer<typeof ReferenceSchema>;
 
+/**
+ * A Capability's reuse status (ADR-0025): `exported` = call it as-is;
+ * `internal` = it exists but is private — the corrective action is "export
+ * this one and call it", not "rewrite it".
+ */
+export const CAPABILITY_STATUS = ["exported", "internal"] as const;
+export type CapabilityStatus = (typeof CAPABILITY_STATUS)[number];
+
+/**
+ * A **Capability** (CONTEXT.md, ADR-0025): an authored, reusable unit of
+ * behavior — a symbol Reference plus intent-prose plus a reuse status. The
+ * `purpose` is written in *searcher's terms* ("sums the prices of items in
+ * the cart"), which is what lets a lexical search bridge the gap between a
+ * caller's concept and a symbol named for its implementation. Always
+ * symbol-anchored, so it rides the per-symbol drift pipeline (ADR-0002) via
+ * {@link capabilityReference}; `body_hash`/`signature_hash` are stamped by
+ * capture, exactly like a symbol Reference's.
+ */
+export const CapabilitySchema = z.object({
+  path: z.string().min(1),
+  symbol: z.string().min(1),
+  /** Intent-prose: what this does, in the words a searcher would type. */
+  purpose: z.string().min(1),
+  status: z.enum(CAPABILITY_STATUS),
+  body_hash: z.string().optional(),
+  signature_hash: z.string().optional(),
+});
+
+export type Capability = z.infer<typeof CapabilitySchema>;
+
+/** View a Capability as the symbol Reference it is anchored on (ADR-0025). */
+export function capabilityReference(cap: Capability): Reference {
+  return {
+    kind: "symbol",
+    path: cap.path,
+    symbol: cap.symbol,
+    ...(cap.body_hash !== undefined ? { body_hash: cap.body_hash } : {}),
+    ...(cap.signature_hash !== undefined
+      ? { signature_hash: cap.signature_hash }
+      : {}),
+  };
+}
+
 export const FrontmatterSchema = z.object({
   /**
    * Immutable page identity (ADR-0013). Optional in the schema so pre-pivot
@@ -69,6 +112,11 @@ export const FrontmatterSchema = z.object({
     })
     .optional(),
   references: z.array(ReferenceSchema).default([]),
+  /**
+   * The page's reuse surface (ADR-0025) — authored by the Agent during
+   * Module-page generation. Defaults empty so pre-Capability pages validate.
+   */
+  capabilities: z.array(CapabilitySchema).default([]),
 });
 
 export type Frontmatter = z.infer<typeof FrontmatterSchema>;

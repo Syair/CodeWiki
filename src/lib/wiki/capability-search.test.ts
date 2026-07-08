@@ -1,0 +1,175 @@
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { contentHash } from "@/lib/drift/hash";
+import type { SymbolResolver } from "@/lib/drift/treesitter";
+import { CapabilitySchema, FrontmatterSchema, type Capability } from "./schema";
+import { buildRoutingMap, type PageInput } from "./routing-map";
+import { capabilitySearchHits, capabilityTokens, searchCapabilities } from "./capability-search";
+import { WIKI_DIR } from "./read";
+
+function cap(over: Partial<Capability> = {}): Capability {
+  return {
+    path: "src/cart.ts",
+    symbol: "computeCartValue",
+    purpose: "sum the total price of all items in a shopping cart",
+    status: "exported",
+    ...over,
+  };
+}
+
+function input(over: Partial<PageInput> = {}): PageInput {
+  return {
+    id: "CART",
+    slug: "cart-module",
+    title: "Cart module",
+    type: "module",
+    parent: null,
+    provenance: "outline",
+    referencePaths: [],
+    ...over,
+  };
+}
+
+describe("Capability schema (ADR-0025)", () => {
+  it("accepts a well-formed capability and defaults the frontmatter list", () => {
+    expect(CapabilitySchema.safeParse(cap()).success).toBe(true);
+    const fm = FrontmatterSchema.parse({
+      title: "T",
+      type: "module",
+      generated_at_sha: "abc1234",
+    });
+    expect(fm.capabilities).toEqual([]); // pre-Capability pages validate
+  });
+
+  it("rejects a bad status and a missing purpose", () => {
+    expect(
+      CapabilitySchema.safeParse({ ...cap(), status: "public" }).success,
+    ).toBe(false);
+    const noPurpose: Record<string, unknown> = { ...cap() };
+    delete noPurpose.purpose;
+    expect(CapabilitySchema.safeParse(noPurpose).success).toBe(false);
+  });
+});
+
+describe("searchCapabilities (pure)", () => {
+  const map = buildRoutingMap([
+    input({ capabilities: [cap()] }),
+    input({
+      id: "AUTH",
+      slug: "auth-module",
+      title: "Auth module",
+      capabilities: [
+        cap({
+          path: "src/auth.ts",
+          symbol: "hashPassword",
+          purpose: "hash a password with a per-user salt",
+          status: "internal",
+        }),
+      ],
+    }),
+  ]);
+
+  it("matches intent words the symbol name doesn't contain (failure mode #2)", () => {
+    const hits = searchCapabilities(map, "sum total prices of a cart");
+    expect(hits.map((h) => h.capability.symbol)).toEqual(["computeCartValue"]);
+    expect(hits[0].score).toBeGreaterThanOrEqual(0.2);
+  });
+
+  it("also matches the camel-split symbol name", () => {
+    expect([...capabilityTokens(cap())]).toContain("compute");
+    const hits = searchCapabilities(map, "compute cart value");
+    expect(hits[0]?.capability.symbol).toBe("computeCartValue");
+  });
+
+  it("returns nothing for an unrelated query", () => {
+    expect(searchCapabilities(map, "render mermaid diagrams")).toEqual([]);
+  });
+
+  it("carries the reuse status through", () => {
+    const hits = searchCapabilities(map, "hash a password salt");
+    expect(hits[0].capability.status).toBe("internal");
+  });
+});
+
+describe("capabilitySearchHits (drift-governed, ADR-0025)", () => {
+  let cwd: string;
+  const FRESH_BODY = "function computeCartValue() { /* fresh */ }";
+  const SIG = "function computeCartValue()";
+
+  // One page, three capabilities against the same real file; the fake resolver
+  // decides each symbol's fate: resolved-matching (fresh), resolved-changed
+  // (stale), gone (broken → suppressed).
+  const resolver: SymbolResolver = async (_source, _lang, symbol) => {
+    if (symbol === "computeCartValue")
+      return { startLine: 1, endLine: 1, text: FRESH_BODY, signature: SIG };
+    if (symbol === "formatCartLabel")
+      return { startLine: 2, endLine: 2, text: "CHANGED BODY", signature: "sig2" };
+    return null; // emptyCart: renamed away
+  };
+
+  beforeEach(async () => {
+    cwd = await mkdtemp(join(tmpdir(), "capsearch-"));
+    await mkdir(join(cwd, WIKI_DIR), { recursive: true });
+    await mkdir(join(cwd, "src"), { recursive: true });
+    await writeFile(join(cwd, "src", "cart.ts"), "// contents probed via fake resolver\n", "utf8");
+    const page = [
+      "---",
+      "id: CART",
+      "title: Cart module",
+      "type: module",
+      "generated_at_sha: abc1234",
+      "capabilities:",
+      "  - path: src/cart.ts",
+      "    symbol: computeCartValue",
+      "    purpose: sum the total price of all items in a shopping cart",
+      "    status: exported",
+      `    body_hash: "${contentHash(FRESH_BODY)}"`,
+      `    signature_hash: "${contentHash(SIG)}"`,
+      "  - path: src/cart.ts",
+      "    symbol: formatCartLabel",
+      "    purpose: format a cart summary label for display",
+      "    status: exported",
+      `    body_hash: "${contentHash("ORIGINAL BODY")}"`,
+      `    signature_hash: "${contentHash("sig2")}"`,
+      "  - path: src/cart.ts",
+      "    symbol: emptyCart",
+      "    purpose: remove every item from the cart",
+      "    status: internal",
+      `    body_hash: "${contentHash("whatever")}"`,
+      "---",
+      "",
+      "# Cart module",
+      "",
+    ].join("\n");
+    await writeFile(join(cwd, WIKI_DIR, "cart-module.mdx"), page, "utf8");
+  });
+
+  afterEach(async () => {
+    await rm(cwd, { recursive: true, force: true });
+  });
+
+  it("suppresses Broken, flags Stale, returns Fresh clean", async () => {
+    const hits = await capabilitySearchHits(cwd, join(cwd, WIKI_DIR), "cart", {
+      resolver,
+    });
+    const bySymbol = Object.fromEntries(hits.map((h) => [h.symbol, h]));
+
+    // Broken (symbol gone) never appears — a dangling pointer is worse than nothing.
+    expect(bySymbol.emptyCart).toBeUndefined();
+    // Stale (body changed since described) is returned, flagged.
+    expect(bySymbol.formatCartLabel?.stale).toBe(true);
+    // Fresh (hash matches) is returned clean.
+    expect(bySymbol.computeCartValue?.stale).toBe(false);
+    expect(hits).toHaveLength(2);
+  });
+
+  it("suppresses every capability whose file is gone", async () => {
+    await rm(join(cwd, "src", "cart.ts"));
+    const hits = await capabilitySearchHits(cwd, join(cwd, WIKI_DIR), "cart", {
+      resolver,
+    });
+    expect(hits).toEqual([]);
+  });
+});

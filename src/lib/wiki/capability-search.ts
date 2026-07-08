@@ -1,0 +1,140 @@
+/**
+ * **Capability search** (CONTEXT.md, ADR-0025) — the Live endpoint's "does
+ * something already do X?" query, answered over the Capability layer of the
+ * routing map. The retrieval counterpart to Expansion's dedup-at-source: it
+ * prevents duplicate *logic* the way dedup prevents duplicate *pages*.
+ *
+ * Matching is lexical over the authored intent-prose (v1, ADR-0025 — the
+ * synonyms live in the prose because they were authored in; embeddings are a
+ * deferred recall upgrade), reusing the same tokenize/overlap primitives as
+ * the other text-based finds (`title-match.ts`). The symbol name is folded
+ * into the token set camel-split, so a caller who guesses the name still hits.
+ *
+ * Drift governs what search returns (ADR-0025): each hit's underlying symbol
+ * Reference is classified through the one drift rule (`classifyReference`,
+ * via `checkReference` — no parallel drift logic). **Broken** capabilities
+ * are suppressed — a pointer to code that no longer exists is worse than no
+ * result — and **stale** ones are returned flagged so the caller verifies
+ * against the live Source window before reuse.
+ *
+ * The pure matcher (`searchCapabilities`) is fixture-testable; the I/O
+ * wrapper (`capabilitySearchHits`) is what the MCP operation calls.
+ */
+
+import { checkReference } from "@/lib/drift/check";
+import { defaultSymbolResolver, type SymbolResolver } from "@/lib/drift/treesitter";
+import { capabilityReference, type Capability, type CapabilityStatus } from "./schema";
+import { loadOrBuildRoutingMap, type RoutingMap, type RoutingMapEntry } from "./routing-map";
+import { overlapCoefficient, tokenize } from "./title-match";
+
+/** A capability scored against the query, with its owning page. */
+export type ScoredCapability = {
+  entry: RoutingMapEntry;
+  capability: Capability;
+  score: number;
+};
+
+/** Split camelCase / PascalCase / snake_case symbol names into words. */
+function symbolWords(symbol: string): string {
+  return symbol
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
+    .replace(/[_-]+/g, " ");
+}
+
+/** The token set a capability is matched on: intent-prose + camel-split name. */
+export function capabilityTokens(cap: Capability): Set<string> {
+  return tokenize(`${cap.purpose} ${symbolWords(cap.symbol)}`);
+}
+
+/**
+ * Pure: rank the map's capabilities against a free-text query. Same shape and
+ * thresholds as `findRelated` — overlap coefficient, ties broken
+ * deterministically (by page slug, then symbol).
+ */
+export function searchCapabilities(
+  map: RoutingMap,
+  query: string,
+  opts: { limit?: number; minScore?: number } = {},
+): ScoredCapability[] {
+  const limit = opts.limit ?? 8;
+  const minScore = opts.minScore ?? 0.2;
+  const q = tokenize(query);
+  const scored: ScoredCapability[] = [];
+  for (const entry of map.pages) {
+    for (const capability of entry.capabilities) {
+      const score = overlapCoefficient(q, capabilityTokens(capability));
+      if (score >= minScore) scored.push({ entry, capability, score });
+    }
+  }
+  return scored
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        a.entry.slug.localeCompare(b.entry.slug) ||
+        a.capability.symbol.localeCompare(b.capability.symbol),
+    )
+    .slice(0, limit);
+}
+
+/** One capability-search result as the Live endpoint returns it. */
+export type CapabilityHit = {
+  path: string;
+  symbol: string;
+  purpose: string;
+  /** `internal` means: export that function and call it — don't rewrite it. */
+  status: CapabilityStatus;
+  /** The wiki page that authored this capability. */
+  page: { slug: string; title: string };
+  score: number;
+  /**
+   * True when the symbol's code changed since the purpose was written
+   * (ADR-0002 stale) — verify with a Source window before reusing. Broken
+   * capabilities never appear at all.
+   */
+  stale: boolean;
+};
+
+/**
+ * Capability search over the wiki at `wikiDir`, drift-checked against the
+ * source at `cwd`. Scores more candidates than the limit, drops the Broken
+ * ones, then trims — so suppression doesn't starve the result list when
+ * enough live candidates exist. `resolver` is injectable for tests, like
+ * `checkPageDrift`'s.
+ */
+export async function capabilitySearchHits(
+  cwd: string,
+  wikiDir: string,
+  query: string,
+  opts: { limit?: number; resolver?: SymbolResolver } = {},
+): Promise<CapabilityHit[]> {
+  const limit = opts.limit ?? 8;
+  const map = await loadOrBuildRoutingMap(wikiDir);
+  // Over-fetch before suppression: broken hits are dropped below.
+  const scored = searchCapabilities(map, query, { limit: limit * 2 });
+
+  const hits: CapabilityHit[] = [];
+  for (const { entry, capability, score } of scored) {
+    // No git baseline (`changed: null`): a capability search has no single
+    // generated_at_sha to diff against, and the captured hashes are the
+    // source of truth anyway — exactly the classifier's hash-first rule.
+    const drift = await checkReference(
+      capabilityReference(capability),
+      null,
+      cwd,
+      opts.resolver ?? defaultSymbolResolver,
+    );
+    if (drift.status === "broken") continue; // suppressed (ADR-0025)
+    hits.push({
+      path: capability.path,
+      symbol: capability.symbol,
+      purpose: capability.purpose,
+      status: capability.status,
+      page: { slug: entry.slug, title: entry.title },
+      score,
+      stale: drift.status === "stale",
+    });
+    if (hits.length === limit) break;
+  }
+  return hits;
+}

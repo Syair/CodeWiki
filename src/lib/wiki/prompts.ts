@@ -131,6 +131,38 @@ The \`references\` list MUST include every symbol/file the page cites. Each entr
 - \`{ kind: lines, path, lines: [start, end] }\` — fallback when there is no enclosing symbol (config blocks, top-level constants)
 - \`{ kind: file, path }\` — file-level reference, used by Module pages
 
+## Capabilities — the reuse surface (module pages)
+
+For a **module** page, ALSO emit a \`capabilities:\` list in the frontmatter — the
+functions in this module another agent could reuse instead of rewriting:
+
+\`\`\`yaml
+capabilities:
+  - path: src/lib/cart.ts
+    symbol: computeCartValue
+    purpose: sum the total price of all items in a shopping cart
+    status: exported
+  - path: src/lib/cart.ts
+    symbol: parseMoney
+    purpose: parse a currency amount string into cents
+    status: internal
+\`\`\`
+
+Rules:
+- Include every **exported** function/class (\`status: exported\`), PLUS any
+  internal function general-purpose enough that the right fix for a duplicate
+  elsewhere would be "export this one and call it" (\`status: internal\`).
+- SKIP functions welded to local state, UI glue, or one call site — a
+  capability is something another module could *legitimately* call.
+- Write \`purpose\` in **searcher's terms** — the words someone *looking for*
+  this behavior would type ("sum the total price of items in a cart"), never
+  implementer's terms ("reduces the line-item array"). Prefer common verbs
+  and nouns; include the obvious synonyms.
+- \`path\`/\`symbol\` must name a real, inspected symbol — same discipline as
+  \`references\`.
+
+Non-module pages omit \`capabilities\` entirely.
+
 ## Body — components you may use
 
 You may use **only** these components: ${allowedList}.

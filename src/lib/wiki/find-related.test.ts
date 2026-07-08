@@ -48,7 +48,7 @@ describe("findRelatedHits", () => {
     wikiDir = join(cwd, WIKI_DIR);
     await mkdir(wikiDir, { recursive: true });
     const map = {
-      version: 2,
+      version: 3,
       pages: [
         { id: "ID1", slug: "retry-logic", title: "Retry logic", type: "module", parent: null },
         { id: "ID2", slug: "drift-detection", title: "Drift detection", type: "module", parent: null },

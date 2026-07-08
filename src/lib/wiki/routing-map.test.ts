@@ -81,8 +81,23 @@ describe("buildRoutingMap (pure)", () => {
     expect(map.byFile["src/lib/drift/check.ts"]).toEqual(["ID_DRIFT"]);
   });
 
-  it("is version 2", () => {
-    expect(buildRoutingMap(inputs).version).toBe(2);
+  it("is version 3", () => {
+    expect(buildRoutingMap(inputs).version).toBe(3);
+  });
+
+  it("materializes the Capability layer (ADR-0025)", () => {
+    const cap = {
+      path: "src/lib/cart.ts",
+      symbol: "computeCartValue",
+      purpose: "sum the total price of all items in a shopping cart",
+      status: "exported" as const,
+    };
+    const map = buildRoutingMap([
+      { ...inputs[0], capabilities: [cap] },
+      inputs[1], // no capabilities supplied — defaults to []
+    ]);
+    expect(map.pages.find((p) => p.slug === "wiki-layer")!.capabilities).toEqual([cap]);
+    expect(map.pages.find((p) => p.slug === "drift-module")!.capabilities).toEqual([]);
   });
 
   it("records per-page citation units and the bySymbol reverse index (ADR-0019)", () => {

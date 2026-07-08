@@ -77,8 +77,12 @@ async function probeSymbol(
  * Resolve a reference to a {@link Probe} — all the file I/O, line slicing, and
  * symbol resolution — then hand it to the pure {@link classifyReference} rule.
  * The orchestrator does effects; the rule decides the status.
+ *
+ * Exported for capability search (ADR-0025), which drift-checks one symbol
+ * Reference per hit with no git baseline (`changed: null`) — the captured
+ * hashes are the source of truth there, exactly as they are here.
  */
-async function checkReference(
+export async function checkReference(
   ref: Reference,
   changed: Set<string> | null,
   cwd: string,
