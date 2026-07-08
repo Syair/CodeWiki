@@ -52,6 +52,18 @@ export const STATE_LABEL: Record<RefStatus, string> = {
   unknown: "Unknown — not checked yet",
 };
 
+/**
+ * Format-health badge — a page whose file no longer parses as valid wiki MDX
+ * (frontmatter, locked components, or MDX compile). Deliberately not a
+ * RefStatus: freshness asks "did the cited code change?", format health asks
+ * "is the file itself still valid?". Fuchsia so it can't be read as `broken`.
+ */
+export const MALFORMED_BADGE =
+  "bg-fuchsia-100 text-fuchsia-900 dark:bg-fuchsia-950 dark:text-fuchsia-100";
+
+export const MALFORMED_LABEL =
+  "Malformed — the file no longer parses as wiki MDX";
+
 /** Display label per page type. */
 export const PAGE_TYPE_LABEL: Record<PageType, string> = {
   flow: "Flow",

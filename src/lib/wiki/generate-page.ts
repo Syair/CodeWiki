@@ -16,7 +16,12 @@
  */
 
 import type { Agent } from "@/lib/agents";
-import { buildPagePrompt, type ExistingPage } from "@/lib/wiki/prompts";
+import {
+  buildPagePrompt,
+  buildReformatPrompt,
+  type ExistingPage,
+} from "@/lib/wiki/prompts";
+import { checkPageFormat, salvageIdentity } from "@/lib/wiki/format-health";
 import { extractMdx } from "@/lib/wiki/extract";
 import { validateComponents } from "@/lib/wiki/validate";
 import { validateTitle } from "@/lib/wiki/title-rule";
@@ -69,6 +74,14 @@ export type GenerateOptions = {
   wikiDir: string;
   /** If set, regen-in-place: skip resolveSlug, overwrite the existing page. */
   overwriteSlug?: string;
+  /**
+   * Format repair for a malformed page (requires `overwriteSlug`). Instead of
+   * researching the topic afresh, the prompt feeds the page's current broken
+   * source back with its validation errors and asks for a format-only repair
+   * that preserves the content. The title gate (ADR-0022) is skipped — a
+   * repair must not force a retitle on a page that predates the rule.
+   */
+  reformat?: boolean;
   /** How this page was created (ADR-0014). Defaults to "outline". */
   provenance?: Provenance;
   /** Forest parent's page id (ADR-0013). Omit/null ⇒ this page is a root. */
@@ -102,6 +115,14 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
       ok: false,
       phase: "validation",
       errors: [`Invalid overwriteSlug "${opts.overwriteSlug}"`],
+      attempts: 0,
+    };
+  }
+  if (opts.reformat && !opts.overwriteSlug) {
+    return {
+      ok: false,
+      phase: "validation",
+      errors: ["reformat requires overwriteSlug — there is no page to repair"],
       attempts: 0,
     };
   }
@@ -171,15 +192,38 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
         .map((p) => ({ title: p.title, type: p.type }))
     : [];
 
-  const firstPrompt = buildPagePrompt({
-    topic,
-    type: type ?? undefined,
-    generatedAtSha,
-    generatedAt,
-    agentId: agent.id,
-    agentVersion: agent.version,
-    existingPages,
-  });
+  let firstPrompt: string;
+  if (opts.reformat) {
+    // The subject of a reformat is the broken file itself, not the topic.
+    // Re-run the format check here so the prompt names everything wrong at
+    // once; a page that happens to pass gets the "normalize anyway" framing.
+    const existing = await readPage(opts.overwriteSlug!, wikiDir);
+    if (!existing) {
+      const message = `Page "${opts.overwriteSlug}" not found — nothing to reformat.`;
+      emit({ kind: "error", phase: "read", message });
+      return { ok: false, phase: "read", errors: [message], attempts: 0, message };
+    }
+    const format = await checkPageFormat(existing.source);
+    firstPrompt = buildReformatPrompt({
+      brokenSource: existing.source,
+      errors: format.ok ? [] : format.errors,
+      generatedAtSha,
+      generatedAt,
+      agentId: agent.id,
+      agentVersion: agent.version,
+      existingPages,
+    });
+  } else {
+    firstPrompt = buildPagePrompt({
+      topic,
+      type: type ?? undefined,
+      generatedAtSha,
+      generatedAt,
+      agentId: agent.id,
+      agentVersion: agent.version,
+      existingPages,
+    });
+  }
 
   let attempt = 1;
   let source: string | null;
@@ -210,9 +254,13 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
       const { frontmatter } = await compilePage(src);
       // Topic-noun title gate (ADR-0022). A runbook/how-to title fails here and
       // rides the existing one-retry (ADR-0007), so the generator self-corrects
-      // long sentence-style titles instead of shipping them.
-      const titleCheck = validateTitle(frontmatter.title);
-      if (!titleCheck.ok) return { ok: false, errors: titleCheck.errors };
+      // long sentence-style titles instead of shipping them. Skipped on
+      // reformat: repairing a page that predates the rule must not force a
+      // retitle (inbound title-form cross-links would dangle).
+      if (!opts.reformat) {
+        const titleCheck = validateTitle(frontmatter.title);
+        if (!titleCheck.ok) return { ok: false, errors: titleCheck.errors };
+      }
       return { ok: true, errors: [], frontmatterTitle: frontmatter.title };
     } catch (err) {
       return {
@@ -284,9 +332,19 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
   if (opts.overwriteSlug) {
     const existing = await readPage(opts.overwriteSlug, wikiDir);
     const fm = existing ? splitPage(existing.source)?.frontmatter : undefined;
-    pageId = fm?.id;
-    existingParent = fm?.parent ?? null;
-    existingProvenance = fm?.provenance ?? null;
+    if (fm) {
+      pageId = fm.id;
+      existingParent = fm.parent ?? null;
+      existingProvenance = fm.provenance ?? null;
+    } else if (existing) {
+      // Frontmatter too corrupt for the strict parser — the reformat case.
+      // Salvage identity leniently so the repaired page keeps its id (and
+      // with it every inbound cross-link) instead of minting a new one.
+      const salvaged = salvageIdentity(existing.source);
+      pageId = salvaged.id ?? undefined;
+      existingParent = salvaged.parent;
+      existingProvenance = salvaged.provenance;
+    }
   }
   pageId ??= newPageId();
 

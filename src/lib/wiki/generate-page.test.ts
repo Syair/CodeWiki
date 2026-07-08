@@ -187,6 +187,74 @@ describe("generatePage (fake agent)", () => {
     if (!result.ok) expect(result.phase).toBe("agent");
   });
 
+  it("reformat: repairs a corrupt page in place, feeding the broken source back and keeping its id", async () => {
+    // A page corrupted by an external editor: YAML the strict parser rejects
+    // plus a component outside the locked vocabulary.
+    const broken =
+      `---\nid: 01JSALVAGE\ntitle: Retry logic\ntype: module\ngenerated_at_sha: "abc123"\nreferences: [unclosed\n---\n\n<Bogus>content worth keeping</Bogus>\n`;
+    await writeFile(join(wikiDir, "retry-logic.mdx"), broken, "utf8");
+
+    const agent = createFakeAgent({ respond: validPage("Retry logic") });
+    const result = await generatePage({
+      agent,
+      topic: "Retry logic",
+      cwd,
+      wikiDir,
+      git: fakeGit,
+      overwriteSlug: "retry-logic",
+      reformat: true,
+    });
+
+    expect(result.ok).toBe(true);
+    // The reformat prompt carries the broken source, its validation errors,
+    // and the preserve-content contract — not the research framing.
+    expect(agent.calls).toHaveLength(1);
+    expect(agent.calls[0].prompt).toContain("<Bogus>content worth keeping</Bogus>");
+    expect(agent.calls[0].prompt).toContain('Disallowed component "<Bogus>"');
+    expect(agent.calls[0].prompt).toContain("preserving its content");
+
+    const written = await readFile(join(wikiDir, "retry-logic.mdx"), "utf8");
+    // Identity salvaged from the corrupt frontmatter, so inbound cross-links survive.
+    expect(written).toContain("01JSALVAGE");
+    expect(written).not.toContain("Bogus");
+  });
+
+  it("reformat: skips the topic-noun title gate so a legacy title survives repair", async () => {
+    const title = "How retries work"; // fails validateTitle (leading "How")
+    await writeFile(
+      join(wikiDir, "how-retries-work.mdx"),
+      `---\ntitle: ${title}\ntype: module\ngenerated_at_sha: "abc123"\n---\n\n<Bogus />\n`,
+      "utf8",
+    );
+    const agent = createFakeAgent({ respond: validPage(title) });
+    const result = await generatePage({
+      agent,
+      topic: title,
+      cwd,
+      wikiDir,
+      git: fakeGit,
+      overwriteSlug: "how-retries-work",
+      reformat: true,
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.attempts).toBe(1); // no title-gate retry
+  });
+
+  it("reformat without overwriteSlug is a validation error before any agent run", async () => {
+    const agent = createFakeAgent({ respond: validPage("Thing") });
+    const result = await generatePage({
+      agent,
+      topic: "Thing",
+      cwd,
+      wikiDir,
+      git: fakeGit,
+      reformat: true,
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.phase).toBe("validation");
+    expect(agent.calls).toHaveLength(0);
+  });
+
   it("maps an aborted signal to a cancelled result", async () => {
     const agent = createFakeAgent({ respond: validPage("Retry logic") });
     const controller = new AbortController();

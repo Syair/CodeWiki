@@ -52,6 +52,70 @@ ${lines}${more}
 `.trim();
 }
 
+/** Frontmatter stamps shared by both prompt builders. */
+type FrontmatterStampInput = {
+  generatedAtSha: string;
+  generatedAt: string;
+  agentId: string;
+  agentVersion?: string | null;
+};
+
+/** The "## Frontmatter shape (required)" block — identical in both prompts. */
+function frontmatterShapeSection(input: FrontmatterStampInput): string {
+  return `## Frontmatter shape (required)
+
+\`\`\`yaml
+---
+title: <topic noun phrase, sentence case, under ~50 chars — see Title rule>
+type: <one of: ${PAGE_TYPES.join(" | ")}>
+generated_at_sha: "${input.generatedAtSha}"
+generated_at: "${input.generatedAt}"
+generated_by:
+  agent_id: "${input.agentId}"
+  version: ${input.agentVersion ? JSON.stringify(input.agentVersion) : "null"}
+references:
+  - kind: symbol
+    path: src/some/file.ts
+    symbol: someFunction
+  - kind: lines
+    path: prisma/schema.prisma
+    lines: [10, 40]
+  - kind: file
+    path: README.md
+capabilities: # module pages only — reusable functions; preserve existing (ADR-0025)
+  - path: src/some/file.ts
+    symbol: someFunction
+    purpose: what it does, in the words someone searching for it would type
+    status: exported
+---
+\`\`\`
+
+The \`references\` list MUST include every symbol/file the page cites. Each entry is one of:
+- \`{ kind: symbol, path, symbol }\` — a named function/class/type in a file (preferred)
+- \`{ kind: lines, path, lines: [start, end] }\` — fallback when there is no enclosing symbol (config blocks, top-level constants)
+- \`{ kind: file, path }\` — file-level reference, used by Module pages`;
+}
+
+/** The "components you may use" rules — identical in both prompts. */
+function componentRulesSection(): string {
+  const allowedList = ALLOWED_COMPONENT_NAMES.map((n) => `\`${n}\``).join(", ");
+  return `## Body — components you may use
+
+You may use **only** these components: ${allowedList}.
+
+Markdown prose (headings, paragraphs, lists, links, inline code, emphasis) is always allowed. **Do not use any other JSX components.** Do not invent components. Do not use raw HTML.
+
+**Critical — PascalCase type names in prose:** MDX parses any \`<Identifier>\` that starts with a capital letter as a JSX element, *even inside prose*. So if you write \`The function returns a <ChildProcess> handle\`, MDX will try to render \`<ChildProcess>\` as a component and validation will reject it.
+
+**The rule:** every TypeScript type, class, or enum name in prose MUST be wrapped in backticks. Write \`\\\`ChildProcess\\\`\` (correct) or \`\\\`Map<K, V>\\\`\` (correct), never \`<ChildProcess>\` or \`<Map>\`. The same goes for React types like \`\\\`ReactNode\\\`\`, \`\\\`FC<Props>\\\`\`, and DOM types like \`\\\`HTMLElement\\\`\`.
+
+Component references in this prompt (e.g. \`<Citation>\`, \`<StepList>\`) are the *only* PascalCase-tag-style names that may appear unwrapped in prose, and only because they are real components.
+
+### Component reference
+
+${COMPONENT_REFERENCE}`;
+}
+
 const COMPONENT_REFERENCE = `
 | Component | Form |
 | --- | --- |
@@ -70,7 +134,6 @@ const COMPONENT_REFERENCE = `
  * this exact string is used regardless of which Agent the user picked.
  */
 export function buildPagePrompt(input: PagePromptInput): string {
-  const allowedList = ALLOWED_COMPONENT_NAMES.map((n) => `\`${n}\``).join(", ");
   const typeHint = input.type
     ? `The page type is **${input.type}**.`
     : `Pick the most appropriate type from: ${PAGE_TYPES.join(", ")}.`;
@@ -103,52 +166,14 @@ prose and components here
 
 ${TITLE_RULE_PROMPT} Keep it under ~50 characters.
 
-## Frontmatter shape (required)
-
-\`\`\`yaml
----
-title: <topic noun phrase, sentence case, under ~50 chars — see Title rule>
-type: <one of: ${PAGE_TYPES.join(" | ")}>
-generated_at_sha: "${input.generatedAtSha}"
-generated_at: "${input.generatedAt}"
-generated_by:
-  agent_id: "${input.agentId}"
-  version: ${input.agentVersion ? JSON.stringify(input.agentVersion) : "null"}
-references:
-  - kind: symbol
-    path: src/some/file.ts
-    symbol: someFunction
-  - kind: lines
-    path: prisma/schema.prisma
-    lines: [10, 40]
-  - kind: file
-    path: README.md
----
-\`\`\`
-
-The \`references\` list MUST include every symbol/file the page cites. Each entry is one of:
-- \`{ kind: symbol, path, symbol }\` — a named function/class/type in a file (preferred)
-- \`{ kind: lines, path, lines: [start, end] }\` — fallback when there is no enclosing symbol (config blocks, top-level constants)
-- \`{ kind: file, path }\` — file-level reference, used by Module pages
+${frontmatterShapeSection(input)}
 
 ## Capabilities — the reuse surface (module pages)
 
-For a **module** page, ALSO emit a \`capabilities:\` list in the frontmatter — the
-functions in this module another agent could reuse instead of rewriting:
+For a **module** page, ALSO fill in the \`capabilities:\` frontmatter list (shown in
+the shape above) — the functions in this module another agent could reuse instead
+of rewriting. Rules:
 
-\`\`\`yaml
-capabilities:
-  - path: src/lib/cart.ts
-    symbol: computeCartValue
-    purpose: sum the total price of all items in a shopping cart
-    status: exported
-  - path: src/lib/cart.ts
-    symbol: parseMoney
-    purpose: parse a currency amount string into cents
-    status: internal
-\`\`\`
-
-Rules:
 - Include every **exported** function/class (\`status: exported\`), PLUS any
   internal function general-purpose enough that the right fix for a duplicate
   elsewhere would be "export this one and call it" (\`status: internal\`).
@@ -156,28 +181,14 @@ Rules:
   capability is something another module could *legitimately* call.
 - Write \`purpose\` in **searcher's terms** — the words someone *looking for*
   this behavior would type ("sum the total price of items in a cart"), never
-  implementer's terms ("reduces the line-item array"). Prefer common verbs
-  and nouns; include the obvious synonyms.
+  implementer's terms ("reduces the line-item array"). Prefer common verbs and
+  nouns; include the obvious synonyms.
 - \`path\`/\`symbol\` must name a real, inspected symbol — same discipline as
   \`references\`.
 
 Non-module pages omit \`capabilities\` entirely.
 
-## Body — components you may use
-
-You may use **only** these components: ${allowedList}.
-
-Markdown prose (headings, paragraphs, lists, links, inline code, emphasis) is always allowed. **Do not use any other JSX components.** Do not invent components. Do not use raw HTML.
-
-**Critical — PascalCase type names in prose:** MDX parses any \`<Identifier>\` that starts with a capital letter as a JSX element, *even inside prose*. So if you write \`The function returns a <ChildProcess> handle\`, MDX will try to render \`<ChildProcess>\` as a component and validation will reject it.
-
-**The rule:** every TypeScript type, class, or enum name in prose MUST be wrapped in backticks. Write \`\\\`ChildProcess\\\`\` (correct) or \`\\\`Map<K, V>\\\`\` (correct), never \`<ChildProcess>\` or \`<Map>\`. The same goes for React types like \`\\\`ReactNode\\\`\`, \`\\\`FC<Props>\\\`\`, and DOM types like \`\\\`HTMLElement\\\`\`.
-
-Component references in this prompt (e.g. \`<Citation>\`, \`<StepList>\`) are the *only* PascalCase-tag-style names that may appear unwrapped in prose, and only because they are real components.
-
-### Component reference
-
-${COMPONENT_REFERENCE}
+${componentRulesSection()}
 
 ## Content guidance
 
@@ -198,4 +209,74 @@ ${existingPagesSection(input.existingPages ?? [])}
 You are in the codebase directory. Use your file-reading tools to find what's actually in the code. Do not invent file paths or symbol names. Every entry in \`references\` must correspond to a real file/symbol you actually inspected.
 
 Respond now with the fenced MDX block.`;
+}
+
+export type ReformatPromptInput = FrontmatterStampInput & {
+  /** The page's current on-disk MDX, in whatever broken state it is. */
+  brokenSource: string;
+  /** Validation errors from the format check, verbatim. */
+  errors: string[];
+  /** Same cross-link/dedup context as generation. */
+  existingPages?: ExistingPage[];
+};
+
+/**
+ * Build the prompt for repairing a malformed page in place. Unlike
+ * `buildPagePrompt`, the subject is not a topic to research — it is the
+ * page's current broken source, fed back with its validation errors and an
+ * explicit "preserve the content, fix the format" contract. Agent-neutral,
+ * same as generation (ADR-0007).
+ */
+export function buildReformatPrompt(input: ReformatPromptInput): string {
+  const errorSection =
+    input.errors.length > 0
+      ? `## Validation errors to fix
+
+${input.errors.map((e) => `- ${e}`).join("\n")}`
+      : `## Validation errors to fix
+
+No automated errors were captured — still normalize the page to the exact frontmatter shape and component rules below.`;
+
+  return `You are repairing one page of a CodeWiki wiki — a Notion-style documentation layer for a codebase. The page below was edited outside CodeWiki and no longer passes validation: its formatting (frontmatter, components, links) is broken, but its **content is the source of truth**.
+
+## Your task
+
+Re-format the page so it passes validation again, **preserving its content**:
+
+- Keep the title, headings, prose, and the substance of every section. Do not re-research the topic or rewrite explanations — this is a format repair, not a regeneration. Keep the existing title unless it is itself corrupted.
+- Restore the YAML frontmatter to the required shape below. Reuse the existing \`title\`/\`type\`/\`references\` values where they are still present and sensible; reconstruct \`references\` from the page's citations where they were lost. Use the \`generated_at_sha\`/\`generated_at\`/\`generated_by\` stamps given in the shape below.
+- Replace any disallowed or mangled JSX with the allowed components — or plain markdown when no component fits.
+- Fix broken component syntax (unclosed tags, bad attributes) rather than deleting the content inside.
+- Restore links: page→page links must be \`<CrossLink page="Exact Title" />\` (see the existing-pages list for exact titles); code citations must be \`<Citation path="..." symbol="..." />\`.
+- You are in the codebase directory — verify cited paths and symbols actually exist when reconstructing \`references\`.
+
+## Output discipline (strict)
+
+Respond with **ONLY a single MDX document**. No prose before. No prose after. No "Here is your page:" preamble. No closing remarks. Just the MDX, starting with the YAML frontmatter delimiter \`---\`.
+
+Wrap the entire response in a single fenced code block like:
+
+\`\`\`mdx
+---
+title: ...
+---
+
+prose and components here
+\`\`\`
+
+${frontmatterShapeSection(input)}
+
+${componentRulesSection()}
+
+${errorSection}
+
+${existingPagesSection(input.existingPages ?? [])}
+
+## The page's current (broken) source
+
+\`\`\`\`mdx
+${input.brokenSource}
+\`\`\`\`
+
+Respond now with the fenced MDX block containing the repaired page.`;
 }
