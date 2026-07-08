@@ -93,6 +93,46 @@ describe("searchCapabilities (pure)", () => {
   });
 });
 
+describe("searchCapabilities dedup by path#symbol (ADR-0026)", () => {
+  it("returns one hit per path#symbol, keeping the higher-scoring page", () => {
+    // The same reusable function documented by two non-Module pages: a flow
+    // with vague wording (low score) and an overview in searcher's terms (high).
+    const map = buildRoutingMap([
+      input({
+        id: "FLOW",
+        slug: "checkout-flow",
+        title: "Checkout flow",
+        type: "flow",
+        capabilities: [cap({ purpose: "cart handling helper used at checkout" })],
+      }),
+      input({
+        id: "OVERVIEW",
+        slug: "cart-overview",
+        title: "Cart overview",
+        type: "overview",
+        capabilities: [
+          cap({ purpose: "sum the total price of all items in a shopping cart" }),
+        ],
+      }),
+    ]);
+    const hits = searchCapabilities(map, "sum total price of items in cart");
+    expect(hits).toHaveLength(1);
+    expect(hits[0].capability.symbol).toBe("computeCartValue");
+    expect(hits[0].entry.slug).toBe("cart-overview"); // higher score wins
+  });
+
+  it("breaks a score tie by owning page slug", () => {
+    const shared = cap(); // identical purpose → identical score on both pages
+    const map = buildRoutingMap([
+      input({ id: "B", slug: "b-page", type: "flow", capabilities: [shared] }),
+      input({ id: "A", slug: "a-page", type: "overview", capabilities: [shared] }),
+    ]);
+    const hits = searchCapabilities(map, "sum total prices of a cart");
+    expect(hits).toHaveLength(1);
+    expect(hits[0].entry.slug).toBe("a-page"); // slug tie-break, not page order
+  });
+});
+
 describe("capabilitySearchHits (drift-governed, ADR-0025)", () => {
   let cwd: string;
   const FRESH_BODY = "function computeCartValue() { /* fresh */ }";

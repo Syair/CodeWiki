@@ -82,7 +82,7 @@ references:
     lines: [10, 40]
   - kind: file
     path: README.md
-capabilities: # module pages only — reusable functions; preserve existing (ADR-0025)
+capabilities: # any page citing reusable functions; preserve existing (ADR-0025, ADR-0026)
   - path: src/some/file.ts
     symbol: someFunction
     purpose: what it does, in the words someone searching for it would type
@@ -168,15 +168,16 @@ ${TITLE_RULE_PROMPT} Keep it under ~50 characters.
 
 ${frontmatterShapeSection(input)}
 
-## Capabilities — the reuse surface (module pages)
+## Capabilities — the reuse surface
 
-For a **module** page, ALSO fill in the \`capabilities:\` frontmatter list (shown in
-the shape above) — the functions in this module another agent could reuse instead
-of rewriting. Rules:
+If this page cites **reusable functions**, ALSO fill in the \`capabilities:\`
+frontmatter list (shown in the shape above) with one entry per such function —
+**regardless of the page's type**. These are the functions another agent could
+reuse instead of rewriting. Rules:
 
-- Include every **exported** function/class (\`status: exported\`), PLUS any
-  internal function general-purpose enough that the right fix for a duplicate
-  elsewhere would be "export this one and call it" (\`status: internal\`).
+- Include every **exported** function/class this page cites (\`status: exported\`),
+  PLUS any internal function general-purpose enough that the right fix for a
+  duplicate elsewhere would be "export this one and call it" (\`status: internal\`).
 - SKIP functions welded to local state, UI glue, or one call site — a
   capability is something another module could *legitimately* call.
 - Write \`purpose\` in **searcher's terms** — the words someone *looking for*
@@ -186,7 +187,8 @@ of rewriting. Rules:
 - \`path\`/\`symbol\` must name a real, inspected symbol — same discipline as
   \`references\`.
 
-Non-module pages omit \`capabilities\` entirely.
+A page that cites no reusable functions — a pure overview, a glossary, a config
+file — omits \`capabilities\` entirely.
 
 ${componentRulesSection()}
 
