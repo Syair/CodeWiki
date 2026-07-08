@@ -30,7 +30,8 @@ import {
   citingPagesFor,
   loadRoutingMap,
   loadOrBuildRoutingMap,
-  type RoutingMap,
+  slimRoutingMap,
+  type SlimRoutingMap,
 } from "@/lib/wiki/routing-map";
 
 export type { CapabilityHit, RelatedHit };
@@ -175,10 +176,17 @@ export async function getSourceOp(
   };
 }
 
-/** The whole routing map (the offline navigation contract). */
-export async function getRoutingMapOp(callCwd?: string): Promise<RoutingMap> {
+/**
+ * The routing map as the navigation contract, slimmed for the wire (ADR-0013):
+ * identity, forest, cited files, and the reuse surface, with the reverse
+ * indexes, per-page citation units, and drift hashes dropped — ~77% fewer
+ * tokens, no loss of navigation or capability accuracy (see
+ * {@link slimRoutingMap}). The committed `index.json` still carries every field
+ * for offline drift; this trims only what an agent reads.
+ */
+export async function getRoutingMapOp(callCwd?: string): Promise<SlimRoutingMap> {
   const { wikiDir } = await resolveAgentWikiTarget(callCwd);
-  return loadOrBuildRoutingMap(wikiDir);
+  return slimRoutingMap(await loadOrBuildRoutingMap(wikiDir));
 }
 
 /** Page slugs, for resource listing under `codewiki://page/{slug}`. */
