@@ -60,6 +60,14 @@ await build({
   banner: {
     js: "import { createRequire as __cr } from 'module'; const require = __cr(import.meta.url);",
   },
+  // zod v4 marks its internal schema factories `@__NO_SIDE_EFFECTS__` and builds
+  // each schema via `new SomeZodClass(...)`, passing the class in as an argument.
+  // Honouring those annotations, esbuild tree-shakes the class definitions as
+  // "unused", so at runtime the constructor argument is undefined and the server
+  // crashes on boot with `TypeError: Class2 is not a constructor` the first time
+  // any zod schema is built. Ignoring the annotations keeps the classes; the
+  // dead-code we forgo eliminating is negligible for a node-side bundle.
+  ignoreAnnotations: true,
   logLevel: "info",
 });
 
