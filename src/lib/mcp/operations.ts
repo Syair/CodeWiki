@@ -18,6 +18,10 @@ import {
   type SourceWindowErrorCode,
   type SourceWindowRequest,
 } from "@/lib/source/window";
+import {
+  capabilitySearchHits,
+  type CapabilityHit,
+} from "@/lib/wiki/capability-search";
 import { findRelatedHits, type RelatedHit } from "@/lib/wiki/find-related";
 import { listSlugs, readPage } from "@/lib/wiki/read";
 import type { Frontmatter, PageType } from "@/lib/wiki/schema";
@@ -29,7 +33,7 @@ import {
   type RoutingMap,
 } from "@/lib/wiki/routing-map";
 
-export type { RelatedHit };
+export type { CapabilityHit, RelatedHit };
 export { resolveAgentWikiTarget };
 
 /**
@@ -71,6 +75,21 @@ export function requireConfiguredAgent(): AgentStatus {
     );
   }
   return agent;
+}
+
+/**
+ * **Capability search** (ADR-0025, read-only): intent-words → reusable code,
+ * over the routing map's Capability layer. Broken capabilities are suppressed
+ * and stale ones flagged inside `capabilitySearchHits`; this op only resolves
+ * the target (both halves — the drift check reads source at `cwd`, the map
+ * lives in `wikiDir`).
+ */
+export async function capabilitySearchOp(
+  query: string,
+  callCwd?: string,
+): Promise<CapabilityHit[]> {
+  const { cwd, wikiDir } = await resolveAgentWikiTarget(callCwd);
+  return capabilitySearchHits(cwd, wikiDir, query);
 }
 
 /** Query→page text search over the routing map (read-only). */

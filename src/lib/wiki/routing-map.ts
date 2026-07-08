@@ -16,15 +16,23 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { splitPage, joinPage } from "@/lib/drift/frontmatter";
-import type { Frontmatter, PageType, Provenance, Reference } from "@/lib/wiki/schema";
+import type {
+  Capability,
+  Frontmatter,
+  PageType,
+  Provenance,
+  Reference,
+} from "@/lib/wiki/schema";
 import { newPageId } from "@/lib/wiki/id";
 import { routingMapPath } from "@/lib/wiki/layout";
 import { loadPageDocs, loadWikiPages, setIdentity } from "@/lib/wiki/wiki-pages";
 
 // v2 (ADR-0019): added per-page citation units (symbols/files/lines) + the
-// `bySymbol` reverse index. Bumping the version invalidates any v1 `index.json`
-// so it is rebuilt on next load — the map is a derived cache, no migration.
-export const ROUTING_MAP_VERSION = 2 as const;
+// `bySymbol` reverse index. v3 (ADR-0025): added the per-page Capability
+// layer (`capabilities`) that capability search reads. Bumping the version
+// invalidates any older `index.json` so it is rebuilt on next load — the map
+// is a derived cache, no migration.
+export const ROUTING_MAP_VERSION = 3 as const;
 
 /**
  * The atoms two pages can share for source overlap (ADR-0019). A symbol
@@ -87,6 +95,12 @@ export type PageInput = {
    * production the units are present; the option is the file-level escape hatch.
    */
   units?: CitationUnits;
+  /**
+   * The page's authored reuse surface (ADR-0025). Optional for the same reason
+   * as `units`: absence means "no capabilities", which is true of every page
+   * generated before the field existed and of most non-Module pages.
+   */
+  capabilities?: Capability[];
 };
 
 export type RoutingMapEntry = {
@@ -105,6 +119,8 @@ export type RoutingMapEntry = {
   files: string[];
   /** `path#Lstart-end` units this page cites (ADR-0019). */
   lines: string[];
+  /** The page's authored reuse surface (ADR-0025) — what capability search reads. */
+  capabilities: Capability[];
 };
 
 export type RoutingMap = {
@@ -189,6 +205,7 @@ export function buildRoutingMap(pages: PageInput[]): RoutingMap {
       symbols: p.units?.symbols ?? [],
       files: p.units?.files ?? [],
       lines: p.units?.lines ?? [],
+      capabilities: p.capabilities ?? [],
     }))
     .sort((a, b) => a.slug.localeCompare(b.slug));
 
@@ -226,6 +243,7 @@ export async function pageInputsFromDisk(wikiDir: string): Promise<PageInput[]> 
       provenance: fm.provenance ?? null,
       referencePaths: referencePaths(fm),
       units: citationUnits(fm.references),
+      capabilities: fm.capabilities,
     });
   }
   return out;

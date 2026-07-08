@@ -2,8 +2,8 @@
  * The CodeWiki live endpoint as an MCP server (ADR-0020).
  *
  * A thin adapter: it registers the read **Resources** (`codewiki://routing-map`,
- * `codewiki://page/{slug}`) and the **Tools** (`find_related`, `get_page`,
- * `get_routing_map`, `get_source`, `expand`) over the domain operations in
+ * `codewiki://page/{slug}`) and the **Tools** (`capability_search`, `find_related`,
+ * `get_page`, `get_routing_map`, `get_source`, `expand`) over the domain operations in
  * `operations.ts` and the shared `expandConcept`, then maps their results onto
  * MCP content.
  *
@@ -30,6 +30,7 @@ import { expandConcept } from "@/lib/wiki/expand-service";
 import { parseLineRange } from "@/lib/source/window";
 import { WikiNotGeneratedError } from "@/lib/wiki/target";
 import {
+  capabilitySearchOp,
   findRelatedOp,
   getPageOp,
   getRoutingMapOp,
@@ -199,6 +200,57 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
           ? `${related.length} related page(s): ${related.map((r) => r.title).join(", ")}`
           : "No related pages.";
         return { content: text(summary), structuredContent: { related } };
+      }),
+  );
+
+  addTool(server, "capability_search",
+    {
+      title: "Search reusable capabilities",
+      description:
+        "Call this BEFORE writing any new function or helper: it checks whether " +
+        "the capability already exists in this codebase. Searches agent-authored " +
+        "descriptions of reusable functions by what the code *does* (e.g. " +
+        '"sum cart prices"), so it finds matches even when the symbol is named ' +
+        "differently — use intent words, not guessed symbol names. Each hit has a " +
+        'status: "exported" = import and call it as-is; "internal" = it exists but ' +
+        "is private — export that function and call it instead of rewriting the " +
+        "logic. stale=true means the code changed since it was described — verify " +
+        "with get_source before relying on it. An empty result means no known " +
+        "capability covers this; only then write a new function.",
+      inputSchema: {
+        query: z.string().min(1).describe("What the code should do, in plain words"),
+        cwd: z.string().optional(),
+      },
+      outputSchema: {
+        capabilities: z.array(
+          z.object({
+            path: z.string(),
+            symbol: z.string(),
+            purpose: z.string(),
+            status: z.enum(["exported", "internal"]),
+            page: z.object({ slug: z.string(), title: z.string() }),
+            score: z.number(),
+            stale: z.boolean(),
+          }),
+        ),
+      },
+    },
+    async ({ query, cwd: callCwd }) =>
+      guard(async () => {
+        const capabilities = await capabilitySearchOp(query, callCwd);
+        const summary = capabilities.length
+          ? capabilities
+              .map((c) => {
+                const flags = [
+                  c.status === "internal" ? "internal — export it, don't rewrite" : null,
+                  c.stale ? "stale — verify with get_source" : null,
+                ].filter(Boolean);
+                const suffix = flags.length ? ` [${flags.join("; ")}]` : "";
+                return `${c.path} # ${c.symbol}: ${c.purpose}${suffix}`;
+              })
+              .join("\n")
+          : "No existing capability matches — writing a new function is appropriate.";
+        return { content: text(summary), structuredContent: { capabilities } };
       }),
   );
 

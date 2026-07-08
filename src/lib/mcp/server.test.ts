@@ -43,6 +43,7 @@ describe("createCodewikiMcpServer", () => {
     const { client } = await connect();
     const names = (await client.listTools()).tools.map((t) => t.name).sort();
     expect(names).toEqual([
+      "capability_search",
       "expand",
       "find_related",
       "get_page",
@@ -57,6 +58,8 @@ describe("createCodewikiMcpServer", () => {
     expect(names).not.toContain("expand");
     expect(names).toContain("find_related");
     expect(names).toContain("get_source");
+    // capability_search is read-only, so it survives the readOnly gate (ADR-0025)
+    expect(names).toContain("capability_search");
   });
 
   it("find_related returns structured matches", async () => {
@@ -82,7 +85,7 @@ describe("createCodewikiMcpServer", () => {
     const res = await client.callTool({ name: "get_routing_map", arguments: {} });
     expect(res.isError).toBeFalsy();
     const map = res.structuredContent as { version: number; pages: unknown[] };
-    expect(map.version).toBe(2);
+    expect(map.version).toBe(3);
     expect(map.pages.length).toBe(2);
   });
 
@@ -145,6 +148,57 @@ describe("createCodewikiMcpServer", () => {
     });
     expect(missing.isError).toBe(true);
     expect(JSON.stringify(missing.content)).toContain("not-found");
+  });
+
+  it("capability_search hits on intent words the symbol name doesn't contain", async () => {
+    // The ADR-0025 motivating case: the caller searches by concept ("sum total
+    // prices"); the symbol is named for its implementation (computeCartValue).
+    // grep would return nothing — the authored purpose-prose bridges the gap.
+    await mkdir(join(cwd, "src"), { recursive: true });
+    await writeFile(
+      join(cwd, "src", "cart.ts"),
+      "export function computeCartValue(items: { price: number }[]) {\n" +
+        "  return items.reduce((s, i) => s + i.price, 0);\n" +
+        "}\n",
+      "utf8",
+    );
+    const src = [
+      "---",
+      "id: CART",
+      "title: Cart module",
+      "type: module",
+      "generated_at_sha: abc1234",
+      "capabilities:",
+      "  - path: src/cart.ts",
+      "    symbol: computeCartValue",
+      "    purpose: sum the total price of all items in a shopping cart",
+      "    status: internal",
+      "---",
+      "",
+      "# Cart module",
+      "",
+    ].join("\n");
+    await writeFile(join(cwd, WIKI_DIR, "cart-module.mdx"), src, "utf8");
+
+    const { client } = await connect();
+    const res = await client.callTool({
+      name: "capability_search",
+      arguments: { query: "sum total prices" },
+    });
+    expect(res.isError).toBeFalsy();
+    const caps = (
+      res.structuredContent as {
+        capabilities: { symbol: string; status: string; stale: boolean; page: { slug: string } }[];
+      }
+    ).capabilities;
+    expect(caps).toHaveLength(1);
+    expect(caps[0].symbol).toBe("computeCartValue");
+    // `internal` is distinguishable from `exported`: the corrective action is
+    // "export this one", and the text summary says so.
+    expect(caps[0].status).toBe("internal");
+    expect(caps[0].stale).toBe(false);
+    expect(caps[0].page.slug).toBe("cart-module");
+    expect(JSON.stringify(res.content)).toContain("export it, don't rewrite");
   });
 
   it("expand errors clearly when CODEWIKI_AGENT is unset", async () => {

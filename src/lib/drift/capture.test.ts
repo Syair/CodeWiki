@@ -108,4 +108,36 @@ describe("captureReferenceHashes", () => {
     const source = `---\ntitle: t\ntype: flow\ngenerated_at_sha: a\n---\n\nbody`;
     expect(await captureReferenceHashes(source, dir)).toBe(source);
   });
+
+  it("stamps hashes on capabilities (ADR-0025), even with no references", async () => {
+    const source = [
+      "---",
+      "title: Cart module",
+      "type: module",
+      "generated_at_sha: abc123",
+      "capabilities:",
+      "  - path: login.ts",
+      "    symbol: login",
+      "    purpose: check whether a user name is valid for login",
+      "    status: exported",
+      "  - path: login.ts",
+      "    symbol: doesNotExist",
+      "    purpose: something the code no longer has",
+      "    status: internal",
+      "---",
+      "",
+      "Body.",
+      "",
+    ].join("\n");
+    const out = await captureReferenceHashes(source, dir);
+    const caps = splitPage(out)!.frontmatter.capabilities;
+    // Resolvable capability: stamped exactly like a symbol Reference.
+    expect(caps[0].body_hash).toBe(contentHash(TS_FILE.trim()));
+    expect(caps[0].signature_hash).toMatch(/^[0-9a-f]{16}$/);
+    // Unresolvable capability: left hashless; search reports it honestly.
+    expect(caps[1].body_hash).toBeUndefined();
+    // Purpose/status survive the round-trip untouched.
+    expect(caps[0].purpose).toBe("check whether a user name is valid for login");
+    expect(caps[1].status).toBe("internal");
+  });
 });

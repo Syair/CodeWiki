@@ -24,13 +24,14 @@ export async function captureReferenceHashes(
   try {
     const page = splitPage(source);
     if (!page) return source;
-    const rawRefs = page.data.references;
-    if (!Array.isArray(rawRefs) || rawRefs.length === 0) return source;
+    const rawRefs = Array.isArray(page.data.references) ? page.data.references : [];
+    const rawCaps = Array.isArray(page.data.capabilities) ? page.data.capabilities : [];
+    if (rawRefs.length === 0 && rawCaps.length === 0) return source;
 
     // page.frontmatter.references is the validated twin of rawRefs, index-
     // aligned; we read through it and write hashes into the raw objects so
     // unknown frontmatter keys survive serialization.
-    const refs = page.frontmatter.references;
+    const refs = rawRefs.length > 0 ? page.frontmatter.references : [];
 
     for (let i = 0; i < refs.length; i++) {
       const ref = refs[i];
@@ -54,6 +55,27 @@ export async function captureReferenceHashes(
         }
       } catch {
         // Leave this reference hashless; the check side reports it honestly.
+      }
+    }
+
+    // Capabilities (ADR-0025) are symbol-anchored by construction, so they get
+    // the same symbol-kind stamping — capability search classifies them off
+    // these hashes exactly as the drift check classifies a symbol Reference.
+    const caps = rawCaps.length > 0 ? page.frontmatter.capabilities : [];
+    for (let i = 0; i < caps.length; i++) {
+      const cap = caps[i];
+      const raw = rawCaps[i] as Record<string, unknown>;
+      try {
+        const file = await readProjectFile(cwd, cap.path);
+        if (file.kind !== "ok") continue;
+        const lang = langForPath(cap.path);
+        if (!lang) continue;
+        const resolved = await defaultSymbolResolver(file.text, lang, cap.symbol);
+        if (!resolved) continue;
+        raw.body_hash = contentHash(resolved.text);
+        raw.signature_hash = contentHash(resolved.signature);
+      } catch {
+        // Leave this capability hashless; search reports it as unflagged-unknown.
       }
     }
 

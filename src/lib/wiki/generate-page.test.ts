@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeAgent } from "@/lib/agents";
 import { createFakeGit } from "@/lib/git";
+import { splitPage } from "@/lib/drift/frontmatter";
+import { capabilitySearchHits } from "./capability-search";
 import { generatePage, type GenEvent } from "./generate-page";
 import { WIKI_DIR } from "./read";
 
@@ -71,6 +73,63 @@ describe("generatePage (fake agent)", () => {
       .map((e) => e.data)
       .join("");
     expect(streamed).toContain("title: Retry logic");
+  });
+
+  it("authors capabilities end-to-end: prompted, validated, stamped, findable (ADR-0025)", async () => {
+    // A real source file so capture can resolve + hash the capability's symbol.
+    await mkdir(join(cwd, "src"), { recursive: true });
+    await writeFile(
+      join(cwd, "src", "cart.ts"),
+      "export function computeCartValue(items: { price: number }[]) {\n" +
+        "  return items.reduce((s, i) => s + i.price, 0);\n" +
+        "}\n",
+      "utf8",
+    );
+    const moduleWithCapabilities = fence(
+      [
+        "---",
+        "title: Cart module",
+        "type: module",
+        "generated_at_sha: abc123",
+        "capabilities:",
+        "  - path: src/cart.ts",
+        "    symbol: computeCartValue",
+        "    purpose: sum the total price of all items in a shopping cart",
+        "    status: exported",
+        "---",
+        "",
+        "Body prose.",
+        "",
+      ].join("\n"),
+    );
+    const agent = createFakeAgent({ respond: moduleWithCapabilities });
+    const result = await generatePage({
+      agent,
+      topic: "Cart module",
+      type: "module",
+      cwd,
+      wikiDir,
+      git: fakeGit,
+    });
+    expect(result.ok).toBe(true);
+
+    // The generation prompt carries the Capabilities authoring instructions.
+    expect(agent.calls[0].prompt).toContain("capabilities:");
+    expect(agent.calls[0].prompt).toContain("searcher's terms");
+
+    // The written page has a populated, schema-valid capabilities[] with
+    // capture-stamped hashes (the drift pipeline sees it like a symbol ref).
+    const written = await readFile(join(wikiDir, "cart-module.mdx"), "utf8");
+    const caps = splitPage(written)!.frontmatter.capabilities;
+    expect(caps).toHaveLength(1);
+    expect(caps[0].status).toBe("exported");
+    expect(caps[0].body_hash).toMatch(/^[0-9a-f]{16}$/);
+
+    // And it is findable end-to-end by intent words the symbol name lacks.
+    const hits = await capabilitySearchHits(cwd, wikiDir, "sum total prices");
+    expect(hits).toHaveLength(1);
+    expect(hits[0].symbol).toBe("computeCartValue");
+    expect(hits[0].stale).toBe(false);
   });
 
   it("retries once on a validation failure, carrying the errors into the retry prompt", async () => {
