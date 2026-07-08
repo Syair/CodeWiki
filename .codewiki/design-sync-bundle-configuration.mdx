@@ -27,6 +27,26 @@ references:
     body_hash: 660891e7c61de2db
   - kind: file
     path: .design-sync/postbuild-css.mjs
+  - kind: lines
+    path: .design-sync/config.json
+    lines:
+      - 13
+      - 33
+    body_hash: 3e74581796c5825e
+  - kind: lines
+    path: .design-sync/entry.tsx
+    lines:
+      - 15
+      - 25
+    body_hash: bd81630ddf2ce37d
+  - kind: file
+    path: src/components/mdx/Mermaid.tsx
+  - kind: lines
+    path: .design-sync/NOTES.md
+    lines:
+      - 5
+      - 10
+    body_hash: b193cc10633b7e82
 id: 01KVVYTQ82PZFRPRW6QNXAGPVP
 provenance: agent-expand
 parent: 01KVVYC37EPN5BNVWPRMW20VNX
@@ -44,7 +64,7 @@ it threads into the build → transform → validate pipeline.
 The `package` shape with a synthesized entry would otherwise scan all of `src/` and pull
 in unbundlable app/server code (`next/*`, zustand stores, web-tree-sitter, sigma,
 graphology). The config redirects the converter at a **hand-written barrel** so the IIFE
-bundle stays clean. See <CrossLink page="design-sync entry barrel and scope" />.
+bundle stays clean. See <CrossLink id="01KVVYTQ82PZFRPRW6QNXAGPVP" page="Design-sync entry barrel and scope" />.
 </Note>
 
 ## The config at a glance
@@ -164,7 +184,7 @@ tokens. This is not wired into the resync driver — it must be run by hand on e
 <Citation path=".design-sync/postbuild-css.mjs" />
 
 The transform is proven pixel-identical by a computed-style render-diff over all 19
-component cards; see <CrossLink page="design-sync CSS token cleanup" /> for what it removes
+component cards; see <CrossLink id="01KX0BEMGASNBVAFMXEX0RZXWK" page="Design-sync --tw-* token cleanup" /> for what it removes
 and what it deliberately leaves intact.
 
 ## Re-sync checklist

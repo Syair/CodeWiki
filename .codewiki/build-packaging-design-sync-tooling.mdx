@@ -113,6 +113,18 @@ references:
     body_hash: 39f344ac282f33ea
   - kind: file
     path: next.config.ts
+  - kind: lines
+    path: package.json
+    lines:
+      - 2
+      - 45
+    body_hash: 5cd6e28a5018aeec
+  - kind: lines
+    path: next.config.ts
+    lines:
+      - 3
+      - 60
+    body_hash: c3f1e99f27853dff
 id: 01KVVYC37EPN5BNVWPRMW20VNX
 provenance: outline
 ---
@@ -193,11 +205,11 @@ Registers/selects an explicitly-passed path through the running server's API, op
 </Step>
 </StepList>
 
-For the full request-side story of what the running server does, see <CrossLink page="Distribution as an npm Package" />.
+For the full request-side story of what the running server does, see <CrossLink id="01KVVYC37EPN5BNVWPRMW20VNX" page="npm package distribution" />.
 
 ## Packaging the agent endpoint — `dist/mcp/`
 
-The live agent endpoint (<CrossLink page="The Live Agent Endpoint (codewiki-mcp)" />) is a stdio MCP server that must run **without the Next runtime** (ADR-0020), so it can't reuse the standalone bundle. <Citation path="scripts/build-mcp.mjs" /> uses esbuild to bundle `src/lib/mcp/main.ts` (with `lib/wiki` inlined) into a single ESM file at `dist/mcp/server.mjs`. The tiny shim <Citation path="bin/codewiki-mcp.mjs" /> just imports it — the bundle runs the server on import.
+The live agent endpoint (<CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="MCP live endpoint (src/lib/mcp)" />) is a stdio MCP server that must run **without the Next runtime** (ADR-0020), so it can't reuse the standalone bundle. <Citation path="scripts/build-mcp.mjs" /> uses esbuild to bundle `src/lib/mcp/main.ts` (with `lib/wiki` inlined) into a single ESM file at `dist/mcp/server.mjs`. The tiny shim <Citation path="bin/codewiki-mcp.mjs" /> just imports it — the bundle runs the server on import.
 
 Two subgraphs are deliberately **kept external** and vendored as a sibling `node_modules`, named in <Citation path="scripts/build-mcp.mjs" symbol="EXTERNAL_PACKAGES" />:
 
@@ -249,6 +261,6 @@ There is no post-build hook in the design-sync skill driver. After the bundle bu
 
 ## Related pages
 
-- <CrossLink page="Distribution as an npm Package" /> — the ADR-0008 design behind the reader shim
-- <CrossLink page="The Live Agent Endpoint (codewiki-mcp)" /> — what the MCP bundle exposes at runtime
-- <CrossLink page="Drift Detection" /> — why the tree-sitter WASM packaging matters
+- <CrossLink id="01KVVYC37EPN5BNVWPRMW20VNX" page="npm package distribution" /> — the ADR-0008 design behind the reader shim
+- <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="MCP live endpoint (src/lib/mcp)" /> — what the MCP bundle exposes at runtime
+- <CrossLink id="01KVVYD46Z0A7WJ5WEDWNKY9S4" page="Drift Detection & the Reader Shell" /> — why the tree-sitter WASM packaging matters

@@ -1,0 +1,156 @@
+---
+title: MCP server request handling
+type: flow
+generated_at_sha: a28bd69
+generated_at: 2026-07-08T08:13:55.234Z
+generated_by:
+  agent_id: claude
+  version: 2.1.204 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/mcp/server.ts
+    symbol: createCodewikiMcpServer
+    body_hash: 559b20271e24ba56
+    signature_hash: e98514fe9c786419
+  - kind: symbol
+    path: src/lib/mcp/server.ts
+    symbol: addTool
+    body_hash: c52a8ba9a172ecae
+    signature_hash: 7d8d3ad9a3ae8533
+  - kind: symbol
+    path: src/lib/mcp/server.ts
+    symbol: guard
+    body_hash: dac30d11f160f757
+    signature_hash: 3f83fa69479d1143
+  - kind: symbol
+    path: src/lib/mcp/server.ts
+    symbol: makeProgressForwarder
+    body_hash: 12f382952aa44ba2
+    signature_hash: 695cd3909009aa8f
+  - kind: symbol
+    path: src/lib/mcp/server.ts
+    symbol: errorResult
+    body_hash: cdfbeff9df549a87
+    signature_hash: 3e8460ce6236b91c
+  - kind: lines
+    path: src/lib/mcp/server.ts
+    lines:
+      - 56
+      - 60
+    body_hash: 439837f2076261c0
+  - kind: symbol
+    path: src/lib/mcp/main.ts
+    symbol: main
+    body_hash: 5fc4e2bcbd16e5d7
+    signature_hash: 9611a7646306ee29
+  - kind: file
+    path: docs/adr/0020-live-agent-endpoint-is-a-stdio-mcp-server.md
+capabilities:
+  - path: src/lib/mcp/server.ts
+    symbol: createCodewikiMcpServer
+    purpose: build the CodeWiki MCP server object (tools + resources) without side effects, drivable over any transport including in-memory for tests
+    status: exported
+    body_hash: 559b20271e24ba56
+    signature_hash: e98514fe9c786419
+id: 01KX0CSNGJXK8F14YMVJGJ1WHW
+provenance: outline
+parent: 01KWBCYTBC6TSZMDKT09NVWG6F
+---
+
+`server.ts` turns CodeWiki's wiki domain operations into a live [Model Context Protocol](https://modelcontextprotocol.io) server. This page traces the *mechanics* inside <Citation path="src/lib/mcp/server.ts" symbol="createCodewikiMcpServer" /> — how a tool is registered, how one `tools/call` flows through the shared error `guard`, and how a domain result becomes an MCP payload. For the subsystem tour (the three files, target resolution, the shared `expand` path) see <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="MCP live endpoint (src/lib/mcp)" />.
+
+## The result shape every tool speaks
+
+The whole adapter revolves around one internal type, `ToolResult` — a text summary, an optional validated `structuredContent`, and an `isError` flag:
+
+<CodeEmbed path="src/lib/mcp/server.ts" symbol="ToolResult">{`type ToolResult = {
+  content: { type: "text"; text: string }[];
+  structuredContent?: Record<string, unknown>;
+  isError?: boolean;
+};`}</CodeEmbed>
+
+Two tiny constructors build it: `text()` wraps a summary string, and <Citation path="src/lib/mcp/server.ts" symbol="errorResult" /> wraps a message with `isError: true`. This is the **ADR-0020 result convention** in code — `structuredContent` is the caller's typed contract, the text is a human summary, and `isError` is reserved strictly for *"could not complete"*.
+
+<Note type="info" title="isError is not for expected outcomes">
+Statuses a caller should *branch* on — `exists`, `created`, `busy`, `rate-limited` — ride in `structuredContent.status` as **normal** results. `isError` is only for a missing target, a missing `CODEWIKI_AGENT`, a failed generation, or a `get_page` miss. See <Citation path="docs/adr/0020-live-agent-endpoint-is-a-stdio-mcp-server.md" />.
+</Note>
+
+## Registering a tool: the `addTool` wrapper
+
+Every tool goes through <Citation path="src/lib/mcp/server.ts" symbol="addTool" /> rather than the SDK's `registerTool` directly. It exists to restore type-safety the SDK erases: the MCP SDK bundles its *own* copy of zod, so its generics reference a nominally-distinct schema brand and won't unify with this package's zod. `addTool` casts through that mismatch once, centrally, while keeping the handler's args fully typed via `z.infer` on the declared `inputSchema`.
+
+Each registration declares a `title`, `description`, an `inputSchema`, and (for the read tools) an `outputSchema` — the schema the SDK validates `structuredContent` against before it reaches the caller.
+
+## A tool call, end to end
+
+Every tool handler wraps its body in <Citation path="src/lib/mcp/server.ts" symbol="guard" />. `guard` runs the async body and maps thrown errors onto `isError` results, so no handler repeats try/catch:
+
+<Mermaid chart={`sequenceDiagram
+  participant A as External agent
+  participant SDK as MCP SDK (validate input)
+  participant H as tool handler
+  participant G as guard()
+  participant O as operations.ts op
+  A->>SDK: tools/call name(args)
+  SDK->>H: typed args (z.infer)
+  H->>G: guard(async () => { ... })
+  G->>O: run domain op
+  alt op throws McpUserError / WikiNotGeneratedError
+    O-->>G: throw
+    G-->>H: errorResult(err.message)
+  else op throws anything else
+    O-->>G: throw
+    G-->>H: errorResult("Unexpected error: ...")
+  else success
+    O-->>G: domain result
+    G-->>H: { content: text(summary), structuredContent }
+  end
+  H-->>SDK: ToolResult
+  SDK-->>A: validated structuredContent + text`} />
+
+The two *caller-facing* exceptions get their raw `message` surfaced; everything else is wrapped as `Unexpected error:` so an internal fault never leaks a stack over the wire:
+
+<CodeEmbed path="src/lib/mcp/server.ts" symbol="guard">{`try {
+  return await fn();
+} catch (err) {
+  if (err instanceof McpUserError || err instanceof WikiNotGeneratedError) {
+    return errorResult(err.message);
+  }
+  const message = err instanceof Error ? err.message : String(err);
+  return errorResult(\`Unexpected error: \${message}\`);
+}`}</CodeEmbed>
+
+Note that `WikiNotGeneratedError` is treated the same as an `McpUserError` — the agent pointed the server at a repo with no wiki, which is a caller condition, not a bug.
+
+## The registered surface
+
+`createCodewikiMcpServer` registers two **resources** and up to six **tools** against the domain operations:
+
+| Kind | Name | Backed by |
+| --- | --- | --- |
+| Resource | `codewiki://routing-map` | `getRoutingMapOp` |
+| Resource | `codewiki://page/{slug}` | `listPageSlugs` + `getPageOp` |
+| Tool | `find_related` | `findRelatedOp` |
+| Tool | `capability_search` | `capabilitySearchOp` |
+| Tool | `get_page` | `getPageOp` |
+| Tool | `get_routing_map` | `getRoutingMapOp` |
+| Tool | `get_source` | `getSourceOp` |
+| Tool | `expand` | `expandConcept` (shared, mutating) |
+
+The read tools are pure and map their op's return straight into `structuredContent`. The `page` resource uses a `ResourceTemplate` whose `list` callback enumerates every slug so hosts can browse pages; a missing slug throws `McpUserError`.
+
+<Note type="warning" title="Read-only mode gates the one mutating tool">
+`expand` is the only tool that writes. It is registered **only** when not read-only — `opts.readOnly ?? Boolean(process.env.CODEWIKI_MCP_READONLY)`. In read-only mode the `if (!readOnly)` block is skipped entirely, so `expand` never even appears in `tools/list`.
+</Note>
+
+## Progress during a slow `expand`
+
+`expand` is the one slow tool, so its handler forwards generation phases as MCP progress notifications via <Citation path="src/lib/mcp/server.ts" symbol="makeProgressForwarder" />. It only activates when the caller supplied a `progressToken`, and it is deliberately best-effort — every send is fire-and-forget with a swallowed `.catch(() => {})`, so a notification failure can never fail the expand itself. Each `phase` event bumps a counter and emits a `notifications/progress`. For the shared retrieve-or-generate critical section behind `expand`, see <CrossLink id="01KWBCV8R9T8SS16NFYF07AHYN" page="Bottom-up expansion: the shared expand path" />.
+
+## No side effects by construction
+
+`createCodewikiMcpServer` opens no stdio and runs no scans — building the server is pure wiring. That is what lets tests drive it over an in-memory transport. The stdio transport is bolted on separately in <Citation path="src/lib/mcp/main.ts" symbol="main" />, which constructs the server, connects a `StdioServerTransport`, and hands over the process lifetime.
+
+<Note type="tip" title="Logging goes to stderr">
+Because `main.ts` speaks JSON-RPC over **stdout**, any diagnostic logging must go to stderr — a stray `console.log` would corrupt the protocol stream.
+</Note>

@@ -1,23 +1,39 @@
 ---
-title: How CodeWiki Runs an Agent
+title: The agent port
 type: flow
-generated_at_sha: 7b4f6fd
-generated_at: 2026-06-30T04:29:02.385Z
+generated_at_sha: 79ee748
+generated_at: 2026-07-08T06:33:46.948Z
 generated_by:
   agent_id: claude
-  version: 2.1.196 (Claude Code)
+  version: 2.1.204 (Claude Code)
 references:
+  - kind: file
+    path: src/lib/agents/agent.ts
   - kind: symbol
-    path: src/lib/agents/catalog.ts
-    symbol: AGENTS
-    body_hash: 22cd632cc808b139
-    signature_hash: c567d1ee62e17c39
-  - kind: lines
-    path: src/lib/agents/catalog.ts
-    lines:
-      - 1
-      - 21
-    body_hash: d07db8b025e92df1
+    path: src/lib/agents/agent.ts
+    symbol: createCliAgent
+    body_hash: acb8ed9d6f8bc8dc
+    signature_hash: 3d7d6046dbea6fde
+  - kind: symbol
+    path: src/lib/agents/agent.ts
+    symbol: createFakeAgent
+    body_hash: ffb5c7f1c198b6d7
+    signature_hash: bd9344d08c211c00
+  - kind: symbol
+    path: src/lib/agents/agent.ts
+    symbol: Agent
+    body_hash: 0db2477310130147
+    signature_hash: d35dca10bd9b49b1
+  - kind: symbol
+    path: src/lib/agents/index.ts
+    symbol: resolveAgent
+    body_hash: 84fc3579e45fbdbf
+    signature_hash: 1650a416edee5ca9
+  - kind: symbol
+    path: src/lib/agents/index.ts
+    symbol: detectAgents
+    body_hash: 08a82c3a3d813af6
+    signature_hash: 11d36a16e89bcf50
   - kind: symbol
     path: src/lib/agents/detect.ts
     symbol: detect
@@ -30,34 +46,14 @@ references:
     signature_hash: 600049bb6e2ae99b
   - kind: symbol
     path: src/lib/agents/detect.ts
-    symbol: probeVersion
-    body_hash: 4e22dfe994343809
-    signature_hash: a1abcc6621a2cfbd
-  - kind: symbol
-    path: src/lib/agents/detect.ts
     symbol: spawnSpecFor
     body_hash: 543664e61dfeaefc
     signature_hash: 17d2c8a7b6851d1a
   - kind: symbol
     path: src/lib/agents/detect.ts
-    symbol: AgentStatus
-    body_hash: 3e5293bc841829e5
-    signature_hash: 0cdb2720a54a181d
-  - kind: symbol
-    path: src/lib/agents/agent.ts
-    symbol: Agent
-    body_hash: 0db2477310130147
-    signature_hash: d35dca10bd9b49b1
-  - kind: symbol
-    path: src/lib/agents/agent.ts
-    symbol: createCliAgent
-    body_hash: acb8ed9d6f8bc8dc
-    signature_hash: 3d7d6046dbea6fde
-  - kind: symbol
-    path: src/lib/agents/agent.ts
-    symbol: createFakeAgent
-    body_hash: ffb5c7f1c198b6d7
-    signature_hash: bd9344d08c211c00
+    symbol: probeVersion
+    body_hash: 4e22dfe994343809
+    signature_hash: a1abcc6621a2cfbd
   - kind: symbol
     path: src/lib/agents/invoke.ts
     symbol: invokeAgent
@@ -74,156 +70,178 @@ references:
     body_hash: 7d0d09f471725e0e
     signature_hash: 265e877777074b57
   - kind: lines
-    path: src/lib/agents/collect.ts
+    path: src/lib/agents/catalog.ts
     lines:
-      - 13
-      - 16
-    body_hash: 218a20b780d5e36e
-  - kind: symbol
-    path: src/lib/agents/index.ts
-    symbol: resolveAgent
-    body_hash: d5ebb5069914848d
-    signature_hash: a0031ee098ed2636
-  - kind: symbol
-    path: src/lib/agents/index.ts
-    symbol: detectAgents
-    body_hash: 08a82c3a3d813af6
-    signature_hash: 11d36a16e89bcf50
+      - 31
+      - 48
+    body_hash: 22cd632cc808b139
+  - kind: file
+    path: src/app/api/agents/route.ts
 id: 01KWBCNWMJPKASSA577W9K8NTE
 provenance: outline
 ---
 
-CodeWiki ships **no LLM SDK**. Every word of generated documentation is produced by a coding-agent CLI — `claude` or `codex` — that already lives on the developer's machine. So when this codebase says "agent," it means *the CLI process we spawn*, not an API client. Running one is a four-step pipeline: find the binary on `PATH`, wrap it in the **Agent** port, pipe the prompt into it over stdin, and collect its stdout/stderr/exit with hard caps. This page walks that pipeline end to end.
+Every AI-authored page, outline, and area name in CodeWiki ultimately comes from
+one place: a locally-installed coding-agent CLI (`claude` or `codex`) spawned as
+a child process, fed a prompt over stdin, and drained of its stdout. This page
+traces that single run — from "which CLI is on PATH?" to a captured
+`{ stdout, stderr, code }`. It is the seam every generation pipeline shares, and
+the reason all of them can be tested without a real CLI installed.
 
-<Note type="info" title="Why no SDK?">
-There is no `@anthropic-ai/sdk`, no API key handling, no token accounting anywhere in this layer. CodeWiki orchestrates a tool the user already trusts and authenticates. The entire AI surface is the small <Citation path="src/lib/agents/index.ts" symbol="resolveAgent" /> → <Citation path="src/lib/agents/agent.ts" symbol="Agent" /> → <Citation path="src/lib/agents/invoke.ts" symbol="invokeAgent" /> chain described below.
+## The one seam: the Agent port
+
+The whole subsystem exists behind a two-method interface, **`Agent`**, defined in
+`src/lib/agents/agent.ts` (ADR-0006). Before it existed, four call sites each
+reached for `invokeAgent` + `collectAgentOutput` directly, so the only way to
+test *any* generation was to have a real CLI on PATH. The port collapses that
+into one injected dependency with two adapters.
+
+<Citation path="src/lib/agents/agent.ts" symbol="Agent" />
+
+- **`createCliAgent`** — production: spawns the selected CLI and collects its
+  output, including the runaway-output caps.
+- **`createFakeAgent`** — tests: scripted responses, no process, no PATH — and it
+  records every call so retry loops, validation loops, streaming, and
+  cancellation can all be driven offline.
+
+<Note type="info" title="What the port deliberately hides">
+Callers only ever read <code>id</code>, <code>version</code>, and
+<code>invoke</code>. Detection details (<code>available</code>, <code>path</code>,
+<code>binary</code>, <code>invokeArgs</code>) and the output caps
+(<code>MAX_STDOUT_CHARS</code>, <code>AgentOutputLimitError</code>) stay behind
+the CLI adapter as internals.
 </Note>
 
-## The run, at a glance
+## The run, end to end
 
 <Mermaid chart={`sequenceDiagram
-  participant P as Pipeline (caller)
-  participant R as resolveAgent
-  participant D as detect / PATH scan
-  participant A as Agent (createCliAgent)
-  participant I as invokeAgent
-  participant C as CLI process
-  participant K as collectAgentOutput
-  P->>R: resolveAgent("claude")
-  R->>D: detectAgents() (memoized)
-  D-->>R: AgentStatus[] (available, path, version)
-  R-->>P: { ok, agent }
-  P->>A: agent.invoke(prompt, opts)
-  A->>I: invokeAgent(status, prompt)
-  I->>C: spawn(binary, fixed argv)
-  I->>C: write(prompt) → stdin, then end()
-  A->>K: collectAgentOutput(child)
-  C-->>K: stdout / stderr chunks
-  K-->>P: { stdout, stderr, code }`} />
+  participant Caller as Generation pipeline
+  participant Resolve as resolveAgent()
+  participant Detect as detectAgents()
+  participant Cli as createCliAgent
+  participant Invoke as invokeAgent()
+  participant Child as CLI child process
+  participant Collect as collectAgentOutput()
+  Caller->>Resolve: resolveAgent(agentId?)
+  Resolve->>Detect: scan PATH (memoized)
+  Detect-->>Resolve: AgentStatus[]
+  Resolve->>Cli: createCliAgent(status)
+  Cli-->>Caller: Agent { invoke }
+  Caller->>Invoke: invoke(prompt, {cwd, signal, onChunk})
+  Invoke->>Child: spawn(spec.file, spec.args)
+  Invoke->>Child: write(prompt) over stdin, then end
+  Child-->>Collect: stdout / stderr chunks
+  Collect->>Caller: onChunk(chunk) per stdout write
+  Child-->>Collect: close(code)
+  Collect-->>Caller: { stdout, stderr, code }`} />
 
-## Step 1 — Knowing which CLIs exist
+### 1. Detect — what's on PATH
 
-The set of agents CodeWiki can drive is a static **catalog**, not runtime discovery. Adding a new agent is a single object literal in `AGENTS` — no other code changes.
+**`detectAgents`** (in `src/lib/agents/index.ts`) is a lazy, memoized scan; call
+it as often as you like. It delegates to **`detect`**, which walks the
+`AGENTS` catalog and, for each entry, looks up the binary with **`findOnPath`**
+and — if found — probes a version with **`probeVersion`**.
 
-<CodeEmbed path="src/lib/agents/catalog.ts" symbol="AGENTS">{`export const AGENTS: readonly AgentCatalogEntry[] = [
-  {
-    id: "claude",
-    name: "Claude Code",
-    binary: "claude",
-    versionArgs: ["--version"],
-    // \`claude -p\` with no prompt argument reads the prompt from stdin.
-    invokeArgs: ["-p"],
-  },
-  {
-    id: "codex",
-    name: "Codex",
-    binary: "codex",
-    versionArgs: ["--version"],
-    // \`codex exec -\` reads the prompt from stdin.
-    invokeArgs: ["exec", "-"],
-  },
-] as const;`}</CodeEmbed>
+<Citation path="src/lib/agents/detect.ts" symbol="detect" />
 
-The two fields that matter at run time are **`versionArgs`** (used to probe a version) and **`invokeArgs`** — the *fixed* argv tail for a non-interactive, stdin-reading invocation. Both are hard-coded allowlists; nothing user- or agent-controlled ever lands in them. That property is what later makes shell execution safe on Windows.
+A failed version probe does **not** disqualify an agent: as long as the binary
+exists, `available` stays `true` and `version` is simply `null`. Because users
+install CLIs *after* the app starts, `rescan()` invalidates the cache — the
+`GET /api/agents?rescan=1` route (<Citation path="src/app/api/agents/route.ts" symbol="GET" />)
+exposes exactly that to a UI "Rescan" button.
 
-## Step 2 — Detecting installs on PATH
-
-<Citation path="src/lib/agents/detect.ts" symbol="detect" /> walks the catalog and resolves each entry to an `AgentStatus`. For each agent it does two things:
-
-<StepList>
-<Step number={1} title="Locate the binary">
-<Citation path="src/lib/agents/detect.ts" symbol="findOnPath" /> splits `process.env.PATH`, and for every directory tries `binary + ext` until it finds an executable file. On non-Windows the extension list is just `[""]` and an `X_OK` access check decides executability; on Windows it iterates `PATHEXT` (`.EXE`, `.CMD`, …) — and deliberately **not** the bare name, because npm drops an unexecutable POSIX `sh` shim that used to win detection and then fail every spawn.
-</Step>
-<Step number={2} title="Probe the version (best effort)">
-If the binary exists, <Citation path="src/lib/agents/detect.ts" symbol="probeVersion" /> runs it with `versionArgs` under a 3-second timeout and takes the first non-empty output line. A failed probe does **not** disqualify the agent — `available` stays `true` as long as the binary is on `PATH`; `version` simply becomes `null`.
-</Step>
-</StepList>
-
-The result is an `AgentStatus` carrying `id`, `binary`, `available`, `path`, `version`, and the catalog's `invokeArgs`.
-
-<Note type="tip" title="Detection is memoized, with a manual rescan">
-<Citation path="src/lib/agents/index.ts" symbol="detectAgents" /> caches the scan so repeated calls are free. Because developers install CLIs *after* the app starts, `rescan()` invalidates that cache for a UI "Rescan" action or a periodic refresh.
+<Note type="warning" title="Windows PATHEXT trap">
+<code>findOnPath</code> resolves only via PATHEXT extensions (<code>.EXE</code>,
+<code>.CMD</code>…), never the bare name. npm installs an extensionless POSIX
+<code>sh</code> shim next to its <code>.cmd</code> shims; Windows can't execute
+it, but it used to win detection and then fail every spawn — the old
+"version unknown" Codex bug.
 </Note>
 
-## Step 3 — The Agent port
+### 2. Resolve — pick one and wrap it
 
-Detection produces facts; the **Agent** port turns them into a callable. <Citation path="src/lib/agents/agent.ts" symbol="Agent" /> is a deliberately tiny interface — `id`, `version`, and one `invoke(prompt, opts)` method returning `{ stdout, stderr, code }`. Everything a caller doesn't need (the `path`, the `binary`, the output caps) stays hidden behind the adapters.
+**`resolveAgent`** is the four-step collapse — detect → find → availability-check
+→ `createCliAgent` — that every generation route used to repeat. Given an
+`agentId` it returns that agent; given nothing, it returns the first available
+one.
 
-There are exactly two adapters:
+<CodeEmbed path="src/lib/agents/index.ts" symbol="resolveAgent">{`export function resolveAgent(
+  agentId?: string,
+  agents: AgentStatus[] = detectAgents(),
+): ResolveAgentResult {
+  if (agentId === undefined) {
+    const first = agents.find((a) => a.available);
+    if (!first) {
+      return { ok: false, reason: "none-available", message: "No agent available on PATH" };
+    }
+    return { ok: true, agent: createCliAgent(first) };
+  }
+  const status = agents.find((a) => a.id === agentId);
+  if (!status) return { ok: false, reason: "unknown", message: \`Unknown agentId "\${agentId}"\` };
+  if (!status.available) {
+    return { ok: false, reason: "unavailable", message: \`Agent "\${status.id}" not on PATH\` };
+  }
+  return { ok: true, agent: createCliAgent(status) };
+}`}</CodeEmbed>
 
-<Tabs>
-<Tab id="cli" label="createCliAgent (production)">
-<Citation path="src/lib/agents/agent.ts" symbol="createCliAgent" /> takes an `AgentStatus`, throws immediately if it isn't `available`, and otherwise returns an `Agent` whose `invoke` spawns the real CLI via `invokeAgent` and pipes the child into `collectAgentOutput`. This is the only adapter that touches a process.
-</Tab>
-<Tab id="fake" label="createFakeAgent (tests)">
-<Citation path="src/lib/agents/agent.ts" symbol="createFakeAgent" /> is a scripted `Agent` — **no process, no PATH**. You give it a response (a string, a FIFO array, or a `(prompt, index) => response` function) and it **records every call** in `calls`. It still streams `stdout` to `onChunk` and maps an aborted signal to exit code `143`, so a pipeline's retries, validation loops, streaming, and cancellation all behave exactly as they would against the real CLI.
-</Tab>
-</Tabs>
+Failure comes back as a neutral `reason` — `unknown`, `unavailable`, or
+`none-available` — never an HTTP status. Each transport maps that reason to its
+own error surface (`outline-ops` turns `unknown` into 404 and the rest into
+409), so the port stays decoupled from any one route.
 
-### Why the port matters (COD-42)
+### 3. Invoke — spawn and feed stdin
 
-Before this port, four call sites — outline survey/passes, area naming, per-page generation, and area-detail — each reached past their own interface straight to `invokeAgent` + `collectAgentOutput`. The consequence: **the only way to test any AI generation was a real `claude`/`codex` on PATH.**
+**`invokeAgent`** turns a resolved status into a live child process. It builds a
+spawn spec with **`spawnSpecFor`**, spawns the CLI in non-interactive mode,
+writes the prompt to stdin, and closes it.
 
-Routing every call site through the single `Agent` seam (and the <Citation path="src/lib/agents/index.ts" symbol="resolveAgent" /> helper that collapses the detect → find-by-id → availability-check → `createCliAgent` boilerplate) turns AI generation into one injected dependency. Swap in `createFakeAgent` and the whole pipeline runs deterministically with zero CLIs installed.
+<Citation path="src/lib/agents/invoke.ts" symbol="invokeAgent" />
 
-## Step 4 — Spawning and piping the prompt over stdin
+The **prompt never touches argv or a shell** — it always travels over stdin. Two
+Windows realities force this (see the `catalog.ts` header): npm CLIs resolve to
+`.cmd` shims that Node will only spawn through `cmd.exe` under the
+CVE-2024-27980 guard, where escaping arbitrary text is unsafe; and the whole
+command line is capped near 32K characters, which real prompts routinely exceed.
+The argv tail (`-p` for Claude, `exec -` for Codex) is a **fixed allowlisted
+array** from the catalog, so nothing user- or agent-controlled ever reaches the
+shell.
 
-<Citation path="src/lib/agents/invoke.ts" symbol="invokeAgent" /> does the actual spawn. The critical detail: **the prompt travels over stdin — never argv, never a shell.**
-
-<CodeEmbed path="src/lib/agents/invoke.ts" symbol="invokeAgent">{`const spec = spawnSpecFor(agent.path, agent.invokeArgs);
-const child = spawn(spec.file, spec.args, {
-  cwd: options.cwd ?? process.cwd(),
-  shell: spec.shell,
-  stdio: ["pipe", "pipe", "pipe"],
-});
-// If the child dies before consuming stdin (bad install, instant crash),
-// the pending write surfaces as EPIPE — swallow it; the caller already
-// observes the failure through the exit code.
-child.stdin.on("error", () => {});
-child.stdin.write(prompt, "utf8");
-child.stdin.end();
-return child;`}</CodeEmbed>
-
-The argv passed to `spawn` is *only* the catalog's fixed `invokeArgs` (`["-p"]` or `["exec", "-"]`). The prompt — arbitrary, multi-kilobyte, agent-influenced text — is written to `child.stdin` and the stream is closed.
-
-<Note type="danger" title="The CVE-2024-27980 rationale">
-On Windows, npm-installed CLIs resolve to `.cmd` shims, which Node will only spawn through `cmd.exe`. <Citation path="src/lib/agents/detect.ts" symbol="spawnSpecFor" /> handles that by setting `shell: true` for `.cmd`/`.bat` paths. Routing through a shell is **only safe because every argv element is a fixed string from the catalog** — `"--version"`, `"exec"`, `"-"`, `"-p"`. If the prompt were ever passed as an argument, shell escaping of arbitrary text would be an injection hole (CVE-2024-27980). stdin sidesteps it entirely — and as a bonus dodges Windows' ~32K command-line length cap, which real prompts routinely exceed.
+<Note type="tip" title="The EPIPE swallow">
+If the child dies before reading stdin (a bad install, an instant crash), the
+pending write surfaces as <code>EPIPE</code>. <code>invokeAgent</code> attaches a
+no-op <code>stdin.on("error")</code> handler and swallows it — the caller still
+sees the failure through the exit code.
 </Note>
 
-## Step 5 — Collecting output, with runaway caps
+### 4. Collect — drain, stream, and cap
 
-The spawned child is handed to <Citation path="src/lib/agents/collect.ts" symbol="collectAgentOutput" />, which accumulates stdout and stderr to completion and resolves `{ stdout, stderr, code }` (where `code` is `null` if a signal killed the process). It layers on three concerns:
+**`collectAgentOutput`** owns the returned child. It accumulates stdout and
+stderr, forwards each stdout chunk to `onChunk` for live progress UIs, and
+resolves `{ stdout, stderr, code }` on close. `code` is `null` when a signal
+killed the process before a clean exit.
 
-- **Live streaming** — each stdout chunk is forwarded to `onChunk` for progress UIs as it arrives.
-- **Cancellation** — an `AbortSignal` `SIGTERM`s the child; the run then resolves through its exit code rather than rejecting.
-- **Runaway caps** — the safety net below.
+<Citation path="src/lib/agents/collect.ts" symbol="collectAgentOutput" />
 
-A misbehaving agent stuck in an output loop could pour megabytes into memory and OOM the server. So stdout is capped at **`MAX_STDOUT_CHARS` (10 MB)** and stderr at **1 MB**. Crossing the stdout cap kills the child and rejects with <Citation path="src/lib/agents/collect.ts" symbol="AgentOutputLimitError" />; stderr instead keeps its head and drops the rest with a `…[stderr truncated]` marker, since stderr is only diagnostics.
+Two guards keep a runaway agent from taking down the server:
 
-<Note type="warning" title="The cap error is intentionally not caught">
-`AgentOutputLimitError` and the cap constants stay internal to the CLI adapter — no caller catches them. A runaway run is a hard failure that surfaces to the user as "the agent is likely stuck in a loop; try again or switch agents," not something silently retried. The char-length comparison approximates bytes within 2×, which is deliberate: exact accounting isn't worth the cost for a safety guard.
-</Note>
+- **stdout cap** — past `MAX_STDOUT_CHARS` (10 MB) the run can't succeed anyway,
+  so it kills the child and rejects with **`AgentOutputLimitError`**.
+- **stderr cap** — stderr is diagnostics only; past 1 MB it keeps the head and
+  appends `…[stderr truncated]`.
 
-## Putting it together
+Cancellation is cooperative: an `AbortSignal` sends `SIGTERM` to the child, and
+the run then resolves through whatever exit code the kill produces (143 for a
+SIGTERM). The fake agent mirrors this exactly — it maps an aborted signal to
+code 143 — so pipelines exercise the same cancel path with no process at all.
 
-The whole flow is small and one-directional: a **static catalog** of CLIs, a **best-effort PATH scan** that never spawns until asked, a **two-adapter port** that makes the real and fake paths interchangeable, a **stdin-only spawn** that keeps prompts out of any shell, and a **capped collector** that refuses to let a looping agent take down the process. The payoff of COD-42 is that the entire chain above can be exercised in tests by substituting one object — `createFakeAgent` for `createCliAgent` — with no CLI installed anywhere.
+## Where the run plugs in
+
+The port is the shared engine; the pipelines above it own the prompt, the
+retry/validation loop, and what to do with the captured stdout. Follow those:
+
+- <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Per-page generation lifecycle" /> — one page's prompt →
+  invoke → validate → retry loop.
+- <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" /> — the survey and plan
+  passes that first proved this seam.
+- <CrossLink id="01KVVYBRAN5G7VRZAWZ8GA52H4" page="Page Generation, Growth & Indexing" /> — how generated pages
+  land in the wiki.

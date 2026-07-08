@@ -1,37 +1,17 @@
 ---
 title: Plan and review screens
 type: overview
-generated_at_sha: 84f1b55
-generated_at: 2026-06-24T04:32:23.294Z
+generated_at_sha: a28bd69
+generated_at: 2026-07-08T08:15:04.996Z
 generated_by:
   agent_id: claude
-  version: 2.1.187 (Claude Code)
+  version: 2.1.204 (Claude Code)
 references:
-  - kind: symbol
-    path: src/app/(app)/wiki/plan/page.tsx
-    symbol: PlanPage
-    body_hash: 8aa82c2fc632f9e4
-    signature_hash: a7db2ff8c93cc20d
   - kind: symbol
     path: src/components/wiki/plan/PlanShell.tsx
     symbol: PlanShell
-    body_hash: 26cb68ad048792c8
+    body_hash: 5a1b77d6caf63987
     signature_hash: 0d22007362a149a3
-  - kind: symbol
-    path: src/components/wiki/plan/types.ts
-    symbol: OutlineStateSnapshot
-    body_hash: 6e7c936610d741bd
-    signature_hash: 6431d4ec7fa4ef29
-  - kind: symbol
-    path: src/components/wiki/plan/types.ts
-    symbol: OutlinePhase
-    body_hash: f9bd4d1dc4bf31ee
-    signature_hash: 60950e4251e34fa0
-  - kind: symbol
-    path: src/components/wiki/plan/types.ts
-    symbol: isTerminalPhase
-    body_hash: 7b454152b8ac213b
-    signature_hash: 5b1d39bb7dd88990
   - kind: symbol
     path: src/components/wiki/plan/SurveyView.tsx
     symbol: SurveyView
@@ -40,53 +20,122 @@ references:
   - kind: symbol
     path: src/components/wiki/plan/ReviewView.tsx
     symbol: ReviewView
-    body_hash: c01b2111a0c8e4da
+    body_hash: 2ffbfb4185344c22
     signature_hash: bcdc77688f16769c
   - kind: symbol
     path: src/components/wiki/plan/BatchProgressView.tsx
     symbol: BatchProgressView
-    body_hash: cd8f9aa554e59252
+    body_hash: a8411e1911513351
     signature_hash: 1a66214484d6d35f
   - kind: symbol
     path: src/components/wiki/plan/SummaryView.tsx
     symbol: SummaryView
     body_hash: a47ef024b2047af4
     signature_hash: 560b14c89ae73621
+  - kind: symbol
+    path: src/components/wiki/plan/types.ts
+    symbol: isTerminalPhase
+    body_hash: 7b454152b8ac213b
+    signature_hash: 5b1d39bb7dd88990
+  - kind: symbol
+    path: src/lib/wiki/outline-phase.ts
+    symbol: ALLOWED
+    body_hash: ef54db94f5a1d378
+    signature_hash: db9dd01548a5d885
+  - kind: symbol
+    path: src/lib/wiki/outline-phase.ts
+    symbol: canTransition
+    body_hash: 745b6491a71834f9
+    signature_hash: 30653ba7fd14500c
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: OutlineState
+    body_hash: cfb4fa0659905894
+    signature_hash: 1ade88a22565d0d6
+  - kind: file
+    path: src/app/(app)/wiki/plan/page.tsx
+capabilities:
+  - path: src/lib/wiki/outline-phase.ts
+    symbol: canTransition
+    purpose: check whether a wiki outline run is allowed to move from one phase to another (state machine transition guard)
+    status: exported
+    body_hash: 745b6491a71834f9
+    signature_hash: 30653ba7fd14500c
+  - path: src/components/wiki/plan/types.ts
+    symbol: isTerminalPhase
+    purpose: test whether an outline run phase is a resting/terminal state (idle, summary, or error) so polling can stop
+    status: exported
+    body_hash: 7b454152b8ac213b
+    signature_hash: 5b1d39bb7dd88990
 id: 01KVVYE87WH82JZ5H6F9FZ3025
 provenance: outline
 ---
 
-This subsystem is the **front end of the wiki-generation pipeline** — the screens a user drives to turn a codebase into a set of generated wiki pages. It owns the whole journey: picking a coding agent, watching the agent survey the code, reviewing the page outline it proposes, approving a subset, and then watching those pages generate in parallel. Everything here is client-side React under the `/wiki/plan` route; the actual work happens server-side behind a small REST surface (`/api/outline/*` and `/api/agents`) that these components poll and command.
+The **Plan and review screens** are the client-side surface at `/wiki/plan` where a user kicks off an outline run, watches the agent survey the codebase, reviews and edits the proposed page set, and then watches per-page generation stream to completion — all rendered by one polling shell that swaps views by phase.
 
-The architecture is a **single state machine rendered by one shell**. The route entry <Citation path="src/app/(app)/wiki/plan/page.tsx" symbol="PlanPage" /> is a thin wrapper that mounts <Citation path="src/components/wiki/plan/PlanShell.tsx" symbol="PlanShell" />. `PlanShell` is the brain: it holds the canonical <Citation path="src/components/wiki/plan/types.ts" symbol="OutlineStateSnapshot" /> fetched from `/api/outline/state`, polls once per second while the run is live, and stops polling once <Citation path="src/components/wiki/plan/types.ts" symbol="isTerminalPhase" /> is true. It also owns every command handler (`handleStart`, `handleApprove`, `handleRepropose`, `handleCancel`, `handleRetry`, `handleStartOver`) and surfaces server errors through an action banner. The shell renders nothing of substance itself — it switches on `state.phase` and hands the snapshot to the right view.
+## One shell, one state machine
 
-The phases are defined by <Citation path="src/components/wiki/plan/types.ts" symbol="OutlinePhase" />, and each maps to a view (with `idle` and `error` handled by small local components inside `PlanShell`):
+Everything under `/wiki/plan` is driven by a single component, **`PlanShell`**, which the route (`src/app/(app)/wiki/plan/page.tsx`) mounts directly. It holds one piece of server state — the `OutlineStateSnapshot` — and re-renders a different sub-view depending on that snapshot's `phase` field.
+
+The phases and their legal moves are the server's own state machine (`ALLOWED` / `canTransition` in `outline-phase.ts`); the shell just reflects wherever the run currently sits.
 
 <Mermaid chart={`stateDiagram-v2
   [*] --> idle
-  idle --> surveying: start
-  surveying --> outlining
-  outlining --> review
-  review --> batching: approve
-  review --> idle: discard
-  review --> surveying: re-propose
-  batching --> summary
+  idle --> surveying: Start planning
+  surveying --> outlining: survey done
+  outlining --> review: proposals ready
+  review --> outlining: Re-propose
+  review --> batching: Approve
+  review --> idle: Discard
+  batching --> summary: batch done
+  summary --> surveying: start over
+  error --> surveying: start over
+  error --> outlining: re-propose
   surveying --> error
   outlining --> error
-  batching --> error
-  error --> surveying: re-propose
-  error --> idle: start over
-  summary --> [*]`} />
+  batching --> error`} />
 
-The four streaming/interactive views divide the work cleanly. <Citation path="src/components/wiki/plan/SurveyView.tsx" symbol="SurveyView" /> renders the live survey markdown during `surveying`/`outlining`, and re-appears collapsed inside review (via its `collapsibleDefault` prop) so the survey doesn't bias the reviewer. <Citation path="src/components/wiki/plan/ReviewView.tsx" symbol="ReviewView" /> is the richest screen — a two-pane editor where draft pages are grouped by type, selected/deselected, renamed, retyped, deleted, or added, each edit POSTed to `/api/outline/edit`. <Citation path="src/components/wiki/plan/BatchProgressView.tsx" symbol="BatchProgressView" /> drives both `batching` and `summary`: a per-page list with live agent stdout, retry-one-page, and a "back to wiki" landing. <Citation path="src/components/wiki/plan/SummaryView.tsx" symbol="SummaryView" /> is intentionally a thin delegate to `BatchProgressView` — a named seam kept so a denser terminal layout can diverge later without churning callers. The shared client-side types and helpers in <Citation path="src/components/wiki/plan/types.ts" symbol="OutlineStateSnapshot" /> (mirroring the server's `OutlineState` so no `node:*` code leaks into the client) glue all of these together.
+## Polling, not streaming
 
-<Note type="info" title="Why polling, not streaming">
-`PlanShell` re-fetches the full snapshot every second rather than holding an open stream. The run state lives server-side, so any browser tab that loads `/wiki/plan` repaints to the current phase — including the Cancel/Retry affordances of an in-flight run it never started (see the 409 handling in `handleStart`).
+`PlanShell` fetches `/api/outline/state` on mount, then sets a **1-second `setInterval`** poll while the run is non-terminal. When <Citation path="src/components/wiki/plan/types.ts" symbol="isTerminalPhase" /> reports the phase has settled into `idle`, `summary`, or `error`, the poll is cleared.
+
+<Note type="info" title="Why the snapshot lives in server memory">
+The outline run's state is an ephemeral per-process singleton (<Citation path="src/lib/wiki/outline-state.ts" symbol="OutlineState" />) — there is no disk persistence, so the screens are a thin read-through of that in-memory state. The <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" /> flow owns the server side.
 </Note>
+
+Every user action is a `POST` to a matching endpoint — `start`, `approve`, `re-propose`, `cancel`, `edit`, `retry` — and each handler in `PlanShell` re-fetches state immediately afterward so the UI repaints without waiting for the next poll tick.
+
+## The phase views
+
+<Citation path="src/components/wiki/plan/PlanShell.tsx" symbol="PlanShell" /> renders exactly one of these per phase:
+
+- **Idle** — an internal `IdleView` with the agent picker and a **Start planning** button (or **Plan new pages** when existing pages are present).
+- **Surveying / Outlining** — <Citation path="src/components/wiki/plan/SurveyView.tsx" symbol="SurveyView" /> streams the survey markdown the agent is writing, under a cancellable strip.
+- **Review** — <Citation path="src/components/wiki/plan/ReviewView.tsx" symbol="ReviewView" />, a two-pane editor for the proposed page set.
+- **Batching / Summary** — <Citation path="src/components/wiki/plan/BatchProgressView.tsx" symbol="BatchProgressView" /> shows the per-page generation queue; <Citation path="src/components/wiki/plan/SummaryView.tsx" symbol="SummaryView" /> is the same shell at rest.
+- **Error** — an internal `ErrorView` naming the phase that failed, offering **Start over** or **Re-propose**.
+
+### The review screen is the decision point
+
+`ReviewView` is where the human gates the run. The left rail groups draft pages by type (flow / overview / module / glossary), each with a keep/deselect checkbox; the right pane lets the user rename the title, rewrite the **purpose** and the **topic** (the string actually sent to the per-page agent), change the page type, delete a proposal, or type in a brand-new page concept.
+
+Edits flow through `/api/outline/edit` (`rename`, `update`, `add`, `delete` ops); **Approve** posts only the kept page IDs, moving the run into `batching`.
+
+<Note type="warning" title="Nothing generates until Approve">
+Survey and outline are read-only passes — no `.codewiki/` files are written until the user approves in `ReviewView`. Regeneration is additive: existing pages stay untouched and only the *new* proposals are reviewed.
+</Note>
+
+### The batch screen watches generation
+
+`BatchProgressView` renders a progress strip (done / running / queued / failed) over a two-pane list-plus-detail layout. Pages generate three at a time; the focused panel tails each agent's live `stdout`, links to the finished page, and offers **Retry just this one** on failure. When the batch settles into `summary`, the same view flips its header to *Generation complete* and offers a **Done — back to wiki** button. Per-page generation itself is documented in <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" />.
+
+## Where the agents come from
+
+The agent picker in the idle and review screens is fed by a `useAgents` hook; the actual survey, outline, and per-page work are dispatched to a local agent CLI over the port described in <CrossLink id="01KWBCNWMJPKASSA577W9K8NTE" page="The agent port" />. The screens themselves never call an agent — they only ever `POST` to the outline API routes.
 
 ## In this section
 
-- **Review screen (Flow)** — the draft-outline editor: grouping, selection, inline edits against `/api/outline/edit`, and the approve / re-propose / discard decision.
-- **Batch progress & summary (Flow)** — the parallel per-page generation view, live stdout, single-page retry, and the terminal "back to wiki" landing.
-- **Outline state & phases (Module)** — the <CrossLink page="Plan and review screens" /> type surface: `OutlinePhase`, `OutlineStateSnapshot`, `DraftPage`, `BatchPageState`, and the `isTerminalPhase` / `formatReference` helpers.
-- **Plan shell & polling lifecycle (Flow)** — how `PlanShell` fetches, polls, dispatches commands to `/api/outline/*`, and routes phases to views.
+- <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" /> — the server-side pipeline that produces the state these screens render.
+- <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" /> — what one page in the batch actually does.
+- <CrossLink id="01KWBCNWMJPKASSA577W9K8NTE" page="The agent port" /> — how survey/outline/generate work reaches a local agent CLI.
+- <CrossLink id="01KVX7VWB4F86C0BWZD2EKVRKK" page="App shell and project switcher" /> — the shell these screens live inside.

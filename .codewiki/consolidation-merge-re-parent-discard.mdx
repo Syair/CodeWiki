@@ -1,16 +1,16 @@
 ---
 title: "Consolidation: merge, re-parent & discard"
 type: flow
-generated_at_sha: 7b4f6fd
-generated_at: 2026-06-30T04:28:50.353Z
+generated_at_sha: a28bd69
+generated_at: 2026-07-08T07:57:14.696Z
 generated_by:
   agent_id: claude
-  version: 2.1.196 (Claude Code)
+  version: 2.1.204 (Claude Code)
 references:
   - kind: symbol
     path: src/lib/wiki/consolidate.ts
     symbol: proposeConsolidation
-    body_hash: ad5116dd9ca9535c
+    body_hash: 03044fb3adaeb131
     signature_hash: a1413c7f91df9afc
   - kind: symbol
     path: src/lib/wiki/consolidate.ts
@@ -20,263 +20,193 @@ references:
   - kind: symbol
     path: src/lib/wiki/consolidate.ts
     symbol: enrichProposal
-    body_hash: 1a1d8d1878179344
+    body_hash: 41b2e01392a00f4e
     signature_hash: 2b5164ef2aee1122
+  - kind: symbol
+    path: src/lib/wiki/consolidate.ts
+    symbol: pickParentByReferences
+    body_hash: ef5a506761251f78
+    signature_hash: d1da2e8b3b95636b
+  - kind: symbol
+    path: src/lib/wiki/consolidate-apply.ts
+    symbol: applyConsolidation
+    body_hash: 541035bca2f59118
+    signature_hash: d6f602197f2009e3
   - kind: symbol
     path: src/lib/wiki/consolidate-apply.ts
     symbol: applyMerge
-    body_hash: fb285c1aeb25cfd3
-    signature_hash: 85a0f5ef0385cb32
+    body_hash: bcd29d72286ad1f2
+    signature_hash: f7b657a2cfe8267b
   - kind: symbol
     path: src/lib/wiki/consolidate-apply.ts
     symbol: applyReparent
-    body_hash: 8026f4cfb1250311
-    signature_hash: 30d29cb186f62a85
-  - kind: symbol
-    path: src/lib/wiki/consolidate-apply.ts
-    symbol: unionReferences
-    body_hash: 94fff8404cf37c8b
-    signature_hash: ae11c281fe2d272d
+    body_hash: 7064e7acdaa01d9d
+    signature_hash: 132a70eca91b6805
   - kind: symbol
     path: src/lib/wiki/consolidate-apply.ts
     symbol: isAncestor
-    body_hash: 49c7f367c4ad22a4
-    signature_hash: fce542bc830e284e
+    body_hash: 3601816e3d0f26a2
+    signature_hash: 353c6e6108d03a06
   - kind: symbol
     path: src/lib/wiki/discard.ts
     symbol: inspectDiscard
-    body_hash: f1f913fa7348d349
+    body_hash: 799a49a92f5e9956
     signature_hash: 378b9eee931d0b4b
   - kind: symbol
     path: src/lib/wiki/discard.ts
     symbol: applyDiscard
-    body_hash: 00a7058f3d524c62
+    body_hash: 2b835d507530be17
     signature_hash: 3a2236e44acd3c0d
+  - kind: symbol
+    path: src/lib/wiki/commit.ts
+    symbol: commitStructuralChange
+    body_hash: 892014986a536bfe
+    signature_hash: f7ec6f5d905e683c
   - kind: symbol
     path: src/lib/wiki/crosslinks.ts
     symbol: rewriteCrossLinkId
     body_hash: 51c8e10d802b308b
     signature_hash: 3eb70c9c69cd79fc
   - kind: symbol
-    path: src/lib/wiki/crosslinks.ts
-    symbol: extractCrossLinkIds
-    body_hash: d9b7a93b88faedda
-    signature_hash: 5e71c75a1b017d17
-  - kind: symbol
-    path: src/lib/wiki/crosslinks.ts
-    symbol: bindCrossLinkIds
-    body_hash: 8c83f1730ffe362d
-    signature_hash: 25b16d574c331af0
-  - kind: symbol
     path: src/app/api/consolidate/route.ts
     symbol: POST
-    body_hash: 13a075c3e5239975
+    body_hash: e4596e5b3ae4aa61
     signature_hash: 33b4e7726a580bb2
-  - kind: symbol
-    path: src/app/api/consolidate/route.ts
-    symbol: GET
-    body_hash: 51beceda061f22ee
-    signature_hash: d374f5b7656e2eac
-  - kind: symbol
-    path: src/components/wiki/consolidate-view.tsx
-    symbol: ConsolidateView
-    body_hash: 2fbd5fb1c3811a08
-    signature_hash: 564882830a4e58f1
-  - kind: symbol
-    path: src/components/wiki/organize-modal.tsx
-    symbol: OrganizeModal
-    body_hash: 1151f94eab0869fe
-    signature_hash: b8f0f1a4e94b4a18
-  - kind: lines
-    path: src/components/wiki/reader-shell.tsx
-    lines:
-      - 316
-      - 384
-    body_hash: d3fd809911f5bf41
-  - kind: lines
-    path: src/app/api/catchup/route.ts
-    lines:
-      - 117
-      - 147
-    body_hash: a7f50567f61bc8c4
   - kind: file
     path: docs/adr/0015-accumulation-triggered-consolidation.md
-  - kind: file
-    path: docs/adr/0013-hierarchical-identity-forest-and-routing-map.md
-  - kind: file
-    path: docs/adr/0003-page-persistence-across-regens.md
+capabilities:
+  - path: src/lib/wiki/consolidate.ts
+    symbol: proposeConsolidation
+    purpose: find duplicate and misfiled wiki pages to merge or re-file, based on which code files they cite
+    status: exported
+    body_hash: 03044fb3adaeb131
+    signature_hash: a1413c7f91df9afc
+  - path: src/lib/wiki/consolidate-apply.ts
+    symbol: applyConsolidation
+    purpose: apply an approved set of page merges and re-parents in the safe order, collecting per-op failures
+    status: exported
+    body_hash: 541035bca2f59118
+    signature_hash: d6f602197f2009e3
+  - path: src/lib/wiki/consolidate-apply.ts
+    symbol: applyMerge
+    purpose: merge one wiki page into another — fold references, repoint inbound links and children, then delete the loser
+    status: exported
+    body_hash: bcd29d72286ad1f2
+    signature_hash: f7b657a2cfe8267b
+  - path: src/lib/wiki/consolidate-apply.ts
+    symbol: applyReparent
+    purpose: move a wiki page under a new parent, rejecting moves that would create a cycle in the forest
+    status: exported
+    body_hash: 7064e7acdaa01d9d
+    signature_hash: 132a70eca91b6805
+  - path: src/lib/wiki/discard.ts
+    symbol: inspectDiscard
+    purpose: check how disruptive deleting a wiki page would be — count inbound links that would dangle and children that would be promoted
+    status: exported
+    body_hash: 799a49a92f5e9956
+    signature_hash: 378b9eee931d0b4b
+  - path: src/lib/wiki/discard.ts
+    symbol: applyDiscard
+    purpose: delete a rejected wiki page, promoting its children up one level to their grandparent
+    status: exported
+    body_hash: 2b835d507530be17
+    signature_hash: 3a2236e44acd3c0d
+  - path: src/lib/wiki/commit.ts
+    symbol: commitStructuralChange
+    purpose: persist changed wiki pages, delete removed slugs, and rebuild the routing map with writes-before-deletes ordering
+    status: exported
+    body_hash: 892014986a536bfe
+    signature_hash: f7ec6f5d905e683c
+  - path: src/lib/wiki/consolidate.ts
+    symbol: pickParentByReferences
+    purpose: pick the best forest parent for a page by finding the existing page whose citations most contain it
+    status: exported
+    body_hash: ef5a506761251f78
+    signature_hash: d1da2e8b3b95636b
 id: 01KWBCRCMDE2QMZME7FGCYFB0D
 provenance: outline
 parent: 01KVVYBRAN5G7VRZAWZ8GA52H4
 ---
 
-Expansion grows leaf pages on demand; left unchecked the wiki sprawls into near-duplicates and orphans. **Consolidation** is the counterforce, and it is the *one* place in CodeWiki where AI proposes structural change — merges, re-parents, and new hub pages — rather than the user driving it. Because it is the only AI-proposes-structure flow, it is deliberately **gated**: nothing is written until the user approves, and every applied change lands on disk uncommitted so that **git is the undo**. This page traces the full loop: how accumulation surfaces a proposal (`consolidate.ts`), how approval applies it safely (`consolidate-apply.ts`), how rejection is handled (`discard.ts`), and why immutable page ids are what make a merge safe.
+Expansion grows leaf pages on demand; left unchecked the forest sprawls with near-duplicates and orphans. **Consolidation** is the counter-pressure. Three structural ops reshape the page forest without losing content: **merge** folds one page into another, **re-parent** files an orphan under a better parent, and **discard** throws away a page the reviewer rejected outright. Detection is cheap and pure; applying is transactional and ordered so a crash never dangles a link.
 
-## The shape of the flow
-
-There is no daemon — CodeWiki is an ephemeral npx server, so "consolidation" can't be a real cron job. Instead it is **accumulation-triggered and surfaced on open** (ADR-0015): a per-project marker records the page count at the last consolidation, and when the wiki has grown past a threshold the app offers a review the next time you open it.
+The engine splits cleanly across three files: <Citation path="src/lib/wiki/consolidate.ts" symbol="proposeConsolidation" /> *detects* candidates from the routing map, <Citation path="src/lib/wiki/consolidate-apply.ts" symbol="applyConsolidation" /> *applies* the ones the user approved, and <Citation path="src/lib/wiki/discard.ts" symbol="applyDiscard" /> handles the human-initiated delete. The thin HTTP + marker layer is <Citation path="src/app/api/consolidate/route.ts" symbol="POST" /> (ADR-0015).
 
 <Mermaid chart={`flowchart TD
-  A["Wiki grows via expansion<br/>(leaf pages added)"] --> B{"consolidationStatus:<br/>pages since baseline ≥ threshold?"}
-  B -- no --> Z["Not due — no prompt"]
-  B -- yes --> C["GET /api/consolidate<br/>proposeConsolidation + enrichProposal"]
-  C --> D["ConsolidateView:<br/>user checks a subset"]
-  D -- apply --> E["POST op:apply<br/>applyMerge / applyReparent"]
-  D -- dismiss --> F["POST op:mark-consolidated<br/>advance marker, write nothing"]
-  E --> G["markConsolidated<br/>(advance baseline)"]
-  G --> H["Changes on disk, uncommitted<br/>→ user commits = git is the undo"]
-`} />
+  A[Routing map] --> B{proposeConsolidation}
+  B -->|reference Jaccard| M[merge candidates]
+  B -->|subset score| R[re-parent candidates]
+  M --> P[enrichProposal → review UI]
+  R --> P
+  P -->|user approves| AP[applyConsolidation]
+  AP -->|merges first| AM[applyMerge]
+  AP -->|then| AR[applyReparent]
+  D[Reviewer rejects a page] --> ID[inspectDiscard: warn]
+  ID -->|proceed| AD[applyDiscard]
+  AM --> C[commitStructuralChange]
+  AR --> C
+  AD --> C
+  C --> A`} />
 
-## 1. Accumulation: deciding it's due
+## Detection is a proposal, not an action
 
-**`consolidationStatus`** is a pure function over the **routing map** and a baseline. It computes `sinceCount = currentCount − baseline` and marks the wiki **due** when that meets the threshold (default `5`).
+`proposeConsolidation` reads the routing map and emits a `ConsolidationProposal` — lists of `MergeCandidate` and `ReparentCandidate` — from two cheap signals over each page's **cited code files**:
 
-<CodeEmbed path="src/lib/wiki/consolidate.ts" symbol="consolidationStatus">{`export function consolidationStatus(
-  map: RoutingMap,
-  baseline: number | null,
-  threshold = 5,
-): ConsolidationStatus {
-  const currentCount = map.pages.length;
-  const sinceCount = Math.max(0, currentCount - (baseline ?? 0));
-  return { due: sinceCount >= threshold, currentCount, baseline, sinceCount, threshold };
-}`}</CodeEmbed>
+- **merge** — two pages with high reference **Jaccard** (default threshold `0.5`) cover the same code, so one should dissolve into the other.
+- **re-parent** — an orphan (a root page whose references are a **subset** of another page's) belongs *under* that page.
 
-The baseline lives in the project registry as `lastConsolidatedPageCount`, the same "since you were away" rhythm the catch-up digest uses with `lastReviewedSha`. With no baseline yet it is treated as `0`, so a freshly-generated wiki is always due — its first consolidation doubles as the id/parent migration from ADR-0013.
+Merges are resolved greedily, highest-score-first, so no page appears in two merges; pages consumed by a merge are excluded from re-parenting as both source and target, so the two op-sets never contradict. Re-parent uses a two-tier bar: matches at or above `reparentThreshold` (`0.6`) are pre-selected (`confident: true`); weaker matches above the `suggestThreshold` floor (`0.35`) still surface, ranked but unchecked, so a near-miss orphan isn't silently hidden.
 
-<Citation path="src/lib/wiki/consolidate.ts" symbol="consolidationStatus" /> · <CrossLink id="01KVVYDD0YWJA7JY7GRH11WMQJ" page="Catch-up & Project Registry" />
+The detector is pure and deterministic — it only *proposes*. Candidates feed <Citation path="src/lib/wiki/consolidate.ts" symbol="enrichProposal" />, which resolves ids to page refs (title/slug/url) for the review UI, and an agent judges + the user approves before anything is applied (the proposal-gate).
 
-## 2. Proposing: two cheap signals over the routing map
-
-**`proposeConsolidation`** detects candidates cheaply and deterministically from each page's cited code files — it *detects*, it never applies. Two signals, both over the reference sets:
-
-- **Merge** — two pages whose reference **Jaccard** overlap clears `mergeThreshold` (default `0.5`) cover the same code. Pairs are resolved greedily highest-score-first via a `consumed` set, so no page appears in two merges. The more comprehensive page (more references; ties → smaller id) is the survivor (`keep`); the other is `dissolve`.
-- **Re-parent** — an orphan (a non-overview page with `parent === null`) whose references are a **subset** of another page's, above `reparentThreshold` (default `0.6`), belongs *under* that page.
-
-Pages consumed by a merge are excluded from re-parenting on both sides, so the two operation sets can never contradict each other.
-
-<Note type="info" title="What about new hub pages?">
-ADR-0015's full operation set is **merge, re-parent, and form a new hub page** for a sibling cluster with no natural parent. The cheap heuristic detector here only emits `merges` and `reparents` (see the `ConsolidationProposal` type); hub formation is the part of the op set an **agent judging the proposal** contributes. Split (breaking an overgrown page apart) was deliberately excluded from v1 — largest blast radius, hardest to review.
+<Note type="info" title="When is consolidation due?">
+<Citation path="src/lib/wiki/consolidate.ts" symbol="consolidationStatus" /> tracks accumulation: it compares the current page count against the baseline recorded at the last consolidation, and reports <code>due: true</code> once enough pages have piled up (default threshold `5`). A freshly-generated wiki has no baseline, so its first consolidation doubles as the id/parent migration.
 </Note>
 
-The route's `GET` then runs **`enrichProposal`** to resolve each candidate's bare ids into page refs (title/slug/url) for the UI, dropping any candidate whose ids no longer resolve.
+## Applying merges and re-parents
 
-<Citation path="src/lib/wiki/consolidate.ts" symbol="proposeConsolidation" /> · <Citation path="src/lib/wiki/consolidate.ts" symbol="enrichProposal" /> · <Citation path="src/app/api/consolidate/route.ts" symbol="GET" />
+<Citation path="src/lib/wiki/consolidate-apply.ts" symbol="applyConsolidation" /> runs an approved proposal end to end. **Merges run first** — a merge consumes a page that a later re-parent might target, so doing them first keeps re-parent targets valid. A failing op is recorded in `failed` and the rest still run; one bad op must not abort the approved remainder.
 
-## 3. Approving: the proposal gate
+### The merge ordering invariant
 
-**`ConsolidateView`** is the review surface. It loads the enriched proposal, pre-checks every candidate, and lets the user toggle a subset on or off. Two terminal actions both `POST` to `/api/consolidate`:
-
-- **Apply selected** → `{ op: "apply", merges, reparents }` — applies only the checked operations.
-- **Dismiss** → `{ op: "mark-consolidated" }` — advances the baseline marker without writing anything, so the prompt doesn't reappear immediately.
-
-The view is explicit that **applies are not auto-committed**: "applied changes land on disk uncommitted — git is your undo."
-
-In the route's `POST` handler, **merges run before re-parents** — a merge consumes pages a later re-parent might reference, so doing them first keeps the order sane. Each operation is wrapped in its own `try/catch`; a failure is collected into a `failed[]` list rather than aborting the batch, and `markConsolidated` advances the baseline afterward regardless.
-
-<Citation path="src/components/wiki/consolidate-view.tsx" symbol="ConsolidateView" /> · <Citation path="src/app/api/consolidate/route.ts" symbol="POST" />
-
-## 4. Applying a merge: ordered so a crash can't dangle a link
-
-A merge dissolves a page whose code still exists — outside ADR-0003's rule that a page is removed only when all its references are broken. The proposal gate is what permits it, and **`applyMerge`** makes it safe through strict ordering. The principle: the delete is **last**, so a crash mid-merge always leaves inbound links pointing at a *still-alive source*, never at nothing.
-
-<Mermaid chart={`sequenceDiagram
-  participant M as applyMerge
-  participant FS as page files
-  participant Map as routing map
-  M->>M: 1. unionReferences(keep, dissolve)
-  M->>FS: 2. rewriteCrossLinkId(body, dissolve→keep)<br/>for every page; re-parent keep's children
-  Note over M,FS: VERIFY all inbound links now point at keep
-  M->>FS: 3. deletePage(dissolve) — only now
-  M->>Map: 4. writeRoutingMap (rebuild derived map)
-`} />
+<Citation path="src/lib/wiki/consolidate-apply.ts" symbol="applyMerge" /> folds `dissolve` into `keep` in a **crash-safe order** — every write lands before the delete:
 
 <StepList>
   <Step number={1} title="Union references">
-    <strong>`unionReferences`</strong> folds the dissolved page's `references` into the survivor, de-duplicating by JSON identity, so the merged page cites everything both pages did.
+    The dissolved page's citations are folded into the survivor with <code>unionReferences</code>, deduplicated so nothing is cited twice.
   </Step>
-  <Step number={2} title="Rewrite inbound id-links & re-parent children">
-    For every other page, <strong>`rewriteCrossLinkId`</strong> repoints any `<CrossLink id="…dissolve…" />` to the survivor's id, and any page whose `parent` was the dissolved page is re-parented to the survivor. The `keep` page is always rewritten too, since its references changed. Counts of `inboundRewritten` and `childrenReparented` are returned.
+  <Step number={2} title="Repoint inbound links">
+    Every cross-link pointing at the dissolved id is rewritten to the keep id via <Citation path="src/lib/wiki/crosslinks.ts" symbol="rewriteCrossLinkId" /> — including links on the keep page itself.
   </Step>
-  <Step number={3} title="Delete the dissolved page">
-    Only now — when nothing points at it — is <strong>`deletePage`</strong> called on the dissolved slug.
+  <Step number={3} title="Re-parent children">
+    Any page whose <code>parent</code> was the dissolved page is moved under the survivor, so no child is orphaned.
   </Step>
-  <Step number={4} title="Rebuild the routing map">
-    <strong>`writeRoutingMap`</strong> regenerates the derived `.codewiki/index.json` from the new page state.
+  <Step number={4} title="Commit, delete last">
+    <Citation path="src/lib/wiki/commit.ts" symbol="commitStructuralChange" /> writes the survivors, *then* deletes the dissolved slug, *then* rebuilds the routing map.
   </Step>
 </StepList>
 
-<Note type="warning" title="Rewrite-then-delete, not tombstone-then-redirect">
-ADR-0015 chose **rewrite-then-delete** over a tombstone/redirect table. The cost: a saved or external URL to a merged page will 404. This is accepted because the content lives in git history and a slug is *location, not identity* (ADR-0013). The ordering itself is the safety property — it is the one piece of v1 generation that is genuinely transactional.
+The <CrossLink id="01KX0BCKHTK190XXT58G5H045G" page="Dissolve" /> glossary covers the keep-vs-dissolve choice in depth. If the process dies before the delete, the dissolved page still exists and links resolve to it — **nothing points at nothing**.
+
+### Re-parent rejects cycles
+
+<Citation path="src/lib/wiki/consolidate-apply.ts" symbol="applyReparent" /> moves a page under a new parent, then commits just that one page. It refuses moves that would break the forest: a page can't be re-parented under itself, or under any of its own descendants. The guard is <Citation path="src/lib/wiki/consolidate-apply.ts" symbol="isAncestor" />, which walks the parent chain looking for a cycle.
+
+<Note type="tip" title="Auto-filing new pages">
+The same subset signal is reused at generation time. <Citation path="src/lib/wiki/consolidate.ts" symbol="pickParentByReferences" /> picks the best forest parent for a freshly generated ad-hoc page — the existing page whose references most contain the new page's — instead of dropping it at the root.
 </Note>
 
-<Citation path="src/lib/wiki/consolidate-apply.ts" symbol="applyMerge" /> · <Citation path="src/lib/wiki/crosslinks.ts" symbol="rewriteCrossLinkId" /> · <Citation path="src/lib/wiki/consolidate-apply.ts" symbol="unionReferences" />
+## Discard — the human's reject path
 
-### Re-parent is the lighter sibling
+Discard is different in kind. It deletes a freshly-grown page the reviewer **rejected**, so it needs no consolidation proposal (the proposal-gate is for AI-*proposed* structural change). But it is still destructive, so it is **warn-and-promote** (ADR-0021):
 
-**`applyReparent`** just flips one frontmatter field — the target's `parent` id — then rebuilds the map. No content moves and no slug changes (the forest is *derived* from `parent` pointers, ADR-0013). Its one guard is **`isAncestor`**: re-parenting a page under its own descendant would create a cycle, so the move is rejected.
+- **Warn** — <Citation path="src/lib/wiki/discard.ts" symbol="inspectDiscard" /> looks before leaping, surfacing the titles of inbound id-links that would dangle and the count of children that would move. Unlike a merge, discard has no survivor to repoint links to, so the route lets the user proceed (links go dangling — recoverable via git) or cancel and merge instead. Links are never silently broken.
+- **Promote** — <Citation path="src/lib/wiki/discard.ts" symbol="applyDiscard" /> re-parents the discarded page's children up one level to its parent (their grandparent, or a root if the discarded page was a root), then deletes it through the same `commitStructuralChange` tail.
 
-<Citation path="src/lib/wiki/consolidate-apply.ts" symbol="applyReparent" /> · <Citation path="src/lib/wiki/consolidate-apply.ts" symbol="isAncestor" />
+git is the undo for the delete itself, consistent with the consolidation merge — applies are **not** auto-committed.
 
-## 5. Discarding: rejection without a merge target
+## The shared structural tail
 
-Discard is the other side of structural editing, and it lives on a different code path (`discard.ts`, ADR-0021). It deletes a freshly-grown page the user **rejected** from the review queue. Because it is *human-initiated*, it needs **no proposal gate** — ADR-0015's gate exists to govern AI-*proposed* change. But it is still destructive, so it is "warn-and-promote".
+All three ops end the same way. <Citation path="src/lib/wiki/commit.ts" symbol="commitStructuralChange" /> is the single home for the write-loop + map-rebuild idiom, with one load-bearing rule: **all writes land before any delete**, so a crash mid-commit never leaves an inbound link pointing at a page already gone. The map rebuild is awaited (not best-effort) so a write failure surfaces instead of silently returning success with a stale map.
 
-<Tabs>
-  <Tab id="inspect" label="inspectDiscard (look before leaping)">
-**`inspectDiscard`** reports how disruptive the delete is: the titles of pages that cross-link the target by id (they will dangle) and how many sub-pages would be promoted. The catch-up route uses this to **warn**: if there are inbound links and the caller hasn't passed `force: true`, it returns `needsConfirm` instead of deleting, letting the user proceed or cancel and merge instead.
-
-<Citation path="src/lib/wiki/discard.ts" symbol="inspectDiscard" />
-  </Tab>
-  <Tab id="apply" label="applyDiscard (promote, then delete)">
-**`applyDiscard`** promotes the discarded page's children up one level — each sub-page is re-parented to the discarded page's parent (its grandparent, or a root if it had none) so nothing is orphaned — then deletes the page and rebuilds the map. Crucially it **does not rewrite inbound links**: a discard has no survivor to repoint them to. It counts `inboundDangling` and returns it so the caller can report it, but the links go dangling — recoverable via git.
-
-<Citation path="src/lib/wiki/discard.ts" symbol="applyDiscard" />
-  </Tab>
-</Tabs>
-
-<Note type="info" title="Merge vs. discard, in one line">
-A **merge** has a target, so it *rewrites* inbound id-links to the survivor before deleting. A **discard** has no target, so it *warns* about inbound id-links and lets them dangle. Both promote/re-parent children, and for both, git is the undo.
-</Note>
-
-<CrossLink id="01KVVYDD0YWJA7JY7GRH11WMQJ" page="Review queue" />
-
-## 6. Manual move & merge from the reader
-
-The auto-detector only surfaces candidates that clear its overlap thresholds. A page orphaned by a regen, or one the user simply wants filed differently, won't score high enough. So the reader sidebar adds two manual controls under a **Structure** heading — **"Move under…"** and **"Merge into…"** — that open the **`OrganizeModal`**.
-
-The modal lets the user pick *any* target by hand and applies it through the **same `/api/consolidate` apply path** (`applyReparent` / `applyMerge`), so ordering, link-rewrites, and the map rebuild are all reused — manual edits are not a second, weaker implementation.
-
-- **Move** sends `{ reparents: [{ page, newParent }] }`; the page survives and the sidebar re-nests. The picker excludes the page's own descendants client-side so a cycle can't even be offered.
-- **Merge** sends `{ merges: [{ keep: target, dissolve: thisPage }] }`; the page is deleted and the reader navigates to the survivor. The modal warns up front: "This page will be deleted… Git is the undo."
-
-<Note type="warning" title="No id, no re-file">
-If a page has no stable `id` yet (a pre-migration page), the modal refuses both operations — re-filing keys off the id. The user is told to regenerate it first to stamp an id.
-</Note>
-
-<Citation path="src/components/wiki/organize-modal.tsx" symbol="OrganizeModal" /> · <Citation path="src/components/wiki/reader-shell.tsx" symbol="ReaderShell" />
-
-## Why immutable ids make a merge safe
-
-This is the load-bearing idea (ADR-0013). A page has three names:
-
-| Field | Role | Changes? |
-| --- | --- | --- |
-| `id` | **identity** | assigned once, never changes |
-| `slug` | location (filename + URL) | stable across regens & re-parents |
-| `title` | display label | may change on any regen |
-
-Cross-links are authored as `<CrossLink page="Title" />` but **bound** to the target's `id` at generation time by **`bindCrossLinkIds`**, becoming `<CrossLink id="01J…" page="Title" />`. From then on, resolution and merge-rewrites key off the `id`; the title is just the visible label.
-
-That binding is exactly what lets a merge dissolve a page *without breaking the link graph*. A merge changes a page's existence and a regen can change its title — but inbound links target the `id`, so **`rewriteCrossLinkId`** can find every one of them and repoint it to the survivor in a single deterministic pass before the delete. If links were bound to titles or slugs, there would be no stable handle to rewrite against, and the rewrite-then-delete ordering — the whole safety property — would be impossible.
-
-<Note type="tip" title="The chain that makes it safe">
-Immutable id ⇒ a stable handle to rewrite ⇒ rewrite-then-delete is possible ⇒ a crash mid-merge leaves links on a live source ⇒ the only AI-proposes-structure flow can ship behind a proposal gate, with git as the backstop undo.
-</Note>
-
-<Citation path="src/lib/wiki/crosslinks.ts" symbol="bindCrossLinkIds" /> · <Citation path="src/lib/wiki/crosslinks.ts" symbol="extractCrossLinkIds" />
-
-## Related pages
-
-- <CrossLink id="01KVVYBRAN5G7VRZAWZ8GA52H4" page="Page Generation, Growth & Indexing" /> — expansion, the force consolidation counters.
-- <CrossLink id="01KVVYDD0YWJA7JY7GRH11WMQJ" page="Review queue" /> — where discard is invoked.
-- <CrossLink id="01KVVYDD0YWJA7JY7GRH11WMQJ" page="Catch-up & Project Registry" /> — the baseline marker and "since you were away" rhythm.
+For how the repointed links and re-parented children relate as two distinct structures, see <CrossLink id="01KWBD0M78DAZ7PTKXF46MTHV4" page="Link graph vs. navigation forest" />. For where consolidation sits in the broader lifecycle, see <CrossLink id="01KVVYBRAN5G7VRZAWZ8GA52H4" page="Page Generation, Growth & Indexing" />.

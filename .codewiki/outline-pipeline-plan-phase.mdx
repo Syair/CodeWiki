@@ -1,11 +1,11 @@
 ---
 title: Outline pipeline & plan phase
 type: flow
-generated_at_sha: 7b4f6fd
-generated_at: 2026-06-30T04:24:34.273Z
+generated_at_sha: 79ee748
+generated_at: 2026-07-08T06:36:27.837Z
 generated_by:
   agent_id: claude
-  version: 2.1.196 (Claude Code)
+  version: 2.1.204 (Claude Code)
 references:
   - kind: symbol
     path: src/lib/wiki/outline-ops.ts
@@ -41,14 +41,8 @@ references:
   - kind: symbol
     path: src/lib/wiki/outline-run.ts
     symbol: writeSurveyFile
-    body_hash: e1b420df153ee1b8
+    body_hash: beb0f216f0b06bf1
     signature_hash: f488134c9f9ef4e2
-  - kind: lines
-    path: src/lib/wiki/outline-run.ts
-    lines:
-      - 36
-      - 38
-    body_hash: 61fb1ba6711f87d5
   - kind: symbol
     path: src/lib/wiki/outline-phase.ts
     symbol: OutlinePhase
@@ -98,7 +92,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/outline-schema.ts
     symbol: extractOutlineJson
-    body_hash: dc36f9836e606558
+    body_hash: 312d42b88d90bc5d
     signature_hash: c61ff97e002170ee
   - kind: symbol
     path: src/lib/wiki/title-rule.ts
@@ -108,18 +102,18 @@ references:
   - kind: symbol
     path: src/app/api/outline/respond.ts
     symbol: opResponse
-    body_hash: 4ae3ba3403067b8f
+    body_hash: 792394c471fcf68e
     signature_hash: c461ec0d4aee859f
   - kind: lines
     path: src/app/api/outline/respond.ts
     lines:
-      - 4
-      - 9
+      - 5
+      - 10
     body_hash: 28bbec58c59fdf9f
   - kind: symbol
     path: src/app/api/outline/start/route.ts
     symbol: POST
-    body_hash: 8de55a46c4f97540
+    body_hash: a9687e36561128b7
     signature_hash: 33b4e7726a580bb2
   - kind: symbol
     path: src/app/api/outline/state/route.ts
@@ -127,25 +121,20 @@ references:
     body_hash: b7e28f3d4927f912
     signature_hash: a422f8e3cc2cd88c
   - kind: symbol
-    path: src/app/api/outline/approve/route.ts
-    symbol: POST
-    body_hash: b5bee884d2cf684c
-    signature_hash: 33b4e7726a580bb2
-  - kind: symbol
     path: src/components/wiki/plan/PlanShell.tsx
     symbol: PlanShell
-    body_hash: 26cb68ad048792c8
+    body_hash: 5a1b77d6caf63987
     signature_hash: 0d22007362a149a3
   - kind: symbol
     path: src/lib/wiki/outline-batch.ts
     symbol: runBatch
-    body_hash: 0f9ccd3ee30ac4dc
+    body_hash: b04ac38ad1535000
     signature_hash: d51718a48b07b95e
   - kind: lines
     path: src/lib/wiki/outline-batch.ts
     lines:
-      - 25
-      - 25
+      - 29
+      - 29
     body_hash: ea91b7e3c6b7b9e5
   - kind: symbol
     path: src/lib/wiki/outline-prompts.ts
@@ -308,7 +297,8 @@ the pass transitions to `review`.
 On a *fresh* wiki with `CODEWIKI_AREA_BOOTSTRAP=1`, the pipeline skips the flat
 outline agent entirely and derives the draft from the code-graph partition
 (ADR-0022 Round 1), then jumps straight to `review`. The flat-agent path above is
-still the default until COD-41 validates the bootstrap end to end.
+still the default until COD-41 validates the bootstrap end to end. See
+<CrossLink id="01KVVYDKKCYH7BVQH2V7XA6S04" page="Code-graph area bootstrap" />.
 </Note>
 
 ## Step 4 — the user confirms in `/wiki/plan`
@@ -330,6 +320,8 @@ the selected page ids:
   body: JSON.stringify({ agentId: agent.id, pageIds }),
 });`}</CodeEmbed>
 
+The review-surface UI itself is covered by <CrossLink id="01KVVYE87WH82JZ5H6F9FZ3025" page="Plan and review screens" />.
+
 ## Step 5 — `approveOutline` seeds the batch generator
 
 <Citation path="src/lib/wiki/outline-ops.ts" symbol="approveOutline" /> is only
@@ -342,7 +334,8 @@ selection is rejected as `bad-request`.
 
 From there each page is generated in its own agent run; the batch self-transitions
 to `summary` when the queue drains, and the UI's `SummaryView` offers per-page
-retry for any failures.
+retry for any failures. What each page runs through is covered by
+<CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" />.
 
 ## The state machine
 
@@ -426,8 +419,8 @@ The crucial discipline: **HTTP status codes never appear in the ops**. Each op
 returns a *semantic* `OpErrorCode`, and the route's
 <Citation path="src/app/api/outline/respond.ts" symbol="opResponse" /> is the one
 place that maps it to a status — success becomes the JSON snapshot the
-`PlanShell` re-reads, failure becomes a plain-text message the client surfaces
-via `res.text()`.
+`PlanShell` re-reads, failure becomes the shared `{ error }` body the client
+decodes the same way for every endpoint.
 
 | `OpErrorCode` | HTTP | Typical cause |
 | --- | --- | --- |
@@ -443,5 +436,6 @@ teardown.
 
 ## Related pages
 
-- <CrossLink page="Page generation" /> — what each approved page runs through during `batching`.
-- <CrossLink page="Code graph & area bootstrap" /> — the ADR-0022 alternative to the flat outline agent.
+- <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" /> — what each approved page runs through during `batching`.
+- <CrossLink id="01KVVYE87WH82JZ5H6F9FZ3025" page="Plan and review screens" /> — the `/wiki/plan` review surface the phases drive.
+- <CrossLink id="01KVVYDKKCYH7BVQH2V7XA6S04" page="Code-graph area bootstrap" /> — the ADR-0022 alternative to the flat outline agent.

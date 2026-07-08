@@ -1,17 +1,22 @@
 ---
-title: Area Clustering — Louvain + Guardrails
+title: Area clustering
 type: flow
-generated_at_sha: 7b4f6fd
-generated_at: 2026-06-30T04:30:27.055Z
+generated_at_sha: 79ee748
+generated_at: 2026-07-08T06:30:51.136Z
 generated_by:
   agent_id: claude
-  version: 2.1.196 (Claude Code)
+  version: 2.1.204 (Claude Code)
 references:
   - kind: symbol
     path: src/lib/wiki/code-graph/cluster.ts
     symbol: partitionFiles
     body_hash: 371b318a5e27c27f
     signature_hash: 28634c9f40de21ce
+  - kind: symbol
+    path: src/lib/wiki/code-graph/cluster.ts
+    symbol: PartitionOptions
+    body_hash: 1cc6b0a6a85fef9c
+    signature_hash: 71a75c58ae10cf7a
   - kind: symbol
     path: src/lib/wiki/code-graph/cluster.ts
     symbol: mulberry32
@@ -54,11 +59,6 @@ references:
     signature_hash: b335a1d4aaf311a5
   - kind: symbol
     path: src/lib/wiki/code-graph/cluster.ts
-    symbol: PartitionOptions
-    body_hash: 1cc6b0a6a85fef9c
-    signature_hash: 71a75c58ae10cf7a
-  - kind: symbol
-    path: src/lib/wiki/code-graph/cluster.ts
     symbol: Area
     body_hash: 0c5319eb1cd7635d
     signature_hash: a212239ab51a4c89
@@ -82,12 +82,6 @@ references:
     symbol: ClusterArtifact
     body_hash: 9290e059e03a33f0
     signature_hash: 5d91f5f86b087826
-  - kind: lines
-    path: src/lib/wiki/code-graph/build.ts
-    lines:
-      - 36
-      - 36
-    body_hash: e0e97b49c18a5688
   - kind: symbol
     path: src/lib/wiki/code-graph/area-outline.ts
     symbol: bootstrapCodeGraph
@@ -103,7 +97,7 @@ provenance: outline
 parent: 01KVVYDKKCYH7BVQH2V7XA6S04
 ---
 
-The **Area partition** is where a repo's files get carved into the handful of top-level "Areas" that become wiki forest roots. `partitionFiles` takes the full file set plus the weighted import edges, runs **Louvain** community detection over an undirected graph, and then pushes the raw communities through three guardrails — **split → merge-tiny → cap** — before anyone names them. The whole pass is seeded, so the same commit always yields the same Areas. Crucially, this partition is *authoritative*: the naming agent downstream only titles communities, it never re-draws their boundaries.
+The **Area partition** is where a repo's files get carved into the handful of top-level "Areas" that become wiki forest roots. **`partitionFiles`** takes the full file set plus the weighted import edges, runs **Louvain** community detection over an undirected graph, then pushes the raw communities through three guardrails — **split → merge-tiny → cap** — before anyone names them. The whole pass is seeded, so the same commit always yields the same Areas. Crucially, the partition is *authoritative*: the naming agent downstream only titles communities, it never re-draws their boundaries (ADR-0022).
 
 <Citation path="src/lib/wiki/code-graph/cluster.ts" symbol="partitionFiles" />
 
@@ -118,13 +112,13 @@ The **Area partition** is where a repo's files get carved into the handful of to
   G2 --> G3["Guardrail 3: capCount\n(> maxAreas → fold smallest)"]
   G3 --> S["sort largest-first,\nstable ids → Area[]"]`} />
 
-The ordering is deliberate and documented in the module header: **split runs first** so the two merge guardrails still get the final say on Area count. If split ran last it could blow past `maxAreas`; running it first means `capCount` always bounds the result. Defaults live on `PartitionOptions` — `minClusterSize: 3`, `maxAreas: 12`, `resolution: 1`, `oversizeFraction: 0.25`, `seed: 0x5eed`.
+The ordering is deliberate and documented in the module header: **split runs first** so the two merge guardrails still get the final say on Area count. If split ran last it could blow past `maxAreas`; running it first means `capCount` always bounds the result. Defaults live on **`PartitionOptions`** — `minClusterSize: 3`, `maxAreas: 12`, `resolution: 1`, `oversizeFraction: 0.25`, `minSplitSize: 10`, `minCohesion: 0.15`, `minCohesionSize: 5`, `seed: 0x5eed`.
 
 <Citation path="src/lib/wiki/code-graph/cluster.ts" symbol="PartitionOptions" />
 
 ## Step 1 — building the weighted graph
 
-`partitionFiles` adds every node, then walks the edge list. Self-loops and edges touching unknown nodes are skipped; **parallel edges between the same pair are summed** into a single weight via `updateEdgeAttribute`. The result is one undirected, weighted `Graph` (graphology) where weight encodes how heavily two files import each other.
+`partitionFiles` adds every node, then walks the edge list. Self-loops and edges touching unknown nodes are skipped; **parallel edges between the same pair are summed** into one weight via `updateEdgeAttribute`. The result is a single undirected, weighted graphology `Graph` where weight encodes how heavily two files import each other.
 
 Each `ImportEdge` is a directed `{ from, to, weight }`, but the graph is built `type: "undirected"` — direction is discarded for community detection; only coupling strength matters.
 
@@ -134,7 +128,7 @@ The graph never sees test, config, generated, or vendored files — those are st
 
 ## Step 2 — seeded Louvain
 
-Community detection is `graphology-communities-louvain`, but with one twist: Louvain is randomized, so it's handed a deterministic RNG.
+Community detection is `graphology-communities-louvain`, but with one twist: Louvain is randomized, so it is handed a deterministic RNG.
 
 <CodeEmbed path="src/lib/wiki/code-graph/cluster.ts" symbol="mulberry32">{`function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -149,12 +143,14 @@ Community detection is `graphology-communities-louvain`, but with one twist: Lou
 
 `mulberry32(seed)` is passed as Louvain's `rng`, with `getEdgeWeight: "weight"` so weights drive modularity. The raw output — a `file → communityId` map — is inverted into a `CommMap` (`Map<communityId, files[]>`). If the graph has no edges at all, every file becomes its own singleton community as a degenerate fallback.
 
-## Step 3 — Guardrail 1: split (COD-49 / COD-53)
+## Step 3 — Guardrail 1: split
 
-This is the subtle guardrail. Louvain can hand back one community that swallows most of the repo, or a "community" so loosely connected it isn't really one thing. `splitCommunities` recursively re-partitions any community that trips **either** test:
+This is the subtle guardrail. Louvain can hand back one community that swallows most of the repo, or a "community" so loosely connected it isn't really one thing. **`splitCommunities`** recursively re-partitions any community that trips **either** test:
 
 - **Oversized** — more than `oversizeFraction * totalFiles` files **and** at least `minSplitSize` (10) files. A community dominating >25% of the graph is too coarse to be a single Area.
 - **Low cohesion** — at least `minCohesionSize` (5) files **and** internal-edge `cohesion` below `minCohesion` (0.15). A medium-sized but stringy, tree-like sprawl is a better split candidate than a large but tightly-knit one.
+
+The idea is borrowed from graphify's `cluster.py` / `analyze.py` (MIT — Copyright © 2026 Safi Shamsi), but done natively with the seeded `louvain()` rather than porting code (ADR-0024).
 
 <Citation path="src/lib/wiki/code-graph/cluster.ts" symbol="splitCommunities" />
 
@@ -175,7 +171,7 @@ This is the subtle guardrail. Louvain can hand back one community that swallows 
 
 ### The per-community seed (FNV fold)
 
-Each recursive re-partition needs its own RNG — but still deterministic. `deriveSplitSeed` folds the base seed together with the community's **sorted** member list using an FNV-style hash:
+Each recursive re-partition needs its own RNG — but still deterministic. **`deriveSplitSeed`** folds the base seed together with the community's **sorted** member list using an FNV-style hash:
 
 <CodeEmbed path="src/lib/wiki/code-graph/cluster.ts" symbol="deriveSplitSeed">{`function deriveSplitSeed(base: number, members: readonly string[]): number {
   let h = (base ^ 0x9e3779b9) >>> 0;
@@ -211,7 +207,7 @@ If the re-partition yields a single group (`groups.size <= 1` — e.g. no intern
 
 ## Step 4 — Guardrails 2 & 3: merge-tiny, then cap
 
-After split produces a clean set of communities, two merge passes bound the final Area count. Both lean on the same helper, `connectingWeights`, which sums edge weight from a community to each *other* community so a merge target can be picked.
+After split produces a clean set of communities, two merge passes bound the final Area count. Both lean on the same helper, **`connectingWeights`**, which sums edge weight from a community to each *other* community so a merge target can be picked.
 
 <Tabs>
 <Tab id="merge-tiny" label="mergeTiny">
@@ -228,6 +224,8 @@ While more than `maxAreas` (default 12) communities exist, the **single smallest
 
 Finally `partitionFiles` sorts each community's files, then sorts communities **largest-first** (ties broken by first filename) and assigns stable `Area` ids 0, 1, 2…. Same input → same ids, every run.
 
+<Citation path="src/lib/wiki/code-graph/cluster.ts" symbol="Area" />
+
 ## Why "authoritative" matters
 
 The partition is the source of truth for Area membership, and nothing downstream is allowed to re-draw it.
@@ -238,20 +236,16 @@ The partition is the source of truth for Area membership, and nothing downstream
   N --> O["overview ProposedPages\n(cite Area files)"]
   O -. "Round-2 recovers files\nfrom page citations" .-> R["areaFilesFromReferences"]`} />
 
-In `bootstrapCodeGraph`, the in-memory `Area[]` is fed straight to the naming agent, whose only job is to title each community. The agent may *propose merges*, but it cannot repartition — the file-to-Area mapping is fixed by the algorithm above.
+In **`bootstrapCodeGraph`**, the in-memory `Area[]` is fed straight to the naming agent, whose only job is to title each community. The agent may *propose merges* as a reviewable suggestion, but it cannot repartition — the file-to-Area mapping is fixed by the algorithm above. See <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" /> for the naming stage that consumes this partition.
 
 <Citation path="src/lib/wiki/code-graph/area-outline.ts" symbol="bootstrapCodeGraph" />
 
 ### `.clusters.json` is for audit, not for Round-2
 
-`writeClustersArtifact` persists the partition as `.codewiki/.clusters.json` — a versioned `ClusterArtifact` carrying `generatedAt`, `fileCount`, and the `areas`. This exists so a human (or a future re-clustering pass) can inspect exactly which files landed in which Area.
+**`writeClustersArtifact`** persists the partition as `.codewiki/.clusters.json` — a versioned `ClusterArtifact` carrying `generatedAt`, `fileCount`, and the `areas`. This exists so a human (or a future re-clustering pass) can inspect exactly which files landed in which Area. Upstream, **`computeAreas`** builds the import edges once and mines the same graph for god-nodes and import cycles alongside the partition.
 
 <Citation path="src/lib/wiki/code-graph/build.ts" symbol="writeClustersArtifact" />
 
-Notably, **Round-2 does not read this artifact**. When the user deepens an Area, `area-detail.ts` recovers that Area's file set from the overview page's own citations via `areaFilesFromReferences` — every `references` entry with a `path` is collected and de-duplicated. The artifact and the live page can't silently diverge, because scoping flows from the page that's actually on disk.
+Notably, **Round-2 does not read this artifact**. When the user deepens an Area, `area-detail.ts` recovers that Area's file set from the overview page's own citations via **`areaFilesFromReferences`** — every `references` entry with a `path` is collected and de-duplicated. The artifact and the live page can't silently diverge, because scoping flows from the page that's actually on disk. See <CrossLink id="01KWBCJY7Q9FNVKXNCRTCA900X" page="Round-2 Area deepening (/api/area/detail)" /> for the stage on the far side of the partition.
 
 <Citation path="src/lib/wiki/code-graph/area-detail.ts" symbol="areaFilesFromReferences" />
-
-<Note type="tip" title="Where this sits in the bootstrap">
-Upstream, `computeAreas` builds the import edges and also mines god-nodes and import cycles from the same graph. See <CrossLink page="Outline pipeline — plan phase" /> and <CrossLink page="Round-2 area deepening (API: area/detail)" /> for the stages on either side of the partition.
-</Note>

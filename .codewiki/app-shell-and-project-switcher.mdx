@@ -1,42 +1,37 @@
 ---
 title: App shell and project switcher
 type: overview
-generated_at_sha: 15914c9
-generated_at: 2026-06-24T16:35:30.598Z
+generated_at_sha: 79ee748
+generated_at: 2026-07-08T07:10:58.833Z
 generated_by:
   agent_id: claude
-  version: 2.1.190 (Claude Code)
+  version: 2.1.204 (Claude Code)
 references:
   - kind: symbol
     path: src/app/(app)/layout.tsx
     symbol: AppLayout
-    body_hash: 372ff3ccfacedc31
+    body_hash: 5eb030d0e560eedc
     signature_hash: dd4fa24aaf17378d
-  - kind: symbol
-    path: src/app/(app)/wiki/layout.tsx
-    symbol: WikiLayout
-    body_hash: a0280a946e3fae9e
-    signature_hash: 42f9fc4fa89aa740
   - kind: symbol
     path: src/app/layout.tsx
     symbol: RootLayout
     body_hash: ff41403bfca81967
     signature_hash: 6374e639d86e8b16
   - kind: symbol
-    path: src/app/page.tsx
-    symbol: Home
-    body_hash: ef4dbc830f592a4a
-    signature_hash: 8637d2f6227e2b56
-  - kind: symbol
     path: src/components/project-switcher.tsx
     symbol: ProjectSwitcher
-    body_hash: 4c19b4eb91b59f95
+    body_hash: 6bb53f0440599c69
     signature_hash: 69659ac5f3bd6d0e
   - kind: symbol
     path: src/components/wiki/header-actions.tsx
     symbol: HeaderActions
     body_hash: a743c19145ad101b
     signature_hash: 2c769f084e36bd7c
+  - kind: symbol
+    path: src/components/theme-toggle.tsx
+    symbol: ThemeToggle
+    body_hash: 5b9f81c2c84e452c
+    signature_hash: 39d340756a7e66db
   - kind: symbol
     path: src/lib/projects/registry.ts
     symbol: loadRegistry
@@ -48,46 +43,87 @@ references:
     body_hash: 91959706ddaf96e6
     signature_hash: 4dc91f8b5d45afae
   - kind: symbol
-    path: src/lib/projects/registry.ts
-    symbol: addProject
-    body_hash: eec13f8333da4294
-    signature_hash: e092e1716fcbaf34
-  - kind: symbol
-    path: src/lib/projects/registry.ts
-    symbol: removeProject
-    body_hash: 172ceff2871e0977
-    signature_hash: 05adefd42e3e5cd8
-  - kind: symbol
-    path: src/lib/projects/registry.ts
-    symbol: Registry
-    body_hash: 9311a66c208f91d8
-    signature_hash: 7aacb39fbbd9e4e7
-  - kind: symbol
-    path: src/lib/wiki/target.ts
-    symbol: getTargetCwd
-    body_hash: 9c77e117030c2e8e
-    signature_hash: ad04c0050fb441b0
-  - kind: symbol
     path: src/app/api/projects/route.ts
-    symbol: POST
-    body_hash: 272cad66169113b4
-    signature_hash: 33b4e7726a580bb2
+    symbol: GET
+    body_hash: 9964386a7bf56e94
+    signature_hash: d374f5b7656e2eac
   - kind: symbol
     path: src/app/api/projects/current/route.ts
     symbol: POST
-    body_hash: 0a72caad5f3b1450
+    body_hash: 8b60ec165032e92a
     signature_hash: 33b4e7726a580bb2
-  - kind: file
-    path: docs/adr/0009-multi-project-switcher.md
+  - kind: symbol
+    path: src/app/page.tsx
+    symbol: Home
+    body_hash: c2f1f77c9d5c1416
+    signature_hash: 8637d2f6227e2b56
 id: 01KVX7VWB4F86C0BWZD2EKVRKK
 provenance: agent-expand
 parent: 01KVVYDD0YWJA7JY7GRH11WMQJ
 ---
 
-The **app shell** is the persistent chrome around every wiki view — a top header with the CodeWiki mark, global search, "New page", a theme toggle, and the **project switcher** — while a single running process can document *several* codebases. The switcher picks which one; everything below it re-resolves to that target.
+The **app shell** is the fixed top-bar chrome that wraps every wiki view — logo, global search, "New page", theme toggle, and the **project switcher** — while a nested layout slots the sidebar and page content underneath. It is the one place in the UI that spans *all* target codebases: a single running CodeWiki process can point at many repos, and the switcher in the header is how the reader moves between them.
 
-## The two-layer layout
+## Two layered layouts
 
-CodeWiki nests three layouts. The outermost **`RootLayout`** sets fonts and runs a no-flash theme boot script before paint. Inside it, the `(app)` route group's **`AppLayout`** renders the top header, and the nested **`WikiLayout`** adds the page-tree sidebar and command palette.
+Next.js route groups stack two layouts before any page renders. The root `RootLayout` sets fonts and runs a no-flash theme boot script; the `(app)` group's **`AppLayout`** draws the header and the `<main>` region.
 
-<Citation path="src/app/(app)/layout.tsx" symbol="AppLayout" />
+<Citation path="src/app/(app)/layout.tsx" symbol="AppLayout" /> is an async server component: it calls `loadRegistry()` up front so the switcher renders with the current project name already filled in, no client round-trip on first paint. Inside `<main>`, the wiki layer adds the sidebar and command palette — that structure is owned by <CrossLink id="01KWBCXMTRJDH6ABYC40FGKEHD" page="The routing map: index.json & wiki-index" />, so this page stops at the shell.
+
+<Mermaid chart={`graph TD
+  Root["RootLayout<br/>fonts + theme boot"] --> App["AppLayout (app)<br/>header + main"]
+  App --> Header["header: logo · HeaderActions · ThemeToggle · ProjectSwitcher"]
+  App --> Main["main → WikiLayout<br/>sidebar + page + palette"]`} />
+
+## What lives in the header
+
+The header is a thin `flex` row assembled from three client components, each self-contained:
+
+- **`HeaderActions`** — the two global wiki actions promoted out of the sidebar. Search dispatches the `OPEN_SEARCH_EVENT` the command palette listens for; "New page" owns the generate modal locally. <Citation path="src/components/wiki/header-actions.tsx" symbol="HeaderActions" />
+- **`ThemeToggle`** — Light / Dark / System switcher. It writes the choice to `localStorage` under the same `theme` key the root-layout boot script reads, so the page never flashes the wrong theme on reload. <Citation path="src/components/theme-toggle.tsx" symbol="ThemeToggle" />
+- **`ProjectSwitcher`** — the cross-project dropdown, covered below.
+
+<Note type="info" title="Why the header is a server component but its children aren't">
+`AppLayout` runs on the server only to fetch the registry once (<Citation path="src/lib/projects/registry.ts" symbol="loadRegistry" />). Everything interactive — dropdowns, modals, theme state — is a `"use client"` island mounted inside it. The registry passed down is the *bare* one; the switcher enriches it on first open.
+</Note>
+
+## The project switcher
+
+<Citation path="src/components/project-switcher.tsx" symbol="ProjectSwitcher" /> is a dropdown seeded from the server-rendered registry (`initial` prop) and re-hydrated from `GET /api/projects` whenever it opens. That refresh matters because the API response is *enriched* — each project gains `effectiveWikiDir` and `wikiHasContent`, and the latter is what enables or greys out the **Migrate now** button.
+
+From the panel the reader can:
+
+- **Switch** — `POST /api/projects/current` sets the new current path, then the UI navigates to `/` rather than staying put.
+- **Add** — a path (and optional wiki output override) creates a project and immediately switches to it.
+- **Remove** — drops a project from the registry; removing the *current* one silently falls back to another.
+- **Repoint output** — the per-row folder editor drives the two output-location operations (`edit` vs `migrate`) owned by <CrossLink id="01KVX83HFS3J9AFBHYNANP0YET" page="Standalone output & file tracing config" />.
+
+<Note type="warning" title="Switching always lands on /, never the current URL">
+The old project's slug almost never exists in the new project's wiki, so keeping the same URL would 404. `switchTo` and `remove` both `router.push("/")` after the swap; <Citation path="src/app/page.tsx" symbol="Home" /> then redirects to the new project's Overview (or first page, or the Plan flow for an empty wiki).
+</Note>
+
+<Mermaid chart={`sequenceDiagram
+  participant U as User
+  participant SW as ProjectSwitcher
+  participant API as /api/projects/current
+  participant R as Registry (~/.codewiki)
+  participant Home as / (Home)
+  U->>SW: pick a project
+  SW->>API: POST { path }
+  API->>R: setCurrentProject(path)
+  SW->>SW: refresh() enriched registry
+  SW->>Home: router.push("/")
+  Home-->>U: redirect to new project's Overview`} />
+
+## The registry behind it
+
+State for all of this lives in `~/.codewiki/config.json`, read fresh on every server access so a switch in one tab is visible to the next request from any tab (ADR-0009). <Citation path="src/lib/projects/registry.ts" symbol="loadRegistry" /> also **auto-bootstraps** on first ever access — from `CODEWIKI_TARGET` or `process.cwd()` — so a fresh start lands on a project with zero setup.
+
+The registry is the same store that holds each project's catch-up baseline and consolidation markers; those uses belong to <CrossLink id="01KVVYDD0YWJA7JY7GRH11WMQJ" page="Catch-up & Project Registry" />. Here it matters only as the source of the switcher's list and the `currentPath` that every server component resolves through.
+
+## In this section
+
+- <CrossLink id="01KVVYDD0YWJA7JY7GRH11WMQJ" page="Catch-up & Project Registry" /> — the registry's per-user state: catch-up baselines, review queue, consolidation markers.
+- <CrossLink id="01KVX83HFS3J9AFBHYNANP0YET" page="Standalone output & file tracing config" /> — where each project's wiki is written, and the edit/migrate operations behind the switcher's folder editor.
+- <CrossLink id="01KWBCXMTRJDH6ABYC40FGKEHD" page="The routing map: index.json & wiki-index" /> — the sidebar and page tree that fill the shell's `<main>` region.
+- <CrossLink id="01KVVYD46Z0A7WJ5WEDWNKY9S4" page="Drift Detection & the Reader Shell" /> — the reader surface rendered inside the shell.

@@ -1,11 +1,11 @@
 ---
-title: MCP live endpoint (src/lib/mcp)
+title: The MCP live endpoint
 type: overview
-generated_at_sha: 7b4f6fd
-generated_at: 2026-06-30T04:33:23.296Z
+generated_at_sha: a28bd69
+generated_at: 2026-07-08T08:20:16.836Z
 generated_by:
   agent_id: claude
-  version: 2.1.196 (Claude Code)
+  version: 2.1.204 (Claude Code)
 references:
   - kind: symbol
     path: src/lib/mcp/main.ts
@@ -15,7 +15,7 @@ references:
   - kind: symbol
     path: src/lib/mcp/server.ts
     symbol: createCodewikiMcpServer
-    body_hash: e91eadd94d239606
+    body_hash: 559b20271e24ba56
     signature_hash: e98514fe9c786419
   - kind: symbol
     path: src/lib/mcp/server.ts
@@ -24,14 +24,9 @@ references:
     signature_hash: 695cd3909009aa8f
   - kind: symbol
     path: src/lib/mcp/operations.ts
-    symbol: resolveAgentWikiTarget
-    body_hash: 46618b08de32f0d7
-    signature_hash: d3cdd8265c41b809
-  - kind: symbol
-    path: src/lib/mcp/operations.ts
-    symbol: resolveAgent
-    body_hash: f35d60e787f4c9a7
-    signature_hash: 04745d40349116d9
+    symbol: capabilitySearchOp
+    body_hash: f0531064610b2e25
+    signature_hash: 7a4d34a04f6c9814
   - kind: symbol
     path: src/lib/mcp/operations.ts
     symbol: findRelatedOp
@@ -44,6 +39,11 @@ references:
     signature_hash: dd892fcdb9ae4837
   - kind: symbol
     path: src/lib/mcp/operations.ts
+    symbol: getSourceOp
+    body_hash: e7ef90b9b3642fb5
+    signature_hash: 646bdd29b720f4e0
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
     symbol: getRoutingMapOp
     body_hash: 75cdba3c71b9ccc3
     signature_hash: 4ad04aea3b6390da
@@ -54,183 +54,121 @@ references:
     signature_hash: 2854f9ab26ee9f29
   - kind: symbol
     path: src/lib/mcp/operations.ts
+    symbol: requireConfiguredAgent
+    body_hash: aad468e31f0b242e
+    signature_hash: ecb3723fbbca5ecc
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
     symbol: McpUserError
     body_hash: 1e920f881c420751
     signature_hash: 52275c5c443dabbf
-  - kind: symbol
-    path: src/lib/wiki/target.ts
-    symbol: resolveAppWikiTarget
-    body_hash: fc8ec02d55f27cdd
-    signature_hash: 5bcfef47f6da87a6
-  - kind: symbol
-    path: src/lib/wiki/target.ts
-    symbol: getTargetCwd
-    body_hash: 9c77e117030c2e8e
-    signature_hash: ad04c0050fb441b0
   - kind: symbol
     path: src/lib/wiki/expand-service.ts
     symbol: expandConcept
     body_hash: df38f1730ccfad55
     signature_hash: ea5c2383632f0d63
   - kind: symbol
-    path: src/app/api/expand/route.ts
-    symbol: POST
-    body_hash: e74fed998b0dbee4
-    signature_hash: 33b4e7726a580bb2
-  - kind: symbol
-    path: src/lib/wiki/routing-map.ts
-    symbol: RoutingMap
-    body_hash: 38219a7c4a288b71
-    signature_hash: cc93f4216b7d7c5f
-  - kind: file
-    path: docs/adr/0020-live-agent-endpoint-is-a-stdio-mcp-server.md
-  - kind: lines
-    path: .codewiki/index.json
-    lines:
-      - 1
-      - 3
-    body_hash: 1f5ca4ebe11ff4ca
+    path: src/lib/wiki/target.ts
+    symbol: resolveAgentWikiTarget
+    body_hash: a9f8f7867bc94fe1
+    signature_hash: d3cdd8265c41b809
+capabilities:
+  - path: src/lib/mcp/server.ts
+    symbol: createCodewikiMcpServer
+    purpose: build the CodeWiki MCP server object (resources + tools) without any stdio, for tests or an in-memory transport
+    status: exported
+    body_hash: 559b20271e24ba56
+    signature_hash: e98514fe9c786419
+  - path: src/lib/mcp/operations.ts
+    symbol: capabilitySearchOp
+    purpose: search reusable code capabilities by intent words for the live endpoint, resolving the target repo
+    status: exported
+    body_hash: f0531064610b2e25
+    signature_hash: 7a4d34a04f6c9814
+  - path: src/lib/mcp/operations.ts
+    symbol: findRelatedOp
+    purpose: text-search the wiki for pages related to a query string
+    status: exported
+    body_hash: c64573ce7c8ea4b6
+    signature_hash: f6ca9c7694eeda6c
+  - path: src/lib/mcp/operations.ts
+    symbol: getPageOp
+    purpose: fetch one wiki page by slug or immutable id, returning null on a miss
+    status: exported
+    body_hash: 480133405cfdf43b
+    signature_hash: dd892fcdb9ae4837
+  - path: src/lib/mcp/operations.ts
+    symbol: getSourceOp
+    purpose: open a bounded window of current source with the wiki pages that cite the file
+    status: exported
+    body_hash: e7ef90b9b3642fb5
+    signature_hash: 646bdd29b720f4e0
+  - path: src/lib/mcp/operations.ts
+    symbol: getRoutingMapOp
+    purpose: load the whole routing map (offline navigation contract) for the target repo
+    status: exported
+    body_hash: 75cdba3c71b9ccc3
+    signature_hash: 4ad04aea3b6390da
+  - path: src/lib/mcp/operations.ts
+    symbol: requireConfiguredAgent
+    purpose: resolve the generation agent from CODEWIKI_AGENT, throwing a caller-facing error when unset or not on PATH
+    status: exported
+    body_hash: aad468e31f0b242e
+    signature_hash: ecb3723fbbca5ecc
+  - path: src/lib/mcp/operations.ts
+    symbol: McpUserError
+    purpose: error class for things the caller did wrong, surfaced as an isError tool result rather than a protocol fault
+    status: exported
+    body_hash: 1e920f881c420751
+    signature_hash: 52275c5c443dabbf
 id: 01KWBCYTBC6TSZMDKT09NVWG6F
 provenance: outline
 ---
 
-The **MCP live endpoint** under `src/lib/mcp` is a stdio [Model Context Protocol](https://modelcontextprotocol.io) server (`codewiki-mcp`) that wraps CodeWiki's wiki domain layer, so an external coding agent can *navigate* and *grow* a codebase's wiki the same way a human does through the GUI — the **live counterpart** to the committed, offline `.codewiki/index.json` routing map.
+The **MCP live endpoint** exposes a generated CodeWiki to a coding agent over the Model Context Protocol (ADR-0020): a headless stdio server the agent spawns as `codewiki-mcp`, letting it read the wiki's pages, search reusable capabilities, open current source, and grow the wiki — all against whatever repo the agent is working in.
 
-The committed routing map is "the offline contract an external agent reads to navigate" (ADR-0013/0014). But reading isn't enough — an agent also needs to *invoke* operations: query for related pages and expand a coverage gap into a new page. The MCP endpoint adds exactly that live surface, while reusing the same shared code path the GUI route uses, so neither becomes a loophole around the other.
+Everything lives in **`src/lib/mcp/`**, split into three files with a deliberate seam: transport, protocol adapter, and domain logic.
 
-<Note type="info" title="Why stdio, not HTTP">
-CodeWiki's web server binds a **random free port** at launch (ADR-0008), so an external agent can't predict a URL to dial. A stdio MCP server is spawn-and-pipe: the host agent registers <code>command: "codewiki-mcp"</code> and talks JSON-RPC over stdin/stdout — no discovery problem. See <Citation path="docs/adr/0020-live-agent-endpoint-is-a-stdio-mcp-server.md" />.
-</Note>
-
-## The three files
-
-The subsystem is deliberately layered into a transport entry point, a thin protocol adapter, and a transport-free domain layer.
-
-### `main.ts` — the stdio entry point
-
-The published `codewiki-mcp` bin. <Citation path="src/lib/mcp/main.ts" symbol="main" /> constructs the server, wires a `StdioServerTransport`, and hands the process lifetime to it. Because it speaks JSON-RPC over stdout, **all logging must go to stderr** — never stdout. esbuild bundles this file (with `lib/wiki` inlined, the Next runtime excluded) to `dist/mcp/server.mjs`; the dev path is `tsx src/lib/mcp/main.ts`.
-
-### `server.ts` — the protocol adapter
-
-<Citation path="src/lib/mcp/server.ts" symbol="createCodewikiMcpServer" /> is a thin MCP adapter: it registers the read **Resources** and the **Tools** over the domain operations, then maps their results onto MCP content. Constructing the server has **no side effects** (no stdio, no scans), so tests can drive it over an in-memory transport.
-
-The read surface is resource-primary, with query operations exposed as tools:
-
-| MCP surface | Name | Backed by |
-| --- | --- | --- |
-| Resource | `codewiki://routing-map` | `getRoutingMapOp` |
-| Resource | `codewiki://page/{slug}` | `listPageSlugs` + `getPageOp` |
-| Tool | `find_related` | `findRelatedOp` |
-| Tool | `get_page` | `getPageOp` |
-| Tool | `get_routing_map` | `getRoutingMapOp` (tool mirror of the resource) |
-| Tool | `expand` | `expandConcept` (shared) |
-
-<Note type="info" title="Result convention (ADR-0020)">
-Tools return `structuredContent` (validated against a declared output schema — the caller's contract) plus a short text summary. `isError` is reserved for **"could not complete"** (a missing target, a missing `CODEWIKI_AGENT`, a generation that failed). Expected outcomes the caller should *branch* on — `exists`, `created`, `busy`, `rate-limited` — are **normal results** carrying a `status` field, not errors.
-</Note>
-
-### `operations.ts` — the transport-free domain layer
-
-The domain logic behind the tools and resources, kept free of any MCP type so it stays unit-testable and `server.ts` stays a thin adapter. Each operation — <Citation path="src/lib/mcp/operations.ts" symbol="findRelatedOp" />, <Citation path="src/lib/mcp/operations.ts" symbol="getPageOp" />, <Citation path="src/lib/mcp/operations.ts" symbol="getRoutingMapOp" />, <Citation path="src/lib/mcp/operations.ts" symbol="listPageSlugs" /> — works against a *resolved target codebase* and surfaces caller errors as `McpUserError`.
-
-## How it relates to the rest of CodeWiki
+### The three layers
 
 <Mermaid chart={`flowchart TD
-  Agent["External coding agent"] -->|"spawn + JSON-RPC over stdio"| Main["main.ts (StdioServerTransport)"]
-  Main --> Server["server.ts<br/>createCodewikiMcpServer"]
-  Server -->|"read tools/resources"| Ops["operations.ts"]
-  Server -->|"expand"| Expand["expandConcept<br/>(expand-service.ts)"]
-  Ops --> Target["resolveAgentWikiTarget<br/>(env-aware, in-repo)"]
-  Route["/api/expand route.ts<br/>(GUI/HTTP)"] -->|"resolveAppWikiTarget"| Reg["project registry"]
-  Route --> Expand
-  Target --> Wiki[".codewiki/ (committed)"]
-  Reg --> Wiki
-  Expand --> Wiki`} />
+  A["main.ts<br/>stdio transport + bin entry"] --> B["server.ts<br/>MCP resources & tools"]
+  B --> C["operations.ts<br/>transport-free domain ops"]
+  C --> D["lib/wiki, lib/source,<br/>lib/agents, expandConcept"]`} />
 
-## Target resolution: env-aware and in-repo
+**`main.ts`** is the published `bin`. Its <Citation path="src/lib/mcp/main.ts" symbol="main" /> builds the server, attaches a `StdioServerTransport`, and hands the process lifetime to stdio. Because the endpoint speaks JSON-RPC over stdin/stdout, **all logging goes to stderr** — a stray `console.log` would corrupt the protocol stream.
 
-Every operation needs to know *which codebase, which wiki dir*. That decision is the `WikiTarget` (`{ cwd, wikiDir }`), and CodeWiki resolves it through **two sibling adapters that diverge by design**.
+**`server.ts`** is a thin protocol adapter. <Citation path="src/lib/mcp/server.ts" symbol="createCodewikiMcpServer" /> registers the read Resources and the Tools, then maps each operation's result onto MCP content. Constructing it has **no side effects** (no stdio, no scans), so tests drive it over an in-memory transport.
 
-The GUI's <Citation path="src/lib/wiki/target.ts" symbol="resolveAppWikiTarget" /> consults the multi-project registry via <Citation path="src/lib/wiki/target.ts" symbol="getTargetCwd" /> — correct for the desktop app, which tracks the human's last-opened project. The MCP endpoint deliberately **bypasses that registry** with its own <Citation path="src/lib/mcp/operations.ts" symbol="resolveAgentWikiTarget" />.
+**`operations.ts`** holds the domain logic, kept free of any MCP types so it stays unit-testable. Each op resolves a *target codebase* via <Citation path="src/lib/wiki/target.ts" symbol="resolveAgentWikiTarget" /> — deliberately bypassing the desktop app's project registry, since a headless agent's target is `cwd ?? CODEWIKI_TARGET ?? process.cwd()`, not the GUI selection.
 
-<CodeEmbed path="src/lib/mcp/operations.ts" symbol="resolveAgentWikiTarget">{`const cwd = callCwd ?? process.env.CODEWIKI_TARGET ?? process.cwd();
-const wikiDir = join(cwd, WIKI_DIR);
-try {
-  await access(wikiDir);
-} catch {
-  throw new McpUserError(
-    \`Not a CodeWiki project: no \${WIKI_DIR}/ directory at \${cwd}. \` +
-      \`Point CODEWIKI_TARGET at a codebase whose wiki has been generated.\`,
-  );
-}
-return { cwd, wikiDir };`}</CodeEmbed>
+### Resources vs. tools
 
-The resolution order is `cwd ?? CODEWIKI_TARGET ?? process.cwd()`, and `wikiDir` is **always** the in-repo `<cwd>/.codewiki`.
+The endpoint offers two **Resources** — the primary read surface — mirrored by tools for agents that only speak tools:
 
-<Note type="warning" title="Why bypass the registry?">
-The registry's `currentPath` tracks the human's GUI selection. For a headless agent working inside repo X, that's actively wrong — the agent must **never** silently document whatever repo the human last clicked in the desktop app. So the MCP resolver ignores the registry entirely and pins the target to the calling repo (ADR-0020/0023).
+- `codewiki://routing-map` — the whole derived index (pages, forest, code→pages reverse index), the offline navigation contract. Backed by <Citation path="src/lib/mcp/operations.ts" symbol="getRoutingMapOp" />.
+- `codewiki://page/{slug}` — one page's MDX body; the listable set comes from <Citation path="src/lib/mcp/operations.ts" symbol="listPageSlugs" />.
+
+The **Tools** are `find_related`, `capability_search`, `get_page`, `get_routing_map`, `get_source`, and `expand`. The first five are read-only; <Citation path="src/lib/mcp/operations.ts" symbol="capabilitySearchOp" /> is the reuse gate an agent calls *before* writing a new function, and <Citation path="src/lib/mcp/operations.ts" symbol="getSourceOp" /> opens a bounded window of *current* source annotated with the pages that cite it.
+
+### `expand` — the one mutating tool
+
+`expand` retrieves-or-generates a page for a concept. It requires an agent binary (resolved by <Citation path="src/lib/mcp/operations.ts" symbol="requireConfiguredAgent" /> from `CODEWIKI_AGENT`) and delegates to the shared <Citation path="src/lib/wiki/expand-service.ts" symbol="expandConcept" />, forwarding phase events as MCP progress notifications via <Citation path="src/lib/mcp/server.ts" symbol="makeProgressForwarder" />. See <CrossLink id="01KWBCV8R9T8SS16NFYF07AHYN" page="Bottom-up expansion: the shared expand path" /> for the generation path itself.
+
+<Note type="warning" title="Read-only mode omits it entirely">
+When `CODEWIKI_MCP_READONLY` is set (or `opts.readOnly` is passed), the `expand` tool is never registered — so it never appears in `tools/list`, not merely rejected at call time.
 </Note>
 
-### Validating a missing wiki where the app tolerates one
+### The result convention
 
-The two adapters differ in one more deliberate way: **validation**. `resolveAppWikiTarget` does *no* existence check — the GUI tolerates a not-yet-generated wiki and falls back to the in-repo `.codewiki/`. `resolveAgentWikiTarget` instead **validates the wiki exists** (`access(wikiDir)`) and throws `McpUserError` if not. The MCP server never bootstraps a wiki from scratch; a resolved target with no `.codewiki/` is a hard, caller-facing error.
+Tools return `structuredContent` validated against a declared output schema — the caller's contract — plus a short text summary. `isError` is reserved for *"could not complete"*: a missing target, a missing `CODEWIKI_AGENT`, a failed generation, a `get_page` miss. Expected outcomes an agent should branch on — `exists`, `created`, `busy`, `rate-limited` — are **normal results carrying a `status` field**, not errors.
 
-<Tabs>
-<Tab id="mcp" label="MCP adapter (agent)">
-
-- Source: `cwd ?? CODEWIKI_TARGET ?? process.cwd()`
-- Wiki dir: always in-repo `<cwd>/.codewiki`
-- Registry: **bypassed**
-- Missing wiki: **hard error** (`McpUserError`)
-
-</Tab>
-<Tab id="app" label="App adapter (GUI/HTTP)">
-
-- Source: `opts.cwd ?? getTargetCwd()` (registry's `currentPath`)
-- Wiki dir: registry's `effectiveWikiDir`, honouring an `outputPath` override
-- Registry: **consulted**
-- Missing wiki: **tolerated** (no validation)
-
-</Tab>
-</Tabs>
-
-## `expand` — the only mutating tool, shared with `/api/expand`
-
-The four read surfaces are pure. `expand` is the lone mutating tool and the only slow one, and it is **the live counterpart's most important property**: it does not re-implement generation. Both the MCP `expand` tool and the GUI's <Citation path="src/app/api/expand/route.ts" symbol="POST" /> route call the same shared <Citation path="src/lib/wiki/expand-service.ts" symbol="expandConcept" />.
-
-That shared service is the race-free retrieve-or-generate critical section: dedup → global write-lock → re-check dedup → charge the generation budget → generate, write, rebuild the routing map. Lifting it into `lib/wiki` means **one lock and one budget per `.codewiki/`**, honored by every caller — without it, MCP-`expand` would be a loophole around the UI's dedup race and its generation cap.
-
-<Mermaid chart={`sequenceDiagram
-  participant A as External agent
-  participant S as server.ts (expand tool)
-  participant O as operations.ts
-  participant E as expandConcept (shared)
-  A->>S: tools/call expand(concept, parentId?, cwd?)
-  S->>O: resolveAgentWikiTarget(cwd)
-  O-->>S: { cwd, wikiDir }  (or McpUserError)
-  S->>O: resolveAgent()  (requires CODEWIKI_AGENT)
-  O-->>S: AgentStatus  (or McpUserError)
-  S->>E: expandConcept({ cwd, wikiDir, concept, agent, onEvent })
-  E-->>S: { status: exists | created | busy | rate-limited | generation-failed }
-  S-->>A: structuredContent { status, page?, ... } + text summary`} />
-
-Each transport only resolves its own Agent and maps the `ExpandOutcome` onto its protocol. The HTTP route falls back to the first available agent on PATH and maps onto status codes; the MCP tool **requires** `CODEWIKI_AGENT` (it has no GUI session to have picked one) via <Citation path="src/lib/mcp/operations.ts" symbol="resolveAgent" />, and maps onto a tool result. See <CrossLink id="01KWBCV8R9T8SS16NFYF07AHYN" page="Bottom-up expansion: the shared expand path" /> for the full critical section.
-
-<Note type="tip" title="Progress + read-only mode">
-During a real generation, <Citation path="src/lib/mcp/server.ts" symbol="makeProgressForwarder" /> forwards `generatePage` phase events as MCP `notifications/progress` (best-effort, when the caller supplied a `progressToken`). Setting `CODEWIKI_MCP_READONLY` registers only the read tools/resources and **omits `expand` entirely**, so it never appears in `tools/list`.
-</Note>
-
-## Live endpoint vs. offline routing map
-
-The committed `.codewiki/index.json` is the **offline** navigation contract — a derived index an agent can read straight off disk to navigate the forest and detect coverage gaps. The MCP endpoint is its **live** twin:
-
-- It *serves* the same map live (`codewiki://routing-map` and the `get_routing_map` tool both return the same `RoutingMap` shape).
-- It *acts* on gaps the offline map only reveals, by sharing the one expand path that mutates the map.
-
-So an agent can read the offline `index.json` to plan, then call the live endpoint to fetch a page body, search for related pages, or expand a missing concept — all against the in-repo wiki it actually resolved, never the human's GUI selection.
+The `guard` wrapper enforces this: a <Citation path="src/lib/mcp/operations.ts" symbol="McpUserError" /> or a `WikiNotGeneratedError` (the agent pointed at a repo with no wiki) becomes a clean `isError` result; anything else surfaces as an `Unexpected error`.
 
 ## In this section
 
-- <CrossLink id="01KWBCV8R9T8SS16NFYF07AHYN" page="Bottom-up expansion: the shared expand path" /> — the `expandConcept` critical section shared by MCP `expand` and `/api/expand`.
-- <CrossLink id="01KWBCNWMJPKASSA577W9K8NTE" page="How CodeWiki Runs an Agent" /> — how the required generation Agent is detected and driven.
-- <CrossLink id="01KVX7VWB4F86C0BWZD2EKVRKK" page="App shell and project switcher" /> — the multi-project registry the MCP resolver deliberately bypasses.
+- <CrossLink id="01KX0CSNGJXK8F14YMVJGJ1WHW" page="MCP server request handling" /> — the per-request lifecycle inside `createCodewikiMcpServer`, from `tools/call` to result.
+- <CrossLink id="01KWBCNWMJPKASSA577W9K8NTE" page="The agent port" /> — how `requireConfiguredAgent` and `createCliAgent` resolve the generation agent `expand` needs.
+- <CrossLink id="01KWBCXMTRJDH6ABYC40FGKEHD" page="The routing map: index.json & wiki-index" /> — the derived index every read op loads.
+- <CrossLink id="01KWBD2EFZC94VR7PJ69E4ESYG" page="WikiTarget — { cwd, wikiDir }" /> — the `{ cwd, wikiDir }` pair `resolveAgentWikiTarget` returns.
+- <CrossLink id="01KVX7S6KA3MNBGNRK2X2CTZJ1" page="Project APIs" /> — the HTTP surface the desktop app uses, contrasted with this stdio endpoint.

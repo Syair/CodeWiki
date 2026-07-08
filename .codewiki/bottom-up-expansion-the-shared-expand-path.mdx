@@ -1,11 +1,11 @@
 ---
-title: "Bottom-up expansion: the shared expand path"
+title: The shared expand path
 type: flow
-generated_at_sha: 7b4f6fd
-generated_at: 2026-06-30T04:28:33.761Z
+generated_at_sha: a28bd69
+generated_at: 2026-07-08T08:25:04.988Z
 generated_by:
   agent_id: claude
-  version: 2.1.196 (Claude Code)
+  version: 2.1.204 (Claude Code)
 references:
   - kind: symbol
     path: src/lib/wiki/expand-service.ts
@@ -14,9 +14,9 @@ references:
     signature_hash: ea5c2383632f0d63
   - kind: symbol
     path: src/lib/wiki/expand-service.ts
-    symbol: ExpandOutcome
-    body_hash: 7e747ce2579870c6
-    signature_hash: caf573551d42673a
+    symbol: pageRef
+    body_hash: ccc5c043699a26d3
+    signature_hash: bfbb9d5a48f8d51f
   - kind: symbol
     path: src/lib/wiki/expand.ts
     symbol: findCoverage
@@ -30,182 +30,156 @@ references:
   - kind: symbol
     path: src/lib/wiki/expand-lock.ts
     symbol: tryAcquireExpandLock
-    body_hash: 137f2803aa43337c
+    body_hash: 3f4a95936d348b78
     signature_hash: f212c4e71c220c4a
-  - kind: symbol
-    path: src/lib/wiki/expand-lock.ts
-    symbol: breakIfStale
-    body_hash: cbbc3dfa4a2a997a
-    signature_hash: 7d0b642ff7408482
   - kind: symbol
     path: src/lib/wiki/expand-budget.ts
     symbol: chargeGenerationBudget
-    body_hash: f4199bc200ed4717
+    body_hash: b2d021af897927b4
     signature_hash: 677eb0f9f3f5ba34
-  - kind: symbol
-    path: src/lib/wiki/rate-limit.ts
-    symbol: createRateLimiter
-    body_hash: 6edbf1707488cef3
-    signature_hash: a80fffacce3edf32
   - kind: symbol
     path: src/app/api/expand/route.ts
     symbol: POST
-    body_hash: e74fed998b0dbee4
+    body_hash: f27cd3eb19e8643d
     signature_hash: 33b4e7726a580bb2
-  - kind: symbol
+  - kind: lines
     path: src/lib/mcp/server.ts
-    symbol: createCodewikiMcpServer
-    body_hash: e91eadd94d239606
-    signature_hash: e98514fe9c786419
+    lines:
+      - 389
+      - 431
+    body_hash: 96b0c0832b08d5e6
   - kind: symbol
-    path: src/app/api/area/detail/route.ts
-    symbol: POST
-    body_hash: 870bf2259305b607
-    signature_hash: 33b4e7726a580bb2
-  - kind: symbol
-    path: src/lib/catchup/review-queue.ts
-    symbol: buildReviewQueue
-    body_hash: 9348561cbe08d6c5
-    signature_hash: 19880ea127790ef3
-  - kind: lines
-    path: src/lib/wiki/schema.ts
-    lines:
-      - 20
-      - 26
-    body_hash: 6141a321a80db049
-  - kind: lines
-    path: src/lib/wiki/generate-page.ts
-    lines:
-      - 305
-      - 309
-    body_hash: 01e5a8ce4685a5af
-  - kind: lines
-    path: src/components/wiki/selection-toolbar.tsx
-    lines:
-      - 129
-      - 139
-    body_hash: cb1b922d04c47f0a
+    path: src/lib/wiki/layout.ts
+    symbol: expandLockDir
+    body_hash: 645ce32a4b8c2329
+    signature_hash: 73cb00c879abdfbf
+  - kind: file
+    path: docs/adr/0014-demand-driven-expansion.md
+  - kind: file
+    path: docs/adr/0020-live-agent-endpoint-is-a-stdio-mcp-server.md
+capabilities:
+  - path: src/lib/wiki/expand-service.ts
+    symbol: expandConcept
+    purpose: retrieve-or-generate a wiki page for a concept, deduped and rate-limited across processes (the shared expand entry point)
+    status: exported
+    body_hash: df38f1730ccfad55
+    signature_hash: ea5c2383632f0d63
+  - path: src/lib/wiki/expand.ts
+    symbol: findCoverage
+    purpose: find whether the wiki already has a page covering a concept, by fuzzy title match above a threshold (dedup lookup)
+    status: exported
+    body_hash: 92ef741fd2af204a
+    signature_hash: 54ce9199eb9cb6b0
+  - path: src/lib/wiki/expand-lock.ts
+    symbol: withExpandLock
+    purpose: run a function while holding a cross-process file lock, waiting then giving up as busy (serialize a critical section between separate processes)
+    status: exported
+    body_hash: 2504f98d2359d73b
+    signature_hash: 046b9b5e1372e2e9
+  - path: src/lib/wiki/expand-budget.ts
+    symbol: chargeGenerationBudget
+    purpose: charge one hit against a persisted sliding-window rate limit shared across processes, or reject with a retry delay
+    status: exported
+    body_hash: b2d021af897927b4
+    signature_hash: 677eb0f9f3f5ba34
+  - path: src/lib/wiki/expand-service.ts
+    symbol: pageRef
+    purpose: build a page reference (id, slug, title, url) from a routing-map entry
+    status: exported
+    body_hash: ccc5c043699a26d3
+    signature_hash: bfbb9d5a48f8d51f
 id: 01KWBCV8R9T8SS16NFYF07AHYN
 provenance: outline
 parent: 01KVVYBRAN5G7VRZAWZ8GA52H4
 ---
 
-CodeWiki grows **bottom-up** as well as top-down: when an external coding agent hits a concept no page covers, it asks CodeWiki to *deepen* the wiki at that anchor. That request runs through one function — `expandConcept` in **expand-service.ts** — which is a *retrieve-or-generate* critical section: dedup at the source, take a cross-process lock, re-dedup under it, charge a shared generation budget, generate, and rebuild the routing map. The whole point of factoring it out of the HTTP route is that the **`/api/expand`** endpoint and the **MCP `expand` tool** run *exactly* this path over one lock and one budget — so the live endpoint can't be a loophole around the UI's dedup race or its generation cap.
+**Expansion** is bottom-up wiki growth: instead of the outline pass authoring the whole page graph top-down, a reader (or an external coding agent) hits a documentation gap for a *concept* and asks the wiki to fill it. That request is **retrieve-or-generate** — return an existing page if one already covers the concept, otherwise generate a new one anchored under the page the caller was reading.
 
-<Citation path="src/lib/wiki/expand-service.ts" symbol="expandConcept" />
+Two callers want this: the human-facing HTTP route `POST /api/expand`, and the `expand` tool on the <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="The MCP live endpoint" />. Both funnel through one function — <Citation path="src/lib/wiki/expand-service.ts" symbol="expandConcept" /> — so neither can become a loophole around the other's dedup race or generation cap.
 
-## The flow at a glance
+<Note type="info" title="Why a shared path">
+The MCP server and the web server are *separate OS processes*. If each ran its own copy of the retrieve → generate logic, an agent expanding over MCP and a human expanding in the UI could both miss dedup and both generate the same page. The shared path routes both over **one file lock** and **one persisted budget** so the guards actually hold across processes.
+</Note>
 
-<Mermaid chart={`flowchart TD
-  A[caller: /api/expand or MCP expand tool] --> B{findCoverage hit?}
-  B -- yes --> X[status exists -- free read, no lock]
-  B -- no --> C[withExpandLock: atomic mkdir lock per .codewiki]
-  C -- wait times out --> Y[status busy]
-  C -- held --> D{re-dedup: findCoverage hit?}
-  D -- yes --> X2[status exists -- a racer just created it]
-  D -- no --> E[chargeGenerationBudget]
-  E -- window full --> Z[status rate-limited + retryAfterMs]
-  E -- ok --> F[generatePage: agent then MDX then writeRoutingMap]
-  F -- fails --> W[status generation-failed]
-  F -- ok --> G[reload map, return status created]
-  G --> R[lock released in finally]
-  Y --> R2[no lock was ever held]`} />
+## The five steps
 
-The five `ExpandOutcome` statuses — `exists`, `created`, `busy`, `rate-limited`, `generation-failed` — are the transport-neutral result the caller maps onto its protocol. The HTTP route turns them into status codes; the MCP tool turns them into a tool result. Neither re-implements the flow.
+<Citation path="src/lib/wiki/expand-service.ts" symbol="expandConcept" /> is the whole critical section, factored out of any transport. The caller resolves its own `Agent` and maps the returned `ExpandOutcome` onto its wire format; everything else is here.
 
-## Step by step
+<Mermaid chart={`sequenceDiagram
+  participant C as Caller (HTTP / MCP)
+  participant E as expandConcept
+  participant L as expand lock (mkdir)
+  participant B as budget window
+  participant G as generatePage
+  C->>E: concept, parentId, agent
+  E->>E: 1. findCoverage (no lock)
+  alt already covered
+    E-->>C: exists (page, score)
+  else gap
+    E->>L: 2. withExpandLock (wait ≤8s)
+    L-->>E: held (or busy)
+    E->>E: 3. re-check findCoverage under lock
+    E->>B: 4. chargeGenerationBudget
+    alt cap reached
+      B-->>E: rate-limited (retryAfterMs)
+    else
+      E->>G: 5. generate + write + rebuild map
+      G-->>E: slug, url
+      E-->>C: created (page)
+    end
+  end`} />
 
 <StepList>
-
 <Step number={1} title="Dedup at source — no lock">
-The common case returns instantly. `expandConcept` loads (or builds) the routing map and runs **`findCoverage`**, a keyword/overlap match of the concept against existing page titles. A hit short-circuits to `{ status: "exists" }` — **a free read, never counted against the budget and never touching the lock.** This is the primary guard against agent-driven sprawl: an agent that re-reads after each expansion gets pointed at the existing page rather than spawning a near-duplicate.
-
-<Citation path="src/lib/wiki/expand.ts" symbol="findCoverage" />
+<Citation path="src/lib/wiki/expand.ts" symbol="findCoverage" /> scans the routing map for the best title match above a strict threshold (0.6 overlap). This is the overwhelmingly common path — most gaps are already covered — so it runs *before* any lock and returns `exists` instantly. Matching is keyword/fuzzy over page titles (CodeWiki ships no LLM SDK, so no embeddings); the token matcher is shared with query retrieval in <CrossLink id="01KWBCXMTRJDH6ABYC40FGKEHD" page="The routing map: index.json & wiki-index" />.
 </Step>
-
 <Step number={2} title="Acquire the global expand lock">
-A dedup miss means we *might* generate, so we serialize. `expandConcept` enters **`withExpandLock`**, which waits up to `waitMs` (default 8s) for a single lock per `.codewiki/`. If the wait times out, the call returns **`busy`** — no generation, no budget charge. Crucially, a per-page lock can't help here: **the page doesn't exist yet to lock**, so the whole critical section is guarded by one lock instead.
-
-<Citation path="src/lib/wiki/expand-lock.ts" symbol="withExpandLock" />
+On a miss, <Citation path="src/lib/wiki/expand-lock.ts" symbol="withExpandLock" /> serializes the whole generate section. A per-page lock can't help here — the page doesn't exist yet to lock — so the guard is **one lock per `.codewiki/`**. It waits up to 8s for a contended lock, then returns `busy`.
 </Step>
-
-<Step number={3} title="Re-dedup under the lock">
-While we waited for the lock, a *racing* expand may have just created the very page we want. So the first thing we do **holding the lock** is run `findCoverage` again. A hit here also returns `exists` — this is what closes the race that two independent processes (the web server and an external agent) would otherwise lose by both missing dedup and both generating.
+<Step number={3} title="Re-check dedup under the lock">
+A racing expand may have created the page while this caller waited, so `findCoverage` runs a second time now that the lock is held. If it hits, we return `exists` and never generate.
 </Step>
-
-<Step number={4} title="Charge the cross-process budget">
-Still under the lock, `expandConcept` calls **`chargeGenerationBudget`** — a sliding window of generation timestamps persisted under `.codewiki/.locks/`. If the window is already full it returns **`rate-limited`** with a `retryAfterMs` and charges nothing; otherwise it records this generation and proceeds. Because the read-modify-write happens *only* while the lock is held, no separate synchronization is needed.
-
-<Citation path="src/lib/wiki/expand-budget.ts" symbol="chargeGenerationBudget" />
+<Step number={4} title="Charge the shared generation budget">
+<Citation path="src/lib/wiki/expand-budget.ts" symbol="chargeGenerationBudget" /> debits one generation against a sliding window (default 10 per 10 min, overridable via `CODEWIKI_EXPAND_CAP` / `CODEWIKI_EXPAND_WINDOW_MS`). If the cap is reached it returns `rate-limited` with a `retryAfterMs`. Dedup hits are free reads and are never charged.
 </Step>
-
-<Step number={5} title="Generate, write, rebuild the map">
-Finally, `generatePage` runs the agent against the codebase, extracts and validates the MDX, writes the page as a child of `parentId`, stamps **provenance `agent-expand`**, and **rebuilds the routing map itself** via `writeRoutingMap`. `expandConcept` then reloads the map to find the new entry and returns `{ status: "created", page }`. The lock is released in a `finally`, even if generation throws.
-
-<Citation path="src/lib/wiki/generate-page.ts" />
+<Step number={5} title="Generate, write, rebuild">
+`generatePage` is imported *lazily* here (so its Next MDX/RSC runtime is only pulled on a real generation, keeping the live endpoint's module graph Next-free), then runs the full <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" /> — writing the `.mdx` and rebuilding the routing map. The new entry is looked up by slug and returned as `created`.
 </Step>
-
 </StepList>
 
-<Note type="tip" title="generatePage is loaded lazily">
-The generate branch dynamically `import`s `generate-page.ts` rather than importing it at module top. That keeps the Next.js MDX/RSC runtime and tree-sitter out of the live endpoint's static module graph — they're only pulled in when a real generation actually happens, never on an `exists`/`busy`/`rate-limited` outcome.
+## The outcome union
+
+`expandConcept` returns one `ExpandOutcome`; each caller maps it onto its own transport. This is the entire contract between the shared path and its two front-ends.
+
+| Outcome | HTTP (`route.ts`) | MCP (`server.ts`) |
+| --- | --- | --- |
+| `exists` | 200 + page + score | "Already covered by …" |
+| `created` | 200 + page | "Created …" |
+| `busy` | 409 | "Another expand is in progress…" |
+| `rate-limited` | 429 + `Retry-After` | "Rate limited; retry in ~Ns" |
+| `generation-failed` | 500 + phase/errors | error result |
+
+<Citation path="src/app/api/expand/route.ts" symbol="POST" /> resolves the Agent (requested, else first available on `PATH`) and does nothing but this switch. The MCP `expand` tool does the same, additionally forwarding `GenEvent`s as progress notifications and requiring `CODEWIKI_AGENT` up front.
+
+## Where the lock and budget live
+
+Both guards are files under `.codewiki/.locks/` — gitignored runtime state, unlike the committed pages. The paths are minted in `layout.ts` (<Citation path="src/lib/wiki/layout.ts" symbol="expandLockDir" />), never hard-coded elsewhere.
+
+### The lock is a directory
+
+<Citation path="src/lib/wiki/expand-lock.ts" symbol="tryAcquireExpandLock" /> uses `mkdir` because directory creation is **atomically exclusive across processes** on every platform — an in-memory mutex would be blind to the other process. A `meta.json` records the holder's `pid`, `host`, and `startedAt` so a crashed holder's lock can be broken:
+
+- **same host + dead PID** → stale (the common crash case, detected instantly)
+- **older than a generous TTL** (10 min) → stale (cross-host / PID-reuse backstop)
+
+### The budget needs no separate lock
+
+<Citation path="src/lib/wiki/expand-budget.ts" symbol="chargeGenerationBudget" /> persists the window as a list of timestamps and does a read-modify-write with **no synchronization of its own** — it is only ever mutated in step 4, while the caller holds the expand lock, so the update is already serialized across processes.
+
+<Note type="warning" title="Budget only counts generations">
+Dedup `exists` hits, `busy`, and `rate-limited` outcomes never touch the budget — only a successful *generation* is charged. The cap throttles agent-driven sprawl, not reads.
 </Note>
 
-## Why it's safe across processes
+## Related growth paths
 
-The MCP server and the web server are **separate OS processes**. An in-memory mutex or limiter can't span them, so the two safety primitives are both file-backed under `.codewiki/.locks/` (gitignored runtime state, unlike the committed pages).
-
-### expand-lock — atomic across processes
-
-The lock is a **`mkdir` directory**: directory creation is atomically exclusive across processes on every platform. A `meta.json` records the holder (`pid`, `host`, `startedAt`) so a crashed holder doesn't wedge the wiki forever — **`breakIfStale`** breaks a lock whose holder is a dead PID on the same host (the common crash case, detected instantly) or one that has aged past a generous TTL (the cross-host / PID-reuse backstop). One non-blocking attempt lives in **`tryAcquireExpandLock`**; `withExpandLock` polls it until the deadline.
-
-<Citation path="src/lib/wiki/expand-lock.ts" symbol="breakIfStale" />
-
-### expand-budget — one cap, shared by every process
-
-Because the budget is persisted as a timestamp list rather than held in memory, an external agent **can't bypass the UI's cap by going through MCP** — both decrement the same window. Only *generations* are charged; the dedup hits in steps 1 and 3 are free reads and never counted.
-
-### rate-limit — the per-process ancestor
-
-`rate-limit.ts` is the original soft cap from ADR-0014: a tiny **in-memory** sliding-window limiter, per-process, resetting on restart. The cross-process **`chargeGenerationBudget`** is its evolution for the shared critical section — and the `rate-limited` status name is inherited straight from it. Think of `createRateLimiter` as the single-process prototype; `expand-budget` is what the live, multi-process path actually enforces.
-
-<Citation path="src/lib/wiki/rate-limit.ts" symbol="createRateLimiter" />
-
-## One door, two callers (and a third reuse)
-
-The reason `expandConcept` exists as a standalone primitive is that **two transports share it byte-for-byte**, each only resolving its own Agent and mapping the `ExpandOutcome` onto its wire format.
-
-<Tabs>
-<Tab id="http" label="/api/expand (HTTP)">
-The agent-facing HTTP endpoint: a plain blocking JSON request/response (non-SSE, which suits a tool-call model better than an event stream). It resolves the Agent (requested `agentId`, else the first available on PATH), calls `expandConcept`, and switches the outcome onto status codes — `409` for `busy`, `429` + `Retry-After` for `rate-limited`, `500` for `generation-failed`.
-
-<Citation path="src/app/api/expand/route.ts" symbol="POST" />
-</Tab>
-<Tab id="mcp" label="MCP expand tool">
-The same path over stdio. `expand` is the **only mutating MCP tool** and is omitted entirely in read-only mode. It requires `CODEWIKI_AGENT` (no GUI session picked one), calls the identical `expandConcept`, and reports `exists | created | busy | rate-limited` as a structured tool result — plus best-effort progress notifications forwarded from generation phase events.
-
-<Citation path="src/lib/mcp/server.ts" symbol="createCodewikiMcpServer" />
-</Tab>
-</Tabs>
-
-A third caller, **Round-2 area deepening** (`/api/area/detail`), reuses the same primitive: it proposes detail pages scoped to an Area's files and generates each as a child of the overview *through* `expandConcept` — inheriting dedup, the budget, the lock, and forest parenting for free. See <CrossLink id="01KWBCJY7Q9FNVKXNCRTCA900X" page="Round-2 Area deepening (/api/area/detail)" />.
-
-<Note type="info" title="The human Selection sibling diverges here">
-ADR-0014 names *two* demand-driven triggers: a reader **Selection** (Feature 1) and an external **Agent** (Feature 2). Both deepen a page and both land in the review queue — but only the agent path runs through `expandConcept`. The reader's in-page **Expand** button posts to `/api/generate/page` with provenance `selection`, streaming its progress; its dedup control is the human's own **Find-related** lookup, not the cross-process lock. So when this page says "the shared path," it means the two *agent* endpoints — `/api/expand` and MCP.
-
-<Citation path="src/components/wiki/selection-toolbar.tsx" />
-</Note>
-
-## Autonomous growth, gated structure
-
-This whole path is deliberately **ungated**: adding a page is autonomous and reversible via git. The governance seam from ADR-0014 is that *additive* growth is autonomous while *structural* change stays proposal-gated — merge, split, move, and rename remain the user's to commit (see <CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" />). Expansion broadens only the **trigger** for an add — from "the outline pass" to "a selection or an agent" — never who reorganizes the forest.
-
-## Where grown pages land
-
-Every page records its **`Provenance`** — `outline | selection | agent-expand` — in frontmatter.
-
-<Citation path="src/lib/wiki/schema.ts" />
-
-That field is what routes ungated growth into the asynchronous **review queue**. **`buildReviewQueue`** admits exactly the pages whose provenance is `selection` or `agent-expand`, generated since the user's baseline and not yet dismissed; **`outline` pages are excluded because the outline pass is gated at birth.** The queue sorts `agent-expand` ahead of `selection` — it carries more "I wasn't here" risk — so a returning user reviews what grew autonomously first. The audit never blocks the agent mid-task. For the full review surface, see <CrossLink id="01KVVYDD0YWJA7JY7GRH11WMQJ" page="Review queue" />.
-
-<Citation path="src/lib/catchup/review-queue.ts" symbol="buildReviewQueue" />
+Expansion is bottom-up and anchored, in contrast to the top-down outline pass. Two other flows are Expansion in *shape*: <CrossLink id="01KWBCJY7Q9FNVKXNCRTCA900X" page="Round-2 area deepening" /> scopes the same on-demand generation to an Area's file set, and <CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" /> is the cleanup counterpart when growth produces overlap. The `parentId` threaded through every caller comes from the navigation forest described in <CrossLink id="01KWBD0M78DAZ7PTKXF46MTHV4" page="Link graph vs. navigation forest" />.

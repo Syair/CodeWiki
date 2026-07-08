@@ -1,30 +1,23 @@
 ---
-title: Standalone Output & File Tracing Config
+title: Standalone output & file tracing config
 type: module
-generated_at_sha: 15914c9
-generated_at: 2026-06-24T16:37:47.297Z
+generated_at_sha: 79ee748
+generated_at: 2026-07-08T06:47:25.908Z
 generated_by:
   agent_id: claude
-  version: 2.1.190 (Claude Code)
+  version: 2.1.204 (Claude Code)
 references:
-  - kind: lines
+  - kind: symbol
     path: next.config.ts
-    lines:
-      - 3
-      - 60
+    symbol: nextConfig
     body_hash: c3f1e99f27853dff
+    signature_hash: 315bca64e2d27791
   - kind: lines
     path: next.config.ts
     lines:
       - 6
-      - 6
-    body_hash: c9c2b44df5d584a5
-  - kind: lines
-    path: next.config.ts
-    lines:
       - 9
-      - 9
-    body_hash: 42a5fa57213abc40
+    body_hash: b52382a994533e66
   - kind: lines
     path: next.config.ts
     lines:
@@ -39,25 +32,68 @@ references:
     body_hash: bbfd79a5d9c43f28
   - kind: file
     path: scripts/prepare-standalone.mjs
+  - kind: file
+    path: .npmrc
   - kind: lines
     path: package.json
     lines:
       - 41
-      - 46
-    body_hash: 2f66aa4baff5f853
+      - 45
+    body_hash: df97ef201722b74a
   - kind: file
-    path: docs/adr/0008-ships-as-npm-package-local-server.md
+    path: docs/adr/0008-distribution-as-npm-package.md
 id: 01KVX83HFS3J9AFBHYNANP0YET
 provenance: agent-expand
 parent: 01KVVYC37EPN5BNVWPRMW20VNX
 ---
 
-The entire tracing surface of CodeWiki lives in one file: **`next.config.ts`**. There is no OpenTelemetry, LangSmith, or distributed-tracing setup here — "tracing" means Next.js **output file tracing**, the static analysis that decides which files travel with the published server bundle when `output: "standalone"` is set.
+CodeWiki's entire build-tracing surface lives in one file: **`next.config.ts`**. There is no OpenTelemetry, LangSmith, or distributed-tracing setup — here "tracing" means Next.js **output file tracing**, the static analysis that decides which files travel with the published server bundle when `output: "standalone"` is set.
 
-This page documents that config block and why each knob exists. If you came looking for runtime observability, there isn't any — the app logs to `console` and exits.
+This is a **module page**: it documents the config knobs and the one environment setting they depend on. If you came looking for runtime observability, there isn't any — the app logs to `console` and exits. For how these artifacts get assembled and shipped, see <CrossLink id="01KVVYC37EPN5BNVWPRMW20VNX" page="Build, Packaging & Design-Sync Tooling" />.
 
 ## Why standalone output exists
 
-Per <CrossLink page="CodeWiki ships as an npm package that starts a local Next.js server" />, the published artifact is a self-contained server you run with `npx @syair/codewiki`. Setting `output: "standalone"` tells Next.js to emit `.next/standalone/` with a bundled `server.js` plus only the `node_modules` files its tracer believes the server touches.
+Per ADR-0008, the published artifact is a self-contained server you run with `npx @syair/codewiki`. Setting `output: "standalone"` tells Next.js to emit `.next/standalone/` with a bundled `server.js` plus only the `node_modules` files its tracer believes the server touches. <Citation path="scripts/prepare-standalone.mjs" /> then copies that tree — along with `.next/static` and `public/` — into the publishable `dist/`.
 
 <Citation path="next.config.ts" symbol="nextConfig" />
+
+## The four knobs
+
+The exported `nextConfig` object sets one output mode and three tracing overrides. Everything downstream in the trace hinges on these.
+
+| Knob | Purpose |
+| --- | --- |
+| `output: "standalone"` | Emit a self-contained server bundle instead of relying on the full repo. |
+| `serverExternalPackages` | Keep `web-tree-sitter` **out** of the bundle so its emscripten runtime can locate its WASM via `fs`. |
+| `outputFileTracingIncludes` | Force grammar `.wasm` binaries **into** the bundle for drift-capable routes. |
+| `outputFileTracingExcludes` | Strip repo files the tracer **over**-includes back **out** of the bundle. |
+
+### Includes — pulling WASM the tracer can't see
+
+The tree-sitter grammar binaries are read with `fs` at runtime and never `import`ed, so static tracing has no way to discover them. `outputFileTracingIncludes` maps every route that can touch drift capture or check — `/wiki/[slug]`, `/api/drift`, `/api/generate/page`, and the two `/api/outline/*` routes — to the full list of grammar `.wasm` files (TypeScript, JavaScript, Python, Go, Rust, Java).
+
+<CodeEmbed path="next.config.ts" symbol="nextConfig">{`outputFileTracingIncludes: Object.fromEntries(
+  ["/wiki/[slug]", "/api/drift", "/api/generate/page",
+   "/api/outline/approve", "/api/outline/retry"].map((route) => [
+    route,
+    ["node_modules/web-tree-sitter/*.wasm",
+     "node_modules/tree-sitter-typescript/*.wasm",
+     /* python, go, rust, java, javascript … */],
+  ]),
+),`}</CodeEmbed>
+
+### Excludes — pushing repo files back out
+
+The generation pipeline does `fs` work against dynamic paths, which makes the tracer nervously sweep the whole project root into the bundle. `outputFileTracingExcludes` (keyed on `"*"`, i.e. every route) lists everything that must **not** ship: `./src/**`, `./docs/**`, `./scripts/**`, `./.codewiki/**`, plus root files like `CONTEXT.md`, `VISION.md`, and lockfiles.
+
+<Note type="warning" title="Excludes are a leak boundary, not just size trimming">
+Without the exclude list, the published package would carry `.codewiki/`, `docs/`, and `src/` from **this** repo into every user's install. The list keeps CodeWiki's own source and generated wiki out of the shipped artifact.
+</Note>
+
+## The .npmrc dependency
+
+The tracing config only produces a *publishable* tree because of one line in <Citation path=".npmrc" />: `node-linker=hoisted`. pnpm's default symlinked `node_modules` layout can't be copied or published — npm strips symlinks — so the flat real-file layout is what lets `prepare-standalone.mjs` copy the traced modules out of `.next/standalone/` with `dereference: true`.
+
+<Note type="info" title="Where this runs in the build">
+`outputFileTracing*` take effect during `next build`, which is the first step of the `build:dist` script (<Citation path="package.json" />): `next build && node scripts/prepare-standalone.mjs && node scripts/build-mcp.mjs`. `prepublishOnly` chains `build:dist` so publishing always re-traces from source.
+</Note>

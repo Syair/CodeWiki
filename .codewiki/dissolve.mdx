@@ -1,0 +1,112 @@
+---
+title: Dissolve
+type: glossary
+generated_at_sha: a28bd69
+generated_at: 2026-07-08T07:50:55.584Z
+generated_by:
+  agent_id: claude
+  version: 2.1.204 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/consolidate-apply.ts
+    symbol: MergeOp
+    body_hash: 72b4c081e00468ca
+    signature_hash: c0012dede0b16c97
+  - kind: symbol
+    path: src/lib/wiki/consolidate-apply.ts
+    symbol: applyMerge
+    body_hash: bcd29d72286ad1f2
+    signature_hash: f7b657a2cfe8267b
+  - kind: symbol
+    path: src/lib/wiki/consolidate-apply.ts
+    symbol: MergeResult
+    body_hash: 79da8cb27d281ead
+    signature_hash: e4903049f6a2ce95
+  - kind: symbol
+    path: src/lib/wiki/wiki-pages.ts
+    symbol: unionReferences
+    body_hash: cac2401f0bb4ffed
+    signature_hash: 5290002f1115e41e
+  - kind: symbol
+    path: src/lib/wiki/crosslinks.ts
+    symbol: rewriteCrossLinkId
+    body_hash: 51c8e10d802b308b
+    signature_hash: 3eb70c9c69cd79fc
+  - kind: symbol
+    path: src/lib/wiki/consolidate.ts
+    symbol: MergeCandidate
+    body_hash: a70512c9df5e5e00
+    signature_hash: eedb8f75a9228321
+  - kind: lines
+    path: src/lib/wiki/consolidate.ts
+    lines:
+      - 154
+      - 167
+    body_hash: 98e53445eb5fc56d
+capabilities:
+  - path: src/lib/wiki/consolidate-apply.ts
+    symbol: applyMerge
+    purpose: merge one wiki page into another — fold its references, repoint inbound links and children, then delete the loser
+    status: exported
+    body_hash: bcd29d72286ad1f2
+    signature_hash: f7b657a2cfe8267b
+  - path: src/lib/wiki/wiki-pages.ts
+    symbol: unionReferences
+    purpose: combine two pages' reference lists into one, removing duplicate citations
+    status: exported
+    body_hash: cac2401f0bb4ffed
+    signature_hash: 5290002f1115e41e
+  - path: src/lib/wiki/crosslinks.ts
+    symbol: rewriteCrossLinkId
+    purpose: repoint every cross-link pointing at one page id to a different page id in an MDX body
+    status: exported
+    body_hash: 51c8e10d802b308b
+    signature_hash: 3eb70c9c69cd79fc
+id: 01KX0BCKHTK190XXT58G5H045G
+provenance: outline
+parent: 01KVVYBRAN5G7VRZAWZ8GA52H4
+---
+
+**Dissolve** is the term CodeWiki uses for the *losing* page in a consolidation merge — the page that gets folded into a survivor and then deleted. Its counterpart is the **keep** page (the survivor). A merge is always a pair: `{ keep, dissolve }`.
+
+The word names the page's fate, not an action you invoke directly. When <CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" /> proposes merging two near-duplicate pages, one of them is chosen to dissolve into the other.
+
+## Keep vs. dissolve
+
+When the detector finds two pages whose citation sets overlap past the merge threshold, it must pick which one survives. The rule lives in the candidate builder: **keep the more comprehensive page** (more references); ties break toward the smaller id.
+
+<CodeEmbed path="src/lib/wiki/consolidate.ts" symbol="MergeCandidate">{`// Keep the more comprehensive page (more references); ties → smaller id.
+const keepA =
+  a.refs.size > b.refs.size ||
+  (a.refs.size === b.refs.size && a.entry.id <= b.entry.id);
+const keep = keepA ? a : b;
+const dissolve = keepA ? b : a;`}</CodeEmbed>
+
+The two ids travel together as a <Citation path="src/lib/wiki/consolidate-apply.ts" symbol="MergeOp" /> — `{ keep: string; dissolve: string }` — from proposal to the approved wire shape.
+
+## What dissolving does
+
+<Citation path="src/lib/wiki/consolidate-apply.ts" symbol="applyMerge" /> is where a page actually dissolves. Nothing about the loser is discarded silently — its content contributions are absorbed into the survivor first, and only then is the file removed:
+
+<StepList>
+  <Step number={1} title="Union references">
+    The dissolved page's citations are folded into the survivor via <Citation path="src/lib/wiki/wiki-pages.ts" symbol="unionReferences" />, deduplicated structurally so nothing is cited twice.
+  </Step>
+  <Step number={2} title="Repoint inbound links">
+    Every cross-link that pointed at the dissolved id is rewritten to the keep id with <Citation path="src/lib/wiki/crosslinks.ts" symbol="rewriteCrossLinkId" /> — including links on the keep page itself.
+  </Step>
+  <Step number={3} title="Re-parent children">
+    Any page whose `parent` was the dissolved page is moved under the survivor, so no child is orphaned.
+  </Step>
+  <Step number={4} title="Delete last">
+    Only after the survivors are written does the dissolved page's slug get deleted, and the routing map is rebuilt.
+  </Step>
+</StepList>
+
+<Note type="info" title="Ordering is the safety guarantee">
+Writes precede the delete on purpose. If the process dies mid-merge, the dissolved page still exists on disk and every link still resolves to it — **nothing points at nothing**. The <Citation path="src/lib/wiki/consolidate-apply.ts" symbol="MergeResult" /> reports the survivor's slug, the `dissolvedSlug`, and how many links and children moved.
+</Note>
+
+## Dissolve is not discard
+
+Both remove a page, but they mean opposite things. A **dissolve** preserves the page's value — its references and inbound links are migrated into a survivor before deletion. A **discard** throws a page away outright with no survivor to inherit from. Reach for the consolidation flow for the full merge / re-parent / discard picture, and the <CrossLink id="01KWBD0M78DAZ7PTKXF46MTHV4" page="Link graph vs. navigation forest" /> glossary for how the repointed links and re-parented children relate.

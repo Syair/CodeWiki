@@ -1,11 +1,11 @@
 ---
 title: Digest Computation
 type: flow
-generated_at_sha: 15914c9
-generated_at: 2026-06-24T15:59:30.083Z
+generated_at_sha: 79ee748
+generated_at: 2026-07-08T06:32:08.339Z
 generated_by:
   agent_id: claude
-  version: 2.1.190 (Claude Code)
+  version: 2.1.204 (Claude Code)
 references:
   - kind: symbol
     path: src/lib/drift/hash.ts
@@ -20,13 +20,18 @@ references:
   - kind: symbol
     path: src/lib/drift/capture.ts
     symbol: captureReferenceHashes
-    body_hash: 9dd4d738d34919d4
+    body_hash: 47740a5b54b3ee79
     signature_hash: 2f659752488160f9
   - kind: symbol
     path: src/lib/drift/check.ts
     symbol: checkReference
-    body_hash: 500e69147e046e63
-    signature_hash: 03c3538e53ac9f62
+    body_hash: db50179d683a0f45
+    signature_hash: 6e1496e08daf54ad
+  - kind: symbol
+    path: src/lib/drift/classify.ts
+    symbol: classifyReference
+    body_hash: 389e91f14bfc9c61
+    signature_hash: 19cfa882555a4890
   - kind: symbol
     path: src/lib/drift/treesitter.ts
     symbol: ResolvedSymbol
@@ -45,13 +50,13 @@ provenance: agent-expand
 parent: 01KVVYDD0YWJA7JY7GRH11WMQJ
 ---
 
-A **digest** in CodeWiki is a short content hash stamped onto each reference a page cites. The same hash is computed twice — once at generation time, when the code is read to write the page, and again at view time, when CodeWiki checks whether the page is still accurate. If the two digests disagree, the cited code changed underneath the page. This is the foundation of drift detection ([ADR-0002](docs/adr/0002-drift-detection-per-symbol-hash.md)).
+A **digest** in CodeWiki is a short content hash stamped onto each reference a page cites. The same hash is computed twice — once at **capture time**, when the code is read to write the page, and again at **check time**, when CodeWiki verifies the page is still accurate. If the two digests disagree, the cited code changed underneath the page. This is the foundation of drift detection ([ADR-0002](docs/adr/0002-drift-detection-per-symbol-hash.md)).
 
 The whole mechanism rests on one rule: **a hash mismatch must mean the code changed — never that whitespace or line endings differed between the two reads.** Everything below exists to uphold that invariant.
 
 ## The two functions
 
-Digest computation lives entirely in **`src/lib/drift/hash.ts`** and is just two small, pure functions.
+Digest computation itself lives entirely in **`src/lib/drift/hash.ts`** and is just two small, pure functions.
 
 <CodeEmbed path="src/lib/drift/hash.ts" symbol="contentHash">{`/** Normalize line endings and strip trailing whitespace per line. */
 export function normalizeForHash(text: string): string {
@@ -81,13 +86,7 @@ The capture and check reads can come from different working trees, editors, or O
 
 ## What gets hashed
 
-A digest is always computed over a slice of source — never the whole file. What slice depends on the reference `kind`:
-
-- **`symbol`** references hash the full declaration text into `body_hash`, and the declaration *head* (the signature) into a separate `signature_hash`.
-- **`lines`** references hash the cited line range into `body_hash`.
-- **`file`** references carry no digest — they are too coarse to hash meaningfully.
-
-These fields are optional columns on the reference schema in **`src/lib/wiki/schema.ts`**:
+A digest is always computed over a *slice* of source — never the whole file. What slice depends on the reference `kind`, as declared in the discriminated union in **`src/lib/wiki/schema.ts`**:
 
 <CodeEmbed path="src/lib/wiki/schema.ts">{`z.object({
   kind: z.literal("symbol"),
@@ -97,7 +96,11 @@ These fields are optional columns on the reference schema in **`src/lib/wiki/sch
   signature_hash: z.string().optional(),   // sha256 of the declaration head
 }),`}</CodeEmbed>
 
-The two-hash split for symbols is deliberate. The signature comes from <Citation path="src/lib/drift/treesitter.ts" symbol="ResolvedSymbol" /> — for a function-like node it's everything up to the body, otherwise the first line. Hashing it separately lets the checker distinguish *"only the body changed"* from *"the API itself changed."*
+- **`symbol`** references hash the full declaration text into `body_hash`, and the declaration *head* (the signature) into a separate `signature_hash`.
+- **`lines`** references hash the cited line range into `body_hash` only.
+- **`file`** references carry no digest — they are too coarse to hash meaningfully.
+
+The two-hash split for symbols is deliberate. The signature comes from <Citation path="src/lib/drift/treesitter.ts" symbol="ResolvedSymbol" /> — for a function-like node it is everything up to the body, otherwise the first line. Hashing it separately lets the classifier distinguish *"only the body changed"* from *"the API itself changed."*
 
 ## When digests are computed
 
@@ -114,7 +117,7 @@ The two-hash split for symbols is deliberate. The signature comes from <Citation
     Cap->>Cap: contentHash(text)
     Cap->>Page: stamp body_hash / signature_hash
   end
-  Note over Page,FS: Check time — every page view
+  Note over Page,FS: Check time — every drift sweep
   Page->>FS: re-resolve same ref
   FS-->>Page: current text
   Page->>Page: contentHash(text) === stored hash ?`} />
@@ -123,11 +126,15 @@ The two-hash split for symbols is deliberate. The signature comes from <Citation
 
 <Citation path="src/lib/drift/capture.ts" symbol="captureReferenceHashes" /> is the write side. After a page passes validation and before it is persisted, it walks every `symbol`/`lines` reference, resolves it against the codebase *as it exists right now*, and stamps the digest into the raw frontmatter object.
 
-It is intentionally **best-effort**: if a symbol can't be resolved or a file can't be read, that reference is simply left hashless rather than failing the whole page. The check side reports such references honestly instead of pretending they're fresh.
+It reads through the validated `references` but writes hashes into the *raw* frontmatter objects, so unknown YAML keys survive serialization. The same symbol-kind stamping is applied to a page's `capabilities` list — capability search classifies those off these hashes exactly as drift classifies a symbol reference (<CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Per-page generation lifecycle" />).
+
+Capture is intentionally **best-effort**: if a symbol can't be resolved or a file can't be read, that reference is simply left hashless rather than failing the whole page. Any unexpected error returns the source unchanged — capture must never lose a validated page.
 
 ### Check (view time)
 
-<Citation path="src/lib/drift/check.ts" symbol="checkReference" /> is the read side. For each reference it re-reads the source, recomputes `contentHash`, and compares against the stored value:
+The read side is split in two by design. <Citation path="src/lib/drift/check.ts" symbol="checkReference" /> does the *effects* — file I/O, line slicing, and tree-sitter symbol resolution — then hands a fully-resolved `Probe` to the pure rule <Citation path="src/lib/drift/classify.ts" symbol="classifyReference" />, which decides the status with no I/O.
+
+`classifyReference` is where the digest comparison actually happens. For a resolved symbol it recomputes `contentHash` and compares:
 
 - `contentHash(current) === body_hash` → **fresh**
 - mismatch, but `signature_hash` still matches → **stale** (body changed, signature intact)
@@ -136,11 +143,11 @@ It is intentionally **best-effort**: if a symbol can't be resolved or a file can
 - no stored hash and no git baseline → **unknown**
 
 <Note type="tip" title="Git is an optimization, not the source of truth">
-Before recomputing any hash, the checker consults git: a file unchanged since the page's `generated_at_sha` cannot have drifted, so its references are marked fresh without re-resolution. The per-symbol digest remains the source of truth — git only lets the common case skip work. See <CrossLink page="Drift Detection" />.
+Before recomputing any hash, the checker consults git: a file unchanged since the page's `generated_at_sha` is **fresh** by the git rule, so the classifier never inspects its resolution — the resolver is `skipped`. The per-symbol digest remains the source of truth; git only lets the common case skip work. See <CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" />.
 </Note>
 
 ## Why hashes instead of git diffs
 
 Per ADR-0002, CodeWiki hashes content rather than mapping git hunks back to symbols. A hash comparison is **local and self-contained** — it needs only the stored digest and the current source, with no diff parsing or hunk-to-symbol attribution. That keeps the staleness model simple to reason about and resistant to refactors that move code around without changing it.
 
-The digest is also what powers repair ranking: when a symbol moves or is renamed, a surviving `signature_hash` match is strong evidence that a relocated declaration is the *same* symbol, letting CodeWiki propose a fix instead of just flagging breakage.
+The digest is also what powers repair ranking: when a symbol moves or is renamed, a surviving `signature_hash` match is strong evidence that a relocated declaration is the *same* symbol, letting CodeWiki propose a fix instead of only flagging breakage.

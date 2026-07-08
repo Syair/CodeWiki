@@ -1,0 +1,166 @@
+---
+title: Design-sync --tw-* token cleanup
+type: flow
+generated_at_sha: a28bd69
+generated_at: 2026-07-08T07:50:58.560Z
+generated_by:
+  agent_id: claude
+  version: 2.1.204 (Claude Code)
+references:
+  - kind: file
+    path: .design-sync/postbuild-css.mjs
+  - kind: lines
+    path: .design-sync/postbuild-css.mjs
+    lines:
+      - 34
+      - 57
+    body_hash: e8327a44004ef8d6
+  - kind: symbol
+    path: .design-sync/postbuild-css.mjs
+    symbol: countRefs
+    body_hash: 5e131bd5cf990b4f
+    signature_hash: 5d5a4bc1df19c59c
+  - kind: symbol
+    path: .design-sync/postbuild-css.mjs
+    symbol: tryInlineTransformRule
+    body_hash: 75f03400b27a9180
+    signature_hash: ac48b19f865d317e
+  - kind: lines
+    path: .design-sync/postbuild-css.mjs
+    lines:
+      - 143
+      - 172
+    body_hash: 627acb7c8ace97f9
+  - kind: lines
+    path: .design-sync/postbuild-css.mjs
+    lines:
+      - 174
+      - 198
+    body_hash: b44c766dd9666f1c
+  - kind: lines
+    path: .design-sync/postbuild-css.mjs
+    lines:
+      - 200
+      - 220
+    body_hash: 80b33e2d68ffa7e6
+  - kind: file
+    path: .design-sync/render-fingerprint.mjs
+  - kind: file
+    path: .design-sync/render-fingerprint-diff.mjs
+  - kind: lines
+    path: .design-sync/NOTES.md
+    lines:
+      - 16
+      - 28
+    body_hash: 9939230204d0491f
+  - kind: lines
+    path: .design-sync/render-fingerprint.mjs
+    lines:
+      - 1
+      - 64
+    body_hash: e49c2f7b4a8eba98
+  - kind: lines
+    path: .design-sync/render-fingerprint.mjs
+    lines:
+      - 25
+      - 42
+    body_hash: e8c3b584568c20e7
+  - kind: lines
+    path: .design-sync/render-fingerprint.mjs
+    lines:
+      - 44
+      - 60
+    body_hash: 0fef859c0b64cfed
+  - kind: lines
+    path: .design-sync/render-fingerprint-diff.mjs
+    lines:
+      - 1
+      - 34
+    body_hash: cbbfa3d2d62d656e
+  - kind: lines
+    path: .design-sync/render-fingerprint-diff.mjs
+    lines:
+      - 10
+      - 24
+    body_hash: f448f125b8b13f55
+id: 01KX0BEMGASNBVAFMXEX0RZXWK
+provenance: outline
+parent: 01KX0BEMGASNBVAFMXEX0RZXWK
+---
+
+The **`--tw-*` token cleanup** is a PostCSS transform that strips Tailwind v4 runtime plumbing out of the compiled design-sync bundle before it ships to claude.ai/design. It runs as a standalone script, **`.design-sync/postbuild-css.mjs`**, invoked as `node .design-sync/postbuild-css.mjs ds-bundle/_ds_bundle.css` after `package-build.mjs` and before validate/upload.
+
+## Why it exists
+
+claude.ai/design's `check_design_system` token scanner flags every Tailwind v4 runtime variable (`--tw-scale-x`, `--tw-leading`, `--tw-ring-color`, …) declared inside a style rule as an **"unclassified token."** Those variables are Tailwind's internal plumbing, not design tokens — but the scanner can't tell the difference. Rather than ask the scanner to ignore them, this transform removes the plumbing that is *provably inert* in the target environment.
+
+<Note type="info" title="The safety premise: @property">
+The design environment is Chromium, which supports `@property`. Every `--tw-*` variable is registered with an `@property` rule carrying its initial-value. That means the universal <code>*&#123;--tw-*:initial&#125;</code> fallback block (a shim for non-`@property` browsers) is inert, and any declaration that merely re-asserts a variable's registered default is redundant. This is what makes removal safe. See <CrossLink id="01KVVYYSC41TEX86QZZ2GVZ17Z" page="Tailwind v4 Styling Pipeline & CSS Transform" /> for how the bundle is compiled.
+</Note>
+
+## The pipeline
+
+The script parses the CSS once, then walks it in a fixed sequence of passes that each target one class of removable plumbing.
+
+<Mermaid chart={`flowchart TD
+  A["parse _ds_bundle.css"] --> B["pass 0: index @property initials + count var() refs"]
+  B --> C["pass 1: drop dead vars, redundant defaults; inline scale/translate"]
+  C --> D["pass 1b: eliminate --tw-leading via cascade-safe reorder"]
+  D --> E["pass 1c: drop always-transparent box-shadow layers"]
+  E --> F["pass 2: remove now-unused @property blocks + empty at-rules"]
+  F --> G["write file + log stats to stderr"]`} />
+
+### Pass 0 — build the reference index
+
+The script first walks every `@property` rule to record each variable's **initial-value** into an `initial` map, then walks every declaration through <Citation path=".design-sync/postbuild-css.mjs" symbol="countRefs" /> to tally how many times each `--tw-*` variable is read via `var()`. A variable that is declared (or registered) but has **zero readers** is added to the `dead` set.
+
+### Pass 1 — dead declarations, redundant defaults, transforms
+
+The main rule walk applies three removals per `--tw-*` declaration:
+
+- **Dead** variables (in the `dead` set) → the declaration is removed.
+- **Redundant defaults** — a value equal to the variable's `@property` initial, or the bare `initial` keyword — → removed, since the `@property` registration already covers it. This is what collapses the universal reset block.
+- **Transform shorthands** — <Citation path=".design-sync/postbuild-css.mjs" symbol="tryInlineTransformRule" /> folds `--tw-scale-x/y` and `--tw-translate-x/y` setters directly into the `scale:` / `translate:` shorthand, e.g. `.scale-110{scale:110% 110%}`, then the now-unused variable lines are dropped.
+
+Any rule left with no nodes is removed.
+
+### Pass 1b — eliminate `--tw-leading` safely
+
+`--tw-leading` can't be naively inlined: its variable indirection is what makes `leading-*` win over `text-*` regardless of source order. Removing it wrong caused a cascade regression the render-diff caught.
+
+The cascade-safe fix rewrites each consumer `line-height:var(--tw-leading,FB)` down to its fallback `line-height:FB`, then re-emits each `leading-*` setter as a direct `line-height` rule **appended to end-of-file** so it still wins for elements that have both. Composition survives: `.text-lg .leading-relaxed` still yields relaxed leading.
+
+### Pass 1c — drop always-transparent shadow layers
+
+Tailwind composes `box-shadow` from five layer variables. The inset / ring-offset layers (`--tw-inset-shadow`, `--tw-inset-ring-shadow`, `--tw-ring-offset-shadow`) are only set by utilities this DS never uses, so they stay at their transparent `0 0 #0000` default. A guard confirms none is ever set to a non-default value anywhere, then those `var(...)` fragments are spliced out of the `box-shadow` composition.
+
+### Pass 2 — collect the garbage
+
+With all consumers rewritten, the script recomputes which variables are still referenced and removes every `@property` block for a `--tw-*` variable that is now fully unused. A final loop prunes any wrapper at-rule (`@supports`, `@layer`) left empty.
+
+## What it deliberately leaves alone
+
+<Note type="warning" title="Irreducible bundle-side variables">
+Two buckets are **not** touched, because removing them would break correctness rather than just tidy the output:
+
+- **Ring colors / shadows** (`--tw-ring-color`, `--tw-ring-shadow`, `--tw-shadow`) — load-bearing composition. `--tw-ring-color` is set by a color utility and consumed by ring geometry in a *different* width-utility rule; baking it would need fragile per-combo selector generation.
+- **Enter/exit animations** (`--tw-enter-*`, `--tw-exit-*`) — consumed by `@keyframes` *during* a transition, which a static render-diff cannot observe, so a bake would be unverifiable.
+
+The honest long-term fix for these is the upstream scanner excluding `--tw-*`, not a bundle-side rewrite. They surface as one expected, non-blocking `[TOKENS_MISSING]` warning at validate time.
+</Note>
+
+## Correctness proof: the render oracle
+
+Because the transform rewrites shipped CSS, it is guarded by a computed-style oracle rather than trusted on inspection. **`.design-sync/render-fingerprint.mjs`** (Playwright/Chromium) captures a per-component-card fingerprint — every standard computed property plus bounding box — and a screenshot. **`.design-sync/render-fingerprint-diff.mjs`** diffs two captures element-by-element. The workflow: capture once *before* the transform, once *after*; they must match.
+
+The measured result (per **`.design-sync/NOTES.md`**): **174 → 61** `--tw-*` declarations, **19** `@property` blocks dropped, 90.3 KB → 84.7 KB, with all 19 component screenshots byte-for-byte identical. The transform is idempotent and deterministic.
+
+<Note type="danger" title="Run it on every re-sync">
+There is no post-build hook in the skill driver. After the build step you must manually run <code>node .design-sync/postbuild-css.mjs ds-bundle/_ds_bundle.css</code> before validate/upload. Skipping it re-introduces the `check_design_system` unclassified-token findings.
+</Note>
+
+## Related pages
+
+- <CrossLink id="01KVVYTQ82PZFRPRW6QNXAGPVP" page="Design-sync bundle configuration" /> — how the bundle and its `buildCmd` are configured.
+- <CrossLink id="01KVVYC37EPN5BNVWPRMW20VNX" page="Build, Packaging & Design-Sync Tooling" /> — where this step sits in the wider tooling.
+- <CrossLink id="01KX0BEMGASNBVAFMXEX0RZXWK" page="Render-diff oracle" /> — the fingerprint/diff correctness harness in depth.
