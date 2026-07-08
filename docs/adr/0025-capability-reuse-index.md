@@ -1,5 +1,7 @@
 # Capability reuse index: agent-authored intent-prose over reusable code, served through the Live endpoint
 
+> **Amended by [ADR-0026](0026-widen-capability-authoring-beyond-module-pages.md):** the "author capabilities onto **Module** pages / non-Module pages omit them" gate below is superseded — capability authoring now gates on whether a page *cites reusable functions*, not on its page type, with search deduping by `path#symbol`. Everything else in this ADR stands.
+
 > **Amends the retrieval boundary of [ADR-0016](0016-knowledge-graph-view-is-page-centric.md) and re-opens one item deferred by [ADR-0024](0024-selective-reuse-from-graphify.md).** ADR-0016 rejected a full code/symbol index on the grounds that "the agent already has grep/LSP for raw code," scoping the *undocumented "does a util like this already exist?"* case out. This ADR narrows that claim: grep is *literal*, and the observed duplication failure is *semantic* — the agent searches for a concept and the existing function is named for its implementation, so grep returns nothing. We add a **Capability** layer — agent-authored intent-prose over the reusable code surface — that bridges exactly that gap, without building the symbol-level *extractor* ADR-0024 deferred.
 
 ## Context
