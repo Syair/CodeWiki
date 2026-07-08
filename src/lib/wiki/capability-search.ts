@@ -17,6 +17,10 @@
  * result — and **stale** ones are returned flagged so the caller verifies
  * against the live Source window before reuse.
  *
+ * Results are **deduplicated by `path#symbol`** (ADR-0026): capability
+ * authoring is no longer Module-only, so one reusable function can be
+ * documented — and described — by several pages; search returns it once.
+ *
  * The pure matcher (`searchCapabilities`) is fixture-testable; the I/O
  * wrapper (`capabilitySearchHits`) is what the MCP operation calls.
  */
@@ -24,7 +28,12 @@
 import { checkReference } from "@/lib/drift/check";
 import { defaultSymbolResolver, type SymbolResolver } from "@/lib/drift/treesitter";
 import { capabilityReference, type Capability, type CapabilityStatus } from "./schema";
-import { loadOrBuildRoutingMap, type RoutingMap, type RoutingMapEntry } from "./routing-map";
+import {
+  loadOrBuildRoutingMap,
+  symbolUnit,
+  type RoutingMap,
+  type RoutingMapEntry,
+} from "./routing-map";
 import { overlapCoefficient, tokenize } from "./title-match";
 
 /** A capability scored against the query, with its owning page. */
@@ -51,6 +60,11 @@ export function capabilityTokens(cap: Capability): Set<string> {
  * Pure: rank the map's capabilities against a free-text query. Same shape and
  * thresholds as `findRelated` — overlap coefficient, ties broken
  * deterministically (by page slug, then symbol).
+ *
+ * Deduplicated by `path#symbol` (ADR-0026): when several pages document the
+ * same reusable function, only one hit survives — the deterministic winner is
+ * the first after sorting, i.e. highest score, then owning page slug, then
+ * symbol.
  */
 export function searchCapabilities(
   map: RoutingMap,
@@ -67,14 +81,23 @@ export function searchCapabilities(
       if (score >= minScore) scored.push({ entry, capability, score });
     }
   }
-  return scored
-    .sort(
-      (a, b) =>
-        b.score - a.score ||
-        a.entry.slug.localeCompare(b.entry.slug) ||
-        a.capability.symbol.localeCompare(b.capability.symbol),
-    )
-    .slice(0, limit);
+  scored.sort(
+    (a, b) =>
+      b.score - a.score ||
+      a.entry.slug.localeCompare(b.entry.slug) ||
+      a.capability.symbol.localeCompare(b.capability.symbol),
+  );
+  // Dedup by path#symbol (ADR-0026). The sort above already put the winning
+  // instance of each symbol first, so first-seen wins.
+  const seen = new Set<string>();
+  const deduped: ScoredCapability[] = [];
+  for (const item of scored) {
+    const key = symbolUnit(item.capability.path, item.capability.symbol);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    deduped.push(item);
+  }
+  return deduped.slice(0, limit);
 }
 
 /** One capability-search result as the Live endpoint returns it. */

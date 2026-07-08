@@ -132,6 +132,57 @@ describe("generatePage (fake agent)", () => {
     expect(hits[0].stale).toBe(false);
   });
 
+  it("authors capabilities on a non-Module page — the gate is citations, not type (ADR-0026)", async () => {
+    await mkdir(join(cwd, "src"), { recursive: true });
+    await writeFile(
+      join(cwd, "src", "cart.ts"),
+      "export function computeCartValue(items: number[]) {\n" +
+        "  return items.reduce((a, b) => a + b, 0);\n" +
+        "}\n",
+      "utf8",
+    );
+    // A flow page (not a Module) that cites a reusable function authors it.
+    const flowWithCapabilities = fence(
+      [
+        "---",
+        "title: Cart pricing",
+        "type: flow",
+        "generated_at_sha: abc123",
+        "capabilities:",
+        "  - path: src/cart.ts",
+        "    symbol: computeCartValue",
+        "    purpose: sum the total price of all items in a shopping cart",
+        "    status: exported",
+        "---",
+        "",
+        "Body prose.",
+        "",
+      ].join("\n"),
+    );
+    const agent = createFakeAgent({ respond: flowWithCapabilities });
+    const result = await generatePage({
+      agent,
+      topic: "Cart pricing",
+      type: "flow",
+      cwd,
+      wikiDir,
+      git: fakeGit,
+    });
+    expect(result.ok).toBe(true);
+
+    // The widened prompt asks any citing page for capabilities, not Module-only.
+    expect(agent.calls[0].prompt).toContain("regardless of the page's type");
+    expect(agent.calls[0].prompt).not.toContain("Non-module pages omit");
+
+    // The flow page's capabilities are validated, stamped, and findable.
+    const written = await readFile(join(wikiDir, "cart-pricing.mdx"), "utf8");
+    const caps = splitPage(written)!.frontmatter.capabilities;
+    expect(caps).toHaveLength(1);
+    expect(caps[0].body_hash).toMatch(/^[0-9a-f]{16}$/);
+    const hits = await capabilitySearchHits(cwd, wikiDir, "sum total prices");
+    expect(hits.map((h) => h.symbol)).toEqual(["computeCartValue"]);
+  });
+
   it("retries once on a validation failure, carrying the errors into the retry prompt", async () => {
     const agent = createFakeAgent({
       // Attempt 1 references an unknown JSX component → validateComponents fails.
