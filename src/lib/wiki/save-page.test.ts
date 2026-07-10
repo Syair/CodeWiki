@@ -286,6 +286,144 @@ describe("savePage (create)", () => {
     expect(second.warnings![0]).toContain("2 of 2");
   });
 
+  describe("update path (COD-62)", () => {
+    it("fully replaces content, preserves identity, and restamps Fresh", async () => {
+      const created = await savePage(input(), { cwd, wikiDir, git });
+      expect(created.status).toBe("created");
+      if (created.status !== "created") return;
+
+      const later = createFakeGit({ headSha: "def5678" });
+      const updated = await savePage(
+        input({
+          id: created.page.id,
+          title: "Login lifecycle",
+          body:
+            "# Login lifecycle\n\nNow also " +
+            '<Citation path="src/auth.ts" symbol="logout" />.\n',
+        }),
+        { cwd, wikiDir, git: later },
+      );
+      expect(updated.status).toBe("updated");
+      if (updated.status !== "updated") return;
+      // Immutable slug, immutable id.
+      expect(updated.page.slug).toBe("login-handling");
+      expect(updated.page.id).toBe(created.page.id);
+
+      const source = await readFile(join(wikiDir, "login-handling.mdx"), "utf8");
+      const fm = splitPage(source)!.frontmatter;
+      expect(fm.title).toBe("Login lifecycle");
+      expect(fm.provenance).toBe("direct"); // origin, untouched
+      expect(fm.generated_at_sha).toBe("def5678"); // restamped
+      expect(fm.references).toHaveLength(1);
+      expect(fm.references[0]).toMatchObject({ kind: "symbol", symbol: "logout" });
+      expect(
+        fm.references[0].kind === "symbol" && fm.references[0].body_hash,
+      ).toMatch(/^[0-9a-f]{16}$/);
+      expect(source).toContain("Login lifecycle");
+      expect(source).not.toContain("Auth starts at");
+    });
+
+    it("preserves the original provenance of a non-direct page", async () => {
+      const outlinePage = [
+        "---",
+        "id: 01ARZ3NDEKTSV4RRFFQ69G5FAV",
+        "title: Retry logic",
+        "type: flow",
+        "provenance: outline",
+        "generated_at_sha: old0000",
+        "---",
+        "",
+        "# Retry logic",
+        "",
+      ].join("\n");
+      await writeFile(join(wikiDir, "retry-logic.mdx"), outlinePage, "utf8");
+
+      const updated = await savePage(
+        input({
+          id: "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+          title: "Retry policy",
+          body: "# Retry policy\n\nRewritten.\n",
+        }),
+        { cwd, wikiDir, git },
+      );
+      expect(updated.status).toBe("updated");
+      const source = await readFile(join(wikiDir, "retry-logic.mdx"), "utf8");
+      const fm = splitPage(source)!.frontmatter;
+      expect(fm.provenance).toBe("outline"); // origin never changes
+      expect(fm.generated_at_sha).toBe("abc1234");
+    });
+
+    it("rejects a parent change, pointing at Consolidation", async () => {
+      const root = await savePage(input(), { cwd, wikiDir, git });
+      const other = await savePage(
+        input({ title: "Session tokens", body: "Prose.\n" }),
+        { cwd, wikiDir, git },
+      );
+      expect(root.status).toBe("created");
+      expect(other.status).toBe("created");
+      if (root.status !== "created" || other.status !== "created") return;
+
+      const moved = await savePage(
+        input({ id: root.page.id, parentId: other.page.id }),
+        { cwd, wikiDir, git },
+      );
+      expect(moved.status).toBe("invalid");
+      if (moved.status === "invalid") {
+        expect(moved.errors[0]).toContain("Consolidation");
+      }
+
+      // Same (unchanged) parent is accepted — a no-op, not a move.
+      const same = await savePage(
+        input({ id: root.page.id, parentId: undefined }),
+        { cwd, wikiDir, git },
+      );
+      expect(same.status).toBe("updated");
+    });
+
+    it("errors on an unknown id, naming it", async () => {
+      await expect(
+        savePage(input({ id: "01UNKNOWNUNKNOWNUNKNOWN000" }), {
+          cwd,
+          wikiDir,
+          git,
+        }),
+      ).rejects.toThrowError(/01UNKNOWNUNKNOWNUNKNOWN000/);
+    });
+
+    it("applies strict validation on update and leaves the original intact", async () => {
+      const created = await savePage(input(), { cwd, wikiDir, git });
+      expect(created.status).toBe("created");
+      if (created.status !== "created") return;
+      const before = await readFile(join(wikiDir, "login-handling.mdx"), "utf8");
+
+      const bad = await savePage(
+        input({
+          id: created.page.id,
+          body: '<Citation path="src/auth.ts" symbol="gone" />\n',
+        }),
+        { cwd, wikiDir, git },
+      );
+      expect(bad.status).toBe("invalid");
+      const after = await readFile(join(wikiDir, "login-handling.mdx"), "utf8");
+      expect(after).toBe(before);
+    });
+
+    it("does not dedup against itself or others on update (retitle allowed)", async () => {
+      const created = await savePage(input(), { cwd, wikiDir, git });
+      expect(created.status).toBe("created");
+      if (created.status !== "created") return;
+
+      // Same title back at itself — findCoverage would score 1.0, but update
+      // skips dedup: rewriting the page is the resolution of a duplicate.
+      const same = await savePage(input({ id: created.page.id }), {
+        cwd,
+        wikiDir,
+        git,
+      });
+      expect(same.status).toBe("updated");
+    });
+  });
+
   it("returns busy while another writer holds the lock", async () => {
     expect(await tryAcquireExpandLock(wikiDir)).toBe(true);
     try {

@@ -341,6 +341,43 @@ describe("createCodewikiMcpServer", () => {
       expect(source).toContain("body_hash:");
     });
 
+    it("updates a page in place via its id", async () => {
+      const { client } = await connect();
+      const created = await client.callTool({
+        name: "save_page",
+        arguments: {
+          title: "Config loading",
+          type: "module",
+          body: "# Config loading\n\nInitial prose.\n",
+        },
+      });
+      const page = (created.structuredContent as { page: { id: string } }).page;
+
+      const updated = await client.callTool({
+        name: "save_page",
+        arguments: {
+          id: page.id,
+          title: "Config loading",
+          type: "module",
+          body: "# Config loading\n\nRewritten prose.\n",
+        },
+      });
+      expect(updated.isError).toBeFalsy();
+      const out = updated.structuredContent as {
+        status: string;
+        page: { id: string; slug: string };
+      };
+      expect(out.status).toBe("updated");
+      expect(out.page.id).toBe(page.id);
+
+      const source = await readFile(
+        join(cwd, WIKI_DIR, "config-loading.mdx"),
+        "utf8",
+      );
+      expect(source).toContain("Rewritten prose.");
+      expect(source).not.toContain("Initial prose.");
+    });
+
     it("returns a branchable invalid status, not isError, for a bad citation", async () => {
       const { client } = await connect();
       const res = await client.callTool({

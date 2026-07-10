@@ -503,19 +503,25 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
           '"busy" means another write holds the lock; retry shortly. Call ' +
           "check_coverage before authoring to avoid wasted work.",
         inputSchema: {
+          id: z
+            .string()
+            .optional()
+            .describe(
+              "Existing page's immutable id to UPDATE in place (full content replacement; parent may not change). Omit to create.",
+            ),
           title: z.string().min(1).describe("Topic-noun page title"),
           type: z.enum(PAGE_TYPES),
           parentId: z
             .string()
             .optional()
-            .describe("Forest parent's page id; omit for a root page"),
+            .describe("Forest parent's page id; omit for a root page. Create-only."),
           body: z
             .string()
             .min(1)
             .describe("MDX body without frontmatter"),
         },
         outputSchema: {
-          status: z.enum(["created", "duplicate", "invalid", "busy"]),
+          status: z.enum(["created", "updated", "duplicate", "invalid", "busy"]),
           page: z
             .object({
               id: z.string(),
@@ -529,26 +535,30 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
           warnings: z.array(z.string()).optional(),
         },
       },
-      async ({ title, type, parentId, body }) =>
+      async ({ id, title, type, parentId, body }) =>
         guard(async () => {
-          const outcome = await savePageOp({ title, type, parentId, body });
+          const outcome = await savePageOp({ id, title, type, parentId, body });
           const summary =
             outcome.status === "created"
               ? `Created "${title}" (${outcome.page.url}).` +
                 (outcome.warnings?.length
                   ? `\n${outcome.warnings.map((w) => `⚠ ${w}`).join("\n")}`
                   : "")
-              : outcome.status === "duplicate"
-                ? `Already covered by "${outcome.page.title}" (${outcome.page.url}) — update it via save_page with id "${outcome.page.id}" instead.`
-                : outcome.status === "invalid"
-                  ? `Invalid page — fix and resubmit:\n${outcome.errors
-                      .map((e) => `- ${e}`)
-                      .join("\n")}`
-                  : "Another write is in progress; try again shortly.";
+              : outcome.status === "updated"
+                ? `Updated "${title}" (${outcome.page.url}) — restamped Fresh.`
+                : outcome.status === "duplicate"
+                  ? `Already covered by "${outcome.page.title}" (${outcome.page.url}) — update it via save_page with id "${outcome.page.id}" instead.`
+                  : outcome.status === "invalid"
+                    ? `Invalid page — fix and resubmit:\n${outcome.errors
+                        .map((e) => `- ${e}`)
+                        .join("\n")}`
+                    : "Another write is in progress; try again shortly.";
           const structured: Record<string, unknown> = { status: outcome.status };
-          if (outcome.status === "created") {
+          if (outcome.status === "created" || outcome.status === "updated") {
             structured.page = outcome.page;
-            if (outcome.warnings?.length) structured.warnings = outcome.warnings;
+            if (outcome.status === "created" && outcome.warnings?.length) {
+              structured.warnings = outcome.warnings;
+            }
           }
           if (outcome.status === "duplicate") {
             structured.page = outcome.page;

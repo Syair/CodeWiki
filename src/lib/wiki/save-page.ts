@@ -29,9 +29,10 @@ import { langForPath, defaultSymbolResolver } from "@/lib/drift/treesitter";
 import { readProjectFile, sliceLines } from "@/lib/drift/read-source";
 import { bindCrossLinkIds } from "./crosslinks";
 import { findCoverage } from "./expand";
-import { joinPage } from "@/lib/drift/frontmatter";
+import { joinPage, splitPage } from "@/lib/drift/frontmatter";
 import { withExpandLock } from "./expand-lock";
 import { newPageId } from "./id";
+import { readPage } from "./read";
 import {
   loadOrBuildRoutingMap,
   symbolUnit,
@@ -54,6 +55,13 @@ export class SavePageError extends Error {
 }
 
 export type SavePageInput = {
+  /**
+   * Present ⇒ update that page in place (full replacement of the content
+   * fields); absent ⇒ create. id and slug are immutable, provenance is origin
+   * and never restamped, and `parentId` may not differ from the existing
+   * parent — moves belong to Consolidation (ADR-0015/0027).
+   */
+  id?: string;
   title: string;
   type: PageType;
   /** Forest parent's page id. Omit for a root. Create-only (ADR-0027). */
@@ -66,6 +74,7 @@ export type SavedPageRef = { id: string; slug: string; title: string; url: strin
 
 export type SavePageOutcome =
   | { status: "created"; page: SavedPageRef; warnings?: string[] }
+  | { status: "updated"; page: SavedPageRef }
   | { status: "duplicate"; page: SavedPageRef; score: number }
   | { status: "invalid"; errors: string[] }
   | { status: "busy" };
@@ -315,10 +324,54 @@ export async function savePage(
     errors.push(...(await resolveReferencesStrictly(derived.references, cwd)));
   }
 
-  // -- Forest parent must exist (create-only; moves are Consolidation's) --
   const map: RoutingMap = await loadOrBuildRoutingMap(wikiDir);
-  const parent = input.parentId ?? null;
-  if (parent && !map.pages.some((p) => p.id === parent)) {
+
+  // -- Update target: resolve the existing page by immutable id ----------
+  // Unknown id is a caller-facing error (not "invalid" — there is nothing in
+  // the page content to fix); an unparseable target can't be rewritten safely.
+  let existing: {
+    slug: string;
+    data: Record<string, unknown>;
+    parent: string | null;
+  } | null = null;
+  if (input.id !== undefined) {
+    const entry = map.pages.find((p) => p.id === input.id);
+    const raw = entry ? await readPage(entry.slug, wikiDir) : null;
+    if (!entry || !raw) {
+      throw new SavePageError(
+        `No page with id "${input.id}" — cannot update. Check the routing map for the page's id.`,
+      );
+    }
+    const split = splitPage(raw.source);
+    if (!split) {
+      throw new SavePageError(
+        `Page "${entry.slug}" (id ${input.id}) has unparseable frontmatter — repair its format before updating it.`,
+      );
+    }
+    existing = {
+      slug: entry.slug,
+      data: split.data,
+      parent: split.frontmatter.parent ?? null,
+    };
+  }
+
+  // -- Forest parent rules ------------------------------------------------
+  // Create: the parent must exist (a Sub-page is additive growth).
+  // Update: parent is create-only — a re-parent is a *move*, and moves are
+  // Consolidation's, the one gated flow for structural change (ADR-0015).
+  const parent = existing
+    ? existing.parent
+    : (input.parentId ?? null);
+  if (existing && input.parentId !== undefined) {
+    const requested = input.parentId ?? null;
+    if (requested !== existing.parent) {
+      errors.push(
+        `parentId may not change on update — re-parenting is a structural move, which belongs to Consolidation. ` +
+          `The page's parent stays ${existing.parent ? `"${existing.parent}"` : "unset (root)"}.`,
+      );
+    }
+  }
+  if (!existing && parent && !map.pages.some((p) => p.id === parent)) {
     errors.push(
       `parentId "${parent}" does not name an existing page — check the routing map.`,
     );
@@ -338,18 +391,33 @@ export async function savePage(
   }
   const now = opts.now?.() ?? new Date();
 
-  const pageId = newPageId();
-  const data: Record<string, unknown> = {
-    id: pageId,
-    title: input.title,
-    type: input.type,
-    ...(parent ? { parent } : {}),
-    provenance: "direct",
-    generated_at_sha: sha,
-    generated_at: now.toISOString(),
-    generated_by: { agent_id: "direct", version: null },
-    references: derived.references.map(referenceData),
-  };
+  const pageId = existing ? (input.id as string) : newPageId();
+  let data: Record<string, unknown>;
+  if (existing) {
+    // Full replacement of the content fields, on the *existing* raw YAML
+    // object so identity (id), origin (provenance), forest position (parent),
+    // and any keys outside our schema survive the rewrite untouched. The
+    // freshness stamps are re-asserted — an updated page comes out Fresh.
+    data = existing.data;
+    data.title = input.title;
+    data.type = input.type;
+    data.generated_at_sha = sha;
+    data.generated_at = now.toISOString();
+    data.generated_by = { agent_id: "direct", version: null };
+    data.references = derived.references.map(referenceData);
+  } else {
+    data = {
+      id: pageId,
+      title: input.title,
+      type: input.type,
+      ...(parent ? { parent } : {}),
+      provenance: "direct",
+      generated_at_sha: sha,
+      generated_at: now.toISOString(),
+      generated_by: { agent_id: "direct", version: null },
+      references: derived.references.map(referenceData),
+    };
+  }
 
   let source = joinPage(data, body.trim() + "\n");
 
@@ -368,11 +436,34 @@ export async function savePage(
   const result = await withExpandLock<SavePageOutcome>(
     wikiDir,
     async () => {
+      const lockedMap = await loadOrBuildRoutingMap(wikiDir);
+
+      // Update: regen-in-place at the immutable slug. Dedup does not apply —
+      // the page already exists; rewriting it is the *resolution* of a
+      // duplicate, not the creation of one.
+      if (existing) {
+        source = bindCrossLinkIds(source, lockedMap);
+        source = await captureReferenceHashes(source, cwd);
+        const written = await writePage(existing.slug, source, {
+          wikiDir,
+          overwrite: true,
+        });
+        await writeRoutingMap(wikiDir).catch(() => {});
+        return {
+          status: "updated",
+          page: {
+            id: pageId,
+            slug: written.slug,
+            title: input.title,
+            url: `/wiki/${written.slug}`,
+          },
+        };
+      }
+
       // Dedup-at-source, authoritative (ADR-0027): re-load the map *under*
       // the lock — a racing create may have just landed the same concept —
       // and match on the title, exactly the coverage rule expand used.
       // Source overlap is deliberately not grounds for rejection.
-      const lockedMap = await loadOrBuildRoutingMap(wikiDir);
       const hit = findCoverage(lockedMap, input.title);
       if (hit) {
         return {
