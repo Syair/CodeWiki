@@ -4,7 +4,7 @@ description: >
   Read and expand a CodeWiki wiki for the current repository. Use when you need
   to understand how this codebase works (architecture, flows, where a behavior
   lives) before answering or editing — and, when the wiki has no page for a
-  concept you need, generate one via CodeWiki's expand endpoint instead of
+  concept you need, author one through CodeWiki's live endpoint instead of
   guessing. Triggers: "how does X work here", "where does X live", onboarding to
   an unfamiliar repo, or any task that needs the system's mental model.
 ---
@@ -43,46 +43,43 @@ components (`<Citation>`, `<CrossLink>`, `<CodeEmbed>`, …), and frontmatter
 `references` pointing at exact code. **Reading does not need the CodeWiki server
 running.**
 
-## 2. Expand — when the wiki has a gap
+## 2. Author — when the wiki has a gap (Direct authoring, ADR-0027)
 
 If you need a concept the wiki does not cover (no matching page, no relevant
-`references`), ask CodeWiki to generate a page for it instead of guessing.
+`references`), write the page yourself through the **CodeWiki MCP live
+endpoint** (`codewiki-mcp` — the `mcp__codewiki__*` tools). You are already in
+the repo with context; you author the content, CodeWiki validates and stamps it.
 
-1. **Find the running server**: read `~/.codewiki/server.json` → `url`.
-   (Expanding needs the server; reading does not. If the file is absent the
-   server isn't running — tell the user to start `npx codewiki`, and meanwhile
-   work from what the files already give you.)
-2. **POST `<url>/api/expand`** with JSON:
-   ```json
-   {
-     "concept": "how retries back off in the job queue",
-     "parentId": "<id of the page you were reading when you hit the gap (optional)>",
-     "cwd": "<absolute path of THIS repository>"
-   }
-   ```
-   - `concept` (required) — be specific; "how retries back off in the job queue",
-     not "queue".
-   - `parentId` (optional) — makes the new page a sub-page that *deepens* that
-     page; pass it when the gap surfaced while reading a specific page.
-   - `cwd` — pass this repo's absolute path so the page lands here even if the
-     server is also serving other projects.
-3. **Read the response** (the call blocks ~1 minute while it generates):
-   - `{ "status": "exists", "page": { id, slug, title, url } }` — already covered;
-     read `.codewiki/<slug>.mdx`. Expand dedups, so this is common and good.
-   - `{ "status": "created", "page": { … } }` — a new page was generated; read it.
-   - `429 { "status": "rate-limited", "retryAfterMs" }` — you're expanding too
-     fast; back off and rely on what exists.
+1. **`check_coverage`** with the concept. Covered ⇒ read the returned page
+   (dedup-at-source is common and good); update it (`save_page` with its `id`)
+   only if it's missing what you need.
+2. **Read the authoring guide** (`get_authoring_guide`) before your first
+   save — citation model, component vocabulary, page types, title rule.
+3. **`save_page`** with `{title, type, parentId?, body}` — MDX body *without*
+   frontmatter; references derive from your `<Citation path="…" symbol="…" />`
+   tags and every citation must resolve against real code you inspected.
+   `status: "invalid"` carries precise errors: fix and resubmit.
+4. After you *edit code*, run **`check_drift`** and repair the affected pages
+   — see the companion `codewiki-drift-repair` skill.
+
+If `codewiki-mcp` is not configured in this session, fall back to the running
+web server's expand endpoint: read `~/.codewiki/server.json` → `url`, then
+`POST <url>/api/expand` with `{ "concept", "parentId?", "cwd" }` — it
+generates the page for you (blocks ~1 minute; dedups the same way). If neither
+is available, work from what the files already give you and tell the user.
 
 ## Rules
 
-- **Read before you expand.** Most "gaps" are already covered under a different
-  title — check the routing map and `byFile` first.
-- **Expand only genuine gaps relevant to your current task.** Don't pre-emptively
-  document the whole repo; each expand spawns a generation and spends the user's
-  agent quota (there is a soft rate cap).
-- **Never hand-edit `.codewiki/*.mdx` or `index.json`.** Pages are generated and
-  the map is derived; hand-edits desync them. Grow the wiki only through expand.
-- **Re-read** the new page from disk after an expand before relying on it.
+- **Read before you write.** Most "gaps" are already covered under a different
+  title — check the routing map, `byFile`, and `check_coverage` first.
+- **Author only genuine gaps relevant to your current task.** Don't
+  pre-emptively document the whole repo.
+- **Never hand-edit `.codewiki/*.mdx` or `index.json`.** Pages carry stamped
+  identity and drift hashes and the map is derived; hand-edits desync them.
+  All growth goes through `save_page` (or the web server's expand).
+- **Don't re-parent, merge, or delete pages** — structural change is
+  Consolidation's, the human-gated flow.
+- **Re-read** a new page from disk after a save before relying on it.
 
 ## Installing this skill
 

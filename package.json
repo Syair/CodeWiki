@@ -24,11 +24,13 @@
   },
   "bin": {
     "codewiki": "bin/codewiki.mjs",
-    "codewiki-mcp": "bin/codewiki-mcp.mjs"
+    "codewiki-mcp": "bin/codewiki-mcp.mjs",
+    "codewiki-drift-nudge": "bin/codewiki-drift-nudge.mjs"
   },
   "files": [
     "bin",
-    "dist"
+    "dist",
+    "skills"
   ],
   "engines": {
     "node": ">=20"

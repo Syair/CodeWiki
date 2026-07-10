@@ -124,15 +124,16 @@ The MCP server exposes:
 
 Set `CODEWIKI_MCP_READONLY=1` to omit the mutating `save_page` tool.
 
-## Agent Skill
+## Agent Skills
 
-The repository includes a portable skill at:
+The package ships two portable skills (also in the repo under `skills/`):
 
 ```text
-skills/codewiki-wiki/SKILL.md
+skills/codewiki-wiki/SKILL.md          — read the wiki; author genuine gaps via save_page
+skills/codewiki-drift-repair/SKILL.md  — after editing code, repair the pages it made stale/broken
 ```
 
-Install it into an agent that supports `SKILL.md` files to teach that agent how to read `.codewiki/index.json`, navigate wiki pages, and call the expand endpoint only when it finds a genuine coverage gap.
+Install them into an agent that supports `SKILL.md` files. The drift-repair skill pairs with the optional `codewiki-drift-nudge` bin — a dependency-free reminder (never a gate: it always exits 0) you can wire into a git pre-commit or session-stop hook.
 
 ## Project Data
 

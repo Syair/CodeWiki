@@ -1,0 +1,213 @@
+/**
+ * The drift-repair sweep, end-to-end over the MCP transport (ADR-0028,
+ * COD-67): the exact loop the codewiki-drift-repair skill instructs —
+ * check_drift → get_page → rewrite → save_page(id) → check_drift again —
+ * against a real git fixture repo. Everything but the LLM.
+ */
+
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { execFileSync, execSync } from "node:child_process";
+import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { WIKI_DIR } from "@/lib/wiki/read";
+import { createCodewikiMcpServer } from "./server";
+
+const TS_FILE = `export function login(user: string): boolean {
+  return user.length > 0;
+}
+
+export function logout(): void {}
+`;
+
+async function connect() {
+  const server = createCodewikiMcpServer();
+  const client = new Client({ name: "test", version: "0.0.0" });
+  const [clientT, serverT] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(serverT), client.connect(clientT)]);
+  return client;
+}
+
+type DriftOut = {
+  pages: { id: string; slug: string; state: string }[];
+};
+
+describe("drift repair sweep over MCP (ADR-0028)", () => {
+  let cwd: string;
+  const prevTarget = process.env.CODEWIKI_TARGET;
+
+  beforeEach(async () => {
+    cwd = await mkdtemp(join(tmpdir(), "drift-repair-"));
+    await mkdir(join(cwd, WIKI_DIR), { recursive: true });
+    await mkdir(join(cwd, "src"), { recursive: true });
+    await writeFile(join(cwd, "src", "auth.ts"), TS_FILE, "utf8");
+    execSync("git init -q", { cwd });
+    execSync("git add -A", { cwd });
+    execSync('git -c user.email=t@t -c user.name=t commit -q -m init', { cwd });
+    process.env.CODEWIKI_TARGET = cwd;
+  });
+  afterEach(async () => {
+    process.env.CODEWIKI_TARGET = prevTarget;
+    await rm(cwd, { recursive: true, force: true });
+  });
+
+  it("takes a Stale page back to Fresh via save_page", async () => {
+    const client = await connect();
+
+    const created = await client.callTool({
+      name: "save_page",
+      arguments: {
+        title: "Login handling",
+        type: "flow",
+        body:
+          "# Login handling\n\nAuth starts at " +
+          '<Citation path="src/auth.ts" symbol="login" />.\n',
+      },
+    });
+    const page = (created.structuredContent as { page: { id: string } }).page;
+
+    // The agent's code change: the cited symbol's content changes (dirty
+    // against HEAD, uncommitted — exactly the pre-commit seam).
+    await writeFile(
+      join(cwd, "src", "auth.ts"),
+      TS_FILE.replace("user.length > 0", "user.length > 1"),
+      "utf8",
+    );
+
+    // 1. check_drift (no paths — defaults to the dirty files).
+    const drift = await client.callTool({ name: "check_drift", arguments: {} });
+    const out = drift.structuredContent as DriftOut;
+    expect(out.pages).toHaveLength(1);
+    expect(out.pages[0].id).toBe(page.id);
+    expect(out.pages[0].state).toBe("stale");
+
+    // 2–4. Rewrite what the change invalidated and save with the page's id.
+    const repaired = await client.callTool({
+      name: "save_page",
+      arguments: {
+        id: page.id,
+        title: "Login handling",
+        type: "flow",
+        body:
+          "# Login handling\n\nAuth starts at " +
+          '<Citation path="src/auth.ts" symbol="login" /> — names must be ' +
+          "at least two characters now.\n",
+      },
+    });
+    expect(
+      (repaired.structuredContent as { status: string }).status,
+    ).toBe("updated");
+
+    // 5. Confirm the sweep converged: the page reports fresh.
+    const after = await client.callTool({ name: "check_drift", arguments: {} });
+    expect((after.structuredContent as DriftOut).pages[0].state).toBe("fresh");
+  });
+
+  it("repairs a Broken page — the author knows where the symbol went", async () => {
+    const client = await connect();
+
+    const created = await client.callTool({
+      name: "save_page",
+      arguments: {
+        title: "Session teardown",
+        type: "flow",
+        body: 'Ends at <Citation path="src/auth.ts" symbol="logout" />.\n',
+      },
+    });
+    const page = (created.structuredContent as { page: { id: string } }).page;
+
+    // The agent's change: the cited symbol is renamed.
+    await writeFile(
+      join(cwd, "src", "auth.ts"),
+      TS_FILE.replace(
+        "export function logout(): void {}",
+        "export function signOut(): void {}",
+      ),
+      "utf8",
+    );
+
+    const drift = await client.callTool({ name: "check_drift", arguments: {} });
+    expect((drift.structuredContent as DriftOut).pages[0].state).toBe("broken");
+
+    // The repair cites the new name — strict validation guarantees it resolves.
+    const repaired = await client.callTool({
+      name: "save_page",
+      arguments: {
+        id: page.id,
+        title: "Session teardown",
+        type: "flow",
+        body: 'Ends at <Citation path="src/auth.ts" symbol="signOut" />.\n',
+      },
+    });
+    expect(
+      (repaired.structuredContent as { status: string }).status,
+    ).toBe("updated");
+
+    const after = await client.callTool({ name: "check_drift", arguments: {} });
+    expect((after.structuredContent as DriftOut).pages[0].state).toBe("fresh");
+  });
+});
+
+describe("codewiki-drift-nudge (nudge-only hook)", () => {
+  const NUDGE = resolve(__dirname, "../../../bin/codewiki-drift-nudge.mjs");
+  let cwd: string;
+
+  beforeEach(async () => {
+    cwd = await mkdtemp(join(tmpdir(), "drift-nudge-"));
+  });
+  afterEach(async () => {
+    await rm(cwd, { recursive: true, force: true });
+  });
+
+  function runNudge(): { stdout: string } {
+    // execFileSync throws on nonzero exit — the assertions below double as
+    // the "never blocks a commit" guarantee.
+    const stdout = execFileSync(process.execPath, [NUDGE, cwd], {
+      encoding: "utf8",
+      timeout: 30_000,
+    });
+    return { stdout };
+  }
+
+  it("nudges (and exits 0) when dirty files are cited by wiki pages", async () => {
+    await mkdir(join(cwd, "src"), { recursive: true });
+    await mkdir(join(cwd, ".codewiki"), { recursive: true });
+    await writeFile(join(cwd, "src", "auth.ts"), "export const a = 1;\n", "utf8");
+    await writeFile(
+      join(cwd, ".codewiki", "index.json"),
+      JSON.stringify({
+        version: 3,
+        pages: [
+          {
+            id: "X",
+            slug: "login-handling",
+            path: "login-handling.mdx",
+            title: "Login handling",
+            references: ["src/auth.ts"],
+          },
+        ],
+      }),
+      "utf8",
+    );
+    execSync("git init -q", { cwd });
+    execSync("git add -A", { cwd });
+    execSync('git -c user.email=t@t -c user.name=t commit -q -m init', { cwd });
+    await writeFile(join(cwd, "src", "auth.ts"), "export const a = 2;\n", "utf8");
+
+    const { stdout } = runNudge();
+    expect(stdout).toContain("Login handling");
+    expect(stdout).toContain("codewiki-drift-repair");
+  });
+
+  it("stays silent (and exits 0) on a clean tree and outside a git repo", async () => {
+    // Not a git repo, no wiki: nothing to say, never an error.
+    expect(runNudge().stdout).toBe("");
+
+    // A repo with a clean tree: silent too.
+    execSync("git init -q", { cwd });
+    execSync('git -c user.email=t@t -c user.name=t commit -q --allow-empty -m init', { cwd });
+    expect(runNudge().stdout).toBe("");
+  });
+});
