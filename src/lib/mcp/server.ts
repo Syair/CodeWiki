@@ -1,18 +1,22 @@
 /**
- * The CodeWiki live endpoint as an MCP server (ADR-0020).
+ * The CodeWiki live endpoint as an MCP server (ADR-0020, ADR-0027).
  *
  * A thin adapter: it registers the read **Resources** (`codewiki://routing-map`,
- * `codewiki://page/{slug}`) and the **Tools** (`capability_search`, `find_related`,
- * `get_page`, `get_routing_map`, `get_source`, `expand`) over the domain operations in
- * `operations.ts` and the shared `expandConcept`, then maps their results onto
- * MCP content.
+ * `codewiki://page/{slug}`, `codewiki://authoring-guide`) and the **Tools**
+ * (`capability_search`, `check_coverage`, `check_drift`, `find_related`,
+ * `get_authoring_guide`, `get_page`, `get_routing_map`, `get_source`,
+ * `save_page`) over the domain operations in `operations.ts`, then maps their
+ * results onto MCP content. There is no `expand` here (ADR-0027): the caller
+ * is itself an agent, so CodeWiki never spawns a nested Agent on its behalf —
+ * the write operation is Direct authoring via `save_page`, and no
+ * `CODEWIKI_AGENT` is required.
  *
  * Result convention (ADR-0020): tools return `structuredContent` (validated
  * against a declared output schema — the caller's contract) plus a short text
- * summary. `isError` is reserved for "could not complete" (a missing target, a
- * missing `CODEWIKI_AGENT`, a generation that failed, a `get_page` miss);
- * expected outcomes the caller should branch on — `exists`, `created`, `busy`,
- * `rate-limited` — are normal results carrying a `status` field.
+ * summary. `isError` is reserved for "could not complete" (a missing target,
+ * a missing git HEAD, an unknown page id); expected outcomes the caller
+ * should branch on — `created`, `updated`, `duplicate`, `invalid`, `busy` —
+ * are normal results carrying a `status` field.
  *
  * Constructing the server has no side effects (no stdio, no scans), so it can be
  * driven from an in-memory transport in tests. `main.ts` wires the stdio
@@ -24,10 +28,7 @@ import {
   McpServer,
   ResourceTemplate,
 } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { GenEvent } from "@/lib/wiki/generate-page";
-import { createCliAgent } from "@/lib/agents";
 import { buildAuthoringGuide } from "@/lib/wiki/authoring-guide";
-import { expandConcept } from "@/lib/wiki/expand-service";
 import { parseLineRange } from "@/lib/source/window";
 import { WikiNotGeneratedError } from "@/lib/wiki/target";
 import {
@@ -40,8 +41,6 @@ import {
   getSourceOp,
   listPageSlugs,
   McpUserError,
-  requireConfiguredAgent,
-  resolveAgentWikiTarget,
   savePageOp,
 } from "@/lib/mcp/operations";
 import { PAGE_TYPES } from "@/lib/wiki/schema";
@@ -631,98 +630,7 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
         }),
     );
 
-    addTool(server, "expand",
-      {
-        title: "Expand the wiki",
-        description:
-          "Retrieve-or-generate a page for a concept. Returns the existing page when already covered (dedup-at-source); otherwise generates a new sub-page. status is one of exists | created | busy | rate-limited.",
-        inputSchema: {
-          concept: z.string().min(1),
-          parentId: z.string().optional(),
-          cwd: z.string().optional(),
-        },
-        outputSchema: {
-          status: z.enum(["exists", "created", "busy", "rate-limited"]),
-          page: z
-            .object({
-              id: z.string(),
-              slug: z.string(),
-              title: z.string(),
-              url: z.string(),
-            })
-            .optional(),
-          score: z.number().optional(),
-          retryAfterMs: z.number().optional(),
-        },
-      },
-      async ({ concept, parentId, cwd: callCwd }, extra) =>
-        guard(async () => {
-          // MCP keeps the in-repo wiki contract (ADR-0020/0023).
-          const { cwd, wikiDir } = await resolveAgentWikiTarget(callCwd);
-          // Required up front: expand without an Agent is always an error.
-          const agent = createCliAgent(requireConfiguredAgent());
-
-          const onEvent = makeProgressForwarder(extra);
-          const outcome = await expandConcept({
-            cwd,
-            wikiDir,
-            concept,
-            parentId: parentId ?? null,
-            agent,
-            onEvent,
-          });
-
-          if (outcome.status === "generation-failed") {
-            return errorResult(
-              `Generation failed (${outcome.phase}): ${outcome.errors.join("; ")}`,
-            );
-          }
-
-          const summary =
-            outcome.status === "exists"
-              ? `Already covered by "${outcome.page.title}" (${outcome.page.url}).`
-              : outcome.status === "created"
-                ? `Created "${outcome.page.title}" (${outcome.page.url}).`
-                : outcome.status === "busy"
-                  ? "Another expand is in progress; try again shortly."
-                  : `Rate limited; retry in ~${Math.ceil(outcome.retryAfterMs / 1000)}s.`;
-
-          const structured: Record<string, unknown> = { status: outcome.status };
-          if (outcome.status === "exists") {
-            structured.page = outcome.page;
-            structured.score = outcome.score;
-          } else if (outcome.status === "created") {
-            structured.page = outcome.page;
-          } else if (outcome.status === "rate-limited") {
-            structured.retryAfterMs = outcome.retryAfterMs;
-          }
-          return { content: text(summary), structuredContent: structured };
-        }),
-    );
   }
 
   return server;
-}
-
-/**
- * Forward generation phase events as MCP progress notifications, when the caller
- * supplied a progressToken. Best-effort — progress is a convenience, so any
- * failure to notify is swallowed rather than failing the expand.
- */
-function makeProgressForwarder(
-  extra: ToolExtra,
-): ((event: GenEvent) => void) | undefined {
-  const progressToken = extra?._meta?.progressToken;
-  const send = extra?.sendNotification;
-  if (progressToken === undefined || !send) return undefined;
-
-  let progress = 0;
-  return (event: GenEvent) => {
-    if (event.kind !== "phase") return;
-    progress += 1;
-    void send({
-      method: "notifications/progress",
-      params: { progressToken, progress, message: event.phase },
-    }).catch(() => {});
-  };
 }

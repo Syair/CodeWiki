@@ -47,7 +47,6 @@ describe("createCodewikiMcpServer", () => {
       "capability_search",
       "check_coverage",
       "check_drift",
-      "expand",
       "find_related",
       "get_authoring_guide",
       "get_page",
@@ -55,12 +54,15 @@ describe("createCodewikiMcpServer", () => {
       "get_source",
       "save_page",
     ]);
+    // expand is gone from the MCP surface entirely (ADR-0027): the caller is
+    // itself an agent, so the write operation is save_page — never a nested
+    // generation Agent.
+    expect(names).not.toContain("expand");
   });
 
   it("omits the mutating tools in read-only mode, keeping the read tools", async () => {
     const { client } = await connect({ readOnly: true });
     const names = (await client.listTools()).tools.map((t) => t.name);
-    expect(names).not.toContain("expand");
     expect(names).not.toContain("save_page");
     expect(names).toContain("find_related");
     expect(names).toContain("get_source");
@@ -223,14 +225,15 @@ describe("createCodewikiMcpServer", () => {
     expect(JSON.stringify(res.content)).toContain("export it, don't rewrite");
   });
 
-  it("expand errors clearly when CODEWIKI_AGENT is unset", async () => {
+  it("never requires CODEWIKI_AGENT (ADR-0027 — no nested generation)", async () => {
+    // beforeEach deletes CODEWIKI_AGENT; construction and every tool must
+    // work without it. save_page is exercised in its own suite below.
     const { client } = await connect();
     const res = await client.callTool({
-      name: "expand",
-      arguments: { concept: "some uncovered concept" },
+      name: "find_related",
+      arguments: { query: "login" },
     });
-    expect(res.isError).toBe(true);
-    expect(JSON.stringify(res.content)).toContain("CODEWIKI_AGENT");
+    expect(res.isError).toBeFalsy();
   });
 
   it("serves the authoring guide as a resource and a tool mirror", async () => {

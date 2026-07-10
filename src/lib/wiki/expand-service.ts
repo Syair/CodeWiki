@@ -1,10 +1,12 @@
 /**
- * Shared expand orchestration (ADR-0020).
+ * Shared expand orchestration (ADR-0020; web-only since ADR-0027).
  *
- * The retrieve-or-generate critical section, factored out of the HTTP route so
- * the live endpoint (MCP) and the web UI run *exactly* the same flow over one
- * lock and one budget. Without this, MCP-expand would be a loophole around the
- * UI's dedup race and its generation cap.
+ * The retrieve-or-generate critical section behind the web reader's
+ * Selection→expand — the one caller with no agent in the loop, so spawning a
+ * generation Agent is necessary there. The MCP live endpoint no longer
+ * exposes expand (ADR-0027): its caller is itself an agent, and its write
+ * path is Direct authoring (`save-page.ts`), which shares this module's lock
+ * and dedup rule (`findCoverage`).
  *
  *   1. dedup (`findCoverage`) — no lock; the common case returns instantly
  *   2. acquire the global expand lock (busy on timeout)
@@ -13,8 +15,8 @@
  *   5. generate, write, rebuild the routing map
  *
  * The caller resolves its own Agent (the HTTP route falls back to the first
- * available; MCP requires `CODEWIKI_AGENT`) and maps the {@link ExpandOutcome}
- * onto its transport (HTTP status codes / MCP tool result).
+ * available) and maps the {@link ExpandOutcome} onto its transport (HTTP
+ * status codes).
  */
 
 import type { Agent } from "@/lib/agents";

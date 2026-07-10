@@ -89,7 +89,7 @@ node bin/codewiki.mjs /absolute/path/to/repo
 
 ## MCP Live Endpoint
 
-CodeWiki also ships a stdio MCP server for agents that want to read or expand an existing wiki.
+CodeWiki also ships a stdio MCP server for agents that want to read the wiki — or write to it directly. Writing is **Direct authoring** (ADR-0027): the calling agent authors the page content itself and submits it via `save_page`; CodeWiki validates strictly (citations must resolve), stamps identity/provenance/drift hashes, and integrates the page. No generation Agent is spawned and no `CODEWIKI_AGENT` is needed.
 
 ```json
 {
@@ -97,8 +97,7 @@ CodeWiki also ships a stdio MCP server for agents that want to read or expand an
     "codewiki": {
       "command": "codewiki-mcp",
       "env": {
-        "CODEWIKI_TARGET": "/absolute/path/to/repo",
-        "CODEWIKI_AGENT": "codex"
+        "CODEWIKI_TARGET": "/absolute/path/to/repo"
       }
     }
   }
@@ -110,13 +109,20 @@ The MCP server exposes:
 - Resources:
   - `codewiki://routing-map`
   - `codewiki://page/{slug}`
-- Tools:
+  - `codewiki://authoring-guide`
+- Read tools:
   - `find_related`
   - `get_page`
   - `get_routing_map`
-  - `expand`
+  - `get_source`
+  - `get_authoring_guide`
+  - `capability_search` — "does something already do X?" before writing new code
+  - `check_coverage` — "is this concept already covered?" before authoring a page
+  - `check_drift` — "which pages did my edits affect?" after changing code
+- Write tool:
+  - `save_page` — create or update a page you authored (references derived from `<Citation>` tags)
 
-Set `CODEWIKI_MCP_READONLY=1` to omit the mutating `expand` tool.
+Set `CODEWIKI_MCP_READONLY=1` to omit the mutating `save_page` tool.
 
 ## Agent Skill
 

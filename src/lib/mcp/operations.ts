@@ -10,7 +10,6 @@
  * ?? process.cwd()`, never the desktop app's current project.
  */
 
-import { detectAgents, type AgentStatus } from "@/lib/agents";
 import {
   checkDriftForPaths,
   type AffectedPage,
@@ -59,36 +58,6 @@ export class McpUserError extends Error {
     super(message);
     this.name = "McpUserError";
   }
-}
-
-function availableIds(agents: AgentStatus[]): string {
-  const ids = agents.filter((a) => a.available).map((a) => a.id);
-  return ids.length ? ids.join(", ") : "none";
-}
-
-/**
- * Resolve the generation Agent for `expand`. `CODEWIKI_AGENT` is required (the
- * live endpoint has no GUI session to have picked one) and must name a binary
- * on PATH; otherwise a clear, caller-facing error. Named to not collide with the
- * neutral `resolveAgent` in `@/lib/agents` (that one returns a result object; this
- * one is the env-driven, throw-on-missing Live-endpoint variant).
- */
-export function requireConfiguredAgent(): AgentStatus {
-  const want = process.env.CODEWIKI_AGENT;
-  const agents = detectAgents();
-  if (!want) {
-    throw new McpUserError(
-      `CODEWIKI_AGENT is required to expand. Set it in the MCP config to one ` +
-        `of the available agents: ${availableIds(agents)}.`,
-    );
-  }
-  const agent = agents.find((a) => a.id === want);
-  if (!agent || !agent.available) {
-    throw new McpUserError(
-      `CODEWIKI_AGENT="${want}" is not available on PATH. Available: ${availableIds(agents)}.`,
-    );
-  }
-  return agent;
 }
 
 /**
