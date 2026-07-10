@@ -19,7 +19,7 @@
  */
 
 import { build } from "esbuild";
-import { cp, mkdir, rm } from "node:fs/promises";
+import { copyFile, cp, mkdir, readdir, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -40,6 +40,33 @@ const EXTERNAL_PACKAGES = [
   "react",
   "react-dom",
 ];
+
+// Grammar packages are never imported as modules — `Language.load` reads the
+// package-root `.wasm` via fs (lib/drift/treesitter). Vendoring the whole
+// package would ship multi-MB `src/parser.c` sources and native prebuilds for
+// six platforms that the WASM runtime never touches (~100 MB unpacked), so
+// these vendor as package.json + *.wasm only.
+const WASM_ONLY_PACKAGES = new Set([
+  "tree-sitter-typescript",
+  "tree-sitter-javascript",
+  "tree-sitter-python",
+  "tree-sitter-go",
+  "tree-sitter-rust",
+  "tree-sitter-java",
+]);
+
+/** Vendor just a package's manifest and its package-root .wasm binaries. */
+async function vendorWasmOnly(pkg, vendorDir) {
+  const from = join(root, "node_modules", pkg);
+  const to = join(vendorDir, pkg);
+  await mkdir(to, { recursive: true });
+  await copyFile(join(from, "package.json"), join(to, "package.json"));
+  for (const entry of await readdir(from)) {
+    if (entry.endsWith(".wasm")) {
+      await copyFile(join(from, entry), join(to, entry));
+    }
+  }
+}
 
 await rm(outdir, { recursive: true, force: true });
 await mkdir(outdir, { recursive: true });
@@ -72,12 +99,28 @@ await build({
 });
 
 // Vendor the external packages so their bare imports resolve from dist/mcp.
+// Grammar packages vendor wasm-only (see above); web-tree-sitter drops its
+// debug build and sourcemap; module packages (react, next-mdx-remote) copy
+// whole — their internal import graphs are not ours to prune.
 const vendorDir = join(outdir, "node_modules");
 for (const pkg of EXTERNAL_PACKAGES) {
   const from = join(root, "node_modules", pkg);
   const to = join(vendorDir, pkg);
   try {
-    await cp(from, to, { recursive: true, dereference: true });
+    if (WASM_ONLY_PACKAGES.has(pkg)) {
+      await vendorWasmOnly(pkg, vendorDir);
+    } else if (pkg === "web-tree-sitter") {
+      await cp(from, to, {
+        recursive: true,
+        dereference: true,
+        filter: (src) => {
+          const p = src.replace(/\\/g, "/");
+          return !p.includes("/web-tree-sitter/debug") && !p.endsWith(".wasm.map");
+        },
+      });
+    } else {
+      await cp(from, to, { recursive: true, dereference: true });
+    }
   } catch (err) {
     console.warn(`build-mcp: could not vendor ${pkg}: ${err.message}`);
   }

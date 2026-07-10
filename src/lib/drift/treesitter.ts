@@ -14,7 +14,9 @@
  */
 
 import { Parser, Language, type Node } from "web-tree-sitter";
-import { resolve } from "node:path";
+import { existsSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 export type LangId =
   | "typescript"
@@ -65,11 +67,31 @@ export function langForPath(path: string): LangId | null {
 }
 
 /**
- * WASM binaries live in CodeWiki's own node_modules — resolved from the app's
- * process.cwd(), never from the target codebase being documented.
+ * Locate a WASM binary in CodeWiki's *own* node_modules — never the target
+ * codebase's. Two homes, tried in order:
+ *
+ *   1. `process.cwd()/node_modules` — the dev server and the standalone web
+ *      bundle, both of which run with cwd at CodeWiki's root/dist.
+ *   2. next to this module — the `codewiki-mcp` bundle (`dist/mcp/server.mjs`
+ *      with its vendored `dist/mcp/node_modules`), which an external agent
+ *      spawns with cwd set to the *target repo*, where (1) points at a
+ *      node_modules that has never heard of tree-sitter. Without this
+ *      fallback, every symbol resolution in the live endpoint fails on a
+ *      published install (drift capture silently no-ops; save_page's strict
+ *      validation rejects valid citations).
  */
 function appNodeModules(rel: string): string {
-  return resolve(process.cwd(), "node_modules", rel);
+  const candidates = [resolve(process.cwd(), "node_modules", rel)];
+  try {
+    const here = dirname(fileURLToPath(import.meta.url));
+    candidates.push(
+      resolve(here, "node_modules", rel), // dist/mcp/server.mjs → dist/mcp/node_modules
+      resolve(here, "..", "..", "..", "node_modules", rel), // src/lib/drift → repo root (tsx dev)
+    );
+  } catch {
+    // import.meta.url unavailable in this module format — cwd is the answer.
+  }
+  return candidates.find(existsSync) ?? candidates[0];
 }
 
 let runtimeInit: Promise<void> | null = null;
