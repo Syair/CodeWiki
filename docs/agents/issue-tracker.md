@@ -1,22 +1,22 @@
-# Issue tracker: GitHub
+# Issue tracker: Linear
 
-Issues and PRDs for this repo live as GitHub issues. Use the `gh` CLI for all operations.
+Issues and PRDs for this repo live in **Linear** — workspace team **CodeWiki** — accessed through the `linear-codeWiki` MCP server. Do not file GitHub issues; the GitHub tracker is historical only (old issues #1–#55 predate the move).
 
 ## Conventions
 
-- **Create an issue**: `gh issue create --title "..." --body "..."`. Use a heredoc for multi-line bodies.
-- **Read an issue**: `gh issue view <number> --comments`, filtering comments by `jq` and also fetching labels.
-- **List issues**: `gh issue list --state open --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'` with appropriate `--label` and `--state` filters.
-- **Comment on an issue**: `gh issue comment <number> --body "..."`
-- **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
-- **Close**: `gh issue close <number> --comment "..."`
-
-Infer the repo from `git remote -v` — `gh` does this automatically when run inside a clone.
+- **Create an issue**: `mcp__linear-codeWiki__save_issue` with `team: "CodeWiki"`, `title`, `description` (markdown, literal newlines), and `labels` (e.g. `["ready-for-agent"]`).
+- **Update an issue**: same tool with `id` set to the identifier (e.g. `COD-59`).
+- **Read an issue**: `mcp__linear-codeWiki__get_issue` with the identifier; pass `includeRelations: true` for blocking relations.
+- **List issues**: `mcp__linear-codeWiki__list_issues` with team/label/state filters.
+- **Comment**: `mcp__linear-codeWiki__save_comment`.
+- **Dependencies**: use the native `blockedBy` / `blocks` relation fields on `save_issue`, not prose-only references. A body may additionally carry a "Blocked by" section naming identifiers for human readers.
+- **Labels**: triage labels (see `triage-labels.md`) exist as team labels; create missing ones with `create_issue_label` on demand.
+- **Close / cancel**: `save_issue` with `state` set to the appropriate workflow state (e.g. `Done`, `Canceled`).
 
 ## When a skill says "publish to the issue tracker"
 
-Create a GitHub issue.
+Create a Linear issue on team CodeWiki as above.
 
 ## When a skill says "fetch the relevant ticket"
 
-Run `gh issue view <number> --comments`.
+Call `get_issue` with the `COD-N` identifier (accept bare numbers, issue URLs, or identifiers).

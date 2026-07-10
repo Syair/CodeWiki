@@ -87,7 +87,7 @@ A committed, derived index (`.codewiki/index.json`) of the whole wiki — each p
 _Avoid_: Sitemap, manifest, TOC (it is read by agents, not only humans)
 
 **Live endpoint**:
-The local process through which an external **Agent** *invokes* CodeWiki operations — **Expansion** and query-based *find related* — rather than only reading the static **Routing map**. The live counterpart to the map's offline contract: the map is read, the live endpoint is called. It mirrors the human reader's **Selection** actions for a non-human caller, honors **dedup-at-source** (an expand for already-covered content returns the existing page), and serializes writes so concurrent expansions can't duplicate a page. Operates on the codebase it is pointed at, never the desktop app's current project. Its read-only third operation is **Capability search** — "does something already do X?" — answered over the **Capability** layer of the **Routing map**. See ADR-0020.
+The local process through which an external agent *invokes* CodeWiki operations rather than only reading the static **Routing map**. The live counterpart to the map's offline contract: the map is read, the live endpoint is called. Its write operation is **Direct authoring** — the caller authors a page and the endpoint validates, stamps, and integrates it — honoring **dedup-at-source** (a page for already-covered content is turned away toward the existing page) and serializing writes so concurrent authors can't duplicate a page. Its read operations are the **Coverage check** (the dedup precheck), query-based *find related*, and **Capability search** — "does something already do X?" — answered over the **Capability** layer of the **Routing map**. It does not perform **Expansion**: the caller is itself an agent, so CodeWiki never spawns a nested **Agent** on its behalf. Operates on the codebase it is pointed at, never the desktop app's current project. See ADR-0020.
 _Avoid_: API, server, MCP, HTTP (these name how it is realized; the domain term is the live endpoint)
 
 ### Reuse
@@ -121,8 +121,16 @@ Second generation step — the Agent proposes a page graph; the user confirms be
 ### Growth & maintenance
 
 **Expansion**:
-On-demand growth of the wiki at a specific anchor, producing a **Sub-page** that *deepens* that anchor — triggered either by a user **Selection** in the reader (Feature 1) or by an external **Agent**'s expand call (Feature 2). Additive and autonomous (no review gate), in contrast to the top-down **Outline pass**. Dedup-at-source: an expand for already-covered content returns the existing page instead of creating a duplicate.
+On-demand growth of the wiki at a specific anchor, producing a **Sub-page** that *deepens* that anchor — triggered by a user **Selection** in the reader, with CodeWiki spawning the chosen **Agent** to generate the page. Additive and autonomous (no review gate), in contrast to the top-down **Outline pass**. Dedup-at-source: an expand for already-covered content returns the existing page instead of creating a duplicate. The external agent's counterpart is **Direct authoring** — same additive growth, but the caller writes the page itself.
 _Avoid_: Elaboration, drill-down (as the canonical noun)
+
+**Direct authoring**:
+The write flow of the **Live endpoint**: an external agent — one CodeWiki does *not* spawn, already working in the repo with its own context — authors a page's content itself (title, type, body, references, capabilities) and submits it; CodeWiki validates it against the page format, enforces **dedup-at-source** under the write lock, and stamps everything it alone may assert (page id, slug, **Provenance** `direct`, `generated_at_sha`, drift hashes — captured at write time, never taken from the caller). The third growth flow beside **Expansion** (additive, CodeWiki-generates) and **Consolidation** (structural, gated): additive and ungated like Expansion, so created pages land in the **Review queue**. Content-only on update — re-parenting, merging, and deleting remain **Consolidation**'s alone.
+_Avoid_: Submission, contribution, push, write API
+
+**Coverage check**:
+The **Live endpoint**'s read-only "is this concept already covered?" query — the dedup-at-source precheck an external agent runs *before* authoring, so it doesn't spend the work on a page that will be turned away. Advisory only: the authoritative check runs again under the write lock at **Direct authoring** time.
+_Avoid_: Expand (its old carrier), existence check
 
 **Selection**:
 A range of text a reader highlights in a rendered page, the anchor for the two Feature-1 actions — *find related* (read-only retrieval over the **Routing map**) and *expand* (generate a deepening **Sub-page**).
@@ -133,11 +141,11 @@ The gated, accumulation-triggered reorganization that counters **Expansion** spr
 _Avoid_: Cleanup, refactor, regroup (as the canonical noun)
 
 **Provenance**:
-The origin stamped into a page's frontmatter — `outline`, `selection`, or `agent-expand` — so autonomously-grown pages can be surfaced in **catch-up** for review.
+The origin stamped into a page's frontmatter — `outline`, `selection`, `agent-expand`, or `direct` — so autonomously-grown pages can be surfaced in **catch-up** for review. Origin only: it never changes when a page is later updated, whoever updates it.
 _Avoid_: Source, author
 
 **Review queue**:
-The interactive form of **catch-up**'s "grown by agents" band — the asynchronous inbox where ungated additive growth lands for per-page review. It is *not* a separate surface: it is that band of `/wiki/catchup` gaining per-page actions (accept / edit / merge / discard) in place of catch-up's single bulk "Mark as caught up." Membership is every page whose **Provenance** is `selection` or `agent-expand` and that the current user has not yet reviewed; `outline` pages are excluded (the **Outline pass** is gated at birth). Pages are grouped by provenance, `agent-expand` first (grown while you were away) then `selection`. Sits between **Consolidation** (gated, structural) and **Expansion** (autonomous, additive) as the post-hoc catch for ungated additive growth.
+The interactive form of **catch-up**'s "grown by agents" band — the asynchronous inbox where ungated additive growth lands for per-page review. It is *not* a separate surface: it is that band of `/wiki/catchup` gaining per-page actions (accept / edit / merge / discard) in place of catch-up's single bulk "Mark as caught up." Membership is every page whose **Provenance** is `selection`, `agent-expand`, or `direct` and that the current user has not yet reviewed; `outline` pages are excluded (the **Outline pass** is gated at birth). Pages are grouped by provenance, `agent-expand` and `direct` first (grown while you were away) then `selection`. Creates only: an agent *update* to an existing page does not re-queue it — updates surface through **catch-up**'s delta view instead. Sits between **Consolidation** (gated, structural) and **Expansion** (autonomous, additive) as the post-hoc catch for ungated additive growth.
 _Avoid_: Review gate (the queue is explicitly *not* a gate — growth already happened), approval queue
 
 **Reviewed-set**:
