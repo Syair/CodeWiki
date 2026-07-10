@@ -39,7 +39,9 @@ import {
   McpUserError,
   requireConfiguredAgent,
   resolveAgentWikiTarget,
+  savePageOp,
 } from "@/lib/mcp/operations";
+import { PAGE_TYPES } from "@/lib/wiki/schema";
 
 export const SERVER_NAME = "codewiki";
 export const SERVER_VERSION = "0.1.0";
@@ -359,9 +361,69 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
       }),
   );
 
-  // expand is the only mutating tool; omitted entirely in read-only mode so it
-  // never appears in tools/list.
+  // Mutating tools are omitted entirely in read-only mode so they never
+  // appear in tools/list.
   if (!readOnly) {
+    addTool(server, "save_page",
+      {
+        title: "Save a wiki page (Direct authoring)",
+        description:
+          "Create a wiki page you authored yourself (ADR-0027). Submit " +
+          "structured fields — title, type, optional parentId, and the MDX " +
+          "body WITHOUT frontmatter; CodeWiki assembles the file and stamps " +
+          "identity (id, slug), provenance, generated_at_sha, and drift " +
+          "hashes itself. References are derived from the body's <Citation " +
+          'path="…" symbol="…"/> tags (string-literal attributes; lines={[N, ' +
+          "M]} for a range; symbol and lines are mutually exclusive) — do " +
+          "not write a references list. Validation is strict: every cited " +
+          "symbol must resolve, every line range must be in-bounds, every " +
+          "cited file must exist, and only the locked component vocabulary " +
+          'is allowed. status "invalid" carries per-reference errors — fix ' +
+          'and resubmit. status "busy" means another write holds the lock; ' +
+          "retry shortly.",
+        inputSchema: {
+          title: z.string().min(1).describe("Topic-noun page title"),
+          type: z.enum(PAGE_TYPES),
+          parentId: z
+            .string()
+            .optional()
+            .describe("Forest parent's page id; omit for a root page"),
+          body: z
+            .string()
+            .min(1)
+            .describe("MDX body without frontmatter"),
+        },
+        outputSchema: {
+          status: z.enum(["created", "invalid", "busy"]),
+          page: z
+            .object({
+              id: z.string(),
+              slug: z.string(),
+              title: z.string(),
+              url: z.string(),
+            })
+            .optional(),
+          errors: z.array(z.string()).optional(),
+        },
+      },
+      async ({ title, type, parentId, body }) =>
+        guard(async () => {
+          const outcome = await savePageOp({ title, type, parentId, body });
+          const summary =
+            outcome.status === "created"
+              ? `Created "${title}" (${outcome.page.url}).`
+              : outcome.status === "invalid"
+                ? `Invalid page — fix and resubmit:\n${outcome.errors
+                    .map((e) => `- ${e}`)
+                    .join("\n")}`
+                : "Another write is in progress; try again shortly.";
+          const structured: Record<string, unknown> = { status: outcome.status };
+          if (outcome.status === "created") structured.page = outcome.page;
+          if (outcome.status === "invalid") structured.errors = outcome.errors;
+          return { content: text(summary), structuredContent: structured };
+        }),
+    );
+
     addTool(server, "expand",
       {
         title: "Expand the wiki",

@@ -32,6 +32,16 @@ function stripInlineCode(source: string): string {
 }
 
 /**
+ * The prose-only view of an MDX source used for JSX-tag scanning: frontmatter,
+ * fenced code blocks, and inline code spans removed. Shared by the component
+ * allowlist gate below and by reference derivation (ADR-0027) — a `<Citation>`
+ * inside example code is an illustration, not a Reference.
+ */
+export function scannableBody(source: string): string {
+  return stripInlineCode(stripCodeFences(stripFrontmatter(source)));
+}
+
+/**
  * Walk the MDX body for PascalCase JSX tag names and verify each is in the
  * locked component allowlist. This is the post-validation gate from ADR-0007.
  *
@@ -42,7 +52,7 @@ function stripInlineCode(source: string): string {
  * validation retry, not a wrong page.
  */
 export function validateComponents(source: string): ValidationResult {
-  const body = stripInlineCode(stripCodeFences(stripFrontmatter(source)));
+  const body = scannableBody(source);
 
   const tagPattern = /<([A-Z][A-Za-z0-9]*)\b/g;
   const found = new Set<string>();

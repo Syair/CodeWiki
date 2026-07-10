@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { execSync } from "node:child_process";
+import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -39,7 +40,7 @@ describe("createCodewikiMcpServer", () => {
     await rm(cwd, { recursive: true, force: true });
   });
 
-  it("exposes the read tools plus expand by default", async () => {
+  it("exposes the read tools plus the mutating tools by default", async () => {
     const { client } = await connect();
     const names = (await client.listTools()).tools.map((t) => t.name).sort();
     expect(names).toEqual([
@@ -49,13 +50,15 @@ describe("createCodewikiMcpServer", () => {
       "get_page",
       "get_routing_map",
       "get_source",
+      "save_page",
     ]);
   });
 
-  it("omits expand in read-only mode, keeping the read tools", async () => {
+  it("omits the mutating tools in read-only mode, keeping the read tools", async () => {
     const { client } = await connect({ readOnly: true });
     const names = (await client.listTools()).tools.map((t) => t.name);
     expect(names).not.toContain("expand");
+    expect(names).not.toContain("save_page");
     expect(names).toContain("find_related");
     expect(names).toContain("get_source");
     // capability_search is read-only, so it survives the readOnly gate (ADR-0025)
@@ -223,5 +226,68 @@ describe("createCodewikiMcpServer", () => {
     });
     expect(res.isError).toBe(true);
     expect(JSON.stringify(res.content)).toContain("CODEWIKI_AGENT");
+  });
+
+  describe("save_page (Direct authoring, ADR-0027)", () => {
+    beforeEach(() => {
+      // savePageOp stamps generated_at_sha from the source root's real HEAD.
+      execSync("git init -q", { cwd });
+      execSync(
+        'git -c user.email=t@t -c user.name=t commit -q --allow-empty -m init',
+        { cwd },
+      );
+    });
+
+    it("creates a directly-authored page end-to-end", async () => {
+      await mkdir(join(cwd, "src"), { recursive: true });
+      await writeFile(
+        join(cwd, "src", "auth.ts"),
+        "export function login(user: string): boolean {\n  return user.length > 0;\n}\n",
+        "utf8",
+      );
+      const { client } = await connect();
+      const res = await client.callTool({
+        name: "save_page",
+        arguments: {
+          title: "Login handling",
+          type: "flow",
+          body:
+            "# Login handling\n\nAuth starts at " +
+            '<Citation path="src/auth.ts" symbol="login" />.\n',
+        },
+      });
+      expect(res.isError).toBeFalsy();
+      const out = res.structuredContent as {
+        status: string;
+        page?: { id: string; slug: string; url: string };
+      };
+      expect(out.status).toBe("created");
+      expect(out.page?.slug).toBe("login-handling");
+
+      const source = await readFile(
+        join(cwd, WIKI_DIR, "login-handling.mdx"),
+        "utf8",
+      );
+      expect(source).toContain("provenance: direct");
+      expect(source).toContain("body_hash:");
+    });
+
+    it("returns a branchable invalid status, not isError, for a bad citation", async () => {
+      const { client } = await connect();
+      const res = await client.callTool({
+        name: "save_page",
+        arguments: {
+          title: "Login handling",
+          type: "flow",
+          body: 'See <Citation path="src/nope.ts" symbol="x" />.\n',
+        },
+      });
+      // ADR-0020 convention: the caller is expected to fix and resubmit, so
+      // this is a normal result carrying a status — never a protocol error.
+      expect(res.isError).toBeFalsy();
+      const out = res.structuredContent as { status: string; errors?: string[] };
+      expect(out.status).toBe("invalid");
+      expect(out.errors?.[0]).toContain("src/nope.ts");
+    });
   });
 });

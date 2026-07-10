@@ -24,6 +24,12 @@ import {
 } from "@/lib/wiki/capability-search";
 import { findRelatedHits, type RelatedHit } from "@/lib/wiki/find-related";
 import { listSlugs, readPage } from "@/lib/wiki/read";
+import {
+  savePage,
+  SavePageError,
+  type SavePageInput,
+  type SavePageOutcome,
+} from "@/lib/wiki/save-page";
 import type { Frontmatter, PageType } from "@/lib/wiki/schema";
 import { resolveAgentWikiTarget } from "@/lib/wiki/target";
 import {
@@ -193,4 +199,25 @@ export async function getRoutingMapOp(callCwd?: string): Promise<SlimRoutingMap>
 export async function listPageSlugs(callCwd?: string): Promise<string[]> {
   const { wikiDir } = await resolveAgentWikiTarget(callCwd);
   return listSlugs(wikiDir);
+}
+
+export type { SavePageInput, SavePageOutcome };
+
+/**
+ * **Direct authoring** (ADR-0027): validate, stamp, and integrate a page the
+ * calling agent authored itself. Environment failures (no git HEAD) become
+ * caller-facing McpUserErrors; everything the caller can fix comes back as a
+ * branchable `status: "invalid"` inside the outcome.
+ */
+export async function savePageOp(
+  input: SavePageInput,
+  callCwd?: string,
+): Promise<SavePageOutcome> {
+  const { cwd, wikiDir } = await resolveAgentWikiTarget(callCwd);
+  try {
+    return await savePage(input, { cwd, wikiDir });
+  } catch (err) {
+    if (err instanceof SavePageError) throw new McpUserError(err.message);
+    throw err;
+  }
 }

@@ -20,9 +20,11 @@ export type PageType = (typeof PAGE_TYPES)[number];
 /**
  * Where a page came from (ADR-0014). `outline` = the top-down outline pass;
  * `selection` = Feature 1's in-reader expand; `agent-expand` = Feature 2's
- * expand endpoint. Drives the "grown by agents" catch-up band.
+ * expand endpoint; `direct` = Direct authoring via the live endpoint
+ * (ADR-0027 — the external agent wrote the page itself). Drives the "grown
+ * by agents" catch-up band. Origin only: never rewritten on update.
  */
-export const PROVENANCE = ["outline", "selection", "agent-expand"] as const;
+export const PROVENANCE = ["outline", "selection", "agent-expand", "direct"] as const;
 export type Provenance = (typeof PROVENANCE)[number];
 
 export const ReferenceSchema = z.discriminatedUnion("kind", [
