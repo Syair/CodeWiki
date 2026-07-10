@@ -19,16 +19,35 @@ function meta(over: Partial<ReviewQueueMeta>): ReviewQueueMeta {
 }
 
 describe("buildReviewQueue", () => {
-  it("includes selection + agent-expand and excludes outline", () => {
+  it("includes selection + agent-expand + direct and excludes outline", () => {
     const metas = [
       meta({ id: "a", slug: "a", provenance: "agent-expand" }),
       meta({ id: "b", slug: "b", provenance: "selection" }),
       meta({ id: "c", slug: "c", provenance: "outline" }),
       meta({ id: "d", slug: "d", provenance: null }),
+      meta({ id: "e", slug: "e", provenance: "direct" }),
     ];
     expect(buildReviewQueue(metas, [], null).map((i) => i.slug)).toEqual([
       "a",
+      "e",
       "b",
+    ]);
+  });
+
+  it("groups direct with agent-expand ahead of selection, and accept dismisses it", () => {
+    const metas = [
+      meta({ id: "sel", slug: "sel", provenance: "selection", generatedAt: "2026-06-03T00:00:00Z" }),
+      meta({ id: "dir", slug: "dir", provenance: "direct", generatedAt: "2026-06-02T00:00:00Z" }),
+      meta({ id: "ag", slug: "ag", provenance: "agent-expand", generatedAt: "2026-06-01T00:00:00Z" }),
+    ];
+    expect(buildReviewQueue(metas, [], null).map((i) => i.slug)).toEqual([
+      "dir",
+      "ag",
+      "sel",
+    ]);
+    expect(buildReviewQueue(metas, ["dir"], null).map((i) => i.slug)).toEqual([
+      "ag",
+      "sel",
     ]);
   });
 

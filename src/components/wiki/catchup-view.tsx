@@ -381,7 +381,11 @@ function ReviewQueue({
   onChanged: () => void;
 }) {
   if (items.length === 0) return null;
-  const agent = items.filter((i) => i.provenance === "agent-expand");
+  // Direct authoring (ADR-0027) joins the agent-grown band: both are pages an
+  // agent grew without a gate while the user wasn't looking.
+  const agent = items.filter(
+    (i) => i.provenance === "agent-expand" || i.provenance === "direct",
+  );
   const selection = items.filter((i) => i.provenance === "selection");
   return (
     <Section

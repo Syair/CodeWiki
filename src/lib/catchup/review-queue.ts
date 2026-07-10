@@ -3,18 +3,21 @@
  *
  * The interactive form of catch-up's "grown by agents" band: the queue of
  * ungated additive growth a user reviews asynchronously. Membership is every
- * page whose provenance is `selection` or `agent-expand`, generated since the
- * baseline, that the user hasn't yet dismissed (accepted) — `outline` pages are
- * excluded (the outline pass is gated at birth). Grouped by provenance,
- * `agent-expand` first ("grown while you were away"), then `selection".
+ * page whose provenance is `selection`, `agent-expand`, or `direct` (Direct
+ * authoring, ADR-0027), generated since the baseline, that the user hasn't yet
+ * dismissed (accepted) — `outline` pages are excluded (the outline pass is
+ * gated at birth). Grouped by provenance, `agent-expand` and `direct` first
+ * ("grown while you were away"), then `selection`. Creates only: a direct
+ * *update* to an existing page never re-queues it (provenance is origin and
+ * the reviewed-set is id-keyed); updates surface through catch-up's delta.
  *
  * Pure with respect to its inputs so it is unit-testable, mirroring the rest of
  * the catch-up engine. Baseline *selection* and the reviewed-set both live in
  * the caller (load.ts / the route), never here.
  */
 
-/** The two provenances that flow through the review queue. `outline` never does. */
-export type ReviewProvenance = "selection" | "agent-expand";
+/** The provenances that flow through the review queue. `outline` never does. */
+export type ReviewProvenance = "selection" | "agent-expand" | "direct";
 
 /** One row of catch-up-relevant frontmatter, the queue's raw input. */
 export type ReviewQueueMeta = {
@@ -39,20 +42,22 @@ export type ReviewQueueItem = {
   excerpt: string | null;
 };
 
-/** agent-expand sorts ahead of selection — it carries more "I wasn't here" risk. */
+/** Agent-grown (`agent-expand`, `direct`) sorts ahead of selection — it
+ * carries more "I wasn't here" risk. */
 const PROV_RANK: Record<ReviewProvenance, number> = {
   "agent-expand": 0,
+  direct: 0,
   selection: 1,
 };
 
 function isReviewProvenance(p: string | null): p is ReviewProvenance {
-  return p === "selection" || p === "agent-expand";
+  return p === "selection" || p === "agent-expand" || p === "direct";
 }
 
 /**
  * Build the review queue from page metas, the user's reviewed-set, and the
  * baseline timestamp. A page is included when:
- *   - its provenance is `selection` or `agent-expand` (not `outline`),
+ *   - its provenance is `selection`, `agent-expand`, or `direct` (not `outline`),
  *   - its id isn't in the reviewed-set (untracked-id pages are always shown,
  *     since accept can't dismiss what it can't key), and
  *   - it was generated after the baseline (no baseline ⇒ everything counts).
