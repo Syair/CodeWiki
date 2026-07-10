@@ -24,7 +24,8 @@ export type Annotation = {
 };
 
 /** Marker child component. Read directly by <Screenshot>, never rendered. */
-export function ScreenshotAnnotation(_props: Annotation): null {
+export function ScreenshotAnnotation(props: Annotation): null {
+  void props;
   return null;
 }
 

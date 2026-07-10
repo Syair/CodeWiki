@@ -52,6 +52,8 @@
   },
   "devDependencies": {
     "@base-ui/react": "^1.5.0",
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "@sigma/node-border": "^3.0.0",
     "@tailwindcss/postcss": "^4",
     "@types/emscripten": "^1.41.5",
     "@types/mdx": "^2.0.13",
@@ -60,10 +62,13 @@
     "@types/react-dom": "^19",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "esbuild": "^0.25.0",
+    "esbuild": "^0.28.1",
     "eslint": "^9",
     "eslint-config-next": "16.2.6",
     "fast-glob": "^3.3.3",
+    "graphology": "^0.26.0",
+    "graphology-communities-louvain": "^2.0.2",
+    "graphology-layout-forceatlas2": "^0.10.1",
     "ignore": "^7.0.5",
     "lucide-react": "^1.16.0",
     "mermaid": "^11.15.0",
@@ -78,6 +83,7 @@
     "remark-gfm": "^4.0.1",
     "shadcn": "^4.8.0",
     "shiki": "^4.1.0",
+    "sigma": "^3.0.3",
     "tailwind-merge": "^3.6.0",
     "tailwindcss": "^4",
     "tree-sitter-go": "^0.25.0",
@@ -95,13 +101,5 @@
     "yaml": "^2.9.0",
     "zod": "^4.4.3",
     "zustand": "^5.0.13"
-  },
-  "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.29.0",
-    "@sigma/node-border": "^3.0.0",
-    "graphology": "^0.26.0",
-    "graphology-communities-louvain": "^2.0.2",
-    "graphology-layout-forceatlas2": "^0.10.1",
-    "sigma": "^3.0.3"
   }
 }

@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Sun, Moon, Monitor, Check, type LucideIcon } from "lucide-react";
 
 type Theme = "light" | "dark" | "system";
 
 const STORAGE_KEY = "theme";
+const THEME_CHANGE_EVENT = "codewiki-theme-change";
 
 const OPTIONS: { value: Theme; label: string; icon: LucideIcon }[] = [
   { value: "light", label: "Light", icon: Sun },
@@ -24,6 +25,24 @@ function apply(theme: Theme) {
   document.documentElement.classList.toggle("dark", dark);
 }
 
+function readStoredTheme(): Theme {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    return stored === "light" || stored === "dark" ? stored : "system";
+  } catch {
+    return "system";
+  }
+}
+
+function subscribeTheme(onChange: () => void): () => void {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(THEME_CHANGE_EVENT, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(THEME_CHANGE_EVENT, onChange);
+  };
+}
+
 /**
  * Light / Dark / System theme switcher. "System" (the default) follows the OS
  * preference and tracks it live; an explicit Light/Dark choice persists in
@@ -31,16 +50,16 @@ function apply(theme: Theme) {
  * avoid a flash of the wrong theme.
  */
 export function ThemeToggle() {
-  // Both SSR and the first client render start at "system" so hydration
-  // matches; the stored choice is read in the mount effect below.
-  const [theme, setTheme] = useState<Theme>("system");
+  // The server snapshot keeps hydration deterministic; React reads the stored
+  // value after hydration without a mount-effect state cascade. The custom
+  // event covers same-tab writes while `storage` keeps other tabs in sync.
+  const theme = useSyncExternalStore(
+    subscribeTheme,
+    readStoredTheme,
+    () => "system" as Theme,
+  );
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const stored = localStorage.getItem(STORAGE_KEY) as Theme | null;
-    if (stored === "light" || stored === "dark") setTheme(stored);
-  }, []);
 
   // Keep "system" live — re-apply when the OS flips light/dark.
   useEffect(() => {
@@ -61,7 +80,6 @@ export function ThemeToggle() {
   }, [open]);
 
   const choose = (t: Theme) => {
-    setTheme(t);
     try {
       if (t === "system") localStorage.removeItem(STORAGE_KEY);
       else localStorage.setItem(STORAGE_KEY, t);
@@ -69,6 +87,7 @@ export function ThemeToggle() {
       // private mode / storage disabled — apply for the session anyway
     }
     apply(t);
+    window.dispatchEvent(new Event(THEME_CHANGE_EVENT));
     setOpen(false);
   };
 

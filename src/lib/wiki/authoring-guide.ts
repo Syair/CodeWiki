@@ -14,7 +14,7 @@
  * the Capability judgment. Edit here and both flows move together.
  */
 
-import { ALLOWED_COMPONENT_NAMES } from "@/components/mdx";
+import { ALLOWED_COMPONENT_NAMES } from "./component-vocabulary";
 import { TITLE_RULE_PROMPT } from "./title-rule";
 
 const COMPONENT_REFERENCE = `

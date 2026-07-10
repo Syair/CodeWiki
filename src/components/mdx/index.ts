@@ -40,4 +40,4 @@ export const MDX_COMPONENTS: Record<string, ComponentType<any>> = {
   Tabs,
 };
 
-export const ALLOWED_COMPONENT_NAMES = Object.keys(MDX_COMPONENTS);
+export { ALLOWED_COMPONENT_NAMES } from "@/lib/wiki/component-vocabulary";

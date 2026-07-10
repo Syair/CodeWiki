@@ -214,33 +214,33 @@ export async function resolveCapabilityAnchors(
   capabilities: SaveCapabilityInput[],
   cwd: string,
 ): Promise<string[]> {
-  const errors: string[] = [];
-  for (const cap of capabilities) {
+  const results = await Promise.all(capabilities.map(async (cap) => {
+    const errors: string[] = [];
     if (!CAPABILITY_STATUS.includes(cap.status)) {
       errors.push(
         `capability "${cap.path}#${cap.symbol}": unknown status "${cap.status}" — allowed: ${CAPABILITY_STATUS.join(", ")}.`,
       );
-      continue;
+      return errors;
     }
     if (!cap.purpose.trim()) {
       errors.push(
         `capability "${cap.path}#${cap.symbol}": purpose is empty — describe what it does in the words a searcher would type.`,
       );
-      continue;
+      return errors;
     }
     const file = await readProjectFile(cwd, cap.path);
     if (file.kind !== "ok") {
       errors.push(
         `capability "${cap.path}#${cap.symbol}": cited file ${file.kind === "missing" ? "does not exist" : "escapes the project root"}.`,
       );
-      continue;
+      return errors;
     }
     const lang = langForPath(cap.path);
     if (!lang) {
       errors.push(
         `capability "${cap.path}#${cap.symbol}": symbol anchors are not supported for this file type.`,
       );
-      continue;
+      return errors;
     }
     const resolved = await defaultSymbolResolver(file.text, lang, cap.symbol);
     if (!resolved) {
@@ -248,8 +248,9 @@ export async function resolveCapabilityAnchors(
         `capability "${cap.path}#${cap.symbol}": anchor symbol does not resolve in the current source.`,
       );
     }
-  }
-  return errors;
+    return errors;
+  }));
+  return results.flat();
 }
 
 /**
@@ -263,16 +264,16 @@ export async function resolveReferencesStrictly(
   references: Reference[],
   cwd: string,
 ): Promise<string[]> {
-  const errors: string[] = [];
-  for (const ref of references) {
+  const results = await Promise.all(references.map(async (ref) => {
+    const errors: string[] = [];
     const file = await readProjectFile(cwd, ref.path);
     if (file.kind === "unsafe-path") {
       errors.push(`"${ref.path}": path escapes the project root.`);
-      continue;
+      return errors;
     }
     if (file.kind === "missing") {
       errors.push(`"${ref.path}": cited file does not exist.`);
-      continue;
+      return errors;
     }
 
     if (ref.kind === "symbol") {
@@ -281,7 +282,7 @@ export async function resolveReferencesStrictly(
         errors.push(
           `"${ref.path}#${ref.symbol}": symbol citations are not supported for this file type — cite lines={[start, end]} or the whole file instead.`,
         );
-        continue;
+        return errors;
       }
       const resolved = await defaultSymbolResolver(file.text, lang, ref.symbol);
       if (!resolved) {
@@ -296,8 +297,9 @@ export async function resolveReferencesStrictly(
         );
       }
     }
-  }
-  return errors;
+    return errors;
+  }));
+  return results.flat();
 }
 
 /** Capability input → the raw frontmatter object it serializes as. */
@@ -401,8 +403,11 @@ export async function savePage(
 
   const capabilities = input.capabilities ?? [];
   if (errors.length === 0) {
-    errors.push(...(await resolveReferencesStrictly(derived.references, cwd)));
-    errors.push(...(await resolveCapabilityAnchors(capabilities, cwd)));
+    const [referenceErrors, capabilityErrors] = await Promise.all([
+      resolveReferencesStrictly(derived.references, cwd),
+      resolveCapabilityAnchors(capabilities, cwd),
+    ]);
+    errors.push(...referenceErrors, ...capabilityErrors);
   }
 
   const map: RoutingMap = await loadOrBuildRoutingMap(wikiDir);
@@ -513,8 +518,8 @@ export async function savePage(
   // Loaded lazily so the live endpoint's static module graph stays Next-free
   // (same discipline as expand-service's generate import, ADR-0020).
   try {
-    const { compilePage } = await import("./render");
-    await compilePage(source);
+    const { validatePageCompiles } = await import("./compile-validation");
+    await validatePageCompiles(source);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     return { status: "invalid", errors: [`Page does not compile: ${message}`] };

@@ -10,10 +10,9 @@
  * load time and don't belong inlined in a node binary:
  *   - tree-sitter (web-tree-sitter + grammar .wasm) — loaded via fs at runtime
  *     (drift capture; best-effort, degrades gracefully when absent).
- *   - the generation validator (next-mdx-remote/rsc + React + the MDX
- *     components, reached only by `expand`'s dynamic import of generate-page).
- * Their packages are copied next to the bundle as a local node_modules so the
- * external imports resolve from the published artifact.
+ * The tree-sitter packages are copied next to the bundle as local runtime
+ * assets. The MDX validation chain is bundled: externalizing only its top-level
+ * package previously omitted transitive peers in clean npm installs.
  *
  * Run via: pnpm build:dist  (or `node scripts/build-mcp.mjs` after `next build`).
  */
@@ -36,9 +35,6 @@ const EXTERNAL_PACKAGES = [
   "tree-sitter-go",
   "tree-sitter-rust",
   "tree-sitter-java",
-  "next-mdx-remote",
-  "react",
-  "react-dom",
 ];
 
 // Grammar packages are never imported as modules — `Language.load` reads the
@@ -98,11 +94,14 @@ await build({
   logLevel: "info",
 });
 
-// Vendor the external packages so their bare imports resolve from dist/mcp.
+// Vendor the external packages into dist/node_modules, shared with the Next
+// standalone server. Node resolves imports from dist/mcp/server.mjs through
+// this parent directory, so a second dist/mcp/node_modules copy only bloats
+// installs without isolating anything.
 // Grammar packages vendor wasm-only (see above); web-tree-sitter drops its
-// debug build and sourcemap; module packages (react, next-mdx-remote) copy
-// whole — their internal import graphs are not ours to prune.
-const vendorDir = join(outdir, "node_modules");
+// debug build and sourcemap.
+const vendorDir = join(root, "dist", "node_modules");
+await mkdir(vendorDir, { recursive: true });
 for (const pkg of EXTERNAL_PACKAGES) {
   const from = join(root, "node_modules", pkg);
   const to = join(vendorDir, pkg);
