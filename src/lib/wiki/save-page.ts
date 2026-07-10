@@ -28,13 +28,17 @@ import { captureReferenceHashes } from "@/lib/drift";
 import { langForPath, defaultSymbolResolver } from "@/lib/drift/treesitter";
 import { readProjectFile, sliceLines } from "@/lib/drift/read-source";
 import { bindCrossLinkIds } from "./crosslinks";
+import { findCoverage } from "./expand";
 import { joinPage } from "@/lib/drift/frontmatter";
 import { withExpandLock } from "./expand-lock";
 import { newPageId } from "./id";
 import {
   loadOrBuildRoutingMap,
+  symbolUnit,
+  linesUnit,
   writeRoutingMap,
   type RoutingMap,
+  type RoutingMapEntry,
 } from "./routing-map";
 import { PAGE_TYPES, type PageType, type Reference } from "./schema";
 import { validateTitle } from "./title-rule";
@@ -61,7 +65,8 @@ export type SavePageInput = {
 export type SavedPageRef = { id: string; slug: string; title: string; url: string };
 
 export type SavePageOutcome =
-  | { status: "created"; page: SavedPageRef }
+  | { status: "created"; page: SavedPageRef; warnings?: string[] }
+  | { status: "duplicate"; page: SavedPageRef; score: number }
   | { status: "invalid"; errors: string[] }
   | { status: "busy" };
 
@@ -224,6 +229,51 @@ function referenceData(ref: Reference): Record<string, unknown> {
   return { kind: "file", path: ref.path };
 }
 
+/** An existing page's view of one of the new page's citation units. */
+function entryCitesUnit(entry: RoutingMapEntry, ref: Reference): boolean {
+  if (ref.kind === "symbol") {
+    // Hierarchical matching (ADR-0019): a whole-file citation subsumes every
+    // symbol unit of that file.
+    return (
+      entry.symbols.includes(symbolUnit(ref.path, ref.symbol)) ||
+      entry.files.includes(ref.path)
+    );
+  }
+  if (ref.kind === "lines") return entry.lines.includes(linesUnit(ref.path, ref.lines));
+  return (
+    entry.files.includes(ref.path) ||
+    entry.symbols.some((s) => s.startsWith(`${ref.path}#`))
+  );
+}
+
+/**
+ * Source-overlap *warning* (ADR-0027): overlap is never grounds for rejection
+ * — a Flow and a Module legitimately cite the same code — but an agent about
+ * to duplicate a page's whole citation footprint should hear about it.
+ * Heuristic: warn when an existing page already cites at least half of the
+ * new page's units, with a minimum of two shared units so a single shared
+ * hub symbol doesn't cry wolf.
+ */
+export function overlapWarnings(
+  references: Reference[],
+  map: RoutingMap,
+): string[] {
+  if (references.length < 2) return [];
+  let best: { entry: RoutingMapEntry; shared: number } | null = null;
+  for (const entry of map.pages) {
+    const shared = references.filter((r) => entryCitesUnit(entry, r)).length;
+    if (shared > (best?.shared ?? 0)) best = { entry, shared };
+  }
+  if (!best || best.shared < 2 || best.shared / references.length < 0.5) {
+    return [];
+  }
+  return [
+    `High source overlap with "${best.entry.title}" (${best.entry.slug}): ` +
+      `${best.shared} of ${references.length} cited units are already cited there — ` +
+      `consider cross-linking, or updating that page via save_page with its id instead.`,
+  ];
+}
+
 /**
  * Create a page from directly-authored content. See the module doc for the
  * contract; dedup-at-source and the update path arrive with COD-61/COD-62.
@@ -318,10 +368,30 @@ export async function savePage(
   const result = await withExpandLock<SavePageOutcome>(
     wikiDir,
     async () => {
+      // Dedup-at-source, authoritative (ADR-0027): re-load the map *under*
+      // the lock — a racing create may have just landed the same concept —
+      // and match on the title, exactly the coverage rule expand used.
+      // Source overlap is deliberately not grounds for rejection.
+      const lockedMap = await loadOrBuildRoutingMap(wikiDir);
+      const hit = findCoverage(lockedMap, input.title);
+      if (hit) {
+        return {
+          status: "duplicate",
+          score: hit.score,
+          page: {
+            id: hit.entry.id,
+            slug: hit.entry.slug,
+            title: hit.entry.title,
+            url: `/wiki/${hit.entry.slug}`,
+          },
+        };
+      }
+      const warnings = overlapWarnings(derived.references, lockedMap);
+
       // Bind cross-links to target ids (ADR-0013) and capture drift hashes
       // (ADR-0002). Strict validation above guarantees every reference
       // resolves, so capture stamps them all — born Fresh by construction.
-      source = bindCrossLinkIds(source, map);
+      source = bindCrossLinkIds(source, lockedMap);
       source = await captureReferenceHashes(source, cwd);
 
       const written = await (async () => {
@@ -347,6 +417,7 @@ export async function savePage(
           title: input.title,
           url: `/wiki/${written.slug}`,
         },
+        ...(warnings.length ? { warnings } : {}),
       };
     },
     { waitMs: opts.lockWaitMs },

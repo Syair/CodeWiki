@@ -45,6 +45,7 @@ describe("createCodewikiMcpServer", () => {
     const names = (await client.listTools()).tools.map((t) => t.name).sort();
     expect(names).toEqual([
       "capability_search",
+      "check_coverage",
       "check_drift",
       "expand",
       "find_related",
@@ -231,6 +232,27 @@ describe("createCodewikiMcpServer", () => {
     expect(JSON.stringify(res.content)).toContain("CODEWIKI_AGENT");
   });
 
+  it("check_coverage answers the dedup precheck without writing", async () => {
+    const { client } = await connect({ readOnly: true }); // read-only survives
+    const hit = await client.callTool({
+      name: "check_coverage",
+      arguments: { concept: "login flow" },
+    });
+    expect(hit.isError).toBeFalsy();
+    const covered = hit.structuredContent as {
+      covered: boolean;
+      page?: { slug: string };
+    };
+    expect(covered.covered).toBe(true);
+    expect(covered.page?.slug).toBe("login-flow");
+
+    const miss = await client.callTool({
+      name: "check_coverage",
+      arguments: { concept: "database sharding strategy" },
+    });
+    expect((miss.structuredContent as { covered: boolean }).covered).toBe(false);
+  });
+
   it("check_drift lists the pages citing the given paths", async () => {
     await mkdir(join(cwd, "src"), { recursive: true });
     await writeFile(join(cwd, "src", "auth.ts"), "export const a = 1;\n", "utf8");
@@ -296,10 +318,10 @@ describe("createCodewikiMcpServer", () => {
       const res = await client.callTool({
         name: "save_page",
         arguments: {
-          title: "Login handling",
+          title: "Session tokens",
           type: "flow",
           body:
-            "# Login handling\n\nAuth starts at " +
+            "# Session tokens\n\nAuth starts at " +
             '<Citation path="src/auth.ts" symbol="login" />.\n',
         },
       });
@@ -309,10 +331,10 @@ describe("createCodewikiMcpServer", () => {
         page?: { id: string; slug: string; url: string };
       };
       expect(out.status).toBe("created");
-      expect(out.page?.slug).toBe("login-handling");
+      expect(out.page?.slug).toBe("session-tokens");
 
       const source = await readFile(
-        join(cwd, WIKI_DIR, "login-handling.mdx"),
+        join(cwd, WIKI_DIR, "session-tokens.mdx"),
         "utf8",
       );
       expect(source).toContain("provenance: direct");

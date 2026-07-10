@@ -31,6 +31,7 @@ import { parseLineRange } from "@/lib/source/window";
 import { WikiNotGeneratedError } from "@/lib/wiki/target";
 import {
   capabilitySearchOp,
+  checkCoverageOp,
   checkDriftOp,
   findRelatedOp,
   getPageOp,
@@ -362,6 +363,46 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
       }),
   );
 
+  addTool(server, "check_coverage",
+    {
+      title: "Coverage check (dedup precheck)",
+      description:
+        "Is this concept already covered by an existing page? Call this " +
+        "BEFORE authoring a page with save_page, so you don't spend the work " +
+        "on content that will be turned away as a duplicate. Advisory only — " +
+        "save_page re-runs the authoritative check under the write lock. " +
+        "covered=true returns the existing page: read it with get_page and " +
+        "update it (save_page with its id) instead of creating a near-duplicate.",
+      inputSchema: {
+        concept: z.string().min(1).describe("The topic you intend to write about"),
+        cwd: z.string().optional(),
+      },
+      outputSchema: {
+        covered: z.boolean(),
+        page: z
+          .object({
+            id: z.string(),
+            slug: z.string(),
+            title: z.string(),
+            url: z.string(),
+          })
+          .optional(),
+        score: z.number().optional(),
+      },
+    },
+    async ({ concept, cwd: callCwd }) =>
+      guard(async () => {
+        const result = await checkCoverageOp(concept, callCwd);
+        const summary = result.covered
+          ? `Covered by "${result.page.title}" (${result.page.url}) — update that page instead of creating a new one.`
+          : `Not covered — authoring a new page is appropriate.`;
+        return {
+          content: text(summary),
+          structuredContent: result as unknown as Record<string, unknown>,
+        };
+      }),
+  );
+
   addTool(server, "check_drift",
     {
       title: "Check drift for changed files",
@@ -456,8 +497,11 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
           "symbol must resolve, every line range must be in-bounds, every " +
           "cited file must exist, and only the locked component vocabulary " +
           'is allowed. status "invalid" carries per-reference errors — fix ' +
-          'and resubmit. status "busy" means another write holds the lock; ' +
-          "retry shortly.",
+          'and resubmit. status "duplicate" means the concept is already ' +
+          "covered (dedup-at-source): update the returned page (save_page " +
+          "with its id) instead of retitling to force a create. status " +
+          '"busy" means another write holds the lock; retry shortly. Call ' +
+          "check_coverage before authoring to avoid wasted work.",
         inputSchema: {
           title: z.string().min(1).describe("Topic-noun page title"),
           type: z.enum(PAGE_TYPES),
@@ -471,7 +515,7 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
             .describe("MDX body without frontmatter"),
         },
         outputSchema: {
-          status: z.enum(["created", "invalid", "busy"]),
+          status: z.enum(["created", "duplicate", "invalid", "busy"]),
           page: z
             .object({
               id: z.string(),
@@ -480,7 +524,9 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
               url: z.string(),
             })
             .optional(),
+          score: z.number().optional(),
           errors: z.array(z.string()).optional(),
+          warnings: z.array(z.string()).optional(),
         },
       },
       async ({ title, type, parentId, body }) =>
@@ -488,14 +534,26 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
           const outcome = await savePageOp({ title, type, parentId, body });
           const summary =
             outcome.status === "created"
-              ? `Created "${title}" (${outcome.page.url}).`
-              : outcome.status === "invalid"
-                ? `Invalid page — fix and resubmit:\n${outcome.errors
-                    .map((e) => `- ${e}`)
-                    .join("\n")}`
-                : "Another write is in progress; try again shortly.";
+              ? `Created "${title}" (${outcome.page.url}).` +
+                (outcome.warnings?.length
+                  ? `\n${outcome.warnings.map((w) => `⚠ ${w}`).join("\n")}`
+                  : "")
+              : outcome.status === "duplicate"
+                ? `Already covered by "${outcome.page.title}" (${outcome.page.url}) — update it via save_page with id "${outcome.page.id}" instead.`
+                : outcome.status === "invalid"
+                  ? `Invalid page — fix and resubmit:\n${outcome.errors
+                      .map((e) => `- ${e}`)
+                      .join("\n")}`
+                  : "Another write is in progress; try again shortly.";
           const structured: Record<string, unknown> = { status: outcome.status };
-          if (outcome.status === "created") structured.page = outcome.page;
+          if (outcome.status === "created") {
+            structured.page = outcome.page;
+            if (outcome.warnings?.length) structured.warnings = outcome.warnings;
+          }
+          if (outcome.status === "duplicate") {
+            structured.page = outcome.page;
+            structured.score = outcome.score;
+          }
           if (outcome.status === "invalid") structured.errors = outcome.errors;
           return { content: text(summary), structuredContent: structured };
         }),

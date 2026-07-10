@@ -229,6 +229,63 @@ describe("savePage (create)", () => {
     expect(files).toEqual([]);
   });
 
+  it("turns away a duplicate title with the existing page's ref, writing nothing", async () => {
+    const first = await savePage(input(), { cwd, wikiDir, git });
+    expect(first.status).toBe("created");
+    if (first.status !== "created") return;
+
+    const second = await savePage(
+      input({ body: "Different prose, same concept.\n" }),
+      { cwd, wikiDir, git },
+    );
+    expect(second.status).toBe("duplicate");
+    if (second.status !== "duplicate") return;
+    expect(second.page.id).toBe(first.page.id);
+    expect(second.score).toBeGreaterThanOrEqual(0.6);
+    const files = (await readdir(wikiDir)).filter((f) => f.endsWith(".mdx"));
+    expect(files).toEqual(["login-handling.mdx"]);
+  });
+
+  it("dedups concurrent creates of the same concept to one page", async () => {
+    const [a, b] = await Promise.all([
+      savePage(input(), { cwd, wikiDir, git }),
+      savePage(input(), { cwd, wikiDir, git }),
+    ]);
+    const statuses = [a.status, b.status].sort();
+    expect(statuses).toEqual(["created", "duplicate"]);
+    const files = (await readdir(wikiDir)).filter((f) => f.endsWith(".mdx"));
+    expect(files).toEqual(["login-handling.mdx"]);
+  });
+
+  it("warns on high source overlap but never rejects", async () => {
+    const first = await savePage(
+      input({
+        title: "Auth module",
+        type: "module",
+        body:
+          '<Citation path="src/auth.ts" symbol="login" /> and ' +
+          '<Citation path="src/auth.ts" symbol="logout" />\n',
+      }),
+      { cwd, wikiDir, git },
+    );
+    expect(first.status).toBe("created");
+
+    const second = await savePage(
+      input({
+        title: "Session lifecycle",
+        body:
+          '<Citation path="src/auth.ts" symbol="login" /> then ' +
+          '<Citation path="src/auth.ts" symbol="logout" />\n',
+      }),
+      { cwd, wikiDir, git },
+    );
+    expect(second.status).toBe("created");
+    if (second.status !== "created") return;
+    expect(second.warnings).toHaveLength(1);
+    expect(second.warnings![0]).toContain("Auth module");
+    expect(second.warnings![0]).toContain("2 of 2");
+  });
+
   it("returns busy while another writer holds the lock", async () => {
     expect(await tryAcquireExpandLock(wikiDir)).toBe(true);
     try {
