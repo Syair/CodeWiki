@@ -1,6 +1,6 @@
 {
   "name": "@syair/codewiki",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Generates and maintains a Notion-style wiki for a local codebase, with citations back to code that stay accurate as the code drifts.",
   "license": "Apache-2.0",
   "author": "Yang",
