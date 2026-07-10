@@ -14,7 +14,8 @@ type TabProps = {
   children: ReactNode;
 };
 
-export function Tab(_props: TabProps): null {
+export function Tab(props: TabProps): null {
+  void props;
   // Tab is a marker component — Tabs reads its props directly. Returning null
   // means Tab is never rendered outside a <Tabs> parent.
   return null;
