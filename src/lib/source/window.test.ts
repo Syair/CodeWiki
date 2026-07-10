@@ -89,6 +89,14 @@ describe("openSourceWindow", () => {
       const r = await openSourceWindow({ path: "adir.ts" }, { cwd: dir });
       expect(r).toMatchObject({ ok: false, code: "is-directory" });
     });
+
+    it("accepts a cwd given with forward slashes (e.g. CODEWIKI_TARGET on Windows)", async () => {
+      const r = await openSourceWindow(
+        { path: "ten.ts" },
+        { cwd: dir.split("\\").join("/") },
+      );
+      expect(r.ok).toBe(true);
+    });
   });
 
   describe("windowing", () => {
