@@ -14,6 +14,9 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Assembled npm bundle (scripts/prepare-standalone.mjs) — generated code.
     "dist/**",
+    // Claude Code keeps complete nested git worktrees here. Linting them
+    // repeats the repository several times and reports stale branch failures.
+    ".claude/**",
   ]),
 ]);
 

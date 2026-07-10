@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ALLOWED_COMPONENT_NAMES } from "@/components/mdx";
+import { ALLOWED_COMPONENT_NAMES } from "./component-vocabulary";
 import { buildAuthoringGuide, componentRulesSection } from "./authoring-guide";
 import { buildPagePrompt } from "./prompts";
 

@@ -18,7 +18,17 @@ CodeWiki does not call an LLM provider directly. It delegates generation to an i
 
 ## Status
 
-This is an early local-first developer tool. The npm packaging path is implemented, but the first public npm publish may not have happened yet. From a source checkout, use the development commands below.
+This is an early local-first developer tool, published on npm as [`@syair/codewiki`](https://www.npmjs.com/package/@syair/codewiki). Expect rough edges and breaking changes while it is pre-1.0.
+
+## Quick Start
+
+No install needed — point it at a repository:
+
+```bash
+npx @syair/codewiki /absolute/path/to/repo
+```
+
+This starts the app and opens it in your browser. See [Run As A Packaged App](#run-as-a-packaged-app) for flags, and [Quick Start From Source](#quick-start-from-source) if you are working from a checkout.
 
 ## Requirements
 

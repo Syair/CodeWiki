@@ -12,7 +12,7 @@
  */
 
 import { z } from "zod";
-import { ALLOWED_COMPONENT_NAMES } from "@/components/mdx";
+import { ALLOWED_COMPONENT_NAMES } from "./component-vocabulary";
 
 export const PAGE_TYPES = ["flow", "overview", "module", "glossary"] as const;
 export type PageType = (typeof PAGE_TYPES)[number];

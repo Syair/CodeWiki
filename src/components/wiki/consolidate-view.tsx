@@ -38,6 +38,20 @@ const mergeKey = (m: Merge) => `m:${m.dissolve.id}`;
 const reparentKey = (r: Reparent) => `r:${r.page.id}`;
 const pct = (s: number) => `${Math.round(s * 100)}%`;
 
+async function fetchConsolidation(): Promise<Data> {
+  const res = await fetch("/api/consolidate", { cache: "no-store" });
+  const result = await readActionResponse<Data>(res);
+  if (!result.ok) throw new Error(result.error);
+  return result.data;
+}
+
+function defaultSelection(data: Data): Set<string> {
+  return new Set([
+    ...data.proposal.merges.map(mergeKey),
+    ...data.proposal.reparents.filter((r) => r.confident).map(reparentKey),
+  ]);
+}
+
 export function ConsolidateView() {
   const router = useRouter();
   const [state, setState] = useState<
@@ -50,33 +64,38 @@ export function ConsolidateView() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const load = useCallback(async () => {
-    setState({ kind: "loading" });
     try {
-      const res = await fetch("/api/consolidate", { cache: "no-store" });
-      const result = await readActionResponse<Data>(res);
-      if (!result.ok) {
-        setState({ kind: "error", message: result.error });
-        return;
-      }
-      const data = result.data;
+      const data = await fetchConsolidation();
       setState({ kind: "loaded", data });
       // Pre-check merges and only the *confident* re-parents (≥0.6). Weaker
       // re-parent suggestions are listed but left unchecked for the user to
       // approve deliberately.
-      setSelected(
-        new Set([
-          ...data.proposal.merges.map(mergeKey),
-          ...data.proposal.reparents.filter((r) => r.confident).map(reparentKey),
-        ]),
-      );
+      setSelected(defaultSelection(data));
     } catch (err) {
       setState({ kind: "error", message: err instanceof Error ? err.message : String(err) });
     }
   }, []);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    let active = true;
+    void fetchConsolidation().then(
+      (data) => {
+        if (!active) return;
+        setState({ kind: "loaded", data });
+        setSelected(defaultSelection(data));
+      },
+      (err: unknown) => {
+        if (!active) return;
+        setState({
+          kind: "error",
+          message: err instanceof Error ? err.message : String(err),
+        });
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const toggle = (key: string) =>
     setSelected((s) => {

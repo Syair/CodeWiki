@@ -1,0 +1,21 @@
+allowBuilds:
+  # Required build tools/runtime. Everything else is explicitly denied.
+  esbuild: true
+  sharp: true
+  msw: false
+  tree-sitter-go: false
+  tree-sitter-java: false
+  tree-sitter-javascript: false
+  tree-sitter-python: false
+  tree-sitter-rust: false
+  tree-sitter-typescript: false
+  unrs-resolver: false
+
+# Next.js standalone tracing is copied into the published dist directory.
+# A hoisted, real-file layout prevents npm from stripping pnpm symlinks.
+nodeLinker: hoisted
+
+# @modelcontextprotocol/sdk currently permits vulnerable Hono releases.
+# Pin the patched release until its lower bound moves past 4.12.24.
+overrides:
+  hono: 4.12.28
