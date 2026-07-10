@@ -519,6 +519,22 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
             .string()
             .min(1)
             .describe("MDX body without frontmatter"),
+          capabilities: z
+            .array(
+              z.object({
+                path: z.string().min(1),
+                symbol: z.string().min(1),
+                purpose: z
+                  .string()
+                  .min(1)
+                  .describe("What it does, in the words a searcher would type"),
+                status: z.enum(["exported", "internal"]),
+              }),
+            )
+            .optional()
+            .describe(
+              "Reusable functions this page documents (ADR-0025) — symbol-anchored, validated strictly. A content field: on update the list fully replaces the existing one (absent = none).",
+            ),
         },
         outputSchema: {
           status: z.enum(["created", "updated", "duplicate", "invalid", "busy"]),
@@ -535,9 +551,16 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
           warnings: z.array(z.string()).optional(),
         },
       },
-      async ({ id, title, type, parentId, body }) =>
+      async ({ id, title, type, parentId, body, capabilities }) =>
         guard(async () => {
-          const outcome = await savePageOp({ id, title, type, parentId, body });
+          const outcome = await savePageOp({
+            id,
+            title,
+            type,
+            parentId,
+            body,
+            capabilities,
+          });
           const summary =
             outcome.status === "created"
               ? `Created "${title}" (${outcome.page.url}).` +

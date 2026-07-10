@@ -41,7 +41,13 @@ import {
   type RoutingMap,
   type RoutingMapEntry,
 } from "./routing-map";
-import { PAGE_TYPES, type PageType, type Reference } from "./schema";
+import {
+  CAPABILITY_STATUS,
+  PAGE_TYPES,
+  type CapabilityStatus,
+  type PageType,
+  type Reference,
+} from "./schema";
 import { validateTitle } from "./title-rule";
 import { scannableBody, validateComponents } from "./validate";
 import { PageExistsError, resolveSlug, writePage } from "./write";
@@ -68,6 +74,22 @@ export type SavePageInput = {
   parentId?: string | null;
   /** The MDX body, WITHOUT frontmatter — CodeWiki assembles the file. */
   body: string;
+  /**
+   * The page's reuse surface (ADR-0025/0026): intent-prose descriptions of
+   * reusable functions the page documents. Explicit input — purpose and reuse
+   * status can't be derived from the body, unlike references. A content
+   * field: on update the submitted list fully replaces the existing one
+   * (absent ⇒ empty). Hashes are captured at write time, never accepted.
+   */
+  capabilities?: SaveCapabilityInput[];
+};
+
+export type SaveCapabilityInput = {
+  path: string;
+  symbol: string;
+  /** Intent-prose: what this does, in the words a searcher would type. */
+  purpose: string;
+  status: CapabilityStatus;
 };
 
 export type SavedPageRef = { id: string; slug: string; title: string; url: string };
@@ -184,6 +206,53 @@ export function deriveReferences(body: string): {
 }
 
 /**
+ * Capability anchors are validated exactly as strictly as symbol References
+ * (ADR-0027): a Capability is symbol-anchored by construction (ADR-0025), so
+ * a non-resolving anchor rejects the save through the same channel.
+ */
+export async function resolveCapabilityAnchors(
+  capabilities: SaveCapabilityInput[],
+  cwd: string,
+): Promise<string[]> {
+  const errors: string[] = [];
+  for (const cap of capabilities) {
+    if (!CAPABILITY_STATUS.includes(cap.status)) {
+      errors.push(
+        `capability "${cap.path}#${cap.symbol}": unknown status "${cap.status}" — allowed: ${CAPABILITY_STATUS.join(", ")}.`,
+      );
+      continue;
+    }
+    if (!cap.purpose.trim()) {
+      errors.push(
+        `capability "${cap.path}#${cap.symbol}": purpose is empty — describe what it does in the words a searcher would type.`,
+      );
+      continue;
+    }
+    const file = await readProjectFile(cwd, cap.path);
+    if (file.kind !== "ok") {
+      errors.push(
+        `capability "${cap.path}#${cap.symbol}": cited file ${file.kind === "missing" ? "does not exist" : "escapes the project root"}.`,
+      );
+      continue;
+    }
+    const lang = langForPath(cap.path);
+    if (!lang) {
+      errors.push(
+        `capability "${cap.path}#${cap.symbol}": symbol anchors are not supported for this file type.`,
+      );
+      continue;
+    }
+    const resolved = await defaultSymbolResolver(file.text, lang, cap.symbol);
+    if (!resolved) {
+      errors.push(
+        `capability "${cap.path}#${cap.symbol}": anchor symbol does not resolve in the current source.`,
+      );
+    }
+  }
+  return errors;
+}
+
+/**
  * Strict resolution (ADR-0027): every derived Reference must resolve against
  * the current source, or the save is rejected. This is what makes a
  * direct-authored page born Fresh — the author is right there and can fix a
@@ -229,6 +298,16 @@ export async function resolveReferencesStrictly(
     }
   }
   return errors;
+}
+
+/** Capability input → the raw frontmatter object it serializes as. */
+function capabilityData(cap: SaveCapabilityInput): Record<string, unknown> {
+  return {
+    path: cap.path,
+    symbol: cap.symbol,
+    purpose: cap.purpose,
+    status: cap.status,
+  };
 }
 
 /** Reference → the raw frontmatter object it serializes as. */
@@ -320,8 +399,10 @@ export async function savePage(
   const derived = deriveReferences(body);
   errors.push(...derived.errors);
 
+  const capabilities = input.capabilities ?? [];
   if (errors.length === 0) {
     errors.push(...(await resolveReferencesStrictly(derived.references, cwd)));
+    errors.push(...(await resolveCapabilityAnchors(capabilities, cwd)));
   }
 
   const map: RoutingMap = await loadOrBuildRoutingMap(wikiDir);
@@ -405,6 +486,10 @@ export async function savePage(
     data.generated_at = now.toISOString();
     data.generated_by = { agent_id: "direct", version: null };
     data.references = derived.references.map(referenceData);
+    // Capabilities are a content field: the submitted list fully replaces the
+    // existing one, absent ⇒ none (no partial patch, same as body/references).
+    if (capabilities.length) data.capabilities = capabilities.map(capabilityData);
+    else delete data.capabilities;
   } else {
     data = {
       id: pageId,
@@ -416,6 +501,9 @@ export async function savePage(
       generated_at: now.toISOString(),
       generated_by: { agent_id: "direct", version: null },
       references: derived.references.map(referenceData),
+      ...(capabilities.length
+        ? { capabilities: capabilities.map(capabilityData) }
+        : {}),
     };
   }
 

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeGit } from "@/lib/git";
 import { splitPage } from "@/lib/drift/frontmatter";
+import { capabilitySearchHits } from "./capability-search";
 import { releaseExpandLock, tryAcquireExpandLock } from "./expand-lock";
 import { loadRoutingMap } from "./routing-map";
 import { deriveReferences, savePage, SavePageError } from "./save-page";
@@ -284,6 +285,90 @@ describe("savePage (create)", () => {
     expect(second.warnings).toHaveLength(1);
     expect(second.warnings![0]).toContain("Auth module");
     expect(second.warnings![0]).toContain("2 of 2");
+  });
+
+  describe("capabilities input (COD-64)", () => {
+    it("lands a valid capability in frontmatter with captured hashes, findable by intent", async () => {
+      const outcome = await savePage(
+        input({
+          title: "Auth module",
+          type: "module",
+          capabilities: [
+            {
+              path: "src/auth.ts",
+              symbol: "login",
+              purpose: "check whether a user name is allowed to sign in",
+              status: "internal",
+            },
+          ],
+        }),
+        { cwd, wikiDir, git },
+      );
+      expect(outcome.status).toBe("created");
+
+      const source = await readFile(join(wikiDir, "auth-module.mdx"), "utf8");
+      const fm = splitPage(source)!.frontmatter;
+      expect(fm.capabilities).toHaveLength(1);
+      expect(fm.capabilities[0]).toMatchObject({
+        path: "src/auth.ts",
+        symbol: "login",
+        status: "internal",
+      });
+      expect(fm.capabilities[0].body_hash).toMatch(/^[0-9a-f]{16}$/);
+
+      const hits = await capabilitySearchHits(cwd, wikiDir, "allowed to sign in");
+      expect(hits).toHaveLength(1);
+      expect(hits[0].symbol).toBe("login");
+      expect(hits[0].stale).toBe(false);
+    });
+
+    it("rejects a non-resolving anchor with a per-capability error, writing nothing", async () => {
+      const outcome = await savePage(
+        input({
+          capabilities: [
+            {
+              path: "src/auth.ts",
+              symbol: "signIn",
+              purpose: "sign a user in",
+              status: "exported",
+            },
+          ],
+        }),
+        { cwd, wikiDir, git },
+      );
+      expect(outcome.status).toBe("invalid");
+      if (outcome.status !== "invalid") return;
+      expect(outcome.errors[0]).toContain('capability "src/auth.ts#signIn"');
+      const files = (await readdir(wikiDir)).filter((f) => f.endsWith(".mdx"));
+      expect(files).toEqual([]);
+    });
+
+    it("fully replaces capabilities on update, absent meaning none", async () => {
+      const created = await savePage(
+        input({
+          capabilities: [
+            {
+              path: "src/auth.ts",
+              symbol: "login",
+              purpose: "check a user can sign in",
+              status: "internal",
+            },
+          ],
+        }),
+        { cwd, wikiDir, git },
+      );
+      expect(created.status).toBe("created");
+      if (created.status !== "created") return;
+
+      const updated = await savePage(input({ id: created.page.id }), {
+        cwd,
+        wikiDir,
+        git,
+      });
+      expect(updated.status).toBe("updated");
+      const source = await readFile(join(wikiDir, "login-handling.mdx"), "utf8");
+      expect(splitPage(source)!.frontmatter.capabilities).toEqual([]);
+    });
   });
 
   describe("update path (COD-62)", () => {
