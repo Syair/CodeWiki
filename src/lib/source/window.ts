@@ -178,8 +178,12 @@ export async function openSourceWindow(
     return fail("extension-not-allowed", `Extension not allowed: ${ext}`);
   }
   // Containment, part 2 — the resolved path must stay inside cwd.
-  const abs = resolve(cwd, normalize(req.path));
-  if (abs !== cwd && !abs.startsWith(cwd + sep)) {
+  // `cwd` may arrive un-normalized (e.g. CODEWIKI_TARGET set with forward
+  // slashes on Windows), while `resolve()` always emits the OS-native
+  // separator — comparing against the raw `cwd` would then never match.
+  const root = resolve(cwd);
+  const abs = resolve(root, normalize(req.path));
+  if (abs !== root && !abs.startsWith(root + sep)) {
     return fail("escapes-root", "Path escapes the project root");
   }
 

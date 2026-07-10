@@ -20,8 +20,12 @@ export async function readProjectFile(
   if (isAbsolute(relPath) || relPath.includes("\0")) {
     return { kind: "unsafe-path" };
   }
-  const abs = resolve(cwd, normalize(relPath));
-  if (abs !== cwd && !abs.startsWith(cwd + sep)) {
+  // `cwd` may arrive un-normalized (e.g. CODEWIKI_TARGET set with forward
+  // slashes on Windows), while `resolve()` always emits the OS-native
+  // separator — comparing against the raw `cwd` would then never match.
+  const root = resolve(cwd);
+  const abs = resolve(root, normalize(relPath));
+  if (abs !== root && !abs.startsWith(root + sep)) {
     return { kind: "unsafe-path" };
   }
   try {

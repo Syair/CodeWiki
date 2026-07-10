@@ -73,4 +73,11 @@ describe("readProjectFile", () => {
   it("rejects paths containing NUL", async () => {
     expect(await readProjectFile(dir, "a\0b")).toEqual({ kind: "unsafe-path" });
   });
+
+  it("accepts a cwd given with forward slashes (e.g. CODEWIKI_TARGET on Windows)", async () => {
+    expect(await readProjectFile(dir.split("\\").join("/"), "inside.txt")).toEqual({
+      kind: "ok",
+      text: "content",
+    });
+  });
 });
