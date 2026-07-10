@@ -26,6 +26,7 @@ import {
 } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { GenEvent } from "@/lib/wiki/generate-page";
 import { createCliAgent } from "@/lib/agents";
+import { buildAuthoringGuide } from "@/lib/wiki/authoring-guide";
 import { expandConcept } from "@/lib/wiki/expand-service";
 import { parseLineRange } from "@/lib/source/window";
 import { WikiNotGeneratedError } from "@/lib/wiki/target";
@@ -146,6 +147,24 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
         ],
       };
     },
+  );
+
+  server.registerResource(
+    "authoring-guide",
+    "codewiki://authoring-guide",
+    {
+      title: "Authoring guide",
+      description:
+        "The Direct-authoring contract (ADR-0027): workflow, page types, " +
+        "title rule, citation model, component vocabulary, Capability " +
+        "judgment, and content guidance. Read before your first save_page.",
+      mimeType: "text/markdown",
+    },
+    async (uri) => ({
+      contents: [
+        { uri: uri.href, mimeType: "text/markdown", text: buildAuthoringGuide() },
+      ],
+    }),
   );
 
   server.registerResource(
@@ -363,6 +382,22 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
       }),
   );
 
+  addTool(server, "get_authoring_guide",
+    {
+      title: "Get the authoring guide",
+      description:
+        "The Direct-authoring contract: workflow, page types, title rule, " +
+        "citation model, component vocabulary, Capability judgment, and " +
+        "content guidance. Read this BEFORE your first save_page — the hard " +
+        "rules are enforced by validation, but the guide is what makes a " +
+        "page CodeWiki-shaped (thin Modules, narrative Flows, topic-noun " +
+        "titles). A tool mirror of the codewiki://authoring-guide resource.",
+      inputSchema: {},
+    },
+    async () =>
+      guard(async () => ({ content: text(buildAuthoringGuide()) })),
+  );
+
   addTool(server, "check_coverage",
     {
       title: "Coverage check (dedup precheck)",
@@ -372,7 +407,9 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
         "on content that will be turned away as a duplicate. Advisory only — " +
         "save_page re-runs the authoritative check under the write lock. " +
         "covered=true returns the existing page: read it with get_page and " +
-        "update it (save_page with its id) instead of creating a near-duplicate.",
+        "update it (save_page with its id) instead of creating a " +
+        "near-duplicate. First time authoring? Read the guide: " +
+        "get_authoring_guide.",
       inputSchema: {
         concept: z.string().min(1).describe("The topic you intend to write about"),
         cwd: z.string().optional(),
@@ -501,7 +538,9 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
           "covered (dedup-at-source): update the returned page (save_page " +
           "with its id) instead of retitling to force a create. status " +
           '"busy" means another write holds the lock; retry shortly. Call ' +
-          "check_coverage before authoring to avoid wasted work.",
+          "check_coverage before authoring to avoid wasted work, and read " +
+          "the authoring guide (get_authoring_guide / " +
+          "codewiki://authoring-guide) before your first save.",
         inputSchema: {
           id: z
             .string()

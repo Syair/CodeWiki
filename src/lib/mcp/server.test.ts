@@ -49,6 +49,7 @@ describe("createCodewikiMcpServer", () => {
       "check_drift",
       "expand",
       "find_related",
+      "get_authoring_guide",
       "get_page",
       "get_routing_map",
       "get_source",
@@ -230,6 +231,22 @@ describe("createCodewikiMcpServer", () => {
     });
     expect(res.isError).toBe(true);
     expect(JSON.stringify(res.content)).toContain("CODEWIKI_AGENT");
+  });
+
+  it("serves the authoring guide as a resource and a tool mirror", async () => {
+    const { client } = await connect({ readOnly: true });
+    const res = await client.readResource({ uri: "codewiki://authoring-guide" });
+    const text = (res.contents[0] as { text: string }).text;
+    expect(res.contents[0].mimeType).toBe("text/markdown");
+    expect(text).toContain("# CodeWiki authoring guide");
+    expect(text).toContain("## Citation model");
+
+    const tool = await client.callTool({
+      name: "get_authoring_guide",
+      arguments: {},
+    });
+    expect(tool.isError).toBeFalsy();
+    expect(JSON.stringify(tool.content)).toContain("CodeWiki authoring guide");
   });
 
   it("check_coverage answers the dedup precheck without writing", async () => {

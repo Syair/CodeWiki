@@ -1,0 +1,158 @@
+/**
+ * The authoring contract, extracted from the generation prompts (ADR-0027,
+ * COD-65) so the two flows that produce pages share literally one text:
+ *
+ *   - the spawned-Agent prompts (`prompts.ts`) compose these sections into
+ *     `buildPagePrompt` / `buildReformatPrompt`;
+ *   - the Live endpoint serves them to Direct authors as the
+ *     `codewiki://authoring-guide` resource (and its tool mirror).
+ *
+ * Layering (ADR-0027): validation enforces the *hard* rules — components,
+ * reference resolution, schema — because a guide can be ignored and a
+ * validator can't. This text carries the *soft* rules: page-type intent
+ * (Flows narrative, Modules thin), citation style, title conventions, and
+ * the Capability judgment. Edit here and both flows move together.
+ */
+
+import { ALLOWED_COMPONENT_NAMES } from "@/components/mdx";
+import { TITLE_RULE_PROMPT } from "./title-rule";
+
+const COMPONENT_REFERENCE = `
+| Component | Form |
+| --- | --- |
+| Citation | \`<Citation path="src/x.ts" symbol="foo" />\` |
+| CrossLink | \`<CrossLink page="Other Page Title" />\` |
+| Mermaid | \`<Mermaid chart={\\\`sequenceDiagram\\n  A->>B: msg\\\`} />\` — pass the chart as a JSX expression with a **template literal** (backticks). Do NOT use a double-quoted string with literal newlines inside the attribute. |
+| Note | \`<Note type="info|warning|tip|danger" title="...">prose</Note>\` |
+| StepList / Step | \`<StepList><Step number={1} title="...">prose</Step></StepList>\` |
+| Screenshot / ScreenshotAnnotation | \`<Screenshot src="/img.png" alt="..."><ScreenshotAnnotation x={50} y={30} marker="1" label="..." /></Screenshot>\` |
+| CodeEmbed | \`<CodeEmbed path="src/x.ts" symbol="foo">{\\\`const x = 1;\\\`}</CodeEmbed>\` (source as JSX expression child) |
+| Tabs / Tab | \`<Tabs><Tab id="a" label="A">...</Tab><Tab id="b" label="B">...</Tab></Tabs>\` |
+`.trim();
+
+/** The "components you may use" rules — one text for prompts and the guide. */
+export function componentRulesSection(): string {
+  const allowedList = ALLOWED_COMPONENT_NAMES.map((n) => `\`${n}\``).join(", ");
+  return `## Body — components you may use
+
+You may use **only** these components: ${allowedList}.
+
+Markdown prose (headings, paragraphs, lists, links, inline code, emphasis) is always allowed. **Do not use any other JSX components.** Do not invent components. Do not use raw HTML.
+
+**Critical — PascalCase type names in prose:** MDX parses any \`<Identifier>\` that starts with a capital letter as a JSX element, *even inside prose*. So if you write \`The function returns a <ChildProcess> handle\`, MDX will try to render \`<ChildProcess>\` as a component and validation will reject it.
+
+**The rule:** every TypeScript type, class, or enum name in prose MUST be wrapped in backticks. Write \`\\\`ChildProcess\\\`\` (correct) or \`\\\`Map<K, V>\\\`\` (correct), never \`<ChildProcess>\` or \`<Map>\`. The same goes for React types like \`\\\`ReactNode\\\`\`, \`\\\`FC<Props>\\\`\`, and DOM types like \`\\\`HTMLElement\\\`\`.
+
+Component references in this prompt (e.g. \`<Citation>\`, \`<StepList>\`) are the *only* PascalCase-tag-style names that may appear unwrapped in prose, and only because they are real components.
+
+### Component reference
+
+${COMPONENT_REFERENCE}`;
+}
+
+/**
+ * The Capability judgment (ADR-0025/0026), neutral about where the list is
+ * written — the spawned Agent authors it as frontmatter; a Direct author
+ * passes it as save_page's \`capabilities\` input.
+ */
+export const CAPABILITY_RULES = `- Include every **exported** function/class this page cites (\`status: exported\`),
+  PLUS any internal function general-purpose enough that the right fix for a
+  duplicate elsewhere would be "export this one and call it" (\`status: internal\`).
+- SKIP functions welded to local state, UI glue, or one call site — a
+  capability is something another module could *legitimately* call.
+- Write \`purpose\` in **searcher's terms** — the words someone *looking for*
+  this behavior would type ("sum the total price of items in a cart"), never
+  implementer's terms ("reduces the line-item array"). Prefer common verbs and
+  nouns; include the obvious synonyms.
+- \`path\`/\`symbol\` must name a real, inspected symbol — same discipline as
+  the page's citations.
+
+A page that cites no reusable functions — a pure overview, a glossary, a config
+file — has no capabilities at all.`;
+
+/** Content guidance — readability, citation style, per-type intent. */
+export const CONTENT_GUIDANCE = `- **Readability — break up walls of text.** Keep paragraphs to 2–4 sentences. When a section runs long, split it with \`##\`/\`###\` subheadings instead of one dense block. **Bold** the key file, symbol, and concept names a reader scans for. Pull important caveats into a \`<Note type="warning|info">\`. Reach for a \`<Mermaid>\` diagram whenever the relationship between parts is structural rather than something you describe in a long sentence.
+- Cite specific symbols by name with \`<Citation>\` whenever the code is named. Reserve \`lines\` fallback for non-symbolic refs.
+- Use \`<Mermaid>\` for sequence diagrams, state machines, flowcharts, ER diagrams — whenever the topic is structurally visual. **Always** pass the chart via a JSX expression with a template literal: \`<Mermaid chart={\\\`sequenceDiagram\\n  ...\\\`} />\`. Never use a double-quoted attribute with embedded newlines (\`chart="..."\` with a real newline inside) — MDX parses that inconsistently and the diagram will fail to render.
+- For step-by-step user-facing walkthroughs, use \`<StepList>\` + \`<Step>\`. For UI screenshots use \`<Screenshot>\` with \`<ScreenshotAnnotation>\` children pointing at specific UI elements.
+- Cross-link to other wiki pages by their *title* via \`<CrossLink page="Title" />\`.
+- For a Module page, keep the body thin — list exports and link out to Flows.
+- For a Flow page, lead with a one-paragraph summary, then a sequence diagram if applicable, then narrative.
+- For an Overview page, open with a one-sentence definition of the subsystem, then 2–4 *short* paragraphs (or a few \`###\` subheadings) covering its main moving parts — never one continuous essay. Add a \`<Mermaid>\` of how the parts relate when it clarifies, and close with the "In this section" index of child pages.
+- Aim for the page a careful developer would naturally navigate to. Don't pad with filler.`;
+
+/**
+ * The Direct-authoring guide (ADR-0027) served over the Live endpoint. The
+ * spawned-Agent framing (frontmatter shape, fenced-output discipline) is
+ * deliberately absent: a Direct author submits structured fields and never
+ * writes frontmatter — CodeWiki stamps identity, provenance, sha, and hashes.
+ */
+export function buildAuthoringGuide(): string {
+  return `# CodeWiki authoring guide
+
+How to author a wiki page through the live endpoint (**Direct authoring**,
+ADR-0027). You write the content; CodeWiki validates, stamps, and integrates.
+
+## Workflow
+
+1. **check_coverage** with your concept first. Covered ⇒ read the existing
+   page (\`get_page\`) and update it (\`save_page\` with its \`id\`) instead of
+   creating a near-duplicate.
+2. Author the MDX **body only** — no frontmatter. CodeWiki assembles the file
+   and alone stamps the page id, slug, provenance, \`generated_at_sha\`, and
+   drift hashes.
+3. Submit via \`save_page\` \`{title, type, parentId?, body, capabilities?}\`.
+   References are **derived from your \`<Citation>\` tags** — never write a
+   references list. \`status: "invalid"\` carries precise errors: fix and
+   resubmit. \`status: "duplicate"\` returns the existing page — update it.
+4. After editing code, run **check_drift** to find the pages your changes
+   made Stale or Broken, and repair them the same way (\`save_page\` with id).
+
+## Page types
+
+- **flow** — cross-cutting narrative of how a behavior unfolds ("Login flow",
+  "Request lifecycle"). The highest-value type: this is where the mental
+  model lives.
+- **overview** — what a codebase/subsystem is at a glance.
+- **module** — thin reference page anchored to a directory/package: list
+  exports, link to the Flows that touch this code. Navigational, not narrative.
+- **glossary** — key domain terms of *this* codebase.
+
+**Two lenses, two pages:** a Flow and a Module legitimately cite the same
+code — the Flow narrates by behavior, the Module indexes by location. Keep
+them separate pages that cross-link; never merge two narratives because they
+share symbols.
+
+## Title rule
+
+${TITLE_RULE_PROMPT} Keep it under ~50 characters.
+
+## Citation model
+
+- Cite **symbol-anchored** whenever the code has a name:
+  \`<Citation path="src/auth/login.ts" symbol="loginHandler" />\`.
+- Use a line range only when no enclosing symbol exists (config blocks,
+  top-level constants): \`<Citation path="prisma/schema.prisma" lines={[10, 40]} />\`.
+- Whole-file citations (\`<Citation path="README.md" />\`) are for file-level
+  references, typical on Module pages.
+- Attributes must be string literals (and a two-number array for \`lines\`);
+  one citation names a symbol **or** a range, never both.
+- Every citation is validated against the current source — cite only files
+  and symbols you actually inspected. Citations inside code fences are
+  examples and are ignored.
+
+${componentRulesSection()}
+
+## Capabilities — the reuse surface
+
+If the page documents **reusable functions**, pass \`capabilities\` alongside
+the body — one entry per function another module could legitimately call
+(ADR-0025), regardless of the page's type (ADR-0026). Rules:
+
+${CAPABILITY_RULES}
+
+## Content guidance
+
+${CONTENT_GUIDANCE}
+`;
+}

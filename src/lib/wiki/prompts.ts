@@ -1,4 +1,8 @@
-import { ALLOWED_COMPONENT_NAMES } from "@/components/mdx";
+import {
+  CAPABILITY_RULES,
+  CONTENT_GUIDANCE,
+  componentRulesSection,
+} from "./authoring-guide";
 import { PAGE_TYPES, type PageType } from "./schema";
 import { TITLE_RULE_PROMPT } from "./title-rule";
 
@@ -96,38 +100,8 @@ The \`references\` list MUST include every symbol/file the page cites. Each entr
 - \`{ kind: file, path }\` — file-level reference, used by Module pages`;
 }
 
-/** The "components you may use" rules — identical in both prompts. */
-function componentRulesSection(): string {
-  const allowedList = ALLOWED_COMPONENT_NAMES.map((n) => `\`${n}\``).join(", ");
-  return `## Body — components you may use
-
-You may use **only** these components: ${allowedList}.
-
-Markdown prose (headings, paragraphs, lists, links, inline code, emphasis) is always allowed. **Do not use any other JSX components.** Do not invent components. Do not use raw HTML.
-
-**Critical — PascalCase type names in prose:** MDX parses any \`<Identifier>\` that starts with a capital letter as a JSX element, *even inside prose*. So if you write \`The function returns a <ChildProcess> handle\`, MDX will try to render \`<ChildProcess>\` as a component and validation will reject it.
-
-**The rule:** every TypeScript type, class, or enum name in prose MUST be wrapped in backticks. Write \`\\\`ChildProcess\\\`\` (correct) or \`\\\`Map<K, V>\\\`\` (correct), never \`<ChildProcess>\` or \`<Map>\`. The same goes for React types like \`\\\`ReactNode\\\`\`, \`\\\`FC<Props>\\\`\`, and DOM types like \`\\\`HTMLElement\\\`\`.
-
-Component references in this prompt (e.g. \`<Citation>\`, \`<StepList>\`) are the *only* PascalCase-tag-style names that may appear unwrapped in prose, and only because they are real components.
-
-### Component reference
-
-${COMPONENT_REFERENCE}`;
-}
-
-const COMPONENT_REFERENCE = `
-| Component | Form |
-| --- | --- |
-| Citation | \`<Citation path="src/x.ts" symbol="foo" />\` |
-| CrossLink | \`<CrossLink page="Other Page Title" />\` |
-| Mermaid | \`<Mermaid chart={\\\`sequenceDiagram\\n  A->>B: msg\\\`} />\` — pass the chart as a JSX expression with a **template literal** (backticks). Do NOT use a double-quoted string with literal newlines inside the attribute. |
-| Note | \`<Note type="info|warning|tip|danger" title="...">prose</Note>\` |
-| StepList / Step | \`<StepList><Step number={1} title="...">prose</Step></StepList>\` |
-| Screenshot / ScreenshotAnnotation | \`<Screenshot src="/img.png" alt="..."><ScreenshotAnnotation x={50} y={30} marker="1" label="..." /></Screenshot>\` |
-| CodeEmbed | \`<CodeEmbed path="src/x.ts" symbol="foo">{\\\`const x = 1;\\\`}</CodeEmbed>\` (source as JSX expression child) |
-| Tabs / Tab | \`<Tabs><Tab id="a" label="A">...</Tab><Tab id="b" label="B">...</Tab></Tabs>\` |
-`.trim();
+// The component rules and reference table live in authoring-guide.ts (COD-65)
+// — one contract text shared with the live endpoint's authoring guide.
 
 /**
  * Build the prompt for generating one wiki page. Agent-neutral per ADR-0007 —
@@ -175,34 +149,13 @@ frontmatter list (shown in the shape above) with one entry per such function —
 **regardless of the page's type**. These are the functions another agent could
 reuse instead of rewriting. Rules:
 
-- Include every **exported** function/class this page cites (\`status: exported\`),
-  PLUS any internal function general-purpose enough that the right fix for a
-  duplicate elsewhere would be "export this one and call it" (\`status: internal\`).
-- SKIP functions welded to local state, UI glue, or one call site — a
-  capability is something another module could *legitimately* call.
-- Write \`purpose\` in **searcher's terms** — the words someone *looking for*
-  this behavior would type ("sum the total price of items in a cart"), never
-  implementer's terms ("reduces the line-item array"). Prefer common verbs and
-  nouns; include the obvious synonyms.
-- \`path\`/\`symbol\` must name a real, inspected symbol — same discipline as
-  \`references\`.
-
-A page that cites no reusable functions — a pure overview, a glossary, a config
-file — omits \`capabilities\` entirely.
+${CAPABILITY_RULES}
 
 ${componentRulesSection()}
 
 ## Content guidance
 
-- **Readability — break up walls of text.** Keep paragraphs to 2–4 sentences. When a section runs long, split it with \`##\`/\`###\` subheadings instead of one dense block. **Bold** the key file, symbol, and concept names a reader scans for. Pull important caveats into a \`<Note type="warning|info">\`. Reach for a \`<Mermaid>\` diagram whenever the relationship between parts is structural rather than something you describe in a long sentence.
-- Cite specific symbols by name with \`<Citation>\` whenever the code is named. Reserve \`lines\` fallback for non-symbolic refs.
-- Use \`<Mermaid>\` for sequence diagrams, state machines, flowcharts, ER diagrams — whenever the topic is structurally visual. **Always** pass the chart via a JSX expression with a template literal: \`<Mermaid chart={\\\`sequenceDiagram\\n  ...\\\`} />\`. Never use a double-quoted attribute with embedded newlines (\`chart="..."\` with a real newline inside) — MDX parses that inconsistently and the diagram will fail to render.
-- For step-by-step user-facing walkthroughs, use \`<StepList>\` + \`<Step>\`. For UI screenshots use \`<Screenshot>\` with \`<ScreenshotAnnotation>\` children pointing at specific UI elements.
-- Cross-link to other wiki pages by their *title* via \`<CrossLink page="Title" />\`.
-- For a Module page, keep the body thin — list exports and link out to Flows.
-- For a Flow page, lead with a one-paragraph summary, then a sequence diagram if applicable, then narrative.
-- For an Overview page, open with a one-sentence definition of the subsystem, then 2–4 *short* paragraphs (or a few \`###\` subheadings) covering its main moving parts — never one continuous essay. Add a \`<Mermaid>\` of how the parts relate when it clarifies, and close with the "In this section" index of child pages.
-- Aim for the page a careful developer would naturally navigate to. Don't pad with filler.
+${CONTENT_GUIDANCE}
 
 ${existingPagesSection(input.existingPages ?? [])}
 
