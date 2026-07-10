@@ -11,6 +11,11 @@
  */
 
 import { detectAgents, type AgentStatus } from "@/lib/agents";
+import {
+  checkDriftForPaths,
+  type AffectedPage,
+  type CheckDriftResult,
+} from "@/lib/drift/affected";
 import { splitPage } from "@/lib/drift/frontmatter";
 import {
   openSourceWindow,
@@ -201,7 +206,23 @@ export async function listPageSlugs(callCwd?: string): Promise<string[]> {
   return listSlugs(wikiDir);
 }
 
-export type { SavePageInput, SavePageOutcome };
+export type { AffectedPage, SavePageInput, SavePageOutcome };
+
+/**
+ * **Drift check for changed paths** (ADR-0028, read-only): which pages did
+ * these edits affect, with per-reference verdicts? Paths default to the source
+ * root's git-dirty files; a missing git baseline with no explicit paths is a
+ * caller-facing error.
+ */
+export async function checkDriftOp(
+  paths?: string[],
+  callCwd?: string,
+): Promise<Extract<CheckDriftResult, { ok: true }>> {
+  const { cwd, wikiDir } = await resolveAgentWikiTarget(callCwd);
+  const result = await checkDriftForPaths(cwd, wikiDir, paths);
+  if (!result.ok) throw new McpUserError(result.message);
+  return result;
+}
 
 /**
  * **Direct authoring** (ADR-0027): validate, stamp, and integrate a page the

@@ -31,6 +31,7 @@ import { parseLineRange } from "@/lib/source/window";
 import { WikiNotGeneratedError } from "@/lib/wiki/target";
 import {
   capabilitySearchOp,
+  checkDriftOp,
   findRelatedOp,
   getPageOp,
   getRoutingMapOp,
@@ -357,6 +358,82 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
         return {
           content: text(`${summary}\n\n\`\`\`${w.ext.slice(1)}\n${w.body}\n\`\`\``),
           structuredContent: { ...w, citedBy: result.citedBy },
+        };
+      }),
+  );
+
+  addTool(server, "check_drift",
+    {
+      title: "Check drift for changed files",
+      description:
+        "Which wiki pages did these edits affect? Given source paths " +
+        "(defaulting to the files dirty against HEAD — run it after finishing " +
+        "a change, before committing), returns every page whose References " +
+        "cite one of them, with the page's fresh/stale/broken roll-up and a " +
+        "per-reference verdict + reason. stale = cited content changed " +
+        "(rewrite the page via save_page); broken = a cited symbol/range no " +
+        "longer resolves (you likely renamed or moved it — you know where it " +
+        "went, so repair the citations too). An empty result means no page " +
+        "cites the changed code.",
+      inputSchema: {
+        paths: z
+          .array(z.string().min(1))
+          .optional()
+          .describe(
+            "Project-relative source paths; omit to use the git-dirty files",
+          ),
+        cwd: z.string().optional(),
+      },
+      outputSchema: {
+        paths: z.array(z.string()),
+        pages: z.array(
+          z.object({
+            id: z.string().nullable(),
+            slug: z.string(),
+            title: z.string(),
+            state: z.enum(["fresh", "stale", "broken", "unknown"]),
+            refs: z.array(
+              z.object({
+                kind: z.enum(["symbol", "lines", "file"]),
+                path: z.string(),
+                symbol: z.string().optional(),
+                lines: z.tuple([z.number(), z.number()]).optional(),
+                status: z.enum(["fresh", "stale", "broken", "unknown"]),
+                reason: z.string(),
+              }),
+            ),
+          }),
+        ),
+      },
+    },
+    async ({ paths, cwd: callCwd }) =>
+      guard(async () => {
+        const result = await checkDriftOp(paths, callCwd);
+        const pages = result.pages.map((p) => ({
+          id: p.id,
+          slug: p.slug,
+          title: p.title,
+          state: p.state,
+          refs: p.refs.map((r) => ({
+            kind: r.ref.kind,
+            path: r.ref.path,
+            ...(r.ref.kind === "symbol" ? { symbol: r.ref.symbol } : {}),
+            ...(r.ref.kind === "lines" ? { lines: r.ref.lines } : {}),
+            status: r.status,
+            reason: r.reason,
+          })),
+        }));
+        const summary =
+          pages.length === 0
+            ? result.paths.length === 0
+              ? "Working tree is clean — nothing to check."
+              : `No page cites the ${result.paths.length} checked file(s).`
+            : pages
+                .map((p) => `${p.slug}: ${p.state} — ${p.title}`)
+                .join("\n");
+        return {
+          content: text(summary),
+          structuredContent: { paths: result.paths, pages },
         };
       }),
   );

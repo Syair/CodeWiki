@@ -45,6 +45,7 @@ describe("createCodewikiMcpServer", () => {
     const names = (await client.listTools()).tools.map((t) => t.name).sort();
     expect(names).toEqual([
       "capability_search",
+      "check_drift",
       "expand",
       "find_related",
       "get_page",
@@ -61,8 +62,10 @@ describe("createCodewikiMcpServer", () => {
     expect(names).not.toContain("save_page");
     expect(names).toContain("find_related");
     expect(names).toContain("get_source");
-    // capability_search is read-only, so it survives the readOnly gate (ADR-0025)
+    // capability_search and check_drift are read-only, so they survive the
+    // readOnly gate (ADR-0025, ADR-0028)
     expect(names).toContain("capability_search");
+    expect(names).toContain("check_drift");
   });
 
   it("find_related returns structured matches", async () => {
@@ -226,6 +229,50 @@ describe("createCodewikiMcpServer", () => {
     });
     expect(res.isError).toBe(true);
     expect(JSON.stringify(res.content)).toContain("CODEWIKI_AGENT");
+  });
+
+  it("check_drift lists the pages citing the given paths", async () => {
+    await mkdir(join(cwd, "src"), { recursive: true });
+    await writeFile(join(cwd, "src", "auth.ts"), "export const a = 1;\n", "utf8");
+    const src = [
+      "---",
+      "id: AUTHPAGE",
+      "title: Auth constants",
+      "type: module",
+      "generated_at_sha: abc1234",
+      "references:",
+      "  - kind: file",
+      "    path: src/auth.ts",
+      "---",
+      "",
+      "# Auth constants",
+      "",
+    ].join("\n");
+    await writeFile(join(cwd, WIKI_DIR, "auth-constants.mdx"), src, "utf8");
+
+    const { client } = await connect();
+    const res = await client.callTool({
+      name: "check_drift",
+      arguments: { paths: ["src/auth.ts"] },
+    });
+    expect(res.isError).toBeFalsy();
+    const out = res.structuredContent as {
+      paths: string[];
+      pages: { slug: string; state: string; refs: { path: string }[] }[];
+    };
+    expect(out.paths).toEqual(["src/auth.ts"]);
+    expect(out.pages).toHaveLength(1);
+    expect(out.pages[0].slug).toBe("auth-constants");
+    expect(out.pages[0].refs[0].path).toBe("src/auth.ts");
+
+    const uncited = await client.callTool({
+      name: "check_drift",
+      arguments: { paths: ["src/nothing.ts"] },
+    });
+    expect(uncited.isError).toBeFalsy();
+    expect(
+      (uncited.structuredContent as { pages: unknown[] }).pages,
+    ).toEqual([]);
   });
 
   describe("save_page (Direct authoring, ADR-0027)", () => {

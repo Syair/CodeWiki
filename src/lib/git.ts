@@ -41,6 +41,11 @@ export interface GitPort {
    * (committed + staged + unstaged all count); null = no usable baseline.
    */
   changedFilesSince(cwd: string, sha: string): Promise<Set<string> | null>;
+  /**
+   * Repo-relative posix paths dirty against HEAD (staged + unstaged, the
+   * "what did I just touch" set for drift repair); null on any git failure.
+   */
+  dirtyFiles(cwd: string): Promise<string[] | null>;
   /** Commits on HEAD since `sha` (exclusive); null on any git failure. */
   commitCountSince(cwd: string, sha: string): Promise<number | null>;
   /** old-path → new-path renames between `sha` and the working tree; null on failure. */
@@ -87,6 +92,11 @@ export const systemGit: GitPort = {
     return out === null ? null : new Set(splitPaths(out));
   },
 
+  async dirtyFiles(cwd) {
+    const out = await run(cwd, ["diff", "--name-only", "HEAD"]);
+    return out === null ? null : splitPaths(out);
+  },
+
   async commitCountSince(cwd, sha) {
     const out = await run(cwd, ["rev-list", "--count", `${sha}..HEAD`]);
     if (out === null) return null;
@@ -126,6 +136,8 @@ export type FakeGitFixture = {
   headSha?: string;
   /** Paths changed since any sha. Omit ⇒ no baseline (null). */
   changedFiles?: string[];
+  /** Paths dirty against HEAD. Omit ⇒ no usable git (null). */
+  dirtyFiles?: string[];
   commitCount?: number;
   /** old-path → new-path renames. */
   renames?: Record<string, string>;
@@ -143,6 +155,9 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
     },
     async changedFilesSince() {
       return fixture.changedFiles ? new Set(fixture.changedFiles.map(posix)) : null;
+    },
+    async dirtyFiles() {
+      return fixture.dirtyFiles ? fixture.dirtyFiles.map(posix) : null;
     },
     async commitCountSince() {
       return fixture.commitCount ?? null;
