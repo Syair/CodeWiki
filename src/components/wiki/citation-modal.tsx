@@ -7,6 +7,7 @@ import type { CitationRef } from "@/components/mdx";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { SourceWireResponse } from "@/lib/source/wire";
 import { readActionResponse } from "@/lib/http/action-result";
+import { pageUrl } from "@/lib/wiki/page-url";
 
 /**
  * The **Source window** reader adapter (CONTEXT.md): opens the bounded slice of
@@ -138,7 +139,7 @@ export function CitationModal({
                         className="underline underline-offset-2 hover:text-foreground"
                         onClick={() => {
                           onClose();
-                          router.push(`/wiki/${p.slug}`);
+                          router.push(pageUrl(p));
                         }}
                       >
                         {p.title}

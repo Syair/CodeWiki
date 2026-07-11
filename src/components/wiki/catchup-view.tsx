@@ -24,6 +24,7 @@ import type { AffectedPage } from "@/lib/catchup/compute";
 import type { ReviewQueueItem } from "@/lib/catchup/review-queue";
 import { readActionResponse } from "@/lib/http/action-result";
 import { PAGE_TYPE_LABEL, STATE_BADGE, STATE_DOT } from "./vocab";
+import { pageUrl } from "@/lib/wiki/page-url";
 
 /**
  * Monday catch-up (ADR-0012): what changed in the codebase since the user last
@@ -289,7 +290,7 @@ function AffectedRow({ page }: { page: AffectedPage }) {
         <span className={`size-2 shrink-0 rounded-full ${STATE_DOT[page.driftState]}`} />
         <div className="min-w-0 flex-1">
           <Link
-            href={`/wiki/${page.slug}`}
+            href={pageUrl(page)}
             className="text-sm font-medium hover:underline"
           >
             {page.title}
@@ -526,7 +527,7 @@ function QueueCard({
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
         <div className="min-w-0 flex-1">
           <Link
-            href={`/wiki/${item.slug}`}
+            href={pageUrl(item)}
             className="text-sm font-medium hover:underline"
           >
             {item.title}
@@ -556,7 +557,7 @@ function QueueCard({
             }
           />
           <CardAction
-            href={`/wiki/${item.slug}`}
+            href={pageUrl(item)}
             icon={<Pencil className="size-3.5" />}
             label="Open"
             title="Open the page to read or edit it"

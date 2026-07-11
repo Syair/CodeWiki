@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FileCode2, FileText, Hash, Loader2, Search } from "lucide-react";
 import type { SearchEntry } from "@/lib/wiki/search-index";
+import { pageUrl } from "@/lib/wiki/page-url";
 
 /** Event other chrome (the sidebar's search button) fires to open us. */
 export const OPEN_SEARCH_EVENT = "codewiki:open-search";
@@ -128,14 +129,15 @@ export function CommandPalette() {
     setOpen(false);
     if (entry.kind === "heading") {
       router.push(
-        `/wiki/${entry.slug}?h=${encodeURIComponent(entry.heading)}`,
+        `${pageUrl({ id: entry.id, title: entry.pageTitle, slug: entry.slug })}?h=${encodeURIComponent(entry.heading)}`,
       );
       // Same-page case: the reader never remounts, so tell it directly.
       window.dispatchEvent(
         new CustomEvent(SCROLL_HEADING_EVENT, { detail: entry.heading }),
       );
     } else {
-      router.push(`/wiki/${entry.slug}`);
+      const title = entry.kind === "page" ? entry.title : entry.pageTitle;
+      router.push(pageUrl({ id: entry.id, title, slug: entry.slug }));
     }
   };
 

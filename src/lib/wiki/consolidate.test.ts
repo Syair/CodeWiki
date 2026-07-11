@@ -137,7 +137,7 @@ describe("enrichProposal", () => {
     expect(enriched.merges[0].keep).toMatchObject({
       id: "ID_F",
       slug: "drift-planned",
-      url: "/wiki/drift-planned",
+      url: "/wiki/drift-today-vs-planned--ID_F",
     });
     expect(enriched.merges[0].dissolve.id).toBe("ID_E");
     expect(enriched.reparents[0].page.id).toBe("ID_D");

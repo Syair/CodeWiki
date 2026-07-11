@@ -45,33 +45,38 @@ describe("buildSearchIndex", () => {
 
     const entries = await buildSearchIndex(join(dir, WIKI_DIR));
     expect(entries).toEqual([
-      { kind: "page", slug: "login-flow", title: "Login flow", type: "flow" },
+      { kind: "page", id: null, slug: "login-flow", title: "Login flow", type: "flow" },
       {
         kind: "heading",
+        id: null,
         slug: "login-flow",
         pageTitle: "Login flow",
         heading: "How it starts",
       },
       {
         kind: "heading",
+        id: null,
         slug: "login-flow",
         pageTitle: "Login flow",
         heading: "Token refresh",
       },
       {
         kind: "reference",
+        id: null,
         slug: "login-flow",
         pageTitle: "Login flow",
         label: "src/auth.ts # login",
       },
       {
         kind: "reference",
+        id: null,
         slug: "login-flow",
         pageTitle: "Login flow",
         label: "config.ts:3-9",
       },
       {
         kind: "reference",
+        id: null,
         slug: "login-flow",
         pageTitle: "Login flow",
         label: "README.md",
@@ -99,9 +104,16 @@ describe("buildSearchIndex", () => {
 
     // A bogus wikiDir proves the injected pages — not the disk — are indexed.
     const entries = await buildSearchIndex("/no/such/dir", pages);
-    expect(entries).toContainEqual({ kind: "page", slug: "doc", title: "Doc", type: "module" });
+    expect(entries).toContainEqual({
+      kind: "page",
+      id: null,
+      slug: "doc",
+      title: "Doc",
+      type: "module",
+    });
     expect(entries).toContainEqual({
       kind: "heading",
+      id: null,
       slug: "doc",
       pageTitle: "Doc",
       heading: "Heads",

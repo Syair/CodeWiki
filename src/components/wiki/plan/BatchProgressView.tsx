@@ -78,7 +78,8 @@ export function BatchProgressView({ state, agent, onCancel, onRetry }: Props) {
     const slug = state.doneRedirectSlug;
     router.refresh();
     if (slug) {
-      router.push(`/wiki/${slug}`);
+      const page = state.batch.find((candidate) => candidate.slug === slug);
+      router.push(page?.url ?? `/wiki/${slug}`);
     } else {
       router.push("/");
     }
@@ -217,9 +218,9 @@ function FocusedPanel({
   }, [page.stdout]);
 
   const goToPage = () => {
-    if (!page.slug) return;
+    if (!page.url) return;
     router.refresh();
-    router.push(`/wiki/${page.slug}`);
+    router.push(page.url);
   };
 
   const handleRetry = async () => {

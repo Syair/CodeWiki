@@ -79,10 +79,10 @@ export const RESERVED_SLUGS = new Set<string>([
 ]);
 
 /**
- * Slugs are URL path segments — restrict to a safe character set so a
- * malicious slug can't escape the wiki directory via `../`. Reserved slugs
- * (see RESERVED_SLUGS) are also rejected so they can't shadow non-page
- * routes like `/wiki/plan`.
+ * Slugs are stable filename keys and legacy URL segments. Restrict them to a
+ * safe character set so a malicious slug can't escape the wiki directory via
+ * `../`. Reserved slugs are also rejected so legacy page URLs can't shadow
+ * non-page routes like `/wiki/plan`.
  */
 export function isValidSlug(slug: string): boolean {
   if (RESERVED_SLUGS.has(slug.toLowerCase())) return false;

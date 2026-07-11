@@ -12,5 +12,5 @@ export type SourceWireResponse = SourceWindow & {
   /** Per-line Shiki HTML, or null when the language isn't highlightable. */
   linesHtml: string[] | null;
   /** Reverse index: other pages citing this file. */
-  citedBy: { slug: string; title: string }[];
+  citedBy: { id: string; slug: string; title: string }[];
 };

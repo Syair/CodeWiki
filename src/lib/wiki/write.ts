@@ -3,6 +3,9 @@ import { constants } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import { isValidSlug } from "./read";
+import { slugify } from "./slug";
+
+export { slugify } from "./slug";
 
 /** A non-overwrite write lost the slug to an existing page. Callers can
  * re-resolve the slug and retry. */
@@ -13,23 +16,6 @@ export class PageExistsError extends Error {
     );
     this.name = "PageExistsError";
   }
-}
-
-/**
- * Build a URL-safe slug from a title. Kebab-case, lowercased, ASCII-only.
- * Strips diacritics, drops anything that isn't a-z 0-9 or hyphen, collapses
- * runs of hyphens.
- */
-export function slugify(title: string): string {
-  const ascii = title
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "") // strip combining marks
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .replace(/-{2,}/g, "-");
-  // Per isValidSlug, the slug must start with a-z0-9.
-  return ascii || "page";
 }
 
 async function exists(path: string): Promise<boolean> {

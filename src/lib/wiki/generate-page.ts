@@ -43,6 +43,7 @@ import { bindCrossLinkIds } from "@/lib/wiki/crosslinks";
 import type { PageType, Provenance } from "@/lib/wiki/schema";
 import type { GenEvent } from "@/lib/wiki/gen-events";
 import { systemGit, type GitPort } from "@/lib/git";
+import { canonicalPageUrl } from "@/lib/wiki/page-url";
 
 /**
  * Thrown when the agent child exits because we sent it SIGTERM in response
@@ -415,7 +416,7 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
     slug: result.slug,
     path: result.path,
     attempts: attempt,
-    url: `/wiki/${result.slug}`,
+    url: canonicalPageUrl({ id: pageId, title }),
     autoFiledUnder,
   });
 
@@ -423,7 +424,7 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
     ok: true,
     slug: result.slug,
     path: result.path,
-    url: `/wiki/${result.slug}`,
+    url: canonicalPageUrl({ id: pageId, title }),
     attempts: attempt,
   };
 }

@@ -1,9 +1,9 @@
-import { notFound } from "next/navigation";
+import { cache } from "react";
+import { notFound, redirect } from "next/navigation";
 import { systemGit } from "@/lib/git";
 import {
   extractH2Headings,
   parseFrontmatterScalars,
-  readPage,
 } from "@/lib/wiki/read";
 import { listPagesWithFrontmatter } from "@/lib/wiki/wiki-pages";
 import { loadWikiPagesCached } from "@/lib/wiki/wiki-index";
@@ -14,14 +14,36 @@ import { checkPageDrift } from "@/lib/drift";
 import { relatedPagesForReader } from "@/lib/wiki/related";
 import { ReaderShell } from "@/components/wiki/reader-shell";
 import { MalformedPageView } from "@/components/wiki/malformed-page";
+import { withSearchParams, type PageSearchParams } from "@/lib/wiki/page-url";
+import { resolvePageRequest } from "@/lib/wiki/page-route";
 
 type Params = Promise<{ slug: string }>;
+type SearchParams = Promise<PageSearchParams>;
 
-export default async function WikiPage({ params }: { params: Params }) {
+const resolveRequestedPage = cache(resolvePageRequest);
+
+export default async function WikiPage({
+  params,
+  searchParams,
+}: {
+  params: Params;
+  searchParams: SearchParams;
+}) {
   const { slug } = await params;
   const { cwd, wikiDir } = await resolveAppWikiTarget();
-  const raw = await readPage(slug, wikiDir);
-  if (!raw) notFound();
+  const resolved = await resolveRequestedPage(slug, wikiDir);
+  if (!resolved) notFound();
+  const { page: raw, id, canonicalUrl, isCanonical } = resolved;
+
+  if (id && !isCanonical) {
+    redirect(withSearchParams(canonicalUrl, await searchParams));
+  }
+
+  // The full corpus is still needed by the sidebar and related rail. Start it
+  // alongside independent git work so it overlaps the selected page's compile
+  // instead of blocking identity resolution.
+  const loadedPromise = loadWikiPagesCached(wikiDir);
+  const currentHeadShaPromise = systemGit.headSha(cwd);
 
   // An externally-edited page can stop being valid wiki MDX; that must never
   // crash the reader. Run the same two gates as `checkPageFormat` (ADR-0007)
@@ -45,14 +67,16 @@ export default async function WikiPage({ params }: { params: Params }) {
     return <MalformedPageView slug={raw.slug} errors={errors} source={raw.source} />;
   }
   const { content, frontmatter } = compiled;
-  // One page read shared with the layout sidebar and the related rail (COD-47).
-  const loaded = await loadWikiPagesCached(wikiDir);
-  const [pages, currentHeadSha, drift, related] = await Promise.all([
-    listPagesWithFrontmatter(wikiDir, loaded),
-    systemGit.headSha(cwd),
+  const [loaded, currentHeadSha, drift] = await Promise.all([
+    loadedPromise,
+    currentHeadShaPromise,
     // Drift never blocks the read experience — a failed check renders as
     // "unknown", not an error page.
     checkPageDrift(frontmatter, cwd).catch(() => null),
+  ]);
+  // One corpus read shared with the page sidebar and related rail (COD-47).
+  const [pages, related] = await Promise.all([
+    listPagesWithFrontmatter(wikiDir, loaded),
     // Related-pages rail (COD-18). A page with no stamped id can't be scored;
     // relevance failures never block the read, so they degrade to an empty rail.
     frontmatter.id
@@ -79,8 +103,9 @@ export default async function WikiPage({ params }: { params: Params }) {
 export async function generateMetadata({ params }: { params: Params }) {
   const { slug } = await params;
   const { wikiDir } = await resolveAppWikiTarget();
-  const raw = await readPage(slug, wikiDir);
-  if (!raw) return { title: "Not found" };
+  const resolved = await resolveRequestedPage(slug, wikiDir);
+  if (!resolved) return { title: "Not found" };
+  const raw = resolved.page;
   try {
     const { frontmatter } = await compilePage(raw.source);
     return { title: frontmatter.title };

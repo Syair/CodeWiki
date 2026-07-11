@@ -27,6 +27,7 @@ import { runGeneration } from "@/lib/wiki/gen-events";
 import { useAgents } from "./use-agents";
 import { GraphHealthSection } from "./graph-health";
 import { MalformedSection } from "./malformed-section";
+import { pageUrl } from "@/lib/wiki/page-url";
 
 /** Bulk-run lifecycle of one row. `idle` rows aren't part of the run. */
 type RunStatus = "idle" | "queued" | "running" | "done" | "failed";
@@ -310,7 +311,7 @@ function PageRow({
         />
         <div className="min-w-0 flex-1">
           <Link
-            href={`/wiki/${page.slug}`}
+            href={pageUrl(page)}
             className="text-sm font-medium hover:underline"
           >
             {page.title}
@@ -343,7 +344,7 @@ function PageRow({
         )}
         {page.state === "broken" && (
           <Link
-            href={`/wiki/${page.slug}`}
+            href={pageUrl(page)}
             className="flex items-center gap-1.5 rounded-md border border-rose-300 px-2.5 py-1 text-xs font-medium text-rose-800 transition-colors hover:bg-rose-50 dark:border-rose-800 dark:text-rose-200 dark:hover:bg-rose-950/40"
           >
             <Unlink className="size-3" />

@@ -44,6 +44,7 @@ export async function checkPageFormat(source: string): Promise<FormatCheck> {
 }
 
 export type MalformedPage = {
+  id: string | null;
   slug: string;
   /** Best-effort title (lenient scalar parse), falling back to the slug. */
   title: string;
@@ -60,11 +61,17 @@ export async function checkAllPagesFormat(wikiDir: string): Promise<MalformedPag
   for (const page of await loadWikiPages(wikiDir)) {
     const check = await checkPageFormat(page.source);
     if (check.ok) continue;
+    const scalars = parseFrontmatterScalars(page.source);
     const title =
       page.frontmatter?.title ??
-      parseFrontmatterScalars(page.source).title ??
+      scalars.title ??
       page.slug;
-    out.push({ slug: page.slug, title, errors: check.errors });
+    out.push({
+      id: page.id ?? scalars.id ?? null,
+      slug: page.slug,
+      title,
+      errors: check.errors,
+    });
   }
   return out;
 }

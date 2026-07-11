@@ -21,7 +21,7 @@ export function RelatedRail({
   onNavigate,
 }: {
   related: RelatedPageView[];
-  onNavigate: (slug: string) => void;
+  onNavigate: (page: RelatedPageView) => void;
 }) {
   return (
     <div className="mt-6 border-t border-border pt-4">
@@ -36,7 +36,7 @@ export function RelatedRail({
           return (
             <li key={r.pageId}>
               <button
-                onClick={() => onNavigate(r.slug)}
+                onClick={() => onNavigate(r)}
                 className="group block w-full rounded-md px-1.5 py-1.5 text-left transition-colors hover:bg-muted/60"
                 title={relatedReason(r)}
               >

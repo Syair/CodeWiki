@@ -82,8 +82,12 @@ describe("buildRoutingMap (pure)", () => {
     expect(map.byFile["src/lib/drift/check.ts"]).toEqual(["ID_DRIFT"]);
   });
 
-  it("is version 3", () => {
-    expect(buildRoutingMap(inputs).version).toBe(3);
+  it("is version 4 and carries canonical reader URLs", () => {
+    const map = buildRoutingMap(inputs);
+    expect(map.version).toBe(4);
+    expect(map.pages.find((p) => p.id === "ID_WIKI")?.url).toBe(
+      "/wiki/wiki-layer--ID_WIKI",
+    );
   });
 
   it("materializes the Capability layer (ADR-0025)", () => {
@@ -162,14 +166,14 @@ describe("citingPages", () => {
 
   it("answers pages-that-cite-this-file from byFile, in map order", () => {
     expect(citingPages(map, "src/lib/wiki/read.ts")).toEqual([
-      { slug: "drift-module", title: "The drift detection module" },
-      { slug: "wiki-layer", title: "Wiki Layer" },
+      { id: "ID_DRIFT", slug: "drift-module", title: "The drift detection module" },
+      { id: "ID_WIKI", slug: "wiki-layer", title: "Wiki Layer" },
     ]);
   });
 
   it("drops the excluded slug", () => {
     expect(citingPages(map, "src/lib/wiki/read.ts", "wiki-layer")).toEqual([
-      { slug: "drift-module", title: "The drift detection module" },
+      { id: "ID_DRIFT", slug: "drift-module", title: "The drift detection module" },
     ]);
   });
 

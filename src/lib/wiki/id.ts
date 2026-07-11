@@ -3,7 +3,7 @@
  *
  * A page's `id` is assigned once at creation and never changes; cross-links
  * and reader routes resolve against it, so a page keeps its identity (and its
- * inbound links) when it is moved, re-parented, or its slug changes.
+ * inbound links) when it is moved, re-parented, or its readable URL changes.
  *
  * Ids are ULID-style: a 48-bit millisecond timestamp followed by 80 bits of
  * randomness, Crockford-base32 encoded to 26 chars. This makes them opaque,
@@ -13,13 +13,13 @@
 
 import { randomBytes } from "node:crypto";
 
+export { isValidPageId } from "./id-format";
+
 // Crockford base32 — excludes I, L, O, U to avoid transcription ambiguity.
 const ENCODING = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const ENCODING_LEN = ENCODING.length;
 const TIME_LEN = 10;
 const RANDOM_LEN = 16;
-
-const ID_RE = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 
 function encodeTime(now: number): string {
   let n = now;
@@ -44,9 +44,4 @@ function encodeRandom(): string {
 /** Mint a fresh page id. `now` is injectable for deterministic tests. */
 export function newPageId(now: number = Date.now()): string {
   return encodeTime(now) + encodeRandom();
-}
-
-/** True when `s` is a well-formed page id (26-char Crockford base32). */
-export function isValidPageId(s: string): boolean {
-  return ID_RE.test(s);
 }

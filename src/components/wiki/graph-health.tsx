@@ -18,8 +18,9 @@ import type { GraphHealth, RepointSuggestion } from "@/lib/wiki/page-graph";
 import { runGeneration } from "@/lib/wiki/gen-events";
 import { readActionResponse } from "@/lib/http/action-result";
 import type { Agent } from "./use-agents";
+import { pageUrl } from "@/lib/wiki/page-url";
 
-type Source = { fromSlug: string; fromTitle: string };
+type Source = { fromId: string | null; fromSlug: string; fromTitle: string };
 type DanglingGroup = {
   target: string;
   suggestion: RepointSuggestion | null;
@@ -61,7 +62,11 @@ export function GraphHealthSection({
     const g =
       byTarget.get(d.target) ??
       ({ target: d.target, suggestion: d.suggestion, sources: [] } as DanglingGroup);
-    g.sources.push({ fromSlug: d.fromSlug, fromTitle: d.fromTitle });
+    g.sources.push({
+      fromId: d.fromId,
+      fromSlug: d.fromSlug,
+      fromTitle: d.fromTitle,
+    });
     byTarget.set(d.target, g);
   }
   const groups = [...byTarget.values()];
@@ -191,7 +196,11 @@ export function GraphHealthSection({
                           <span key={`${s.fromSlug}-${i}`}>
                             {i > 0 && ", "}
                             <Link
-                              href={`/wiki/${s.fromSlug}`}
+                              href={pageUrl({
+                                id: s.fromId,
+                                slug: s.fromSlug,
+                                title: s.fromTitle,
+                              })}
                               className="font-medium underline-offset-2 hover:underline"
                             >
                               {s.fromTitle}
@@ -278,7 +287,7 @@ export function GraphHealthSection({
                 {orphans.map((o) => (
                   <li key={o.slug} className="text-xs text-muted-foreground">
                     <Link
-                      href={`/wiki/${o.slug}`}
+                      href={pageUrl(o)}
                       className="font-medium text-foreground hover:underline"
                     >
                       {o.title}

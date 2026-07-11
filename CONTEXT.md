@@ -39,8 +39,8 @@ A page type. Defines key domain terms specific to *the user's* codebase. Distinc
 ### Page identity & hierarchy
 
 **Page id**:
-An immutable identifier stamped into a page's frontmatter at creation, which cross-links and reader routes resolve against — so a page keeps its identity and inbound links when it is moved or re-parented.
-_Avoid_: slug-as-identity, title-as-identity (slug = flat filename/URL, stable across re-parents; title = display only)
+An immutable identifier stamped into a page's frontmatter at creation, which cross-links and reader routes resolve against — so a page keeps its identity and inbound links when it is moved, re-parented, or retitled. Reader URLs are hybrid `/wiki/<current-title-slug>--<id>` permalinks: the title portion is descriptive and canonicalized on read; the id resolves identity. The page's `slug` is its stable flat filename key, not its public permalink.
+_Avoid_: slug-as-identity, title-as-identity, URL-slug-as-storage-key
 
 **Sub-page**:
 A Page whose **Parent** is another Page; a full Page in every other respect (own id, references, drift state) — "sub" describes only its position in the forest.

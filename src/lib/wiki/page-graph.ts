@@ -80,6 +80,7 @@ export type PageGraphData = {
 
 /** A cross-link neither its bound id nor its title could resolve. */
 export type UnresolvedLink = {
+  fromId: string | null;
   fromSlug: string;
   fromTitle: string;
   /** The link's visible handle — the `page` title as written (or the dead
@@ -125,6 +126,7 @@ export async function scanCrossLinks(
         const target = props.page ?? props.id;
         if (target) {
           unresolved.push({
+            fromId: page.id,
             fromSlug: page.slug,
             fromTitle: page.frontmatter.title,
             target,
@@ -231,9 +233,15 @@ export async function buildPageGraphData(wikiDir: string): Promise<PageGraphData
  * titles differ only in case/punctuation/whitespace (a safe one-click + bulk
  * fix); a non-confident suggestion is a looser token match to review.
  */
-export type RepointSuggestion = { title: string; slug: string; confident: boolean };
+export type RepointSuggestion = {
+  id: string;
+  title: string;
+  slug: string;
+  confident: boolean;
+};
 
 export type DanglingLink = {
+  fromId: string | null;
   fromSlug: string;
   fromTitle: string;
   /** The title the CrossLink points at, which no page carries. */
@@ -243,6 +251,7 @@ export type DanglingLink = {
 };
 
 export type OrphanPage = {
+  id: string;
   slug: string;
   title: string;
   type: PageType;
@@ -272,14 +281,20 @@ const titleTokens = (s: string): string[] =>
  */
 export function suggestRepoint(
   target: string,
-  candidates: { title: string; slug: string }[],
+  candidates: { id: string; title: string; slug: string }[],
 ): RepointSuggestion | null {
   const tNorm = titleTokens(target);
   const tStr = tNorm.join(" ");
   const tSet = new Set(tNorm);
   if (tSet.size === 0) return null;
 
-  let best: { title: string; slug: string; score: number; exact: boolean } | null = null;
+  let best: {
+    id: string;
+    title: string;
+    slug: string;
+    score: number;
+    exact: boolean;
+  } | null = null;
   for (const c of candidates) {
     if (c.title === target) continue;
     const cTok = titleTokens(c.title);
@@ -296,13 +311,15 @@ export function suggestRepoint(
       score > best.score ||
       (score === best.score && c.title.length < best.title.length)
     ) {
-      best = { title: c.title, slug: c.slug, score, exact };
+      best = { id: c.id, title: c.title, slug: c.slug, score, exact };
     }
   }
   if (!best) return null;
-  if (best.exact) return { title: best.title, slug: best.slug, confident: true };
+  if (best.exact) {
+    return { id: best.id, title: best.title, slug: best.slug, confident: true };
+  }
   if (best.score >= REPOINT_CLOSE_BAR)
-    return { title: best.title, slug: best.slug, confident: false };
+    return { id: best.id, title: best.title, slug: best.slug, confident: false };
   return null;
 }
 
@@ -324,7 +341,7 @@ export async function checkPageGraph(wikiDir: string): Promise<GraphHealth> {
 
   // One suggestion per distinct target — the work is identical across edges
   // sharing a target, and the dangling list repeats targets heavily.
-  const candidates = map.pages.map((p) => ({ title: p.title, slug: p.slug }));
+  const candidates = map.pages.map((p) => ({ id: p.id, title: p.title, slug: p.slug }));
   const suggestionByTarget = new Map<string, RepointSuggestion | null>();
   const dangling: DanglingLink[] = unresolved.map((u) => {
     if (!suggestionByTarget.has(u.target)) {
@@ -336,7 +353,7 @@ export async function checkPageGraph(wikiDir: string): Promise<GraphHealth> {
   const linked = new Set(edges.map((e) => e.target));
   const orphans: OrphanPage[] = map.pages
     .filter((p) => p.type !== "overview" && !linked.has(p.id))
-    .map(({ slug, title, type }) => ({ slug, title, type }));
+    .map(({ id, slug, title, type }) => ({ id, slug, title, type }));
 
   return { dangling, orphans };
 }

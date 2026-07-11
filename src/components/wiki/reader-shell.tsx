@@ -29,6 +29,7 @@ import { pageFileLabel } from "@/lib/wiki/page-location";
 import { DriftBanner } from "./drift-banner";
 import { RelatedRail } from "./related-rail";
 import { CitationModal } from "./citation-modal";
+import { pageUrl } from "@/lib/wiki/page-url";
 
 type Props = {
   slug: string;
@@ -65,16 +66,16 @@ export function ReaderShell({
   );
   const contentRef = useRef<HTMLDivElement>(null);
 
-  const slugById = new Map(
-    pages.flatMap((p) => (p.id ? [[p.id, p.slug] as const] : [])),
+  const pageById = new Map(
+    pages.flatMap((p) => (p.id ? [[p.id, p] as const] : [])),
   );
-  const titleToSlug = new Map(pages.map((p) => [p.title, p.slug]));
+  const titleToPage = new Map(pages.map((p) => [p.title, p]));
 
   // Id-first with a title fallback (ADR-0013) — same rule as resolveCrossLink,
   // so a bound link survives its target being retitled on regen.
   const navigateToLink = ({ id, page }: { id?: string; page: string }) => {
-    const target = (id ? slugById.get(id) : undefined) ?? titleToSlug.get(page);
-    if (target && target !== slug) router.push(`/wiki/${target}`);
+    const target = (id ? pageById.get(id) : undefined) ?? titleToPage.get(page);
+    if (target && target.slug !== slug) router.push(pageUrl(target));
   };
 
   const scrollToHeading = (text: string) => {
@@ -257,7 +258,15 @@ export function ReaderShell({
               {related.length > 0 && (
                 <RelatedRail
                   related={related}
-                  onNavigate={(s) => router.push(`/wiki/${s}`)}
+                  onNavigate={(page) =>
+                    router.push(
+                      pageUrl({
+                        id: page.pageId,
+                        title: page.title,
+                        slug: page.slug,
+                      }),
+                    )
+                  }
                 />
               )}
               <div className="mt-6 border-t border-border pt-4">
@@ -363,7 +372,8 @@ export function ReaderShell({
             }}
             onMerged={(keepSlug) => {
               setOrganizeMode(null);
-              router.push(`/wiki/${keepSlug}`);
+              const keep = pages.find((page) => page.slug === keepSlug);
+              router.push(keep ? pageUrl(keep) : `/wiki/${keepSlug}`);
             }}
           />
         )}

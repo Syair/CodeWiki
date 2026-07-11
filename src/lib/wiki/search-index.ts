@@ -11,10 +11,11 @@ import { loadWikiPages, type LoadedPage } from "./wiki-pages";
 import type { PageType } from "./schema";
 
 export type SearchEntry =
-  | { kind: "page"; slug: string; title: string; type: PageType }
-  | { kind: "heading"; slug: string; pageTitle: string; heading: string }
+  | { kind: "page"; id: string | null; slug: string; title: string; type: PageType }
+  | { kind: "heading"; id: string | null; slug: string; pageTitle: string; heading: string }
   | {
       kind: "reference";
+      id: string | null;
       slug: string;
       pageTitle: string;
       /** Display label, e.g. "src/auth.ts # login" or "config.ts:3-9". */
@@ -32,10 +33,10 @@ export async function buildSearchIndex(
     const { slug } = page;
     const { title, type, references } = page.frontmatter;
 
-    entries.push({ kind: "page", slug, title, type });
+    entries.push({ kind: "page", id: page.id, slug, title, type });
 
     for (const heading of extractH2Headings(page.source)) {
-      entries.push({ kind: "heading", slug, pageTitle: title, heading });
+      entries.push({ kind: "heading", id: page.id, slug, pageTitle: title, heading });
     }
 
     for (const ref of references) {
@@ -45,7 +46,7 @@ export async function buildSearchIndex(
           : ref.kind === "lines"
             ? `${ref.path}:${ref.lines[0]}-${ref.lines[1]}`
             : ref.path;
-      entries.push({ kind: "reference", slug, pageTitle: title, label });
+      entries.push({ kind: "reference", id: page.id, slug, pageTitle: title, label });
     }
   }
   return entries;

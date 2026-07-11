@@ -190,17 +190,24 @@ describe("checkPageGraph", () => {
     const health = await checkPageGraph(join(cwd, WIKI_DIR));
     expect(health.dangling).toEqual([
       {
+        fromId: "FA",
         fromSlug: "login-flow",
         fromTitle: "Login flow",
         target: "Password reset",
         suggestion: null, // nothing close
       },
       {
+        fromId: "FA",
         fromSlug: "login-flow",
         fromTitle: "Login flow",
         target: "login Flow!",
         // Case/punctuation-only drift → confident one-click re-point.
-        suggestion: { title: "Login flow", slug: "login-flow", confident: true },
+        suggestion: {
+          id: "FA",
+          title: "Login flow",
+          slug: "login-flow",
+          confident: true,
+        },
       },
     ]);
   });
@@ -211,7 +218,7 @@ describe("checkPageGraph", () => {
 
     const health = await checkPageGraph(join(cwd, WIKI_DIR));
     expect(health.orphans).toEqual([
-      { slug: "login-flow", title: "Login flow", type: "flow" },
+      { id: "FA", slug: "login-flow", title: "Login flow", type: "flow" },
     ]);
   });
 
@@ -236,14 +243,15 @@ describe("checkPageGraph", () => {
 
 describe("suggestRepoint", () => {
   const titles = [
-    { title: "Drift Detection & the Reader Shell", slug: "drift" },
-    { title: "Outline pipeline & plan phase", slug: "outline" },
-    { title: "How CodeWiki Runs an Agent", slug: "agent" },
+    { id: "ID_DRIFT", title: "Drift Detection & the Reader Shell", slug: "drift" },
+    { id: "ID_OUTLINE", title: "Outline pipeline & plan phase", slug: "outline" },
+    { id: "ID_AGENT", title: "How CodeWiki Runs an Agent", slug: "agent" },
   ];
 
   it("flags a case/punctuation-only difference as a confident match", () => {
     // Differs only in casing → safe one-click + bulk re-point.
     expect(suggestRepoint("how codewiki runs an agent", titles)).toEqual({
+      id: "ID_AGENT",
       title: "How CodeWiki Runs an Agent",
       slug: "agent",
       confident: true,

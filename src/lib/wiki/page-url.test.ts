@@ -1,0 +1,90 @@
+import { describe, expect, it } from "vitest";
+import {
+  canonicalPageSegment,
+  canonicalPageUrl,
+  pageUrl,
+  parseCanonicalPageSegment,
+  resolvePageSegment,
+  withSearchParams,
+} from "./page-url";
+
+const ID = "01KVVYDKKCYH7BVQH2V7XA6S04";
+
+describe("canonicalPageUrl", () => {
+  it("combines the current title slug with the immutable page id", () => {
+    expect(canonicalPageUrl({ id: ID, title: "Code Graph Architecture" })).toBe(
+      `/wiki/code-graph-architecture--${ID}`,
+    );
+  });
+
+  it("uses the page fallback for a title with no ASCII slug characters", () => {
+    expect(canonicalPageSegment({ id: ID, title: "???" })).toBe(`page--${ID}`);
+  });
+
+  it("falls back to the storage slug for a pre-id page", () => {
+    expect(pageUrl({ id: null, title: "Current title", slug: "legacy-file" })).toBe(
+      "/wiki/legacy-file",
+    );
+  });
+});
+
+describe("parseCanonicalPageSegment", () => {
+  it("extracts identity from a hybrid segment", () => {
+    expect(parseCanonicalPageSegment(`old-readable-title--${ID}`)).toEqual({
+      id: ID,
+      titleSlug: "old-readable-title",
+    });
+  });
+
+  it("normalizes a lowercase copied id", () => {
+    expect(parseCanonicalPageSegment(`title--${ID.toLowerCase()}`)?.id).toBe(ID);
+  });
+
+  it("does not mistake legacy storage slugs or malformed ids for hybrid URLs", () => {
+    expect(parseCanonicalPageSegment("code-graph-area-bootstrap")).toBeNull();
+    expect(parseCanonicalPageSegment("title--not-a-page-id")).toBeNull();
+  });
+});
+
+describe("withSearchParams", () => {
+  it("preserves scalar and repeated query parameters across a redirect", () => {
+    expect(
+      withSearchParams("/wiki/page--ID", {
+        h: "Details",
+        tag: ["one", "two"],
+        omitted: undefined,
+      }),
+    ).toBe("/wiki/page--ID?h=Details&tag=one&tag=two");
+  });
+});
+
+describe("resolvePageSegment", () => {
+  const pages = [
+    { id: ID, slug: "old-file-name", title: "Current Page Title" },
+    { id: null, slug: "pre-id-page", title: "Pre-ID page" },
+  ];
+
+  it("resolves legacy storage URLs and supplies the current canonical URL", () => {
+    expect(resolvePageSegment("old-file-name", pages)).toMatchObject({
+      canonicalUrl: `/wiki/current-page-title--${ID}`,
+      isCanonical: false,
+    });
+  });
+
+  it("resolves stale readable titles by id", () => {
+    expect(resolvePageSegment(`former-title--${ID}`, pages)).toMatchObject({
+      canonicalUrl: `/wiki/current-page-title--${ID}`,
+      isCanonical: false,
+    });
+  });
+
+  it("recognizes the current canonical URL and preserves pre-id pages", () => {
+    expect(resolvePageSegment(`current-page-title--${ID}`, pages)?.isCanonical).toBe(true);
+    expect(resolvePageSegment("pre-id-page", pages)?.isCanonical).toBe(true);
+  });
+
+  it("returns null for an unknown id or storage slug", () => {
+    expect(resolvePageSegment(`title--01KVVYDKKCYH7BVQH2V7XA6S05`, pages)).toBeNull();
+    expect(resolvePageSegment("missing-page", pages)).toBeNull();
+  });
+});

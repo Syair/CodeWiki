@@ -98,7 +98,7 @@ describe("createCodewikiMcpServer", () => {
       version: number;
       pages: Record<string, unknown>[];
     };
-    expect(map.version).toBe(3);
+    expect(map.version).toBe(4);
     expect(map.pages.length).toBe(2);
     // Slimmed for the wire: the reverse indexes and per-page citation units are
     // dropped, so the payload carries only what an agent navigates on.
@@ -106,6 +106,7 @@ describe("createCodewikiMcpServer", () => {
     expect(map.bySymbol).toBeUndefined();
     const entry = map.pages[0];
     expect(entry).toHaveProperty("id");
+    expect(entry).toHaveProperty("url");
     expect(entry).toHaveProperty("references");
     expect(entry).toHaveProperty("capabilities");
     expect(entry.symbols).toBeUndefined();

@@ -21,6 +21,7 @@ import {
   tokenize,
   type TitleScore,
 } from "@/lib/wiki/title-match";
+import { canonicalPageUrl } from "@/lib/wiki/page-url";
 
 /**
  * Top-N existing pages related to `query` — read-only retrieval over the routing
@@ -61,7 +62,7 @@ export async function findRelatedHits(
     id: entry.id,
     slug: entry.slug,
     title: entry.title,
-    url: `/wiki/${entry.slug}`,
+    url: canonicalPageUrl(entry),
     score,
   }));
 }

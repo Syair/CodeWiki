@@ -22,6 +22,7 @@ import type {
   OutlinePhase,
 } from "@/components/wiki/plan/types";
 import { STATE_DOT, STATE_LABEL } from "./vocab";
+import { pageUrl, parseCanonicalPageSegment } from "@/lib/wiki/page-url";
 
 // Type no longer groups the sidebar (ADR-0013: navigation is a forest). It
 // still orders roots and siblings so the Overview and Flows surface first.
@@ -117,7 +118,7 @@ function PageLink({
 }) {
   return (
     <Link
-      href={`/wiki/${page.slug}`}
+      href={pageUrl(page)}
       className={`group flex w-full items-center gap-2 rounded border-l-2 px-2 py-1.5 text-left text-sm transition-colors ${
         isSelected
           ? "border-primary bg-primary/15 font-medium text-foreground"
@@ -215,9 +216,15 @@ export function WikiSidebar({
   reviewQueueCount?: number;
 }) {
   const pathname = usePathname();
-  const currentSlug = pathname?.startsWith("/wiki/")
+  const currentSegment = pathname?.startsWith("/wiki/")
     ? pathname.slice("/wiki/".length)
     : null;
+  const currentId = currentSegment
+    ? parseCanonicalPageSegment(currentSegment)?.id ?? null
+    : null;
+  const currentSlug = currentId
+    ? pages.find((page) => page.id === currentId)?.slug ?? null
+    : currentSegment;
   const onPlanRoute = pathname === "/wiki/plan";
   const onDriftRoute = pathname === "/wiki/drift";
   const onCatchupRoute = pathname === "/wiki/catchup";

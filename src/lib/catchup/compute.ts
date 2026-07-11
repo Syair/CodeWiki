@@ -28,6 +28,7 @@ const TYPE_RANK: Record<PageType, number> = {
 };
 
 export type AffectedPage = {
+  id: string | null;
   slug: string;
   title: string;
   type: PageType;
@@ -89,6 +90,7 @@ function dropWikiPaths(changed: Set<string>): Set<string> {
 }
 
 type LoadedPage = {
+  id: string | null;
   slug: string;
   title: string;
   type: PageType;
@@ -105,6 +107,7 @@ async function loadPages(wikiDir: string): Promise<LoadedPage[]> {
     const fm = page.frontmatter;
     if (!fm) continue;
     out.push({
+      id: page.id,
       slug: page.slug,
       title: fm.title,
       type: fm.type,
@@ -197,6 +200,7 @@ export async function computeCatchup(
       // leave as unknown
     }
     affectedPages.push({
+      id: page.id,
       slug,
       title: page.title,
       type: page.type,

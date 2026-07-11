@@ -36,6 +36,7 @@ import {
 } from "@/lib/wiki/routing-map";
 import { withExpandLock } from "@/lib/wiki/expand-lock";
 import { chargeGenerationBudget } from "@/lib/wiki/expand-budget";
+import { canonicalPageUrl } from "@/lib/wiki/page-url";
 
 export type PageRef = { id: string; slug: string; title: string; url: string };
 
@@ -44,7 +45,7 @@ export function pageRef(entry: RoutingMapEntry): PageRef {
     id: entry.id,
     slug: entry.slug,
     title: entry.title,
-    url: `/wiki/${entry.slug}`,
+    url: canonicalPageUrl(entry),
   };
 }
 

@@ -7,6 +7,7 @@ import { FileWarning, Loader2, Wrench } from "lucide-react";
 import type { MalformedPage } from "@/lib/wiki/format-health";
 import { runGeneration } from "@/lib/wiki/gen-events";
 import type { Agent } from "./use-agents";
+import { pageUrl } from "@/lib/wiki/page-url";
 
 /**
  * "Malformed pages" section of the drift dashboard. Drift covers page→code
@@ -113,7 +114,7 @@ export function MalformedSection({
               <div className="flex flex-wrap items-center gap-2">
                 <div className="min-w-0 flex-1">
                   <Link
-                    href={`/wiki/${p.slug}`}
+                    href={pageUrl(p)}
                     className="font-medium text-fuchsia-900 underline-offset-2 hover:underline dark:text-fuchsia-100"
                   >
                     {p.title}

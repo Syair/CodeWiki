@@ -26,13 +26,15 @@ import type {
 import { newPageId } from "@/lib/wiki/id";
 import { routingMapPath } from "@/lib/wiki/layout";
 import { loadPageDocs, loadWikiPages, setIdentity } from "@/lib/wiki/wiki-pages";
+import { canonicalPageUrl } from "@/lib/wiki/page-url";
 
 // v2 (ADR-0019): added per-page citation units (symbols/files/lines) + the
 // `bySymbol` reverse index. v3 (ADR-0025): added the per-page Capability
-// layer (`capabilities`) that capability search reads. Bumping the version
+// layer (`capabilities`) that capability search reads. v4 adds the canonical
+// id-bearing reader `url`, separating navigation from the storage slug. Bumping the version
 // invalidates any older `index.json` so it is rebuilt on next load — the map
 // is a derived cache, no migration.
-export const ROUTING_MAP_VERSION = 3 as const;
+export const ROUTING_MAP_VERSION = 4 as const;
 
 /**
  * The atoms two pages can share for source overlap (ADR-0019). A symbol
@@ -108,6 +110,8 @@ export type RoutingMapEntry = {
   slug: string;
   /** Location within `.codewiki/` (flat `<slug>.mdx` until on-disk nesting lands). */
   path: string;
+  /** Canonical id-bearing reader permalink; `slug` remains the storage key. */
+  url: string;
   title: string;
   type: PageType;
   parent: string | null;
@@ -142,6 +146,7 @@ export type SlimRoutingMapEntry = {
   id: string;
   slug: string;
   path: string;
+  url: string;
   title: string;
   type: PageType;
   parent: string | null;
@@ -183,6 +188,7 @@ export function slimRoutingMap(map: RoutingMap): SlimRoutingMap {
       id: p.id,
       slug: p.slug,
       path: p.path,
+      url: p.url,
       title: p.title,
       type: p.type,
       parent: p.parent,
@@ -209,13 +215,13 @@ export function citingPages(
   map: RoutingMap,
   posixPath: string,
   excludeSlug: string | null = null,
-): { slug: string; title: string }[] {
+): { id: string; slug: string; title: string }[] {
   const byId = new Map(map.pages.map((p) => [p.id, p]));
-  const out: { slug: string; title: string }[] = [];
+  const out: { id: string; slug: string; title: string }[] = [];
   for (const id of map.byFile[posixPath] ?? []) {
     const page = byId.get(id);
     if (!page || page.slug === excludeSlug) continue;
-    out.push({ slug: page.slug, title: page.title });
+    out.push({ id: page.id, slug: page.slug, title: page.title });
   }
   return out;
 }
@@ -231,7 +237,7 @@ export async function citingPagesFor(
   wikiDir: string,
   posixPath: string,
   excludeSlug: string | null = null,
-): Promise<{ slug: string; title: string }[]> {
+): Promise<{ id: string; slug: string; title: string }[]> {
   return citingPages(await loadOrBuildRoutingMap(wikiDir), posixPath, excludeSlug);
 }
 
@@ -263,6 +269,7 @@ export function buildRoutingMap(pages: PageInput[]): RoutingMap {
       id: p.id,
       slug: p.slug,
       path: `${p.slug}.mdx`,
+      url: canonicalPageUrl(p),
       title: p.title,
       type: p.type,
       parent: p.parent,

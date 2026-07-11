@@ -31,6 +31,7 @@ import {
   OVERLAP_EDGE_COLOR,
 } from "./graph-theme";
 import { PAGE_TYPE_LABEL } from "../vocab";
+import { canonicalPageUrl } from "@/lib/wiki/page-url";
 
 const GraphCanvas = dynamic(() => import("./graph-canvas"), {
   ssr: false,
@@ -183,7 +184,11 @@ export function GraphView({
         focusedFile={focusedFile}
         centerSignal={centerSignal}
         onSelectNode={setSelectedId}
-        onOpenNode={(slug) => router.push(`/wiki/${slug}`)}
+        onOpenNode={(slug) => {
+          const id = idBySlug.get(slug);
+          const node = id ? nodeById.get(id) : null;
+          if (node) router.push(canonicalPageUrl(node));
+        }}
       />
 
       {/* Code-neighborhood banner (COD-14) */}
@@ -389,7 +394,7 @@ export function GraphView({
           />
 
           <button
-            onClick={() => router.push(`/wiki/${selected.slug}`)}
+            onClick={() => router.push(canonicalPageUrl(selected))}
             className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
           >
             <ExternalLink className="size-3.5" />

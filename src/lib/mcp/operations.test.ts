@@ -48,7 +48,7 @@ describe("getSourceOp", () => {
     expect(res.window.body).toContain("export const a = 1;");
     expect(res.window.truncated).toBe(false);
     expect(res.citedBy).toEqual([
-      { slug: "util-internals", title: "Util internals" },
+      { id: "PAGE_UTIL", slug: "util-internals", title: "Util internals" },
     ]);
   });
 

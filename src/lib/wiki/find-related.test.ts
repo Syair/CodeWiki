@@ -48,10 +48,10 @@ describe("findRelatedHits", () => {
     wikiDir = join(cwd, WIKI_DIR);
     await mkdir(wikiDir, { recursive: true });
     const map = {
-      version: 3,
+      version: 4,
       pages: [
-        { id: "ID1", slug: "retry-logic", title: "Retry logic", type: "module", parent: null },
-        { id: "ID2", slug: "drift-detection", title: "Drift detection", type: "module", parent: null },
+        { id: "ID1", slug: "retry-logic", url: "/wiki/retry-logic--ID1", title: "Retry logic", type: "module", parent: null },
+        { id: "ID2", slug: "drift-detection", url: "/wiki/drift-detection--ID2", title: "Drift detection", type: "module", parent: null },
       ],
       byFile: {},
       bySymbol: {},
@@ -69,7 +69,7 @@ describe("findRelatedHits", () => {
       id: "ID1",
       slug: "retry-logic",
       title: "Retry logic",
-      url: "/wiki/retry-logic",
+      url: "/wiki/retry-logic--ID1",
     });
   });
 

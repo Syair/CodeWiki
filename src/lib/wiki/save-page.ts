@@ -51,6 +51,7 @@ import {
 import { validateTitle } from "./title-rule";
 import { scannableBody, validateComponents } from "./validate";
 import { PageExistsError, resolveSlug, writePage } from "./write";
+import { canonicalPageUrl } from "./page-url";
 
 /** Environment failures the MCP layer surfaces as caller-facing errors. */
 export class SavePageError extends Error {
@@ -548,7 +549,7 @@ export async function savePage(
             id: pageId,
             slug: written.slug,
             title: input.title,
-            url: `/wiki/${written.slug}`,
+            url: canonicalPageUrl({ id: pageId, title: input.title }),
           },
         };
       }
@@ -566,7 +567,7 @@ export async function savePage(
             id: hit.entry.id,
             slug: hit.entry.slug,
             title: hit.entry.title,
-            url: `/wiki/${hit.entry.slug}`,
+            url: canonicalPageUrl(hit.entry),
           },
         };
       }
@@ -599,7 +600,7 @@ export async function savePage(
           id: pageId,
           slug: written.slug,
           title: input.title,
-          url: `/wiki/${written.slug}`,
+          url: canonicalPageUrl({ id: pageId, title: input.title }),
         },
         ...(warnings.length ? { warnings } : {}),
       };

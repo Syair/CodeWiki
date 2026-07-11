@@ -83,9 +83,9 @@ export function AreaDetailPanel({ slug }: { slug: string }) {
           )}
           {children.map((c) => (
             <li key={c.title}>
-              {c.slug ? (
+              {c.url ? (
                 <Link
-                  href={`/wiki/${c.slug}`}
+                  href={c.url}
                   className="inline-flex items-center gap-1.5 text-sm text-indigo-700 hover:underline dark:text-indigo-300"
                 >
                   <ArrowRight className="size-3" />

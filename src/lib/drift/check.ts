@@ -143,6 +143,7 @@ export type PageDriftSummary = {
 };
 
 export type PageDriftDetail = {
+  id: string | null;
   slug: string;
   /** Falls back to the slug when frontmatter can't be parsed. */
   title: string;
@@ -181,6 +182,7 @@ export async function checkAllPagesDetailed(
   const out: PageDriftDetail[] = [];
   for (const page of await loadWikiPages(wikiDir)) {
     const unknownRow: PageDriftDetail = {
+      id: page.id,
       slug: page.slug,
       title: page.slug,
       type: null,
@@ -199,6 +201,7 @@ export async function checkAllPagesDetailed(
         git: opts?.git,
       });
       out.push({
+        id: fm.id ?? null,
         slug: page.slug,
         title: fm.title,
         type: fm.type,

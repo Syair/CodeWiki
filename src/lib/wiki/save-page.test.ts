@@ -105,7 +105,9 @@ describe("savePage (create)", () => {
     expect(outcome.status).toBe("created");
     if (outcome.status !== "created") return;
     expect(outcome.page.slug).toBe("login-handling");
-    expect(outcome.page.url).toBe("/wiki/login-handling");
+    expect(outcome.page.url).toBe(
+      `/wiki/login-handling--${outcome.page.id}`,
+    );
     expect(outcome.page.id).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/);
 
     const source = await readFile(join(wikiDir, "login-handling.mdx"), "utf8");

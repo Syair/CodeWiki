@@ -16,6 +16,7 @@
  */
 
 import type { RoutingMap, RoutingMapEntry } from "@/lib/wiki/routing-map";
+import { canonicalPageUrl } from "@/lib/wiki/page-url";
 
 type WithRefs = { entry: RoutingMapEntry; refs: Set<string> };
 
@@ -232,7 +233,14 @@ export type PageRef = { id: string; slug: string; title: string; url: string };
 
 function ref(id: string, map: RoutingMap): PageRef | null {
   const e = map.pages.find((p) => p.id === id);
-  return e ? { id: e.id, slug: e.slug, title: e.title, url: `/wiki/${e.slug}` } : null;
+  return e
+    ? {
+        id: e.id,
+        slug: e.slug,
+        title: e.title,
+        url: canonicalPageUrl(e),
+      }
+    : null;
 }
 
 export type EnrichedMerge = {
