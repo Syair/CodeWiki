@@ -17,7 +17,12 @@
 import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
 import type { Agent } from "@/lib/agents";
 import { surveyPath } from "@/lib/wiki/layout";
-import { buildSurveyPrompt, buildOutlinePrompt } from "@/lib/wiki/outline-prompts";
+import {
+  buildSurveyPrompt,
+  buildOutlinePrompt,
+  buildCoveragePlanPrompt,
+  type CoveragePlanTarget,
+} from "@/lib/wiki/outline-prompts";
 import { flagRunbookTitle } from "@/lib/wiki/title-rule";
 import { bootstrapCodeGraph } from "@/lib/wiki/code-graph/area-outline";
 import {
@@ -62,6 +67,14 @@ export type RunPipelineOptions = {
   /** If true, skip the survey and re-run only the outline pass. */
   outlineOnly?: boolean;
   /**
+   * COD-69 (ADR-0029): Coverage-scoped planning. When present, the survey is
+   * skipped and the outline pass is driven by {@link buildCoveragePlanPrompt}
+   * against this server-derived set of ranked Gap-list files instead of a
+   * whole-project survey. Everything downstream (validation retry, title rule,
+   * draft → review) is identical.
+   */
+  coverageTargets?: CoveragePlanTarget[];
+  /**
    * ADR-0022 Round 1: bootstrap structure from the code-graph partition (Areas
    * → overview roots) instead of the flat outline agent. Only applies on a
    * fresh wiki (no existing pages). Opt-in until COD-41 validates it.
@@ -75,15 +88,27 @@ export type RunPipelineOptions = {
  * (review on success, error on failure).
  */
 export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void> {
-  const { projectPath, agent, cwd, wikiDir, existingPages, outlineOnly, useAreaBootstrap } =
-    opts;
+  const {
+    projectPath,
+    agent,
+    cwd,
+    wikiDir,
+    existingPages,
+    outlineOnly,
+    useAreaBootstrap,
+    coverageTargets,
+  } = opts;
   const controller = getAbortController(projectPath);
   if (!controller) throw new Error("No abort controller for outline run");
   const signal = controller.signal;
 
+  // A Coverage-scoped run (COD-69) has an explicit target set instead of a
+  // survey — skip the survey pass entirely, like an outline-only re-roll.
+  const skipSurvey = outlineOnly || Boolean(coverageTargets);
+
   try {
     /* Survey pass */
-    if (!outlineOnly) {
+    if (!skipSurvey) {
       transitionPhase(projectPath, "surveying");
       const previous = await readPreviousSurvey(wikiDir);
       const surveyPrompt = buildSurveyPrompt({ previousSurvey: previous });
@@ -161,11 +186,14 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
     let lastErrors: string[] = [];
 
     while (attempt <= 2 && !outline) {
-      const prompt = buildOutlinePrompt({
-        survey,
-        existingPages,
-        validationErrors: lastErrors.length > 0 ? lastErrors : undefined,
-      });
+      const validationErrors = lastErrors.length > 0 ? lastErrors : undefined;
+      const prompt = coverageTargets
+        ? buildCoveragePlanPrompt({
+            targets: coverageTargets,
+            existingPages,
+            validationErrors,
+          })
+        : buildOutlinePrompt({ survey, existingPages, validationErrors });
       patchState(projectPath, { outlineAttempt: attempt });
 
       const collected = await agent.invoke(prompt, {

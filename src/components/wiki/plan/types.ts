@@ -19,6 +19,7 @@ import type {
   DraftPage,
   BatchPageStatus,
   BatchPageState,
+  CoverageScope,
   OutlineStateSnapshot,
 } from "@/lib/wiki/outline-state";
 
@@ -28,6 +29,7 @@ export type {
   DraftPage,
   BatchPageStatus,
   BatchPageState,
+  CoverageScope,
   OutlineStateSnapshot,
 };
 

@@ -7,6 +7,7 @@ import { WIKI_DIR } from "./read";
 import { getState, patchState, type DraftPage } from "./outline-state";
 import type { RunPipelineOptions } from "./outline-run";
 import type { StartBatchOptions } from "./outline-batch";
+import type { CoverageGap, CoverageReport } from "./coverage";
 import {
   approveOutline,
   cancelOutline,
@@ -14,10 +15,31 @@ import {
   outlineSnapshot,
   reproposeOutline,
   retryOutlinePage,
+  startCoveragePlan,
   startOutline,
+  DEFAULT_COVERAGE_PLAN_LIMIT,
+  MAX_COVERAGE_PLAN_LIMIT,
   type OpResult,
   type OutlineOpDeps,
 } from "./outline-ops";
+
+/** Build a minimal CoverageReport with the given gaps + derived totals. */
+function coverageReport(gaps: CoverageGap[], documented = 5): CoverageReport {
+  const mapped = gaps.filter((g) => g.tier === "mapped").length;
+  const unmapped = gaps.filter((g) => g.tier === "unmapped").length;
+  return {
+    totals: { files: documented + mapped + unmapped, documented, mapped, unmapped },
+    areas: [],
+    files: [],
+    gaps,
+  };
+}
+
+const gap = (
+  path: string,
+  degree: number,
+  tier: "unmapped" | "mapped" = "unmapped",
+): CoverageGap => ({ path, tier, degree, area: null });
 
 /**
  * The ops own what the seven /api/outline routes used to: phase guards, state
@@ -53,6 +75,7 @@ function makeDeps(over: Partial<OutlineOpDeps> = {}) {
     retryOnePage: async (o) => {
       calls.retryOnePage.push(o);
     },
+    buildCoverage: async () => coverageReport([]),
     ...over,
   };
   return { deps, calls };
@@ -134,6 +157,107 @@ describe("outline-ops", () => {
 
       expect(errCode(r)).toBe("internal");
       expect(getState(cwd).phase).toBe("error");
+      expect(calls.runPipeline).toHaveLength(0);
+    });
+  });
+
+  describe("startCoveragePlan", () => {
+    it("derives the ranked scope from live Coverage and snapshots it", async () => {
+      const gaps = [gap("src/a.ts", 9, "unmapped"), gap("src/b.ts", 4, "mapped")];
+      const { deps, calls } = makeDeps({
+        buildCoverage: async () => coverageReport(gaps, 5),
+      });
+
+      const r = await startCoveragePlan({ cwd, wikiDir, agentId: "claude" }, deps);
+
+      expect(r.ok).toBe(true);
+      const scope = getState(cwd).coverageScope!;
+      expect(scope.targetFiles).toEqual(["src/a.ts", "src/b.ts"]);
+      expect(scope.targetTiers).toEqual({ "src/a.ts": "unmapped", "src/b.ts": "mapped" });
+      expect(scope.baseline).toEqual({ files: 7, documented: 5, mapped: 1, unmapped: 1 });
+      // The pipeline gets the ranked targets (path/degree/tier), never a survey.
+      expect(calls.runPipeline).toHaveLength(1);
+      expect(calls.runPipeline[0].coverageTargets).toEqual([
+        { path: "src/a.ts", degree: 9, tier: "unmapped" },
+        { path: "src/b.ts", degree: 4, tier: "mapped" },
+      ]);
+      expect(getState(cwd).phase).toBe("surveying"); // pre-transition before the fired pipeline runs
+    });
+
+    it("caps the scope at `limit` (client may narrow, never widen past the ceiling)", async () => {
+      const gaps = Array.from({ length: 10 }, (_, i) => gap(`src/f${i}.ts`, 10 - i));
+      const { deps, calls } = makeDeps({ buildCoverage: async () => coverageReport(gaps) });
+
+      await startCoveragePlan({ cwd, wikiDir, agentId: "claude", limit: 3 }, deps);
+
+      expect(getState(cwd).coverageScope!.targetFiles).toEqual([
+        "src/f0.ts",
+        "src/f1.ts",
+        "src/f2.ts",
+      ]);
+      expect(getState(cwd).coverageScope!.limit).toBe(3);
+      expect(calls.runPipeline[0].coverageTargets).toHaveLength(3);
+    });
+
+    it("defaults the limit and clamps an over-large one to the ceiling", async () => {
+      const gaps = Array.from({ length: 3 }, (_, i) => gap(`src/f${i}.ts`, 3 - i));
+      const { deps } = makeDeps({ buildCoverage: async () => coverageReport(gaps) });
+
+      await startCoveragePlan({ cwd, wikiDir, agentId: "claude", limit: 99999 }, deps);
+      expect(getState(cwd).coverageScope!.limit).toBe(MAX_COVERAGE_PLAN_LIMIT);
+
+      // sanity: the default constant is what an un-specified limit records
+      patchState(cwd, { phase: "idle", coverageScope: undefined });
+      await startCoveragePlan({ cwd, wikiDir, agentId: "claude" }, makeDeps({ buildCoverage: async () => coverageReport(gaps) }).deps);
+      expect(getState(cwd).coverageScope!.limit).toBe(DEFAULT_COVERAGE_PLAN_LIMIT);
+    });
+
+    it("400s a non-positive or non-integer limit before touching state", async () => {
+      const { deps, calls } = makeDeps();
+      expect(errCode(await startCoveragePlan({ cwd, wikiDir, agentId: "c", limit: 0 }, deps))).toBe(
+        "bad-request",
+      );
+      expect(
+        errCode(await startCoveragePlan({ cwd, wikiDir, agentId: "c", limit: 1.5 }, deps)),
+      ).toBe("bad-request");
+      expect(getState(cwd).phase).toBe("idle"); // never mutated
+      expect(calls.runPipeline).toHaveLength(0);
+    });
+
+    it("400s and unwinds to idle when Coverage has no gaps", async () => {
+      const { deps, calls } = makeDeps({ buildCoverage: async () => coverageReport([]) });
+
+      const r = await startCoveragePlan({ cwd, wikiDir, agentId: "claude" }, deps);
+
+      expect(errCode(r)).toBe("bad-request");
+      expect(getState(cwd).phase).toBe("idle");
+      expect(getState(cwd).coverageScope).toBeUndefined();
+      expect(calls.runPipeline).toHaveLength(0);
+    });
+
+    it("parks the run in error and 500s when Coverage computation throws", async () => {
+      const { deps, calls } = makeDeps({
+        buildCoverage: async () => {
+          throw new Error("no git repo");
+        },
+      });
+
+      const r = await startCoveragePlan({ cwd, wikiDir, agentId: "claude" }, deps);
+
+      expect(errCode(r)).toBe("internal");
+      expect(getState(cwd).phase).toBe("error");
+      expect(calls.runPipeline).toHaveLength(0);
+    });
+
+    it("409s when a run is already in flight", async () => {
+      patchState(cwd, { phase: "review" });
+      const { deps, calls } = makeDeps({
+        buildCoverage: async () => coverageReport([gap("src/a.ts", 1)]),
+      });
+
+      const r = await startCoveragePlan({ cwd, wikiDir, agentId: "claude" }, deps);
+
+      expect(errCode(r)).toBe("conflict");
       expect(calls.runPipeline).toHaveLength(0);
     });
   });

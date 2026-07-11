@@ -7,8 +7,9 @@ import {
   AlertCircle,
   ArrowRight,
   RefreshCw,
+  Gauge,
 } from "lucide-react";
-import type { OutlineStateSnapshot, OutlinePhase } from "./types";
+import type { OutlineStateSnapshot, OutlinePhase, CoverageScope } from "./types";
 import { isTerminalPhase } from "./types";
 import { readActionResponse } from "@/lib/http/action-result";
 import { useAgents, type Agent } from "../use-agents";
@@ -86,6 +87,43 @@ export function PlanShell() {
     }
     void fetchState();
   };
+
+  const handleStartCoverage = useCallback(async () => {
+    if (!agent) return;
+    setActionError(null);
+    const res = await fetch("/api/outline/start-coverage", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ agentId: agent.id }),
+    });
+    const result = await readActionResponse(res);
+    if (!result.ok) {
+      setActionError(result.error);
+      void fetchState();
+      return;
+    }
+    void fetchState();
+  }, [agent, fetchState]);
+
+  // Coverage entry (COD-69): the Coverage view links here with ?scope=coverage.
+  // When we land idle with an agent ready, auto-start the scoped run once, then
+  // strip the query so a refresh doesn't relaunch. If a run is already in
+  // flight (e.g. the user came back mid-run), don't clobber it.
+  const coverageAutoStartRef = useRef(false);
+  useEffect(() => {
+    if (coverageAutoStartRef.current) return;
+    if (!state || !agent) return;
+    if (typeof window === "undefined") return;
+    const scope = new URLSearchParams(window.location.search).get("scope");
+    if (scope !== "coverage") return;
+    coverageAutoStartRef.current = true;
+    window.history.replaceState(null, "", window.location.pathname);
+    // Canonical "run an action once on mount from a navigation param" — the
+    // action's setState (error/refetch) is the whole point, same as the
+    // initial fetchState effect above. Disable the cascade lint deliberately.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (state.phase === "idle") void handleStartCoverage();
+  }, [state, agent, handleStartCoverage]);
 
   const handleApprove = async (pageIds: string[]) => {
     if (!agent) return;
@@ -178,6 +216,10 @@ export function PlanShell() {
         />
       )}
 
+      {state.coverageScope && state.phase !== "idle" && (
+        <CoverageScopeBanner scope={state.coverageScope} />
+      )}
+
       {state.phase === "idle" && (
         <IdleView
           agents={agents}
@@ -262,6 +304,33 @@ function ActionErrorBanner({
       >
         ×
       </button>
+    </div>
+  );
+}
+
+/**
+ * Coverage-scope context banner (COD-69). Shown throughout a run launched from
+ * the Coverage view so the reviewer always knows this plan targets a specific,
+ * server-derived set of Gap-list files rather than the whole project. This is
+ * the surface COD-72 (estimated impact) and COD-73 (actual delta) build on.
+ */
+function CoverageScopeBanner({ scope }: { scope: CoverageScope }) {
+  const { baseline } = scope;
+  const pctDocumented =
+    baseline.files === 0
+      ? 0
+      : Math.round((baseline.documented / baseline.files) * 100);
+  return (
+    <div className="flex items-center gap-2.5 border-b border-indigo-200 bg-indigo-50 px-6 py-2 text-xs text-indigo-900 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-100">
+      <Gauge className="size-3.5 shrink-0" />
+      <span className="font-medium">
+        Planning the top {scope.targetFiles.length} Coverage gap
+        {scope.targetFiles.length === 1 ? "" : "s"}
+      </span>
+      <span className="text-indigo-700/80 dark:text-indigo-300/80">
+        baseline: {baseline.documented} of {baseline.files} files documented (
+        {pctDocumented}%)
+      </span>
     </div>
   );
 }

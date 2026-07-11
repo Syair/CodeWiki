@@ -105,6 +105,37 @@ describe("runOutlinePipeline (fake agent)", () => {
     expect(agent.calls).toHaveLength(1);
   });
 
+  it("plans from coverage targets: skips the survey, drives the coverage prompt, reaches review", async () => {
+    // startCoveragePlan pre-transitions to "surveying" before firing the pipeline.
+    patchState(cwd, { phase: "surveying" });
+    const agent = createFakeAgent({ respond: [outlineJson("Import edges")] });
+    await runOutlinePipeline({
+      projectPath: cwd,
+      agent,
+      cwd,
+      wikiDir,
+      existingPages: [],
+      coverageTargets: [
+        { path: "src/lib/wiki/code-graph/imports.ts", degree: 12, tier: "unmapped" },
+        { path: "src/lib/wiki/coverage.ts", degree: 7, tier: "mapped" },
+      ],
+    });
+
+    const state = getState(cwd);
+    expect(state.phase).toBe("review");
+    expect(state.draftPages).toHaveLength(1);
+    expect(state.draftPages[0].title).toBe("Import edges");
+    // Only the outline pass ran — no survey invocation.
+    expect(agent.calls).toHaveLength(1);
+    // The coverage prompt (not the survey-based outline prompt) drove it: it
+    // names the target files and never wrote a survey file.
+    expect(agent.calls[0].prompt).toContain("src/lib/wiki/code-graph/imports.ts");
+    expect(agent.calls[0].prompt).toContain("Target files to cover");
+    await expect(readFile(join(wikiDir, ".survey.md"), "utf8")).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+  });
+
   it("sets an error phase when the survey agent exits non-zero", async () => {
     const agent = createFakeAgent({ respond: { stdout: "", stderr: "oops", code: 1 } });
     await runOutlinePipeline({

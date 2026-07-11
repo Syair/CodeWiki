@@ -40,11 +40,19 @@ import {
   patchDraftPage,
   removeDraftPage,
   type BatchPageState,
+  type CoverageScope,
   type OutlineStateSnapshot,
 } from "./outline-state";
 import { listPagesWithFrontmatter } from "./wiki-pages";
 import { runOutlinePipeline, type RunPipelineOptions } from "./outline-run";
 import { runBatch, retryOnePage, type StartBatchOptions } from "./outline-batch";
+import { buildCoverageReport, type CoverageReport } from "./coverage";
+import type { WikiTarget } from "./target";
+
+/** Default number of top Gap-list files a Coverage-scoped plan targets (COD-69). */
+export const DEFAULT_COVERAGE_PLAN_LIMIT = 40;
+/** Hard ceiling on the client-supplied limit, so one request can't scope the whole repo. */
+export const MAX_COVERAGE_PLAN_LIMIT = 200;
 
 /* ------------------------------------------------------------------------ */
 /* Result + error contract                                                   */
@@ -76,6 +84,8 @@ export type OutlineOpDeps = {
   runPipeline: (opts: RunPipelineOptions) => Promise<void>;
   runBatch: (opts: StartBatchOptions) => Promise<void>;
   retryOnePage: (opts: Parameters<typeof retryOnePage>[0]) => Promise<void>;
+  /** Live Coverage computation (COD-69) — injected so ops test with a stub report. */
+  buildCoverage: (target: WikiTarget) => Promise<CoverageReport>;
 };
 
 const defaultDeps: OutlineOpDeps = {
@@ -83,6 +93,7 @@ const defaultDeps: OutlineOpDeps = {
   runPipeline: runOutlinePipeline,
   runBatch,
   retryOnePage,
+  buildCoverage: buildCoverageReport,
 };
 
 /* ------------------------------------------------------------------------ */
@@ -156,6 +167,113 @@ export async function startOutline(
     })
     .catch((err) => {
       console.error("[outline-ops] start pipeline crashed:", err);
+      setError(cwd, err instanceof Error ? err.message : String(err));
+    });
+
+  return ok(cwd);
+}
+
+/**
+ * Start a Coverage-scoped planning run (COD-69, ADR-0029). Unlike
+ * {@link startOutline}, the scope is not the whole project: the server derives
+ * the highest-ranked Gap-list files from *live* Coverage, snapshots them onto
+ * `coverageScope` (the stable baseline COD-72/COD-73 read), and drives the
+ * outline agent against that set. The client may cap how many top gaps via
+ * `limit` but never asserts a tier or a file classification — that is computed
+ * here. 409 if a run is already in flight; 400 if there is nothing to plan.
+ */
+export async function startCoveragePlan(
+  input: { cwd: string; wikiDir: string; agentId: string; limit?: number },
+  deps: OutlineOpDeps = defaultDeps,
+): Promise<OpResult> {
+  const { cwd, wikiDir, agentId } = input;
+
+  // Validate the one client-supplied knob before any state mutation.
+  let limit = DEFAULT_COVERAGE_PLAN_LIMIT;
+  if (input.limit !== undefined) {
+    if (!Number.isInteger(input.limit) || input.limit < 1) {
+      return fail("bad-request", "limit must be a positive integer");
+    }
+    limit = Math.min(input.limit, MAX_COVERAGE_PLAN_LIMIT);
+  }
+
+  const resolved = deps.resolveAgent(agentId);
+  if (!resolved.ok) return agentError(resolved);
+
+  const current = getState(cwd);
+  if (!isTerminal(current.phase)) {
+    return fail(
+      "conflict",
+      `An outline run is already in flight (phase: ${current.phase}). Cancel it first.`,
+    );
+  }
+
+  resetState(cwd);
+  newAbortController(cwd);
+  // Pre-transition so /state polls immediately see the run has started; the
+  // pipeline skips the survey and moves to "outlining" on its first tick.
+  transitionPhase(cwd, "surveying");
+
+  // Server-authoritative scope: derive the ranked gap set from live Coverage.
+  let report: CoverageReport;
+  try {
+    report = await deps.buildCoverage({ cwd, wikiDir });
+  } catch (err) {
+    const message = `Failed to compute Coverage: ${
+      err instanceof Error ? err.message : String(err)
+    }`;
+    setError(cwd, message);
+    return fail("internal", message);
+  }
+
+  const topGaps = report.gaps.slice(0, limit);
+  if (topGaps.length === 0) {
+    // Nothing to plan — unwind to idle so the UI isn't stranded on "surveying".
+    resetState(cwd);
+    return fail(
+      "bad-request",
+      "Coverage has no gaps to plan — every file is already documented.",
+    );
+  }
+
+  const coverageScope: CoverageScope = {
+    targetFiles: topGaps.map((g) => g.path),
+    targetTiers: Object.fromEntries(topGaps.map((g) => [g.path, g.tier])),
+    baseline: report.totals,
+    limit,
+    capturedAt: new Date().toISOString(),
+  };
+  patchState(cwd, { coverageScope });
+
+  let existingPages;
+  try {
+    existingPages = await listPagesWithFrontmatter(wikiDir);
+  } catch (err) {
+    const message = `Failed to list existing pages: ${
+      err instanceof Error ? err.message : String(err)
+    }`;
+    setError(cwd, message);
+    return fail("internal", message);
+  }
+  getState(cwd).existingPages = existingPages;
+
+  const coverageTargets = topGaps.map((g) => ({
+    path: g.path,
+    degree: g.degree,
+    tier: g.tier,
+  }));
+
+  void deps
+    .runPipeline({
+      projectPath: cwd,
+      agent: resolved.agent,
+      cwd,
+      wikiDir,
+      existingPages,
+      coverageTargets,
+    })
+    .catch((err) => {
+      console.error("[outline-ops] coverage-plan pipeline crashed:", err);
       setError(cwd, err instanceof Error ? err.message : String(err));
     });
 

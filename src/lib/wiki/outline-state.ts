@@ -33,6 +33,27 @@ export type DraftPage = {
   candidate_references: CandidateReference[];
 };
 
+/**
+ * Snapshot of the Coverage scope a run was launched from (COD-69, ADR-0029).
+ * Present only when the run started via /api/outline/start-coverage. The target
+ * files are *frozen at launch* — Coverage itself is live and moves under a
+ * long-running batch, so a stable baseline is what lets COD-72 (estimated
+ * impact) and COD-73 (actual delta) speak about the same target set the user
+ * approved. The server derives every field from live Coverage; the client never
+ * asserts a tier or a file classification.
+ */
+export type CoverageScope = {
+  /** Ranked gap file paths (Unmapped+Mapped), degree-desc, snapshotted at launch. */
+  targetFiles: string[];
+  /** Each target's tier at launch, so a delta can tell mapped→documented from unmapped→documented. */
+  targetTiers: Record<string, "unmapped" | "mapped">;
+  /** Wiki-wide tier totals at launch — the before-side of the COD-73 delta. */
+  baseline: { files: number; documented: number; mapped: number; unmapped: number };
+  /** How many top gaps were requested (after clamping). */
+  limit: number;
+  capturedAt: string;
+};
+
 export type BatchPageStatus = "queued" | "running" | "done" | "failed";
 
 export type BatchPageState = {
@@ -70,6 +91,13 @@ export type OutlineState = {
   draftPages: DraftPage[];
 
   batch: BatchPageState[];
+
+  /**
+   * Set when the run was launched from Coverage (COD-69). Drives the scope
+   * banner in the Plan review surface and is the baseline COD-72/COD-73 read.
+   * Absent for ordinary whole-project outline runs.
+   */
+  coverageScope?: CoverageScope;
 
   doneRedirectSlug?: string;
   errorMessage?: string;
