@@ -56,6 +56,11 @@ async function runOnePage(opts: RunOnePageOptions): Promise<void> {
       type: page.type,
       cwd,
       wikiDir,
+      // COD-71: Area-detail pages carry an explicit forest parent (the Area
+      // overview id) so they generate as its children. Ordinary outline pages
+      // leave this undefined and auto-file by citation. Provenance is left at
+      // its default ("outline") — the reviewed-creation contract for COD-71.
+      parent: page.parent,
       abortSignal,
       onEvent: (event) => {
         switch (event.kind) {

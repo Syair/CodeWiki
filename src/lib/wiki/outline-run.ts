@@ -17,9 +17,15 @@
 import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
 import type { Agent } from "@/lib/agents";
 import { surveyPath } from "@/lib/wiki/layout";
-import { buildSurveyPrompt, buildOutlinePrompt } from "@/lib/wiki/outline-prompts";
+import {
+  buildSurveyPrompt,
+  buildOutlinePrompt,
+  buildCoveragePlanPrompt,
+  type CoveragePlanTarget,
+} from "@/lib/wiki/outline-prompts";
 import { flagRunbookTitle } from "@/lib/wiki/title-rule";
 import { bootstrapCodeGraph } from "@/lib/wiki/code-graph/area-outline";
+import { deepenArea, type DeepenAreaResult } from "@/lib/wiki/deepen-area";
 import {
   extractOutlineJson,
   OutlineSchema,
@@ -62,12 +68,47 @@ export type RunPipelineOptions = {
   /** If true, skip the survey and re-run only the outline pass. */
   outlineOnly?: boolean;
   /**
+   * COD-69 (ADR-0029): Coverage-scoped planning. When present, the survey is
+   * skipped and the outline pass is driven by {@link buildCoveragePlanPrompt}
+   * against this server-derived set of ranked Gap-list files instead of a
+   * whole-project survey. Everything downstream (validation retry, title rule,
+   * draft → review) is identical.
+   */
+  coverageTargets?: CoveragePlanTarget[];
+  /**
    * ADR-0022 Round 1: bootstrap structure from the code-graph partition (Areas
    * → overview roots) instead of the flat outline agent. Only applies on a
    * fresh wiki (no existing pages). Opt-in until COD-41 validates it.
    */
   useAreaBootstrap?: boolean;
+  /**
+   * COD-71 (ADR-0022): Area-scoped planning. When present, the survey is skipped
+   * and proposals come from the existing Area-detail behavior (`deepenArea`,
+   * proposeOnly) scoped to the Area's files, landing in review instead of
+   * generating immediately.
+   */
+  areaPlan?: { overviewSlug: string };
 };
+
+/** Human-readable message for a non-ok Area-detail proposal result. */
+function areaPlanErrorMessage(result: DeepenAreaResult): string {
+  switch (result.status) {
+    case "not-found":
+      return "Area overview not found.";
+    case "unparseable":
+      return "Area overview could not be parsed.";
+    case "not-overview":
+      return "That page is not an Area overview.";
+    case "no-files":
+      return "This Area claims no files to plan.";
+    case "agent-unavailable":
+      return result.error;
+    case "propose-failed":
+      return `Detail proposal failed: ${result.error}`;
+    default:
+      return "Area planning failed.";
+  }
+}
 
 /**
  * Runs the survey (unless outlineOnly) + outline agent invocations. Updates
@@ -75,15 +116,28 @@ export type RunPipelineOptions = {
  * (review on success, error on failure).
  */
 export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void> {
-  const { projectPath, agent, cwd, wikiDir, existingPages, outlineOnly, useAreaBootstrap } =
-    opts;
+  const {
+    projectPath,
+    agent,
+    cwd,
+    wikiDir,
+    existingPages,
+    outlineOnly,
+    useAreaBootstrap,
+    coverageTargets,
+    areaPlan,
+  } = opts;
   const controller = getAbortController(projectPath);
   if (!controller) throw new Error("No abort controller for outline run");
   const signal = controller.signal;
 
+  // A Coverage- or Area-scoped run (COD-69/COD-71) has an explicit target set
+  // instead of a survey — skip the survey pass, like an outline-only re-roll.
+  const skipSurvey = outlineOnly || Boolean(coverageTargets) || Boolean(areaPlan);
+
   try {
     /* Survey pass */
-    if (!outlineOnly) {
+    if (!skipSurvey) {
       transitionPhase(projectPath, "surveying");
       const previous = await readPreviousSurvey(wikiDir);
       const surveyPrompt = buildSurveyPrompt({ previousSurvey: previous });
@@ -127,6 +181,32 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
 
     const survey = getState(projectPath).surveyMarkdown;
 
+    /* Area-scoped plan (COD-71): reuse the existing Area-detail proposal
+       (deepenArea, proposeOnly) and land the proposals in review instead of
+       generating immediately. The op has already set state.areaPlan (parentId,
+       title) + coverageScope; here we only produce the draft proposals. */
+    if (areaPlan) {
+      const result = await deepenArea({
+        cwd,
+        wikiDir,
+        slug: areaPlan.overviewSlug,
+        resolveAgent: () => ({ ok: true, agent }),
+        proposeOnly: true,
+      });
+      if (signal.aborted) {
+        setError(projectPath, "Cancelled");
+        return;
+      }
+      if (result.status !== "ok") {
+        setError(projectPath, areaPlanErrorMessage(result));
+        return;
+      }
+      const draftPages = result.proposed.map((p) => draftFromProposed(p));
+      patchState(projectPath, { draftPages });
+      transitionPhase(projectPath, "review");
+      return;
+    }
+
     /* Round-1 area bootstrap (ADR-0022): the code-graph partition is the
        outline. Only on a fresh wiki; opt-in until COD-41 validates it. */
     if (useAreaBootstrap && existingPages.length === 0) {
@@ -161,11 +241,14 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
     let lastErrors: string[] = [];
 
     while (attempt <= 2 && !outline) {
-      const prompt = buildOutlinePrompt({
-        survey,
-        existingPages,
-        validationErrors: lastErrors.length > 0 ? lastErrors : undefined,
-      });
+      const validationErrors = lastErrors.length > 0 ? lastErrors : undefined;
+      const prompt = coverageTargets
+        ? buildCoveragePlanPrompt({
+            targets: coverageTargets,
+            existingPages,
+            validationErrors,
+          })
+        : buildOutlinePrompt({ survey, existingPages, validationErrors });
       patchState(projectPath, { outlineAttempt: attempt });
 
       const collected = await agent.invoke(prompt, {

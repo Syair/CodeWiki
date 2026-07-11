@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeAgent } from "@/lib/agents";
@@ -102,6 +102,90 @@ describe("runOutlinePipeline (fake agent)", () => {
     expect(state.phase).toBe("review");
     expect(state.draftPages[0].title).toBe("Page schema");
     // Only the outline pass ran — no survey invocation.
+    expect(agent.calls).toHaveLength(1);
+  });
+
+  it("plans from coverage targets: skips the survey, drives the coverage prompt, reaches review", async () => {
+    // startCoveragePlan pre-transitions to "surveying" before firing the pipeline.
+    patchState(cwd, { phase: "surveying" });
+    const agent = createFakeAgent({ respond: [outlineJson("Import edges")] });
+    await runOutlinePipeline({
+      projectPath: cwd,
+      agent,
+      cwd,
+      wikiDir,
+      existingPages: [],
+      coverageTargets: [
+        { path: "src/lib/wiki/code-graph/imports.ts", degree: 12, tier: "unmapped" },
+        { path: "src/lib/wiki/coverage.ts", degree: 7, tier: "mapped" },
+      ],
+    });
+
+    const state = getState(cwd);
+    expect(state.phase).toBe("review");
+    expect(state.draftPages).toHaveLength(1);
+    expect(state.draftPages[0].title).toBe("Import edges");
+    // Only the outline pass ran — no survey invocation.
+    expect(agent.calls).toHaveLength(1);
+    // The coverage prompt (not the survey-based outline prompt) drove it: it
+    // names the target files and never wrote a survey file.
+    expect(agent.calls[0].prompt).toContain("src/lib/wiki/code-graph/imports.ts");
+    expect(agent.calls[0].prompt).toContain("Target files to cover");
+    await expect(readFile(join(wikiDir, ".survey.md"), "utf8")).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+  });
+
+  it("plans an Area (COD-71): reuses the detail proposal and lands in review as children", async () => {
+    // Seed an Area overview citing src/a.ts, plus the source file itself so the
+    // intent-marker read succeeds.
+    await writeFile(join(cwd, "src.ts"), "export const x = 1;\n");
+    const overview = [
+      "---",
+      "id: area-1",
+      "title: Auth area",
+      "type: overview",
+      "generated_at_sha: abc1234",
+      "references:",
+      "  - kind: file",
+      "    path: src.ts",
+      "---",
+      "",
+      "# Auth area",
+      "",
+    ].join("\n");
+    await writeFile(join(wikiDir, "auth.mdx"), overview);
+
+    const detailJson =
+      "```json\n" +
+      JSON.stringify({
+        pages: [
+          {
+            title: "Token lifecycle",
+            type: "flow",
+            purpose: "How auth tokens are issued and validated.",
+            topic: "Document the token lifecycle.",
+            candidate_references: [{ kind: "file", path: "src.ts" }],
+          },
+        ],
+      }) +
+      "\n```";
+
+    patchState(cwd, { phase: "surveying" }); // startAreaPlan pre-transitions here
+    const agent = createFakeAgent({ respond: [detailJson] });
+    await runOutlinePipeline({
+      projectPath: cwd,
+      agent,
+      cwd,
+      wikiDir,
+      existingPages: [],
+      areaPlan: { overviewSlug: "auth" },
+    });
+
+    const state = getState(cwd);
+    expect(state.phase, state.errorMessage).toBe("review");
+    expect(state.draftPages.map((p) => p.title)).toEqual(["Token lifecycle"]);
+    // No survey ran — only the detail proposal invocation.
     expect(agent.calls).toHaveLength(1);
   });
 

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Gauge, TriangleAlert } from "lucide-react";
+import { Gauge, TriangleAlert, Sparkles } from "lucide-react";
 import type {
   AreaCoverage,
   CoverageGap,
@@ -74,6 +74,17 @@ function AreaRow({ area }: { area: AreaCoverage }) {
       <span className="w-36 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
         {area.documented} of {area.total} documented
       </span>
+      {area.mapped > 0 ? (
+        <Link
+          href={`/wiki/plan?scope=area&slug=${encodeURIComponent(area.overview.slug)}`}
+          className="w-24 shrink-0 text-right text-xs font-medium text-indigo-700 hover:underline dark:text-indigo-300"
+          title={`Plan reviewed detail pages for this Area's ${area.mapped} undocumented file${area.mapped === 1 ? "" : "s"}`}
+        >
+          Plan {area.mapped} gap{area.mapped === 1 ? "" : "s"}
+        </Link>
+      ) : (
+        <span className="w-24 shrink-0" />
+      )}
     </li>
   );
 }
@@ -112,10 +123,11 @@ function GapRow({ gap }: { gap: CoverageGap }) {
 
 /**
  * The Coverage view (ADR-0029): the human half of the one coverage
- * computation. Read-only accounting — flat tier counts, per-Area rollups, and
- * the degree-ranked Gap list. Acting on a gap goes through the Area's overview
- * page (Round-2 deepening), so this surface links there rather than spawning
- * agents itself.
+ * computation. Flat tier counts, per-Area rollups, and the degree-ranked Gap
+ * list. Individual gap rows link to the claiming Area's overview (Round-2
+ * deepening). The "Plan top gaps" action (COD-69) hands the highest-ranked gaps
+ * to the Plan review surface, where the server derives the scope from live
+ * Coverage and the user reviews proposals before any generation runs.
  */
 export function CoverageDashboard({ report }: { report: CoverageReport }) {
   const { totals, areas, gaps } = report;
@@ -193,9 +205,21 @@ export function CoverageDashboard({ report }: { report: CoverageReport }) {
             )}
 
             <section className="mt-8">
-              <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
-                Gap list
-              </h2>
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+                  Gap list
+                </h2>
+                {gaps.length > 0 && (
+                  <Link
+                    href="/wiki/plan?scope=coverage"
+                    className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground shadow-sm hover:bg-primary/90"
+                    title="Plan pages for the highest-ranked gaps — you'll review the proposals before anything is generated"
+                  >
+                    <Sparkles className="size-3.5" />
+                    Plan top gaps
+                  </Link>
+                )}
+              </div>
               {gaps.length === 0 ? (
                 <p className="mt-2 text-sm text-muted-foreground">
                   Every file is documented. Nothing to do here.

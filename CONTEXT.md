@@ -141,8 +141,12 @@ A range of text a reader highlights in a rendered page, the anchor for the two F
 _Avoid_: Highlight, span
 
 **Consolidation**:
-The gated, accumulation-triggered reorganization that counters **Expansion** sprawl: it merges duplicate pages, re-parents orphans, and forms new grouping pages. The *only* flow in which AI proposes structural change (merge / move / new hub) — the user approves before anything is written, and a merge rewrites inbound id-links before deleting the dissolved page.
+The gated reorganization that counters **Expansion** sprawl: it merges duplicate pages, re-parents orphans, and forms new grouping pages. The *only* flow in which AI proposes structural change (merge / move / new hub / **Refresh Areas**) — the user approves before anything is written, and a merge rewrites inbound id-links before deleting the dissolved page. Triggered by accumulation, or by Coverage partition drift (the Refresh Areas trigger, ADR-0030).
 _Avoid_: Cleanup, refactor, regroup (as the canonical noun)
+
+**Refresh Areas**:
+The Coverage-triggered **Consolidation** operation that re-clusters files into **Area**s when a rising **Unmapped** count signals the bootstrap partition has drifted (ADR-0030). Boundaries stay mechanical (Louvain / import-edge-weight assignment, never agent-drawn); the default *assign* mode places new files into existing Areas without touching any Area identity, while opt-in *re-cluster* mode re-partitions and matches new communities to existing overviews by claimed-file overlap so persisting Areas keep their **Page id**. Editing an Area's jurisdiction *is* rewriting its overview's stamped `references:` — the record **Coverage** and Round-2 scoping already read. Every structural change is reviewed and approved before any write; the result hands newly-**Mapped** files off to the **Gap list** and Area planning, which document them.
+_Avoid_: Re-cluster (names one mode, not the operation), re-bootstrap, repartition
 
 **Provenance**:
 The origin stamped into a page's frontmatter — `outline`, `selection`, `agent-expand`, or `direct` — so autonomously-grown pages can be surfaced in **catch-up** for review. Origin only: it never changes when a page is later updated, whoever updates it.
@@ -184,7 +188,7 @@ The denominator of **Coverage**: the mechanically-enumerated set of source files
 _Avoid_: File list, corpus, codebase (the universe is the *filtered* enumeration)
 
 **Unmapped**:
-The **Coverage** tier for a file no page cites at all — not even an **Area** overview's stamped community set. Absence with a meaning: files land here when they appear after bootstrap, so a growing Unmapped count is the signal that the partition has drifted and re-clustering is due.
+The **Coverage** tier for a file no page cites at all — not even an **Area** overview's stamped community set. Absence with a meaning: files land here when they appear after bootstrap, so a growing Unmapped count is the signal that the partition has drifted and re-clustering is due — the **Refresh Areas** trigger (ADR-0030).
 
 **Mapped**:
 The **Coverage** tier for a file cited *only* by mechanically-stamped references — an **Area** overview's community set. The deliberate Round-1 state: the map exists, the territory is unwritten. An overview's stamped citation is a claim of jurisdiction, not documentation — which is why it can never make a file count as covered.

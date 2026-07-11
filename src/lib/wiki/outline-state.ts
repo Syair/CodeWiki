@@ -33,6 +33,27 @@ export type DraftPage = {
   candidate_references: CandidateReference[];
 };
 
+/**
+ * Snapshot of the Coverage scope a run was launched from (COD-69, ADR-0029).
+ * Present only when the run started via /api/outline/start-coverage. The target
+ * files are *frozen at launch* — Coverage itself is live and moves under a
+ * long-running batch, so a stable baseline is what lets COD-72 (estimated
+ * impact) and COD-73 (actual delta) speak about the same target set the user
+ * approved. The server derives every field from live Coverage; the client never
+ * asserts a tier or a file classification.
+ */
+export type CoverageScope = {
+  /** Ranked gap file paths (Unmapped+Mapped), degree-desc, snapshotted at launch. */
+  targetFiles: string[];
+  /** Each target's tier at launch, so a delta can tell mapped→documented from unmapped→documented. */
+  targetTiers: Record<string, "unmapped" | "mapped">;
+  /** Wiki-wide tier totals at launch — the before-side of the COD-73 delta. */
+  baseline: { files: number; documented: number; mapped: number; unmapped: number };
+  /** How many top gaps were requested (after clamping). */
+  limit: number;
+  capturedAt: string;
+};
+
 export type BatchPageStatus = "queued" | "running" | "done" | "failed";
 
 export type BatchPageState = {
@@ -50,6 +71,25 @@ export type BatchPageState = {
   attempts: number;
   startedAt?: string;
   finishedAt?: string;
+  /**
+   * Forest parent page id (COD-71). Set when generating an Area's detail pages
+   * so they land as children of the Area overview; omitted for ordinary outline
+   * pages, which auto-file by citation.
+   */
+  parent?: string;
+};
+
+/**
+ * Set when a run is an Area-scoped plan (COD-71, ADR-0022). Carries the Area
+ * overview's immutable page id so approved detail pages generate as its
+ * children, plus its slug/title for the proposal pass and the scope banner.
+ */
+export type AreaPlanScope = {
+  /** The Area overview's forest id — the parent for generated detail pages. */
+  parentId: string | null;
+  /** The overview slug — the proposal pass re-reads it for the Area's files. */
+  overviewSlug: string;
+  areaTitle: string;
 };
 
 export type OutlineState = {
@@ -70,6 +110,20 @@ export type OutlineState = {
   draftPages: DraftPage[];
 
   batch: BatchPageState[];
+
+  /**
+   * Set when the run was launched from Coverage (COD-69) — including Area-scoped
+   * plans (COD-71), whose targets are the Area's non-Documented files. Drives
+   * the scope banner and is the baseline COD-72/COD-73 read. Absent for ordinary
+   * whole-project outline runs.
+   */
+  coverageScope?: CoverageScope;
+
+  /**
+   * Set for an Area-scoped plan (COD-71). Present alongside `coverageScope`;
+   * carries the parent id so approved pages become children of the Area.
+   */
+  areaPlan?: AreaPlanScope;
 
   doneRedirectSlug?: string;
   errorMessage?: string;

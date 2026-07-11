@@ -40,11 +40,52 @@ import {
   patchDraftPage,
   removeDraftPage,
   type BatchPageState,
+  type CoverageScope,
   type OutlineStateSnapshot,
 } from "./outline-state";
 import { listPagesWithFrontmatter } from "./wiki-pages";
 import { runOutlinePipeline, type RunPipelineOptions } from "./outline-run";
 import { runBatch, retryOnePage, type StartBatchOptions } from "./outline-batch";
+import { buildCoverageReport, type CoverageReport } from "./coverage";
+import {
+  computeCoveragePlanResult,
+  type CoveragePlanResult,
+} from "./coverage-result";
+import { readPage } from "./read";
+import { splitPage } from "@/lib/drift/frontmatter";
+import { areaFilesFromReferences } from "./code-graph/area-detail";
+import type { AreaPlanScope } from "./outline-state";
+import type { WikiTarget } from "./target";
+
+/** What `startAreaPlan` needs from an Area overview to scope the plan (COD-71). */
+export type AreaOverviewInfo = {
+  /** The overview's forest id (the parent for detail pages). */
+  id: string | null;
+  title: string;
+  /** Files the overview claims — recovered from its own citations (COD-46). */
+  files: string[];
+};
+
+/** Read an Area overview and recover its claimed files from its citations. */
+async function defaultLoadAreaOverview(
+  wikiDir: string,
+  slug: string,
+): Promise<AreaOverviewInfo | null> {
+  const raw = await readPage(slug, wikiDir);
+  if (!raw) return null;
+  const page = splitPage(raw.source);
+  if (!page || page.frontmatter.type !== "overview") return null;
+  return {
+    id: page.frontmatter.id ?? null,
+    title: page.frontmatter.title,
+    files: areaFilesFromReferences(page.frontmatter.references),
+  };
+}
+
+/** Default number of top Gap-list files a Coverage-scoped plan targets (COD-69). */
+export const DEFAULT_COVERAGE_PLAN_LIMIT = 40;
+/** Hard ceiling on the client-supplied limit, so one request can't scope the whole repo. */
+export const MAX_COVERAGE_PLAN_LIMIT = 200;
 
 /* ------------------------------------------------------------------------ */
 /* Result + error contract                                                   */
@@ -76,6 +117,10 @@ export type OutlineOpDeps = {
   runPipeline: (opts: RunPipelineOptions) => Promise<void>;
   runBatch: (opts: StartBatchOptions) => Promise<void>;
   retryOnePage: (opts: Parameters<typeof retryOnePage>[0]) => Promise<void>;
+  /** Live Coverage computation (COD-69) — injected so ops test with a stub report. */
+  buildCoverage: (target: WikiTarget) => Promise<CoverageReport>;
+  /** Load an Area overview's id/title/files (COD-71) — injected for testing. */
+  loadAreaOverview: (wikiDir: string, slug: string) => Promise<AreaOverviewInfo | null>;
 };
 
 const defaultDeps: OutlineOpDeps = {
@@ -83,6 +128,8 @@ const defaultDeps: OutlineOpDeps = {
   runPipeline: runOutlinePipeline,
   runBatch,
   retryOnePage,
+  buildCoverage: buildCoverageReport,
+  loadAreaOverview: defaultLoadAreaOverview,
 };
 
 /* ------------------------------------------------------------------------ */
@@ -163,6 +210,222 @@ export async function startOutline(
 }
 
 /**
+ * Start a Coverage-scoped planning run (COD-69, ADR-0029). Unlike
+ * {@link startOutline}, the scope is not the whole project: the server derives
+ * the highest-ranked Gap-list files from *live* Coverage, snapshots them onto
+ * `coverageScope` (the stable baseline COD-72/COD-73 read), and drives the
+ * outline agent against that set. The client may cap how many top gaps via
+ * `limit` but never asserts a tier or a file classification — that is computed
+ * here. 409 if a run is already in flight; 400 if there is nothing to plan.
+ */
+export async function startCoveragePlan(
+  input: { cwd: string; wikiDir: string; agentId: string; limit?: number },
+  deps: OutlineOpDeps = defaultDeps,
+): Promise<OpResult> {
+  const { cwd, wikiDir, agentId } = input;
+
+  // Validate the one client-supplied knob before any state mutation.
+  let limit = DEFAULT_COVERAGE_PLAN_LIMIT;
+  if (input.limit !== undefined) {
+    if (!Number.isInteger(input.limit) || input.limit < 1) {
+      return fail("bad-request", "limit must be a positive integer");
+    }
+    limit = Math.min(input.limit, MAX_COVERAGE_PLAN_LIMIT);
+  }
+
+  const resolved = deps.resolveAgent(agentId);
+  if (!resolved.ok) return agentError(resolved);
+
+  const current = getState(cwd);
+  if (!isTerminal(current.phase)) {
+    return fail(
+      "conflict",
+      `An outline run is already in flight (phase: ${current.phase}). Cancel it first.`,
+    );
+  }
+
+  resetState(cwd);
+  newAbortController(cwd);
+  // Pre-transition so /state polls immediately see the run has started; the
+  // pipeline skips the survey and moves to "outlining" on its first tick.
+  transitionPhase(cwd, "surveying");
+
+  // Server-authoritative scope: derive the ranked gap set from live Coverage.
+  let report: CoverageReport;
+  try {
+    report = await deps.buildCoverage({ cwd, wikiDir });
+  } catch (err) {
+    const message = `Failed to compute Coverage: ${
+      err instanceof Error ? err.message : String(err)
+    }`;
+    setError(cwd, message);
+    return fail("internal", message);
+  }
+
+  const topGaps = report.gaps.slice(0, limit);
+  if (topGaps.length === 0) {
+    // Nothing to plan — unwind to idle so the UI isn't stranded on "surveying".
+    resetState(cwd);
+    return fail(
+      "bad-request",
+      "Coverage has no gaps to plan — every file is already documented.",
+    );
+  }
+
+  const coverageScope: CoverageScope = {
+    targetFiles: topGaps.map((g) => g.path),
+    targetTiers: Object.fromEntries(topGaps.map((g) => [g.path, g.tier])),
+    baseline: report.totals,
+    limit,
+    capturedAt: new Date().toISOString(),
+  };
+  patchState(cwd, { coverageScope });
+
+  let existingPages;
+  try {
+    existingPages = await listPagesWithFrontmatter(wikiDir);
+  } catch (err) {
+    const message = `Failed to list existing pages: ${
+      err instanceof Error ? err.message : String(err)
+    }`;
+    setError(cwd, message);
+    return fail("internal", message);
+  }
+  getState(cwd).existingPages = existingPages;
+
+  const coverageTargets = topGaps.map((g) => ({
+    path: g.path,
+    degree: g.degree,
+    tier: g.tier,
+  }));
+
+  void deps
+    .runPipeline({
+      projectPath: cwd,
+      agent: resolved.agent,
+      cwd,
+      wikiDir,
+      existingPages,
+      coverageTargets,
+    })
+    .catch((err) => {
+      console.error("[outline-ops] coverage-plan pipeline crashed:", err);
+      setError(cwd, err instanceof Error ? err.message : String(err));
+    });
+
+  return ok(cwd);
+}
+
+/**
+ * Start an Area-scoped planning run (COD-71, ADR-0022). Resolves the Area by its
+ * overview slug, derives the Area's current non-Documented files from live
+ * Coverage, snapshots them as the scope, and drives the existing Area-detail
+ * proposal (deepenArea) into the shared review workflow — so the old immediate
+ * generate-all no longer bypasses review. Approved pages generate as children of
+ * the Area (its immutable overview id) with `outline` provenance. 404 if the
+ * slug isn't an Area overview; 400 if the Area is fully documented.
+ */
+export async function startAreaPlan(
+  input: { cwd: string; wikiDir: string; agentId: string; slug: string },
+  deps: OutlineOpDeps = defaultDeps,
+): Promise<OpResult> {
+  const { cwd, wikiDir, agentId, slug } = input;
+  const resolved = deps.resolveAgent(agentId);
+  if (!resolved.ok) return agentError(resolved);
+
+  const current = getState(cwd);
+  if (!isTerminal(current.phase)) {
+    return fail(
+      "conflict",
+      `An outline run is already in flight (phase: ${current.phase}). Cancel it first.`,
+    );
+  }
+
+  // Resolve the Area by stable identity before mutating any state.
+  let overview: AreaOverviewInfo | null;
+  try {
+    overview = await deps.loadAreaOverview(wikiDir, slug);
+  } catch (err) {
+    return fail(
+      "internal",
+      `Failed to read Area overview: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+  if (!overview) {
+    return fail("not-found", `No Area overview found for "${slug}".`);
+  }
+
+  resetState(cwd);
+  newAbortController(cwd);
+  transitionPhase(cwd, "surveying");
+
+  let report: CoverageReport;
+  try {
+    report = await deps.buildCoverage({ cwd, wikiDir });
+  } catch (err) {
+    const message = `Failed to compute Coverage: ${
+      err instanceof Error ? err.message : String(err)
+    }`;
+    setError(cwd, message);
+    return fail("internal", message);
+  }
+
+  // The Area's target gaps = its claimed files that are still non-Documented,
+  // taken in the Gap list's degree-ranked order.
+  const areaFileSet = new Set(overview.files);
+  const targetGaps = report.gaps.filter((g) => areaFileSet.has(g.path));
+  if (targetGaps.length === 0) {
+    resetState(cwd);
+    return fail(
+      "bad-request",
+      `"${overview.title}" is fully documented — no gaps to plan.`,
+    );
+  }
+
+  const coverageScope: CoverageScope = {
+    targetFiles: targetGaps.map((g) => g.path),
+    targetTiers: Object.fromEntries(targetGaps.map((g) => [g.path, g.tier])),
+    baseline: report.totals,
+    limit: targetGaps.length,
+    capturedAt: new Date().toISOString(),
+  };
+  const areaPlan: AreaPlanScope = {
+    parentId: overview.id,
+    overviewSlug: slug,
+    areaTitle: overview.title,
+  };
+  patchState(cwd, { coverageScope, areaPlan });
+
+  let existingPages;
+  try {
+    existingPages = await listPagesWithFrontmatter(wikiDir);
+  } catch (err) {
+    const message = `Failed to list existing pages: ${
+      err instanceof Error ? err.message : String(err)
+    }`;
+    setError(cwd, message);
+    return fail("internal", message);
+  }
+  getState(cwd).existingPages = existingPages;
+
+  void deps
+    .runPipeline({
+      projectPath: cwd,
+      agent: resolved.agent,
+      cwd,
+      wikiDir,
+      existingPages,
+      areaPlan: { overviewSlug: slug },
+    })
+    .catch((err) => {
+      console.error("[outline-ops] area-plan pipeline crashed:", err);
+      setError(cwd, err instanceof Error ? err.message : String(err));
+    });
+
+  return ok(cwd);
+}
+
+/**
  * Re-run only the Outline agent against the existing survey markdown — a cheap
  * re-roll without another Survey pass. Valid from `review` or `error`.
  */
@@ -231,6 +494,9 @@ export function approveOutline(
   }
 
   const wanted = new Set(pageIds);
+  // COD-71: for an Area plan, seed each page with the Area overview's id as its
+  // forest parent so it generates as a child of the Area.
+  const parent = state.areaPlan?.parentId ?? undefined;
   const seeded: BatchPageState[] = state.draftPages
     .filter((p) => wanted.has(p.id))
     .map((p) => ({
@@ -241,6 +507,7 @@ export function approveOutline(
       status: "queued",
       stdout: "",
       attempts: 0,
+      ...(parent ? { parent } : {}),
     }));
   if (seeded.length === 0) {
     return fail("bad-request", "No matching draft pages to approve");
@@ -405,4 +672,48 @@ export function editOutline(input: { cwd: string; action: EditAction }): OpResul
 /** The full snapshot for a project. Cheap; the PlanShell polls it every ~1s. */
 export function outlineSnapshot(input: { cwd: string }): OutlineStateSnapshot {
   return getState(input.cwd);
+}
+
+export type CoverageResultOp =
+  | { ok: true; result: CoveragePlanResult }
+  | { ok: false; error: OpError };
+
+/**
+ * The actual Coverage delta for a scoped run (COD-73). Recomputes live Coverage
+ * and diffs it against the run's snapshotted `coverageScope` baseline. Meant to
+ * be called once the batch is terminal (the Summary view), and again after a
+ * retry — it is a fresh read each time, never cached, so it always reflects the
+ * pages currently on disk. 400 if the run wasn't launched from Coverage.
+ */
+export async function coveragePlanResult(
+  input: { cwd: string; wikiDir: string },
+  deps: OutlineOpDeps = defaultDeps,
+): Promise<CoverageResultOp> {
+  const state = getState(input.cwd);
+  if (!state.coverageScope) {
+    return {
+      ok: false,
+      error: {
+        code: "bad-request",
+        message: "This run was not launched from Coverage — no target scope to measure.",
+      },
+    };
+  }
+
+  let report: CoverageReport;
+  try {
+    report = await deps.buildCoverage({ cwd: input.cwd, wikiDir: input.wikiDir });
+  } catch (err) {
+    return {
+      ok: false,
+      error: {
+        code: "internal",
+        message: `Failed to compute Coverage: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      },
+    };
+  }
+
+  return { ok: true, result: computeCoveragePlanResult(state.coverageScope, report) };
 }
