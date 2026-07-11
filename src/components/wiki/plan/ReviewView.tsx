@@ -20,6 +20,10 @@ import {
 import type { PageType } from "@/lib/wiki/schema";
 import type { OutlineStateSnapshot, DraftPage } from "./types";
 import { formatReference, PAGE_TYPE_ORDER } from "./types";
+import {
+  estimatePlanImpact,
+  proposalTargetHits,
+} from "@/lib/wiki/coverage-estimate";
 import type { Agent } from "../use-agents";
 import { PAGE_TYPE_LABEL } from "../vocab";
 import { readActionResponse } from "@/lib/http/action-result";
@@ -108,6 +112,46 @@ export function ReviewView({
       deselected: state.draftPages.length - keep,
     };
   }, [state.draftPages, deselected]);
+
+  // Estimated Coverage impact (COD-72) — only for runs launched from Coverage.
+  // Recomputes as the kept selection / drafts change, so the reviewer sees the
+  // effect of checking, unchecking, deleting, or editing a proposal live.
+  const coverageScope = state.coverageScope;
+  const keptIds = useMemo(
+    () =>
+      new Set(
+        state.draftPages.filter((p) => !deselected.has(p.id)).map((p) => p.id),
+      ),
+    [state.draftPages, deselected],
+  );
+  const impact = useMemo(
+    () =>
+      coverageScope
+        ? estimatePlanImpact(state.draftPages, keptIds, coverageScope.targetFiles)
+        : null,
+    [coverageScope, state.draftPages, keptIds],
+  );
+  const targetSet = useMemo(
+    () => new Set(coverageScope?.targetFiles ?? []),
+    [coverageScope],
+  );
+  // Per-proposal target-hit counts for the tree badges.
+  const hitCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    if (coverageScope) {
+      for (const p of state.draftPages) {
+        m.set(
+          p.id,
+          proposalTargetHits(p.candidate_references, coverageScope.targetFiles).length,
+        );
+      }
+    }
+    return m;
+  }, [coverageScope, state.draftPages]);
+  const selectedHits =
+    coverageScope && selected
+      ? proposalTargetHits(selected.candidate_references, coverageScope.targetFiles)
+      : [];
 
   const toggleGroup = (t: PageType) => {
     setCollapsed((s) => {
@@ -308,6 +352,14 @@ export function ReviewView({
                                   you
                                 </span>
                               )}
+                              {coverageScope && (hitCounts.get(page.id) ?? 0) > 0 && (
+                                <span
+                                  className="rounded bg-indigo-100 px-1 text-[9px] font-medium tabular-nums text-indigo-800 dark:bg-indigo-900 dark:text-indigo-100"
+                                  title={`Estimated to document ${hitCounts.get(page.id)} target gap${hitCounts.get(page.id) === 1 ? "" : "s"}`}
+                                >
+                                  ~{hitCounts.get(page.id)}
+                                </span>
+                              )}
                               <span className="font-mono text-[10px] text-muted-foreground/70 tabular-nums">
                                 {page.candidate_references.length}
                               </span>
@@ -357,6 +409,28 @@ export function ReviewView({
                 Discard
               </button>
             </div>
+
+            {impact && (
+              <div className="mt-3 rounded-md border border-indigo-200 bg-indigo-50/60 px-2.5 py-2 text-[11px] text-indigo-900 dark:border-indigo-900 dark:bg-indigo-950/30 dark:text-indigo-100">
+                <div className="flex items-center justify-between font-medium">
+                  <span>Estimated impact</span>
+                  <span className="tabular-nums">
+                    ~{impact.estimatedGain} of {impact.targetTotal} gaps
+                  </span>
+                </div>
+                {impact.unaddressed.length > 0 && (
+                  <p className="mt-1 text-indigo-700/80 dark:text-indigo-300/80">
+                    {impact.unaddressed.length} target gap
+                    {impact.unaddressed.length === 1 ? "" : "s"} not addressed by any
+                    kept page.
+                  </p>
+                )}
+                <p className="mt-1 text-[10px] text-indigo-700/70 dark:text-indigo-300/60">
+                  From advisory references — the actual change is measured after
+                  generation.
+                </p>
+              </div>
+            )}
 
             <button
               onClick={handleApprove}
@@ -502,6 +576,23 @@ export function ReviewView({
                       {selected.candidate_references.length}
                     </span>
                   </div>
+                  {coverageScope && (
+                    <p className="mb-2 text-[11px] text-indigo-700 dark:text-indigo-300">
+                      {selectedHits.length > 0 ? (
+                        <>
+                          Estimated to move{" "}
+                          <strong className="tabular-nums">
+                            {selectedHits.length}
+                          </strong>{" "}
+                          target gap{selectedHits.length === 1 ? "" : "s"} to
+                          Documented (highlighted below). Advisory — confirmed after
+                          generation.
+                        </>
+                      ) : (
+                        <>None of these references match a target gap in scope.</>
+                      )}
+                    </p>
+                  )}
                   {selected.candidate_references.length === 0 ? (
                     <p className="rounded-md border border-dashed border-border/70 px-3 py-4 text-center text-xs text-muted-foreground">
                       The agent didn&apos;t propose specific references — they&apos;ll be discovered during generation.
@@ -513,10 +604,15 @@ export function ReviewView({
                           ref.kind === "symbol" || ref.kind === "lines"
                             ? FileCode2
                             : FileText;
+                        const isTarget = targetSet.has(ref.path);
                         return (
                           <li
                             key={`${formatReference(ref)}-${idx}`}
-                            className="flex items-center gap-2 rounded-md border border-border/70 bg-muted/30 px-3 py-2"
+                            className={`flex items-center gap-2 rounded-md border px-3 py-2 ${
+                              isTarget
+                                ? "border-indigo-300 bg-indigo-50/60 dark:border-indigo-800 dark:bg-indigo-950/30"
+                                : "border-border/70 bg-muted/30"
+                            }`}
                           >
                             <Icon className="size-3.5 shrink-0 text-muted-foreground" />
                             <span className="truncate font-mono text-xs">
@@ -534,7 +630,14 @@ export function ReviewView({
                                 </span>
                               )}
                             </span>
-                            <span className="ml-auto rounded border border-border/60 px-1.5 py-0 text-[10px] font-normal uppercase text-muted-foreground">
+                            {isTarget && (
+                              <span className="ml-auto rounded bg-indigo-100 px-1.5 py-0 text-[10px] font-medium uppercase text-indigo-800 dark:bg-indigo-900 dark:text-indigo-100">
+                                target gap
+                              </span>
+                            )}
+                            <span
+                              className={`${isTarget ? "" : "ml-auto"} rounded border border-border/60 px-1.5 py-0 text-[10px] font-normal uppercase text-muted-foreground`}
+                            >
                               {ref.kind}
                             </span>
                           </li>
