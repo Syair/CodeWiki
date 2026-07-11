@@ -64,7 +64,7 @@ finish.
   parent change; leave duplicates to the human's Consolidate surface.
 - **Don't gold-plate.** Update what your change invalidated; don't rewrite
   healthy sections, and don't create new pages unless your change introduced
-  a genuinely undocumented subsystem (then `check_coverage` first).
+  a genuinely undocumented subsystem (then `check_dedup` first).
 - **Never hand-edit `.codewiki/*.mdx` or `index.json`.** All writes go
   through `save_page`, which stamps identity, provenance, and drift hashes.
 

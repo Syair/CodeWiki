@@ -28,7 +28,7 @@ import { captureReferenceHashes } from "@/lib/drift";
 import { langForPath, defaultSymbolResolver } from "@/lib/drift/treesitter";
 import { readProjectFile, sliceLines } from "@/lib/drift/read-source";
 import { bindCrossLinkIds } from "./crosslinks";
-import { findCoverage } from "./expand";
+import { findDuplicate } from "./expand";
 import { joinPage, splitPage } from "@/lib/drift/frontmatter";
 import { withExpandLock } from "./expand-lock";
 import { newPageId } from "./id";
@@ -558,7 +558,7 @@ export async function savePage(
       // the lock — a racing create may have just landed the same concept —
       // and match on the title, exactly the coverage rule expand used.
       // Source overlap is deliberately not grounds for rejection.
-      const hit = findCoverage(lockedMap, input.title);
+      const hit = findDuplicate(lockedMap, input.title);
       if (hit) {
         return {
           status: "duplicate",

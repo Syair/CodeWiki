@@ -8,7 +8,7 @@ describe("buildAuthoringGuide", () => {
 
   it("covers the whole contract: workflow, page types, titles, citations, components, capabilities, content", () => {
     expect(guide).toContain("## Workflow");
-    expect(guide).toContain("check_coverage");
+    expect(guide).toContain("check_dedup");
     expect(guide).toContain("check_drift");
     expect(guide).toContain("## Page types");
     expect(guide).toContain("Two lenses, two pages");

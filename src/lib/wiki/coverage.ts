@@ -1,0 +1,207 @@
+/**
+ * Coverage (ADR-0029, COD-68): the live tri-state accounting of what the wiki
+ * does and doesn't cover. Every file in the **File universe** — the same
+ * tracked-file walk and fixed exclude set the bootstrap code-graph uses
+ * (ADR-0022) — is classified at read time by joining current source against
+ * the routing map:
+ *
+ *   - **documented** — at least one *authored* reference: a non-overview page
+ *     chose to cite it.
+ *   - **mapped** — cited only by mechanically-stamped references (an Area
+ *     overview's community file set). The deliberate Round-1 state: a claim of
+ *     jurisdiction, not documentation.
+ *   - **unmapped** — no page cites it at all; the file appeared after
+ *     bootstrap, so a growing count means the partition has drifted.
+ *
+ * The tier line is stamped-vs-authored (page type is the proxy: only overview
+ * pages carry stamped community references), never narrative merit. Coverage is
+ * a *computation*, never a stored fact — the denominator moves with every code
+ * commit, so nothing here is written to disk or into the routing map.
+ *
+ * The metric is flat counts; only the **Gap list** worklist is weighted, by
+ * import-graph degree (`rankLoadBearing`, COD-51), so "document next" starts
+ * where the repo leans hardest. `computeCoverage` is the pure, IO-injected
+ * unit-test seam (same pattern as `computeAreas`); `buildCoverageReport` is its
+ * on-disk adapter, shared by the reader route and the Live endpoint.
+ */
+
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { listTrackedFiles } from "@/lib/wiki/code-graph/build";
+import { buildImportEdges, type ImportEdge } from "@/lib/wiki/code-graph/imports";
+import { rankLoadBearing } from "@/lib/wiki/code-graph/god-nodes";
+import { loadOrBuildRoutingMap, type RoutingMap } from "@/lib/wiki/routing-map";
+import type { WikiTarget } from "@/lib/wiki/target";
+
+export type CoverageTier = "unmapped" | "mapped" | "documented";
+
+/** A page as coverage points at it — enough to render a link. */
+export type CoveragePageStub = {
+  id: string;
+  slug: string;
+  title: string;
+  url: string;
+};
+
+/** One universe file's classification. */
+export type FileCoverage = {
+  path: string;
+  tier: CoverageTier;
+  /** Non-overview pages citing this file — the authored references. */
+  documentedBy: CoveragePageStub[];
+  /** The overview page whose stamped set claims this file, if any. */
+  area: CoveragePageStub | null;
+};
+
+/** One Gap-list row: a non-documented file, ranked by import-graph degree. */
+export type CoverageGap = {
+  path: string;
+  tier: Exclude<CoverageTier, "documented">;
+  /** Distinct-edge degree (barrels and isolated files rank 0). */
+  degree: number;
+  area: CoveragePageStub | null;
+};
+
+/** Per-Area rollup: how much of one overview's claimed territory is written. */
+export type AreaCoverage = {
+  overview: CoveragePageStub;
+  documented: number;
+  mapped: number;
+  /** Universe files this overview claims (`documented + mapped`). */
+  total: number;
+};
+
+export type CoverageReport = {
+  totals: {
+    files: number;
+    documented: number;
+    mapped: number;
+    unmapped: number;
+  };
+  /** Rollups for every overview that claims at least one universe file. */
+  areas: AreaCoverage[];
+  /** Every universe file's classification, path-sorted. */
+  files: FileCoverage[];
+  /** The Gap list: non-documented files, degree-ranked, load-bearing first. */
+  gaps: CoverageGap[];
+};
+
+function stub(entry: {
+  id: string;
+  slug: string;
+  title: string;
+  url: string;
+}): CoveragePageStub {
+  return { id: entry.id, slug: entry.slug, title: entry.title, url: entry.url };
+}
+
+/**
+ * Pure core: classify a file universe against a routing map. `universe` is the
+ * code-graph's node set (tracked, language-bearing, exclude-filtered files);
+ * references to paths outside it (excluded or since-deleted files) simply don't
+ * participate — drift, not coverage, owns dangling citations.
+ *
+ * A file claimed by two overviews is attributed to the first in the map's
+ * slug-sorted page order, everywhere — the rollups and the per-file `area`
+ * cannot disagree.
+ */
+export function computeCoverage(input: {
+  universe: readonly string[];
+  edges: readonly ImportEdge[];
+  map: RoutingMap;
+}): CoverageReport {
+  const { universe, edges, map } = input;
+  const inUniverse = new Set(universe);
+
+  // Authored citers (non-overview pages) per file, in map (slug) order.
+  const documentedBy = new Map<string, CoveragePageStub[]>();
+  // First overview to claim a file wins; map order makes it deterministic.
+  const areaByFile = new Map<string, CoveragePageStub>();
+  const overviews: { page: CoveragePageStub; files: string[] }[] = [];
+
+  for (const entry of map.pages) {
+    if (entry.type === "overview") {
+      const claimed: string[] = [];
+      for (const path of entry.references) {
+        if (!inUniverse.has(path)) continue;
+        claimed.push(path);
+        if (!areaByFile.has(path)) areaByFile.set(path, stub(entry));
+      }
+      overviews.push({ page: stub(entry), files: claimed });
+    } else {
+      for (const path of entry.references) {
+        if (!inUniverse.has(path)) continue;
+        const citers = documentedBy.get(path) ?? [];
+        citers.push(stub(entry));
+        documentedBy.set(path, citers);
+      }
+    }
+  }
+
+  const files: FileCoverage[] = [...universe].sort().map((path) => {
+    const citers = documentedBy.get(path) ?? [];
+    const area = areaByFile.get(path) ?? null;
+    const tier: CoverageTier =
+      citers.length > 0 ? "documented" : area ? "mapped" : "unmapped";
+    return { path, tier, documentedBy: citers, area };
+  });
+
+  const totals = { files: universe.length, documented: 0, mapped: 0, unmapped: 0 };
+  for (const f of files) totals[f.tier] += 1;
+
+  // Rollups count a file only under the overview that won its claim, so the
+  // per-Area sums always reconcile with the headline totals.
+  const areas: AreaCoverage[] = [];
+  for (const { page, files: claimed } of overviews) {
+    let documented = 0;
+    let mapped = 0;
+    for (const path of claimed) {
+      if (areaByFile.get(path)?.id !== page.id) continue;
+      if ((documentedBy.get(path)?.length ?? 0) > 0) documented += 1;
+      else mapped += 1;
+    }
+    const total = documented + mapped;
+    if (total > 0) areas.push({ overview: page, documented, mapped, total });
+  }
+  areas.sort((a, b) => a.overview.title.localeCompare(b.overview.title));
+
+  // Degree-rank the whole universe once; files the ranking filters as noise
+  // (barrels) or that have no edges fall back to degree 0 and sort last.
+  const degreeByFile = new Map(
+    rankLoadBearing(universe, edges, { limit: universe.length }).map((g) => [
+      g.file,
+      g.degree,
+    ]),
+  );
+  const gaps: CoverageGap[] = files
+    .filter((f): f is FileCoverage & { tier: "unmapped" | "mapped" } =>
+      f.tier !== "documented",
+    )
+    .map((f) => ({
+      path: f.path,
+      tier: f.tier,
+      degree: degreeByFile.get(f.path) ?? 0,
+      area: f.area,
+    }))
+    .sort((a, b) => b.degree - a.degree || a.path.localeCompare(b.path));
+
+  return { totals, areas, files, gaps };
+}
+
+/**
+ * On-disk adapter: enumerate the File universe at the target's source root,
+ * build the import graph for gap ranking, and classify against the wiki's
+ * routing map. Both consumers — the `/wiki/coverage` reader route and the Live
+ * endpoint's coverage op — call this and nothing else, so the two surfaces
+ * cannot disagree.
+ */
+export async function buildCoverageReport(
+  target: WikiTarget,
+): Promise<CoverageReport> {
+  const tracked = await listTrackedFiles(target.cwd);
+  const { nodes, edges } = await buildImportEdges(tracked, (p) =>
+    readFile(join(target.cwd, p), "utf8"),
+  );
+  const map = await loadOrBuildRoutingMap(target.wikiDir);
+  return computeCoverage({ universe: nodes, edges, map });
+}

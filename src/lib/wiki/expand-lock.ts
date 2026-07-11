@@ -3,7 +3,7 @@
  *
  * Expand is *retrieve-or-generate*. Two concurrent expands of the same concept
  * — say the human's UI and an external agent over the live endpoint — would
- * both miss dedup (`findCoverage`) and both generate, silently duplicating a
+ * both miss dedup (`findDuplicate`) and both generate, silently duplicating a
  * page. A per-page lock can't prevent this: the page doesn't exist yet to lock.
  * So the whole critical section (dedup → generate → write → routing-map
  * rebuild) is guarded by one lock per `.codewiki/`, and the waiter re-checks

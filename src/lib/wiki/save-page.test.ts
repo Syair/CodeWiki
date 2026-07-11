@@ -500,7 +500,7 @@ describe("savePage (create)", () => {
       expect(created.status).toBe("created");
       if (created.status !== "created") return;
 
-      // Same title back at itself — findCoverage would score 1.0, but update
+      // Same title back at itself — findDuplicate would score 1.0, but update
       // skips dedup: rewriting the page is the resolution of a duplicate.
       const same = await savePage(input({ id: created.page.id }), {
         cwd,

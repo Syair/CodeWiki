@@ -95,7 +95,7 @@ ADR-0027). You write the content; CodeWiki validates, stamps, and integrates.
 
 ## Workflow
 
-1. **check_coverage** with your concept first. Covered ⇒ read the existing
+1. **check_dedup** with your concept first. Duplicate ⇒ read the existing
    page (\`get_page\`) and update it (\`save_page\` with its \`id\`) instead of
    creating a near-duplicate.
 2. Author the MDX **body only** — no frontmatter. CodeWiki assembles the file

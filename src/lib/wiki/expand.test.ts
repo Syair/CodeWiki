@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { buildRoutingMap, type PageInput } from "./routing-map";
-import { findCoverage } from "./expand";
+import { findDuplicate } from "./expand";
 
 const page = (id: string, slug: string, title: string): PageInput => ({
   id,
@@ -18,30 +18,30 @@ const map = buildRoutingMap([
   page("ID_REF", "resolving-a-reference", "Resolving a reference to a source location"),
 ]);
 
-describe("findCoverage", () => {
+describe("findDuplicate", () => {
   it("matches a concept that an existing page already covers", () => {
-    const hit = findCoverage(map, "drift detection");
+    const hit = findDuplicate(map, "drift detection");
     expect(hit?.entry.id).toBe("ID_DRIFT");
     expect(hit!.score).toBeGreaterThanOrEqual(0.6);
   });
 
   it("matches despite punctuation/casing differences", () => {
-    expect(findCoverage(map, "Command palette search")?.entry.id).toBe("ID_SEARCH");
+    expect(findDuplicate(map, "Command palette search")?.entry.id).toBe("ID_SEARCH");
   });
 
   it("returns null for a deepening concept no page covers (→ generate)", () => {
     // 'tree-sitter symbol resolution' shares no meaningful tokens with any title
-    expect(findCoverage(map, "tree-sitter symbol resolution")).toBeNull();
+    expect(findDuplicate(map, "tree-sitter symbol resolution")).toBeNull();
   });
 
   it("returns null for an unrelated concept", () => {
-    expect(findCoverage(map, "kubernetes ingress autoscaling")).toBeNull();
+    expect(findDuplicate(map, "kubernetes ingress autoscaling")).toBeNull();
   });
 
   it("respects a custom threshold", () => {
     // 'reference repair' overlaps the ref-location title on 1 of its 2 tokens
     // = 0.5: a gap at the default 0.6, but a hit under a looser 0.3.
-    expect(findCoverage(map, "reference repair")).toBeNull();
-    expect(findCoverage(map, "reference repair", 0.3)?.entry.id).toBe("ID_REF");
+    expect(findDuplicate(map, "reference repair")).toBeNull();
+    expect(findDuplicate(map, "reference repair", 0.3)?.entry.id).toBe("ID_REF");
   });
 });

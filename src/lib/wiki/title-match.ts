@@ -1,6 +1,6 @@
 /**
  * Title-token matching — the shared primitive under the two *text*-based "find"
- * operations over the routing map: **coverage/dedup** (`findCoverage`, expand.ts)
+ * operations over the routing map: **coverage/dedup** (`findDuplicate`, expand.ts)
  * and **query retrieval** (`findRelated`, find-related.ts). Both tokenize titles
  * and score by token overlap; only their thresholds and shapes differ.
  *
