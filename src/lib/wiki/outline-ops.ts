@@ -47,6 +47,10 @@ import { listPagesWithFrontmatter } from "./wiki-pages";
 import { runOutlinePipeline, type RunPipelineOptions } from "./outline-run";
 import { runBatch, retryOnePage, type StartBatchOptions } from "./outline-batch";
 import { buildCoverageReport, type CoverageReport } from "./coverage";
+import {
+  computeCoveragePlanResult,
+  type CoveragePlanResult,
+} from "./coverage-result";
 import type { WikiTarget } from "./target";
 
 /** Default number of top Gap-list files a Coverage-scoped plan targets (COD-69). */
@@ -523,4 +527,48 @@ export function editOutline(input: { cwd: string; action: EditAction }): OpResul
 /** The full snapshot for a project. Cheap; the PlanShell polls it every ~1s. */
 export function outlineSnapshot(input: { cwd: string }): OutlineStateSnapshot {
   return getState(input.cwd);
+}
+
+export type CoverageResultOp =
+  | { ok: true; result: CoveragePlanResult }
+  | { ok: false; error: OpError };
+
+/**
+ * The actual Coverage delta for a scoped run (COD-73). Recomputes live Coverage
+ * and diffs it against the run's snapshotted `coverageScope` baseline. Meant to
+ * be called once the batch is terminal (the Summary view), and again after a
+ * retry — it is a fresh read each time, never cached, so it always reflects the
+ * pages currently on disk. 400 if the run wasn't launched from Coverage.
+ */
+export async function coveragePlanResult(
+  input: { cwd: string; wikiDir: string },
+  deps: OutlineOpDeps = defaultDeps,
+): Promise<CoverageResultOp> {
+  const state = getState(input.cwd);
+  if (!state.coverageScope) {
+    return {
+      ok: false,
+      error: {
+        code: "bad-request",
+        message: "This run was not launched from Coverage — no target scope to measure.",
+      },
+    };
+  }
+
+  let report: CoverageReport;
+  try {
+    report = await deps.buildCoverage({ cwd: input.cwd, wikiDir: input.wikiDir });
+  } catch (err) {
+    return {
+      ok: false,
+      error: {
+        code: "internal",
+        message: `Failed to compute Coverage: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      },
+    };
+  }
+
+  return { ok: true, result: computeCoveragePlanResult(state.coverageScope, report) };
 }

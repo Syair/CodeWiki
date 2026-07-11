@@ -11,6 +11,7 @@ import type { CoverageGap, CoverageReport } from "./coverage";
 import {
   approveOutline,
   cancelOutline,
+  coveragePlanResult,
   editOutline,
   outlineSnapshot,
   reproposeOutline,
@@ -432,6 +433,61 @@ describe("outline-ops", () => {
     it("returns the current state", () => {
       patchState(cwd, { phase: "review" });
       expect(outlineSnapshot({ cwd }).phase).toBe("review");
+    });
+  });
+
+  describe("coveragePlanResult", () => {
+    const scope = {
+      targetFiles: ["src/a.ts", "src/b.ts"],
+      targetTiers: { "src/a.ts": "unmapped" as const, "src/b.ts": "unmapped" as const },
+      baseline: { files: 4, documented: 1, mapped: 0, unmapped: 2 },
+      limit: 2,
+      capturedAt: "2026-07-11T00:00:00.000Z",
+    };
+    // Fresh report: a.ts got documented, b.ts did not; universe unchanged (4).
+    const fresh: CoverageReport = {
+      totals: { files: 4, documented: 2, mapped: 0, unmapped: 2 },
+      areas: [],
+      files: [
+        { path: "src/a.ts", tier: "documented", documentedBy: [], area: null },
+        { path: "src/b.ts", tier: "unmapped", documentedBy: [], area: null },
+        { path: "src/c.ts", tier: "documented", documentedBy: [], area: null },
+        { path: "src/d.ts", tier: "unmapped", documentedBy: [], area: null },
+      ],
+      gaps: [],
+    };
+
+    it("diffs a fresh live recompute against the snapshotted baseline", async () => {
+      patchState(cwd, { phase: "summary", coverageScope: scope });
+      const { deps } = makeDeps({ buildCoverage: async () => fresh });
+
+      const r = await coveragePlanResult({ cwd, wikiDir }, deps);
+
+      expect(r.ok).toBe(true);
+      if (!r.ok) return;
+      expect(r.result.closed).toEqual(["src/a.ts"]);
+      expect(r.result.remaining).toEqual(["src/b.ts"]);
+      expect(r.result.before).toBe(1);
+      expect(r.result.after).toBe(2);
+      expect(r.result.universeChanged).toBe(false);
+    });
+
+    it("400s when the run wasn't launched from Coverage", async () => {
+      patchState(cwd, { phase: "summary" }); // no coverageScope
+      const { deps } = makeDeps({ buildCoverage: async () => fresh });
+      const r = await coveragePlanResult({ cwd, wikiDir }, deps);
+      expect(errCode(r as OpResult)).toBe("bad-request");
+    });
+
+    it("500s when the live recompute throws", async () => {
+      patchState(cwd, { phase: "summary", coverageScope: scope });
+      const { deps } = makeDeps({
+        buildCoverage: async () => {
+          throw new Error("walk failed");
+        },
+      });
+      const r = await coveragePlanResult({ cwd, wikiDir }, deps);
+      expect(errCode(r as OpResult)).toBe("internal");
     });
   });
 });

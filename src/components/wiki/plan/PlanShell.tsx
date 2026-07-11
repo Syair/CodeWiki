@@ -270,6 +270,7 @@ export function PlanShell() {
           agent={agent}
           onCancel={handleCancel}
           onRetry={handleRetry}
+          onStartCoverage={handleStartCoverage}
         />
       )}
 
