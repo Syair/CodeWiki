@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { langForPath, locateSymbolLine, resolveSymbol } from "./treesitter";
+import {
+  langForPath,
+  locateSymbolLine,
+  resolveSymbol,
+  indexSymbols,
+} from "./treesitter";
 
 describe("langForPath", () => {
   it.each([
@@ -109,6 +114,40 @@ describe("resolveSymbol (typescript)", () => {
     expect(
       await resolveSymbol(TS_SOURCE, "typescript", "alsoNotAFunction"),
     ).toBeNull();
+  });
+});
+
+describe("indexSymbols (one parse, parity with resolveSymbol)", () => {
+  const names = [
+    "login",
+    "RETRIES",
+    "arrowFn",
+    "Session",
+    "Options",
+    "Result",
+    "Mode",
+    "refresh",
+  ];
+
+  it("resolves each declaration identically to a per-symbol resolveSymbol call", async () => {
+    const index = await indexSymbols(TS_SOURCE, "typescript");
+    for (const name of names) {
+      const viaResolve = await resolveSymbol(TS_SOURCE, "typescript", name);
+      expect(index.get(name) ?? null).toEqual(viaResolve);
+    }
+  });
+
+  it("indexes the nested method by its final segment (dotted-name lookup)", async () => {
+    const index = await indexSymbols(TS_SOURCE, "typescript");
+    const viaResolve = await resolveSymbol(TS_SOURCE, "typescript", "Session.refresh");
+    expect(index.get("refresh")).toEqual(viaResolve);
+  });
+
+  it("omits names that only appear in strings/comments and never-declared names", async () => {
+    const index = await indexSymbols(TS_SOURCE, "typescript");
+    expect(index.get("notAFunction")).toBeUndefined();
+    expect(index.get("alsoNotAFunction")).toBeUndefined();
+    expect(index.get("logout")).toBeUndefined();
   });
 });
 
