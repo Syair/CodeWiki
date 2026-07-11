@@ -1,0 +1,145 @@
+---
+title: The action-result envelope
+type: glossary
+generated_at_sha: eed4ed8
+generated_at: 2026-07-11T04:19:06.420Z
+generated_by:
+  agent_id: claude
+  version: 2.1.206 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/http/action-result.ts
+    symbol: ActionResult
+    body_hash: 27a9bfb9d098accd
+    signature_hash: df099f6c455e0050
+  - kind: symbol
+    path: src/lib/http/action-result.ts
+    symbol: readActionResponse
+    body_hash: 37424060c7a2fb14
+    signature_hash: 375882eeb4d05bd3
+  - kind: symbol
+    path: src/app/api/http.ts
+    symbol: jsonError
+    body_hash: 28aa35a5f2f97e80
+    signature_hash: 2c38a42399a31626
+  - kind: symbol
+    path: src/app/api/http.ts
+    symbol: HttpError
+    body_hash: 21f2ab0e9892894c
+    signature_hash: ec87c32083e035f1
+  - kind: symbol
+    path: src/app/api/http.ts
+    symbol: handle
+    body_hash: 8dcbb92caacf17db
+    signature_hash: 178c7c5934ed1084
+  - kind: symbol
+    path: src/app/api/http.ts
+    symbol: parseJson
+    body_hash: d27c671717505794
+    signature_hash: 69b77aa90e8f6dc2
+  - kind: symbol
+    path: src/lib/mcp/server.ts
+    symbol: ToolResult
+    body_hash: 439837f2076261c0
+    signature_hash: 0f76f34b9e313074
+  - kind: symbol
+    path: src/lib/mcp/server.ts
+    symbol: guard
+    body_hash: dac30d11f160f757
+    signature_hash: 3f83fa69479d1143
+  - kind: symbol
+    path: src/lib/mcp/server.ts
+    symbol: errorResult
+    body_hash: cdfbeff9df549a87
+    signature_hash: 3e8460ce6236b91c
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: McpUserError
+    body_hash: 1e920f881c420751
+    signature_hash: 52275c5c443dabbf
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: savePageOp
+    body_hash: ba2b7e3721f88a53
+    signature_hash: beac1cba9a71e0eb
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: getSourceOp
+    body_hash: e7ef90b9b3642fb5
+    signature_hash: 646bdd29b720f4e0
+capabilities:
+  - path: src/lib/http/action-result.ts
+    symbol: readActionResponse
+    purpose: read a fetch Response into a uniform ok/data-or-error result on the client, decoding every endpoint the same way
+    status: exported
+    body_hash: 37424060c7a2fb14
+    signature_hash: 375882eeb4d05bd3
+  - path: src/app/api/http.ts
+    symbol: jsonError
+    purpose: return an HTTP JSON error body with a status code in the standard { error } shape
+    status: exported
+    body_hash: 28aa35a5f2f97e80
+    signature_hash: 2c38a42399a31626
+  - path: src/app/api/http.ts
+    symbol: handle
+    purpose: wrap a route handler so thrown errors become the right HTTP response instead of threading response objects through every branch
+    status: exported
+    body_hash: 8dcbb92caacf17db
+    signature_hash: 178c7c5934ed1084
+  - path: src/app/api/http.ts
+    symbol: parseJson
+    purpose: parse a JSON request body or throw a 400 for invalid JSON
+    status: exported
+    body_hash: d27c671717505794
+    signature_hash: 69b77aa90e8f6dc2
+id: 01KX7PFTF5QT3WD73FKF16206N
+provenance: outline
+---
+
+**The action-result envelope** is the shared convention for how a domain
+operation's outcome is reported to a caller: a **success/error discriminant**, a
+**payload** on success, and **human-facing messages**. CodeWiki's domain layer
+(`src/lib/mcp/operations.ts` and the seams it composes) is written to know
+*nothing* about HTTP or MCP — it returns plain data and throws typed errors. The
+envelope is what each transport adapter agrees to produce so that the *same*
+transport-free operation can back both an `/api` Route Handler and an MCP tool.
+
+<Note type="info" title="Not one literal type — one contract">
+There is no single `Envelope<T>` class every layer imports. The envelope is a
+*contract* with two concrete encodings — the HTTP `{ error }` body plus the
+client's `ActionResult<T>`, and the MCP `ToolResult`. They carry the same three
+things in different clothes, which is exactly what lets one domain function serve
+both wires.
+</Note>
+
+## What the envelope carries
+
+Every embodiment of the envelope reports these three things:
+
+- **Success vs. error** — a boolean discriminant the caller branches on. On the
+  client this is `ok`; over MCP it is `isError`; over the raw HTTP wire it is the
+  response's status class.
+- **Payload** — the operation's typed result when it succeeded. On the client
+  it's `data`; over MCP it's `structuredContent` (validated against the tool's
+  declared output schema); over HTTP it's the JSON success body.
+- **Messages** — a human-readable summary and, where relevant, structured
+  message lists (`errors`, `warnings`) the caller can render. These are what a
+  person or agent reads when the payload alone doesn't explain the outcome.
+
+<Note type="warning" title="'Error' ≠ 'expected failure'">
+The error discriminant means *"the operation could not complete"* — a missing
+target, no git HEAD, an unknown page id. Expected outcomes the caller should
+*branch on* — `created`, `updated`, `duplicate`, `invalid`, `busy` — are
+**successful** envelopes carrying a `status` field in the payload, not errors.
+See <Citation path="src/lib/mcp/server.ts" symbol="guard" /> and the `save_page`
+result mapping.
+</Note>
+
+## The transport-free core
+
+The domain operations return ordinary values or throw ordinary errors — never a
+`Response`, never MCP `content`. <Citation path="src/lib/mcp/operations.ts" symbol="savePageOp" />
+returns a `SavePageOutcome` (a `status`-tagged union); <Citation path="src/lib/mcp/operations.ts" symbol="getSourceOp" />
+returns its own `ok`-tagged `GetSourceResult`. Caller-facing failures are raised
+as <Citation path="src/lib/mcp/operations.ts" symbol="McpUserError" />, a typed
+error that means "the agent did something wrong" as opposed to a protocol fault.

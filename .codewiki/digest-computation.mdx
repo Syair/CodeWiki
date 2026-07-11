@@ -1,11 +1,11 @@
 ---
 title: Digest Computation
 type: flow
-generated_at_sha: 79ee748
-generated_at: 2026-07-08T06:32:08.339Z
+generated_at_sha: 72aeda5
+generated_at: 2026-07-10T16:08:35.447Z
 generated_by:
   agent_id: claude
-  version: 2.1.204 (Claude Code)
+  version: 2.1.206 (Claude Code)
 references:
   - kind: symbol
     path: src/lib/drift/hash.ts
@@ -23,10 +23,10 @@ references:
     body_hash: 47740a5b54b3ee79
     signature_hash: 2f659752488160f9
   - kind: symbol
-    path: src/lib/drift/check.ts
-    symbol: checkReference
-    body_hash: db50179d683a0f45
-    signature_hash: 6e1496e08daf54ad
+    path: src/lib/drift/capture.ts
+    symbol: hasCapturedHash
+    body_hash: a280272e2ae6f335
+    signature_hash: edc619854ec8cbd7
   - kind: symbol
     path: src/lib/drift/classify.ts
     symbol: classifyReference
@@ -34,120 +34,177 @@ references:
     signature_hash: 19cfa882555a4890
   - kind: symbol
     path: src/lib/drift/treesitter.ts
-    symbol: ResolvedSymbol
-    body_hash: be538ce54d7730d4
-    signature_hash: bdb95eaaa9261d6d
+    symbol: resolveSymbol
+    body_hash: 47a1ad692279e419
+    signature_hash: e953b3f34bf5a525
+  - kind: symbol
+    path: src/lib/drift/treesitter.ts
+    symbol: signatureOf
+    body_hash: f5606f4e4dd34b50
+    signature_hash: d77a31d69b16970b
+  - kind: symbol
+    path: src/lib/drift/treesitter.ts
+    symbol: hashTarget
+    body_hash: 60381834d85338bc
+    signature_hash: 753e1c9b72689eac
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: capabilityReference
+    body_hash: 9d55a861b5980aaa
+    signature_hash: 8028237cbd703996
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: slimRoutingMap
+    body_hash: 68c63887b105ff2c
+    signature_hash: 50e4e6b96113e77c
+  - kind: symbol
+    path: src/lib/drift/repair.ts
+    symbol: proposeForSymbol
+    body_hash: 33c6cec655af91e4
+    signature_hash: 27d03ddd50041f08
   - kind: lines
     path: src/lib/wiki/schema.ts
     lines:
-      - 28
-      - 46
+      - 30
+      - 48
     body_hash: 285ffd753433afa4
-  - kind: file
-    path: docs/adr/0002-drift-detection-per-symbol-hash.md
+capabilities:
+  - path: src/lib/drift/hash.ts
+    symbol: contentHash
+    purpose: hash a string of code/text into a short, whitespace-invariant digest for comparing content over time
+    status: exported
+    body_hash: e5c668de1d691b5f
+    signature_hash: c0b8948945494537
+  - path: src/lib/drift/hash.ts
+    symbol: normalizeForHash
+    purpose: normalize line endings and trailing whitespace before hashing so cosmetic diffs don't register as changes
+    status: exported
+    body_hash: 0c1456c498236ebf
+    signature_hash: 57e51041ea9bb6d2
+  - path: src/lib/drift/capture.ts
+    symbol: captureReferenceHashes
+    purpose: stamp body/signature content hashes into a page's frontmatter references and capabilities at generation time
+    status: exported
+    body_hash: 47740a5b54b3ee79
+    signature_hash: 2f659752488160f9
+  - path: src/lib/drift/capture.ts
+    symbol: hasCapturedHash
+    purpose: check whether a reference was ever stamped with a captured hash
+    status: exported
+    body_hash: a280272e2ae6f335
+    signature_hash: edc619854ec8cbd7
+  - path: src/lib/drift/classify.ts
+    symbol: classifyReference
+    purpose: decide a reference's fresh/stale/broken/unknown status by comparing its captured hash against a probed hash
+    status: exported
+    body_hash: 389e91f14bfc9c61
+    signature_hash: 19cfa882555a4890
+  - path: src/lib/drift/treesitter.ts
+    symbol: resolveSymbol
+    purpose: parse a source file and resolve a named symbol to its current declaration text and signature
+    status: exported
+    body_hash: 47a1ad692279e419
+    signature_hash: e953b3f34bf5a525
+  - path: src/lib/drift/treesitter.ts
+    symbol: signatureOf
+    purpose: extract just the declaration head (everything before the body) from a parsed declaration node
+    status: internal
+    body_hash: f5606f4e4dd34b50
+    signature_hash: d77a31d69b16970b
+  - path: src/lib/wiki/schema.ts
+    symbol: capabilityReference
+    purpose: view an authored Capability as the symbol Reference it's anchored on, so it rides the same hash pipeline
+    status: exported
+    body_hash: 9d55a861b5980aaa
+    signature_hash: 8028237cbd703996
+  - path: src/lib/wiki/routing-map.ts
+    symbol: slimRoutingMap
+    purpose: strip drift hashes and other server-only fields from the routing map before sending it to an external agent
+    status: exported
+    body_hash: 68c63887b105ff2c
+    signature_hash: 50e4e6b96113e77c
 id: 01KVX5X2Z2TT17DFQ05YT5M5Z7
 provenance: agent-expand
 parent: 01KVVYDD0YWJA7JY7GRH11WMQJ
 ---
 
-A **digest** in CodeWiki is a short content hash stamped onto each reference a page cites. The same hash is computed twice — once at **capture time**, when the code is read to write the page, and again at **check time**, when CodeWiki verifies the page is still accurate. If the two digests disagree, the cited code changed underneath the page. This is the foundation of drift detection ([ADR-0002](docs/adr/0002-drift-detection-per-symbol-hash.md)).
+A **digest** is a short content hash CodeWiki stamps onto a page's citations at generation time, then recomputes at view time to answer one question: has the cited code actually changed? This page covers the hash itself — the algorithm, what text goes into it, and how tree-sitter carves out exactly that text. For the surrounding fresh/stale/broken state machine and its capture-to-view timeline, see <CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" />.
 
-The whole mechanism rests on one rule: **a hash mismatch must mean the code changed — never that whitespace or line endings differed between the two reads.** Everything below exists to uphold that invariant.
+## The hash primitive
 
-## The two functions
+Every digest in the codebase is produced by one function, `contentHash`, in <Citation path="src/lib/drift/hash.ts" symbol="contentHash" />:
 
-Digest computation itself lives entirely in **`src/lib/drift/hash.ts`** and is just two small, pure functions.
-
-<CodeEmbed path="src/lib/drift/hash.ts" symbol="contentHash">{`/** Normalize line endings and strip trailing whitespace per line. */
-export function normalizeForHash(text: string): string {
-  return text
-    .replace(/\\r\\n/g, "\\n")
-    .split("\\n")
-    .map((line) => line.replace(/[ \\t]+$/, ""))
-    .join("\\n")
-    .trim();
-}
-
-/** Short content hash — 16 hex chars of sha256 over the normalized text. */
-export function contentHash(text: string): string {
+<CodeEmbed path="src/lib/drift/hash.ts" symbol="contentHash">{`export function contentHash(text: string): string {
   return createHash("sha256")
     .update(normalizeForHash(text), "utf8")
     .digest("hex")
     .slice(0, 16);
 }`}</CodeEmbed>
 
-<Citation path="src/lib/drift/hash.ts" symbol="normalizeForHash" /> runs first: it converts CRLF to LF, strips trailing spaces and tabs from every line, and trims the whole text. Internal indentation and blank lines survive — only cosmetic, non-semantic differences are erased.
+It's **SHA-256, truncated to 16 hex characters** (8 bytes) — short enough to sit inline in YAML frontmatter without bloating it, long enough that collisions aren't a practical concern for this use case. Before hashing, the text passes through `normalizeForHash`:
 
-<Citation path="src/lib/drift/hash.ts" symbol="contentHash" /> then SHA-256s the normalized text and keeps the **first 16 hex characters** (8 bytes). That's short enough to sit comfortably in YAML frontmatter, and collision risk at this scale is negligible.
+<CodeEmbed path="src/lib/drift/hash.ts" symbol="normalizeForHash">{`export function normalizeForHash(text: string): string {
+  return text
+    .replace(/\\r\\n/g, "\\n")
+    .split("\\n")
+    .map((line) => line.replace(/[ \\t]+$/, ""))
+    .join("\\n")
+    .trim();
+}`}</CodeEmbed>
 
-<Note type="info" title="Why normalize before hashing?">
-The capture and check reads can come from different working trees, editors, or OSes. Without normalization, a Windows checkout or a stray trailing space would flip the digest and report false drift. Normalization makes the digest depend on *meaning*, not formatting.
+<Note type="info">
+The same normalization runs at capture time (generation) and check time (view). This is the load-bearing invariant of the whole design: a hash mismatch must mean the underlying code changed — never that a CRLF checkout, an editor's trailing-whitespace strip, or a different git baseline made the same code hash differently.
 </Note>
 
 ## What gets hashed
 
-A digest is always computed over a *slice* of source — never the whole file. What slice depends on the reference `kind`, as declared in the discriminated union in **`src/lib/wiki/schema.ts`**:
+Not every reference gets a digest. The `Reference` schema (<Citation path="src/lib/wiki/schema.ts" symbol="Reference" />) declares hash fields per kind:
 
-<CodeEmbed path="src/lib/wiki/schema.ts">{`z.object({
-  kind: z.literal("symbol"),
-  path: z.string().min(1),
-  symbol: z.string().min(1),
-  body_hash: z.string().optional(),        // sha256 of the declaration
-  signature_hash: z.string().optional(),   // sha256 of the declaration head
-}),`}</CodeEmbed>
+| Reference kind | Hash fields | Input to `contentHash` |
+| --- | --- | --- |
+| `symbol` | `body_hash` + `signature_hash` | full declaration text / declaration head only |
+| `lines` | `body_hash` | the sliced line range |
+| `file` | *(none)* | too coarse to hash meaningfully |
 
-- **`symbol`** references hash the full declaration text into `body_hash`, and the declaration *head* (the signature) into a separate `signature_hash`.
-- **`lines`** references hash the cited line range into `body_hash` only.
-- **`file`** references carry no digest — they are too coarse to hash meaningfully.
+A `Capability` (<Citation path="src/lib/wiki/schema.ts" symbol="capabilityReference" />) carries the same two optional fields as a symbol reference — `capabilityReference()` projects a `Capability` into a `kind: "symbol"` `Reference` so it rides this same pipeline unmodified.
 
-The two-hash split for symbols is deliberate. The signature comes from <Citation path="src/lib/drift/treesitter.ts" symbol="ResolvedSymbol" /> — for a function-like node it is everything up to the body, otherwise the first line. Hashing it separately lets the classifier distinguish *"only the body changed"* from *"the API itself changed."*
+### Splitting body from signature
 
-## When digests are computed
+For a `symbol` reference, two independent hashes are computed so drift can distinguish "the whole thing changed" from "the implementation changed but the contract didn't." Both come out of tree-sitter's `resolveSymbol` (<Citation path="src/lib/drift/treesitter.ts" symbol="resolveSymbol" />), which returns a `ResolvedSymbol` with both `text` (the full declaration) and `signature` (the declaration head):
+
+<CodeEmbed path="src/lib/drift/treesitter.ts" symbol="signatureOf">{`function signatureOf(node: Node): string {
+  const body = node.childForFieldName("body");
+  if (body && body.startIndex > node.startIndex) {
+    return node.text.slice(0, body.startIndex - node.startIndex).trim();
+  }
+  const firstLine = node.text.indexOf("\\n");
+  return firstLine === -1 ? node.text : node.text.slice(0, firstLine);
+}`}</CodeEmbed>
+
+For a function-like node this is everything up to the opening `{` of the body — the parameter list and return type, not the implementation. For declarations without a body field (a type alias, a const), it falls back to the first line. `hashTarget` (<Citation path="src/lib/drift/treesitter.ts" symbol="hashTarget" />) runs first to widen the node up to the full statement — e.g. from a bare `variable_declarator` up to the enclosing `export const x = …` — so the hash covers what a reader actually cited, not an inner AST fragment.
 
 <Mermaid chart={`sequenceDiagram
-  participant Gen as generate-page
-  participant Cap as captureReferenceHashes
-  participant FS as codebase (HEAD)
-  participant Page as page frontmatter
-  Note over Gen,Page: Capture time — once, after validation
-  Gen->>Cap: source MDX + cwd
-  loop each symbol / lines ref
-    Cap->>FS: resolve symbol / slice lines
-    FS-->>Cap: current text
-    Cap->>Cap: contentHash(text)
-    Cap->>Page: stamp body_hash / signature_hash
-  end
-  Note over Page,FS: Check time — every drift sweep
-  Page->>FS: re-resolve same ref
-  FS-->>Page: current text
-  Page->>Page: contentHash(text) === stored hash ?`} />
+  participant Gen as Generation (capture)
+  participant TS as tree-sitter (resolveSymbol)
+  participant Hash as contentHash
+  participant FM as Page frontmatter
 
-### Capture (generation time)
+  Gen->>TS: resolveSymbol(source, lang, symbol)
+  TS-->>Gen: { text, signature }
+  Gen->>Hash: contentHash(text)
+  Hash-->>Gen: body_hash
+  Gen->>Hash: contentHash(signature)
+  Hash-->>Gen: signature_hash
+  Gen->>FM: stamp body_hash / signature_hash
 
-<Citation path="src/lib/drift/capture.ts" symbol="captureReferenceHashes" /> is the write side. After a page passes validation and before it is persisted, it walks every `symbol`/`lines` reference, resolves it against the codebase *as it exists right now*, and stamps the digest into the raw frontmatter object.
+  participant View as View (check)
+  participant Classify as classifyReference
+  View->>TS: resolveSymbol(currentSource, lang, symbol)
+  TS-->>View: { text, signature } or null
+  View->>Classify: classifyReference(ref, probe)
+  Classify->>Hash: contentHash(resolved.text) === ref.body_hash ?
+  Classify-->>View: fresh | stale | broken | unknown`} />
 
-It reads through the validated `references` but writes hashes into the *raw* frontmatter objects, so unknown YAML keys survive serialization. The same symbol-kind stamping is applied to a page's `capabilities` list — capability search classifies those off these hashes exactly as drift classifies a symbol reference (<CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Per-page generation lifecycle" />).
+## Capture: computing digests at generation time
 
-Capture is intentionally **best-effort**: if a symbol can't be resolved or a file can't be read, that reference is simply left hashless rather than failing the whole page. Any unexpected error returns the source unchanged — capture must never lose a validated page.
-
-### Check (view time)
-
-The read side is split in two by design. <Citation path="src/lib/drift/check.ts" symbol="checkReference" /> does the *effects* — file I/O, line slicing, and tree-sitter symbol resolution — then hands a fully-resolved `Probe` to the pure rule <Citation path="src/lib/drift/classify.ts" symbol="classifyReference" />, which decides the status with no I/O.
-
-`classifyReference` is where the digest comparison actually happens. For a resolved symbol it recomputes `contentHash` and compares:
-
-- `contentHash(current) === body_hash` → **fresh**
-- mismatch, but `signature_hash` still matches → **stale** (body changed, signature intact)
-- mismatch on both → **stale** (signature and body changed)
-- symbol gone / file deleted / range past EOF → **broken**
-- no stored hash and no git baseline → **unknown**
-
-<Note type="tip" title="Git is an optimization, not the source of truth">
-Before recomputing any hash, the checker consults git: a file unchanged since the page's `generated_at_sha` is **fresh** by the git rule, so the classifier never inspects its resolution — the resolver is `skipped`. The per-symbol digest remains the source of truth; git only lets the common case skip work. See <CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" />.
-</Note>
-
-## Why hashes instead of git diffs
-
-Per ADR-0002, CodeWiki hashes content rather than mapping git hunks back to symbols. A hash comparison is **local and self-contained** — it needs only the stored digest and the current source, with no diff parsing or hunk-to-symbol attribution. That keeps the staleness model simple to reason about and resistant to refactors that move code around without changing it.
-
-The digest is also what powers repair ranking: when a symbol moves or is renamed, a surviving `signature_hash` match is strong evidence that a relocated declaration is the *same* symbol, letting CodeWiki propose a fix instead of only flagging breakage.
+`captureReferenceHashes` (<Citation path="src/lib/drift/capture.ts" symbol="captureReferenceHashes" />) is where digests get written. It walks a page's raw `references` and `capabilities`, resolves each one against the codebase as it exists *right now*, and stamps the computed hashes back into the frontmatter object before the page is written to disk:

@@ -1,2 +1,7 @@
 [mcp_servers.linear-codeWiki]
 url = "https://mcp.linear.app/mcp"
+
+[mcp_servers.codewiki]
+command = "node"
+args = ['C:\Users\Yang.DESKTOP-7M0AM6K\Desktop\Dev\CodeWiki\bin\codewiki-mcp.mjs']
+env = { CODEWIKI_TARGET = 'C:\Users\Yang.DESKTOP-7M0AM6K\Desktop\Dev\CodeWiki' }

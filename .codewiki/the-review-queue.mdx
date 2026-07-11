@@ -1,0 +1,268 @@
+---
+title: The review queue
+type: flow
+generated_at_sha: eed4ed8
+generated_at: 2026-07-11T04:16:00.759Z
+generated_by:
+  agent_id: claude
+  version: 2.1.206 (Claude Code)
+references:
+  - kind: file
+    path: docs/adr/0021-review-queue-for-autonomous-growth.md
+  - kind: symbol
+    path: src/lib/catchup/review-queue.ts
+    symbol: buildReviewQueue
+    body_hash: 9348561cbe08d6c5
+    signature_hash: 19880ea127790ef3
+  - kind: symbol
+    path: src/lib/catchup/review-queue.ts
+    symbol: ReviewProvenance
+    body_hash: 6025800c0df13fe9
+    signature_hash: 850838de5a75dbd6
+  - kind: symbol
+    path: src/lib/catchup/review-queue.ts
+    symbol: excerptFromBody
+    body_hash: c14c512f796e3825
+    signature_hash: b06ef128bbe88273
+  - kind: symbol
+    path: src/lib/catchup/load.ts
+    symbol: loadCatchup
+    body_hash: dd7f247bba5ff1ac
+    signature_hash: 15daf0ceb77ee482
+  - kind: symbol
+    path: src/lib/catchup/load.ts
+    symbol: loadReviewQueue
+    body_hash: 8b059911322e53da
+    signature_hash: b0e0ee2bee49e298
+  - kind: symbol
+    path: src/app/api/catchup/route.ts
+    symbol: POST
+    body_hash: e7b4b21f0341eade
+    signature_hash: 33b4e7726a580bb2
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: Project
+    body_hash: 32febb76bb4591e4
+    signature_hash: 1913320916b73f0a
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: markPageReviewed
+    body_hash: 1efce04a06acd056
+    signature_hash: 05bec1e8bae944f0
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: getReviewedPageIds
+    body_hash: 5d7b408ea0ee7356
+    signature_hash: a030462134d67cfc
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: markReviewed
+    body_hash: bf7cd0ef8a19ac25
+    signature_hash: cb346aac62c57ac7
+  - kind: symbol
+    path: src/lib/wiki/discard.ts
+    symbol: inspectDiscard
+    body_hash: 799a49a92f5e9956
+    signature_hash: 378b9eee931d0b4b
+  - kind: symbol
+    path: src/lib/wiki/discard.ts
+    symbol: applyDiscard
+    body_hash: 2b835d507530be17
+    signature_hash: 3a2236e44acd3c0d
+  - kind: lines
+    path: src/components/wiki/catchup-view.tsx
+    lines:
+      - 369
+      - 413
+    body_hash: b9f17f7cc58f8dca
+capabilities:
+  - path: src/lib/catchup/review-queue.ts
+    symbol: buildReviewQueue
+    purpose: build the list of autonomously-grown pages awaiting human review, filtered by provenance, baseline time, and per-user dismissals
+    status: exported
+    body_hash: 9348561cbe08d6c5
+    signature_hash: 19880ea127790ef3
+  - path: src/lib/catchup/review-queue.ts
+    symbol: excerptFromBody
+    purpose: extract a short plain-text preview snippet from the first prose paragraph of an MDX page body
+    status: exported
+    body_hash: c14c512f796e3825
+    signature_hash: b06ef128bbe88273
+  - path: src/lib/catchup/load.ts
+    symbol: loadReviewQueue
+    purpose: get the pending review-queue pages for a wiki without computing the full git catch-up delta (cheap badge/count path)
+    status: exported
+    body_hash: 8b059911322e53da
+    signature_hash: b0e0ee2bee49e298
+  - path: src/lib/projects/registry.ts
+    symbol: markPageReviewed
+    purpose: record that the current user accepted/dismissed one grown page by adding its id to the per-user reviewed-set
+    status: exported
+    body_hash: 1efce04a06acd056
+    signature_hash: 05bec1e8bae944f0
+  - path: src/lib/projects/registry.ts
+    symbol: getReviewedPageIds
+    purpose: read the ids of grown pages the current user has already accepted for a project
+    status: exported
+    body_hash: 5d7b408ea0ee7356
+    signature_hash: a030462134d67cfc
+  - path: src/lib/projects/registry.ts
+    symbol: markReviewed
+    purpose: advance a project's catch-up baseline to a commit and clear the per-user reviewed dismissals (bulk accept)
+    status: exported
+    body_hash: bf7cd0ef8a19ac25
+    signature_hash: cb346aac62c57ac7
+  - path: src/lib/wiki/discard.ts
+    symbol: inspectDiscard
+    purpose: check how disruptive deleting a wiki page would be — count inbound cross-links that would dangle and children that would be re-parented
+    status: exported
+    body_hash: 799a49a92f5e9956
+    signature_hash: 378b9eee931d0b4b
+  - path: src/lib/wiki/discard.ts
+    symbol: applyDiscard
+    purpose: delete a wiki page, re-parent its children up one level, and rebuild the routing map
+    status: exported
+    body_hash: 2b835d507530be17
+    signature_hash: 3a2236e44acd3c0d
+id: 01KX7PAJWV3DCVMVEA8CCD8NG9
+provenance: outline
+parent: 01KVVYDD0YWJA7JY7GRH11WMQJ
+---
+
+CodeWiki grows on its own. **Expansion** deepens pages with no review gate (<CrossLink id="01KWBCV8R9T8SS16NFYF07AHYN" page="The shared expand path" />), and **direct authoring** lets the live agent write pages straight into the wiki (<CrossLink id="01KX7P4V30NTK9VN6P590NX758" page="Direct authoring write path" />). Both are *additive-autonomous* by design — the whole product bet is that the wiki keeps up with an AI-written codebase without waiting on a human. The **review queue** (ADR-0021) is where that ungated growth lands for human eyes: an interactive inbox on `/wiki/catchup` where you **accept**, **edit**, **merge**, or **discard** each grown page, one at a time, on your own schedule.
+
+Crucially, it is a *post-hoc catch*, not a gate. Nothing blocks at creation — the page is already written and readable. The queue just makes sure it eventually crosses a human's desk.
+
+## Where it sits in the governance seam
+
+CodeWiki draws a hard line between **growth** (additive, autonomous) and **structural change** (destructive, gated). The review queue lives exactly on the additive side of that seam and is careful never to cross it.
+
+<Mermaid chart={`flowchart LR
+  subgraph Growth["Growth — autonomous, ungated"]
+    E["Expansion<br/>selection / agent-expand"]
+    D["Direct authoring<br/>direct"]
+  end
+  subgraph Queue["Review queue — additive triage"]
+    RQ["/wiki/catchup band<br/>accept · edit · discard"]
+  end
+  subgraph Gated["Structural change — gated"]
+    C["/wiki/consolidate<br/>merge · re-parent"]
+  end
+  E --> RQ
+  D --> RQ
+  RQ -- "merge = handoff" --> C
+`} />
+
+Three of the four actions stay additive: **accept**, **edit**, and **discard** each touch a single page and need no structural proposal. Only **merge** is structural — combining two pages, uniting their references, repointing links — so the queue does not perform it. It *hands off* to the gated Consolidation surface where that machinery already lives (<CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" />). This keeps the safety-critical transactional-merge code in exactly one place.
+
+<Note type="info" title="Why discard is allowed to delete">
+Discard deletes a page and commits — a destructive act on the additive side. It is permitted because the *human* is the actor. ADR-0015's consolidation gate exists to review *AI-proposed* structural change; a human rejecting a fresh page needs no proposal. Git is the undo.
+</Note>
+
+## What lands in the queue
+
+Membership is computed purely by <Citation path="src/lib/catchup/review-queue.ts" symbol="buildReviewQueue" />. A page is in the queue when all three hold:
+
+- Its **provenance** is `selection`, `agent-expand`, or `direct` — the three ungated growth origins (<Citation path="src/lib/catchup/review-queue.ts" symbol="ReviewProvenance" />). `outline` pages are excluded: the Outline pass is gated at birth, so it needs no post-hoc review.
+- Its **id is not in the current user's reviewed-set** (untracked-id pages are always shown — accept can't dismiss what it can't key).
+- It was **generated after the baseline** timestamp — "since you were away."
+
+Items are grouped by provenance: **agent-grown** (`agent-expand` + `direct`) sorts first as "grown while you were away," then `selection` as "grown by you but never approved." The card for each carries a breadcrumb, a generated-at, and a prose excerpt pulled by <Citation path="src/lib/catchup/review-queue.ts" symbol="excerptFromBody" /> — provenance-review only, no drift state (new pages are almost always Fresh, so drift annotation would be near-noise).
+
+<CodeEmbed path="src/lib/catchup/review-queue.ts" symbol="buildReviewQueue">{`return metas
+  .filter((m) => isReviewProvenance(m.provenance))
+  .filter((m) => !(m.id && reviewed.has(m.id)))
+  .filter(
+    (m) =>
+      !lastReviewedAt ||
+      (m.generatedAt != null && m.generatedAt > lastReviewedAt),
+  )`}</CodeEmbed>
+
+## The per-user Reviewed-set
+
+The single most important design choice: **whether a page has been reviewed is personal, uncommitted state.** It is never written into page frontmatter and never into git. Instead it lives on the home-dir registry at `~/.codewiki/config.json`, in a per-project `reviewedPageIds` array on the <Citation path="src/lib/projects/registry.ts" symbol="Project" /> record — the same machine-local file that holds the catch-up baseline.
+
+<CodeEmbed path="src/lib/projects/registry.ts" symbol="Project">{`/**
+ * Per-user review-queue dismissals (ADR-0021): the ids of autonomously-grown
+ * pages this user has *accepted* from the catch-up review queue. Personal and
+ * machine-local, like the baseline above — never a committed frontmatter
+ * stamp. ...
+ */
+reviewedPageIds?: string[];`}</CodeEmbed>
+
+Because the set lives in each developer's home directory, **two developers sharing a repo review independently.** Alice accepting a page adds the id to *her* config; Bob's queue is untouched and he still sees the page pending. This mirrors catch-up's irreducibly personal "since *I* last looked" framing — see <CrossLink id="01KVVYDD0YWJA7JY7GRH11WMQJ" page="Catch-up & Project Registry" />. A committed `reviewed:` stamp was explicitly rejected: it would pollute user-owned content pages and turn "reviewed" into a team-global fact the personal framing doesn't want.
+
+<Note type="tip" title="Reads and writes">
+<Citation path="src/lib/projects/registry.ts" symbol="getReviewedPageIds" /> reads the set (defaulting to empty for older registries — the field is optional), and <Citation path="src/lib/projects/registry.ts" symbol="markPageReviewed" /> adds an id idempotently. Both key off the project's source path, so the switcher's current project scopes them automatically.
+</Note>
+
+## The four actions
+
+Every card offers four buttons; three resolve in the inbox, one hands off. The client posts to <Citation path="src/app/api/catchup/route.ts" symbol="POST" />.
+
+<StepList>
+  <Step number={1} title="Accept">
+    Adds the page id to the Reviewed-set via <Citation path="src/lib/projects/registry.ts" symbol="markPageReviewed" /> (`op: "accept"`). Granular dismissal — affects only *my* queue. The page stays in the wiki; it just leaves my inbox.
+  </Step>
+  <Step number={2} title="Edit">
+    Opens the page editor. Saving implies acceptance (→ Reviewed-set); cancelling leaves it pending. Edit is "Accept with a detour," not a fourth disposition.
+  </Step>
+  <Step number={3} title="Merge">
+    A **handoff, not an inline merge.** The client routes to `/wiki/consolidate` carrying the page id — there is no merge branch in the route at all. The gated Consolidation surface owns target selection, reference union, and the transactional rewrite→verify→delete.
+  </Step>
+  <Step number={4} title="Discard">
+    Deletes the page and commits (`op: "discard"`). Warn-and-promote on the edge cases (below). The common case — a childless leaf with no inbound links — discards friction-free.
+  </Step>
+</StepList>
+
+### Discard: warn-and-promote
+
+Discard is destructive, so it looks before it leaps. <Citation path="src/lib/wiki/discard.ts" symbol="inspectDiscard" /> reports how disruptive the delete is: which pages cross-link the target by id (they'll dangle), and how many children would be re-parented. If there are inbound links and the caller didn't pass `force: true`, the route returns `needsConfirm` and the UI warns *"N pages link here — merge instead?"* rather than silently breaking links.
+
+On confirm (or when nothing links in), <Citation path="src/lib/wiki/discard.ts" symbol="applyDiscard" /> **promotes children up one level** — each sub-page is re-parented to the discarded page's parent, so nothing is orphaned — then deletes the page and rebuilds the routing map through the shared structural-commit tail (<CrossLink id="01KWBCXMTRJDH6ABYC40FGKEHD" page="The routing map: index.json & wiki-index" />). Unlike merge, discard never rewrites the dangling inbound links; git is the recovery path.
+
+<Mermaid chart={`sequenceDiagram
+  participant U as User (card)
+  participant R as /api/catchup POST
+  participant I as inspectDiscard
+  participant A as applyDiscard
+  U->>R: {op:"discard", pageId}
+  R->>I: how disruptive?
+  I-->>R: inboundTitles, childCount
+  alt inbound links & not forced
+    R-->>U: needsConfirm (warn: merge instead?)
+    U->>R: {op:"discard", pageId, force:true}
+  end
+  R->>A: delete + promote children
+  A-->>R: {slug, childrenReparented, inboundDangling}
+  R-->>U: ok
+`} />
+
+## Two markers, coupled
+
+The queue is windowed by the same **baseline** (`lastReviewedSha` / `lastReviewedAt`) that drives Monday catch-up. The two personal markers compose: the baseline windows the queue ("since you were away"), and the Reviewed-set removes individual pages *within* that window.
+
+They are deliberately coupled at bulk-accept. **"Mark as caught up"** (`op: "mark-reviewed"`) calls <Citation path="src/lib/projects/registry.ts" symbol="markReviewed" />, which advances the baseline to HEAD *and* deletes `reviewedPageIds` — everything before the new baseline is hidden anyway, so the per-page set becomes redundant. This keeps the Reviewed-set **bounded**: it is ephemeral by construction, garbage-collected on every bulk accept, and never grows into an all-pages-ever list.
+
+<CodeEmbed path="src/lib/projects/registry.ts" symbol="markReviewed">{`target.lastReviewedSha = sha;
+target.lastReviewedAt = new Date().toISOString();
+delete target.reviewedPageIds; // coupling: bulk-accept clears the granular set`}</CodeEmbed>
+
+## How it relates to — but differs from — Monday catch-up
+
+The review queue is **not a separate surface.** It *is* the interactive form of catch-up's "grown by agents" band, living on the same `/wiki/catchup` route with no new page. <Citation path="src/lib/catchup/load.ts" symbol="loadCatchup" /> assembles both the git delta *and* the review queue from a single frontmatter pass, and the sidebar badge uses the cheap, git-free <Citation path="src/lib/catchup/load.ts" symbol="loadReviewQueue" /> to show a pending count.
+
+The difference is the axis they answer:
+
+| | Monday catch-up | Review queue |
+| --- | --- | --- |
+| Question | *What changed in the code?* | *What did the wiki grow?* |
+| Source | git diff HEAD vs. baseline → affected/drifting pages | page provenance (`selection` / `agent-expand` / `direct`) |
+| Disposition | one bulk "Mark as caught up" | per-page accept / edit / merge / discard |
+| Concern | **drift** (freshness of existing pages) | **provenance** (new, ungated pages) |
+
+Drift stays where catch-up put it — the affected-pages band and the drift dashboard (<CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" />). The queue deliberately carries provenance only, not drift state. Folding a would-be separate "unreviewed pages" surface into the existing band avoids two competing "what happened while I was away" views fighting for the same moment. For the shared registry and baseline plumbing underneath both, see <CrossLink id="01KVVYDD0YWJA7JY7GRH11WMQJ" page="Catch-up & Project Registry" />.
+
+<Note type="warning" title="Discovery is proactive">
+The pending count is surfaced on a persistent nav element — computed as the routing map's grown-page provenances *minus* the Reviewed-set. Surfacing *that the codebase grew while you were away* is the product's whole job, so the number is pushed at you rather than waiting to be found. The home redirect is unchanged; promoting catch-up to the default landing is a separate follow-up.
+</Note>

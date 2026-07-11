@@ -1,47 +1,23 @@
 ---
 title: Standalone output & file tracing config
 type: module
-generated_at_sha: 79ee748
-generated_at: 2026-07-08T06:47:25.908Z
+generated_at_sha: eed4ed8
+generated_at: 2026-07-11T03:58:25.295Z
 generated_by:
-  agent_id: claude
-  version: 2.1.204 (Claude Code)
+  agent_id: direct
+  version: null
 references:
+  - kind: file
+    path: scripts/prepare-standalone.mjs
   - kind: symbol
     path: next.config.ts
     symbol: nextConfig
-    body_hash: c3f1e99f27853dff
+    body_hash: ca1db7a3c7231296
     signature_hash: 315bca64e2d27791
-  - kind: lines
-    path: next.config.ts
-    lines:
-      - 6
-      - 9
-    body_hash: b52382a994533e66
-  - kind: lines
-    path: next.config.ts
-    lines:
-      - 17
-      - 39
-    body_hash: 91bce0949aee4431
-  - kind: lines
-    path: next.config.ts
-    lines:
-      - 40
-      - 59
-    body_hash: bbfd79a5d9c43f28
   - kind: file
-    path: scripts/prepare-standalone.mjs
+    path: pnpm-workspace.yaml
   - kind: file
-    path: .npmrc
-  - kind: lines
     path: package.json
-    lines:
-      - 41
-      - 45
-    body_hash: df97ef201722b74a
-  - kind: file
-    path: docs/adr/0008-distribution-as-npm-package.md
 id: 01KVX83HFS3J9AFBHYNANP0YET
 provenance: agent-expand
 parent: 01KVVYC37EPN5BNVWPRMW20VNX
@@ -49,7 +25,7 @@ parent: 01KVVYC37EPN5BNVWPRMW20VNX
 
 CodeWiki's entire build-tracing surface lives in one file: **`next.config.ts`**. There is no OpenTelemetry, LangSmith, or distributed-tracing setup — here "tracing" means Next.js **output file tracing**, the static analysis that decides which files travel with the published server bundle when `output: "standalone"` is set.
 
-This is a **module page**: it documents the config knobs and the one environment setting they depend on. If you came looking for runtime observability, there isn't any — the app logs to `console` and exits. For how these artifacts get assembled and shipped, see <CrossLink id="01KVVYC37EPN5BNVWPRMW20VNX" page="Build, Packaging & Design-Sync Tooling" />.
+This is a **module page**: it documents the config knobs and the one workspace setting they depend on. If you came looking for runtime observability, there isn't any — the app logs to `console` and exits. For how these artifacts get assembled and shipped, see <CrossLink id="01KVVYC37EPN5BNVWPRMW20VNX" page="Build, Packaging & Design-Sync Tooling" />.
 
 ## Why standalone output exists
 
@@ -78,21 +54,21 @@ The tree-sitter grammar binaries are read with `fs` at runtime and never `import
     route,
     ["node_modules/web-tree-sitter/*.wasm",
      "node_modules/tree-sitter-typescript/*.wasm",
-     /* python, go, rust, java, javascript … */],
+     /* javascript, python, go, rust, java … */],
   ]),
 ),`}</CodeEmbed>
 
 ### Excludes — pushing repo files back out
 
-The generation pipeline does `fs` work against dynamic paths, which makes the tracer nervously sweep the whole project root into the bundle. `outputFileTracingExcludes` (keyed on `"*"`, i.e. every route) lists everything that must **not** ship: `./src/**`, `./docs/**`, `./scripts/**`, `./.codewiki/**`, plus root files like `CONTEXT.md`, `VISION.md`, and lockfiles.
+The generation pipeline does `fs` work against dynamic paths, which makes the tracer nervously sweep the whole project root into the bundle. `outputFileTracingExcludes` (keyed on `"*"`, i.e. every route) lists everything that must **not** ship: `./src/**`, `./docs/**`, `./scripts/**`, `./.codewiki/**`, plus root files like `CONTEXT.md`, `VISION.md`, and the `pnpm-lock.yaml` lockfile.
 
 <Note type="warning" title="Excludes are a leak boundary, not just size trimming">
 Without the exclude list, the published package would carry `.codewiki/`, `docs/`, and `src/` from **this** repo into every user's install. The list keeps CodeWiki's own source and generated wiki out of the shipped artifact.
 </Note>
 
-## The .npmrc dependency
+## The hoisted-layout dependency
 
-The tracing config only produces a *publishable* tree because of one line in <Citation path=".npmrc" />: `node-linker=hoisted`. pnpm's default symlinked `node_modules` layout can't be copied or published — npm strips symlinks — so the flat real-file layout is what lets `prepare-standalone.mjs` copy the traced modules out of `.next/standalone/` with `dereference: true`.
+The tracing config only produces a *publishable* tree because of one line in <Citation path="pnpm-workspace.yaml" />: `nodeLinker: hoisted`. pnpm's default symlinked `node_modules` layout can't be copied or published — npm strips symlinks — so the flat real-file layout is what lets `prepare-standalone.mjs` copy the traced modules out of `.next/standalone/` with `dereference: true`.
 
 <Note type="info" title="Where this runs in the build">
 `outputFileTracing*` take effect during `next build`, which is the first step of the `build:dist` script (<Citation path="package.json" />): `next build && node scripts/prepare-standalone.mjs && node scripts/build-mcp.mjs`. `prepublishOnly` chains `build:dist` so publishing always re-traces from source.

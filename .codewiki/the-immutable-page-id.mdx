@@ -1,0 +1,182 @@
+---
+title: The immutable page id
+type: glossary
+generated_at_sha: eed4ed8
+generated_at: 2026-07-11T05:05:24.276Z
+generated_by:
+  agent_id: claude
+  version: 2.1.206 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/id.ts
+    symbol: newPageId
+    body_hash: e4d3b349d704a829
+    signature_hash: 102dbbf2d30f0849
+  - kind: symbol
+    path: src/lib/wiki/id.ts
+    symbol: isValidPageId
+    body_hash: 3a84508ee3285da0
+    signature_hash: 2eb8a87bcae1045e
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: FrontmatterSchema
+    body_hash: 5a0a6429b0fbf124
+    signature_hash: 70dfa3e26592e101
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: PageType
+    body_hash: 37b274f96f43c0ed
+    signature_hash: 0dd13991cf858b16
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: stampIdentity
+    body_hash: 7cc5486a718d3beb
+    signature_hash: 94fe5cf02a56f135
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: ensurePageIds
+    body_hash: 6ca21fa278fed8f5
+    signature_hash: 6d60808dd0ab70a0
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: buildRoutingMap
+    body_hash: 97f1639a1ce691f7
+    signature_hash: 7d6e8eca2a564316
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: writeRoutingMap
+    body_hash: 6bcbad06a17dcc67
+    signature_hash: 15896cb96252c925
+  - kind: symbol
+    path: src/lib/wiki/page-graph.ts
+    symbol: scanCrossLinks
+    body_hash: 3cbcdd677ec9d654
+    signature_hash: 5fcff148f0b07f0e
+  - kind: symbol
+    path: src/lib/wiki/page-graph.ts
+    symbol: GraphNode
+    body_hash: 5f67a489b34fe69b
+    signature_hash: a8a2f2bd03564d5f
+  - kind: lines
+    path: src/lib/wiki/generate-page.ts
+    lines:
+      - 322
+      - 379
+    body_hash: 0a1dbf6abb940622
+  - kind: lines
+    path: src/lib/wiki/save-page.ts
+    lines:
+      - 468
+      - 513
+    body_hash: 48ce1b25703a601b
+  - kind: file
+    path: docs/adr/0013-hierarchical-identity-forest-and-routing-map.md
+capabilities:
+  - path: src/lib/wiki/id.ts
+    symbol: newPageId
+    purpose: mint a fresh unique stable page id (ULID-style, time-sortable) for a new wiki page
+    status: exported
+    body_hash: e4d3b349d704a829
+    signature_hash: 102dbbf2d30f0849
+  - path: src/lib/wiki/id.ts
+    symbol: isValidPageId
+    purpose: check whether a string is a well-formed page id (26-char Crockford base32)
+    status: exported
+    body_hash: 3a84508ee3285da0
+    signature_hash: 2eb8a87bcae1045e
+  - path: src/lib/wiki/routing-map.ts
+    symbol: stampIdentity
+    purpose: write the immutable id, provenance, and forest parent into a page's MDX frontmatter
+    status: exported
+    body_hash: 7cc5486a718d3beb
+    signature_hash: 94fe5cf02a56f135
+  - path: src/lib/wiki/routing-map.ts
+    symbol: ensurePageIds
+    purpose: backfill a stable id onto every wiki page that is missing one (identity migration)
+    status: exported
+    body_hash: 6ca21fa278fed8f5
+    signature_hash: 6d60808dd0ab70a0
+id: 01KX7S58SQ44W5XRXE3C3CPYDS
+provenance: outline
+---
+
+A page's **`id`** is the one thing about it that never changes. It is minted once when the page is born, lives in the frontmatter, and every cross-link, reader route, and forest edge resolves against it. Three other attributes describe the same page but carry *no* identity:
+
+- **`slug`** — the filename and URL (`.codewiki/<slug>.mdx`). It is *location*, kept stable across regens but changeable in principle.
+- **`title`** — display-only. A regen may rewrite it; a merge may retire the page whose title a link once pointed at.
+- **`type`** — one of `flow | overview | module | glossary`. It is *metadata*, not navigation — it biases drift sorting and the outline pass, nothing more.
+
+Binding identity to the `id` rather than the slug or title is the load-bearing decision of <Citation path="docs/adr/0013-hierarchical-identity-forest-and-routing-map.md" />. It is what lets a page be retitled, moved, re-parented, or dissolved into another without breaking a single inbound link.
+
+## Why the id, and not the slug or title
+
+The wiki grew a need to **nest, re-parent, and merge** pages (selection expansion, agent expansion, consolidation). A model where the *slug* is identity cannot express those moves without churning the link graph every time a title changes or a page is merged.
+
+<Note type="info" title="The failure the id prevents">
+If cross-links resolved by title, a regen that rewrites a page's title would strand every link pointing at the old one. If they resolved by slug, a <CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" /> merge — which deletes the dissolved page — would 404 every inbound link. Because links target the `id`, the inbound links survive both: a retitle resolves by id, and a merge rewrites the id-bound links onto the survivor first.
+</Note>
+
+So the roles split cleanly: **`id` is identity, `slug` is a stable location, `title` is display.** The `type` field, which the old sidebar grouped pages by, was demoted to pure metadata in the same pivot — the "here are all the Flows" lens survives only where it still pays (outline generation, catch-up sorting), never in navigation.
+
+## The shape of an id
+
+Ids are minted by <Citation path="src/lib/wiki/id.ts" symbol="newPageId" /> and are **ULID-style**: a 48-bit millisecond timestamp followed by 80 bits of randomness, Crockford-base32 encoded to 26 characters. That makes them opaque, collision-resistant, and *lexicographically sortable by creation time* — stable ordering falls out for free, with no separate `created_at`.
+
+<CodeEmbed path="src/lib/wiki/id.ts" symbol="newPageId">{`/** Mint a fresh page id. \`now\` is injectable for deterministic tests. */
+export function newPageId(now: number = Date.now()): string {
+  return encodeTime(now) + encodeRandom();
+}`}</CodeEmbed>
+
+<Citation path="src/lib/wiki/id.ts" symbol="isValidPageId" /> is the matching guard — it tests the 26-char Crockford-base32 shape (the alphabet excludes `I`, `L`, `O`, `U` to avoid transcription ambiguity).
+
+In the schema, <Citation path="src/lib/wiki/schema.ts" symbol="FrontmatterSchema" /> marks `id` optional *only* so pre-pivot pages still validate; once `ensurePageIds` has stamped them it is effectively required.
+
+## parentId builds the navigation forest
+
+A page's place in the tree is not its slug or its folder — storage stays flat. It is a single **`parent`** field in frontmatter holding *another page's id*. The **navigation forest** is derived entirely from those pointers: a page with a `parent` is a sub-page; a page with none is a root; the sidebar renders multiple roots, each page reachable by exactly one path.
+
+<Mermaid chart={`graph TD
+  O["Overview<br/>id: 01H… (root)"]
+  A["Drift detection<br/>parent: 01H…"]
+  B["Capture to view<br/>parent: (Drift's id)"]
+  O --> A
+  A --> B
+  style O fill:#1e293b,color:#fff
+  style A fill:#334155,color:#fff
+  style B fill:#334155,color:#fff`} />
+
+Because a parent is referenced by id, re-parenting is a one-field edit that never touches a slug, a URL, or a file location. This **navigation forest** is a distinct structure from the many-to-many **link graph** of cross-links — see <CrossLink id="01KWBD0M78DAZ7PTKXF46MTHV4" page="Link graph vs. navigation forest" /> for how the two coexist over the same pages.
+
+The graph layer keys entirely on the id: <Citation path="src/lib/wiki/page-graph.ts" symbol="GraphNode" />'s `id` is the node key edges resolve against, and <Citation path="src/lib/wiki/page-graph.ts" symbol="scanCrossLinks" /> resolves every `<CrossLink>` **id-first, with a title fallback** — so a bound link survives its target being retitled, and "dangling" comes to mean precisely "the reader's click goes nowhere."
+
+## The flows that depend on id stability
+
+Three write paths all lean on the guarantee that an id, once minted, is reused rather than re-minted.
+
+<StepList>
+<Step number={1} title="Direct authoring stamping">
+When an external agent writes a page through the live endpoint, CodeWiki — not the agent — stamps identity. On **create**, <Citation path="src/lib/wiki/save-page.ts" symbol="handleSavePage" /> mints a fresh id via `newPageId` and records `provenance: "direct"`; on **update** it reuses the *existing* id and refuses to let `parentId` change (a re-parent is a structural move, reserved for consolidation). See <CrossLink id="01KX7P4V30NTK9VN6P590NX758" page="Direct authoring write path" />.
+</Step>
+<Step number={2} title="Drift capture (regeneration)">
+A regen rewrites a page's body and references but must not orphan it. `generate-page.ts` reads back the existing page's `id`, `parent`, and `provenance` and re-applies them through <Citation path="src/lib/wiki/routing-map.ts" symbol="stampIdentity" /> — an omitted field falls back to the existing value, so the rewrite keeps its identity and every inbound cross-link. See <CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" />.
+</Step>
+<Step number={3} title="Routing-map rebuilds">
+The committed <CrossLink id="01KWBCXMTRJDH6ABYC40FGKEHD" page="The routing map: index.json & wiki-index" /> is a *cache* — <Citation path="src/lib/wiki/routing-map.ts" symbol="buildRoutingMap" /> and <Citation path="src/lib/wiki/routing-map.ts" symbol="writeRoutingMap" /> reconstruct it from page frontmatter, keying the reverse index and the forest on each page's id. Because ids are stable, an out-of-band edit or a `git merge` only desyncs the map until the next rebuild, which always heals it.
+</Step>
+</StepList>
+
+<Note type="warning" title="A page with no id isn't a node yet">
+Rebuilds skip any page missing an `id`, and such a page is *not* a graph node — its outbound links are still dangling-checked, but nothing links *to* it until it's stamped. <Citation path="src/lib/wiki/routing-map.ts" symbol="ensurePageIds" /> is the idempotent migration that backfills an id (and a default `provenance: "outline"`) onto every unstamped page, healing that gap. Parent assignment is *not* done here — that is the first consolidation run.
+</Note>
+
+## Identity vs. its neighbors, at a glance
+
+| Field | Role | Changes? | Resolves links? |
+| --- | --- | --- | --- |
+| `id` | Identity | Never (minted once) | Yes — id-first |
+| `slug` | Location / URL | Stable, changeable in principle | No |
+| `title` | Display | May change on regen | Title fallback only |
+| `type` | Metadata (drift sort, outline bias) | Editable | No |
+| `parent` | Forest position | One-field edit (a move) | It *is* a forest edge, by id |
+
+The single rule underneath the whole table: **identity is the id.** Everything else is location, presentation, or classification layered over a page whose name — to the machine — never changes.

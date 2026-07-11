@@ -1,0 +1,146 @@
+---
+title: Agent-driven drift repair
+type: flow
+generated_at_sha: eed4ed8
+generated_at: 2026-07-11T04:13:04.754Z
+generated_by:
+  agent_id: claude
+  version: 2.1.206 (Claude Code)
+references:
+  - kind: file
+    path: docs/adr/0028-drift-repair-at-the-point-of-change.md
+  - kind: symbol
+    path: src/lib/drift/affected.ts
+    symbol: checkDriftForPaths
+    body_hash: 71923ebebcbe9cfd
+    signature_hash: d1df0a47cbffef3f
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: checkDriftOp
+    body_hash: 9b960d63205b2406
+    signature_hash: b5b23faf5d07bed5
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: getPageOp
+    body_hash: 480133405cfdf43b
+    signature_hash: dd892fcdb9ae4837
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: savePageOp
+    body_hash: ba2b7e3721f88a53
+    signature_hash: beac1cba9a71e0eb
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: checkPageDrift
+    body_hash: d3553602369f9bb4
+    signature_hash: "2938007207052879"
+  - kind: symbol
+    path: src/lib/git.ts
+    symbol: dirtyFiles
+    body_hash: 4db8619684fe7602
+    signature_hash: 0a3e7e215b4d867f
+  - kind: lines
+    path: src/lib/drift/classify.ts
+    lines:
+      - 19
+      - 19
+    body_hash: 31887cbd28d5064d
+  - kind: file
+    path: skills/codewiki-drift-repair/SKILL.md
+  - kind: file
+    path: bin/codewiki-drift-nudge.mjs
+capabilities:
+  - path: src/lib/drift/affected.ts
+    symbol: checkDriftForPaths
+    purpose: find which wiki pages are affected by changed source files, with per-reference stale/broken verdicts
+    status: exported
+    body_hash: 71923ebebcbe9cfd
+    signature_hash: d1df0a47cbffef3f
+  - path: src/lib/mcp/operations.ts
+    symbol: checkDriftOp
+    purpose: MCP operation that answers "what did my edits break?" for the dirty or given source paths
+    status: exported
+    body_hash: 9b960d63205b2406
+    signature_hash: b5b23faf5d07bed5
+id: 01KX7P6G7Y1PB2GNNT7P5K5CAD
+provenance: outline
+---
+
+The agent that just renamed `loginHandler` is the best-positioned entity in the world to fix the pages that cite it — it knows the old name, the new name, and the intent, all in the same session before the knowledge decays. **ADR-0028** closes that loop: an agent that changed source calls **`check_drift`** with the dirty paths, reads each affected page with **`get_page`**, rewrites the prose, and re-authors through **`save_page`** — the page comes out *Fresh by construction*. This is the strongest version of CodeWiki's premise: not a wiki with drift *detection*, but a wiki that doesn't drift.
+
+<Note type="info" title="Detection vs. repair">
+Drift *detection* — the reader's banners, catch-up, and view-time freshness verdicts — is a separate, human-facing surface. See <CrossLink id="01KVVYD46Z0A7WJ5WEDWNKY9S4" page="Drift Detection & the Reader Shell" /> and <CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" />. This page is the *repair* loop that runs inside the changing agent's own session.
+</Note>
+
+## The sweep
+
+The whole workflow composes from existing MCP tools plus **one new read primitive**, `check_drift`. The `check_drift` → `get_page` → rewrite → `save_page` chain is carried by the shipped **`codewiki-drift-repair`** skill.
+
+<Mermaid chart={`sequenceDiagram
+  participant A as Changing agent
+  participant D as check_drift
+  participant P as get_page
+  participant S as save_page
+  A->>D: dirty paths (or default: git-dirty files)
+  D-->>A: affected pages + per-ref verdicts
+  loop each affected page
+    A->>P: get_page(id)
+    P-->>A: title, type, body, capabilities
+    A->>A: rewrite only what the change invalidated
+    A->>S: save_page(id, body, ...)
+    S-->>A: Fresh (sha + hashes restamped)
+  end
+  A->>D: re-run on same paths
+  D-->>A: pages now report fresh`} />
+
+<StepList>
+<Step number={1} title="check_drift — what did my edits affect?">
+Called with no arguments, `check_drift` defaults to the files dirty against `HEAD`; pass `paths` to scope it. It returns every page whose References cite a changed file, each with a per-reference verdict: **fresh** (nothing to do), **stale** (cited content changed — the prose may now be wrong), or **broken** (a cited symbol or line range no longer resolves). Backed by <Citation path="src/lib/mcp/operations.ts" symbol="checkDriftOp" />.
+</Step>
+<Step number={2} title="get_page — read each affected page">
+For each affected page, <Citation path="src/lib/mcp/operations.ts" symbol="getPageOp" /> fetches it by immutable `id` (or slug), returning its `title`, `type`, `body`, and `capabilities` so the agent can read the prose against the change it just made.
+</Step>
+<Step number={3} title="Rewrite the prose">
+Keep the page's voice and structure; update only what the change invalidated, and fix citations to symbols that exist *now*. Even a no-op resubmit is valid — it just restamps the page Fresh.
+</Step>
+<Step number={4} title="save_page — re-author in the same session">
+<Citation path="src/lib/mcp/operations.ts" symbol="savePageOp" /> validates strictly, stamps identity/provenance/drift hashes, and integrates the page. A successful save means every citation resolved, so the page is **Fresh by construction** (ADR-0027). See <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="The MCP live endpoint" /> for the write path.
+</Step>
+<Step number={5} title="Re-run check_drift to confirm">
+Run `check_drift` on the same paths and confirm the repaired pages now report `fresh`.
+</Step>
+</StepList>
+
+## Affected-by-changed-paths detection
+
+<Citation path="src/lib/drift/affected.ts" symbol="checkDriftForPaths" /> is the primitive behind `check_drift`. It is deliberately narrow: *which pages* and *which references*, with the same verdicts the reader's banners use.
+
+- **Path resolution.** With explicit `paths`, they are normalized to posix. Without them, it asks the git port for the working set via <Citation path="src/lib/git.ts" symbol="dirtyFiles" />. A missing git baseline with no explicit paths is a caller-facing error (`no-git`) — the agent is told to pass paths instead.
+- **Page filtering.** It loads every wiki page and keeps only those whose frontmatter `references` cite one of the changed paths (`targetSet` membership). Pages whose frontmatter won't parse have no references to match and are skipped — that failure mode belongs to the format-health sweep, not drift repair.
+- **Per-reference roll-up.** Each surviving page runs through <Citation path="src/lib/drift/check.ts" symbol="checkPageDrift" /> (coarse mode for `overview` pages), producing a whole-page `state` plus every reference's own verdict and reason. States come from the shared <Citation path="src/lib/drift/classify.ts" symbol="RefStatus" /> vocabulary: `fresh | stale | broken | unknown`.
+
+The returned `AffectedPage` carries the immutable `id` — the exact handle a repair passes to `save_page`.
+
+## The optional nudge hook
+
+Repair depends on the agent actually running the sweep, so the npm package ships a *reminder*, never a gate: **`codewiki-drift-nudge`** (<Citation path="bin/codewiki-drift-nudge.mjs" />). It is dependency-free on purpose — git plus `.codewiki/index.json` only, no tree-sitter, no bundles — cheap enough for a pre-commit or session-stop hook.
+
+It prints which pages cite the currently-dirty files (capped at 8, with an "…and N more" tail) and points the agent at the repair skill. Critically, it **always exits 0**.
+
+<Note type="warning" title="Nudge, never gate">
+A hard freshness gate on human commits would get uninstalled within a week — and an uninstalled gate keeps nothing fresh. So the trigger sits at the seam where work completes (pre-commit or session-stop), sweeps everything touched once, and never blocks the pipeline. Per-edit (`PostToolUse`) repair was rejected: it interrupts mid-task and documents intermediate states. The nudge reminds; the skill repairs.
+</Note>
+
+## The Broken-page carve-out
+
+The most deliberate design choice is that **direct authors may repair even Broken pages** — a carve-out from ADR-0010. The web UI *refuses* to regenerate a Broken page and offers `[investigate]`, because a freshly spawned agent has nothing to anchor on once the cited symbol is gone.
+
+The direct author has no such problem: **it moved the symbol, so it knows where it went.** `check_drift` reports `broken` like any other state, and the agent may rewrite the page's citations via `save_page` with no extra gate.
+
+The counterweights are not a review gate but:
+
+- **Strict validation** — ADR-0027's save path guarantees the repaired citations resolve.
+- **Catch-up visibility** — the delta view keeps the rewrite visible to the human.
+- **Git history** — every change is on the record.
+
+Structural changes stay out of scope: re-parenting, merging, and deleting pages belong to <CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" /> (the gated flow); `save_page` will reject a parent change. Drift repair fixes prose and citations in place — nothing more.

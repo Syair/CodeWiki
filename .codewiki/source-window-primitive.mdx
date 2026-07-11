@@ -1,0 +1,169 @@
+---
+title: Source window primitive
+type: flow
+generated_at_sha: eed4ed8
+generated_at: 2026-07-11T04:14:38.419Z
+generated_by:
+  agent_id: claude
+  version: 2.1.206 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/source/window.ts
+    symbol: openSourceWindow
+    body_hash: b5bc4deeef3aeba3
+    signature_hash: 871584e0e0363b24
+  - kind: symbol
+    path: src/lib/source/window.ts
+    symbol: SourceWindowRequest
+    body_hash: 7dc06aaba959332e
+    signature_hash: 6c1009be40f9bbba
+  - kind: symbol
+    path: src/lib/source/window.ts
+    symbol: SourceWindow
+    body_hash: 49ab36c6ac1f9d85
+    signature_hash: 5225547b6e1dd487
+  - kind: symbol
+    path: src/lib/source/window.ts
+    symbol: SourceWindowErrorCode
+    body_hash: 03bcb6a74a098e56
+    signature_hash: 9817269f46df4f41
+  - kind: symbol
+    path: src/lib/source/window.ts
+    symbol: parseLineRange
+    body_hash: e3c582489aba7876
+    signature_hash: 48f97676febc9dc8
+  - kind: lines
+    path: src/lib/source/window.ts
+    lines:
+      - 44
+      - 73
+    body_hash: 628102db3dee1866
+  - kind: symbol
+    path: src/app/api/source/route.ts
+    symbol: GET
+    body_hash: a0877452f061f745
+    signature_hash: a422f8e3cc2cd88c
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: getSourceOp
+    body_hash: e7ef90b9b3642fb5
+    signature_hash: 646bdd29b720f4e0
+  - kind: symbol
+    path: src/components/wiki/citation-modal.tsx
+    symbol: CitationModal
+    body_hash: 369e006c699c5d32
+    signature_hash: b613a4a683b33e91
+capabilities:
+  - path: src/lib/source/window.ts
+    symbol: openSourceWindow
+    purpose: safely read a bounded slice of a source file by path and line range, enforcing repo containment and an extension allowlist
+    status: exported
+    body_hash: b5bc4deeef3aeba3
+    signature_hash: 871584e0e0363b24
+  - path: src/lib/source/window.ts
+    symbol: parseLineRange
+    purpose: parse an "N-M" line range string into a start/end tuple, returning undefined when malformed
+    status: exported
+    body_hash: e3c582489aba7876
+    signature_hash: 48f97676febc9dc8
+id: 01KX7P7BH0MM7NP7BXM9SYFNJA
+provenance: outline
+---
+
+A **Source window** is the bounded slice of *current* source that a citation opens onto — never a stored snapshot, always re-read from disk at view time. **`openSourceWindow`** in `src/lib/source/window.ts` is the one function that turns a `{path, symbol, lines}` request into that slice. It resolves the path, refuses anything that escapes the target repo or isn't a source file, reads the file, and returns raw line text with 1-based coordinates. Everything else — syntax highlighting, "also cited by" links, HTTP vs. MCP transport — is an adapter layered on top.
+
+<Citation path="src/lib/source/window.ts" symbol="openSourceWindow" />
+
+## The pipeline
+
+The function is deliberately ordered so that the two cheapest, safety-critical checks run **before any filesystem access**. Containment part 1 and the allowlist reject a bad request without ever touching the disk; only a request that clears both is resolved and read.
+
+<Mermaid chart={`flowchart TD
+  A["req: path, symbol?, lines?"] --> B{absolute path<br/>or NUL byte?}
+  B -->|yes| E1["escapes-root"]
+  B -->|no| C{extension in<br/>allowlist?}
+  C -->|no| E2["extension-not-allowed"]
+  C -->|yes| D{resolves inside<br/>cwd root?}
+  D -->|no| E1
+  D -->|yes| R["readFile abs"]
+  R -->|ENOENT/EISDIR/EACCES| E3["domain error code"]
+  R -->|ok| W["window math:<br/>byte cap → line split →<br/>lines | symbol | whole-file"]
+  W --> O["SourceWindow"]`} />
+
+<StepList>
+<Step number={1} title="Containment, part 1 — before I/O">
+The request path must be **project-relative**. An absolute path or one containing a `\0` NUL byte is rejected immediately as `escapes-root`. This runs first, before the path is resolved or any file is opened.
+</Step>
+<Step number={2} title="Extension allowlist">
+The lowercased extension must be in **`ALLOWED_SOURCE_EXTENSIONS`** — a fixed set of source and text formats (`.ts`, `.py`, `.md`, `.json`, `.sql`, …). Anything else is `extension-not-allowed`, again before any read.
+</Step>
+<Step number={3} title="Containment, part 2 — resolved path stays inside cwd">
+The path is joined onto the resolved `cwd` root and must satisfy `abs === root || abs.startsWith(root + sep)`. This catches `../` traversal that survives normalization. A path that resolves outside the root is `escapes-root`.
+</Step>
+<Step number={4} title="Read, mapping errno to domain codes">
+`readFile(abs, "utf8")` runs. Recognized filesystem errors map to domain codes — `ENOENT`/`ENOTDIR` → `not-found`, `EISDIR` → `is-directory`, `EACCES`/`EPERM` → `not-readable`. Any *other* errno is re-thrown as a genuine 500-class fault, not a domain outcome.
+</Step>
+<Step number={5} title="Window math on the byte-capped text">
+The raw text is capped at `MAX_BYTES` (200 KB), split into lines, then windowed by precedence (below). The final window is clamped to `MAX_LINES` (600). The result carries `truncated` / `byteCapped` flags so a cut is **never silent**.
+</Step>
+</StepList>
+
+## Windowing precedence
+
+Once the file is read, exactly one of three windowing strategies applies, in strict order:
+
+- **Explicit `lines` range wins.** When the request carries `lines`, the symbol is not resolved at all; the range is clamped to `[1, totalLines]` and is never an error even if out of bounds.
+- **Named symbol anchors a fixed window.** Otherwise, if `symbol` is present and ≤ `MAX_SYMBOL_LENGTH`, `locateSymbolLine` (tree-sitter, regex fallback) runs over the *uncapped* raw text. On a hit, the window spans 5 lines above to `SYMBOL_WINDOW/2` (30) below. A **miss is degradation, not an error** — it falls through to whole-file.
+- **Whole (capped) file** otherwise.
+
+<Note type="info" title="Truncation is legible">
+`truncated` is true whenever the caller isn't seeing the whole current file. `byteCapped` is the sharper flag: it means the 200 KB cap dropped the file's tail, so — unlike a windowed view — the missing content is **not** reachable by re-requesting with `lines=N-M`.
+</Note>
+
+## One primitive, two adapters
+
+The reason this lives in its own transport-neutral module is that **two very different callers need the identical guarantees**. `openSourceWindow` returns raw line text and 1-based coordinates — no HTML, no wire framing — and each adapter composes its own presentation on top.
+
+<Mermaid chart={`flowchart LR
+  subgraph Reader
+    CM["CitationModal"] -->|"GET /api/source"| RT["route.ts GET"]
+  end
+  subgraph Agent
+    MCP["get_source tool"] --> OP["getSourceOp"]
+  end
+  RT --> W["openSourceWindow"]
+  OP --> W
+  W --> FS[("target repo\nsource files")]`} />
+
+<Tabs>
+<Tab id="reader" label="Reader — citation modal">
+The **`GET /api/source`** route decodes `?path`, `?symbol`, and `?lines` (via **`parseLineRange`**), calls `openSourceWindow` with the app's `WikiTarget` cwd, then composes what's HTTP-and-reader-specific: a status-code map over the domain error codes, per-line **Shiki** highlighting, and the reverse-index `citedBy` list. **`CitationModal`** fetches this endpoint and renders the window with a line-number gutter.
+
+<Citation path="src/app/api/source/route.ts" symbol="GET" />
+</Tab>
+<Tab id="agent" label="Agent — MCP get_source">
+**`getSourceOp`** is the second adapter — the Live endpoint's `get_source` tool. It resolves the agent's `WikiTarget`, calls the *same* `openSourceWindow`, and composes only the reverse-index `citedBy`. No Shiki: the agent consumes raw text per the transport-neutral contract.
+
+<Citation path="src/lib/mcp/operations.ts" symbol="getSourceOp" />
+</Tab>
+</Tabs>
+
+Because the request type is flat, any `Reference` from the wiki schema is assignable to `SourceWindowRequest` as-is — its extra `kind`/hash fields ride along harmlessly, and neither adapter fabricates a discriminant. The five domain error codes are the shared vocabulary; each adapter maps them onto its own transport (HTTP status vs. MCP `isError`). See <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="The MCP live endpoint" /> and <CrossLink id="01KX0CSNGJXK8F14YMVJGJ1WHW" page="MCP server request handling" /> for how the agent side is wired.
+
+## What the checks defend against
+
+The safety invariants live *behind* the seam so that **no adapter can skip them** — a new caller gets containment and the allowlist for free, and can't accidentally reintroduce a hole.
+
+<Note type="danger" title="Containment — path traversal">
+The two-part containment check is the boundary that keeps a caller from reading outside the target repo. Part 1 rejects absolute paths and NUL-byte injection up front; part 2 rejects `../` traversal that survives normalization by requiring the resolved path to sit inside `resolve(cwd)`. Without it, a crafted `path` like `../../etc/passwd` from an untrusted citation or tool argument would read an arbitrary file on the host.
+</Note>
+
+<Note type="warning" title="Allowlist — file-type exfiltration">
+Even a path that stays inside the repo shouldn't expose `.env` files, private keys, lockfiles, or binaries. `ALLOWED_SOURCE_EXTENSIONS` restricts reads to source and documentation formats, checked before the file is opened — so a request for a secret with a disallowed extension fails without a disk hit.
+</Note>
+
+<Note type="tip" title="Windows path normalization">
+`cwd` can arrive un-normalized — e.g. `CODEWIKI_TARGET` set with forward slashes on Windows — while `resolve()` always emits the OS-native separator. The check normalizes with `resolve(cwd)` before comparing, so containment doesn't silently fail (and reject everything) on mixed separators.
+</Note>
+
+The byte-then-line caps round out the defense: they bound the work per request so a citation onto a huge generated file can't exhaust memory or flood the wire, while the `truncated`/`byteCapped` flags keep that bounding honest and visible to the caller.

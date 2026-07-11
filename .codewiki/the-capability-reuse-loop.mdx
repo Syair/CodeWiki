@@ -1,0 +1,286 @@
+---
+title: The capability reuse loop
+type: flow
+generated_at_sha: eed4ed8
+generated_at: 2026-07-11T04:13:04.767Z
+generated_by:
+  agent_id: claude
+  version: 2.1.206 (Claude Code)
+references:
+  - kind: file
+    path: docs/adr/0025-capability-reuse-index.md
+  - kind: file
+    path: docs/adr/0026-widen-capability-authoring-beyond-module-pages.md
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: CapabilitySchema
+    body_hash: 8b506ef479ea9430
+    signature_hash: f76eb3ea29490057
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: capabilityReference
+    body_hash: 9d55a861b5980aaa
+    signature_hash: 8028237cbd703996
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: CAPABILITY_STATUS
+    body_hash: 0ccac168d38cf907
+    signature_hash: d3f4ad7dd8c2b119
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: FrontmatterSchema
+    body_hash: 5a0a6429b0fbf124
+    signature_hash: 70dfa3e26592e101
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: buildRoutingMap
+    body_hash: 97f1639a1ce691f7
+    signature_hash: 7d6e8eca2a564316
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: symbolUnit
+    body_hash: 790bd8b29296d6ee
+    signature_hash: 446a693541ed0867
+  - kind: symbol
+    path: src/lib/wiki/capability-search.ts
+    symbol: searchCapabilities
+    body_hash: 74bd80cfd1a90921
+    signature_hash: c047a45f50cc58b8
+  - kind: symbol
+    path: src/lib/wiki/capability-search.ts
+    symbol: capabilitySearchHits
+    body_hash: b154096447d3993c
+    signature_hash: d769d66e64a8b178
+  - kind: symbol
+    path: src/lib/wiki/capability-search.ts
+    symbol: capabilityTokens
+    body_hash: 6f7593c583d45585
+    signature_hash: e01742abd967277d
+  - kind: symbol
+    path: src/lib/wiki/capability-search.ts
+    symbol: symbolWords
+    body_hash: 0f234936f2214d85
+    signature_hash: b76cb1662982df07
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: capabilitySearchOp
+    body_hash: f0531064610b2e25
+    signature_hash: 7a4d34a04f6c9814
+  - kind: lines
+    path: src/lib/mcp/server.ts
+    lines:
+      - 228
+      - 277
+    body_hash: bc64efbcd82bd00d
+  - kind: lines
+    path: src/lib/drift/capture.ts
+    lines:
+      - 61
+      - 79
+    body_hash: 13bf4fde13d4f8a2
+  - kind: symbol
+    path: src/lib/wiki/title-match.ts
+    symbol: tokenize
+    body_hash: 0be417d108384124
+    signature_hash: b78a804fdbce0478
+  - kind: symbol
+    path: src/lib/wiki/title-match.ts
+    symbol: overlapCoefficient
+    body_hash: a527eb19bc11eb30
+    signature_hash: 29e70679a48ff747
+capabilities:
+  - path: src/lib/wiki/capability-search.ts
+    symbol: searchCapabilities
+    purpose: find existing functions in a codebase that already do a thing; rank reusable functions by how well their authored description matches a search phrase
+    status: exported
+    body_hash: 74bd80cfd1a90921
+    signature_hash: c047a45f50cc58b8
+  - path: src/lib/wiki/capability-search.ts
+    symbol: capabilitySearchHits
+    purpose: search the wiki for a function that already exists before writing a new one, drift-checked so dead pointers are dropped and changed ones flagged
+    status: exported
+    body_hash: b154096447d3993c
+    signature_hash: d769d66e64a8b178
+  - path: src/lib/wiki/capability-search.ts
+    symbol: capabilityTokens
+    purpose: build the searchable word set for a reusable function from its description plus its split-apart symbol name
+    status: exported
+    body_hash: 6f7593c583d45585
+    signature_hash: e01742abd967277d
+  - path: src/lib/wiki/capability-search.ts
+    symbol: symbolWords
+    purpose: split a camelCase, PascalCase or snake_case identifier into separate words
+    status: internal
+    body_hash: 0f234936f2214d85
+    signature_hash: b76cb1662982df07
+  - path: src/lib/wiki/routing-map.ts
+    symbol: symbolUnit
+    purpose: build a stable "file path plus symbol name" key for a function so the same symbol dedupes to one entry
+    status: exported
+    body_hash: 790bd8b29296d6ee
+    signature_hash: 446a693541ed0867
+  - path: src/lib/wiki/schema.ts
+    symbol: capabilityReference
+    purpose: view a reusable capability as the plain code symbol it points at, for drift checking
+    status: exported
+    body_hash: 9d55a861b5980aaa
+    signature_hash: 8028237cbd703996
+  - path: src/lib/mcp/operations.ts
+    symbol: capabilitySearchOp
+    purpose: resolve the current project and run a capability search from an MCP call
+    status: exported
+    body_hash: f0531064610b2e25
+    signature_hash: 7a4d34a04f6c9814
+  - path: src/lib/wiki/title-match.ts
+    symbol: tokenize
+    purpose: break a string of prose into a lowercased set of word tokens for text matching
+    status: exported
+    body_hash: 0be417d108384124
+    signature_hash: b78a804fdbce0478
+  - path: src/lib/wiki/title-match.ts
+    symbol: overlapCoefficient
+    purpose: score how much two sets of words overlap, for ranking text matches
+    status: exported
+    body_hash: a527eb19bc11eb30
+    signature_hash: 29e70679a48ff747
+id: 01KX7P5V6ZNAXH4YGWJHY0R1HE
+provenance: outline
+---
+
+An AI agent about to write a helper that already exists in the repo is the failure this loop exists to catch. The agent searches for the *concept* — `sum`, `total`, `prices` — but the existing function is named for its *implementation* — `computeCartValue`. grep is literal, so it returns nothing, and the agent writes a duplicate. The **Capability reuse loop** (ADR-0025, widened by ADR-0026) closes that gap by putting the *searcher's words* somewhere they can be matched: authored intent-prose over the reusable code surface, folded into the routing map, queried lexically through the Live endpoint.
+
+The loop has three moves — **author**, **fold**, **match** — plus a drift gate that decides what a match is allowed to return.
+
+<Mermaid chart={`flowchart LR
+  A["Authoring<br/>page frontmatter<br/>capabilities[]"] -->|"buildRoutingMap"| B["Routing map<br/>Capability layer<br/>index.json"]
+  B -->|"capability_search"| C["Calling agent<br/>intent query"]
+  C -->|"lexical match"| B
+  D["Drift capture<br/>+ classifyReference"] -.->|"suppress Broken<br/>flag Stale"| B`} />
+
+## 1 · Authoring captures intent-prose and reuse status
+
+A **Capability** is not extracted from code — it is *authored*. When an agent documents a page that cites reusable functions, it writes one `capabilities` entry per function into the page's frontmatter. Each entry is a symbol `Reference` plus two extra fields: a `purpose` written in *searcher's terms*, and a reuse `status`.
+
+<Citation path="src/lib/wiki/schema.ts" symbol="CapabilitySchema" /> defines the shape:
+
+<CodeEmbed path="src/lib/wiki/schema.ts" symbol="CapabilitySchema">{`export const CapabilitySchema = z.object({
+  path: z.string().min(1),
+  symbol: z.string().min(1),
+  /** Intent-prose: what this does, in the words a searcher would type. */
+  purpose: z.string().min(1),
+  status: z.enum(CAPABILITY_STATUS),
+  body_hash: z.string().optional(),
+  signature_hash: z.string().optional(),
+});`}</CodeEmbed>
+
+The `purpose` is the whole point. Mechanically-derived tokens — the function name, its signature, its params — are explicitly rejected, because they reproduce the very grep that already failed. The authoring prompt instructs the agent to *"describe what it does in the words someone searching for it would use."* The synonyms only exist because a human-level author put them there.
+
+### Granularity comes from authoring, not extraction
+
+This is the design's load-bearing choice. CodeWiki does **not** build a cross-language symbol or call-graph extractor (the moat ADR-0024 deferred). It reuses the agent that is already writing prose about the code, and asks it to name the reusable units at symbol granularity. The `capabilities[]` array on <Citation path="src/lib/wiki/schema.ts" symbol="FrontmatterSchema" /> is the only new surface — the drift pipeline, the `symbol` Reference union, and the routing-map builder are all reused as-is.
+
+<Note type="info" title="Gate on citations, not page type">
+ADR-0025 first scoped capability authoring to <CrossLink id="01KVX83HFS3J9AFBHYNANP0YET" page="Standalone output & file tracing config" /> style **Module** pages. Dogfooding produced a reuse index with *zero* capabilities — CodeWiki's own wiki has one Module page, and it documents a config object with no functions. ADR-0026 moved the gate: **any** page whose citations include reusable functions authors capabilities, whatever its type. The reusable `src/lib` surface lives on Flow and Overview pages, so that is where the capabilities now live.
+</Note>
+
+### The reuse boundary is portability, not export-status
+
+`status` is <Citation path="src/lib/wiki/schema.ts" symbol="CAPABILITY_STATUS" /> — `exported` or `internal` — but it is a *carried tag*, not the filter for what gets authored. The filter is **portability**: every export, **plus** any internal function general-purpose enough that the right response to a duplicate elsewhere is *"export this one and call it."*
+
+- A general-purpose private `parseDate` **is** a Capability, authored with `status: internal`. Its hit's corrective action is *"export it, don't rewrite it."*
+- A state-welded private helper is **not** a Capability — it is not reuse surface, and indexing thousands of glue functions would pay generation and drift cost on a population nobody queries.
+
+Export is the common *signal* of reusability; portability is the *test*. That keeps the indexed population near the export count (tens per module), not the method count.
+
+## 2 · Capabilities fold into the routing map's Capability layer
+
+There is no second index universe. <Citation path="src/lib/wiki/routing-map.ts" symbol="buildRoutingMap" /> lifts each page's authored `capabilities` straight onto its routing-map entry, alongside the existing reverse indexes and citation units:
+
+<CodeEmbed path="src/lib/wiki/routing-map.ts" symbol="buildRoutingMap">{`references: distinct(p.referencePaths),
+symbols: p.units?.symbols ?? [],
+files: p.units?.files ?? [],
+lines: p.units?.lines ?? [],
+capabilities: p.capabilities ?? [],`}</CodeEmbed>
+
+The Capability layer materializes into `.codewiki/index.json` as one more field per page — see <CrossLink id="01KWBCXMTRJDH6ABYC40FGKEHD" page="The routing map: index.json & wiki-index" /> for the map as a whole. This is the first time code enters the model at *symbol* granularity as authored data; everything prior was file-level and page-centric.
+
+### Drift hashes are stamped like any symbol Reference
+
+Because a Capability *is* a symbol Reference (via <Citation path="src/lib/wiki/schema.ts" symbol="capabilityReference" />), it rides the existing per-symbol drift pipeline rather than a parallel one. Capture stamps `body_hash` and `signature_hash` onto each capability exactly as it does for a citation:
+
+<CodeEmbed path="src/lib/drift/capture.ts">{`// Capabilities (ADR-0025) are symbol-anchored by construction, so they get
+// the same symbol-kind stamping — capability search classifies them off
+// these hashes exactly as the drift check classifies a symbol Reference.
+const caps = rawCaps.length > 0 ? page.frontmatter.capabilities : [];`}</CodeEmbed>
+
+See <CrossLink id="01KVX5X2Z2TT17DFQ05YT5M5Z7" page="Digest Computation" /> and <CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" /> for how those hashes are computed and later re-classified.
+
+## 3 · capability_search matches lexically over authored intent
+
+The calling agent queries through the Live endpoint's `capability_search` tool — a read-only operation registered in <Citation path="src/lib/mcp/operations.ts" symbol="capabilitySearchOp" /> and surfaced in the <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="The MCP live endpoint" />. Its tool description is written imperatively — *"Call this BEFORE writing any new function or helper"* — because the loop is pull-based: CodeWiki serves retrieval, it never enforces the call.
+
+Matching is **lexical over the authored intent-prose** (v1 — embeddings are a deferred recall upgrade, since the synonyms were already authored in). <Citation path="src/lib/wiki/capability-search.ts" symbol="searchCapabilities" /> is the pure ranker, reusing the same `tokenize` / `overlapCoefficient` primitives as the other text finds:
+
+<CodeEmbed path="src/lib/wiki/capability-search.ts" symbol="capabilityTokens">{`/** The token set a capability is matched on: intent-prose + camel-split name. */
+export function capabilityTokens(cap: Capability): Set<string> {
+  return tokenize(\`\${cap.purpose} \${symbolWords(cap.symbol)}\`);
+}`}</CodeEmbed>
+
+The token set is the `purpose` prose **plus** the symbol name, camel-split by <Citation path="src/lib/wiki/capability-search.ts" symbol="symbolWords" /> — so a caller who happens to guess the real name still hits, while the intent words carry the semantic match grep can't.
+
+### Dedup by `path#symbol`
+
+Because authoring is no longer Module-only, the same reusable function can be described by several pages. Search returns each symbol **at most once**. <Citation path="src/lib/wiki/capability-search.ts" symbol="searchCapabilities" /> sorts deterministically — highest score, then owning page slug, then symbol — then keeps the first instance of each <Citation path="src/lib/wiki/routing-map.ts" symbol="symbolUnit" /> key:
+
+<CodeEmbed path="src/lib/wiki/capability-search.ts" symbol="searchCapabilities">{`const seen = new Set<string>();
+const deduped: ScoredCapability[] = [];
+for (const item of scored) {
+  const key = symbolUnit(item.capability.path, item.capability.symbol);
+  if (seen.has(key)) continue;
+  seen.add(key);
+  deduped.push(item);
+}`}</CodeEmbed>
+
+Dedup lives at the search layer, not in authoring — authors keep describing what their page documents; the index reconciles overlaps and hands the caller one answer per capability.
+
+## 4 · Drift governs what a match returns
+
+A pointer to code that no longer exists is worse than no result. <Citation path="src/lib/wiki/capability-search.ts" symbol="capabilitySearchHits" /> classifies each candidate through the one drift rule (`checkReference` → `classifyReference` — no parallel drift logic) and gates the result on its status.
+
+<StepList>
+  <Step number={1} title="Over-fetch before suppression">
+    It scores <code>limit * 2</code> candidates up front, so dropping the broken ones doesn't starve the result list when enough live candidates exist.
+  </Step>
+  <Step number={2} title="Suppress Broken">
+    A symbol that was renamed or deleted is <code>broken</code> — <code>continue</code>, it never appears. A map that makes an agent miscall a vanished function is the one failure worse than duplication.
+  </Step>
+  <Step number={3} title="Flag Stale">
+    A symbol whose body changed since the prose was written is <code>stale</code> — returned, but with <code>stale: true</code>, so the caller verifies against the live Source window (<code>get_source</code>) before reuse.
+  </Step>
+</StepList>
+
+<CodeEmbed path="src/lib/wiki/capability-search.ts" symbol="capabilitySearchHits">{`if (drift.status === "broken") continue; // suppressed (ADR-0025)
+hits.push({
+  path: capability.path,
+  symbol: capability.symbol,
+  purpose: capability.purpose,
+  status: capability.status,
+  page: { slug: entry.slug, title: entry.title },
+  score,
+  stale: drift.status === "stale",
+});`}</CodeEmbed>
+
+The drift check uses **no git baseline** (`changed: null`): a capability search has no single `generated_at_sha` to diff against, and the captured hashes are the source of truth anyway — the classifier's hash-first rule. For how Fresh / Stale / Broken are derived, see <CrossLink id="01KVVYD46Z0A7WJ5WEDWNKY9S4" page="Drift Detection & the Reader Shell" />.
+
+## What the caller gets back
+
+The tool renders each surviving hit as `path # symbol: purpose`, with the corrective action inline:
+
+- **`exported`** → import and call it as-is.
+- **`internal`** → *"export it, don't rewrite"* — the exact outcome grep could never produce.
+- **`stale`** → *"verify with get_source"* before relying on it.
+- **empty result** → *"writing a new function is appropriate"* — only now is a new helper justified.
+
+<Note type="warning" title="Retrieval, not enforcement">
+The loop only fires if the agent calls the tool. CodeWiki cannot force the call and does not try — the one in-band lever is the imperative tool `description`. A badly-prompted agent that still duplicates is not a failure of this feature; making the agent actually check is the consuming harness's job. The feature serves *retrieval*; it never promised *enforcement*.
+</Note>

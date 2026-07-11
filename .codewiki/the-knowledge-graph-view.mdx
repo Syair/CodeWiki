@@ -1,0 +1,187 @@
+---
+title: The knowledge graph view
+type: overview
+generated_at_sha: eed4ed8
+generated_at: 2026-07-11T04:19:04.482Z
+generated_by:
+  agent_id: claude
+  version: 2.1.206 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/page-graph.ts
+    symbol: buildPageGraphData
+    body_hash: 71b8ff5a3d08e80e
+    signature_hash: 09e4dc069e8e4872
+  - kind: symbol
+    path: src/lib/wiki/page-graph.ts
+    symbol: PageGraphData
+    body_hash: a8f51003c8c3dc46
+    signature_hash: c0a2d1ca81d8b603
+  - kind: symbol
+    path: src/lib/wiki/page-graph.ts
+    symbol: scanCrossLinks
+    body_hash: 3cbcdd677ec9d654
+    signature_hash: 5fcff148f0b07f0e
+  - kind: symbol
+    path: src/lib/wiki/relevance.ts
+    symbol: overlapEdges
+    body_hash: b495f6afbce14f04
+    signature_hash: 152e25af52959404
+  - kind: symbol
+    path: src/lib/wiki/relevance.ts
+    symbol: linkedPairsFromEdges
+    body_hash: eb0ceca38f8ea74b
+    signature_hash: 4cfb717fb32ff24e
+  - kind: symbol
+    path: src/components/wiki/graph/graph-view.tsx
+    symbol: GraphView
+    body_hash: 55490ee173fd18e1
+    signature_hash: 58862bbe3419f22f
+  - kind: symbol
+    path: src/components/wiki/graph/graph-canvas.tsx
+    symbol: GraphCanvas
+    body_hash: d2d86ce80a50664e
+    signature_hash: e063fb30121acb1d
+  - kind: symbol
+    path: src/components/wiki/graph/hull.ts
+    symbol: convexHull
+    body_hash: 6aba089037f34c2b
+    signature_hash: ad9cf63f832c357e
+  - kind: symbol
+    path: src/components/wiki/graph/hull.ts
+    symbol: padHull
+    body_hash: 641aed9d12d78703
+    signature_hash: 8cef68db942aebca
+  - kind: symbol
+    path: src/components/wiki/graph/graph-theme.ts
+    symbol: TYPE_COLOR
+    body_hash: 5fba4c3f743afac6
+    signature_hash: 51dc6723329a2fe3
+  - kind: symbol
+    path: src/components/wiki/graph/graph-theme.ts
+    symbol: communityColor
+    body_hash: ee9287f3806bcbbc
+    signature_hash: cff30b60c33c467c
+  - kind: file
+    path: src/app/(app)/wiki/graph/page.tsx
+  - kind: file
+    path: docs/adr/0016-knowledge-graph-view-is-page-centric.md
+  - kind: file
+    path: docs/adr/0017-knowledge-graph-view-renders-with-sigma.md
+capabilities:
+  - path: src/lib/wiki/page-graph.ts
+    symbol: buildPageGraphData
+    purpose: build the page-to-page graph (nodes, cross-link edges, cited files, shared-citation edges) for a wiki directory
+    status: exported
+    body_hash: 71b8ff5a3d08e80e
+    signature_hash: 09e4dc069e8e4872
+  - path: src/lib/wiki/relevance.ts
+    symbol: overlapEdges
+    purpose: find pairs of wiki pages that cite the same code but are not cross-linked (related-but-unlinked kinship)
+    status: exported
+    body_hash: b495f6afbce14f04
+    signature_hash: 152e25af52959404
+  - path: src/lib/wiki/relevance.ts
+    symbol: linkedPairsFromEdges
+    purpose: collect the set of already-cross-linked page pairs from directed edges
+    status: exported
+    body_hash: eb0ceca38f8ea74b
+    signature_hash: 4cfb717fb32ff24e
+  - path: src/components/wiki/graph/hull.ts
+    symbol: convexHull
+    purpose: compute the convex hull polygon of a cloud of 2D points (Andrew's monotone chain)
+    status: exported
+    body_hash: 6aba089037f34c2b
+    signature_hash: ad9cf63f832c357e
+  - path: src/components/wiki/graph/hull.ts
+    symbol: padHull
+    purpose: expand a hull polygon outward from its centroid by a pixel margin so it wraps around the points
+    status: exported
+    body_hash: 641aed9d12d78703
+    signature_hash: 8cef68db942aebca
+id: 01KX7PFNH95EF42Y5ZBTCSN8FF
+provenance: outline
+---
+
+The **knowledge graph view** at `/wiki/graph` renders the wiki's *page graph* as a force-directed picture — nodes are pages colored by type, edges are the links between them — so a developer can see the codebase's shape (clusters, dominant flows, orphans) at a glance. It is deliberately **page-centric**: code files are never first-class nodes in the global layout, which is what distinguishes this reader-facing view from the transient code-graph partitioner that bootstraps wiki structure.
+
+## The parts
+
+Four moving parts sit behind the route, split cleanly across a **renderer boundary** (ADR-0017): the data builder, a renderer-agnostic shell that owns interaction state, the sigma-coupled draw layer, and a pure geometry helper for the community hulls.
+
+<Mermaid chart={`flowchart TD
+  route["/wiki/graph route\npage.tsx"] --> build["buildPageGraphData\n(page-graph.ts)"]
+  build --> data["PageGraphData\nnodes · edges · overlapEdges · files"]
+  data --> view["GraphView\ninteraction state + chrome"]
+  view -->|props| canvas["GraphCanvas\nsigma + graphology"]
+  canvas --> hull["hull.ts\nconvex-hull geometry"]
+  canvas --> theme["graph-theme.ts\ntype colors, hull palette"]`} />
+
+The route (**`src/app/(app)/wiki/graph/page.tsx`**) is a server component that calls <Citation path="src/lib/wiki/page-graph.ts" symbol="buildPageGraphData" /> and hands the result to <Citation path="src/components/wiki/graph/graph-view.tsx" symbol="GraphView" />. Everything below `GraphView` is client-side — sigma needs `window`, so <Citation path="src/components/wiki/graph/graph-canvas.tsx" symbol="GraphCanvas" /> is the only sigma-coupled piece and is loaded with `dynamic(..., { ssr: false })`.
+
+### The graph data
+
+<Citation path="src/lib/wiki/page-graph.ts" symbol="buildPageGraphData" /> assembles a **`PageGraphData`** — nodes, edges, cited files, and overlap edges — computed at view time from the pages on disk. **Nodes** come from the committed routing map (`index.json`); each carries an immutable page id, slug, title, `type`, and an `isOrphan` flag (no inbound cross-link, and not the Overview root).
+
+**Edges** are the authored `<CrossLink>`s: <Citation path="src/lib/wiki/page-graph.ts" symbol="scanCrossLinks" /> resolves every tag id-first with a title fallback, dropping self-links and duplicates. A second, separate layer — the **overlap edges** — comes from <Citation path="src/lib/wiki/relevance.ts" symbol="overlapEdges" />, described below.
+
+<Note type="info" title="Renderer boundary">
+Graph data, interaction state, and clustering all stay renderer-independent; only the draw layer sits behind the `GraphCanvas` contract. Swapping renderers later means rewriting that one file — the bet on WebGL/sigma stays reversible (ADR-0017). See <CrossLink id="01KVVYD46Z0A7WJ5WEDWNKY9S4" page="Drift Detection & the Reader Shell" /> for the surrounding reader app.
+</Note>
+
+## Force-directed layout
+
+`GraphCanvas` builds a `graphology` `Graph` once per dataset, then lays it out with **ForceAtlas2**. Nodes start at random seed positions (the layout needs non-coincident starts), and iteration count scales with graph size — `Math.min(600, 120 + order * 4)` — so small wikis settle fast and big ones still get enough passes.
+
+Node **size** encodes authored-link degree (`5 + min(deg, 12) * 1.2`), so hubs read as bigger. Crucially, this is computed *before* the overlap edges are added, so the shared-citation layer never inflates node sizes.
+
+**Color is the type channel.** Fills come from <Citation path="src/components/wiki/graph/graph-theme.ts" symbol="TYPE_COLOR" /> — emerald overview, indigo flow, amber module, pink glossary — while a node's *ring* is a separate channel for orphan (rose) or, when the drift overlay is on, stale/broken drift state. WebGL fills can't read CSS theme tokens, so these palettes are explicit (ADR-0017's accepted cost).
+
+<Note type="tip" title="Restyle without rebuild">
+Selection, type filters, drift, and the layer toggles all flow through sigma's `nodeReducer`/`edgeReducer` against live refs, then a `refresh({ skipIndexation: true })` — sigma is never recreated just to restyle. Only a new dataset triggers a full rebuild + relayout.
+</Note>
+
+## Shared-citation overlap edges
+
+The always-on edges are authored cross-links. Toggling on the **shared-citation** layer adds edges from <Citation path="src/lib/wiki/relevance.ts" symbol="overlapEdges" /> — page pairs that **cite the same code but are not cross-linked**. Each page contributes its top-k overlaps above a threshold, symmetrized and de-duplicated.
+
+The score is **Adamic-Adar-weighted, cosine-normalized source overlap** (ADR-0018): a rarely-cited shared unit counts far more than a hub file everything cites, then normalized for citation breadth. Already-linked pairs are excluded via <Citation path="src/lib/wiki/relevance.ts" symbol="linkedPairsFromEdges" />, so the layer surfaces only *related-but-unlinked* kinship — a consolidation or coverage hint that complements the authored edges rather than doubling them.
+
+For the full scoring model, see <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="Page Relatedness: Citation-Derived Links" />.
+
+## Louvain community hulls
+
+The **clusters** toggle shades related pages with translucent background regions. Communities are detected once at build time with `graphology-communities-louvain`, run over the **denser** graph — cross-links *plus* overlap edges — because the overlap edges are what make the clustering meaningful, even when their visual layer is off. The community is stamped as a node attribute the hull overlay reads (louvain is guarded — it throws on an edgeless graph).
+
+The hulls themselves are drawn on a plain 2D canvas **behind** the sigma canvas, re-synced to the camera on every `afterRender`:
+
+<StepList>
+<Step number={1} title="Group by community">Each visible, non-code node's viewport position is bucketed by its `community` attribute (type-filtered nodes are excluded so the hull respects the filter).</Step>
+<Step number={2} title="Compute the hull">For 3+ points, <Citation path="src/components/wiki/graph/hull.ts" symbol="convexHull" /> (Andrew's monotone chain) gives the enclosing polygon; <Citation path="src/components/wiki/graph/hull.ts" symbol="padHull" /> pushes each vertex ~26px outward from the centroid so the region sits *around* the nodes, not clipping them.</Step>
+<Step number={3} title="Fallback for tiny groups">A 1–2 node community has no polygon, so it draws a padded circle from the centroid instead.</Step>
+<Step number={4} title="Fill largest-first">Communities are drawn biggest-first so a small cluster nested inside a large one stays visible, each filled from the categorical <Citation path="src/components/wiki/graph/graph-theme.ts" symbol="communityColor" /> palette at low opacity.</Step>
+</StepList>
+
+The hull color is its **own** categorical channel — node fill stays the type channel, so a hull is a faint backdrop, never a recoloring of the nodes it wraps.
+
+## Page-centric by design — code is never a node
+
+The decisive design choice (ADR-0016) is that **nodes are pages; code is a reference target, not a node.** The graph models the *wiki's* shape, not the repo's file tree, so every node is a navigable destination — clicking opens a page.
+
+A bipartite "pages + every cited file" graph was considered and rejected on two grounds. First, *scale destroys the job*: a real repo has thousands of files, hundreds of them mostly degree-1 leaves, which would bury the few-dozen-node page shape the view exists to show. Second, node density doesn't fix the problem it was proposed to fix — duplicate-prevention is a relationship-comprehension problem that lives in flow prose, not in any edge.
+
+Code surfaces only in two scoped, on-demand ways:
+
+- **The code neighborhood** — searching and focusing a single file reveals it as one *transient* node linked to the pages that cite it, isolating that neighborhood. It vanishes when you exit; it is never part of the global layout.
+- **The reverse index** (`byFile`) — cited files powering that focus, built into `PageGraphData.files`.
+
+<Note type="warning" title="Not the code-graph partitioner">
+This page-centric reader view is a different thing from the **transient code-graph** that Louvain-clusters *import edges over source files* to bootstrap wiki structure. That graph's nodes are code files and it is thrown away after outlining; this view's nodes are pages and it never treats a file as first-class. See <CrossLink id="01KVVYDKKCYH7BVQH2V7XA6S04" page="Code-graph area bootstrap" /> and <CrossLink id="01KWBCRZ4SDTJPMEAMWSX51ECK" page="Area clustering" />.
+</Note>
+
+## In this section
+
+- <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="Page Relatedness: Citation-Derived Links" /> — the Adamic-Adar source-overlap model behind the shared-citation layer
+- <CrossLink id="01KWBD0M78DAZ7PTKXF46MTHV4" page="Link graph vs. navigation forest" /> — how cross-link edges differ from the parent/child forest
+- <CrossLink id="01KVVYDKKCYH7BVQH2V7XA6S04" page="Code-graph area bootstrap" /> — the transient, file-node code graph used only at generation time
+- <CrossLink id="01KVVYD46Z0A7WJ5WEDWNKY9S4" page="Drift Detection & the Reader Shell" /> — the reader app the drift overlay reuses

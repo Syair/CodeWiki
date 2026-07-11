@@ -1,0 +1,300 @@
+---
+title: The shared agent JSON loop
+type: flow
+generated_at_sha: eed4ed8
+generated_at: 2026-07-11T04:15:32.849Z
+generated_by:
+  agent_id: claude
+  version: 2.1.206 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/agent-json.ts
+    symbol: generateValidatedJson
+    body_hash: 06bc278b82cf135b
+    signature_hash: 368f940c5715a71c
+  - kind: symbol
+    path: src/lib/wiki/agent-json.ts
+    symbol: GenerateValidatedJsonInput
+    body_hash: 154f2ee997c2e463
+    signature_hash: 1f562aba4093fd82
+  - kind: symbol
+    path: src/lib/wiki/agent-json.ts
+    symbol: Transform
+    body_hash: f9c3f0e1f8508b3c
+    signature_hash: bac21cb6c3dc8161
+  - kind: symbol
+    path: src/lib/wiki/agent-json.ts
+    symbol: AgentJsonOutcome
+    body_hash: 94f02aa6636785a1
+    signature_hash: b4fe0f44f6f2db75
+  - kind: symbol
+    path: src/lib/wiki/extract.ts
+    symbol: extractFencedBlock
+    body_hash: e06e5c6d14506840
+    signature_hash: aec1c49e7786c082
+  - kind: symbol
+    path: src/lib/wiki/extract.ts
+    symbol: extractJson
+    body_hash: fbf9098194e61b4d
+    signature_hash: ecec4a7416b0e6a6
+  - kind: symbol
+    path: src/lib/wiki/extract.ts
+    symbol: extractMdx
+    body_hash: dfe1d5a9a8159d0b
+    signature_hash: cf0d0ea7586befec
+  - kind: symbol
+    path: src/lib/wiki/outline-schema.ts
+    symbol: extractOutlineJson
+    body_hash: 312d42b88d90bc5d
+    signature_hash: c61ff97e002170ee
+  - kind: symbol
+    path: src/lib/wiki/code-graph/area-outline.ts
+    symbol: nameAreas
+    body_hash: 7818b6ac7ecf6fed
+    signature_hash: fbc5973379c26a19
+  - kind: symbol
+    path: src/lib/wiki/code-graph/area-naming.ts
+    symbol: validateAreaNames
+    body_hash: 44122a3d1b4baa7e
+    signature_hash: 2c3c03740eb9b8ec
+  - kind: symbol
+    path: src/lib/wiki/code-graph/area-detail.ts
+    symbol: proposeAreaDetail
+    body_hash: 30283999cf81993d
+    signature_hash: 4e8f9057ac79b6eb
+  - kind: symbol
+    path: src/lib/wiki/title-rule.ts
+    symbol: flagRunbookTitle
+    body_hash: 6f04d53206e1d2a0
+    signature_hash: ed2f3bf1aee3a24a
+  - kind: lines
+    path: src/lib/wiki/outline-run.ts
+    lines:
+      - 160
+      - 220
+    body_hash: ea988162c0d6c415
+capabilities:
+  - path: src/lib/wiki/agent-json.ts
+    symbol: generateValidatedJson
+    purpose: ask an AI agent for JSON, parse it, validate against a schema, and retry once with the errors fed back on failure
+    status: exported
+    body_hash: 06bc278b82cf135b
+    signature_hash: 368f940c5715a71c
+  - path: src/lib/wiki/extract.ts
+    symbol: extractJson
+    purpose: pull a JSON object out of an agent's stdout, handling fenced code blocks and stray commentary
+    status: exported
+    body_hash: fbf9098194e61b4d
+    signature_hash: ecec4a7416b0e6a6
+  - path: src/lib/wiki/extract.ts
+    symbol: extractFencedBlock
+    purpose: extract the payload from an agent's fenced code block, picking the right one when there are several or none
+    status: exported
+    body_hash: e06e5c6d14506840
+    signature_hash: aec1c49e7786c082
+  - path: src/lib/wiki/extract.ts
+    symbol: extractMdx
+    purpose: pull the MDX/markdown body out of an agent's response
+    status: exported
+    body_hash: dfe1d5a9a8159d0b
+    signature_hash: cf0d0ea7586befec
+  - path: src/lib/wiki/outline-schema.ts
+    symbol: extractOutlineJson
+    purpose: extract the outline JSON (a pages array) from an agent's stdout
+    status: exported
+    body_hash: 312d42b88d90bc5d
+    signature_hash: c61ff97e002170ee
+  - path: src/lib/wiki/code-graph/area-outline.ts
+    symbol: nameAreas
+    purpose: run the naming agent to title code-graph areas and turn them into proposed overview pages, with retry
+    status: exported
+    body_hash: 7818b6ac7ecf6fed
+    signature_hash: fbc5973379c26a19
+  - path: src/lib/wiki/code-graph/area-detail.ts
+    symbol: proposeAreaDetail
+    purpose: run the outline agent over one area's files to propose its detail pages, with retry
+    status: exported
+    body_hash: 30283999cf81993d
+    signature_hash: 4e8f9057ac79b6eb
+  - path: src/lib/wiki/title-rule.ts
+    symbol: flagRunbookTitle
+    purpose: check whether a proposed page title breaks the topic-noun-phrase title rule
+    status: exported
+    body_hash: 6f04d53206e1d2a0
+    signature_hash: ed2f3bf1aee3a24a
+id: 01KX7PBETBKQ0ZNWTTBDRGR2XP
+provenance: outline
+parent: 01KVVYDKKCYH7BVQH2V7XA6S04
+---
+
+Several generation passes need the same thing from an AI agent: a block of
+**structured JSON**, extracted from noisy stdout, parsed, checked against a Zod
+schema, run through a domain validation, and — when any of that fails —
+**retried once with the errors folded back into the next prompt**. Written per
+call site, that's four subtly-different copies of a fragile loop. **`generateValidatedJson`**
+in `src/lib/wiki/agent-json.ts` is that loop written once, with the per-pass
+specifics injected. This page is how it works and who leans on it.
+
+<Citation path="src/lib/wiki/agent-json.ts" symbol="generateValidatedJson" />
+
+## What a caller injects
+
+The loop owns the *control flow*; each caller supplies the *specifics* through
+`GenerateValidatedJsonInput`. The important knobs:
+
+- **`buildPrompt(validationErrors)`** — builds the prompt. On the first attempt
+  the error list is empty; on a retry it holds the prior failure's messages so
+  the prompt can ask the agent to fix them.
+- **`extract(stdout)`** — pulls the JSON text out of the agent's full stdout
+  (returning `null` triggers a retry). In practice this is `extractJson` or
+  `extractOutlineJson` — see [Extraction](#extraction-the-shared-fence-strategy).
+- **`schema`** — the Zod schema the parsed JSON must satisfy.
+- **`transform(data)`** — the domain step over schema-valid data. It returns
+  either `{ value }` (done) or `{ errors }` (a list of problems to retry on).
+  This is where a pass runs rules the schema can't express — like the title rule.
+- **`maxAttempts`** (default **2**), plus `cwd`, `signal`, `onChunk`, and
+  `onAttempt` for progress and cancellation.
+
+<Citation path="src/lib/wiki/agent-json.ts" symbol="Transform" />
+
+The whole loop's only I/O is `agent.invoke`, built on the injected **`Agent`**
+port. That's what lets every branch below be unit-tested through a fake agent
+with no CLI on `PATH` — see <CrossLink id="01KWBCNWMJPKASSA577W9K8NTE" page="The agent port" />.
+
+## The loop, attempt by attempt
+
+<Mermaid chart={`flowchart TD
+  A["attempt = 1"] --> B["onAttempt(attempt, errors)"]
+  B --> C["prompt = buildPrompt(errors)"]
+  C --> D["agent.invoke(prompt)"]
+  D --> E{"signal aborted?"}
+  E -->|yes| X["ok:false — Cancelled"]
+  E -->|no| F{"exit code === 0?"}
+  F -->|no| Y["ok:false — agent exited (no retry)"]
+  F -->|yes| G["extract(stdout)"]
+  G -->|null| R["errors = could-not-extract"]
+  G -->|json| H["JSON.parse"]
+  H -->|throws| R2["errors = parse failure"]
+  H -->|value| I["schema.safeParse"]
+  I -->|fail| R3["errors = field paths"]
+  I -->|data| J["transform(data)"]
+  J -->|errors| R4["errors = domain errors"]
+  J -->|value| Z["ok:true — value"]
+  R --> N{"attempt < max?"}
+  R2 --> N
+  R3 --> N
+  R4 --> N
+  N -->|yes| A2["attempt++"] --> B
+  N -->|no| W["ok:false — failed after N attempts"]`} />
+
+<StepList>
+<Step number={1} title="Announce and prompt">
+`onAttempt(attempt, errors)` fires (used by progress UIs), then
+`buildPrompt(errors)` produces the prompt — carrying the previous attempt's
+errors on any retry.
+</Step>
+<Step number={2} title="Invoke the agent">
+`agent.invoke` runs the agent in `cwd`, streaming stdout to `onChunk`. If the
+`signal` aborted, the loop short-circuits to `{ ok: false, error: "Cancelled" }`.
+</Step>
+<Step number={3} title="Non-zero exit fails hard">
+A crashed agent (non-zero exit) returns immediately with no retry — retrying a
+crash won't fix it. The `label` shapes the message (`"Naming agent exited with
+code 1: …"`).
+</Step>
+<Step number={4} title="Extract → parse → schema → transform">
+Each stage's failure records `errors` and `continue`s to the next attempt:
+extraction returns `null`; `JSON.parse` throws; `schema.safeParse` fails
+(errors become `path: message` per Zod issue); or `transform` returns `{ errors }`.
+</Step>
+<Step number={5} title="Succeed or exhaust">
+A clean pass returns `{ ok: true, value }`. Exhausting `maxAttempts` returns
+`{ ok: false, error }` with the last attempt's errors joined in.
+</Step>
+</StepList>
+
+<Note type="info" title="Why the retry helps">
+The retry isn't a blind re-roll. Because `buildPrompt` receives the exact
+failure messages — a Zod field path, a parse error, or a title-rule violation —
+the second prompt tells the agent *what to fix*. One corrective round catches the
+overwhelming majority of "the agent almost got it right" cases without an
+unbounded loop.
+</Note>
+
+## Extraction: the shared fence strategy
+
+Extraction is its own reused piece, in `src/lib/wiki/extract.ts`. Agents wrap
+output in fenced code blocks — sometimes labelled, sometimes bare — and add
+commentary even when told not to. **`extractFencedBlock`** encodes one strategy
+for all of it: prefer a fence with a known label, else the lone fence, else the
+largest fence whose body *looks like* the payload, else the raw output if it
+already looks right, else `null`.
+
+<Citation path="src/lib/wiki/extract.ts" symbol="extractFencedBlock" />
+
+Two thin wrappers specialise it: **`extractJson`** (labels `json`, disambiguates
+multiple fences by a `requiredKey`) and **`extractMdx`** (labels `mdx`/`markdown`/`md`,
+recognises a `---` frontmatter opener). **`extractOutlineJson`** is just
+`extractJson` pinned to the `"pages"` key.
+
+## Who depends on it
+
+Today two passes funnel their JSON through the shared loop, each injecting only
+its own prompt, schema, and transform.
+
+<Tabs>
+<Tab id="naming" label="Area naming (Round 1)">
+
+**`nameAreas`** drives the naming agent over a fixed set of code-graph Areas,
+turning them into proposed overview pages. It injects `AreaNamesSchema`,
+`extractJson` keyed on `"areas"`, and a transform that runs **`validateAreaNames`**
+(the title rule) and maps names back onto Areas — returning `{ errors }` if a
+title breaks the rule or an Area went unnamed.
+
+<Citation path="src/lib/wiki/code-graph/area-outline.ts" symbol="nameAreas" />
+
+See <CrossLink id="01KVVYDKKCYH7BVQH2V7XA6S04" page="Code-graph area bootstrap" /> for how this fits the Round-1
+bootstrap.
+</Tab>
+<Tab id="detail" label="Area detail (Round 2)">
+
+**`proposeAreaDetail`** runs the outline agent over one Area's files to propose
+its detail pages. It injects `OutlineSchema`, `extractOutlineJson`, and a
+transform that flags any title breaking the rule via **`flagRunbookTitle`**.
+
+<Citation path="src/lib/wiki/code-graph/area-detail.ts" symbol="proposeAreaDetail" />
+
+This is the expansion/deepening caller — see
+<CrossLink id="01KWBCJY7Q9FNVKXNCRTCA900X" page="Round-2 area deepening" />.
+</Tab>
+</Tabs>
+
+### The outline pass runs its own copy
+
+The flat-outline pass in `src/lib/wiki/outline-run.ts` runs a **fourth,
+hand-rolled copy** of exactly this loop — same extract/parse/`safeParse`/retry
+shape — because it additionally patches live polling state on each attempt. It's
+deliberately left outside this helper's scope: it's the pre-bootstrap path that
+ADR-0022 is phasing out, and it could adopt `generateValidatedJson` via
+`onAttempt`/`onChunk` when it's folded in.
+
+<Citation path="src/lib/wiki/outline-run.ts" symbol="extractOutlineJson" />
+
+<Note type="warning" title="Consolidation proposals do not use this loop">
+Despite sitting next door in the same subsystem, **consolidation proposals are
+purely heuristic** — `proposeConsolidation` computes merges and re-parents from
+the link graph with no agent call, so it has no JSON to extract or validate. If
+you're tracing the extract/validate/retry pattern, don't expect to find it there.
+See <CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" />.
+</Note>
+
+## Why centralising it matters
+
+Every call site that wants structured output from an agent would otherwise
+re-derive: how to find the JSON in noisy stdout, how to turn Zod issues into
+readable errors, when a failure is worth retrying versus fatal, and how to thread
+the errors into the next prompt. `generateValidatedJson` makes those decisions
+**once** and lets each pass stay thin — a prompt, a schema, and a transform. The
+MDX generation path applies the same philosophy on the prose side; see
+<CrossLink id="01KX0BE4NAEFDH5WPZG9Z8DAG2" page="Generated-page validation gate" /> and
+<CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" />.

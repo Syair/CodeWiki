@@ -1,11 +1,11 @@
 ---
 title: "The routing map: index.json & wiki-index"
 type: overview
-generated_at_sha: 7b4f6fd
-generated_at: 2026-06-30T04:33:32.188Z
+generated_at_sha: eed4ed8
+generated_at: 2026-07-11T03:34:31.919Z
 generated_by:
-  agent_id: claude
-  version: 2.1.196 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/lib/wiki/routing-map.ts
@@ -15,17 +15,32 @@ references:
   - kind: symbol
     path: src/lib/wiki/routing-map.ts
     symbol: buildRoutingMap
-    body_hash: 43c4f7ed60f62d13
+    body_hash: 97f1639a1ce691f7
     signature_hash: 7d6e8eca2a564316
   - kind: symbol
     path: src/lib/wiki/routing-map.ts
+    symbol: citingPagesFor
+    body_hash: 2198258d18c0bc21
+    signature_hash: 27509a9b1ea5fdb4
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: citationUnits
+    body_hash: 66f44008f1169031
+    signature_hash: 5c969c5ab7d567f5
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: pageInputsFromDisk
+    body_hash: f8f816cba0776aaf
+    signature_hash: 873aa81efa1284de
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
     symbol: writeRoutingMap
-    body_hash: 4c2466e8c69288b1
+    body_hash: 6bcbad06a17dcc67
     signature_hash: 15896cb96252c925
   - kind: symbol
     path: src/lib/wiki/routing-map.ts
     symbol: loadRoutingMap
-    body_hash: f8e46053b20f99fb
+    body_hash: 833089ad61e2b227
     signature_hash: 038ca66362a3e538
   - kind: symbol
     path: src/lib/wiki/routing-map.ts
@@ -33,61 +48,89 @@ references:
     body_hash: 8b271b24e2630636
     signature_hash: 01857407b971b459
   - kind: symbol
-    path: src/lib/wiki/routing-map.ts
-    symbol: pageInputsFromDisk
-    body_hash: 27ac3a324816c8ea
-    signature_hash: 873aa81efa1284de
+    path: src/lib/mcp/operations.ts
+    symbol: getRoutingMapOp
+    body_hash: 4ec34d2b06190bc0
+    signature_hash: 989c8461b37b04fc
   - kind: symbol
     path: src/lib/wiki/routing-map.ts
-    symbol: citationUnits
-    body_hash: 66f44008f1169031
-    signature_hash: 5c969c5ab7d567f5
-  - kind: lines
-    path: src/lib/wiki/routing-map.ts
-    lines:
-      - 24
-      - 28
-    body_hash: 6ea0c82c0be23559
-  - kind: symbol
-    path: src/lib/wiki/wiki-index.ts
-    symbol: ensureRoutingMap
-    body_hash: eedf510a3df4bedc
-    signature_hash: cef99fb662c72f3c
-  - kind: symbol
-    path: src/lib/wiki/wiki-index.ts
-    symbol: loadWikiPagesCached
-    body_hash: 23c6b13e09b2e6ad
-    signature_hash: 2d9be39da3565396
+    symbol: slimRoutingMap
+    body_hash: 68c63887b105ff2c
+    signature_hash: 50e4e6b96113e77c
   - kind: symbol
     path: src/lib/wiki/wiki-pages.ts
     symbol: loadWikiPages
     body_hash: b8a483feb96f18ff
     signature_hash: 09123909ed9305da
-  - kind: symbol
-    path: src/lib/mcp/operations.ts
-    symbol: getRoutingMapOp
-    body_hash: 75cdba3c71b9ccc3
-    signature_hash: 4ad04aea3b6390da
-  - kind: lines
-    path: src/lib/mcp/server.ts
-    lines:
-      - 116
-      - 126
-    body_hash: e1339f0f8ad84698
-  - kind: lines
-    path: .codewiki/index.json
-    lines:
-      - 1
-      - 12
-    body_hash: 6b6d4e558b47d612
-  - kind: file
-    path: docs/adr/0013-hierarchical-identity-forest-and-routing-map.md
-  - kind: file
-    path: docs/adr/0014-demand-driven-expansion.md
-  - kind: file
-    path: docs/adr/0019-symbol-level-source-overlap.md
 id: 01KWBCXMTRJDH6ABYC40FGKEHD
 provenance: outline
+capabilities:
+  - path: src/lib/wiki/routing-map.ts
+    symbol: loadOrBuildRoutingMap
+    purpose: get the current routing map — load the committed index.json or rebuild it from the pages if missing or outdated
+    status: exported
+    body_hash: 8b271b24e2630636
+    signature_hash: 01857407b971b459
+  - path: src/lib/wiki/routing-map.ts
+    symbol: writeRoutingMap
+    purpose: rebuild the routing map from the pages on disk and write index.json atomically
+    status: exported
+    body_hash: 6bcbad06a17dcc67
+    signature_hash: 15896cb96252c925
+  - path: src/lib/wiki/routing-map.ts
+    symbol: loadRoutingMap
+    purpose: read the committed routing map, returning null when absent or version-mismatched
+    status: exported
+    body_hash: 833089ad61e2b227
+    signature_hash: 038ca66362a3e538
+  - path: src/lib/wiki/routing-map.ts
+    symbol: buildRoutingMap
+    purpose: assemble a routing map (entries plus byFile/bySymbol reverse indexes) from parsed page inputs, deterministically ordered
+    status: exported
+    body_hash: 97f1639a1ce691f7
+    signature_hash: 7d6e8eca2a564316
+  - path: src/lib/wiki/routing-map.ts
+    symbol: pageInputsFromDisk
+    purpose: read every wiki page off disk into the routing-map builder's input shape
+    status: exported
+    body_hash: f8f816cba0776aaf
+    signature_hash: 873aa81efa1284de
+  - path: src/lib/wiki/routing-map.ts
+    symbol: citationUnits
+    purpose: derive a page's citation units (path#symbol, whole-file, line-range keys) from its frontmatter references
+    status: exported
+    body_hash: 66f44008f1169031
+    signature_hash: 5c969c5ab7d567f5
+  - path: src/lib/wiki/routing-map.ts
+    symbol: slimRoutingMap
+    purpose: project the full routing map down to the agent-facing navigation payload, dropping reverse indexes, citation units, and drift hashes
+    status: exported
+    body_hash: 68c63887b105ff2c
+    signature_hash: 50e4e6b96113e77c
+  - path: src/lib/wiki/routing-map.ts
+    symbol: citingPagesFor
+    purpose: find which wiki pages cite a given code file, loading or building the routing map in one call
+    status: exported
+    body_hash: 2198258d18c0bc21
+    signature_hash: 27509a9b1ea5fdb4
+  - path: src/lib/wiki/wiki-pages.ts
+    symbol: loadWikiPages
+    purpose: read and parse every wiki page from the wiki directory in one sweep
+    status: exported
+    body_hash: b8a483feb96f18ff
+    signature_hash: 09123909ed9305da
+  - path: src/lib/wiki/wiki-index.ts
+    symbol: ensureRoutingMap
+    purpose: request-scoped cached routing map for React Server Component renders
+    status: exported
+    body_hash: eedf510a3df4bedc
+    signature_hash: cef99fb662c72f3c
+  - path: src/lib/wiki/wiki-index.ts
+    symbol: loadWikiPagesCached
+    purpose: request-scoped cached page read for React Server Component renders
+    status: exported
+    body_hash: 23c6b13e09b2e6ad
+    signature_hash: 2d9be39da3565396
 ---
 
 The **routing map** is a committed, derived index of the entire wiki — written to `.codewiki/index.json` — that lets any consumer answer "which pages cover this code?" without reading every page. It is the artifact that turns a folder of MDX pages into something navigable: a reverse index from code to pages, plus the parent forest that gives the wiki its shape.
@@ -102,19 +145,21 @@ Three files carry the concern, and the split between them is the whole point of 
 
 The on-disk shape is `RoutingMap` (<Citation path="src/lib/wiki/routing-map.ts" symbol="RoutingMap" />). It has four top-level keys:
 
-- **`version`** — currently `2` (ADR-0019). A version mismatch invalidates the file rather than migrating it.
-- **`pages`** — one `RoutingMapEntry` per page, in **slug order** so the git diff stays stable. Each entry carries the page's `id`, `slug`, `path`, `title`, `type`, forest `parent`, `provenance`, its de-duplicated `references`, and its citation units split into `symbols` / `files` / `lines`.
+- **`version`** — currently `3`. v2 added the per-page citation units and `bySymbol` (ADR-0019); v3 added the per-page **Capability** layer (ADR-0025). A version mismatch invalidates the file rather than migrating it.
+- **`pages`** — one `RoutingMapEntry` per page, in **slug order** so the git diff stays stable. Each entry carries the page's `id`, `slug`, `path`, `title`, `type`, forest `parent`, `provenance`, its de-duplicated `references`, its citation units split into `symbols` / `files` / `lines`, and its `capabilities` — the authored reuse surface that capability search reads (ADR-0025).
 - **`byFile`** — the reverse index: `code file path → [page ids that cite it]`.
 - **`bySymbol`** — the finer reverse index: `path#symbol → [page ids that cite that symbol]` (ADR-0019).
 
 <CodeEmbed path=".codewiki/index.json">{`{
-  "version": 2,
-  "pages": [ /* one RoutingMapEntry per page, slug-sorted */ ],
+  "version": 3,
+  "pages": [ /* one RoutingMapEntry per page, slug-sorted,
+                each with references, symbols/files/lines units,
+                and its capabilities */ ],
   "byFile":   { "src/lib/wiki/routing-map.ts": ["01KWB…", "01KVX…"] },
   "bySymbol": { "src/lib/wiki/routing-map.ts#writeRoutingMap": ["01KWB…"] }
 }`}</CodeEmbed>
 
-The two reverse indexes are built by a single sweep over the already-sorted entries in <Citation path="src/lib/wiki/routing-map.ts" symbol="buildRoutingMap" />, so the citing-id lists also come out in slug order — keeping the serialized diff deterministic.
+The two reverse indexes are built by a single sweep over the already-sorted entries in <Citation path="src/lib/wiki/routing-map.ts" symbol="buildRoutingMap" />, so the citing-id lists also come out in slug order — keeping the serialized diff deterministic. `byFile` is what the Source-window adapters consume through <Citation path="src/lib/wiki/routing-map.ts" symbol="citingPagesFor" />: given a code path, it answers "which pages cite this file" from the materialized index instead of re-scanning every page.
 
 <Note type="info" title="Why symbol-level, not just file-level">
 `byFile` answers "any page touching this file," but two pages can cite the *same file* and still be about different things. `bySymbol` (and the per-entry `symbols`/`lines` units derived by <Citation path="src/lib/wiki/routing-map.ts" symbol="citationUnits" />) lets a consumer detect *symbol-level* overlap — a whole-`file` unit subsumes that path's symbol and line units. See ADR-0019.
@@ -122,13 +167,16 @@ The two reverse indexes are built by a single sweep over the already-sorted entr
 
 ## Derived cache, not source of truth
 
-The **pages on disk are the source of truth**; `index.json` is a *cache* that is fully rebuildable from page frontmatter at any time. <Citation path="src/lib/wiki/pageInputsFromDisk" symbol="pageInputsFromDisk" /> walks every page, parses its frontmatter, and <Citation path="src/lib/wiki/routing-map.ts" symbol="writeRoutingMap" /> rebuilds the whole map and writes it atomically (temp file + `rename`).
+The **pages on disk are the source of truth**; `index.json` is a *cache* that is fully rebuildable from page frontmatter at any time. <Citation path="src/lib/wiki/routing-map.ts" symbol="pageInputsFromDisk" /> walks every page, parses its frontmatter, and <Citation path="src/lib/wiki/routing-map.ts" symbol="writeRoutingMap" /> rebuilds the whole map and writes it atomically (temp file + `rename`).
 
 This is why the version bump strategy is so blunt. <Citation path="src/lib/wiki/routing-map.ts" symbol="loadRoutingMap" /> simply returns `null` when the on-disk `version` doesn't match `ROUTING_MAP_VERSION` — no migration code, because the canonical data still lives in the pages and the map is one rebuild away.
 
-<CodeEmbed path="src/lib/wiki/routing-map.ts" symbol="ROUTING_MAP_VERSION">{`export const ROUTING_MAP_VERSION = 2 as const;
-// Bumping the version invalidates any v1 index.json so it is
-// rebuilt on next load — the map is a derived cache, no migration.`}</CodeEmbed>
+<CodeEmbed path="src/lib/wiki/routing-map.ts" symbol="ROUTING_MAP_VERSION">{`// v2 (ADR-0019): added per-page citation units (symbols/files/lines) + the
+// \`bySymbol\` reverse index. v3 (ADR-0025): added the per-page Capability
+// layer (\`capabilities\`) that capability search reads. Bumping the version
+// invalidates any older \`index.json\` so it is rebuilt on next load — the map
+// is a derived cache, no migration.
+export const ROUTING_MAP_VERSION = 3 as const;`}</CodeEmbed>
 
 The load-or-build seam, <Citation path="src/lib/wiki/routing-map.ts" symbol="loadOrBuildRoutingMap" />, encodes the trust rule: a present, current-version map is trusted as-is; only a missing or stale one is rebuilt and persisted. **Writers** call `writeRoutingMap` directly — they rebuild *because* structure changed, not because the map might be absent.
 
@@ -141,12 +189,16 @@ The load-or-build seam, <Citation path="src/lib/wiki/routing-map.ts" symbol="loa
 
 ## The offline contract, and its live counterpart
 
-Because `index.json` is committed and self-contained, it is the **offline contract** an external agent reads to navigate the wiki and to detect coverage gaps (ADR-0013/0014) — no running server required, just a file in the repo.
+Because `index.json` is committed and self-contained, it is the **offline contract** an external agent reads to navigate the wiki and to detect coverage gaps (ADR-0013/0014) — no running server required, just a file in the repo. The committed file keeps **every** field: reverse indexes, citation units, and the capability drift hashes all included.
 
-The **live counterpart** is the MCP endpoint. <Citation path="src/lib/mcp/operations.ts" symbol="getRoutingMapOp" /> serves the very same `RoutingMap` over the `codewiki://routing-map` resource and the `get_routing_map` tool registered in `server.ts`. Same shape, two delivery channels: the file for agents reading the repo cold, the endpoint for agents talking to a running CodeWiki.
+The **live counterpart** is the MCP endpoint — and it deliberately does *not* serve the full map. <Citation path="src/lib/mcp/operations.ts" symbol="getRoutingMapOp" /> answers the `codewiki://routing-map` resource and the `get_routing_map` tool registered in `server.ts` with a `SlimRoutingMap`, produced by <Citation path="src/lib/wiki/routing-map.ts" symbol="slimRoutingMap" />. The projection drops three things that are token-heavy but agent-irrelevant (~77% smaller on a typical wiki):
 
-<Note type="tip" title="Two channels, one shape">
-The offline file and the MCP endpoint both hand back a `RoutingMap`. An agent that learned the shape from `index.json` already knows how to read `get_routing_map`, and vice-versa.
+- the **reverse indexes** (`byFile`/`bySymbol`) — a server-side lookup an agent reaches through `get_source`'s `citedBy`, never by scanning the index;
+- the per-page **citation units** (`symbols`/`files`/`lines`) — derived overlap scaffolding for server-side relatedness; the file-level `references` list is kept;
+- the capability **drift hashes** (`body_hash`/`signature_hash`) — drift is classified server-side and capability search already returns a `stale` flag.
+
+<Note type="tip" title="Two channels, two projections">
+The committed file is the *complete* offline contract — everything a cold agent or the drift checker needs, hashes and all. The MCP endpoint hands back the *navigation* projection: identity, forest position, cited files, and capabilities. An agent that needs code→pages lookups over the wire uses `get_source`, not the index.
 </Note>
 
 ## Request-scoped materialization (COD-47)

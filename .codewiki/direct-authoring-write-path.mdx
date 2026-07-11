@@ -1,0 +1,225 @@
+---
+title: Direct authoring write path
+type: flow
+generated_at_sha: eed4ed8
+generated_at: 2026-07-11T04:13:04.745Z
+generated_by:
+  agent_id: claude
+  version: 2.1.206 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/save-page.ts
+    symbol: savePage
+    body_hash: 84cbfecbb276518e
+    signature_hash: 5adc49b116fbb5e2
+  - kind: symbol
+    path: src/lib/wiki/save-page.ts
+    symbol: SavePageInput
+    body_hash: b8a34c789978005c
+    signature_hash: 589d12b158fdc529
+  - kind: symbol
+    path: src/lib/wiki/save-page.ts
+    symbol: SavePageOutcome
+    body_hash: 38d5829a725ea476
+    signature_hash: 45fabb34bfaeb30f
+  - kind: symbol
+    path: src/lib/wiki/save-page.ts
+    symbol: deriveReferences
+    body_hash: 66c638011a34f2ce
+    signature_hash: 1e302074f86e1574
+  - kind: symbol
+    path: src/lib/wiki/save-page.ts
+    symbol: resolveReferencesStrictly
+    body_hash: ed81e3eedf1617d7
+    signature_hash: 5b833a6cf8ff43aa
+  - kind: symbol
+    path: src/lib/wiki/save-page.ts
+    symbol: resolveCapabilityAnchors
+    body_hash: bfeb6944b1b2fa3d
+    signature_hash: ad36e515aa72cfd3
+  - kind: symbol
+    path: src/lib/wiki/save-page.ts
+    symbol: overlapWarnings
+    body_hash: 02d1a7ac7c14003b
+    signature_hash: f52b6ef7e15169a4
+  - kind: symbol
+    path: src/lib/wiki/save-page.ts
+    symbol: SavePageError
+    body_hash: 80086878e26a14e6
+    signature_hash: 8c0ef1b2c6d8aa54
+  - kind: symbol
+    path: src/lib/wiki/expand.ts
+    symbol: findCoverage
+    body_hash: 92ef741fd2af204a
+    signature_hash: 54ce9199eb9cb6b0
+  - kind: symbol
+    path: src/lib/wiki/expand-lock.ts
+    symbol: withExpandLock
+    body_hash: 2504f98d2359d73b
+    signature_hash: 046b9b5e1372e2e9
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: savePageOp
+    body_hash: ba2b7e3721f88a53
+    signature_hash: beac1cba9a71e0eb
+  - kind: symbol
+    path: src/lib/catchup/review-queue.ts
+    symbol: buildReviewQueue
+    body_hash: 9348561cbe08d6c5
+    signature_hash: 19880ea127790ef3
+  - kind: lines
+    path: src/lib/catchup/review-queue.ts
+    lines:
+      - 19
+      - 54
+    body_hash: 35dbcbfb789aa222
+  - kind: lines
+    path: src/lib/wiki/schema.ts
+    lines:
+      - 27
+      - 28
+    body_hash: 3bcecaeaeb0c7c55
+  - kind: file
+    path: docs/adr/0027-direct-authoring-replaces-expansion-on-the-live-endpoint.md
+capabilities:
+  - path: src/lib/wiki/save-page.ts
+    symbol: savePage
+    purpose: save a wiki page from agent-authored content — validate citations, stamp the trusted fields, dedup, and write it to disk
+    status: exported
+    body_hash: 84cbfecbb276518e
+    signature_hash: 5adc49b116fbb5e2
+  - path: src/lib/wiki/save-page.ts
+    symbol: deriveReferences
+    purpose: extract the reference list from an MDX body by scanning its Citation tags
+    status: exported
+    body_hash: 66c638011a34f2ce
+    signature_hash: 1e302074f86e1574
+  - path: src/lib/wiki/save-page.ts
+    symbol: resolveReferencesStrictly
+    purpose: check that every cited symbol, line range, and file actually resolves in the current source
+    status: exported
+    body_hash: ed81e3eedf1617d7
+    signature_hash: 5b833a6cf8ff43aa
+  - path: src/lib/wiki/save-page.ts
+    symbol: resolveCapabilityAnchors
+    purpose: validate that each capability's anchor symbol resolves in source and has a purpose and known status
+    status: exported
+    body_hash: bfeb6944b1b2fa3d
+    signature_hash: ad36e515aa72cfd3
+  - path: src/lib/wiki/save-page.ts
+    symbol: overlapWarnings
+    purpose: warn when a new page's citations heavily overlap an existing page's, suggesting a cross-link or update
+    status: exported
+    body_hash: 02d1a7ac7c14003b
+    signature_hash: f52b6ef7e15169a4
+  - path: src/lib/wiki/expand.ts
+    symbol: findCoverage
+    purpose: check whether a wiki already covers a concept by title before creating a duplicate page
+    status: exported
+    body_hash: 92ef741fd2af204a
+    signature_hash: 54ce9199eb9cb6b0
+  - path: src/lib/wiki/expand-lock.ts
+    symbol: withExpandLock
+    purpose: run a critical section under the single-writer lock for a wiki directory
+    status: exported
+    body_hash: 2504f98d2359d73b
+    signature_hash: 046b9b5e1372e2e9
+  - path: src/lib/catchup/review-queue.ts
+    symbol: buildReviewQueue
+    purpose: build the list of agent-grown pages awaiting review, filtering out already-reviewed and human-authored pages
+    status: exported
+    body_hash: 9348561cbe08d6c5
+    signature_hash: 19880ea127790ef3
+id: 01KX7P4V30NTK9VN6P590NX758
+provenance: outline
+---
+
+An external agent — one already sitting in the repo with full context, including *why* it just wrote the code — calls `save_page` with `{title, type, parentId?, body, capabilities[]}` and an optional `id`. CodeWiki validates, stamps, and integrates the page; it never spawns a second agent to write it. This is the write operation introduced by <Citation path="docs/adr/0027-direct-authoring-replaces-expansion-on-the-live-endpoint.md" />, which replaced the old spawn-an-agent `expand` tool on the live endpoint. The whole path lives in <Citation path="src/lib/wiki/save-page.ts" symbol="savePage" />, reached from the MCP layer through <Citation path="src/lib/mcp/operations.ts" symbol="savePageOp" />.
+
+The design has one governing rule: **CodeWiki never accepts as input what it must stamp as truth.** The input schema *is* the ownership boundary. What follows is how that rule shapes every stage.
+
+## The two ownership classes
+
+The frontmatter of a page splits into two classes, and the shape of <Citation path="src/lib/wiki/save-page.ts" symbol="SavePageInput" /> draws the line exactly:
+
+- **What the caller knows** — `title`, `type`, `parentId`, `body`, and `capabilities[]`. The agent authored the content, so it owns these.
+- **What CodeWiki alone asserts** — `id`, `slug`, `provenance`, `generated_at_sha`, `generated_at`, `generated_by`, and the per-reference drift hashes. These are *truth about the write itself*, captured at write time under the lock.
+
+<Note type="info" title="Why the boundary is a type, not a convention">
+The drift model's integrity depends on hashes reflecting reality **at the instant of the write** — not the caller's word for it. If the input schema let an agent supply a hash or a slug, a malformed submission would become an input-validation case instead of an impossibility. Raw-MDX submission was rejected for the same reason: it invites the caller to author fields it must not own.
+</Note>
+
+## The write path end to end
+
+<Mermaid chart={`sequenceDiagram
+  participant A as Agent (MCP caller)
+  participant S as savePage
+  participant TS as tree-sitter resolve
+  participant L as withExpandLock
+  A->>S: save_page {title, type, parentId?, body, capabilities}
+  S->>S: cheap input-shape checks (type, title, no frontmatter)
+  S->>S: deriveReferences(body) — scan <Citation> tags
+  S->>TS: resolve every ref + capability anchor (strict)
+  TS-->>S: per-reference errors, or all clear
+  Note over S: any error ⇒ status "invalid" (caller fixes & resubmits)
+  S->>S: stamp id, slug, provenance, sha, generated_by
+  S->>L: acquire global write lock (.codewiki/)
+  L->>L: re-load routing map, re-check dedup (findCoverage)
+  L->>L: capture drift hashes, write page, rebuild routing map
+  L-->>A: status "created" | "updated" | "duplicate" | "busy"`} />
+
+### 1. Cheap input-shape validation
+
+Before any IO, `savePage` checks the page `type` is known, runs the title through the title rule, and rejects a `body` that smuggles in its own `---` frontmatter block — the agent submits fields, and CodeWiki assembles and stamps the frontmatter itself. Component validation runs here too.
+
+### 2. References are derived, never supplied
+
+CodeWiki does **not** accept a `references:` list. <Citation path="src/lib/wiki/save-page.ts" symbol="deriveReferences" /> scans the body's `<Citation>` tags (ignoring any inside code fences — those are examples) and builds the list itself.
+
+The reason is a whole bug class. If the agent supplied both a body and a reference list, the two could disagree — and then the forward index, reverse index, and the rendered page would all disagree with each other. Deriving eliminates that: **a reference is a citation the reader can actually see.** An invisible reference would only inflate <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="Page Relatedness: Citation-Derived Links" /> scoring without giving the reader anything.
+
+`capabilities[]` stays explicit input — intent-prose and reuse `status` can't be derived from the body — but each capability's anchor symbol is validated exactly as strictly as a reference.
+
+### 3. Strict resolution → born Fresh
+
+<Citation path="src/lib/wiki/save-page.ts" symbol="resolveReferencesStrictly" /> and <Citation path="src/lib/wiki/save-page.ts" symbol="resolveCapabilityAnchors" /> check every derived reference against the current source: every symbol must resolve via tree-sitter, every line range must be in-bounds, every cited file must exist. Any failure collapses the whole save into `status: "invalid"` with per-reference `errors[]`.
+
+This is what makes a direct-authored page **born Fresh by construction**. The author is right there and can fix a typo'd symbol instantly — whereas a page born **Broken** would show an `[investigate]` banner on a page nobody has read yet.
+
+<Note type="tip" title="Rejection is a branch, not an error">
+Per the ADR-0020 result convention, an invalid save returns a branchable `status: "invalid"` (see <Citation path="src/lib/wiki/save-page.ts" symbol="SavePageOutcome" />), not a thrown error — the caller is *expected* to fix and resubmit. Only genuine environment failures (an unknown update `id`, unparseable target frontmatter, a missing git HEAD) throw <Citation path="src/lib/wiki/save-page.ts" symbol="SavePageError" />, because there is nothing in the page content to fix.
+</Note>
+
+### 4. Stamping the trusted fields
+
+Only after all validation passes does CodeWiki assert what it owns. It reads HEAD's sha (a missing HEAD is a hard environment error — every page anchors to a commit for drift), takes `now`, mints a fresh page id, and builds the frontmatter with `provenance: "direct"` and `generated_by: { agent_id: "direct" }`. The derived references are serialized here; the caller's hashes never enter, because there aren't any — they're captured later, under the lock.
+
+### 5. Integrate under the global write lock
+
+<Citation path="src/lib/wiki/save-page.ts" symbol="savePage" /> does its final work inside <Citation path="src/lib/wiki/expand-lock.ts" symbol="withExpandLock" /> — one writer per `.codewiki/`. Inside the critical section it **re-loads the routing map and re-checks dedup**, because a racing create may have just landed the same concept in the window between validation and lock acquisition. Dedup matches on title via <Citation path="src/lib/wiki/expand.ts" symbol="findCoverage" /> — exactly the coverage rule the old `expand` used, and re-checked after lock acquisition exactly as `expandConcept` did.
+
+A hit returns `status: "duplicate"` with the existing page's ref and writes nothing; the agent's move is to resubmit targeting that page's id. On a miss, CodeWiki binds cross-link ids, captures the drift hashes (born Fresh, so capture stamps them all), writes the page at a resolved slug, and rebuilds the routing map. See <CrossLink id="01KWBCXMTRJDH6ABYC40FGKEHD" page="The routing map: index.json & wiki-index" /> and the shared critical section in <CrossLink id="01KWBCV8R9T8SS16NFYF07AHYN" page="The shared expand path" />.
+
+<Note type="warning" title="Overlap warns, it never rejects">
+<Citation path="src/lib/wiki/save-page.ts" symbol="overlapWarnings" /> surfaces high source overlap as a `warnings` field on a successful create — never as grounds for rejection. A Flow and a Module legitimately cite the same code: same code, two lenses. Rejecting on overlap would forbid the very structure the citation model is designed around.
+</Note>
+
+## Locking stays; the generation budget doesn't
+
+`save_page` runs under the same write lock as the old expand path (dedup re-check, slug claim, routing-map rebuild are one critical section). But the generation *budget* — which capped the cost of spawned CLI agents — does not apply here: **nothing is spawned.** A page-spamming agent isn't caught by a rate limiter; it's caught by the Review queue.
+
+## Creates queue; updates don't re-queue
+
+With `id` absent, `save_page` creates a page with `provenance: "direct"` (one of the values in the enum at <Citation path="src/lib/wiki/schema.ts" lines={[27, 28]} />). Created pages land in the Review queue's "grown while you were away" band alongside `agent-expand` — the ungated additive growth <CrossLink id="01KVVYD46Z0A7WJ5WEDWNKY9S4" page="Drift Detection & the Reader Shell" /> and catch-up were built for. <Citation path="src/lib/catchup/review-queue.ts" symbol="buildReviewQueue" /> is where the filtering lives; its provenance rules are at <Citation path="src/lib/catchup/review-queue.ts" lines={[19, 54]} />.
+
+With `id` present, `save_page` **updates**: it fully replaces the content fields (title, body, capabilities, derived references — no partial-patch mode, which would re-open the incoherence hole) and re-stamps the freshness fields, so an updated page also comes out Fresh. But an update **never re-enters the queue**:
+
+- `id`, `slug`, and `provenance` are immutable — provenance is *origin* and never changes.
+- The reviewed-set is id-keyed, so a page already reviewed stays reviewed.
+- Forcing per-page accept on every mechanical repair (the common case for <CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" /> drift fixes) would flood the queue until nobody reads it.
+
+Updates stay visible instead through <CrossLink id="01KVVYDD0YWJA7JY7GRH11WMQJ" page="Catch-up & Project Registry" />'s git-delta view, which sees every changed page regardless of who authored it.
+
+<Note type="danger" title="parentId is create-only">
+On update, `parentId` may not differ from the existing parent. A re-parent is a *structural move*, and moves belong to <CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" /> — the one gated flow for structural change. A mismatched `parentId` on update is rejected with a pointer there. A create *with* a `parentId` is fine: that's Expansion's additive sub-page rule, not a mutation.
+</Note>

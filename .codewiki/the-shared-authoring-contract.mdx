@@ -1,0 +1,240 @@
+---
+title: The shared authoring contract
+type: flow
+generated_at_sha: eed4ed8
+generated_at: 2026-07-11T04:17:46.605Z
+generated_by:
+  agent_id: claude
+  version: 2.1.206 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/authoring-guide.ts
+    symbol: buildAuthoringGuide
+    body_hash: d4633d7e4a422d92
+    signature_hash: 73ff073ecf3a590f
+  - kind: symbol
+    path: src/lib/wiki/authoring-guide.ts
+    symbol: componentRulesSection
+    body_hash: ed8e943e1f1e5551
+    signature_hash: 6f501446f2cfed53
+  - kind: symbol
+    path: src/lib/wiki/authoring-guide.ts
+    symbol: CAPABILITY_RULES
+    body_hash: 8c00c3308dd2c1b5
+    signature_hash: bf1df6f0f6f2285f
+  - kind: symbol
+    path: src/lib/wiki/authoring-guide.ts
+    symbol: CONTENT_GUIDANCE
+    body_hash: f476c20e5820ff71
+    signature_hash: 38f7c48b750c22bc
+  - kind: symbol
+    path: src/lib/wiki/prompts.ts
+    symbol: buildPagePrompt
+    body_hash: 2447c7632659e9e6
+    signature_hash: b66e586cd4f25703
+  - kind: symbol
+    path: src/lib/wiki/prompts.ts
+    symbol: buildReformatPrompt
+    body_hash: b2c5a1151b63f91f
+    signature_hash: efd8c9eca1b957ae
+  - kind: symbol
+    path: src/lib/wiki/component-vocabulary.ts
+    symbol: ALLOWED_COMPONENT_NAMES
+    body_hash: 4855d8a1d1cde36c
+    signature_hash: e55da028d250e075
+  - kind: symbol
+    path: src/lib/wiki/title-rule.ts
+    symbol: TITLE_RULE_PROMPT
+    body_hash: 9edb8912258bd350
+    signature_hash: 8483910fd8de24b2
+  - kind: lines
+    path: src/lib/mcp/server.ts
+    lines:
+      - 151
+      - 167
+    body_hash: 38c51862f50003d2
+  - kind: symbol
+    path: src/lib/mcp/server.ts
+    symbol: registerCodeWikiServer
+capabilities:
+  - path: src/lib/wiki/authoring-guide.ts
+    symbol: buildAuthoringGuide
+    purpose: build the markdown authoring guide / instructions text served to external wiki authors
+    status: exported
+    body_hash: d4633d7e4a422d92
+    signature_hash: 73ff073ecf3a590f
+  - path: src/lib/wiki/authoring-guide.ts
+    symbol: componentRulesSection
+    purpose: render the allowed-MDX-components rules and reference table as prompt text
+    status: exported
+    body_hash: ed8e943e1f1e5551
+    signature_hash: 6f501446f2cfed53
+  - path: src/lib/wiki/prompts.ts
+    symbol: buildPagePrompt
+    purpose: build the LLM prompt that generates one wiki page from a topic
+    status: exported
+    body_hash: 2447c7632659e9e6
+    signature_hash: b66e586cd4f25703
+  - path: src/lib/wiki/prompts.ts
+    symbol: buildReformatPrompt
+    purpose: build the LLM prompt that repairs a malformed wiki page in place
+    status: exported
+    body_hash: b2c5a1151b63f91f
+    signature_hash: efd8c9eca1b957ae
+id: 01KX7PCYY8QTWB5N5RB4PSKZYM
+provenance: outline
+---
+
+CodeWiki has **two write paths** that produce the same kind of page. The
+built-in generator spawns an Agent with a prompt built by
+`buildPagePrompt`; an external Direct author calls the MCP `get_authoring_guide`
+tool, reads the instructions, and submits a page via `save_page`. Both must
+obey the same frozen MDX component vocabulary, the same page-type intent, the
+same citation and title conventions. **`authoring-guide.ts` is the single text
+they share** — the generation prompt and the served guide are composed from the
+same exported sections, so the two paths cannot drift apart. See
+<Citation path="src/lib/wiki/authoring-guide.ts" symbol="buildAuthoringGuide" />.
+
+## One contract, two consumers
+
+The module's header spells out the design (ADR-0027, COD-65): *the two flows
+that produce pages share literally one text*. The shared sections live in
+`authoring-guide.ts`; each consumer imports and re-arranges them.
+
+<Mermaid chart={`flowchart TD
+  vocab["component-vocabulary.ts\nALLOWED_COMPONENT_NAMES"] --> guide
+  title["title-rule.ts\nTITLE_RULE_PROMPT"] --> guide
+  guide["authoring-guide.ts\ncomponentRulesSection()\nCAPABILITY_RULES\nCONTENT_GUIDANCE"] --> prompts["prompts.ts\nbuildPagePrompt / buildReformatPrompt"]
+  guide --> served["authoring-guide.ts\nbuildAuthoringGuide()"]
+  prompts --> agent["Spawned Agent\n(built-in generator)"]
+  served --> mcp["MCP server\nget_authoring_guide + resource"]
+  mcp --> author["Direct author\n(external agent)"]`} />
+
+The four shared pieces are the exported surface of the module:
+
+- **`componentRulesSection()`** — the "components you may use" text plus the
+  reference table, built from `ALLOWED_COMPONENT_NAMES` so the frozen vocabulary
+  has exactly one definition.
+- **`CAPABILITY_RULES`** — the judgment for which functions belong in the
+  reuse surface (ADR-0025/0026), phrased neutrally about *where* the list is
+  written.
+- **`CONTENT_GUIDANCE`** — readability, citation style, and per-type intent
+  (thin Modules, narrative Flows).
+- **`buildAuthoringGuide()`** — assembles all of the above, plus the workflow,
+  page-type, title, and citation sections, into the served guide.
+
+## Where each side pulls from
+
+`prompts.ts` imports the raw sections directly and interleaves them with the
+generator-only framing:
+
+<CodeEmbed path="src/lib/wiki/prompts.ts" symbol="imports">{`import {
+  CAPABILITY_RULES,
+  CONTENT_GUIDANCE,
+  componentRulesSection,
+} from "./authoring-guide";
+import { TITLE_RULE_PROMPT } from "./title-rule";`}</CodeEmbed>
+
+`buildPagePrompt` drops `TITLE_RULE_PROMPT`, `CAPABILITY_RULES`,
+`componentRulesSection()`, and `CONTENT_GUIDANCE` straight into the page-generation
+prompt; `buildReformatPrompt` reuses `componentRulesSection()` for in-place
+repair. The comment at the call site is explicit: *the component rules and
+reference table live in authoring-guide.ts (COD-65) — one contract text shared
+with the live endpoint's authoring guide.*
+
+`buildAuthoringGuide()` composes the very same sections into the served
+document, wrapping them with the Direct-author workflow (`check_coverage` →
+author body → `save_page` → `check_drift`), the page-type catalogue, the title
+rule, and the citation model.
+
+## What the served guide contains
+
+The guide is a self-contained markdown contract. Its sections:
+
+<StepList>
+<Step number={1} title="Workflow">
+Coverage-check first, author the MDX **body only**, submit via `save_page`,
+then `check_drift` after code changes. CodeWiki — not the author — stamps id,
+slug, provenance, `generated_at_sha`, and drift hashes.
+</Step>
+<Step number={2} title="Page types">
+The four types — **flow**, **overview**, **module**, **glossary** — with the
+"two lenses, two pages" rule that keeps a Flow and a Module separate even when
+they cite the same code.
+</Step>
+<Step number={3} title="Title rule">
+`TITLE_RULE_PROMPT` verbatim: titles are topic noun phrases, never process
+descriptions.
+</Step>
+<Step number={4} title="Citation model">
+Symbol-anchored citations preferred, line ranges only when no symbol encloses
+the code, whole-file for Module pages — every citation validated against
+current source.
+</Step>
+<Step number={5} title="Components + capabilities + content guidance">
+`componentRulesSection()`, `CAPABILITY_RULES`, and `CONTENT_GUIDANCE` — the
+frozen vocabulary and reuse-surface judgment, identical to the generator's copy.
+</Step>
+</StepList>
+
+## Why derive the guide from the prompts
+
+If the served guide were written by hand, it would be a *second* description of
+the same contract — and the moment the generator's prompt changed, the two would
+disagree. Deriving both from one module makes drift a compile-time impossibility:
+edit `CONTENT_GUIDANCE` once and every write path moves together.
+
+<Note type="info" title="Hard rules vs. soft rules (ADR-0027)">
+Validation enforces the *hard* rules — allowed components, reference
+resolution, schema — because <strong>a guide can be ignored and a validator
+can't</strong>. The shared text carries the *soft* rules: page-type intent,
+citation style, title conventions, and the Capability judgment. The guide
+persuades; the <CrossLink id="01KX0BE4NAEFDH5WPZG9Z8DAG2" page="Generated-page validation gate" /> enforces.
+</Note>
+
+## The Direct-author framing is deliberately different
+
+`buildAuthoringGuide()` is not a straight copy of the generator prompt. The
+spawned Agent must emit a full MDX document — YAML frontmatter, a fenced code
+block, an explicit `references` list — because it writes the file directly. A
+Direct author never does: they submit structured fields to `save_page`, and
+CodeWiki assembles the file, stamps identity and provenance, and **derives
+references from the `<Citation>` tags in the body**.
+
+So the guide drops the frontmatter-shape and fenced-output sections that the
+prompt carries, while keeping the shared vocabulary/capability/content sections
+byte-for-byte. The *contract* is one text; the *framing* around it differs by
+who is holding the pen.
+
+## How it reaches an external author
+
+The MCP server exposes the guide two ways — as the read resource
+`codewiki://authoring-guide` and as the `get_authoring_guide` tool mirror —
+both calling `buildAuthoringGuide()`:
+
+<CodeEmbed path="src/lib/mcp/server.ts" symbol="authoring-guide-resource">{`server.registerResource(
+  "authoring-guide",
+  "codewiki://authoring-guide",
+  { title: "Authoring guide", /* ... */ mimeType: "text/markdown" },
+  async (uri) => ({
+    contents: [
+      { uri: uri.href, mimeType: "text/markdown", text: buildAuthoringGuide() },
+    ],
+  }),
+);`}</CodeEmbed>
+
+The tool's description tells the caller to *read this BEFORE your first
+save_page*, and `check_coverage` / `save_page` both point first-time authors
+back at `get_authoring_guide`. For how these tools are wired into request
+handling, see <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="The MCP live endpoint" /> and
+<CrossLink id="01KX0CSNGJXK8F14YMVJGJ1WHW" page="MCP server request handling" />; for what a Direct author does
+with the guide once read, see <CrossLink id="01KX7P4V30NTK9VN6P590NX758" page="Direct authoring write path" />.
+
+## Related pages
+
+- <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" /> — the built-in generator that
+  consumes `buildPagePrompt`.
+- <CrossLink id="01KX7P5V6ZNAXH4YGWJHY0R1HE" page="The capability reuse loop" /> — where the `CAPABILITY_RULES`
+  judgment pays off.
+- <CrossLink id="01KVVYB5YCRAYNZ3NWGD795F5R" page="MDX & UI Component Library" /> — the components that
+  `ALLOWED_COMPONENT_NAMES` freezes.

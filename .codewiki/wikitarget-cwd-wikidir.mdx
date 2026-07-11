@@ -1,11 +1,11 @@
 ---
 title: WikiTarget — { cwd, wikiDir }
 type: glossary
-generated_at_sha: 79ee748
-generated_at: 2026-07-08T07:08:12.141Z
+generated_at_sha: eed4ed8
+generated_at: 2026-07-11T03:58:26.940Z
 generated_by:
-  agent_id: claude
-  version: 2.1.204 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/lib/wiki/target.ts
@@ -24,41 +24,31 @@ references:
     signature_hash: d3cdd8265c41b809
   - kind: symbol
     path: src/lib/wiki/target.ts
-    symbol: getTargetCwd
-    body_hash: 9c77e117030c2e8e
-    signature_hash: ad04c0050fb441b0
-  - kind: symbol
-    path: src/lib/wiki/target.ts
     symbol: WikiNotGeneratedError
     body_hash: 550dfe092f598fdd
     signature_hash: b26615f7060d13e8
-  - kind: symbol
-    path: src/lib/projects/registry.ts
-    symbol: effectiveWikiDir
-    body_hash: 14530f4761a09ef3
-    signature_hash: a92a65c4fda6cb71
-  - kind: symbol
-    path: src/lib/projects/registry.ts
-    symbol: getProjectByPath
-    body_hash: dbc023efd9d1e14a
-    signature_hash: 99cb4364eee5422a
-  - kind: symbol
-    path: src/lib/projects/registry.ts
-    symbol: getCurrentProject
-    body_hash: 4e497aa967cd044b
-    signature_hash: 715a34334569e02a
-  - kind: lines
-    path: src/lib/wiki/layout.ts
-    lines:
-      - 15
-      - 16
-    body_hash: e22a363f566f369d
-  - kind: symbol
-    path: src/lib/mcp/server.ts
-    symbol: WikiNotGeneratedError
 id: 01KWBD2EFZC94VR7PJ69E4ESYG
 provenance: outline
 parent: 01KVX7VWB4F86C0BWZD2EKVRKK
+capabilities:
+  - path: src/lib/wiki/target.ts
+    symbol: resolveAppWikiTarget
+    purpose: figure out which codebase and wiki output directory the desktop GUI / HTTP request is pointing at (cwd + wikiDir), honoring a project's output-path override
+    status: exported
+    body_hash: fc8ec02d55f27cdd
+    signature_hash: 5bcfef47f6da87a6
+  - path: src/lib/wiki/target.ts
+    symbol: resolveAgentWikiTarget
+    purpose: resolve and validate the target codebase and in-repo .codewiki directory for a headless agent / MCP caller from CODEWIKI_TARGET or a passed cwd
+    status: exported
+    body_hash: a9f8f7867bc94fe1
+    signature_hash: d3cdd8265c41b809
+  - path: src/lib/wiki/target.ts
+    symbol: WikiNotGeneratedError
+    purpose: error thrown when the target codebase has no generated wiki (missing .codewiki directory), so callers can report it instead of reading an empty wiki
+    status: exported
+    body_hash: 550dfe092f598fdd
+    signature_hash: b26615f7060d13e8
 ---
 
 A **`WikiTarget`** is the answer to the one question every CodeWiki request must settle before it touches disk: *which codebase, and which wiki directory?* It is a two-field value — **`{ cwd, wikiDir }`** — resolved **once per request/render boundary** and then threaded into the wiki layer as explicit arguments, rather than re-derived in leaf code.
@@ -110,8 +100,10 @@ The pair is produced by two sibling functions co-located in `target.ts`. They di
 </Tabs>
 
 <Note type="warning" title="The asymmetry is deliberate">
-The app adapter **tolerates** a missing wiki; the agent adapter **validates** and throws. An agent that points `CODEWIKI_TARGET` at a repo with no generated wiki should fail loudly, not silently read an empty directory — so `WikiNotGeneratedError` is a *domain* condition the Live endpoint surfaces to the agent as an error result, the same way it treats an `McpUserError`.
+The app adapter **tolerates** a missing wiki; the agent adapter **validates** and throws. An agent that points `CODEWIKI_TARGET` at a repo with no generated wiki should fail loudly, not silently read an empty directory — so `WikiNotGeneratedError` is a *domain* condition, defined alongside the adapters in `target.ts`, that the Live endpoint (`src/lib/mcp/server.ts`) surfaces to the agent as an error result, the same way it treats an `McpUserError`.
 </Note>
+
+<Citation path="src/lib/wiki/target.ts" symbol="WikiNotGeneratedError" />
 
 ## Resolution decision
 
