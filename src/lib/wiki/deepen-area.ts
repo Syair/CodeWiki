@@ -56,6 +56,8 @@ export type DeepenAreaResult =
   | {
       status: "ok";
       areaTitle: string;
+      /** The overview's forest id — the parent for its detail pages (COD-71). */
+      parentId: string | null;
       files: string[];
       proposed: ProposedPage[];
       /** Empty when `proposeOnly` — nothing was generated. */
@@ -114,13 +116,14 @@ export async function deepenArea(
   if (!proposed.ok) return { status: "propose-failed", error: proposed.error };
 
   const areaTitle = page.frontmatter.title;
+  // The overview's forest id (ADR-0013) — the parent for its detail pages.
+  const parentId = page.frontmatter.id ?? null;
   if (proposeOnly) {
-    return { status: "ok", areaTitle, files, proposed: proposed.pages, created: [] };
+    return { status: "ok", areaTitle, parentId, files, proposed: proposed.pages, created: [] };
   }
 
-  // Generate each proposed page as a child of the overview. parentId is the
-  // overview's forest id (ADR-0013); expandConcept dedups + budgets + locks.
-  const parentId = page.frontmatter.id ?? null;
+  // Generate each proposed page as a child of the overview; expandConcept
+  // dedups + budgets + locks.
   const created: DeepenedChild[] = [];
   for (const p of proposed.pages) {
     const outcome = await expandConcept({
@@ -138,5 +141,5 @@ export async function deepenArea(
     });
   }
 
-  return { status: "ok", areaTitle, files, proposed: proposed.pages, created };
+  return { status: "ok", areaTitle, parentId, files, proposed: proposed.pages, created };
 }

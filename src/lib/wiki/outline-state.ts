@@ -71,6 +71,25 @@ export type BatchPageState = {
   attempts: number;
   startedAt?: string;
   finishedAt?: string;
+  /**
+   * Forest parent page id (COD-71). Set when generating an Area's detail pages
+   * so they land as children of the Area overview; omitted for ordinary outline
+   * pages, which auto-file by citation.
+   */
+  parent?: string;
+};
+
+/**
+ * Set when a run is an Area-scoped plan (COD-71, ADR-0022). Carries the Area
+ * overview's immutable page id so approved detail pages generate as its
+ * children, plus its slug/title for the proposal pass and the scope banner.
+ */
+export type AreaPlanScope = {
+  /** The Area overview's forest id — the parent for generated detail pages. */
+  parentId: string | null;
+  /** The overview slug — the proposal pass re-reads it for the Area's files. */
+  overviewSlug: string;
+  areaTitle: string;
 };
 
 export type OutlineState = {
@@ -93,11 +112,18 @@ export type OutlineState = {
   batch: BatchPageState[];
 
   /**
-   * Set when the run was launched from Coverage (COD-69). Drives the scope
-   * banner in the Plan review surface and is the baseline COD-72/COD-73 read.
-   * Absent for ordinary whole-project outline runs.
+   * Set when the run was launched from Coverage (COD-69) — including Area-scoped
+   * plans (COD-71), whose targets are the Area's non-Documented files. Drives
+   * the scope banner and is the baseline COD-72/COD-73 read. Absent for ordinary
+   * whole-project outline runs.
    */
   coverageScope?: CoverageScope;
+
+  /**
+   * Set for an Area-scoped plan (COD-71). Present alongside `coverageScope`;
+   * carries the parent id so approved pages become children of the Area.
+   */
+  areaPlan?: AreaPlanScope;
 
   doneRedirectSlug?: string;
   errorMessage?: string;

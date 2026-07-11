@@ -57,6 +57,21 @@ describe("runBatch", () => {
     expect(s.batch.find((p) => p.id === "a")?.slug).toBe("topic-a");
   });
 
+  it("passes a page's forest parent to generate (COD-71) and omits it otherwise", async () => {
+    seedBatch([{ ...queued("child"), parent: "area-1" }, queued("orphan")]);
+    const seen = new Map<string, string | null | undefined>();
+    const capture: GenerateFn = async (opts) => {
+      seen.set(opts.topic, opts.parent);
+      // provenance is left to generate's default ("outline") — the COD-71 contract.
+      expect(opts.provenance).toBeUndefined();
+      return okGenerate(opts);
+    };
+    await run(capture);
+
+    expect(seen.get("topic child")).toBe("area-1");
+    expect(seen.get("topic orphan")).toBeUndefined();
+  });
+
   it("never runs more than BATCH_CONCURRENCY pages at once", async () => {
     seedBatch(["a", "b", "c", "d", "e", "f"].map((id) => queued(id)));
     let active = 0;

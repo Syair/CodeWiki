@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeAgent } from "@/lib/agents";
@@ -134,6 +134,59 @@ describe("runOutlinePipeline (fake agent)", () => {
     await expect(readFile(join(wikiDir, ".survey.md"), "utf8")).rejects.toMatchObject({
       code: "ENOENT",
     });
+  });
+
+  it("plans an Area (COD-71): reuses the detail proposal and lands in review as children", async () => {
+    // Seed an Area overview citing src/a.ts, plus the source file itself so the
+    // intent-marker read succeeds.
+    await writeFile(join(cwd, "src.ts"), "export const x = 1;\n");
+    const overview = [
+      "---",
+      "id: area-1",
+      "title: Auth area",
+      "type: overview",
+      "generated_at_sha: abc1234",
+      "references:",
+      "  - kind: file",
+      "    path: src.ts",
+      "---",
+      "",
+      "# Auth area",
+      "",
+    ].join("\n");
+    await writeFile(join(wikiDir, "auth.mdx"), overview);
+
+    const detailJson =
+      "```json\n" +
+      JSON.stringify({
+        pages: [
+          {
+            title: "Token lifecycle",
+            type: "flow",
+            purpose: "How auth tokens are issued and validated.",
+            topic: "Document the token lifecycle.",
+            candidate_references: [{ kind: "file", path: "src.ts" }],
+          },
+        ],
+      }) +
+      "\n```";
+
+    patchState(cwd, { phase: "surveying" }); // startAreaPlan pre-transitions here
+    const agent = createFakeAgent({ respond: [detailJson] });
+    await runOutlinePipeline({
+      projectPath: cwd,
+      agent,
+      cwd,
+      wikiDir,
+      existingPages: [],
+      areaPlan: { overviewSlug: "auth" },
+    });
+
+    const state = getState(cwd);
+    expect(state.phase, state.errorMessage).toBe("review");
+    expect(state.draftPages.map((p) => p.title)).toEqual(["Token lifecycle"]);
+    // No survey ran — only the detail proposal invocation.
+    expect(agent.calls).toHaveLength(1);
   });
 
   it("sets an error phase when the survey agent exits non-zero", async () => {

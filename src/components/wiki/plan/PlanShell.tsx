@@ -105,25 +105,49 @@ export function PlanShell() {
     void fetchState();
   }, [agent, fetchState]);
 
-  // Coverage entry (COD-69): the Coverage view links here with ?scope=coverage.
-  // When we land idle with an agent ready, auto-start the scoped run once, then
-  // strip the query so a refresh doesn't relaunch. If a run is already in
-  // flight (e.g. the user came back mid-run), don't clobber it.
-  const coverageAutoStartRef = useRef(false);
+  const handleStartArea = useCallback(
+    async (slug: string) => {
+      if (!agent) return;
+      setActionError(null);
+      const res = await fetch("/api/outline/start-area", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ agentId: agent.id, slug }),
+      });
+      const result = await readActionResponse(res);
+      if (!result.ok) {
+        setActionError(result.error);
+        void fetchState();
+        return;
+      }
+      void fetchState();
+    },
+    [agent, fetchState],
+  );
+
+  // Scoped entry (COD-69/COD-71): the Coverage view and Area overview link here
+  // with ?scope=coverage or ?scope=area&slug=<overview>. When we land idle with
+  // an agent ready, auto-start the scoped run once, then strip the query so a
+  // refresh doesn't relaunch. If a run is already in flight, don't clobber it.
+  const scopedAutoStartRef = useRef(false);
   useEffect(() => {
-    if (coverageAutoStartRef.current) return;
+    if (scopedAutoStartRef.current) return;
     if (!state || !agent) return;
     if (typeof window === "undefined") return;
-    const scope = new URLSearchParams(window.location.search).get("scope");
-    if (scope !== "coverage") return;
-    coverageAutoStartRef.current = true;
+    const params = new URLSearchParams(window.location.search);
+    const scope = params.get("scope");
+    const areaSlug = params.get("slug");
+    if (scope !== "coverage" && scope !== "area") return;
+    scopedAutoStartRef.current = true;
     window.history.replaceState(null, "", window.location.pathname);
+    if (state.phase !== "idle") return;
     // Canonical "run an action once on mount from a navigation param" — the
     // action's setState (error/refetch) is the whole point, same as the
     // initial fetchState effect above. Disable the cascade lint deliberately.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (state.phase === "idle") void handleStartCoverage();
-  }, [state, agent, handleStartCoverage]);
+    if (scope === "coverage") void handleStartCoverage();
+    else if (scope === "area" && areaSlug) void handleStartArea(areaSlug);
+  }, [state, agent, handleStartCoverage, handleStartArea]);
 
   const handleApprove = async (pageIds: string[]) => {
     if (!agent) return;
@@ -217,7 +241,10 @@ export function PlanShell() {
       )}
 
       {state.coverageScope && state.phase !== "idle" && (
-        <CoverageScopeBanner scope={state.coverageScope} />
+        <CoverageScopeBanner
+          scope={state.coverageScope}
+          areaTitle={state.areaPlan?.areaTitle}
+        />
       )}
 
       {state.phase === "idle" && (
@@ -270,7 +297,11 @@ export function PlanShell() {
           agent={agent}
           onCancel={handleCancel}
           onRetry={handleRetry}
-          onStartCoverage={handleStartCoverage}
+          onReplan={
+            state.areaPlan
+              ? () => handleStartArea(state.areaPlan!.overviewSlug)
+              : handleStartCoverage
+          }
         />
       )}
 
@@ -315,18 +346,26 @@ function ActionErrorBanner({
  * server-derived set of Gap-list files rather than the whole project. This is
  * the surface COD-72 (estimated impact) and COD-73 (actual delta) build on.
  */
-function CoverageScopeBanner({ scope }: { scope: CoverageScope }) {
+function CoverageScopeBanner({
+  scope,
+  areaTitle,
+}: {
+  scope: CoverageScope;
+  areaTitle?: string;
+}) {
   const { baseline } = scope;
   const pctDocumented =
     baseline.files === 0
       ? 0
       : Math.round((baseline.documented / baseline.files) * 100);
+  const n = scope.targetFiles.length;
   return (
     <div className="flex items-center gap-2.5 border-b border-indigo-200 bg-indigo-50 px-6 py-2 text-xs text-indigo-900 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-100">
       <Gauge className="size-3.5 shrink-0" />
       <span className="font-medium">
-        Planning the top {scope.targetFiles.length} Coverage gap
-        {scope.targetFiles.length === 1 ? "" : "s"}
+        {areaTitle
+          ? `Planning ${n} gap${n === 1 ? "" : "s"} in “${areaTitle}”`
+          : `Planning the top ${n} Coverage gap${n === 1 ? "" : "s"}`}
       </span>
       <span className="text-indigo-700/80 dark:text-indigo-300/80">
         baseline: {baseline.documented} of {baseline.files} files documented (

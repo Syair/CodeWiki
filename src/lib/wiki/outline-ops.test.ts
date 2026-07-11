@@ -16,6 +16,7 @@ import {
   outlineSnapshot,
   reproposeOutline,
   retryOutlinePage,
+  startAreaPlan,
   startCoveragePlan,
   startOutline,
   DEFAULT_COVERAGE_PLAN_LIMIT,
@@ -77,6 +78,7 @@ function makeDeps(over: Partial<OutlineOpDeps> = {}) {
       calls.retryOnePage.push(o);
     },
     buildCoverage: async () => coverageReport([]),
+    loadAreaOverview: async () => null,
     ...over,
   };
   return { deps, calls };
@@ -263,6 +265,66 @@ describe("outline-ops", () => {
     });
   });
 
+  describe("startAreaPlan", () => {
+    const overview = {
+      id: "area-1",
+      title: "Auth",
+      files: ["src/a.ts", "src/b.ts", "src/doc.ts"],
+    };
+
+    it("resolves the Area, scopes to its non-documented files, sets parent, fires pipeline", async () => {
+      const { deps, calls } = makeDeps({
+        loadAreaOverview: async () => overview,
+        // a.ts is a gap in the Area; z.ts is a gap outside it; b/doc are documented.
+        buildCoverage: async () =>
+          coverageReport([gap("src/a.ts", 5, "mapped"), gap("src/z.ts", 9, "unmapped")]),
+      });
+
+      const r = await startAreaPlan({ cwd, wikiDir, agentId: "claude", slug: "auth" }, deps);
+
+      expect(r.ok).toBe(true);
+      const s = getState(cwd);
+      expect(s.coverageScope!.targetFiles).toEqual(["src/a.ts"]);
+      expect(s.areaPlan).toEqual({
+        parentId: "area-1",
+        overviewSlug: "auth",
+        areaTitle: "Auth",
+      });
+      expect(calls.runPipeline).toHaveLength(1);
+      expect(calls.runPipeline[0].areaPlan).toEqual({ overviewSlug: "auth" });
+    });
+
+    it("404s when the slug isn't an Area overview", async () => {
+      const { deps, calls } = makeDeps({ loadAreaOverview: async () => null });
+      const r = await startAreaPlan({ cwd, wikiDir, agentId: "c", slug: "nope" }, deps);
+      expect(errCode(r)).toBe("not-found");
+      expect(getState(cwd).phase).toBe("idle"); // never mutated
+      expect(calls.runPipeline).toHaveLength(0);
+    });
+
+    it("400s and unwinds to idle when the Area is fully documented", async () => {
+      const { deps, calls } = makeDeps({
+        loadAreaOverview: async () => ({ id: "area-1", title: "Auth", files: ["src/a.ts"] }),
+        buildCoverage: async () => coverageReport([gap("src/other.ts", 1, "unmapped")]),
+      });
+      const r = await startAreaPlan({ cwd, wikiDir, agentId: "c", slug: "auth" }, deps);
+      expect(errCode(r)).toBe("bad-request");
+      expect(getState(cwd).phase).toBe("idle");
+      expect(calls.runPipeline).toHaveLength(0);
+    });
+
+    it("409s when a run is already in flight", async () => {
+      patchState(cwd, { phase: "review" });
+      const { deps, calls } = makeDeps({
+        loadAreaOverview: async () => overview,
+        buildCoverage: async () => coverageReport([gap("src/a.ts", 1, "mapped")]),
+      });
+      const r = await startAreaPlan({ cwd, wikiDir, agentId: "c", slug: "auth" }, deps);
+      expect(errCode(r)).toBe("conflict");
+      expect(calls.runPipeline).toHaveLength(0);
+    });
+  });
+
   describe("reproposeOutline", () => {
     it("re-rolls only the outline pass from review", () => {
       patchState(cwd, { phase: "review", surveyMarkdown: "# S", draftPages: [draft("a")] });
@@ -301,6 +363,22 @@ describe("outline-ops", () => {
       expect(getState(cwd).batch.map((p) => p.id)).toEqual(["a"]);
       expect(getState(cwd).batch[0].status).toBe("queued");
       expect(calls.runBatch).toHaveLength(1);
+    });
+
+    it("stamps the Area overview id as parent on seeded pages for an Area plan (COD-71)", () => {
+      patchState(cwd, {
+        phase: "review",
+        draftPages: [draft("a"), draft("b")],
+        areaPlan: { parentId: "area-1", overviewSlug: "auth", areaTitle: "Auth" },
+      });
+      approveOutline({ cwd, wikiDir, agentId: "c", pageIds: ["a", "b"] }, makeDeps().deps);
+      expect(getState(cwd).batch.every((p) => p.parent === "area-1")).toBe(true);
+    });
+
+    it("leaves parent unset for an ordinary (non-Area) plan", () => {
+      patchState(cwd, { phase: "review", draftPages: [draft("a")] });
+      approveOutline({ cwd, wikiDir, agentId: "c", pageIds: ["a"] }, makeDeps().deps);
+      expect(getState(cwd).batch[0].parent).toBeUndefined();
     });
 
     it("400s when no selected id matches a draft page", () => {

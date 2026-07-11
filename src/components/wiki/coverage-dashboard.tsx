@@ -74,6 +74,17 @@ function AreaRow({ area }: { area: AreaCoverage }) {
       <span className="w-36 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
         {area.documented} of {area.total} documented
       </span>
+      {area.mapped > 0 ? (
+        <Link
+          href={`/wiki/plan?scope=area&slug=${encodeURIComponent(area.overview.slug)}`}
+          className="w-24 shrink-0 text-right text-xs font-medium text-indigo-700 hover:underline dark:text-indigo-300"
+          title={`Plan reviewed detail pages for this Area's ${area.mapped} undocumented file${area.mapped === 1 ? "" : "s"}`}
+        >
+          Plan {area.mapped} gap{area.mapped === 1 ? "" : "s"}
+        </Link>
+      ) : (
+        <span className="w-24 shrink-0" />
+      )}
     </li>
   );
 }

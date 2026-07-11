@@ -1,47 +1,15 @@
-"use client";
-
-import { useState } from "react";
 import Link from "next/link";
-import { Loader2, Layers, ArrowRight } from "lucide-react";
-import { readActionResponse } from "@/lib/http/action-result";
+import { Layers, ArrowRight } from "lucide-react";
 
 /**
- * Round-2 deepening affordance (ADR-0022, COD-40). Shown only on Area overview
- * pages: lets the reader generate the Area's detail pages on demand. POSTs to
- * /api/area/detail, which proposes pages scoped to the Area's files and
- * generates each as a child of this overview.
+ * Round-2 deepening affordance (ADR-0022, COD-40/COD-71). Shown only on Area
+ * overview pages. As of COD-71 this no longer generates immediately: it enters
+ * the shared Plan review workflow (`/wiki/plan?scope=area`), where the server
+ * derives the Area's non-Documented files from live Coverage, proposes detail
+ * pages, and the user reviews before any generation runs. Approved pages are
+ * created as children of this overview with `outline` provenance.
  */
-
-type CreatedChild = { title: string; status: string; slug?: string; url?: string };
-
 export function AreaDetailPanel({ slug }: { slug: string }) {
-  const [state, setState] = useState<"idle" | "running" | "done" | "error">("idle");
-  const [children, setChildren] = useState<CreatedChild[]>([]);
-  const [error, setError] = useState<string | null>(null);
-
-  async function run() {
-    setState("running");
-    setError(null);
-    try {
-      const res = await fetch("/api/area/detail", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ slug }),
-      });
-      const result = await readActionResponse<{ created?: CreatedChild[] }>(res);
-      if (!result.ok) {
-        setError(result.error);
-        setState("error");
-        return;
-      }
-      setChildren(result.data.created ?? []);
-      setState("done");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-      setState("error");
-    }
-  }
-
   return (
     <section className="mt-6 rounded-lg border border-border bg-muted/30 p-4">
       <div className="flex items-center justify-between gap-3">
@@ -50,57 +18,20 @@ export function AreaDetailPanel({ slug }: { slug: string }) {
           <div>
             <p className="text-sm font-medium">Detail pages for this area</p>
             <p className="text-xs text-muted-foreground">
-              Generate the flows, modules, and reference pages under this
-              subsystem — scoped to the files it cites.
+              Plan the flows, modules, and reference pages under this subsystem —
+              scoped to its undocumented files. You&apos;ll review the proposals
+              before any pages are generated.
             </p>
           </div>
         </div>
-        <button
-          onClick={run}
-          disabled={state === "running"}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-indigo-500 disabled:opacity-60"
+        <Link
+          href={`/wiki/plan?scope=area&slug=${encodeURIComponent(slug)}`}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-indigo-500"
         >
-          {state === "running" ? (
-            <>
-              <Loader2 className="size-3.5 animate-spin" /> Planning…
-            </>
-          ) : (
-            <>Plan detail pages</>
-          )}
-        </button>
+          Plan detail pages
+          <ArrowRight className="size-3.5" />
+        </Link>
       </div>
-
-      {state === "error" && error && (
-        <p className="mt-3 rounded border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200">
-          {error}
-        </p>
-      )}
-
-      {state === "done" && (
-        <ul className="mt-3 space-y-1">
-          {children.length === 0 && (
-            <li className="text-xs text-muted-foreground">No pages were created.</li>
-          )}
-          {children.map((c) => (
-            <li key={c.title}>
-              {c.url ? (
-                <Link
-                  href={c.url}
-                  className="inline-flex items-center gap-1.5 text-sm text-indigo-700 hover:underline dark:text-indigo-300"
-                >
-                  <ArrowRight className="size-3" />
-                  {c.title}
-                  <span className="text-xs text-muted-foreground">({c.status})</span>
-                </Link>
-              ) : (
-                <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-                  {c.title} <span className="text-xs">({c.status})</span>
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
     </section>
   );
 }

@@ -26,18 +26,19 @@ export function SummaryView(props: {
   agent: Agent | null;
   onCancel: () => Promise<void>;
   onRetry: (pageId: string) => Promise<void>;
-  onStartCoverage?: () => Promise<void>;
+  onReplan?: () => Promise<void>;
 }) {
-  const { state, agent, onStartCoverage } = props;
-  if (!state.coverageScope) return <BatchProgressView {...props} />;
+  const { state, agent, onReplan, ...rest } = props;
+  const batchProps = { state, agent, ...rest };
+  if (!state.coverageScope) return <BatchProgressView {...batchProps} />;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <CoveragePlanResultPanel
         state={state}
-        canReplan={Boolean(agent && onStartCoverage)}
-        onStartCoverage={onStartCoverage}
+        canReplan={Boolean(agent && onReplan)}
+        onReplan={onReplan}
       />
-      <BatchProgressView {...props} />
+      <BatchProgressView {...batchProps} />
     </div>
   );
 }
@@ -45,11 +46,11 @@ export function SummaryView(props: {
 function CoveragePlanResultPanel({
   state,
   canReplan,
-  onStartCoverage,
+  onReplan,
 }: {
   state: OutlineStateSnapshot;
   canReplan: boolean;
-  onStartCoverage?: () => Promise<void>;
+  onReplan?: () => Promise<void>;
 }) {
   const [result, setResult] = useState<CoveragePlanResult | null>(null);
   const [loading, setLoading] = useState(true);
@@ -158,7 +159,7 @@ function CoveragePlanResultPanel({
               </Link>
               {remaining > 0 && canReplan && (
                 <button
-                  onClick={() => void onStartCoverage?.()}
+                  onClick={() => void onReplan?.()}
                   className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground shadow-sm hover:bg-primary/90"
                   title="Start a new plan over the gaps that remain"
                 >
