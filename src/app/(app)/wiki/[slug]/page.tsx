@@ -7,7 +7,8 @@ import {
 } from "@/lib/wiki/read";
 import { listPagesWithFrontmatter } from "@/lib/wiki/wiki-pages";
 import { loadWikiPagesCached } from "@/lib/wiki/wiki-index";
-import { compilePage, type CompiledPage } from "@/lib/wiki/render";
+import { type CompiledPage } from "@/lib/wiki/render";
+import { compilePageCached } from "@/lib/wiki/compile-cache";
 import { validateComponents } from "@/lib/wiki/validate";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { checkPageDrift } from "@/lib/drift";
@@ -55,7 +56,7 @@ export default async function WikiPage({
   let compiled: CompiledPage | null = null;
   let compileError: string | null = null;
   try {
-    compiled = await compilePage(raw.source);
+    compiled = await compilePageCached(raw.source);
   } catch (err) {
     compileError = err instanceof Error ? err.message : String(err);
   }
@@ -107,7 +108,7 @@ export async function generateMetadata({ params }: { params: Params }) {
   if (!resolved) return { title: "Not found" };
   const raw = resolved.page;
   try {
-    const { frontmatter } = await compilePage(raw.source);
+    const { frontmatter } = await compilePageCached(raw.source);
     return { title: frontmatter.title };
   } catch {
     // Malformed page — the body renders the reformat view; salvage a title.
