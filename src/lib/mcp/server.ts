@@ -3,9 +3,10 @@
  *
  * A thin adapter: it registers the read **Resources** (`codewiki://routing-map`,
  * `codewiki://page/{slug}`, `codewiki://authoring-guide`) and the **Tools**
- * (`capability_search`, `check_coverage`, `check_drift`, `find_related`,
- * `get_authoring_guide`, `get_page`, `get_routing_map`, `get_source`,
- * `save_page`) over the domain operations in `operations.ts`, then maps their
+ * (`capability_search`, `check_dedup`, `check_drift`, `find_related`,
+ * `get_authoring_guide`, `get_coverage`, `get_page`, `get_routing_map`,
+ * `get_source`, `save_page`) over the domain operations in `operations.ts`,
+ * then maps their
  * results onto MCP content. There is no `expand` here (ADR-0027): the caller
  * is itself an agent, so CodeWiki never spawns a nested Agent on its behalf —
  * the write operation is Direct authoring via `save_page`, and no
@@ -33,8 +34,9 @@ import { parseLineRange } from "@/lib/source/window";
 import { WikiNotGeneratedError } from "@/lib/wiki/target";
 import {
   capabilitySearchOp,
-  checkCoverageOp,
+  checkDedupOp,
   checkDriftOp,
+  coverageOp,
   findRelatedOp,
   getPageOp,
   getRoutingMapOp,
@@ -397,24 +399,25 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
       guard(async () => ({ content: text(buildAuthoringGuide()) })),
   );
 
-  addTool(server, "check_coverage",
+  addTool(server, "check_dedup",
     {
-      title: "Coverage check (dedup precheck)",
+      title: "Dedup check (duplicate-page precheck)",
       description:
-        "Is this concept already covered by an existing page? Call this " +
-        "BEFORE authoring a page with save_page, so you don't spend the work " +
-        "on content that will be turned away as a duplicate. Advisory only — " +
+        "Would this page duplicate an existing one? Call this BEFORE " +
+        "authoring a page with save_page, so you don't spend the work on " +
+        "content that will be turned away as a duplicate. Advisory only — " +
         "save_page re-runs the authoritative check under the write lock. " +
-        "covered=true returns the existing page: read it with get_page and " +
+        "duplicate=true returns the existing page: read it with get_page and " +
         "update it (save_page with its id) instead of creating a " +
-        "near-duplicate. First time authoring? Read the guide: " +
-        "get_authoring_guide.",
+        "near-duplicate. (For what the wiki does and doesn't cover " +
+        "codebase-wide, use get_coverage instead.) First time authoring? " +
+        "Read the guide: get_authoring_guide.",
       inputSchema: {
         concept: z.string().min(1).describe("The topic you intend to write about"),
         cwd: z.string().optional(),
       },
       outputSchema: {
-        covered: z.boolean(),
+        duplicate: z.boolean(),
         page: z
           .object({
             id: z.string(),
@@ -428,13 +431,102 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
     },
     async ({ concept, cwd: callCwd }) =>
       guard(async () => {
-        const result = await checkCoverageOp(concept, callCwd);
-        const summary = result.covered
-          ? `Covered by "${result.page.title}" (${result.page.url}) — update that page instead of creating a new one.`
-          : `Not covered — authoring a new page is appropriate.`;
+        const result = await checkDedupOp(concept, callCwd);
+        const summary = result.duplicate
+          ? `Duplicate of "${result.page.title}" (${result.page.url}) — update that page instead of creating a new one.`
+          : `No duplicate — authoring a new page is appropriate.`;
         return {
           content: text(summary),
           structuredContent: result as unknown as Record<string, unknown>,
+        };
+      }),
+  );
+
+  addTool(server, "get_coverage",
+    {
+      title: "Coverage (file tiers + Gap list)",
+      description:
+        "What does the wiki not cover? Classifies every source file live " +
+        "against the wiki: documented (a non-overview page cites it), mapped " +
+        "(only an Area overview claims it — territory without pages), or " +
+        "unmapped (nothing cites it; the file postdates the last bootstrap). " +
+        "gaps is the worklist: non-documented files ranked by import-graph " +
+        "degree, most load-bearing first — pick your next page from the top " +
+        "of it rather than guessing. Distinct from check_dedup, which asks " +
+        "whether one specific concept already has a page. Computed fresh on " +
+        "every call; nothing is cached.",
+      inputSchema: {
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(500)
+          .optional()
+          .describe("Max gap rows to return (default 50)"),
+        cwd: z.string().optional(),
+      },
+      outputSchema: {
+        totals: z.object({
+          files: z.number(),
+          documented: z.number(),
+          mapped: z.number(),
+          unmapped: z.number(),
+        }),
+        areas: z.array(
+          z.object({
+            overview: z.object({
+              id: z.string(),
+              slug: z.string(),
+              title: z.string(),
+              url: z.string(),
+            }),
+            documented: z.number(),
+            mapped: z.number(),
+            total: z.number(),
+          }),
+        ),
+        gaps: z.array(
+          z.object({
+            path: z.string(),
+            tier: z.enum(["unmapped", "mapped"]),
+            degree: z.number(),
+            area: z
+              .object({
+                id: z.string(),
+                slug: z.string(),
+                title: z.string(),
+                url: z.string(),
+              })
+              .nullable(),
+          }),
+        ),
+        gapsTruncated: z.boolean(),
+      },
+    },
+    async ({ limit, cwd: callCwd }) =>
+      guard(async () => {
+        const report = await coverageOp(callCwd);
+        const max = limit ?? 50;
+        const gaps = report.gaps.slice(0, max);
+        const { totals } = report;
+        const top = gaps
+          .slice(0, 10)
+          .map((g) => `${g.path} (degree ${g.degree}, ${g.tier})`)
+          .join("\n");
+        const summary =
+          `${totals.documented}/${totals.files} files documented, ` +
+          `${totals.mapped} mapped, ${totals.unmapped} unmapped.` +
+          (gaps.length ? `\nTop gaps:\n${top}` : "\nNo gaps — fully documented.");
+        return {
+          content: text(summary),
+          // The per-file classification list is dropped from the wire (like
+          // slimRoutingMap): an agent acts on the gaps, not the inventory.
+          structuredContent: {
+            totals,
+            areas: report.areas,
+            gaps,
+            gapsTruncated: report.gaps.length > gaps.length,
+          },
         };
       }),
   );
@@ -537,7 +629,7 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
           "covered (dedup-at-source): update the returned page (save_page " +
           "with its id) instead of retitling to force a create. status " +
           '"busy" means another write holds the lock; retry shortly. Call ' +
-          "check_coverage before authoring to avoid wasted work, and read " +
+          "check_dedup before authoring to avoid wasted work, and read " +
           "the authoring guide (get_authoring_guide / " +
           "codewiki://authoring-guide) before your first save.",
         inputSchema: {

@@ -45,10 +45,11 @@ describe("createCodewikiMcpServer", () => {
     const names = (await client.listTools()).tools.map((t) => t.name).sort();
     expect(names).toEqual([
       "capability_search",
-      "check_coverage",
+      "check_dedup",
       "check_drift",
       "find_related",
       "get_authoring_guide",
+      "get_coverage",
       "get_page",
       "get_routing_map",
       "get_source",
@@ -253,25 +254,100 @@ describe("createCodewikiMcpServer", () => {
     expect(JSON.stringify(tool.content)).toContain("CodeWiki authoring guide");
   });
 
-  it("check_coverage answers the dedup precheck without writing", async () => {
+  it("check_dedup answers the dedup precheck without writing", async () => {
     const { client } = await connect({ readOnly: true }); // read-only survives
     const hit = await client.callTool({
-      name: "check_coverage",
+      name: "check_dedup",
       arguments: { concept: "login flow" },
     });
     expect(hit.isError).toBeFalsy();
-    const covered = hit.structuredContent as {
-      covered: boolean;
+    const dup = hit.structuredContent as {
+      duplicate: boolean;
       page?: { slug: string };
     };
-    expect(covered.covered).toBe(true);
-    expect(covered.page?.slug).toBe("login-flow");
+    expect(dup.duplicate).toBe(true);
+    expect(dup.page?.slug).toBe("login-flow");
 
     const miss = await client.callTool({
-      name: "check_coverage",
+      name: "check_dedup",
       arguments: { concept: "database sharding strategy" },
     });
-    expect((miss.structuredContent as { covered: boolean }).covered).toBe(false);
+    expect((miss.structuredContent as { duplicate: boolean }).duplicate).toBe(false);
+  });
+
+  it("get_coverage classifies the file universe and ranks the gap list", async () => {
+    // Coverage's denominator is the tracked-file walk, so the target must be
+    // a git repo with the source files in the index.
+    execSync("git init -q", { cwd });
+    await mkdir(join(cwd, "src"), { recursive: true });
+    await writeFile(
+      join(cwd, "src", "auth.ts"),
+      'import { session } from "./session";\nexport const a = session;\n',
+      "utf8",
+    );
+    await writeFile(join(cwd, "src", "session.ts"), "export const session = 1;\n", "utf8");
+    execSync("git add src", { cwd });
+
+    // An Area overview stamps both files (jurisdiction, not documentation)…
+    await writeFile(
+      join(cwd, WIKI_DIR, "auth-area.mdx"),
+      [
+        "---",
+        "id: AUTHAREA",
+        "title: Auth",
+        "type: overview",
+        "generated_at_sha: abc1234",
+        "references:",
+        "  - kind: file",
+        "    path: src/auth.ts",
+        "  - kind: file",
+        "    path: src/session.ts",
+        "---",
+        "",
+        "# Auth",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    // …while a flow's authored citation documents only auth.ts.
+    await writeFile(
+      join(cwd, WIKI_DIR, "login.mdx"),
+      [
+        "---",
+        "id: LOGIN",
+        "title: Login",
+        "type: flow",
+        "generated_at_sha: abc1234",
+        "references:",
+        "  - kind: file",
+        "    path: src/auth.ts",
+        "---",
+        "",
+        "# Login",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+
+    const { client } = await connect({ readOnly: true }); // read-only survives
+    const res = await client.callTool({ name: "get_coverage", arguments: {} });
+    expect(res.isError).toBeFalsy();
+    const report = res.structuredContent as {
+      totals: { files: number; documented: number; mapped: number; unmapped: number };
+      areas: { overview: { slug: string }; documented: number; mapped: number }[];
+      gaps: { path: string; tier: string; area: { slug: string } | null }[];
+      gapsTruncated: boolean;
+    };
+    expect(report.totals).toEqual({ files: 2, documented: 1, mapped: 1, unmapped: 0 });
+    expect(report.areas).toHaveLength(1);
+    expect(report.areas[0]).toMatchObject({ documented: 1, mapped: 1 });
+    expect(report.gaps).toHaveLength(1);
+    expect(report.gaps[0]).toMatchObject({
+      path: "src/session.ts",
+      tier: "mapped",
+      area: expect.objectContaining({ slug: "auth-area" }),
+    });
+    expect(report.gapsTruncated).toBe(false);
   });
 
   it("check_drift lists the pages citing the given paths", async () => {

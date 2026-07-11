@@ -10,6 +10,7 @@ import {
   ChevronRight,
   Map as MapIcon,
   ArrowRight,
+  Gauge,
   Loader2,
   Combine,
   Network,
@@ -227,6 +228,7 @@ export function WikiSidebar({
     : currentSegment;
   const onPlanRoute = pathname === "/wiki/plan";
   const onDriftRoute = pathname === "/wiki/drift";
+  const onCoverageRoute = pathname === "/wiki/coverage";
   const onCatchupRoute = pathname === "/wiki/catchup";
   const onConsolidateRoute = pathname === "/wiki/consolidate";
   const onGraphRoute = pathname === "/wiki/graph";
@@ -384,6 +386,15 @@ export function WikiSidebar({
               · Freshness
             </span>
           </span>
+        </NavLink>
+
+        <NavLink
+          href="/wiki/coverage"
+          active={onCoverageRoute}
+          title="What the wiki covers and what it doesn't — documented, mapped, and unmapped files"
+        >
+          <Gauge className="size-3.5 shrink-0" />
+          <span className="flex-1 truncate">Coverage</span>
         </NavLink>
 
         <NavLink

@@ -6,9 +6,9 @@
  * generation Agent is necessary there. The MCP live endpoint no longer
  * exposes expand (ADR-0027): its caller is itself an agent, and its write
  * path is Direct authoring (`save-page.ts`), which shares this module's lock
- * and dedup rule (`findCoverage`).
+ * and dedup rule (`findDuplicate`).
  *
- *   1. dedup (`findCoverage`) — no lock; the common case returns instantly
+ *   1. dedup (`findDuplicate`) — no lock; the common case returns instantly
  *   2. acquire the global expand lock (busy on timeout)
  *   3. re-check dedup under the lock (a racing expand may have just created it)
  *   4. charge the cross-process generation budget (rate-limited when full)
@@ -20,7 +20,7 @@
  */
 
 import type { Agent } from "@/lib/agents";
-import { findCoverage } from "@/lib/wiki/expand";
+import { findDuplicate } from "@/lib/wiki/expand";
 // Type-only: generatePage statically pulls the Next MDX/RSC runtime (render.tsx)
 // and tree-sitter. We load it *dynamically* in the generate branch (below) so
 // the live endpoint's static module graph stays Next-free.
@@ -89,7 +89,7 @@ export async function expandConcept(
   const { cwd, wikiDir, concept, agent } = opts;
 
   // 1. Dedup-at-source — no lock; the overwhelmingly common path.
-  const hit = findCoverage(await loadOrBuildRoutingMap(wikiDir), concept);
+  const hit = findDuplicate(await loadOrBuildRoutingMap(wikiDir), concept);
   if (hit) return { status: "exists", score: hit.score, page: pageRef(hit.entry) };
 
   // 2. Serialize the generate critical section across processes.
@@ -97,7 +97,7 @@ export async function expandConcept(
     wikiDir,
     async () => {
       // 3. Re-check dedup: a racing expand may have created it while we waited.
-      const reHit = findCoverage(await loadOrBuildRoutingMap(wikiDir), concept);
+      const reHit = findDuplicate(await loadOrBuildRoutingMap(wikiDir), concept);
       if (reHit) {
         return { status: "exists", score: reHit.score, page: pageRef(reHit.entry) };
       }

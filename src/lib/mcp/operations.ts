@@ -26,7 +26,11 @@ import {
   capabilitySearchHits,
   type CapabilityHit,
 } from "@/lib/wiki/capability-search";
-import { findCoverage } from "@/lib/wiki/expand";
+import {
+  buildCoverageReport,
+  type CoverageReport,
+} from "@/lib/wiki/coverage";
+import { findDuplicate } from "@/lib/wiki/expand";
 import { pageRef, type PageRef } from "@/lib/wiki/expand-service";
 import { findRelatedHits, type RelatedHit } from "@/lib/wiki/find-related";
 import { listSlugs, readPage } from "@/lib/wiki/read";
@@ -179,26 +183,39 @@ export async function listPageSlugs(callCwd?: string): Promise<string[]> {
 
 export type { AffectedPage, SavePageInput, SavePageOutcome };
 
-export type CoverageResult =
-  | { covered: true; page: PageRef; score: number }
-  | { covered: false };
+export type DedupResult =
+  | { duplicate: true; page: PageRef; score: number }
+  | { duplicate: false };
 
 /**
- * **Coverage check** (ADR-0027, read-only): the dedup-at-source precheck an
- * agent runs *before* authoring, so it doesn't spend the work on a page that
- * will be turned away. Advisory only — the authoritative check re-runs under
- * the write lock inside save_page.
+ * **Dedup check** (ADR-0027, read-only; renamed from "coverage check" by
+ * ADR-0029): the dedup-at-source precheck an agent runs *before* authoring, so
+ * it doesn't spend the work on a page that will be turned away. Advisory only —
+ * the authoritative check re-runs under the write lock inside save_page.
  */
-export async function checkCoverageOp(
+export async function checkDedupOp(
   concept: string,
   callCwd?: string,
-): Promise<CoverageResult> {
+): Promise<DedupResult> {
   const { wikiDir } = await resolveAgentWikiTarget(callCwd);
   const map = await loadOrBuildRoutingMap(wikiDir);
-  const hit = findCoverage(map, concept);
+  const hit = findDuplicate(map, concept);
   return hit
-    ? { covered: true, page: pageRef(hit.entry), score: hit.score }
-    : { covered: false };
+    ? { duplicate: true, page: pageRef(hit.entry), score: hit.score }
+    : { duplicate: false };
+}
+
+/**
+ * **Coverage** (ADR-0029, read-only): the live file-tier accounting — every
+ * File-universe file classified unmapped / mapped / documented, with per-Area
+ * rollups and the degree-ranked **Gap list**. Computed against current source
+ * on every call, never cached or committed; the same
+ * {@link buildCoverageReport} core the `/wiki/coverage` reader route renders,
+ * so the two consumers cannot disagree.
+ */
+export async function coverageOp(callCwd?: string): Promise<CoverageReport> {
+  const target = await resolveAgentWikiTarget(callCwd);
+  return buildCoverageReport(target);
 }
 
 /**

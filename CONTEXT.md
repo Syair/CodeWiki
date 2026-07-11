@@ -50,6 +50,10 @@ _Avoid_: Section, child doc, nested note
 A Page with no **Parent**. The Overview is one Root among several, not a single mandatory top.
 _Avoid_: Home, index
 
+**Area**:
+A forest **Root** born from the bootstrap partition: one Louvain community of the code-graph, which the chosen **Agent** names and overviews but does not draw the boundaries of (ADR-0022). Its overview page carries mechanically-stamped references to the community's whole file set — the record from which Round-2 scoping and **Coverage**'s per-Area rollups both recover `area → files`.
+_Avoid_: Cluster, community (those name the partition input, not the page), section
+
 **Navigation forest**:
 The tree-shaped sidebar overlay — multiple Roots, each Page reachable by exactly one path — that replaces the type-grouped sidebar. **Type** (flow/overview/module/glossary) survives as page metadata (drift sorting, outline bias) but no longer drives navigation.
 _Avoid_: Page hierarchy (ambiguous with the link graph)
@@ -83,11 +87,11 @@ A page→page relevance score combining two signals — direct cross-links and *
 _Avoid_: Relevance (ambiguous with text search), recommendation
 
 **Routing map**:
-A committed, derived index (`.codewiki/index.json`) of the whole wiki — each page's id, title, path, parent, type, one-line purpose, and referenced code paths — regenerated on every structural change and rebuildable from page frontmatter at any time. The pages stay the source of truth; the map is a cache that materializes the **Reverse index**, the search index, and the **Capability** layer into one artifact, and is the offline contract an external **Agent** reads to navigate the forest, detect coverage gaps, and find reusable code. Its live counterpart is the **Live endpoint**.
+A committed, derived index (`.codewiki/index.json`) of the whole wiki — each page's id, title, path, parent, type, one-line purpose, and referenced code paths — regenerated on every structural change and rebuildable from page frontmatter at any time. The pages stay the source of truth; the map is a cache that materializes the **Reverse index**, the search index, and the **Capability** layer into one artifact, and is the offline contract an external **Agent** reads to navigate the forest and find reusable code. What is and isn't covered is never read from the map — **Coverage** is computed live, because its denominator moves with every code commit. Its live counterpart is the **Live endpoint**.
 _Avoid_: Sitemap, manifest, TOC (it is read by agents, not only humans)
 
 **Live endpoint**:
-The local process through which an external agent *invokes* CodeWiki operations rather than only reading the static **Routing map**. The live counterpart to the map's offline contract: the map is read, the live endpoint is called. Its write operation is **Direct authoring** — the caller authors a page and the endpoint validates, stamps, and integrates it — honoring **dedup-at-source** (a page for already-covered content is turned away toward the existing page) and serializing writes so concurrent authors can't duplicate a page. Its read operations are the **Coverage check** (the dedup precheck), query-based *find related*, and **Capability search** — "does something already do X?" — answered over the **Capability** layer of the **Routing map**. It does not perform **Expansion**: the caller is itself an agent, so CodeWiki never spawns a nested **Agent** on its behalf. Operates on the codebase it is pointed at, never the desktop app's current project. See ADR-0020.
+The local process through which an external agent *invokes* CodeWiki operations rather than only reading the static **Routing map**. The live counterpart to the map's offline contract: the map is read, the live endpoint is called. Its write operation is **Direct authoring** — the caller authors a page and the endpoint validates, stamps, and integrates it — honoring **dedup-at-source** (a page for already-covered content is turned away toward the existing page) and serializing writes so concurrent authors can't duplicate a page. Its read operations are the **Dedup check** (the duplicate-page precheck), the **Gap list** (**Coverage**'s ranked worklist), query-based *find related*, and **Capability search** — "does something already do X?" — answered over the **Capability** layer of the **Routing map**. It does not perform **Expansion**: the caller is itself an agent, so CodeWiki never spawns a nested **Agent** on its behalf. Operates on the codebase it is pointed at, never the desktop app's current project. See ADR-0020.
 _Avoid_: API, server, MCP, HTTP (these name how it is realized; the domain term is the live endpoint)
 
 ### Reuse
@@ -128,9 +132,9 @@ _Avoid_: Elaboration, drill-down (as the canonical noun)
 The write flow of the **Live endpoint**: an external agent — one CodeWiki does *not* spawn, already working in the repo with its own context — authors a page's content itself (title, type, body, references, capabilities) and submits it; CodeWiki validates it against the page format, enforces **dedup-at-source** under the write lock, and stamps everything it alone may assert (page id, slug, **Provenance** `direct`, `generated_at_sha`, drift hashes — captured at write time, never taken from the caller). The third growth flow beside **Expansion** (additive, CodeWiki-generates) and **Consolidation** (structural, gated): additive and ungated like Expansion, so created pages land in the **Review queue**. Content-only on update — re-parenting, merging, and deleting remain **Consolidation**'s alone.
 _Avoid_: Submission, contribution, push, write API
 
-**Coverage check**:
-The **Live endpoint**'s read-only "is this concept already covered?" query — the dedup-at-source precheck an external agent runs *before* authoring, so it doesn't spend the work on a page that will be turned away. Advisory only: the authoritative check runs again under the write lock at **Direct authoring** time.
-_Avoid_: Expand (its old carrier), existence check
+**Dedup check**:
+The **Live endpoint**'s read-only "would this page duplicate an existing one?" query — the dedup-at-source precheck an external agent runs *before* authoring, so it doesn't spend the work on a page that will be turned away. Advisory only: the authoritative check runs again under the write lock at **Direct authoring** time. Renamed from *coverage check* when **Coverage** claimed the word: this is a concept-level duplicate question, and never was an accounting of covered code.
+_Avoid_: Coverage check (former name), expand (its old carrier), existence check
 
 **Selection**:
 A range of text a reader highlights in a rendered page, the anchor for the two Feature-1 actions — *find related* (read-only retrieval over the **Routing map**) and *expand* (generate a deepening **Sub-page**).
@@ -168,6 +172,30 @@ Every cited symbol still resolves, but at least one's content has changed since 
 
 **Broken**:
 At least one cited symbol no longer resolves at its captured location — renamed, deleted, or moved out of file. Stronger banner; "regenerate" would feed Claude nothing to anchor on, so the action is `[investigate]` instead.
+
+## Coverage
+
+**Coverage**:
+The live tri-state accounting of what the wiki does and doesn't cover: every file in the **File universe** classified **Unmapped**, **Mapped**, or **Documented** at read time, by joining current source against pages' `references:`. Never committed and never cached in the **Routing map** — the denominator moves with every code commit, and a stored coverage number that lies about the code is the disease this product exists to cure. The metric is flat, auditable counts (per **Area** and total); the weighted worklist is the **Gap list**. One computation, two consumers: the human **Coverage view** (`/wiki/coverage`) and the **Live endpoint**. Answers "what was never written?" — where **Drift** answers "is what's written still true?" and the **Dedup check** answers "would this page be a duplicate?".
+_Avoid_: Coverage check (the dedup precheck's former name), completeness, coverage map (it is a computation, not an artifact)
+
+**File universe**:
+The denominator of **Coverage**: the mechanically-enumerated set of source files that exist to be covered — the same walk and fixed exclude set (tests, configs, generated output, vendored code) the bootstrap code-graph uses. Mechanical by design: a coverage claim is only trustworthy if nothing judged its way into or out of the denominator.
+_Avoid_: File list, corpus, codebase (the universe is the *filtered* enumeration)
+
+**Unmapped**:
+The **Coverage** tier for a file no page cites at all — not even an **Area** overview's stamped community set. Absence with a meaning: files land here when they appear after bootstrap, so a growing Unmapped count is the signal that the partition has drifted and re-clustering is due.
+
+**Mapped**:
+The **Coverage** tier for a file cited *only* by mechanically-stamped references — an **Area** overview's community set. The deliberate Round-1 state: the map exists, the territory is unwritten. An overview's stamped citation is a claim of jurisdiction, not documentation — which is why it can never make a file count as covered.
+
+**Documented**:
+The **Coverage** tier for a file with at least one *authored* reference — cited by a page of any non-overview type, where an **Agent** or human chose to cite it. The tier line is stamped-vs-authored, not narrative merit: a thin **Module** export row counts, consistent with file-level granularity already accepting that one cited symbol covers its file. Symbol-level accounting is the natural future refinement — **Citation units** already define that math.
+_Avoid_: Covered (as a binary — coverage has three states), complete
+
+**Gap list**:
+**Coverage**'s ranked worklist: the Unmapped and Mapped files ordered by import-graph degree, load-bearing files first — "document next" starts where the repo leans hardest. Served on the **Coverage view** (wired to Area deepening) and as a **Live endpoint** read operation, so an external agent fills real gaps instead of guessing at them. Only the worklist is weighted; the metric stays flat.
+_Avoid_: Coverage gaps (the gaps are just the non-Documented tiers, not a separate concept), backlog, todo list
 
 ## Example dialogue
 

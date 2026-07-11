@@ -50,9 +50,9 @@ If you need a concept the wiki does not cover (no matching page, no relevant
 endpoint** (`codewiki-mcp` — the `mcp__codewiki__*` tools). You are already in
 the repo with context; you author the content, CodeWiki validates and stamps it.
 
-1. **`check_coverage`** with the concept. Covered ⇒ read the returned page
-   (dedup-at-source is common and good); update it (`save_page` with its `id`)
-   only if it's missing what you need.
+1. **`check_dedup`** with the concept. `duplicate=true` ⇒ read the returned
+   page (dedup-at-source is common and good); update it (`save_page` with its
+   `id`) only if it's missing what you need.
 2. **Read the authoring guide** (`get_authoring_guide`) before your first
    save — citation model, component vocabulary, page types, title rule.
 3. **`save_page`** with `{title, type, parentId?, body}` — MDX body *without*
@@ -71,7 +71,10 @@ is available, work from what the files already give you and tell the user.
 ## Rules
 
 - **Read before you write.** Most "gaps" are already covered under a different
-  title — check the routing map, `byFile`, and `check_coverage` first.
+  title — check the routing map, `byFile`, and `check_dedup` first.
+- **Pick real gaps.** `get_coverage` classifies every source file against the
+  wiki (documented / mapped / unmapped) and returns a `gaps` worklist ranked
+  most-load-bearing first — choose from its top rather than guessing.
 - **Author only genuine gaps relevant to your current task.** Don't
   pre-emptively document the whole repo.
 - **Never hand-edit `.codewiki/*.mdx` or `index.json`.** Pages carry stamped

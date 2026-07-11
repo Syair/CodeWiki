@@ -25,7 +25,7 @@ import { canonicalPageUrl } from "@/lib/wiki/page-url";
 
 /**
  * Top-N existing pages related to `query` — read-only retrieval over the routing
- * map. Looser than `findCoverage`'s dedup: a lower default threshold and a
+ * map. Looser than `findDuplicate`'s dedup: a lower default threshold and a
  * ranked list rather than a single best match. Ties break by slug so results are
  * deterministic.
  */
