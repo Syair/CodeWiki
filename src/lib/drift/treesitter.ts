@@ -322,6 +322,54 @@ export async function resolveSymbol(
 export const defaultSymbolResolver: SymbolResolver = resolveSymbol;
 
 /**
+ * Parse `source` once and index every declaration by name — first occurrence in
+ * document order winning, exactly the match {@link resolveSymbol} returns for a
+ * single name. The drift sweep cites many symbols per file (COD-perf: ~3.4x
+ * symbol citations per distinct file), and {@link resolveSymbol} re-parses the
+ * whole file for each. Indexing a file once and answering every citation from
+ * the returned map replaces one parse per citation with one parse per file.
+ *
+ * The walk mirrors {@link resolveSymbol}: same `SKIP_SUBTREES`, same
+ * `declarationName`/`hashTarget`/`signatureOf`, same pre-order descent (so
+ * nested declarations like methods are found) — only it collects all names
+ * instead of stopping at one.
+ */
+export async function indexSymbols(
+  source: string,
+  lang: LangId,
+): Promise<Map<string, ResolvedSymbol>> {
+  const language = await loadLanguage(lang);
+  sharedParser ??= new Parser();
+  sharedParser.setLanguage(language);
+  const tree = sharedParser.parse(source);
+  const out = new Map<string, ResolvedSymbol>();
+  if (!tree) return out;
+  try {
+    const visit = (node: Node) => {
+      if (SKIP_SUBTREES.has(node.type)) return;
+      const name = declarationName(node);
+      if (name && !out.has(name)) {
+        const target = hashTarget(node);
+        out.set(name, {
+          startLine: target.startPosition.row + 1,
+          endLine: target.endPosition.row + 1,
+          text: target.text,
+          signature: signatureOf(node),
+        });
+      }
+      for (let i = 0; i < node.namedChildCount; i++) {
+        const child = node.namedChild(i);
+        if (child) visit(child);
+      }
+    };
+    visit(tree.rootNode);
+    return out;
+  } finally {
+    tree.delete();
+  }
+}
+
+/**
  * Regex declaration-finder: scans top-down for the first line matching common
  * declaration shapes. Best-effort, no AST — the fallback for the ~18 file types
  * the source viewer allows but tree-sitter can't parse. Lifted out of
