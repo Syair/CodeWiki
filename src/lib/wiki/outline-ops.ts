@@ -41,12 +41,24 @@ import {
   removeDraftPage,
   type BatchPageState,
   type CoverageScope,
+  type PlanBatchInfo,
   type OutlineStateSnapshot,
 } from "./outline-state";
 import { listPagesWithFrontmatter } from "./wiki-pages";
 import { runOutlinePipeline, type RunPipelineOptions } from "./outline-run";
 import { runBatch, retryOnePage, type StartBatchOptions } from "./outline-batch";
-import { buildCoverageReport, type CoverageReport } from "./coverage";
+import {
+  buildCoverageReport,
+  buildCoverageGraph,
+  type CoverageReport,
+  type CoverageGraph,
+} from "./coverage";
+import {
+  buildPlanningSlices,
+  selectPlanningSlices,
+  progressByArea,
+} from "./planning-slices";
+import { DEFAULT_PAGE_BUDGET } from "./merge-run";
 import {
   computeCoveragePlanResult,
   type CoveragePlanResult,
@@ -84,8 +96,18 @@ async function defaultLoadAreaOverview(
 
 /** Default number of top Gap-list files a Coverage-scoped plan targets (COD-69). */
 export const DEFAULT_COVERAGE_PLAN_LIMIT = 40;
-/** Hard ceiling on the client-supplied limit, so one request can't scope the whole repo. */
+/** Hard ceiling on any client-supplied budget, so one request can't scope the whole repo. */
 export const MAX_COVERAGE_PLAN_LIMIT = 200;
+/** Default scout-call budget for a coverage batch (COD-94) — how many slices scout. */
+export const DEFAULT_SCOUT_BUDGET = 8;
+/**
+ * Degree-ranked cap on an Area plan's target files (COD-94). Bounds the detail
+ * prompt for an oversized Area, but — unlike the old lexicographic first-40 cut
+ * that lived in `buildAreaDetailPrompt` — the cut is by import-graph degree
+ * (`report.gaps` order) and the *capped* set is stored into `PlanningScope`, so
+ * the prompt scope and the measured scope are identical (AC#1).
+ */
+export const MAX_AREA_PLAN_TARGETS = 40;
 
 /* ------------------------------------------------------------------------ */
 /* Result + error contract                                                   */
@@ -119,6 +141,8 @@ export type OutlineOpDeps = {
   retryOnePage: (opts: Parameters<typeof retryOnePage>[0]) => Promise<void>;
   /** Live Coverage computation (COD-69) — injected so ops test with a stub report. */
   buildCoverage: (target: WikiTarget) => Promise<CoverageReport>;
+  /** Live Coverage + graph inputs (COD-94) — for planning-slice construction. */
+  buildCoverageGraph: (target: WikiTarget) => Promise<CoverageGraph>;
   /** Load an Area overview's id/title/files (COD-71) — injected for testing. */
   loadAreaOverview: (wikiDir: string, slug: string) => Promise<AreaOverviewInfo | null>;
 };
@@ -129,6 +153,7 @@ const defaultDeps: OutlineOpDeps = {
   runBatch,
   retryOnePage,
   buildCoverage: buildCoverageReport,
+  buildCoverageGraph,
   loadAreaOverview: defaultLoadAreaOverview,
 };
 
@@ -210,27 +235,43 @@ export async function startOutline(
 }
 
 /**
- * Start a Coverage-scoped planning run (COD-69, ADR-0029). Unlike
- * {@link startOutline}, the scope is not the whole project: the server derives
- * the highest-ranked Gap-list files from *live* Coverage, snapshots them onto
- * `coverageScope` (the stable baseline COD-72/COD-73 read), and drives the
- * outline agent against that set. The client may cap how many top gaps via
- * `limit` but never asserts a tier or a file classification — that is computed
- * here. 409 if a run is already in flight; 400 if there is nothing to plan.
+ * Start a Coverage planning batch (COD-94, ADR-0031). Replaces COD-69's flat
+ * top-N-file prompt: the server builds deterministic **Planning slices** from the
+ * whole live Gap list, selects a budget-bounded, Area-diverse subset (a hub-heavy
+ * Area cannot consume the batch), and drives bounded parallel scouts + one merge
+ * pass into the same review gate. `coverageScope.targetFiles` is the distinct
+ * seed-gap set of the selected slices — the exact set COD-73 measures actual
+ * closure over. Two budgets: `scoutBudget` (how many slices scout) and
+ * `pageBudget` (how many proposals reach review). 409 if a run is already in
+ * flight; 400 if there is nothing to plan.
  */
 export async function startCoveragePlan(
-  input: { cwd: string; wikiDir: string; agentId: string; model?: string; limit?: number },
+  input: {
+    cwd: string;
+    wikiDir: string;
+    agentId: string;
+    model?: string;
+    scoutBudget?: number;
+    pageBudget?: number;
+  },
   deps: OutlineOpDeps = defaultDeps,
 ): Promise<OpResult> {
   const { cwd, wikiDir, agentId } = input;
 
-  // Validate the one client-supplied knob before any state mutation.
-  let limit = DEFAULT_COVERAGE_PLAN_LIMIT;
-  if (input.limit !== undefined) {
-    if (!Number.isInteger(input.limit) || input.limit < 1) {
-      return fail("bad-request", "limit must be a positive integer");
+  // Validate the client-supplied budgets before any state mutation.
+  let scoutBudget = DEFAULT_SCOUT_BUDGET;
+  if (input.scoutBudget !== undefined) {
+    if (!Number.isInteger(input.scoutBudget) || input.scoutBudget < 1) {
+      return fail("bad-request", "scoutBudget must be a positive integer");
     }
-    limit = Math.min(input.limit, MAX_COVERAGE_PLAN_LIMIT);
+    scoutBudget = Math.min(input.scoutBudget, MAX_COVERAGE_PLAN_LIMIT);
+  }
+  let pageBudget = DEFAULT_PAGE_BUDGET;
+  if (input.pageBudget !== undefined) {
+    if (!Number.isInteger(input.pageBudget) || input.pageBudget < 1) {
+      return fail("bad-request", "pageBudget must be a positive integer");
+    }
+    pageBudget = Math.min(input.pageBudget, MAX_COVERAGE_PLAN_LIMIT);
   }
 
   const resolved = deps.resolveAgent(agentId, input.model);
@@ -247,13 +288,13 @@ export async function startCoveragePlan(
   resetState(cwd);
   newAbortController(cwd);
   // Pre-transition so /state polls immediately see the run has started; the
-  // pipeline skips the survey and moves to "outlining" on its first tick.
+  // pipeline skips the survey and moves to "outlining" (scouting) on its first tick.
   transitionPhase(cwd, "surveying");
 
-  // Server-authoritative scope: derive the ranked gap set from live Coverage.
-  let report: CoverageReport;
+  // Server-authoritative: derive the gap universe + graph inputs from live Coverage.
+  let graph: CoverageGraph;
   try {
-    report = await deps.buildCoverage({ cwd, wikiDir });
+    graph = await deps.buildCoverageGraph({ cwd, wikiDir });
   } catch (err) {
     const message = `Failed to compute Coverage: ${
       err instanceof Error ? err.message : String(err)
@@ -261,9 +302,9 @@ export async function startCoveragePlan(
     setError(cwd, message);
     return fail("internal", message);
   }
+  const { report, edges, map } = graph;
 
-  const topGaps = report.gaps.slice(0, limit);
-  if (topGaps.length === 0) {
+  if (report.gaps.length === 0) {
     // Nothing to plan — unwind to idle so the UI isn't stranded on "surveying".
     resetState(cwd);
     return fail(
@@ -272,14 +313,50 @@ export async function startCoveragePlan(
     );
   }
 
+  // Deterministic slice construction, then budget-bounded Area-diverse selection.
+  const allSlices = buildPlanningSlices({
+    gaps: report.gaps,
+    edges,
+    areas: report.areas,
+    map,
+  });
+  const selected = selectPlanningSlices(allSlices, {
+    scoutBudget,
+    progress: progressByArea(report.areas),
+  });
+  if (selected.length === 0) {
+    resetState(cwd);
+    return fail(
+      "bad-request",
+      "No planning slices could be built from the current gaps.",
+    );
+  }
+
+  // The batch's target gaps = the distinct seed gaps of the selected slices, in
+  // Gap-list (degree) order — the exact set COD-73 measures actual closure over.
+  const targetSet = new Set<string>();
+  for (const s of selected) for (const g of s.seedGaps) targetSet.add(g);
+  const targetGaps = report.gaps.filter((g) => targetSet.has(g.path));
+
   const coverageScope: CoverageScope = {
-    targetFiles: topGaps.map((g) => g.path),
-    targetTiers: Object.fromEntries(topGaps.map((g) => [g.path, g.tier])),
+    targetFiles: targetGaps.map((g) => g.path),
+    targetTiers: Object.fromEntries(targetGaps.map((g) => [g.path, g.tier])),
     baseline: report.totals,
-    limit,
+    limit: targetGaps.length,
     capturedAt: new Date().toISOString(),
   };
-  patchState(cwd, { coverageScope });
+
+  // Batch-level breadth for the review summary (WI8): what this batch considered
+  // and analyzed, plus each target's Area so review can count cross-Area Flows.
+  const targetAreas: Record<string, string> = {};
+  for (const g of targetGaps) if (g.area) targetAreas[g.path] = g.area.id;
+  const planBatchInfo: PlanBatchInfo = {
+    slicesAnalyzed: selected.length,
+    areasAnalyzed: new Set(selected.flatMap((s) => s.areaIds)).size,
+    gapsConsidered: report.gaps.length,
+    targetAreas,
+  };
+  patchState(cwd, { coverageScope, planBatchInfo });
 
   let existingPages;
   try {
@@ -293,12 +370,6 @@ export async function startCoveragePlan(
   }
   getState(cwd).existingPages = existingPages;
 
-  const coverageTargets = topGaps.map((g) => ({
-    path: g.path,
-    degree: g.degree,
-    tier: g.tier,
-  }));
-
   void deps
     .runPipeline({
       projectPath: cwd,
@@ -306,7 +377,7 @@ export async function startCoveragePlan(
       cwd,
       wikiDir,
       existingPages,
-      coverageTargets,
+      planningBatch: { slices: selected, pageBudget },
     })
     .catch((err) => {
       console.error("[outline-ops] coverage-plan pipeline crashed:", err);
@@ -371,9 +442,14 @@ export async function startAreaPlan(
   }
 
   // The Area's target gaps = its claimed files that are still non-Documented,
-  // taken in the Gap list's degree-ranked order.
+  // taken in the Gap list's degree-ranked order, then degree-capped (COD-94). The
+  // *same* capped list is both stored into the scope and threaded to the prompt,
+  // so a documented or lexicographically-earlier non-target file can never leak
+  // into planning (the divergence AC#1 forbids).
   const areaFileSet = new Set(overview.files);
-  const targetGaps = report.gaps.filter((g) => areaFileSet.has(g.path));
+  const targetGaps = report.gaps
+    .filter((g) => areaFileSet.has(g.path))
+    .slice(0, MAX_AREA_PLAN_TARGETS);
   if (targetGaps.length === 0) {
     resetState(cwd);
     return fail(
@@ -415,7 +491,7 @@ export async function startAreaPlan(
       cwd,
       wikiDir,
       existingPages,
-      areaPlan: { overviewSlug: slug },
+      areaPlan: { overviewSlug: slug, targetFiles: coverageScope.targetFiles },
     })
     .catch((err) => {
       console.error("[outline-ops] area-plan pipeline crashed:", err);

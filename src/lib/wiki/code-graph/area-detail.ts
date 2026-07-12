@@ -127,6 +127,14 @@ export async function proposeAreaDetail(input: {
   signal?: AbortSignal;
   /** Working dir for the agent run (the target codebase). */
   cwd?: string;
+  /**
+   * Cap on files shown in the prompt (COD-94). Defaults to `DEFAULT_FILES_LIMIT`
+   * for the legacy whole-Area deepen path. A Coverage-scoped plan (COD-71) passes
+   * `files.length` so the prompt shows *exactly* its already-bounded target set —
+   * the prompt scope then equals the measured `PlanningScope`, never a re-sorted
+   * or re-truncated subset (AC#1).
+   */
+  filesLimit?: number;
 }): Promise<ProposeDetailResult> {
   const outcome = await generateValidatedJson<Outline, ProposedPage[]>({
     agent: input.agent,
@@ -137,6 +145,7 @@ export async function proposeAreaDetail(input: {
         files: input.files,
         survey: input.survey,
         markers: input.markers,
+        filesLimit: input.filesLimit,
         validationErrors: validationErrors.length > 0 ? validationErrors : undefined,
       }),
     extract: extractOutlineJson,

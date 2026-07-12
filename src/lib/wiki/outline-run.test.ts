@@ -189,6 +189,77 @@ describe("runOutlinePipeline (fake agent)", () => {
     expect(agent.calls).toHaveLength(1);
   });
 
+  it("plans a coverage batch (COD-94): scouts the slices, merges, reaches review", async () => {
+    patchState(cwd, { phase: "surveying" }); // startCoveragePlan pre-transitions here
+    const scoutJson = JSON.stringify({
+      candidates: [
+        {
+          title: "Login handling",
+          type: "flow",
+          purpose: "How login works.",
+          topic: "Document login.",
+          candidate_references: [],
+          seed_gaps_addressed: ["src/auth/login.ts"],
+        },
+      ],
+      handoffs: [],
+    });
+    const mergeJson = JSON.stringify({
+      pages: [
+        {
+          title: "Auth handling",
+          type: "flow",
+          purpose: "Merged auth pages.",
+          topic: "Document auth.",
+          candidate_references: [],
+        },
+      ],
+    });
+    // Scout prompts say "scouting one **planning slice**"; the merge prompt says
+    // "merge step of CodeWiki" — route each call to the right canned response.
+    const agent = createFakeAgent({
+      respond: (prompt) =>
+        "```json\n" + (prompt.includes("merge** step") || prompt.includes("merge step") ? mergeJson : scoutJson) + "\n```",
+    });
+
+    const slice = (id: string, seed: string) => ({
+      id,
+      kind: "area" as const,
+      seedGaps: [seed],
+      contextFiles: [],
+      edges: [],
+      areaIds: [id.replace("area:", "")],
+      areaTitles: [id],
+      nearbyPages: [],
+      priority: { uniqueGaps: 1, degree: 1, areaCount: 1 },
+    });
+
+    await runOutlinePipeline({
+      projectPath: cwd,
+      agent,
+      cwd,
+      wikiDir,
+      existingPages: [],
+      planningBatch: {
+        slices: [slice("area:a", "src/auth/login.ts"), slice("area:b", "src/b.ts")],
+        pageBudget: 8,
+      },
+    });
+
+    const state = getState(cwd);
+    expect(state.phase, state.errorMessage).toBe("review");
+    // Two scouts + one merge.
+    expect(agent.calls).toHaveLength(3);
+    // scouts[] tracked per-slice progress to done.
+    expect(state.scouts?.map((s) => s.status)).toEqual(["done", "done"]);
+    // Draft pages came from the merge pass.
+    expect(state.draftPages.map((p) => p.title)).toEqual(["Auth handling"]);
+    // No survey file was written.
+    await expect(readFile(join(wikiDir, ".survey.md"), "utf8")).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+  });
+
   it("sets an error phase when the survey agent exits non-zero", async () => {
     const agent = createFakeAgent({ respond: { stdout: "", stderr: "oops", code: 1 } });
     await runOutlinePipeline({

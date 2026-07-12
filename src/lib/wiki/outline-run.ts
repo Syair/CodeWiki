@@ -35,10 +35,14 @@ import {
   draftFromProposed,
   getAbortController,
   patchState,
+  patchScout,
   setError,
   transitionPhase,
   getState,
 } from "@/lib/wiki/outline-state";
+import { runScouts } from "@/lib/wiki/scout-run";
+import { mergeScoutProposals } from "@/lib/wiki/merge-run";
+import type { PlanningSlice } from "@/lib/wiki/planning-slices";
 import type { PageSummary } from "@/lib/wiki/read";
 
 async function readPreviousSurvey(wikiDir: string): Promise<string | null> {
@@ -85,9 +89,19 @@ export type RunPipelineOptions = {
    * COD-71 (ADR-0022): Area-scoped planning. When present, the survey is skipped
    * and proposals come from the existing Area-detail behavior (`deepenArea`,
    * proposeOnly) scoped to the Area's files, landing in review instead of
-   * generating immediately.
+   * generating immediately. `targetFiles` is the exact non-Documented target set
+   * `startAreaPlan` snapshotted into `PlanningScope` (COD-94) — threaded here so
+   * the detail prompt is scoped to the same files that were measured, not a set
+   * re-derived (and re-truncated) downstream.
    */
-  areaPlan?: { overviewSlug: string };
+  areaPlan?: { overviewSlug: string; targetFiles?: string[] };
+  /**
+   * COD-94 (ADR-0031): a coverage planning batch. When present, the survey is
+   * skipped and proposals come from scouting these pre-selected Planning slices
+   * in bounded waves, then a single merge/synthesis pass — landing in the same
+   * review gate. `pageBudget` caps the merged proposals to a reviewable set.
+   */
+  planningBatch?: { slices: PlanningSlice[]; pageBudget: number };
 };
 
 /** Human-readable message for a non-ok Area-detail proposal result. */
@@ -126,14 +140,19 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
     useAreaBootstrap,
     coverageTargets,
     areaPlan,
+    planningBatch,
   } = opts;
   const controller = getAbortController(projectPath);
   if (!controller) throw new Error("No abort controller for outline run");
   const signal = controller.signal;
 
-  // A Coverage- or Area-scoped run (COD-69/COD-71) has an explicit target set
-  // instead of a survey — skip the survey pass, like an outline-only re-roll.
-  const skipSurvey = outlineOnly || Boolean(coverageTargets) || Boolean(areaPlan);
+  // A Coverage- or Area-scoped run (COD-69/COD-71/COD-94) has an explicit target
+  // set instead of a survey — skip the survey pass, like an outline-only re-roll.
+  const skipSurvey =
+    outlineOnly ||
+    Boolean(coverageTargets) ||
+    Boolean(areaPlan) ||
+    Boolean(planningBatch);
 
   try {
     /* Survey pass */
@@ -192,6 +211,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         slug: areaPlan.overviewSlug,
         resolveAgent: () => ({ ok: true, agent }),
         proposeOnly: true,
+        targetFiles: areaPlan.targetFiles,
       });
       if (signal.aborted) {
         setError(projectPath, "Cancelled");
@@ -202,6 +222,59 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         return;
       }
       const draftPages = result.proposed.map((p) => draftFromProposed(p));
+      patchState(projectPath, { draftPages });
+      transitionPhase(projectPath, "review");
+      return;
+    }
+
+    /* Coverage planning batch (COD-94, ADR-0031): scout the pre-selected slices
+       in bounded waves, tracking per-slice progress in scouts[], then one merge
+       pass produces the draft proposals. Reuses the review gate downstream. */
+    if (planningBatch) {
+      patchState(projectPath, {
+        scouts: planningBatch.slices.map((s) => ({
+          sliceId: s.id,
+          kind: s.kind,
+          areaTitles: s.areaTitles,
+          status: "queued" as const,
+        })),
+      });
+
+      const { results } = await runScouts({
+        slices: planningBatch.slices,
+        agent,
+        cwd,
+        signal,
+        onProgress: (p) => {
+          if (p.status === "running") patchScout(projectPath, p.sliceId, { status: "running" });
+          else if (p.status === "done")
+            patchScout(projectPath, p.sliceId, { status: "done", candidates: p.candidates });
+          else patchScout(projectPath, p.sliceId, { status: "failed", error: p.error });
+        },
+      });
+      if (signal.aborted) {
+        setError(projectPath, "Cancelled");
+        return;
+      }
+
+      const merged = await mergeScoutProposals({
+        scouts: results,
+        existingTitles: existingPages.map((p) => p.title),
+        agent,
+        pageBudget: planningBatch.pageBudget,
+        cwd,
+        signal,
+      });
+      if (signal.aborted) {
+        setError(projectPath, "Cancelled");
+        return;
+      }
+      if (!merged.ok) {
+        setError(projectPath, `Merge failed: ${merged.error}`);
+        return;
+      }
+
+      const draftPages = merged.pages.map((p) => draftFromProposed(p));
       patchState(projectPath, { draftPages });
       transitionPhase(projectPath, "review");
       return;

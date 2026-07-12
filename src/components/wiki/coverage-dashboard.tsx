@@ -125,8 +125,9 @@ function GapRow({ gap }: { gap: CoverageGap }) {
  * The Coverage view (ADR-0029): the human half of the one coverage
  * computation. Flat tier counts, per-Area rollups, and the degree-ranked Gap
  * list. Individual gap rows link to the claiming Area's overview (Round-2
- * deepening). The "Plan top gaps" action (COD-69) hands the highest-ranked gaps
- * to the Plan review surface, where the server derives the scope from live
+ * deepening). The "Plan next coverage batch" action (COD-94) considers the whole
+ * gap list, scouts a diverse set of workflow slices, and hands the merged
+ * proposals to the Plan review surface — the server derives the scope from live
  * Coverage and the user reviews proposals before any generation runs.
  */
 export function CoverageDashboard({ report }: { report: CoverageReport }) {
@@ -213,10 +214,10 @@ export function CoverageDashboard({ report }: { report: CoverageReport }) {
                   <Link
                     href="/wiki/plan?scope=coverage"
                     className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground shadow-sm hover:bg-primary/90"
-                    title="Plan pages for the highest-ranked gaps — you'll review the proposals before anything is generated"
+                    title="Plan the next batch of coverage pages — the whole gap list is considered, a diverse set of workflow slices is scouted, and you review the proposals before anything is generated"
                   >
                     <Sparkles className="size-3.5" />
-                    Plan top gaps
+                    Plan next coverage batch
                   </Link>
                 )}
               </div>
