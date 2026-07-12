@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { deleteCloudProject, exportCloudProject, publishOnePage } from "./rpc";
+import {
+  deleteCloudProject,
+  deleteRetainedSnapshot,
+  exportCloudProject,
+  getWorkspaceStorageUsage,
+  publishOnePage,
+} from "./rpc";
 import type { CloudPublicConfig, OnePagePublication } from "./contracts";
 
 const config: CloudPublicConfig = {
@@ -92,5 +98,40 @@ describe("Cloud project exit RPCs", () => {
       ),
     ).resolves.toMatchObject({ auditId: "audit-1", status: "completed" });
     expect(String(fetcher.mock.calls[0]?.[0]).endsWith("/rest/v1/rpc/delete_cloud_project")).toBe(true);
+  });
+});
+
+describe("workspace storage RPCs", () => {
+  it("reads deduplicated usage and targets historical cleanup explicitly", async () => {
+    const usage = {
+      workspaceId: "workspace-1", usedBytes: 800, pageBytes: 300,
+      assetBytes: 400, routingBytes: 100, snapshotCount: 2,
+      pageCount: 2, assetCount: 2, storageLimitBytes: 1000,
+      snapshotLimit: 100, warningPercent: 80, warning: true,
+      hardLimitReached: false,
+    };
+    const fetcher = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      if (String(url).endsWith("get_workspace_storage_usage")) {
+        expect(JSON.parse(String(init?.body))).toEqual({ p_target_project_id: "project-1" });
+        return new Response(JSON.stringify(usage), { status: 200 });
+      }
+      expect(JSON.parse(String(init?.body))).toEqual({
+        p_target_project_id: "project-1",
+        p_snapshot_id: "snapshot-old",
+      });
+      return new Response(JSON.stringify({
+        ...usage, usedBytes: 400, snapshotCount: 1,
+        deletedSnapshotId: "snapshot-old", deletedOrphanBlobCount: 2,
+      }), { status: 200 });
+    });
+
+    await expect(
+      getWorkspaceStorageUsage(config, "user-token", "project-1", fetcher),
+    ).resolves.toMatchObject({ usedBytes: 800, warning: true });
+    await expect(
+      deleteRetainedSnapshot(
+        config, "user-token", "project-1", "snapshot-old", fetcher,
+      ),
+    ).resolves.toMatchObject({ usedBytes: 400, deletedSnapshotId: "snapshot-old" });
   });
 });

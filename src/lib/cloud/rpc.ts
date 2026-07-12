@@ -4,6 +4,7 @@ import type {
   CloudProjectInvitation,
   CloudProjectDeletionReceipt,
   CloudProjectExport,
+  CloudWorkspaceStorageUsage,
   CloudProjectMember,
   CloudProjectRef,
   CloudSnapshotSummary,
@@ -17,6 +18,7 @@ import type {
   ProjectSnapshotSearchResult,
   PublishOnePageResult,
   PublishCompleteSnapshotResult,
+  RetainedSnapshotDeletionResult,
 } from "./contracts";
 
 type FetchPort = typeof fetch;
@@ -586,6 +588,46 @@ export async function deleteCloudProject(
       body: JSON.stringify({
         p_target_project_id: cloudProjectId,
         p_confirmation: confirmation,
+      }),
+    },
+    fetcher,
+  );
+}
+
+export async function getWorkspaceStorageUsage(
+  config: CloudPublicConfig,
+  accessToken: string,
+  cloudProjectId: string,
+  fetcher: FetchPort = fetch,
+): Promise<CloudWorkspaceStorageUsage> {
+  return cloudRequest(
+    config,
+    accessToken,
+    "/rest/v1/rpc/get_workspace_storage_usage",
+    {
+      method: "POST",
+      body: JSON.stringify({ p_target_project_id: cloudProjectId }),
+    },
+    fetcher,
+  );
+}
+
+export async function deleteRetainedSnapshot(
+  config: CloudPublicConfig,
+  accessToken: string,
+  cloudProjectId: string,
+  snapshotId: string,
+  fetcher: FetchPort = fetch,
+): Promise<RetainedSnapshotDeletionResult> {
+  return cloudRequest(
+    config,
+    accessToken,
+    "/rest/v1/rpc/delete_retained_snapshot",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        p_target_project_id: cloudProjectId,
+        p_snapshot_id: snapshotId,
       }),
     },
     fetcher,

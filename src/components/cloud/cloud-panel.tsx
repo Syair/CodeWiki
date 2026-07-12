@@ -8,12 +8,14 @@ import type {
   CloudProjectMember,
   CloudProjectSummary,
   CloudPublicConfig,
+  CloudWorkspaceStorageUsage,
 } from "@/lib/cloud/contracts";
 import {
   acceptCloudProjectInvitation,
   createPersonalCloudProject,
   deleteCloudProject,
   exportCloudProject,
+  getWorkspaceStorageUsage,
   inviteCloudProjectViewer,
   listCloudProjectMembers,
   listMyCloudProjectInvitations,
@@ -44,6 +46,12 @@ type CompletePublishResponse = PublishResponse & {
   reusedBlobs: number;
 };
 
+function formatBytes(value: number) {
+  if (value < 1024) return `${value} B`;
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KiB`;
+  return `${(value / (1024 * 1024)).toFixed(2)} MiB`;
+}
+
 export function CloudPanel({
   config,
   localProject,
@@ -67,6 +75,8 @@ export function CloudPanel({
   const [invitations, setInvitations] = useState<CloudProjectInvitation[]>([]);
   const [members, setMembers] = useState<CloudProjectMember[]>([]);
   const [canManageMembers, setCanManageMembers] = useState(false);
+  const [storageUsage, setStorageUsage] =
+    useState<CloudWorkspaceStorageUsage | null>(null);
   const [inviteEmail, setInviteEmail] = useState("");
   const [sourceRoot, setSourceRoot] = useState(localProject?.sourceRoot ?? "");
   const [wikiDir, setWikiDir] = useState(localProject?.wikiDir ?? "");
@@ -99,14 +109,21 @@ export function CloudPanel({
       if (!config || !cloudProjectId) {
         setMembers([]);
         setCanManageMembers(false);
+        setStorageUsage(null);
         return;
       }
       try {
-        setMembers(await listCloudProjectMembers(config, token, cloudProjectId));
+        const [nextMembers, nextUsage] = await Promise.all([
+          listCloudProjectMembers(config, token, cloudProjectId),
+          getWorkspaceStorageUsage(config, token, cloudProjectId),
+        ]);
+        setMembers(nextMembers);
+        setStorageUsage(nextUsage);
         setCanManageMembers(true);
       } catch {
         setMembers([]);
         setCanManageMembers(false);
+        setStorageUsage(null);
       }
     },
     [config],
@@ -195,7 +212,7 @@ export function CloudPanel({
   };
 
   const publish = async () => {
-    if (!session || !selectedSlug) return;
+    if (!session || !selectedSlug || !config || !binding) return;
     setBusy("publish");
     setMessage(null);
     setPublished(null);
@@ -211,11 +228,23 @@ export function CloudPanel({
     setBusy(null);
     if (!result.ok) return setMessage(result.error);
     setPublished(result.data);
-    setMessage(result.data.created ? "Private snapshot published." : "Identical snapshot already exists; reused it.");
+    let quotaMessage = "";
+    try {
+      const nextUsage = await getWorkspaceStorageUsage(
+        config, session.access_token, binding,
+      );
+      setStorageUsage(nextUsage);
+      if (nextUsage.warning) {
+        quotaMessage = ` Storage warning: ${formatBytes(nextUsage.usedBytes)} of ${formatBytes(nextUsage.storageLimitBytes)} used.`;
+      }
+    } catch {
+      // Publication succeeded; a usage refresh must not turn it into a failure.
+    }
+    setMessage(`${result.data.created ? "Private snapshot published." : "Identical snapshot already exists; reused it."}${quotaMessage}`);
   };
 
   const publishComplete = async () => {
-    if (!session) return;
+    if (!session || !config || !binding) return;
     setBusy("publish-complete");
     setMessage(null);
     setCompletePublished(null);
@@ -231,11 +260,19 @@ export function CloudPanel({
     setBusy(null);
     if (!result.ok) return setMessage(result.error);
     setCompletePublished(result.data);
-    setMessage(
-      result.data.created
-        ? "Complete immutable wiki snapshot published."
-        : "Identical complete snapshot already exists; reused it.",
-    );
+    let quotaMessage = "";
+    try {
+      const nextUsage = await getWorkspaceStorageUsage(
+        config, session.access_token, binding,
+      );
+      setStorageUsage(nextUsage);
+      if (nextUsage.warning) {
+        quotaMessage = ` Storage warning: ${formatBytes(nextUsage.usedBytes)} of ${formatBytes(nextUsage.storageLimitBytes)} used.`;
+      }
+    } catch {
+      // Publication succeeded; a usage refresh must not turn it into a failure.
+    }
+    setMessage(`${result.data.created ? "Complete immutable wiki snapshot published." : "Identical complete snapshot already exists; reused it."}${quotaMessage}`);
   };
 
   const acceptInvitation = async (invitationId: string) => {
@@ -382,6 +419,7 @@ export function CloudPanel({
       setDeleteConfirmation("");
       setMembers([]);
       setCanManageMembers(false);
+      setStorageUsage(null);
       setPublished(null);
       setCompletePublished(null);
       await refreshProjects(session.access_token);
@@ -569,6 +607,25 @@ export function CloudPanel({
               <p className="mt-1 text-sm text-muted-foreground">
                 Export all immutable snapshots and collaboration data before deletion. Local source and wiki directories are never deleted.
               </p>
+              {storageUsage ? (
+                <div className="mt-4 rounded-md border p-3 text-sm">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="font-medium">Workspace storage</span>
+                    <span className={storageUsage.warning ? "text-destructive" : "text-muted-foreground"}>
+                      {formatBytes(storageUsage.usedBytes)} / {formatBytes(storageUsage.storageLimitBytes)}
+                    </span>
+                  </div>
+                  <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted">
+                    <div
+                      className={`h-full ${storageUsage.warning ? "bg-destructive" : "bg-primary"}`}
+                      style={{ width: `${Math.min(100, (storageUsage.usedBytes / storageUsage.storageLimitBytes) * 100)}%` }}
+                    />
+                  </div>
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    {formatBytes(storageUsage.pageBytes)} Pages · {formatBytes(storageUsage.assetBytes)} assets · {formatBytes(storageUsage.routingBytes)} routing · {storageUsage.snapshotCount}/{storageUsage.snapshotLimit} retained snapshots
+                  </p>
+                </div>
+              ) : null}
               <button
                 className="mt-4 rounded-md border px-3 py-2 text-sm"
                 disabled={busy !== null}

@@ -82,6 +82,27 @@ export type CloudProjectDeletionReceipt = {
   status: "completed";
 };
 
+export type CloudWorkspaceStorageUsage = {
+  workspaceId: string;
+  usedBytes: number;
+  pageBytes: number;
+  assetBytes: number;
+  routingBytes: number;
+  snapshotCount: number;
+  pageCount: number;
+  assetCount: number;
+  storageLimitBytes: number;
+  snapshotLimit: number;
+  warningPercent: number;
+  warning: boolean;
+  hardLimitReached: boolean;
+};
+
+export type RetainedSnapshotDeletionResult = CloudWorkspaceStorageUsage & {
+  deletedSnapshotId: string;
+  deletedOrphanBlobCount: number;
+};
+
 export type OnePagePublication = {
   sourceRevision: {
     repository: string;

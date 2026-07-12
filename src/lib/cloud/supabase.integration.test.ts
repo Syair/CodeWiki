@@ -10,11 +10,13 @@ import {
   createReviewThread,
   createPersonalCloudProject,
   deleteCloudProject,
+  deleteRetainedSnapshot,
   exportCloudProject,
   getCurrentCloudPage,
   getHostedWiki,
   getPageReviewState,
   getSnapshotAsset,
+  getWorkspaceStorageUsage,
   inviteCloudProjectViewer,
   listCloudProjectMembers,
   listMyCloudProjectInvitations,
@@ -921,5 +923,97 @@ describe.skipIf(!enabled)("COD-75 Supabase integration", () => {
     await expect(
       createPersonalCloudProject(config, owner.token, "Replacement Cloud project"),
     ).resolves.toMatch(/[0-9a-f-]{36}/);
+  });
+
+  it("meters deduplicated workspace storage and rolls back over-quota publications", async () => {
+    const nonce = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const owner = await signUp(`quota-owner-${nonce}@example.test`);
+    const stranger = await signUp(`quota-stranger-${nonce}@example.test`);
+    const projectId = await createPersonalCloudProject(config, owner.token, "Quota tracer");
+    const pngBytes = (size: number, fill: number) => {
+      const bytes = new Uint8Array(size).fill(fill);
+      bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+      return bytes;
+    };
+    const quotaPublication = (
+      commitSha: string,
+      assetPath: string,
+      assetSize: number,
+      fill: number,
+    ) => buildCompleteSnapshotPublication({
+      pages: [{
+        slug: "private-tracer",
+        source: PAGE_MDX.replace("abc1234", commitSha).replace(
+          "Private content.", `Private quota content ${commitSha}.`,
+        ),
+      }],
+      routingMap: {
+        ...routingMap(),
+        pages: routingMap().pages.slice(0, 1),
+      },
+      assets: [{
+        path: assetPath,
+        mediaType: "image/png",
+        bytes: pngBytes(assetSize, fill),
+      }],
+      sourceRef: "main",
+      sourceCommitSha: commitSha,
+    });
+    const firstPublication = quotaPublication("aaa1111", "images/first.png", 430_000, 1);
+    const secondPublication = quotaPublication("bbb2222", "images/second.png", 430_000, 2);
+    const first = await publishCompleteSnapshot(
+      config, owner.token, projectId, firstPublication,
+    );
+    const second = await publishCompleteSnapshot(
+      config, owner.token, projectId, secondPublication,
+    );
+    const beforeRetry = await getWorkspaceStorageUsage(
+      config, owner.token, projectId,
+    );
+    expect(beforeRetry).toMatchObject({
+      snapshotCount: 2,
+      assetCount: 2,
+      warning: true,
+      hardLimitReached: false,
+      storageLimitBytes: 1_048_576,
+    });
+    expect(beforeRetry.usedBytes).toBeGreaterThanOrEqual(860_000);
+    await expect(
+      getWorkspaceStorageUsage(config, stranger.token, projectId),
+    ).rejects.toThrow(/owner access required/i);
+
+    const retry = await publishCompleteSnapshot(
+      config, owner.token, projectId, secondPublication,
+    );
+    expect(retry).toMatchObject({ snapshotId: second.snapshotId, created: false });
+    await expect(
+      getWorkspaceStorageUsage(config, owner.token, projectId),
+    ).resolves.toMatchObject({
+      usedBytes: beforeRetry.usedBytes,
+      snapshotCount: beforeRetry.snapshotCount,
+    });
+
+    const overLimit = quotaPublication("ccc3333", "images/third.png", 200_000, 3);
+    await expect(
+      publishCompleteSnapshot(config, owner.token, projectId, overLimit),
+    ).rejects.toThrow(/workspace storage quota exceeded/i);
+    await expect(listProjectSnapshots(config, owner.token, projectId)).resolves.toEqual([
+      expect.objectContaining({ id: second.snapshotId, isCurrent: true }),
+      expect.objectContaining({ id: first.snapshotId, isCurrent: false }),
+    ]);
+    await expect(
+      deleteRetainedSnapshot(config, owner.token, projectId, second.snapshotId),
+    ).rejects.toThrow(/current snapshot cannot be deleted/i);
+    const cleaned = await deleteRetainedSnapshot(
+      config, owner.token, projectId, first.snapshotId,
+    );
+    expect(cleaned).toMatchObject({
+      deletedSnapshotId: first.snapshotId,
+      snapshotCount: 1,
+      assetCount: 1,
+      warning: false,
+    });
+    expect(cleaned.usedBytes).toBeLessThan(beforeRetry.usedBytes);
+    expect(cleaned.deletedOrphanBlobCount).toBeGreaterThan(0);
   });
 });
