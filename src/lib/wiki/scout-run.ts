@@ -17,7 +17,7 @@ import { z } from "zod";
 import type { Agent } from "@/lib/agents";
 import { generateValidatedJson } from "./agent-json";
 import { extractJson } from "./extract";
-import { ProposedPageSchema, type ProposedPage } from "./outline-schema";
+import { ProposedPageSchema } from "./outline-schema";
 import { TITLE_RULE_PROMPT, flagRunbookTitle } from "./title-rule";
 import type { PlanningSlice } from "./planning-slices";
 
