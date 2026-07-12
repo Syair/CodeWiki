@@ -86,6 +86,14 @@ async function defaultLoadAreaOverview(
 export const DEFAULT_COVERAGE_PLAN_LIMIT = 40;
 /** Hard ceiling on the client-supplied limit, so one request can't scope the whole repo. */
 export const MAX_COVERAGE_PLAN_LIMIT = 200;
+/**
+ * Degree-ranked cap on an Area plan's target files (COD-94). Bounds the detail
+ * prompt for an oversized Area, but — unlike the old lexicographic first-40 cut
+ * that lived in `buildAreaDetailPrompt` — the cut is by import-graph degree
+ * (`report.gaps` order) and the *capped* set is stored into `PlanningScope`, so
+ * the prompt scope and the measured scope are identical (AC#1).
+ */
+export const MAX_AREA_PLAN_TARGETS = 40;
 
 /* ------------------------------------------------------------------------ */
 /* Result + error contract                                                   */
@@ -371,9 +379,14 @@ export async function startAreaPlan(
   }
 
   // The Area's target gaps = its claimed files that are still non-Documented,
-  // taken in the Gap list's degree-ranked order.
+  // taken in the Gap list's degree-ranked order, then degree-capped (COD-94). The
+  // *same* capped list is both stored into the scope and threaded to the prompt,
+  // so a documented or lexicographically-earlier non-target file can never leak
+  // into planning (the divergence AC#1 forbids).
   const areaFileSet = new Set(overview.files);
-  const targetGaps = report.gaps.filter((g) => areaFileSet.has(g.path));
+  const targetGaps = report.gaps
+    .filter((g) => areaFileSet.has(g.path))
+    .slice(0, MAX_AREA_PLAN_TARGETS);
   if (targetGaps.length === 0) {
     resetState(cwd);
     return fail(
@@ -415,7 +428,7 @@ export async function startAreaPlan(
       cwd,
       wikiDir,
       existingPages,
-      areaPlan: { overviewSlug: slug },
+      areaPlan: { overviewSlug: slug, targetFiles: coverageScope.targetFiles },
     })
     .catch((err) => {
       console.error("[outline-ops] area-plan pipeline crashed:", err);

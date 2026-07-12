@@ -85,9 +85,12 @@ export type RunPipelineOptions = {
    * COD-71 (ADR-0022): Area-scoped planning. When present, the survey is skipped
    * and proposals come from the existing Area-detail behavior (`deepenArea`,
    * proposeOnly) scoped to the Area's files, landing in review instead of
-   * generating immediately.
+   * generating immediately. `targetFiles` is the exact non-Documented target set
+   * `startAreaPlan` snapshotted into `PlanningScope` (COD-94) — threaded here so
+   * the detail prompt is scoped to the same files that were measured, not a set
+   * re-derived (and re-truncated) downstream.
    */
-  areaPlan?: { overviewSlug: string };
+  areaPlan?: { overviewSlug: string; targetFiles?: string[] };
 };
 
 /** Human-readable message for a non-ok Area-detail proposal result. */
@@ -192,6 +195,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         slug: areaPlan.overviewSlug,
         resolveAgent: () => ({ ok: true, agent }),
         proposeOnly: true,
+        targetFiles: areaPlan.targetFiles,
       });
       if (signal.aborted) {
         setError(projectPath, "Cancelled");

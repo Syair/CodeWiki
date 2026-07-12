@@ -21,6 +21,7 @@ import {
   startOutline,
   DEFAULT_COVERAGE_PLAN_LIMIT,
   MAX_COVERAGE_PLAN_LIMIT,
+  MAX_AREA_PLAN_TARGETS,
   type OpResult,
   type OutlineOpDeps,
 } from "./outline-ops";
@@ -291,7 +292,36 @@ describe("outline-ops", () => {
         areaTitle: "Auth",
       });
       expect(calls.runPipeline).toHaveLength(1);
-      expect(calls.runPipeline[0].areaPlan).toEqual({ overviewSlug: "auth" });
+      // COD-94: the pipeline receives the *exact* measured target set, not just
+      // the slug — so downstream can't re-derive a different (or re-sorted) scope.
+      expect(calls.runPipeline[0].areaPlan).toEqual({
+        overviewSlug: "auth",
+        targetFiles: ["src/a.ts"],
+      });
+    });
+
+    it("degree-caps the target set and stores the capped list into the scope (COD-94)", async () => {
+      // 45 gap files, all in the Area, descending degree. The cap keeps the top
+      // MAX_AREA_PLAN_TARGETS by degree — never a lexicographic slice.
+      const many = Array.from({ length: 45 }, (_, i) =>
+        gap(`src/f${String(i).padStart(2, "0")}.ts`, 1000 - i, "mapped"),
+      );
+      const areaFiles = many.map((g) => g.path);
+      const { deps, calls } = makeDeps({
+        loadAreaOverview: async () => ({ id: "area-1", title: "Big", files: areaFiles }),
+        buildCoverage: async () => coverageReport(many),
+      });
+
+      const r = await startAreaPlan({ cwd, wikiDir, agentId: "claude", slug: "big" }, deps);
+      expect(r.ok).toBe(true);
+
+      const scope = getState(cwd).coverageScope!;
+      expect(scope.targetFiles).toHaveLength(MAX_AREA_PLAN_TARGETS);
+      // Highest-degree gap kept, lowest-degree gaps dropped — by degree, not path.
+      expect(scope.targetFiles[0]).toBe("src/f00.ts");
+      expect(scope.targetFiles).not.toContain("src/f44.ts");
+      // Prompt scope ≡ measured scope: the pipeline gets exactly what was stored.
+      expect(calls.runPipeline[0].areaPlan!.targetFiles).toEqual(scope.targetFiles);
     });
 
     it("404s when the slug isn't an Area overview", async () => {

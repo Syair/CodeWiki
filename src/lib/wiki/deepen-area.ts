@@ -75,6 +75,15 @@ export type DeepenAreaOptions = {
   proposeOnly?: boolean;
   /** Inject the area file reader for tests; defaults to `<cwd>/<relPath>`. */
   readAreaFile?: (relPath: string) => Promise<string>;
+  /**
+   * The exact files the detail prompt must be scoped to (COD-94, AC#1). When a
+   * Coverage-scoped Area plan (COD-71) drives this, it passes the Area's current
+   * non-**Documented** target gaps — already degree-ranked and degree-capped by
+   * `startAreaPlan` into `PlanningScope` — so the prompt cites *exactly* the
+   * measured target set. Omitted for the legacy whole-Area deepen, which recovers
+   * every claimed file from the overview's citations (`areaFilesFromReferences`).
+   */
+  targetFiles?: string[];
 };
 
 export async function deepenArea(
@@ -90,7 +99,14 @@ export async function deepenArea(
   if (!page) return { status: "unparseable" };
   if (page.frontmatter.type !== "overview") return { status: "not-overview" };
 
-  const files = areaFilesFromReferences(page.frontmatter.references);
+  // A Coverage-scoped plan (COD-71/COD-94) supplies the exact non-Documented
+  // target set; the legacy whole-Area deepen recovers every claimed file from the
+  // overview's own citations. The scoped set is passed through verbatim — never
+  // re-sorted or re-truncated — so the prompt scope equals the measured scope.
+  const scoped = opts.targetFiles && opts.targetFiles.length > 0;
+  const files = scoped
+    ? opts.targetFiles!
+    : areaFilesFromReferences(page.frontmatter.references);
   if (files.length === 0) return { status: "no-files" };
 
   const resolved = opts.resolveAgent();
@@ -112,6 +128,9 @@ export async function deepenArea(
     markers,
     agent,
     cwd,
+    // Scoped runs are pre-bounded, so show every target file (no lexicographic
+    // first-N cut); the legacy path keeps proposeAreaDetail's default cap.
+    ...(scoped ? { filesLimit: files.length } : {}),
   });
   if (!proposed.ok) return { status: "propose-failed", error: proposed.error };
 

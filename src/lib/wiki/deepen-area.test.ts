@@ -131,4 +131,33 @@ describe("deepenArea", () => {
     expect(result.proposed).toHaveLength(2);
     expect(result.created).toEqual([]);
   });
+
+  // COD-94 / AC#1: a Coverage-scoped Area plan must prompt on *exactly* its
+  // target set. The overview claims a documented connector (`src/aaa_doc.ts`,
+  // which sorts first lexicographically) alongside the real gap (`src/zzz.ts`,
+  // which sorts last). Before the fix, the prompt path recovered every claimed
+  // file and lexicographically truncated — so the connector leaked in and a
+  // late-sorting target could be dropped. With `targetFiles` threaded, the
+  // prompt cites the gap and nothing but the gap.
+  it("scopes the prompt to targetFiles, excluding documented/earlier-sorting files", async () => {
+    dir = await seed({
+      area: overviewPage({ id: "ID_A", refs: ["src/aaa_doc.ts", "src/zzz.ts"] }),
+    });
+    const agent = createFakeAgent({ respond: fence(goodDetail) });
+    const result = await deepenArea(
+      opts({
+        proposeOnly: true,
+        resolveAgent: (): ResolveAgentResult => ({ ok: true, agent }),
+        targetFiles: ["src/zzz.ts"],
+      }),
+    );
+
+    expect(result.status).toBe("ok");
+    if (result.status !== "ok") return;
+    expect(result.files).toEqual(["src/zzz.ts"]);
+
+    const prompt = agent.calls[0]!.prompt;
+    expect(prompt).toContain("src/zzz.ts");
+    expect(prompt).not.toContain("src/aaa_doc.ts");
+  });
 });
