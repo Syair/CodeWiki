@@ -22,8 +22,18 @@ import { SummaryView } from "./SummaryView";
 
 const POLL_INTERVAL_MS = 1000;
 
-export function PlanShell() {
+export type ScopedPlanLaunch =
+  | { scope: "coverage" }
+  | { scope: "area"; slug: string };
+
+export function PlanShell({
+  initialScopedLaunch = null,
+}: {
+  initialScopedLaunch?: ScopedPlanLaunch | null;
+}) {
   const [state, setState] = useState<OutlineStateSnapshot | null>(null);
+  const [pendingScopedLaunch, setPendingScopedLaunch] =
+    useState<ScopedPlanLaunch | null>(initialScopedLaunch);
   const {
     agents,
     agentId: selectedAgentId,
@@ -95,37 +105,62 @@ export function PlanShell() {
 
   const handleStartCoverage = useCallback(async () => {
     if (!agent) return;
+    setPendingScopedLaunch({ scope: "coverage" });
     setActionError(null);
-    const res = await fetch("/api/outline/start-coverage", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ agentId: agent.id, model: selectedModel || undefined }),
-    });
-    const result = await readActionResponse(res);
-    if (!result.ok) {
-      setActionError(result.error);
-      void fetchState();
-      return;
-    }
-    void fetchState();
-  }, [agent, selectedModel, fetchState]);
-
-  const handleStartArea = useCallback(
-    async (slug: string) => {
-      if (!agent) return;
-      setActionError(null);
-      const res = await fetch("/api/outline/start-area", {
+    try {
+      const res = await fetch("/api/outline/start-coverage", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agentId: agent.id, model: selectedModel || undefined, slug }),
+        body: JSON.stringify({
+          agentId: agent.id,
+          model: selectedModel || undefined,
+        }),
       });
-      const result = await readActionResponse(res);
+      const result = await readActionResponse<OutlineStateSnapshot>(res);
       if (!result.ok) {
         setActionError(result.error);
         void fetchState();
         return;
       }
+      // Mutation responses already carry the current snapshot. Using it avoids
+      // a redundant GET before the planning workspace can render.
+      setState(result.data);
+    } catch {
+      setActionError("Couldn’t start Coverage planning.");
       void fetchState();
+    } finally {
+      setPendingScopedLaunch(null);
+    }
+  }, [agent, selectedModel, fetchState]);
+
+  const handleStartArea = useCallback(
+    async (slug: string) => {
+      if (!agent) return;
+      setPendingScopedLaunch({ scope: "area", slug });
+      setActionError(null);
+      try {
+        const res = await fetch("/api/outline/start-area", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            agentId: agent.id,
+            model: selectedModel || undefined,
+            slug,
+          }),
+        });
+        const result = await readActionResponse<OutlineStateSnapshot>(res);
+        if (!result.ok) {
+          setActionError(result.error);
+          void fetchState();
+          return;
+        }
+        setState(result.data);
+      } catch {
+        setActionError("Couldn’t start Area planning.");
+        void fetchState();
+      } finally {
+        setPendingScopedLaunch(null);
+      }
     },
     [agent, selectedModel, fetchState],
   );
@@ -136,23 +171,30 @@ export function PlanShell() {
   // refresh doesn't relaunch. If a run is already in flight, don't clobber it.
   const scopedAutoStartRef = useRef(false);
   useEffect(() => {
+    if (!initialScopedLaunch) return;
     if (scopedAutoStartRef.current) return;
-    if (!state || !agent) return;
+    if (!state || agents === null) return;
     if (typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    const scope = params.get("scope");
-    const areaSlug = params.get("slug");
-    if (scope !== "coverage" && scope !== "area") return;
     scopedAutoStartRef.current = true;
     window.history.replaceState(null, "", window.location.pathname);
-    if (state.phase !== "idle") return;
+    if (!agent || state.phase !== "idle") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setPendingScopedLaunch(null);
+      return;
+    }
     // Canonical "run an action once on mount from a navigation param" — the
     // action's setState (error/refetch) is the whole point, same as the
-    // initial fetchState effect above. Disable the cascade lint deliberately.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (scope === "coverage") void handleStartCoverage();
-    else if (scope === "area" && areaSlug) void handleStartArea(areaSlug);
-  }, [state, agent, handleStartCoverage, handleStartArea]);
+    // initial fetchState effect above.
+    if (initialScopedLaunch.scope === "coverage") void handleStartCoverage();
+    else void handleStartArea(initialScopedLaunch.slug);
+  }, [
+    initialScopedLaunch,
+    state,
+    agents,
+    agent,
+    handleStartCoverage,
+    handleStartArea,
+  ]);
 
   const handleApprove = async (pageIds: string[]) => {
     if (!agent) return;
@@ -223,6 +265,10 @@ export function PlanShell() {
     }
     setState(result.data);
   };
+
+  if (pendingScopedLaunch) {
+    return <ScopedPlanSkeleton launch={pendingScopedLaunch} />;
+  }
 
   if (!state) {
     return (
@@ -320,6 +366,59 @@ export function PlanShell() {
           }
         />
       )}
+    </div>
+  );
+}
+
+function ScopedPlanSkeleton({ launch }: { launch: ScopedPlanLaunch }) {
+  const isCoverage = launch.scope === "coverage";
+  return (
+    <div
+      className="flex min-h-0 min-w-0 flex-1 flex-col"
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+    >
+      <div className="flex items-center gap-3 border-b border-border bg-muted/20 px-6 py-2 text-xs">
+        <Loader2
+          className="size-3.5 animate-spin text-indigo-600 motion-reduce:animate-none"
+          aria-hidden="true"
+        />
+        <span className="font-medium">
+          {isCoverage ? "Computing live Coverage…" : "Computing Area coverage…"}
+        </span>
+      </div>
+
+      <div className="mx-auto w-full max-w-3xl px-8 pb-24 pt-10">
+        <div className="mb-3 flex items-center gap-2">
+          <span className="rounded bg-indigo-100 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-indigo-900 dark:bg-indigo-950 dark:text-indigo-100">
+            {isCoverage ? "Coverage plan" : "Area plan"}
+          </span>
+          <span className="text-xs text-muted-foreground">Preparing scope…</span>
+        </div>
+        <h1 className="text-3xl font-semibold tracking-tight">
+          {isCoverage ? "Preparing Coverage plan" : "Preparing Area plan"}
+        </h1>
+        <p className="mt-3 max-w-2xl text-sm text-muted-foreground">
+          {isCoverage
+            ? "Computing live Coverage and selecting the highest-ranked gaps for planning."
+            : "Computing live Coverage and selecting this Area’s undocumented files for planning."}{" "}
+          The planning workspace will appear automatically when the scope is ready.
+        </p>
+
+        <div
+          className="mt-8 animate-pulse space-y-3 rounded-lg border border-border bg-muted/20 p-5 motion-reduce:animate-none"
+          aria-hidden="true"
+        >
+          <div className="h-3 w-28 rounded bg-muted" />
+          <div className="h-4 w-3/4 rounded bg-muted" />
+          <div className="h-4 w-2/3 rounded bg-muted" />
+          <div className="h-4 w-5/6 rounded bg-muted" />
+          <div className="pt-3">
+            <div className="h-2 w-full rounded-full bg-muted" />
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
