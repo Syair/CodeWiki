@@ -105,4 +105,28 @@ describe("estimatePlanImpact", () => {
     expect(impact.addressed).toEqual(["src/a.ts"]);
     expect(impact.estimatedGain).toBe(1);
   });
+
+  // COD-94 (WI8): with a target→Area map, report Area breadth and count cross-Area
+  // Flows (a kept proposal whose addressed targets span >1 Area).
+  it("reports Area breadth and counts cross-Area Flows", () => {
+    const areas = { "src/a.ts": "areaA", "src/b.ts": "areaB", "src/c.ts": "areaB" };
+    const proposals = [
+      proposal("cross", [fileRef("src/a.ts"), fileRef("src/b.ts")]), // spans A + B
+      proposal("single", [fileRef("src/c.ts")]), // areaB only
+    ];
+    const impact = estimatePlanImpact(proposals, new Set(["cross", "single"]), TARGETS, areas);
+
+    expect(impact.areasAddressed).toEqual(["areaA", "areaB"]);
+    expect(impact.crossAreaFlows).toBe(1); // only "cross" spans two Areas
+  });
+
+  it("defaults breadth to empty when no target→Area map is supplied", () => {
+    const impact = estimatePlanImpact(
+      [proposal("p1", [fileRef("src/a.ts")])],
+      new Set(["p1"]),
+      TARGETS,
+    );
+    expect(impact.areasAddressed).toEqual([]);
+    expect(impact.crossAreaFlows).toBe(0);
+  });
 });

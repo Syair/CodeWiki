@@ -41,6 +41,7 @@ import {
   removeDraftPage,
   type BatchPageState,
   type CoverageScope,
+  type PlanBatchInfo,
   type OutlineStateSnapshot,
 } from "./outline-state";
 import { listPagesWithFrontmatter } from "./wiki-pages";
@@ -344,7 +345,18 @@ export async function startCoveragePlan(
     limit: targetGaps.length,
     capturedAt: new Date().toISOString(),
   };
-  patchState(cwd, { coverageScope });
+
+  // Batch-level breadth for the review summary (WI8): what this batch considered
+  // and analyzed, plus each target's Area so review can count cross-Area Flows.
+  const targetAreas: Record<string, string> = {};
+  for (const g of targetGaps) if (g.area) targetAreas[g.path] = g.area.id;
+  const planBatchInfo: PlanBatchInfo = {
+    slicesAnalyzed: selected.length,
+    areasAnalyzed: new Set(selected.flatMap((s) => s.areaIds)).size,
+    gapsConsidered: report.gaps.length,
+    targetAreas,
+  };
+  patchState(cwd, { coverageScope, planBatchInfo });
 
   let existingPages;
   try {

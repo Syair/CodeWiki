@@ -54,6 +54,24 @@ export type CoverageScope = {
   capturedAt: string;
 };
 
+/**
+ * Batch-level analysis metadata for a coverage planning batch (COD-94, WI8).
+ * Captured at launch from the mechanical slice build so the review surface can
+ * report the breadth the batch actually considered — not just the per-gap
+ * estimate. `targetAreas` maps each target file to its Area id, so the review can
+ * count cross-Area Flows among the kept proposals.
+ */
+export type PlanBatchInfo = {
+  /** Slices selected and scouted this batch. */
+  slicesAnalyzed: number;
+  /** Distinct Areas the selected slices span. */
+  areasAnalyzed: number;
+  /** Total live gaps in the whole Gap list (the batch considered all of them). */
+  gapsConsidered: number;
+  /** target file path → its Area id (for cross-Area Flow detection at review). */
+  targetAreas: Record<string, string>;
+};
+
 export type BatchPageStatus = "queued" | "running" | "done" | "failed";
 
 /**
@@ -148,6 +166,13 @@ export type OutlineState = {
    * and Area plans. Drives the batch progress list.
    */
   scouts?: ScoutState[];
+
+  /**
+   * Batch-level analysis breadth for a coverage planning batch (COD-94, WI8).
+   * Present alongside `coverageScope` for a batch run; drives the review's
+   * "gaps considered / slices / Areas / cross-Area Flows" summary.
+   */
+  planBatchInfo?: PlanBatchInfo;
 
   doneRedirectSlug?: string;
   errorMessage?: string;

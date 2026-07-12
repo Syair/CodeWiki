@@ -36,6 +36,10 @@ export type PlanImpactEstimate = {
   estimatedGain: number;
   /** Total target files in scope (the denominator). */
   targetTotal: number;
+  /** Distinct Areas the addressed target files belong to (COD-94 breadth; empty without `targetAreas`). */
+  areasAddressed: string[];
+  /** Kept proposals whose addressed targets span more than one Area — cross-Area Flows (COD-94). */
+  crossAreaFlows: number;
 };
 
 /**
@@ -63,15 +67,31 @@ export function estimatePlanImpact(
   proposals: readonly EstimateProposal[],
   keptIds: ReadonlySet<string>,
   targetFiles: readonly string[],
+  targetAreas?: Readonly<Record<string, string>>,
 ): PlanImpactEstimate {
   const perProposal: Record<string, string[]> = {};
   const addressed = new Set<string>();
+  const areasAddressed = new Set<string>();
+  let crossAreaFlows = 0;
 
   for (const p of proposals) {
     if (!keptIds.has(p.id)) continue;
     const hits = proposalTargetHits(p.candidate_references, targetFiles);
     perProposal[p.id] = hits;
     for (const f of hits) addressed.add(f);
+
+    // A kept proposal whose addressed targets span >1 Area is a cross-Area Flow.
+    if (targetAreas) {
+      const areas = new Set<string>();
+      for (const f of hits) {
+        const a = targetAreas[f];
+        if (a) {
+          areas.add(a);
+          areasAddressed.add(a);
+        }
+      }
+      if (areas.size > 1) crossAreaFlows += 1;
+    }
   }
 
   const unaddressed = targetFiles.filter((f) => !addressed.has(f));
@@ -81,5 +101,7 @@ export function estimatePlanImpact(
     unaddressed,
     estimatedGain: addressed.size,
     targetTotal: targetFiles.length,
+    areasAddressed: [...areasAddressed].sort(),
+    crossAreaFlows,
   };
 }

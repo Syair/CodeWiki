@@ -127,9 +127,14 @@ export function ReviewView({
   const impact = useMemo(
     () =>
       coverageScope
-        ? estimatePlanImpact(state.draftPages, keptIds, coverageScope.targetFiles)
+        ? estimatePlanImpact(
+            state.draftPages,
+            keptIds,
+            coverageScope.targetFiles,
+            state.planBatchInfo?.targetAreas,
+          )
         : null,
-    [coverageScope, state.draftPages, keptIds],
+    [coverageScope, state.draftPages, keptIds, state.planBatchInfo],
   );
   const targetSet = useMemo(
     () => new Set(coverageScope?.targetFiles ?? []),
@@ -418,6 +423,21 @@ export function ReviewView({
                     ~{impact.estimatedGain} of {impact.targetTotal} gaps
                   </span>
                 </div>
+                {state.planBatchInfo && (
+                  <p className="mt-1 text-indigo-700/80 dark:text-indigo-300/80">
+                    Considered {state.planBatchInfo.gapsConsidered} gap
+                    {state.planBatchInfo.gapsConsidered === 1 ? "" : "s"} · analyzed{" "}
+                    {state.planBatchInfo.slicesAnalyzed} slice
+                    {state.planBatchInfo.slicesAnalyzed === 1 ? "" : "s"} across{" "}
+                    {state.planBatchInfo.areasAnalyzed} Area
+                    {state.planBatchInfo.areasAnalyzed === 1 ? "" : "s"}
+                    {impact.crossAreaFlows > 0
+                      ? ` · ${impact.crossAreaFlows} cross-Area Flow${
+                          impact.crossAreaFlows === 1 ? "" : "s"
+                        }`
+                      : ""}
+                  </p>
+                )}
                 {impact.unaddressed.length > 0 && (
                   <p className="mt-1 text-indigo-700/80 dark:text-indigo-300/80">
                     {impact.unaddressed.length} target gap
