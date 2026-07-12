@@ -75,6 +75,40 @@ describe("buildMergePrompt", () => {
     expect(p).toContain("never invent a crossing that was not reported");
     expect(p).toContain("Session model"); // existing page listed for dedup
   });
+
+  it("carries scout references into merge with the exact allowed shapes", () => {
+    const candidate = {
+      ...cand("Login handling", ["src/auth/login.ts"]),
+      candidate_references: [
+        { kind: "file" as const, path: "src/auth/login.ts" },
+        {
+          kind: "symbol" as const,
+          path: "src/auth/session.ts",
+          symbol: "createSession",
+        },
+        {
+          kind: "lines" as const,
+          path: "src/auth/cookie.ts",
+          lines: [12, 24] as [number, number],
+        },
+      ],
+    };
+
+    const prompt = buildMergePrompt({
+      scouts: [scout({ candidates: [candidate] })],
+      existingTitles: [],
+      pageBudget: 8,
+    });
+
+    expect(prompt).toContain('"kind":"file","path":"src/auth/login.ts"');
+    expect(prompt).toContain(
+      '"kind":"symbol","path":"src/auth/session.ts","symbol":"createSession"',
+    );
+    expect(prompt).toContain(
+      '"kind":"lines","path":"src/auth/cookie.ts","lines":[12,24]',
+    );
+    expect(prompt).toContain("Copy candidate_references from the scout candidates");
+  });
 });
 
 describe("mergeScoutProposals", () => {

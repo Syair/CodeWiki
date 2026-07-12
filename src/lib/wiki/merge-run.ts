@@ -71,9 +71,7 @@ export function buildMergePrompt(input: {
     .flatMap((s) =>
       s.candidates.map(
         (c) =>
-          `- [${s.sliceId} · ${s.areaTitles.join("↔") || "?"}] **${c.title}** (${c.type}) — ${c.purpose} | gaps: ${
-            c.seed_gaps_addressed.join(", ") || "(none stated)"
-          }`,
+          `- [${s.sliceId} · ${s.areaTitles.join("↔") || "?"}] ${JSON.stringify(c)}`,
       ),
     )
     .join("\n");
@@ -122,14 +120,20 @@ Produce a merged set of **at most ${pageBudget}** proposed pages:
 3. **Drop overlap** — omit any candidate already covered by an existing page.
 4. **Rank and cap** — keep the ${pageBudget} highest-value pages (most unique gaps addressed, cross-Area breadth first).
 
-For each page emit \`{ "title", "type", "purpose", "topic", "candidate_references": [...] }\` — the same shape scouts used, titles as topic nouns (never ending in "flow" or starting with "How").
+For each page emit \`{ "title", "type", "purpose", "topic", "candidate_references": [...] }\` — titles as topic nouns (never ending in "flow" or starting with "How").
+
+Copy candidate_references from the scout candidates. When merging or joining candidates, combine and deduplicate those references; never invent a reference or change its \`kind\`. The only valid reference shapes are:
+
+- \`{ "kind": "file", "path": "src/x.ts" }\`
+- \`{ "kind": "symbol", "path": "src/x.ts", "symbol": "name" }\`
+- \`{ "kind": "lines", "path": "src/x.ts", "lines": [12, 24] }\`
 
 ## Output discipline (strict)
 
 Respond with **ONLY a single fenced JSON code block**:
 
 \`\`\`json
-{ "pages": [ { "title": "…", "type": "flow", "purpose": "…", "topic": "…", "candidate_references": [] } ] }
+{ "pages": [ { "title": "…", "type": "flow", "purpose": "…", "topic": "…", "candidate_references": [{ "kind": "file", "path": "src/x.ts" }] } ] }
 \`\`\`
 
 No trailing commas.${retry}`;
