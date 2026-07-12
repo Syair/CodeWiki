@@ -205,3 +205,27 @@ export async function buildCoverageReport(
   const map = await loadOrBuildRoutingMap(target.wikiDir);
   return computeCoverage({ universe: nodes, edges, map });
 }
+
+/** The coverage report plus the graph inputs the planning-slice builder needs. */
+export type CoverageGraph = {
+  report: CoverageReport;
+  edges: ImportEdge[];
+  map: RoutingMap;
+};
+
+/**
+ * Like {@link buildCoverageReport}, but also returns the import edges and routing
+ * map it computed — the extra inputs `buildPlanningSlices` needs (COD-94). One
+ * walk, one graph build, one map load feeds both the report and the slices, so a
+ * planning batch and its Coverage accounting can never disagree about the graph.
+ */
+export async function buildCoverageGraph(
+  target: WikiTarget,
+): Promise<CoverageGraph> {
+  const tracked = await listTrackedFiles(target.cwd);
+  const { nodes, edges } = await buildImportEdges(tracked, (p) =>
+    readFile(join(target.cwd, p), "utf8"),
+  );
+  const map = await loadOrBuildRoutingMap(target.wikiDir);
+  return { report: computeCoverage({ universe: nodes, edges, map }), edges, map };
+}

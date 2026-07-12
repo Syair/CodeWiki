@@ -56,6 +56,23 @@ export type CoverageScope = {
 
 export type BatchPageStatus = "queued" | "running" | "done" | "failed";
 
+/**
+ * One scout's progress in a coverage planning batch (COD-94, ADR-0031). Rides
+ * the `outlining` phase — the batch path builds slices, then scouts them in
+ * bounded waves — so the machine gains no new phase; this sub-state carries the
+ * per-slice progress, mirroring {@link BatchPageState}'s status shape.
+ */
+export type ScoutState = {
+  sliceId: string;
+  kind: "area" | "boundary";
+  /** Area titles the slice spans — one for an area slice, two for a boundary. */
+  areaTitles: string[];
+  status: BatchPageStatus;
+  /** Candidate pages the scout returned (set on `done`). */
+  candidates?: number;
+  error?: string;
+};
+
 export type BatchPageState = {
   id: string;
   title: string;
@@ -124,6 +141,13 @@ export type OutlineState = {
    * carries the parent id so approved pages become children of the Area.
    */
   areaPlan?: AreaPlanScope;
+
+  /**
+   * Per-slice scout progress for a coverage planning batch (COD-94). Present
+   * during the `outlining` phase of a batch run and after; absent for ordinary
+   * and Area plans. Drives the batch progress list.
+   */
+  scouts?: ScoutState[];
 
   doneRedirectSlug?: string;
   errorMessage?: string;
@@ -255,6 +279,20 @@ export function patchBatchPage(
   const idx = s.batch.findIndex((p) => p.id === pageId);
   if (idx === -1) return false;
   s.batch[idx] = { ...s.batch[idx], ...patch };
+  s.updatedAt = nowIso();
+  return true;
+}
+
+export function patchScout(
+  projectPath: string,
+  sliceId: string,
+  patch: Partial<ScoutState>,
+): boolean {
+  const s = getState(projectPath);
+  if (!s.scouts) return false;
+  const idx = s.scouts.findIndex((sc) => sc.sliceId === sliceId);
+  if (idx === -1) return false;
+  s.scouts[idx] = { ...s.scouts[idx], ...patch };
   s.updatedAt = nowIso();
   return true;
 }
