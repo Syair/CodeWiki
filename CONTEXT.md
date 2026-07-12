@@ -110,6 +110,24 @@ _Avoid_: Method search, symbol search, code search (it searches authored intent,
 The pair of directories every read/write resolves against: the **source root** (`cwd` — the codebase being documented, used for git, file-tracing, and Agent runs) and the **wiki dir** (`wikiDir` — where the wiki is written and read). "Which codebase, which wiki dir" is one decision with one shape, resolved once at each request/render boundary and threaded into the wiki layer as explicit values. Two sibling adapters resolve it: the **app** adapter (`resolveAppWikiTarget`) honours the multi-project registry and a project's `outputPath` override (ADR-0009/0023) and tolerates a not-yet-generated wiki; the **agent** adapter (`resolveAgentWikiTarget`) bypasses the registry — always the in-repo `<cwd>/.codewiki` — and validates the wiki exists (ADR-0020). The divergence is by design: the registry tracks the human's GUI selection, the wrong thing for a headless Agent working inside some repo.
 _Avoid_: project dir, target dir (as the canonical noun for the resolved pair)
 
+### Cloud
+
+**Cloud project**:
+The stable server identity for one opt-in hosted collaboration space. A Cloud project binds to a local **WikiTarget**, but is not either local path: a second machine can bind different source-root and wiki-dir paths to the same Cloud project. It owns access control, immutable snapshots, and collaboration state; the wiki dir remains the canonical editable Page store (ADR-0032).
+_Avoid_: hosted repo, remote wiki (both collapse identities the contract keeps separate)
+
+**Source revision**:
+The exact source state cited by a published wiki: normalized repository identity when shared, source ref, and commit SHA. Independent of the **wiki revision** and never a local filesystem path (ADR-0032).
+_Avoid_: snapshot version (a snapshot records both source and wiki revisions)
+
+**Wiki revision**:
+The deterministic content digest of a canonical publication manifest: validated Pages, Routing map, permitted assets, schema version, and locked component-vocabulary version. Identical wiki content yields the same wiki revision across machines and retries; source metadata and timestamps are not digest inputs (ADR-0032).
+_Avoid_: source version, deploy id
+
+**Immutable snapshot**:
+A complete, content-addressed Cloud publication that records one source revision and one wiki revision. It becomes readable atomically only after all manifest content is validated and persisted, and is never mutated after commit. A Cloud project points at a current snapshot while older snapshots remain separate values (ADR-0032).
+_Avoid_: sync state, mutable release
+
 ### Generation
 
 **Agent**:
