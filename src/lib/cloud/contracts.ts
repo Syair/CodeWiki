@@ -137,6 +137,29 @@ export type CloudSnapshotAsset = {
   base64: string;
 };
 
+export type ProjectSnapshotSearchResult = {
+  snapshotId: string;
+  wikiRevision: string;
+  pageResults: Array<{
+    pageId: string;
+    slug: string;
+    title: string;
+    pageType: string;
+    score: number;
+    snippet: string;
+  }>;
+  capabilityResults: Array<{
+    pageId: string;
+    slug: string;
+    pageTitle: string;
+    purpose: string;
+    symbol: string;
+    path: string;
+    reuseStatus: string;
+    score: number;
+  }>;
+};
+
 export type PageReviewThread = {
   id: string;
   snapshotId: string;

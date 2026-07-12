@@ -10,6 +10,7 @@ import type {
   HostedWikiData,
   OnePagePublication,
   PageReviewState,
+  ProjectSnapshotSearchResult,
   PublishOnePageResult,
   PublishCompleteSnapshotResult,
 } from "./contracts";
@@ -334,6 +335,30 @@ export async function getSnapshotAsset(
         p_target_project_id: cloudProjectId,
         p_snapshot_id: snapshotId,
         p_path: path,
+      }),
+    },
+    fetcher,
+  );
+}
+
+export async function searchProjectSnapshot(
+  config: CloudPublicConfig,
+  accessToken: string,
+  cloudProjectId: string,
+  snapshotId: string,
+  query: string,
+  fetcher: FetchPort = fetch,
+): Promise<ProjectSnapshotSearchResult> {
+  return cloudRequest(
+    config,
+    accessToken,
+    "/rest/v1/rpc/search_project_snapshot",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        p_target_project_id: cloudProjectId,
+        p_snapshot_id: snapshotId,
+        p_query: query,
       }),
     },
     fetcher,

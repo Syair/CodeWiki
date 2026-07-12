@@ -21,6 +21,7 @@ import {
   publishOnePage,
   revokeCloudProjectMember,
   replyReviewThread,
+  searchProjectSnapshot,
   setReviewThreadResolved,
 } from "./rpc";
 
@@ -52,7 +53,14 @@ function routingMap(
         id: "page-private-tracer", slug: first.slug,
         path: `${first.slug}.mdx`, url: `/wiki/${first.slug}--page-private-tracer`,
         title: first.title, type: "flow", parent: null, provenance: null,
-        references: [], symbols: [], files: [], lines: [], capabilities: [],
+        references: [], symbols: [], files: [], lines: [], capabilities: [{
+          path: "src/auth.ts",
+          symbol: "signIn",
+          purpose: "authenticate a private session",
+          status: "exported",
+          body_hash: "body-hash",
+          signature_hash: "signature-hash",
+        }],
       },
       {
         id: "page-second", slug: "second",
@@ -222,7 +230,7 @@ describe.skipIf(!enabled)("COD-75 Supabase integration", () => {
 
     const renamedMdx = PAGE_MDX
       .replace("title: Private tracer", "title: Renamed tracer")
-      .replace("Private content.", "Renamed private content.");
+      .replace("Private content.", "Completely renamed body.");
     const renamed = buildCompleteSnapshotPublication({
       pages: [
         { slug: "renamed-tracer", source: renamedMdx },
@@ -276,6 +284,45 @@ describe.skipIf(!enabled)("COD-75 Supabase integration", () => {
       mediaType: "image/png",
       base64: "iVBORw0KGgo=",
     });
+    await expect(
+      searchProjectSnapshot(
+        config, owner.token, projectId, renamedResult.snapshotId, "Renamed tracer",
+      ),
+    ).resolves.toMatchObject({
+      snapshotId: renamedResult.snapshotId,
+      pageResults: [expect.objectContaining({ title: "Renamed tracer" })],
+    });
+    await expect(
+      searchProjectSnapshot(
+        config, owner.token, projectId, renamedResult.snapshotId, "Private content",
+      ),
+    ).resolves.toMatchObject({ pageResults: [] });
+    await expect(
+      searchProjectSnapshot(
+        config, owner.token, projectId, first.snapshotId, "Private content",
+      ),
+    ).resolves.toMatchObject({
+      snapshotId: first.snapshotId,
+      pageResults: [expect.objectContaining({ title: "Private tracer" })],
+    });
+    await expect(
+      searchProjectSnapshot(
+        config, owner.token, projectId, renamedResult.snapshotId, "authenticate",
+      ),
+    ).resolves.toMatchObject({
+      capabilityResults: [expect.objectContaining({
+        purpose: "authenticate a private session",
+        symbol: "signIn",
+        path: "src/auth.ts",
+        reuseStatus: "exported",
+        pageTitle: "Renamed tracer",
+      })],
+    });
+    await expect(
+      searchProjectSnapshot(
+        config, stranger.token, projectId, renamedResult.snapshotId, "authenticate",
+      ),
+    ).rejects.toThrow(/project membership required/i);
     expect(history.filter((entry) => entry.isCurrent)).toHaveLength(1);
     await expect(
       listProjectSnapshots(config, stranger.token, projectId),

@@ -9,6 +9,7 @@ import { hostedPageUrl } from "@/lib/cloud/hosted-url";
 import { getHostedWiki } from "@/lib/cloud/rpc";
 import { HostedReviewPanel } from "./hosted-review-panel";
 import { HostedSnapshotHistory } from "./hosted-snapshot-history";
+import { HostedProjectSearch } from "./hosted-project-search";
 
 const SafeMdxRenderer = dynamic(
   () => import("./safe-mdx-renderer").then((module) => module.SafeMdxRenderer),
@@ -151,6 +152,12 @@ export function HostedPrivatePage({
       </article>
 
       <aside className="space-y-3 xl:sticky xl:top-6 xl:h-fit">
+        <HostedProjectSearch
+          config={config}
+          accessToken={session.access_token}
+          cloudProjectId={cloudProjectId}
+          wiki={wiki}
+        />
         <HostedSnapshotHistory
           config={config}
           accessToken={session.access_token}
