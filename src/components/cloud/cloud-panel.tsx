@@ -22,6 +22,8 @@ import { readActionResponse } from "@/lib/http/action-result";
 
 type LocalProject = {
   name: string;
+  sourceRoot: string;
+  wikiDir: string;
   cloudProjectId: string | null;
   pages: Array<{ slug: string; title: string }>;
 };
@@ -64,7 +66,11 @@ export function CloudPanel({
   const [members, setMembers] = useState<CloudProjectMember[]>([]);
   const [canManageMembers, setCanManageMembers] = useState(false);
   const [inviteEmail, setInviteEmail] = useState("");
+  const [sourceRoot, setSourceRoot] = useState(localProject?.sourceRoot ?? "");
+  const [wikiDir, setWikiDir] = useState(localProject?.wikiDir ?? "");
+  const [confirmMismatch, setConfirmMismatch] = useState(false);
   const [binding, setBinding] = useState(localProject?.cloudProjectId ?? null);
+  const [reconnectProjectId, setReconnectProjectId] = useState(localProject?.cloudProjectId ?? "");
   const [selectedSlug, setSelectedSlug] = useState(localProject?.pages[0]?.slug ?? "");
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -285,6 +291,37 @@ export function CloudPanel({
     }
   };
 
+  const reconnect = async () => {
+    if (!session) return;
+    const cloudProjectId = reconnectProjectId || binding || projects[0]?.id;
+    if (!cloudProjectId) return;
+    setBusy("reconnect");
+    setMessage(null);
+    const response = await fetch("/api/cloud/reconnect", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${session.access_token}`,
+      },
+      body: JSON.stringify({
+        cloudProjectId,
+        sourceRoot,
+        wikiDir,
+        confirmMismatch,
+      }),
+    });
+    const result = await readActionResponse<{
+      cloudProjectId: string;
+      matchedCurrentSnapshot: boolean;
+      pageCount: number;
+    }>(response);
+    setBusy(null);
+    if (!result.ok) return setMessage(result.error);
+    setBinding(result.data.cloudProjectId);
+    setConfirmMismatch(false);
+    setMessage(`Reconnected the same Cloud project to this machine (${result.data.pageCount} Pages verified${result.data.matchedCurrentSnapshot ? ", exact wiki match" : ", mismatch confirmed"}).`);
+  };
+
   return (
     <section className="space-y-5">
       <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
@@ -350,6 +387,22 @@ export function CloudPanel({
               ))}
               <button className="rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground" disabled={!localProject || busy !== null} onClick={createAndBind}>Create personal Cloud project</button>
             </div>
+            {projects.length > 0 ? (
+              <div className="mt-5 space-y-3 rounded-md border p-4">
+                <h3 className="text-sm font-medium">Reconnect an existing Cloud project on this machine</h3>
+                <p className="text-xs text-muted-foreground">Source root and wiki dir are independent, machine-local paths. Only the Cloud project id and path-independent wiki digest are checked remotely.</p>
+                <select className="w-full rounded-md border bg-background px-3 py-2 text-sm" aria-label="Cloud project to reconnect" value={reconnectProjectId || binding || projects[0]?.id || ""} onChange={(event) => setReconnectProjectId(event.target.value)}>
+                  {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
+                </select>
+                <input className="w-full rounded-md border bg-background px-3 py-2 text-sm" aria-label="Source root" value={sourceRoot} onChange={(event) => setSourceRoot(event.target.value)} />
+                <input className="w-full rounded-md border bg-background px-3 py-2 text-sm" aria-label="Wiki dir" value={wikiDir} onChange={(event) => setWikiDir(event.target.value)} />
+                <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <input type="checkbox" checked={confirmMismatch} onChange={(event) => setConfirmMismatch(event.target.checked)} />
+                  Confirm replacing the binding if the selected wiki revision differs
+                </label>
+                <button className="rounded-md border px-3 py-2 text-sm" disabled={!sourceRoot || !wikiDir || busy !== null} onClick={reconnect}>Verify and reconnect</button>
+              </div>
+            ) : null}
           </div>
 
           <div className="rounded-xl border border-border bg-card p-6 shadow-sm">

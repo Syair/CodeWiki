@@ -21,6 +21,8 @@ export default async function CloudPage() {
             project
               ? {
                   name: project.name,
+                  sourceRoot: project.path,
+                  wikiDir: effectiveWikiDir(project),
                   cloudProjectId: project.cloudProjectId ?? null,
                   pages: pages.map(({ slug, title }) => ({ slug, title })),
                 }

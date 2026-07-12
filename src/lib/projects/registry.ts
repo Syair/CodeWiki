@@ -391,6 +391,64 @@ export async function setCloudProjectBinding(
 }
 
 /**
+ * Reconnect one stable Cloud project id to machine-local source/wiki paths.
+ * Paths are written only to this registry; callers must never send them to
+ * Cloud. Existing bindings are moved in place so a directory move does not
+ * create a duplicate Cloud identity.
+ */
+export async function reconnectCloudProject(input: {
+  cloudProjectId: string;
+  sourceRoot: string;
+  wikiDir: string;
+}): Promise<Project> {
+  if (!UUID.test(input.cloudProjectId)) throw new Error("Invalid Cloud project id");
+  if (!isAbsolute(input.sourceRoot) || !(await pathIsDirectory(input.sourceRoot))) {
+    throw new Error(`Source root is not an absolute directory: ${input.sourceRoot}`);
+  }
+  if (!isAbsolute(input.wikiDir) || !(await pathIsDirectory(input.wikiDir))) {
+    throw new Error(`Wiki dir is not an absolute directory: ${input.wikiDir}`);
+  }
+
+  const reg = await loadRegistry();
+  const bound = reg.projects.find((project) => project.cloudProjectId === input.cloudProjectId);
+  const atSource = reg.projects.find((project) => samePath(project.path, input.sourceRoot));
+  if (bound && atSource && atSource !== bound) {
+    throw new Error("Source root is already registered as another local project");
+  }
+  if (atSource && atSource !== bound && atSource.cloudProjectId && atSource.cloudProjectId !== input.cloudProjectId) {
+    throw new Error("Source root is already bound to a different Cloud project");
+  }
+  const target = bound ?? atSource;
+  if (target) {
+    assertOutputPath(reg, target.path, input.wikiDir);
+    const oldPath = target.path;
+    target.path = resolve(input.sourceRoot);
+    target.name = basename(target.path) || target.name;
+    target.cloudProjectId = input.cloudProjectId;
+    if (samePath(input.wikiDir, join(target.path, WIKI_DIR))) delete target.outputPath;
+    else target.outputPath = resolve(input.wikiDir);
+    if (reg.currentPath && samePath(reg.currentPath, oldPath)) reg.currentPath = target.path;
+    await writeRaw(reg);
+    return target;
+  }
+
+  const next: Project = {
+    path: resolve(input.sourceRoot),
+    name: basename(input.sourceRoot) || "Project",
+    addedAt: new Date().toISOString(),
+    cloudProjectId: input.cloudProjectId,
+    ...(samePath(input.wikiDir, join(input.sourceRoot, WIKI_DIR))
+      ? {}
+      : { outputPath: resolve(input.wikiDir) }),
+  };
+  assertOutputPath(reg, next.path, effectiveWikiDir(next));
+  reg.projects.push(next);
+  reg.currentPath = next.path;
+  await writeRaw(reg);
+  return next;
+}
+
+/**
  * Advance a project's catch-up baseline (ADR-0012) to `sha` and stamp the
  * review time. Also clears the per-user review-queue dismissals (ADR-0021):
  * advancing the baseline hides everything generated before it, so the
