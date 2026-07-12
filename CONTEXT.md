@@ -201,6 +201,32 @@ _Avoid_: Covered (as a binary — coverage has three states), complete
 **Coverage**'s ranked worklist: the Unmapped and Mapped files ordered by import-graph degree, load-bearing files first — "document next" starts where the repo leans hardest. Served on the **Coverage view** (wired to Area deepening) and as a **Live endpoint** read operation, so an external agent fills real gaps instead of guessing at them. Only the worklist is weighted; the metric stays flat.
 _Avoid_: Coverage gaps (the gaps are just the non-Documented tiers, not a separate concept), backlog, todo list
 
+## Coverage planning
+
+**Planning slice**:
+The unit of Coverage-driven planning: a mechanically-built candidate scope handed to a scouting **Agent**, which turns it into page proposals. Built deterministically from the live **Gap list**, import edges, **Area**s, and the **Routing map** — never agent-drawn — so what enters planning is auditable the same way the partition is (ADR-0022). Carries the evidence a scout needs to select coherent pages: seed gap files, one-hop inbound/outbound context files (including already-**Documented** connectors), the import edges among them, the Areas crossed, and nearby existing **Page**s from the **Reverse index**. Distinct from the **Flow** it tends to yield — a slice is the planning *input*, a Flow is one *page* a scout may propose from it. Two kinds by construction: **Area slice** and **Boundary slice**.
+_Avoid_: Workflow (informal prose only, never the defined unit — the glossary owns **Flow** for the behavior a slice documents), batch (a batch is a set of slices planned together), cluster
+
+**Area slice**:
+A **Planning slice** whose seed is one under-documented **Area** (or a gap community within it): the Area's non-**Documented** files plus their one-hop context. Scouted to propose the Flows/Modules that deepen that Area. The lane that guarantees every gap-bearing Area is *eligible* for planning, so high-degree hubs cannot crowd out low-degree boundary files (the top-N bias this feature exists to cure).
+_Avoid_: Area plan (the older whole-Area deepen, COD-71), community
+
+**Boundary slice**:
+A **Planning slice** spanning more than one **Area**, so its scout can propose a cross-Area **Flow**. Two provenances: *mechanical* — minted by the slice builder from a cross-Area **import edge** (deterministic, Agent-free); or *synthesized* — minted in the merge pass by joining two matching **Handoff**s (emitter ↔ consumer) that Area scouts reported. Import edges find the code-linked spans; handoff joins find the network/event-linked spans no import captures.
+_Avoid_: Cross-Area edge (names only the mechanical half), bridge
+
+**Handoff**:
+A semantic connection point crossing an **Area** boundary that **no import edge captures** — an emitted or consumed contract (HTTP endpoint, queue topic, event or command name, shared schema). Reported by an **Area scout** as it inspects its files, and joined emitter-to-consumer by the merge pass to synthesize a **Boundary slice**. The agent-judged counterpart to the mechanical cross-Area import edge: a `fetch("/api/…")` and the route that serves it are one handoff and zero import edges. Distinct from a **Reference** (a page→code citation) and from an import edge (a static source dependency).
+_Avoid_: Edge (that is the import graph), API call, contract (too broad — a handoff is the *crossing*, not the schema itself)
+
+**Area scout** / **Boundary scout**:
+The bounded, parallel **Agent** runs that turn **Planning slice**s into page proposals — the exploration lane of a **planning batch**. An *Area scout* inspects one **Area slice** and returns coherent Flow/Module candidates, candidate **Reference**s, the seed gaps each candidate addresses, and the **Handoff**s leaving the Area. A *Boundary scout* works a **Boundary slice** and proposes a Flow spanning its Areas. Concurrency is bounded independently of repository size (≤ 3 by default, the existing generation concurrency) — scouts are the expensive step, so a batch bounds *how many run*, never "the first N files." Distinct from the **Survey pass** (whole-codebase, one call) and per-page **Generate**.
+_Avoid_: Explorer, worker, probe
+
+**Planning batch**:
+One run of Coverage-driven planning: the complete live **Gap list** considered mechanically, a bounded set of **Planning slice**s scouted in parallel, merged/deduped, then landed in the existing **Outline pass** review gate and generated. Bounded by scout-call and proposed-**Page** budgets (a reviewable 6–10 pages by default), never by a file-count cap — so widening the repository never widens one Agent prompt to all files. The user-facing action is **Plan next coverage batch**: "next" because one batch is not meant to cover every gap; remaining Areas rotate into later batches rather than being permanently starved.
+_Avoid_: Plan pages (the whole-project **Outline pass**), Coverage plan (the older top-N-file run this replaces)
+
 ## Example dialogue
 
 > **Dev**: Should "Login flow" cover password reset too?
