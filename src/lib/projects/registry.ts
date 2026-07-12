@@ -40,6 +40,13 @@ export type Project = {
    */
   outputPath?: string;
   /**
+   * Stable server identity of the opt-in Cloud project bound to this local
+   * WikiTarget (ADR-0032). Machine-local like `path`/`outputPath`; the Cloud
+   * never receives either absolute path. Optional keeps signed-out/offline and
+   * pre-Cloud registries fully compatible.
+   */
+  cloudProjectId?: string;
+  /**
    * Per-user "Monday catch-up" baseline (ADR-0012): the commit the user last
    * marked reviewed. The catch-up delta is HEAD vs. this. Personal and
    * machine-local — it lives here, never in the repo's committed `.codewiki/`.
@@ -75,7 +82,10 @@ export type Registry = {
   currentPath: string | null;
 };
 
-const CONFIG_DIR = join(homedir(), ".codewiki");
+// Test/deployment isolation hook: production defaults to the user's home,
+// while a smoke server can use an empty temporary registry without touching
+// the user's real project bindings.
+const CONFIG_DIR = process.env.CODEWIKI_CONFIG_DIR ?? join(homedir(), ".codewiki");
 const CONFIG_PATH = join(CONFIG_DIR, "config.json");
 
 const EMPTY: Registry = { projects: [], currentPath: null };
@@ -356,6 +366,26 @@ export async function setCurrentProject(path: string): Promise<Project> {
     throw new Error(`Project not registered: ${path}`);
   }
   reg.currentPath = path;
+  await writeRaw(reg);
+  return target;
+}
+
+const UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** Bind (or unbind) one stable Cloud project without changing either local path. */
+export async function setCloudProjectBinding(
+  path: string,
+  cloudProjectId: string | null,
+): Promise<Project> {
+  const reg = await loadRegistry();
+  const target = reg.projects.find((project) => project.path === path);
+  if (!target) throw new Error(`Project not registered: ${path}`);
+  if (cloudProjectId !== null && !UUID.test(cloudProjectId)) {
+    throw new Error("Invalid Cloud project id");
+  }
+  if (cloudProjectId === null) delete target.cloudProjectId;
+  else target.cloudProjectId = cloudProjectId;
   await writeRaw(reg);
   return target;
 }

@@ -27,6 +27,7 @@ const nextConfig: NextConfig = {
       "./scripts/**",
       "./skills/**",
       "./src/**",
+      "./supabase/**",
       "./AGENTS.md",
       "./CLAUDE.md",
       "./CONTEXT.md",

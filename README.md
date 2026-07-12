@@ -62,6 +62,36 @@ CODEWIKI_TARGET=/absolute/path/to/repo pnpm dev
 
 The app redirects `/` to the current wiki's Overview page when one exists, to the first page when a wiki exists, or to `/wiki/plan` to start generation.
 
+## CodeWiki Cloud Tracer
+
+Cloud is optional. Signed-out and offline local reading, generation, Drift, Coverage, and MCP behavior do not require Cloud configuration.
+
+The first hosted tracer uses Supabase Auth and Postgres with row-level security. To run it locally, start Docker Desktop and then:
+
+```bash
+pnpm cloud:start
+pnpm exec supabase status
+```
+
+Use the reported API URL and **Publishable** key—not the Secret or service-role key—when starting CodeWiki:
+
+```bash
+CODEWIKI_CLOUD_URL=http://127.0.0.1:54321 \
+CODEWIKI_CLOUD_PUBLISHABLE_KEY=sb_publishable_... \
+pnpm dev
+```
+
+Open `/cloud`, create or sign in to an account, bind the current local project to a personal Cloud project, and explicitly publish one validated Page. The local registry stores only the stable Cloud project id alongside the existing independent source-root and wiki-dir fields; absolute paths are not uploaded. The private hosted link requires the project owner's authenticated session.
+
+Useful development commands:
+
+```bash
+pnpm cloud:reset  # recreate the local database from committed migrations
+pnpm cloud:stop   # stop local Supabase containers and retain their volume
+```
+
+The committed schema is under `supabase/`. Production deployment requires a separately provisioned Supabase project with the same migrations and Auth redirect configuration.
+
 ## Generate A Wiki
 
 1. Start the app with `pnpm dev`.
@@ -167,6 +197,8 @@ Per-user machine-local state lives under:
 
 That includes the project registry, current project selection, catch-up review baseline, reviewed page ids, and live server discovery data.
 
+When a local target is opted into Cloud, the registry also stores its stable Cloud project id. Source-root and wiki-dir paths remain machine-local and independent.
+
 ## Development
 
 ```bash
@@ -177,6 +209,9 @@ pnpm lint         # Run ESLint
 pnpm build        # Build the Next.js app
 pnpm build:mcp    # Build the MCP server bundle
 pnpm build:dist   # Build the publishable standalone app + MCP bundle
+pnpm cloud:start  # Start local Supabase Auth/Postgres
+pnpm cloud:reset  # Reapply Cloud migrations to the local stack
+pnpm cloud:stop   # Stop the local Supabase stack
 ```
 
 The app is built with Next.js App Router, React, TypeScript, Tailwind CSS, MDX, Shiki, tree-sitter, Sigma, graphology, and the Model Context Protocol SDK.

@@ -1,0 +1,2 @@
+-- COD-75 integration tests create isolated users through Supabase Auth.
+-- Product data is intentionally not seeded.

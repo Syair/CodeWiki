@@ -1,0 +1,228 @@
+"use client";
+
+import { createClient, type Session } from "@supabase/supabase-js";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { CloudProjectSummary, CloudPublicConfig } from "@/lib/cloud/contracts";
+import {
+  createPersonalCloudProject,
+  listOwnedCloudProjects,
+} from "@/lib/cloud/rpc";
+import { readActionResponse } from "@/lib/http/action-result";
+
+type LocalProject = {
+  name: string;
+  cloudProjectId: string | null;
+  pages: Array<{ slug: string; title: string }>;
+};
+
+type PublishResponse = {
+  snapshotId: string;
+  created: boolean;
+  hostedPath: string;
+  wikiRevision: string;
+};
+
+export function CloudPanel({
+  config,
+  localProject,
+}: {
+  config: CloudPublicConfig | null;
+  localProject: LocalProject | null;
+}) {
+  const client = useMemo(
+    () =>
+      config
+        ? createClient(config.url, config.publishableKey, {
+            auth: { flowType: "pkce", persistSession: true, autoRefreshToken: true },
+          })
+        : null,
+    [config],
+  );
+  const [session, setSession] = useState<Session | null>(null);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [projects, setProjects] = useState<CloudProjectSummary[]>([]);
+  const [binding, setBinding] = useState(localProject?.cloudProjectId ?? null);
+  const [selectedSlug, setSelectedSlug] = useState(localProject?.pages[0]?.slug ?? "");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [published, setPublished] = useState<PublishResponse | null>(null);
+
+  const refreshProjects = useCallback(
+    async (token: string) => {
+      if (!config) return;
+      setProjects(await listOwnedCloudProjects(config, token));
+    },
+    [config],
+  );
+
+  useEffect(() => {
+    if (!client) return;
+    void client.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      if (data.session) {
+        void refreshProjects(data.session.access_token).catch((error: unknown) => {
+          setMessage(error instanceof Error ? error.message : String(error));
+        });
+      }
+    });
+    const { data } = client.auth.onAuthStateChange((_event, next) => {
+      setSession(next);
+      if (next) {
+        void refreshProjects(next.access_token).catch((error: unknown) => {
+          setMessage(error instanceof Error ? error.message : String(error));
+        });
+      }
+    });
+    return () => data.subscription.unsubscribe();
+  }, [client, refreshProjects]);
+
+  if (!config) {
+    return (
+      <section className="rounded-xl border border-border bg-card p-6 shadow-sm">
+        <h1 className="text-xl font-semibold">CodeWiki Cloud</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Local CodeWiki is unchanged. To enable the opt-in Cloud tracer, set
+          CODEWIKI_CLOUD_URL and CODEWIKI_CLOUD_PUBLISHABLE_KEY when starting
+          the local server.
+        </p>
+      </section>
+    );
+  }
+
+  const authenticate = async (mode: "sign-in" | "sign-up") => {
+    if (!client) return;
+    setBusy(mode);
+    setMessage(null);
+    const result =
+      mode === "sign-up"
+        ? await client.auth.signUp({ email, password })
+        : await client.auth.signInWithPassword({ email, password });
+    setBusy(null);
+    setMessage(result.error?.message ?? (mode === "sign-up" ? "Account created." : "Signed in."));
+  };
+
+  const bind = async (cloudProjectId: string) => {
+    setBusy("bind");
+    setMessage(null);
+    const response = await fetch("/api/cloud/binding", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ cloudProjectId }),
+    });
+    const result = await readActionResponse<{ cloudProjectId: string }>(response);
+    setBusy(null);
+    if (!result.ok) return setMessage(result.error);
+    setBinding(result.data.cloudProjectId);
+    setMessage("Local source root and wiki dir are bound to the Cloud project.");
+  };
+
+  const createAndBind = async () => {
+    if (!session || !config || !localProject) return;
+    setBusy("create");
+    setMessage(null);
+    try {
+      const id = await createPersonalCloudProject(
+        config,
+        session.access_token,
+        localProject.name,
+      );
+      await refreshProjects(session.access_token);
+      await bind(id);
+    } catch (error) {
+      setBusy(null);
+      setMessage(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const publish = async () => {
+    if (!session || !selectedSlug) return;
+    setBusy("publish");
+    setMessage(null);
+    setPublished(null);
+    const response = await fetch("/api/cloud/publish-one", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${session.access_token}`,
+      },
+      body: JSON.stringify({ slug: selectedSlug }),
+    });
+    const result = await readActionResponse<PublishResponse>(response);
+    setBusy(null);
+    if (!result.ok) return setMessage(result.error);
+    setPublished(result.data);
+    setMessage(result.data.created ? "Private snapshot published." : "Identical snapshot already exists; reused it.");
+  };
+
+  return (
+    <section className="space-y-5">
+      <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h1 className="text-xl font-semibold">CodeWiki Cloud</h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Explicitly publish one validated private Page. Local-only use remains available when signed out.
+            </p>
+          </div>
+          {session ? (
+            <button className="text-sm text-muted-foreground hover:text-foreground" onClick={() => client?.auth.signOut()}>
+              Sign out
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      {!session ? (
+        <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
+          <h2 className="font-semibold">Sign in</h2>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <input className="rounded-md border bg-background px-3 py-2 text-sm" type="email" placeholder="you@example.com" value={email} onChange={(event) => setEmail(event.target.value)} />
+            <input className="rounded-md border bg-background px-3 py-2 text-sm" type="password" placeholder="Password (8+ characters)" value={password} onChange={(event) => setPassword(event.target.value)} />
+          </div>
+          <div className="mt-3 flex gap-2">
+            <button className="rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground" disabled={busy !== null} onClick={() => authenticate("sign-in")}>Sign in</button>
+            <button className="rounded-md border px-3 py-2 text-sm" disabled={busy !== null} onClick={() => authenticate("sign-up")}>Create account</button>
+            <button className="rounded-md border px-3 py-2 text-sm" disabled={busy !== null} onClick={() => client?.auth.signInWithOAuth({ provider: "github", options: { redirectTo: `${location.origin}/cloud` } })}>Continue with GitHub</button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
+            <h2 className="font-semibold">1. Bind the local target</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {localProject ? `Local project: ${localProject.name}` : "No local project selected."}
+            </p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {projects.map((project) => (
+                <button key={project.id} className={`rounded-md border px-3 py-2 text-sm ${binding === project.id ? "border-primary bg-primary/10" : ""}`} disabled={!localProject || busy !== null} onClick={() => bind(project.id)}>
+                  {project.name}{binding === project.id ? " · bound" : ""}
+                </button>
+              ))}
+              <button className="rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground" disabled={!localProject || busy !== null} onClick={createAndBind}>Create personal Cloud project</button>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
+            <h2 className="font-semibold">2. Publish one validated Page</h2>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <select className="min-w-64 rounded-md border bg-background px-3 py-2 text-sm" value={selectedSlug} onChange={(event) => setSelectedSlug(event.target.value)}>
+                {localProject?.pages.map((page) => <option key={page.slug} value={page.slug}>{page.title}</option>)}
+              </select>
+              <button className="rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground" disabled={!binding || !selectedSlug || busy !== null} onClick={publish}>Publish private snapshot</button>
+            </div>
+            {published ? (
+              <div className="mt-4 rounded-md border border-primary/30 bg-primary/5 p-3 text-sm">
+                <p className="font-medium">Snapshot {published.snapshotId}</p>
+                <p className="mt-1 font-mono text-xs text-muted-foreground">Wiki revision {published.wikiRevision}</p>
+                <Link className="mt-2 inline-block font-medium text-primary underline" href={published.hostedPath}>Open private hosted Page</Link>
+              </div>
+            ) : null}
+          </div>
+        </>
+      )}
+      {message ? <p className="rounded-md border bg-card px-4 py-3 text-sm">{message}</p> : null}
+    </section>
+  );
+}

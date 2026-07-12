@@ -1,0 +1,129 @@
+import type {
+  CloudProjectSummary,
+  CloudPublicConfig,
+  CurrentCloudPage,
+  OnePagePublication,
+  PublishOnePageResult,
+} from "./contracts";
+
+type FetchPort = typeof fetch;
+
+function headers(config: CloudPublicConfig, accessToken: string) {
+  return {
+    apikey: config.publishableKey,
+    authorization: `Bearer ${accessToken}`,
+    "content-type": "application/json",
+  };
+}
+
+async function cloudRequest<T>(
+  config: CloudPublicConfig,
+  accessToken: string,
+  path: string,
+  init: RequestInit,
+  fetcher: FetchPort,
+): Promise<T> {
+  const response = await fetcher(`${config.url}${path}`, {
+    ...init,
+    headers: { ...headers(config, accessToken), ...init.headers },
+    cache: "no-store",
+  });
+  const raw = await response.text();
+  if (!response.ok) {
+    let message = raw || `Cloud request failed (${response.status})`;
+    try {
+      const parsed = JSON.parse(raw) as { message?: string };
+      if (parsed.message) message = parsed.message;
+    } catch {
+      // Preserve a non-JSON response.
+    }
+    throw new Error(message);
+  }
+  return (raw ? JSON.parse(raw) : undefined) as T;
+}
+
+export async function listOwnedCloudProjects(
+  config: CloudPublicConfig,
+  accessToken: string,
+  fetcher: FetchPort = fetch,
+): Promise<CloudProjectSummary[]> {
+  return cloudRequest(
+    config,
+    accessToken,
+    "/rest/v1/cloud_projects?select=id,name,workspace_id&order=created_at.asc",
+    { method: "GET" },
+    fetcher,
+  );
+}
+
+export async function createPersonalCloudProject(
+  config: CloudPublicConfig,
+  accessToken: string,
+  name: string,
+  fetcher: FetchPort = fetch,
+): Promise<string> {
+  return cloudRequest(
+    config,
+    accessToken,
+    "/rest/v1/rpc/create_personal_cloud_project",
+    { method: "POST", body: JSON.stringify({ p_project_name: name }) },
+    fetcher,
+  );
+}
+
+export async function publishOnePage(
+  config: CloudPublicConfig,
+  accessToken: string,
+  cloudProjectId: string,
+  publication: OnePagePublication,
+  fetcher: FetchPort = fetch,
+): Promise<PublishOnePageResult> {
+  const rows = await cloudRequest<Array<{ snapshot_id: string; created: boolean }>>(
+    config,
+    accessToken,
+    "/rest/v1/rpc/publish_one_page",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        p_target_project_id: cloudProjectId,
+        p_source_repository: publication.sourceRevision.repository,
+        p_source_ref: publication.sourceRevision.ref,
+        p_source_commit_sha: publication.sourceRevision.commitSha,
+        p_wiki_revision: publication.wikiRevision,
+        p_schema_version: publication.schemaVersion,
+        p_page_id: publication.page.id,
+        p_page_slug: publication.page.slug,
+        p_page_title: publication.page.title,
+        p_page_mdx: publication.page.mdx,
+        p_page_content_sha256: publication.page.contentSha256,
+      }),
+    },
+    fetcher,
+  );
+  const row = rows[0];
+  if (!row) throw new Error("Cloud publication returned no snapshot");
+  return { snapshotId: row.snapshot_id, created: row.created };
+}
+
+export async function getCurrentCloudPage(
+  config: CloudPublicConfig,
+  accessToken: string,
+  cloudProjectId: string,
+  slug: string,
+  fetcher: FetchPort = fetch,
+): Promise<CurrentCloudPage | null> {
+  const rows = await cloudRequest<CurrentCloudPage[]>(
+    config,
+    accessToken,
+    "/rest/v1/rpc/get_current_page",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        p_target_project_id: cloudProjectId,
+        p_target_slug: slug,
+      }),
+    },
+    fetcher,
+  );
+  return rows[0] ?? null;
+}

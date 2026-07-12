@@ -48,12 +48,16 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "cloud:start": "supabase start",
+    "cloud:stop": "supabase stop",
+    "cloud:reset": "supabase db reset"
   },
   "devDependencies": {
     "@base-ui/react": "^1.5.0",
     "@modelcontextprotocol/sdk": "^1.29.0",
     "@sigma/node-border": "^3.0.0",
+    "@supabase/supabase-js": "^2.110.2",
     "@tailwindcss/postcss": "^4",
     "@types/emscripten": "^1.41.5",
     "@types/mdx": "^2.0.13",
@@ -84,6 +88,7 @@
     "shadcn": "^4.8.0",
     "shiki": "^4.1.0",
     "sigma": "^3.0.3",
+    "supabase": "2.109.1",
     "tailwind-merge": "^3.6.0",
     "tailwindcss": "^4",
     "tree-sitter-go": "^0.25.0",

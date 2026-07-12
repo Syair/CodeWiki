@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Search, Sparkles } from "lucide-react";
+import Link from "next/link";
+import { Cloud, Search, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { OPEN_SEARCH_EVENT } from "./command-palette";
 import { GenerateModal } from "./generate-modal";
 
@@ -32,6 +34,11 @@ export function HeaderActions() {
         <Sparkles className="size-3.5" />
         New page
       </Button>
+
+      <Link href="/cloud" className={buttonVariants({ variant: "outline" })}>
+        <Cloud className="size-3.5" />
+        Cloud
+      </Link>
 
       <GenerateModal open={generateOpen} onClose={() => setGenerateOpen(false)} />
     </div>
