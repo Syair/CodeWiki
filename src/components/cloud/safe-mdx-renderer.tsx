@@ -5,6 +5,7 @@ import { parseSafeHostedMdx, type SafeNode, type SafeValue } from "@/lib/cloud/s
 
 type Context = {
   cloudProjectId: string;
+  snapshotId?: string;
   routingMap: HostedWikiData["routingMap"];
 };
 
@@ -44,7 +45,7 @@ function renderComponent(node: SafeNode, key: string, context: Context): ReactNo
         id ? page.id === id : page.title === label || page.slug === label,
       );
       return target ? (
-        <a key={key} className="rounded border border-dashed border-primary/40 px-1.5 py-0.5 text-primary" href={hostedPageUrl(context.cloudProjectId, target)}>{label}</a>
+        <a key={key} className="rounded border border-dashed border-primary/40 px-1.5 py-0.5 text-primary" href={hostedPageUrl(context.cloudProjectId, target, context.snapshotId)}>{label}</a>
       ) : <span key={key} className="text-muted-foreground" title="Target is absent from this snapshot">{label}</span>;
     }
     case "Note":
@@ -112,10 +113,12 @@ export function SafeMdxRenderer({
   mdx,
   cloudProjectId,
   routingMap,
+  snapshotId,
 }: {
   mdx: string;
   cloudProjectId: string;
   routingMap: HostedWikiData["routingMap"];
+  snapshotId?: string;
 }) {
   const parsed = safeParse(mdx);
   if ("error" in parsed) {
@@ -129,7 +132,7 @@ export function SafeMdxRenderer({
   }
   return (
     <div className="prose-content">
-      {renderNode(parsed.document, "root", { cloudProjectId, routingMap })}
+      {renderNode(parsed.document, "root", { cloudProjectId, routingMap, snapshotId })}
     </div>
   );
 }

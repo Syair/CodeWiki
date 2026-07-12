@@ -2,6 +2,8 @@ import type {
   CloudProjectSummary,
   CloudProjectInvitation,
   CloudProjectMember,
+  CloudSnapshotSummary,
+  CloudSnapshotAsset,
   CompleteSnapshotPublication,
   CloudPublicConfig,
   CurrentCloudPage,
@@ -277,17 +279,61 @@ export async function getHostedWiki(
   accessToken: string,
   cloudProjectId: string,
   pageKey: string,
+  snapshotId?: string,
   fetcher: FetchPort = fetch,
 ): Promise<HostedWikiData | null> {
   return cloudRequest(
     config,
     accessToken,
-    "/rest/v1/rpc/get_hosted_wiki",
+    snapshotId ? "/rest/v1/rpc/get_snapshot_wiki" : "/rest/v1/rpc/get_hosted_wiki",
     {
       method: "POST",
       body: JSON.stringify({
         p_target_project_id: cloudProjectId,
+        ...(snapshotId ? { p_snapshot_id: snapshotId } : {}),
         p_page_key: pageKey,
+      }),
+    },
+    fetcher,
+  );
+}
+
+export async function listProjectSnapshots(
+  config: CloudPublicConfig,
+  accessToken: string,
+  cloudProjectId: string,
+  fetcher: FetchPort = fetch,
+): Promise<CloudSnapshotSummary[]> {
+  return cloudRequest(
+    config,
+    accessToken,
+    "/rest/v1/rpc/list_project_snapshots",
+    {
+      method: "POST",
+      body: JSON.stringify({ p_target_project_id: cloudProjectId }),
+    },
+    fetcher,
+  );
+}
+
+export async function getSnapshotAsset(
+  config: CloudPublicConfig,
+  accessToken: string,
+  cloudProjectId: string,
+  snapshotId: string,
+  path: string,
+  fetcher: FetchPort = fetch,
+): Promise<CloudSnapshotAsset | null> {
+  return cloudRequest(
+    config,
+    accessToken,
+    "/rest/v1/rpc/get_snapshot_asset",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        p_target_project_id: cloudProjectId,
+        p_snapshot_id: snapshotId,
+        p_path: path,
       }),
     },
     fetcher,

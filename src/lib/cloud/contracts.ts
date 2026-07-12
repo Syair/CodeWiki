@@ -90,6 +90,8 @@ export type PublishCompleteSnapshotResult = PublishOnePageResult & {
 
 export type HostedWikiData = {
   snapshotId: string;
+  isCurrent: boolean;
+  publishedAt: string;
   sourceRevision: OnePagePublication["sourceRevision"];
   wikiRevision: string;
   page: {
@@ -105,7 +107,34 @@ export type HostedWikiData = {
     title: string;
     parent: string | null;
   }>;
+  assets: Array<{
+    path: string;
+    mediaType: string;
+    contentSha256: string;
+    byteLength: number;
+  }>;
   routingMap: RoutingMap;
+};
+
+export type CloudSnapshotSummary = {
+  id: string;
+  sourceRepository: string;
+  sourceRef: string;
+  sourceCommitSha: string;
+  wikiRevision: string;
+  publishedAt: string;
+  isCurrent: boolean;
+  firstPageId: string;
+  firstPageSlug: string;
+  pageCount: number;
+  assetCount: number;
+};
+
+export type CloudSnapshotAsset = {
+  path: string;
+  mediaType: string;
+  contentSha256: string;
+  base64: string;
 };
 
 export type PageReviewThread = {

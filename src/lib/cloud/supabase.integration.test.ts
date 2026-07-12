@@ -11,9 +11,11 @@ import {
   getCurrentCloudPage,
   getHostedWiki,
   getPageReviewState,
+  getSnapshotAsset,
   inviteCloudProjectViewer,
   listCloudProjectMembers,
   listMyCloudProjectInvitations,
+  listProjectSnapshots,
   markPageRevisionReviewed,
   publishCompleteSnapshot,
   publishOnePage,
@@ -166,11 +168,17 @@ describe.skipIf(!enabled)("COD-75 Supabase integration", () => {
   it("finalizes a complete snapshot atomically and reuses unchanged blobs", async () => {
     const nonce = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
     const owner = await signUp(`complete-${nonce}@example.test`);
+    const stranger = await signUp(`complete-stranger-${nonce}@example.test`);
     const projectId = await createPersonalCloudProject(
       config,
       owner.token,
       "Complete tracer",
     );
+    const asset = {
+      path: "images/pixel.png",
+      mediaType: "image/png" as const,
+      bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    };
     const complete = buildCompleteSnapshotPublication({
       pages: [
         { slug: "private-tracer", source: PAGE_MDX },
@@ -180,7 +188,7 @@ describe.skipIf(!enabled)("COD-75 Supabase integration", () => {
         },
       ],
       routingMap: routingMap(),
-      assets: [],
+      assets: [asset],
       sourceRef: "main",
       sourceCommitSha: "abc1234",
     });
@@ -192,13 +200,16 @@ describe.skipIf(!enabled)("COD-75 Supabase integration", () => {
       config, owner.token, projectId, complete,
     );
     expect(first.created).toBe(true);
-    expect(first.insertedBlobs + first.reusedBlobs).toBe(3);
+    expect(first.insertedBlobs + first.reusedBlobs).toBe(4);
     expect(retry).toEqual({
       snapshotId: first.snapshotId,
       created: false,
       insertedBlobs: 0,
-      reusedBlobs: 3,
+      reusedBlobs: 4,
     });
+    await expect(listProjectSnapshots(config, owner.token, projectId)).resolves.toEqual([
+      expect.objectContaining({ id: first.snapshotId, isCurrent: true, pageCount: 2 }),
+    ]);
 
     const nextSourceRevision = {
       ...complete,
@@ -207,7 +218,7 @@ describe.skipIf(!enabled)("COD-75 Supabase integration", () => {
     const next = await publishCompleteSnapshot(
       config, owner.token, projectId, nextSourceRevision,
     );
-    expect(next).toMatchObject({ created: true, insertedBlobs: 0, reusedBlobs: 3 });
+    expect(next).toMatchObject({ created: true, insertedBlobs: 0, reusedBlobs: 4 });
 
     const renamedMdx = PAGE_MDX
       .replace("title: Private tracer", "title: Renamed tracer")
@@ -221,11 +232,11 @@ describe.skipIf(!enabled)("COD-75 Supabase integration", () => {
         },
       ],
       routingMap: routingMap({ slug: "renamed-tracer", title: "Renamed tracer" }),
-      assets: [],
+      assets: [asset],
       sourceRef: "main",
       sourceCommitSha: "cafe123",
     });
-    await publishCompleteSnapshot(config, owner.token, projectId, renamed);
+    const renamedResult = await publishCompleteSnapshot(config, owner.token, projectId, renamed);
     const viaOldReadableSlug = await getHostedWiki(
       config,
       owner.token,
@@ -237,6 +248,49 @@ describe.skipIf(!enabled)("COD-75 Supabase integration", () => {
       slug: "renamed-tracer",
       title: "Renamed tracer",
     });
+    expect(viaOldReadableSlug).toMatchObject({ snapshotId: renamedResult.snapshotId, isCurrent: true });
+    const historical = await getHostedWiki(
+      config, owner.token, projectId,
+      "private-tracer--page-private-tracer", first.snapshotId,
+    );
+    expect(historical).toMatchObject({
+      snapshotId: first.snapshotId,
+      isCurrent: false,
+      page: { title: "Private tracer", mdx: PAGE_MDX },
+    });
+    const history = await listProjectSnapshots(config, owner.token, projectId);
+    expect(history).toHaveLength(3);
+    expect(history[0]).toMatchObject({
+      id: renamedResult.snapshotId,
+      isCurrent: true,
+      sourceCommitSha: "cafe123",
+      pageCount: 2,
+      assetCount: 1,
+    });
+    await expect(
+      getSnapshotAsset(
+        config, owner.token, projectId, first.snapshotId, "images/pixel.png",
+      ),
+    ).resolves.toMatchObject({
+      path: "images/pixel.png",
+      mediaType: "image/png",
+      base64: "iVBORw0KGgo=",
+    });
+    expect(history.filter((entry) => entry.isCurrent)).toHaveLength(1);
+    await expect(
+      listProjectSnapshots(config, stranger.token, projectId),
+    ).rejects.toThrow(/project membership required/i);
+    await expect(
+      getHostedWiki(
+        config, stranger.token, projectId,
+        "page-private-tracer", first.snapshotId,
+      ),
+    ).rejects.toThrow(/project membership required/i);
+    await expect(
+      getSnapshotAsset(
+        config, stranger.token, projectId, first.snapshotId, "images/pixel.png",
+      ),
+    ).rejects.toThrow(/project membership required/i);
 
     const beforeFailure = await getHostedWiki(
       config, owner.token, projectId, "page-private-tracer",

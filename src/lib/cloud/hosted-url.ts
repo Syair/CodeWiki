@@ -7,6 +7,8 @@ export function hostedPageSegment(page: HostedPageIdentity): string {
 export function hostedPageUrl(
   cloudProjectId: string,
   page: HostedPageIdentity,
+  snapshotId?: string,
 ): string {
-  return `/hosted/projects/${encodeURIComponent(cloudProjectId)}/wiki/${encodeURIComponent(hostedPageSegment(page))}`;
+  const path = `/hosted/projects/${encodeURIComponent(cloudProjectId)}/wiki/${encodeURIComponent(hostedPageSegment(page))}`;
+  return snapshotId ? `${path}?snapshot=${encodeURIComponent(snapshotId)}` : path;
 }

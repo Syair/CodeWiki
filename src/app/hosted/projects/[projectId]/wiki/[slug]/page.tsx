@@ -5,11 +5,14 @@ export const dynamic = "force-dynamic";
 
 export default async function HostedPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ projectId: string; slug: string }>;
+  searchParams: Promise<{ snapshot?: string }>;
 }) {
-  const [{ projectId, slug: pageKey }, config] = await Promise.all([
+  const [{ projectId, slug: pageKey }, query, config] = await Promise.all([
     params,
+    searchParams,
     Promise.resolve(getCloudPublicConfig()),
   ]);
   return (
@@ -18,6 +21,7 @@ export default async function HostedPage({
         config={config}
         cloudProjectId={projectId}
         pageKey={pageKey}
+        snapshotId={query.snapshot}
       />
     </main>
   );
