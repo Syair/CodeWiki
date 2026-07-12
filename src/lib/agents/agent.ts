@@ -49,15 +49,19 @@ export interface Agent {
   readonly id: string;
   /** Probed version string, or null if the probe failed. */
   readonly version: string | null;
+  /** The bound `--model` selection for this agent, or null for the CLI default. */
+  readonly model: string | null;
   invoke(prompt: string, opts?: AgentInvokeOptions): Promise<AgentResult>;
 }
 
 /**
  * Production adapter: spawn the selected CLI and collect its output. Throws if
  * the agent isn't available — callers resolve and availability-check an
- * `AgentStatus` (detect.ts) first, then wrap it here.
+ * `AgentStatus` (detect.ts) first, then wrap it here. An optional `model` binds
+ * a `--model` selection to every invocation; it is validated against the
+ * agent's catalog allowlist at spawn time (see invoke.ts / catalog.ts).
  */
-export function createCliAgent(status: AgentStatus): Agent {
+export function createCliAgent(status: AgentStatus, model?: string): Agent {
   if (!status.available) {
     throw new Error(
       `Agent "${status.id}" is not available — binary "${status.binary}" was not found on PATH.`,
@@ -66,8 +70,9 @@ export function createCliAgent(status: AgentStatus): Agent {
   return {
     id: status.id,
     version: status.version,
+    model: model ?? null,
     invoke(prompt, opts = {}) {
-      const child = invokeAgent(status, prompt, { cwd: opts.cwd });
+      const child = invokeAgent(status, prompt, { cwd: opts.cwd, model });
       return collectAgentOutput(child, {
         signal: opts.signal,
         onChunk: opts.onChunk,
@@ -119,6 +124,7 @@ export function createFakeAgent(spec: FakeAgentSpec): FakeAgent {
   return {
     id: spec.id ?? "fake",
     version: spec.version === undefined ? "fake-1.0" : spec.version,
+    model: null,
     calls,
     async invoke(prompt, opts = {}) {
       const i = index++;

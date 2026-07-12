@@ -22,6 +22,8 @@ type Body = {
   parentId?: string;
   /** Agent to generate with; defaults to the first available on PATH. */
   agentId?: string;
+  /** Optional `--model` selection for the agent CLI (validated server-side). */
+  model?: string;
   /** Target codebase (the calling repo). Defaults to the registry's current. */
   cwd?: string;
 };
@@ -37,7 +39,7 @@ export async function POST(req: Request) {
 
     // Resolve the generation Agent up front (requested, else first available);
     // expandConcept only uses it on a real generation.
-    const agent = requireAgent(body.agentId);
+    const agent = requireAgent(body.agentId, body.model);
 
     const outcome = await expandConcept({
       cwd,

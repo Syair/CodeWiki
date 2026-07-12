@@ -26,6 +26,7 @@ export function SummaryView(props: {
   agent: Agent | null;
   onCancel: () => Promise<void>;
   onRetry: (pageId: string) => Promise<void>;
+  onStartOver: () => Promise<void>;
   onReplan?: () => Promise<void>;
 }) {
   const { state, agent, onReplan, ...rest } = props;

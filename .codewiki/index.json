@@ -8,7 +8,7 @@
       "url": "/wiki/agent-driven-drift-repair--01KX7P6G7Y1PB2GNNT7P5K5CAD",
       "title": "Agent-driven drift repair",
       "type": "flow",
-      "parent": null,
+      "parent": "01KWBCJE04AQZGX646JX055AN4",
       "provenance": "outline",
       "references": [
         "docs/adr/0028-drift-repair-at-the-point-of-change.md",
@@ -771,7 +771,7 @@
       "url": "/wiki/direct-authoring-write-path--01KX7P4V30NTK9VN6P590NX758",
       "title": "Direct authoring write path",
       "type": "flow",
-      "parent": null,
+      "parent": "01KWBCV8R9T8SS16NFYF07AHYN",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/save-page.ts",
@@ -2235,7 +2235,7 @@
       "url": "/wiki/the-action-result-envelope--01KX7PFTF5QT3WD73FKF16206N",
       "title": "The action-result envelope",
       "type": "glossary",
-      "parent": null,
+      "parent": "01KWBCYTBC6TSZMDKT09NVWG6F",
       "provenance": "outline",
       "references": [
         "src/lib/http/action-result.ts",
@@ -2470,7 +2470,7 @@
       "url": "/wiki/the-immutable-page-id--01KX7S58SQ44W5XRXE3C3CPYDS",
       "title": "The immutable page id",
       "type": "glossary",
-      "parent": null,
+      "parent": "01KWBD0M78DAZ7PTKXF46MTHV4",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/id.ts",
@@ -2953,7 +2953,7 @@
       "url": "/wiki/the-shared-authoring-contract--01KX7PCYY8QTWB5N5RB4PSKZYM",
       "title": "The shared authoring contract",
       "type": "flow",
-      "parent": null,
+      "parent": "01KX0BE4NAEFDH5WPZG9Z8DAG2",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/authoring-guide.ts",

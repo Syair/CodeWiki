@@ -37,7 +37,7 @@ export function RegenerateModal({
 }: Props) {
   const router = useRouter();
   const [, startTransition] = useTransition();
-  const { agents, agentId, setAgentId } = useAgents(open);
+  const { agents, agentId, setAgentId, model, setModel } = useAgents(open);
   const { progress, running, run, cancel, reset } = useGeneration();
 
   const closeAndReset = () => {
@@ -53,7 +53,7 @@ export function RegenerateModal({
 
   const submit = () => {
     if (running || !agentId) return;
-    void run({ agentId, overwriteSlug: slug });
+    void run({ agentId, ...(model ? { model } : {}), overwriteSlug: slug });
   };
 
   const finishAndRefresh = () => {
@@ -175,6 +175,8 @@ export function RegenerateModal({
           agents={agents}
           agentId={agentId}
           setAgentId={setAgentId}
+          model={model}
+          setModel={setModel}
         />
       )}
 
@@ -193,6 +195,8 @@ function ConfirmView({
   agents,
   agentId,
   setAgentId,
+  model,
+  setModel,
 }: {
   slug: string;
   currentSha: string;
@@ -201,6 +205,8 @@ function ConfirmView({
   agents: Agent[] | null;
   agentId: string;
   setAgentId: (id: string) => void;
+  model: string;
+  setModel: (id: string) => void;
 }) {
   return (
     <div className="space-y-5 p-5">
@@ -244,7 +250,13 @@ function ConfirmView({
         <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
           Agent
         </p>
-        <AgentPicker agents={agents} agentId={agentId} onSelect={setAgentId} />
+        <AgentPicker
+          agents={agents}
+          agentId={agentId}
+          onSelect={setAgentId}
+          model={model}
+          onSelectModel={setModel}
+        />
       </div>
     </div>
   );

@@ -8,6 +8,8 @@ export const dynamic = "force-dynamic";
 
 type Body = {
   agentId: string;
+  /** Optional `--model` selection for the agent CLI (validated server-side). */
+  model?: string;
   cwd?: string;
   /** Optional cap on how many top Gap-list files to plan. Server clamps it. */
   limit?: number;
@@ -37,6 +39,7 @@ export async function POST(req: Request) {
         cwd,
         wikiDir,
         agentId: body.agentId,
+        model: body.model,
         limit: body.limit,
       }),
     );

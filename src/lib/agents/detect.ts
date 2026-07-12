@@ -1,7 +1,7 @@
 import { statSync, constants, accessSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { AGENTS, type AgentCatalogEntry } from "./catalog";
+import { AGENTS, type AgentCatalogEntry, type AgentModelConfig } from "./catalog";
 
 export type AgentStatus = {
   id: string;
@@ -11,6 +11,8 @@ export type AgentStatus = {
   path: string | null;
   version: string | null;
   invokeArgs: readonly string[];
+  /** The agent's `--model` selector, if it offers one (catalog-carried). */
+  model?: AgentModelConfig;
 };
 
 const VERSION_PROBE_TIMEOUT_MS = 3000;
@@ -127,6 +129,7 @@ export function detect(): AgentStatus[] {
       path,
       version,
       invokeArgs: agent.invokeArgs,
+      model: agent.model,
     };
   });
 }

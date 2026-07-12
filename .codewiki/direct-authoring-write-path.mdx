@@ -132,6 +132,7 @@ capabilities:
     signature_hash: 19880ea127790ef3
 id: 01KX7P4V30NTK9VN6P590NX758
 provenance: outline
+parent: 01KWBCV8R9T8SS16NFYF07AHYN
 ---
 
 An external agent — one already sitting in the repo with full context, including *why* it just wrote the code — calls `save_page` with `{title, type, parentId?, body, capabilities[]}` and an optional `id`. CodeWiki validates, stamps, and integrates the page; it never spawns a second agent to write it. This is the write operation introduced by <Citation path="docs/adr/0027-direct-authoring-replaces-expansion-on-the-live-endpoint.md" />, which replaced the old spawn-an-agent `expand` tool on the live endpoint. The whole path lives in <Citation path="src/lib/wiki/save-page.ts" symbol="savePage" />, reached from the MCP layer through <Citation path="src/lib/mcp/operations.ts" symbol="savePageOp" />.

@@ -49,7 +49,7 @@ export type DeepenAreaResult =
   | { status: "no-files" }
   | {
       status: "agent-unavailable";
-      reason: "unknown" | "unavailable" | "none-available";
+      reason: "unknown" | "unavailable" | "none-available" | "unknown-model";
       error: string;
     }
   | { status: "propose-failed"; error: string }

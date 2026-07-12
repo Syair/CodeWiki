@@ -8,6 +8,8 @@ export const dynamic = "force-dynamic";
 
 type Body = {
   agentId: string;
+  /** Optional `--model` selection for the agent CLI (validated server-side). */
+  model?: string;
 };
 
 /**
@@ -23,6 +25,8 @@ export async function POST(req: Request) {
     if (!body.agentId) throw new HttpError(400, "Missing agentId");
 
     const { cwd, wikiDir } = await resolveAppWikiTarget();
-    return opResponse(reproposeOutline({ cwd, wikiDir, agentId: body.agentId }));
+    return opResponse(
+      reproposeOutline({ cwd, wikiDir, agentId: body.agentId, model: body.model }),
+    );
   });
 }

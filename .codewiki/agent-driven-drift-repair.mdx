@@ -64,6 +64,7 @@ capabilities:
     signature_hash: b5b23faf5d07bed5
 id: 01KX7P6G7Y1PB2GNNT7P5K5CAD
 provenance: outline
+parent: 01KWBCJE04AQZGX646JX055AN4
 ---
 
 The agent that just renamed `loginHandler` is the best-positioned entity in the world to fix the pages that cite it — it knows the old name, the new name, and the intent, all in the same session before the knowledge decays. **ADR-0028** closes that loop: an agent that changed source calls **`check_drift`** with the dirty paths, reads each affected page with **`get_page`**, rewrites the prose, and re-authors through **`save_page`** — the page comes out *Fresh by construction*. This is the strongest version of CodeWiki's premise: not a wiki with drift *detection*, but a wiki that doesn't drift.

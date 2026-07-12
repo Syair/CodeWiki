@@ -22,7 +22,8 @@ export function GenerateModal({
   const [, startTransition] = useTransition();
   const [topic, setTopic] = useState("");
   const [pageType, setPageType] = useState<PageType | "">("");
-  const { agents, agentId, setAgentId, loadError } = useAgents(open);
+  const { agents, agentId, setAgentId, model, setModel, loadError } =
+    useAgents(open);
   const { progress, running, run, cancel, reset } = useGeneration();
 
   // Abort streaming if the modal closes mid-flight.
@@ -34,6 +35,7 @@ export function GenerateModal({
     if (running || !agentId || !topic.trim()) return;
     void run({
       agentId,
+      ...(model ? { model } : {}),
       topic: topic.trim(),
       ...(pageType ? { type: pageType } : {}),
     });
@@ -160,6 +162,8 @@ export function GenerateModal({
             agents={agents}
             agentId={agentId}
             setAgentId={setAgentId}
+            model={model}
+            setModel={setModel}
             topic={topic}
             setTopic={setTopic}
             pageType={pageType}
@@ -207,6 +211,8 @@ function FormView({
   agents,
   agentId,
   setAgentId,
+  model,
+  setModel,
   topic,
   setTopic,
   pageType,
@@ -215,6 +221,8 @@ function FormView({
   agents: Agent[] | null;
   agentId: string;
   setAgentId: (v: string) => void;
+  model: string;
+  setModel: (v: string) => void;
   topic: string;
   setTopic: (v: string) => void;
   pageType: PageType | "";
@@ -258,7 +266,13 @@ function FormView({
         label="Agent"
         hint="Detected coding-agent CLIs on your PATH."
       >
-        <AgentPicker agents={agents} agentId={agentId} onSelect={setAgentId} />
+        <AgentPicker
+          agents={agents}
+          agentId={agentId}
+          onSelect={setAgentId}
+          model={model}
+          onSelectModel={setModel}
+        />
       </Field>
     </div>
   );

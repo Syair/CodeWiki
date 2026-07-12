@@ -21,6 +21,8 @@ type Body = {
   slug?: string;
   /** Agent to generate with; defaults to the first available on PATH. */
   agentId?: string;
+  /** Optional `--model` selection for the agent CLI (validated server-side). */
+  model?: string;
   /** If true, return proposals without generating any pages. */
   proposeOnly?: boolean;
   /** Target codebase. Defaults to the registry's current. */
@@ -43,7 +45,7 @@ export async function POST(req: Request) {
       proposeOnly: body.proposeOnly,
       // Requested agent, else first available. Resolved lazily inside deepenArea,
       // only after the page validates.
-      resolveAgent: () => resolveAgent(body.agentId || undefined),
+      resolveAgent: () => resolveAgent(body.agentId || undefined, body.model || undefined),
     });
 
     switch (result.status) {
@@ -56,8 +58,16 @@ export async function POST(req: Request) {
       case "no-files":
         return jsonError("Overview cites no files — nothing to scope detail pages to", 400);
       case "agent-unavailable":
-        // Unknown id is not-found; unavailable / nothing-on-PATH is a conflict.
-        return jsonError(result.error, result.reason === "unknown" ? 404 : 409);
+        // Unknown id → not-found; bad model → bad-request; unavailable /
+        // nothing-on-PATH → conflict.
+        return jsonError(
+          result.error,
+          result.reason === "unknown"
+            ? 404
+            : result.reason === "unknown-model"
+              ? 400
+              : 409,
+        );
       case "propose-failed":
         return jsonError(result.error, 502);
       case "ok":

@@ -107,6 +107,8 @@ export async function* readGenEvents(
 /** The /api/generate/page POST body. */
 export type GenRequest = {
   agentId: string;
+  /** Optional `--model` selection for the agent CLI (validated server-side). */
+  model?: string;
   topic?: string;
   type?: PageType;
   /** Regen-in-place: overwrite this page; topic defaults to its title. */

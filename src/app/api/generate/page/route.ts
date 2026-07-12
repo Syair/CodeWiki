@@ -10,6 +10,8 @@ export const dynamic = "force-dynamic";
 
 type Body = {
   agentId: string;
+  /** Optional `--model` selection for the agent CLI (validated server-side). */
+  model?: string;
   topic?: string;
   type?: PageType;
   /**
@@ -58,7 +60,7 @@ export async function POST(req: Request) {
       throw new HttpError(400, "reformat requires overwriteSlug");
     }
 
-    const agent = requireAgent(body.agentId);
+    const agent = requireAgent(body.agentId, body.model);
 
     const { cwd, wikiDir } = await resolveAppWikiTarget({ cwd: body.cwd });
 

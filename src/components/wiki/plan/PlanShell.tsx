@@ -24,8 +24,13 @@ const POLL_INTERVAL_MS = 1000;
 
 export function PlanShell() {
   const [state, setState] = useState<OutlineStateSnapshot | null>(null);
-  const { agents, agentId: selectedAgentId, setAgentId: setSelectedAgentId } =
-    useAgents();
+  const {
+    agents,
+    agentId: selectedAgentId,
+    setAgentId: setSelectedAgentId,
+    model: selectedModel,
+    setModel: setSelectedModel,
+  } = useAgents();
   const [actionError, setActionError] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -74,7 +79,7 @@ export function PlanShell() {
     const res = await fetch("/api/outline/start", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ agentId: agent.id }),
+      body: JSON.stringify({ agentId: agent.id, model: selectedModel || undefined }),
     });
     const result = await readActionResponse(res);
     if (!result.ok) {
@@ -94,7 +99,7 @@ export function PlanShell() {
     const res = await fetch("/api/outline/start-coverage", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ agentId: agent.id }),
+      body: JSON.stringify({ agentId: agent.id, model: selectedModel || undefined }),
     });
     const result = await readActionResponse(res);
     if (!result.ok) {
@@ -103,7 +108,7 @@ export function PlanShell() {
       return;
     }
     void fetchState();
-  }, [agent, fetchState]);
+  }, [agent, selectedModel, fetchState]);
 
   const handleStartArea = useCallback(
     async (slug: string) => {
@@ -112,7 +117,7 @@ export function PlanShell() {
       const res = await fetch("/api/outline/start-area", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agentId: agent.id, slug }),
+        body: JSON.stringify({ agentId: agent.id, model: selectedModel || undefined, slug }),
       });
       const result = await readActionResponse(res);
       if (!result.ok) {
@@ -122,7 +127,7 @@ export function PlanShell() {
       }
       void fetchState();
     },
-    [agent, fetchState],
+    [agent, selectedModel, fetchState],
   );
 
   // Scoped entry (COD-69/COD-71): the Coverage view and Area overview link here
@@ -155,7 +160,7 @@ export function PlanShell() {
     const res = await fetch("/api/outline/approve", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ agentId: agent.id, pageIds }),
+      body: JSON.stringify({ agentId: agent.id, model: selectedModel || undefined, pageIds }),
     });
     const result = await readActionResponse(res);
     if (!result.ok) {
@@ -171,7 +176,7 @@ export function PlanShell() {
     const res = await fetch("/api/outline/re-propose", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ agentId: agent.id }),
+      body: JSON.stringify({ agentId: agent.id, model: selectedModel || undefined }),
     });
     const result = await readActionResponse(res);
     if (!result.ok) {
@@ -198,7 +203,7 @@ export function PlanShell() {
     const res = await fetch("/api/outline/retry", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ agentId: agent.id, pageId }),
+      body: JSON.stringify({ agentId: agent.id, model: selectedModel || undefined, pageId }),
     });
     const result = await readActionResponse(res);
     if (!result.ok) {
@@ -210,16 +215,13 @@ export function PlanShell() {
 
   const handleStartOver = async () => {
     setActionError(null);
-    // Reset back to idle by cancelling — cancel on error/summary is a no-op
-    // server-side but here we want to clear local state for a fresh start.
-    await fetch("/api/outline/cancel", { method: "POST" });
-    // Replace state in place with an idle skeleton so the user lands on the
-    // start screen without waiting for a poll.
-    setState((s) =>
-      s
-        ? { ...s, phase: "idle", errorMessage: undefined, draftPages: [], batch: [] }
-        : s,
-    );
+    const res = await fetch("/api/outline/cancel", { method: "POST" });
+    const result = await readActionResponse<OutlineStateSnapshot>(res);
+    if (!result.ok) {
+      setActionError(result.error);
+      return;
+    }
+    setState(result.data);
   };
 
   if (!state) {
@@ -252,6 +254,8 @@ export function PlanShell() {
           agents={agents}
           agent={agent}
           setSelectedAgentId={setSelectedAgentId}
+          model={selectedModel}
+          setModel={setSelectedModel}
           existingPagesCount={state.existingPages.length}
           onStart={handleStart}
         />
@@ -297,6 +301,7 @@ export function PlanShell() {
           agent={agent}
           onCancel={handleCancel}
           onRetry={handleRetry}
+          onStartOver={handleStartOver}
           onReplan={
             state.areaPlan
               ? () => handleStartArea(state.areaPlan!.overviewSlug)
@@ -400,12 +405,16 @@ function IdleView({
   agents,
   agent,
   setSelectedAgentId,
+  model,
+  setModel,
   existingPagesCount,
   onStart,
 }: {
   agents: Agent[] | null;
   agent: Agent | null;
   setSelectedAgentId: (id: string) => void;
+  model: string;
+  setModel: (model: string) => void;
   existingPagesCount: number;
   onStart: () => Promise<void>;
 }) {
@@ -435,6 +444,8 @@ function IdleView({
           agentId={agent?.id ?? ""}
           onSelect={setSelectedAgentId}
           availableOnly
+          model={model}
+          onSelectModel={setModel}
         />
       </div>
 

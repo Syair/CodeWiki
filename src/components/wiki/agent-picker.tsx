@@ -2,6 +2,7 @@
 
 import { Loader2 } from "lucide-react";
 import type { Agent } from "./use-agents";
+import type { AgentModelOption } from "@/lib/agents/catalog";
 
 /**
  * The Agent selection list (ADR-0006) every generation surface shows: detected
@@ -17,6 +18,8 @@ export function AgentPicker({
   agentId,
   onSelect,
   availableOnly = false,
+  model = "",
+  onSelectModel,
 }: {
   /** Detected agents, or null while the fetch is in flight. */
   agents: Agent[] | null;
@@ -24,6 +27,10 @@ export function AgentPicker({
   agentId: string;
   onSelect: (id: string) => void;
   availableOnly?: boolean;
+  /** Selected `--model` for the current agent ("" = the CLI default). */
+  model?: string;
+  /** Provide together with `model` to show the per-agent model sub-picker. */
+  onSelectModel?: (model: string) => void;
 }) {
   if (agents === null) {
     return (
@@ -88,6 +95,17 @@ export function AgentPicker({
                   )}
                 </span>
               </button>
+              {selected &&
+                a.available &&
+                onSelectModel &&
+                a.model &&
+                a.model.options.length > 0 && (
+                  <ModelPicker
+                    options={a.model.options}
+                    model={model}
+                    onSelect={onSelectModel}
+                  />
+                )}
             </li>
           );
         })}
@@ -98,5 +116,50 @@ export function AgentPicker({
         </p>
       )}
     </>
+  );
+}
+
+/**
+ * The per-agent `--model` sub-picker: a segmented row of the agent's
+ * allowlisted choices plus a "Default" that omits the flag (the CLI's own
+ * configured model). Shown only under the selected agent when the caller wires
+ * `model` + `onSelectModel`.
+ */
+function ModelPicker({
+  options,
+  model,
+  onSelect,
+}: {
+  options: readonly AgentModelOption[];
+  model: string;
+  onSelect: (model: string) => void;
+}) {
+  const chip = (id: string, label: string) => {
+    const active = id === model;
+    return (
+      <button
+        key={id || "__default"}
+        type="button"
+        onClick={() => onSelect(id)}
+        className={`rounded-md border px-2 py-1 text-[11px] transition-colors ${
+          active
+            ? "border-primary bg-primary/10 font-medium text-foreground"
+            : "border-border text-muted-foreground hover:bg-muted/50"
+        }`}
+      >
+        {label}
+      </button>
+    );
+  };
+  return (
+    <div className="mt-1.5 pl-6">
+      <p className="mb-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+        Model
+      </p>
+      <div className="flex flex-wrap gap-1.5">
+        {chip("", "Default")}
+        {options.map((o) => chip(o.id, o.label))}
+      </div>
+    </div>
   );
 }

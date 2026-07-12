@@ -113,7 +113,7 @@ function agentError(r: Extract<ResolveAgentResult, { ok: false }>): OpResult {
 /* ------------------------------------------------------------------------ */
 
 export type OutlineOpDeps = {
-  resolveAgent: (agentId: string) => ResolveAgentResult;
+  resolveAgent: (agentId: string, model?: string) => ResolveAgentResult;
   runPipeline: (opts: RunPipelineOptions) => Promise<void>;
   runBatch: (opts: StartBatchOptions) => Promise<void>;
   retryOnePage: (opts: Parameters<typeof retryOnePage>[0]) => Promise<void>;
@@ -153,11 +153,11 @@ export type EditAction =
  * parks the run in `error` and surfaces as 500) before firing the pipeline.
  */
 export async function startOutline(
-  input: { cwd: string; wikiDir: string; agentId: string },
+  input: { cwd: string; wikiDir: string; agentId: string; model?: string },
   deps: OutlineOpDeps = defaultDeps,
 ): Promise<OpResult> {
   const { cwd, wikiDir, agentId } = input;
-  const resolved = deps.resolveAgent(agentId);
+  const resolved = deps.resolveAgent(agentId, input.model);
   if (!resolved.ok) return agentError(resolved);
 
   const current = getState(cwd);
@@ -219,7 +219,7 @@ export async function startOutline(
  * here. 409 if a run is already in flight; 400 if there is nothing to plan.
  */
 export async function startCoveragePlan(
-  input: { cwd: string; wikiDir: string; agentId: string; limit?: number },
+  input: { cwd: string; wikiDir: string; agentId: string; model?: string; limit?: number },
   deps: OutlineOpDeps = defaultDeps,
 ): Promise<OpResult> {
   const { cwd, wikiDir, agentId } = input;
@@ -233,7 +233,7 @@ export async function startCoveragePlan(
     limit = Math.min(input.limit, MAX_COVERAGE_PLAN_LIMIT);
   }
 
-  const resolved = deps.resolveAgent(agentId);
+  const resolved = deps.resolveAgent(agentId, input.model);
   if (!resolved.ok) return agentError(resolved);
 
   const current = getState(cwd);
@@ -326,11 +326,11 @@ export async function startCoveragePlan(
  * slug isn't an Area overview; 400 if the Area is fully documented.
  */
 export async function startAreaPlan(
-  input: { cwd: string; wikiDir: string; agentId: string; slug: string },
+  input: { cwd: string; wikiDir: string; agentId: string; model?: string; slug: string },
   deps: OutlineOpDeps = defaultDeps,
 ): Promise<OpResult> {
   const { cwd, wikiDir, agentId, slug } = input;
-  const resolved = deps.resolveAgent(agentId);
+  const resolved = deps.resolveAgent(agentId, input.model);
   if (!resolved.ok) return agentError(resolved);
 
   const current = getState(cwd);
@@ -430,11 +430,11 @@ export async function startAreaPlan(
  * re-roll without another Survey pass. Valid from `review` or `error`.
  */
 export function reproposeOutline(
-  input: { cwd: string; wikiDir: string; agentId: string },
+  input: { cwd: string; wikiDir: string; agentId: string; model?: string },
   deps: OutlineOpDeps = defaultDeps,
 ): OpResult {
   const { cwd, wikiDir, agentId } = input;
-  const resolved = deps.resolveAgent(agentId);
+  const resolved = deps.resolveAgent(agentId, input.model);
   if (!resolved.ok) return agentError(resolved);
 
   const state = getState(cwd);
@@ -481,11 +481,11 @@ export function reproposeOutline(
  * `batching`, and kick off the bounded-concurrency runner. Valid from `review`.
  */
 export function approveOutline(
-  input: { cwd: string; wikiDir: string; agentId: string; pageIds: string[] },
+  input: { cwd: string; wikiDir: string; agentId: string; model?: string; pageIds: string[] },
   deps: OutlineOpDeps = defaultDeps,
 ): OpResult {
   const { cwd, wikiDir, agentId, pageIds } = input;
-  const resolved = deps.resolveAgent(agentId);
+  const resolved = deps.resolveAgent(agentId, input.model);
   if (!resolved.ok) return agentError(resolved);
 
   const state = getState(cwd);
@@ -532,11 +532,11 @@ export function approveOutline(
  * after a partial failure) or `batching`.
  */
 export function retryOutlinePage(
-  input: { cwd: string; wikiDir: string; agentId: string; pageId: string },
+  input: { cwd: string; wikiDir: string; agentId: string; model?: string; pageId: string },
   deps: OutlineOpDeps = defaultDeps,
 ): OpResult {
   const { cwd, wikiDir, agentId, pageId } = input;
-  const resolved = deps.resolveAgent(agentId);
+  const resolved = deps.resolveAgent(agentId, input.model);
   if (!resolved.ok) return agentError(resolved);
 
   const state = getState(cwd);
@@ -578,7 +578,8 @@ export function retryOutlinePage(
 /**
  * Hard cancel for the in-flight run. Behaviour depends on phase (ADR-0011):
  * surveying/outlining abort → error; review discards the draft → idle; batching
- * aborts in-flight + drops queued → summary. Terminal phases are a no-op.
+ * aborts in-flight + drops queued → summary. From summary/error it clears
+ * the finished run → idle so the Plan page can start again. Idle is a no-op.
  * Never fails.
  */
 export function cancelOutline(input: { cwd: string }): OpResult {
@@ -611,6 +612,11 @@ export function cancelOutline(input: { cwd: string }): OpResult {
       // runBatch will see the abort and self-transition to summary, but if it
       // hasn't yet, force the move so the UI updates immediately.
       transitionPhase(cwd, "summary");
+      return ok(cwd);
+    }
+    case "summary":
+    case "error": {
+      resetState(cwd);
       return ok(cwd);
     }
     default:

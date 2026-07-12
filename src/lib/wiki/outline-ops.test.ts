@@ -500,7 +500,38 @@ describe("outline-ops", () => {
       expect(s.batch.find((p) => p.id === "b")!.status).toBe("done"); // already-done untouched
     });
 
-    it("is a no-op in a terminal phase", () => {
+    it("clears a completed run back to idle", () => {
+      patchState(cwd, {
+        phase: "summary",
+        batch: [
+          {
+            id: "a",
+            title: "A",
+            type: "module",
+            topic: "t",
+            status: "done",
+            stdout: "",
+            attempts: 1,
+            slug: "a",
+          },
+        ],
+        doneRedirectSlug: "a",
+      });
+      const r = cancelOutline({ cwd });
+      expect(r.ok).toBe(true);
+      expect(getState(cwd).phase).toBe("idle");
+      expect(getState(cwd).batch).toEqual([]);
+      expect(getState(cwd).doneRedirectSlug).toBeUndefined();
+    });
+
+    it("clears an errored run back to idle", () => {
+      patchState(cwd, { phase: "error", errorMessage: "boom" });
+      cancelOutline({ cwd });
+      expect(getState(cwd).phase).toBe("idle");
+      expect(getState(cwd).errorMessage).toBeUndefined();
+    });
+
+    it("is a no-op when already idle", () => {
       const r = cancelOutline({ cwd }); // fresh state = idle
       expect(r.ok).toBe(true);
       expect(getState(cwd).phase).toBe("idle");

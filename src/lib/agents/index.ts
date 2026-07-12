@@ -14,8 +14,15 @@
 
 import { detect, type AgentStatus } from "./detect";
 import { createCliAgent, type Agent } from "./agent";
+import { modelArgsFor } from "./catalog";
 
-export { AGENTS, type AgentCatalogEntry } from "./catalog";
+export {
+  AGENTS,
+  modelArgsFor,
+  type AgentCatalogEntry,
+  type AgentModelConfig,
+  type AgentModelOption,
+} from "./catalog";
 export { invokeAgent, type InvokeOptions } from "./invoke";
 export {
   collectAgentOutput,
@@ -59,17 +66,22 @@ export function rescan(): AgentStatus[] {
  * use. Callers map the neutral `reason` to their own error surface (unknown →
  * not-found, the rest → conflict, per `outline-ops`), so this stays decoupled
  * from any one transport's status codes. `agents` is injectable for tests.
+ *
+ * An optional `model` binds a `--model` selection to the resolved agent. It is
+ * validated against the agent's catalog allowlist here (reason `unknown-model`
+ * — a caller error, mapped to 400) so an invalid choice never reaches spawn.
  */
 export type ResolveAgentResult =
   | { ok: true; agent: Agent }
   | {
       ok: false;
-      reason: "unknown" | "unavailable" | "none-available";
+      reason: "unknown" | "unavailable" | "none-available" | "unknown-model";
       message: string;
     };
 
 export function resolveAgent(
   agentId?: string,
+  model?: string,
   agents: AgentStatus[] = detectAgents(),
 ): ResolveAgentResult {
   if (agentId === undefined) {
@@ -81,7 +93,7 @@ export function resolveAgent(
         message: "No agent available on PATH",
       };
     }
-    return { ok: true, agent: createCliAgent(first) };
+    return bind(first, model);
   }
   const status = agents.find((a) => a.id === agentId);
   if (!status) {
@@ -94,5 +106,12 @@ export function resolveAgent(
       message: `Agent "${status.id}" not on PATH`,
     };
   }
-  return { ok: true, agent: createCliAgent(status) };
+  return bind(status, model);
+}
+
+/** Validate the requested model against the agent's allowlist, then wrap it. */
+function bind(status: AgentStatus, model?: string): ResolveAgentResult {
+  const check = modelArgsFor(status, model);
+  if (!check.ok) return { ok: false, reason: "unknown-model", message: check.message };
+  return { ok: true, agent: createCliAgent(status, model) };
 }

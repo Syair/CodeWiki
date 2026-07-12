@@ -8,6 +8,8 @@ export const dynamic = "force-dynamic";
 
 type Body = {
   agentId: string;
+  /** Optional `--model` selection for the agent CLI (validated server-side). */
+  model?: string;
   /** Slug of the Area overview to plan. */
   slug: string;
   cwd?: string;
@@ -30,7 +32,13 @@ export async function POST(req: Request) {
 
     const { cwd, wikiDir } = await resolveAppWikiTarget({ cwd: body.cwd });
     return opResponse(
-      await startAreaPlan({ cwd, wikiDir, agentId: body.agentId, slug: body.slug }),
+      await startAreaPlan({
+        cwd,
+        wikiDir,
+        agentId: body.agentId,
+        model: body.model,
+        slug: body.slug,
+      }),
     );
   });
 }

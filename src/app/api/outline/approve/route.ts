@@ -9,6 +9,7 @@ export const dynamic = "force-dynamic";
 
 const Body = z.object({
   agentId: z.string().min(1),
+  model: z.string().min(1).optional(),
   pageIds: z.array(z.string().min(1)).min(1),
 });
 
@@ -38,8 +39,8 @@ export async function POST(req: Request) {
       { status: 400 },
     );
   }
-  const { agentId, pageIds } = parsed.data;
+  const { agentId, model, pageIds } = parsed.data;
 
   const { cwd, wikiDir } = await resolveAppWikiTarget();
-  return opResponse(approveOutline({ cwd, wikiDir, agentId, pageIds }));
+  return opResponse(approveOutline({ cwd, wikiDir, agentId, model, pageIds }));
 }

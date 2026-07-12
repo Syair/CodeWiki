@@ -2,11 +2,32 @@ import { spawn, type ChildProcessByStdio } from "node:child_process";
 import type { Readable, Writable } from "node:stream";
 import type { AgentStatus } from "./detect";
 import { spawnSpecFor } from "./detect";
+import { modelArgsFor } from "./catalog";
 
 export type InvokeOptions = {
   /** Working directory for the spawned process. Defaults to process.cwd(). */
   cwd?: string;
+  /**
+   * Optional `--model` selection. Must be one of the agent's
+   * `model.options[].id` — anything else throws before spawn, so only
+   * catalog-constant model tokens ever reach argv (see catalog.ts).
+   */
+  model?: string;
 };
+
+/**
+ * Build the fixed invocation argv, splicing in a validated `--model` fragment
+ * when one is requested. The base tail comes verbatim from the catalog; the
+ * model token is allowlist-checked by `modelArgsFor`, so the result is still
+ * entirely composed of catalog constants.
+ */
+function buildInvokeArgs(agent: AgentStatus, model?: string): string[] {
+  const resolved = modelArgsFor(agent, model);
+  if (!resolved.ok) throw new Error(resolved.message);
+  const args = [...agent.invokeArgs];
+  if (resolved.args.length > 0) args.splice(resolved.spliceAt, 0, ...resolved.args);
+  return args;
+}
 
 /** Process handle with piped stdio. stdin is already written and closed. */
 export type AgentProcess = ChildProcessByStdio<Writable, Readable, Readable>;
@@ -31,7 +52,7 @@ export function invokeAgent(
       `Agent "${agent.id}" is not available — binary "${agent.binary}" was not found on PATH.`,
     );
   }
-  const spec = spawnSpecFor(agent.path, agent.invokeArgs);
+  const spec = spawnSpecFor(agent.path, buildInvokeArgs(agent, options.model));
   const child = spawn(spec.file, spec.args, {
     cwd: options.cwd ?? process.cwd(),
     shell: spec.shell,

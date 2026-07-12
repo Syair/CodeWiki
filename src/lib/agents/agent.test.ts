@@ -96,8 +96,10 @@ describe("createCliAgent", () => {
     const agent = createCliAgent(status);
     expect(agent.id).toBe("claude");
     expect(agent.version).toBe("1.2.3");
-    // The port hides detection internals.
-    expect(Object.keys(agent)).toEqual(["id", "version", "invoke"]);
+    // Unbound model defaults to null.
+    expect(agent.model).toBeNull();
+    // The port hides detection internals (but does expose the bound model).
+    expect(Object.keys(agent)).toEqual(["id", "version", "model", "invoke"]);
   });
 
   it("spawns a real process and pipes the prompt over stdin", async () => {

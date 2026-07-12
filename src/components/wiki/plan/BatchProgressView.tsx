@@ -44,9 +44,16 @@ type Props = {
   agent: Agent | null;
   onCancel: () => Promise<void>;
   onRetry: (pageId: string) => Promise<void>;
+  onStartOver?: () => Promise<void>;
 };
 
-export function BatchProgressView({ state, agent, onCancel, onRetry }: Props) {
+export function BatchProgressView({
+  state,
+  agent,
+  onCancel,
+  onRetry,
+  onStartOver,
+}: Props) {
   const router = useRouter();
   // User's explicit focus, sticky once they click a row. Auto-pick falls
   // back to whatever is currently "active" so a fresh batch view lands on
@@ -86,7 +93,7 @@ export function BatchProgressView({ state, agent, onCancel, onRetry }: Props) {
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 min-w-0 max-w-full flex-1 flex-col overflow-hidden">
       {/* Progress strip */}
       <div className="flex items-center gap-4 border-b border-border bg-muted/20 px-6 py-2.5">
         <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -111,7 +118,7 @@ export function BatchProgressView({ state, agent, onCancel, onRetry }: Props) {
             </span>
           )}
         </div>
-        <div className="ml-auto">
+        <div className="ml-auto flex shrink-0 items-center gap-2">
           {!isComplete ? (
             <button
               onClick={() => onCancel()}
@@ -121,18 +128,28 @@ export function BatchProgressView({ state, agent, onCancel, onRetry }: Props) {
               Cancel remaining
             </button>
           ) : (
-            <button
-              onClick={goToDoneLanding}
-              className="rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-            >
-              Done — back to wiki
-            </button>
+            <>
+              {onStartOver && (
+                <button
+                  onClick={() => void onStartOver()}
+                  className="rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium hover:bg-muted"
+                >
+                  Plan new pages
+                </button>
+              )}
+              <button
+                onClick={goToDoneLanding}
+                className="rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+              >
+                Done — back to wiki
+              </button>
+            </>
           )}
         </div>
       </div>
 
       {/* Two-pane body */}
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
         {/* Left list */}
         <div className="w-96 shrink-0 overflow-y-auto border-r border-border bg-muted/5 px-3 py-3">
           <ul className="space-y-0.5">
@@ -184,7 +201,7 @@ export function BatchProgressView({ state, agent, onCancel, onRetry }: Props) {
         </div>
 
         {/* Right detail */}
-        <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
+        <div className="flex min-w-0 max-w-full flex-1 flex-col overflow-y-auto overflow-x-hidden">
           {focused && (
             <FocusedPanel
               page={focused}
@@ -234,7 +251,7 @@ function FocusedPanel({
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col px-8 py-6">
+    <div className="flex min-h-0 min-w-0 max-w-full flex-1 flex-col px-8 py-6">
       <div className="mb-1 flex items-center gap-2">
         <span className="rounded bg-indigo-100 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-indigo-900 dark:bg-indigo-950 dark:text-indigo-100">
           {PAGE_TYPE_LABEL[page.type as PageType]}
@@ -304,14 +321,14 @@ function FocusedPanel({
       )}
 
       {(page.stdout || page.status === "running") && (
-        <div className="mt-6 min-h-0 flex-1">
+        <div className="mt-6 min-h-0 min-w-0 max-w-full flex-1">
           <p className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
             <Terminal className="size-3" />
             Agent output
           </p>
           <pre
             ref={stdoutRef}
-            className="h-full max-h-[60vh] overflow-y-auto rounded-md border border-border bg-muted/30 p-3 font-mono text-[11px] leading-relaxed text-foreground/80"
+            className="h-full max-h-[60vh] w-full min-w-0 max-w-full overflow-auto rounded-md border border-border bg-muted/30 p-3 font-mono text-[11px] leading-relaxed text-foreground/80"
           >
             {page.stdout || "Waiting for agent to start…"}
             {page.status === "running" && (

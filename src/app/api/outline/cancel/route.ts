@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
  * Hard cancel for the in-flight outline run. Behaviour depends on phase
  * (see `cancelOutline`): surveying/outlining abort → error; review discards
  * the draft → idle; batching aborts in-flight + drops queued → summary;
- * terminal phases are a no-op. Never errors.
+ * summary/error clear the finished run → idle. Never errors.
  */
 export async function POST() {
   const cwd = await getTargetCwd();

@@ -69,16 +69,23 @@ export async function parseJson<T>(req: Request): Promise<T> {
 }
 
 /**
- * Resolve the generation Agent (requested id, else first available), or throw
- * the shared reason→status mapping the agent-facing routes each hand-rolled: an
- * unknown id is a 404 (not-found), anything else — unavailable / nothing on
- * PATH — is a 409 (conflict). One home for the policy `resolveAgent` leaves to
- * its callers (see `@/lib/agents`).
+ * Resolve the generation Agent (requested id, else first available) with an
+ * optional `--model` selection, or throw the shared reason→status mapping the
+ * agent-facing routes each hand-rolled: an unknown id is a 404 (not-found), a
+ * bad model choice is a 400 (bad request), anything else — unavailable /
+ * nothing on PATH — is a 409 (conflict). One home for the policy `resolveAgent`
+ * leaves to its callers (see `@/lib/agents`).
  */
-export function requireAgent(agentId?: string): Agent {
-  const resolved = resolveAgent(agentId || undefined);
+export function requireAgent(agentId?: string, model?: string): Agent {
+  const resolved = resolveAgent(agentId || undefined, model || undefined);
   if (!resolved.ok) {
-    throw new HttpError(resolved.reason === "unknown" ? 404 : 409, resolved.message);
+    const status =
+      resolved.reason === "unknown"
+        ? 404
+        : resolved.reason === "unknown-model"
+          ? 400
+          : 409;
+    throw new HttpError(status, resolved.message);
   }
   return resolved.agent;
 }
