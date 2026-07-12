@@ -2,6 +2,7 @@ import type {
   CloudProjectSummary,
   CloudProjectInvitation,
   CloudProjectMember,
+  CloudProjectRef,
   CloudSnapshotSummary,
   CloudSnapshotAsset,
   CompleteSnapshotPublication,
@@ -359,6 +360,46 @@ export async function searchProjectSnapshot(
         p_target_project_id: cloudProjectId,
         p_snapshot_id: snapshotId,
         p_query: query,
+      }),
+    },
+    fetcher,
+  );
+}
+
+export async function listProjectRefs(
+  config: CloudPublicConfig,
+  accessToken: string,
+  cloudProjectId: string,
+  fetcher: FetchPort = fetch,
+): Promise<CloudProjectRef[]> {
+  return cloudRequest(
+    config,
+    accessToken,
+    "/rest/v1/rpc/list_project_refs",
+    {
+      method: "POST",
+      body: JSON.stringify({ p_target_project_id: cloudProjectId }),
+    },
+    fetcher,
+  );
+}
+
+export async function archiveProjectRef(
+  config: CloudPublicConfig,
+  accessToken: string,
+  cloudProjectId: string,
+  sourceRef: string,
+  fetcher: FetchPort = fetch,
+): Promise<void> {
+  await cloudRequest(
+    config,
+    accessToken,
+    "/rest/v1/rpc/archive_project_ref",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        p_target_project_id: cloudProjectId,
+        p_source_ref: sourceRef,
       }),
     },
     fetcher,

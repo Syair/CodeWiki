@@ -6,6 +6,7 @@ import { buildCompleteSnapshotPublication } from "./complete-snapshot";
 import { buildOnePagePublication } from "./revision";
 import {
   acceptCloudProjectInvitation,
+  archiveProjectRef,
   createReviewThread,
   createPersonalCloudProject,
   getCurrentCloudPage,
@@ -15,6 +16,7 @@ import {
   inviteCloudProjectViewer,
   listCloudProjectMembers,
   listMyCloudProjectInvitations,
+  listProjectRefs,
   listProjectSnapshots,
   markPageRevisionReviewed,
   publishCompleteSnapshot,
@@ -338,6 +340,77 @@ describe.skipIf(!enabled)("COD-75 Supabase integration", () => {
         config, stranger.token, projectId, first.snapshotId, "images/pixel.png",
       ),
     ).rejects.toThrow(/project membership required/i);
+
+    const [mainConcurrent, featureConcurrent] = await Promise.all([
+      publishCompleteSnapshot(config, owner.token, projectId, {
+        ...renamed,
+        sourceRevision: { ...renamed.sourceRevision, ref: "main", commitSha: "aaa1111" },
+      }),
+      publishCompleteSnapshot(config, owner.token, projectId, {
+        ...renamed,
+        sourceRevision: {
+          ...renamed.sourceRevision,
+          ref: "refs/heads/feature/search",
+          commitSha: "bbb2222",
+        },
+      }),
+    ]);
+    const refs = await listProjectRefs(config, owner.token, projectId);
+    expect(refs).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        sourceRef: "main",
+        isDefault: true,
+        currentSnapshotId: mainConcurrent.snapshotId,
+        deleted: false,
+      }),
+      expect.objectContaining({
+        sourceRef: "feature/search",
+        isDefault: false,
+        currentSnapshotId: featureConcurrent.snapshotId,
+        deleted: false,
+      }),
+    ]));
+    await expect(
+      getHostedWiki(config, owner.token, projectId, "page-private-tracer"),
+    ).resolves.toMatchObject({
+      snapshotId: mainConcurrent.snapshotId,
+      isCurrent: true,
+      isDefaultRef: true,
+      sourceRevision: { ref: "main" },
+    });
+    await expect(
+      getHostedWiki(
+        config, owner.token, projectId,
+        "page-private-tracer", featureConcurrent.snapshotId,
+      ),
+    ).resolves.toMatchObject({
+      snapshotId: featureConcurrent.snapshotId,
+      isCurrent: true,
+      isDefaultRef: false,
+      sourceRefCurrent: true,
+      sourceRevision: { ref: "feature/search" },
+    });
+    await archiveProjectRef(config, owner.token, projectId, "feature/search");
+    await expect(
+      listProjectRefs(config, owner.token, projectId),
+    ).resolves.toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        sourceRef: "feature/search",
+        currentSnapshotId: null,
+        deleted: true,
+      }),
+    ]));
+    await expect(
+      getHostedWiki(
+        config, owner.token, projectId,
+        "page-private-tracer", featureConcurrent.snapshotId,
+      ),
+    ).resolves.toMatchObject({
+      snapshotId: featureConcurrent.snapshotId,
+      isCurrent: false,
+      isDefaultRef: false,
+      sourceRefCurrent: false,
+    });
 
     const beforeFailure = await getHostedWiki(
       config, owner.token, projectId, "page-private-tracer",

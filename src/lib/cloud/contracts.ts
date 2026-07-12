@@ -91,6 +91,8 @@ export type PublishCompleteSnapshotResult = PublishOnePageResult & {
 export type HostedWikiData = {
   snapshotId: string;
   isCurrent: boolean;
+  isDefaultRef: boolean;
+  sourceRefCurrent: boolean;
   publishedAt: string;
   sourceRevision: OnePagePublication["sourceRevision"];
   wikiRevision: string;
@@ -124,10 +126,21 @@ export type CloudSnapshotSummary = {
   wikiRevision: string;
   publishedAt: string;
   isCurrent: boolean;
+  isDefaultRef: boolean;
   firstPageId: string;
   firstPageSlug: string;
   pageCount: number;
   assetCount: number;
+};
+
+export type CloudProjectRef = {
+  sourceRef: string;
+  isDefault: boolean;
+  currentSnapshotId: string | null;
+  deleted: boolean;
+  updatedAt: string;
+  firstPageId: string | null;
+  firstPageSlug: string | null;
 };
 
 export type CloudSnapshotAsset = {

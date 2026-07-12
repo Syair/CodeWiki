@@ -51,7 +51,7 @@ export function HostedPrivatePage({
         window.history.replaceState(
           null,
           "",
-          hostedPageUrl(cloudProjectId, next.page, next.isCurrent ? undefined : next.snapshotId),
+          hostedPageUrl(cloudProjectId, next.page, next.isCurrent && next.isDefaultRef ? undefined : next.snapshotId),
         );
       }
     } catch (cause) {
@@ -121,7 +121,7 @@ export function HostedPrivatePage({
           {navigation.map((page) => (
             <a
               key={page.id}
-              href={hostedPageUrl(cloudProjectId, page, wiki.isCurrent ? undefined : wiki.snapshotId)}
+              href={hostedPageUrl(cloudProjectId, page, wiki.isCurrent && wiki.isDefaultRef ? undefined : wiki.snapshotId)}
               className={`block rounded-md py-1.5 pr-2 text-sm hover:bg-muted ${page.id === wiki.page.id ? "bg-primary/10 font-medium text-primary" : ""}`}
               style={{ paddingLeft: `${0.5 + Math.min(page.depth, 6) * 0.75}rem` }}
             >
@@ -133,7 +133,11 @@ export function HostedPrivatePage({
 
       <article className="min-w-0 rounded-xl border bg-card shadow-sm">
         <header className="border-b px-6 py-5">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{wiki.isCurrent ? "Current private snapshot" : "Historical immutable snapshot"}</p>
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            {wiki.isCurrent
+              ? wiki.isDefaultRef ? "Current default-ref snapshot" : "Current feature-ref snapshot"
+              : "Historical immutable snapshot"}
+          </p>
           <h1 className="mt-1 text-2xl font-semibold">{wiki.page.title}</h1>
           <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs text-muted-foreground">
             <span>source {wiki.sourceRevision.ref}@{wiki.sourceRevision.commitSha}</span>
@@ -146,7 +150,7 @@ export function HostedPrivatePage({
             mdx={wiki.page.mdx}
             cloudProjectId={cloudProjectId}
             routingMap={wiki.routingMap}
-            snapshotId={wiki.isCurrent ? undefined : wiki.snapshotId}
+            snapshotId={wiki.isCurrent && wiki.isDefaultRef ? undefined : wiki.snapshotId}
           />
         </div>
       </article>
@@ -167,7 +171,7 @@ export function HostedPrivatePage({
         <section className="space-y-3 rounded-xl border bg-card p-4 shadow-sm">
           <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Related in this snapshot</h2>
           {related.length > 0 ? related.map((page) => (
-            <a key={page.id} href={hostedPageUrl(cloudProjectId, page, wiki.isCurrent ? undefined : wiki.snapshotId)} className="block rounded-md border p-2 text-sm hover:border-primary/40 hover:bg-primary/5">
+            <a key={page.id} href={hostedPageUrl(cloudProjectId, page, wiki.isCurrent && wiki.isDefaultRef ? undefined : wiki.snapshotId)} className="block rounded-md border p-2 text-sm hover:border-primary/40 hover:bg-primary/5">
               <span className="font-medium">{page.title}</span>
               <span className="mt-1 block text-xs text-muted-foreground">{page.score} shared source reference{page.score === 1 ? "" : "s"}</span>
             </a>
