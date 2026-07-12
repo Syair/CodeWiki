@@ -9,6 +9,8 @@ import {
   archiveProjectRef,
   createReviewThread,
   createPersonalCloudProject,
+  deleteCloudProject,
+  exportCloudProject,
   getCurrentCloudPage,
   getHostedWiki,
   getPageReviewState,
@@ -787,5 +789,137 @@ describe.skipIf(!enabled)("COD-75 Supabase integration", () => {
     expect(afterRevoke.pageResults).toEqual([
       expect.objectContaining({ projectId: firstProject }),
     ]);
+  });
+
+  it("exports the complete owner exit package and deletes only the confirmed project", async () => {
+    const nonce = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const owner = await signUp(`exit-owner-${nonce}@example.test`);
+    const viewerEmail = `exit-viewer-${nonce}@example.test`;
+    const viewer = await signUp(viewerEmail);
+    const projectName = "Exit tracer";
+    const projectId = await createPersonalCloudProject(config, owner.token, projectName);
+    const survivorId = await createPersonalCloudProject(config, owner.token, "Shared blob survivor");
+    const complete = buildCompleteSnapshotPublication({
+      pages: [{ slug: "private-tracer", source: PAGE_MDX }],
+      routingMap: {
+        version: 4,
+        pages: [{
+          id: "page-private-tracer", slug: "private-tracer",
+          path: "private-tracer.mdx",
+          url: "/wiki/private-tracer--page-private-tracer",
+          title: "Private tracer", type: "flow", parent: null,
+          provenance: null, references: [], symbols: [], files: [], lines: [],
+          capabilities: [],
+        }],
+        byFile: {}, bySymbol: {},
+      },
+      assets: [{
+        path: "images/export.png",
+        mediaType: "image/png",
+        bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      }],
+      sourceRef: "main",
+      sourceCommitSha: "abc1234",
+    });
+    const [published] = await Promise.all([
+      publishCompleteSnapshot(config, owner.token, projectId, complete),
+      publishCompleteSnapshot(config, owner.token, survivorId, complete),
+    ]);
+    const invitationId = await inviteCloudProjectViewer(
+      config, owner.token, projectId, viewerEmail,
+    );
+    await acceptCloudProjectInvitation(config, viewer.token, invitationId);
+    const threadId = await createReviewThread(config, viewer.token, {
+      cloudProjectId: projectId,
+      snapshotId: published.snapshotId,
+      pageId: "page-private-tracer",
+      anchorType: "page",
+      anchorKey: "page-private-tracer",
+      anchorLabel: "Private tracer",
+      body: "Preserve this review in the export.",
+    });
+    await Promise.all([
+      replyReviewThread(config, owner.token, threadId, "Reply is portable too."),
+      markPageRevisionReviewed(
+        config, viewer.token, projectId, published.snapshotId, "page-private-tracer",
+      ),
+    ]);
+
+    await expect(
+      exportCloudProject(config, viewer.token, projectId),
+    ).rejects.toThrow(/owner access required/i);
+    const exported = await exportCloudProject(config, owner.token, projectId);
+    expect(exported).toMatchObject({
+      format: "codewiki-cloud-project-export",
+      formatVersion: 1,
+      project: { id: projectId, name: projectName },
+    });
+    expect(exported.snapshots).toHaveLength(1);
+    expect(exported.snapshots[0]).toMatchObject({
+      id: published.snapshotId,
+      sourceRevision: { ref: "main", commitSha: "abc1234" },
+      wikiRevision: complete.wikiRevision,
+    });
+    expect(exported.snapshots[0]?.pages[0]).toMatchObject({
+      id: "page-private-tracer",
+      mdx: expect.stringContaining("Private content."),
+    });
+    expect(exported.snapshots[0]?.assets[0]).toMatchObject({
+      path: "images/export.png",
+      base64: "iVBORw0KGgo=",
+    });
+    expect(exported.collaboration.members).toEqual(
+      expect.arrayContaining([expect.objectContaining({ email: viewerEmail })]),
+    );
+    expect(exported.collaboration.invitations).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: invitationId })]),
+    );
+    expect(exported.collaboration.reviewThreads[0]).toMatchObject({
+      id: threadId,
+      comments: expect.arrayContaining([
+        expect.objectContaining({ body: "Preserve this review in the export." }),
+        expect.objectContaining({ body: "Reply is portable too." }),
+      ]),
+    });
+    expect(exported.collaboration.pageReviews[0]).toMatchObject({
+      userId: viewer.userId,
+    });
+    expect(JSON.stringify(exported)).not.toContain("wikiDir");
+    expect(JSON.stringify(exported)).not.toContain("sourceRoot");
+
+    await expect(
+      deleteCloudProject(config, viewer.token, projectId, `DELETE ${projectName}`),
+    ).rejects.toThrow(/owner access required/i);
+    await expect(
+      deleteCloudProject(config, owner.token, projectId, "DELETE wrong project"),
+    ).rejects.toThrow(/type DELETE Exit tracer/i);
+
+    const receipt = await deleteCloudProject(
+      config, owner.token, projectId, `DELETE ${projectName}`,
+    );
+    expect(receipt).toMatchObject({
+      projectId,
+      projectName,
+      snapshotCount: 1,
+      pageCount: 1,
+      assetCount: 1,
+      reviewThreadCount: 1,
+      status: "completed",
+    });
+    const { data: audit, error: auditError } = await owner.client.rpc(
+      "get_cloud_project_deletion_audit",
+      { p_audit_id: receipt.auditId },
+    );
+    expect(auditError).toBeNull();
+    expect(audit).toMatchObject({ auditId: receipt.auditId, status: "completed" });
+    await expect(
+      getHostedWiki(config, viewer.token, projectId, "private-tracer--page-private-tracer"),
+    ).resolves.toBeNull();
+    await expect(
+      getHostedWiki(config, owner.token, survivorId, "private-tracer--page-private-tracer"),
+    ).resolves.toMatchObject({ page: { id: "page-private-tracer" } });
+    await expect(
+      createPersonalCloudProject(config, owner.token, "Replacement Cloud project"),
+    ).resolves.toMatch(/[0-9a-f-]{36}/);
   });
 });

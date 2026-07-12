@@ -27,6 +27,61 @@ export type CloudProjectInvitation = {
   status: "pending";
 };
 
+export type CloudProjectExport = {
+  format: "codewiki-cloud-project-export";
+  formatVersion: 1;
+  exportedAt: string;
+  project: {
+    id: string;
+    workspaceId: string;
+    name: string;
+    createdAt: string;
+    currentSnapshotId: string | null;
+  };
+  snapshots: Array<{
+    id: string;
+    sourceRevision: OnePagePublication["sourceRevision"];
+    wikiRevision: string;
+    schemaVersion: number;
+    createdAt: string;
+    manifest: unknown;
+    routingMap: { contentSha256: string | null; json: string | null };
+    pages: Array<{
+      id: string;
+      slug: string;
+      title: string;
+      contentSha256: string;
+      mdx: string;
+    }>;
+    assets: Array<{
+      path: string;
+      mediaType: string;
+      contentSha256: string;
+      byteLength: number;
+      base64: string;
+    }>;
+  }>;
+  collaboration: {
+    members: Array<Record<string, unknown>>;
+    invitations: Array<Record<string, unknown>>;
+    reviewThreads: Array<Record<string, unknown>>;
+    pageReviews: Array<Record<string, unknown>>;
+  };
+};
+
+export type CloudProjectDeletionReceipt = {
+  auditId: string;
+  projectId: string;
+  projectName: string;
+  deletedAt: string;
+  snapshotCount: number;
+  pageCount: number;
+  assetCount: number;
+  reviewThreadCount: number;
+  deletedOrphanBlobCount: number;
+  status: "completed";
+};
+
 export type OnePagePublication = {
   sourceRevision: {
     repository: string;

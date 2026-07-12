@@ -12,6 +12,8 @@ import type {
 import {
   acceptCloudProjectInvitation,
   createPersonalCloudProject,
+  deleteCloudProject,
+  exportCloudProject,
   inviteCloudProjectViewer,
   listCloudProjectMembers,
   listMyCloudProjectInvitations,
@@ -69,6 +71,7 @@ export function CloudPanel({
   const [sourceRoot, setSourceRoot] = useState(localProject?.sourceRoot ?? "");
   const [wikiDir, setWikiDir] = useState(localProject?.wikiDir ?? "");
   const [confirmMismatch, setConfirmMismatch] = useState(false);
+  const [deleteConfirmation, setDeleteConfirmation] = useState("");
   const [binding, setBinding] = useState(localProject?.cloudProjectId ?? null);
   const [reconnectProjectId, setReconnectProjectId] = useState(localProject?.cloudProjectId ?? "");
   const [selectedSlug, setSelectedSlug] = useState(localProject?.pages[0]?.slug ?? "");
@@ -322,6 +325,74 @@ export function CloudPanel({
     setMessage(`Reconnected the same Cloud project to this machine (${result.data.pageCount} Pages verified${result.data.matchedCurrentSnapshot ? ", exact wiki match" : ", mismatch confirmed"}).`);
   };
 
+  const boundProject = projects.find((project) => project.id === binding) ?? null;
+  const requiredDeleteConfirmation = boundProject
+    ? `DELETE ${boundProject.name}`
+    : "";
+
+  const downloadExport = async () => {
+    if (!session || !config || !binding || !boundProject) return;
+    setBusy("export");
+    setMessage(null);
+    try {
+      const exported = await exportCloudProject(
+        config,
+        session.access_token,
+        binding,
+      );
+      const blob = new Blob([`${JSON.stringify(exported, null, 2)}\n`], {
+        type: "application/json",
+      });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${boundProject.name.replace(/[^A-Za-z0-9._-]+/g, "-") || "codewiki-cloud"}-export.json`;
+      link.click();
+      window.URL.revokeObjectURL(url);
+      setMessage(`Portable export prepared with ${exported.snapshots.length} immutable snapshots.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const deleteProject = async () => {
+    if (!session || !config || !binding || !boundProject) return;
+    setBusy("delete");
+    setMessage(null);
+    try {
+      const receipt = await deleteCloudProject(
+        config,
+        session.access_token,
+        binding,
+        deleteConfirmation,
+      );
+      const response = await fetch("/api/cloud/binding", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ cloudProjectId: null }),
+      });
+      const unbound = await readActionResponse<{ cloudProjectId: null }>(response);
+      if (!unbound.ok) {
+        throw new Error(`Cloud deletion completed, but local unbinding failed: ${unbound.error}`);
+      }
+      setBinding(null);
+      setReconnectProjectId("");
+      setDeleteConfirmation("");
+      setMembers([]);
+      setCanManageMembers(false);
+      setPublished(null);
+      setCompletePublished(null);
+      await refreshProjects(session.access_token);
+      setMessage(`Cloud project deleted and local paths preserved. Audit ${receipt.auditId}.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   return (
     <section className="space-y-5">
       <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
@@ -489,6 +560,40 @@ export function CloudPanel({
                   Viewer access is active. Only the project owner can invite or revoke members.
                 </p>
               )}
+            </div>
+          ) : null}
+
+          {binding && canManageMembers && boundProject ? (
+            <div className="rounded-xl border border-destructive/30 bg-card p-6 shadow-sm">
+              <h2 className="font-semibold">5. Export or delete this Cloud project</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Export all immutable snapshots and collaboration data before deletion. Local source and wiki directories are never deleted.
+              </p>
+              <button
+                className="mt-4 rounded-md border px-3 py-2 text-sm"
+                disabled={busy !== null}
+                onClick={downloadExport}
+              >
+                Download portable JSON export
+              </button>
+              <div className="mt-5 space-y-2 border-t pt-4">
+                <label className="block text-xs font-medium" htmlFor="delete-cloud-project-confirmation">
+                  Type <span className="font-mono">{requiredDeleteConfirmation}</span> to delete permanently
+                </label>
+                <input
+                  id="delete-cloud-project-confirmation"
+                  className="w-full rounded-md border border-destructive/40 bg-background px-3 py-2 text-sm"
+                  value={deleteConfirmation}
+                  onChange={(event) => setDeleteConfirmation(event.target.value)}
+                />
+                <button
+                  className="rounded-md bg-destructive px-3 py-2 text-sm font-medium text-destructive-foreground"
+                  disabled={deleteConfirmation !== requiredDeleteConfirmation || busy !== null}
+                  onClick={deleteProject}
+                >
+                  Delete Cloud project
+                </button>
+              </div>
             </div>
           ) : null}
         </>

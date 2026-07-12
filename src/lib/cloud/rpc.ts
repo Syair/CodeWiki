@@ -2,6 +2,8 @@ import type {
   AuthorizedProjectsSearchResult,
   CloudProjectSummary,
   CloudProjectInvitation,
+  CloudProjectDeletionReceipt,
+  CloudProjectExport,
   CloudProjectMember,
   CloudProjectRef,
   CloudSnapshotSummary,
@@ -544,6 +546,46 @@ export async function markPageRevisionReviewed(
         p_target_project_id: cloudProjectId,
         p_snapshot_id: snapshotId,
         p_page_id: pageId,
+      }),
+    },
+    fetcher,
+  );
+}
+
+export async function exportCloudProject(
+  config: CloudPublicConfig,
+  accessToken: string,
+  cloudProjectId: string,
+  fetcher: FetchPort = fetch,
+): Promise<CloudProjectExport> {
+  return cloudRequest(
+    config,
+    accessToken,
+    "/rest/v1/rpc/export_cloud_project",
+    {
+      method: "POST",
+      body: JSON.stringify({ p_target_project_id: cloudProjectId }),
+    },
+    fetcher,
+  );
+}
+
+export async function deleteCloudProject(
+  config: CloudPublicConfig,
+  accessToken: string,
+  cloudProjectId: string,
+  confirmation: string,
+  fetcher: FetchPort = fetch,
+): Promise<CloudProjectDeletionReceipt> {
+  return cloudRequest(
+    config,
+    accessToken,
+    "/rest/v1/rpc/delete_cloud_project",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        p_target_project_id: cloudProjectId,
+        p_confirmation: confirmation,
       }),
     },
     fetcher,
