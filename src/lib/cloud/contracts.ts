@@ -71,3 +71,24 @@ export type PublishCompleteSnapshotResult = PublishOnePageResult & {
   insertedBlobs: number;
   reusedBlobs: number;
 };
+
+export type HostedWikiData = {
+  snapshotId: string;
+  sourceRevision: OnePagePublication["sourceRevision"];
+  wikiRevision: string;
+  page: {
+    id: string;
+    slug: string;
+    title: string;
+    mdx: string;
+    contentSha256: string;
+  };
+  pages: Array<{
+    id: string;
+    slug: string;
+    title: string;
+    parent: string | null;
+  }>;
+  routingMap: RoutingMap;
+};
+import type { RoutingMap } from "@/lib/wiki/routing-map";

@@ -3,6 +3,7 @@ import type {
   CompleteSnapshotPublication,
   CloudPublicConfig,
   CurrentCloudPage,
+  HostedWikiData,
   OnePagePublication,
   PublishOnePageResult,
   PublishCompleteSnapshotResult,
@@ -172,4 +173,26 @@ export async function publishCompleteSnapshot(
     insertedBlobs: row.inserted_blobs,
     reusedBlobs: row.reused_blobs,
   };
+}
+
+export async function getHostedWiki(
+  config: CloudPublicConfig,
+  accessToken: string,
+  cloudProjectId: string,
+  pageKey: string,
+  fetcher: FetchPort = fetch,
+): Promise<HostedWikiData | null> {
+  return cloudRequest(
+    config,
+    accessToken,
+    "/rest/v1/rpc/get_hosted_wiki",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        p_target_project_id: cloudProjectId,
+        p_page_key: pageKey,
+      }),
+    },
+    fetcher,
+  );
 }

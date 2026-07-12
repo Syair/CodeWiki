@@ -3,6 +3,7 @@ import { handle, HttpError, parseJson, requireProjectTarget } from "@/app/api/ht
 import { getCloudPublicConfig } from "@/lib/cloud/config";
 import { buildOnePagePublication } from "@/lib/cloud/revision";
 import { publishOnePage } from "@/lib/cloud/rpc";
+import { hostedPageUrl } from "@/lib/cloud/hosted-url";
 import { systemGit } from "@/lib/git";
 import { compilePage } from "@/lib/wiki/render";
 import { readPage } from "@/lib/wiki/read";
@@ -65,7 +66,7 @@ export async function POST(request: Request) {
       slug: page.slug,
       sourceRevision: publication.sourceRevision,
       wikiRevision: publication.wikiRevision,
-      hostedPath: `/hosted/projects/${project.cloudProjectId}/wiki/${page.slug}`,
+      hostedPath: hostedPageUrl(project.cloudProjectId, publication.page),
     });
   });
 }

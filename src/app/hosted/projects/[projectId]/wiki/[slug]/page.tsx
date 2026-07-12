@@ -8,7 +8,7 @@ export default async function HostedPage({
 }: {
   params: Promise<{ projectId: string; slug: string }>;
 }) {
-  const [{ projectId, slug }, config] = await Promise.all([
+  const [{ projectId, slug: pageKey }, config] = await Promise.all([
     params,
     Promise.resolve(getCloudPublicConfig()),
   ]);
@@ -17,7 +17,7 @@ export default async function HostedPage({
       <HostedPrivatePage
         config={config}
         cloudProjectId={projectId}
-        slug={slug}
+        pageKey={pageKey}
       />
     </main>
   );

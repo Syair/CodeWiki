@@ -3,6 +3,7 @@ import { HttpError, parseJson, requireProjectTarget } from "@/app/api/http";
 import { buildCompleteSnapshotPublication, loadPermittedAssets } from "@/lib/cloud/complete-snapshot";
 import { getCloudPublicConfig } from "@/lib/cloud/config";
 import { publishCompleteSnapshot } from "@/lib/cloud/rpc";
+import { hostedPageUrl } from "@/lib/cloud/hosted-url";
 import { systemGit } from "@/lib/git";
 import { compilePage } from "@/lib/wiki/render";
 import { loadOrBuildRoutingMap } from "@/lib/wiki/routing-map";
@@ -71,7 +72,7 @@ export async function POST(request: Request) {
       project.cloudProjectId,
       publication,
     );
-    const firstSlug = publication.pages[0].slug;
+    const firstPage = publication.pages[0];
     return NextResponse.json({
       ...result,
       cloudProjectId: project.cloudProjectId,
@@ -79,7 +80,7 @@ export async function POST(request: Request) {
       wikiRevision: publication.wikiRevision,
       pageCount: publication.pages.length,
       assetCount: publication.assets.length,
-      hostedPath: `/hosted/projects/${project.cloudProjectId}/wiki/${firstSlug}`,
+      hostedPath: hostedPageUrl(project.cloudProjectId, firstPage),
     });
   } catch (cause) {
     const status = cause instanceof HttpError ? cause.status : 500;

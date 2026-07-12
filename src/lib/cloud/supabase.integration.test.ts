@@ -7,6 +7,7 @@ import { buildOnePagePublication } from "./revision";
 import {
   createPersonalCloudProject,
   getCurrentCloudPage,
+  getHostedWiki,
   publishCompleteSnapshot,
   publishOnePage,
 } from "./rpc";
@@ -26,14 +27,19 @@ const publication: OnePagePublication = buildOnePagePublication({
   sourceCommitSha: "abc1234",
 });
 
-function routingMap(): RoutingMap {
+function routingMap(
+  first: { slug: string; title: string } = {
+    slug: "private-tracer",
+    title: "Private tracer",
+  },
+): RoutingMap {
   return {
     version: 4,
     pages: [
       {
-        id: "page-private-tracer", slug: "private-tracer",
-        path: "private-tracer.mdx", url: "/wiki/private-tracer--page-private-tracer",
-        title: "Private tracer", type: "flow", parent: null, provenance: null,
+        id: "page-private-tracer", slug: first.slug,
+        path: `${first.slug}.mdx`, url: `/wiki/${first.slug}--page-private-tracer`,
+        title: first.title, type: "flow", parent: null, provenance: null,
         references: [], symbols: [], files: [], lines: [], capabilities: [],
       },
       {
@@ -105,6 +111,14 @@ describe.skipIf(!enabled)("COD-75 Supabase integration", () => {
         stranger.token,
         projectId,
         "private-tracer",
+      ),
+    ).rejects.toThrow(/project owner access required/i);
+    await expect(
+      getHostedWiki(
+        config,
+        stranger.token,
+        projectId,
+        "private-tracer--page-private-tracer",
       ),
     ).rejects.toThrow(/project owner access required/i);
 
@@ -184,21 +198,50 @@ describe.skipIf(!enabled)("COD-75 Supabase integration", () => {
     );
     expect(next).toMatchObject({ created: true, insertedBlobs: 0, reusedBlobs: 3 });
 
-    const beforeFailure = await getCurrentCloudPage(
-      config, owner.token, projectId, "private-tracer",
+    const renamedMdx = PAGE_MDX
+      .replace("title: Private tracer", "title: Renamed tracer")
+      .replace("Private content.", "Renamed private content.");
+    const renamed = buildCompleteSnapshotPublication({
+      pages: [
+        { slug: "renamed-tracer", source: renamedMdx },
+        {
+          slug: "second",
+          source: "---\nid: page-second\ntitle: Second\ntype: flow\ngenerated_at_sha: abc1234\nreferences: []\n---\n\nSecond Page.\n",
+        },
+      ],
+      routingMap: routingMap({ slug: "renamed-tracer", title: "Renamed tracer" }),
+      assets: [],
+      sourceRef: "main",
+      sourceCommitSha: "cafe123",
+    });
+    await publishCompleteSnapshot(config, owner.token, projectId, renamed);
+    const viaOldReadableSlug = await getHostedWiki(
+      config,
+      owner.token,
+      projectId,
+      "private-tracer--page-private-tracer",
+    );
+    expect(viaOldReadableSlug?.page).toMatchObject({
+      id: "page-private-tracer",
+      slug: "renamed-tracer",
+      title: "Renamed tracer",
+    });
+
+    const beforeFailure = await getHostedWiki(
+      config, owner.token, projectId, "page-private-tracer",
     );
     await expect(
       publishCompleteSnapshot(config, owner.token, projectId, {
-        ...nextSourceRevision,
-        sourceRevision: { ...complete.sourceRevision, commitSha: "fed9876" },
-        pages: nextSourceRevision.pages.map((page, index) =>
+        ...renamed,
+        sourceRevision: { ...renamed.sourceRevision, commitSha: "fed9876" },
+        pages: renamed.pages.map((page, index) =>
           index === 0 ? { ...page, mdx: `${page.mdx}\ncorrupt` } : page,
         ),
       }),
     ).rejects.toThrow(/digest mismatch/i);
-    const afterFailure = await getCurrentCloudPage(
-      config, owner.token, projectId, "private-tracer",
+    const afterFailure = await getHostedWiki(
+      config, owner.token, projectId, "page-private-tracer",
     );
-    expect(afterFailure?.snapshot_id).toBe(beforeFailure?.snapshot_id);
+    expect(afterFailure?.snapshotId).toBe(beforeFailure?.snapshotId);
   });
 });
