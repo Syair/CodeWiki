@@ -1,6 +1,6 @@
 # Cloud preserves the local execution plane and receives immutable wiki snapshots
 
-**Status:** Proposed for maintainer ratification in COD-74.
+**Status:** Accepted on 2026-07-12 in COD-74.
 
 CodeWiki Cloud is an optional collaboration plane for the local CodeWiki engine. It does not replace the npm package, the configured local wiki store, or the local generation model. This ADR fixes the boundary required for the first hosted product slice while leaving later synchronization and hosted execution decisions open.
 
