@@ -7,6 +7,7 @@ import type {
   CurrentCloudPage,
   HostedWikiData,
   OnePagePublication,
+  PageReviewState,
   PublishOnePageResult,
   PublishCompleteSnapshotResult,
 } from "./contracts";
@@ -287,6 +288,126 @@ export async function getHostedWiki(
       body: JSON.stringify({
         p_target_project_id: cloudProjectId,
         p_page_key: pageKey,
+      }),
+    },
+    fetcher,
+  );
+}
+
+export async function getPageReviewState(
+  config: CloudPublicConfig,
+  accessToken: string,
+  cloudProjectId: string,
+  snapshotId: string,
+  pageId: string,
+  fetcher: FetchPort = fetch,
+): Promise<PageReviewState> {
+  return cloudRequest(
+    config,
+    accessToken,
+    "/rest/v1/rpc/get_page_review_state",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        p_target_project_id: cloudProjectId,
+        p_snapshot_id: snapshotId,
+        p_page_id: pageId,
+      }),
+    },
+    fetcher,
+  );
+}
+
+export async function createReviewThread(
+  config: CloudPublicConfig,
+  accessToken: string,
+  input: {
+    cloudProjectId: string;
+    snapshotId: string;
+    pageId: string;
+    anchorType: "page" | "heading" | "citation";
+    anchorKey: string;
+    anchorLabel: string;
+    body: string;
+  },
+  fetcher: FetchPort = fetch,
+): Promise<string> {
+  return cloudRequest(
+    config,
+    accessToken,
+    "/rest/v1/rpc/create_review_thread",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        p_target_project_id: input.cloudProjectId,
+        p_snapshot_id: input.snapshotId,
+        p_page_id: input.pageId,
+        p_anchor_type: input.anchorType,
+        p_anchor_key: input.anchorKey,
+        p_anchor_label: input.anchorLabel,
+        p_body: input.body,
+      }),
+    },
+    fetcher,
+  );
+}
+
+export async function replyReviewThread(
+  config: CloudPublicConfig,
+  accessToken: string,
+  threadId: string,
+  body: string,
+  fetcher: FetchPort = fetch,
+): Promise<string> {
+  return cloudRequest(
+    config,
+    accessToken,
+    "/rest/v1/rpc/reply_review_thread",
+    {
+      method: "POST",
+      body: JSON.stringify({ p_thread_id: threadId, p_body: body }),
+    },
+    fetcher,
+  );
+}
+
+export async function setReviewThreadResolved(
+  config: CloudPublicConfig,
+  accessToken: string,
+  threadId: string,
+  resolved: boolean,
+  fetcher: FetchPort = fetch,
+): Promise<void> {
+  await cloudRequest(
+    config,
+    accessToken,
+    "/rest/v1/rpc/set_review_thread_resolved",
+    {
+      method: "POST",
+      body: JSON.stringify({ p_thread_id: threadId, p_resolved: resolved }),
+    },
+    fetcher,
+  );
+}
+
+export async function markPageRevisionReviewed(
+  config: CloudPublicConfig,
+  accessToken: string,
+  cloudProjectId: string,
+  snapshotId: string,
+  pageId: string,
+  fetcher: FetchPort = fetch,
+): Promise<void> {
+  await cloudRequest(
+    config,
+    accessToken,
+    "/rest/v1/rpc/mark_page_revision_reviewed",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        p_target_project_id: cloudProjectId,
+        p_snapshot_id: snapshotId,
+        p_page_id: pageId,
       }),
     },
     fetcher,

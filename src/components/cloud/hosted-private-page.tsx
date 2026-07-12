@@ -7,6 +7,7 @@ import type { CloudPublicConfig, HostedWikiData } from "@/lib/cloud/contracts";
 import { flattenHostedForest, relatedHostedPages } from "@/lib/cloud/hosted-reader-data";
 import { hostedPageUrl } from "@/lib/cloud/hosted-url";
 import { getHostedWiki } from "@/lib/cloud/rpc";
+import { HostedReviewPanel } from "./hosted-review-panel";
 
 const SafeMdxRenderer = dynamic(
   () => import("./safe-mdx-renderer").then((module) => module.SafeMdxRenderer),
@@ -109,7 +110,7 @@ export function HostedPrivatePage({
   if (!wiki) return <div className="mx-auto max-w-3xl rounded-xl border bg-card p-6">Published Page not found.</div>;
 
   return (
-    <div className="mx-auto grid max-w-[1500px] gap-5 xl:grid-cols-[260px_minmax(0,1fr)_240px]">
+    <div className="mx-auto grid max-w-[1600px] gap-5 xl:grid-cols-[260px_minmax(0,1fr)_320px]">
       <aside className="rounded-xl border bg-card p-3 shadow-sm xl:sticky xl:top-6 xl:max-h-[calc(100vh-3rem)] xl:overflow-y-auto">
         <p className="px-2 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Snapshot navigation</p>
         <nav aria-label="Published Pages">
@@ -145,14 +146,22 @@ export function HostedPrivatePage({
         </div>
       </article>
 
-      <aside className="space-y-3 rounded-xl border bg-card p-4 shadow-sm xl:sticky xl:top-6 xl:h-fit">
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Related in this snapshot</h2>
-        {related.length > 0 ? related.map((page) => (
-          <a key={page.id} href={hostedPageUrl(cloudProjectId, page)} className="block rounded-md border p-2 text-sm hover:border-primary/40 hover:bg-primary/5">
-            <span className="font-medium">{page.title}</span>
-            <span className="mt-1 block text-xs text-muted-foreground">{page.score} shared source reference{page.score === 1 ? "" : "s"}</span>
-          </a>
-        )) : <p className="text-sm text-muted-foreground">No related Pages in this snapshot.</p>}
+      <aside className="space-y-3 xl:sticky xl:top-6 xl:h-fit">
+        <section className="space-y-3 rounded-xl border bg-card p-4 shadow-sm">
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Related in this snapshot</h2>
+          {related.length > 0 ? related.map((page) => (
+            <a key={page.id} href={hostedPageUrl(cloudProjectId, page)} className="block rounded-md border p-2 text-sm hover:border-primary/40 hover:bg-primary/5">
+              <span className="font-medium">{page.title}</span>
+              <span className="mt-1 block text-xs text-muted-foreground">{page.score} shared source reference{page.score === 1 ? "" : "s"}</span>
+            </a>
+          )) : <p className="text-sm text-muted-foreground">No related Pages in this snapshot.</p>}
+        </section>
+        <HostedReviewPanel
+          config={config}
+          accessToken={session.access_token}
+          cloudProjectId={cloudProjectId}
+          wiki={wiki}
+        />
       </aside>
     </div>
   );

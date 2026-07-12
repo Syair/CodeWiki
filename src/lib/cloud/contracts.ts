@@ -107,4 +107,38 @@ export type HostedWikiData = {
   }>;
   routingMap: RoutingMap;
 };
+
+export type PageReviewThread = {
+  id: string;
+  snapshotId: string;
+  pageId: string;
+  pageContentSha256: string;
+  anchorType: "page" | "heading" | "citation";
+  anchorKey: string;
+  anchorLabel: string;
+  anchorMatches: boolean;
+  isCurrentRevision: boolean;
+  resolved: boolean;
+  createdBy: string;
+  createdAt: string;
+  comments: Array<{
+    id: string;
+    body: string;
+    authorId: string;
+    authorEmail: string;
+    createdAt: string;
+  }>;
+};
+
+export type PageReviewState = {
+  threads: PageReviewThread[];
+  reviewedByMe: boolean;
+  notifications: Array<{
+    id: string;
+    kind: "new_thread" | "reply" | "mention";
+    message: string;
+    threadId: string;
+    createdAt: string;
+  }>;
+};
 import type { RoutingMap } from "@/lib/wiki/routing-map";

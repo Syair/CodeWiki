@@ -6,15 +6,20 @@ import { buildCompleteSnapshotPublication } from "./complete-snapshot";
 import { buildOnePagePublication } from "./revision";
 import {
   acceptCloudProjectInvitation,
+  createReviewThread,
   createPersonalCloudProject,
   getCurrentCloudPage,
   getHostedWiki,
+  getPageReviewState,
   inviteCloudProjectViewer,
   listCloudProjectMembers,
   listMyCloudProjectInvitations,
+  markPageRevisionReviewed,
   publishCompleteSnapshot,
   publishOnePage,
   revokeCloudProjectMember,
+  replyReviewThread,
+  setReviewThreadResolved,
 } from "./rpc";
 
 const enabled = process.env.CODEWIKI_SUPABASE_INTEGRATION === "1";
@@ -370,5 +375,147 @@ describe.skipIf(!enabled)("COD-75 Supabase integration", () => {
       await viewer.client.from("cloud_projects").select("id");
     expect(projectsAfterRevokeError).toBeNull();
     expect(projectsAfterRevoke).toEqual([]);
+  });
+
+  it("keeps anchored review context across revisions and isolates collaboration state", async () => {
+    const nonce = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const owner = await signUp(`review-owner-${nonce}@example.test`);
+    const viewerEmail = `review-viewer-${nonce}@example.test`;
+    const viewer = await signUp(viewerEmail);
+    const stranger = await signUp(`review-stranger-${nonce}@example.test`);
+    const projectId = await createPersonalCloudProject(
+      config,
+      owner.token,
+      "Review tracer",
+    );
+    const reviewMdx = PAGE_MDX.replace(
+      "Private content.",
+      "# Sign in flow\n\n<Citation path=\"src/auth.ts\" symbol=\"signIn\" />\n\nPrivate content.",
+    );
+    const reviewPublication = buildOnePagePublication({
+      slug: "private-tracer",
+      mdx: reviewMdx,
+      sourceRef: "main",
+      sourceCommitSha: "abc1234",
+    });
+    const first = await publishOnePage(
+      config,
+      owner.token,
+      projectId,
+      reviewPublication,
+    );
+    const invitationId = await inviteCloudProjectViewer(
+      config,
+      owner.token,
+      projectId,
+      viewerEmail,
+    );
+    await acceptCloudProjectInvitation(config, viewer.token, invitationId);
+
+    const threadId = await createReviewThread(config, viewer.token, {
+      cloudProjectId: projectId,
+      snapshotId: first.snapshotId,
+      pageId: "page-private-tracer",
+      anchorType: "heading",
+      anchorKey: "sign-in-flow",
+      anchorLabel: "Sign in flow",
+      body: "Can we clarify the failure path?",
+    });
+    const ownerState = await getPageReviewState(
+      config,
+      owner.token,
+      projectId,
+      first.snapshotId,
+      "page-private-tracer",
+    );
+    expect(ownerState).toMatchObject({
+      threads: [expect.objectContaining({
+        id: threadId,
+        anchorMatches: true,
+        isCurrentRevision: true,
+        resolved: false,
+      })],
+      notifications: [expect.objectContaining({ kind: "new_thread" })],
+    });
+
+    await replyReviewThread(
+      config,
+      owner.token,
+      threadId,
+      `Updated the explanation. @${viewerEmail}`,
+    );
+    const viewerState = await getPageReviewState(
+      config,
+      viewer.token,
+      projectId,
+      first.snapshotId,
+      "page-private-tracer",
+    );
+    expect(viewerState.threads[0]?.comments).toHaveLength(2);
+    expect(viewerState.notifications).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: "mention", threadId }),
+    ]));
+
+    await setReviewThreadResolved(config, viewer.token, threadId, true);
+    await setReviewThreadResolved(config, viewer.token, threadId, false);
+    await markPageRevisionReviewed(
+      config,
+      viewer.token,
+      projectId,
+      first.snapshotId,
+      "page-private-tracer",
+    );
+    await expect(
+      getPageReviewState(
+        config,
+        viewer.token,
+        projectId,
+        first.snapshotId,
+        "page-private-tracer",
+      ),
+    ).resolves.toMatchObject({ reviewedByMe: true });
+    await expect(
+      getPageReviewState(
+        config,
+        stranger.token,
+        projectId,
+        first.snapshotId,
+        "page-private-tracer",
+      ),
+    ).rejects.toThrow(/project membership required/i);
+
+    const changedMdx = reviewMdx.replace(
+      "# Sign in flow",
+      "# Authentication lifecycle",
+    );
+    const changed = await publishOnePage(
+      config,
+      owner.token,
+      projectId,
+      buildOnePagePublication({
+        slug: "private-tracer",
+        mdx: changedMdx,
+        sourceRef: "main",
+        sourceCommitSha: "def5678",
+      }),
+    );
+    const changedState = await getPageReviewState(
+      config,
+      viewer.token,
+      projectId,
+      changed.snapshotId,
+      "page-private-tracer",
+    );
+    expect(changedState).toMatchObject({
+      reviewedByMe: false,
+      threads: [expect.objectContaining({
+        id: threadId,
+        anchorMatches: false,
+        isCurrentRevision: false,
+        comments: expect.arrayContaining([
+          expect.objectContaining({ body: "Can we clarify the failure path?" }),
+        ]),
+      })],
+    });
   });
 });
