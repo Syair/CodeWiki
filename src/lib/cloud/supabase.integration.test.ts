@@ -1,9 +1,13 @@
 import { createClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 import type { CloudPublicConfig, OnePagePublication } from "./contracts";
+import type { RoutingMap } from "@/lib/wiki/routing-map";
+import { buildCompleteSnapshotPublication } from "./complete-snapshot";
+import { buildOnePagePublication } from "./revision";
 import {
   createPersonalCloudProject,
   getCurrentCloudPage,
+  publishCompleteSnapshot,
   publishOnePage,
 } from "./rpc";
 
@@ -13,22 +17,35 @@ const config: CloudPublicConfig = {
   publishableKey: process.env.CODEWIKI_CLOUD_PUBLISHABLE_KEY ?? "",
 };
 
-const publication: OnePagePublication = {
-  sourceRevision: {
-    repository: "github.com/example/private",
-    ref: "main",
-    commitSha: "abc1234",
-  },
-  wikiRevision: "a".repeat(64),
-  schemaVersion: 1,
-  page: {
-    id: "page-private-tracer",
-    slug: "private-tracer",
-    title: "Private tracer",
-    mdx: "---\nid: page-private-tracer\ntitle: Private tracer\ntype: flow\ngenerated_at_sha: abc1234\nreferences: []\n---\n\nPrivate content.\n",
-    contentSha256: "b".repeat(64),
-  },
-};
+const PAGE_MDX = "---\nid: page-private-tracer\ntitle: Private tracer\ntype: flow\ngenerated_at_sha: abc1234\nreferences: []\n---\n\nPrivate content.\n";
+const publication: OnePagePublication = buildOnePagePublication({
+  slug: "private-tracer",
+  mdx: PAGE_MDX,
+  sourceRepository: "github.com/example/private",
+  sourceRef: "main",
+  sourceCommitSha: "abc1234",
+});
+
+function routingMap(): RoutingMap {
+  return {
+    version: 4,
+    pages: [
+      {
+        id: "page-private-tracer", slug: "private-tracer",
+        path: "private-tracer.mdx", url: "/wiki/private-tracer--page-private-tracer",
+        title: "Private tracer", type: "flow", parent: null, provenance: null,
+        references: [], symbols: [], files: [], lines: [], capabilities: [],
+      },
+      {
+        id: "page-second", slug: "second",
+        path: "second.mdx", url: "/wiki/second--page-second",
+        title: "Second", type: "flow", parent: null, provenance: null,
+        references: [], symbols: [], files: [], lines: [], capabilities: [],
+      },
+    ],
+    byFile: {}, bySymbol: {},
+  };
+}
 
 async function signUp(email: string) {
   const client = createClient(config.url, config.publishableKey, {
@@ -79,7 +96,7 @@ describe.skipIf(!enabled)("COD-75 Supabase integration", () => {
       snapshot_id: first.snapshotId,
       page_id: "page-private-tracer",
       source_commit_sha: "abc1234",
-      wiki_revision: "a".repeat(64),
+      wiki_revision: publication.wikiRevision,
     });
 
     await expect(
@@ -118,6 +135,70 @@ describe.skipIf(!enabled)("COD-75 Supabase integration", () => {
           contentSha256: "c".repeat(64),
         },
       }),
-    ).rejects.toThrow(/immutable content/i);
+    ).rejects.toThrow(/digest mismatch|immutable content/i);
+  });
+
+  it("finalizes a complete snapshot atomically and reuses unchanged blobs", async () => {
+    const nonce = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const owner = await signUp(`complete-${nonce}@example.test`);
+    const projectId = await createPersonalCloudProject(
+      config,
+      owner.token,
+      "Complete tracer",
+    );
+    const complete = buildCompleteSnapshotPublication({
+      pages: [
+        { slug: "private-tracer", source: PAGE_MDX },
+        {
+          slug: "second",
+          source: "---\nid: page-second\ntitle: Second\ntype: flow\ngenerated_at_sha: abc1234\nreferences: []\n---\n\nSecond Page.\n",
+        },
+      ],
+      routingMap: routingMap(),
+      assets: [],
+      sourceRef: "main",
+      sourceCommitSha: "abc1234",
+    });
+
+    const first = await publishCompleteSnapshot(
+      config, owner.token, projectId, complete,
+    );
+    const retry = await publishCompleteSnapshot(
+      config, owner.token, projectId, complete,
+    );
+    expect(first.created).toBe(true);
+    expect(first.insertedBlobs + first.reusedBlobs).toBe(3);
+    expect(retry).toEqual({
+      snapshotId: first.snapshotId,
+      created: false,
+      insertedBlobs: 0,
+      reusedBlobs: 3,
+    });
+
+    const nextSourceRevision = {
+      ...complete,
+      sourceRevision: { ...complete.sourceRevision, commitSha: "def5678" },
+    };
+    const next = await publishCompleteSnapshot(
+      config, owner.token, projectId, nextSourceRevision,
+    );
+    expect(next).toMatchObject({ created: true, insertedBlobs: 0, reusedBlobs: 3 });
+
+    const beforeFailure = await getCurrentCloudPage(
+      config, owner.token, projectId, "private-tracer",
+    );
+    await expect(
+      publishCompleteSnapshot(config, owner.token, projectId, {
+        ...nextSourceRevision,
+        sourceRevision: { ...complete.sourceRevision, commitSha: "fed9876" },
+        pages: nextSourceRevision.pages.map((page, index) =>
+          index === 0 ? { ...page, mdx: `${page.mdx}\ncorrupt` } : page,
+        ),
+      }),
+    ).rejects.toThrow(/digest mismatch/i);
+    const afterFailure = await getCurrentCloudPage(
+      config, owner.token, projectId, "private-tracer",
+    );
+    expect(afterFailure?.snapshot_id).toBe(beforeFailure?.snapshot_id);
   });
 });

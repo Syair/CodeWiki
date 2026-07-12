@@ -44,3 +44,30 @@ export type CurrentCloudPage = {
   source_commit_sha: string;
   wiki_revision: string;
 };
+
+export type CompleteSnapshotPublication = {
+  sourceRevision: OnePagePublication["sourceRevision"];
+  wikiRevision: string;
+  schemaVersion: typeof CLOUD_SNAPSHOT_SCHEMA_VERSION;
+  manifestJson: string;
+  pages: Array<{
+    id: string;
+    slug: string;
+    title: string;
+    mdx: string;
+    contentSha256: string;
+  }>;
+  routingMap: { json: string; contentSha256: string };
+  assets: Array<{
+    path: string;
+    mediaType: "image/png" | "image/jpeg" | "image/gif" | "image/webp";
+    byteLength: number;
+    contentSha256: string;
+    base64: string;
+  }>;
+};
+
+export type PublishCompleteSnapshotResult = PublishOnePageResult & {
+  insertedBlobs: number;
+  reusedBlobs: number;
+};

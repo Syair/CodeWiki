@@ -1,9 +1,11 @@
 import type {
   CloudProjectSummary,
+  CompleteSnapshotPublication,
   CloudPublicConfig,
   CurrentCloudPage,
   OnePagePublication,
   PublishOnePageResult,
+  PublishCompleteSnapshotResult,
 } from "./contracts";
 
 type FetchPort = typeof fetch;
@@ -126,4 +128,48 @@ export async function getCurrentCloudPage(
     fetcher,
   );
   return rows[0] ?? null;
+}
+
+export async function publishCompleteSnapshot(
+  config: CloudPublicConfig,
+  accessToken: string,
+  cloudProjectId: string,
+  publication: CompleteSnapshotPublication,
+  fetcher: FetchPort = fetch,
+): Promise<PublishCompleteSnapshotResult> {
+  const rows = await cloudRequest<Array<{
+    snapshot_id: string;
+    created: boolean;
+    inserted_blobs: number;
+    reused_blobs: number;
+  }>>(
+    config,
+    accessToken,
+    "/rest/v1/rpc/publish_complete_snapshot",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        p_target_project_id: cloudProjectId,
+        p_source_repository: publication.sourceRevision.repository,
+        p_source_ref: publication.sourceRevision.ref,
+        p_source_commit_sha: publication.sourceRevision.commitSha,
+        p_wiki_revision: publication.wikiRevision,
+        p_schema_version: publication.schemaVersion,
+        p_manifest_json: publication.manifestJson,
+        p_pages: publication.pages,
+        p_routing_map_json: publication.routingMap.json,
+        p_routing_map_sha256: publication.routingMap.contentSha256,
+        p_assets: publication.assets,
+      }),
+    },
+    fetcher,
+  );
+  const row = rows[0];
+  if (!row) throw new Error("Cloud publication returned no snapshot");
+  return {
+    snapshotId: row.snapshot_id,
+    created: row.created,
+    insertedBlobs: row.inserted_blobs,
+    reusedBlobs: row.reused_blobs,
+  };
 }

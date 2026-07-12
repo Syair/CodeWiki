@@ -23,6 +23,13 @@ type PublishResponse = {
   wikiRevision: string;
 };
 
+type CompletePublishResponse = PublishResponse & {
+  pageCount: number;
+  assetCount: number;
+  insertedBlobs: number;
+  reusedBlobs: number;
+};
+
 export function CloudPanel({
   config,
   localProject,
@@ -48,6 +55,8 @@ export function CloudPanel({
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [published, setPublished] = useState<PublishResponse | null>(null);
+  const [completePublished, setCompletePublished] =
+    useState<CompletePublishResponse | null>(null);
 
   const refreshProjects = useCallback(
     async (token: string) => {
@@ -156,6 +165,30 @@ export function CloudPanel({
     setMessage(result.data.created ? "Private snapshot published." : "Identical snapshot already exists; reused it.");
   };
 
+  const publishComplete = async () => {
+    if (!session) return;
+    setBusy("publish-complete");
+    setMessage(null);
+    setCompletePublished(null);
+    const response = await fetch("/api/cloud/publish", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${session.access_token}`,
+      },
+      body: "{}",
+    });
+    const result = await readActionResponse<CompletePublishResponse>(response);
+    setBusy(null);
+    if (!result.ok) return setMessage(result.error);
+    setCompletePublished(result.data);
+    setMessage(
+      result.data.created
+        ? "Complete immutable wiki snapshot published."
+        : "Identical complete snapshot already exists; reused it.",
+    );
+  };
+
   return (
     <section className="space-y-5">
       <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
@@ -217,6 +250,32 @@ export function CloudPanel({
                 <p className="font-medium">Snapshot {published.snapshotId}</p>
                 <p className="mt-1 font-mono text-xs text-muted-foreground">Wiki revision {published.wikiRevision}</p>
                 <Link className="mt-2 inline-block font-medium text-primary underline" href={published.hostedPath}>Open private hosted Page</Link>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
+            <h2 className="font-semibold">3. Publish the complete wiki atomically</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Validates every Page, the Routing map, and referenced image assets before atomically advancing the current snapshot.
+            </p>
+            <button className="mt-4 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground" disabled={!binding || busy !== null} onClick={publishComplete}>
+              Publish complete wiki snapshot
+            </button>
+            {completePublished ? (
+              <div className="mt-4 rounded-md border border-primary/30 bg-primary/5 p-3 text-sm">
+                <p className="font-medium">
+                  {completePublished.pageCount} Pages · {completePublished.assetCount} assets
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {completePublished.insertedBlobs} new blobs · {completePublished.reusedBlobs} reused
+                </p>
+                <p className="mt-1 font-mono text-xs text-muted-foreground">
+                  Wiki revision {completePublished.wikiRevision}
+                </p>
+                <Link className="mt-2 inline-block font-medium text-primary underline" href={completePublished.hostedPath}>
+                  Open complete private snapshot
+                </Link>
               </div>
             ) : null}
           </div>
