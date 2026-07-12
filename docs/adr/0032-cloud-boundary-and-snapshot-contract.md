@@ -16,6 +16,12 @@ A local **Cloud binding** associates one Cloud project id with one `WikiTarget` 
 
 Local CodeWiki remains fully usable while signed out, offline, or unbound. The wiki dir remains the canonical editable Page store. The MVP Cloud never edits or overwrites it.
 
+## Wiki content write boundary
+
+Canonical wiki content can be created or changed only through the local CodeWiki execution plane and the configured local wiki dir. Cloud teammates may read published immutable snapshots and use separate collaboration state such as comments and review marks, but they cannot create or revise Page content in Cloud.
+
+The Hosted Team Workspace does not include browser editing, a Cloud-to-local proposal queue, or any other path that applies Cloud-authored content to the wiki dir. A future proposal feature would require a new product decision and project, and it must preserve one writable master: the local wiki dir.
+
 ## Revision and snapshot vocabulary
 
 A **source revision** describes the source code cited by a publication. For a Git-backed source it contains a normalized repository identity when the user elects to share it, the source ref, and the exact commit SHA. The local absolute source-root path is never part of the value. A non-Git source cannot be published in the initial MVP because it lacks the stable source anchor required by current References.
@@ -107,9 +113,9 @@ Project deletion is an explicit owner-only operation with reauthentication and c
 
 This ADR does not choose an implementation for:
 
-- bidirectional synchronization or browser editing of canonical local Pages;
+- bidirectional synchronization or browser editing of canonical local Pages (excluded from the Hosted Team Workspace);
 - conflict resolution between local and Cloud content;
-- Cloud-to-local proposals beyond requiring a separate explicit local apply step;
+- Cloud-to-local proposals (deferred to a separate future product decision and project);
 - hosted generation, repository checkout, sandboxing, or Agent execution;
 - raw source ingestion or semantic indexing across repositories;
 - Git-provider installation permissions and CI credentials;
