@@ -1,4 +1,5 @@
 import type {
+  AuthorizedProjectsSearchResult,
   CloudProjectSummary,
   CloudProjectInvitation,
   CloudProjectMember,
@@ -400,6 +401,29 @@ export async function archiveProjectRef(
       body: JSON.stringify({
         p_target_project_id: cloudProjectId,
         p_source_ref: sourceRef,
+      }),
+    },
+    fetcher,
+  );
+}
+
+export async function searchAuthorizedProjects(
+  config: CloudPublicConfig,
+  accessToken: string,
+  query: string,
+  filters: { projectId?: string; pageType?: string } = {},
+  fetcher: FetchPort = fetch,
+): Promise<AuthorizedProjectsSearchResult> {
+  return cloudRequest(
+    config,
+    accessToken,
+    "/rest/v1/rpc/search_authorized_projects",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        p_query: query,
+        p_project_id: filters.projectId ?? null,
+        p_page_type: filters.pageType ?? null,
       }),
     },
     fetcher,

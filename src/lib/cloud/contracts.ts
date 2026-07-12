@@ -173,6 +173,26 @@ export type ProjectSnapshotSearchResult = {
   }>;
 };
 
+export type AuthorizedProjectsSearchResult = {
+  pageResults: Array<ProjectSnapshotSearchResult["pageResults"][number] & {
+    projectId: string;
+    projectName: string;
+    snapshotId: string;
+    sourceRef: string;
+    sourceCommitSha: string;
+    wikiRevision: string;
+  }>;
+  capabilityResults: Array<ProjectSnapshotSearchResult["capabilityResults"][number] & {
+    projectId: string;
+    projectName: string;
+    snapshotId: string;
+    sourceRef: string;
+    sourceCommitSha: string;
+    wikiRevision: string;
+    pageType: string;
+  }>;
+};
+
 export type PageReviewThread = {
   id: string;
   snapshotId: string;

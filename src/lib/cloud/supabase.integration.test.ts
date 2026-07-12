@@ -24,6 +24,7 @@ import {
   revokeCloudProjectMember,
   replyReviewThread,
   searchProjectSnapshot,
+  searchAuthorizedProjects,
   setReviewThreadResolved,
 } from "./rpc";
 
@@ -691,5 +692,100 @@ describe.skipIf(!enabled)("COD-75 Supabase integration", () => {
         ]),
       })],
     });
+  });
+
+  it("searches only authorized projects across two workspaces and reacts to revocation", async () => {
+    const nonce = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const owner = await signUp(`global-owner-${nonce}@example.test`);
+    const viewerEmail = `global-viewer-${nonce}@example.test`;
+    const viewer = await signUp(viewerEmail);
+    const firstProject = await createPersonalCloudProject(config, owner.token, "Alpha workspace");
+    const secondProject = await createPersonalCloudProject(config, owner.token, "Beta workspace");
+    const hiddenProject = await createPersonalCloudProject(config, owner.token, "Hidden workspace");
+
+    const makePublication = (
+      id: string,
+      slug: string,
+      title: string,
+      type: "overview" | "flow",
+      commitSha: string,
+    ) => buildCompleteSnapshotPublication({
+      pages: [{
+        slug,
+        source: `---\nid: ${id}\ntitle: ${title}\ntype: ${type}\ngenerated_at_sha: ${commitSha}\nreferences: []\n---\n\nOverlapping needle documentation.`,
+      }],
+      routingMap: {
+        version: 4,
+        pages: [{
+          id, slug, path: `${slug}.mdx`, url: `/wiki/${slug}--${id}`,
+          title, type, parent: null, provenance: null, references: [],
+          symbols: [], files: [], lines: [], capabilities: [{
+            path: `src/${slug}.ts`, symbol: `${slug}Capability`,
+            purpose: "shared intent for authorized search", status: "exported",
+            body_hash: `body-${id}`, signature_hash: `signature-${id}`,
+          }],
+        }],
+        byFile: {}, bySymbol: {},
+      },
+      assets: [], sourceRef: "main", sourceCommitSha: commitSha,
+    });
+    const [firstSnapshot, secondSnapshot] = await Promise.all([
+      publishCompleteSnapshot(config, owner.token, firstProject, makePublication("alpha-page", "alpha", "Alpha needle", "overview", "abc1111")),
+      publishCompleteSnapshot(config, owner.token, secondProject, makePublication("beta-page", "beta", "Beta needle", "flow", "abc2222")),
+      publishCompleteSnapshot(config, owner.token, hiddenProject, makePublication("hidden-page", "hidden", "Hidden needle", "overview", "abc3333")),
+    ]);
+    const [firstInvitation, secondInvitation] = await Promise.all([
+      inviteCloudProjectViewer(config, owner.token, firstProject, viewerEmail),
+      inviteCloudProjectViewer(config, owner.token, secondProject, viewerEmail),
+    ]);
+    await acceptCloudProjectInvitation(config, viewer.token, firstInvitation);
+    await acceptCloudProjectInvitation(config, viewer.token, secondInvitation);
+
+    const pages = await searchAuthorizedProjects(
+      config, viewer.token, "overlapping needle",
+    );
+    expect(pages.pageResults).toHaveLength(2);
+    expect(pages.pageResults.map((result) => result.projectId).sort()).toEqual(
+      [firstProject, secondProject].sort(),
+    );
+    expect(pages.pageResults).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        projectId: firstProject,
+        snapshotId: firstSnapshot.snapshotId,
+        sourceRef: "main",
+        sourceCommitSha: "abc1111",
+        pageType: "overview",
+      }),
+      expect.objectContaining({
+        projectId: secondProject,
+        snapshotId: secondSnapshot.snapshotId,
+        pageType: "flow",
+      }),
+    ]));
+    await expect(
+      searchAuthorizedProjects(config, viewer.token, "needle", { projectId: firstProject }),
+    ).resolves.toMatchObject({
+      pageResults: [expect.objectContaining({ projectId: firstProject })],
+    });
+    await expect(
+      searchAuthorizedProjects(config, viewer.token, "needle", { pageType: "overview" }),
+    ).resolves.toMatchObject({
+      pageResults: [expect.objectContaining({ projectId: firstProject, pageType: "overview" })],
+    });
+    const capabilities = await searchAuthorizedProjects(
+      config, viewer.token, "shared intent",
+    );
+    expect(capabilities.capabilityResults).toHaveLength(2);
+    expect(capabilities.capabilityResults.every((result) => result.projectId !== hiddenProject)).toBe(true);
+
+    await revokeCloudProjectMember(
+      config, owner.token, secondProject, viewer.userId,
+    );
+    const afterRevoke = await searchAuthorizedProjects(
+      config, viewer.token, "overlapping needle",
+    );
+    expect(afterRevoke.pageResults).toEqual([
+      expect.objectContaining({ projectId: firstProject }),
+    ]);
   });
 });
