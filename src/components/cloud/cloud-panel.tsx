@@ -3,10 +3,20 @@
 import { createClient, type Session } from "@supabase/supabase-js";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { CloudProjectSummary, CloudPublicConfig } from "@/lib/cloud/contracts";
+import type {
+  CloudProjectInvitation,
+  CloudProjectMember,
+  CloudProjectSummary,
+  CloudPublicConfig,
+} from "@/lib/cloud/contracts";
 import {
+  acceptCloudProjectInvitation,
   createPersonalCloudProject,
+  inviteCloudProjectViewer,
+  listCloudProjectMembers,
+  listMyCloudProjectInvitations,
   listOwnedCloudProjects,
+  revokeCloudProjectMember,
 } from "@/lib/cloud/rpc";
 import { readActionResponse } from "@/lib/http/action-result";
 
@@ -50,6 +60,10 @@ export function CloudPanel({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [projects, setProjects] = useState<CloudProjectSummary[]>([]);
+  const [invitations, setInvitations] = useState<CloudProjectInvitation[]>([]);
+  const [members, setMembers] = useState<CloudProjectMember[]>([]);
+  const [canManageMembers, setCanManageMembers] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState("");
   const [binding, setBinding] = useState(localProject?.cloudProjectId ?? null);
   const [selectedSlug, setSelectedSlug] = useState(localProject?.pages[0]?.slug ?? "");
   const [busy, setBusy] = useState<string | null>(null);
@@ -61,7 +75,30 @@ export function CloudPanel({
   const refreshProjects = useCallback(
     async (token: string) => {
       if (!config) return;
-      setProjects(await listOwnedCloudProjects(config, token));
+      const [nextProjects, nextInvitations] = await Promise.all([
+        listOwnedCloudProjects(config, token),
+        listMyCloudProjectInvitations(config, token),
+      ]);
+      setProjects(nextProjects);
+      setInvitations(nextInvitations);
+    },
+    [config],
+  );
+
+  const refreshMembers = useCallback(
+    async (token: string, cloudProjectId: string | null) => {
+      if (!config || !cloudProjectId) {
+        setMembers([]);
+        setCanManageMembers(false);
+        return;
+      }
+      try {
+        setMembers(await listCloudProjectMembers(config, token, cloudProjectId));
+        setCanManageMembers(true);
+      } catch {
+        setMembers([]);
+        setCanManageMembers(false);
+      }
     },
     [config],
   );
@@ -74,6 +111,7 @@ export function CloudPanel({
         void refreshProjects(data.session.access_token).catch((error: unknown) => {
           setMessage(error instanceof Error ? error.message : String(error));
         });
+        void refreshMembers(data.session.access_token, binding);
       }
     });
     const { data } = client.auth.onAuthStateChange((_event, next) => {
@@ -82,10 +120,11 @@ export function CloudPanel({
         void refreshProjects(next.access_token).catch((error: unknown) => {
           setMessage(error instanceof Error ? error.message : String(error));
         });
+        void refreshMembers(next.access_token, binding);
       }
     });
     return () => data.subscription.unsubscribe();
-  }, [client, refreshProjects]);
+  }, [binding, client, refreshMembers, refreshProjects]);
 
   if (!config) {
     return (
@@ -124,6 +163,7 @@ export function CloudPanel({
     setBusy(null);
     if (!result.ok) return setMessage(result.error);
     setBinding(result.data.cloudProjectId);
+    if (session) await refreshMembers(session.access_token, result.data.cloudProjectId);
     setMessage("Local source root and wiki dir are bound to the Cloud project.");
   };
 
@@ -189,6 +229,62 @@ export function CloudPanel({
     );
   };
 
+  const acceptInvitation = async (invitationId: string) => {
+    if (!session || !config) return;
+    setBusy(`accept-${invitationId}`);
+    setMessage(null);
+    try {
+      await acceptCloudProjectInvitation(config, session.access_token, invitationId);
+      await refreshProjects(session.access_token);
+      setMessage("Invitation accepted. The private project is now available.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const inviteViewer = async () => {
+    if (!session || !config || !binding) return;
+    setBusy("invite");
+    setMessage(null);
+    try {
+      await inviteCloudProjectViewer(
+        config,
+        session.access_token,
+        binding,
+        inviteEmail,
+      );
+      setInviteEmail("");
+      await refreshMembers(session.access_token, binding);
+      setMessage("Private viewer invitation created.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const revokeViewer = async (userId: string) => {
+    if (!session || !config || !binding) return;
+    setBusy(`revoke-${userId}`);
+    setMessage(null);
+    try {
+      await revokeCloudProjectMember(
+        config,
+        session.access_token,
+        binding,
+        userId,
+      );
+      await refreshMembers(session.access_token, binding);
+      setMessage("Viewer access revoked immediately.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   return (
     <section className="space-y-5">
       <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
@@ -196,7 +292,7 @@ export function CloudPanel({
           <div>
             <h1 className="text-xl font-semibold">CodeWiki Cloud</h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              Explicitly publish one validated private Page. Local-only use remains available when signed out.
+              Publish immutable private wikis and share them with explicitly invited viewers. Local-only use remains available when signed out.
             </p>
           </div>
           {session ? (
@@ -222,6 +318,25 @@ export function CloudPanel({
         </div>
       ) : (
         <>
+          {invitations.length > 0 ? (
+            <div className="rounded-xl border border-primary/30 bg-primary/5 p-6 shadow-sm">
+              <h2 className="font-semibold">Pending private wiki invitations</h2>
+              <div className="mt-3 space-y-2">
+                {invitations.map((invitation) => (
+                  <div key={invitation.id} className="flex flex-wrap items-center justify-between gap-3 rounded-md border bg-card p-3 text-sm">
+                    <div>
+                      <p className="font-medium">{invitation.projectName}</p>
+                      <p className="text-xs text-muted-foreground">{invitation.role} access</p>
+                    </div>
+                    <button className="rounded-md bg-primary px-3 py-2 font-medium text-primary-foreground" disabled={busy !== null} onClick={() => acceptInvitation(invitation.id)}>
+                      Accept invitation
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
           <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
             <h2 className="font-semibold">1. Bind the local target</h2>
             <p className="mt-1 text-sm text-muted-foreground">
@@ -243,7 +358,7 @@ export function CloudPanel({
               <select className="min-w-64 rounded-md border bg-background px-3 py-2 text-sm" value={selectedSlug} onChange={(event) => setSelectedSlug(event.target.value)}>
                 {localProject?.pages.map((page) => <option key={page.slug} value={page.slug}>{page.title}</option>)}
               </select>
-              <button className="rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground" disabled={!binding || !selectedSlug || busy !== null} onClick={publish}>Publish private snapshot</button>
+              <button className="rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground" disabled={!binding || !canManageMembers || !selectedSlug || busy !== null} onClick={publish}>Publish private snapshot</button>
             </div>
             {published ? (
               <div className="mt-4 rounded-md border border-primary/30 bg-primary/5 p-3 text-sm">
@@ -259,7 +374,7 @@ export function CloudPanel({
             <p className="mt-1 text-sm text-muted-foreground">
               Validates every Page, the Routing map, and referenced image assets before atomically advancing the current snapshot.
             </p>
-            <button className="mt-4 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground" disabled={!binding || busy !== null} onClick={publishComplete}>
+            <button className="mt-4 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground" disabled={!binding || !canManageMembers || busy !== null} onClick={publishComplete}>
               Publish complete wiki snapshot
             </button>
             {completePublished ? (
@@ -279,6 +394,50 @@ export function CloudPanel({
               </div>
             ) : null}
           </div>
+
+          {binding ? (
+            <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
+              <h2 className="font-semibold">4. Share this private wiki</h2>
+              {canManageMembers ? (
+                <>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Invitations grant viewer access only after the intended authenticated account accepts.
+                  </p>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <input
+                      className="min-w-72 rounded-md border bg-background px-3 py-2 text-sm"
+                      type="email"
+                      placeholder="teammate@example.com"
+                      value={inviteEmail}
+                      onChange={(event) => setInviteEmail(event.target.value)}
+                    />
+                    <button className="rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground" disabled={!inviteEmail || busy !== null} onClick={inviteViewer}>
+                      Invite private viewer
+                    </button>
+                  </div>
+                  <div className="mt-4 space-y-2">
+                    {members.map((member) => (
+                      <div key={`${member.email}-${member.status}`} className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3 text-sm">
+                        <div>
+                          <p className="font-medium">{member.email}</p>
+                          <p className="text-xs text-muted-foreground">{member.role} · {member.status}</p>
+                        </div>
+                        {member.role !== "owner" && member.status === "accepted" && member.userId ? (
+                          <button className="rounded-md border px-3 py-1.5 text-xs text-destructive" disabled={busy !== null} onClick={() => revokeViewer(member.userId!)}>
+                            Revoke access
+                          </button>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Viewer access is active. Only the project owner can invite or revoke members.
+                </p>
+              )}
+            </div>
+          ) : null}
         </>
       )}
       {message ? <p className="rounded-md border bg-card px-4 py-3 text-sm">{message}</p> : null}

@@ -5,11 +5,16 @@ import type { RoutingMap } from "@/lib/wiki/routing-map";
 import { buildCompleteSnapshotPublication } from "./complete-snapshot";
 import { buildOnePagePublication } from "./revision";
 import {
+  acceptCloudProjectInvitation,
   createPersonalCloudProject,
   getCurrentCloudPage,
   getHostedWiki,
+  inviteCloudProjectViewer,
+  listCloudProjectMembers,
+  listMyCloudProjectInvitations,
   publishCompleteSnapshot,
   publishOnePage,
+  revokeCloudProjectMember,
 } from "./rpc";
 
 const enabled = process.env.CODEWIKI_SUPABASE_INTEGRATION === "1";
@@ -63,7 +68,8 @@ async function signUp(email: string) {
   });
   if (error) throw error;
   if (!data.session) throw new Error("Local Auth did not return a session");
-  return { client, token: data.session.access_token };
+  if (!data.user) throw new Error("Local Auth did not return a user");
+  return { client, token: data.session.access_token, userId: data.user.id };
 }
 
 describe.skipIf(!enabled)("COD-75 Supabase integration", () => {
@@ -112,7 +118,7 @@ describe.skipIf(!enabled)("COD-75 Supabase integration", () => {
         projectId,
         "private-tracer",
       ),
-    ).rejects.toThrow(/project owner access required/i);
+    ).rejects.toThrow(/project membership required/i);
     await expect(
       getHostedWiki(
         config,
@@ -120,7 +126,7 @@ describe.skipIf(!enabled)("COD-75 Supabase integration", () => {
         projectId,
         "private-tracer--page-private-tracer",
       ),
-    ).rejects.toThrow(/project owner access required/i);
+    ).rejects.toThrow(/project membership required/i);
 
     const { count: snapshotCount, error: snapshotError } = await owner.client
       .from("snapshots")
@@ -243,5 +249,126 @@ describe.skipIf(!enabled)("COD-75 Supabase integration", () => {
       config, owner.token, projectId, "page-private-tracer",
     );
     expect(afterFailure?.snapshotId).toBe(beforeFailure?.snapshotId);
+  });
+
+  it("grants one invited viewer only the intended project and revokes immediately", async () => {
+    const nonce = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const owner = await signUp(`membership-owner-${nonce}@example.test`);
+    const viewerEmail = `membership-viewer-${nonce}@example.test`;
+    const viewer = await signUp(viewerEmail);
+    const impostor = await signUp(`membership-impostor-${nonce}@example.test`);
+    const intendedProject = await createPersonalCloudProject(
+      config,
+      owner.token,
+      "Intended private project",
+    );
+    const otherProject = await createPersonalCloudProject(
+      config,
+      owner.token,
+      "Other private project",
+    );
+    await publishOnePage(config, owner.token, intendedProject, publication);
+    await publishOnePage(config, owner.token, otherProject, publication);
+
+    const invitationId = await inviteCloudProjectViewer(
+      config,
+      owner.token,
+      intendedProject,
+      viewerEmail.toUpperCase(),
+    );
+    for (const table of [
+      "cloud_projects",
+      "snapshots",
+      "snapshot_pages",
+      "snapshot_assets",
+    ]) {
+      const { data, error } = await viewer.client.from(table).select("*");
+      expect(error, `${table} should be RLS-readable but tenant-empty`).toBeNull();
+      expect(data, `${table} leaked before invitation acceptance`).toEqual([]);
+    }
+    await expect(
+      getHostedWiki(
+        config,
+        viewer.token,
+        intendedProject,
+        "private-tracer",
+      ),
+    ).rejects.toThrow(/project membership required/i);
+    await expect(
+      acceptCloudProjectInvitation(
+        config,
+        impostor.token,
+        invitationId,
+      ),
+    ).rejects.toThrow(/pending invitation for this account not found/i);
+
+    await expect(
+      listMyCloudProjectInvitations(config, viewer.token),
+    ).resolves.toEqual([
+      expect.objectContaining({
+        id: invitationId,
+        cloudProjectId: intendedProject,
+        role: "viewer",
+        status: "pending",
+      }),
+    ]);
+    await expect(
+      acceptCloudProjectInvitation(config, viewer.token, invitationId),
+    ).resolves.toBe(intendedProject);
+    await expect(
+      getHostedWiki(
+        config,
+        viewer.token,
+        intendedProject,
+        "private-tracer",
+      ),
+    ).resolves.toMatchObject({
+      page: { id: "page-private-tracer" },
+    });
+    await expect(
+      getHostedWiki(config, viewer.token, otherProject, "private-tracer"),
+    ).rejects.toThrow(/project membership required/i);
+
+    const { data: visibleProjects, error: visibleProjectsError } =
+      await viewer.client.from("cloud_projects").select("id");
+    expect(visibleProjectsError).toBeNull();
+    expect(visibleProjects).toEqual([{ id: intendedProject }]);
+    await expect(
+      listCloudProjectMembers(config, owner.token, intendedProject),
+    ).resolves.toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        userId: viewer.userId,
+        email: viewerEmail,
+        role: "viewer",
+        status: "accepted",
+      }),
+    ]));
+    await expect(
+      inviteCloudProjectViewer(
+        config,
+        owner.token,
+        intendedProject,
+        viewerEmail,
+      ),
+    ).rejects.toThrow(/already a project member/i);
+
+    await revokeCloudProjectMember(
+      config,
+      owner.token,
+      intendedProject,
+      viewer.userId,
+    );
+    await expect(
+      getHostedWiki(
+        config,
+        viewer.token,
+        intendedProject,
+        "private-tracer",
+      ),
+    ).rejects.toThrow(/project membership required/i);
+    const { data: projectsAfterRevoke, error: projectsAfterRevokeError } =
+      await viewer.client.from("cloud_projects").select("id");
+    expect(projectsAfterRevokeError).toBeNull();
+    expect(projectsAfterRevoke).toEqual([]);
   });
 });

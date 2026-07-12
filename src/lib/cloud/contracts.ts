@@ -11,6 +11,22 @@ export type CloudProjectSummary = {
   workspace_id: string;
 };
 
+export type CloudProjectMember = {
+  invitationId: string | null;
+  userId: string | null;
+  email: string;
+  role: "owner" | "administrator" | "editor" | "viewer";
+  status: "pending" | "accepted";
+};
+
+export type CloudProjectInvitation = {
+  id: string;
+  cloudProjectId: string;
+  projectName: string;
+  role: "administrator" | "editor" | "viewer";
+  status: "pending";
+};
+
 export type OnePagePublication = {
   sourceRevision: {
     repository: string;

@@ -1,5 +1,7 @@
 import type {
   CloudProjectSummary,
+  CloudProjectInvitation,
+  CloudProjectMember,
   CompleteSnapshotPublication,
   CloudPublicConfig,
   CurrentCloudPage,
@@ -70,6 +72,100 @@ export async function createPersonalCloudProject(
     accessToken,
     "/rest/v1/rpc/create_personal_cloud_project",
     { method: "POST", body: JSON.stringify({ p_project_name: name }) },
+    fetcher,
+  );
+}
+
+export async function inviteCloudProjectViewer(
+  config: CloudPublicConfig,
+  accessToken: string,
+  cloudProjectId: string,
+  email: string,
+  fetcher: FetchPort = fetch,
+): Promise<string> {
+  return cloudRequest(
+    config,
+    accessToken,
+    "/rest/v1/rpc/invite_cloud_project_viewer",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        p_target_project_id: cloudProjectId,
+        p_email: email,
+      }),
+    },
+    fetcher,
+  );
+}
+
+export async function listCloudProjectMembers(
+  config: CloudPublicConfig,
+  accessToken: string,
+  cloudProjectId: string,
+  fetcher: FetchPort = fetch,
+): Promise<CloudProjectMember[]> {
+  return cloudRequest(
+    config,
+    accessToken,
+    "/rest/v1/rpc/list_cloud_project_members",
+    {
+      method: "POST",
+      body: JSON.stringify({ p_target_project_id: cloudProjectId }),
+    },
+    fetcher,
+  );
+}
+
+export async function listMyCloudProjectInvitations(
+  config: CloudPublicConfig,
+  accessToken: string,
+  fetcher: FetchPort = fetch,
+): Promise<CloudProjectInvitation[]> {
+  return cloudRequest(
+    config,
+    accessToken,
+    "/rest/v1/rpc/list_my_cloud_project_invitations",
+    { method: "POST", body: "{}" },
+    fetcher,
+  );
+}
+
+export async function acceptCloudProjectInvitation(
+  config: CloudPublicConfig,
+  accessToken: string,
+  invitationId: string,
+  fetcher: FetchPort = fetch,
+): Promise<string> {
+  return cloudRequest(
+    config,
+    accessToken,
+    "/rest/v1/rpc/accept_cloud_project_invitation",
+    {
+      method: "POST",
+      body: JSON.stringify({ p_invitation_id: invitationId }),
+    },
+    fetcher,
+  );
+}
+
+export async function revokeCloudProjectMember(
+  config: CloudPublicConfig,
+  accessToken: string,
+  cloudProjectId: string,
+  userId: string,
+  fetcher: FetchPort = fetch,
+): Promise<void> {
+  await cloudRequest(
+    config,
+    accessToken,
+    "/rest/v1/rpc/revoke_cloud_project_member",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        p_target_project_id: cloudProjectId,
+        p_target_user_id: userId,
+      }),
+    },
     fetcher,
   );
 }
