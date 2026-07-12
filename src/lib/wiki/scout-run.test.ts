@@ -1,0 +1,161 @@
+import { describe, it, expect } from "vitest";
+import { createFakeAgent } from "@/lib/agents";
+import {
+  proposeSliceScout,
+  runScouts,
+  buildScoutPrompt,
+  SCOUT_CONCURRENCY,
+  type ScoutOneResult,
+} from "./scout-run";
+import type { PlanningSlice } from "./planning-slices";
+
+const fence = (o: unknown) => "```json\n" + JSON.stringify(o) + "\n```";
+
+const slice = (over: Partial<PlanningSlice> = {}): PlanningSlice => ({
+  id: "area:auth",
+  kind: "area",
+  seedGaps: ["src/auth/login.ts"],
+  contextFiles: ["src/shared/session.ts"],
+  edges: [],
+  areaIds: ["auth"],
+  areaTitles: ["Auth"],
+  nearbyPages: [],
+  priority: { uniqueGaps: 1, degree: 5, areaCount: 1 },
+  ...over,
+});
+
+const goodOutput = {
+  candidates: [
+    {
+      title: "Login handling",
+      type: "flow",
+      purpose: "How login works.",
+      topic: "Document login.",
+      candidate_references: [{ kind: "file", path: "src/auth/login.ts" }],
+      seed_gaps_addressed: ["src/auth/login.ts"],
+    },
+  ],
+  handoffs: [{ direction: "emit", kind: "http", key: "POST /api/login" }],
+};
+
+describe("buildScoutPrompt", () => {
+  it("lists target gaps and marks context as non-target; flags a boundary crossing", () => {
+    const p = buildScoutPrompt({
+      slice: slice({
+        kind: "boundary",
+        areaTitles: ["Frontend", "API"],
+        contextFiles: ["src/shared/session.ts"],
+      }),
+    });
+    expect(p).toContain("src/auth/login.ts");
+    expect(p).toContain("Frontend ↔ API");
+    expect(p).toContain("do NOT treat as targets");
+  });
+});
+
+describe("proposeSliceScout", () => {
+  it("returns validated candidates and handoffs", async () => {
+    const agent = createFakeAgent({ respond: fence(goodOutput) });
+    const r = await proposeSliceScout({ slice: slice(), agent });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.result.sliceId).toBe("area:auth");
+    expect(r.result.candidates).toHaveLength(1);
+    expect(r.result.handoffs[0].key).toBe("POST /api/login");
+  });
+
+  it("clamps claimed seed gaps to the slice's real seeds — a scout can't invent targets", async () => {
+    const agent = createFakeAgent({
+      respond: fence({
+        candidates: [
+          {
+            title: "Login handling",
+            type: "flow",
+            purpose: "x",
+            topic: "y",
+            candidate_references: [],
+            // claims a real seed AND a made-up gap outside the slice.
+            seed_gaps_addressed: ["src/auth/login.ts", "src/made/up.ts"],
+          },
+        ],
+        handoffs: [],
+      }),
+    });
+    const r = await proposeSliceScout({ slice: slice(), agent });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.result.candidates[0].seed_gaps_addressed).toEqual(["src/auth/login.ts"]);
+  });
+
+  it("retries a runbook title then fails cleanly after maxAttempts", async () => {
+    const agent = createFakeAgent({
+      respond: fence({
+        candidates: [
+          { title: "How login works", type: "flow", purpose: "x", topic: "y", candidate_references: [] },
+        ],
+        handoffs: [],
+      }),
+    });
+    const r = await proposeSliceScout({ slice: slice(), agent, maxAttempts: 1 });
+    expect(r.ok).toBe(false);
+  });
+});
+
+describe("runScouts", () => {
+  it("scouts every slice and collects results", async () => {
+    const agent = createFakeAgent({ respond: () => fence(goodOutput) });
+    const slices = [slice({ id: "area:a" }), slice({ id: "area:b" }), slice({ id: "area:c" })];
+    const { results, failures } = await runScouts({ slices, agent });
+    expect(results.map((r) => r.sliceId).sort()).toEqual(["area:a", "area:b", "area:c"]);
+    expect(failures).toHaveLength(0);
+  });
+
+  it("isolates a failed scout without halting the batch", async () => {
+    const slices = [slice({ id: "area:ok1" }), slice({ id: "area:bad" }), slice({ id: "area:ok2" })];
+    const propose = async ({ slice: s }: { slice: PlanningSlice }): Promise<ScoutOneResult> =>
+      s.id === "area:bad"
+        ? { ok: false, error: "boom" }
+        : { ok: true, result: { sliceId: s.id, kind: "area", areaTitles: [], candidates: [], handoffs: [] } };
+    const { results, failures } = await runScouts({
+      slices,
+      agent: createFakeAgent({ respond: "" }),
+      propose,
+    });
+    expect(results.map((r) => r.sliceId).sort()).toEqual(["area:ok1", "area:ok2"]);
+    expect(failures).toEqual([{ sliceId: "area:bad", error: "boom" }]);
+  });
+
+  it("never exceeds the concurrency bound", async () => {
+    let inFlight = 0;
+    let peak = 0;
+    const slices = Array.from({ length: 9 }, (_, i) => slice({ id: `area:${i}` }));
+    const propose = async ({ slice: s }: { slice: PlanningSlice }): Promise<ScoutOneResult> => {
+      inFlight++;
+      peak = Math.max(peak, inFlight);
+      await new Promise((r) => setTimeout(r, 5));
+      inFlight--;
+      return { ok: true, result: { sliceId: s.id, kind: "area", areaTitles: [], candidates: [], handoffs: [] } };
+    };
+    await runScouts({ slices, agent: createFakeAgent({ respond: "" }), propose, concurrency: SCOUT_CONCURRENCY });
+    expect(peak).toBeLessThanOrEqual(SCOUT_CONCURRENCY);
+    expect(peak).toBeGreaterThan(1); // actually ran in parallel
+  });
+
+  it("stops launching when the signal is already aborted", async () => {
+    const ctrl = new AbortController();
+    ctrl.abort();
+    let calls = 0;
+    const propose = async (): Promise<ScoutOneResult> => {
+      calls++;
+      return { ok: true, result: { sliceId: "x", kind: "area", areaTitles: [], candidates: [], handoffs: [] } };
+    };
+    const { results } = await runScouts({
+      slices: [slice(), slice({ id: "area:b" })],
+      agent: createFakeAgent({ respond: "" }),
+      propose,
+      signal: ctrl.signal,
+    });
+    expect(calls).toBe(0);
+    expect(results).toHaveLength(0);
+  });
+});

@@ -1,0 +1,297 @@
+/**
+ * Scouts (COD-94, ADR-0031): the Agent lane that turns Planning slices into page
+ * proposals. Each scout inspects one slice's scoped files and returns coherent
+ * Flow/Module candidates, the seed gaps each addresses, and the semantic Handoffs
+ * leaving the slice (the non-import crossings merge later joins into cross-Area
+ * Flows). This is the *Agent* side of ADR-0031's determinism boundary — the
+ * slices it consumes are built deterministically upstream; the scout output is
+ * validated but not deterministic, so it is contract-tested with a fake agent.
+ *
+ * Concurrency is bounded independently of repository size: `runScouts` runs at
+ * most `SCOUT_CONCURRENCY` (3, the existing generation concurrency) at a time,
+ * reusing outline-batch's pump. A failed or cancelled scout records its failure
+ * and drops out; it never halts the batch.
+ */
+
+import { z } from "zod";
+import type { Agent } from "@/lib/agents";
+import { generateValidatedJson } from "./agent-json";
+import { extractJson } from "./extract";
+import { ProposedPageSchema, type ProposedPage } from "./outline-schema";
+import { TITLE_RULE_PROMPT, flagRunbookTitle } from "./title-rule";
+import type { PlanningSlice } from "./planning-slices";
+
+/** Scout concurrency — never exceeds the existing generation concurrency (ADR-0031). */
+export const SCOUT_CONCURRENCY = 3;
+
+/* ------------------------------------------------------------------------ */
+/* Schema                                                                    */
+/* ------------------------------------------------------------------------ */
+
+/** A semantic Handoff a scout reports — the non-import crossing merge joins. */
+export const ScoutHandoffSchema = z.object({
+  /** Whether this slice *serves* the contract or *calls* it. */
+  direction: z.enum(["emit", "consume"]),
+  kind: z.enum(["http", "queue", "event", "command", "contract"]),
+  /** Normalized identifier merge matches on, e.g. "POST /api/login", topic name. */
+  key: z.string().min(1),
+});
+export type ScoutHandoff = z.infer<typeof ScoutHandoffSchema>;
+
+/** One candidate page a scout proposes, plus the seed gaps it expects to close. */
+export const ScoutCandidateSchema = ProposedPageSchema.extend({
+  seed_gaps_addressed: z.array(z.string()).default([]),
+});
+export type ScoutCandidate = z.infer<typeof ScoutCandidateSchema>;
+
+export const ScoutOutputSchema = z.object({
+  candidates: z.array(ScoutCandidateSchema).default([]),
+  handoffs: z.array(ScoutHandoffSchema).default([]),
+});
+export type ScoutOutput = z.infer<typeof ScoutOutputSchema>;
+
+/** A scout's result, tagged with the slice it came from (for merge + progress). */
+export type ScoutResult = {
+  sliceId: string;
+  kind: PlanningSlice["kind"];
+  areaTitles: string[];
+  candidates: ScoutCandidate[];
+  handoffs: ScoutHandoff[];
+};
+
+export function extractScoutJson(stdout: string): string | null {
+  return extractJson(stdout, { requiredKey: "candidates" });
+}
+
+/* ------------------------------------------------------------------------ */
+/* Prompt                                                                    */
+/* ------------------------------------------------------------------------ */
+
+const fileList = (files: readonly string[]) =>
+  files.length ? files.map((f) => `- ${f}`).join("\n") : "- (none)";
+
+export function buildScoutPrompt(input: {
+  slice: PlanningSlice;
+  validationErrors?: string[];
+}): string {
+  const { slice } = input;
+  const crosses =
+    slice.kind === "boundary"
+      ? `This is a **cross-Area boundary** between: ${slice.areaTitles.join(" ↔ ")}. Prefer a Flow that follows the behavior *across* that boundary.`
+      : `This is the **area** "${slice.areaTitles[0] ?? "Unmapped community"}".`;
+
+  const nearby = slice.nearbyPages.length
+    ? slice.nearbyPages.map((p) => `- ${p.title}`).join("\n")
+    : "- (none yet)";
+
+  const edgeList = slice.edges.length
+    ? slice.edges.map((e) => `- ${e.from} → ${e.to}`).join("\n")
+    : "- (none)";
+
+  const retry =
+    input.validationErrors && input.validationErrors.length
+      ? `\n\n---\n\nYour previous attempt had these problems:\n\n${input.validationErrors
+          .map((e) => `- ${e}`)
+          .join("\n")}\n\nRegenerate the JSON, fixing them. Fenced JSON only.`
+      : "";
+
+  return `You are scouting one **planning slice** of a codebase for CodeWiki — proposing the wiki pages that document it. ${crosses}
+
+## Target gaps (undocumented — the files this slice exists to cover)
+
+${fileList(slice.seedGaps)}
+
+## Context files (already-documented or neighbouring — for your understanding only; do NOT treat as targets)
+
+${fileList(slice.contextFiles)}
+
+## Import edges among these files
+
+${edgeList}
+
+## Nearby existing pages (avoid duplicating these)
+
+${nearby}
+
+## Your task
+
+Inspect the target and context files. Propose the pages that would best document the **target gaps**, and report any **handoffs** — points where behavior leaves this slice through a non-import channel (an HTTP endpoint, queue topic, event, command, or shared contract). Handoffs let a later pass join this slice to others into a cross-Area Flow.
+
+For each candidate page emit:
+- **title** — ${TITLE_RULE_PROMPT}
+- **type** — one of \`flow\`, \`module\`, \`glossary\`.
+- **purpose** — one paragraph for a reviewer.
+- **topic** — a complete instruction for the per-page generator.
+- **candidate_references** — advisory citations, each \`{ "kind": "symbol"|"lines"|"file", ... }\`.
+- **seed_gaps_addressed** — the subset of the target-gap paths above this page documents.
+
+For each handoff emit \`{ "direction": "emit"|"consume", "kind": "http"|"queue"|"event"|"command"|"contract", "key": "<normalized id, e.g. POST /api/login>" }\`.
+
+## Output discipline (strict)
+
+Respond with **ONLY a single fenced JSON code block** — no prose.
+
+\`\`\`json
+{
+  "candidates": [
+    {
+      "title": "Login handling",
+      "type": "flow",
+      "purpose": "How a login request travels from the form to the session.",
+      "topic": "Document the login flow end to end.",
+      "candidate_references": [{ "kind": "file", "path": "${slice.seedGaps[0] ?? "src/x.ts"}" }],
+      "seed_gaps_addressed": ["${slice.seedGaps[0] ?? "src/x.ts"}"]
+    }
+  ],
+  "handoffs": []
+}
+\`\`\`
+
+Make sure the JSON parses, with no trailing commas.${retry}`;
+}
+
+/* ------------------------------------------------------------------------ */
+/* Single scout                                                              */
+/* ------------------------------------------------------------------------ */
+
+export type ScoutOneResult =
+  | { ok: true; result: ScoutResult }
+  | { ok: false; error: string };
+
+/**
+ * Drive one scout over one slice, with the shared validate/retry loop. The seed
+ * gaps a candidate claims are clamped to the slice's actual seeds — a scout can
+ * only take credit for gaps it was given, never invent target files (the
+ * estimated-gain contract, AC).
+ */
+export async function proposeSliceScout(input: {
+  slice: PlanningSlice;
+  agent: Agent;
+  cwd?: string;
+  signal?: AbortSignal;
+  maxAttempts?: number;
+}): Promise<ScoutOneResult> {
+  const seedSet = new Set(input.slice.seedGaps);
+  const outcome = await generateValidatedJson<ScoutOutput, ScoutOutput>({
+    agent: input.agent,
+    label: "Scout",
+    buildPrompt: (validationErrors) =>
+      buildScoutPrompt({
+        slice: input.slice,
+        validationErrors: validationErrors.length ? validationErrors : undefined,
+      }),
+    extract: extractScoutJson,
+    schema: ScoutOutputSchema,
+    transform: (data) => {
+      const titleIssues = data.candidates
+        .map((c) => {
+          const reason = flagRunbookTitle(c.title);
+          return reason ? `title "${c.title}": ${reason}` : null;
+        })
+        .filter((x): x is string => x !== null);
+      if (titleIssues.length) return { errors: titleIssues };
+      // Clamp claimed gaps to the slice's real seeds.
+      const candidates = data.candidates.map((c) => ({
+        ...c,
+        seed_gaps_addressed: c.seed_gaps_addressed.filter((p) => seedSet.has(p)),
+      }));
+      return { value: { candidates, handoffs: data.handoffs } };
+    },
+    maxAttempts: input.maxAttempts,
+    cwd: input.cwd,
+    signal: input.signal,
+  });
+  if (!outcome.ok) return { ok: false, error: outcome.error };
+  return {
+    ok: true,
+    result: {
+      sliceId: input.slice.id,
+      kind: input.slice.kind,
+      areaTitles: input.slice.areaTitles,
+      candidates: outcome.value.candidates,
+      handoffs: outcome.value.handoffs,
+    },
+  };
+}
+
+/* ------------------------------------------------------------------------ */
+/* Bounded-parallel runner                                                   */
+/* ------------------------------------------------------------------------ */
+
+export type ScoutProgress =
+  | { sliceId: string; status: "running" }
+  | { sliceId: string; status: "done"; candidates: number }
+  | { sliceId: string; status: "failed"; error: string };
+
+export type RunScoutsResult = {
+  results: ScoutResult[];
+  failures: { sliceId: string; error: string }[];
+};
+
+/**
+ * Run scouts over the selected slices with bounded concurrency (≤
+ * `concurrency`, default `SCOUT_CONCURRENCY`). Mirrors outline-batch's pump: at
+ * most N in flight, the next launches as one settles. A failed scout is recorded
+ * and skipped; the batch continues. An aborted signal stops launching new scouts
+ * and returns whatever completed.
+ */
+export async function runScouts(input: {
+  slices: readonly PlanningSlice[];
+  agent: Agent;
+  cwd?: string;
+  signal?: AbortSignal;
+  concurrency?: number;
+  onProgress?: (p: ScoutProgress) => void;
+  propose?: typeof proposeSliceScout;
+}): Promise<RunScoutsResult> {
+  const {
+    slices,
+    agent,
+    cwd,
+    signal,
+    onProgress,
+    propose = proposeSliceScout,
+  } = input;
+  const concurrency = Math.max(1, input.concurrency ?? SCOUT_CONCURRENCY);
+
+  const results: ScoutResult[] = [];
+  const failures: { sliceId: string; error: string }[] = [];
+
+  let cursor = 0;
+  const inFlight = new Set<Promise<void>>();
+
+  const launchNext = (): boolean => {
+    if (signal?.aborted) return false;
+    if (cursor >= slices.length) return false;
+    const slice = slices[cursor++];
+    onProgress?.({ sliceId: slice.id, status: "running" });
+    const p = propose({ slice, agent, cwd, signal })
+      .then((r) => {
+        if (r.ok) {
+          results.push(r.result);
+          onProgress?.({
+            sliceId: slice.id,
+            status: "done",
+            candidates: r.result.candidates.length,
+          });
+        } else {
+          failures.push({ sliceId: slice.id, error: r.error });
+          onProgress?.({ sliceId: slice.id, status: "failed", error: r.error });
+        }
+      })
+      .finally(() => {
+        inFlight.delete(p);
+      });
+    inFlight.add(p);
+    return true;
+  };
+
+  for (let i = 0; i < concurrency; i++) if (!launchNext()) break;
+
+  while (inFlight.size > 0) {
+    await Promise.race(inFlight);
+    while (inFlight.size < concurrency) if (!launchNext()) break;
+  }
+
+  return { results, failures };
+}
