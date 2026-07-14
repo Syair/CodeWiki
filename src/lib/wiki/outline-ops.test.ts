@@ -411,6 +411,8 @@ describe("outline-ops", () => {
       expect(getState(cwd).batch.map((p) => p.id)).toEqual(["a"]);
       expect(getState(cwd).batch[0].status).toBe("queued");
       expect(calls.runBatch).toHaveLength(1);
+      // Records the resolved agent + model so the generation view can name it.
+      expect(getState(cwd).runAgent).toEqual({ id: "fake", model: null });
     });
 
     it("stamps the Area overview id as parent on seeded pages for an Area plan (COD-71)", () => {

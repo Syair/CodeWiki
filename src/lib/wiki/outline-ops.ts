@@ -589,7 +589,10 @@ export function approveOutline(
     return fail("bad-request", "No matching draft pages to approve");
   }
 
-  patchState(cwd, { batch: seeded });
+  patchState(cwd, {
+    batch: seeded,
+    runAgent: { id: resolved.agent.id, model: resolved.agent.model },
+  });
   newAbortController(cwd);
   transitionPhase(cwd, "batching");
 
@@ -630,6 +633,10 @@ export function retryOutlinePage(
 
   // Ensure the project has a live AbortController for the retry run.
   newAbortController(cwd);
+  // A retry may run under a different picked model than the original batch.
+  patchState(cwd, {
+    runAgent: { id: resolved.agent.id, model: resolved.agent.model },
+  });
 
   void deps
     .retryOnePage({
