@@ -40,7 +40,8 @@ import {
   transitionPhase,
   getState,
 } from "@/lib/wiki/outline-state";
-import { runScouts } from "@/lib/wiki/scout-run";
+import { runScouts, proposeSliceScout, withScoutCache } from "@/lib/wiki/scout-run";
+import { scoutCacheDir } from "@/lib/wiki/layout";
 import { mergeScoutProposals } from "@/lib/wiki/merge-run";
 import type { PlanningSlice } from "@/lib/wiki/planning-slices";
 import type { PageSummary } from "@/lib/wiki/read";
@@ -245,6 +246,9 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         agent,
         cwd,
         signal,
+        // Reuse prior proposals for slices whose scoped files are byte-identical
+        // (COD-94): a replan on an unchanged repo skips the per-slice agent call.
+        propose: withScoutCache(proposeSliceScout, { dir: scoutCacheDir(wikiDir) }),
         onProgress: (p) => {
           if (p.status === "running") patchScout(projectPath, p.sliceId, { status: "running" });
           else if (p.status === "done")

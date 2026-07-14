@@ -1,0 +1,214 @@
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { mkdtemp, mkdir, writeFile, rm, readdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  hashSliceFiles,
+  computeScoutCacheKey,
+  readScoutCache,
+  writeScoutCache,
+} from "./scout-cache";
+import { withScoutCache, proposeSliceScout } from "./scout-run";
+import type { ScoutResult } from "./scout-run";
+import type { PlanningSlice } from "./planning-slices";
+
+const slice = (over: Partial<PlanningSlice> = {}): PlanningSlice => ({
+  id: "area:auth",
+  kind: "area",
+  seedGaps: ["src/auth/login.ts"],
+  contextFiles: ["src/shared/session.ts"],
+  edges: [],
+  areaIds: ["auth"],
+  areaTitles: ["Auth"],
+  nearbyPages: [],
+  priority: { uniqueGaps: 1, degree: 5, areaCount: 1 },
+  ...over,
+});
+
+const result = (over: Partial<ScoutResult> = {}): ScoutResult => ({
+  sliceId: "area:auth",
+  kind: "area",
+  areaTitles: ["Auth"],
+  candidates: [],
+  handoffs: [],
+  ...over,
+});
+
+let dir: string;
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), "scout-cache-"));
+});
+afterEach(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
+
+describe("hashSliceFiles", () => {
+  it("hashes each file, dedups paths, and marks unreadable files", async () => {
+    const src = new Map([
+      ["a.ts", "export const a = 1;"],
+      ["b.ts", "export const b = 2;"],
+    ]);
+    const read = async (p: string) => {
+      const v = src.get(p);
+      if (v === undefined) throw new Error("ENOENT");
+      return v;
+    };
+    const hashes = await hashSliceFiles(["a.ts", "a.ts", "b.ts", "gone.ts"], read);
+
+    expect(Object.keys(hashes).sort()).toEqual(["a.ts", "b.ts", "gone.ts"]);
+    expect(hashes["a.ts"]).toMatch(/^[0-9a-f]{16}$/);
+    expect(hashes["a.ts"]).not.toBe(hashes["b.ts"]);
+    expect(hashes["gone.ts"]).toBe("∅");
+  });
+
+  it("ignores trailing-whitespace / CRLF differences (drift normalization)", async () => {
+    const lf = await hashSliceFiles(["x"], async () => "a\nb");
+    const crlf = await hashSliceFiles(["x"], async () => "a  \r\nb\r\n");
+    expect(lf["x"]).toBe(crlf["x"]);
+  });
+});
+
+describe("computeScoutCacheKey", () => {
+  const base = {
+    prompt: "scout prompt",
+    fileHashes: { "a.ts": "111", "b.ts": "222" },
+    agentId: "claude",
+    model: "sonnet" as string | null,
+  };
+
+  it("is stable regardless of file-hash insertion order", () => {
+    const k1 = computeScoutCacheKey(base);
+    const k2 = computeScoutCacheKey({
+      ...base,
+      fileHashes: { "b.ts": "222", "a.ts": "111" },
+    });
+    expect(k1).toBe(k2);
+    expect(k1).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("changes when a scoped file's hash changes", () => {
+    const changed = computeScoutCacheKey({
+      ...base,
+      fileHashes: { "a.ts": "999", "b.ts": "222" },
+    });
+    expect(changed).not.toBe(computeScoutCacheKey(base));
+  });
+
+  it("changes when the prompt, agent, or model changes", () => {
+    const k = computeScoutCacheKey(base);
+    expect(computeScoutCacheKey({ ...base, prompt: "other" })).not.toBe(k);
+    expect(computeScoutCacheKey({ ...base, agentId: "codex" })).not.toBe(k);
+    expect(computeScoutCacheKey({ ...base, model: null })).not.toBe(k);
+  });
+});
+
+describe("readScoutCache / writeScoutCache", () => {
+  it("round-trips a stored result", async () => {
+    const r = result({ candidates: [] as ScoutResult["candidates"] });
+    await writeScoutCache(dir, "k1", r);
+    expect(await readScoutCache(dir, "k1")).toEqual(r);
+  });
+
+  it("misses on an absent key", async () => {
+    expect(await readScoutCache(dir, "nope")).toBeNull();
+  });
+
+  it("misses on malformed JSON or wrong shape", async () => {
+    await writeFile(join(dir, "bad.json"), "{ not json", "utf8");
+    await writeFile(join(dir, "wrong.json"), JSON.stringify({ nope: 1 }), "utf8");
+    expect(await readScoutCache(dir, "bad")).toBeNull();
+    expect(await readScoutCache(dir, "wrong")).toBeNull();
+  });
+
+  it("creates the cache directory on first write", async () => {
+    const nested = join(dir, "a", "b", "scouts");
+    await writeScoutCache(nested, "k", result());
+    expect(await readScoutCache(nested, "k")).toEqual(result());
+  });
+});
+
+describe("withScoutCache", () => {
+  const fakeAgent = { id: "claude", version: "1.0", model: "sonnet" as string | null };
+
+  // Build a real on-disk cwd so the wrapper's fs reads resolve.
+  const seedScope = async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "scout-cwd-"));
+    await mkdir(join(cwd, "src", "auth"), { recursive: true });
+    await mkdir(join(cwd, "src", "shared"), { recursive: true });
+    await writeFile(join(cwd, "src/auth/login.ts"), "login", "utf8");
+    await writeFile(join(cwd, "src/shared/session.ts"), "session", "utf8");
+    return cwd;
+  };
+
+  it("runs the inner scout on a miss, then serves the second call from cache", async () => {
+    const cwd = await seedScope();
+    let calls = 0;
+    const inner = (async () => {
+      calls++;
+      return { ok: true as const, result: result({ candidates: [] }) };
+    }) as typeof proposeSliceScout;
+    const cached = withScoutCache(inner, { dir });
+
+    const a = await cached({ slice: slice(), agent: fakeAgent as never, cwd });
+    const b = await cached({ slice: slice(), agent: fakeAgent as never, cwd });
+
+    expect(a.ok && b.ok).toBe(true);
+    expect(calls).toBe(1); // second call was a cache hit
+    const files = await readdir(dir);
+    expect(files).toHaveLength(1);
+    await rm(cwd, { recursive: true, force: true });
+  });
+
+  it("re-runs the scout when a scoped file changes", async () => {
+    const cwd = await seedScope();
+    let calls = 0;
+    const inner = (async () => {
+      calls++;
+      return { ok: true as const, result: result() };
+    }) as typeof proposeSliceScout;
+    const cached = withScoutCache(inner, { dir });
+
+    await cached({ slice: slice(), agent: fakeAgent as never, cwd });
+    await writeFile(join(cwd, "src/auth/login.ts"), "login CHANGED", "utf8");
+    await cached({ slice: slice(), agent: fakeAgent as never, cwd });
+
+    expect(calls).toBe(2);
+    await rm(cwd, { recursive: true, force: true });
+  });
+
+  it("does not cache a failed scout", async () => {
+    const cwd = await seedScope();
+    let calls = 0;
+    const inner = (async () => {
+      calls++;
+      return { ok: false as const, error: "boom" };
+    }) as typeof proposeSliceScout;
+    const cached = withScoutCache(inner, { dir });
+
+    await cached({ slice: slice(), agent: fakeAgent as never, cwd });
+    await cached({ slice: slice(), agent: fakeAgent as never, cwd });
+
+    expect(calls).toBe(2); // failure was never cached
+    expect(await readdir(dir)).toHaveLength(0);
+    await rm(cwd, { recursive: true, force: true });
+  });
+
+  it("re-stamps the live slice's identity onto a cache hit", async () => {
+    const cwd = await seedScope();
+    // Store under one slice; the hit must carry the *current* slice's labels.
+    const inner = (async () =>
+      ({ ok: true as const, result: result({ sliceId: "stale", areaTitles: ["Old"] }) })) as typeof proposeSliceScout;
+    const cached = withScoutCache(inner, { dir });
+
+    await cached({ slice: slice(), agent: fakeAgent as never, cwd });
+    const hit = await cached({
+      slice: slice({ id: "area:auth", areaTitles: ["Auth"] }),
+      agent: fakeAgent as never,
+      cwd,
+    });
+
+    expect(hit.ok && hit.result.sliceId).toBe("area:auth");
+    expect(hit.ok && hit.result.areaTitles).toEqual(["Auth"]);
+    await rm(cwd, { recursive: true, force: true });
+  });
+});
