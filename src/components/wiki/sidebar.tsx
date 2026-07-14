@@ -14,6 +14,11 @@ import {
   Loader2,
   Combine,
   Network,
+  Compass,
+  Workflow,
+  Box,
+  BookText,
+  type LucideIcon,
 } from "lucide-react";
 import type { PageSummary } from "@/lib/wiki/read";
 import type { PageType } from "@/lib/wiki/schema";
@@ -37,6 +42,23 @@ const TYPE_ORDER: Record<PageType, number> = {
 function byTypeThenTitle(a: PageSummary, b: PageSummary): number {
   return TYPE_ORDER[a.type] - TYPE_ORDER[b.type] || a.title.localeCompare(b.title);
 }
+
+// A glyph per page type so the four kinds are distinguishable at a glance in the
+// forest, where type no longer groups the rail (ADR-0013). Kept muted so the
+// colored freshness dot stays the eye-catching signal.
+const TYPE_ICON: Record<PageType, LucideIcon> = {
+  overview: Compass,
+  flow: Workflow,
+  module: Box,
+  glossary: BookText,
+};
+
+const TYPE_LABEL: Record<PageType, string> = {
+  overview: "Overview",
+  flow: "Flow",
+  module: "Module",
+  glossary: "Glossary",
+};
 
 // Resizable sidebar width. Fixed 256px clipped long/nested titles with no
 // recourse; this lets the user widen the rail and remembers the choice.
@@ -117,6 +139,7 @@ function PageLink({
   isSelected: boolean;
   state: RefStatus | undefined;
 }) {
+  const TypeIcon = TYPE_ICON[page.type];
   return (
     <Link
       href={pageUrl(page)}
@@ -129,6 +152,10 @@ function PageLink({
       <span
         title={`${page.title} — ${STATE_LABEL[state ?? "unknown"]}`}
         className={`size-1.5 shrink-0 rounded-full ${STATE_DOT[state ?? "unknown"]}`}
+      />
+      <TypeIcon
+        aria-label={TYPE_LABEL[page.type]}
+        className="size-3.5 shrink-0 text-muted-foreground"
       />
       <span title={page.title} className="flex-1 truncate">
         {page.title}
