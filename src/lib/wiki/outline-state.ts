@@ -193,6 +193,14 @@ export type OutlineState = {
    */
   runAgent?: { id: string; model: string | null };
 
+  /**
+   * Set when this run is a Round-1 Area bootstrap (ADR-0022) whose approved
+   * Area overviews should be categorized (ADR-0032) once the batch has written
+   * them to disk. Read at batch completion to trigger the Category rollup;
+   * absent for ordinary outline, Area-plan, and coverage-batch runs.
+   */
+  areaBootstrap?: boolean;
+
   doneRedirectSlug?: string;
   errorMessage?: string;
 };

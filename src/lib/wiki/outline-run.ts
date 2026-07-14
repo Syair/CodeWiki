@@ -317,7 +317,9 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         return;
       }
       const draftPages = result.pages.map((p) => draftFromProposed(p));
-      patchState(projectPath, { draftPages });
+      // Mark the run so batch completion categorizes the approved Area
+      // overviews once they exist on disk with ids (ADR-0032).
+      patchState(projectPath, { draftPages, areaBootstrap: true });
       transitionPhase(projectPath, "review");
       return;
     }
