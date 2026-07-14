@@ -14,11 +14,6 @@ import {
   Loader2,
   Combine,
   Network,
-  Compass,
-  Workflow,
-  Box,
-  BookText,
-  type LucideIcon,
 } from "lucide-react";
 import type { PageSummary } from "@/lib/wiki/read";
 import type { PageType } from "@/lib/wiki/schema";
@@ -27,7 +22,7 @@ import type {
   OutlineStateSnapshot,
   OutlinePhase,
 } from "@/components/wiki/plan/types";
-import { STATE_DOT, STATE_LABEL } from "./vocab";
+import { STATE_DOT, STATE_LABEL, TYPE_ACCENT, PAGE_TYPE_LABEL } from "./vocab";
 import { pageUrl, parseCanonicalPageSegment } from "@/lib/wiki/page-url";
 
 // Type no longer groups the sidebar (ADR-0013: navigation is a forest). It
@@ -42,23 +37,6 @@ const TYPE_ORDER: Record<PageType, number> = {
 function byTypeThenTitle(a: PageSummary, b: PageSummary): number {
   return TYPE_ORDER[a.type] - TYPE_ORDER[b.type] || a.title.localeCompare(b.title);
 }
-
-// A glyph per page type so the four kinds are distinguishable at a glance in the
-// forest, where type no longer groups the rail (ADR-0013). Kept muted so the
-// colored freshness dot stays the eye-catching signal.
-const TYPE_ICON: Record<PageType, LucideIcon> = {
-  overview: Compass,
-  flow: Workflow,
-  module: Box,
-  glossary: BookText,
-};
-
-const TYPE_LABEL: Record<PageType, string> = {
-  overview: "Overview",
-  flow: "Flow",
-  module: "Module",
-  glossary: "Glossary",
-};
 
 // Resizable sidebar width. Fixed 256px clipped long/nested titles with no
 // recourse; this lets the user widen the rail and remembers the choice.
@@ -139,27 +117,33 @@ function PageLink({
   isSelected: boolean;
   state: RefStatus | undefined;
 }) {
-  const TypeIcon = TYPE_ICON[page.type];
   return (
     <Link
       href={pageUrl(page)}
-      className={`group flex w-full items-center gap-2 rounded border-l-2 px-2 py-1.5 text-left text-sm transition-colors ${
+      className={`group flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm transition-colors ${
         isSelected
-          ? "border-primary bg-primary/15 font-medium text-foreground"
-          : "border-transparent text-foreground/80 hover:bg-primary/5 hover:text-foreground"
+          ? "bg-primary/15 font-medium text-foreground"
+          : "text-foreground/80 hover:bg-primary/5 hover:text-foreground"
       }`}
     >
+      {/* Type tick: a 3px color rail so the page's kind reads at a glance,
+          without an icon competing with the title (chosen over icons/tags). */}
       <span
-        title={`${page.title} — ${STATE_LABEL[state ?? "unknown"]}`}
-        className={`size-1.5 shrink-0 rounded-full ${STATE_DOT[state ?? "unknown"]}`}
-      />
-      <TypeIcon
-        aria-label={TYPE_LABEL[page.type]}
-        className="size-3.5 shrink-0 text-muted-foreground"
+        title={`${PAGE_TYPE_LABEL[page.type]} page`}
+        className={`h-4 w-[3px] shrink-0 rounded-full ${TYPE_ACCENT[page.type]}`}
       />
       <span title={page.title} className="flex-1 truncate">
         {page.title}
       </span>
+      {/* Quiet freshness (ADR-0002): a dot only when the page needs attention —
+          stale or broken. Fresh/unknown show nothing, so the eye lands on the
+          few changed pages instead of a full column of dots. */}
+      {(state === "stale" || state === "broken") && (
+        <span
+          title={STATE_LABEL[state]}
+          className={`size-1.5 shrink-0 rounded-full ${STATE_DOT[state]}`}
+        />
+      )}
     </Link>
   );
 }
@@ -191,28 +175,36 @@ function ForestNode({
   const isCollapsed = collapsed.has(page.slug);
   return (
     <li>
-      <div className="flex items-center gap-0.5" style={{ paddingLeft: depth * 12 }}>
-        {hasKids ? (
-          <button
-            onClick={() => onToggle(page.slug)}
-            className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-foreground"
-            aria-label={isCollapsed ? "Expand section" : "Collapse section"}
-          >
-            {isCollapsed ? (
-              <ChevronRight className="size-3" />
-            ) : (
-              <ChevronDown className="size-3" />
-            )}
-          </button>
-        ) : (
-          <span className="w-4 shrink-0" />
-        )}
-        <div className="min-w-0 flex-1">
-          <PageLink
-            page={page}
-            isSelected={page.slug === currentSlug}
-            state={driftBySlug[page.slug]}
-          />
+      <div className="flex items-stretch">
+        {/* Indent guide rails: one faint vertical line per ancestor level so
+            deep nesting (the forest runs 3–4 deep) reads as structure, not a
+            flat wall of indented text. */}
+        {Array.from({ length: depth }).map((_, i) => (
+          <span key={i} className="w-3 shrink-0 border-l border-border/60" aria-hidden />
+        ))}
+        <div className="flex min-w-0 flex-1 items-center gap-0.5">
+          {hasKids ? (
+            <button
+              onClick={() => onToggle(page.slug)}
+              className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-foreground"
+              aria-label={isCollapsed ? "Expand section" : "Collapse section"}
+            >
+              {isCollapsed ? (
+                <ChevronRight className="size-3" />
+              ) : (
+                <ChevronDown className="size-3" />
+              )}
+            </button>
+          ) : (
+            <span className="w-4 shrink-0" />
+          )}
+          <div className="min-w-0 flex-1">
+            <PageLink
+              page={page}
+              isSelected={page.slug === currentSlug}
+              state={driftBySlug[page.slug]}
+            />
+          </div>
         </div>
       </div>
       {hasKids && !isCollapsed && (

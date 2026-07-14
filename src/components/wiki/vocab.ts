@@ -71,3 +71,17 @@ export const PAGE_TYPE_LABEL: Record<PageType, string> = {
   module: "Module",
   glossary: "Glossary",
 };
+
+/**
+ * Left-rail accent per page type — the sidebar tags each page with a 3px tick
+ * in its type's color so the eye can group by kind without reading titles
+ * (the forest no longer groups by type — ADR-0013). Deliberately clear of the
+ * freshness palette (emerald/amber/rose/fuchsia) so a type tick is never
+ * misread as a drift dot.
+ */
+export const TYPE_ACCENT: Record<PageType, string> = {
+  overview: "bg-violet-500 dark:bg-violet-400",
+  flow: "bg-sky-500 dark:bg-sky-400",
+  module: "bg-pink-500 dark:bg-pink-400",
+  glossary: "bg-slate-400 dark:bg-slate-500",
+};
