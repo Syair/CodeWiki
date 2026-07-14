@@ -40,7 +40,10 @@ import {
   transitionPhase,
   getState,
 } from "@/lib/wiki/outline-state";
-import { runScouts } from "@/lib/wiki/scout-run";
+import { runScouts, proposeSliceScout, withScoutCache } from "@/lib/wiki/scout-run";
+import { scoutCacheDir } from "@/lib/wiki/layout";
+import { recordCall } from "@/lib/wiki/token-usage";
+import { meteredAgent } from "@/lib/agents";
 import { mergeScoutProposals } from "@/lib/wiki/merge-run";
 import type { PlanningSlice } from "@/lib/wiki/planning-slices";
 import type { PageSummary } from "@/lib/wiki/read";
@@ -132,7 +135,7 @@ function areaPlanErrorMessage(result: DeepenAreaResult): string {
 export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void> {
   const {
     projectPath,
-    agent,
+    agent: baseAgent,
     cwd,
     wikiDir,
     existingPages,
@@ -145,6 +148,13 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
   const controller = getAbortController(projectPath);
   if (!controller) throw new Error("No abort controller for outline run");
   const signal = controller.signal;
+
+  // Meter every agent call this pipeline makes into the run's *planning* bucket
+  // (survey / outline / scouts / merge). Wrapping the port here means each pass
+  // downstream stays untouched — it just uses `agent`. Estimated, not billed.
+  const agent = meteredAgent(baseAgent, (call) =>
+    recordCall(getState(projectPath).tokenUsage.planning, call),
+  );
 
   // A Coverage- or Area-scoped run (COD-69/COD-71/COD-94) has an explicit target
   // set instead of a survey — skip the survey pass, like an outline-only re-roll.
@@ -245,6 +255,9 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         agent,
         cwd,
         signal,
+        // Reuse prior proposals for slices whose scoped files are byte-identical
+        // (COD-94): a replan on an unchanged repo skips the per-slice agent call.
+        propose: withScoutCache(proposeSliceScout, { dir: scoutCacheDir(wikiDir) }),
         onProgress: (p) => {
           if (p.status === "running") patchScout(projectPath, p.sliceId, { status: "running" });
           else if (p.status === "done")

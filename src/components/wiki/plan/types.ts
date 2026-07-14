@@ -22,6 +22,7 @@ import type {
   CoverageScope,
   OutlineStateSnapshot,
 } from "@/lib/wiki/outline-state";
+import type { TokenUsage, TokenBucket } from "@/lib/wiki/token-usage";
 
 export type {
   CandidateReference,
@@ -31,6 +32,8 @@ export type {
   BatchPageState,
   CoverageScope,
   OutlineStateSnapshot,
+  TokenUsage,
+  TokenBucket,
 };
 
 export const PAGE_TYPE_ORDER: PageType[] = [

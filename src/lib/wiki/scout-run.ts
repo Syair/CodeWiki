@@ -13,6 +13,8 @@
  * and drops out; it never halts the batch.
  */
 
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { z } from "zod";
 import type { Agent } from "@/lib/agents";
 import { generateValidatedJson } from "./agent-json";
@@ -20,6 +22,12 @@ import { extractJson } from "./extract";
 import { ProposedPageSchema } from "./outline-schema";
 import { TITLE_RULE_PROMPT, flagRunbookTitle } from "./title-rule";
 import type { PlanningSlice } from "./planning-slices";
+import {
+  computeScoutCacheKey,
+  hashSliceFiles,
+  readScoutCache,
+  writeScoutCache,
+} from "./scout-cache";
 
 /** Scout concurrency — never exceeds the existing generation concurrency (ADR-0031). */
 export const SCOUT_CONCURRENCY = 3;
@@ -211,6 +219,61 @@ export async function proposeSliceScout(input: {
       candidates: outcome.value.candidates,
       handoffs: outcome.value.handoffs,
     },
+  };
+}
+
+/* ------------------------------------------------------------------------ */
+/* Cache wrapper                                                             */
+/* ------------------------------------------------------------------------ */
+
+/** A drop-in for {@link proposeSliceScout} — the seam `runScouts` invokes. */
+export type ProposeSliceScout = typeof proposeSliceScout;
+
+/**
+ * Wrap a scout `propose` function with the persistent content-addressed cache
+ * (`scout-cache.ts`). On each call it fingerprints the slice — the exact prompt,
+ * the bound agent+model, and a content hash of every scoped file — and returns
+ * the prior `ScoutResult` with **no agent call** on a hit. On a miss it delegates
+ * to `inner` and stores a successful result; failures are never cached (a scout
+ * that errored should be retried next run, mirroring `compile-cache.ts`).
+ *
+ * The identity fields (`sliceId`/`kind`/`areaTitles`) are re-stamped from the
+ * live slice on a hit, so a reused proposal always carries the current slice's
+ * labels even if the cache scheme's id derivation ever shifts.
+ */
+export function withScoutCache(
+  inner: ProposeSliceScout,
+  opts: { dir: string },
+): ProposeSliceScout {
+  return async (input) => {
+    const root = input.cwd ?? process.cwd();
+    const scopedFiles = [...input.slice.seedGaps, ...input.slice.contextFiles];
+    const fileHashes = await hashSliceFiles(scopedFiles, (p) =>
+      readFile(join(root, p), "utf8"),
+    );
+    const key = computeScoutCacheKey({
+      prompt: buildScoutPrompt({ slice: input.slice }),
+      fileHashes,
+      agentId: input.agent.id,
+      model: input.agent.model,
+    });
+
+    const cached = await readScoutCache(opts.dir, key);
+    if (cached) {
+      return {
+        ok: true,
+        result: {
+          ...cached,
+          sliceId: input.slice.id,
+          kind: input.slice.kind,
+          areaTitles: input.slice.areaTitles,
+        },
+      };
+    }
+
+    const outcome = await inner(input);
+    if (outcome.ok) await writeScoutCache(opts.dir, key, outcome.result);
+    return outcome;
   };
 }
 

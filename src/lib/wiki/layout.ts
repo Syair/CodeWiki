@@ -38,6 +38,19 @@ export function locksDir(wikiDir: string): string {
   return join(wikiDir, ".locks");
 }
 
+/**
+ * Derived-cache directory: content-addressed artifacts rebuildable from source,
+ * never committed (a dot-dir under the wiki dir, gitignored by `/.codewiki/.*`).
+ */
+export function cacheDir(wikiDir: string): string {
+  return join(wikiDir, ".cache");
+}
+
+/** Persistent scout-result cache — one `<key>.json` per fingerprinted slice. */
+export function scoutCacheDir(wikiDir: string): string {
+  return join(cacheDir(wikiDir), "scouts");
+}
+
 /** The global expand write-lock directory (ADR-0020). */
 export function expandLockDir(wikiDir: string): string {
   return join(locksDir(wikiDir), "expand");

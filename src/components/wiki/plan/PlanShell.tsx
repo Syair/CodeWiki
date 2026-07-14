@@ -19,6 +19,7 @@ import { SurveyView } from "./SurveyView";
 import { ReviewView } from "./ReviewView";
 import { BatchProgressView } from "./BatchProgressView";
 import { SummaryView } from "./SummaryView";
+import { TokenUsageBadge } from "./TokenUsageBadge";
 
 const POLL_INTERVAL_MS = 1000;
 
@@ -315,6 +316,7 @@ export function PlanShell({
                 ? "Surveying codebase…"
                 : "Drafting page proposals…"
             }
+            usage={state.tokenUsage}
             onCancel={handleCancel}
           />
           <SurveyView state={state} />
@@ -481,21 +483,26 @@ function CoverageScopeBanner({
 
 function CancelStrip({
   label,
+  usage,
   onCancel,
 }: {
   label: string;
+  usage?: OutlineStateSnapshot["tokenUsage"];
   onCancel: () => Promise<void>;
 }) {
   return (
     <div className="flex items-center gap-3 border-b border-border bg-muted/20 px-6 py-2 text-xs">
       <Loader2 className="size-3.5 animate-spin text-indigo-600" />
       <span className="font-medium">{label}</span>
-      <button
-        onClick={() => onCancel()}
-        className="ml-auto rounded-md border border-border bg-background px-2.5 py-1 hover:bg-muted"
-      >
-        Cancel
-      </button>
+      <div className="ml-auto flex items-center gap-4">
+        <TokenUsageBadge usage={usage} />
+        <button
+          onClick={() => onCancel()}
+          className="rounded-md border border-border bg-background px-2.5 py-1 hover:bg-muted"
+        >
+          Cancel
+        </button>
+      </div>
     </div>
   );
 }

@@ -20,6 +20,7 @@ import type {
   BatchPageState,
   BatchPageStatus,
 } from "./types";
+import { TokenUsageBadge } from "./TokenUsageBadge";
 import type { Agent } from "../use-agents";
 
 const STATUS_LABEL: Record<BatchPageStatus, string> = {
@@ -118,7 +119,8 @@ export function BatchProgressView({
             </span>
           )}
         </div>
-        <div className="ml-auto flex shrink-0 items-center gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-4">
+          <TokenUsageBadge usage={state.tokenUsage} />
           {!isComplete ? (
             <button
               onClick={() => onCancel()}
