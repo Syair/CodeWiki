@@ -438,3 +438,25 @@ export async function ensurePageIds(wikiDir: string): Promise<StampedId[]> {
   }
   return stamped;
 }
+
+/**
+ * Migration (ADR-0032): stamp an explicit `role` on every page that lacks one,
+ * making the axis concrete on pre-role wikis. A legacy `overview` was always an
+ * Area root, so it is stamped `role: area`; every other type is left implicit
+ * (`content` is the inferred default, so it is never written). Idempotent — a
+ * page that already carries a role is untouched. Parenting Areas under Categories
+ * is a separate structural pass (the Category rollup), not done here — this only
+ * makes {@link roleOf}'s inference explicit so it survives further edits.
+ */
+export async function ensureRoles(wikiDir: string): Promise<{ slug: string; role: Role }[]> {
+  const stamped: { slug: string; role: Role }[] = [];
+  for (const doc of await loadPageDocs(wikiDir)) {
+    if (doc.data.role !== undefined) continue;
+    if (doc.data.type === "overview") {
+      doc.data.role = "area";
+      await atomicWrite(doc.path, joinPage(doc.data, doc.body));
+      stamped.push({ slug: doc.slug, role: "area" });
+    }
+  }
+  return stamped;
+}

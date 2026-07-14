@@ -7,6 +7,7 @@ import {
   buildRoutingMap,
   citingPages,
   ensurePageIds,
+  ensureRoles,
   writeRoutingMap,
   loadRoutingMap,
   referencePaths,
@@ -262,6 +263,23 @@ describe("ensurePageIds + writeRoutingMap (on disk)", () => {
 
     // Running again stamps nothing — ids are immutable.
     expect(await ensurePageIds(join(dir, WIKI_DIR))).toHaveLength(0);
+  });
+
+  it("stamps role:area on overviews only, idempotently (ADR-0032)", async () => {
+    await writeFile(
+      join(dir, ".codewiki", "core-area.mdx"),
+      page("Core", "overview", "references:\n  - kind: file\n    path: src/lib/wiki/read.ts\n"),
+    );
+    const stamped = await ensureRoles(join(dir, WIKI_DIR));
+    expect(stamped).toEqual([{ slug: "core-area", role: "area" }]);
+
+    const overview = splitPage(await readFile(join(dir, ".codewiki", "core-area.mdx"), "utf8"))!;
+    expect(overview.frontmatter.role).toBe("area");
+    // A module page (content) is left implicit — `content` is the inferred default.
+    const mod = splitPage(await readFile(join(dir, ".codewiki", "wiki-layer.mdx"), "utf8"))!;
+    expect(mod.frontmatter.role).toBeUndefined();
+
+    expect(await ensureRoles(join(dir, WIKI_DIR))).toHaveLength(0);
   });
 
   it("builds + loads a routing map keyed by the stamped ids", async () => {

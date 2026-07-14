@@ -46,7 +46,16 @@ export function roleOf(page: { type: PageType; role?: Role | null }): Role {
  * (ADR-0027 — the external agent wrote the page itself). Drives the "grown
  * by agents" catch-up band. Origin only: never rewritten on update.
  */
-export const PROVENANCE = ["outline", "selection", "agent-expand", "direct"] as const;
+export const PROVENANCE = [
+  "outline",
+  "selection",
+  "agent-expand",
+  "direct",
+  // `structural` = born from a Consolidation structural pass (ADR-0032), e.g. a
+  // Category grouping page. Gated at approval, so it never enters the Review
+  // queue (whose membership is selection | agent-expand | direct).
+  "structural",
+] as const;
 export type Provenance = (typeof PROVENANCE)[number];
 
 export const ReferenceSchema = z.discriminatedUnion("kind", [
