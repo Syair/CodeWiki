@@ -183,6 +183,16 @@ export type OutlineState = {
    */
   tokenUsage: TokenUsage;
 
+  /**
+   * The coding agent + model driving generation, recorded when the batch is
+   * approved (COD: model-status-badge). `model` is null when no `--model` was
+   * selected and the CLI runs its own default. Persisted server-side so the
+   * generation view can name the model beside the token estimate even after a
+   * reload — the client model picker resets, this does not. Absent until a
+   * batch has been approved.
+   */
+  runAgent?: { id: string; model: string | null };
+
   doneRedirectSlug?: string;
   errorMessage?: string;
 };
