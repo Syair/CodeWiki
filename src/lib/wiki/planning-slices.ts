@@ -26,6 +26,7 @@
 import type { CoverageGap, AreaCoverage } from "./coverage";
 import type { ImportEdge } from "./code-graph/imports";
 import type { RoutingMap } from "./routing-map";
+import { roleOf } from "./schema";
 
 export type PlanningSliceKind = "area" | "boundary";
 
@@ -76,7 +77,7 @@ function areaMembership(map: RoutingMap): {
   const areaByFile = new Map<string, string>();
   const titleById = new Map<string, string>();
   for (const entry of map.pages) {
-    if (entry.type !== "overview") continue;
+    if (roleOf(entry) !== "area") continue;
     titleById.set(entry.id, entry.title);
     for (const path of entry.references) {
       if (!areaByFile.has(path)) areaByFile.set(path, entry.id);

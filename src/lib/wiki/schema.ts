@@ -18,6 +18,28 @@ export const PAGE_TYPES = ["flow", "overview", "module", "glossary"] as const;
 export type PageType = (typeof PAGE_TYPES)[number];
 
 /**
+ * A page's **Role** — its structural job in the navigation forest (ADR-0032),
+ * orthogonal to its {@link PageType} (the reading lens). `category` = a
+ * reference-less grouping page, the bounded top tier; `area` = a Louvain-born
+ * subsystem root carrying a mechanically-stamped community set; `content` =
+ * every leaf page. Navigation and Coverage constraints key off role, never
+ * `type` — which keeps ADR-0013's "type does not drive navigation" intact.
+ */
+export const ROLES = ["category", "area", "content"] as const;
+export type Role = (typeof ROLES)[number];
+
+/**
+ * Resolve a page's {@link Role}, inferring from `type` when the field is absent
+ * (ADR-0032 migration window): a legacy `overview` page was always an Area root,
+ * so it infers `area`; everything else infers `content`. The single chokepoint
+ * every navigation/coverage site reads through, so an unstamped page behaves
+ * exactly as it did before roles existed until the migration stamps it.
+ */
+export function roleOf(page: { type: PageType; role?: Role | null }): Role {
+  return page.role ?? (page.type === "overview" ? "area" : "content");
+}
+
+/**
  * Where a page came from (ADR-0014). `outline` = the top-down outline pass;
  * `selection` = Feature 1's in-reader expand; `agent-expand` = Feature 2's
  * expand endpoint; `direct` = Direct authoring via the live endpoint
@@ -101,6 +123,12 @@ export const FrontmatterSchema = z.object({
   id: z.string().min(1).optional(),
   title: z.string().min(1),
   type: z.enum(PAGE_TYPES),
+  /**
+   * Structural role in the navigation forest (ADR-0032). Optional so pre-role
+   * pages validate; {@link roleOf} infers it (`overview` ⇒ `area`) until the
+   * migration stamps it. Stamped in code at write time, never model-authored.
+   */
+  role: z.enum(ROLES).optional(),
   /** Forest parent's page id (ADR-0013). Absent ⇒ this page is a root. */
   parent: z.string().min(1).optional(),
   /** How this page was created (ADR-0014). Defaults to `outline` when absent. */

@@ -23,6 +23,7 @@ import { join } from "node:path";
 import type { Agent, ResolveAgentResult } from "@/lib/agents";
 import { readPage } from "@/lib/wiki/read";
 import { splitPage } from "@/lib/drift/frontmatter";
+import { roleOf } from "@/lib/wiki/schema";
 import {
   areaFilesFromReferences,
   proposeAreaDetail,
@@ -97,7 +98,7 @@ export async function deepenArea(
   if (!raw) return { status: "not-found" };
   const page = splitPage(raw.source);
   if (!page) return { status: "unparseable" };
-  if (page.frontmatter.type !== "overview") return { status: "not-overview" };
+  if (roleOf(page.frontmatter) !== "area") return { status: "not-overview" };
 
   // A Coverage-scoped plan (COD-71/COD-94) supplies the exact non-Documented
   // target set; the legacy whole-Area deepen recovers every claimed file from the

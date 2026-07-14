@@ -311,6 +311,19 @@ describe("stampIdentity", () => {
   it("returns source untouched when frontmatter can't be parsed", () => {
     expect(stampIdentity("no frontmatter", { id: "ID_X" })).toBe("no frontmatter");
   });
+
+  it("stamps a category/area role, and clears the key for content or null (ADR-0032)", () => {
+    const cat = stampIdentity(base, { id: "ID_X", role: "category" });
+    expect(splitPage(cat)!.frontmatter.role).toBe("category");
+    // `content` is the inferred default, so it is never written to disk.
+    const back = stampIdentity(cat, { id: "ID_X", role: "content" });
+    expect(splitPage(back)!.frontmatter.role).toBeUndefined();
+    const cleared = stampIdentity(
+      stampIdentity(base, { id: "ID_X", role: "area" }),
+      { id: "ID_X", role: null },
+    );
+    expect(splitPage(cleared)!.frontmatter.role).toBeUndefined();
+  });
 });
 
 describe("slimRoutingMap", () => {

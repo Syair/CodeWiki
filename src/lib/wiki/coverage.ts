@@ -31,6 +31,7 @@ import { listTrackedFiles } from "@/lib/wiki/code-graph/build";
 import { buildImportEdges, type ImportEdge } from "@/lib/wiki/code-graph/imports";
 import { rankLoadBearing } from "@/lib/wiki/code-graph/god-nodes";
 import { loadOrBuildRoutingMap, type RoutingMap } from "@/lib/wiki/routing-map";
+import { roleOf } from "@/lib/wiki/schema";
 import type { WikiTarget } from "@/lib/wiki/target";
 
 export type CoverageTier = "unmapped" | "mapped" | "documented";
@@ -120,7 +121,7 @@ export function computeCoverage(input: {
   const overviews: { page: CoveragePageStub; files: string[] }[] = [];
 
   for (const entry of map.pages) {
-    if (entry.type === "overview") {
+    if (roleOf(entry) === "area") {
       const claimed: string[] = [];
       for (const path of entry.references) {
         if (!inUniverse.has(path)) continue;
