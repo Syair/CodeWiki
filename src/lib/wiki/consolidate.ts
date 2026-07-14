@@ -169,13 +169,13 @@ export function proposeConsolidation(
   }
 
   // --- re-parent candidates ----------------------------------------------
-  const reparents: ReparentCandidate[] = [];
   const orphans = withRefs.filter(
     (r) =>
       r.entry.parent === null &&
       r.entry.type !== "overview" &&
       !consumed.has(r.entry.id),
   );
+  const candidates: ReparentCandidate[] = [];
   for (const orphan of orphans) {
     let best: { id: string; score: number } | null = null;
     for (const other of withRefs) {
@@ -184,7 +184,7 @@ export function proposeConsolidation(
       if (score > (best?.score ?? 0)) best = { id: other.entry.id, score };
     }
     if (best && best.score >= suggestThreshold) {
-      reparents.push({
+      candidates.push({
         page: orphan.entry.id,
         newParent: best.id,
         score: best.score,
@@ -194,7 +194,34 @@ export function proposeConsolidation(
   }
   // Rank strongest-first so the review list reads top-down; id break keeps it
   // deterministic across rebuilds.
-  reparents.sort((a, b) => b.score - a.score || a.page.localeCompare(b.page));
+  candidates.sort((a, b) => b.score - a.score || a.page.localeCompare(b.page));
+
+  // Emit only cycle-free re-parents. An orphan is a root, but it may already
+  // own a subtree, and its best subset-match can be one of its own descendants
+  // — or two orphans can each match the other. Applied sequentially, the second
+  // such edge trips applyReparent's cycle guard and surfaces as a failed op. We
+  // pre-empt that here: accept edges strongest-first, skipping any that would
+  // close a cycle against the accumulated graph (existing parents + edges
+  // already accepted). Mirrors applyReparent's guard, so an approved re-parent
+  // never hits it. A dropped orphan simply stays a root and may be re-proposed
+  // next round once the forest has settled.
+  const parentOf = new Map<string, string | null>(map.pages.map((p) => [p.id, p.parent]));
+  const wouldCycle = (page: string, newParent: string): boolean => {
+    let cur: string | null = newParent;
+    const seen = new Set<string>();
+    while (cur && !seen.has(cur)) {
+      if (cur === page) return true;
+      seen.add(cur);
+      cur = parentOf.get(cur) ?? null;
+    }
+    return false;
+  };
+  const reparents: ReparentCandidate[] = [];
+  for (const c of candidates) {
+    if (c.page === c.newParent || wouldCycle(c.page, c.newParent)) continue;
+    parentOf.set(c.page, c.newParent);
+    reparents.push(c);
+  }
 
   return { merges, reparents };
 }
