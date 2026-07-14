@@ -24,7 +24,8 @@ import {
   transitionPhase,
   type BatchPageState,
 } from "@/lib/wiki/outline-state";
-import type { Agent } from "@/lib/agents";
+import { meteredAgent, type Agent } from "@/lib/agents";
+import { recordCall } from "@/lib/wiki/token-usage";
 
 export const BATCH_CONCURRENCY = 3;
 
@@ -149,10 +150,17 @@ export type StartBatchOptions = {
 export async function runBatch(
   opts: StartBatchOptions,
 ): Promise<void> {
-  const { projectPath, agent, cwd, wikiDir, generate = generatePage } = opts;
+  const { projectPath, agent: baseAgent, cwd, wikiDir, generate = generatePage } = opts;
   const controller = getAbortController(projectPath);
   if (!controller) throw new Error("No abort controller for batch run");
   const signal = controller.signal;
+
+  // Meter every per-page agent call into the run's *generation* bucket. Wrapping
+  // here covers all pages the pump launches — each `runOnePage` gets the metered
+  // agent. Estimated from prompt + output text (see `token-usage.ts`).
+  const agent = meteredAgent(baseAgent, (call) =>
+    recordCall(getState(projectPath).tokenUsage.generation, call),
+  );
 
   const state = getState(projectPath);
   const queue = state.batch.filter((p) => p.status === "queued").map((p) => p.id);

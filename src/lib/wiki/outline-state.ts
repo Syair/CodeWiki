@@ -14,6 +14,7 @@ import type { PageSummary } from "./read";
 import type { ProposedPage, CandidateReference } from "./outline-schema";
 import type { PageType } from "./schema";
 import { canTransition, type OutlinePhase } from "./outline-phase";
+import { emptyUsage, type TokenUsage } from "./token-usage";
 
 export type { OutlinePhase };
 
@@ -174,6 +175,14 @@ export type OutlineState = {
    */
   planBatchInfo?: PlanBatchInfo;
 
+  /**
+   * Estimated token spend for this run, split into the planning session
+   * (survey / outline / scouts / merge) and the generation session (per-page
+   * batch). Estimated from prompt + response text — the CLI is driven as plain
+   * text with no real `usage` object (see `token-usage.ts`). Reset with the run.
+   */
+  tokenUsage: TokenUsage;
+
   doneRedirectSlug?: string;
   errorMessage?: string;
 };
@@ -230,6 +239,7 @@ function freshState(projectPath: string): OutlineState {
     existingPages: [],
     draftPages: [],
     batch: [],
+    tokenUsage: emptyUsage(),
   };
 }
 

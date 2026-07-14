@@ -42,6 +42,7 @@ export {
   createFakeAgent,
 } from "./agent";
 export { type AgentStatus };
+export { meteredAgent, type AgentCall } from "./metered";
 
 let cache: AgentStatus[] | null = null;
 
