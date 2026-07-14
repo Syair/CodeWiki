@@ -76,6 +76,32 @@ describe("proposeConsolidation", () => {
     expect(proposeConsolidation(m).reparents).toHaveLength(0);
   });
 
+  it("never re-parents an orphan under its own descendant (single-op cycle)", () => {
+    // Root P owns child D. D's refs are a superset of P's, so P's best subset-
+    // match is D — but D sits below P, so P→D would close a cycle. The edge
+    // must be dropped, not proposed (else applyReparent's guard fails the op).
+    const m = buildRoutingMap([
+      page("ID_P", "p", "P", "module", ["p/a.ts"]),
+      { ...page("ID_D", "d", "D", "flow", ["p/a.ts", "p/b.ts"]), parent: "ID_P" },
+    ]);
+    expect(proposeConsolidation(m).reparents).toHaveLength(0);
+  });
+
+  it("breaks a mutual re-parent between two orphans (keeps the stronger edge)", () => {
+    // Two roots that each best-match the other would yield P1→P2 and P2→P1 —
+    // a cycle when applied in sequence. Only the first (by rank) survives.
+    const m = buildRoutingMap([
+      page("ID_P1", "p1", "P1", "flow", ["a.ts", "b.ts"]),
+      page("ID_P2", "p2", "P2", "flow", ["a.ts", "c.ts"]),
+    ]);
+    const { reparents } = proposeConsolidation(m, {
+      mergeThreshold: 1.1, // disable merges so the mutual subset stays a re-parent
+      suggestThreshold: 0.5,
+    });
+    expect(reparents).toHaveLength(1);
+    expect(reparents[0]).toMatchObject({ page: "ID_P1", newParent: "ID_P2" });
+  });
+
   it("does not put a merged page into a re-parent (op sets never conflict)", () => {
     const { merges, reparents } = proposeConsolidation(map);
     const consumed = new Set(merges.flatMap((m) => [m.keep, m.dissolve]));
