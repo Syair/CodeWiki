@@ -8,7 +8,7 @@ import { WIKI_DIR } from "./read";
 import { writePage } from "./write";
 import { loadPageDocs } from "./wiki-pages";
 import { roleOf } from "./schema";
-import { categorizeAreas } from "./category-service";
+import { categorizeAreas, rebalanceCategories } from "./category-service";
 
 const fence = (json: string) => "```json\n" + json + "\n```";
 
@@ -75,6 +75,75 @@ describe("categorizeAreas (orchestration seam, ADR-0032)", () => {
       // Every seeded Area is now filed under some category.
       const areas = docs.filter((d) => d.id?.startsWith("ID_"));
       expect(areas.every((a) => typeof a.data.parent === "string")).toBe(true);
+    }
+  });
+});
+
+const catPage = (id: string, title: string) =>
+  joinPage(
+    { id, title, type: "overview", role: "category", provenance: "structural", generated_at_sha: "abc1234", references: [] },
+    `${title} shelf.\n`,
+  );
+
+const filedAreaPage = (id: string, title: string, path: string, parent: string | null) =>
+  joinPage(
+    {
+      id,
+      title,
+      type: "overview",
+      role: "area",
+      ...(parent ? { parent } : {}),
+      generated_at_sha: "abc1234",
+      references: [{ kind: "file", path }],
+    },
+    `${title} area.\n`,
+  );
+
+describe("rebalanceCategories (2c — id-preserving maintenance)", () => {
+  let root: string;
+  let wikiDir: string;
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), "codewiki-rebal-"));
+    wikiDir = join(root, WIKI_DIR);
+    await mkdir(wikiDir, { recursive: true });
+    // Existing tier: CAT_COV{area-0,area-1}, CAT_OLD{area-2}; a new unfiled area-3.
+    await writePage("coverage", catPage("CAT_COV", "Coverage"), { wikiDir });
+    await writePage("old-cat", catPage("CAT_OLD", "Old shelf"), { wikiDir });
+    await writePage("area-0", filedAreaPage("ID_0", "Cov dashboard", "src/a0.ts", "CAT_COV"), { wikiDir });
+    await writePage("area-1", filedAreaPage("ID_1", "Live coverage", "src/a1.ts", "CAT_COV"), { wikiDir });
+    await writePage("area-2", filedAreaPage("ID_2", "Planning", "src/a2.ts", "CAT_OLD"), { wikiDir });
+    await writePage("area-3", filedAreaPage("ID_3", "Fresh subsystem", "src/a3.ts", null), { wikiDir });
+  });
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it("preserves a matched Category id, creates the new one, dissolves the orphan", async () => {
+    // A0,A1,A2 → the (persisting) coverage shelf; A3 → a brand-new shelf.
+    const plan = {
+      categories: [
+        { title: "Coverage & planning", purpose: "Coverage + planning.", areas: ["A0", "A1", "A2"] },
+        { title: "Fresh systems", purpose: "New area.", areas: ["A3"] },
+      ],
+    };
+    const agent = createFakeAgent({ respond: fence(JSON.stringify(plan)) });
+    const r = await rebalanceCategories({ wikiDir, agent, sha: "deadbee", targetRootCount: 3 });
+
+    expect(r.ok).toBe(true);
+    if (r.ok && r.status === "applied") {
+      expect(r.reused).toEqual(["CAT_COV"]);
+      expect(r.dissolved).toEqual(["CAT_OLD"]);
+      expect(r.created).toHaveLength(1);
+
+      const docs = await loadPageDocs(wikiDir);
+      const byId = new Map(docs.map((d) => [d.id, d]));
+      // CAT_COV kept its id, refreshed its title.
+      expect(byId.get("CAT_COV")!.data.title).toBe("Coverage & planning");
+      // CAT_OLD was deleted.
+      expect(byId.has("CAT_OLD")).toBe(false);
+      // The moved and the new areas are filed correctly.
+      expect(byId.get("ID_2")!.data.parent).toBe("CAT_COV");
+      expect(byId.get("ID_3")!.data.parent).toBe(r.created[0].id);
     }
   });
 });

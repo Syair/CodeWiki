@@ -11,6 +11,7 @@
  * time — never authored here, so it cannot rot (ADR-0032).
  */
 
+import { unlink } from "node:fs/promises";
 import { joinPage } from "@/lib/drift/frontmatter";
 import { loadPageDocs } from "@/lib/wiki/wiki-pages";
 import { newPageId } from "@/lib/wiki/id";
@@ -91,4 +92,93 @@ export async function applyCategoryPlan(input: {
     }
   }
   return { created };
+}
+
+export type RebalanceOutcome = {
+  created: CreatedCategory[];
+  /** Ids of existing Category pages whose title/intro/membership was refreshed in place. */
+  reused: string[];
+  /** Ids of existing Category pages deleted (nothing in the new plan claimed them). */
+  dissolved: string[];
+};
+
+/**
+ * Apply a rebalanced plan (ADR-0032, slice 2c): unlike {@link applyCategoryPlan}
+ * (create-only, for the fresh seed) this reconciles against an *existing* tier —
+ * a matched Category keeps its id and slug (title + intro refreshed in place), an
+ * unmatched proposal is created, and an existing Category nothing claimed is
+ * dissolved. Every Area is re-parented under its Category. `matches[i]` is the
+ * existing Category id proposal `i` reuses (or null ⇒ new), from `matchCategories`.
+ */
+export async function applyRebalance(input: {
+  wikiDir: string;
+  plan: CategoryPlan;
+  matches: (string | null)[];
+  dissolved: string[];
+  sha: string;
+  now?: Date;
+}): Promise<RebalanceOutcome> {
+  const { wikiDir, plan, matches, dissolved, sha } = input;
+  const now = input.now ?? new Date();
+  const docs = await loadPageDocs(wikiDir);
+  const docById = new Map(docs.map((d) => [d.id, d] as const));
+  const taken = new Set(docs.map((d) => d.slug));
+
+  const created: CreatedCategory[] = [];
+  const reused: string[] = [];
+
+  for (let i = 0; i < plan.categories.length; i++) {
+    const cat = plan.categories[i];
+    const existingId = matches[i];
+    const existingDoc = existingId ? docById.get(existingId) : undefined;
+
+    let categoryId: string;
+    if (existingDoc) {
+      // Reuse in place: same id + slug, refreshed title + membership-driven intro.
+      categoryId = existingDoc.id as string;
+      existingDoc.data.title = cat.title;
+      existingDoc.data.role = "category";
+      existingDoc.data.generated_at_sha = sha;
+      existingDoc.data.references = [];
+      await writePage(existingDoc.slug, joinPage(existingDoc.data, categoryBody(cat.purpose)), {
+        wikiDir,
+        overwrite: true,
+      });
+      reused.push(categoryId);
+    } else {
+      categoryId = newPageId(now.getTime());
+      const slug = uniqueSlug(cat.title, taken);
+      const data: Record<string, unknown> = {
+        id: categoryId,
+        title: cat.title,
+        type: "overview",
+        role: "category",
+        provenance: "structural",
+        generated_at_sha: sha,
+        generated_at: now.toISOString(),
+        references: [],
+      };
+      await writePage(slug, joinPage(data, categoryBody(cat.purpose)), { wikiDir });
+      created.push({ id: categoryId, slug, title: cat.title });
+    }
+
+    for (const areaId of cat.areaIds) {
+      const doc = docById.get(areaId);
+      if (!doc) continue;
+      doc.data.parent = categoryId;
+      doc.data.role = "area";
+      await writePage(doc.slug, joinPage(doc.data, doc.body), { wikiDir, overwrite: true });
+    }
+  }
+
+  // Dissolve Categories no proposal claimed. Their Areas were re-parented above.
+  const removed: string[] = [];
+  for (const id of dissolved) {
+    const doc = docById.get(id);
+    if (!doc) continue;
+    await unlink(doc.path);
+    removed.push(id);
+  }
+
+  return { created, reused, dissolved: removed };
 }
