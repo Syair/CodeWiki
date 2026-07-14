@@ -47,11 +47,19 @@ A Page whose **Parent** is another Page; a full Page in every other respect (own
 _Avoid_: Section, child doc, nested note
 
 **Root**:
-A Page with no **Parent**. The Overview is one Root among several, not a single mandatory top.
+A Page with no **Parent**. Once a wiki is large enough to warrant grouping, its roots are its **Category** pages plus the single whole-codebase **Overview**; a small wiki (few **Area**s) leaves Areas as roots. Not a single mandatory top.
 _Avoid_: Home, index
 
-**Area**:
-A forest **Root** born from the bootstrap partition: one Louvain community of the code-graph, which the chosen **Agent** names and overviews but does not draw the boundaries of (ADR-0022). Its overview page carries mechanically-stamped references to the community's whole file set — the record from which Round-2 scoping and **Coverage**'s per-Area rollups both recover `area → files`.
+**Role** (structural axis):
+A page's *job* in the **Navigation forest** — `category`, `area`, or `content` (the default) — orthogonal to its **Type** (the reading lens). Navigation and **Coverage** constraints key off role; **Type** drives nothing structural (ADR-0013 addendum, ADR-0032). Retires the old overload where an `overview` **Type** secretly also meant "**Area** root." Stamped in code at write time, never chosen by the **Agent** — like **Parent**.
+_Avoid_: Tier, level, depth (role is a job, not a position — the forest already carries depth via **Parent**)
+
+**Category** (a **Role**):
+The bounded top tier of the **Navigation forest**: a **reference-less grouping Page** that groups **Area**s by meaning. A full Page in every structural respect (own **Page id**, visitable, cross-linkable) but carrying *no* **Reference**s, so **Coverage** — which joins on `references:` — never sees it and it can never claim to cover code. The one structural boundary that is *not* mechanical: it is **Agent**-drawn for reader legibility, licensed because it makes no coverage claim ("mechanical where it accounts, semantic where it only navigates", ADR-0032) — grouped by meaning, not by import topology. Owned by **Consolidation**: seeded at bootstrap, rebalanced on **Refresh Areas**, kept to a small band by gated split/merge, with its **Page id** preserved across re-clustering by Area-membership overlap. Its body is a mechanical child-Area index plus a short authored intro that Consolidation regenerates when membership changes — a category's freshness is *membership* drift, since reference-based **Drift** never fires on a page with no References. Categories do not nest (single tier).
+_Avoid_: Section, folder, super-Area, hub (a hub is an existing page an orphan re-parents under, not a grouping tier)
+
+**Area** (a **Role**):
+A page with `role: area` born from the bootstrap partition: one Louvain community of the code-graph, which the chosen **Agent** names and overviews but does not draw the boundaries of (ADR-0022). A **Root** until **Consolidation** files it under a **Category** (and a freshly-born Area sits at root until the next categorization pass). Its overview page carries mechanically-stamped references to the community's whole file set — the record from which Round-2 scoping and **Coverage**'s per-Area rollups both recover `area → files`.
 _Avoid_: Cluster, community (those name the partition input, not the page), section
 
 **Navigation forest**:
@@ -141,7 +149,7 @@ A range of text a reader highlights in a rendered page, the anchor for the two F
 _Avoid_: Highlight, span
 
 **Consolidation**:
-The gated reorganization that counters **Expansion** sprawl: it merges duplicate pages, re-parents orphans, and forms new grouping pages. The *only* flow in which AI proposes structural change (merge / move / new hub / **Refresh Areas**) — the user approves before anything is written, and a merge rewrites inbound id-links before deleting the dissolved page. Triggered by accumulation, or by Coverage partition drift (the Refresh Areas trigger, ADR-0030).
+The gated reorganization that counters **Expansion** sprawl: it merges duplicate pages, re-parents orphans, and forms and rebalances the **Category** tier (the "grouping pages" this vocabulary long reserved). The *only* flow in which AI proposes structural change (merge / move / **Category** seed-split-merge / **Refresh Areas**) — the user approves before anything is written, and a merge rewrites inbound id-links before deleting the dissolved page. Triggered by accumulation, or by Coverage partition drift (the Refresh Areas trigger, ADR-0030), which also refiles new **Area**s into Categories.
 _Avoid_: Cleanup, refactor, regroup (as the canonical noun)
 
 **Refresh Areas**:
