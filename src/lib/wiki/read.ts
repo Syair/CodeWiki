@@ -1,6 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join, extname, basename } from "node:path";
-import type { PageType } from "./schema";
+import type { PageType, Role } from "./schema";
 
 // Re-exported for the many existing importers; `layout.ts` owns the constant.
 export { WIKI_DIR } from "./layout";
@@ -17,6 +17,8 @@ export type PageSummary = {
   slug: string;
   title: string;
   type: PageType;
+  /** Structural role (ADR-0032); null ⇒ inferred by `roleOf`. */
+  role?: Role | null;
   /** ISO timestamp from frontmatter `generated_at`, when present. */
   generatedAt: string | null;
   /** Immutable page id (ADR-0013); null on pre-migration pages. */

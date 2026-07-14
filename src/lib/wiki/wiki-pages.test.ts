@@ -162,6 +162,7 @@ describe("listPagesWithFrontmatter", () => {
         slug: "login",
         title: "Login",
         type: "flow",
+        role: null,
         generatedAt: null,
         id: "P1",
         parent: null,
