@@ -1,0 +1,177 @@
+---
+title: Coverage-driven planning batch
+type: flow
+generated_at_sha: c15bb04
+generated_at: 2026-07-15T02:24:13.002Z
+generated_by:
+  agent_id: direct
+  version: null
+references:
+  - kind: symbol
+    path: src/components/wiki/coverage-dashboard.tsx
+    symbol: CoverageDashboard
+    body_hash: 0c97d7621d258211
+    signature_hash: 557a4ee500ca7c43
+  - kind: symbol
+    path: src/app/api/outline/start-coverage/route.ts
+    symbol: POST
+    body_hash: aac1aea29f77e50e
+    signature_hash: 33b4e7726a580bb2
+  - kind: symbol
+    path: src/lib/wiki/outline-ops.ts
+    symbol: startCoveragePlan
+    body_hash: 93420074fd1dc6ba
+    signature_hash: a6f6522c713548c0
+  - kind: symbol
+    path: src/lib/wiki/outline-run.ts
+    symbol: runOutlinePipeline
+    body_hash: d46a49ab413a80e0
+    signature_hash: 0e7d801cea84bdb4
+  - kind: symbol
+    path: src/lib/wiki/outline-phase.ts
+    symbol: ALLOWED
+    body_hash: ef54db94f5a1d378
+    signature_hash: db9dd01548a5d885
+capabilities:
+  - path: src/lib/wiki/outline-ops.ts
+    symbol: startCoveragePlan
+    purpose: kick off a coverage planning batch — build and select Planning slices from live Coverage, then drive scouts and merge into the outline review gate
+    status: exported
+    body_hash: 93420074fd1dc6ba
+    signature_hash: a6f6522c713548c0
+  - path: src/lib/wiki/planning-slices.ts
+    symbol: buildPlanningSlices
+    purpose: enumerate deterministic candidate planning slices from the live Gap list, import edges, and routing map
+    status: exported
+    body_hash: ad373ec6d375273c
+    signature_hash: f961abd1f5b1bc90
+  - path: src/lib/wiki/planning-slices.ts
+    symbol: selectPlanningSlices
+    purpose: bound a candidate slice list to a scout-call budget with an Area-diversity floor plus greedy novelty-penalized fill
+    status: exported
+    body_hash: 14e8d032b23fa830
+    signature_hash: 67a78bbf000f78da
+  - path: src/lib/wiki/scout-run.ts
+    symbol: runScouts
+    purpose: run a set of Planning slices through the scout agent with bounded concurrency, recording per-slice success or failure
+    status: exported
+    body_hash: 71a29fa782a4fb71
+    signature_hash: 105899356327398f
+  - path: src/lib/wiki/merge-run.ts
+    symbol: mergeScoutProposals
+    purpose: synthesize all scouts' page candidates into one deduplicated, budget-capped proposed-page set for review
+    status: exported
+    body_hash: 770ed288a0f228b3
+    signature_hash: 28ab0fe3fe6fcc84
+id: 01KXGRDZGE2831C4M2ZA7GYSK4
+provenance: outline
+---
+
+This page traces the whole **coverage planning batch** end to end: a reader clicking **Plan next coverage batch** on the `/wiki/coverage` view, through deterministic slice selection, bounded-parallel scouting, merge synthesis, and back into the outline pipeline's existing phase machine — one batch, from click to reviewable proposals (COD-94, ADR-0031).
+
+<Note type="info">
+The pieces this page stitches together each have their own dedicated page: <CrossLink id="01KXG5JWPMK74B78PK47CX4SM2" page="Live coverage computation" /> (the Gap list this batch reads), <CrossLink id="01KXG5JKRW07X1AD5FY6YJV961" page="Planning slices selection algorithm" /> (slice build and select), <CrossLink id="01KXG5R54GK7BJ4Y9A0HR9BBQ4" page="Scout run over planning slices" /> (the bounded-parallel scout wave), and <CrossLink id="01KXG5R54GK7BJ4Y9A0HR9BBQ4" page="Merge synthesis" /> (dedup and budget cap). This page is the map of how those pieces connect and land in the existing state machine — read them for the mechanics inside each step.
+</Note>
+
+## Sequence
+
+<Mermaid chart={`sequenceDiagram
+  participant User as Reader
+  participant Dash as CoverageDashboard
+  participant API as POST /api/outline/start-coverage
+  participant Ops as startCoveragePlan
+  participant Cov as buildCoverageGraph
+  participant Build as buildPlanningSlices
+  participant Sel as selectPlanningSlices
+  participant Run as runOutlinePipeline
+  participant Scout as runScouts (scouts x<=3)
+  participant Merge as mergeScoutProposals
+  participant State as outline-state
+
+  User->>Dash: click "Plan next coverage batch"
+  Dash->>API: navigate to /wiki/plan?scope=coverage
+  API->>Ops: startCoveragePlan(agentId, budgets)
+  Ops->>State: transitionPhase(idle -> surveying)
+  Ops->>Cov: buildCoverageGraph(cwd, wikiDir)
+  Cov-->>Ops: report (gaps, areas), edges, map
+  Ops->>Build: buildPlanningSlices(gaps, edges, areas, map)
+  Build-->>Ops: candidate PlanningSlice[]
+  Ops->>Sel: selectPlanningSlices(candidates, scoutBudget)
+  Sel-->>Ops: selected PlanningSlice[]
+  Ops->>State: patchState(coverageScope, planBatchInfo)
+  Ops->>Run: runPipeline({ planningBatch: { slices, pageBudget } })
+  Run->>State: transitionPhase(surveying -> outlining)
+  Run->>Scout: runScouts(selected slices)
+  Scout-->>Run: { results, failures }
+  Run->>Merge: mergeScoutProposals(results, pageBudget)
+  Merge-->>Run: deduped, capped ProposedPage[]
+  Run->>State: draftPages = merged; transitionPhase(outlining -> review)
+  State-->>User: review screen shows proposals`} />
+
+## From the click to a running batch
+
+<StepList>
+<Step number={1} title="The reader clicks Plan next coverage batch">
+On `/wiki/coverage`, <Citation path="src/components/wiki/coverage-dashboard.tsx" symbol="CoverageDashboard" /> renders the live Gap list and, whenever `gaps.length > 0`, a **Plan next coverage batch** link pointing at `/wiki/plan?scope=coverage`. The action's whole premise is that it considers the *entire* Gap list rather than a manually scoped subset — the plan screen posts straight to the coverage-batch endpoint with no file selection step.
+</Step>
+<Step number={2} title="The server starts the batch">
+`/wiki/plan` posts to <Citation path="src/app/api/outline/start-coverage/route.ts" symbol="POST" />, which resolves the agent and forwards optional `scoutBudget`/`pageBudget` overrides into <Citation path="src/lib/wiki/outline-ops.ts" symbol="startCoveragePlan" />. Budgets default to `DEFAULT_SCOUT_BUDGET` (8 slices) and `DEFAULT_PAGE_BUDGET` (8 pages, clamped to the 6-10 review-size range merge enforces) and are clamped server-side — the client never asserts which files or tiers to target.
+</Step>
+<Step number={3} title="Live Coverage is recomputed, not read from a cache">
+`startCoveragePlan` calls `buildCoverageGraph`, the same core traced in <CrossLink id="01KXG5JWPMK74B78PK47CX4SM2" page="Live coverage computation" />, to get a fresh `CoverageReport` (gaps, per-Area rollups) plus the import edges and routing map the slice builder needs. If there are no gaps, the batch fails fast with a 400 rather than stranding the UI mid-run.
+</Step>
+</StepList>
+
+## Gap list to Planning slices
+
+The freshly computed Gap list, import edges, Areas, and routing map feed straight into `buildPlanningSlices`, then `selectPlanningSlices`, both pure and Agent-free (see <CrossLink id="01KXG5JKRW07X1AD5FY6YJV961" page="Planning slices selection algorithm" /> for the full mechanics). In short:
+
+- `buildPlanningSlices` enumerates every candidate slice: one **Area slice** per gap-bearing Area, **Unmapped-community** slices for orphan gap clusters, and mechanical **Boundary slices** for cross-Area import edges that touch a gap.
+- `selectPlanningSlices` bounds that candidate set to `scoutBudget` calls, seating a hard per-Area floor first (ordered by `progressByArea` ascending — never-touched Areas first) and filling any remaining budget by greedy marginal gain with a Jaccard-novelty penalty.
+
+`startCoveragePlan` then derives `coverageScope.targetFiles` as the distinct seed-gap set across the *selected* slices — the exact scope COD-73's actual-closure measurement reads later — and records `planBatchInfo` (slices analyzed, Areas analyzed, gaps considered) for the eventual review summary.
+
+## Scouting and merge
+
+`runOutlinePipeline` (<Citation path="src/lib/wiki/outline-run.ts" symbol="runOutlinePipeline" />) sees a non-empty `planningBatch` on its options and takes a dedicated branch: it skips the survey pass entirely (the target set is already explicit), seeds one `queued` `ScoutState` per selected slice, and calls `runScouts` — bounded to at most three concurrent Area/Boundary scout agents, each turning one slice into page candidates plus opportunistic Handoffs. Full detail on that wave, its cache, and the scout/merge contract lives in <CrossLink id="01KXG5R54GK7BJ4Y9A0HR9BBQ4" page="Scout run over planning slices" /> and <CrossLink id="01KXG5R54GK7BJ4Y9A0HR9BBQ4" page="Merge synthesis" />.
+
+Once every scout settles, the successful results (failures are dropped — they were already surfaced live via each slice's `status`) go to a single `mergeScoutProposals` call, which dedups candidates across scouts, joins matching Handoffs into cross-Area Flow proposals, and caps the output to the batch's `pageBudget` — 6 to 10 proposals by default, so the reviewer never faces a raw dump of every scout's candidates.
+
+<Note type="tip" title="Two independent budgets">
+`scoutBudget` (how many slices get scouted — breadth) and `pageBudget` (how many proposals survive merge — review size) are deliberately separate knobs. A wide scout wave can still converge on a tight, reviewable proposal set.
+</Note>
+
+## Landing in the unchanged state machine
+
+This is the deliberate design point: the batch introduces **no new phase**. <Citation path="src/lib/wiki/outline-phase.ts" symbol="ALLOWED" /> is untouched — `idle -> surveying -> outlining -> review -> batching -> summary` stays exactly what COD-11's outline pipeline already had. A coverage batch is distinguished from a flat outline run purely by *data*: the presence of `planningBatch` (and its `scouts: ScoutState[]` sub-state) on the pipeline's options, the same trick already used to distinguish Area-scoped and coverage-target runs.
+
+Concretely, `runOutlinePipeline` transitions `surveying -> outlining` as usual, runs the scout wave and merge pass entirely inside the `outlining` phase (scouting is informational progress, not a phase of its own — see the note below), then calls `transitionPhase(projectPath, "review")` with `draftPages` set from the merged proposals. From there, review, approve-subset, `batching`, and `summary` are exactly the machinery every other outline run already uses — cancellation, retry, estimated impact, and the live actual-Coverage delta all apply unmodified.
+
+<Note type="info" title="Scouting never transitions the phase on its own">
+Filling in `scouts[]` (queued/running/done/failed per slice) is purely informational for the UI's batch progress list. The phase stays `outlining` for the entire scout wave and the merge pass that follows it — only a successful merge advances to `review`.
+</Note>
+
+## Why this supersedes the old flat/Area outline passes for ongoing maintenance
+
+Before ADR-0031, coverage-driven planning took the first ~40 Gap-list rows (degree-ranked) and handed that flat path list to one planning Agent — the same generic outline prompt used everywhere else. That worked as a worklist but was the wrong planning unit for ongoing maintenance: high-degree utility files crowded out low-degree boundary files, a Flow spanning UI to route to service to persistence was invisible because the prompt carried paths and degree but no edges or cross-Area handoffs, and an Area-scoped plan could silently diverge from what it actually measured (the plan snapshotted one file set while the prompt re-derived a different one).
+
+The Planning-slice pipeline fixes the *unit*, not just the size: a slice already carries seed gaps, one-hop context, the edges among them, the Areas crossed, and nearby existing pages — everything a scout needs to propose a coherent page instead of guessing from a bare path list. `coverageScope.targetFiles` is now derived from the exact slices selected, so measurement and prompt scope can no longer diverge. For a repository under continuous maintenance — where the interesting gaps are increasingly cross-cutting Flows rather than single untouched files — this coherence is the difference between a batch that reads as noise and one that closes real documentation gaps.
+
+<CrossLink id="01KWBCJY7Q9FNVKXNCRTCA900X" page="Round-2 area deepening" /> and the flat outline pass both remain in the codebase for their own scoped entry points (single-Area deepening, non-coverage-triggered outline runs); it is specifically the *coverage-driven* worklist that this pipeline replaces.
+
+## No persisted rotation cursor — an ADR-0029 corollary
+
+A natural instinct when the scout budget is smaller than the gap-bearing Area count is to persist a cursor — "Areas scouted as of commit X" — so the next batch rotates onto whichever Areas were skipped. This pipeline deliberately has none.
+
+Rotation instead falls out of `selectPlanningSlices`'s floor ordering: Areas are sorted by `progressByArea` ascending, so never-touched Areas sort first. Once a batch's approved pages are saved, the *next* live Coverage read (recomputed fresh, per <CrossLink id="01KXG5JWPMK74B78PK47CX4SM2" page="Live coverage computation" />) shows those files as `documented`, that Area's progress rises, it sorts down the floor, and the previously-starved Areas rise to the top automatically — with no state written anywhere to make that happen.
+
+This is a direct corollary of ADR-0029's core claim that Coverage is never a stored fact: a persisted cursor would be exactly the kind of materialized state that goes silently stale — it can't see a re-partition from Refresh Areas, and it duplicates information that live Coverage already encodes for free. ADR-0031 accepts one small trade-off in exchange: a batch that approves nothing leaves progress unchanged, so the next batch can re-pick the same Areas. That's treated as acceptable non-starvation rather than a bug — a human reviewed the batch, no progress was silently lost, and a scout that found nothing coherent is correctly re-offered the same slice rather than skipped.
+
+## Related pages
+
+- <CrossLink id="01KXG5JWPMK74B78PK47CX4SM2" page="Live coverage computation" /> — the Gap list and per-Area rollups this batch reads fresh on every run.
+- <CrossLink id="01KXG5JKRW07X1AD5FY6YJV961" page="Planning slices selection algorithm" /> — the deterministic build and select step that turns gaps into a bounded, Area-diverse slice set.
+- <CrossLink id="01KXG5R54GK7BJ4Y9A0HR9BBQ4" page="Scout run over planning slices" /> — the bounded-parallel Area and Boundary scout wave.
+- <CrossLink id="01KXG5R54GK7BJ4Y9A0HR9BBQ4" page="Merge synthesis" /> — dedup, Handoff joining, and the page-budget cap.
+- <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" /> — the unmodified `outlining -> review -> batching -> summary` state machine this batch rides through.
+- <CrossLink id="01KWBCJY7Q9FNVKXNCRTCA900X" page="Round-2 area deepening" /> — the related single-Area deepening entry point this pipeline does not replace.

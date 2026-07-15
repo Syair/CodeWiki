@@ -1,8 +1,8 @@
 ---
 title: Generated-page validation gate
 type: flow
-generated_at_sha: eed4ed8
-generated_at: 2026-07-11T03:58:18.494Z
+generated_at_sha: c15bb04
+generated_at: 2026-07-15T02:24:13.962Z
 generated_by:
   agent_id: direct
   version: null
@@ -10,7 +10,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/generate-page.ts
     symbol: generatePage
-    body_hash: eb072cf1c2bc9eb4
+    body_hash: 7991e3885e261f4e
     signature_hash: 446e67d21ca98495
   - kind: symbol
     path: src/lib/wiki/validate.ts
@@ -60,7 +60,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/format-health.ts
     symbol: checkAllPagesFormat
-    body_hash: 42f276f7a9510ba2
+    body_hash: 8db31461f5abca57
     signature_hash: 457fad54b9f13d64
   - kind: symbol
     path: src/lib/wiki/format-health.ts
@@ -72,7 +72,7 @@ capabilities:
     symbol: generatePage
     purpose: generate a wiki page from a topic, validate it, retry once on failure, and write it to disk
     status: exported
-    body_hash: eb072cf1c2bc9eb4
+    body_hash: 7991e3885e261f4e
     signature_hash: 446e67d21ca98495
   - path: src/lib/wiki/validate.ts
     symbol: validateComponents
@@ -120,7 +120,7 @@ capabilities:
     symbol: checkAllPagesFormat
     purpose: sweep every wiki page and return the malformed ones for the drift dashboard
     status: exported
-    body_hash: 42f276f7a9510ba2
+    body_hash: 8db31461f5abca57
     signature_hash: 457fad54b9f13d64
   - path: src/lib/wiki/format-health.ts
     symbol: salvageIdentity

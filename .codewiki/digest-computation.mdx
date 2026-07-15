@@ -1,37 +1,28 @@
 ---
 title: Digest Computation
 type: flow
-generated_at_sha: 72aeda5
-generated_at: 2026-07-10T16:08:35.447Z
+generated_at_sha: c15bb04
+generated_at: 2026-07-15T02:21:25.050Z
 generated_by:
-  agent_id: claude
-  version: 2.1.206 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/lib/drift/hash.ts
     symbol: contentHash
     body_hash: e5c668de1d691b5f
     signature_hash: c0b8948945494537
+  - kind: lines
+    path: src/lib/wiki/schema.ts
+    lines:
+      - 61
+      - 79
+    body_hash: 285ffd753433afa4
   - kind: symbol
-    path: src/lib/drift/hash.ts
-    symbol: normalizeForHash
-    body_hash: 0c1456c498236ebf
-    signature_hash: 57e51041ea9bb6d2
-  - kind: symbol
-    path: src/lib/drift/capture.ts
-    symbol: captureReferenceHashes
-    body_hash: 47740a5b54b3ee79
-    signature_hash: 2f659752488160f9
-  - kind: symbol
-    path: src/lib/drift/capture.ts
-    symbol: hasCapturedHash
-    body_hash: a280272e2ae6f335
-    signature_hash: edc619854ec8cbd7
-  - kind: symbol
-    path: src/lib/drift/classify.ts
-    symbol: classifyReference
-    body_hash: 389e91f14bfc9c61
-    signature_hash: 19cfa882555a4890
+    path: src/lib/wiki/schema.ts
+    symbol: capabilityReference
+    body_hash: 9d55a861b5980aaa
+    signature_hash: 8028237cbd703996
   - kind: symbol
     path: src/lib/drift/treesitter.ts
     symbol: resolveSymbol
@@ -39,35 +30,14 @@ references:
     signature_hash: e953b3f34bf5a525
   - kind: symbol
     path: src/lib/drift/treesitter.ts
-    symbol: signatureOf
-    body_hash: f5606f4e4dd34b50
-    signature_hash: d77a31d69b16970b
-  - kind: symbol
-    path: src/lib/drift/treesitter.ts
     symbol: hashTarget
     body_hash: 60381834d85338bc
     signature_hash: 753e1c9b72689eac
   - kind: symbol
-    path: src/lib/wiki/schema.ts
-    symbol: capabilityReference
-    body_hash: 9d55a861b5980aaa
-    signature_hash: 8028237cbd703996
-  - kind: symbol
-    path: src/lib/wiki/routing-map.ts
-    symbol: slimRoutingMap
-    body_hash: 68c63887b105ff2c
-    signature_hash: 50e4e6b96113e77c
-  - kind: symbol
-    path: src/lib/drift/repair.ts
-    symbol: proposeForSymbol
-    body_hash: 33c6cec655af91e4
-    signature_hash: 27d03ddd50041f08
-  - kind: lines
-    path: src/lib/wiki/schema.ts
-    lines:
-      - 30
-      - 48
-    body_hash: 285ffd753433afa4
+    path: src/lib/drift/capture.ts
+    symbol: captureReferenceHashes
+    body_hash: 47740a5b54b3ee79
+    signature_hash: 2f659752488160f9
 capabilities:
   - path: src/lib/drift/hash.ts
     symbol: contentHash
@@ -121,7 +91,7 @@ capabilities:
     symbol: slimRoutingMap
     purpose: strip drift hashes and other server-only fields from the routing map before sending it to an external agent
     status: exported
-    body_hash: 68c63887b105ff2c
+    body_hash: 85175bc736657f2b
     signature_hash: 50e4e6b96113e77c
 id: 01KVX5X2Z2TT17DFQ05YT5M5Z7
 provenance: agent-expand
@@ -158,7 +128,7 @@ The same normalization runs at capture time (generation) and check time (view). 
 
 ## What gets hashed
 
-Not every reference gets a digest. The `Reference` schema (<Citation path="src/lib/wiki/schema.ts" symbol="Reference" />) declares hash fields per kind:
+Not every reference gets a digest. The `Reference` schema (<Citation path="src/lib/wiki/schema.ts" lines={[61,79]} />) declares hash fields per kind:
 
 | Reference kind | Hash fields | Input to `contentHash` |
 | --- | --- | --- |

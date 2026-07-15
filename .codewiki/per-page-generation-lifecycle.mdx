@@ -1,34 +1,40 @@
 ---
 title: Page generation lifecycle
 type: flow
-generated_at_sha: 72aeda5
-generated_at: 2026-07-10T18:05:00.000Z
+generated_at_sha: c15bb04
+generated_at: 2026-07-15T02:21:26.495Z
 generated_by:
-  agent_id: claude
-  version: 2.1.206 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/lib/wiki/generate-page.ts
     symbol: generatePage
-    body_hash: eb072cf1c2bc9eb4
+    body_hash: 7991e3885e261f4e
     signature_hash: 446e67d21ca98495
+  - kind: file
+    path: src/app/api/generate/page/route.ts
+  - kind: symbol
+    path: src/components/wiki/use-generation.ts
+    symbol: useGeneration
+    body_hash: 5cfdb31d2ffd3a7b
+    signature_hash: 3188356e103068f0
+  - kind: symbol
+    path: src/lib/wiki/gen-events.ts
+    symbol: runGeneration
+    body_hash: ee5e7952116b550e
+    signature_hash: 8eb15760573101b3
+  - kind: lines
+    path: src/lib/wiki/generate-page.ts
+    lines:
+      - 157
+      - 182
+    body_hash: 6402cf9d9fb827b5
   - kind: symbol
     path: src/lib/wiki/generate-page.ts
     symbol: CancelledError
     body_hash: 06c14d0445d66863
     signature_hash: 169978b4fe871046
-  - kind: lines
-    path: src/lib/wiki/generate-page.ts
-    lines:
-      - 156
-      - 181
-    body_hash: 6402cf9d9fb827b5
-  - kind: lines
-    path: src/lib/wiki/generate-page.ts
-    lines:
-      - 314
-      - 411
-    body_hash: 419c56321b9e0edf
   - kind: symbol
     path: src/lib/wiki/extract.ts
     symbol: extractMdx
@@ -39,23 +45,22 @@ references:
     symbol: extractFencedBlock
     body_hash: e06e5c6d14506840
     signature_hash: aec1c49e7786c082
+  - kind: lines
+    path: src/lib/wiki/generate-page.ts
+    lines:
+      - 315
+      - 412
+    body_hash: 419c56321b9e0edf
   - kind: symbol
-    path: src/lib/wiki/validate.ts
-    symbol: validateComponents
-    body_hash: 03072782c8bba41a
-    signature_hash: 660a61ed033b6f8b
+    path: src/lib/drift/capture.ts
+    symbol: captureReferenceHashes
+    body_hash: 47740a5b54b3ee79
+    signature_hash: 2f659752488160f9
   - kind: symbol
-    path: src/lib/wiki/title-rule.ts
-    symbol: validateTitle
-    body_hash: 5e719a4be4fed86a
-    signature_hash: 260eb9ba6bb30b32
-  - kind: symbol
-    path: src/lib/wiki/render.tsx
-    symbol: compilePage
-    body_hash: da73b514b32a0053
-    signature_hash: 5cf773f70158ab29
-  - kind: file
-    path: src/app/api/generate/page/route.ts
+    path: src/lib/wiki/gen-events.ts
+    symbol: GEN_PHASE_LABELS
+    body_hash: 10b784b260be4d68
+    signature_hash: 55b1b933fa588c75
   - kind: symbol
     path: src/lib/wiki/gen-events.ts
     symbol: readGenEvents
@@ -63,35 +68,15 @@ references:
     signature_hash: c9788688769fde72
   - kind: symbol
     path: src/lib/wiki/gen-events.ts
-    symbol: runGeneration
-    body_hash: ee5e7952116b550e
-    signature_hash: 8eb15760573101b3
-  - kind: symbol
-    path: src/lib/wiki/gen-events.ts
     symbol: reduceGenEvent
     body_hash: 04846b76cdc89f6f
     signature_hash: 6179441a924d336d
-  - kind: symbol
-    path: src/lib/wiki/gen-events.ts
-    symbol: GEN_PHASE_LABELS
-    body_hash: 10b784b260be4d68
-    signature_hash: 55b1b933fa588c75
-  - kind: symbol
-    path: src/components/wiki/use-generation.ts
-    symbol: useGeneration
-    body_hash: 5cfdb31d2ffd3a7b
-    signature_hash: 3188356e103068f0
-  - kind: symbol
-    path: src/lib/drift/capture.ts
-    symbol: captureReferenceHashes
-    body_hash: 47740a5b54b3ee79
-    signature_hash: 2f659752488160f9
 capabilities:
   - path: src/lib/wiki/generate-page.ts
     symbol: generatePage
     purpose: generate one validated MDX wiki page from a topic — spawn agent, extract, validate with one retry, stamp identity, write to disk
     status: exported
-    body_hash: eb072cf1c2bc9eb4
+    body_hash: 7991e3885e261f4e
     signature_hash: 446e67d21ca98495
   - path: src/lib/wiki/extract.ts
     symbol: extractMdx
@@ -213,7 +198,7 @@ A normal run builds a research prompt from the topic. A **reformat** run instead
 
 ## The agent invocation
 
-Each attempt runs through the internal `runOnce` helper. It emits a `spawning` phase, calls `agent.invoke(prompt, { cwd, signal, onChunk })`, and streams the child's stdout out as `agent-stdout` events. See <CrossLink id="01KWBCNWMJPKASSA577W9K8NTE" page="The agent port" /> for how `invoke` shells out to a local agent CLI.
+Each attempt runs through the internal `runOnce` helper (<Citation path="src/lib/wiki/generate-page.ts" lines={[157, 182]} />). It emits a `spawning` phase, calls `agent.invoke(prompt, { cwd, signal, onChunk })`, and streams the child's stdout out as `agent-stdout` events. See <CrossLink id="01KWBCNWMJPKASSA577W9K8NTE" page="The agent port" /> for how `invoke` shells out to a local agent CLI.
 
 On a non-zero exit code, cancellation is disambiguated from failure: if the abort signal fired or the code is **143** (`128 + SIGTERM`, the signal CodeWiki sends on cancel), `runOnce` throws <Citation path="src/lib/wiki/generate-page.ts" symbol="CancelledError" /> so the UI shows "Cancelled" instead of a scary crash. Any other non-zero code is a real agent failure — no retry at this layer; the outline batch runner exposes a manual "retry this page" instead of an automatic backoff.
 
@@ -235,7 +220,7 @@ If the first attempt fails any gate, `generatePage` emits a `validation-error`, 
 
 ## Commit: identity, drift, links, disk
 
-Once a source passes validation, the `writing` phase performs a fixed sequence before the file lands (`generate-page.ts`, roughly lines 314–411).
+Once a source passes validation, the `writing` phase performs a fixed sequence before the file lands (<Citation path="src/lib/wiki/generate-page.ts" lines={[315, 412]} />).
 
 <StepList>
   <Step number={1} title="Capture reference hashes">

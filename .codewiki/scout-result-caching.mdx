@@ -1,0 +1,180 @@
+---
+title: Scout-result caching
+type: flow
+generated_at_sha: c15bb04
+generated_at: 2026-07-15T02:13:05.896Z
+generated_by:
+  agent_id: direct
+  version: null
+references:
+  - kind: symbol
+    path: src/lib/wiki/scout-run.ts
+    symbol: withScoutCache
+    body_hash: a0abbd0d81e3ec27
+    signature_hash: 3b9685773527db0a
+  - kind: symbol
+    path: src/lib/wiki/scout-cache.ts
+    symbol: computeScoutCacheKey
+    body_hash: 31f6e6b8abbdb4a5
+    signature_hash: c0236a653a144eb1
+  - kind: symbol
+    path: src/lib/wiki/scout-run.ts
+    symbol: buildScoutPrompt
+    body_hash: 394b517aec8c1d3f
+    signature_hash: a87983de91043c90
+  - kind: symbol
+    path: src/lib/wiki/scout-cache.ts
+    symbol: hashSliceFiles
+    body_hash: a560b297f67bee6e
+    signature_hash: 00d19ffd6ccf45ae
+  - kind: symbol
+    path: src/lib/drift/hash.ts
+    symbol: contentHash
+    body_hash: e5c668de1d691b5f
+    signature_hash: c0b8948945494537
+  - kind: symbol
+    path: src/lib/wiki/scout-run.ts
+    symbol: runScouts
+    body_hash: 71a29fa782a4fb71
+    signature_hash: 105899356327398f
+  - kind: symbol
+    path: src/lib/wiki/scout-cache.ts
+    symbol: readScoutCache
+    body_hash: 3db970b71f11a7f5
+    signature_hash: 348237357caeafda
+  - kind: symbol
+    path: src/lib/wiki/layout.ts
+    symbol: scoutCacheDir
+    body_hash: 889eac845f6dbf5e
+    signature_hash: f8365ee41b946962
+  - kind: symbol
+    path: src/lib/wiki/scout-cache.ts
+    symbol: writeScoutCache
+    body_hash: 1961a02d216d9fe3
+    signature_hash: 8d5b9115bf56e469
+  - kind: symbol
+    path: src/lib/wiki/outline-run.ts
+    symbol: runOutlinePipeline
+    body_hash: d46a49ab413a80e0
+    signature_hash: 0e7d801cea84bdb4
+capabilities:
+  - path: src/lib/wiki/scout-cache.ts
+    symbol: computeScoutCacheKey
+    purpose: derive a stable cache key (sha256) from a scout's prompt, agent/model, and per-file content hashes
+    status: exported
+    body_hash: 31f6e6b8abbdb4a5
+    signature_hash: c0236a653a144eb1
+  - path: src/lib/wiki/scout-cache.ts
+    symbol: hashSliceFiles
+    purpose: content-hash a set of file paths in parallel, tolerating unreadable/deleted files with a sentinel marker
+    status: exported
+    body_hash: a560b297f67bee6e
+    signature_hash: 00d19ffd6ccf45ae
+  - path: src/lib/wiki/scout-cache.ts
+    symbol: readScoutCache
+    purpose: read a cached scout result by key, returning null (never throwing) on any miss or corrupt entry
+    status: exported
+    body_hash: 3db970b71f11a7f5
+    signature_hash: 348237357caeafda
+  - path: src/lib/wiki/scout-cache.ts
+    symbol: writeScoutCache
+    purpose: persist a scout result under its cache key, best-effort with no error on write failure
+    status: exported
+    body_hash: 1961a02d216d9fe3
+    signature_hash: 8d5b9115bf56e469
+  - path: src/lib/wiki/scout-run.ts
+    symbol: withScoutCache
+    purpose: wrap a scout propose function so it fingerprints a slice and skips the agent call on a cache hit
+    status: exported
+    body_hash: a0abbd0d81e3ec27
+    signature_hash: 3b9685773527db0a
+id: 01KXG5VVGYFXZ5Q0BAV0V1C7GJ
+provenance: outline
+parent: 01KXGRDZGE2831C4M2ZA7GYSK4
+---
+
+A planning batch re-scouts every selected **Planning slice** on each run — one LLM agent call per slice (`runScouts` → `proposeSliceScout`). Whenever nothing a scout actually reads has changed since the last run, that call is pure token spend. `withScoutCache` in <Citation path="src/lib/wiki/scout-run.ts" symbol="withScoutCache" /> wraps the scout with a persistent, content-addressed cache from <Citation path="src/lib/wiki/scout-cache.ts" symbol="computeScoutCacheKey" />, so a slice whose scope is byte-identical to a prior run returns the previous `ScoutResult` with zero agent calls.
+
+This page covers what goes into the cache key, how hit/miss is decided, and how caching interacts with the scout-call budget that <CrossLink id="01KXG5JKRW07X1AD5FY6YJV961" page="Planning slices selection algorithm" /> enforces upstream.
+
+## What goes into the fingerprint
+
+The cache key is a sha256 digest over everything a scout actually sees, computed by <Citation path="src/lib/wiki/scout-cache.ts" symbol="computeScoutCacheKey" />:
+
+- **The exact scout prompt** — the full text built by <Citation path="src/lib/wiki/scout-run.ts" symbol="buildScoutPrompt" /> for that slice. Any edit to the prompt template changes the digest automatically, so prompt changes invalidate the cache with no manual version bump.
+- **The bound agent id and `--model` selection** — a different agent or model is a different call, so it gets a different key.
+- **A content hash of every file in the slice's scope** — the union of `seedGaps` and `contextFiles` — produced by <Citation path="src/lib/wiki/scout-cache.ts" symbol="hashSliceFiles" />, which calls <Citation path="src/lib/drift/hash.ts" symbol="contentHash" /> per file.
+- **`SCOUT_CACHE_VERSION`** — bumped only when a change to the scout output schema or post-processing would alter a cached result *without* the prompt text changing.
+
+`hashSliceFiles` dedupes and sorts paths before hashing, and the payload serializes file hashes in sorted-key order, so the digest is stable regardless of read order or `Set`/`Map` iteration order. An unreadable path (e.g. a file deleted since the slice was built) contributes a stable `∅` sentinel instead of throwing — that sentinel differs from any prior real hash, so a deleted scoped file still forces a re-scout deterministically.
+
+<Mermaid chart={`flowchart TD
+  A["slice.seedGaps ∪ slice.contextFiles"] --> B["hashSliceFiles: contentHash per file (sorted, deduped)"]
+  B --> C["computeScoutCacheKey:\nv + agentId + model + prompt + sorted file hashes"]
+  C --> D["sha256 digest = cache key"]
+`} />
+
+<Note type="info" title="Why the prompt is folded into the key">
+The scout prompt embeds the slice's seed gaps, context files, import edges, and nearby pages verbatim. Hashing the rendered prompt rather than a hand-picked list of "relevant" slice fields means the key can't silently drift out of sync with what the prompt template actually includes.
+</Note>
+
+## Hit vs. miss
+
+`withScoutCache` is the seam <Citation path="src/lib/wiki/scout-run.ts" symbol="runScouts" /> calls through instead of `proposeSliceScout` directly. On every invocation it:
+
+<StepList>
+<Step number={1} title="Fingerprint the slice">
+Reads and content-hashes every file in `seedGaps ∪ contextFiles` relative to `input.cwd`, builds the scout prompt for the slice, and computes the cache key from prompt + file hashes + agent id + model.
+</Step>
+<Step number={2} title="Look up the key">
+Calls <Citation path="src/lib/wiki/scout-cache.ts" symbol="readScoutCache" /> against a one-file-per-key store under `<key>.json` in <Citation path="src/lib/wiki/layout.ts" symbol="scoutCacheDir" /> (a gitignored dot-dir under the wiki directory).
+</Step>
+<Step number={3} title="Hit: re-stamp identity, skip the agent">
+If a valid entry is found, its `candidates` and `handoffs` are reused as-is, but `sliceId`, `kind`, and `areaTitles` are re-stamped from the *live* slice — so a reused proposal always carries the current slice's labels even if slice-id derivation changes between runs. No agent call happens.
+</Step>
+<Step number={4} title="Miss: call the agent, then cache on success">
+If the key is absent, unreadable, or the JSON doesn't parse into a shape with `candidates`/`handoffs` arrays, it's treated as a miss — never an error. `inner` (`proposeSliceScout`) runs the live agent call, and only a *successful* (`ok: true`) outcome is written back via <Citation path="src/lib/wiki/scout-cache.ts" symbol="writeScoutCache" />. A failed scout is never cached, so it retries live on the next run.
+</Step>
+</StepList>
+
+<Mermaid chart={`sequenceDiagram
+  participant R as runScouts
+  participant W as withScoutCache
+  participant C as cache dir (<key>.json)
+  participant A as proposeSliceScout (agent call)
+
+  R->>W: propose({ slice, agent, cwd })
+  W->>W: hash scope files, compute key
+  W->>C: readScoutCache(dir, key)
+  alt cache hit
+    C-->>W: prior ScoutResult
+    W-->>R: ok, result (identity re-stamped)
+  else cache miss
+    C-->>W: null
+    W->>A: proposeSliceScout(input)
+    A-->>W: ok / error
+    W->>C: writeScoutCache(dir, key, result) — only if ok
+    W-->>R: outcome
+  end
+`} />
+
+Both cache reads and writes are **advisory only**: a missing, unreadable, or malformed entry is always just a miss, and a write failure (read-only filesystem, race, disk full) is swallowed silently. A scout run must never break because its result couldn't be cached — this mirrors the compile cache's "hash the source, never trust time" contract. Because writes are one file per key, concurrent scouts (bounded by `SCOUT_CONCURRENCY`) never race over a shared manifest.
+
+## Wiring into the planning batch
+
+The cache is only wired up for the coverage-planning path. <Citation path="src/lib/wiki/outline-run.ts" symbol="runOutlinePipeline" /> passes `withScoutCache(proposeSliceScout, { dir: scoutCacheDir(wikiDir) })` as the `propose` function to `runScouts` when running a planning batch, so every slice in that batch is fingerprint-checked before it costs an agent call.
+
+## Interaction with the scout-call budget
+
+<CrossLink id="01KXG5JKRW07X1AD5FY6YJV961" page="Planning slices selection algorithm" /> decides **which** and **how many** slices are eligible to scout at all: `selectPlanningSlices` bounds the full candidate slice set down to `scoutBudget` slices — one Area-floor slice per gap-bearing Area first, then greedy marginal-gain fill for the rest. That selection is a purely structural, deterministic budget on slice *count*; it has no knowledge of whether a given slice's files have changed.
+
+The cache operates one layer downstream, per selected slice:
+
+- The **budget** answers "how many slices are allowed into this batch."
+- The **cache** answers "of those admitted slices, how many actually need a live agent call."
+
+A replan over an unchanged repository can therefore select the same `scoutBudget` slices every time (structurally unavoidable, since the selection algorithm doesn't consult the cache) while paying for **zero** new agent calls — every slice hits. Editing a single scoped file changes only that slice's fingerprint, so only that one slice's cache entry misses and re-scouts; the rest of the budget-selected batch still resolves from cache. This is the intended shape from `withScoutCache`'s docstring: "edit a scoped file, its hash changes, the key changes, and only that one scout re-runs."
+
+<Note type="warning" title="Budget and cache are independent knobs">
+Raising `scoutBudget` increases how many slices are *selected*, not how many incur a real agent call — a larger budget over an unchanged repo still mostly hits cache. Conversely, a small budget with heavy churn across scoped files can still produce a mostly-miss batch. Don't conflate the two when reasoning about planning-batch cost.
+</Note>

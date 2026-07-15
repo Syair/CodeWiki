@@ -1,11 +1,11 @@
 ---
 title: Dissolve
 type: glossary
-generated_at_sha: a28bd69
-generated_at: 2026-07-08T07:50:55.584Z
+generated_at_sha: c15bb04
+generated_at: 2026-07-15T01:58:58.222Z
 generated_by:
-  agent_id: claude
-  version: 2.1.204 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/lib/wiki/consolidate-apply.ts
@@ -18,11 +18,6 @@ references:
     body_hash: bcd29d72286ad1f2
     signature_hash: f7b657a2cfe8267b
   - kind: symbol
-    path: src/lib/wiki/consolidate-apply.ts
-    symbol: MergeResult
-    body_hash: 79da8cb27d281ead
-    signature_hash: e4903049f6a2ce95
-  - kind: symbol
     path: src/lib/wiki/wiki-pages.ts
     symbol: unionReferences
     body_hash: cac2401f0bb4ffed
@@ -33,35 +28,10 @@ references:
     body_hash: 51c8e10d802b308b
     signature_hash: 3eb70c9c69cd79fc
   - kind: symbol
-    path: src/lib/wiki/consolidate.ts
-    symbol: MergeCandidate
-    body_hash: a70512c9df5e5e00
-    signature_hash: eedb8f75a9228321
-  - kind: lines
-    path: src/lib/wiki/consolidate.ts
-    lines:
-      - 154
-      - 167
-    body_hash: 98e53445eb5fc56d
-capabilities:
-  - path: src/lib/wiki/consolidate-apply.ts
-    symbol: applyMerge
-    purpose: merge one wiki page into another — fold its references, repoint inbound links and children, then delete the loser
-    status: exported
-    body_hash: bcd29d72286ad1f2
-    signature_hash: f7b657a2cfe8267b
-  - path: src/lib/wiki/wiki-pages.ts
-    symbol: unionReferences
-    purpose: combine two pages' reference lists into one, removing duplicate citations
-    status: exported
-    body_hash: cac2401f0bb4ffed
-    signature_hash: 5290002f1115e41e
-  - path: src/lib/wiki/crosslinks.ts
-    symbol: rewriteCrossLinkId
-    purpose: repoint every cross-link pointing at one page id to a different page id in an MDX body
-    status: exported
-    body_hash: 51c8e10d802b308b
-    signature_hash: 3eb70c9c69cd79fc
+    path: src/lib/wiki/consolidate-apply.ts
+    symbol: MergeResult
+    body_hash: 79da8cb27d281ead
+    signature_hash: e4903049f6a2ce95
 id: 01KX0BCKHTK190XXT58G5H045G
 provenance: outline
 parent: 01KVVYBRAN5G7VRZAWZ8GA52H4

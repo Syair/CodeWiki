@@ -1,0 +1,168 @@
+---
+title: Coverage dashboard
+type: overview
+generated_at_sha: e613a20
+generated_at: 2026-07-14T11:30:00.000Z
+generated_by:
+  agent_id: claude
+  version: 2.1.209 (Claude Code)
+references:
+  - kind: symbol
+    path: src/app/(app)/wiki/coverage/page.tsx
+    symbol: CoveragePage
+    body_hash: 73a329f609a8682e
+    signature_hash: 9cdaad6ab1aa3406
+  - kind: symbol
+    path: src/components/wiki/coverage-dashboard.tsx
+    symbol: CoverageDashboard
+    body_hash: 0c97d7621d258211
+    signature_hash: 557a4ee500ca7c43
+  - kind: symbol
+    path: src/lib/wiki/coverage.ts
+    symbol: computeCoverage
+    body_hash: c5b8341ec7b55ec2
+    signature_hash: 3911ea57659df62f
+  - kind: symbol
+    path: src/lib/wiki/coverage.ts
+    symbol: buildCoverageReport
+    body_hash: 19beafd876671d32
+    signature_hash: 96045de8fe83eea5
+  - kind: symbol
+    path: src/lib/wiki/coverage.ts
+    symbol: CoverageTier
+    body_hash: 971fbd4b3b5593f3
+    signature_hash: 084f4eccef0dca6e
+  - kind: symbol
+    path: src/lib/wiki/coverage.ts
+    symbol: CoverageGap
+    body_hash: 25b016ea81dcde92
+    signature_hash: 20c81ca606731a8b
+  - kind: symbol
+    path: src/app/(app)/wiki/drift/page.tsx
+    symbol: DriftPage
+    body_hash: 169b712269351d3d
+    signature_hash: 56ceb791cacf5f0c
+  - kind: symbol
+    path: src/components/wiki/drift-dashboard.tsx
+    symbol: DriftDashboard
+    body_hash: 6ad59e4c790394e5
+    signature_hash: 5427dad4c155d5b7
+  - kind: symbol
+    path: src/app/(app)/wiki/plan/page.tsx
+    symbol: default
+  - kind: symbol
+    path: src/components/wiki/plan/PlanShell.tsx
+    symbol: PlanShell
+    body_hash: 895e02f2a99fc49f
+    signature_hash: 035732bd1123bcd4
+  - kind: symbol
+    path: src/lib/wiki/outline-ops.ts
+    symbol: startCoveragePlan
+    body_hash: 93420074fd1dc6ba
+    signature_hash: a6f6522c713548c0
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: ScoutState
+    body_hash: dc7112715c06e674
+    signature_hash: 27af45388ed17fdc
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: OutlineState
+    body_hash: 30bcfd34d17baa9b
+    signature_hash: 1ade88a22565d0d6
+  - kind: symbol
+    path: src/components/wiki/plan/SurveyView.tsx
+    symbol: SurveyView
+    body_hash: 3ca9c988ae12fbe9
+    signature_hash: 7217692c068fcc72
+  - kind: lines
+    path: src/app/(app)/wiki/coverage/page.tsx
+    lines:
+      - 7
+      - 9
+    body_hash: aa7b4e48387d1ade
+  - kind: file
+    path: docs/adr/0029-live-file-tier-coverage.md
+  - kind: file
+    path: docs/adr/0031-coverage-planning-workflow-slices.md
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: OutlineState
+    body_hash: 4f62769eaaa00677
+    signature_hash: 1ade88a22565d0d6
+capabilities:
+  - path: src/lib/wiki/coverage.ts
+    symbol: buildCoverageReport
+    purpose: compute the live coverage report (tiers, per-Area rollups, degree-ranked gaps) for a wiki target on disk — the on-disk adapter both the reader route and the MCP tool call
+    status: exported
+    body_hash: 19beafd876671d32
+    signature_hash: 96045de8fe83eea5
+id: 01KXG6CNV8A4C5QAS6A7W25KF9
+provenance: outline
+role: area
+parent: 01KXHNWGXC28JVG9X3Y6BKB3ZC
+---
+
+The **Coverage dashboard** is the `/wiki/coverage` reader route: a live, never-cached view of which source files the wiki has documented, and a one-click entry point into planning the next batch of pages to close the gap.
+
+Its route, <Citation path="src/app/(app)/wiki/coverage/page.tsx" symbol="CoveragePage" />, is a Server Component marked `export const dynamic = "force-dynamic"` — the source comment says why: "Coverage is a live computation (ADR-0029): the denominator moves with every code commit, so this page is never statically cached." The page awaits `buildCoverageReport(target)` directly in the render and hands the result to <Citation path="src/components/wiki/coverage-dashboard.tsx" symbol="CoverageDashboard" />. There is no API route in between — it's a plain server-side function call, so a `loading.tsx` sibling renders a skeleton while that computation runs.
+
+<Note type="info">
+The computation itself — how `computeCoverage` classifies files and ranks the Gap list — is documented in depth in <CrossLink id="01KXG5JWPMK74B78PK47CX4SM2" page="Live coverage computation" />. This page focuses on what the dashboard *displays* and where its one action leads.
+</Note>
+
+## What the dashboard shows
+
+`CoverageDashboard` receives one prop, `report: CoverageReport` (`{ totals, areas, gaps }`), and renders three sections top to bottom.
+
+### Tier breakdown
+
+Three stat tiles, one per `CoverageTier` (`"unmapped" | "mapped" | "documented"`), each showing a raw count and a percentage of total tracked files. The local `TierStat` component reads its label and chip color from module-level lookup tables keyed by tier. A **documented** file has at least one page (of any non-overview type) that chose to cite it; a **mapped** file is claimed only by an Area overview's bulk community citation, never individually written about; **unmapped** means no page cites it at all. If `totals.unmapped > 0`, an amber banner calls out that a growing unmapped count means the Area partition has drifted and re-clustering is due.
+
+Below the tiles, one row per Area (`AreaRow`) shows a progress bar for `documented / total` within that Area, with a "Plan N gap(s)" link when the Area still has mapped-but-undocumented files — this link targets `/wiki/plan?scope=area&slug=<overview.slug>`, the Area-scoped sibling of the coverage-batch action below.
+
+### The Gap list
+
+Every file short of `documented` becomes one row (`GapRow`), showing its import-graph **degree**, path, tier chip, and claiming Area (or "no area" if unmapped). The dashboard itself does no ranking — `gap.degree` and the sort order both arrive pre-computed from `computeCoverage` in <Citation path="src/lib/wiki/coverage.ts" symbol="computeCoverage" />, which sorts degree-descending with path as a tiebreak (see <CrossLink id="01KXG5JWPMK74B78PK47CX4SM2" page="Live coverage computation" /> for how `rankLoadBearing` computes that degree). The component only paginates: the first 30 rows (`GAPS_ABOVE_FOLD`) render immediately, the rest sit behind a `<details>` "Show N more" fold.
+
+### Plan next coverage batch
+
+When `gaps.length > 0`, a primary button links to `/wiki/plan?scope=coverage`. This is pure client-side navigation — clicking it does not itself call an API; it hands off to the `/wiki/plan` route, which reads the `scope=coverage` query param and auto-starts a planning batch once it lands. The whole trace from click to a running batch — slice selection, scouting, and merge — is covered by <CrossLink id="01KXG5JWPMK74B78PK47CX4SM2" page="Live coverage computation" /> and the Planning-slices/Scout/Merge pages below; the short version:
+
+<StepList>
+<Step number={1} title="Navigate with intent, not a payload">
+The link carries no file selection — the whole premise of a coverage batch is that it considers the *entire* live Gap list, not a hand-picked subset.
+</Step>
+<Step number={2} title="/wiki/plan auto-starts the batch">
+`PlanShell` sees `initialScopedLaunch = { scope: "coverage" }`, POSTs to `/api/outline/start-coverage`, and strips the query string once the run has started.
+</Step>
+<Step number={3} title="startCoveragePlan re-derives everything live">
+<Citation path="src/lib/wiki/outline-ops.ts" symbol="startCoveragePlan" /> rebuilds a fresh coverage graph (not the same report object the dashboard rendered — a new one), selects a budget-bounded, Area-diverse set of Planning slices, and hands them to the outline pipeline's scout-and-merge branch.
+</Step>
+</StepList>
+
+## Coverage vs. Drift: two different questions
+
+`/wiki/coverage` sits beside the sibling `/wiki/drift` route (<Citation path="src/app/(app)/wiki/drift/page.tsx" symbol="DriftPage" /> → <Citation path="src/components/wiki/drift-dashboard.tsx" symbol="DriftDashboard" />) under the same `/wiki` layout, and it's easy to conflate the two. They answer different questions about the same wiki:
+
+- **Coverage asks "what was never written at all?"** — it classifies every tracked source file against the routing map's citations, with no notion of a page ever having been "correct." A file is either cited or it isn't.
+- **Drift asks "is what's written still true?"** — for each *existing* page, it compares content/symbol hashes against the current source to flag stale or broken pages, and offers bulk regeneration. See <CrossLink id="01KVVYD46Z0A7WJ5WEDWNKY9S4" page="Drift Detection & the Reader Shell" /> for that mechanism.
+
+<Mermaid chart={`flowchart LR
+  Source[Tracked source files] --> Coverage[Coverage: cited at all?]
+  Pages[Existing wiki pages] --> Drift[Drift: still accurate?]
+  Coverage -->|gaps| Plan[/wiki/plan batch/]
+  Drift -->|stale pages| Regen[Bulk regeneration]
+`} />
+
+Both routes are Server Components, both are `force-dynamic`, and both live under the same shared `/wiki` layout (sidebar, command palette) — but they read entirely different inputs and feed entirely different actions.
+
+## Coverage vs. the Plan/Review screens
+
+There is no separate `/wiki/review` route. The planning UI at `/wiki/plan` is a single client component, <Citation path="src/components/wiki/plan/PlanShell.tsx" symbol="PlanShell" />, that renders a different view per `state.phase` — `idle`, `surveying`/`outlining`, `review`, `batching`, `summary`, `error`. Coverage doesn't own any of that machinery; it only ever *launches* it, via the `?scope=coverage` query param, exactly as an Area's "Plan N gap(s)" link launches an Area-scoped run via `?scope=area&slug=...`. See <CrossLink id="01KVVYE87WH82JZ5H6F9FZ3025" page="Plan and review screens" /> and <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" /> for the phase machine itself.
+
+Once a coverage batch is running, `PlanShell` renders a `CoverageScopeBanner` (whenever `state.coverageScope` is set) showing which gaps and baseline documented percentage the run targets — this is the one piece of coverage-specific UI that persists across every phase of the run, not just at launch.
+
+## The new scout/merge sub-state (COD-94, ADR-0031)
+
+A coverage batch doesn't add a new phase to the outline pipeline. Instead, <Citation path="src/lib/wiki/outline-state.ts" symbol="ScoutState" /> is a new **sub-state** that rides the existing `outlining` phase:

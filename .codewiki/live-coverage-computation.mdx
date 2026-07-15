@@ -1,0 +1,188 @@
+---
+title: Live coverage computation
+type: flow
+generated_at_sha: c15bb04
+generated_at: 2026-07-15T02:24:14.331Z
+generated_by:
+  agent_id: direct
+  version: null
+references:
+  - kind: symbol
+    path: src/lib/wiki/code-graph/build.ts
+    symbol: listTrackedFiles
+    body_hash: 94b70e044c93b41e
+    signature_hash: 6a8aa4801d247d33
+  - kind: symbol
+    path: src/lib/wiki/code-graph/imports.ts
+    symbol: buildImportEdges
+    body_hash: d6f71a7a65a79c2d
+    signature_hash: 4501fbbc82c6b0ae
+  - kind: symbol
+    path: src/lib/wiki/code-graph/imports.ts
+    symbol: DEFAULT_EXCLUDE
+    body_hash: 88283faa57d0000f
+    signature_hash: d277a1b9b56b2118
+  - kind: symbol
+    path: src/lib/wiki/code-graph/god-nodes.ts
+    symbol: rankLoadBearing
+    body_hash: 396a5eca0c4ad341
+    signature_hash: 4f53b4c3e97d993e
+  - kind: symbol
+    path: src/lib/wiki/coverage.ts
+    symbol: computeCoverage
+    body_hash: c53059bdbc260277
+    signature_hash: 3911ea57659df62f
+  - kind: symbol
+    path: src/lib/wiki/coverage.ts
+    symbol: FileCoverage
+    body_hash: ef35056f3836c8da
+    signature_hash: 97a0e04ff1f24128
+  - kind: symbol
+    path: src/lib/wiki/coverage.ts
+    symbol: buildCoverageReport
+    body_hash: 19beafd876671d32
+    signature_hash: 96045de8fe83eea5
+  - kind: symbol
+    path: src/app/(app)/wiki/coverage/page.tsx
+    symbol: CoveragePage
+    body_hash: 73a329f609a8682e
+    signature_hash: 9cdaad6ab1aa3406
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: coverageOp
+    body_hash: 4aca1dea28ca69fe
+    signature_hash: 60e3b37fdb84fa23
+  - kind: symbol
+    path: src/lib/mcp/server.ts
+    symbol: server
+    body_hash: 3d11d31e4ed2539b
+    signature_hash: 2998162bcf2ce9dd
+  - kind: symbol
+    path: src/lib/mcp/server.ts
+    symbol: addTool
+    body_hash: c52a8ba9a172ecae
+    signature_hash: 7d8d3ad9a3ae8533
+capabilities:
+  - path: src/lib/wiki/coverage.ts
+    symbol: computeCoverage
+    purpose: classify a file universe into unmapped/mapped/documented tiers against a routing map, and rank the non-documented files into a degree-weighted gap list — the pure, IO-free core for any coverage accounting
+    status: exported
+    body_hash: c53059bdbc260277
+    signature_hash: 3911ea57659df62f
+  - path: src/lib/wiki/coverage.ts
+    symbol: buildCoverageReport
+    purpose: compute the live coverage report for a wiki target on disk (walk tracked files, build import edges, load the routing map) — the on-disk adapter both the reader route and the MCP tool call
+    status: exported
+    body_hash: 19beafd876671d32
+    signature_hash: 96045de8fe83eea5
+  - path: src/lib/wiki/coverage.ts
+    symbol: buildCoverageGraph
+    purpose: compute coverage plus return the underlying import edges and routing map in one pass, so a planning pipeline and its coverage accounting share one graph build instead of drifting apart
+    status: exported
+    body_hash: 872467c680b4e005
+    signature_hash: 9e94027c37e72cdc
+id: 01KXG5JWPMK74B78PK47CX4SM2
+provenance: outline
+---
+
+Coverage is CodeWiki's answer to "what does the wiki not cover?" — a tri-state classification of every source file, computed fresh on every read and never written anywhere. This page traces how `computeCoverage` builds that classification and how its two callers, the `/wiki/coverage` reader route and the MCP `get_coverage` tool, both resolve to the same on-disk adapter.
+
+## Summary
+
+`buildCoverageReport` walks the same tracked-file universe the code-graph bootstrap uses, builds the import graph over it, loads the current routing map, and hands all three to `computeCoverage`. That pure function joins each universe file against the map's citations and assigns it exactly one of three tiers — **unmapped**, **mapped**, or **documented** — then ranks everything short of `documented` into a degree-weighted **Gap list**. Nothing here touches disk beyond reading source and the routing map; the report is thrown away the moment the request that asked for it finishes.
+
+<Mermaid chart={`sequenceDiagram
+  participant Reader as /wiki/coverage route
+  participant MCP as get_coverage tool
+  participant Build as buildCoverageReport
+  participant Files as listTrackedFiles + DEFAULT_EXCLUDE
+  participant Graph as buildImportEdges
+  participant Map as loadOrBuildRoutingMap
+  participant Core as computeCoverage
+
+  Reader->>Build: await buildCoverageReport(target)
+  MCP->>Build: await buildCoverageReport(target) (via coverageOp)
+  Build->>Files: listTrackedFiles(cwd)
+  Files-->>Build: tracked paths (git ls-files)
+  Build->>Graph: buildImportEdges(tracked, read)
+  Graph-->>Build: nodes (universe), edges
+  Build->>Map: loadOrBuildRoutingMap(wikiDir)
+  Map-->>Build: current RoutingMap
+  Build->>Core: computeCoverage({ universe, edges, map })
+  Core-->>Build: CoverageReport (totals, areas, files, gaps)
+  Build-->>Reader: report (rendered, discarded)
+  Build-->>MCP: report (serialized, discarded)`} />
+
+## The File universe
+
+The denominator is deliberately mechanical, not judged. `buildCoverageReport` calls <Citation path="src/lib/wiki/code-graph/build.ts" symbol="listTrackedFiles" /> — the exact same `git ls-files` walk the code-graph bootstrap uses to seed clustering (`ADR-0022`) — and then feeds that list into <Citation path="src/lib/wiki/code-graph/imports.ts" symbol="buildImportEdges" />, which filters it down to graph **nodes** using the fixed <Citation path="src/lib/wiki/code-graph/imports.ts" symbol="DEFAULT_EXCLUDE" /> pattern set (tests, configs, `node_modules`, generated output, vendored code) plus a language check. Those surviving `nodes` — not the raw tracked-file list — become the coverage `universe`.
+
+Reusing the bootstrap's own walk and exclude set is the point: coverage and the code-graph partition can never disagree about what counts as "a file," because they're the same computation. See <CrossLink id="01KVVYDKKCYH7BVQH2V7XA6S04" page="Code-graph area bootstrap" /> for how that walk feeds Area clustering, and <CrossLink id="01KVX83HFS3J9AFBHYNANP0YET" page="Standalone output & file tracing config" /> for how `DEFAULT_EXCLUDE` interacts with build-output tracing.
+
+<Note type="info">
+`buildImportEdges` also produces the `edges` array — every resolved intra-repo import. Coverage doesn't use edges for tiering; it uses them only to rank the Gap list (see below), via <Citation path="src/lib/wiki/code-graph/god-nodes.ts" symbol="rankLoadBearing" />.
+</Note>
+
+## Classifying a file at read time
+
+<Citation path="src/lib/wiki/coverage.ts" symbol="computeCoverage" /> is the pure core. It takes `{ universe, edges, map }` and, for each **overview** page in the routing map, walks that page's `references:` list and stamps every referenced path (that's also in the universe) into an `areaByFile` map — the first overview to claim a path wins, in the map's slug-sorted page order, so the per-file `area` and the per-Area rollups can never disagree.
+
+For every **non-overview** page, the same walk instead appends the page as a citer in a `documentedBy` map, keyed by path. This is the entire tier decision, per <Citation path="src/lib/wiki/coverage.ts" symbol="FileCoverage" />:
+
+- **documented** — the file has at least one entry in `documentedBy` (a non-overview page chose to cite it).
+- **mapped** — `documentedBy` is empty, but some overview's stamped set claims it (`area` is non-null).
+- **unmapped** — neither: no page cites the file at all.
+
+The classification is stamped-vs-authored, not a judgment about writing quality. Page **type** is the proxy: only `overview` pages carry the mechanically-stamped, whole-community reference lists that Round-1 Area bootstrap writes (see <CrossLink id="01KWBCRZ4SDTJPMEAMWSX51ECK" page="Area clustering" /> and <CrossLink id="01KWBCJY7Q9FNVKXNCRTCA900X" page="Round-2 area deepening" />); every other page type's `references:` are choices an agent or human made about what to cite.
+
+<Note type="warning">
+A file claimed by two different overviews resolves to the **first** claimant in slug-sorted map order — a deterministic tie-break, not a merge. `areaByFile` is written once per path; later claims are silently no-ops.
+</Note>
+
+### Why bulk community citations are Mapped, never Documented
+
+An Area overview's `references:` list is the page's *entire* Louvain community — every file `computeAreas` assigned to that cluster during bootstrap, stamped in bulk (see <CrossLink id="01KVVYDKKCYH7BVQH2V7XA6S04" page="Code-graph area bootstrap" />). If any citation counted as "documented," a wiki would read as ~100% covered the moment Round 1 finished, before a single narrative page existed — exactly the outcome `ADR-0029` calls "dead on arrival."
+
+So the tier line isn't "is this file cited," it's "was this specific citation *chosen*." An overview's bulk stamp is a claim of jurisdiction — "this file belongs to my community" — never a claim that the file's behavior was explained. A thin **Module** page's export row, by contrast, is a citation an author picked deliberately, so it counts as documented even though it's the same file-level granularity as an Area's citation. The distinguishing fact is provenance (stamped vs. authored), not depth of prose.
+
+## The Gap list
+
+Everything short of `documented` — `unmapped` and `mapped` files — becomes a candidate row in the **Gap list** (`CoverageReport.gaps`). Each row is ranked by <Citation path="src/lib/wiki/code-graph/god-nodes.ts" symbol="rankLoadBearing" />'s `degree` (in-degree + out-degree over the import graph), computed once across the whole universe, then sorted degree-descending with path as the tiebreak. Files with no import edges — or that `rankLoadBearing` filters as barrels — fall back to degree `0` and sort last.
+
+This is the one place the metric is weighted rather than flat. `ADR-0029` calls the split out explicitly: the **headline totals** (`CoverageReport.totals`) stay flat, auditable counts, because "why did coverage drop 4% when nobody deleted a page?" is a question a degree-weighted headline can't answer honestly. The Gap list, by contrast, exists purely as a worklist — its whole job is telling an author or agent where to write next, and import-graph centrality is a reasonable proxy for "which undocumented file matters most."
+
+## Two consumers, one core
+
+Both callers go through <Citation path="src/lib/wiki/coverage.ts" symbol="buildCoverageReport" /> and nothing else, so they cannot disagree:
+
+<StepList>
+<Step number={1} title="The /wiki/coverage reader route">
+<Citation path="src/app/(app)/wiki/coverage/page.tsx" symbol="CoveragePage" /> resolves the app's `WikiTarget`, calls `buildCoverageReport`, and renders the result through `CoverageDashboard` — tier stat tiles, per-Area rollup bars, and a folded Gap-list table. The route is marked `export const dynamic = "force-dynamic"`, so Next.js never statically caches the page: the comment in the source is explicit that the denominator moves with every code commit.
+</Step>
+<Step number={2} title="The MCP get_coverage tool">
+<Citation path="src/lib/mcp/operations.ts" symbol="coverageOp" /> resolves the agent-side `WikiTarget` and calls the identical `buildCoverageReport`. The `get_coverage` tool (registered in <Citation path="src/lib/mcp/server.ts" symbol="server" />, around <Citation path="src/lib/mcp/server.ts" symbol="addTool" />) wraps it with a `limit`-truncated `gaps` array and a text summary, but drops the full per-file `files` inventory from the wire — an agent acts on the ranked gaps, not a raw file list. See <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="The MCP live endpoint" /> and <CrossLink id="01KX0CSNGJXK8F14YMVJGJ1WHW" page="MCP server request handling" /> for how tool registration and the `guard`/result-envelope convention work.
+</Step>
+</StepList>
+
+<Note type="tip">
+`buildCoverageGraph` is a third export that wraps the same walk-and-build steps but also returns the raw `edges` and `map` it computed. `buildPlanningSlices` (COD-94) uses it so a planning batch's slice choices and its coverage accounting are guaranteed to share one graph build — see <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" />.
+</Note>
+
+## Why nothing is ever written to disk
+
+Every entry point recomputes from scratch: a fresh `listTrackedFiles` walk, a fresh `buildImportEdges` pass, and `loadOrBuildRoutingMap`'s current state. There is no coverage cache file and no coverage section in `index.json` or the routing map artifact.
+
+The reason is the same asymmetry drift detection (<CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" />) is built around: the **numerator** (which files pages cite) only moves when a page is saved, but the **denominator** (the File universe) moves on every code commit — and nothing about a code commit triggers routing-map regeneration, because regen triggers are page-side. A materialized coverage number would go silently stale the moment someone adds a file without touching the wiki, which is precisely the failure mode Coverage exists to surface. `ADR-0029` lists "materialize tiers into the Routing map" explicitly among the rejected designs for this reason.
+
+## Why file-level tiers, not symbol-level or concept-level
+
+`ADR-0029`'s "Considered and rejected" section rules out two alternative denominators:
+
+- **A symbol-level universe** was more honest granularity — Citation units (`ADR-0019`) already define the subsumption math for it — but it requires a multi-language symbol extractor, the exact cost `ADR-0024` already declined to pay elsewhere. The ADR treats this as *deferred, not dropped*: the file-level design is meant to upgrade cleanly without rework once that extractor exists.
+- **A concept universe** — letting an agent decide what "concepts" the codebase contains and count coverage against that invented list — was rejected outright as unfalsifiable: the denominator would vary from run to run and agent to agent, which is fatal for a feature whose entire purpose is being a trustworthy accounting. A universe nothing judged into or out of existence (the mechanical file walk) is the only one a coverage claim can rest on.
+
+Binary covered/uncovered (any citation counts, collapsing the mapped/documented distinction) was rejected for the same "reads ~100% after Round 1" reason discussed above, and a four-tier split (dividing `documented` by page type) was rejected for hard-coding "a Module page isn't real documentation" into the accounting — which the glossary's own Module-page example contradicts.
+
+<Note type="info">
+See <CrossLink id="01KWBCRZ4SDTJPMEAMWSX51ECK" page="Area clustering" /> for how the Louvain partition and `computeAreas` produce the overview `references:` lists this page's `mapped` tier is built on, and <CrossLink id="01KWBCXMTRJDH6ABYC40FGKEHD" page="The routing map: index.json & wiki-index" /> for what `loadOrBuildRoutingMap` actually reads.
+</Note>

@@ -1,0 +1,114 @@
+---
+title: Planning slices selection algorithm
+type: flow
+generated_at_sha: c15bb04
+generated_at: 2026-07-15T02:21:26.925Z
+generated_by:
+  agent_id: direct
+  version: null
+references:
+  - kind: symbol
+    path: src/lib/wiki/planning-slices.ts
+    symbol: areaMembership
+    body_hash: 1929310d3577f55b
+    signature_hash: 3afda29b0ef4ab18
+  - kind: symbol
+    path: src/lib/wiki/planning-slices.ts
+    symbol: connectedComponents
+    body_hash: 92ff261c97617ac0
+    signature_hash: ff70a2d1f255eb2b
+  - kind: symbol
+    path: src/lib/wiki/planning-slices.ts
+    symbol: oneHopContext
+    body_hash: ff693adb66e6979e
+    signature_hash: b839564f32657faa
+capabilities:
+  - path: src/lib/wiki/planning-slices.ts
+    symbol: buildPlanningSlices
+    purpose: enumerate deterministic candidate planning slices (Area, Unmapped-community, and mechanical Boundary) from the live Gap list, import edges, and routing map
+    status: exported
+    body_hash: ad373ec6d375273c
+    signature_hash: f961abd1f5b1bc90
+  - path: src/lib/wiki/planning-slices.ts
+    symbol: selectPlanningSlices
+    purpose: bound a candidate slice list to a scout-call budget with an Area-diversity floor plus greedy novelty-penalized fill
+    status: exported
+    body_hash: 14e8d032b23fa830
+    signature_hash: 67a78bbf000f78da
+  - path: src/lib/wiki/planning-slices.ts
+    symbol: progressByArea
+    purpose: compute per-Area documented-fraction progress from AreaCoverage rollups, used to order the rotation floor
+    status: exported
+    body_hash: 4e0f035a5b48cbfa
+    signature_hash: c2704b2a1acf671c
+id: 01KXG5JKRW07X1AD5FY6YJV961
+provenance: outline
+parent: 01KXGRDZGE2831C4M2ZA7GYSK4
+---
+
+`buildPlanningSlices` and `selectPlanningSlices` in `src/lib/wiki/planning-slices.ts` are the deterministic core behind **Plan next coverage batch** (ADR-0031). Given the live Gap list, import edges, Areas, and the routing map, `buildPlanningSlices` mechanically enumerates every candidate **Planning slice** — no Agent call involved. `selectPlanningSlices` then bounds that candidate set to a scout-call budget: a hard per-Area floor seats one slice per gap-bearing Area (rotated by live coverage progress), and any remaining budget is filled by greedy marginal gain with a novelty penalty. The selected slices are exactly what gets handed to the agentic scout/merge stage next.
+
+<Note type="info">
+This page covers only the pure build/select core. The Agent-driven consumers — scouting each selected slice and merging their proposals — belong to <CrossLink id="01KWBCJY7Q9FNVKXNCRTCA900X" page="Round-2 area deepening" /> and the pipeline wiring in `outline-run.ts`.
+</Note>
+
+## Why this code is pure
+
+`buildPlanningSlices` and `selectPlanningSlices` take plain data in and return plain data out — no I/O, no Agent call, no randomness, no persisted cursor. ADR-0031 draws the determinism boundary exactly here: everything up to and including slice construction and selection is fixture-tested against a synthetic ~1000-file repository (`src/lib/wiki/planning-slices.test.ts`), while scouting and merging — the Agent layer that turns a slice into page proposals — are tested only against mocked scout outputs, never against the fixture. The fixture can assert a hard structural guarantee (*"a hub-heavy Area cannot consume the whole budget"*) exactly because nothing downstream of it is probabilistic; an LLM-driven scout step could not offer that guarantee.
+
+## Building the candidate set
+
+`buildPlanningSlices` takes `{ gaps, edges, areas, map }` and returns an ordered `PlanningSlice[]`. It produces three families of slices, always in the same order for the same inputs:
+
+<StepList>
+<Step number={1} title="Area slices — one per gap-bearing Area">
+Every gap is attributed to an Area by `g.area?.id`, falling back to `areaByFile.get(g.path)` from <Citation path="src/lib/wiki/planning-slices.ts" symbol="areaMembership" />, which mirrors `computeCoverage`'s "first overview in map order wins" attribution so Areas here match the live Coverage rollups. Gaps are grouped by Area id, and one `area:<id>` slice is emitted per Area (sorted by id), seeded with that Area's gap files.
+</Step>
+<Step number={2} title="Unmapped communities — no-overview gap clusters">
+Gaps with no claiming Area ("orphan" gaps) are grouped into connected components using only edges internal to the orphan set, via <Citation path="src/lib/wiki/planning-slices.ts" symbol="connectedComponents" />. Each component becomes a `community:<path>` slice labeled `"Unmapped community"`, with `areaIds` left empty.
+</Step>
+<Step number={3} title="Boundary slices — mechanical cross-Area import edges">
+For every import edge whose endpoints are claimed by two *different* Areas and at least one endpoint is a gap, the two Areas are paired into a sorted `boundary:<a>|<b>` key. All matching edges accumulate into that key's seed set (the gap endpoints only). One Boundary slice is emitted per Area pair, sorted by key.
+</Step>
+</StepList>
+
+Each slice is finalized by a shared `finish` closure that fills in the fields every slice needs for a scout to work from:
+
+- **`contextFiles`** — one-hop inbound/outbound neighbours of the seed gaps (via <Citation path="src/lib/wiki/planning-slices.ts" symbol="oneHopContext" />), *including* already-Documented connectors. These give the scout coherent surrounding context but never count as gaps or estimated gain.
+- **`edges`** — import edges among the seed ∪ context files, in stable sorted order.
+- **`nearbyPages`** — existing pages found via the routing map's reverse (`byFile`) index over the same file set.
+- **`priority`** — three deterministic selection *inputs*, never a pre-baked score: `uniqueGaps` (seed count), `degree` (max Gap-list degree among the seeds), and `areaCount` (Areas crossed — 2 for a boundary, else 1).
+
+<Note type="info" title="Semantic Handoffs are not built here">
+Only *mechanical* Boundary slices — those discoverable from import edges alone — are enumerated by `buildPlanningSlices`. Non-import crossings (a `fetch("/api/…")` matched to the route that serves it) are Agent-reported Handoffs, joined later in the merge pass, per ADR-0031.
+</Note>
+
+<Mermaid chart={`flowchart TD
+  gaps[Gap list] --> areaSlices[Area slices\none per gap-bearing Area]
+  gaps --> orphans[Orphan gaps]
+  orphans --> communities[Unmapped community slices\nconnected components]
+  edges[Import edges] --> boundaries[Boundary slices\ncross-Area edges touching a gap]
+  gaps --> boundaries
+  areas[Areas / routing map] --> areaSlices
+  areas --> boundaries
+  areaSlices --> candidates[Candidate PlanningSlice list]
+  communities --> candidates
+  boundaries --> candidates`} />
+
+## Selecting a bounded, Area-diverse subset
+
+`selectPlanningSlices(slices, { scoutBudget, progress })` bounds the full candidate list to a **scout-call budget** — a count wholly separate from the downstream page-review budget (COD-94: two independent budgets, breadth vs. review size). Selection runs in two rounds.
+
+### Round 1 — the hard per-Area floor
+
+The candidate list is split into single-Area slices (`kind === "area"` with exactly one `areaIds` entry) and everything else. The single-Area slices are sorted:
+
+1. **coverage progress ascending** — `progressByArea` maps each Area's overview id to `documented / total`; never-touched Areas (progress 0) sort first, so rotation across batches falls out of live Coverage with no persisted cursor
+2. **max seed degree descending** — tie-break toward the more load-bearing Area
+3. **stable id ascending** — final tie-break, so the fixture reproduces exactly
+
+The selector seats slices off this sorted "floor" list until either the budget is exhausted or the floor is exhausted. Because each gap-bearing Area contributes *at most one* slice to the floor, a single hub-heavy Area can never occupy more than one seat — degree is a signal inside the ordering, never the ordering itself.
+
+### Round 2 — greedy marginal-gain fill
+
+Any budget left over after the floor is spent on the remaining pool (Boundary and Unmapped-community slices) by repeatedly picking the single best-scoring candidate:

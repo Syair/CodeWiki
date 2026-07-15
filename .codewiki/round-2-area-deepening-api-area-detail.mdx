@@ -1,69 +1,64 @@
 ---
 title: Round-2 area deepening
 type: flow
-generated_at_sha: 79ee748
-generated_at: 2026-07-08T06:39:23.387Z
+generated_at_sha: c15bb04
+generated_at: 2026-07-15T02:21:28.004Z
 generated_by:
-  agent_id: claude
-  version: 2.1.204 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/app/api/area/detail/route.ts
     symbol: POST
-    body_hash: 4f5af8e4f4c8e0b4
+    body_hash: f64e516d0a1e5068
     signature_hash: 33b4e7726a580bb2
   - kind: symbol
     path: src/lib/wiki/deepen-area.ts
     symbol: deepenArea
-    body_hash: 8c6e53f6d0f2f5fc
+    body_hash: ec208c19f04af5ef
     signature_hash: 43e6b5e64c30e788
-  - kind: symbol
-    path: src/lib/wiki/deepen-area.ts
-    symbol: DeepenAreaResult
-    body_hash: a9a497fcc20fff97
-    signature_hash: bf56b83f59a07d85
   - kind: symbol
     path: src/lib/wiki/code-graph/area-detail.ts
     symbol: areaFilesFromReferences
     body_hash: 4dc5f418767e954d
     signature_hash: 2d374d56d18143ca
   - kind: symbol
+    path: src/lib/wiki/code-graph/intent-markers.ts
+    symbol: collectIntentMarkers
+    body_hash: 885eebc4ef8bb45e
+    signature_hash: c548b22cd513d0eb
+  - kind: lines
+    path: src/lib/wiki/deepen-area.ts
+    lines:
+      - 35
+      - 36
+    body_hash: 72f1388451a17b75
+  - kind: symbol
     path: src/lib/wiki/code-graph/area-detail.ts
     symbol: proposeAreaDetail
-    body_hash: 30283999cf81993d
-    signature_hash: 4e8f9057ac79b6eb
+    body_hash: 2f2c898b8dc99228
+    signature_hash: f0c137624f6400a3
   - kind: symbol
     path: src/lib/wiki/code-graph/area-detail.ts
     symbol: buildAreaDetailPrompt
     body_hash: 57a63de6165d5302
     signature_hash: 79689d563315e375
   - kind: symbol
-    path: src/lib/wiki/code-graph/intent-markers.ts
-    symbol: collectIntentMarkers
-    body_hash: 885eebc4ef8bb45e
-    signature_hash: c548b22cd513d0eb
-  - kind: symbol
     path: src/lib/wiki/expand-service.ts
     symbol: expandConcept
-    body_hash: df38f1730ccfad55
+    body_hash: c48b61f4ec5a8ee4
     signature_hash: ea5c2383632f0d63
   - kind: symbol
     path: src/components/wiki/area-detail-panel.tsx
     symbol: AreaDetailPanel
-    body_hash: 4d88e3e9752be8a0
+    body_hash: 75e56a1828166515
     signature_hash: eee741a6e931e329
-  - kind: lines
-    path: src/lib/wiki/deepen-area.ts
-    lines:
-      - 34
-      - 35
-    body_hash: 72f1388451a17b75
 id: 01KWBCJY7Q9FNVKXNCRTCA900X
 provenance: outline
 parent: 01KWBCV8R9T8SS16NFYF07AHYN
 ---
 
-Round 1 gives an Area a single **overview** page. Round-2 deepening is the on-demand step that turns that overview into a small tree: a fresh, Area-scoped outline pass proposes 3–8 **detail pages** (flows, modules, glossary entries) and generates each as a *child* of the overview. The whole sequence is one domain operation — **`deepenArea`** — behind a thin HTTP route at `POST /api/area/detail`, driven from the reader by the **`AreaDetailPanel`** button on any overview page.
+Round 1 gives an Area a single **overview** page. Round-2 deepening is the on-demand step that turns that overview into a small tree: a fresh, Area-scoped outline pass proposes 3–8 **detail pages** (flows, modules, glossary entries) and generates each as a *child* of the overview. The whole sequence is one domain operation — **`deepenArea`** — behind a thin HTTP route at `POST /api/area/detail`. The reader reaches it from the **`AreaDetailPanel`** "Plan detail pages" link on any overview page, which opens the shared Plan review workflow (COD-71).
 
 <Note type="info" title="Where this sits">
 This is the second author-time round, downstream of <CrossLink id="01KVVYDKKCYH7BVQH2V7XA6S04" page="Code-graph area bootstrap" /> (which mints the overview) and built on top of <CrossLink id="01KWBCV8R9T8SS16NFYF07AHYN" page="Bottom-up expansion: the shared expand path" /> (which generates each child). It exists per ADR-0022, COD-39/COD-40.
@@ -72,14 +67,14 @@ This is the second author-time round, downstream of <CrossLink id="01KVVYDKKCYH7
 ## The sequence
 
 <Mermaid chart={`sequenceDiagram
-  participant U as Reader (AreaDetailPanel)
+  participant U as Client (Plan review)
   participant R as POST /api/area/detail
   participant D as deepenArea (lib)
   participant O as proposeAreaDetail
   participant E as expandConcept
   U->>R: POST { slug }
   R->>D: deepenArea({ cwd, wikiDir, slug, resolveAgent })
-  D->>D: readPage + splitPage → must be type "overview"
+  D->>D: readPage + splitPage → must be role "area"
   D->>D: areaFilesFromReferences(refs)
   D->>D: collectIntentMarkers(files)
   D->>O: propose detail pages (scoped to files + markers)
@@ -95,7 +90,7 @@ This is the second author-time round, downstream of <CrossLink id="01KVVYDKKCYH7
 
 <Citation path="src/app/api/area/detail/route.ts" symbol="POST" /> does almost nothing on its own. It decodes the body, requires a non-empty **`slug`**, resolves the target codebase via `resolveAppWikiTarget`, then hands off to `deepenArea` — passing a **lazy `resolveAgent` thunk** rather than an already-resolved agent. The rest of the handler is a `switch` that maps each `DeepenAreaResult` status onto a status code.
 
-The route accepts four fields: `slug` (required), `agentId`, `proposeOnly`, and `cwd`. With `proposeOnly: true` the response carries only `{ areaTitle, files, proposed }`; a full run adds `created`.
+The route accepts five fields: `slug` (required), `agentId`, `model`, `proposeOnly`, and `cwd`. With `proposeOnly: true` the response carries only `{ areaTitle, files, proposed }`; a full run adds `created`.
 
 ### Status mapping
 
@@ -107,7 +102,7 @@ The `DeepenAreaResult` union is exhaustive, so every failure has a distinct HTTP
 | `unparseable` | 422 | Frontmatter didn't parse |
 | `not-overview` | 400 | Slug isn't an Area overview page |
 | `no-files` | 400 | Overview cites no files to scope to |
-| `agent-unavailable` | 404 / 409 | `unknown` id → 404, else conflict |
+| `agent-unavailable` | 404 / 400 / 409 | `unknown` id → 404, `unknown-model` → 400, else conflict |
 | `propose-failed` | 502 | Outline agent gave up after retries |
 | `ok` | 200 | Proposal (and children, unless `proposeOnly`) |
 
@@ -119,16 +114,16 @@ See <CrossLink id="01KVX7S6KA3MNBGNRK2X2CTZJ1" page="Project APIs" /> for the sh
 
 <StepList>
 <Step number={1} title="Validate the page, fail fast">
-Read the page by slug, split its frontmatter, and require `type === "overview"`. A non-overview slug returns `not-overview` **before any agent is resolved** — the agent thunk is only called once the page validates, so bad input never needs a working CLI.
+Read the page by slug, split its frontmatter, and require the page's role to be `area` (via `roleOf` — a legacy `overview` type still infers `area`). A non-Area slug returns `not-overview` **before any agent is resolved** — the agent thunk is only called once the page validates, so bad input never needs a working CLI.
 </Step>
 <Step number={2} title="Recover the file set from citations">
 Scoping needs no extra bookkeeping: the overview already cites its Area's files, so <Citation path="src/lib/wiki/code-graph/area-detail.ts" symbol="areaFilesFromReferences" /> pulls the deduped, sorted `path` set straight out of the page's own `references`. An empty set returns `no-files`.
 </Step>
 <Step number={3} title="Resolve the agent (lazily)">
-Only now is the `resolveAgent` thunk invoked. An unresolvable agent returns `agent-unavailable` carrying the reason (`unknown` / `unavailable` / `none-available`), which the route splits into 404 vs 409.
+Only now is the `resolveAgent` thunk invoked. An unresolvable agent returns `agent-unavailable` carrying the reason (`unknown` / `unknown-model` / `unavailable` / `none-available`), which the route splits into 404 / 400 / 409.
 </Step>
 <Step number={4} title="Collect documented intent">
-<Citation path="src/lib/wiki/code-graph/intent-markers.ts" symbol="collectIntentMarkers" /> scans the Area's files for `NOTE`/`WHY`/`HACK`/`TODO`/`FIXME` comments — the *why* behind the code — capped at `MAX_INTENT_MARKERS` (80) to bound prompt size (COD-52/COD-55).
+<Citation path="src/lib/wiki/code-graph/intent-markers.ts" symbol="collectIntentMarkers" /> scans the Area's files for `NOTE`/`WHY`/`HACK`/`TODO`/`FIXME` comments — the *why* behind the code — capped at `MAX_INTENT_MARKERS` (80) <Citation path="src/lib/wiki/deepen-area.ts" lines={[35,36]} /> to bound prompt size (COD-52/COD-55).
 </Step>
 <Step number={5} title="Propose detail pages">
 <Citation path="src/lib/wiki/code-graph/area-detail.ts" symbol="proposeAreaDetail" /> runs the Area-scoped outline agent. Failure returns `propose-failed` → 502.
@@ -161,4 +156,4 @@ Each outcome is flattened into a `DeepenedChild` (`title`, `status`, and — whe
 
 ## The reader affordance
 
-<Citation path="src/components/wiki/area-detail-panel.tsx" symbol="AreaDetailPanel" /> is the "Plan detail pages" button, rendered only on Area overview pages. Clicking it POSTs `{ slug }` to `/api/area/detail`, moves through `idle → running → done | error`, and on success lists each created child as a link to `/wiki/{slug}` with its outcome status in parentheses. Errors from the route's JSON `{ error }` body surface inline via `readActionResponse`.
+<Citation path="src/components/wiki/area-detail-panel.tsx" symbol="AreaDetailPanel" /> is the "Plan detail pages" affordance, rendered only on Area overview pages. As of COD-71 it no longer generates on click: rather than POSTing to `/api/area/detail`, it is a `Link` to the shared Plan review workflow at `/wiki/plan?scope=area&slug={slug}`. There the server derives the Area's non-**Documented** files from live Coverage, proposes detail pages, and the reader reviews them before any generation runs; approved pages are created as children of this overview with `outline` provenance.

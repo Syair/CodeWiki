@@ -1,8 +1,8 @@
 ---
 title: The MCP live endpoint
 type: overview
-generated_at_sha: eed4ed8
-generated_at: 2026-07-11T03:58:20.287Z
+generated_at_sha: c15bb04
+generated_at: 2026-07-15T02:13:06.293Z
 generated_by:
   agent_id: direct
   version: null
@@ -15,7 +15,7 @@ references:
   - kind: symbol
     path: src/lib/mcp/server.ts
     symbol: createCodewikiMcpServer
-    body_hash: f3422c637f36b070
+    body_hash: 01da4af15a8e8a22
     signature_hash: e98514fe9c786419
   - kind: symbol
     path: src/lib/wiki/target.ts
@@ -30,7 +30,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/routing-map.ts
     symbol: slimRoutingMap
-    body_hash: 68c63887b105ff2c
+    body_hash: 85175bc736657f2b
     signature_hash: 50e4e6b96113e77c
   - kind: symbol
     path: src/lib/mcp/operations.ts
@@ -60,13 +60,13 @@ references:
   - kind: symbol
     path: src/lib/wiki/save-page.ts
     symbol: savePage
-    body_hash: 84cbfecbb276518e
+    body_hash: aeb4441341359c47
     signature_hash: 5adc49b116fbb5e2
   - kind: symbol
     path: src/lib/mcp/operations.ts
-    symbol: checkCoverageOp
-    body_hash: 73aa47b449b999b1
-    signature_hash: 094b54a434e2bb8c
+    symbol: checkDedupOp
+    body_hash: 89a1e1496d24afa2
+    signature_hash: 8d96dc1f2cb29ce1
   - kind: symbol
     path: src/lib/mcp/operations.ts
     symbol: checkDriftOp
@@ -82,7 +82,7 @@ capabilities:
     symbol: createCodewikiMcpServer
     purpose: build the CodeWiki MCP server object (resources + tools) without any stdio, for tests or an in-memory transport
     status: exported
-    body_hash: f3422c637f36b070
+    body_hash: 01da4af15a8e8a22
     signature_hash: e98514fe9c786419
   - path: src/lib/mcp/operations.ts
     symbol: capabilitySearchOp
@@ -115,11 +115,11 @@ capabilities:
     body_hash: ba2b7e3721f88a53
     signature_hash: beac1cba9a71e0eb
   - path: src/lib/mcp/operations.ts
-    symbol: checkCoverageOp
+    symbol: checkDedupOp
     purpose: check whether a concept is already covered by an existing wiki page before authoring a new one
     status: exported
-    body_hash: 73aa47b449b999b1
-    signature_hash: 094b54a434e2bb8c
+    body_hash: 89a1e1496d24afa2
+    signature_hash: 8d96dc1f2cb29ce1
   - path: src/lib/mcp/operations.ts
     symbol: checkDriftOp
     purpose: find which wiki pages changed source paths made stale or broken, with per-reference verdicts
@@ -136,16 +136,18 @@ capabilities:
     symbol: slimRoutingMap
     purpose: strip drift hashes and reverse indexes from the routing map before sending it to an external agent
     status: exported
-    body_hash: 68c63887b105ff2c
+    body_hash: 85175bc736657f2b
     signature_hash: 50e4e6b96113e77c
   - path: src/lib/wiki/save-page.ts
     symbol: savePage
     purpose: validate, stamp, and persist a directly authored CodeWiki page
     status: exported
-    body_hash: 84cbfecbb276518e
+    body_hash: aeb4441341359c47
     signature_hash: 5adc49b116fbb5e2
 id: 01KWBCYTBC6TSZMDKT09NVWG6F
 provenance: outline
+role: area
+parent: 01KXHNWGXCR7532EAJ5AEQYDNP
 ---
 
 The **MCP live endpoint** exposes a generated CodeWiki to a coding agent over the Model Context Protocol (ADR-0020, ADR-0027): a headless stdio server the agent spawns as `codewiki-mcp`, letting it read the wiki's pages, search reusable capabilities, open current source, and author new pages — all against whatever repo the agent is working in.
@@ -173,11 +175,11 @@ The endpoint offers three **Resources** — the primary read surface — mirrore
 - `codewiki://authoring-guide` — the Direct-authoring contract, served straight from `buildAuthoringGuide`.
 - `codewiki://page/{slug}` — one page's MDX body; the listable set comes from <Citation path="src/lib/mcp/operations.ts" symbol="listPageSlugs" />.
 
-The **Tools** are `find_related`, `capability_search`, `get_page`, `get_routing_map`, `get_source`, `get_authoring_guide`, `check_coverage`, `check_drift`, and `save_page`. All but `save_page` are read-only. <Citation path="src/lib/mcp/operations.ts" symbol="capabilitySearchOp" /> is the reuse gate an agent calls *before* writing a new function, and <Citation path="src/lib/mcp/operations.ts" symbol="getSourceOp" /> opens a bounded window of *current* source annotated with the pages that cite it. <Citation path="src/lib/mcp/operations.ts" symbol="getPageOp" /> fetches a page by slug or immutable id.
+The **Tools** are `find_related`, `capability_search`, `get_page`, `get_routing_map`, `get_source`, `get_authoring_guide`, `check_dedup`, `get_coverage`, `check_drift`, and `save_page`. All but `save_page` are read-only. <Citation path="src/lib/mcp/operations.ts" symbol="capabilitySearchOp" /> is the reuse gate an agent calls *before* writing a new function, and <Citation path="src/lib/mcp/operations.ts" symbol="getSourceOp" /> opens a bounded window of *current* source annotated with the pages that cite it. <Citation path="src/lib/mcp/operations.ts" symbol="getPageOp" /> fetches a page by slug or immutable id.
 
 ### `save_page` — the one mutating tool
 
-Writing is **Direct authoring** (ADR-0027): the caller is itself an agent, so CodeWiki never spawns a nested generation agent — there is no `expand` tool and no `CODEWIKI_AGENT` to resolve. Instead the agent authors the MDX body and submits it through `save_page`, backed by <Citation path="src/lib/mcp/operations.ts" symbol="savePageOp" />, which delegates to <Citation path="src/lib/wiki/save-page.ts" symbol="savePage" /> to validate, stamp identity, and integrate the page. Before authoring, an agent runs <Citation path="src/lib/mcp/operations.ts" symbol="checkCoverageOp" /> (a dedup precheck) and, after editing code, <Citation path="src/lib/mcp/operations.ts" symbol="checkDriftOp" /> to find the pages its changes made stale or broken. See <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="Direct wiki authoring" /> for the authoring path itself.
+Writing is **Direct authoring** (ADR-0027): the caller is itself an agent, so CodeWiki never spawns a nested generation agent — there is no `expand` tool and no `CODEWIKI_AGENT` to resolve. Instead the agent authors the MDX body and submits it through `save_page`, backed by <Citation path="src/lib/mcp/operations.ts" symbol="savePageOp" />, which delegates to <Citation path="src/lib/wiki/save-page.ts" symbol="savePage" /> to validate, stamp identity, and integrate the page. Before authoring, an agent runs <Citation path="src/lib/mcp/operations.ts" symbol="checkDedupOp" /> (a dedup precheck) and, after editing code, <Citation path="src/lib/mcp/operations.ts" symbol="checkDriftOp" /> to find the pages its changes made stale or broken. See <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="Direct wiki authoring" /> for the authoring path itself.
 
 <Note type="warning" title="Read-only mode omits it entirely">
 When `CODEWIKI_MCP_READONLY` is set (or `opts.readOnly` is passed), `save_page` is never registered — so it never appears in `tools/list`, not merely rejected at call time.

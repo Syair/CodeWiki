@@ -1,22 +1,32 @@
 ---
 title: "Consolidation: merge, re-parent & discard"
 type: flow
-generated_at_sha: a28bd69
-generated_at: 2026-07-08T07:57:14.696Z
+generated_at_sha: c15bb04
+generated_at: 2026-07-15T02:24:12.553Z
 generated_by:
-  agent_id: claude
-  version: 2.1.204 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/lib/wiki/consolidate.ts
     symbol: proposeConsolidation
-    body_hash: 03044fb3adaeb131
+    body_hash: 1e4d4d0027f6c94b
     signature_hash: a1413c7f91df9afc
   - kind: symbol
-    path: src/lib/wiki/consolidate.ts
-    symbol: consolidationStatus
-    body_hash: de94b00c4963e31f
-    signature_hash: 1282337a11401333
+    path: src/lib/wiki/consolidate-apply.ts
+    symbol: applyConsolidation
+    body_hash: 541035bca2f59118
+    signature_hash: d6f602197f2009e3
+  - kind: symbol
+    path: src/lib/wiki/discard.ts
+    symbol: applyDiscard
+    body_hash: 2b835d507530be17
+    signature_hash: 3a2236e44acd3c0d
+  - kind: symbol
+    path: src/app/api/consolidate/route.ts
+    symbol: POST
+    body_hash: e4596e5b3ae4aa61
+    signature_hash: 33b4e7726a580bb2
   - kind: symbol
     path: src/lib/wiki/consolidate.ts
     symbol: enrichProposal
@@ -24,19 +34,24 @@ references:
     signature_hash: 2b5164ef2aee1122
   - kind: symbol
     path: src/lib/wiki/consolidate.ts
-    symbol: pickParentByReferences
-    body_hash: ef5a506761251f78
-    signature_hash: d1da2e8b3b95636b
-  - kind: symbol
-    path: src/lib/wiki/consolidate-apply.ts
-    symbol: applyConsolidation
-    body_hash: 541035bca2f59118
-    signature_hash: d6f602197f2009e3
+    symbol: consolidationStatus
+    body_hash: de94b00c4963e31f
+    signature_hash: 1282337a11401333
   - kind: symbol
     path: src/lib/wiki/consolidate-apply.ts
     symbol: applyMerge
     body_hash: bcd29d72286ad1f2
     signature_hash: f7b657a2cfe8267b
+  - kind: symbol
+    path: src/lib/wiki/crosslinks.ts
+    symbol: rewriteCrossLinkId
+    body_hash: 51c8e10d802b308b
+    signature_hash: 3eb70c9c69cd79fc
+  - kind: symbol
+    path: src/lib/wiki/commit.ts
+    symbol: commitStructuralChange
+    body_hash: 892014986a536bfe
+    signature_hash: f7ec6f5d905e683c
   - kind: symbol
     path: src/lib/wiki/consolidate-apply.ts
     symbol: applyReparent
@@ -48,38 +63,21 @@ references:
     body_hash: 3601816e3d0f26a2
     signature_hash: 353c6e6108d03a06
   - kind: symbol
+    path: src/lib/wiki/consolidate.ts
+    symbol: pickParentByReferences
+    body_hash: ef5a506761251f78
+    signature_hash: d1da2e8b3b95636b
+  - kind: symbol
     path: src/lib/wiki/discard.ts
     symbol: inspectDiscard
     body_hash: 799a49a92f5e9956
     signature_hash: 378b9eee931d0b4b
-  - kind: symbol
-    path: src/lib/wiki/discard.ts
-    symbol: applyDiscard
-    body_hash: 2b835d507530be17
-    signature_hash: 3a2236e44acd3c0d
-  - kind: symbol
-    path: src/lib/wiki/commit.ts
-    symbol: commitStructuralChange
-    body_hash: 892014986a536bfe
-    signature_hash: f7ec6f5d905e683c
-  - kind: symbol
-    path: src/lib/wiki/crosslinks.ts
-    symbol: rewriteCrossLinkId
-    body_hash: 51c8e10d802b308b
-    signature_hash: 3eb70c9c69cd79fc
-  - kind: symbol
-    path: src/app/api/consolidate/route.ts
-    symbol: POST
-    body_hash: e4596e5b3ae4aa61
-    signature_hash: 33b4e7726a580bb2
-  - kind: file
-    path: docs/adr/0015-accumulation-triggered-consolidation.md
 capabilities:
   - path: src/lib/wiki/consolidate.ts
     symbol: proposeConsolidation
     purpose: find duplicate and misfiled wiki pages to merge or re-file, based on which code files they cite
     status: exported
-    body_hash: 03044fb3adaeb131
+    body_hash: 1e4d4d0027f6c94b
     signature_hash: a1413c7f91df9afc
   - path: src/lib/wiki/consolidate-apply.ts
     symbol: applyConsolidation

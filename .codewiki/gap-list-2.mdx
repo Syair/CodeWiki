@@ -1,0 +1,37 @@
+---
+title: Gap list
+type: glossary
+generated_at_sha: c15bb04
+generated_at: 2026-07-15T02:24:13.608Z
+generated_by:
+  agent_id: direct
+  version: null
+references:
+  - kind: symbol
+    path: src/lib/wiki/coverage.ts
+    symbol: computeCoverage
+    body_hash: c53059bdbc260277
+    signature_hash: 3911ea57659df62f
+capabilities:
+  - path: src/lib/wiki/code-graph/god-nodes.ts
+    symbol: rankLoadBearing
+    purpose: rank files by import-graph degree (fan-in + fan-out) to surface the most-connected, load-bearing files, with barrel/index files filtered out as noise
+    status: exported
+    body_hash: 396a5eca0c4ad341
+    signature_hash: 4f53b4c3e97d993e
+id: 01KXG61QA0GZBG2JS340YQEJ8B
+provenance: outline
+parent: 01KXG5JWPMK74B78PK47CX4SM2
+---
+
+The **Gap list** is the `gaps` field of a `CoverageReport` — a degree-ranked worklist of every non-`documented` file in the wiki's File universe, ordered load-bearing-first. It answers a different question than the coverage tiers themselves: not "what's the state of every file?" but "what should get documented next?"
+
+<Note type="info">
+The Gap list is computed inside <Citation path="src/lib/wiki/coverage.ts" symbol="computeCoverage" />, the same pure core that produces the coverage tiers. It is one array among several on the returned `CoverageReport`, not a separate pipeline.
+</Note>
+
+## How it differs from the raw coverage tiers
+
+`computeCoverage` classifies every file in the universe into one of three tiers — `documented`, `mapped`, or `unmapped` — by joining the file set against the routing map's citations. See <CrossLink id="01KXG5JWPMK74B78PK47CX4SM2" page="Live coverage computation" /> for how that classification works. The tiers are **flat counts**: a rollup of how many files fall into each bucket, with no notion of which unmapped or mapped file matters more than another.
+
+The Gap list takes the `mapped` and `unmapped` files — everything that isn't yet `documented` — and reorders them by **import-graph degree** instead of alphabetically or by tier. Each row is a `CoverageGap`:

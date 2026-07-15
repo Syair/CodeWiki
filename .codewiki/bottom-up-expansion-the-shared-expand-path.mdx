@@ -1,52 +1,62 @@
 ---
 title: The shared expand path
 type: flow
-generated_at_sha: 72aeda5
-generated_at: 2026-07-10T16:04:07.388Z
+generated_at_sha: c15bb04
+generated_at: 2026-07-15T02:13:07.706Z
 generated_by:
-  agent_id: claude
-  version: 2.1.206 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/lib/wiki/expand-service.ts
     symbol: expandConcept
-    body_hash: df38f1730ccfad55
+    body_hash: c48b61f4ec5a8ee4
     signature_hash: ea5c2383632f0d63
   - kind: symbol
-    path: src/lib/wiki/expand-service.ts
-    symbol: ExpandConceptOptions
-    body_hash: 442f39ad984967ec
-    signature_hash: 6483c6012d254a63
-  - kind: symbol
-    path: src/lib/wiki/expand-service.ts
-    symbol: ExpandOutcome
-    body_hash: 7e747ce2579870c6
-    signature_hash: caf573551d42673a
-  - kind: symbol
-    path: src/lib/wiki/expand-service.ts
-    symbol: pageRef
-    body_hash: ccc5c043699a26d3
-    signature_hash: bfbb9d5a48f8d51f
-  - kind: symbol
     path: src/lib/wiki/expand.ts
-    symbol: findCoverage
-    body_hash: 92ef741fd2af204a
-    signature_hash: 54ce9199eb9cb6b0
+    symbol: findDuplicate
+    body_hash: 3b73441a62bc6aaf
+    signature_hash: 99c4cbddb925de93
   - kind: symbol
     path: src/lib/wiki/expand-lock.ts
     symbol: withExpandLock
     body_hash: 2504f98d2359d73b
     signature_hash: 046b9b5e1372e2e9
   - kind: symbol
+    path: src/lib/wiki/expand-budget.ts
+    symbol: chargeGenerationBudget
+    body_hash: b2d021af897927b4
+    signature_hash: 677eb0f9f3f5ba34
+  - kind: symbol
     path: src/lib/wiki/expand-lock.ts
     symbol: tryAcquireExpandLock
     body_hash: 3f4a95936d348b78
     signature_hash: f212c4e71c220c4a
   - kind: symbol
-    path: src/lib/wiki/expand-budget.ts
-    symbol: chargeGenerationBudget
-    body_hash: b2d021af897927b4
-    signature_hash: 677eb0f9f3f5ba34
+    path: src/lib/wiki/expand-service.ts
+    symbol: ExpandConceptOptions
+    body_hash: 442f39ad984967ec
+    signature_hash: 6483c6012d254a63
+  - kind: symbol
+    path: src/app/api/expand/route.ts
+    symbol: POST
+    body_hash: 791b34d80e94d38f
+    signature_hash: 33b4e7726a580bb2
+  - kind: symbol
+    path: src/lib/wiki/deepen-area.ts
+    symbol: deepenArea
+    body_hash: ec208c19f04af5ef
+    signature_hash: 43e6b5e64c30e788
+  - kind: symbol
+    path: src/lib/wiki/save-page.ts
+    symbol: savePage
+    body_hash: aeb4441341359c47
+    signature_hash: 5adc49b116fbb5e2
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: checkDedupOp
+    body_hash: 89a1e1496d24afa2
+    signature_hash: 8d96dc1f2cb29ce1
   - kind: symbol
     path: src/lib/wiki/layout.ts
     symbol: expandLockDir
@@ -57,39 +67,19 @@ references:
     symbol: expandBudgetPath
     body_hash: c5bcfd2dac44c3fc
     signature_hash: 95fdad27e1781bdd
-  - kind: symbol
-    path: src/app/api/expand/route.ts
-    symbol: POST
-    body_hash: f27cd3eb19e8643d
-    signature_hash: 33b4e7726a580bb2
-  - kind: symbol
-    path: src/lib/wiki/deepen-area.ts
-    symbol: deepenArea
-    body_hash: 8c6e53f6d0f2f5fc
-    signature_hash: 43e6b5e64c30e788
-  - kind: symbol
-    path: src/lib/wiki/save-page.ts
-    symbol: savePage
-    body_hash: 84cbfecbb276518e
-    signature_hash: 5adc49b116fbb5e2
-  - kind: symbol
-    path: src/lib/mcp/operations.ts
-    symbol: checkCoverageOp
-    body_hash: 73aa47b449b999b1
-    signature_hash: 094b54a434e2bb8c
 capabilities:
   - path: src/lib/wiki/expand-service.ts
     symbol: expandConcept
     purpose: retrieve an existing page covering a concept or generate a new one as a child page, with cross-process dedup/locking/rate-limiting
     status: exported
-    body_hash: df38f1730ccfad55
+    body_hash: c48b61f4ec5a8ee4
     signature_hash: ea5c2383632f0d63
   - path: src/lib/wiki/expand.ts
-    symbol: findCoverage
+    symbol: findDuplicate
     purpose: check whether the wiki already has a page covering a concept, by fuzzy title match, before generating a duplicate
     status: exported
-    body_hash: 92ef741fd2af204a
-    signature_hash: 54ce9199eb9cb6b0
+    body_hash: 3b73441a62bc6aaf
+    signature_hash: 99c4cbddb925de93
   - path: src/lib/wiki/expand-lock.ts
     symbol: withExpandLock
     purpose: run a critical section under a single cross-process lock so two writers (web server, MCP process) can't race
@@ -106,14 +96,14 @@ capabilities:
     symbol: deepenArea
     purpose: propose and generate an Area's detail pages as children of its overview, reusing expand's dedup/lock/budget machinery
     status: exported
-    body_hash: 8c6e53f6d0f2f5fc
+    body_hash: ec208c19f04af5ef
     signature_hash: 43e6b5e64c30e788
 id: 01KWBCV8R9T8SS16NFYF07AHYN
 provenance: outline
 parent: 01KVVYBRAN5G7VRZAWZ8GA52H4
 ---
 
-Every path that grows the wiki bottom-up — on demand, one concept at a time, anchored under a parent page — funnels through the same **retrieve-or-generate** critical section instead of each caller reimplementing dedup and locking. That shared section is `expandConcept` in <Citation path="src/lib/wiki/expand-service.ts" symbol="expandConcept" />, plus a small family of primitives it composes (`findCoverage`, `withExpandLock`, `chargeGenerationBudget`) that other write paths reuse individually.
+Every path that grows the wiki bottom-up — on demand, one concept at a time, anchored under a parent page — funnels through the same **retrieve-or-generate** critical section instead of each caller reimplementing dedup and locking. That shared section is `expandConcept` in <Citation path="src/lib/wiki/expand-service.ts" symbol="expandConcept" />, plus a small family of primitives it composes (`findDuplicate`, `withExpandLock`, `chargeGenerationBudget`) that other write paths reuse individually.
 
 <Note type="warning" title="Only two full callers of expandConcept today">
 Before ADR-0027, the MCP live endpoint's `expand` tool was a third caller. That tool was removed: an agent talking to the live endpoint now writes directly via `save_page` (<CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="Direct wiki authoring" />), which shares the **lock** and the **dedup rule** with `expandConcept` but not the whole function — it never spawns a generation `Agent` and never charges the generation budget. The two remaining callers of the full `expandConcept` critical section are `POST /api/expand` and `deepenArea`.
@@ -136,7 +126,7 @@ This bottom-up, on-demand growth contrasts with the top-down passes documented i
   participant Gen as generatePage
 
   Caller->>EC: concept, parentId, agent
-  EC->>Map: findCoverage(concept)
+  EC->>Map: findDuplicate(concept)
   alt already covered
     Map-->>EC: hit
     EC-->>Caller: { status: "exists", page }
@@ -146,7 +136,7 @@ This bottom-up, on-demand growth contrasts with the top-down passes documented i
       Lock-->>EC: busy
       EC-->>Caller: { status: "busy" }
     else lock acquired
-      EC->>Map: re-check findCoverage(concept)
+      EC->>Map: re-check findDuplicate(concept)
       alt now covered (raced)
         Map-->>EC: hit
         EC-->>Caller: { status: "exists", page }
@@ -168,9 +158,9 @@ This bottom-up, on-demand growth contrasts with the top-down passes documented i
 
 The five steps, all inside <Citation path="src/lib/wiki/expand-service.ts" symbol="expandConcept" /> (lines 85-148):
 
-1. **Dedup-at-source, no lock.** `findCoverage` (<Citation path="src/lib/wiki/expand.ts" symbol="findCoverage" />) does a fuzzy title-token overlap over the routing map's pages and returns the best match above a `0.6` threshold, or `null`. This is the overwhelmingly common path — most expand calls hit an existing page and return in a single read.
+1. **Dedup-at-source, no lock.** `findDuplicate` (<Citation path="src/lib/wiki/expand.ts" symbol="findDuplicate" />) does a fuzzy title-token overlap over the routing map's pages and returns the best match above a `0.6` threshold, or `null`. This is the overwhelmingly common path — most expand calls hit an existing page and return in a single read.
 2. **Acquire the global expand lock.** `withExpandLock` (<Citation path="src/lib/wiki/expand-lock.ts" symbol="withExpandLock" />) serializes the rest of the critical section across *processes*, not just within one — the web server and an MCP process both write to the same `.codewiki/` directory, so an in-memory mutex wouldn't help.
-3. **Re-check dedup under the lock.** A second caller that lost the race to step 2 may have generated the same concept while this caller waited; re-running `findCoverage` catches that instead of creating a near-duplicate.
+3. **Re-check dedup under the lock.** A second caller that lost the race to step 2 may have generated the same concept while this caller waited; re-running `findDuplicate` catches that instead of creating a near-duplicate.
 4. **Charge the shared generation budget.** `chargeGenerationBudget` (<Citation path="src/lib/wiki/expand-budget.ts" symbol="chargeGenerationBudget" />) enforces a sliding-window cap (default 10 generations per 10 minutes, overridable via `CODEWIKI_EXPAND_CAP` / `CODEWIKI_EXPAND_WINDOW_MS`) so one agent can't spam generations through either entry point. Dedup hits never count against this budget — only real generations do.
 5. **Generate, write, rebuild.** `generatePage` (imported lazily so the live endpoint's module graph stays free of the Next MDX/RSC runtime unless a generation actually happens) is the same page-writing machinery documented in <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" />. It rebuilds the routing map itself; `expandConcept` re-reads it afterward to build the `PageRef` for the response.
 
@@ -194,22 +184,22 @@ The five steps, all inside <Citation path="src/lib/wiki/expand-service.ts" symbo
 <Citation path="src/lib/wiki/save-page.ts" symbol="savePage" /> (the MCP `save_page` tool behind <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="Direct wiki authoring" />) is a *different* write path: an agent authors the page's full content itself rather than asking `expandConcept` to spawn a generation. It still reuses two of the same primitives directly:
 
 - `withExpandLock` wraps its entire create/update integration (dedup re-check, slug claim, write, routing-map rebuild) — the same lock directory `expandConcept` uses, so a direct-authoring write and an `expandConcept` generation can never race each other.
-- `findCoverage(lockedMap, input.title)`, run under that lock, is the authoritative duplicate check for direct authoring — the exact same coverage rule `expandConcept` uses in its own re-check step.
+- `findDuplicate(lockedMap, input.title)`, run under that lock, is the authoritative duplicate check for direct authoring — the exact same dedup rule `expandConcept` uses in its own re-check step.
 
 It does **not** call `chargeGenerationBudget` — there is no spawned generation to cap, since the calling agent is already the one doing the writing.
 
-A third, read-only tool, `checkCoverageOp` (<Citation path="src/lib/mcp/operations.ts" symbol="checkCoverageOp" />), calls `findCoverage` directly with no lock at all — it's an advisory precheck an agent can run before bothering to author a page, distinct from the authoritative check inside `save_page`.
+A third, read-only tool, `checkDedupOp` (<Citation path="src/lib/mcp/operations.ts" symbol="checkDedupOp" />), calls `findDuplicate` directly with no lock at all — it's an advisory precheck an agent can run before bothering to author a page, distinct from the authoritative check inside `save_page`.
 
 ## Shared primitives at a glance
 
-| Path | `expandConcept` (full 5 steps) | `findCoverage` direct | `withExpandLock` direct | `chargeGenerationBudget` |
+| Path | `expandConcept` (full 5 steps) | `findDuplicate` direct | `withExpandLock` direct | `chargeGenerationBudget` |
 | --- | --- | --- | --- | --- |
 | `POST /api/expand` | ✅ | — | — | — |
 | `deepenArea` (Round-2 deepening) | ✅ (once per proposed page) | — | — | — |
 | `save_page` (Direct authoring) | — | ✅ | ✅ | — |
-| `checkCoverageOp` (Coverage-check tool) | — | ✅ | — | — |
+| `checkDedupOp` (Dedup-check tool) | — | ✅ | — | — |
 
-`findCoverage` is the symbol shared across the most independent paths (three); `withExpandLock` guards both real write paths (`expandConcept`'s two callers, and `save_page`); `expandConcept` itself is shared by exactly two callers.
+`findDuplicate` is the symbol shared across the most independent paths (three); `withExpandLock` guards both real write paths (`expandConcept`'s two callers, and `save_page`); `expandConcept` itself is shared by exactly two callers.
 
 ## Runtime state, not committed pages
 

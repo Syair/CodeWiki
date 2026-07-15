@@ -1,46 +1,53 @@
 ---
 title: The immutable page id
 type: glossary
-generated_at_sha: eed4ed8
-generated_at: 2026-07-11T05:05:24.276Z
+generated_at_sha: c15bb04
+generated_at: 2026-07-15T02:13:06.711Z
 generated_by:
-  agent_id: claude
-  version: 2.1.206 (Claude Code)
+  agent_id: direct
+  version: null
 references:
+  - kind: file
+    path: docs/adr/0013-hierarchical-identity-forest-and-routing-map.md
   - kind: symbol
     path: src/lib/wiki/id.ts
     symbol: newPageId
     body_hash: e4d3b349d704a829
     signature_hash: 102dbbf2d30f0849
   - kind: symbol
-    path: src/lib/wiki/id.ts
+    path: src/lib/wiki/id-format.ts
     symbol: isValidPageId
-    body_hash: 3a84508ee3285da0
-    signature_hash: 2eb8a87bcae1045e
+    body_hash: 88ca994e0c35f585
+    signature_hash: c2f69249f047e004
   - kind: symbol
     path: src/lib/wiki/schema.ts
     symbol: FrontmatterSchema
-    body_hash: 5a0a6429b0fbf124
+    body_hash: 882c9ead32825577
     signature_hash: 70dfa3e26592e101
   - kind: symbol
-    path: src/lib/wiki/schema.ts
-    symbol: PageType
-    body_hash: 37b274f96f43c0ed
-    signature_hash: 0dd13991cf858b16
+    path: src/lib/wiki/page-graph.ts
+    symbol: GraphNode
+    body_hash: 5f67a489b34fe69b
+    signature_hash: a8a2f2bd03564d5f
+  - kind: symbol
+    path: src/lib/wiki/page-graph.ts
+    symbol: scanCrossLinks
+    body_hash: 946368fd53865a06
+    signature_hash: 5fcff148f0b07f0e
+  - kind: symbol
+    path: src/lib/wiki/save-page.ts
+    symbol: savePage
+    body_hash: aeb4441341359c47
+    signature_hash: 5adc49b116fbb5e2
   - kind: symbol
     path: src/lib/wiki/routing-map.ts
     symbol: stampIdentity
-    body_hash: 7cc5486a718d3beb
-    signature_hash: 94fe5cf02a56f135
-  - kind: symbol
-    path: src/lib/wiki/routing-map.ts
-    symbol: ensurePageIds
-    body_hash: 6ca21fa278fed8f5
-    signature_hash: 6d60808dd0ab70a0
+    body_hash: 56bdcc0f0211fddb
+    signature_hash: ee3f49b0dc972432
   - kind: symbol
     path: src/lib/wiki/routing-map.ts
     symbol: buildRoutingMap
-    body_hash: 97f1639a1ce691f7
+    body_hash: 16303fd5b7ac136b
     signature_hash: 7d6e8eca2a564316
   - kind: symbol
     path: src/lib/wiki/routing-map.ts
@@ -48,29 +55,10 @@ references:
     body_hash: 6bcbad06a17dcc67
     signature_hash: 15896cb96252c925
   - kind: symbol
-    path: src/lib/wiki/page-graph.ts
-    symbol: scanCrossLinks
-    body_hash: 3cbcdd677ec9d654
-    signature_hash: 5fcff148f0b07f0e
-  - kind: symbol
-    path: src/lib/wiki/page-graph.ts
-    symbol: GraphNode
-    body_hash: 5f67a489b34fe69b
-    signature_hash: a8a2f2bd03564d5f
-  - kind: lines
-    path: src/lib/wiki/generate-page.ts
-    lines:
-      - 322
-      - 379
-    body_hash: 0a1dbf6abb940622
-  - kind: lines
-    path: src/lib/wiki/save-page.ts
-    lines:
-      - 468
-      - 513
-    body_hash: 48ce1b25703a601b
-  - kind: file
-    path: docs/adr/0013-hierarchical-identity-forest-and-routing-map.md
+    path: src/lib/wiki/routing-map.ts
+    symbol: ensurePageIds
+    body_hash: 6ca21fa278fed8f5
+    signature_hash: 6d60808dd0ab70a0
 capabilities:
   - path: src/lib/wiki/id.ts
     symbol: newPageId
@@ -78,18 +66,18 @@ capabilities:
     status: exported
     body_hash: e4d3b349d704a829
     signature_hash: 102dbbf2d30f0849
-  - path: src/lib/wiki/id.ts
+  - path: src/lib/wiki/id-format.ts
     symbol: isValidPageId
     purpose: check whether a string is a well-formed page id (26-char Crockford base32)
     status: exported
-    body_hash: 3a84508ee3285da0
-    signature_hash: 2eb8a87bcae1045e
+    body_hash: 88ca994e0c35f585
+    signature_hash: c2f69249f047e004
   - path: src/lib/wiki/routing-map.ts
     symbol: stampIdentity
     purpose: write the immutable id, provenance, and forest parent into a page's MDX frontmatter
     status: exported
-    body_hash: 7cc5486a718d3beb
-    signature_hash: 94fe5cf02a56f135
+    body_hash: 56bdcc0f0211fddb
+    signature_hash: ee3f49b0dc972432
   - path: src/lib/wiki/routing-map.ts
     symbol: ensurePageIds
     purpose: backfill a stable id onto every wiki page that is missing one (identity migration)
@@ -128,7 +116,7 @@ export function newPageId(now: number = Date.now()): string {
   return encodeTime(now) + encodeRandom();
 }`}</CodeEmbed>
 
-<Citation path="src/lib/wiki/id.ts" symbol="isValidPageId" /> is the matching guard — it tests the 26-char Crockford-base32 shape (the alphabet excludes `I`, `L`, `O`, `U` to avoid transcription ambiguity).
+<Citation path="src/lib/wiki/id-format.ts" symbol="isValidPageId" /> is the matching guard — it tests the 26-char Crockford-base32 shape (the alphabet excludes `I`, `L`, `O`, `U` to avoid transcription ambiguity).
 
 In the schema, <Citation path="src/lib/wiki/schema.ts" symbol="FrontmatterSchema" /> marks `id` optional *only* so pre-pivot pages still validate; once `ensurePageIds` has stamped them it is effectively required.
 
@@ -156,7 +144,7 @@ Three write paths all lean on the guarantee that an id, once minted, is reused r
 
 <StepList>
 <Step number={1} title="Direct authoring stamping">
-When an external agent writes a page through the live endpoint, CodeWiki — not the agent — stamps identity. On **create**, <Citation path="src/lib/wiki/save-page.ts" symbol="handleSavePage" /> mints a fresh id via `newPageId` and records `provenance: "direct"`; on **update** it reuses the *existing* id and refuses to let `parentId` change (a re-parent is a structural move, reserved for consolidation). See <CrossLink id="01KX7P4V30NTK9VN6P590NX758" page="Direct authoring write path" />.
+When an external agent writes a page through the live endpoint, CodeWiki — not the agent — stamps identity. On **create**, <Citation path="src/lib/wiki/save-page.ts" symbol="savePage" /> mints a fresh id via `newPageId` and records `provenance: "direct"`; on **update** it reuses the *existing* id and refuses to let `parentId` change (a re-parent is a structural move, reserved for consolidation). See <CrossLink id="01KX7P4V30NTK9VN6P590NX758" page="Direct authoring write path" />.
 </Step>
 <Step number={2} title="Drift capture (regeneration)">
 A regen rewrites a page's body and references but must not orphan it. `generate-page.ts` reads back the existing page's `id`, `parent`, and `provenance` and re-applies them through <Citation path="src/lib/wiki/routing-map.ts" symbol="stampIdentity" /> — an omitted field falls back to the existing value, so the rewrite keeps its identity and every inbound cross-link. See <CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" />.

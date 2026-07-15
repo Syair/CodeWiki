@@ -1,62 +1,32 @@
 ---
 title: Page Generation, Growth & Indexing
 type: overview
-generated_at_sha: 84f1b55
-generated_at: 2026-06-24T04:30:29.109Z
+generated_at_sha: c15bb04
+generated_at: 2026-07-15T02:13:08.111Z
 generated_by:
-  agent_id: claude
-  version: 2.1.187 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/lib/wiki/generate-page.ts
     symbol: generatePage
-    body_hash: e57dcbdbea3ca637
+    body_hash: 7991e3885e261f4e
     signature_hash: 446e67d21ca98495
   - kind: symbol
-    path: src/lib/wiki/expand-service.ts
-    symbol: expandConcept
-    body_hash: a1fe700749c11771
-    signature_hash: ea5c2383632f0d63
+    path: src/lib/wiki/prompts.ts
+    symbol: buildPagePrompt
+    body_hash: 2447c7632659e9e6
+    signature_hash: b66e586cd4f25703
   - kind: symbol
-    path: src/lib/wiki/expand.ts
-    symbol: findCoverage
-    body_hash: 92ef741fd2af204a
-    signature_hash: 54ce9199eb9cb6b0
+    path: src/lib/wiki/extract.ts
+    symbol: extractMdx
+    body_hash: dfe1d5a9a8159d0b
+    signature_hash: cf0d0ea7586befec
   - kind: symbol
-    path: src/lib/wiki/find-related.ts
-    symbol: findRelated
-    body_hash: 4716291ec6c61f16
-    signature_hash: f4bb25205d4ef516
-  - kind: symbol
-    path: src/lib/wiki/expand-lock.ts
-    symbol: withExpandLock
-    body_hash: 1bbff319d551997c
-    signature_hash: 57c93f86f1d93516
-  - kind: symbol
-    path: src/lib/wiki/expand-budget.ts
-    symbol: chargeGenerationBudget
-    body_hash: dd574e2722b2f6be
-    signature_hash: 0243fd1985306fc5
-  - kind: symbol
-    path: src/lib/wiki/consolidate.ts
-    symbol: proposeConsolidation
-    body_hash: ad5116dd9ca9535c
-    signature_hash: a1413c7f91df9afc
-  - kind: symbol
-    path: src/lib/wiki/consolidate-apply.ts
-    symbol: applyMerge
-    body_hash: 47afed6532e8e3b4
-    signature_hash: 5ea6e685e203a060
-  - kind: symbol
-    path: src/lib/wiki/discard.ts
-    symbol: applyDiscard
-    body_hash: e2c66d4774ac9ee7
-    signature_hash: b07da62cf23b1bb4
-  - kind: symbol
-    path: src/lib/wiki/page-graph.ts
-    symbol: buildPageGraphData
-    body_hash: 6688b2c548109452
-    signature_hash: 94559eda7af4bdab
+    path: src/lib/wiki/id.ts
+    symbol: newPageId
+    body_hash: e4d3b349d704a829
+    signature_hash: 102dbbf2d30f0849
   - kind: symbol
     path: src/lib/wiki/crosslinks.ts
     symbol: bindCrossLinkIds
@@ -68,62 +38,88 @@ references:
     body_hash: 5a7648e5bfb78f67
     signature_hash: f69bb323d49950aa
   - kind: symbol
-    path: src/lib/wiki/id.ts
-    symbol: newPageId
-    body_hash: e4d3b349d704a829
-    signature_hash: 102dbbf2d30f0849
-  - kind: symbol
-    path: src/lib/wiki/extract.ts
-    symbol: extractMdx
-    body_hash: 1b67816e29ab23f5
-    signature_hash: cf0d0ea7586befec
-  - kind: symbol
-    path: src/lib/wiki/prompts.ts
-    symbol: buildPagePrompt
-    body_hash: cc424adc348e4e58
-    signature_hash: b66e586cd4f25703
-  - kind: symbol
     path: src/lib/drift/frontmatter.ts
     symbol: splitPage
     body_hash: cebcaf2fdd3013c9
     signature_hash: ab38a34027e89067
   - kind: symbol
+    path: src/lib/wiki/expand-service.ts
+    symbol: expandConcept
+    body_hash: c48b61f4ec5a8ee4
+    signature_hash: ea5c2383632f0d63
+  - kind: symbol
+    path: src/lib/wiki/expand.ts
+    symbol: findDuplicate
+    body_hash: 3b73441a62bc6aaf
+    signature_hash: 99c4cbddb925de93
+  - kind: symbol
+    path: src/lib/wiki/expand-lock.ts
+    symbol: withExpandLock
+    body_hash: 2504f98d2359d73b
+    signature_hash: 046b9b5e1372e2e9
+  - kind: symbol
+    path: src/lib/wiki/expand-budget.ts
+    symbol: chargeGenerationBudget
+    body_hash: b2d021af897927b4
+    signature_hash: 677eb0f9f3f5ba34
+  - kind: symbol
     path: src/lib/mcp/server.ts
     symbol: createCodewikiMcpServer
-    body_hash: 00e285ad7d58b787
+    body_hash: 01da4af15a8e8a22
     signature_hash: e98514fe9c786419
-  - kind: symbol
-    path: src/lib/mcp/operations.ts
-    symbol: findRelatedOp
-    body_hash: b346f2bf2878c364
-    signature_hash: 58586221a6c7f780
   - kind: file
     path: src/lib/mcp/main.ts
   - kind: symbol
-    path: src/app/api/consolidate/route.ts
-    symbol: POST
-    body_hash: c3889153333dd2ab
-    signature_hash: 33b4e7726a580bb2
+    path: src/lib/wiki/find-related.ts
+    symbol: findRelated
+    body_hash: f055a139a0dbef1c
+    signature_hash: 548b6d80f549ba5c
   - kind: symbol
     path: src/app/api/find-related/route.ts
     symbol: POST
-    body_hash: ca8f79b42158119a
+    body_hash: 4c183e7fd90a8144
     signature_hash: 33b4e7726a580bb2
-  - kind: lines
-    path: src/app/(app)/wiki/graph/page.tsx
-    lines:
-      - 9
-      - 22
-    body_hash: adca7fd322871133
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: findRelatedOp
+    body_hash: c64573ce7c8ea4b6
+    signature_hash: f6ca9c7694eeda6c
+  - kind: symbol
+    path: src/lib/wiki/consolidate.ts
+    symbol: proposeConsolidation
+    body_hash: 1e4d4d0027f6c94b
+    signature_hash: a1413c7f91df9afc
+  - kind: symbol
+    path: src/lib/wiki/consolidate-apply.ts
+    symbol: applyMerge
+    body_hash: bcd29d72286ad1f2
+    signature_hash: f7b657a2cfe8267b
+  - kind: symbol
+    path: src/app/api/consolidate/route.ts
+    symbol: POST
+    body_hash: e4596e5b3ae4aa61
+    signature_hash: 33b4e7726a580bb2
+  - kind: symbol
+    path: src/lib/wiki/discard.ts
+    symbol: applyDiscard
+    body_hash: 2b835d507530be17
+    signature_hash: 3a2236e44acd3c0d
+  - kind: symbol
+    path: src/lib/wiki/page-graph.ts
+    symbol: buildPageGraphData
+    body_hash: 71b8ff5a3d08e80e
+    signature_hash: 09e4dc069e8e4872
 id: 01KVVYBRAN5G7VRZAWZ8GA52H4
 provenance: outline
+role: area
+parent: 01KXHNWGXCAEM2TVNBE9CD56G4
 ---
 
 This subsystem is the wiki's content engine: it turns a concept into one validated MDX page, grows the page forest *on demand* as readers and agents hit gaps, keeps that forest from sprawling, and maintains the indexes navigation depends on. Three concerns intertwine here — **generation** (make a correct page), **growth** (decide whether to make one at all, safely), and **indexing** (the routing map, id-keyed cross-links, and the knowledge graph). The unifying principle, recurring across ADR-0013/0014/0015/0020, is *dedup-at-source plus immutable identity*: never create a near-duplicate when an existing page covers the concept, and give every page a permanent id so links and structure survive renames and merges.
 
 **Generation.** <Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" /> is the reusable per-page pipeline shared by the HTTP route and the batch outline runner. It builds an agent-neutral prompt with <Citation path="src/lib/wiki/prompts.ts" symbol="buildPagePrompt" />, spawns the agent, pulls the MDX out of noisy stdout with <Citation path="src/lib/wiki/extract.ts" symbol="extractMdx" />, validates (with one retry per ADR-0007), then before the page touches disk it captures drift hashes, stamps an immutable id from <Citation path="src/lib/wiki/id.ts" symbol="newPageId" />, and binds the page's `<CrossLink>` tags to their targets' ids via <Citation path="src/lib/wiki/crosslinks.ts" symbol="bindCrossLinkIds" />. Cross-links are authored as titles but *resolved* by id (<Citation path="src/lib/wiki/crosslinks.ts" symbol="resolveCrossLink" />), and frontmatter is round-tripped through <Citation path="src/lib/drift/frontmatter.ts" symbol="splitPage" /> so identity and references survive every rewrite.
 
-**Growth.** Generating directly would let agents flood the wiki with duplicates, so the *expand* path is retrieve-or-generate, orchestrated by <Citation path="src/lib/wiki/expand-service.ts" symbol="expandConcept" />. It checks coverage cheaply with <Citation path="src/lib/wiki/expand.ts" symbol="findCoverage" /> (a pure title-overlap matcher — no embeddings), and only on a miss does it serialize the critical section behind <Citation path="src/lib/wiki/expand-lock.ts" symbol="withExpandLock" /> (an atomic `mkdir` lock that spans processes), re-check dedup, and charge the cross-process <Citation path="src/lib/wiki/expand-budget.ts" symbol="chargeGenerationBudget" />. This one flow backs *both* the web UI and the live MCP endpoint — <Citation path="src/lib/mcp/server.ts" symbol="createCodewikiMcpServer" /> (entry point <Citation path="src/lib/mcp/main.ts" />) — so an external agent can't sidestep the dedup race or the generation cap. The read-only sibling, <Citation path="src/lib/wiki/expand.ts" symbol="findRelated" />, powers "find related" over both <Citation path="src/app/api/find-related/route.ts" symbol="POST" /> and the MCP <Citation path="src/lib/mcp/operations.ts" symbol="findRelatedOp" /> tool.
+**Growth.** Generating directly would let agents flood the wiki with duplicates, so the *expand* path is retrieve-or-generate, orchestrated by <Citation path="src/lib/wiki/expand-service.ts" symbol="expandConcept" />. It checks for an existing duplicate cheaply with <Citation path="src/lib/wiki/expand.ts" symbol="findDuplicate" /> (a pure title-overlap matcher — no embeddings), and only on a miss does it serialize the critical section behind <Citation path="src/lib/wiki/expand-lock.ts" symbol="withExpandLock" /> (an atomic `mkdir` lock that spans processes), re-check dedup, and charge the cross-process <Citation path="src/lib/wiki/expand-budget.ts" symbol="chargeGenerationBudget" />. This one flow backs *both* the web UI and the live MCP endpoint — <Citation path="src/lib/mcp/server.ts" symbol="createCodewikiMcpServer" /> (entry point <Citation path="src/lib/mcp/main.ts" />) — so an external agent can't sidestep the dedup race or the generation cap. The read-only sibling, <Citation path="src/lib/wiki/find-related.ts" symbol="findRelated" />, powers "find related" over both <Citation path="src/app/api/find-related/route.ts" symbol="POST" /> and the MCP <Citation path="src/lib/mcp/operations.ts" symbol="findRelatedOp" /> tool.
 
 <Mermaid chart={`sequenceDiagram
   participant C as Caller (UI / MCP)
@@ -132,12 +128,12 @@ This subsystem is the wiki's content engine: it turns a concept into one validat
   participant B as budget
   participant G as generatePage
   C->>E: concept
-  E->>E: findCoverage (no lock)
+  E->>E: findDuplicate (no lock)
   alt already covered
     E-->>C: exists (existing page)
   else gap
     E->>L: withExpandLock
-    L->>E: re-check findCoverage
+    L->>E: re-check findDuplicate
     E->>B: chargeGenerationBudget
     alt over cap
       B-->>C: rate-limited

@@ -1,27 +1,29 @@
 ---
 title: Direct authoring write path
 type: flow
-generated_at_sha: eed4ed8
-generated_at: 2026-07-11T04:13:04.745Z
+generated_at_sha: c15bb04
+generated_at: 2026-07-15T02:13:56.545Z
 generated_by:
-  agent_id: claude
-  version: 2.1.206 (Claude Code)
+  agent_id: direct
+  version: null
 references:
+  - kind: file
+    path: docs/adr/0027-direct-authoring-replaces-expansion-on-the-live-endpoint.md
   - kind: symbol
     path: src/lib/wiki/save-page.ts
     symbol: savePage
-    body_hash: 84cbfecbb276518e
+    body_hash: aeb4441341359c47
     signature_hash: 5adc49b116fbb5e2
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: savePageOp
+    body_hash: ba2b7e3721f88a53
+    signature_hash: beac1cba9a71e0eb
   - kind: symbol
     path: src/lib/wiki/save-page.ts
     symbol: SavePageInput
     body_hash: b8a34c789978005c
     signature_hash: 589d12b158fdc529
-  - kind: symbol
-    path: src/lib/wiki/save-page.ts
-    symbol: SavePageOutcome
-    body_hash: 38d5829a725ea476
-    signature_hash: 45fabb34bfaeb30f
   - kind: symbol
     path: src/lib/wiki/save-page.ts
     symbol: deriveReferences
@@ -39,29 +41,35 @@ references:
     signature_hash: ad36e515aa72cfd3
   - kind: symbol
     path: src/lib/wiki/save-page.ts
-    symbol: overlapWarnings
-    body_hash: 02d1a7ac7c14003b
-    signature_hash: f52b6ef7e15169a4
+    symbol: SavePageOutcome
+    body_hash: 38d5829a725ea476
+    signature_hash: 45fabb34bfaeb30f
   - kind: symbol
     path: src/lib/wiki/save-page.ts
     symbol: SavePageError
     body_hash: 80086878e26a14e6
     signature_hash: 8c0ef1b2c6d8aa54
   - kind: symbol
-    path: src/lib/wiki/expand.ts
-    symbol: findCoverage
-    body_hash: 92ef741fd2af204a
-    signature_hash: 54ce9199eb9cb6b0
-  - kind: symbol
     path: src/lib/wiki/expand-lock.ts
     symbol: withExpandLock
     body_hash: 2504f98d2359d73b
     signature_hash: 046b9b5e1372e2e9
   - kind: symbol
-    path: src/lib/mcp/operations.ts
-    symbol: savePageOp
-    body_hash: ba2b7e3721f88a53
-    signature_hash: beac1cba9a71e0eb
+    path: src/lib/wiki/expand.ts
+    symbol: findDuplicate
+    body_hash: 3b73441a62bc6aaf
+    signature_hash: 99c4cbddb925de93
+  - kind: symbol
+    path: src/lib/wiki/save-page.ts
+    symbol: overlapWarnings
+    body_hash: 02d1a7ac7c14003b
+    signature_hash: f52b6ef7e15169a4
+  - kind: lines
+    path: src/lib/wiki/schema.ts
+    lines:
+      - 49
+      - 58
+    body_hash: 55ec594542207111
   - kind: symbol
     path: src/lib/catchup/review-queue.ts
     symbol: buildReviewQueue
@@ -73,20 +81,12 @@ references:
       - 19
       - 54
     body_hash: 35dbcbfb789aa222
-  - kind: lines
-    path: src/lib/wiki/schema.ts
-    lines:
-      - 27
-      - 28
-    body_hash: 3bcecaeaeb0c7c55
-  - kind: file
-    path: docs/adr/0027-direct-authoring-replaces-expansion-on-the-live-endpoint.md
 capabilities:
   - path: src/lib/wiki/save-page.ts
     symbol: savePage
     purpose: save a wiki page from agent-authored content — validate citations, stamp the trusted fields, dedup, and write it to disk
     status: exported
-    body_hash: 84cbfecbb276518e
+    body_hash: aeb4441341359c47
     signature_hash: 5adc49b116fbb5e2
   - path: src/lib/wiki/save-page.ts
     symbol: deriveReferences
@@ -113,11 +113,11 @@ capabilities:
     body_hash: 02d1a7ac7c14003b
     signature_hash: f52b6ef7e15169a4
   - path: src/lib/wiki/expand.ts
-    symbol: findCoverage
+    symbol: findDuplicate
     purpose: check whether a wiki already covers a concept by title before creating a duplicate page
     status: exported
-    body_hash: 92ef741fd2af204a
-    signature_hash: 54ce9199eb9cb6b0
+    body_hash: 3b73441a62bc6aaf
+    signature_hash: 99c4cbddb925de93
   - path: src/lib/wiki/expand-lock.ts
     symbol: withExpandLock
     purpose: run a critical section under the single-writer lock for a wiki directory
@@ -159,13 +159,13 @@ The drift model's integrity depends on hashes reflecting reality **at the instan
   participant L as withExpandLock
   A->>S: save_page {title, type, parentId?, body, capabilities}
   S->>S: cheap input-shape checks (type, title, no frontmatter)
-  S->>S: deriveReferences(body) — scan <Citation> tags
+  S->>S: deriveReferences(body) — scan Citation tags
   S->>TS: resolve every ref + capability anchor (strict)
   TS-->>S: per-reference errors, or all clear
   Note over S: any error ⇒ status "invalid" (caller fixes & resubmits)
   S->>S: stamp id, slug, provenance, sha, generated_by
   S->>L: acquire global write lock (.codewiki/)
-  L->>L: re-load routing map, re-check dedup (findCoverage)
+  L->>L: re-load routing map, re-check dedup (findDuplicate)
   L->>L: capture drift hashes, write page, rebuild routing map
   L-->>A: status "created" | "updated" | "duplicate" | "busy"`} />
 
@@ -197,7 +197,7 @@ Only after all validation passes does CodeWiki assert what it owns. It reads HEA
 
 ### 5. Integrate under the global write lock
 
-<Citation path="src/lib/wiki/save-page.ts" symbol="savePage" /> does its final work inside <Citation path="src/lib/wiki/expand-lock.ts" symbol="withExpandLock" /> — one writer per `.codewiki/`. Inside the critical section it **re-loads the routing map and re-checks dedup**, because a racing create may have just landed the same concept in the window between validation and lock acquisition. Dedup matches on title via <Citation path="src/lib/wiki/expand.ts" symbol="findCoverage" /> — exactly the coverage rule the old `expand` used, and re-checked after lock acquisition exactly as `expandConcept` did.
+<Citation path="src/lib/wiki/save-page.ts" symbol="savePage" /> does its final work inside <Citation path="src/lib/wiki/expand-lock.ts" symbol="withExpandLock" /> — one writer per `.codewiki/`. Inside the critical section it **re-loads the routing map and re-checks dedup**, because a racing create may have just landed the same concept in the window between validation and lock acquisition. Dedup matches on title via <Citation path="src/lib/wiki/expand.ts" symbol="findDuplicate" /> — exactly the dedup rule the old `expand` used, and re-checked after lock acquisition exactly as `expandConcept` did.
 
 A hit returns `status: "duplicate"` with the existing page's ref and writes nothing; the agent's move is to resubmit targeting that page's id. On a miss, CodeWiki binds cross-link ids, captures the drift hashes (born Fresh, so capture stamps them all), writes the page at a resolved slug, and rebuilds the routing map. See <CrossLink id="01KWBCXMTRJDH6ABYC40FGKEHD" page="The routing map: index.json & wiki-index" /> and the shared critical section in <CrossLink id="01KWBCV8R9T8SS16NFYF07AHYN" page="The shared expand path" />.
 
@@ -211,7 +211,7 @@ A hit returns `status: "duplicate"` with the existing page's ref and writes noth
 
 ## Creates queue; updates don't re-queue
 
-With `id` absent, `save_page` creates a page with `provenance: "direct"` (one of the values in the enum at <Citation path="src/lib/wiki/schema.ts" lines={[27, 28]} />). Created pages land in the Review queue's "grown while you were away" band alongside `agent-expand` — the ungated additive growth <CrossLink id="01KVVYD46Z0A7WJ5WEDWNKY9S4" page="Drift Detection & the Reader Shell" /> and catch-up were built for. <Citation path="src/lib/catchup/review-queue.ts" symbol="buildReviewQueue" /> is where the filtering lives; its provenance rules are at <Citation path="src/lib/catchup/review-queue.ts" lines={[19, 54]} />.
+With `id` absent, `save_page` creates a page with `provenance: "direct"` (one of the values in the enum at <Citation path="src/lib/wiki/schema.ts" lines={[49, 58]} />). Created pages land in the Review queue's "grown while you were away" band alongside `agent-expand` — the ungated additive growth <CrossLink id="01KVVYD46Z0A7WJ5WEDWNKY9S4" page="Drift Detection & the Reader Shell" /> and catch-up were built for. <Citation path="src/lib/catchup/review-queue.ts" symbol="buildReviewQueue" /> is where the filtering lives; its provenance rules are at <Citation path="src/lib/catchup/review-queue.ts" lines={[19, 54]} />.
 
 With `id` present, `save_page` **updates**: it fully replaces the content fields (title, body, capabilities, derived references — no partial-patch mode, which would re-open the incoherence hole) and re-stamps the freshness fields, so an updated page also comes out Fresh. But an update **never re-enters the queue**:
 

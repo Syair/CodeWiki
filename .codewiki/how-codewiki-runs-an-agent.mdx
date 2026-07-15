@@ -1,82 +1,43 @@
 ---
 title: The agent port
 type: flow
-generated_at_sha: 79ee748
-generated_at: 2026-07-08T06:33:46.948Z
+generated_at_sha: c15bb04
+generated_at: 2026-07-15T02:21:28.529Z
 generated_by:
-  agent_id: claude
-  version: 2.1.204 (Claude Code)
+  agent_id: direct
+  version: null
 references:
-  - kind: file
-    path: src/lib/agents/agent.ts
-  - kind: symbol
-    path: src/lib/agents/agent.ts
-    symbol: createCliAgent
-    body_hash: acb8ed9d6f8bc8dc
-    signature_hash: 3d7d6046dbea6fde
-  - kind: symbol
-    path: src/lib/agents/agent.ts
-    symbol: createFakeAgent
-    body_hash: ffb5c7f1c198b6d7
-    signature_hash: bd9344d08c211c00
   - kind: symbol
     path: src/lib/agents/agent.ts
     symbol: Agent
-    body_hash: 0db2477310130147
+    body_hash: ee29f3ea6a798f2c
     signature_hash: d35dca10bd9b49b1
-  - kind: symbol
-    path: src/lib/agents/index.ts
-    symbol: resolveAgent
-    body_hash: 84fc3579e45fbdbf
-    signature_hash: 1650a416edee5ca9
-  - kind: symbol
-    path: src/lib/agents/index.ts
-    symbol: detectAgents
-    body_hash: 08a82c3a3d813af6
-    signature_hash: 11d36a16e89bcf50
   - kind: symbol
     path: src/lib/agents/detect.ts
     symbol: detect
-    body_hash: 42889afc79a3bcca
+    body_hash: 63b54c9ec18ead7c
     signature_hash: 70f132e2e1ac0f96
   - kind: symbol
-    path: src/lib/agents/detect.ts
-    symbol: findOnPath
-    body_hash: ff7250abc26072d1
-    signature_hash: 600049bb6e2ae99b
-  - kind: symbol
-    path: src/lib/agents/detect.ts
-    symbol: spawnSpecFor
-    body_hash: 543664e61dfeaefc
-    signature_hash: 17d2c8a7b6851d1a
-  - kind: symbol
-    path: src/lib/agents/detect.ts
-    symbol: probeVersion
-    body_hash: 4e22dfe994343809
-    signature_hash: a1abcc6621a2cfbd
+    path: src/app/api/agents/route.ts
+    symbol: GET
+    body_hash: 734530a8b53eef29
+    signature_hash: adc400b9a5f719a7
   - kind: symbol
     path: src/lib/agents/invoke.ts
     symbol: invokeAgent
-    body_hash: 29480246ae2bc5ad
+    body_hash: ea723eb030d919f2
     signature_hash: 17a9af44141aa39a
+  - kind: lines
+    path: src/lib/agents/catalog.ts
+    lines:
+      - 61
+      - 93
+    body_hash: 48ab8a62ce11df58
   - kind: symbol
     path: src/lib/agents/collect.ts
     symbol: collectAgentOutput
     body_hash: 0269001cc735d5d9
     signature_hash: 544ed7e4b3305698
-  - kind: symbol
-    path: src/lib/agents/collect.ts
-    symbol: AgentOutputLimitError
-    body_hash: 7d0d09f471725e0e
-    signature_hash: 265e877777074b57
-  - kind: lines
-    path: src/lib/agents/catalog.ts
-    lines:
-      - 31
-      - 48
-    body_hash: 22cd632cc808b139
-  - kind: file
-    path: src/app/api/agents/route.ts
 id: 01KWBCNWMJPKASSA577W9K8NTE
 provenance: outline
 ---
@@ -98,18 +59,18 @@ into one injected dependency with two adapters.
 
 <Citation path="src/lib/agents/agent.ts" symbol="Agent" />
 
-- **`createCliAgent`** — production: spawns the selected CLI and collects its
-  output, including the runaway-output caps.
+- **`createCliAgent`** — production: spawns the selected CLI (optionally bound to
+  a `--model` choice) and collects its output, including the runaway-output caps.
 - **`createFakeAgent`** — tests: scripted responses, no process, no PATH — and it
   records every call so retry loops, validation loops, streaming, and
   cancellation can all be driven offline.
 
 <Note type="info" title="What the port deliberately hides">
-Callers only ever read <code>id</code>, <code>version</code>, and
-<code>invoke</code>. Detection details (<code>available</code>, <code>path</code>,
-<code>binary</code>, <code>invokeArgs</code>) and the output caps
-(<code>MAX_STDOUT_CHARS</code>, <code>AgentOutputLimitError</code>) stay behind
-the CLI adapter as internals.
+Callers only ever read <code>id</code>, <code>version</code>, <code>model</code>,
+and <code>invoke</code>. Detection details (<code>available</code>,
+<code>path</code>, <code>binary</code>, <code>invokeArgs</code>) and the output
+caps (<code>MAX_STDOUT_CHARS</code>, <code>AgentOutputLimitError</code>) stay
+behind the CLI adapter as internals.
 </Note>
 
 ## The run, end to end
@@ -122,10 +83,10 @@ the CLI adapter as internals.
   participant Invoke as invokeAgent()
   participant Child as CLI child process
   participant Collect as collectAgentOutput()
-  Caller->>Resolve: resolveAgent(agentId?)
+  Caller->>Resolve: resolveAgent(agentId?, model?)
   Resolve->>Detect: scan PATH (memoized)
   Detect-->>Resolve: AgentStatus[]
-  Resolve->>Cli: createCliAgent(status)
+  Resolve->>Cli: createCliAgent(status, model)
   Cli-->>Caller: Agent { invoke }
   Caller->>Invoke: invoke(prompt, {cwd, signal, onChunk})
   Invoke->>Child: spawn(spec.file, spec.args)
@@ -160,13 +121,16 @@ it, but it used to win detection and then fail every spawn — the old
 
 ### 2. Resolve — pick one and wrap it
 
-**`resolveAgent`** is the four-step collapse — detect → find → availability-check
-→ `createCliAgent` — that every generation route used to repeat. Given an
-`agentId` it returns that agent; given nothing, it returns the first available
-one.
+**`resolveAgent`** is the collapse — detect → find → availability-check →
+model-validate → `createCliAgent` — that every generation route used to repeat.
+Given an `agentId` it returns that agent; given nothing, it returns the first
+available one. An optional `model` is checked against the agent's catalog
+allowlist (through the private `bind` helper) before the agent is wrapped, so an
+invalid choice is rejected here rather than at spawn time.
 
 <CodeEmbed path="src/lib/agents/index.ts" symbol="resolveAgent">{`export function resolveAgent(
   agentId?: string,
+  model?: string,
   agents: AgentStatus[] = detectAgents(),
 ): ResolveAgentResult {
   if (agentId === undefined) {
@@ -174,20 +138,23 @@ one.
     if (!first) {
       return { ok: false, reason: "none-available", message: "No agent available on PATH" };
     }
-    return { ok: true, agent: createCliAgent(first) };
+    return bind(first, model);
   }
   const status = agents.find((a) => a.id === agentId);
-  if (!status) return { ok: false, reason: "unknown", message: \`Unknown agentId "\${agentId}"\` };
+  if (!status) {
+    return { ok: false, reason: "unknown", message: \`Unknown agentId "\${agentId}"\` };
+  }
   if (!status.available) {
     return { ok: false, reason: "unavailable", message: \`Agent "\${status.id}" not on PATH\` };
   }
-  return { ok: true, agent: createCliAgent(status) };
+  return bind(status, model);
 }`}</CodeEmbed>
 
-Failure comes back as a neutral `reason` — `unknown`, `unavailable`, or
-`none-available` — never an HTTP status. Each transport maps that reason to its
-own error surface (`outline-ops` turns `unknown` into 404 and the rest into
-409), so the port stays decoupled from any one route.
+Failure comes back as a neutral `reason` — `unknown`, `unavailable`,
+`none-available`, or `unknown-model` (an invalid `--model` choice) — never an
+HTTP status. Each transport maps that reason to its own error surface
+(`outline-ops` turns `unknown` into 404 and the rest into 409), so the port
+stays decoupled from any one route.
 
 ### 3. Invoke — spawn and feed stdin
 
@@ -203,8 +170,11 @@ Windows realities force this (see the `catalog.ts` header): npm CLIs resolve to
 CVE-2024-27980 guard, where escaping arbitrary text is unsafe; and the whole
 command line is capped near 32K characters, which real prompts routinely exceed.
 The argv tail (`-p` for Claude, `exec -` for Codex) is a **fixed allowlisted
-array** from the catalog, so nothing user- or agent-controlled ever reaches the
-shell.
+array** from the catalog — the only value that may be spliced in is an
+allowlist-validated `--model` token — so nothing user- or agent-controlled ever
+reaches the shell.
+
+<Citation path="src/lib/agents/catalog.ts" lines={[61, 93]} />
 
 <Note type="tip" title="The EPIPE swallow">
 If the child dies before reading stdin (a bad install, an instant crash), the

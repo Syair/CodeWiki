@@ -163,6 +163,8 @@ capabilities:
     status: exported
     body_hash: 03072782c8bba41a
     signature_hash: 660a61ed033b6f8b
+role: area
+parent: 01KXHNWGXCXBJDT259K532VYE6
 ---
 
 This subsystem answers a question every wiki has to answer first: **what are the subsystems?** Instead of asking an LLM to guess the shape of a codebase, the code-graph bootstrap (ADR-0022) derives that shape *structurally* — it reads the repo's own import graph, partitions files into communities, and hands those communities to an agent only to be *named*. The partition is authoritative; the agent never repartitions, it only supplies a title and a one-line purpose. The result is a stable `area → files` mapping persisted as `.codewiki/.clusters.json`, plus a set of overview pages (one per Area) that seed the rest of the wiki.

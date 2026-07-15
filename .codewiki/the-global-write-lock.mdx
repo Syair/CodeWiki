@@ -1,11 +1,11 @@
 ---
 title: The global write-lock
 type: flow
-generated_at_sha: eed4ed8
-generated_at: 2026-07-11T04:15:11.273Z
+generated_at_sha: c15bb04
+generated_at: 2026-07-15T02:24:16.089Z
 generated_by:
-  agent_id: claude
-  version: 2.1.206 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/lib/wiki/expand-lock.ts
@@ -13,10 +13,15 @@ references:
     body_hash: 2504f98d2359d73b
     signature_hash: 046b9b5e1372e2e9
   - kind: symbol
-    path: src/lib/wiki/expand-lock.ts
-    symbol: tryAcquireExpandLock
-    body_hash: 3f4a95936d348b78
-    signature_hash: f212c4e71c220c4a
+    path: src/lib/wiki/expand-service.ts
+    symbol: expandConcept
+    body_hash: c48b61f4ec5a8ee4
+    signature_hash: ea5c2383632f0d63
+  - kind: symbol
+    path: src/lib/wiki/save-page.ts
+    symbol: savePage
+    body_hash: aeb4441341359c47
+    signature_hash: 5adc49b116fbb5e2
   - kind: symbol
     path: src/lib/wiki/expand-lock.ts
     symbol: breakIfStale
@@ -28,36 +33,15 @@ references:
     body_hash: 511fe67284a761a5
     signature_hash: c89780a646c78ddb
   - kind: symbol
-    path: src/lib/wiki/expand-lock.ts
-    symbol: releaseExpandLock
-    body_hash: 45f2ea5c0a8ee0c9
-    signature_hash: dc19c79faa654193
-  - kind: lines
-    path: src/lib/wiki/expand-lock.ts
-    lines:
-      - 30
-      - 36
-    body_hash: a73865a98ee5f53e
-  - kind: symbol
-    path: src/lib/wiki/layout.ts
-    symbol: expandLockDir
-    body_hash: 645ce32a4b8c2329
-    signature_hash: 73cb00c879abdfbf
-  - kind: symbol
     path: src/lib/wiki/layout.ts
     symbol: locksDir
     body_hash: 95cd4a4db3c32feb
     signature_hash: c235c0d1f645a231
   - kind: symbol
-    path: src/lib/wiki/expand-service.ts
-    symbol: expandConcept
-    body_hash: df38f1730ccfad55
-    signature_hash: ea5c2383632f0d63
-  - kind: symbol
-    path: src/lib/wiki/save-page.ts
-    symbol: savePage
-    body_hash: 84cbfecbb276518e
-    signature_hash: 5adc49b116fbb5e2
+    path: src/lib/wiki/layout.ts
+    symbol: expandLockDir
+    body_hash: 645ce32a4b8c2329
+    signature_hash: 73cb00c879abdfbf
   - kind: symbol
     path: src/lib/wiki/consolidate-apply.ts
     symbol: applyConsolidation
@@ -81,7 +65,7 @@ provenance: outline
 parent: 01KWBCV8R9T8SS16NFYF07AHYN
 ---
 
-Two agents can want the same page at the same moment — the human's web reader and an external caller over the live endpoint. Both would run **dedup** (`findCoverage`), both would miss, and both would generate: two files documenting one concept, silently breaking dedup-at-source. A per-page lock can't stop this, because the page doesn't exist yet to lock. So CodeWiki guards the **whole** *dedup → generate-or-author → write → routing-map-rebuild* sequence behind **one lock per `.codewiki/`**, and every waiter re-checks dedup the instant it wins the lock.
+Two agents can want the same page at the same moment — the human's web reader and an external caller over the live endpoint. Both would run **dedup** (`findDuplicate`), both would miss, and both would generate: two files documenting one concept, silently breaking dedup-at-source. A per-page lock can't stop this, because the page doesn't exist yet to lock. So CodeWiki guards the **whole** *dedup → generate-or-author → write → routing-map-rebuild* sequence behind **one lock per `.codewiki/`**, and every waiter re-checks dedup the instant it wins the lock.
 
 <Citation path="src/lib/wiki/expand-lock.ts" symbol="withExpandLock" /> is that guard. <Citation path="src/lib/wiki/expand-service.ts" symbol="expandConcept" /> (expansion) and <Citation path="src/lib/wiki/save-page.ts" symbol="savePage" /> (direct authoring) both enter the critical section through it. The design is recorded in ADR-0020.
 
@@ -93,7 +77,7 @@ The lock serializes exactly one thing: the window between "I've decided this con
   participant A as Caller
   participant L as withExpandLock
   participant FS as .codewiki/
-  A->>FS: 1. dedup (findCoverage) — no lock
+  A->>FS: 1. dedup (findDuplicate) — no lock
   Note over A,FS: common case: hit → return "exists" instantly
   A->>L: 2. acquire global lock (mkdir)
   L-->>A: held (or "busy" on timeout)
@@ -161,7 +145,7 @@ export function expandLockDir(wikiDir: string): string {
 This is the whole reason the lock exists. Between the pre-lock dedup (step 1) and winning the lock (step 2), a *different* process may have generated and written the very concept this caller is about to create. So the first thing the guarded function does is **re-run dedup**:
 
 <CodeEmbed path="src/lib/wiki/expand-service.ts" symbol="expandConcept">{`// 3. Re-check dedup: a racing expand may have created it while we waited.
-const reHit = findCoverage(await loadOrBuildRoutingMap(wikiDir), concept);
+const reHit = findDuplicate(await loadOrBuildRoutingMap(wikiDir), concept);
 if (reHit) {
   return { status: "exists", score: reHit.score, page: pageRef(reHit.entry) };
 }`}</CodeEmbed>

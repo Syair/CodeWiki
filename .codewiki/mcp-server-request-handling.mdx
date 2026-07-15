@@ -1,8 +1,8 @@
 ---
 title: MCP server request handling
 type: flow
-generated_at_sha: eed4ed8
-generated_at: 2026-07-11T03:58:22.010Z
+generated_at_sha: c15bb04
+generated_at: 2026-07-15T02:24:14.746Z
 generated_by:
   agent_id: direct
   version: null
@@ -10,7 +10,7 @@ references:
   - kind: symbol
     path: src/lib/mcp/server.ts
     symbol: createCodewikiMcpServer
-    body_hash: f3422c637f36b070
+    body_hash: 01da4af15a8e8a22
     signature_hash: e98514fe9c786419
   - kind: symbol
     path: src/lib/mcp/server.ts
@@ -41,7 +41,7 @@ capabilities:
     symbol: createCodewikiMcpServer
     purpose: build the CodeWiki MCP server exposing the wiki read tools plus the save_page write tool over the domain operations, with no stdio so tests can drive it over an in-memory transport
     status: exported
-    body_hash: f3422c637f36b070
+    body_hash: 01da4af15a8e8a22
     signature_hash: e98514fe9c786419
 id: 01KX0CSNGJXK8F14YMVJGJ1WHW
 provenance: outline
@@ -117,7 +117,7 @@ Note that `WikiNotGeneratedError` is treated the same as an `McpUserError` — t
 
 ## The registered surface
 
-<Citation path="src/lib/mcp/server.ts" symbol="createCodewikiMcpServer" /> registers three **resources** and up to nine **tools** against the domain operations in `operations.ts`:
+<Citation path="src/lib/mcp/server.ts" symbol="createCodewikiMcpServer" /> registers three **resources** and up to ten **tools** against the domain operations in `operations.ts`:
 
 | Kind | Name | Backed by |
 | --- | --- | --- |
@@ -130,7 +130,8 @@ Note that `WikiNotGeneratedError` is treated the same as an `McpUserError` — t
 | Tool | `get_routing_map` | `getRoutingMapOp` |
 | Tool | `get_source` | `getSourceOp` |
 | Tool | `get_authoring_guide` | `buildAuthoringGuide` |
-| Tool | `check_coverage` | `checkCoverageOp` |
+| Tool | `check_dedup` | `checkDedupOp` |
+| Tool | `get_coverage` | `coverageOp` |
 | Tool | `check_drift` | `checkDriftOp` |
 | Tool | `save_page` (write) | `savePageOp` |
 

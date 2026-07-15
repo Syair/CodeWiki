@@ -1,0 +1,106 @@
+---
+title: Refresh Areas
+type: glossary
+generated_at_sha: c15bb04
+generated_at: 2026-07-15T02:21:27.387Z
+generated_by:
+  agent_id: direct
+  version: null
+references:
+  - kind: symbol
+    path: src/components/wiki/coverage-dashboard.tsx
+    symbol: CoverageDashboard
+    body_hash: 0c97d7621d258211
+    signature_hash: 557a4ee500ca7c43
+  - kind: symbol
+    path: src/lib/wiki/consolidate.ts
+    symbol: ConsolidationProposal
+    body_hash: 0bc417076b61e7d0
+    signature_hash: 632d03e07935e601
+  - kind: lines
+    path: CONTEXT.md
+    lines:
+      - 155
+      - 157
+    body_hash: 338ad3b2e6999f92
+  - kind: lines
+    path: CONTEXT.md
+    lines:
+      - 151
+      - 153
+    body_hash: 223707b88e5290fa
+  - kind: lines
+    path: CONTEXT.md
+    lines:
+      - 198
+      - 199
+    body_hash: e837ca1ff8786ba3
+id: 01KXG64HG00VVK6Z5PQ1HM99AV
+provenance: outline
+---
+
+**Refresh Areas** is the proposal type `docs/adr/0030-refresh-areas-partition-drift.md` (ADR-0030) adds to <CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" />: a re-clustering of files into **Area**s, triggered by a rising **Unmapped** count instead of the accumulation signal Consolidation already reacts to.
+
+<Note type="warning" title="Design-only — nothing here is built yet">
+ADR-0030 is explicitly a **design-only ADR**, tracked under **COD-70**. As of this writing there are **zero references to `refreshAreas` (or any equivalent name) anywhere in `src/`** — no partition-refresh core, no Consolidation review surface for a partition delta, and no Coverage-banner action. Everything described below is the ADR's specification of intended behavior, not a description of running code.
+</Note>
+
+## Why the ADR exists
+
+<CrossLink id="01KXG5JWPMK74B78PK47CX4SM2" page="Live coverage computation" /> already classifies every file as **Unmapped**, **Mapped**, or **Documented**, and the Coverage dashboard already warns when Unmapped drift shows up:
+
+> "{n} files are claimed by no Area — they likely appeared after the last bootstrap. A growing unmapped count means the Area partition has drifted and re-clustering is due."
+> — <Citation path="src/components/wiki/coverage-dashboard.tsx" symbol="CoverageDashboard" />
+
+But nothing today can act on that warning. <CrossLink id="01KWBCJY7Q9FNVKXNCRTCA900X" page="Round-2 area deepening" /> only reaches files an **Area** already claims, and the additive Plan pass can *document* an Unmapped file without ever *assigning* it to an Area's jurisdiction. Refresh Areas is the ADR's answer to that gap: the missing **re-clustering** operation.
+
+## What the ADR specifies
+
+### A second Consolidation trigger, not a new mode
+
+The ADR is deliberate that Refresh Areas is **not** a new top-level flow and **not** part of Plan pages — it is a new trigger and proposal type on the existing Consolidation surface, because Consolidation already owns the two hardest mechanics a refresh needs: the gated approve-before-write loop, and merge's rewrite-inbound-id-links-before-delete step.
+
+Today, <Citation path="src/lib/wiki/consolidate.ts" symbol="ConsolidationProposal" /> only carries `merges` and `reparents`, produced from one signal — accumulation (reference-Jaccard merge candidates, subset-score re-parent candidates). The ADR widens this in two ways once implemented:
+
+- **Trigger**: a Coverage-drift trigger (rising Unmapped) joins the existing accumulation trigger.
+- **Proposal type**: a *partition* proposal joins merge / move / new-hub.
+
+<Mermaid chart={`flowchart LR
+  A[Accumulation signal\nexisting, implemented] --> C[Consolidation review surface]
+  B["Coverage drift signal\n(rising Unmapped) — NOT BUILT"] -.-> C
+  C --> D[merge / reparent\nexisting, implemented]
+  C -.-> E["partition proposal\n(Refresh Areas) — NOT BUILT"]
+`} />
+
+### Two gated strategies
+
+- **Assign (default)** — leaves existing Area boundaries fixed; each Unmapped file is assigned to the existing Area with the strongest import-edge weight to it, and a cohering cluster of Unmapped files connecting to no existing Area becomes a new Area. Touches no existing Area identity.
+- **Re-cluster (opt-in, heavier)** — re-runs the same Louvain partition <CrossLink id="01KWBCRZ4SDTJPMEAMWSX51ECK" page="Area clustering" /> uses over the whole file universe, then matches new communities back to existing overviews by claimed-file Jaccard overlap, so a matched community keeps that overview's id and title. Only this mode can split an overgrown Area or merge two that fused.
+
+In both modes, boundaries stay mechanical — the agent only *names* new Areas, never draws the partition. This mirrors the boundary-drawing rule <CrossLink id="01KWBCRZ4SDTJPMEAMWSX51ECK" page="Area clustering" /> already enforces at bootstrap.
+
+### Fully specified structural outcomes
+
+The ADR spells out what happens to files and Areas per case:
+
+- **File moves between Areas** — removed from the losing overview's `references:`, added to the winning overview's; a detail page already parented under the losing Area is *not* auto-moved, just flagged "possibly misparented."
+- **Area splits** — the best-overlap community keeps the surviving overview's id and title; the other becomes a new Area root.
+- **Areas merge** — the larger-overlap overview keeps its id; the other is dissolved via a Consolidation merge (id-link rewrite, then delete) — see <CrossLink id="01KX0BCKHTK190XXT58G5H045G" page="Dissolve" />.
+- **Area appears** — a new community matching no existing overview becomes a new Area root with an agent-suggested name, reviewed at birth.
+- **Area disappears** — an overview matching no new community is dissolved via merge/delete, or flagged empty for manual deletion.
+
+Because Area identity **is** the overview's <CrossLink id="01KX7S58SQ44W5XRXE3C3CPYDS" page="The immutable page id" />, every one of these cases is written in terms of what a refresh does to that id — preserve it, mint a new one, or retire it via the existing dissolve path.
+
+### Entry point and review surface (both unbuilt)
+
+The ADR specifies the entry point as the Coverage view's existing Unmapped drift banner gaining a **"Refresh Areas"** action once Unmapped crosses a threshold. That action would open a Consolidation review pre-scoped to a partition delta — per file, "assign to Area X (why)"; per new Area, an editable name and member list; per split/merge/dissolve, which id survives and which inbound id-links get rewritten — gated behind the same approve-before-write loop the rest of Consolidation already uses.
+
+On completion, the ADR specifies that live Coverage would be recomputed and a before/after delta shown (Unmapped count, new Area count, per-Area counts), then hand off newly-Mapped files to the <CrossLink id="01KXG61QA0GZBG2JS340YQEJ8B" page="Gap list" /> and Area planning — Refresh Areas fixes jurisdiction, not documentation.
+
+<Note type="info" title="Named implementation follow-ups (ADR-0030 Consequences)">
+The ADR lists four pieces as explicitly out of scope for the design itself: (1) the mechanical partition-refresh core (assign-by-edge-weight and Louvain-with-Jaccard-matching); (2) the Consolidation review surface's partition-delta view plus an apply-in-safe-order writer reusing the existing id-link-rewrite-before-delete path; (3) the Coverage banner's "Refresh Areas" action and post-refresh delta; (4) making structural apply atomic/rollback-able (the ADR treats apply as not user-cancellable once started, as a stopgap).
+</Note>
+
+## Where this sits in the glossary
+
+`CONTEXT.md` already carries the term as a glossary entry pointing at ADR-0030 <Citation path="CONTEXT.md" lines={[155,157]} />, and cross-references it from both the **Consolidation** <Citation path="CONTEXT.md" lines={[151,153]} /> and **Unmapped** <Citation path="CONTEXT.md" lines={[198,199]} /> entries — but a glossary entry is documentation of intent, not evidence of a shipped feature. Treat any future citation of `refreshAreas`-shaped code as the first real implementation of this ADR, not a rename of something that already exists.

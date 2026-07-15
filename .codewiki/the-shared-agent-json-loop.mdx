@@ -1,11 +1,11 @@
 ---
 title: The shared agent JSON loop
 type: flow
-generated_at_sha: eed4ed8
-generated_at: 2026-07-11T04:15:32.849Z
+generated_at_sha: c15bb04
+generated_at: 2026-07-15T02:21:30.308Z
 generated_by:
-  agent_id: claude
-  version: 2.1.206 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/lib/wiki/agent-json.ts
@@ -14,65 +14,30 @@ references:
     signature_hash: 368f940c5715a71c
   - kind: symbol
     path: src/lib/wiki/agent-json.ts
-    symbol: GenerateValidatedJsonInput
-    body_hash: 154f2ee997c2e463
-    signature_hash: 1f562aba4093fd82
-  - kind: symbol
-    path: src/lib/wiki/agent-json.ts
     symbol: Transform
     body_hash: f9c3f0e1f8508b3c
     signature_hash: bac21cb6c3dc8161
-  - kind: symbol
-    path: src/lib/wiki/agent-json.ts
-    symbol: AgentJsonOutcome
-    body_hash: 94f02aa6636785a1
-    signature_hash: b4fe0f44f6f2db75
   - kind: symbol
     path: src/lib/wiki/extract.ts
     symbol: extractFencedBlock
     body_hash: e06e5c6d14506840
     signature_hash: aec1c49e7786c082
   - kind: symbol
-    path: src/lib/wiki/extract.ts
-    symbol: extractJson
-    body_hash: fbf9098194e61b4d
-    signature_hash: ecec4a7416b0e6a6
-  - kind: symbol
-    path: src/lib/wiki/extract.ts
-    symbol: extractMdx
-    body_hash: dfe1d5a9a8159d0b
-    signature_hash: cf0d0ea7586befec
-  - kind: symbol
-    path: src/lib/wiki/outline-schema.ts
-    symbol: extractOutlineJson
-    body_hash: 312d42b88d90bc5d
-    signature_hash: c61ff97e002170ee
-  - kind: symbol
     path: src/lib/wiki/code-graph/area-outline.ts
     symbol: nameAreas
     body_hash: 7818b6ac7ecf6fed
     signature_hash: fbc5973379c26a19
   - kind: symbol
-    path: src/lib/wiki/code-graph/area-naming.ts
-    symbol: validateAreaNames
-    body_hash: 44122a3d1b4baa7e
-    signature_hash: 2c3c03740eb9b8ec
-  - kind: symbol
     path: src/lib/wiki/code-graph/area-detail.ts
     symbol: proposeAreaDetail
-    body_hash: 30283999cf81993d
-    signature_hash: 4e8f9057ac79b6eb
-  - kind: symbol
-    path: src/lib/wiki/title-rule.ts
-    symbol: flagRunbookTitle
-    body_hash: 6f04d53206e1d2a0
-    signature_hash: ed2f3bf1aee3a24a
+    body_hash: 2f2c898b8dc99228
+    signature_hash: f0c137624f6400a3
   - kind: lines
     path: src/lib/wiki/outline-run.ts
     lines:
-      - 160
-      - 220
-    body_hash: ea988162c0d6c415
+      - 327
+      - 410
+    body_hash: 2374b0954620e304
 capabilities:
   - path: src/lib/wiki/agent-json.ts
     symbol: generateValidatedJson
@@ -114,8 +79,8 @@ capabilities:
     symbol: proposeAreaDetail
     purpose: run the outline agent over one area's files to propose its detail pages, with retry
     status: exported
-    body_hash: 30283999cf81993d
-    signature_hash: 4e8f9057ac79b6eb
+    body_hash: 2f2c898b8dc99228
+    signature_hash: f0c137624f6400a3
   - path: src/lib/wiki/title-rule.ts
     symbol: flagRunbookTitle
     purpose: check whether a proposed page title breaks the topic-noun-phrase title rule
@@ -278,7 +243,7 @@ deliberately left outside this helper's scope: it's the pre-bootstrap path that
 ADR-0022 is phasing out, and it could adopt `generateValidatedJson` via
 `onAttempt`/`onChunk` when it's folded in.
 
-<Citation path="src/lib/wiki/outline-run.ts" symbol="extractOutlineJson" />
+<Citation path="src/lib/wiki/outline-run.ts" lines={[327,410]} />
 
 <Note type="warning" title="Consolidation proposals do not use this loop">
 Despite sitting next door in the same subsystem, **consolidation proposals are

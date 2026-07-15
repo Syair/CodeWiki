@@ -1,16 +1,12 @@
 ---
 title: The capability reuse loop
 type: flow
-generated_at_sha: eed4ed8
-generated_at: 2026-07-11T04:13:04.767Z
+generated_at_sha: c15bb04
+generated_at: 2026-07-15T02:21:28.972Z
 generated_by:
-  agent_id: claude
-  version: 2.1.206 (Claude Code)
+  agent_id: direct
+  version: null
 references:
-  - kind: file
-    path: docs/adr/0025-capability-reuse-index.md
-  - kind: file
-    path: docs/adr/0026-widen-capability-authoring-beyond-module-pages.md
   - kind: symbol
     path: src/lib/wiki/schema.ts
     symbol: CapabilitySchema
@@ -18,29 +14,29 @@ references:
     signature_hash: f76eb3ea29490057
   - kind: symbol
     path: src/lib/wiki/schema.ts
-    symbol: capabilityReference
-    body_hash: 9d55a861b5980aaa
-    signature_hash: 8028237cbd703996
+    symbol: FrontmatterSchema
+    body_hash: 882c9ead32825577
+    signature_hash: 70dfa3e26592e101
   - kind: symbol
     path: src/lib/wiki/schema.ts
     symbol: CAPABILITY_STATUS
     body_hash: 0ccac168d38cf907
     signature_hash: d3f4ad7dd8c2b119
   - kind: symbol
-    path: src/lib/wiki/schema.ts
-    symbol: FrontmatterSchema
-    body_hash: 5a0a6429b0fbf124
-    signature_hash: 70dfa3e26592e101
-  - kind: symbol
     path: src/lib/wiki/routing-map.ts
     symbol: buildRoutingMap
-    body_hash: 97f1639a1ce691f7
+    body_hash: 16303fd5b7ac136b
     signature_hash: 7d6e8eca2a564316
   - kind: symbol
-    path: src/lib/wiki/routing-map.ts
-    symbol: symbolUnit
-    body_hash: 790bd8b29296d6ee
-    signature_hash: 446a693541ed0867
+    path: src/lib/wiki/schema.ts
+    symbol: capabilityReference
+    body_hash: 9d55a861b5980aaa
+    signature_hash: 8028237cbd703996
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: capabilitySearchOp
+    body_hash: f0531064610b2e25
+    signature_hash: 7a4d34a04f6c9814
   - kind: symbol
     path: src/lib/wiki/capability-search.ts
     symbol: searchCapabilities
@@ -48,46 +44,19 @@ references:
     signature_hash: c047a45f50cc58b8
   - kind: symbol
     path: src/lib/wiki/capability-search.ts
-    symbol: capabilitySearchHits
-    body_hash: b154096447d3993c
-    signature_hash: d769d66e64a8b178
-  - kind: symbol
-    path: src/lib/wiki/capability-search.ts
-    symbol: capabilityTokens
-    body_hash: 6f7593c583d45585
-    signature_hash: e01742abd967277d
-  - kind: symbol
-    path: src/lib/wiki/capability-search.ts
     symbol: symbolWords
     body_hash: 0f234936f2214d85
     signature_hash: b76cb1662982df07
   - kind: symbol
-    path: src/lib/mcp/operations.ts
-    symbol: capabilitySearchOp
-    body_hash: f0531064610b2e25
-    signature_hash: 7a4d34a04f6c9814
-  - kind: lines
-    path: src/lib/mcp/server.ts
-    lines:
-      - 228
-      - 277
-    body_hash: bc64efbcd82bd00d
-  - kind: lines
-    path: src/lib/drift/capture.ts
-    lines:
-      - 61
-      - 79
-    body_hash: 13bf4fde13d4f8a2
+    path: src/lib/wiki/routing-map.ts
+    symbol: symbolUnit
+    body_hash: 790bd8b29296d6ee
+    signature_hash: 446a693541ed0867
   - kind: symbol
-    path: src/lib/wiki/title-match.ts
-    symbol: tokenize
-    body_hash: 0be417d108384124
-    signature_hash: b78a804fdbce0478
-  - kind: symbol
-    path: src/lib/wiki/title-match.ts
-    symbol: overlapCoefficient
-    body_hash: a527eb19bc11eb30
-    signature_hash: 29e70679a48ff747
+    path: src/lib/wiki/capability-search.ts
+    symbol: capabilitySearchHits
+    body_hash: b154096447d3993c
+    signature_hash: d769d66e64a8b178
 capabilities:
   - path: src/lib/wiki/capability-search.ts
     symbol: searchCapabilities

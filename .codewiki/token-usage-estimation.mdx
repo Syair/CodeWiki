@@ -1,0 +1,169 @@
+---
+title: Token usage estimation
+type: module
+generated_at_sha: c15bb04
+generated_at: 2026-07-15T02:24:16.624Z
+generated_by:
+  agent_id: direct
+  version: null
+references:
+  - kind: symbol
+    path: src/lib/wiki/token-usage.ts
+    symbol: estimateTokens
+    body_hash: 35702dc3b6f29178
+    signature_hash: 5fd9fde4db6a6d93
+  - kind: symbol
+    path: src/lib/wiki/token-usage.ts
+    symbol: bucketTotal
+    body_hash: 73d8d6bebbcc7ae5
+    signature_hash: d7c4ff17f9a9470d
+  - kind: symbol
+    path: src/lib/wiki/token-usage.ts
+    symbol: recordCall
+    body_hash: 7c4b5b51c62675fe
+    signature_hash: 7ccb672905368baa
+  - kind: symbol
+    path: src/lib/agents/metered.ts
+    symbol: meteredAgent
+    body_hash: 257912741be57170
+    signature_hash: 9404c5f6aad24143
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: OutlineState
+    body_hash: 5aabf452afc2b0b8
+    signature_hash: 1ade88a22565d0d6
+  - kind: symbol
+    path: src/lib/wiki/token-usage.ts
+    symbol: emptyUsage
+    body_hash: 8541ece1b6503330
+    signature_hash: bbe80f15d27e6266
+  - kind: symbol
+    path: src/components/wiki/plan/TokenUsageBadge.tsx
+    symbol: TokenUsageBadge
+    body_hash: 57b84ec50353c6ee
+    signature_hash: 9271dc2114ae7c1e
+  - kind: symbol
+    path: src/lib/wiki/outline-ops.ts
+    symbol: startCoveragePlan
+    body_hash: 93420074fd1dc6ba
+    signature_hash: a6f6522c713548c0
+  - kind: symbol
+    path: src/lib/wiki/planning-slices.ts
+    symbol: selectPlanningSlices
+    body_hash: 14e8d032b23fa830
+    signature_hash: 67a78bbf000f78da
+capabilities:
+  - path: src/lib/wiki/token-usage.ts
+    symbol: estimateTokens
+    purpose: estimate how many tokens a chunk of text costs, without a real tokenizer
+    status: exported
+    body_hash: 35702dc3b6f29178
+    signature_hash: 5fd9fde4db6a6d93
+  - path: src/lib/wiki/token-usage.ts
+    symbol: recordCall
+    purpose: fold one agent call's prompt/output into a running token-usage bucket
+    status: exported
+    body_hash: 7c4b5b51c62675fe
+    signature_hash: 7ccb672905368baa
+  - path: src/lib/wiki/token-usage.ts
+    symbol: bucketTotal
+    purpose: headline token total (prompt + output) for a usage bucket
+    status: exported
+    body_hash: 73d8d6bebbcc7ae5
+    signature_hash: d7c4ff17f9a9470d
+  - path: src/lib/wiki/token-usage.ts
+    symbol: emptyUsage
+    purpose: construct a fresh zeroed planning/generation token-usage record
+    status: exported
+    body_hash: 8541ece1b6503330
+    signature_hash: bbe80f15d27e6266
+  - path: src/lib/agents/metered.ts
+    symbol: meteredAgent
+    purpose: wrap an agent port so every invocation reports its prompt and output to a sink
+    status: exported
+    body_hash: 257912741be57170
+    signature_hash: 9404c5f6aad24143
+id: 01KXG5Z8MXKP5C73ZDP4061BE7
+provenance: outline
+parent: 01KXGRDZGE2831C4M2ZA7GYSK4
+---
+
+`token-usage.ts` answers one question the CLI adapter can't: **roughly how many tokens did this run spend, and on which half of the pipeline.** Because the app drives `claude`/`codex` as a plain-text subprocess rather than with `--output-format json` (ADR-0006), no `usage` object ever comes back — so every number this module produces is a **character-based estimate**, not billed truth.
+
+<Note type="info">
+Every count here is approximate. It answers "how much did planning vs. generation cost, roughly how big" — not an invoice.
+</Note>
+
+## The estimate
+
+<Citation path="src/lib/wiki/token-usage.ts" symbol="estimateTokens" /> converts a text string into a token count with a single rule: `ceil(chars / 4)`. The 4-chars-per-token constant is a rough middle ground for mixed English + source — public tokenizers (cl100k/o200k, close to Claude's) sit near 4 for prose, but code is denser, so the estimate mildly *under*-counts code-heavy prompts.
+
+That one function is the sole place the app touches a tokenizer. If a real CLI `usage` object becomes available, or the estimate needs to switch to an exact tokenizer, only this function changes — every bucket and every UI element downstream stays the same shape.
+
+## Buckets and sessions
+
+Two independent tallies exist per run, held in the `TokenUsage` type:
+
+- **`planning`** — the survey / outline / scouts / merge passes driven by <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" />, including the scout fan-out described in <CrossLink id="01KXG5R54GK7BJ4Y9A0HR9BBQ4" page="Scout run over planning slices" />.
+- **`generation`** — the per-page `runBatch` fan-out that turns approved proposals into pages.
+
+Each is a `TokenBucket`: `calls` (agent invocations, including validation retries — each retry spends tokens too), `promptTokens`, and `outputTokens`, both estimated. <Citation path="src/lib/wiki/token-usage.ts" symbol="bucketTotal" /> sums prompt + output into the one headline number the UI shows per bucket.
+
+<Citation path="src/lib/wiki/token-usage.ts" symbol="recordCall" /> folds one call's estimate into a bucket **in place** — a deliberate mutation, not a patch-and-replace, so the hot path of agent calls stays cheap while the polling UI still observes every increment on its next read.
+
+## How a call reaches a bucket
+
+The estimator never talks to an agent directly. It is wired in through <CrossLink id="01KWBCNWMJPKASSA577W9K8NTE" page="The agent port" />'s metering decorator, <Citation path="src/lib/agents/metered.ts" symbol="meteredAgent" />, which wraps an `Agent` so every `invoke` call also reports its prompt and raw stdout to a sink — then returns the result untouched, preserving streaming, cancellation, and the exit-code contract callers already depend on. Metering is deliberately best-effort: a throwing sink is swallowed so it can never break a run.
+
+`runOutlinePipeline` and `runBatch` each wrap their base agent once, at the top, and route the sink into the matching bucket on the run's live `OutlineState`:
+
+<CodeEmbed path="src/lib/wiki/outline-run.ts" symbol="runOutlinePipeline">{`const agent = meteredAgent(baseAgent, (call) =>
+  recordCall(getState(projectPath).tokenUsage.planning, call),
+);`}</CodeEmbed>
+
+<CodeEmbed path="src/lib/wiki/outline-batch.ts" symbol="runBatch">{`const agent = meteredAgent(baseAgent, (call) =>
+  recordCall(getState(projectPath).tokenUsage.generation, call),
+);`}</CodeEmbed>
+
+Because the wrap happens once per pipeline, every downstream pass — survey, outline, each scout, merge, or each per-page generation call — uses the metered `agent` transparently and never has to know metering exists.
+
+<Mermaid chart={`sequenceDiagram
+  participant Pipeline as runOutlinePipeline / runBatch
+  participant Metered as meteredAgent
+  participant Base as base Agent (CLI)
+  participant State as OutlineState.tokenUsage
+
+  Pipeline->>Metered: agent.invoke(prompt, opts)
+  Metered->>Base: invoke(prompt, opts)
+  Base-->>Metered: { stdout, stderr, code }
+  Metered->>State: recordCall(bucket, { prompt, output })
+  Note right of State: estimateTokens(prompt) + estimateTokens(output)
+  Metered-->>Pipeline: { stdout, stderr, code } (untouched)`} />
+
+## Where estimates live and reset
+
+The tallies live on <Citation path="src/lib/wiki/outline-state.ts" symbol="OutlineState" />`.tokenUsage`, initialised by <Citation path="src/lib/wiki/token-usage.ts" symbol="emptyUsage" /> in `freshState`. This state is the same ephemeral, per-project, in-memory record everything else in <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" /> uses — no disk persistence, scoped to one run, and reset whenever a new plan starts (see ADR-0011). There is no separate storage or aggregation step; the running totals the UI reads *are* the state the pipeline mutates.
+
+## Where it surfaces
+
+<Citation path="src/components/wiki/plan/TokenUsageBadge.tsx" symbol="TokenUsageBadge" /> is the sole UI consumer. It renders a compact `plan ~Xk · gen ~Yk` readout with a tooltip breaking each bucket into call count / in / out, and stays hidden until at least one call has been metered. It's labelled "est. tokens" and its tooltip explicitly says "approximate; not billed" so the estimate is never mistaken for a cost figure.
+
+The badge appears in two places in `PlanShell`:
+
+- The `CancelStrip` shown during the `surveying`/`outlining` phases (planning session in progress).
+- `BatchProgressView`, shown during the `batching` phase (generation session in progress).
+
+In both spots it reads the *whole* `tokenUsage` record, so the reader always sees both buckets side by side — e.g. during generation, `plan` shows what the already-finished planning session cost, while `gen` climbs live.
+
+## Relation to the scout-call budget
+
+Token usage and the **scout budget** are two separate knobs answering two different questions, and it's easy to conflate them:
+
+- **`scoutBudget`** (validated and defaulted in <Citation path="src/lib/wiki/outline-ops.ts" symbol="startCoveragePlan" />, enforced by <Citation path="src/lib/wiki/planning-slices.ts" symbol="selectPlanningSlices" />, see <CrossLink id="01KXG5JKRW07X1AD5FY6YJV961" page="Planning slices selection algorithm" />) caps *how many planning slices get scouted at all* — a hard, pre-run limit on agent call count for the planning session, decided before any agent runs.
+- **Token usage** is a post-hoc, best-effort *estimate* of how expensive the calls that budget actually allowed turned out to be — it never feeds back into `scoutBudget` or gates anything. A run can blow past intuitive size expectations in tokens while staying exactly within its scout-call budget, or vice versa (a small number of very large scout prompts).
+
+<Note type="warning">
+`token-usage.ts` does not enforce anything. It only observes and reports. The scout-call ceiling is a completely separate mechanism — see <CrossLink id="01KXG5JKRW07X1AD5FY6YJV961" page="Planning slices selection algorithm" /> and <CrossLink id="01KXG5R54GK7BJ4Y9A0HR9BBQ4" page="Scout run over planning slices" /> for how that budget is actually enforced.
+</Note>
+
+`planning.calls` in a `TokenUsage` bucket is the closest thing to a reconciliation point between the two: after a coverage-planning batch finishes, that count should line up with `1 (survey/outline, if run) + slicesAnalyzed (scouts) + 1 (merge)` — i.e. it reflects the *result* of the scout budget having been spent, not a separate cap on it.

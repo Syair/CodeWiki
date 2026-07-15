@@ -127,6 +127,8 @@ references:
     body_hash: c3f1e99f27853dff
 id: 01KVVYC37EPN5BNVWPRMW20VNX
 provenance: outline
+role: area
+parent: 01KXHNWGXC713YC2YYDSJDR396
 ---
 
 CodeWiki is a single Next.js application, but it ships **three different runtime artifacts** out of the same source tree — and it also keeps a fourth, out-of-band pipeline that syncs its component library to claude.ai's design environment. This page is the map of all that tooling: which `package.json` script produces which artifact, what each build step actually does, and the non-obvious constraints (native WASM, bundle-size limits, a token scanner) that shape the scripts.

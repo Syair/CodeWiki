@@ -1,19 +1,12 @@
 ---
 title: Agent-driven drift repair
 type: flow
-generated_at_sha: eed4ed8
-generated_at: 2026-07-11T04:13:04.754Z
+generated_at_sha: c15bb04
+generated_at: 2026-07-15T02:24:12.185Z
 generated_by:
-  agent_id: claude
-  version: 2.1.206 (Claude Code)
+  agent_id: direct
+  version: null
 references:
-  - kind: file
-    path: docs/adr/0028-drift-repair-at-the-point-of-change.md
-  - kind: symbol
-    path: src/lib/drift/affected.ts
-    symbol: checkDriftForPaths
-    body_hash: 71923ebebcbe9cfd
-    signature_hash: d1df0a47cbffef3f
   - kind: symbol
     path: src/lib/mcp/operations.ts
     symbol: checkDriftOp
@@ -30,23 +23,25 @@ references:
     body_hash: ba2b7e3721f88a53
     signature_hash: beac1cba9a71e0eb
   - kind: symbol
-    path: src/lib/drift/check.ts
-    symbol: checkPageDrift
-    body_hash: d3553602369f9bb4
-    signature_hash: "2938007207052879"
+    path: src/lib/drift/affected.ts
+    symbol: checkDriftForPaths
+    body_hash: 71923ebebcbe9cfd
+    signature_hash: d1df0a47cbffef3f
   - kind: symbol
     path: src/lib/git.ts
     symbol: dirtyFiles
     body_hash: 4db8619684fe7602
     signature_hash: 0a3e7e215b4d867f
-  - kind: lines
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: checkPageDrift
+    body_hash: d3553602369f9bb4
+    signature_hash: "2938007207052879"
+  - kind: symbol
     path: src/lib/drift/classify.ts
-    lines:
-      - 19
-      - 19
+    symbol: RefStatus
     body_hash: 31887cbd28d5064d
-  - kind: file
-    path: skills/codewiki-drift-repair/SKILL.md
+    signature_hash: 8021490f8b311695
   - kind: file
     path: bin/codewiki-drift-nudge.mjs
 capabilities:

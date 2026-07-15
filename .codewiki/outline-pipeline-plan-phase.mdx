@@ -1,84 +1,47 @@
 ---
 title: Outline pipeline & plan phase
 type: flow
-generated_at_sha: 79ee748
-generated_at: 2026-07-08T06:36:27.837Z
+generated_at_sha: c15bb04
+generated_at: 2026-07-15T02:21:26.040Z
 generated_by:
-  agent_id: claude
-  version: 2.1.204 (Claude Code)
+  agent_id: direct
+  version: null
 references:
-  - kind: symbol
-    path: src/lib/wiki/outline-ops.ts
-    symbol: startOutline
-    body_hash: fafcf550b532b246
-    signature_hash: 79e236f2a46fd77d
-  - kind: symbol
-    path: src/lib/wiki/outline-ops.ts
-    symbol: approveOutline
-    body_hash: 6ac0627cb2257b21
-    signature_hash: 5ebaa16248bc5a3a
-  - kind: symbol
-    path: src/lib/wiki/outline-ops.ts
-    symbol: reproposeOutline
-    body_hash: de1e605230b939af
-    signature_hash: cf91892439c17262
-  - kind: symbol
-    path: src/lib/wiki/outline-ops.ts
-    symbol: cancelOutline
-    body_hash: b2c69ec48f44b34e
-    signature_hash: b2ac56beec3d70a9
-  - kind: lines
-    path: src/lib/wiki/outline-ops.ts
-    lines:
-      - 53
-      - 68
-    body_hash: c9f4a15cfba1a744
   - kind: symbol
     path: src/lib/wiki/outline-run.ts
     symbol: runOutlinePipeline
-    body_hash: 056ea8433f45d10d
+    body_hash: d46a49ab413a80e0
     signature_hash: 0e7d801cea84bdb4
-  - kind: symbol
-    path: src/lib/wiki/outline-run.ts
-    symbol: writeSurveyFile
-    body_hash: beb0f216f0b06bf1
-    signature_hash: f488134c9f9ef4e2
   - kind: symbol
     path: src/lib/wiki/outline-phase.ts
     symbol: OutlinePhase
     body_hash: f9bd4d1dc4bf31ee
     signature_hash: 60950e4251e34fa0
   - kind: symbol
-    path: src/lib/wiki/outline-phase.ts
-    symbol: ALLOWED
-    body_hash: ef54db94f5a1d378
-    signature_hash: db9dd01548a5d885
+    path: src/app/api/outline/respond.ts
+    symbol: opResponse
+    body_hash: 792394c471fcf68e
+    signature_hash: c461ec0d4aee859f
   - kind: symbol
-    path: src/lib/wiki/outline-phase.ts
-    symbol: isTerminal
-    body_hash: 1c716e72a8e73cf7
-    signature_hash: 6b9676b4c44c4a41
+    path: src/lib/wiki/outline-ops.ts
+    symbol: startOutline
+    body_hash: ce8ca1d7d3faf3d6
+    signature_hash: d16c60aebd966222
   - kind: symbol
-    path: src/lib/wiki/outline-state.ts
-    symbol: transitionPhase
-    body_hash: e642d82635b5a740
-    signature_hash: 9925bb4f36f05041
+    path: src/lib/wiki/outline-prompts.ts
+    symbol: buildSurveyPrompt
+    body_hash: 93360c437bd09fe4
+    signature_hash: 4ffcc98f75f3d7e5
   - kind: symbol
-    path: src/lib/wiki/outline-state.ts
-    symbol: setError
-    body_hash: 0ec40865d67f6e27
-    signature_hash: 6b5a5e21e8d65199
+    path: src/lib/wiki/outline-run.ts
+    symbol: writeSurveyFile
+    body_hash: beb0f216f0b06bf1
+    signature_hash: f488134c9f9ef4e2
   - kind: symbol
-    path: src/lib/wiki/outline-state.ts
-    symbol: draftFromProposed
-    body_hash: 61a5d4395debdbc5
-    signature_hash: 3b485cbedeeceea6
-  - kind: lines
-    path: src/lib/wiki/outline-state.ts
-    lines:
-      - 94
-      - 109
-    body_hash: 264f7eef0a470845
+    path: src/lib/wiki/outline-schema.ts
+    symbol: extractOutlineJson
+    body_hash: 312d42b88d90bc5d
+    signature_hash: c61ff97e002170ee
   - kind: symbol
     path: src/lib/wiki/outline-schema.ts
     symbol: OutlineSchema
@@ -90,57 +53,50 @@ references:
     body_hash: baf4d2dcec4d9a9c
     signature_hash: 83c13b6430980617
   - kind: symbol
-    path: src/lib/wiki/outline-schema.ts
-    symbol: extractOutlineJson
-    body_hash: 312d42b88d90bc5d
-    signature_hash: c61ff97e002170ee
-  - kind: symbol
     path: src/lib/wiki/title-rule.ts
     symbol: flagRunbookTitle
     body_hash: 6f04d53206e1d2a0
     signature_hash: ed2f3bf1aee3a24a
   - kind: symbol
-    path: src/app/api/outline/respond.ts
-    symbol: opResponse
-    body_hash: 792394c471fcf68e
-    signature_hash: c461ec0d4aee859f
-  - kind: lines
-    path: src/app/api/outline/respond.ts
-    lines:
-      - 5
-      - 10
-    body_hash: 28bbec58c59fdf9f
+    path: src/lib/wiki/outline-state.ts
+    symbol: draftFromProposed
+    body_hash: 61a5d4395debdbc5
+    signature_hash: 3b485cbedeeceea6
   - kind: symbol
-    path: src/app/api/outline/start/route.ts
-    symbol: POST
-    body_hash: a9687e36561128b7
-    signature_hash: 33b4e7726a580bb2
+    path: src/components/wiki/plan/PlanShell.tsx
+    symbol: PlanShell
+    body_hash: 895e02f2a99fc49f
+    signature_hash: 035732bd1123bcd4
+  - kind: symbol
+    path: src/lib/wiki/outline-ops.ts
+    symbol: approveOutline
+    body_hash: 35c04d55ab5b4473
+    signature_hash: 3da5d7cea24cc35e
+  - kind: symbol
+    path: src/lib/wiki/outline-batch.ts
+    symbol: runBatch
+    body_hash: 282fad6164ad7e7b
+    signature_hash: d51718a48b07b95e
+  - kind: symbol
+    path: src/lib/wiki/outline-phase.ts
+    symbol: ALLOWED
+    body_hash: ef54db94f5a1d378
+    signature_hash: db9dd01548a5d885
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: transitionPhase
+    body_hash: e642d82635b5a740
+    signature_hash: 9925bb4f36f05041
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: setError
+    body_hash: 0ec40865d67f6e27
+    signature_hash: 6b5a5e21e8d65199
   - kind: symbol
     path: src/app/api/outline/state/route.ts
     symbol: GET
     body_hash: b7e28f3d4927f912
     signature_hash: a422f8e3cc2cd88c
-  - kind: symbol
-    path: src/components/wiki/plan/PlanShell.tsx
-    symbol: PlanShell
-    body_hash: 5a1b77d6caf63987
-    signature_hash: 0d22007362a149a3
-  - kind: symbol
-    path: src/lib/wiki/outline-batch.ts
-    symbol: runBatch
-    body_hash: b04ac38ad1535000
-    signature_hash: d51718a48b07b95e
-  - kind: lines
-    path: src/lib/wiki/outline-batch.ts
-    lines:
-      - 29
-      - 29
-    body_hash: ea91b7e3c6b7b9e5
-  - kind: symbol
-    path: src/lib/wiki/outline-prompts.ts
-    symbol: buildSurveyPrompt
-    body_hash: 93360c437bd09fe4
-    signature_hash: 4ffcc98f75f3d7e5
 id: 01KWBCK9ZFHGV2359MFCC73SAS
 provenance: outline
 ---
@@ -198,7 +154,9 @@ The `/start` route is a four-line dispatcher: validate the body, resolve the
 target `cwd` + `wikiDir`, call `startOutline`, wrap the result.
 
 <CodeEmbed path="src/app/api/outline/start/route.ts" symbol="POST">{`const { cwd, wikiDir } = await resolveAppWikiTarget({ cwd: body.cwd });
-return opResponse(await startOutline({ cwd, wikiDir, agentId: body.agentId }));`}</CodeEmbed>
+return opResponse(
+  await startOutline({ cwd, wikiDir, agentId: body.agentId, model: body.model }),
+);`}</CodeEmbed>
 
 <Citation path="src/lib/wiki/outline-ops.ts" symbol="startOutline" /> is where the
 real work begins. It guards against a double-start, resets the store, and
@@ -317,7 +275,7 @@ the selected page ids:
 <CodeEmbed path="src/components/wiki/plan/PlanShell.tsx" symbol="PlanShell">{`const res = await fetch("/api/outline/approve", {
   method: "POST",
   headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ agentId: agent.id, pageIds }),
+  body: JSON.stringify({ agentId: agent.id, model: selectedModel || undefined, pageIds }),
 });`}</CodeEmbed>
 
 The review-surface UI itself is covered by <CrossLink id="01KVVYE87WH82JZ5H6F9FZ3025" page="Plan and review screens" />.

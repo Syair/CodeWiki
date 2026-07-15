@@ -1,0 +1,62 @@
+---
+title: Merge synthesis
+type: flow
+generated_at_sha: c15bb04
+generated_at: 2026-07-15T02:24:15.291Z
+generated_by:
+  agent_id: direct
+  version: null
+references: []
+capabilities:
+  - path: src/lib/wiki/merge-run.ts
+    symbol: mergeScoutProposals
+    purpose: synthesize all scouts' page candidates into one deduplicated, budget-capped proposed-page set for review
+    status: exported
+    body_hash: 770ed288a0f228b3
+    signature_hash: 28ab0fe3fe6fcc84
+  - path: src/lib/wiki/merge-run.ts
+    symbol: joinableHandoffs
+    purpose: find Handoff pairs reported by different scouts that emit and consume the same normalized key, so they can be joined into a cross-Area Flow proposal
+    status: exported
+    body_hash: 080ec212ad63eeca
+    signature_hash: 54a86add786a70aa
+  - path: src/lib/wiki/merge-run.ts
+    symbol: buildMergePrompt
+    purpose: build the merge Agent's prompt listing candidates, joinable handoffs, and existing pages to avoid duplicating
+    status: exported
+    body_hash: 25f5cd4311cd19b6
+    signature_hash: 5c71b318a2e953b1
+id: 01KXG5R54GK7BJ4Y9A0HR9BBQ4
+provenance: outline
+parent: 01KXGRDZGE2831C4M2ZA7GYSK4
+---
+
+`mergeScoutProposals` in `src/lib/wiki/merge-run.ts` is the single Agent pass that turns every <CrossLink id="01KWBCJY7Q9FNVKXNCRTCA900X" page="Round-2 area deepening" /> scout's raw output into the batch's actual reviewable page set. It runs once per **Planning batch**, after all Area and Boundary scouts finish, and its output lands directly in the review gate — nothing downstream re-filters it.
+
+<Note type="info">
+This page covers only the synthesis step. The deterministic slice construction that feeds scouts is covered in <CrossLink id="01KXG5JKRW07X1AD5FY6YJV961" page="Planning slices selection algorithm" />; the scout lane that produces the raw candidates and Handoffs merge consumes is <CrossLink id="01KWBCJY7Q9FNVKXNCRTCA900X" page="Round-2 area deepening" />.
+</Note>
+
+## What merge receives
+
+Each scout (`src/lib/wiki/scout-run.ts`) returns a `ScoutResult`: a list of candidate Flow/Module pages, and a list of **Handoffs** — semantic, non-import crossings the scout observed leaving its slice (an HTTP route, a queue topic, an event, a shared contract). A `ScoutHandoff` carries a `direction` (`emit` or `consume`), a `kind`, and a normalized `key` such as `POST /api/login`. Merge never re-reads the repository; it works entirely from these scout summaries.
+
+<Mermaid chart={`flowchart LR
+  subgraph scouts[Scouts, per slice]
+    A[Area scout A] -->|candidates + handoffs| M
+    B[Area scout B] -->|candidates + handoffs| M
+    C[Boundary scout] -->|candidates + handoffs| M
+  end
+  M[mergeScoutProposals] --> D[Deduplicated candidates]
+  M --> J[Joined cross-Area proposals]
+  D --> Cap[Cap to pageBudget 6-10]
+  J --> Cap
+  Cap --> Review[Proposed-page review gate]`} />
+
+## Deduplicating candidates
+
+The merge prompt built by `buildMergePrompt` lists every scout's raw candidates verbatim, tagged with the slice and Area titles they came from. The Agent is instructed to emit each duplicate page once, and to **drop** any candidate that overlaps an `existingTitles` entry — the batch is additive-only; it never proposes edits to an existing or locked page. Reference copying is strict: the prompt tells the Agent to *copy* `candidate_references` from the scout candidates, combining and deduplicating them when merging, and never inventing a reference or changing its `kind`. `ProposedPageSchema` (`src/lib/wiki/outline-schema.ts`) is the shape both scouts and merge conform to, so this copy step is a straight structural passthrough, not a re-derivation.
+
+## Joining Handoffs into cross-Area Flows
+
+`joinableHandoffs` is the pure function that finds which reported Handoffs actually match. It groups every scout's handoffs by `key`, and for each key collects the set of slices that reported an `emit` and the set that reported a `consume`:
