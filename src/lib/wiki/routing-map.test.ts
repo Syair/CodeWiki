@@ -7,6 +7,7 @@ import {
   buildRoutingMap,
   citingPages,
   ensurePageIds,
+  ensureRoles,
   writeRoutingMap,
   loadRoutingMap,
   referencePaths,
@@ -264,6 +265,23 @@ describe("ensurePageIds + writeRoutingMap (on disk)", () => {
     expect(await ensurePageIds(join(dir, WIKI_DIR))).toHaveLength(0);
   });
 
+  it("stamps role:area on overviews only, idempotently (ADR-0032)", async () => {
+    await writeFile(
+      join(dir, ".codewiki", "core-area.mdx"),
+      page("Core", "overview", "references:\n  - kind: file\n    path: src/lib/wiki/read.ts\n"),
+    );
+    const stamped = await ensureRoles(join(dir, WIKI_DIR));
+    expect(stamped).toEqual([{ slug: "core-area", role: "area" }]);
+
+    const overview = splitPage(await readFile(join(dir, ".codewiki", "core-area.mdx"), "utf8"))!;
+    expect(overview.frontmatter.role).toBe("area");
+    // A module page (content) is left implicit — `content` is the inferred default.
+    const mod = splitPage(await readFile(join(dir, ".codewiki", "wiki-layer.mdx"), "utf8"))!;
+    expect(mod.frontmatter.role).toBeUndefined();
+
+    expect(await ensureRoles(join(dir, WIKI_DIR))).toHaveLength(0);
+  });
+
   it("builds + loads a routing map keyed by the stamped ids", async () => {
     await ensurePageIds(join(dir, WIKI_DIR));
     const written = await writeRoutingMap(join(dir, WIKI_DIR));
@@ -310,6 +328,19 @@ describe("stampIdentity", () => {
 
   it("returns source untouched when frontmatter can't be parsed", () => {
     expect(stampIdentity("no frontmatter", { id: "ID_X" })).toBe("no frontmatter");
+  });
+
+  it("stamps a category/area role, and clears the key for content or null (ADR-0032)", () => {
+    const cat = stampIdentity(base, { id: "ID_X", role: "category" });
+    expect(splitPage(cat)!.frontmatter.role).toBe("category");
+    // `content` is the inferred default, so it is never written to disk.
+    const back = stampIdentity(cat, { id: "ID_X", role: "content" });
+    expect(splitPage(back)!.frontmatter.role).toBeUndefined();
+    const cleared = stampIdentity(
+      stampIdentity(base, { id: "ID_X", role: "area" }),
+      { id: "ID_X", role: null },
+    );
+    expect(splitPage(cleared)!.frontmatter.role).toBeUndefined();
   });
 });
 

@@ -44,6 +44,7 @@
     "build:mcp": "node scripts/build-mcp.mjs",
     "build:dist": "next build && node scripts/prepare-standalone.mjs && node scripts/build-mcp.mjs",
     "mcp:dev": "tsx src/lib/mcp/main.ts",
+    "categorize": "tsx scripts/categorize-wiki.ts",
     "prepublishOnly": "pnpm build:dist",
     "start": "next start",
     "lint": "eslint",

@@ -16,6 +16,7 @@
  */
 
 import type { RoutingMap, RoutingMapEntry } from "@/lib/wiki/routing-map";
+import { roleOf } from "@/lib/wiki/schema";
 import { canonicalPageUrl } from "@/lib/wiki/page-url";
 
 type WithRefs = { entry: RoutingMapEntry; refs: Set<string> };
@@ -169,10 +170,12 @@ export function proposeConsolidation(
   }
 
   // --- re-parent candidates ----------------------------------------------
+  // An orphan eligible for re-parenting is a root that is plain content —
+  // never an Area or Category root (ADR-0032: role, not type).
   const orphans = withRefs.filter(
     (r) =>
       r.entry.parent === null &&
-      r.entry.type !== "overview" &&
+      roleOf(r.entry) === "content" &&
       !consumed.has(r.entry.id),
   );
   const candidates: ReparentCandidate[] = [];

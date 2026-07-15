@@ -26,12 +26,19 @@ import {
 } from "@/lib/wiki/outline-state";
 import { meteredAgent, type Agent } from "@/lib/agents";
 import { recordCall } from "@/lib/wiki/token-usage";
+import { categorizeAreas } from "@/lib/wiki/category-service";
+import { writeRoutingMap } from "@/lib/wiki/routing-map";
+import { systemGit } from "@/lib/git";
 
 export const BATCH_CONCURRENCY = 3;
 
 /** The generation call, injectable so the runner's concurrency + partial-failure
  *  logic is unit-testable without a real Agent, filesystem, or MDX runtime. */
 export type GenerateFn = (opts: GenerateOptions) => Promise<GenerateResult>;
+
+/** The Category rollup call (ADR-0032), injectable for the same reason — the
+ *  batch-completion hook is testable without a real Agent or filesystem. */
+export type CategorizeFn = typeof categorizeAreas;
 
 type RunOnePageOptions = {
   projectPath: string;
@@ -140,6 +147,9 @@ export type StartBatchOptions = {
   wikiDir: string;
   /** Generation call; defaults to the real `generatePage`. Injected in tests. */
   generate?: GenerateFn;
+  /** Category rollup call; defaults to the real `categorizeAreas`. Injected in
+   *  tests. Only invoked when the run is an Area bootstrap (ADR-0032). */
+  categorize?: CategorizeFn;
 };
 
 /**
@@ -150,7 +160,14 @@ export type StartBatchOptions = {
 export async function runBatch(
   opts: StartBatchOptions,
 ): Promise<void> {
-  const { projectPath, agent: baseAgent, cwd, wikiDir, generate = generatePage } = opts;
+  const {
+    projectPath,
+    agent: baseAgent,
+    cwd,
+    wikiDir,
+    generate = generatePage,
+    categorize = categorizeAreas,
+  } = opts;
   const controller = getAbortController(projectPath);
   if (!controller) throw new Error("No abort controller for batch run");
   const signal = controller.signal;
@@ -218,14 +235,35 @@ export async function runBatch(
     }
   }
 
-  // Pick a done-landing slug if any page produced an overview, else the
-  // alphabetically-first generated page. Used by the Summary "Back to wiki"
-  // CTA per ADR-0011.
+  // Category tier (ADR-0032): once an Area-bootstrap batch has written its Area
+  // overviews to disk, roll them up into Categories. Best-effort — a failure or
+  // an empty (below-the-gate) result must never block the batch from completing,
+  // so it is wrapped and its outcome only *upgrades* the landing target.
+  let categoryLanding: string | undefined;
+  const afterBatch = getState(projectPath);
+  if (afterBatch.areaBootstrap && !signal.aborted) {
+    try {
+      const sha = await systemGit.headSha(cwd);
+      if (sha) {
+        const res = await categorize({ wikiDir, agent, sha, cwd, signal });
+        if (res.ok && res.status === "applied") {
+          await writeRoutingMap(wikiDir); // re-parents landed; rebuild the derived map
+          categoryLanding = res.created[0]?.slug;
+        }
+      }
+    } catch (err) {
+      console.error("[outline-batch] area categorization failed (non-fatal):", err);
+    }
+  }
+
+  // Pick a done-landing slug: a freshly-created Category shelf if we made one,
+  // else any page that produced an overview, else the alphabetically-first
+  // generated page. Used by the Summary "Back to wiki" CTA per ADR-0011.
   const final = getState(projectPath);
   const done = final.batch.filter((p) => p.status === "done");
   const overview = done.find((p) => p.type === "overview");
   const fallback = [...done].sort((a, b) => (a.slug ?? "").localeCompare(b.slug ?? ""))[0];
-  const landing = overview?.slug ?? fallback?.slug;
+  const landing = categoryLanding ?? overview?.slug ?? fallback?.slug;
 
   patchState(projectPath, { doneRedirectSlug: landing });
   transitionPhase(projectPath, "summary");

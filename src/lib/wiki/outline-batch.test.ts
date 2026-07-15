@@ -1,7 +1,16 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { createFakeAgent } from "@/lib/agents";
 import type { GenerateOptions, GenerateResult } from "@/lib/wiki/generate-page";
-import { runBatch, retryOnePage, BATCH_CONCURRENCY, type GenerateFn } from "./outline-batch";
+import {
+  runBatch,
+  retryOnePage,
+  BATCH_CONCURRENCY,
+  type GenerateFn,
+  type CategorizeFn,
+} from "./outline-batch";
 import {
   getState,
   resetState,
@@ -70,6 +79,50 @@ describe("runBatch", () => {
 
     expect(seen.get("topic child")).toBe("area-1");
     expect(seen.get("topic orphan")).toBeUndefined();
+  });
+
+  it("categorizes an area-bootstrap batch and lands on the new Category (ADR-0032)", async () => {
+    const wikiDir = await mkdtemp(join(tmpdir(), "codewiki-batch-cat-"));
+    try {
+      seedBatch([queued("core", "overview"), queued("ui", "overview")]);
+      patchState(PROJECT, { areaBootstrap: true });
+      let calls = 0;
+      const categorize: CategorizeFn = async () => {
+        calls++;
+        return {
+          ok: true,
+          status: "applied",
+          created: [{ id: "C1", slug: "coverage-planning", title: "Coverage & planning" }],
+        };
+      };
+      // cwd must be a real git repo so the head-sha stamp resolves; the worktree is one.
+      await runBatch({ projectPath: PROJECT, agent, cwd: process.cwd(), wikiDir, generate: okGenerate, categorize });
+      expect(calls).toBe(1);
+      // The Summary "Back to wiki" CTA lands on the new Category shelf.
+      expect(getState(PROJECT).doneRedirectSlug).toBe("coverage-planning");
+      expect(getState(PROJECT).phase).toBe("summary");
+    } finally {
+      await rm(wikiDir, { recursive: true, force: true });
+    }
+  });
+
+  it("does not categorize an ordinary (non-bootstrap) batch", async () => {
+    seedBatch([queued("a", "overview")]);
+    let calls = 0;
+    const categorize: CategorizeFn = async () => {
+      calls++;
+      return { ok: true, status: "skipped-small", areaCount: 0 };
+    };
+    await runBatch({
+      projectPath: PROJECT,
+      agent,
+      cwd: "/repo",
+      wikiDir: "/repo/.codewiki",
+      generate: okGenerate,
+      categorize,
+    });
+    expect(calls).toBe(0);
+    expect(getState(PROJECT).phase).toBe("summary");
   });
 
   it("never runs more than BATCH_CONCURRENCY pages at once", async () => {

@@ -1,0 +1,149 @@
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createFakeAgent } from "@/lib/agents";
+import { joinPage } from "@/lib/drift/frontmatter";
+import { WIKI_DIR } from "./read";
+import { writePage } from "./write";
+import { loadPageDocs } from "./wiki-pages";
+import { roleOf } from "./schema";
+import { categorizeAreas, rebalanceCategories } from "./category-service";
+
+const fence = (json: string) => "```json\n" + json + "\n```";
+
+const areaPage = (id: string, slug: string, title: string, path: string) =>
+  writePageArgs(id, title, path).then((mdx) => ({ slug, mdx }));
+
+async function writePageArgs(id: string, title: string, path: string) {
+  return joinPage(
+    {
+      id,
+      title,
+      type: "overview",
+      role: "area",
+      generated_at_sha: "abc1234",
+      references: [{ kind: "file", path }],
+    },
+    `${title} groups the ${path} subsystem.\n`,
+  );
+}
+
+describe("categorizeAreas (orchestration seam, ADR-0032)", () => {
+  let root: string;
+  let wikiDir: string;
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), "codewiki-catsvc-"));
+    wikiDir = join(root, WIKI_DIR);
+    await mkdir(wikiDir, { recursive: true });
+  });
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  const seedAreas = async (n: number) => {
+    for (let i = 0; i < n; i++) {
+      const { slug, mdx } = await areaPage(`ID_${i}`, `area-${i}`, `Area ${i}`, `src/a${i}.ts`);
+      await writePage(slug, mdx, { wikiDir });
+    }
+  };
+
+  it("skips categorization below the size gate", async () => {
+    await seedAreas(3);
+    const agent = createFakeAgent({ respond: "unused" });
+    const r = await categorizeAreas({ wikiDir, agent, sha: "deadbee", targetRootCount: 7 });
+    expect(r).toEqual({ ok: true, status: "skipped-small", areaCount: 3 });
+    expect(agent.calls).toHaveLength(0); // never spends an agent call
+  });
+
+  it("groups Areas into Categories and files them once past the gate", async () => {
+    await seedAreas(4);
+    const plan = {
+      categories: [
+        { title: "Front half", purpose: "First two.", areas: ["A0", "A1"] },
+        { title: "Back half", purpose: "Last two.", areas: ["A2", "A3"] },
+      ],
+    };
+    const agent = createFakeAgent({ respond: fence(JSON.stringify(plan)) });
+    const r = await categorizeAreas({ wikiDir, agent, sha: "deadbee", targetRootCount: 3 });
+    expect(r.ok).toBe(true);
+    if (r.ok && r.status === "applied") {
+      expect(r.created).toHaveLength(2);
+      const docs = await loadPageDocs(wikiDir);
+      const cats = docs.filter((d) => roleOf({ type: d.data.type as never, role: d.data.role as never }) === "category");
+      expect(cats).toHaveLength(2);
+      // Every seeded Area is now filed under some category.
+      const areas = docs.filter((d) => d.id?.startsWith("ID_"));
+      expect(areas.every((a) => typeof a.data.parent === "string")).toBe(true);
+    }
+  });
+});
+
+const catPage = (id: string, title: string) =>
+  joinPage(
+    { id, title, type: "overview", role: "category", provenance: "structural", generated_at_sha: "abc1234", references: [] },
+    `${title} shelf.\n`,
+  );
+
+const filedAreaPage = (id: string, title: string, path: string, parent: string | null) =>
+  joinPage(
+    {
+      id,
+      title,
+      type: "overview",
+      role: "area",
+      ...(parent ? { parent } : {}),
+      generated_at_sha: "abc1234",
+      references: [{ kind: "file", path }],
+    },
+    `${title} area.\n`,
+  );
+
+describe("rebalanceCategories (2c — id-preserving maintenance)", () => {
+  let root: string;
+  let wikiDir: string;
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), "codewiki-rebal-"));
+    wikiDir = join(root, WIKI_DIR);
+    await mkdir(wikiDir, { recursive: true });
+    // Existing tier: CAT_COV{area-0,area-1}, CAT_OLD{area-2}; a new unfiled area-3.
+    await writePage("coverage", catPage("CAT_COV", "Coverage"), { wikiDir });
+    await writePage("old-cat", catPage("CAT_OLD", "Old shelf"), { wikiDir });
+    await writePage("area-0", filedAreaPage("ID_0", "Cov dashboard", "src/a0.ts", "CAT_COV"), { wikiDir });
+    await writePage("area-1", filedAreaPage("ID_1", "Live coverage", "src/a1.ts", "CAT_COV"), { wikiDir });
+    await writePage("area-2", filedAreaPage("ID_2", "Planning", "src/a2.ts", "CAT_OLD"), { wikiDir });
+    await writePage("area-3", filedAreaPage("ID_3", "Fresh subsystem", "src/a3.ts", null), { wikiDir });
+  });
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it("preserves a matched Category id, creates the new one, dissolves the orphan", async () => {
+    // A0,A1,A2 → the (persisting) coverage shelf; A3 → a brand-new shelf.
+    const plan = {
+      categories: [
+        { title: "Coverage & planning", purpose: "Coverage + planning.", areas: ["A0", "A1", "A2"] },
+        { title: "Fresh systems", purpose: "New area.", areas: ["A3"] },
+      ],
+    };
+    const agent = createFakeAgent({ respond: fence(JSON.stringify(plan)) });
+    const r = await rebalanceCategories({ wikiDir, agent, sha: "deadbee", targetRootCount: 3 });
+
+    expect(r.ok).toBe(true);
+    if (r.ok && r.status === "applied") {
+      expect(r.reused).toEqual(["CAT_COV"]);
+      expect(r.dissolved).toEqual(["CAT_OLD"]);
+      expect(r.created).toHaveLength(1);
+
+      const docs = await loadPageDocs(wikiDir);
+      const byId = new Map(docs.map((d) => [d.id, d]));
+      // CAT_COV kept its id, refreshed its title.
+      expect(byId.get("CAT_COV")!.data.title).toBe("Coverage & planning");
+      // CAT_OLD was deleted.
+      expect(byId.has("CAT_OLD")).toBe(false);
+      // The moved and the new areas are filed correctly.
+      expect(byId.get("ID_2")!.data.parent).toBe("CAT_COV");
+      expect(byId.get("ID_3")!.data.parent).toBe(r.created[0].id);
+    }
+  });
+});

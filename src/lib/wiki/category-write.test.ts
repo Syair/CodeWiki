@@ -1,0 +1,93 @@
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { joinPage } from "@/lib/drift/frontmatter";
+import { WIKI_DIR } from "./read";
+import { writePage } from "./write";
+import { loadPageDocs } from "./wiki-pages";
+import { pageInputsFromDisk, buildRoutingMap } from "./routing-map";
+import { roleOf } from "./schema";
+import { validateForest, type ForestNode } from "./categories";
+import { applyCategoryPlan } from "./category-write";
+
+const areaPage = (id: string, title: string, refs: string[]) =>
+  joinPage(
+    {
+      id,
+      title,
+      type: "overview",
+      generated_at_sha: "abc1234",
+      references: refs.map((path) => ({ kind: "file", path })),
+    },
+    `Overview of ${title}.\n`,
+  );
+
+describe("applyCategoryPlan (structural write, ADR-0032)", () => {
+  let root: string;
+  let wikiDir: string;
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), "codewiki-cat-"));
+    wikiDir = join(root, WIKI_DIR);
+    await mkdir(wikiDir, { recursive: true });
+    await writePage("coverage-dashboard", areaPage("ID_A", "Coverage dashboard", ["src/cov.ts"]), { wikiDir });
+    await writePage("live-coverage", areaPage("ID_B", "Live coverage", ["src/live.ts"]), { wikiDir });
+    await writePage("drift-detection", areaPage("ID_C", "Drift detection", ["src/drift.ts"]), { wikiDir });
+  });
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it("mints a reference-less category page and re-parents its areas", async () => {
+    const { created } = await applyCategoryPlan({
+      wikiDir,
+      sha: "deadbee",
+      now: new Date("2026-07-14T00:00:00.000Z"),
+      plan: {
+        categories: [
+          { title: "Coverage & planning", purpose: "How the wiki tracks coverage.", areaIds: ["ID_A", "ID_B"] },
+          { title: "Drift", purpose: "Keeping pages fresh.", areaIds: ["ID_C"] },
+        ],
+      },
+    });
+    expect(created).toHaveLength(2);
+
+    const docs = await loadPageDocs(wikiDir);
+    const byId = new Map(docs.map((d) => [d.id, d]));
+
+    const cat = byId.get(created[0].id)!;
+    expect(cat.data.role).toBe("category");
+    expect(cat.data.type).toBe("overview");
+    expect(cat.data.provenance).toBe("structural");
+    expect(cat.data.parent).toBeUndefined(); // categories are roots
+    expect(cat.data.references).toEqual([]); // reference-less: Coverage never sees it
+
+    // The areas are now filed under their category, with an explicit role.
+    expect(byId.get("ID_A")!.data.parent).toBe(created[0].id);
+    expect(byId.get("ID_A")!.data.role).toBe("area");
+    expect(byId.get("ID_B")!.data.parent).toBe(created[0].id);
+    expect(byId.get("ID_C")!.data.parent).toBe(created[1].id);
+  });
+
+  it("produces a forest that passes the invariants", async () => {
+    await applyCategoryPlan({
+      wikiDir,
+      sha: "deadbee",
+      plan: {
+        categories: [
+          { title: "Coverage & planning", purpose: "Coverage.", areaIds: ["ID_A", "ID_B"] },
+          { title: "Drift", purpose: "Freshness.", areaIds: ["ID_C"] },
+        ],
+      },
+    });
+    const map = buildRoutingMap(await pageInputsFromDisk(wikiDir));
+    const nodes: ForestNode[] = map.pages.map((p) => ({
+      id: p.id,
+      label: p.slug,
+      role: roleOf(p),
+      parent: p.parent,
+      referenceCount: p.references.length,
+    }));
+    expect(validateForest(nodes)).toEqual([]);
+  });
+});

@@ -26,6 +26,7 @@ import {
   type ResolveAgentResult,
 } from "@/lib/agents";
 import type { PageType } from "./schema";
+import { roleOf } from "./schema";
 import { isTerminal } from "./outline-phase";
 import {
   getAbortController,
@@ -86,7 +87,7 @@ async function defaultLoadAreaOverview(
   const raw = await readPage(slug, wikiDir);
   if (!raw) return null;
   const page = splitPage(raw.source);
-  if (!page || page.frontmatter.type !== "overview") return null;
+  if (!page || roleOf(page.frontmatter) !== "area") return null;
   return {
     id: page.frontmatter.id ?? null,
     title: page.frontmatter.title,

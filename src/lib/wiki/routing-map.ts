@@ -22,7 +22,9 @@ import type {
   PageType,
   Provenance,
   Reference,
+  Role,
 } from "@/lib/wiki/schema";
+import { roleOf } from "@/lib/wiki/schema";
 import { newPageId } from "@/lib/wiki/id";
 import { routingMapPath } from "@/lib/wiki/layout";
 import { loadPageDocs, loadWikiPages, setIdentity } from "@/lib/wiki/wiki-pages";
@@ -85,6 +87,8 @@ export type PageInput = {
   slug: string;
   title: string;
   type: PageType;
+  /** Structural role (ADR-0032); absent ⇒ inferred by {@link roleOf}. */
+  role?: Role | null;
   parent: string | null;
   provenance: Provenance | null;
   /** Distinct code file paths this page cites (across all reference kinds). */
@@ -114,6 +118,12 @@ export type RoutingMapEntry = {
   url: string;
   title: string;
   type: PageType;
+  /**
+   * Resolved structural role (ADR-0032). Optional for back-compat with
+   * hand-built entries; the builder always fills it and consumers read it
+   * through {@link roleOf}, so an absent value still resolves correctly.
+   */
+  role?: Role;
   parent: string | null;
   provenance: Provenance | null;
   references: string[];
@@ -149,6 +159,8 @@ export type SlimRoutingMapEntry = {
   url: string;
   title: string;
   type: PageType;
+  /** Resolved structural role (ADR-0032) — part of the agent-facing contract. */
+  role?: Role;
   parent: string | null;
   provenance: Provenance | null;
   references: string[];
@@ -191,6 +203,7 @@ export function slimRoutingMap(map: RoutingMap): SlimRoutingMap {
       url: p.url,
       title: p.title,
       type: p.type,
+      role: p.role,
       parent: p.parent,
       provenance: p.provenance,
       references: p.references,
@@ -272,6 +285,7 @@ export function buildRoutingMap(pages: PageInput[]): RoutingMap {
       url: canonicalPageUrl(p),
       title: p.title,
       type: p.type,
+      role: roleOf(p),
       parent: p.parent,
       provenance: p.provenance,
       references: distinct(p.referencePaths),
@@ -312,6 +326,7 @@ export async function pageInputsFromDisk(wikiDir: string): Promise<PageInput[]> 
       slug: page.slug,
       title: fm.title,
       type: fm.type,
+      role: fm.role ?? null,
       parent: fm.parent ?? null,
       provenance: fm.provenance ?? null,
       referencePaths: referencePaths(fm),
@@ -376,7 +391,12 @@ export async function loadOrBuildRoutingMap(wikiDir: string): Promise<RoutingMap
  */
 export function stampIdentity(
   source: string,
-  opts: { id: string; provenance?: Provenance; parent?: string | null },
+  opts: {
+    id: string;
+    provenance?: Provenance;
+    parent?: string | null;
+    role?: Role | null;
+  },
 ): string {
   const split = splitPage(source);
   if (!split) return source;
@@ -385,6 +405,11 @@ export function stampIdentity(
   if (opts.parent !== undefined) {
     if (opts.parent === null) delete split.data.parent;
     else split.data.parent = opts.parent;
+  }
+  if (opts.role !== undefined) {
+    // `content` is the inferred default, so clear the key rather than store it.
+    if (opts.role === null || opts.role === "content") delete split.data.role;
+    else split.data.role = opts.role;
   }
   return joinPage(split.data, split.body);
 }
@@ -410,6 +435,28 @@ export async function ensurePageIds(wikiDir: string): Promise<StampedId[]> {
     });
     await atomicWrite(doc.path, joinPage(doc.data, doc.body));
     stamped.push({ slug: doc.slug, id });
+  }
+  return stamped;
+}
+
+/**
+ * Migration (ADR-0032): stamp an explicit `role` on every page that lacks one,
+ * making the axis concrete on pre-role wikis. A legacy `overview` was always an
+ * Area root, so it is stamped `role: area`; every other type is left implicit
+ * (`content` is the inferred default, so it is never written). Idempotent — a
+ * page that already carries a role is untouched. Parenting Areas under Categories
+ * is a separate structural pass (the Category rollup), not done here — this only
+ * makes {@link roleOf}'s inference explicit so it survives further edits.
+ */
+export async function ensureRoles(wikiDir: string): Promise<{ slug: string; role: Role }[]> {
+  const stamped: { slug: string; role: Role }[] = [];
+  for (const doc of await loadPageDocs(wikiDir)) {
+    if (doc.data.role !== undefined) continue;
+    if (doc.data.type === "overview") {
+      doc.data.role = "area";
+      await atomicWrite(doc.path, joinPage(doc.data, doc.body));
+      stamped.push({ slug: doc.slug, role: "area" });
+    }
   }
   return stamped;
 }

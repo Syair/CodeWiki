@@ -16,12 +16,14 @@ import {
 } from "@/components/mdx";
 import type { PageSummary } from "@/lib/wiki/read";
 import type { Frontmatter } from "@/lib/wiki/schema";
+import { roleOf } from "@/lib/wiki/schema";
 import type { DriftReport } from "@/lib/drift";
 import type { RelatedPageView } from "@/lib/wiki/related";
 import { Button } from "@/components/ui/button";
 import { RegenerateModal } from "./regenerate-modal";
 import { OrganizeModal } from "./organize-modal";
 import { AreaDetailPanel } from "./area-detail-panel";
+import { CategoryIndex } from "./category-index";
 import { SelectionToolbar } from "./selection-toolbar";
 import { SCROLL_HEADING_EVENT } from "./command-palette";
 import { STATE_BADGE, STATE_DOT } from "./vocab";
@@ -213,9 +215,13 @@ export function ReaderShell({
                   </span>
                 )}
               </div>
-              {frontmatter.type === "overview" && (
+              {/* ADR-0032: a Category lists its child Areas (reference-less
+                  shelf); an Area keeps its coverage/deepen affordance. */}
+              {roleOf(frontmatter) === "category" ? (
+                <CategoryIndex currentId={frontmatter.id ?? null} pages={pages} />
+              ) : roleOf(frontmatter) === "area" ? (
                 <AreaDetailPanel slug={slug} />
-              )}
+              ) : null}
               <div className="prose-content mt-8">{children}</div>
             </article>
           </div>

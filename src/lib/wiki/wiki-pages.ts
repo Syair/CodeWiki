@@ -25,7 +25,7 @@
  */
 
 import { splitPage } from "@/lib/drift/frontmatter";
-import { PAGE_TYPES, type PageType } from "@/lib/wiki/schema";
+import { PAGE_TYPES, type PageType, type Role } from "@/lib/wiki/schema";
 import type { Frontmatter } from "@/lib/wiki/schema";
 import {
   listSlugs,
@@ -172,6 +172,7 @@ export async function listPagesWithFrontmatter(
       slug,
       title: fm.title,
       type: fm.type as PageType,
+      role: (fm.role as Role) ?? null,
       generatedAt: fm.generated_at ?? null,
       id: fm.id ?? null,
       parent: fm.parent ?? null,
