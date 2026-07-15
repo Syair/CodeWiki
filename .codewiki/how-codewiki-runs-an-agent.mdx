@@ -1,11 +1,11 @@
 ---
 title: The agent port
 type: flow
-generated_at_sha: c15bb04
-generated_at: 2026-07-15T02:21:28.529Z
+generated_at_sha: "47e5757"
+generated_at: 2026-07-15T15:19:59.928Z
 generated_by:
-  agent_id: direct
-  version: null
+  agent_id: claude
+  version: 2.1.210 (Claude Code)
 references:
   - kind: symbol
     path: src/lib/agents/agent.ts
@@ -17,6 +17,11 @@ references:
     symbol: detect
     body_hash: 63b54c9ec18ead7c
     signature_hash: 70f132e2e1ac0f96
+  - kind: symbol
+    path: src/lib/agents/index.ts
+    symbol: resolveAgent
+    body_hash: fbd9c5a8de741b6c
+    signature_hash: 4637312ff3cc355e
   - kind: symbol
     path: src/app/api/agents/route.ts
     symbol: GET
@@ -66,11 +71,10 @@ into one injected dependency with two adapters.
   cancellation can all be driven offline.
 
 <Note type="info" title="What the port deliberately hides">
-Callers only ever read <code>id</code>, <code>version</code>, <code>model</code>,
-and <code>invoke</code>. Detection details (<code>available</code>,
-<code>path</code>, <code>binary</code>, <code>invokeArgs</code>) and the output
-caps (<code>MAX_STDOUT_CHARS</code>, <code>AgentOutputLimitError</code>) stay
-behind the CLI adapter as internals.
+Callers only ever read `id`, `version`, `model`, and `invoke`. Detection details
+(`available`, `path`, `binary`, `invokeArgs`) and the output caps
+(`MAX_STDOUT_CHARS`, `AgentOutputLimitError`) stay behind the CLI adapter as
+internals.
 </Note>
 
 ## The run, end to end
@@ -112,11 +116,10 @@ install CLIs *after* the app starts, `rescan()` invalidates the cache — the
 exposes exactly that to a UI "Rescan" button.
 
 <Note type="warning" title="Windows PATHEXT trap">
-<code>findOnPath</code> resolves only via PATHEXT extensions (<code>.EXE</code>,
-<code>.CMD</code>…), never the bare name. npm installs an extensionless POSIX
-<code>sh</code> shim next to its <code>.cmd</code> shims; Windows can't execute
-it, but it used to win detection and then fail every spawn — the old
-"version unknown" Codex bug.
+`findOnPath` resolves only via PATHEXT extensions (`.EXE`, `.CMD`…), never the
+bare name. npm installs an extensionless POSIX `sh` shim next to its `.cmd`
+shims; Windows can't execute it, but it used to win detection and then fail every
+spawn — the old "version unknown" Codex bug.
 </Note>
 
 ### 2. Resolve — pick one and wrap it
@@ -128,90 +131,4 @@ available one. An optional `model` is checked against the agent's catalog
 allowlist (through the private `bind` helper) before the agent is wrapped, so an
 invalid choice is rejected here rather than at spawn time.
 
-<CodeEmbed path="src/lib/agents/index.ts" symbol="resolveAgent">{`export function resolveAgent(
-  agentId?: string,
-  model?: string,
-  agents: AgentStatus[] = detectAgents(),
-): ResolveAgentResult {
-  if (agentId === undefined) {
-    const first = agents.find((a) => a.available);
-    if (!first) {
-      return { ok: false, reason: "none-available", message: "No agent available on PATH" };
-    }
-    return bind(first, model);
-  }
-  const status = agents.find((a) => a.id === agentId);
-  if (!status) {
-    return { ok: false, reason: "unknown", message: \`Unknown agentId "\${agentId}"\` };
-  }
-  if (!status.available) {
-    return { ok: false, reason: "unavailable", message: \`Agent "\${status.id}" not on PATH\` };
-  }
-  return bind(status, model);
-}`}</CodeEmbed>
-
-Failure comes back as a neutral `reason` — `unknown`, `unavailable`,
-`none-available`, or `unknown-model` (an invalid `--model` choice) — never an
-HTTP status. Each transport maps that reason to its own error surface
-(`outline-ops` turns `unknown` into 404 and the rest into 409), so the port
-stays decoupled from any one route.
-
-### 3. Invoke — spawn and feed stdin
-
-**`invokeAgent`** turns a resolved status into a live child process. It builds a
-spawn spec with **`spawnSpecFor`**, spawns the CLI in non-interactive mode,
-writes the prompt to stdin, and closes it.
-
-<Citation path="src/lib/agents/invoke.ts" symbol="invokeAgent" />
-
-The **prompt never touches argv or a shell** — it always travels over stdin. Two
-Windows realities force this (see the `catalog.ts` header): npm CLIs resolve to
-`.cmd` shims that Node will only spawn through `cmd.exe` under the
-CVE-2024-27980 guard, where escaping arbitrary text is unsafe; and the whole
-command line is capped near 32K characters, which real prompts routinely exceed.
-The argv tail (`-p` for Claude, `exec -` for Codex) is a **fixed allowlisted
-array** from the catalog — the only value that may be spliced in is an
-allowlist-validated `--model` token — so nothing user- or agent-controlled ever
-reaches the shell.
-
-<Citation path="src/lib/agents/catalog.ts" lines={[61, 93]} />
-
-<Note type="tip" title="The EPIPE swallow">
-If the child dies before reading stdin (a bad install, an instant crash), the
-pending write surfaces as <code>EPIPE</code>. <code>invokeAgent</code> attaches a
-no-op <code>stdin.on("error")</code> handler and swallows it — the caller still
-sees the failure through the exit code.
-</Note>
-
-### 4. Collect — drain, stream, and cap
-
-**`collectAgentOutput`** owns the returned child. It accumulates stdout and
-stderr, forwards each stdout chunk to `onChunk` for live progress UIs, and
-resolves `{ stdout, stderr, code }` on close. `code` is `null` when a signal
-killed the process before a clean exit.
-
-<Citation path="src/lib/agents/collect.ts" symbol="collectAgentOutput" />
-
-Two guards keep a runaway agent from taking down the server:
-
-- **stdout cap** — past `MAX_STDOUT_CHARS` (10 MB) the run can't succeed anyway,
-  so it kills the child and rejects with **`AgentOutputLimitError`**.
-- **stderr cap** — stderr is diagnostics only; past 1 MB it keeps the head and
-  appends `…[stderr truncated]`.
-
-Cancellation is cooperative: an `AbortSignal` sends `SIGTERM` to the child, and
-the run then resolves through whatever exit code the kill produces (143 for a
-SIGTERM). The fake agent mirrors this exactly — it maps an aborted signal to
-code 143 — so pipelines exercise the same cancel path with no process at all.
-
-## Where the run plugs in
-
-The port is the shared engine; the pipelines above it own the prompt, the
-retry/validation loop, and what to do with the captured stdout. Follow those:
-
-- <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Per-page generation lifecycle" /> — one page's prompt →
-  invoke → validate → retry loop.
-- <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" /> — the survey and plan
-  passes that first proved this seam.
-- <CrossLink id="01KVVYBRAN5G7VRZAWZ8GA52H4" page="Page Generation, Growth & Indexing" /> — how generated pages
-  land in the wiki.
+<Citation path="src/lib/agents/index.ts" symbol="resolveAgent" />

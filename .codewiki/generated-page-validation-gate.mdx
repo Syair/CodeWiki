@@ -1,8 +1,8 @@
 ---
 title: Generated-page validation gate
 type: flow
-generated_at_sha: c15bb04
-generated_at: 2026-07-15T02:24:13.962Z
+generated_at_sha: "47e5757"
+generated_at: 2026-07-15T15:44:54.891Z
 generated_by:
   agent_id: direct
   version: null
@@ -45,7 +45,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/compile-core.tsx
     symbol: compilePageWithComponents
-    body_hash: 025637402c91ef9a
+    body_hash: 9e5fc5ce108efa7b
     signature_hash: 0c199168f9f65801
   - kind: symbol
     path: src/lib/wiki/title-rule.ts
@@ -96,7 +96,7 @@ capabilities:
     symbol: compilePageWithComponents
     purpose: compile MDX with a caller-supplied component set and validate its frontmatter against the Zod schema
     status: exported
-    body_hash: 025637402c91ef9a
+    body_hash: 9e5fc5ce108efa7b
     signature_hash: 0c199168f9f65801
   - path: src/lib/wiki/title-rule.ts
     symbol: validateTitle
@@ -146,7 +146,7 @@ Validation lives in a local `tryValidate` inside <Citation path="src/lib/wiki/ge
 <Citation path="src/lib/wiki/validate.ts" symbol="validateComponents" /> scans the MDX body for PascalCase JSX tags and rejects any not in the locked vocabulary. It runs first because it is the cheapest and the most common failure.
 </Step>
 <Step number={2} title="MDX compile + frontmatter parse">
-<Citation path="src/lib/wiki/render.tsx" symbol="compilePage" /> actually compiles the source and parses the YAML frontmatter against the Zod schema. A syntax error, a bad component prop, or invalid frontmatter throws here and becomes the error.
+<Citation path="src/lib/wiki/render.tsx" symbol="compilePage" /> compiles the source, rejects bare JavaScript expressions in prose, and parses the YAML frontmatter against the Zod schema. A syntax error, an expression such as `{n}` used as prose, a bad component prop, or invalid frontmatter throws here and becomes the error.
 </Step>
 <Step number={3} title="Topic-noun title (skipped on reformat)">
 <Citation path="src/lib/wiki/title-rule.ts" symbol="validateTitle" /> rejects runbook-style titles. It is skipped when regenerating with `reformat: true`, because forcing a retitle on a pre-existing page would dangle inbound title-form cross-links.
@@ -181,7 +181,7 @@ The scan can misfire on a tag-like string inside a JSX expression. That is accep
 
 ## One compiler, two component sets
 
-The compile gate is a single code path with two entry points, split so the headless server never imports browser UI. The reader compiles with the real components via `compilePage`, while validation compiles the same source with lightweight stubs via <Citation path="src/lib/wiki/compile-validation.ts" symbol="validatePageCompiles" />. Both delegate to <Citation path="src/lib/wiki/compile-core.tsx" symbol="compilePageWithComponents" />, which runs `compileMDX` and then parses the frontmatter against the `FrontmatterSchema` — so a page that compiles for the validator compiles identically for the reader.
+The compile gate is a single code path with two entry points, split so the headless server never imports browser UI. The reader compiles with the real components via `compilePage`, while validation compiles the same source with lightweight stubs via <Citation path="src/lib/wiki/compile-validation.ts" symbol="validatePageCompiles" />. Both delegate to <Citation path="src/lib/wiki/compile-core.tsx" symbol="compilePageWithComponents" />, which runs `compileMDX` with GitHub-flavored Markdown and a shared AST guard before parsing the frontmatter against the `FrontmatterSchema`. The guard rejects bare text or flow expressions such as `{n}` in prose, preventing content that compiles but would fail only when React renders it. Expression-valued component attributes remain valid, so Mermaid templates, Citation line arrays, and Screenshot coordinates still work. The documented expression child of `CodeEmbed` is also allowed, while expression children on other components remain subject to the guard. Because both entry points share this core, the validator and reader enforce the same rules.
 
 ## The topic-noun title rule
 

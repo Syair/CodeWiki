@@ -1,8 +1,8 @@
 ---
 title: MDX & UI Component Library
 type: overview
-generated_at_sha: eed4ed8
-generated_at: 2026-07-11T03:58:23.639Z
+generated_at_sha: "47e5757"
+generated_at: 2026-07-15T16:04:45.633Z
 generated_by:
   agent_id: direct
   version: null
@@ -60,7 +60,7 @@ references:
   - kind: symbol
     path: src/components/mdx/Mermaid.tsx
     symbol: Mermaid
-    body_hash: 6b89e54b22a55cac
+    body_hash: 1e1f8a5d9ff6635a
     signature_hash: 53c14ed6302e389d
   - kind: symbol
     path: src/components/ui/button.tsx
@@ -103,7 +103,7 @@ The MDX components fall into a few shapes. **Interactive pills** — <Citation p
 
 **Marker components** — `Tab`, <Citation path="src/components/mdx/Screenshot.tsx" symbol="ScreenshotAnnotation" />, and the `Step` inside <Citation path="src/components/mdx/Step.tsx" symbol="StepList" /> — return `null` and exist only so their parent (<Citation path="src/components/mdx/Tabs.tsx" symbol="Tabs" />, <Citation path="src/components/mdx/Screenshot.tsx" symbol="Screenshot" />) can read their props out of `children`; this is what makes them comfortable to author in MDX.
 
-And <Citation path="src/components/mdx/CodeEmbed.tsx" symbol="CodeEmbed" /> embeds source either via a `code` prop or as JSX children. The one special case is <Citation path="src/components/mdx/Mermaid.tsx" symbol="Mermaid" />, which dynamic-imports the mermaid library lazily and defends against a malformed `chart` prop with a clean diagnostic instead of a crash.
+And <Citation path="src/components/mdx/CodeEmbed.tsx" symbol="CodeEmbed" /> embeds source either via a `code` prop or as JSX children. The one special case is <Citation path="src/components/mdx/Mermaid.tsx" symbol="Mermaid" />, which dynamic-imports the mermaid library lazily and defends against a malformed `chart` prop with a clean diagnostic instead of a crash. Its viewport measures the SVG `viewBox`, fits the canvas to the diagram’s content height, treats 100% as intrinsic readable size, and refits when the reader width or fullscreen state changes.
 
 <Note type="info" title="Why Mermaid is split out of the design-sync bundle">
 The barrel at `.design-sync/entry.tsx` re-exports the UI primitives and most MDX components for the design-sync IIFE bundle, but deliberately **omits** `Mermaid` — its transitive deps (d3/dagre/cytoscape/katex) inline to ~7 MB and blow past the 5 MB upload limit. Mermaid stays in the app's live MDX vocabulary regardless; it's just not part of the synced design-system surface.

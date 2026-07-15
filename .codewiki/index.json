@@ -678,7 +678,7 @@
       "title": "Coverage-driven planning batch",
       "type": "flow",
       "role": "content",
-      "parent": null,
+      "parent": "01KWBCK9ZFHGV2359MFCC73SAS",
       "provenance": "outline",
       "references": [
         "src/components/wiki/coverage-dashboard.tsx",
@@ -766,28 +766,15 @@
       "parent": "01KXHNWGXC713YC2YYDSJDR396",
       "provenance": "agent-expand",
       "references": [
-        ".design-sync/config.json",
         ".design-sync/entry.tsx",
-        ".design-sync/conventions.md",
-        ".design-sync/NOTES.md",
-        ".design-sync/postbuild-css.mjs",
-        "src/components/mdx/Mermaid.tsx"
+        ".design-sync/postbuild-css.mjs"
       ],
       "symbols": [],
       "files": [
-        ".design-sync/NOTES.md",
-        ".design-sync/conventions.md",
         ".design-sync/entry.tsx",
-        ".design-sync/postbuild-css.mjs",
-        "src/components/mdx/Mermaid.tsx"
+        ".design-sync/postbuild-css.mjs"
       ],
-      "lines": [
-        ".design-sync/NOTES.md#L5-10",
-        ".design-sync/config.json#L1-59",
-        ".design-sync/config.json#L13-33",
-        ".design-sync/entry.tsx#L15-25",
-        ".design-sync/postbuild-css.mjs#L1-30"
-      ],
+      "lines": [],
       "capabilities": []
     },
     {
@@ -1407,7 +1394,7 @@
           "symbol": "compilePageWithComponents",
           "purpose": "compile MDX with a caller-supplied component set and validate its frontmatter against the Zod schema",
           "status": "exported",
-          "body_hash": "025637402c91ef9a",
+          "body_hash": "9e5fc5ce108efa7b",
           "signature_hash": "0c199168f9f65801"
         },
         {
@@ -1481,6 +1468,7 @@
       "references": [
         "src/lib/agents/agent.ts",
         "src/lib/agents/detect.ts",
+        "src/lib/agents/index.ts",
         "src/app/api/agents/route.ts",
         "src/lib/agents/invoke.ts",
         "src/lib/agents/catalog.ts",
@@ -1491,6 +1479,7 @@
         "src/lib/agents/agent.ts#Agent",
         "src/lib/agents/collect.ts#collectAgentOutput",
         "src/lib/agents/detect.ts#detect",
+        "src/lib/agents/index.ts#resolveAgent",
         "src/lib/agents/invoke.ts#invokeAgent"
       ],
       "files": [],
@@ -1653,7 +1642,7 @@
       "title": "Live coverage computation",
       "type": "flow",
       "role": "content",
-      "parent": null,
+      "parent": "01KWBCVHEZAJFWGD4V9XQKK929",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/code-graph/build.ts",
@@ -1982,10 +1971,12 @@
         "src/lib/wiki/outline-state.ts",
         "src/components/wiki/plan/PlanShell.tsx",
         "src/lib/wiki/outline-batch.ts",
-        "src/app/api/outline/state/route.ts"
+        "src/app/api/outline/state/route.ts",
+        "src/app/api/outline/start/route.ts"
       ],
       "symbols": [
         "src/app/api/outline/respond.ts#opResponse",
+        "src/app/api/outline/start/route.ts#POST",
         "src/app/api/outline/state/route.ts#GET",
         "src/components/wiki/plan/PlanShell.tsx#PlanShell",
         "src/lib/wiki/outline-batch.ts#runBatch",
@@ -2006,7 +1997,80 @@
       ],
       "files": [],
       "lines": [],
-      "capabilities": []
+      "capabilities": [
+        {
+          "path": "src/lib/wiki/outline-ops.ts",
+          "symbol": "startOutline",
+          "purpose": "kick off the survey+outline pipeline for a project, resetting state and firing the runner fire-and-forget",
+          "status": "exported",
+          "body_hash": "ce8ca1d7d3faf3d6",
+          "signature_hash": "d16c60aebd966222"
+        },
+        {
+          "path": "src/lib/wiki/outline-ops.ts",
+          "symbol": "approveOutline",
+          "purpose": "filter draft pages to an approved subset and seed the per-page batch generator",
+          "status": "exported",
+          "body_hash": "35c04d55ab5b4473",
+          "signature_hash": "3da5d7cea24cc35e"
+        },
+        {
+          "path": "src/lib/wiki/outline-run.ts",
+          "symbol": "runOutlinePipeline",
+          "purpose": "orchestrate the survey pass and the outline pass, streaming progress into the outline store",
+          "status": "exported",
+          "body_hash": "d46a49ab413a80e0",
+          "signature_hash": "0e7d801cea84bdb4"
+        },
+        {
+          "path": "src/lib/wiki/outline-batch.ts",
+          "symbol": "runBatch",
+          "purpose": "generate approved pages with bounded concurrency and drive the batch phase to summary",
+          "status": "exported",
+          "body_hash": "282fad6164ad7e7b",
+          "signature_hash": "d51718a48b07b95e"
+        },
+        {
+          "path": "src/lib/wiki/title-rule.ts",
+          "symbol": "flagRunbookTitle",
+          "purpose": "flag a page title that reads like a runbook instead of a topic noun phrase, returning a human reason",
+          "status": "exported",
+          "body_hash": "6f04d53206e1d2a0",
+          "signature_hash": "ed2f3bf1aee3a24a"
+        },
+        {
+          "path": "src/lib/wiki/outline-schema.ts",
+          "symbol": "extractOutlineJson",
+          "purpose": "resiliently pull a fenced or raw JSON outline block out of streamed agent output",
+          "status": "exported",
+          "body_hash": "312d42b88d90bc5d",
+          "signature_hash": "c61ff97e002170ee"
+        },
+        {
+          "path": "src/lib/wiki/outline-state.ts",
+          "symbol": "transitionPhase",
+          "purpose": "move a project's outline phase along the legal transition table, refusing illegal moves",
+          "status": "exported",
+          "body_hash": "e642d82635b5a740",
+          "signature_hash": "9925bb4f36f05041"
+        },
+        {
+          "path": "src/lib/wiki/outline-state.ts",
+          "symbol": "setError",
+          "purpose": "universal escape hatch that parks any phase in error",
+          "status": "exported",
+          "body_hash": "0ec40865d67f6e27",
+          "signature_hash": "6b5a5e21e8d65199"
+        },
+        {
+          "path": "src/app/api/outline/respond.ts",
+          "symbol": "opResponse",
+          "purpose": "map a semantic OpResult to an HTTP response, the one place status codes are assigned",
+          "status": "exported",
+          "body_hash": "792394c471fcf68e",
+          "signature_hash": "c461ec0d4aee859f"
+        }
+      ]
     },
     {
       "id": "01KVVYBRAN5G7VRZAWZ8GA52H4",
@@ -2633,11 +2697,12 @@
         "next.config.ts#nextConfig"
       ],
       "files": [
-        "package.json",
         "pnpm-workspace.yaml",
         "scripts/prepare-standalone.mjs"
       ],
-      "lines": [],
+      "lines": [
+        "package.json#L41-53"
+      ],
       "capabilities": []
     },
     {
@@ -2781,7 +2846,7 @@
       "title": "The capability reuse loop",
       "type": "flow",
       "role": "content",
-      "parent": null,
+      "parent": "01KX7P4V30NTK9VN6P590NX758",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/schema.ts",
@@ -3467,12 +3532,16 @@
         "src/lib/wiki/outline-state.ts",
         "src/components/wiki/plan/TokenUsageBadge.tsx",
         "src/lib/wiki/outline-ops.ts",
-        "src/lib/wiki/planning-slices.ts"
+        "src/lib/wiki/planning-slices.ts",
+        "src/lib/wiki/outline-run.ts",
+        "src/lib/wiki/outline-batch.ts"
       ],
       "symbols": [
         "src/components/wiki/plan/TokenUsageBadge.tsx#TokenUsageBadge",
         "src/lib/agents/metered.ts#meteredAgent",
+        "src/lib/wiki/outline-batch.ts#runBatch",
         "src/lib/wiki/outline-ops.ts#startCoveragePlan",
+        "src/lib/wiki/outline-run.ts#runOutlinePipeline",
         "src/lib/wiki/outline-state.ts#OutlineState",
         "src/lib/wiki/planning-slices.ts#selectPlanningSlices",
         "src/lib/wiki/token-usage.ts#bucketTotal",
@@ -3743,8 +3812,7 @@
       "01KX7PE1VTHSHFCY33VSANW4X7"
     ],
     ".design-sync/config.json": [
-      "01KVVYC37EPN5BNVWPRMW20VNX",
-      "01KVVYTQ82PZFRPRW6QNXAGPVP"
+      "01KVVYC37EPN5BNVWPRMW20VNX"
     ],
     ".design-sync/postbuild-css.mjs": [
       "01KVVYC37EPN5BNVWPRMW20VNX",
@@ -3917,25 +3985,18 @@
       "01KXGRDZGE2831C4M2ZA7GYSK4",
       "01KWBCK9ZFHGV2359MFCC73SAS",
       "01KXG5VVGYFXZ5Q0BAV0V1C7GJ",
-      "01KX7PBETBKQ0ZNWTTBDRGR2XP"
+      "01KX7PBETBKQ0ZNWTTBDRGR2XP",
+      "01KXG5Z8MXKP5C73ZDP4061BE7"
     ],
     "src/lib/wiki/outline-phase.ts": [
       "01KXGRDZGE2831C4M2ZA7GYSK4",
       "01KWBCK9ZFHGV2359MFCC73SAS",
       "01KVVYE87WH82JZ5H6F9FZ3025"
     ],
-    ".design-sync/conventions.md": [
-      "01KVVYTQ82PZFRPRW6QNXAGPVP"
-    ],
-    ".design-sync/NOTES.md": [
-      "01KVVYTQ82PZFRPRW6QNXAGPVP",
+    ".design-sync/render-fingerprint-diff.mjs": [
       "01KX0BEMGASNBVAFMXEX0RZXWK"
     ],
-    "src/components/mdx/Mermaid.tsx": [
-      "01KVVYTQ82PZFRPRW6QNXAGPVP",
-      "01KVVYB5YCRAYNZ3NWGD795F5R"
-    ],
-    ".design-sync/render-fingerprint-diff.mjs": [
+    ".design-sync/NOTES.md": [
       "01KX0BEMGASNBVAFMXEX0RZXWK"
     ],
     "src/lib/drift/hash.ts": [
@@ -4049,6 +4110,9 @@
     "src/lib/agents/detect.ts": [
       "01KWBCNWMJPKASSA577W9K8NTE"
     ],
+    "src/lib/agents/index.ts": [
+      "01KWBCNWMJPKASSA577W9K8NTE"
+    ],
     "src/app/api/agents/route.ts": [
       "01KWBCNWMJPKASSA577W9K8NTE",
       "01KVX7S6KA3MNBGNRK2X2CTZJ1"
@@ -4128,6 +4192,9 @@
     "src/components/mdx/CodeEmbed.tsx": [
       "01KVVYB5YCRAYNZ3NWGD795F5R"
     ],
+    "src/components/mdx/Mermaid.tsx": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
     "src/components/ui/button.tsx": [
       "01KVVYB5YCRAYNZ3NWGD795F5R"
     ],
@@ -4152,9 +4219,14 @@
       "01KWBCK9ZFHGV2359MFCC73SAS"
     ],
     "src/lib/wiki/outline-batch.ts": [
-      "01KWBCK9ZFHGV2359MFCC73SAS"
+      "01KWBCK9ZFHGV2359MFCC73SAS",
+      "01KXG5Z8MXKP5C73ZDP4061BE7"
     ],
     "src/app/api/outline/state/route.ts": [
+      "01KWBCK9ZFHGV2359MFCC73SAS",
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "src/app/api/outline/start/route.ts": [
       "01KWBCK9ZFHGV2359MFCC73SAS",
       "01KVX7S6KA3MNBGNRK2X2CTZJ1"
     ],
@@ -4220,9 +4292,6 @@
     "src/lib/wiki/planning-slices.ts": [
       "01KXG5JKRW07X1AD5FY6YJV961",
       "01KXG5Z8MXKP5C73ZDP4061BE7"
-    ],
-    "src/app/api/outline/start/route.ts": [
-      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
     ],
     "src/app/api/outline/approve/route.ts": [
       "01KVX7S6KA3MNBGNRK2X2CTZJ1"
@@ -4751,7 +4820,8 @@
     "src/lib/wiki/outline-run.ts#runOutlinePipeline": [
       "01KXGRDZGE2831C4M2ZA7GYSK4",
       "01KWBCK9ZFHGV2359MFCC73SAS",
-      "01KXG5VVGYFXZ5Q0BAV0V1C7GJ"
+      "01KXG5VVGYFXZ5Q0BAV0V1C7GJ",
+      "01KXG5Z8MXKP5C73ZDP4061BE7"
     ],
     ".design-sync/postbuild-css.mjs#countRefs": [
       "01KX0BEMGASNBVAFMXEX0RZXWK"
@@ -4941,6 +5011,9 @@
     "src/lib/agents/detect.ts#detect": [
       "01KWBCNWMJPKASSA577W9K8NTE"
     ],
+    "src/lib/agents/index.ts#resolveAgent": [
+      "01KWBCNWMJPKASSA577W9K8NTE"
+    ],
     "src/lib/agents/invoke.ts#invokeAgent": [
       "01KWBCNWMJPKASSA577W9K8NTE"
     ],
@@ -5102,12 +5175,16 @@
     "src/app/api/outline/respond.ts#opResponse": [
       "01KWBCK9ZFHGV2359MFCC73SAS"
     ],
+    "src/app/api/outline/start/route.ts#POST": [
+      "01KWBCK9ZFHGV2359MFCC73SAS"
+    ],
     "src/app/api/outline/state/route.ts#GET": [
       "01KWBCK9ZFHGV2359MFCC73SAS",
       "01KVX7S6KA3MNBGNRK2X2CTZJ1"
     ],
     "src/lib/wiki/outline-batch.ts#runBatch": [
-      "01KWBCK9ZFHGV2359MFCC73SAS"
+      "01KWBCK9ZFHGV2359MFCC73SAS",
+      "01KXG5Z8MXKP5C73ZDP4061BE7"
     ],
     "src/lib/wiki/outline-ops.ts#approveOutline": [
       "01KWBCK9ZFHGV2359MFCC73SAS"

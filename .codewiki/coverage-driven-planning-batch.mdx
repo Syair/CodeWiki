@@ -1,8 +1,8 @@
 ---
 title: Coverage-driven planning batch
 type: flow
-generated_at_sha: c15bb04
-generated_at: 2026-07-15T02:24:13.002Z
+generated_at_sha: "47e5757"
+generated_at: 2026-07-15T15:56:52.849Z
 generated_by:
   agent_id: direct
   version: null
@@ -65,6 +65,7 @@ capabilities:
     signature_hash: 28ab0fe3fe6fcc84
 id: 01KXGRDZGE2831C4M2ZA7GYSK4
 provenance: outline
+parent: 01KWBCK9ZFHGV2359MFCC73SAS
 ---
 
 This page traces the whole **coverage planning batch** end to end: a reader clicking **Plan next coverage batch** on the `/wiki/coverage` view, through deterministic slice selection, bounded-parallel scouting, merge synthesis, and back into the outline pipeline's existing phase machine — one batch, from click to reviewable proposals (COD-94, ADR-0031).
@@ -105,7 +106,7 @@ The pieces this page stitches together each have their own dedicated page: <Cros
   Scout-->>Run: { results, failures }
   Run->>Merge: mergeScoutProposals(results, pageBudget)
   Merge-->>Run: deduped, capped ProposedPage[]
-  Run->>State: draftPages = merged; transitionPhase(outlining -> review)
+  Run->>State: draftPages = merged, transitionPhase(outlining -> review)
   State-->>User: review screen shows proposals`} />
 
 ## From the click to a running batch

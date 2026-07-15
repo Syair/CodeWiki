@@ -59,6 +59,25 @@ describe("checkPageFormat", () => {
     expect(check.ok).toBe(false);
     if (!check.ok) expect(check.errors.length).toBeGreaterThan(0);
   });
+
+  it("flags prose parsed as a bare MDX JavaScript expression", async () => {
+    const check = await checkPageFormat(
+      `${validPage}\n> "{n} files are claimed by no Area"\n`,
+    );
+    expect(check.ok).toBe(false);
+    if (!check.ok) {
+      expect(check.errors.join("\n")).toContain(
+        "Bare JavaScript expressions are not allowed in page content",
+      );
+    }
+  });
+
+  it("allows CodeEmbed source as an expression child", async () => {
+    const source = `${validPage}
+<CodeEmbed path="src/example.ts">{\`const value = { ok: true };\`}</CodeEmbed>
+`;
+    expect(await checkPageFormat(source)).toEqual({ ok: true });
+  });
 });
 
 describe("checkAllPagesFormat", () => {

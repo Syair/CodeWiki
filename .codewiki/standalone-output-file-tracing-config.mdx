@@ -1,8 +1,8 @@
 ---
 title: Standalone output & file tracing config
 type: module
-generated_at_sha: eed4ed8
-generated_at: 2026-07-11T03:58:25.295Z
+generated_at_sha: "47e5757"
+generated_at: 2026-07-15T15:47:49.124Z
 generated_by:
   agent_id: direct
   version: null
@@ -16,8 +16,12 @@ references:
     signature_hash: 315bca64e2d27791
   - kind: file
     path: pnpm-workspace.yaml
-  - kind: file
+  - kind: lines
     path: package.json
+    lines:
+      - 41
+      - 53
+    body_hash: 39cb97f2f9e2b370
 id: 01KVX83HFS3J9AFBHYNANP0YET
 provenance: agent-expand
 parent: 01KVVYC37EPN5BNVWPRMW20VNX
@@ -71,5 +75,5 @@ Without the exclude list, the published package would carry `.codewiki/`, `docs/
 The tracing config only produces a *publishable* tree because of one line in <Citation path="pnpm-workspace.yaml" />: `nodeLinker: hoisted`. pnpm's default symlinked `node_modules` layout can't be copied or published — npm strips symlinks — so the flat real-file layout is what lets `prepare-standalone.mjs` copy the traced modules out of `.next/standalone/` with `dereference: true`.
 
 <Note type="info" title="Where this runs in the build">
-`outputFileTracing*` take effect during `next build`, which is the first step of the `build:dist` script (<Citation path="package.json" />): `next build && node scripts/prepare-standalone.mjs && node scripts/build-mcp.mjs`. `prepublishOnly` chains `build:dist` so publishing always re-traces from source.
+`outputFileTracing*` take effect during `next build`, which is the first step of the `build:dist` script (<Citation path="package.json" lines={[41, 53]} />): `next build && node scripts/prepare-standalone.mjs && node scripts/build-mcp.mjs`. `prepublishOnly` chains `build:dist` so publishing always re-traces from source.
 </Note>

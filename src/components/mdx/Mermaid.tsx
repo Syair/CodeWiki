@@ -56,9 +56,38 @@ function prefersDark() {
   return document.documentElement.classList.contains("dark");
 }
 
-const MIN_SCALE = 0.2;
+const MIN_SCALE = 0.05;
 const MAX_SCALE = 6;
 const clampScale = (s: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, s));
+
+type DiagramSize = { width: number; height: number };
+type FitViewport = { width: number; maxHeight: number; minHeight?: number };
+
+export function fitDiagramToViewport(
+  diagram: DiagramSize,
+  viewport: FitViewport,
+) {
+  const minHeight = viewport.minHeight ?? 160;
+  const scale = clampScale(
+    Math.min(
+      1,
+      viewport.width / diagram.width,
+      viewport.maxHeight / diagram.height,
+    ),
+  );
+  const fittedWidth = diagram.width * scale;
+  const fittedHeight = diagram.height * scale;
+  const height = Math.min(
+    viewport.maxHeight,
+    Math.max(minHeight, Math.ceil(fittedHeight)),
+  );
+  return {
+    scale,
+    x: (viewport.width - fittedWidth) / 2,
+    y: (height - fittedHeight) / 2,
+    height,
+  };
+}
 
 export function Mermaid({ chart }: { chart?: unknown }) {
   const rawId = useId();
@@ -142,6 +171,11 @@ function DiagramViewport({ svg }: { svg: string }) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const [transform, setTransform] = useState({ scale: 1, x: 0, y: 0 });
+  const [diagramSize, setDiagramSize] = useState<DiagramSize>({
+    width: 0,
+    height: 0,
+  });
+  const [viewportHeight, setViewportHeight] = useState(320);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const panState = useRef<{
     pointerId: number;
@@ -151,35 +185,68 @@ function DiagramViewport({ svg }: { svg: string }) {
     originY: number;
   } | null>(null);
 
-  // Fit the diagram to the viewport width and center it. Used on first render
-  // and by the reset control.
+  // Mermaid emits responsive SVGs whose CSS box may already be shrunken. Read
+  // the intrinsic viewBox instead so 100% means one SVG unit per CSS pixel,
+  // then size the inline viewport to the fitted content rather than a fixed
+  // tall canvas.
   const fit = useCallback(() => {
+    const wrap = wrapRef.current;
     const viewport = viewportRef.current;
     const content = contentRef.current;
-    if (!viewport || !content) return;
+    if (!wrap || !viewport || !content) return;
     const svgEl = content.querySelector("svg");
     if (!svgEl) return;
-    const natural = svgEl.getBoundingClientRect();
-    // getBoundingClientRect reflects the current transform; divide it back out.
-    const rawW = natural.width / transform.scale;
-    const rawH = natural.height / transform.scale;
-    if (!rawW || !rawH) return;
-    const availW = viewport.clientWidth;
-    const availH = viewport.clientHeight;
-    const scale = clampScale(Math.min(1, availW / rawW, availH / rawH));
-    const x = (availW - rawW * scale) / 2;
-    const y = (availH - rawH * scale) / 2;
-    setTransform({ scale, x, y });
-  }, [transform.scale]);
 
-  // Fit whenever the SVG content changes (new diagram / theme swap). `fit`
-  // divides the current transform back out of its measurement, so it recovers
-  // the diagram's intrinsic size regardless of the prior zoom state.
+    const viewBox = svgEl.viewBox.baseVal;
+    const rawW = viewBox.width;
+    const rawH = viewBox.height;
+    if (!rawW || !rawH) return;
+
+    const fullscreen = document.fullscreenElement === wrap;
+    const maxHeight = fullscreen
+      ? window.innerHeight
+      : Math.min(window.innerHeight * 0.7, 640);
+    const next = fitDiagramToViewport(
+      { width: rawW, height: rawH },
+      {
+        width: viewport.clientWidth,
+        maxHeight,
+        minHeight: fullscreen ? maxHeight : 160,
+      },
+    );
+
+    setDiagramSize({ width: rawW, height: rawH });
+    setViewportHeight(next.height);
+    setTransform({ scale: next.scale, x: next.x, y: next.y });
+  }, []);
+
+  // Fit whenever the SVG content changes (new diagram / theme swap) and after
+  // entering or leaving fullscreen.
   useLayoutEffect(() => {
     const raf = requestAnimationFrame(fit);
     return () => cancelAnimationFrame(raf);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [svg]);
+  }, [svg, isFullscreen, fit]);
+
+  // The reader columns change width across breakpoints and sidebar layouts.
+  // Refit only when width changes; height changes are produced by fit itself.
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    let width = viewport.clientWidth;
+    let raf = 0;
+    const observer = new ResizeObserver(() => {
+      const nextWidth = viewport.clientWidth;
+      if (Math.abs(nextWidth - width) < 0.5) return;
+      width = nextWidth;
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(fit);
+    });
+    observer.observe(viewport);
+    return () => {
+      cancelAnimationFrame(raf);
+      observer.disconnect();
+    };
+  }, [fit]);
 
   const zoomAround = useCallback(
     (factor: number, cx: number, cy: number) => {
@@ -204,6 +271,21 @@ function DiagramViewport({ svg }: { svg: string }) {
     },
     [zoomAround],
   );
+
+  const showActualSize = useCallback(() => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    const cx = viewport.clientWidth / 2;
+    const cy = viewport.clientHeight / 2;
+    setTransform((current) => {
+      const ratio = 1 / current.scale;
+      return {
+        scale: 1,
+        x: cx - (cx - current.x) * ratio,
+        y: cy - (cy - current.y) * ratio,
+      };
+    });
+  }, []);
 
   // Wheel zoom toward the cursor. Attached as a non-passive listener so we can
   // preventDefault and keep the page from scrolling while zooming the diagram.
@@ -276,12 +358,14 @@ function DiagramViewport({ svg }: { svg: string }) {
         onPointerUp={endPan}
         onPointerCancel={endPan}
         className="relative w-full touch-none cursor-grab overflow-hidden active:cursor-grabbing"
-        style={{ height: isFullscreen ? "100vh" : "min(70vh, 640px)" }}
+        style={{ height: isFullscreen ? "100vh" : viewportHeight }}
       >
         <div
           ref={contentRef}
-          className="absolute left-0 top-0 origin-top-left [&_svg]:max-w-none"
+          className="absolute left-0 top-0 origin-top-left [&_svg]:block [&_svg]:h-full [&_svg]:w-full [&_svg]:max-w-none"
           style={{
+            width: diagramSize.width || undefined,
+            height: diagramSize.height || undefined,
             transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})`,
           }}
           dangerouslySetInnerHTML={{ __html: svg }}
@@ -292,13 +376,19 @@ function DiagramViewport({ svg }: { svg: string }) {
         <ControlButton label="Zoom out" onClick={() => zoomAtCenter(1 / 1.25)}>
           −
         </ControlButton>
-        <span className="w-10 text-center text-xs tabular-nums text-muted-foreground">
+        <button
+          type="button"
+          onClick={showActualSize}
+          aria-label="Show actual size (100%)"
+          title="Show actual size (100%)"
+          className="w-10 rounded text-center text-xs tabular-nums text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        >
           {Math.round(transform.scale * 100)}%
-        </span>
+        </button>
         <ControlButton label="Zoom in" onClick={() => zoomAtCenter(1.25)}>
           +
         </ControlButton>
-        <ControlButton label="Reset / fit" onClick={fit}>
+        <ControlButton label="Fit to content" onClick={fit}>
           ⤢
         </ControlButton>
         <ControlButton label="Fullscreen" onClick={toggleFullscreen}>
