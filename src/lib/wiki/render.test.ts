@@ -24,6 +24,64 @@ describe("compilePage", () => {
     expect(html).toContain("Rendering diagram");
   });
 
+  it("renders Mermaid title and caption while preserving chart-only compatibility", async () => {
+    const source = page(
+      '<Mermaid title="Request path" caption="The adapter keeps transport outside the domain." chart={`flowchart LR\nA-->B`} />\n',
+    );
+    const { content } = await compilePage(source);
+    const html = renderToStaticMarkup(content);
+    expect(html).toContain("<figure");
+    expect(html).toContain("Request path");
+    expect(html).toContain("<figcaption");
+    expect(html).toContain("The adapter keeps transport outside the domain.");
+  });
+
+  it("renders the three comprehension components through real MDX", async () => {
+    const source = page(`
+<AtAGlance purpose="Orient the reader" inputs="Source" outputs="Page" guarantees="Fresh citations" boundary="No deployment" />
+
+<WorkedExample title="Select one" takeaway="Area A wins">
+
+1. Start with \`A = 3\` and \`B = 2\`.
+   - Compare their concrete scores.
+2. Choose **A**.
+
+</WorkedExample>
+
+<DataShape name="CoverageGap" description="A ranked missing file.">
+
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| \`path\` | \`string\` | Source file | \`src/a.ts\` |
+
+</DataShape>
+`);
+    const { content } = await compilePage(source);
+    const html = renderToStaticMarkup(content);
+    expect(html).toContain("At a glance");
+    expect(html).toContain("Orient the reader");
+    expect(html).toContain("sm:col-span-2");
+    expect(html).toContain("Worked example");
+    expect(html).toContain("Takeaway:");
+    expect(html).toContain("Data shape");
+    expect(html).toContain("<table>");
+    expect(html).toContain("CoverageGap");
+    expect(html).toContain("overflow-x-auto");
+    expect(html).toContain("Compare their concrete scores.");
+  });
+
+  it("omits optional AtAGlance and DataShape fields cleanly", async () => {
+    const source = page(
+      '<AtAGlance purpose="Only purpose" />\n\n<WorkedExample title="No takeaway">Complete.</WorkedExample>\n\n<DataShape name="Empty shape">Body.</DataShape>\n',
+    );
+    const { content } = await compilePage(source);
+    const html = renderToStaticMarkup(content);
+    expect(html).toContain("Only purpose");
+    expect(html).not.toContain(">Inputs<");
+    expect(html).not.toContain("undefined");
+    expect(html).not.toContain("Takeaway:");
+  });
+
   it("preserves an array expression prop on <Screenshot>", async () => {
     const source = page(
       '<Screenshot src="/x.png" alt="x" annotations={[{ x: 10, y: 20, marker: "1", label: "here" }]} />\n',

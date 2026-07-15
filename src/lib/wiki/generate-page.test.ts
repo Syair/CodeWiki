@@ -7,6 +7,7 @@ import { createFakeGit } from "@/lib/git";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { capabilitySearchHits } from "./capability-search";
 import { generatePage, type GenEvent } from "./generate-page";
+import { CODEWIKI_PAGE_COMPLETE } from "./page-completeness";
 import { WIKI_DIR } from "./read";
 
 /**
@@ -17,7 +18,9 @@ import { WIKI_DIR } from "./read";
  * and cancellation with no `claude`/`codex` on PATH.
  */
 
-const fence = (body: string) => "```mdx\n" + body + "\n```";
+const fenceWithoutMarker = (body: string) => "```mdx\n" + body + "\n```";
+const fence = (body: string) =>
+  `${fenceWithoutMarker(body)}\n${CODEWIKI_PAGE_COMPLETE}`;
 
 // The tmp cwd is not a git repo; the fake GitPort supplies the sha stamp.
 const fakeGit = createFakeGit({ headSha: "fake123" });
@@ -204,6 +207,49 @@ describe("generatePage (fake agent)", () => {
     // The retry prompt restates the first attempt's validation errors.
     expect(agent.calls[1].prompt).toContain("previous attempt failed validation");
     expect(events.some((e) => e.kind === "validation-error")).toBe(true);
+  });
+
+  it("retries a complete-looking page when the transport marker is missing", async () => {
+    const body = "---\ntitle: Retry logic\ntype: module\ngenerated_at_sha: abc123\n---\n\nBody prose.\n";
+    const agent = createFakeAgent({
+      respond: [fenceWithoutMarker(body), fence(body)],
+    });
+    const result = await generatePage({
+      agent,
+      topic: "Retry logic",
+      cwd,
+      wikiDir,
+      git: fakeGit,
+    });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.attempts).toBe(2);
+    expect(agent.calls[1].prompt).toContain(CODEWIKI_PAGE_COMPLETE);
+  });
+
+  it("preserves but never writes source after two missing completion markers", async () => {
+    const body = "---\ntitle: Retry logic\ntype: module\ngenerated_at_sha: abc123\n---\n\nBody prose.\n";
+    const agent = createFakeAgent({ respond: fenceWithoutMarker(body) });
+    const events: GenEvent[] = [];
+    const result = await generatePage({
+      agent,
+      topic: "Retry logic",
+      cwd,
+      wikiDir,
+      git: fakeGit,
+      onEvent: (event) => events.push(event),
+    });
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.preservedSource).toContain("Body prose.");
+    await expect(readFile(join(wikiDir, "retry-logic.mdx"), "utf8")).rejects.toThrow();
+    const failure = events.find(
+      (event): event is Extract<GenEvent, { kind: "error" }> =>
+        event.kind === "error" && event.phase === "validation",
+    );
+    expect(failure && "preserved_source" in failure ? failure.preserved_source : null).toContain(
+      "Body prose.",
+    );
   });
 
   it("returns a validation error after the retry also fails to extract MDX", async () => {

@@ -19,6 +19,11 @@ describe("buildAuthoringGuide", () => {
     expect(guide).toContain("## Capabilities — the reuse surface");
     expect(guide).toContain("searcher's terms");
     expect(guide).toContain("## Content guidance");
+    expect(guide).toContain("Choose components by the reader's question");
+    expect(guide).toContain("| Field | Type | Meaning | Example |");
+    expect(guide).toContain("decorative diagram");
+    expect(guide).toContain("Pre-submit self-review");
+    expect(guide).toContain("never invent one");
   });
 
   it("names every allowed component", () => {
@@ -48,5 +53,7 @@ describe("one contract text for both flows", () => {
     expect(prompt).toContain(componentRulesSection());
     expect(prompt).toContain("searcher's terms");
     expect(prompt).toContain("keep the body thin");
+    expect(prompt).toContain("WorkedExample");
+    expect(prompt).toContain("Pre-submit self-review");
   });
 });

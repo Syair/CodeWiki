@@ -197,6 +197,21 @@ describe("savePage (create)", () => {
     }
   });
 
+  it("rejects clearly unfinished page content before writing", async () => {
+    for (const body of [
+      "# Login handling\n\nEach result contains:\n",
+      "# Login handling\n\n## Empty section\n",
+      "# Login handling\n\n## Empty\n\n## Next\n\nComplete.\n",
+    ]) {
+      const outcome = await savePage(input({ body }), { cwd, wikiDir, git });
+      expect(outcome.status).toBe("invalid");
+      if (outcome.status === "invalid") {
+        expect(outcome.errors.join("\n")).toMatch(/complete|finish|no content|heading/i);
+      }
+    }
+    expect((await readdir(wikiDir)).filter((name) => name.endsWith(".mdx"))).toEqual([]);
+  });
+
   it("rejects a runbook-style title", async () => {
     const outcome = await savePage(
       input({ title: "How login works" }),

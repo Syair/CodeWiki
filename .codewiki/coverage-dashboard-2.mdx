@@ -1,11 +1,11 @@
 ---
 title: Coverage dashboard
 type: overview
-generated_at_sha: e613a20
-generated_at: 2026-07-14T11:30:00.000Z
+generated_at_sha: d6fed8a
+generated_at: 2026-07-15T18:37:09.781Z
 generated_by:
-  agent_id: claude
-  version: 2.1.209 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/app/(app)/wiki/coverage/page.tsx
@@ -20,23 +20,13 @@ references:
   - kind: symbol
     path: src/lib/wiki/coverage.ts
     symbol: computeCoverage
-    body_hash: c5b8341ec7b55ec2
+    body_hash: c53059bdbc260277
     signature_hash: 3911ea57659df62f
   - kind: symbol
-    path: src/lib/wiki/coverage.ts
-    symbol: buildCoverageReport
-    body_hash: 19beafd876671d32
-    signature_hash: 96045de8fe83eea5
-  - kind: symbol
-    path: src/lib/wiki/coverage.ts
-    symbol: CoverageTier
-    body_hash: 971fbd4b3b5593f3
-    signature_hash: 084f4eccef0dca6e
-  - kind: symbol
-    path: src/lib/wiki/coverage.ts
-    symbol: CoverageGap
-    body_hash: 25b016ea81dcde92
-    signature_hash: 20c81ca606731a8b
+    path: src/lib/wiki/outline-ops.ts
+    symbol: startCoveragePlan
+    body_hash: 93420074fd1dc6ba
+    signature_hash: a6f6522c713548c0
   - kind: symbol
     path: src/app/(app)/wiki/drift/page.tsx
     symbol: DriftPage
@@ -48,18 +38,10 @@ references:
     body_hash: 6ad59e4c790394e5
     signature_hash: 5427dad4c155d5b7
   - kind: symbol
-    path: src/app/(app)/wiki/plan/page.tsx
-    symbol: default
-  - kind: symbol
     path: src/components/wiki/plan/PlanShell.tsx
     symbol: PlanShell
     body_hash: 895e02f2a99fc49f
     signature_hash: 035732bd1123bcd4
-  - kind: symbol
-    path: src/lib/wiki/outline-ops.ts
-    symbol: startCoveragePlan
-    body_hash: 93420074fd1dc6ba
-    signature_hash: a6f6522c713548c0
   - kind: symbol
     path: src/lib/wiki/outline-state.ts
     symbol: ScoutState
@@ -68,28 +50,13 @@ references:
   - kind: symbol
     path: src/lib/wiki/outline-state.ts
     symbol: OutlineState
-    body_hash: 30bcfd34d17baa9b
+    body_hash: 5aabf452afc2b0b8
     signature_hash: 1ade88a22565d0d6
   - kind: symbol
     path: src/components/wiki/plan/SurveyView.tsx
     symbol: SurveyView
     body_hash: 3ca9c988ae12fbe9
     signature_hash: 7217692c068fcc72
-  - kind: lines
-    path: src/app/(app)/wiki/coverage/page.tsx
-    lines:
-      - 7
-      - 9
-    body_hash: aa7b4e48387d1ade
-  - kind: file
-    path: docs/adr/0029-live-file-tier-coverage.md
-  - kind: file
-    path: docs/adr/0031-coverage-planning-workflow-slices.md
-  - kind: symbol
-    path: src/lib/wiki/outline-state.ts
-    symbol: OutlineState
-    body_hash: 4f62769eaaa00677
-    signature_hash: 1ade88a22565d0d6
 capabilities:
   - path: src/lib/wiki/coverage.ts
     symbol: buildCoverageReport
@@ -106,6 +73,14 @@ parent: 01KXHNWGXC28JVG9X3Y6BKB3ZC
 The **Coverage dashboard** is the `/wiki/coverage` reader route: a live, never-cached view of which source files the wiki has documented, and a one-click entry point into planning the next batch of pages to close the gap.
 
 Its route, <Citation path="src/app/(app)/wiki/coverage/page.tsx" symbol="CoveragePage" />, is a Server Component marked `export const dynamic = "force-dynamic"` — the source comment says why: "Coverage is a live computation (ADR-0029): the denominator moves with every code commit, so this page is never statically cached." The page awaits `buildCoverageReport(target)` directly in the render and hands the result to <Citation path="src/components/wiki/coverage-dashboard.tsx" symbol="CoverageDashboard" />. There is no API route in between — it's a plain server-side function call, so a `loading.tsx` sibling renders a skeleton while that computation runs.
+
+<AtAGlance
+  purpose="Show live documentation Coverage and launch the next bounded planning batch."
+  inputs="Current source-file universe, routing-map references, Areas, and import graph"
+  outputs="Tier totals, Area progress, ranked gaps, and a scoped Plan launch"
+  guarantees="Coverage is recomputed on every request and never stored as a fact."
+  boundary="The dashboard launches planning; scouts, merge, review, and generation remain in the Plan phase machine."
+/>
 
 <Note type="info">
 The computation itself — how `computeCoverage` classifies files and ranks the Gap list — is documented in depth in <CrossLink id="01KXG5JWPMK74B78PK47CX4SM2" page="Live coverage computation" />. This page focuses on what the dashboard *displays* and where its one action leads.
@@ -153,7 +128,10 @@ The link carries no file selection — the whole premise of a coverage batch is 
   Pages[Existing wiki pages] --> Drift[Drift: still accurate?]
   Coverage -->|gaps| Plan[/wiki/plan batch/]
   Drift -->|stale pages| Regen[Bulk regeneration]
-`} />
+`}
+  title="Coverage and Drift"
+  caption="Coverage finds source with no page; Drift checks whether citations on existing pages still match source."
+/>
 
 Both routes are Server Components, both are `force-dynamic`, and both live under the same shared `/wiki` layout (sidebar, command palette) — but they read entirely different inputs and feed entirely different actions.
 
@@ -166,3 +144,42 @@ Once a coverage batch is running, `PlanShell` renders a `CoverageScopeBanner` (w
 ## The new scout/merge sub-state (COD-94, ADR-0031)
 
 A coverage batch doesn't add a new phase to the outline pipeline. Instead, <Citation path="src/lib/wiki/outline-state.ts" symbol="ScoutState" /> is a new **sub-state** that rides the existing `outlining` phase:
+
+<DataShape name="ScoutState" description="Per-slice progress carried inside OutlineState during a coverage batch.">
+
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| `sliceId` | `string` | Stable Planning-slice id | `boundary:api\|reader` |
+| `kind` | `"area" \| "boundary"` | Which scout prompt shape is running | `boundary` |
+| `areaTitles` | `string[]` | One Area title or both sides of a boundary | `["API", "Reader"]` |
+| `status` | `"queued" \| "running" \| "done" \| "failed"` | Current scout lifecycle state | `running` |
+| `candidates` | `number?` | Proposal count after success | `2` |
+| `error` | `string?` | Failure detail for that slice | omitted |
+
+</DataShape>
+
+<Citation path="src/lib/wiki/outline-state.ts" symbol="OutlineState" /> keeps
+`scouts?: ScoutState[]` beside `coverageScope`, `draftPages`, and the ordinary
+outline fields. It does not add `scouting` or `merging` to `OutlinePhase`.
+Coverage planning enters `outlining`, initializes one queued row per selected
+slice, and patches each row to running, done, or failed as bounded scout waves
+complete. Successful rows also record their candidate count.
+
+The whole wave shares the outline run's abort signal. Cancelling while scouts are
+running aborts the in-flight work and follows the existing outline error/cancel
+path; there is no second state machine to reconcile. After scouts settle, merge
+consumes their results. A successful merge converts its pages into the existing
+`draftPages` shape and performs the familiar `outlining -> review` transition.
+The later `review -> batching -> summary` path is unchanged.
+
+The client polls the same serialized state contract. During `surveying` and
+`outlining`, <Citation path="src/components/wiki/plan/SurveyView.tsx" symbol="SurveyView" />
+continues to render the existing planning workspace and streamed outline output;
+the structured `scouts` array remains the authoritative per-slice progress data
+for coverage-batch presentation. The persistent Coverage scope banner explains
+which gaps the run targets across every phase.
+
+This data-within-a-phase design keeps ordinary whole-project and Area-scoped
+planning backward compatible: when `scouts` is absent they follow their previous
+outline behavior, while a coverage batch is identifiable by its scope and scout
+sub-state without changing the transition table.

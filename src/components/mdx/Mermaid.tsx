@@ -89,7 +89,13 @@ export function fitDiagramToViewport(
   };
 }
 
-export function Mermaid({ chart }: { chart?: unknown }) {
+type MermaidProps = {
+  chart?: unknown;
+  title?: string;
+  caption?: string;
+};
+
+export function Mermaid({ chart, title, caption }: MermaidProps) {
   const rawId = useId();
   const renderId = "mermaid-" + rawId.replace(/[^a-zA-Z0-9]/g, "");
   const [svg, setSvg] = useState<string>("");
@@ -146,19 +152,53 @@ export function Mermaid({ chart }: { chart?: unknown }) {
   const shownError = propError ?? error;
   if (shownError) {
     return (
-      <pre className="my-4 overflow-x-auto rounded-md bg-red-50 p-3 text-xs text-red-700 dark:bg-red-950 dark:text-red-300">
-        Mermaid error: {shownError}
-      </pre>
+      <DiagramFigure title={title} caption={caption}>
+        <pre className="overflow-x-auto rounded-md bg-red-50 p-3 text-xs text-red-700 dark:bg-red-950 dark:text-red-300">
+          Mermaid error: {shownError}
+        </pre>
+      </DiagramFigure>
     );
   }
   if (!svg) {
     return (
-      <div className="my-6 flex h-32 items-center justify-center rounded-md bg-muted/40 text-xs text-muted-foreground">
-        Rendering diagram…
-      </div>
+      <DiagramFigure title={title} caption={caption}>
+        <div className="flex h-32 items-center justify-center rounded-md bg-muted/40 text-xs text-muted-foreground">
+          Rendering diagram…
+        </div>
+      </DiagramFigure>
     );
   }
-  return <DiagramViewport svg={svg} />;
+  return (
+    <DiagramFigure title={title} caption={caption}>
+      <DiagramViewport svg={svg} />
+    </DiagramFigure>
+  );
+}
+
+function DiagramFigure({
+  title,
+  caption,
+  children,
+}: {
+  title?: string;
+  caption?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <figure className="my-6">
+      {title ? (
+        <p className="mb-2 text-sm font-semibold tracking-tight text-foreground">
+          {title}
+        </p>
+      ) : null}
+      {children}
+      {caption ? (
+        <figcaption className="mt-2 text-center text-xs leading-relaxed text-muted-foreground">
+          {caption}
+        </figcaption>
+      ) : null}
+    </figure>
+  );
 }
 
 /**
@@ -349,7 +389,7 @@ function DiagramViewport({ svg }: { svg: string }) {
   return (
     <div
       ref={wrapRef}
-      className="group relative my-6 overflow-hidden rounded-md border border-border bg-background"
+      className="group relative overflow-hidden rounded-md border border-border bg-background"
     >
       <div
         ref={viewportRef}

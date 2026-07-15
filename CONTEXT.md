@@ -11,7 +11,7 @@ An MDX file in `.codewiki/` representing one unit of the user's mental model of 
 _Avoid_: Doc, article, entry, note
 
 **Component**:
-A typed React primitive available inside MDX pages. The vocabulary is intentionally small and stable: `<Citation>`, `<CrossLink>`, `<Mermaid>`, `<Step>`/`<StepList>`, `<Screenshot>`, `<CodeEmbed>`, `<Note>`, `<Tabs>`. Adding a new component is an ADR-level decision because each one becomes part of the page format every existing page must keep working with.
+A typed React primitive available inside MDX pages. The vocabulary is intentionally small and stable: `<AtAGlance>`, `<Citation>`, `<CrossLink>`, `<DataShape>`, `<Mermaid>`, `<Step>`/`<StepList>`, `<Screenshot>`, `<CodeEmbed>`, `<Note>`, `<Tabs>`, and `<WorkedExample>`. Adding a new component is an ADR-level decision because each one becomes part of the page format every existing page must keep working with (ADR-0004, ADR-0033).
 _Avoid_: Block, widget, primitive (as nouns for these specifically)
 
 **Page graph**:

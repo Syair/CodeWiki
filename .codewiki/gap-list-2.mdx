@@ -1,8 +1,8 @@
 ---
 title: Gap list
 type: glossary
-generated_at_sha: c15bb04
-generated_at: 2026-07-15T02:24:13.608Z
+generated_at_sha: d6fed8a
+generated_at: 2026-07-15T18:37:08.767Z
 generated_by:
   agent_id: direct
   version: null
@@ -32,6 +32,46 @@ The Gap list is computed inside <Citation path="src/lib/wiki/coverage.ts" symbol
 
 ## How it differs from the raw coverage tiers
 
+<DataShape name="CoverageGap" description="One actionable, non-documented file in the live Coverage report.">
+
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| `path` | `string` | Repository-relative source path | `src/lib/wiki/coverage.ts` |
+| `tier` | `"mapped" \| "unmapped"` | Whether an Area overview claims the file | `mapped` |
+| `degree` | `number` | Distinct import-graph fan-in plus fan-out rank | `17` |
+| `area` | `{ id, title, slug } \| null` | Claiming Area, or `null` when no overview owns it | `{ title: "Wiki core", ... }` |
+
+</DataShape>
+
 `computeCoverage` classifies every file in the universe into one of three tiers — `documented`, `mapped`, or `unmapped` — by joining the file set against the routing map's citations. See <CrossLink id="01KXG5JWPMK74B78PK47CX4SM2" page="Live coverage computation" /> for how that classification works. The tiers are **flat counts**: a rollup of how many files fall into each bucket, with no notion of which unmapped or mapped file matters more than another.
 
 The Gap list takes the `mapped` and `unmapped` files — everything that isn't yet `documented` — and reorders them by **import-graph degree** instead of alphabetically or by tier. Each row is a `CoverageGap`:
+
+
+`computeCoverage` builds these rows only after excluding `documented` files.
+Degree comes from the same load-bearing ranking used elsewhere in code-graph
+analysis; a file absent from that ranking receives degree `0`. Rows then sort by
+degree descending and path ascending. Tier does not affect priority: an
+unmapped adapter with degree 12 is ahead of a mapped leaf with degree 1.
+
+<WorkedExample title="Ranking the next documentation targets" takeaway="Degree chooses the load-bearing work first; path makes equal-degree order reproducible.">
+
+Given these three non-documented files:
+
+| Path | Tier | Degree | Area |
+| --- | --- | ---: | --- |
+| `src/ui/button.tsx` | mapped | 4 | UI |
+| `src/api/session.ts` | unmapped | 11 | none |
+| `src/api/auth.ts` | mapped | 11 | API |
+
+The Gap list is `src/api/auth.ts`, `src/api/session.ts`, then
+`src/ui/button.tsx`. The two degree-11 files tie on load-bearing rank, so their
+paths decide the order. The unmapped row keeps `area: null`; ranking never
+fabricates an Area assignment.
+
+</WorkedExample>
+
+The list is recomputed from current files, references, and import edges whenever
+Coverage is requested. It is therefore a worklist, not stored backlog state:
+writing a page that cites a gap moves that file to `documented` on the next read,
+while new source files enter the list without a migration.

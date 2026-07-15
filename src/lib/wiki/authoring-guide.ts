@@ -20,14 +20,50 @@ import { TITLE_RULE_PROMPT } from "./title-rule";
 const COMPONENT_REFERENCE = `
 | Component | Form |
 | --- | --- |
+| AtAGlance | \`<AtAGlance purpose="..." inputs="..." outputs="..." guarantees="..." boundary="..." />\` |
 | Citation | \`<Citation path="src/x.ts" symbol="foo" />\` |
 | CrossLink | \`<CrossLink page="Other Page Title" />\` |
-| Mermaid | \`<Mermaid chart={\\\`sequenceDiagram\\n  A->>B: msg\\\`} />\` — pass the chart as a JSX expression with a **template literal** (backticks). Do NOT use a double-quoted string with literal newlines inside the attribute. |
+| DataShape | \`<DataShape name="Result" description="...">markdown field table</DataShape>\` |
+| Mermaid | \`<Mermaid title="..." caption="..." chart={\\\`sequenceDiagram\\n  A->>B: msg\\\`} />\` — pass the chart as a JSX expression with a **template literal** (backticks). Do NOT use a double-quoted string with literal newlines inside the attribute. |
 | Note | \`<Note type="info|warning|tip|danger" title="...">prose</Note>\` |
 | StepList / Step | \`<StepList><Step number={1} title="...">prose</Step></StepList>\` |
 | Screenshot / ScreenshotAnnotation | \`<Screenshot src="/img.png" alt="..."><ScreenshotAnnotation x={50} y={30} marker="1" label="..." /></Screenshot>\` |
 | CodeEmbed | \`<CodeEmbed path="src/x.ts" symbol="foo">{\\\`const x = 1;\\\`}</CodeEmbed>\` (source as JSX expression child) |
 | Tabs / Tab | \`<Tabs><Tab id="a" label="A">...</Tab><Tab id="b" label="B">...</Tab></Tabs>\` |
+| WorkedExample | \`<WorkedExample title="..." takeaway="...">markdown walkthrough</WorkedExample>\` |
+`.trim();
+
+const STRUCTURAL_COMPONENT_EXAMPLES = `
+\`\`\`mdx
+<AtAGlance
+  purpose="Explain the request lifecycle."
+  inputs="HTTP request"
+  outputs="Action result"
+  guarantees="Errors keep one envelope shape."
+  boundary="Transport mapping only"
+/>
+
+<WorkedExample title="Rank two candidates" takeaway="Candidate A wins on new coverage.">
+Input: A scores 4.2; B scores 3.8.
+
+1. Compare new gaps.
+2. Apply the stable tie-break if needed.
+
+Output: choose A.
+</WorkedExample>
+
+<DataShape name="ActionResult" description="The client response contract.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| ok | boolean | Success discriminant | true |
+</DataShape>
+
+<Mermaid
+  title="Request transition"
+  caption="Validation completes before persistence starts."
+  chart={\`stateDiagram-v2\n  validating --> writing\`}
+/>
+\`\`\`
 `.trim();
 
 /** The "components you may use" rules — one text for prompts and the guide. */
@@ -47,7 +83,11 @@ Component references in this prompt (e.g. \`<Citation>\`, \`<StepList>\`) are th
 
 ### Component reference
 
-${COMPONENT_REFERENCE}`;
+${COMPONENT_REFERENCE}
+
+### Structural component syntax
+
+${STRUCTURAL_COMPONENT_EXAMPLES}`;
 }
 
 /**
@@ -71,15 +111,30 @@ A page that cites no reusable functions — a pure overview, a glossary, a confi
 file — has no capabilities at all.`;
 
 /** Content guidance — readability, citation style, per-type intent. */
-export const CONTENT_GUIDANCE = `- **Readability — break up walls of text.** Keep paragraphs to 2–4 sentences. When a section runs long, split it with \`##\`/\`###\` subheadings instead of one dense block. **Bold** the key file, symbol, and concept names a reader scans for. Pull important caveats into a \`<Note type="warning|info">\`. Reach for a \`<Mermaid>\` diagram whenever the relationship between parts is structural rather than something you describe in a long sentence.
+export const CONTENT_GUIDANCE = `- **Readability — break up walls of text.** Keep paragraphs to 2–4 sentences. When a section runs long, split it with \`##\`/\`###\` subheadings instead of one dense block. **Bold** the key file, symbol, and concept names a reader scans for. Pull important caveats into a \`<Note type="warning|info">\`.
+- **Choose components by the reader's question:**
+  - Runtime sequence or state transition → \`<Mermaid>\`.
+  - Ranking, scoring, selection, retry, branching, or multi-stage transformation → \`<WorkedExample>\` with concrete values.
+  - Central typed object or response contract → \`<DataShape>\`, normally with Field, Type, Meaning, and Example columns.
+  - Substantial Flow or Overview with clear purpose and boundaries → \`<AtAGlance>\` immediately after its opening definition.
+  - Reader-facing UI → annotated \`<Screenshot>\` only when a real stable image exists.
+  - Alternative representations → \`<Tabs>\`; never use Tabs for sequential steps.
+- A typical page needs only 1–3 structural components. Every component must answer a distinct reader question. Never add a decorative diagram, invent a screenshot path, or use a component that repeats adjacent prose.
 - Cite specific symbols by name with \`<Citation>\` whenever the code is named. Reserve \`lines\` fallback for non-symbolic refs.
-- Use \`<Mermaid>\` for sequence diagrams, state machines, flowcharts, ER diagrams — whenever the topic is structurally visual. **Always** pass the chart via a JSX expression with a template literal: \`<Mermaid chart={\\\`sequenceDiagram\\n  ...\\\`} />\`. Never use a double-quoted attribute with embedded newlines (\`chart="..."\` with a real newline inside) — MDX parses that inconsistently and the diagram will fail to render.
-- For step-by-step user-facing walkthroughs, use \`<StepList>\` + \`<Step>\`. For UI screenshots use \`<Screenshot>\` with \`<ScreenshotAnnotation>\` children pointing at specific UI elements.
+- Use \`<Mermaid>\` for sequence diagrams, state machines, flowcharts, ER diagrams — whenever the topic is structurally visual. Give non-trivial diagrams a short \`title\` and a \`caption\` that states the takeaway. **Always** pass the chart via a JSX expression with a template literal: \`<Mermaid chart={\\\`sequenceDiagram\\n  ...\\\`} />\`. Never use a double-quoted attribute with embedded newlines (\`chart="..."\` with a real newline inside) — MDX parses that inconsistently and the diagram will fail to render.
+- For step-by-step user-facing walkthroughs, use \`<StepList>\` + \`<Step>\`. For UI screenshots use \`<Screenshot>\` with \`<ScreenshotAnnotation>\` children pointing at specific UI elements, but only when a real stable image path exists — never invent one. Use \`<Tabs>\` only for alternatives or parallel representations, never to hide sequential steps.
 - Cross-link to other wiki pages by their *title* via \`<CrossLink page="Title" />\`.
 - For a Module page, keep the body thin — list exports and link out to Flows.
 - For a Flow page, lead with a one-paragraph summary, then a sequence diagram if applicable, then narrative.
 - For an Overview page, open with a one-sentence definition of the subsystem, then 2–4 *short* paragraphs (or a few \`###\` subheadings) covering its main moving parts — never one continuous essay. Add a \`<Mermaid>\` of how the parts relate when it clarifies, and close with the "In this section" index of child pages.
 - Aim for the page a careful developer would naturally navigate to. Don't pad with filler.`;
+
+export const SELF_REVIEW_GUIDANCE = `Before submitting, verify all of the following:
+- The page answers its central question and stays inside the stated boundary.
+- Every introduced section is complete; no heading is empty and no final sentence promises missing content.
+- Worked examples use concrete inputs and show the resulting output or decision.
+- Non-trivial diagrams have a caption that states what the reader should learn.
+- Components add information rather than repeating the prose beside them.`;
 
 /**
  * The Direct-authoring guide (ADR-0027) served over the Live endpoint. The
@@ -154,5 +209,9 @@ ${CAPABILITY_RULES}
 ## Content guidance
 
 ${CONTENT_GUIDANCE}
+
+### Pre-submit self-review
+
+${SELF_REVIEW_GUIDANCE}
 `;
 }

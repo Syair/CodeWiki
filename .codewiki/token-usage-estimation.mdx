@@ -1,11 +1,11 @@
 ---
 title: Token usage estimation
 type: module
-generated_at_sha: "47e5757"
-generated_at: 2026-07-15T15:29:41.021Z
+generated_at_sha: d6fed8a
+generated_at: 2026-07-15T18:37:09.500Z
 generated_by:
-  agent_id: claude
-  version: 2.1.210 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/lib/wiki/token-usage.ts
@@ -23,25 +23,30 @@ references:
     body_hash: 7c4b5b51c62675fe
     signature_hash: 7ccb672905368baa
   - kind: symbol
-    path: src/lib/wiki/token-usage.ts
-    symbol: emptyUsage
-    body_hash: 8541ece1b6503330
-    signature_hash: bbe80f15d27e6266
-  - kind: symbol
     path: src/lib/agents/metered.ts
     symbol: meteredAgent
     body_hash: 257912741be57170
     signature_hash: 9404c5f6aad24143
+  - kind: symbol
+    path: src/lib/wiki/outline-run.ts
+    symbol: runOutlinePipeline
+    body_hash: d46a49ab413a80e0
+    signature_hash: 0e7d801cea84bdb4
+  - kind: symbol
+    path: src/lib/wiki/token-usage.ts
+    symbol: emptyUsage
+    body_hash: 8541ece1b6503330
+    signature_hash: bbe80f15d27e6266
   - kind: symbol
     path: src/lib/wiki/outline-state.ts
     symbol: OutlineState
     body_hash: 5aabf452afc2b0b8
     signature_hash: 1ade88a22565d0d6
   - kind: symbol
-    path: src/components/wiki/plan/TokenUsageBadge.tsx
-    symbol: TokenUsageBadge
-    body_hash: 57b84ec50353c6ee
-    signature_hash: 9271dc2114ae7c1e
+    path: src/lib/wiki/outline-batch.ts
+    symbol: runBatch
+    body_hash: 282fad6164ad7e7b
+    signature_hash: d51718a48b07b95e
   - kind: symbol
     path: src/lib/wiki/outline-ops.ts
     symbol: startCoveragePlan
@@ -53,15 +58,10 @@ references:
     body_hash: 14e8d032b23fa830
     signature_hash: 67a78bbf000f78da
   - kind: symbol
-    path: src/lib/wiki/outline-run.ts
-    symbol: runOutlinePipeline
-    body_hash: d46a49ab413a80e0
-    signature_hash: 0e7d801cea84bdb4
-  - kind: symbol
-    path: src/lib/wiki/outline-batch.ts
-    symbol: runBatch
-    body_hash: 282fad6164ad7e7b
-    signature_hash: d51718a48b07b95e
+    path: src/components/wiki/plan/TokenUsageBadge.tsx
+    symbol: TokenUsageBadge
+    body_hash: 57b84ec50353c6ee
+    signature_hash: 9271dc2114ae7c1e
 capabilities:
   - path: src/lib/wiki/token-usage.ts
     symbol: estimateTokens
@@ -112,6 +112,17 @@ That one function is the sole place the app touches a tokenizer. If a real CLI `
 
 ## Buckets and sessions
 
+<DataShape name="TokenUsage" description="One mutable estimate split by pipeline session.">
+
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| `planning.calls` | `number` | Survey, outline, scout, merge, and retry invocations | `5` |
+| `planning.promptTokens` | `number` | Estimated planning input tokens | `18400` |
+| `planning.outputTokens` | `number` | Estimated planning stdout tokens | `3200` |
+| `generation.*` | `TokenBucket` | The same three counters for per-page generation | `{ calls: 3, ... }` |
+
+</DataShape>
+
 Two independent tallies exist per run, held in the `TokenUsage` type:
 
 - **`planning`** — the survey / outline / scouts / merge passes driven by <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" />, including the scout fan-out over planning slices.
@@ -128,3 +139,37 @@ The estimator never talks to an agent directly. It is wired in through <CrossLin
 `runOutlinePipeline` and `runBatch` each wrap their base agent once, at the top, and route the sink into the matching bucket on the run's live `OutlineState`:
 
 <Citation path="src/lib/wiki/outline-run.ts" symbol="runOutlinePipeline" />
+
+At run creation, <Citation path="src/lib/wiki/token-usage.ts" symbol="emptyUsage" />
+constructs independent zeroed `planning` and `generation` buckets on
+<Citation path="src/lib/wiki/outline-state.ts" symbol="OutlineState" />. The
+outline pipeline wraps its resolved Agent once and sends every completed call to
+`recordCall(state.tokenUsage.planning, call)`. That includes survey, ordinary
+outline, coverage scouts, merge, and validation retries because all of them use
+the wrapped port.
+
+The approved-page path performs the same decoration inside
+<Citation path="src/lib/wiki/outline-batch.ts" symbol="runBatch" />, but records
+into `generation`. Each page attempt invokes through that wrapper, so retries are
+counted as real additional calls. The two buckets therefore describe pipeline
+responsibility rather than CLI identity: one selected Agent can contribute to
+both without merging their totals.
+
+Coverage planning does not estimate a hypothetical number of calls from the Gap
+list. <Citation path="src/lib/wiki/outline-ops.ts" symbol="startCoveragePlan" />
+creates the run state, and the selected slices from
+<Citation path="src/lib/wiki/planning-slices.ts" symbol="selectPlanningSlices" />
+determine which scouts actually invoke the metered Agent. Only calls that run are
+folded into the bucket.
+
+## UI totals
+
+<Citation path="src/components/wiki/plan/TokenUsageBadge.tsx" symbol="TokenUsageBadge" />
+reads the live state during polling. It stays hidden until either bucket has a
+non-zero total, labels the values as estimates, and displays planning and
+generation separately. `bucketTotal` supplies each headline by adding prompt and
+output tokens; call counts and the split remain available in the badge's detail.
+
+The estimate is intentionally monotonic for a run and resets with the next
+`emptyUsage()`. It is useful for comparing workflow cost and spotting an unusual
+retry spike, but it should never be presented as provider billing data.

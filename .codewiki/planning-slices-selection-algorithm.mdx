@@ -1,8 +1,8 @@
 ---
 title: Planning slices selection algorithm
 type: flow
-generated_at_sha: c15bb04
-generated_at: 2026-07-15T02:21:26.925Z
+generated_at_sha: d6fed8a
+generated_at: 2026-07-15T18:37:08.624Z
 generated_by:
   agent_id: direct
   version: null
@@ -47,6 +47,14 @@ parent: 01KXGRDZGE2831C4M2ZA7GYSK4
 ---
 
 `buildPlanningSlices` and `selectPlanningSlices` in `src/lib/wiki/planning-slices.ts` are the deterministic core behind **Plan next coverage batch** (ADR-0031). Given the live Gap list, import edges, Areas, and the routing map, `buildPlanningSlices` mechanically enumerates every candidate **Planning slice** — no Agent call involved. `selectPlanningSlices` then bounds that candidate set to a scout-call budget: a hard per-Area floor seats one slice per gap-bearing Area (rotated by live coverage progress), and any remaining budget is filled by greedy marginal gain with a novelty penalty. The selected slices are exactly what gets handed to the agentic scout/merge stage next.
+
+<AtAGlance
+  purpose="Build auditable planning scopes, then choose an Area-diverse subset within a scout-call budget."
+  inputs="Live gaps, import edges, Areas, routing map, coverage progress, and scout budget"
+  outputs="Deterministically ordered PlanningSlice values selected for scouting"
+  guarantees="A hard Area floor precedes greedy fill; all score ties break by stable slice id."
+  boundary="Selection chooses scout inputs, not the pages the scouts or merge Agent will propose."
+/>
 
 <Note type="info">
 This page covers only the pure build/select core. The Agent-driven consumers — scouting each selected slice and merging their proposals — belong to <CrossLink id="01KWBCJY7Q9FNVKXNCRTCA900X" page="Round-2 area deepening" /> and the pipeline wiring in `outline-run.ts`.
@@ -93,7 +101,10 @@ Only *mechanical* Boundary slices — those discoverable from import edges alone
   areas --> boundaries
   areaSlices --> candidates[Candidate PlanningSlice list]
   communities --> candidates
-  boundaries --> candidates`} />
+  boundaries --> candidates`}
+  title="Candidate slice construction"
+  caption="Area, orphan-community, and mechanical Boundary slices are built before any Agent is called."
+/>
 
 ## Selecting a bounded, Area-diverse subset
 
@@ -112,3 +123,45 @@ The selector seats slices off this sorted "floor" list until either the budget i
 ### Round 2 — greedy marginal-gain fill
 
 Any budget left over after the floor is spent on the remaining pool (Boundary and Unmapped-community slices) by repeatedly picking the single best-scoring candidate:
+
+```text
+score = newGaps + areaCount + (degree / maxDegree) - (2 * novelty)
+```
+
+For each candidate, `newGaps` counts seed gaps not already covered by a selected
+slice. `areaCount` rewards cross-Area breadth. `degree / maxDegree` normalizes
+the load-bearing signal to at most one point within the current pool. `novelty`
+is the maximum Jaccard overlap between the candidate's full file set and any
+already-selected slice, so a candidate that mostly repeats selected context can
+lose as many as two points.
+
+Candidates are rescored after every seat because both `newGaps` and novelty can
+change. The highest score wins; an exact score tie goes to the lexicographically
+lower slice id. Seating a slice adds its seed gaps and files to the accumulated
+sets, removes it from the pool, and repeats until the budget or pool is empty.
+
+<WorkedExample title="Selecting one Round 2 seat" takeaway="Unique gap gain beats a high-degree slice when that slice mostly repeats context already selected.">
+
+Assume Round 1 selected `area:auth`, covering gaps `auth/a.ts` and `auth/b.ts`,
+and one seat remains. The current pool has `maxDegree = 20`.
+
+- `boundary:auth|api` has two seed gaps, but one is already covered. It spans
+  two Areas, has degree 20, and its files overlap `area:auth` by Jaccard `0.75`.
+  Its score is `1 + 2 + 20/20 - 2*0.75 = 2.5`.
+- `community:jobs/queue.ts` contributes two new gaps, spans one Area-equivalent
+  scope, has degree 10, and overlaps by `0.10`. Its score is
+  `2 + 1 + 10/20 - 2*0.10 = 3.3`.
+
+The community slice takes the seat. Its new gaps and files then become part of
+the selected sets before another score is calculated.
+
+</WorkedExample>
+
+## What the selector guarantees
+
+The result length never exceeds `scoutBudget`, and a zero or negative budget
+selects nothing. For a constrained budget, the Round 1 ordering gives the least
+documented Areas first access; Round 2 then spends remaining calls on marginal
+coverage and breadth without allowing degree alone to dominate. Because every
+input sort and every tie-break is stable, identical inputs produce identical
+selected slice ids even though the downstream scouts remain agentic.

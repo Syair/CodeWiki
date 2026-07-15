@@ -6,9 +6,11 @@
  * (Mermaid, Lucide, etc.) into its startup bundle.
  */
 export const ALLOWED_COMPONENT_NAMES = [
+  "AtAGlance",
   "Citation",
   "CodeEmbed",
   "CrossLink",
+  "DataShape",
   "Mermaid",
   "Note",
   "Screenshot",
@@ -17,4 +19,5 @@ export const ALLOWED_COMPONENT_NAMES = [
   "StepList",
   "Tab",
   "Tabs",
+  "WorkedExample",
 ] as const;

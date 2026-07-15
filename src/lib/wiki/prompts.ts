@@ -1,8 +1,10 @@
 import {
   CAPABILITY_RULES,
   CONTENT_GUIDANCE,
+  SELF_REVIEW_GUIDANCE,
   componentRulesSection,
 } from "./authoring-guide";
+import { CODEWIKI_PAGE_COMPLETE } from "./page-completeness";
 import { PAGE_TYPES, type PageType } from "./schema";
 import { TITLE_RULE_PROMPT } from "./title-rule";
 
@@ -100,6 +102,14 @@ The \`references\` list MUST include every symbol/file the page cites. Each entr
 - \`{ kind: file, path }\` — file-level reference, used by Module pages`;
 }
 
+function completionProtocolSection(): string {
+  return `After the closing MDX fence, write this exact transport marker as the final line:
+
+${CODEWIKI_PAGE_COMPLETE}
+
+The marker is not part of the MDX page. CodeWiki strips it before validation and storage. Missing or misplaced markers are treated as incomplete output.`;
+}
+
 // The component rules and reference table live in authoring-guide.ts (COD-65)
 // — one contract text shared with the live endpoint's authoring guide.
 
@@ -124,7 +134,7 @@ ${typeHint}
 
 ## Output discipline (strict)
 
-Respond with **ONLY a single MDX document**. No prose before. No prose after. No "Here is your page:" preamble. No closing remarks. Just the MDX, starting with the YAML frontmatter delimiter \`---\`.
+Respond with **ONLY a single MDX document followed by the required completion marker**. No prose before. No other prose after. No "Here is your page:" preamble. No closing remarks. Start the MDX with the YAML frontmatter delimiter \`---\`.
 
 Wrap the entire response in a single fenced code block like:
 
@@ -135,6 +145,10 @@ title: ...
 
 prose and components here
 \`\`\`
+
+${CODEWIKI_PAGE_COMPLETE}
+
+${completionProtocolSection()}
 
 ## Title rule (strict)
 
@@ -157,13 +171,17 @@ ${componentRulesSection()}
 
 ${CONTENT_GUIDANCE}
 
+### Pre-submit self-review
+
+${SELF_REVIEW_GUIDANCE}
+
 ${existingPagesSection(input.existingPages ?? [])}
 
 ## Source of truth
 
 You are in the codebase directory. Use your file-reading tools to find what's actually in the code. Do not invent file paths or symbol names. Every entry in \`references\` must correspond to a real file/symbol you actually inspected.
 
-Respond now with the fenced MDX block.`;
+Respond now with the fenced MDX block followed by the exact completion marker.`;
 }
 
 export type ReformatPromptInput = FrontmatterStampInput & {
@@ -207,7 +225,7 @@ Re-format the page so it passes validation again, **preserving its content**:
 
 ## Output discipline (strict)
 
-Respond with **ONLY a single MDX document**. No prose before. No prose after. No "Here is your page:" preamble. No closing remarks. Just the MDX, starting with the YAML frontmatter delimiter \`---\`.
+Respond with **ONLY a single MDX document followed by the required completion marker**. No prose before. No other prose after. No "Here is your page:" preamble. No closing remarks. Start the MDX with the YAML frontmatter delimiter \`---\`.
 
 Wrap the entire response in a single fenced code block like:
 
@@ -219,9 +237,15 @@ title: ...
 prose and components here
 \`\`\`
 
+${CODEWIKI_PAGE_COMPLETE}
+
+${completionProtocolSection()}
+
 ${frontmatterShapeSection(input)}
 
 ${componentRulesSection()}
+
+Do not add components merely for style. This is a content-preserving format repair.
 
 ${errorSection}
 
@@ -233,5 +257,5 @@ ${existingPagesSection(input.existingPages ?? [])}
 ${input.brokenSource}
 \`\`\`\`
 
-Respond now with the fenced MDX block containing the repaired page.`;
+Before responding, verify every existing section still has complete content. Respond now with the fenced MDX block containing the repaired page, followed by the exact completion marker.`;
 }

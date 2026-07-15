@@ -1,8 +1,8 @@
 ---
 title: Digest Computation
 type: flow
-generated_at_sha: c15bb04
-generated_at: 2026-07-15T02:21:25.050Z
+generated_at_sha: d6fed8a
+generated_at: 2026-07-15T18:37:09.311Z
 generated_by:
   agent_id: direct
   version: null
@@ -100,6 +100,14 @@ parent: 01KVVYDD0YWJA7JY7GRH11WMQJ
 
 A **digest** is a short content hash CodeWiki stamps onto a page's citations at generation time, then recomputes at view time to answer one question: has the cited code actually changed? This page covers the hash itself â€” the algorithm, what text goes into it, and how tree-sitter carves out exactly that text. For the surrounding fresh/stale/broken state machine and its capture-to-view timeline, see <CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" />.
 
+<AtAGlance
+  purpose="Capture a compact code fingerprint and compare it with the same target at view time."
+  inputs="File, line-range, symbol, and Capability references"
+  outputs="Body/signature hashes at write time; fresh, stale, broken, or unknown at view time"
+  guarantees="Whitespace normalization is identical at capture and comparison; capture is best-effort."
+  boundary="Digests detect cited-code change, not whether the surrounding prose is semantically correct."
+/>
+
 ## The hash primitive
 
 Every digest in the codebase is produced by one function, `contentHash`, in <Citation path="src/lib/drift/hash.ts" symbol="contentHash" />:
@@ -173,8 +181,47 @@ For a function-like node this is everything up to the opening `{` of the body â€
   TS-->>View: { text, signature } or null
   View->>Classify: classifyReference(ref, probe)
   Classify->>Hash: contentHash(resolved.text) === ref.body_hash ?
-  Classify-->>View: fresh | stale | broken | unknown`} />
+  Classify-->>View: fresh | stale | broken | unknown`}
+  title="Digest capture and comparison"
+  caption="The same resolver and normalized hash input make a mismatch evidence of source change rather than checkout formatting."
+/>
 
 ## Capture: computing digests at generation time
 
 `captureReferenceHashes` (<Citation path="src/lib/drift/capture.ts" symbol="captureReferenceHashes" />) is where digests get written. It walks a page's raw `references` and `capabilities`, resolves each one against the codebase as it exists *right now*, and stamps the computed hashes back into the frontmatter object before the page is written to disk:
+
+<DataShape name="Captured digest fields" description="Hash fields vary with the granularity of the cited target.">
+
+| Target | Captured fields | Current text used for comparison | Unresolved at capture |
+| --- | --- | --- | --- |
+| file reference | none | git changed/unchanged state | remains a file reference |
+| line reference | `body_hash` | current inclusive line slice | left hashless |
+| symbol reference | `body_hash`, `signature_hash` | resolved declaration and declaration head | left hashless |
+| Capability | `body_hash`, `signature_hash` | its symbol anchor | left hashless |
+
+</DataShape>
+
+For line references, capture reads the project file, slices the declared inclusive
+range, and hashes that body. For symbols, it chooses a parser from the file
+extension, resolves the declaration, and hashes both full text and signature.
+Capabilities repeat the symbol path because each Capability is anchored to an
+exported symbol. File references deliberately receive no digest; their useful
+granularity is the git-level changed/unchanged fact.
+
+Capture is best-effort at two levels. One unreadable file, unsupported language,
+out-of-range slice, or unresolved symbol leaves only that entry hashless. An
+unexpected outer failure returns the original page source unchanged. A validated
+page is never discarded merely because its drift metadata could not be enriched.
+
+## Comparison at view time
+
+The drift check probes the same target in current source and hands the facts to
+`classifyReference`. An unchanged file short-circuits to `fresh`. Otherwise a
+captured body hash that still matches is fresh; a mismatch is stale. For symbols,
+a body mismatch with a matching signature is reported as an implementation-only
+change, while mismatched body and signature indicate the contract changed too.
+
+Missing files, escaping paths, vanished symbols, and out-of-range line slices are
+`broken`. Hashless entries fall back to git history where possible and otherwise
+become `unknown`. This is intentionally honest: digest capture improves precision,
+but absence of a digest never masquerades as proof that a citation is fresh.

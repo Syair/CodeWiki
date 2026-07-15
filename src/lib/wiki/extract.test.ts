@@ -1,38 +1,65 @@
 import { describe, expect, it } from "vitest";
 import { extractJson, extractMdx } from "./extract";
+import { CODEWIKI_PAGE_COMPLETE } from "./page-completeness";
 
 const MDX_BODY = "---\ntitle: T\n---\n\n# Heading";
+const complete = (output: string) => `${output}\n${CODEWIKI_PAGE_COMPLETE}`;
 
 describe("extractMdx", () => {
   it("pulls a labeled mdx fence, ignoring surrounding commentary", () => {
-    const out = extractMdx(`Sure! Here is the page:\n\`\`\`mdx\n${MDX_BODY}\n\`\`\`\nDone.`);
-    expect(out).toBe(MDX_BODY);
+    const out = extractMdx(complete(`Sure! Here is the page:\n\`\`\`mdx\n${MDX_BODY}\n\`\`\``));
+    expect(out).toEqual({ source: MDX_BODY, complete: true });
   });
 
   it("accepts markdown/md labels case-insensitively", () => {
-    expect(extractMdx(`\`\`\`Markdown\n${MDX_BODY}\n\`\`\``)).toBe(MDX_BODY);
-    expect(extractMdx(`\`\`\`md\n${MDX_BODY}\n\`\`\``)).toBe(MDX_BODY);
+    expect(extractMdx(complete(`\`\`\`Markdown\n${MDX_BODY}\n\`\`\``))).toEqual({
+      source: MDX_BODY,
+      complete: true,
+    });
+    expect(extractMdx(complete(`\`\`\`md\n${MDX_BODY}\n\`\`\``))).toEqual({
+      source: MDX_BODY,
+      complete: true,
+    });
   });
 
   it("takes a single unlabeled fence", () => {
-    expect(extractMdx(`\`\`\`\n${MDX_BODY}\n\`\`\``)).toBe(MDX_BODY);
+    expect(extractMdx(complete(`\`\`\`\n${MDX_BODY}\n\`\`\``))).toEqual({
+      source: MDX_BODY,
+      complete: true,
+    });
   });
 
   it("disambiguates multiple fences by frontmatter delimiter, largest wins", () => {
     const small = "---\ntitle: A\n---";
-    const out = extractMdx(
+    const out = extractMdx(complete(
       `\`\`\`\nconsole.log("not it")\n\`\`\`\n\`\`\`\n${small}\n\`\`\`\n\`\`\`\n${MDX_BODY}\n\`\`\``,
-    );
-    expect(out).toBe(MDX_BODY);
+    ));
+    expect(out).toEqual({ source: MDX_BODY, complete: true });
   });
 
   it("accepts raw un-fenced output that starts with frontmatter", () => {
-    expect(extractMdx(MDX_BODY)).toBe(MDX_BODY);
+    expect(extractMdx(complete(MDX_BODY))).toEqual({
+      source: MDX_BODY,
+      complete: true,
+    });
   });
 
-  it("returns null for prose and empty output", () => {
-    expect(extractMdx("I could not generate the page.")).toBeNull();
-    expect(extractMdx("   ")).toBeNull();
+  it("preserves extractable source but reports a missing or misplaced marker", () => {
+    expect(extractMdx(`\`\`\`mdx\n${MDX_BODY}\n\`\`\``)).toEqual({
+      source: MDX_BODY,
+      complete: false,
+    });
+    expect(
+      extractMdx(`\`\`\`mdx\n${MDX_BODY}\n\`\`\`\n${CODEWIKI_PAGE_COMPLETE}\nDone.`),
+    ).toEqual({ source: MDX_BODY, complete: false });
+  });
+
+  it("returns a null source for prose and empty output", () => {
+    expect(extractMdx("I could not generate the page.")).toEqual({
+      source: null,
+      complete: false,
+    });
+    expect(extractMdx("   ")).toEqual({ source: null, complete: false });
   });
 });
 

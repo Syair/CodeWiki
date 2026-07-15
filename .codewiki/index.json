@@ -626,39 +626,27 @@
         "src/app/(app)/wiki/coverage/page.tsx",
         "src/components/wiki/coverage-dashboard.tsx",
         "src/lib/wiki/coverage.ts",
+        "src/lib/wiki/outline-ops.ts",
         "src/app/(app)/wiki/drift/page.tsx",
         "src/components/wiki/drift-dashboard.tsx",
-        "src/app/(app)/wiki/plan/page.tsx",
         "src/components/wiki/plan/PlanShell.tsx",
-        "src/lib/wiki/outline-ops.ts",
         "src/lib/wiki/outline-state.ts",
-        "src/components/wiki/plan/SurveyView.tsx",
-        "docs/adr/0029-live-file-tier-coverage.md",
-        "docs/adr/0031-coverage-planning-workflow-slices.md"
+        "src/components/wiki/plan/SurveyView.tsx"
       ],
       "symbols": [
         "src/app/(app)/wiki/coverage/page.tsx#CoveragePage",
         "src/app/(app)/wiki/drift/page.tsx#DriftPage",
-        "src/app/(app)/wiki/plan/page.tsx#default",
         "src/components/wiki/coverage-dashboard.tsx#CoverageDashboard",
         "src/components/wiki/drift-dashboard.tsx#DriftDashboard",
         "src/components/wiki/plan/PlanShell.tsx#PlanShell",
         "src/components/wiki/plan/SurveyView.tsx#SurveyView",
-        "src/lib/wiki/coverage.ts#CoverageGap",
-        "src/lib/wiki/coverage.ts#CoverageTier",
-        "src/lib/wiki/coverage.ts#buildCoverageReport",
         "src/lib/wiki/coverage.ts#computeCoverage",
         "src/lib/wiki/outline-ops.ts#startCoveragePlan",
         "src/lib/wiki/outline-state.ts#OutlineState",
         "src/lib/wiki/outline-state.ts#ScoutState"
       ],
-      "files": [
-        "docs/adr/0029-live-file-tier-coverage.md",
-        "docs/adr/0031-coverage-planning-workflow-slices.md"
-      ],
-      "lines": [
-        "src/app/(app)/wiki/coverage/page.tsx#L7-9"
-      ],
+      "files": [],
+      "lines": [],
       "capabilities": [
         {
           "path": "src/lib/wiki/coverage.ts",
@@ -1468,10 +1456,10 @@
       "references": [
         "src/lib/agents/agent.ts",
         "src/lib/agents/detect.ts",
-        "src/lib/agents/index.ts",
         "src/app/api/agents/route.ts",
-        "src/lib/agents/invoke.ts",
+        "src/lib/agents/index.ts",
         "src/lib/agents/catalog.ts",
+        "src/lib/agents/invoke.ts",
         "src/lib/agents/collect.ts"
       ],
       "symbols": [
@@ -1881,6 +1869,9 @@
         "src/components/mdx/Tabs.tsx",
         "src/components/mdx/CodeEmbed.tsx",
         "src/components/mdx/Mermaid.tsx",
+        "src/components/mdx/AtAGlance.tsx",
+        "src/components/mdx/WorkedExample.tsx",
+        "src/components/mdx/DataShape.tsx",
         "src/components/ui/button.tsx",
         "src/components/ui/badge.tsx",
         "src/app/prototype/page-shape/variants/VariantMDX.tsx",
@@ -1891,15 +1882,18 @@
         "src/app/prototype/page-shape/variants/VariantMDX.tsx#VariantMDX",
         "src/app/prototype/reader/_mock-source.ts#findSource",
         "src/app/prototype/reader/variants/VariantC.tsx#VariantC",
+        "src/components/mdx/AtAGlance.tsx#AtAGlance",
         "src/components/mdx/Citation.tsx#Citation",
         "src/components/mdx/Citation.tsx#CitationProvider",
         "src/components/mdx/CodeEmbed.tsx#CodeEmbed",
         "src/components/mdx/CrossLink.tsx#CrossLink",
+        "src/components/mdx/DataShape.tsx#DataShape",
         "src/components/mdx/Mermaid.tsx#Mermaid",
         "src/components/mdx/Screenshot.tsx#Screenshot",
         "src/components/mdx/Screenshot.tsx#ScreenshotAnnotation",
         "src/components/mdx/Step.tsx#StepList",
         "src/components/mdx/Tabs.tsx#Tabs",
+        "src/components/mdx/WorkedExample.tsx#WorkedExample",
         "src/components/mdx/index.ts#MDX_COMPONENTS",
         "src/components/ui/badge.tsx#Badge",
         "src/components/ui/button.tsx#Button",
@@ -1919,8 +1913,14 @@
       "role": "content",
       "parent": "01KXGRDZGE2831C4M2ZA7GYSK4",
       "provenance": "outline",
-      "references": [],
-      "symbols": [],
+      "references": [
+        "src/lib/wiki/merge-run.ts"
+      ],
+      "symbols": [
+        "src/lib/wiki/merge-run.ts#buildMergePrompt",
+        "src/lib/wiki/merge-run.ts#joinableHandoffs",
+        "src/lib/wiki/merge-run.ts#mergeScoutProposals"
+      ],
       "files": [],
       "lines": [],
       "capabilities": [
@@ -2748,11 +2748,11 @@
       "parent": "01KXHNWGXC2XMPW3M4YK9W7P2C",
       "provenance": "agent-expand",
       "references": [
-        "postcss.config.mjs",
+        "components.json",
         "src/app/globals.css",
         "src/app/layout.tsx",
+        "postcss.config.mjs",
         "src/lib/utils.ts",
-        "components.json",
         "src/components/wiki/reader-shell.tsx",
         "src/components/wiki/plan/SurveyView.tsx"
       ],
@@ -2782,10 +2782,10 @@
       "parent": "01KWBCYTBC6TSZMDKT09NVWG6F",
       "provenance": "outline",
       "references": [
-        "src/lib/http/action-result.ts",
-        "src/app/api/http.ts",
         "src/lib/mcp/server.ts",
-        "src/lib/mcp/operations.ts"
+        "src/lib/mcp/operations.ts",
+        "src/app/api/http.ts",
+        "src/lib/http/action-result.ts"
       ],
       "symbols": [
         "src/app/api/http.ts#HttpError",
@@ -3529,12 +3529,12 @@
       "references": [
         "src/lib/wiki/token-usage.ts",
         "src/lib/agents/metered.ts",
+        "src/lib/wiki/outline-run.ts",
         "src/lib/wiki/outline-state.ts",
-        "src/components/wiki/plan/TokenUsageBadge.tsx",
+        "src/lib/wiki/outline-batch.ts",
         "src/lib/wiki/outline-ops.ts",
         "src/lib/wiki/planning-slices.ts",
-        "src/lib/wiki/outline-run.ts",
-        "src/lib/wiki/outline-batch.ts"
+        "src/components/wiki/plan/TokenUsageBadge.tsx"
       ],
       "symbols": [
         "src/components/wiki/plan/TokenUsageBadge.tsx#TokenUsageBadge",
@@ -3939,6 +3939,12 @@
       "01KXG61QA0GZBG2JS340YQEJ8B",
       "01KXG5JWPMK74B78PK47CX4SM2"
     ],
+    "src/lib/wiki/outline-ops.ts": [
+      "01KXG6CNV8A4C5QAS6A7W25KF9",
+      "01KXGRDZGE2831C4M2ZA7GYSK4",
+      "01KWBCK9ZFHGV2359MFCC73SAS",
+      "01KXG5Z8MXKP5C73ZDP4061BE7"
+    ],
     "src/app/(app)/wiki/drift/page.tsx": [
       "01KXG6CNV8A4C5QAS6A7W25KF9"
     ],
@@ -3946,20 +3952,10 @@
       "01KXG6CNV8A4C5QAS6A7W25KF9",
       "01KVVYD46Z0A7WJ5WEDWNKY9S4"
     ],
-    "src/app/(app)/wiki/plan/page.tsx": [
-      "01KXG6CNV8A4C5QAS6A7W25KF9",
-      "01KVVYE87WH82JZ5H6F9FZ3025"
-    ],
     "src/components/wiki/plan/PlanShell.tsx": [
       "01KXG6CNV8A4C5QAS6A7W25KF9",
       "01KWBCK9ZFHGV2359MFCC73SAS",
       "01KVVYE87WH82JZ5H6F9FZ3025"
-    ],
-    "src/lib/wiki/outline-ops.ts": [
-      "01KXG6CNV8A4C5QAS6A7W25KF9",
-      "01KXGRDZGE2831C4M2ZA7GYSK4",
-      "01KWBCK9ZFHGV2359MFCC73SAS",
-      "01KXG5Z8MXKP5C73ZDP4061BE7"
     ],
     "src/lib/wiki/outline-state.ts": [
       "01KXG6CNV8A4C5QAS6A7W25KF9",
@@ -3971,12 +3967,6 @@
       "01KXG6CNV8A4C5QAS6A7W25KF9",
       "01KVVYE87WH82JZ5H6F9FZ3025",
       "01KVVYYSC41TEX86QZZ2GVZ17Z"
-    ],
-    "docs/adr/0029-live-file-tier-coverage.md": [
-      "01KXG6CNV8A4C5QAS6A7W25KF9"
-    ],
-    "docs/adr/0031-coverage-planning-workflow-slices.md": [
-      "01KXG6CNV8A4C5QAS6A7W25KF9"
     ],
     "src/app/api/outline/start-coverage/route.ts": [
       "01KXGRDZGE2831C4M2ZA7GYSK4"
@@ -4110,17 +4100,17 @@
     "src/lib/agents/detect.ts": [
       "01KWBCNWMJPKASSA577W9K8NTE"
     ],
-    "src/lib/agents/index.ts": [
-      "01KWBCNWMJPKASSA577W9K8NTE"
-    ],
     "src/app/api/agents/route.ts": [
       "01KWBCNWMJPKASSA577W9K8NTE",
       "01KVX7S6KA3MNBGNRK2X2CTZJ1"
     ],
-    "src/lib/agents/invoke.ts": [
+    "src/lib/agents/index.ts": [
       "01KWBCNWMJPKASSA577W9K8NTE"
     ],
     "src/lib/agents/catalog.ts": [
+      "01KWBCNWMJPKASSA577W9K8NTE"
+    ],
+    "src/lib/agents/invoke.ts": [
       "01KWBCNWMJPKASSA577W9K8NTE"
     ],
     "src/lib/agents/collect.ts": [
@@ -4195,6 +4185,15 @@
     "src/components/mdx/Mermaid.tsx": [
       "01KVVYB5YCRAYNZ3NWGD795F5R"
     ],
+    "src/components/mdx/AtAGlance.tsx": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/mdx/WorkedExample.tsx": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/mdx/DataShape.tsx": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
     "src/components/ui/button.tsx": [
       "01KVVYB5YCRAYNZ3NWGD795F5R"
     ],
@@ -4211,6 +4210,9 @@
     "src/app/prototype/reader/_mock-source.ts": [
       "01KVVYB5YCRAYNZ3NWGD795F5R",
       "01KX0CQJ05HW0SC1R9NSHXKQF1"
+    ],
+    "src/lib/wiki/merge-run.ts": [
+      "01KXG5R54GK7BJ4Y9A0HR9BBQ4"
     ],
     "src/app/api/outline/respond.ts": [
       "01KWBCK9ZFHGV2359MFCC73SAS"
@@ -4289,6 +4291,9 @@
     "src/components/wiki/plan/types.ts": [
       "01KVVYE87WH82JZ5H6F9FZ3025"
     ],
+    "src/app/(app)/wiki/plan/page.tsx": [
+      "01KVVYE87WH82JZ5H6F9FZ3025"
+    ],
     "src/lib/wiki/planning-slices.ts": [
       "01KXG5JKRW07X1AD5FY6YJV961",
       "01KXG5Z8MXKP5C73ZDP4061BE7"
@@ -4327,22 +4332,22 @@
     "src/app/prototype/page-shape/NOTES.md": [
       "01KX0CQJ05HW0SC1R9NSHXKQF1"
     ],
-    "postcss.config.mjs": [
+    "components.json": [
       "01KVVYYSC41TEX86QZZ2GVZ17Z"
     ],
     "src/app/globals.css": [
       "01KVVYYSC41TEX86QZZ2GVZ17Z"
     ],
+    "postcss.config.mjs": [
+      "01KVVYYSC41TEX86QZZ2GVZ17Z"
+    ],
     "src/lib/utils.ts": [
       "01KVVYYSC41TEX86QZZ2GVZ17Z"
     ],
-    "components.json": [
-      "01KVVYYSC41TEX86QZZ2GVZ17Z"
-    ],
-    "src/lib/http/action-result.ts": [
+    "src/app/api/http.ts": [
       "01KX7PFTF5QT3WD73FKF16206N"
     ],
-    "src/app/api/http.ts": [
+    "src/lib/http/action-result.ts": [
       "01KX7PFTF5QT3WD73FKF16206N"
     ],
     "src/lib/wiki/capability-search.ts": [
@@ -4760,9 +4765,6 @@
     "src/app/(app)/wiki/drift/page.tsx#DriftPage": [
       "01KXG6CNV8A4C5QAS6A7W25KF9"
     ],
-    "src/app/(app)/wiki/plan/page.tsx#default": [
-      "01KXG6CNV8A4C5QAS6A7W25KF9"
-    ],
     "src/components/wiki/coverage-dashboard.tsx#CoverageDashboard": [
       "01KXG6CNV8A4C5QAS6A7W25KF9",
       "01KXGRDZGE2831C4M2ZA7GYSK4",
@@ -4780,16 +4782,6 @@
     "src/components/wiki/plan/SurveyView.tsx#SurveyView": [
       "01KXG6CNV8A4C5QAS6A7W25KF9",
       "01KVVYE87WH82JZ5H6F9FZ3025"
-    ],
-    "src/lib/wiki/coverage.ts#CoverageGap": [
-      "01KXG6CNV8A4C5QAS6A7W25KF9"
-    ],
-    "src/lib/wiki/coverage.ts#CoverageTier": [
-      "01KXG6CNV8A4C5QAS6A7W25KF9"
-    ],
-    "src/lib/wiki/coverage.ts#buildCoverageReport": [
-      "01KXG6CNV8A4C5QAS6A7W25KF9",
-      "01KXG5JWPMK74B78PK47CX4SM2"
     ],
     "src/lib/wiki/coverage.ts#computeCoverage": [
       "01KXG6CNV8A4C5QAS6A7W25KF9",
@@ -5088,6 +5080,9 @@
     "src/lib/wiki/coverage.ts#FileCoverage": [
       "01KXG5JWPMK74B78PK47CX4SM2"
     ],
+    "src/lib/wiki/coverage.ts#buildCoverageReport": [
+      "01KXG5JWPMK74B78PK47CX4SM2"
+    ],
     "src/lib/mcp/operations.ts#McpUserError": [
       "01KWBCYTBC6TSZMDKT09NVWG6F",
       "01KX7PFTF5QT3WD73FKF16206N"
@@ -5136,6 +5131,9 @@
     "src/app/prototype/reader/variants/VariantC.tsx#VariantC": [
       "01KVVYB5YCRAYNZ3NWGD795F5R"
     ],
+    "src/components/mdx/AtAGlance.tsx#AtAGlance": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
     "src/components/mdx/Citation.tsx#Citation": [
       "01KVVYB5YCRAYNZ3NWGD795F5R"
     ],
@@ -5146,6 +5144,9 @@
       "01KVVYB5YCRAYNZ3NWGD795F5R"
     ],
     "src/components/mdx/CrossLink.tsx#CrossLink": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/mdx/DataShape.tsx#DataShape": [
       "01KVVYB5YCRAYNZ3NWGD795F5R"
     ],
     "src/components/mdx/Mermaid.tsx#Mermaid": [
@@ -5163,6 +5164,9 @@
     "src/components/mdx/Tabs.tsx#Tabs": [
       "01KVVYB5YCRAYNZ3NWGD795F5R"
     ],
+    "src/components/mdx/WorkedExample.tsx#WorkedExample": [
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
     "src/components/mdx/index.ts#MDX_COMPONENTS": [
       "01KVVYB5YCRAYNZ3NWGD795F5R"
     ],
@@ -5171,6 +5175,15 @@
     ],
     "src/components/ui/button.tsx#Button": [
       "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/lib/wiki/merge-run.ts#buildMergePrompt": [
+      "01KXG5R54GK7BJ4Y9A0HR9BBQ4"
+    ],
+    "src/lib/wiki/merge-run.ts#joinableHandoffs": [
+      "01KXG5R54GK7BJ4Y9A0HR9BBQ4"
+    ],
+    "src/lib/wiki/merge-run.ts#mergeScoutProposals": [
+      "01KXG5R54GK7BJ4Y9A0HR9BBQ4"
     ],
     "src/app/api/outline/respond.ts#opResponse": [
       "01KWBCK9ZFHGV2359MFCC73SAS"

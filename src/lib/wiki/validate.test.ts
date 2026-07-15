@@ -14,14 +14,17 @@ describe("validateComponents", () => {
 
   it("accepts every locked component", () => {
     const body = [
+      '<AtAGlance purpose="orient" />',
       '<Citation path="src/a.ts" symbol="foo" />',
       '<CrossLink slug="other-page">Other</CrossLink>',
+      '<DataShape name="Result">fields</DataShape>',
       "<Mermaid>graph TD; A-->B</Mermaid>",
       '<Note kind="info">hi</Note>',
       "<StepList><Step>one</Step></StepList>",
       '<Tabs><Tab label="a">x</Tab></Tabs>',
       '<CodeEmbed path="src/a.ts" />',
       '<Screenshot src="a.png" />',
+      '<WorkedExample title="Choice">walkthrough</WorkedExample>',
     ].join("\n\n");
     expect(validateComponents(page(body))).toEqual({ ok: true });
   });

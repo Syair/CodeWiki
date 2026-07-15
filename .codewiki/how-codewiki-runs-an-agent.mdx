@@ -1,11 +1,11 @@
 ---
 title: The agent port
 type: flow
-generated_at_sha: "47e5757"
-generated_at: 2026-07-15T15:19:59.928Z
+generated_at_sha: d6fed8a
+generated_at: 2026-07-15T18:37:08.120Z
 generated_by:
-  agent_id: claude
-  version: 2.1.210 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/lib/agents/agent.ts
@@ -18,26 +18,26 @@ references:
     body_hash: 63b54c9ec18ead7c
     signature_hash: 70f132e2e1ac0f96
   - kind: symbol
-    path: src/lib/agents/index.ts
-    symbol: resolveAgent
-    body_hash: fbd9c5a8de741b6c
-    signature_hash: 4637312ff3cc355e
-  - kind: symbol
     path: src/app/api/agents/route.ts
     symbol: GET
     body_hash: 734530a8b53eef29
     signature_hash: adc400b9a5f719a7
   - kind: symbol
-    path: src/lib/agents/invoke.ts
-    symbol: invokeAgent
-    body_hash: ea723eb030d919f2
-    signature_hash: 17a9af44141aa39a
+    path: src/lib/agents/index.ts
+    symbol: resolveAgent
+    body_hash: fbd9c5a8de741b6c
+    signature_hash: 4637312ff3cc355e
   - kind: lines
     path: src/lib/agents/catalog.ts
     lines:
       - 61
       - 93
     body_hash: 48ab8a62ce11df58
+  - kind: symbol
+    path: src/lib/agents/invoke.ts
+    symbol: invokeAgent
+    body_hash: ea723eb030d919f2
+    signature_hash: 17a9af44141aa39a
   - kind: symbol
     path: src/lib/agents/collect.ts
     symbol: collectAgentOutput
@@ -53,6 +53,14 @@ a child process, fed a prompt over stdin, and drained of its stdout. This page
 traces that single run — from "which CLI is on PATH?" to a captured
 `{ stdout, stderr, code }`. It is the seam every generation pipeline shares, and
 the reason all of them can be tested without a real CLI installed.
+
+<AtAGlance
+  purpose="Run one local coding-agent CLI behind a small, injectable port."
+  inputs="Agent id, optional model, prompt, working directory, abort signal"
+  outputs="Captured stdout, bounded stderr, and process exit code"
+  guarantees="Shell-safe invocation, bounded output, streaming callbacks, and test substitution"
+  boundary="The port owns process mechanics; generation pipelines own prompt and result semantics."
+/>
 
 ## The one seam: the Agent port
 
@@ -98,7 +106,10 @@ internals.
   Child-->>Collect: stdout / stderr chunks
   Collect->>Caller: onChunk(chunk) per stdout write
   Child-->>Collect: close(code)
-  Collect-->>Caller: { stdout, stderr, code }`} />
+  Collect-->>Caller: { stdout, stderr, code }`}
+  title="One agent invocation"
+  caption="All generation paths converge on the same resolve, spawn, stream, and collect boundary."
+/>
 
 ### 1. Detect — what's on PATH
 
@@ -132,3 +143,51 @@ allowlist (through the private `bind` helper) before the agent is wrapped, so an
 invalid choice is rejected here rather than at spawn time.
 
 <Citation path="src/lib/agents/index.ts" symbol="resolveAgent" />
+
+### 3. Invoke - build one shell-safe process
+
+The CLI catalog records the executable, its fixed arguments, and how an optional
+model is expressed for each supported agent. Claude receives `--model <name>`;
+Codex receives `-m <name>`. Those adapter-specific details stay in the catalog,
+while `invokeAgent` receives the selected invocation and constructs a spawn spec
+that is safe on both POSIX and Windows command-shim installations.
+
+<Citation path="src/lib/agents/catalog.ts" lines={[61,93]} />
+
+<Citation path="src/lib/agents/invoke.ts" symbol="invokeAgent" /> writes the
+prompt to the child's stdin and closes the stream. An `EPIPE` while writing is
+ignored because it only means the child exited before consuming the whole
+prompt; the eventual process result still supplies the useful failure signal.
+The caller's abort signal is passed through to collection rather than being
+reimplemented by every generation pipeline.
+
+### 4. Collect - stream, bound, and settle
+
+<Citation path="src/lib/agents/collect.ts" symbol="collectAgentOutput" /> drains
+stdout and stderr concurrently. Every stdout chunk is appended to the final
+result and forwarded to `onChunk`, which is how outline and page-generation UIs
+can show progress before the process exits. Collection settles only on the
+child's `close` event, returning the exact `{ stdout, stderr, code }` contract.
+
+The bounds are intentionally asymmetric:
+
+- stdout may reach 10 MB; crossing that limit rejects with
+  `AgentOutputLimitError` and terminates the child, because a partial generated
+  document is not safe to accept
+- stderr is retained only up to 1 MB, because it is diagnostic context rather
+  than the authored result
+- an abort signal sends `SIGTERM`, so cancellation follows the same collection
+  path and does not leave a detached CLI running
+
+## Failures and caller responsibilities
+
+The port reports mechanics, not meaning. A non-zero or null exit code remains in
+the result for the generation pipeline to interpret; malformed MDX, invalid JSON,
+and validation retries are also pipeline concerns. Spawn failures and output-limit
+failures reject the invocation because no trustworthy result envelope exists.
+
+This separation is what makes cancellation and retries composable: callers can
+cancel any invocation through the same signal, inspect stderr and the exit code,
+then decide whether their own protocol permits another attempt. Tests replace the
+CLI adapter with `createFakeAgent`, but exercise the same prompt, retry, streaming,
+and cancellation decisions at the port boundary.

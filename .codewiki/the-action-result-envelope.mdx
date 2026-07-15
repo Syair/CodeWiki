@@ -1,27 +1,37 @@
 ---
 title: The action-result envelope
 type: glossary
-generated_at_sha: eed4ed8
-generated_at: 2026-07-11T04:19:06.420Z
+generated_at_sha: d6fed8a
+generated_at: 2026-07-15T18:37:08.911Z
 generated_by:
-  agent_id: claude
-  version: 2.1.206 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
-    path: src/lib/http/action-result.ts
-    symbol: ActionResult
-    body_hash: 27a9bfb9d098accd
-    signature_hash: df099f6c455e0050
+    path: src/lib/mcp/server.ts
+    symbol: guard
+    body_hash: dac30d11f160f757
+    signature_hash: 3f83fa69479d1143
   - kind: symbol
-    path: src/lib/http/action-result.ts
-    symbol: readActionResponse
-    body_hash: 37424060c7a2fb14
-    signature_hash: 375882eeb4d05bd3
+    path: src/lib/mcp/operations.ts
+    symbol: savePageOp
+    body_hash: ba2b7e3721f88a53
+    signature_hash: beac1cba9a71e0eb
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: getSourceOp
+    body_hash: e7ef90b9b3642fb5
+    signature_hash: 646bdd29b720f4e0
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: McpUserError
+    body_hash: 1e920f881c420751
+    signature_hash: 52275c5c443dabbf
   - kind: symbol
     path: src/app/api/http.ts
-    symbol: jsonError
-    body_hash: 28aa35a5f2f97e80
-    signature_hash: 2c38a42399a31626
+    symbol: parseJson
+    body_hash: d27c671717505794
+    signature_hash: 69b77aa90e8f6dc2
   - kind: symbol
     path: src/app/api/http.ts
     symbol: HttpError
@@ -34,9 +44,19 @@ references:
     signature_hash: 178c7c5934ed1084
   - kind: symbol
     path: src/app/api/http.ts
-    symbol: parseJson
-    body_hash: d27c671717505794
-    signature_hash: 69b77aa90e8f6dc2
+    symbol: jsonError
+    body_hash: 28aa35a5f2f97e80
+    signature_hash: 2c38a42399a31626
+  - kind: symbol
+    path: src/lib/http/action-result.ts
+    symbol: ActionResult
+    body_hash: 27a9bfb9d098accd
+    signature_hash: df099f6c455e0050
+  - kind: symbol
+    path: src/lib/http/action-result.ts
+    symbol: readActionResponse
+    body_hash: 37424060c7a2fb14
+    signature_hash: 375882eeb4d05bd3
   - kind: symbol
     path: src/lib/mcp/server.ts
     symbol: ToolResult
@@ -44,29 +64,9 @@ references:
     signature_hash: 0f76f34b9e313074
   - kind: symbol
     path: src/lib/mcp/server.ts
-    symbol: guard
-    body_hash: dac30d11f160f757
-    signature_hash: 3f83fa69479d1143
-  - kind: symbol
-    path: src/lib/mcp/server.ts
     symbol: errorResult
     body_hash: cdfbeff9df549a87
     signature_hash: 3e8460ce6236b91c
-  - kind: symbol
-    path: src/lib/mcp/operations.ts
-    symbol: McpUserError
-    body_hash: 1e920f881c420751
-    signature_hash: 52275c5c443dabbf
-  - kind: symbol
-    path: src/lib/mcp/operations.ts
-    symbol: savePageOp
-    body_hash: ba2b7e3721f88a53
-    signature_hash: beac1cba9a71e0eb
-  - kind: symbol
-    path: src/lib/mcp/operations.ts
-    symbol: getSourceOp
-    body_hash: e7ef90b9b3642fb5
-    signature_hash: 646bdd29b720f4e0
 capabilities:
   - path: src/lib/http/action-result.ts
     symbol: readActionResponse
@@ -104,6 +104,14 @@ operation's outcome is reported to a caller: a **success/error discriminant**, a
 *nothing* about HTTP or MCP — it returns plain data and throws typed errors. The
 envelope is what each transport adapter agrees to produce so that the *same*
 transport-free operation can back both an `/api` Route Handler and an MCP tool.
+
+<AtAGlance
+  purpose="Give HTTP, MCP, and browser callers the same branchable operation outcome."
+  inputs="A transport-free return value or a typed/thrown failure"
+  outputs="Success discriminant, typed payload, and a human-readable message"
+  guarantees="Expected domain statuses stay successful; transport failures use each wire's error encoding."
+  boundary="Domain operations never construct Response objects or MCP content blocks."
+/>
 
 <Note type="info" title="Not one literal type — one contract">
 There is no single `Envelope<T>` class every layer imports. The envelope is a
@@ -144,3 +152,45 @@ returns a `SavePageOutcome` (a `status`-tagged union); <Citation path="src/lib/m
 returns its own `ok`-tagged `GetSourceResult`. Caller-facing failures are raised
 as <Citation path="src/lib/mcp/operations.ts" symbol="McpUserError" />, a typed
 error that means "the agent did something wrong" as opposed to a protocol fault.
+
+<DataShape name="Action-result mappings" description="Equivalent outcome fields at each transport boundary.">
+
+| Layer | Success | Payload | Failure message | Expected branchable outcomes |
+| --- | --- | --- | --- | --- |
+| Domain operation | return | ordinary typed value | throw `McpUserError` or another error | tagged unions such as `SavePageOutcome` |
+| HTTP wire | `2xx` status | JSON body | non-`2xx` `{ error: string }` | status remains inside a successful JSON body |
+| Browser client | `ok: true` | `data: T` | `ok: false, error` | caller branches on `data.status` |
+| MCP tool | `isError` absent/false | `structuredContent` plus text summary | `isError: true` plus text | `status` in `structuredContent` |
+
+</DataShape>
+
+## HTTP mapping
+
+At the route boundary, <Citation path="src/app/api/http.ts" symbol="parseJson" />
+turns malformed JSON into an <Citation path="src/app/api/http.ts" symbol="HttpError" />
+with status 400. Route bodies run through <Citation path="src/app/api/http.ts" symbol="handle" />:
+typed `HttpError` values keep their status, while unexpected exceptions are logged
+and become 500 responses. <Citation path="src/app/api/http.ts" symbol="jsonError" />
+is the single raw-wire failure encoder, always producing `{ error: message }`.
+
+The browser collapses that wire convention into
+<Citation path="src/lib/http/action-result.ts" symbol="ActionResult" /> through
+<Citation path="src/lib/http/action-result.ts" symbol="readActionResponse" />.
+A successful response becomes `{ ok: true, data }`; a failure prefers the JSON
+`error` field, then a text body, then `Request failed (<status>)`. Empty 204
+successes produce `data: undefined`, and a non-JSON success body degrades to
+undefined rather than turning a completed action into a client exception.
+
+## MCP mapping
+
+The MCP adapter's <Citation path="src/lib/mcp/server.ts" symbol="ToolResult" />
+uses text `content` for a readable summary and `structuredContent` for the typed
+result declared by the tool's output schema. Its `isError` flag is reserved for
+an operation that could not complete. <Citation path="src/lib/mcp/server.ts" symbol="errorResult" />
+constructs that failure form, while `guard` maps `McpUserError`, missing wiki
+targets, and unexpected exceptions into it.
+
+This is why `save_page` can return `status: "invalid"` without setting
+`isError`: validation completed normally and gave the Agent an actionable branch.
+The same distinction holds in HTTP, where a successful `ActionResult` can carry
+a payload whose own status asks the UI to retry, edit, or wait.

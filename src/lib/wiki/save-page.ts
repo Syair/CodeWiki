@@ -50,6 +50,7 @@ import {
 } from "./schema";
 import { validateTitle } from "./title-rule";
 import { scannableBody, validateComponents } from "./validate";
+import { validatePageCompleteness } from "./page-completeness";
 import { PageExistsError, resolveSlug, writePage } from "./write";
 import { canonicalPageUrl } from "./page-url";
 
@@ -397,6 +398,8 @@ export async function savePage(
 
   const comp = validateComponents(body);
   if (!comp.ok) errors.push(...comp.errors);
+  const completeness = validatePageCompleteness(body);
+  if (!completeness.ok) errors.push(...completeness.errors);
 
   // -- Derive references from the body's citations (ADR-0027) ------------
   const derived = deriveReferences(body);

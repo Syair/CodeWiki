@@ -1,18 +1,18 @@
 ---
 title: Tailwind v4 Styling Pipeline & CSS Transform
 type: overview
-generated_at_sha: 84f1b55
-generated_at: 2026-06-24T04:40:57.619Z
+generated_at_sha: d6fed8a
+generated_at: 2026-07-15T18:37:09.647Z
 generated_by:
-  agent_id: claude
-  version: 2.1.187 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: lines
-    path: postcss.config.mjs
+    path: components.json
     lines:
-      - 1
-      - 7
-    body_hash: a9543088acd44a3d
+      - 6
+      - 12
+    body_hash: d16bc9c9a9632b5c
   - kind: lines
     path: src/app/globals.css
     lines:
@@ -30,23 +30,23 @@ references:
     symbol: RootLayout
     body_hash: ff41403bfca81967
     signature_hash: 6374e639d86e8b16
+  - kind: lines
+    path: postcss.config.mjs
+    lines:
+      - 1
+      - 7
+    body_hash: a9543088acd44a3d
   - kind: symbol
     path: src/lib/utils.ts
     symbol: cn
     body_hash: d35d6a7cba9ab2b6
     signature_hash: 82a1529b0e9c34bb
   - kind: lines
-    path: components.json
-    lines:
-      - 6
-      - 12
-    body_hash: d16bc9c9a9632b5c
-  - kind: lines
     path: src/components/wiki/reader-shell.tsx
     lines:
       - 229
       - 229
-    body_hash: 69efdb798c16afb2
+    body_hash: 5cb4e38056784c69
   - kind: lines
     path: src/components/wiki/plan/SurveyView.tsx
     lines:
@@ -61,6 +61,14 @@ role: area
 
 CodeWiki has **no `tailwind.config.js`**. The entire styling system is plumbed through Tailwind v4's CSS-first model: a single PostCSS plugin transforms `src/app/globals.css` at build time, and that one CSS file is where theme tokens, dark mode, and the MDX prose styles are all declared. This page traces how a class like `bg-background` written in a component becomes real CSS in the browser — the "CSS transform" pipeline.
 
+<AtAGlance
+  purpose="Transform component class names and CSS-first theme declarations into the application's final stylesheet."
+  inputs="globals.css, Tailwind utility usage, and the @tailwindcss/postcss plugin"
+  outputs="Generated utilities, base rules, and wiki prose component styles"
+  guarantees="One token vocabulary drives light/dark utilities; class conflicts resolve through cn()."
+  boundary="PostCSS emits CSS at build time; React components only choose class names at render time."
+/>
+
 ## The transform at a glance
 
 <Mermaid chart={`flowchart LR
@@ -68,7 +76,10 @@ CodeWiki has **no `tailwind.config.js`**. The entire styling system is plumbed t
   C["globals.css\n@import tailwindcss\n@theme inline"] --> B
   D["postcss.config.mjs\n@tailwindcss/postcss"] --> B
   B --> E["generated utility CSS\n+ @layer base/components"]
-  E --> F["browser"]`} />
+  E --> F["browser"]`}
+  title="Tailwind v4 CSS transform"
+  caption="PostCSS combines CSS-first tokens with classes discovered in application source to emit the stylesheet the browser receives."
+/>
 
 The only build wiring is the PostCSS plugin — there is no standalone Tailwind config file to scan.
 
@@ -81,11 +92,58 @@ The only build wiring is the PostCSS plugin — there is no standalone Tailwind 
 export default config;`}</CodeEmbed>
 
 <Note type="info" title="Where config lives now">
-`components.json` points the shadcn tooling at <Citation path="components.json" symbol="tailwind" /> with an **empty** `config` field and `css: "src/app/globals.css"`. In Tailwind v4 the CSS file *is* the config — there is no JS config to point at.
+`components.json` points the shadcn tooling at <Citation path="components.json" lines={[6,12]} /> with an **empty** `config` field and `css: "src/app/globals.css"`. In Tailwind v4 the CSS file *is* the config — there is no JS config to point at.
 </Note>
 
 ## Stage 1 — Imports and theme tokens
 
 `globals.css` opens by pulling in Tailwind itself plus the animation and shadcn layers, then declares the design tokens with `@theme inline`.
 
-<Citation path="src/app/globals.css" symbol="@theme inline" />
+<Citation path="src/app/globals.css" lines={[1,49]} />
+
+`@import "tailwindcss"` loads the v4 engine, while the animation and shadcn
+imports contribute their own layers. `@custom-variant dark` defines dark mode as
+an ancestor-class variant. The `@theme inline` block then maps semantic utility
+names such as `bg-background`, `text-foreground`, and `border-border` onto CSS
+variables. Tailwind can generate stable utility names while the variable values
+change between `:root` and `.dark`.
+
+## Stage 2 - Light and dark runtime values
+
+The root and dark blocks define the actual OKLCH colors, radii, sidebar tokens,
+and chart palette. Because generated utilities reference variables rather than
+baking one color into each class, toggling the `.dark` ancestor switches the
+token values without rebuilding CSS. The base layer applies border/ring defaults
+globally, then sets the body background, foreground, and sans font.
+
+<Citation path="src/app/globals.css" lines={[125,199]} />
+
+## Stage 3 - Component classes enter the transform
+
+<Citation path="src/app/layout.tsx" symbol="RootLayout" /> imports
+`globals.css` once at the application root. Tailwind scans application source for
+utility candidates such as `bg-background`; the PostCSS plugin declared in
+<Citation path="postcss.config.mjs" lines={[1,7]} /> resolves those candidates
+against `@theme inline` and emits their utility rules with the declared layers.
+
+Conditional class lists go through <Citation path="src/lib/utils.ts" symbol="cn" />.
+`clsx` removes false branches and flattens inputs; `tailwind-merge` then resolves
+conflicting Tailwind utilities so the intended later class wins. `cn()` changes
+the candidate string chosen by a component, not the CSS transform itself.
+
+## Stage 4 - Restore document typography
+
+Tailwind preflight intentionally removes browser-default document styling. MDX
+would therefore render as nearly uniform text without the `.prose-content` rules
+in the CSS components layer. Those rules restore heading scale, paragraph/list
+spacing, links, code blocks, and GFM table borders using the same semantic tokens.
+
+The reader applies that wrapper at <Citation path="src/components/wiki/reader-shell.tsx" lines={[229,229]} />,
+and the planning survey applies it at <Citation path="src/components/wiki/plan/SurveyView.tsx" lines={[83,83]} />.
+Both rendered Markdown surfaces therefore share the build-time transform and
+light/dark token behavior instead of carrying a second typography stylesheet.
+
+The finished browser CSS is the composition of imported Tailwind layers,
+semantic theme mappings, runtime variable values, discovered utility candidates,
+and the hand-authored base/component layers. No JavaScript Tailwind configuration
+or runtime style generator participates in that path.

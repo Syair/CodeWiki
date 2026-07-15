@@ -23,6 +23,10 @@ import {
 } from "@/lib/wiki/prompts";
 import { checkPageFormat, salvageIdentity } from "@/lib/wiki/format-health";
 import { extractMdx } from "@/lib/wiki/extract";
+import {
+  CODEWIKI_PAGE_COMPLETE,
+  validatePageCompleteness,
+} from "@/lib/wiki/page-completeness";
 import { validateComponents } from "@/lib/wiki/validate";
 import { validateTitle } from "@/lib/wiki/title-rule";
 import { compilePage } from "@/lib/wiki/render";
@@ -63,7 +67,15 @@ export type { GenEvent, GenPhase } from "@/lib/wiki/gen-events";
 
 export type GenerateResult =
   | { ok: true; slug: string; path: string; url: string; attempts: number }
-  | { ok: false; phase: string; errors: string[]; attempts: number; message?: string };
+  | {
+      ok: false;
+      phase: string;
+      errors: string[];
+      attempts: number;
+      message?: string;
+      /** Best extracted MDX after terminal validation failure; never written. */
+      preservedSource?: string | null;
+    };
 
 export type GenerateOptions = {
   agent: Agent;
@@ -156,7 +168,12 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
 
   const runOnce = async (
     prompt: string,
-  ): Promise<{ source: string | null; rawStdout: string; code: number | null }> => {
+  ): Promise<{
+    source: string | null;
+    complete: boolean;
+    rawStdout: string;
+    code: number | null;
+  }> => {
     emit({ kind: "phase", phase: "spawning" });
     const { stdout, stderr, code } = await agent.invoke(prompt, {
       cwd,
@@ -178,7 +195,7 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
     }
     emit({ kind: "phase", phase: "extracting" });
     const extracted = extractMdx(stdout);
-    return { source: extracted, rawStdout: stdout, code };
+    return { ...extracted, rawStdout: stdout, code };
   };
 
   // Load the wiki's current routing map once, up front. It feeds three things:
@@ -228,6 +245,7 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
 
   let attempt = 1;
   let source: string | null;
+  let complete = false;
   let valid:
     | { ok: true; errors: string[]; frontmatterTitle?: string }
     | { ok: false; errors: string[] };
@@ -235,6 +253,7 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
   try {
     const r = await runOnce(firstPrompt);
     source = r.source;
+    complete = r.complete;
   } catch (err) {
     if (err instanceof CancelledError) {
       emit({ kind: "cancelled" });
@@ -262,6 +281,8 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
         const titleCheck = validateTitle(frontmatter.title);
         if (!titleCheck.ok) return { ok: false, errors: titleCheck.errors };
       }
+      const completeness = validatePageCompleteness(src);
+      if (!completeness.ok) return completeness;
       return { ok: true, errors: [], frontmatterTitle: frontmatter.title };
     } catch (err) {
       return {
@@ -273,6 +294,13 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
 
   if (!source) {
     valid = { ok: false, errors: ["Could not extract MDX from agent output."] };
+  } else if (!complete) {
+    valid = {
+      ok: false,
+      errors: [
+        `Agent output did not end with ${CODEWIKI_PAGE_COMPLETE}. Regenerate the complete page and place that marker after the closing MDX fence.`,
+      ],
+    };
   } else {
     valid = await tryValidate(source);
   }
@@ -282,10 +310,11 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
     attempt = 2;
     const retryPrompt = `${firstPrompt}\n\n---\n\nYour previous attempt failed validation with these errors:\n\n${valid.errors
       .map((e) => `- ${e}`)
-      .join("\n")}\n\nRegenerate the page, fixing the errors. Respond with the fenced MDX block only.`;
+      .join("\n")}\n\nRegenerate the page, fixing the errors. Respond with the fenced MDX block followed by the exact ${CODEWIKI_PAGE_COMPLETE} marker.`;
     try {
       const r = await runOnce(retryPrompt);
       source = r.source;
+      complete = r.complete;
     } catch (err) {
       if (err instanceof CancelledError) {
         return { ok: false, phase: "cancelled", errors: [], attempts: attempt, message: "Cancelled" };
@@ -296,6 +325,13 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
     }
     if (!source) {
       valid = { ok: false, errors: ["Retry: could not extract MDX from agent output."] };
+    } else if (!complete) {
+      valid = {
+        ok: false,
+        errors: [
+          `Retry: agent output did not end with ${CODEWIKI_PAGE_COMPLETE}. The incomplete source was preserved but not written.`,
+        ],
+      };
     } else {
       valid = await tryValidate(source);
     }
@@ -309,7 +345,13 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
       errors,
       preserved_source: source,
     });
-    return { ok: false, phase: "validation", errors, attempts: attempt };
+    return {
+      ok: false,
+      phase: "validation",
+      errors,
+      attempts: attempt,
+      preservedSource: source,
+    };
   }
 
   emit({ kind: "phase", phase: "writing" });
