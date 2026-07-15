@@ -14,9 +14,11 @@ import {
   Loader2,
   Combine,
   Network,
+  Boxes,
 } from "lucide-react";
 import type { PageSummary } from "@/lib/wiki/read";
 import type { PageType } from "@/lib/wiki/schema";
+import { roleOf } from "@/lib/wiki/schema";
 import type { PageDriftSummary, RefStatus } from "@/lib/drift";
 import type {
   OutlineStateSnapshot,
@@ -126,13 +128,23 @@ function PageLink({
           : "text-foreground/80 hover:bg-primary/5 hover:text-foreground"
       }`}
     >
-      {/* Type tick: a 3px color rail so the page's kind reads at a glance,
-          without an icon competing with the title (chosen over icons/tags). */}
+      {/* A Category reads as a section header, not a page: a small icon +
+          bolder title set it apart from the ordinary 3px type tick (ADR-0032). */}
+      {roleOf(page) === "category" ? (
+        <Boxes
+          className="size-3.5 shrink-0 text-violet-500 dark:text-violet-400"
+          aria-label="Category"
+        />
+      ) : (
+        <span
+          title={`${PAGE_TYPE_LABEL[page.type]} page`}
+          className={`h-4 w-[3px] shrink-0 rounded-full ${TYPE_ACCENT[page.type]}`}
+        />
+      )}
       <span
-        title={`${PAGE_TYPE_LABEL[page.type]} page`}
-        className={`h-4 w-[3px] shrink-0 rounded-full ${TYPE_ACCENT[page.type]}`}
-      />
-      <span title={page.title} className="flex-1 truncate">
+        title={page.title}
+        className={`flex-1 truncate ${roleOf(page) === "category" ? "font-semibold" : ""}`}
+      >
         {page.title}
       </span>
       {/* Quiet freshness (ADR-0002): a dot only when the page needs attention —

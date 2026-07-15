@@ -8,6 +8,7 @@ import {
   RefreshCw,
   FolderTree,
   GitMerge,
+  Boxes,
 } from "lucide-react";
 import {
   CitationProvider,
@@ -174,9 +175,18 @@ export function ReaderShell({
                 />
               )}
               <div className="mb-2 flex items-center gap-2">
-                <span className="rounded bg-indigo-100 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-indigo-900 dark:bg-indigo-950 dark:text-indigo-100">
-                  {frontmatter.type}
-                </span>
+                {/* ADR-0032: a Category is a grouping shelf, not an ordinary
+                    overview — label and colour it so the two never read alike. */}
+                {roleOf(frontmatter) === "category" ? (
+                  <span className="inline-flex items-center gap-1 rounded bg-violet-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-violet-700 dark:text-violet-300">
+                    <Boxes className="size-3" />
+                    Category
+                  </span>
+                ) : (
+                  <span className="rounded bg-indigo-100 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-indigo-900 dark:bg-indigo-950 dark:text-indigo-100">
+                    {frontmatter.type}
+                  </span>
+                )}
                 <span className="font-mono text-xs text-muted-foreground">
                   {pageFileLabel(slug)}
                 </span>
@@ -185,21 +195,28 @@ export function ReaderShell({
                 {frontmatter.title}
               </h1>
               <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs">
-                {/* Freshness is the product's headline signal — surface it
-                    here next to the title, not only in the right rail. */}
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 font-medium capitalize ${STATE_BADGE[drift?.state ?? "unknown"]}`}
-                >
-                  <span
-                    className={`size-1.5 rounded-full ${STATE_DOT[drift?.state ?? "unknown"]}`}
-                  />
-                  {drift?.state ?? "unknown"}
-                </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2 py-0.5 text-muted-foreground">
-                  <FileCode2 className="size-3" />
-                  {frontmatter.references.length} reference
-                  {frontmatter.references.length === 1 ? "" : "s"}
-                </span>
+                {/* A Category is reference-less (ADR-0032), so reference
+                    freshness and the citation count don't apply — a Category
+                    goes stale on membership change, not on code drift. */}
+                {roleOf(frontmatter) !== "category" && (
+                  <>
+                    {/* Freshness is the product's headline signal — surface it
+                        here next to the title, not only in the right rail. */}
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 font-medium capitalize ${STATE_BADGE[drift?.state ?? "unknown"]}`}
+                    >
+                      <span
+                        className={`size-1.5 rounded-full ${STATE_DOT[drift?.state ?? "unknown"]}`}
+                      />
+                      {drift?.state ?? "unknown"}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2 py-0.5 text-muted-foreground">
+                      <FileCode2 className="size-3" />
+                      {frontmatter.references.length} reference
+                      {frontmatter.references.length === 1 ? "" : "s"}
+                    </span>
+                  </>
+                )}
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2 py-0.5 font-mono text-muted-foreground">
                   {frontmatter.generated_at_sha}
                 </span>
