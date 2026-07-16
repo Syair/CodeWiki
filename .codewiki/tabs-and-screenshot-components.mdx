@@ -1,0 +1,125 @@
+---
+title: Tabs and Screenshot components
+type: module
+generated_at_sha: b217ab3
+generated_at: 2026-07-16T07:48:19.915Z
+generated_by:
+  agent_id: claude
+  version: 2.1.207 (Claude Code)
+references:
+  - kind: symbol
+    path: src/components/mdx/Tabs.tsx
+    symbol: Tabs
+    body_hash: a07f7b1bb8f36c31
+    signature_hash: 4fed2cdb78df6af7
+  - kind: symbol
+    path: src/components/mdx/Tabs.tsx
+    symbol: Tab
+    body_hash: 6f58be7badba753f
+    signature_hash: 12708308f6035e94
+  - kind: symbol
+    path: src/components/mdx/Screenshot.tsx
+    symbol: Screenshot
+    body_hash: 72ae09970e48bf1c
+    signature_hash: d8786f1295a3e24d
+  - kind: symbol
+    path: src/components/mdx/Screenshot.tsx
+    symbol: ScreenshotAnnotation
+    body_hash: 4de9376a24f6faa3
+    signature_hash: 97eb5214247a0bf9
+  - kind: symbol
+    path: src/components/mdx/Screenshot.tsx
+    symbol: Annotation
+    body_hash: 7a625466a47df31d
+    signature_hash: 0aff2b0fc2ddaf13
+capabilities:
+  - path: src/components/mdx/Tabs.tsx
+    symbol: Tabs
+    purpose: show tabbed content panels in a page — switch between alternative views or parallel representations
+    status: exported
+    body_hash: a07f7b1bb8f36c31
+    signature_hash: 4fed2cdb78df6af7
+  - path: src/components/mdx/Tabs.tsx
+    symbol: Tab
+    purpose: declare one tab panel (id, label, body) as a child of a Tabs block
+    status: exported
+    body_hash: 6f58be7badba753f
+    signature_hash: 12708308f6035e94
+  - path: src/components/mdx/Screenshot.tsx
+    symbol: Screenshot
+    purpose: display an image or UI screenshot with numbered annotation markers, hover popovers, highlight boxes, and a caption
+    status: exported
+    body_hash: 72ae09970e48bf1c
+    signature_hash: d8786f1295a3e24d
+  - path: src/components/mdx/Screenshot.tsx
+    symbol: ScreenshotAnnotation
+    purpose: place one numbered callout marker on a screenshot at percentage coordinates with hover text
+    status: exported
+    body_hash: 4de9376a24f6faa3
+    signature_hash: 97eb5214247a0bf9
+id: 01KXMYE9KZXAC37JPWD183XYX4
+provenance: outline
+parent: 01KVVYB5YCRAYNZ3NWGD795F5R
+purpose: "Tabs and Screenshot are the vocabulary's two stateful interactive embeds, and both are composed the same way: authors write declarative marker children (<Tab id label> / <ScreenshotAnnotation x y marker label>) and the parent component reads those children's props directly inste…"
+---
+
+**Tabs** (`src/components/mdx/Tabs.tsx`) and **Screenshot** (`src/components/mdx/Screenshot.tsx`) are the vocabulary's two stateful interactive embeds, and they are composed the same way: authors write declarative marker children — `<Tab id label>` inside `Tabs`, `<ScreenshotAnnotation x y marker label>` inside `Screenshot` — and the parent reads those children's *props* directly instead of rendering them. That shape exists because of an MDX authoring reality: page-generating agents write nested tags naturally, but arrays-of-objects props are painful to emit inside MDX attributes. The shared pattern is documented once at <CrossLink id="01KXMYB7MPK12R0TYBD2B97TRD" page="Marker component" /> — this page covers what each component actually does with the props it harvests.
+
+Both files open with `"use client"`. Each holds a `useState` hook (the active tab, the active popover), and state hooks only run in client components — so these are among the few vocabulary components that ship JavaScript to the browser, unlike the server-rendered frames in <CrossLink id="01KXMXEGW015EXKB0GRVB9WE31" page="Passive semantic frames" />.
+
+## Tabs — switching between alternatives
+
+**`Tab`** <Citation path="src/components/mdx/Tabs.tsx" symbol="Tab" /> is the marker: it accepts `{ id, label, children }` (`TabProps`) and returns `null`. Returning null means a stray `Tab` written outside a `Tabs` parent renders nothing rather than leaking its body into the page.
+
+**`Tabs`** <Citation path="src/components/mdx/Tabs.tsx" symbol="Tabs" /> harvests its children in one chain: `Children.toArray(children)` flattens whatever MDX produced, a filter keeps only elements where `isValidElement(c) && c.type === Tab` (strict type equality against the `Tab` function itself, narrowed to `ReactElement<TabProps>`), and a map extracts each element's props. Anything that isn't a `Tab` — stray whitespace text nodes, a paragraph an agent wrote between tabs — is silently dropped.
+
+Selection state is one `useState<string | undefined>` initialized to `tabs[0]?.id`, so the **first tab is active by default** without any effect or extra render. The rendered tab is then resolved defensively:
+
+<CodeEmbed path="src/components/mdx/Tabs.tsx" symbol="Tabs">{`const [active, setActive] = useState<string | undefined>(tabs[0]?.id);
+const activeTab = tabs.find((t) => t.id === active) ?? tabs[0];
+
+if (tabs.length === 0) return null;`}</CodeEmbed>
+
+<WorkedExample title="Active id disappears between renders" takeaway="The find-with-fallback keeps the panel populated instead of rendering an empty frame.">
+Input: tabs `pnpm` and `npm`; the reader clicks **npm**, so `active` is `"npm"`. A re-render (page edit, hot reload) supplies children where the npm tab no longer exists.
+
+1. `tabs.find((t) => t.id === "npm")` returns `undefined` — no tab matches the stored id.
+2. The `?? tabs[0]` fallback selects the pnpm tab instead.
+
+Output: the pnpm panel renders and its header button shows as active (the header compares `activeTab?.id`, not the raw `active` state). No crash, no blank body.
+</WorkedExample>
+
+If the filter yields **zero tabs** — the author wrote an empty `<Tabs>` or filled it with non-`Tab` content — the component returns `null` and the empty frame never appears. Note the hook runs before this early return, keeping React's hook order stable across renders.
+
+What renders is a bordered frame: a button row (one button per harvested tab, active one underlined with the primary color) over a single body div showing `activeTab?.children` — the one place the marker children's bodies actually reach the screen.
+
+## Screenshot — annotated images
+
+**`Screenshot`** <Citation path="src/components/mdx/Screenshot.tsx" symbol="Screenshot" /> renders an image inside a `figure` with positioned callout markers. Every annotation is one `Annotation` value:
+
+<DataShape name="Annotation" description="One positioned callout on a Screenshot. Coordinates are percentages of the rendered image, so annotations survive any display size.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| x | number | Left offset, % of image width (0–100) | 50 |
+| y | number | Top offset, % of image height (0–100) | 30 |
+| w | number? | Optional highlight-box width, % | 24 |
+| h | number? | Optional highlight-box height, % | 12 |
+| marker | string | Short badge label on the button | "1", "A" |
+| label | string | Hover/click explanation shown in the popover | "Project switcher opens here" |
+</DataShape>
+
+### Two input paths, one precedence rule
+
+Annotations arrive two ways. The preferred MDX form is **`ScreenshotAnnotation`** children <Citation path="src/components/mdx/Screenshot.tsx" symbol="ScreenshotAnnotation" /> — the same marker shape as `Tab`: it takes `Annotation` as its props and returns `null`, and `Screenshot` harvests them with the identical `Children.toArray` → `isValidElement` → `c.type === ScreenshotAnnotation` → `.map((c) => c.props)` chain. The second path is a plain **`annotations` prop array** for programmatic callers. The merge is `annotations ?? fromChildren`: when the prop array is present it **takes precedence** and any marker children are ignored — the two sources never mix.
+
+### Markers, popovers, and the highlight box
+
+Each annotation renders an absolutely positioned wrapper at `left: x%` / `top: y%`. When **both `w` and `h`** are set, the wrapper also gets percentage width/height and draws a translucent amber **highlight box** over that region; with either missing, only the point marker appears. The marker itself is a round **amber button** showing `marker`, nudged up-left so it sits on the anchor point's corner, with the `label` doubling as its `aria-label`.
+
+Popover state is a single `useState<number | null>` index, so **at most one popover is open** across all annotations. Mouse-enter sets the index; mouse-leave clears it only if it still points at this marker (`setActive((v) => (v === i ? null : v))`), so a hover-out never dismisses a popover a click pinned on a different marker; click toggles the same index for touch and keyboard users. The open popover is a small card beside the marker repeating the marker label and the explanation text.
+
+The image and markers sit inside a `figure`; a `caption` prop, when present, renders as a muted, centered `figcaption` underneath — standard HTML semantics, so the caption is programmatically associated with the image.
+
+## Boundaries
+
+Neither component validates its inputs: `Tabs` trusts `id` uniqueness (duplicate ids resolve to the first match via `find`), and `Screenshot` trusts coordinates to be in range — an `x` of 150 simply positions the marker outside the visible frame. How agent-authored pages are checked before these components ever mount is the compile pipeline's job — see <CrossLink id="01KXKQG9NYZMYFR8BXY97PVZBV" page="Page compile pipeline" />. For the vocabulary's other interactive-but-heavier embed, see <CrossLink id="01KXMX8ZQB3W2RFXW6YRR5Q1EF" page="Mermaid component" />.

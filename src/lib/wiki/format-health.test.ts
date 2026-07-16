@@ -78,6 +78,19 @@ describe("checkPageFormat", () => {
 `;
     expect(await checkPageFormat(source)).toEqual({ ok: true });
   });
+
+  it("allows PascalCase TSX and generic types in multiline CodeEmbed source", async () => {
+    const source = `${validPage}
+<CodeEmbed path="src/example.tsx">{\`function Example() {
+  return <ButtonPrimitive />;
+}
+
+const tabs = children.filter(
+  (child): child is ReactElement<TabProps> => true,
+);\`}</CodeEmbed>
+`;
+    expect(await checkPageFormat(source)).toEqual({ ok: true });
+  });
 });
 
 describe("checkAllPagesFormat", () => {

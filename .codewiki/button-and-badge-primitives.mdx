@@ -1,0 +1,193 @@
+---
+title: Button and Badge primitives
+type: module
+generated_at_sha: b217ab3
+generated_at: 2026-07-16T07:49:57.299Z
+generated_by:
+  agent_id: claude
+  version: 2.1.207 (Claude Code)
+references:
+  - kind: symbol
+    path: src/components/ui/button.tsx
+    symbol: Button
+    body_hash: 9b0c42bc69b7fe92
+    signature_hash: 5794e7e0bcedd3cb
+  - kind: symbol
+    path: src/components/ui/button.tsx
+    symbol: buttonVariants
+    body_hash: efec80304b1d07db
+    signature_hash: 17a30fdee0f3ad68
+  - kind: symbol
+    path: src/components/ui/badge.tsx
+    symbol: Badge
+    body_hash: 66618a3758f9e05d
+    signature_hash: 9e617123acf3c07e
+  - kind: symbol
+    path: src/components/ui/badge.tsx
+    symbol: badgeVariants
+    body_hash: 7e40524d1b143318
+    signature_hash: 8911724c2773b2df
+  - kind: symbol
+    path: src/lib/utils.ts
+    symbol: cn
+    body_hash: d35d6a7cba9ab2b6
+    signature_hash: 82a1529b0e9c34bb
+  - kind: file
+    path: .design-sync/entry.tsx
+  - kind: file
+    path: src/components/wiki/reader-shell.tsx
+  - kind: file
+    path: src/components/wiki/header-actions.tsx
+  - kind: file
+    path: src/components/wiki/drift-banner.tsx
+  - kind: file
+    path: src/components/wiki/organize-modal.tsx
+  - kind: file
+    path: src/components/wiki/plan/PlanShell.tsx
+  - kind: lines
+    path: src/components/wiki/citation-modal.tsx
+    lines:
+      - 122
+      - 130
+    body_hash: c59f41a889a6dc5b
+capabilities:
+  - path: src/components/ui/button.tsx
+    symbol: Button
+    purpose: styled button component with variants (default, outline, secondary, ghost, destructive, link) and icon sizes
+    status: exported
+    body_hash: 9b0c42bc69b7fe92
+    signature_hash: 5794e7e0bcedd3cb
+  - path: src/components/ui/button.tsx
+    symbol: buttonVariants
+    purpose: get the button CSS class string for a variant and size, to make a link or other element look like a button
+    status: exported
+    body_hash: efec80304b1d07db
+    signature_hash: 17a30fdee0f3ad68
+  - path: src/components/ui/badge.tsx
+    symbol: Badge
+    purpose: styled badge / pill / chip / label component with variants, renderable as any element via the render prop
+    status: exported
+    body_hash: 66618a3758f9e05d
+    signature_hash: 9e617123acf3c07e
+  - path: src/components/ui/badge.tsx
+    symbol: badgeVariants
+    purpose: get the badge CSS class string for a variant, to style a custom element as a pill or tag
+    status: exported
+    body_hash: 7e40524d1b143318
+    signature_hash: 8911724c2773b2df
+  - path: src/lib/utils.ts
+    symbol: cn
+    purpose: merge and dedupe Tailwind class names with conditionals — combine clsx and tailwind-merge so conflicting classes resolve to the last one
+    status: exported
+    body_hash: d35d6a7cba9ab2b6
+    signature_hash: 82a1529b0e9c34bb
+id: 01KXMYMSMH55YZQBJDS1FN5CNV
+provenance: outline
+parent: 01KVVYB5YCRAYNZ3NWGD795F5R
+purpose: Button and Badge are the only two shadcn-style primitives under src/components/ui/, and every piece of wiki chrome (reader shell, plan shell, modals, header actions) plus the design-sync bundle builds on them. The page explains the class-variance-authority variant system (varian…
+---
+
+**Button** and **Badge** are the only two shadcn-style primitives under `src/components/ui/` that the wiki chrome builds on directly. Both follow the same recipe — a [class-variance-authority](https://cva.style) (`cva`) class factory plus a thin component wrapper around a Base UI primitive — but they demonstrate two *different* Base UI integration patterns, and the class strings they emit carry conventions (`data-slot`, named groups, `has-data-[icon=…]`) that the rest of the styling pipeline and the design-sync bundle rely on.
+
+Each file exports exactly two things: the component (<Citation path="src/components/ui/button.tsx" symbol="Button" />, <Citation path="src/components/ui/badge.tsx" symbol="Badge" />) and its raw class factory (<Citation path="src/components/ui/button.tsx" symbol="buttonVariants" />, <Citation path="src/components/ui/badge.tsx" symbol="badgeVariants" />). How those classes actually become CSS is the styling pipeline's job — see <CrossLink id="01KVVYYSC41TEX86QZZ2GVZ17Z" page="Tailwind v4 Styling Pipeline & CSS Transform" />.
+
+## The cva() variant matrices
+
+`cva(base, { variants, defaultVariants })` returns a function that concatenates the base class string with the classes for whichever variant keys you pass. **`buttonVariants`** defines a two-axis matrix:
+
+| Axis | Values |
+| --- | --- |
+| `variant` (6) | `default`, `outline`, `secondary`, `ghost`, `destructive`, `link` |
+| `size` (8) | text sizes `xs` (h-6), `sm` (h-7), `default` (h-8), `lg` (h-9) — plus square icon sizes `icon-xs` (size-6), `icon-sm` (size-7), `icon` (size-8), `icon-lg` (size-9) |
+
+**`badgeVariants`** is single-axis: the same six `variant` names (`default`, `secondary`, `destructive`, `outline`, `ghost`, `link`) on a fixed `h-5` pill.
+
+**`defaultVariants`** (`variant: "default"`, `size: "default"` for Button; `variant: "default"` for Badge) matter most for *direct factory callers*: `buttonVariants()` with no arguments still produces a complete, styled button class string. The component wrappers additionally destructure the same defaults in their signatures — for Badge this is load-bearing, because `variant` is forwarded into `useRender`'s `state` and must not be `undefined` (see below).
+
+Both base strings also encode the icon auto-sizing rule: any descendant `svg` without an explicit `size-*` class gets `size-4` (Button) or `size-3` (Badge), so `lucide-react` icons need no sizing at call sites.
+
+## Two Base UI integration patterns
+
+The two components wrap Base UI differently, and the difference is the point.
+
+**Button — delegate to a primitive.** `Button` renders `ButtonPrimitive` from `@base-ui/react/button`, stamping `data-slot="button"`, computing its class via `cn(buttonVariants({ variant, size, className }))`, and spreading everything else through. Its props type is `ButtonPrimitive.Props & VariantProps<typeof buttonVariants>`, so Base UI's accessibility behavior (including its own `render` support) comes along for free — Button adds only classes.
+
+**Badge — useRender + mergeProps for render-prop polymorphism.** Badge has no dedicated Base UI primitive, so it calls the `useRender` hook directly:
+
+<CodeEmbed path="src/components/ui/badge.tsx" symbol="Badge">{`function Badge({
+  className,
+  variant = "default",
+  render,
+  ...props
+}: useRender.ComponentProps<"span"> & VariantProps<typeof badgeVariants>) {
+  return useRender({
+    defaultTagName: "span",
+    props: mergeProps<"span">(
+      {
+        className: cn(badgeVariants({ variant }), className),
+      },
+      props
+    ),
+    render,
+    state: {
+      slot: "badge",
+      variant,
+    },
+  })
+}`}</CodeEmbed>
+
+Three things happen here that a plain wrapper couldn't do:
+
+- **Element swapping.** A caller can pass `render={<a href=… />}` (or a render function) and Badge renders *that* element instead of the default `span`, with all badge props merged in. This is how a badge becomes a link without wrapper nesting.
+- **Safe prop merging.** `mergeProps` merges the internal props (the computed `className`) with caller props so event handlers compose and class strings join, rather than one silently clobbering the other.
+- **State exposure.** The `state` object `{ slot: "badge", variant }` is passed as the second argument to render callbacks *and* automatically converted to `data-slot="badge"` / `data-variant="…"` attributes on the rendered element — so a swapped element keeps its slot identity and variant state for CSS to target.
+
+<Note type="info" title="Same outcome, different mechanism">
+Both components end up with a `data-slot` attribute — Button writes `data-slot="button"` literally as a JSX prop; Badge gets `data-slot="badge"` via useRender's state-to-data-attribute conversion. Downstream CSS can treat them uniformly.
+</Note>
+
+## cn() — why caller classes win
+
+<Citation path="src/lib/utils.ts" symbol="cn" /> is the three-line helper the whole component tree shares: `twMerge(clsx(inputs))`. **clsx** flattens conditional inputs (strings, arrays, objects) into one class string; **tailwind-merge** then resolves *conflicting* Tailwind utilities by keeping the last occurrence.
+
+Both primitives arrange for the caller's `className` to appear **after** the variant classes — Button by passing it into the cva call (cva appends `className` last), Badge by listing it second in `cn(badgeVariants({ variant }), className)`. Combined with twMerge's last-wins rule, this makes every variant class overridable at the call site without `!important` or specificity games.
+
+<WorkedExample title="Overriding a size class at a call site" takeaway="twMerge keeps the caller's h-9 and px-4; the variant's h-7 and px-2.5 are dropped, not fought.">
+Input: `<Button size="sm" className="h-9 px-4" />`
+
+1. `buttonVariants({ size: "sm" })` contributes `… h-7 gap-1 … px-2.5 …`.
+2. cva appends the caller's `className`, so the raw string ends `… h-7 … px-2.5 … h-9 px-4`.
+3. `twMerge` sees two height utilities (`h-7`, then `h-9`) and two horizontal paddings (`px-2.5`, then `px-4`) and keeps only the later of each pair.
+
+Output: the rendered class contains `h-9` and `px-4`; `h-7` and `px-2.5` are gone.
+</WorkedExample>
+
+## Selector conventions in the class strings
+
+The base strings ship several structural hooks that read as noise until you know the contract:
+
+- **`data-slot="button"` / `data-slot="badge"`** — a stable, style-agnostic identity attribute. Every primitive in `src/components/ui/` stamps its own `data-slot`, so CSS and parent components can target "any button" without matching class soup.
+- **`group/button` and `group/badge`** — named Tailwind group markers on the root element. Any descendant can style itself against parent state with `group-hover/button:` variants without ambiguity when groups nest.
+- **`has-data-[icon=inline-start]` / `has-data-[icon=inline-end]`** — if a child element carries `data-icon="inline-start"` (or `inline-end`), the button/badge tightens the padding on that side, so icon-leading buttons look optically balanced with zero call-site classes.
+- **`in-data-[slot=button-group]`** — Button's `xs`/`sm` sizes swap their tighter border radius back to `rounded-lg` when rendered inside an ancestor with `data-slot="button-group"`.
+
+<Note type="warning" title="Some hooks are contracts for external consumers">
+Nothing in `src/` currently renders a `data-icon` child or a `data-slot="button-group"` wrapper — these selectors are latent contracts. They matter because the primitives ship (via the design-sync bundle) to claude.ai/design, where compositions are assembled outside this repo; the class strings carry the composition rules with them.
+</Note>
+
+## Consumers
+
+Every piece of wiki chrome imports **Button**:
+
+| Consumer | Use |
+| --- | --- |
+| `src/components/wiki/reader-shell.tsx` | page-level actions in the reading view — see <CrossLink id="01KVVYD46Z0A7WJ5WEDWNKY9S4" page="Drift Detection & the Reader Shell" /> |
+| `src/components/wiki/header-actions.tsx` | top-bar "Generate" action — see <CrossLink id="01KXKNZBMNNMFZ63STM3RQ189V" page="Wiki header actions" /> |
+| `src/components/wiki/drift-banner.tsx` | "Regenerate" / dismiss actions on stale pages |
+| `src/components/wiki/citation-modal.tsx` | modal controls, plus `buttonVariants` applied directly to an `<a href="vscode://…">` link — the class factory styling a non-button element |
+| `src/components/wiki/organize-modal.tsx` | confirm/cancel actions for consolidation proposals |
+| `src/components/wiki/plan/PlanShell.tsx` | planning-run controls — see <CrossLink id="01KVVYE87WH82JZ5H6F9FZ3025" page="Plan and review screens" /> |
+
+The citation-modal anchor is the canonical reason the factories are exported separately: a link that must *look* like an outline button but *be* an `<a>` calls `buttonVariants({ variant: "outline", size: "sm" })` and skips the component entirely.
+
+**Badge**'s only direct in-repo consumer is the design-sync barrel: `.design-sync/entry.tsx` re-exports both files (alongside the other `components/ui` primitives and the MDX vocabulary) as the surface bundled and uploaded to claude.ai/design. How that barrel is scoped and shipped is covered by <CrossLink id="01KVVYTQ82PZFRPRW6QNXAGPVP" page="Design-sync bundle configuration" /> and <CrossLink id="01KVVYC37EPN5BNVWPRMW20VNX" page="Build, Packaging & Design-Sync Tooling" />.

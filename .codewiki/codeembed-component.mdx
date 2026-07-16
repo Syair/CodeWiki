@@ -1,0 +1,105 @@
+---
+title: CodeEmbed component
+type: module
+generated_at_sha: b217ab3
+generated_at: 2026-07-16T07:31:42.792Z
+generated_by:
+  agent_id: claude
+  version: 2.1.207 (Claude Code)
+references:
+  - kind: symbol
+    path: src/components/mdx/CodeEmbed.tsx
+    symbol: CodeEmbed
+    body_hash: 17ce7bb81ba5f075
+    signature_hash: 1b6d18e4ab1c6cdc
+  - kind: symbol
+    path: src/components/mdx/CodeEmbed.tsx
+    symbol: childrenToString
+    body_hash: 966c3bde29e04ff0
+    signature_hash: 9389fe64a9df3599
+  - kind: file
+    path: src/components/mdx/CodeEmbed.tsx
+capabilities:
+  - path: src/components/mdx/CodeEmbed.tsx
+    symbol: CodeEmbed
+    purpose: embed a code snippet in a wiki page as a framed block with a file path and symbol header, language badge, line numbers, and highlighted lines
+    status: exported
+    body_hash: 17ce7bb81ba5f075
+    signature_hash: 1b6d18e4ab1c6cdc
+id: 01KXMXK6T7W690WHG0PCECYSZN
+provenance: outline
+parent: 01KVVYB5YCRAYNZ3NWGD795F5R
+purpose: "CodeEmbed is the vocabulary's block-level source display: a framed code panel with a path/symbol header bar, language badge, line numbers, and per-line highlighting. Its most important property is an explicitly documented interim design — source is passed inline (as JSX children…"
+---
+
+**CodeEmbed** (<Citation path="src/components/mdx/CodeEmbed.tsx" symbol="CodeEmbed" />) is the vocabulary's block-level source display: a framed panel with a path/symbol header bar, a language badge, line numbers, and per-line highlighting. It is the component a generated page uses when it wants to *show* code, not just point at it. Its defining property is an explicitly documented **interim design** — the source text is passed inline at authoring time rather than resolved from the live file, which makes every CodeEmbed a snapshot. That is the exact opposite trade from a `Citation`, whose click-through opens a live <CrossLink id="01KX7P7BH0MM7NP7BXM9SYFNJA" page="Source window primitive" />.
+
+## Props contract
+
+<DataShape name="Props" description="The CodeEmbed props type in src/components/mdx/CodeEmbed.tsx.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| path | `string` | File the snippet comes from; shown in the header bar | `src/lib/wiki/save.ts` |
+| symbol | `string?` | Symbol name, shown after a `·` separator in the header | `savePage` |
+| language | `string?` | Badge text, rendered uppercase; defaults to `"typescript"` | `tsx` |
+| code | `string?` | Inline source as a prop; mutually exclusive with children | `"const x = 1;"` |
+| children | `ReactNode?` | Inline source as JSX children — the preferred form in MDX | template-literal expression |
+| highlight | `number[]?` | 1-based line numbers to tint; defaults to `[]` | `[2, 3]` |
+</DataShape>
+
+The component resolves the source as `code ?? childrenToString(children)`, so the two inputs are documented as mutually exclusive but not enforced — if both are passed, **`code` wins** and the children are silently ignored.
+
+### Why children are preferred in MDX
+
+The source comment states the reason directly: MDX makes children easy and props with multi-line strings awkward. A multi-line snippet in attribute position needs a template literal wrapped in an expression inside the attribute, which is hard to read and fights MDX's parser; as an expression child it is natural to author. The idiomatic form is a template-literal expression child:
+
+<CodeEmbed path="page.mdx" language="mdx">
+{`<CodeEmbed path="src/greeting.ts" symbol="greet" highlight={[2]}>
+{\`export function greet(name: string) {
+  return "Hello, " + name;
+}\`}
+</CodeEmbed>`}
+</CodeEmbed>
+
+## Child flattening
+
+Children pass through **childrenToString** (<Citation path="src/components/mdx/CodeEmbed.tsx" symbol="childrenToString" />), which flattens the `ReactNode` tree with `Children.toArray` and keeps only two kinds of child: strings pass through as-is, and numbers are stringified. **Everything else becomes the empty string** — a JSX element, a fragment, a boolean — so wrapping part of a snippet in markup silently drops that content rather than erroring.
+
+<CodeEmbed path="src/components/mdx/CodeEmbed.tsx" symbol="childrenToString">
+{`function childrenToString(children: ReactNode): string {
+  return Children.toArray(children)
+    .map((c) => {
+      if (typeof c === "string") return c;
+      if (typeof c === "number") return String(c);
+      return "";
+    })
+    .join("");
+}`}
+</CodeEmbed>
+
+## Rendering
+
+The frame is a rounded, bordered panel with two rows. The **header bar** carries a `FileCode2` icon (from lucide-react), the `path` in muted monospace, then — only when `symbol` is set — a `·` separator and the symbol in the primary accent color. The `language` badge floats right (`ml-auto`) as an uppercase mono chip on the page background.
+
+The body splits the source on `"\n"` and renders each line as its own row. Numbering is **1-based**: the gutter prints `i + 1` in a fixed-width, right-aligned, `select-none` span, so copying the code doesn't grab line numbers. An empty line renders as a single space (`line || " "`) so it keeps its height instead of collapsing.
+
+Highlighting matches the same 1-based convention: a row is tinted when `highlight.includes(i + 1)`. The highlight style is **full-bleed** — `-mx-4 bg-primary/10 px-4` — where the negative horizontal margin cancels the `pre`'s own `px-4` padding so the tint runs edge-to-edge across the panel, and the re-applied `px-4` restores the text's alignment with unhighlighted lines.
+
+## Interim design and the drift implication
+
+The component's doc comment declares the current design temporary, verbatim:
+
+<CodeEmbed path="src/components/mdx/CodeEmbed.tsx" symbol="CodeEmbed" highlight={[2, 3]}>
+{`/**
+ * In production this would resolve the symbol from live source at view time
+ * via tree-sitter. For now the source is passed inline either through the
+ * \`code\` prop or as JSX children (preferred in MDX, since MDX makes children
+ * easy and props with multi-line strings awkward).
+ */`}
+</CodeEmbed>
+
+Until that tree-sitter resolution exists, every embedded snippet is text frozen at page-generation time.
+
+<Note type="warning" title="A CodeEmbed can go stale; a Source window cannot">
+If the code at `path` changes, drift detection can flag the page through its references, but the snippet body itself keeps showing the old source until the page is regenerated. A `Citation` has no such failure mode: it stores only a pointer, and clicking it opens a <CrossLink id="01KX7P7BH0MM7NP7BXM9SYFNJA" page="Source window primitive" /> that is re-read from disk at view time. When deciding which to author, treat CodeEmbed as "show this exact shape, accepting snapshot risk" and Citation as "point at the living code" — see <CrossLink id="01KXMX7E24D5ZV4NWAYBZPF12S" page="Citation and CrossLink chips" /> for the pointer side of the vocabulary.
+</Note>

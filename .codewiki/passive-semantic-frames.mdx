@@ -1,0 +1,151 @@
+---
+title: Passive semantic frames
+type: module
+generated_at_sha: b217ab3
+generated_at: 2026-07-16T07:28:30.904Z
+generated_by:
+  agent_id: claude
+  version: 2.1.207 (Claude Code)
+references:
+  - kind: symbol
+    path: src/components/mdx/AtAGlance.tsx
+    symbol: AtAGlance
+    body_hash: 8a0d997ab4bb09f2
+    signature_hash: ebd5dcd21fb225a3
+  - kind: symbol
+    path: src/components/mdx/DataShape.tsx
+    symbol: DataShape
+    body_hash: c0e928b119729bc5
+    signature_hash: 0f10d0cb8e90ea3d
+  - kind: symbol
+    path: src/components/mdx/WorkedExample.tsx
+    symbol: WorkedExample
+    body_hash: fad753419e87a2aa
+    signature_hash: 33e2a0b1931f1ef6
+  - kind: symbol
+    path: src/components/mdx/Step.tsx
+    symbol: Step
+    body_hash: d589bfc4aa299f98
+    signature_hash: f27661da137ca545
+  - kind: symbol
+    path: src/components/mdx/Step.tsx
+    symbol: StepList
+    body_hash: a342c63fb4c3ae68
+    signature_hash: 55d48b5d2f70e3b1
+  - kind: symbol
+    path: src/components/mdx/index.ts
+    symbol: MDX_COMPONENTS
+    body_hash: 31182eed988f93cf
+    signature_hash: 8c863fcfc7c77d86
+  - kind: symbol
+    path: src/lib/wiki/component-vocabulary.ts
+    symbol: ALLOWED_COMPONENT_NAMES
+    body_hash: 3016235fd16577ca
+    signature_hash: e55da028d250e075
+  - kind: symbol
+    path: src/lib/wiki/authoring-guide.ts
+    symbol: CONTENT_GUIDANCE
+    body_hash: 261b256fe7c4b499
+    signature_hash: 3f264a9a90bfb528
+  - kind: symbol
+    path: src/lib/wiki/authoring-guide.ts
+    symbol: componentRulesSection
+    body_hash: cb1249cbdd1797ec
+    signature_hash: 6f501446f2cfed53
+  - kind: file
+    path: src/components/mdx/AtAGlance.tsx
+  - kind: file
+    path: src/components/mdx/DataShape.tsx
+  - kind: file
+    path: src/components/mdx/WorkedExample.tsx
+  - kind: file
+    path: src/components/mdx/Step.tsx
+capabilities:
+  - path: src/components/mdx/AtAGlance.tsx
+    symbol: AtAGlance
+    purpose: show an at-a-glance orientation summary (purpose, inputs, outputs, guarantees, boundary) at the top of a documentation page
+    status: exported
+    body_hash: 8a0d997ab4bb09f2
+    signature_hash: ebd5dcd21fb225a3
+  - path: src/components/mdx/DataShape.tsx
+    symbol: DataShape
+    purpose: display a named data contract, typed object, or response shape as a framed markdown field table
+    status: exported
+    body_hash: c0e928b119729bc5
+    signature_hash: 0f10d0cb8e90ea3d
+  - path: src/components/mdx/WorkedExample.tsx
+    symbol: WorkedExample
+    purpose: present a concrete worked example walking from input to output with a highlighted takeaway line
+    status: exported
+    body_hash: fad753419e87a2aa
+    signature_hash: 33e2a0b1931f1ef6
+  - path: src/components/mdx/Step.tsx
+    symbol: StepList
+    purpose: lay out a numbered step-by-step walkthrough as an ordered list with connector lines
+    status: exported
+    body_hash: a342c63fb4c3ae68
+    signature_hash: 55d48b5d2f70e3b1
+  - path: src/components/mdx/Step.tsx
+    symbol: Step
+    purpose: render one numbered walkthrough step with a circle badge, title, and body prose
+    status: exported
+    body_hash: d589bfc4aa299f98
+    signature_hash: f27661da137ca545
+  - path: src/lib/wiki/authoring-guide.ts
+    symbol: componentRulesSection
+    purpose: build the allowed MDX component list and usage rules section for an agent authoring prompt
+    status: exported
+    body_hash: cb1249cbdd1797ec
+    signature_hash: 6f501446f2cfed53
+id: 01KXMXEGW015EXKB0GRVB9WE31
+provenance: outline
+parent: 01KVVYB5YCRAYNZ3NWGD795F5R
+purpose: "AtAGlance, DataShape, WorkedExample, and StepList/Step are the vocabulary's passive presentational frames — no state, no context, no interactivity — that give generated prose a fixed set of visually distinct, semantically named containers: an orientation block for substantial pa…"
+---
+
+**AtAGlance**, **DataShape**, **WorkedExample**, and **StepList/Step** are the passive semantic frames of the MDX vocabulary: fixed, visually distinct containers that generated prose is poured into. None of them holds state, subscribes to a context, or wires an event handler — they take props and children and return markup, nothing else. Their names carry the semantics: a generator that wants to say "this is a data contract" emits `<DataShape>` rather than an ad-hoc styled div (raw HTML is rejected by validation anyway), so the *intent* of each block survives into the page source. The full vocabulary, including the interactive members, is owned by <CrossLink id="01KVVYB5YCRAYNZ3NWGD795F5R" page="MDX & UI Component Library" />.
+
+| Frame | File | Color family | Reader question it answers |
+| --- | --- | --- | --- |
+| AtAGlance | `AtAGlance.tsx` | indigo | What does this substantial page cover, before I read it? |
+| DataShape | `DataShape.tsx` | cyan | What fields does this typed object carry? |
+| WorkedExample | `WorkedExample.tsx` | emerald | What does this algorithm do on concrete inputs? |
+| StepList / Step | `Step.tsx` | theme primary (shape-coded) | What do I do, in what order? |
+
+## AtAGlance — the orientation grid
+
+<Citation path="src/components/mdx/AtAGlance.tsx" symbol="AtAGlance" /> takes one required prop, `purpose`, and four optional strings: `inputs`, `outputs`, `guarantees`, `boundary`. All five are assembled into `[label, value]` pairs and run through a single filter that keeps only **non-blank** entries — `Boolean(item[1]?.trim())` — so an omitted field and a whitespace-only field are dropped identically.
+
+The survivors render as a `dl` inside an indigo-bordered section labeled "At a glance". The list is a `grid` with `sm:grid-cols-2` and `gap-px` over an indigo background, which paints hairline dividers between cells; below the `sm` breakpoint it collapses to one column. When the filtered list has an **odd count**, the last item gets `sm:col-span-2` and spans both columns, so the grid always closes without a hole — three populated fields render as two cells on the first row and one full-width cell on the second.
+
+## DataShape — the named data contract
+
+<Citation path="src/components/mdx/DataShape.tsx" symbol="DataShape" /> frames a required `name` (rendered in **monospace** under a "Data shape" kicker), an optional `description` paragraph, and required `children` of type `ReactNode`. The body of a DataShape is normally a GFM field table written in Markdown.
+
+The children sit in a horizontally scrollable div (`overflow-x-auto`) with a table-targeted override: `[&_table]:min-w-[36rem]`. Any GFM table inside is forced to at least 36rem wide, so on narrow layouts the table scrolls sideways instead of crushing its cells into unreadable slivers. The frame's color family is cyan.
+
+## WorkedExample — input to output
+
+<Citation path="src/components/mdx/WorkedExample.tsx" symbol="WorkedExample" /> takes a required `title`, an optional `takeaway`, and Markdown `children`. It renders three bands in the emerald family: a header with a "Worked example" kicker and the title, the walkthrough body (with margin overrides for its paragraphs and lists), and — only when `takeaway` is set — a highlighted footer that prefixes the text with a bold **Takeaway:** label. The footer is the visual payoff line: the one sentence a scanning reader takes away without reading the walkthrough.
+
+## StepList and Step — the numbered sequence
+
+<Citation path="src/components/mdx/Step.tsx" symbol="StepList" /> is nothing but an `ol` laid out as a vertical flex column with an 8-unit gap. Each <Citation path="src/components/mdx/Step.tsx" symbol="Step" /> is an `li` taking `number`, `title`, and `children`: a left rail holds a circular badge (`size-8`, `rounded-full`) showing the number, with a 1px vertical connector line filling the remaining height beneath it — drawn unconditionally, including under the last step. The right side carries the title heading and body prose.
+
+Unlike the other three frames, Step owns no hue: its badge uses the app's `primary` theme token and its connector uses `border`. The sequence frame is identified by its shape — numbered circles down a rail — rather than by a color family.
+
+## Family invariants
+
+Every frame in this family is inert. **AtAGlance**, **DataShape**, and **WorkedExample** are the only files in `src/components/mdx/` with no `"use client"` directive at all — plain server-renderable functions. Every other vocabulary component carries client behavior: Citation and CrossLink subscribe to injected contexts (see <CrossLink id="01KXMX7E24D5ZV4NWAYBZPF12S" page="Citation and CrossLink chips" />), Tabs and Screenshot hold selection state, and Mermaid runs a full client-side render-and-zoom pipeline.
+
+<Note type="info" title="Step's vestigial directive">
+`Step.tsx` is marked `"use client"`, but nothing in it uses a client API — no hooks, no handlers, no context. Behaviorally it belongs squarely in the passive family; the directive is an inconsistency, not a signal.
+</Note>
+
+The color families exist for scanability: a reader who has seen a few pages identifies indigo as orientation, cyan as data contract, and emerald as example without reading a label. And the family is **locked** — these components are registered in <Citation path="src/components/mdx/index.ts" symbol="MDX_COMPONENTS" /> against the validation-side name list <Citation path="src/lib/wiki/component-vocabulary.ts" symbol="ALLOWED_COMPONENT_NAMES" />, and adding a member is an ADR-level decision (ADR-0004), because every already-generated page must keep rendering.
+
+## Where the generator learns to use them
+
+The mapping from reader question to frame lives in **src/lib/wiki/authoring-guide.ts**. <Citation path="src/lib/wiki/authoring-guide.ts" symbol="CONTENT_GUIDANCE" /> tells the generator when to reach for each: a central typed object → DataShape; ranking, scoring, or multi-stage transformation with concrete values → WorkedExample; a substantial Flow or Overview opening → AtAGlance; a step-by-step user-facing walkthrough → StepList + Step. <Citation path="src/lib/wiki/authoring-guide.ts" symbol="componentRulesSection" /> supplies the exact prop forms and the allowed-component list.
+
+Because that guide is one shared text, both write paths — the spawned generation agent and Direct authors over the live endpoint — receive identical instructions for these frames; <CrossLink id="01KX7PCYY8QTWB5N5RB4PSKZYM" page="The shared authoring contract" /> covers how that single text reaches both.

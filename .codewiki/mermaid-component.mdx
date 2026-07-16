@@ -1,0 +1,152 @@
+---
+title: Mermaid component
+type: module
+generated_at_sha: b217ab3
+generated_at: 2026-07-16T07:26:34.599Z
+generated_by:
+  agent_id: claude
+  version: 2.1.207 (Claude Code)
+references:
+  - kind: file
+    path: src/components/mdx/Mermaid.tsx
+  - kind: symbol
+    path: src/components/mdx/Mermaid.tsx
+    symbol: loadMermaid
+    body_hash: cae1dda5b6912072
+    signature_hash: 8e9d2497d2cfec48
+  - kind: lines
+    path: src/components/mdx/Mermaid.tsx
+    lines:
+      - 27
+      - 52
+    body_hash: c25e8e9d677cd5cc
+  - kind: symbol
+    path: src/components/mdx/Mermaid.tsx
+    symbol: prefersDark
+    body_hash: 6ebdfbbef71e2f15
+    signature_hash: 45da0031921b9293
+  - kind: symbol
+    path: src/components/mdx/Mermaid.tsx
+    symbol: clampScale
+    body_hash: 2c0743d7bb228206
+    signature_hash: b0bafea8a9c816cd
+  - kind: symbol
+    path: src/components/mdx/Mermaid.tsx
+    symbol: fitDiagramToViewport
+    body_hash: 0692556f787f8d95
+    signature_hash: b5abb32f8351447b
+  - kind: symbol
+    path: src/components/mdx/Mermaid.tsx
+    symbol: Mermaid
+    body_hash: c8654fc539638f85
+    signature_hash: 5ec593c607038db9
+  - kind: symbol
+    path: src/components/mdx/Mermaid.tsx
+    symbol: DiagramFigure
+    body_hash: 154d4f32540c813b
+    signature_hash: 1ef761062c12b17d
+  - kind: symbol
+    path: src/components/mdx/Mermaid.tsx
+    symbol: DiagramViewport
+    body_hash: 7857dd07c9d85094
+    signature_hash: 9564501cbf295059
+  - kind: file
+    path: src/components/mdx/Mermaid.test.ts
+capabilities:
+  - path: src/components/mdx/Mermaid.tsx
+    symbol: Mermaid
+    purpose: render mermaid diagram source text as a themed, interactive pan/zoom SVG diagram in a wiki page
+    status: exported
+    body_hash: c8654fc539638f85
+    signature_hash: 5ec593c607038db9
+  - path: src/components/mdx/Mermaid.tsx
+    symbol: fitDiagramToViewport
+    purpose: compute the scale, centering offsets, and container height to fit content of a known size into a viewport (fit to width, cap height, center, clamp zoom)
+    status: exported
+    body_hash: 0692556f787f8d95
+    signature_hash: b5abb32f8351447b
+  - path: src/components/mdx/Mermaid.tsx
+    symbol: loadMermaid
+    purpose: lazy-load the mermaid library once via a memoized dynamic import, keeping it out of the initial bundle
+    status: internal
+    body_hash: cae1dda5b6912072
+    signature_hash: 8e9d2497d2cfec48
+id: 01KXMX8ZQB3W2RFXW6YRR5Q1EF
+provenance: outline
+parent: 01KVVYB5YCRAYNZ3NWGD795F5R
+purpose: Mermaid.tsx is by far the largest component in the vocabulary (~470 lines) and the only one that lazy-loads a heavy third-party library. It renders agent-authored diagram text into an interactive pan/zoom viewport, and nearly every design decision defends against a hostile input…
+---
+
+**`src/components/mdx/Mermaid.tsx`** is the largest component in the MDX vocabulary (~470 lines) and the only one that lazy-loads a heavy third-party library. It takes diagram source written by AI agents into page bodies and renders it as a themed, interactive pan/zoom diagram — and because that source is effectively hostile input, nearly every design decision in the file is defensive. For where this component sits in the rendering vocabulary, see <CrossLink id="01KVVYB5YCRAYNZ3NWGD795F5R" page="MDX & UI Component Library" />.
+
+The module has two exports:
+
+- **`Mermaid`** — the MDX-facing component: prop coercion, lazy library load, theming, and the three render states. <Citation path="src/components/mdx/Mermaid.tsx" symbol="Mermaid" />
+- **`fitDiagramToViewport`** — the pure fitting math, exported so it is unit-testable without a DOM. <Citation path="src/components/mdx/Mermaid.tsx" symbol="fitDiagramToViewport" />
+
+Everything else — `loadMermaid`, the `PALETTES` constant, `DiagramFigure`, `DiagramViewport`, `ControlButton` — is internal.
+
+## Lazy loading mermaid
+
+**`loadMermaid`** memoizes a dynamic `import("mermaid")` in a module-level variable, so the library is fetched at most once per session and shared by every diagram on every page. <Citation path="src/components/mdx/Mermaid.tsx" symbol="loadMermaid" /> Because the import only happens inside the render effect, pages without a diagram never pay for mermaid in their JavaScript bundle at all — it stays out of the initial chunk and loads on first use.
+
+## Chart coercion and the three render states
+
+The `chart` prop is typed `unknown`, not `string`, on purpose. Agents sometimes emit `chart="..."` as a double-quoted JSX string attribute with literal newlines inside, which MDX hands over as a non-string or drops entirely. The component coerces with `typeof chart === "string"` plus a `trim()`; anything else produces a **`propError`** whose message tells the author the fix — pass the diagram as a JSX expression with a template literal — instead of crashing deep inside mermaid. <Citation path="src/components/mdx/Mermaid.tsx" symbol="Mermaid" />
+
+Rendering then resolves to one of three states, all wrapped in **`DiagramFigure`** (title above, caption below) so the frame stays consistent: <Citation path="src/components/mdx/Mermaid.tsx" symbol="DiagramFigure" />
+
+<Mermaid
+  title="Render states"
+  caption="Bad props and mermaid parse failures both land in the same in-page error panel — a broken diagram never crashes the page."
+  chart={`stateDiagram-v2
+  [*] --> Checking: mount
+  Checking --> ErrorPanel: chart missing or not a string
+  Checking --> Placeholder: valid chart string
+  Placeholder --> Viewport: mermaid.render returns SVG
+  Placeholder --> ErrorPanel: mermaid.render throws
+  Viewport --> Viewport: theme toggle re-renders SVG in place`}
+/>
+
+The error panel shows `propError` or the caught render error as an in-page diagnostic; the placeholder shows "Rendering diagram…" while the library loads and renders; the live state hands the SVG to `DiagramViewport`. The render effect tracks a `cancelled` flag so a stale async result can't overwrite a newer render.
+
+## Theming and dark-mode tracking
+
+Mermaid's built-in `neutral` theme is grayscale, which makes dense graphs hard to parse. Instead the component uses the **`base`** theme driven by curated **`PALETTES.light`** / **`PALETTES.dark`** `themeVariables` — indigo primaries, cyan secondaries, amber tertiaries — so node types read at a glance in both color modes.
+
+Dark mode is detected by **`prefersDark`**, which checks for the `dark` class on `document.documentElement` — the class owned by <CrossLink id="01KXKNZGSAZ43B4X2FCNKG170G" page="Theme toggle and no-flash boot" />. A `MutationObserver` watches that element's `class` attribute and flips the `isDark` state when the app theme toggles; since `isDark` is a dependency of the render effect, the diagram re-renders with the matching palette. <Citation path="src/components/mdx/Mermaid.tsx" symbol="prefersDark" />
+
+Every render calls `mermaid.initialize` fresh, so the theme always reflects the current mode. That call also pins **`securityLevel: "strict"`** — the chart text is agent-authored, and strict mode is what makes injecting the resulting SVG via `dangerouslySetInnerHTML` acceptable — and sets `fontFamily` to the app's Geist Sans variable so diagram text matches the page.
+
+## fitDiagramToViewport — the pure fitting math
+
+**`fitDiagramToViewport`** takes a `DiagramSize` and a `FitViewport` (`width`, `maxHeight`, optional `minHeight` defaulting to 160) and returns `{ scale, x, y, height }`. The scale is `min(1, fit-to-width, fit-to-height)` — it never upscales past 100% — clamped to **[0.05, 6]** by `clampScale`. The returned `height` hugs the fitted content between `minHeight` and `maxHeight`, and `x`/`y` center the fitted diagram inside that box. <Citation path="src/components/mdx/Mermaid.tsx" symbol="fitDiagramToViewport" />
+
+The caller measures the diagram from the SVG's **intrinsic `viewBox`**, not its CSS box: mermaid emits responsive SVGs whose CSS box may already be shrunken, while the viewBox gives true diagram units — so a scale of 1 means one SVG unit per CSS pixel, and the viewport's "100%" button genuinely means actual size.
+
+Because the function is exported and pure, the fitting math is unit-tested in isolation in **`src/components/mdx/Mermaid.test.ts`**, which pins the wide, small, and tall cases.
+
+<WorkedExample title="Fit a 2400×800 diagram into a 720px column" takeaway="Fit-to-width wins, and the viewport collapses to the fitted height instead of reserving a tall empty canvas.">
+Input: diagram viewBox 2400×800; viewport width 720, maxHeight 640.
+
+1. Scale candidates: 1 (never upscale), 720/2400 = 0.3 (fit width), 640/800 = 0.8 (fit height). The minimum, 0.3, is inside the [0.05, 6] clamp.
+2. Fitted size: 720 × 240.
+3. Height: min(640, max(160, 240)) = 240 — the viewport shrinks to the content.
+4. Centering: x = (720 − 720)/2 = 0; y = (240 − 240)/2 = 0.
+
+Output: `{ scale: 0.3, x: 0, y: 0, height: 240 }` — the first assertion in the test file. A small 400×100 diagram instead keeps scale 1 and floors the height at 160, centering with x = 160, y = 30.
+</WorkedExample>
+
+## The DiagramViewport interaction surface
+
+**`DiagramViewport`** renders the SVG inside an absolutely-positioned content layer moved by a single `translate(...) scale(...)` transform. <Citation path="src/components/mdx/Mermaid.tsx" symbol="DiagramViewport" /> Its interactions:
+
+- **Wheel zoom toward the cursor.** The wheel listener is attached manually with `{ passive: false }` so `preventDefault()` can stop the page from scrolling while zooming. Each notch multiplies the scale by 1.12 (or its inverse), and `zoomAround` adjusts `x`/`y` so the point under the cursor stays fixed.
+- **Drag panning with pointer capture.** Primary-button pointer-down captures the pointer and records the transform origin in a ref; moves offset from that origin, and up/cancel end the pan. Capture means the drag keeps working when the cursor leaves the viewport.
+- **Zoom controls.** ± buttons zoom by 1.25 around the viewport center; the percentage readout doubles as a button that resets to actual size (100%), zooming around the center rather than snapping the transform; ⤢ re-runs `fit`.
+- **Fullscreen.** The ⛶ button uses the Fullscreen API (`requestFullscreen` / `exitFullscreen`, failures swallowed), and a `fullscreenchange` listener syncs the `isFullscreen` state, which switches the fit budget from `min(70vh, 640px)` to the whole window.
+- **Width-only refit.** A `ResizeObserver` on the viewport re-runs `fit` when the reader column changes width across breakpoints or sidebar layouts — but only when `clientWidth` moves by ≥ 0.5px. Since `fit` itself sets the viewport's *height*, reacting to height changes would let the observer feed on its own output; filtering to width breaks that loop.
+
+<Note type="info" title="Why dangerouslySetInnerHTML is safe here">
+The SVG string injected into the content layer is always the output of `mermaid.render` running at `securityLevel: "strict"`, which sanitizes the agent-authored source. Raw chart text never reaches the DOM directly.
+</Note>

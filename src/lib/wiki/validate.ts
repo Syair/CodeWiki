@@ -25,10 +25,66 @@ function stripCodeFences(source: string): string {
 }
 
 /**
- * Strip inline code spans (\`...\`) for the same reason as fences.
+ * Strip backtick-delimited spans for the same reason as fences. This covers
+ * ordinary inline code as well as multiline template literals used for
+ * CodeEmbed source and Mermaid charts. Backtick runs must close with a run of
+ * the same width, matching Markdown code-span behavior; escaped single
+ * backticks remain part of a JavaScript template literal.
  */
-function stripInlineCode(source: string): string {
-  return source.replace(/`[^`\n]*`/g, "");
+function stripBacktickSpans(source: string): string {
+  let result = "";
+  let cursor = 0;
+
+  while (cursor < source.length) {
+    const opening = source.indexOf("`", cursor);
+    if (opening === -1) {
+      result += source.slice(cursor);
+      break;
+    }
+
+    result += source.slice(cursor, opening);
+
+    let openingEnd = opening + 1;
+    while (source[openingEnd] === "`") openingEnd += 1;
+    const width = openingEnd - opening;
+
+    let searchFrom = openingEnd;
+    let closing = -1;
+    let closingEnd = -1;
+    while (searchFrom < source.length) {
+      const candidate = source.indexOf("`", searchFrom);
+      if (candidate === -1) break;
+
+      let candidateEnd = candidate + 1;
+      while (source[candidateEnd] === "`") candidateEnd += 1;
+
+      let precedingBackslashes = 0;
+      for (let i = candidate - 1; i >= 0 && source[i] === "\\"; i -= 1) {
+        precedingBackslashes += 1;
+      }
+      const escapedSingleBacktick =
+        width === 1 && precedingBackslashes % 2 === 1;
+
+      if (candidateEnd - candidate === width && !escapedSingleBacktick) {
+        closing = candidate;
+        closingEnd = candidateEnd;
+        break;
+      }
+      searchFrom = candidateEnd;
+    }
+
+    if (closing === -1) {
+      result += source.slice(opening, openingEnd);
+      cursor = openingEnd;
+      continue;
+    }
+
+    // Preserve line boundaries so removing code cannot join surrounding tags.
+    result += source.slice(opening, closingEnd).replace(/[^\n]/g, "");
+    cursor = closingEnd;
+  }
+
+  return result;
 }
 
 /**
@@ -38,7 +94,7 @@ function stripInlineCode(source: string): string {
  * inside example code is an illustration, not a Reference.
  */
 export function scannableBody(source: string): string {
-  return stripInlineCode(stripCodeFences(stripFrontmatter(source)));
+  return stripBacktickSpans(stripCodeFences(stripFrontmatter(source)));
 }
 
 /**

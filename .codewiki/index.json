@@ -319,6 +319,90 @@
       "capabilities": []
     },
     {
+      "id": "01KXMYMSMH55YZQBJDS1FN5CNV",
+      "slug": "button-and-badge-primitives",
+      "path": "button-and-badge-primitives.mdx",
+      "url": "/wiki/button-and-badge-primitives--01KXMYMSMH55YZQBJDS1FN5CNV",
+      "title": "Button and Badge primitives",
+      "type": "module",
+      "purpose": "Button and Badge are the only two shadcn-style primitives under src/components/ui/, and every piece of wiki chrome (reader shell, plan shell, modals, header actions) plus the design-sync bundle builds on them. The page explains the class-variance-authority variant system (varian…",
+      "role": "content",
+      "parent": "01KVVYB5YCRAYNZ3NWGD795F5R",
+      "provenance": "outline",
+      "references": [
+        "src/components/ui/button.tsx",
+        "src/components/ui/badge.tsx",
+        "src/lib/utils.ts",
+        ".design-sync/entry.tsx",
+        "src/components/wiki/reader-shell.tsx",
+        "src/components/wiki/header-actions.tsx",
+        "src/components/wiki/drift-banner.tsx",
+        "src/components/wiki/organize-modal.tsx",
+        "src/components/wiki/plan/PlanShell.tsx",
+        "src/components/wiki/citation-modal.tsx"
+      ],
+      "symbols": [
+        "src/components/ui/badge.tsx#Badge",
+        "src/components/ui/badge.tsx#badgeVariants",
+        "src/components/ui/button.tsx#Button",
+        "src/components/ui/button.tsx#buttonVariants",
+        "src/lib/utils.ts#cn"
+      ],
+      "files": [
+        ".design-sync/entry.tsx",
+        "src/components/wiki/drift-banner.tsx",
+        "src/components/wiki/header-actions.tsx",
+        "src/components/wiki/organize-modal.tsx",
+        "src/components/wiki/plan/PlanShell.tsx",
+        "src/components/wiki/reader-shell.tsx"
+      ],
+      "lines": [
+        "src/components/wiki/citation-modal.tsx#L122-130"
+      ],
+      "capabilities": [
+        {
+          "path": "src/components/ui/button.tsx",
+          "symbol": "Button",
+          "purpose": "styled button component with variants (default, outline, secondary, ghost, destructive, link) and icon sizes",
+          "status": "exported",
+          "body_hash": "9b0c42bc69b7fe92",
+          "signature_hash": "5794e7e0bcedd3cb"
+        },
+        {
+          "path": "src/components/ui/button.tsx",
+          "symbol": "buttonVariants",
+          "purpose": "get the button CSS class string for a variant and size, to make a link or other element look like a button",
+          "status": "exported",
+          "body_hash": "efec80304b1d07db",
+          "signature_hash": "17a30fdee0f3ad68"
+        },
+        {
+          "path": "src/components/ui/badge.tsx",
+          "symbol": "Badge",
+          "purpose": "styled badge / pill / chip / label component with variants, renderable as any element via the render prop",
+          "status": "exported",
+          "body_hash": "66618a3758f9e05d",
+          "signature_hash": "9e617123acf3c07e"
+        },
+        {
+          "path": "src/components/ui/badge.tsx",
+          "symbol": "badgeVariants",
+          "purpose": "get the badge CSS class string for a variant, to style a custom element as a pill or tag",
+          "status": "exported",
+          "body_hash": "7e40524d1b143318",
+          "signature_hash": "8911724c2773b2df"
+        },
+        {
+          "path": "src/lib/utils.ts",
+          "symbol": "cn",
+          "purpose": "merge and dedupe Tailwind class names with conditionals — combine clsx and tailwind-merge so conflicting classes resolve to the last one",
+          "status": "exported",
+          "body_hash": "d35d6a7cba9ab2b6",
+          "signature_hash": "82a1529b0e9c34bb"
+        }
+      ]
+    },
+    {
       "id": "01KVVYDD0YWJA7JY7GRH11WMQJ",
       "slug": "catch-up-project-registry",
       "path": "catch-up-project-registry.mdx",
@@ -509,6 +593,74 @@
       ]
     },
     {
+      "id": "01KXMX7E24D5ZV4NWAYBZPF12S",
+      "slug": "citation-and-crosslink-chips",
+      "path": "citation-and-crosslink-chips.mdx",
+      "url": "/wiki/citation-and-crosslink-chips--01KXMX7E24D5ZV4NWAYBZPF12S",
+      "title": "Citation and CrossLink chips",
+      "type": "module",
+      "purpose": "Citation and CrossLink are the two inline chips that make generated MDX pages navigable: a Citation points at code ({path, symbol?, lines?}) and a CrossLink points at another wiki page (id-first per ADR-0013, so links survive retitling). Both use the same inversion-of-control de…",
+      "role": "content",
+      "parent": "01KVVYB5YCRAYNZ3NWGD795F5R",
+      "provenance": "outline",
+      "references": [
+        "src/components/mdx/Citation.tsx",
+        "src/components/mdx/CrossLink.tsx",
+        "src/components/wiki/reader-shell.tsx",
+        "src/components/mdx/index.ts"
+      ],
+      "symbols": [
+        "src/components/mdx/Citation.tsx#Citation",
+        "src/components/mdx/Citation.tsx#CitationProvider",
+        "src/components/mdx/Citation.tsx#CitationRef",
+        "src/components/mdx/CrossLink.tsx#CrossLink",
+        "src/components/mdx/CrossLink.tsx#CrossLinkProvider",
+        "src/components/mdx/CrossLink.tsx#CrossLinkTarget",
+        "src/components/mdx/index.ts#MDX_COMPONENTS",
+        "src/components/wiki/reader-shell.tsx#ReaderShell"
+      ],
+      "files": [
+        "src/components/mdx/index.ts"
+      ],
+      "lines": [
+        "src/components/wiki/reader-shell.tsx#L77-82"
+      ],
+      "capabilities": [
+        {
+          "path": "src/components/mdx/Citation.tsx",
+          "symbol": "Citation",
+          "purpose": "link prose to a code location — file path, symbol, or line range — as a clickable inline chip",
+          "status": "exported",
+          "body_hash": "3a1c5933174f46db",
+          "signature_hash": "31eb89ae8672a32d"
+        },
+        {
+          "path": "src/components/mdx/Citation.tsx",
+          "symbol": "CitationProvider",
+          "purpose": "make citation chips clickable by supplying an onOpen handler from a host shell",
+          "status": "exported",
+          "body_hash": "2db87b2cb18c29ee",
+          "signature_hash": "b9032869e1c99fa2"
+        },
+        {
+          "path": "src/components/mdx/CrossLink.tsx",
+          "symbol": "CrossLink",
+          "purpose": "link to another wiki page from MDX prose as a clickable inline chip",
+          "status": "exported",
+          "body_hash": "17b3719a032d5e38",
+          "signature_hash": "fb276ff0d5f3f5cb"
+        },
+        {
+          "path": "src/components/mdx/CrossLink.tsx",
+          "symbol": "CrossLinkProvider",
+          "purpose": "make cross-link chips navigate by supplying an onNavigate handler from a host shell",
+          "status": "exported",
+          "body_hash": "36418daf0cec30e9",
+          "signature_hash": "42763af7d329ec09"
+        }
+      ]
+    },
+    {
       "id": "01KXHNWGXCXBJDT259K532VYE6",
       "slug": "code-graph-analysis",
       "path": "code-graph-analysis.mdx",
@@ -655,6 +807,39 @@
           "status": "exported",
           "body_hash": "03072782c8bba41a",
           "signature_hash": "660a61ed033b6f8b"
+        }
+      ]
+    },
+    {
+      "id": "01KXMXK6T7W690WHG0PCECYSZN",
+      "slug": "codeembed-component",
+      "path": "codeembed-component.mdx",
+      "url": "/wiki/codeembed-component--01KXMXK6T7W690WHG0PCECYSZN",
+      "title": "CodeEmbed component",
+      "type": "module",
+      "purpose": "CodeEmbed is the vocabulary's block-level source display: a framed code panel with a path/symbol header bar, language badge, line numbers, and per-line highlighting. Its most important property is an explicitly documented interim design — source is passed inline (as JSX children…",
+      "role": "content",
+      "parent": "01KVVYB5YCRAYNZ3NWGD795F5R",
+      "provenance": "outline",
+      "references": [
+        "src/components/mdx/CodeEmbed.tsx"
+      ],
+      "symbols": [
+        "src/components/mdx/CodeEmbed.tsx#CodeEmbed",
+        "src/components/mdx/CodeEmbed.tsx#childrenToString"
+      ],
+      "files": [
+        "src/components/mdx/CodeEmbed.tsx"
+      ],
+      "lines": [],
+      "capabilities": [
+        {
+          "path": "src/components/mdx/CodeEmbed.tsx",
+          "symbol": "CodeEmbed",
+          "purpose": "embed a code snippet in a wiki page as a framed block with a file path and symbol header, language badge, line numbers, and highlighted lines",
+          "status": "exported",
+          "body_hash": "17ce7bb81ba5f075",
+          "signature_hash": "1b6d18e4ab1c6cdc"
         }
       ]
     },
@@ -1723,6 +1908,37 @@
       ]
     },
     {
+      "id": "01KXMYB7MPK12R0TYBD2B97TRD",
+      "slug": "marker-component",
+      "path": "marker-component.mdx",
+      "url": "/wiki/marker-component--01KXMYB7MPK12R0TYBD2B97TRD",
+      "title": "Marker component",
+      "type": "glossary",
+      "purpose": "A marker component is a child component that renders null and exists only to carry props for its parent to read — Tab for Tabs, ScreenshotAnnotation for Screenshot. It is the vocabulary's answer to a real MDX constraint: page-generating agents can easily write nested tags, but m…",
+      "role": "content",
+      "parent": "01KVVYB5YCRAYNZ3NWGD795F5R",
+      "provenance": "outline",
+      "references": [
+        "src/components/mdx/Tabs.tsx",
+        "src/components/mdx/Screenshot.tsx",
+        "src/components/mdx/Step.tsx",
+        "src/components/mdx/index.ts",
+        "src/lib/wiki/component-vocabulary.ts"
+      ],
+      "symbols": [
+        "src/components/mdx/Screenshot.tsx#Screenshot",
+        "src/components/mdx/Screenshot.tsx#ScreenshotAnnotation",
+        "src/components/mdx/Step.tsx#Step",
+        "src/components/mdx/Tabs.tsx#Tab",
+        "src/components/mdx/Tabs.tsx#Tabs",
+        "src/components/mdx/index.ts#MDX_COMPONENTS",
+        "src/lib/wiki/component-vocabulary.ts#ALLOWED_COMPONENT_NAMES"
+      ],
+      "files": [],
+      "lines": [],
+      "capabilities": []
+    },
+    {
       "id": "01KWBCYTBC6TSZMDKT09NVWG6F",
       "slug": "mcp-live-endpoint-src-lib-mcp",
       "path": "mcp-live-endpoint-src-lib-mcp.mdx",
@@ -2031,6 +2247,64 @@
           "status": "exported",
           "body_hash": "25f5cd4311cd19b6",
           "signature_hash": "5c71b318a2e953b1"
+        }
+      ]
+    },
+    {
+      "id": "01KXMX8ZQB3W2RFXW6YRR5Q1EF",
+      "slug": "mermaid-component",
+      "path": "mermaid-component.mdx",
+      "url": "/wiki/mermaid-component--01KXMX8ZQB3W2RFXW6YRR5Q1EF",
+      "title": "Mermaid component",
+      "type": "module",
+      "purpose": "Mermaid.tsx is by far the largest component in the vocabulary (~470 lines) and the only one that lazy-loads a heavy third-party library. It renders agent-authored diagram text into an interactive pan/zoom viewport, and nearly every design decision defends against a hostile input…",
+      "role": "content",
+      "parent": "01KVVYB5YCRAYNZ3NWGD795F5R",
+      "provenance": "outline",
+      "references": [
+        "src/components/mdx/Mermaid.tsx",
+        "src/components/mdx/Mermaid.test.ts"
+      ],
+      "symbols": [
+        "src/components/mdx/Mermaid.tsx#DiagramFigure",
+        "src/components/mdx/Mermaid.tsx#DiagramViewport",
+        "src/components/mdx/Mermaid.tsx#Mermaid",
+        "src/components/mdx/Mermaid.tsx#clampScale",
+        "src/components/mdx/Mermaid.tsx#fitDiagramToViewport",
+        "src/components/mdx/Mermaid.tsx#loadMermaid",
+        "src/components/mdx/Mermaid.tsx#prefersDark"
+      ],
+      "files": [
+        "src/components/mdx/Mermaid.test.ts",
+        "src/components/mdx/Mermaid.tsx"
+      ],
+      "lines": [
+        "src/components/mdx/Mermaid.tsx#L27-52"
+      ],
+      "capabilities": [
+        {
+          "path": "src/components/mdx/Mermaid.tsx",
+          "symbol": "Mermaid",
+          "purpose": "render mermaid diagram source text as a themed, interactive pan/zoom SVG diagram in a wiki page",
+          "status": "exported",
+          "body_hash": "c8654fc539638f85",
+          "signature_hash": "5ec593c607038db9"
+        },
+        {
+          "path": "src/components/mdx/Mermaid.tsx",
+          "symbol": "fitDiagramToViewport",
+          "purpose": "compute the scale, centering offsets, and container height to fit content of a known size into a viewport (fit to width, cap height, center, clamp zoom)",
+          "status": "exported",
+          "body_hash": "0692556f787f8d95",
+          "signature_hash": "b5abb32f8351447b"
+        },
+        {
+          "path": "src/components/mdx/Mermaid.tsx",
+          "symbol": "loadMermaid",
+          "purpose": "lazy-load the mermaid library once via a memoized dynamic import, keeping it out of the initial bundle",
+          "status": "internal",
+          "body_hash": "cae1dda5b6912072",
+          "signature_hash": "8e9d2497d2cfec48"
         }
       ]
     },
@@ -2361,6 +2635,95 @@
       ],
       "lines": [],
       "capabilities": []
+    },
+    {
+      "id": "01KXMXEGW015EXKB0GRVB9WE31",
+      "slug": "passive-semantic-frames",
+      "path": "passive-semantic-frames.mdx",
+      "url": "/wiki/passive-semantic-frames--01KXMXEGW015EXKB0GRVB9WE31",
+      "title": "Passive semantic frames",
+      "type": "module",
+      "purpose": "AtAGlance, DataShape, WorkedExample, and StepList/Step are the vocabulary's passive presentational frames — no state, no context, no interactivity — that give generated prose a fixed set of visually distinct, semantically named containers: an orientation block for substantial pa…",
+      "role": "content",
+      "parent": "01KVVYB5YCRAYNZ3NWGD795F5R",
+      "provenance": "outline",
+      "references": [
+        "src/components/mdx/AtAGlance.tsx",
+        "src/components/mdx/DataShape.tsx",
+        "src/components/mdx/WorkedExample.tsx",
+        "src/components/mdx/Step.tsx",
+        "src/components/mdx/index.ts",
+        "src/lib/wiki/component-vocabulary.ts",
+        "src/lib/wiki/authoring-guide.ts"
+      ],
+      "symbols": [
+        "src/components/mdx/AtAGlance.tsx#AtAGlance",
+        "src/components/mdx/DataShape.tsx#DataShape",
+        "src/components/mdx/Step.tsx#Step",
+        "src/components/mdx/Step.tsx#StepList",
+        "src/components/mdx/WorkedExample.tsx#WorkedExample",
+        "src/components/mdx/index.ts#MDX_COMPONENTS",
+        "src/lib/wiki/authoring-guide.ts#CONTENT_GUIDANCE",
+        "src/lib/wiki/authoring-guide.ts#componentRulesSection",
+        "src/lib/wiki/component-vocabulary.ts#ALLOWED_COMPONENT_NAMES"
+      ],
+      "files": [
+        "src/components/mdx/AtAGlance.tsx",
+        "src/components/mdx/DataShape.tsx",
+        "src/components/mdx/Step.tsx",
+        "src/components/mdx/WorkedExample.tsx"
+      ],
+      "lines": [],
+      "capabilities": [
+        {
+          "path": "src/components/mdx/AtAGlance.tsx",
+          "symbol": "AtAGlance",
+          "purpose": "show an at-a-glance orientation summary (purpose, inputs, outputs, guarantees, boundary) at the top of a documentation page",
+          "status": "exported",
+          "body_hash": "8a0d997ab4bb09f2",
+          "signature_hash": "ebd5dcd21fb225a3"
+        },
+        {
+          "path": "src/components/mdx/DataShape.tsx",
+          "symbol": "DataShape",
+          "purpose": "display a named data contract, typed object, or response shape as a framed markdown field table",
+          "status": "exported",
+          "body_hash": "c0e928b119729bc5",
+          "signature_hash": "0f10d0cb8e90ea3d"
+        },
+        {
+          "path": "src/components/mdx/WorkedExample.tsx",
+          "symbol": "WorkedExample",
+          "purpose": "present a concrete worked example walking from input to output with a highlighted takeaway line",
+          "status": "exported",
+          "body_hash": "fad753419e87a2aa",
+          "signature_hash": "33e2a0b1931f1ef6"
+        },
+        {
+          "path": "src/components/mdx/Step.tsx",
+          "symbol": "StepList",
+          "purpose": "lay out a numbered step-by-step walkthrough as an ordered list with connector lines",
+          "status": "exported",
+          "body_hash": "a342c63fb4c3ae68",
+          "signature_hash": "55d48b5d2f70e3b1"
+        },
+        {
+          "path": "src/components/mdx/Step.tsx",
+          "symbol": "Step",
+          "purpose": "render one numbered walkthrough step with a circle badge, title, and body prose",
+          "status": "exported",
+          "body_hash": "d589bfc4aa299f98",
+          "signature_hash": "f27661da137ca545"
+        },
+        {
+          "path": "src/lib/wiki/authoring-guide.ts",
+          "symbol": "componentRulesSection",
+          "purpose": "build the allowed MDX component list and usage rules section for an agent authoring prompt",
+          "status": "exported",
+          "body_hash": "cb1249cbdd1797ec",
+          "signature_hash": "6f501446f2cfed53"
+        }
+      ]
     },
     {
       "id": "01KWBCFNGSTZC2VHQZ77Z1T5WE",
@@ -3051,6 +3414,65 @@
         "package.json#L41-53"
       ],
       "capabilities": []
+    },
+    {
+      "id": "01KXMYE9KZXAC37JPWD183XYX4",
+      "slug": "tabs-and-screenshot-components",
+      "path": "tabs-and-screenshot-components.mdx",
+      "url": "/wiki/tabs-and-screenshot-components--01KXMYE9KZXAC37JPWD183XYX4",
+      "title": "Tabs and Screenshot components",
+      "type": "module",
+      "purpose": "Tabs and Screenshot are the vocabulary's two stateful interactive embeds, and both are composed the same way: authors write declarative marker children (<Tab id label> / <ScreenshotAnnotation x y marker label>) and the parent component reads those children's props directly inste…",
+      "role": "content",
+      "parent": "01KVVYB5YCRAYNZ3NWGD795F5R",
+      "provenance": "outline",
+      "references": [
+        "src/components/mdx/Tabs.tsx",
+        "src/components/mdx/Screenshot.tsx"
+      ],
+      "symbols": [
+        "src/components/mdx/Screenshot.tsx#Annotation",
+        "src/components/mdx/Screenshot.tsx#Screenshot",
+        "src/components/mdx/Screenshot.tsx#ScreenshotAnnotation",
+        "src/components/mdx/Tabs.tsx#Tab",
+        "src/components/mdx/Tabs.tsx#Tabs"
+      ],
+      "files": [],
+      "lines": [],
+      "capabilities": [
+        {
+          "path": "src/components/mdx/Tabs.tsx",
+          "symbol": "Tabs",
+          "purpose": "show tabbed content panels in a page — switch between alternative views or parallel representations",
+          "status": "exported",
+          "body_hash": "a07f7b1bb8f36c31",
+          "signature_hash": "4fed2cdb78df6af7"
+        },
+        {
+          "path": "src/components/mdx/Tabs.tsx",
+          "symbol": "Tab",
+          "purpose": "declare one tab panel (id, label, body) as a child of a Tabs block",
+          "status": "exported",
+          "body_hash": "6f58be7badba753f",
+          "signature_hash": "12708308f6035e94"
+        },
+        {
+          "path": "src/components/mdx/Screenshot.tsx",
+          "symbol": "Screenshot",
+          "purpose": "display an image or UI screenshot with numbered annotation markers, hover popovers, highlight boxes, and a caption",
+          "status": "exported",
+          "body_hash": "72ae09970e48bf1c",
+          "signature_hash": "d8786f1295a3e24d"
+        },
+        {
+          "path": "src/components/mdx/Screenshot.tsx",
+          "symbol": "ScreenshotAnnotation",
+          "purpose": "place one numbered callout marker on a screenshot at percentage coordinates with hover text",
+          "status": "exported",
+          "body_hash": "4de9376a24f6faa3",
+          "signature_hash": "97eb5214247a0bf9"
+        }
+      ]
     },
     {
       "id": "01KVVYYSC41TEX86QZZ2GVZ17Z",
@@ -4105,6 +4527,7 @@
     ],
     "src/components/wiki/header-actions.tsx": [
       "01KVX7VWB4F86C0BWZD2EKVRKK",
+      "01KXMYMSMH55YZQBJDS1FN5CNV",
       "01KXKNZBMNNMFZ63STM3RQ189V"
     ],
     "src/components/theme-toggle.tsx": [
@@ -4236,6 +4659,7 @@
     ],
     ".design-sync/entry.tsx": [
       "01KVVYC37EPN5BNVWPRMW20VNX",
+      "01KXMYMSMH55YZQBJDS1FN5CNV",
       "01KVVYTQ82PZFRPRW6QNXAGPVP"
     ],
     "docs/adr/0008-distribution-as-npm-package.md": [
@@ -4259,6 +4683,42 @@
       "01KVX7S6KA3MNBGNRK2X2CTZJ1",
       "01KXKNXBJ6VT1H3TEFB8QDYNHS",
       "01KWBD2EFZC94VR7PJ69E4ESYG"
+    ],
+    "src/components/ui/button.tsx": [
+      "01KXMYMSMH55YZQBJDS1FN5CNV",
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/ui/badge.tsx": [
+      "01KXMYMSMH55YZQBJDS1FN5CNV",
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/lib/utils.ts": [
+      "01KXMYMSMH55YZQBJDS1FN5CNV",
+      "01KVVYYSC41TEX86QZZ2GVZ17Z"
+    ],
+    "src/components/wiki/reader-shell.tsx": [
+      "01KXMYMSMH55YZQBJDS1FN5CNV",
+      "01KXKQMSZP15KF404PXCB02YEE",
+      "01KXMX7E24D5ZV4NWAYBZPF12S",
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4",
+      "01KXKQRWCCG01NG5XNR3R7Z0QQ",
+      "01KXKQA7NBYE51F3R847PF27KR",
+      "01KVVYYSC41TEX86QZZ2GVZ17Z"
+    ],
+    "src/components/wiki/drift-banner.tsx": [
+      "01KXMYMSMH55YZQBJDS1FN5CNV"
+    ],
+    "src/components/wiki/organize-modal.tsx": [
+      "01KXMYMSMH55YZQBJDS1FN5CNV"
+    ],
+    "src/components/wiki/plan/PlanShell.tsx": [
+      "01KXMYMSMH55YZQBJDS1FN5CNV",
+      "01KXG6CNV8A4C5QAS6A7W25KF9",
+      "01KWBCK9ZFHGV2359MFCC73SAS",
+      "01KVVYE87WH82JZ5H6F9FZ3025"
+    ],
+    "src/components/wiki/citation-modal.tsx": [
+      "01KXMYMSMH55YZQBJDS1FN5CNV"
     ],
     "src/lib/catchup/compute.ts": [
       "01KVVYDD0YWJA7JY7GRH11WMQJ"
@@ -4327,13 +4787,6 @@
       "01KXKQMSZP15KF404PXCB02YEE",
       "01KXKQG9NYZMYFR8BXY97PVZBV"
     ],
-    "src/components/wiki/reader-shell.tsx": [
-      "01KXKQMSZP15KF404PXCB02YEE",
-      "01KVVYD46Z0A7WJ5WEDWNKY9S4",
-      "01KXKQRWCCG01NG5XNR3R7Z0QQ",
-      "01KXKQA7NBYE51F3R847PF27KR",
-      "01KVVYYSC41TEX86QZZ2GVZ17Z"
-    ],
     "src/lib/wiki/schema.ts": [
       "01KXKQMSZP15KF404PXCB02YEE",
       "01KVX5X2Z2TT17DFQ05YT5M5Z7",
@@ -4355,6 +4808,21 @@
       "01KXKQMSZP15KF404PXCB02YEE",
       "01KVVYDKKCYH7BVQH2V7XA6S04",
       "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/components/mdx/Citation.tsx": [
+      "01KXMX7E24D5ZV4NWAYBZPF12S",
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/mdx/CrossLink.tsx": [
+      "01KXMX7E24D5ZV4NWAYBZPF12S",
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/mdx/index.ts": [
+      "01KXMX7E24D5ZV4NWAYBZPF12S",
+      "01KXMYB7MPK12R0TYBD2B97TRD",
+      "01KVVYB5YCRAYNZ3NWGD795F5R",
+      "01KXKQG9NYZMYFR8BXY97PVZBV",
+      "01KXMXEGW015EXKB0GRVB9WE31"
     ],
     "src/lib/wiki/code-graph/area-naming.ts": [
       "01KVVYDKKCYH7BVQH2V7XA6S04"
@@ -4380,6 +4848,10 @@
     ],
     "scripts/validate-area-bootstrap.ts": [
       "01KVVYDKKCYH7BVQH2V7XA6S04"
+    ],
+    "src/components/mdx/CodeEmbed.tsx": [
+      "01KXMXK6T7W690WHG0PCECYSZN",
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
     ],
     "src/lib/wiki/consolidate.ts": [
       "01KWBCRCMDE2QMZME7FGCYFB0D",
@@ -4431,11 +4903,6 @@
     "src/components/wiki/drift-dashboard.tsx": [
       "01KXG6CNV8A4C5QAS6A7W25KF9",
       "01KVVYD46Z0A7WJ5WEDWNKY9S4"
-    ],
-    "src/components/wiki/plan/PlanShell.tsx": [
-      "01KXG6CNV8A4C5QAS6A7W25KF9",
-      "01KWBCK9ZFHGV2359MFCC73SAS",
-      "01KVVYE87WH82JZ5H6F9FZ3025"
     ],
     "src/lib/wiki/outline-state.ts": [
       "01KXG6CNV8A4C5QAS6A7W25KF9",
@@ -4600,52 +5067,48 @@
       "01KVVYBRAN5G7VRZAWZ8GA52H4",
       "01KX7PFTF5QT3WD73FKF16206N"
     ],
-    "src/components/mdx/index.ts": [
+    "src/components/mdx/Tabs.tsx": [
+      "01KXMYB7MPK12R0TYBD2B97TRD",
       "01KVVYB5YCRAYNZ3NWGD795F5R",
-      "01KXKQG9NYZMYFR8BXY97PVZBV"
-    ],
-    "src/lib/wiki/component-vocabulary.ts": [
-      "01KVVYB5YCRAYNZ3NWGD795F5R",
-      "01KXKQG9NYZMYFR8BXY97PVZBV"
-    ],
-    "src/components/mdx/Citation.tsx": [
-      "01KVVYB5YCRAYNZ3NWGD795F5R"
-    ],
-    "src/components/mdx/CrossLink.tsx": [
-      "01KVVYB5YCRAYNZ3NWGD795F5R"
+      "01KXMYE9KZXAC37JPWD183XYX4"
     ],
     "src/components/mdx/Screenshot.tsx": [
-      "01KVVYB5YCRAYNZ3NWGD795F5R"
+      "01KXMYB7MPK12R0TYBD2B97TRD",
+      "01KVVYB5YCRAYNZ3NWGD795F5R",
+      "01KXMYE9KZXAC37JPWD183XYX4"
     ],
     "src/components/mdx/Step.tsx": [
-      "01KVVYB5YCRAYNZ3NWGD795F5R"
+      "01KXMYB7MPK12R0TYBD2B97TRD",
+      "01KVVYB5YCRAYNZ3NWGD795F5R",
+      "01KXMXEGW015EXKB0GRVB9WE31"
     ],
-    "src/components/mdx/Tabs.tsx": [
-      "01KVVYB5YCRAYNZ3NWGD795F5R"
-    ],
-    "src/components/mdx/CodeEmbed.tsx": [
-      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    "src/lib/wiki/component-vocabulary.ts": [
+      "01KXMYB7MPK12R0TYBD2B97TRD",
+      "01KVVYB5YCRAYNZ3NWGD795F5R",
+      "01KXKQG9NYZMYFR8BXY97PVZBV",
+      "01KXMXEGW015EXKB0GRVB9WE31"
     ],
     "src/components/mdx/Mermaid.tsx": [
-      "01KVVYB5YCRAYNZ3NWGD795F5R"
+      "01KVVYB5YCRAYNZ3NWGD795F5R",
+      "01KXMX8ZQB3W2RFXW6YRR5Q1EF"
     ],
     "src/components/mdx/AtAGlance.tsx": [
-      "01KVVYB5YCRAYNZ3NWGD795F5R"
+      "01KVVYB5YCRAYNZ3NWGD795F5R",
+      "01KXMXEGW015EXKB0GRVB9WE31"
     ],
     "src/components/mdx/WorkedExample.tsx": [
-      "01KVVYB5YCRAYNZ3NWGD795F5R"
+      "01KVVYB5YCRAYNZ3NWGD795F5R",
+      "01KXMXEGW015EXKB0GRVB9WE31"
     ],
     "src/components/mdx/DataShape.tsx": [
-      "01KVVYB5YCRAYNZ3NWGD795F5R"
-    ],
-    "src/components/ui/button.tsx": [
-      "01KVVYB5YCRAYNZ3NWGD795F5R"
-    ],
-    "src/components/ui/badge.tsx": [
-      "01KVVYB5YCRAYNZ3NWGD795F5R"
+      "01KVVYB5YCRAYNZ3NWGD795F5R",
+      "01KXMXEGW015EXKB0GRVB9WE31"
     ],
     "src/lib/wiki/merge-run.ts": [
       "01KXG5R54GK7BJ4Y9A0HR9BBQ4"
+    ],
+    "src/components/mdx/Mermaid.test.ts": [
+      "01KXMX8ZQB3W2RFXW6YRR5Q1EF"
     ],
     "src/app/api/outline/respond.ts": [
       "01KWBCK9ZFHGV2359MFCC73SAS"
@@ -4712,6 +5175,10 @@
     ],
     "docs/adr/0019-symbol-level-source-overlap.md": [
       "01KWBCZBANEXPN4CHEKSN0NXC0"
+    ],
+    "src/lib/wiki/authoring-guide.ts": [
+      "01KXMXEGW015EXKB0GRVB9WE31",
+      "01KX7PCYY8QTWB5N5RB4PSKZYM"
     ],
     "src/app/api/generate/page/route.ts": [
       "01KWBCFNGSTZC2VHQZ77Z1T5WE",
@@ -4783,9 +5250,6 @@
     "postcss.config.mjs": [
       "01KVVYYSC41TEX86QZZ2GVZ17Z"
     ],
-    "src/lib/utils.ts": [
-      "01KVVYYSC41TEX86QZZ2GVZ17Z"
-    ],
     "src/lib/wiki/capability-search.ts": [
       "01KX7P5V6ZNAXH4YGWJHY0R1HE"
     ],
@@ -4806,9 +5270,6 @@
     ],
     "src/lib/wiki/agent-json.ts": [
       "01KX7PBETBKQ0ZNWTTBDRGR2XP"
-    ],
-    "src/lib/wiki/authoring-guide.ts": [
-      "01KX7PCYY8QTWB5N5RB4PSKZYM"
     ],
     "src/lib/wiki/token-usage.ts": [
       "01KXG5Z8MXKP5C73ZDP4061BE7"
@@ -5046,6 +5507,24 @@
       "01KVX7S6KA3MNBGNRK2X2CTZJ1",
       "01KXKNXBJ6VT1H3TEFB8QDYNHS"
     ],
+    "src/components/ui/badge.tsx#Badge": [
+      "01KXMYMSMH55YZQBJDS1FN5CNV",
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/ui/badge.tsx#badgeVariants": [
+      "01KXMYMSMH55YZQBJDS1FN5CNV"
+    ],
+    "src/components/ui/button.tsx#Button": [
+      "01KXMYMSMH55YZQBJDS1FN5CNV",
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/ui/button.tsx#buttonVariants": [
+      "01KXMYMSMH55YZQBJDS1FN5CNV"
+    ],
+    "src/lib/utils.ts#cn": [
+      "01KXMYMSMH55YZQBJDS1FN5CNV",
+      "01KVVYYSC41TEX86QZZ2GVZ17Z"
+    ],
     "src/app/(app)/wiki/catchup/page.tsx#CatchupPage": [
       "01KVVYDD0YWJA7JY7GRH11WMQJ"
     ],
@@ -5189,6 +5668,39 @@
       "01KXKQMSZP15KF404PXCB02YEE",
       "01KXKQA7NBYE51F3R847PF27KR"
     ],
+    "src/components/mdx/Citation.tsx#Citation": [
+      "01KXMX7E24D5ZV4NWAYBZPF12S",
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/mdx/Citation.tsx#CitationProvider": [
+      "01KXMX7E24D5ZV4NWAYBZPF12S",
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/mdx/Citation.tsx#CitationRef": [
+      "01KXMX7E24D5ZV4NWAYBZPF12S"
+    ],
+    "src/components/mdx/CrossLink.tsx#CrossLink": [
+      "01KXMX7E24D5ZV4NWAYBZPF12S",
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/mdx/CrossLink.tsx#CrossLinkProvider": [
+      "01KXMX7E24D5ZV4NWAYBZPF12S"
+    ],
+    "src/components/mdx/CrossLink.tsx#CrossLinkTarget": [
+      "01KXMX7E24D5ZV4NWAYBZPF12S"
+    ],
+    "src/components/mdx/index.ts#MDX_COMPONENTS": [
+      "01KXMX7E24D5ZV4NWAYBZPF12S",
+      "01KXMYB7MPK12R0TYBD2B97TRD",
+      "01KVVYB5YCRAYNZ3NWGD795F5R",
+      "01KXKQG9NYZMYFR8BXY97PVZBV",
+      "01KXMXEGW015EXKB0GRVB9WE31"
+    ],
+    "src/components/wiki/reader-shell.tsx#ReaderShell": [
+      "01KXMX7E24D5ZV4NWAYBZPF12S",
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4",
+      "01KXKQA7NBYE51F3R847PF27KR"
+    ],
     "scripts/validate-area-bootstrap.ts#snapshot": [
       "01KVVYDKKCYH7BVQH2V7XA6S04"
     ],
@@ -5232,6 +5744,13 @@
     "src/lib/wiki/validate.ts#validateComponents": [
       "01KVVYDKKCYH7BVQH2V7XA6S04",
       "01KXKQG9NYZMYFR8BXY97PVZBV"
+    ],
+    "src/components/mdx/CodeEmbed.tsx#CodeEmbed": [
+      "01KXMXK6T7W690WHG0PCECYSZN",
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/mdx/CodeEmbed.tsx#childrenToString": [
+      "01KXMXK6T7W690WHG0PCECYSZN"
     ],
     "src/app/api/consolidate/route.ts#POST": [
       "01KWBCRCMDE2QMZME7FGCYFB0D",
@@ -5430,10 +5949,6 @@
       "01KVVYD46Z0A7WJ5WEDWNKY9S4",
       "01KX7PFNH95EF42Y5ZBTCSN8FF"
     ],
-    "src/components/wiki/reader-shell.tsx#ReaderShell": [
-      "01KVVYD46Z0A7WJ5WEDWNKY9S4",
-      "01KXKQA7NBYE51F3R847PF27KR"
-    ],
     "src/components/wiki/repair-panel.tsx#RepairPanel": [
       "01KVVYD46Z0A7WJ5WEDWNKY9S4"
     ],
@@ -5567,6 +6082,35 @@
     "src/lib/wiki/coverage.ts#buildCoverageReport": [
       "01KXG5JWPMK74B78PK47CX4SM2"
     ],
+    "src/components/mdx/Screenshot.tsx#Screenshot": [
+      "01KXMYB7MPK12R0TYBD2B97TRD",
+      "01KVVYB5YCRAYNZ3NWGD795F5R",
+      "01KXMYE9KZXAC37JPWD183XYX4"
+    ],
+    "src/components/mdx/Screenshot.tsx#ScreenshotAnnotation": [
+      "01KXMYB7MPK12R0TYBD2B97TRD",
+      "01KVVYB5YCRAYNZ3NWGD795F5R",
+      "01KXMYE9KZXAC37JPWD183XYX4"
+    ],
+    "src/components/mdx/Step.tsx#Step": [
+      "01KXMYB7MPK12R0TYBD2B97TRD",
+      "01KXMXEGW015EXKB0GRVB9WE31"
+    ],
+    "src/components/mdx/Tabs.tsx#Tab": [
+      "01KXMYB7MPK12R0TYBD2B97TRD",
+      "01KXMYE9KZXAC37JPWD183XYX4"
+    ],
+    "src/components/mdx/Tabs.tsx#Tabs": [
+      "01KXMYB7MPK12R0TYBD2B97TRD",
+      "01KVVYB5YCRAYNZ3NWGD795F5R",
+      "01KXMYE9KZXAC37JPWD183XYX4"
+    ],
+    "src/lib/wiki/component-vocabulary.ts#ALLOWED_COMPONENT_NAMES": [
+      "01KXMYB7MPK12R0TYBD2B97TRD",
+      "01KVVYB5YCRAYNZ3NWGD795F5R",
+      "01KXKQG9NYZMYFR8BXY97PVZBV",
+      "01KXMXEGW015EXKB0GRVB9WE31"
+    ],
     "src/lib/mcp/operations.ts#McpUserError": [
       "01KWBCYTBC6TSZMDKT09NVWG6F",
       "01KX7PFTF5QT3WD73FKF16206N"
@@ -5605,54 +6149,24 @@
       "01KX7PFTF5QT3WD73FKF16206N"
     ],
     "src/components/mdx/AtAGlance.tsx#AtAGlance": [
-      "01KVVYB5YCRAYNZ3NWGD795F5R"
-    ],
-    "src/components/mdx/Citation.tsx#Citation": [
-      "01KVVYB5YCRAYNZ3NWGD795F5R"
-    ],
-    "src/components/mdx/Citation.tsx#CitationProvider": [
-      "01KVVYB5YCRAYNZ3NWGD795F5R"
-    ],
-    "src/components/mdx/CodeEmbed.tsx#CodeEmbed": [
-      "01KVVYB5YCRAYNZ3NWGD795F5R"
-    ],
-    "src/components/mdx/CrossLink.tsx#CrossLink": [
-      "01KVVYB5YCRAYNZ3NWGD795F5R"
+      "01KVVYB5YCRAYNZ3NWGD795F5R",
+      "01KXMXEGW015EXKB0GRVB9WE31"
     ],
     "src/components/mdx/DataShape.tsx#DataShape": [
-      "01KVVYB5YCRAYNZ3NWGD795F5R"
+      "01KVVYB5YCRAYNZ3NWGD795F5R",
+      "01KXMXEGW015EXKB0GRVB9WE31"
     ],
     "src/components/mdx/Mermaid.tsx#Mermaid": [
-      "01KVVYB5YCRAYNZ3NWGD795F5R"
-    ],
-    "src/components/mdx/Screenshot.tsx#Screenshot": [
-      "01KVVYB5YCRAYNZ3NWGD795F5R"
-    ],
-    "src/components/mdx/Screenshot.tsx#ScreenshotAnnotation": [
-      "01KVVYB5YCRAYNZ3NWGD795F5R"
+      "01KVVYB5YCRAYNZ3NWGD795F5R",
+      "01KXMX8ZQB3W2RFXW6YRR5Q1EF"
     ],
     "src/components/mdx/Step.tsx#StepList": [
-      "01KVVYB5YCRAYNZ3NWGD795F5R"
-    ],
-    "src/components/mdx/Tabs.tsx#Tabs": [
-      "01KVVYB5YCRAYNZ3NWGD795F5R"
+      "01KVVYB5YCRAYNZ3NWGD795F5R",
+      "01KXMXEGW015EXKB0GRVB9WE31"
     ],
     "src/components/mdx/WorkedExample.tsx#WorkedExample": [
-      "01KVVYB5YCRAYNZ3NWGD795F5R"
-    ],
-    "src/components/mdx/index.ts#MDX_COMPONENTS": [
       "01KVVYB5YCRAYNZ3NWGD795F5R",
-      "01KXKQG9NYZMYFR8BXY97PVZBV"
-    ],
-    "src/components/ui/badge.tsx#Badge": [
-      "01KVVYB5YCRAYNZ3NWGD795F5R"
-    ],
-    "src/components/ui/button.tsx#Button": [
-      "01KVVYB5YCRAYNZ3NWGD795F5R"
-    ],
-    "src/lib/wiki/component-vocabulary.ts#ALLOWED_COMPONENT_NAMES": [
-      "01KVVYB5YCRAYNZ3NWGD795F5R",
-      "01KXKQG9NYZMYFR8BXY97PVZBV"
+      "01KXMXEGW015EXKB0GRVB9WE31"
     ],
     "src/lib/wiki/categories-rebalance.ts#overlap": [
       "01KXKQRWCCG01NG5XNR3R7Z0QQ"
@@ -5665,6 +6179,24 @@
     ],
     "src/lib/wiki/merge-run.ts#mergeScoutProposals": [
       "01KXG5R54GK7BJ4Y9A0HR9BBQ4"
+    ],
+    "src/components/mdx/Mermaid.tsx#DiagramFigure": [
+      "01KXMX8ZQB3W2RFXW6YRR5Q1EF"
+    ],
+    "src/components/mdx/Mermaid.tsx#DiagramViewport": [
+      "01KXMX8ZQB3W2RFXW6YRR5Q1EF"
+    ],
+    "src/components/mdx/Mermaid.tsx#clampScale": [
+      "01KXMX8ZQB3W2RFXW6YRR5Q1EF"
+    ],
+    "src/components/mdx/Mermaid.tsx#fitDiagramToViewport": [
+      "01KXMX8ZQB3W2RFXW6YRR5Q1EF"
+    ],
+    "src/components/mdx/Mermaid.tsx#loadMermaid": [
+      "01KXMX8ZQB3W2RFXW6YRR5Q1EF"
+    ],
+    "src/components/mdx/Mermaid.tsx#prefersDark": [
+      "01KXMX8ZQB3W2RFXW6YRR5Q1EF"
     ],
     "src/app/api/outline/respond.ts#opResponse": [
       "01KWBCK9ZFHGV2359MFCC73SAS"
@@ -5826,6 +6358,12 @@
       "01KWBCZBANEXPN4CHEKSN0NXC0",
       "01KWBCXMTRJDH6ABYC40FGKEHD"
     ],
+    "src/lib/wiki/authoring-guide.ts#CONTENT_GUIDANCE": [
+      "01KXMXEGW015EXKB0GRVB9WE31"
+    ],
+    "src/lib/wiki/authoring-guide.ts#componentRulesSection": [
+      "01KXMXEGW015EXKB0GRVB9WE31"
+    ],
     "src/components/wiki/use-generation.ts#useGeneration": [
       "01KWBCFNGSTZC2VHQZ77Z1T5WE"
     ],
@@ -5950,8 +6488,8 @@
     "src/lib/source/window.ts#openSourceWindow": [
       "01KX7P7BH0MM7NP7BXM9SYFNJA"
     ],
-    "src/lib/utils.ts#cn": [
-      "01KVVYYSC41TEX86QZZ2GVZ17Z"
+    "src/components/mdx/Screenshot.tsx#Annotation": [
+      "01KXMYE9KZXAC37JPWD183XYX4"
     ],
     "src/app/api/http.ts#HttpError": [
       "01KX7PFTF5QT3WD73FKF16206N"

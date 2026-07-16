@@ -1,0 +1,137 @@
+---
+title: Citation and CrossLink chips
+type: module
+generated_at_sha: b217ab3
+generated_at: 2026-07-16T07:26:34.599Z
+generated_by:
+  agent_id: claude
+  version: 2.1.207 (Claude Code)
+references:
+  - kind: symbol
+    path: src/components/mdx/Citation.tsx
+    symbol: Citation
+    body_hash: 3a1c5933174f46db
+    signature_hash: 31eb89ae8672a32d
+  - kind: symbol
+    path: src/components/mdx/Citation.tsx
+    symbol: CitationRef
+    body_hash: 6a08240df12fcbf3
+    signature_hash: 3d1ea631593786e0
+  - kind: symbol
+    path: src/components/mdx/Citation.tsx
+    symbol: CitationProvider
+    body_hash: 2db87b2cb18c29ee
+    signature_hash: b9032869e1c99fa2
+  - kind: symbol
+    path: src/components/mdx/CrossLink.tsx
+    symbol: CrossLink
+    body_hash: 17b3719a032d5e38
+    signature_hash: fb276ff0d5f3f5cb
+  - kind: symbol
+    path: src/components/mdx/CrossLink.tsx
+    symbol: CrossLinkTarget
+    body_hash: c8937b2c9aa9f63c
+    signature_hash: 63bd49c9acb42d0c
+  - kind: symbol
+    path: src/components/mdx/CrossLink.tsx
+    symbol: CrossLinkProvider
+    body_hash: 36418daf0cec30e9
+    signature_hash: 42763af7d329ec09
+  - kind: symbol
+    path: src/components/wiki/reader-shell.tsx
+    symbol: ReaderShell
+    body_hash: b8dcfa7cf0f33932
+    signature_hash: 5349e1f673c82eb8
+  - kind: lines
+    path: src/components/wiki/reader-shell.tsx
+    lines:
+      - 77
+      - 82
+    body_hash: 770f52d5c7794f27
+  - kind: symbol
+    path: src/components/mdx/index.ts
+    symbol: MDX_COMPONENTS
+    body_hash: 31182eed988f93cf
+    signature_hash: 8c863fcfc7c77d86
+  - kind: file
+    path: src/components/mdx/index.ts
+capabilities:
+  - path: src/components/mdx/Citation.tsx
+    symbol: Citation
+    purpose: link prose to a code location — file path, symbol, or line range — as a clickable inline chip
+    status: exported
+    body_hash: 3a1c5933174f46db
+    signature_hash: 31eb89ae8672a32d
+  - path: src/components/mdx/Citation.tsx
+    symbol: CitationProvider
+    purpose: make citation chips clickable by supplying an onOpen handler from a host shell
+    status: exported
+    body_hash: 2db87b2cb18c29ee
+    signature_hash: b9032869e1c99fa2
+  - path: src/components/mdx/CrossLink.tsx
+    symbol: CrossLink
+    purpose: link to another wiki page from MDX prose as a clickable inline chip
+    status: exported
+    body_hash: 17b3719a032d5e38
+    signature_hash: fb276ff0d5f3f5cb
+  - path: src/components/mdx/CrossLink.tsx
+    symbol: CrossLinkProvider
+    purpose: make cross-link chips navigate by supplying an onNavigate handler from a host shell
+    status: exported
+    body_hash: 36418daf0cec30e9
+    signature_hash: 42763af7d329ec09
+id: 01KXMX7E24D5ZV4NWAYBZPF12S
+provenance: outline
+parent: 01KVVYB5YCRAYNZ3NWGD795F5R
+purpose: "Citation and CrossLink are the two inline chips that make generated MDX pages navigable: a Citation points at code ({path, symbol?, lines?}) and a CrossLink points at another wiki page (id-first per ADR-0013, so links survive retitling). Both use the same inversion-of-control de…"
+---
+
+**Citation** and **CrossLink** are the two context-wired link chips of the MDX vocabulary — the inline elements that make a generated page navigable. A <Citation path="src/components/mdx/Citation.tsx" symbol="Citation" /> points *out* of the wiki at code; a <Citation path="src/components/mdx/CrossLink.tsx" symbol="CrossLink" /> points *sideways* at another wiki page. Both share one inversion-of-control design: the component renders an inert chip, and only becomes interactive when a host wraps the page in a provider and supplies a click handler. That provider contract is the seam between the fixed component vocabulary and every host shell.
+
+## Citation — the code chip
+
+A citation is authored as `<Citation path="..." symbol="..." />` and carries the same `CitationRef` shape the rest of the freshness machinery uses — see <Citation path="src/components/mdx/Citation.tsx" symbol="CitationRef" />.
+
+<DataShape name="CitationRef" description="What a citation chip points at. The same shape flows to onOpen and into the citation modal.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| path | string | Repo-relative file the chip targets | src/lib/drift/index.ts |
+| symbol | string (optional) | Named function/class/type inside that file | computeDrift |
+| lines | tuple of two numbers (optional) | Fallback start–end line range when no enclosing symbol exists | [12, 40] |
+</DataShape>
+
+The chip renders each part of the ref distinctly so a reader can parse it at a glance: a file icon, then the **directory prefix** in muted text (`path` with the filename stripped), then the **filename**, then — when `symbol` is set — a small `#` hash icon and the symbol name in the primary accent color, and — when `lines` is set — a muted `:start-end` suffix. The full `path#symbol` or `path:start-end` string is repeated in the button's `title` attribute as a hover tooltip, since the visible spans truncate on narrow layouts.
+
+## CrossLink — the page chip
+
+A cross-link is authored against a page *title* but may also carry a bound page *id*. Its target shape is <Citation path="src/components/mdx/CrossLink.tsx" symbol="CrossLinkTarget" />, and the source states the rationale directly: "the bound target id (ADR-0013) when the link has been bound, and the visible title. Navigation resolves id-first so a link survives its target being retitled on regen."
+
+<DataShape name="CrossLinkTarget" description="What a cross-link chip navigates to. The id is invisible transport; the page title is the visible label.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| id | string (optional) | Bound target page id (ADR-0013), resolved first when present | 01KX7P7BH0MM7NP7BXM9SYFNJA |
+| page | string | Visible page title; render label and resolution fallback | Source window primitive |
+</DataShape>
+
+The chip itself only ever displays `page` — a book icon plus the title in a dashed accent border. The `id` never renders; it exists so the link keeps working after regeneration renames its target. Why the id is the stable half of the pair is the subject of <CrossLink id="01KX7S58SQ44W5XRXE3C3CPYDS" page="The immutable page id" />.
+
+## The provider seam
+
+Both files follow the identical pattern. Each creates a React context whose **default value is the empty object**, so `useContext` yields an undefined handler when no provider is mounted. The chip's `onClick` is then conditionally wired — `onOpen ? () => onOpen({...}) : undefined` in Citation, `onNavigate ? () => onNavigate({...}) : undefined` in CrossLink. Each file exports its raw `Context.Provider` as **`CitationProvider`** / **`CrossLinkProvider`** for hosts to mount.
+
+<Note type="info" title="Graceful degradation is the point">
+Without a provider, the chips are buttons with no `onClick` — static badges that still render the path, symbol, and title correctly. This is what lets the same compiled MDX render in the interactive reader and in unwired hosts like the static design-sync preview (see <CrossLink id="01KVVYTQ82PZFRPRW6QNXAGPVP" page="Design-sync bundle configuration" />) without branching the component code.
+</Note>
+
+### How the reader shell wires it
+
+The one interactive host today is <Citation path="src/components/wiki/reader-shell.tsx" symbol="ReaderShell" />, which nests both providers around the rendered page body:
+
+- **`CitationProvider`** gets `onOpen: setOpenCitation` — clicking a citation stores the `CitationRef` in state, which mounts the citation modal over the current source. What that modal shows is owned by <CrossLink id="01KX7P7BH0MM7NP7BXM9SYFNJA" page="Source window primitive" />; the drift banner reuses the same handler to open flagged references, per <CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" />.
+- **`CrossLinkProvider`** gets `onNavigate` bound to an id-first lookup (<Citation path="src/components/wiki/reader-shell.tsx" lines={[77, 82]} />): resolve `id` against the page list first, fall back to title, then push the target's URL — the same ADR-0013 rule the chip's contract promises.
+
+The reader shell itself — its drift banner, table of contents, and modals — belongs to <CrossLink id="01KVVYD46Z0A7WJ5WEDWNKY9S4" page="Drift Detection & the Reader Shell" />.
+
+## Exports and the locked vocabulary
+
+Both files re-export through `src/components/mdx/index.ts`, the barrel that defines the locked component vocabulary (ADR-0004) and the <Citation path="src/components/mdx/index.ts" symbol="MDX_COMPONENTS" /> map handed to the MDX renderer. Crucially, the barrel exports the **contracts alongside the components**: `Citation` ships with `CitationRef` and `CitationProvider`; `CrossLink` ships with `CrossLinkProvider`. A host shell needs all three halves — the component renders inside compiled MDX, the provider is how the host injects behavior, and the ref type is what the host's handler receives — so they travel as one import surface. The full vocabulary these chips belong to is catalogued in <CrossLink id="01KVVYB5YCRAYNZ3NWGD795F5R" page="MDX & UI Component Library" />.
