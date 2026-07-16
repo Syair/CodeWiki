@@ -15,21 +15,19 @@
  */
 
 import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
+import { join } from "node:path";
 import type { Agent } from "@/lib/agents";
 import { surveyPath } from "@/lib/wiki/layout";
 import {
   buildSurveyPrompt,
   buildOutlinePrompt,
-  buildCoveragePlanPrompt,
-  type CoveragePlanTarget,
 } from "@/lib/wiki/outline-prompts";
 import { flagRunbookTitle } from "@/lib/wiki/title-rule";
 import { bootstrapCodeGraph } from "@/lib/wiki/code-graph/area-outline";
-import { deepenArea, type DeepenAreaResult } from "@/lib/wiki/deepen-area";
 import {
   extractOutlineJson,
-  OutlineSchema,
-  type Outline,
+  ProposalSetSchema,
+  type ProposalSet,
 } from "@/lib/wiki/outline-schema";
 import {
   draftFromProposed,
@@ -39,14 +37,19 @@ import {
   setError,
   transitionPhase,
   getState,
+  type PreparedPlanningRun,
 } from "@/lib/wiki/outline-state";
 import { runScouts, proposeSliceScout, withScoutCache } from "@/lib/wiki/scout-run";
 import { scoutCacheDir } from "@/lib/wiki/layout";
 import { recordCall } from "@/lib/wiki/token-usage";
 import { meteredAgent } from "@/lib/agents";
 import { mergeScoutProposals } from "@/lib/wiki/merge-run";
-import type { PlanningSlice } from "@/lib/wiki/planning-slices";
 import type { PageSummary } from "@/lib/wiki/read";
+import { findDuplicate } from "@/lib/wiki/expand";
+import { activeDecisionFor } from "@/lib/wiki/planning-decisions";
+import { computeScoutEvidenceHash, hashSliceFiles } from "@/lib/wiki/scout-cache";
+import { noveltyMatches } from "@/lib/wiki/proposal-evidence";
+import { roleOf } from "@/lib/wiki/schema";
 
 async function readPreviousSurvey(wikiDir: string): Promise<string | null> {
   try {
@@ -72,64 +75,15 @@ export type RunPipelineOptions = {
   /** Wiki output dir (ADR-0023) — where the survey file and clusters land. */
   wikiDir: string;
   existingPages: PageSummary[];
-  /** If true, skip the survey and re-run only the outline pass. */
-  outlineOnly?: boolean;
-  /**
-   * COD-69 (ADR-0029): Coverage-scoped planning. When present, the survey is
-   * skipped and the outline pass is driven by {@link buildCoveragePlanPrompt}
-   * against this server-derived set of ranked Gap-list files instead of a
-   * whole-project survey. Everything downstream (validation retry, title rule,
-   * draft → review) is identical.
-   */
-  coverageTargets?: CoveragePlanTarget[];
-  /**
-   * ADR-0022 Round 1: bootstrap structure from the code-graph partition (Areas
-   * → overview roots) instead of the flat outline agent. Only applies on a
-   * fresh wiki (no existing pages). Opt-in until COD-41 validates it.
-   */
-  useAreaBootstrap?: boolean;
-  /**
-   * COD-71 (ADR-0022): Area-scoped planning. When present, the survey is skipped
-   * and proposals come from the existing Area-detail behavior (`deepenArea`,
-   * proposeOnly) scoped to the Area's files, landing in review instead of
-   * generating immediately. `targetFiles` is the exact non-Documented target set
-   * `startAreaPlan` snapshotted into `PlanningScope` (COD-94) — threaded here so
-   * the detail prompt is scoped to the same files that were measured, not a set
-   * re-derived (and re-truncated) downstream.
-   */
-  areaPlan?: { overviewSlug: string; targetFiles?: string[] };
-  /**
-   * COD-94 (ADR-0031): a coverage planning batch. When present, the survey is
-   * skipped and proposals come from scouting these pre-selected Planning slices
-   * in bounded waves, then a single merge/synthesis pass — landing in the same
-   * review gate. `pageBudget` caps the merged proposals to a reviewable set.
-   */
-  planningBatch?: { slices: PlanningSlice[]; pageBudget: number };
+  /** Reuse the completed Survey or frozen slice scope for Re-propose. */
+  reuseSurvey?: boolean;
+  /** Frozen lifecycle scope resolved before any Agent call. */
+  preparedRun: PreparedPlanningRun;
 };
 
-/** Human-readable message for a non-ok Area-detail proposal result. */
-function areaPlanErrorMessage(result: DeepenAreaResult): string {
-  switch (result.status) {
-    case "not-found":
-      return "Area overview not found.";
-    case "unparseable":
-      return "Area overview could not be parsed.";
-    case "not-overview":
-      return "That page is not an Area overview.";
-    case "no-files":
-      return "This Area claims no files to plan.";
-    case "agent-unavailable":
-      return result.error;
-    case "propose-failed":
-      return `Detail proposal failed: ${result.error}`;
-    default:
-      return "Area planning failed.";
-  }
-}
-
 /**
- * Runs the survey (unless outlineOnly) + outline agent invocations. Updates
- * state in place. Returns when the pipeline reaches its next stable phase
+ * Runs the Survey when the tagged scope requires it, then proposes Pages.
+ * Updates state in place and returns at the next stable phase
  * (review on success, error on failure).
  */
 export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void> {
@@ -139,11 +93,8 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
     cwd,
     wikiDir,
     existingPages,
-    outlineOnly,
-    useAreaBootstrap,
-    coverageTargets,
-    areaPlan,
-    planningBatch,
+    reuseSurvey,
+    preparedRun,
   } = opts;
   const controller = getAbortController(projectPath);
   if (!controller) throw new Error("No abort controller for outline run");
@@ -157,12 +108,9 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
   );
 
   // A Coverage- or Area-scoped run (COD-69/COD-71/COD-94) has an explicit target
-  // set instead of a survey — skip the survey pass, like an outline-only re-roll.
+  // set instead of a Survey, so it proceeds directly to scouts.
   const skipSurvey =
-    outlineOnly ||
-    Boolean(coverageTargets) ||
-    Boolean(areaPlan) ||
-    Boolean(planningBatch);
+    reuseSurvey || preparedRun.kind === "batch" || preparedRun.kind === "area";
 
   try {
     /* Survey pass */
@@ -210,39 +158,12 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
 
     const survey = getState(projectPath).surveyMarkdown;
 
-    /* Area-scoped plan (COD-71): reuse the existing Area-detail proposal
-       (deepenArea, proposeOnly) and land the proposals in review instead of
-       generating immediately. The op has already set state.areaPlan (parentId,
-       title) + coverageScope; here we only produce the draft proposals. */
-    if (areaPlan) {
-      const result = await deepenArea({
-        cwd,
-        wikiDir,
-        slug: areaPlan.overviewSlug,
-        resolveAgent: () => ({ ok: true, agent }),
-        proposeOnly: true,
-        targetFiles: areaPlan.targetFiles,
-      });
-      if (signal.aborted) {
-        setError(projectPath, "Cancelled");
-        return;
-      }
-      if (result.status !== "ok") {
-        setError(projectPath, areaPlanErrorMessage(result));
-        return;
-      }
-      const draftPages = result.proposed.map((p) => draftFromProposed(p));
-      patchState(projectPath, { draftPages });
-      transitionPhase(projectPath, "review");
-      return;
-    }
-
     /* Coverage planning batch (COD-94, ADR-0031): scout the pre-selected slices
        in bounded waves, tracking per-slice progress in scouts[], then one merge
        pass produces the draft proposals. Reuses the review gate downstream. */
-    if (planningBatch) {
+    if (preparedRun.kind === "batch" || preparedRun.kind === "area") {
       patchState(projectPath, {
-        scouts: planningBatch.slices.map((s) => ({
+        scouts: preparedRun.slices.map((s) => ({
           sliceId: s.id,
           kind: s.kind,
           areaTitles: s.areaTitles,
@@ -251,7 +172,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
       });
 
       const { results } = await runScouts({
-        slices: planningBatch.slices,
+        slices: preparedRun.slices,
         agent,
         cwd,
         signal,
@@ -273,8 +194,11 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
       const merged = await mergeScoutProposals({
         scouts: results,
         existingTitles: existingPages.map((p) => p.title),
+        existingMap: preparedRun.map,
+        planningBrief: preparedRun.brief.text,
+        activeDecisions: getState(projectPath).planningDecisions,
         agent,
-        pageBudget: planningBatch.pageBudget,
+        pageBudget: preparedRun.pageBudget,
         cwd,
         signal,
       });
@@ -288,14 +212,31 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
       }
 
       const draftPages = merged.pages.map((p) => draftFromProposed(p));
-      patchState(projectPath, { draftPages });
-      transitionPhase(projectPath, "review");
+      if (draftPages.length === 0) {
+        const scope = getState(projectPath).scope;
+        const gapsConsidered =
+          scope?.kind === "batch" || scope?.kind === "area"
+            ? scope.batch.gapsConsidered
+            : 0;
+        patchState(projectPath, {
+          draftPages,
+          outcome: {
+            kind: "no-proposals",
+            gapsConsidered,
+            hiddenByDecisions: merged.hiddenByDecisions,
+          },
+        });
+        transitionPhase(projectPath, "summary");
+      } else {
+        patchState(projectPath, { draftPages, outcome: undefined });
+        transitionPhase(projectPath, "review");
+      }
       return;
     }
 
     /* Round-1 area bootstrap (ADR-0022): the code-graph partition is the
        outline. Only on a fresh wiki; opt-in until COD-41 validates it. */
-    if (useAreaBootstrap && existingPages.length === 0) {
+    if (preparedRun.kind === "bootstrap") {
       const result = await bootstrapCodeGraph({
         cwd,
         wikiDir,
@@ -319,24 +260,24 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
       const draftPages = result.pages.map((p) => draftFromProposed(p));
       // Mark the run so batch completion categorizes the approved Area
       // overviews once they exist on disk with ids (ADR-0032).
-      patchState(projectPath, { draftPages, areaBootstrap: true });
+      patchState(projectPath, { draftPages });
       transitionPhase(projectPath, "review");
       return;
     }
 
     let attempt = 1;
-    let outline: Outline | null = null;
+    let outline: ProposalSet | null = null;
     let lastErrors: string[] = [];
 
     while (attempt <= 2 && !outline) {
       const validationErrors = lastErrors.length > 0 ? lastErrors : undefined;
-      const prompt = coverageTargets
-        ? buildCoveragePlanPrompt({
-            targets: coverageTargets,
-            existingPages,
-            validationErrors,
-          })
-        : buildOutlinePrompt({ survey, existingPages, validationErrors });
+      const prompt = buildOutlinePrompt({
+        survey,
+        existingPages,
+        planningBrief:
+          preparedRun.kind === "discovery" ? preparedRun.brief.text : undefined,
+        validationErrors,
+      });
       patchState(projectPath, { outlineAttempt: attempt });
 
       const collected = await agent.invoke(prompt, {
@@ -381,7 +322,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         continue;
       }
 
-      const parsed = OutlineSchema.safeParse(parsedJson);
+      const parsed = ProposalSetSchema.safeParse(parsedJson);
       if (!parsed.success) {
         lastErrors = parsed.error.issues.map(
           (i) => `${i.path.join(".") || "<root>"}: ${i.message}`,
@@ -417,9 +358,68 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
       return;
     }
 
-    const draftPages = outline.pages.map((p) => draftFromProposed(p));
-    patchState(projectPath, { draftPages });
-    transitionPhase(projectPath, "review");
+    const discoveryWithEvidence =
+      preparedRun.kind === "discovery"
+        ? await Promise.all(
+            outline.pages.map(async (page) => {
+              const targetFiles = [...new Set(page.candidate_references.map((ref) => ref.path))].sort();
+              const matches = noveltyMatches({
+                title: page.title,
+                candidateReferences: page.candidate_references,
+                map: preparedRun.map,
+              });
+              const fileHashes = await hashSliceFiles(targetFiles, (path) =>
+                readFile(join(cwd, path), "utf8"),
+              );
+              const areaIds = preparedRun.map.pages
+                .filter(
+                  (entry) =>
+                    roleOf(entry) === "area" &&
+                    entry.references.some((path) => targetFiles.includes(path)),
+                )
+                .map((entry) => entry.id)
+                .sort();
+              return {
+                ...page,
+                evidence: {
+                  sourceSliceIds: ["discovery"],
+                  targetFiles,
+                  nearbyPageIds: [...new Set(matches.map((match) => match.pageId))].sort(),
+                  areaIds,
+                  handoffs: [],
+                  evidenceHash: computeScoutEvidenceHash({
+                    fileHashes,
+                    planningContext: preparedRun.brief.text,
+                  }),
+                  noveltyMatches: matches,
+                },
+              };
+            }),
+          )
+        : outline.pages;
+    const discoveryCandidates =
+      preparedRun.kind === "discovery"
+        ? discoveryWithEvidence.filter((page) => !findDuplicate(preparedRun.map, page.title))
+        : discoveryWithEvidence;
+    const novelPages =
+      preparedRun.kind === "discovery"
+        ? discoveryCandidates.filter(
+            (page) =>
+              !activeDecisionFor(getState(projectPath).planningDecisions, page, preparedRun.map),
+          )
+        : discoveryCandidates;
+    const hiddenByDecisions = discoveryCandidates.length - novelPages.length;
+    const draftPages = novelPages.map((p) => draftFromProposed(p));
+    if (draftPages.length === 0) {
+      patchState(projectPath, {
+        draftPages,
+        outcome: { kind: "no-proposals", gapsConsidered: 0, hiddenByDecisions },
+      });
+      transitionPhase(projectPath, "summary");
+    } else {
+      patchState(projectPath, { draftPages, outcome: undefined });
+      transitionPhase(projectPath, "review");
+    }
   } catch (err) {
     setError(
       projectPath,

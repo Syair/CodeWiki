@@ -15,6 +15,11 @@ import type { ProposedPage, CandidateReference } from "./outline-schema";
 import type { PageType } from "./schema";
 import { canTransition, type OutlinePhase } from "./outline-phase";
 import { emptyUsage, type TokenUsage } from "./token-usage";
+import type { PlanningSlice } from "./planning-slices";
+import type { PlanningBrief } from "./planning-brief";
+import type { RoutingMap } from "./routing-map";
+import type { ProposalEvidence } from "./proposal-evidence";
+import type { PlanningDecision } from "./planning-decisions";
 
 export type { OutlinePhase };
 
@@ -32,6 +37,7 @@ export type DraftPage = {
   purpose: string;
   topic: string;
   candidate_references: CandidateReference[];
+  evidence?: ProposalEvidence;
 };
 
 /**
@@ -43,7 +49,7 @@ export type DraftPage = {
  * approved. The server derives every field from live Coverage; the client never
  * asserts a tier or a file classification.
  */
-export type CoverageScope = {
+export type CoverageSnapshot = {
   /** Ranked gap file paths (Unmapped+Mapped), degree-desc, snapshotted at launch. */
   targetFiles: string[];
   /** Each target's tier at launch, so a delta can tell mapped→documented from unmapped→documented. */
@@ -62,7 +68,7 @@ export type CoverageScope = {
  * estimate. `targetAreas` maps each target file to its Area id, so the review can
  * count cross-Area Flows among the kept proposals.
  */
-export type PlanBatchInfo = {
+export type PlanningBatchInfo = {
   /** Slices selected and scouted this batch. */
   slicesAnalyzed: number;
   /** Distinct Areas the selected slices span. */
@@ -72,6 +78,71 @@ export type PlanBatchInfo = {
   /** target file path → its Area id (for cross-Area Flow detection at review). */
   targetAreas: Record<string, string>;
 };
+
+/** @deprecated Compatibility aliases while legacy start adapters are removed. */
+export type CoverageScope = CoverageSnapshot;
+/** @deprecated Compatibility alias while legacy start adapters are removed. */
+export type PlanBatchInfo = PlanningBatchInfo;
+
+export type PlanningIntent =
+  | { kind: "default" }
+  | { kind: "coverage" }
+  | { kind: "area"; slug: string }
+  | { kind: "discovery" };
+
+export type PlanningScope =
+  | { kind: "bootstrap" }
+  | { kind: "discovery"; existingPageCount: number }
+  | {
+      kind: "batch";
+      coverage: CoverageSnapshot;
+      batch: PlanningBatchInfo;
+      partitionDrift: boolean;
+    }
+  | {
+      kind: "area";
+      coverage: CoverageSnapshot;
+      batch: PlanningBatchInfo;
+      partitionDrift: boolean;
+      parentId: string | null;
+      overviewSlug: string;
+      areaTitle: string;
+    };
+
+export type PreparedPlanningRun =
+  | { kind: "bootstrap" }
+  | { kind: "discovery"; brief: PlanningBrief; map: RoutingMap }
+  | {
+      kind: "batch" | "area";
+      slices: PlanningSlice[];
+      pageBudget: number;
+      brief: PlanningBrief;
+      map: RoutingMap;
+    };
+
+export type PlanningOutcome =
+  | {
+      kind: "no-gaps";
+      files: number;
+      documented: number;
+      mapped: number;
+      unmapped: number;
+    }
+  | {
+      kind: "no-proposals";
+      gapsConsidered: number;
+      hiddenByDecisions: number;
+    };
+
+export function coverageFromScope(scope?: PlanningScope): CoverageSnapshot | undefined {
+  return scope?.kind === "batch" || scope?.kind === "area" ? scope.coverage : undefined;
+}
+
+export function areaFromScope(
+  scope?: PlanningScope,
+): Extract<PlanningScope, { kind: "area" }> | undefined {
+  return scope?.kind === "area" ? scope : undefined;
+}
 
 export type BatchPageStatus = "queued" | "running" | "done" | "failed";
 
@@ -97,6 +168,10 @@ export type BatchPageState = {
   title: string;
   type: PageType;
   topic: string;
+  purpose?: string;
+  candidate_references?: CandidateReference[];
+  evidence?: ProposalEvidence;
+  planningBrief?: string;
   status: BatchPageStatus;
   stdout: string;
   error?: string;
@@ -153,13 +228,24 @@ export type OutlineState = {
    * the scope banner and is the baseline COD-72/COD-73 read. Absent for ordinary
    * whole-project outline runs.
    */
-  coverageScope?: CoverageScope;
+  scope?: PlanningScope;
+  /** Server-only frozen input for scope-aware Re-propose; omitted from snapshots. */
+  preparedRun?: PreparedPlanningRun;
+  /** Successful terminal result when Planning intentionally produced no draft. */
+  outcome?: PlanningOutcome;
+  /** Active personal decisions applied to this run and shown by the review UI. */
+  planningDecisions: PlanningDecision[];
+  /** Ephemeral proposal copies that let Restore act inline without persisting drafts. */
+  hiddenDraftPages: Record<string, DraftPage>;
+  /** @deprecated Legacy adapters only; new callers use `scope`. */
+  coverageScope?: CoverageSnapshot;
+  /** @deprecated Legacy adapters only; new callers use the tagged area scope. */
+  areaPlan?: AreaPlanScope;
 
   /**
    * Set for an Area-scoped plan (COD-71). Present alongside `coverageScope`;
    * carries the parent id so approved pages become children of the Area.
    */
-  areaPlan?: AreaPlanScope;
 
   /**
    * Per-slice scout progress for a coverage planning batch (COD-94). Present
@@ -167,13 +253,14 @@ export type OutlineState = {
    * and Area plans. Drives the batch progress list.
    */
   scouts?: ScoutState[];
+  /** @deprecated Legacy adapters only; new callers use `scope.batch`. */
+  planBatchInfo?: PlanningBatchInfo;
 
   /**
    * Batch-level analysis breadth for a coverage planning batch (COD-94, WI8).
    * Present alongside `coverageScope` for a batch run; drives the review's
    * "gaps considered / slices / Areas / cross-Area Flows" summary.
    */
-  planBatchInfo?: PlanBatchInfo;
 
   /**
    * Estimated token spend for this run, split into the planning session
@@ -192,6 +279,8 @@ export type OutlineState = {
    * batch has been approved.
    */
   runAgent?: { id: string; model: string | null };
+  /** @deprecated Legacy batch completion reads `scope.kind === "bootstrap"`. */
+  areaBootstrap?: boolean;
 
   /**
    * Set when this run is a Round-1 Area bootstrap (ADR-0022) whose approved
@@ -199,7 +288,6 @@ export type OutlineState = {
    * them to disk. Read at batch completion to trigger the Category rollup;
    * absent for ordinary outline, Area-plan, and coverage-batch runs.
    */
-  areaBootstrap?: boolean;
 
   doneRedirectSlug?: string;
   errorMessage?: string;
@@ -210,7 +298,7 @@ export type OutlineState = {
  * declared as a type so future fields that aren't safe for JSON can be
  * filtered explicitly.
  */
-export type OutlineStateSnapshot = OutlineState;
+export type OutlineStateSnapshot = Omit<OutlineState, "preparedRun">;
 
 /**
  * The store must be a true per-process singleton. Module-level Maps are NOT:
@@ -257,6 +345,8 @@ function freshState(projectPath: string): OutlineState {
     existingPages: [],
     draftPages: [],
     batch: [],
+    planningDecisions: [],
+    hiddenDraftPages: {},
     tokenUsage: emptyUsage(),
   };
 }
@@ -440,7 +530,9 @@ export function nextDraftId(prefix = "dp"): string {
  * Convert a ProposedPage from the Outline agent into a DraftPage held in
  * state. Synthesises a stable id.
  */
-export function draftFromProposed(p: ProposedPage): DraftPage {
+export function draftFromProposed(
+  p: ProposedPage & { evidence?: ProposalEvidence },
+): DraftPage {
   return {
     id: nextDraftId(),
     origin: "agent",
@@ -449,6 +541,7 @@ export function draftFromProposed(p: ProposedPage): DraftPage {
     purpose: p.purpose,
     topic: p.topic,
     candidate_references: p.candidate_references,
+    ...(p.evidence ? { evidence: p.evidence } : {}),
   };
 }
 

@@ -9,7 +9,7 @@ import { PAGE_TYPES, type PageType } from "./schema";
 import { TITLE_RULE_PROMPT } from "./title-rule";
 
 /** A page that already exists in the wiki, for cross-link/dedup context. */
-export type ExistingPage = { title: string; type: PageType };
+export type ExistingPage = { title: string; type: PageType; purpose?: string };
 
 export type PagePromptInput = {
   /** Natural-language description of what the page should document. */
@@ -30,6 +30,10 @@ export type PagePromptInput = {
    * or pass an empty list for the first page in a fresh wiki.
    */
   existingPages?: ExistingPage[];
+  /** Approved one-line job of this Page; CodeWiki stamps it after generation. */
+  purpose?: string;
+  /** Bounded hierarchy-aware wiki context from the Planning Brief Module. */
+  planningBrief?: string;
 };
 
 /** At most this many existing titles go into the prompt — keep it token-cheap. */
@@ -40,7 +44,7 @@ function existingPagesSection(pages: ExistingPage[]): string {
   if (pages.length === 0) return "";
   const shown = pages.slice(0, MAX_EXISTING_PAGES);
   const lines = shown
-    .map((p) => `- ${p.title} *(${p.type})*`)
+    .map((p) => `- ${p.title} *(${p.type})*${p.purpose ? ` — ${p.purpose}` : ""}`)
     .join("\n");
   const more =
     pages.length > shown.length
@@ -121,6 +125,12 @@ export function buildPagePrompt(input: PagePromptInput): string {
   const typeHint = input.type
     ? `The page type is **${input.type}**.`
     : `Pick the most appropriate type from: ${PAGE_TYPES.join(", ")}.`;
+  const purposeHint = input.purpose
+    ? `\nThe approved purpose of this Page is:\n\n> ${input.purpose}\n\nKeep the page focused on that purpose. CodeWiki stamps it into frontmatter after validation.`
+    : "";
+  const planningContext = input.planningBrief
+    ? `\n## Relevant wiki structure\n\nThis bounded Planning Brief describes existing Pages and their hierarchy. Cross-link rather than duplicate:\n\n\`\`\`json\n${input.planningBrief}\n\`\`\``
+    : "";
 
   return `You are generating one page of a CodeWiki wiki — a Notion-style documentation layer for a codebase. The reader is a software engineer who wants to retain the mental model of a codebase that's increasingly being written by AI agents.
 
@@ -130,7 +140,7 @@ Document this topic by reading the codebase in your current working directory:
 
 > ${input.topic}
 
-${typeHint}
+${typeHint}${purposeHint}
 
 ## Output discipline (strict)
 
@@ -176,6 +186,8 @@ ${CONTENT_GUIDANCE}
 ${SELF_REVIEW_GUIDANCE}
 
 ${existingPagesSection(input.existingPages ?? [])}
+
+${planningContext}
 
 ## Source of truth
 

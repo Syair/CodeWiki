@@ -16,18 +16,32 @@
  */
 
 import type { Agent } from "@/lib/agents";
+import { z } from "zod";
 import { generateValidatedJson } from "./agent-json";
-import {
-  OutlineSchema,
-  extractOutlineJson,
-  type Outline,
-  type ProposedPage,
-} from "./outline-schema";
+import { ProposedPageSchema, extractOutlineJson, type ProposedPage } from "./outline-schema";
 import { flagRunbookTitle } from "./title-rule";
 import type { ScoutResult, ScoutHandoff } from "./scout-run";
+import type { RoutingMap } from "./routing-map";
+import { findDuplicate } from "./expand";
+import {
+  aggregateProposalEvidence,
+  type ProposalEvidence,
+} from "./proposal-evidence";
+import {
+  activeDecisionFor,
+  type PlanningDecision,
+} from "./planning-decisions";
 
 /** Default reviewable proposed-page budget for a batch (ADR-0031: 6–10). */
 export const DEFAULT_PAGE_BUDGET = 8;
+
+const MergedProposalSchema = ProposedPageSchema.extend({
+  source_candidate_ids: z.array(z.string()).default([]),
+  source_handoff_keys: z.array(z.string()).default([]),
+});
+const MergeAgentOutputSchema = z.object({ pages: z.array(MergedProposalSchema) });
+type MergeAgentOutput = z.infer<typeof MergeAgentOutputSchema>;
+export type EvidenceProposedPage = ProposedPage & { evidence: ProposalEvidence };
 
 /** Handoff pairs the scouts reported that *match* (emit ↔ consume, same key). */
 export function joinableHandoffs(
@@ -63,6 +77,8 @@ export function buildMergePrompt(input: {
   scouts: readonly ScoutResult[];
   existingTitles: readonly string[];
   pageBudget: number;
+  planningBrief?: string;
+  activeDecisions?: readonly PlanningDecision[];
   validationErrors?: string[];
 }): string {
   const { scouts, existingTitles, pageBudget } = input;
@@ -89,6 +105,14 @@ export function buildMergePrompt(input: {
   const existingBlock = existingTitles.length
     ? existingTitles.map((t) => `- ${t}`).join("\n")
     : "- (none)";
+  const briefBlock = input.planningBrief
+    ? `## Existing wiki Planning Brief\n\n\`\`\`json\n${input.planningBrief}\n\`\`\``
+    : "";
+  const decisionBlock = input.activeDecisions?.length
+    ? `## Concepts the user already decided against\n\n${input.activeDecisions
+        .map((decision) => `- ${decision.title} (${decision.reason})`)
+        .join("\n")}\n\nDo not replay these concepts.`
+    : "";
 
   const retry =
     input.validationErrors && input.validationErrors.length
@@ -111,6 +135,10 @@ ${joinBlock}
 
 ${existingBlock}
 
+${briefBlock}
+
+${decisionBlock}
+
 ## Your task
 
 Produce a merged set of **at most ${pageBudget}** proposed pages:
@@ -120,7 +148,7 @@ Produce a merged set of **at most ${pageBudget}** proposed pages:
 3. **Drop overlap** — omit any candidate already covered by an existing page.
 4. **Rank and cap** — keep the ${pageBudget} highest-value pages (most unique gaps addressed, cross-Area breadth first).
 
-For each page emit \`{ "title", "type", "purpose", "topic", "candidate_references": [...] }\` — titles as topic nouns (never ending in "flow" or starting with "How").
+For each page emit \`{ "title", "type", "purpose", "topic", "candidate_references": [...], "source_candidate_ids": [...], "source_handoff_keys": [...] }\` — titles as topic nouns (never ending in "flow" or starting with "How"). Every source id/key must be copied exactly from the supplied candidates or matching handoffs.
 
 Copy candidate_references from the scout candidates. When merging or joining candidates, combine and deduplicate those references; never invent a reference or change its \`kind\`. The only valid reference shapes are:
 
@@ -133,14 +161,14 @@ Copy candidate_references from the scout candidates. When merging or joining can
 Respond with **ONLY a single fenced JSON code block**:
 
 \`\`\`json
-{ "pages": [ { "title": "…", "type": "flow", "purpose": "…", "topic": "…", "candidate_references": [{ "kind": "file", "path": "src/x.ts" }] } ] }
+{ "pages": [ { "title": "Example", "type": "flow", "purpose": "Example purpose", "topic": "Document the example.", "candidate_references": [{ "kind": "file", "path": "src/x.ts" }], "source_candidate_ids": ["candidate:..."], "source_handoff_keys": [] } ] }
 \`\`\`
 
 No trailing commas.${retry}`;
 }
 
 export type MergeResult =
-  | { ok: true; pages: ProposedPage[] }
+  | { ok: true; pages: EvidenceProposedPage[]; hiddenByDecisions: number }
   | { ok: false; error: string };
 
 /**
@@ -151,6 +179,9 @@ export type MergeResult =
 export async function mergeScoutProposals(input: {
   scouts: readonly ScoutResult[];
   existingTitles: readonly string[];
+  existingMap?: RoutingMap;
+  planningBrief?: string;
+  activeDecisions?: readonly PlanningDecision[];
   agent: Agent;
   pageBudget?: number;
   cwd?: string;
@@ -159,20 +190,28 @@ export async function mergeScoutProposals(input: {
 }): Promise<MergeResult> {
   const pageBudget = Math.max(1, input.pageBudget ?? DEFAULT_PAGE_BUDGET);
   const totalCandidates = input.scouts.reduce((n, s) => n + s.candidates.length, 0);
-  if (totalCandidates === 0) return { ok: true, pages: [] };
+  if (totalCandidates === 0) return { ok: true, pages: [], hiddenByDecisions: 0 };
 
-  const outcome = await generateValidatedJson<Outline, ProposedPage[]>({
+  const candidateIds = new Set(
+    input.scouts.flatMap((scout) => scout.candidates.map((candidate) => candidate.candidateId)),
+  );
+  const joins = joinableHandoffs(input.scouts);
+  const handoffKeys = new Set(joins.map((handoff) => handoff.key));
+  let hiddenByDecisions = 0;
+  const outcome = await generateValidatedJson<MergeAgentOutput, EvidenceProposedPage[]>({
     agent: input.agent,
     label: "Merge",
     buildPrompt: (validationErrors) =>
       buildMergePrompt({
         scouts: input.scouts,
         existingTitles: input.existingTitles,
+        planningBrief: input.planningBrief,
+        activeDecisions: input.activeDecisions,
         pageBudget,
         validationErrors: validationErrors.length ? validationErrors : undefined,
       }),
     extract: extractOutlineJson,
-    schema: OutlineSchema,
+    schema: MergeAgentOutputSchema,
     transform: (data) => {
       const titleIssues = data.pages
         .map((p) => {
@@ -181,13 +220,58 @@ export async function mergeScoutProposals(input: {
         })
         .filter((x): x is string => x !== null);
       if (titleIssues.length) return { errors: titleIssues };
-      // Hard backstop: never exceed the page budget even if the agent overshoots.
-      return { value: data.pages.slice(0, pageBudget) };
+      const sourceErrors = data.pages.flatMap((page, index) => [
+        ...page.source_candidate_ids
+          .filter((id) => !candidateIds.has(id))
+          .map((id) => `pages.${index}.source_candidate_ids: unknown candidate "${id}"`),
+        ...page.source_handoff_keys
+          .filter((key) => !handoffKeys.has(key))
+          .map((key) => `pages.${index}.source_handoff_keys: unknown handoff "${key}"`),
+        ...(page.source_candidate_ids.length === 0 && page.source_handoff_keys.length === 0
+          ? [`pages.${index}: at least one source candidate or handoff is required`]
+          : []),
+      ]);
+      if (sourceErrors.length) return { errors: sourceErrors };
+      const map = input.existingMap;
+      const enriched = data.pages
+        .filter((page) => !map || !findDuplicate(map, page.title))
+        .slice(0, pageBudget)
+        .map((page) => ({
+          title: page.title,
+          type: page.type,
+          purpose: page.purpose,
+          topic: page.topic,
+          candidate_references: page.candidate_references,
+          evidence: map
+            ? aggregateProposalEvidence({
+                sourceCandidateIds: page.source_candidate_ids,
+                sourceHandoffKeys: page.source_handoff_keys,
+                scouts: input.scouts,
+                joinableHandoffs: joins,
+                title: page.title,
+                candidateReferences: page.candidate_references,
+                map,
+              })
+            : {
+                sourceSliceIds: [],
+                targetFiles: [],
+                nearbyPageIds: [],
+                areaIds: [],
+                handoffs: [],
+                evidenceHash: "",
+                noveltyMatches: [],
+              },
+        }));
+      const pages = enriched.filter(
+        (page) => !map || !activeDecisionFor(input.activeDecisions ?? [], page, map),
+      );
+      hiddenByDecisions = enriched.length - pages.length;
+      return { value: pages };
     },
     maxAttempts: input.maxAttempts,
     cwd: input.cwd,
     signal: input.signal,
   });
   if (!outcome.ok) return { ok: false, error: outcome.error };
-  return { ok: true, pages: outcome.value };
+  return { ok: true, pages: outcome.value, hiddenByDecisions };
 }

@@ -1,7 +1,9 @@
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import { startOutline } from "@/lib/wiki/outline-ops";
+import { startPlanning } from "@/lib/wiki/planning-ops";
+import type { PlanningIntent } from "@/lib/wiki/outline-state";
 import { handle, HttpError, parseJson } from "@/app/api/http";
 import { opResponse } from "../respond";
+import { z } from "zod";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,7 +13,17 @@ type Body = {
   /** Optional `--model` selection for the agent CLI (validated server-side). */
   model?: string;
   cwd?: string;
+  intent?: PlanningIntent;
+  scoutBudget?: number;
+  pageBudget?: number;
 };
+
+const PlanningIntentSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("default") }),
+  z.object({ kind: z.literal("coverage") }),
+  z.object({ kind: z.literal("area"), slug: z.string().min(1) }),
+  z.object({ kind: z.literal("discovery") }),
+]);
 
 /**
  * POST /api/outline/start
@@ -25,10 +37,20 @@ export async function POST(req: Request) {
   return handle(async () => {
     const body = await parseJson<Body>(req);
     if (!body.agentId) throw new HttpError(400, "Missing agentId");
+    const intent = PlanningIntentSchema.safeParse(body.intent ?? { kind: "default" });
+    if (!intent.success) throw new HttpError(400, "Invalid Planning intent");
 
     const { cwd, wikiDir } = await resolveAppWikiTarget({ cwd: body.cwd });
     return opResponse(
-      await startOutline({ cwd, wikiDir, agentId: body.agentId, model: body.model }),
+      await startPlanning({
+        cwd,
+        wikiDir,
+        agentId: body.agentId,
+        model: body.model,
+        intent: intent.data,
+        scoutBudget: body.scoutBudget,
+        pageBudget: body.pageBudget,
+      }),
     );
   });
 }

@@ -36,7 +36,7 @@ import type { ScoutResult } from "./scout-run";
  * alter a cached result *without* changing the prompt text — a prompt edit
  * already invalidates on its own, since the prompt is part of the key.
  */
-export const SCOUT_CACHE_VERSION = 1;
+export const SCOUT_CACHE_VERSION = 2;
 
 /** Sentinel hash for a scoped file that could not be read (e.g. since-deleted). */
 const MISSING = "∅"; // ∅
@@ -72,7 +72,7 @@ export async function hashSliceFiles(
  */
 export function computeScoutCacheKey(input: {
   prompt: string;
-  fileHashes: Record<string, string>;
+  evidenceHash: string;
   agentId: string;
   model: string | null;
 }): string {
@@ -81,9 +81,26 @@ export function computeScoutCacheKey(input: {
     agent: input.agentId,
     model: input.model ?? null,
     prompt: input.prompt,
+    evidence: input.evidenceHash,
+  });
+  return createHash("sha256").update(payload, "utf8").digest("hex");
+}
+
+/**
+ * Relevant-evidence fingerprint used by human defer decisions. It deliberately
+ * excludes prompt wording, Agent, and model: only scoped source and nearby wiki
+ * context can revive a deferred concept.
+ */
+export function computeScoutEvidenceHash(input: {
+  fileHashes: Record<string, string>;
+  planningContext: unknown;
+}): string {
+  const payload = JSON.stringify({
+    v: SCOUT_CACHE_VERSION,
     files: Object.keys(input.fileHashes)
       .sort()
-      .map((p) => [p, input.fileHashes[p]]),
+      .map((path) => [path, input.fileHashes[path]]),
+    context: input.planningContext,
   });
   return createHash("sha256").update(payload, "utf8").digest("hex");
 }

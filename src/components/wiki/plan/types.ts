@@ -20,6 +20,8 @@ import type {
   BatchPageStatus,
   BatchPageState,
   CoverageScope,
+  PlanningIntent,
+  PlanningScope,
   OutlineStateSnapshot,
 } from "@/lib/wiki/outline-state";
 import type { TokenUsage, TokenBucket } from "@/lib/wiki/token-usage";
@@ -31,6 +33,8 @@ export type {
   BatchPageStatus,
   BatchPageState,
   CoverageScope,
+  PlanningIntent,
+  PlanningScope,
   OutlineStateSnapshot,
   TokenUsage,
   TokenBucket,

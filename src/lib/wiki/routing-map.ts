@@ -29,14 +29,16 @@ import { newPageId } from "@/lib/wiki/id";
 import { routingMapPath } from "@/lib/wiki/layout";
 import { loadPageDocs, loadWikiPages, setIdentity } from "@/lib/wiki/wiki-pages";
 import { canonicalPageUrl } from "@/lib/wiki/page-url";
+import { derivePagePurpose, normalizePagePurpose } from "@/lib/wiki/page-purpose";
 
 // v2 (ADR-0019): added per-page citation units (symbols/files/lines) + the
 // `bySymbol` reverse index. v3 (ADR-0025): added the per-page Capability
 // layer (`capabilities`) that capability search reads. v4 adds the canonical
-// id-bearing reader `url`, separating navigation from the storage slug. Bumping the version
+// id-bearing reader `url`, separating navigation from the storage slug. v5 adds
+// the one-line Page `purpose` used by lifecycle-aware Planning. Bumping the version
 // invalidates any older `index.json` so it is rebuilt on next load — the map
 // is a derived cache, no migration.
-export const ROUTING_MAP_VERSION = 4 as const;
+export const ROUTING_MAP_VERSION = 5 as const;
 
 /**
  * The atoms two pages can share for source overlap (ADR-0019). A symbol
@@ -87,6 +89,8 @@ export type PageInput = {
   slug: string;
   title: string;
   type: PageType;
+  /** Durable or deterministically-derived one-line job of this Page. */
+  purpose?: string;
   /** Structural role (ADR-0032); absent ⇒ inferred by {@link roleOf}. */
   role?: Role | null;
   parent: string | null;
@@ -118,6 +122,8 @@ export type RoutingMapEntry = {
   url: string;
   title: string;
   type: PageType;
+  /** One-line Page job; guaranteed by the builder even for legacy Pages. */
+  purpose: string;
   /**
    * Resolved structural role (ADR-0032). Optional for back-compat with
    * hand-built entries; the builder always fills it and consumers read it
@@ -159,6 +165,7 @@ export type SlimRoutingMapEntry = {
   url: string;
   title: string;
   type: PageType;
+  purpose: string;
   /** Resolved structural role (ADR-0032) — part of the agent-facing contract. */
   role?: Role;
   parent: string | null;
@@ -203,6 +210,7 @@ export function slimRoutingMap(map: RoutingMap): SlimRoutingMap {
       url: p.url,
       title: p.title,
       type: p.type,
+      purpose: p.purpose,
       role: p.role,
       parent: p.parent,
       provenance: p.provenance,
@@ -285,6 +293,7 @@ export function buildRoutingMap(pages: PageInput[]): RoutingMap {
       url: canonicalPageUrl(p),
       title: p.title,
       type: p.type,
+      purpose: derivePagePurpose({ purpose: p.purpose, title: p.title }),
       role: roleOf(p),
       parent: p.parent,
       provenance: p.provenance,
@@ -326,6 +335,7 @@ export async function pageInputsFromDisk(wikiDir: string): Promise<PageInput[]> 
       slug: page.slug,
       title: fm.title,
       type: fm.type,
+      purpose: derivePagePurpose({ purpose: fm.purpose, body: page.body, title: fm.title }),
       role: fm.role ?? null,
       parent: fm.parent ?? null,
       provenance: fm.provenance ?? null,
@@ -358,9 +368,19 @@ export async function writeRoutingMap(wikiDir: string): Promise<RoutingMap> {
 export async function loadRoutingMap(wikiDir: string): Promise<RoutingMap | null> {
   try {
     const raw = await readFile(routingMapPath(wikiDir), "utf8");
-    const parsed = JSON.parse(raw) as RoutingMap;
-    if (parsed?.version !== ROUTING_MAP_VERSION) return null;
-    return parsed;
+    const parsed = JSON.parse(raw) as RoutingMap & { version: number };
+    if (parsed?.version === ROUTING_MAP_VERSION) return parsed;
+    if (parsed?.version === 4 && Array.isArray(parsed.pages)) {
+      return {
+        ...parsed,
+        version: ROUTING_MAP_VERSION,
+        pages: parsed.pages.map((page) => ({
+          ...page,
+          purpose: derivePagePurpose({ title: page.title, purpose: page.purpose }),
+        })),
+      };
+    }
+    return null;
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw err;
@@ -396,6 +416,7 @@ export function stampIdentity(
     provenance?: Provenance;
     parent?: string | null;
     role?: Role | null;
+    purpose?: string;
   },
 ): string {
   const split = splitPage(source);
@@ -411,6 +432,7 @@ export function stampIdentity(
     if (opts.role === null || opts.role === "content") delete split.data.role;
     else split.data.role = opts.role;
   }
+  if (opts.purpose !== undefined) split.data.purpose = normalizePagePurpose(opts.purpose);
   return joinPage(split.data, split.body);
 }
 

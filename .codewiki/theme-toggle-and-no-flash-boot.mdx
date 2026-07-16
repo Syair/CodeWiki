@@ -1,0 +1,157 @@
+---
+title: Theme toggle and no-flash boot
+type: module
+generated_at_sha: c568508
+generated_at: 2026-07-15T20:01:26.391Z
+generated_by:
+  agent_id: claude
+  version: 2.1.210 (Claude Code)
+references:
+  - kind: symbol
+    path: src/components/theme-toggle.tsx
+    symbol: ThemeToggle
+    body_hash: e7eaed9746666442
+    signature_hash: 39d340756a7e66db
+  - kind: symbol
+    path: src/components/theme-toggle.tsx
+    symbol: apply
+    body_hash: 4cec6db8cb3b03cc
+    signature_hash: 680329c435d18de4
+  - kind: symbol
+    path: src/components/theme-toggle.tsx
+    symbol: readStoredTheme
+    body_hash: e9435da7db1a6c72
+    signature_hash: 785051e6c2a115a8
+  - kind: symbol
+    path: src/components/theme-toggle.tsx
+    symbol: subscribeTheme
+    body_hash: cd1e267352445013
+    signature_hash: c6a86e5063c4f2bf
+  - kind: symbol
+    path: src/app/layout.tsx
+    symbol: RootLayout
+    body_hash: ff41403bfca81967
+    signature_hash: 6374e639d86e8b16
+  - kind: lines
+    path: src/app/layout.tsx
+    lines:
+      - 34
+      - 42
+    body_hash: 44e2533d06101d93
+  - kind: file
+    path: src/app/(app)/layout.tsx
+  - kind: lines
+    path: src/app/globals.css
+    lines:
+      - 5
+      - 5
+    body_hash: 193c32249dee6027
+capabilities:
+  - path: src/components/theme-toggle.tsx
+    symbol: apply
+    purpose: apply a light/dark/system theme choice to the page by toggling the dark class on the document
+    status: internal
+    body_hash: 4cec6db8cb3b03cc
+    signature_hash: 680329c435d18de4
+  - path: src/components/theme-toggle.tsx
+    symbol: readStoredTheme
+    purpose: read the saved dark/light theme preference from localStorage, falling back to system
+    status: internal
+    body_hash: e9435da7db1a6c72
+    signature_hash: 785051e6c2a115a8
+id: 01KXKNZGSAZ43B4X2FCNKG170G
+provenance: outline
+parent: 01KVX7VWB4F86C0BWZD2EKVRKK
+---
+
+The **theme toggle** is a Light / Dark / System switcher rendered in the app header. It resolves a preference to a single `.dark` class on the `<html>` element, persists explicit choices in `localStorage`, and cooperates with a tiny boot script in the root layout so the correct theme is painted on the very first frame — no flash of the wrong background.
+
+<AtAGlance
+  purpose="Switch between light, dark, and system themes and persist the choice."
+  inputs="User clicks in the header dropdown; OS color-scheme preference; saved localStorage value."
+  outputs="Presence or absence of the .dark class on document.documentElement."
+  guarantees="The paint-time boot script and the toggle apply identical resolution logic, so there is no theme flash on load."
+  boundary="Owns theme resolution and persistence only. Colors themselves live in globals.css; header placement lives in the (app) layout."
+/>
+
+## Exports
+
+- **`ThemeToggle`** — the client component (`"use client"`) placed in the header by <CrossLink id="01KVX7VWB4F86C0BWZD2EKVRKK" page="App shell layout composition" />. It renders the icon button and dropdown, and drives all theme changes.
+
+Two module-internal helpers carry the reusable logic:
+
+- **`apply(theme)`** — toggles `.dark` on `document.documentElement` for a given `"light" | "dark" | "system"` value.
+- **`readStoredTheme()`** — reads the saved preference from `localStorage`, returning `"system"` when nothing valid is stored.
+
+<Citation path="src/components/theme-toggle.tsx" symbol="ThemeToggle" />
+
+## How a preference becomes a class
+
+A theme choice never sets colors directly. It only decides whether `.dark` is present on `<html>`; the `@custom-variant dark (&:is(.dark *))` rule in **globals.css** does the rest, so every `dark:` utility keys off that one class.
+
+<Citation path="src/components/theme-toggle.tsx" symbol="apply" />
+
+`apply` resolves `"system"` at call time via `matchMedia("(prefers-color-scheme: dark)")`, so choosing System means "follow the OS." An explicit Light or Dark short-circuits that check.
+
+<WorkedExample title="Choosing Dark, then System" takeaway="Explicit choices persist a key; System removes it and defers to the OS.">
+Start: nothing stored, OS is light → `.dark` absent.
+
+1. User clicks **Dark** → `choose("dark")` writes `localStorage.theme = "dark"`, calls `apply("dark")` → `.dark` added.
+2. User clicks **System** → `choose("system")` *removes* the `theme` key, calls `apply("system")`; OS is light → `.dark` removed.
+
+Output: with no key stored, the next page load resolves to the live OS preference.
+</WorkedExample>
+
+Note the asymmetry: an explicit choice **stores** a value, while System **deletes** the key rather than storing the string `"system"`. The absence of the key *is* the System state.
+
+## Persistence and cross-surface sync
+
+`ThemeToggle` reads the current value through `useSyncExternalStore`, not local component state:
+
+- **snapshot** — `readStoredTheme()` reads `localStorage`.
+- **server snapshot** — a constant `"system"`, keeping server render deterministic.
+- **subscribe** — `subscribeTheme` listens for two events.
+
+<Citation path="src/components/theme-toggle.tsx" symbol="subscribeTheme" />
+
+The browser's native `storage` event syncs **other tabs**, but it does not fire in the tab that made the write. So `choose` also dispatches a custom `codewiki-theme-change` event to refresh the **same tab**. A separate effect keeps System live: while the value is `"system"`, it re-runs `apply` whenever the OS flips light/dark.
+
+## The client/server boundary and the no-flash script
+
+The theme depends on `localStorage` and `matchMedia`, both browser-only. The server has no way to know the user's preference, so **`RootLayout`** (a server component) always renders the same HTML — without the `.dark` class. Left alone, React would hydrate light, then the toggle would snap to dark: a visible flash.
+
+The fix is a small blocking script injected into `<head>`, running **before first paint** and before React hydrates.
+
+<CodeEmbed path="src/app/layout.tsx" symbol="RootLayout">{`<script
+  dangerouslySetInnerHTML={{
+    __html: \`(function(){try{var t=localStorage.getItem('theme');
+      if(t==='dark'||((!t||t==='system')&&matchMedia('(prefers-color-scheme: dark)').matches))
+        document.documentElement.classList.add('dark');}catch(e){}})();\`,
+  }}
+/>`}</CodeEmbed>
+
+This mirrors `apply` exactly: explicit `dark`, or no key / `system` while the OS prefers dark, adds `.dark`. Because it runs synchronously in `<head>`, the first painted frame already has the right background.
+
+<Mermaid
+  title="Theme resolution across the boundary"
+  caption="The server never sets .dark; the inline script does, before React hydrates, which is why the html tag suppresses the hydration warning."
+  chart={`sequenceDiagram
+  participant S as Server (RootLayout)
+  participant H as head script
+  participant R as React / ThemeToggle
+  participant D as document.documentElement
+  S->>H: emit HTML (no .dark class)
+  H->>D: read localStorage + matchMedia, add .dark before paint
+  R->>R: hydrate; useSyncExternalStore reads stored theme
+  Note over R,D: user clicks → choose() → apply() toggles .dark`}
+/>
+
+Since the script mutates `<html>` before hydration, the DOM no longer matches the server markup. That mismatch is intentional, so the root layout sets **`suppressHydrationWarning`** on the `<html>` element to silence React's warning for that node only.
+
+<Note type="warning">
+Any change to `apply`'s resolution logic must be mirrored in the inline boot script string in `src/app/layout.tsx`, and vice-versa. They are duplicated on purpose — one runs pre-hydration where React is unavailable — so a drift between them reintroduces the theme flash.
+</Note>
+
+<Note type="info" title="Storage disabled">
+`readStoredTheme`, `choose`, and the boot script all wrap `localStorage` access in `try/catch`. In private mode or when storage is blocked, the toggle still applies the theme for the current session; only persistence across reloads is lost.
+</Note>

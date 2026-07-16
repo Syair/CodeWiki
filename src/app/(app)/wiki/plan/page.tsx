@@ -1,4 +1,6 @@
 import { PlanShell } from "@/components/wiki/plan/PlanShell";
+import { resolveAppWikiTarget } from "@/lib/wiki/target";
+import { listPagesWithFrontmatter } from "@/lib/wiki/wiki-pages";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +28,16 @@ export default async function PlanPage({ searchParams }: PlanPageProps) {
       ? ({ scope: "coverage" } as const)
       : scope === "area" && slug
         ? ({ scope: "area", slug } as const)
-        : null;
+        : scope === "discovery"
+          ? ({ scope: "discovery" } as const)
+          : null;
 
-  return <PlanShell initialScopedLaunch={initialScopedLaunch} />;
+  const { wikiDir } = await resolveAppWikiTarget();
+  const pageCount = (await listPagesWithFrontmatter(wikiDir)).length;
+  return (
+    <PlanShell
+      initialScopedLaunch={initialScopedLaunch}
+      initialWikiDescriptor={{ pageCount }}
+    />
+  );
 }

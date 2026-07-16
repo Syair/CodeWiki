@@ -1,0 +1,90 @@
+```mdx
+---
+title: Category page
+type: glossary
+generated_at_sha: "c568508"
+generated_at: "2026-07-15T20:25:57.336Z"
+generated_by:
+  agent_id: "claude"
+  version: "2.1.210 (Claude Code)"
+references:
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: roleOf
+  - kind: lines
+    path: src/lib/wiki/schema.ts
+    lines: [17, 29]
+  - kind: symbol
+    path: src/lib/wiki/categories.ts
+    symbol: shouldCategorize
+  - kind: symbol
+    path: src/lib/wiki/categories.ts
+    symbol: validateForest
+  - kind: lines
+    path: src/lib/wiki/categories.ts
+    lines: [20, 27]
+  - kind: symbol
+    path: src/lib/wiki/coverage.ts
+    symbol: computeCoverage
+  - kind: symbol
+    path: src/lib/wiki/category-write.ts
+    symbol: applyCategoryPlan
+  - kind: symbol
+    path: src/lib/wiki/category-rollup.ts
+    symbol: validateCategoryPlan
+  - kind: file
+    path: docs/adr/0032-category-tier-and-the-role-axis.md
+  - kind: file
+    path: CONTEXT.md
+---
+
+A **Category page** is a `role: category` page — a reference-less grouping page that sits above **Areas** as the bounded top tier of the navigation forest. It was introduced by ADR-0032 to give a sprawling wiki a legible "start here" without repurposing `type`, which ADR-0013 reserves for the reading lens (`flow | overview | module | glossary`) and never lets drive navigation.
+
+Structurally, a Category is `type: overview` with `role: category`, resolved through `<Citation path="src/lib/wiki/schema.ts" symbol="roleOf" />`. That puts it one step apart from an **Area**, which is the same `type: overview` but `role: area`. Same reading lens, different job in the forest. See <CrossLink page="Role vs. type — the ADR-0032 split" /> for the full role/type axis and its four migrated call sites.
+
+<AtAGlance
+  purpose="Group Area roots by meaning so a large wiki has a bounded, legible top tier."
+  inputs="Area titles and purposes only (never source)"
+  outputs="A reference-less overview page with role: category, parent: null"
+  guarantees="No references field, single tier, ~5–9 Areas per category, invisible below the size gate"
+  boundary="Structural/navigational grouping only — makes no coverage claim over code"
+/>
+
+## Defining constraints
+
+### No `references` field
+
+A Category is written with an empty `references` array — enforced at write time in `<Citation path="src/lib/wiki/category-write.ts" symbol="applyCategoryPlan" />`, which always sets `references: []` when minting a category page. This is the constraint everything else follows from.
+
+`<Citation path="src/lib/wiki/coverage.ts" symbol="computeCoverage" />` builds the coverage report by joining the file universe against each page's `references`: pages with `role === "area"` claim files into the `mapped` tier, every other page's references land in `documentedBy`. A Category falls into the non-Area branch of that join, but since its `references` array is always empty, the loop body over `entry.references` never executes for it. A Category therefore can never appear in `documentedBy` or `areaByFile` — it cannot make a file count as Mapped or Documented, and it can never claim jurisdiction over code. `<Citation path="src/lib/wiki/categories.ts" symbol="validateForest" />` enforces this as an invariant: rule `category-has-references` fires if a Category is ever found carrying a nonzero `referenceCount`.
+
+<Note type="info">
+A reference-less design also means reference-based Drift never fires on a Category — there is nothing in its frontmatter that can go stale against the code graph. Its intro text is regenerated whenever its Area membership changes, not in response to drift.
+</Note>
+
+### The size gate
+
+Categorization only engages once the Area-root count would otherwise sprawl past a comfortable "start here" list. `<Citation path="src/lib/wiki/categories.ts" symbol="shouldCategorize" />` implements the gate as `areaCount > DEFAULT_TARGET_ROOT_COUNT`, with the default threshold set to `7`:
+
+<WorkedExample title="Small vs. large repo" takeaway="Categories are invisible below the gate — a small repo stays a flat list of Area roots.">
+A repo with 6 Areas: `shouldCategorize(6)` returns `false`. All 6 Areas remain roots; no Category pages exist.
+
+A repo with 12 Areas: `shouldCategorize(12)` returns `true`. Consolidation's rollup pass partitions the 12 Areas into a small number of Categories, and the Categories — not the individual Areas — become the roots.
+</WorkedExample>
+
+Below the gate, a wiki reads fine as a flat root list, so no Categories are minted. This keeps the feature invisible on small codebases.
+
+### The target band
+
+Once categorization is active, each Category is meant to hold a legible number of Areas. `<Citation path="src/lib/wiki/categories.ts" symbol="DEFAULT_CATEGORY_BAND" />` defines the band as `{ min: 2, max: 9 }`, consumed by `<Citation path="src/lib/wiki/category-rollup.ts" symbol="validateCategoryPlan" />`, which rejects any proposed category whose Area count exceeds `band.max`. ADR-0032 frames the intended target loosely as roughly 5–9 Areas per category — the point is the self-balancing behavior, not the exact integers. A Category that grows past the top of the band gets a gated split proposal; one thinned to the bottom gets a gated merge or <CrossLink page="Dissolve" />.
+
+### Never a second tier
+
+Categories do not nest. `<Citation path="src/lib/wiki/categories.ts" symbol="validateForest" />` enforces `role: category ⇒ parent === null` as rule `category-nested`, and `applyCategoryPlan`/`applyRebalance` in `category-write.ts` never set a `parent` field when writing a Category, so a freshly minted one is always parentless by construction. A larger repo gets more Categories within the target band, never a second tier of super-categories — a category-of-categories would rebuild the deep single-spine structure ADR-0013 explicitly rejected. Roots are the Category tier plus the single global Overview; nothing sits above a Category.
+
+## Who draws the boundary
+
+Unlike Area formation, which is mechanical (Louvain partitioning over the import graph), Category boundaries are the one structural decision in the forest that is *not* mechanical — they are drawn by the agent from Area titles and purposes only, never from source, so a Category cannot smuggle a file into the coverage denominator. Ownership of the tier's lifecycle — seeding at bootstrap, rebalancing on <CrossLink page="Refresh Areas" />, gated split/merge — belongs to Consolidation; see <CrossLink page="Area clustering" /> for how the underlying Areas are formed before Categories ever group them.
+```
+
+CODEWIKI_PAGE_COMPLETE

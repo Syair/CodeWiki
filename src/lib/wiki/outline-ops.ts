@@ -60,13 +60,15 @@ import {
   progressByArea,
 } from "./planning-slices";
 import { DEFAULT_PAGE_BUDGET } from "./merge-run";
+import { buildPlanningBrief } from "./planning-brief";
+import { buildRoutingMap } from "./routing-map";
 import {
   computeCoveragePlanResult,
   type CoveragePlanResult,
 } from "./coverage-result";
 import { readPage } from "./read";
 import { splitPage } from "@/lib/drift/frontmatter";
-import { areaFilesFromReferences } from "./code-graph/area-detail";
+import { areaFilesFromReferences } from "./area-files";
 import type { AreaPlanScope } from "./outline-state";
 import type { WikiTarget } from "./target";
 
@@ -223,9 +225,7 @@ export async function startOutline(
       cwd,
       wikiDir,
       existingPages,
-      // ADR-0022 Round 1: opt-in via env until COD-41 validates the code-graph
-      // bootstrap end to end, then this becomes the default.
-      useAreaBootstrap: process.env.CODEWIKI_AREA_BOOTSTRAP === "1",
+      preparedRun: { kind: "bootstrap" },
     })
     .catch((err) => {
       console.error("[outline-ops] start pipeline crashed:", err);
@@ -378,7 +378,13 @@ export async function startCoveragePlan(
       cwd,
       wikiDir,
       existingPages,
-      planningBatch: { slices: selected, pageBudget },
+      preparedRun: {
+        kind: "batch",
+        slices: selected,
+        pageBudget,
+        brief: buildPlanningBrief({ map }),
+        map,
+      },
     })
     .catch((err) => {
       console.error("[outline-ops] coverage-plan pipeline crashed:", err);
@@ -492,7 +498,13 @@ export async function startAreaPlan(
       cwd,
       wikiDir,
       existingPages,
-      areaPlan: { overviewSlug: slug, targetFiles: coverageScope.targetFiles },
+      preparedRun: {
+        kind: "area",
+        slices: [],
+        pageBudget: DEFAULT_PAGE_BUDGET,
+        brief: buildPlanningBrief({ map: buildRoutingMap([]) }),
+        map: buildRoutingMap([]),
+      },
     })
     .catch((err) => {
       console.error("[outline-ops] area-plan pipeline crashed:", err);
@@ -546,7 +558,8 @@ export function reproposeOutline(
       cwd,
       wikiDir,
       existingPages: state.existingPages,
-      outlineOnly: true,
+      preparedRun: state.preparedRun ?? { kind: "bootstrap" },
+      reuseSurvey: true,
     })
     .catch(() => {});
 
@@ -573,19 +586,33 @@ export function approveOutline(
   const wanted = new Set(pageIds);
   // COD-71: for an Area plan, seed each page with the Area overview's id as its
   // forest parent so it generates as a child of the Area.
-  const parent = state.areaPlan?.parentId ?? undefined;
+  const parent = state.scope?.kind === "area" ? state.scope.parentId ?? undefined : undefined;
   const seeded: BatchPageState[] = state.draftPages
     .filter((p) => wanted.has(p.id))
-    .map((p) => ({
-      id: p.id,
-      title: p.title,
-      type: p.type,
-      topic: p.topic,
-      status: "queued",
-      stdout: "",
-      attempts: 0,
-      ...(parent ? { parent } : {}),
-    }));
+    .map((p) => {
+      const planningBrief =
+        state.preparedRun?.kind === "batch" || state.preparedRun?.kind === "area"
+          ? state.preparedRun.slices.find((slice) =>
+              p.evidence?.sourceSliceIds.includes(slice.id),
+            )?.planningBrief ?? state.preparedRun.brief.text
+          : state.preparedRun?.kind === "discovery"
+            ? state.preparedRun.brief.text
+            : undefined;
+      return {
+        id: p.id,
+        title: p.title,
+        type: p.type,
+        topic: p.topic,
+        purpose: p.purpose,
+        candidate_references: p.candidate_references,
+        evidence: p.evidence,
+        planningBrief,
+        status: "queued",
+        stdout: "",
+        attempts: 0,
+        ...(parent ? { parent } : {}),
+      };
+    });
   if (seeded.length === 0) {
     return fail("bad-request", "No matching draft pages to approve");
   }
@@ -761,7 +788,9 @@ export function editOutline(input: { cwd: string; action: EditAction }): OpResul
 
 /** The full snapshot for a project. Cheap; the PlanShell polls it every ~1s. */
 export function outlineSnapshot(input: { cwd: string }): OutlineStateSnapshot {
-  return getState(input.cwd);
+  const { preparedRun: _preparedRun, ...snapshot } = getState(input.cwd);
+  void _preparedRun;
+  return snapshot;
 }
 
 export type CoverageResultOp =
@@ -780,7 +809,11 @@ export async function coveragePlanResult(
   deps: OutlineOpDeps = defaultDeps,
 ): Promise<CoverageResultOp> {
   const state = getState(input.cwd);
-  if (!state.coverageScope) {
+  const coverage =
+    state.scope?.kind === "batch" || state.scope?.kind === "area"
+      ? state.scope.coverage
+      : state.coverageScope;
+  if (!coverage) {
     return {
       ok: false,
       error: {
@@ -805,5 +838,5 @@ export async function coveragePlanResult(
     };
   }
 
-  return { ok: true, result: computeCoveragePlanResult(state.coverageScope, report) };
+  return { ok: true, result: computeCoveragePlanResult(coverage, report) };
 }

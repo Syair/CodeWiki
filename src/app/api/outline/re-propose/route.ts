@@ -1,5 +1,5 @@
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import { reproposeOutline } from "@/lib/wiki/outline-ops";
+import { reproposePlanning } from "@/lib/wiki/planning-ops";
 import { handle, HttpError, parseJson } from "@/app/api/http";
 import { opResponse } from "../respond";
 
@@ -26,7 +26,7 @@ export async function POST(req: Request) {
 
     const { cwd, wikiDir } = await resolveAppWikiTarget();
     return opResponse(
-      reproposeOutline({ cwd, wikiDir, agentId: body.agentId, model: body.model }),
+      await reproposePlanning({ cwd, wikiDir, agentId: body.agentId, model: body.model }),
     );
   });
 }

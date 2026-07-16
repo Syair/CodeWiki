@@ -87,6 +87,7 @@ export function ReviewView({
   const [editingTopic, setEditingTopic] = useState(false);
   const [topicDraft, setTopicDraft] = useState("");
   const [newConcept, setNewConcept] = useState("");
+  const [matchedPageId, setMatchedPageId] = useState("");
   const [busy, setBusy] = useState(false);
 
   const selectedId =
@@ -116,7 +117,14 @@ export function ReviewView({
   // Estimated Coverage impact (COD-72) — only for runs launched from Coverage.
   // Recomputes as the kept selection / drafts change, so the reviewer sees the
   // effect of checking, unchecking, deleting, or editing a proposal live.
-  const coverageScope = state.coverageScope;
+  const coverageScope =
+    state.scope?.kind === "batch" || state.scope?.kind === "area"
+      ? state.scope.coverage
+      : undefined;
+  const planBatchInfo =
+    state.scope?.kind === "batch" || state.scope?.kind === "area"
+      ? state.scope.batch
+      : undefined;
   const keptIds = useMemo(
     () =>
       new Set(
@@ -131,10 +139,10 @@ export function ReviewView({
             state.draftPages,
             keptIds,
             coverageScope.targetFiles,
-            state.planBatchInfo?.targetAreas,
+            planBatchInfo?.targetAreas,
           )
         : null,
-    [coverageScope, state.draftPages, keptIds, state.planBatchInfo],
+    [coverageScope, state.draftPages, keptIds, planBatchInfo],
   );
   const targetSet = useMemo(
     () => new Set(coverageScope?.targetFiles ?? []),
@@ -147,7 +155,11 @@ export function ReviewView({
       for (const p of state.draftPages) {
         m.set(
           p.id,
-          proposalTargetHits(p.candidate_references, coverageScope.targetFiles).length,
+          proposalTargetHits(
+            p.candidate_references,
+            coverageScope.targetFiles,
+            p.evidence?.targetFiles,
+          ).length,
         );
       }
     }
@@ -155,7 +167,11 @@ export function ReviewView({
   }, [coverageScope, state.draftPages]);
   const selectedHits =
     coverageScope && selected
-      ? proposalTargetHits(selected.candidate_references, coverageScope.targetFiles)
+      ? proposalTargetHits(
+          selected.candidate_references,
+          coverageScope.targetFiles,
+          selected.evidence?.targetFiles,
+        )
       : [];
 
   const toggleGroup = (t: PageType) => {
@@ -185,6 +201,35 @@ export function ReviewView({
     const result = await readActionResponse(res);
     if (!result.ok) throw new Error(result.error);
     onMutated();
+  };
+
+  const decisionApi = async (body: object) => {
+    const res = await fetch("/api/outline/decision", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const result = await readActionResponse(res);
+    if (!result.ok) throw new Error(result.error);
+    onMutated();
+  };
+
+  const rememberDecision = async (
+    page: DraftPage,
+    reason: "duplicate" | "defer" | "not-useful",
+    existingPageId?: string,
+  ) => {
+    try {
+      await decisionApi({
+        op: "hide",
+        pageId: page.id,
+        reason,
+        matchedPageId: existingPageId,
+      });
+      setMatchedPageId("");
+    } catch (error) {
+      console.error(error);
+    }
   };
 
   const commitTitleEdit = async () => {
@@ -423,14 +468,14 @@ export function ReviewView({
                     ~{impact.estimatedGain} of {impact.targetTotal} gaps
                   </span>
                 </div>
-                {state.planBatchInfo && (
+                {planBatchInfo && (
                   <p className="mt-1 text-indigo-700/80 dark:text-indigo-300/80">
-                    Considered {state.planBatchInfo.gapsConsidered} gap
-                    {state.planBatchInfo.gapsConsidered === 1 ? "" : "s"} · analyzed{" "}
-                    {state.planBatchInfo.slicesAnalyzed} slice
-                    {state.planBatchInfo.slicesAnalyzed === 1 ? "" : "s"} across{" "}
-                    {state.planBatchInfo.areasAnalyzed} Area
-                    {state.planBatchInfo.areasAnalyzed === 1 ? "" : "s"}
+                    Considered {planBatchInfo.gapsConsidered} gap
+                    {planBatchInfo.gapsConsidered === 1 ? "" : "s"} · analyzed{" "}
+                    {planBatchInfo.slicesAnalyzed} slice
+                    {planBatchInfo.slicesAnalyzed === 1 ? "" : "s"} across{" "}
+                    {planBatchInfo.areasAnalyzed} Area
+                    {planBatchInfo.areasAnalyzed === 1 ? "" : "s"}
                     {impact.crossAreaFlows > 0
                       ? ` · ${impact.crossAreaFlows} cross-Area Flow${
                           impact.crossAreaFlows === 1 ? "" : "s"
@@ -450,6 +495,40 @@ export function ReviewView({
                   generation.
                 </p>
               </div>
+            )}
+
+            {state.planningDecisions.length > 0 && (
+              <details className="mt-3 rounded-md border border-border bg-background p-2 text-[11px]">
+                <summary className="cursor-pointer font-medium">
+                  {state.planningDecisions.length} hidden decision
+                  {state.planningDecisions.length === 1 ? "" : "s"}
+                </summary>
+                <ul className="mt-2 space-y-2">
+                  {state.planningDecisions.map((decision) => (
+                    <li key={decision.key} className="rounded bg-muted/40 p-2">
+                      <div className="font-medium">{decision.title}</div>
+                      <div className="text-muted-foreground">
+                        {decision.reason} · {new Date(decision.createdAt).toLocaleDateString()}
+                        {decision.matchedPageId ? ` · Page ${decision.matchedPageId}` : ""}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void decisionApi({ op: "restore", key: decision.key })}
+                        className="mt-1 font-medium text-primary hover:underline"
+                      >
+                        Restore
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <button
+                  type="button"
+                  onClick={() => void decisionApi({ op: "clear" })}
+                  className="mt-2 text-muted-foreground hover:text-foreground hover:underline"
+                >
+                  Clear all
+                </button>
+              </details>
             )}
 
             <button
@@ -494,7 +573,8 @@ export function ReviewView({
                     <button
                       onClick={() => deletePage(selected.id)}
                       className="flex items-center gap-1 rounded p-1 text-muted-foreground hover:bg-muted hover:text-destructive"
-                      aria-label="Delete proposal"
+                      aria-label="Remove this run"
+                      title="Remove this run (not remembered)"
                     >
                       <Trash2 className="size-3.5" />
                     </button>
@@ -666,6 +746,107 @@ export function ReviewView({
                     </ul>
                   )}
                 </div>
+
+                {selected.evidence && (
+                  <div className="mt-8 rounded-lg border border-border bg-muted/20 p-4">
+                    <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Why this Page was proposed
+                    </h2>
+                    <dl className="mt-3 grid gap-3 text-xs sm:grid-cols-2">
+                      <div>
+                        <dt className="font-medium">Coverage gaps</dt>
+                        <dd className="mt-1 text-muted-foreground">
+                          {selected.evidence.targetFiles.join(", ") || "No explicit target files"}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="font-medium">Planning slices</dt>
+                        <dd className="mt-1 text-muted-foreground">
+                          {selected.evidence.sourceSliceIds.join(", ") || "Discovery"}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="font-medium">Areas</dt>
+                        <dd className="mt-1 text-muted-foreground">
+                          {selected.evidence.areaIds.join(", ") || "Not Area-scoped"}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="font-medium">Nearby Pages extended</dt>
+                        <dd className="mt-1 text-muted-foreground">
+                          {selected.evidence.nearbyPageIds.join(", ") || "None"}
+                        </dd>
+                      </div>
+                    </dl>
+                    {selected.evidence.handoffs.length > 0 && (
+                      <p className="mt-3 text-xs text-muted-foreground">
+                        Handoffs: {selected.evidence.handoffs.map((handoff) => handoff.key).join(", ")}
+                      </p>
+                    )}
+                    {selected.evidence.noveltyMatches.length > 0 && (
+                      <div className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
+                        Overlap warning: {selected.evidence.noveltyMatches.map((match) => `${match.title} (${Math.round(match.score * 100)}% ${match.reason})`).join(", ")}. Source overlap is advisory and does not remove a proposal.
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {selected.origin === "agent" && (
+                  <div className="mt-8 border-t border-border pt-6">
+                    <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Remove proposal
+                    </h2>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Choose whether this applies only to this run or should inform future plans.
+                    </p>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void deletePage(selected.id)}
+                        className="rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted"
+                      >
+                        Remove this run
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void rememberDecision(selected, "defer")}
+                        disabled={!selected.evidence}
+                        className="rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted disabled:opacity-50"
+                      >
+                        Defer until relevant code changes
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void rememberDecision(selected, "not-useful")}
+                        className="rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted"
+                      >
+                        Not useful for this wiki
+                      </button>
+                    </div>
+                    {selected.evidence?.noveltyMatches.length ? (
+                      <div className="mt-3 flex items-center gap-2">
+                        <select
+                          value={matchedPageId}
+                          onChange={(event) => setMatchedPageId(event.target.value)}
+                          className="h-8 rounded-md border border-border bg-background px-2 text-xs"
+                        >
+                          <option value="">Select existing Page…</option>
+                          {selected.evidence.noveltyMatches.map((match) => (
+                            <option key={match.pageId} value={match.pageId}>{match.title}</option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          disabled={!matchedPageId}
+                          onClick={() => void rememberDecision(selected, "duplicate", matchedPageId)}
+                          className="rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted disabled:opacity-50"
+                        >
+                          Already covered
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                )}
 
                 <div className="mt-10">
                   <SurveyView state={state} collapsibleDefault />

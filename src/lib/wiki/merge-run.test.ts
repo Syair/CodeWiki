@@ -13,13 +13,17 @@ const fence = (o: unknown) => "```json\n" + JSON.stringify(o) + "\n```";
 const scout = (over: Partial<ScoutResult> = {}): ScoutResult => ({
   sliceId: "area:a",
   kind: "area",
+  areaIds: ["a"],
   areaTitles: ["A"],
+  nearbyPages: [],
+  evidenceHash: "evidence-a",
   candidates: [],
   handoffs: [],
   ...over,
 });
 
 const cand = (title: string, gaps: string[] = []) => ({
+  candidateId: `candidate:${title.toLowerCase().replace(/\s+/g, "-")}`,
   title,
   type: "flow" as const,
   purpose: "p",
@@ -113,11 +117,12 @@ describe("buildMergePrompt", () => {
 
 describe("mergeScoutProposals", () => {
   it("returns the merged page set", async () => {
+    const candidate = cand("Login handling");
     const agent = createFakeAgent({
-      respond: fence({ pages: [{ title: "Login handling", type: "flow", purpose: "p", topic: "t", candidate_references: [] }] }),
+      respond: fence({ pages: [{ title: "Login handling", type: "flow", purpose: "p", topic: "t", candidate_references: [], source_candidate_ids: [candidate.candidateId], source_handoff_keys: [] }] }),
     });
     const r = await mergeScoutProposals({
-      scouts: [scout({ candidates: [cand("Login handling")] })],
+      scouts: [scout({ candidates: [candidate] })],
       existingTitles: [],
       agent,
     });
@@ -130,7 +135,7 @@ describe("mergeScoutProposals", () => {
   it("spends no agent call and returns empty when there are no candidates", async () => {
     const agent = createFakeAgent({ respond: [] }); // would throw if invoked
     const r = await mergeScoutProposals({ scouts: [scout()], existingTitles: [], agent });
-    expect(r).toEqual({ ok: true, pages: [] });
+    expect(r).toEqual({ ok: true, pages: [], hiddenByDecisions: 0 });
     expect(agent.calls).toHaveLength(0);
   });
 
@@ -141,6 +146,8 @@ describe("mergeScoutProposals", () => {
       purpose: "p",
       topic: "t",
       candidate_references: [],
+      source_candidate_ids: ["candidate:x"],
+      source_handoff_keys: [],
     }));
     const agent = createFakeAgent({ respond: fence({ pages: overshoot }) });
     const r = await mergeScoutProposals({

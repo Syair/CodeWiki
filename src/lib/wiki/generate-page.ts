@@ -99,6 +99,10 @@ export type GenerateOptions = {
   provenance?: Provenance;
   /** Forest parent's page id (ADR-0013). Omit/null ⇒ this page is a root. */
   parent?: string | null;
+  /** Approved one-line Page purpose; stamped by CodeWiki after validation. */
+  purpose?: string;
+  /** Bounded hierarchy-aware context prepared by lifecycle-aware Planning. */
+  planningBrief?: string;
   /**
    * Auto-file under a parent inferred from this page's citations (ADR-0015)
    * when no explicit `parent` is given and this isn't a regen. Set by the
@@ -207,7 +211,7 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
   const existingPages: ExistingPage[] = existingMap
     ? existingMap.pages
         .filter((p) => p.slug !== opts.overwriteSlug)
-        .map((p) => ({ title: p.title, type: p.type }))
+        .map((p) => ({ title: p.title, type: p.type, purpose: p.purpose }))
     : [];
 
   let firstPrompt: string;
@@ -240,6 +244,8 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
       agentId: agent.id,
       agentVersion: agent.version,
       existingPages,
+      purpose: opts.purpose,
+      planningBrief: opts.planningBrief,
     });
   }
 
@@ -372,6 +378,7 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
   let pageId: string | undefined;
   let existingParent: string | null = null;
   let existingProvenance: Provenance | null = null;
+  let existingPurpose: string | undefined;
   if (opts.overwriteSlug) {
     const existing = await readPage(opts.overwriteSlug, wikiDir);
     const fm = existing ? splitPage(existing.source)?.frontmatter : undefined;
@@ -379,6 +386,7 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
       pageId = fm.id;
       existingParent = fm.parent ?? null;
       existingProvenance = fm.provenance ?? null;
+      existingPurpose = fm.purpose;
     } else if (existing) {
       // Frontmatter too corrupt for the strict parser — the reformat case.
       // Salvage identity leniently so the repaired page keeps its id (and
@@ -419,6 +427,7 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
     id: pageId,
     provenance: opts.provenance ?? existingProvenance ?? "outline",
     parent: resolvedParent,
+    purpose: opts.purpose ?? existingPurpose,
   });
 
   // Bind this page's cross-links to their targets' ids (ADR-0013) so they

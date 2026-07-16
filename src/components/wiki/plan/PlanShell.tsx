@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import {
   Sparkles,
   Loader2,
@@ -9,7 +10,12 @@ import {
   RefreshCw,
   Gauge,
 } from "lucide-react";
-import type { OutlineStateSnapshot, OutlinePhase, CoverageScope } from "./types";
+import type {
+  OutlineStateSnapshot,
+  OutlinePhase,
+  CoverageScope,
+  PlanningIntent,
+} from "./types";
 import { isTerminalPhase } from "./types";
 import { readActionResponse } from "@/lib/http/action-result";
 import { useAgents, type Agent } from "../use-agents";
@@ -25,12 +31,15 @@ const POLL_INTERVAL_MS = 1000;
 
 export type ScopedPlanLaunch =
   | { scope: "coverage" }
-  | { scope: "area"; slug: string };
+  | { scope: "area"; slug: string }
+  | { scope: "discovery" };
 
 export function PlanShell({
   initialScopedLaunch = null,
+  initialWikiDescriptor,
 }: {
   initialScopedLaunch?: ScopedPlanLaunch | null;
+  initialWikiDescriptor: { pageCount: number };
 }) {
   const [state, setState] = useState<OutlineStateSnapshot | null>(null);
   const [pendingScopedLaunch, setPendingScopedLaunch] =
@@ -90,7 +99,11 @@ export function PlanShell({
     const res = await fetch("/api/outline/start", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ agentId: agent.id, model: selectedModel || undefined }),
+      body: JSON.stringify({
+        agentId: agent.id,
+        model: selectedModel || undefined,
+        intent: { kind: "default" } satisfies PlanningIntent,
+      }),
     });
     const result = await readActionResponse(res);
     if (!result.ok) {
@@ -109,12 +122,13 @@ export function PlanShell({
     setPendingScopedLaunch({ scope: "coverage" });
     setActionError(null);
     try {
-      const res = await fetch("/api/outline/start-coverage", {
+      const res = await fetch("/api/outline/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           agentId: agent.id,
           model: selectedModel || undefined,
+          intent: { kind: "coverage" } satisfies PlanningIntent,
         }),
       });
       const result = await readActionResponse<OutlineStateSnapshot>(res);
@@ -140,13 +154,13 @@ export function PlanShell({
       setPendingScopedLaunch({ scope: "area", slug });
       setActionError(null);
       try {
-        const res = await fetch("/api/outline/start-area", {
+        const res = await fetch("/api/outline/start", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             agentId: agent.id,
             model: selectedModel || undefined,
-            slug,
+            intent: { kind: "area", slug } satisfies PlanningIntent,
           }),
         });
         const result = await readActionResponse<OutlineStateSnapshot>(res);
@@ -165,6 +179,29 @@ export function PlanShell({
     },
     [agent, selectedModel, fetchState],
   );
+
+  const handleStartDiscovery = useCallback(async () => {
+    if (!agent) return;
+    setActionError(null);
+    const res = await fetch("/api/outline/start", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        agentId: agent.id,
+        model: selectedModel || undefined,
+        intent: { kind: "discovery" } satisfies PlanningIntent,
+      }),
+    });
+    const result = await readActionResponse<OutlineStateSnapshot>(res);
+    if (!result.ok) {
+      setActionError(result.error);
+      void fetchState();
+      setPendingScopedLaunch(null);
+      return;
+    }
+    setState(result.data);
+    setPendingScopedLaunch(null);
+  }, [agent, selectedModel, fetchState]);
 
   // Scoped entry (COD-69/COD-71): the Coverage view and Area overview link here
   // with ?scope=coverage or ?scope=area&slug=<overview>. When we land idle with
@@ -187,7 +224,8 @@ export function PlanShell({
     // action's setState (error/refetch) is the whole point, same as the
     // initial fetchState effect above.
     if (initialScopedLaunch.scope === "coverage") void handleStartCoverage();
-    else void handleStartArea(initialScopedLaunch.slug);
+    else if (initialScopedLaunch.scope === "area") void handleStartArea(initialScopedLaunch.slug);
+    else void handleStartDiscovery();
   }, [
     initialScopedLaunch,
     state,
@@ -195,6 +233,7 @@ export function PlanShell({
     agent,
     handleStartCoverage,
     handleStartArea,
+    handleStartDiscovery,
   ]);
 
   const handleApprove = async (pageIds: string[]) => {
@@ -280,6 +319,8 @@ export function PlanShell({
     );
   }
 
+  const areaReplanSlug = state.scope?.kind === "area" ? state.scope.overviewSlug : null;
+
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {actionError && (
@@ -289,12 +330,21 @@ export function PlanShell({
         />
       )}
 
-      {state.coverageScope && state.phase !== "idle" && (
+      {(state.scope?.kind === "batch" || state.scope?.kind === "area") && state.phase !== "idle" && (
         <CoverageScopeBanner
-          scope={state.coverageScope}
-          areaTitle={state.areaPlan?.areaTitle}
+          scope={state.scope.coverage}
+          areaTitle={state.scope.kind === "area" ? state.scope.areaTitle : undefined}
         />
       )}
+
+      {(state.scope?.kind === "batch" || state.scope?.kind === "area") &&
+        state.scope.partitionDrift &&
+        state.phase !== "idle" && (
+          <div className="border-b border-amber-200 bg-amber-50 px-6 py-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
+            Some files are Unmapped. Planning can continue, but the current Area partition may be stale.{" "}
+            <Link href="/wiki/coverage" className="font-medium underline">Review Coverage</Link>
+          </div>
+        )}
 
       {state.phase === "idle" && (
         <IdleView
@@ -303,8 +353,9 @@ export function PlanShell({
           setSelectedAgentId={setSelectedAgentId}
           model={selectedModel}
           setModel={setSelectedModel}
-          existingPagesCount={state.existingPages.length}
+          existingPagesCount={initialWikiDescriptor.pageCount}
           onStart={handleStart}
+          onDiscovery={handleStartDiscovery}
         />
       )}
 
@@ -351,9 +402,11 @@ export function PlanShell({
           onRetry={handleRetry}
           onStartOver={handleStartOver}
           onReplan={
-            state.areaPlan
-              ? () => handleStartArea(state.areaPlan!.overviewSlug)
-              : handleStartCoverage
+            areaReplanSlug
+              ? () => handleStartArea(areaReplanSlug)
+              : state.scope?.kind === "discovery"
+                ? handleStartDiscovery
+                : handleStartCoverage
           }
         />
       )}
@@ -364,7 +417,9 @@ export function PlanShell({
           phaseAtError={describePriorPhase(state)}
           onStartOver={handleStartOver}
           onRepropose={
-            state.surveyMarkdown ? handleRepropose : undefined
+            state.surveyMarkdown || state.scope?.kind === "batch" || state.scope?.kind === "area"
+              ? handleRepropose
+              : undefined
           }
         />
       )}
@@ -515,6 +570,7 @@ function IdleView({
   setModel,
   existingPagesCount,
   onStart,
+  onDiscovery,
 }: {
   agents: Agent[] | null;
   agent: Agent | null;
@@ -523,6 +579,7 @@ function IdleView({
   setModel: (model: string) => void;
   existingPagesCount: number;
   onStart: () => Promise<void>;
+  onDiscovery: () => Promise<void>;
 }) {
   const isRegen = existingPagesCount > 0;
   return (
@@ -532,12 +589,12 @@ function IdleView({
       </div>
       <div className="text-center">
         <h1 className="text-3xl font-semibold tracking-tight">
-          {isRegen ? "Plan new pages" : "Plan your wiki"}
+          {isRegen ? "Plan the next batch" : "Build your initial wiki"}
         </h1>
         <p className="mt-3 text-sm text-muted-foreground">
           {isRegen
-            ? `CodeWiki will survey the codebase, then propose new pages that complement your ${existingPagesCount} existing page${existingPagesCount === 1 ? "" : "s"}. You'll review and approve before any generation runs.`
-            : "CodeWiki will survey the codebase, then propose a set of wiki pages. You'll review and approve the outline before per-page generation runs."}
+            ? `CodeWiki will compute live Coverage and propose a coherent workflow slice that extends your ${existingPagesCount} existing page${existingPagesCount === 1 ? "" : "s"}. You'll review the evidence before generation.`
+            : "CodeWiki will survey the codebase and propose the initial Area and Category structure. You'll review before generation."}
         </p>
       </div>
 
@@ -562,12 +619,23 @@ function IdleView({
         className="px-6 shadow-sm"
       >
         <Sparkles className="size-4" />
-        {isRegen ? "Survey for new pages" : "Start planning"}
+        {isRegen ? "Plan next batch" : "Build initial wiki"}
         <ArrowRight className="size-4" />
       </Button>
 
+      {isRegen && (
+        <button
+          type="button"
+          onClick={() => onDiscovery()}
+          disabled={!agent}
+          className="text-sm font-medium text-primary hover:underline disabled:opacity-50"
+        >
+          Discover emerging concepts
+        </button>
+      )}
+
       <p className="text-[11px] text-muted-foreground">
-        Survey takes ~1 minute. Outline takes ~1 minute. You&apos;ll review before any pages are generated.
+        You&apos;ll review every proposal before any pages are generated.
       </p>
     </div>
   );

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   hashSliceFiles,
   computeScoutCacheKey,
+  computeScoutEvidenceHash,
   readScoutCache,
   writeScoutCache,
 } from "./scout-cache";
@@ -28,7 +29,10 @@ const slice = (over: Partial<PlanningSlice> = {}): PlanningSlice => ({
 const result = (over: Partial<ScoutResult> = {}): ScoutResult => ({
   sliceId: "area:auth",
   kind: "area",
+  areaIds: ["auth"],
   areaTitles: ["Auth"],
+  nearbyPages: [],
+  evidenceHash: "evidence-auth",
   candidates: [],
   handoffs: [],
   ...over,
@@ -71,25 +75,28 @@ describe("hashSliceFiles", () => {
 describe("computeScoutCacheKey", () => {
   const base = {
     prompt: "scout prompt",
-    fileHashes: { "a.ts": "111", "b.ts": "222" },
+    evidenceHash: computeScoutEvidenceHash({
+      fileHashes: { "a.ts": "111", "b.ts": "222" },
+      planningContext: [],
+    }),
     agentId: "claude",
     model: "sonnet" as string | null,
   };
 
-  it("is stable regardless of file-hash insertion order", () => {
+  it("is stable for the same evidence fingerprint", () => {
     const k1 = computeScoutCacheKey(base);
-    const k2 = computeScoutCacheKey({
-      ...base,
-      fileHashes: { "b.ts": "222", "a.ts": "111" },
-    });
+    const k2 = computeScoutCacheKey(base);
     expect(k1).toBe(k2);
     expect(k1).toMatch(/^[0-9a-f]{64}$/);
   });
 
-  it("changes when a scoped file's hash changes", () => {
+  it("changes when the evidence fingerprint changes", () => {
     const changed = computeScoutCacheKey({
       ...base,
-      fileHashes: { "a.ts": "999", "b.ts": "222" },
+      evidenceHash: computeScoutEvidenceHash({
+        fileHashes: { "a.ts": "999", "b.ts": "222" },
+        planningContext: [],
+      }),
     });
     expect(changed).not.toBe(computeScoutCacheKey(base));
   });

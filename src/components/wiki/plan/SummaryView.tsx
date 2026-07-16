@@ -31,7 +31,12 @@ export function SummaryView(props: {
 }) {
   const { state, agent, onReplan, ...rest } = props;
   const batchProps = { state, agent, ...rest };
-  if (!state.coverageScope) return <BatchProgressView {...batchProps} />;
+  if (state.outcome) {
+    return <NoWorkSummary state={state} onStartOver={props.onStartOver} />;
+  }
+  if (state.scope?.kind !== "batch" && state.scope?.kind !== "area") {
+    return <BatchProgressView {...batchProps} />;
+  }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <CoveragePlanResultPanel
@@ -87,7 +92,11 @@ function CoveragePlanResultPanel({
   }, [load, batchSig]);
 
   const closed = result?.closed.length ?? 0;
-  const total = result?.targetTotal ?? state.coverageScope?.targetFiles.length ?? 0;
+  const coverage =
+    state.scope?.kind === "batch" || state.scope?.kind === "area"
+      ? state.scope.coverage
+      : undefined;
+  const total = result?.targetTotal ?? coverage?.targetFiles.length ?? 0;
   const remaining = result?.remaining.length ?? 0;
   const delta = result ? result.after - result.before : 0;
 
@@ -177,6 +186,50 @@ function CoveragePlanResultPanel({
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+function NoWorkSummary({
+  state,
+  onStartOver,
+}: {
+  state: OutlineStateSnapshot;
+  onStartOver: () => Promise<void>;
+}) {
+  const outcome = state.outcome!;
+  const caughtUp = outcome.kind === "no-gaps";
+  return (
+    <div className="mx-auto flex max-w-2xl flex-1 flex-col items-center justify-center px-8 py-16 text-center">
+      <div className="rounded-full bg-emerald-100 p-4 dark:bg-emerald-950">
+        <CheckCircle2 className="size-8 text-emerald-700 dark:text-emerald-300" />
+      </div>
+      <h1 className="mt-5 text-2xl font-semibold tracking-tight">
+        {caughtUp ? "Coverage is caught up" : "No coherent new Pages found"}
+      </h1>
+      <p className="mt-3 text-sm text-muted-foreground">
+        {caughtUp
+          ? `All ${outcome.files} source files are accounted for; ${outcome.documented} are Documented.`
+          : `Planning considered ${outcome.gapsConsidered} gap${outcome.gapsConsidered === 1 ? "" : "s"}, but scouts found no useful new Page or every candidate was already covered${outcome.hiddenByDecisions ? ` (${outcome.hiddenByDecisions} hidden by your decisions)` : ""}.`}
+      </p>
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-3 text-sm">
+        <Link href="/wiki/plan?scope=discovery" className="font-medium text-primary hover:underline">
+          Discover emerging concepts
+        </Link>
+        <Link href="/wiki/drift" className="font-medium text-primary hover:underline">
+          Check Drift
+        </Link>
+        <Link href="/wiki/consolidate" className="font-medium text-primary hover:underline">
+          Consolidate structure
+        </Link>
+      </div>
+      <button
+        type="button"
+        onClick={() => void onStartOver()}
+        className="mt-6 rounded-md border border-border px-4 py-2 text-sm hover:bg-muted"
+      >
+        Back to Planning
+      </button>
     </div>
   );
 }

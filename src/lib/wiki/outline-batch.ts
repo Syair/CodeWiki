@@ -62,6 +62,8 @@ async function runOnePage(opts: RunOnePageOptions): Promise<void> {
       agent,
       topic: page.topic,
       type: page.type,
+      purpose: page.purpose,
+      planningBrief: page.planningBrief,
       cwd,
       wikiDir,
       // COD-71: Area-detail pages carry an explicit forest parent (the Area
@@ -241,7 +243,7 @@ export async function runBatch(
   // so it is wrapped and its outcome only *upgrades* the landing target.
   let categoryLanding: string | undefined;
   const afterBatch = getState(projectPath);
-  if (afterBatch.areaBootstrap && !signal.aborted) {
+  if ((afterBatch.scope?.kind === "bootstrap" || afterBatch.areaBootstrap) && !signal.aborted) {
     try {
       const sha = await systemGit.headSha(cwd);
       if (sha) {

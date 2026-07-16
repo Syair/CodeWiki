@@ -1,0 +1,139 @@
+---
+title: API request hardening
+type: flow
+generated_at_sha: c568508
+generated_at: 2026-07-15T20:20:17.615Z
+generated_by:
+  agent_id: claude
+  version: 2.1.210 (Claude Code)
+references:
+  - kind: symbol
+    path: src/proxy.ts
+    symbol: proxy
+    body_hash: 7413520168157bef
+    signature_hash: 3f321862f897308b
+  - kind: symbol
+    path: src/proxy.ts
+    symbol: forbidden
+    body_hash: 1ae8c93b5446c89b
+    signature_hash: 6de4b94f4beb4456
+  - kind: lines
+    path: src/proxy.ts
+    lines:
+      - 3
+      - 4
+    body_hash: c0e77ededbfa06c5
+  - kind: lines
+    path: src/proxy.ts
+    lines:
+      - 56
+      - 58
+    body_hash: d1f3bd7fa0930373
+  - kind: lines
+    path: next.config.ts
+    lines:
+      - 1
+      - 10
+    body_hash: d59db42bc840c7dc
+capabilities:
+  - path: src/proxy.ts
+    symbol: forbidden
+    purpose: build a uniform 403 JSON response for a rejected API request
+    status: internal
+    body_hash: 1ae8c93b5446c89b
+    signature_hash: 6de4b94f4beb4456
+id: 01KXKQ50QJ0R6FTZTTWCW83P6S
+provenance: outline
+parent: 01KVVYC37EPN5BNVWPRMW20VNX
+---
+
+Every request under `/api/*` passes through `src/proxy.ts` before it reaches a route handler. This is Next.js 16's `proxy.ts` convention — the renamed successor to `middleware.ts` — and CodeWiki uses it as a single choke point that rejects requests that aren't a genuinely local, same-page call.
+
+<AtAGlance
+  purpose="Reject any /api/* request that isn't a same-origin call from the local machine, before it reaches a route handler."
+  inputs="Incoming NextRequest: Host, Origin, Sec-Fetch-Site headers, HTTP method"
+  outputs="NextResponse.next() to continue, or a 403 JSON error response"
+  guarantees="All methods get a loopback Host check; state-changing methods additionally get a same-origin check"
+  boundary="Runs once per matched request, ahead of routing — does not touch request bodies, auth, or business logic"
+/>
+
+## Why a local server needs this
+
+CodeWiki runs a Next.js server on the developer's own machine and exposes filesystem and process operations through `/api/*` routes — starting agent processes, reading source files, writing pages, running drift repair. Binding that server to loopback keeps it off the network, but loopback binding alone does not stop a hostile page open in the *same browser* from reaching it.
+
+Two browser-native attacks specifically target this shape of tool:
+
+- **DNS rebinding.** A malicious page's DNS name can be re-pointed after load to resolve to `127.0.0.1`, letting attacker-controlled JavaScript issue same-origin-looking requests to the local server under a hostname the server never expected.
+- **Cross-site request forgery.** Any tab open in the same browser — not just a malicious one — can fire a `fetch` or form submission at `localhost:<port>` using the ambient network access every browser grants to loopback addresses.
+
+Because the CodeWiki UI itself is "just a browser tab talking to a local server," the server cannot distinguish "the CodeWiki tab" from "any other tab" by network path alone. `proxy` closes that gap by checking the *headers a browser attaches automatically* rather than trusting the transport.
+
+<Mermaid
+  title="Request hardening in proxy"
+  caption="Every method passes the Host check; only state-changing methods take the same-origin branch."
+  chart={`flowchart TD
+  A[Request to /api/*] --> B{Host header resolves to a loopback hostname?}
+  B -- no --> R1[403: not localhost]
+  B -- yes --> C{Method is GET, HEAD, or OPTIONS?}
+  C -- yes --> N[NextResponse.next]
+  C -- no --> D{Sec-Fetch-Site is cross-site?}
+  D -- yes --> R2[403: cross-site]
+  D -- no --> E{Origin header present?}
+  E -- no --> N
+  E -- yes --> F{Origin matches request scheme plus Host?}
+  F -- yes --> N
+  F -- no --> R3[403: cross-origin]`}
+/>
+
+## Loopback-only Host check (DNS-rebinding protection)
+
+`proxy` runs this check on **every** request, regardless of method. It reads the raw `Host` header and parses it as a URL to extract the hostname:
+
+<CodeEmbed path="src/proxy.ts" symbol="proxy">{`const host = request.headers.get("host");
+let hostname: string;
+try {
+  hostname = new URL(\`http://\${host}\`).hostname.toLowerCase();
+} catch {
+  return forbidden("Invalid request host");
+}
+if (!host || !LOOPBACK_HOSTS.has(hostname)) {
+  return forbidden("CodeWiki API is available only through localhost");
+}`}</CodeEmbed>
+
+The hostname must be a member of `LOOPBACK_HOSTS` — `localhost`, `127.0.0.1`, `::1`, or the bracketed `[::1]`. Anything else — including a rebound DNS name that currently resolves to `127.0.0.1` — fails the check and gets a 403 from `forbidden`.
+
+<Note type="warning" title="Read the raw Host header, not request.nextUrl">
+The code deliberately reads `request.headers.get("host")` instead of `request.nextUrl.hostname`. CodeWiki's build uses a standalone Next output (see `next.config.ts`), and in that mode `nextUrl` is normalized to the server's configured hostname — it would silently hide a spoofed `Host` header instead of exposing it. Using the `URL` constructor to parse the header as `http://` plus the header value (rather than splitting the string by hand) also lets the check handle ports and bracketed IPv6 addresses correctly.
+</Note>
+
+Parsing the `Host` header can throw on an empty or malformed value — that path also returns a 403 rather than falling through to `NextResponse.next()`, so any Host the parser can't make sense of is treated as untrusted.
+
+## Same-origin checks on state-changing methods (CSRF protection)
+
+Requests using `GET`, `HEAD`, or `OPTIONS` — defined in `SAFE_METHODS` — return `NextResponse.next()` immediately after the Host check, since these methods aren't supposed to mutate state. Every other method (`POST`, `PUT`, `PATCH`, `DELETE`, …) must additionally pass a same-origin check built from two browser-supplied headers.
+
+<StepList>
+<Step number={1} title="Reject explicit cross-site requests">
+If `Sec-Fetch-Site` is present and equals `"cross-site"`, the request is rejected immediately. This header is set by the browser itself — a page cannot forge or omit it the way it can forge a body or query string — so a `cross-site` value is a reliable signal that the request originated from a different site than the one the tab is on.
+</Step>
+<Step number={2} title="Validate Origin when present">
+If an `Origin` header is present, it must parse as a URL whose origin equals the request's own scheme plus the already-validated `Host` header. A mismatch — or an `Origin` that fails to parse — returns a 403.
+</Step>
+<Step number={3} title="Allow requests with no Origin at all">
+If `Origin` is absent, the request passes this step. Browsers always attach `Origin` to cross-origin and same-origin state-changing requests, so its absence means the caller isn't a browser fetch in the first place — see the CLI exemption below.
+</Step>
+</StepList>
+
+<WorkedExample title="A malicious tab tries to hit the drift-repair API" takeaway="The Sec-Fetch-Site check alone stops the attack before Origin is even inspected.">
+A user has CodeWiki open at `http://localhost:4317` and, in another tab, visits an unrelated malicious site. That page's script runs a cross-origin `fetch` with method `POST` against `http://localhost:4317/api/repair/apply`.
+
+The browser attaches a `Sec-Fetch-Site` value of `cross-site` to this request because it originates from a different site. `proxy` sees `POST` is not in `SAFE_METHODS`, checks `Sec-Fetch-Site`, finds the cross-site value, and returns a 403 without ever reaching the route handler for `repair/apply`.
+</WorkedExample>
+
+<Note type="info" title="The local CLI shim is exempt by construction, not by allowlist">
+CodeWiki's CLI issues requests directly (not through a browser), so they carry no `Sec-Fetch-Site` and no `Origin` header at all. Both checks in `proxy` treat "header absent" as "not a browser cross-origin request" and let the call through — there is no separate allowlist or bypass flag for the CLI; it simply doesn't trigger the signals a browser attaches.
+</Note>
+
+## Where this sits in the request path
+
+The `config.matcher` at the bottom of `src/proxy.ts` scopes `proxy` to `/api/:path*`, so it does not run for page navigations — only for the route handlers under `src/app/api/**` (agents, drift, outline, catchup, consolidate, generate, source, and the rest of the surface documented in <CrossLink id="01KXHNWGXCR7532EAJ5AEQYDNP" page="Integration APIs" />). Because `proxy` runs ahead of routing, a route handler never has to re-check Host or Origin itself — a rejected request never reaches its `route.ts` file.

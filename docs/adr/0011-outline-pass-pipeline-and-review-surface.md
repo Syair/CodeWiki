@@ -1,5 +1,7 @@
 # Outline pass: pipeline shape, persistence, and review surface
 
+> **Amended by [ADR-0034](0034-lifecycle-aware-outline-planning.md).** One tagged Planning Interface replaces the overlapping start modes; drafts remain memory-only, proposal evidence survives review/generation, and only explicit personal decisions are durable.
+
 > **Amended by [ADR-0013](0013-hierarchical-identity-forest-and-routing-map.md).** Outline-pass pages now receive an immutable **id** and land as forest **roots**; filing them under parents in the navigation forest is deferred to **Consolidation** (ADR-0015), not done by the outline pass. The review surface and pipeline below are otherwise unchanged.
 
 The "user clicks Plan pages → wiki appears" flow is parameterised by twelve coupled decisions, captured here in one ADR because they reinforce each other. Each subsection is one decision plus the reasoning that's not derivable from the code alone.

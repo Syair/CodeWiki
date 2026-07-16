@@ -1,0 +1,263 @@
+---
+title: Page compile pipeline
+type: flow
+generated_at_sha: c568508
+generated_at: 2026-07-15T20:23:06.024Z
+generated_by:
+  agent_id: claude
+  version: 2.1.210 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/compile-core.tsx
+    symbol: compilePageWithComponents
+    body_hash: 9e5fc5ce108efa7b
+    signature_hash: 0c199168f9f65801
+  - kind: symbol
+    path: src/lib/wiki/compile-core.tsx
+    symbol: rejectBareMdxExpressions
+    body_hash: ae92728570f5084f
+    signature_hash: 6db5473ea762e331
+  - kind: symbol
+    path: src/lib/wiki/compile-cache.ts
+    symbol: compilePageCached
+    body_hash: 93531a75a0794059
+    signature_hash: a10cfab93f8b8f6f
+  - kind: symbol
+    path: src/lib/wiki/compile-cache.ts
+    symbol: _clearCompileCache
+    body_hash: 59e304e117daa1cc
+    signature_hash: 4fbb6a0a6bb53960
+  - kind: symbol
+    path: src/lib/wiki/compile-validation.ts
+    symbol: validatePageCompiles
+    body_hash: 0c14adbabb940060
+    signature_hash: 5e4d5313906fed66
+  - kind: symbol
+    path: src/lib/wiki/component-vocabulary.ts
+    symbol: ALLOWED_COMPONENT_NAMES
+    body_hash: 3016235fd16577ca
+    signature_hash: e55da028d250e075
+  - kind: symbol
+    path: src/lib/wiki/render.tsx
+    symbol: compilePage
+    body_hash: da73b514b32a0053
+    signature_hash: 5cf773f70158ab29
+  - kind: symbol
+    path: src/components/mdx/index.ts
+    symbol: MDX_COMPONENTS
+    body_hash: 31182eed988f93cf
+    signature_hash: 8c863fcfc7c77d86
+  - kind: symbol
+    path: src/lib/wiki/validate.ts
+    symbol: validateComponents
+    body_hash: 03072782c8bba41a
+    signature_hash: 660a61ed033b6f8b
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: FrontmatterSchema
+    body_hash: 882c9ead32825577
+    signature_hash: 70dfa3e26592e101
+  - kind: symbol
+    path: src/lib/wiki/read.ts
+    symbol: readPage
+    body_hash: bc88d52c01bc31fb
+    signature_hash: 51615f5d04e366ba
+  - kind: symbol
+    path: src/app/(app)/wiki/[slug]/page.tsx
+    symbol: WikiPage
+    body_hash: 316390c905b7d6a2
+    signature_hash: e09a60ca3ddf050f
+  - kind: symbol
+    path: src/lib/wiki/save-page.ts
+    symbol: savePage
+    body_hash: cd91b70accc79062
+    signature_hash: 5adc49b116fbb5e2
+  - kind: symbol
+    path: src/lib/wiki/format-health.ts
+    symbol: checkPageFormat
+    body_hash: 88381f37ba568e72
+    signature_hash: e4d807093417b9cf
+  - kind: symbol
+    path: src/lib/wiki/generate-page.ts
+    symbol: generatePage
+    body_hash: 7991e3885e261f4e
+    signature_hash: 446e67d21ca98495
+  - kind: symbol
+    path: src/lib/wiki/title-rule.ts
+    symbol: validateTitle
+    body_hash: 5e719a4be4fed86a
+    signature_hash: 260eb9ba6bb30b32
+  - kind: symbol
+    path: src/lib/wiki/component-vocabulary.ts
+    symbol: ALLOWED_COMPONENT_NAMES
+    body_hash: 4855d8a1d1cde36c
+    signature_hash: e55da028d250e075
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: ALLOWED_JSX_TAGS
+    body_hash: 1061fc3d4eaedfc1
+    signature_hash: 9ec8684cc63b8618
+  - kind: symbol
+    path: src/lib/wiki/title-rule.ts
+    symbol: flagRunbookTitle
+    body_hash: 6f04d53206e1d2a0
+    signature_hash: ed2f3bf1aee3a24a
+  - kind: symbol
+    path: src/lib/wiki/format-health.ts
+    symbol: checkAllPagesFormat
+    body_hash: 8db31461f5abca57
+    signature_hash: 457fad54b9f13d64
+  - kind: symbol
+    path: src/lib/wiki/format-health.ts
+    symbol: salvageIdentity
+    body_hash: 28c53b2823d5ed5d
+    signature_hash: 1153a85c93d3baed
+capabilities:
+  - path: src/lib/wiki/compile-core.tsx
+    symbol: compilePageWithComponents
+    purpose: compile MDX source plus frontmatter into a React tree using a caller-supplied component map — the single gate any page must pass
+    status: exported
+    body_hash: 9e5fc5ce108efa7b
+    signature_hash: 0c199168f9f65801
+  - path: src/lib/wiki/compile-cache.ts
+    symbol: compilePageCached
+    purpose: compile a page for the reader with a process-level, content-hashed memo so identical source is never recompiled twice
+    status: exported
+    body_hash: 93531a75a0794059
+    signature_hash: a10cfab93f8b8f6f
+  - path: src/lib/wiki/compile-validation.ts
+    symbol: validatePageCompiles
+    purpose: check that MDX source compiles without pulling in the browser UI bundle — headless compile gate for the MCP write path
+    status: exported
+    body_hash: 0c14adbabb940060
+    signature_hash: 5e4d5313906fed66
+  - path: src/lib/wiki/render.tsx
+    symbol: compilePage
+    purpose: compile a page with the real reader UI component set (uncached) for generation-time and drift-sweep checks
+    status: exported
+    body_hash: da73b514b32a0053
+    signature_hash: 5cf773f70158ab29
+  - path: src/lib/wiki/validate.ts
+    symbol: validateComponents
+    purpose: scan MDX source for JSX tags outside the locked component allowlist before or alongside compiling
+    status: exported
+    body_hash: 03072782c8bba41a
+    signature_hash: 660a61ed033b6f8b
+id: 01KXKQG9NYZMYFR8BXY97PVZBV
+provenance: outline
+---
+
+A wiki page on disk is a string: YAML frontmatter plus MDX body. Turning that string into something a browser (or a headless validator) can act on runs through four steps — extract, validate, compile, render — split across three small modules: **compile-cache.ts**, **compile-core.tsx**, and **compile-validation.ts**. Both the reader UI and the headless MCP write path funnel through the same compile core; they differ only in which component map they hand it.
+
+<AtAGlance
+  purpose="Turn a page's raw MDX source into either a rendered React tree (reader) or a pass/fail compile check (MCP write path)."
+  inputs="Raw MDX source string (frontmatter + body)"
+  outputs="A React content tree plus parsed Frontmatter (reader), or a resolved/rejected Promise (validation)"
+  guarantees="Every accepted page passes the same frontmatter schema and bare-expression checks, regardless of caller"
+  boundary="Covers extract → validate → compile → render for one page's source; agent-side generation retries and title/completeness checks live upstream in generation"
+/>
+
+## The three modules
+
+`compile-core.tsx` holds the one real implementation: `compilePageWithComponents` calls `next-mdx-remote`'s `compileMDX`, runs a custom remark plugin (`rejectBareMdxExpressions`) that rejects stray `{expr}` prose outside `<CodeEmbed>` children, and validates the parsed frontmatter against `FrontmatterSchema`. It takes the component map as a parameter instead of importing one, which is what lets two very different callers reuse it.
+
+`compile-cache.ts` and `compile-validation.ts` are both thin wrappers around that core, built for opposite goals:
+
+- **compile-cache.ts** wraps `compilePage` (the reader's full-component variant, from `render.tsx`) in a process-level, content-hashed memo. It exists purely for repeat-request speed on the reader path.
+- **compile-validation.ts** wraps `compilePageWithComponents` with stub components and no cache at all. It exists purely to answer "does this compile," once, at write time, without importing any browser-only UI code.
+
+<Mermaid
+  title="Two callers, one compile core"
+  caption="The reader path caches a full render; the MCP write path validates once with stubs and never caches."
+  chart={`sequenceDiagram
+  participant Reader as WikiPage route
+  participant Cache as compile-cache.ts
+  participant Core as compile-core.tsx
+  participant UIComp as MDX_COMPONENTS (full)
+  participant Writer as save-page.ts (MCP)
+  participant Val as compile-validation.ts
+  participant Stub as StubComponent
+
+  Reader->>Cache: compilePageCached(source)
+  Cache->>Cache: sha1(source), check memo
+  alt cache miss
+    Cache->>Core: compilePageWithComponents(source, MDX_COMPONENTS)
+    Core->>UIComp: render tree with real components
+    Core-->>Cache: CompiledPage
+  else cache hit
+    Cache-->>Cache: reuse cached Promise
+  end
+  Cache-->>Reader: CompiledPage (content + frontmatter)
+
+  Writer->>Val: validatePageCompiles(source)
+  Val->>Core: compilePageWithComponents(source, VALIDATION_COMPONENTS)
+  Core->>Stub: render tree with stub no-ops
+  Core-->>Val: CompiledPage (discarded)
+  Val-->>Writer: resolve, or throw`}
+/>
+
+## Extract
+
+The chain starts before any of these three modules: `readPage` (`read.ts`) reads a `.mdx` file off disk by slug and returns a `RawPage` — the raw source string, unopened. Nothing here inspects frontmatter or body; that string is what every later stage consumes.
+
+## Validate — two different gates, two different times
+
+"Validate" is not one check. Two separate gates run at two separate moments, and only one of them lives inside the modules this page documents.
+
+**Compile-time** (inside `compilePageWithComponents` itself, on every call from either caller):
+- `rejectBareMdxExpressions` walks the parsed MDX tree and throws on any `mdxTextExpression`/`mdxFlowExpression` node that isn't a `<CodeEmbed>` child — catching things like an unescaped `{n}` in prose that would otherwise compile fine and only break when React renders it.
+- `next-mdx-remote`'s own MDX parser rejects malformed syntax, and `blockDangerousJS: true` blocks executable JS such as `eval(...)` in an expression.
+- `FrontmatterSchema.safeParse` rejects missing `title`, an invalid `type`, a missing `generated_at_sha`, or malformed `references`/`capabilities` entries.
+
+**Generation-time** (upstream of this pipeline, run by callers before or alongside compiling): `validateComponents` (`validate.ts`) regex-scans the MDX body for PascalCase JSX tags outside `ALLOWED_COMPONENT_NAMES` — a fast pre-check that catches an invented component name compiling would only reveal indirectly (the render throws a "not a function" style error under a client component, not "unknown component"). Title-form and section-completeness checks (`validateTitle`, `validatePageCompleteness`) run only inside page generation, never inside `compile-core.tsx`. See <CrossLink id="01KXKQG9NYZMYFR8BXY97PVZBV" page="Generated-page validation gate" /> and <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" /> for that upstream gate.
+
+<Note type="info" title="Why two gates instead of one">
+`validateComponents` is a cheap regex scan callers can run before paying for a full MDX compile — `generate-page.ts` and `save-page.ts` both call it first so a disallowed component fails fast, before the expensive `compileMDX` pass runs. Bundling that scan into `compile-core.tsx` itself would force even the reader's read path to carry it on every request.
+</Note>
+
+## Compile
+
+`compilePageWithComponents` is the single choke point. Whatever runs upstream, every accepted page passes through it exactly once per compile call, receiving a `components` map as a parameter rather than importing one — which is the seam the two calling paths exploit.
+
+<DataShape name="CompiledPage" description="What compilePageWithComponents resolves to, reused by both the cache and the render call site.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| content | `ReactNode` | The rendered/renderable MDX tree, bound to whichever component map was supplied | React element tree for the page body |
+| frontmatter | `Frontmatter` | Parsed, schema-validated frontmatter | `{ title: "...", type: "flow", ... }` |
+</DataShape>
+
+## Render — where the component vocabulary splits
+
+`component-vocabulary.ts` deliberately holds only a flat list of allowed **names** (`ALLOWED_COMPONENT_NAMES`) with zero React or component imports — its header comment states why: the headless MCP server needs those names for validation but must never pull browser-only UI libraries into its startup bundle. `schema.ts` derives `ALLOWED_JSX_TAGS` from that same list, so the name vocabulary and the allow-list check share one source.
+
+The two callers each build their own component *map* from that shared name list:
+
+- `render.tsx`'s `compilePage` passes `MDX_COMPONENTS` (`components/mdx/index.ts`) — the real implementations, including client components such as `Mermaid` that load the `mermaid` npm package in the browser.
+- `compile-validation.ts` builds `VALIDATION_COMPONENTS` by mapping every name in `ALLOWED_COMPONENT_NAMES` to the same no-op `StubComponent`. It never imports `components/mdx`, so the MCP process never touches `Mermaid`, `Lucide`, or any other browser-only dependency — it only needs to know the compile succeeds, not what the tree looks like.
+
+This is the "static, importable by both" part: it's the *name list*, not the component implementations, that's shared — and it's shared precisely so each side can supply its own weight-appropriate implementation of that same vocabulary.
+
+## What gets cached, and how it's invalidated
+
+Only the reader path caches anything. `compile-cache.ts`'s `compilePageCached` keys a `Map<string, Promise<CompiledPage>>` by `sha1(source)` — a hash of the full page string, frontmatter included — never by slug, mtime, or wall-clock time.
+
+<WorkedExample title="Editing a page's body busts its own cache entry" takeaway="Invalidation is implicit: a changed source hashes to a new key, so a stale body can never be served from cache.">
+1. `page.tsx` calls `compilePageCached(sourceV1)` for `docs/foo`. Cache miss — `compilePage(sourceV1)` runs, its pending `Promise` is stored under `key = sha1(sourceV1)`.
+2. A second request for the same page arrives before the compile settles. `compilePageCached(sourceV1)` finds the pending `Promise` already in the map and returns it directly — the two requests share one `compileMDX` call instead of racing two.
+3. An agent edits the file via `save-page.ts`, producing `sourceV2`. The next read calls `compilePageCached(sourceV2)`; `sha1(sourceV2) !== sha1(sourceV1)`, so it's a fresh miss, not a hit on stale content.
+4. `sourceV1`'s entry is untouched — it just ages toward eviction. Once the map exceeds 512 entries, the oldest (least-recently-touched) key is dropped via `Map`'s insertion-order iteration; every cache hit re-inserts its entry to refresh recency first.
+5. If step 1's compile had thrown instead (bad frontmatter, disallowed component), the `.catch` handler deletes that key immediately — a failed compile is never cached, so retrying the identical bad source recompiles (and fails again) rather than replaying a stuck error.
+</WorkedExample>
+
+<Note type="warning" title="Process-lifetime, not request-lifetime">
+This cache is deliberately **not** request-scoped, unlike the corpus loaders in `wiki-index.ts` — it's meant to outlive individual requests so a hot page's compile cost is paid once per server process. The only way to clear it mid-process is the test hook `_clearCompileCache`.
+</Note>
+
+The MCP write path never caches. `validatePageCompiles` recompiles from scratch on every call — it runs once, under the global write lock inside `savePage` (<CrossLink id="01KX7PCYY8QTWB5N5RB4PSKZYM" page="The shared authoring contract" />), at the moment a page is accepted, so there's no repeat-request cost to amortize. `render.tsx`'s uncached `compilePage` is also reused directly by `generate-page.ts`'s generation-time validation and by `format-health.ts`'s `checkPageFormat` drift sweep — both check-once call sites rather than serve-many ones, so skipping the cache there is intentional, not an oversight.
+
+## Where each caller sits
+
+- **Reader UI** — `WikiPage` (`app/(app)/wiki/[slug]/page.tsx`) calls `compilePageCached` after a separate `validateComponents` allowlist check; either failure falls back to the malformed-page view rather than crashing the route. See <CrossLink id="01KXHNWGXCKM89XA43QBFDN85W" page="Reader interface" />.
+- **MCP write path** — `savePage` calls `validatePageCompiles` (dynamically imported, so the MCP server's static module graph stays Next-free) as the ADR-0007 compile gate before a page is accepted into the wiki. See <CrossLink id="01KX7PCYY8QTWB5N5RB4PSKZYM" page="The shared authoring contract" /> and <CrossLink id="01KX0CSNGJXK8F14YMVJGJ1WHW" page="MCP server request handling" />.
+- **Generation-time checks** — `generate-page.ts` calls the uncached `compilePage` as part of its retry loop, layered with title and completeness checks this page doesn't cover. See <CrossLink id="01KXKQG9NYZMYFR8BXY97PVZBV" page="Generated-page validation gate" />.
+- **Component vocabulary itself** — the actual `MDX_COMPONENTS` implementations are documented in <CrossLink id="01KVVYB5YCRAYNZ3NWGD795F5R" page="MDX & UI Component Library" />.

@@ -26,12 +26,19 @@
 import type { CoverageGap, AreaCoverage } from "./coverage";
 import type { ImportEdge } from "./code-graph/imports";
 import type { RoutingMap } from "./routing-map";
-import { roleOf } from "./schema";
+import { roleOf, type PageType, type Role } from "./schema";
 
 export type PlanningSliceKind = "area" | "boundary";
 
 /** A page as a slice points at it — enough to dedup and show at review. */
-export type NearbyPage = { id: string; title: string };
+export type NearbyPage = {
+  id: string;
+  title: string;
+  type: PageType;
+  role: Role;
+  parent: string | null;
+  purpose: string;
+};
 
 export type PlanningSlice = {
   /** Stable, content-derived id (`area:<id>`, `community:<path>`, `boundary:<a>|<b>`). */
@@ -53,6 +60,8 @@ export type PlanningSlice = {
   areaTitles: string[];
   /** Nearby existing pages from the reverse index over the supplied files. */
   nearbyPages: NearbyPage[];
+  /** Bounded local wiki context supplied to this scout and its cache/evidence hash. */
+  planningBrief?: string;
   /** Deterministic priority inputs for selection (never a pre-baked score). */
   priority: {
     /** Distinct seed gaps — the unique-gap signal. */
@@ -130,12 +139,20 @@ function nearbyPagesFor(
   files: readonly string[],
   map: RoutingMap,
 ): NearbyPage[] {
-  const titleById = new Map(map.pages.map((p) => [p.id, p.title]));
+  const pageById = new Map(map.pages.map((p) => [p.id, p]));
   const ids = new Set<string>();
   for (const f of files) for (const id of map.byFile[f] ?? []) ids.add(id);
   return [...ids]
-    .map((id) => ({ id, title: titleById.get(id) ?? id }))
-    .filter((p): p is NearbyPage => Boolean(p.title))
+    .map((id) => pageById.get(id))
+    .filter((p): p is NonNullable<typeof p> => Boolean(p))
+    .map((p) => ({
+      id: p.id,
+      title: p.title,
+      type: p.type,
+      role: roleOf(p),
+      parent: p.parent,
+      purpose: p.purpose,
+    }))
     .sort((a, b) => a.id.localeCompare(b.id));
 }
 

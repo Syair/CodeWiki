@@ -133,6 +133,12 @@ export const FrontmatterSchema = z.object({
   title: z.string().min(1),
   type: z.enum(PAGE_TYPES),
   /**
+   * One-line statement of the Page's job in the wiki. Optional so Pages born
+   * before lifecycle-aware Planning remain valid; routing-map rebuild derives
+   * a deterministic fallback until the Page is next regenerated.
+   */
+  purpose: z.string().min(1).max(280).optional(),
+  /**
    * Structural role in the navigation forest (ADR-0032). Optional so pre-role
    * pages validate; {@link roleOf} infers it (`overview` ⇒ `area`) until the
    * migration stamps it. Stamped in code at write time, never model-authored.

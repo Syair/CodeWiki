@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getTargetCwd } from "@/lib/wiki/target";
-import { outlineSnapshot } from "@/lib/wiki/outline-ops";
+import { planningSnapshot } from "@/lib/wiki/planning-ops";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,5 +15,5 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const cwdOverride = url.searchParams.get("cwd");
   const cwd = cwdOverride ?? (await getTargetCwd());
-  return NextResponse.json(outlineSnapshot({ cwd }));
+  return NextResponse.json(planningSnapshot(cwd));
 }

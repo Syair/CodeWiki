@@ -1,10 +1,9 @@
 /**
  * COD-41 — live, non-destructive validation of the ADR-0022 code-graph
  * bootstrap. Snapshots the repo into a temp git dir (so nothing touches the
- * real .codewiki), then drives REAL agents through Round 1 (code-graph
- * partition → naming → overview roots) and Round 2 (area-scoped detail
- * outline), asserting the acceptance criteria: areas in band, topic-noun
- * titles throughout, overview roots, correctly-typed children.
+ * real .codewiki), then drives a REAL agent through the authoritative fresh-wiki
+ * bootstrap (code-graph partition → naming → overview roots), asserting the
+ * acceptance criteria: areas in band, topic-noun titles, and overview roots.
  *
  * The only part not exercised here is generatePage's MDX compile (the existing,
  * separately-tested Next RSC path). Run with:
@@ -19,7 +18,6 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { createCliAgent, detectAgents } from "@/lib/agents";
 import { bootstrapCodeGraph } from "@/lib/wiki/code-graph/area-outline";
-import { proposeAreaDetail } from "@/lib/wiki/code-graph/area-detail";
 import { flagRunbookTitle } from "@/lib/wiki/title-rule";
 
 const run = promisify(execFile);
@@ -64,13 +62,6 @@ async function snapshot(source: string): Promise<string> {
   for (const p of r1.pages) console.log(`  [${p.type}] "${p.title}" (${p.candidate_references.length} files) ${checkTitle(p.title)}`);
   if (!(r1.areas.length >= 3 && r1.areas.length <= 12)) ok = false;
   if (!r1.pages.every((p) => p.type === "overview")) ok = false;
-
-  console.log("\n=== Round 2: detail outline for area 0 ===");
-  const a0 = r1.pages[0];
-  const r2 = await proposeAreaDetail({ areaTitle: a0.title, files: a0.candidate_references.map((r) => r.path), agent: cliAgent, cwd: target });
-  if (!r2.ok) throw new Error(`Round 2 failed: ${r2.error}`);
-  for (const p of r2.pages) console.log(`  [${p.type}] "${p.title}" ${checkTitle(p.title)}`);
-  if (r2.pages.some((p) => p.type === "overview")) ok = false;
 
   await rm(target, { recursive: true, force: true });
   console.log(`\nCOD-41 ${ok ? "PASS" : "FAIL"}`);

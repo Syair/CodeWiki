@@ -61,6 +61,7 @@ describe("proposeSliceScout", () => {
     if (!r.ok) return;
     expect(r.result.sliceId).toBe("area:auth");
     expect(r.result.candidates).toHaveLength(1);
+    expect(r.result.candidates[0].candidateId).toMatch(/^candidate:/);
     expect(r.result.handoffs[0].key).toBe("POST /api/login");
   });
 
@@ -115,7 +116,7 @@ describe("runScouts", () => {
     const propose = async ({ slice: s }: { slice: PlanningSlice }): Promise<ScoutOneResult> =>
       s.id === "area:bad"
         ? { ok: false, error: "boom" }
-        : { ok: true, result: { sliceId: s.id, kind: "area", areaTitles: [], candidates: [], handoffs: [] } };
+        : { ok: true, result: { sliceId: s.id, kind: "area", areaIds: [], areaTitles: [], nearbyPages: [], evidenceHash: "", candidates: [], handoffs: [] } };
     const { results, failures } = await runScouts({
       slices,
       agent: createFakeAgent({ respond: "" }),
@@ -134,7 +135,7 @@ describe("runScouts", () => {
       peak = Math.max(peak, inFlight);
       await new Promise((r) => setTimeout(r, 5));
       inFlight--;
-      return { ok: true, result: { sliceId: s.id, kind: "area", areaTitles: [], candidates: [], handoffs: [] } };
+      return { ok: true, result: { sliceId: s.id, kind: "area", areaIds: [], areaTitles: [], nearbyPages: [], evidenceHash: "", candidates: [], handoffs: [] } };
     };
     await runScouts({ slices, agent: createFakeAgent({ respond: "" }), propose, concurrency: SCOUT_CONCURRENCY });
     expect(peak).toBeLessThanOrEqual(SCOUT_CONCURRENCY);
@@ -147,7 +148,7 @@ describe("runScouts", () => {
     let calls = 0;
     const propose = async (): Promise<ScoutOneResult> => {
       calls++;
-      return { ok: true, result: { sliceId: "x", kind: "area", areaTitles: [], candidates: [], handoffs: [] } };
+      return { ok: true, result: { sliceId: "x", kind: "area", areaIds: [], areaTitles: [], nearbyPages: [], evidenceHash: "", candidates: [], handoffs: [] } };
     };
     const { results } = await runScouts({
       slices: [slice(), slice({ id: "area:b" })],

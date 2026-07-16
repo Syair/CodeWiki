@@ -83,9 +83,10 @@ describe("buildRoutingMap (pure)", () => {
     expect(map.byFile["src/lib/drift/check.ts"]).toEqual(["ID_DRIFT"]);
   });
 
-  it("is version 4 and carries canonical reader URLs", () => {
+  it("is version 5, carries purpose, and carries canonical reader URLs", () => {
     const map = buildRoutingMap(inputs);
-    expect(map.version).toBe(4);
+    expect(map.version).toBe(5);
+    expect(map.pages.find((p) => p.id === "ID_WIKI")?.purpose).toBe("Wiki Layer");
     expect(map.pages.find((p) => p.id === "ID_WIKI")?.url).toBe(
       "/wiki/wiki-layer--ID_WIKI",
     );
@@ -292,6 +293,27 @@ describe("ensurePageIds + writeRoutingMap (on disk)", () => {
 
     const wikiId = loaded!.pages.find((p) => p.slug === "wiki-layer")!.id;
     expect(loaded!.byFile["src/lib/wiki/read.ts"]).toEqual([wikiId]);
+  });
+
+  it("reads a v4 routing map and derives missing purposes", async () => {
+    await ensurePageIds(join(dir, WIKI_DIR));
+    const current = await writeRoutingMap(join(dir, WIKI_DIR));
+    const legacy = {
+      ...current,
+      version: 4,
+      pages: current.pages.map(({ purpose, ...entry }) => {
+        void purpose;
+        return entry;
+      }),
+    };
+    await writeFile(
+      join(dir, WIKI_DIR, "index.json"),
+      JSON.stringify(legacy),
+      "utf8",
+    );
+    const loaded = await loadRoutingMap(join(dir, WIKI_DIR));
+    expect(loaded?.version).toBe(5);
+    expect(loaded?.pages.every((entry) => entry.purpose.length > 0)).toBe(true);
   });
 
   it("returns null when no map has been written yet", async () => {

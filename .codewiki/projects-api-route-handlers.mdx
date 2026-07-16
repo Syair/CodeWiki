@@ -1,0 +1,174 @@
+---
+title: Projects API route handlers
+type: module
+generated_at_sha: c568508
+generated_at: 2026-07-15T19:58:13.391Z
+generated_by:
+  agent_id: claude
+  version: 2.1.210 (Claude Code)
+references:
+  - kind: symbol
+    path: src/app/api/projects/route.ts
+    symbol: GET
+    body_hash: 9964386a7bf56e94
+    signature_hash: d374f5b7656e2eac
+  - kind: symbol
+    path: src/app/api/projects/route.ts
+    symbol: PATCH
+    body_hash: 6e06ba0e019474b5
+    signature_hash: 7f1e444abceadba4
+  - kind: symbol
+    path: src/app/api/projects/current/route.ts
+    symbol: POST
+    body_hash: 8b60ec165032e92a
+    signature_hash: 33b4e7726a580bb2
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: setCurrentProject
+    body_hash: 91959706ddaf96e6
+    signature_hash: 4dc91f8b5d45afae
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: loadRegistry
+    body_hash: 5fcd3a1fb892805b
+    signature_hash: fd2db3a46b6e9a14
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: effectiveWikiDir
+    body_hash: 14530f4761a09ef3
+    signature_hash: a92a65c4fda6cb71
+  - kind: lines
+    path: src/lib/projects/registry.ts
+    lines:
+      - 72
+      - 79
+    body_hash: 2fdf8053678f673c
+  - kind: symbol
+    path: src/app/api/http.ts
+    symbol: handle
+    body_hash: 8dcbb92caacf17db
+    signature_hash: 178c7c5934ed1084
+  - kind: symbol
+    path: src/components/project-switcher.tsx
+    symbol: ProjectSwitcher
+    body_hash: 6bb53f0440599c69
+    signature_hash: 69659ac5f3bd6d0e
+capabilities:
+  - path: src/lib/projects/registry.ts
+    symbol: loadRegistry
+    purpose: load the list of registered projects and the currently-selected one from ~/.codewiki/config.json
+    status: exported
+    body_hash: 5fcd3a1fb892805b
+    signature_hash: fd2db3a46b6e9a14
+  - path: src/lib/projects/registry.ts
+    symbol: setCurrentProject
+    purpose: change which registered project is the active/current one
+    status: exported
+    body_hash: 91959706ddaf96e6
+    signature_hash: 4dc91f8b5d45afae
+  - path: src/lib/projects/registry.ts
+    symbol: effectiveWikiDir
+    purpose: resolve where a project's wiki is written and read from, honoring an output-path override
+    status: exported
+    body_hash: 14530f4761a09ef3
+    signature_hash: a92a65c4fda6cb71
+id: 01KXKNXXSR0B2AQ5E1JKSD7QA4
+provenance: outline
+parent: 01KVX7VWB4F86C0BWZD2EKVRKK
+---
+
+The HTTP surface behind the top-bar project switcher lives under two Next.js App Router route files. **`src/app/api/projects/route.ts`** owns the project *list* and its lifecycle (add, edit output, remove), and **`src/app/api/projects/current/route.ts`** owns the *selection* — which registered project every other request targets. Both are `runtime = "nodejs"` and `dynamic = "force-dynamic"`, because they touch the on-disk registry on every call.
+
+For the surrounding subsystem — the registry file format, bootstrap, and per-project catch-up/consolidation state — see <CrossLink id="01KVX7S6KA3MNBGNRK2X2CTZJ1" page="Project APIs" /> and <CrossLink id="01KVVYDD0YWJA7JY7GRH11WMQJ" page="Catch-up & Project Registry" />. This page is scoped to the route handlers themselves and how the switcher drives them.
+
+<Note type="info" title="There is no GET/PATCH on selection">
+Reading the current project is *not* a separate endpoint — it rides along on <code>GET /api/projects</code> as the <code>currentPath</code> field. Setting it is a <code>POST /api/projects/current</code>, not a PATCH. The "GET/PATCH or equivalent" the task asks about maps to **GET-list + POST-current** here.
+</Note>
+
+## Endpoints
+
+The switcher reaches four handlers. The two central to reading and setting the current project are `GET /api/projects` and `POST /api/projects/current`; the `PATCH` and `DELETE` on the list manage a project's wiki output location and registration.
+
+| Method + path | Handler | Purpose |
+| --- | --- | --- |
+| `GET /api/projects` | <Citation path="src/app/api/projects/route.ts" symbol="GET" /> | List all projects (enriched) **plus** `currentPath` |
+| `POST /api/projects` | POST | Add a project (optionally with an output override) |
+| `PATCH /api/projects` | <Citation path="src/app/api/projects/route.ts" symbol="PATCH" /> | Repoint or migrate a project's wiki output (ADR-0023) |
+| `DELETE /api/projects` | DELETE | Unregister a project |
+| `POST /api/projects/current` | <Citation path="src/app/api/projects/current/route.ts" symbol="POST" /> | Set the current project |
+
+### GET /api/projects — the list + selection
+
+`GET` calls `loadRegistry()`, then enriches each project (ADR-0023) with its resolved **`effectiveWikiDir`** and a **`wikiHasContent`** boolean (from a `readdir` on that dir). The response also carries the registry's `currentPath`, so a single request answers both "what projects exist" and "which is active."
+
+<DataShape name="GET /api/projects response" description="200 application/json. `projects[]` is the enriched registry list; `currentPath` is the active selection (null if none).">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| projects | EnrichedProject[] | All registered projects, enriched | `[…]` |
+| projects[].path | string | Absolute path to the codebase root | `/repos/app` |
+| projects[].name | string | Display name | `app` |
+| projects[].outputPath | string \| undefined | Wiki output override; absent ⇒ in-repo `.codewiki/` | `/wikis/app` |
+| projects[].effectiveWikiDir | string | Resolved dir the wiki is read/written | `/repos/app/.codewiki` |
+| projects[].wikiHasContent | boolean | Whether that dir holds anything (gates "Migrate now") | `true` |
+| currentPath | string \| null | Absolute path of the active project | `/repos/app` |
+</DataShape>
+
+This handler returns its response directly and does not fail past a happy 200 — there is no request body to reject. `wikiHasContent` defaults to `false` when the directory does not yet exist.
+
+### POST /api/projects/current — set the selection
+
+The selection is changed by posting the target project's `path`. The handler runs inside `handle(...)` (see <CrossLink id="01KX7PFTF5QT3WD73FKF16206N" page="The action-result envelope" />), calls **`setCurrentProject(path)`**, and returns the selected `Project` on success.
+
+<DataShape name="POST /api/projects/current" description="Request and status codes. Body is JSON.">
+| Aspect | Value | Meaning |
+| --- | --- | --- |
+| Request body | `{ path: string }` | Absolute path of the project to activate |
+| 200 | `Project` | The now-current project record |
+| 400 (Missing path) | `{ error }` | `path` absent from the body |
+| 400 (not registered) | `{ error }` | `setCurrentProject` threw — path isn't a known project |
+</DataShape>
+
+`setCurrentProject` looks the path up in the registry, throws `Project not registered: …` if absent, otherwise sets `reg.currentPath = path` and writes the registry atomically. The route wraps that throw into a 400 with the message.
+
+## Where the selection is stored
+
+The current-project pointer is **not** in a database or cookie — it is the `currentPath` field of the cross-project registry JSON at **`~/.codewiki/config.json`**.
+
+<Citation path="src/lib/projects/registry.ts" symbol="setCurrentProject" />
+
+Because the registry is re-read on every server-side access (no in-memory cache) and writes are atomic (tmp file + rename), a switch performed in one browser tab is visible to the very next request from any tab. `loadRegistry()` also auto-bootstraps the file on first access from `CODEWIKI_TARGET` or `process.cwd()`, so a fresh dev server already has a current project.
+
+<Citation path="src/lib/projects/registry.ts" symbol="loadRegistry" />
+
+## How the project switcher consumes them
+
+The <Citation path="src/components/project-switcher.tsx" symbol="ProjectSwitcher" /> client component is the sole caller. It seeds from a server-provided `initial` registry, then re-fetches the enriched list whenever the panel opens.
+
+<Mermaid
+  title="Switch-project round trip"
+  caption="A switch is a POST to set the pointer, a GET to re-read it, then a hard navigation to / so the URL matches the new project's wiki."
+  chart={`sequenceDiagram
+  participant U as User
+  participant S as ProjectSwitcher
+  participant C as POST /api/projects/current
+  participant L as GET /api/projects
+  participant R as ~/.codewiki/config.json
+  U->>S: click a project
+  S->>C: { path }
+  C->>R: setCurrentProject → write currentPath
+  C-->>S: 200 Project (or 400 error)
+  S->>L: refresh()
+  L->>R: loadRegistry (read)
+  L-->>S: { projects, currentPath }
+  S->>S: router.push("/") + refresh()`}
+/>
+
+Three consumption paths matter:
+
+- **On open** (`toggleOpen` → `refresh`) — `GET /api/projects` with `cache: "no-store"`, so `effectiveWikiDir` / `wikiHasContent` are current and "Migrate now" enables correctly.
+- **On select** (`switchTo`) — `POST /api/projects/current`, reads the reply through `readActionResponse` (the shared `{ error }` envelope), then `router.push("/")`. It deliberately lands on `/` rather than the current URL, because the old project's slug almost never exists in the new project's wiki and would 404.
+- **On output edit** (`saveOutput`) — `PATCH /api/projects` with `op: "edit"` (repoint only) or `op: "migrate"` (move files first), whose guard violations come back as 400s the panel surfaces inline.
+
+<Note type="warning" title="Selection change forces a client navigation">
+Setting <code>currentPath</code> only rewrites server state — it does not re-render an already-loaded page. The switcher must follow every successful <code>POST /api/projects/current</code> with <code>router.push("/") + router.refresh()</code>; skipping that would leave the reader viewing a stale project's slug.
+</Note>

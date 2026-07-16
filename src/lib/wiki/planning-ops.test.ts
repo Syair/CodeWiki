@@ -1,0 +1,164 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createFakeAgent } from "@/lib/agents";
+import type { CoverageGap, CoverageGraph, CoverageReport } from "./coverage";
+import { buildRoutingMap } from "./routing-map";
+import type { RunPipelineOptions } from "./outline-run";
+import { getState, patchState } from "./outline-state";
+import {
+  reproposePlanning,
+  startPlanning,
+  type PlanningDeps,
+} from "./planning-ops";
+
+const existing = {
+  slug: "existing",
+  title: "Existing Page",
+  type: "flow" as const,
+  role: "content" as const,
+  generatedAt: null,
+  id: "PAGE",
+  parent: null,
+};
+
+const area = { id: "AREA", slug: "area", title: "Area", url: "/area" };
+const gap = (path = "src/a.ts"): CoverageGap => ({
+  path,
+  tier: "mapped",
+  degree: 5,
+  area,
+});
+
+function graph(gaps: CoverageGap[]): CoverageGraph {
+  const report: CoverageReport = {
+    totals: {
+      files: gaps.length + 1,
+      documented: 1,
+      mapped: gaps.length,
+      unmapped: 0,
+    },
+    areas: [],
+    files: [],
+    gaps,
+  };
+  const map = buildRoutingMap([
+    {
+      id: "AREA",
+      slug: "area",
+      title: "Area",
+      type: "overview",
+      role: "area",
+      purpose: "Owns the Area.",
+      parent: null,
+      provenance: "outline",
+      referencePaths: gaps.map((item) => item.path),
+    },
+  ]);
+  return { report, edges: [], map };
+}
+
+describe("lifecycle-aware Planning Module", () => {
+  let cwd: string;
+  let calls: RunPipelineOptions[];
+  let deps: PlanningDeps;
+
+  beforeEach(async () => {
+    cwd = await mkdtemp(join(tmpdir(), "codewiki-planning-"));
+    calls = [];
+    deps = {
+      resolveAgent: () => ({ ok: true, agent: createFakeAgent({ respond: [] }) }),
+      runPipeline: async (input) => {
+        calls.push(input);
+      },
+      buildCoverageGraph: async () => graph([gap()]),
+      listPages: async () => [],
+      loadAreaOverview: async () => ({ id: "AREA", title: "Area", files: ["src/a.ts"] }),
+      loadDecisions: async () => [],
+    };
+  });
+
+  afterEach(async () => {
+    await rm(cwd, { recursive: true, force: true });
+  });
+
+  it("resolves a fresh default or Coverage intent to authoritative bootstrap", async () => {
+    const result = await startPlanning(
+      { cwd, wikiDir: join(cwd, ".codewiki"), agentId: "fake", intent: { kind: "default" } },
+      deps,
+    );
+    expect(result.ok).toBe(true);
+    expect(getState(cwd).scope).toEqual({ kind: "bootstrap" });
+    expect(calls[0]?.preparedRun).toEqual({ kind: "bootstrap" });
+  });
+
+  it("returns a successful no-gaps summary without invoking an Agent pipeline", async () => {
+    deps.listPages = async () => [existing];
+    deps.buildCoverageGraph = async () => graph([]);
+    const result = await startPlanning(
+      { cwd, wikiDir: join(cwd, ".codewiki"), agentId: "fake" },
+      deps,
+    );
+    expect(result.ok).toBe(true);
+    expect(getState(cwd).phase).toBe("summary");
+    expect(getState(cwd).outcome?.kind).toBe("no-gaps");
+    expect(calls).toHaveLength(0);
+  });
+
+  it("resolves an established default to a Coverage batch with one frozen scope", async () => {
+    deps.listPages = async () => [existing];
+    await startPlanning({ cwd, wikiDir: join(cwd, ".codewiki"), agentId: "fake" }, deps);
+    expect(getState(cwd).scope?.kind).toBe("batch");
+    expect(getState(cwd).preparedRun?.kind).toBe("batch");
+    expect(calls[0]?.preparedRun?.kind).toBe("batch");
+  });
+
+  it("uses the selected Area slice and preserves the Area Page id", async () => {
+    deps.listPages = async () => [existing];
+    await startPlanning(
+      {
+        cwd,
+        wikiDir: join(cwd, ".codewiki"),
+        agentId: "fake",
+        intent: { kind: "area", slug: "area" },
+      },
+      deps,
+    );
+    const scope = getState(cwd).scope;
+    expect(scope?.kind).toBe("area");
+    if (scope?.kind === "area") {
+      expect(scope.parentId).toBe("AREA");
+      expect(scope.coverage.targetFiles).toEqual(["src/a.ts"]);
+    }
+    expect(getState(cwd).preparedRun?.kind).toBe("area");
+  });
+
+  it("keeps Discovery secondary and supplies the bounded existing-wiki brief", async () => {
+    deps.listPages = async () => [existing];
+    await startPlanning(
+      {
+        cwd,
+        wikiDir: join(cwd, ".codewiki"),
+        agentId: "fake",
+        intent: { kind: "discovery" },
+      },
+      deps,
+    );
+    expect(getState(cwd).scope).toEqual({ kind: "discovery", existingPageCount: 1 });
+    expect(getState(cwd).preparedRun?.kind).toBe("discovery");
+  });
+
+  it("re-proposes a frozen batch without requiring Survey markdown", async () => {
+    deps.listPages = async () => [existing];
+    await startPlanning({ cwd, wikiDir: join(cwd, ".codewiki"), agentId: "fake" }, deps);
+    patchState(cwd, { phase: "review" });
+    const result = await reproposePlanning(
+      { cwd, wikiDir: join(cwd, ".codewiki"), agentId: "fake" },
+      deps,
+    );
+    expect(result.ok).toBe(true);
+    expect(calls.at(-1)?.reuseSurvey).toBe(true);
+    expect(calls.at(-1)?.preparedRun?.kind).toBe("batch");
+  });
+});

@@ -212,7 +212,7 @@ Validation is three gates, run in `tryValidate`:
 - **`compilePage`** — the MDX must actually compile; failures surface as errors.
 - **`validateTitle`** — the topic-noun title gate (skipped on reformat).
 
-The gates themselves — the component allowlist, the title-rule predicate, and how a "malformed" page reuses these same two checks for detection — are covered in <CrossLink id="01KX0BE4NAEFDH5WPZG9Z8DAG2" page="Generated-page validation gate" />; this page treats them as one step.
+The gates themselves — the component allowlist, the title-rule predicate, and how a "malformed" page reuses these same two checks for detection — are covered in <CrossLink id="01KXKQG9NYZMYFR8BXY97PVZBV" page="Generated-page validation gate" />; this page treats them as one step.
 
 <Note type="warning" title="Exactly one retry (ADR-0007)">
 If the first attempt fails any gate, `generatePage` emits a `validation-error`, appends the concrete error list to the original prompt, and re-runs **once** (`attempt = 2`). A second failure is terminal: the pipeline returns an `ok: false` `validation` error carrying `preserved_source` so the malformed draft isn't lost. There is no third try.

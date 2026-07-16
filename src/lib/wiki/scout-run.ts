@@ -15,6 +15,7 @@
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { Agent } from "@/lib/agents";
 import { generateValidatedJson } from "./agent-json";
@@ -24,6 +25,7 @@ import { TITLE_RULE_PROMPT, flagRunbookTitle } from "./title-rule";
 import type { PlanningSlice } from "./planning-slices";
 import {
   computeScoutCacheKey,
+  computeScoutEvidenceHash,
   hashSliceFiles,
   readScoutCache,
   writeScoutCache,
@@ -50,22 +52,38 @@ export type ScoutHandoff = z.infer<typeof ScoutHandoffSchema>;
 export const ScoutCandidateSchema = ProposedPageSchema.extend({
   seed_gaps_addressed: z.array(z.string()).default([]),
 });
-export type ScoutCandidate = z.infer<typeof ScoutCandidateSchema>;
+export type ScoutCandidateInput = z.infer<typeof ScoutCandidateSchema>;
+export type ScoutCandidate = ScoutCandidateInput & { candidateId: string };
 
 export const ScoutOutputSchema = z.object({
   candidates: z.array(ScoutCandidateSchema).default([]),
   handoffs: z.array(ScoutHandoffSchema).default([]),
 });
 export type ScoutOutput = z.infer<typeof ScoutOutputSchema>;
+type ProcessedScoutOutput = { candidates: ScoutCandidate[]; handoffs: ScoutHandoff[] };
 
 /** A scout's result, tagged with the slice it came from (for merge + progress). */
 export type ScoutResult = {
   sliceId: string;
   kind: PlanningSlice["kind"];
+  areaIds: string[];
   areaTitles: string[];
+  nearbyPages: PlanningSlice["nearbyPages"];
+  evidenceHash: string;
   candidates: ScoutCandidate[];
   handoffs: ScoutHandoff[];
 };
+
+function candidateId(sliceId: string, candidate: ScoutCandidateInput): string {
+  const payload = JSON.stringify({
+    sliceId,
+    title: candidate.title.trim().toLowerCase(),
+    type: candidate.type,
+    gaps: [...candidate.seed_gaps_addressed].sort(),
+    refs: candidate.candidate_references,
+  });
+  return `candidate:${createHash("sha256").update(payload, "utf8").digest("hex").slice(0, 20)}`;
+}
 
 export function extractScoutJson(stdout: string): string | null {
   return extractJson(stdout, { requiredKey: "candidates" });
@@ -89,7 +107,9 @@ export function buildScoutPrompt(input: {
       : `This is the **area** "${slice.areaTitles[0] ?? "Unmapped community"}".`;
 
   const nearby = slice.nearbyPages.length
-    ? slice.nearbyPages.map((p) => `- ${p.title}`).join("\n")
+    ? slice.nearbyPages
+        .map((p) => `- ${p.title} (${p.type}, ${p.role}) — ${p.purpose}`)
+        .join("\n")
     : "- (none yet)";
 
   const edgeList = slice.edges.length
@@ -102,6 +122,9 @@ export function buildScoutPrompt(input: {
           .map((e) => `- ${e}`)
           .join("\n")}\n\nRegenerate the JSON, fixing them. Fenced JSON only.`
       : "";
+  const planningBrief = slice.planningBrief
+    ? `\n## Local Planning Brief\n\n\`\`\`json\n${slice.planningBrief}\n\`\`\``
+    : "";
 
   return `You are scouting one **planning slice** of a codebase for CodeWiki — proposing the wiki pages that document it. ${crosses}
 
@@ -120,6 +143,8 @@ ${edgeList}
 ## Nearby existing pages (avoid duplicating these)
 
 ${nearby}
+
+${planningBrief}
 
 ## Your task
 
@@ -180,7 +205,7 @@ export async function proposeSliceScout(input: {
   maxAttempts?: number;
 }): Promise<ScoutOneResult> {
   const seedSet = new Set(input.slice.seedGaps);
-  const outcome = await generateValidatedJson<ScoutOutput, ScoutOutput>({
+  const outcome = await generateValidatedJson<ScoutOutput, ProcessedScoutOutput>({
     agent: input.agent,
     label: "Scout",
     buildPrompt: (validationErrors) =>
@@ -199,10 +224,13 @@ export async function proposeSliceScout(input: {
         .filter((x): x is string => x !== null);
       if (titleIssues.length) return { errors: titleIssues };
       // Clamp claimed gaps to the slice's real seeds.
-      const candidates = data.candidates.map((c) => ({
-        ...c,
-        seed_gaps_addressed: c.seed_gaps_addressed.filter((p) => seedSet.has(p)),
-      }));
+      const candidates = data.candidates.map((c) => {
+        const clamped = {
+          ...c,
+          seed_gaps_addressed: c.seed_gaps_addressed.filter((p) => seedSet.has(p)),
+        };
+        return { ...clamped, candidateId: candidateId(input.slice.id, clamped) };
+      });
       return { value: { candidates, handoffs: data.handoffs } };
     },
     maxAttempts: input.maxAttempts,
@@ -215,7 +243,10 @@ export async function proposeSliceScout(input: {
     result: {
       sliceId: input.slice.id,
       kind: input.slice.kind,
+      areaIds: input.slice.areaIds,
       areaTitles: input.slice.areaTitles,
+      nearbyPages: input.slice.nearbyPages,
+      evidenceHash: "",
       candidates: outcome.value.candidates,
       handoffs: outcome.value.handoffs,
     },
@@ -251,9 +282,13 @@ export function withScoutCache(
     const fileHashes = await hashSliceFiles(scopedFiles, (p) =>
       readFile(join(root, p), "utf8"),
     );
+    const evidenceHash = computeScoutEvidenceHash({
+      fileHashes,
+      planningContext: input.slice.planningBrief ?? input.slice.nearbyPages,
+    });
     const key = computeScoutCacheKey({
       prompt: buildScoutPrompt({ slice: input.slice }),
-      fileHashes,
+      evidenceHash,
       agentId: input.agent.id,
       model: input.agent.model,
     });
@@ -266,14 +301,19 @@ export function withScoutCache(
           ...cached,
           sliceId: input.slice.id,
           kind: input.slice.kind,
+          areaIds: input.slice.areaIds,
           areaTitles: input.slice.areaTitles,
+          nearbyPages: input.slice.nearbyPages,
+          evidenceHash,
         },
       };
     }
 
     const outcome = await inner(input);
-    if (outcome.ok) await writeScoutCache(opts.dir, key, outcome.result);
-    return outcome;
+    if (!outcome.ok) return outcome;
+    const stamped = { ...outcome.result, evidenceHash };
+    await writeScoutCache(opts.dir, key, stamped);
+    return { ok: true, result: stamped };
   };
 }
 

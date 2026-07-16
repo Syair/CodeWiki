@@ -22,6 +22,7 @@ import {
 import { join, basename, isAbsolute, dirname, resolve } from "node:path";
 import { homedir } from "node:os";
 import { expandLockDir, WIKI_DIR } from "@/lib/wiki/layout";
+import type { PlanningDecision } from "@/lib/wiki/planning-decisions";
 
 export type Project = {
   /** Absolute path to the target codebase root. */
@@ -67,6 +68,8 @@ export type Project = {
   lastConsolidatedPageCount?: number;
   /** ISO-8601 timestamp of the last consolidation. */
   lastConsolidatedAt?: string;
+  /** Explicit personal Planning feedback; machine-local and never committed. */
+  planningDecisions?: PlanningDecision[];
 };
 
 export type Registry = {
@@ -410,6 +413,42 @@ export async function markPageReviewed(
   const set = new Set(target.reviewedPageIds ?? []);
   set.add(pageId);
   target.reviewedPageIds = [...set];
+  await writeRaw(reg);
+  return target;
+}
+
+export async function getPlanningDecisions(path: string): Promise<PlanningDecision[]> {
+  const reg = await loadRegistry();
+  return reg.projects.find((project) => project.path === path)?.planningDecisions ?? [];
+}
+
+export async function savePlanningDecision(
+  path: string,
+  decision: PlanningDecision,
+): Promise<Project> {
+  const reg = await loadRegistry();
+  const target = reg.projects.find((project) => project.path === path);
+  if (!target) throw new Error(`Project not registered: ${path}`);
+  const decisions = (target.planningDecisions ?? []).filter((item) => item.key !== decision.key);
+  target.planningDecisions = [...decisions, decision];
+  await writeRaw(reg);
+  return target;
+}
+
+export async function removePlanningDecision(path: string, key: string): Promise<Project> {
+  const reg = await loadRegistry();
+  const target = reg.projects.find((project) => project.path === path);
+  if (!target) throw new Error(`Project not registered: ${path}`);
+  target.planningDecisions = (target.planningDecisions ?? []).filter((item) => item.key !== key);
+  await writeRaw(reg);
+  return target;
+}
+
+export async function clearPlanningDecisions(path: string): Promise<Project> {
+  const reg = await loadRegistry();
+  const target = reg.projects.find((project) => project.path === path);
+  if (!target) throw new Error(`Project not registered: ${path}`);
+  delete target.planningDecisions;
   await writeRaw(reg);
   return target;
 }

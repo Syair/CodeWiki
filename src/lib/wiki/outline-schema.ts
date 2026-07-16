@@ -50,6 +50,12 @@ export const OutlineSchema = z.object({
 
 export type Outline = z.infer<typeof OutlineSchema>;
 
+/** Discovery and merge may validly conclude that no new Page is warranted. */
+export const ProposalSetSchema = z.object({
+  pages: z.array(ProposedPageSchema),
+});
+export type ProposalSet = z.infer<typeof ProposalSetSchema>;
+
 /**
  * Pull the JSON outline body out of an agent's stdout. The agent is prompted
  * to emit a single fenced ```json block; the shared extractor also accepts an

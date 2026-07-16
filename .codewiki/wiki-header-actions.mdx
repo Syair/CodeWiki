@@ -1,0 +1,103 @@
+---
+title: Wiki header actions
+type: module
+generated_at_sha: c568508
+generated_at: 2026-07-15T20:00:49.821Z
+generated_by:
+  agent_id: claude
+  version: 2.1.210 (Claude Code)
+references:
+  - kind: symbol
+    path: src/components/wiki/header-actions.tsx
+    symbol: HeaderActions
+    body_hash: a743c19145ad101b
+    signature_hash: 2c769f084e36bd7c
+  - kind: symbol
+    path: src/app/(app)/layout.tsx
+    symbol: AppLayout
+    body_hash: 5eb030d0e560eedc
+    signature_hash: dd4fa24aaf17378d
+  - kind: lines
+    path: src/components/wiki/command-palette.tsx
+    lines:
+      - 9
+      - 10
+    body_hash: 4358d1c0732e3687
+  - kind: symbol
+    path: src/components/wiki/generate-modal.tsx
+    symbol: GenerateModal
+    body_hash: d83bcc8e39f8c0f7
+    signature_hash: 98f9622f70942c53
+  - kind: symbol
+    path: src/components/theme-toggle.tsx
+    symbol: ThemeToggle
+    body_hash: e7eaed9746666442
+    signature_hash: 39d340756a7e66db
+capabilities:
+  - path: src/components/wiki/header-actions.tsx
+    symbol: HeaderActions
+    purpose: render the wiki top-bar search box and "New page" generate button
+    status: exported
+    body_hash: a743c19145ad101b
+    signature_hash: 2c769f084e36bd7c
+id: 01KXKNZBMNNMFZ63STM3RQ189V
+provenance: outline
+parent: 01KVX7VWB4F86C0BWZD2EKVRKK
+---
+
+**`HeaderActions`** is the client component that fills the middle of the app top bar with the wiki's two global actions: a **Search** box and a **New page** button. It is a self-contained piece of chrome — it takes **no props and reads no context**, holding only one bit of local state, and it lives beside (not inside) the project switcher and theme toggle.
+
+<AtAGlance
+  purpose="Promote the wiki's two global actions — search and generate — into the top app header."
+  inputs="None (no props, no context)."
+  outputs="A search button that dispatches the command-palette open event, and a New page button that opens the generate modal."
+  guarantees="Search never renders the palette itself — it only fires an event the palette listens for."
+  boundary="Header chrome only; theme and project selection are sibling components in the layout, not part of this one."
+/>
+
+## The two actions it renders
+
+<Citation path="src/components/wiki/header-actions.tsx" symbol="HeaderActions" />
+
+- **Search wiki…** — a full-width faux-input `button` with a search icon and a `⌘K` `kbd` hint. Clicking it dispatches a `CustomEvent(OPEN_SEARCH_EVENT)` on `window`. It renders no dropdown or results of its own.
+- **New page** — a `Button` with a `Sparkles` icon that flips the local `generateOpen` state to `true`, mounting the `GenerateModal`.
+
+The comment in the source explains the intent: these are "the wiki's two global actions … promoted into the top app header," moved out of the nav-only sidebar so the sidebar can hold just the views and page tree.
+
+## How each action is wired
+
+Search is deliberately decoupled from its target. `HeaderActions` imports only the **`OPEN_SEARCH_EVENT`** constant from the command palette and fires it; the palette — mounted elsewhere in the reader shell — subscribes to that same event and opens itself. This keeps the header button ignorant of the palette's rendering.
+
+<Citation path="src/components/wiki/command-palette.tsx" symbol="OPEN_SEARCH_EVENT" />
+
+New page, by contrast, owns its target directly. `HeaderActions` renders **`GenerateModal`** as a child and controls it with the `generateOpen` boolean: the button opens it, and the modal's `onClose` sets the flag back to `false`. Per the source comment, "New page owns the generate modal here so the sidebar no longer has to."
+
+<Note type="info" title="Event out, modal in">
+The asymmetry is intentional. Search reaches a component it does not render by broadcasting an event, while New page manages a modal it renders and closes itself. See <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="The MCP live endpoint" /> only for backend generation; the modal's own lifecycle is documented under the generate flow.
+</Note>
+
+## Placement in the (app) layout
+
+`HeaderActions` is one of four elements the server component **`AppLayout`** arranges left-to-right inside the sticky `header`.
+
+<Citation path="src/app/(app)/layout.tsx" symbol="AppLayout" />
+
+<Mermaid
+  title="Header composition"
+  caption="HeaderActions sits between the logo and the two trailing controls; only it and the trailing controls are client components."
+  chart={`flowchart LR
+  Logo["Link: logo + CodeWiki"] --> HA["HeaderActions (search + New page)"]
+  HA --> TT["ThemeToggle"]
+  TT --> PS["ProjectSwitcher"]`}
+/>
+
+The wrapper `div` uses `flex flex-1`, so `HeaderActions` **absorbs the free horizontal space** between the fixed-width logo on the left and the fixed-width controls on the right. Its search button is capped at `max-w-md`, and the `New page` button is `shrink-0` so it never collapses.
+
+## Relationship to the theme toggle and project switcher
+
+All three are **siblings** in the header, not nested. `AppLayout` renders `<HeaderActions />` directly followed by `<ThemeToggle />` and then `<ProjectSwitcher initial={registry} />`. They share the top bar but nothing else:
+
+- **`ThemeToggle`** is an independent light/dark/system switcher backed by `localStorage` and its own custom event — `HeaderActions` neither knows about nor coordinates with it. See <CrossLink id="01KVX7VWB4F86C0BWZD2EKVRKK" page="App shell and project switcher" />.
+- **`ProjectSwitcher`** receives the server-loaded registry and lets the reader change the active project; it is the only header element that takes data. See <CrossLink id="01KXKNXBJ6VT1H3TEFB8QDYNHS" page="Project switcher component" />.
+
+Because `HeaderActions` carries no props and no shared context, it can be reasoned about — and reused — in isolation from the theme and project machinery beside it. For how the whole bar is assembled, see <CrossLink id="01KVX7VWB4F86C0BWZD2EKVRKK" page="App shell layout composition" />.

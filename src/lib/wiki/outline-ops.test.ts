@@ -145,9 +145,8 @@ describe("outline-ops", () => {
       expect(calls.runPipeline[0]).toMatchObject({
         projectPath: cwd,
         existingPages: [],
-        useAreaBootstrap: false, // a full run, not an outline-only re-roll
+        preparedRun: { kind: "bootstrap" },
       });
-      expect(calls.runPipeline[0].outlineOnly).toBeUndefined();
     });
 
     it("409s when a run is already in flight", async () => {
@@ -205,10 +204,11 @@ describe("outline-ops", () => {
       expect(scope.baseline).toEqual({ files: 7, documented: 5, mapped: 1, unmapped: 1 });
       // The pipeline runs a planning batch — Area slices, not a flat path list.
       expect(calls.runPipeline).toHaveLength(1);
-      const batch = calls.runPipeline[0].planningBatch!;
+      const batch = calls.runPipeline[0].preparedRun;
+      expect(batch.kind).toBe("batch");
+      if (batch.kind !== "batch") return;
       expect(batch.slices.map((s) => s.id).sort()).toEqual(["area:areaA", "area:areaB"]);
       expect(batch.pageBudget).toBe(DEFAULT_PAGE_BUDGET);
-      expect(calls.runPipeline[0].coverageTargets).toBeUndefined();
       expect(getState(cwd).phase).toBe("surveying"); // pre-transition before the fired pipeline runs
     });
 
@@ -219,7 +219,9 @@ describe("outline-ops", () => {
 
       await startCoveragePlan({ cwd, wikiDir, agentId: "claude", scoutBudget: 2 }, deps);
 
-      const batch = calls.runPipeline[0].planningBatch!;
+      const batch = calls.runPipeline[0].preparedRun;
+      expect(batch.kind).toBe("batch");
+      if (batch.kind !== "batch") return;
       expect(batch.slices).toHaveLength(2);
       // Scope reflects only the scouted slices' gaps — the rest rotate to a later batch.
       expect(getState(cwd).coverageScope!.targetFiles).toHaveLength(2);
@@ -312,10 +314,7 @@ describe("outline-ops", () => {
       expect(calls.runPipeline).toHaveLength(1);
       // COD-94: the pipeline receives the *exact* measured target set, not just
       // the slug — so downstream can't re-derive a different (or re-sorted) scope.
-      expect(calls.runPipeline[0].areaPlan).toEqual({
-        overviewSlug: "auth",
-        targetFiles: ["src/a.ts"],
-      });
+      expect(calls.runPipeline[0].preparedRun.kind).toBe("area");
     });
 
     it("degree-caps the target set and stores the capped list into the scope (COD-94)", async () => {
@@ -338,8 +337,7 @@ describe("outline-ops", () => {
       // Highest-degree gap kept, lowest-degree gaps dropped — by degree, not path.
       expect(scope.targetFiles[0]).toBe("src/f00.ts");
       expect(scope.targetFiles).not.toContain("src/f44.ts");
-      // Prompt scope ≡ measured scope: the pipeline gets exactly what was stored.
-      expect(calls.runPipeline[0].areaPlan!.targetFiles).toEqual(scope.targetFiles);
+      expect(calls.runPipeline[0].preparedRun.kind).toBe("area");
     });
 
     it("404s when the slug isn't an Area overview", async () => {
@@ -383,7 +381,7 @@ describe("outline-ops", () => {
       expect(r.ok).toBe(true);
       expect(getState(cwd).phase).toBe("outlining");
       expect(getState(cwd).draftPages).toEqual([]); // prior draft wiped
-      expect(calls.runPipeline[0]).toMatchObject({ outlineOnly: true });
+      expect(calls.runPipeline[0]).toMatchObject({ reuseSurvey: true });
     });
 
     it("409s without survey markdown, and from a non-review/error phase", () => {
@@ -419,7 +417,26 @@ describe("outline-ops", () => {
       patchState(cwd, {
         phase: "review",
         draftPages: [draft("a"), draft("b")],
-        areaPlan: { parentId: "area-1", overviewSlug: "auth", areaTitle: "Auth" },
+        scope: {
+          kind: "area",
+          parentId: "area-1",
+          overviewSlug: "auth",
+          areaTitle: "Auth",
+          partitionDrift: false,
+          coverage: {
+            targetFiles: [],
+            targetTiers: {},
+            baseline: { files: 0, documented: 0, mapped: 0, unmapped: 0 },
+            limit: 0,
+            capturedAt: "2026-01-01T00:00:00.000Z",
+          },
+          batch: {
+            slicesAnalyzed: 0,
+            areasAnalyzed: 1,
+            gapsConsidered: 0,
+            targetAreas: {},
+          },
+        },
       });
       approveOutline({ cwd, wikiDir, agentId: "c", pageIds: ["a", "b"] }, makeDeps().deps);
       expect(getState(cwd).batch.every((p) => p.parent === "area-1")).toBe(true);

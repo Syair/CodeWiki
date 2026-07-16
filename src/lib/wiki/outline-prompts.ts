@@ -66,6 +66,7 @@ You are in the codebase directory — use your file-reading tools. Do not invent
 export function buildOutlinePrompt(input: {
   survey: string;
   existingPages: PageSummary[];
+  planningBrief?: string;
   validationErrors?: string[];
 }): string {
   const isRegen = input.existingPages.length > 0;
@@ -74,7 +75,7 @@ export function buildOutlinePrompt(input: {
 
 The following pages already exist in this wiki. Your proposals must cover NEW topics only. If a proposed page would overlap with one of these, drop it.
 
-${input.existingPages.map((p) => `- "${p.title}" (${p.type})`).join("\n")}
+${input.planningBrief ?? input.existingPages.map((p) => `- "${p.title}" (${p.type})`).join("\n")}
 `
     : `## Existing pages
 
@@ -104,7 +105,11 @@ ${existingBlock}
 
 ## Your task
 
-Propose **8-15 new wiki pages**, biased toward **Flows** (Flow pages are the highest-priority type because they carry the cross-cutting mental model — see CodeWiki's page-type priority).
+Discover **up to 8 genuinely new wiki pages**, biased toward **Flows**. Existing
+Pages already cover the obvious structure: propose only concepts that emerged
+from changed code, new cross-cutting behavior, or a meaningful seam the current
+wiki does not own. It is valid to return an empty \`pages\` array when nothing new
+is warranted.
 
 **Hard constraint**: cap Module pages at **10**. Module pages are 1:1 with directories and easy to over-enumerate; pick the directories that matter.
 

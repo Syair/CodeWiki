@@ -1,0 +1,447 @@
+/**
+ * Lifecycle-aware Planning Module.
+ *
+ * This is the one deep Interface between HTTP/UI adapters and Planning's
+ * implementation. Callers state an intent; the Module resolves wiki lifecycle,
+ * live Coverage, deterministic slices, a bounded Planning Brief, and the frozen
+ * scope used by review, measurement, and Re-propose.
+ */
+
+import { resolveAgent as resolveAgentImpl, type ResolveAgentResult } from "@/lib/agents";
+import { splitPage } from "@/lib/drift/frontmatter";
+import { roleOf } from "./schema";
+import { readPage } from "./read";
+import { listPagesWithFrontmatter } from "./wiki-pages";
+import { areaFilesFromReferences } from "./area-files";
+import { buildCoverageGraph, type CoverageGraph } from "./coverage";
+import {
+  buildPlanningSlices,
+  progressByArea,
+  selectPlanningSlices,
+  type PlanningSlice,
+} from "./planning-slices";
+import { buildPlanningBrief } from "./planning-brief";
+import { DEFAULT_PAGE_BUDGET } from "./merge-run";
+import { isTerminal } from "./outline-phase";
+import {
+  getState,
+  newAbortController,
+  patchState,
+  resetState,
+  setError,
+  transitionPhase,
+  type CoverageSnapshot,
+  type OutlineStateSnapshot,
+  type PlanningBatchInfo,
+  type PlanningIntent,
+  type PlanningScope,
+  type PreparedPlanningRun,
+} from "./outline-state";
+import { runOutlinePipeline, type RunPipelineOptions } from "./outline-run";
+import type { WikiTarget } from "./target";
+import { getPlanningDecisions } from "@/lib/projects/registry";
+import {
+  prunePlanningDecisions,
+  type PlanningDecision,
+} from "./planning-decisions";
+
+export const DEFAULT_SCOUT_BUDGET = 8;
+export const MAX_PLANNING_BUDGET = 200;
+export const MAX_AREA_PLAN_TARGETS = 40;
+
+export type PlanningErrorCode = "bad-request" | "not-found" | "conflict" | "internal";
+export type PlanningResult =
+  | { ok: true; snapshot: OutlineStateSnapshot }
+  | { ok: false; error: { code: PlanningErrorCode; message: string } };
+
+export type AreaOverviewInfo = {
+  id: string | null;
+  title: string;
+  files: string[];
+};
+
+async function loadAreaOverview(wikiDir: string, slug: string): Promise<AreaOverviewInfo | null> {
+  const raw = await readPage(slug, wikiDir);
+  if (!raw) return null;
+  const page = splitPage(raw.source);
+  if (!page || roleOf(page.frontmatter) !== "area") return null;
+  return {
+    id: page.frontmatter.id ?? null,
+    title: page.frontmatter.title,
+    files: areaFilesFromReferences(page.frontmatter.references),
+  };
+}
+
+export type PlanningDeps = {
+  resolveAgent: (agentId: string, model?: string) => ResolveAgentResult;
+  runPipeline: (opts: RunPipelineOptions) => Promise<void>;
+  buildCoverageGraph: (target: WikiTarget) => Promise<CoverageGraph>;
+  listPages: typeof listPagesWithFrontmatter;
+  loadAreaOverview: typeof loadAreaOverview;
+  loadDecisions: (cwd: string) => Promise<PlanningDecision[]>;
+};
+
+const defaultDeps: PlanningDeps = {
+  resolveAgent: resolveAgentImpl,
+  runPipeline: runOutlinePipeline,
+  buildCoverageGraph,
+  listPages: listPagesWithFrontmatter,
+  loadAreaOverview,
+  loadDecisions: getPlanningDecisions,
+};
+
+const ok = (cwd: string): PlanningResult => ({ ok: true, snapshot: snapshot(cwd) });
+const fail = (code: PlanningErrorCode, message: string): PlanningResult => ({
+  ok: false,
+  error: { code, message },
+});
+
+function snapshot(cwd: string): OutlineStateSnapshot {
+  const { preparedRun: _preparedRun, ...publicState } = getState(cwd);
+  void _preparedRun;
+  return publicState;
+}
+
+function agentError(result: Extract<ResolveAgentResult, { ok: false }>): PlanningResult {
+  return fail(result.reason === "unknown" ? "not-found" : "conflict", result.message);
+}
+
+function budgets(input: { scoutBudget?: number; pageBudget?: number }):
+  | { ok: true; scoutBudget: number; pageBudget: number }
+  | { ok: false; result: PlanningResult } {
+  const scoutBudget = input.scoutBudget ?? DEFAULT_SCOUT_BUDGET;
+  const pageBudget = input.pageBudget ?? DEFAULT_PAGE_BUDGET;
+  if (!Number.isInteger(scoutBudget) || scoutBudget < 1) {
+    return { ok: false, result: fail("bad-request", "scoutBudget must be a positive integer") };
+  }
+  if (!Number.isInteger(pageBudget) || pageBudget < 1) {
+    return { ok: false, result: fail("bad-request", "pageBudget must be a positive integer") };
+  }
+  return {
+    ok: true,
+    scoutBudget: Math.min(scoutBudget, MAX_PLANNING_BUDGET),
+    pageBudget: Math.min(pageBudget, MAX_PLANNING_BUDGET),
+  };
+}
+
+function coverageSnapshot(
+  graph: CoverageGraph,
+  targets: CoverageGraph["report"]["gaps"],
+): CoverageSnapshot {
+  return {
+    targetFiles: targets.map((gap) => gap.path),
+    targetTiers: Object.fromEntries(targets.map((gap) => [gap.path, gap.tier])),
+    baseline: graph.report.totals,
+    limit: targets.length,
+    capturedAt: new Date().toISOString(),
+  };
+}
+
+function batchInfo(
+  graph: CoverageGraph,
+  slices: readonly PlanningSlice[],
+  targets: CoverageGraph["report"]["gaps"],
+): PlanningBatchInfo {
+  const targetAreas: Record<string, string> = {};
+  for (const gap of targets) if (gap.area) targetAreas[gap.path] = gap.area.id;
+  return {
+    slicesAnalyzed: slices.length,
+    areasAnalyzed: new Set(slices.flatMap((slice) => slice.areaIds)).size,
+    gapsConsidered: graph.report.gaps.length,
+    targetAreas,
+  };
+}
+
+function initialize(
+  cwd: string,
+  existingPages: Awaited<ReturnType<typeof listPagesWithFrontmatter>>,
+  scope: PlanningScope,
+  preparedRun: PreparedPlanningRun,
+  planningDecisions: PlanningDecision[] = [],
+): void {
+  resetState(cwd);
+  newAbortController(cwd);
+  transitionPhase(cwd, "surveying");
+  patchState(cwd, {
+    existingPages,
+    scope,
+    preparedRun,
+    planningDecisions,
+    outcome: undefined,
+  });
+}
+
+function spawnPipeline(input: {
+  cwd: string;
+  wikiDir: string;
+  existingPages: Awaited<ReturnType<typeof listPagesWithFrontmatter>>;
+  preparedRun: PreparedPlanningRun;
+  agent: Extract<ResolveAgentResult, { ok: true }>["agent"];
+  deps: PlanningDeps;
+  reuseSurvey?: boolean;
+}): void {
+  void input.deps
+    .runPipeline({
+      projectPath: input.cwd,
+      agent: input.agent,
+      cwd: input.cwd,
+      wikiDir: input.wikiDir,
+      existingPages: input.existingPages,
+      preparedRun: input.preparedRun,
+      reuseSurvey: input.reuseSurvey,
+    })
+    .catch((error) => {
+      console.error("[planning-ops] pipeline crashed:", error);
+      setError(input.cwd, error instanceof Error ? error.message : String(error));
+    });
+}
+
+export async function startPlanning(
+  input: {
+    cwd: string;
+    wikiDir: string;
+    agentId: string;
+    model?: string;
+    intent?: PlanningIntent;
+    scoutBudget?: number;
+    pageBudget?: number;
+  },
+  deps: PlanningDeps = defaultDeps,
+): Promise<PlanningResult> {
+  const intent = input.intent ?? { kind: "default" };
+  const checkedBudgets = budgets(input);
+  if (!checkedBudgets.ok) return checkedBudgets.result;
+
+  const resolved = deps.resolveAgent(input.agentId, input.model);
+  if (!resolved.ok) return agentError(resolved);
+  const current = getState(input.cwd);
+  if (!isTerminal(current.phase)) {
+    return fail(
+      "conflict",
+      `A planning run is already in flight (phase: ${current.phase}). Cancel it first.`,
+    );
+  }
+
+  let existingPages: Awaited<ReturnType<typeof listPagesWithFrontmatter>>;
+  try {
+    existingPages = await deps.listPages(input.wikiDir);
+  } catch (error) {
+    return fail(
+      "internal",
+      `Failed to list existing Pages: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  const fresh = existingPages.length === 0;
+  if (fresh && intent.kind === "area") {
+    return fail("bad-request", "Area planning requires an established wiki.");
+  }
+  if (fresh && intent.kind === "discovery") {
+    return fail("bad-request", "Discover emerging concepts after the initial wiki exists.");
+  }
+
+  if (fresh) {
+    const scope: PlanningScope = { kind: "bootstrap" };
+    const preparedRun: PreparedPlanningRun = { kind: "bootstrap" };
+    initialize(input.cwd, existingPages, scope, preparedRun);
+    spawnPipeline({ ...input, existingPages, preparedRun, agent: resolved.agent, deps });
+    return ok(input.cwd);
+  }
+
+  if (intent.kind === "discovery") {
+    let graph: CoverageGraph;
+    try {
+      graph = await deps.buildCoverageGraph({ cwd: input.cwd, wikiDir: input.wikiDir });
+    } catch (error) {
+      return fail(
+        "internal",
+        `Failed to load wiki context: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    const scope: PlanningScope = { kind: "discovery", existingPageCount: existingPages.length };
+    const preparedRun: PreparedPlanningRun = {
+      kind: "discovery",
+      brief: buildPlanningBrief({ map: graph.map }),
+      map: graph.map,
+    };
+    const planningDecisions = prunePlanningDecisions(
+      await deps.loadDecisions(input.cwd),
+      graph.map,
+    );
+    initialize(input.cwd, existingPages, scope, preparedRun, planningDecisions);
+    spawnPipeline({ ...input, existingPages, preparedRun, agent: resolved.agent, deps });
+    return ok(input.cwd);
+  }
+
+  let overview: AreaOverviewInfo | null = null;
+  if (intent.kind === "area") {
+    try {
+      overview = await deps.loadAreaOverview(input.wikiDir, intent.slug);
+    } catch (error) {
+      return fail(
+        "internal",
+        `Failed to read Area overview: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    if (!overview) return fail("not-found", `No Area overview found for "${intent.slug}".`);
+    if (!overview.id) return fail("internal", `Area "${overview.title}" has no Page id.`);
+  }
+
+  let graph: CoverageGraph;
+  try {
+    graph = await deps.buildCoverageGraph({ cwd: input.cwd, wikiDir: input.wikiDir });
+  } catch (error) {
+    return fail(
+      "internal",
+      `Failed to compute Coverage: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+
+  const targetUniverse = overview
+    ? graph.report.gaps
+        .filter((gap) => new Set(overview!.files).has(gap.path))
+        .slice(0, MAX_AREA_PLAN_TARGETS)
+    : graph.report.gaps;
+  const planningDecisions = prunePlanningDecisions(
+    await deps.loadDecisions(input.cwd),
+    graph.map,
+  );
+
+  if (targetUniverse.length === 0) {
+    const coverage = coverageSnapshot(graph, []);
+    const batch: PlanningBatchInfo = {
+      slicesAnalyzed: 0,
+      areasAnalyzed: overview ? 1 : 0,
+      gapsConsidered: graph.report.gaps.length,
+      targetAreas: {},
+    };
+    const scope: PlanningScope = overview
+      ? {
+          kind: "area",
+          coverage,
+          batch,
+          partitionDrift: graph.report.totals.unmapped > 0,
+          parentId: overview.id,
+          overviewSlug: (intent as Extract<PlanningIntent, { kind: "area" }>).slug,
+          areaTitle: overview.title,
+        }
+      : {
+          kind: "batch",
+          coverage,
+          batch,
+          partitionDrift: graph.report.totals.unmapped > 0,
+        };
+    const preparedRun: PreparedPlanningRun = {
+      kind: overview ? "area" : "batch",
+      slices: [],
+      pageBudget: checkedBudgets.pageBudget,
+      brief: buildPlanningBrief({ map: graph.map }),
+      map: graph.map,
+    };
+    initialize(input.cwd, existingPages, scope, preparedRun, planningDecisions);
+    patchState(input.cwd, { outcome: { kind: "no-gaps", ...graph.report.totals } });
+    transitionPhase(input.cwd, "summary");
+    return ok(input.cwd);
+  }
+
+  const allSlices = buildPlanningSlices({
+    gaps: targetUniverse,
+    edges: graph.edges,
+    areas: graph.report.areas,
+    map: graph.map,
+  });
+  const selectedBase = overview
+    ? allSlices.filter((slice) => slice.id === `area:${overview!.id}`)
+    : selectPlanningSlices(allSlices, {
+        scoutBudget: checkedBudgets.scoutBudget,
+        progress: progressByArea(graph.report.areas),
+      });
+
+  if (selectedBase.length === 0) {
+    return fail("internal", "No Planning slices could be built from the current gaps.");
+  }
+  const selected = selectedBase.map((slice) => ({
+    ...slice,
+    planningBrief: buildPlanningBrief({
+      map: graph.map,
+      focusFiles: [...slice.seedGaps, ...slice.contextFiles],
+      focusAreaIds: slice.areaIds,
+    }).text,
+  }));
+  const selectedFiles = new Set(selected.flatMap((slice) => slice.seedGaps));
+  const targets = targetUniverse.filter((gap) => selectedFiles.has(gap.path));
+  const coverage = coverageSnapshot(graph, targets);
+  const batch = batchInfo(graph, selected, targets);
+  const partitionDrift = graph.report.totals.unmapped > 0;
+  const scope: PlanningScope = overview
+    ? {
+        kind: "area",
+        coverage,
+        batch,
+        partitionDrift,
+        parentId: overview.id,
+        overviewSlug: (intent as Extract<PlanningIntent, { kind: "area" }>).slug,
+        areaTitle: overview.title,
+      }
+    : { kind: "batch", coverage, batch, partitionDrift };
+  const preparedRun: PreparedPlanningRun = {
+    kind: overview ? "area" : "batch",
+    slices: selected,
+    pageBudget: checkedBudgets.pageBudget,
+    brief: buildPlanningBrief({
+      map: graph.map,
+      focusFiles: coverage.targetFiles,
+      focusAreaIds: selected.flatMap((slice) => slice.areaIds),
+    }),
+    map: graph.map,
+  };
+  initialize(input.cwd, existingPages, scope, preparedRun, planningDecisions);
+  spawnPipeline({ ...input, existingPages, preparedRun, agent: resolved.agent, deps });
+  return ok(input.cwd);
+}
+
+export async function reproposePlanning(
+  input: { cwd: string; wikiDir: string; agentId: string; model?: string },
+  deps: PlanningDeps = defaultDeps,
+): Promise<PlanningResult> {
+  const resolved = deps.resolveAgent(input.agentId, input.model);
+  if (!resolved.ok) return agentError(resolved);
+  const state = getState(input.cwd);
+  if (state.phase !== "review" && state.phase !== "error") {
+    return fail(
+      "conflict",
+      `Cannot re-propose in phase "${state.phase}". Re-propose is only valid from review or error.`,
+    );
+  }
+  if (!state.preparedRun) return fail("conflict", "No frozen Planning scope is available.");
+  if (
+    (state.preparedRun.kind === "bootstrap" || state.preparedRun.kind === "discovery") &&
+    !state.surveyMarkdown
+  ) {
+    return fail("conflict", "No completed Survey is available for Re-propose.");
+  }
+
+  newAbortController(input.cwd);
+  patchState(input.cwd, {
+    draftPages: [],
+    scouts: undefined,
+    outlineStdout: "",
+    outlineAttempt: 0,
+    outlineErrors: [],
+    errorMessage: undefined,
+    outcome: undefined,
+  });
+  transitionPhase(input.cwd, "outlining");
+  spawnPipeline({
+    ...input,
+    existingPages: state.existingPages,
+    preparedRun: state.preparedRun,
+    agent: resolved.agent,
+    deps,
+    reuseSurvey: true,
+  });
+  return ok(input.cwd);
+}
+
+export function planningSnapshot(cwd: string): OutlineStateSnapshot {
+  return snapshot(cwd);
+}

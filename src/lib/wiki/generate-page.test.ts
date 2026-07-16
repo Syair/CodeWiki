@@ -209,6 +209,26 @@ describe("generatePage (fake agent)", () => {
     expect(events.some((e) => e.kind === "validation-error")).toBe(true);
   });
 
+  it("stamps the approved purpose and includes the local Planning Brief", async () => {
+    const agent = createFakeAgent({ respond: validPage("Retry logic") });
+    const result = await generatePage({
+      agent,
+      topic: "Retry logic",
+      purpose: "Explains how retry ownership and backoff fit together.",
+      planningBrief: '{"focus":"retry"}',
+      cwd,
+      wikiDir,
+      git: fakeGit,
+    });
+    expect(result.ok).toBe(true);
+    const written = splitPage(await readFile(join(wikiDir, "retry-logic.mdx"), "utf8"));
+    expect(written?.frontmatter.purpose).toBe(
+      "Explains how retry ownership and backoff fit together.",
+    );
+    expect(agent.calls[0].prompt).toContain("approved purpose");
+    expect(agent.calls[0].prompt).toContain('{"focus":"retry"}');
+  });
+
   it("retries a complete-looking page when the transport marker is missing", async () => {
     const body = "---\ntitle: Retry logic\ntype: module\ngenerated_at_sha: abc123\n---\n\nBody prose.\n";
     const agent = createFakeAgent({

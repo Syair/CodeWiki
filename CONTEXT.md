@@ -125,15 +125,16 @@ A local coding-agent CLI (e.g. `claude`, `codex`) installed on the user's `PATH`
 _Avoid_: Model, provider, LLM (as nouns for this specifically — Agent is what we run; the model is what the Agent talks to)
 
 **Survey pass**:
-First generation step — the chosen Agent reads the file tree, manifests, READMEs, and a sample of source to understand the system shape.
+The whole-codebase Agent read used by fresh bootstrap and explicit Discovery. Established Coverage and Area planning skip it in favor of deterministic live slices plus bounded Planning Briefs.
 
-**Outline pass**:
-Second generation step — the Agent proposes a page graph; the user confirms before per-page generation runs.
+**Planning Module**:
+The lifecycle-aware, review-gated flow that decides which Pages should exist next. A fresh wiki bootstraps its Area/Category structure; an established wiki plans the next live-Coverage workflow-slice batch; explicit Area intent filters that same machinery; Discovery surveys for genuinely emerging concepts. One tagged intent enters one deep Module and every proposal carries its purpose and evidence into generation. See ADR-0034.
+_Avoid_: Outline mode, Plan pages (as the name of a separate whole-project mode)
 
 ### Growth & maintenance
 
 **Expansion**:
-On-demand growth of the wiki at a specific anchor, producing a **Sub-page** that *deepens* that anchor — triggered by a user **Selection** in the reader, with CodeWiki spawning the chosen **Agent** to generate the page. Additive and autonomous (no review gate), in contrast to the top-down **Outline pass**. Dedup-at-source: an expand for already-covered content returns the existing page instead of creating a duplicate. The external agent's counterpart is **Direct authoring** — same additive growth, but the caller writes the page itself.
+On-demand growth of the wiki at a specific anchor, producing a **Sub-page** that *deepens* that anchor — triggered by a user **Selection** in the reader, with CodeWiki spawning the chosen **Agent** to generate the page. Additive and autonomous (no review gate), in contrast to the top-down **Planning Module**. Dedup-at-source: an expand for already-covered content returns the existing page instead of creating a duplicate. The external agent's counterpart is **Direct authoring** — same additive growth, but the caller writes the page itself.
 _Avoid_: Elaboration, drill-down (as the canonical noun)
 
 **Direct authoring**:
@@ -232,8 +233,14 @@ The bounded, parallel **Agent** runs that turn **Planning slice**s into page pro
 _Avoid_: Explorer, worker, probe
 
 **Planning batch**:
-One run of Coverage-driven planning: the complete live **Gap list** considered mechanically, a bounded set of **Planning slice**s scouted in parallel, merged/deduped, then landed in the existing **Outline pass** review gate and generated. Bounded by scout-call and proposed-**Page** budgets (a reviewable 6–10 pages by default), never by a file-count cap — so widening the repository never widens one Agent prompt to all files. The user-facing action is **Plan next coverage batch**: "next" because one batch is not meant to cover every gap; remaining Areas rotate into later batches rather than being permanently starved.
-_Avoid_: Plan pages (the whole-project **Outline pass**), Coverage plan (the older top-N-file run this replaces)
+One run of Coverage-driven planning: the complete live **Gap list** considered mechanically, a bounded set of **Planning slice**s scouted in parallel, merged/deduped, then landed in the **Planning Module** review gate and generated. Bounded by scout-call and proposed-**Page** budgets (a reviewable 6–10 pages by default), never by a file-count cap — so widening the repository never widens one Agent prompt to all files. The user-facing action is **Plan next batch**: "next" because one batch is not meant to cover every gap; remaining Areas rotate into later batches rather than being permanently starved.
+_Avoid_: Coverage plan (the older top-N-file run this replaces)
+
+**Planning Brief**:
+A deterministic, serialized, 32,000-character view of the existing wiki used by Planning: every structural Category and Area with hierarchy and purpose, then locally relevant Pages, then remaining Page summaries while budget remains. Local briefs feed scouts and Page generation; a bounded global brief feeds merge and Discovery. The complete Routing map remains the authority for duplicate checks.
+
+**Planning decision**:
+A personal, machine-local instruction to hide a proposed concept as already covered, deferred until relevant evidence changes, or not useful for this wiki. Only explicit decisions persist; draft plans never do. Duplicate decisions expire with their matched Page, defer decisions expire with their evidence hash, and not-useful decisions last until restored.
 
 ## Example dialogue
 

@@ -18,11 +18,13 @@
  */
 
 import type { CandidateReference } from "./outline-schema";
+import type { ProposalEvidence } from "./proposal-evidence";
 
 /** A proposal reduced to the fields the estimate needs. */
 export type EstimateProposal = {
   id: string;
   candidate_references: readonly CandidateReference[];
+  evidence?: Pick<ProposalEvidence, "targetFiles">;
 };
 
 export type PlanImpactEstimate = {
@@ -51,7 +53,12 @@ export type PlanImpactEstimate = {
 export function proposalTargetHits(
   candidateReferences: readonly CandidateReference[],
   targetFiles: readonly string[],
+  explicitTargets?: readonly string[],
 ): string[] {
+  if (explicitTargets) {
+    const explicit = new Set(explicitTargets);
+    return targetFiles.filter((file) => explicit.has(file));
+  }
   if (candidateReferences.length === 0 || targetFiles.length === 0) return [];
   const cited = new Set(candidateReferences.map((r) => r.path));
   return targetFiles.filter((f) => cited.has(f));
@@ -76,7 +83,11 @@ export function estimatePlanImpact(
 
   for (const p of proposals) {
     if (!keptIds.has(p.id)) continue;
-    const hits = proposalTargetHits(p.candidate_references, targetFiles);
+    const hits = proposalTargetHits(
+      p.candidate_references,
+      targetFiles,
+      p.evidence?.targetFiles,
+    );
     perProposal[p.id] = hits;
     for (const f of hits) addressed.add(f);
 

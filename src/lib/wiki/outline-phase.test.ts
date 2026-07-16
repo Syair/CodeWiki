@@ -16,8 +16,10 @@ describe("outline phase transition table", () => {
     const legal = new Set([
       "idle->surveying",
       "surveying->outlining",
+      "surveying->summary",
       "surveying->error",
       "outlining->review",
+      "outlining->summary",
       "outlining->error",
       "review->outlining",
       "review->batching",

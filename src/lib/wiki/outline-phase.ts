@@ -42,8 +42,8 @@ export type OutlinePhase =
  */
 export const ALLOWED: Record<OutlinePhase, readonly OutlinePhase[]> = {
   idle: ["surveying"],
-  surveying: ["outlining", "error"],
-  outlining: ["review", "error"],
+  surveying: ["outlining", "summary", "error"],
+  outlining: ["review", "summary", "error"],
   review: ["outlining", "batching", "idle", "error"],
   batching: ["summary", "error"],
   summary: ["surveying", "error"],

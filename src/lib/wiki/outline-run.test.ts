@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeAgent } from "@/lib/agents";
 import { runOutlinePipeline } from "./outline-run";
 import { WIKI_DIR } from "./read";
 import { getState, newAbortController, patchState } from "./outline-state";
+import { buildRoutingMap } from "./routing-map";
+import { buildPlanningBrief } from "./planning-brief";
 
 /**
  * Fake-driven tests for the outline pipeline — the payoff of the Agent seam
@@ -32,6 +34,11 @@ const outlineJson = (title: string) =>
   }) +
   "\n```";
 
+const discoveryRun = () => {
+  const map = buildRoutingMap([]);
+  return { kind: "discovery" as const, brief: buildPlanningBrief({ map }), map };
+};
+
 describe("runOutlinePipeline (fake agent)", () => {
   let cwd: string;
   let wikiDir: string;
@@ -53,6 +60,7 @@ describe("runOutlinePipeline (fake agent)", () => {
       cwd,
       wikiDir,
       existingPages: [],
+      preparedRun: discoveryRun(),
     });
 
     const state = getState(cwd);
@@ -67,6 +75,26 @@ describe("runOutlinePipeline (fake agent)", () => {
     expect(survey).toContain("A tiny repo.");
   });
 
+  it("accepts zero Discovery proposals as a successful summary", async () => {
+    const agent = createFakeAgent({
+      respond: [SURVEY, "```json\n{\"pages\":[]}\n```"],
+    });
+    await runOutlinePipeline({
+      projectPath: cwd,
+      agent,
+      cwd,
+      wikiDir,
+      existingPages: [],
+      preparedRun: discoveryRun(),
+    });
+    expect(getState(cwd).phase).toBe("summary");
+    expect(getState(cwd).outcome).toEqual({
+      kind: "no-proposals",
+      gapsConsidered: 0,
+      hiddenByDecisions: 0,
+    });
+  });
+
   it("retries the outline pass on invalid JSON, then succeeds", async () => {
     const agent = createFakeAgent({
       respond: [SURVEY, "no json here at all", outlineJson("Retry logic")],
@@ -77,6 +105,7 @@ describe("runOutlinePipeline (fake agent)", () => {
       cwd,
       wikiDir,
       existingPages: [],
+      preparedRun: discoveryRun(),
     });
 
     const state = getState(cwd);
@@ -86,7 +115,7 @@ describe("runOutlinePipeline (fake agent)", () => {
     expect(agent.calls).toHaveLength(3);
   });
 
-  it("skips the survey when outlineOnly and reuses existing survey markdown", async () => {
+  it("reuses the completed Survey for Discovery Re-propose", async () => {
     patchState(cwd, { surveyMarkdown: SURVEY, surveyDone: true, phase: "review" });
     const agent = createFakeAgent({ respond: [outlineJson("Page schema")] });
     await runOutlinePipeline({
@@ -95,97 +124,14 @@ describe("runOutlinePipeline (fake agent)", () => {
       cwd,
       wikiDir,
       existingPages: [],
-      outlineOnly: true,
+      preparedRun: discoveryRun(),
+      reuseSurvey: true,
     });
 
     const state = getState(cwd);
     expect(state.phase).toBe("review");
     expect(state.draftPages[0].title).toBe("Page schema");
     // Only the outline pass ran — no survey invocation.
-    expect(agent.calls).toHaveLength(1);
-  });
-
-  it("plans from coverage targets: skips the survey, drives the coverage prompt, reaches review", async () => {
-    // startCoveragePlan pre-transitions to "surveying" before firing the pipeline.
-    patchState(cwd, { phase: "surveying" });
-    const agent = createFakeAgent({ respond: [outlineJson("Import edges")] });
-    await runOutlinePipeline({
-      projectPath: cwd,
-      agent,
-      cwd,
-      wikiDir,
-      existingPages: [],
-      coverageTargets: [
-        { path: "src/lib/wiki/code-graph/imports.ts", degree: 12, tier: "unmapped" },
-        { path: "src/lib/wiki/coverage.ts", degree: 7, tier: "mapped" },
-      ],
-    });
-
-    const state = getState(cwd);
-    expect(state.phase).toBe("review");
-    expect(state.draftPages).toHaveLength(1);
-    expect(state.draftPages[0].title).toBe("Import edges");
-    // Only the outline pass ran — no survey invocation.
-    expect(agent.calls).toHaveLength(1);
-    // The coverage prompt (not the survey-based outline prompt) drove it: it
-    // names the target files and never wrote a survey file.
-    expect(agent.calls[0].prompt).toContain("src/lib/wiki/code-graph/imports.ts");
-    expect(agent.calls[0].prompt).toContain("Target files to cover");
-    await expect(readFile(join(wikiDir, ".survey.md"), "utf8")).rejects.toMatchObject({
-      code: "ENOENT",
-    });
-  });
-
-  it("plans an Area (COD-71): reuses the detail proposal and lands in review as children", async () => {
-    // Seed an Area overview citing src/a.ts, plus the source file itself so the
-    // intent-marker read succeeds.
-    await writeFile(join(cwd, "src.ts"), "export const x = 1;\n");
-    const overview = [
-      "---",
-      "id: area-1",
-      "title: Auth area",
-      "type: overview",
-      "generated_at_sha: abc1234",
-      "references:",
-      "  - kind: file",
-      "    path: src.ts",
-      "---",
-      "",
-      "# Auth area",
-      "",
-    ].join("\n");
-    await writeFile(join(wikiDir, "auth.mdx"), overview);
-
-    const detailJson =
-      "```json\n" +
-      JSON.stringify({
-        pages: [
-          {
-            title: "Token lifecycle",
-            type: "flow",
-            purpose: "How auth tokens are issued and validated.",
-            topic: "Document the token lifecycle.",
-            candidate_references: [{ kind: "file", path: "src.ts" }],
-          },
-        ],
-      }) +
-      "\n```";
-
-    patchState(cwd, { phase: "surveying" }); // startAreaPlan pre-transitions here
-    const agent = createFakeAgent({ respond: [detailJson] });
-    await runOutlinePipeline({
-      projectPath: cwd,
-      agent,
-      cwd,
-      wikiDir,
-      existingPages: [],
-      areaPlan: { overviewSlug: "auth" },
-    });
-
-    const state = getState(cwd);
-    expect(state.phase, state.errorMessage).toBe("review");
-    expect(state.draftPages.map((p) => p.title)).toEqual(["Token lifecycle"]);
-    // No survey ran — only the detail proposal invocation.
     expect(agent.calls).toHaveLength(1);
   });
 
@@ -204,22 +150,29 @@ describe("runOutlinePipeline (fake agent)", () => {
       ],
       handoffs: [],
     });
-    const mergeJson = JSON.stringify({
-      pages: [
-        {
-          title: "Auth handling",
-          type: "flow",
-          purpose: "Merged auth pages.",
-          topic: "Document auth.",
-          candidate_references: [],
-        },
-      ],
-    });
     // Scout prompts say "scouting one **planning slice**"; the merge prompt says
     // "merge step of CodeWiki" — route each call to the right canned response.
     const agent = createFakeAgent({
-      respond: (prompt) =>
-        "```json\n" + (prompt.includes("merge** step") || prompt.includes("merge step") ? mergeJson : scoutJson) + "\n```",
+      respond: (prompt) => {
+        const isMerge = prompt.includes("merge** step") || prompt.includes("merge step");
+        const candidateId = prompt.match(/"candidateId":"([^"]+)"/)?.[1] ?? "";
+        const output = isMerge
+          ? JSON.stringify({
+              pages: [
+                {
+                  title: "Auth handling",
+                  type: "flow",
+                  purpose: "Merged auth pages.",
+                  topic: "Document auth.",
+                  candidate_references: [],
+                  source_candidate_ids: [candidateId],
+                  source_handoff_keys: [],
+                },
+              ],
+            })
+          : scoutJson;
+        return "```json\n" + output + "\n```";
+      },
     });
 
     const slice = (id: string, seed: string) => ({
@@ -240,9 +193,12 @@ describe("runOutlinePipeline (fake agent)", () => {
       cwd,
       wikiDir,
       existingPages: [],
-      planningBatch: {
+      preparedRun: {
+        kind: "batch",
         slices: [slice("area:a", "src/auth/login.ts"), slice("area:b", "src/b.ts")],
         pageBudget: 8,
+        brief: buildPlanningBrief({ map: buildRoutingMap([]) }),
+        map: buildRoutingMap([]),
       },
     });
 
@@ -268,6 +224,7 @@ describe("runOutlinePipeline (fake agent)", () => {
       cwd,
       wikiDir,
       existingPages: [],
+      preparedRun: discoveryRun(),
     });
 
     const state = getState(cwd);
@@ -285,6 +242,7 @@ describe("runOutlinePipeline (fake agent)", () => {
       cwd,
       wikiDir,
       existingPages: [],
+      preparedRun: discoveryRun(),
     });
 
     const state = getState(cwd);
