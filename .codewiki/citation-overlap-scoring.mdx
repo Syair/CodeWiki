@@ -1,0 +1,231 @@
+---
+title: Citation-overlap scoring
+type: module
+generated_at_sha: b217ab3
+generated_at: 2026-07-15T00:00:00.000Z
+generated_by:
+  agent_id: claude
+  version: 2.1.210 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/relevance.ts
+    symbol: buildIndex
+    body_hash: de7a93e432e04310
+    signature_hash: 4c3df32d09807207
+  - kind: symbol
+    path: src/lib/wiki/relevance.ts
+    symbol: Index
+    body_hash: 553255104ce295af
+    signature_hash: e9c557700e2f6ccd
+  - kind: symbol
+    path: src/lib/wiki/relevance.ts
+    symbol: sharedUnitsOf
+    body_hash: a500cecc032560b9
+    signature_hash: 4e1bedabb66bf26d
+  - kind: symbol
+    path: src/lib/wiki/relevance.ts
+    symbol: effectiveDegree
+    body_hash: fd2cc943906e5889
+    signature_hash: f4c7f22ccd469508
+  - kind: symbol
+    path: src/lib/wiki/relevance.ts
+    symbol: fileWeight
+    body_hash: 6aa7ca6db5b44719
+    signature_hash: 9eef824726ee2d28
+  - kind: symbol
+    path: src/lib/wiki/relevance.ts
+    symbol: candidatesFor
+    body_hash: c32b897d3771f921
+    signature_hash: 12ec33f7bb77ad38
+  - kind: symbol
+    path: src/lib/wiki/relevance.ts
+    symbol: scorePair
+    body_hash: fdf124b34e0c81b9
+    signature_hash: 6c1360f44c9e6523
+  - kind: symbol
+    path: src/lib/wiki/relevance.ts
+    symbol: relatedPages
+    body_hash: 572c806d986b634e
+    signature_hash: 2b57faee76e51bcb
+  - kind: symbol
+    path: src/lib/wiki/relevance.ts
+    symbol: overlapEdges
+    body_hash: b495f6afbce14f04
+    signature_hash: 152e25af52959404
+  - kind: symbol
+    path: src/lib/wiki/relevance.ts
+    symbol: pairKey
+    body_hash: 29236661d9026651
+    signature_hash: adbf86c85f455f20
+  - kind: symbol
+    path: src/lib/wiki/relevance.ts
+    symbol: linkedPairsFromEdges
+    body_hash: eb0ceca38f8ea74b
+    signature_hash: 4cfb717fb32ff24e
+  - kind: symbol
+    path: src/lib/wiki/relevance.ts
+    symbol: RelatedPage
+    body_hash: 6e968fba72d3697f
+    signature_hash: 4daf30b11fbc936b
+  - kind: symbol
+    path: src/lib/wiki/relevance.ts
+    symbol: OverlapEdge
+    body_hash: 1dcd263ac0809517
+    signature_hash: f74f7fe605306aaf
+  - kind: symbol
+    path: src/lib/wiki/relevance.ts
+    symbol: RelevanceOpts
+    body_hash: 85d452f8e07fb1cb
+    signature_hash: 6ea67fc6a6b33833
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: RoutingMap
+    body_hash: 38219a7c4a288b71
+    signature_hash: cc93f4216b7d7c5f
+capabilities:
+  - path: src/lib/wiki/relevance.ts
+    symbol: relatedPages
+    purpose: rank a page's related pages by shared code citations, for the reader rail / "related pages" panel
+    status: exported
+    body_hash: 572c806d986b634e
+    signature_hash: 2b57faee76e51bcb
+  - path: src/lib/wiki/relevance.ts
+    symbol: overlapEdges
+    purpose: compute deduplicated symmetric-kNN shared-citation edges between pages, for the knowledge graph view
+    status: exported
+    body_hash: b495f6afbce14f04
+    signature_hash: 152e25af52959404
+  - path: src/lib/wiki/relevance.ts
+    symbol: pairKey
+    purpose: build an order-independent key for an unordered pair of page ids
+    status: exported
+    body_hash: 29236661d9026651
+    signature_hash: adbf86c85f455f20
+  - path: src/lib/wiki/relevance.ts
+    symbol: linkedPairsFromEdges
+    purpose: turn a list of authored cross-link edges into the linkedPairs set the scorer needs
+    status: exported
+    body_hash: eb0ceca38f8ea74b
+    signature_hash: 4cfb717fb32ff24e
+id: 01KXMS913A8YAN2CTSFSYTM17V
+provenance: outline
+purpose: Explains the citation-overlap scoring engine in relevance.ts — the pure, map-only computation that decides two pages are related because they cite the same code. Covers how the routing map's reverse indexes (bySymbol, byFile) plus locally-built line/whole-file indexes feed a sym…
+---
+
+Citation-overlap scoring is the engine behind <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="Page Relatedness: Citation-Derived Links" /> — it decides two wiki pages are related because they cite the same code, without generating anything or touching an LLM. Everything in **`src/lib/wiki/relevance.ts`** is a pure function of a `RoutingMap` (plus an optional set of already-linked pairs); call it twice with the same inputs and you get the same output.
+
+<AtAGlance
+  purpose="Score page-to-page relatedness from shared code citations (ADR-0018, ADR-0019)."
+  inputs="A RoutingMap and, for the linked-pair signal, a set of pairKey-encoded linked page pairs"
+  outputs="relatedPages: ranked RelatedPage[] for one page. overlapEdges: deduplicated OverlapEdge[] for the whole graph."
+  guarantees="Deterministic ordering (ties break by id); never an all-pairs scan; hub units are capped out as noise."
+  boundary="Pure derivation over the routing map's reverse indexes — no page reads, no generation, no LLM calls."
+/>
+
+## The index: `buildIndex`
+
+<Citation path="src/lib/wiki/relevance.ts" symbol="buildIndex" /> builds the working `Index` once per call, mixing two data sources: reverse indexes the routing map already materializes, and two finer indexes built locally because they're only needed here.
+
+<DataShape name="Index" description="Everything candidatesFor and scorePair need, rebuilt fresh from the routing map on every call.">
+| Field | Type | Source | Meaning |
+| --- | --- | --- | --- |
+| `unitsByPage` | `Map<string, PageUnits>` | derived from `map.pages` | page id → its citation units, split into `symbols` / `files` / `lines` sets |
+| `breadth` | `Map<string, number>` | derived from `map.pages` | page id → total citation-unit count, used for cosine normalization |
+| `symbolCiters` | `Map<string, Set<string>>` | rehydrated from `map.bySymbol` | `path#symbol` → pages citing it explicitly |
+| `lineCiters` | `Map<string, Set<string>>` | built locally | `path#Lstart-end` → pages citing it explicitly (not in the routing map — this consumer alone doesn't justify committing it) |
+| `fileWholeCiters` | `Map<string, Set<string>>` | built locally | file path → pages citing the **whole file** (`kind: "file"`) |
+| `byFileAny` | `Map<string, Set<string>>` | rehydrated from `map.byFile` | file path → pages citing **anything** in that file |
+</DataShape>
+
+<Note type="info">
+`symbolCiters` and `byFileAny` are read straight from the routing map's own reverse indexes (`bySymbol`, `byFile` on `RoutingMap`) rather than re-derived — see <CrossLink id="01KWBCXMTRJDH6ABYC40FGKEHD" page="The routing map: index.json & wiki-index" />. `lineCiters` and `fileWholeCiters` are the two indexes this module builds locally, from each page's `PageUnits`, because they're too fine-grained to justify bloating the committed map for this one consumer.
+</Note>
+
+## Hierarchical unit matching: `sharedUnitsOf`
+
+Overlap is **symbol-level**, not file-level (ADR-0019). The shared atom — the *citation unit* — is one of three shapes: `path#symbol`, whole-`path`, or `path#Lstart-end`. `sharedUnitsOf` decides which units two pages both **cover**, and coverage is hierarchical, not literal equality:
+
+- A page covers a **symbol or line** unit if it cites that exact unit, **or** if it cites the unit's file as a whole (a whole-file citation subsumes every symbol/line in that file — the overview→detail relationship).
+- A page covers a **whole-file** unit only through an explicit whole-file citation; file↔symbol pairs are handled as symbol matches, not file matches.
+- Line ranges never match against symbols, and vice versa — only against other lines or a subsuming whole-file citation.
+
+<WorkedExample title="A whole-file citation subsumes a symbol" takeaway="Page A never cites src/y.ts#bar directly, but its whole-file citation of src/y.ts still makes it a match.">
+Page A cites: symbol `src/x.ts#foo`, whole file `src/y.ts`.
+Page B cites: symbol `src/x.ts#foo`, symbol `src/y.ts#bar`.
+
+1. `src/x.ts#foo` — both pages cite it explicitly → shared symbol unit.
+2. `src/y.ts#bar` — Page B cites it explicitly; Page A doesn't, but Page A's `files` set contains `src/y.ts`, so `covers(A, "src/y.ts#bar", A.symbols)` is true via the file-subsumes-symbol rule → shared symbol unit.
+3. No whole-file unit is shared, because Page B never cites `src/y.ts` as a whole.
+
+Output: two shared symbol units, zero shared file units — even though the two pages' explicit citation sets only literally overlap on one symbol.
+</WorkedExample>
+
+## Weighting a unit: `effectiveDegree` and `fileWeight`
+
+Adamic-Adar weights each shared unit by how rare it is: `fileWeight(degree) = 1 / ln(degree)` — a unit two pages both cite counts far more than one twenty pages cite. The subtlety is what **degree** means for a symbol or line unit: <Citation path="src/lib/wiki/relevance.ts" symbol="effectiveDegree" /> counts explicit citers *plus* whole-file citers of that unit's path (a `unionSize` of `symbolCiters`/`lineCiters` and `fileWholeCiters`), so a symbol's measured commonness agrees with how `sharedUnitsOf` decided it was shared in the first place. For a whole-file unit, degree is just the whole-file citer count — file units only match other whole-file citations, so there's no union to take.
+
+<Note type="info">
+Degree is always ≥ 2 for any unit that actually appears in an intersection (a unit only one page cites is never shared), so `ln(degree) ≥ ln 2 > 0` — `fileWeight` never divides by zero.
+</Note>
+
+## Finding candidates without an all-pairs scan: `candidatesFor`
+
+`relatedPages` and `overlapEdges` both need, for one source page, every other page that might share a unit with it. `candidatesFor` never scans all pages to find them — it walks the **reverse indexes** starting from the source page's own units:
+
+<Mermaid
+  title="candidatesFor's reverse-index walk"
+  caption="Every step starts from a unit the source page already cites and looks up its pre-built citer set — no page is ever compared against a page it doesn't share a reverse-index entry with."
+  chart={`flowchart TD
+  U[Source page's units] --> S[for each symbol]
+  S --> S1[drain symbolCiters]
+  S --> S2[drain fileWholeCiters of the symbol's path]
+  U --> L[for each line]
+  L --> L1[drain lineCiters]
+  L --> L2[drain fileWholeCiters of the line's path]
+  U --> F[for each whole-file citation]
+  F --> F1[drain fileWholeCiters - cheap, file to file]
+  F --> F2{byFileAny size <= hubFileCap?}
+  F2 -->|yes| F3[drain byFileAny]
+  F2 -->|no, hub file| F4[skip - would add O n^2 candidate cost]`}
+/>
+
+Because every branch drains a `Map<string, Set<string>>` lookup keyed by a unit the source page already owns, the candidate set is bounded by how many *other* pages actually cite something the source page cites — not by the total page count. The one place this could blow up is a page's own whole-file citation of a hub file (a file nearly everything cites): `candidatesFor` guards that specific branch with `hubFileCap`, skipping the `byFileAny` drain entirely when the file's citer count exceeds it.
+
+## Scoring a pair: `scorePair`
+
+<Citation path="src/lib/wiki/relevance.ts" symbol="scorePair" /> turns a candidate into a score. For each unit `sharedUnitsOf` returns, it computes `effectiveDegree`; units with degree `< 2` (not actually shared) or `> hubFileCap` (a hub — near-universal, treated as noise) are dropped before weighting. The surviving weights sum to a raw overlap, then get **cosine-normalized** by `sqrt(breadth(source) * breadth(candidate))` so a page that simply cites more code doesn't automatically outscore a tightly-focused page with the same real overlap.
+
+<WorkedExample title="Score two pages with a hub unit in the mix" takeaway="The hub file is excluded outright, not just down-weighted — cosine normalization then keeps the score in a comparable range regardless of either page's total citation breadth.">
+Source page breadth = 10 citation units. Candidate page breadth = 5. `hubFileCap` = 25 (default).
+
+Shared units from `sharedUnitsOf`:
+- symbol `pkg/a.ts#baz`, effective degree 2 → weight `1 / ln(2)` ≈ 1.443
+- symbol `pkg/b.ts#foo`, effective degree 3 → weight `1 / ln(3)` ≈ 0.910
+- whole file `pkg/c.ts`, effective degree 50 → **50 > 25, dropped as a hub**
+
+1. `overlapRaw` = 1.443 + 0.910 = 2.353 (the hub unit contributes nothing).
+2. `denom` = `sqrt(10 * 5)` ≈ 7.071.
+3. `overlapScore` = 2.353 / 7.071 ≈ **0.333**.
+4. `sharedUnits` sorted strongest-first: `["pkg/a.ts#baz", "pkg/b.ts#foo"]`.
+
+If `minScore` is the default 0.05, this pair clears the bar and is kept.
+</WorkedExample>
+
+## Two consumers, one engine, opposite linked-pair policy
+
+`relatedPages` and `overlapEdges` both call `buildIndex`, `candidatesFor`, and `scorePair` — neither has its own notion of overlap. They differ only in *who* they're built for and how they treat a pair that's already joined by an authored cross-link (a `linkedPairs` set the caller derives with <Citation path="src/lib/wiki/relevance.ts" symbol="linkedPairsFromEdges" />, keyed by <Citation path="src/lib/wiki/relevance.ts" symbol="pairKey" />).
+
+<Tabs>
+<Tab id="related" label="relatedPages">
+Ranked top-`limit` list for **one** page — the reader rail's data source. Scores every candidate from `candidatesFor(ix, pageId, hubFileCap)`, then blends in a bonus: `score = overlapScore + (linked ? linkBonus : 0)`. Already-linked pages are **kept**, and usually rank higher, because a direct cross-link is itself evidence of relatedness that should surface alongside — not compete with — citation overlap. Sorted by `score` desc, then `pageId` asc; truncated to `limit`.
+</Tab>
+<Tab id="edges" label="overlapEdges">
+Symmetric-kNN edge set for the **whole graph** — the knowledge graph view's data source. Iterates every page in `map.pages` as a source, but skips any candidate already in `linkedPairs` before scoring it at all. The reasoning is the opposite of `relatedPages`: the graph already renders authored links as edges, so this layer exists purely to add "related but unlinked" kinship — re-showing a linked pair here would be a redundant, undirected duplicate edge. An edge survives if it's in *either* endpoint's top-`limit`; the first sighting of a `pairKey` wins (overlap is symmetric, so the score is identical either way). Final list sorted by `overlapScore` desc, then `source`/`target` asc.
+</Tab>
+</Tabs>
+
+<Note type="warning">
+Same scorer, opposite policy: `relatedPages` treats a link as a *bonus toward* relatedness; `overlapEdges` treats a link as a reason to *exclude* the pair. Neither function mutates or reuses the other's index — each call to `buildIndex` is independent, so there's no shared mutable state between a `relatedPages` call and an `overlapEdges` call in the same request.
+</Note>
+
+Both functions take the same `RelevanceOpts` — `limit`, `minScore`, `hubFileCap`, `linkedPairs`, and (for `relatedPages` only) `linkBonus` — with defaults `DEFAULT_LIMIT = 5`, `DEFAULT_MIN_SCORE = 0.05`, `DEFAULT_HUB_FILE_CAP = 25`, `DEFAULT_LINK_BONUS = 1`. Neither reads a page body, writes anything, or calls an agent — the graph data layer and the reader rail are responsible for supplying `linkedPairs` (extracted from authored edges) and for rendering the results; this module only scores.

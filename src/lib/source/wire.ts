@@ -9,6 +9,8 @@
 import type { SourceWindow } from "./window";
 
 export type SourceWireResponse = SourceWindow & {
+  /** Absolute, platform-aware deep link assembled after containment succeeds. */
+  editorUri: string;
   /** Per-line Shiki HTML, or null when the language isn't highlightable. */
   linesHtml: string[] | null;
   /** Reverse index: other pages citing this file. */

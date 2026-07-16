@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Activity,
   CalendarClock,
@@ -26,6 +26,7 @@ import type {
 } from "@/components/wiki/plan/types";
 import { STATE_DOT, STATE_LABEL, TYPE_ACCENT, PAGE_TYPE_LABEL } from "./vocab";
 import { pageUrl, parseCanonicalPageSegment } from "@/lib/wiki/page-url";
+import { activeAncestorSlugs } from "./sidebar-selection";
 
 // Type no longer groups the sidebar (ADR-0013: navigation is a forest). It
 // still orders roots and siblings so the Overview and Flows surface first.
@@ -114,14 +115,18 @@ function PageLink({
   page,
   isSelected,
   state,
+  selectedRef,
 }: {
   page: PageSummary;
   isSelected: boolean;
   state: RefStatus | undefined;
+  selectedRef?: React.Ref<HTMLAnchorElement>;
 }) {
   return (
     <Link
+      ref={selectedRef}
       href={pageUrl(page)}
+      aria-current={isSelected ? "page" : undefined}
       className={`group flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm transition-colors ${
         isSelected
           ? "bg-primary/15 font-medium text-foreground"
@@ -172,6 +177,8 @@ function ForestNode({
   currentSlug,
   driftBySlug,
   collapsed,
+  activeAncestors,
+  selectedRef,
   onToggle,
 }: {
   page: PageSummary;
@@ -180,11 +187,14 @@ function ForestNode({
   currentSlug: string | null;
   driftBySlug: Record<string, RefStatus>;
   collapsed: Set<string>;
+  activeAncestors: Set<string>;
+  selectedRef: React.RefObject<HTMLAnchorElement | null>;
   onToggle: (slug: string) => void;
 }) {
   const kids = (page.id ? childrenByParent.get(page.id) : undefined) ?? [];
   const hasKids = kids.length > 0;
-  const isCollapsed = collapsed.has(page.slug);
+  const isCollapsed = collapsed.has(page.slug) && !activeAncestors.has(page.slug);
+  const isSelected = page.slug === currentSlug;
   return (
     <li>
       <div className="flex items-stretch">
@@ -213,8 +223,9 @@ function ForestNode({
           <div className="min-w-0 flex-1">
             <PageLink
               page={page}
-              isSelected={page.slug === currentSlug}
+              isSelected={isSelected}
               state={driftBySlug[page.slug]}
+              selectedRef={isSelected ? selectedRef : undefined}
             />
           </div>
         </div>
@@ -230,6 +241,8 @@ function ForestNode({
               currentSlug={currentSlug}
               driftBySlug={driftBySlug}
               collapsed={collapsed}
+              activeAncestors={activeAncestors}
+              selectedRef={selectedRef}
               onToggle={onToggle}
             />
           ))}
@@ -266,7 +279,19 @@ export function WikiSidebar({
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [outlinePhase, setOutlinePhase] = useState<OutlinePhase>("idle");
   const [driftBySlug, setDriftBySlug] = useState<Record<string, RefStatus>>({});
+  const selectedPageRef = useRef<HTMLAnchorElement>(null);
   const { width, startResize } = useSidebarWidth();
+
+  // The wiki layout persists across client-side page navigation, so the
+  // sidebar keeps its old scroll position. Reveal the newly active row after
+  // the pathname changes; `block: "nearest"` avoids needless movement when it
+  // is already visible.
+  useEffect(() => {
+    selectedPageRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "nearest",
+    });
+  }, [currentSlug]);
 
   // "Check all" (ADR-0002): one rollup fetch paints every page's freshness
   // dot. The key includes each page's generated_at, not just its slug, so the
@@ -346,6 +371,7 @@ export function WikiSidebar({
   }
   roots.sort(byTypeThenTitle);
   for (const arr of childrenByParent.values()) arr.sort(byTypeThenTitle);
+  const activeAncestors = activeAncestorSlugs(pages, currentSlug);
 
   return (
     <>
@@ -456,6 +482,8 @@ export function WikiSidebar({
                   currentSlug={currentSlug}
                   driftBySlug={driftBySlug}
                   collapsed={collapsed}
+                  activeAncestors={activeAncestors}
+                  selectedRef={selectedPageRef}
                   onToggle={toggle}
                 />
               ))}

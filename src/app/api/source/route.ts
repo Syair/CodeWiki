@@ -7,6 +7,7 @@
  */
 
 import { NextResponse } from "next/server";
+import { resolve } from "node:path";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { citingPagesFor } from "@/lib/wiki/routing-map";
 import {
@@ -15,6 +16,7 @@ import {
   type SourceWindowErrorCode,
 } from "@/lib/source/window";
 import type { SourceWireResponse } from "@/lib/source/wire";
+import { vscodeFileUri } from "@/lib/source/editor-uri";
 import { jsonError } from "@/app/api/http";
 
 export const runtime = "nodejs";
@@ -141,6 +143,11 @@ export async function GET(req: Request) {
     citingPagesFor(wikiDir, w.path, url.searchParams.get("from")),
   ]);
 
-  const body: SourceWireResponse = { ...w, linesHtml, citedBy: citers };
+  const body: SourceWireResponse = {
+    ...w,
+    editorUri: vscodeFileUri(resolve(cwd, w.path), w.symbolLine),
+    linesHtml,
+    citedBy: citers,
+  };
   return NextResponse.json(body);
 }

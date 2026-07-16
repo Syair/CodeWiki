@@ -241,6 +241,59 @@
       ]
     },
     {
+      "id": "01KXMSHJRAGH2W6CBJQZMQPT8G",
+      "slug": "broken-reference-repair",
+      "path": "broken-reference-repair.mdx",
+      "url": "/wiki/broken-reference-repair--01KXMSHJRAGH2W6CBJQZMQPT8G",
+      "title": "Broken reference repair",
+      "type": "flow",
+      "purpose": "Traces the human-facing repair loop for a Broken citation: proposeRepairsForPage searches the current tree for where cited code went (symbol resolution ranked exact/signature/rename/name, git-recovered line-block search, git rename-detection for whole files), GET /api/repair/pro…",
+      "role": "content",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/lib/drift/repair.ts",
+        "src/lib/drift/index.ts",
+        "src/app/api/repair/propose/route.ts",
+        "src/app/api/repair/apply/route.ts",
+        "src/components/wiki/repair-panel.tsx"
+      ],
+      "symbols": [
+        "src/app/api/repair/apply/route.ts#POST",
+        "src/app/api/repair/propose/route.ts#GET",
+        "src/components/wiki/repair-panel.tsx#RepairPanel",
+        "src/lib/drift/index.ts#proposeRepairsForPage",
+        "src/lib/drift/repair.ts#applyRepair",
+        "src/lib/drift/repair.ts#findLineBlock",
+        "src/lib/drift/repair.ts#proposeForFile",
+        "src/lib/drift/repair.ts#proposeForLines",
+        "src/lib/drift/repair.ts#proposeForSymbol",
+        "src/lib/drift/repair.ts#proposeRepairsForPage",
+        "src/lib/drift/repair.ts#rankFiles",
+        "src/lib/drift/repair.ts#sameAnchor"
+      ],
+      "files": [],
+      "lines": [],
+      "capabilities": [
+        {
+          "path": "src/lib/drift/repair.ts",
+          "symbol": "proposeRepairsForPage",
+          "purpose": "find candidate replacement anchors for every Broken reference on a page by searching the current source tree and git history",
+          "status": "exported",
+          "body_hash": "5db0e965ab663d64",
+          "signature_hash": "45b76edf81bc89e5"
+        },
+        {
+          "path": "src/lib/drift/repair.ts",
+          "symbol": "applyRepair",
+          "purpose": "re-point one reference's anchor in a page's frontmatter, rejecting the write if the page changed since the proposal was generated",
+          "status": "exported",
+          "body_hash": "4705adf2c0f72796",
+          "signature_hash": "68f64dbf5dcafd7a"
+        }
+      ]
+    },
+    {
       "id": "01KVVYC37EPN5BNVWPRMW20VNX",
       "slug": "build-packaging-design-sync-tooling",
       "path": "build-packaging-design-sync-tooling.mdx",
@@ -399,6 +452,56 @@
           "status": "exported",
           "body_hash": "d35d6a7cba9ab2b6",
           "signature_hash": "82a1529b0e9c34bb"
+        }
+      ]
+    },
+    {
+      "id": "01KXMSAJHFVQFQVZTZ831M7MKK",
+      "slug": "callout-section-components",
+      "path": "callout-section-components.mdx",
+      "url": "/wiki/callout-section-components--01KXMSAJHFVQFQVZTZ831M7MKK",
+      "title": "Callout section components",
+      "type": "module",
+      "purpose": "Documents the three semantic 'framing' components an authored page uses to signal a specific kind of content block — AtAGlance (orientation summary), DataShape (a named data contract, usually wrapping a GFM field table), and WorkedExample (a concrete input-to-output walkthrough…",
+      "role": "content",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/components/mdx/AtAGlance.tsx",
+        "src/components/mdx/DataShape.tsx",
+        "src/components/mdx/WorkedExample.tsx"
+      ],
+      "symbols": [
+        "src/components/mdx/AtAGlance.tsx#AtAGlance",
+        "src/components/mdx/DataShape.tsx#DataShape",
+        "src/components/mdx/WorkedExample.tsx#WorkedExample"
+      ],
+      "files": [],
+      "lines": [],
+      "capabilities": [
+        {
+          "path": "src/components/mdx/AtAGlance.tsx",
+          "symbol": "AtAGlance",
+          "purpose": "render a compact orientation summary block (purpose/inputs/outputs/guarantees/boundary) at the top of a substantial wiki page",
+          "status": "exported",
+          "body_hash": "8a0d997ab4bb09f2",
+          "signature_hash": "ebd5dcd21fb225a3"
+        },
+        {
+          "path": "src/components/mdx/DataShape.tsx",
+          "symbol": "DataShape",
+          "purpose": "frame a named data contract or typed object, usually wrapping a Markdown field table, in a labeled bordered section",
+          "status": "exported",
+          "body_hash": "c0e928b119729bc5",
+          "signature_hash": "0f10d0cb8e90ea3d"
+        },
+        {
+          "path": "src/components/mdx/WorkedExample.tsx",
+          "symbol": "WorkedExample",
+          "purpose": "render a concrete input-to-output walkthrough with an optional takeaway footer",
+          "status": "exported",
+          "body_hash": "fad753419e87a2aa",
+          "signature_hash": "33e2a0b1931f1ef6"
         }
       ]
     },
@@ -657,6 +760,75 @@
           "status": "exported",
           "body_hash": "36418daf0cec30e9",
           "signature_hash": "42763af7d329ec09"
+        }
+      ]
+    },
+    {
+      "id": "01KXMS913A8YAN2CTSFSYTM17V",
+      "slug": "citation-overlap-scoring",
+      "path": "citation-overlap-scoring.mdx",
+      "url": "/wiki/citation-overlap-scoring--01KXMS913A8YAN2CTSFSYTM17V",
+      "title": "Citation-overlap scoring",
+      "type": "module",
+      "purpose": "Explains the citation-overlap scoring engine in relevance.ts — the pure, map-only computation that decides two pages are related because they cite the same code. Covers how the routing map's reverse indexes (bySymbol, byFile) plus locally-built line/whole-file indexes feed a sym…",
+      "role": "content",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/lib/wiki/relevance.ts",
+        "src/lib/wiki/routing-map.ts"
+      ],
+      "symbols": [
+        "src/lib/wiki/relevance.ts#Index",
+        "src/lib/wiki/relevance.ts#OverlapEdge",
+        "src/lib/wiki/relevance.ts#RelatedPage",
+        "src/lib/wiki/relevance.ts#RelevanceOpts",
+        "src/lib/wiki/relevance.ts#buildIndex",
+        "src/lib/wiki/relevance.ts#candidatesFor",
+        "src/lib/wiki/relevance.ts#effectiveDegree",
+        "src/lib/wiki/relevance.ts#fileWeight",
+        "src/lib/wiki/relevance.ts#linkedPairsFromEdges",
+        "src/lib/wiki/relevance.ts#overlapEdges",
+        "src/lib/wiki/relevance.ts#pairKey",
+        "src/lib/wiki/relevance.ts#relatedPages",
+        "src/lib/wiki/relevance.ts#scorePair",
+        "src/lib/wiki/relevance.ts#sharedUnitsOf",
+        "src/lib/wiki/routing-map.ts#RoutingMap"
+      ],
+      "files": [],
+      "lines": [],
+      "capabilities": [
+        {
+          "path": "src/lib/wiki/relevance.ts",
+          "symbol": "relatedPages",
+          "purpose": "rank a page's related pages by shared code citations, for the reader rail / \"related pages\" panel",
+          "status": "exported",
+          "body_hash": "572c806d986b634e",
+          "signature_hash": "2b57faee76e51bcb"
+        },
+        {
+          "path": "src/lib/wiki/relevance.ts",
+          "symbol": "overlapEdges",
+          "purpose": "compute deduplicated symmetric-kNN shared-citation edges between pages, for the knowledge graph view",
+          "status": "exported",
+          "body_hash": "b495f6afbce14f04",
+          "signature_hash": "152e25af52959404"
+        },
+        {
+          "path": "src/lib/wiki/relevance.ts",
+          "symbol": "pairKey",
+          "purpose": "build an order-independent key for an unordered pair of page ids",
+          "status": "exported",
+          "body_hash": "29236661d9026651",
+          "signature_hash": "adbf86c85f455f20"
+        },
+        {
+          "path": "src/lib/wiki/relevance.ts",
+          "symbol": "linkedPairsFromEdges",
+          "purpose": "turn a list of authored cross-link edges into the linkedPairs set the scorer needs",
+          "status": "exported",
+          "body_hash": "eb0ceca38f8ea74b",
+          "signature_hash": "4cfb717fb32ff24e"
         }
       ]
     },
@@ -3205,6 +3377,64 @@
       "capabilities": []
     },
     {
+      "id": "01KXMSFYC4C47QBTW1PY21YCA0",
+      "slug": "reviewview",
+      "path": "reviewview.mdx",
+      "url": "/wiki/reviewview--01KXMSFYC4C47QBTW1PY21YCA0",
+      "title": "ReviewView",
+      "type": "module",
+      "purpose": "Explains the largest and most interactive of the plan screens: the editable draft-page tree a user sees after the survey/outline agent proposes pages, before anything is generated. A reviewer needs this to understand how in-place edits, add/delete, hide decisions, and the Covera…",
+      "role": "content",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/components/wiki/plan/ReviewView.tsx",
+        "src/components/wiki/plan/types.ts",
+        "src/lib/wiki/coverage-estimate.ts",
+        "src/lib/http/action-result.ts",
+        "src/components/wiki/plan/SurveyView.tsx"
+      ],
+      "symbols": [
+        "src/components/wiki/plan/ReviewView.tsx#ReviewView",
+        "src/components/wiki/plan/ReviewView.tsx#TypeMenu",
+        "src/components/wiki/plan/types.ts#PAGE_TYPE_ORDER",
+        "src/components/wiki/plan/types.ts#formatReference",
+        "src/lib/http/action-result.ts#readActionResponse",
+        "src/lib/wiki/coverage-estimate.ts#estimatePlanImpact",
+        "src/lib/wiki/coverage-estimate.ts#proposalTargetHits"
+      ],
+      "files": [
+        "src/components/wiki/plan/SurveyView.tsx"
+      ],
+      "lines": [],
+      "capabilities": [
+        {
+          "path": "src/lib/wiki/coverage-estimate.ts",
+          "symbol": "estimatePlanImpact",
+          "purpose": "estimate which target-gap files a kept set of draft page proposals would move to Documented, using their advisory candidate references",
+          "status": "exported",
+          "body_hash": "bb59139ac5e98f9f",
+          "signature_hash": "05ce69ebb40122b1"
+        },
+        {
+          "path": "src/lib/wiki/coverage-estimate.ts",
+          "symbol": "proposalTargetHits",
+          "purpose": "find which target-gap files a single proposal's candidate references touch",
+          "status": "exported",
+          "body_hash": "51d19f076355aa48",
+          "signature_hash": "6f295837dfd528a0"
+        },
+        {
+          "path": "src/lib/http/action-result.ts",
+          "symbol": "readActionResponse",
+          "purpose": "parse a fetch Response into the shared ok/error action-result envelope",
+          "status": "exported",
+          "body_hash": "37424060c7a2fb14",
+          "signature_hash": "375882eeb4d05bd3"
+        }
+      ]
+    },
+    {
       "id": "01KXKQA7NBYE51F3R847PF27KR",
       "slug": "role-vs-type-the-adr-0032-split",
       "path": "role-vs-type-the-adr-0032-split.mdx",
@@ -4414,6 +4644,76 @@
       ]
     },
     {
+      "id": "01KXMSHZZGG5GQJE6D3QJYXHSN",
+      "slug": "wiki-wide-drift-dashboard",
+      "path": "wiki-wide-drift-dashboard.mdx",
+      "url": "/wiki/wiki-wide-drift-dashboard--01KXMSHZZGG5GQJE6D3QJYXHSN",
+      "title": "Wiki-wide drift dashboard",
+      "type": "flow",
+      "purpose": "Documents the /wiki/drift screen end to end: how DriftPage assembles per-page drift details, the page graph, malformed-file health, and the current HEAD sha into one server-rendered payload, and how DriftDashboard renders that payload as a sortable, severity-ranked list with per…",
+      "role": "content",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/app/(app)/wiki/drift/page.tsx",
+        "src/components/wiki/drift-dashboard.tsx",
+        "src/lib/drift/check.ts",
+        "src/lib/wiki/page-graph.ts",
+        "src/lib/wiki/format-health.ts",
+        "src/lib/git.ts",
+        "src/lib/drift/classify.ts",
+        "src/lib/wiki/gen-events.ts",
+        "src/components/wiki/use-agents.ts"
+      ],
+      "symbols": [
+        "src/app/(app)/wiki/drift/page.tsx#DriftPage",
+        "src/components/wiki/drift-dashboard.tsx#DriftDashboard",
+        "src/components/wiki/use-agents.ts#useAgents",
+        "src/lib/drift/check.ts#checkAllPagesDetailed",
+        "src/lib/drift/classify.ts#REF_STATUS_SEVERITY",
+        "src/lib/git.ts#headSha",
+        "src/lib/wiki/format-health.ts#checkAllPagesFormat",
+        "src/lib/wiki/gen-events.ts#runGeneration",
+        "src/lib/wiki/page-graph.ts#checkPageGraph"
+      ],
+      "files": [],
+      "lines": [],
+      "capabilities": [
+        {
+          "path": "src/lib/drift/check.ts",
+          "symbol": "checkAllPagesDetailed",
+          "purpose": "roll every wiki page up to its per-reference drift state (fresh/stale/broken/unknown) for a dashboard-style sweep",
+          "status": "exported",
+          "body_hash": "51039a46ea240487",
+          "signature_hash": "53fedb7425bf45ff"
+        },
+        {
+          "path": "src/lib/wiki/page-graph.ts",
+          "symbol": "checkPageGraph",
+          "purpose": "find dangling cross-links and orphan pages across the whole wiki's page graph",
+          "status": "exported",
+          "body_hash": "3736b0fe273a3d93",
+          "signature_hash": "254ab9b862ee884b"
+        },
+        {
+          "path": "src/lib/wiki/format-health.ts",
+          "symbol": "checkAllPagesFormat",
+          "purpose": "sweep every page file for MDX/frontmatter format corruption independent of code drift",
+          "status": "exported",
+          "body_hash": "8db31461f5abca57",
+          "signature_hash": "457fad54b9f13d64"
+        },
+        {
+          "path": "src/lib/wiki/gen-events.ts",
+          "symbol": "runGeneration",
+          "purpose": "POST a generation request to /api/generate/page, stream its SSE events, and fold them into one pass/fail/cancelled outcome",
+          "status": "exported",
+          "body_hash": "ee5e7952116b550e",
+          "signature_hash": "8eb15760573101b3"
+        }
+      ]
+    },
+    {
       "id": "01KWBD2EFZC94VR7PJ69E4ESYG",
       "slug": "wikitarget-cwd-wikidir",
       "path": "wikitarget-cwd-wikidir.mdx",
@@ -4483,17 +4783,20 @@
     "src/lib/git.ts": [
       "01KX7P6G7Y1PB2GNNT7P5K5CAD",
       "01KVVYDD0YWJA7JY7GRH11WMQJ",
-      "01KWBCJE04AQZGX646JX055AN4"
+      "01KWBCJE04AQZGX646JX055AN4",
+      "01KXMSHZZGG5GQJE6D3QJYXHSN"
     ],
     "src/lib/drift/check.ts": [
       "01KX7P6G7Y1PB2GNNT7P5K5CAD",
       "01KVVYD46Z0A7WJ5WEDWNKY9S4",
-      "01KWBCJE04AQZGX646JX055AN4"
+      "01KWBCJE04AQZGX646JX055AN4",
+      "01KXMSHZZGG5GQJE6D3QJYXHSN"
     ],
     "src/lib/drift/classify.ts": [
       "01KX7P6G7Y1PB2GNNT7P5K5CAD",
       "01KVVYD46Z0A7WJ5WEDWNKY9S4",
-      "01KWBCJE04AQZGX646JX055AN4"
+      "01KWBCJE04AQZGX646JX055AN4",
+      "01KXMSHZZGG5GQJE6D3QJYXHSN"
     ],
     "bin/codewiki-drift-nudge.mjs": [
       "01KX7P6G7Y1PB2GNNT7P5K5CAD",
@@ -4622,6 +4925,27 @@
       "01KXG5VVGYFXZ5Q0BAV0V1C7GJ",
       "01KX7PD0SN8MZES3NAE9PHAPDB"
     ],
+    "src/lib/drift/repair.ts": [
+      "01KXMSHJRAGH2W6CBJQZMQPT8G",
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/lib/drift/index.ts": [
+      "01KXMSHJRAGH2W6CBJQZMQPT8G",
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/app/api/repair/propose/route.ts": [
+      "01KXMSHJRAGH2W6CBJQZMQPT8G",
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "src/app/api/repair/apply/route.ts": [
+      "01KXMSHJRAGH2W6CBJQZMQPT8G",
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4",
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "src/components/wiki/repair-panel.tsx": [
+      "01KXMSHJRAGH2W6CBJQZMQPT8G",
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
     "package.json": [
       "01KVVYC37EPN5BNVWPRMW20VNX",
       "01KXKQV6VDFEJ4PDWAFHWF7FRH",
@@ -4720,6 +5044,21 @@
     "src/components/wiki/citation-modal.tsx": [
       "01KXMYMSMH55YZQBJDS1FN5CNV"
     ],
+    "src/components/mdx/AtAGlance.tsx": [
+      "01KXMSAJHFVQFQVZTZ831M7MKK",
+      "01KVVYB5YCRAYNZ3NWGD795F5R",
+      "01KXMXEGW015EXKB0GRVB9WE31"
+    ],
+    "src/components/mdx/DataShape.tsx": [
+      "01KXMSAJHFVQFQVZTZ831M7MKK",
+      "01KVVYB5YCRAYNZ3NWGD795F5R",
+      "01KXMXEGW015EXKB0GRVB9WE31"
+    ],
+    "src/components/mdx/WorkedExample.tsx": [
+      "01KXMSAJHFVQFQVZTZ831M7MKK",
+      "01KVVYB5YCRAYNZ3NWGD795F5R",
+      "01KXMXEGW015EXKB0GRVB9WE31"
+    ],
     "src/lib/catchup/compute.ts": [
       "01KVVYDD0YWJA7JY7GRH11WMQJ"
     ],
@@ -4754,6 +5093,7 @@
     ],
     "src/lib/wiki/routing-map.ts": [
       "01KXKQV6VDFEJ4PDWAFHWF7FRH",
+      "01KXMS913A8YAN2CTSFSYTM17V",
       "01KWBD0M78DAZ7PTKXF46MTHV4",
       "01KWBCYTBC6TSZMDKT09NVWG6F",
       "01KWBCZBANEXPN4CHEKSN0NXC0",
@@ -4823,6 +5163,11 @@
       "01KVVYB5YCRAYNZ3NWGD795F5R",
       "01KXKQG9NYZMYFR8BXY97PVZBV",
       "01KXMXEGW015EXKB0GRVB9WE31"
+    ],
+    "src/lib/wiki/relevance.ts": [
+      "01KXMS913A8YAN2CTSFSYTM17V",
+      "01KWBCZBANEXPN4CHEKSN0NXC0",
+      "01KX7PFNH95EF42Y5ZBTCSN8FF"
     ],
     "src/lib/wiki/code-graph/area-naming.ts": [
       "01KVVYDKKCYH7BVQH2V7XA6S04"
@@ -4898,11 +5243,13 @@
       "01KXKQA7NBYE51F3R847PF27KR"
     ],
     "src/app/(app)/wiki/drift/page.tsx": [
-      "01KXG6CNV8A4C5QAS6A7W25KF9"
+      "01KXG6CNV8A4C5QAS6A7W25KF9",
+      "01KXMSHZZGG5GQJE6D3QJYXHSN"
     ],
     "src/components/wiki/drift-dashboard.tsx": [
       "01KXG6CNV8A4C5QAS6A7W25KF9",
-      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4",
+      "01KXMSHZZGG5GQJE6D3QJYXHSN"
     ],
     "src/lib/wiki/outline-state.ts": [
       "01KXG6CNV8A4C5QAS6A7W25KF9",
@@ -4913,6 +5260,7 @@
     "src/components/wiki/plan/SurveyView.tsx": [
       "01KXG6CNV8A4C5QAS6A7W25KF9",
       "01KVVYE87WH82JZ5H6F9FZ3025",
+      "01KXMSFYC4C47QBTW1PY21YCA0",
       "01KVVYYSC41TEX86QZZ2GVZ17Z"
     ],
     "src/app/api/outline/start/route.ts": [
@@ -4963,15 +5311,6 @@
       "01KXKNXBJ6VT1H3TEFB8QDYNHS",
       "01KWBCXMTRJDH6ABYC40FGKEHD"
     ],
-    "src/lib/drift/index.ts": [
-      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
-    ],
-    "src/components/wiki/repair-panel.tsx": [
-      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
-    ],
-    "src/lib/drift/repair.ts": [
-      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
-    ],
     "src/components/wiki/graph-health.tsx": [
       "01KVVYD46Z0A7WJ5WEDWNKY9S4"
     ],
@@ -4994,10 +5333,6 @@
     "src/app/api/drift/route.ts": [
       "01KVVYD46Z0A7WJ5WEDWNKY9S4",
       "01KWBCJE04AQZGX646JX055AN4",
-      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
-    ],
-    "src/app/api/repair/apply/route.ts": [
-      "01KVVYD46Z0A7WJ5WEDWNKY9S4",
       "01KVX7S6KA3MNBGNRK2X2CTZJ1"
     ],
     "src/lib/wiki/generate-page.ts": [
@@ -5050,7 +5385,8 @@
       "01KVVYBRAN5G7VRZAWZ8GA52H4",
       "01KWBCZBANEXPN4CHEKSN0NXC0",
       "01KX7S58SQ44W5XRXE3C3CPYDS",
-      "01KX7PFNH95EF42Y5ZBTCSN8FF"
+      "01KX7PFNH95EF42Y5ZBTCSN8FF",
+      "01KXMSHZZGG5GQJE6D3QJYXHSN"
     ],
     "src/components/wiki/sidebar.tsx": [
       "01KWBD0M78DAZ7PTKXF46MTHV4"
@@ -5092,18 +5428,6 @@
       "01KVVYB5YCRAYNZ3NWGD795F5R",
       "01KXMX8ZQB3W2RFXW6YRR5Q1EF"
     ],
-    "src/components/mdx/AtAGlance.tsx": [
-      "01KVVYB5YCRAYNZ3NWGD795F5R",
-      "01KXMXEGW015EXKB0GRVB9WE31"
-    ],
-    "src/components/mdx/WorkedExample.tsx": [
-      "01KVVYB5YCRAYNZ3NWGD795F5R",
-      "01KXMXEGW015EXKB0GRVB9WE31"
-    ],
-    "src/components/mdx/DataShape.tsx": [
-      "01KVVYB5YCRAYNZ3NWGD795F5R",
-      "01KXMXEGW015EXKB0GRVB9WE31"
-    ],
     "src/lib/wiki/merge-run.ts": [
       "01KXG5R54GK7BJ4Y9A0HR9BBQ4"
     ],
@@ -5137,7 +5461,8 @@
       "01KXKQG9NYZMYFR8BXY97PVZBV"
     ],
     "src/lib/wiki/format-health.ts": [
-      "01KXKQG9NYZMYFR8BXY97PVZBV"
+      "01KXKQG9NYZMYFR8BXY97PVZBV",
+      "01KXMSHZZGG5GQJE6D3QJYXHSN"
     ],
     "src/lib/wiki/prompts.ts": [
       "01KVVYBRAN5G7VRZAWZ8GA52H4"
@@ -5163,10 +5488,6 @@
       "01KWBCZBANEXPN4CHEKSN0NXC0",
       "01KVX7S6KA3MNBGNRK2X2CTZJ1"
     ],
-    "src/lib/wiki/relevance.ts": [
-      "01KWBCZBANEXPN4CHEKSN0NXC0",
-      "01KX7PFNH95EF42Y5ZBTCSN8FF"
-    ],
     "src/lib/wiki/related.ts": [
       "01KWBCZBANEXPN4CHEKSN0NXC0"
     ],
@@ -5188,10 +5509,12 @@
       "01KWBCFNGSTZC2VHQZ77Z1T5WE"
     ],
     "src/lib/wiki/gen-events.ts": [
-      "01KWBCFNGSTZC2VHQZ77Z1T5WE"
+      "01KWBCFNGSTZC2VHQZ77Z1T5WE",
+      "01KXMSHZZGG5GQJE6D3QJYXHSN"
     ],
     "src/components/wiki/plan/ReviewView.tsx": [
-      "01KVVYE87WH82JZ5H6F9FZ3025"
+      "01KVVYE87WH82JZ5H6F9FZ3025",
+      "01KXMSFYC4C47QBTW1PY21YCA0"
     ],
     "src/components/wiki/plan/BatchProgressView.tsx": [
       "01KVVYE87WH82JZ5H6F9FZ3025"
@@ -5200,7 +5523,8 @@
       "01KVVYE87WH82JZ5H6F9FZ3025"
     ],
     "src/components/wiki/plan/types.ts": [
-      "01KVVYE87WH82JZ5H6F9FZ3025"
+      "01KVVYE87WH82JZ5H6F9FZ3025",
+      "01KXMSFYC4C47QBTW1PY21YCA0"
     ],
     "src/app/(app)/wiki/plan/page.tsx": [
       "01KVVYE87WH82JZ5H6F9FZ3025"
@@ -5209,9 +5533,6 @@
       "01KXG5JKRW07X1AD5FY6YJV961",
       "01KXKQA7NBYE51F3R847PF27KR",
       "01KXG5Z8MXKP5C73ZDP4061BE7"
-    ],
-    "src/app/api/repair/propose/route.ts": [
-      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
     ],
     "src/app/api/source/route.ts": [
       "01KVX7S6KA3MNBGNRK2X2CTZJ1",
@@ -5222,11 +5543,15 @@
     ],
     "src/lib/http/action-result.ts": [
       "01KXKNXBJ6VT1H3TEFB8QDYNHS",
+      "01KXMSFYC4C47QBTW1PY21YCA0",
       "01KX7PFTF5QT3WD73FKF16206N"
     ],
     "src/app/api/http.ts": [
       "01KXKNXXSR0B2AQ5E1JKSD7QA4",
       "01KX7PFTF5QT3WD73FKF16206N"
+    ],
+    "src/lib/wiki/coverage-estimate.ts": [
+      "01KXMSFYC4C47QBTW1PY21YCA0"
     ],
     "src/lib/wiki/scout-run.ts": [
       "01KXG5VVGYFXZ5Q0BAV0V1C7GJ"
@@ -5285,6 +5610,9 @@
     ],
     "src/components/wiki/generate-modal.tsx": [
       "01KXKNZBMNNMFZ63STM3RQ189V"
+    ],
+    "src/components/wiki/use-agents.ts": [
+      "01KXMSHZZGG5GQJE6D3QJYXHSN"
     ]
   },
   "bySymbol": {
@@ -5480,6 +5808,48 @@
       "01KX7PD0SN8MZES3NAE9PHAPDB",
       "01KX7S58SQ44W5XRXE3C3CPYDS"
     ],
+    "src/app/api/repair/apply/route.ts#POST": [
+      "01KXMSHJRAGH2W6CBJQZMQPT8G",
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4",
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "src/app/api/repair/propose/route.ts#GET": [
+      "01KXMSHJRAGH2W6CBJQZMQPT8G",
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "src/components/wiki/repair-panel.tsx#RepairPanel": [
+      "01KXMSHJRAGH2W6CBJQZMQPT8G",
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/lib/drift/index.ts#proposeRepairsForPage": [
+      "01KXMSHJRAGH2W6CBJQZMQPT8G"
+    ],
+    "src/lib/drift/repair.ts#applyRepair": [
+      "01KXMSHJRAGH2W6CBJQZMQPT8G",
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/lib/drift/repair.ts#findLineBlock": [
+      "01KXMSHJRAGH2W6CBJQZMQPT8G"
+    ],
+    "src/lib/drift/repair.ts#proposeForFile": [
+      "01KXMSHJRAGH2W6CBJQZMQPT8G"
+    ],
+    "src/lib/drift/repair.ts#proposeForLines": [
+      "01KXMSHJRAGH2W6CBJQZMQPT8G"
+    ],
+    "src/lib/drift/repair.ts#proposeForSymbol": [
+      "01KXMSHJRAGH2W6CBJQZMQPT8G"
+    ],
+    "src/lib/drift/repair.ts#proposeRepairsForPage": [
+      "01KXMSHJRAGH2W6CBJQZMQPT8G",
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
+    "src/lib/drift/repair.ts#rankFiles": [
+      "01KXMSHJRAGH2W6CBJQZMQPT8G"
+    ],
+    "src/lib/drift/repair.ts#sameAnchor": [
+      "01KXMSHJRAGH2W6CBJQZMQPT8G"
+    ],
     "bin/codewiki.mjs#findFreePort": [
       "01KVVYC37EPN5BNVWPRMW20VNX",
       "01KX7PE1VTHSHFCY33VSANW4X7"
@@ -5524,6 +5894,21 @@
     "src/lib/utils.ts#cn": [
       "01KXMYMSMH55YZQBJDS1FN5CNV",
       "01KVVYYSC41TEX86QZZ2GVZ17Z"
+    ],
+    "src/components/mdx/AtAGlance.tsx#AtAGlance": [
+      "01KXMSAJHFVQFQVZTZ831M7MKK",
+      "01KVVYB5YCRAYNZ3NWGD795F5R",
+      "01KXMXEGW015EXKB0GRVB9WE31"
+    ],
+    "src/components/mdx/DataShape.tsx#DataShape": [
+      "01KXMSAJHFVQFQVZTZ831M7MKK",
+      "01KVVYB5YCRAYNZ3NWGD795F5R",
+      "01KXMXEGW015EXKB0GRVB9WE31"
+    ],
+    "src/components/mdx/WorkedExample.tsx#WorkedExample": [
+      "01KXMSAJHFVQFQVZTZ831M7MKK",
+      "01KVVYB5YCRAYNZ3NWGD795F5R",
+      "01KXMXEGW015EXKB0GRVB9WE31"
     ],
     "src/app/(app)/wiki/catchup/page.tsx#CatchupPage": [
       "01KVVYDD0YWJA7JY7GRH11WMQJ"
@@ -5701,6 +6086,63 @@
       "01KVVYD46Z0A7WJ5WEDWNKY9S4",
       "01KXKQA7NBYE51F3R847PF27KR"
     ],
+    "src/lib/wiki/relevance.ts#Index": [
+      "01KXMS913A8YAN2CTSFSYTM17V"
+    ],
+    "src/lib/wiki/relevance.ts#OverlapEdge": [
+      "01KXMS913A8YAN2CTSFSYTM17V"
+    ],
+    "src/lib/wiki/relevance.ts#RelatedPage": [
+      "01KXMS913A8YAN2CTSFSYTM17V"
+    ],
+    "src/lib/wiki/relevance.ts#RelevanceOpts": [
+      "01KXMS913A8YAN2CTSFSYTM17V"
+    ],
+    "src/lib/wiki/relevance.ts#buildIndex": [
+      "01KXMS913A8YAN2CTSFSYTM17V",
+      "01KWBCZBANEXPN4CHEKSN0NXC0"
+    ],
+    "src/lib/wiki/relevance.ts#candidatesFor": [
+      "01KXMS913A8YAN2CTSFSYTM17V",
+      "01KWBCZBANEXPN4CHEKSN0NXC0"
+    ],
+    "src/lib/wiki/relevance.ts#effectiveDegree": [
+      "01KXMS913A8YAN2CTSFSYTM17V",
+      "01KWBCZBANEXPN4CHEKSN0NXC0"
+    ],
+    "src/lib/wiki/relevance.ts#fileWeight": [
+      "01KXMS913A8YAN2CTSFSYTM17V",
+      "01KWBCZBANEXPN4CHEKSN0NXC0"
+    ],
+    "src/lib/wiki/relevance.ts#linkedPairsFromEdges": [
+      "01KXMS913A8YAN2CTSFSYTM17V",
+      "01KX7PFNH95EF42Y5ZBTCSN8FF"
+    ],
+    "src/lib/wiki/relevance.ts#overlapEdges": [
+      "01KXMS913A8YAN2CTSFSYTM17V",
+      "01KWBCZBANEXPN4CHEKSN0NXC0",
+      "01KX7PFNH95EF42Y5ZBTCSN8FF"
+    ],
+    "src/lib/wiki/relevance.ts#pairKey": [
+      "01KXMS913A8YAN2CTSFSYTM17V",
+      "01KWBCZBANEXPN4CHEKSN0NXC0"
+    ],
+    "src/lib/wiki/relevance.ts#relatedPages": [
+      "01KXMS913A8YAN2CTSFSYTM17V",
+      "01KWBCZBANEXPN4CHEKSN0NXC0"
+    ],
+    "src/lib/wiki/relevance.ts#scorePair": [
+      "01KXMS913A8YAN2CTSFSYTM17V",
+      "01KWBCZBANEXPN4CHEKSN0NXC0"
+    ],
+    "src/lib/wiki/relevance.ts#sharedUnitsOf": [
+      "01KXMS913A8YAN2CTSFSYTM17V",
+      "01KWBCZBANEXPN4CHEKSN0NXC0"
+    ],
+    "src/lib/wiki/routing-map.ts#RoutingMap": [
+      "01KXMS913A8YAN2CTSFSYTM17V",
+      "01KWBCXMTRJDH6ABYC40FGKEHD"
+    ],
     "scripts/validate-area-bootstrap.ts#snapshot": [
       "01KVVYDKKCYH7BVQH2V7XA6S04"
     ],
@@ -5805,7 +6247,8 @@
       "01KXG5JWPMK74B78PK47CX4SM2"
     ],
     "src/app/(app)/wiki/drift/page.tsx#DriftPage": [
-      "01KXG6CNV8A4C5QAS6A7W25KF9"
+      "01KXG6CNV8A4C5QAS6A7W25KF9",
+      "01KXMSHZZGG5GQJE6D3QJYXHSN"
     ],
     "src/components/wiki/coverage-dashboard.tsx#CoverageDashboard": [
       "01KXG6CNV8A4C5QAS6A7W25KF9",
@@ -5814,7 +6257,8 @@
     ],
     "src/components/wiki/drift-dashboard.tsx#DriftDashboard": [
       "01KXG6CNV8A4C5QAS6A7W25KF9",
-      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4",
+      "01KXMSHZZGG5GQJE6D3QJYXHSN"
     ],
     "src/components/wiki/plan/PlanShell.tsx#PlanShell": [
       "01KXG6CNV8A4C5QAS6A7W25KF9",
@@ -5930,10 +6374,6 @@
       "01KWBCJE04AQZGX646JX055AN4",
       "01KVX7S6KA3MNBGNRK2X2CTZJ1"
     ],
-    "src/app/api/repair/apply/route.ts#POST": [
-      "01KVVYD46Z0A7WJ5WEDWNKY9S4",
-      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
-    ],
     "src/components/wiki/graph-health.tsx#GraphHealthSection": [
       "01KVVYD46Z0A7WJ5WEDWNKY9S4"
     ],
@@ -5949,12 +6389,10 @@
       "01KVVYD46Z0A7WJ5WEDWNKY9S4",
       "01KX7PFNH95EF42Y5ZBTCSN8FF"
     ],
-    "src/components/wiki/repair-panel.tsx#RepairPanel": [
-      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
-    ],
     "src/lib/drift/check.ts#checkAllPagesDetailed": [
       "01KVVYD46Z0A7WJ5WEDWNKY9S4",
-      "01KWBCJE04AQZGX646JX055AN4"
+      "01KWBCJE04AQZGX646JX055AN4",
+      "01KXMSHZZGG5GQJE6D3QJYXHSN"
     ],
     "src/lib/drift/check.ts#checkReference": [
       "01KVVYD46Z0A7WJ5WEDWNKY9S4",
@@ -5963,12 +6401,6 @@
     "src/lib/drift/classify.ts#rollUpState": [
       "01KVVYD46Z0A7WJ5WEDWNKY9S4",
       "01KWBCJE04AQZGX646JX055AN4"
-    ],
-    "src/lib/drift/repair.ts#applyRepair": [
-      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
-    ],
-    "src/lib/drift/repair.ts#proposeRepairsForPage": [
-      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
     ],
     "src/app/(app)/wiki/[slug]/page.tsx#WikiPage": [
       "01KWBCJE04AQZGX646JX055AN4",
@@ -6053,7 +6485,8 @@
       "01KX7PFNH95EF42Y5ZBTCSN8FF"
     ],
     "src/lib/wiki/page-graph.ts#checkPageGraph": [
-      "01KWBD0M78DAZ7PTKXF46MTHV4"
+      "01KWBD0M78DAZ7PTKXF46MTHV4",
+      "01KXMSHZZGG5GQJE6D3QJYXHSN"
     ],
     "src/lib/wiki/page-graph.ts#scanCrossLinks": [
       "01KWBD0M78DAZ7PTKXF46MTHV4",
@@ -6148,23 +6581,11 @@
       "01KX0CSNGJXK8F14YMVJGJ1WHW",
       "01KX7PFTF5QT3WD73FKF16206N"
     ],
-    "src/components/mdx/AtAGlance.tsx#AtAGlance": [
-      "01KVVYB5YCRAYNZ3NWGD795F5R",
-      "01KXMXEGW015EXKB0GRVB9WE31"
-    ],
-    "src/components/mdx/DataShape.tsx#DataShape": [
-      "01KVVYB5YCRAYNZ3NWGD795F5R",
-      "01KXMXEGW015EXKB0GRVB9WE31"
-    ],
     "src/components/mdx/Mermaid.tsx#Mermaid": [
       "01KVVYB5YCRAYNZ3NWGD795F5R",
       "01KXMX8ZQB3W2RFXW6YRR5Q1EF"
     ],
     "src/components/mdx/Step.tsx#StepList": [
-      "01KVVYB5YCRAYNZ3NWGD795F5R",
-      "01KXMXEGW015EXKB0GRVB9WE31"
-    ],
-    "src/components/mdx/WorkedExample.tsx#WorkedExample": [
       "01KVVYB5YCRAYNZ3NWGD795F5R",
       "01KXMXEGW015EXKB0GRVB9WE31"
     ],
@@ -6254,7 +6675,8 @@
       "01KXKQG9NYZMYFR8BXY97PVZBV"
     ],
     "src/lib/wiki/format-health.ts#checkAllPagesFormat": [
-      "01KXKQG9NYZMYFR8BXY97PVZBV"
+      "01KXKQG9NYZMYFR8BXY97PVZBV",
+      "01KXMSHZZGG5GQJE6D3QJYXHSN"
     ],
     "src/lib/wiki/format-health.ts#checkPageFormat": [
       "01KXKQG9NYZMYFR8BXY97PVZBV"
@@ -6320,34 +6742,6 @@
     "src/lib/wiki/related.ts#relatedPagesForReader": [
       "01KWBCZBANEXPN4CHEKSN0NXC0"
     ],
-    "src/lib/wiki/relevance.ts#buildIndex": [
-      "01KWBCZBANEXPN4CHEKSN0NXC0"
-    ],
-    "src/lib/wiki/relevance.ts#candidatesFor": [
-      "01KWBCZBANEXPN4CHEKSN0NXC0"
-    ],
-    "src/lib/wiki/relevance.ts#effectiveDegree": [
-      "01KWBCZBANEXPN4CHEKSN0NXC0"
-    ],
-    "src/lib/wiki/relevance.ts#fileWeight": [
-      "01KWBCZBANEXPN4CHEKSN0NXC0"
-    ],
-    "src/lib/wiki/relevance.ts#overlapEdges": [
-      "01KWBCZBANEXPN4CHEKSN0NXC0",
-      "01KX7PFNH95EF42Y5ZBTCSN8FF"
-    ],
-    "src/lib/wiki/relevance.ts#pairKey": [
-      "01KWBCZBANEXPN4CHEKSN0NXC0"
-    ],
-    "src/lib/wiki/relevance.ts#relatedPages": [
-      "01KWBCZBANEXPN4CHEKSN0NXC0"
-    ],
-    "src/lib/wiki/relevance.ts#scorePair": [
-      "01KWBCZBANEXPN4CHEKSN0NXC0"
-    ],
-    "src/lib/wiki/relevance.ts#sharedUnitsOf": [
-      "01KWBCZBANEXPN4CHEKSN0NXC0"
-    ],
     "src/lib/wiki/routing-map.ts#buildRoutingMap": [
       "01KWBCZBANEXPN4CHEKSN0NXC0",
       "01KX7P5V6ZNAXH4YGWJHY0R1HE",
@@ -6381,7 +6775,8 @@
       "01KWBCFNGSTZC2VHQZ77Z1T5WE"
     ],
     "src/lib/wiki/gen-events.ts#runGeneration": [
-      "01KWBCFNGSTZC2VHQZ77Z1T5WE"
+      "01KWBCFNGSTZC2VHQZ77Z1T5WE",
+      "01KXMSHZZGG5GQJE6D3QJYXHSN"
     ],
     "src/lib/wiki/generate-page.ts#CancelledError": [
       "01KWBCFNGSTZC2VHQZ77Z1T5WE"
@@ -6390,7 +6785,8 @@
       "01KVVYE87WH82JZ5H6F9FZ3025"
     ],
     "src/components/wiki/plan/ReviewView.tsx#ReviewView": [
-      "01KVVYE87WH82JZ5H6F9FZ3025"
+      "01KVVYE87WH82JZ5H6F9FZ3025",
+      "01KXMSFYC4C47QBTW1PY21YCA0"
     ],
     "src/components/wiki/plan/SummaryView.tsx#SummaryView": [
       "01KVVYE87WH82JZ5H6F9FZ3025"
@@ -6420,9 +6816,6 @@
     "src/app/api/generate/page/route.ts#POST": [
       "01KVX7S6KA3MNBGNRK2X2CTZJ1"
     ],
-    "src/app/api/repair/propose/route.ts#GET": [
-      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
-    ],
     "src/app/api/search-index/route.ts#GET": [
       "01KVX7S6KA3MNBGNRK2X2CTZJ1"
     ],
@@ -6432,6 +6825,7 @@
     ],
     "src/lib/http/action-result.ts#readActionResponse": [
       "01KXKNXBJ6VT1H3TEFB8QDYNHS",
+      "01KXMSFYC4C47QBTW1PY21YCA0",
       "01KX7PFTF5QT3WD73FKF16206N"
     ],
     "src/lib/projects/registry.ts#Registry": [
@@ -6460,6 +6854,21 @@
     ],
     "src/lib/wiki/consolidate.ts#ConsolidationProposal": [
       "01KXG64HG00VVK6Z5PQ1HM99AV"
+    ],
+    "src/components/wiki/plan/ReviewView.tsx#TypeMenu": [
+      "01KXMSFYC4C47QBTW1PY21YCA0"
+    ],
+    "src/components/wiki/plan/types.ts#PAGE_TYPE_ORDER": [
+      "01KXMSFYC4C47QBTW1PY21YCA0"
+    ],
+    "src/components/wiki/plan/types.ts#formatReference": [
+      "01KXMSFYC4C47QBTW1PY21YCA0"
+    ],
+    "src/lib/wiki/coverage-estimate.ts#estimatePlanImpact": [
+      "01KXMSFYC4C47QBTW1PY21YCA0"
+    ],
+    "src/lib/wiki/coverage-estimate.ts#proposalTargetHits": [
+      "01KXMSFYC4C47QBTW1PY21YCA0"
     ],
     "src/lib/wiki/layout.ts#scoutCacheDir": [
       "01KXG5VVGYFXZ5Q0BAV0V1C7GJ"
@@ -6554,14 +6963,8 @@
     "src/lib/wiki/page-graph.ts#PageGraphData": [
       "01KX7PFNH95EF42Y5ZBTCSN8FF"
     ],
-    "src/lib/wiki/relevance.ts#linkedPairsFromEdges": [
-      "01KX7PFNH95EF42Y5ZBTCSN8FF"
-    ],
     "src/lib/projects/registry.ts#getReviewedPageIds": [
       "01KX7PAJWV3DCVMVEA8CCD8NG9"
-    ],
-    "src/lib/wiki/routing-map.ts#RoutingMap": [
-      "01KWBCXMTRJDH6ABYC40FGKEHD"
     ],
     "src/lib/wiki/routing-map.ts#citingPagesFor": [
       "01KWBCXMTRJDH6ABYC40FGKEHD"
@@ -6622,6 +7025,15 @@
     ],
     "src/components/wiki/generate-modal.tsx#GenerateModal": [
       "01KXKNZBMNNMFZ63STM3RQ189V"
+    ],
+    "src/components/wiki/use-agents.ts#useAgents": [
+      "01KXMSHZZGG5GQJE6D3QJYXHSN"
+    ],
+    "src/lib/drift/classify.ts#REF_STATUS_SEVERITY": [
+      "01KXMSHZZGG5GQJE6D3QJYXHSN"
+    ],
+    "src/lib/git.ts#headSha": [
+      "01KXMSHZZGG5GQJE6D3QJYXHSN"
     ],
     "src/lib/wiki/target.ts#WikiNotGeneratedError": [
       "01KWBD2EFZC94VR7PJ69E4ESYG"

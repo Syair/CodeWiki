@@ -1,0 +1,110 @@
+---
+title: Callout section components
+type: module
+generated_at_sha: b217ab3
+generated_at: 2026-07-15T00:00:00.000Z
+generated_by:
+  agent_id: claude
+  version: 2.1.210 (Claude Code)
+references:
+  - kind: symbol
+    path: src/components/mdx/AtAGlance.tsx
+    symbol: AtAGlance
+    body_hash: 8a0d997ab4bb09f2
+    signature_hash: ebd5dcd21fb225a3
+  - kind: symbol
+    path: src/components/mdx/DataShape.tsx
+    symbol: DataShape
+    body_hash: c0e928b119729bc5
+    signature_hash: 0f10d0cb8e90ea3d
+  - kind: symbol
+    path: src/components/mdx/WorkedExample.tsx
+    symbol: WorkedExample
+    body_hash: fad753419e87a2aa
+    signature_hash: 33e2a0b1931f1ef6
+capabilities:
+  - path: src/components/mdx/AtAGlance.tsx
+    symbol: AtAGlance
+    purpose: render a compact orientation summary block (purpose/inputs/outputs/guarantees/boundary) at the top of a substantial wiki page
+    status: exported
+    body_hash: 8a0d997ab4bb09f2
+    signature_hash: ebd5dcd21fb225a3
+  - path: src/components/mdx/DataShape.tsx
+    symbol: DataShape
+    purpose: frame a named data contract or typed object, usually wrapping a Markdown field table, in a labeled bordered section
+    status: exported
+    body_hash: c0e928b119729bc5
+    signature_hash: 0f10d0cb8e90ea3d
+  - path: src/components/mdx/WorkedExample.tsx
+    symbol: WorkedExample
+    purpose: render a concrete input-to-output walkthrough with an optional takeaway footer
+    status: exported
+    body_hash: fad753419e87a2aa
+    signature_hash: 33e2a0b1931f1ef6
+id: 01KXMSAJHFVQFQVZTZ831M7MKK
+provenance: outline
+purpose: Documents the three semantic 'framing' components an authored page uses to signal a specific kind of content block — AtAGlance (orientation summary), DataShape (a named data contract, usually wrapping a GFM field table), and WorkedExample (a concrete input-to-output walkthrough…
+---
+
+`AtAGlance`, `DataShape`, and `WorkedExample` are the three "framing" components in the MDX vocabulary. Each wraps a block of authored content in a bordered, color-coded section with an uppercase label, so a reader can recognize the *kind* of content — orientation summary, data contract, or worked walkthrough — before reading a word of it.
+
+They sit alongside the rest of the components documented in <CrossLink id="01KVVYB5YCRAYNZ3NWGD795F5R" page="MDX & UI Component Library" />, but they differ from most of that vocabulary in one important way: all three are plain functions with no `"use client"` directive. They hold no state, register no event handlers, and render nothing but static markup driven by their props and children. Components like `Tabs`, `Note`, `Screenshot`, and `Citation` are client components; these three are not.
+
+## AtAGlance — orientation summary
+
+<Citation path="src/components/mdx/AtAGlance.tsx" symbol="AtAGlance" /> takes five fixed fields — `purpose`, `inputs`, `outputs`, `guarantees`, `boundary` — where only `purpose` is required. It is meant to sit immediately after a Flow or Overview page's opening definition, giving the reader a one-glance map of what the subsystem does before the narrative detail.
+
+The component filters out any field that wasn't supplied (or that trims to an empty string), so a page that has nothing meaningful to say about `boundary` simply omits that row instead of rendering it empty. The remaining fields render as a `dl` grid of label/value pairs, two per row, with a lone trailing field spanning both columns.
+
+<AtAGlance
+  purpose="Give a reader the shape of a subsystem before the narrative detail."
+  inputs="purpose (required) plus four optional fields"
+  outputs="A bordered summary block with only the populated fields shown"
+  guarantees="Unpopulated fields never render as empty rows"
+  boundary="Presentational only — no fetching, no state"
+/>
+
+<Note type="tip" title="When the generator reaches for it">
+Use `AtAGlance` on substantial Flow or Overview pages with a clear purpose and boundary — not on every page. A short module page with one export doesn't need one; the prose already carries the whole story.
+</Note>
+
+## DataShape — a named data contract
+
+<Citation path="src/components/mdx/DataShape.tsx" symbol="DataShape" /> takes a required `name`, an optional `description`, and renders `children` as its body. The header shows the uppercase "Data shape" label, the `name` in monospace, and the `description` underneath when present.
+
+The body is deliberately generic — it accepts any `ReactNode` — but the intended and near-universal usage is a GFM Markdown table of fields, so the component pre-applies table-friendly styling (horizontal scroll, a minimum width, and stripped default table margins) to the wrapped content.
+
+<DataShape name="Props" description="The shape DataShape itself accepts, as an example of the convention it documents.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| name | string | The contract's name, shown in monospace | `"ActionResult"` |
+| description | string (optional) | One-line gloss shown under the name | `"The client response envelope."` |
+| children | ReactNode | The body — normally a Markdown field table | a table with Field/Type/Meaning/Example columns |
+</DataShape>
+
+Reach for `DataShape` whenever a page needs to pin down a central typed object or response contract — the same judgment call the component library guide makes for when to use a field table at all, just packaged with a name and a visual frame so the reader can find it again by scanning.
+
+## WorkedExample — a concrete walkthrough
+
+<Citation path="src/components/mdx/WorkedExample.tsx" symbol="WorkedExample" /> takes a required `title`, an optional `takeaway`, and renders `children` as ordinary Markdown prose in its body — paragraphs, ordered lists, whatever the walkthrough needs. When `takeaway` is supplied, it renders as a distinct footer band beneath the body, visually separated so a skimming reader can jump straight to the conclusion.
+
+<WorkedExample title="Two candidate helper functions" takeaway="Prefer the exported one; the internal one is welded to a single call site.">
+Suppose a page needs to decide whether a function belongs in `capabilities:`.
+
+1. `sumCartTotal` is exported from `cart.ts` and called from three modules — it's a capability.
+2. `formatDebugLabel` is internal to one component and touches local UI state — it's not.
+
+Output: list `sumCartTotal` with `status: exported`; omit `formatDebugLabel` entirely.
+</WorkedExample>
+
+Use `WorkedExample` for ranking, scoring, selection, retry, or multi-stage transformation logic — anywhere a reader benefits more from seeing concrete input values turn into a concrete output than from reading the algorithm described in the abstract.
+
+## Shared convention, not shared behavior
+
+All three render as a `<section>` with a rounded border, a tinted background, and an uppercase label naming the block's kind — indigo for `AtAGlance`, cyan for `DataShape`, emerald for `WorkedExample`. That color-coding is the whole interactivity budget: there are no click handlers, no expand/collapse, no client-side fetch. What varies between them is only the field shape they're built to carry, which is why the page generator should pick the one whose shape matches the content, not swap in prose formatted to merely *look* similar.
+
+<Note type="info" title="Not interchangeable with prose">
+A bolded label and a bulleted list can visually resemble what these components render, but only the components themselves carry the semantic signal a reviewer scans for. Using plain prose where one of these three fits buries that signal.
+</Note>
+
+CODEWIKI_PAGE_COMPLETE

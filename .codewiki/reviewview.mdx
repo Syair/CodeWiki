@@ -1,0 +1,83 @@
+---
+title: ReviewView
+type: module
+generated_at_sha: b217ab3
+generated_at: 2026-07-15T00:00:00.000Z
+generated_by:
+  agent_id: claude
+  version: 2.1.210 (Claude Code)
+references:
+  - kind: symbol
+    path: src/components/wiki/plan/ReviewView.tsx
+    symbol: ReviewView
+    body_hash: 0d25dfce4f9fd685
+    signature_hash: bcdc77688f16769c
+  - kind: symbol
+    path: src/components/wiki/plan/ReviewView.tsx
+    symbol: TypeMenu
+    body_hash: 9bedb5f19c8c16c7
+    signature_hash: 9664b3ac9421647f
+  - kind: symbol
+    path: src/components/wiki/plan/types.ts
+    symbol: PAGE_TYPE_ORDER
+    body_hash: 175b1face564bfdc
+    signature_hash: e037ba686ce45e6a
+  - kind: symbol
+    path: src/components/wiki/plan/types.ts
+    symbol: formatReference
+    body_hash: b5936da69292353e
+    signature_hash: b2f0e152842f1d3d
+  - kind: symbol
+    path: src/lib/wiki/coverage-estimate.ts
+    symbol: estimatePlanImpact
+    body_hash: bb59139ac5e98f9f
+    signature_hash: 05ce69ebb40122b1
+  - kind: symbol
+    path: src/lib/wiki/coverage-estimate.ts
+    symbol: proposalTargetHits
+    body_hash: 51d19f076355aa48
+    signature_hash: 6f295837dfd528a0
+  - kind: symbol
+    path: src/lib/http/action-result.ts
+    symbol: readActionResponse
+    body_hash: 37424060c7a2fb14
+    signature_hash: 375882eeb4d05bd3
+  - kind: file
+    path: src/components/wiki/plan/SurveyView.tsx
+capabilities:
+  - path: src/lib/wiki/coverage-estimate.ts
+    symbol: estimatePlanImpact
+    purpose: estimate which target-gap files a kept set of draft page proposals would move to Documented, using their advisory candidate references
+    status: exported
+    body_hash: bb59139ac5e98f9f
+    signature_hash: 05ce69ebb40122b1
+  - path: src/lib/wiki/coverage-estimate.ts
+    symbol: proposalTargetHits
+    purpose: find which target-gap files a single proposal's candidate references touch
+    status: exported
+    body_hash: 51d19f076355aa48
+    signature_hash: 6f295837dfd528a0
+  - path: src/lib/http/action-result.ts
+    symbol: readActionResponse
+    purpose: parse a fetch Response into the shared ok/error action-result envelope
+    status: exported
+    body_hash: 37424060c7a2fb14
+    signature_hash: 375882eeb4d05bd3
+id: 01KXMSFYC4C47QBTW1PY21YCA0
+provenance: outline
+purpose: "Explains the largest and most interactive of the plan screens: the editable draft-page tree a user sees after the survey/outline agent proposes pages, before anything is generated. A reviewer needs this to understand how in-place edits, add/delete, hide decisions, and the Covera…"
+---
+
+`ReviewView` is the largest and most interactive of the plan screens. It renders once the outline agent has proposed a set of `DraftPage` entries and before any page is generated — a two-pane editor where a user thins the proposal down to the pages actually worth generating.
+
+<AtAGlance
+  purpose="Let a reviewer inspect, edit, add, remove, and select among agent-proposed draft pages before generation starts."
+  inputs="OutlineStateSnapshot (draftPages, planningDecisions, scope, existingPages), an optional Agent"
+  outputs="onApprove(keptPageIds), onRepropose(), onCancel(), plus fire-and-forget edits/decisions posted to two API routes"
+  guarantees="Every edit, add, delete, and hide decision round-trips through the server before the local view refreshes via onMutated; nothing is generated until Approve is clicked"
+  boundary="Presentation and local UI state only — no generation, no page writing; all persistence happens behind /api/outline/edit and /api/outline/decision"
+/>
+
+## Layout
+
+The component splits into a fixed-width left **draft tree** (`<aside>`) and a scrollable right **detail pane** (`<main>`), with an optional regen banner above both and a bottom action bar docked to the left pane.

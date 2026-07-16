@@ -121,9 +121,7 @@ export function CitationModal({
                 </span>
                 <a
                   className={buttonVariants({ variant: "outline", size: "sm" })}
-                  href={`vscode://file/${target.path}${
-                    state.data.symbolLine ? `:${state.data.symbolLine}` : ""
-                  }`}
+                  href={state.data.editorUri}
                 >
                   <ExternalLink className="size-3" />
                   Open in editor
