@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Gauge, TriangleAlert, Sparkles } from "lucide-react";
+import { Gauge, Map, Sparkles, TriangleAlert } from "lucide-react";
 import type {
   AreaCoverage,
   CoverageGap,
@@ -144,7 +144,21 @@ export function CoverageDashboard({ report }: { report: CoverageReport }) {
             wiki-wide coverage
           </span>
         </div>
-        <h1 className="text-2xl font-semibold">Coverage</h1>
+        <div className="flex items-center justify-between gap-4">
+          <h1 className="text-2xl font-semibold">Coverage</h1>
+          <div className="flex items-center rounded-lg border border-border bg-muted/40 p-0.5 text-xs">
+            <span className="rounded-md bg-background px-3 py-1.5 font-medium shadow-sm">
+              List
+            </span>
+            <Link
+              href="/wiki/coverage/map"
+              className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-muted-foreground hover:text-foreground"
+            >
+              <Map className="size-3.5" />
+              Map
+            </Link>
+          </div>
+        </div>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
           Every source file in the codebase, classified against the wiki:
           documented (a page chose to cite it), mapped (only an Area overview

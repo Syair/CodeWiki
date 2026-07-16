@@ -249,7 +249,7 @@
       "type": "flow",
       "purpose": "Traces the human-facing repair loop for a Broken citation: proposeRepairsForPage searches the current tree for where cited code went (symbol resolution ranked exact/signature/rename/name, git-recovered line-block search, git rename-detection for whole files), GET /api/repair/pro…",
       "role": "content",
-      "parent": null,
+      "parent": "01KVVYD46Z0A7WJ5WEDWNKY9S4",
       "provenance": "outline",
       "references": [
         "src/lib/drift/repair.ts",
@@ -464,7 +464,7 @@
       "type": "module",
       "purpose": "Documents the three semantic 'framing' components an authored page uses to signal a specific kind of content block — AtAGlance (orientation summary), DataShape (a named data contract, usually wrapping a GFM field table), and WorkedExample (a concrete input-to-output walkthrough…",
       "role": "content",
-      "parent": null,
+      "parent": "01KVVYB5YCRAYNZ3NWGD795F5R",
       "provenance": "outline",
       "references": [
         "src/components/mdx/AtAGlance.tsx",
@@ -772,7 +772,7 @@
       "type": "module",
       "purpose": "Explains the citation-overlap scoring engine in relevance.ts — the pure, map-only computation that decides two pages are related because they cite the same code. Covers how the routing map's reverse indexes (bySymbol, byFile) plus locally-built line/whole-file indexes feed a sym…",
       "role": "content",
-      "parent": null,
+      "parent": "01KWBCZBANEXPN4CHEKSN0NXC0",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/relevance.ts",
@@ -3385,7 +3385,7 @@
       "type": "module",
       "purpose": "Explains the largest and most interactive of the plan screens: the editable draft-page tree a user sees after the survey/outline agent proposes pages, before anything is generated. A reviewer needs this to understand how in-place edits, add/delete, hide decisions, and the Covera…",
       "role": "content",
-      "parent": null,
+      "parent": "01KVVYE87WH82JZ5H6F9FZ3025",
       "provenance": "outline",
       "references": [
         "src/components/wiki/plan/ReviewView.tsx",

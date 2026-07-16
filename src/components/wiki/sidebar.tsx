@@ -272,7 +272,7 @@ export function WikiSidebar({
     : currentSegment;
   const onPlanRoute = pathname === "/wiki/plan";
   const onDriftRoute = pathname === "/wiki/drift";
-  const onCoverageRoute = pathname === "/wiki/coverage";
+  const onCoverageRoute = pathname?.startsWith("/wiki/coverage") ?? false;
   const onCatchupRoute = pathname === "/wiki/catchup";
   const onConsolidateRoute = pathname === "/wiki/consolidate";
   const onGraphRoute = pathname === "/wiki/graph";

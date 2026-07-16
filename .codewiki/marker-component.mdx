@@ -92,6 +92,6 @@ The pages that use these components are written by agents emitting MDX, and MDX 
 - **`Tab`** — carries `{ id, label, children }` for `Tabs`.
 - **`ScreenshotAnnotation`** — carries the `Annotation` shape (`x`/`y` percentages, optional `w`/`h` box, `marker`, `label`) for `Screenshot`.
 
-Both live in <Citation path="src/components/mdx/index.ts" symbol="MDX_COMPONENTS" /> alongside their parents. For what the parents actually render — tab switching, annotation overlays, hover popovers — see <CrossLink page="Tabs and Screenshot embeds" />.
+Both live in <Citation path="src/components/mdx/index.ts" symbol="MDX_COMPONENTS" /> alongside their parents. For what the parents actually render — tab switching, annotation overlays, hover popovers — see <CrossLink id="01KXMYE9KZXAC37JPWD183XYX4" page="Tabs and Screenshot components" />.
 
 Not every child-shaped component is a marker: `Step` inside `StepList` renders its own `<li>` directly and `StepList` just wraps `{children}` in an `<ol>` — no harvest, no `null` (see <CrossLink id="01KXMXEGW015EXKB0GRVB9WE31" page="Passive semantic frames" />). The marker pattern is reserved for parents that must read their children as *data*. Any future vocabulary component with structured sub-parts should follow it: a typed, `null`-returning marker child, a `Children.toArray` + type-filter harvest in the parent, and an entry for the marker in the component maps.

@@ -110,6 +110,7 @@ capabilities:
 id: 01KXMS913A8YAN2CTSFSYTM17V
 provenance: outline
 purpose: Explains the citation-overlap scoring engine in relevance.ts — the pure, map-only computation that decides two pages are related because they cite the same code. Covers how the routing map's reverse indexes (bySymbol, byFile) plus locally-built line/whole-file indexes feed a sym…
+parent: 01KWBCZBANEXPN4CHEKSN0NXC0
 ---
 
 Citation-overlap scoring is the engine behind <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="Page Relatedness: Citation-Derived Links" /> — it decides two wiki pages are related because they cite the same code, without generating anything or touching an LLM. Everything in **`src/lib/wiki/relevance.ts`** is a pure function of a `RoutingMap` (plus an optional set of already-linked pairs); call it twice with the same inputs and you get the same output.
