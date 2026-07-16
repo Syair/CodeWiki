@@ -87,28 +87,13 @@ references:
     symbol: Badge
     body_hash: 66618a3758f9e05d
     signature_hash: 9e617123acf3c07e
-  - kind: symbol
-    path: src/app/prototype/page-shape/variants/VariantMDX.tsx
-    symbol: VariantMDX
-    body_hash: ad09bd3b2fcce913
-    signature_hash: ee85717de8a3a2d4
-  - kind: symbol
-    path: src/app/prototype/reader/variants/VariantC.tsx
-    symbol: VariantC
-    body_hash: 57571a5c10dc9a41
-    signature_hash: cb78c1896b95e931
-  - kind: symbol
-    path: src/app/prototype/reader/_mock-source.ts
-    symbol: findSource
-    body_hash: 9252fb7461b56ec6
-    signature_hash: 19950c68861a92ef
 id: 01KVVYB5YCRAYNZ3NWGD795F5R
 provenance: outline
 role: area
 parent: 01KXHNWGXC2XMPW3M4YK9W7P2C
 ---
 
-This subsystem is the **rendering vocabulary** for CodeWiki pages — the fixed set of React components that a Claude-generated `.codewiki/<slug>.mdx` file is allowed to use, plus the lower-level shadcn / base-ui primitives they're built on, plus the prototype routes that prove the whole thing renders.
+This subsystem is the **rendering vocabulary** for CodeWiki pages — the fixed set of React components that an Agent-generated `.codewiki/<slug>.mdx` file is allowed to use, plus the lower-level shadcn / base-ui primitives they're built on. The production reader compiles every Page through this vocabulary, while validation enforces the same allow-list before rendering.
 
 Pages are written in MDX and compiled with next-mdx-remote; the component map handed to that renderer is <Citation path="src/components/mdx/index.ts" symbol="MDX_COMPONENTS" />. The parallel validation allow-list, <Citation path="src/lib/wiki/component-vocabulary.ts" symbol="ALLOWED_COMPONENT_NAMES" />, lives in its **own React-free module** so the headless MCP validator can import the component names without pulling browser-only UI libraries (Mermaid, Lucide) into its startup bundle — `index.ts` re-exports it for convenience. Adding a component to the map is deliberately an ADR-level decision (ADR-0004): every page already on disk must keep rendering against whatever vocabulary results.
 
@@ -185,11 +170,9 @@ reader takeaway instead of repeating node labels.
 The barrel at `.design-sync/entry.tsx` re-exports the UI primitives and most MDX components for the design-sync IIFE bundle, but deliberately **omits** `Mermaid` — its transitive deps (d3/dagre/cytoscape/katex) inline to ~7 MB and blow past the 5 MB upload limit. Mermaid stays in the app's live MDX vocabulary regardless; it's just not part of the synced design-system surface.
 </Note>
 
-### UI primitives and the prototype routes
+### UI primitives and the production reader
 
-Underneath the content components sit the shadcn / base-ui **UI primitives** in `src/components/ui` — <Citation path="src/components/ui/button.tsx" symbol="Button" />, <Citation path="src/components/ui/badge.tsx" symbol="Badge" />, `Card`, and `Checkbox` — each a thin `cva` variant wrapper over a base-ui primitive.
-
-The two prototype routes are where everything is exercised end to end: <Citation path="src/app/prototype/page-shape/variants/VariantMDX.tsx" symbol="VariantMDX" /> is a hand-written page that mirrors what a compiled MDX flow page looks like (a fake Stripe checkout), and <Citation path="src/app/prototype/reader/variants/VariantC.tsx" symbol="VariantC" /> wraps it in the locked docs-site shell — sidebar, table of contents, drift banners, and a citation modal backed by mock source from <Citation path="src/app/prototype/reader/_mock-source.ts" symbol="findSource" />.
+Underneath the content components sit the shadcn / base-ui **UI primitives** in `src/components/ui` — <Citation path="src/components/ui/button.tsx" symbol="Button" />, <Citation path="src/components/ui/badge.tsx" symbol="Badge" />, `Card`, and `Checkbox` — each a thin `cva` variant wrapper over a base-ui primitive. The production `/wiki/[slug]` route compiles each Page with `MDX_COMPONENTS`, and `ReaderShell` supplies the docs-site layout, table of contents, drift state, navigation, and live Citation behavior.
 
 ## In this section
 
@@ -198,4 +181,4 @@ The two prototype routes are where everything is exercised end to end: <Citation
 - **Mermaid & the design-sync bundle boundary** — lazy loading, the prop-coercion guard, and why `.design-sync/entry.tsx` excludes heavy components.
 - **Marker components (Tabs, Steps, Screenshot)** — the `children`-as-data idiom and how parents read marker props.
 - **UI primitives in `src/components/ui`** — the base-ui + `cva` convention shared across Button, Badge, Card, and Checkbox.
-- **Reader prototype shell (Variant C)** — the docs-site shape that hosts a rendered page, see also <CrossLink id="01KX0CQJ05HW0SC1R9NSHXKQF1" page="Stripe checkout demo fixture" />.
+- **Production reader shell** — the docs-site shape that hosts compiled Pages and wires the interactive Citation and CrossLink providers.

@@ -166,7 +166,7 @@ This one is deliberately cheap — a comment scanner, not a parser. It understan
 
 ## How they're consumed
 
-<Citation path="src/lib/wiki/code-graph/build.ts" symbol="computeAreas" /> runs the two graph miners inline right after partitioning — one pass builds edges, then `rankLoadBearing` and `findImportCycles` read those same edges — and returns `godNodes`/`cycles` alongside the Areas. Intent markers are collected separately during area deepening, where `collectIntentMarkers` feeds a capped slice of documented rationale into the detail prompt (see <CrossLink id="01KWBCJY7Q9FNVKXNCRTCA900X" page="Round-2 area deepening" />).
+<Citation path="src/lib/wiki/code-graph/build.ts" symbol="computeAreas" /> runs the two graph miners inline right after partitioning — one pass builds edges, then `rankLoadBearing` and `findImportCycles` read those same edges — and returns `godNodes`/`cycles` alongside the Areas. `collectIntentMarkers` remains implemented and tested, but the legacy Area-deepening caller was removed when ADR-0034 unified Planning; it is not currently wired into the Planning Module's scout prompts.
 
 ## In this section
 
@@ -174,4 +174,3 @@ This page is the overview for the miner family. Related pages:
 
 - <CrossLink id="01KVVYDKKCYH7BVQH2V7XA6S04" page="Code-graph area bootstrap" /> — where the `ImportEdge` set the miners read comes from.
 - <CrossLink id="01KWBCRZ4SDTJPMEAMWSX51ECK" page="Area clustering" /> — the Louvain partition and the split guardrail that consumes `cohesion`.
-- <CrossLink id="01KWBCJY7Q9FNVKXNCRTCA900X" page="Round-2 area deepening" /> — the deepening step that folds intent markers into per-Area detail.

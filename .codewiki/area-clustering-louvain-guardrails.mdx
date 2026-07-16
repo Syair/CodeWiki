@@ -87,11 +87,6 @@ references:
     symbol: bootstrapCodeGraph
     body_hash: b33cb551b71be50d
     signature_hash: ccc29e64f9156fac
-  - kind: symbol
-    path: src/lib/wiki/code-graph/area-detail.ts
-    symbol: areaFilesFromReferences
-    body_hash: 4dc5f418767e954d
-    signature_hash: 2d374d56d18143ca
 id: 01KWBCRZ4SDTJPMEAMWSX51ECK
 provenance: outline
 parent: 01KVVYDKKCYH7BVQH2V7XA6S04
@@ -234,18 +229,16 @@ The partition is the source of truth for Area membership, and nothing downstream
   P["partitionFiles\n(deterministic Area[])"] --> W[".clusters.json\n(audit artifact)"]
   P --> N["naming agent\n(titles only — no repartition)"]
   N --> O["overview ProposedPages\n(cite Area files)"]
-  O -. "Round-2 recovers files\nfrom page citations" .-> R["areaFilesFromReferences"]`} />
+  O -. "Area Planning recovers scope\nfrom page citations" .-> R["Planning Module"]`} />
 
 In **`bootstrapCodeGraph`**, the in-memory `Area[]` is fed straight to the naming agent, whose only job is to title each community. The agent may *propose merges* as a reviewable suggestion, but it cannot repartition — the file-to-Area mapping is fixed by the algorithm above. See <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" /> for the naming stage that consumes this partition.
 
 <Citation path="src/lib/wiki/code-graph/area-outline.ts" symbol="bootstrapCodeGraph" />
 
-### `.clusters.json` is for audit, not for Round-2
+### `.clusters.json` is for audit, not for Area Planning
 
 **`writeClustersArtifact`** persists the partition as `.codewiki/.clusters.json` — a versioned `ClusterArtifact` carrying `generatedAt`, `fileCount`, and the `areas`. This exists so a human (or a future re-clustering pass) can inspect exactly which files landed in which Area. Upstream, **`computeAreas`** builds the import edges once and mines the same graph for god-nodes and import cycles alongside the partition.
 
 <Citation path="src/lib/wiki/code-graph/build.ts" symbol="writeClustersArtifact" />
 
-Notably, **Round-2 does not read this artifact**. When the user deepens an Area, `area-detail.ts` recovers that Area's file set from the overview page's own citations via **`areaFilesFromReferences`** — every `references` entry with a `path` is collected and de-duplicated. The artifact and the live page can't silently diverge, because scoping flows from the page that's actually on disk. See <CrossLink id="01KWBCJY7Q9FNVKXNCRTCA900X" page="Round-2 Area deepening (/api/area/detail)" /> for the stage on the far side of the partition.
-
-<Citation path="src/lib/wiki/code-graph/area-detail.ts" symbol="areaFilesFromReferences" />
+Area-scoped Planning does not read this artifact. The Planning Module loads the current Area overview and recovers its file set from the Page's own References via `areaFilesFromReferences` in `src/lib/wiki/area-files.ts`. The artifact and the live Page cannot silently diverge because Planning scope comes from the Page that is actually on disk.

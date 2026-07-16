@@ -1,93 +1,55 @@
 ---
 title: Role vs. type — the ADR-0032 split
 type: flow
-generated_at_sha: c568508
-generated_at: 2026-07-15T20:16:53.782Z
+generated_at_sha: 1d52777
+generated_at: 2026-07-16T01:47:59.099Z
 generated_by:
-  agent_id: claude
-  version: 2.1.210 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/lib/wiki/schema.ts
     symbol: roleOf
     body_hash: ebd854270f9213d3
     signature_hash: 8c999bc5893e4064
-  - kind: lines
-    path: src/lib/wiki/schema.ts
-    lines:
-      - 17
-      - 40
-    body_hash: a6adc464b4a203ef
   - kind: symbol
     path: src/lib/wiki/coverage.ts
     symbol: computeCoverage
     body_hash: c53059bdbc260277
     signature_hash: 3911ea57659df62f
-  - kind: lines
+  - kind: symbol
     path: src/lib/wiki/planning-slices.ts
-    lines:
-      - 71
-      - 87
-    body_hash: eb363468ea8123f1
+    symbol: areaMembership
+    body_hash: 1929310d3577f55b
+    signature_hash: 3afda29b0ef4ab18
   - kind: symbol
-    path: src/lib/wiki/outline-ops.ts
-    symbol: defaultLoadAreaOverview
-    body_hash: d13a444c92681dd7
-    signature_hash: 2b26d3ccbc06975d
-  - kind: lines
-    path: src/lib/wiki/outline-ops.ts
-    lines:
-      - 462
-      - 474
-    body_hash: 9184742c9d859219
-  - kind: symbol
-    path: src/lib/wiki/deepen-area.ts
-    symbol: deepenArea
-    body_hash: ec208c19f04af5ef
-    signature_hash: 43e6b5e64c30e788
+    path: src/lib/wiki/planning-ops.ts
+    symbol: startPlanning
+    body_hash: ce0a2199915a43f5
+    signature_hash: 9da59517f0cdf8a2
   - kind: symbol
     path: src/lib/wiki/category-service.ts
     symbol: categorizeAreas
     body_hash: 7e1475b44b0521f1
     signature_hash: 2d5f2388b1045ef9
-  - kind: lines
-    path: src/lib/wiki/category-service.ts
-    lines:
-      - 43
-      - 66
-    body_hash: e85958b5eb36dc1d
   - kind: symbol
     path: src/components/wiki/reader-shell.tsx
     symbol: ReaderShell
     body_hash: b8dcfa7cf0f33932
     signature_hash: 5349e1f673c82eb8
-  - kind: lines
-    path: src/components/wiki/reader-shell.tsx
-    lines:
-      - 180
-      - 241
-    body_hash: f5862a7fc352306f
-  - kind: file
-    path: docs/adr/0032-category-tier-and-the-role-axis.md
 capabilities:
   - path: src/lib/wiki/schema.ts
     symbol: roleOf
-    purpose: resolve a page's structural role (area, category, content), inferring it from type for pages written before role existed
+    purpose: resolve a Page's structural role while preserving compatibility with Pages written before role existed
     status: exported
     body_hash: ebd854270f9213d3
     signature_hash: 8c999bc5893e4064
   - path: src/lib/wiki/coverage.ts
     symbol: computeCoverage
-    purpose: classify every file in the universe as unmapped, mapped, or documented against the routing map
+    purpose: classify each file as Unmapped, Mapped, or Documented from live source and Page References
     status: exported
     body_hash: c53059bdbc260277
     signature_hash: 3911ea57659df62f
-  - path: src/lib/wiki/deepen-area.ts
-    symbol: deepenArea
-    purpose: propose and generate an Area's detail pages, scoped to the files its overview claims
-    status: exported
-    body_hash: ec208c19f04af5ef
-    signature_hash: 43e6b5e64c30e788
 id: 01KXKQA7NBYE51F3R847PF27KR
 provenance: outline
 ---
@@ -133,22 +95,17 @@ ADR-0032 calls out four sites that read `type === "overview"` to mean "this is a
 
 <Citation path="src/lib/wiki/coverage.ts" symbol="computeCoverage" /> classifies every file in the universe as claimed either by an Area overview (mechanically stamped, counts as **Mapped**) or by an authored citer (counts toward **Documented**). The Area check now reads `roleOf(entry) === "area"` when walking the routing map's pages, instead of testing `entry.type`. A Category page's `references` are always empty (its defining constraint), so even without this change it could never contribute a Mapped file — but the explicit `role` check is what keeps the two concepts from ever being conflated as the Category tier grows.
 
-The same predicate reappears in <Citation path="src/lib/wiki/planning-slices.ts" symbol="areaMembership" />, which mirrors Coverage's file→Area attribution so the Round-2 planning slices agree with the rollups on which Area owns which file.
+The same predicate reappears in <Citation path="src/lib/wiki/planning-slices.ts" symbol="areaMembership" />, which mirrors Coverage's file→Area attribution so Planning slices agree with the rollups on which Area owns which file.
 
 </Step>
-<Step number={2} title="Round-2 parentId seeding">
+<Step number={2} title="Area Planning parent seeding">
 
-Before an Area can be deepened with a Coverage-scoped plan, `startAreaPlan` needs to know the overview's forest id so newly generated detail pages parent under it. <Citation path="src/lib/wiki/outline-ops.ts" symbol="defaultLoadAreaOverview" /> reads the target page and rejects it unless `roleOf(page.frontmatter) === "area"` — a Category or an ordinary page can't seed an Area plan. Once accepted, the overview's id flows into `AreaPlanScope.parentId`, which every detail page generated in that Round-2 batch inherits as its `parent`.
+Before an Area can be deepened, <Citation path="src/lib/wiki/planning-ops.ts" symbol="startPlanning" /> loads the overview and rejects it unless `roleOf(page.frontmatter) === "area"` — a Category or ordinary Page cannot seed an Area plan. Once accepted, the overview's Page id flows into the tagged Area scope's `parentId`, which every approved detail Page inherits as its `parent`.
 
 </Step>
 <Step number={3} title="Refresh-Areas overview matching">
 
 The Category tier is *seeded* once at bootstrap and *rebalanced* whenever the Area set changes — riding the same Refresh Areas event that re-clusters Areas (ADR-0030). <Citation path="src/lib/wiki/category-service.ts" symbol="categorizeAreas" /> drives both callers through one seam, and its internal `isArea`/`isAreaRoot` predicates decide which on-disk pages count as Area roots to roll up: `roleOf(...) === "area"` plus a non-empty `references` set (a bare, reference-less overview is left alone). Whichever pass re-runs the rollup — the bootstrap hook or Consolidation's rebalance — reads the current Area roots through this same `role`-keyed check, so a re-clustered Area set is picked up correctly whether or not its overviews still happen to carry `type: overview`.
-
-</Step>
-<Step number={4} title="deepenArea">
-
-<Citation path="src/lib/wiki/deepen-area.ts" symbol="deepenArea" /> is Round 2's whole "given an overview, propose and generate its detail pages" sequence. Its very first guard, after reading and parsing the target page, is `if (roleOf(page.frontmatter) !== "area") return { status: "not-overview" }` — the route that calls it maps that status straight to an error response. A Category slug or a content-page slug passed to this endpoint fails fast, before an Agent is even resolved, exactly the way a non-overview slug always did — just keyed on the field that actually means "Area" now.
 
 </Step>
 </StepList>
@@ -180,7 +137,7 @@ Two pages both carry `type: overview`:
 - Page A: `role: area`, `references: [12 file paths]`. The reader shell shows the plain `overview` badge, a freshness/reference-count row, and an `AreaDetailPanel` below the title.
 - Page B: `role: category`, `references: []`. The reader shell shows the violet **Category** badge, skips the freshness/reference row entirely, and renders a `CategoryIndex` of the Areas filed under it instead.
 
-Before ADR-0032, both pages would have satisfied `type === "overview"` identically — the reader shell (and Coverage, and Round-2 planning) had no way to tell them apart without a second signal.
+Before ADR-0032, both pages would have satisfied `type === "overview"` identically — the reader shell, Coverage, and Area Planning had no way to tell them apart without a second signal.
 </WorkedExample>
 
 <Note type="warning" title="type still labels the badge for non-Category pages">

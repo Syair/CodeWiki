@@ -353,10 +353,7 @@ export function WikiSidebar({
       style={{ width }}
       className="hidden shrink-0 overflow-y-auto border-r border-border bg-sidebar px-3 py-4 md:block"
     >
-      <p className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-        Views
-      </p>
-      <nav className="space-y-0.5">
+      <nav aria-label="Wiki views" className="space-y-0.5">
         <Link
           href="/wiki/plan"
           title="Survey the codebase and propose a full set of wiki pages"
@@ -448,25 +445,24 @@ export function WikiSidebar({
         </p>
       ) : (
         <>
-        <p className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-          Pages
-        </p>
-        <ul className="space-y-px">
-          {roots.map((p) => (
-            <ForestNode
-              key={p.slug}
-              page={p}
-              depth={0}
-              childrenByParent={childrenByParent}
-              currentSlug={currentSlug}
-              driftBySlug={driftBySlug}
-              collapsed={collapsed}
-              onToggle={toggle}
-            />
-          ))}
-        </ul>
+          <nav aria-label="Wiki pages">
+            <ul className="space-y-px">
+              {roots.map((p) => (
+                <ForestNode
+                  key={p.slug}
+                  page={p}
+                  depth={0}
+                  childrenByParent={childrenByParent}
+                  currentSlug={currentSlug}
+                  driftBySlug={driftBySlug}
+                  collapsed={collapsed}
+                  onToggle={toggle}
+                />
+              ))}
+            </ul>
+          </nav>
 
-        <FreshnessLegend />
+          <FreshnessLegend />
         </>
       )}
     </aside>

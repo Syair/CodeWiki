@@ -14,17 +14,17 @@ export default async function AppLayout({
 
   return (
     <div className="flex h-screen flex-col">
-      <header className="z-30 flex shrink-0 items-center gap-3 border-b border-border bg-background/95 px-6 py-2.5 backdrop-blur">
+      <header className="z-30 flex shrink-0 items-center gap-3 border-b border-border bg-background/95 px-5 py-2.5 backdrop-blur">
         <Link
           href="/"
           className="flex shrink-0 items-center gap-2 text-sm font-semibold"
         >
           <Image
-            src="/logo.png"
+            src="/logo.svg"
             alt=""
             width={24}
             height={24}
-            className="size-6 rounded"
+            className="size-6"
             priority
           />
           CodeWiki

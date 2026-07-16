@@ -177,7 +177,7 @@ ADR-0032 designs `rebalanceCategories` as a path <CrossLink id="01KWBCRCMDE2QMZM
 So run it manually when:
 
 - **Migrating an existing wiki** built before the Category tier existed — the primary reason this script exists.
-- **Rebalancing after a significant Area-set change** — merges, splits, or a burst of new Areas from <CrossLink id="01KXG64HG00VVK6Z5PQ1HM99AV" page="Refresh Areas" /> or <CrossLink id="01KWBCJY7Q9FNVKXNCRTCA900X" page="Round-2 area deepening" /> — since nothing currently does this automatically outside the one-time bootstrap seed.
+- **Rebalancing after a significant Area-set change** — merges, splits, or a burst of new Areas from <CrossLink id="01KXG64HG00VVK6Z5PQ1HM99AV" page="Refresh Areas" /> — since nothing currently does this automatically outside the one-time bootstrap seed.
 - **Recovering a dissolved or misfiled Category tier**, since the id-preserving match makes a re-run safe to retry without breaking existing links.
 
 You don't need it for an ordinary new-project bootstrap that first crosses the size gate — `categorizeAreas` already fires for that case as part of the Round-1 batch. See <CrossLink id="01KXKQA7NBYE51F3R847PF27KR" page="Role vs. type — the ADR-0032 split" /> for what `role: area` / `role: category` mean on disk, and <CrossLink id="01KWBCXMTRJDH6ABYC40FGKEHD" page="The routing map: index.json & wiki-index" /> for what `writeRoutingMap` regenerates.

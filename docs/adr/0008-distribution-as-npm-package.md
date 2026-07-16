@@ -17,4 +17,4 @@ Considered options:
 - **Electron / Tauri.** Deferred to v1.x or v2: the polish gain is real for a destination users return to daily, but the v1 work is in proving the wiki itself is worth returning to. Wrap when v1 is loved.
 - **Editor extension (VS Code / JetBrains).** Rejected: locks to one editor and the locked reader shape (ADR-0005) is full-page — it does not shrink well into a webview panel.
 
-A direct consequence of this ADR: prototype routes under `src/app/prototype/*` are not for shipped users. Before the first `npm publish`, those routes must be either removed from the build (excluded by a Next.js page extension filter or a `.npmignore` rule) or fenced behind `NODE_ENV !== "production"`. They remain in the repo as design references during development.
+A direct consequence of this ADR: shipped builds contain only product routes. The original routes under `src/app/prototype/*` were removed once the MDX renderer and docs-site reader shipped; their durable design decisions remain in ADR-0004 and ADR-0005.

@@ -52,7 +52,7 @@ ADR-0030 is explicitly a **design-only ADR**, tracked under **COD-70**. As of th
 > "&#123;n&#125; files are claimed by no Area — they likely appeared after the last bootstrap. A growing unmapped count means the Area partition has drifted and re-clustering is due."
 > — <Citation path="src/components/wiki/coverage-dashboard.tsx" symbol="CoverageDashboard" />
 
-But nothing today can act on that warning. <CrossLink id="01KWBCJY7Q9FNVKXNCRTCA900X" page="Round-2 area deepening" /> only reaches files an **Area** already claims, and the additive Plan pass can *document* an Unmapped file without ever *assigning* it to an Area's jurisdiction. Refresh Areas is the ADR's answer to that gap: the missing **re-clustering** operation.
+Area-scoped Planning only reaches files an **Area** already claims, and additive Planning can *document* an Unmapped file without ever *assigning* it to an Area's jurisdiction. Refresh Areas closes that structural gap by assigning or re-clustering jurisdiction before documentation continues.
 
 ## What the ADR specifies
 

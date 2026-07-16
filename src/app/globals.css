@@ -49,6 +49,7 @@
 }
 
 :root {
+  color-scheme: light;
   /* Soft cool off-white app surface; pure-white cards/popovers lift off it
      to create depth (the old all-white theme read as flat and overbright). */
   --background: oklch(0.985 0.0015 277);
@@ -86,9 +87,12 @@
   --sidebar-accent-foreground: oklch(0.34 0.09 277);
   --sidebar-border: oklch(0.905 0.004 277);
   --sidebar-ring: oklch(0.51 0.18 277);
+  --scrollbar-thumb: oklch(0.73 0.012 277);
+  --scrollbar-thumb-hover: oklch(0.58 0.05 277);
 }
 
 .dark {
+  color-scheme: dark;
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);
@@ -120,17 +124,43 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.62 0.17 277);
+  --scrollbar-thumb: oklch(0.38 0.018 277);
+  --scrollbar-thumb-hover: oklch(0.52 0.06 277);
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+    scrollbar-width: thin;
   }
   body {
     @apply bg-background text-foreground;
   }
   html {
     @apply font-sans;
+  }
+
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  *::-webkit-scrollbar-track,
+  *::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    min-height: 32px;
+    border: 2px solid transparent;
+    border-radius: 9999px;
+    background-color: var(--scrollbar-thumb);
+    background-clip: content-box;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: var(--scrollbar-thumb-hover);
   }
 }
 

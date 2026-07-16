@@ -1,8 +1,8 @@
 ---
 title: Code-graph area bootstrap
 type: overview
-generated_at_sha: eed4ed8
-generated_at: 2026-07-11T03:58:12.270Z
+generated_at_sha: 1d52777
+generated_at: 2026-07-16T01:47:44.511Z
 generated_by:
   agent_id: direct
   version: null
@@ -63,20 +63,15 @@ references:
     body_hash: 03072782c8bba41a
     signature_hash: 660a61ed033b6f8b
   - kind: symbol
-    path: src/app/api/area/detail/route.ts
-    symbol: POST
-    body_hash: 4f5af8e4f4c8e0b4
-    signature_hash: 33b4e7726a580bb2
+    path: src/components/wiki/area-detail-panel.tsx
+    symbol: AreaDetailPanel
+    body_hash: 75e56a1828166515
+    signature_hash: eee741a6e931e329
   - kind: symbol
-    path: src/lib/wiki/code-graph/area-detail.ts
-    symbol: areaFilesFromReferences
-    body_hash: 4dc5f418767e954d
-    signature_hash: 2d374d56d18143ca
-  - kind: symbol
-    path: src/lib/wiki/code-graph/area-detail.ts
-    symbol: proposeAreaDetail
-    body_hash: 30283999cf81993d
-    signature_hash: 4e8f9057ac79b6eb
+    path: src/lib/wiki/planning-ops.ts
+    symbol: startPlanning
+    body_hash: ce0a2199915a43f5
+    signature_hash: 9da59517f0cdf8a2
   - kind: symbol
     path: scripts/validate-area-bootstrap.ts
     symbol: snapshot
@@ -87,79 +82,67 @@ provenance: outline
 capabilities:
   - path: src/lib/wiki/code-graph/area-outline.ts
     symbol: bootstrapCodeGraph
-    purpose: "run the whole code-graph bootstrap for a repo: build the import graph, partition files into subsystem areas, persist the clusters artifact, and name each area with an agent"
+    purpose: bootstrap a wiki structure by building the import graph, partitioning files into Areas, persisting the cluster artifact, and naming Areas with an Agent
     status: exported
     body_hash: b33cb551b71be50d
     signature_hash: ccc29e64f9156fac
   - path: src/lib/wiki/code-graph/area-outline.ts
     symbol: nameAreas
-    purpose: drive an agent to give each detected area a title and one-line purpose, retrying on bad/invalid output
+    purpose: ask an Agent to title detected Areas and turn them into overview proposals with validation and retry
     status: exported
     body_hash: 7818b6ac7ecf6fed
     signature_hash: fbc5973379c26a19
   - path: src/lib/wiki/code-graph/build.ts
     symbol: computeAreas
-    purpose: turn a list of source files plus a file reader into subsystem areas by building import edges and running the partition
+    purpose: turn source files into Areas by building import edges and partitioning the graph
     status: exported
     body_hash: 70fc89d1ab476b3b
     signature_hash: 9c10e85bf1279ba1
   - path: src/lib/wiki/code-graph/build.ts
     symbol: buildCodeGraphAreas
-    purpose: compute the subsystem areas for a real repo on disk (lists tracked files, reads them, partitions)
+    purpose: compute code-graph Areas for a repository on disk
     status: exported
     body_hash: 73e4ce2f4fecdd7e
     signature_hash: b64a6248388ff85a
   - path: src/lib/wiki/code-graph/imports.ts
     symbol: buildImportEdges
-    purpose: build a weighted directed import graph from a set of source files, resolving import specifiers to intra-repo files
+    purpose: build a weighted directed import graph from repository source files
     status: exported
     body_hash: d6f71a7a65a79c2d
     signature_hash: 4501fbbc82c6b0ae
   - path: src/lib/wiki/code-graph/imports.ts
     symbol: isExcluded
-    purpose: check whether a file path should be excluded from the import graph (tests, config, generated, node_modules)
+    purpose: decide whether a file is excluded from the code-graph File universe
     status: exported
     body_hash: ed423883ccb78317
     signature_hash: 0c7a572dcc01b158
   - path: src/lib/wiki/code-graph/cluster.ts
     symbol: partitionFiles
-    purpose: group files into communities/areas using seeded Louvain community detection over the import graph, with tiny-cluster merging and a max-areas cap
+    purpose: partition files into deterministic Areas with Louvain clustering and size guardrails
     status: exported
     body_hash: 371b318a5e27c27f
     signature_hash: 28634c9f40de21ce
   - path: src/lib/wiki/code-graph/area-naming.ts
     symbol: buildAreaNamingPrompt
-    purpose: build the LLM prompt that asks an agent to name each detected subsystem area
+    purpose: build the Agent prompt that names detected Areas
     status: exported
     body_hash: e953bbbd97983a17
     signature_hash: f9641c0bbe5c947e
   - path: src/lib/wiki/code-graph/area-naming.ts
     symbol: areasToProposedPages
-    purpose: convert named areas into overview proposed-page records for the outline pipeline
+    purpose: convert named Areas into overview Page proposals
     status: exported
     body_hash: 8c1a43c84a15cd29
     signature_hash: b9032b09116defbb
-  - path: src/lib/wiki/code-graph/area-detail.ts
-    symbol: areaFilesFromReferences
-    purpose: recover the set of files belonging to an area from its overview page's citations/references
-    status: exported
-    body_hash: 4dc5f418767e954d
-    signature_hash: 2d374d56d18143ca
-  - path: src/lib/wiki/code-graph/area-detail.ts
-    symbol: proposeAreaDetail
-    purpose: propose 3-8 detail pages for one subsystem area, scoped to that area's files, with title-rule validation and retry
-    status: exported
-    body_hash: 30283999cf81993d
-    signature_hash: 4e8f9057ac79b6eb
   - path: src/lib/wiki/title-rule.ts
     symbol: flagRunbookTitle
-    purpose: check whether a page title reads like a how-to/runbook instead of a topic noun phrase, returning the reason or null
+    purpose: reject Page titles that read like runbooks instead of topic noun phrases
     status: exported
     body_hash: 6f04d53206e1d2a0
     signature_hash: ed2f3bf1aee3a24a
   - path: src/lib/wiki/validate.ts
     symbol: validateComponents
-    purpose: validate that generated MDX only uses the allowed component/JSX tag set
+    purpose: validate that generated MDX uses only the locked Component vocabulary
     status: exported
     body_hash: 03072782c8bba41a
     signature_hash: 660a61ed033b6f8b
@@ -184,20 +167,19 @@ The pipeline has three structural stages, tied together by the one deep-module o
   B --> C[partitionFiles<br/>seeded Louvain + guardrails]
   C --> D[.clusters.json artifact]
   C --> E[nameAreas<br/>naming agent + retry]
-  E --> F[overview ProposedPages]
-  F -. Round 2 .-> G[proposeAreaDetail<br/>scoped to Area files]
-  G --> H[detail pages as children]`} />
+  E --> F[Area overview proposals]
+  F --> G[Planning review and generation]`} />
 
 ### Stage 3 — naming
 
 After `bootstrapCodeGraph` persists the `.clusters.json` artifact, <Citation path="src/lib/wiki/code-graph/area-outline.ts" symbol="nameAreas" /> drives a naming agent through <Citation path="src/lib/wiki/code-graph/area-naming.ts" symbol="buildAreaNamingPrompt" />, retrying on extraction, schema, or title-rule failures via the shared validate/retry loop. Valid names become `overview`-typed <Citation path="src/lib/wiki/outline-schema.ts" symbol="ProposedPage" /> roots via <Citation path="src/lib/wiki/code-graph/area-naming.ts" symbol="areasToProposedPages" />, so Round 1 reuses the existing review and batch machinery rather than a parallel pipeline. Two shared rules guard quality throughout: <Citation path="src/lib/wiki/title-rule.ts" symbol="flagRunbookTitle" /> enforces topic-noun titles ("Page generation", not "Page generation flow"), and <Citation path="src/lib/wiki/validate.ts" symbol="validateComponents" /> gates generated MDX against the locked component allowlist.
 
-### Round 2 — area deepening
+### Area Planning after bootstrap
 
-Once an Area's overview exists, <Citation path="src/app/api/area/detail/route.ts" symbol="POST" /> (the `POST /api/area/detail` endpoint) delegates to a Round-2 orchestrator that recovers that Area's file set straight from the overview's own citations via <Citation path="src/lib/wiki/code-graph/area-detail.ts" symbol="areaFilesFromReferences" /> — no extra bookkeeping — and calls <Citation path="src/lib/wiki/code-graph/area-detail.ts" symbol="proposeAreaDetail" /> to propose 3–8 detail pages scoped to those files. Each proposed page is generated as a *child* of the overview, so it inherits the existing dedup, budget, locking, and forest-parenting machinery.
+Once an Area overview exists, <Citation path="src/components/wiki/area-detail-panel.tsx" symbol="AreaDetailPanel" /> opens `/wiki/plan?scope=area&slug=...`. The unified <Citation path="src/lib/wiki/planning-ops.ts" symbol="startPlanning" /> interface validates that the target Page has `role: area`, recovers the Area's file set from the overview's References, derives live Coverage and Planning slices, and sends proposals through the shared review gate. Approved Pages inherit the Area overview's Page id as their `parent`.
 
 <Note type="info" title="Validating the whole loop">
-<Citation path="scripts/validate-area-bootstrap.ts" symbol="snapshot" /> (COD-41) is the non-destructive end-to-end harness: it archives the repo into a throwaway git dir, then drives **real** agents through Round 1 and Round 2, asserting the acceptance criteria — areas in band, topic-noun titles everywhere, overview roots, and correctly-typed children.
+<Citation path="scripts/validate-area-bootstrap.ts" symbol="snapshot" /> (COD-41) is the non-destructive bootstrap harness: it archives the repo into a throwaway git directory, then drives a real Agent through partitioning and naming, asserting the Area-count band, topic-noun titles, and overview roots.
 </Note>
 
 ## In this section
@@ -205,5 +187,5 @@ Once an Area's overview exists, <Citation path="src/app/api/area/detail/route.ts
 - **Import graph construction** — how `imports.ts` parses specifiers with tree-sitter, resolves intra-repo paths, and why the exclude set is load-bearing.
 - **Louvain partition & guardrails** — the seeded community detection in `cluster.ts`, deterministic reproducibility, and the tiny-merge / max-areas folding.
 - **Round 1: area naming** — the naming prompt, schema/title-rule retry loop, and the conversion of named Areas into overview `ProposedPage` roots.
-- **Round 2: area deepening** — the `POST /api/area/detail` flow, recovering scope from citations, and child-page generation.
+- **Area Planning** — unified Planning recovers scope from the overview's References and generates reviewed child Pages.
 - **Title rule & component validation** — the shared topic-noun and JSX-allowlist gates reused across both rounds.

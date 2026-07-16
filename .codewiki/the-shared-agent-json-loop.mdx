@@ -1,8 +1,8 @@
 ---
 title: The shared agent JSON loop
 type: flow
-generated_at_sha: c15bb04
-generated_at: 2026-07-15T02:21:30.308Z
+generated_at_sha: 1d52777
+generated_at: 2026-07-16T01:48:25.298Z
 generated_by:
   agent_id: direct
   version: null
@@ -27,63 +27,46 @@ references:
     symbol: nameAreas
     body_hash: 7818b6ac7ecf6fed
     signature_hash: fbc5973379c26a19
-  - kind: symbol
-    path: src/lib/wiki/code-graph/area-detail.ts
-    symbol: proposeAreaDetail
-    body_hash: 2f2c898b8dc99228
-    signature_hash: f0c137624f6400a3
   - kind: lines
     path: src/lib/wiki/outline-run.ts
     lines:
       - 327
       - 410
-    body_hash: 2374b0954620e304
+    body_hash: b91ba1b7f72c2f8b
 capabilities:
   - path: src/lib/wiki/agent-json.ts
     symbol: generateValidatedJson
-    purpose: ask an AI agent for JSON, parse it, validate against a schema, and retry once with the errors fed back on failure
+    purpose: ask an Agent for JSON, parse and validate it, and retry once with validation errors
     status: exported
     body_hash: 06bc278b82cf135b
     signature_hash: 368f940c5715a71c
   - path: src/lib/wiki/extract.ts
     symbol: extractJson
-    purpose: pull a JSON object out of an agent's stdout, handling fenced code blocks and stray commentary
+    purpose: extract a JSON object from Agent output with or without fenced commentary
     status: exported
     body_hash: fbf9098194e61b4d
     signature_hash: ecec4a7416b0e6a6
   - path: src/lib/wiki/extract.ts
     symbol: extractFencedBlock
-    purpose: extract the payload from an agent's fenced code block, picking the right one when there are several or none
+    purpose: extract the requested fenced payload from Agent output
     status: exported
     body_hash: e06e5c6d14506840
     signature_hash: aec1c49e7786c082
   - path: src/lib/wiki/extract.ts
     symbol: extractMdx
-    purpose: pull the MDX/markdown body out of an agent's response
+    purpose: extract an MDX or Markdown body from Agent output
     status: exported
-    body_hash: dfe1d5a9a8159d0b
-    signature_hash: cf0d0ea7586befec
-  - path: src/lib/wiki/outline-schema.ts
-    symbol: extractOutlineJson
-    purpose: extract the outline JSON (a pages array) from an agent's stdout
-    status: exported
-    body_hash: 312d42b88d90bc5d
-    signature_hash: c61ff97e002170ee
+    body_hash: 630274d63670ca6c
+    signature_hash: 385d8fcc67502a14
   - path: src/lib/wiki/code-graph/area-outline.ts
     symbol: nameAreas
-    purpose: run the naming agent to title code-graph areas and turn them into proposed overview pages, with retry
+    purpose: ask an Agent to name code-graph Areas and turn them into validated overview proposals
     status: exported
     body_hash: 7818b6ac7ecf6fed
     signature_hash: fbc5973379c26a19
-  - path: src/lib/wiki/code-graph/area-detail.ts
-    symbol: proposeAreaDetail
-    purpose: run the outline agent over one area's files to propose its detail pages, with retry
-    status: exported
-    body_hash: 2f2c898b8dc99228
-    signature_hash: f0c137624f6400a3
   - path: src/lib/wiki/title-rule.ts
     symbol: flagRunbookTitle
-    purpose: check whether a proposed page title breaks the topic-noun-phrase title rule
+    purpose: identify Page titles that read like how-to instructions rather than topic noun phrases
     status: exported
     body_hash: 6f04d53206e1d2a0
     signature_hash: ed2f3bf1aee3a24a
@@ -204,40 +187,19 @@ recognises a `---` frontmatter opener). **`extractOutlineJson`** is just
 
 ## Who depends on it
 
-Today two passes funnel their JSON through the shared loop, each injecting only
-its own prompt, schema, and transform.
+Today the Area naming pass funnels its JSON through the shared loop, injecting only its own prompt, schema, and transform.
 
-<Tabs>
-<Tab id="naming" label="Area naming (Round 1)">
+### Area naming
 
-**`nameAreas`** drives the naming agent over a fixed set of code-graph Areas,
-turning them into proposed overview pages. It injects `AreaNamesSchema`,
-`extractJson` keyed on `"areas"`, and a transform that runs **`validateAreaNames`**
-(the title rule) and maps names back onto Areas — returning `{ errors }` if a
-title breaks the rule or an Area went unnamed.
+**`nameAreas`** drives the naming Agent over a fixed set of code-graph Areas, turning them into proposed overview Pages. It injects `AreaNamesSchema`, `extractJson` keyed on `"areas"`, and a transform that runs **`validateAreaNames`** (the title rule) and maps names back onto Areas — returning `{ errors }` if a title breaks the rule or an Area went unnamed.
 
 <Citation path="src/lib/wiki/code-graph/area-outline.ts" symbol="nameAreas" />
 
-See <CrossLink id="01KVVYDKKCYH7BVQH2V7XA6S04" page="Code-graph area bootstrap" /> for how this fits the Round-1
-bootstrap.
-</Tab>
-<Tab id="detail" label="Area detail (Round 2)">
-
-**`proposeAreaDetail`** runs the outline agent over one Area's files to propose
-its detail pages. It injects `OutlineSchema`, `extractOutlineJson`, and a
-transform that flags any title breaking the rule via **`flagRunbookTitle`**.
-
-<Citation path="src/lib/wiki/code-graph/area-detail.ts" symbol="proposeAreaDetail" />
-
-This is the expansion/deepening caller — see
-<CrossLink id="01KWBCJY7Q9FNVKXNCRTCA900X" page="Round-2 area deepening" />.
-</Tab>
-</Tabs>
+See <CrossLink id="01KVVYDKKCYH7BVQH2V7XA6S04" page="Code-graph area bootstrap" /> for how this fits bootstrap.
 
 ### The outline pass runs its own copy
 
-The flat-outline pass in `src/lib/wiki/outline-run.ts` runs a **fourth,
-hand-rolled copy** of exactly this loop — same extract/parse/`safeParse`/retry
+The flat-outline pass in `src/lib/wiki/outline-run.ts` runs another **hand-rolled copy** of exactly this loop — same extract/parse/`safeParse`/retry
 shape — because it additionally patches live polling state on each attempt. It's
 deliberately left outside this helper's scope: it's the pre-bootstrap path that
 ADR-0022 is phasing out, and it could adopt `generateValidatedJson` via

@@ -1,8 +1,8 @@
 ---
 title: Coverage-driven planning batch
 type: flow
-generated_at_sha: "47e5757"
-generated_at: 2026-07-15T15:56:52.849Z
+generated_at_sha: 1d52777
+generated_at: 2026-07-16T01:47:20.166Z
 generated_by:
   agent_id: direct
   version: null
@@ -13,56 +13,56 @@ references:
     body_hash: 0c97d7621d258211
     signature_hash: 557a4ee500ca7c43
   - kind: symbol
-    path: src/app/api/outline/start-coverage/route.ts
+    path: src/app/api/outline/start/route.ts
     symbol: POST
-    body_hash: aac1aea29f77e50e
+    body_hash: 41a9930faa8ccdd5
     signature_hash: 33b4e7726a580bb2
   - kind: symbol
-    path: src/lib/wiki/outline-ops.ts
-    symbol: startCoveragePlan
-    body_hash: 93420074fd1dc6ba
-    signature_hash: a6f6522c713548c0
+    path: src/lib/wiki/planning-ops.ts
+    symbol: startPlanning
+    body_hash: ce0a2199915a43f5
+    signature_hash: 9da59517f0cdf8a2
   - kind: symbol
     path: src/lib/wiki/outline-run.ts
     symbol: runOutlinePipeline
-    body_hash: d46a49ab413a80e0
+    body_hash: 0654f3540d7f8c1d
     signature_hash: 0e7d801cea84bdb4
   - kind: symbol
     path: src/lib/wiki/outline-phase.ts
     symbol: ALLOWED
-    body_hash: ef54db94f5a1d378
+    body_hash: c4ea0c939e6d7a24
     signature_hash: db9dd01548a5d885
 capabilities:
-  - path: src/lib/wiki/outline-ops.ts
-    symbol: startCoveragePlan
-    purpose: kick off a coverage planning batch — build and select Planning slices from live Coverage, then drive scouts and merge into the outline review gate
+  - path: src/lib/wiki/planning-ops.ts
+    symbol: startPlanning
+    purpose: start lifecycle-aware wiki Planning from a default, Coverage, Area, or Discovery intent
     status: exported
-    body_hash: 93420074fd1dc6ba
-    signature_hash: a6f6522c713548c0
+    body_hash: ce0a2199915a43f5
+    signature_hash: 9da59517f0cdf8a2
   - path: src/lib/wiki/planning-slices.ts
     symbol: buildPlanningSlices
-    purpose: enumerate deterministic candidate planning slices from the live Gap list, import edges, and routing map
+    purpose: enumerate deterministic planning slices from live Coverage gaps, import edges, Areas, and the Routing map
     status: exported
     body_hash: ad373ec6d375273c
     signature_hash: f961abd1f5b1bc90
   - path: src/lib/wiki/planning-slices.ts
     symbol: selectPlanningSlices
-    purpose: bound a candidate slice list to a scout-call budget with an Area-diversity floor plus greedy novelty-penalized fill
+    purpose: select a budget-bounded Area-diverse set of planning slices with novelty-aware fill
     status: exported
     body_hash: 14e8d032b23fa830
     signature_hash: 67a78bbf000f78da
   - path: src/lib/wiki/scout-run.ts
     symbol: runScouts
-    purpose: run a set of Planning slices through the scout agent with bounded concurrency, recording per-slice success or failure
+    purpose: run Planning slices through scout Agents with bounded concurrency and per-slice results
     status: exported
     body_hash: 71a29fa782a4fb71
     signature_hash: 105899356327398f
   - path: src/lib/wiki/merge-run.ts
     symbol: mergeScoutProposals
-    purpose: synthesize all scouts' page candidates into one deduplicated, budget-capped proposed-page set for review
+    purpose: merge scout candidates and Handoffs into a deduplicated budget-capped Page proposal set
     status: exported
-    body_hash: 770ed288a0f228b3
-    signature_hash: 28ab0fe3fe6fcc84
+    body_hash: 2b7b393f35d4bed9
+    signature_hash: 289f08a7757936ff
 id: 01KXGRDZGE2831C4M2ZA7GYSK4
 provenance: outline
 parent: 01KWBCK9ZFHGV2359MFCC73SAS
@@ -79,8 +79,8 @@ The pieces this page stitches together each have their own dedicated page: <Cros
 <Mermaid chart={`sequenceDiagram
   participant User as Reader
   participant Dash as CoverageDashboard
-  participant API as POST /api/outline/start-coverage
-  participant Ops as startCoveragePlan
+  participant API as POST /api/outline/start
+  participant Ops as startPlanning
   participant Cov as buildCoverageGraph
   participant Build as buildPlanningSlices
   participant Sel as selectPlanningSlices
@@ -91,7 +91,7 @@ The pieces this page stitches together each have their own dedicated page: <Cros
 
   User->>Dash: click "Plan next coverage batch"
   Dash->>API: navigate to /wiki/plan?scope=coverage
-  API->>Ops: startCoveragePlan(agentId, budgets)
+  API->>Ops: startPlanning(coverage intent, budgets)
   Ops->>State: transitionPhase(idle -> surveying)
   Ops->>Cov: buildCoverageGraph(cwd, wikiDir)
   Cov-->>Ops: report (gaps, areas), edges, map
@@ -116,10 +116,10 @@ The pieces this page stitches together each have their own dedicated page: <Cros
 On `/wiki/coverage`, <Citation path="src/components/wiki/coverage-dashboard.tsx" symbol="CoverageDashboard" /> renders the live Gap list and, whenever `gaps.length > 0`, a **Plan next coverage batch** link pointing at `/wiki/plan?scope=coverage`. The action's whole premise is that it considers the *entire* Gap list rather than a manually scoped subset — the plan screen posts straight to the coverage-batch endpoint with no file selection step.
 </Step>
 <Step number={2} title="The server starts the batch">
-`/wiki/plan` posts to <Citation path="src/app/api/outline/start-coverage/route.ts" symbol="POST" />, which resolves the agent and forwards optional `scoutBudget`/`pageBudget` overrides into <Citation path="src/lib/wiki/outline-ops.ts" symbol="startCoveragePlan" />. Budgets default to `DEFAULT_SCOUT_BUDGET` (8 slices) and `DEFAULT_PAGE_BUDGET` (8 pages, clamped to the 6-10 review-size range merge enforces) and are clamped server-side — the client never asserts which files or tiers to target.
+`/wiki/plan` posts to <Citation path="src/app/api/outline/start/route.ts" symbol="POST" /> with the tagged Coverage intent. The route forwards optional `scoutBudget` and `pageBudget` overrides into the Planning Module's <Citation path="src/lib/wiki/planning-ops.ts" symbol="startPlanning" /> interface. Budgets default to eight slices and eight Pages and are clamped server-side — the client never asserts which files or tiers to target.
 </Step>
 <Step number={3} title="Live Coverage is recomputed, not read from a cache">
-`startCoveragePlan` calls `buildCoverageGraph`, the same core traced in <CrossLink id="01KXG5JWPMK74B78PK47CX4SM2" page="Live coverage computation" />, to get a fresh `CoverageReport` (gaps, per-Area rollups) plus the import edges and routing map the slice builder needs. If there are no gaps, the batch fails fast with a 400 rather than stranding the UI mid-run.
+`startPlanning` calls `buildCoverageGraph`, the same core traced in <CrossLink id="01KXG5JWPMK74B78PK47CX4SM2" page="Live coverage computation" />, to get a fresh Coverage report plus the import edges and Routing map the slice builder needs. If there are no gaps, Planning returns an intentional no-work outcome rather than stranding the UI mid-run.
 </Step>
 </StepList>
 
@@ -130,7 +130,7 @@ The freshly computed Gap list, import edges, Areas, and routing map feed straigh
 - `buildPlanningSlices` enumerates every candidate slice: one **Area slice** per gap-bearing Area, **Unmapped-community** slices for orphan gap clusters, and mechanical **Boundary slices** for cross-Area import edges that touch a gap.
 - `selectPlanningSlices` bounds that candidate set to `scoutBudget` calls, seating a hard per-Area floor first (ordered by `progressByArea` ascending — never-touched Areas first) and filling any remaining budget by greedy marginal gain with a Jaccard-novelty penalty.
 
-`startCoveragePlan` then derives `coverageScope.targetFiles` as the distinct seed-gap set across the *selected* slices — the exact scope COD-73's actual-closure measurement reads later — and records `planBatchInfo` (slices analyzed, Areas analyzed, gaps considered) for the eventual review summary.
+The Planning Module derives the frozen Coverage target set from the distinct seed gaps across the *selected* slices — the exact scope the actual-closure measurement reads later — and records the batch breadth (slices analyzed, Areas analyzed, gaps considered) for the eventual review summary.
 
 ## Scouting and merge
 
@@ -158,7 +158,7 @@ Before ADR-0031, coverage-driven planning took the first ~40 Gap-list rows (degr
 
 The Planning-slice pipeline fixes the *unit*, not just the size: a slice already carries seed gaps, one-hop context, the edges among them, the Areas crossed, and nearby existing pages — everything a scout needs to propose a coherent page instead of guessing from a bare path list. `coverageScope.targetFiles` is now derived from the exact slices selected, so measurement and prompt scope can no longer diverge. For a repository under continuous maintenance — where the interesting gaps are increasingly cross-cutting Flows rather than single untouched files — this coherence is the difference between a batch that reads as noise and one that closes real documentation gaps.
 
-<CrossLink id="01KWBCJY7Q9FNVKXNCRTCA900X" page="Round-2 area deepening" /> and the flat outline pass both remain in the codebase for their own scoped entry points (single-Area deepening, non-coverage-triggered outline runs); it is specifically the *coverage-driven* worklist that this pipeline replaces.
+ADR-0034 later placed Coverage, Area, default, and Discovery launches behind the same tagged Planning interface. The slice pipeline remains the ongoing-maintenance implementation for Coverage and Area intents; fresh bootstrap and explicit Discovery retain their lifecycle-specific paths behind that interface.
 
 ## No persisted rotation cursor — an ADR-0029 corollary
 
@@ -175,4 +175,3 @@ This is a direct corollary of ADR-0029's core claim that Coverage is never a sto
 - <CrossLink id="01KXG5R54GK7BJ4Y9A0HR9BBQ4" page="Scout run over planning slices" /> — the bounded-parallel Area and Boundary scout wave.
 - <CrossLink id="01KXG5R54GK7BJ4Y9A0HR9BBQ4" page="Merge synthesis" /> — dedup, Handoff joining, and the page-budget cap.
 - <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" /> — the unmodified `outlining -> review -> batching -> summary` state machine this batch rides through.
-- <CrossLink id="01KWBCJY7Q9FNVKXNCRTCA900X" page="Round-2 area deepening" /> — the related single-Area deepening entry point this pipeline does not replace.

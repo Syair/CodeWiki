@@ -1,8 +1,8 @@
 ---
 title: Coverage dashboard
 type: overview
-generated_at_sha: d6fed8a
-generated_at: 2026-07-15T18:37:09.781Z
+generated_at_sha: 1d52777
+generated_at: 2026-07-16T01:48:46.847Z
 generated_by:
   agent_id: direct
   version: null
@@ -23,10 +23,10 @@ references:
     body_hash: c53059bdbc260277
     signature_hash: 3911ea57659df62f
   - kind: symbol
-    path: src/lib/wiki/outline-ops.ts
-    symbol: startCoveragePlan
-    body_hash: 93420074fd1dc6ba
-    signature_hash: a6f6522c713548c0
+    path: src/lib/wiki/planning-ops.ts
+    symbol: startPlanning
+    body_hash: ce0a2199915a43f5
+    signature_hash: 9da59517f0cdf8a2
   - kind: symbol
     path: src/app/(app)/wiki/drift/page.tsx
     symbol: DriftPage
@@ -40,8 +40,8 @@ references:
   - kind: symbol
     path: src/components/wiki/plan/PlanShell.tsx
     symbol: PlanShell
-    body_hash: 895e02f2a99fc49f
-    signature_hash: 035732bd1123bcd4
+    body_hash: 9a6587d1672e9e89
+    signature_hash: ed30277ed7824ecd
   - kind: symbol
     path: src/lib/wiki/outline-state.ts
     symbol: ScoutState
@@ -50,20 +50,13 @@ references:
   - kind: symbol
     path: src/lib/wiki/outline-state.ts
     symbol: OutlineState
-    body_hash: 5aabf452afc2b0b8
+    body_hash: 1eded5f036e726bb
     signature_hash: 1ade88a22565d0d6
   - kind: symbol
     path: src/components/wiki/plan/SurveyView.tsx
     symbol: SurveyView
     body_hash: 3ca9c988ae12fbe9
     signature_hash: 7217692c068fcc72
-capabilities:
-  - path: src/lib/wiki/coverage.ts
-    symbol: buildCoverageReport
-    purpose: compute the live coverage report (tiers, per-Area rollups, degree-ranked gaps) for a wiki target on disk — the on-disk adapter both the reader route and the MCP tool call
-    status: exported
-    body_hash: 19beafd876671d32
-    signature_hash: 96045de8fe83eea5
 id: 01KXG6CNV8A4C5QAS6A7W25KF9
 provenance: outline
 role: area
@@ -109,10 +102,10 @@ When `gaps.length > 0`, a primary button links to `/wiki/plan?scope=coverage`. T
 The link carries no file selection — the whole premise of a coverage batch is that it considers the *entire* live Gap list, not a hand-picked subset.
 </Step>
 <Step number={2} title="/wiki/plan auto-starts the batch">
-`PlanShell` sees `initialScopedLaunch = { scope: "coverage" }`, POSTs to `/api/outline/start-coverage`, and strips the query string once the run has started.
+`PlanShell` sees `initialScopedLaunch = { scope: "coverage" }`, POSTs to `/api/outline/start` with `intent: { kind: "coverage" }`, and strips the query string once the run has started.
 </Step>
-<Step number={3} title="startCoveragePlan re-derives everything live">
-<Citation path="src/lib/wiki/outline-ops.ts" symbol="startCoveragePlan" /> rebuilds a fresh coverage graph (not the same report object the dashboard rendered — a new one), selects a budget-bounded, Area-diverse set of Planning slices, and hands them to the outline pipeline's scout-and-merge branch.
+<Step number={3} title="The Planning Module re-derives everything live">
+<Citation path="src/lib/wiki/planning-ops.ts" symbol="startPlanning" /> rebuilds a fresh Coverage graph (not the same report object the dashboard rendered — a new one), selects a budget-bounded, Area-diverse set of Planning slices, and hands them to the outline pipeline's scout-and-merge branch.
 </Step>
 </StepList>
 

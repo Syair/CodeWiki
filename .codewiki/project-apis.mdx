@@ -1,84 +1,92 @@
 ---
 title: Project APIs
 type: overview
-generated_at_sha: 15914c9
-generated_at: 2026-06-24T16:04:37.553Z
+generated_at_sha: 1d52777
+generated_at: 2026-07-16T01:48:47.295Z
 generated_by:
-  agent_id: claude
-  version: 2.1.190 (Claude Code)
+  agent_id: direct
+  version: null
 references:
-  - kind: file
+  - kind: symbol
+    path: src/lib/wiki/target.ts
+    symbol: getTargetCwd
+    body_hash: 9c77e117030c2e8e
+    signature_hash: ad04c0050fb441b0
+  - kind: symbol
     path: src/app/api/projects/route.ts
+    symbol: GET
+    body_hash: 9964386a7bf56e94
+    signature_hash: d374f5b7656e2eac
   - kind: symbol
     path: src/app/api/projects/current/route.ts
     symbol: POST
-    body_hash: 0a72caad5f3b1450
+    body_hash: 8b60ec165032e92a
     signature_hash: 33b4e7726a580bb2
+  - kind: symbol
+    path: src/app/api/outline/start/route.ts
+    symbol: POST
+    body_hash: 41a9930faa8ccdd5
+    signature_hash: 33b4e7726a580bb2
+  - kind: symbol
+    path: src/app/api/outline/state/route.ts
+    symbol: GET
+    body_hash: d717caff6ca2527b
+    signature_hash: a422f8e3cc2cd88c
   - kind: symbol
     path: src/app/api/generate/page/route.ts
     symbol: POST
-    body_hash: ae1aa4e47ed43d9b
+    body_hash: f3a04f6e3353281b
     signature_hash: 33b4e7726a580bb2
   - kind: symbol
     path: src/app/api/expand/route.ts
     symbol: POST
-    body_hash: f4d7712e86655c00
+    body_hash: 791b34d80e94d38f
     signature_hash: 33b4e7726a580bb2
   - kind: symbol
     path: src/app/api/find-related/route.ts
     symbol: POST
-    body_hash: ca8f79b42158119a
+    body_hash: 4c183e7fd90a8144
     signature_hash: 33b4e7726a580bb2
   - kind: symbol
-    path: src/app/api/area/detail/route.ts
-    symbol: POST
-    body_hash: 781ab3ba61a5db54
-    signature_hash: 33b4e7726a580bb2
-  - kind: file
-    path: src/app/api/outline/start/route.ts
-  - kind: symbol
-    path: src/app/api/outline/state/route.ts
-    symbol: GET
-    body_hash: 0d028cd114dce0d7
-    signature_hash: a422f8e3cc2cd88c
-  - kind: file
-    path: src/app/api/outline/approve/route.ts
-  - kind: file
     path: src/app/api/drift/route.ts
-  - kind: file
+    symbol: GET
+    body_hash: 2df214263d379bb2
+    signature_hash: a422f8e3cc2cd88c
+  - kind: symbol
     path: src/app/api/catchup/route.ts
-  - kind: file
+    symbol: GET
+    body_hash: 0ecc7c08d6af56a0
+    signature_hash: d374f5b7656e2eac
+  - kind: symbol
     path: src/app/api/consolidate/route.ts
-  - kind: file
+    symbol: GET
+    body_hash: 51beceda061f22ee
+    signature_hash: d374f5b7656e2eac
+  - kind: symbol
     path: src/app/api/repair/propose/route.ts
-  - kind: file
+    symbol: GET
+    body_hash: 7d9ce876110feb5d
+    signature_hash: a422f8e3cc2cd88c
+  - kind: symbol
     path: src/app/api/repair/apply/route.ts
+    symbol: POST
+    body_hash: f1d82693a4012a5c
+    signature_hash: 33b4e7726a580bb2
   - kind: symbol
     path: src/app/api/source/route.ts
     symbol: GET
-    body_hash: 8d023435358f5c54
+    body_hash: a0877452f061f745
     signature_hash: a422f8e3cc2cd88c
   - kind: symbol
     path: src/app/api/search-index/route.ts
     symbol: GET
-    body_hash: 6e96516b2389cd1c
+    body_hash: 3dc53766ec42f3a8
     signature_hash: d374f5b7656e2eac
   - kind: symbol
     path: src/app/api/agents/route.ts
     symbol: GET
     body_hash: 734530a8b53eef29
     signature_hash: adc400b9a5f719a7
-  - kind: symbol
-    path: src/lib/wiki/target.ts
-    symbol: getTargetCwd
-    body_hash: 9c77e117030c2e8e
-    signature_hash: ad04c0050fb441b0
-  - kind: lines
-    path: src/lib/mcp/server.ts
-    lines:
-      - 115
-      - 260
-    body_hash: 37690fc70b1aa1fe
 id: 01KVX7S6KA3MNBGNRK2X2CTZJ1
 provenance: agent-expand
 parent: 01KXHNWGXCR7532EAJ5AEQYDNP
@@ -129,10 +137,10 @@ The routes that actually write pages, mostly agent-facing.
 - <Citation path="src/app/api/generate/page/route.ts" symbol="POST" /> — generate (or regenerate-in-place via `overwriteSlug`) a single page, streaming progress as **SSE** `GenEvent` frames.
 - <Citation path="src/app/api/expand/route.ts" symbol="POST" /> — the agent's "I hit a gap" endpoint: a **blocking JSON** retrieve-or-generate that shares the race-free `expandConcept` flow with the MCP server.
 - <Citation path="src/app/api/find-related/route.ts" symbol="POST" /> — the read-only half of selection: returns top related pages from the routing map, no agent spawn.
-- <Citation path="src/app/api/area/detail/route.ts" symbol="POST" /> — Round-2 deepening that proposes and generates detail pages as children of an Area overview.
+- `POST /api/outline/start` — the tagged Planning entry point for default, Coverage, Area, and Discovery intents.
 
 <Note type="warning" title="One generation budget">
-`expand`, `area/detail`, and the live MCP endpoint all funnel through `expandConcept`, which holds a cross-process lock and a shared generation budget. That's why a concurrent expand returns `status: "busy"` (`409`) and an over-budget one returns `rate-limited` (`429`) rather than racing.
+`POST /api/expand` funnels through `expandConcept`, which holds a cross-process lock and a shared generation budget. Direct authoring through the Live endpoint shares the write lock and dedup rule, but does not spawn a nested Agent or consume the generation budget.
 </Note>
 
 ### Maintenance surfaces
