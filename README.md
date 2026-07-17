@@ -174,10 +174,15 @@ pnpm dev          # Start the Next.js dev server
 pnpm test         # Run Vitest
 pnpm test:watch   # Run Vitest in watch mode
 pnpm lint         # Run ESLint
+pnpm typecheck    # Run the native TypeScript 7 compiler
+pnpm typecheck:compat # Run the TypeScript 6 compatibility compiler
 pnpm build        # Build the Next.js app
 pnpm build:mcp    # Build the MCP server bundle
 pnpm build:dist   # Build the publishable standalone app + MCP bundle
 ```
+
+TypeScript 7 handles standalone project checks. TypeScript 6 remains installed
+side-by-side for Next.js and ESLint integrations that still use the compiler API.
 
 The app is built with Next.js App Router, React, TypeScript, Tailwind CSS, MDX, Shiki, tree-sitter, Sigma, graphology, and the Model Context Protocol SDK.
 
