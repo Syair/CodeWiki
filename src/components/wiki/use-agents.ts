@@ -1,7 +1,23 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { AgentModelConfig } from "@/lib/agents/catalog";
+import {
+  parseAgentPreferences,
+  readAgentPreferences,
+  readAgentPreferencesSnapshot,
+  resolveAgentSelection,
+  subscribeAgentPreferences,
+  withPreferredAgent,
+  withPreferredModel,
+  writeAgentPreferences,
+} from "@/lib/agents/preferences";
 
 /** A detected coding-agent CLI, as /api/agents reports it. */
 export type Agent = {
@@ -22,10 +38,16 @@ export async function fetchAgents(): Promise<Agent[]> {
   return d.agents;
 }
 
+/** Resolve a non-picker action (such as selection Expansion) through the same
+ * browser-wide Agent/model preference as the picker-backed surfaces. */
+export function readGlobalAgentSelection(agents: readonly Agent[]) {
+  return resolveAgentSelection(agents, readAgentPreferences());
+}
+
 /**
- * Load the detected agents and preselect the first available one — the
- * boilerplate every generation surface repeats. `enabled` gates the fetch so
- * modals only load on open; flipping it back on refetches (agents can appear
+ * Load the detected Agents and resolve the browser-wide Agent/model defaults,
+ * falling back to the first available Agent. `enabled` gates the fetch so
+ * modals only load on open; flipping it back on refetches (Agents can appear
  * or vanish from PATH between opens).
  */
 export function useAgents(enabled = true): {
@@ -38,18 +60,31 @@ export function useAgents(enabled = true): {
   loadError: string | null;
 } {
   const [agents, setAgents] = useState<Agent[] | null>(null);
-  const [agentId, setAgentIdState] = useState("");
-  const [model, setModel] = useState("");
   const [loadError, setLoadError] = useState<string | null>(null);
+  const rawPreferences = useSyncExternalStore(
+    subscribeAgentPreferences,
+    readAgentPreferencesSnapshot,
+    () => "",
+  );
+  const preferences = useMemo(
+    () => parseAgentPreferences(rawPreferences),
+    [rawPreferences],
+  );
+  const { agentId, model } = resolveAgentSelection(agents ?? [], preferences);
 
-  // Switching agents clears the model — a selection for one CLI is meaningless
-  // for another (the allowlists differ, and the server rejects a stray id).
-  const setAgentId = (id: string) => {
-    setAgentIdState((prev) => {
-      if (prev !== id) setModel("");
-      return id;
-    });
-  };
+  // A model choice belongs to its Agent. Switching restores that provider's
+  // previous choice rather than leaking one provider's id into another.
+  const setAgentId = useCallback((id: string) => {
+    writeAgentPreferences(withPreferredAgent(readAgentPreferences(), id));
+  }, []);
+  const setModel = useCallback(
+    (nextModel: string) => {
+      if (!agentId) return;
+      const current = withPreferredAgent(readAgentPreferences(), agentId);
+      writeAgentPreferences(withPreferredModel(current, agentId, nextModel));
+    },
+    [agentId],
+  );
 
   useEffect(() => {
     if (!enabled) return;
@@ -58,8 +93,7 @@ export function useAgents(enabled = true): {
       .then((list) => {
         if (cancelled) return;
         setAgents(list);
-        const first = list.find((a) => a.available);
-        if (first) setAgentIdState((id) => id || first.id);
+        setLoadError(null);
       })
       .catch((err) => {
         if (cancelled) return;

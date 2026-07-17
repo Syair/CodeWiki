@@ -8,7 +8,7 @@ import { GEN_PHASE_LABELS } from "@/lib/wiki/gen-events";
 import { useAgents, type Agent } from "./use-agents";
 import { useGeneration } from "./use-generation";
 import { GenerationProgress } from "./generation-progress";
-import { AgentPicker } from "./agent-picker";
+import { AgentModelField } from "./agent-model-control";
 import { ModalShell } from "./modal-shell";
 
 export function GenerateModal({
@@ -263,15 +263,15 @@ function FormView({
       </Field>
 
       <Field
-        label="Agent"
-        hint="Detected coding-agent CLIs on your PATH."
+        label="Agent and model"
+        hint="This global default is snapshotted when generation starts."
       >
-        <AgentPicker
+        <AgentModelField
           agents={agents}
           agentId={agentId}
-          onSelect={setAgentId}
+          setAgentId={setAgentId}
           model={model}
-          onSelectModel={setModel}
+          setModel={setModel}
         />
       </Field>
     </div>

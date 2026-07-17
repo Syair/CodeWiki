@@ -163,6 +163,7 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
     kind: "start",
     agentId: agent.id,
     agentVersion: agent.version,
+    agentModel: agent.model,
     topic,
     type,
     cwd,

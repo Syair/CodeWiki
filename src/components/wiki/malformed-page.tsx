@@ -11,6 +11,7 @@ import {
   runGeneration,
 } from "@/lib/wiki/gen-events";
 import { useAgents } from "./use-agents";
+import { AgentModelBadge } from "./agent-model-control";
 
 /**
  * The reader's fallback when a page file no longer compiles — usually an
@@ -29,7 +30,7 @@ export function MalformedPageView({
   source: string;
 }) {
   const router = useRouter();
-  const { agents, agentId, setAgentId } = useAgents();
+  const { agents, agentId, model } = useAgents();
   const [progress, setProgress] = useState(INITIAL_GEN_PROGRESS);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -43,7 +44,7 @@ export function MalformedPageView({
     setProgress(INITIAL_GEN_PROGRESS);
     try {
       const outcome = await runGeneration(
-        { agentId, overwriteSlug: slug, reformat: true },
+        { agentId, model, overwriteSlug: slug, reformat: true },
         { onEvent: (ev) => setProgress((p) => reduceGenEvent(p, ev)) },
       );
       if (outcome.ok) router.refresh();
@@ -81,20 +82,14 @@ export function MalformedPageView({
           </ul>
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            {availableAgents.length > 1 && (
-              <select
-                value={agentId}
-                onChange={(e) => setAgentId(e.target.value)}
-                disabled={running}
-                className="rounded-md border border-border bg-background px-2 py-1.5 text-xs"
-              >
-                {availableAgents.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-            )}
+            {agentId ? (
+              <AgentModelBadge
+                agents={agents}
+                agentId={progress.runAgent?.id ?? agentId}
+                model={progress.runAgent?.model ?? model}
+                prefix={running ? "Run" : "Using"}
+              />
+            ) : null}
             <button
               onClick={reformat}
               disabled={running || !agentId || availableAgents.length === 0}

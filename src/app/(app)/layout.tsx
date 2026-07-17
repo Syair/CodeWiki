@@ -4,6 +4,7 @@ import { loadRegistry } from "@/lib/projects/registry";
 import { ProjectSwitcher } from "@/components/project-switcher";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { HeaderActions } from "@/components/wiki/header-actions";
+import { GlobalAgentControl } from "@/components/wiki/agent-model-control";
 
 export default async function AppLayout({
   children,
@@ -30,6 +31,7 @@ export default async function AppLayout({
           CodeWiki
         </Link>
         <HeaderActions />
+        <GlobalAgentControl />
         <ThemeToggle />
         <ProjectSwitcher initial={registry} />
       </header>

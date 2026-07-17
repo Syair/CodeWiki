@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import styles from "./Mermaid.module.css";
 
 let mermaidLoaded: Promise<typeof import("mermaid").default> | null = null;
 
@@ -412,7 +413,11 @@ function DiagramViewport({ svg }: { svg: string }) {
         />
       </div>
 
-      <div className="absolute right-2 top-2 flex items-center gap-1 rounded-md border border-border bg-background/90 p-1 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-background/70">
+      <div
+        role="toolbar"
+        aria-label="Diagram controls"
+        className={`${styles.controls} absolute right-2 top-2 flex items-center gap-1 rounded-md border border-border bg-background/90 p-1 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-background/70`}
+      >
         <ControlButton label="Zoom out" onClick={() => zoomAtCenter(1 / 1.25)}>
           −
         </ControlButton>

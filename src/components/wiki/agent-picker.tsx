@@ -5,10 +5,9 @@ import type { Agent } from "./use-agents";
 import type { AgentModelOption } from "@/lib/agents/catalog";
 
 /**
- * The Agent selection list (ADR-0006) every generation surface shows: detected
- * coding-agent CLIs as a radio list, with loading / none-found / none-executable
- * states. Before this file existed, GenerateModal, RegenerateModal, and
- * PlanShell each carried a verbatim copy.
+ * Shared Agent selection list (ADR-0006) used by the persistent header control
+ * and the expandable invocation fields: detected coding-agent CLIs as a radio
+ * list, with loading / none-found / none-executable states.
  *
  * `availableOnly` hides not-on-PATH entries instead of rendering them disabled
  * (PlanShell's variant).
@@ -121,7 +120,7 @@ export function AgentPicker({
 
 /**
  * The per-agent `--model` sub-picker: a segmented row of the agent's
- * allowlisted choices plus a "Default" that omits the flag (the CLI's own
+ * allowlisted choices plus a "CLI default" that omits the flag (the CLI's own
  * configured model). Shown only under the selected agent when the caller wires
  * `model` + `onSelectModel`.
  */
@@ -154,10 +153,10 @@ function ModelPicker({
   return (
     <div className="mt-1.5 pl-6">
       <p className="mb-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
-        Model
+        Model <span className="normal-case tracking-normal">· saved globally</span>
       </p>
       <div className="flex flex-wrap gap-1.5">
-        {chip("", "Default")}
+        {chip("", "CLI default")}
         {options.map((o) => chip(o.id, o.label))}
       </div>
     </div>

@@ -19,13 +19,20 @@ import type {
 import { isTerminalPhase } from "./types";
 import { readActionResponse } from "@/lib/http/action-result";
 import { useAgents, type Agent } from "../use-agents";
-import { AgentPicker } from "../agent-picker";
+import { AgentModelField } from "../agent-model-control";
 import { Button } from "@/components/ui/button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { SurveyView } from "./SurveyView";
 import { ReviewView } from "./ReviewView";
 import { BatchProgressView } from "./BatchProgressView";
 import { SummaryView } from "./SummaryView";
 import { TokenUsageBadge } from "./TokenUsageBadge";
+import { RunModelBadge } from "./RunModelBadge";
 
 const POLL_INTERVAL_MS = 1000;
 
@@ -346,6 +353,15 @@ export function PlanShell({
           </div>
         )}
 
+      {state.phase !== "idle" && state.phase !== "batching" && state.runAgent ? (
+        <div className="flex items-center gap-3 border-b border-border bg-muted/10 px-6 py-2">
+          <RunModelBadge runAgent={state.runAgent} />
+          <span className="text-[10px] text-muted-foreground">
+            Locked for this run; header changes apply to the next CLI invocation.
+          </span>
+        </div>
+      ) : null}
+
       {state.phase === "idle" && (
         <IdleView
           agents={agents}
@@ -598,17 +614,15 @@ function IdleView({
         </p>
       </div>
 
-      <div className="w-full rounded-lg border border-border bg-muted/20 p-5">
-        <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-          Agent
-        </p>
-        <AgentPicker
+      <div className="w-full">
+        <AgentModelField
           agents={agents}
           agentId={agent?.id ?? ""}
-          onSelect={setSelectedAgentId}
+          setAgentId={setSelectedAgentId}
           availableOnly
           model={model}
-          onSelectModel={setModel}
+          setModel={setModel}
+          label="Agent and model"
         />
       </div>
 
@@ -624,14 +638,30 @@ function IdleView({
       </Button>
 
       {isRegen && (
-        <button
-          type="button"
-          onClick={() => onDiscovery()}
-          disabled={!agent}
-          className="text-sm font-medium text-primary hover:underline disabled:opacity-50"
-        >
-          Discover emerging concepts
-        </button>
+        <TooltipProvider delay={300}>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <button
+                  type="button"
+                  onClick={() => onDiscovery()}
+                  disabled={!agent}
+                  className="text-sm font-medium text-primary hover:underline disabled:opacity-50"
+                >
+                  Discover emerging concepts
+                </button>
+              }
+            />
+            <TooltipContent
+              side="bottom"
+              className="max-w-72 text-center leading-relaxed"
+            >
+              Looks beyond Coverage gaps for important concepts emerging from
+              the code, filters out topics already documented, and sends novel
+              page proposals to review.
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
       )}
 
       <p className="text-[11px] text-muted-foreground">

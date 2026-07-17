@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { AlertCircle, CheckCircle2, Loader2, Terminal } from "lucide-react";
 import { GEN_PHASE_LABELS, type GenProgress } from "@/lib/wiki/gen-events";
+import { AgentModelBadge } from "./agent-model-control";
 
 /**
  * The progress body both generation modals show while a run streams: status
@@ -66,6 +67,14 @@ export function GenerationProgress({
               </span>
             )}
           </p>
+          {progress.runAgent ? (
+            <AgentModelBadge
+              agentId={progress.runAgent.id}
+              model={progress.runAgent.model}
+              prefix="Run"
+              className="mt-2"
+            />
+          ) : null}
           {progress.errorMessage && (
             <p className="mt-1 text-xs text-red-800 dark:text-red-200">
               {progress.errorMessage}

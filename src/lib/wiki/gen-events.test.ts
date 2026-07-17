@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { AGENT_PREFERENCES_STORAGE_KEY } from "@/lib/agents/preferences";
 import {
   GEN_PHASE_LABELS,
   INITIAL_GEN_PROGRESS,
   genErrorMessage,
   readGenEvents,
   reduceGenEvent,
+  resolveGenerationRequest,
   runGeneration,
   type GenEvent,
 } from "./gen-events";
@@ -86,6 +88,64 @@ describe("runGeneration", () => {
     expect(seen).toEqual(["phase", "done"]);
   });
 
+  it("applies the globally preferred model when a surface omits it", async () => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    const values = new Map([
+      [
+        AGENT_PREFERENCES_STORAGE_KEY,
+        JSON.stringify({
+          version: 1,
+          agentId: "claude",
+          models: { claude: "sonnet" },
+        }),
+      ],
+    ]);
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: {
+        getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => values.set(key, value),
+        removeItem: (key: string) => values.delete(key),
+      },
+    });
+
+    let sent: Record<string, unknown> = {};
+    try {
+      await runGeneration(
+        { agentId: "claude", topic: "T" },
+        {
+          fetchImpl: (async (_input, init) => {
+            sent = JSON.parse(String(init?.body)) as Record<string, unknown>;
+            return new Response(
+              streamOf(
+                frame({
+                  kind: "done",
+                  slug: "t",
+                  path: "p",
+                  url: "/wiki/t",
+                  attempts: 1,
+                }),
+              ),
+              { status: 200 },
+            );
+          }) as typeof fetch,
+        },
+      );
+    } finally {
+      if (original) Object.defineProperty(globalThis, "localStorage", original);
+      else delete (globalThis as { localStorage?: Storage }).localStorage;
+    }
+
+    expect(sent).toMatchObject({ agentId: "claude", model: "sonnet" });
+  });
+
+  it("keeps an explicit CLI default frozen for the run", () => {
+    expect(resolveGenerationRequest({ agentId: "claude", model: "" })).toEqual({
+      agentId: "claude",
+      model: "",
+    });
+  });
+
   it("folds an error event with the shared message derivation", async () => {
     const outcome = await runGeneration(
       { agentId: "claude", topic: "T" },
@@ -143,7 +203,15 @@ describe("reduceGenEvent", () => {
 
   it("walks a full successful run", () => {
     const p = run([
-      { kind: "start", agentId: "claude", topic: "T", type: null, cwd: "/x", generatedAtSha: "abc" },
+      {
+        kind: "start",
+        agentId: "claude",
+        agentModel: "sonnet",
+        topic: "T",
+        type: null,
+        cwd: "/x",
+        generatedAtSha: "abc",
+      },
       { kind: "phase", phase: "spawning" },
       { kind: "agent-stdout", data: "reading…" },
       { kind: "validation-error", attempt: 1, errors: ["bad title"] },
@@ -154,6 +222,7 @@ describe("reduceGenEvent", () => {
     expect(p.phase).toBe("done");
     expect(p.attempts).toBe(2);
     expect(p.stdout).toContain("--- retry 2 ---");
+    expect(p.runAgent).toEqual({ id: "claude", model: "sonnet" });
     expect(p.result).toEqual({
       slug: "t",
       url: "/wiki/t",

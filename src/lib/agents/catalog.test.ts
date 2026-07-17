@@ -38,14 +38,27 @@ describe("modelArgsFor", () => {
     expect(modelArgsFor(claude, "gpt-4o")).toMatchObject({ ok: false });
   });
 
-  it("rejects any model for an agent that offers none", () => {
-    expect(modelArgsFor(codex, "opus")).toMatchObject({ ok: false });
+  it("maps an allowlisted Codex model to its flag fragment", () => {
+    expect(modelArgsFor(codex, "gpt-5.6")).toEqual({
+      ok: true,
+      args: ["--model", "gpt-5.6"],
+      spliceAt: 1,
+    });
   });
 });
 
 describe("model argv ordering", () => {
   it("splices --model before claude's -p", () => {
     expect(argvWithModel(claude, "opus")).toEqual(["--model", "opus", "-p"]);
+  });
+
+  it("splices --model between codex's exec command and stdin positional", () => {
+    expect(argvWithModel(codex, "gpt-5.6")).toEqual([
+      "exec",
+      "--model",
+      "gpt-5.6",
+      "-",
+    ]);
   });
 
   it("leaves the invocation untouched with no model", () => {

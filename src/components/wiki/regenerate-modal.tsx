@@ -7,7 +7,7 @@ import { GEN_PHASE_LABELS } from "@/lib/wiki/gen-events";
 import { useAgents, type Agent } from "./use-agents";
 import { useGeneration } from "./use-generation";
 import { GenerationProgress } from "./generation-progress";
-import { AgentPicker } from "./agent-picker";
+import { AgentModelField } from "./agent-model-control";
 import { ModalShell } from "./modal-shell";
 import { pageFileLabel } from "@/lib/wiki/page-location";
 
@@ -248,14 +248,14 @@ function ConfirmView({
 
       <div>
         <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-          Agent
+          Agent and model
         </p>
-        <AgentPicker
+        <AgentModelField
           agents={agents}
           agentId={agentId}
-          onSelect={setAgentId}
+          setAgentId={setAgentId}
           model={model}
-          onSelectModel={setModel}
+          setModel={setModel}
         />
       </div>
     </div>

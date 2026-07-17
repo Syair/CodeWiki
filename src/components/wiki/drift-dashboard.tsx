@@ -28,6 +28,7 @@ import { useAgents } from "./use-agents";
 import { GraphHealthSection } from "./graph-health";
 import { MalformedSection } from "./malformed-section";
 import { pageUrl } from "@/lib/wiki/page-url";
+import { AgentModelBadge } from "./agent-model-control";
 
 /** Bulk-run lifecycle of one row. `idle` rows aren't part of the run. */
 type RunStatus = "idle" | "queued" | "running" | "done" | "failed";
@@ -52,10 +53,14 @@ type Props = {
 export function DriftDashboard({ pages, graph, malformed, headSha }: Props) {
   const router = useRouter();
   const [, startTransition] = useTransition();
-  const { agents, agentId, setAgentId } = useAgents();
+  const { agents, agentId, model } = useAgents();
   const [runState, setRunState] = useState<Record<string, RunStatus>>({});
   const [runErrors, setRunErrors] = useState<Record<string, string>>({});
   const [running, setRunning] = useState(false);
+  const [activeRunAgent, setActiveRunAgent] = useState<{
+    id: string;
+    model: string;
+  } | null>(null);
   // Bulk regen spawns an agent per page and overwrites each file on disk, so
   // it gets an explicit confirm step rather than firing on the first click.
   const [confirmingBulk, setConfirmingBulk] = useState(false);
@@ -76,13 +81,16 @@ export function DriftDashboard({ pages, graph, malformed, headSha }: Props) {
   const stalePages = pages.filter((p) => p.state === "stale");
 
   /** Stream one regen to completion; resolves true when the page was rewritten. */
-  const regenerateOne = async (slug: string): Promise<boolean> => {
+  const regenerateOne = async (
+    slug: string,
+    runAgent: { id: string; model: string },
+  ): Promise<boolean> => {
     const abort = new AbortController();
     cancelRef.current.abort = abort;
     setRunState((s) => ({ ...s, [slug]: "running" }));
     try {
       const outcome = await runGeneration(
-        { agentId, overwriteSlug: slug },
+        { agentId: runAgent.id, model: runAgent.model, overwriteSlug: slug },
         { signal: abort.signal },
       );
       if (!outcome.ok && !outcome.cancelled) {
@@ -96,6 +104,8 @@ export function DriftDashboard({ pages, graph, malformed, headSha }: Props) {
 
   const runBulk = async (slugs: string[]) => {
     if (running || !agentId || slugs.length === 0) return;
+    const runAgent = { id: agentId, model };
+    setActiveRunAgent(runAgent);
     setRunning(true);
     cancelRef.current.cancelled = false;
     setRunErrors({});
@@ -105,10 +115,11 @@ export function DriftDashboard({ pages, graph, malformed, headSha }: Props) {
         setRunState((s) => (s[slug] === "queued" ? { ...s, [slug]: "idle" } : s));
         continue;
       }
-      const ok = await regenerateOne(slug);
+      const ok = await regenerateOne(slug, runAgent);
       setRunState((s) => ({ ...s, [slug]: ok ? "done" : "failed" }));
     }
     setRunning(false);
+    setActiveRunAgent(null);
     startTransition(() => {
       router.refresh();
     });
@@ -161,21 +172,16 @@ export function DriftDashboard({ pages, graph, malformed, headSha }: Props) {
             </span>
           ))}
           <span className="flex-1" />
+          {agentId ? (
+            <AgentModelBadge
+              agents={agents}
+              agentId={activeRunAgent?.id ?? agentId}
+              model={activeRunAgent?.model ?? model}
+              prefix={running ? "Run" : "Using"}
+            />
+          ) : null}
           {stalePages.length > 0 && !running && !confirmingBulk && (
             <div className="flex items-center gap-2">
-              {availableAgents.length > 1 && (
-                <select
-                  value={agentId}
-                  onChange={(e) => setAgentId(e.target.value)}
-                  className="rounded-md border border-border bg-background px-2 py-1.5 text-xs"
-                >
-                  {availableAgents.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                    </option>
-                  ))}
-                </select>
-              )}
               <button
                 onClick={() => setConfirmingBulk(true)}
                 disabled={!agentId || availableAgents.length === 0}
@@ -206,15 +212,19 @@ export function DriftDashboard({ pages, graph, malformed, headSha }: Props) {
               {stalePages.length === 1 ? "" : "s"}?
             </p>
             <p className="mt-1.5 text-xs text-amber-800 dark:text-amber-200/90">
-              This runs{" "}
-              <span className="font-medium">
-                {availableAgents.find((a) => a.id === agentId)?.name ?? agentId}
-              </span>{" "}
-              on each page in turn — one agent at a time — and overwrites every{" "}
+              This runs the selected Agent/model on each page in turn — one
+              Agent at a time — and overwrites every{" "}
               <code className="font-mono">{WIKI_DIR}{"/*.mdx"}</code> in place. Any
               hand-edits to those pages will be lost. You can cancel partway
               through; pages already rewritten stay rewritten.
             </p>
+            <AgentModelBadge
+              agents={agents}
+              agentId={agentId}
+              model={model}
+              prefix="Will use"
+              className="mt-2"
+            />
             <div className="mt-3 flex items-center gap-2">
               <button
                 onClick={() => {
@@ -252,6 +262,7 @@ export function DriftDashboard({ pages, graph, malformed, headSha }: Props) {
           malformed={malformed}
           agents={agents}
           agentId={agentId}
+          model={model}
           disabled={running}
         />
 
@@ -280,7 +291,12 @@ export function DriftDashboard({ pages, graph, malformed, headSha }: Props) {
         )}
 
         {pages.length > 0 && (
-          <GraphHealthSection graph={graph} agents={agents} agentId={agentId} />
+          <GraphHealthSection
+            graph={graph}
+            agents={agents}
+            agentId={agentId}
+            model={model}
+          />
         )}
       </div>
     </div>

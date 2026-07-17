@@ -271,12 +271,10 @@ export type OutlineState = {
   tokenUsage: TokenUsage;
 
   /**
-   * The coding agent + model driving generation, recorded when the batch is
-   * approved (COD: model-status-badge). `model` is null when no `--model` was
-   * selected and the CLI runs its own default. Persisted server-side so the
-   * generation view can name the model beside the token estimate even after a
-   * reload — the client model picker resets, this does not. Absent until a
-   * batch has been approved.
+   * The coding Agent + model driving the current planning or generation run.
+   * Recorded whenever a CLI phase starts and replaced if approval/retry uses a
+   * new global selection. `model` is null when the CLI runs its own default.
+   * Persisted server-side so changing the header cannot rewrite run history.
    */
   runAgent?: { id: string; model: string | null };
   /** @deprecated Legacy batch completion reads `scope.kind === "bootstrap"`. */

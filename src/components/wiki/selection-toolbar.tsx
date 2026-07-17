@@ -6,7 +6,8 @@ import { Search, Sparkles, Loader2, ArrowRight, AlertCircle } from "lucide-react
 import { runGeneration } from "@/lib/wiki/gen-events";
 import type { RelatedHit } from "@/lib/wiki/find-related";
 import { readActionResponse } from "@/lib/http/action-result";
-import { fetchAgents } from "./use-agents";
+import { fetchAgents, readGlobalAgentSelection } from "./use-agents";
+import { AgentModelBadge } from "./agent-model-control";
 
 /**
  * Feature 1 selection toolbar (ADR-0014). Selecting text in a page floats two
@@ -14,8 +15,8 @@ import { fetchAgents } from "./use-agents";
  *   - Find related → read-only retrieval over the routing map (/api/find-related)
  *   - Expand       → generate a sub-page that deepens this page, parented to it
  *                    (/api/generate/page with provenance "selection")
- * The selection itself is the precise control, so Expand uses the first
- * available agent silently rather than prompting for one.
+ * The selection itself is the precise control, so Expand uses the globally
+ * preferred available Agent/model silently rather than prompting again.
  */
 
 /** What /api/find-related returns — the lib type is the contract. */
@@ -35,8 +36,13 @@ const PHASE_LABEL: Record<string, string> = {
 type Mode =
   | { kind: "toolbar" }
   | { kind: "related"; loading: boolean; results: Related[] }
-  | { kind: "expanding"; phase: string; error?: string }
-  | { kind: "expanded"; url: string };
+  | {
+      kind: "expanding";
+      phase: string;
+      error?: string;
+      runAgent?: { id: string; model: string };
+    }
+  | { kind: "expanded"; url: string; runAgent: { id: string; model: string } };
 
 type Selection = { text: string; top: number; left: number };
 
@@ -125,8 +131,13 @@ export function SelectionToolbar({
     setMode({ kind: "expanding", phase: "Starting…" });
 
     let agentId = "";
+    let model = "";
+    let runAgent: { id: string; model: string } | undefined;
     try {
-      agentId = (await fetchAgents()).find((a) => a.available)?.id ?? "";
+      const selected = readGlobalAgentSelection(await fetchAgents());
+      agentId = selected.agentId;
+      model = selected.model;
+      runAgent = agentId ? { id: agentId, model } : undefined;
     } catch {
       // fall through to the no-agent error
     }
@@ -134,10 +145,14 @@ export function SelectionToolbar({
       setMode({ kind: "expanding", phase: "", error: "No coding agent available on PATH." });
       return;
     }
+    setMode({ kind: "expanding", phase: "Starting…", runAgent });
 
     const outcome = await runGeneration(
       {
         agentId,
+        // Keep an explicit empty string: it freezes "CLI default" for this
+        // run instead of re-reading a header change inside runGeneration.
+        model,
         topic: sel.text,
         parent: parentId ?? undefined,
         provenance: "selection",
@@ -145,13 +160,25 @@ export function SelectionToolbar({
       {
         onEvent: (ev) => {
           if (ev.kind === "phase") {
-            setMode({ kind: "expanding", phase: PHASE_LABEL[ev.phase] ?? ev.phase });
+            setMode({
+              kind: "expanding",
+              phase: PHASE_LABEL[ev.phase] ?? ev.phase,
+              runAgent,
+            });
           }
         },
       },
     );
-    if (outcome.ok) setMode({ kind: "expanded", url: outcome.url });
-    else setMode({ kind: "expanding", phase: "", error: outcome.message });
+    if (outcome.ok) {
+      setMode({ kind: "expanded", url: outcome.url, runAgent: runAgent! });
+    } else {
+      setMode({
+        kind: "expanding",
+        phase: "",
+        error: outcome.message,
+        runAgent,
+      });
+    }
   }, [sel, parentId]);
 
   if (!sel) return null;
@@ -223,6 +250,14 @@ export function SelectionToolbar({
               <span>{mode.phase || "Generating sub-page…"}</span>
             </div>
           )}
+          {mode.runAgent ? (
+            <AgentModelBadge
+              agentId={mode.runAgent.id}
+              model={mode.runAgent.model}
+              prefix="Run"
+              className="mt-2"
+            />
+          ) : null}
           <p className="mt-2 truncate text-[11px] text-muted-foreground/70" title={sel.text}>
             “{sel.text}”
           </p>
@@ -234,6 +269,12 @@ export function SelectionToolbar({
           <p className="text-xs font-medium text-emerald-700 dark:text-emerald-300">
             Sub-page generated.
           </p>
+          <AgentModelBadge
+            agentId={mode.runAgent.id}
+            model={mode.runAgent.model}
+            prefix="Run"
+            className="mt-2"
+          />
           <button
             onClick={() => {
               const url = mode.url;

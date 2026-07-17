@@ -70,6 +70,10 @@ describe("generatePage (fake agent)", () => {
     // Phase markers + streamed stdout + done all surfaced through onEvent.
     const kinds = events.map((e) => e.kind);
     expect(kinds).toContain("start");
+    expect(events.find((event) => event.kind === "start")).toMatchObject({
+      agentId: "fake",
+      agentModel: null,
+    });
     expect(kinds).toContain("done");
     const streamed = events
       .filter((e): e is Extract<GenEvent, { kind: "agent-stdout" }> => e.kind === "agent-stdout")

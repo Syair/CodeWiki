@@ -1,0 +1,17 @@
+.controls {
+  transition: opacity 150ms ease-out;
+}
+
+/* Mouse users reveal the toolbar by moving onto its top-right hit area. Touch
+   devices keep it visible, and :focus-within reveals it for keyboard users. */
+@media (hover: hover) and (pointer: fine) {
+  .controls:not(:hover):not(:focus-within) {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .controls {
+    transition: none;
+  }
+}

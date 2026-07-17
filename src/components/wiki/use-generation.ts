@@ -4,6 +4,7 @@ import { useCallback, useRef, useState } from "react";
 import {
   INITIAL_GEN_PROGRESS,
   reduceGenEvent,
+  resolveGenerationRequest,
   runGeneration,
   type GenOutcome,
   type GenProgress,
@@ -28,12 +29,20 @@ export function useGeneration(): {
   const abortRef = useRef<AbortController | null>(null);
 
   const run = useCallback(async (request: GenRequest): Promise<GenOutcome> => {
-    setProgress({ ...INITIAL_GEN_PROGRESS, phase: "spawning" });
+    const effectiveRequest = resolveGenerationRequest(request);
+    setProgress({
+      ...INITIAL_GEN_PROGRESS,
+      phase: "spawning",
+      runAgent: {
+        id: effectiveRequest.agentId,
+        model: effectiveRequest.model || null,
+      },
+    });
     setRunning(true);
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      const outcome = await runGeneration(request, {
+      const outcome = await runGeneration(effectiveRequest, {
         signal: controller.signal,
         onEvent: (ev) => setProgress((p) => reduceGenEvent(p, ev)),
       });

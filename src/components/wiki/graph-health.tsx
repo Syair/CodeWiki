@@ -19,6 +19,7 @@ import { runGeneration } from "@/lib/wiki/gen-events";
 import { readActionResponse } from "@/lib/http/action-result";
 import type { Agent } from "./use-agents";
 import { pageUrl } from "@/lib/wiki/page-url";
+import { AgentModelBadge } from "./agent-model-control";
 
 type Source = { fromId: string | null; fromSlug: string; fromTitle: string };
 type DanglingGroup = {
@@ -39,10 +40,12 @@ export function GraphHealthSection({
   graph,
   agents,
   agentId,
+  model,
 }: {
   graph: GraphHealth;
   agents: Agent[] | null;
   agentId: string;
+  model: string;
 }) {
   const router = useRouter();
   const { dangling, orphans } = graph;
@@ -116,7 +119,7 @@ export function GraphHealthSection({
     setBusy((b) => ({ ...b, [g.target]: true }));
     setErrors((e) => ({ ...e, [g.target]: "" }));
     try {
-      const outcome = await runGeneration({ agentId, topic: g.target });
+      const outcome = await runGeneration({ agentId, model, topic: g.target });
       if (outcome.ok) router.refresh();
       else if (!outcome.cancelled) {
         setErrors((e) => ({ ...e, [g.target]: outcome.message }));
@@ -144,6 +147,10 @@ export function GraphHealthSection({
       <div className="flex items-center gap-2">
         <Waypoints className="size-4 text-muted-foreground" />
         <h2 className="text-lg font-semibold tracking-tight">Page graph</h2>
+        <span className="flex-1" />
+        {canGenerate ? (
+          <AgentModelBadge agents={agents} agentId={agentId} model={model} />
+        ) : null}
       </div>
 
       {healthy ? (

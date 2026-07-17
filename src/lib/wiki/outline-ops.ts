@@ -197,6 +197,9 @@ export async function startOutline(
   }
 
   resetState(cwd);
+  patchState(cwd, {
+    runAgent: { id: resolved.agent.id, model: resolved.agent.model },
+  });
   newAbortController(cwd);
   // Pre-transition so /state polls immediately see "surveying".
   transitionPhase(cwd, "surveying");
@@ -287,6 +290,9 @@ export async function startCoveragePlan(
   }
 
   resetState(cwd);
+  patchState(cwd, {
+    runAgent: { id: resolved.agent.id, model: resolved.agent.model },
+  });
   newAbortController(cwd);
   // Pre-transition so /state polls immediately see the run has started; the
   // pipeline skips the survey and moves to "outlining" (scouting) on its first tick.
@@ -434,6 +440,9 @@ export async function startAreaPlan(
   }
 
   resetState(cwd);
+  patchState(cwd, {
+    runAgent: { id: resolved.agent.id, model: resolved.agent.model },
+  });
   newAbortController(cwd);
   transitionPhase(cwd, "surveying");
 
@@ -548,6 +557,7 @@ export function reproposeOutline(
     outlineAttempt: 0,
     outlineErrors: [],
     errorMessage: undefined,
+    runAgent: { id: resolved.agent.id, model: resolved.agent.model },
   });
   transitionPhase(cwd, "outlining");
 

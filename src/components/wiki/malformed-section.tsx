@@ -8,6 +8,7 @@ import type { MalformedPage } from "@/lib/wiki/format-health";
 import { runGeneration } from "@/lib/wiki/gen-events";
 import type { Agent } from "./use-agents";
 import { pageUrl } from "@/lib/wiki/page-url";
+import { AgentModelBadge } from "./agent-model-control";
 
 /**
  * "Malformed pages" section of the drift dashboard. Drift covers page→code
@@ -22,11 +23,13 @@ export function MalformedSection({
   malformed,
   agents,
   agentId,
+  model,
   disabled,
 }: {
   malformed: MalformedPage[];
   agents: Agent[] | null;
   agentId: string;
+  model: string;
   /** True while the dashboard's bulk regen is running — don't compete. */
   disabled: boolean;
 }) {
@@ -45,6 +48,7 @@ export function MalformedSection({
     try {
       const outcome = await runGeneration({
         agentId,
+        model,
         overwriteSlug: slug,
         reformat: true,
       });
@@ -84,6 +88,9 @@ export function MalformedSection({
           {malformed.length === 1 ? "s" : ""} as wiki MDX
         </p>
         <span className="flex-1" />
+        {canReformat ? (
+          <AgentModelBadge agents={agents} agentId={agentId} model={model} />
+        ) : null}
         {malformed.length > 1 && canReformat && (
           <button
             onClick={reformatAll}

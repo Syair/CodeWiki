@@ -141,6 +141,7 @@ describe("outline-ops", () => {
 
       expect(r.ok).toBe(true);
       expect(getState(cwd).phase).toBe("surveying");
+      expect(getState(cwd).runAgent).toEqual({ id: "fake", model: null });
       expect(calls.runPipeline).toHaveLength(1);
       expect(calls.runPipeline[0]).toMatchObject({
         projectPath: cwd,
@@ -380,6 +381,7 @@ describe("outline-ops", () => {
 
       expect(r.ok).toBe(true);
       expect(getState(cwd).phase).toBe("outlining");
+      expect(getState(cwd).runAgent).toEqual({ id: "fake", model: null });
       expect(getState(cwd).draftPages).toEqual([]); // prior draft wiped
       expect(calls.runPipeline[0]).toMatchObject({ reuseSurvey: true });
     });

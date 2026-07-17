@@ -21,10 +21,11 @@
  */
 
 import { readActionResponse } from "@/lib/http/action-result";
+import { preferredModelForAgent } from "@/lib/agents/preferences";
 import type { PageType, Provenance } from "@/lib/wiki/schema";
 
 export type GenEvent =
-  | { kind: "start"; agentId: string; agentVersion?: string | null; topic: string; type: PageType | null; cwd: string; generatedAtSha: string; overwriteSlug?: string }
+  | { kind: "start"; agentId: string; agentVersion?: string | null; agentModel?: string | null; topic: string; type: PageType | null; cwd: string; generatedAtSha: string; overwriteSlug?: string }
   | { kind: "phase"; phase: GenPhase; code?: number | null }
   | { kind: "agent-stdout"; data: string }
   | { kind: "agent-stderr"; data: string }
@@ -135,6 +136,14 @@ export type GenOutcome =
     }
   | { ok: false; cancelled: boolean; message: string };
 
+/** Freeze the global model default into a request before a run starts. The
+ * explicit empty string is meaningful: it locks this run to the CLI default
+ * even if the header selection changes while a batch is in progress. */
+export function resolveGenerationRequest(request: GenRequest): GenRequest {
+  if (request.model !== undefined) return request;
+  return { ...request, model: preferredModelForAgent(request.agentId) };
+}
+
 /**
  * Run one generation to completion: POST the request, stream the events
  * (tapping `onEvent` for progress UIs), and fold the terminal event into a
@@ -153,10 +162,14 @@ export async function runGeneration(
 ): Promise<GenOutcome> {
   const doFetch = opts?.fetchImpl ?? fetch;
   try {
+    // Picker-less generation surfaces inherit the browser-wide model setting.
+    // An explicit request value still wins, including an empty string meaning
+    // "use the CLI default".
+    const effectiveRequest = resolveGenerationRequest(request);
     const res = await doFetch("/api/generate/page", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(request),
+      body: JSON.stringify(effectiveRequest),
       signal: opts?.signal,
     });
     if (!res.ok) {
@@ -236,6 +249,8 @@ export type GenResultSummary = {
 /** Everything a progress UI renders about one run. */
 export type GenProgress = {
   phase: GenUiPhase;
+  /** Server-recorded identity of this run, unaffected by later global changes. */
+  runAgent: { id: string; model: string | null } | null;
   stdout: string;
   validationErrors: string[];
   attempts: number;
@@ -245,6 +260,7 @@ export type GenProgress = {
 
 export const INITIAL_GEN_PROGRESS: GenProgress = {
   phase: "idle",
+  runAgent: null,
   stdout: "",
   validationErrors: [],
   attempts: 1,
@@ -269,7 +285,11 @@ const RUN_PHASES: readonly GenPhase[] = [
 export function reduceGenEvent(p: GenProgress, ev: GenEvent): GenProgress {
   switch (ev.kind) {
     case "start":
-      return { ...p, phase: "spawning" };
+      return {
+        ...p,
+        phase: "spawning",
+        runAgent: { id: ev.agentId, model: ev.agentModel ?? null },
+      };
     case "phase":
       return RUN_PHASES.includes(ev.phase) ? { ...p, phase: ev.phase } : p;
     case "agent-stdout":

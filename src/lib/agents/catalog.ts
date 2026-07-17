@@ -84,11 +84,23 @@ export const AGENTS: readonly AgentCatalogEntry[] = [
     name: "Codex",
     binary: "codex",
     versionArgs: ["--version"],
-    // `codex exec -` reads the prompt from stdin. No curated model allowlist
-    // yet — Codex runs its own configured default. Add a `model` block here
-    // (flag `["--model"]`, spliceAt 1 → `codex exec --model <id> -`) once the
-    // offerable ids are settled.
+    // `codex exec -` reads the prompt from stdin. Its dedicated model override
+    // belongs between the `exec` subcommand and stdin positional.
     invokeArgs: ["exec", "-"],
+    model: {
+      flag: ["--model"],
+      spliceAt: 1,
+      // Current documented Codex choices. Entitlement checks remain the CLI's
+      // responsibility; this allowlist keeps shell argv catalog-controlled.
+      options: [
+        { id: "gpt-5.6-sol", label: "GPT-5.6 Sol" },
+        { id: "gpt-5.6-terra", label: "GPT-5.6 Terra" },
+        { id: "gpt-5.6-luna", label: "GPT-5.6 Luna" },
+        { id: "gpt-5.6", label: "GPT-5.6" },
+        { id: "gpt-5.4", label: "GPT-5.4" },
+        { id: "gpt-5.3-codex-spark", label: "GPT-5.3 Codex Spark" },
+      ],
+    },
   },
 ] as const;
 
