@@ -14,6 +14,7 @@ import { BatchProgressView } from "./BatchProgressView";
 import type { OutlineStateSnapshot } from "./types";
 import type { CoveragePlanResult } from "@/lib/wiki/coverage-result";
 import type { Agent } from "../use-agents";
+import { ThroughputSummary } from "./ThroughputSummary";
 
 /**
  * The summary state reuses the batch two-pane shell (BatchProgressView). For a
@@ -32,13 +33,24 @@ export function SummaryView(props: {
   const { state, agent, onReplan, ...rest } = props;
   const batchProps = { state, agent, ...rest };
   if (state.outcome) {
-    return <NoWorkSummary state={state} onStartOver={props.onStartOver} />;
+    return (
+      <div className="flex min-h-0 flex-1 flex-col">
+        <ThroughputSummary summary={state.throughputSummary} />
+        <NoWorkSummary state={state} onStartOver={props.onStartOver} />
+      </div>
+    );
   }
   if (state.scope?.kind !== "batch" && state.scope?.kind !== "area") {
-    return <BatchProgressView {...batchProps} />;
+    return (
+      <div className="flex min-h-0 flex-1 flex-col">
+        <ThroughputSummary summary={state.throughputSummary} />
+        <BatchProgressView {...batchProps} />
+      </div>
+    );
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      <ThroughputSummary summary={state.throughputSummary} />
       <CoveragePlanResultPanel
         state={state}
         canReplan={Boolean(agent && onReplan)}

@@ -20,6 +20,21 @@ import type { PlanningBrief } from "./planning-brief";
 import type { RoutingMap } from "./routing-map";
 import type { ProposalEvidence } from "./proposal-evidence";
 import type { PlanningDecision } from "./planning-decisions";
+import {
+  emptyPlanningThroughput,
+  finishPlanningThroughput,
+  recordApprovedPages,
+  recordCoverageRecompute,
+  recordPreparation,
+  recordScoutCacheResult,
+  recordValidationRetry,
+  resumePlanningThroughput,
+  summarizePlanningThroughput,
+  transitionPlanningThroughput,
+  type PlanningRunStatus,
+  type PlanningRunSummary,
+  type PlanningThroughput,
+} from "./planning-throughput";
 
 export type { OutlinePhase };
 
@@ -269,6 +284,10 @@ export type OutlineState = {
    * text with no real `usage` object (see `token-usage.ts`). Reset with the run.
    */
   tokenUsage: TokenUsage;
+  /** Wall-clock/call/cache/retry measurements for the current Planning run. */
+  throughput: PlanningThroughput;
+  /** Terminal snapshot shown by Summary/Error and persisted machine-locally. */
+  throughputSummary?: PlanningRunSummary;
 
   /**
    * The coding Agent + model driving the current planning or generation run.
@@ -346,6 +365,7 @@ function freshState(projectPath: string): OutlineState {
     planningDecisions: [],
     hiddenDraftPages: {},
     tokenUsage: emptyUsage(),
+    throughput: emptyPlanningThroughput(now),
   };
 }
 
@@ -467,13 +487,78 @@ export function transitionPhase(
 ): boolean {
   const s = getState(projectPath);
   if (!canTransition(s.phase, to)) return false;
+  const now = nowIso();
+  transitionPlanningThroughput(s.throughput, to, now);
   s.phase = to;
-  s.updatedAt = nowIso();
+  s.updatedAt = now;
   return true;
 }
 
 export function setError(projectPath: string, message: string): OutlineState {
-  return patchState(projectPath, { phase: "error", errorMessage: message });
+  const s = getState(projectPath);
+  const now = nowIso();
+  transitionPlanningThroughput(s.throughput, "error", now);
+  Object.assign(s, { phase: "error", errorMessage: message, updatedAt: now });
+  return s;
+}
+
+export function recordPlanningPreparation(projectPath: string, durationMs: number): void {
+  const state = getState(projectPath);
+  recordPreparation(state.throughput, durationMs);
+  state.updatedAt = nowIso();
+}
+
+export function recordPlanningScoutCache(
+  projectPath: string,
+  result: "hit" | "miss",
+): void {
+  const state = getState(projectPath);
+  recordScoutCacheResult(state.throughput, result);
+  state.updatedAt = nowIso();
+}
+
+export function recordPlanningValidationRetry(projectPath: string): void {
+  const state = getState(projectPath);
+  recordValidationRetry(state.throughput);
+  state.updatedAt = nowIso();
+}
+
+export function recordPlanningApprovedPages(projectPath: string, count: number): void {
+  const state = getState(projectPath);
+  recordApprovedPages(state.throughput, count);
+  state.updatedAt = nowIso();
+}
+
+export function recordPlanningCoverageRecompute(projectPath: string, durationMs: number): void {
+  const state = getState(projectPath);
+  recordCoverageRecompute(state.throughput, durationMs);
+  state.updatedAt = nowIso();
+}
+
+export function resumePlanningRun(projectPath: string): void {
+  const state = getState(projectPath);
+  resumePlanningThroughput(state.throughput, state.phase, nowIso());
+  state.throughputSummary = undefined;
+  state.updatedAt = nowIso();
+}
+
+export function terminalPlanningThroughput(
+  projectPath: string,
+  status: Exclude<PlanningRunStatus, "running">,
+  now = nowIso(),
+): PlanningRunSummary {
+  const state = getState(projectPath);
+  const summary = summarizePlanningThroughput({
+    throughput: state.throughput,
+    tokenUsage: state.tokenUsage,
+    pages: state.batch,
+    status,
+    now,
+  });
+  finishPlanningThroughput(state.throughput, summary);
+  state.throughputSummary = summary;
+  state.updatedAt = now;
+  return summary;
 }
 
 /* ------------------------------------------------------------------------ */

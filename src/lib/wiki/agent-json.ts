@@ -51,6 +51,8 @@ export type GenerateValidatedJsonInput<S, T> = {
   onChunk?: (chunk: string) => void;
   /** Called at the start of each attempt with the prior attempt's errors. */
   onAttempt?: (attempt: number, validationErrors: string[]) => void;
+  /** Called when validation forces another paid Agent attempt. */
+  onValidationRetry?: (validationErrors: string[]) => void;
 };
 
 /**
@@ -66,6 +68,7 @@ export async function generateValidatedJson<S, T>(
   let errors: string[] = [];
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    if (attempt > 1) input.onValidationRetry?.(errors);
     input.onAttempt?.(attempt, errors);
     const prompt = input.buildPrompt(errors);
     const res = await input.agent.invoke(prompt, {

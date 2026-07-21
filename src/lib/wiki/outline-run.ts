@@ -34,6 +34,8 @@ import {
   getAbortController,
   patchState,
   patchScout,
+  recordPlanningScoutCache,
+  recordPlanningValidationRetry,
   setError,
   transitionPhase,
   getState,
@@ -50,6 +52,7 @@ import { activeDecisionFor } from "@/lib/wiki/planning-decisions";
 import { computeScoutEvidenceHash, hashSliceFiles } from "@/lib/wiki/scout-cache";
 import { noveltyMatches } from "@/lib/wiki/proposal-evidence";
 import { roleOf } from "@/lib/wiki/schema";
+import { persistPlanningThroughput } from "@/lib/wiki/planning-throughput-service";
 
 async function readPreviousSurvey(wikiDir: string): Promise<string | null> {
   try {
@@ -178,7 +181,11 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         signal,
         // Reuse prior proposals for slices whose scoped files are byte-identical
         // (COD-94): a replan on an unchanged repo skips the per-slice agent call.
-        propose: withScoutCache(proposeSliceScout, { dir: scoutCacheDir(wikiDir) }),
+        propose: withScoutCache(proposeSliceScout, {
+          dir: scoutCacheDir(wikiDir),
+          onCache: (result) => recordPlanningScoutCache(projectPath, result),
+        }),
+        onValidationRetry: () => recordPlanningValidationRetry(projectPath),
         onProgress: (p) => {
           if (p.status === "running") patchScout(projectPath, p.sliceId, { status: "running" });
           else if (p.status === "done")
@@ -201,6 +208,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         pageBudget: preparedRun.pageBudget,
         cwd,
         signal,
+        onValidationRetry: () => recordPlanningValidationRetry(projectPath),
       });
       if (signal.aborted) {
         setError(projectPath, "Cancelled");
@@ -279,6 +287,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         validationErrors,
       });
       patchState(projectPath, { outlineAttempt: attempt });
+      if (attempt > 1) recordPlanningValidationRetry(projectPath);
 
       const collected = await agent.invoke(prompt, {
         cwd,
@@ -425,5 +434,14 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
       projectPath,
       err instanceof Error ? err.message : String(err),
     );
+  } finally {
+    const terminal = getState(projectPath);
+    if (terminal.phase === "error" || (terminal.phase === "summary" && terminal.batch.length === 0)) {
+      try {
+        await persistPlanningThroughput({ projectPath, wikiDir });
+      } catch (error) {
+        console.error("[outline-run] failed to persist Planning throughput:", error);
+      }
+    }
   }
 }

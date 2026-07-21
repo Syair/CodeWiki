@@ -32,6 +32,7 @@ import { ReviewView } from "./ReviewView";
 import { BatchProgressView } from "./BatchProgressView";
 import { SummaryView } from "./SummaryView";
 import { TokenUsageBadge } from "./TokenUsageBadge";
+import { ThroughputSummary } from "./ThroughputSummary";
 import { RunModelBadge } from "./RunModelBadge";
 
 const POLL_INTERVAL_MS = 1000;
@@ -683,7 +684,9 @@ function ErrorView({
   onRepropose?: () => Promise<void>;
 }) {
   return (
-    <div className="mx-auto flex max-w-2xl flex-1 flex-col items-center justify-center gap-6 px-8 py-16 text-center">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <ThroughputSummary summary={state.throughputSummary} />
+      <div className="mx-auto flex max-w-2xl flex-1 flex-col items-center justify-center gap-6 px-8 py-16 text-center">
       <div className="rounded-full bg-red-100 p-4 dark:bg-red-950">
         <AlertCircle className="size-8 text-red-600 dark:text-red-400" />
       </div>
@@ -714,6 +717,7 @@ function ErrorView({
             Re-propose pages
           </button>
         )}
+      </div>
       </div>
     </div>
   );

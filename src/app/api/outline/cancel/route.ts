@@ -1,5 +1,5 @@
-import { getTargetCwd } from "@/lib/wiki/target";
-import { cancelOutline } from "@/lib/wiki/outline-ops";
+import { resolveAppWikiTarget } from "@/lib/wiki/target";
+import { cancelOutlineWithThroughput } from "@/lib/wiki/outline-ops";
 import { opResponse } from "../respond";
 
 export const runtime = "nodejs";
@@ -14,6 +14,6 @@ export const dynamic = "force-dynamic";
  * summary/error clear the finished run → idle. Never errors.
  */
 export async function POST() {
-  const cwd = await getTargetCwd();
-  return opResponse(cancelOutline({ cwd }));
+  const { cwd, wikiDir } = await resolveAppWikiTarget();
+  return opResponse(await cancelOutlineWithThroughput({ cwd, wikiDir }));
 }

@@ -21,6 +21,7 @@ import {
   getState,
   patchBatchPage,
   patchState,
+  recordPlanningValidationRetry,
   transitionPhase,
   type BatchPageState,
 } from "@/lib/wiki/outline-state";
@@ -29,6 +30,7 @@ import { recordCall } from "@/lib/wiki/token-usage";
 import { categorizeAreas } from "@/lib/wiki/category-service";
 import { writeRoutingMap } from "@/lib/wiki/routing-map";
 import { systemGit } from "@/lib/git";
+import { persistPlanningThroughput } from "@/lib/wiki/planning-throughput-service";
 
 export const BATCH_CONCURRENCY = 3;
 
@@ -86,6 +88,7 @@ async function runOnePage(opts: RunOnePageOptions): Promise<void> {
             );
             break;
           case "validation-error":
+            recordPlanningValidationRetry(projectPath);
             appendBatchStdout(
               projectPath,
               page.id,
@@ -269,6 +272,11 @@ export async function runBatch(
 
   patchState(projectPath, { doneRedirectSlug: landing });
   transitionPhase(projectPath, "summary");
+  try {
+    await persistPlanningThroughput({ projectPath, wikiDir });
+  } catch (error) {
+    console.error("[outline-batch] failed to persist Planning throughput:", error);
+  }
 }
 
 /**
@@ -309,4 +317,9 @@ export async function retryOnePage(opts: {
     abortSignal: controller.signal,
     generate,
   });
+  try {
+    await persistPlanningThroughput({ projectPath, wikiDir });
+  } catch (error) {
+    console.error("[outline-batch] failed to update Planning throughput:", error);
+  }
 }

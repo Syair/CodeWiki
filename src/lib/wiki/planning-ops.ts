@@ -27,6 +27,8 @@ import {
   getState,
   newAbortController,
   patchState,
+  resumePlanningRun,
+  recordPlanningPreparation,
   resetState,
   setError,
   transitionPhase,
@@ -158,8 +160,10 @@ function initialize(
   scope: PlanningScope,
   preparedRun: PreparedPlanningRun,
   planningDecisions: PlanningDecision[] = [],
+  preparationMs = 0,
 ): void {
   resetState(cwd);
+  recordPlanningPreparation(cwd, preparationMs);
   newAbortController(cwd);
   transitionPhase(cwd, "surveying");
   patchState(cwd, {
@@ -208,6 +212,7 @@ export async function startPlanning(
   },
   deps: PlanningDeps = defaultDeps,
 ): Promise<PlanningResult> {
+  const preparationStartedAt = Date.now();
   const intent = input.intent ?? { kind: "default" };
   const checkedBudgets = budgets(input);
   if (!checkedBudgets.ok) return checkedBudgets.result;
@@ -242,7 +247,7 @@ export async function startPlanning(
   if (fresh) {
     const scope: PlanningScope = { kind: "bootstrap" };
     const preparedRun: PreparedPlanningRun = { kind: "bootstrap" };
-    initialize(input.cwd, existingPages, scope, preparedRun);
+    initialize(input.cwd, existingPages, scope, preparedRun, [], Date.now() - preparationStartedAt);
     spawnPipeline({ ...input, existingPages, preparedRun, agent: resolved.agent, deps });
     return ok(input.cwd);
   }
@@ -267,7 +272,14 @@ export async function startPlanning(
       await deps.loadDecisions(input.cwd),
       graph.map,
     );
-    initialize(input.cwd, existingPages, scope, preparedRun, planningDecisions);
+    initialize(
+      input.cwd,
+      existingPages,
+      scope,
+      preparedRun,
+      planningDecisions,
+      Date.now() - preparationStartedAt,
+    );
     spawnPipeline({ ...input, existingPages, preparedRun, agent: resolved.agent, deps });
     return ok(input.cwd);
   }
@@ -337,7 +349,14 @@ export async function startPlanning(
       brief: buildPlanningBrief({ map: graph.map }),
       map: graph.map,
     };
-    initialize(input.cwd, existingPages, scope, preparedRun, planningDecisions);
+    initialize(
+      input.cwd,
+      existingPages,
+      scope,
+      preparedRun,
+      planningDecisions,
+      Date.now() - preparationStartedAt,
+    );
     patchState(input.cwd, { outcome: { kind: "no-gaps", ...graph.report.totals } });
     transitionPhase(input.cwd, "summary");
     return ok(input.cwd);
@@ -394,7 +413,14 @@ export async function startPlanning(
     }),
     map: graph.map,
   };
-  initialize(input.cwd, existingPages, scope, preparedRun, planningDecisions);
+  initialize(
+    input.cwd,
+    existingPages,
+    scope,
+    preparedRun,
+    planningDecisions,
+    Date.now() - preparationStartedAt,
+  );
   spawnPipeline({ ...input, existingPages, preparedRun, agent: resolved.agent, deps });
   return ok(input.cwd);
 }
@@ -421,6 +447,7 @@ export async function reproposePlanning(
   }
 
   newAbortController(input.cwd);
+  resumePlanningRun(input.cwd);
   patchState(input.cwd, {
     draftPages: [],
     scouts: undefined,

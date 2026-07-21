@@ -154,13 +154,15 @@ describe("withScoutCache", () => {
       calls++;
       return { ok: true as const, result: result({ candidates: [] }) };
     }) as typeof proposeSliceScout;
-    const cached = withScoutCache(inner, { dir });
+    const cacheResults: string[] = [];
+    const cached = withScoutCache(inner, { dir, onCache: (value) => cacheResults.push(value) });
 
     const a = await cached({ slice: slice(), agent: fakeAgent as never, cwd });
     const b = await cached({ slice: slice(), agent: fakeAgent as never, cwd });
 
     expect(a.ok && b.ok).toBe(true);
     expect(calls).toBe(1); // second call was a cache hit
+    expect(cacheResults).toEqual(["miss", "hit"]);
     const files = await readdir(dir);
     expect(files).toHaveLength(1);
     await rm(cwd, { recursive: true, force: true });

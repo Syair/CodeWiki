@@ -203,6 +203,7 @@ export async function proposeSliceScout(input: {
   cwd?: string;
   signal?: AbortSignal;
   maxAttempts?: number;
+  onValidationRetry?: () => void;
 }): Promise<ScoutOneResult> {
   const seedSet = new Set(input.slice.seedGaps);
   const outcome = await generateValidatedJson<ScoutOutput, ProcessedScoutOutput>({
@@ -236,6 +237,7 @@ export async function proposeSliceScout(input: {
     maxAttempts: input.maxAttempts,
     cwd: input.cwd,
     signal: input.signal,
+    onValidationRetry: input.onValidationRetry,
   });
   if (!outcome.ok) return { ok: false, error: outcome.error };
   return {
@@ -274,7 +276,7 @@ export type ProposeSliceScout = typeof proposeSliceScout;
  */
 export function withScoutCache(
   inner: ProposeSliceScout,
-  opts: { dir: string },
+  opts: { dir: string; onCache?: (result: "hit" | "miss") => void },
 ): ProposeSliceScout {
   return async (input) => {
     const root = input.cwd ?? process.cwd();
@@ -295,6 +297,7 @@ export function withScoutCache(
 
     const cached = await readScoutCache(opts.dir, key);
     if (cached) {
+      opts.onCache?.("hit");
       return {
         ok: true,
         result: {
@@ -309,6 +312,7 @@ export function withScoutCache(
       };
     }
 
+    opts.onCache?.("miss");
     const outcome = await inner(input);
     if (!outcome.ok) return outcome;
     const stamped = { ...outcome.result, evidenceHash };
@@ -345,6 +349,7 @@ export async function runScouts(input: {
   signal?: AbortSignal;
   concurrency?: number;
   onProgress?: (p: ScoutProgress) => void;
+  onValidationRetry?: () => void;
   propose?: typeof proposeSliceScout;
 }): Promise<RunScoutsResult> {
   const {
@@ -368,7 +373,7 @@ export async function runScouts(input: {
     if (cursor >= slices.length) return false;
     const slice = slices[cursor++];
     onProgress?.({ sliceId: slice.id, status: "running" });
-    const p = propose({ slice, agent, cwd, signal })
+    const p = propose({ slice, agent, cwd, signal, onValidationRetry: input.onValidationRetry })
       .then((r) => {
         if (r.ok) {
           results.push(r.result);
