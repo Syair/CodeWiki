@@ -53,6 +53,8 @@ import { computeScoutEvidenceHash, hashSliceFiles } from "@/lib/wiki/scout-cache
 import { noveltyMatches } from "@/lib/wiki/proposal-evidence";
 import { roleOf } from "@/lib/wiki/schema";
 import { persistPlanningThroughput } from "@/lib/wiki/planning-throughput-service";
+import { loadOrBuildRoutingMap, type RoutingMap } from "@/lib/wiki/routing-map";
+import { buildPlanningBrief } from "@/lib/wiki/planning-brief";
 
 async function readPreviousSurvey(wikiDir: string): Promise<string | null> {
   try {
@@ -82,6 +84,8 @@ export type RunPipelineOptions = {
   reuseSurvey?: boolean;
   /** Frozen lifecycle scope resolved before any Agent call. */
   preparedRun: PreparedPlanningRun;
+  /** Override for tests; production refreshes the complete map immediately before merge. */
+  loadCurrentMap?: (wikiDir: string) => Promise<RoutingMap>;
 };
 
 /**
@@ -98,6 +102,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
     existingPages,
     reuseSurvey,
     preparedRun,
+    loadCurrentMap = loadOrBuildRoutingMap,
   } = opts;
   const controller = getAbortController(projectPath);
   if (!controller) throw new Error("No abort controller for outline run");
@@ -198,11 +203,17 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         return;
       }
 
+      const currentMap = await loadCurrentMap(wikiDir);
+      const currentBrief = buildPlanningBrief({
+        map: currentMap,
+        focusFiles: preparedRun.slices.flatMap((slice) => slice.seedGaps),
+        focusAreaIds: preparedRun.slices.flatMap((slice) => slice.areaIds),
+      });
       const merged = await mergeScoutProposals({
         scouts: results,
-        existingTitles: existingPages.map((p) => p.title),
-        existingMap: preparedRun.map,
-        planningBrief: preparedRun.brief.text,
+        existingTitles: currentMap.pages.map((page) => page.title),
+        existingMap: currentMap,
+        planningBrief: currentBrief.text,
         activeDecisions: getState(projectPath).planningDecisions,
         agent,
         pageBudget: preparedRun.pageBudget,
@@ -398,7 +409,8 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
                   handoffs: [],
                   evidenceHash: computeScoutEvidenceHash({
                     fileHashes,
-                    planningContext: preparedRun.brief.text,
+                    areaContext: preparedRun.brief.text,
+                    nearbyPages: [],
                   }),
                   noveltyMatches: matches,
                 },

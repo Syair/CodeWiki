@@ -286,7 +286,8 @@ export function withScoutCache(
     );
     const evidenceHash = computeScoutEvidenceHash({
       fileHashes,
-      planningContext: input.slice.planningBrief ?? input.slice.nearbyPages,
+      areaContext: input.slice.areaContext ?? [],
+      nearbyPages: input.slice.nearbyPages,
     });
     const key = computeScoutCacheKey({
       prompt: buildScoutPrompt({ slice: input.slice }),

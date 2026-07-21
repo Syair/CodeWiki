@@ -36,7 +36,7 @@ import type { ScoutResult } from "./scout-run";
  * alter a cached result *without* changing the prompt text — a prompt edit
  * already invalidates on its own, since the prompt is part of the key.
  */
-export const SCOUT_CACHE_VERSION = 2;
+export const SCOUT_CACHE_VERSION = 3;
 
 /** Sentinel hash for a scoped file that could not be read (e.g. since-deleted). */
 const MISSING = "∅"; // ∅
@@ -93,14 +93,16 @@ export function computeScoutCacheKey(input: {
  */
 export function computeScoutEvidenceHash(input: {
   fileHashes: Record<string, string>;
-  planningContext: unknown;
+  areaContext: unknown;
+  nearbyPages: unknown;
 }): string {
   const payload = JSON.stringify({
     v: SCOUT_CACHE_VERSION,
     files: Object.keys(input.fileHashes)
       .sort()
       .map((path) => [path, input.fileHashes[path]]),
-    context: input.planningContext,
+    areas: input.areaContext,
+    nearbyPages: input.nearbyPages,
   });
   return createHash("sha256").update(payload, "utf8").digest("hex");
 }

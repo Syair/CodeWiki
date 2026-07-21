@@ -378,14 +378,7 @@ export async function startPlanning(
   if (selectedBase.length === 0) {
     return fail("internal", "No Planning slices could be built from the current gaps.");
   }
-  const selected = selectedBase.map((slice) => ({
-    ...slice,
-    planningBrief: buildPlanningBrief({
-      map: graph.map,
-      focusFiles: [...slice.seedGaps, ...slice.contextFiles],
-      focusAreaIds: slice.areaIds,
-    }).text,
-  }));
+  const selected = selectedBase;
   const selectedFiles = new Set(selected.flatMap((slice) => slice.seedGaps));
   const targets = targetUniverse.filter((gap) => selectedFiles.has(gap.path));
   const coverage = coverageSnapshot(graph, targets);
