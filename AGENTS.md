@@ -4,7 +4,7 @@
 
 ### Issue tracker
 
-Issues for CodeWiki are tracked as GitHub issues in `Syair/CodeWiki` via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+Issues and PRDs for CodeWiki are tracked in Linear under team `CodeWiki` via the `linear-codeWiki` MCP server. GitHub issues are historical only. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

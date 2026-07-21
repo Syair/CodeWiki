@@ -203,6 +203,7 @@ export async function proposeSliceScout(input: {
   cwd?: string;
   signal?: AbortSignal;
   maxAttempts?: number;
+  onValidationRetry?: () => void;
 }): Promise<ScoutOneResult> {
   const seedSet = new Set(input.slice.seedGaps);
   const outcome = await generateValidatedJson<ScoutOutput, ProcessedScoutOutput>({
@@ -236,6 +237,7 @@ export async function proposeSliceScout(input: {
     maxAttempts: input.maxAttempts,
     cwd: input.cwd,
     signal: input.signal,
+    onValidationRetry: input.onValidationRetry,
   });
   if (!outcome.ok) return { ok: false, error: outcome.error };
   return {
@@ -260,6 +262,21 @@ export async function proposeSliceScout(input: {
 /** A drop-in for {@link proposeSliceScout} — the seam `runScouts` invokes. */
 export type ProposeSliceScout = typeof proposeSliceScout;
 
+export async function scoutEvidenceHashForSlice(
+  slice: PlanningSlice,
+  cwd: string,
+): Promise<string> {
+  const scopedFiles = [...slice.seedGaps, ...slice.contextFiles];
+  const fileHashes = await hashSliceFiles(scopedFiles, (path) =>
+    readFile(join(cwd, path), "utf8"),
+  );
+  return computeScoutEvidenceHash({
+    fileHashes,
+    areaContext: slice.areaContext ?? [],
+    nearbyPages: slice.nearbyPages,
+  });
+}
+
 /**
  * Wrap a scout `propose` function with the persistent content-addressed cache
  * (`scout-cache.ts`). On each call it fingerprints the slice — the exact prompt,
@@ -274,18 +291,11 @@ export type ProposeSliceScout = typeof proposeSliceScout;
  */
 export function withScoutCache(
   inner: ProposeSliceScout,
-  opts: { dir: string },
+  opts: { dir: string; onCache?: (result: "hit" | "miss") => void },
 ): ProposeSliceScout {
   return async (input) => {
     const root = input.cwd ?? process.cwd();
-    const scopedFiles = [...input.slice.seedGaps, ...input.slice.contextFiles];
-    const fileHashes = await hashSliceFiles(scopedFiles, (p) =>
-      readFile(join(root, p), "utf8"),
-    );
-    const evidenceHash = computeScoutEvidenceHash({
-      fileHashes,
-      planningContext: input.slice.planningBrief ?? input.slice.nearbyPages,
-    });
+    const evidenceHash = await scoutEvidenceHashForSlice(input.slice, root);
     const key = computeScoutCacheKey({
       prompt: buildScoutPrompt({ slice: input.slice }),
       evidenceHash,
@@ -295,6 +305,7 @@ export function withScoutCache(
 
     const cached = await readScoutCache(opts.dir, key);
     if (cached) {
+      opts.onCache?.("hit");
       return {
         ok: true,
         result: {
@@ -309,6 +320,7 @@ export function withScoutCache(
       };
     }
 
+    opts.onCache?.("miss");
     const outcome = await inner(input);
     if (!outcome.ok) return outcome;
     const stamped = { ...outcome.result, evidenceHash };
@@ -345,6 +357,7 @@ export async function runScouts(input: {
   signal?: AbortSignal;
   concurrency?: number;
   onProgress?: (p: ScoutProgress) => void;
+  onValidationRetry?: () => void;
   propose?: typeof proposeSliceScout;
 }): Promise<RunScoutsResult> {
   const {
@@ -368,7 +381,7 @@ export async function runScouts(input: {
     if (cursor >= slices.length) return false;
     const slice = slices[cursor++];
     onProgress?.({ sliceId: slice.id, status: "running" });
-    const p = propose({ slice, agent, cwd, signal })
+    const p = propose({ slice, agent, cwd, signal, onValidationRetry: input.onValidationRetry })
       .then((r) => {
         if (r.ok) {
           results.push(r.result);

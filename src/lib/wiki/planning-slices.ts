@@ -60,6 +60,8 @@ export type PlanningSlice = {
   areaTitles: string[];
   /** Nearby existing pages from the reverse index over the supplied files. */
   nearbyPages: NearbyPage[];
+  /** Selected Area pages plus their ancestors; excludes unrelated wiki structure. */
+  areaContext?: NearbyPage[];
   /** Bounded local wiki context supplied to this scout and its cache/evidence hash. */
   planningBrief?: string;
   /** Deterministic priority inputs for selection (never a pre-baked score). */
@@ -156,6 +158,30 @@ function nearbyPagesFor(
     .sort((a, b) => a.id.localeCompare(b.id));
 }
 
+function areaContextFor(areaIds: readonly string[], map: RoutingMap): NearbyPage[] {
+  const pageById = new Map(map.pages.map((page) => [page.id, page]));
+  const ids = new Set<string>();
+  for (const areaId of areaIds) {
+    let page = pageById.get(areaId);
+    while (page) {
+      ids.add(page.id);
+      page = page.parent ? pageById.get(page.parent) : undefined;
+    }
+  }
+  return [...ids]
+    .map((id) => pageById.get(id))
+    .filter((page): page is NonNullable<typeof page> => Boolean(page))
+    .map((page) => ({
+      id: page.id,
+      title: page.title,
+      type: page.type,
+      role: roleOf(page),
+      parent: page.parent,
+      purpose: page.purpose,
+    }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+}
+
 /** Connected components among a set of files, using only edges internal to it. */
 function connectedComponents(
   files: readonly string[],
@@ -219,6 +245,11 @@ export function buildPlanningSlices(input: {
   ): PlanningSlice => {
     const contextFiles = oneHopContext(seedGaps, adj);
     const supplied = [...seedGaps, ...contextFiles];
+    const nearbyPages = nearbyPagesFor(supplied, map);
+    const areaContext = areaContextFor(areaIds, map);
+    const localPages = [...areaContext, ...nearbyPages].filter(
+      (page, index, pages) => pages.findIndex((candidate) => candidate.id === page.id) === index,
+    );
     return {
       id,
       kind,
@@ -227,7 +258,9 @@ export function buildPlanningSlices(input: {
       edges: edgesAmong(supplied, edges),
       areaIds,
       areaTitles,
-      nearbyPages: nearbyPagesFor(supplied, map),
+      nearbyPages,
+      areaContext,
+      planningBrief: JSON.stringify({ pages: localPages }),
       priority: {
         uniqueGaps: seedGaps.length,
         degree: seedGaps.reduce((m, p) => Math.max(m, degreeByGap.get(p) ?? 0), 0),

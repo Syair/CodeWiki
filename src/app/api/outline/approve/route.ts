@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import { approveOutline } from "@/lib/wiki/outline-ops";
+import { approveOutlineWithBacklog } from "@/lib/wiki/outline-ops";
 import { opResponse } from "../respond";
 
 export const runtime = "nodejs";
@@ -42,5 +42,5 @@ export async function POST(req: Request) {
   const { agentId, model, pageIds } = parsed.data;
 
   const { cwd, wikiDir } = await resolveAppWikiTarget();
-  return opResponse(approveOutline({ cwd, wikiDir, agentId, model, pageIds }));
+  return opResponse(await approveOutlineWithBacklog({ cwd, wikiDir, agentId, model, pageIds }));
 }

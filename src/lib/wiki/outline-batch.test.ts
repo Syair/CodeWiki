@@ -10,6 +10,7 @@ import {
   BATCH_CONCURRENCY,
   type GenerateFn,
   type CategorizeFn,
+  type GenerateGroupFn,
 } from "./outline-batch";
 import {
   getState,
@@ -33,6 +34,21 @@ function queued(id: string, type: PageType = "flow"): BatchPageState {
     status: "queued",
     stdout: "",
     attempts: 0,
+  };
+}
+
+function grouped(id: string): BatchPageState {
+  return {
+    ...queued(id),
+    evidence: {
+      sourceSliceIds: ["area:auth"],
+      targetFiles: [],
+      nearbyPageIds: [],
+      areaIds: ["auth"],
+      handoffs: [],
+      evidenceHash: `evidence-${id}`,
+      noveltyMatches: [],
+    },
   };
 }
 
@@ -140,6 +156,99 @@ describe("runBatch", () => {
 
     expect(maxActive).toBe(BATCH_CONCURRENCY);
     expect(getState(PROJECT).batch.every((p) => p.status === "done")).toBe(true);
+  });
+
+  it("keeps ordinary generation unchanged when the grouped pilot is disabled", async () => {
+    seedBatch([grouped("a"), grouped("b")]);
+    let singles = 0;
+    let groups = 0;
+    await runBatch({
+      projectPath: PROJECT,
+      agent,
+      cwd: "/repo",
+      wikiDir: "/repo/.codewiki",
+      groupedGeneration: false,
+      generate: async (opts) => {
+        singles++;
+        return okGenerate(opts);
+      },
+      generateGroup: (async () => {
+        groups++;
+        throw new Error("should not group");
+      }) as GenerateGroupFn,
+    });
+
+    expect(singles).toBe(2);
+    expect(groups).toBe(0);
+  });
+
+  it("uses one grouped Agent call while preserving independent Page results", async () => {
+    seedBatch([grouped("a"), grouped("bad"), grouped("c")]);
+    let groupCalls = 0;
+    const generateGroup: GenerateGroupFn = async ({ pages }) => {
+      groupCalls++;
+      return {
+        outputs: pages.map((page) => ({
+          pageId: page.id,
+          source: page.id === "bad" ? null : `source ${page.id}`,
+          complete: page.id !== "bad",
+        })),
+        generatedAtSha: "abc123",
+        generatedAt: "2026-07-21T10:00:00.000Z",
+      };
+    };
+    const generate: GenerateFn = async (opts) => {
+      expect(opts.initialOutput).toBeDefined();
+      if (!opts.initialOutput?.source) {
+        return { ok: false, phase: "validation", errors: ["truncated"], attempts: 2 };
+      }
+      return okGenerate(opts);
+    };
+
+    await runBatch({
+      projectPath: PROJECT,
+      agent,
+      cwd: "/repo",
+      wikiDir: "/repo/.codewiki",
+      groupedGeneration: true,
+      generate,
+      generateGroup,
+    });
+
+    const state = getState(PROJECT);
+    expect(groupCalls).toBe(1);
+    expect(state.batch.find((candidate) => candidate.id === "bad")?.status).toBe("failed");
+    expect(state.batch.filter((candidate) => candidate.status === "done").map((candidate) => candidate.id)).toEqual(["a", "c"]);
+    expect(state.throughput.groupedGenerationCalls).toBe(1);
+    expect(state.throughput.groupedPages).toBe(3);
+  });
+
+  it("cancels a grouped invocation without writing siblings or leaving running rows", async () => {
+    seedBatch([grouped("a"), grouped("b")]);
+    const generateGroup: GenerateGroupFn = async () => {
+      newAbortController(PROJECT).abort();
+      throw new Error("Cancelled");
+    };
+    let singleCalls = 0;
+
+    await runBatch({
+      projectPath: PROJECT,
+      agent,
+      cwd: "/repo",
+      wikiDir: "/repo/.codewiki",
+      groupedGeneration: true,
+      generate: async (opts) => {
+        singleCalls++;
+        return okGenerate(opts);
+      },
+      generateGroup,
+    });
+
+    expect(singleCalls).toBe(0);
+    expect(getState(PROJECT).batch.every(
+      (candidate) => candidate.status === "failed" && candidate.error === "Cancelled by user",
+    )).toBe(true);
+    expect(getState(PROJECT).phase).toBe("summary");
   });
 
   it("continues past a per-page failure and records it (partial-failure policy)", async () => {

@@ -147,4 +147,24 @@ describe("generateValidatedJson", () => {
       { attempt: 2, errors: ["Could not extract a JSON block from the agent output."] },
     ]);
   });
+
+  it("reports each validation retry without counting the first attempt", async () => {
+    const retries: string[][] = [];
+    const agent = createFakeAgent({ respond: ["nope", '{"n":"bad"}', '{"n":2}'] });
+    const result = await generateValidatedJson<S, number>({
+      agent,
+      label: "Test",
+      buildPrompt: () => "p",
+      extract,
+      schema: Schema,
+      transform: (data) => ({ value: data.n }),
+      maxAttempts: 3,
+      onValidationRetry: (errors) => retries.push([...errors]),
+    });
+
+    expect(result).toEqual({ ok: true, value: 2 });
+    expect(retries).toHaveLength(2);
+    expect(retries[0][0]).toContain("Could not extract");
+    expect(retries[1][0]).toContain("n:");
+  });
 });

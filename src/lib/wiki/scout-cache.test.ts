@@ -21,6 +21,16 @@ const slice = (over: Partial<PlanningSlice> = {}): PlanningSlice => ({
   edges: [],
   areaIds: ["auth"],
   areaTitles: ["Auth"],
+  areaContext: [
+    {
+      id: "auth",
+      title: "Auth",
+      type: "overview",
+      role: "area",
+      parent: null,
+      purpose: "Authentication area",
+    },
+  ],
   nearbyPages: [],
   priority: { uniqueGaps: 1, degree: 5, areaCount: 1 },
   ...over,
@@ -77,7 +87,8 @@ describe("computeScoutCacheKey", () => {
     prompt: "scout prompt",
     evidenceHash: computeScoutEvidenceHash({
       fileHashes: { "a.ts": "111", "b.ts": "222" },
-      planningContext: [],
+      areaContext: [],
+      nearbyPages: [],
     }),
     agentId: "claude",
     model: "sonnet" as string | null,
@@ -95,7 +106,8 @@ describe("computeScoutCacheKey", () => {
       ...base,
       evidenceHash: computeScoutEvidenceHash({
         fileHashes: { "a.ts": "999", "b.ts": "222" },
-        planningContext: [],
+        areaContext: [],
+        nearbyPages: [],
       }),
     });
     expect(changed).not.toBe(computeScoutCacheKey(base));
@@ -106,6 +118,28 @@ describe("computeScoutCacheKey", () => {
     expect(computeScoutCacheKey({ ...base, prompt: "other" })).not.toBe(k);
     expect(computeScoutCacheKey({ ...base, agentId: "codex" })).not.toBe(k);
     expect(computeScoutCacheKey({ ...base, model: null })).not.toBe(k);
+  });
+
+  it("changes independently for relevant Area structure and nearby Page purpose", () => {
+    const source = { "a.ts": "111" };
+    const original = computeScoutEvidenceHash({
+      fileHashes: source,
+      areaContext: [{ id: "area-auth", parent: null, purpose: "Auth" }],
+      nearbyPages: [{ id: "login", purpose: "Login flow" }],
+    });
+    const areaChanged = computeScoutEvidenceHash({
+      fileHashes: source,
+      areaContext: [{ id: "area-auth", parent: "root", purpose: "Auth" }],
+      nearbyPages: [{ id: "login", purpose: "Login flow" }],
+    });
+    const nearbyChanged = computeScoutEvidenceHash({
+      fileHashes: source,
+      areaContext: [{ id: "area-auth", parent: null, purpose: "Auth" }],
+      nearbyPages: [{ id: "login", purpose: "Session login flow" }],
+    });
+
+    expect(areaChanged).not.toBe(original);
+    expect(nearbyChanged).not.toBe(original);
   });
 });
 
@@ -154,15 +188,89 @@ describe("withScoutCache", () => {
       calls++;
       return { ok: true as const, result: result({ candidates: [] }) };
     }) as typeof proposeSliceScout;
-    const cached = withScoutCache(inner, { dir });
+    const cacheResults: string[] = [];
+    const cached = withScoutCache(inner, { dir, onCache: (value) => cacheResults.push(value) });
 
     const a = await cached({ slice: slice(), agent: fakeAgent as never, cwd });
     const b = await cached({ slice: slice(), agent: fakeAgent as never, cwd });
 
     expect(a.ok && b.ok).toBe(true);
     expect(calls).toBe(1); // second call was a cache hit
+    expect(cacheResults).toEqual(["miss", "hit"]);
     const files = await readdir(dir);
     expect(files).toHaveLength(1);
+    await rm(cwd, { recursive: true, force: true });
+  });
+
+  it("preserves a hit when unrelated wiki context changes outside the slice", async () => {
+    const cwd = await seedScope();
+    let calls = 0;
+    const inner = (async () => {
+      calls++;
+      return { ok: true as const, result: result() };
+    }) as typeof proposeSliceScout;
+    const cacheResults: string[] = [];
+    const cached = withScoutCache(inner, { dir, onCache: (value) => cacheResults.push(value) });
+
+    await cached({ slice: slice(), agent: fakeAgent as never, cwd });
+    // A new unrelated Page is deliberately absent from this slice's local evidence.
+    await cached({ slice: slice(), agent: fakeAgent as never, cwd });
+
+    expect(calls).toBe(1);
+    expect(cacheResults).toEqual(["miss", "hit"]);
+    await rm(cwd, { recursive: true, force: true });
+  });
+
+  it("invalidates only when local Area or nearby Page evidence changes", async () => {
+    const cwd = await seedScope();
+    let calls = 0;
+    const inner = (async () => {
+      calls++;
+      return { ok: true as const, result: result() };
+    }) as typeof proposeSliceScout;
+    const cached = withScoutCache(inner, { dir });
+
+    await cached({ slice: slice(), agent: fakeAgent as never, cwd });
+    await cached({
+      slice: slice({
+        areaContext: [{ ...slice().areaContext![0], parent: "platform" }],
+      }),
+      agent: fakeAgent as never,
+      cwd,
+    });
+    await cached({
+      slice: slice({
+        nearbyPages: [{
+          id: "page-login",
+          title: "Login",
+          type: "flow",
+          role: "content",
+          parent: "auth",
+          purpose: "Changed locally related purpose",
+        }],
+      }),
+      agent: fakeAgent as never,
+      cwd,
+    });
+
+    expect(calls).toBe(3);
+    await rm(cwd, { recursive: true, force: true });
+  });
+
+  it("invalidates on Agent or model identity", async () => {
+    const cwd = await seedScope();
+    let calls = 0;
+    const inner = (async () => {
+      calls++;
+      return { ok: true as const, result: result() };
+    }) as typeof proposeSliceScout;
+    const cached = withScoutCache(inner, { dir });
+
+    await cached({ slice: slice(), agent: fakeAgent as never, cwd });
+    await cached({ slice: slice(), agent: { ...fakeAgent, id: "codex" } as never, cwd });
+    await cached({ slice: slice(), agent: { ...fakeAgent, model: "opus" } as never, cwd });
+
+    expect(calls).toBe(3);
     await rm(cwd, { recursive: true, force: true });
   });
 

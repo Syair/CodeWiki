@@ -187,6 +187,7 @@ export async function mergeScoutProposals(input: {
   cwd?: string;
   signal?: AbortSignal;
   maxAttempts?: number;
+  onValidationRetry?: () => void;
 }): Promise<MergeResult> {
   const pageBudget = Math.max(1, input.pageBudget ?? DEFAULT_PAGE_BUDGET);
   const totalCandidates = input.scouts.reduce((n, s) => n + s.candidates.length, 0);
@@ -271,6 +272,7 @@ export async function mergeScoutProposals(input: {
     maxAttempts: input.maxAttempts,
     cwd: input.cwd,
     signal: input.signal,
+    onValidationRetry: input.onValidationRetry,
   });
   if (!outcome.ok) return { ok: false, error: outcome.error };
   return { ok: true, pages: outcome.value, hiddenByDecisions };

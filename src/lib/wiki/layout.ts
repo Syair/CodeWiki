@@ -51,6 +51,21 @@ export function scoutCacheDir(wikiDir: string): string {
   return join(cacheDir(wikiDir), "scouts");
 }
 
+/** Bounded machine-local history of terminal Planning throughput summaries. */
+export function planningRunHistoryPath(wikiDir: string): string {
+  return join(cacheDir(wikiDir), "planning-runs.json");
+}
+
+/** Durable machine-local Planning proposals; never committed wiki truth. */
+export function planningBacklogPath(wikiDir: string): string {
+  return join(cacheDir(wikiDir), "planning-backlog.json");
+}
+
+/** Latest provisional scout-ahead evidence awaiting post-generation recheck. */
+export function scoutAheadPath(wikiDir: string): string {
+  return join(cacheDir(wikiDir), "scout-ahead.json");
+}
+
 /** The global expand write-lock directory (ADR-0020). */
 export function expandLockDir(wikiDir: string): string {
   return join(locksDir(wikiDir), "expand");

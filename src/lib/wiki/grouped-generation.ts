@@ -1,0 +1,164 @@
+import type { Agent } from "@/lib/agents";
+import { systemGit } from "@/lib/git";
+import { extractMdx } from "./extract";
+import type { BatchPageState } from "./outline-state";
+import { buildPagePrompt, type ExistingPage } from "./prompts";
+import { loadRoutingMap } from "./routing-map";
+
+export const MAX_GROUPED_PAGES = 3;
+
+export type GenerationGroup = {
+  key: string;
+  pages: BatchPageState[];
+};
+
+function groupKey(page: BatchPageState): string | null {
+  const slices = page.evidence?.sourceSliceIds ?? [];
+  if (slices.length !== 1) return null;
+  return JSON.stringify({
+    slice: slices[0],
+    parent: page.parent ?? null,
+    planningBrief: page.planningBrief ?? null,
+  });
+}
+
+/** Group only approved Pages from one source slice and compatible generation scope. */
+export function planGenerationGroups(pages: readonly BatchPageState[]): {
+  groups: GenerationGroup[];
+  singles: BatchPageState[];
+} {
+  const buckets = new Map<string, BatchPageState[]>();
+  const singles: BatchPageState[] = [];
+  for (const page of pages) {
+    const key = groupKey(page);
+    if (!key) {
+      singles.push(page);
+      continue;
+    }
+    (buckets.get(key) ?? buckets.set(key, []).get(key)!).push(page);
+  }
+  const groups: GenerationGroup[] = [];
+  for (const [key, bucket] of buckets) {
+    for (let index = 0; index < bucket.length; index += MAX_GROUPED_PAGES) {
+      const chunk = bucket.slice(index, index + MAX_GROUPED_PAGES);
+      if (chunk.length >= 2) groups.push({ key, pages: chunk });
+      else singles.push(...chunk);
+    }
+  }
+  return { groups, singles };
+}
+
+export type GroupedPageOutput = {
+  pageId: string;
+  source: string | null;
+  complete: boolean;
+};
+
+export type GroupedGenerationResult = {
+  outputs: GroupedPageOutput[];
+  generatedAtSha: string;
+  generatedAt: string;
+};
+
+const sectionPattern = (pageId: string) =>
+  new RegExp(
+    `<CODEWIKI_PAGE\\s+id=["']${pageId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["']>([\\s\\S]*?)<\\/CODEWIKI_PAGE>`,
+  );
+
+export function extractGroupedPageOutputs(
+  stdout: string,
+  expectedIds: readonly string[],
+): GroupedPageOutput[] {
+  const manifestMatch = stdout.match(/```json\s*([\s\S]*?)```/);
+  let manifestIds = new Set<string>();
+  if (manifestMatch) {
+    try {
+      const parsed = JSON.parse(manifestMatch[1]) as { pages?: Array<{ id?: unknown }> };
+      manifestIds = new Set(
+        (parsed.pages ?? [])
+          .map((page) => page.id)
+          .filter((id): id is string => typeof id === "string"),
+      );
+    } catch {
+      manifestIds = new Set();
+    }
+  }
+
+  return expectedIds.map((pageId) => {
+    if (!manifestIds.has(pageId)) return { pageId, source: null, complete: false };
+    const section = stdout.match(sectionPattern(pageId))?.[1] ?? "";
+    const extracted = extractMdx(section);
+    return { pageId, source: extracted.source, complete: extracted.complete };
+  });
+}
+
+export async function generatePageGroup(input: {
+  pages: readonly BatchPageState[];
+  agent: Agent;
+  cwd: string;
+  wikiDir: string;
+  signal?: AbortSignal;
+  onChunk?: (chunk: string) => void;
+}): Promise<GroupedGenerationResult> {
+  if (input.pages.length < 2 || input.pages.length > MAX_GROUPED_PAGES) {
+    throw new Error(`Grouped generation requires 2-${MAX_GROUPED_PAGES} Pages.`);
+  }
+  const generatedAtSha = await systemGit.headSha(input.cwd);
+  if (!generatedAtSha) throw new Error("Cannot group-generate Pages without a git HEAD.");
+  const generatedAt = new Date().toISOString();
+  const map = await loadRoutingMap(input.wikiDir);
+  const existingPages: ExistingPage[] = (map?.pages ?? []).map((page) => ({
+    title: page.title,
+    type: page.type,
+    purpose: page.purpose,
+  }));
+  const pagePrompts = input.pages.map((page) => ({
+    id: page.id,
+    title: page.title,
+    prompt: buildPagePrompt({
+      topic: page.topic,
+      type: page.type,
+      purpose: page.purpose,
+      planningBrief: page.planningBrief,
+      generatedAtSha,
+      generatedAt,
+      agentId: input.agent.id,
+      agentVersion: input.agent.version,
+      existingPages,
+    }),
+  }));
+  const manifest = JSON.stringify({
+    pages: pagePrompts.map((page) => ({ id: page.id, title: page.title })),
+  });
+  const prompt = `Generate ${pagePrompts.length} complete CodeWiki Pages in one response.
+
+The response contract is strict:
+1. Start with this exact manifest in a fenced JSON block: \`${manifest}\`.
+2. Then emit one independently extractable section per manifest entry, in manifest order:
+   <CODEWIKI_PAGE id="PAGE_ID">
+   \`\`\`mdx
+   ...the complete Page...
+   \`\`\`
+   CODEWIKI_PAGE_COMPLETE
+   </CODEWIKI_PAGE>
+3. Never combine documents or place one Page inside another Page's fence.
+
+Each Page has its own full authoring instruction below. Follow every instruction except its single-document response framing; the grouped response contract above replaces that framing.
+
+${pagePrompts.map((page) => `## ${page.id}: ${page.title}\n\n${page.prompt}`).join("\n\n---\n\n")}`;
+
+  const result = await input.agent.invoke(prompt, {
+    cwd: input.cwd,
+    signal: input.signal,
+    onChunk: input.onChunk,
+  });
+  if (input.signal?.aborted || result.code === 143) throw new Error("Cancelled");
+  if (result.code !== 0) {
+    throw new Error(`Grouped generation agent exited with code ${result.code}`);
+  }
+  return {
+    outputs: extractGroupedPageOutputs(result.stdout, input.pages.map((page) => page.id)),
+    generatedAtSha,
+    generatedAt,
+  };
+}

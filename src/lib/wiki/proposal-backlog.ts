@@ -1,0 +1,381 @@
+import { createHash } from "node:crypto";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { findDuplicate } from "./expand";
+import { planningBacklogPath } from "./layout";
+import { activeDecisionFor, type PlanningDecision } from "./planning-decisions";
+import type { PlanningSlice } from "./planning-slices";
+import type { DraftPage } from "./outline-state";
+import type { EvidenceProposedPage } from "./merge-run";
+import type { RoutingMap } from "./routing-map";
+import type { ScoutResult } from "./scout-run";
+import { hashSliceFiles } from "./scout-cache";
+
+export const PLANNING_BACKLOG_VERSION = 1;
+
+export type ProposalBacklogStatus =
+  | "ready"
+  | "approved"
+  | "generating"
+  | "covered"
+  | "stale"
+  | "deferred"
+  | "not-useful";
+
+export type ProposalBacklogEntry = DraftPage & {
+  status: ProposalBacklogStatus;
+  createdAt: string;
+  updatedAt: string;
+  sourceFiles: string[];
+  sourceHashes: Record<string, string>;
+  sliceEvidenceHashes: Record<string, string>;
+  localEvidenceHashes: Record<string, string>;
+  forcedParent: string | null;
+};
+
+type BacklogFile = { version: number; entries: ProposalBacklogEntry[] };
+const BACKLOG_STATUSES = new Set<ProposalBacklogStatus>([
+  "ready",
+  "approved",
+  "generating",
+  "covered",
+  "stale",
+  "deferred",
+  "not-useful",
+]);
+
+function stable(value: unknown): string {
+  return createHash("sha256").update(JSON.stringify(value), "utf8").digest("hex");
+}
+
+function localEvidenceHash(slice: PlanningSlice): string {
+  return stable({ areas: slice.areaContext ?? [], nearby: slice.nearbyPages });
+}
+
+export function proposalBacklogId(proposal: EvidenceProposedPage): string {
+  return `proposal-${stable({
+    title: proposal.title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(),
+    type: proposal.type,
+    evidence: proposal.evidence.evidenceHash,
+  }).slice(0, 24)}`;
+}
+
+function isEntry(value: unknown): value is ProposalBacklogEntry {
+  if (!value || typeof value !== "object") return false;
+  const entry = value as Partial<ProposalBacklogEntry>;
+  return (
+    typeof entry.id === "string" &&
+    typeof entry.title === "string" &&
+    typeof entry.topic === "string" &&
+    typeof entry.status === "string" &&
+    BACKLOG_STATUSES.has(entry.status as ProposalBacklogStatus) &&
+    Array.isArray(entry.sourceFiles) &&
+    Array.isArray(entry.candidate_references) &&
+    Boolean(entry.evidence) &&
+    typeof entry.sourceHashes === "object" &&
+    typeof entry.sliceEvidenceHashes === "object" &&
+    typeof entry.localEvidenceHashes === "object"
+  );
+}
+
+export async function readProposalBacklog(wikiDir: string): Promise<ProposalBacklogEntry[]> {
+  try {
+    const parsed = JSON.parse(await readFile(planningBacklogPath(wikiDir), "utf8")) as BacklogFile;
+    if (parsed.version !== PLANNING_BACKLOG_VERSION || !Array.isArray(parsed.entries)) return [];
+    return parsed.entries.filter(isEntry);
+  } catch {
+    return [];
+  }
+}
+
+const writes = new Map<string, Promise<void>>();
+
+async function writeBacklogFile(path: string, entries: ProposalBacklogEntry[]): Promise<void> {
+  await mkdir(dirname(path), { recursive: true });
+  const tmp = `${path}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
+  await writeFile(
+    tmp,
+    JSON.stringify({ version: PLANNING_BACKLOG_VERSION, entries } satisfies BacklogFile, null, 2),
+    "utf8",
+  );
+  await rename(tmp, path);
+}
+
+async function enqueueBacklogWrite(wikiDir: string, work: () => Promise<void>): Promise<void> {
+  const path = planningBacklogPath(wikiDir);
+  const prior = writes.get(path) ?? Promise.resolve();
+  const next = prior.catch(() => {}).then(work);
+  writes.set(path, next);
+  try {
+    await next;
+  } finally {
+    if (writes.get(path) === next) writes.delete(path);
+  }
+}
+
+async function writeBacklog(wikiDir: string, entries: ProposalBacklogEntry[]): Promise<void> {
+  const path = planningBacklogPath(wikiDir);
+  await enqueueBacklogWrite(wikiDir, () => writeBacklogFile(path, entries));
+}
+
+export async function persistMergedProposals(input: {
+  cwd: string;
+  wikiDir: string;
+  proposals: readonly EvidenceProposedPage[];
+  scouts: readonly ScoutResult[];
+  slices: readonly PlanningSlice[];
+  forcedParent?: string | null;
+  now?: string;
+}): Promise<DraftPage[]> {
+  const now = input.now ?? new Date().toISOString();
+  const existing = await readProposalBacklog(input.wikiDir);
+  const byId = new Map(existing.map((entry) => [entry.id, entry]));
+  const scoutBySlice = new Map(input.scouts.map((scout) => [scout.sliceId, scout]));
+  const sliceById = new Map(input.slices.map((slice) => [slice.id, slice]));
+  const drafts: DraftPage[] = [];
+
+  for (const proposal of input.proposals) {
+    const id = proposalBacklogId(proposal);
+    const prior = byId.get(id);
+    const sourceSlices = proposal.evidence.sourceSliceIds
+      .map((sliceId) => sliceById.get(sliceId))
+      .filter((slice): slice is PlanningSlice => Boolean(slice));
+    const sourceFiles = [...new Set(sourceSlices.flatMap((slice) => [
+      ...slice.seedGaps,
+      ...slice.contextFiles,
+    ]))].sort();
+    const sourceHashes = await hashSliceFiles(sourceFiles, (path) =>
+      readFile(join(input.cwd, path), "utf8"),
+    );
+    const draft: DraftPage = {
+      id,
+      origin: "agent",
+      title: proposal.title,
+      type: proposal.type,
+      purpose: proposal.purpose,
+      topic: proposal.topic,
+      candidate_references: proposal.candidate_references,
+      evidence: proposal.evidence,
+    };
+    const entry: ProposalBacklogEntry = {
+      ...draft,
+      status: "ready",
+      createdAt: prior?.createdAt ?? now,
+      updatedAt: now,
+      sourceFiles,
+      sourceHashes,
+      sliceEvidenceHashes: Object.fromEntries(
+        proposal.evidence.sourceSliceIds.map((sliceId) => [
+          sliceId,
+          scoutBySlice.get(sliceId)?.evidenceHash ?? "",
+        ]),
+      ),
+      localEvidenceHashes: Object.fromEntries(
+        sourceSlices.map((slice) => [slice.id, localEvidenceHash(slice)]),
+      ),
+      forcedParent: input.forcedParent ?? null,
+    };
+    byId.set(id, entry);
+    drafts.push(draft);
+  }
+  await writeBacklog(input.wikiDir, [...byId.values()]);
+  return drafts;
+}
+
+function decisionStatus(
+  entry: ProposalBacklogEntry,
+  decisions: readonly PlanningDecision[],
+  map: RoutingMap,
+): ProposalBacklogStatus | null {
+  const decision = activeDecisionFor(decisions, entry, map);
+  if (!decision) return null;
+  if (decision.reason === "defer") return "deferred";
+  if (decision.reason === "not-useful") return "not-useful";
+  return "covered";
+}
+
+function sourceHashesEqual(a: Record<string, string>, b: Record<string, string>): boolean {
+  const canonical = (value: Record<string, string>) =>
+    Object.keys(value).sort().map((path) => [path, value[path]]);
+  return stable(canonical(a)) === stable(canonical(b));
+}
+
+function plausiblyOverlapsCurrentWiki(entry: ProposalBacklogEntry, map: RoutingMap): boolean {
+  if (findDuplicate(map, entry.title)) return true;
+  if (entry.evidence?.nearbyPageIds.some((id) => map.pages.some((page) => page.id === id))) return true;
+  const paths = new Set(entry.candidate_references.map((reference) => reference.path));
+  if (map.pages.some((page) => page.references.some((path) => paths.has(path)))) return true;
+  return map.pages.some((page) =>
+    entry.evidence?.areaIds.includes(page.id) || page.parent === entry.forcedParent,
+  );
+}
+
+export async function refreshProposalBacklog(input: {
+  cwd: string;
+  wikiDir: string;
+  map: RoutingMap;
+  liveGapFiles: readonly string[];
+  slices: readonly PlanningSlice[];
+  decisions: readonly PlanningDecision[];
+  forcedParentByArea?: Record<string, string | null>;
+  now?: string;
+}): Promise<ProposalBacklogEntry[]> {
+  const entries = await readProposalBacklog(input.wikiDir);
+  const sliceById = new Map(input.slices.map((slice) => [slice.id, slice]));
+  const gaps = new Set(input.liveGapFiles);
+  const now = input.now ?? new Date().toISOString();
+  for (const entry of entries) {
+    const currentHashes = await hashSliceFiles(entry.sourceFiles, (path) =>
+      readFile(join(input.cwd, path), "utf8"),
+    );
+    let status = entry.status;
+    if (!sourceHashesEqual(entry.sourceHashes, currentHashes)) {
+      status = "stale";
+    } else if (entry.evidence?.sourceSliceIds.some((sliceId) => {
+      const slice = sliceById.get(sliceId);
+      return slice && entry.localEvidenceHashes[sliceId] !== localEvidenceHash(slice);
+    })) {
+      status = "stale";
+    } else if (entry.evidence?.areaIds.some((areaId) => {
+      if (!input.forcedParentByArea || !(areaId in input.forcedParentByArea)) return false;
+      return input.forcedParentByArea[areaId] !== entry.forcedParent;
+    })) {
+      status = "stale";
+    } else if (
+      entry.evidence?.targetFiles.length &&
+      entry.evidence.targetFiles.every((path) => !gaps.has(path))
+    ) {
+      status = "covered";
+    } else {
+      const decided = decisionStatus(entry, input.decisions, input.map);
+      if (decided) status = decided;
+      else if (plausiblyOverlapsCurrentWiki(entry, input.map) && findDuplicate(input.map, entry.title)) {
+        status = "covered";
+      } else if (status !== "ready") {
+        // A process may have stopped after approval/generation started. If live
+        // truth still says the proposal is a fresh gap, return it to review.
+        status = "ready";
+      }
+    }
+    if (status !== entry.status) {
+      entry.status = status;
+      entry.updatedAt = now;
+    }
+  }
+  await writeBacklog(input.wikiDir, entries);
+  return entries;
+}
+
+export async function updateProposalBacklogStatus(
+  wikiDir: string,
+  ids: readonly string[],
+  status: ProposalBacklogStatus,
+): Promise<void> {
+  const wanted = new Set(ids);
+  const path = planningBacklogPath(wikiDir);
+  await enqueueBacklogWrite(wikiDir, async () => {
+    const entries = await readProposalBacklog(wikiDir);
+    const now = new Date().toISOString();
+    let changed = false;
+    for (const entry of entries) {
+      if (!wanted.has(entry.id)) continue;
+      entry.status = status;
+      entry.updatedAt = now;
+      changed = true;
+    }
+    if (changed) await writeBacklogFile(path, entries);
+  });
+}
+
+export function readyBacklogDrafts(
+  entries: readonly ProposalBacklogEntry[],
+  sliceIds: readonly string[],
+  limit: number,
+): DraftPage[] {
+  const selected = new Set(sliceIds);
+  const candidates = entries
+    .filter(
+      (entry) =>
+        entry.status === "ready" &&
+        entry.evidence?.sourceSliceIds.some((sliceId) => selected.has(sliceId)),
+    )
+    .sort((a, b) => a.id.localeCompare(b.id));
+  const chosen: ProposalBacklogEntry[] = [];
+  const coveredAreas = new Set<string>();
+  const coveredGaps = new Set<string>();
+  const capacity = Math.max(0, limit);
+  while (chosen.length < capacity && candidates.length > 0) {
+    let bestIndex = 0;
+    let bestScore = Number.NEGATIVE_INFINITY;
+    for (let index = 0; index < candidates.length; index += 1) {
+      const entry = candidates[index];
+      const areaKeys = entry.evidence?.areaIds.length
+        ? entry.evidence.areaIds
+        : (entry.evidence?.sourceSliceIds ?? []);
+      const newAreas = areaKeys.filter((areaId) => !coveredAreas.has(areaId)).length;
+      const newGaps = (entry.evidence?.targetFiles ?? [])
+        .filter((path) => !coveredGaps.has(path)).length;
+      const crossArea = Math.max(0, areaKeys.length - 1);
+      const score = newAreas * 1_000_000 + newGaps * 10_000 + crossArea * 100 +
+        (entry.evidence?.targetFiles.length ?? 0);
+      if (score > bestScore) {
+        bestScore = score;
+        bestIndex = index;
+      }
+    }
+    const [entry] = candidates.splice(bestIndex, 1);
+    chosen.push(entry);
+    const areaKeys = entry.evidence?.areaIds.length
+      ? entry.evidence.areaIds
+      : (entry.evidence?.sourceSliceIds ?? []);
+    areaKeys.forEach((areaId) => coveredAreas.add(areaId));
+    entry.evidence?.targetFiles.forEach((path) => coveredGaps.add(path));
+  }
+  return chosen
+    .map((entry) => ({
+      id: entry.id,
+      origin: entry.origin,
+      title: entry.title,
+      type: entry.type,
+      purpose: entry.purpose,
+      topic: entry.topic,
+      candidate_references: entry.candidate_references,
+      evidence: entry.evidence,
+    }));
+}
+
+export function invalidateBacklogForPageChange(
+  entries: readonly ProposalBacklogEntry[],
+  page: { id: string; title: string; references: readonly string[]; parent: string | null },
+): ProposalBacklogEntry[] {
+  const refs = new Set(page.references);
+  return entries.map((entry) => {
+    const plausible =
+      Boolean(findDuplicate({ version: 1 as never, pages: [{
+        ...page,
+        references: [...page.references],
+        slug: page.id,
+        path: `${page.id}.mdx`,
+        url: `/wiki/${page.id}`,
+        type: "module",
+        purpose: "",
+        provenance: null,
+        symbols: [], files: [...page.references], lines: [], capabilities: [],
+      }], byFile: {}, bySymbol: {} }, entry.title)) ||
+      entry.candidate_references.some((reference) => refs.has(reference.path)) ||
+      entry.evidence?.nearbyPageIds.includes(page.id) ||
+      (entry.forcedParent !== null && entry.forcedParent === page.parent);
+    return plausible ? { ...entry, status: "stale", updatedAt: new Date().toISOString() } : entry;
+  });
+}
+
+export function invalidateBacklogForAreaChange(
+  entries: readonly ProposalBacklogEntry[],
+  areaId: string,
+): ProposalBacklogEntry[] {
+  return entries.map((entry) =>
+    entry.evidence?.areaIds.includes(areaId)
+      ? { ...entry, status: "stale", updatedAt: new Date().toISOString() }
+      : entry,
+  );
+}

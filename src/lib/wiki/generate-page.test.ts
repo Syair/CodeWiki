@@ -9,6 +9,7 @@ import { capabilitySearchHits } from "./capability-search";
 import { generatePage, type GenEvent } from "./generate-page";
 import { CODEWIKI_PAGE_COMPLETE } from "./page-completeness";
 import { WIKI_DIR } from "./read";
+import { extractMdx } from "./extract";
 
 /**
  * Fake-driven tests for the per-page generation pipeline — the payoff of the
@@ -211,6 +212,40 @@ describe("generatePage (fake agent)", () => {
     // The retry prompt restates the first attempt's validation errors.
     expect(agent.calls[1].prompt).toContain("previous attempt failed validation");
     expect(events.some((e) => e.kind === "validation-error")).toBe(true);
+  });
+
+  it("validates and writes a prefetched grouped document without another Agent call", async () => {
+    const agent = createFakeAgent({ respond: "should not run" });
+    const extracted = extractMdx(validPage("Grouped auth"));
+    const result = await generatePage({
+      agent,
+      topic: "Grouped auth",
+      cwd,
+      wikiDir,
+      generatedAtSha: "deadbee",
+      initialOutput: { source: extracted.source, complete: extracted.complete },
+    });
+
+    expect(result.ok).toBe(true);
+    expect(agent.calls).toHaveLength(0);
+    expect(await readFile(join(wikiDir, "grouped-auth.mdx"), "utf8")).toContain("title: Grouped auth");
+  });
+
+  it("retries a missing grouped document through the existing single-Page path", async () => {
+    const agent = createFakeAgent({ respond: validPage("Recovered auth") });
+    const result = await generatePage({
+      agent,
+      topic: "Recovered auth",
+      cwd,
+      wikiDir,
+      generatedAtSha: "deadbee",
+      initialOutput: { source: null, complete: false },
+    });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.attempts).toBe(2);
+    expect(agent.calls).toHaveLength(1);
+    expect(agent.calls[0].prompt).toContain("previous attempt failed validation");
   });
 
   it("stamps the approved purpose and includes the local Planning Brief", async () => {

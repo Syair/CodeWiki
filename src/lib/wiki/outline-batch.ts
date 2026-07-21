@@ -21,14 +21,27 @@ import {
   getState,
   patchBatchPage,
   patchState,
+  recordPlanningGroupedGeneration,
+  recordPlanningValidationRetry,
   transitionPhase,
   type BatchPageState,
 } from "@/lib/wiki/outline-state";
 import { meteredAgent, type Agent } from "@/lib/agents";
+import { capacityLimitedAgent, configuredAgentCapacity } from "@/lib/agents/capacity";
 import { recordCall } from "@/lib/wiki/token-usage";
 import { categorizeAreas } from "@/lib/wiki/category-service";
 import { writeRoutingMap } from "@/lib/wiki/routing-map";
 import { systemGit } from "@/lib/git";
+import { persistPlanningThroughput } from "@/lib/wiki/planning-throughput-service";
+import {
+  generatePageGroup,
+  planGenerationGroups,
+  type GroupedGenerationResult,
+} from "@/lib/wiki/grouped-generation";
+import {
+  updateProposalBacklogStatus,
+  type ProposalBacklogStatus,
+} from "@/lib/wiki/proposal-backlog";
 
 export const BATCH_CONCURRENCY = 3;
 
@@ -39,6 +52,19 @@ export type GenerateFn = (opts: GenerateOptions) => Promise<GenerateResult>;
 /** The Category rollup call (ADR-0032), injectable for the same reason — the
  *  batch-completion hook is testable without a real Agent or filesystem. */
 export type CategorizeFn = typeof categorizeAreas;
+export type GenerateGroupFn = typeof generatePageGroup;
+
+async function setBacklogStatus(
+  wikiDir: string,
+  pageId: string,
+  status: ProposalBacklogStatus,
+): Promise<void> {
+  try {
+    await updateProposalBacklogStatus(wikiDir, [pageId], status);
+  } catch (error) {
+    console.error(`[outline-batch] failed to mark proposal ${status}:`, error);
+  }
+}
 
 type RunOnePageOptions = {
   projectPath: string;
@@ -48,14 +74,29 @@ type RunOnePageOptions = {
   wikiDir: string;
   abortSignal: AbortSignal;
   generate: GenerateFn;
+  initialOutput?: { source: string | null; complete: boolean };
+  generatedAtSha?: string;
+  generatedAt?: string;
 };
 
 async function runOnePage(opts: RunOnePageOptions): Promise<void> {
-  const { projectPath, page, agent, cwd, wikiDir, abortSignal, generate } = opts;
+  const {
+    projectPath,
+    page,
+    agent,
+    cwd,
+    wikiDir,
+    abortSignal,
+    generate,
+    initialOutput,
+    generatedAtSha,
+    generatedAt,
+  } = opts;
   patchBatchPage(projectPath, page.id, {
     status: "running",
     startedAt: new Date().toISOString(),
   });
+  await setBacklogStatus(wikiDir, page.id, "generating");
 
   try {
     const result = await generate({
@@ -71,6 +112,9 @@ async function runOnePage(opts: RunOnePageOptions): Promise<void> {
       // leave this undefined and auto-file by citation. Provenance is left at
       // its default ("outline") — the reviewed-creation contract for COD-71.
       parent: page.parent,
+      initialOutput,
+      generatedAtSha,
+      generatedAt,
       abortSignal,
       onEvent: (event) => {
         switch (event.kind) {
@@ -86,6 +130,7 @@ async function runOnePage(opts: RunOnePageOptions): Promise<void> {
             );
             break;
           case "validation-error":
+            recordPlanningValidationRetry(projectPath);
             appendBatchStdout(
               projectPath,
               page.id,
@@ -110,6 +155,7 @@ async function runOnePage(opts: RunOnePageOptions): Promise<void> {
         attempts: result.attempts,
         finishedAt: new Date().toISOString(),
       });
+      await setBacklogStatus(wikiDir, page.id, "covered");
     } else if (result.phase === "cancelled") {
       // Cancellation isn't a failure of this page — the outer cancel
       // handler at the end of runBatch will sweep through and mark this
@@ -132,6 +178,8 @@ async function runOnePage(opts: RunOnePageOptions): Promise<void> {
         attempts: result.attempts,
         finishedAt: new Date().toISOString(),
       });
+      await setBacklogStatus(wikiDir, page.id, "approved");
+      await setBacklogStatus(wikiDir, page.id, "approved");
     }
   } catch (err) {
     patchBatchPage(projectPath, page.id, {
@@ -139,6 +187,7 @@ async function runOnePage(opts: RunOnePageOptions): Promise<void> {
       error: err instanceof Error ? err.message : String(err),
       finishedAt: new Date().toISOString(),
     });
+    await setBacklogStatus(wikiDir, page.id, "approved");
   }
 }
 
@@ -152,7 +201,81 @@ export type StartBatchOptions = {
   /** Category rollup call; defaults to the real `categorizeAreas`. Injected in
    *  tests. Only invoked when the run is an Area bootstrap (ADR-0032). */
   categorize?: CategorizeFn;
+  /** Opt-in pilot. Ordinary generation stays single-Page when false/omitted. */
+  groupedGeneration?: boolean;
+  /** Grouped Agent invocation seam for isolated tests. */
+  generateGroup?: GenerateGroupFn;
 };
+
+async function runGroupedPages(input: {
+  projectPath: string;
+  pages: BatchPageState[];
+  agent: Agent;
+  cwd: string;
+  wikiDir: string;
+  signal: AbortSignal;
+  generate: GenerateFn;
+  generateGroup: GenerateGroupFn;
+}): Promise<void> {
+  const { projectPath, pages, agent, cwd, wikiDir, signal, generate, generateGroup } = input;
+  for (const page of pages) {
+    patchBatchPage(projectPath, page.id, {
+      status: "running",
+      startedAt: new Date().toISOString(),
+    });
+  }
+
+  let grouped: GroupedGenerationResult;
+  try {
+    grouped = await generateGroup({
+      pages,
+      agent,
+      cwd,
+      wikiDir,
+      signal,
+      onChunk: (chunk) => {
+        for (const page of pages) appendBatchStdout(projectPath, page.id, chunk);
+      },
+    });
+    recordPlanningGroupedGeneration(projectPath, pages.length);
+  } catch (error) {
+    if (signal.aborted || (error instanceof Error && error.message === "Cancelled")) {
+      for (const page of pages) {
+        patchBatchPage(projectPath, page.id, {
+          status: "failed",
+          error: "Cancelled by user",
+          finishedAt: new Date().toISOString(),
+        });
+      }
+      return;
+    }
+    // A failed grouped call degrades to the established single-Page lane.
+    for (const page of pages) {
+      await runOnePage({ projectPath, page, agent, cwd, wikiDir, abortSignal: signal, generate });
+    }
+    return;
+  }
+
+  for (const page of pages) {
+    const output = grouped.outputs.find((candidate) => candidate.pageId === page.id) ?? {
+      pageId: page.id,
+      source: null,
+      complete: false,
+    };
+    await runOnePage({
+      projectPath,
+      page,
+      agent,
+      cwd,
+      wikiDir,
+      abortSignal: signal,
+      generate,
+      initialOutput: { source: output.source, complete: output.complete },
+      generatedAtSha: grouped.generatedAtSha,
+      generatedAt: grouped.generatedAt,
+    });
+  }
+}
 
 /**
  * Kick off the batch in the background. Caller must have already populated
@@ -169,6 +292,8 @@ export async function runBatch(
     wikiDir,
     generate = generatePage,
     categorize = categorizeAreas,
+    groupedGeneration = process.env.CODEWIKI_GROUPED_GENERATION === "1",
+    generateGroup = generatePageGroup,
   } = opts;
   const controller = getAbortController(projectPath);
   if (!controller) throw new Error("No abort controller for batch run");
@@ -177,33 +302,55 @@ export async function runBatch(
   // Meter every per-page agent call into the run's *generation* bucket. Wrapping
   // here covers all pages the pump launches — each `runOnePage` gets the metered
   // agent. Estimated from prompt + output text (see `token-usage.ts`).
-  const agent = meteredAgent(baseAgent, (call) =>
+  const agent = meteredAgent(
+    capacityLimitedAgent(baseAgent, { key: projectPath, limit: configuredAgentCapacity() }),
+    (call) =>
     recordCall(getState(projectPath).tokenUsage.generation, call),
   );
 
   const state = getState(projectPath);
-  const queue = state.batch.filter((p) => p.status === "queued").map((p) => p.id);
+  const queuedPages = state.batch.filter((page) => page.status === "queued");
+  const planned = groupedGeneration
+    ? planGenerationGroups(queuedPages)
+    : { groups: [], singles: queuedPages };
+  const work = [
+    ...planned.groups.map((group) => ({ kind: "group" as const, ids: group.pages.map((page) => page.id) })),
+    ...planned.singles.map((page) => ({ kind: "single" as const, ids: [page.id] })),
+  ];
 
   let cursor = 0;
   const inFlight: Set<Promise<void>> = new Set();
 
   const launchNext = (): boolean => {
     if (signal.aborted) return false;
-    if (cursor >= queue.length) return false;
-    const id = queue[cursor++];
+    if (cursor >= work.length) return false;
+    const item = work[cursor++];
     const current = getState(projectPath);
-    const page = current.batch.find((p) => p.id === id);
-    if (!page) return launchNext();
-    if (page.status !== "queued") return launchNext();
-    const p = runOnePage({
-      projectPath,
-      page,
-      agent,
-      cwd,
-      wikiDir,
-      abortSignal: signal,
-      generate,
-    }).finally(() => {
+    const pages = item.ids
+      .map((id) => current.batch.find((page) => page.id === id))
+      .filter((page): page is BatchPageState => Boolean(page && page.status === "queued"));
+    if (pages.length === 0) return launchNext();
+    const task = item.kind === "group" && pages.length >= 2
+      ? runGroupedPages({
+          projectPath,
+          pages,
+          agent,
+          cwd,
+          wikiDir,
+          signal,
+          generate,
+          generateGroup,
+        })
+      : runOnePage({
+          projectPath,
+          page: pages[0],
+          agent,
+          cwd,
+          wikiDir,
+          abortSignal: signal,
+          generate,
+        });
+    const p = task.finally(() => {
       inFlight.delete(p);
     });
     inFlight.add(p);
@@ -269,6 +416,11 @@ export async function runBatch(
 
   patchState(projectPath, { doneRedirectSlug: landing });
   transitionPhase(projectPath, "summary");
+  try {
+    await persistPlanningThroughput({ projectPath, wikiDir });
+  } catch (error) {
+    console.error("[outline-batch] failed to persist Planning throughput:", error);
+  }
 }
 
 /**
@@ -309,4 +461,9 @@ export async function retryOnePage(opts: {
     abortSignal: controller.signal,
     generate,
   });
+  try {
+    await persistPlanningThroughput({ projectPath, wikiDir });
+  } catch (error) {
+    console.error("[outline-batch] failed to update Planning throughput:", error);
+  }
 }

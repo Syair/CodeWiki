@@ -1,5 +1,7 @@
 # Outline pass: pipeline shape, persistence, and review surface
 
+> **Amended by [ADR-0035](0035-durable-evidence-validated-planning-backlog.md).** This supersedes the original memory-only draft decision below. Interactive run state remains memory-only, but successful evidence-bearing proposals enter a versioned machine-local backlog and may be restored only after current source, Area, Page, decision, Routing-map, and Coverage revalidation.
+
 > **Amended by [ADR-0034](0034-lifecycle-aware-outline-planning.md).** One tagged Planning Interface replaces the overlapping start modes; drafts remain memory-only, proposal evidence survives review/generation, and only explicit personal decisions are durable.
 
 > **Amended by [ADR-0013](0013-hierarchical-identity-forest-and-routing-map.md).** Outline-pass pages now receive an immutable **id** and land as forest **roots**; filing them under parents in the navigation forest is deferred to **Consolidation** (ADR-0015), not done by the outline pass. The review surface and pipeline below are otherwise unchanged.

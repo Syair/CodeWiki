@@ -6,7 +6,7 @@ import { createFakeAgent } from "@/lib/agents";
 import { runOutlinePipeline } from "./outline-run";
 import { WIKI_DIR } from "./read";
 import { getState, newAbortController, patchState } from "./outline-state";
-import { buildRoutingMap } from "./routing-map";
+import { buildRoutingMap, type PageInput } from "./routing-map";
 import { buildPlanningBrief } from "./planning-brief";
 
 /**
@@ -214,6 +214,81 @@ describe("runOutlinePipeline (fake agent)", () => {
     await expect(readFile(join(wikiDir, ".survey.md"), "utf8")).rejects.toMatchObject({
       code: "ENOENT",
     });
+  });
+
+  it("deduplicates cached scout proposals against a freshly loaded complete Routing map", async () => {
+    patchState(cwd, { phase: "surveying" });
+    const scout = {
+      candidates: [{
+        title: "Auth handling",
+        type: "flow",
+        purpose: "How auth works.",
+        topic: "Document auth.",
+        candidate_references: [],
+        seed_gaps_addressed: ["src/auth/login.ts"],
+      }],
+      handoffs: [],
+    };
+    const agent = createFakeAgent({
+      respond: (prompt) => {
+        if (!prompt.includes("merge** step") && !prompt.includes("merge step")) {
+          return `\`\`\`json\n${JSON.stringify(scout)}\n\`\`\``;
+        }
+        const candidateId = prompt.match(/"candidateId":"([^"]+)"/)?.[1] ?? "";
+        return `\`\`\`json\n${JSON.stringify({ pages: [{
+          title: "Auth handling",
+          type: "flow",
+          purpose: "Merged auth.",
+          topic: "Document auth.",
+          candidate_references: [],
+          source_candidate_ids: [candidateId],
+          source_handoff_keys: [],
+        }] })}\n\`\`\``;
+      },
+    });
+    const initialMap = buildRoutingMap([]);
+    const existing: PageInput = {
+      id: "AUTH_EXISTING",
+      slug: "auth-handling",
+      title: "Auth handling",
+      type: "flow",
+      purpose: "Already documented.",
+      parent: null,
+      provenance: "outline",
+      referencePaths: [],
+    };
+    const currentMap = buildRoutingMap([existing]);
+
+    await runOutlinePipeline({
+      projectPath: cwd,
+      agent,
+      cwd,
+      wikiDir,
+      existingPages: [],
+      loadCurrentMap: async () => currentMap,
+      preparedRun: {
+        kind: "batch",
+        slices: [{
+          id: "area:auth",
+          kind: "area",
+          seedGaps: ["src/auth/login.ts"],
+          contextFiles: [],
+          edges: [],
+          areaIds: ["auth"],
+          areaTitles: ["Auth"],
+          nearbyPages: [],
+          priority: { uniqueGaps: 1, degree: 1, areaCount: 1 },
+        }],
+        pageBudget: 8,
+        brief: buildPlanningBrief({ map: initialMap }),
+        map: initialMap,
+      },
+    });
+
+    expect(getState(cwd).phase).toBe("summary");
+    expect(getState(cwd).draftPages).toEqual([]);
+    expect(getState(cwd).outcome?.kind).toBe("no-proposals");
+    expect(agent.calls).toHaveLength(2);
   });
 
   it("sets an error phase when the survey agent exits non-zero", async () => {

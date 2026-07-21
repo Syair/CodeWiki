@@ -34,6 +34,8 @@ import {
   newAbortController,
   patchBatchPage,
   patchState,
+  recordPlanningApprovedPages,
+  recordPlanningCoverageRecompute,
   resetState,
   setError,
   transitionPhase,
@@ -71,6 +73,12 @@ import { splitPage } from "@/lib/drift/frontmatter";
 import { areaFilesFromReferences } from "./area-files";
 import type { AreaPlanScope } from "./outline-state";
 import type { WikiTarget } from "./target";
+import { persistPlanningThroughput } from "./planning-throughput-service";
+import {
+  refreshProposalBacklog,
+  updateProposalBacklogStatus,
+} from "./proposal-backlog";
+import { cancelScoutAhead, startScoutAhead } from "./scout-ahead";
 
 /** What `startAreaPlan` needs from an Area overview to scope the plan (COD-71). */
 export type AreaOverviewInfo = {
@@ -148,6 +156,7 @@ export type OutlineOpDeps = {
   buildCoverageGraph: (target: WikiTarget) => Promise<CoverageGraph>;
   /** Load an Area overview's id/title/files (COD-71) — injected for testing. */
   loadAreaOverview: (wikiDir: string, slug: string) => Promise<AreaOverviewInfo | null>;
+  runScoutAhead?: typeof startScoutAhead;
 };
 
 const defaultDeps: OutlineOpDeps = {
@@ -158,6 +167,7 @@ const defaultDeps: OutlineOpDeps = {
   buildCoverage: buildCoverageReport,
   buildCoverageGraph,
   loadAreaOverview: defaultLoadAreaOverview,
+  runScoutAhead: startScoutAhead,
 };
 
 /* ------------------------------------------------------------------------ */
@@ -631,15 +641,34 @@ export function approveOutline(
     batch: seeded,
     runAgent: { id: resolved.agent.id, model: resolved.agent.model },
   });
+  recordPlanningApprovedPages(cwd, seeded.length);
   newAbortController(cwd);
   transitionPhase(cwd, "batching");
 
-  void deps
-    .runBatch({ projectPath: cwd, agent: resolved.agent, cwd, wikiDir })
-    .catch((err) => {
+  const generation = deps.runBatch({ projectPath: cwd, agent: resolved.agent, cwd, wikiDir });
+  void generation.catch((err) => {
       console.error("[outline-ops] batch runner crashed:", err);
       setError(cwd, err instanceof Error ? err.message : String(err));
     });
+  const prepared = state.preparedRun;
+  if (
+    deps.runScoutAhead &&
+    (prepared?.kind === "batch" || prepared?.kind === "area") &&
+    prepared.aheadSlices &&
+    prepared.aheadSlices.length > 0
+  ) {
+    void deps.runScoutAhead({
+      projectPath: cwd,
+      agent: resolved.agent,
+      cwd,
+      wikiDir,
+      slices: prepared.aheadSlices,
+      pageBudget: prepared.pageBudget,
+      generation,
+    }).catch((error) => {
+      console.error("[outline-ops] scout-ahead failed (non-fatal):", error);
+    });
+  }
 
   return ok(cwd);
 }
@@ -705,6 +734,7 @@ export function retryOutlinePage(
  */
 export function cancelOutline(input: { cwd: string }): OpResult {
   const { cwd } = input;
+  cancelScoutAhead(cwd);
   const state = getState(cwd);
 
   switch (state.phase) {
@@ -803,6 +833,88 @@ export function outlineSnapshot(input: { cwd: string }): OutlineStateSnapshot {
   return snapshot;
 }
 
+export async function approveOutlineWithBacklog(
+  input: { cwd: string; wikiDir: string; agentId: string; model?: string; pageIds: string[] },
+  deps: OutlineOpDeps = defaultDeps,
+): Promise<OpResult> {
+  const state = getState(input.cwd);
+  if (
+    state.phase === "review" &&
+    (state.preparedRun?.kind === "batch" || state.preparedRun?.kind === "area")
+  ) {
+    try {
+      const graph = await deps.buildCoverageGraph({ cwd: input.cwd, wikiDir: input.wikiDir });
+      const refreshed = await refreshProposalBacklog({
+        cwd: input.cwd,
+        wikiDir: input.wikiDir,
+        map: graph.map,
+        liveGapFiles: graph.report.gaps.map((gap) => gap.path),
+        slices: state.preparedRun.slices,
+        decisions: state.planningDecisions,
+        ...(state.scope?.kind === "area" && state.scope.parentId
+          ? { forcedParentByArea: { [state.scope.parentId]: state.scope.parentId } }
+          : {}),
+      });
+      const byId = new Map(refreshed.map((entry) => [entry.id, entry]));
+      const invalid = input.pageIds.filter((id) => {
+        const entry = byId.get(id);
+        return entry && entry.status !== "ready" && entry.status !== "approved";
+      });
+      if (invalid.length > 0) {
+        return fail(
+          "conflict",
+          `${invalid.length} proposal${invalid.length === 1 ? " is" : "s are"} no longer fresh. Replan before generation.`,
+        );
+      }
+    } catch (error) {
+      console.error("[outline-ops] failed to recheck proposal backlog:", error);
+      return fail("internal", "Could not refresh Planning evidence before generation.");
+    }
+  }
+  const result = approveOutline(input, deps);
+  if (result.ok) {
+    try {
+      await updateProposalBacklogStatus(input.wikiDir, input.pageIds, "approved");
+    } catch (error) {
+      console.error("[outline-ops] failed to mark proposal backlog approved:", error);
+    }
+  }
+  return result;
+}
+
+/** Production cancel adapter that records a terminal cancellation before a
+ * review reset can discard the ephemeral run state. */
+export async function cancelOutlineWithThroughput(input: {
+  cwd: string;
+  wikiDir: string;
+}): Promise<OpResult> {
+  const phase = getState(input.cwd).phase;
+  if (phase === "review") {
+    try {
+      await persistPlanningThroughput({
+        projectPath: input.cwd,
+        wikiDir: input.wikiDir,
+        status: "cancelled",
+      });
+    } catch (error) {
+      console.error("[outline-ops] failed to persist cancelled run throughput:", error);
+    }
+  }
+  const result = cancelOutline({ cwd: input.cwd });
+  if (phase === "surveying" || phase === "outlining" || phase === "batching") {
+    try {
+      await persistPlanningThroughput({
+        projectPath: input.cwd,
+        wikiDir: input.wikiDir,
+        status: "cancelled",
+      });
+    } catch (error) {
+      console.error("[outline-ops] failed to persist cancelled run throughput:", error);
+    }
+  }
+  return result;
+}
+
 export type CoverageResultOp =
   | { ok: true; result: CoveragePlanResult }
   | { ok: false; error: OpError };
@@ -818,6 +930,7 @@ export async function coveragePlanResult(
   input: { cwd: string; wikiDir: string },
   deps: OutlineOpDeps = defaultDeps,
 ): Promise<CoverageResultOp> {
+  const coverageStartedAt = Date.now();
   const state = getState(input.cwd);
   const coverage =
     state.scope?.kind === "batch" || state.scope?.kind === "area"
@@ -837,6 +950,12 @@ export async function coveragePlanResult(
   try {
     report = await deps.buildCoverage({ cwd: input.cwd, wikiDir: input.wikiDir });
   } catch (err) {
+    recordPlanningCoverageRecompute(input.cwd, Date.now() - coverageStartedAt);
+    try {
+      await persistPlanningThroughput({ projectPath: input.cwd, wikiDir: input.wikiDir });
+    } catch (error) {
+      console.error("[outline-ops] failed to persist Coverage throughput:", error);
+    }
     return {
       ok: false,
       error: {
@@ -848,5 +967,11 @@ export async function coveragePlanResult(
     };
   }
 
+  recordPlanningCoverageRecompute(input.cwd, Date.now() - coverageStartedAt);
+  try {
+    await persistPlanningThroughput({ projectPath: input.cwd, wikiDir: input.wikiDir });
+  } catch (error) {
+    console.error("[outline-ops] failed to persist Coverage throughput:", error);
+  }
   return { ok: true, result: computeCoveragePlanResult(coverage, report) };
 }

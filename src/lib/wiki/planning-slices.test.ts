@@ -94,6 +94,21 @@ describe("buildPlanningSlices", () => {
     expect(m.get("area:areaA")!.kind).toBe("area");
     expect(m.get("area:areaA")!.priority.uniqueGaps).toBe(2);
     expect(m.get("area:areaA")!.priority.degree).toBe(5); // max seed degree
+    expect(m.get("area:areaA")!.areaContext?.map((page) => page.id)).toEqual(["areaA"]);
+  });
+
+  it("keeps the scout brief local to selected Areas and nearby Pages", () => {
+    const gaps = [gap("a/1.ts", 5, "areaA")];
+    const map = routingMap(
+      { areaA: ["a/1.ts"], unrelatedArea: ["z/1.ts"] },
+      { nearby: ["a/1.ts"], unrelated: ["z/1.ts"] },
+    );
+    const [slice] = buildPlanningSlices({ gaps, edges: [], areas: [], map });
+    const brief = JSON.parse(slice.planningBrief ?? "{}") as { pages: Array<{ id: string }> };
+
+    expect(brief.pages.map((page) => page.id)).toEqual(["areaA", "nearby"]);
+    expect(slice.planningBrief).not.toContain("unrelatedArea");
+    expect(slice.planningBrief).not.toContain("unrelated");
   });
 
   it("puts one-hop neighbours (incl. documented connectors) in contextFiles, not seedGaps", () => {

@@ -34,6 +34,8 @@ import {
   getAbortController,
   patchState,
   patchScout,
+  recordPlanningScoutCache,
+  recordPlanningValidationRetry,
   setError,
   transitionPhase,
   getState,
@@ -43,6 +45,7 @@ import { runScouts, proposeSliceScout, withScoutCache } from "@/lib/wiki/scout-r
 import { scoutCacheDir } from "@/lib/wiki/layout";
 import { recordCall } from "@/lib/wiki/token-usage";
 import { meteredAgent } from "@/lib/agents";
+import { capacityLimitedAgent, configuredAgentCapacity } from "@/lib/agents/capacity";
 import { mergeScoutProposals } from "@/lib/wiki/merge-run";
 import type { PageSummary } from "@/lib/wiki/read";
 import { findDuplicate } from "@/lib/wiki/expand";
@@ -50,6 +53,10 @@ import { activeDecisionFor } from "@/lib/wiki/planning-decisions";
 import { computeScoutEvidenceHash, hashSliceFiles } from "@/lib/wiki/scout-cache";
 import { noveltyMatches } from "@/lib/wiki/proposal-evidence";
 import { roleOf } from "@/lib/wiki/schema";
+import { persistPlanningThroughput } from "@/lib/wiki/planning-throughput-service";
+import { loadOrBuildRoutingMap, type RoutingMap } from "@/lib/wiki/routing-map";
+import { buildPlanningBrief } from "@/lib/wiki/planning-brief";
+import { persistMergedProposals } from "@/lib/wiki/proposal-backlog";
 
 async function readPreviousSurvey(wikiDir: string): Promise<string | null> {
   try {
@@ -79,6 +86,8 @@ export type RunPipelineOptions = {
   reuseSurvey?: boolean;
   /** Frozen lifecycle scope resolved before any Agent call. */
   preparedRun: PreparedPlanningRun;
+  /** Override for tests; production refreshes the complete map immediately before merge. */
+  loadCurrentMap?: (wikiDir: string) => Promise<RoutingMap>;
 };
 
 /**
@@ -95,6 +104,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
     existingPages,
     reuseSurvey,
     preparedRun,
+    loadCurrentMap = loadOrBuildRoutingMap,
   } = opts;
   const controller = getAbortController(projectPath);
   if (!controller) throw new Error("No abort controller for outline run");
@@ -103,7 +113,9 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
   // Meter every agent call this pipeline makes into the run's *planning* bucket
   // (survey / outline / scouts / merge). Wrapping the port here means each pass
   // downstream stays untouched — it just uses `agent`. Estimated, not billed.
-  const agent = meteredAgent(baseAgent, (call) =>
+  const agent = meteredAgent(
+    capacityLimitedAgent(baseAgent, { key: projectPath, limit: configuredAgentCapacity() }),
+    (call) =>
     recordCall(getState(projectPath).tokenUsage.planning, call),
   );
 
@@ -178,7 +190,11 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         signal,
         // Reuse prior proposals for slices whose scoped files are byte-identical
         // (COD-94): a replan on an unchanged repo skips the per-slice agent call.
-        propose: withScoutCache(proposeSliceScout, { dir: scoutCacheDir(wikiDir) }),
+        propose: withScoutCache(proposeSliceScout, {
+          dir: scoutCacheDir(wikiDir),
+          onCache: (result) => recordPlanningScoutCache(projectPath, result),
+        }),
+        onValidationRetry: () => recordPlanningValidationRetry(projectPath),
         onProgress: (p) => {
           if (p.status === "running") patchScout(projectPath, p.sliceId, { status: "running" });
           else if (p.status === "done")
@@ -191,16 +207,23 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         return;
       }
 
+      const currentMap = await loadCurrentMap(wikiDir);
+      const currentBrief = buildPlanningBrief({
+        map: currentMap,
+        focusFiles: preparedRun.slices.flatMap((slice) => slice.seedGaps),
+        focusAreaIds: preparedRun.slices.flatMap((slice) => slice.areaIds),
+      });
       const merged = await mergeScoutProposals({
         scouts: results,
-        existingTitles: existingPages.map((p) => p.title),
-        existingMap: preparedRun.map,
-        planningBrief: preparedRun.brief.text,
+        existingTitles: currentMap.pages.map((page) => page.title),
+        existingMap: currentMap,
+        planningBrief: currentBrief.text,
         activeDecisions: getState(projectPath).planningDecisions,
         agent,
         pageBudget: preparedRun.pageBudget,
         cwd,
         signal,
+        onValidationRetry: () => recordPlanningValidationRetry(projectPath),
       });
       if (signal.aborted) {
         setError(projectPath, "Cancelled");
@@ -211,7 +234,21 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         return;
       }
 
-      const draftPages = merged.pages.map((p) => draftFromProposed(p));
+      let draftPages;
+      try {
+        const scope = getState(projectPath).scope;
+        draftPages = await persistMergedProposals({
+          cwd,
+          wikiDir,
+          proposals: merged.pages,
+          scouts: results,
+          slices: preparedRun.slices,
+          forcedParent: scope?.kind === "area" ? scope.parentId : null,
+        });
+      } catch (error) {
+        console.error("[outline-run] failed to persist proposal backlog:", error);
+        draftPages = merged.pages.map((page) => draftFromProposed(page));
+      }
       if (draftPages.length === 0) {
         const scope = getState(projectPath).scope;
         const gapsConsidered =
@@ -279,6 +316,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         validationErrors,
       });
       patchState(projectPath, { outlineAttempt: attempt });
+      if (attempt > 1) recordPlanningValidationRetry(projectPath);
 
       const collected = await agent.invoke(prompt, {
         cwd,
@@ -389,7 +427,8 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
                   handoffs: [],
                   evidenceHash: computeScoutEvidenceHash({
                     fileHashes,
-                    planningContext: preparedRun.brief.text,
+                    areaContext: preparedRun.brief.text,
+                    nearbyPages: [],
                   }),
                   noveltyMatches: matches,
                 },
@@ -425,5 +464,14 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
       projectPath,
       err instanceof Error ? err.message : String(err),
     );
+  } finally {
+    const terminal = getState(projectPath);
+    if (terminal.phase === "error" || (terminal.phase === "summary" && terminal.batch.length === 0)) {
+      try {
+        await persistPlanningThroughput({ projectPath, wikiDir });
+      } catch (error) {
+        console.error("[outline-run] failed to persist Planning throughput:", error);
+      }
+    }
   }
 }
