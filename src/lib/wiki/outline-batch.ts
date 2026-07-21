@@ -37,6 +37,10 @@ import {
   planGenerationGroups,
   type GroupedGenerationResult,
 } from "@/lib/wiki/grouped-generation";
+import {
+  updateProposalBacklogStatus,
+  type ProposalBacklogStatus,
+} from "@/lib/wiki/proposal-backlog";
 
 export const BATCH_CONCURRENCY = 3;
 
@@ -48,6 +52,18 @@ export type GenerateFn = (opts: GenerateOptions) => Promise<GenerateResult>;
  *  batch-completion hook is testable without a real Agent or filesystem. */
 export type CategorizeFn = typeof categorizeAreas;
 export type GenerateGroupFn = typeof generatePageGroup;
+
+async function setBacklogStatus(
+  wikiDir: string,
+  pageId: string,
+  status: ProposalBacklogStatus,
+): Promise<void> {
+  try {
+    await updateProposalBacklogStatus(wikiDir, [pageId], status);
+  } catch (error) {
+    console.error(`[outline-batch] failed to mark proposal ${status}:`, error);
+  }
+}
 
 type RunOnePageOptions = {
   projectPath: string;
@@ -79,6 +95,7 @@ async function runOnePage(opts: RunOnePageOptions): Promise<void> {
     status: "running",
     startedAt: new Date().toISOString(),
   });
+  await setBacklogStatus(wikiDir, page.id, "generating");
 
   try {
     const result = await generate({
@@ -137,6 +154,7 @@ async function runOnePage(opts: RunOnePageOptions): Promise<void> {
         attempts: result.attempts,
         finishedAt: new Date().toISOString(),
       });
+      await setBacklogStatus(wikiDir, page.id, "covered");
     } else if (result.phase === "cancelled") {
       // Cancellation isn't a failure of this page — the outer cancel
       // handler at the end of runBatch will sweep through and mark this
@@ -159,6 +177,8 @@ async function runOnePage(opts: RunOnePageOptions): Promise<void> {
         attempts: result.attempts,
         finishedAt: new Date().toISOString(),
       });
+      await setBacklogStatus(wikiDir, page.id, "approved");
+      await setBacklogStatus(wikiDir, page.id, "approved");
     }
   } catch (err) {
     patchBatchPage(projectPath, page.id, {
@@ -166,6 +186,7 @@ async function runOnePage(opts: RunOnePageOptions): Promise<void> {
       error: err instanceof Error ? err.message : String(err),
       finishedAt: new Date().toISOString(),
     });
+    await setBacklogStatus(wikiDir, page.id, "approved");
   }
 }
 

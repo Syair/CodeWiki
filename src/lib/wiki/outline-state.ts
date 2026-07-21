@@ -3,6 +3,9 @@
  * stored in a module-level Map and treated as a singleton — there is one
  * Node process per CodeWiki install and at most one in-flight outline run per
  * project. See ADR-0011.
+ * ADR-0035 supersedes the older persistence note below: interactive run state
+ * remains ephemeral, while evidence-bearing proposals live in a separately
+ * versioned machine-local backlog and are revalidated before re-entry here.
  *
  * State is ephemeral. There is no disk persistence — closing the tab or
  * restarting the server drops everything that hasn't already been written to

@@ -74,6 +74,10 @@ import { areaFilesFromReferences } from "./area-files";
 import type { AreaPlanScope } from "./outline-state";
 import type { WikiTarget } from "./target";
 import { persistPlanningThroughput } from "./planning-throughput-service";
+import {
+  refreshProposalBacklog,
+  updateProposalBacklogStatus,
+} from "./proposal-backlog";
 
 /** What `startAreaPlan` needs from an Area overview to scope the plan (COD-71). */
 export type AreaOverviewInfo = {
@@ -805,6 +809,55 @@ export function outlineSnapshot(input: { cwd: string }): OutlineStateSnapshot {
   const { preparedRun: _preparedRun, ...snapshot } = getState(input.cwd);
   void _preparedRun;
   return snapshot;
+}
+
+export async function approveOutlineWithBacklog(
+  input: { cwd: string; wikiDir: string; agentId: string; model?: string; pageIds: string[] },
+  deps: OutlineOpDeps = defaultDeps,
+): Promise<OpResult> {
+  const state = getState(input.cwd);
+  if (
+    state.phase === "review" &&
+    (state.preparedRun?.kind === "batch" || state.preparedRun?.kind === "area")
+  ) {
+    try {
+      const graph = await deps.buildCoverageGraph({ cwd: input.cwd, wikiDir: input.wikiDir });
+      const refreshed = await refreshProposalBacklog({
+        cwd: input.cwd,
+        wikiDir: input.wikiDir,
+        map: graph.map,
+        liveGapFiles: graph.report.gaps.map((gap) => gap.path),
+        slices: state.preparedRun.slices,
+        decisions: state.planningDecisions,
+        ...(state.scope?.kind === "area" && state.scope.parentId
+          ? { forcedParentByArea: { [state.scope.parentId]: state.scope.parentId } }
+          : {}),
+      });
+      const byId = new Map(refreshed.map((entry) => [entry.id, entry]));
+      const invalid = input.pageIds.filter((id) => {
+        const entry = byId.get(id);
+        return entry && entry.status !== "ready" && entry.status !== "approved";
+      });
+      if (invalid.length > 0) {
+        return fail(
+          "conflict",
+          `${invalid.length} proposal${invalid.length === 1 ? " is" : "s are"} no longer fresh. Replan before generation.`,
+        );
+      }
+    } catch (error) {
+      console.error("[outline-ops] failed to recheck proposal backlog:", error);
+      return fail("internal", "Could not refresh Planning evidence before generation.");
+    }
+  }
+  const result = approveOutline(input, deps);
+  if (result.ok) {
+    try {
+      await updateProposalBacklogStatus(input.wikiDir, input.pageIds, "approved");
+    } catch (error) {
+      console.error("[outline-ops] failed to mark proposal backlog approved:", error);
+    }
+  }
+  return result;
 }
 
 /** Production cancel adapter that records a terminal cancellation before a

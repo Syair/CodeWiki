@@ -33,6 +33,7 @@ import {
   setError,
   transitionPhase,
   type CoverageSnapshot,
+  type DraftPage,
   type OutlineStateSnapshot,
   type PlanningBatchInfo,
   type PlanningIntent,
@@ -46,6 +47,7 @@ import {
   prunePlanningDecisions,
   type PlanningDecision,
 } from "./planning-decisions";
+import { readyBacklogDrafts, refreshProposalBacklog } from "./proposal-backlog";
 
 export const DEFAULT_SCOUT_BUDGET = 8;
 export const MAX_PLANNING_BUDGET = 200;
@@ -406,6 +408,25 @@ export async function startPlanning(
     }),
     map: graph.map,
   };
+  let reusableDrafts: DraftPage[] = [];
+  try {
+    const refreshed = await refreshProposalBacklog({
+      cwd: input.cwd,
+      wikiDir: input.wikiDir,
+      map: graph.map,
+      liveGapFiles: graph.report.gaps.map((gap) => gap.path),
+      slices: selected,
+      decisions: planningDecisions,
+      ...(overview?.id ? { forcedParentByArea: { [overview.id]: overview.id } } : {}),
+    });
+    reusableDrafts = readyBacklogDrafts(
+      refreshed,
+      selected.map((slice) => slice.id),
+      checkedBudgets.pageBudget,
+    );
+  } catch (error) {
+    console.error("[planning-ops] failed to refresh proposal backlog:", error);
+  }
   initialize(
     input.cwd,
     existingPages,
@@ -414,6 +435,12 @@ export async function startPlanning(
     planningDecisions,
     Date.now() - preparationStartedAt,
   );
+  if (reusableDrafts.length > 0) {
+    patchState(input.cwd, { draftPages: reusableDrafts, outcome: undefined });
+    transitionPhase(input.cwd, "outlining");
+    transitionPhase(input.cwd, "review");
+    return ok(input.cwd);
+  }
   spawnPipeline({ ...input, existingPages, preparedRun, agent: resolved.agent, deps });
   return ok(input.cwd);
 }

@@ -56,6 +56,11 @@ export function planningRunHistoryPath(wikiDir: string): string {
   return join(cacheDir(wikiDir), "planning-runs.json");
 }
 
+/** Durable machine-local Planning proposals; never committed wiki truth. */
+export function planningBacklogPath(wikiDir: string): string {
+  return join(cacheDir(wikiDir), "planning-backlog.json");
+}
+
 /** The global expand write-lock directory (ADR-0020). */
 export function expandLockDir(wikiDir: string): string {
   return join(locksDir(wikiDir), "expand");

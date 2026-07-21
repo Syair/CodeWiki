@@ -1,0 +1,237 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { planningBacklogPath } from "./layout";
+import { makePlanningDecision } from "./planning-decisions";
+import type { PlanningSlice } from "./planning-slices";
+import type { EvidenceProposedPage } from "./merge-run";
+import {
+  invalidateBacklogForAreaChange,
+  invalidateBacklogForPageChange,
+  persistMergedProposals,
+  readProposalBacklog,
+  readyBacklogDrafts,
+  refreshProposalBacklog,
+  updateProposalBacklogStatus,
+} from "./proposal-backlog";
+import { buildRoutingMap } from "./routing-map";
+import type { ScoutResult } from "./scout-run";
+
+let cwd: string;
+let wikiDir: string;
+
+const slice = (id: string, source: string, context: string): PlanningSlice => ({
+  id,
+  kind: "area",
+  seedGaps: [source],
+  contextFiles: [context],
+  edges: [],
+  areaIds: [id.replace("area:", "")],
+  areaTitles: [id],
+  areaContext: [{
+    id: id.replace("area:", ""),
+    title: id,
+    type: "overview",
+    role: "area",
+    parent: null,
+    purpose: `Purpose ${id}`,
+  }],
+  nearbyPages: [],
+  priority: { uniqueGaps: 1, degree: 1, areaCount: 1 },
+});
+
+const proposal = (title: string, sourceSlice: string, target: string): EvidenceProposedPage => ({
+  title,
+  type: "flow",
+  purpose: `Purpose ${title}`,
+  topic: `Document ${title}`,
+  candidate_references: [{ kind: "file", path: target }],
+  evidence: {
+    sourceSliceIds: [sourceSlice],
+    targetFiles: [target],
+    nearbyPageIds: [],
+    areaIds: [sourceSlice.replace("area:", "")],
+    handoffs: [],
+    evidenceHash: `evidence-${title}`,
+    noveltyMatches: [],
+  },
+});
+
+const scout = (id: string): ScoutResult => ({
+  sliceId: id,
+  kind: "area",
+  areaIds: [id.replace("area:", "")],
+  areaTitles: [id],
+  nearbyPages: [],
+  evidenceHash: `scout-${id}`,
+  candidates: [],
+  handoffs: [],
+});
+
+beforeEach(async () => {
+  cwd = await mkdtemp(join(tmpdir(), "proposal-backlog-"));
+  wikiDir = join(cwd, ".codewiki");
+  await mkdir(join(cwd, "src"), { recursive: true });
+  await writeFile(join(cwd, "src/a.ts"), "a", "utf8");
+  await writeFile(join(cwd, "src/a-context.ts"), "a context", "utf8");
+  await writeFile(join(cwd, "src/b.ts"), "b", "utf8");
+  await writeFile(join(cwd, "src/b-context.ts"), "b context", "utf8");
+});
+
+afterEach(async () => {
+  await rm(cwd, { recursive: true, force: true });
+});
+
+describe("proposal backlog persistence", () => {
+  it("survives a fresh read with stable proposal identity and origin evidence", async () => {
+    const a = slice("area:a", "src/a.ts", "src/a-context.ts");
+    const first = await persistMergedProposals({
+      cwd,
+      wikiDir,
+      proposals: [proposal("Auth flow", a.id, "src/a.ts")],
+      scouts: [scout(a.id)],
+      slices: [a],
+      now: "2026-07-21T10:00:00.000Z",
+    });
+    const recovered = await readProposalBacklog(wikiDir);
+
+    expect(recovered).toHaveLength(1);
+    expect(recovered[0]).toMatchObject({ id: first[0].id, status: "ready" });
+    expect(recovered[0].sourceFiles).toEqual(["src/a-context.ts", "src/a.ts"]);
+    expect(recovered[0].sliceEvidenceHashes).toEqual({ "area:a": "scout-area:a" });
+    expect(readyBacklogDrafts(recovered, ["area:a"], 8)[0].id).toBe(first[0].id);
+  });
+
+  it("cold-rebuilds on corruption or a schema-version mismatch", async () => {
+    await mkdir(join(wikiDir, ".cache"), { recursive: true });
+    await writeFile(planningBacklogPath(wikiDir), "not json", "utf8");
+    expect(await readProposalBacklog(wikiDir)).toEqual([]);
+    await writeFile(
+      planningBacklogPath(wikiDir),
+      JSON.stringify({ version: 999, entries: [{ id: "untrusted" }] }),
+      "utf8",
+    );
+    expect(await readProposalBacklog(wikiDir)).toEqual([]);
+  });
+
+  it("serializes concurrent per-Page status changes without losing siblings", async () => {
+    const a = slice("area:a", "src/a.ts", "src/a-context.ts");
+    const b = slice("area:b", "src/b.ts", "src/b-context.ts");
+    const drafts = await persistMergedProposals({
+      cwd, wikiDir,
+      proposals: [proposal("A flow", a.id, "src/a.ts"), proposal("B flow", b.id, "src/b.ts")],
+      scouts: [scout(a.id), scout(b.id)], slices: [a, b],
+    });
+
+    await Promise.all([
+      updateProposalBacklogStatus(wikiDir, [drafts[0].id], "generating"),
+      updateProposalBacklogStatus(wikiDir, [drafts[1].id], "approved"),
+    ]);
+    const entries = await readProposalBacklog(wikiDir);
+    expect(entries.find((entry) => entry.id === drafts[0].id)?.status).toBe("generating");
+    expect(entries.find((entry) => entry.id === drafts[1].id)?.status).toBe("approved");
+  });
+});
+
+describe("selective freshness", () => {
+  it("invalidates only the slice affected by a target or one-hop context edit", async () => {
+    const a = slice("area:a", "src/a.ts", "src/a-context.ts");
+    const b = slice("area:b", "src/b.ts", "src/b-context.ts");
+    await persistMergedProposals({
+      cwd,
+      wikiDir,
+      proposals: [proposal("A flow", a.id, "src/a.ts"), proposal("B flow", b.id, "src/b.ts")],
+      scouts: [scout(a.id), scout(b.id)],
+      slices: [a, b],
+    });
+    await writeFile(join(cwd, "src/a-context.ts"), "changed", "utf8");
+
+    const refreshed = await refreshProposalBacklog({
+      cwd,
+      wikiDir,
+      map: buildRoutingMap([]),
+      liveGapFiles: ["src/a.ts", "src/b.ts"],
+      slices: [a, b],
+      decisions: [],
+    });
+
+    expect(refreshed.find((entry) => entry.title === "A flow")?.status).toBe("stale");
+    expect(refreshed.find((entry) => entry.title === "B flow")?.status).toBe("ready");
+  });
+
+  it("invalidates relevant local Page/Area structure and preserves unrelated Areas", async () => {
+    const a = slice("area:a", "src/a.ts", "src/a-context.ts");
+    const b = slice("area:b", "src/b.ts", "src/b-context.ts");
+    await persistMergedProposals({
+      cwd, wikiDir,
+      proposals: [proposal("A flow", a.id, "src/a.ts"), proposal("B flow", b.id, "src/b.ts")],
+      scouts: [scout(a.id), scout(b.id)], slices: [a, b],
+    });
+    const changedA = {
+      ...a,
+      areaContext: [{ ...a.areaContext![0], purpose: "Changed jurisdiction" }],
+    };
+    const refreshed = await refreshProposalBacklog({
+      cwd, wikiDir, map: buildRoutingMap([]),
+      liveGapFiles: ["src/a.ts", "src/b.ts"], slices: [changedA, b], decisions: [],
+    });
+
+    expect(refreshed.find((entry) => entry.title === "A flow")?.status).toBe("stale");
+    expect(refreshed.find((entry) => entry.title === "B flow")?.status).toBe("ready");
+  });
+
+  it("represents decisions and covered outcomes without conflicting states", async () => {
+    const a = slice("area:a", "src/a.ts", "src/a-context.ts");
+    const [draft] = await persistMergedProposals({
+      cwd, wikiDir, proposals: [proposal("A flow", a.id, "src/a.ts")],
+      scouts: [scout(a.id)], slices: [a],
+    });
+    const defer = makePlanningDecision({ proposal: draft, reason: "defer" });
+    let refreshed = await refreshProposalBacklog({
+      cwd, wikiDir, map: buildRoutingMap([]), liveGapFiles: ["src/a.ts"],
+      slices: [a], decisions: [defer],
+    });
+    expect(refreshed[0].status).toBe("deferred");
+
+    const notUseful = makePlanningDecision({ proposal: draft, reason: "not-useful" });
+    refreshed = await refreshProposalBacklog({
+      cwd, wikiDir, map: buildRoutingMap([]), liveGapFiles: ["src/a.ts"],
+      slices: [a], decisions: [notUseful],
+    });
+    expect(refreshed[0].status).toBe("not-useful");
+
+    refreshed = await refreshProposalBacklog({
+      cwd, wikiDir, map: buildRoutingMap([]), liveGapFiles: [], slices: [a], decisions: [],
+    });
+    expect(refreshed[0].status).toBe("covered");
+    await updateProposalBacklogStatus(wikiDir, [draft.id], "approved");
+    expect((await readProposalBacklog(wikiDir))[0].status).toBe("approved");
+    await updateProposalBacklogStatus(wikiDir, [draft.id], "generating");
+    expect((await readProposalBacklog(wikiDir))[0].status).toBe("generating");
+    refreshed = await refreshProposalBacklog({
+      cwd, wikiDir, map: buildRoutingMap([]), liveGapFiles: ["src/a.ts"],
+      slices: [a], decisions: [],
+    });
+    expect(refreshed[0].status).toBe("ready");
+  });
+
+  it("selectively marks plausible Page changes and matching Area refreshes stale", async () => {
+    const a = slice("area:a", "src/a.ts", "src/a-context.ts");
+    const b = slice("area:b", "src/b.ts", "src/b-context.ts");
+    await persistMergedProposals({
+      cwd, wikiDir,
+      proposals: [proposal("A flow", a.id, "src/a.ts"), proposal("B flow", b.id, "src/b.ts")],
+      scouts: [scout(a.id), scout(b.id)], slices: [a, b],
+    });
+    const entries = await readProposalBacklog(wikiDir);
+    const afterPage = invalidateBacklogForPageChange(entries, {
+      id: "PAGE_A", title: "Unrelated title", references: ["src/a.ts"], parent: null,
+    });
+    expect(afterPage.find((entry) => entry.title === "A flow")?.status).toBe("stale");
+    expect(afterPage.find((entry) => entry.title === "B flow")?.status).toBe("ready");
+    const afterArea = invalidateBacklogForAreaChange(entries, "b");
+    expect(afterArea.find((entry) => entry.title === "B flow")?.status).toBe("stale");
+    expect(afterArea.find((entry) => entry.title === "A flow")?.status).toBe("ready");
+  });
+});

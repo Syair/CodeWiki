@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeAgent } from "@/lib/agents";
@@ -7,6 +7,8 @@ import type { CoverageGap, CoverageGraph, CoverageReport } from "./coverage";
 import { buildRoutingMap } from "./routing-map";
 import type { RunPipelineOptions } from "./outline-run";
 import { getState, patchState } from "./outline-state";
+import { buildPlanningSlices } from "./planning-slices";
+import { persistMergedProposals } from "./proposal-backlog";
 import {
   reproposePlanning,
   startPlanning,
@@ -112,6 +114,59 @@ describe("lifecycle-aware Planning Module", () => {
     expect(getState(cwd).scope?.kind).toBe("batch");
     expect(getState(cwd).preparedRun?.kind).toBe("batch");
     expect(calls[0]?.preparedRun?.kind).toBe("batch");
+  });
+
+  it("recovers a fresh proposal backlog after process-state reset without rerunning Agents", async () => {
+    const wikiDir = join(cwd, ".codewiki");
+    await mkdir(join(cwd, "src"), { recursive: true });
+    await writeFile(join(cwd, "src/a.ts"), "export const a = 1;", "utf8");
+    const currentGraph = graph([gap()]);
+    const [planningSlice] = buildPlanningSlices({
+      gaps: currentGraph.report.gaps,
+      edges: currentGraph.edges,
+      areas: currentGraph.report.areas,
+      map: currentGraph.map,
+    });
+    await persistMergedProposals({
+      cwd,
+      wikiDir,
+      proposals: [{
+        title: "Recovered flow",
+        type: "flow",
+        purpose: "Recovered durable proposal.",
+        topic: "Document the recovered flow.",
+        candidate_references: [{ kind: "file", path: "src/a.ts" }],
+        evidence: {
+          sourceSliceIds: [planningSlice.id],
+          targetFiles: ["src/a.ts"],
+          nearbyPageIds: planningSlice.nearbyPages.map((page) => page.id),
+          areaIds: planningSlice.areaIds,
+          handoffs: [],
+          evidenceHash: "recovered-evidence",
+          noveltyMatches: [],
+        },
+      }],
+      scouts: [{
+        sliceId: planningSlice.id,
+        kind: planningSlice.kind,
+        areaIds: planningSlice.areaIds,
+        areaTitles: planningSlice.areaTitles,
+        nearbyPages: planningSlice.nearbyPages,
+        evidenceHash: "scout-recovered",
+        candidates: [],
+        handoffs: [],
+      }],
+      slices: [planningSlice],
+    });
+    deps.listPages = async () => [existing];
+    deps.buildCoverageGraph = async () => currentGraph;
+
+    const result = await startPlanning({ cwd, wikiDir, agentId: "fake" }, deps);
+
+    expect(result.ok).toBe(true);
+    expect(getState(cwd).phase).toBe("review");
+    expect(getState(cwd).draftPages.map((page) => page.title)).toEqual(["Recovered flow"]);
+    expect(calls).toHaveLength(0);
   });
 
   it("uses the selected Area slice and preserves the Area Page id", async () => {

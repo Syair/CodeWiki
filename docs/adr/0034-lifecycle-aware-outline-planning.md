@@ -1,5 +1,7 @@
 # Lifecycle-aware Planning reuses the wiki instead of starting from scratch
 
+> **Extended by [ADR-0035](0035-durable-evidence-validated-planning-backlog.md).** Valid evidence-bearing proposals now survive process restarts in a machine-local backlog; lifecycle resolution revalidates them against live truth before reuse.
+
 > **Amends [ADR-0010](0010-two-regen-flows-structural-and-content.md), [ADR-0011](0011-outline-pass-pipeline-and-review-surface.md), [ADR-0013](0013-hierarchical-identity-forest-and-routing-map.md), [ADR-0022](0022-bootstrap-structure-from-code-graph.md), and [ADR-0031](0031-coverage-planning-workflow-slices.md).**
 
 ## Context

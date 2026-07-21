@@ -55,6 +55,7 @@ import { roleOf } from "@/lib/wiki/schema";
 import { persistPlanningThroughput } from "@/lib/wiki/planning-throughput-service";
 import { loadOrBuildRoutingMap, type RoutingMap } from "@/lib/wiki/routing-map";
 import { buildPlanningBrief } from "@/lib/wiki/planning-brief";
+import { persistMergedProposals } from "@/lib/wiki/proposal-backlog";
 
 async function readPreviousSurvey(wikiDir: string): Promise<string | null> {
   try {
@@ -230,7 +231,21 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         return;
       }
 
-      const draftPages = merged.pages.map((p) => draftFromProposed(p));
+      let draftPages;
+      try {
+        const scope = getState(projectPath).scope;
+        draftPages = await persistMergedProposals({
+          cwd,
+          wikiDir,
+          proposals: merged.pages,
+          scouts: results,
+          slices: preparedRun.slices,
+          forcedParent: scope?.kind === "area" ? scope.parentId : null,
+        });
+      } catch (error) {
+        console.error("[outline-run] failed to persist proposal backlog:", error);
+        draftPages = merged.pages.map((page) => draftFromProposed(page));
+      }
       if (draftPages.length === 0) {
         const scope = getState(projectPath).scope;
         const gapsConsidered =
