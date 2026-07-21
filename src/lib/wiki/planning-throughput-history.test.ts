@@ -33,6 +33,11 @@ const summary = (index: number): PlanningRunSummary => ({
   groupedGenerationCalls: 0,
   groupedPages: 0,
   avoidedGenerationCalls: 0,
+  speculativeAgentCalls: 0,
+  speculativeCacheHits: 0,
+  speculativeDiscarded: 0,
+  hiddenPlanningMs: 0,
+  foregroundWaitSavedMs: 0,
 });
 
 beforeEach(async () => {

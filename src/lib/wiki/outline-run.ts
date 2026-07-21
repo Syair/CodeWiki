@@ -45,6 +45,7 @@ import { runScouts, proposeSliceScout, withScoutCache } from "@/lib/wiki/scout-r
 import { scoutCacheDir } from "@/lib/wiki/layout";
 import { recordCall } from "@/lib/wiki/token-usage";
 import { meteredAgent } from "@/lib/agents";
+import { capacityLimitedAgent, configuredAgentCapacity } from "@/lib/agents/capacity";
 import { mergeScoutProposals } from "@/lib/wiki/merge-run";
 import type { PageSummary } from "@/lib/wiki/read";
 import { findDuplicate } from "@/lib/wiki/expand";
@@ -112,7 +113,9 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
   // Meter every agent call this pipeline makes into the run's *planning* bucket
   // (survey / outline / scouts / merge). Wrapping the port here means each pass
   // downstream stays untouched — it just uses `agent`. Estimated, not billed.
-  const agent = meteredAgent(baseAgent, (call) =>
+  const agent = meteredAgent(
+    capacityLimitedAgent(baseAgent, { key: projectPath, limit: configuredAgentCapacity() }),
+    (call) =>
     recordCall(getState(projectPath).tokenUsage.planning, call),
   );
 

@@ -6,6 +6,7 @@ import {
   recordCoverageRecompute,
   recordGroupedGeneration,
   recordPreparation,
+  recordSpeculativePlanning,
   recordScoutCacheResult,
   recordValidationRetry,
   resumePlanningThroughput,
@@ -28,6 +29,13 @@ describe("Planning throughput", () => {
     recordValidationRetry(throughput);
     recordApprovedPages(throughput, 2);
     recordGroupedGeneration(throughput, 2);
+    recordSpeculativePlanning(throughput, {
+      agentCalls: 2,
+      cacheHits: 1,
+      discarded: 1,
+      hiddenMs: 750,
+      foregroundWaitSavedMs: 750,
+    });
 
     const usage = emptyUsage();
     usage.planning = { calls: 3, promptTokens: 100, outputTokens: 50 };
@@ -56,6 +64,11 @@ describe("Planning throughput", () => {
       groupedGenerationCalls: 1,
       groupedPages: 2,
       avoidedGenerationCalls: 1,
+      speculativeAgentCalls: 2,
+      speculativeCacheHits: 1,
+      speculativeDiscarded: 1,
+      hiddenPlanningMs: 750,
+      foregroundWaitSavedMs: 750,
     });
     expect(summary.phaseDurationsMs).toMatchObject({
       preparing: 1_000,

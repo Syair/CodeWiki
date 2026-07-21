@@ -27,6 +27,7 @@ import {
   type BatchPageState,
 } from "@/lib/wiki/outline-state";
 import { meteredAgent, type Agent } from "@/lib/agents";
+import { capacityLimitedAgent, configuredAgentCapacity } from "@/lib/agents/capacity";
 import { recordCall } from "@/lib/wiki/token-usage";
 import { categorizeAreas } from "@/lib/wiki/category-service";
 import { writeRoutingMap } from "@/lib/wiki/routing-map";
@@ -301,7 +302,9 @@ export async function runBatch(
   // Meter every per-page agent call into the run's *generation* bucket. Wrapping
   // here covers all pages the pump launches — each `runOnePage` gets the metered
   // agent. Estimated from prompt + output text (see `token-usage.ts`).
-  const agent = meteredAgent(baseAgent, (call) =>
+  const agent = meteredAgent(
+    capacityLimitedAgent(baseAgent, { key: projectPath, limit: configuredAgentCapacity() }),
+    (call) =>
     recordCall(getState(projectPath).tokenUsage.generation, call),
   );
 

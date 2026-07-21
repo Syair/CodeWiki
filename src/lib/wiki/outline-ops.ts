@@ -78,6 +78,7 @@ import {
   refreshProposalBacklog,
   updateProposalBacklogStatus,
 } from "./proposal-backlog";
+import { startScoutAhead } from "./scout-ahead";
 
 /** What `startAreaPlan` needs from an Area overview to scope the plan (COD-71). */
 export type AreaOverviewInfo = {
@@ -155,6 +156,7 @@ export type OutlineOpDeps = {
   buildCoverageGraph: (target: WikiTarget) => Promise<CoverageGraph>;
   /** Load an Area overview's id/title/files (COD-71) — injected for testing. */
   loadAreaOverview: (wikiDir: string, slug: string) => Promise<AreaOverviewInfo | null>;
+  runScoutAhead?: typeof startScoutAhead;
 };
 
 const defaultDeps: OutlineOpDeps = {
@@ -165,6 +167,7 @@ const defaultDeps: OutlineOpDeps = {
   buildCoverage: buildCoverageReport,
   buildCoverageGraph,
   loadAreaOverview: defaultLoadAreaOverview,
+  runScoutAhead: startScoutAhead,
 };
 
 /* ------------------------------------------------------------------------ */
@@ -642,12 +645,30 @@ export function approveOutline(
   newAbortController(cwd);
   transitionPhase(cwd, "batching");
 
-  void deps
-    .runBatch({ projectPath: cwd, agent: resolved.agent, cwd, wikiDir })
-    .catch((err) => {
+  const generation = deps.runBatch({ projectPath: cwd, agent: resolved.agent, cwd, wikiDir });
+  void generation.catch((err) => {
       console.error("[outline-ops] batch runner crashed:", err);
       setError(cwd, err instanceof Error ? err.message : String(err));
     });
+  const prepared = state.preparedRun;
+  if (
+    deps.runScoutAhead &&
+    (prepared?.kind === "batch" || prepared?.kind === "area") &&
+    prepared.aheadSlices &&
+    prepared.aheadSlices.length > 0
+  ) {
+    void deps.runScoutAhead({
+      projectPath: cwd,
+      agent: resolved.agent,
+      cwd,
+      wikiDir,
+      slices: prepared.aheadSlices,
+      pageBudget: prepared.pageBudget,
+      generation,
+    }).catch((error) => {
+      console.error("[outline-ops] scout-ahead failed (non-fatal):", error);
+    });
+  }
 
   return ok(cwd);
 }

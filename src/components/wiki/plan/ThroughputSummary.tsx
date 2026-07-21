@@ -63,6 +63,14 @@ export function ThroughputSummary({
             {summary.avoidedGenerationCalls > 0 ? ` (${summary.avoidedGenerationCalls} fewer than single-Page)` : ""}
           </span>
         )}
+        {(summary.speculativeAgentCalls > 0 || summary.speculativeCacheHits > 0) && (
+          <span>
+            scout-ahead <strong className="text-foreground">{summary.speculativeAgentCalls}</strong> calls /{" "}
+            <strong className="text-foreground">{summary.speculativeCacheHits}</strong> cache hits ·{" "}
+            <strong className="text-foreground">{duration(summary.hiddenPlanningMs)}</strong> hidden
+            {summary.speculativeDiscarded > 0 ? ` · ${summary.speculativeDiscarded} discarded` : ""}
+          </span>
+        )}
       </div>
     </section>
   );

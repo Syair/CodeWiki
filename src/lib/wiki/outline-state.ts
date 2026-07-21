@@ -31,6 +31,7 @@ import {
   recordGroupedGeneration,
   recordPreparation,
   recordScoutCacheResult,
+  recordSpeculativePlanning,
   recordValidationRetry,
   resumePlanningThroughput,
   summarizePlanningThroughput,
@@ -134,6 +135,8 @@ export type PreparedPlanningRun =
   | {
       kind: "batch" | "area";
       slices: PlanningSlice[];
+      /** Next eligible slices reserved for speculative scouting during generation. */
+      aheadSlices?: PlanningSlice[];
       pageBudget: number;
       brief: PlanningBrief;
       map: RoutingMap;
@@ -536,6 +539,15 @@ export function recordPlanningApprovedPages(projectPath: string, count: number):
 export function recordPlanningGroupedGeneration(projectPath: string, pages: number): void {
   const state = getState(projectPath);
   recordGroupedGeneration(state.throughput, pages);
+  state.updatedAt = nowIso();
+}
+
+export function recordPlanningSpeculation(
+  projectPath: string,
+  input: Parameters<typeof recordSpeculativePlanning>[1],
+): void {
+  const state = getState(projectPath);
+  recordSpeculativePlanning(state.throughput, input);
   state.updatedAt = nowIso();
 }
 

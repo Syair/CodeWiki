@@ -61,6 +61,11 @@ export function planningBacklogPath(wikiDir: string): string {
   return join(cacheDir(wikiDir), "planning-backlog.json");
 }
 
+/** Latest provisional scout-ahead evidence awaiting post-generation recheck. */
+export function scoutAheadPath(wikiDir: string): string {
+  return join(cacheDir(wikiDir), "scout-ahead.json");
+}
+
 /** The global expand write-lock directory (ADR-0020). */
 export function expandLockDir(wikiDir: string): string {
   return join(locksDir(wikiDir), "expand");

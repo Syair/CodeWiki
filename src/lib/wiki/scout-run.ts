@@ -262,6 +262,21 @@ export async function proposeSliceScout(input: {
 /** A drop-in for {@link proposeSliceScout} — the seam `runScouts` invokes. */
 export type ProposeSliceScout = typeof proposeSliceScout;
 
+export async function scoutEvidenceHashForSlice(
+  slice: PlanningSlice,
+  cwd: string,
+): Promise<string> {
+  const scopedFiles = [...slice.seedGaps, ...slice.contextFiles];
+  const fileHashes = await hashSliceFiles(scopedFiles, (path) =>
+    readFile(join(cwd, path), "utf8"),
+  );
+  return computeScoutEvidenceHash({
+    fileHashes,
+    areaContext: slice.areaContext ?? [],
+    nearbyPages: slice.nearbyPages,
+  });
+}
+
 /**
  * Wrap a scout `propose` function with the persistent content-addressed cache
  * (`scout-cache.ts`). On each call it fingerprints the slice — the exact prompt,
@@ -280,15 +295,7 @@ export function withScoutCache(
 ): ProposeSliceScout {
   return async (input) => {
     const root = input.cwd ?? process.cwd();
-    const scopedFiles = [...input.slice.seedGaps, ...input.slice.contextFiles];
-    const fileHashes = await hashSliceFiles(scopedFiles, (p) =>
-      readFile(join(root, p), "utf8"),
-    );
-    const evidenceHash = computeScoutEvidenceHash({
-      fileHashes,
-      areaContext: input.slice.areaContext ?? [],
-      nearbyPages: input.slice.nearbyPages,
-    });
+    const evidenceHash = await scoutEvidenceHashForSlice(input.slice, root);
     const key = computeScoutCacheKey({
       prompt: buildScoutPrompt({ slice: input.slice }),
       evidenceHash,

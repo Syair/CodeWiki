@@ -17,6 +17,11 @@ export type PlanningThroughput = {
   approvedPages: number;
   groupedGenerationCalls: number;
   groupedPages: number;
+  speculativeAgentCalls: number;
+  speculativeCacheHits: number;
+  speculativeDiscarded: number;
+  hiddenPlanningMs: number;
+  foregroundWaitSavedMs: number;
 };
 
 export type PlanningRunSummary = {
@@ -40,6 +45,11 @@ export type PlanningRunSummary = {
   groupedGenerationCalls: number;
   groupedPages: number;
   avoidedGenerationCalls: number;
+  speculativeAgentCalls: number;
+  speculativeCacheHits: number;
+  speculativeDiscarded: number;
+  hiddenPlanningMs: number;
+  foregroundWaitSavedMs: number;
 };
 
 function elapsedMs(from: string, to: string): number {
@@ -68,6 +78,11 @@ export function emptyPlanningThroughput(now = new Date().toISOString()): Plannin
     approvedPages: 0,
     groupedGenerationCalls: 0,
     groupedPages: 0,
+    speculativeAgentCalls: 0,
+    speculativeCacheHits: 0,
+    speculativeDiscarded: 0,
+    hiddenPlanningMs: 0,
+    foregroundWaitSavedMs: 0,
   };
 }
 
@@ -140,6 +155,23 @@ export function recordGroupedGeneration(
   throughput.groupedPages += Math.max(0, pages);
 }
 
+export function recordSpeculativePlanning(
+  throughput: PlanningThroughput,
+  input: {
+    agentCalls?: number;
+    cacheHits?: number;
+    discarded?: number;
+    hiddenMs?: number;
+    foregroundWaitSavedMs?: number;
+  },
+): void {
+  throughput.speculativeAgentCalls += Math.max(0, input.agentCalls ?? 0);
+  throughput.speculativeCacheHits += Math.max(0, input.cacheHits ?? 0);
+  throughput.speculativeDiscarded += Math.max(0, input.discarded ?? 0);
+  throughput.hiddenPlanningMs += Math.max(0, input.hiddenMs ?? 0);
+  throughput.foregroundWaitSavedMs += Math.max(0, input.foregroundWaitSavedMs ?? 0);
+}
+
 export function summarizePlanningThroughput(input: {
   throughput: PlanningThroughput;
   tokenUsage: TokenUsage;
@@ -188,6 +220,11 @@ export function summarizePlanningThroughput(input: {
       0,
       input.throughput.groupedPages - input.throughput.groupedGenerationCalls,
     ),
+    speculativeAgentCalls: input.throughput.speculativeAgentCalls,
+    speculativeCacheHits: input.throughput.speculativeCacheHits,
+    speculativeDiscarded: input.throughput.speculativeDiscarded,
+    hiddenPlanningMs: input.throughput.hiddenPlanningMs,
+    foregroundWaitSavedMs: input.throughput.foregroundWaitSavedMs,
   };
 }
 

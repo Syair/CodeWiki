@@ -381,6 +381,16 @@ export async function startPlanning(
     return fail("internal", "No Planning slices could be built from the current gaps.");
   }
   const selected = selectedBase;
+  const selectedIds = new Set(selected.map((slice) => slice.id));
+  const aheadSlices = overview
+    ? []
+    : selectPlanningSlices(
+        allSlices.filter((slice) => !selectedIds.has(slice.id)),
+        {
+          scoutBudget: checkedBudgets.scoutBudget,
+          progress: progressByArea(graph.report.areas),
+        },
+      );
   const selectedFiles = new Set(selected.flatMap((slice) => slice.seedGaps));
   const targets = targetUniverse.filter((gap) => selectedFiles.has(gap.path));
   const coverage = coverageSnapshot(graph, targets);
@@ -400,6 +410,7 @@ export async function startPlanning(
   const preparedRun: PreparedPlanningRun = {
     kind: overview ? "area" : "batch",
     slices: selected,
+    aheadSlices,
     pageBudget: checkedBudgets.pageBudget,
     brief: buildPlanningBrief({
       map: graph.map,

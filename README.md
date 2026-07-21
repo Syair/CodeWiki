@@ -75,6 +75,8 @@ The generated pages are ordinary files owned by the target repository. Commit th
 
 To pilot grouped generation for compatible approved Pages from the same Planning slice, start with `CODEWIKI_GROUPED_GENERATION=1`. The lane groups at most three Pages per Agent call, validates and writes each Page independently, and falls back to single-Page retry for malformed output. It is off by default; omit the variable or set it to `0` to keep ordinary generation unchanged.
 
+Approved Coverage batches automatically scout the next eligible slices while Page generation is running. Planning and generation share a per-project Agent capacity of three calls by default; set `CODEWIKI_AGENT_CONCURRENCY` to a positive integer to tune that bound. Scout-ahead results remain provisional until generation finishes, then CodeWiki rechecks them against live Coverage, the Routing map, source evidence, and active Planning decisions before warming the durable backlog.
+
 ## Run As A Packaged App
 
 The distribution shim is:

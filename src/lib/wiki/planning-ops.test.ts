@@ -116,6 +116,64 @@ describe("lifecycle-aware Planning Module", () => {
     expect(calls[0]?.preparedRun?.kind).toBe("batch");
   });
 
+  it("reserves the next eligible slices for scout-ahead outside the current budget", async () => {
+    const areaB = { id: "AREA-B", slug: "area-b", title: "Area B", url: "/area-b" };
+    const gaps = [gap("src/a.ts"), { ...gap("src/b.ts"), area: areaB }];
+    const currentGraph: CoverageGraph = {
+      report: {
+        totals: { files: 2, documented: 0, mapped: 2, unmapped: 0 },
+        areas: [
+          { overview: area, documented: 0, mapped: 1, total: 1 },
+          { overview: areaB, documented: 0, mapped: 1, total: 1 },
+        ],
+        files: [],
+        gaps,
+      },
+      edges: [],
+      map: buildRoutingMap([
+        {
+          id: "AREA",
+          slug: "area",
+          title: "Area",
+          type: "overview",
+          role: "area",
+          purpose: "Owns Area A.",
+          parent: null,
+          provenance: "outline",
+          referencePaths: ["src/a.ts"],
+        },
+        {
+          id: "AREA-B",
+          slug: "area-b",
+          title: "Area B",
+          type: "overview",
+          role: "area",
+          purpose: "Owns Area B.",
+          parent: null,
+          provenance: "outline",
+          referencePaths: ["src/b.ts"],
+        },
+      ]),
+    };
+    deps.listPages = async () => [existing];
+    deps.buildCoverageGraph = async () => currentGraph;
+
+    await startPlanning({
+      cwd,
+      wikiDir: join(cwd, ".codewiki"),
+      agentId: "fake",
+      scoutBudget: 1,
+    }, deps);
+
+    const prepared = getState(cwd).preparedRun;
+    expect(prepared?.kind).toBe("batch");
+    if (prepared?.kind === "batch") {
+      expect(prepared.slices).toHaveLength(1);
+      expect(prepared.aheadSlices).toHaveLength(1);
+      expect(prepared.aheadSlices?.[0]?.id).not.toBe(prepared.slices[0]?.id);
+    }
+  });
+
   it("recovers a fresh proposal backlog after process-state reset without rerunning Agents", async () => {
     const wikiDir = join(cwd, ".codewiki");
     await mkdir(join(cwd, "src"), { recursive: true });

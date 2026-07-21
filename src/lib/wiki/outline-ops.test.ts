@@ -415,6 +415,49 @@ describe("outline-ops", () => {
       expect(getState(cwd).runAgent).toEqual({ id: "fake", model: null });
     });
 
+    it("launches bounded scout-ahead after foreground generation starts", () => {
+      const aheadSlice = {
+        id: "community:next.ts",
+        kind: "area" as const,
+        seedGaps: ["next.ts"],
+        contextFiles: [],
+        edges: [],
+        areaIds: [],
+        areaTitles: ["Next"],
+        nearbyPages: [],
+        priority: { uniqueGaps: 1, degree: 1, areaCount: 1 },
+      };
+      const order: string[] = [];
+      const generation = new Promise<void>(() => {});
+      const { deps } = makeDeps({
+        runBatch: () => {
+          order.push("generation");
+          return generation;
+        },
+        runScoutAhead: async (input) => {
+          order.push("scout-ahead");
+          expect(input.generation).toBe(generation);
+        },
+      });
+      patchState(cwd, {
+        phase: "review",
+        draftPages: [draft("a")],
+        preparedRun: {
+          kind: "batch",
+          slices: [],
+          aheadSlices: [aheadSlice],
+          pageBudget: 8,
+          brief: { pages: [], totalPages: 0, includedPages: 0, truncated: false, text: "{}" },
+          map: emptyMap,
+        },
+      });
+
+      const result = approveOutline({ cwd, wikiDir, agentId: "c", pageIds: ["a"] }, deps);
+
+      expect(result.ok).toBe(true);
+      expect(order).toEqual(["generation", "scout-ahead"]);
+    });
+
     it("stamps the Area overview id as parent on seeded pages for an Area plan (COD-71)", () => {
       patchState(cwd, {
         phase: "review",
