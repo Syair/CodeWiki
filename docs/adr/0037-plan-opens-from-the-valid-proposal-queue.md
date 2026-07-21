@@ -1,5 +1,7 @@
 # Plan opens from the valid proposal queue
 
+> **Extended by [ADR-0038](0038-bounded-continuation-preapproves-proposals-not-goals.md).** A future bounded continuation may execute several reviewed queue entries under one explicit authorization, but it may never authorize future scout output or a Coverage goal by itself.
+
 **Status:** Accepted
 
 ## Context

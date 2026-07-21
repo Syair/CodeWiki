@@ -242,6 +242,14 @@ A deterministic, serialized, 32,000-character view of the existing wiki used by 
 **Planning decision**:
 A personal, machine-local instruction to hide a proposed concept as already covered, deferred until relevant evidence changes, or not useful for this wiki. Only explicit decisions persist; draft plans never do. Duplicate decisions expire with their matched Page, defer decisions expire with their evidence hash, and not-useful decisions last until restored.
 
+**Proposal queue**:
+The durable, evidence-validated set of Planning proposals waiting for review or execution. Entries are `ready`, `approved`, `generating`, `covered`, `stale`, `deferred`, or `not-useful`; live Coverage, the Routing map, source hashes, Area structure, and Planning decisions decide which state is truthful. Review presets copy 8, 16, or 24 ready proposals into the Planning Module without widening an Agent prompt. Distinct from the **Review queue**, which is catch-up for Pages already created by ungated additive growth.
+_Avoid_: Review queue, backlog (the storage artifact is a backlog; the product concept is the Proposal queue)
+
+**Planning authorization**:
+A durable, explicit permission to generate a finite set of reviewed **Proposal queue** ids at their reviewed evidence hashes. It carries hard Page, Agent-call, estimated-token, elapsed-time, scope, concurrency, and failure bounds. Future scout output is never included; it pauses for review. Cancellation revokes unused approvals, restart never auto-resumes, and generated validated Pages survive both. See ADR-0038.
+_Avoid_: Continuous mode (describes scheduling, not authority), goal (a Coverage goal may stop work but never authorize unknown Pages), auto-approve
+
 ## Example dialogue
 
 > **Dev**: Should "Login flow" cover password reset too?
