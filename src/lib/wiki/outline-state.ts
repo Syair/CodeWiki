@@ -25,6 +25,7 @@ import {
   finishPlanningThroughput,
   recordApprovedPages,
   recordCoverageRecompute,
+  recordGroupedGeneration,
   recordPreparation,
   recordScoutCacheResult,
   recordValidationRetry,
@@ -526,6 +527,12 @@ export function recordPlanningValidationRetry(projectPath: string): void {
 export function recordPlanningApprovedPages(projectPath: string, count: number): void {
   const state = getState(projectPath);
   recordApprovedPages(state.throughput, count);
+  state.updatedAt = nowIso();
+}
+
+export function recordPlanningGroupedGeneration(projectPath: string, pages: number): void {
+  const state = getState(projectPath);
+  recordGroupedGeneration(state.throughput, pages);
   state.updatedAt = nowIso();
 }
 

@@ -73,6 +73,8 @@ The app redirects `/` to the current wiki's Overview page when one exists, to th
 
 The generated pages are ordinary files owned by the target repository. Commit them when you want the wiki to travel with the codebase.
 
+To pilot grouped generation for compatible approved Pages from the same Planning slice, start with `CODEWIKI_GROUPED_GENERATION=1`. The lane groups at most three Pages per Agent call, validates and writes each Page independently, and falls back to single-Page retry for malformed output. It is off by default; omit the variable or set it to `0` to keep ordinary generation unchanged.
+
 ## Run As A Packaged App
 
 The distribution shim is:

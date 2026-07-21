@@ -121,6 +121,8 @@ export type GenerateOptions = {
   onEvent?: (event: GenEvent) => void;
   /** Git seam for the `generated_at_sha` stamp; tests inject a fake. */
   git?: GitPort;
+  /** Pre-extracted first attempt from the opt-in grouped generation lane. */
+  initialOutput?: { source: string | null; complete: boolean };
 };
 
 export async function generatePage(opts: GenerateOptions): Promise<GenerateResult> {
@@ -258,9 +260,14 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
     | { ok: false; errors: string[] };
 
   try {
-    const r = await runOnce(firstPrompt);
-    source = r.source;
-    complete = r.complete;
+    if (opts.initialOutput) {
+      source = opts.initialOutput.source;
+      complete = opts.initialOutput.complete;
+    } else {
+      const r = await runOnce(firstPrompt);
+      source = r.source;
+      complete = r.complete;
+    }
   } catch (err) {
     if (err instanceof CancelledError) {
       emit({ kind: "cancelled" });

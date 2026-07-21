@@ -15,6 +15,8 @@ export type PlanningThroughput = {
   scoutCacheMisses: number;
   validationRetries: number;
   approvedPages: number;
+  groupedGenerationCalls: number;
+  groupedPages: number;
 };
 
 export type PlanningRunSummary = {
@@ -35,6 +37,9 @@ export type PlanningRunSummary = {
   successfulPages: number;
   failedPages: number;
   pagesPerHour: number;
+  groupedGenerationCalls: number;
+  groupedPages: number;
+  avoidedGenerationCalls: number;
 };
 
 function elapsedMs(from: string, to: string): number {
@@ -61,6 +66,8 @@ export function emptyPlanningThroughput(now = new Date().toISOString()): Plannin
     scoutCacheMisses: 0,
     validationRetries: 0,
     approvedPages: 0,
+    groupedGenerationCalls: 0,
+    groupedPages: 0,
   };
 }
 
@@ -125,6 +132,14 @@ export function recordApprovedPages(
   throughput.approvedPages = Math.max(0, count);
 }
 
+export function recordGroupedGeneration(
+  throughput: PlanningThroughput,
+  pages: number,
+): void {
+  throughput.groupedGenerationCalls += 1;
+  throughput.groupedPages += Math.max(0, pages);
+}
+
 export function summarizePlanningThroughput(input: {
   throughput: PlanningThroughput;
   tokenUsage: TokenUsage;
@@ -167,6 +182,12 @@ export function summarizePlanningThroughput(input: {
       successfulPages > 0 && generationMs > 0
         ? successfulPages / (generationMs / 3_600_000)
         : 0,
+    groupedGenerationCalls: input.throughput.groupedGenerationCalls,
+    groupedPages: input.throughput.groupedPages,
+    avoidedGenerationCalls: Math.max(
+      0,
+      input.throughput.groupedPages - input.throughput.groupedGenerationCalls,
+    ),
   };
 }
 

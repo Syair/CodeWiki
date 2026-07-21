@@ -4,6 +4,7 @@ import {
   emptyPlanningThroughput,
   recordApprovedPages,
   recordCoverageRecompute,
+  recordGroupedGeneration,
   recordPreparation,
   recordScoutCacheResult,
   recordValidationRetry,
@@ -26,6 +27,7 @@ describe("Planning throughput", () => {
     recordScoutCacheResult(throughput, "hit");
     recordValidationRetry(throughput);
     recordApprovedPages(throughput, 2);
+    recordGroupedGeneration(throughput, 2);
 
     const usage = emptyUsage();
     usage.planning = { calls: 3, promptTokens: 100, outputTokens: 50 };
@@ -51,6 +53,9 @@ describe("Planning throughput", () => {
       approvedPages: 2,
       successfulPages: 2,
       failedPages: 0,
+      groupedGenerationCalls: 1,
+      groupedPages: 2,
+      avoidedGenerationCalls: 1,
     });
     expect(summary.phaseDurationsMs).toMatchObject({
       preparing: 1_000,

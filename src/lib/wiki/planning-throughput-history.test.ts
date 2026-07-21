@@ -30,6 +30,9 @@ const summary = (index: number): PlanningRunSummary => ({
   successfulPages: 1,
   failedPages: 0,
   pagesPerHour: 3_600,
+  groupedGenerationCalls: 0,
+  groupedPages: 0,
+  avoidedGenerationCalls: 0,
 });
 
 beforeEach(async () => {

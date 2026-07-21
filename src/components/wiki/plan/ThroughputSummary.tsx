@@ -56,6 +56,13 @@ export function ThroughputSummary({
         {summary.pagesPerHour > 0 && (
           <span><strong className="text-foreground">{summary.pagesPerHour.toFixed(1)}</strong> Pages/hour</span>
         )}
+        {summary.groupedGenerationCalls > 0 && (
+          <span>
+            grouped <strong className="text-foreground">{summary.groupedPages}</strong> Pages /{" "}
+            <strong className="text-foreground">{summary.groupedGenerationCalls}</strong> calls
+            {summary.avoidedGenerationCalls > 0 ? ` (${summary.avoidedGenerationCalls} fewer than single-Page)` : ""}
+          </span>
+        )}
       </div>
     </section>
   );
