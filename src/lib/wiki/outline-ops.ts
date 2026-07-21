@@ -78,7 +78,7 @@ import {
   refreshProposalBacklog,
   updateProposalBacklogStatus,
 } from "./proposal-backlog";
-import { startScoutAhead } from "./scout-ahead";
+import { cancelScoutAhead, startScoutAhead } from "./scout-ahead";
 
 /** What `startAreaPlan` needs from an Area overview to scope the plan (COD-71). */
 export type AreaOverviewInfo = {
@@ -734,6 +734,7 @@ export function retryOutlinePage(
  */
 export function cancelOutline(input: { cwd: string }): OpResult {
   const { cwd } = input;
+  cancelScoutAhead(cwd);
   const state = getState(cwd);
 
   switch (state.phase) {

@@ -293,13 +293,45 @@ export function readyBacklogDrafts(
   limit: number,
 ): DraftPage[] {
   const selected = new Set(sliceIds);
-  return entries
+  const candidates = entries
     .filter(
       (entry) =>
         entry.status === "ready" &&
         entry.evidence?.sourceSliceIds.some((sliceId) => selected.has(sliceId)),
     )
-    .slice(0, Math.max(0, limit))
+    .sort((a, b) => a.id.localeCompare(b.id));
+  const chosen: ProposalBacklogEntry[] = [];
+  const coveredAreas = new Set<string>();
+  const coveredGaps = new Set<string>();
+  const capacity = Math.max(0, limit);
+  while (chosen.length < capacity && candidates.length > 0) {
+    let bestIndex = 0;
+    let bestScore = Number.NEGATIVE_INFINITY;
+    for (let index = 0; index < candidates.length; index += 1) {
+      const entry = candidates[index];
+      const areaKeys = entry.evidence?.areaIds.length
+        ? entry.evidence.areaIds
+        : (entry.evidence?.sourceSliceIds ?? []);
+      const newAreas = areaKeys.filter((areaId) => !coveredAreas.has(areaId)).length;
+      const newGaps = (entry.evidence?.targetFiles ?? [])
+        .filter((path) => !coveredGaps.has(path)).length;
+      const crossArea = Math.max(0, areaKeys.length - 1);
+      const score = newAreas * 1_000_000 + newGaps * 10_000 + crossArea * 100 +
+        (entry.evidence?.targetFiles.length ?? 0);
+      if (score > bestScore) {
+        bestScore = score;
+        bestIndex = index;
+      }
+    }
+    const [entry] = candidates.splice(bestIndex, 1);
+    chosen.push(entry);
+    const areaKeys = entry.evidence?.areaIds.length
+      ? entry.evidence.areaIds
+      : (entry.evidence?.sourceSliceIds ?? []);
+    areaKeys.forEach((areaId) => coveredAreas.add(areaId));
+    entry.evidence?.targetFiles.forEach((path) => coveredGaps.add(path));
+  }
+  return chosen
     .map((entry) => ({
       id: entry.id,
       origin: entry.origin,

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtemp, mkdir, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeAgent, type Agent } from "@/lib/agents";
@@ -11,6 +11,7 @@ import type { CoverageGap, CoverageReport, CoverageGraph } from "./coverage";
 import type { RoutingMap } from "./routing-map";
 import {
   approveOutline,
+  approveOutlineWithBacklog,
   cancelOutline,
   coveragePlanResult,
   editOutline,
@@ -26,6 +27,8 @@ import {
   type OutlineOpDeps,
 } from "./outline-ops";
 import { DEFAULT_PAGE_BUDGET } from "./merge-run";
+import { persistMergedProposals } from "./proposal-backlog";
+import type { PlanningSlice } from "./planning-slices";
 
 /** Build a minimal CoverageReport with the given gaps + derived totals. */
 function coverageReport(gaps: CoverageGap[], documented = 5): CoverageReport {
@@ -507,6 +510,55 @@ describe("outline-ops", () => {
       expect(
         errCode(approveOutline({ cwd, wikiDir, agentId: "c", pageIds: ["a"] }, makeDeps().deps)),
       ).toBe("conflict");
+    });
+
+    it("blocks approval when a ready backlog proposal becomes stale during review", async () => {
+      const planningSlice: PlanningSlice = {
+        id: "community:src/a.ts", kind: "area", seedGaps: ["src/a.ts"], contextFiles: [],
+        edges: [], areaIds: [], areaTitles: ["Unmapped"], nearbyPages: [],
+        priority: { uniqueGaps: 1, degree: 1, areaCount: 1 },
+      };
+      await mkdir(join(cwd, "src"), { recursive: true });
+      await writeFile(join(cwd, "src/a.ts"), "export const a = 1;", "utf8");
+      const [proposal] = await persistMergedProposals({
+        cwd, wikiDir,
+        proposals: [{
+          title: "Authentication request path", type: "flow", purpose: "Document auth.",
+          topic: "Document authentication.",
+          candidate_references: [{ kind: "file", path: "src/a.ts" }],
+          evidence: {
+            sourceSliceIds: [planningSlice.id], targetFiles: ["src/a.ts"], nearbyPageIds: [],
+            areaIds: [], handoffs: [], evidenceHash: "auth-ready", noveltyMatches: [],
+          },
+        }],
+        scouts: [{
+          sliceId: planningSlice.id, kind: "area", areaIds: [], areaTitles: ["Unmapped"],
+          nearbyPages: [], evidenceHash: "auth-scout", candidates: [], handoffs: [],
+        }],
+        slices: [planningSlice],
+      });
+      patchState(cwd, {
+        phase: "review",
+        draftPages: [proposal],
+        preparedRun: {
+          kind: "batch", slices: [planningSlice], pageBudget: 8,
+          brief: { pages: [], totalPages: 0, includedPages: 0, truncated: false, text: "{}" },
+          map: emptyMap,
+        },
+      });
+      await writeFile(join(cwd, "src/a.ts"), "export const a = 2;", "utf8");
+      const { deps, calls } = makeDeps({
+        buildCoverageGraph: async () => coverageGraph([gap("src/a.ts", 1)]),
+      });
+
+      const result = await approveOutlineWithBacklog(
+        { cwd, wikiDir, agentId: "c", pageIds: [proposal.id] },
+        deps,
+      );
+
+      expect(errCode(result)).toBe("conflict");
+      expect(getState(cwd).phase).toBe("review");
+      expect(calls.runBatch).toHaveLength(0);
     });
   });
 

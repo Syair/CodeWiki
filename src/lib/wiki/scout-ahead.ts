@@ -31,7 +31,7 @@ type ProvisionalScoutFile = {
   results: ScoutResult[];
 };
 
-const controllers = new Map<string, AbortController>();
+const controllers = new Map<string, { controller: AbortController; sliceIds: string[] }>();
 
 export type ScoutAheadDeps = {
   runScouts: typeof runScouts;
@@ -83,7 +83,12 @@ export async function readProvisionalScouts(wikiDir: string): Promise<ScoutResul
 }
 
 export function cancelScoutAhead(projectPath: string): void {
-  controllers.get(projectPath)?.abort();
+  controllers.get(projectPath)?.controller.abort();
+}
+
+export function activeScoutAheadSliceIds(projectPath: string): string[] {
+  const active = controllers.get(projectPath);
+  return active && !active.controller.signal.aborted ? [...active.sliceIds] : [];
 }
 
 export async function runScoutAhead(input: {
@@ -94,12 +99,17 @@ export async function runScoutAhead(input: {
   slices: readonly PlanningSlice[];
   pageBudget: number;
   generation: Promise<void>;
+  /** Review-time queue warming records metrics but leaves the run non-terminal. */
+  persistTelemetry?: boolean;
 }, deps: ScoutAheadDeps = defaultDeps): Promise<void> {
   if (input.slices.length === 0) return;
-  const old = controllers.get(input.projectPath);
+  const old = controllers.get(input.projectPath)?.controller;
   if (old && !old.signal.aborted) old.abort();
   const controller = new AbortController();
-  controllers.set(input.projectPath, controller);
+  controllers.set(input.projectPath, {
+    controller,
+    sliceIds: input.slices.map((slice) => slice.id),
+  });
   const startedAt = deps.now();
   let agentCalls = 0;
   let cacheHits = 0;
@@ -132,7 +142,9 @@ export async function runScoutAhead(input: {
         console.error("[scout-ahead] failed to persist speculation telemetry:", error);
       }
     }
-    if (controllers.get(input.projectPath) === controller) controllers.delete(input.projectPath);
+    if (controllers.get(input.projectPath)?.controller === controller) {
+      controllers.delete(input.projectPath);
+    }
   };
 
   let provisional: RunScoutsResult;
@@ -250,7 +262,11 @@ export async function runScoutAhead(input: {
     console.error("[scout-ahead] provisional recheck failed:", error);
     discarded += provisional.results.length;
   } finally {
-    await finishTelemetry({ discarded, hiddenMs, persist: true });
+    await finishTelemetry({
+      discarded,
+      hiddenMs,
+      persist: input.persistTelemetry !== false,
+    });
   }
 }
 

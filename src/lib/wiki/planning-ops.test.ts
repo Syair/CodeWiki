@@ -6,11 +6,12 @@ import { createFakeAgent } from "@/lib/agents";
 import type { CoverageGap, CoverageGraph, CoverageReport } from "./coverage";
 import { buildRoutingMap } from "./routing-map";
 import type { RunPipelineOptions } from "./outline-run";
-import { getState, patchState } from "./outline-state";
+import { getState, patchState, resetState } from "./outline-state";
 import { buildPlanningSlices } from "./planning-slices";
 import { persistMergedProposals } from "./proposal-backlog";
 import {
   reproposePlanning,
+  inspectPlanningQueue,
   startPlanning,
   type PlanningDeps,
 } from "./planning-ops";
@@ -227,6 +228,107 @@ describe("lifecycle-aware Planning Module", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("opens 8, 16, or 24 diverse ready proposals without widening the scout run", async () => {
+    const wikiDir = join(cwd, ".codewiki");
+    await mkdir(join(cwd, "src"), { recursive: true });
+    await writeFile(join(cwd, "src/a.ts"), "export const a = 1;", "utf8");
+    const currentGraph = graph([gap()]);
+    const [planningSlice] = buildPlanningSlices({
+      gaps: currentGraph.report.gaps,
+      edges: currentGraph.edges,
+      areas: currentGraph.report.areas,
+      map: currentGraph.map,
+    });
+    await persistMergedProposals({
+      cwd,
+      wikiDir,
+      proposals: Array.from({ length: 24 }, (_, index) => ({
+        title: `Ready flow ${index}`,
+        type: "flow" as const,
+        purpose: `Ready purpose ${index}`,
+        topic: `Document ready flow ${index}.`,
+        candidate_references: [{ kind: "file" as const, path: "src/a.ts" }],
+        evidence: {
+          sourceSliceIds: [planningSlice.id],
+          targetFiles: ["src/a.ts"],
+          nearbyPageIds: [],
+          areaIds: planningSlice.areaIds,
+          handoffs: [],
+          evidenceHash: `ready-${index}`,
+          noveltyMatches: [],
+        },
+      })),
+      scouts: [{
+        sliceId: planningSlice.id,
+        kind: planningSlice.kind,
+        areaIds: planningSlice.areaIds,
+        areaTitles: planningSlice.areaTitles,
+        nearbyPages: planningSlice.nearbyPages,
+        evidenceHash: "scout-ready",
+        candidates: [],
+        handoffs: [],
+      }],
+      slices: [planningSlice],
+    });
+    deps.listPages = async () => [existing];
+    deps.buildCoverageGraph = async () => currentGraph;
+
+    for (const pageBudget of [8, 16, 24]) {
+      resetState(cwd);
+      calls = [];
+      const result = await startPlanning({ cwd, wikiDir, agentId: "fake", pageBudget }, deps);
+      expect(result.ok).toBe(true);
+      expect(getState(cwd).phase).toBe("review");
+      expect(getState(cwd).draftPages).toHaveLength(pageBudget);
+      expect(calls).toHaveLength(0);
+    }
+  });
+
+  it("reports an Agent-free live queue summary", async () => {
+    const wikiDir = join(cwd, ".codewiki");
+    await mkdir(join(cwd, "src"), { recursive: true });
+    await writeFile(join(cwd, "src/a.ts"), "export const a = 1;", "utf8");
+    const currentGraph = graph([gap()]);
+    const [planningSlice] = buildPlanningSlices({
+      gaps: currentGraph.report.gaps,
+      edges: currentGraph.edges,
+      areas: currentGraph.report.areas,
+      map: currentGraph.map,
+    });
+    await persistMergedProposals({
+      cwd, wikiDir,
+      proposals: [{
+        title: "Queued flow", type: "flow", purpose: "Queued.", topic: "Queued.",
+        candidate_references: [{ kind: "file", path: "src/a.ts" }],
+        evidence: {
+          sourceSliceIds: [planningSlice.id], targetFiles: ["src/a.ts"], nearbyPageIds: [],
+          areaIds: planningSlice.areaIds, handoffs: [], evidenceHash: "queued",
+          noveltyMatches: [],
+        },
+      }],
+      scouts: [{
+        sliceId: planningSlice.id, kind: planningSlice.kind,
+        areaIds: planningSlice.areaIds, areaTitles: planningSlice.areaTitles,
+        nearbyPages: planningSlice.nearbyPages, evidenceHash: "queued-scout",
+        candidates: [], handoffs: [],
+      }],
+      slices: [planningSlice],
+    });
+
+    const summary = await inspectPlanningQueue({ cwd, wikiDir }, {
+      listPages: async () => [existing],
+      buildCoverageGraph: async () => currentGraph,
+      loadDecisions: async () => [],
+    });
+
+    expect(summary).toMatchObject({
+      readyProposals: 1,
+      areasRepresented: 1,
+      targetGapsRepresented: 1,
+      remainingLiveGaps: 1,
+    });
+  });
+
   it("uses the selected Area slice and preserves the Area Page id", async () => {
     deps.listPages = async () => [existing];
     await startPlanning(
@@ -245,6 +347,77 @@ describe("lifecycle-aware Planning Module", () => {
       expect(scope.coverage.targetFiles).toEqual(["src/a.ts"]);
     }
     expect(getState(cwd).preparedRun?.kind).toBe("area");
+  });
+
+  it("filters the shared ready backlog to an Area and retains its parent semantics", async () => {
+    const wikiDir = join(cwd, ".codewiki");
+    const areaB = { id: "AREA-B", slug: "area-b", title: "Area B", url: "/area-b" };
+    const gaps = [gap("src/a.ts"), { ...gap("src/b.ts"), area: areaB }];
+    const currentGraph: CoverageGraph = {
+      report: {
+        totals: { files: 2, documented: 0, mapped: 2, unmapped: 0 },
+        areas: [
+          { overview: area, documented: 0, mapped: 1, total: 1 },
+          { overview: areaB, documented: 0, mapped: 1, total: 1 },
+        ],
+        files: [], gaps,
+      },
+      edges: [],
+      map: buildRoutingMap([
+        {
+          id: "AREA", slug: "area", title: "Area", type: "overview", role: "area",
+          purpose: "Owns Area A.", parent: null, provenance: "outline",
+          referencePaths: ["src/a.ts"],
+        },
+        {
+          id: "AREA-B", slug: "area-b", title: "Area B", type: "overview", role: "area",
+          purpose: "Owns Area B.", parent: null, provenance: "outline",
+          referencePaths: ["src/b.ts"],
+        },
+      ]),
+    };
+    await mkdir(join(cwd, "src"), { recursive: true });
+    await writeFile(join(cwd, "src/a.ts"), "export const a = 1;", "utf8");
+    await writeFile(join(cwd, "src/b.ts"), "export const b = 1;", "utf8");
+    const slices = buildPlanningSlices({
+      gaps, edges: [], areas: currentGraph.report.areas, map: currentGraph.map,
+    });
+    for (const planningSlice of slices) {
+      const target = planningSlice.seedGaps[0];
+      await persistMergedProposals({
+        cwd, wikiDir,
+        proposals: [{
+          title: planningSlice.id === "area:AREA" ? "Authentication request path" : "Billing queue worker",
+          type: "flow",
+          purpose: "Area-specific proposal.", topic: "Document the Area flow.",
+          candidate_references: [{ kind: "file", path: target }],
+          evidence: {
+            sourceSliceIds: [planningSlice.id], targetFiles: [target], nearbyPageIds: [],
+            areaIds: planningSlice.areaIds, handoffs: [], evidenceHash: planningSlice.id,
+            noveltyMatches: [],
+          },
+        }],
+        scouts: [{
+          sliceId: planningSlice.id, kind: planningSlice.kind,
+          areaIds: planningSlice.areaIds, areaTitles: planningSlice.areaTitles,
+          nearbyPages: planningSlice.nearbyPages, evidenceHash: planningSlice.id,
+          candidates: [], handoffs: [],
+        }],
+        slices: [planningSlice],
+        forcedParent: planningSlice.areaIds[0],
+      });
+    }
+    deps.listPages = async () => [existing];
+    deps.buildCoverageGraph = async () => currentGraph;
+
+    await startPlanning({
+      cwd, wikiDir, agentId: "fake", intent: { kind: "area", slug: "area" }, pageBudget: 24,
+    }, deps);
+
+    expect(getState(cwd).phase).toBe("review");
+    expect(getState(cwd).draftPages.map((page) => page.title)).toEqual(["Authentication request path"]);
+    expect(getState(cwd).scope).toMatchObject({ kind: "area", parentId: "AREA" });
+    expect(calls).toHaveLength(0);
   });
 
   it("keeps Discovery secondary and supplies the bounded existing-wiki brief", async () => {

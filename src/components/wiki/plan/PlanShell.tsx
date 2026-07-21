@@ -34,6 +34,11 @@ import { SummaryView } from "./SummaryView";
 import { TokenUsageBadge } from "./TokenUsageBadge";
 import { ThroughputSummary } from "./ThroughputSummary";
 import { RunModelBadge } from "./RunModelBadge";
+import {
+  PLANNING_BATCH_PRESETS,
+  type PlanningBatchPreset,
+  type PlanningQueueSummary,
+} from "@/lib/wiki/planning-queue";
 
 const POLL_INTERVAL_MS = 1000;
 
@@ -47,7 +52,7 @@ export function PlanShell({
   initialWikiDescriptor,
 }: {
   initialScopedLaunch?: ScopedPlanLaunch | null;
-  initialWikiDescriptor: { pageCount: number };
+  initialWikiDescriptor: { pageCount: number; queueSummary: PlanningQueueSummary | null };
 }) {
   const [state, setState] = useState<OutlineStateSnapshot | null>(null);
   const [pendingScopedLaunch, setPendingScopedLaunch] =
@@ -60,6 +65,7 @@ export function PlanShell({
     setModel: setSelectedModel,
   } = useAgents();
   const [actionError, setActionError] = useState<string | null>(null);
+  const [pageBudget, setPageBudget] = useState<PlanningBatchPreset>(8);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const fetchState = useCallback(async () => {
@@ -111,6 +117,7 @@ export function PlanShell({
         agentId: agent.id,
         model: selectedModel || undefined,
         intent: { kind: "default" } satisfies PlanningIntent,
+        pageBudget,
       }),
     });
     const result = await readActionResponse(res);
@@ -137,6 +144,7 @@ export function PlanShell({
           agentId: agent.id,
           model: selectedModel || undefined,
           intent: { kind: "coverage" } satisfies PlanningIntent,
+          pageBudget,
         }),
       });
       const result = await readActionResponse<OutlineStateSnapshot>(res);
@@ -154,7 +162,7 @@ export function PlanShell({
     } finally {
       setPendingScopedLaunch(null);
     }
-  }, [agent, selectedModel, fetchState]);
+  }, [agent, selectedModel, pageBudget, fetchState]);
 
   const handleStartArea = useCallback(
     async (slug: string) => {
@@ -169,6 +177,7 @@ export function PlanShell({
             agentId: agent.id,
             model: selectedModel || undefined,
             intent: { kind: "area", slug } satisfies PlanningIntent,
+            pageBudget,
           }),
         });
         const result = await readActionResponse<OutlineStateSnapshot>(res);
@@ -185,7 +194,7 @@ export function PlanShell({
         setPendingScopedLaunch(null);
       }
     },
-    [agent, selectedModel, fetchState],
+    [agent, selectedModel, pageBudget, fetchState],
   );
 
   const handleStartDiscovery = useCallback(async () => {
@@ -371,6 +380,9 @@ export function PlanShell({
           model={selectedModel}
           setModel={setSelectedModel}
           existingPagesCount={initialWikiDescriptor.pageCount}
+          queueSummary={initialWikiDescriptor.queueSummary}
+          pageBudget={pageBudget}
+          setPageBudget={setPageBudget}
           onStart={handleStart}
           onDiscovery={handleStartDiscovery}
         />
@@ -586,6 +598,9 @@ function IdleView({
   model,
   setModel,
   existingPagesCount,
+  queueSummary,
+  pageBudget,
+  setPageBudget,
   onStart,
   onDiscovery,
 }: {
@@ -595,6 +610,9 @@ function IdleView({
   model: string;
   setModel: (model: string) => void;
   existingPagesCount: number;
+  queueSummary: PlanningQueueSummary | null;
+  pageBudget: PlanningBatchPreset;
+  setPageBudget: (preset: PlanningBatchPreset) => void;
   onStart: () => Promise<void>;
   onDiscovery: () => Promise<void>;
 }) {
@@ -627,6 +645,49 @@ function IdleView({
         />
       </div>
 
+      {isRegen && queueSummary && (
+        <div className="w-full rounded-lg border border-border bg-muted/20 p-4">
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="text-sm font-medium">Ready proposal queue</span>
+            <span className="text-xs text-muted-foreground">
+              {queueSummary.remainingLiveGaps} live gaps remain
+            </span>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+            <QueueMetric label="ready" value={queueSummary.readyProposals} />
+            <QueueMetric
+              label="stale / updating"
+              value={queueSummary.staleSlices + queueSummary.updatingSlices}
+            />
+            <QueueMetric label="Areas" value={queueSummary.areasRepresented} />
+            <QueueMetric label="target gaps" value={queueSummary.targetGapsRepresented} />
+          </div>
+          <div className="mt-4 flex items-center justify-between gap-3 border-t border-border pt-3">
+            <span className="text-xs text-muted-foreground">Review batch</span>
+            <div
+              className="flex rounded-md border border-border bg-background p-0.5"
+              aria-label="Review batch size"
+            >
+              {PLANNING_BATCH_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  aria-pressed={pageBudget === preset}
+                  onClick={() => setPageBudget(preset)}
+                  className={`rounded px-3 py-1 text-xs font-medium ${
+                    pageBudget === preset
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                  }`}
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       <Button
         size="lg"
         onClick={() => onStart()}
@@ -634,7 +695,11 @@ function IdleView({
         className="px-6 shadow-sm"
       >
         <Sparkles className="size-4" />
-        {isRegen ? "Plan next batch" : "Build initial wiki"}
+        {isRegen
+          ? queueSummary && queueSummary.readyProposals > 0
+            ? `Review up to ${pageBudget} proposals`
+            : "Scout next batch"
+          : "Build initial wiki"}
         <ArrowRight className="size-4" />
       </Button>
 
@@ -668,6 +733,15 @@ function IdleView({
       <p className="text-[11px] text-muted-foreground">
         You&apos;ll review every proposal before any pages are generated.
       </p>
+    </div>
+  );
+}
+
+function QueueMetric({ label, value }: { label: string; value: number }) {
+  return (
+    <div>
+      <div className="text-lg font-semibold tabular-nums text-foreground">{value}</div>
+      <div className="text-muted-foreground">{label}</div>
     </div>
   );
 }

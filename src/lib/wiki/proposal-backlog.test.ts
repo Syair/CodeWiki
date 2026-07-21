@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { planningBacklogPath } from "./layout";
 import { makePlanningDecision } from "./planning-decisions";
+import { PLANNING_BATCH_PRESETS, summarizePlanningQueue } from "./planning-queue";
 import type { PlanningSlice } from "./planning-slices";
 import type { EvidenceProposedPage } from "./merge-run";
 import {
@@ -131,6 +132,53 @@ describe("proposal backlog persistence", () => {
     const entries = await readProposalBacklog(wikiDir);
     expect(entries.find((entry) => entry.id === drafts[0].id)?.status).toBe("generating");
     expect(entries.find((entry) => entry.id === drafts[1].id)?.status).toBe("approved");
+  });
+
+  it("applies every review preset while preferring Area diversity and marginal gaps", async () => {
+    const a = slice("area:a", "src/a.ts", "src/a-context.ts");
+    const b = slice("area:b", "src/b.ts", "src/b-context.ts");
+    await persistMergedProposals({
+      cwd,
+      wikiDir,
+      proposals: Array.from({ length: 30 }, (_, index) =>
+        proposal(`Flow ${index}`, index % 3 === 0 ? b.id : a.id, index % 3 === 0 ? "src/b.ts" : "src/a.ts")),
+      scouts: [scout(a.id), scout(b.id)],
+      slices: [a, b],
+    });
+    const entries = await readProposalBacklog(wikiDir);
+
+    for (const preset of PLANNING_BATCH_PRESETS) {
+      expect(readyBacklogDrafts(entries, [a.id, b.id], preset)).toHaveLength(preset);
+    }
+    const firstTwo = readyBacklogDrafts(entries, [a.id, b.id], 2);
+    expect(new Set(firstTwo.flatMap((entry) => entry.evidence?.areaIds ?? [])).size).toBe(2);
+  });
+
+  it("summarizes ready, stale, updating, Area, and live-gap queue coverage", async () => {
+    const a = slice("area:a", "src/a.ts", "src/a-context.ts");
+    const b = slice("area:b", "src/b.ts", "src/b-context.ts");
+    await persistMergedProposals({
+      cwd, wikiDir,
+      proposals: [proposal("A flow", a.id, "src/a.ts"), proposal("B flow", b.id, "src/b.ts")],
+      scouts: [scout(a.id), scout(b.id)], slices: [a, b],
+    });
+    const entries = await readProposalBacklog(wikiDir);
+    entries.find((entry) => entry.title === "B flow")!.status = "stale";
+
+    expect(summarizePlanningQueue({
+      entries,
+      eligibleSliceIds: [a.id, b.id],
+      liveGapFiles: ["src/a.ts", "src/b.ts", "src/c.ts"],
+      updatingSliceIds: [b.id, "area:outside"],
+    })).toEqual({
+      readyProposals: 1,
+      staleProposals: 1,
+      staleSlices: 0,
+      updatingSlices: 1,
+      areasRepresented: 1,
+      targetGapsRepresented: 1,
+      remainingLiveGaps: 3,
+    });
   });
 });
 

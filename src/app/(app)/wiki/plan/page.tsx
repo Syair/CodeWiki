@@ -1,6 +1,8 @@
 import { PlanShell } from "@/components/wiki/plan/PlanShell";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { listPagesWithFrontmatter } from "@/lib/wiki/wiki-pages";
+import { inspectPlanningQueue } from "@/lib/wiki/planning-ops";
+import type { PlanningQueueSummary } from "@/lib/wiki/planning-queue";
 
 export const dynamic = "force-dynamic";
 
@@ -32,12 +34,20 @@ export default async function PlanPage({ searchParams }: PlanPageProps) {
           ? ({ scope: "discovery" } as const)
           : null;
 
-  const { wikiDir } = await resolveAppWikiTarget();
+  const { cwd, wikiDir } = await resolveAppWikiTarget();
   const pageCount = (await listPagesWithFrontmatter(wikiDir)).length;
+  let queueSummary: PlanningQueueSummary | null = null;
+  if (pageCount > 0) {
+    try {
+      queueSummary = await inspectPlanningQueue({ cwd, wikiDir });
+    } catch (error) {
+      console.error("[wiki/plan] failed to inspect Planning queue:", error);
+    }
+  }
   return (
     <PlanShell
       initialScopedLaunch={initialScopedLaunch}
-      initialWikiDescriptor={{ pageCount }}
+      initialWikiDescriptor={{ pageCount, queueSummary }}
     />
   );
 }

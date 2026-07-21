@@ -48,6 +48,11 @@ import {
   type PlanningDecision,
 } from "./planning-decisions";
 import { readyBacklogDrafts, refreshProposalBacklog } from "./proposal-backlog";
+import { activeScoutAheadSliceIds, startScoutAhead } from "./scout-ahead";
+import {
+  summarizePlanningQueue,
+  type PlanningQueueSummary,
+} from "./planning-queue";
 
 export const DEFAULT_SCOUT_BUDGET = 8;
 export const MAX_PLANNING_BUDGET = 200;
@@ -83,6 +88,7 @@ export type PlanningDeps = {
   listPages: typeof listPagesWithFrontmatter;
   loadAreaOverview: typeof loadAreaOverview;
   loadDecisions: (cwd: string) => Promise<PlanningDecision[]>;
+  runScoutAhead?: typeof startScoutAhead;
 };
 
 const defaultDeps: PlanningDeps = {
@@ -92,6 +98,7 @@ const defaultDeps: PlanningDeps = {
   listPages: listPagesWithFrontmatter,
   loadAreaOverview,
   loadDecisions: getPlanningDecisions,
+  runScoutAhead: startScoutAhead,
 };
 
 const ok = (cwd: string): PlanningResult => ({ ok: true, snapshot: snapshot(cwd) });
@@ -364,12 +371,15 @@ export async function startPlanning(
     return ok(input.cwd);
   }
 
-  const allSlices = buildPlanningSlices({
-    gaps: targetUniverse,
+  const repositorySlices = buildPlanningSlices({
+    gaps: graph.report.gaps,
     edges: graph.edges,
     areas: graph.report.areas,
     map: graph.map,
   });
+  const allSlices = overview
+    ? repositorySlices.filter((slice) => slice.id === `area:${overview!.id}`)
+    : repositorySlices;
   const selectedBase = overview
     ? allSlices.filter((slice) => slice.id === `area:${overview!.id}`)
     : selectPlanningSlices(allSlices, {
@@ -396,7 +406,7 @@ export async function startPlanning(
   const coverage = coverageSnapshot(graph, targets);
   const batch = batchInfo(graph, selected, targets);
   const partitionDrift = graph.report.totals.unmapped > 0;
-  const scope: PlanningScope = overview
+  let scope: PlanningScope = overview
     ? {
         kind: "area",
         coverage,
@@ -407,7 +417,7 @@ export async function startPlanning(
         areaTitle: overview.title,
       }
     : { kind: "batch", coverage, batch, partitionDrift };
-  const preparedRun: PreparedPlanningRun = {
+  let preparedRun: PreparedPlanningRun = {
     kind: overview ? "area" : "batch",
     slices: selected,
     aheadSlices,
@@ -420,23 +430,71 @@ export async function startPlanning(
     map: graph.map,
   };
   let reusableDrafts: DraftPage[] = [];
+  let refreshedBacklog: Awaited<ReturnType<typeof refreshProposalBacklog>> = [];
   try {
-    const refreshed = await refreshProposalBacklog({
+    refreshedBacklog = await refreshProposalBacklog({
       cwd: input.cwd,
       wikiDir: input.wikiDir,
       map: graph.map,
       liveGapFiles: graph.report.gaps.map((gap) => gap.path),
-      slices: selected,
+      slices: repositorySlices,
       decisions: planningDecisions,
       ...(overview?.id ? { forcedParentByArea: { [overview.id]: overview.id } } : {}),
     });
     reusableDrafts = readyBacklogDrafts(
-      refreshed,
-      selected.map((slice) => slice.id),
+      refreshedBacklog,
+      allSlices.map((slice) => slice.id),
       checkedBudgets.pageBudget,
     );
   } catch (error) {
     console.error("[planning-ops] failed to refresh proposal backlog:", error);
+  }
+  if (reusableDrafts.length > 0) {
+    const reusedSliceIds = new Set(
+      reusableDrafts.flatMap((draft) => draft.evidence?.sourceSliceIds ?? []),
+    );
+    const reusedSlices = allSlices.filter((slice) => reusedSliceIds.has(slice.id));
+    const reusableFiles = new Set(
+      reusableDrafts.flatMap((draft) => draft.evidence?.targetFiles ?? []),
+    );
+    const reusableTargets = targetUniverse.filter((gap) => reusableFiles.has(gap.path));
+    const reusableCoverage = coverageSnapshot(graph, reusableTargets);
+    const reusableBatch = batchInfo(graph, reusedSlices, reusableTargets);
+    scope = overview
+      ? {
+          kind: "area",
+          coverage: reusableCoverage,
+          batch: reusableBatch,
+          partitionDrift,
+          parentId: overview.id,
+          overviewSlug: (intent as Extract<PlanningIntent, { kind: "area" }>).slug,
+          areaTitle: overview.title,
+        }
+      : { kind: "batch", coverage: reusableCoverage, batch: reusableBatch, partitionDrift };
+    const readySliceIds = new Set(
+      refreshedBacklog
+        .filter((entry) => entry.status === "ready")
+        .flatMap((entry) => entry.evidence?.sourceSliceIds ?? []),
+    );
+    const updateSlices = selectPlanningSlices(
+      allSlices.filter((slice) => !readySliceIds.has(slice.id)),
+      {
+        scoutBudget: checkedBudgets.scoutBudget,
+        progress: progressByArea(graph.report.areas),
+      },
+    );
+    preparedRun = {
+      kind: overview ? "area" : "batch",
+      slices: reusedSlices,
+      aheadSlices: updateSlices,
+      pageBudget: checkedBudgets.pageBudget,
+      brief: buildPlanningBrief({
+        map: graph.map,
+        focusFiles: reusableCoverage.targetFiles,
+        focusAreaIds: reusedSlices.flatMap((slice) => slice.areaIds),
+      }),
+      map: graph.map,
+    };
   }
   initialize(
     input.cwd,
@@ -450,10 +508,70 @@ export async function startPlanning(
     patchState(input.cwd, { draftPages: reusableDrafts, outcome: undefined });
     transitionPhase(input.cwd, "outlining");
     transitionPhase(input.cwd, "review");
+    if (
+      deps.runScoutAhead &&
+      (preparedRun.kind === "batch" || preparedRun.kind === "area") &&
+      preparedRun.aheadSlices?.length
+    ) {
+      void deps.runScoutAhead({
+        projectPath: input.cwd,
+        agent: resolved.agent,
+        cwd: input.cwd,
+        wikiDir: input.wikiDir,
+        slices: preparedRun.aheadSlices,
+        pageBudget: checkedBudgets.pageBudget,
+        generation: Promise.resolve(),
+        persistTelemetry: false,
+      }).catch((error) => {
+        console.error("[planning-ops] queue refresh failed (non-fatal):", error);
+      });
+    }
     return ok(input.cwd);
   }
   spawnPipeline({ ...input, existingPages, preparedRun, agent: resolved.agent, deps });
   return ok(input.cwd);
+}
+
+const emptyQueueSummary = (remainingLiveGaps = 0): PlanningQueueSummary => ({
+  readyProposals: 0,
+  staleProposals: 0,
+  staleSlices: 0,
+  updatingSlices: 0,
+  areasRepresented: 0,
+  targetGapsRepresented: 0,
+  remainingLiveGaps,
+});
+
+/** Agent-free product summary for the established-wiki Plan entry surface. */
+export async function inspectPlanningQueue(
+  input: { cwd: string; wikiDir: string },
+  deps: Pick<PlanningDeps, "buildCoverageGraph" | "listPages" | "loadDecisions"> = defaultDeps,
+): Promise<PlanningQueueSummary> {
+  const pages = await deps.listPages(input.wikiDir);
+  if (pages.length === 0) return emptyQueueSummary();
+  const graph = await deps.buildCoverageGraph({ cwd: input.cwd, wikiDir: input.wikiDir });
+  if (graph.report.gaps.length === 0) return emptyQueueSummary();
+  const slices = buildPlanningSlices({
+    gaps: graph.report.gaps,
+    edges: graph.edges,
+    areas: graph.report.areas,
+    map: graph.map,
+  });
+  const decisions = prunePlanningDecisions(await deps.loadDecisions(input.cwd), graph.map);
+  const entries = await refreshProposalBacklog({
+    cwd: input.cwd,
+    wikiDir: input.wikiDir,
+    map: graph.map,
+    liveGapFiles: graph.report.gaps.map((gap) => gap.path),
+    slices,
+    decisions,
+  });
+  return summarizePlanningQueue({
+    entries,
+    eligibleSliceIds: slices.map((slice) => slice.id),
+    liveGapFiles: graph.report.gaps.map((gap) => gap.path),
+    updatingSliceIds: activeScoutAheadSliceIds(input.cwd),
+  });
 }
 
 export async function reproposePlanning(

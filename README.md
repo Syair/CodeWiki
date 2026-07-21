@@ -77,6 +77,8 @@ To pilot grouped generation for compatible approved Pages from the same Planning
 
 Approved Coverage batches automatically scout the next eligible slices while Page generation is running. Planning and generation share a per-project Agent capacity of three calls by default; set `CODEWIKI_AGENT_CONCURRENCY` to a positive integer to tune that bound. Scout-ahead results remain provisional until generation finishes, then CodeWiki rechecks them against live Coverage, the Routing map, source evidence, and active Planning decisions before warming the durable backlog.
 
+For an established wiki, Plan first shows the evidence-validated proposal queue. Review presets of 8, 16, or 24 control only how many ready proposals enter review; they do not widen a scout prompt. If the queue is cold, the same action starts bounded foreground scouting, while stale or missing slices can refresh separately from a warm review.
+
 ## Run As A Packaged App
 
 The distribution shim is:
