@@ -1,0 +1,172 @@
+---
+title: Page completeness checks
+type: module
+generated_at_sha: 8b5f093
+generated_at: 2026-07-22T14:32:39.255Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/page-completeness.ts
+    symbol: CODEWIKI_PAGE_COMPLETE
+    body_hash: 20402240734922b2
+    signature_hash: 1d3a288c03b110ce
+  - kind: symbol
+    path: src/lib/wiki/page-completeness.ts
+    symbol: validatePageCompleteness
+    body_hash: e2c5a927a52d22be
+    signature_hash: 28982dbd42f22c73
+  - kind: symbol
+    path: src/lib/wiki/page-completeness.ts
+    symbol: completionView
+    body_hash: 157b3bf15e54e0ef
+    signature_hash: c6d912d89b06aafe
+  - kind: symbol
+    path: src/lib/wiki/extract.ts
+    symbol: extractMdx
+    body_hash: 46b0edc2261e5689
+    signature_hash: 385d8fcc67502a14
+  - kind: symbol
+    path: src/lib/wiki/generate-page.ts
+    symbol: generatePage
+    body_hash: ff1bf518634079ab
+    signature_hash: 446e67d21ca98495
+  - kind: symbol
+    path: src/lib/wiki/save-page.ts
+    symbol: savePage
+    body_hash: cd91b70accc79062
+    signature_hash: 5adc49b116fbb5e2
+  - kind: symbol
+    path: src/lib/wiki/validate.ts
+    symbol: ValidationResult
+    body_hash: 1da46b2f8fd37557
+    signature_hash: 12704926c159d2c1
+  - kind: symbol
+    path: src/lib/wiki/prompts.ts
+    symbol: buildPageRetryPrompt
+    body_hash: 95158834f0edf164
+    signature_hash: cd875dfaa6aace50
+capabilities:
+  - path: src/lib/wiki/page-completeness.ts
+    symbol: validatePageCompleteness
+    purpose: check whether a candidate MDX page body ends mid-thought — an empty heading section, a page that trails off on a heading, or a sentence broken off after a colon — before it is written to disk
+    status: exported
+    body_hash: e2c5a927a52d22be
+    signature_hash: 28982dbd42f22c73
+  - path: src/lib/wiki/extract.ts
+    symbol: extractMdx
+    purpose: pull the MDX page body and the completion marker out of a spawned coding agent's raw stdout
+    status: exported
+    body_hash: 46b0edc2261e5689
+    signature_hash: 385d8fcc67502a14
+id: 01KY5427MA5HQ3DYVV3QVJAVBJ
+provenance: outline
+purpose: "Documents the shared completeness checks in page-completeness.ts: the CODEWIKI_PAGE_COMPLETE transport marker that proves a generating agent reached the true end of its output, and validatePageCompleteness, which scans a candidate page body for structural signs of a truncated or…"
+---
+
+`src/lib/wiki/page-completeness.ts` holds two things that both write paths for a page lean on before anything is saved: the `CODEWIKI_PAGE_COMPLETE` transport marker, and `validatePageCompleteness`, a structural scan for the tell-tale shapes of a truncated draft.
+
+## The transport marker
+
+`CODEWIKI_PAGE_COMPLETE` is a fixed sentinel string an agent is instructed to print as the very last line of its stdout, after the closing MDX fence. Its job is narrower than it looks: it doesn't assert that the *page* is good — it proves that the *process* reached the end of what it intended to emit.
+
+<Note type="info">
+That distinction matters because content is cheap to fake and position is not. An agent could write a confident closing sentence, a tidy final paragraph, or even the literal words "this page is complete" as prose — none of that proves the stream wasn't cut off a token later. The marker instead has to land in one exact spot: the final non-whitespace line of the whole raw output, checked positionally rather than by reading what it says.
+</Note>
+
+That positional check lives in `extractMdx` (`src/lib/wiki/extract.ts`), not in `page-completeness.ts` itself — see below. `page-completeness.ts` only defines the constant; the transport check and the content check are deliberately two separate gates.
+
+## completionView: what gets scanned
+
+Before any structural check runs, `validatePageCompleteness` builds a scrubbed view of the source via the internal `completionView` helper:
+
+1. `stripFrontmatter` removes the YAML block, so a colon in a frontmatter value (`title: "Foo:"`) can't trip a content check.
+2. Fenced code blocks (`` ``` ... ``` ``) are replaced with the placeholder text `[code block]`.
+3. Inline code spans (`` `...` ``) are replaced with the placeholder text `inline code`.
+
+The comment on `completionView` calls this out directly: it *preserves structural artifacts while removing content that can imitate them*. A heading, a trailing colon, or an empty section written inside an author's own example code block is illustrative, not a real gap in the page — replacing that code with placeholder text keeps line counts and heading positions intact for the scans that follow, without letting example syntax masquerade as an actual defect.
+
+## The three structural checks
+
+`validatePageCompleteness` runs three checks over the scrubbed lines and collects every failure into one `ValidationResult`, reusing the same `{ ok: true } | { ok: false; errors: string[] }` shape defined in `src/lib/wiki/validate.ts`.
+
+### Empty heading sections
+
+For every heading line, the scan looks ahead past blank lines for the next non-blank line. If that's end-of-file or another heading, the section between them has no body content, and an error names the empty heading directly: `Section "## Foo" has no content — complete or remove the heading before saving.`
+
+### Page ends on a heading
+
+Separately, the scan finds the last non-blank line of the whole document. If *that* line is itself a heading, it adds a second error: `Page content ends with the heading "..." — complete that section before saving.`
+
+<Note type="warning">
+These two checks aren't mutually exclusive. A page that stops right after opening a new section — heading, then nothing — trips both: the empty-section check (that heading's look-ahead hits end-of-file) and the ends-on-a-heading check (the last line is that same heading). The retry prompt sees both messages for what is really one defect.
+</Note>
+
+### Trailing colon
+
+The last check asks whether the page's final substantive sentence promises content that never arrives — a line ending in `:` or `：` with nothing after it. It first has to decide what "final substantive line" means, since a page legitimately ends with a closing component tag like `</Note>` or `</WorkedExample>`, not prose.
+
+<WorkedExample title="Looking past a closing wrapper tag" takeaway="The check walks backward past closing tags before testing for a trailing colon, so wrapper markup can't hide (or falsely trigger) the check.">
+Input body ends with:
+
+```
+<Note type="info">
+The validator flags endings that promise more content, such as:
+</Note>
+```
+
+1. The last non-blank line is `</Note>` — it matches the closing-tag pattern `^</[A-Z][A-Za-z0-9]*>\s*$`, so the scan steps back past it (and past any blank lines before it).
+2. The next line back, `The validator flags endings that promise more content, such as:`, is not a closing tag, so it becomes the "substantive" line.
+3. That line ends with `:`, so `validatePageCompleteness` rejects the page: `Page content ends with "...such as:" — finish the explanation introduced by the trailing colon before saving.`
+
+Output: one error, pointing at the sentence that actually trails off — not at the harmless `</Note>` tag that happened to be last on the page.
+</WorkedExample>
+
+This walk-back only strips a contiguous run of closing tags (plus blank lines between them); the first line that isn't a bare closing tag is what gets tested, whether that's a normal sentence, a list item, or a heading.
+
+<Note type="info" title="Deliberately conservative">
+These three checks only catch endings that clearly promise missing content. They don't judge component choice, tone, or whether a section is *thorough* — that's left to prompt guidance, not a hard schema. A page can pass `validatePageCompleteness` and still be a page a human reviewer would want rewritten; the check's job is narrower — reject the endings that are unambiguously unfinished.
+</Note>
+
+## How extract.ts consumes the marker
+
+`extractMdx` is the first thing to touch a spawned agent's raw stdout. It runs a regex for `CODEWIKI_PAGE_COMPLETE` anchored to the end of the trimmed output, and only *then* extracts the fenced MDX body — from whatever text sits before the marker, not from the whole stdout:
+
+<CodeEmbed path="src/lib/wiki/extract.ts" symbol="extractMdx">{`export function extractMdx(stdout: string): ExtractedMdx {
+  const trimmed = stdout.trimEnd();
+  const marker = new RegExp(\`(?:^|\\\\r?\\\\n)\${CODEWIKI_PAGE_COMPLETE}$\`);
+  const match = marker.exec(trimmed);
+  const complete = match !== null;
+  const payloadOutput = complete ? trimmed.slice(0, match.index).trimEnd() : stdout;
+  const source = extractFencedBlock(payloadOutput, { /* ... */ });
+  return { source, complete };
+}`}</CodeEmbed>
+
+The returned `ExtractedMdx` carries `source` (the best-effort extracted body, kept even if the marker never showed up, so a rejected attempt can still be shown to the reviewer or fed into a repair prompt) and `complete` — true only when the marker was the literal final line. `complete` is checked as a hard precondition *before* `validatePageCompleteness` ever runs: if the agent's stdout was cut short mid-page, there's no point running structural checks on a fragment.
+
+<Mermaid
+  title="Marker check precedes content check"
+  caption="A missing marker fails immediately; only a positionally-complete transmission goes on to the structural scan."
+  chart={`flowchart TD
+  A[Agent stdout] --> B["extractMdx: locate CODEWIKI_PAGE_COMPLETE\nas final line"]
+  B -->|marker missing| C[Reject: incomplete transmission]
+  B -->|marker found| D[extractFencedBlock on text before marker]
+  D --> E["validatePageCompleteness(source)"]
+  E -->|empty heading / ends-on-heading / trailing colon| F[Reject: structural errors]
+  E -->|clean| G[Passes to component/schema checks]`}
+/>
+
+## The shared gate: generate-page.ts and save-page.ts
+
+Both places a page can be written call `validatePageCompleteness` as one of the last checks before accepting a body, and both feed its `errors` back through exactly the same `ValidationResult` shape that `validateComponents` and title validation already use — there's no special-cased error channel for completeness failures.
+
+**`generatePage`** (`src/lib/wiki/generate-page.ts`) drives a spawned agent through the interactive per-page generator. Its `tryValidate` closure runs `validateComponents`, compiles the page to check its title, and only then calls `validatePageCompleteness` — any of the three can return the same failing shape, and all of them land in one `errors` array. On the first failure, `generatePage` builds a retry prompt via `buildPageRetryPrompt`, which folds `errors` back into the next prompt verbatim (with an extra instruction appended specifically when a trailing-colon error is present) and re-runs the agent once. This is the same one-retry discipline the JSON-payload agent loop uses for schema errors — see <CrossLink id="01KX7PBETBKQ0ZNWTTBDRGR2XP" page="The shared agent JSON loop" />.
+
+**`savePage`** (`src/lib/wiki/save-page.ts`) is the direct-authoring write path: no agent is spawned here, so there's no marker or `extractMdx` step — the caller already supplied a finished body. `savePage` still calls `validatePageCompleteness(body)` and appends its errors to the same flat `errors` array as title validation, component validation, and reference resolution. If that array is non-empty, `savePage` returns `{ status: "invalid", errors }` rather than retrying in-process — the calling agent is expected to read the errors and resubmit, per the branchable result convention this write path already documents. See <CrossLink id="01KX7P4V30NTK9VN6P590NX758" page="Direct authoring write path" /> for the rest of that contract.
+
+<Note type="tip">
+Both call sites treat completeness as one gate among several (components, title, references), not a special case — a page's `errors` list can mix a completeness message with a disallowed-component message in the same rejection.
+</Note>
+
+For the surrounding generation flow this gate sits inside, see <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" /> and <CrossLink id="01KY3W41KH92AEXSG11KV8DYRK" page="Page prompt template" />.

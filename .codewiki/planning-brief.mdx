@@ -1,0 +1,163 @@
+---
+title: Planning brief
+type: module
+generated_at_sha: 8b5f093
+generated_at: 2026-07-21T00:00:00.000Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/planning-brief.ts
+    symbol: buildPlanningBrief
+    body_hash: f2f956dc0d996615
+    signature_hash: 7ff5924cffffcf2f
+  - kind: symbol
+    path: src/lib/wiki/planning-brief.ts
+    symbol: orderedCandidates
+    body_hash: 78483f7c13cfbb48
+    signature_hash: 0caa66063ffa4462
+  - kind: symbol
+    path: src/lib/wiki/planning-brief.ts
+    symbol: PlanningBrief
+    body_hash: 330fc98ae8843f81
+    signature_hash: ab40d9c9dbdc266b
+  - kind: symbol
+    path: src/lib/wiki/planning-brief.ts
+    symbol: PlanningBriefPage
+    body_hash: 7bafbfee4c429d90
+    signature_hash: fbacbafa4e2c373a
+  - kind: symbol
+    path: src/lib/wiki/planning-brief.ts
+    symbol: DEFAULT_PLANNING_BRIEF_BUDGET
+    body_hash: ae4418a6da5d3e1b
+    signature_hash: a202c509fb785974
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: roleOf
+    body_hash: ebd854270f9213d3
+    signature_hash: 8c999bc5893e4064
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: RoutingMapEntry
+    body_hash: 6dd2ac71980eaf62
+    signature_hash: 62b441cd1e0fd83d
+  - kind: symbol
+    path: src/lib/wiki/merge-run.ts
+    symbol: buildMergePrompt
+    body_hash: 5981a4b24624920a
+    signature_hash: 0fe60c0a7f4947a2
+  - kind: symbol
+    path: src/lib/wiki/scout-ahead.ts
+    symbol: mergeScoutProposals
+capabilities:
+  - path: src/lib/wiki/planning-brief.ts
+    symbol: buildPlanningBrief
+    purpose: summarize the current wiki's routing map into a bounded, hierarchy-aware brief an agent can read as "what already exists" context, with optional focus files/areas and a character budget
+    status: exported
+    body_hash: f2f956dc0d996615
+    signature_hash: 7ff5924cffffcf2f
+id: 01KY3WXA5NRJ1FG2H7FGZ8486F
+provenance: outline
+purpose: Explains the pure module in planning-brief.ts that turns the unbounded routing map into a bounded, hierarchy-aware summary an agent can read as context before proposing or merging pages. Covers how orderedCandidates layers structural pages first, then pages near the current focu…
+parent: 01KY44PF627J60X1WF3SAWWGBM
+---
+
+**planning-brief.ts** is a pure module — no I/O, no agent calls — that turns the full <CrossLink id="01KWBCXMTRJDH6ABYC40FGKEHD" page="The routing map: index.json & wiki-index" />, which can hold thousands of pages, into a small, deterministic JSON summary an agent can afford to read. It answers one question for a Planning agent: *what does this wiki already have, and what's most relevant to what I'm about to do?*
+
+<AtAGlance
+  purpose="Compress the routing map's page list into a bounded, layered brief for agent context"
+  inputs="RoutingMap, optional focusFiles/focusAreaIds, optional charBudget"
+  outputs="PlanningBrief: an ordered page list, a serialized text blob, and truncation metadata"
+  guarantees="Deterministic ordering and dedup for a given input; text never exceeds the requested character budget"
+  boundary="Pure summarization only — does not call an agent, does not read pages, does not touch disk"
+/>
+
+## The two shapes
+
+A `PlanningBriefPage` is a slimmed-down projection of a `RoutingMapEntry` — just enough for an agent to reason about placement and duplication, not the full page body:
+
+<DataShape name="PlanningBriefPage" description="One page's entry inside the brief, derived from a RoutingMapEntry.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| id | string | The page's immutable id | `"01KXG5R5..."` |
+| title | string | Page title | `"Merge synthesis"` |
+| type | RoutingMapEntry["type"] | Page type (flow, overview, module, glossary) | `"flow"` |
+| role | Role | Structural role, resolved via `roleOf` | `"content"` |
+| parent | string \| null | Parent page id, or `null` at the forest root | `"01KXGRDZ..."` |
+| purpose | string | One-line job description | `"Turn many scout summaries into one deduplicated..."` |
+</DataShape>
+
+<DataShape name="PlanningBrief" description="The bounded summary returned by buildPlanningBrief.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| pages | PlanningBriefPage[] | The included pages, in final order | `[...]` |
+| totalPages | number | Total pages in the source routing map | `340` |
+| includedPages | number | How many made it into `pages` | `210` |
+| truncated | boolean | `includedPages < totalPages` | `true` |
+| text | string | `JSON.stringify({ pages })` — what agents actually read | `'{"pages":[...]}'` |
+</DataShape>
+
+Both shapes are built by `briefPage`, an internal mapper that projects a `RoutingMapEntry` down to these six fields — notably resolving `role` via <Citation path="src/lib/wiki/schema.ts" symbol="roleOf" /> rather than trusting a possibly-absent `role` field on older entries.
+
+## Candidate ordering: `orderedCandidates`
+
+<Citation path="src/lib/wiki/planning-brief.ts" symbol="orderedCandidates" /> decides *which pages matter most* by building three layers and concatenating them, then deduplicating by id. The three layers, in priority order:
+
+1. **Structural pages** — every page whose `roleOf(page) !== "content"` (i.e. `category` and `area` roles), sorted by id. These are always included first because they carry the navigation forest's shape; an agent needs to know the Areas/Categories that exist before it can decide where a new page belongs.
+2. **Focused pages** — pages tied to the caller's `focusFiles` and `focusAreaIds`. `focusFiles` are resolved to page ids through the routing map's `byFile` reverse index; `focusAreaIds` are used directly. The resulting id set is then walked upward through each page's `parent` pointer, adding every ancestor — so a focused leaf page never appears in the brief without the Area/Category chain that makes it intelligible. Sorted by id.
+3. **Remaining pages** — every other page in the map, sorted by title then id, as a fallback tail once budget allows.
+
+A single `seen` set filters the concatenated `[...structural, ...focused, ...remaining]` array, so a page appearing in an earlier layer is never repeated in a later one — a structural Area that's also in focus stays in the structural layer's position.
+
+<WorkedExample title="Layering three pages around one focus file" takeaway="The focused page's ancestor Area is pulled forward even though it wasn't itself in focusFiles.">
+Routing map has three pages:
+
+- `AREA` (role `area`, cites `src/a.ts`)
+- `FOCUSED` (role `content`, parent `AREA`, cites `src/a.ts`)
+- `OTHER` (role `content`, no relation to `src/a.ts`)
+
+Call `buildPlanningBrief({ map, focusFiles: ["src/a.ts"] })`:
+
+1. **Structural layer**: `[AREA]` — the only non-content page.
+2. **Focus resolution**: `src/a.ts` → `map.byFile["src/a.ts"]` → includes `FOCUSED`'s id. Walking `FOCUSED.parent` adds `AREA` too, but it's already seen.
+3. **Focused layer**: `[FOCUSED]` (already-seen `AREA` filtered by dedup when concatenated).
+4. **Remaining layer**: `[AREA, FOCUSED, OTHER]` sorted by title — but `AREA` and `FOCUSED` are already `seen`, so only `OTHER` survives the dedup pass.
+
+Final order: `[AREA, FOCUSED, OTHER]` — structural first, the focus-relevant page and its ancestor next, everything else last.
+</WorkedExample>
+
+## Budget truncation: `buildPlanningBrief`
+
+<Citation path="src/lib/wiki/planning-brief.ts" symbol="buildPlanningBrief" /> walks `orderedCandidates` and greedily appends pages to a working list, checking the *serialized* size after each addition:
+
+```ts
+const budget = Math.max(256, Math.floor(input.charBudget ?? DEFAULT_PLANNING_BRIEF_BUDGET));
+const pages: PlanningBriefPage[] = [];
+for (const page of orderedCandidates(input)) {
+  const candidate = [...pages, briefPage(page)];
+  if (JSON.stringify(candidate).length > budget) break;
+  pages.push(candidate[candidate.length - 1]);
+}
+```
+
+The loop stops at the **first** page whose inclusion would push `JSON.stringify(pages)` over budget — it does not skip that page and keep trying smaller ones further down the list. Because `orderedCandidates` is deterministically sorted and deduplicated, this makes `buildPlanningBrief` itself deterministic: the same map and inputs always truncate at the same page.
+
+`charBudget` defaults to `DEFAULT_PLANNING_BRIEF_BUDGET` (32,000 characters) and is floored to a minimum of 256 regardless of what's passed in, so a caller can't accidentally request a brief too small to hold even one page. The final `text` field is `JSON.stringify({ pages })` — the wrapped, final serialization the caller actually sends to an agent — and `truncated` is simply `includedPages < totalPages`.
+
+<Note type="info" title="Why greedy, not knapsack">
+The budget walk is intentionally simple: it never reorders pages to pack more in, and it never partially includes a page. Priority is entirely decided upfront by `orderedCandidates` — the budget loop's only job is to find where the ordered list stops fitting.
+</Note>
+
+## Who reads the brief
+
+`buildPlanningBrief` has no callers inside itself — it's consumed by two agent-facing paths that both need "what does the wiki already have" context, scoped to what's currently being worked on:
+
+- <CrossLink id="01KXG5R54GK7BJ4Y9A0HR9BBQ4" page="Merge synthesis" /> — `scout-ahead.ts` and `planning-ops.ts` build a brief with `focusFiles`/`focusAreaIds` drawn from the active Planning slices, then pass `brief.text` into `mergeScoutProposals` as `planningBrief`. `buildMergePrompt` (in `merge-run.ts`) folds it into the merge agent's prompt verbatim under a `## Existing wiki Planning Brief` heading, alongside the plain existing-titles list, so the merge step can avoid proposing pages that duplicate what's already documented near the current focus.
+- <CrossLink id="01KXG5VVGYFXZ5Q0BAV0V1C7GJ" page="Scout-result caching" /> — `scout-ahead.ts`'s provisional-recheck path rebuilds the brief from the freshly recomputed routing map (`graph.map`) before re-running merge, keeping the "existing wiki" context current even when scouted results are being revalidated against a changed map.
+
+`planning-ops.ts` also calls `buildPlanningBrief` with no focus arguments (`{ map: graph.map }`) for the `discovery` intent and the no-gaps terminal states, where there's no specific slice to focus on — the brief then degrades to structural pages plus the title-sorted remainder, still bounded by the same budget.
+
+<Note type="warning" title="Brief text is scoped per call, not cached">
+Every caller rebuilds the brief from the live routing map each time it's needed — there's no persisted or shared brief object. `focusFiles`/`focusAreaIds` differ per call (empty for discovery, slice-derived for batch/area runs), so two calls in the same Planning run can legitimately produce different briefs from the same map.
+</Note>

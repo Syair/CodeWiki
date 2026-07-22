@@ -1,0 +1,210 @@
+---
+title: Page prompt template
+type: module
+generated_at_sha: 8b5f093
+generated_at: 2026-07-22T02:55:07.907Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/prompts.ts
+    symbol: buildPagePrompt
+    body_hash: dcddbbcb34d8f2de
+    signature_hash: b66e586cd4f25703
+  - kind: symbol
+    path: src/lib/wiki/prompts.ts
+    symbol: PagePromptInput
+    body_hash: eaf27b309f7be1ec
+    signature_hash: 7edca5ed45ba878d
+  - kind: symbol
+    path: src/lib/wiki/prompts.ts
+    symbol: ExistingPage
+    body_hash: 40b4d686b1864882
+    signature_hash: 5663059b88ecc505
+  - kind: symbol
+    path: src/lib/wiki/prompts.ts
+    symbol: MAX_EXISTING_PAGES
+    body_hash: 5e553755a35b22a9
+    signature_hash: c7dedec50dae706e
+  - kind: symbol
+    path: src/lib/wiki/prompts.ts
+    symbol: existingPagesSection
+    body_hash: 646fffcb65ecb6f0
+    signature_hash: 468a1d2db9db3642
+  - kind: symbol
+    path: src/lib/wiki/prompts.ts
+    symbol: frontmatterShapeSection
+    body_hash: 7fef45f63844d1e8
+    signature_hash: 6eb9477acd5e2c7a
+  - kind: symbol
+    path: src/lib/wiki/prompts.ts
+    symbol: completionProtocolSection
+    body_hash: fd246cd48fcd4b2f
+    signature_hash: b36db1ff4909d9ff
+  - kind: symbol
+    path: src/lib/wiki/prompts.ts
+    symbol: buildReformatPrompt
+    body_hash: ea65bd458c59da15
+    signature_hash: efd8c9eca1b957ae
+  - kind: symbol
+    path: src/lib/wiki/title-rule.ts
+    symbol: TITLE_RULE_PROMPT
+    body_hash: 9edb8912258bd350
+    signature_hash: 8483910fd8de24b2
+  - kind: symbol
+    path: src/lib/wiki/authoring-guide.ts
+    symbol: componentRulesSection
+    body_hash: cb1249cbdd1797ec
+    signature_hash: 6f501446f2cfed53
+  - kind: symbol
+    path: src/lib/wiki/authoring-guide.ts
+    symbol: CAPABILITY_RULES
+    body_hash: 8c00c3308dd2c1b5
+    signature_hash: bf1df6f0f6f2285f
+  - kind: symbol
+    path: src/lib/wiki/authoring-guide.ts
+    symbol: CONTENT_GUIDANCE
+    body_hash: 261b256fe7c4b499
+    signature_hash: 3f264a9a90bfb528
+  - kind: symbol
+    path: src/lib/wiki/authoring-guide.ts
+    symbol: SELF_REVIEW_GUIDANCE
+    body_hash: 192bf996a475ab17
+    signature_hash: 03fc337eecb14690
+  - kind: symbol
+    path: src/lib/wiki/generate-page.ts
+    symbol: generatePage
+    body_hash: ff1bf518634079ab
+    signature_hash: 446e67d21ca98495
+  - kind: symbol
+    path: src/lib/wiki/grouped-generation.ts
+    symbol: generatePageGroup
+    body_hash: 1498d80f4314fb01
+    signature_hash: aea34b4f64e479af
+  - kind: file
+    path: docs/adr/0007-generation-flow.md
+capabilities:
+  - path: src/lib/wiki/prompts.ts
+    symbol: buildPagePrompt
+    purpose: build the agent prompt that asks a coding agent to write one new CodeWiki page
+    status: exported
+    body_hash: dcddbbcb34d8f2de
+    signature_hash: b66e586cd4f25703
+  - path: src/lib/wiki/prompts.ts
+    symbol: buildReformatPrompt
+    purpose: build the agent prompt that repairs a malformed page's frontmatter/components without re-researching its content
+    status: exported
+    body_hash: ea65bd458c59da15
+    signature_hash: efd8c9eca1b957ae
+  - path: src/lib/wiki/prompts.ts
+    symbol: frontmatterShapeSection
+    purpose: render the required YAML frontmatter shape block shared across page-generation and reformat prompts
+    status: internal
+    body_hash: 7fef45f63844d1e8
+    signature_hash: 6eb9477acd5e2c7a
+  - path: src/lib/wiki/prompts.ts
+    symbol: existingPagesSection
+    purpose: render the cross-link/dedup list of existing wiki pages, truncated to a token-cheap cap
+    status: internal
+    body_hash: 646fffcb65ecb6f0
+    signature_hash: 468a1d2db9db3642
+  - path: src/lib/wiki/prompts.ts
+    symbol: completionProtocolSection
+    purpose: render the instruction for the transport completion marker that follows a page's MDX fence
+    status: internal
+    body_hash: fd246cd48fcd4b2f
+    signature_hash: b36db1ff4909d9ff
+  - path: src/lib/wiki/authoring-guide.ts
+    symbol: componentRulesSection
+    purpose: render the allowed-component list and syntax rules shared by every page-authoring surface
+    status: exported
+    body_hash: cb1249cbdd1797ec
+    signature_hash: 6f501446f2cfed53
+id: 01KY3W41KH92AEXSG11KV8DYRK
+provenance: outline
+purpose: Documents buildPagePrompt in src/lib/wiki/prompts.ts — the single agent-neutral prompt template (ADR-0007) that both the interactive per-page generator (generate-page.ts) and the batch growth path (grouped-generation.ts) call to ask an agent to write one new wiki page. The revie…
+parent: 01KXHNWGXCAEM2TVNBE9CD56G4
+---
+
+`buildPagePrompt` (`src/lib/wiki/prompts.ts`) assembles the single text prompt an AI agent receives when CodeWiki asks it to write one new wiki page. It takes a `PagePromptInput` describing the topic, and returns a fully composed instruction string — nothing else in the pipeline builds this text independently.
+
+<AtAGlance
+  purpose="Compose one deterministic, agent-neutral prompt for generating a wiki page."
+  inputs="PagePromptInput — topic, optional type/purpose, frontmatter stamps, existing pages, optional planning brief"
+  outputs="A single prompt string, ready to hand to any spawned coding agent"
+  guarantees="Identical output for identical input, regardless of which caller or which agent CLI runs it"
+  boundary="Builds prompt text only — it does not call an agent, validate output, or write files"
+/>
+
+## PagePromptInput
+
+<Citation path="src/lib/wiki/prompts.ts" symbol="PagePromptInput" /> is the function's sole argument. Every field feeds a specific section of the composed prompt:
+
+<DataShape name="PagePromptInput" description="Everything buildPagePrompt needs to write one page's prompt.">
+| Field | Type | Purpose |
+| --- | --- | --- |
+| `topic` | `string` | The natural-language description of what to document — quoted verbatim under "Your task". |
+| `type` | `PageType` (optional) | If set, pins the page type; if omitted, the prompt lets the agent pick from `PAGE_TYPES`. |
+| `generatedAtSha` | `string` | Git sha stamped into the frontmatter shape's `generated_at_sha`. |
+| `generatedAt` | `string` | ISO-8601 timestamp stamped into `generated_at`. |
+| `agentId` | `string` | Agent identifier (e.g. `"claude"`) stamped into `generated_by.agent_id`. |
+| `agentVersion` | `string \| null` (optional) | Agent version string, stamped into `generated_by.version` or `null`. |
+| `existingPages` | `ExistingPage[]` (optional) | Pages already in the wiki, for the cross-link/dedup block. Omitted or empty for a fresh wiki's first page. |
+| `purpose` | `string` (optional) | The approved one-line job of the page, when a planning step already decided it. |
+| `planningBrief` | `string` (optional) | Bounded, hierarchy-aware JSON context from the Planning Brief, for batch/growth generation. |
+</DataShape>
+
+`ExistingPage` is the shape carried in `existingPages`: `{ title, type, purpose? }` — just enough to name and describe a page without re-sending its body.
+
+## The sections, in order
+
+`buildPagePrompt` returns one template-literal string built from these sections, always in this order:
+
+1. **Task/topic framing** — the fixed "You are generating one page of a CodeWiki wiki…" framing, then the quoted `topic` under "Your task", followed by the type hint (pinned type, or the pick-one-of list) and, if `purpose` was supplied, the "approved purpose" note telling the agent to stay inside it.
+2. **Output discipline** — the strict rule that the response must be *only* one MDX document in a four-backtick fence (so ordinary triple-backtick examples nest safely) followed by the transport completion marker, with no preamble or closing remarks.
+3. **Completion marker instructions** — via `completionProtocolSection()`, described below.
+4. **Title rule** — `${TITLE_RULE_PROMPT}` plus an appended "Keep it under ~50 characters." `TITLE_RULE_PROMPT` (<Citation path="src/lib/wiki/title-rule.ts" symbol="TITLE_RULE_PROMPT" />) is the same topic-noun-phrase rule the post-generation validator (`validateTitle`) enforces, so the instruction and the check never drift.
+5. **Frontmatter shape** — via `frontmatterShapeSection()`, described below.
+6. **Capabilities / component rules** — the "Capabilities — the reuse surface" heading followed by `CAPABILITY_RULES`, then `componentRulesSection()` — both imported from `authoring-guide.ts` rather than written locally in `prompts.ts`.
+7. **Content guidance and self-review checklist** — the `CONTENT_GUIDANCE` block (readability, component-choice heuristics, per-type intent) followed by a "Pre-submit self-review" heading and `SELF_REVIEW_GUIDANCE`, also both from `authoring-guide.ts`.
+8. **Existing-pages cross-link block** — via `existingPagesSection(input.existingPages ?? [])`, described below.
+9. **Planning brief** — if `planningBrief` was supplied, an "## Relevant wiki structure" section wrapping it in a fenced JSON block; otherwise this contributes nothing.
+10. **Source-of-truth closer** — a fixed reminder that the agent is in the codebase directory and must not invent paths or symbols, ending with "Respond now with the fenced MDX block followed by the exact completion marker."
+
+Sections 6 and 7 are why `prompts.ts` imports from `authoring-guide.ts` at all: the capability judgment, the allowed-component table, and the content/self-review guidance are written once there and pulled in by reference, rather than duplicated inline in the prompt builder.
+
+## Three shared helper functions
+
+Three internal functions in `prompts.ts` factor out text that both `buildPagePrompt` and `buildReformatPrompt` (<Citation path="src/lib/wiki/prompts.ts" symbol="buildReformatPrompt" />) need byte-for-byte identical:
+
+- **`frontmatterShapeSection`** takes a `FrontmatterStampInput` (the sha/timestamp/agent stamps) and renders the "## Frontmatter shape (required)" block — the YAML skeleton with `title`, `type`, the three `generated_*` stamps, `references`, and `capabilities`, plus the prose explaining the three reference kinds (`symbol`, `lines`, `file`).
+- **`existingPagesSection`** takes the `ExistingPage[]` list and renders the "## Existing wiki pages — cross-link, don't duplicate" block.
+- **`completionProtocolSection`** takes no arguments and renders the instruction to end the response with the exact `CODEWIKI_PAGE_COMPLETE` transport marker (<Citation path="src/lib/wiki/page-completeness.ts" symbol="CODEWIKI_PAGE_COMPLETE" />), which CodeWiki strips before validation.
+
+`buildReformatPrompt` is not a generation prompt — it repairs one already-broken page in place, treating the broken MDX as the source of truth to preserve rather than a topic to research. But it reuses all three helpers so a reformatted page ends up with the exact same frontmatter shape and cross-link discipline as a freshly generated one.
+
+## The existing-pages truncation
+
+`existingPagesSection` caps how many titles it lists at `MAX_EXISTING_PAGES`, currently **100**, to keep the prompt token-cheap once a wiki has grown large.
+
+<WorkedExample title="A wiki with 137 existing pages" takeaway="The prompt never lists more than 100 titles; it names the remainder as a count instead of omitting them silently.">
+Input: `existingPages` has 137 entries.
+
+1. `existingPagesSection` slices the array to the first 100 (`shown`).
+2. It renders one bullet line per shown page: `- {title} *({type})* — {purpose}` (the purpose clause is dropped if a page has none).
+3. Because `pages.length` (137) exceeds `shown.length` (100), it appends `…and 37 more. ` after the list.
+
+Output: the agent sees 100 concrete titles to check against, plus a signal that 37 more exist it can't see individually — so it still knows the wiki is large and duplication risk isn't zero.
+</WorkedExample>
+
+If `existingPages` is empty, `existingPagesSection` returns an empty string and the "## Existing wiki pages" heading is omitted entirely — the case for the first page of a fresh wiki.
+
+## Why one shared template (ADR-0007)
+
+Per `docs/adr/0007-generation-flow.md`, CodeWiki's generation prompts are **agent-neutral in v1**: one template per task, used unmodified regardless of which coding-agent CLI the user picked. `buildPagePrompt` is that template for the page-generation task, and both callers that produce brand-new pages go through it:
+
+- <Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" /> calls it for the interactive single-page path — a user asks for one page, gets one prompt, one agent invocation, one validated result.
+- <Citation path="src/lib/wiki/grouped-generation.ts" symbol="generatePageGroup" /> calls it once per page when the batch/growth path asks one agent to produce several pages in a single response — each page still gets its own `buildPagePrompt` output, individually stamped with that page's `topic`, `purpose`, and `planningBrief`, then wrapped together in a shared manifest-and-sections contract.
+
+Because both callers hand `buildPagePrompt` the same `PagePromptInput` shape and get back the same composed text, neither can silently ask an agent for a different frontmatter shape, a different title rule, or different component rules than the other — any change to what CodeWiki asks agents to produce happens once, in this function, and both the single-page and batch paths pick it up together. See <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" /> for how the single-page caller uses this prompt end to end, and <CrossLink id="01KX7PCYY8QTWB5N5RB4PSKZYM" page="The shared authoring contract" /> for how the same `authoring-guide.ts` sections this prompt pulls in are also served to Direct authors outside the agent-prompt path.

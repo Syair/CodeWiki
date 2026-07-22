@@ -1,0 +1,212 @@
+---
+title: Agent/model selection controls
+type: module
+generated_at_sha: 8b5f093
+generated_at: 2026-07-22T02:55:57.156Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/components/wiki/agent-model-control.tsx
+    symbol: AgentModelBadge
+    body_hash: dfeb61a47c8eba57
+    signature_hash: 064694d3311ba683
+  - kind: symbol
+    path: src/components/wiki/agent-model-control.tsx
+    symbol: AgentModelField
+    body_hash: b6ebae0a17f5cd2b
+    signature_hash: 06df7eae60ce3f08
+  - kind: symbol
+    path: src/components/wiki/agent-model-control.tsx
+    symbol: GlobalAgentControl
+    body_hash: 86841a83e6cea919
+    signature_hash: 9a509a87d29481f9
+  - kind: symbol
+    path: src/components/wiki/agent-picker.tsx
+    symbol: AgentPicker
+    body_hash: 3dab94b857255fc0
+    signature_hash: ed334ddb56398b6c
+  - kind: symbol
+    path: src/lib/agents/selection-display.ts
+    symbol: describeAgentSelection
+    body_hash: 5d9496b45066d194
+    signature_hash: 066ce31ad4a00b37
+  - kind: symbol
+    path: src/components/wiki/use-agents.ts
+    symbol: useAgents
+    body_hash: a73c653f41dfd5c8
+    signature_hash: 96c96abd767c8bbb
+  - kind: symbol
+    path: src/components/wiki/plan/RunModelBadge.tsx
+    symbol: RunModelBadge
+    body_hash: 2bc1ec278021a623
+    signature_hash: 71fcfa524eaf48d4
+  - kind: symbol
+    path: src/components/wiki/malformed-page.tsx
+    symbol: MalformedPageView
+    body_hash: a6f084b9f476c71c
+    signature_hash: d837b90f78ffd769
+  - kind: symbol
+    path: src/components/wiki/malformed-section.tsx
+    symbol: MalformedSection
+    body_hash: d40a243873c9779d
+    signature_hash: c423a693a1825b13
+  - kind: symbol
+    path: src/components/wiki/generate-modal.tsx
+    symbol: GenerateModal
+    body_hash: d83bcc8e39f8c0f7
+    signature_hash: 98f9622f70942c53
+  - kind: symbol
+    path: src/components/wiki/regenerate-modal.tsx
+    symbol: RegenerateModal
+    body_hash: 1a1f99cc4d7a8217
+    signature_hash: 280583abf01700b2
+  - kind: symbol
+    path: src/app/(app)/layout.tsx
+    symbol: AppLayout
+    body_hash: 6da7d4f18092d9ef
+    signature_hash: dd4fa24aaf17378d
+  - kind: symbol
+    path: src/lib/agents/catalog.ts
+    symbol: AgentModelOption
+    body_hash: 65ca63d6ac18010b
+    signature_hash: 8f3d1522709742f4
+capabilities:
+  - path: src/lib/agents/selection-display.ts
+    symbol: describeAgentSelection
+    purpose: format an agent id + model id into the display strings (agent name, model label, one-line summary, pinned flag, tooltip title) every agent/model UI surface shows
+    status: exported
+    body_hash: 5d9496b45066d194
+    signature_hash: 066ce31ad4a00b37
+  - path: src/components/wiki/agent-model-control.tsx
+    symbol: AgentModelBadge
+    purpose: render a read-only agent/model chip for an in-progress or recorded run
+    status: exported
+    body_hash: dfeb61a47c8eba57
+    signature_hash: 064694d3311ba683
+  - path: src/components/wiki/agent-model-control.tsx
+    symbol: AgentModelField
+    purpose: render a collapsed agent/model summary that expands into an editable picker inside an invocation form
+    status: exported
+    body_hash: b6ebae0a17f5cd2b
+    signature_hash: 06df7eae60ce3f08
+  - path: src/components/wiki/agent-model-control.tsx
+    symbol: GlobalAgentControl
+    purpose: render the persistent app-header dropdown that edits the browser-wide default coding agent and model
+    status: exported
+    body_hash: 86841a83e6cea919
+    signature_hash: 9a509a87d29481f9
+  - path: src/components/wiki/agent-picker.tsx
+    symbol: AgentPicker
+    purpose: render the shared radio list of detected coding-agent CLIs, with a per-agent model chip row, used by every agent/model control
+    status: exported
+    body_hash: 3dab94b857255fc0
+    signature_hash: ed334ddb56398b6c
+id: 01KY3W7ERDJ41J7TE05HR656M9
+provenance: outline
+purpose: Covers the three read/write shapes of the agent-and-model control (AgentModelBadge, AgentModelField, GlobalAgentControl in agent-model-control.tsx), the shared AgentPicker/ModelPicker list they all delegate to (agent-picker.tsx), and the pure describeAgentSelection formatter (se…
+parent: 01KY44PY8FWM73B2HB4GT3MG76
+---
+
+The **agent/model control** is the one UI subsystem every generation, regeneration, and repair surface in CodeWiki uses to show and let a user change which coding-agent CLI — and which `--model`, if any — will run. It has exactly three read/write shapes, all built from the same underlying list and the same formatter.
+
+<AtAGlance
+  purpose="Show which coding agent/model will run (or already ran) and, where editable, let a user change the browser-wide default."
+  inputs="a detected Agent list (or null while loading), the current agentId, and the current model id"
+  outputs="a read-only chip, a collapsible field, or a header dropdown — all rendering the same describeAgentSelection() strings"
+  guarantees="an unpinned selection always reads as 'CLI default · not pinned', never as a blank or generic 'default'"
+  boundary="display and selection only — invoking a CLI with the chosen --model is the agent port's job, not this module's"
+/>
+
+## The three control shapes
+
+All three live in `src/components/wiki/agent-model-control.tsx`.
+
+### AgentModelBadge — read-only
+
+<Citation path="src/components/wiki/agent-model-control.tsx" symbol="AgentModelBadge" /> renders a small framed chip: a CPU icon, a `prefix` word ("Using" by default), the agent's name, and the formatted model label. It takes `agentId`/`model` as plain values — it doesn't call `useAgents` itself — so callers can point it at either the live global preference or an immutable value already recorded on a past run. It returns `null` outright if `agentId` is empty.
+
+### AgentModelField — collapsed, expands into a picker
+
+<Citation path="src/components/wiki/agent-model-control.tsx" symbol="AgentModelField" /> is what invocation forms embed. Collapsed, it shows the same badge (unframed) next to a "Change global default" button; while agents are still loading it shows a spinner, and if no agent is on PATH it shows an amber warning instead of the badge. Clicking the button toggles local `editing` state and reveals an `AgentPicker` panel with a footer note: **"Saved globally. Changes apply to future CLI runs; an active run keeps the Agent and model it started with."** A `disabled` prop suppresses the toggle entirely (used while a run is already in flight).
+
+### GlobalAgentControl — persistent header dropdown
+
+<Citation path="src/components/wiki/agent-model-control.tsx" symbol="GlobalAgentControl" /> is the only one of the three that owns its own state: it calls `useAgents()` directly (no props) and renders the small icon button mounted in the app header. Opening it drops a popover panel containing the same `AgentPicker`, this time with `availableOnly` always on. The panel closes on outside pointerdown or Escape (a `ref` + document listeners registered only while `open`). Its footer repeats the exact "CLI default · not pinned" phrase so a user encountering it for the first time understands *why* an agent can be selected but no model shown.
+
+<Note type="info" title="No model chosen vs. model unknown">
+`describeAgentSelection` treats an empty `model` string as "CodeWiki deliberately isn't pinning one" — not as "we don't know." The label is always the explicit phrase **"CLI default · not pinned"**, never a blank field or a generic "default", so a reader never mistakes an intentional non-pin for a loading or error state.
+</Note>
+
+## AgentPicker and the nested ModelPicker
+
+<Citation path="src/components/wiki/agent-picker.tsx" symbol="AgentPicker" /> is the shared radio list all three shapes above delegate to for actually choosing an agent (ADR-0006). It renders one row per catalog entry — name, binary token, version + resolved path when available — with a filled/outline radio dot for the selection state.
+
+Its `availableOnly` prop controls how a not-on-PATH entry is treated, and this distinction matters for where each control is mounted:
+
+- **`availableOnly = true`** (the header's `GlobalAgentControl`, and `AgentModelField` when passed the prop, e.g. `PlanShell`) — entries not on PATH are filtered out of the list entirely.
+- **`availableOnly = false`** (the default, used by `AgentModelField` in `GenerateModal`/`RegenerateModal`) — every catalog entry is listed, but a row without a detected binary is rendered disabled (opacity, no click handler), and a footer note reads **"None of the detected entries are currently executable"** when that's true for the whole set.
+
+When the caller wires both `model` and `onSelectModel`, selecting an agent that has a `model` config in the catalog reveals a nested <Citation path="src/components/wiki/agent-picker.tsx" symbol="ModelPicker" /> chip row directly under that agent's entry: a `"CLI default"` chip plus one chip per `AgentModelOption` from the catalog. This is how a model gets pinned or unpinned — clicking `"CLI default"` sends `""` back through `onSelectModel`, which is exactly the empty-string case `describeAgentSelection` treats specially.
+
+<Mermaid
+  title="AgentPicker composition"
+  caption="Every read/write shape reduces to the same list; only availableOnly and the surrounding chrome differ."
+  chart={`graph TD
+  GAC["GlobalAgentControl (header)"] -->|availableOnly=true| AP[AgentPicker]
+  AMF["AgentModelField (forms)"] -->|availableOnly: caller choice| AP
+  AP --> MP["ModelPicker (nested chip row)"]
+  AMB["AgentModelBadge (read-only)"] -.->|no picker, formats directly| DAS[describeAgentSelection]
+  AP --> DAS
+  MP --> DAS`}
+/>
+
+## describeAgentSelection — the shared formatter
+
+<Citation path="src/lib/agents/selection-display.ts" symbol="describeAgentSelection" /> is a pure function: given the agent catalog (or detected list), an `agentId`, and a `model` id/`null`/`undefined`, it returns an `AgentSelectionDisplay` — the exact strings every surface above renders, so the wording never drifts between the badge, the field, and the header dropdown.
+
+<DataShape name="AgentSelectionDisplay" description="The formatted strings every agent/model surface renders verbatim.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| agentName | string | resolved catalog name, or the raw id if unrecognized | `"Claude Code"` |
+| modelLabel | string | the model's catalog label, or the literal unpinned phrase | `"Sonnet"` / `"CLI default · not pinned"` |
+| summary | string | `agentName · modelLabel`, used in the compact header chip | `"Claude Code · Sonnet"` |
+| pinned | boolean | whether a concrete `--model` will be passed | `true` |
+| title | string | hover tooltip explaining exactly what will be passed to the CLI | `"CodeWiki will pass --model sonnet to Claude Code."` |
+</DataShape>
+
+<WorkedExample title="Pinned vs. unpinned selection" takeaway="An empty model string is formatted as an explicit, worded-out non-choice — never blank.">
+Input A: `describeAgentSelection(agents, "claude", "sonnet")`
+
+Output A: `{ modelLabel: "Sonnet", pinned: true, summary: "Claude Code · Sonnet" }` — `AgentModelBadge` renders the model label in the normal foreground color.
+
+Input B: `describeAgentSelection(agents, "claude", "")`
+
+Output B: `{ modelLabel: "CLI default · not pinned", pinned: false, summary: "Claude Code · CLI default · not pinned" }` — `AgentModelBadge` renders this label in amber to flag that CodeWiki is deliberately not passing `--model`.
+</WorkedExample>
+
+## Where selection state comes from
+
+None of the three controls own the underlying preference — that's `useAgents()` in `src/components/wiki/use-agents.ts`, which resolves the browser-wide agent/model default (persisted preferences plus a fallback to the first available agent) and is documented elsewhere. Each control gets wired to it differently:
+
+- `GlobalAgentControl` calls `useAgents()` itself.
+- `AgentModelField` and read-only `AgentModelBadge` receive `agents`/`agentId`/`model` (and setters, for the field) as props — the parent component (a modal, the plan shell, a dashboard) calls `useAgents()` once and passes the result down.
+- A recorded run's badge (see `RunModelBadge` below) is fed the run's *recorded* agent/model instead of the live preference, so it stays accurate even after the header default changes.
+
+## Mount sites
+
+| Shape | Mounted in | Notes |
+| --- | --- | --- |
+| `GlobalAgentControl` | `src/app/(app)/layout.tsx` (app header) | one instance, always visible, edits the browser-wide default |
+| `AgentModelField` | `GenerateModal` (`generate-modal.tsx`) | default `availableOnly=false`; snapshotted when generation starts |
+| `AgentModelField` | `RegenerateModal` (`regenerate-modal.tsx`) | same field, warns that regeneration overwrites the page file on disk |
+| `AgentModelField` | `PlanShell` (`plan/PlanShell.tsx`) | `availableOnly` forced on — an outline run needs an actually-runnable agent |
+| `AgentModelBadge` | `MalformedPageView` (`malformed-page.tsx`) | reformat repair surface; prefers the in-progress run's recorded agent over the live default once one starts |
+| `AgentModelBadge` | `MalformedSection` (`malformed-section.tsx`) | drift dashboard's bulk/single reformat rows |
+| `AgentModelBadge` | `RunModelBadge` (`plan/RunModelBadge.tsx`) | thin wrapper — takes a recorded `runAgent` snapshot, not the live preference, so a page reload shows what actually ran |
+| `AgentModelBadge` | `selection-toolbar.tsx`, `generation-progress.tsx`, `drift-dashboard.tsx` | additional in-progress/recorded-run labels using the same read-only chip |
+
+<Note type="tip">
+`RunModelBadge` is the pattern to reach for whenever a surface must show what an *already-started or completed* run used, independent of subsequent changes to the header default — it feeds `AgentModelBadge` a server-recorded `{ id, model }` pair instead of `useAgents()`'s live value.
+</Note>

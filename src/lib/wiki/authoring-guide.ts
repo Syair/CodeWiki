@@ -132,6 +132,7 @@ export const CONTENT_GUIDANCE = `- **Readability — break up walls of text.** K
 export const SELF_REVIEW_GUIDANCE = `Before submitting, verify all of the following:
 - The page answers its central question and stays inside the stated boundary.
 - Every introduced section is complete; no heading is empty and no final sentence promises missing content.
+- Inspect the final substantive line, ignoring closing component tags. It must not be a heading or end with a colon. Complete the introduced explanation/list, or rewrite it as a closed sentence.
 - Worked examples use concrete inputs and show the resulting output or decision.
 - Non-trivial diagrams have a caption that states what the reader should learn.
 - Components add information rather than repeating the prose beside them.`;

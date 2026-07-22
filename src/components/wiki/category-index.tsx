@@ -4,9 +4,9 @@ import type { PageSummary } from "@/lib/wiki/read";
 import { pageUrl } from "@/lib/wiki/page-url";
 
 /**
- * The mechanical child-Area index on a Category page (ADR-0032). A Category is a
- * reference-less grouping shelf, so instead of the Area coverage affordance it
- * lists the Areas filed under it — derived live from the forest (`parent`
+ * The mechanical child-Page index on a Category page. A Category is a
+ * reference-less grouping shelf, so it lists every Page filed directly under it —
+ * derived live from the forest (`parent`
  * pointers), never authored into the page body, so it can never rot. The short
  * intro prose above it is the authored part; this list is always the truth.
  */
@@ -29,7 +29,7 @@ export function CategoryIndex({
     <section className="mt-6 rounded-lg border border-border bg-muted/30 p-4">
       <p className="flex items-center gap-1.5 pb-3 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
         <Boxes className="size-3" />
-        In this section — {children.length} area{children.length === 1 ? "" : "s"}
+        In this section — {children.length} page{children.length === 1 ? "" : "s"}
       </p>
       <ul className="flex flex-col gap-1">
         {children.map((c) => (

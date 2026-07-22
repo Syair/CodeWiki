@@ -1,0 +1,225 @@
+---
+title: Vocab presentation module
+type: module
+generated_at_sha: 8b5f093
+generated_at: 2026-07-22T14:31:03.411Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/components/wiki/vocab.ts
+    symbol: refLabel
+    body_hash: 72cecbade72ae1e3
+    signature_hash: 2ecfab45ad651864
+  - kind: symbol
+    path: src/components/wiki/vocab.ts
+    symbol: STATE_DOT
+    body_hash: 7895cacbcc514de8
+    signature_hash: 53e22800a991dc52
+  - kind: symbol
+    path: src/components/wiki/vocab.ts
+    symbol: STATE_BADGE
+    body_hash: bb34ae37b62f4783
+    signature_hash: 2fcc9af6564fb88d
+  - kind: symbol
+    path: src/components/wiki/vocab.ts
+    symbol: STATE_LABEL
+    body_hash: 4c90496bf17a9034
+    signature_hash: 30e4652f8b24c0fe
+  - kind: symbol
+    path: src/components/wiki/vocab.ts
+    symbol: MALFORMED_BADGE
+    body_hash: 82fb807cc5ea6751
+    signature_hash: bf59a45f7f1a5578
+  - kind: symbol
+    path: src/components/wiki/vocab.ts
+    symbol: MALFORMED_LABEL
+    body_hash: 31373a7dce4ac3d3
+    signature_hash: 99742a51e96535e5
+  - kind: symbol
+    path: src/components/wiki/vocab.ts
+    symbol: PAGE_TYPE_LABEL
+    body_hash: a9b9bca50c5383ed
+    signature_hash: 3465d3a8bf1a566e
+  - kind: symbol
+    path: src/components/wiki/vocab.ts
+    symbol: TYPE_ACCENT
+    body_hash: 863d9b1e93f628c4
+    signature_hash: a768362367950ccf
+  - kind: symbol
+    path: src/lib/drift/classify.ts
+    symbol: REF_STATUS_SEVERITY
+    body_hash: 13f9282b1dc1e096
+    signature_hash: 45daef9c2f70fd98
+  - kind: symbol
+    path: src/lib/drift/classify.ts
+    symbol: RefStatus
+    body_hash: 31887cbd28d5064d
+    signature_hash: 8021490f8b311695
+  - kind: symbol
+    path: src/components/wiki/graph/graph-theme.ts
+    symbol: TYPE_COLOR
+    body_hash: 5fba4c3f743afac6
+    signature_hash: 51dc6723329a2fe3
+  - kind: symbol
+    path: src/components/wiki/reader-shell.tsx
+    symbol: ReaderShell
+    body_hash: b722df38a52912c6
+    signature_hash: 5349e1f673c82eb8
+  - kind: symbol
+    path: src/components/wiki/repair-panel.tsx
+    symbol: RepairPanel
+    body_hash: 660dc718283dc1b0
+    signature_hash: 477857e6a67d3dba
+  - kind: symbol
+    path: src/components/wiki/drift-dashboard.tsx
+    symbol: DriftDashboard
+    body_hash: 43f5c13e0ef95597
+    signature_hash: 5427dad4c155d5b7
+  - kind: symbol
+    path: src/components/wiki/sidebar.tsx
+    symbol: WikiSidebar
+    body_hash: 518634e69c0933fc
+    signature_hash: 7f53976a5b5fe5a4
+  - kind: symbol
+    path: src/components/wiki/drift-banner.tsx
+    symbol: DriftBanner
+    body_hash: a6d9bdca7a5526f4
+    signature_hash: 2f27ae66148b8ee8
+  - kind: symbol
+    path: src/components/wiki/plan/types.ts
+    symbol: formatRef
+capabilities:
+  - path: src/components/wiki/vocab.ts
+    symbol: refLabel
+    purpose: render a page reference (citation) as a human-readable string — path
+    status: exported
+    body_hash: 72cecbade72ae1e3
+    signature_hash: 2ecfab45ad651864
+  - path: src/components/wiki/vocab.ts
+    symbol: STATE_DOT
+    purpose: look up the Tailwind class for a small freshness/drift-state dot by RefStatus
+    status: exported
+    body_hash: 7895cacbcc514de8
+    signature_hash: 53e22800a991dc52
+  - path: src/components/wiki/vocab.ts
+    symbol: STATE_BADGE
+    purpose: look up the Tailwind pill classes for a freshness/drift-state badge by RefStatus
+    status: exported
+    body_hash: bb34ae37b62f4783
+    signature_hash: 2fcc9af6564fb88d
+  - path: src/components/wiki/vocab.ts
+    symbol: STATE_LABEL
+    purpose: look up the plain-English tooltip/legend copy for a freshness/drift state
+    status: exported
+    body_hash: 4c90496bf17a9034
+    signature_hash: 30e4652f8b24c0fe
+  - path: src/components/wiki/vocab.ts
+    symbol: MALFORMED_BADGE
+    purpose: get the fixed pill classes marking a page whose file no longer parses as valid wiki MDX
+    status: exported
+    body_hash: 82fb807cc5ea6751
+    signature_hash: bf59a45f7f1a5578
+  - path: src/components/wiki/vocab.ts
+    symbol: MALFORMED_LABEL
+    purpose: get the fixed tooltip copy for a malformed (unparseable) wiki page
+    status: exported
+    body_hash: 31373a7dce4ac3d3
+    signature_hash: 99742a51e96535e5
+  - path: src/components/wiki/vocab.ts
+    symbol: PAGE_TYPE_LABEL
+    purpose: look up the display label (Flow/Overview/Module/Glossary) for a PageType
+    status: exported
+    body_hash: a9b9bca50c5383ed
+    signature_hash: 3465d3a8bf1a566e
+  - path: src/components/wiki/vocab.ts
+    symbol: TYPE_ACCENT
+    purpose: look up the sidebar accent-tick color for a PageType, kept visually disjoint from freshness colors
+    status: exported
+    body_hash: 863d9b1e93f628c4
+    signature_hash: a768362367950ccf
+id: 01KY53WBJW354DVRKYPXT4HJ1J
+provenance: outline
+purpose: "vocab.ts is the single place where the domain states defined elsewhere — RefStatus (fresh/stale/broken/unknown) from lib/drift and PageType (flow/overview/module/glossary) from lib/wiki/schema — are mapped to their UI presentation: dot colors, pill badge classes, tooltip/legend…"
+---
+
+**vocab.ts** is the single module that maps CodeWiki's two domain vocabularies — drift freshness and page type — onto their UI presentation. It exports one formatting function and six lookup tables, and nothing else. Its own header comment states the reason it exists plainly: before this consolidation, four separate components each carried their own copy of these maps, and the `unknown` freshness dot had silently diverged to three different opacities across the app.
+
+<AtAGlance
+  purpose="Map domain states (RefStatus, PageType) to fixed presentation values (Tailwind classes, copy strings) so no component re-declares them."
+  inputs="A Reference, a RefStatus, or a PageType"
+  outputs="A formatted string, or a Tailwind class string keyed by that state"
+  guarantees="Every surface that renders a freshness dot, badge, or type tick reads the same color and copy for the same state."
+  boundary="Presentation only — severity ordering and the graph's WebGL hex palette live elsewhere"
+/>
+
+## `refLabel` — citation formatting
+
+<Citation path="src/components/wiki/vocab.ts" symbol="refLabel" /> takes a `Reference` (a page's citation into source code — `{kind, path, ...}`) and renders it as one display string, branching on `kind`:
+
+| Ref kind | Rendering | Example |
+| --- | --- | --- |
+| `symbol` | `path # symbol` | `src/lib/drift/classify.ts # rollUpState` |
+| `lines` | `path:start-end` | `prisma/schema.prisma:10-40` |
+| `file` | bare `path` | `README.md` |
+
+This is the formatting that used to be copy-pasted across the reader shell, repair panel, and drift dashboard. Today it's called directly wherever a citation needs a label — the drift banner and drift dashboard title/label a reference row with it, and the repair panel uses it both to render a broken reference and to build dedup keys for repair candidates (`${repair.refIndex}:${refLabel(candidate.ref)}`). The plan screens reach it indirectly: `formatRef` in <Citation path="src/components/wiki/plan/types.ts" symbol="formatRef" /> is a one-line re-export that exists so draft-page code doesn't import from `components/wiki` directly.
+
+## The `RefStatus` triad: `STATE_DOT` / `STATE_BADGE` / `STATE_LABEL`
+
+Three `Record<RefStatus, string>` maps cover the same four freshness states — `fresh`, `stale`, `broken`, `unknown` — in three different renderings a surface might need:
+
+- **`STATE_DOT`** — a solid background color (`bg-emerald-500`, `bg-amber-500`, `bg-rose-500`, `bg-muted-foreground/40`) for a small `size-1.5`/`size-2` circle.
+- **`STATE_BADGE`** — light/dark pill classes (background + text, e.g. `bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100`) for a labeled chip.
+- **`STATE_LABEL`** — the tooltip/legend sentence (`"Stale — code changed since generation"`) paired with each state.
+
+All three key off the same `RefStatus` type imported from `@/lib/drift`, so a component can never end up with a dot color that has no matching badge or label.
+
+<WorkedExample title="Same state, three renderings" takeaway="One state, three lookups — never three independently-maintained color choices.">
+A page's rolled-up drift state is `"stale"`.
+
+1. The reader shell's header badge reads `STATE_BADGE.stale` for its pill classes and `STATE_DOT.stale` for the small dot inside it — both rendered inline via `` `${STATE_BADGE[drift?.state ?? "unknown"]}` ``.
+2. The sidebar's per-page dot next to that page's title uses `STATE_DOT.stale` directly, and sets its `title` attribute to `STATE_LABEL.stale` so hovering explains the color.
+3. The drift dashboard's legend row pairs `STATE_DOT[s]` with `STATE_LABEL[s]` for every `s` in the four states, so the legend and the dots it explains can never drift apart.
+
+Output: amber dot, amber pill, and the tooltip "Stale — code changed since generation" — identical everywhere the state appears.
+</WorkedExample>
+
+### Where each map is consumed
+
+- **Reader shell** — <Citation path="src/components/wiki/reader-shell.tsx" symbol="ReaderShell" /> uses `STATE_BADGE` and `STATE_DOT` together for the page-level freshness pill in its header.
+- **Repair panel** — <CrossLink id="01KXMSHJRAGH2W6CBJQZMQPT8G" page="Broken reference repair" /> imports only `refLabel`; the repair flow only needs to *name* references, not color them, since every reference it lists is already known to be broken.
+- **Drift dashboard** — <CrossLink id="01KXMSHZZGG5GQJE6D3QJYXHSN" page="Wiki-wide drift dashboard" /> uses `STATE_DOT` and `STATE_BADGE` for both the page-summary rows and the per-reference detail rows, plus `MALFORMED_BADGE` (below) for its format-health column.
+- **Sidebar** — <CrossLink id="01KY3VYSTGXNTGV4BRTSQSSHWD" page="WikiSidebar" /> uses `STATE_DOT` for the compact per-page dot in the navigation tree and pairs `STATE_DOT`/`STATE_LABEL` in its legend popover; it separately uses `TYPE_ACCENT`/`PAGE_TYPE_LABEL` for the type tick (see below).
+- **Catch-up view** — the "what changed" screen uses `STATE_DOT` and `STATE_BADGE` for each affected page's freshness indicator alongside `PAGE_TYPE_LABEL`.
+- **Graph view** — <CrossLink id="01KX7PFNH95EF42Y5ZBTCSN8FF" page="The knowledge graph view" /> does **not** import `STATE_DOT`/`STATE_BADGE`. Its drift overlay uses a separate hex-keyed `DRIFT_RING` table in `graph-theme.ts`, because sigma's WebGL canvas needs raw hex colors, not Tailwind classes — the two tables cover the same four `RefStatus` values but are intentionally not unified (see below).
+
+## `MALFORMED_BADGE` / `MALFORMED_LABEL` — a distinct signal
+
+`MALFORMED_BADGE` and `MALFORMED_LABEL` are plain constants, not `RefStatus`-keyed maps, because they answer a structurally different question than freshness does. `STATE_*` asks *"did the code this page cites change?"* — a question that presupposes the page file itself is valid MDX. `MALFORMED_BADGE`/`MALFORMED_LABEL` ask *"does this file still parse as wiki MDX at all?"* — frontmatter intact, no locked-component violations, compiles cleanly. A page can be malformed with perfectly fresh citations, or fresh with a broken frontmatter block; the two axes are independent.
+
+The file's own comment is explicit about the color choice: fuchsia (`bg-fuchsia-100 text-fuchsia-900 dark:bg-fuchsia-950 dark:text-fuchsia-100`), chosen so it visually cannot be confused with `STATE_BADGE.broken` (rose). The drift dashboard is the only consumer — it renders `MALFORMED_BADGE` in a page's row *instead of* a `STATE_BADGE[s]` pill when that page failed to parse, so a reviewer scanning the table never mistakes "file won't parse" for "citations are broken."
+
+<Note type="warning" title="Not a fifth RefStatus">
+`MALFORMED_BADGE`/`MALFORMED_LABEL` were deliberately kept out of the `RefStatus` union rather than added as a fifth state (`malformed`). Folding it in would force every `STATE_DOT`/`STATE_BADGE`/`STATE_LABEL` consumer to handle a case that has nothing to do with drift severity, and would give format health a place in <Citation path="src/lib/drift/classify.ts" symbol="REF_STATUS_SEVERITY" />'s ordering it doesn't belong in.
+</Note>
+
+## `PAGE_TYPE_LABEL` and `TYPE_ACCENT` — the `PageType` pair
+
+`PAGE_TYPE_LABEL` is a `Record<PageType, string>` giving the display label for each of the four page types (`flow → "Flow"`, `overview → "Overview"`, `module → "Module"`, `glossary → "Glossary"`). It's the most widely consumed export in the file — the plan screens (`ReviewView`, `BatchProgressView`), the graph view's node inspector and legend, the sidebar's tick tooltip, and the catch-up view's per-page row all read type labels from it rather than hardcoding capitalized strings.
+
+`TYPE_ACCENT` is a `Record<PageType, string>` of Tailwind background classes (`overview → violet`, `flow → sky`, `module → pink`, `glossary → slate`) used for one thing: the 3px accent tick <CrossLink id="01KY3VYSTGXNTGV4BRTSQSSHWD" page="WikiSidebar" /> paints to the left of each page's title in the navigation tree, letting the eye group pages by kind without reading titles — a substitute for the type-grouped tree ADR-0013 removed.
+
+<Note type="info" title="Why the type palette avoids the freshness palette">
+`TYPE_ACCENT`'s four colors (violet, sky, pink, slate) are deliberately disjoint from the freshness palette used by `STATE_DOT`/`STATE_BADGE` (emerald, amber, rose) and from `MALFORMED_BADGE`'s fuchsia. If a type tick ever landed on amber or rose, a reader scanning the sidebar could misread "this is a Flow page" as "this page is stale/broken." The two palettes are chosen to never collide, so color alone tells you which vocabulary you're looking at.
+</Note>
+
+## What this file explicitly delegates
+
+The header comment marks two boundaries this module does not cross:
+
+1. **Severity ordering** — `vocab.ts` has no notion of which `RefStatus` is "worse" than another; that ranking lives in <Citation path="src/lib/drift/classify.ts" symbol="REF_STATUS_SEVERITY" /> (`fresh: 0, unknown: 1, stale: 2, broken: 3`), consumed by <Citation path="src/lib/drift/classify.ts" symbol="RefStatus" />'s companion `rollUpState` for sorting and worst-wins roll-ups. This is domain logic, not presentation, so it lives in `lib/drift` alongside the state definition itself.
+2. **The graph's WebGL palette** — <CrossLink id="01KY2SNBDJEQ1X4M4QK71B2YV3" page="GraphCanvas" />'s `graph-theme.ts` defines its own `TYPE_COLOR` (hex strings like `#10b981`) and `DRIFT_RING` tables, because sigma's WebGL renderer needs raw hex values and can't consume Tailwind classes or CSS theme tokens. That file only borrows `PAGE_TYPE_LABEL` from `vocab.ts` for text labels in the graph's legend and node inspector — its actual node fill colors are a separate, independently-chosen palette that happens to reuse similar hues, not the same source of truth.
+
+CODEWIKI_PAGE_COMPLETE

@@ -1,0 +1,167 @@
+---
+title: ModalShell and GenerationProgress
+type: module
+generated_at_sha: 8b5f093
+generated_at: 2026-07-22T03:00:28.000Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/components/wiki/modal-shell.tsx
+    symbol: ModalShell
+    body_hash: 7feedd08a2f78edf
+    signature_hash: 481cfcf513cc1a09
+  - kind: symbol
+    path: src/components/wiki/generation-progress.tsx
+    symbol: GenerationProgress
+    body_hash: 88b143d7c0b34e98
+    signature_hash: 9151aa99708794de
+  - kind: symbol
+    path: src/lib/wiki/gen-events.ts
+    symbol: GenProgress
+    body_hash: 260e95fdd45fc202
+    signature_hash: 69295f9dbd606cd5
+  - kind: symbol
+    path: src/lib/wiki/gen-events.ts
+    symbol: GenPhase
+    body_hash: deca2602d61f0c05
+    signature_hash: 29ed50c36d34f323
+  - kind: symbol
+    path: src/lib/wiki/gen-events.ts
+    symbol: GEN_PHASE_LABELS
+    body_hash: 10b784b260be4d68
+    signature_hash: 55b1b933fa588c75
+  - kind: symbol
+    path: src/components/wiki/agent-model-control.tsx
+    symbol: AgentModelBadge
+    body_hash: dfeb61a47c8eba57
+    signature_hash: 064694d3311ba683
+  - kind: symbol
+    path: src/components/wiki/generate-modal.tsx
+    symbol: GenerateModal
+    body_hash: d83bcc8e39f8c0f7
+    signature_hash: 98f9622f70942c53
+  - kind: symbol
+    path: src/components/wiki/regenerate-modal.tsx
+    symbol: RegenerateModal
+    body_hash: 1a1f99cc4d7a8217
+    signature_hash: 280583abf01700b2
+capabilities:
+  - path: src/components/wiki/modal-shell.tsx
+    symbol: ModalShell
+    purpose: shared dismissable modal chrome (overlay, panel, icon+title header with close button, scrollable body, status/actions footer) that gates every dismiss path behind a closeDisabled flag
+    status: exported
+    body_hash: 7feedd08a2f78edf
+    signature_hash: 481cfcf513cc1a09
+  - path: src/components/wiki/generation-progress.tsx
+    symbol: GenerationProgress
+    purpose: render a live generation run's phase status, attempt count, agent/model badge, validation errors, and autoscrolling stdout from a GenProgress value
+    status: exported
+    body_hash: 88b143d7c0b34e98
+    signature_hash: 9151aa99708794de
+id: 01KY3WA81RMR710A858FRF6Q34
+provenance: outline
+purpose: "ModalShell (modal-shell.tsx) and GenerationProgress (generation-progress.tsx) are the shared visual scaffolding every modal that runs a generation reuses: the dismissable overlay/panel/header/footer wrapper, and the live phase-status-plus-stdout body shown while an agent runs. D…"
+parent: 01KY3W7ERDJ41J7TE05HR656M9
+---
+
+`ModalShell` and `GenerationProgress` are the two presentational components every "run an agent, show a modal" surface in CodeWiki reuses instead of rebuilding. `ModalShell` (`src/components/wiki/modal-shell.tsx`) is the dismissable overlay/panel/header/footer wrapper; `GenerationProgress` (`src/components/wiki/generation-progress.tsx`) is the phase-status-plus-stdout body shown while a generation run streams. Both are pure over props — neither owns a generation's state, which lives in `useGeneration` and the `gen-events.ts` reducer described in <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" />.
+
+<AtAGlance
+  purpose="Give every generation modal identical dismissable chrome and identical live-run visuals, so callers only implement what's actually different about them."
+  inputs="ModalShell: icon, title, footer slots, children, closeDisabled. GenerationProgress: a GenProgress value, an optional doneExtra slot."
+  outputs="Rendered modal chrome / a rendered status card and stdout pane — no side effects, no fetches."
+  guarantees="Esc, overlay click, and the header close button are all gated by the same closeDisabled flag; nothing can dismiss a running modal through any of the three paths."
+  boundary="Presentation only. Generation state, streaming, and cancellation live in useGeneration / gen-events.ts, not here."
+/>
+
+## ModalShell
+
+`ModalShell` renders the fixed chrome shared by <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" />-driven modals: a full-screen dimming overlay, a centered panel capped at `max-h-[85vh]`, and three panel regions.
+
+- **Header** — an `icon` node, a `title` node (a plain string or, as `RegenerateModal` does, a two-line block with the page name plus its file path), and a close button (`X` from `lucide-react`).
+- **Body** — `children`, rendered inside a `flex-1 overflow-y-auto` region so arbitrarily tall content (a form, or `GenerationProgress`'s stdout pane) scrolls independently of the header/footer.
+- **Footer** — split into two regions: `footerStatus` on the left (a `<p>` for short status text) and `footerActions` on the right (a `flex gap-2` row for buttons).
+
+### The closeDisabled gate
+
+Three independent paths can normally close a modal — pressing **Esc**, clicking the dimmed **overlay**, and clicking the **X** button — and `ModalShell` routes all three through the same `closeDisabled` prop instead of each caller re-implementing the check:
+
+- The `keydown` listener (registered via `useEffect`) only calls `onClose` when `e.key === "Escape" && !closeDisabled`.
+- The overlay `<div>`'s `onClick` only calls `onClose` when `!closeDisabled`.
+- The close button gets `disabled={closeDisabled}` directly, so it's visually inert (`disabled:opacity-40`) as well as inactive.
+
+Callers pass `closeDisabled={running}` — the same boolean `useGeneration` exposes while a run is in flight — so a generation can never be dismissed mid-run through any dismissal path. `onClose` itself is unconditional; `ModalShell` never suppresses the callback, it only chooses when to invoke it.
+
+<Mermaid
+  title="Dismiss paths gated by closeDisabled"
+  caption="Esc, overlay click, and the X button all check the same flag before calling onClose — none of the three can bypass a running generation."
+  chart={`flowchart LR
+  Esc[Esc keydown] -->|closeDisabled?| Gate{closeDisabled}
+  Overlay[Overlay click] -->|closeDisabled?| Gate
+  XButton["X button (disabled attr)"] -->|closeDisabled?| Gate
+  Gate -->|false| onClose[onClose called]
+  Gate -->|true| Blocked[No-op]`}
+/>
+
+<Citation path="src/components/wiki/modal-shell.tsx" symbol="ModalShell" />
+
+## GenerationProgress
+
+`GenerationProgress` renders the body every generation modal shows once a run leaves its idle/form state — it takes a `GenProgress` value (the pure state `reduceGenEvent` folds from the SSE stream, see `src/lib/wiki/gen-events.ts` and <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" />) and turns it into two stacked regions.
+
+### Phase status card
+
+The top card's border/background color and icon are keyed directly off `progress.phase`, using the `GenPhase`/`GenUiPhase` vocabulary from `gen-events.ts`:
+
+- **`error`** — red border/background, `AlertCircle` icon.
+- **`done`** — emerald border/background, `CheckCircle2` icon.
+- **anything else** (`spawning`, `agent-running`, `agent-exited`, `extracting`, `validating`, `writing`) — neutral `border-border`/`bg-muted/30`, a spinning `Loader2`.
+
+The card's label text comes from `GEN_PHASE_LABELS[progress.phase]` — the one phase-label vocabulary every generation surface shares, so a modal never hardcodes its own copy for "Agent is reading the codebase…" or "Writing page to disk…".
+
+### Attempt counter and agent badge
+
+When `progress.attempts > 1` (set by a `validation-error` event bumping the retry count), the card appends `(attempt N)` next to the phase label. Below that, if `progress.runAgent` is set, the card renders `AgentModelBadge` with `prefix="Run"` — showing the **actual agent and model this run resolved to**, snapshotted server-side at the `start` event rather than reflecting whatever the picker shows now. This is the same badge component used elsewhere for the *next* run's selection; here it's read-only identity for a run already underway.
+
+### Validation errors and doneExtra
+
+Two more conditional blocks share the card:
+
+- **`progress.errorMessage`** — shown whenever set (typically alongside `phase === "error"`), in red text below the phase line.
+- **`progress.validationErrors`** — an amber bulleted list, shown only while `!isDone`, so agent's malformed-output retries surface inline without the card switching to an error color (a retry isn't a terminal failure).
+- **`doneExtra`** — an optional `ReactNode` rendered only when `isDone`. `GenerationProgress` itself has no opinion on what goes there; it's the seam callers use to inject success-only content next to the generic "Done" status, without `GenerationProgress` needing to know about result URLs or auto-filing.
+
+<DataShape name="GenProgress" description="The pure state GenerationProgress renders — folded by reduceGenEvent from the SSE stream, owned entirely outside this component.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| phase | `GenUiPhase` | Drives the status card's color/icon and the `GEN_PHASE_LABELS` text | `"validating"` |
+| runAgent | `{ id: string; model: string \| null } \| null` | The run's actual resolved agent/model, shown via `AgentModelBadge` | `{ id: "claude", model: "sonnet" }` |
+| stdout | `string` | Accumulated agent output rendered in the `<pre>` | `"Reading src/lib/wiki/..."` |
+| validationErrors | `string[]` | Latest retry's schema/authoring errors, shown while not done | `["missing frontmatter title"]` |
+| attempts | `number` | Retry count, shown as "(attempt N)" when `> 1` | `2` |
+| errorMessage | `string \| null` | Terminal failure message | `"Agent exited with code 1"` |
+</DataShape>
+
+### Autoscrolling stdout
+
+Below the status card, a labeled "Agent output" section renders `progress.stdout` inside a fixed-height (`h-64`) `<pre ref={stdoutRef}>`. A `useEffect` keyed on `progress.stdout` sets `stdoutRef.current.scrollTop = stdoutRef.current.scrollHeight` on every update, keeping the view pinned to the latest output as the stream grows. When `stdout` is still empty, a muted "Waiting for output…" placeholder fills the pane instead.
+
+<Citation path="src/components/wiki/generation-progress.tsx" symbol="GenerationProgress" />
+<Citation path="src/lib/wiki/gen-events.ts" symbol="GenProgress" />
+<Citation path="src/lib/wiki/gen-events.ts" symbol="GEN_PHASE_LABELS" />
+
+## Composed, not reimplemented
+
+Both components are pure presentation: `ModalShell` never touches generation state, and `GenerationProgress` never fetches or mutates — it only reads the `GenProgress` value its caller hands it. State ownership (streaming events, cancellation, retry bookkeeping) lives entirely in `useGeneration` and the `reduceGenEvent` reducer, covered by <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" />.
+
+`GenerateModal` and `RegenerateModal` are the two callers, and each composes the pair rather than reimplementing any part of them:
+
+- **`GenerateModal`** (`src/components/wiki/generate-modal.tsx`) wraps its topic/type/agent form and its `GenerationProgress` body in one `ModalShell`, passing `closeDisabled={running}`. Its `doneExtra` renders the new page's URL plus an auto-filing hint (ADR-0015) — content specific to a *fresh* page that `GenerationProgress` has no reason to know about.
+- **`RegenerateModal`** (`src/components/wiki/regenerate-modal.tsx`) wraps a SHA-freshness confirmation view and the same `GenerationProgress` body, also gated by `closeDisabled={running}`. It passes no `doneExtra` — regeneration's success state needs nothing beyond the generic "Done" card, since the page it just overwrote already has a known URL.
+
+Because both modals differ only in their idle-state view and footer copy/actions, <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" /> and the two modal pages can each stay focused on what's genuinely different about them, rather than re-describing this shared chrome.
+
+<Citation path="src/components/wiki/generate-modal.tsx" symbol="GenerateModal" />
+<Citation path="src/components/wiki/regenerate-modal.tsx" symbol="RegenerateModal" />

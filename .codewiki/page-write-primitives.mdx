@@ -1,0 +1,189 @@
+---
+title: Page write primitives
+type: module
+generated_at_sha: 8b5f093
+generated_at: 2026-07-22T04:05:41.504Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/write.ts
+    symbol: resolveSlug
+    body_hash: ead812a2d66af11d
+    signature_hash: 97f4c11d01229bf3
+  - kind: symbol
+    path: src/lib/wiki/write.ts
+    symbol: writePage
+    body_hash: 5439b9858de62495
+    signature_hash: 6a5d3686e6576ee7
+  - kind: symbol
+    path: src/lib/wiki/write.ts
+    symbol: deletePage
+    body_hash: 845300099d461258
+    signature_hash: 43b84f414df790d0
+  - kind: symbol
+    path: src/lib/wiki/write.ts
+    symbol: PageExistsError
+    body_hash: f20f07e761674970
+    signature_hash: 9d53e02ecca31c2d
+  - kind: symbol
+    path: src/lib/wiki/slug.ts
+    symbol: slugify
+    body_hash: 27cbf637b9e9d2f9
+    signature_hash: 4c447aec2b5923af
+  - kind: symbol
+    path: src/lib/wiki/category-write.ts
+    symbol: applyCategoryPlan
+    body_hash: 99f468f637b4ed77
+    signature_hash: 4ea8d06e11585ebf
+  - kind: symbol
+    path: src/lib/wiki/save-page.ts
+    symbol: savePage
+    body_hash: cd91b70accc79062
+    signature_hash: 5adc49b116fbb5e2
+  - kind: symbol
+    path: src/lib/wiki/generate-page.ts
+    symbol: generatePage
+    body_hash: ff1bf518634079ab
+    signature_hash: 446e67d21ca98495
+  - kind: symbol
+    path: src/lib/wiki/commit.ts
+    symbol: commitStructuralChange
+    body_hash: 892014986a536bfe
+    signature_hash: f7ec6f5d905e683c
+  - kind: symbol
+    path: src/lib/drift/repair.ts
+    symbol: applyRepair
+    body_hash: 4705adf2c0f72796
+    signature_hash: 68f64dbf5dcafd7a
+  - kind: file
+    path: src/app/api/repair/crosslink/route.ts
+capabilities:
+  - path: src/lib/wiki/write.ts
+    symbol: resolveSlug
+    purpose: find a free .mdx filename for a page title, appending -2, -3, … if the base slug is already taken
+    status: exported
+    body_hash: ead812a2d66af11d
+    signature_hash: 97f4c11d01229bf3
+  - path: src/lib/wiki/write.ts
+    symbol: writePage
+    purpose: atomically write a wiki page to disk, either claiming a brand-new slug (no clobber) or overwriting an existing one in place
+    status: exported
+    body_hash: 5439b9858de62495
+    signature_hash: 6a5d3686e6576ee7
+  - path: src/lib/wiki/write.ts
+    symbol: deletePage
+    purpose: idempotently remove a page's .mdx file from disk, treating already-gone as success
+    status: exported
+    body_hash: 845300099d461258
+    signature_hash: 43b84f414df790d0
+  - path: src/lib/wiki/slug.ts
+    symbol: slugify
+    purpose: turn a page title into a URL-safe kebab-case slug (re-exported from write.ts for callers that only import the write module)
+    status: exported
+    body_hash: 27cbf637b9e9d2f9
+    signature_hash: 4c447aec2b5923af
+id: 01KY402KXATNCYQ2HZXBJW7Z5J
+provenance: outline
+purpose: Documents the filesystem write primitives in src/lib/wiki/write.ts — resolveSlug's collision-avoidance loop, writePage's atomic write-then-publish sequence (temp file plus hardlink-based non-overwrite claim, with a rename fallback and PageExistsError on collision, or uncondition…
+parent: 01KXHNWGXCAEM2TVNBE9CD56G4
+---
+
+**write.ts** is the filesystem layer under every wiki write: it turns a title into a filename, publishes an `.mdx` file without letting a reader see a half-written one, and removes files idempotently. Nothing above this module knows how the bytes land on disk — routing-map rebuilds, git commits, and inbound-link rewrites are all the caller's job, not this module's.
+
+<AtAGlance
+  purpose="Provide the three filesystem primitives every wiki write path shares: slug collision avoidance, atomic page publish, and idempotent page deletion."
+  inputs="A candidate title or slug, MDX source, and a wikiDir"
+  outputs="A resolved slug/path pair, or a PageExistsError signaling a lost race"
+  guarantees="A reader never sees a partial file; two concurrent writers to the same slug in non-overwrite mode cannot silently clobber each other"
+  boundary="Pure filesystem I/O — no routing-map updates, no git, no page-generation logic"
+/>
+
+## resolveSlug: finding a free filename
+
+<Citation path="src/lib/wiki/write.ts" symbol="resolveSlug" /> turns a candidate title into a slug that has no `<slug>.mdx` file in `wikiDir` yet. It normalizes the candidate with `slugify` (re-exported below), validates it with `isValidSlug`, then loops: check whether `<base>.mdx` exists; if so, try `<base>-2.mdx`, then `<base>-3.mdx`, and so on until it finds a gap.
+
+This loop only *picks* a name — it does not reserve it. Nothing stops two callers from resolving the same free slug at the same instant and racing to publish it. That gap is exactly why `writePage`'s non-overwrite mode needs its own atomic claim.
+
+<WorkedExample title="Resolving a slug against an existing page" takeaway="resolveSlug only searches for a gap; it never locks one, so the caller must still handle a PageExistsError from writePage.">
+`wikiDir` already contains `login-flow.mdx` and `login-flow-2.mdx`.
+
+1. Candidate title: `"Login Flow"` → `slugify` produces `"login-flow"`.
+2. Check `login-flow.mdx` → exists, try `-2`.
+3. Check `login-flow-2.mdx` → exists, try `-3`.
+4. Check `login-flow-3.mdx` → free. Return `"login-flow-3"`.
+
+If a second caller resolves a title that also slugifies to `"login-flow"` before either has written anything, both may independently land on `"login-flow-3"`. Only one of the two subsequent `writePage` calls wins the file.
+</WorkedExample>
+
+## writePage: atomic write-then-publish
+
+<Citation path="src/lib/wiki/write.ts" symbol="writePage" /> always writes to a **per-call temp file** first — `<path>.<uuid>.tmp`, unique per invocation — then publishes it. The temp file is unique specifically so two concurrent writers to the *same* slug never share staging content; if they did, one writer's publish step could win with the other's half-written bytes.
+
+What "publish" means depends on `overwrite`:
+
+<Tabs>
+<Tab id="non-overwrite" label="Default (overwrite: false)">
+The publish step is `link(tmp, path)` — a hardlink, not a rename. A hardlink to an existing path fails with `EEXIST`, so this doubles as an **atomic collision claim**: whichever concurrent writer's `link` call lands first wins the slug, and the loser gets a clean error instead of a corrupted file.
+
+- **Success** — the link is created; `path` now points at the same inode as `tmp`.
+- **EEXIST** — another writer already claimed this slug. Throws `PageExistsError`.
+- **EPERM / ENOSYS / EXDEV** — the filesystem doesn't support hardlinks (cross-device link, or no hardlink support at all). Falls back to a best-effort check-then-rename: if `path` already exists, throw `PageExistsError`; otherwise `rename(tmp, path)`. This loses the atomic claim (there's a check-then-act gap) but keeps the write working on filesystems that can't hardlink.
+- The `tmp` file is unlinked in a `finally` block regardless of outcome, so a claimed page ends up with only its published `.mdx` file — the hardlink model means `path` and the (now-deleted) `tmp` both referenced the same inode, so deleting `tmp` doesn't touch the published content.
+</Tab>
+<Tab id="overwrite" label="overwrite: true">
+No collision check at all: write `tmp`, then unconditionally `rename(tmp, path)`. `rename` atomically replaces whatever was at `path` — this is the regen-in-place mode used when a caller already owns the slug (editing an existing page, repairing a page in place) and wants the new content to win outright.
+</Tab>
+</Tabs>
+
+<Mermaid
+  title="writePage non-overwrite publish"
+  caption="A hardlink is the atomic claim between two concurrent writers to the same slug; only the fallback path re-introduces a check-then-act race, and only on filesystems without hardlink support."
+  chart={`sequenceDiagram
+  participant Caller
+  participant FS as Filesystem
+  Caller->>FS: writeFile(tmp, mdxSource)
+  Caller->>FS: link(tmp, path)
+  alt link succeeds
+    FS-->>Caller: path claimed
+  else EEXIST
+    FS-->>Caller: throw PageExistsError
+  else EPERM / ENOSYS / EXDEV (no hardlink support)
+    Caller->>FS: exists(path)?
+    alt path exists
+      FS-->>Caller: throw PageExistsError
+    else path free
+      Caller->>FS: rename(tmp, path)
+      FS-->>Caller: path claimed
+    end
+  end
+  Caller->>FS: unlink(tmp) [finally, best-effort]`}
+/>
+
+<Note type="warning" title="PageExistsError is the contract, not an edge case">
+Every caller that resolves a fresh slug before writing (rather than passing `overwrite: true`) must catch `PageExistsError` and re-resolve. <Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" /> and <Citation path="src/lib/wiki/save-page.ts" symbol="savePage" /> both do this with the same shape: loop up to a small retry cap, call `resolveSlug` again on each `PageExistsError`, and rethrow anything else or after the cap is exhausted. `resolveSlug` → `writePage` is check-then-act at the slug-selection layer; the hardlink claim inside `writePage` is what makes the retry loop correct instead of merely hopeful.
+</Note>
+
+## deletePage: idempotent unlink
+
+<Citation path="src/lib/wiki/write.ts" symbol="deletePage" /> unlinks `<slug>.mdx` and returns `true`. If the file is already gone, `unlink` throws `ENOENT`, which `deletePage` treats as a success case and returns `false` instead of throwing — deleting a page that doesn't exist is not an error, it's a no-op. Any other error code propagates.
+
+The docstring on `deletePage` is explicit about what it does *not* do: the caller owns rebuilding the routing map and rewriting any inbound links that pointed at the deleted slug (see the consolidation merge path, ADR-0015).
+
+## Re-exported: slugify
+
+`write.ts` re-exports <Citation path="src/lib/wiki/slug.ts" symbol="slugify" /> from `slug.ts` so callers that only import from the write module don't need a second import for the title-normalization step `resolveSlug` uses internally. The normalization rules themselves (diacritic stripping, kebab-casing, the `"page"` fallback) are covered on <CrossLink id="01KY3ZWDC2MZWGNC9SZ4T7ZDZ1" page="Slugify" />; this page only concerns itself with slugify as an input to slug resolution.
+
+## Callers
+
+These primitives have no page-generation or content logic of their own — every caller below supplies the MDX source and title, and handles what comes after the write:
+
+- <Citation path="src/lib/wiki/category-write.ts" symbol="applyCategoryPlan" /> writes new Category pages (default, non-overwrite) and re-parents Area pages under them (`overwrite: true`) when applying a Category-tier plan.
+- <Citation path="src/lib/wiki/save-page.ts" symbol="savePage" /> is the direct-authoring entry point (<CrossLink id="01KX7P4V30NTK9VN6P590NX758" page="Direct authoring write path" />): overwrite when an id already resolves to an existing page, resolve-and-retry-on-`PageExistsError` when creating new.
+- <Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" /> runs the same resolve-and-retry loop for freshly generated pages, or `overwriteSlug`-driven `overwrite: true` for regen-in-place and format repair (<CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" />).
+- <Citation path="src/lib/wiki/commit.ts" symbol="commitStructuralChange" /> batches `writePage` (always `overwrite: true`) and `deletePage` calls for consolidation's merge/re-parent/discard operations, then rebuilds the routing map once (<CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" />).
+- <Citation path="src/lib/drift/repair.ts" symbol="applyRepair" /> overwrites a page in place after patching its reference list during broken-citation repair (<CrossLink id="01KXMSHJRAGH2W6CBJQZMQPT8G" page="Broken reference repair" />).
+- The crosslink repair route (`src/app/api/repair/crosslink/route.ts`) overwrites a page's body after rewriting a dangling `CrossLink` target.
+
+None of these callers duplicate `write.ts`'s collision-avoidance or atomicity logic — they only decide *which* mode to call it in, and what to do with the routing map and inbound links afterward.

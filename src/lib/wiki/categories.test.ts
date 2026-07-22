@@ -89,4 +89,15 @@ describe("validateForest (ADR-0032 invariants)", () => {
       "area-parent-not-category",
     );
   });
+
+  it("flags root content once a Category tier exists", () => {
+    const nodes = [
+      node("CAT", "category", null),
+      node("A1", "area", "CAT", 1),
+      node("CONTENT", "content", null, 2),
+    ];
+    expect(validateForest(nodes).map((v) => v.rule)).toContain(
+      "content-unfiled-while-categorized",
+    );
+  });
 });

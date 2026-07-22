@@ -7,13 +7,15 @@ import { CODEWIKI_PAGE_COMPLETE } from "./page-completeness";
  * the agent's fenced output" call site — MDX page bodies, the outline JSON,
  * the area-naming JSON — shares this one strategy:
  *
- *   1. If there is a fence labeled with one of `labels`, take its body.
- *   2. If there is exactly one fenced block, take its body.
- *   3. If there are several, take the largest whose body passes
+ *   1. For document payloads, prefer the first opening fence and final closing
+ *      fence as one envelope, preserving code fences inside it.
+ *   2. If there is a fence labeled with one of `labels`, take its body.
+ *   3. If there is exactly one fenced block, take its body.
+ *   4. If there are several, take the largest whose body passes
  *      `looksLikePayload`.
- *   4. If the raw output itself passes `looksLikeRaw`, take the whole output
+ *   5. If the raw output itself passes `looksLikeRaw`, take the whole output
  *      (the agent ignored the fence instruction but emitted a valid payload).
- *   5. Otherwise return null — extraction failed and the caller should treat
+ *   6. Otherwise return null — extraction failed and the caller should treat
  *      this as a validation failure.
  */
 export function extractFencedBlock(
@@ -25,10 +27,31 @@ export function extractFencedBlock(
     looksLikePayload: (body: string) => boolean;
     /** Accepts the whole un-fenced output as the payload. */
     looksLikeRaw: (trimmed: string) => boolean;
+    /** Treat a full-output fence as an outer document envelope. */
+    preferWholeDocumentEnvelope?: boolean;
   },
 ): string | null {
   const trimmed = stdout.trim();
   if (!trimmed) return null;
+
+  if (opts.preferWholeDocumentEnvelope) {
+    const closing = /\r?\n(`{3,})[ \t]*$/.exec(trimmed);
+    const openings = [
+      ...trimmed.matchAll(/^(`{3,})([a-zA-Z0-9_-]*)[ \t]*\r?\n/gm),
+    ];
+    for (const opening of openings) {
+      if (!closing || closing[1].length < opening[1].length) continue;
+      const label = opening[2].toLowerCase();
+      const labelAllowed =
+        label.length > 0 &&
+        opts.labels.some((candidate) => candidate.toLowerCase() === label);
+      if (!labelAllowed) continue;
+      const bodyStart = (opening.index ?? 0) + opening[0].length;
+      if (bodyStart >= closing.index) continue;
+      const body = trimmed.slice(bodyStart, closing.index).trim();
+      if (opts.looksLikePayload(body)) return body;
+    }
+  }
 
   const labeled = new RegExp(
     "```(?:" + opts.labels.join("|") + ")\\s*\\n([\\s\\S]*?)\\n?```",
@@ -71,6 +94,7 @@ export function extractMdx(stdout: string): ExtractedMdx {
     labels: ["mdx", "markdown", "md"],
     looksLikePayload: (body) => body.startsWith("---"),
     looksLikeRaw: (t) => t.startsWith("---\n") || t.startsWith("---\r\n"),
+    preferWholeDocumentEnvelope: true,
   });
   return { source, complete };
 }

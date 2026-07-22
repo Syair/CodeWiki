@@ -232,8 +232,8 @@ export function ReaderShell({
                   </span>
                 )}
               </div>
-              {/* ADR-0032: a Category lists its child Areas (reference-less
-                  shelf); an Area keeps its coverage/deepen affordance. */}
+              {/* A Category lists every direct child Page (reference-less shelf);
+                  an Area keeps its coverage/deepen affordance. */}
               {roleOf(frontmatter) === "category" ? (
                 <CategoryIndex currentId={frontmatter.id ?? null} pages={pages} />
               ) : roleOf(frontmatter) === "area" ? (

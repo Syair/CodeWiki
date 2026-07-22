@@ -1,0 +1,193 @@
+---
+title: Intent-marker scanner
+type: module
+generated_at_sha: 8b5f093
+generated_at: 2026-07-21T18:30:00.000Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/code-graph/intent-markers.ts
+    symbol: scanIntentMarkers
+    body_hash: 383867167f8e4ff0
+    signature_hash: 72b3df82c6351d65
+  - kind: symbol
+    path: src/lib/wiki/code-graph/intent-markers.ts
+    symbol: collectIntentMarkers
+    body_hash: 885eebc4ef8bb45e
+    signature_hash: c548b22cd513d0eb
+  - kind: symbol
+    path: src/lib/wiki/code-graph/intent-markers.ts
+    symbol: formatIntentMarkers
+    body_hash: ab7185ed6e1681a9
+    signature_hash: 670fc3691831e96e
+  - kind: symbol
+    path: src/lib/wiki/code-graph/intent-markers.ts
+    symbol: commentSegments
+    body_hash: 3b04ed38dacc63eb
+    signature_hash: 608bd5815253eadc
+  - kind: symbol
+    path: src/lib/wiki/code-graph/intent-markers.ts
+    symbol: nextOpener
+    body_hash: a7b4efff618f0ac1
+    signature_hash: d35f1f03205f4cf6
+  - kind: symbol
+    path: src/lib/wiki/code-graph/intent-markers.ts
+    symbol: IntentMarker
+    body_hash: 2cea292fddf3165b
+    signature_hash: 1ea0a8f870f064fd
+  - kind: symbol
+    path: src/lib/wiki/code-graph/intent-markers.ts
+    symbol: DEFAULT_MARKERS
+    body_hash: c8bc36f05bde964a
+    signature_hash: 570a813e021e38cb
+  - kind: symbol
+    path: src/lib/drift/treesitter.ts
+    symbol: langForPath
+    body_hash: dd7c09ad004e619c
+    signature_hash: d34733ade9371c35
+  - kind: file
+    path: docs/adr/0016-knowledge-graph-view-is-page-centric.md
+capabilities:
+  - path: src/lib/wiki/code-graph/intent-markers.ts
+    symbol: scanIntentMarkers
+    purpose: pull NOTE/WHY/HACK/TODO/FIXME (or a custom marker set) out of one file's source comments, with line numbers
+    status: exported
+    body_hash: 383867167f8e4ff0
+    signature_hash: 72b3df82c6351d65
+  - path: src/lib/wiki/code-graph/intent-markers.ts
+    symbol: collectIntentMarkers
+    purpose: scan a whole file set for inline intent markers, skipping unreadable files and languages with no comment grammar
+    status: exported
+    body_hash: 885eebc4ef8bb45e
+    signature_hash: c548b22cd513d0eb
+  - path: src/lib/wiki/code-graph/intent-markers.ts
+    symbol: formatIntentMarkers
+    purpose: render a list of intent markers as a compact bullet list suitable for pasting into an LLM prompt
+    status: exported
+    body_hash: ab7185ed6e1681a9
+    signature_hash: 670fc3691831e96e
+id: 01KY4047YVEKM1CJVWGKEC8PQX
+provenance: outline
+purpose: Documents the inline intent-marker scanner in src/lib/wiki/code-graph/intent-markers.ts, a dependency-free comment scanner that pulls NOTE/WHY/HACK/TODO/FIXME annotations out of source files so the page-authoring step can fold documented rationale into generated pages. Covers ho…
+parent: 01KXHNWGXCXBJDT259K532VYE6
+---
+
+The intent-marker scanner (`src/lib/wiki/code-graph/intent-markers.ts`) pulls `NOTE`, `WHY`, `HACK`, `TODO`, and `FIXME` annotations out of a file's comments — the rationale an engineer left for *why* a piece of code exists or is shaped the way it is, which no amount of structural extraction (imports, exports, symbol declarations) can recover.
+
+<AtAGlance
+  purpose="Surface comment-borne rationale as a hint for page authoring, without building a parser."
+  inputs="A set of file paths plus a read(path) loader"
+  outputs="IntentMarker[] — kind, text, file, line — or a formatted bullet list"
+  guarantees="A marker is only recognised at the very start of a comment; matching is case-insensitive and word-bounded"
+  boundary="No AST, no string-literal awareness — a hint source, not a structural extractor"
+/>
+
+## Why it exists
+
+Structural extraction — the import graph, symbol tables, tree-sitter walks the rest of <CrossLink id="01KXHNWGXCXBJDT259K532VYE6" page="Code graph analysis" /> is built on — can tell you *what* calls *what*. It cannot tell you why a maintainer left a workaround in place, or what a `HACK` is compensating for. That intent almost always lives in a comment right above the code, in a handful of conventional prefixes. This module exists to harvest exactly those prefixes so the page-authoring step can quote documented rationale instead of guessing at it.
+
+<Note type="info" title="Borrowed idea, different destination">
+The scanner's approach — recognising conventional comment prefixes — is borrowed from the open-source **graphify** project. Graphify treats each marker as a first-class node in its code graph. CodeWiki does not: <CrossLink id="01KX7PFNH95EF42Y5ZBTCSN8FF" page="The knowledge graph view" /> documents ADR-0016's decision to keep the Page graph **page-centric**, with code (and by extension comments) appearing only as reference targets, never as graph nodes. Here, an `IntentMarker` is a plain data record consumed as *prompt context* for the authoring agent — it never becomes a node, an edge, or anything the graph view renders.
+</Note>
+
+## Non-goals
+
+The module is deliberately cheap rather than thorough:
+
+- **No AST.** It never parses the language it scans — it recognises comment openers (`//`, `#`, `/* */`) with substring search, not a grammar.
+- **No string-literal parsing.** A marker token that happens to sit inside a string is invisible to it (that's a feature, not a gap — see the worked example below), but the converse also holds: it cannot tell a real comment from a comment-*shaped* sequence that a string-parsing tool would rule out differently.
+- **Markers are only recognised at the start of a comment.** `// see the TODO later` does not count — only `// TODO: ...` does. This trades recall for precision: false positives are more costly to an authoring agent than a missed marker.
+
+## The pipeline
+
+<Mermaid
+  title="From file set to prompt-ready bullet list"
+  caption="Each stage is a pure function; collectIntentMarkers is the only one that touches I/O, and only through the injected read() loader."
+  chart={`flowchart TD
+  A[files: readonly string list] --> B{langForPath known?}
+  B -- "no" --> Z[skip file]
+  B -- "yes" --> C[read via injected read]
+  C -- "throws" --> Z
+  C -- "ok: source" --> D[commentSegments]
+  D --> E[nextOpener per line]
+  E --> D
+  D --> F[comment segments: line, text]
+  F --> G[scanIntentMarkers regex match]
+  G --> H[IntentMarker: kind, text, file, line]
+  H --> I[formatIntentMarkers]
+  I --> J["- file:line KIND text"]`}
+/>
+
+### commentSegments and nextOpener
+
+<Citation path="src/lib/wiki/code-graph/intent-markers.ts" symbol="commentSegments" /> walks a source file line by line, tracking whether it is currently inside an unterminated block comment (`inBlock`). For each line it repeatedly calls <Citation path="src/lib/wiki/code-graph/intent-markers.ts" symbol="nextOpener" /> to find the next comment start at or after the current index, and:
+
+- if a block comment is open, it slices from the current index to the next `*/` (or to end-of-line if the block continues), emitting one segment per physical line so a marker on line 3 of a multi-line `/* ... */` is reported as line 3, not the line the block opened on;
+- if a `//` or `#` opener is found, the rest of the line becomes one segment and scanning stops for that line;
+- if a `/*` opener is found, it flips into block mode and keeps scanning the same line for the marker text that follows.
+
+`nextOpener` picks the *earliest* candidate opener among `//`, `#`, and `/*` on the remainder of the line — except it skips a `//` immediately preceded by `:`, so `http://example.com` is not misread as a line comment. Each segment carries the file's 1-based line number, so downstream line reporting stays accurate through block comments and multi-line files alike.
+
+### scanIntentMarkers
+
+<Citation path="src/lib/wiki/code-graph/intent-markers.ts" symbol="scanIntentMarkers" /> builds one case-insensitive regex from the marker list — `DEFAULT_MARKERS` (`NOTE`, `WHY`, `HACK`, `TODO`, `FIXME`) unless `options.markers` overrides it — anchored to the *start* of the segment text (after stripping leading whitespace and `*` block-comment decoration) with a `\b` word boundary. That boundary is what keeps `NOTEBOOK:` from matching `NOTE`. A match yields one `IntentMarker`: the marker token upper-cased into `kind`, everything after an optional `:` trimmed into `text`, plus the `file` and `line` the caller supplied.
+
+### collectIntentMarkers
+
+<Citation path="src/lib/wiki/code-graph/intent-markers.ts" symbol="collectIntentMarkers" /> is the orchestration entry point: it sorts the given file list for deterministic output, then for each file calls <Citation path="src/lib/drift/treesitter.ts" symbol="langForPath" /> and skips the file outright if the language is unrecognised — there is no comment-syntax knowledge for a file tree-sitter can't grammar-map, so scanning it would be guesswork. It then calls the injected `read(path)` loader and skips the file silently if it throws (missing, unreadable, permissions). Only files that clear both checks are handed to `scanIntentMarkers`, with results concatenated in file order.
+
+### formatIntentMarkers
+
+<Citation path="src/lib/wiki/code-graph/intent-markers.ts" symbol="formatIntentMarkers" /> renders a marker list as one bullet per line — `- file:line [KIND] text` — with trailing whitespace trimmed when `text` is empty. This is the shape handed to an authoring agent's prompt: compact enough to not blow a token budget, but line-addressable enough that the agent can cite back to the exact comment.
+
+## Worked example
+
+<WorkedExample title="Scanning a small mixed-comment file" takeaway="Block-comment line tracking, the ':// ' guard, and the start-of-comment rule all show up in one pass.">
+
+Input source (three languages' comment styles in one file):
+
+```
+const a = 1; // TODO: wire it up
+x = 2  # FIXME handle null
+/* HACK: temporary */
+```
+
+`scanIntentMarkers("f.ts", src)` returns:
+
+```
+[
+  { kind: "TODO",  text: "wire it up",   file: "f.ts", line: 1 },
+  { kind: "FIXME", text: "handle null",  file: "f.ts", line: 2 },
+  { kind: "HACK",  text: "temporary",    file: "f.ts", line: 3 },
+]
+```
+
+Two adjacent cases show the precision trade-offs in action:
+
+- `const url = "http://example.com/TODO";` produces **no** marker — `nextOpener` sees the `:` before `//` and treats it as part of the URL, never opening a comment at all.
+- `// see the TODO later` also produces **no** marker — the comment doesn't start with `TODO`, so the start-of-comment rule excludes it even though the token is present.
+
+`formatIntentMarkers` turns the three markers above into:
+
+```
+- f.ts:1 [TODO] wire it up
+- f.ts:2 [FIXME] handle null
+- f.ts:3 [HACK] temporary
+```
+
+</WorkedExample>
+
+## Exports
+
+| Export | Kind | Role |
+| --- | --- | --- |
+| `IntentMarker` | type | `{ kind, text, file, line }` — one recognised marker |
+| `DEFAULT_MARKERS` | constant | `["NOTE", "WHY", "HACK", "TODO", "FIXME"]` |
+| `IntentMarkerOptions` | type | `{ markers?: readonly string[] }` — override the recognised token set |
+| `scanIntentMarkers` | function | scan one file's already-loaded source |
+| `collectIntentMarkers` | function | scan a file set, skipping unreadable/unrecognised-language files |
+| `formatIntentMarkers` | function | render markers as a prompt-ready bullet list |
+
+`commentSegments` and `nextOpener` are internal helpers — not exported — and exist purely to keep the marker-matching regex in `scanIntentMarkers` decoupled from the line-splitting and `://`-guard logic.

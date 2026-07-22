@@ -37,6 +37,7 @@ capabilities:
     signature_hash: 48f97676febc9dc8
 id: 01KX7P7BH0MM7NP7BXM9SYFNJA
 provenance: outline
+parent: 01KY42C50KFS045B9B6X91KZWX
 ---
 
 A **Source window** is the bounded slice of *current* source that a citation opens onto — never a stored snapshot, always re-read from disk at view time. **`openSourceWindow`** in `src/lib/source/window.ts` is the one function that turns a `{path, symbol, lines}` request into that slice. It resolves the path, refuses anything that escapes the target repo or isn't a source file, reads the file, and returns raw line text with 1-based coordinates. Everything else — syntax highlighting, "also cited by" links, HTTP vs. MCP transport — is an adapter layered on top.

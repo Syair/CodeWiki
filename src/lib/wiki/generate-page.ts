@@ -18,6 +18,7 @@
 import type { Agent } from "@/lib/agents";
 import {
   buildPagePrompt,
+  buildPageRetryPrompt,
   buildReformatPrompt,
   type ExistingPage,
 } from "@/lib/wiki/prompts";
@@ -322,9 +323,11 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
   if (!valid.ok) {
     emit({ kind: "validation-error", attempt, errors: valid.errors });
     attempt = 2;
-    const retryPrompt = `${firstPrompt}\n\n---\n\nYour previous attempt failed validation with these errors:\n\n${valid.errors
-      .map((e) => `- ${e}`)
-      .join("\n")}\n\nRegenerate the page, fixing the errors. Respond with the fenced MDX block followed by the exact ${CODEWIKI_PAGE_COMPLETE} marker.`;
+    const retryPrompt = buildPageRetryPrompt({
+      firstPrompt,
+      errors: valid.errors,
+      rejectedSource: source,
+    });
     try {
       const r = await runOnce(retryPrompt);
       source = r.source;

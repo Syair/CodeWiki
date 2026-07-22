@@ -1,0 +1,206 @@
+---
+title: Page-route identity resolution
+type: module
+generated_at_sha: 8b5f093
+generated_at: 2026-07-22T14:33:11.438Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/page-route.ts
+    symbol: resolvePageRequest
+    body_hash: 7b6ba948b963bd79
+    signature_hash: eb4e8b82a5ab1368
+  - kind: symbol
+    path: src/lib/wiki/page-route.ts
+    symbol: ResolvedPageRequest
+    body_hash: 42acffbf82bf7148
+    signature_hash: b246ea4c9bece059
+  - kind: symbol
+    path: src/lib/wiki/page-route.ts
+    symbol: PageRouteDeps
+    body_hash: 5bb5effaa8eae00f
+    signature_hash: 526d94dc485ad231
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: loadOrBuildRoutingMap
+    body_hash: 8b271b24e2630636
+    signature_hash: 01857407b971b459
+  - kind: symbol
+    path: src/lib/wiki/read.ts
+    symbol: readPage
+    body_hash: bc88d52c01bc31fb
+    signature_hash: 51615f5d04e366ba
+  - kind: symbol
+    path: src/lib/wiki/read.ts
+    symbol: parseFrontmatterScalars
+    body_hash: c782ba6bd26800b6
+    signature_hash: c0a5e2982c7cf69a
+  - kind: symbol
+    path: src/lib/wiki/wiki-pages.ts
+    symbol: loadWikiPages
+    body_hash: b8a483feb96f18ff
+    signature_hash: 09123909ed9305da
+  - kind: symbol
+    path: src/lib/wiki/page-url.ts
+    symbol: parseCanonicalPageSegment
+    body_hash: f46807072acf3384
+    signature_hash: 7d3ebf0c8e4080ec
+  - kind: symbol
+    path: src/lib/wiki/page-url.ts
+    symbol: resolvePageSegment
+    body_hash: 5317bf78bf027715
+    signature_hash: ecda49175b9a11f5
+  - kind: file
+    path: src/app/(app)/wiki/[slug]/page.tsx
+capabilities:
+  - path: src/lib/wiki/page-route.ts
+    symbol: resolvePageRequest
+    purpose: turn a /wiki/[slug] URL segment into the on-disk MDX page it names, plus its current canonical URL and whether the caller must redirect
+    status: exported
+    body_hash: 7b6ba948b963bd79
+    signature_hash: eb4e8b82a5ab1368
+  - path: src/lib/wiki/page-url.ts
+    symbol: parseCanonicalPageSegment
+    purpose: parse a "<title-slug>--<id>" URL segment into its id and title-slug parts, or return null for a non-canonical segment
+    status: exported
+    body_hash: f46807072acf3384
+    signature_hash: 7d3ebf0c8e4080ec
+  - path: src/lib/wiki/page-url.ts
+    symbol: resolvePageSegment
+    purpose: match a URL segment (by id or legacy storage slug) against a candidate page list and decide the canonical URL plus whether a redirect is needed
+    status: exported
+    body_hash: 5317bf78bf027715
+    signature_hash: ecda49175b9a11f5
+  - path: src/lib/wiki/routing-map.ts
+    symbol: loadOrBuildRoutingMap
+    purpose: load the committed routing map from disk, rebuilding it first if missing or stale
+    status: exported
+    body_hash: 8b271b24e2630636
+    signature_hash: 01857407b971b459
+  - path: src/lib/wiki/read.ts
+    symbol: readPage
+    purpose: read one wiki page's raw MDX source by its storage slug
+    status: exported
+    body_hash: bc88d52c01bc31fb
+    signature_hash: 51615f5d04e366ba
+  - path: src/lib/wiki/read.ts
+    symbol: parseFrontmatterScalars
+    purpose: pull flat top-level frontmatter keys (id, title, type, ...) out of raw MDX source without a full YAML parse
+    status: exported
+    body_hash: c782ba6bd26800b6
+    signature_hash: c0a5e2982c7cf69a
+  - path: src/lib/wiki/wiki-pages.ts
+    symbol: loadWikiPages
+    purpose: read and parse every page in the wiki directory in one full-corpus sweep
+    status: exported
+    body_hash: b8a483feb96f18ff
+    signature_hash: 09123909ed9305da
+id: 01KY541EPBQXTEFPWR5PKE9QN9
+provenance: outline
+purpose: Explains resolvePageRequest in page-route.ts, the pure entry point the /wiki/[slug] route calls to turn a browser URL segment into one on-disk MDX page plus its current canonical URL. A reviewer should come away understanding the two segment shapes it handles — canonical `<title…
+---
+
+`resolvePageRequest` (`src/lib/wiki/page-route.ts`) is the pure identity-resolution step between a browser URL and a rendered page. Given a `segment` string (the `[slug]` dynamic-route param) and a `wikiDir`, it answers one question: **which on-disk MDX file does this segment name, and is the URL the browser used still current?**
+
+The `/wiki/[slug]` Server Component (<Citation path="src/app/(app)/wiki/[slug]/page.tsx" symbol="WikiPage" />) calls it — wrapped in React's `cache()` so `WikiPage` and `generateMetadata` share one resolution per request — before it ever validates components or compiles MDX. Everything downstream (compile, drift check, related-pages rail) works off the `RawPage` this function hands back.
+
+<AtAGlance
+  purpose="Resolve a /wiki/[slug] URL segment to one on-disk page and its current canonical URL."
+  inputs="segment (string), wikiDir (string), optional injectable deps"
+  outputs="ResolvedPageRequest | null"
+  guarantees="Title drift never breaks a link — id-based lookups always find the page even after a rename; the caller is told when to redirect."
+  boundary="Pure identity resolution only — no compiling, no rendering, no drift checking."
+/>
+
+## The two segment shapes
+
+A segment reaching this function is one of two shapes, and `resolvePageRequest` branches on `parseCanonicalPageSegment` (<Citation path="src/lib/wiki/page-url.ts" symbol="parseCanonicalPageSegment" />) to tell them apart:
+
+- **Canonical**: `<title-slug>--<id>`, e.g. `current-page-title--01KVX7VWB4F86C0BWZD2EKVRKK`. The id is authoritative; the title-slug is decorative and never trusted for lookup (per ADR-0013's immutable page id — see <CrossLink id="01KX7S58SQ44W5XRXE3C3CPYDS" page="The immutable page id" />).
+- **Legacy**: a bare storage slug with no `--<id>` suffix, left over from pages migrated before ids existed.
+
+<Mermaid
+  title="resolvePageRequest branch and fallback"
+  caption="The routing map answers most requests with a single targeted file read; only a stale map falls through to a full corpus scan."
+  chart={`flowchart TD
+    A[segment] --> B{parseCanonicalPageSegment}
+    B -- canonical id--slug --> C[loadMap: loadOrBuildRoutingMap]
+    C --> D{entry with matching id?}
+    D -- yes --> E[readOne: readPage by entry.slug]
+    D -- no --> F[loadCorpus: loadWikiPages]
+    F --> G{page with matching id in corpus?}
+    G -- yes --> H[page = corpus match]
+    G -- no --> I[page = null -> return null]
+    E -- readPage returned null --> F
+    B -- legacy bare slug --> J[readOne: readPage by segment]
+    H --> K[resolvePageSegment]
+    J --> K
+    E --> K
+    K --> L[ResolvedPageRequest]`}
+/>
+
+### Canonical path: routing map, with a corpus fallback
+
+For a canonical segment, `resolvePageRequest` loads the routing map via <Citation path="src/lib/wiki/routing-map.ts" symbol="loadOrBuildRoutingMap" /> (see <CrossLink id="01KWBCXMTRJDH6ABYC40FGKEHD" page="The routing map: index.json & wiki-index" /> for how that map is built and cached) and looks up the parsed `id` in `map.pages`. On a hit it reads only that one file with <Citation path="src/lib/wiki/read.ts" symbol="readPage" />, using the map entry's `slug` — one targeted disk read instead of scanning the whole corpus.
+
+If no entry matches (or the map's slug pointed at a file `readPage` couldn't find), it falls back to <Citation path="src/lib/wiki/wiki-pages.ts" symbol="loadWikiPages" />, which parses every page in `wikiDir` and searches for the same id directly. This exists for one narrow but real window: a hand-authored or freshly-generated page can be written to disk with a stamped `id` moments before the committed map is rebuilt to include it. Without the fallback, that page would 404 until the next map rebuild.
+
+<Note type="info">
+The fallback trades a full corpus parse for correctness only in that narrow window — pages-as-source-of-truth wins over the map, which is documented as a derived cache (see <CrossLink id="01KWBCXMTRJDH6ABYC40FGKEHD" page="The routing map: index.json & wiki-index" />).
+</Note>
+
+### Legacy path: direct read by storage slug
+
+When `parseCanonicalPageSegment` returns `null`, the segment is treated as a pre-migration storage slug and read directly with `readPage(segment, wikiDir)` — no map lookup at all. If that file's frontmatter has since gained an `id`, the final canonicalization step below will tell the caller to redirect to the new `<title-slug>--<id>` URL.
+
+## Deciding the title and delegating the canonical-URL call
+
+Once a `page` is found (by either path), `resolvePageRequest` reads its frontmatter scalars with <Citation path="src/lib/wiki/read.ts" symbol="parseFrontmatterScalars" /> to get the page's *current* `id` and `title` — the source of truth over whatever the map or URL implied. It builds a one-element candidate list (`{ page, id, title, slug }`, using `scalars.title ?? indexedTitle ?? page.slug` as a title fallback chain) and hands it to <Citation path="src/lib/wiki/page-url.ts" symbol="resolvePageSegment" />.
+
+`resolvePageSegment` is the single place that already knows how to re-derive a canonical URL from a page's current id/title and compare it against the segment the browser used — the same logic every other id/slug matcher in the codebase would otherwise have to duplicate. `resolvePageRequest` never computes a canonical URL itself; it just forwards the one candidate and returns whatever `resolvePageSegment` decides.
+
+<WorkedExample
+  title="A page renamed after its map entry was written"
+  takeaway="The frontmatter's current title wins over the stale map/URL title, and isCanonical flags the caller to redirect."
+>
+Suppose the committed routing map still lists a page under `title: "Old Name"`, but its MDX frontmatter was hand-edited to `title: "Current Page Title"` without a map rebuild yet. A reader follows an old link to `/wiki/old-name--01KVX7VWB4F86C0BWZD2EKVRKK`.
+
+1. `parseCanonicalPageSegment` parses `titleSlug: "old-name"`, `id: "01KVX7VWB4F86C0BWZD2EKVRKK"`.
+2. The map lookup finds the entry (`indexedTitle = "Old Name"`) and `readOne` reads the file by its mapped slug.
+3. `parseFrontmatterScalars` reads the file's actual frontmatter: `title: "Current Page Title"`. The candidate's `title` becomes `"Current Page Title"` (frontmatter wins over `indexedTitle`).
+4. `resolvePageSegment` recomputes the canonical URL from that current title and id: `/wiki/current-page-title--01KVX7VWB4F86C0BWZD2EKVRKK`. Since this differs from the requested segment, `isCanonical` is `false`.
+
+Output: `resolvePageRequest` returns the resolved page with `isCanonical: false`, and `WikiPage` redirects the browser to the fresh URL.
+</WorkedExample>
+
+## Shapes: `ResolvedPageRequest` and `PageRouteDeps`
+
+<DataShape name="ResolvedPageRequest" description="What resolvePageRequest returns to its caller, or null if the segment names no page.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| page | `Pick<RawPage, "slug" \| "source">` | The resolved page's storage slug and raw MDX source | `{ slug: "old-storage-name", source: "---\nid: ...\n---\n..." }` |
+| id | `string \| null` | The page's current stamped id, `null` on a pre-migration page | `"01KVX7VWB4F86C0BWZD2EKVRKK"` |
+| title | `string` | Current title (frontmatter wins, then indexed map title, then the slug) | `"Current Page Title"` |
+| canonicalUrl | `string` | The URL the page should live at right now | `/wiki/current-page-title--01KVX7VWB4F86C0BWZD2EKVRKK` |
+| isCanonical | `boolean` | `false` ⇒ the caller must redirect | `false` |
+</DataShape>
+
+<DataShape name="PageRouteDeps" description="The three disk-touching operations resolvePageRequest calls through, injectable so the resolver is testable without touching disk.">
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| loadMap | `(wikiDir) => Promise<RoutingMap>` | `loadOrBuildRoutingMap` | Load (or build) the committed routing map |
+| readOne | `(slug, wikiDir) => Promise<RawPage \| null>` | `readPage` | Read a single page by storage slug |
+| loadCorpus | `(wikiDir) => Promise<LoadedPage[]>` | `loadWikiPages` | Full-corpus fallback scan |
+</DataShape>
+
+`resolvePageRequest`'s third parameter defaults to `DEFAULT_DEPS`, which wires the three real disk-backed functions above. Callers — in practice, the test suite — can pass mocked equivalents of `loadMap`/`readOne`/`loadCorpus` instead, exercising the branch logic (map hit, map-miss-then-corpus-fallback, legacy read) with in-memory fixtures and no filesystem I/O. <Citation path="src/lib/wiki/page-route.test.ts" symbol="resolvePageRequest" /> does exactly this: it asserts that a canonical segment with a map entry calls `loadMap` and `readOne` but never touches `loadCorpus`.
+
+<Note type="tip">
+Because `page` in `ResolvedPageRequest` is typed as `Pick<RawPage, "slug" | "source">` rather than the full `RawPage`, a mocked `readOne`/`loadCorpus` in tests doesn't need to fabricate a real `path` — only `slug` and `source` are load-bearing here.
+</Note>
+
+## Where this fits
+
+`resolvePageRequest` returns before any rendering happens. The `/wiki/[slug]` route (<Citation path="src/app/(app)/wiki/[slug]/page.tsx" symbol="WikiPage" />) checks `!isCanonical` and redirects immediately if so; only a page that resolves *and* is already at its canonical URL proceeds to component validation and MDX compilation, covered in <CrossLink id="01KXKQG9NYZMYFR8BXY97PVZBV" page="Page compile pipeline" />.

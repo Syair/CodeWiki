@@ -1,0 +1,199 @@
+---
+title: Agent capacity pool
+type: module
+generated_at_sha: 8b5f093
+generated_at: 2026-07-21T00:00:00.000Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/agents/capacity.ts
+    symbol: acquireAgentCapacity
+    body_hash: 1d47607831e5861d
+    signature_hash: a2a535905c3b82c5
+  - kind: symbol
+    path: src/lib/agents/capacity.ts
+    symbol: dispatch
+    body_hash: a54966aabf9a333b
+    signature_hash: eeeb9f73acac74db
+  - kind: symbol
+    path: src/lib/agents/capacity.ts
+    symbol: poolFor
+    body_hash: 84c55126b278b685
+    signature_hash: 0f123dc9c3f0ec42
+  - kind: symbol
+    path: src/lib/agents/capacity.ts
+    symbol: capacityLimitedAgent
+    body_hash: 98ff4d0f4a69e36b
+    signature_hash: 6f0ae4b30ed69839
+  - kind: symbol
+    path: src/lib/agents/capacity.ts
+    symbol: configuredAgentCapacity
+    body_hash: 79b2ab6223aa3eb2
+    signature_hash: a489e406dc24d21c
+  - kind: lines
+    path: src/lib/agents/capacity.ts
+    lines:
+      - 5
+      - 13
+    body_hash: a7f0dcb35f7ffaa8
+  - kind: symbol
+    path: src/lib/agents/agent.ts
+    symbol: Agent
+    body_hash: ee29f3ea6a798f2c
+    signature_hash: d35dca10bd9b49b1
+  - kind: symbol
+    path: src/lib/wiki/outline-batch.ts
+    symbol: runBatch
+    body_hash: 39589f3e29fecb09
+    signature_hash: d51718a48b07b95e
+  - kind: symbol
+    path: src/lib/wiki/outline-run.ts
+    symbol: runOutlinePipeline
+    body_hash: ae77925d54c6538c
+    signature_hash: 0e7d801cea84bdb4
+  - kind: symbol
+    path: src/lib/wiki/scout-ahead.ts
+    symbol: runScoutAhead
+    body_hash: 80b8b282fac7f3ac
+    signature_hash: c358eb85853423d8
+  - kind: file
+    path: src/lib/agents/capacity.test.ts
+capabilities:
+  - path: src/lib/agents/capacity.ts
+    symbol: acquireAgentCapacity
+    purpose: reserve one slot in a named concurrency pool, waiting in a queue if the pool is full, with AbortSignal cancellation
+    status: exported
+    body_hash: 1d47607831e5861d
+    signature_hash: a2a535905c3b82c5
+  - path: src/lib/agents/capacity.ts
+    symbol: capacityLimitedAgent
+    purpose: wrap an Agent so every invoke() call transparently queues for a capacity slot before running and releases it after, without callers managing acquire/release
+    status: exported
+    body_hash: 98ff4d0f4a69e36b
+    signature_hash: 6f0ae4b30ed69839
+  - path: src/lib/agents/capacity.ts
+    symbol: configuredAgentCapacity
+    purpose: read the CODEWIKI_AGENT_CONCURRENCY environment variable to size an agent concurrency pool, falling back to a sane default
+    status: exported
+    body_hash: 79b2ab6223aa3eb2
+    signature_hash: a489e406dc24d21c
+id: 01KY3X2XCHH178DZBVGFABW9BJ
+provenance: outline
+purpose: Explains the small in-memory semaphore in capacity.ts that keeps the number of concurrently in-flight coding-agent invocations under a configurable ceiling. Covers how acquireAgentCapacity queues waiters per pool key, how dispatch() drains the queue as slots free up, how AbortSi…
+parent: 01KY44PY8FWM73B2HB4GT3MG76
+---
+
+**capacity.ts** is a small in-memory semaphore: it caps how many coding-agent invocations may be in flight at once for a given key, queues the rest, and drains the queue as slots free up. It exists because nothing upstream of it — the outline pipeline, batch generation, scout-ahead — limits how many `Agent.invoke()` calls it fires concurrently; without this module, a large planning batch would happily spawn dozens of simultaneous CLI subprocesses.
+
+<AtAGlance
+  purpose="Bound concurrent Agent invocations per project via a queue-based semaphore."
+  inputs="A string pool key, a limit, and an optional AbortSignal"
+  outputs="A release() callback (via acquireAgentCapacity) or a wrapped Agent (via capacityLimitedAgent)"
+  guarantees="Never more than `limit` active invocations per key; a cancelled, still-queued waiter is removed without leaking pool state"
+  boundary="In-memory only — no cross-process or persisted limiting; pools live for the process lifetime of a single Node runtime"
+/>
+
+## The pool/waiter model
+
+The module keeps one module-level `Map<string, Pool>` called `pools`. Each `Pool` is `{ active, limit, queue }`: `active` counts in-flight invocations, `limit` is the ceiling, and `queue` holds `Waiter` objects for callers still waiting for a slot. A `Waiter` bundles the promise's `resolve`/`reject`, the caller's optional `signal`, and an `onAbort` listener reference.
+
+Pools are looked up and created by the internal `poolFor(key, limit)` helper. If a pool for `key` already exists, `poolFor` reuses it but **overwrites its `limit`** with whatever the latest caller passed — so the effective ceiling for a key always reflects the most recent request, not the first one to create the pool.
+
+## Queue-and-dispatch mechanics
+
+`acquireAgentCapacity({ key, limit, signal })` is the primitive everything else builds on. It returns a `Promise<() => void>` — the resolved value is a `release()` function the caller must invoke exactly once when done with the slot.
+
+<StepList>
+<Step number={1} title="Reject immediately if pre-aborted">
+If `signal.aborted` is already `true` when `acquireAgentCapacity` is called, it returns a rejected promise (`"Cancelled"`) without touching the pool at all.
+</Step>
+<Step number={2} title="Get or create the pool">
+`poolFor(key, limit)` resolves the `Pool` for this key, updating its `limit` as described above.
+</Step>
+<Step number={3} title="Enqueue a waiter">
+A `Waiter` is pushed onto `pool.queue`. If a `signal` was passed, an `abort` listener is attached (`{ once: true }`) that will remove this waiter from the queue and reject it if the caller cancels before being dispatched.
+</Step>
+<Step number={4} title="Dispatch">
+`dispatch(key, pool)` runs synchronously after enqueueing.
+</Step>
+</StepList>
+
+`dispatch` is the drain loop: while `pool.active < pool.limit` and the queue is non-empty, it shifts the front waiter off, skips it (rejecting with `"Cancelled"`) if it was aborted while queued, detaches its abort listener, increments `active`, and resolves the waiter's promise with a `release` closure. That closure is idempotent (`released` guard), decrements `active` on first call, **recursively calls `dispatch` again** so the next queued waiter (if any) picks up the freed slot, and — only when the pool is fully idle (`active === 0 && queue.length === 0`) — deletes the pool entry from the `pools` map. That last step is what keeps the map from growing forever across many short-lived projects.
+
+<Mermaid
+  title="Two callers, one slot"
+  caption="The second caller queues until the first releases; release() re-runs dispatch so the queued waiter unblocks immediately."
+  chart={`sequenceDiagram
+  participant A as Caller A
+  participant B as Caller B
+  participant P as Pool (limit=1)
+  A->>P: acquireAgentCapacity(key, limit=1)
+  P->>P: dispatch: active 0->1
+  P-->>A: release_A
+  B->>P: acquireAgentCapacity(key, limit=1)
+  P->>P: dispatch: queue has B, active==limit, no-op
+  Note over P: B waits in pool.queue
+  A->>P: release_A()
+  P->>P: active 1->0, dispatch again
+  P->>P: dispatch: active 0->1 for B
+  P-->>B: release_B
+  B->>P: release_B()
+  P->>P: active 0, queue empty -> pool deleted`}
+/>
+
+## Cancellation via `AbortSignal`
+
+A waiter can be cancelled two ways, and both avoid leaking pool state:
+
+- **Already queued, then aborted**: the `onAbort` listener registered in `acquireAgentCapacity` finds the waiter's index in `pool.queue` with `indexOf`, splices it out, and rejects with `"Cancelled"`. The pool itself is untouched — `active` never changed because this waiter was never dispatched.
+- **Aborted right at dispatch time**: if `dispatch` shifts a waiter off the queue and finds `signal.aborted` already true, it rejects it and `continue`s the loop without incrementing `active`, so no slot is consumed for the cancelled waiter.
+
+<Note type="info">
+Signal-aborted rejections always throw `new Error("Cancelled")` — the same message whether the caller cancelled before queueing, while queued, or at the exact moment of dispatch. Callers that race an abort against a real invocation should match on this message rather than assuming a specific cancellation path.
+</Note>
+
+The abort listener is registered with `{ once: true }` so it never fires twice, and it is explicitly removed in `dispatch` once a waiter is successfully dispatched — otherwise a later abort on the same signal (after the invocation already started) would try to splice a waiter that's no longer in the queue.
+
+## `capacityLimitedAgent`: a transparent wrapping decorator
+
+<Citation path="src/lib/agents/capacity.ts" symbol="capacityLimitedAgent" /> takes an existing `Agent` (see `Agent` in <Citation path="src/lib/agents/agent.ts" symbol="Agent" />) and a `{ key, limit? }` and returns a new object that spreads the original agent's fields (`id`, `version`, `model`) but replaces `invoke`. The replacement:
+
+1. Calls `acquireAgentCapacity({ key, limit, signal: opts.signal })` and awaits the release function.
+2. Calls the wrapped agent's real `invoke(prompt, opts)` inside a `try`.
+3. Calls `release()` in a `finally` block — so the slot is always freed, whether the invocation succeeds, throws, or is aborted mid-flight.
+
+This is the shape every caller actually uses. None of the three call sites below call `acquireAgentCapacity` directly — they all wrap a base `Agent` once with `capacityLimitedAgent` and then use the returned `Agent` exactly like the original, so acquire/release bookkeeping never leaks into the pipeline code that calls `invoke`.
+
+## `configuredAgentCapacity`: the environment override
+
+<Citation path="src/lib/agents/capacity.ts" symbol="configuredAgentCapacity" /> reads `process.env.CODEWIKI_AGENT_CONCURRENCY`, parses it as an integer, and returns it if it's finite and greater than zero. Otherwise it falls back to `DEFAULT_GLOBAL_AGENT_CAPACITY` (`3`). There is no caching — every call re-reads the environment, so tests and operators can change the ceiling without restarting anything that hasn't already opened a pool under the old limit (an existing pool's `limit` field is updated the next time `acquireAgentCapacity`/`poolFor` runs with the new value, per the pool/waiter model above).
+
+## Callers: keyed per project, not global
+
+All three sites that fire concurrent agent calls wrap their base `Agent` with `capacityLimitedAgent` using `limit: configuredAgentCapacity()` and **`key: projectPath`**:
+
+| Caller | File | Pool for |
+| --- | --- | --- |
+| `runBatch` | <Citation path="src/lib/wiki/outline-batch.ts" symbol="runBatch" /> | per-page generation calls in a batch |
+| `runOutlinePipeline` | <Citation path="src/lib/wiki/outline-run.ts" symbol="runOutlinePipeline" /> | survey/outline/scout/merge calls in one planning run |
+| `runScoutAhead` | <Citation path="src/lib/wiki/scout-ahead.ts" symbol="runScoutAhead" /> | speculative scout calls run ahead of review |
+
+Each of these further wraps the capacity-limited agent in a `meteredAgent` for token telemetry — the composition is `meteredAgent(capacityLimitedAgent(baseAgent, { key: projectPath, ... }), recordCall)`, so every `invoke()` call first queues for a capacity slot, then runs the real CLI invocation, then records its metrics.
+
+Keying by **project path** rather than a single global pool is deliberate: CodeWiki's server process can have multiple projects' wikis in progress at once (a batch generation for project A running while project B's outline pipeline scouts ahead). A global semaphore would let a large batch on one project starve — or be starved by — unrelated work on another. Per-project keys give each project its own independent ceiling while still capping *within* a project, since `runBatch`, `runOutlinePipeline`, and `runScoutAhead` for the *same* `projectPath` share one pool and queue against each other.
+
+<Note type="warning">
+`runScoutAhead` cancels its own in-flight speculative work via an `AbortController` stored per `projectPath` (see the `signal` passed through to `capacityLimitedAgent`) whenever a newer scout-ahead call supersedes an older one — that cancellation is exactly what the queued-waiter abort path above exists to make safe: a superseded scout that's still queued (not yet dispatched) is removed from the pool without ever consuming a slot.
+</Note>
+
+<WorkedExample title="Two callers share one project's pool" takeaway="A speculative scout-ahead call and a foreground batch run for the same project draw from the same three-slot pool, so neither can monopolize concurrency for that project.">
+Assume `CODEWIKI_AGENT_CONCURRENCY` is unset, so `configuredAgentCapacity()` returns the default `3`.
+
+1. `runBatch` for project `/repo/a` wraps `baseAgent` with `capacityLimitedAgent(baseAgent, { key: "/repo/a", limit: 3 })` and starts generating 5 pages — 3 `invoke()` calls acquire immediately (`active` goes to 3), 2 queue.
+2. Concurrently, `runScoutAhead` for the same project calls `capacityLimitedAgent(input.agent, { key: "/repo/a", limit: configuredAgentCapacity() })` — same key, so `poolFor` returns the *same* pool. Its scout calls queue behind the batch's 2 already-queued waiters.
+3. As each page's `invoke()` resolves and calls `release()`, `dispatch` hands the freed slot to the next queued waiter in FIFO order — regardless of whether it originated from the batch or the scout — until the queue drains.
+
+Output: page generation and speculative scouting for `/repo/a` interleave under one shared ceiling of 3 concurrent agent processes; a second project `/repo/b` running at the same time gets its own independent pool and ceiling.
+</WorkedExample>

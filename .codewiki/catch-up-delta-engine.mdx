@@ -1,0 +1,108 @@
+---
+title: Catch-up delta engine
+type: flow
+generated_at_sha: 680b295
+generated_at: 2026-07-21T16:55:35.119Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/catchup/compute.ts
+    symbol: computeCatchup
+    body_hash: db908a2f7b0977c1
+    signature_hash: 3d69e34f4fb3fb31
+  - kind: symbol
+    path: src/lib/catchup/compute.ts
+    symbol: modalGeneratedSha
+    body_hash: 919117f846854677
+    signature_hash: df69e3a5b5427faa
+  - kind: symbol
+    path: src/lib/catchup/compute.ts
+    symbol: dropWikiPaths
+    body_hash: b7948ada0df16fbd
+    signature_hash: ce8c3020f112c138
+  - kind: symbol
+    path: src/lib/catchup/compute.ts
+    symbol: groupBlindSpots
+    body_hash: f9a9b9d4e670566e
+    signature_hash: cedbb6fcf55cfd38
+  - kind: symbol
+    path: src/lib/catchup/compute.ts
+    symbol: topDir
+    body_hash: 96b3a5b3cee7d727
+    signature_hash: 2c8d18616cf782f8
+  - kind: symbol
+    path: src/lib/catchup/compute.ts
+    symbol: loadPages
+    body_hash: 35573101539bb717
+    signature_hash: a2e73dddacd11070
+  - kind: symbol
+    path: src/lib/catchup/compute.ts
+    symbol: emptyReport
+    body_hash: b9b72ba00a817321
+    signature_hash: 05411ed38e88efff
+  - kind: lines
+    path: src/lib/catchup/compute.ts
+    lines:
+      - 22
+      - 28
+    body_hash: 193404ef4dc6e0b3
+  - kind: lines
+    path: src/lib/catchup/compute.ts
+    lines:
+      - 65
+      - 65
+    body_hash: a7cc13a22d4e872d
+  - kind: symbol
+    path: src/lib/git.ts
+    symbol: GitPort
+    body_hash: 6f173a91f4b038aa
+    signature_hash: bb7bbe09941965b7
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: checkPageDrift
+    body_hash: d3553602369f9bb4
+    signature_hash: "2938007207052879"
+  - kind: symbol
+    path: src/lib/drift/classify.ts
+    symbol: REF_STATUS_SEVERITY
+    body_hash: 13f9282b1dc1e096
+    signature_hash: 45daef9c2f70fd98
+  - kind: symbol
+    path: src/lib/catchup/load.ts
+    symbol: loadCatchup
+    body_hash: dd7f247bba5ff1ac
+    signature_hash: 15daf0ceb77ee482
+capabilities:
+  - path: src/lib/catchup/compute.ts
+    symbol: computeCatchup
+    purpose: diff a repo since a baseline commit and cross-reference the changed files against every wiki page's citations to find affected pages and blind spots
+    status: exported
+    body_hash: db908a2f7b0977c1
+    signature_hash: 3d69e34f4fb3fb31
+  - path: src/lib/catchup/compute.ts
+    symbol: modalGeneratedSha
+    purpose: pick an implicit catch-up baseline as the generated_at_sha shared by the most wiki pages
+    status: exported
+    body_hash: 919117f846854677
+    signature_hash: df69e3a5b5427faa
+id: 01KY2STAFSGTAGJZJRH52X2NF9
+provenance: outline
+purpose: "Explains how computeCatchup (src/lib/catchup/compute.ts) turns a baseline commit into a CatchupReport: it diffs the repo since sinceSha via GitPort, strips .codewiki/ paths, cross-references changed files against every page's frontmatter references to build affectedPages (sorted…"
+parent: 01KX7P6G7Y1PB2GNNT7P5K5CAD
+---
+
+`computeCatchup` (in `src/lib/catchup/compute.ts`) is the pure delta engine behind CodeWiki's catch-up surface (ADR-0012). Given a baseline commit, it answers "what changed, and which pages does it touch?" — turning a git diff into a `CatchupReport` of affected pages, blind spots, and headline counts. Baseline *selection* — which commit counts as "since I last looked" — is not this module's job; that lives one layer up in <CrossLink id="01KVVYDD0YWJA7JY7GRH11WMQJ" page="Catch-up & Project Registry" />.
+
+<AtAGlance
+  purpose="Turn a baseline commit into affected-page and blind-spot lists for the catch-up view."
+  inputs="cwd, wikiDir, sinceSha (nullable), optional GitPort"
+  outputs="CatchupReport: sinceSha/headSha, noBaseline, commit/file counts, affectedPages, blindSpots, blindSpotsTruncated"
+  guarantees="Never throws on git trouble or a missing baseline — degrades to an empty report instead. .codewiki/ changes are never counted."
+  boundary="Git-diff plus frontmatter-references only — no read of the routing map's index.json."
+/>
+
+## Contract
+
+`computeCatchup(cwd, wikiDir, sinceSha, deps?)` takes the repo root, the wiki directory, a nullable baseline sha, and an optional `{ git?: GitPort }` override. Production callers omit `deps`, which falls back to `systemGit`; tests inject a fixture `GitPort` so the whole engine runs against an in-memory repo with no shell-out.

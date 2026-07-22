@@ -17,6 +17,7 @@ const areaPage = (id: string, title: string, refs: string[]) =>
       id,
       title,
       type: "overview",
+      role: "area",
       generated_at_sha: "abc1234",
       references: refs.map((path) => ({ kind: "file", path })),
     },
@@ -45,8 +46,8 @@ describe("applyCategoryPlan (structural write, ADR-0032)", () => {
       now: new Date("2026-07-14T00:00:00.000Z"),
       plan: {
         categories: [
-          { title: "Coverage & planning", purpose: "How the wiki tracks coverage.", areaIds: ["ID_A", "ID_B"] },
-          { title: "Drift", purpose: "Keeping pages fresh.", areaIds: ["ID_C"] },
+          { title: "Coverage & planning", purpose: "How the wiki tracks coverage.", pageIds: ["ID_A", "ID_B"] },
+          { title: "Drift", purpose: "Keeping pages fresh.", pageIds: ["ID_C"] },
         ],
       },
     });
@@ -75,8 +76,8 @@ describe("applyCategoryPlan (structural write, ADR-0032)", () => {
       sha: "deadbee",
       plan: {
         categories: [
-          { title: "Coverage & planning", purpose: "Coverage.", areaIds: ["ID_A", "ID_B"] },
-          { title: "Drift", purpose: "Freshness.", areaIds: ["ID_C"] },
+          { title: "Coverage & planning", purpose: "Coverage.", pageIds: ["ID_A", "ID_B"] },
+          { title: "Drift", purpose: "Freshness.", pageIds: ["ID_C"] },
         ],
       },
     });

@@ -11,6 +11,15 @@ describe("extractMdx", () => {
     expect(out).toEqual({ source: MDX_BODY, complete: true });
   });
 
+  it("preserves an inner code fence and the page content after it", () => {
+    const body = `${MDX_BODY}\n\nRun it manually from the repo root:\n\n\`\`\`\npnpm test\n\`\`\`\n\nThe command runs the suite.`;
+    const out = extractMdx(
+      complete(`Enough context. Writing the page now.\n\n\`\`\`mdx\n${body}\n\`\`\``),
+    );
+
+    expect(out).toEqual({ source: body, complete: true });
+  });
+
   it("accepts markdown/md labels case-insensitively", () => {
     expect(extractMdx(complete(`\`\`\`Markdown\n${MDX_BODY}\n\`\`\``))).toEqual({
       source: MDX_BODY,

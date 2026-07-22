@@ -1,0 +1,215 @@
+---
+title: Consolidate review screen
+type: module
+generated_at_sha: 8b5f093
+generated_at: 2026-07-21T00:00:00.000Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/app/(app)/wiki/consolidate/page.tsx
+    symbol: ConsolidatePage
+    body_hash: e7694de2e82e0e11
+    signature_hash: 8c4859e91a59238d
+  - kind: symbol
+    path: src/components/wiki/consolidate-view.tsx
+    symbol: ConsolidateView
+    body_hash: b80e49b4945b641d
+    signature_hash: 564882830a4e58f1
+  - kind: symbol
+    path: src/components/wiki/consolidate-view.tsx
+    symbol: fetchConsolidation
+    body_hash: dac9363ed637a7be
+    signature_hash: 850cd486fea697e5
+  - kind: symbol
+    path: src/components/wiki/consolidate-view.tsx
+    symbol: defaultSelection
+    body_hash: 7f67baad44470cdc
+    signature_hash: d7e44afd7bba27cf
+  - kind: symbol
+    path: src/components/wiki/consolidate-view.tsx
+    symbol: mergeKey
+    body_hash: 23ab070a3107ce48
+    signature_hash: d8020aa410596b2e
+  - kind: symbol
+    path: src/components/wiki/consolidate-view.tsx
+    symbol: reparentKey
+    body_hash: 122a66b6216529ac
+    signature_hash: 84a0a76357357e4e
+  - kind: symbol
+    path: src/components/wiki/consolidate-view.tsx
+    symbol: LoadedView
+    body_hash: 2935042e513a90ad
+    signature_hash: 2369f46307f24f17
+  - kind: symbol
+    path: src/components/wiki/consolidate-view.tsx
+    symbol: Row
+    body_hash: be2d96153da73fdb
+    signature_hash: d99ae48c724fa046
+  - kind: symbol
+    path: src/components/wiki/consolidate-view.tsx
+    symbol: DoneView
+    body_hash: a45a6caed7debd22
+    signature_hash: fcb3f7758e1d0b22
+  - kind: symbol
+    path: src/components/wiki/consolidate-view.tsx
+    symbol: StatusBar
+    body_hash: d58f96d5004c1d11
+    signature_hash: ca8073e3921bcc3a
+  - kind: symbol
+    path: src/lib/http/action-result.ts
+    symbol: readActionResponse
+    body_hash: 37424060c7a2fb14
+    signature_hash: 375882eeb4d05bd3
+  - kind: symbol
+    path: src/lib/http/action-result.ts
+    symbol: ActionResult
+    body_hash: 27a9bfb9d098accd
+    signature_hash: df099f6c455e0050
+  - kind: symbol
+    path: src/lib/wiki/consolidate.ts
+    symbol: EnrichedProposal
+    body_hash: d5cedcd0b29f011f
+    signature_hash: 44d97121f037e6ec
+  - kind: symbol
+    path: src/lib/wiki/consolidate.ts
+    symbol: EnrichedMerge
+    body_hash: bcf7d087f222c106
+    signature_hash: 1bf63a4b092cdedd
+  - kind: symbol
+    path: src/lib/wiki/consolidate.ts
+    symbol: EnrichedReparent
+    body_hash: 376be4aa45203e93
+    signature_hash: fb1d946f175f41c8
+  - kind: symbol
+    path: src/lib/wiki/consolidate.ts
+    symbol: ConsolidationStatus
+    body_hash: 7b3821455ccbcb05
+    signature_hash: cf7020af0b76ddb3
+  - kind: symbol
+    path: src/lib/wiki/consolidate-apply.ts
+    symbol: ApplyResults
+    body_hash: ab0cdb8092cfa364
+    signature_hash: df9a7524fd68d356
+  - kind: symbol
+    path: src/app/api/consolidate/route.ts
+    symbol: GET
+    body_hash: 51beceda061f22ee
+    signature_hash: d374f5b7656e2eac
+  - kind: symbol
+    path: src/app/api/consolidate/route.ts
+    symbol: POST
+    body_hash: e4596e5b3ae4aa61
+    signature_hash: 33b4e7726a580bb2
+capabilities:
+  - path: src/lib/http/action-result.ts
+    symbol: readActionResponse
+    purpose: unwrap a fetch Response into a uniform {ok, data} or {ok, error} result, whether the server returned JSON, plain text, or an empty body
+    status: exported
+    body_hash: 37424060c7a2fb14
+    signature_hash: 375882eeb4d05bd3
+id: 01KY3ZVYEA97ZTMSGQ36ZS0S32
+provenance: outline
+purpose: Explains the consolidate route and its client component, the review surface a user sees before a merge/re-parent proposal is applied. Covers how the page loads proposal data from the consolidate API, the default selection logic that pre-checks merges and only confident re-parent…
+parent: 01KWBCRCMDE2QMZME7FGCYFB0D
+---
+
+The consolidate screen is the review surface at `/wiki/consolidate`: it shows a server-computed merge/re-parent proposal, lets a user pick a subset via checkboxes, and only writes anything once they click Apply. This page documents the screen's own mechanics — its route wrapper, state machine, and rendering — not the detection heuristics behind the proposal, which are covered by <CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" />.
+
+<AtAGlance
+  purpose="Turn a server-computed consolidation proposal into a user-approved subset of writes."
+  inputs="GET /api/consolidate response (status + enriched proposal)"
+  outputs="POST /api/consolidate {op:'apply'|'mark-consolidated'} request; router navigation"
+  guarantees="Nothing is written until the user clicks Apply; failures degrade to an error message, never a silent no-op."
+  boundary="UI state machine and selection logic only — proposal scoring lives in consolidate.ts"
+/>
+
+## Route wrapper
+
+<Citation path="src/app/(app)/wiki/consolidate/page.tsx" symbol="ConsolidatePage" /> is a minimal server component: it opts the route out of static rendering (`export const dynamic = "force-dynamic"`, since the proposal must reflect the current routing map on every visit) and renders a scroll container around the client component. All state and data fetching live in `ConsolidateView` itself — the page component carries no props and no logic of its own.
+
+## The state machine
+
+<Citation path="src/components/wiki/consolidate-view.tsx" symbol="ConsolidateView" /> holds a single discriminated-union `state` value with five variants: `loading`, `error`, `loaded`, `applying`, `done`. Exactly one of these renders at a time in the component's return block — there's no combination of, say, a spinner overlaying stale data.
+
+<Mermaid
+  title="ConsolidateView state transitions"
+  caption="Loaded is the only state a user can act from; both actions route through applying, and an apply/dismiss failure has no direct path back to loaded except dismiss's own retry."
+  chart={`stateDiagram-v2
+  [*] --> loading
+  loading --> loaded: fetchConsolidation resolves
+  loading --> error: fetchConsolidation throws
+  loaded --> applying: user clicks Apply or Dismiss
+  applying --> done: apply succeeds (ok:true)
+  applying --> error: apply resolves ok:false, or throws
+  applying --> loaded: dismiss fails (network) — re-runs load()
+  applying --> [*]: dismiss succeeds — router.push("/") navigates away
+  done --> [*]: onBack — router.push("/")`}
+/>
+
+<Note type="warning" title="Error is a dead end">
+Entering `error` has no built-in retry button — the error view (in `ConsolidateView`'s render) just shows the message. The only path that re-fetches after a failure is `dismiss`'s catch block, which calls `load()` again; an `apply` failure leaves the user needing to reload the page.
+</Note>
+
+Two separate code paths populate `loaded`: the initial `useEffect` (mount) and the `load` callback (used only by `dismiss`'s error recovery). Both call the same <Citation path="src/components/wiki/consolidate-view.tsx" symbol="fetchConsolidation" /> and then seed selection via <Citation path="src/components/wiki/consolidate-view.tsx" symbol="defaultSelection" />.
+
+## Loading and unwrapping via `readActionResponse`
+
+`fetchConsolidation` issues `fetch("/api/consolidate", { cache: "no-store" })` against the route's `GET` handler and passes the raw `Response` through <Citation path="src/lib/http/action-result.ts" symbol="readActionResponse" />, which returns an <Citation path="src/lib/http/action-result.ts" symbol="ActionResult" />: either `{ ok: true, data }` or `{ ok: false, error }`. `fetchConsolidation` immediately narrows that envelope — throwing on `ok: false` — so every caller downstream only ever deals with the typed `Data` payload (`{ status: ConsolidationStatus, proposal: EnrichedProposal }`) or a caught `Error`.
+
+The `apply` handler follows the same pattern against the `POST` handler: it reads the response through `readActionResponse<ApplyResult>`, but instead of throwing on failure it branches explicitly — setting `state` to `error` and returning early, rather than falling into the `catch` block. `dismiss`, by contrast, calls `fetch` directly and never reads the body at all: success or failure is inferred purely from whether the `fetch` promise rejects, so a `POST` that returns a non-2xx status but doesn't throw is treated as success and the user is navigated away regardless.
+
+<DataShape name="Data" description="What GET /api/consolidate resolves to, once unwrapped by readActionResponse.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| status | `ConsolidationStatus` | accumulation counters + whether consolidation is due | `{ due: true, currentCount: 142, sinceCount: 7 }` |
+| proposal | `EnrichedProposal` | merge + re-parent candidates, resolved to page titles/urls | `{ merges: [...], reparents: [...] }` |
+</DataShape>
+
+## The `defaultSelection` pre-check heuristic
+
+When a proposal loads, `ConsolidateView` doesn't leave every row unchecked — it pre-selects a subset via `defaultSelection`, and the user works from there by toggling checkboxes:
+
+- **Every merge is pre-checked.** Merge candidates only ever reach the proposal after already clearing the detection engine's `mergeThreshold` (Jaccard similarity on shared references), so the screen treats "proposed" and "safe to pre-select" as the same bar for merges.
+- **Only *confident* re-parents are pre-checked.** Each `EnrichedReparent` carries a `confident: boolean` flag computed upstream in `proposeConsolidation` (score at or above `reparentThreshold`, default `0.6`). Weaker matches — down to a lower `suggestThreshold` (default `0.35`) — are still listed in the review list, but `defaultSelection` leaves them unchecked.
+
+This means the same list can mix pre-checked and unchecked rows, and `LoadedView` surfaces a hint (`reparents.some(r => !r.confident)`) so the user knows to scan the unchecked ones deliberately rather than assuming the list is exhaustive-and-safe.
+
+<WorkedExample title="Selecting the default set" takeaway="Confidence gates pre-selection for re-parents; merges are always pre-selected because the merge threshold already implies confidence.">
+Proposal returns 2 merges and 2 re-parents:
+
+- Merge `A → B` (score 0.71) — always eligible, since it passed `mergeThreshold` (0.5) to exist at all.
+- Merge `C → D` (score 0.55) — same reasoning.
+- Reparent "Orphan X" under "Category Y" (score 0.72, `confident: true` — above the 0.6 bar).
+- Reparent "Orphan Z" under "Category W" (score 0.42, `confident: false` — above the 0.35 suggest floor but below 0.6).
+
+`defaultSelection` returns a `Set` containing `mergeKey(A→B)`, `mergeKey(C→D)`, and `reparentKey(Orphan X)` — three keys. "Orphan Z" appears in the rendered list with an unchecked box and a "· suggested" label, and the user must tick it manually before it's included in an apply.
+</WorkedExample>
+
+## Selection state, apply, and dismiss
+
+Selection lives as a `Set<string>` of composite keys built by `mergeKey` (`m:${dissolve.id}`) and `reparentKey` (`r:${page.id}`) — string-prefixed so the two candidate kinds can share one `Set` without id collisions. The `toggle` handler flips membership immutably (copies the `Set`, adds/deletes, replaces state).
+
+`apply` filters `data.proposal.merges`/`reparents` down to the selected keys, reshapes each into the `MergeOp`/`ReparentOp` shape the API expects (`{keep, dissolve}` / `{page, newParent}`), and `POST`s `{op: "apply", merges, reparents}`. On success it stores the `ApplyResult` in `state` and calls `router.refresh()` so the server-rendered parts of the app pick up the new routing map. `dismiss` sends `{op: "mark-consolidated"}` instead — it advances the project's consolidation baseline without applying anything, then navigates back to `/` via `router.push`.
+
+<Note type="info">
+Both actions hit the same `/api/consolidate` `POST` handler; the `op` field is what the route's `GET`/`POST` in <Citation path="src/app/api/consolidate/route.ts" symbol="POST" /> branches on. Neither action commits to git — the route's own contract keeps applied changes on disk, uncommitted, which is why `ConsolidateView`'s intro copy tells the user "git is your undo."
+</Note>
+
+## Rendering: `LoadedView`, `Row`, `DoneView`
+
+<Citation path="src/components/wiki/consolidate-view.tsx" symbol="LoadedView" /> is what renders for the `loaded` state. It shows <Citation path="src/components/wiki/consolidate-view.tsx" symbol="StatusBar" /> (page counts and the "due" badge from `ConsolidationStatus`) above two optional sections — "Merge" and "Re-parent" — each a list of <Citation path="src/components/wiki/consolidate-view.tsx" symbol="Row" /> items. `Row` is the shared checkbox row: a checkbox bound to `selected.has(key)`, the row's own description (children, different per candidate kind), and a score badge formatted by `pct` (`Math.round(score*100)+"%"`). When both `merges` and `reparents` are empty, `LoadedView` renders an empty-state message instead of the two sections.
+
+The footer bar computes `selectedCount` across both lists and disables the Apply button at zero — a user cannot apply an empty selection, though they can still Dismiss with nothing checked.
+
+<Citation path="src/components/wiki/consolidate-view.tsx" symbol="DoneView" /> renders once `state.kind === "done"`. It reads `result.results` (the <Citation path="src/lib/wiki/consolidate-apply.ts" symbol="ApplyResults" /> the API returned) and reports counts of `merged`, `reparented`, and `failed` ops. A non-empty `failed` list — partial failures the apply engine collects rather than throws — renders as its own error block underneath the success banner, so a mixed outcome (some ops applied, some didn't) is visible in one screen rather than surfaced as an all-or-nothing error.
+
+<DataShape name="ApplyResult" description="What POST {op:'apply'} resolves to, driving the done state.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| ok | boolean | true only if `results.failed` is empty | `false` |
+| results.merged | `MergeResult[]` | merges actually applied | `[{ keepSlug: "b", dissolvedSlug: "a", ... }]` |
+| results.reparented | `ReparentOp[]` | re-parents actually applied | `[{ page: "x", newParent: "y" }]` |
+| results.failed | `{op, error}[]` | ops that were selected but failed | `[{ op: "merge:a->b", error: "..." }]` |
+</DataShape>

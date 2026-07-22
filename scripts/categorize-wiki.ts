@@ -1,7 +1,8 @@
 /**
  * One-shot migration/maintenance for the Category tier (ADR-0032).
  *
- * Stamps explicit roles on an existing wiki, then groups its Areas into
+ * Stamps explicit roles on an existing wiki, then groups every root and current
+ * direct Category child into
  * Categories (or rebalances an already-categorized wiki). Idempotent-ish: safe
  * to re-run — a persisting Category keeps its id. Structural, so review the diff
  * before committing.
@@ -51,7 +52,7 @@ async function main() {
     process.exit(1);
   }
   if (res.status === "skipped-small") {
-    console.log(`\nSkipped — ${res.areaCount} area(s), at or below the size gate. Nothing to do.`);
+    console.log(`\nSkipped — ${res.pageCount} top-level page(s), at or below the size gate. Nothing to do.`);
     return;
   }
   await writeRoutingMap(wikiDir);

@@ -1,5 +1,5 @@
 /**
- * The Category tier orchestration seam (ADR-0032): read the current Area roots,
+ * The Category tier orchestration seam (ADR-0032): read the current top-level Pages,
  * decide whether to categorize, roll them up with an Agent, and write the tier.
  * One entry point so both callers share it — the post-approval bootstrap hook
  * (seed the tier once Round-1 Area overviews exist on disk) and Consolidation
@@ -13,7 +13,7 @@ import { roleOf, type PageType, type Role } from "@/lib/wiki/schema";
 import {
   shouldCategorize,
   DEFAULT_TARGET_ROOT_COUNT,
-  type AreaSummary,
+  type CategorizationPageSummary,
 } from "@/lib/wiki/categories";
 import { rollUpCategories } from "@/lib/wiki/category-rollup";
 import {
@@ -24,7 +24,7 @@ import {
 import { matchCategories } from "@/lib/wiki/categories-rebalance";
 
 export type CategorizeResult =
-  | { ok: true; status: "skipped-small"; areaCount: number }
+  | { ok: true; status: "skipped-small"; pageCount: number }
   | { ok: true; status: "applied"; created: CreatedCategory[] }
   | { ok: false; error: string };
 
@@ -38,44 +38,53 @@ function firstLine(body: string, cap = 160): string {
   return "";
 }
 
-type LoadedDoc = { id: string | null; data: Record<string, unknown> };
+type LoadedDoc = {
+  id: string | null;
+  slug: string;
+  data: Record<string, unknown>;
+  body: string;
+};
 
-function isArea(doc: LoadedDoc): boolean {
-  if (!doc.id) return false;
-  const role = roleOf({
+function docRole(doc: LoadedDoc): Role {
+  return roleOf({
     type: doc.data.type as PageType,
     role: doc.data.role as Role | undefined,
   });
-  if (role !== "area") return false;
-  const refs = doc.data.references;
-  return Array.isArray(refs) && refs.length > 0;
 }
 
 function isCategory(doc: LoadedDoc): boolean {
-  return (
-    !!doc.id &&
-    roleOf({ type: doc.data.type as PageType, role: doc.data.role as Role | undefined }) ===
-      "category"
-  );
+  return !!doc.id && docRole(doc) === "category";
 }
 
-/** An Area *root* eligible for the seed pass: a role-area page at root (not yet
- *  filed) carrying a community set — a bare, reference-less overview is left alone. */
-function isAreaRoot(doc: LoadedDoc): boolean {
-  return isArea(doc) && !doc.data.parent;
+/** Every Page that belongs directly in the Category tier: an unfiled root, or a
+ * Page already filed directly under a Category. Nested content stays nested. */
+function categorizationPages(docs: LoadedDoc[]): CategorizationPageSummary[] {
+  const categoryIds = new Set(docs.filter(isCategory).map((doc) => doc.id as string));
+  return docs
+    .filter((doc) => {
+      if (!doc.id || isCategory(doc)) return false;
+      const parent = typeof doc.data.parent === "string" ? doc.data.parent : null;
+      return parent === null || categoryIds.has(parent);
+    })
+    .map((doc) => ({
+      id: doc.id as string,
+      title: String(doc.data.title ?? doc.slug),
+      purpose: firstLine(doc.body),
+      role: docRole(doc) as Exclude<Role, "category">,
+    }));
 }
 
 /**
- * Seed or extend the Category tier over the current Area roots. Below the size
- * gate it is a no-op (Areas read fine flat). Otherwise an Agent groups the Areas
+ * Seed or extend the Category tier over the current top-level Pages. Below the size
+ * gate it is a no-op (a small root list reads fine flat). Otherwise an Agent groups the Pages
  * by meaning and the plan is written. `sha` stamps the new pages'
  * `generated_at_sha`; `now` is injected for deterministic ids in tests.
  *
- * This targets un-filed Area roots — the fresh-bootstrap seed. Rebalancing an
+ * This targets every unfiled root plus existing direct Category children. Rebalancing an
  * *existing* tier (splits/merges, id-preserving re-match) is Consolidation's
  * follow-on and layers on top of this same rollup+apply.
  */
-export async function categorizeAreas(input: {
+export async function categorizeTopLevelPages(input: {
   wikiDir: string;
   agent: Agent;
   sha: string;
@@ -89,18 +98,14 @@ export async function categorizeAreas(input: {
 }): Promise<CategorizeResult> {
   const target = input.targetRootCount ?? DEFAULT_TARGET_ROOT_COUNT;
   const docs = await loadPageDocs(input.wikiDir);
-  const areas: AreaSummary[] = docs.filter(isAreaRoot).map((d) => ({
-    id: d.id as string,
-    title: String(d.data.title ?? d.slug),
-    purpose: firstLine(d.body),
-  }));
+  const pages = categorizationPages(docs);
 
-  if (!shouldCategorize(areas.length, target)) {
-    return { ok: true, status: "skipped-small", areaCount: areas.length };
+  if (!shouldCategorize(pages.length, target)) {
+    return { ok: true, status: "skipped-small", pageCount: pages.length };
   }
 
   const rolled = await rollUpCategories({
-    areas,
+    pages,
     agent: input.agent,
     band: input.band,
     maxAttempts: input.maxAttempts,
@@ -120,7 +125,7 @@ export async function categorizeAreas(input: {
 }
 
 export type RebalanceResult =
-  | { ok: true; status: "skipped-small"; areaCount: number }
+  | { ok: true; status: "skipped-small"; pageCount: number }
   | {
       ok: true;
       status: "applied";
@@ -131,11 +136,11 @@ export type RebalanceResult =
   | { ok: false; error: string };
 
 /**
- * Rebalance the Category tier over **all** current Areas (ADR-0032, slice 2c) —
- * the maintenance path Consolidation runs when the Area set has changed, and the
+ * Rebalance the Category tier over **all** current top-level Pages —
+ * the maintenance path Consolidation runs when the top-level set has changed, and the
  * general entry point for migrating an already-categorized wiki. The rollup runs
- * over every Area (filed and unfiled); the fresh grouping is matched to the
- * existing Category pages by Area-membership overlap so persisting Categories
+ * over every root and direct Category child; the fresh grouping is matched to the
+ * existing Category pages by Page-membership overlap so persisting Categories
  * keep their id (title + intro refreshed in place), new groupings are created,
  * and Categories nothing claims are dissolved. On a wiki with no Categories yet
  * this reduces to the seed pass — so it is the single call to categorize an
@@ -155,19 +160,15 @@ export async function rebalanceCategories(input: {
 }): Promise<RebalanceResult> {
   const target = input.targetRootCount ?? DEFAULT_TARGET_ROOT_COUNT;
   const docs = await loadPageDocs(input.wikiDir);
-  const areaDocs = docs.filter(isArea);
-  const areas: AreaSummary[] = areaDocs.map((d) => ({
-    id: d.id as string,
-    title: String(d.data.title ?? d.slug),
-    purpose: firstLine(d.body),
-  }));
+  const pages = categorizationPages(docs);
+  const pageIds = new Set(pages.map((page) => page.id));
 
-  if (!shouldCategorize(areas.length, target)) {
-    return { ok: true, status: "skipped-small", areaCount: areas.length };
+  if (!shouldCategorize(pages.length, target)) {
+    return { ok: true, status: "skipped-small", pageCount: pages.length };
   }
 
   const rolled = await rollUpCategories({
-    areas,
+    pages,
     agent: input.agent,
     band: input.band,
     maxAttempts: input.maxAttempts,
@@ -179,11 +180,13 @@ export async function rebalanceCategories(input: {
 
   const existing = docs.filter(isCategory).map((c) => ({
     id: c.id as string,
-    areaIds: areaDocs.filter((a) => a.data.parent === c.id).map((a) => a.id as string),
+    pageIds: docs
+      .filter((page) => pageIds.has(page.id as string) && page.data.parent === c.id)
+      .map((page) => page.id as string),
   }));
   const { matches, dissolved } = matchCategories(
     existing,
-    rolled.plan.categories.map((c) => ({ areaIds: c.areaIds })),
+    rolled.plan.categories.map((c) => ({ pageIds: c.pageIds })),
   );
 
   const outcome = await applyRebalance({

@@ -1,0 +1,165 @@
+---
+title: Area bootstrap validation script
+type: module
+generated_at_sha: 8b5f093
+generated_at: 2026-07-22T01:30:17.347Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: file
+    path: scripts/validate-area-bootstrap.ts
+  - kind: symbol
+    path: src/lib/wiki/code-graph/area-outline.ts
+    symbol: bootstrapCodeGraph
+    body_hash: b33cb551b71be50d
+    signature_hash: ccc29e64f9156fac
+  - kind: symbol
+    path: src/lib/agents/index.ts
+    symbol: detectAgents
+    body_hash: 08a82c3a3d813af6
+    signature_hash: 11d36a16e89bcf50
+  - kind: symbol
+    path: src/lib/agents/agent.ts
+    symbol: createCliAgent
+    body_hash: 77805528dc33ddcf
+    signature_hash: 517673875c4be86b
+  - kind: symbol
+    path: src/lib/wiki/title-rule.ts
+    symbol: flagRunbookTitle
+    body_hash: 6f04d53206e1d2a0
+    signature_hash: ed2f3bf1aee3a24a
+capabilities:
+  - path: src/lib/wiki/code-graph/area-outline.ts
+    symbol: bootstrapCodeGraph
+    purpose: run the fresh-wiki code-graph bootstrap — partition a repo into Areas and name them via an agent
+    status: exported
+    body_hash: b33cb551b71be50d
+    signature_hash: ccc29e64f9156fac
+  - path: src/lib/agents/index.ts
+    symbol: detectAgents
+    purpose: discover which local coding-agent CLIs are installed and available on PATH
+    status: exported
+    body_hash: 08a82c3a3d813af6
+    signature_hash: 11d36a16e89bcf50
+  - path: src/lib/agents/agent.ts
+    symbol: createCliAgent
+    purpose: wrap a detected agent CLI as an Agent port for driving prompts
+    status: exported
+    body_hash: 77805528dc33ddcf
+    signature_hash: 517673875c4be86b
+  - path: src/lib/wiki/title-rule.ts
+    symbol: flagRunbookTitle
+    purpose: check whether a page title reads as a process/runbook instead of a topic noun phrase
+    status: exported
+    body_hash: 6f04d53206e1d2a0
+    signature_hash: ed2f3bf1aee3a24a
+id: 01KY3Q5DKKX6F2SKZF5VJ4H2V1
+provenance: outline
+purpose: A standalone, non-destructive validation script (COD-41) that exercises the real ADR-0022 code-graph bootstrap end to end against a live agent. It snapshots the current repo's tracked files into a fresh temp git directory (stripped of any existing .codewiki), so validation never…
+parent: 01KVVYDKKCYH7BVQH2V7XA6S04
+---
+
+`scripts/validate-area-bootstrap.ts` is COD-41's answer to a gap the unit and integration tests don't cover: does the ADR-0022 code-graph bootstrap actually behave end to end, against a **real** coding-agent CLI, on a **real** repo? It is a manually-run script, not part of the test suite, and it is the closest thing this codebase has to a live smoke test for the bootstrap pipeline.
+
+<AtAGlance
+  purpose="Live, non-destructive smoke test for the fresh-wiki code-graph bootstrap"
+  inputs="Optional source repo path (argv[2], defaults to cwd)"
+  outputs="Console report + process exit code (0 pass / 2 fail)"
+  guarantees="Never touches the real repo's .codewiki; always cleans up its temp dir"
+  boundary="Partition + naming only — does not exercise generatePage's MDX compile"
+/>
+
+## Why a snapshot, not the live repo
+
+Running the bootstrap directly against the working directory would risk overwriting the real `.codewiki`. Instead the script's `snapshot` helper builds an isolated copy first:
+
+<StepList>
+<Step number={1} title="Export tracked files">Runs `git -C "<source>" archive HEAD | tar -x -C "<dir>"` into a fresh `mkdtemp` directory under the OS temp folder (prefix `cod41-`), so only committed, tracked content is copied — no dirty working-tree edits leak in.</Step>
+<Step number={2} title="Strip any existing wiki">Removes `.codewiki` from the copy (`rm -rf .codewiki`), guaranteeing the bootstrap sees a genuinely fresh wiki regardless of whether the source repo already has one.</Step>
+<Step number={3} title="Reinitialize as its own repo">Runs `git init -q && git add -A && git commit -q -m snap` with an inline throwaway identity (`user.email=t@t`, `user.name=t`, `commit.gpgsign=false`), so the code-graph's import analysis has a valid git history to work against without depending on the source repo's git config.</Step>
+</StepList>
+
+All of this happens through one `bash -c` invocation via Node's `execFile` (promisified). The resulting temp directory is what gets passed to `bootstrapCodeGraph` as `cwd`, and it is deleted with `rm(target, { recursive: true, force: true })` after the run — pass or fail.
+
+<Note type="warning">
+Because `snapshot` shells out to `bash -c` with a template-interpolated path, the script assumes a trusted, locally-invoked source path — it is not hardened against untrusted input. It is meant to be run manually (`npx tsx ...`), not exposed as a service.
+</Note>
+
+## Selecting a real agent
+
+The script does not mock the agent — it needs to prove the bootstrap works against an actual CLI. It calls `detectAgents` (see <CrossLink id="01KWBCNWMJPKASSA577W9K8NTE" page="The agent port" />) to enumerate installed coding-agent CLIs, preferring `claude` if available and falling back to the first available agent otherwise:
+
+```ts
+const agent =
+  detectAgents().find((a) => a.id === "claude" && a.available) ??
+  detectAgents().find((a) => a.available);
+if (!agent) throw new Error("No agent available on PATH");
+```
+
+The selected `AgentStatus` is then wrapped with `createCliAgent` into an `Agent` port, the same abstraction `bootstrapCodeGraph` expects for its `agent` parameter.
+
+## Driving the bootstrap
+
+With the temp `cwd` and the real agent in hand, the script calls `bootstrapCodeGraph` (<Citation path="src/lib/wiki/code-graph/area-outline.ts" symbol="bootstrapCodeGraph" />) — the same function the production fresh-wiki bootstrap pipeline uses — with:
+
+- `cwd: target` — the snapshot directory, not the real repo
+- `wikiDir: join(target, ".codewiki")` — where the `.clusters.json` artifact would be persisted
+- `survey` — a short, hardcoded description of CodeWiki itself, standing in for the survey an outline pipeline would normally produce
+- `agent: cliAgent` — the real detected agent
+- `partition: { minClusterSize: 3, maxAreas: 12 }` — the same partition bounds the production bootstrap enforces
+
+`bootstrapCodeGraph` internally builds the Louvain partition over the import graph (see <CrossLink id="01KWBCRZ4SDTJPMEAMWSX51ECK" page="Area clustering" />), persists the clusters artifact, then hands the partition to the naming agent (see <CrossLink id="01KY2T7JP62TFCGTYB7DFK77YF" page="Area naming" />). If the call fails (`r1.ok === false`), the script throws immediately rather than attempting a graceful degradation — a failed bootstrap here is a hard signal something regressed.
+
+<Mermaid
+  title="Validation script flow"
+  caption="Everything runs against a disposable snapshot; only the naming agent call touches a real external process."
+  chart={`sequenceDiagram
+  participant S as validate-area-bootstrap.ts
+  participant G as git (archive/init)
+  participant B as bootstrapCodeGraph
+  participant A as CLI agent
+
+  S->>G: archive HEAD into temp dir, strip .codewiki, git init+commit
+  G-->>S: snapshot ready
+  S->>S: detectAgents() -> createCliAgent()
+  S->>B: bootstrapCodeGraph({cwd: snapshot, survey, agent, partition})
+  B->>B: partition repo (Louvain over import graph)
+  B->>A: name Areas (prompt with files, survey, signals)
+  A-->>B: candidate titles
+  B-->>S: {ok, areas, pages, fileCount}
+  S->>S: run 3 acceptance checks
+  S->>G: rm -rf temp dir
+  S-->>S: exit 0 (pass) or 2 (fail)`}
+/>
+
+## Acceptance checks
+
+The script asserts exactly the acceptance criteria ADR-0022 sets for Round 1 of the bootstrap — partition and naming, nothing about page content:
+
+1. **Area count band** — `r1.areas.length >= 3 && r1.areas.length <= 12`, matching the `minClusterSize`/`maxAreas` partition bounds passed in.
+2. **Page type** — `r1.pages.every((p) => p.type === "overview")`: every page the naming stage produces for a fresh-wiki bootstrap must be an overview root, never any other page type.
+3. **Title heuristic** — each returned page title is run through `flagRunbookTitle` (<Citation path="src/lib/wiki/title-rule.ts" symbol="flagRunbookTitle" />), which flags titles that read like a process/runbook instruction (e.g. starting with "How" or a gerund) instead of a topic noun phrase. Any flagged title fails the run.
+
+A single boolean `ok`, mutated by any failing check (including the title check's `checkTitle` closure), gates the final verdict — there's no partial-pass state.
+
+<Note type="info">
+The script explicitly stops after Round 1's partition + naming. It does **not** invoke `generatePage`'s MDX compile — that path is exercised separately by the Next.js RSC compile pipeline (see <CrossLink id="01KXKQG9NYZMYFR8BXY97PVZBV" page="Page compile pipeline" />) and is out of scope here by design.
+</Note>
+
+## Running it and reading the result
+
+```bash
+npx tsx scripts/validate-area-bootstrap.ts [sourceRepo]
+```
+
+`sourceRepo` defaults to `process.cwd()` if omitted. The script prints the snapshot path, the selected agent id, the area/file counts, and one line per produced page (`[type] "title" (N files) ok|<< RUNBOOK`), then a final `COD-41 PASS` or `COD-41 FAIL` line.
+
+<DataShape name="Exit code contract" description="What process.exit(...) means to a caller or CI step.">
+| Code | Meaning |
+| --- | --- |
+| `0` | All three acceptance checks passed |
+| `2` | At least one check failed (area count out of band, a non-overview page, or a flagged runbook title) |
+
+Any thrown error (no agent on `PATH`, `bootstrapCodeGraph` returning `ok: false`, or the `git`/`tar` snapshot step failing) propagates as an unhandled rejection rather than a controlled exit code, since the top-level `async` IIFE has no `try`/`catch`.
+</DataShape>

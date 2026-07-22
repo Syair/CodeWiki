@@ -8,7 +8,7 @@ import { WIKI_DIR } from "./read";
 import { writePage } from "./write";
 import { loadPageDocs } from "./wiki-pages";
 import { roleOf } from "./schema";
-import { categorizeAreas, rebalanceCategories } from "./category-service";
+import { categorizeTopLevelPages, rebalanceCategories } from "./category-service";
 
 const fence = (json: string) => "```json\n" + json + "\n```";
 
@@ -29,7 +29,7 @@ async function writePageArgs(id: string, title: string, path: string) {
   );
 }
 
-describe("categorizeAreas (orchestration seam, ADR-0032)", () => {
+describe("categorizeTopLevelPages (orchestration seam, ADR-0032)", () => {
   let root: string;
   let wikiDir: string;
   beforeEach(async () => {
@@ -51,8 +51,8 @@ describe("categorizeAreas (orchestration seam, ADR-0032)", () => {
   it("skips categorization below the size gate", async () => {
     await seedAreas(3);
     const agent = createFakeAgent({ respond: "unused" });
-    const r = await categorizeAreas({ wikiDir, agent, sha: "deadbee", targetRootCount: 7 });
-    expect(r).toEqual({ ok: true, status: "skipped-small", areaCount: 3 });
+    const r = await categorizeTopLevelPages({ wikiDir, agent, sha: "deadbee", targetRootCount: 7 });
+    expect(r).toEqual({ ok: true, status: "skipped-small", pageCount: 3 });
     expect(agent.calls).toHaveLength(0); // never spends an agent call
   });
 
@@ -60,12 +60,12 @@ describe("categorizeAreas (orchestration seam, ADR-0032)", () => {
     await seedAreas(4);
     const plan = {
       categories: [
-        { title: "Front half", purpose: "First two.", areas: ["A0", "A1"] },
-        { title: "Back half", purpose: "Last two.", areas: ["A2", "A3"] },
+        { title: "Front half", purpose: "First two.", pages: ["P0", "P1"] },
+        { title: "Back half", purpose: "Last two.", pages: ["P2", "P3"] },
       ],
     };
     const agent = createFakeAgent({ respond: fence(JSON.stringify(plan)) });
-    const r = await categorizeAreas({ wikiDir, agent, sha: "deadbee", targetRootCount: 3 });
+    const r = await categorizeTopLevelPages({ wikiDir, agent, sha: "deadbee", targetRootCount: 3 });
     expect(r.ok).toBe(true);
     if (r.ok && r.status === "applied") {
       expect(r.created).toHaveLength(2);
@@ -99,6 +99,20 @@ const filedAreaPage = (id: string, title: string, path: string, parent: string |
     `${title} area.\n`,
   );
 
+const contentPage = (id: string, title: string, path: string, parent: string | null) =>
+  joinPage(
+    {
+      id,
+      title,
+      type: "module",
+      role: "content",
+      ...(parent ? { parent } : {}),
+      generated_at_sha: "abc1234",
+      references: [{ kind: "file", path }],
+    },
+    `${title} content.\n`,
+  );
+
 describe("rebalanceCategories (2c — id-preserving maintenance)", () => {
   let root: string;
   let wikiDir: string;
@@ -122,8 +136,8 @@ describe("rebalanceCategories (2c — id-preserving maintenance)", () => {
     // A0,A1,A2 → the (persisting) coverage shelf; A3 → a brand-new shelf.
     const plan = {
       categories: [
-        { title: "Coverage & planning", purpose: "Coverage + planning.", areas: ["A0", "A1", "A2"] },
-        { title: "Fresh systems", purpose: "New area.", areas: ["A3"] },
+        { title: "Coverage & planning", purpose: "Coverage + planning.", pages: ["P0", "P1", "P2"] },
+        { title: "Fresh systems", purpose: "New area.", pages: ["P3"] },
       ],
     };
     const agent = createFakeAgent({ respond: fence(JSON.stringify(plan)) });
@@ -144,6 +158,49 @@ describe("rebalanceCategories (2c — id-preserving maintenance)", () => {
       // The moved and the new areas are filed correctly.
       expect(byId.get("ID_2")!.data.parent).toBe("CAT_COV");
       expect(byId.get("ID_3")!.data.parent).toBe(r.created[0].id);
+    }
+  });
+
+  it("categorizes every top-level page and preserves content roles", async () => {
+    await writePage(
+      "content-child",
+      contentPage("CONTENT_CHILD", "Existing shelf entry", "src/child.ts", "CAT_COV"),
+      { wikiDir },
+    );
+    await writePage(
+      "root-content",
+      contentPage("CONTENT_ROOT", "Unfiled root", "src/root.ts", null),
+      { wikiDir },
+    );
+
+    // Candidate order follows the stable slug order: area-0..3, content-child, root-content.
+    const plan = {
+      categories: [
+        {
+          title: "Coverage & planning",
+          purpose: "Coverage, planning, and their top-level documentation.",
+          pages: ["P0", "P1", "P2", "P4", "P5"],
+        },
+        { title: "Fresh systems", purpose: "New subsystem.", pages: ["P3"] },
+      ],
+    };
+    const agent = createFakeAgent({ respond: fence(JSON.stringify(plan)) });
+    const r = await rebalanceCategories({
+      wikiDir,
+      agent,
+      sha: "deadbee",
+      targetRootCount: 3,
+      maxAttempts: 1,
+    });
+
+    expect(r.ok).toBe(true);
+    if (r.ok && r.status === "applied") {
+      const docs = await loadPageDocs(wikiDir);
+      const byId = new Map(docs.map((d) => [d.id, d]));
+      expect(byId.get("CONTENT_CHILD")!.data.parent).toBe("CAT_COV");
+      expect(byId.get("CONTENT_ROOT")!.data.parent).toBe("CAT_COV");
+      expect(byId.get("CONTENT_CHILD")!.data.role).toBe("content");
+      expect(byId.get("CONTENT_ROOT")!.data.role).toBe("content");
     }
   });
 });

@@ -1,0 +1,162 @@
+```mdx
+---
+title: BatchProgressView
+type: module
+generated_at_sha: "680b295"
+generated_at: "2026-07-21T17:00:47.726Z"
+generated_by:
+  agent_id: "claude"
+  version: "2.1.216 (Claude Code)"
+references:
+  - kind: symbol
+    path: src/components/wiki/plan/BatchProgressView.tsx
+    symbol: BatchProgressView
+  - kind: symbol
+    path: src/components/wiki/plan/BatchProgressView.tsx
+    symbol: FocusedPanel
+  - kind: symbol
+    path: src/components/wiki/plan/BatchProgressView.tsx
+    symbol: ProgressBar
+  - kind: symbol
+    path: src/components/wiki/plan/BatchProgressView.tsx
+    symbol: StatusIcon
+  - kind: symbol
+    path: src/components/wiki/plan/BatchProgressView.tsx
+    symbol: STATUS_LABEL
+  - kind: symbol
+    path: src/components/wiki/plan/BatchProgressView.tsx
+    symbol: lastLine
+  - kind: symbol
+    path: src/components/wiki/plan/BatchProgressView.tsx
+    symbol: truncateError
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: BatchPageStatus
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: BatchPageState
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: OutlineStateSnapshot
+  - kind: symbol
+    path: src/components/wiki/use-agents.ts
+    symbol: Agent
+  - kind: symbol
+    path: src/components/wiki/plan/RunModelBadge.tsx
+    symbol: RunModelBadge
+  - kind: symbol
+    path: src/components/wiki/plan/TokenUsageBadge.tsx
+    symbol: TokenUsageBadge
+capabilities:
+  - path: src/components/wiki/plan/BatchProgressView.tsx
+    symbol: lastLine
+    purpose: get the last non-empty line of a streaming stdout buffer, for a one-line running-status preview
+    status: internal
+  - path: src/components/wiki/plan/BatchProgressView.tsx
+    symbol: truncateError
+    purpose: shorten an error message to its first line, capped at 80 characters, for a compact status row
+    status: internal
+---
+
+`BatchProgressView` is the screen a reviewer lands on right after approving a plan: per-page generation has started, and this component shows it happening live. It renders a fixed left-hand list of every queued page with a status icon, and a right-hand detail pane — the **focused panel** — that streams whichever page is currently interesting.
+
+<AtAGlance
+  purpose="Show live per-page generation progress and let a reviewer inspect, retry, or open any page in the batch."
+  inputs="An OutlineStateSnapshot (polled outline state) and the active Agent, both owned by the parent plan screen."
+  outputs="Cancel/retry/navigation calls back to the parent (onCancel, onRetry, onStartOver) and router navigation to a finished page."
+  guarantees="The list always reflects state.batch as given; focus auto-follows the active page unless the reviewer has clicked another row that still exists in the batch."
+  boundary="Pure rendering and local focus/scroll state — it owns no polling and no generation logic itself."
+/>
+
+## BatchPageStatus and its rendering
+
+Every entry in `state.batch` (a `BatchPageState[]`, from <Citation path="src/lib/wiki/outline-state.ts" symbol="BatchPageState" />) carries a `status` field typed as `BatchPageStatus` — `"queued" | "running" | "done" | "failed"` (<Citation path="src/lib/wiki/outline-state.ts" symbol="BatchPageStatus" />). `BatchProgressView` renders this status two different ways from two small lookup helpers:
+
+- **`STATUS_LABEL`** (<Citation path="src/components/wiki/plan/BatchProgressView.tsx" symbol="STATUS_LABEL" />) is a `Record<BatchPageStatus, string>` mapping each status to its display word ("Queued", "Running", "Done", "Failed"). It's used once, in the focused panel's status pill.
+- **`StatusIcon`** (<Citation path="src/components/wiki/plan/BatchProgressView.tsx" symbol="StatusIcon" />) maps status to a `lucide-react` icon: a spinning `Loader2` (indigo) for `running`, a filled `CheckCircle2` (emerald) for `done`, an `XCircle` (red) for `failed`, and a `Clock` (muted) as the fallback for `queued`. Each row in the left list renders one `StatusIcon` next to the page title.
+
+The left list also derives a one-line status caption per row, computed inline rather than through a shared helper: for `running` it shows `lastLine(p.stdout)` (<Citation path="src/components/wiki/plan/BatchProgressView.tsx" symbol="lastLine" />) — the last non-blank line of the streaming stdout, or "Starting…" before any output arrives; for `done` it shows the page's file location via `pageFileLabel`; for `failed` it shows `truncateError(p.error)` (<Citation path="src/components/wiki/plan/BatchProgressView.tsx" symbol="truncateError" />) — the error's first line, capped at 80 characters; for `queued` it's a static "Waiting in queue…".
+
+<Mermaid
+  title="BatchPageStatus transitions"
+  caption="Status is driven entirely by the parent's polled state; the component only ever reads it, never sets it."
+  chart={`stateDiagram-v2
+  [*] --> queued
+  queued --> running
+  running --> done
+  running --> failed
+  failed --> running: retry (onRetry)
+  done --> [*]
+`}
+/>
+
+## Focus: autoFocus, focusOverride, and overrideMatchesLive
+
+The right pane always shows exactly one page — the **focused** page. `BatchProgressView` computes which one with a priority chain plus a sticky manual override, all recomputed on every render rather than stored redundantly:
+
+1. **`autoFocus`** walks `state.batch` and picks the first page matching, in order: `status === "running"`, else `status === "failed"`, else `status === "done"`, else `state.batch[0]`, else `""` if the batch is empty. This is why a reviewer landing fresh on the screen sees whatever is actively generating, and — once nothing is running — sees a failure before a success.
+2. **`focusOverride`** is `useState<string | null>`, set only when the reviewer clicks a row (`setFocusedId`, aliased to `setFocusOverride`). It starts `null`, meaning "no manual pick yet."
+3. **`overrideMatchesLive`** guards the override: `!!focusOverride && state.batch.some(p => p.id === focusOverride)`. A clicked page id is only honored if it still exists in the current `state.batch` — this matters because the batch list snapshot is replaced on every poll, so a stale id (from a page that was somehow dropped) would otherwise silently point at nothing.
+4. **`focusedId`** is `overrideMatchesLive ? focusOverride! : autoFocus` — the override wins whenever it's live, otherwise the auto-picked id is used.
+
+<WorkedExample title="A click stays sticky through completion" takeaway="A manual click overrides auto-follow for as long as that page id remains in the batch — even after it finishes.">
+Batch has three pages: A (`running`), B (`queued`), C (`queued`).
+
+1. Initial render: `focusOverride` is `null`, so `autoFocus` picks A (the only `running` page). `focusedId` is A.
+2. The reviewer clicks row C to preview it. `setFocusOverride("C")` fires; `focusedId` becomes C, even though A is still running.
+3. A finishes (`status: "done"`) and B starts running. `autoFocus` would now pick B, but `overrideMatchesLive` is still true for C — C is still in `state.batch` — so `focusedId` stays C.
+4. The reviewer never touches the list again; C remains focused until they click another row or the whole batch is replaced by a new run (which drops C from `state.batch`, making `overrideMatchesLive` false and handing focus back to `autoFocus`).
+</WorkedExample>
+
+`focused` itself is `state.batch.find(p => p.id === focusedId) ?? state.batch[0]` — a final fallback in case `focusedId` momentarily doesn't resolve.
+
+## ProgressBar
+
+<Citation path="src/components/wiki/plan/BatchProgressView.tsx" symbol="ProgressBar" /> renders one flex-equal segment per page in `pages`, colored by that page's status: emerald for `done`, red for `failed`, indigo for `running`, and transparent (unfilled) for `queued`. It sits in the header strip next to the "N done / running / queued / failed" counts, giving an at-a-glance proportion of the batch's completion without needing to read the numbers.
+
+## FocusedPanel
+
+<Citation path="src/components/wiki/plan/BatchProgressView.tsx" symbol="FocusedPanel" /> is the right pane, rendered once per focus change with the currently `focused` `BatchPageState`, the active `agent`, and the `onRetry` callback passed straight through from `BatchProgressView`'s props.
+
+It shows a header (type badge, `STATUS_LABEL` pill, attempt count when `page.attempts > 1`, and the page title), then one of four status-specific sub-views, then a shared stdout panel:
+
+- **`done`** — a green success card with `pageFileLabel(page.slug)` and an "Open page" button.
+- **`failed`** — a red error card showing `page.error` (or "Unknown error") and a "Retry just this one" button.
+- **`queued`** — a muted note explaining that three pages generate in parallel and this one starts once a slot frees up.
+- **`running`** — no dedicated card; the stdout panel below is the entire view.
+
+### stdout tail-scroll
+
+Below the status card, whenever `page.stdout` is non-empty or the page is `running`, a `<pre>` block renders the raw agent stdout. A `ref={stdoutRef}` (`useRef<HTMLPreElement>`) is attached to it, and a `useEffect` keyed on `page.stdout` sets `stdoutRef.current.scrollTop = stdoutRef.current.scrollHeight` on every stdout update — pinning the view to the bottom so new output is always visible without the reviewer scrolling manually. A pulsing `▊` cursor is appended while `status === "running"`.
+
+### Retry wiring
+
+`handleRetry` guards against double-firing (`if (retrying || !agent) return`), sets local `retrying` state, calls the `onRetry(page.id)` prop, and resets `retrying` in a `finally`. The button disables itself while `retrying` is true or when `agent` is `null` (no agent selected to run the retry), and swaps its `RefreshCw` icon for a spinning `Loader2` mid-retry. `onRetry` itself is owned entirely by `BatchProgressView`'s caller — this component only wires the click.
+
+### Open-page navigation
+
+`goToPage` calls `router.refresh()` (from `next/navigation`'s `useRouter`) before `router.push(page.url)`, ensuring server-rendered data is invalidated so the freshly generated page loads current content rather than a stale cache. It no-ops if `page.url` is unset.
+
+## Header strip composition
+
+The top strip (outside the two-pane body) lays out, left to right: a phase label ("Generating wiki" or "Generation complete", from `state.phase === "summary"`), the `ProgressBar`, the done/running/queued/failed counts, and — pushed right via `ml-auto` — the action cluster:
+
+- **`RunModelBadge`** (<Citation path="src/components/wiki/plan/RunModelBadge.tsx" symbol="RunModelBadge" />) reads `state.runAgent` and renders which coding agent + model is driving *this* run — the server-recorded identity, not the editable header preference, so it stays correct even if the reviewer changes their global agent choice mid-run. It renders nothing if `runAgent` is unset.
+- **`TokenUsageBadge`** (<Citation path="src/components/wiki/plan/TokenUsageBadge.tsx" symbol="TokenUsageBadge" />) reads `state.tokenUsage` and shows estimated planning/generation token spend once at least one call has been metered; otherwise it renders nothing.
+- **Action buttons**, gated on `isComplete = state.phase === "summary"`:
+  - While incomplete: a single **Cancel remaining** button calling `onCancel()`.
+  - Once complete: an optional **Plan new pages** button (only if the `onStartOver` prop was supplied) calling `onStartOver()`, and a **Done — back to wiki** button calling `goToDoneLanding`.
+
+`goToDoneLanding` refreshes the router, then — if `state.doneRedirectSlug` names a page still present in `state.batch` — pushes that page's `url`; otherwise it falls back to `/wiki/${slug}` or, with no slug at all, to `/`.
+
+<Note type="info">
+`BatchProgressView` receives `state`, `agent`, and the three callbacks (`onCancel`, `onRetry`, `onStartOver`) entirely from its parent. It owns no polling loop itself — the parent plan screen is responsible for keeping `OutlineStateSnapshot` current. See <CrossLink page="Plan and review screens" /> for how this component fits into the wider plan/review flow.
+</Note>
+
+## Types consumed
+
+- `BatchPageState`, `BatchPageStatus`, and `OutlineStateSnapshot` are re-exported from `src/lib/wiki/outline-state.ts` through `src/components/wiki/plan/types.ts`, keeping the client contract byte-identical to the server's own types rather than a hand-typed shadow.
+- `Agent` (<Citation path="src/components/wiki/use-agents.ts" symbol="Agent" />) describes one detected coding-agent CLI (`id`, `name`, `binary`, `available`, optional `path`/`version`/`model`); `FocusedPanel` only uses its presence or absence to gate the retry button.
+```
+
+CODEWIKI_PAGE_COMPLETE

@@ -1,0 +1,279 @@
+---
+title: Scout-ahead speculation
+type: flow
+generated_at_sha: 8b5f093
+generated_at: 2026-07-21T00:00:00.000Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/scout-ahead.ts
+    symbol: runScoutAhead
+    body_hash: 80b8b282fac7f3ac
+    signature_hash: c358eb85853423d8
+  - kind: symbol
+    path: src/lib/wiki/scout-ahead.ts
+    symbol: startScoutAhead
+    body_hash: 22e0b3553eb066ee
+    signature_hash: 0b9c33e6b72cefe2
+  - kind: symbol
+    path: src/lib/wiki/scout-ahead.ts
+    symbol: cancelScoutAhead
+    body_hash: 0763d4ded64735a2
+    signature_hash: fced3dd3cff8f41b
+  - kind: symbol
+    path: src/lib/wiki/scout-ahead.ts
+    symbol: activeScoutAheadSliceIds
+    body_hash: 75bf4cd81defd300
+    signature_hash: d5c22a55611342c3
+  - kind: symbol
+    path: src/lib/wiki/scout-ahead.ts
+    symbol: writeProvisionalScouts
+    body_hash: a9c57db8b345b469
+    signature_hash: 81c130b5410b4bfc
+  - kind: symbol
+    path: src/lib/wiki/scout-ahead.ts
+    symbol: readProvisionalScouts
+    body_hash: 39a5b2604bec57c0
+    signature_hash: 9d23dccb32aada68
+  - kind: symbol
+    path: src/lib/wiki/scout-run.ts
+    symbol: runScouts
+    body_hash: 1b34f04c47f98411
+    signature_hash: 00e0f027d171166f
+  - kind: symbol
+    path: src/lib/wiki/scout-run.ts
+    symbol: scoutEvidenceHashForSlice
+    body_hash: 63295a6c5a2df177
+    signature_hash: bb25c19a678a34da
+  - kind: symbol
+    path: src/lib/wiki/scout-run.ts
+    symbol: withScoutCache
+    body_hash: 0af29ce209420410
+    signature_hash: fc06070921b927ee
+  - kind: symbol
+    path: src/lib/agents/capacity.ts
+    symbol: capacityLimitedAgent
+    body_hash: 98ff4d0f4a69e36b
+    signature_hash: 6f0ae4b30ed69839
+  - kind: symbol
+    path: src/lib/agents/metered.ts
+    symbol: meteredAgent
+    body_hash: 257912741be57170
+    signature_hash: 9404c5f6aad24143
+  - kind: symbol
+    path: src/lib/wiki/coverage.ts
+    symbol: buildCoverageGraph
+    body_hash: 872467c680b4e005
+    signature_hash: 9e94027c37e72cdc
+  - kind: symbol
+    path: src/lib/wiki/planning-slices.ts
+    symbol: buildPlanningSlices
+    body_hash: 48ac5ae17656e2a4
+    signature_hash: f961abd1f5b1bc90
+  - kind: symbol
+    path: src/lib/wiki/merge-run.ts
+    symbol: mergeScoutProposals
+    body_hash: 4c392ed234daf023
+    signature_hash: 1419972ce3a9a2a2
+  - kind: symbol
+    path: src/lib/wiki/proposal-backlog.ts
+    symbol: persistMergedProposals
+    body_hash: eb66f6f743f227ac
+    signature_hash: 6975846c386a0ef2
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: recordPlanningSpeculation
+    body_hash: 39cbfdf3a3cc8c32
+    signature_hash: 0bd80c7443b6aba4
+  - kind: symbol
+    path: src/lib/wiki/planning-throughput-service.ts
+    symbol: persistPlanningThroughput
+    body_hash: eb4cdeaa4f114a27
+    signature_hash: 897790821b0e61ee
+  - kind: symbol
+    path: src/lib/wiki/outline-ops.ts
+    symbol: approveOutline
+    body_hash: aa3090555f40fa57
+    signature_hash: 3da5d7cea24cc35e
+  - kind: symbol
+    path: src/lib/wiki/planning-ops.ts
+    symbol: inspectPlanningQueue
+    body_hash: 5adf7a8adbddf6e7
+    signature_hash: d2d5c4be1327ea90
+  - kind: symbol
+    path: src/lib/wiki/layout.ts
+    symbol: scoutAheadPath
+    body_hash: 6d12dd0b43d027ff
+    signature_hash: d7188c15039f46e8
+capabilities:
+  - path: src/lib/wiki/scout-ahead.ts
+    symbol: runScoutAhead
+    purpose: speculatively re-scout and re-merge the next planning batch while the current batch's generation is still running
+    status: exported
+    body_hash: 80b8b282fac7f3ac
+    signature_hash: c358eb85853423d8
+  - path: src/lib/wiki/scout-ahead.ts
+    symbol: startScoutAhead
+    purpose: fire-and-forget wrapper for runScoutAhead used by callers that don't await the speculation
+    status: exported
+    body_hash: 22e0b3553eb066ee
+    signature_hash: 0b9c33e6b72cefe2
+  - path: src/lib/wiki/scout-ahead.ts
+    symbol: cancelScoutAhead
+    purpose: abort any in-flight speculative scout-ahead run for a project path
+    status: exported
+    body_hash: 0763d4ded64735a2
+    signature_hash: fced3dd3cff8f41b
+  - path: src/lib/wiki/scout-ahead.ts
+    symbol: activeScoutAheadSliceIds
+    purpose: list the planning slice ids currently being speculatively re-scouted for a project, for showing an "updating" state in the queue
+    status: exported
+    body_hash: 75bf4cd81defd300
+    signature_hash: d5c22a55611342c3
+  - path: src/lib/wiki/scout-ahead.ts
+    symbol: readProvisionalScouts
+    purpose: read back the temp-persisted speculative scout results for a wiki directory
+    status: exported
+    body_hash: 39a5b2604bec57c0
+    signature_hash: 9d23dccb32aada68
+id: 01KY3X0G6T932G2RKGZ71SZCEM
+provenance: outline
+purpose: Traces the speculative background pass in scout-ahead.ts that re-scouts and re-merges the next planning batch's slices while the current batch's page generation is still streaming to the client, so the next 'Plan next coverage batch' click can reuse fresh results instead of payi…
+parent: 01KY44PF627J60X1WF3SAWWGBM
+---
+
+`runScoutAhead` is a best-effort background pass, not a second pipeline. It reuses the same scout and merge machinery as the foreground <CrossLink id="01KXGRDZGE2831C4M2ZA7GYSK4" page="Coverage-driven planning batch" /> — `runScouts`, `mergeScoutProposals`, `persistMergedProposals` — but runs it speculatively, for the *next* batch's slices, while the *current* batch's page generation is still streaming to the client. If nothing invalidates its guesses by the time generation finishes, the next "Plan next coverage batch" click reuses the merged proposals instead of paying scout+merge latency again.
+
+<AtAGlance
+  purpose="Re-scout and re-merge the next planning batch's slices in the background during page generation, so results are ready when the reader plans again."
+  inputs="projectPath, agent, cwd, wikiDir, the next batch's PlanningSlice[] (aheadSlices), a pageBudget, and the foreground generation Promise to race against"
+  outputs="A merged, evidence-validated set of proposals persisted to the proposal backlog, plus speculation telemetry recorded on the project's planning throughput"
+  guarantees="Never blocks or fails the foreground generation; any provisional result whose slice or evidence hash has moved on by the time generation finishes is discarded, never merged"
+  boundary="Orchestration only — delegates scouting to scout-run.ts, merging to merge-run.ts, and persistence to proposal-backlog.ts; introduces no new proposal format"
+/>
+
+## Controller bookkeeping, keyed by project
+
+A module-level `controllers` map keys one `{ controller: AbortController, sliceIds: string[] }` per `projectPath`. `runScoutAhead` starts by aborting whatever speculation was already running for that project — at most one scout-ahead run is ever in flight per project — then registers a fresh `AbortController` and the ids of the slices it's about to speculate on.
+
+That map is the whole external control surface. `cancelScoutAhead(projectPath)` aborts the current controller (called from `cancelOutline` in <Citation path="src/lib/wiki/outline-ops.ts" symbol="cancelOutline" />, so hard-cancelling a run also stops its speculation). `activeScoutAheadSliceIds(projectPath)` returns the registered slice ids only while the controller is still un-aborted, which <Citation path="src/lib/wiki/planning-ops.ts" symbol="inspectPlanningQueue" /> exposes as `updatingSliceIds` so the queue UI can mark those slices as "currently being re-checked" rather than stale.
+
+The controller is removed from the map in `finishTelemetry`, the shared teardown every exit path calls — but only if it still owns that project's entry, so a newer speculation that has already replaced it isn't accidentally deleted.
+
+## Capacity-limited, metered scouting
+
+Before calling `runScouts`, the input `Agent` is wrapped twice:
+
+1. `capacityLimitedAgent(input.agent, { key: projectPath, limit: configuredAgentCapacity() })` — queues invocations behind the same global per-project concurrency gate the rest of planning uses, so speculative scouts compete fairly with (rather than starve) any other agent work for the same project.
+2. `meteredAgent(...)` — wraps that with a call counter. Every real invocation increments a local `agentCalls` counter and calls `recordCall` against `getState(projectPath).tokenUsage.planning`, so speculative token spend is folded into the same planning token ledger the foreground batch uses.
+
+`runScouts` (see <CrossLink id="01KXG5VVGYFXZ5Q0BAV0V1C7GJ" page="Scout-result caching" />) is then called with `propose: withScoutCache(proposeSliceScout, { dir: scoutCacheDir(wikiDir), onCache })` — the same content-addressed scout cache the foreground batch reads and writes. A `cacheHits` counter increments on each cache hit reported through `onCache`. Because the cache is shared, a speculative scout that later gets discarded still leaves a warm cache entry — a foreground re-scout of that slice can hit it even if the speculative *proposal* itself is thrown away.
+
+## Provisional persistence
+
+Once `runScouts` returns, the raw `ScoutResult[]` — not yet merged, not yet validated against anything — is written with `writeProvisionalScouts(wikiDir, results)`: JSON containing a version tag, timestamp, and results, written to a `.pid.random.tmp` file under `scoutAheadPath(wikiDir)`'s directory and then `rename`d into place. The rename makes the write atomic to any concurrent reader.
+
+`readProvisionalScouts(wikiDir)` is the read side: it parses the file, checks the version and result shape, and returns `[]` on any parse failure or shape mismatch (missing file, partial write, stale version) rather than throwing. Nothing currently reads this file back into a later `runScoutAhead` call — the same process's `provisional` variable in memory is what feeds the revalidation step below. The persisted copy exists as an inspectable/durable record of what the speculation produced.
+
+<Note type="info">
+If `runScouts` throws (e.g. the whole speculation is aborted early or the scout agent errors outright), `writeProvisionalScouts` never runs. The catch block treats every requested slice as discarded and calls `finishTelemetry` immediately.
+</Note>
+
+## Racing against the foreground generation
+
+Once provisional scouts are written, `runScoutAhead` awaits a hand-built race between the passed-in `input.generation` promise and the controller's abort signal:
+
+```ts
+const generationOutcome = await new Promise<"finished" | "aborted">((resolve) => {
+  if (controller.signal.aborted) { resolve("aborted"); return; }
+  const onAbort = () => resolve("aborted");
+  controller.signal.addEventListener("abort", onAbort, { once: true });
+  void input.generation
+    .catch(() => {})
+    .then(() => resolve("finished"))
+    .finally(() => controller.signal.removeEventListener("abort", onAbort));
+});
+```
+
+`generation`'s own rejection is swallowed here — the foreground batch runner owns reporting that failure through its own error path; scout-ahead only needs to know *when* generation is done, not whether it succeeded. If the signal fires first (a newer `runScoutAhead` call for the same project superseded this one, or `cancelScoutAhead` was called), the promise resolves `"aborted"` and the whole revalidation/merge step is skipped — `finishTelemetry` records every provisional failure as discarded and returns.
+
+`hiddenMs` — how much of the speculative work was actually hidden behind foreground generation time — is computed as `min(scoutsFinishedAt, generationFinishedAt) - startedAt`, clamped to zero. Using the *lesser* of the two finish times means a scout pass that outran generation isn't credited with hiding more time than generation actually took.
+
+<Mermaid
+  title="runScoutAhead lifecycle"
+  caption="Provisional results are written before generation finishes; only ones whose evidence hash still matches survive the post-generation recheck."
+  chart={`sequenceDiagram
+  participant Caller as approveOutline
+  participant SA as runScoutAhead
+  participant Scouts as runScouts (capacity+metered)
+  participant FS as scout-ahead.json (tmp file)
+  participant Gen as generation promise
+  participant Graph as buildCoverageGraph
+
+  Caller->>SA: aheadSlices, generation
+  SA->>SA: abort prior controller for projectPath
+  SA->>Scouts: scout each ahead slice (cache-checked)
+  Scouts-->>SA: ScoutResult[] + failures
+  SA->>FS: writeProvisionalScouts (tmp + rename)
+  par speculation waits
+    SA->>Gen: race generation vs abort signal
+  and foreground continues
+    Gen-->>SA: resolves "finished" or "aborted"
+  end
+  alt aborted
+    SA->>SA: discard all, record telemetry, return
+  else finished
+    SA->>Graph: rebuild coverage graph + recompute slices
+    SA->>SA: compare scoutEvidenceHashForSlice per result
+    SA->>SA: mergeScoutProposals(validResults)
+    SA->>SA: persistMergedProposals(merged.pages)
+    SA->>SA: recordPlanningSpeculation + optional persistPlanningThroughput
+  end`}
+/>
+
+## Post-generation revalidation
+
+If generation finished without abort, `runScoutAhead` treats the provisional results as guesses that may already be stale — the world moved on while the speculative scouts were running, and the foreground batch's own writes may have changed exactly the files a speculative slice was scouting. It rebuilds the ground truth from scratch:
+
+<StepList>
+<Step number={1} title="Rebuild the coverage graph">
+`deps.buildGraph({ cwd, wikiDir })` — the same `buildCoverageGraph` the foreground planning batch uses (see <CrossLink id="01KXG5JWPMK74B78PK47CX4SM2" page="Live coverage computation" />) — is re-run so gaps, areas, and the routing map reflect every page the foreground batch just generated.
+</Step>
+<Step number={2} title="Recompute current slices">
+`buildPlanningSlices({ gaps, edges, areas, map })` is re-run over the fresh graph (see <CrossLink id="01KXG5JKRW07X1AD5FY6YJV961" page="Planning slices selection algorithm" />), and indexed by id into `currentById`. A provisional result whose `sliceId` no longer appears — because its target files got covered, or the slice boundary shifted — is immediately discarded.
+</Step>
+<Step number={3} title="Compare evidence hashes">
+For each surviving result, `scoutEvidenceHashForSlice(current, cwd)` recomputes the slice's evidence hash against the *current* slice and file contents. If it doesn't match the hash stamped on the provisional `ScoutResult`, the underlying files, area context, or nearby pages changed since the speculative scout ran — the result is discarded, not merged. Only an exact match is kept, and it's re-stamped with the current slice's `areaIds`/`areaTitles`/`nearbyPages` (in case those labels shifted even though the evidence hash didn't).
+</Step>
+</StepList>
+
+Every discard in this loop increments a running `discarded` counter that started at `provisional.failures.length` (scouts that failed outright are already counted as discarded before revalidation begins).
+
+## Merge and persist — reusing the same pipeline
+
+If at least one provisional result survives revalidation, `runScoutAhead` builds a fresh `buildPlanningBrief` scoped to the surviving slices' seed gaps and area ids, then calls the exact same `mergeScoutProposals` the foreground batch calls (see <CrossLink id="01KXG5R54GK7BJ4Y9A0HR9BBQ4" page="Merge synthesis" />) — same `existingTitles`, `existingMap`, `activeDecisions` from `getState(projectPath).planningDecisions`, same metered/capacity-limited `agent`, same `pageBudget`, same abort `signal`.
+
+If the merge succeeds (`merged.ok`) and produced at least one page, `persistMergedProposals` writes them into the shared proposal backlog — the same store `refreshProposalBacklog` reads from when the queue UI or the next planning batch looks for ready work. `discarded` is topped up with the difference between candidates offered and pages actually kept (deduplication, decision-hidden candidates, or pages beyond the merge's cap all count as additional discards); if the merge itself fails (`merged.ok === false`), every candidate from every surviving result counts as discarded.
+
+<WorkedExample title="Three ahead-slices, one survives" takeaway="A stale evidence hash silently drops a whole slice's candidates from the merge — the reader never sees a stale proposal.">
+Speculation starts on 3 `aheadSlices` (A, B, C) while generation runs for the current batch.
+
+1. Scouting: A and B succeed (2 candidates each), C fails outright (agent error) → `provisional.failures = [C]`, so `discarded` starts at `1`.
+2. Generation finishes without abort. The graph is rebuilt: slice B's target file was touched by the foreground batch's own writes, so `scoutEvidenceHashForSlice` for B no longer matches → B is discarded (`discarded = 2`). Slice A's hash still matches.
+3. Only A's `ScoutResult` (2 candidates) goes to `mergeScoutProposals`. The merge agent keeps 1 page and folds the other into it as a duplicate → `discarded += (2 - 1) = 3` total.
+4. `persistMergedProposals` writes the single surviving page into the backlog. Telemetry records `agentCalls` (scout calls for A/B/C plus the merge call), `cacheHits` (any of A/B/C served from the scout cache), `discarded: 3`, and `hiddenMs` covering the window scouting overlapped generation.
+
+Next time the reader clicks "Plan next coverage batch," that one page is already sitting in the proposal backlog — no re-scout of slice A needed.
+</WorkedExample>
+
+## Telemetry: recordPlanningSpeculation and persistPlanningThroughput
+
+Every exit path — the early scout-failure catch, the aborted-during-race branch, and the normal completion (in a `finally`) — funnels through the same `finishTelemetry` closure, which calls `recordPlanningSpeculation(projectPath, { agentCalls, cacheHits, discarded, hiddenMs, foregroundWaitSavedMs: hiddenMs })`. That writes into `getState(projectPath).throughput` via `recordSpeculativePlanning`, accumulating into the running `speculativeAgentCalls`, `speculativeCacheHits`, `speculativeDiscarded`, `hiddenPlanningMs`, and `foregroundWaitSavedMs` counters that <CrossLink id="01KXGRDZGE2831C4M2ZA7GYSK4" page="Coverage-driven planning batch" /> and the planning-throughput history surface.
+
+`input.persistTelemetry` controls whether that in-memory update is also flushed to disk via `persistPlanningThroughput({ projectPath, wikiDir })`, which writes a terminal `PlanningRunSummary` into the wiki's planning-run history. It defaults to persisting (`metrics.persist = input.persistTelemetry !== false`), which is what `approveOutline` relies on for the ordinary batch-approval call site. The one caller that opts out is `inspectPlanningQueue`'s background queue-refresh path in <Citation path="src/lib/wiki/planning-ops.ts" symbol="inspectPlanningQueue" />, which calls `runScoutAhead` with `generation: Promise.resolve()` (there's no real foreground generation to hide behind — this is opportunistic re-scouting of the queue on a page-view-triggered refresh) and `persistTelemetry: false`, so those runs record throughput in memory without writing a terminal history entry for what is explicitly a "review-time queue warming" pass, not a completed planning run.
+
+<Note type="warning">
+`runScoutAhead` never rejects on its own — every failure path (scout error, merge failure, revalidation exception) is caught and converted into discards plus a `console.error`. Callers (`approveOutline`, `inspectPlanningQueue`) treat it as fire-and-forget: `void deps.runScoutAhead(...).catch(...)`. A broken speculation degrades throughput telemetry and wastes agent calls; it never blocks or fails page generation.
+</Note>

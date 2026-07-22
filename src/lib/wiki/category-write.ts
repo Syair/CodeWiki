@@ -1,13 +1,13 @@
 /**
  * Apply a Category plan to disk (ADR-0032): mint the reference-less Category
- * grouping pages and re-parent each Area overview under its Category. This is
+ * grouping pages and re-parent each top-level Page under its Category. This is
  * the structural write behind Consolidation's ownership of the Category tier —
  * it creates the grouping pages the glossary long reserved.
  *
  * A Category page is deliberately thin: `type: overview` + `role: category`,
  * `provenance: structural` (so it never enters the Review queue), **no
  * references** (so Coverage never sees it), and a short authored intro as its
- * body. The mechanical child-Area index is rendered from the forest at read
+ * body. The mechanical child-Page index is rendered from the forest at read
  * time — never authored here, so it cannot rot (ADR-0032).
  */
 
@@ -24,7 +24,7 @@ export type CreatedCategory = { id: string; slug: string; title: string };
 
 /** The Category page body at creation: the agent's one-line purpose as the
  *  seed intro. Consolidation regenerates this when membership changes; the
- *  child-Area list is rendered from the forest, never written into the body. */
+ *  child-Page list is rendered from the forest, never written into the body. */
 function categoryBody(purpose: string): string {
   return `${purpose.trim()}\n`;
 }
@@ -45,7 +45,7 @@ function uniqueSlug(title: string, taken: Set<string>): string {
 }
 
 /**
- * Create the Category pages and re-parent their Areas. `sha` is stamped as each
+ * Create the Category pages and re-parent their Pages. `sha` is stamped as each
  * new page's `generated_at_sha`; `now` (injected for determinism) as
  * `generated_at`. Returns the created Categories. Idempotency and rebalancing of
  * an *existing* tier are Consolidation's concern (next slice); this is the
@@ -80,11 +80,10 @@ export async function applyCategoryPlan(input: {
     await writePage(slug, joinPage(data, categoryBody(cat.purpose)), { wikiDir });
     created.push({ id, slug, title: cat.title });
 
-    for (const areaId of cat.areaIds) {
-      const doc = docById.get(areaId);
-      if (!doc) continue; // an area that vanished between plan and apply — skip.
+    for (const pageId of cat.pageIds) {
+      const doc = docById.get(pageId);
+      if (!doc) continue; // a page that vanished between plan and apply — skip.
       doc.data.parent = id;
-      doc.data.role = "area";
       await writePage(doc.slug, joinPage(doc.data, doc.body), {
         wikiDir,
         overwrite: true,
@@ -107,7 +106,7 @@ export type RebalanceOutcome = {
  * (create-only, for the fresh seed) this reconciles against an *existing* tier —
  * a matched Category keeps its id and slug (title + intro refreshed in place), an
  * unmatched proposal is created, and an existing Category nothing claimed is
- * dissolved. Every Area is re-parented under its Category. `matches[i]` is the
+ * dissolved. Every selected Page is re-parented under its Category. `matches[i]` is the
  * existing Category id proposal `i` reuses (or null ⇒ new), from `matchCategories`.
  */
 export async function applyRebalance(input: {
@@ -162,16 +161,15 @@ export async function applyRebalance(input: {
       created.push({ id: categoryId, slug, title: cat.title });
     }
 
-    for (const areaId of cat.areaIds) {
-      const doc = docById.get(areaId);
+    for (const pageId of cat.pageIds) {
+      const doc = docById.get(pageId);
       if (!doc) continue;
       doc.data.parent = categoryId;
-      doc.data.role = "area";
       await writePage(doc.slug, joinPage(doc.data, doc.body), { wikiDir, overwrite: true });
     }
   }
 
-  // Dissolve Categories no proposal claimed. Their Areas were re-parented above.
+  // Dissolve Categories no proposal claimed. Their Pages were re-parented above.
   const removed: string[] = [];
   for (const id of dissolved) {
     const doc = docById.get(id);

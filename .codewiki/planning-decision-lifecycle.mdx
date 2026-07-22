@@ -1,0 +1,247 @@
+---
+title: Planning decision lifecycle
+type: flow
+generated_at_sha: 8b5f093
+generated_at: 2026-07-22T14:31:03.435Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/app/api/outline/decision/route.ts
+    symbol: POST
+    body_hash: ce2b8bb6d1ee8a68
+    signature_hash: 33b4e7726a580bb2
+  - kind: symbol
+    path: src/lib/wiki/planning-decision-ops.ts
+    symbol: hidePlanningProposal
+    body_hash: 7ea7a8be1bf129eb
+    signature_hash: b5a3c34290d33833
+  - kind: symbol
+    path: src/lib/wiki/planning-decision-ops.ts
+    symbol: restorePlanningDecision
+    body_hash: 3547dcf299a1bf54
+    signature_hash: 722fea91264c4c7f
+  - kind: symbol
+    path: src/lib/wiki/planning-decision-ops.ts
+    symbol: clearAllPlanningDecisions
+    body_hash: 83e6302cf9669ae5
+    signature_hash: bfbd77c210f8c3c6
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: savePlanningDecision
+    body_hash: 9fc792dcfc18229c
+    signature_hash: 7843112a203d0a9f
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: removePlanningDecision
+    body_hash: f322077ac2d7d45c
+    signature_hash: 544a79308ca26ffe
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: clearPlanningDecisions
+    body_hash: 7736079f84f0847f
+    signature_hash: 59353a2eb9098cfb
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: patchState
+    body_hash: a777e8a291f024ef
+    signature_hash: c13ace152d66597b
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: removeDraftPage
+    body_hash: 877d4fbeca74d45f
+    signature_hash: a888f74f40816e7b
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: getState
+    body_hash: c7419e45d91f24fd
+    signature_hash: dc09d69a832aa544
+  - kind: symbol
+    path: src/lib/wiki/planning-decisions.ts
+    symbol: planningDecisionKey
+    body_hash: 13f27d7da8e43c59
+    signature_hash: 300aeba91585031b
+  - kind: symbol
+    path: src/lib/wiki/planning-decisions.ts
+    symbol: decisionIsActive
+    body_hash: bce1fead230af46f
+    signature_hash: 3c2c2861cd99f530
+  - kind: symbol
+    path: src/lib/wiki/planning-decisions.ts
+    symbol: prunePlanningDecisions
+    body_hash: "9724714e44189730"
+    signature_hash: 3c879d604a525f4f
+  - kind: symbol
+    path: src/lib/wiki/planning-decisions.ts
+    symbol: makePlanningDecision
+    body_hash: e28b2fe16d58f5ce
+    signature_hash: 0d578f547406fa6e
+  - kind: symbol
+    path: src/lib/wiki/planning-decisions.ts
+    symbol: activeDecisionFor
+    body_hash: f3f65b9fde792e2d
+    signature_hash: 290ce3b401cde899
+  - kind: symbol
+    path: src/lib/wiki/proposal-evidence.ts
+    symbol: ProposalEvidence
+    body_hash: 10a99657e6119ba2
+    signature_hash: 31a3a1972001fa44
+capabilities:
+  - path: src/lib/wiki/planning-decisions.ts
+    symbol: planningDecisionKey
+    purpose: derive a stable content hash for a proposed page (title/type/areas/targets) so the same logical proposal can be re-recognized across runs even after its ephemeral id changes
+    status: exported
+    body_hash: 13f27d7da8e43c59
+    signature_hash: 300aeba91585031b
+  - path: src/lib/wiki/planning-decisions.ts
+    symbol: decisionIsActive
+    purpose: decide whether a stored hide decision still applies to a proposal, given reason-specific expiry rules (duplicate match still exists, evidence hash unchanged)
+    status: exported
+    body_hash: bce1fead230af46f
+    signature_hash: 3c2c2861cd99f530
+  - path: src/lib/wiki/planning-decisions.ts
+    symbol: activeDecisionFor
+    purpose: find the first still-active decision in a decision list for a given proposal
+    status: exported
+    body_hash: f3f65b9fde792e2d
+    signature_hash: 290ce3b401cde899
+  - path: src/lib/wiki/planning-decisions.ts
+    symbol: prunePlanningDecisions
+    purpose: drop stale duplicate decisions whose matched page no longer exists in the routing map
+    status: exported
+    body_hash: "9724714e44189730"
+    signature_hash: 3c879d604a525f4f
+  - path: src/lib/wiki/planning-decisions.ts
+    symbol: makePlanningDecision
+    purpose: build a new PlanningDecision record (key, evidence hash, timestamp) for a proposal being hidden
+    status: exported
+    body_hash: e28b2fe16d58f5ce
+    signature_hash: 0d578f547406fa6e
+  - path: src/lib/wiki/planning-decision-ops.ts
+    symbol: hidePlanningProposal
+    purpose: persist a hide decision to the registry then remove the matching draft page from in-memory outline state
+    status: exported
+    body_hash: 7ea7a8be1bf129eb
+    signature_hash: b5a3c34290d33833
+  - path: src/lib/wiki/planning-decision-ops.ts
+    symbol: restorePlanningDecision
+    purpose: remove a persisted planning decision and put its hidden draft page back into the reviewable draft list
+    status: exported
+    body_hash: 3547dcf299a1bf54
+    signature_hash: 722fea91264c4c7f
+  - path: src/lib/wiki/planning-decision-ops.ts
+    symbol: clearAllPlanningDecisions
+    purpose: wipe all persisted planning decisions for a project and restore every hidden draft page still relevant to the current run
+    status: exported
+    body_hash: 83e6302cf9669ae5
+    signature_hash: bfbd77c210f8c3c6
+  - path: src/lib/projects/registry.ts
+    symbol: savePlanningDecision
+    purpose: durably persist (upsert by key) one planning decision on a project's registry entry
+    status: exported
+    body_hash: 9fc792dcfc18229c
+    signature_hash: 7843112a203d0a9f
+  - path: src/lib/projects/registry.ts
+    symbol: removePlanningDecision
+    purpose: durably delete one planning decision by key from a project's registry entry
+    status: exported
+    body_hash: f322077ac2d7d45c
+    signature_hash: 544a79308ca26ffe
+  - path: src/lib/projects/registry.ts
+    symbol: clearPlanningDecisions
+    purpose: durably delete all planning decisions for a project
+    status: exported
+    body_hash: 7736079f84f0847f
+    signature_hash: 59353a2eb9098cfb
+id: 01KY53X8A66XW6YMB3T0HCBCPQ
+provenance: outline
+purpose: Traces how a reviewer's per-proposal decision — hide as duplicate/deferred/not-useful, restore, or clear-all — travels from the POST /api/outline/decision route through the write-first ops layer in planning-decision-ops.ts into the pure decision model in planning-decisions.ts, a…
+---
+
+A reviewer looking at the outline **Review** screen can dismiss a proposed page for a reason — it's a duplicate of an existing page, it should be deferred, or it's just not useful — and that choice should stick across future planning runs without needing a live server process to remember it. This page traces that single round trip: from the `POST /api/outline/decision` route, through the write-first ops layer, into the pure decision model that decides whether an old decision still applies to a new proposal.
+
+<AtAGlance
+  purpose="Record, expire, and reconcile a reviewer's per-proposal hide/restore/clear decision."
+  inputs="Discriminated {op, pageId, reason, matchedPageId?} | {op: restore, key} | {op: clear} JSON body"
+  outputs="ActionResult wrapping an OutlineStateSnapshot, or a typed error (bad-request/not-found/conflict/internal)"
+  guarantees="Registry write always completes before in-memory draftPages/hiddenDraftPages are touched; a failed write leaves review state untouched."
+  boundary="Covers only the decision route and its two supporting modules — not the review UI, outline phase machine, or routing map build itself."
+/>
+
+## The three actions
+
+`POST /api/outline/decision` (<Citation path="src/app/api/outline/decision/route.ts" symbol="POST" />) validates its body against a Zod discriminated union keyed on `op`, then dispatches to exactly one of three ops functions in <Citation path="src/lib/wiki/planning-decision-ops.ts" symbol="hidePlanningProposal" />:
+
+- **`hide`** — `{ pageId, reason: "duplicate" | "defer" | "not-useful", matchedPageId? }` → `hidePlanningProposal`
+- **`restore`** — `{ key }` → `restorePlanningDecision`
+- **`clear`** — `{}` → `clearAllPlanningDecisions`
+
+Each returns a `DecisionResult` — `{ ok: true, snapshot }` or `{ ok: false, error }` — which the route wraps in the shared action-result envelope via `opResponse` (see <CrossLink id="01KX7PFTF5QT3WD73FKF16206N" page="The action-result envelope" />). The route itself does no domain logic; it only resolves the active `cwd` via `resolveAppWikiTarget` and forwards the parsed action.
+
+<Note type="info" title="Why phase=review gates hiding">
+`hidePlanningProposal` checks `state.phase !== "review"` before doing anything else and returns a `conflict` error if the run isn't in that phase. Hiding only makes sense against a concrete, reviewable `draftPages` list — outside `review` there's nothing on screen to hide, so the check exists to reject stale UI requests rather than to enforce a security boundary.
+</Note>
+
+## Ordering: persist, then mutate in-memory state
+
+All three ops follow the same shape, and it's deliberate: **the registry write happens first, and the in-memory `outline-state` patch happens only if that write succeeds.** If `savePlanningDecision`, `removePlanningDecision`, or `clearPlanningDecisions` throws, the function returns an `internal` error immediately — `draftPages` and `hiddenDraftPages` are never touched.
+
+<Mermaid
+  title="hide: persist-before-mutate"
+  caption="A failed registry write short-circuits before any in-memory state changes — review stays exactly as the reviewer left it."
+  chart={`sequenceDiagram
+  participant UI as Review UI
+  participant Route as POST /api/outline/decision
+  participant Ops as hidePlanningProposal
+  participant Reg as registry.ts (disk)
+  participant State as outline-state (memory)
+
+  UI->>Route: {op:"hide", pageId, reason, matchedPageId?}
+  Route->>Ops: hidePlanningProposal({cwd, ...action})
+  Ops->>Ops: check phase === "review"
+  Ops->>Ops: find proposal in draftPages
+  Ops->>Ops: makePlanningDecision(proposal, reason, matchedPageId)
+  Ops->>Reg: savePlanningDecision(cwd, decision)
+  alt write fails
+    Reg-->>Ops: throws
+    Ops-->>Route: {ok:false, error:"internal"}
+  else write succeeds
+    Reg-->>Ops: Project (persisted)
+    Ops->>State: removeDraftPage(cwd, pageId)
+    Ops->>State: patchState({planningDecisions, hiddenDraftPages})
+    Ops-->>Route: {ok:true, snapshot}
+  end
+  Route-->>UI: ActionResult`}
+/>
+
+This ordering is why the code comment in `hidePlanningProposal` reads "persist before hiding: a failed registry write must leave review unchanged." If the mutation ran first, a disk write failure would strand the reviewer's screen in a state that disagrees with what's durably recorded — the page would vanish from `draftPages` in memory, but reappear on the next server restart because nothing was ever saved. Persisting first makes the two stores consistent by construction: either both agree the decision happened, or neither does.
+
+`restorePlanningDecision` and `clearAllPlanningDecisions` follow the identical pattern — `removePlanningDecision`/`clearPlanningDecisions` against the registry first, then `patchState` against the in-memory snapshot only after that succeeds.
+
+## Reconciling `draftPages` and `hiddenDraftPages`
+
+`OutlineState` (<Citation path="src/lib/wiki/outline-state.ts" symbol="getState" />) carries two parallel lists for a single run: `draftPages` (what's currently reviewable) and `hiddenDraftPages`, a `Record<string, DraftPage>` keyed by `planningDecisionKey` (what's been hidden, kept around so Restore doesn't need to re-derive the proposal). Each op reconciles them differently:
+
+<StepList>
+<Step number={1} title="hide">
+Removes the proposal from `draftPages` via `removeDraftPage`, appends the new decision to `planningDecisions` (replacing any prior decision with the same key), and stashes the original `DraftPage` in `hiddenDraftPages` under `decision.key`.
+</Step>
+<Step number={2} title="restore">
+Deletes the decision by `key` from the registry, then removes that key from `hiddenDraftPages` and — only if a page with that id isn't already back in `draftPages` — appends the stashed page back onto `draftPages`.
+</Step>
+<Step number={3} title="clear">
+Wipes every decision and clears `hiddenDraftPages` entirely, then appends *every* still-orphaned hidden page (any whose id isn't already in `draftPages`) back onto `draftPages` in one pass — the bulk undo for every hide in the run.
+</Step>
+</StepList>
+
+`hide` additionally validates a `"duplicate"` reason before it can be recorded: `matchedPageId` must be supplied, and that id must resolve to a real page in the routing map (`mapForDecision`), or the op returns a `bad-request` error. This is the same routing map the review UI would use to render "already covered by `<page>`" — see <CrossLink id="01KXMSFYC4C47QBTW1PY21YCA0" page="ReviewView" />.
+
+## The pure decision model
+
+<Citation path="src/lib/wiki/planning-decisions.ts" symbol="PlanningDecision" /> is a plain record — no I/O, no state — and the four functions in `planning-decisions.ts` are what let a decision made in one planning run still apply, or correctly stop applying, in a later one.
+
+### Content-derived keys
+
+`planningDecisionKey` hashes a normalized `{title, type, areas, targets}` payload with SHA-256:
+```

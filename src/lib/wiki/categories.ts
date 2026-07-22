@@ -1,11 +1,11 @@
 /**
  * The pure, deterministic core of the Category tier (ADR-0032).
  *
- * A **Category** is a reference-less grouping Page that sits above the Louvain
- * **Area**s as the bounded top of the navigation forest. This module owns the
+ * A **Category** is a reference-less grouping Page that sits above every
+ * otherwise-top-level Page as the bounded top of the navigation forest. This module owns the
  * decisions that must be auditable and agent-free: *whether* to categorize at
  * all (the size gate) and *whether a forest is well-formed* (the invariants the
- * validation gate enforces). The semantic grouping itself — which Areas belong
+ * validation gate enforces). The semantic grouping itself — which Pages belong
  * together — is agent-drawn and lives in the rollup pass, exactly as the Louvain
  * partition is mechanical while its Area *names* are agent-drawn (ADR-0022).
  */
@@ -13,34 +13,39 @@
 import type { Role } from "@/lib/wiki/schema";
 
 /**
- * Below this many Areas a wiki reads fine as a flat root list, so no categories
- * are minted and Areas stay roots (ADR-0032). Categorization only engages once
+ * Below this many top-level Pages a wiki reads fine as a flat root list, so no
+ * categories are minted and those Pages stay roots. Categorization only engages once
  * roots would otherwise sprawl past a comfortable "start here" count.
  */
 export const DEFAULT_TARGET_ROOT_COUNT = 7;
 
 /**
- * A Category should hold a legible number of Areas. Above `max`, Consolidation
+ * A Category should hold a legible number of direct child Pages. Above `max`, Consolidation
  * proposes a split; at/below `min`, a merge or dissolve. Soft targets — the
  * point is the self-balancing behavior, not the exact integers (ADR-0032).
  */
 export const DEFAULT_CATEGORY_BAND = { min: 2, max: 9 } as const;
 
-/** The Area facts the rollup agent groups over — titles/purposes only, never
- *  source, so categorization cannot smuggle a file into the coverage denominator. */
-export type AreaSummary = { id: string; title: string; purpose: string };
+/** The Page facts the rollup agent groups over — titles/purposes/roles only, never
+ *  source, so categorization cannot change the coverage denominator. */
+export type CategorizationPageSummary = {
+  id: string;
+  title: string;
+  purpose: string;
+  role: Exclude<Role, "category">;
+};
 
 /**
- * The size gate: categorize only when the Area count exceeds the target root
+ * The size gate: categorize only when the top-level Page count exceeds the target root
  * count. Keeps the feature invisible on small codebases and, with the
- * no-nesting rule, keeps a 3-Area repo out of the single-root spine ADR-0013
+ * no-nesting rule, keeps a 3-Page root list out of the single-root spine ADR-0013
  * rejected.
  */
 export function shouldCategorize(
-  areaCount: number,
+  pageCount: number,
   targetRootCount: number = DEFAULT_TARGET_ROOT_COUNT,
 ): boolean {
-  return areaCount > targetRootCount;
+  return pageCount > targetRootCount;
 }
 
 /** A forest node as the invariant checker sees it — identity, role, forest
@@ -63,7 +68,8 @@ export type ForestViolation = {
     | "category-nested"
     | "category-empty"
     | "area-unfiled-while-categorized"
-    | "area-parent-not-category";
+    | "area-parent-not-category"
+    | "content-unfiled-while-categorized";
   detail: string;
 };
 
@@ -76,8 +82,7 @@ export type ForestViolation = {
  *  - a **Category carries no references** — it makes no coverage claim;
  *  - a **Category never nests** — single tier, so its `parent` is null;
  *  - a **Category is never empty** — an unused shelf should be dissolved;
- *  - once categories exist, **every Area is filed** under one (no un-shelved
- *    Area lingers at root while a category tier is present);
+ *  - once categories exist, **every top-level Page is filed** under one;
  *  - an **Area's only valid parent is a Category** (never another Area or a leaf).
  *
  * Note the invariants are conditional on categorization being *active*: an Area
@@ -116,7 +121,7 @@ export function validateForest(nodes: readonly ForestNode[]): ForestViolation[] 
           id: n.id,
           label: n.label,
           rule: "category-empty",
-          detail: `Category "${n.label}" groups no Areas; an empty shelf should be dissolved.`,
+          detail: `Category "${n.label}" groups no Pages; an empty shelf should be dissolved.`,
         });
       }
     }
@@ -142,6 +147,15 @@ export function validateForest(nodes: readonly ForestNode[]): ForestViolation[] 
           });
         }
       }
+    }
+
+    if (n.role === "content" && n.parent === null && anyCategory) {
+      out.push({
+        id: n.id,
+        label: n.label,
+        rule: "content-unfiled-while-categorized",
+        detail: `Content Page "${n.label}" sits at root while a Category tier exists; every top-level Page must be filed under a Category.`,
+      });
     }
   }
   return out;

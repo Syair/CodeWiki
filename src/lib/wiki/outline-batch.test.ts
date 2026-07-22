@@ -127,7 +127,7 @@ describe("runBatch", () => {
     let calls = 0;
     const categorize: CategorizeFn = async () => {
       calls++;
-      return { ok: true, status: "skipped-small", areaCount: 0 };
+      return { ok: true, status: "skipped-small", pageCount: 0 };
     };
     await runBatch({
       projectPath: PROJECT,

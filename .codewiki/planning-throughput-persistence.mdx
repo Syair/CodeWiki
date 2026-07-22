@@ -1,0 +1,191 @@
+---
+title: Planning throughput persistence
+type: module
+generated_at_sha: 8b5f093
+generated_at: 2026-07-21T00:00:00.000Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/planning-throughput-service.ts
+    symbol: persistPlanningThroughput
+    body_hash: eb4cdeaa4f114a27
+    signature_hash: 897790821b0e61ee
+  - kind: symbol
+    path: src/lib/wiki/planning-throughput-service.ts
+    symbol: inferredStatus
+    body_hash: 1cc3dfce27d953c7
+    signature_hash: b1d521272b8f48ff
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: terminalPlanningThroughput
+    body_hash: 18253730182516c8
+    signature_hash: 089b02e66c434c25
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: getState
+    body_hash: c7419e45d91f24fd
+    signature_hash: dc09d69a832aa544
+  - kind: symbol
+    path: src/lib/wiki/planning-throughput-history.ts
+    symbol: readPlanningRunHistory
+    body_hash: 169c0763673baec1
+    signature_hash: 6324d51b18b9b60d
+  - kind: symbol
+    path: src/lib/wiki/planning-throughput-history.ts
+    symbol: upsertPlanningRunHistory
+    body_hash: 69625a079d63604a
+    signature_hash: 0cafefb7ec27a830
+  - kind: symbol
+    path: src/lib/wiki/planning-throughput-history.ts
+    symbol: isSummary
+    body_hash: 8c15026de00e7c6b
+    signature_hash: 60974dd4fa585a61
+  - kind: symbol
+    path: src/lib/wiki/planning-throughput-history.ts
+    symbol: PLANNING_RUN_HISTORY_LIMIT
+    body_hash: 787b257b5e8e36e7
+    signature_hash: 1321837b7f21f3e9
+  - kind: symbol
+    path: src/lib/wiki/layout.ts
+    symbol: planningRunHistoryPath
+    body_hash: 714f5cfaa1cd19e8
+    signature_hash: 95c5938dc13c0cab
+  - kind: symbol
+    path: src/lib/wiki/planning-throughput.ts
+    symbol: PlanningRunSummary
+    body_hash: 4cd53dd6a56083bc
+    signature_hash: bc5007b811c086da
+capabilities:
+  - path: src/lib/wiki/planning-throughput-service.ts
+    symbol: persistPlanningThroughput
+    purpose: finalize and save a Planning run's throughput summary, inferring completed/failed/cancelled status when not given explicitly
+    status: exported
+    body_hash: eb4cdeaa4f114a27
+    signature_hash: 897790821b0e61ee
+  - path: src/lib/wiki/outline-state.ts
+    symbol: terminalPlanningThroughput
+    purpose: build a PlanningRunSummary for a Planning run's current outline-state and stamp it as that run's terminal summary
+    status: exported
+    body_hash: 18253730182516c8
+    signature_hash: 089b02e66c434c25
+  - path: src/lib/wiki/planning-throughput-history.ts
+    symbol: readPlanningRunHistory
+    purpose: read the machine-local JSON history of past Planning run summaries, tolerating a missing or corrupt file
+    status: exported
+    body_hash: 169c0763673baec1
+    signature_hash: 6324d51b18b9b60d
+  - path: src/lib/wiki/planning-throughput-history.ts
+    symbol: upsertPlanningRunHistory
+    purpose: insert or update one Planning run summary in the bounded on-disk history, deduped by runId and capped in size
+    status: exported
+    body_hash: 69625a079d63604a
+    signature_hash: 0cafefb7ec27a830
+id: 01KY3WX1ANQG62XQKWNTRCKHCN
+provenance: outline
+purpose: Explains how a finished planning run's throughput summary is captured on disk for later comparison. Covers persistPlanningThroughput in planning-throughput-service.ts, which infers a terminal status (completed/failed/cancelled) from outline-state when none is supplied, calls ter…
+parent: 01KY3X4EXD1Z5GGSQEPPZQJQKD
+---
+
+**planning-throughput-service.ts** and **planning-throughput-history.ts** together are how a finished Planning run's performance numbers survive past the run itself. Every phase machine that reaches a terminal state — `outline-run.ts`, `outline-batch.ts`, `outline-ops.ts`, `scout-ahead.ts` — calls `persistPlanningThroughput`, which decides what the run's final status was, builds the summary, and writes it into a small bounded JSON file on disk.
+
+<AtAGlance
+  purpose="Turn a finished Planning run's in-memory throughput counters into a durable, bounded history entry."
+  inputs="projectPath, wikiDir, and an optional terminal status"
+  outputs="A PlanningRunSummary, also appended/updated in planning-runs.json"
+  guarantees="History never exceeds PLANNING_RUN_HISTORY_LIMIT entries; the on-disk file is never left partially written"
+  boundary="No locking across concurrent writers — see the note below"
+/>
+
+## Status inference
+
+`persistPlanningThroughput` accepts an optional `status`. When the caller doesn't supply one, `inferredStatus` reads the run's live <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" /> state via `getState` and works out what happened:
+
+<WorkedExample title="Deciding a run's terminal status" takeaway="The checks run in a fixed order — a cancellation signal always wins, even if the phase machine also recorded an error.">
+
+| Observed outline-state | Inferred status |
+| --- | --- |
+| `state.errorMessage === "Cancelled"` | `cancelled` |
+| `state.phase === "error"` (and not the above) | `failed` |
+| `state.batch` is non-empty and every page has `status: "failed"` with `error: "Cancelled by user"` | `cancelled` |
+| None of the above | `completed` |
+
+For example, a batch of five pages where the user clicked "Cancel" mid-generation leaves every queued page `failed` with `error: "Cancelled by user"` — the third row fires, and the run is recorded as `cancelled` rather than `failed`, even though individual pages carry a `failed` status.
+
+</WorkedExample>
+
+Callers can skip inference entirely by passing `status` directly — `outline-ops.ts` does this for its own cancel paths, passing `status: "cancelled"` explicitly rather than relying on `inferredStatus` to reconstruct it from state.
+
+## Building and handing off the summary
+
+Once a status is settled, `persistPlanningThroughput` calls `terminalPlanningThroughput(projectPath, status)` in `outline-state.ts`. That function re-reads the same `getState` snapshot, assembles a `PlanningRunSummary` from the run's `throughput` counters, `tokenUsage`, and `batch` (the per-page results), stamps the state's `throughputSummary`, and returns the finished object. `persistPlanningThroughput` then hands that summary to `upsertPlanningRunHistory(wikiDir, summary)` before returning it to its caller.
+
+<Mermaid
+  title="From a terminal phase transition to a saved history entry"
+  caption="Status inference and summary construction happen in-memory against outline-state; only the final summary touches disk."
+  chart={`sequenceDiagram
+  participant Caller as outline-run / outline-batch / outline-ops / scout-ahead
+  participant Service as persistPlanningThroughput
+  participant State as outline-state (getState)
+  participant History as upsertPlanningRunHistory
+  participant Disk as planning-runs.json
+
+  Caller->>Service: persistPlanningThroughput({ projectPath, wikiDir, status? })
+  alt status omitted
+    Service->>State: inferredStatus(projectPath)
+    State-->>Service: completed | failed | cancelled
+  end
+  Service->>State: terminalPlanningThroughput(projectPath, status)
+  State-->>Service: PlanningRunSummary
+  Service->>History: upsertPlanningRunHistory(wikiDir, summary)
+  History->>Disk: read + parse (or [] if missing/corrupt)
+  History->>History: dedupe by runId, sort by finishedAt desc, cap at LIMIT
+  History->>Disk: write temp file, then rename over target
+  Service-->>Caller: PlanningRunSummary`}
+/>
+
+<Note type="info">
+Every call site wraps `persistPlanningThroughput` in a `try/catch` that only logs on failure — a broken history write never fails the Planning run itself. See `outline-run.ts`, `outline-batch.ts`, `outline-ops.ts`, and `scout-ahead.ts` for the call sites.
+</Note>
+
+## The on-disk history file
+
+`upsertPlanningRunHistory` and `readPlanningRunHistory` in `planning-throughput-history.ts` are the only code that touches `planningRunHistoryPath(wikiDir)` — a `planning-runs.json` file under the wiki's `.cache` directory (see `layout.ts`). This file is machine-local, never committed wiki truth, and holds at most `PLANNING_RUN_HISTORY_LIMIT` (**20**) summaries.
+
+`readPlanningRunHistory` parses the file, filters every entry through `isSummary` (a structural type guard checking `runId`, `startedAt`, `finishedAt`, a valid terminal `status`, and a numeric `elapsedMs`), and returns `[]` on any read or parse failure — a missing file and a corrupt file are indistinguishable to callers.
+
+`upsertPlanningRunHistory` does a full read-merge-write on every call:
+
+<StepList>
+<Step number={1} title="Read the current history">
+Calls `readPlanningRunHistory(wikiDir)`, which already applies the corrupt-file-as-empty and shape-validation behavior above.
+</Step>
+<Step number={2} title="Dedupe by runId">
+Filters out any existing entry whose `runId` matches the incoming `summary`, then prepends the new summary — so an update to an in-progress run's terminal status (e.g. `running` retried into `cancelled`) replaces the old entry instead of duplicating it.
+</Step>
+<Step number={3} title="Sort newest-first">
+Sorts the merged list by `finishedAt` descending (`b.finishedAt.localeCompare(a.finishedAt)`), relying on ISO-8601 timestamps sorting lexicographically.
+</Step>
+<Step number={4} title="Cap at PLANNING_RUN_HISTORY_LIMIT">
+Slices to the first 20 entries, dropping the oldest runs once the list grows past the cap.
+</Step>
+<Step number={5} title="Write atomically">
+Ensures the `.cache` directory exists (`mkdir` with `recursive: true`), writes the full JSON array to a uniquely-named temp file (`<path>.<pid>.<random>.tmp`), then `rename`s it over the real path.
+</Step>
+</StepList>
+
+<WorkedExample title="Upserting into a full history" takeaway="A repeat runId replaces in place; a brand-new run bumps out the oldest entry once the cap is reached.">
+
+Starting history (newest first, already at the 20-entry cap): `run-22, run-21, ..., run-3`.
+
+- **Re-persisting `run-22`** with an updated `status: "cancelled"`: `run-22` is filtered out of the old list, the new copy is prepended, the list is re-sorted by `finishedAt` — since `run-22` is still the most recent, it lands back at the front. Length stays at 20.
+- **Persisting a brand-new `run-23`**: nothing is deduped away, so the merged list has 21 entries before the cap. After sorting newest-first and slicing to 20, `run-23` is now first and `run-3` — the oldest — is dropped.
+
+</WorkedExample>
+
+<Note type="warning">
+The write step is atomic — a concurrent reader always sees either the old complete file or the new one, never a partial write — because the temp file is only linked into place via `rename` once it's fully flushed. The read-merge-write *sequence* is not locked, though: if two writers call `upsertPlanningRunHistory` for the same `wikiDir` at nearly the same instant, both can read the same starting list and the second `rename` wins, silently dropping the first writer's update. In practice each Planning run persists its own terminal summary once, so this window rarely matters, but it means the history file is not a strict append-only log under true concurrency.
+</Note>
+
+This history file is the wiki's only durable record of past Planning runs — nothing else stores `PlanningRunSummary` objects across process restarts. Anything reading historical throughput (dashboards, trend comparisons) must go through `readPlanningRunHistory` rather than reconstructing it from live outline-state, which only ever holds the *current* run's `throughputSummary`.

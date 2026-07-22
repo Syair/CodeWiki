@@ -42,3 +42,9 @@ The navigation forest has no bounded top. **Roots emerge mechanically**: every L
 - **A bootstrap-only categorizer** (one-shot, no maintenance). Less code now, but roots re-sprawl the moment Refresh Areas mints new Areas — reintroducing the exact decay this ADR designs out. Rejected for Consolidation ownership with rebalance-on-Refresh-Areas.
 - **Nested categories / super-categories** for very large repos. Rebuilds the deep single-spine ADR-0013 rejected. Rejected for a single flat tier plus more categories within a bounded band.
 - **A standalone top-level categorization flow** separate from Consolidation. A second surface that proposes structural change, against ADR-0030's "one gated structural surface" invariant. Rejected — categorization is structural change, which is Consolidation's sole remit.
+
+## Addendum (2026-07-21): Categories own the complete top level
+
+The original implementation partitioned only `role: area` Pages. That left ordinary `content` Pages at root even after a Category tier existed, recreating the unbounded top-level wall this ADR was meant to remove. Categorization now operates over the complete top-level set: every non-Category Page with no parent, plus every Page already parented directly by a Category. Nested Pages remain nested.
+
+The rollup receives each candidate's title, purpose, and role, and must partition every candidate exactly once. Applying the plan changes only `parent`; it preserves `role`, so content Pages do not become Areas. Category identity matching likewise uses complete Page membership rather than Area-only membership. Once categorization is active, Categories are the only roots; the former global-Overview root exception is removed because that Page participates in the same semantic shelving pass as every other top-level Page.

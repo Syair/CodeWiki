@@ -47,7 +47,7 @@ A Page whose **Parent** is another Page; a full Page in every other respect (own
 _Avoid_: Section, child doc, nested note
 
 **Root**:
-A Page with no **Parent**. Once a wiki is large enough to warrant grouping, its roots are its **Category** pages plus the single whole-codebase **Overview**; a small wiki (few **Area**s) leaves Areas as roots. Not a single mandatory top.
+A Page with no **Parent**. Once a wiki is large enough to warrant grouping, its roots are its **Category** pages; every otherwise-root Page is filed directly under one. A small wiki leaves its short top-level Page list flat. Not a single mandatory top.
 _Avoid_: Home, index
 
 **Role** (structural axis):
@@ -55,11 +55,11 @@ A page's *job* in the **Navigation forest** — `category`, `area`, or `content`
 _Avoid_: Tier, level, depth (role is a job, not a position — the forest already carries depth via **Parent**)
 
 **Category** (a **Role**):
-The bounded top tier of the **Navigation forest**: a **reference-less grouping Page** that groups **Area**s by meaning. A full Page in every structural respect (own **Page id**, visitable, cross-linkable) but carrying *no* **Reference**s, so **Coverage** — which joins on `references:` — never sees it and it can never claim to cover code. The one structural boundary that is *not* mechanical: it is **Agent**-drawn for reader legibility, licensed because it makes no coverage claim ("mechanical where it accounts, semantic where it only navigates", ADR-0032) — grouped by meaning, not by import topology. Owned by **Consolidation**: seeded at bootstrap, rebalanced on **Refresh Areas**, kept to a small band by gated split/merge, with its **Page id** preserved across re-clustering by Area-membership overlap. Its body is a mechanical child-Area index plus a short authored intro that Consolidation regenerates when membership changes — a category's freshness is *membership* drift, since reference-based **Drift** never fires on a page with no References. Categories do not nest (single tier).
+The bounded top tier of the **Navigation forest**: a **reference-less grouping Page** that groups every otherwise-top-level **Page** by meaning, including both **Area**s and `content` Pages. A full Page in every structural respect (own **Page id**, visitable, cross-linkable) but carrying *no* **Reference**s, so **Coverage** — which joins on `references:` — never sees it and it can never claim to cover code. The one structural boundary that is *not* mechanical: it is **Agent**-drawn for reader legibility, licensed because it makes no coverage claim ("mechanical where it accounts, semantic where it only navigates", ADR-0032) — grouped by meaning, not by import topology. Owned by **Consolidation**: seeded at bootstrap and rebalanced whenever the top-level Page set changes, kept to a small band by gated split/merge, with its **Page id** preserved across regrouping by Page-membership overlap. Its body is a mechanical child-Page index plus a short authored intro that Consolidation regenerates when membership changes — a category's freshness is *membership* drift, since reference-based **Drift** never fires on a page with no References. Categories do not nest (single tier).
 _Avoid_: Section, folder, super-Area, hub (a hub is an existing page an orphan re-parents under, not a grouping tier)
 
 **Area** (a **Role**):
-A page with `role: area` born from the bootstrap partition: one Louvain community of the code-graph, which the chosen **Agent** names and overviews but does not draw the boundaries of (ADR-0022). A **Root** until **Consolidation** files it under a **Category** (and a freshly-born Area sits at root until the next categorization pass). Its overview page carries mechanically-stamped references to the community's whole file set — the record from which Round-2 scoping and **Coverage**'s per-Area rollups both recover `area → files`.
+A page with `role: area` born from the bootstrap partition: one Louvain community of the code-graph, which the chosen **Agent** names and overviews but does not draw the boundaries of (ADR-0022). It is one kind of direct **Category** child once categorization is active (and a freshly-born Area sits at root until the next categorization pass). Its overview page carries mechanically-stamped references to the community's whole file set — the record from which Round-2 scoping and **Coverage**'s per-Area rollups both recover `area → files`.
 _Avoid_: Cluster, community (those name the partition input, not the page), section
 
 **Navigation forest**:

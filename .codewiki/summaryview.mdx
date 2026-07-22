@@ -1,0 +1,171 @@
+---
+title: SummaryView
+type: module
+generated_at_sha: 680b295
+generated_at: 2026-07-21T17:42:23.299Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/components/wiki/plan/SummaryView.tsx
+    symbol: SummaryView
+    body_hash: 885060bb9218d203
+    signature_hash: 6331cc9cd3093aba
+  - kind: symbol
+    path: src/components/wiki/plan/SummaryView.tsx
+    symbol: CoveragePlanResultPanel
+    body_hash: 3d8785b6f59f8e15
+    signature_hash: d847fe5ed4f56732
+  - kind: symbol
+    path: src/components/wiki/plan/SummaryView.tsx
+    symbol: NoWorkSummary
+    body_hash: 9e220ce7c4a3a6e1
+    signature_hash: fbe4db647f9b9158
+  - kind: symbol
+    path: src/lib/wiki/coverage-result.ts
+    symbol: CoveragePlanResult
+    body_hash: 38f722d11242279f
+    signature_hash: 41fffc02bb129ca9
+  - kind: symbol
+    path: src/lib/wiki/coverage-result.ts
+    symbol: computeCoveragePlanResult
+    body_hash: 2096d816c24230c7
+    signature_hash: 9480dcab54c22ebc
+  - kind: symbol
+    path: src/app/api/outline/coverage-result/route.ts
+    symbol: GET
+    body_hash: 2d01f2aae061f30b
+    signature_hash: a422f8e3cc2cd88c
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: PlanningOutcome
+    body_hash: ab5de91bd5c0a302
+    signature_hash: a04a1d1341d19e68
+  - kind: symbol
+    path: src/components/wiki/plan/BatchProgressView.tsx
+    symbol: BatchProgressView
+    body_hash: 0f42992147d109ae
+    signature_hash: 5c34109c5159eeeb
+  - kind: symbol
+    path: src/components/wiki/plan/ThroughputSummary.tsx
+    symbol: ThroughputSummary
+    body_hash: 2449edee2e040f17
+    signature_hash: b44911bf50140193
+capabilities:
+  - path: src/lib/wiki/coverage-result.ts
+    symbol: computeCoveragePlanResult
+    purpose: compute the actual Coverage delta (closed/remaining/vanished targets, before/after Documented totals) for a scoped plan run against a freshly built CoverageReport
+    status: exported
+    body_hash: 2096d816c24230c7
+    signature_hash: 9480dcab54c22ebc
+id: 01KY2WNK1A8ENE5HG9ZMH534Q8
+provenance: outline
+purpose: "SummaryView is the last screen a user sees in the Plan shell once a batch or area run reaches its terminal state. It branches on the run's outcome and scope to choose between three renderings: a fully-resolved 'no new work' terminal screen, a plain per-run summary that reuses Ba…"
+parent: 01KVVYE87WH82JZ5H6F9FZ3025
+---
+
+`SummaryView` is the component the Plan shell mounts once an outline run reaches a terminal state — every batch or area run ends here. It reads a single `OutlineStateSnapshot` and branches twice to decide what the user sees: first on `state.outcome` (did Planning intentionally produce no draft?), then on `state.scope?.kind` (was this run launched from Coverage?).
+
+<AtAGlance
+  purpose="Choose the terminal rendering for a finished Plan run and, for Coverage-scoped runs, live-recompute what the run actually closed."
+  inputs="OutlineStateSnapshot (outcome, scope, batch, throughputSummary), the active Agent, and the retry/cancel/start-over/replan callbacks"
+  outputs="One of three renderings: NoWorkSummary, a plain BatchProgressView passthrough, or BatchProgressView with a CoveragePlanResultPanel above it"
+  guarantees="ThroughputSummary always renders first, regardless of branch; the Coverage panel re-fetches whenever any queued page's terminal status changes"
+  boundary="Presentation and client-side re-fetch only — the Coverage delta itself is computed server-side by computeCoveragePlanResult"
+/>
+
+## The three-way branch
+
+<Citation path="src/components/wiki/plan/SummaryView.tsx" symbol="SummaryView" /> always renders `ThroughputSummary` first, then picks one of three bodies:
+
+1. **`state.outcome` is set** — Planning intentionally produced no draft. Renders `NoWorkSummary` alone; there is no batch to show because none ran.
+2. **`state.outcome` is unset and `state.scope?.kind` is neither `"batch"` nor `"area"`** — an ordinary whole-project outline run, or a run with no scope at all. Renders a plain `<BatchProgressView {...batchProps} />` passthrough with nothing added above it.
+3. **`state.outcome` is unset and `state.scope?.kind` is `"batch"` or `"area"`** — a Coverage-launched run. Renders `CoveragePlanResultPanel` immediately above the same `BatchProgressView`.
+
+<Mermaid
+  title="SummaryView's terminal branch"
+  caption="ThroughputSummary renders in every branch; only a Coverage-scoped run gets the impact panel."
+  chart={`flowchart TD
+  A[SummaryView] --> T[ThroughputSummary]
+  T --> B{state.outcome set?}
+  B -- yes --> N[NoWorkSummary]
+  B -- no --> C{scope.kind is batch or area?}
+  C -- no --> P[BatchProgressView only]
+  C -- yes --> D[CoveragePlanResultPanel]
+  D --> P2[BatchProgressView]`}
+/>
+
+`batchProps` — `{ state, agent, onCancel, onRetry, onStartOver }` — is assembled once at the top of `SummaryView` and spread unchanged into `BatchProgressView` in both branches 2 and 3, so the two-pane queue list and stdout detail pane behave identically whether or not the Coverage panel is present. `onReplan` is pulled off separately because only the Coverage panel consumes it. See <CrossLink id="01KY2T8YJHK4F3RFFRHVVV1B7D" page="BatchProgressView" /> for how that shell itself works — this page treats it as an opaque, reused component.
+
+## Why ThroughputSummary sits above every branch
+
+`ThroughputSummary` reads `state.throughputSummary` — elapsed time, Agent call count, and estimated tokens broken down by phase (survey, review, generation, coverage). It renders unconditionally, before the outcome/scope branch, because throughput is a property of *the run*, not of which terminal screen the run happens to land on. A user who hit "no coherent new Pages found" still spent Agent calls and tokens finding that out, and deserves to see the cost — so `ThroughputSummary` sits above `NoWorkSummary` exactly as it sits above `BatchProgressView`. If `state.throughputSummary` is `undefined`, the component returns `null` and contributes nothing to the layout.
+
+## CoveragePlanResultPanel
+
+<Citation path="src/components/wiki/plan/SummaryView.tsx" symbol="CoveragePlanResultPanel" /> is a client component that fetches the actual Coverage delta for the run and renders it above `BatchProgressView`. It takes `state`, a `canReplan` boolean (`agent && onReplan` both truthy), and the `onReplan` callback itself.
+
+### Fetch and re-fetch
+
+On mount, and again whenever it needs to re-measure, the panel calls `GET /api/outline/coverage-result` with `cache: "no-store"`. That route (<Citation path="src/app/api/outline/coverage-result/route.ts" symbol="GET" />) resolves the active `WikiTarget` and calls the server-side `coveragePlanResult` op, which recomputes live Coverage from current source and diffs it against the run's snapshotted baseline via <Citation path="src/lib/wiki/coverage-result.ts" symbol="computeCoveragePlanResult" />. A non-OK response (for example, 400 if the current run wasn't launched from Coverage) sets an error string instead of a result; any thrown error (network failure, bad JSON) falls back to the same generic "Couldn't measure Coverage impact." message.
+
+The re-fetch trigger is a derived string, `batchSig`, built by mapping every page in `state.batch` to `` `${p.id}:${p.status}` `` and joining them. `batchSig` is a dependency of the `useEffect` that calls `load()`, alongside `load` itself (which is memoized with `useCallback` and has no other dependencies). Because `batchSig` only changes when some page's `id:status` pair changes — not on every render — the effect only re-fires when a queued page's status actually transitions, most commonly when a **retry** flips a `failed` page to `done`. This is why the panel is described as "live": the reader can retry a failed page from `BatchProgressView` below and watch the impact numbers above update to reflect that Retry, without a manual refresh.
+
+<Note type="info">
+The re-fetch is keyed on *terminal composition change*, not on time or polling. A batch that never changes status after its first render fetches exactly once.
+</Note>
+
+### The CoveragePlanResult shape
+
+The panel renders directly off the fetched `CoveragePlanResult` (defined in <Citation path="src/lib/wiki/coverage-result.ts" symbol="CoveragePlanResult" />):
+
+<DataShape name="CoveragePlanResult" description="The actual Coverage delta for a scoped Plan run, computed server-side after the batch reaches its terminal state.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| targetTotal | number | Target files in the run's snapshotted scope | 12 |
+| closed | string[] | Targets now `documented` | ["src/a.ts", "src/b.ts"] |
+| remaining | string[] | Targets still `mapped`/`unmapped` — a page failed or didn't document them | ["src/c.ts"] |
+| vanished | string[] | Targets that left the File universe mid-run (deleted/excluded) | [] |
+| before | number | Wiki-wide Documented count at baseline | 40 |
+| after | number | Wiki-wide Documented count now | 51 |
+| baselineFiles | number | File-universe size at baseline | 120 |
+| currentFiles | number | File-universe size now | 121 |
+| universeChanged | boolean | True when the denominator moved under the run | false |
+</DataShape>
+
+From this the panel derives `closed = result.closed.length`, `total = result.targetTotal` (falling back to `coverage?.targetFiles.length` from `state.scope` while `result` is still `null`), `remaining = result.remaining.length`, and `delta = result.after - result.before`. It renders:
+
+- **"N of Total target gaps closed"** — `closed` vs. `total`, with a green checkmark.
+- **"Wiki-wide documented: before → after (±delta)"** — the before/after Documented totals, with the delta colored emerald when positive.
+- A **`universeChanged` warning banner** (amber, `TriangleAlert` icon) when `result.universeChanged` is true: it explains that the source-file set changed during the run (`baselineFiles → currentFiles` files), so the wiki-wide before/after comparison isn't like-for-like — while noting the per-target `closed`/`remaining` result above is measured directly and stays accurate regardless.
+- A **vanished-files note** when `result.vanished.length > 0`, stating how many target files left the codebase during the run and can no longer be documented.
+
+<WorkedExample title="Reading a Coverage impact panel" takeaway="closed/remaining is always trustworthy; the wiki-wide delta is only comparable when universeChanged is false.">
+Suppose a batch targeted 12 files from a Coverage gap list. By the time the batch finishes: 9 of those files are now `documented` (`closed.length === 9`), 2 remain because their pages failed (`remaining.length === 2`), and 1 was deleted mid-run (`vanished.length === 1`). Wiki-wide Documented moved from 40 to 51 (`delta = +11`, more than the 9 direct closures because other in-flight pages also cited previously-undocumented files). Since no files were added or removed from the universe, `universeChanged` is `false`, so the panel shows "9 of 12 target gaps closed" and "Wiki-wide documented: 40 → 51 (+11)" with no warning banner, plus a note that 1 target file left the codebase.
+</WorkedExample>
+
+### The re-plan button
+
+When `remaining > 0` and `canReplan` is true, the panel renders a "Plan `N` remaining gap(s)" button (`Sparkles` icon) that calls `onReplan()` on click — starting a fresh plan scoped to the gaps `computeCoveragePlanResult` left in `remaining` after this run. `canReplan` requires **both** an active `agent` and an `onReplan` callback to be present; when `remaining > 0` but `canReplan` is false, the panel instead shows a plain "N target gap(s) remain." message with no action, since there's no agent available to launch a new run. A "View Coverage" link to `/wiki/coverage` is always shown alongside, regardless of `canReplan`. For how the server turns a re-plan (or the original run) into a bounded batch of scouted, evidence-backed pages, see <CrossLink id="01KXGRDZGE2831C4M2ZA7GYSK4" page="Coverage-driven planning batch" />.
+
+## NoWorkSummary
+
+<Citation path="src/components/wiki/plan/SummaryView.tsx" symbol="NoWorkSummary" /> renders when `state.outcome` is set — the run's `PlanningOutcome` (defined in <Citation path="src/lib/wiki/outline-state.ts" symbol="PlanningOutcome" />) is a discriminated union with two `kind`s, each producing a distinct terminal message:
+
+- **`"no-gaps"`** (`caughtUp = true`) — heading "Coverage is caught up". Body: "All `{files}` source files are accounted for; `{documented}` are Documented." This is the state where every file in the universe is `documented`, `mapped`, or intentionally excluded — there is nothing left for Coverage-driven Planning to target.
+- **`"no-proposals"`** (`caughtUp = false`) — heading "No coherent new Pages found". Body: "Planning considered `{gapsConsidered}` gap(s), but scouts found no useful new Page or every candidate was already covered" plus, if `hiddenByDecisions > 0`, a parenthetical "(`N` hidden by your decisions)". This is the state where gaps existed but scouting/synthesis produced nothing worth generating, or the reader had already dismissed the remaining candidates.
+
+Both messages sit inside a centered terminal card with a green `CheckCircle2` icon, and both offer the same three navigation links out plus a "Back to Planning" button (`onStartOver`):
+
+- **`/wiki/plan?scope=discovery`** — "Discover emerging concepts", the exploratory discovery path when Coverage has nothing left to target.
+- **`/wiki/drift`** — "Check Drift", since a wiki that's fully covered can still have pages that have gone stale relative to the code they cite. See <CrossLink id="01KXMSHZZGG5GQJE6D3QJYXHSN" page="Wiki-wide drift dashboard" />.
+- **`/wiki/consolidate`** — "Consolidate structure", since being caught up on coverage doesn't mean the existing page forest is well-organized. See <CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" />.
+
+<Note type="tip">
+These three links are the same regardless of which of the two outcome messages is shown — they're the three things worth doing next when Planning itself has nothing more to propose, not specific to why it stopped.
+</Note>
+
+## Composition, not reimplementation
+
+`SummaryView` never re-implements the queue list, the streaming stdout pane, or the retry affordance — those all belong to `BatchProgressView`, reused as-is in both non-`outcome` branches. See <CrossLink id="01KY2T8YJHK4F3RFFRHVVV1B7D" page="BatchProgressView" /> for that component's own two-pane layout and status icons, and <CrossLink page="ThroughputSummary" /> is covered as part of that same page's family for the phase-duration and token-estimate breakdown it renders. This page's own scope is narrow: the outcome/scope branch, and the Coverage-impact panel's fetch loop, data shape, and re-plan affordance that no other page owns.

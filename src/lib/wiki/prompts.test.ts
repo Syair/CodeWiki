@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { buildPagePrompt, buildReformatPrompt } from "./prompts";
+import {
+  buildPagePrompt,
+  buildPageRetryPrompt,
+  buildReformatPrompt,
+} from "./prompts";
 import { CODEWIKI_PAGE_COMPLETE } from "./page-completeness";
 
 const base = {
@@ -53,6 +57,34 @@ describe("buildPagePrompt", () => {
     expect(p).toContain(CODEWIKI_PAGE_COMPLETE);
     expect(p).toContain("exact transport marker");
     expect(p).toContain("Pre-submit self-review");
+    expect(p).toContain("````mdx");
+    expect(p).toContain("triple-backtick code examples remain inside");
+    expect(p).toContain(
+      "Inspect the final substantive line, ignoring closing component tags. It must not be a heading or end with a colon.",
+    );
+    expect(p).toContain(
+      "Complete the introduced explanation/list, or rewrite it as a closed sentence.",
+    );
+  });
+});
+
+describe("buildPageRetryPrompt", () => {
+  it("feeds back the rejected MDX and asks for a localized repair", () => {
+    const rejectedSource = "---\ntitle: Retry logic\n---\n\nThe route does more work:";
+    const p = buildPageRetryPrompt({
+      firstPrompt: buildPagePrompt(base),
+      errors: ["Page content ends with a trailing colon."],
+      rejectedSource,
+    });
+
+    expect(p).toContain(rejectedSource);
+    expect(p).toContain("Page content ends with a trailing colon.");
+    expect(p).toContain("Make only the smallest edits needed");
+    expect(p).toContain("Preserve all valid content");
+    expect(p).toContain("Do not return the same trailing-colon ending");
+    expect(p).not.toContain(base.topic);
+    expect(p).not.toContain("Document this topic");
+    expect(p).not.toContain("Regenerate the page, fixing the errors");
   });
 });
 
@@ -102,5 +134,6 @@ describe("buildReformatPrompt", () => {
     expect(p).toContain(CODEWIKI_PAGE_COMPLETE);
     expect(p).toContain("content-preserving format repair");
     expect(p).toContain("verify every existing section still has complete content");
+    expect(p).toContain("````mdx");
   });
 });

@@ -1,0 +1,164 @@
+---
+title: Frontmatter split/join
+type: module
+generated_at_sha: 680b295
+generated_at: 2026-07-21T17:17:01.525Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/drift/frontmatter.ts
+    symbol: splitPage
+    body_hash: cebcaf2fdd3013c9
+    signature_hash: ab38a34027e89067
+  - kind: symbol
+    path: src/lib/drift/frontmatter.ts
+    symbol: joinPage
+    body_hash: d351b2aaa867b63d
+    signature_hash: 80969e887dfa90af
+  - kind: symbol
+    path: src/lib/drift/frontmatter.ts
+    symbol: requoteStringScalars
+    body_hash: 41e4f96c0c0616dd
+    signature_hash: 43d8a7cce9413f1f
+  - kind: symbol
+    path: src/lib/drift/frontmatter.ts
+    symbol: SplitPage
+    body_hash: 15038d69a5486e27
+    signature_hash: 131c09473e6d4539
+  - kind: lines
+    path: src/lib/drift/frontmatter.ts
+    lines:
+      - 30
+      - 38
+    body_hash: 05fc0737bc6640ff
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: FrontmatterSchema
+    body_hash: eb72fc278e84331a
+    signature_hash: 70dfa3e26592e101
+  - kind: symbol
+    path: src/lib/wiki/read.ts
+    symbol: parseFrontmatterScalars
+    body_hash: c782ba6bd26800b6
+    signature_hash: c0a5e2982c7cf69a
+  - kind: file
+    path: src/lib/wiki/save-page.ts
+  - kind: file
+    path: src/lib/wiki/routing-map.ts
+  - kind: file
+    path: src/lib/wiki/generate-page.ts
+  - kind: file
+    path: src/lib/wiki/commit.ts
+  - kind: file
+    path: src/lib/mcp/operations.ts
+  - kind: file
+    path: src/app/api/drift/route.ts
+capabilities:
+  - path: src/lib/drift/frontmatter.ts
+    symbol: splitPage
+    purpose: parse an MDX page's YAML frontmatter block into a schema-validated view plus a raw mutable object, returning null (not throwing) when the frontmatter is missing or invalid
+    status: exported
+    body_hash: cebcaf2fdd3013c9
+    signature_hash: ab38a34027e89067
+  - path: src/lib/drift/frontmatter.ts
+    symbol: joinPage
+    purpose: reassemble an MDX page's source text from a (possibly mutated) raw frontmatter object and a body string
+    status: exported
+    body_hash: d351b2aaa867b63d
+    signature_hash: 80969e887dfa90af
+id: 01KY2TZ2EWRWPDAZ9CDTW2FFEW
+provenance: outline
+purpose: Explains the split/join primitive in frontmatter.ts that every drift, save, and indexing path uses to read and rewrite a page's YAML block without corrupting either the schema-validated fields or the unknown keys authors added by hand. The reviewer should come away understanding…
+parent: 01KXKQG9NYZMYFR8BXY97PVZBV
+---
+
+`splitPage` and `joinPage` in `frontmatter.ts` are the one place CodeWiki reads and rewrites a page's YAML frontmatter as *real, structural YAML* — as opposed to the flat scalar scrape the reader uses for sidebar labels. Every module that needs to inspect a page's `references` list, mutate a field and write the page back, or decide whether a page's frontmatter is even well-formed goes through this pair.
+
+<AtAGlance
+  purpose="Read an MDX page's frontmatter into a validated, round-trippable form, and write it back without corrupting fields the schema doesn't know about."
+  inputs="Full MDX source text (splitPage); a raw frontmatter object plus a body string (joinPage)"
+  outputs="A SplitPage ({frontmatter, data, body}) or null (splitPage); a complete MDX source string (joinPage)"
+  guarantees="Never throws — any parse or validation failure becomes null, treated as 'drift unknown'. Unknown keys in the original YAML survive a split/join round-trip."
+  boundary="Pure string/object transforms — no filesystem access, no locking, no git."
+/>
+
+## Why not the reader's scalar parser
+
+`src/lib/wiki/read.ts` exports `parseFrontmatterScalars`, a regex-based scrape that returns a flat `Record<string, string>` of top-level scalars. It's deliberately not a real YAML parser — it exists only so the sidebar and page-title lookups can cheaply read `title`/`type` without paying for a full parse.
+
+Drift, save, and indexing work need more than scalars: the full `references:` array (with nested `kind`/`path`/`symbol`/`lines` objects), the complete field set for schema validation, and — critically — the ability to **write the frontmatter back** after editing one field. `parseFrontmatterScalars` can't do any of that; it only reads. `frontmatter.ts` exists to cover that gap with the real `yaml` package (`parse`/`stringify`), wrapped so callers still get a "no valid frontmatter" signal instead of a thrown exception.
+
+## The sci-notation git-sha hazard
+
+Bare YAML scalars are typed by shape, not by the schema they'll eventually be checked against. A git short-sha like `9e55896` is syntactically valid YAML **scientific notation** (`9` × 10^`55896`), so an unquoted `generated_at_sha: 9e55896` parses to a JavaScript number — which floating point represents as `Infinity`. `FrontmatterSchema`'s `z.string()` check then fails, and the entire page silently drops out of drift, catch-up, the sidebar, and the routing map.
+
+`requoteStringScalars` guards against exactly this. It scans each top-level line of the raw YAML, and for any key in `STRING_SCALAR_KEYS` (`id`, `title`, `type`, `parent`, `provenance`, `generated_at_sha`, `generated_at`) whose value matches `YAML_COERCIBLE` — numbers, sci-notation, booleans, `null`/`~`, `.inf`/`.nan` — it wraps the value in quotes before `parse` ever sees it. It only touches unindented, unquoted, un-nested lines, so `references:` entries and `lines: [1, 9]` are left alone.
+
+<WorkedExample title="A short-sha survives requoting" takeaway="Without requoting the page vanishes from every drift sweep; with it, the value round-trips as the string it always was.">
+Raw frontmatter line: `generated_at_sha: 9e55896`
+
+1. `requoteStringScalars` matches the line: key `generated_at_sha` is in `STRING_SCALAR_KEYS`, and `9e55896` matches the coercible-token regex (digits + exponent).
+2. The line is rewritten to `generated_at_sha: "9e55896"` before `parse` runs.
+3. YAML now reads it as a string. `FrontmatterSchema`'s `z.string()` check for `generated_at_sha` passes.
+
+Had the line gone unquoted, `parse` would return `Infinity` for that field, `FrontmatterSchema.safeParse` would fail, and `splitPage` would return `null` — the page treated as having unknown drift status, not flagged as broken.
+</WorkedExample>
+
+The same hazard applies to an all-digit sha or a numeric-looking `title` (e.g. `title: 404`) — anything shaped like a number, bool, or null token in one of the seven guarded keys.
+
+## splitPage
+
+<Mermaid
+  title="splitPage control flow"
+  caption="Every branch below the fence check either returns null or a validated SplitPage — there is no third outcome."
+  chart={`flowchart TD
+    A[source] --> B{starts with '---'?}
+    B -- no --> N[return null]
+    B -- yes --> C{closing '\\n---' found?}
+    C -- no --> N
+    C -- yes --> D[slice rawYaml, strip CR, requoteStringScalars]
+    D --> E{yaml.parse succeeds?}
+    E -- no --> N
+    E -- yes --> F{typeof data is object?}
+    F -- no --> N
+    F -- yes --> G{FrontmatterSchema.safeParse succeeds?}
+    G -- no --> N
+    G -- yes --> H["{ frontmatter, data, body }"]`}
+/>
+
+`splitPage` locates the frontmatter fence with two string scans: `source.startsWith("---")`, then `source.indexOf("\n---", 3)` for the closing fence. If either check fails, it returns `null` immediately — there's no frontmatter block to read.
+
+Before parsing, it strips carriage returns (`rawYaml.replace(/\r/g, "")`): a CRLF-saved page keeps a trailing `\r` in the slice up to `\n---`, which the YAML parser would otherwise fold into the last scalar's value. Frontmatter is structural, so carriage returns are never meaningful content here. It then runs `requoteStringScalars` before handing the string to `parse` from the `yaml` package.
+
+Any thrown parse error, a non-object result, or a `FrontmatterSchema.safeParse` failure all take the same exit: `return null`. This is a deliberate design choice — `splitPage` never throws and never distinguishes *why* frontmatter didn't validate. Callers treat `null` as **"drift unknown"**, not an error to surface, because a page with malformed frontmatter still exists and still has a body; it just can't be reasoned about structurally.
+
+Body extraction handles one more round-trip subtlety: `joinPage` always inserts a blank line after the closing fence, so `splitPage` strips *all* leading blank lines from the body (`replace(/^(?:\r?\n)+/, "")`), not just one — otherwise every split/join cycle would grow the body by one blank line.
+
+## The SplitPage shape
+
+<DataShape name="SplitPage" description="Returned by splitPage; null on any parse or validation failure.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| frontmatter | `Frontmatter` | The **schema-validated** view — parsed via `FrontmatterSchema.safeParse`. Read-only in practice; only fields the schema knows about. | `{ title: "Drift", type: "flow", references: [...] }` |
+| data | `Record<string, unknown>` | The **raw parsed YAML object**, same source as `frontmatter` but untyped. Callers mutate *this* object before calling `joinPage`. | `{ title: "Drift", type: "flow", customField: "kept" }` |
+| body | `string` | Everything after the closing fence, with leading blank lines stripped. | `"# Drift\n\nBody prose..."` |
+
+</DataShape>
+
+The split into `frontmatter` vs. `data` is the module's central design decision. `frontmatter` is the trustworthy, typed view a caller reads from — it's already passed `FrontmatterSchema`. `data` is the same underlying object, but untyped and meant to be **mutated directly** when a caller wants to change one field (e.g. bump `generated_at_sha` after a drift-repair). Because `data` is the literal object `parse` produced — not a value reconstructed from `frontmatter` — any key an author added by hand that isn't part of `FrontmatterSchema` survives untouched through a mutate-and-`joinPage` round-trip. Mutating `frontmatter` instead would silently drop those keys.
+
+## joinPage
+
+`joinPage(data, body)` is the inverse operation: it runs `stringify(data, { lineWidth: 0 })` from the `yaml` package to re-serialize the (possibly mutated) raw object, then reassembles `` `---\n${yaml}---\n\n${body}` ``. `lineWidth: 0` disables the `yaml` package's line-wrapping, so long values (a full `references` array, a long title) stay on one logical line instead of being folded — folded YAML is harder to diff and easier to accidentally corrupt on a later edit.
+
+Because `joinPage` takes the raw `data` object (not `frontmatter`), it never needs to know about `FrontmatterSchema` at all — it will happily serialize whatever object a caller mutated, including any custom keys.
+
+## Why nearly everything imports this module
+
+Reading a page's citations to compute drift, editing one frontmatter field to persist a repair, or building the routing map's reverse indexes all require the same two things: a validated view of `references`/`type`/`title`, and a safe way to write changes back without clobbering unknown keys. `splitPage`/`joinPage` is imported directly by `save-page.ts`, `routing-map.ts`, `generate-page.ts`, `commit.ts`, `category-write.ts`, `outline-ops.ts`, `planning-ops.ts`, `wiki-pages.ts`, `src/lib/mcp/operations.ts`, and the drift API route (`src/app/api/drift/route.ts`) — effectively every module that touches a page's frontmatter after it's on disk. Centralizing the split/join logic here means the CRLF fix, the requoting hazard fix, and the unknown-key preservation guarantee only had to be solved once.
+
+<Note type="warning" title="Always mutate data, never frontmatter">
+`frontmatter` is a `FrontmatterSchema.safeParse` result — reconstructing YAML from it instead of from `data` would silently drop any key an author added that isn't in the schema. Every caller that rewrites a page must mutate the `data` object and pass that into `joinPage`.
+</Note>

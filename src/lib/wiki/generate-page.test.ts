@@ -83,6 +83,40 @@ describe("generatePage (fake agent)", () => {
     expect(streamed).toContain("title: Retry logic");
   });
 
+  it("writes content after an inner fenced code example without a retry", async () => {
+    const body = [
+      "---",
+      "title: Validation script",
+      "type: module",
+      "generated_at_sha: abc123",
+      "---",
+      "",
+      "Run it manually from the repo root:",
+      "",
+      "```",
+      "pnpm test",
+      "```",
+      "",
+      "The command runs the suite.",
+    ].join("\n");
+    const agent = createFakeAgent({ respond: fence(body) });
+
+    const result = await generatePage({
+      agent,
+      topic: "Validation script",
+      cwd,
+      wikiDir,
+      git: fakeGit,
+    });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.attempts).toBe(1);
+    expect(agent.calls).toHaveLength(1);
+    const written = await readFile(join(wikiDir, "validation-script.mdx"), "utf8");
+    expect(written).toContain("pnpm test");
+    expect(written).toContain("The command runs the suite.");
+  });
+
   it("authors capabilities end-to-end: prompted, validated, stamped, findable (ADR-0025)", async () => {
     // A real source file so capture can resolve + hash the capability's symbol.
     await mkdir(join(cwd, "src"), { recursive: true });
@@ -191,10 +225,12 @@ describe("generatePage (fake agent)", () => {
     expect(hits.map((h) => h.symbol)).toEqual(["computeCartValue"]);
   });
 
-  it("retries once on a validation failure, carrying the errors into the retry prompt", async () => {
+  it("repairs a trailing-colon validation failure from the rejected MDX", async () => {
     const agent = createFakeAgent({
-      // Attempt 1 references an unknown JSX component → validateComponents fails.
-      respond: [validPage("Retry logic", "<Bogus />"), validPage("Retry logic")],
+      respond: [
+        validPage("Retry logic", "The route does more work:"),
+        validPage("Retry logic", "The route then renders the page."),
+      ],
     });
     const events: GenEvent[] = [];
     const result = await generatePage({
@@ -209,8 +245,13 @@ describe("generatePage (fake agent)", () => {
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.attempts).toBe(2);
     expect(agent.calls).toHaveLength(2);
-    // The retry prompt restates the first attempt's validation errors.
+    // The retry prompt restates the validation errors and feeds back the
+    // rejected document so the Agent can repair it instead of starting over.
     expect(agent.calls[1].prompt).toContain("previous attempt failed validation");
+    expect(agent.calls[1].prompt).toContain("trailing colon");
+    expect(agent.calls[1].prompt).toContain("The route does more work:");
+    expect(agent.calls[1].prompt).toContain("Make only the smallest edits needed");
+    expect(agent.calls[1].prompt).not.toContain("## Your task");
     expect(events.some((e) => e.kind === "validation-error")).toBe(true);
   });
 

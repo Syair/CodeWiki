@@ -1,0 +1,222 @@
+---
+title: Find-related retrieval
+type: flow
+generated_at_sha: 680b295
+generated_at: 2026-07-21T16:54:01.594Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/app/api/find-related/route.ts
+    symbol: POST
+    body_hash: 4c183e7fd90a8144
+    signature_hash: 33b4e7726a580bb2
+  - kind: symbol
+    path: src/lib/wiki/find-related.ts
+    symbol: findRelatedHits
+    body_hash: b8c6cf074f2a8c3e
+    signature_hash: 7a9c8e138158adc8
+  - kind: symbol
+    path: src/lib/wiki/find-related.ts
+    symbol: findRelated
+    body_hash: f055a139a0dbef1c
+    signature_hash: 548b6d80f549ba5c
+  - kind: symbol
+    path: src/lib/wiki/find-related.ts
+    symbol: RelatedHit
+    body_hash: 17f733b88a031c31
+    signature_hash: 541cef855903c0da
+  - kind: symbol
+    path: src/lib/wiki/title-match.ts
+    symbol: tokenize
+    body_hash: 0be417d108384124
+    signature_hash: b78a804fdbce0478
+  - kind: symbol
+    path: src/lib/wiki/title-match.ts
+    symbol: overlapCoefficient
+    body_hash: a527eb19bc11eb30
+    signature_hash: 29e70679a48ff747
+  - kind: symbol
+    path: src/lib/wiki/page-url.ts
+    symbol: canonicalPageUrl
+    body_hash: a1f1cf6152057d2a
+    signature_hash: 315c14907e8a71ce
+  - kind: symbol
+    path: src/lib/wiki/target.ts
+    symbol: resolveAppWikiTarget
+    body_hash: fc8ec02d55f27cdd
+    signature_hash: 5bcfef47f6da87a6
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: loadOrBuildRoutingMap
+    body_hash: 8b271b24e2630636
+    signature_hash: 01857407b971b459
+  - kind: symbol
+    path: src/components/wiki/selection-toolbar.tsx
+    symbol: SelectionToolbar
+    body_hash: c5bd61adf1458d73
+    signature_hash: bc2c498f4533341c
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: findRelatedOp
+    body_hash: c64573ce7c8ea4b6
+    signature_hash: f6ca9c7694eeda6c
+  - kind: symbol
+    path: src/lib/wiki/relevance.ts
+    symbol: relatedPages
+    body_hash: 572c806d986b634e
+    signature_hash: 2b57faee76e51bcb
+capabilities:
+  - path: src/lib/wiki/find-related.ts
+    symbol: findRelated
+    purpose: rank existing page titles against a free-text query by word overlap, with a deterministic tiebreak — a pure, fixture-testable matcher
+    status: exported
+    body_hash: f055a139a0dbef1c
+    signature_hash: 548b6d80f549ba5c
+  - path: src/lib/wiki/find-related.ts
+    symbol: findRelatedHits
+    purpose: load a wiki's routing map and return the top related pages for a query, as ready-to-link page hits
+    status: exported
+    body_hash: b8c6cf074f2a8c3e
+    signature_hash: 7a9c8e138158adc8
+  - path: src/lib/wiki/title-match.ts
+    symbol: tokenize
+    purpose: turn a title or query string into a lowercase, stopword-stripped token set for overlap scoring
+    status: exported
+    body_hash: 0be417d108384124
+    signature_hash: b78a804fdbce0478
+  - path: src/lib/wiki/title-match.ts
+    symbol: overlapCoefficient
+    purpose: score how much one token set is contained in another (overlap coefficient), favoring "concept is a subset of the title"
+    status: exported
+    body_hash: a527eb19bc11eb30
+    signature_hash: 29e70679a48ff747
+  - path: src/lib/wiki/page-url.ts
+    symbol: canonicalPageUrl
+    purpose: build a page's canonical /wiki URL from its id and title
+    status: exported
+    body_hash: a1f1cf6152057d2a
+    signature_hash: 315c14907e8a71ce
+id: 01KY2SYWS3HW2X7M9QV876EN4N
+provenance: outline
+purpose: Traces the read-only 'already covered, jump there' retrieval path — POST /api/find-related through findRelatedHits and the pure findRelated matcher — that answers whether a reader's selection or a free-text query is already documented, without ever touching a source page or cita…
+parent: 01KWBCZBANEXPN4CHEKSN0NXC0
+---
+
+Selecting text in the reader and clicking **Find related**, or a coding agent calling the MCP `find_related` tool, both ask the same read-only question: *is this already documented?* Both land on `POST /api/find-related`, which resolves the target wiki, calls `findRelatedHits`, and gets back a ranked list of existing pages — no source is read, no citation is inspected, and nothing is generated.
+
+<AtAGlance
+  purpose="Answer whether a query or selection is already covered by an existing page, without touching source or spawning an agent."
+  inputs="A free-text query (a reader's selection or an MCP caller's phrase) plus a resolved WikiTarget"
+  outputs="Up to 8 RelatedHit page refs (id, slug, title, url, score), ranked strongest match first"
+  guarantees="Read-only — no source page is opened, no citation graph is touched, no agent runs; ranking is deterministic (slug tiebreak)"
+  boundary="Text match of query against page titles only — it does not compare pages to each other by shared code"
+/>
+
+## Request path
+
+<StepList>
+  <Step number={1} title="Validate the body">
+    `POST /api/find-related` (<Citation path="src/app/api/find-related/route.ts" symbol="POST" />) parses the JSON body, trims `query`, and returns `400` if it's missing or empty, or if the body isn't valid JSON.
+  </Step>
+  <Step number={2} title="Resolve the target">
+    It calls <Citation path="src/lib/wiki/target.ts" symbol="resolveAppWikiTarget" /> with an optional `cwd` from the body, settling which codebase's wiki directory to read.
+  </Step>
+  <Step number={3} title="Delegate to findRelatedHits">
+    It calls <Citation path="src/lib/wiki/find-related.ts" symbol="findRelatedHits" /> with `wikiDir` and `query`, and returns `{ related }` as JSON.
+  </Step>
+  <Step number={4} title="Load or build the routing map">
+    `findRelatedHits` calls <Citation path="src/lib/wiki/routing-map.ts" symbol="loadOrBuildRoutingMap" />, which reads the committed routing map if present or builds it fresh — this is the same map every other read operation (capability search, coverage, MCP resources) shares.
+  </Step>
+  <Step number={5} title="Rank with the pure matcher">
+    It calls the pure <Citation path="src/lib/wiki/find-related.ts" symbol="findRelated" /> with `{ limit: 8 }`, then maps each hit's routing-map entry through <Citation path="src/lib/wiki/page-url.ts" symbol="canonicalPageUrl" /> to attach a URL before returning.
+  </Step>
+</StepList>
+
+<Mermaid
+  title="Find-related request"
+  caption="Everything after resolveAppWikiTarget is read-only: no source file is opened and no page is written."
+  chart={`sequenceDiagram
+  participant Caller as Reader selection / MCP find_related
+  participant Route as POST /api/find-related
+  participant FRH as findRelatedHits
+  participant Map as Routing map
+  participant FR as findRelated (pure)
+
+  Caller->>Route: query text
+  Route->>Route: validate body, trim query
+  Route->>Route: resolveAppWikiTarget
+  Route->>FRH: wikiDir, query
+  FRH->>Map: loadOrBuildRoutingMap
+  Map-->>FRH: RoutingMap
+  FRH->>FR: map, query, limit 8
+  FR->>FR: tokenize query and every page title
+  FR->>FR: overlapCoefficient, sort, slug tiebreak
+  FR-->>FRH: TitleScore array
+  FRH->>FRH: canonicalPageUrl per hit
+  FRH-->>Route: RelatedHit array
+  Route-->>Caller: related`}
+/>
+
+## Matching: tokenize, then overlap
+
+`findRelated` never looks at code. It tokenizes the query and every page title with <Citation path="src/lib/wiki/title-match.ts" symbol="tokenize" /> — lowercase, split on non-alphanumerics, and drop both stopwords (`the`, `page`, `flow`, `module`, `overview`, and similar generic terms) and tokens of 2 characters or less. Each title is then scored against the query with <Citation path="src/lib/wiki/title-match.ts" symbol="overlapCoefficient" />: the size of the token intersection divided by the size of the *smaller* set. That denominator choice rewards a short, precise query whose tokens are a subset of a longer title, rather than penalizing the title for having extra words.
+
+Results are filtered to a minimum score, sorted by score descending, and ties are broken by ascending slug — so a query that matches two titles equally always returns them in the same order, run after run.
+
+<WorkedExample title="Ranking two candidate titles" takeaway="A short, focused query wins on the same tokens a longer title also contains — and ties resolve by slug, not insertion order.">
+Query: `"drift detection"` tokenizes to a set containing `drift` and `detection` (neither is a stopword here).
+
+Candidate titles:
+- **"Drift Detection & the Reader Shell"** tokenizes to a set containing `drift`, `detection`, `reader`, `shell` (`the` is dropped as a stopword). The intersection with the query is `drift` and `detection` — size 2 — against a title-set size of 4, so `overlapCoefficient` returns 2 divided by 2 (the smaller set), giving a score of **1.0**.
+- **"Wiki-wide drift dashboard"** tokenizes to `wiki`, `wide`, `drift`, `dashboard`. The intersection is just `drift` — size 1 — against a query-set size of 2, giving a score of **0.5**.
+
+Both clear the default minimum score of 0.2, so both are returned, with the first title ranked above the second.
+</WorkedExample>
+
+## Defaults: limit and minScore
+
+`findRelated`'s signature defaults to a limit of 5 and a minimum score of 0.2 when its options argument omits them. `findRelatedHits` — the only caller of `findRelated` in the codebase — always passes a limit of 8 and never overrides the minimum score, so in practice **every** caller of `findRelatedHits` gets up to 8 hits, each scoring at least 0.2 overlap.
+
+<Note type="info" title="Looser than dedup, by design">
+`findRelated`'s own comment calls this out directly: it is looser than `findDuplicate` (the expand-path's collision check) — a lower threshold and a ranked list instead of a single best match. `findDuplicate` exists to stop the wiki from generating a near-duplicate page; `findRelated` exists to surface a handful of plausible leads for a human or agent to skim, so it can afford to be generous.
+</Note>
+
+## Why read-only — and why that matters
+
+Every step from request validation through `canonicalPageUrl` is a pure lookup over the routing map already on disk (or freshly built from it). No step opens a source file, no step touches a page's citations, and no step spawns a coding agent. That is the whole point of this half of the selection pair: **Find related** answers "is this already documented?" cheaply and instantly, so the far more expensive **Expand** action (a full agent run against the codebase) only runs when the reader actually decides the topic is missing. <CrossLink id="01KWBCV8R9T8SS16NFYF07AHYN" page="The shared expand path" /> covers what happens once a reader crosses that line.
+
+## A different "related" — and why they don't share code
+
+CodeWiki has a second module that also decides two things are "related": <Citation path="src/lib/wiki/relevance.ts" symbol="relatedPages" />, covered on <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="Page Relatedness: Citation-Derived Links" />. It asks a structurally different question and needs a different input:
+
+| | `findRelated` (this page) | `relatedPages` (citation overlap) |
+| --- | --- | --- |
+| Question | Does this **query text** match an existing page's **title**? | Do **two pages** cite the **same code**? |
+| Input | A free-text string; no anchor page required | An anchor page plus the routing map's citation indexes |
+| Signal | Token overlap over titles | Adamic-Adar-weighted symbol/file/line citation overlap, plus cross-links |
+| Used for | "Already covered, jump there" for a reader selection or MCP query | "You might also want to read" links shown on an existing page |
+
+The two modules deliberately live in separate files and share nothing but the English word "related" — `find-related.ts`'s own header comment and `title-match.ts`'s header comment both call this out explicitly, so a future reader doesn't try to merge them.
+
+<DataShape name="RelatedHit" description="One ranked page result returned by findRelatedHits, ready for the caller to render or link to.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| id | string | The page's immutable id | `01KWBCZBANEXPN4CHEKSN0NXC0` |
+| slug | string | Storage slug, also used as the tiebreak key | `page-relatedness-citation-derived-links` |
+| title | string | Page title, as matched against the query | `Page Relatedness: Citation-Derived Links` |
+| url | string | Canonical `/wiki` URL from `canonicalPageUrl` | `/wiki/page-relatedness-citation-derived-links--01KWBCZBANEXPN4CHEKSN0NXC0` |
+| score | number | Overlap coefficient, 0 to 1 | `0.5` |
+</DataShape>
+
+## The two callers
+
+Both consumers call the exact same `findRelatedHits`, each resolving its own `WikiTarget` first:
+
+- **Reader's selection toolbar.** <Citation path="src/components/wiki/selection-toolbar.tsx" symbol="SelectionToolbar" /> floats a **Find related** / **Expand** button pair over a text selection (ADR-0014). Clicking **Find related** posts the selected text straight to `/api/find-related` and renders the returned titles as a clickable list; clicking a result navigates to its url. If nothing scores above the minimum, the toolbar prompts the reader to try **Expand** instead — the generate half of the same pair.
+- **MCP live endpoint.** <Citation path="src/lib/mcp/operations.ts" symbol="findRelatedOp" /> resolves the caller's `WikiTarget` via `resolveAgentWikiTarget` and calls `findRelatedHits` directly (not through the HTTP route). The MCP server registers this as the `find_related` tool — see <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="The MCP live endpoint" /> — so an external coding agent can check "is this already documented?" before deciding whether to author a new page itself.
+
+<Note type="warning" title="Not the same object as MCP's find_related tool description">
+The MCP tool's description ("Query→page text search over the wiki") and its Zod output schema mirror `RelatedHit` field-for-field, but the tool layer only adapts the result into MCP content — all ranking happens inside `findRelated` and `findRelatedHits`, identically for both callers.
+</Note>

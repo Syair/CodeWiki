@@ -1,0 +1,106 @@
+---
+title: Slugify
+type: module
+generated_at_sha: 8b5f093
+generated_at: 2026-07-22T04:01:02.171Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/slug.ts
+    symbol: slugify
+    body_hash: 27cbf637b9e9d2f9
+    signature_hash: 4c447aec2b5923af
+  - kind: symbol
+    path: src/lib/wiki/write.ts
+    symbol: resolveSlug
+    body_hash: ead812a2d66af11d
+    signature_hash: 97f4c11d01229bf3
+  - kind: symbol
+    path: src/lib/wiki/page-url.ts
+    symbol: canonicalPageSegment
+    body_hash: 21cefe8c4e193bbe
+    signature_hash: a2dd165116403c92
+  - kind: symbol
+    path: src/lib/wiki/read.ts
+    symbol: isValidSlug
+    body_hash: f906c8196835dbe2
+    signature_hash: afd6c70f1cf5b800
+capabilities:
+  - path: src/lib/wiki/slug.ts
+    symbol: slugify
+    purpose: turn an arbitrary page title into a URL-safe, lowercase, kebab-case, ASCII-only slug
+    status: exported
+    body_hash: 27cbf637b9e9d2f9
+    signature_hash: 4c447aec2b5923af
+  - path: src/lib/wiki/write.ts
+    symbol: resolveSlug
+    purpose: turn a title into a slug that is also guaranteed not to collide with an existing page file on disk
+    status: exported
+    body_hash: ead812a2d66af11d
+    signature_hash: 97f4c11d01229bf3
+  - path: src/lib/wiki/page-url.ts
+    symbol: canonicalPageSegment
+    purpose: build the readable `<slug>--<id>` URL segment for a page
+    status: exported
+    body_hash: 21cefe8c4e193bbe
+    signature_hash: a2dd165116403c92
+id: 01KY3ZWDC2MZWGNC9SZ4T7ZDZ1
+provenance: outline
+purpose: Explains slugify, the single pure function in src/lib/wiki/slug.ts that turns a page title into a URL-safe, kebab-case, ASCII-only slug. A reviewer should come away understanding the normalization steps (NFKD diacritic stripping, lowercasing, non-alphanumeric collapsing, hyphen…
+parent: 01KY402KXATNCYQ2HZXBJW7Z5J
+---
+
+`slugify` in `src/lib/wiki/slug.ts` is a single, ~10-line pure function: give it a title string, get back a URL-safe slug. It has no imports, no I/O, and no dependency on the rest of the wiki — just string transforms from the JavaScript standard library.
+
+<AtAGlance
+  purpose="Turn any page title into a lowercase, ASCII-only, kebab-case slug."
+  inputs="A title string, in any case, script, or punctuation"
+  outputs="A slug matching /^[a-z0-9][a-z0-9-]*$/, or the literal string page"
+  guarantees="Deterministic — same title always yields the same slug. Never throws, never returns an empty string."
+  boundary="Pure normalization only; it does not check filesystem collisions or reserved names"
+/>
+
+## The normalization pipeline
+
+<Citation path="src/lib/wiki/slug.ts" symbol="slugify" /> runs the input title through five chained string operations, in order:
+
+1. **`.normalize("NFKD")`** — Unicode NFKD decomposition splits accented characters into a base letter plus a separate combining mark (`é` becomes `e` + a combining acute accent).
+2. **`.replace(/[\u0300-\u036f]/g, "")`** — strips those combining marks (the Unicode "combining diacritical marks" block), leaving plain base letters.
+3. **`.toLowerCase()`** — folds case so `"Login"` and `"login"` slug identically.
+4. **`.replace(/[^a-z0-9]+/g, "-")`** — collapses every run of one or more characters outside `a-z0-9` (spaces, punctuation, em dashes, any remaining non-Latin script) into a single hyphen.
+5. **`.replace(/^-+|-+$/g, "").replace(/-{2,}/g, "-")`** — trims leading/trailing hyphens and collapses any remaining hyphen runs left over from step 4's boundary cases.
+
+If every character in the title falls outside `a-z0-9` — an empty string, `"???"`, or a title made entirely of characters the NFKD/diacritic steps don't reduce to ASCII — the pipeline produces an empty string. `slugify` catches that with `ascii || "page"` and returns the literal fallback `"page"` rather than an empty slug, which would otherwise produce a malformed page path or URL segment.
+
+<WorkedExample title="Two titles through the pipeline" takeaway="Diacritics and punctuation both collapse cleanly; total loss of ASCII content falls back to a fixed literal instead of an empty string.">
+**Input:** `"Café — déjà vu!"`
+
+1. NFKD decomposes `é` → `e` + combining acute, `à` → `a` + combining grave (twice).
+2. The diacritic-strip regex removes the combining marks: `"Cafe — deja vu!"`.
+3. Lowercase: `"cafe — deja vu!"`.
+4. Non-`[a-z0-9]` runs (the em dash, spaces, `!`) become single hyphens: `"cafe-deja-vu-"`.
+5. Trim the trailing hyphen: `"cafe-deja-vu"`.
+
+**Output:** `"cafe-deja-vu"`
+
+**Input:** `"???"`
+
+Steps 1–4 leave nothing in `a-z0-9` — the result after step 5 is `""`.
+
+**Output:** `"page"` (the empty-input fallback)
+</WorkedExample>
+
+## Why it stays pure and dependency-free
+
+`slugify` takes a `string` and returns a `string`. It touches no filesystem, no config, and no other module in `src/lib/wiki/`. That's deliberate: it is the one place the "what counts as a slug character" rule is written down, and two very different call sites need to agree on that rule byte-for-byte.
+
+- **Storage side** — <Citation path="src/lib/wiki/write.ts" symbol="resolveSlug" /> calls `slugify` to get a base candidate, then appends `-2`, `-3`, … until it finds a filename in the wiki directory that doesn't already exist, and rejects the result if `isValidSlug` (<Citation path="src/lib/wiki/read.ts" symbol="isValidSlug" />) considers it invalid or reserved. That resolved slug becomes the on-disk `<slug>.mdx` filename.
+- **Reader side** — <Citation path="src/lib/wiki/page-url.ts" symbol="canonicalPageSegment" /> calls `slugify` on a page's *current* title (not the stored filename) to build the readable half of the canonical URL segment, `<slug>--<id>`.
+
+If either side normalized titles differently — say, one lowercased em dashes to `-` and the other dropped them — a page's storage filename and its browser URL could diverge on the exact same title. Routing that page (via `parseCanonicalPageSegment`, which trusts only the trailing id and ignores the slug for lookup) would still work, but the URL a reader sees would silently disagree with the slug written to disk. Sharing one pure function closes that gap by construction: there is only one normalization rule to keep in sync, because there is only one implementation of it.
+
+<Note type="info">
+`slugify`'s output is not, by itself, guaranteed collision-free or non-reserved — it only guarantees the character set. <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" /> covers how `resolveSlug` layers uniqueness and reserved-name checks on top before a slug is committed to disk.
+</Note>

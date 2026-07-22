@@ -1,0 +1,216 @@
+---
+title: GraphHealthSection
+type: module
+generated_at_sha: 8b5f093
+generated_at: 2026-07-22T02:57:24.285Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/components/wiki/graph-health.tsx
+    symbol: GraphHealthSection
+    body_hash: 4de80a816bda05dc
+    signature_hash: 123dc32dbdb67016
+  - kind: symbol
+    path: src/lib/wiki/page-graph.ts
+    symbol: GraphHealth
+    body_hash: 41bc997d4e98b81d
+    signature_hash: c45ed09327b41884
+  - kind: symbol
+    path: src/lib/wiki/page-graph.ts
+    symbol: DanglingLink
+    body_hash: 2f5599b882b7bdec
+    signature_hash: e11bb5ca433ddd03
+  - kind: symbol
+    path: src/lib/wiki/page-graph.ts
+    symbol: OrphanPage
+    body_hash: 35a8959c257f00fc
+    signature_hash: a87048a599a67f96
+  - kind: symbol
+    path: src/lib/wiki/page-graph.ts
+    symbol: RepointSuggestion
+    body_hash: e63dec679cce3798
+    signature_hash: ea8d903a64bb9a59
+  - kind: symbol
+    path: src/lib/wiki/page-graph.ts
+    symbol: suggestRepoint
+    body_hash: acd6aba4347af3e2
+    signature_hash: e490f542ac0b162c
+  - kind: symbol
+    path: src/lib/wiki/page-graph.ts
+    symbol: checkPageGraph
+    body_hash: 3736b0fe273a3d93
+    signature_hash: 254ab9b862ee884b
+  - kind: symbol
+    path: src/lib/http/action-result.ts
+    symbol: readActionResponse
+    body_hash: 37424060c7a2fb14
+    signature_hash: 375882eeb4d05bd3
+  - kind: symbol
+    path: src/app/api/repair/crosslink/route.ts
+    symbol: POST
+    body_hash: f324c75f44ef30ae
+    signature_hash: 33b4e7726a580bb2
+  - kind: symbol
+    path: src/lib/wiki/gen-events.ts
+    symbol: runGeneration
+    body_hash: 160e76f1e92f03a5
+    signature_hash: 8eb15760573101b3
+  - kind: symbol
+    path: src/components/wiki/agent-model-control.tsx
+    symbol: AgentModelBadge
+    body_hash: dfeb61a47c8eba57
+    signature_hash: 064694d3311ba683
+  - kind: symbol
+    path: src/lib/wiki/page-url.ts
+    symbol: pageUrl
+    body_hash: 0789323df72f3080
+    signature_hash: c906396745d1e58a
+  - kind: symbol
+    path: src/components/wiki/drift-dashboard.tsx
+    symbol: DriftDashboard
+    body_hash: 43f5c13e0ef95597
+    signature_hash: 5427dad4c155d5b7
+capabilities:
+  - path: src/lib/http/action-result.ts
+    symbol: readActionResponse
+    purpose: decode a fetch Response from a mutation endpoint into one uniform ok/error result, tolerating non-JSON bodies
+    status: exported
+    body_hash: 37424060c7a2fb14
+    signature_hash: 375882eeb4d05bd3
+  - path: src/lib/wiki/gen-events.ts
+    symbol: runGeneration
+    purpose: POST a page generation request, stream its progress events, and resolve to a single ok/fail outcome without throwing
+    status: exported
+    body_hash: 160e76f1e92f03a5
+    signature_hash: 8eb15760573101b3
+  - path: src/lib/wiki/page-graph.ts
+    symbol: suggestRepoint
+    purpose: find the closest existing page title to re-point a dangling link at, distinguishing an exact/confident match from a fuzzy one to review
+    status: exported
+    body_hash: acd6aba4347af3e2
+    signature_hash: e490f542ac0b162c
+  - path: src/lib/wiki/page-graph.ts
+    symbol: checkPageGraph
+    purpose: compute page-to-page link integrity for a wiki directory — dangling cross-links and orphan pages, resolved the same id-first way as the reader
+    status: exported
+    body_hash: 3736b0fe273a3d93
+    signature_hash: 254ab9b862ee884b
+id: 01KY3W4NWFT9NSM33KS3N05MF2
+provenance: outline
+purpose: Explains GraphHealthSection, the drift-dashboard subsection that reports page-to-page link integrity — dangling CrossLinks whose target title matches no page, and orphan pages with no inbound link — as distinct from code-citation drift. A reviewer should come away understanding…
+parent: 01KXHNWGXC28JVG9X3Y6BKB3ZC
+---
+
+**GraphHealthSection** is the "Page graph" subsection of the drift dashboard. Where drift tracks whether a page's *code citations* still point at real symbols, this section tracks whether a page's *links to other pages* still resolve — dangling `CrossLink`s whose target title matches no page, and orphan pages nothing links into. See <CrossLink id="01KXMSHZZGG5GQJE6D3QJYXHSN" page="Wiki-wide drift dashboard" /> for how this section is assembled alongside per-page drift and the page graph, and <CrossLink id="01KXMSHJRAGH2W6CBJQZMQPT8G" page="Broken reference repair" /> for the code-citation counterpart this section is *not*.
+
+<AtAGlance
+  purpose="Report dangling cross-links and orphan pages, and let a reviewer re-point, generate, or remove each dangling group without leaving the dashboard."
+  inputs="A GraphHealth object ({ dangling, orphans }) plus the agent/model selection needed to generate a missing page"
+  outputs="Grouped dangling-link rows with repoint/generate/remove actions, a bulk re-point-all-confident action, and a plain orphan list linking to Consolidate"
+  guarantees="Every mutating action reports its own busy/error state next to the row it came from; re-pointing a link also de-orphans its target on the next render"
+  boundary="Renders GraphHealth as computed by checkPageGraph — it does not compute link resolution or suggestions itself"
+/>
+
+## The `GraphHealth` input
+
+`GraphHealthSection` takes the whole health snapshot as one prop, computed server-side by `checkPageGraph` and passed down from `DriftDashboard`:
+
+<DataShape name="GraphHealth" description="Page-to-page link integrity, computed fresh at view time — nothing is stored.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| `dangling` | `DanglingLink[]` | One entry per `CrossLink` whose target title resolves to no page | `{ fromSlug: "reader-shell", target: "Page Grap", suggestion: {...} }` |
+| `orphans` | `OrphanPage[]` | Non-overview pages with zero inbound links from the edge set | `{ id, slug: "old-notes", title: "Old Notes", type: "module" }` |
+</DataShape>
+
+Each `DanglingLink` carries a `suggestion: RepointSuggestion | null` computed by `suggestRepoint` — a pure, deterministic token-overlap match against every existing page title. A normalized-exact match (case/punctuation/whitespace only) is `confident: true`; a strong-but-inexact token match is offered with `confident: false`; nothing close enough returns `null`. Resolution otherwise follows the same id-first rule as the reader and the knowledge graph, so a bound link whose target was merely retitled is already healthy and never appears here.
+
+## Grouping by missing target
+
+The component doesn't render one row per broken link — it groups `dangling` **by `target` title** into a local `byTarget` map, so a page linked from five different sources shows once with all five inbound sources and one action set:
+
+```ts
+const byTarget = new Map<string, DanglingGroup>();
+for (const d of dangling) {
+  const g = byTarget.get(d.target) ?? { target: d.target, suggestion: d.suggestion, sources: [] };
+  g.sources.push({ fromId: d.fromId, fromSlug: d.fromSlug, fromTitle: d.fromTitle });
+  byTarget.set(d.target, g);
+}
+```
+
+`confidentGroups` filters this list down to `g.suggestion?.confident`, feeding the bulk action described below.
+
+## Suggestion confidence drives the action set
+
+Each group's suggestion tier decides which buttons render, per <Citation path="src/components/wiki/graph-health.tsx" symbol="GraphHealthSection" />:
+
+<WorkedExample title="Three dangling groups, three action sets" takeaway="Only a confident suggestion earns a one-click re-point; a fuzzy one still offers it but flags '· review'; no suggestion falls back to Generate (if an agent is available) or Remove.">
+**Group A** — target `"Page Grap"`, linked from one page. `suggestRepoint` finds `"Page graph"` as a normalized-exact match → `confident: true`.
+Rendered: a **"Re-point to 'Page graph'"** button (no review flag) plus **Remove link**. This group also counts toward the bulk **"Re-point N exact matches"** button.
+
+**Group B** — target `"Reader Shell Overview"`, linked from two pages. Token overlap with `"Reader interface"` clears the `REPOINT_CLOSE_BAR` (0.4) but isn't exact → `confident: false`.
+Rendered: **"Re-point to 'Reader interface' · review"** plus **Remove links** (plural — two sources). This group is excluded from the bulk action.
+
+**Group C** — target `"Some Deleted Concept"`, no page comes close enough. `suggestion` is `null`.
+Rendered: **"Generate this page"** (only if `canGenerate` — an agent is selected and available) and **Remove link**.
+</WorkedExample>
+
+## Per-group actions and busy/error state
+
+Every mutating action funnels through `applyGroup(g, to)`, which POSTs to `/api/repair/crosslink` once per source in the group and stops at the first failure:
+
+```ts
+const applyGroup = async (g: DanglingGroup, to: string | null) => {
+  setBusy((b) => ({ ...b, [g.target]: true }));
+  for (const s of g.sources) {
+    const result = await readActionResponse(await post(s.fromSlug, g.target, to));
+    if (!result.ok) { setErrors((e) => ({ ...e, [g.target]: result.error })); return false; }
+  }
+  return true;
+};
+```
+
+`busy` and `errors` are both keyed by `g.target`, so an in-flight or failed action renders inline next to the row it came from without disturbing any other group. `repoint(g)` calls `applyGroup(g, g.suggestion.title)`; `remove(g)` calls `applyGroup(g, null)`; both call `router.refresh()` on success so the (now possibly shorter) `GraphHealth` snapshot re-renders.
+
+`generate(g)` takes a different path: it calls <Citation path="src/lib/wiki/gen-events.ts" symbol="runGeneration" /> with `{ agentId, model, topic: g.target }`, streaming the new page's generation to completion inline in the dashboard, then refreshes on `outcome.ok`. A user-cancelled run (`outcome.cancelled`) clears busy state silently rather than surfacing an error.
+
+<Mermaid
+  title="Per-group action network calls"
+  caption="Repoint and remove share one endpoint; generate is a separate streamed request that only appears when no suggestion exists."
+  chart={`sequenceDiagram
+  participant U as Reviewer
+  participant G as GraphHealthSection
+  participant C as POST /api/repair/crosslink
+  participant Gen as runGeneration (gen-events)
+  U->>G: click Re-point / Remove
+  loop each source in group
+    G->>C: { slug, from: target, to: title | null }
+    C-->>G: readActionResponse result
+  end
+  G->>U: router.refresh() on success, else inline error
+  U->>G: click Generate this page
+  G->>Gen: { agentId, model, topic: target }
+  Gen-->>G: streamed events, terminal GenOutcome
+  G->>U: router.refresh() on ok, else inline error`}
+/>
+
+### The `/api/repair/crosslink` contract
+
+The route handler (<Citation path="src/app/api/repair/crosslink/route.ts" symbol="POST" />) takes `{ slug, from, to }`: a non-null `to` re-points every `<CrossLink page="from">` tag in `slug`'s source to the existing page titled `to` and re-binds it to that page's id (ADR-0013), so the fix survives future retitling; `to: null` unwraps the tag to plain text instead. It validates that a re-point target already exists — re-pointing to another missing title would just relocate the dangling link — and rewrites the page plus the routing map in place. Nothing is auto-committed; git remains the undo, same as consolidation.
+
+### Bulk re-point
+
+`repointAllConfident` loops `confidentGroups`, calling `applyGroup(g, g.suggestion.title)` for each, tracked by its own `bulkBusy` flag rather than per-target `busy`. It refreshes once at the end if any group succeeded, and only appears when `confidentGroups.length > 0` — it never touches fuzzy or unmatched groups, since those need a human's judgment call.
+
+## Orphans and Consolidate
+
+The orphan list is plain: each `OrphanPage` (title, type, and a `pageUrl`-built link via <Citation path="src/lib/wiki/page-url.ts" symbol="pageUrl" />) renders with no action buttons of its own, plus a fixed link to `/wiki/consolidate` for manual filing. A note beside the list reminds the reviewer that re-pointing the dangling links above is often what resolves an orphan — the missing inbound link *is* the dangling link elsewhere in the tree, so fixing one list shrinks the other. See <CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" /> for what happens after a reviewer follows that link.
+
+<Note type="info" title="Overview pages are excluded from orphan detection">
+`checkPageGraph` filters `type !== "overview"` before checking for inbound edges, since category/area overview pages are reachable from the sidebar forest by design and aren't expected to receive cross-links.
+</Note>
+
+## Where it's mounted
+
+`GraphHealthSection` is rendered by `DriftDashboard` after the per-page drift list, receiving `agents`, `agentId`, and `model` from the same `useAgents()` hook the rest of the dashboard uses. When `canGenerate` is true (an agent is selected and available), the section's header shows <Citation path="src/components/wiki/agent-model-control.tsx" symbol="AgentModelBadge" /> next to the "Page graph" title — the same agent/model picker the dashboard's other generation actions use, so a "Generate this page" click for a dangling target uses whichever agent the reviewer already has selected.

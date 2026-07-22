@@ -1,0 +1,176 @@
+---
+title: WikiLayout
+type: module
+generated_at_sha: 8b5f093
+generated_at: 2026-07-21T00:00:00.000Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/app/(app)/wiki/layout.tsx
+    symbol: WikiLayout
+    body_hash: 7fd9e695ebbb8aa5
+    signature_hash: 42f9fc4fa89aa740
+  - kind: symbol
+    path: src/lib/wiki/target.ts
+    symbol: resolveAppWikiTarget
+    body_hash: fc8ec02d55f27cdd
+    signature_hash: 5bcfef47f6da87a6
+  - kind: symbol
+    path: src/lib/wiki/wiki-index.ts
+    symbol: loadWikiPagesCached
+    body_hash: 23c6b13e09b2e6ad
+    signature_hash: 2d9be39da3565396
+  - kind: symbol
+    path: src/lib/wiki/wiki-pages.ts
+    symbol: loadWikiPages
+    body_hash: b8a483feb96f18ff
+    signature_hash: 09123909ed9305da
+  - kind: symbol
+    path: src/lib/wiki/wiki-pages.ts
+    symbol: listPagesWithFrontmatter
+    body_hash: bd1f2ccd80771ff2
+    signature_hash: 4d93f1b49079d089
+  - kind: symbol
+    path: src/lib/catchup/load.ts
+    symbol: loadReviewQueue
+    body_hash: 8b059911322e53da
+    signature_hash: b0e0ee2bee49e298
+  - kind: symbol
+    path: src/components/wiki/sidebar.tsx
+    symbol: WikiSidebar
+    body_hash: 518634e69c0933fc
+    signature_hash: 7f53976a5b5fe5a4
+  - kind: symbol
+    path: src/components/wiki/command-palette.tsx
+    symbol: CommandPalette
+    body_hash: e6308af2385f0531
+    signature_hash: cfb30a63ddab31ce
+  - kind: symbol
+    path: src/components/wiki/catchup-view.tsx
+    symbol: ReviewQueue
+    body_hash: fffd913280cb73b4
+    signature_hash: af855c0b33d6ccfa
+capabilities:
+  - path: src/lib/wiki/target.ts
+    symbol: resolveAppWikiTarget
+    purpose: resolve which codebase and wiki directory the current GUI request targets
+    status: exported
+    body_hash: fc8ec02d55f27cdd
+    signature_hash: 5bcfef47f6da87a6
+  - path: src/lib/wiki/wiki-index.ts
+    symbol: loadWikiPagesCached
+    purpose: read every wiki page's frontmatter+body once per server render, shared across components
+    status: exported
+    body_hash: 23c6b13e09b2e6ad
+    signature_hash: 2d9be39da3565396
+  - path: src/lib/wiki/wiki-pages.ts
+    symbol: listPagesWithFrontmatter
+    purpose: derive the flat sidebar-ready page list (title, type, role, parent) from a page read
+    status: exported
+    body_hash: bd1f2ccd80771ff2
+    signature_hash: 4d93f1b49079d089
+  - path: src/lib/catchup/load.ts
+    symbol: loadReviewQueue
+    purpose: compute the pending review-queue items (agent-grown pages awaiting disposition) without a full git diff
+    status: exported
+    body_hash: 8b059911322e53da
+    signature_hash: b0e0ee2bee49e298
+id: 01KY3VZ26G019TWVT4033J14W7
+provenance: outline
+purpose: Documents WikiLayout, the nested server component at src/app/(app)/wiki/layout.tsx that every /wiki/* route renders under. Per render it resolves the active WikiTarget, loads the page list once through a cache()-shared reader so the sidebar and the page's own related-pages rail…
+parent: 01KY3W0MQ3AHT9690ES01CPEYA
+---
+
+**WikiLayout** (`src/app/(app)/wiki/layout.tsx`) is the server component every `/wiki/*` route renders under. It resolves the active wiki, reads the page corpus once, computes the pending review-queue badge, and composes the three pieces of the reader chrome — sidebar, routed page, command palette — into a flex shell.
+
+<Note type="info">
+This is the **nested** layout beneath the app's top-bar chrome. For the logo, global search, "New page", theme toggle, and project switcher that wrap this layout, see <CrossLink id="01KVX7VWB4F86C0BWZD2EKVRKK" page="App shell and project switcher" />.
+</Note>
+
+<AtAGlance
+  purpose="Resolve the active wiki, materialize one shared page read, and assemble the sidebar/content/command-palette shell for every /wiki/* route."
+  inputs="children (the routed page segment)"
+  outputs="A flex row: WikiSidebar, the routed children, CommandPalette"
+  guarantees="Sidebar and the page's related-pages rail see the same page list within one render; the review-queue count re-renders in lockstep with router.refresh()"
+  boundary="No top-bar/project-switcher chrome — that's the parent app shell"
+/>
+
+## Resolving the target
+
+The layout's first step is <Citation path="src/lib/wiki/target.ts" symbol="resolveAppWikiTarget" />, which returns a `WikiTarget` — `{ cwd, wikiDir }` — for the process's currently selected project. It reads the registry-current project (honoring an `outputPath` override), or falls back to an in-repo `.codewiki/` for dev mode. See <CrossLink id="01KWBD2EFZC94VR7PJ69E4ESYG" page="WikiTarget — { cwd, wikiDir }" /> for the full resolution contract and its sibling agent-facing adapter.
+
+Only `wikiDir` is used downstream in this layout — `cwd` isn't needed here.
+
+## One shared page read (COD-47)
+
+`WikiLayout` reads the wiki page corpus through <Citation path="src/lib/wiki/wiki-index.ts" symbol="loadWikiPagesCached" /> instead of the plain <Citation path="src/lib/wiki/wiki-pages.ts" symbol="loadWikiPages" /> core. `loadWikiPagesCached` is `loadWikiPages` wrapped in React's `cache()`, which memoizes the result per server render (not per process) — every component that calls it during the same request/response cycle gets the identical array without re-walking the wiki directory.
+
+This matters because the sidebar isn't the only consumer in the same render. `src/app/(app)/wiki/[slug]/page.tsx` — the routed page rendered as `children` right beside the sidebar — also calls `loadWikiPagesCached` to build its **related-pages rail**. Without the shared cache, a single page load would trigger two independent full-directory reads and parses of every `.mdx` file; with it, the disk walk happens once and both the sidebar and the rail derive from the same in-memory snapshot, so they can never disagree about which pages exist mid-render.
+
+The layout then derives the sidebar's flat list from that shared read via <Citation path="src/lib/wiki/wiki-pages.ts" symbol="listPagesWithFrontmatter" />, passing the already-loaded `pages` array so it reuses the read rather than triggering another one:
+
+```ts
+const { wikiDir } = await resolveAppWikiTarget();
+const loaded = await loadWikiPagesCached(wikiDir);
+const pages = await listPagesWithFrontmatter(wikiDir, loaded);
+```
+
+`listPagesWithFrontmatter` degrades gracefully: it skips any page whose `title` is missing or whose `type` isn't a recognized `PageType`, rather than throwing and breaking the whole sidebar over one malformed file.
+
+<Note type="warning">
+`loadWikiPagesCached` is scoped to a single request/render, not process-lifetime — the wiki's page bodies can change between renders, and a longer-lived cache would violate the freshness contract other pages document. Don't reach for it outside an RSC render path; the plain `loadWikiPages` core is what route handlers, the MCP server, and tests use instead.
+</Note>
+
+## The review-queue badge (ADR-0021)
+
+The layout also computes `reviewQueueCount` — the number shown as the sidebar's "Catch up" badge — via <Citation path="src/lib/catchup/load.ts" symbol="loadReviewQueue" />:
+
+```ts
+const reviewQueueCount = (await loadReviewQueue(wikiDir)).length;
+```
+
+`loadReviewQueue` is the cheap, git-free sibling of `loadCatchup`: it re-derives each page's provenance/generated-at metadata from a `loadWikiPages` pass, then filters to pages with provenance `selection` or `agent-expand` that the current user hasn't yet accepted, discarded, or edited (their per-project `reviewedPageIds` in the home-dir registry). It skips the full git diff `loadCatchup` needs for the complete catch-up report, since only a count is required here.
+
+This count is **server-rendered** rather than fetched client-side by design (ADR-0021): the queue exists to proactively surface "the codebase grew while you were away" the moment a reader lands anywhere under `/wiki`, not only after visiting `/wiki/catchup`. Computing it in the layout means every navigation gets a fresh count for free, with no separate client fetch or loading flicker in the sidebar.
+
+<Mermaid
+  title="Review-queue count refresh after a queue action"
+  caption="Accepting/discarding a queue item doesn't mutate sidebar state directly — it triggers a server round-trip that re-runs this layout."
+  chart={`sequenceDiagram
+  participant U as Reader
+  participant RQ as ReviewQueue (catchup-view)
+  participant API as /api/catchup
+  participant L as WikiLayout (server)
+  participant SB as WikiSidebar
+
+  U->>RQ: Accept / Discard page
+  RQ->>API: disposition request
+  API-->>RQ: ok
+  RQ->>RQ: router.refresh()
+  RQ->>L: re-render (server)
+  L->>L: loadReviewQueue(wikiDir)
+  L->>SB: reviewQueueCount (new)
+  SB-->>U: badge updates`}
+/>
+
+The `ReviewQueue` component (rendered inside `/wiki/catchup` by `catchup-view.tsx`) calls `router.refresh()` in its `onChanged` callback after Accept, Edit, Merge, or Discard. That re-runs `WikiLayout` on the server — recomputing both the page list and `reviewQueueCount` — rather than requiring the client to track queue state itself. The badge and the queue view can never drift out of sync, at the cost of a full layout re-render per action.
+
+## Composing the shell
+
+With `pages` and `reviewQueueCount` resolved, the layout returns a fixed three-part flex row:
+
+```tsx
+<div className="flex min-h-0 min-w-0 max-w-full flex-1 overflow-hidden">
+  <WikiSidebar pages={pages} reviewQueueCount={reviewQueueCount} />
+  <div className="flex min-w-0 flex-1 flex-col">{children}</div>
+  <CommandPalette />
+</div>
+```
+
+- <Citation path="src/components/wiki/sidebar.tsx" symbol="WikiSidebar" /> — the resizable navigation rail. It receives the derived `pages` list and `reviewQueueCount` as props; everything else (drift dots, outline-phase polling, scroll restoration) is client-side state it manages on its own.
+- `{children}` — the routed page segment (e.g. `/wiki/[slug]/page.tsx`, `/wiki/plan`, `/wiki/drift`), filling the remaining flex space.
+- <Citation path="src/components/wiki/command-palette.tsx" symbol="CommandPalette" /> — a keyboard-triggered overlay, rendered last so it sits on top regardless of route.
+
+Because this layout wraps every `/wiki/*` segment, it persists across client-side navigation between pages — only `children` swaps, so the sidebar's scroll position and the command palette's mount state survive route changes within the wiki.

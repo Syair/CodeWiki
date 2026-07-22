@@ -146,15 +146,15 @@ ${typeHint}${purposeHint}
 
 Respond with **ONLY a single MDX document followed by the required completion marker**. No prose before. No other prose after. No "Here is your page:" preamble. No closing remarks. Start the MDX with the YAML frontmatter delimiter \`---\`.
 
-Wrap the entire response in a single fenced code block like:
+Wrap the entire response in a single **four-backtick** fenced code block. The outer fence must use four backticks so ordinary triple-backtick code examples remain inside the MDX document:
 
-\`\`\`mdx
+\`\`\`\`mdx
 ---
 title: ...
 ---
 
 prose and components here
-\`\`\`
+\`\`\`\`
 
 ${CODEWIKI_PAGE_COMPLETE}
 
@@ -194,6 +194,70 @@ ${planningContext}
 You are in the codebase directory. Use your file-reading tools to find what's actually in the code. Do not invent file paths or symbol names. Every entry in \`references\` must correspond to a real file/symbol you actually inspected.
 
 Respond now with the fenced MDX block followed by the exact completion marker.`;
+}
+
+export type PageRetryPromptInput = {
+  /** The complete first-attempt contract, retained as the repair constraints. */
+  firstPrompt: string;
+  /** Validation failures the repair must resolve. */
+  errors: string[];
+  /** Best extracted first attempt, when extraction found an MDX document. */
+  rejectedSource: string | null;
+};
+
+/**
+ * Build the single validation retry as a repair of the rejected document.
+ * Keeping the prior MDX in view makes local completeness and syntax fixes
+ * deterministic without inviting a second full-page rewrite.
+ */
+export function buildPageRetryPrompt(input: PageRetryPromptInput): string {
+  const errorList = input.errors.map((error) => `- ${error}`).join("\n");
+  if (!input.rejectedSource) {
+    return `${input.firstPrompt}
+
+---
+
+## Validation retry
+
+Your previous attempt failed validation with these errors:
+
+${errorList}
+
+No MDX document could be extracted from the previous response, so there is no source to repair. Produce the requested page from the original contract.
+
+Respond with the fenced MDX block followed by the exact ${CODEWIKI_PAGE_COMPLETE} marker.`;
+  }
+
+  const trailingColonInstruction = input.errors.some((error) =>
+    error.includes("trailing colon"),
+  )
+    ? `\n- The final substantive line must not end in a colon. Append the missing explanation/list, or rewrite that line as a semantically complete sentence ending with normal punctuation. Do not return the same trailing-colon ending.`
+    : "";
+
+  return `You are repairing one rejected CodeWiki MDX document. Do not research the topic again and do not regenerate or broadly rewrite the page.
+
+## Repair contract
+
+- Make only the smallest edits needed to fix the listed validation errors.
+- Preserve all valid content, including the title, structure, prose, citations, and components.
+- For a completeness error, finish only the incomplete heading, explanation, or list instead of rewriting unrelated sections.${trailingColonInstruction}
+- Return the entire corrected MDX document, not a patch or commentary.
+
+## Validation errors
+
+Your previous attempt failed validation with these errors:
+
+${errorList}
+
+## Rejected MDX to repair
+
+\`\`\`\`mdx
+${input.rejectedSource}
+\`\`\`\`
+
+Before responding, inspect the final substantive line while ignoring closing component tags. It must be complete, must not be a heading, and must not end with a colon. Wrap the corrected page in one outer four-backtick MDX fence so triple-backtick code examples stay inside it.
+
+Respond with only the fenced MDX block followed by the exact ${CODEWIKI_PAGE_COMPLETE} marker.`;
 }
 
 export type ReformatPromptInput = FrontmatterStampInput & {
@@ -239,15 +303,15 @@ Re-format the page so it passes validation again, **preserving its content**:
 
 Respond with **ONLY a single MDX document followed by the required completion marker**. No prose before. No other prose after. No "Here is your page:" preamble. No closing remarks. Start the MDX with the YAML frontmatter delimiter \`---\`.
 
-Wrap the entire response in a single fenced code block like:
+Wrap the entire response in a single **four-backtick** fenced code block. The outer fence must use four backticks so ordinary triple-backtick code examples remain inside the MDX document:
 
-\`\`\`mdx
+\`\`\`\`mdx
 ---
 title: ...
 ---
 
 prose and components here
-\`\`\`
+\`\`\`\`
 
 ${CODEWIKI_PAGE_COMPLETE}
 

@@ -1,0 +1,301 @@
+---
+title: Agent/model preference store
+type: module
+generated_at_sha: 8b5f093
+generated_at: 2026-07-22T14:32:58.780Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/agents/preferences.ts
+    symbol: AgentPreferences
+    body_hash: 0a33fd060735d71f
+    signature_hash: 16c55e6bb3675cd8
+  - kind: symbol
+    path: src/lib/agents/preferences.ts
+    symbol: SelectableAgent
+    body_hash: d49c8ce0f5f10f4f
+    signature_hash: 25598c86539d6ac4
+  - kind: symbol
+    path: src/lib/agents/preferences.ts
+    symbol: AgentSelection
+    body_hash: c47044cf9bbfe607
+    signature_hash: f8553c6d660d32b0
+  - kind: symbol
+    path: src/lib/agents/preferences.ts
+    symbol: parseAgentPreferences
+    body_hash: 0b773b05e630871e
+    signature_hash: 19b76bafc62ce1c0
+  - kind: symbol
+    path: src/lib/agents/preferences.ts
+    symbol: serializeAgentPreferences
+    body_hash: b4037b7ba79f782c
+    signature_hash: 80b12d55e9f94bd5
+  - kind: symbol
+    path: src/lib/agents/preferences.ts
+    symbol: withPreferredAgent
+    body_hash: 264d7baa91d73a8f
+    signature_hash: 5239fed52c7ec810
+  - kind: symbol
+    path: src/lib/agents/preferences.ts
+    symbol: withPreferredModel
+    body_hash: b9d58c7a62e4cf35
+    signature_hash: ce9d11a178c63c26
+  - kind: symbol
+    path: src/lib/agents/preferences.ts
+    symbol: readAgentPreferencesSnapshot
+    body_hash: e2c811635dfbb6a1
+    signature_hash: 1244451eb3460b6c
+  - kind: symbol
+    path: src/lib/agents/preferences.ts
+    symbol: readAgentPreferences
+    body_hash: 2319a6cb1c9c74a9
+    signature_hash: 890d52699faa9b7b
+  - kind: symbol
+    path: src/lib/agents/preferences.ts
+    symbol: writeAgentPreferences
+    body_hash: 5536e60bf667394e
+    signature_hash: f0b09eb7ff039077
+  - kind: symbol
+    path: src/lib/agents/preferences.ts
+    symbol: subscribeAgentPreferences
+    body_hash: 31047b844803b70f
+    signature_hash: 0a71dc5172ac23c9
+  - kind: symbol
+    path: src/lib/agents/preferences.ts
+    symbol: resolveAgentSelection
+    body_hash: adbc6f7d370a2ab8
+    signature_hash: e337ad3c35310434
+  - kind: symbol
+    path: src/lib/agents/preferences.ts
+    symbol: preferredModelForAgent
+    body_hash: 8cd3994c7ae6e10c
+    signature_hash: d52a64ca5bace926
+  - kind: symbol
+    path: src/lib/agents/catalog.ts
+    symbol: AgentCatalogEntry
+    body_hash: a3146ad035f7f557
+    signature_hash: 3924376af0841e6c
+  - kind: symbol
+    path: src/lib/agents/catalog.ts
+    symbol: AGENTS
+    body_hash: 37ce1c8d44c0eb10
+    signature_hash: c567d1ee62e17c39
+  - kind: symbol
+    path: src/components/wiki/use-agents.ts
+    symbol: useAgents
+    body_hash: a73c653f41dfd5c8
+    signature_hash: 96c96abd767c8bbb
+  - kind: symbol
+    path: src/components/wiki/use-agents.ts
+    symbol: readGlobalAgentSelection
+    body_hash: 7415064024fe8f8a
+    signature_hash: a839c24b7d007afa
+  - kind: symbol
+    path: src/lib/wiki/gen-events.ts
+    symbol: resolveGenerationRequest
+    body_hash: a10e298bf64e78b2
+    signature_hash: 02d5975a8d04a331
+capabilities:
+  - path: src/lib/agents/preferences.ts
+    symbol: parseAgentPreferences
+    purpose: safely decode the stored agent/model preference JSON, never throwing on malformed or version-mismatched data
+    status: exported
+    body_hash: 0b773b05e630871e
+    signature_hash: 19b76bafc62ce1c0
+  - path: src/lib/agents/preferences.ts
+    symbol: serializeAgentPreferences
+    purpose: encode agent preferences back to the storage string
+    status: exported
+    body_hash: b4037b7ba79f782c
+    signature_hash: 80b12d55e9f94bd5
+  - path: src/lib/agents/preferences.ts
+    symbol: withPreferredAgent
+    purpose: pure-update the preferred default agent id
+    status: exported
+    body_hash: 264d7baa91d73a8f
+    signature_hash: 5239fed52c7ec810
+  - path: src/lib/agents/preferences.ts
+    symbol: withPreferredModel
+    purpose: pure-update the remembered model choice for one agent, keyed per agent
+    status: exported
+    body_hash: b9d58c7a62e4cf35
+    signature_hash: ce9d11a178c63c26
+  - path: src/lib/agents/preferences.ts
+    symbol: readAgentPreferencesSnapshot
+    purpose: get the raw localStorage string for agent preferences, for use as a useSyncExternalStore snapshot getter
+    status: exported
+    body_hash: e2c811635dfbb6a1
+    signature_hash: 1244451eb3460b6c
+  - path: src/lib/agents/preferences.ts
+    symbol: readAgentPreferences
+    purpose: read and parse the current browser-wide agent/model preferences
+    status: exported
+    body_hash: 2319a6cb1c9c74a9
+    signature_hash: 890d52699faa9b7b
+  - path: src/lib/agents/preferences.ts
+    symbol: writeAgentPreferences
+    purpose: persist agent/model preferences to localStorage and notify same-tab and cross-tab subscribers
+    status: exported
+    body_hash: 5536e60bf667394e
+    signature_hash: f0b09eb7ff039077
+  - path: src/lib/agents/preferences.ts
+    symbol: subscribeAgentPreferences
+    purpose: subscribe to agent preference changes across tabs and within a tab, for useSyncExternalStore
+    status: exported
+    body_hash: 31047b844803b70f
+    signature_hash: 0a71dc5172ac23c9
+  - path: src/lib/agents/preferences.ts
+    symbol: resolveAgentSelection
+    purpose: resolve a stored agent/model preference against the currently available agents, falling back to the first available agent
+    status: exported
+    body_hash: adbc6f7d370a2ab8
+    signature_hash: e337ad3c35310434
+  - path: src/lib/agents/preferences.ts
+    symbol: preferredModelForAgent
+    purpose: look up the remembered default model for one agent without rendering a model picker
+    status: exported
+    body_hash: 8cd3994c7ae6e10c
+    signature_hash: d52a64ca5bace926
+id: 01KY53ZTH3CF6JXJB9RA0NDF43
+provenance: outline
+purpose: Documents src/lib/agents/preferences.ts, the browser-side store for the user's default coding-agent and per-agent model choice. Covers the versioned AgentPreferences shape and its defensive parse/serialize round-trip, the localStorage-backed read/write/subscribe trio built for u…
+---
+
+**`src/lib/agents/preferences.ts`** is the browser-side store for two small, related settings: which coding agent CLI the user prefers by default, and which `--model` they last picked for each agent. Every surface that offers an agent/model choice — <CrossLink id="01KY3W7ERDJ41J7TE05HR656M9" page="Agent/model selection controls" /> and the picker-less repair/expansion paths — reads and writes through this one module instead of touching `localStorage` directly.
+
+The module's guiding constraint is that a preference lookup must never be the reason a UI fails to render. Parsing is defensive, resolution degrades instead of erroring, and storage access is wrapped so a locked-down browser context still leaves every picker usable.
+
+## Types
+
+<DataShape name="AgentPreferences" description="The versioned shape persisted to localStorage under AGENT_PREFERENCES_STORAGE_KEY.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| version | `1` | Schema version; a mismatch discards the stored value | `1` |
+| agentId | `string` | Last-chosen default agent id, `""` if unset | `"claude"` |
+| models | `Record<string, string>` | Last-chosen model id per agent, keyed by agent id | `{ claude: "sonnet", codex: "gpt-5.6" }` |
+</DataShape>
+
+`models` is a map, not a single string, because model ids are **not interchangeable across agents** — `claude`'s catalog entry offers tier aliases (`opus`, `sonnet`, `haiku`) while `codex`'s offers dated model names (`gpt-5.6`, `gpt-5.4`, …), defined in `AGENTS` in `Citation`-worthy `catalog.ts`. Storing one global model string would let a stale `codex` id leak into a `claude` selection the moment the user switched agents; keying by agent id makes that impossible by construction.
+
+Two smaller types describe the inputs and output of resolution:
+
+- `SelectableAgent` — `{ id, available, model? }`, the minimal shape `resolveAgentSelection` needs from a detected agent (the fuller `Agent` type in `use-agents.ts` is a superset).
+- `AgentSelection` — `{ agentId, model }`, the resolved pair a caller acts on.
+
+<Citation path="src/lib/agents/preferences.ts" symbol="AgentPreferences" />
+<Citation path="src/lib/agents/preferences.ts" symbol="SelectableAgent" />
+<Citation path="src/lib/agents/preferences.ts" symbol="AgentSelection" />
+
+## Defensive parse/serialize
+
+`parseAgentPreferences(raw: string | null)` turns a raw storage string into an `AgentPreferences` object and is built to never throw. It returns `emptyPreferences()` (`version: 1, agentId: "", models: {}`) whenever the input can't be trusted:
+
+- `raw` is `null` or empty
+- `JSON.parse` throws, or the parsed value isn't an object
+- `record.version` doesn't equal the current `PREFERENCES_VERSION` (`1`) — this is the version-mismatch escape hatch; a future schema bump only has to change the constant, and every older browser's stored value is discarded rather than misread
+- `record.agentId` isn't a string (falls back to `""`, not a thrown error)
+
+Within `models`, each entry is checked independently: only string, non-empty values survive, so a corrupted or hand-edited entry for one agent doesn't invalidate the whole map. `serializeAgentPreferences` is the trivial inverse — `JSON.stringify` — since by construction every `AgentPreferences` value produced by this module's own functions is already well-formed.
+
+<Citation path="src/lib/agents/preferences.ts" symbol="parseAgentPreferences" />
+<Citation path="src/lib/agents/preferences.ts" symbol="serializeAgentPreferences" />
+
+<Note type="info" title="Why the version field, not a migration">
+There's no migration path from `version: 1` to a hypothetical `version: 2` — a mismatch just resets to empty. Preferences are low-stakes, per-browser convenience state (the app degrades to the first available agent regardless), so silently forgetting a stale value costs nothing worth writing a migrator for.
+</Note>
+
+## Pure updaters
+
+`withPreferredAgent(preferences, agentId)` and `withPreferredModel(preferences, agentId, model)` are ordinary immutable updates — each returns a new `AgentPreferences` without touching storage. `withPreferredModel` either sets `models[agentId]` (when `model` is truthy) or deletes that key (when the caller passes `""` to mean "use the CLI's own default"), so an explicit "no preference" state is representable rather than stored as an empty string.
+
+Callers chain them before writing, e.g. `writeAgentPreferences(withPreferredModel(withPreferredAgent(prefs, "codex"), "codex", "gpt-5.6"))` — see `useAgents`'s `setAgentId`/`setModel` below for the real call sites.
+
+<Citation path="src/lib/agents/preferences.ts" symbol="withPreferredAgent" />
+<Citation path="src/lib/agents/preferences.ts" symbol="withPreferredModel" />
+
+## Storage snapshot, read, write, subscribe
+
+Four functions form the `localStorage`-backed trio (plus a snapshot helper) that lets React's `useSyncExternalStore` treat browser storage as an external store:
+
+<StepList>
+<Step number={1} title="readAgentPreferencesSnapshot — the raw string getter">
+Returns the current `AGENT_PREFERENCES_STORAGE_KEY` value as a raw string, wrapped in `try/catch` because `localStorage` access itself can throw (Safari private mode, sandboxed iframes, disabled cookies). On any failure — or when the key isn't set — it falls back to a **module-level `inMemorySnapshot` variable**, not to `null`. This keeps the return type a stable string always, which matters because `useSyncExternalStore` compares snapshots by reference/equality to decide whether to re-render; returning `string` (not `string | null`) sidesteps a whole class of "getServerSnapshot signature" ceremony.
+</Step>
+<Step number={2} title="readAgentPreferences — the parsed convenience wrapper">
+Just `parseAgentPreferences(readAgentPreferencesSnapshot())`. Most callers that aren't inside a React render (e.g. `useAgents`'s `setAgentId`/`setModel`, or `preferredModelForAgent`'s default parameter) call this directly instead of subscribing.
+</Step>
+<Step number={3} title="writeAgentPreferences — the write path">
+Serializes the preferences, updates `inMemorySnapshot` unconditionally (so the in-memory fallback stays correct even when `localStorage.setItem` throws), then attempts `localStorage.setItem` inside its own `try/catch`. Regardless of whether the real write succeeded, it finishes by dispatching a `codewiki-agent-preferences-change` `Event` on `window` — this is what makes same-tab subscribers notice a change that the native `storage` event does not cover (browsers only fire `storage` in *other* tabs/windows, never the tab that made the write).
+</Step>
+<Step number={4} title="subscribeAgentPreferences — the useSyncExternalStore subscribe function">
+Adds listeners for both `storage` (native, cross-tab) and `codewiki-agent-preferences-change` (custom, same-tab) to the same `onChange` callback, and returns a cleanup function that removes both. Guarded by `typeof window === "undefined"` for SSR, where it returns a no-op unsubscribe.
+</Step>
+</StepList>
+
+<Mermaid
+  title="A preference write reaching every subscriber"
+  caption="The native storage event only fires in other tabs; the custom event is what makes the same tab's own pickers update immediately."
+  chart={`sequenceDiagram
+    participant UI as Picker (Tab A)
+    participant Mod as preferences.ts (Tab A)
+    participant LS as localStorage
+    participant OtherTab as Any picker (Tab B)
+
+    UI->>Mod: writeAgentPreferences(prefs)
+    Mod->>Mod: inMemorySnapshot = raw
+    Mod->>LS: setItem(KEY, raw)
+    Mod->>Mod: dispatchEvent("codewiki-agent-preferences-change")
+    Mod-->>UI: onChange() fires (same tab, custom event)
+    LS-->>OtherTab: native "storage" event
+    OtherTab-->>OtherTab: onChange() fires (other tab)`}
+/>
+
+<Citation path="src/lib/agents/preferences.ts" symbol="readAgentPreferencesSnapshot" />
+<Citation path="src/lib/agents/preferences.ts" symbol="readAgentPreferences" />
+<Citation path="src/lib/agents/preferences.ts" symbol="writeAgentPreferences" />
+<Citation path="src/lib/agents/preferences.ts" symbol="subscribeAgentPreferences" />
+
+<Note type="warning" title="Storage-denied contexts still work">
+`browserStorage()` swallows any exception from touching `globalThis.localStorage` and returns `null`. Combined with the `inMemorySnapshot` fallback, this means a user browsing in a locked-down context (private mode with storage disabled, a sandboxed iframe) still gets a fully functional agent/model picker for the lifetime of that tab — the preference just doesn't survive a reload, instead of the picker crashing or refusing to render.
+</Note>
+
+## resolveAgentSelection — degrade, never error
+
+`resolveAgentSelection(agents, preferences)` is the function that turns a stored (and possibly stale) preference into something a request can actually use. It runs two independent fallbacks:
+
+1. **Agent fallback.** It looks for an available agent matching `preferences.agentId`; if none is available (uninstalled, removed from PATH, or simply never chosen), it falls back to `agents.find(a => a.available)` — the first available agent in whatever order the caller passed. If *no* agent is available at all, it returns `{ agentId: "", model: "" }` rather than throwing.
+2. **Model fallback.** Once an agent is selected, the stored model id is checked against that agent's own `model.options` allowlist. An id that isn't in the list (a retired model, or one carried over from a different agent) degrades to `""` — meaning "let the CLI use its own default" — rather than being passed through to the server, where it would be rejected as an unknown `--model` value.
+
+<WorkedExample title="A stale agent id and a retired model id both degrade" takeaway="resolveAgentSelection never returns an id it hasn't just checked against the live agent list, so a downstream request can never be built with a value the server would reject.">
+Stored preferences: `{ version: 1, agentId: "missing", models: { claude: "retired-model" } }`
+
+Detected agents: `[{ id: "claude", available: true, model: { options: [{ id: "sonnet" }] } }]`
+
+1. `agentId: "missing"` matches no available agent → falls back to the first available agent, `"claude"`.
+2. `preferences.models["claude"]` is `"retired-model"`, which is not in `claude`'s `model.options` → degrades to `""`.
+
+Result: `{ agentId: "claude", model: "" }` — a valid selection using `claude`'s own default model, with no server round-trip needed to discover the model id was bad.
+</WorkedExample>
+
+<Citation path="src/lib/agents/preferences.ts" symbol="resolveAgentSelection" />
+
+## preferredModelForAgent — the picker-less lookup
+
+Some request paths know which agent they're running (it was already chosen elsewhere, or there's only one relevant choice) but don't render their own agent/model picker at all. For these, `preferredModelForAgent(agentId, preferences?, catalog?)` answers a narrower question than `resolveAgentSelection`: given an agent id I already have, what model should I pass?
+
+It looks up `agentId` in the `AgentCatalogEntry` catalog (defaulting to the real `AGENTS` array from `catalog.ts`), reads `preferences.models[agentId]` (defaulting to a fresh `readAgentPreferences()` call), and returns that model id only if it's present in the agent's `model.options` allowlist — otherwise `""`. The `preferences` and `catalog` parameters both default sensibly, which is what makes the function usable as a one-argument call (`preferredModelForAgent(agentId)`) from server-side request-resolution code while still being unit-testable with injected fakes.
+
+<Citation path="src/lib/agents/preferences.ts" symbol="preferredModelForAgent" />
+
+## Consumers
+
+Two call sites cover every surface that touches this store; both are documented in full elsewhere and are only summarized here:
+
+- **`use-agents.ts`** — `useAgents` wires `subscribeAgentPreferences` and `readAgentPreferencesSnapshot` into `useSyncExternalStore` to drive the live agent/model picker state, and `readGlobalAgentSelection` calls `resolveAgentSelection` directly for one-shot, non-picker reads (selection expansion). See <CrossLink id="01KY3W7ERDJ41J7TE05HR656M9" page="Agent/model selection controls" />.
+- **`gen-events.ts`** — `resolveGenerationRequest` calls `preferredModelForAgent(request.agentId)` to fill in `model` on a generation request when the caller didn't already specify one, so picker-less generation surfaces (drift repair, malformed-page repair, graph repair) still honor the user's remembered per-agent model choice.
+
+<Citation path="src/components/wiki/use-agents.ts" symbol="useAgents" />
+<Citation path="src/components/wiki/use-agents.ts" symbol="readGlobalAgentSelection" />
+<Citation path="src/lib/wiki/gen-events.ts" symbol="resolveGenerationRequest" />

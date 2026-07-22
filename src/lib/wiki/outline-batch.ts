@@ -29,7 +29,7 @@ import {
 import { meteredAgent, type Agent } from "@/lib/agents";
 import { capacityLimitedAgent, configuredAgentCapacity } from "@/lib/agents/capacity";
 import { recordCall } from "@/lib/wiki/token-usage";
-import { categorizeAreas } from "@/lib/wiki/category-service";
+import { categorizeTopLevelPages } from "@/lib/wiki/category-service";
 import { writeRoutingMap } from "@/lib/wiki/routing-map";
 import { systemGit } from "@/lib/git";
 import { persistPlanningThroughput } from "@/lib/wiki/planning-throughput-service";
@@ -51,7 +51,7 @@ export type GenerateFn = (opts: GenerateOptions) => Promise<GenerateResult>;
 
 /** The Category rollup call (ADR-0032), injectable for the same reason — the
  *  batch-completion hook is testable without a real Agent or filesystem. */
-export type CategorizeFn = typeof categorizeAreas;
+export type CategorizeFn = typeof categorizeTopLevelPages;
 export type GenerateGroupFn = typeof generatePageGroup;
 
 async function setBacklogStatus(
@@ -198,7 +198,7 @@ export type StartBatchOptions = {
   wikiDir: string;
   /** Generation call; defaults to the real `generatePage`. Injected in tests. */
   generate?: GenerateFn;
-  /** Category rollup call; defaults to the real `categorizeAreas`. Injected in
+  /** Category rollup call; defaults to the real `categorizeTopLevelPages`. Injected in
    *  tests. Only invoked when the run is an Area bootstrap (ADR-0032). */
   categorize?: CategorizeFn;
   /** Opt-in pilot. Ordinary generation stays single-Page when false/omitted. */
@@ -291,7 +291,7 @@ export async function runBatch(
     cwd,
     wikiDir,
     generate = generatePage,
-    categorize = categorizeAreas,
+    categorize = categorizeTopLevelPages,
     groupedGeneration = process.env.CODEWIKI_GROUPED_GENERATION === "1",
     generateGroup = generatePageGroup,
   } = opts;

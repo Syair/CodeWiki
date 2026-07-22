@@ -1,0 +1,250 @@
+---
+title: Coverage Map projection
+type: module
+generated_at_sha: 8b5f093
+generated_at: 2026-07-22T14:35:26.362Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: file
+    path: src/lib/wiki/coverage-map.ts
+  - kind: symbol
+    path: src/lib/wiki/coverage-map.ts
+    symbol: buildCoverageMapOverview
+    body_hash: ad186397967a5747
+    signature_hash: 9a2329b401b8d8bf
+  - kind: symbol
+    path: src/lib/wiki/coverage-map.ts
+    symbol: buildCoverageMapView
+    body_hash: 772a1c21a12333db
+    signature_hash: 96b32121ce2135e6
+  - kind: symbol
+    path: src/lib/wiki/coverage-map.ts
+    symbol: repositoryGroups
+    body_hash: c42a953055183e35
+    signature_hash: 89315ca619dbbb01
+  - kind: symbol
+    path: src/lib/wiki/coverage-map.ts
+    symbol: communityGroups
+    body_hash: c7f7caf719bc6a7f
+    signature_hash: 6f4d5b0ce71cbd4d
+  - kind: symbol
+    path: src/lib/wiki/coverage-map.ts
+    symbol: aggregateEdges
+    body_hash: 36a5a68257c525dd
+    signature_hash: 503d6b7b76a7f0a1
+  - kind: symbol
+    path: src/lib/wiki/coverage-map.ts
+    symbol: areaNode
+    body_hash: a470d21fcecc7039
+    signature_hash: 70d85be68b95172e
+  - kind: symbol
+    path: src/lib/wiki/coverage-map.ts
+    symbol: categoryView
+    body_hash: dd07e08020b35fcd
+    signature_hash: ca83c9a2e16008f4
+  - kind: symbol
+    path: src/lib/wiki/coverage-map.ts
+    symbol: areaOrOutsideView
+    body_hash: b9802c2c1855b06a
+    signature_hash: 21669af6c5c6f584
+  - kind: symbol
+    path: src/lib/wiki/coverage-map.ts
+    symbol: communityView
+    body_hash: 887fec1704b32a04
+    signature_hash: 27d0c299e6713d37
+  - kind: symbol
+    path: src/lib/wiki/coverage-map.ts
+    symbol: directoryAtDepth
+    body_hash: 53c2e31a90ef63cf
+    signature_hash: 998bf230b4cf769e
+  - kind: symbol
+    path: src/lib/wiki/coverage-map.ts
+    symbol: commonDirectoryDepth
+    body_hash: 8faf5d3405027f3a
+    signature_hash: ec1ecf29cf49bb51
+  - kind: symbol
+    path: src/lib/wiki/coverage-map.ts
+    symbol: DIRECT_FILE_LIMIT
+    body_hash: e0934c6d505f8a71
+    signature_hash: 1b73379e59d67ec5
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: roleOf
+    body_hash: ebd854270f9213d3
+    signature_hash: 8c999bc5893e4064
+  - kind: symbol
+    path: src/lib/wiki/coverage.ts
+    symbol: CoverageGraph
+    body_hash: c5f7546b97e3d2ca
+    signature_hash: eb2fc4eb69167f1a
+  - kind: symbol
+    path: src/lib/wiki/code-graph/imports.ts
+    symbol: ImportEdge
+    body_hash: 7f8f3034e194e66c
+    signature_hash: 88d5b838c0ed41c1
+  - kind: symbol
+    path: src/app/api/coverage-map/route.ts
+    symbol: GET
+    body_hash: 6fef718c4af79cbb
+    signature_hash: 472493ae790a3bc2
+capabilities:
+  - path: src/lib/wiki/coverage-map.ts
+    symbol: buildCoverageMapOverview
+    purpose: build the initial repository-level Coverage Map view (Categories, Areas, Outside Areas)
+    status: exported
+    body_hash: ad186397967a5747
+    signature_hash: 9a2329b401b8d8bf
+  - path: src/lib/wiki/coverage-map.ts
+    symbol: buildCoverageMapView
+    purpose: resolve one bounded child level of the Coverage Map for a clicked node id
+    status: exported
+    body_hash: 772a1c21a12333db
+    signature_hash: 96b32121ce2135e6
+  - path: src/lib/wiki/coverage-map.ts
+    symbol: DIRECT_FILE_LIMIT
+    purpose: the file-count threshold that decides whether an Area opens directly to files or splits into path communities first
+    status: exported
+    body_hash: e0934c6d505f8a71
+    signature_hash: 1b73379e59d67ec5
+id: 01KY5442S38PBWMPMHPK5PBA85
+provenance: outline
+purpose: Explains buildCoverageMapOverview and buildCoverageMapView in src/lib/wiki/coverage-map.ts, the pure functions that turn the full CoverageGraph (from src/lib/wiki/coverage.ts) plus the file-level import graph (src/lib/wiki/code-graph/imports.ts) into a bounded, semantic-zoom pro…
+parent: 01KY53WYP1NDT02332VC8SVJDS
+---
+
+`src/lib/wiki/coverage-map.ts` turns the full `CoverageGraph` into something a browser can actually render: a small, bounded set of nodes and edges for whatever scope the reader just clicked into. Every export in this module is pure — no I/O, no network calls — and every function returns a `CoverageMapView` for exactly one level of a semantic-zoom hierarchy, never the whole file graph at once.
+
+<AtAGlance
+  purpose="Project a full CoverageGraph plus the file-level import graph into a bounded, drill-down Coverage Map view."
+  inputs="A CoverageGraph (from coverage.ts) and, for drill-down, a clicked node id plus its parent id"
+  outputs="A CoverageMapView: one level's nodes, aggregated+capped edges, and roll-up counts"
+  guarantees="Never returns more than DIRECT_FILE_LIMIT files or MAX_DRAWN_EDGES edges in one view"
+  boundary="Pure projection only — no reads, no coverage computation, no rendering"
+/>
+
+## Why the module exists
+
+The file's header comment states the design intent directly: drilling into the Coverage Map "never sends the whole file graph to the client." A repo can have thousands of tracked files and many times more import edges — rendering all of it in one graph view would be unreadable and slow. Instead the module discloses the file graph **progressively**: start at the repository's structural regions (Categories and Areas), and only reveal the next bounded level when the reader opens a specific node.
+
+This is the module behind the `/api/coverage-map` route; see <CrossLink id="01KY53WYP1NDT02332VC8SVJDS" page="Coverage Map viewer" /> for the end-to-end request flow, including how the client walks node ids across calls. This page stays inside the pure projection logic itself.
+
+## The three exported types
+
+`CoverageMapNode` is the shape of one box the client draws — whether that box represents a Category, an Area, an "Outside Areas" bucket, a path community, or a single file. `CoverageMapEdge` is a `{ source, target, weight }` triple between two node ids in the *same* view. `CoverageMapView` bundles a `level` (`repository | category | area | outside | community`), the clicked `focusId`, roll-up `totals`, and the bounded `nodes`/`edges` arrays.
+
+<DataShape name="CoverageMapNode" description="One box in a Coverage Map view — a group (Category/Area/Outside/community) or a leaf file.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| id | string | Stable id, prefixed by kind (`area:`, `community:`, `file:`, ...) | `area:01K...` |
+| kind | `CoverageMapNodeKind` | `category \| area \| outside \| community \| file` | `"community"` |
+| fileCount | number | Files this node aggregates (1 for a file node) | `41` |
+| counts | `CoverageMapCounts` | documented/mapped/unmapped file tallies for this node | `{documented: 12, mapped: 20, unmapped: 9}` |
+| degree | number | Import-graph degree of a file, or the max degree in a group | `7` |
+| navigable | boolean | `false` only for file nodes — nothing opens below a file | `true` |
+| documentedBy | array | Pages citing this file (file nodes only) | `[{title, url}]` |
+
+</DataShape>
+
+Every group node also carries `files: string[]` internally (the `InternalNode` type extends `CoverageMapNode` with it), which is how counts, degree, and further splitting get computed — but `publicNodes` strips that field before a `CoverageMapView` is handed back, so the wire shape never leaks the raw path list.
+
+## Repository level: `repositoryGroups`
+
+`buildCoverageMapOverview` is the entry point for the very first view a reader sees. It calls `repositoryGroups`, which follows the wiki's navigation forest as closely as it can, using `roleOf` from `src/lib/wiki/schema.ts` (via `context`'s `areaEntries`/`categoryEntries` maps) to classify each routing-map page as `category` or `area`:
+
+- Every Area whose `parent` points at a page with `role === "category"` is folded into that **Category** node — one `groupNode` per Category, aggregating every file across its child Areas.
+- Every other Area (no parent, or a parent that isn't a Category) becomes its own **root Area** node via <Citation path="src/lib/wiki/coverage-map.ts" symbol="areaNode" />.
+- Any file with `file.area === null` — claimed by no Area at all — is swept into a single **`outside:all`** node titled "Outside Areas".
+
+<Citation path="src/lib/wiki/coverage-map.ts" symbol="repositoryGroups" /> sorts the result by file count descending, so the biggest regions of the repo lead the view. This is the same Category/Area split <CrossLink id="01KXKQA7NBYE51F3R847PF27KR" page="Role vs. type — the ADR-0032 split" /> documents for navigation — the Coverage Map reuses that structural role rather than inventing its own grouping.
+
+## Bounding an oversized Area: `communityGroups`
+
+An Area can claim far more files than a graph view can usefully show. `DIRECT_FILE_LIMIT` (36) is the threshold: `areaOrOutsideView` checks `files.length > DIRECT_FILE_LIMIT` and, if the Area (or Outside Areas) exceeds it, calls `communityGroups` to insert one extra view-only layer of path-based buckets before any individual file is shown.
+
+`communityGroups` splits files by directory prefix, not by import-graph clustering — it is a `path community`, chosen because it's cheap, deterministic, and legible ("here's the `src/lib/wiki/code-graph/` bucket") rather than an opaque algorithmic cluster:
+
+<StepList>
+<Step number={1} title="Find a useful starting depth">
+`commonDirectoryDepth` finds how many leading directory segments every file in the set already shares, so buckets don't just repeat one shared prefix as their whole label. `communityGroups` starts splitting one level below that.
+</Step>
+<Step number={2} title="Recursive split by directory prefix">
+`directoryAtDepth(path, depth)` returns the joined directory segments up to `depth`. The recursive `split` helper groups files by that key; a bucket at or under `DIRECT_FILE_LIMIT` files is kept as-is.
+</Step>
+<Step number={3} title="Descend when a bucket is still too big">
+If a group exceeds `DIRECT_FILE_LIMIT`, `split` recurses one directory level deeper (`depth + 1`), up to depth 6. If splitting collapses to a single group with no more distinguishing depth left, it also recurses rather than accepting a no-op split.
+</Step>
+<Step number={4} title="Fall back to arbitrary chunking">
+Past depth 6, a still-oversized group is sliced into flat `DIRECT_FILE_LIMIT`-sized chunks (sorted, numbered `key · 1`, `key · 2`, ...) — a hard backstop so no bucket can grow unbounded even in a deep, flat, or oddly-shaped directory tree.
+</Step>
+</StepList>
+
+<WorkedExample title="Splitting a 90-file Area" takeaway="communityGroups keeps recursing only where a bucket is still oversized, so most of the Area collapses in one pass.">
+An Area named "Data pipeline" claims 90 files, 70 of them under `src/pipeline/ingest/` and 20 under `src/pipeline/export/`.
+
+1. `commonDirectoryDepth` finds all 90 files share `src/pipeline` (depth 2), so splitting starts at depth 3.
+2. Grouping by `directoryAtDepth(path, 3)` yields two buckets: `src/pipeline/ingest` (70 files) and `src/pipeline/export` (20 files).
+3. `export` is under `DIRECT_FILE_LIMIT` (36) and becomes one community bucket immediately.
+4. `ingest` still exceeds 36, so it recurses to depth 4, splitting further by subdirectory until every resulting bucket is ≤ 36 files.
+
+Result: the Area view shows a handful of community nodes (`ingest/parsers`, `ingest/validators`, `export`, ...) instead of one 90-file wall or one unsplit 70-file bucket.
+</WorkedExample>
+
+<Note type="info">
+`DIRECT_FILE_LIMIT` does double duty: it's both the split trigger for `communityGroups` and the cap applied inside `fileNodes`, which sorts a file set by import-graph degree descending and truncates to the top `DIRECT_FILE_LIMIT` files. An Area or community with more files than that silently shows only its highest-degree files at the leaf level — the bound is enforced at every level, not just the community split.
+</Note>
+
+## Edge aggregation and the `MAX_DRAWN_EDGES` cap
+
+`aggregateEdges` takes the raw `ImportEdge[]` from the `CoverageGraph` (file-to-file, from `src/lib/wiki/code-graph/imports.ts`) and re-projects it onto whatever nodes are in the current view. Each file is mapped to its containing node id; an edge whose endpoints land in the same node (an internal import) is dropped, and edges between the same pair of nodes are merged into one weighted edge (`source < target` ordering keeps `A→B` and `B→A` from producing two separate keys).
+
+The merged edges are then sorted by weight descending and sliced to `MAX_DRAWN_EDGES` (72) — a repository with dense cross-Area imports would otherwise draw a dense, unreadable mesh. The `view` helper applies a second, view-size-relative cap on top: the repository level shows at most 12 edges, while a drill-down level shows `Math.max(12, Math.min(32, nodes.length * 2))` — roughly two edges per node, bounded between 12 and 32. Together these two caps mean an oversized or highly-interconnected group never floods the client with edges, regardless of how big the underlying import graph is.
+
+## The four view-resolving functions
+
+`buildCoverageMapView` is a small dispatcher: it inspects the `nodeId` prefix and routes to exactly one of four resolver functions, each producing one `CoverageMapLevel`.
+
+<Mermaid
+  title="buildCoverageMapView dispatch"
+  caption="Each node-id prefix maps to exactly one resolver, and only communityView needs the caller-supplied parentId to re-derive its sibling buckets."
+  chart={`flowchart TD
+  A["buildCoverageMapView(graph, nodeId, parentId)"] --> B{nodeId prefix}
+  B -->|"category:"| C[categoryView]
+  B -->|"area: or outside:all"| D[areaOrOutsideView]
+  B -->|"community:"| E[communityView]
+  C --> F["level: category<br/>child Area nodes"]
+  D --> G{"files.length > DIRECT_FILE_LIMIT?"}
+  G -->|yes| H["level: area/outside<br/>community nodes"]
+  G -->|no| I["level: area/outside<br/>file nodes"]
+  E --> J["re-derive parent's communities,<br/>find matching bucket,<br/>level: community, file nodes"]`}
+/>
+
+<Tabs>
+<Tab id="area-node" label="areaNode">
+`areaNode` builds a single Area's `InternalNode` given its `areaId` and a `parentId` (either `null` for a root Area, or the owning Category's node id). It looks up the Area's routing-map entry via `ctx.areaEntries`, collects every file whose `file.area?.id` matches, and returns `null` if the Area is present in the routing map but currently claims zero files — so an emptied-out Area quietly disappears from the map rather than showing as a bare node.
+</Tab>
+<Tab id="category-view" label="categoryView">
+`categoryView` strips the `category:` prefix off the node id, looks up the Category, and builds one `areaNode` per child Area (`area.parent === categoryId`). Its `files` list for roll-up totals is every file across those child Areas.
+</Tab>
+<Tab id="area-outside-view" label="areaOrOutsideView">
+`areaOrOutsideView` handles both `area:` ids and the fixed `outside:all` id, since both resolve to "one flat file set, possibly split into communities." It picks `communityGroups` or `fileNodes` based on the `DIRECT_FILE_LIMIT` check, and its description text reports which noun ("communities" or "files") the view actually opened as.
+</Tab>
+<Tab id="community-view" label="communityView">
+`communityView` is the one resolver that needs the caller's `parentId` argument — a community id alone doesn't say which Area it belongs to. It re-resolves the parent Area/Outside view, confirms the parent really did split into communities, recomputes `communityGroups` for the parent's full file set, finds the bucket matching `nodeId`, and returns its files as `fileNodes` (the map's leaf level).
+</Tab>
+</Tabs>
+
+<Note type="warning">
+`communityView` fails closed (`return null`) if `parentId` is omitted or doesn't resolve to a community-split parent. The `/api/coverage-map` route (<Citation path="src/app/api/coverage-map/route.ts" symbol="GET" />) turns any `null` `CoverageMapView` into a 404 — the client is expected to always pass along the `parent` node id it navigated through.
+</Note>
+
+## The two entry points
+
+<Citation path="src/lib/wiki/coverage-map.ts" symbol="buildCoverageMapOverview" /> takes just a `CoverageGraph` and returns the fixed `"repository"` level — it's what the `/wiki/coverage/map` server page calls once, on load, to seed `CoverageMapPreview` with an initial view before any click happens.
+
+<Citation path="src/lib/wiki/coverage-map.ts" symbol="buildCoverageMapView" /> is the one the `/api/coverage-map` route calls on every subsequent click: given the same `CoverageGraph`, a `nodeId`, and an optional `parentId`, it returns the next bounded level or `null` for an unresolvable node. Both functions call the internal `context(graph)` helper first, which builds the file/degree/Area/Category lookup maps (`context`, <Citation path="src/lib/wiki/coverage-map.ts" symbol="areaNode" />'s home) that every resolver shares — `context` is rebuilt fresh per call since the module holds no state between requests.
+
+Because both entry points are pure functions of their `CoverageGraph` argument, the freshness of a Coverage Map view is entirely inherited from however that graph was built — see <CrossLink id="01KXG5JWPMK74B78PK47CX4SM2" page="Live coverage computation" /> for how `CoverageGraph`/`CoverageReport` get computed, and <CrossLink id="01KY53WYP1NDT02332VC8SVJDS" page="Coverage Map viewer" /> for how the route wires a fresh graph into these two functions on every request.
+
+CODEWIKI_PAGE_COMPLETE

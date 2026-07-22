@@ -1,0 +1,168 @@
+---
+title: DashboardSkeleton
+type: module
+generated_at_sha: 8b5f093
+generated_at: 2026-07-22T05:42:51.800Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/components/wiki/dashboard-skeleton.tsx
+    symbol: DashboardSkeleton
+    body_hash: 86e54fe0ecbb9039
+    signature_hash: 3b05b5021296e20f
+  - kind: symbol
+    path: src/components/wiki/dashboard-skeleton.tsx
+    symbol: CoverageSkeleton
+    body_hash: e2f24e9ceac7ba11
+    signature_hash: 657f213eec9867c6
+  - kind: symbol
+    path: src/components/wiki/dashboard-skeleton.tsx
+    symbol: DriftSkeleton
+    body_hash: 9bb7b7f6ea3acaab
+    signature_hash: 6b4a352ac237697f
+  - kind: symbol
+    path: src/components/wiki/dashboard-skeleton.tsx
+    symbol: SkeletonLine
+    body_hash: 49ff0028ddb6d25f
+    signature_hash: 9a704fd7f5a26c7b
+  - kind: lines
+    path: src/components/wiki/dashboard-skeleton.tsx
+    lines:
+      - 5
+      - 26
+    body_hash: f935117d9245f857
+  - kind: symbol
+    path: src/app/(app)/wiki/drift/loading.tsx
+    symbol: DriftLoading
+    body_hash: a1c972101bfaa9e2
+    signature_hash: 1945e1fabbb1c8cb
+  - kind: symbol
+    path: src/app/(app)/wiki/coverage/loading.tsx
+    symbol: CoverageLoading
+    body_hash: 24655f0b92c26cb3
+    signature_hash: 647dc80134be7219
+capabilities:
+  - path: src/components/wiki/dashboard-skeleton.tsx
+    symbol: DashboardSkeleton
+    purpose: render an accessible loading placeholder for a wiki-wide dashboard (coverage or drift) while its live computation runs
+    status: exported
+    body_hash: 86e54fe0ecbb9039
+    signature_hash: 3b05b5021296e20f
+id: 01KY45KS97D8VKT5VXGCWBM476
+provenance: outline
+purpose: Explains the shared DashboardSkeleton component that renders placeholder UI for the wiki-wide coverage and drift dashboards while their live computations are in flight, and how the Next.js route-level loading.tsx for the drift dashboard wires into it.
+---
+
+`DashboardSkeleton` is the one component behind both wiki-wide dashboards' loading states. It renders a placeholder page — eyebrow, title, spinner line, and a content-shaped skeleton — that stands in for the real `/wiki/coverage` or `/wiki/drift` view until its underlying computation (<CrossLink id="01KXG5JWPMK74B78PK47CX4SM2" page="Live coverage computation" /> or the drift scan) finishes and the real page replaces it.
+
+<AtAGlance
+  purpose="Show an accessible, on-brand placeholder while a wiki-wide dashboard's live computation runs."
+  inputs="A single kind prop: 'coverage' or 'drift'"
+  outputs="A status region with per-kind copy/icon plus a shape-matched skeleton body"
+  guarantees="Announces itself to assistive tech via role=status/aria-live/aria-busy; respects prefers-reduced-motion"
+  boundary="Pure presentational placeholder — no data fetching, no timers, no live content"
+/>
+
+## The `DashboardKind` variants
+
+`DashboardSkeleton` takes one prop, `kind: DashboardKind`, where `DashboardKind` is a two-value union:
+
+- `"coverage"` — placeholder for the wiki-wide coverage dashboard
+- `"drift"` — placeholder for the wiki-wide drift/freshness dashboard
+
+Every visual difference between the two renderings — title, eyebrow text, loading message, header icon, heading size, and which inner skeleton body renders — is driven off this single prop, so the component itself has no branching logic beyond a lookup and one ternary.
+
+## `DASHBOARD_COPY`: the per-kind copy table
+
+<Citation path="src/components/wiki/dashboard-skeleton.tsx" symbol="DashboardSkeleton" /> looks up its text and icon from a `satisfies Record<DashboardKind, {...}>` table, so TypeScript enforces that both variants stay filled in if a third kind is ever added:
+
+| Kind | title | eyebrow | loading | Icon |
+| --- | --- | --- | --- | --- |
+| `coverage` | "Coverage" | "wiki-wide coverage" | "Computing live source coverage…" | `Gauge` (lucide-react) |
+| `drift` | "Drift" | "wiki-wide freshness" | "Checking every page against the working tree…" | `Activity` (lucide-react) |
+
+The heading size itself is the one piece of styling not driven by the table: the component's own ternary gives `drift` a larger `text-3xl` heading against `coverage`'s `text-2xl`, matching each real dashboard's actual heading weight.
+
+## `CoverageSkeleton` and `DriftSkeleton`: shape-matched placeholder bodies
+
+Below the header, `DashboardSkeleton` picks one of two placeholder bodies based on `kind`, so the loading skeleton's layout roughly matches the real dashboard it's standing in for — reducing layout shift when the real content swaps in.
+
+Both bodies are built from the same tiny primitive, `SkeletonLine`, which just renders a `<div>` with `rounded bg-muted` plus a caller-supplied `className` for sizing:
+
+<Tabs>
+<Tab id="coverage" label="CoverageSkeleton">
+
+`CoverageSkeleton` mirrors the coverage dashboard's three-section layout:
+
+- A 3-column grid of stat-card placeholders (label, big number, subtext)
+- A labeled section with 4 rows of a label + progress-bar-shaped bar + trailing value
+- A labeled section with a subtitle line and 6 rows of a rank number, a variable-width text line, and a trailing pill
+
+</Tab>
+<Tab id="drift" label="DriftSkeleton">
+
+`DriftSkeleton` mirrors the drift dashboard's filter-and-list layout:
+
+- A row of 4 pill-shaped filter-chip placeholders
+- 6 bordered list-item rows, each with a leading dot, a two-line title/subtitle block of alternating widths, and a trailing status pill
+- A single bordered summary section with a title line and a wide subtext line
+
+</Tab>
+</Tabs>
+
+Both skeleton bodies sit inside a wrapper `<div>` with `aria-hidden="true"` — see below — so none of this placeholder markup is exposed to assistive tech.
+
+## Accessibility affordances
+
+The outermost `<div>` carries three ARIA attributes together, since the component *is* the loading announcement for the dashboard it stands in for:
+
+- **`role="status"`** and **`aria-live="polite"`** — together they mark the region as a live announcement, so screen readers speak the loading text without interrupting the user, and re-announce it if the copy changes.
+- **`aria-busy="true"`** — tells assistive tech the region's content isn't finished settling yet.
+
+Two independent, complementary layers handle motion:
+
+- The spinner icon (`LoaderCircle`) gets `animate-spin motion-reduce:animate-none`, so it spins by default but freezes for users with `prefers-reduced-motion` set.
+- The whole skeleton body wrapper gets `animate-pulse motion-reduce:animate-none`, applying the same reduced-motion fallback to the pulsing skeleton shapes.
+
+Both the header icon and the skeleton-body wrapper carry `aria-hidden="true"`, since they're purely decorative — the single visible/announced text is the `loading` string next to the spinner.
+
+<Note type="info">
+Only the eyebrow icon, spinner, and loading text are meant to be perceived directly. Everything else — the stat cards, bars, and list rows — is `aria-hidden`, so a screen reader user hears just the loading announcement, not a wall of unlabeled skeleton shapes.
+</Note>
+
+## Wiring into Next.js route loading
+
+Next.js's App Router automatically renders a route segment's `loading.tsx` as a `Suspense` fallback while that segment's server component is resolving. `/wiki/drift`'s entry, `src/app/(app)/wiki/drift/loading.tsx`, is a two-line client of `DashboardSkeleton`:
+
+<CodeEmbed path="src/app/(app)/wiki/drift/loading.tsx" symbol="DriftLoading">{`import { DashboardSkeleton } from "@/components/wiki/dashboard-skeleton";
+
+export default function DriftLoading() {
+  return <DashboardSkeleton kind="drift" />;
+}`}</CodeEmbed>
+
+Because `loading.tsx` is a Next.js filesystem convention, no route code has to import or invoke this fallback explicitly — the framework swaps it in automatically the instant navigation to `/wiki/drift` starts, and swaps it back out once the route's own page component finishes rendering.
+
+<Note type="info" title="Coverage has the same wiring">
+`src/app/(app)/wiki/coverage/loading.tsx` follows the identical one-line pattern — a `CoverageLoading` default export returning `<DashboardSkeleton kind="coverage" />` — giving `/wiki/coverage` the matching automatic fallback. It isn't detailed further here since it's a mechanical mirror of the drift file; see <CrossLink id="01KXG6CNV8A4C5QAS6A7W25KF9" page="Coverage dashboard" /> for the live view it precedes.
+</Note>
+
+<Mermaid
+  title="Route navigation to /wiki/drift"
+  caption="loading.tsx is Next.js's automatic Suspense fallback — it renders the instant navigation starts and is replaced the instant the real page resolves."
+  chart={`sequenceDiagram
+  participant User
+  participant Router as Next.js Router
+  participant Loading as DriftLoading (loading.tsx)
+  participant Page as Drift page component
+
+  User->>Router: navigate to /wiki/drift
+  Router->>Loading: render DashboardSkeleton(kind="drift")
+  Router->>Page: start resolving server component
+  Note over Loading: role=status, aria-busy=true<br/>animated skeleton shown
+  Page-->>Router: resolved
+  Router->>User: replace fallback with real Drift dashboard`}
+/>
+
+For what the real dashboard computes once it resolves, see <CrossLink id="01KXHNWGXC28JVG9X3Y6BKB3ZC" page="Drift & freshness" />.

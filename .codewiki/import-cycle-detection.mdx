@@ -1,0 +1,137 @@
+---
+title: Import cycle detection
+type: module
+generated_at_sha: 680b295
+generated_at: 2026-07-21T17:42:23.285Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/code-graph/cycles.ts
+    symbol: findImportCycles
+    body_hash: fa801a850f182f91
+    signature_hash: 5cca23fe6e0b4c3e
+  - kind: symbol
+    path: src/lib/wiki/code-graph/cycles.ts
+    symbol: ImportCycle
+    body_hash: 971edf9cf430e126
+    signature_hash: ef0f003680ac717d
+  - kind: symbol
+    path: src/lib/wiki/code-graph/cycles.ts
+    symbol: CycleOptions
+    body_hash: b454ad4651d6a1fb
+    signature_hash: 07679cee1351c399
+  - kind: symbol
+    path: src/lib/wiki/code-graph/imports.ts
+    symbol: ImportEdge
+    body_hash: 7f8f3034e194e66c
+    signature_hash: 88d5b838c0ed41c1
+  - kind: symbol
+    path: src/lib/wiki/code-graph/build.ts
+    symbol: bootstrapAreas
+  - kind: symbol
+    path: src/lib/wiki/code-graph/area-naming.ts
+    symbol: buildNamingPrompt
+capabilities:
+  - path: src/lib/wiki/code-graph/cycles.ts
+    symbol: findImportCycles
+    purpose: enumerate directed simple cycles (circular imports) in a file-level import graph, shortest-first and deterministically ordered
+    status: exported
+    body_hash: fa801a850f182f91
+    signature_hash: 5cca23fe6e0b4c3e
+id: 01KY2WF3CXJCXXTRPYJZ0SRHGB
+provenance: outline
+purpose: "Documents the pure graph algorithm that enumerates directed simple cycles in the file-level import graph already built by the bootstrap, so a wiki reader can see how circular-dependency signals are computed: cycle definition and canonical rotation, the shortest-first DFS enumera…"
+parent: 01KVVYDKKCYH7BVQH2V7XA6S04
+---
+
+## What it is
+
+`findImportCycles` takes the `ImportEdge[]` that <CrossLink id="01KWBCVHEZAJFWGD4V9XQKK929" page="Import-graph insight miners" /> already has on hand — the same file-level import graph the bootstrap builds once, during the same pass that produces Areas and god-node rankings — and mines it for **circular import coupling**: directed simple cycles where a chain of files eventually imports back to where it started.
+
+<AtAGlance
+  purpose="Enumerate directed simple cycles in the file-level import graph as an architectural signal."
+  inputs="ImportEdge[] (from/to/weight) already produced by imports.ts"
+  outputs="ImportCycle[] — deduplicated, shortest-first, deterministically ordered"
+  guarantees="Each cycle appears exactly once, self-loops are ignored, output order is stable across runs"
+  boundary="Pure graph computation only — performs no new source extraction or parsing"
+/>
+
+<Citation path="src/lib/wiki/code-graph/cycles.ts" symbol="findImportCycles" /> is a pure function: no I/O, no parsing, just a traversal over an adjacency map built from the edges it's handed. It runs inside <Citation path="src/lib/wiki/code-graph/build.ts" symbol="bootstrapAreas" />, right alongside `partitionFiles` and `rankLoadBearing`, and its output feeds forward as advisory context into <Citation path="src/lib/wiki/code-graph/area-naming.ts" symbol="buildNamingPrompt" /> and the Area outline step.
+
+<Note type="info" title="Provenance">
+The algorithm is adapted from graphify's `analyze.py::find_import_cycles` (MIT — Copyright (c) 2026 Safi Shamsi). It computes no new extraction over the codebase; it re-derives a signal from a graph <CrossLink id="01KWBCVHEZAJFWGD4V9XQKK929" page="Import-graph insight miners" /> already built for other purposes.
+</Note>
+
+## ImportCycle — the shape of a result
+
+An `ImportCycle` is a `string[]` of repo-relative file paths in traversal order, **rotated to start at its lexicographically smallest member**. `["a", "b", "c"]` means `a → b → c → a` — the array never repeats the start node at the end.
+
+<DataShape name="ImportCycle" description="A directed simple cycle, canonicalized to a fixed starting point so the same cycle is never reported twice under different rotations.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| (array) | `string[]` | File paths in import order, rotated to start at the smallest | `["a", "b", "c"]` (means `a → b → c → a`) |
+</DataShape>
+
+The canonicalization isn't a post-processing step — it falls directly out of how the DFS is bounded, covered below.
+
+## Building the adjacency map
+
+`findImportCycles` first turns the flat `ImportEdge[]` into an adjacency map (`Map<string, Set<string>>`) and a node set, in a single pass:
+
+- Any edge where `e.from === e.to` is skipped outright — a self-loop isn't a meaningful architectural cycle, and it would otherwise poison the DFS's `path.length >= 2` cycle-closing check.
+- Every other edge adds both endpoints to the node set and records `from → to` in the adjacency map (edge weight is discarded; only reachability matters here).
+
+<Citation path="src/lib/wiki/code-graph/imports.ts" symbol="ImportEdge" /> is `{ from: string; to: string; weight: number }` — the same edge shape `buildImportEdges` produces for the whole bootstrap, so this map-building step is the only place `cycles.ts` touches the raw edge list.
+
+## The per-start DFS: why each cycle is found exactly once
+
+The core trick that makes this both correct and fast enough to bound is: **sort every node, then run one DFS per node as a candidate start, and only ever step to a neighbor greater than or equal to that start.**
+
+<WorkedExample title="Why sorting nodes and restricting the walk finds each cycle once" takeaway="Only the DFS rooted at a cycle's smallest member is allowed to walk it, so the same cycle can never be recorded twice under a different rotation.">
+Given edges `b→c`, `c→a`, `a→b` (a 3-cycle, listed in a non-minimal rotation):
+
+1. Nodes sorted: `["a", "b", "c"]`.
+2. DFS rooted at `start = "a"`: walks `a → b → c`, then sees `c → a` closes back to `start`, records `["a", "b", "c"]`.
+3. DFS rooted at `start = "b"`: from `b` the only edge is `b → c`; from `c` the only edge is `c → a`, but `a < "b"`, so the walk refuses to step there (`next < start` is skipped). No cycle recorded.
+4. DFS rooted at `start = "c"`: from `c` the only edge is `c → a`, and `a < "c"` — again refused. No cycle recorded.
+
+Output: `[["a", "b", "c"]]` — found exactly once, always starting at `"a"`, regardless of which rotation the input edges implied.
+</WorkedExample>
+
+Inside each per-start DFS, a neighbor is skipped for any of three reasons:
+
+1. **`next < start`** — the walk would eventually reach a node smaller than `start`, meaning that node's own DFS is the one responsible for finding this cycle. This is the rule that both prevents duplicate discovery *and* guarantees the recorded path always begins at the minimum — canonicalization is a side effect of the bound, not a separate rotation step.
+2. **`onPath.has(next)`** — `next` is already on the current path, so stepping there would produce a non-simple cycle (a repeated interior node), not a new simple one.
+3. **`path.length >= maxLength`** — the path has already hit the length cap; no further extension is attempted.
+
+When a neighbor equals `start` itself, that's not a "skip" — it's a close: if the path so far has at least 2 nodes (ruling out the self-loop case, already filtered out at adjacency-build time anyway), the current `path` is copied and pushed onto `cycles`.
+
+<Mermaid
+  title="Per-start DFS bound"
+  caption="Only next >= start is walkable; the smallest node in any cycle is the only one whose DFS can ever record it."
+  chart={`flowchart TD
+  S["start = current node, in sorted order"] --> N{"neighbor next of current"}
+  N -->|"next == start & path length >= 2"| C["record path as a cycle"]
+  N -->|"next < start"| Skip1["skip — smaller node's DFS owns this cycle"]
+  N -->|"next already on path"| Skip2["skip — would not be simple"]
+  N -->|"path at maxLength"| Skip3["skip — length bound reached"]
+  N -->|"otherwise"| Push["push next, recurse, then backtrack"]
+`}
+/>
+
+## Bounds and their defaults
+
+<Citation path="src/lib/wiki/code-graph/cycles.ts" symbol="CycleOptions" /> exposes two knobs, both optional:
+
+- **`maxLength`** (default `5`) — the longest cycle, in files, the DFS will extend a path to. Unbounded simple-cycle enumeration is exponential in graph size, so this cap — inherited from graphify's own default — keeps the traversal tractable on large repos. A cycle strictly longer than `maxLength` is never discovered, not merely truncated.
+- **`limit`** (default `20`) — a post-hoc cap on how many cycles are returned, applied after sorting, so it always keeps the *shortest* cycles when there are more than the limit.
+
+## Final ordering
+
+Before returning, `cycles.sort((a, b) => a.length - b.length || a.join("\0").localeCompare(b.join("\0")))` sorts by cycle length first, then lexicographically by the joined path (using `\0` as a separator that can't appear in a file path) as a tiebreaker. Combined with the canonical smallest-start rotation, this makes the output **fully deterministic across runs given the same edge set** — the same property downstream consumers like <CrossLink id="01KY2T7JP62TFCGTYB7DFK77YF" page="Area naming" /> and the Area outline step depend on when they render cycle signals into a stable prompt.
+
+<Note type="warning" title="Bounded, not exhaustive">
+`findImportCycles` is a lossy signal by design: cycles longer than `maxLength` are invisible, and if a graph has more short cycles than `limit`, the longer ones among those still under `maxLength` may be dropped. It's an advisory heuristic for surfacing tangled coupling, not a complete cycle census.
+</Note>
