@@ -1,8 +1,8 @@
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { access, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { PageExistsError, resolveSlug, slugify, writePage } from "./write";
+import { deletePage, PageExistsError, resolveSlug, slugify, writePage } from "./write";
 import { WIKI_DIR } from "./read";
 
 describe("slugify", () => {
@@ -126,5 +126,44 @@ describe("resolveSlug", () => {
     await expect(writePage(slug, "body", { wikiDir: join(cwd, WIKI_DIR) })).resolves.toMatchObject({
       slug,
     });
+  });
+});
+
+describe("deletePage", () => {
+  let cwd: string;
+  let wikiDir: string;
+
+  beforeEach(async () => {
+    cwd = await mkdtemp(join(tmpdir(), "codewiki-delete-"));
+    wikiDir = join(cwd, WIKI_DIR);
+  });
+
+  afterEach(async () => {
+    await rm(cwd, { recursive: true, force: true });
+  });
+
+  it("removes an existing page and reports that it did", async () => {
+    const { path } = await writePage("alpha", "# Alpha", { wikiDir });
+    await expect(deletePage("alpha", { wikiDir })).resolves.toBe(true);
+    await expect(access(path)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("reports false for a page that was already gone", async () => {
+    // Not an error: consolidation and discard both re-run against a wiki a
+    // previous partial apply already touched.
+    await expect(deletePage("never-existed", { wikiDir })).resolves.toBe(false);
+  });
+
+  it("throws on an invalid slug without touching the filesystem", async () => {
+    // The guard has to fire before `join(wikiDir, ...)`, or `../` reaches unlink.
+    const outside = join(cwd, "outside.mdx");
+    await writeFile(outside, "not a page", "utf8");
+
+    await expect(deletePage("../outside", { wikiDir })).rejects.toThrow(/Invalid slug/);
+    await expect(readFile(outside, "utf8")).resolves.toBe("not a page");
+  });
+
+  it("throws on a reserved slug", async () => {
+    await expect(deletePage("graph", { wikiDir })).rejects.toThrow(/Invalid slug/);
   });
 });

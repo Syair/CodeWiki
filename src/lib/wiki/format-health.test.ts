@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import {
   checkAllPagesFormat,
   checkPageFormat,
@@ -118,6 +118,23 @@ describe("checkAllPagesFormat", () => {
     await writeFile(join(wikiDir, "good.mdx"), validPage, "utf8");
     expect(await checkAllPagesFormat(wikiDir)).toEqual([]);
   });
+});
+
+describe("the repo's own committed corpus", () => {
+  // CodeWiki's `.codewiki/` is 126 real, agent-authored, committed pages —
+  // by far the most realistic input the shared MDX/frontmatter gate will ever
+  // see, and until now no test ran the gate against any of it. Every component
+  // vocabulary change, frontmatter schema change and compile-pipeline change
+  // has to keep these readable, so this turns them into a regression net.
+  //
+  // If this fails, do not weaken it: either the change broke the format
+  // contract, or a page really is malformed and the reader would show it in
+  // the drift dashboard's "malformed" section.
+  it("passes the format gate every page must pass", async () => {
+    const wikiDir = resolve(__dirname, "..", "..", "..", ".codewiki");
+    const malformed = await checkAllPagesFormat(wikiDir);
+    expect(malformed.map((m) => `${m.slug}: ${m.errors.join("; ")}`)).toEqual([]);
+  }, 60_000);
 });
 
 describe("salvageIdentity", () => {

@@ -291,6 +291,91 @@ describe("incremental Page refresh", () => {
     expect(await readFile(pagePath, "utf8")).toBe(before);
   });
 
+  // The anchored-edit guards below stand between an agent's proposal and a
+  // splice into the user's committed page. A miss here does not fail loudly —
+  // it writes the wrong bytes into a file the user owns — so each guard gets a
+  // test that the page came through byte-identical.
+
+  it("refuses an ambiguous find rather than patching the first occurrence", async () => {
+    const before = await readFile(pagePath, "utf8");
+    // "login" occurs in the prose and again inside the Citation attribute.
+    // Splicing the first match would silently edit a place the agent may not
+    // have meant, and the agent has no way to say which it meant.
+    const ambiguous = JSON.stringify({
+      disposition: "patch",
+      edits: [{ find: "login", replaceWith: "signin" }],
+    });
+    const agent = createFakeAgent({ respond: [ambiguous, ambiguous] });
+
+    const result = await refreshPage({
+      slug: "login-flow",
+      agent,
+      cwd,
+      wikiDir,
+      git: createFakeGit({ headSha: "new1234", changedFiles: ["src/auth.ts"] }),
+    });
+
+    expect(result).toMatchObject({ status: "needs-full-repair", attempts: 2 });
+    expect(await readFile(pagePath, "utf8")).toBe(before);
+  });
+
+  it("refuses overlapping edits and names them by the agent's own numbering", async () => {
+    const before = await readFile(pagePath, "utf8");
+    // Edits 1 and 3 intersect: applying both would corrupt the span, because
+    // the second splice lands inside bytes the first already replaced.
+    //
+    // Three edits, deliberately out of positional order: edit 2 sits earliest
+    // in the body, so the guard's sort reorders them to (2, 1, 3) and the
+    // clash is found at sorted position 2. A message keyed on that position
+    // would report "Edits 2 and 3" — naming an edit that is not involved.
+    const overlapping = JSON.stringify({
+      disposition: "patch",
+      edits: [
+        { find: "The surrounding request flow", replaceWith: "The outer flow" },
+        { find: "This hand-written nuance", replaceWith: "This note" },
+        { find: "request flow remains unchanged.", replaceWith: "flow is unchanged." },
+      ],
+    });
+    const agent = createFakeAgent({ respond: [overlapping, overlapping] });
+
+    const result = await refreshPage({
+      slug: "login-flow",
+      agent,
+      cwd,
+      wikiDir,
+      git: createFakeGit({ headSha: "new1234", changedFiles: ["src/auth.ts"] }),
+    });
+
+    expect(result).toMatchObject({ status: "needs-full-repair", attempts: 2 });
+    expect(await readFile(pagePath, "utf8")).toBe(before);
+    expect(JSON.stringify(result)).toContain("Edits 1 and 3 overlap.");
+  });
+
+  it("refuses a proposal carrying more edits than the prompt allows", async () => {
+    const before = await readFile(pagePath, "utf8");
+    // MAX_EDITS is 16. A proposal this large is a runaway rewrite wearing a
+    // patch's clothes, and full repair is the honest response.
+    const tooMany = JSON.stringify({
+      disposition: "patch",
+      edits: Array.from({ length: 17 }, (_, i) => ({
+        find: `nonexistent anchor ${i}`,
+        replaceWith: `replacement ${i}`,
+      })),
+    });
+    const agent = createFakeAgent({ respond: [tooMany, tooMany] });
+
+    const result = await refreshPage({
+      slug: "login-flow",
+      agent,
+      cwd,
+      wikiDir,
+      git: createFakeGit({ headSha: "new1234", changedFiles: ["src/auth.ts"] }),
+    });
+
+    expect(result).toMatchObject({ status: "needs-full-repair", attempts: 2 });
+    expect(await readFile(pagePath, "utf8")).toBe(before);
+  });
+
   it("writes nothing after a malformed JSON proposal and malformed retry", async () => {
     const before = await readFile(pagePath, "utf8");
     const agent = createFakeAgent({

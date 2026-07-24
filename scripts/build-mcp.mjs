@@ -134,12 +134,18 @@ for (const pkg of EXTERNAL_PACKAGES) {
 // bin/codewiki.mjs runs dist/server.js, bin/codewiki-mcp.mjs imports
 // dist/mcp/server.mjs, and the vendoring loop above only *warns* when a package
 // fails to copy, which would ship an MCP server whose parser never initializes.
+//
+// `--mcp-only` narrows the gate to the artifacts this script itself produces,
+// skipping the Next standalone ones. It exists so the MCP bundle can be built
+// and smoke-tested on its own (scripts/mcp-bundle.test.ts) without a multi-
+// minute `next build` — the regressions this gate exists to catch all live on
+// the MCP side. The default stays the whole-artifact check.
+const mcpOnly = process.argv.includes("--mcp-only");
 const missing = [];
-for (const artifact of [
-  join(root, "dist", "server.js"),
-  join(root, "dist", ".next", "static"),
-  outfile,
-]) {
+const required = mcpOnly
+  ? [outfile]
+  : [join(root, "dist", "server.js"), join(root, "dist", ".next", "static"), outfile];
+for (const artifact of required) {
   if (!existsSync(artifact)) missing.push(artifact);
 }
 for (const pkg of EXTERNAL_PACKAGES) {
@@ -151,7 +157,7 @@ for (const pkg of EXTERNAL_PACKAGES) {
 if (missing.length > 0) {
   console.error(
     `build-mcp: incomplete dist — missing:\n${missing.map((p) => `  ${p}`).join("\n")}\n` +
-      "Run the full pipeline: pnpm build:dist",
+      (mcpOnly ? "The MCP bundle itself is incomplete." : "Run the full pipeline: pnpm build:dist"),
   );
   process.exit(1);
 }
