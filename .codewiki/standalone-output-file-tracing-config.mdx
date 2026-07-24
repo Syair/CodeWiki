@@ -29,7 +29,7 @@ parent: 01KVVYC37EPN5BNVWPRMW20VNX
 
 CodeWiki's entire build-tracing surface lives in one file: **`next.config.ts`**. There is no OpenTelemetry, LangSmith, or distributed-tracing setup — here "tracing" means Next.js **output file tracing**, the static analysis that decides which files travel with the published server bundle when `output: "standalone"` is set.
 
-This is a **module page**: it documents the config knobs and the one workspace setting they depend on. If you came looking for runtime observability, there isn't any — the app logs to `console` and exits. For how these artifacts get assembled and shipped, see <CrossLink id="01KVVYC37EPN5BNVWPRMW20VNX" page="Build, Packaging & Design-Sync Tooling" />.
+This is a **module page**: it documents the config knobs and the one workspace setting they depend on. If you came looking for runtime observability, there isn't any — the app logs to `console` and exits. For how these artifacts get assembled and shipped, see <CrossLink id="01KVVYC37EPN5BNVWPRMW20VNX" page="Build & Packaging Tooling" />.
 
 ## Why standalone output exists
 

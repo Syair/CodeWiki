@@ -141,7 +141,7 @@
       "type": "module",
       "purpose": "Documents src/lib/agents/preferences.ts, the browser-side store for the user's default coding-agent and per-agent model choice. Covers the versioned AgentPreferences shape and its defensive parse/serialize round-trip, the localStorage-backed read/write/subscribe trio built for u…",
       "role": "content",
-      "parent": null,
+      "parent": "01KY3W7ERDJ41J7TE05HR656M9",
       "provenance": "outline",
       "references": [
         "src/lib/agents/preferences.ts",
@@ -765,12 +765,12 @@
     },
     {
       "id": "01KVVYC37EPN5BNVWPRMW20VNX",
-      "slug": "build-packaging-design-sync-tooling",
-      "path": "build-packaging-design-sync-tooling.mdx",
-      "url": "/wiki/build-packaging-design-sync-tooling--01KVVYC37EPN5BNVWPRMW20VNX",
-      "title": "Build, Packaging & Design-Sync Tooling",
+      "slug": "build-packaging-artifacts",
+      "path": "build-packaging-artifacts.mdx",
+      "url": "/wiki/build-packaging-artifacts--01KVVYC37EPN5BNVWPRMW20VNX",
+      "title": "Build & Packaging Tooling",
       "type": "overview",
-      "purpose": "CodeWiki is a single Next.js application, but it ships three different runtime artifacts out of the same source tree — and it also keeps a fourth, out-of-band pipeline that syncs its component library to claude.ai's design environment.",
+      "purpose": "CodeWiki is a single Next.js application, but it ships two different runtime artifacts out of the same source tree.",
       "role": "area",
       "parent": "01KXHNWGXC713YC2YYDSJDR396",
       "provenance": "outline",
@@ -781,10 +781,6 @@
         "scripts/build-mcp.mjs",
         "bin/codewiki.mjs",
         "bin/codewiki-mcp.mjs",
-        ".design-sync/config.json",
-        ".design-sync/postbuild-css.mjs",
-        ".design-sync/render-fingerprint.mjs",
-        ".design-sync/entry.tsx",
         "docs/adr/0008-distribution-as-npm-package.md",
         "docs/adr/0020-live-agent-endpoint-is-a-stdio-mcp-server.md",
         "src/lib/mcp/main.ts",
@@ -799,7 +795,6 @@
         "src/lib/wiki/target.ts#getTargetCwd"
       ],
       "files": [
-        ".design-sync/entry.tsx",
         "bin/codewiki-mcp.mjs",
         "bin/codewiki.mjs",
         "docs/adr/0008-distribution-as-npm-package.md",
@@ -809,9 +804,6 @@
         "scripts/prepare-standalone.mjs"
       ],
       "lines": [
-        ".design-sync/config.json#L1-13",
-        ".design-sync/postbuild-css.mjs#L1-28",
-        ".design-sync/render-fingerprint.mjs#L25-42",
         "bin/codewiki.mjs#L199-222",
         "next.config.ts#L3-60",
         "next.config.ts#L3-9",
@@ -848,7 +840,7 @@
       "url": "/wiki/button-and-badge-primitives--01KXMYMSMH55YZQBJDS1FN5CNV",
       "title": "Button and Badge primitives",
       "type": "module",
-      "purpose": "Button and Badge are the only two shadcn-style primitives under src/components/ui/, and every piece of wiki chrome (reader shell, plan shell, modals, header actions) plus the design-sync bundle builds on them. The page explains the class-variance-authority variant system (varian…",
+      "purpose": "Button and Badge are the only two shadcn-style primitives under src/components/ui/, and every piece of wiki chrome (reader shell, plan shell, modals, header actions) builds on them. The page explains the class-variance-authority variant system (varian…",
       "role": "content",
       "parent": "01KVVYB5YCRAYNZ3NWGD795F5R",
       "provenance": "outline",
@@ -856,7 +848,6 @@
         "src/components/ui/button.tsx",
         "src/components/ui/badge.tsx",
         "src/lib/utils.ts",
-        ".design-sync/entry.tsx",
         "src/components/wiki/reader-shell.tsx",
         "src/components/wiki/header-actions.tsx",
         "src/components/wiki/drift-banner.tsx",
@@ -872,7 +863,6 @@
         "src/lib/utils.ts#cn"
       ],
       "files": [
-        ".design-sync/entry.tsx",
         "src/components/wiki/drift-banner.tsx",
         "src/components/wiki/header-actions.tsx",
         "src/components/wiki/organize-modal.tsx",
@@ -2053,69 +2043,6 @@
           "signature_hash": "3b05b5021296e20f"
         }
       ]
-    },
-    {
-      "id": "01KVVYTQ82PZFRPRW6QNXAGPVP",
-      "slug": "design-sync-bundle-configuration",
-      "path": "design-sync-bundle-configuration.mdx",
-      "url": "/wiki/design-sync-bundle-configuration--01KVVYTQ82PZFRPRW6QNXAGPVP",
-      "title": "Design-sync bundle configuration",
-      "type": "overview",
-      "purpose": "The .design-sync/ directory configures how CodeWiki's shipped UI is packaged and uploaded as a design system to claude.ai/design.",
-      "role": "area",
-      "parent": "01KXHNWGXC713YC2YYDSJDR396",
-      "provenance": "agent-expand",
-      "references": [
-        ".design-sync/entry.tsx",
-        ".design-sync/postbuild-css.mjs"
-      ],
-      "symbols": [],
-      "files": [
-        ".design-sync/entry.tsx",
-        ".design-sync/postbuild-css.mjs"
-      ],
-      "lines": [],
-      "capabilities": []
-    },
-    {
-      "id": "01KX0BEMGASNBVAFMXEX0RZXWK",
-      "slug": "design-sync-tw-token-cleanup",
-      "path": "design-sync-tw-token-cleanup.mdx",
-      "url": "/wiki/design-sync-tw-token-cleanup--01KX0BEMGASNBVAFMXEX0RZXWK",
-      "title": "Design-sync --tw-* token cleanup",
-      "type": "flow",
-      "purpose": "The --tw- token cleanup is a PostCSS transform that strips Tailwind v4 runtime plumbing out of the compiled design-sync bundle before it ships to claude.ai/design.",
-      "role": "content",
-      "parent": "01KX0BEMGASNBVAFMXEX0RZXWK",
-      "provenance": "outline",
-      "references": [
-        ".design-sync/postbuild-css.mjs",
-        ".design-sync/render-fingerprint.mjs",
-        ".design-sync/render-fingerprint-diff.mjs",
-        ".design-sync/NOTES.md"
-      ],
-      "symbols": [
-        ".design-sync/postbuild-css.mjs#countRefs",
-        ".design-sync/postbuild-css.mjs#tryInlineTransformRule"
-      ],
-      "files": [
-        ".design-sync/postbuild-css.mjs",
-        ".design-sync/render-fingerprint-diff.mjs",
-        ".design-sync/render-fingerprint.mjs"
-      ],
-      "lines": [
-        ".design-sync/NOTES.md#L16-28",
-        ".design-sync/postbuild-css.mjs#L143-172",
-        ".design-sync/postbuild-css.mjs#L174-198",
-        ".design-sync/postbuild-css.mjs#L200-220",
-        ".design-sync/postbuild-css.mjs#L34-57",
-        ".design-sync/render-fingerprint-diff.mjs#L1-34",
-        ".design-sync/render-fingerprint-diff.mjs#L10-24",
-        ".design-sync/render-fingerprint.mjs#L1-64",
-        ".design-sync/render-fingerprint.mjs#L25-42",
-        ".design-sync/render-fingerprint.mjs#L44-60"
-      ],
-      "capabilities": []
     },
     {
       "id": "01KVX5X2Z2TT17DFQ05YT5M5Z7",
@@ -3976,7 +3903,7 @@
       "type": "module",
       "purpose": "Documents the shared completeness checks in page-completeness.ts: the CODEWIKI_PAGE_COMPLETE transport marker that proves a generating agent reached the true end of its output, and validatePageCompleteness, which scans a candidate page body for structural signs of a truncated or…",
       "role": "content",
-      "parent": null,
+      "parent": "01KXKQG9NYZMYFR8BXY97PVZBV",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/page-completeness.ts",
@@ -4245,7 +4172,7 @@
       "type": "module",
       "purpose": "Explains resolvePageRequest in page-route.ts, the pure entry point the /wiki/[slug] route calls to turn a browser URL segment into one on-disk MDX page plus its current canonical URL. A reviewer should come away understanding the two segment shapes it handles — canonical `<title…",
       "role": "content",
-      "parent": null,
+      "parent": "01KY3W0MQ3AHT9690ES01CPEYA",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/page-route.ts",
@@ -4803,7 +4730,7 @@
       "type": "flow",
       "purpose": "Traces how a reviewer's per-proposal decision — hide as duplicate/deferred/not-useful, restore, or clear-all — travels from the POST /api/outline/decision route through the write-first ops layer in planning-decision-ops.ts into the pure decision model in planning-decisions.ts, a…",
       "role": "content",
-      "parent": null,
+      "parent": "01KY54437TJ6QACMZHWE3CZB0K",
       "provenance": "outline",
       "references": [
         "src/app/api/outline/decision/route.ts",
@@ -7010,7 +6937,7 @@
       "type": "module",
       "purpose": "vocab.ts is the single place where the domain states defined elsewhere — RefStatus (fresh/stale/broken/unknown) from lib/drift and PageType (flow/overview/module/glossary) from lib/wiki/schema — are mapped to their UI presentation: dot colors, pill badge classes, tooltip/legend…",
       "role": "content",
-      "parent": null,
+      "parent": "01KVVYD46Z0A7WJ5WEDWNKY9S4",
       "provenance": "outline",
       "references": [
         "src/components/wiki/vocab.ts",
@@ -7750,23 +7677,6 @@
       "01KVVYC37EPN5BNVWPRMW20VNX",
       "01KX7PE1VTHSHFCY33VSANW4X7"
     ],
-    ".design-sync/config.json": [
-      "01KVVYC37EPN5BNVWPRMW20VNX"
-    ],
-    ".design-sync/postbuild-css.mjs": [
-      "01KVVYC37EPN5BNVWPRMW20VNX",
-      "01KVVYTQ82PZFRPRW6QNXAGPVP",
-      "01KX0BEMGASNBVAFMXEX0RZXWK"
-    ],
-    ".design-sync/render-fingerprint.mjs": [
-      "01KVVYC37EPN5BNVWPRMW20VNX",
-      "01KX0BEMGASNBVAFMXEX0RZXWK"
-    ],
-    ".design-sync/entry.tsx": [
-      "01KVVYC37EPN5BNVWPRMW20VNX",
-      "01KXMYMSMH55YZQBJDS1FN5CNV",
-      "01KVVYTQ82PZFRPRW6QNXAGPVP"
-    ],
     "docs/adr/0008-distribution-as-npm-package.md": [
       "01KVVYC37EPN5BNVWPRMW20VNX"
     ],
@@ -8117,12 +8027,6 @@
     ],
     "src/app/(app)/wiki/coverage/loading.tsx": [
       "01KY45KS97D8VKT5VXGCWBM476"
-    ],
-    ".design-sync/render-fingerprint-diff.mjs": [
-      "01KX0BEMGASNBVAFMXEX0RZXWK"
-    ],
-    ".design-sync/NOTES.md": [
-      "01KX0BEMGASNBVAFMXEX0RZXWK"
     ],
     "src/lib/drift/hash.ts": [
       "01KVX5X2Z2TT17DFQ05YT5M5Z7",
@@ -9681,12 +9585,6 @@
     ],
     "src/components/wiki/dashboard-skeleton.tsx#SkeletonLine": [
       "01KY45KS97D8VKT5VXGCWBM476"
-    ],
-    ".design-sync/postbuild-css.mjs#countRefs": [
-      "01KX0BEMGASNBVAFMXEX0RZXWK"
-    ],
-    ".design-sync/postbuild-css.mjs#tryInlineTransformRule": [
-      "01KX0BEMGASNBVAFMXEX0RZXWK"
     ],
     "src/lib/drift/capture.ts#captureReferenceHashes": [
       "01KVX5X2Z2TT17DFQ05YT5M5Z7",

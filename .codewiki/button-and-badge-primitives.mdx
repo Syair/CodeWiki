@@ -33,8 +33,6 @@ references:
     body_hash: d35d6a7cba9ab2b6
     signature_hash: 82a1529b0e9c34bb
   - kind: file
-    path: .design-sync/entry.tsx
-  - kind: file
     path: src/components/wiki/reader-shell.tsx
   - kind: file
     path: src/components/wiki/header-actions.tsx
@@ -84,10 +82,10 @@ capabilities:
 id: 01KXMYMSMH55YZQBJDS1FN5CNV
 provenance: outline
 parent: 01KVVYB5YCRAYNZ3NWGD795F5R
-purpose: Button and Badge are the only two shadcn-style primitives under src/components/ui/, and every piece of wiki chrome (reader shell, plan shell, modals, header actions) plus the design-sync bundle builds on them. The page explains the class-variance-authority variant system (varian…
+purpose: Button and Badge are the only two shadcn-style primitives under src/components/ui/, and every piece of wiki chrome (reader shell, plan shell, modals, header actions) builds on them. The page explains the class-variance-authority variant system (varian…
 ---
 
-**Button** and **Badge** are the only two shadcn-style primitives under `src/components/ui/` that the wiki chrome builds on directly. Both follow the same recipe — a [class-variance-authority](https://cva.style) (`cva`) class factory plus a thin component wrapper around a Base UI primitive — but they demonstrate two *different* Base UI integration patterns, and the class strings they emit carry conventions (`data-slot`, named groups, `has-data-[icon=…]`) that the rest of the styling pipeline and the design-sync bundle rely on.
+**Button** and **Badge** are the only two shadcn-style primitives under `src/components/ui/` that the wiki chrome builds on directly. Both follow the same recipe — a [class-variance-authority](https://cva.style) (`cva`) class factory plus a thin component wrapper around a Base UI primitive — but they demonstrate two *different* Base UI integration patterns, and the class strings they emit carry conventions (`data-slot`, named groups, `has-data-[icon=…]`) that the rest of the styling pipeline relies on.
 
 Each file exports exactly two things: the component (<Citation path="src/components/ui/button.tsx" symbol="Button" />, <Citation path="src/components/ui/badge.tsx" symbol="Badge" />) and its raw class factory (<Citation path="src/components/ui/button.tsx" symbol="buttonVariants" />, <Citation path="src/components/ui/badge.tsx" symbol="badgeVariants" />). How those classes actually become CSS is the styling pipeline's job — see <CrossLink id="01KVVYYSC41TEX86QZZ2GVZ17Z" page="Tailwind v4 Styling Pipeline & CSS Transform" />.
 
@@ -171,8 +169,8 @@ The base strings ship several structural hooks that read as noise until you know
 - **`has-data-[icon=inline-start]` / `has-data-[icon=inline-end]`** — if a child element carries `data-icon="inline-start"` (or `inline-end`), the button/badge tightens the padding on that side, so icon-leading buttons look optically balanced with zero call-site classes.
 - **`in-data-[slot=button-group]`** — Button's `xs`/`sm` sizes swap their tighter border radius back to `rounded-lg` when rendered inside an ancestor with `data-slot="button-group"`.
 
-<Note type="warning" title="Some hooks are contracts for external consumers">
-Nothing in `src/` currently renders a `data-icon` child or a `data-slot="button-group"` wrapper — these selectors are latent contracts. They matter because the primitives ship (via the design-sync bundle) to claude.ai/design, where compositions are assembled outside this repo; the class strings carry the composition rules with them.
+<Note type="warning" title="Some hooks are latent contracts">
+Nothing in `src/` currently renders a `data-icon` child or a `data-slot="button-group"` wrapper — these selectors are latent contracts, kept so compositions assembled outside this repo can rely on them; the class strings carry the composition rules with them.
 </Note>
 
 ## Consumers
@@ -190,4 +188,4 @@ Every piece of wiki chrome imports **Button**:
 
 The citation-modal anchor is the canonical reason the factories are exported separately: a link that must *look* like an outline button but *be* an `<a>` calls `buttonVariants({ variant: "outline", size: "sm" })` and skips the component entirely.
 
-**Badge**'s only direct in-repo consumer is the design-sync barrel: `.design-sync/entry.tsx` re-exports both files (alongside the other `components/ui` primitives and the MDX vocabulary) as the surface bundled and uploaded to claude.ai/design. How that barrel is scoped and shipped is covered by <CrossLink id="01KVVYTQ82PZFRPRW6QNXAGPVP" page="Design-sync bundle configuration" /> and <CrossLink id="01KVVYC37EPN5BNVWPRMW20VNX" page="Build, Packaging & Design-Sync Tooling" />.
+**Badge** currently has no direct in-repo consumer — it is kept as part of the `components/ui` primitive set alongside Button.

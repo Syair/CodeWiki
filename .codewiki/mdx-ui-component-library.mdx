@@ -166,10 +166,6 @@ reader takeaway instead of repeating node labels.
   caption="Choose the component by the reader question it answers, and keep prose when no structural view adds information."
 />
 
-<Note type="info" title="Why Mermaid is split out of the design-sync bundle">
-The barrel at `.design-sync/entry.tsx` re-exports the UI primitives and most MDX components for the design-sync IIFE bundle, but deliberately **omits** `Mermaid` — its transitive deps (d3/dagre/cytoscape/katex) inline to ~7 MB and blow past the 5 MB upload limit. Mermaid stays in the app's live MDX vocabulary regardless; it's just not part of the synced design-system surface.
-</Note>
-
 ### UI primitives and the production reader
 
 Underneath the content components sit the shadcn / base-ui **UI primitives** in `src/components/ui` — <Citation path="src/components/ui/button.tsx" symbol="Button" />, <Citation path="src/components/ui/badge.tsx" symbol="Badge" />, `Card`, and `Checkbox` — each a thin `cva` variant wrapper over a base-ui primitive. The production `/wiki/[slug]` route compiles each Page with `MDX_COMPONENTS`, and `ReaderShell` supplies the docs-site layout, table of contents, drift state, navigation, and live Citation behavior.
@@ -178,7 +174,7 @@ Underneath the content components sit the shadcn / base-ui **UI primitives** in 
 
 - **Citation & CrossLink: context-driven affordances** — how the provider pattern turns inert pills into live navigation and the source-peek modal.
 - **The locked MDX vocabulary (ADR-0004)** — what `MDX_COMPONENTS` contains, why the set is frozen, and how `ALLOWED_COMPONENT_NAMES` gates validation.
-- **Mermaid & the design-sync bundle boundary** — lazy loading, the prop-coercion guard, and why `.design-sync/entry.tsx` excludes heavy components.
+- **Mermaid** — lazy loading and the prop-coercion guard.
 - **Marker components (Tabs, Steps, Screenshot)** — the `children`-as-data idiom and how parents read marker props.
 - **UI primitives in `src/components/ui`** — the base-ui + `cva` convention shared across Button, Badge, Card, and Checkbox.
 - **Production reader shell** — the docs-site shape that hosts compiled Pages and wires the interactive Citation and CrossLink providers.

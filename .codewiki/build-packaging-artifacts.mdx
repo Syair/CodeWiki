@@ -1,5 +1,5 @@
 ---
-title: Build, Packaging & Design-Sync Tooling
+title: Build & Packaging Tooling
 type: overview
 generated_at_sha: 84f1b55
 generated_at: 2026-06-24T05:35:42.439Z
@@ -41,26 +41,6 @@ references:
     signature_hash: ce929e1325f5b492
   - kind: file
     path: bin/codewiki-mcp.mjs
-  - kind: lines
-    path: .design-sync/config.json
-    lines:
-      - 1
-      - 13
-    body_hash: 30411c9c620d206d
-  - kind: lines
-    path: .design-sync/postbuild-css.mjs
-    lines:
-      - 1
-      - 28
-    body_hash: 22c12631adb4d93c
-  - kind: lines
-    path: .design-sync/render-fingerprint.mjs
-    lines:
-      - 25
-      - 42
-    body_hash: e8c3b584568c20e7
-  - kind: file
-    path: .design-sync/entry.tsx
   - kind: file
     path: docs/adr/0008-distribution-as-npm-package.md
   - kind: file
@@ -131,16 +111,15 @@ role: area
 parent: 01KXHNWGXC713YC2YYDSJDR396
 ---
 
-CodeWiki is a single Next.js application, but it ships **three different runtime artifacts** out of the same source tree — and it also keeps a fourth, out-of-band pipeline that syncs its component library to claude.ai's design environment. This page is the map of all that tooling: which `package.json` script produces which artifact, what each build step actually does, and the non-obvious constraints (native WASM, bundle-size limits, a token scanner) that shape the scripts.
+CodeWiki is a single Next.js application, but it ships **two different runtime artifacts** out of the same source tree. This page is the map of that tooling: which `package.json` script produces which artifact, what each build step actually does, and the non-obvious constraints (native WASM) that shape the scripts.
 
-## The three artifacts from one repo
+## The two artifacts from one repo
 
 <Mermaid chart={`flowchart TD
   src["src/ — Next.js app, lib/wiki domain, MDX components"]
   src -->|"next build (output: standalone)"| sa[".next/standalone/"]
   sa -->|"prepare-standalone.mjs"| dist["dist/ — publishable server bundle"]
   src -->|"build-mcp.mjs (esbuild)"| mcp["dist/mcp/server.mjs — stdio MCP bundle"]
-  src -->|"@tailwindcss/cli + postbuild-css.mjs"| ds["ds-bundle/ — design-system upload"]
   dist -->|"bin/codewiki.mjs"| reader["npx codewiki — the reader"]
   mcp -->|"bin/codewiki-mcp.mjs"| agent["codewiki-mcp — the live agent endpoint"]`} />
 
@@ -148,9 +127,8 @@ CodeWiki is a single Next.js application, but it ships **three different runtime
 | --- | --- | --- | --- |
 | `dist/` standalone server | `next build` + <Citation path="scripts/prepare-standalone.mjs" /> | `bin/codewiki.mjs` | The human reader (`npx codewiki`) |
 | `dist/mcp/server.mjs` | <Citation path="scripts/build-mcp.mjs" /> (esbuild) | `bin/codewiki-mcp.mjs` | The live agent endpoint (stdio MCP) |
-| `ds-bundle/` | `@tailwindcss/cli` + <Citation path=".design-sync/postbuild-css.mjs" /> | — (uploaded) | Design-system sync to claude.ai/design |
 
-The first two are what `npm publish` ships; the `files` allowlist in <Citation path="package.json" symbol="files" /> is just `["bin", "dist"]`. The design-sync bundle never ships — it is dev-time infrastructure for keeping the design environment in step with the real UI.
+Both are what `npm publish` ships; the `files` allowlist in <Citation path="package.json" symbol="files" /> is just `["bin", "dist"]`.
 
 ## npm scripts
 
@@ -219,47 +197,6 @@ Two subgraphs are deliberately **kept external** and vendored as a sibling `node
 - **the generation validator** (`next-mdx-remote` + React + the MDX components) — reached only through `expand`'s dynamic import of the page generator.
 
 The bundle also carries a CommonJS shim banner (`createRequire`) so any transitive `require(...)` resolves inside the ESM output.
-
-## Design-sync tooling — `.design-sync/`
-
-CodeWiki's real shipped UI (shadcn/base-ui primitives + the MDX content components) is mirrored into claude.ai's design environment so the design agent works against the *actual* components. The `.design-sync/` directory holds the repo-specific configuration and the custom build steps that the generic `/design-sync` skill driver doesn't cover. The full operational playbook lives in `.design-sync/NOTES.md`.
-
-### What gets synced, and how it's scoped
-
-The converter is pointed at a **hand-written barrel**, <Citation path=".design-sync/entry.tsx" />, rather than letting it synthesize an entry from all of `src/`. The barrel `export *`s only the 19 scoped components (`components/ui/*` + most of `components/mdx/*`), keeping app/server code (`next/*`, zustand, web-tree-sitter, sigma, graphology) out of the IIFE bundle. The scope, prop contracts, and per-component overrides are pinned in <Citation path=".design-sync/config.json" />.
-
-<Note type="info" title="Mermaid is deliberately excluded">
-<code>components/mdx/Mermaid.tsx</code> dynamic-imports the <code>mermaid</code> lib (d3/dagre/cytoscape/katex), which esbuild inlines to ~7.7 MB — over the 5 MB upload limit. Mermaid stays in the app's MDX vocabulary but is left out of the synced design system (removed from both <code>entry.tsx</code> and <code>componentSrcMap</code>).
-</Note>
-
-### The CSS plumbing scrub — `postbuild-css.mjs`
-
-Tailwind v4 emits dozens of runtime `--tw-*` variables. claude.ai/design's `check_design_system` token scanner flags every one declared inside a style rule as an "unclassified token" — but they're Tailwind plumbing, not design tokens. <Citation path=".design-sync/postbuild-css.mjs" /> rewrites the compiled bundle to remove the plumbing that is provably inert in the design env (Chromium, which supports `@property`):
-
-- **dead vars** (declared, zero `var()` readers) → declaration and `@property` block removed;
-- **redundant defaults** (value equals the var's `@property` initial, including the bare `initial` keyword) → removed, collapsing the universal `*{--tw-*:initial}` non-`@property` fallback shim;
-- **inlined**: `scale-*`/`translate-*` folded into their shorthands; `leading-*` rewritten to a direct `line-height` re-emitted at end-of-file to preserve the cascade;
-- **always-transparent box-shadow layers** dropped from the composition.
-
-This took the bundle from 174 to 61 `--tw-*` declarations. It deliberately does **not** touch ring colors/shadows (load-bearing cross-rule composition) or enter/exit animation vars (consumed during transitions the static oracle can't capture).
-
-### Proving "no visual change" — the render-diff oracle
-
-The CSS scrub is only safe if it's provably a no-op. <Citation path=".design-sync/render-fingerprint.mjs" /> is the oracle: it launches Chromium via Playwright, loads every component card, and captures a **computed-style fingerprint** (all standard properties, custom `--*` props skipped) plus a screenshot per element.
-
-<CodeEmbed path=".design-sync/render-fingerprint.mjs" symbol="FP">{`const cs = getComputedStyle(el);
-const parts = [];
-for (let i = 0; i < cs.length; i++) {
-  const p = cs[i];
-  if (p.startsWith('--')) continue;          // skip custom props
-  parts.push(p + ':' + cs.getPropertyValue(p));
-}`}</CodeEmbed>
-
-Capture once before the transform, once after; `render-fingerprint-diff.mjs` compares the two `fingerprints.json` files property-by-property. Identical fingerprints = provably no rendering change. The last run verified all 19 component screenshots byte-for-byte unchanged.
-
-<Note type="tip" title="The scrub is not auto-wired">
-There is no post-build hook in the design-sync skill driver. After the bundle build and **before** validate/upload you must run <code>node .design-sync/postbuild-css.mjs ds-bundle/_ds_bundle.css</code> by hand — skipping it re-introduces every <code>check_design_system</code> unclassified-token finding. The transform is idempotent, so re-running when nothing changed is harmless.
-</Note>
 
 ## Related pages
 

@@ -120,7 +120,7 @@ The chip itself only ever displays `page` — a book icon plus the title in a da
 Both files follow the identical pattern. Each creates a React context whose **default value is the empty object**, so `useContext` yields an undefined handler when no provider is mounted. The chip's `onClick` is then conditionally wired — `onOpen ? () => onOpen({...}) : undefined` in Citation, `onNavigate ? () => onNavigate({...}) : undefined` in CrossLink. Each file exports its raw `Context.Provider` as **`CitationProvider`** / **`CrossLinkProvider`** for hosts to mount.
 
 <Note type="info" title="Graceful degradation is the point">
-Without a provider, the chips are buttons with no `onClick` — static badges that still render the path, symbol, and title correctly. This is what lets the same compiled MDX render in the interactive reader and in unwired hosts like the static design-sync preview (see <CrossLink id="01KVVYTQ82PZFRPRW6QNXAGPVP" page="Design-sync bundle configuration" />) without branching the component code.
+Without a provider, the chips are buttons with no `onClick` — static badges that still render the path, symbol, and title correctly. This is what lets the same compiled MDX render in the interactive reader and in unwired static hosts without branching the component code.
 </Note>
 
 ### How the reader shell wires it

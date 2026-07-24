@@ -54,8 +54,3 @@ next-env.d.ts
 .playwright-cli
 # cygwin/git-bash crash artifacts
 *.stackdump
-.ds-sync/
-ds-bundle/
-.design-sync/.cache/
-.design-sync/learnings/
-.design-sync/node_modules
