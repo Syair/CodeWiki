@@ -1,9 +1,20 @@
 "use client";
 
-import { useEffect, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { RefreshCw, AlertTriangle } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  FileCheck2,
+  Loader2,
+  RefreshCw,
+  RotateCcw,
+} from "lucide-react";
 import { GEN_PHASE_LABELS } from "@/lib/wiki/gen-events";
+import {
+  runPageRefresh,
+  runPageRevalidation,
+} from "@/lib/wiki/page-refresh-client";
 import { useAgents, type Agent } from "./use-agents";
 import { useGeneration } from "./use-generation";
 import { GenerationProgress } from "./generation-progress";
@@ -20,12 +31,18 @@ type Props = {
   headSha: string | null;
 };
 
+type LocalState =
+  | { phase: "idle" }
+  | { phase: "running"; action: "refresh" | "revalidate" }
+  | { phase: "done"; message: string }
+  | { phase: "review"; summary: string }
+  | { phase: "error"; message: string; needsFullRepair: boolean };
+
 /**
- * Per-page regen modal. Differs from GenerateModal in shape — the page
- * already has an identity (slug + title), so the form view is replaced with
- * a confirmation showing current `generated_at_sha` vs HEAD. Same generation
- * machinery underneath (useGeneration → /api/generate/page), just with
- * `overwriteSlug` set.
+ * Per-Page freshness modal (ADR-0039). Localized Page refresh is the default,
+ * explicit Revalidation is the zero-generation path, and complete rebuilding
+ * remains a separately requested escape hatch through the legacy generation
+ * pipeline.
  */
 export function RegenerateModal({
   open,
@@ -38,43 +55,157 @@ export function RegenerateModal({
   const router = useRouter();
   const [, startTransition] = useTransition();
   const { agents, agentId, setAgentId, model, setModel } = useAgents(open);
-  const { progress, running, run, cancel, reset } = useGeneration();
+  const {
+    progress,
+    running: generationRunning,
+    run: runGeneration,
+    cancel: cancelGeneration,
+    reset: resetGeneration,
+  } = useGeneration();
+  const [local, setLocal] = useState<LocalState>({ phase: "idle" });
+  const abortRef = useRef<AbortController | null>(null);
+
+  const localRunning = local.phase === "running";
+  const running = localRunning || generationRunning;
+
+  const resetAll = () => {
+    setLocal({ phase: "idle" });
+    resetGeneration();
+  };
 
   const closeAndReset = () => {
     if (running) return;
-    reset();
+    resetAll();
     onClose();
   };
 
-  // Abort streaming if the modal closes mid-flight.
   useEffect(() => {
-    if (!open) cancel();
-  }, [open, cancel]);
+    if (!open) {
+      abortRef.current?.abort();
+      cancelGeneration();
+    }
+  }, [open, cancelGeneration]);
 
-  const submit = () => {
+  const refresh = async () => {
     if (running || !agentId) return;
-    void run({ agentId, ...(model ? { model } : {}), overwriteSlug: slug });
+    const abort = new AbortController();
+    abortRef.current = abort;
+    setLocal({ phase: "running", action: "refresh" });
+    const result = await runPageRefresh(
+      { slug, agentId, ...(model ? { model } : {}) },
+      abort.signal,
+    );
+    abortRef.current = null;
+    if (result.status === "updated") {
+      setLocal({
+        phase: "done",
+        message: `Refreshed ${result.editsApplied} localized edit${result.editsApplied === 1 ? "" : "s"} in ${result.attempts} attempt${result.attempts === 1 ? "" : "s"}.`,
+      });
+    } else if (result.status === "revalidation-required") {
+      setLocal({
+        phase: "review",
+        summary:
+          result.summary ||
+          "The refresh Agent believes the existing Page remains accurate.",
+      });
+    } else {
+      const needsFullRepair = result.status === "needs-full-repair";
+      const message =
+        result.status === "transport-error"
+          ? result.message
+          : result.status === "conflict"
+            ? result.message
+            : result.status === "needs-full-repair" ||
+                result.status === "invalid"
+              ? result.errors.join("; ")
+              : result.status === "busy"
+                ? "Another wiki write is in progress. Try again shortly."
+                : result.status === "cancelled"
+                  ? "Cancelled"
+                  : `Page "${slug}" was not found.`;
+      setLocal({ phase: "error", message, needsFullRepair });
+    }
+  };
+
+  const revalidate = async () => {
+    if (running) return;
+    const abort = new AbortController();
+    abortRef.current = abort;
+    setLocal({ phase: "running", action: "revalidate" });
+    const result = await runPageRevalidation(slug, abort.signal);
+    abortRef.current = null;
+    if (result.status === "revalidated") {
+      setLocal({
+        phase: "done",
+        message: `Revalidated at ${result.verifiedAtSha}${result.sourceClean ? " from a committed-clean source snapshot" : " using current source hashes"}.`,
+      });
+    } else {
+      const message =
+        result.status === "transport-error"
+          ? result.message
+          : result.status === "conflict"
+            ? result.message
+            : result.status === "invalid"
+              ? result.errors.join("; ")
+              : result.status === "busy"
+                ? "Another wiki write is in progress. Try again shortly."
+                : result.status === "forbidden"
+                  ? "This caller is not authorized to Revalidate."
+                  : `Page "${slug}" was not found.`;
+      setLocal({ phase: "error", message, needsFullRepair: false });
+    }
+  };
+
+  const rebuild = () => {
+    if (running || !agentId) return;
+    setLocal({ phase: "idle" });
+    void runGeneration({
+      agentId,
+      ...(model ? { model } : {}),
+      overwriteSlug: slug,
+    });
   };
 
   const finishAndRefresh = () => {
-    reset();
+    resetAll();
     onClose();
-    startTransition(() => {
-      router.refresh();
-    });
+    startTransition(() => router.refresh());
   };
 
   if (!open) return null;
 
-  const availableAgents = agents?.filter((a) => a.available) ?? [];
-  const showingConfirm = progress.phase === "idle";
-  const showingProgress =
-    progress.phase !== "idle" &&
+  const availableAgents = agents?.filter((agent) => agent.available) ?? [];
+  const generationActive = progress.phase !== "idle";
+  const generationProgress =
+    generationActive &&
     progress.phase !== "done" &&
     progress.phase !== "error";
-  const showingDone = progress.phase === "done";
-  const showingError = progress.phase === "error";
+  const generationDone = progress.phase === "done";
+  const generationError = progress.phase === "error";
+  const showingConfirm = local.phase === "idle" && !generationActive;
   const shaChanged = !!headSha && headSha !== currentSha;
+
+  const footerStatus = showingConfirm
+    ? availableAgents.length === 0
+      ? "Revalidation is available; localized refresh needs a coding Agent."
+      : "Choose the cheapest truthful freshness action."
+    : local.phase === "running"
+      ? local.action === "refresh"
+        ? "Agent is assessing only the affected content…"
+        : "Recapturing current evidence without generation…"
+      : local.phase === "done"
+        ? local.message
+        : local.phase === "review"
+          ? "Agent proposed unchanged; your explicit confirmation is required."
+          : local.phase === "error"
+            ? "Freshness action did not write the Page."
+            : generationProgress
+              ? GEN_PHASE_LABELS[progress.phase]
+              : generationDone
+                ? `Rebuilt in ${progress.attempts} attempt${progress.attempts === 1 ? "" : "s"}.`
+                : generationError
+                  ? "Full Page rebuild failed."
+                  : null;
 
   return (
     <ModalShell
@@ -82,7 +213,7 @@ export function RegenerateModal({
       title={
         <>
           <h2 className="truncate text-sm font-semibold">
-            Regenerate &ldquo;{title}&rdquo;
+            Refresh &ldquo;{title}&rdquo;
           </h2>
           <p className="font-mono text-[10px] text-muted-foreground">
             {pageFileLabel(slug)}
@@ -91,18 +222,7 @@ export function RegenerateModal({
       }
       onClose={closeAndReset}
       closeDisabled={running}
-      footerStatus={
-        <>
-          {showingConfirm &&
-            (availableAgents.length === 0
-              ? "No coding agents detected on PATH."
-              : `Will overwrite this page using ${availableAgents.find((a) => a.id === agentId)?.name ?? agentId}.`)}
-          {showingProgress && GEN_PHASE_LABELS[progress.phase]}
-          {showingDone &&
-            `Regenerated in ${progress.attempts} attempt${progress.attempts === 1 ? "" : "s"}.`}
-          {showingError && "Regeneration failed."}
-        </>
-      }
+      footerStatus={footerStatus}
       footerActions={
         <>
           {showingConfirm && (
@@ -114,39 +234,110 @@ export function RegenerateModal({
                 Cancel
               </button>
               <button
-                onClick={submit}
+                onClick={revalidate}
+                className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted"
+              >
+                <FileCheck2 className="size-3" />
+                Content is still accurate
+              </button>
+              <button
+                onClick={refresh}
                 disabled={!agentId || availableAgents.length === 0}
                 className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <RefreshCw className="size-3" />
-                Regenerate page
+                Refresh affected content
               </button>
             </>
           )}
 
-          {showingProgress && (
+          {local.phase === "running" && (
             <button
-              onClick={() => {
-                cancel();
-                reset();
-                onClose();
-              }}
+              onClick={() => abortRef.current?.abort()}
               className="rounded-md border border-border px-3 py-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
             >
-              Cancel run
+              Cancel
             </button>
           )}
 
-          {showingDone && (
+          {local.phase === "review" && (
+            <>
+              <button
+                onClick={closeAndReset}
+                className="rounded-md px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground"
+              >
+                Keep Stale
+              </button>
+              <button
+                onClick={revalidate}
+                className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+              >
+                <FileCheck2 className="size-3" />
+                Confirm and Revalidate
+              </button>
+            </>
+          )}
+
+          {local.phase === "done" && (
             <button
               onClick={finishAndRefresh}
               className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
             >
-              Done — show new page
+              Done — show Page
             </button>
           )}
 
-          {showingError && (
+          {local.phase === "error" && (
+            <>
+              <button
+                onClick={closeAndReset}
+                className="rounded-md px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground"
+              >
+                Close
+              </button>
+              {local.needsFullRepair ? (
+                <button
+                  onClick={rebuild}
+                  disabled={!agentId || availableAgents.length === 0}
+                  className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                >
+                  <RotateCcw className="size-3" />
+                  Rebuild full Page
+                </button>
+              ) : (
+                <button
+                  onClick={() => setLocal({ phase: "idle" })}
+                  className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted"
+                >
+                  Try another action
+                </button>
+              )}
+            </>
+          )}
+
+          {generationProgress && (
+            <button
+              onClick={() => {
+                cancelGeneration();
+                resetAll();
+                onClose();
+              }}
+              className="rounded-md border border-border px-3 py-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              Cancel rebuild
+            </button>
+          )}
+
+          {generationDone && (
+            <button
+              onClick={finishAndRefresh}
+              className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+            >
+              Done — show rebuilt Page
+            </button>
+          )}
+
+          {generationError && (
             <>
               <button
                 onClick={closeAndReset}
@@ -155,11 +346,11 @@ export function RegenerateModal({
                 Close
               </button>
               <button
-                onClick={submit}
+                onClick={rebuild}
                 className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
               >
-                <RefreshCw className="size-3" />
-                Try again
+                <RotateCcw className="size-3" />
+                Try rebuild again
               </button>
             </>
           )}
@@ -177,12 +368,61 @@ export function RegenerateModal({
           setAgentId={setAgentId}
           model={model}
           setModel={setModel}
+          onRebuild={rebuild}
+          canRunAgent={!!agentId && availableAgents.length > 0}
         />
       )}
 
-      {(showingProgress || showingDone || showingError) && (
-        <GenerationProgress progress={progress} />
+      {local.phase === "running" && (
+        <div className="flex min-h-48 items-center justify-center gap-2 p-6 text-sm text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" />
+          {local.action === "refresh"
+            ? "Assessing stale evidence and preparing localized edits…"
+            : "Resolving References and recapturing hashes…"}
+        </div>
       )}
+
+      {local.phase === "review" && (
+        <div className="space-y-3 p-5">
+          <div className="flex items-start gap-2 rounded-md border border-blue-300 bg-blue-50 px-3 py-3 text-sm text-blue-950 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-100">
+            <FileCheck2 className="mt-0.5 size-4 shrink-0" />
+            <div>
+              <p className="font-medium">The Agent proposed no prose change.</p>
+              <p className="mt-1 text-xs opacity-90">{local.summary}</p>
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            The spawned Agent cannot clear the warning itself. Confirm only if
+            you can attest that the current Page still explains the changed
+            code accurately.
+          </p>
+        </div>
+      )}
+
+      {local.phase === "done" && (
+        <div className="flex min-h-48 items-center justify-center gap-2 p-6 text-sm">
+          <CheckCircle2 className="size-5 text-emerald-600" />
+          {local.message}
+        </div>
+      )}
+
+      {local.phase === "error" && (
+        <div className="space-y-3 p-5">
+          <div className="flex items-start gap-2 rounded-md border border-red-300 bg-red-50 px-3 py-3 text-sm text-red-950 dark:border-red-900 dark:bg-red-950/40 dark:text-red-100">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+            <span>{local.message}</span>
+          </div>
+          {local.needsFullRepair && (
+            <p className="text-xs text-muted-foreground">
+              Localized repair was unsafe. The existing Page is untouched; a
+              complete rebuild is available only through the explicit action
+              below.
+            </p>
+          )}
+        </div>
+      )}
+
+      {generationActive && <GenerationProgress progress={progress} />}
     </ModalShell>
   );
 }
@@ -197,6 +437,8 @@ function ConfirmView({
   setAgentId,
   model,
   setModel,
+  onRebuild,
+  canRunAgent,
 }: {
   slug: string;
   currentSha: string;
@@ -207,6 +449,8 @@ function ConfirmView({
   setAgentId: (id: string) => void;
   model: string;
   setModel: (id: string) => void;
+  onRebuild: () => void;
+  canRunAgent: boolean;
 }) {
   return (
     <div className="space-y-5 p-5">
@@ -224,31 +468,28 @@ function ConfirmView({
             <dd
               className={`font-mono ${shaChanged ? "text-amber-700 dark:text-amber-400" : ""}`}
             >
-              {headSha ?? <span className="text-muted-foreground">(not a git repo)</span>}
+              {headSha ?? (
+                <span className="text-muted-foreground">(not a git repo)</span>
+              )}
             </dd>
           </div>
         </dl>
-        {shaChanged ? (
-          <p className="mt-3 text-xs text-amber-800 dark:text-amber-300">
-            Code has changed since this page was generated. Regenerating will read the current code and overwrite the page in place.
-          </p>
-        ) : (
-          <p className="mt-3 text-xs text-muted-foreground">
-            Page is at HEAD. Regenerating will re-run the agent against the same code — useful if you want a different framing or the prompt changed.
-          </p>
-        )}
-      </div>
-
-      <div className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
-        <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-        <span>
-          <strong>Heads up:</strong> regeneration overwrites <code className="font-mono">{pageFileLabel(slug)}</code> on disk. If you&apos;ve hand-edited the page since generation, those edits will be lost.
-        </span>
+        <p
+          className={`mt-3 text-xs ${
+            shaChanged
+              ? "text-amber-800 dark:text-amber-300"
+              : "text-muted-foreground"
+          }`}
+        >
+          {shaChanged
+            ? "Code changed after this Page was generated. Refresh will preserve unaffected prose and edit only what the stale evidence justifies."
+            : "The Page is at HEAD. Revalidation records that the current prose remains accurate without invoking an Agent."}
+        </p>
       </div>
 
       <div>
         <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-          Agent and model
+          Agent for localized refresh
         </p>
         <AgentModelField
           agents={agents}
@@ -257,6 +498,26 @@ function ConfirmView({
           model={model}
           setModel={setModel}
         />
+      </div>
+
+      <div className="rounded-md border border-border px-3 py-3">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <p className="text-xs font-medium">Rebuild full Page</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Explicit escape hatch for broad changes. This can rewrite{" "}
+              <code className="font-mono">{pageFileLabel(slug)}</code> completely.
+            </p>
+          </div>
+          <button
+            onClick={onRebuild}
+            disabled={!canRunAgent}
+            className="flex shrink-0 items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <RotateCcw className="size-3" />
+            Rebuild…
+          </button>
+        </div>
       </div>
     </div>
   );

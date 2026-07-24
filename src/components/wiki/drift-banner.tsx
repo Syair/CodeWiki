@@ -11,7 +11,7 @@ import { RepairPanel } from "./repair-panel";
 
 /**
  * Freshness banner (CONTEXT.md "Freshness"). Stale keeps every symbol
- * resolvable, so the action is [Regenerate]; Broken means regeneration would
+ * resolvable, so the action is [Refresh]; Broken means refresh would
  * have nothing to anchor on, so the action is [Investigate] — an expandable
  * per-reference list where each row opens the cited source, plus the repair
  * panel proposing new anchors for the references that no longer resolve.
@@ -64,7 +64,7 @@ export function DriftBanner({
         {!isBroken && (
           <Button variant="outline" size="sm" onClick={onRegenerate}>
             <RefreshCw className="size-3" />
-            Regenerate
+            Refresh
           </Button>
         )}
         <Button

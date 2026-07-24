@@ -74,6 +74,31 @@ describe("classifyReference — the git optimization (unchanged file is fresh)",
   });
 });
 
+describe("classifyReference — Revalidated file hashes", () => {
+  it("uses a whole-file hash as freshness truth when the git baseline is old", () => {
+    const text = "current file contents";
+    const ref: Reference = {
+      kind: "file",
+      path: "src/a.ts",
+      body_hash: contentHash(text),
+    };
+    expect(
+      classifyReference(ref, {
+        file: "ok",
+        fileChanged: true,
+        detail: { kind: "file", text },
+      }).status,
+    ).toBe("fresh");
+    expect(
+      classifyReference(ref, {
+        file: "ok",
+        fileChanged: true,
+        detail: { kind: "file", text: "changed again" },
+      }).status,
+    ).toBe("stale");
+  });
+});
+
 describe("classifyReference — file kind", () => {
   it("changed file → stale", () => {
     const probe: Probe = { file: "ok", fileChanged: true, detail: { kind: "file" } };

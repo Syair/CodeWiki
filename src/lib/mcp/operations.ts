@@ -40,6 +40,10 @@ import {
   type SavePageInput,
   type SavePageOutcome,
 } from "@/lib/wiki/save-page";
+import {
+  revalidatePage,
+  type RevalidatePageResult,
+} from "@/lib/wiki/page-refresh";
 import type { Frontmatter, PageType } from "@/lib/wiki/schema";
 import { resolveAgentWikiTarget } from "@/lib/wiki/target";
 import {
@@ -251,4 +255,33 @@ export async function savePageOp(
     if (err instanceof SavePageError) throw new McpUserError(err.message);
     throw err;
   }
+}
+
+/**
+ * Explicit Revalidation by the direct change-author Agent (ADR-0039). The
+ * caller supplies the Page id/slug it just inspected; CodeWiki recaptures
+ * evidence without changing prose or generation authorship.
+ */
+export async function revalidatePageOp(
+  ref: string,
+  callCwd?: string,
+): Promise<RevalidatePageResult> {
+  const { cwd, wikiDir } = await resolveAgentWikiTarget(callCwd);
+  let slug = ref;
+  if (!(await readPage(slug, wikiDir))) {
+    const map = await loadOrBuildRoutingMap(wikiDir);
+    const page = map.pages.find((candidate) => candidate.id === ref);
+    if (!page) {
+      throw new McpUserError(
+        `No Page with slug or id "${ref}" — inspect get_page or the routing map first.`,
+      );
+    }
+    slug = page.slug;
+  }
+  return revalidatePage({
+    slug,
+    authority: "direct",
+    cwd,
+    wikiDir,
+  });
 }

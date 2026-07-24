@@ -35,6 +35,8 @@ const STRING_SCALAR_KEYS = new Set([
   "provenance",
   "generated_at_sha",
   "generated_at",
+  "verified_at_sha",
+  "verified_at",
 ]);
 
 /** Values YAML would coerce away from string (numbers, sci-notation, bools, null). */

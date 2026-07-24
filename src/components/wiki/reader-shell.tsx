@@ -40,7 +40,7 @@ type Props = {
   tocEntries: string[];
   pages: PageSummary[];
   /** Short SHA at HEAD when the page was server-rendered, or null if the
-   *  target isn't a git repo. Drives the Regenerate confirm dialog. */
+   *  target isn't a git repo. Drives the Page freshness dialog. */
   currentHeadSha: string | null;
   /** Per-reference drift computed server-side at view time (ADR-0002).
    *  Null when the check itself failed — rendered as "unknown". */
@@ -327,7 +327,7 @@ export function ReaderShell({
                   className="mt-3 w-full"
                 >
                   <RefreshCw className="size-3" />
-                  Regenerate
+                  Refresh
                 </Button>
 
                 {/* Manual consolidation (ADR-0015): re-file or merge this page
