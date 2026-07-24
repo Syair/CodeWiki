@@ -151,6 +151,16 @@ export const FrontmatterSchema = z.object({
   parent: z.string().min(1).optional(),
   /** How this page was created (ADR-0014). Defaults to `outline` when absent. */
   provenance: z.enum(PROVENANCE).optional(),
+  /**
+   * The commit this page's evidence was captured against. Deliberately *not*
+   * format-checked: frontmatter comes from whatever repo CodeWiki was pointed
+   * at, and a schema failure here does not merely drop the field — the page
+   * throws at compile (`compilePageWithComponents`) and falls out of every
+   * sweep (`splitPage` returns null). A page must stay readable even when its
+   * stamp is junk. Sha *shape* is enforced at the one seam a bad one can hurt:
+   * the GitPort (`@/lib/git`) rejects anything that is not a git object name
+   * before it can become a `git` argv, and degrades to its usual null.
+   */
   generated_at_sha: z.string().min(1),
   generated_at: z.string().datetime().optional(),
   generated_by: z
@@ -160,7 +170,9 @@ export const FrontmatterSchema = z.object({
     })
     .optional(),
   /** Explicit verification metadata (ADR-0039). Kept separate from generation
-   * because Revalidation changes evidence, not prose authorship. */
+   * because Revalidation changes evidence, not prose authorship. Same
+   * untrusted-stamp contract as {@link FrontmatterSchema}'s
+   * `generated_at_sha`: shape is the GitPort's business, not the schema's. */
   verified_at_sha: z.string().min(1).optional(),
   verified_at: z.string().datetime().optional(),
   verified_by: z.enum(["human", "direct"]).optional(),

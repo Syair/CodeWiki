@@ -409,6 +409,52 @@ describe("generatePage (fake agent)", () => {
     if (!result.ok) expect(result.phase).toBe("agent");
   });
 
+  it("regen preserves the page's role stamp instead of demoting a Category (ADR-0032)", async () => {
+    // A Category shelf: role is stamped in code at write time and never authored
+    // by the agent, so a regen that doesn't read it back drops the key — and
+    // roleOf() then infers "area" from type: overview, silently demoting the
+    // page in the navigation forest.
+    await writeFile(
+      join(wikiDir, "platform.mdx"),
+      [
+        "---",
+        "id: 01JCATEGORY",
+        "title: Platform",
+        "type: overview",
+        "role: category",
+        "provenance: structural",
+        "generated_at_sha: abc123",
+        "---",
+        "",
+        "Shelf prose.",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    const agent = createFakeAgent({
+      respond: fence(
+        "---\ntitle: Platform\ntype: overview\ngenerated_at_sha: abc123\n---\n\nRewritten prose.\n",
+      ),
+    });
+
+    const result = await generatePage({
+      agent,
+      topic: "Platform",
+      cwd,
+      wikiDir,
+      git: fakeGit,
+      overwriteSlug: "platform",
+    });
+
+    expect(result.ok).toBe(true);
+    const written = splitPage(await readFile(join(wikiDir, "platform.mdx"), "utf8"))!;
+    expect(written.body).toContain("Rewritten prose.");
+    expect(written.frontmatter.role).toBe("category");
+    // The rest of the read-back identity is unchanged by the role fix.
+    expect(written.frontmatter.id).toBe("01JCATEGORY");
+    expect(written.frontmatter.provenance).toBe("structural");
+  });
+
   it("reformat: repairs a corrupt page in place, feeding the broken source back and keeping its id", async () => {
     // A page corrupted by an external editor: YAML the strict parser rejects
     // plus a component outside the locked vocabulary.

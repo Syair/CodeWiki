@@ -609,6 +609,47 @@ describe("explicit Revalidation", () => {
     ).toMatch(/^[0-9a-f]{16}$/);
   });
 
+  it("resolves CrossLinks against a rebuilt map when index.json is absent", async () => {
+    // The routing map is a rebuildable cache (ADR-0013): a missing or
+    // version-stale index.json means "cold", not "this wiki has no pages". Read
+    // as nullable, every authored CrossLink on an untouched Page reads dangling.
+    await writeFile(
+      join(wikiDir, "session-store.mdx"),
+      [
+        "---",
+        "id: PAGE_SESSION",
+        "title: Session store",
+        "type: module",
+        "generated_at_sha: old0000",
+        "---",
+        "",
+        "# Session store",
+        "",
+        "Prose.",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    await writeFile(
+      pagePath,
+      pageSource().replace(
+        "The surrounding request flow remains unchanged.",
+        'Tokens live in <CrossLink page="Session store" />.',
+      ),
+      "utf8",
+    );
+
+    const result = await revalidatePage({
+      slug: "login-flow",
+      authority: "direct",
+      cwd,
+      wikiDir,
+      git: createFakeGit({ headSha: "new1234", dirtyFiles: [] }),
+    });
+
+    expect(result).toMatchObject({ status: "revalidated" });
+  });
+
   it("rejects a non-authoritative spawned revalidation request", async () => {
     const before = await readFile(pagePath, "utf8");
     const result = await revalidatePage({

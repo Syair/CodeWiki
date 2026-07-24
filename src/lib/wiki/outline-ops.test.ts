@@ -4,7 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeAgent, type Agent } from "@/lib/agents";
 import { WIKI_DIR } from "./read";
-import { getState, patchState, type DraftPage } from "./outline-state";
+import {
+  clearAbortController,
+  getAbortController,
+  getState,
+  newAbortController,
+  patchState,
+  type DraftPage,
+} from "./outline-state";
 import type { RunPipelineOptions } from "./outline-run";
 import type { StartBatchOptions } from "./outline-batch";
 import type { CoverageGap, CoverageReport, CoverageGraph } from "./coverage";
@@ -134,6 +141,7 @@ describe("outline-ops", () => {
     await mkdir(wikiDir, { recursive: true });
   });
   afterEach(async () => {
+    clearAbortController(cwd);
     await rm(cwd, { recursive: true, force: true });
   });
 
@@ -583,6 +591,39 @@ describe("outline-ops", () => {
       expect(calls.retryOnePage[0]).toMatchObject({ pageId: "p" });
     });
 
+    it("leaves the live batch controller alone when retrying mid-batch", () => {
+      // The one-click path: a row failed under ADR-0011 partial-failure-continue
+      // while the rest of the batch is still generating. runBatch closed over
+      // this controller and threads its signal into every in-flight generatePage,
+      // so replacing it here would SIGTERM every running page and drop the queue.
+      patchState(cwd, {
+        phase: "batching",
+        batch: [failed, { ...failed, id: "live", status: "running" }],
+      });
+      const controller = newAbortController(cwd);
+      const { deps, calls } = makeDeps();
+
+      const r = retryOutlinePage({ cwd, wikiDir, agentId: "c", pageId: "p" }, deps);
+
+      expect(r.ok).toBe(true);
+      expect(calls.retryOnePage[0]).toMatchObject({ pageId: "p" });
+      expect(controller.signal.aborted).toBe(false);
+      expect(getAbortController(cwd)).toBe(controller);
+    });
+
+    it("mints a fresh controller when the previous run was cancelled", () => {
+      patchState(cwd, { phase: "summary", batch: [failed] });
+      const cancelled = newAbortController(cwd);
+      cancelled.abort();
+
+      retryOutlinePage({ cwd, wikiDir, agentId: "c", pageId: "p" }, makeDeps().deps);
+
+      // Otherwise the retry would inherit an already-aborted signal and die on
+      // its first agent call.
+      expect(getAbortController(cwd)).not.toBe(cancelled);
+      expect(getAbortController(cwd)?.signal.aborted).toBe(false);
+    });
+
     it("404s an unknown page and 409s a non-failed page or wrong phase", () => {
       patchState(cwd, { phase: "summary", batch: [failed] });
       expect(
@@ -706,6 +747,36 @@ describe("outline-ops", () => {
     it("returns the current state", () => {
       patchState(cwd, { phase: "review" });
       expect(outlineSnapshot({ cwd }).phase).toBe("review");
+    });
+
+    it("keeps the server-only preparedRun out of every op's snapshot", () => {
+      // preparedRun carries a whole RoutingMap plus the Planning Brief text —
+      // server-only input for scope-aware Re-propose, and half a megabyte the
+      // routes would otherwise serialize to the browser on every edit/approve.
+      const preparedRun = {
+        kind: "batch" as const,
+        slices: [],
+        pageBudget: 8,
+        brief: { pages: [], totalPages: 0, includedPages: 0, truncated: false, text: "{}" },
+        map: emptyMap,
+      };
+      patchState(cwd, { phase: "review", draftPages: [draft("a")], preparedRun });
+
+      const edited = editOutline({ cwd, action: { op: "rename", id: "a", title: "New" } });
+      expect(edited.ok).toBe(true);
+      if (!edited.ok) return;
+      expect(Object.keys(edited.snapshot)).not.toContain("preparedRun");
+
+      const approved = approveOutline(
+        { cwd, wikiDir, agentId: "c", pageIds: ["a"] },
+        makeDeps().deps,
+      );
+      expect(approved.ok).toBe(true);
+      if (!approved.ok) return;
+      expect(Object.keys(approved.snapshot)).not.toContain("preparedRun");
+      expect(Object.keys(outlineSnapshot({ cwd }))).not.toContain("preparedRun");
+      // Redacted at the seam only — the server still holds it for Re-propose.
+      expect(getState(cwd).preparedRun).toBe(preparedRun);
     });
   });
 

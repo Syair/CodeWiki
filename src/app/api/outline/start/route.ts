@@ -1,7 +1,6 @@
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { startPlanning } from "@/lib/wiki/planning-ops";
 import type { PlanningIntent } from "@/lib/wiki/outline-state";
-import { handle, HttpError, parseJson } from "@/app/api/http";
+import { handle, HttpError, parseJson, requireProjectTarget } from "@/app/api/http";
 import { opResponse } from "../respond";
 import { z } from "zod";
 
@@ -12,6 +11,7 @@ type Body = {
   agentId: string;
   /** Optional `--model` selection for the agent CLI (validated server-side). */
   model?: string;
+  /** Target codebase. Must name a *registered* project (409 otherwise). */
   cwd?: string;
   intent?: PlanningIntent;
   scoutBudget?: number;
@@ -40,7 +40,7 @@ export async function POST(req: Request) {
     const intent = PlanningIntentSchema.safeParse(body.intent ?? { kind: "default" });
     if (!intent.success) throw new HttpError(400, "Invalid Planning intent");
 
-    const { cwd, wikiDir } = await resolveAppWikiTarget({ cwd: body.cwd });
+    const { cwd, wikiDir } = await requireProjectTarget({ cwd: body.cwd });
     return opResponse(
       await startPlanning({
         cwd,

@@ -55,7 +55,13 @@ export type ApplyResults = {
 /**
  * Merge `dissolve` into `keep`: fold its references into keep, repoint every
  * inbound cross-link and child page to keep, then delete it. Throws if either
- * id is missing or they're the same page.
+ * id is missing, if they're the same page, or if the merge would close a
+ * parent cycle.
+ *
+ * Merging a page into its **own child** is legal and common (the detector picks
+ * the survivor by reference count, with no forest awareness): the survivor then
+ * inherits the dissolved page's parent instead of becoming its own parent — a
+ * self-cycle would hide it and its whole subtree from the navigation forest.
  */
 export async function applyMerge(
   wikiDir: string,
@@ -68,6 +74,12 @@ export async function applyMerge(
   const dissolvePage = pages.find((p) => p.id === dissolve);
   if (!keepPage) throw new Error(`Merge keep page ${keep} not found`);
   if (!dissolvePage) throw new Error(`Merge dissolve page ${dissolve} not found`);
+  // Dissolving a *deeper* ancestor of the survivor cannot be repaired by
+  // inheritance: the ancestor's child that still sits above the survivor would
+  // be re-parented onto it, closing a cycle. Refuse, as applyReparent does.
+  if (isAncestor(pages, dissolve, keep) && keepPage.data.parent !== dissolve) {
+    throw new Error("Merge would create a cycle");
+  }
 
   // 1. Fold the dissolved page's references into the survivor.
   unionReferences(keepPage, dissolvePage);
@@ -87,8 +99,14 @@ export async function applyMerge(
       touched = true;
     }
     if (page.data.parent === dissolve) {
-      setParent(page, keep);
-      childrenReparented++;
+      if (page.id === keep) {
+        // The survivor was the dissolved page's child: it inherits its parent
+        // (a root when the dissolved page had none), never itself.
+        setParent(page, (dissolvePage.data.parent as string) ?? null);
+      } else {
+        setParent(page, keep);
+        childrenReparented++;
+      }
       touched = true;
     }
     if (touched) changed.push(page);

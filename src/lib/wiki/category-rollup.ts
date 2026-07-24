@@ -9,8 +9,8 @@
  *
  * The agent sees only Page titles, purposes, and roles — never source — so the rollup
  * cannot smuggle a file into the coverage denominator. Its input is a fixed set
- * of Pages; its output is a partition of those Pages into a bounded band of
- * named Categories.
+ * of Pages; its output is a partition of those Pages into named Categories each
+ * holding a bounded band of Pages.
  */
 
 import { z } from "zod";
@@ -45,9 +45,16 @@ function handleFor(index: number): string {
 
 /**
  * Validate an agent's raw plan against the fixed Page set: it must be a true
- * *partition* — every Page assigned exactly once, no unknown handle — sit within
- * the Category band, and use topic-noun titles. Returns the human-readable
- * errors folded into the retry prompt (empty ⇒ valid).
+ * *partition* — every Page assigned exactly once, no unknown handle — keep each
+ * Category within the band's **ceiling**, and use topic-noun titles. Returns the
+ * human-readable errors folded into the retry prompt (empty ⇒ valid).
+ *
+ * The band bounds **Pages per Category**, never the number of Categories — the
+ * two readings are not the same constraint (the count follows from the band plus
+ * the size of the Page set), and the prompt states the same reading this checks.
+ * Only the ceiling is a hard error: per ADR-0032 a Category thinned below `min`
+ * is a *gated dissolve/merge proposal* for the rebalance pass, not an invalid
+ * plan, so the floor is stated to the agent as guidance and left unenforced here.
  */
 export function validateCategoryPlan(
   raw: z.infer<typeof CategoryPlanRawSchema>,
@@ -81,8 +88,10 @@ export function validateCategoryPlan(
 }
 
 /**
- * Build the rollup prompt: the Pages as a handle + role + title + purpose list, and the
- * instruction to partition them into a bounded band of reader-facing Categories.
+ * Build the rollup prompt: the Pages as a handle + role + title + purpose list,
+ * and the instruction to partition them into reader-facing Categories of a
+ * bounded size. The band it states is the one {@link validateCategoryPlan}
+ * checks — Pages *per Category* — so an obeyed prompt cannot fail validation.
  * The partition contract (each Page exactly once) is stated explicitly so the
  * agent doesn't drop or duplicate one.
  */
@@ -112,7 +121,7 @@ ${pageBlocks}
 
 ## Your task
 
-Partition the Pages into **${band.min}–${band.max} Categories**. For **each** Category emit a JSON object with:
+Partition the Pages into Categories that each hold **${band.min}–${band.max} Pages** — use the fewest shelves that respects it, so the top level stays scannable. For **each** Category emit a JSON object with:
 
 - **title** — ${TITLE_RULE_PROMPT}
 - **purpose** — one sentence: what unifies the Pages on this shelf.

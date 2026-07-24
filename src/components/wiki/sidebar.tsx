@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   CalendarClock,
@@ -39,6 +39,37 @@ const TYPE_ORDER: Record<PageType, number> = {
 
 function byTypeThenTitle(a: PageSummary, b: PageSummary): number {
   return TYPE_ORDER[a.type] - TYPE_ORDER[b.type] || a.title.localeCompare(b.title);
+}
+
+/**
+ * Navigation forest (ADR-0013): roots + children-by-parent derived from the
+ * `parent` pointers. Pre-migration pages (no id/parent) all read as roots, so
+ * this degrades to a flat list until the first consolidation/migration runs.
+ *
+ * Pure and hoisted out of the render body so the sidebar can memoize it — a
+ * drag on the resize gutter re-renders at pointer frequency, and rebuilding a
+ * few hundred pages' Set, Map, and two `localeCompare` sorts per move event is
+ * work the width change cannot possibly have invalidated.
+ */
+export function buildForest(pages: readonly PageSummary[]): {
+  roots: PageSummary[];
+  childrenByParent: Map<string, PageSummary[]>;
+} {
+  const ids = new Set(pages.map((p) => p.id).filter(Boolean) as string[]);
+  const childrenByParent = new Map<string, PageSummary[]>();
+  const roots: PageSummary[] = [];
+  for (const p of pages) {
+    if (p.parent && ids.has(p.parent)) {
+      const arr = childrenByParent.get(p.parent) ?? [];
+      arr.push(p);
+      childrenByParent.set(p.parent, arr);
+    } else {
+      roots.push(p);
+    }
+  }
+  roots.sort(byTypeThenTitle);
+  for (const arr of childrenByParent.values()) arr.sort(byTypeThenTitle);
+  return { roots, childrenByParent };
 }
 
 // Resizable sidebar width. Fixed 256px clipped long/nested titles with no
@@ -78,16 +109,26 @@ function useSidebarWidth(): {
     const startX = e.clientX;
     const startW = width;
     let latest = startW;
+    // A high-rate pointer fires several moves per frame, and each setWidth
+    // re-renders the whole page forest. Coalesce to one update per frame — the
+    // rail can't move faster than it paints anyway.
+    let frame = 0;
     const onMove = (ev: PointerEvent) => {
       latest = Math.min(
         SIDEBAR_MAX_W,
         Math.max(SIDEBAR_MIN_W, startW + (ev.clientX - startX)),
       );
-      setWidth(latest);
+      if (frame !== 0) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        setWidth(latest);
+      });
     };
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      if (frame !== 0) cancelAnimationFrame(frame);
+      setWidth(latest);
       document.body.style.userSelect = "";
       try {
         localStorage.setItem(SIDEBAR_WIDTH_KEY, String(latest));
@@ -354,24 +395,11 @@ export function WikiSidebar({
   const planActive =
     outlinePhase !== "idle" && outlinePhase !== "summary" && outlinePhase !== "error";
 
-  // Navigation forest (ADR-0013): roots + children-by-parent derived from the
-  // `parent` pointers. Pre-migration pages (no id/parent) all read as roots, so
-  // this degrades to a flat list until the first consolidation/migration runs.
-  const ids = new Set(pages.map((p) => p.id).filter(Boolean) as string[]);
-  const childrenByParent = new Map<string, PageSummary[]>();
-  const roots: PageSummary[] = [];
-  for (const p of pages) {
-    if (p.parent && ids.has(p.parent)) {
-      const arr = childrenByParent.get(p.parent) ?? [];
-      arr.push(p);
-      childrenByParent.set(p.parent, arr);
-    } else {
-      roots.push(p);
-    }
-  }
-  roots.sort(byTypeThenTitle);
-  for (const arr of childrenByParent.values()) arr.sort(byTypeThenTitle);
-  const activeAncestors = activeAncestorSlugs(pages, currentSlug);
+  const { roots, childrenByParent } = useMemo(() => buildForest(pages), [pages]);
+  const activeAncestors = useMemo(
+    () => activeAncestorSlugs(pages, currentSlug),
+    [pages, currentSlug],
+  );
 
   return (
     <>

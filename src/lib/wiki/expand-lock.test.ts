@@ -1,10 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtemp, mkdir, writeFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, writeFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { WIKI_DIR } from "./read";
 import {
+  acquireExpandLock,
   tryAcquireExpandLock,
   releaseExpandLock,
   withExpandLock,
@@ -23,9 +24,10 @@ describe("expand-lock", () => {
   });
 
   it("grants the lock once, refuses while held, regrants after release", async () => {
-    expect(await tryAcquireExpandLock(join(cwd, WIKI_DIR))).toBe(true);
+    const token = await acquireExpandLock(join(cwd, WIKI_DIR));
+    expect(token).not.toBeNull();
     expect(await tryAcquireExpandLock(join(cwd, WIKI_DIR))).toBe(false);
-    await releaseExpandLock(join(cwd, WIKI_DIR));
+    await releaseExpandLock(join(cwd, WIKI_DIR), token!);
     expect(await tryAcquireExpandLock(join(cwd, WIKI_DIR))).toBe(true);
   });
 
@@ -74,5 +76,64 @@ describe("expand-lock", () => {
     });
     expect(res).toEqual({ ok: false, reason: "busy" });
     await releaseExpandLock(join(cwd, WIKI_DIR));
+  });
+
+  it("refuses to release a lock that was broken and re-acquired by someone else", async () => {
+    const mine = await acquireExpandLock(join(cwd, WIKI_DIR), { ttlMs: 10, now: 1000 });
+    expect(mine).not.toBeNull();
+    // Our lock ages out and a fresh contender takes it.
+    const theirs = await acquireExpandLock(join(cwd, WIKI_DIR), { ttlMs: 10, now: 1_000_000 });
+    expect(theirs).not.toBeNull();
+    expect(theirs).not.toBe(mine);
+
+    // Finishing up must not delete the lock we no longer own.
+    await releaseExpandLock(join(cwd, WIKI_DIR), mine!);
+    await expect(stat(join(cwd, LOCK_DIR))).resolves.toBeTruthy();
+    await releaseExpandLock(join(cwd, WIKI_DIR), theirs!);
+    await expect(stat(join(cwd, LOCK_DIR))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("leaves a live critical section's stolen lock intact when that section finishes", async () => {
+    // The scenario the module exists for, with the holder still *running*: a
+    // contender TTL-breaks a lock whose critical section has not finished. The
+    // broken holder's release must not take the new holder's lock down with it.
+    let stolen: string | null = null;
+    const res = await withExpandLock(join(cwd, WIKI_DIR), async () => {
+      stolen = await acquireExpandLock(join(cwd, WIKI_DIR), {
+        ttlMs: 1,
+        now: Date.now() + 60_000,
+      });
+      return "done";
+    });
+
+    expect(res).toEqual({ ok: true, value: "done" });
+    expect(stolen).not.toBeNull();
+    await expect(stat(join(cwd, LOCK_DIR))).resolves.toBeTruthy();
+    await releaseExpandLock(join(cwd, WIKI_DIR), stolen!);
+  });
+
+  it("grants a broken stale lock to exactly one of two simultaneous contenders", async () => {
+    await mkdir(join(cwd, LOCK_DIR), { recursive: true });
+    await writeFile(
+      join(cwd, LOCK_DIR, "meta.json"),
+      JSON.stringify({ pid: 2 ** 30, host: hostname(), startedAt: Date.now() }),
+      "utf8",
+    );
+    const held = await Promise.all([
+      acquireExpandLock(join(cwd, WIKI_DIR)),
+      acquireExpandLock(join(cwd, WIKI_DIR)),
+    ]);
+    expect(held.filter((token) => token !== null)).toHaveLength(1);
+  });
+
+  it("leaves no broken-lock debris behind after breaking a stale holder", async () => {
+    await mkdir(join(cwd, LOCK_DIR), { recursive: true });
+    await writeFile(
+      join(cwd, LOCK_DIR, "meta.json"),
+      JSON.stringify({ pid: 2 ** 30, host: hostname(), startedAt: Date.now() }),
+      "utf8",
+    );
+    expect(await tryAcquireExpandLock(join(cwd, WIKI_DIR))).toBe(true);
+    expect(await readdir(join(cwd, WIKI_DIR, ".locks"))).toEqual(["expand"]);
   });
 });

@@ -134,6 +134,68 @@ describe("proposal backlog persistence", () => {
     expect(entries.find((entry) => entry.id === drafts[1].id)?.status).toBe("approved");
   });
 
+  it("returns one draft per id when a merge emits the same proposal twice", async () => {
+    // Two `DraftPage`s sharing one id survive into `state.batch`, where every
+    // `find`/`findIndex` resolves the first — the second row never leaves
+    // "queued". One backlog entry must yield exactly one draft.
+    const a = slice("area:a", "src/a.ts", "src/a-context.ts");
+    const duplicate = proposal("Auth flow", a.id, "src/a.ts");
+    const drafts = await persistMergedProposals({
+      cwd, wikiDir,
+      proposals: [duplicate, { ...duplicate }],
+      scouts: [scout(a.id)], slices: [a],
+    });
+
+    expect(drafts).toHaveLength(1);
+    expect(await readProposalBacklog(wikiDir)).toHaveLength(1);
+  });
+
+  it("merges two concurrent persists instead of dropping one", async () => {
+    const a = slice("area:a", "src/a.ts", "src/a-context.ts");
+    const b = slice("area:b", "src/b.ts", "src/b-context.ts");
+    await Promise.all([
+      persistMergedProposals({
+        cwd, wikiDir, proposals: [proposal("A flow", a.id, "src/a.ts")],
+        scouts: [scout(a.id)], slices: [a],
+      }),
+      persistMergedProposals({
+        cwd, wikiDir, proposals: [proposal("B flow", b.id, "src/b.ts")],
+        scouts: [scout(b.id)], slices: [b],
+      }),
+    ]);
+
+    const titles = (await readProposalBacklog(wikiDir)).map((entry) => entry.title).sort();
+    expect(titles).toEqual(["A flow", "B flow"]);
+  });
+
+  it("keeps proposals persisted while a refresh is re-hashing its snapshot", async () => {
+    // The refresh reads, then spends a long await-heavy hashing pass, then
+    // writes. Writing its pre-read array back would delete everything a
+    // concurrent scout-ahead persisted in the meantime.
+    const a = slice("area:a", "src/a.ts", "src/a-context.ts");
+    const b = slice("area:b", "src/b.ts", "src/b-context.ts");
+    await persistMergedProposals({
+      cwd, wikiDir,
+      proposals: Array.from({ length: 20 }, (_, index) =>
+        proposal(`Flow ${index}`, a.id, "src/a.ts")),
+      scouts: [scout(a.id)], slices: [a],
+    });
+
+    const refreshing = refreshProposalBacklog({
+      cwd, wikiDir, map: buildRoutingMap([]),
+      liveGapFiles: ["src/a.ts"], slices: [a], decisions: [],
+    });
+    await persistMergedProposals({
+      cwd, wikiDir, proposals: [proposal("B flow", b.id, "src/b.ts")],
+      scouts: [scout(b.id)], slices: [b],
+    });
+    await refreshing;
+
+    const titles = (await readProposalBacklog(wikiDir)).map((entry) => entry.title);
+    expect(titles).toContain("B flow");
+    expect(titles).toHaveLength(21);
+  });
+
   it("applies every review preset while preferring Area diversity and marginal gaps", async () => {
     const a = slice("area:a", "src/a.ts", "src/a-context.ts");
     const b = slice("area:b", "src/b.ts", "src/b-context.ts");

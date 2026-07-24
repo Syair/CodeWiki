@@ -89,7 +89,7 @@ export async function readProposalBacklog(wikiDir: string): Promise<ProposalBack
   }
 }
 
-const writes = new Map<string, Promise<void>>();
+const writes = new Map<string, Promise<unknown>>();
 
 async function writeBacklogFile(path: string, entries: ProposalBacklogEntry[]): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
@@ -99,21 +99,23 @@ async function writeBacklogFile(path: string, entries: ProposalBacklogEntry[]): 
   );
 }
 
-async function enqueueBacklogWrite(wikiDir: string, work: () => Promise<void>): Promise<void> {
+/**
+ * Serialize a backlog read-modify-write against a per-path promise chain. The
+ * *read* has to happen inside `work` — every writer here replaces the whole
+ * `entries` array, so a snapshot taken before entering the chain would silently
+ * overwrite whatever landed while it waited. Expensive preparation (hashing a
+ * proposal's source files) belongs outside; only the merge belongs in here.
+ */
+async function enqueueBacklogWrite<T>(wikiDir: string, work: () => Promise<T>): Promise<T> {
   const path = planningBacklogPath(wikiDir);
-  const prior = writes.get(path) ?? Promise.resolve();
+  const prior: Promise<unknown> = writes.get(path) ?? Promise.resolve();
   const next = prior.catch(() => {}).then(work);
   writes.set(path, next);
   try {
-    await next;
+    return await next;
   } finally {
     if (writes.get(path) === next) writes.delete(path);
   }
-}
-
-async function writeBacklog(wikiDir: string, entries: ProposalBacklogEntry[]): Promise<void> {
-  const path = planningBacklogPath(wikiDir);
-  await enqueueBacklogWrite(wikiDir, () => writeBacklogFile(path, entries));
 }
 
 export async function persistMergedProposals(input: {
@@ -126,15 +128,19 @@ export async function persistMergedProposals(input: {
   now?: string;
 }): Promise<DraftPage[]> {
   const now = input.now ?? new Date().toISOString();
-  const existing = await readProposalBacklog(input.wikiDir);
-  const byId = new Map(existing.map((entry) => [entry.id, entry]));
   const scoutBySlice = new Map(input.scouts.map((scout) => [scout.sliceId, scout]));
   const sliceById = new Map(input.slices.map((slice) => [slice.id, slice]));
-  const drafts: DraftPage[] = [];
+  // Keyed by id, not appended: a merge Agent can emit the same proposal twice
+  // (same normalized title + type + evidence ⇒ same `proposalBacklogId`), and
+  // two `DraftPage`s sharing one id break every `find`/`findIndex` downstream —
+  // an approved batch row with a duplicate id never leaves "queued".
+  const draftsById = new Map<string, DraftPage>();
+  const freshById = new Map<string, ProposalBacklogEntry>();
 
+  // Hashing each proposal's source files is slow, so it runs *outside* the
+  // write queue; only the merge below is serialized against other writers.
   for (const proposal of input.proposals) {
     const id = proposalBacklogId(proposal);
-    const prior = byId.get(id);
     const sourceSlices = proposal.evidence.sourceSliceIds
       .map((sliceId) => sliceById.get(sliceId))
       .filter((slice): slice is PlanningSlice => Boolean(slice));
@@ -158,7 +164,9 @@ export async function persistMergedProposals(input: {
     const entry: ProposalBacklogEntry = {
       ...draft,
       status: "ready",
-      createdAt: prior?.createdAt ?? now,
+      // Provisional: replaced under the write queue by the prior entry's
+      // `createdAt`, read there so a concurrent writer can't be clobbered.
+      createdAt: now,
       updatedAt: now,
       sourceFiles,
       sourceHashes,
@@ -173,11 +181,21 @@ export async function persistMergedProposals(input: {
       ),
       forcedParent: input.forcedParent ?? null,
     };
-    byId.set(id, entry);
-    drafts.push(draft);
+    draftsById.set(id, draft);
+    freshById.set(id, entry);
   }
-  await writeBacklog(input.wikiDir, [...byId.values()]);
-  return drafts;
+
+  const path = planningBacklogPath(input.wikiDir);
+  await enqueueBacklogWrite(input.wikiDir, async () => {
+    const byId = new Map(
+      (await readProposalBacklog(input.wikiDir)).map((entry) => [entry.id, entry]),
+    );
+    for (const [id, entry] of freshById) {
+      byId.set(id, { ...entry, createdAt: byId.get(id)?.createdAt ?? entry.createdAt });
+    }
+    await writeBacklogFile(path, [...byId.values()]);
+  });
+  return [...draftsById.values()];
 }
 
 function decisionStatus(
@@ -218,11 +236,17 @@ export async function refreshProposalBacklog(input: {
   forcedParentByArea?: Record<string, string | null>;
   now?: string;
 }): Promise<ProposalBacklogEntry[]> {
-  const entries = await readProposalBacklog(input.wikiDir);
   const sliceById = new Map(input.slices.map((slice) => [slice.id, slice]));
   const gaps = new Set(input.liveGapFiles);
   const now = input.now ?? new Date().toISOString();
-  for (const entry of entries) {
+  // Re-hashing every entry's source files is slow, so it runs against a
+  // snapshot taken outside the write queue. Only the *statuses* it derives are
+  // carried into the queue and re-applied to a freshly read array there — the
+  // whole-array write this used to do dropped anything a concurrent
+  // `persistMergedProposals` had added while the hashing ran.
+  const snapshot = await readProposalBacklog(input.wikiDir);
+  const statusById = new Map<string, ProposalBacklogStatus>();
+  for (const entry of snapshot) {
     const currentHashes = await hashSliceFiles(entry.sourceFiles, (path) =>
       readFile(join(input.cwd, path), "utf8"),
     );
@@ -255,13 +279,23 @@ export async function refreshProposalBacklog(input: {
         status = "ready";
       }
     }
-    if (status !== entry.status) {
+    statusById.set(entry.id, status);
+  }
+
+  const path = planningBacklogPath(input.wikiDir);
+  return enqueueBacklogWrite(input.wikiDir, async () => {
+    const entries = await readProposalBacklog(input.wikiDir);
+    let changed = false;
+    for (const entry of entries) {
+      const status = statusById.get(entry.id);
+      if (status === undefined || status === entry.status) continue;
       entry.status = status;
       entry.updatedAt = now;
+      changed = true;
     }
-  }
-  await writeBacklog(input.wikiDir, entries);
-  return entries;
+    if (changed) await writeBacklogFile(path, entries);
+    return entries;
+  });
 }
 
 export async function updateProposalBacklogStatus(

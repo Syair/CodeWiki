@@ -29,25 +29,31 @@ async function exists(path: string): Promise<boolean> {
 }
 
 /**
- * Pick a slug that doesn't collide with an existing page. If the candidate is
- * free, return it; otherwise append `-2`, `-3`, … until free.
+ * Pick a slug that doesn't collide with an existing page — or with a reserved
+ * route word. If the slugified candidate is free and valid, return it;
+ * otherwise append `-2`, `-3`, … until it is. A title like "Graph" or "Drift"
+ * slugifies onto a `/wiki/*` route (`RESERVED_SLUGS`), so it is *suffixed*
+ * (`graph` → `graph-2`) exactly as `category-write.ts` mints Category slugs —
+ * a Page may carry any title. Rejecting it here would throw away work already
+ * done: both callers resolve the slug after the agent has authored the page.
  */
 export async function resolveSlug(
   candidate: string,
   wikiDir: string,
 ): Promise<string> {
   const base = slugify(candidate);
-  if (!isValidSlug(base)) {
+  // `slugify` falls back to "page", so the only invalid base is a reserved word
+  // and the suffixed form always clears it. Kept as a guard, not a live path.
+  if (!isValidSlug(base) && !isValidSlug(`${base}-2`)) {
     throw new Error(`Cannot derive a valid slug from "${candidate}"`);
   }
   const dir = wikiDir;
   let slug = base;
   let i = 2;
-  while (true) {
-    const path = join(dir, `${slug}.mdx`);
-    if (!(await exists(path))) return slug;
+  while (!isValidSlug(slug) || (await exists(join(dir, `${slug}.mdx`)))) {
     slug = `${base}-${i++}`;
   }
+  return slug;
 }
 
 /**

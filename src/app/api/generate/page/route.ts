@@ -1,9 +1,8 @@
 import { generatePage, type GenEvent } from "@/lib/wiki/generate-page";
 import { PAGE_TYPES, PROVENANCE, type PageType, type Provenance } from "@/lib/wiki/schema";
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { isValidSlug, parseFrontmatterScalars, readPage } from "@/lib/wiki/read";
 import { compilePage } from "@/lib/wiki/render";
-import { handle, HttpError, parseJson, requireAgent } from "@/app/api/http";
+import { handle, HttpError, parseJson, requireAgent, requireProjectTarget } from "@/app/api/http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,7 +15,8 @@ type Body = {
   type?: PageType;
   /**
    * Optional target codebase. Defaults to the current project per the
-   * registry. Production sets this from the CodeWiki shim's CODEWIKI_TARGET.
+   * registry. Must name a *registered* project — it is where the agent is
+   * spawned and where the page is written — so an unknown path is a 409.
    */
   cwd?: string;
   /**
@@ -42,6 +42,18 @@ function sse(event: GenEvent): string {
 }
 
 export async function POST(req: Request) {
+  // Bind cancellation *before the first await*. `start()` below runs when the
+  // ReadableStream is constructed — after the body parse, the page read and (on
+  // the regen path) a full MDX compile — and `addEventListener("abort", …)`
+  // never fires on a signal that already aborted. A listener installed inside
+  // `start()` therefore misses a client that disconnected during that window,
+  // and the agent runs to completion and writes the page for a request nobody
+  // is listening to.
+  const abort = new AbortController();
+  const onClose = () => abort.abort();
+  if (req.signal.aborted) abort.abort();
+  else req.signal.addEventListener("abort", onClose, { once: true });
+
   return handle(async () => {
     const body = await parseJson<Body>(req);
     if (!body.agentId || typeof body.agentId !== "string") {
@@ -62,7 +74,7 @@ export async function POST(req: Request) {
 
     const agent = requireAgent(body.agentId, body.model);
 
-    const { cwd, wikiDir } = await resolveAppWikiTarget({ cwd: body.cwd });
+    const { cwd, wikiDir } = await requireProjectTarget({ cwd: body.cwd });
 
     let topic = body.topic?.trim();
     let type: PageType | undefined = body.type;
@@ -112,9 +124,12 @@ export async function POST(req: Request) {
           }
         };
 
-        const abort = new AbortController();
-        const onClose = () => abort.abort();
-        req.signal.addEventListener("abort", onClose, { once: true });
+        // The request may already be gone (see the controller bound above);
+        // don't spawn an agent for it.
+        if (abort.signal.aborted) {
+          finish();
+          return;
+        }
 
         try {
           await generatePage({
@@ -144,6 +159,11 @@ export async function POST(req: Request) {
           req.signal.removeEventListener("abort", onClose);
           finish();
         }
+      },
+      // The consumer gave up on the stream: stop the agent rather than let it
+      // finish and write.
+      cancel() {
+        abort.abort();
       },
     });
 

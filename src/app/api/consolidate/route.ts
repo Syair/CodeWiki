@@ -15,7 +15,13 @@
 import { NextResponse } from "next/server";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { getCurrentProject, markConsolidated } from "@/lib/projects/registry";
-import { loadOrBuildRoutingMap } from "@/lib/wiki/routing-map";
+import {
+  buildRoutingMap,
+  loadOrBuildRoutingMap,
+  loadRoutingMap,
+  pageInputsFromDisk,
+  type RoutingMap,
+} from "@/lib/wiki/routing-map";
 import {
   proposeConsolidation,
   consolidationStatus,
@@ -31,10 +37,25 @@ import { handle, HttpError, jsonError, parseJson, requireProjectTarget } from "@
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+/**
+ * `loadOrBuildRoutingMap` without the persist. The load-or-build idiom (COD-47)
+ * rebuilds *and writes* a missing map, which is right for the writers that call
+ * it — and wrong under a GET: a safe method must not `mkdir` a `.codewiki/`
+ * into a repo whose wiki was never generated just because someone opened the
+ * Consolidate tab. The rebuild itself is cheap and the map is derivable from
+ * frontmatter (ADR-0013), so a read can simply keep its copy in memory.
+ */
+async function readRoutingMap(wikiDir: string): Promise<RoutingMap> {
+  return (
+    (await loadRoutingMap(wikiDir)) ??
+    buildRoutingMap(await pageInputsFromDisk(wikiDir))
+  );
+}
+
 export async function GET() {
   const project = await getCurrentProject();
   const { wikiDir } = await resolveAppWikiTarget();
-  const map = await loadOrBuildRoutingMap(wikiDir);
+  const map = await readRoutingMap(wikiDir);
   const status = consolidationStatus(map, project?.lastConsolidatedPageCount ?? null);
   const proposal = enrichProposal(proposeConsolidation(map), map);
   return NextResponse.json({ status, proposal });

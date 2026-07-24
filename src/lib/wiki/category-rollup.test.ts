@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createFakeAgent } from "@/lib/agents";
 import {
+  buildCategoryRollupPrompt,
   rollUpCategories,
   validateCategoryPlan,
   CategoryPlanRawSchema,
@@ -57,6 +58,21 @@ describe("validateCategoryPlan (partition contract)", () => {
     expect(validateCategoryPlan(raw, handles).some((e) => e.includes("unknown Page"))).toBe(true);
   });
 
+  it("reads the band as Pages per Category, not number of Categories", () => {
+    // 10 Pages in one shelf breaks the ceiling; 10 shelves of one Page do not —
+    // the count of Categories is not what the band bounds. A thin shelf is a
+    // rebalance *proposal* (ADR-0032), so it must not fail the plan.
+    const many = Array.from({ length: 10 }, (_, i) => `P${i}`);
+    const oneBigShelf = parse({
+      categories: [{ title: "Everything", purpose: "x", pages: many }],
+    });
+    expect(validateCategoryPlan(oneBigShelf, many).some((e) => e.includes("9 or fewer"))).toBe(true);
+    const shelfPerPage = parse({
+      categories: many.map((h) => ({ title: `Shelf ${h}`, purpose: "x", pages: [h] })),
+    });
+    expect(validateCategoryPlan(shelfPerPage, many)).toEqual([]);
+  });
+
   it("flags a runbook-style title", () => {
     const raw = parse({
       categories: [
@@ -65,6 +81,16 @@ describe("validateCategoryPlan (partition contract)", () => {
       ],
     });
     expect(validateCategoryPlan(raw, handles).length).toBeGreaterThan(0);
+  });
+});
+
+describe("buildCategoryRollupPrompt", () => {
+  it("states the band as Pages per Category — the same thing the validator checks", () => {
+    const prompt = buildCategoryRollupPrompt({ pages, band: { min: 2, max: 9 } });
+    expect(prompt).toContain("each hold **2–9 Pages**");
+    // The old wording bounded the *number of Categories*, which no validator
+    // checks and which contradicts the band on any large wiki.
+    expect(prompt).not.toContain("2–9 Categories");
   });
 });
 

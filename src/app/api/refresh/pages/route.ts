@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
-import { handle, HttpError, parseJson, requireAgent } from "@/app/api/http";
+import { handle, HttpError, parseJson, requireAgent, requireProjectTarget } from "@/app/api/http";
 import { isValidSlug } from "@/lib/wiki/read";
 import { refreshPages } from "@/lib/wiki/page-refresh";
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,6 +10,7 @@ type Body = {
   slugs: string[];
   agentId: string;
   model?: string;
+  /** Target codebase. Must name a *registered* project (409 otherwise). */
   cwd?: string;
 };
 
@@ -28,7 +28,7 @@ export async function POST(req: Request) {
       throw new HttpError(400, "Missing agentId");
     }
     const agent = requireAgent(body.agentId, body.model);
-    const { cwd, wikiDir } = await resolveAppWikiTarget({ cwd: body.cwd });
+    const { cwd, wikiDir } = await requireProjectTarget({ cwd: body.cwd });
     const result = await refreshPages({
       slugs: body.slugs,
       agent,

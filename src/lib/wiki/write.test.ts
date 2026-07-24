@@ -98,4 +98,28 @@ describe("resolveSlug", () => {
     // after an explicit invalid candidate should still throw cleanly.
     await expect(resolveSlug("", join(cwd, WIKI_DIR))).resolves.toBe("page");
   });
+
+  it("suffixes a title that slugifies onto a reserved route instead of throwing", async () => {
+    // "Graph"/"Drift"/… are /wiki/* routes, so the bare slug is refused. The
+    // caller has already paid for the page by this point — suffix, never throw.
+    for (const [title, slug] of [
+      ["Graph", "graph-2"],
+      ["Drift", "drift-2"],
+      ["Plan", "plan-2"],
+    ] as const) {
+      expect(await resolveSlug(title, join(cwd, WIKI_DIR))).toBe(slug);
+    }
+  });
+
+  it("keeps suffixing past a taken reserved-word slug", async () => {
+    await writePage("graph-2", "taken", { wikiDir: join(cwd, WIKI_DIR) });
+    expect(await resolveSlug("Graph", join(cwd, WIKI_DIR))).toBe("graph-3");
+  });
+
+  it("returns a slug writePage will accept", async () => {
+    const slug = await resolveSlug("Consolidate", join(cwd, WIKI_DIR));
+    await expect(writePage(slug, "body", { wikiDir: join(cwd, WIKI_DIR) })).resolves.toMatchObject({
+      slug,
+    });
+  });
 });

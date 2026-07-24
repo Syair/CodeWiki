@@ -130,7 +130,21 @@ export type OpResult =
   | { ok: true; snapshot: OutlineStateSnapshot }
   | { ok: false; error: OpError };
 
-const ok = (cwd: string): OpResult => ({ ok: true, snapshot: getState(cwd) });
+/**
+ * The one public projection of the store's state. `preparedRun` is server-only
+ * — a whole routing map plus the Planning Brief text — and
+ * {@link OutlineStateSnapshot} declares it omitted, but TypeScript cannot
+ * enforce that on an `OutlineState` *value* (a wider object is assignable to an
+ * `Omit` type). So the redaction happens here, at the single seam every op's
+ * success path returns through, rather than at each call site.
+ */
+function publicSnapshot(cwd: string): OutlineStateSnapshot {
+  const { preparedRun: _preparedRun, ...snapshot } = getState(cwd);
+  void _preparedRun;
+  return snapshot;
+}
+
+const ok = (cwd: string): OpResult => ({ ok: true, snapshot: publicSnapshot(cwd) });
 const fail = (code: OpErrorCode, message: string): OpResult => ({
   ok: false,
   error: { code, message },
@@ -698,8 +712,15 @@ export function retryOutlinePage(
     );
   }
 
-  // Ensure the project has a live AbortController for the retry run.
-  newAbortController(cwd);
+  // Ensure the project has a *live* AbortController for the retry run — but
+  // never mint one over a controller something else is still running under.
+  // `newAbortController` aborts the one it replaces, and during `batching` that
+  // is the exact controller `runBatch` captured and threads into every in-flight
+  // `generatePage`: minting here would SIGTERM every running page and drop the
+  // whole queue, which is the opposite of "retry just this one". The same holds
+  // for a second retry launched while the first is still generating.
+  const live = getAbortController(cwd);
+  if (!live || live.signal.aborted) newAbortController(cwd);
   // A retry may run under a different picked model than the original batch.
   patchState(cwd, {
     runAgent: { id: resolved.agent.id, model: resolved.agent.model },
@@ -828,9 +849,7 @@ export function editOutline(input: { cwd: string; action: EditAction }): OpResul
 
 /** The full snapshot for a project. Cheap; the PlanShell polls it every ~1s. */
 export function outlineSnapshot(input: { cwd: string }): OutlineStateSnapshot {
-  const { preparedRun: _preparedRun, ...snapshot } = getState(input.cwd);
-  void _preparedRun;
-  return snapshot;
+  return publicSnapshot(input.cwd);
 }
 
 export async function approveOutlineWithBacklog(

@@ -25,6 +25,7 @@ import type {
 } from "@/lib/wiki/schema";
 import { roleOf } from "@/lib/wiki/schema";
 import { newPageId } from "@/lib/wiki/id";
+import type { ForestNode } from "@/lib/wiki/categories";
 import { routingMapPath } from "@/lib/wiki/layout";
 import { loadPageDocs, loadWikiPages, setIdentity } from "@/lib/wiki/wiki-pages";
 import { canonicalPageUrl } from "@/lib/wiki/page-url";
@@ -321,6 +322,23 @@ export function buildRoutingMap(pages: PageInput[]): RoutingMap {
 }
 
 /**
+ * Project the map onto the forest view the structural invariant checker reads
+ * (`validateForest`, ADR-0032): identity, resolved role, parent pointer, and how
+ * many references the page carries. The map is the right input because it is
+ * exactly what the sidebar derives its forest from — a violation here is a
+ * violation the reader will see.
+ */
+export function forestNodes(map: RoutingMap): ForestNode[] {
+  return map.pages.map((page) => ({
+    id: page.id,
+    label: page.slug,
+    role: roleOf(page),
+    parent: page.parent,
+    referenceCount: page.references.length,
+  }));
+}
+
+/**
  * Read every page off disk into the builder's input shape. Pages without an
  * `id` are skipped (run `ensurePageIds` first); unparseable pages are skipped,
  * not thrown — the map degrades gracefully like the other wiki sweeps.
@@ -347,15 +365,40 @@ export async function pageInputsFromDisk(wikiDir: string): Promise<PageInput[]> 
   return out;
 }
 
-/**
- * Rebuild the routing map from the pages on disk and write it atomically to
- * `.codewiki/index.json`. Returns the map that was written.
- */
-export async function writeRoutingMap(wikiDir: string): Promise<RoutingMap> {
+/** In-flight rebuild per map path — the tail of the serialization chain. */
+const rebuilds = new Map<string, Promise<RoutingMap>>();
+
+async function rebuildRoutingMap(wikiDir: string): Promise<RoutingMap> {
   const map = buildRoutingMap(await pageInputsFromDisk(wikiDir));
   await mkdir(wikiDir, { recursive: true });
   await atomicReplace(routingMapPath(wikiDir), JSON.stringify(map, null, 2) + "\n");
   return map;
+}
+
+/**
+ * Rebuild the routing map from the pages on disk and write it atomically to
+ * `.codewiki/index.json`. Returns the map that was written.
+ *
+ * Rebuilds of the same map are **serialized** (the promise-chain-per-path idiom
+ * `proposal-backlog.ts` uses). A rebuild is read-every-page-then-replace, so two
+ * overlapping ones are a lost update: the scan that started first can publish
+ * last and drop a page written in between — and since a present, current-version
+ * map is trusted (`loadOrBuildRoutingMap`), the omission then sticks until the
+ * next structural change. Batch generation runs pages concurrently and each one
+ * rebuilds, so the overlap is the normal case, not a corner. The chain is
+ * in-process only: a separate process (the MCP server) writing the same wiki
+ * still races, which the atomic replace keeps consistent but not complete.
+ */
+export async function writeRoutingMap(wikiDir: string): Promise<RoutingMap> {
+  const key = routingMapPath(wikiDir);
+  const prior = rebuilds.get(key) ?? Promise.resolve();
+  const next = prior.catch(() => {}).then(() => rebuildRoutingMap(wikiDir));
+  rebuilds.set(key, next);
+  try {
+    return await next;
+  } finally {
+    if (rebuilds.get(key) === next) rebuilds.delete(key);
+  }
 }
 
 /** Load the committed routing map, or null if it hasn't been built yet. */

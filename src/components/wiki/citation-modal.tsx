@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FileCode2, ExternalLink, X, Loader2 } from "lucide-react";
 import type { CitationRef } from "@/components/mdx";
@@ -8,6 +8,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import type { SourceWireResponse } from "@/lib/source/wire";
 import { readActionResponse } from "@/lib/http/action-result";
 import { pageUrl } from "@/lib/wiki/page-url";
+import { useDialogPanel } from "./modal-shell";
 
 /**
  * The **Source window** reader adapter (CONTEXT.md): opens the bounded slice of
@@ -26,6 +27,8 @@ export function CitationModal({
   onClose: () => void;
 }) {
   const router = useRouter();
+  const { panelRef, dialogProps } = useDialogPanel({ onClose });
+  const titleId = useId();
   const [state, setState] = useState<
     | { kind: "loading" }
     | { kind: "ok"; data: SourceWireResponse }
@@ -68,12 +71,17 @@ export function CitationModal({
         onClick={onClose}
       />
       <div className="fixed inset-0 z-50 flex items-center justify-center p-6">
-        <div className="flex max-h-[80vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-border bg-popover shadow-2xl">
+        <div
+          ref={panelRef}
+          {...dialogProps}
+          aria-labelledby={titleId}
+          className="flex max-h-[80vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-border bg-popover shadow-2xl outline-none"
+        >
           <header className="flex items-center gap-3 border-b border-border bg-muted/30 px-5 py-3">
             <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
               <FileCode2 className="size-4" />
             </span>
-            <div className="min-w-0 flex-1">
+            <div id={titleId} className="min-w-0 flex-1">
               <p className="truncate font-mono text-xs text-muted-foreground">
                 {target.path}
               </p>
@@ -154,6 +162,15 @@ export function CitationModal({
   );
 }
 
+/**
+ * Token colors arrive as `--shiki-light`/`--shiki-dark` custom properties on
+ * each span (the route can't know the reader's theme), so the `color` itself is
+ * chosen here. Without this the panel rendered github-light ink on the dark
+ * `bg-popover` — near-invisible for every dark-mode user.
+ */
+const SHIKI_THEME_CLASS =
+  "[&_span]:text-[var(--shiki-light)] dark:[&_span]:text-[var(--shiki-dark)]";
+
 function SourceView({ data }: { data: SourceWireResponse }) {
   const lines = data.body.split("\n");
   // Shiki output is per-line HTML built server-side from token colors only
@@ -187,7 +204,7 @@ function SourceView({ data }: { data: SourceWireResponse }) {
             </span>
             {html ? (
               <code
-                className="flex-1 font-mono whitespace-pre"
+                className={`flex-1 font-mono whitespace-pre ${SHIKI_THEME_CLASS}`}
                 dangerouslySetInnerHTML={{ __html: html[i] || " " }}
               />
             ) : (

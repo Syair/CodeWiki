@@ -64,6 +64,7 @@ export type ForestViolation = {
   label: string;
   /** kebab-case rule slug, stable for tests and UI grouping. */
   rule:
+    | "parent-cycle"
     | "category-has-references"
     | "category-nested"
     | "category-empty"
@@ -74,20 +75,45 @@ export type ForestViolation = {
 };
 
 /**
- * Enforce the always-true structural invariants of the Category tier (ADR-0032).
- * Pure: a routing map / page set in, the list of violations out (empty ⇒ valid).
- * This is what the generated-page validation gate calls on any structural write.
+ * True when `node` sits *on* a parent cycle — its own id reappears while
+ * walking its ancestor chain. A self-parent is the length-1 case. A node merely
+ * hanging *below* someone else's cycle is not reported: the seen-set stops the
+ * walk and only the nodes that close a loop are named, so one corruption yields
+ * one violation per looping node rather than one per descendant.
+ */
+function onParentCycle(node: ForestNode, byId: Map<string, ForestNode>): boolean {
+  const seen = new Set<string>([node.id]);
+  let cur = node.parent;
+  while (cur) {
+    if (cur === node.id) return true;
+    if (seen.has(cur)) return false;
+    seen.add(cur);
+    cur = byId.get(cur)?.parent ?? null;
+  }
+  return false;
+}
+
+/**
+ * Enforce the always-true structural invariants of the navigation forest and
+ * its Category tier (ADR-0032). Pure: a routing map / page set in, the list of
+ * violations out (empty ⇒ valid). `commitStructuralChange` runs this over the
+ * freshly rebuilt routing map after every structural write and *reports* what it
+ * finds (the write has already landed by then; refusal belongs at the op, as
+ * applyMerge/applyReparent do for cycles).
  *
  * The rules:
+ *  - **no Page is its own ancestor** — a cycle hides it and its whole subtree
+ *    from the forest, which derives roots as "the pages with no parent";
  *  - a **Category carries no references** — it makes no coverage claim;
  *  - a **Category never nests** — single tier, so its `parent` is null;
  *  - a **Category is never empty** — an unused shelf should be dissolved;
  *  - once categories exist, **every top-level Page is filed** under one;
  *  - an **Area's only valid parent is a Category** (never another Area or a leaf).
  *
- * Note the invariants are conditional on categorization being *active*: an Area
- * at root is perfectly valid in a small, uncategorized wiki (the size gate), so
- * "unfiled Area" only fires when at least one Category exists.
+ * Note the Category invariants are conditional on categorization being *active*:
+ * an Area at root is perfectly valid in a small, uncategorized wiki (the size
+ * gate), so "unfiled Area" only fires when at least one Category exists. The
+ * cycle rule is unconditional — it is never valid.
  */
 export function validateForest(nodes: readonly ForestNode[]): ForestViolation[] {
   const byId = new Map(nodes.map((n) => [n.id, n]));
@@ -99,6 +125,18 @@ export function validateForest(nodes: readonly ForestNode[]): ForestViolation[] 
 
   const out: ForestViolation[] = [];
   for (const n of nodes) {
+    if (onParentCycle(n, byId)) {
+      out.push({
+        id: n.id,
+        label: n.label,
+        rule: "parent-cycle",
+        detail:
+          n.parent === n.id
+            ? `Page "${n.label}" is its own parent; it and its whole subtree are unreachable from any root.`
+            : `Page "${n.label}" is its own ancestor (parent cycle); it and its whole subtree are unreachable from any root.`,
+      });
+    }
+
     if (n.role === "category") {
       if (n.referenceCount > 0) {
         out.push({

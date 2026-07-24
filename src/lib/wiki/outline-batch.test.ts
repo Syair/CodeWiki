@@ -13,11 +13,13 @@ import {
   type GenerateGroupFn,
 } from "./outline-batch";
 import {
+  getAbortController,
   getState,
   resetState,
   patchState,
   newAbortController,
   clearAbortController,
+  transitionPhase,
   type BatchPageState,
 } from "./outline-state";
 import type { PageType } from "./schema";
@@ -278,7 +280,9 @@ describe("runBatch", () => {
   it("cancels a grouped invocation without writing siblings or leaving running rows", async () => {
     seedBatch([grouped("a"), grouped("b")]);
     const generateGroup: GenerateGroupFn = async () => {
-      newAbortController(PROJECT).abort();
+      // Exactly what cancelOutline does: abort the run's own controller. (It
+      // never swaps in a new one — that would signal a *different* run.)
+      getAbortController(PROJECT)!.abort();
       throw new Error("Cancelled");
     };
     let singleCalls = 0;
@@ -335,6 +339,27 @@ describe("runBatch", () => {
     expect(called).toBe(0);
     expect(s.batch.every((p) => p.status === "failed" && p.error === "Cancelled by user")).toBe(true);
     expect(s.phase).toBe("summary");
+  });
+
+  it("never lands its tail transition on a run that superseded it", async () => {
+    seedBatch([queued("a")]);
+    const generate: GenerateFn = async (opts) => {
+      // The user cancels this batch and immediately starts a new plan while the
+      // SIGTERMed child is still exiting: the store is reset and a new run mints
+      // its own controller. "surveying → summary" is a legal edge, so an
+      // unguarded tail transition here would wedge the new run permanently
+      // (summary → outlining and summary → review are both illegal).
+      getAbortController(PROJECT)!.abort();
+      resetState(PROJECT);
+      newAbortController(PROJECT);
+      transitionPhase(PROJECT, "surveying");
+      return okGenerate(opts);
+    };
+
+    await run(generate);
+
+    expect(getState(PROJECT).phase).toBe("surveying");
+    expect(getState(PROJECT).doneRedirectSlug).toBeUndefined();
   });
 
   it("picks an overview page as the done-redirect landing slug", async () => {

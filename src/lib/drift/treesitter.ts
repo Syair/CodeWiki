@@ -68,29 +68,49 @@ export function langForPath(path: string): LangId | null {
 
 /**
  * Locate a WASM binary in CodeWiki's *own* node_modules — never the target
- * codebase's. Two homes, tried in order:
+ * codebase's. Homes, tried in order:
  *
  *   1. `process.cwd()/node_modules` — the dev server and the standalone web
  *      bundle, both of which run with cwd at CodeWiki's root/dist.
- *   2. next to this module — the `codewiki-mcp` bundle (`dist/mcp/server.mjs`
- *      with its vendored `dist/mcp/node_modules`), which an external agent
- *      spawns with cwd set to the *target repo*, where (1) points at a
- *      node_modules that has never heard of tree-sitter. Without this
+ *   2. next to this module, and *one level above* it — the `codewiki-mcp`
+ *      bundle, which an external agent spawns with cwd set to the *target
+ *      repo*, where (1) points at a node_modules that has never heard of
+ *      tree-sitter. `scripts/build-mcp.mjs` vendors the grammars into
+ *      `dist/node_modules` (shared with the Next standalone server), so
+ *      `dist/mcp/server.mjs` reaches them via the parent — hence both probes,
+ *      which also covers a bundle emitted straight into `dist/`. Without this
  *      fallback, every symbol resolution in the live endpoint fails on a
  *      published install (drift capture silently no-ops; save_page's strict
  *      validation rejects valid citations).
+ *
+ * The candidate list is {@link grammarSearchPaths} — pure, so the layouts can
+ * be pinned by test instead of only by a published install going quiet.
  */
-function appNodeModules(rel: string): string {
-  const candidates = [resolve(process.cwd(), "node_modules", rel)];
-  try {
-    const here = dirname(fileURLToPath(import.meta.url));
+export function grammarSearchPaths(
+  cwd: string,
+  /** Directory of the running module; null when the format has no `import.meta`. */
+  here: string | null,
+  rel: string,
+): string[] {
+  const candidates = [resolve(cwd, "node_modules", rel)];
+  if (here !== null) {
     candidates.push(
-      resolve(here, "node_modules", rel), // dist/mcp/server.mjs → dist/mcp/node_modules
+      resolve(here, "node_modules", rel), // dist/server.mjs → dist/node_modules
+      resolve(here, "..", "node_modules", rel), // dist/mcp/server.mjs → dist/node_modules
       resolve(here, "..", "..", "..", "node_modules", rel), // src/lib/drift → repo root (tsx dev)
     );
+  }
+  return candidates;
+}
+
+function appNodeModules(rel: string): string {
+  let here: string | null = null;
+  try {
+    here = dirname(fileURLToPath(import.meta.url));
   } catch {
     // import.meta.url unavailable in this module format — cwd is the answer.
   }
+  const candidates = grammarSearchPaths(process.cwd(), here, rel);
   return candidates.find(existsSync) ?? candidates[0];
 }
 
@@ -142,10 +162,25 @@ export type ResolvedSymbol = {
   /** Full source text of the declaration node. */
   text: string;
   /**
-   * Declaration head — the text before the body for function-like nodes,
+   * Declaration head — the text before the body for anything function-shaped
+   * (including `const f = (…) => …`, whose body hangs off the initializer),
    * otherwise the first line. What `signature_hash` is computed over.
    */
   signature: string;
+  /**
+   * Name of the nearest enclosing declaration (class, namespace, the const a
+   * method literal hangs off), or null at file scope. What lets a dotted
+   * citation pick the declaration it actually names — see
+   * {@link selectDeclaration}. Absent on hand-built fakes.
+   */
+  container?: string | null;
+  /**
+   * Set when the citation's name matched several declarations and none could
+   * be singled out; the declaration returned is only the first one. Drift
+   * reports this as *unknown* rather than comparing a hash against a
+   * declaration it guessed at.
+   */
+  ambiguous?: boolean;
 };
 
 /**
@@ -248,20 +283,44 @@ function hashTarget(node: Node): Node {
   return target;
 }
 
+/**
+ * Value node types that make a `name = …` declaration function-shaped, so its
+ * head is a real signature rather than the first physical line.
+ */
+const FUNCTION_VALUE_TYPES = new Set([
+  "arrow_function",
+  "function_expression",
+  "generator_function",
+]);
+
 function signatureOf(node: Node): string {
   const body = node.childForFieldName("body");
   if (body && body.startIndex > node.startIndex) {
     return node.text.slice(0, body.startIndex - node.startIndex).trim();
   }
+  // `export const f = (…) => …` — the dominant declaration form here — parses
+  // to a `variable_declarator`, which has no `body` field. The first-line rule
+  // below would then return the *whole* declaration for a one-line arrow (body
+  // included, so `signature_hash` tracks the body and ADR-0002's
+  // signature-vs-body distinction never fires) and a truncated `f = (` stub for
+  // a multi-line one. Slice to the function value's own body instead, so the
+  // head is name + parameters + return type.
+  const value = node.childForFieldName("value");
+  const valueBody =
+    value && FUNCTION_VALUE_TYPES.has(value.type)
+      ? value.childForFieldName("body")
+      : null;
+  if (valueBody && valueBody.startIndex > node.startIndex) {
+    return node.text
+      .slice(0, valueBody.startIndex - node.startIndex)
+      .trim()
+      .replace(/=>$/, "")
+      .trim();
+  }
   const firstLine = node.text.indexOf("\n");
   return firstLine === -1 ? node.text : node.text.slice(0, firstLine);
 }
 
-/**
- * Resolve a symbol name in `source`. Dotted names ("Class.method") match on
- * the final segment. Returns the first match in document order, or null when
- * the symbol no longer exists in this file — which is what Broken means.
- */
 /**
  * The **SymbolResolver** seam (COD-45): resolve a symbol name to its current
  * declaration, or null if it's gone. `check.ts` takes one of these injected
@@ -272,102 +331,124 @@ export type SymbolResolver = (
   source: string,
   lang: LangId,
   symbol: string,
+  /**
+   * The cited file's project-relative path, when the caller knows it. Purely a
+   * stable identity for resolvers that memoize per file (the drift sweep) —
+   * resolution itself depends only on `source`/`lang`/`symbol`.
+   */
+  path?: string,
 ) => Promise<ResolvedSymbol | null>;
 
-export async function resolveSymbol(
-  source: string,
-  lang: LangId,
-  symbol: string,
-): Promise<ResolvedSymbol | null> {
-  const language = await loadLanguage(lang);
-  sharedParser ??= new Parser();
-  sharedParser.setLanguage(language);
-  const tree = sharedParser.parse(source);
-  if (!tree) return null;
-
-  const wanted = symbol.includes(".")
-    ? symbol.slice(symbol.lastIndexOf(".") + 1)
-    : symbol;
-
-  try {
-    let found: Node | null = null;
-    const visit = (node: Node) => {
-      if (found || SKIP_SUBTREES.has(node.type)) return;
-      if (declarationName(node) === wanted) {
-        found = node;
-        return;
-      }
-      for (let i = 0; i < node.namedChildCount; i++) {
-        const child = node.namedChild(i);
-        if (child) visit(child);
-        if (found) return;
-      }
-    };
-    visit(tree.rootNode);
-    if (!found) return null;
-
-    const target = hashTarget(found);
-    return {
-      startLine: target.startPosition.row + 1,
-      endLine: target.endPosition.row + 1,
-      text: target.text,
-      signature: signatureOf(found),
-    };
-  } finally {
-    tree.delete();
-  }
-}
-
-/** The canonical SymbolResolver — the real tree-sitter adapter. */
-export const defaultSymbolResolver: SymbolResolver = resolveSymbol;
-
 /**
- * Parse `source` once and index every declaration by name — first occurrence in
- * document order winning, exactly the match {@link resolveSymbol} returns for a
- * single name. The drift sweep cites many symbols per file (COD-perf: ~3.4x
- * symbol citations per distinct file), and {@link resolveSymbol} re-parses the
- * whole file for each. Indexing a file once and answering every citation from
- * the returned map replaces one parse per citation with one parse per file.
+ * Every declaration in `source`, grouped by bare name in document order.
  *
- * The walk mirrors {@link resolveSymbol}: same `SKIP_SUBTREES`, same
- * `declarationName`/`hashTarget`/`signatureOf`, same pre-order descent (so
- * nested declarations like methods are found) — only it collects all names
- * instead of stopping at one.
+ * One parse answers every citation in a file: the drift sweep cites many
+ * symbols per file (COD-perf: ~3.4x symbol citations per distinct file), and a
+ * per-citation resolver would re-parse for each. {@link resolveSymbol} is this
+ * plus {@link selectDeclaration}, so the two paths cannot drift apart.
+ *
+ * Every same-named declaration is kept, not just the first: which one a
+ * citation means is {@link selectDeclaration}'s decision, and it needs to see
+ * that there was a choice at all.
  */
 export async function indexSymbols(
   source: string,
   lang: LangId,
-): Promise<Map<string, ResolvedSymbol>> {
+): Promise<Map<string, ResolvedSymbol[]>> {
   const language = await loadLanguage(lang);
   sharedParser ??= new Parser();
   sharedParser.setLanguage(language);
   const tree = sharedParser.parse(source);
-  const out = new Map<string, ResolvedSymbol>();
+  const out = new Map<string, ResolvedSymbol[]>();
   if (!tree) return out;
   try {
-    const visit = (node: Node) => {
+    const visit = (node: Node, container: string | null) => {
       if (SKIP_SUBTREES.has(node.type)) return;
       const name = declarationName(node);
-      if (name && !out.has(name)) {
+      if (name) {
         const target = hashTarget(node);
-        out.set(name, {
+        const entry: ResolvedSymbol = {
           startLine: target.startPosition.row + 1,
           endLine: target.endPosition.row + 1,
           text: target.text,
           signature: signatureOf(node),
-        });
+          container,
+        };
+        const siblings = out.get(name);
+        if (siblings) siblings.push(entry);
+        else out.set(name, [entry]);
       }
+      // A declaration's own name scopes everything below it, so a method knows
+      // the class (or the const holding the object literal) it belongs to.
+      const inner = name ?? container;
       for (let i = 0; i < node.namedChildCount; i++) {
         const child = node.namedChild(i);
-        if (child) visit(child);
+        if (child) visit(child, inner);
       }
     };
-    visit(tree.rootNode);
+    visit(tree.rootNode, null);
     return out;
   } finally {
     tree.delete();
   }
 }
+
+/**
+ * Pick the declaration a citation names, or null when the file declares no
+ * such name — which is what Broken means.
+ *
+ * First-in-document-order used to win outright, which was a silent lie
+ * whenever one file declared the same bare name twice (a class method above an
+ * exported function, two object literals' methods): drift compared the
+ * captured hash against the *other* declaration and reported Fresh however
+ * much the cited one changed. The rule is now explicit, most specific first:
+ *
+ *   - a dotted citation ("Class.method") narrows to declarations enclosed by
+ *     `Class` — the qualifier used to be thrown away;
+ *   - a bare citation prefers the file-scope declaration, so `handle` means the
+ *     exported function, not the same-named method of a class above it (and a
+ *     Java class isn't ambiguous with its own constructor);
+ *   - anything still tied comes back flagged {@link ResolvedSymbol.ambiguous},
+ *     so drift can report *unknown* instead of guessing.
+ */
+export function selectDeclaration(
+  index: ReadonlyMap<string, readonly ResolvedSymbol[]>,
+  symbol: string,
+): ResolvedSymbol | null {
+  const dot = symbol.lastIndexOf(".");
+  const wanted = dot === -1 ? symbol : symbol.slice(dot + 1);
+  const prefix = dot === -1 ? "" : symbol.slice(0, dot);
+  const qualifier = prefix.slice(prefix.lastIndexOf(".") + 1);
+
+  const all = index.get(wanted);
+  if (!all || all.length === 0) return null;
+  if (all.length === 1) return all[0];
+
+  const scoped = qualifier ? all.filter((d) => d.container === qualifier) : [];
+  if (scoped.length === 1) return scoped[0];
+  const pool = scoped.length > 1 ? scoped : all;
+
+  const fileScope = pool.filter((d) => d.container == null);
+  if (fileScope.length === 1) return fileScope[0];
+
+  return { ...pool[0], ambiguous: true };
+}
+
+/**
+ * Resolve a symbol name in `source` against the current tree: one parse, then
+ * {@link selectDeclaration}'s disambiguation. Null when the symbol no longer
+ * exists in this file.
+ */
+export async function resolveSymbol(
+  source: string,
+  lang: LangId,
+  symbol: string,
+): Promise<ResolvedSymbol | null> {
+  return selectDeclaration(await indexSymbols(source, lang), symbol);
+}
+
+/** The canonical SymbolResolver — the real tree-sitter adapter. */
+export const defaultSymbolResolver: SymbolResolver = resolveSymbol;
 
 /**
  * Regex declaration-finder: scans top-down for the first line matching common

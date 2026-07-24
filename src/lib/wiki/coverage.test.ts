@@ -1,7 +1,16 @@
-import { describe, expect, it } from "vitest";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createFakeGit, type GitPort } from "@/lib/git";
 import { buildRoutingMap, type PageInput } from "./routing-map";
-import { computeCoverage } from "./coverage";
+import {
+  _clearCoverageGraphCache,
+  buildCoverageGraph,
+  computeCoverage,
+} from "./coverage";
 import type { ImportEdge } from "./code-graph/imports";
+import { WIKI_DIR } from "./read";
 
 const page = (
   id: string,
@@ -176,5 +185,80 @@ describe("computeCoverage gap list", () => {
     expect(byPath["src/index.ts"]).toBe(0);
     expect(byPath["src/real.ts"]).toBe(1);
     expect(report.gaps.at(-1)?.path).toBe("src/index.ts");
+  });
+});
+
+/**
+ * The File-universe memo: one repo scan per unit of repo content, shared across
+ * a Coverage Map drill-down session — and dropped the instant the content moves.
+ */
+describe("buildCoverageGraph import-graph memo", () => {
+  let dir: string;
+  let target: { cwd: string; wikiDir: string };
+
+  const TRACKED = ["src/a.ts", "src/b.ts"];
+  const git = (over: Partial<{ headSha: string; dirtyFiles: string[] }> = {}): GitPort =>
+    createFakeGit({ headSha: "sha1", dirtyFiles: [], files: TRACKED, ...over });
+
+  /** `src/a.ts` imports `src/b.ts` (or not), so the edge count reads the disk. */
+  const writeSource = (importsB: boolean) =>
+    writeFile(
+      join(dir, "src", "a.ts"),
+      importsB ? `import { b } from "./b";\nexport const a = b;\n` : `export const a = 1;\n`,
+      "utf8",
+    );
+
+  beforeEach(async () => {
+    _clearCoverageGraphCache();
+    dir = await mkdtemp(join(tmpdir(), "codewiki-coverage-memo-"));
+    await mkdir(join(dir, "src"), { recursive: true });
+    await mkdir(join(dir, WIKI_DIR), { recursive: true });
+    await writeFile(join(dir, "src", "b.ts"), `export const b = 2;\n`, "utf8");
+    await writeSource(true);
+    target = { cwd: dir, wikiDir: join(dir, WIKI_DIR) };
+  });
+  afterEach(async () => {
+    _clearCoverageGraphCache();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("reuses one repo scan while the repo's content is unchanged", async () => {
+    expect((await buildCoverageGraph(target, git())).edges).toHaveLength(1);
+
+    // Rewrite the source behind git's back. Git still reports the same HEAD and
+    // an empty dirty set, i.e. "nothing changed" — so the memo is entitled to
+    // answer without re-walking, which is what makes a drill-down session cheap.
+    await writeSource(false);
+    expect((await buildCoverageGraph(target, git())).edges).toHaveLength(1);
+  });
+
+  it("invalidates when HEAD moves", async () => {
+    expect((await buildCoverageGraph(target, git())).edges).toHaveLength(1);
+    await writeSource(false);
+    const after = await buildCoverageGraph(target, git({ headSha: "sha2" }));
+    expect(after.edges).toEqual([]);
+  });
+
+  it("invalidates when a dirty file's content changes under an unchanged HEAD", async () => {
+    // The case a (sha + dirty *paths*) key would miss: same commit, same dirty
+    // set, different bytes. The stamp carries mtime+size, so the key moves.
+    const dirty = git({ dirtyFiles: ["src/a.ts"] });
+    expect((await buildCoverageGraph(target, dirty)).edges).toHaveLength(1);
+
+    await writeSource(false);
+    expect((await buildCoverageGraph(target, dirty)).edges).toEqual([]);
+  });
+
+  it("never caches when git can't answer", async () => {
+    const noGit = createFakeGit({ files: TRACKED }); // headSha/dirtyFiles null
+    expect((await buildCoverageGraph(target, noGit)).edges).toHaveLength(1);
+    await writeSource(false);
+    expect((await buildCoverageGraph(target, noGit)).edges).toEqual([]);
+  });
+
+  it("hands each caller its own edge array", async () => {
+    const first = await buildCoverageGraph(target, git());
+    first.edges.length = 0;
+    expect((await buildCoverageGraph(target, git())).edges).toHaveLength(1);
   });
 });

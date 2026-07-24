@@ -167,16 +167,26 @@ function capCount(graph: Graph, communities: CommMap, maxAreas: number): void {
   }
 }
 
-/** Induce the weighted subgraph on `members` (only edges with both ends inside). */
+/**
+ * Induce the weighted subgraph on `members` (only edges with both ends inside).
+ *
+ * Iterates member-*incident* edges (the node-scoped `forEachEdge` overload
+ * `connectingWeights` already uses), never the whole repo edge set: the split
+ * guardrail recurses, so a whole-graph scan per candidate community makes the
+ * partition superlinear in file count. Node-scoped iteration reaches an internal
+ * edge from both ends, so an edge is taken only from the end it is *stored*
+ * under — each one lands exactly once, as the whole-graph scan did.
+ */
 function induceSubgraph(graph: Graph, members: readonly string[]): Graph {
   const memberSet = new Set(members);
   const sub = new Graph({ type: "undirected" });
   for (const m of members) sub.addNode(m);
-  graph.forEachEdge((_e, attr, source, target) => {
-    if (memberSet.has(source) && memberSet.has(target)) {
+  for (const m of members) {
+    graph.forEachEdge(m, (_e, attr, source, target) => {
+      if (source !== m || !memberSet.has(target)) return;
       sub.addEdge(source, target, { weight: attr.weight });
-    }
-  });
+    });
+  }
   return sub;
 }
 
@@ -204,15 +214,24 @@ function deriveSplitSeed(base: number, members: readonly string[]): number {
  *
  * This is the cohesion signal graphify checks before subdividing a community
  * (analyze.py `cohesion_score`; MIT — Copyright (c) 2026 Safi Shamsi).
+ *
+ * Like {@link induceSubgraph}, this walks member-incident edges only — it is
+ * called once per candidate community on every recursion level, so scanning the
+ * whole repo edge set here dominated the partition's runtime.
  */
 export function cohesion(graph: Graph, files: readonly string[]): number {
   const n = files.length;
   if (n < 2) return 1;
   const inside = new Set(files);
   let internal = 0;
-  graph.forEachEdge((_e, _attr, source, target) => {
-    if (inside.has(source) && inside.has(target)) internal++;
-  });
+  for (const f of files) {
+    if (!graph.hasNode(f)) continue; // a file outside the graph has no edges
+    graph.forEachEdge(f, (_e, _attr, source, target) => {
+      // Both ends see the edge; count it only from the end it is stored under.
+      if (source !== f) return;
+      if (inside.has(target)) internal++;
+    });
+  }
   return internal / ((n * (n - 1)) / 2);
 }
 

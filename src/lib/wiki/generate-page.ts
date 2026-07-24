@@ -48,7 +48,7 @@ import {
   bindCrossLinkIds,
   validateCrossLinkTargets,
 } from "@/lib/wiki/crosslinks";
-import type { PageType, Provenance } from "@/lib/wiki/schema";
+import type { PageType, Provenance, Role } from "@/lib/wiki/schema";
 import type { GenEvent } from "@/lib/wiki/gen-events";
 import { systemGit, type GitPort } from "@/lib/git";
 import { canonicalPageUrl } from "@/lib/wiki/page-url";
@@ -394,15 +394,21 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
 
   // Stamp immutable identity (ADR-0013). On regen, reuse the existing page's
   // id so identity — and every inbound cross-link — survives the rewrite, and
-  // likewise preserve its forest `parent` and `provenance`. The agent's MDX
-  // never carries these three, so a regen that didn't read them back would
-  // orphan the page (drop its parent → it re-roots in the sidebar) and reset
-  // provenance to "outline". An explicit opt still wins (e.g. a deliberate
-  // re-parent); only an *omitted* field falls back to the existing value.
+  // likewise preserve its forest `parent`, `provenance` and `role`. The agent's
+  // MDX never carries these, so a regen that didn't read them back would
+  // orphan the page (drop its parent → it re-roots in the sidebar), reset
+  // provenance to "outline", and silently demote a Category to an Area
+  // (ADR-0032: role is stamped in code at write time, never chosen by the
+  // agent, and `roleOf` infers "area" for an unstamped `overview`). An explicit
+  // opt still wins (e.g. a deliberate re-parent); only an *omitted* field falls
+  // back to the existing value.
   let pageId: string | undefined;
   let existingParent: string | null = null;
   let existingProvenance: Provenance | null = null;
   let existingPurpose: string | undefined;
+  // `undefined` = nothing to re-stamp (a fresh page, or frontmatter too corrupt
+  // to read); `null` = the existing page carried no explicit role.
+  let existingRole: Role | null | undefined;
   if (opts.overwriteSlug) {
     const existing = await readPage(opts.overwriteSlug, wikiDir);
     const fm = existing ? splitPage(existing.source)?.frontmatter : undefined;
@@ -411,6 +417,7 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
       existingParent = fm.parent ?? null;
       existingProvenance = fm.provenance ?? null;
       existingPurpose = fm.purpose;
+      existingRole = fm.role ?? null;
     } else if (existing) {
       // Frontmatter too corrupt for the strict parser — the reformat case.
       // Salvage identity leniently so the repaired page keeps its id (and
@@ -451,6 +458,7 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
     id: pageId,
     provenance: opts.provenance ?? existingProvenance ?? "outline",
     parent: resolvedParent,
+    role: existingRole,
     purpose: opts.purpose ?? existingPurpose,
   });
 

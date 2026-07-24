@@ -5,12 +5,15 @@
  *
  * The registry is small JSON; we read it on every server-side access rather
  * than caching, so a switch performed by one tab is visible to the next
- * request from any tab. Writes are atomic (tmp + rename).
+ * request from any tab. Every mutation is a read-modify-write of the whole
+ * file, so writes go through `atomicReplace` (unique staging sibling + rename)
+ * *and* through one per-process queue keyed on the config path — see
+ * {@link mutateRegistry}. This file gates every request (`getTargetCwd` →
+ * `loadRegistry`), so an unreadable one must degrade, never throw.
  */
 
 import {
   readFile,
-  writeFile,
   mkdir,
   rename,
   stat,
@@ -19,9 +22,10 @@ import {
   cp,
   rm,
 } from "node:fs/promises";
-import { join, basename, isAbsolute, dirname, resolve } from "node:path";
+import { join, basename, isAbsolute, dirname, parse, resolve, sep } from "node:path";
 import { homedir } from "node:os";
-import { expandLockDir, WIKI_DIR } from "@/lib/wiki/layout";
+import { atomicReplace } from "@/lib/wiki/atomic-file";
+import { expandLockDir, ROUTING_MAP_FILE, WIKI_DIR } from "@/lib/wiki/layout";
 import type { PlanningDecision } from "@/lib/wiki/planning-decisions";
 
 export type Project = {
@@ -93,25 +97,97 @@ async function pathIsDirectory(p: string): Promise<boolean> {
 }
 
 async function readRaw(): Promise<Registry> {
+  let text: string;
   try {
-    const text = await readFile(CONFIG_PATH, "utf8");
+    text = await readFile(CONFIG_PATH, "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return { ...EMPTY };
+    throw err;
+  }
+  try {
     const parsed = JSON.parse(text) as Partial<Registry>;
     return {
       projects: Array.isArray(parsed.projects) ? parsed.projects : [],
       currentPath:
         typeof parsed.currentPath === "string" ? parsed.currentPath : null,
     };
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return { ...EMPTY };
-    throw err;
+  } catch {
+    // Unparseable registry. Rethrowing here 500s every page render and every
+    // API route (`getTargetCwd` → `loadRegistry`) until the user deletes the
+    // file by hand, so keep the bad bytes for forensics and carry on empty —
+    // the bootstrap below re-registers the current project immediately.
+    await rename(CONFIG_PATH, `${CONFIG_PATH}.corrupt-${Date.now()}`).catch(() => {});
+    console.warn(
+      `codewiki: ${CONFIG_PATH} was not valid JSON; backed it up and started a fresh registry`,
+    );
+    return { ...EMPTY };
   }
 }
 
 async function writeRaw(registry: Registry): Promise<void> {
   await mkdir(CONFIG_DIR, { recursive: true });
-  const tmp = CONFIG_PATH + ".tmp";
-  await writeFile(tmp, JSON.stringify(registry, null, 2), "utf8");
-  await rename(tmp, CONFIG_PATH);
+  await atomicReplace(CONFIG_PATH, JSON.stringify(registry, null, 2));
+}
+
+/**
+ * The read half of {@link loadRegistry}: the on-disk registry with the
+ * first-access bootstrap applied *in memory*. `bootstrapped` says whether that
+ * addition still needs persisting, which only {@link loadRegistry} does (and
+ * only under the write queue).
+ */
+async function readBootstrapped(): Promise<{ registry: Registry; bootstrapped: boolean }> {
+  const reg = await readRaw();
+  if (reg.projects.length > 0 && reg.currentPath) {
+    return { registry: reg, bootstrapped: false };
+  }
+  const fallback = process.env.CODEWIKI_TARGET ?? process.cwd();
+  if (!(await pathIsDirectory(fallback))) return { registry: reg, bootstrapped: false };
+
+  const bootstrap: Project = {
+    path: fallback,
+    name: basename(fallback) || "Project",
+    addedAt: new Date().toISOString(),
+  };
+  return {
+    registry: {
+      projects:
+        reg.projects.find((p) => p.path === fallback) === undefined
+          ? [...reg.projects, bootstrap]
+          : reg.projects,
+      currentPath: reg.currentPath ?? bootstrap.path,
+    },
+    bootstrapped: true,
+  };
+}
+
+const writes = new Map<string, Promise<unknown>>();
+
+/**
+ * Run one whole load-mutate-write cycle as a critical section. Every mutator
+ * here rewrites the *entire* file from a snapshot it just read, so two
+ * overlapping requests — two tabs, two review-queue Accepts — would otherwise
+ * read the same snapshot and the second write would silently discard the
+ * first's change. The read therefore has to happen inside the queued work, not
+ * before it. Per-process only (one Next server owns this file); keyed on
+ * `CONFIG_PATH`, the same enqueue pattern `wiki/proposal-backlog.ts` uses.
+ *
+ * `mutate` throwing skips the write, so a rejected mutation leaves the file as
+ * it was and the next queued cycle still runs.
+ */
+async function mutateRegistry<T>(mutate: (reg: Registry) => T | Promise<T>): Promise<T> {
+  const prior: Promise<unknown> = writes.get(CONFIG_PATH) ?? Promise.resolve();
+  const next = prior.catch(() => {}).then(async () => {
+    const { registry } = await readBootstrapped();
+    const result = await mutate(registry);
+    await writeRaw(registry);
+    return result;
+  });
+  writes.set(CONFIG_PATH, next);
+  try {
+    return await next;
+  } finally {
+    if (writes.get(CONFIG_PATH) === next) writes.delete(CONFIG_PATH);
+  }
 }
 
 /**
@@ -120,26 +196,11 @@ async function writeRaw(registry: Registry): Promise<void> {
  * (no registry file yet) lands the user on the CodeWiki repo with no setup.
  */
 export async function loadRegistry(): Promise<Registry> {
-  const reg = await readRaw();
-  if (reg.projects.length > 0 && reg.currentPath) return reg;
-
-  const fallback = process.env.CODEWIKI_TARGET ?? process.cwd();
-  if (!(await pathIsDirectory(fallback))) return reg;
-
-  const bootstrap: Project = {
-    path: fallback,
-    name: basename(fallback) || "Project",
-    addedAt: new Date().toISOString(),
-  };
-  const next: Registry = {
-    projects:
-      reg.projects.find((p) => p.path === fallback) === undefined
-        ? [...reg.projects, bootstrap]
-        : reg.projects,
-    currentPath: reg.currentPath ?? bootstrap.path,
-  };
-  await writeRaw(next);
-  return next;
+  const { registry, bootstrapped } = await readBootstrapped();
+  if (!bootstrapped) return registry;
+  // Persist the bootstrap under the write queue, re-deriving it there so this
+  // first-access write can't clobber a mutation that landed in between.
+  return mutateRegistry((reg) => reg);
 }
 
 export async function getCurrentProject(): Promise<Project | null> {
@@ -158,28 +219,27 @@ export async function addProject(input: {
   if (!(await pathIsDirectory(input.path))) {
     throw new Error(`path is not a directory: ${input.path}`);
   }
-  const reg = await loadRegistry();
-  const outputPath = normalizeOutputPath(input.outputPath);
-  if (outputPath !== undefined) {
-    assertOutputPath(reg, input.path, outputPath);
-  }
-  const existing = reg.projects.find((p) => p.path === input.path);
-  if (existing) {
-    if (input.name && input.name !== existing.name) existing.name = input.name;
-    if (outputPath !== undefined) existing.outputPath = outputPath;
-    await writeRaw(reg);
-    return existing;
-  }
-  const next: Project = {
-    path: input.path,
-    name: input.name?.trim() || basename(input.path) || "Project",
-    addedAt: new Date().toISOString(),
-    ...(outputPath !== undefined ? { outputPath } : {}),
-  };
-  reg.projects.push(next);
-  if (!reg.currentPath) reg.currentPath = next.path;
-  await writeRaw(reg);
-  return next;
+  const outputPath = normalizeOutputPath(input.outputPath, input.path);
+  return mutateRegistry((reg) => {
+    if (outputPath !== undefined) {
+      assertOutputPath(reg, input.path, outputPath);
+    }
+    const existing = reg.projects.find((p) => p.path === input.path);
+    if (existing) {
+      if (input.name && input.name !== existing.name) existing.name = input.name;
+      if (outputPath !== undefined) existing.outputPath = outputPath;
+      return existing;
+    }
+    const next: Project = {
+      path: input.path,
+      name: input.name?.trim() || basename(input.path) || "Project",
+      addedAt: new Date().toISOString(),
+      ...(outputPath !== undefined ? { outputPath } : {}),
+    };
+    reg.projects.push(next);
+    if (!reg.currentPath) reg.currentPath = next.path;
+    return next;
+  });
 }
 
 /**
@@ -198,17 +258,50 @@ export async function getProjectByPath(path: string): Promise<Project | null> {
 
 /**
  * Normalize a user-supplied output path: trim, treat blank as "unset"
- * (`undefined`), and reject a relative path (it would resolve against the
- * server's cwd unpredictably — ADR-0023).
+ * (`undefined`), reject a relative path (it would resolve against the server's
+ * cwd unpredictably — ADR-0023), and reject one CodeWiki must never own.
  */
-function normalizeOutputPath(raw: string | null | undefined): string | undefined {
+function normalizeOutputPath(
+  raw: string | null | undefined,
+  projectPath: string,
+): string | undefined {
   if (raw == null) return undefined;
   const trimmed = raw.trim();
   if (trimmed === "") return undefined;
   if (!isAbsolute(trimmed)) {
     throw new Error(`Output path must be absolute: ${trimmed}`);
   }
+  assertOwnableOutputPath(trimmed, projectPath);
   return trimmed;
+}
+
+/**
+ * Hard-refuse an output path CodeWiki must never treat as its own directory.
+ * The wiki dir is a directory CodeWiki writes into and, on "Migrate now",
+ * relocates *wholesale* (`moveDir`). A single mistyped override that names the
+ * project root, the user's home dir, a filesystem root — or any ancestor of
+ * those — would therefore make the next migrate move that entire tree
+ * somewhere else. Recoverable, but never what anyone meant, so it is rejected
+ * at the boundary rather than confirmed later. (ADR-0023 also asks for a UI
+ * soft-warning when the path sits inside the source repo; that is a separate
+ * surface and is not what this guard does.)
+ */
+function assertOwnableOutputPath(outputPath: string, projectPath: string): void {
+  const resolved = resolve(outputPath);
+  if (parse(resolved).root === resolved) {
+    throw new Error(`Output path must not be a filesystem root: ${outputPath}`);
+  }
+  if (containsPath(resolved, homedir())) {
+    throw new Error(
+      `Output path must not be your home directory, or contain it: ${outputPath}`,
+    );
+  }
+  if (containsPath(resolved, projectPath)) {
+    throw new Error(
+      `Output path must not be the project root, or contain it: ${outputPath}. ` +
+        `Pick a directory CodeWiki can own outright, e.g. ${join(projectPath, WIKI_DIR)}.`,
+    );
+  }
 }
 
 /**
@@ -238,6 +331,14 @@ export function samePath(a: string, b: string): boolean {
   return canonicalPath(a) === canonicalPath(b);
 }
 
+/** Whether `ancestor` *is* `descendant` or contains it, under {@link canonicalPath}. */
+function containsPath(ancestor: string, descendant: string): boolean {
+  const a = canonicalPath(ancestor);
+  const d = canonicalPath(descendant);
+  if (a === d) return true;
+  return d.startsWith(a.endsWith(sep) ? a : a + sep);
+}
+
 /**
  * Hard-refuse an output path that would collide with another project's
  * effective wiki dir (ADR-0023): two projects writing the same directory
@@ -262,6 +363,42 @@ async function dirHasContent(dir: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** Page-file extension, mirroring `layout.ts`'s `<slug>.mdx` convention. */
+const PAGE_EXT = ".mdx";
+
+/**
+ * Every top-level name CodeWiki mints inside a wiki dir: the routing map, the
+ * `.mdx` pages, the dot-prefixed artifacts and runtime state (`.survey.md`,
+ * `.clusters.json`, `.locks/`, `.cache/` — all declared in `layout.ts`), and
+ * `atomicReplace` staging siblings a kill may have orphaned.
+ */
+function isWikiArtifact(name: string): boolean {
+  return (
+    name === ROUTING_MAP_FILE ||
+    name.startsWith(".") ||
+    name.endsWith(PAGE_EXT) ||
+    name.endsWith(".tmp")
+  );
+}
+
+/**
+ * Whether `dir` holds a wiki CodeWiki wrote, and may therefore move. Nothing
+ * validates that a project's `outputPath` names a directory CodeWiki created —
+ * `setOutputPath` is a records-only repoint — yet `migrateOutput` relocates
+ * whatever it names. So ownership is established from the contents: a routing
+ * map is present, or every entry is a wiki artifact and at least one is a page.
+ */
+async function looksLikeWiki(dir: string): Promise<boolean> {
+  let entries: string[];
+  try {
+    entries = await readdir(dir);
+  } catch {
+    return false;
+  }
+  if (entries.includes(ROUTING_MAP_FILE)) return true;
+  return entries.some((name) => name.endsWith(PAGE_EXT)) && entries.every(isWikiArtifact);
 }
 
 /** Whether a generation lock is currently held under `dir` (see expand-lock). */
@@ -299,15 +436,15 @@ export async function setOutputPath(
   path: string,
   outputPath: string | null,
 ): Promise<Project> {
-  const reg = await loadRegistry();
-  const target = reg.projects.find((p) => p.path === path);
-  if (!target) throw new Error(`Project not registered: ${path}`);
-  const normalized = normalizeOutputPath(outputPath);
-  if (normalized !== undefined) assertOutputPath(reg, path, normalized);
-  if (normalized !== undefined) target.outputPath = normalized;
-  else delete target.outputPath;
-  await writeRaw(reg);
-  return target;
+  const normalized = normalizeOutputPath(outputPath, path);
+  return mutateRegistry((reg) => {
+    const target = reg.projects.find((p) => p.path === path);
+    if (!target) throw new Error(`Project not registered: ${path}`);
+    if (normalized !== undefined) assertOutputPath(reg, path, normalized);
+    if (normalized !== undefined) target.outputPath = normalized;
+    else delete target.outputPath;
+    return target;
+  });
 }
 
 /**
@@ -318,49 +455,57 @@ export async function setOutputPath(
  *
  * Guards: the destination must not be the same as the source, must be empty if
  * it exists, must not collide with another project, and the source must have
- * content and not be mid-generation.
+ * content, look like a wiki CodeWiki owns, and not be mid-generation.
  */
 export async function migrateOutput(
   path: string,
   outputPath: string | null,
 ): Promise<Project> {
-  const reg = await loadRegistry();
-  const target = reg.projects.find((p) => p.path === path);
-  if (!target) throw new Error(`Project not registered: ${path}`);
+  const normalized = normalizeOutputPath(outputPath, path);
+  return mutateRegistry(async (reg) => {
+    const target = reg.projects.find((p) => p.path === path);
+    if (!target) throw new Error(`Project not registered: ${path}`);
 
-  const normalized = normalizeOutputPath(outputPath);
-  const dest = normalized ?? join(target.path, WIKI_DIR);
-  assertOutputPath(reg, path, dest);
+    const dest = normalized ?? join(target.path, WIKI_DIR);
+    assertOutputPath(reg, path, dest);
 
-  const src = effectiveWikiDir(target);
-  if (!samePath(src, dest)) {
-    if (!(await dirHasContent(src))) {
-      throw new Error(`Nothing to migrate: ${src} is empty.`);
+    const src = effectiveWikiDir(target);
+    if (!samePath(src, dest)) {
+      if (!(await dirHasContent(src))) {
+        throw new Error(`Nothing to migrate: ${src} is empty.`);
+      }
+      if (!(await looksLikeWiki(src))) {
+        throw new Error(
+          `Refusing to migrate ${src}: it does not hold a CodeWiki wiki ` +
+            `(no ${ROUTING_MAP_FILE} and no ${PAGE_EXT} pages, or files CodeWiki ` +
+            `did not write). Migrate moves the whole directory, so point the ` +
+            `output path at the wiki itself, or repoint it without moving.`,
+        );
+      }
+      if (await isGenerationLocked(src)) {
+        throw new Error("A wiki generation is in progress; try again when it finishes.");
+      }
+      if (await dirHasContent(dest)) {
+        throw new Error(`Destination is not empty: ${dest}.`);
+      }
+      await moveDir(src, dest);
     }
-    if (await isGenerationLocked(src)) {
-      throw new Error("A wiki generation is in progress; try again when it finishes.");
-    }
-    if (await dirHasContent(dest)) {
-      throw new Error(`Destination is not empty: ${dest}.`);
-    }
-    await moveDir(src, dest);
-  }
 
-  if (normalized !== undefined) target.outputPath = normalized;
-  else delete target.outputPath;
-  await writeRaw(reg);
-  return target;
+    if (normalized !== undefined) target.outputPath = normalized;
+    else delete target.outputPath;
+    return target;
+  });
 }
 
 export async function setCurrentProject(path: string): Promise<Project> {
-  const reg = await loadRegistry();
-  const target = reg.projects.find((p) => p.path === path);
-  if (!target) {
-    throw new Error(`Project not registered: ${path}`);
-  }
-  reg.currentPath = path;
-  await writeRaw(reg);
-  return target;
+  return mutateRegistry((reg) => {
+    const target = reg.projects.find((p) => p.path === path);
+    if (!target) {
+      throw new Error(`Project not registered: ${path}`);
+    }
+    reg.currentPath = path;
+    return target;
+  });
 }
 
 /**
@@ -374,16 +519,16 @@ export async function markReviewed(
   path: string,
   sha: string,
 ): Promise<Project> {
-  const reg = await loadRegistry();
-  const target = reg.projects.find((p) => p.path === path);
-  if (!target) {
-    throw new Error(`Project not registered: ${path}`);
-  }
-  target.lastReviewedSha = sha;
-  target.lastReviewedAt = new Date().toISOString();
-  delete target.reviewedPageIds; // coupling: bulk-accept clears the granular set
-  await writeRaw(reg);
-  return target;
+  return mutateRegistry((reg) => {
+    const target = reg.projects.find((p) => p.path === path);
+    if (!target) {
+      throw new Error(`Project not registered: ${path}`);
+    }
+    target.lastReviewedSha = sha;
+    target.lastReviewedAt = new Date().toISOString();
+    delete target.reviewedPageIds; // coupling: bulk-accept clears the granular set
+    return target;
+  });
 }
 
 /**
@@ -405,16 +550,16 @@ export async function markPageReviewed(
   path: string,
   pageId: string,
 ): Promise<Project> {
-  const reg = await loadRegistry();
-  const target = reg.projects.find((p) => p.path === path);
-  if (!target) {
-    throw new Error(`Project not registered: ${path}`);
-  }
-  const set = new Set(target.reviewedPageIds ?? []);
-  set.add(pageId);
-  target.reviewedPageIds = [...set];
-  await writeRaw(reg);
-  return target;
+  return mutateRegistry((reg) => {
+    const target = reg.projects.find((p) => p.path === path);
+    if (!target) {
+      throw new Error(`Project not registered: ${path}`);
+    }
+    const set = new Set(target.reviewedPageIds ?? []);
+    set.add(pageId);
+    target.reviewedPageIds = [...set];
+    return target;
+  });
 }
 
 export async function getPlanningDecisions(path: string): Promise<PlanningDecision[]> {
@@ -426,31 +571,31 @@ export async function savePlanningDecision(
   path: string,
   decision: PlanningDecision,
 ): Promise<Project> {
-  const reg = await loadRegistry();
-  const target = reg.projects.find((project) => project.path === path);
-  if (!target) throw new Error(`Project not registered: ${path}`);
-  const decisions = (target.planningDecisions ?? []).filter((item) => item.key !== decision.key);
-  target.planningDecisions = [...decisions, decision];
-  await writeRaw(reg);
-  return target;
+  return mutateRegistry((reg) => {
+    const target = reg.projects.find((project) => project.path === path);
+    if (!target) throw new Error(`Project not registered: ${path}`);
+    const decisions = (target.planningDecisions ?? []).filter((item) => item.key !== decision.key);
+    target.planningDecisions = [...decisions, decision];
+    return target;
+  });
 }
 
 export async function removePlanningDecision(path: string, key: string): Promise<Project> {
-  const reg = await loadRegistry();
-  const target = reg.projects.find((project) => project.path === path);
-  if (!target) throw new Error(`Project not registered: ${path}`);
-  target.planningDecisions = (target.planningDecisions ?? []).filter((item) => item.key !== key);
-  await writeRaw(reg);
-  return target;
+  return mutateRegistry((reg) => {
+    const target = reg.projects.find((project) => project.path === path);
+    if (!target) throw new Error(`Project not registered: ${path}`);
+    target.planningDecisions = (target.planningDecisions ?? []).filter((item) => item.key !== key);
+    return target;
+  });
 }
 
 export async function clearPlanningDecisions(path: string): Promise<Project> {
-  const reg = await loadRegistry();
-  const target = reg.projects.find((project) => project.path === path);
-  if (!target) throw new Error(`Project not registered: ${path}`);
-  delete target.planningDecisions;
-  await writeRaw(reg);
-  return target;
+  return mutateRegistry((reg) => {
+    const target = reg.projects.find((project) => project.path === path);
+    if (!target) throw new Error(`Project not registered: ${path}`);
+    delete target.planningDecisions;
+    return target;
+  });
 }
 
 /**
@@ -461,24 +606,24 @@ export async function markConsolidated(
   path: string,
   pageCount: number,
 ): Promise<Project> {
-  const reg = await loadRegistry();
-  const target = reg.projects.find((p) => p.path === path);
-  if (!target) {
-    throw new Error(`Project not registered: ${path}`);
-  }
-  target.lastConsolidatedPageCount = pageCount;
-  target.lastConsolidatedAt = new Date().toISOString();
-  await writeRaw(reg);
-  return target;
+  return mutateRegistry((reg) => {
+    const target = reg.projects.find((p) => p.path === path);
+    if (!target) {
+      throw new Error(`Project not registered: ${path}`);
+    }
+    target.lastConsolidatedPageCount = pageCount;
+    target.lastConsolidatedAt = new Date().toISOString();
+    return target;
+  });
 }
 
 export async function removeProject(path: string): Promise<void> {
-  const reg = await loadRegistry();
-  const remaining = reg.projects.filter((p) => p.path !== path);
-  if (remaining.length === reg.projects.length) return; // not present, no-op
-  reg.projects = remaining;
-  if (reg.currentPath === path) {
-    reg.currentPath = remaining[0]?.path ?? null;
-  }
-  await writeRaw(reg);
+  await mutateRegistry((reg) => {
+    const remaining = reg.projects.filter((p) => p.path !== path);
+    if (remaining.length === reg.projects.length) return; // not present, no-op
+    reg.projects = remaining;
+    if (reg.currentPath === path) {
+      reg.currentPath = remaining[0]?.path ?? null;
+    }
+  });
 }

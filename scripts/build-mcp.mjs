@@ -14,10 +14,12 @@
  * assets. The MDX validation chain is bundled: externalizing only its top-level
  * package previously omitted transitive peers in clean npm installs.
  *
- * Run via: pnpm build:dist  (or `node scripts/build-mcp.mjs` after `next build`).
+ * Run via: pnpm build:dist — this script runs last and asserts the assembled
+ * dist/ is complete, so running it alone (without prepare-standalone) fails.
  */
 
 import { build } from "esbuild";
+import { existsSync } from "node:fs";
 import { copyFile, cp, mkdir, readdir, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -97,7 +99,9 @@ await build({
 // Vendor the external packages into dist/node_modules, shared with the Next
 // standalone server. Node resolves imports from dist/mcp/server.mjs through
 // this parent directory, so a second dist/mcp/node_modules copy only bloats
-// installs without isolating anything.
+// installs without isolating anything. The .wasm binaries inside are located
+// by fs, not by resolution — lib/drift/treesitter probes for this exact
+// directory, so the two must move together.
 // Grammar packages vendor wasm-only (see above); web-tree-sitter drops its
 // debug build and sourcemap.
 const vendorDir = join(root, "dist", "node_modules");
@@ -123,6 +127,33 @@ for (const pkg of EXTERNAL_PACKAGES) {
   } catch (err) {
     console.warn(`build-mcp: could not vendor ${pkg}: ${err.message}`);
   }
+}
+
+// This is the last step of `build:dist`, and the only place that sees the whole
+// artifact — so gate it here. A partial dist is invisible until a user hits it:
+// bin/codewiki.mjs runs dist/server.js, bin/codewiki-mcp.mjs imports
+// dist/mcp/server.mjs, and the vendoring loop above only *warns* when a package
+// fails to copy, which would ship an MCP server whose parser never initializes.
+const missing = [];
+for (const artifact of [
+  join(root, "dist", "server.js"),
+  join(root, "dist", ".next", "static"),
+  outfile,
+]) {
+  if (!existsSync(artifact)) missing.push(artifact);
+}
+for (const pkg of EXTERNAL_PACKAGES) {
+  const dir = join(vendorDir, pkg);
+  const hasWasm =
+    existsSync(dir) && (await readdir(dir)).some((entry) => entry.endsWith(".wasm"));
+  if (!hasWasm) missing.push(join(dir, "*.wasm"));
+}
+if (missing.length > 0) {
+  console.error(
+    `build-mcp: incomplete dist — missing:\n${missing.map((p) => `  ${p}`).join("\n")}\n` +
+      "Run the full pipeline: pnpm build:dist",
+  );
+  process.exit(1);
 }
 
 console.log(`build-mcp: assembled ${outfile}`);

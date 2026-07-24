@@ -15,7 +15,9 @@
  *   - a hung git (network FS, lock contention) must never pin a request:
  *     every call carries a timeout;
  *   - args pass as discrete argv elements (`execFile`, no shell), so shas and
- *     paths never meet quoting/escape pathology;
+ *     paths never meet quoting/escape pathology — but `execFile` only defeats
+ *     the *shell*, not git's own option parsing, so every caller-supplied sha
+ *     is shape-checked here before it can become argv (see {@link isSha});
  *   - returned paths are repo-relative posix, matching how frontmatter
  *     References and the routing map store them.
  */
@@ -31,6 +33,21 @@ const MAX_BUFFER = 64 * 1024 * 1024;
 /** Frontmatter paths are posix-style; keep git output comparable. */
 function posix(path: string): string {
   return path.replace(/\\/g, "/");
+}
+
+/**
+ * An abbreviated-or-full git object name — the only shape allowed onto a git
+ * argv. Shas arrive from `.codewiki/*.mdx` frontmatter, i.e. from whatever
+ * repo the user pointed CodeWiki at, and an argv element beginning with `-` is
+ * still an *option* to git no matter that no shell saw it: a
+ * `generated_at_sha` of `--output=<path>` makes `git diff` truncate that path.
+ * Hex-only admits no option token at all. Four is git's own minimum
+ * abbreviation length, so nothing this rejects could have resolved anyway.
+ */
+const SHA_PATTERN = /^[0-9a-f]{4,64}$/i;
+
+function isSha(sha: string): boolean {
+  return SHA_PATTERN.test(sha);
 }
 
 export interface GitPort {
@@ -88,6 +105,7 @@ export const systemGit: GitPort = {
   },
 
   async changedFilesSince(cwd, sha) {
+    if (!isSha(sha)) return null;
     const out = await run(cwd, ["diff", "--name-only", sha]);
     return out === null ? null : new Set(splitPaths(out));
   },
@@ -98,6 +116,7 @@ export const systemGit: GitPort = {
   },
 
   async commitCountSince(cwd, sha) {
+    if (!isSha(sha)) return null;
     const out = await run(cwd, ["rev-list", "--count", `${sha}..HEAD`]);
     if (out === null) return null;
     const n = parseInt(out.trim(), 10);
@@ -105,6 +124,7 @@ export const systemGit: GitPort = {
   },
 
   async renamedFilesSince(cwd, sha) {
+    if (!isSha(sha)) return null;
     const out = await run(cwd, ["diff", "--name-status", "--find-renames", sha]);
     if (out === null) return null;
     const map = new Map<string, string>();
@@ -116,6 +136,7 @@ export const systemGit: GitPort = {
   },
 
   async showFileAtSha(cwd, sha, path) {
+    if (!isSha(sha)) return null;
     return run(cwd, ["show", `${sha}:${posix(path)}`]);
   },
 

@@ -1,9 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { atomicReplace } from "./atomic-file";
 
 describe("atomicReplace", () => {
   it("removes its staging file when publish fails", async () => {
-    const writeFile = vi.fn(async () => {});
+    const writeFileOp = vi.fn(async () => {});
+    const sync = vi.fn(async () => {});
     const rename = vi.fn(async () => {
       throw new Error("rename failed");
     });
@@ -11,18 +15,57 @@ describe("atomicReplace", () => {
 
     await expect(
       atomicReplace("/wiki/index.json", "{}\n", {
-        writeFile,
+        writeFile: writeFileOp,
+        sync,
         rename,
         unlink,
         randomId: () => "test-id",
       }),
     ).rejects.toThrow("rename failed");
 
-    expect(writeFile).toHaveBeenCalledWith(
+    expect(writeFileOp).toHaveBeenCalledWith(
       "/wiki/index.json.test-id.tmp",
       "{}\n",
       "utf8",
     );
     expect(unlink).toHaveBeenCalledWith("/wiki/index.json.test-id.tmp");
+  });
+
+  it("flushes the staged bytes to disk before the rename publishes them", async () => {
+    // A rename that outruns the data blocks publishes a torn file on a crash,
+    // so the sync must land between the write and the rename — not after it.
+    const order: string[] = [];
+    const sync = vi.fn(async () => {
+      order.push("sync");
+    });
+
+    await atomicReplace("/wiki/index.json", "{}\n", {
+      writeFile: async () => {
+        order.push("writeFile");
+      },
+      sync,
+      rename: async () => {
+        order.push("rename");
+      },
+      unlink: async () => {},
+      randomId: () => "test-id",
+    });
+
+    expect(sync).toHaveBeenCalledWith("/wiki/index.json.test-id.tmp");
+    expect(order).toEqual(["writeFile", "sync", "rename"]);
+  });
+
+  it("publishes through the real filesystem with the default ops", async () => {
+    // Pins that the default `sync` can actually open and flush the staging file
+    // (a wrong open mode would break every wiki write on the real ops path).
+    const dir = await mkdtemp(join(tmpdir(), "atomic-file-"));
+    try {
+      const target = join(dir, "index.json");
+      await writeFile(target, "old", "utf8");
+      await atomicReplace(target, "new");
+      expect(await readFile(target, "utf8")).toBe("new");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

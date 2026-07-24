@@ -11,7 +11,12 @@ import type { SourceWindow } from "./window";
 export type SourceWireResponse = SourceWindow & {
   /** Absolute, platform-aware deep link assembled after containment succeeds. */
   editorUri: string;
-  /** Per-line Shiki HTML, or null when the language isn't highlightable. */
+  /**
+   * Per-line Shiki HTML, or null when the language isn't highlightable. Tokens
+   * carry `--shiki-light`/`--shiki-dark` custom properties rather than a baked
+   * `color`, so one cached payload reads correctly in either theme; the reader
+   * picks the variable (see `CitationModal`).
+   */
   linesHtml: string[] | null;
   /** Reverse index: other pages citing this file. */
   citedBy: { id: string; slug: string; title: string }[];

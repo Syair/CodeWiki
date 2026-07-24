@@ -10,6 +10,13 @@
  * (c) 2026 Safi Shamsi). Pure graph computation over data we already have — no new
  * extraction. Surfacing (Overview "Architecture insights" / per-Area warnings) is
  * a follow-up; computation lands here.
+ *
+ * The search is **iteratively deepened** (all cycles of length 2, then ≤ 3, …)
+ * rather than run once at `maxLength`, so `limit` bounds the *work* and not only
+ * the output: a repo whose hub files sit in short cycles stops after the cheap
+ * shallow pass instead of paying for the full `O(N·d^maxLength)` space first. The
+ * result is identical either way — sorting shortest-first means a deeper pass can
+ * never displace a cycle a shallower one already found.
  */
 
 import type { ImportEdge } from "./imports";
@@ -28,6 +35,15 @@ export type CycleOptions = {
   maxLength?: number;
   /** Cap on how many cycles to return (shortest-first). Default 20. */
   limit?: number;
+  /**
+   * Hard ceiling on DFS edge expansions across the whole search — the guard for
+   * the one shape iterative deepening can't help: a large, hub-heavy graph with
+   * *no* short cycles, where every depth must be searched in full to prove it.
+   * When the budget runs out mid-pass the partial pass is discarded, so the
+   * result is still "every cycle up to some length ≤ `maxLength`, shortest
+   * first" — a shorter answer, never a wrong one. Default 25 million (≈1s).
+   */
+  maxExpansions?: number;
 };
 
 /**
@@ -37,8 +53,8 @@ export type CycleOptions = {
  * steps to a file ordered before its start), which also guarantees the returned
  * order starts at that smallest file. Self-loops (`a → a`) are ignored; they
  * aren't meaningful architectural cycles and `buildImportEdges` drops them anyway.
- * Output is deterministic: sorted by length then path. Bounded by `maxLength` and
- * `limit`.
+ * Output is deterministic: sorted by length then path. Bounded by `maxLength`,
+ * `limit` and `maxExpansions`.
  */
 export function findImportCycles(
   edges: readonly ImportEdge[],
@@ -46,6 +62,7 @@ export function findImportCycles(
 ): ImportCycle[] {
   const maxLength = opts.maxLength ?? 5;
   const limit = opts.limit ?? 20;
+  let budget = opts.maxExpansions ?? 25_000_000;
 
   const adj = new Map<string, Set<string>>();
   const nodes = new Set<string>();
@@ -57,34 +74,55 @@ export function findImportCycles(
     if (!outs) adj.set(e.from, (outs = new Set()));
     outs.add(e.to);
   }
+  const starts = [...nodes].sort();
 
-  const cycles: ImportCycle[] = [];
-  const path: string[] = [];
-  const onPath = new Set<string>();
+  /** Every cycle of length ≤ `depth`, or null when the budget ran out mid-pass. */
+  const enumerateUpTo = (depth: number): ImportCycle[] | null => {
+    const cycles: ImportCycle[] = [];
+    const path: string[] = [];
+    const onPath = new Set<string>();
+    let exhausted = false;
 
-  for (const start of [...nodes].sort()) {
-    const dfs = (current: string): void => {
+    const dfs = (current: string, start: string): void => {
       for (const next of adj.get(current) ?? []) {
+        if (budget-- <= 0) {
+          exhausted = true;
+          return;
+        }
         if (next === start) {
           if (path.length >= 2) cycles.push([...path]); // closed back to the start
           continue;
         }
         // Keep `start` the minimum so each cycle is found once, from its min.
-        if (next < start || onPath.has(next) || path.length >= maxLength) continue;
+        if (next < start || onPath.has(next) || path.length >= depth) continue;
         path.push(next);
         onPath.add(next);
-        dfs(next);
+        dfs(next, start);
         path.pop();
         onPath.delete(next);
+        if (exhausted) return;
       }
     };
-    path.push(start);
-    onPath.add(start);
-    dfs(start);
-    path.pop();
-    onPath.delete(start);
+
+    for (const start of starts) {
+      path.push(start);
+      onPath.add(start);
+      dfs(start, start);
+      path.pop();
+      onPath.delete(start);
+      if (exhausted) return null;
+    }
+    return cycles;
+  };
+
+  let found: ImportCycle[] = [];
+  for (let depth = 2; depth <= maxLength; depth++) {
+    const pass = enumerateUpTo(depth);
+    if (pass === null) break; // out of budget — keep the last complete depth
+    found = pass;
+    if (found.length >= limit) break; // deeper cycles can never outrank these
   }
 
-  cycles.sort((a, b) => a.length - b.length || a.join("\0").localeCompare(b.join("\0")));
-  return cycles.slice(0, limit);
+  found.sort((a, b) => a.length - b.length || a.join("\0").localeCompare(b.join("\0")));
+  return found.slice(0, limit);
 }

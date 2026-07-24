@@ -27,27 +27,63 @@ export type PageSummary = {
   parent: string | null;
 };
 
+/** An `.mdx` file in the wiki directory that cannot be read as a page. */
+export type SkippedPageFile = {
+  /** Filename as it sits on disk, e.g. `auth_flow.mdx`. */
+  name: string;
+  /** Why `readPage` would refuse it — see {@link isValidSlug}. */
+  reason: "reserved-slug" | "invalid-characters";
+};
+
 /**
- * List slugs of every `.mdx` page in the wiki directory. Hidden files are
- * skipped. Returned slugs are filenames without the extension.
+ * The one directory walk: split the wiki directory's `.mdx` files into the
+ * readable page slugs and the ones no reader can open. Hidden files are ignored
+ * entirely.
+ *
+ * The split matters because `readPage` refuses an invalid slug (a reserved
+ * route word, or characters that could escape the directory), so a file like
+ * `auth_flow.mdx` or `graph.mdx` would otherwise be *listed* and then silently
+ * dropped by every sweep — invisible in the sidebar, the routing map, coverage
+ * and the format-health scan alike, with nothing naming the file. Callers get
+ * the slugs they can actually read plus the list they should report.
  *
  * `wikiDir` is the resolved wiki directory (ADR-0023) — the `wikiDir` half of a
  * resolved `WikiTarget` (`resolveAppWikiTarget` / `resolveAgentWikiTarget`), not
  * the source root. Same for the other readers below.
  */
-export async function listSlugs(wikiDir: string): Promise<string[]> {
-  const root = wikiDir;
+export async function listPageFiles(
+  wikiDir: string,
+): Promise<{ slugs: string[]; skipped: SkippedPageFile[] }> {
   let entries: string[];
   try {
-    entries = await readdir(root);
+    entries = await readdir(wikiDir);
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return { slugs: [], skipped: [] };
     throw err;
   }
-  return entries
-    .filter((name) => extname(name) === ".mdx" && !name.startsWith("."))
-    .map((name) => basename(name, ".mdx"))
-    .sort();
+  const slugs: string[] = [];
+  const skipped: SkippedPageFile[] = [];
+  for (const name of entries.filter((n) => extname(n) === ".mdx" && !n.startsWith("."))) {
+    const slug = basename(name, ".mdx");
+    if (isValidSlug(slug)) {
+      slugs.push(slug);
+      continue;
+    }
+    skipped.push({
+      name,
+      reason: RESERVED_SLUGS.has(slug.toLowerCase()) ? "reserved-slug" : "invalid-characters",
+    });
+  }
+  return { slugs: slugs.sort(), skipped: skipped.sort((a, b) => a.name.localeCompare(b.name)) };
+}
+
+/**
+ * List slugs of every readable `.mdx` page in the wiki directory, sorted. Files
+ * whose name isn't a valid slug are omitted — `readPage` would return null for
+ * them anyway; use {@link listPageFiles} when you also want to report them.
+ */
+export async function listSlugs(wikiDir: string): Promise<string[]> {
+  return (await listPageFiles(wikiDir)).slugs;
 }
 
 /** Read a single page by slug. Returns null if the file does not exist. */

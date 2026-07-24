@@ -215,12 +215,12 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
       title: "Find related pages",
       description:
         "Query→page text search over the wiki. Returns the pages whose titles best match the query (empty list when nothing is related).",
-      inputSchema: { query: z.string().min(1) },
+      inputSchema: { query: z.string().min(1), cwd: z.string().optional() },
       outputSchema: { related: z.array(z.object(relatedHitShape)) },
     },
-    async ({ query }) =>
+    async ({ query, cwd: callCwd }) =>
       guard(async () => {
-        const related = await findRelatedOp(query);
+        const related = await findRelatedOp(query, callCwd);
         const summary = related.length
           ? `${related.length} related page(s): ${related.map((r) => r.title).join(", ")}`
           : "No related pages.";
@@ -284,7 +284,7 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
       title: "Get a wiki page",
       description:
         "Fetch one page's content by slug or immutable id. Errors if no such page exists.",
-      inputSchema: { ref: z.string().min(1) },
+      inputSchema: { ref: z.string().min(1), cwd: z.string().optional() },
       outputSchema: {
         slug: z.string(),
         id: z.string().nullable(),
@@ -293,9 +293,9 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
         body: z.string(),
       },
     },
-    async ({ ref }) =>
+    async ({ ref, cwd: callCwd }) =>
       guard(async () => {
-        const page = await getPageOp(ref);
+        const page = await getPageOp(ref, callCwd);
         if (!page) return errorResult(`No page with slug or id "${ref}".`);
         return {
           content: text(`# ${page.title}\n\n${page.body}`),
@@ -315,11 +315,11 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
       title: "Get the routing map",
       description:
         "Return the wiki's navigation contract as JSON — pages (id, title, type), the forest (parent), the code files each page cites, and its capabilities. Slimmed for the wire (no drift hashes or reverse index); use get_source for code→pages lookups. A tool mirror of the codewiki://routing-map resource.",
-      inputSchema: {},
+      inputSchema: { cwd: z.string().optional() },
     },
-    async () =>
+    async ({ cwd: callCwd }) =>
       guard(async () => {
-        const map = await getRoutingMapOp();
+        const map = await getRoutingMapOp(callCwd);
         return {
           content: text(JSON.stringify(map, null, 2)),
           structuredContent: map as unknown as Record<string, unknown>,
@@ -721,6 +721,10 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
             .describe(
               "Reusable functions this page documents (ADR-0025) — symbol-anchored, validated strictly. A content field: on update the list fully replaces the existing one (absent = none).",
             ),
+          // Same per-call targeting the read tools take (ADR-0020). Without it a
+          // write always resolves to CODEWIKI_TARGET ?? process.cwd() — so an
+          // agent that read one repo could author into another.
+          cwd: z.string().optional(),
         },
         outputSchema: {
           status: z.enum(["created", "updated", "duplicate", "invalid", "busy"]),
@@ -737,16 +741,19 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
           warnings: z.array(z.string()).optional(),
         },
       },
-      async ({ id, title, type, parentId, body, capabilities }) =>
+      async ({ id, title, type, parentId, body, capabilities, cwd: callCwd }) =>
         guard(async () => {
-          const outcome = await savePageOp({
-            id,
-            title,
-            type,
-            parentId,
-            body,
-            capabilities,
-          });
+          const outcome = await savePageOp(
+            {
+              id,
+              title,
+              type,
+              parentId,
+              body,
+              capabilities,
+            },
+            callCwd,
+          );
           const summary =
             outcome.status === "created"
               ? `Created "${title}" (${outcome.page.url}).` +

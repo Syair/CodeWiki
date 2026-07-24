@@ -1,4 +1,5 @@
 import { exec as execCb } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,6 +28,7 @@ async function git(cwd: string, args: string): Promise<string> {
 let dir: string;
 let plainDir: string;
 let baseSha: string;
+let baseFullSha: string;
 
 beforeAll(async () => {
   dir = await realpath(await mkdtemp(join(tmpdir(), "codewiki-git-")));
@@ -38,6 +40,7 @@ beforeAll(async () => {
   await git(dir, "add -A");
   await git(dir, 'commit -q -m "base"');
   baseSha = await git(dir, "rev-parse --short HEAD");
+  baseFullSha = await git(dir, "rev-parse HEAD");
 
   await rename(join(dir, "src/util.ts"), join(dir, "src/helpers.ts"));
   await writeFile(join(dir, "src/login.ts"), "export const login = 2;\n");
@@ -88,6 +91,32 @@ describe("systemGit", () => {
       "export const login = 1;\n",
     );
     expect(await systemGit.showFileAtSha(dir, baseSha, "src/helpers.ts")).toBeNull();
+  });
+
+  it("accepts a full-length sha, not just the abbreviation", async () => {
+    expect(await systemGit.changedFilesSince(dir, baseFullSha)).toContain(
+      "src/login.ts",
+    );
+    expect(await systemGit.commitCountSince(dir, baseFullSha)).toBe(1);
+  });
+
+  it("rejects a sha that is not a sha before it becomes argv", async () => {
+    // `--output=<path>` is a real `git diff` option: reaching argv, it exits 0
+    // having truncated <path>. Frontmatter shas come from the scanned repo, so
+    // the shape check is the boundary — every call degrades to the usual null.
+    const victim = join(dir, "INJECTED.txt");
+    const payload = `--output=${victim}`;
+
+    expect(await systemGit.changedFilesSince(dir, payload)).toBeNull();
+    expect(await systemGit.renamedFilesSince(dir, payload)).toBeNull();
+    expect(await systemGit.commitCountSince(dir, payload)).toBeNull();
+    expect(await systemGit.showFileAtSha(dir, payload, "src/login.ts")).toBeNull();
+    expect(existsSync(victim)).toBe(false);
+
+    // Neighbouring shapes: an upstream-ref, a pathspec, and an empty value.
+    for (const bad of ["HEAD", "-", "", "../etc", "abc", "dead beef", "abcdefg;"]) {
+      expect(await systemGit.changedFilesSince(dir, bad)).toBeNull();
+    }
   });
 
   it("listFiles lists tracked files; untracked included only on request", async () => {
