@@ -157,6 +157,7 @@ capabilities:
 id: 01KY53X8A66XW6YMB3T0HCBCPQ
 provenance: outline
 purpose: Traces how a reviewer's per-proposal decision — hide as duplicate/deferred/not-useful, restore, or clear-all — travels from the POST /api/outline/decision route through the write-first ops layer in planning-decision-ops.ts into the pure decision model in planning-decisions.ts, a…
+parent: 01KY54437TJ6QACMZHWE3CZB0K
 ---
 
 A reviewer looking at the outline **Review** screen can dismiss a proposed page for a reason — it's a duplicate of an existing page, it should be deferred, or it's just not useful — and that choice should stick across future planning runs without needing a live server process to remember it. This page traces that single round trip: from the `POST /api/outline/decision` route, through the write-first ops layer, into the pure decision model that decides whether an old decision still applies to a new proposal.

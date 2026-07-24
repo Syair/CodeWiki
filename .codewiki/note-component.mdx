@@ -1,0 +1,80 @@
+---
+title: Note component
+type: glossary
+generated_at_sha: e728891
+generated_at: 2026-07-24T00:24:33.321Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/components/mdx/Note.tsx
+    symbol: Note
+    body_hash: eb7a8364a183e9dd
+    signature_hash: 64bc22ffd25d080a
+  - kind: lines
+    path: src/components/mdx/Note.tsx
+    lines:
+      - 6
+      - 40
+    body_hash: 915fbca3e595ea7b
+  - kind: symbol
+    path: src/components/mdx/index.ts
+    symbol: MDX_COMPONENTS
+    body_hash: 31182eed988f93cf
+    signature_hash: 8c863fcfc7c77d86
+id: 01KY8R7KKPKGBET6VG7W2YCK8G
+provenance: outline
+purpose: Documents the Note component, a small callout/admonition box used in generated MDX pages to flag info, warnings, tips, or danger to the reader. It is a simple, stateless presentational component whose behavior is entirely driven by a `type` prop selecting one of four visual styl…
+parent: 01KXMX7E24D5ZV4NWAYBZPF12S
+---
+
+**Note** is a small callout box a generated MDX page uses to flag information, a warning, a tip, or a danger to the reader — the equivalent of an admonition block in most documentation systems. It is defined in `src/components/mdx/Note.tsx` and re-exported for page authoring through `src/components/mdx/index.ts`.
+
+Unlike most of the vocabulary, `Note` carries no internal logic beyond a lookup: its entire visual identity — icon, color, and default label — is selected by one prop, `type`.
+
+## The four variants
+
+<Citation path="src/components/mdx/Note.tsx" symbol="Note" /> accepts a `type` prop of `"info" | "warning" | "tip" | "danger"`, defaulting to `"info"` when omitted. Each variant maps to a distinct icon (from `lucide-react`), a background/border color pair (light and dark), and a default label shown as the callout's bold heading:
+
+| `type` | Icon | Default label | Use for |
+| --- | --- | --- | --- |
+| `info` (default) | `Info` | "Note" | Neutral context or clarification |
+| `warning` | `AlertTriangle` | "Warning" | Something the reader should be careful about |
+| `tip` | `Lightbulb` | "Tip" | A helpful shortcut or recommendation |
+| `danger` | `ShieldAlert` | "Danger" | A serious risk or destructive consequence |
+
+## The STYLES map
+
+All four variants live in one object, `STYLES`, keyed by `Type` and typed as `Record<Type, { Icon, bg, border, iconColor, label }>`. The component body is just a lookup — `const s = STYLES[type]` — followed by rendering `s.Icon`, `s.bg`/`s.border`/`s.iconColor` as Tailwind classes, and `title ?? s.label` as the heading text. There is no branching logic per variant; adding a fifth variant would mean adding one more entry to this map and widening the `Type` union, nothing else.
+
+## The `title` override
+
+The default heading ("Note", "Warning", "Tip", "Danger") can be overridden per instance with an optional `title` prop, letting an authoring agent write a more specific heading — e.g. `title="Breaking change"` on a `danger` note — while still inheriting that variant's icon and color. Internally this is just `title ?? s.label`: if `title` is omitted, the variant's default label is shown.
+
+```mdx
+<Note type="warning" title="Requires re-authentication">
+Sessions issued before this change are invalidated on next request.
+</Note>
+```
+
+`children` is the callout's body — ordinary MDX prose rendered inside the styled panel.
+
+## Export path
+
+`Note` is exported from `src/components/mdx/Note.tsx` and re-exported by name from `src/components/mdx/index.ts`, which also adds it to the `MDX_COMPONENTS` map passed to next-mdx-remote's renderer. That map is the actual gate on what a generated `.codewiki/*.mdx` page is allowed to render — a page-authoring agent can write `<Note>` because, and only because, it appears in this map alongside the rest of the locked vocabulary.
+
+<Note type="warning" title="Locked vocabulary">
+`src/components/mdx/index.ts` documents `MDX_COMPONENTS` as ADR-governed: adding a component beyond the current set is a deliberate decision, not something a page-generating agent should do on its own.
+</Note>
+
+## Where Note fits in the vocabulary
+
+`Note` is a **leaf presentational component** — it renders visible markup directly and takes no other vocabulary components as structural children. That distinguishes it from two other categories already documented in this wiki:
+
+- The <CrossLink id="01KXMXEGW015EXKB0GRVB9WE31" page="Passive semantic frames" /> — `AtAGlance`, `DataShape`, `WorkedExample`, `StepList`/`Step` — are *frames*: fixed, semantically named containers meant to hold other prose or components inside a larger page structure. `Note` is not a frame in that sense; it's a self-contained callout, not a structural section of a page.
+- A <CrossLink id="01KXMYB7MPK12R0TYBD2B97TRD" page="Marker component" /> renders `null` and exists only so a parent (like `Tabs` or `Screenshot`) can read its props. `Note` renders its own visible box and has no parent that reads it — it stands alone wherever an agent inserts it.
+
+In short: where frames organize a page's content and markers pass data upward to a parent, `Note` simply draws a colored, iconified box around whatever prose is placed inside it.
+
+CODEWIKI_PAGE_COMPLETE

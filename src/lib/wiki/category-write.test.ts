@@ -9,7 +9,7 @@ import { loadPageDocs } from "./wiki-pages";
 import { pageInputsFromDisk, buildRoutingMap } from "./routing-map";
 import { roleOf } from "./schema";
 import { validateForest, type ForestNode } from "./categories";
-import { applyCategoryPlan } from "./category-write";
+import { applyCategoryPlan, applyRebalance } from "./category-write";
 
 const areaPage = (id: string, title: string, refs: string[]) =>
   joinPage(
@@ -90,5 +90,89 @@ describe("applyCategoryPlan (structural write, ADR-0032)", () => {
       referenceCount: p.references.length,
     }));
     expect(validateForest(nodes)).toEqual([]);
+  });
+});
+
+describe("applyRebalance cross-link integrity", () => {
+  let root: string;
+  let wikiDir: string;
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), "codewiki-rebalance-links-"));
+    wikiDir = join(root, WIKI_DIR);
+    await mkdir(wikiDir, { recursive: true });
+
+    const category = (id: string, title: string) =>
+      joinPage(
+        {
+          id,
+          title,
+          type: "overview",
+          role: "category",
+          provenance: "structural",
+          generated_at_sha: "old0000",
+          references: [],
+        },
+        `${title}.\n`,
+      );
+    const child = (id: string, title: string, parent: string, body: string) =>
+      joinPage(
+        {
+          id,
+          title,
+          type: "overview",
+          role: "area",
+          parent,
+          generated_at_sha: "old0000",
+          references: [],
+        },
+        body,
+      );
+
+    await writePage("category-a", category("CAT_A", "Category A"), { wikiDir });
+    await writePage("category-b", category("CAT_B", "Category B"), { wikiDir });
+    await writePage(
+      "area-a",
+      child(
+        "AREA_A",
+        "Area A",
+        "CAT_A",
+        'See <CrossLink id="CAT_B" page="Category B" />.\n',
+      ),
+      { wikiDir },
+    );
+    await writePage(
+      "area-b",
+      child("AREA_B", "Area B", "CAT_B", "Area B.\n"),
+      { wikiDir },
+    );
+  });
+
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it("repoints inbound links before deleting a dissolved Category", async () => {
+    await applyRebalance({
+      wikiDir,
+      sha: "deadbee",
+      plan: {
+        categories: [
+          {
+            title: "Combined category",
+            purpose: "The combined category.",
+            pageIds: ["AREA_A", "AREA_B"],
+          },
+        ],
+      },
+      matches: ["CAT_A"],
+      dissolved: ["CAT_B"],
+    });
+
+    const docs = await loadPageDocs(wikiDir);
+    expect(docs.some((doc) => doc.id === "CAT_B")).toBe(false);
+    const areaA = docs.find((doc) => doc.id === "AREA_A");
+    expect(areaA?.body).toContain('id="CAT_A"');
+    expect(areaA?.body).not.toContain('id="CAT_B"');
   });
 });

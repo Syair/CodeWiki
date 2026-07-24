@@ -197,6 +197,26 @@ describe("savePage (create)", () => {
     }
   });
 
+  it("rejects an unresolved cross-link before writing the page", async () => {
+    const outcome = await savePage(
+      input({
+        body:
+          "# Login handling\n\nAuth starts at " +
+          '<Citation path="src/auth.ts" symbol="login" />. ' +
+          '<CrossLink page="Imaginary helper" />\n',
+      }),
+      { cwd, wikiDir, git },
+    );
+
+    expect(outcome.status).toBe("invalid");
+    if (outcome.status === "invalid") {
+      expect(outcome.errors.join("\n")).toContain(
+        'CrossLink target "Imaginary helper" does not resolve',
+      );
+    }
+    await expect(readFile(join(wikiDir, "login-handling.mdx"), "utf8")).rejects.toThrow();
+  });
+
   it("rejects clearly unfinished page content before writing", async () => {
     for (const body of [
       "# Login handling\n\nEach result contains:\n",

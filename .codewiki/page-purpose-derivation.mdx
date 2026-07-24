@@ -1,0 +1,161 @@
+---
+title: Page-purpose derivation
+type: module
+generated_at_sha: e728891
+generated_at: 2026-07-24T00:23:33.922Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/page-purpose.ts
+    symbol: derivePagePurpose
+    body_hash: 2630e035c4abe0ea
+    signature_hash: 5dc6f95185060434
+  - kind: symbol
+    path: src/lib/wiki/page-purpose.ts
+    symbol: normalizePagePurpose
+    body_hash: 229ad61cdff9c48c
+    signature_hash: cab645017e0bbcca
+  - kind: symbol
+    path: src/lib/wiki/page-purpose.ts
+    symbol: MAX_PAGE_PURPOSE_LENGTH
+    body_hash: 40ffc7e48e362247
+    signature_hash: 091c2cad92513417
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: buildRoutingMap
+    body_hash: 69e0ebf5fdececdb
+    signature_hash: 7d6e8eca2a564316
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: pageInputsFromDisk
+    body_hash: cfecfb4100ff2ec3
+    signature_hash: 873aa81efa1284de
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: loadRoutingMap
+    body_hash: 20b38037d1912b5d
+    signature_hash: 038ca66362a3e538
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: stampIdentity
+    body_hash: 536e5fbb0813d6af
+    signature_hash: 0d9634946f910259
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: ROUTING_MAP_VERSION
+    body_hash: 3cc4608b050fc7f9
+    signature_hash: 71382925fd8c459a
+capabilities:
+  - path: src/lib/wiki/page-purpose.ts
+    symbol: derivePagePurpose
+    purpose: derive a one-line purpose/summary string for a page from its explicit purpose, AtAGlance attribute, first prose sentence, or title
+    status: exported
+    body_hash: 2630e035c4abe0ea
+    signature_hash: 5dc6f95185060434
+  - path: src/lib/wiki/page-purpose.ts
+    symbol: normalizePagePurpose
+    purpose: collapse whitespace and truncate a purpose/summary string to a single line under a max character length
+    status: exported
+    body_hash: 229ad61cdff9c48c
+    signature_hash: cab645017e0bbcca
+id: 01KY8R5HTKRM98ZEEN7WGY4PF4
+provenance: outline
+purpose: Explains the pure module in page-purpose.ts that produces the one-line `purpose` string attached to every routing-map entry and Planning Brief candidate. Covers the fallback order derivePagePurpose walks — explicit frontmatter purpose, then an `<AtAGlance purpose=...>` attribute…
+parent: 01KXKQV6VDFEJ4PDWAFHWF7FRH
+---
+
+Every routing-map entry and Planning Brief candidate carries a `purpose` string — a one-line description of what a page covers. `src/lib/wiki/page-purpose.ts` is the small, pure module that produces that string: `derivePagePurpose` picks the best available source, and `normalizePagePurpose` shapes whatever is picked into a single normalized line.
+
+<AtAGlance
+  purpose="Derive and normalize the one-line `purpose` string attached to every routing-map entry."
+  inputs="A page's explicit purpose (optional), body markdown (optional), and title"
+  outputs="A single-line string, whitespace-collapsed and capped at 280 characters"
+  guarantees="Every caller — new pages and legacy pages alike — gets identically-shaped purpose text"
+  boundary="Pure string derivation only; no file reads, no network, no page mutation"
+/>
+
+## Why a shared normalizer
+
+`purpose` became a durable frontmatter field only once ADR-0013-era pages started being planned with one. Older pages on disk have no `purpose` key at all, and even authored purposes can be sloppy — multi-line, unbounded length, or missing entirely when a page predates the field. Rather than have every reader of a page's `purpose` (the routing map builder, the drift dashboard, search, the Planning Brief) special-case "what if this is missing or messy," the fallback and normalization logic lives in one pure module that every one of those call sites runs through. An old wiki becomes fully useful the moment its routing map is rebuilt — no mass rewrite of existing `.mdx` files required.
+
+## The fallback chain
+
+<Citation path="src/lib/wiki/page-purpose.ts" symbol="derivePagePurpose" /> takes `{ purpose?, body?, title }` and walks four sources in order, returning the first one that produces text:
+
+<StepList>
+<Step number={1} title="Explicit purpose">
+If `input.purpose` is a non-empty string after trimming, it wins outright — `derivePagePurpose` never looks at the body or title. It's still passed through `normalizePagePurpose` before returning.
+</Step>
+<Step number={2} title="AtAGlance attribute">
+If there's no explicit purpose, the module searches the page body for an `<AtAGlance purpose="...">` opening tag and extracts the quoted `purpose` attribute value. This is the same `<AtAGlance>` component authors use for a page's orientation block (see <CrossLink id="01KXMSAJHFVQFQVZTZ831M7MKK" page="Callout section components" />), so a well-formed page effectively self-documents its routing-map summary.
+</Step>
+<Step number={3} title="First prose sentence">
+Failing that, <Citation path="src/lib/wiki/page-purpose.ts" symbol="firstProseSentence" /> extracts the first sentence of prose from the body — see below for how it strips the body down first.
+</Step>
+<Step number={4} title="Title">
+If the body yields nothing usable (empty body, all-code, all-headings), `derivePagePurpose` falls back to `input.title` itself.
+</Step>
+</StepList>
+
+Whichever source wins, the result is always run through `normalizePagePurpose` before being returned — so even a hand-written multi-line `purpose` field gets collapsed and capped the same way a derived one does.
+
+## How `firstProseSentence` isolates a sentence
+
+The internal `firstProseSentence` helper (not exported) strips a page body down to plain prose before taking the first sentence, in this order:
+
+1. **Code fences** — ` ```...``` ` blocks are removed entirely (non-greedy, spans newlines), so a code sample at the top of a page never gets mistaken for prose.
+2. **JSX/HTML tags** — any `<...>` tag, including component tags like `<AtAGlance>` or `<Citation>`, is stripped, leaving component *text content* if any but discarding markup.
+3. **Line-by-line filtering** — the remaining text is split on newlines, and any line that's a markdown heading (`#` through `######`) is dropped outright, since a heading isn't a sentence.
+4. **Per-line markdown cleanup** — each surviving line has list markers (`- `, `* `, `+ `) stripped from the start, image syntax `![alt](url)` removed, link syntax `[text](url)` collapsed to just `text`, and emphasis/code markers (`` ` ``, `*`, `_`, `~`) stripped.
+5. **Import/export lines dropped** — lines starting with `import ` or `export ` are filtered out (guards against MDX component imports at the top of a page body).
+6. The surviving lines are rejoined with spaces into one string, and a regex takes everything up to and including the first `.`, `!`, or `?` as the sentence.
+
+If nothing survives this pipeline, `firstProseSentence` returns `null` and `derivePagePurpose` moves on to the title.
+
+<WorkedExample title="Walking the fallback chain" takeaway="Each source is tried only when the one before it produced nothing.">
+Given `derivePagePurpose({ body: "# Heading\n\nFirst useful sentence. More.", title: "X" })`:
+
+1. No explicit `purpose` was passed — skip to the body.
+2. The body has no `<AtAGlance purpose="...">` tag — skip to prose extraction.
+3. `firstProseSentence` drops the `# Heading` line, keeps `First useful sentence. More.`, and matches the first sentence: `First useful sentence.`
+4. That string is normalized (already a single line, well under 280 chars) and returned unchanged.
+
+Result: `"First useful sentence."` — the trailing `More.` never surfaces, and the title `"X"` is never reached.
+</WorkedExample>
+
+## Normalization: the 280-character contract
+
+<Citation path="src/lib/wiki/page-purpose.ts" symbol="normalizePagePurpose" /> is the single point where every candidate purpose — explicit, derived, or hand-authored — gets shaped to a consistent contract:
+
+- All whitespace runs (including newlines) collapse to a single space, then the string is trimmed. This is what turns a multi-line authored `purpose` into one line.
+- If the result is at or under `MAX_PAGE_PURPOSE_LENGTH` (280 characters), it's returned as-is.
+- If it's longer, it's truncated to 279 characters, trailing whitespace is trimmed off the cut, and an ellipsis (`…`) is appended — so the final string is always at most 280 characters.
+
+<Note type="info">
+`normalizePagePurpose` is exported and called independently of `derivePagePurpose` in one other place: <Citation path="src/lib/wiki/routing-map.ts" symbol="stampIdentity" /> normalizes an explicitly-supplied `purpose` before stamping it into a page's frontmatter at generation time. `derivePagePurpose` itself always normalizes its own result internally, so callers of `derivePagePurpose` never need to call `normalizePagePurpose` again.
+</Note>
+
+## Purity and where it's called from
+
+Both functions are pure string transforms — no filesystem access, no network calls, and no dependency on anything outside their arguments. That makes the module trivially testable and safe to call from any context (server route, build script, or test) without setup.
+
+The module's real leverage comes from being the single choke point every routing-map builder in <CrossLink id="01KWBCXMTRJDH6ABYC40FGKEHD" page="The routing map: index.json & wiki-index" /> runs through:
+
+- <Citation path="src/lib/wiki/routing-map.ts" symbol="buildRoutingMap" /> calls `derivePagePurpose({ purpose: p.purpose, title: p.title })` for each already-parsed `PageInput` while assembling routing-map entries.
+- <Citation path="src/lib/wiki/routing-map.ts" symbol="pageInputsFromDisk" /> calls `derivePagePurpose({ purpose: fm.purpose, body: page.body, title: fm.title })` while reading each page's frontmatter and body off disk — this is the path that lets a page with no `purpose` field fall through to its `<AtAGlance>` tag, first sentence, or title.
+- <Citation path="src/lib/wiki/routing-map.ts" symbol="loadRoutingMap" /> calls it again during a legacy migration: when the map on disk is still `version: 4` (<Citation path="src/lib/wiki/routing-map.ts" symbol="ROUTING_MAP_VERSION" /> is now `5`), every existing entry's `purpose` is re-derived from `{ title, purpose }` on load, upgrading the map's shape in memory before it's returned.
+
+<Mermaid
+  title="Purpose derivation call sites"
+  caption="Three different routing-map code paths funnel through the same fallback-plus-normalize logic, so purpose text never diverges in shape between them."
+  chart={`flowchart TD
+  A[buildRoutingMap] -->|"{ purpose, title }"| D[derivePagePurpose]
+  B[pageInputsFromDisk] -->|"{ purpose, body, title }"| D
+  C["loadRoutingMap (v4→v5 migration)"] -->|"{ purpose, title }"| D
+  D --> E[normalizePagePurpose]
+  E --> F["RoutingMapEntry.purpose"]`}
+/>
+
+Because all three converge on the same module, a reader browsing the routing map, the Planning Brief, or a drift dashboard never sees a `purpose` string shaped differently depending on which code path produced it — whether the page was freshly generated with an authored purpose, read off disk with only an `<AtAGlance>` block, or migrated forward from a pre-v5 map.

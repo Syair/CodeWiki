@@ -19,6 +19,10 @@ import { slugify } from "@/lib/wiki/slug";
 import { isValidSlug } from "@/lib/wiki/read";
 import { writePage } from "@/lib/wiki/write";
 import type { CategoryPlan } from "@/lib/wiki/category-rollup";
+import {
+  rewriteCrossLinkId,
+  unwrapCrossLinkId,
+} from "@/lib/wiki/crosslinks";
 
 export type CreatedCategory = { id: string; slug: string; title: string };
 
@@ -125,6 +129,19 @@ export async function applyRebalance(input: {
 
   const created: CreatedCategory[] = [];
   const reused: string[] = [];
+  const oldMembersByCategory = new Map<string, Set<string>>();
+  for (const categoryId of dissolved) {
+    oldMembersByCategory.set(
+      categoryId,
+      new Set(
+        docs
+          .filter((doc) => doc.data.parent === categoryId)
+          .map((doc) => doc.id)
+          .filter((id): id is string => typeof id === "string"),
+      ),
+    );
+  }
+  const finalCategoryIds: string[] = [];
 
   for (let i = 0; i < plan.categories.length; i++) {
     const cat = plan.categories[i];
@@ -160,6 +177,7 @@ export async function applyRebalance(input: {
       await writePage(slug, joinPage(data, categoryBody(cat.purpose)), { wikiDir });
       created.push({ id: categoryId, slug, title: cat.title });
     }
+    finalCategoryIds[i] = categoryId;
 
     for (const pageId of cat.pageIds) {
       const doc = docById.get(pageId);
@@ -174,6 +192,30 @@ export async function applyRebalance(input: {
   for (const id of dissolved) {
     const doc = docById.get(id);
     if (!doc) continue;
+    const previousMembers = oldMembersByCategory.get(id) ?? new Set<string>();
+    let successor: string | null = null;
+    let bestOverlap = 0;
+    for (let i = 0; i < plan.categories.length; i++) {
+      const overlap = plan.categories[i].pageIds.filter((pageId) =>
+        previousMembers.has(pageId),
+      ).length;
+      if (overlap > bestOverlap) {
+        bestOverlap = overlap;
+        successor = finalCategoryIds[i] ?? null;
+      }
+    }
+    for (const candidate of docs) {
+      const changed = successor
+        ? rewriteCrossLinkId(candidate.body, id, successor)
+        : unwrapCrossLinkId(candidate.body, id);
+      const count = "rewritten" in changed ? changed.rewritten : changed.removed;
+      if (count === 0) continue;
+      candidate.body = changed.body;
+      await writePage(candidate.slug, joinPage(candidate.data, candidate.body), {
+        wikiDir,
+        overwrite: true,
+      });
+    }
     await unlink(doc.path);
     removed.push(id);
   }

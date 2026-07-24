@@ -27,7 +27,7 @@ import { systemGit } from "@/lib/git";
 import { captureReferenceHashes } from "@/lib/drift";
 import { langForPath, defaultSymbolResolver } from "@/lib/drift/treesitter";
 import { readProjectFile, sliceLines } from "@/lib/drift/read-source";
-import { bindCrossLinkIds } from "./crosslinks";
+import { bindCrossLinkIds, validateCrossLinkTargets } from "./crosslinks";
 import { findDuplicate } from "./expand";
 import { joinPage, splitPage } from "@/lib/drift/frontmatter";
 import { withExpandLock } from "./expand-lock";
@@ -415,6 +415,7 @@ export async function savePage(
   }
 
   const map: RoutingMap = await loadOrBuildRoutingMap(wikiDir);
+  errors.push(...validateCrossLinkTargets(body, map, [input.title]));
 
   // -- Update target: resolve the existing page by immutable id ----------
   // Unknown id is a caller-facing error (not "invalid" — there is nothing in

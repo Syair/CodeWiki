@@ -117,6 +117,31 @@ describe("generatePage (fake agent)", () => {
     expect(written).toContain("The command runs the suite.");
   });
 
+  it("retries an unresolved cross-link instead of writing a dangling edge", async () => {
+    const agent = createFakeAgent({
+      respond: [
+        validPage("Retry logic", '<CrossLink page="Imaginary helper" />'),
+        validPage("Retry logic"),
+      ],
+    });
+
+    const result = await generatePage({
+      agent,
+      topic: "Retry logic",
+      cwd,
+      wikiDir,
+      git: fakeGit,
+    });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.attempts).toBe(2);
+    expect(agent.calls).toHaveLength(2);
+    expect(agent.calls[1].prompt).toContain('CrossLink target "Imaginary helper"');
+    expect(await readFile(join(wikiDir, "retry-logic.mdx"), "utf8")).not.toContain(
+      "Imaginary helper",
+    );
+  });
+
   it("authors capabilities end-to-end: prompted, validated, stamped, findable (ADR-0025)", async () => {
     // A real source file so capture can resolve + hash the capability's symbol.
     await mkdir(join(cwd, "src"), { recursive: true });

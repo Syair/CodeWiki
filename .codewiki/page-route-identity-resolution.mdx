@@ -100,6 +100,7 @@ capabilities:
 id: 01KY541EPBQXTEFPWR5PKE9QN9
 provenance: outline
 purpose: Explains resolvePageRequest in page-route.ts, the pure entry point the /wiki/[slug] route calls to turn a browser URL segment into one on-disk MDX page plus its current canonical URL. A reviewer should come away understanding the two segment shapes it handles — canonical `<title…
+parent: 01KY3W0MQ3AHT9690ES01CPEYA
 ---
 
 `resolvePageRequest` (`src/lib/wiki/page-route.ts`) is the pure identity-resolution step between a browser URL and a rendered page. Given a `segment` string (the `[slug]` dynamic-route param) and a `wikiDir`, it answers one question: **which on-disk MDX file does this segment name, and is the URL the browser used still current?**

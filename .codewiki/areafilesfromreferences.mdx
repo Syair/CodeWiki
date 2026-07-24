@@ -1,0 +1,141 @@
+---
+title: areaFilesFromReferences
+type: module
+generated_at_sha: e728891
+generated_at: 2026-07-24T00:31:34.458Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/area-files.ts
+    symbol: areaFilesFromReferences
+    body_hash: 205facdedc8d7148
+    signature_hash: 2d374d56d18143ca
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: Reference
+    body_hash: d42f95e4a527726a
+    signature_hash: 23e2a3fd95af366b
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: roleOf
+    body_hash: ebd854270f9213d3
+    signature_hash: 8c999bc5893e4064
+  - kind: symbol
+    path: src/lib/wiki/outline-ops.ts
+    symbol: defaultLoadAreaOverview
+    body_hash: d13a444c92681dd7
+    signature_hash: 2b26d3ccbc06975d
+  - kind: symbol
+    path: src/lib/wiki/outline-ops.ts
+    symbol: AreaOverviewInfo
+    body_hash: 2579d4538487f7cc
+    signature_hash: 33c3f5a0e31101ea
+  - kind: symbol
+    path: src/lib/wiki/planning-ops.ts
+    symbol: loadAreaOverview
+    body_hash: f651786f1464064f
+    signature_hash: 216e553f05606f79
+  - kind: symbol
+    path: src/lib/wiki/planning-ops.ts
+    symbol: AreaOverviewInfo
+    body_hash: 5cec18ce84a883b0
+    signature_hash: 33c3f5a0e31101ea
+capabilities:
+  - path: src/lib/wiki/area-files.ts
+    symbol: areaFilesFromReferences
+    purpose: recover the deduped, sorted set of file paths an Area overview page cites, from its frontmatter references
+    status: exported
+    body_hash: 205facdedc8d7148
+    signature_hash: 2d374d56d18143ca
+id: 01KY8RM2BXK2XE8Y75Q04P1R3A
+provenance: outline
+purpose: Explains the single-function module area-files.ts, whose job is to recover the set of source files an Area overview page claims to cover, derived mechanically from that page's own citations rather than stored as a separate field. The reviewer should understand why this recovery-…
+parent: 01KXKQA7NBYE51F3R847PF27KR
+---
+
+`area-files.ts` is a single-function module: `areaFilesFromReferences` turns a page's `references` array into the sorted, deduped list of file paths that page's citations touch.
+
+## What it does
+
+<AtAGlance
+  purpose="Recover the set of source files an Area overview claims to cover, computed from its own citations."
+  inputs="A readonly array of Reference values (a page's frontmatter.references)"
+  outputs="A sorted string[] of unique reference.path values"
+  guarantees="No duplicate paths; stable lexicographic order; empty paths dropped"
+  boundary="Pure projection — does not read files, load pages, or validate roles itself"
+/>
+
+<Citation path="src/lib/wiki/area-files.ts" symbol="areaFilesFromReferences" /> maps every `reference.path` out of the input array, feeds them through a `Set` to dedupe, drops any falsy path, and sorts the result. The whole function is one expression:
+
+```ts
+export function areaFilesFromReferences(refs: readonly Reference[]): string[] {
+  return [...new Set(refs.map((reference) => reference.path).filter(Boolean))].sort();
+}
+```
+
+Its input type, `Reference`, is a discriminated union defined in `schema.ts` — a `symbol` reference (`path` + `symbol`, optionally hashed), a `lines` reference (`path` + a `[start, end]` tuple), or a `file` reference (`path` alone). All three variants carry `path`, which is the only field this function reads.
+
+## Why it exists
+
+An Area overview page's "claimed files" — the file set a reader or a planner treats as belonging to that Area — is never stored as its own field. It is derived, on every read, from the same `references` array that drives the page's citation and drift machinery. That constraint is deliberate (see `COD-46` in the code comments): if the claimed-file set were a second, independently maintained field, an edit to the overview's citations could drift out of sync with whatever list a separate `files` field held. Making the file set a pure function of `references` makes that class of drift impossible — the two can't disagree because there's only one source of truth.
+
+<Note type="info">
+The COD-46 reference appears directly in the `AreaOverviewInfo.files` field comment in both call sites — it names the origin ticket for this recovery-from-citations approach.
+</Note>
+
+## Call sites: two independent, identical builders
+
+`areaFilesFromReferences` is called from two op-layer modules that each build their own `AreaOverviewInfo` — <Citation path="src/lib/wiki/outline-ops.ts" symbol="defaultLoadAreaOverview" /> and <Citation path="src/lib/wiki/planning-ops.ts" symbol="loadAreaOverview" />. Both modules declare their own local `AreaOverviewInfo` type and their own loader function; neither imports the other's. The two implementations are functionally identical:
+
+```ts
+async function loadAreaOverview(wikiDir: string, slug: string): Promise<AreaOverviewInfo | null> {
+  const raw = await readPage(slug, wikiDir);
+  if (!raw) return null;
+  const page = splitPage(raw.source);
+  if (!page || roleOf(page.frontmatter) !== "area") return null;
+  return {
+    id: page.frontmatter.id ?? null,
+    title: page.frontmatter.title,
+    files: areaFilesFromReferences(page.frontmatter.references),
+  };
+}
+```
+
+Each does the same four steps:
+
+1. Read the page's raw MDX source by slug via `readPage`.
+2. Split it into frontmatter and body via `splitPage`.
+3. Reject anything that isn't an Area — checked with `roleOf(page.frontmatter) !== "area"` (`roleOf` defaults a page's role to `"area"` when its `type` is `"overview"` and no explicit `role` is set).
+4. Build an `AreaOverviewInfo` — `{ id, title, files }` — with `files` computed by `areaFilesFromReferences(page.frontmatter.references)`.
+
+<DataShape name="AreaOverviewInfo" description="What both loaders return; what startAreaPlan uses to scope an Area-targeted plan.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| id | `string \| null` | The overview's forest id — the parent id detail pages get planned under | `"01K..."` |
+| title | `string` | The overview's page title | `"Planning & coverage"` |
+| files | `string[]` | Deduped, sorted file paths the overview's own citations claim | `["src/lib/wiki/area-files.ts", "src/lib/wiki/outline-ops.ts"]` |
+</DataShape>
+
+<Mermaid
+  title="Building an AreaOverviewInfo"
+  caption="Both loaders funnel through the same three checks before delegating file recovery to areaFilesFromReferences — neither maintains its own file list."
+  chart={`flowchart TD
+  A[readPage: load raw MDX by slug] --> B[splitPage: frontmatter + body]
+  B --> C{roleOf(frontmatter) === "area"?}
+  C -- no --> D[return null]
+  C -- yes --> E["areaFilesFromReferences(frontmatter.references)"]
+  E --> F["AreaOverviewInfo { id, title, files }"]`}
+/>
+
+### Why two copies instead of one shared loader
+
+Neither `outline-ops.ts` nor `planning-ops.ts` imports the other's `loadAreaOverview` — each op module wires its own copy into its own `Deps` object (`defaultDeps.loadAreaOverview` in each file) so the loader can be swapped for a test double independently per module. What they *do* share is the one piece of logic that must never diverge between them: the file-recovery contract in `areaFilesFromReferences`. That's the shared dependency this module exists to isolate — the read-page/split/role-check scaffolding is allowed to be duplicated per op module; the derivation of "which files does this Area claim" is not.
+
+## How the result is used
+
+Both loaders feed a `startAreaPlan`-style operation: when a planning run targets a specific Area (`intent.kind === "area"`), the op layer calls its local `loadAreaOverview`, and on success uses `overview.files` as the candidate target-file set for that Area's plan — later capped by each module's own `MAX_AREA_PLAN_TARGETS` constant (40) via degree-ranked selection, not by `areaFilesFromReferences` itself, which never truncates. If no overview page is found, or the page found isn't an Area (`roleOf` returns something other than `"area"`), the loader returns `null` and the caller fails the plan with a `not-found` error rather than guessing at a file set.
+
+<CrossLink id="01KXGRDZGE2831C4M2ZA7GYSK4" page="Coverage-driven planning batch" />
+<CrossLink id="01KXKQA7NBYE51F3R847PF27KR" page="Role vs. type — the ADR-0032 split" />

@@ -44,7 +44,10 @@ import {
   type RoutingMap,
 } from "@/lib/wiki/routing-map";
 import { pickParentByReferences } from "@/lib/wiki/consolidate";
-import { bindCrossLinkIds } from "@/lib/wiki/crosslinks";
+import {
+  bindCrossLinkIds,
+  validateCrossLinkTargets,
+} from "@/lib/wiki/crosslinks";
 import type { PageType, Provenance } from "@/lib/wiki/schema";
 import type { GenEvent } from "@/lib/wiki/gen-events";
 import { systemGit, type GitPort } from "@/lib/git";
@@ -124,6 +127,8 @@ export type GenerateOptions = {
   git?: GitPort;
   /** Pre-extracted first attempt from the opt-in grouped generation lane. */
   initialOutput?: { source: string | null; complete: boolean };
+  /** Titles approved in the same batch, allowed before concurrent writes land. */
+  knownPageTitles?: string[];
 };
 
 export async function generatePage(opts: GenerateOptions): Promise<GenerateResult> {
@@ -298,6 +303,14 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
       }
       const completeness = validatePageCompleteness(src);
       if (!completeness.ok) return completeness;
+      const crossLinkErrors = validateCrossLinkTargets(
+        src,
+        existingMap,
+        [frontmatter.title, ...(opts.knownPageTitles ?? [])],
+      );
+      if (crossLinkErrors.length > 0) {
+        return { ok: false, errors: crossLinkErrors };
+      }
       return { ok: true, errors: [], frontmatterTitle: frontmatter.title };
     } catch (err) {
       return {

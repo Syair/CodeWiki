@@ -586,6 +586,45 @@
       ]
     },
     {
+      "id": "01KY8RM2BXK2XE8Y75Q04P1R3A",
+      "slug": "areafilesfromreferences",
+      "path": "areafilesfromreferences.mdx",
+      "url": "/wiki/areafilesfromreferences--01KY8RM2BXK2XE8Y75Q04P1R3A",
+      "title": "areaFilesFromReferences",
+      "type": "module",
+      "purpose": "Explains the single-function module area-files.ts, whose job is to recover the set of source files an Area overview page claims to cover, derived mechanically from that page's own citations rather than stored as a separate field. The reviewer should understand why this recovery-…",
+      "role": "content",
+      "parent": "01KXKQA7NBYE51F3R847PF27KR",
+      "provenance": "outline",
+      "references": [
+        "src/lib/wiki/area-files.ts",
+        "src/lib/wiki/schema.ts",
+        "src/lib/wiki/outline-ops.ts",
+        "src/lib/wiki/planning-ops.ts"
+      ],
+      "symbols": [
+        "src/lib/wiki/area-files.ts#areaFilesFromReferences",
+        "src/lib/wiki/outline-ops.ts#AreaOverviewInfo",
+        "src/lib/wiki/outline-ops.ts#defaultLoadAreaOverview",
+        "src/lib/wiki/planning-ops.ts#AreaOverviewInfo",
+        "src/lib/wiki/planning-ops.ts#loadAreaOverview",
+        "src/lib/wiki/schema.ts#Reference",
+        "src/lib/wiki/schema.ts#roleOf"
+      ],
+      "files": [],
+      "lines": [],
+      "capabilities": [
+        {
+          "path": "src/lib/wiki/area-files.ts",
+          "symbol": "areaFilesFromReferences",
+          "purpose": "recover the deduped, sorted set of file paths an Area overview page cites, from its frontmatter references",
+          "status": "exported",
+          "body_hash": "205facdedc8d7148",
+          "signature_hash": "2d374d56d18143ca"
+        }
+      ]
+    },
+    {
       "id": "01KY2T8YJHK4F3RFFRHVVV1B7D",
       "slug": "batchprogressview-2",
       "path": "batchprogressview-2.mdx",
@@ -767,7 +806,7 @@
       "id": "01KVVYC37EPN5BNVWPRMW20VNX",
       "slug": "build-packaging-artifacts",
       "path": "build-packaging-artifacts.mdx",
-      "url": "/wiki/build-packaging-artifacts--01KVVYC37EPN5BNVWPRMW20VNX",
+      "url": "/wiki/build-packaging-tooling--01KVVYC37EPN5BNVWPRMW20VNX",
       "title": "Build & Packaging Tooling",
       "type": "overview",
       "purpose": "CodeWiki is a single Next.js application, but it ships two different runtime artifacts out of the same source tree.",
@@ -784,17 +823,22 @@
         "docs/adr/0008-distribution-as-npm-package.md",
         "docs/adr/0020-live-agent-endpoint-is-a-stdio-mcp-server.md",
         "src/lib/mcp/main.ts",
-        "src/lib/wiki/target.ts"
+        "src/lib/wiki/target.ts",
+        "bin/codewiki-drift-nudge.mjs"
       ],
       "symbols": [
         "bin/codewiki.mjs#findFreePort",
+        "bin/codewiki.mjs#selectTarget",
+        "bin/codewiki.mjs#waitForReady",
         "bin/codewiki.mjs#writeServerInfo",
         "next.config.ts#nextConfig",
         "scripts/build-mcp.mjs#EXTERNAL_PACKAGES",
         "src/lib/mcp/main.ts#main",
-        "src/lib/wiki/target.ts#getTargetCwd"
+        "src/lib/wiki/target.ts#getTargetCwd",
+        "src/lib/wiki/target.ts#resolveAgentWikiTarget"
       ],
       "files": [
+        "bin/codewiki-drift-nudge.mjs",
         "bin/codewiki-mcp.mjs",
         "bin/codewiki.mjs",
         "docs/adr/0008-distribution-as-npm-package.md",
@@ -810,6 +854,7 @@
         "package.json#L2-45",
         "package.json#L22-47",
         "package.json#L24-47",
+        "package.json#L25-29",
         "package.json#L29-38",
         "scripts/build-mcp.mjs#L30-42",
         "scripts/prepare-standalone.mjs#L30-54"
@@ -1258,6 +1303,46 @@
       ]
     },
     {
+      "id": "01KY8RP3W8NR9ZJVMEHZQPVJ7K",
+      "slug": "checkbox-component",
+      "path": "checkbox-component.mdx",
+      "url": "/wiki/checkbox-component--01KY8RP3W8NR9ZJVMEHZQPVJ7K",
+      "title": "Checkbox component",
+      "type": "module",
+      "purpose": "Documents the Checkbox component under src/components/ui/, a thin wrapper around the base-ui/react Checkbox primitive that applies the project's Tailwind styling for default, checked, disabled, and invalid states. Useful for a reviewer who needs to understand how form controls i…",
+      "role": "content",
+      "parent": "01KXMYMSMH55YZQBJDS1FN5CNV",
+      "provenance": "outline",
+      "references": [
+        "src/components/ui/checkbox.tsx",
+        "src/lib/utils.ts"
+      ],
+      "symbols": [
+        "src/components/ui/checkbox.tsx#Checkbox",
+        "src/lib/utils.ts#cn"
+      ],
+      "files": [],
+      "lines": [],
+      "capabilities": [
+        {
+          "path": "src/components/ui/checkbox.tsx",
+          "symbol": "Checkbox",
+          "purpose": "a styled, accessible checkbox form control built on base-ui's headless primitive, ready to drop into any form",
+          "status": "exported",
+          "body_hash": "3321899d25b478a4",
+          "signature_hash": "66f451f4b66653b6"
+        },
+        {
+          "path": "src/lib/utils.ts",
+          "symbol": "cn",
+          "purpose": "merge Tailwind class strings and resolve conflicting utility classes (clsx + tailwind-merge), used whenever a component accepts an incoming className prop",
+          "status": "exported",
+          "body_hash": "d35d6a7cba9ab2b6",
+          "signature_hash": "82a1529b0e9c34bb"
+        }
+      ]
+    },
+    {
       "id": "01KXMX7E24D5ZV4NWAYBZPF12S",
       "slug": "citation-and-crosslink-chips",
       "path": "citation-and-crosslink-chips.mdx",
@@ -1574,6 +1659,54 @@
           "status": "exported",
           "body_hash": "17ce7bb81ba5f075",
           "signature_hash": "1b6d18e4ab1c6cdc"
+        }
+      ]
+    },
+    {
+      "id": "01KY8R7D3HMAKAMQVMQ7KEWN6W",
+      "slug": "collapsible-primitive",
+      "path": "collapsible-primitive.mdx",
+      "url": "/wiki/collapsible-primitive--01KY8R7D3HMAKAMQVMQ7KEWN6W",
+      "title": "Collapsible primitive",
+      "type": "module",
+      "purpose": "Documents the thin wrapper components around base-ui's Collapsible primitive used to build expandable/collapsible UI sections throughout the app.",
+      "role": "content",
+      "parent": "01KXHNWGXCKM89XA43QBFDN85W",
+      "provenance": "outline",
+      "references": [
+        "src/components/ui/collapsible.tsx"
+      ],
+      "symbols": [
+        "src/components/ui/collapsible.tsx#Collapsible",
+        "src/components/ui/collapsible.tsx#CollapsibleContent",
+        "src/components/ui/collapsible.tsx#CollapsibleTrigger"
+      ],
+      "files": [],
+      "lines": [],
+      "capabilities": [
+        {
+          "path": "src/components/ui/collapsible.tsx",
+          "symbol": "Collapsible",
+          "purpose": "root container for an expandable/collapsible section, controlled or uncontrolled open state",
+          "status": "exported",
+          "body_hash": "e13bccc1fac00de9",
+          "signature_hash": "c00f1634aec31c67"
+        },
+        {
+          "path": "src/components/ui/collapsible.tsx",
+          "symbol": "CollapsibleTrigger",
+          "purpose": "button that toggles a collapsible section open and closed",
+          "status": "exported",
+          "body_hash": "0eb90f4168bb8ca9",
+          "signature_hash": "bea10164f8e2680f"
+        },
+        {
+          "path": "src/components/ui/collapsible.tsx",
+          "symbol": "CollapsibleContent",
+          "purpose": "panel that shows or hides a collapsible section's content",
+          "status": "exported",
+          "body_hash": "b4d571deefcf492d",
+          "signature_hash": "98a291e80cae2d6f"
         }
       ]
     },
@@ -1917,7 +2050,7 @@
       "type": "flow",
       "purpose": "Traces how the interactive Coverage Map reaches the reader: GET /api/coverage-map (src/app/api/coverage-map/route.ts) rebuilds the live CoverageGraph via buildCoverageGraph and resolves one bounded child level with buildCoverageMapView, returning 404 for an unknown node; the cli…",
       "role": "content",
-      "parent": null,
+      "parent": "01KY44PF627J60X1WF3SAWWGBM",
       "provenance": "outline",
       "references": [
         "src/app/api/coverage-map/route.ts",
@@ -2014,7 +2147,7 @@
       "type": "module",
       "purpose": "Explains the shared DashboardSkeleton component that renders placeholder UI for the wiki-wide coverage and drift dashboards while their live computations are in flight, and how the Next.js route-level loading.tsx for the drift dashboard wires into it.",
       "role": "content",
-      "parent": null,
+      "parent": "01KXHNWGXCKM89XA43QBFDN85W",
       "provenance": "outline",
       "references": [
         "src/components/wiki/dashboard-skeleton.tsx",
@@ -2283,65 +2416,6 @@
       "capabilities": []
     },
     {
-      "id": "01KX7PE1VTHSHFCY33VSANW4X7",
-      "slug": "distribution-binaries-and-boot-paths",
-      "path": "distribution-binaries-and-boot-paths.mdx",
-      "url": "/wiki/distribution-binaries-and-boot-paths--01KX7PE1VTHSHFCY33VSANW4X7",
-      "title": "Distribution binaries and boot paths",
-      "type": "flow",
-      "purpose": "CodeWiki ships as one npm package with three executables, declared in the bin map of package.json.",
-      "role": "content",
-      "parent": "01KVVYC37EPN5BNVWPRMW20VNX",
-      "provenance": "outline",
-      "references": [
-        "package.json",
-        "bin/codewiki.mjs",
-        "bin/codewiki-mcp.mjs",
-        "bin/codewiki-drift-nudge.mjs",
-        "src/lib/mcp/main.ts",
-        "scripts/build-mcp.mjs",
-        "scripts/prepare-standalone.mjs",
-        "src/lib/wiki/target.ts"
-      ],
-      "symbols": [
-        "bin/codewiki.mjs#findFreePort",
-        "bin/codewiki.mjs#selectTarget",
-        "bin/codewiki.mjs#waitForReady",
-        "bin/codewiki.mjs#writeServerInfo",
-        "src/lib/mcp/main.ts#main",
-        "src/lib/wiki/target.ts#getTargetCwd",
-        "src/lib/wiki/target.ts#resolveAgentWikiTarget"
-      ],
-      "files": [
-        "bin/codewiki-drift-nudge.mjs",
-        "bin/codewiki-mcp.mjs",
-        "bin/codewiki.mjs",
-        "scripts/build-mcp.mjs",
-        "scripts/prepare-standalone.mjs"
-      ],
-      "lines": [
-        "package.json#L25-29"
-      ],
-      "capabilities": [
-        {
-          "path": "src/lib/wiki/target.ts",
-          "symbol": "resolveAgentWikiTarget",
-          "purpose": "resolve which codebase and wiki directory a headless agent should document from cwd/env, bypassing the GUI project registry",
-          "status": "exported",
-          "body_hash": "a9f8f7867bc94fe1",
-          "signature_hash": "d3cdd8265c41b809"
-        },
-        {
-          "path": "src/lib/wiki/target.ts",
-          "symbol": "getTargetCwd",
-          "purpose": "get the codebase path the running server is currently documenting (the GUI's current project selection)",
-          "status": "exported",
-          "body_hash": "9c77e117030c2e8e",
-          "signature_hash": "ad04c0050fb441b0"
-        }
-      ]
-    },
-    {
       "id": "01KVVYD46Z0A7WJ5WEDWNKY9S4",
       "slug": "drift-detection-the-reader-shell",
       "path": "drift-detection-the-reader-shell.mdx",
@@ -2507,6 +2581,172 @@
       "files": [],
       "lines": [],
       "capabilities": []
+    },
+    {
+      "id": "01KY8RM68ERTQ97SQXYV767NPP",
+      "slug": "dropdownmenu-component-family",
+      "path": "dropdownmenu-component-family.mdx",
+      "url": "/wiki/dropdownmenu-component-family--01KY8RM68ERTQ97SQXYV767NPP",
+      "title": "DropdownMenu component family",
+      "type": "module",
+      "purpose": "Documents the DropdownMenu component family in src/components/ui/dropdown-menu.tsx, a thin wrapper set around base-ui's Menu primitive that supplies data-slot markers, cn-merged Tailwind styling, and sensible defaults (alignment, offsets, icons) for triggers, content, groups, la…",
+      "role": "content",
+      "parent": "01KXMYMSMH55YZQBJDS1FN5CNV",
+      "provenance": "outline",
+      "references": [
+        "src/components/ui/dropdown-menu.tsx",
+        "src/lib/utils.ts"
+      ],
+      "symbols": [
+        "src/components/ui/dropdown-menu.tsx#DropdownMenu",
+        "src/components/ui/dropdown-menu.tsx#DropdownMenuCheckboxItem",
+        "src/components/ui/dropdown-menu.tsx#DropdownMenuContent",
+        "src/components/ui/dropdown-menu.tsx#DropdownMenuGroup",
+        "src/components/ui/dropdown-menu.tsx#DropdownMenuItem",
+        "src/components/ui/dropdown-menu.tsx#DropdownMenuLabel",
+        "src/components/ui/dropdown-menu.tsx#DropdownMenuPortal",
+        "src/components/ui/dropdown-menu.tsx#DropdownMenuRadioGroup",
+        "src/components/ui/dropdown-menu.tsx#DropdownMenuRadioItem",
+        "src/components/ui/dropdown-menu.tsx#DropdownMenuSeparator",
+        "src/components/ui/dropdown-menu.tsx#DropdownMenuShortcut",
+        "src/components/ui/dropdown-menu.tsx#DropdownMenuSub",
+        "src/components/ui/dropdown-menu.tsx#DropdownMenuSubContent",
+        "src/components/ui/dropdown-menu.tsx#DropdownMenuSubTrigger",
+        "src/components/ui/dropdown-menu.tsx#DropdownMenuTrigger",
+        "src/lib/utils.ts#cn"
+      ],
+      "files": [],
+      "lines": [],
+      "capabilities": [
+        {
+          "path": "src/components/ui/dropdown-menu.tsx",
+          "symbol": "DropdownMenu",
+          "purpose": "root/provider for a dropdown menu built on base-ui's Menu.Root, holding open state and context for all child pieces",
+          "status": "exported",
+          "body_hash": "3b9e9975696c600e",
+          "signature_hash": "cff49d42b49782c9"
+        },
+        {
+          "path": "src/components/ui/dropdown-menu.tsx",
+          "symbol": "DropdownMenuPortal",
+          "purpose": "portal a dropdown menu's popup content outside the normal DOM tree",
+          "status": "exported",
+          "body_hash": "7c445950b083248b",
+          "signature_hash": "0bbd3284a91d2148"
+        },
+        {
+          "path": "src/components/ui/dropdown-menu.tsx",
+          "symbol": "DropdownMenuTrigger",
+          "purpose": "element that opens/closes a dropdown menu when activated",
+          "status": "exported",
+          "body_hash": "e9e1bcf38437539e",
+          "signature_hash": "bc23f36927a94296"
+        },
+        {
+          "path": "src/components/ui/dropdown-menu.tsx",
+          "symbol": "DropdownMenuContent",
+          "purpose": "positioned, styled popup panel that holds a dropdown menu's items, with default align/side/offset placement",
+          "status": "exported",
+          "body_hash": "e6a8bb8542cc1eee",
+          "signature_hash": "3c62dfebf8a5d0b2"
+        },
+        {
+          "path": "src/components/ui/dropdown-menu.tsx",
+          "symbol": "DropdownMenuGroup",
+          "purpose": "group related dropdown menu items together for semantics/roving focus",
+          "status": "exported",
+          "body_hash": "aedc58810355780d",
+          "signature_hash": "05ddcbd619e91d81"
+        },
+        {
+          "path": "src/components/ui/dropdown-menu.tsx",
+          "symbol": "DropdownMenuLabel",
+          "purpose": "non-interactive heading/caption text inside a dropdown menu, optionally indented to align with items",
+          "status": "exported",
+          "body_hash": "517c1174f4f69b18",
+          "signature_hash": "aebfcb72df28e2af"
+        },
+        {
+          "path": "src/components/ui/dropdown-menu.tsx",
+          "symbol": "DropdownMenuItem",
+          "purpose": "clickable dropdown menu row, with optional inset indentation and a destructive visual variant",
+          "status": "exported",
+          "body_hash": "44f399a71727db8f",
+          "signature_hash": "bed90b76876ca7d9"
+        },
+        {
+          "path": "src/components/ui/dropdown-menu.tsx",
+          "symbol": "DropdownMenuCheckboxItem",
+          "purpose": "toggleable dropdown menu row with a check indicator for a boolean/multi-select option",
+          "status": "exported",
+          "body_hash": "538775a5d54d3c68",
+          "signature_hash": "056fe0efe3dbcaec"
+        },
+        {
+          "path": "src/components/ui/dropdown-menu.tsx",
+          "symbol": "DropdownMenuRadioGroup",
+          "purpose": "group of mutually exclusive dropdown menu options",
+          "status": "exported",
+          "body_hash": "85bd797d7dce657a",
+          "signature_hash": "8b74aa60aaeb4507"
+        },
+        {
+          "path": "src/components/ui/dropdown-menu.tsx",
+          "symbol": "DropdownMenuRadioItem",
+          "purpose": "single-select dropdown menu row within a radio group, with a check indicator when selected",
+          "status": "exported",
+          "body_hash": "d485d14591525046",
+          "signature_hash": "80fb0bf84a10ed4b"
+        },
+        {
+          "path": "src/components/ui/dropdown-menu.tsx",
+          "symbol": "DropdownMenuSeparator",
+          "purpose": "thin horizontal divider line between groups of dropdown menu items",
+          "status": "exported",
+          "body_hash": "33454a5d7b7f0832",
+          "signature_hash": "ac9b021d73f3d363"
+        },
+        {
+          "path": "src/components/ui/dropdown-menu.tsx",
+          "symbol": "DropdownMenuShortcut",
+          "purpose": "right-aligned keyboard shortcut hint text shown inside a dropdown menu item",
+          "status": "exported",
+          "body_hash": "15db6c0bb5a77af4",
+          "signature_hash": "33948e203046c7bd"
+        },
+        {
+          "path": "src/components/ui/dropdown-menu.tsx",
+          "symbol": "DropdownMenuSub",
+          "purpose": "root for a nested submenu inside a dropdown menu",
+          "status": "exported",
+          "body_hash": "de2518ef4a4bcb9f",
+          "signature_hash": "6e8814cd21ffcb73"
+        },
+        {
+          "path": "src/components/ui/dropdown-menu.tsx",
+          "symbol": "DropdownMenuSubTrigger",
+          "purpose": "dropdown menu row that opens a nested submenu, with a trailing chevron icon",
+          "status": "exported",
+          "body_hash": "296b3db0b7134604",
+          "signature_hash": "54ae67216405ed36"
+        },
+        {
+          "path": "src/components/ui/dropdown-menu.tsx",
+          "symbol": "DropdownMenuSubContent",
+          "purpose": "positioned popup panel for a nested dropdown submenu, defaulting to the right of its trigger",
+          "status": "exported",
+          "body_hash": "be16eece9625adb2",
+          "signature_hash": "cd135300331c868c"
+        },
+        {
+          "path": "src/lib/utils.ts",
+          "symbol": "cn",
+          "purpose": "merge conditional Tailwind class names and resolve conflicting utility classes, letting a caller's className override built-in defaults",
+          "status": "exported",
+          "body_hash": "d35d6a7cba9ab2b6",
+          "signature_hash": "82a1529b0e9c34bb"
+        }
+      ]
     },
     {
       "id": "01KY2SYWS3HW2X7M9QV876EN4N",
@@ -3678,6 +3918,58 @@
       ]
     },
     {
+      "id": "01KY8R4WGCCHJNJ5K3HT2P1BQ6",
+      "slug": "not-found-boundary",
+      "path": "not-found-boundary.mdx",
+      "url": "/wiki/not-found-boundary--01KY8R4WGCCHJNJ5K3HT2P1BQ6",
+      "title": "Not-found boundary",
+      "type": "module",
+      "purpose": "Documents the app-wide 404 fallback shown when a route (most commonly a /wiki/<slug> URL) doesn't resolve in the current project, and the recovery link it offers back into the app.",
+      "role": "content",
+      "parent": "01KVX7VWB4F86C0BWZD2EKVRKK",
+      "provenance": "outline",
+      "references": [
+        "src/app/not-found.tsx",
+        "src/app/(app)/wiki/[slug]/page.tsx",
+        "src/app/page.tsx",
+        "src/app/layout.tsx"
+      ],
+      "symbols": [
+        "src/app/(app)/wiki/[slug]/page.tsx#WikiPage",
+        "src/app/layout.tsx#RootLayout",
+        "src/app/not-found.tsx#NotFound",
+        "src/app/page.tsx#Home"
+      ],
+      "files": [],
+      "lines": [],
+      "capabilities": []
+    },
+    {
+      "id": "01KY8R7KKPKGBET6VG7W2YCK8G",
+      "slug": "note-component",
+      "path": "note-component.mdx",
+      "url": "/wiki/note-component--01KY8R7KKPKGBET6VG7W2YCK8G",
+      "title": "Note component",
+      "type": "glossary",
+      "purpose": "Documents the Note component, a small callout/admonition box used in generated MDX pages to flag info, warnings, tips, or danger to the reader. It is a simple, stateless presentational component whose behavior is entirely driven by a `type` prop selecting one of four visual styl…",
+      "role": "content",
+      "parent": "01KXMX7E24D5ZV4NWAYBZPF12S",
+      "provenance": "outline",
+      "references": [
+        "src/components/mdx/Note.tsx",
+        "src/components/mdx/index.ts"
+      ],
+      "symbols": [
+        "src/components/mdx/Note.tsx#Note",
+        "src/components/mdx/index.ts#MDX_COMPONENTS"
+      ],
+      "files": [],
+      "lines": [
+        "src/components/mdx/Note.tsx#L6-40"
+      ],
+      "capabilities": []
+    },
+    {
       "id": "01KWBCK9ZFHGV2359MFCC73SAS",
       "slug": "outline-pipeline-plan-phase",
       "path": "outline-pipeline-plan-phase.mdx",
@@ -3797,6 +4089,86 @@
           "status": "exported",
           "body_hash": "792394c471fcf68e",
           "signature_hash": "c461ec0d4aee859f"
+        }
+      ]
+    },
+    {
+      "id": "01KY8RQR2F77RVVKAF153RSPEV",
+      "slug": "outline-retry-route",
+      "path": "outline-retry-route.mdx",
+      "url": "/wiki/outline-retry-route--01KY8RQR2F77RVVKAF153RSPEV",
+      "title": "Outline retry route",
+      "type": "flow",
+      "purpose": "Traces the single-page recovery path for a failed batch item: POST /api/outline/retry validates { agentId, model?, pageId }, resolves the active WikiTarget via resolveAppWikiTarget, and dispatches into retryOutlinePage (outline-ops.ts), which re-validates the run is in the 'summ…",
+      "role": "content",
+      "parent": "01KWBCK9ZFHGV2359MFCC73SAS",
+      "provenance": "outline",
+      "references": [
+        "src/app/api/outline/retry/route.ts",
+        "src/lib/wiki/outline-ops.ts",
+        "src/lib/wiki/outline-batch.ts",
+        "src/lib/wiki/target.ts",
+        "src/app/api/http.ts",
+        "src/app/api/outline/respond.ts",
+        "src/lib/wiki/outline-state.ts"
+      ],
+      "symbols": [
+        "src/app/api/http.ts#HttpError",
+        "src/app/api/http.ts#handle",
+        "src/app/api/http.ts#parseJson",
+        "src/app/api/http.ts#requireProjectTarget",
+        "src/app/api/outline/respond.ts#opResponse",
+        "src/app/api/outline/retry/route.ts#POST",
+        "src/lib/wiki/outline-batch.ts#retryOnePage",
+        "src/lib/wiki/outline-batch.ts#runOnePage",
+        "src/lib/wiki/outline-ops.ts#retryOutlinePage",
+        "src/lib/wiki/outline-state.ts#getAbortController",
+        "src/lib/wiki/outline-state.ts#newAbortController",
+        "src/lib/wiki/outline-state.ts#patchBatchPage",
+        "src/lib/wiki/target.ts#resolveAppWikiTarget"
+      ],
+      "files": [],
+      "lines": [],
+      "capabilities": [
+        {
+          "path": "src/lib/wiki/outline-ops.ts",
+          "symbol": "retryOutlinePage",
+          "purpose": "re-run a single failed batch page in place, guarded by run phase and page status",
+          "status": "exported",
+          "body_hash": "c5b0e462e1ca0f08",
+          "signature_hash": "e9be842e3356b4a6"
+        },
+        {
+          "path": "src/lib/wiki/outline-batch.ts",
+          "symbol": "retryOnePage",
+          "purpose": "re-invoke page generation for one batch entry outside the main batch pump",
+          "status": "exported",
+          "body_hash": "bd1d31d2f79cb42b",
+          "signature_hash": "9ffcf87d713b1ea6"
+        },
+        {
+          "path": "src/lib/wiki/target.ts",
+          "symbol": "resolveAppWikiTarget",
+          "purpose": "resolve the active codebase and wiki directory for the current GUI project selection, tolerating an ungenerated wiki",
+          "status": "exported",
+          "body_hash": "fc8ec02d55f27cdd",
+          "signature_hash": "5bcfef47f6da87a6"
+        },
+        {
+          "path": "src/app/api/outline/respond.ts",
+          "symbol": "opResponse",
+          "purpose": "map an outline op's ok/error result to an HTTP JSON response with the right status code",
+          "status": "exported",
+          "body_hash": "792394c471fcf68e",
+          "signature_hash": "c461ec0d4aee859f"
+        },
+        {
+          "path": "src/lib/wiki/outline-state.ts",
+          "symbol": "patchBatchPage",
+          "purpose": "merge a partial update into one batch page's state by id",
+          "status": "exported",
+          "body_hash": "1b119340f2d79881",
+          "signature_hash": "62c3deb76ba33523"
         }
       ]
     },
@@ -4023,6 +4395,62 @@
       "capabilities": []
     },
     {
+      "id": "01KY8R3278F9DVBCYAQNGC7KQA",
+      "slug": "page-location-formatting",
+      "path": "page-location-formatting.mdx",
+      "url": "/wiki/page-location-formatting--01KY8R3278F9DVBCYAQNGC7KQA",
+      "title": "Page location formatting",
+      "type": "module",
+      "purpose": "Explains page-location.ts, the single small module that owns the '.codewiki' wiki-directory name constant and the pageFileLabel formatter that renders a page's on-disk path ('.codewiki/<slug>.mdx') for display in the UI. A reviewer should come away understanding why this trivial…",
+      "role": "content",
+      "parent": "01KXHNWGXCKM89XA43QBFDN85W",
+      "provenance": "outline",
+      "references": [
+        "src/lib/wiki/page-location.ts",
+        "src/lib/wiki/layout.ts",
+        "src/components/project-switcher.tsx",
+        "src/components/wiki/drift-dashboard.tsx",
+        "src/components/wiki/organize-modal.tsx",
+        "src/components/wiki/plan/BatchProgressView.tsx",
+        "src/components/wiki/reader-shell.tsx",
+        "src/components/wiki/regenerate-modal.tsx",
+        "docs/adr/0023-wiki-output-location-override.md"
+      ],
+      "symbols": [
+        "src/components/project-switcher.tsx#WIKI_DIR",
+        "src/components/wiki/drift-dashboard.tsx#pageFileLabel",
+        "src/components/wiki/organize-modal.tsx#pageFileLabel",
+        "src/components/wiki/plan/BatchProgressView.tsx#pageFileLabel",
+        "src/components/wiki/reader-shell.tsx#pageFileLabel",
+        "src/components/wiki/regenerate-modal.tsx#pageFileLabel",
+        "src/lib/wiki/layout.ts#WIKI_DIR",
+        "src/lib/wiki/page-location.ts#WIKI_DIR",
+        "src/lib/wiki/page-location.ts#pageFileLabel"
+      ],
+      "files": [
+        "docs/adr/0023-wiki-output-location-override.md"
+      ],
+      "lines": [],
+      "capabilities": [
+        {
+          "path": "src/lib/wiki/page-location.ts",
+          "symbol": "pageFileLabel",
+          "purpose": "format a page's on-disk wiki path for display (e.g. \".codewiki/<slug>.mdx\")",
+          "status": "exported",
+          "body_hash": "337587fd2f50b24a",
+          "signature_hash": "3fd3ea3ffad2303a"
+        },
+        {
+          "path": "src/lib/wiki/page-location.ts",
+          "symbol": "WIKI_DIR",
+          "purpose": "the shared \".codewiki\" directory name constant used across UI and node-side code",
+          "status": "exported",
+          "body_hash": "061793fbc4ded638",
+          "signature_hash": "2fb7a3cca5ce7ab7"
+        }
+      ]
+    },
+    {
       "id": "01KY3W41KH92AEXSG11KV8DYRK",
       "slug": "page-prompt-template",
       "path": "page-prompt-template.mdx",
@@ -4110,6 +4538,52 @@
           "status": "exported",
           "body_hash": "cb1249cbdd1797ec",
           "signature_hash": "6f501446f2cfed53"
+        }
+      ]
+    },
+    {
+      "id": "01KY8R5HTKRM98ZEEN7WGY4PF4",
+      "slug": "page-purpose-derivation",
+      "path": "page-purpose-derivation.mdx",
+      "url": "/wiki/page-purpose-derivation--01KY8R5HTKRM98ZEEN7WGY4PF4",
+      "title": "Page-purpose derivation",
+      "type": "module",
+      "purpose": "Explains the pure module in page-purpose.ts that produces the one-line `purpose` string attached to every routing-map entry and Planning Brief candidate. Covers the fallback order derivePagePurpose walks — explicit frontmatter purpose, then an `<AtAGlance purpose=...>` attribute…",
+      "role": "content",
+      "parent": "01KXKQV6VDFEJ4PDWAFHWF7FRH",
+      "provenance": "outline",
+      "references": [
+        "src/lib/wiki/page-purpose.ts",
+        "src/lib/wiki/routing-map.ts"
+      ],
+      "symbols": [
+        "src/lib/wiki/page-purpose.ts#MAX_PAGE_PURPOSE_LENGTH",
+        "src/lib/wiki/page-purpose.ts#derivePagePurpose",
+        "src/lib/wiki/page-purpose.ts#normalizePagePurpose",
+        "src/lib/wiki/routing-map.ts#ROUTING_MAP_VERSION",
+        "src/lib/wiki/routing-map.ts#buildRoutingMap",
+        "src/lib/wiki/routing-map.ts#loadRoutingMap",
+        "src/lib/wiki/routing-map.ts#pageInputsFromDisk",
+        "src/lib/wiki/routing-map.ts#stampIdentity"
+      ],
+      "files": [],
+      "lines": [],
+      "capabilities": [
+        {
+          "path": "src/lib/wiki/page-purpose.ts",
+          "symbol": "derivePagePurpose",
+          "purpose": "derive a one-line purpose/summary string for a page from its explicit purpose, AtAGlance attribute, first prose sentence, or title",
+          "status": "exported",
+          "body_hash": "2630e035c4abe0ea",
+          "signature_hash": "5dc6f95185060434"
+        },
+        {
+          "path": "src/lib/wiki/page-purpose.ts",
+          "symbol": "normalizePagePurpose",
+          "purpose": "collapse whitespace and truncate a purpose/summary string to a single line under a max character length",
+          "status": "exported",
+          "body_hash": "229ad61cdff9c48c",
+          "signature_hash": "cab645017e0bbcca"
         }
       ]
     },
@@ -5322,7 +5796,7 @@
       "type": "module",
       "purpose": "Explains proposal-evidence.ts, the module that turns raw scout output into the ProposalEvidence attached to each merged page proposal — the traceability record (which slices, target files, nearby pages, areas, and cross-slice handoffs produced this proposal) plus the novelty sig…",
       "role": "content",
-      "parent": null,
+      "parent": "01KY44PF627J60X1WF3SAWWGBM",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/proposal-evidence.ts",
@@ -5896,6 +6370,35 @@
           "signature_hash": "48f97676febc9dc8"
         }
       ]
+    },
+    {
+      "id": "01KY8R35BT8375C7H2RGRDBXA4",
+      "slug": "sourcewireresponse-type",
+      "path": "sourcewireresponse-type.mdx",
+      "url": "/wiki/sourcewireresponse-type--01KY8R35BT8375C7H2RGRDBXA4",
+      "title": "SourceWireResponse type",
+      "type": "module",
+      "purpose": "The SourceWireResponse type in src/lib/source/wire.ts is the compile-time-only contract for GET /api/source: it extends the transport-neutral SourceWindow with the two enrichments only the HTTP adapter can produce — an absolute editorUri deep link, per-line Shiki HTML (or null w…",
+      "role": "content",
+      "parent": "01KX7P7BH0MM7NP7BXM9SYFNJA",
+      "provenance": "outline",
+      "references": [
+        "src/lib/source/wire.ts",
+        "src/lib/source/window.ts",
+        "src/app/api/source/route.ts",
+        "src/components/wiki/citation-modal.tsx",
+        "src/lib/source/editor-uri.ts"
+      ],
+      "symbols": [
+        "src/app/api/source/route.ts#GET",
+        "src/components/wiki/citation-modal.tsx#CitationModal",
+        "src/lib/source/editor-uri.ts#vscodeFileUri",
+        "src/lib/source/window.ts#SourceWindow",
+        "src/lib/source/wire.ts#SourceWireResponse"
+      ],
+      "files": [],
+      "lines": [],
+      "capabilities": []
     },
     {
       "id": "01KVX83HFS3J9AFBHYNANP0YET",
@@ -7333,6 +7836,7 @@
       "01KY3X2XCHH178DZBVGFABW9BJ",
       "01KXKQV6VDFEJ4PDWAFHWF7FRH",
       "01KWBCK9ZFHGV2359MFCC73SAS",
+      "01KY8RQR2F77RVVKAF153RSPEV",
       "01KXG5Z8MXKP5C73ZDP4061BE7"
     ],
     "src/lib/wiki/outline-run.ts": [
@@ -7393,7 +7897,7 @@
     ],
     "bin/codewiki-drift-nudge.mjs": [
       "01KX7P6G7Y1PB2GNNT7P5K5CAD",
-      "01KX7PE1VTHSHFCY33VSANW4X7"
+      "01KVVYC37EPN5BNVWPRMW20VNX"
     ],
     "src/lib/agents/preferences.ts": [
       "01KY53ZTH3CF6JXJB9RA0NDF43"
@@ -7444,7 +7948,8 @@
     ],
     "src/components/wiki/regenerate-modal.tsx": [
       "01KY3W7ERDJ41J7TE05HR656M9",
-      "01KY3WA81RMR710A858FRF6Q34"
+      "01KY3WA81RMR710A858FRF6Q34",
+      "01KY8R3278F9DVBCYAQNGC7KQA"
     ],
     "src/app/(app)/layout.tsx": [
       "01KY3W7ERDJ41J7TE05HR656M9",
@@ -7464,12 +7969,14 @@
     ],
     "src/app/layout.tsx": [
       "01KVX7VWB4F86C0BWZD2EKVRKK",
+      "01KY8R4WGCCHJNJ5K3HT2P1BQ6",
       "01KVVYYSC41TEX86QZZ2GVZ17Z",
       "01KXKNZGSAZ43B4X2FCNKG170G"
     ],
     "src/components/project-switcher.tsx": [
       "01KVX7VWB4F86C0BWZD2EKVRKK",
       "01KVVYDD0YWJA7JY7GRH11WMQJ",
+      "01KY8R3278F9DVBCYAQNGC7KQA",
       "01KXKNXBJ6VT1H3TEFB8QDYNHS",
       "01KXKNXXSR0B2AQ5E1JKSD7QA4"
     ],
@@ -7508,6 +8015,7 @@
     ],
     "src/app/page.tsx": [
       "01KVX7VWB4F86C0BWZD2EKVRKK",
+      "01KY8R4WGCCHJNJ5K3HT2P1BQ6",
       "01KXKNXBJ6VT1H3TEFB8QDYNHS"
     ],
     "src/app/(app)/wiki/layout.tsx": [
@@ -7566,8 +8074,42 @@
       "01KVVYDKKCYH7BVQH2V7XA6S04",
       "01KY2WF3CXJCXXTRPYJZ0SRHGB"
     ],
+    "src/lib/wiki/area-files.ts": [
+      "01KY8RM2BXK2XE8Y75Q04P1R3A"
+    ],
+    "src/lib/wiki/schema.ts": [
+      "01KY8RM2BXK2XE8Y75Q04P1R3A",
+      "01KXKQMSZP15KF404PXCB02YEE",
+      "01KY5442S38PBWMPMHPK5PBA85",
+      "01KVX5X2Z2TT17DFQ05YT5M5Z7",
+      "01KX7P4V30NTK9VN6P590NX758",
+      "01KY2TZ2EWRWPDAZ9CDTW2FFEW",
+      "01KWBD0M78DAZ7PTKXF46MTHV4",
+      "01KXKQG9NYZMYFR8BXY97PVZBV",
+      "01KY3WXA5NRJ1FG2H7FGZ8486F",
+      "01KXKQA7NBYE51F3R847PF27KR",
+      "01KX7P5V6ZNAXH4YGWJHY0R1HE",
+      "01KX7S58SQ44W5XRXE3C3CPYDS"
+    ],
+    "src/lib/wiki/outline-ops.ts": [
+      "01KY8RM2BXK2XE8Y75Q04P1R3A",
+      "01KWBCK9ZFHGV2359MFCC73SAS",
+      "01KY8RQR2F77RVVKAF153RSPEV",
+      "01KY3X0G6T932G2RKGZ71SZCEM",
+      "01KXG5Z8MXKP5C73ZDP4061BE7"
+    ],
+    "src/lib/wiki/planning-ops.ts": [
+      "01KY8RM2BXK2XE8Y75Q04P1R3A",
+      "01KVVYDKKCYH7BVQH2V7XA6S04",
+      "01KXG6CNV8A4C5QAS6A7W25KF9",
+      "01KXGRDZGE2831C4M2ZA7GYSK4",
+      "01KY309B60DN7PZGCXJF40WC5N",
+      "01KXKQA7NBYE51F3R847PF27KR",
+      "01KY3X0G6T932G2RKGZ71SZCEM"
+    ],
     "src/components/wiki/plan/BatchProgressView.tsx": [
       "01KY2T8YJHK4F3RFFRHVVV1B7D",
+      "01KY8R3278F9DVBCYAQNGC7KQA",
       "01KVVYE87WH82JZ5H6F9FZ3025",
       "01KY2WNK1A8ENE5HG9ZMH534Q8"
     ],
@@ -7575,6 +8117,7 @@
       "01KY2T8YJHK4F3RFFRHVVV1B7D",
       "01KXG6CNV8A4C5QAS6A7W25KF9",
       "01KWBCK9ZFHGV2359MFCC73SAS",
+      "01KY8RQR2F77RVVKAF153RSPEV",
       "01KVVYE87WH82JZ5H6F9FZ3025",
       "01KY53X8A66XW6YMB3T0HCBCPQ",
       "01KY3WX1ANQG62XQKWNTRCKHCN",
@@ -7626,6 +8169,7 @@
     ],
     "src/lib/wiki/layout.ts": [
       "01KWBCV8R9T8SS16NFYF07AHYN",
+      "01KY8R3278F9DVBCYAQNGC7KQA",
       "01KY3WX1ANQG62XQKWNTRCKHCN",
       "01KY3X0G6T932G2RKGZ71SZCEM",
       "01KXG5VVGYFXZ5Q0BAV0V1C7GJ",
@@ -7657,25 +8201,20 @@
     "package.json": [
       "01KVVYC37EPN5BNVWPRMW20VNX",
       "01KXKQV6VDFEJ4PDWAFHWF7FRH",
-      "01KX7PE1VTHSHFCY33VSANW4X7",
       "01KVX83HFS3J9AFBHYNANP0YET"
     ],
     "scripts/prepare-standalone.mjs": [
       "01KVVYC37EPN5BNVWPRMW20VNX",
-      "01KX7PE1VTHSHFCY33VSANW4X7",
       "01KVX83HFS3J9AFBHYNANP0YET"
     ],
     "scripts/build-mcp.mjs": [
-      "01KVVYC37EPN5BNVWPRMW20VNX",
-      "01KX7PE1VTHSHFCY33VSANW4X7"
+      "01KVVYC37EPN5BNVWPRMW20VNX"
     ],
     "bin/codewiki.mjs": [
-      "01KVVYC37EPN5BNVWPRMW20VNX",
-      "01KX7PE1VTHSHFCY33VSANW4X7"
+      "01KVVYC37EPN5BNVWPRMW20VNX"
     ],
     "bin/codewiki-mcp.mjs": [
-      "01KVVYC37EPN5BNVWPRMW20VNX",
-      "01KX7PE1VTHSHFCY33VSANW4X7"
+      "01KVVYC37EPN5BNVWPRMW20VNX"
     ],
     "docs/adr/0008-distribution-as-npm-package.md": [
       "01KVVYC37EPN5BNVWPRMW20VNX"
@@ -7686,7 +8225,6 @@
     ],
     "src/lib/mcp/main.ts": [
       "01KVVYC37EPN5BNVWPRMW20VNX",
-      "01KX7PE1VTHSHFCY33VSANW4X7",
       "01KWBCYTBC6TSZMDKT09NVWG6F",
       "01KX0CSNGJXK8F14YMVJGJ1WHW",
       "01KVVYBRAN5G7VRZAWZ8GA52H4"
@@ -7695,10 +8233,10 @@
       "01KVVYC37EPN5BNVWPRMW20VNX",
       "01KY400A4384PNXVGQ9Z4JCRRB",
       "01KY53WYP1NDT02332VC8SVJDS",
-      "01KX7PE1VTHSHFCY33VSANW4X7",
       "01KY2SYWS3HW2X7M9QV876EN4N",
       "01KY402BA2KVY86F05JHWSQPFX",
       "01KWBCYTBC6TSZMDKT09NVWG6F",
+      "01KY8RQR2F77RVVKAF153RSPEV",
       "01KY309B60DN7PZGCXJF40WC5N",
       "01KVX7S6KA3MNBGNRK2X2CTZJ1",
       "01KXKNXBJ6VT1H3TEFB8QDYNHS",
@@ -7716,6 +8254,8 @@
     ],
     "src/lib/utils.ts": [
       "01KXMYMSMH55YZQBJDS1FN5CNV",
+      "01KY8RP3W8NR9ZJVMEHZQPVJ7K",
+      "01KY8RM68ERTQ97SQXYV767NPP",
       "01KVVYYSC41TEX86QZZ2GVZ17Z"
     ],
     "src/components/wiki/reader-shell.tsx": [
@@ -7724,6 +8264,7 @@
       "01KXMX7E24D5ZV4NWAYBZPF12S",
       "01KVVYD46Z0A7WJ5WEDWNKY9S4",
       "01KXKQRWCCG01NG5XNR3R7Z0QQ",
+      "01KY8R3278F9DVBCYAQNGC7KQA",
       "01KXKQA7NBYE51F3R847PF27KR",
       "01KVVYYSC41TEX86QZZ2GVZ17Z",
       "01KY53WBJW354DVRKYPXT4HJ1J"
@@ -7733,7 +8274,8 @@
       "01KY53WBJW354DVRKYPXT4HJ1J"
     ],
     "src/components/wiki/organize-modal.tsx": [
-      "01KXMYMSMH55YZQBJDS1FN5CNV"
+      "01KXMYMSMH55YZQBJDS1FN5CNV",
+      "01KY8R3278F9DVBCYAQNGC7KQA"
     ],
     "src/components/wiki/plan/PlanShell.tsx": [
       "01KXMYMSMH55YZQBJDS1FN5CNV",
@@ -7743,7 +8285,8 @@
       "01KY309B60DN7PZGCXJF40WC5N"
     ],
     "src/components/wiki/citation-modal.tsx": [
-      "01KXMYMSMH55YZQBJDS1FN5CNV"
+      "01KXMYMSMH55YZQBJDS1FN5CNV",
+      "01KY8R35BT8375C7H2RGRDBXA4"
     ],
     "src/components/mdx/AtAGlance.tsx": [
       "01KXMSAJHFVQFQVZTZ831M7MKK",
@@ -7807,6 +8350,7 @@
       "01KY2TZ2EWRWPDAZ9CDTW2FFEW",
       "01KWBD0M78DAZ7PTKXF46MTHV4",
       "01KWBCYTBC6TSZMDKT09NVWG6F",
+      "01KY8R5HTKRM98ZEEN7WGY4PF4",
       "01KWBCZBANEXPN4CHEKSN0NXC0",
       "01KY541EPBQXTEFPWR5PKE9QN9",
       "01KY3WXA5NRJ1FG2H7FGZ8486F",
@@ -7837,19 +8381,6 @@
       "01KY3ZWDC2MZWGNC9SZ4T7ZDZ1",
       "01KY3VYSTGXNTGV4BRTSQSSHWD"
     ],
-    "src/lib/wiki/schema.ts": [
-      "01KXKQMSZP15KF404PXCB02YEE",
-      "01KY5442S38PBWMPMHPK5PBA85",
-      "01KVX5X2Z2TT17DFQ05YT5M5Z7",
-      "01KX7P4V30NTK9VN6P590NX758",
-      "01KY2TZ2EWRWPDAZ9CDTW2FFEW",
-      "01KWBD0M78DAZ7PTKXF46MTHV4",
-      "01KXKQG9NYZMYFR8BXY97PVZBV",
-      "01KY3WXA5NRJ1FG2H7FGZ8486F",
-      "01KXKQA7NBYE51F3R847PF27KR",
-      "01KX7P5V6ZNAXH4YGWJHY0R1HE",
-      "01KX7S58SQ44W5XRXE3C3CPYDS"
-    ],
     "src/lib/wiki/category-write.ts": [
       "01KXKQMSZP15KF404PXCB02YEE",
       "01KXKQRWCCG01NG5XNR3R7Z0QQ",
@@ -7863,6 +8394,9 @@
       "01KVVYDKKCYH7BVQH2V7XA6S04",
       "01KVVYD46Z0A7WJ5WEDWNKY9S4"
     ],
+    "src/components/ui/checkbox.tsx": [
+      "01KY8RP3W8NR9ZJVMEHZQPVJ7K"
+    ],
     "src/components/mdx/Citation.tsx": [
       "01KXMX7E24D5ZV4NWAYBZPF12S",
       "01KVVYB5YCRAYNZ3NWGD795F5R"
@@ -7875,6 +8409,7 @@
       "01KXMX7E24D5ZV4NWAYBZPF12S",
       "01KXMYB7MPK12R0TYBD2B97TRD",
       "01KVVYB5YCRAYNZ3NWGD795F5R",
+      "01KY8R7KKPKGBET6VG7W2YCK8G",
       "01KXKQG9NYZMYFR8BXY97PVZBV",
       "01KXMXEGW015EXKB0GRVB9WE31"
     ],
@@ -7895,17 +8430,12 @@
       "01KXKQG9NYZMYFR8BXY97PVZBV",
       "01KY5427MA5HQ3DYVV3QVJAVBJ"
     ],
-    "src/lib/wiki/planning-ops.ts": [
-      "01KVVYDKKCYH7BVQH2V7XA6S04",
-      "01KXG6CNV8A4C5QAS6A7W25KF9",
-      "01KXGRDZGE2831C4M2ZA7GYSK4",
-      "01KY309B60DN7PZGCXJF40WC5N",
-      "01KXKQA7NBYE51F3R847PF27KR",
-      "01KY3X0G6T932G2RKGZ71SZCEM"
-    ],
     "src/components/mdx/CodeEmbed.tsx": [
       "01KXMXK6T7W690WHG0PCECYSZN",
       "01KVVYB5YCRAYNZ3NWGD795F5R"
+    ],
+    "src/components/ui/collapsible.tsx": [
+      "01KY8R7D3HMAKAMQVMQ7KEWN6W"
     ],
     "src/app/(app)/wiki/consolidate/page.tsx": [
       "01KY3ZVYEA97ZTMSGQ36ZS0S32"
@@ -7980,6 +8510,7 @@
       "01KXG6CNV8A4C5QAS6A7W25KF9",
       "01KVVYD46Z0A7WJ5WEDWNKY9S4",
       "01KY3W4NWFT9NSM33KS3N05MF2",
+      "01KY8R3278F9DVBCYAQNGC7KQA",
       "01KY53WBJW354DVRKYPXT4HJ1J",
       "01KXMSHZZGG5GQJE6D3QJYXHSN"
     ],
@@ -8010,6 +8541,7 @@
     ],
     "src/app/api/http.ts": [
       "01KY53WYP1NDT02332VC8SVJDS",
+      "01KY8RQR2F77RVVKAF153RSPEV",
       "01KXKNXXSR0B2AQ5E1JKSD7QA4",
       "01KX7PFTF5QT3WD73FKF16206N"
     ],
@@ -8101,11 +8633,15 @@
     ],
     "src/app/(app)/wiki/[slug]/page.tsx": [
       "01KWBCJE04AQZGX646JX055AN4",
+      "01KY8R4WGCCHJNJ5K3HT2P1BQ6",
       "01KXKQG9NYZMYFR8BXY97PVZBV",
       "01KY541EPBQXTEFPWR5PKE9QN9"
     ],
     "src/lib/drift/read-source.ts": [
       "01KWBCJE04AQZGX646JX055AN4"
+    ],
+    "src/components/ui/dropdown-menu.tsx": [
+      "01KY8RM68ERTQ97SQXYV767NPP"
     ],
     "src/app/api/find-related/route.ts": [
       "01KY2SYWS3HW2X7M9QV876EN4N",
@@ -8246,13 +8782,15 @@
     "src/components/wiki/generation-progress.tsx": [
       "01KY3WA81RMR710A858FRF6Q34"
     ],
-    "src/app/api/outline/respond.ts": [
-      "01KWBCK9ZFHGV2359MFCC73SAS"
+    "src/app/not-found.tsx": [
+      "01KY8R4WGCCHJNJ5K3HT2P1BQ6"
     ],
-    "src/lib/wiki/outline-ops.ts": [
+    "src/components/mdx/Note.tsx": [
+      "01KY8R7KKPKGBET6VG7W2YCK8G"
+    ],
+    "src/app/api/outline/respond.ts": [
       "01KWBCK9ZFHGV2359MFCC73SAS",
-      "01KY3X0G6T932G2RKGZ71SZCEM",
-      "01KXG5Z8MXKP5C73ZDP4061BE7"
+      "01KY8RQR2F77RVVKAF153RSPEV"
     ],
     "src/lib/wiki/outline-prompts.ts": [
       "01KWBCK9ZFHGV2359MFCC73SAS"
@@ -8260,6 +8798,9 @@
     "src/app/api/outline/state/route.ts": [
       "01KWBCK9ZFHGV2359MFCC73SAS",
       "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "src/app/api/outline/retry/route.ts": [
+      "01KY8RQR2F77RVVKAF153RSPEV"
     ],
     "src/lib/wiki/compile-core.tsx": [
       "01KXKQG9NYZMYFR8BXY97PVZBV"
@@ -8295,6 +8836,12 @@
       "01KVVYBRAN5G7VRZAWZ8GA52H4",
       "01KX7S58SQ44W5XRXE3C3CPYDS"
     ],
+    "src/lib/wiki/page-location.ts": [
+      "01KY8R3278F9DVBCYAQNGC7KQA"
+    ],
+    "docs/adr/0023-wiki-output-location-override.md": [
+      "01KY8R3278F9DVBCYAQNGC7KQA"
+    ],
     "src/lib/wiki/authoring-guide.ts": [
       "01KY3W41KH92AEXSG11KV8DYRK",
       "01KXMXEGW015EXKB0GRVB9WE31",
@@ -8305,6 +8852,9 @@
     ],
     "docs/adr/0007-generation-flow.md": [
       "01KY3W41KH92AEXSG11KV8DYRK"
+    ],
+    "src/lib/wiki/page-purpose.ts": [
+      "01KY8R5HTKRM98ZEEN7WGY4PF4"
     ],
     "src/lib/wiki/related.ts": [
       "01KWBCZBANEXPN4CHEKSN0NXC0",
@@ -8403,7 +8953,8 @@
     ],
     "src/app/api/source/route.ts": [
       "01KVX7S6KA3MNBGNRK2X2CTZJ1",
-      "01KX7P7BH0MM7NP7BXM9SYFNJA"
+      "01KX7P7BH0MM7NP7BXM9SYFNJA",
+      "01KY8R35BT8375C7H2RGRDBXA4"
     ],
     "src/app/api/search-index/route.ts": [
       "01KVX7S6KA3MNBGNRK2X2CTZJ1",
@@ -8444,7 +8995,14 @@
       "01KY3W0MQ3AHT9690ES01CPEYA"
     ],
     "src/lib/source/window.ts": [
-      "01KX7P7BH0MM7NP7BXM9SYFNJA"
+      "01KX7P7BH0MM7NP7BXM9SYFNJA",
+      "01KY8R35BT8375C7H2RGRDBXA4"
+    ],
+    "src/lib/source/wire.ts": [
+      "01KY8R35BT8375C7H2RGRDBXA4"
+    ],
+    "src/lib/source/editor-uri.ts": [
+      "01KY8R35BT8375C7H2RGRDBXA4"
     ],
     "pnpm-workspace.yaml": [
       "01KVX83HFS3J9AFBHYNANP0YET"
@@ -8681,11 +9239,13 @@
     ],
     "src/app/layout.tsx#RootLayout": [
       "01KVX7VWB4F86C0BWZD2EKVRKK",
+      "01KY8R4WGCCHJNJ5K3HT2P1BQ6",
       "01KVVYYSC41TEX86QZZ2GVZ17Z",
       "01KXKNZGSAZ43B4X2FCNKG170G"
     ],
     "src/app/page.tsx#Home": [
       "01KVX7VWB4F86C0BWZD2EKVRKK",
+      "01KY8R4WGCCHJNJ5K3HT2P1BQ6",
       "01KXKNXBJ6VT1H3TEFB8QDYNHS"
     ],
     "src/components/project-switcher.tsx#ProjectSwitcher": [
@@ -8818,6 +9378,31 @@
     "src/lib/wiki/title-rule.ts#TITLE_RULE_PROMPT": [
       "01KY2T7JP62TFCGTYB7DFK77YF",
       "01KY3W41KH92AEXSG11KV8DYRK"
+    ],
+    "src/lib/wiki/area-files.ts#areaFilesFromReferences": [
+      "01KY8RM2BXK2XE8Y75Q04P1R3A"
+    ],
+    "src/lib/wiki/outline-ops.ts#AreaOverviewInfo": [
+      "01KY8RM2BXK2XE8Y75Q04P1R3A"
+    ],
+    "src/lib/wiki/outline-ops.ts#defaultLoadAreaOverview": [
+      "01KY8RM2BXK2XE8Y75Q04P1R3A"
+    ],
+    "src/lib/wiki/planning-ops.ts#AreaOverviewInfo": [
+      "01KY8RM2BXK2XE8Y75Q04P1R3A"
+    ],
+    "src/lib/wiki/planning-ops.ts#loadAreaOverview": [
+      "01KY8RM2BXK2XE8Y75Q04P1R3A"
+    ],
+    "src/lib/wiki/schema.ts#Reference": [
+      "01KY8RM2BXK2XE8Y75Q04P1R3A"
+    ],
+    "src/lib/wiki/schema.ts#roleOf": [
+      "01KY8RM2BXK2XE8Y75Q04P1R3A",
+      "01KXKQMSZP15KF404PXCB02YEE",
+      "01KY5442S38PBWMPMHPK5PBA85",
+      "01KY3WXA5NRJ1FG2H7FGZ8486F",
+      "01KXKQA7NBYE51F3R847PF27KR"
     ],
     "src/components/wiki/plan/BatchProgressView.tsx#BatchProgressView": [
       "01KY2T8YJHK4F3RFFRHVVV1B7D",
@@ -8955,12 +9540,16 @@
       "01KXMSHJRAGH2W6CBJQZMQPT8G"
     ],
     "bin/codewiki.mjs#findFreePort": [
-      "01KVVYC37EPN5BNVWPRMW20VNX",
-      "01KX7PE1VTHSHFCY33VSANW4X7"
+      "01KVVYC37EPN5BNVWPRMW20VNX"
+    ],
+    "bin/codewiki.mjs#selectTarget": [
+      "01KVVYC37EPN5BNVWPRMW20VNX"
+    ],
+    "bin/codewiki.mjs#waitForReady": [
+      "01KVVYC37EPN5BNVWPRMW20VNX"
     ],
     "bin/codewiki.mjs#writeServerInfo": [
-      "01KVVYC37EPN5BNVWPRMW20VNX",
-      "01KX7PE1VTHSHFCY33VSANW4X7"
+      "01KVVYC37EPN5BNVWPRMW20VNX"
     ],
     "next.config.ts#nextConfig": [
       "01KVVYC37EPN5BNVWPRMW20VNX",
@@ -8971,15 +9560,18 @@
     ],
     "src/lib/mcp/main.ts#main": [
       "01KVVYC37EPN5BNVWPRMW20VNX",
-      "01KX7PE1VTHSHFCY33VSANW4X7",
       "01KWBCYTBC6TSZMDKT09NVWG6F",
       "01KX0CSNGJXK8F14YMVJGJ1WHW"
     ],
     "src/lib/wiki/target.ts#getTargetCwd": [
       "01KVVYC37EPN5BNVWPRMW20VNX",
-      "01KX7PE1VTHSHFCY33VSANW4X7",
       "01KVX7S6KA3MNBGNRK2X2CTZJ1",
       "01KXKNXBJ6VT1H3TEFB8QDYNHS"
+    ],
+    "src/lib/wiki/target.ts#resolveAgentWikiTarget": [
+      "01KVVYC37EPN5BNVWPRMW20VNX",
+      "01KWBCYTBC6TSZMDKT09NVWG6F",
+      "01KWBD2EFZC94VR7PJ69E4ESYG"
     ],
     "src/components/ui/badge.tsx#Badge": [
       "01KXMYMSMH55YZQBJDS1FN5CNV",
@@ -8997,6 +9589,8 @@
     ],
     "src/lib/utils.ts#cn": [
       "01KXMYMSMH55YZQBJDS1FN5CNV",
+      "01KY8RP3W8NR9ZJVMEHZQPVJ7K",
+      "01KY8RM68ERTQ97SQXYV767NPP",
       "01KVVYYSC41TEX86QZZ2GVZ17Z"
     ],
     "src/components/mdx/AtAGlance.tsx#AtAGlance": [
@@ -9072,6 +9666,7 @@
       "01KY53WYP1NDT02332VC8SVJDS",
       "01KY2SYWS3HW2X7M9QV876EN4N",
       "01KY402BA2KVY86F05JHWSQPFX",
+      "01KY8RQR2F77RVVKAF153RSPEV",
       "01KY309B60DN7PZGCXJF40WC5N",
       "01KXKNXBJ6VT1H3TEFB8QDYNHS",
       "01KY3W0MQ3AHT9690ES01CPEYA",
@@ -9194,11 +9789,8 @@
       "01KXKQMSZP15KF404PXCB02YEE",
       "01KY3VYSTGXNTGV4BRTSQSSHWD"
     ],
-    "src/lib/wiki/schema.ts#roleOf": [
-      "01KXKQMSZP15KF404PXCB02YEE",
-      "01KY5442S38PBWMPMHPK5PBA85",
-      "01KY3WXA5NRJ1FG2H7FGZ8486F",
-      "01KXKQA7NBYE51F3R847PF27KR"
+    "src/components/ui/checkbox.tsx#Checkbox": [
+      "01KY8RP3W8NR9ZJVMEHZQPVJ7K"
     ],
     "src/components/mdx/Citation.tsx#Citation": [
       "01KXMX7E24D5ZV4NWAYBZPF12S",
@@ -9225,6 +9817,7 @@
       "01KXMX7E24D5ZV4NWAYBZPF12S",
       "01KXMYB7MPK12R0TYBD2B97TRD",
       "01KVVYB5YCRAYNZ3NWGD795F5R",
+      "01KY8R7KKPKGBET6VG7W2YCK8G",
       "01KXKQG9NYZMYFR8BXY97PVZBV",
       "01KXMXEGW015EXKB0GRVB9WE31"
     ],
@@ -9331,6 +9924,15 @@
     ],
     "src/components/mdx/CodeEmbed.tsx#childrenToString": [
       "01KXMXK6T7W690WHG0PCECYSZN"
+    ],
+    "src/components/ui/collapsible.tsx#Collapsible": [
+      "01KY8R7D3HMAKAMQVMQ7KEWN6W"
+    ],
+    "src/components/ui/collapsible.tsx#CollapsibleContent": [
+      "01KY8R7D3HMAKAMQVMQ7KEWN6W"
+    ],
+    "src/components/ui/collapsible.tsx#CollapsibleTrigger": [
+      "01KY8R7D3HMAKAMQVMQ7KEWN6W"
     ],
     "src/app/(app)/wiki/consolidate/page.tsx#ConsolidatePage": [
       "01KY3ZVYEA97ZTMSGQ36ZS0S32"
@@ -9639,17 +10241,6 @@
     "src/lib/wiki/wiki-pages.ts#unionReferences": [
       "01KX0BCKHTK190XXT58G5H045G"
     ],
-    "bin/codewiki.mjs#selectTarget": [
-      "01KX7PE1VTHSHFCY33VSANW4X7"
-    ],
-    "bin/codewiki.mjs#waitForReady": [
-      "01KX7PE1VTHSHFCY33VSANW4X7"
-    ],
-    "src/lib/wiki/target.ts#resolveAgentWikiTarget": [
-      "01KX7PE1VTHSHFCY33VSANW4X7",
-      "01KWBCYTBC6TSZMDKT09NVWG6F",
-      "01KWBD2EFZC94VR7PJ69E4ESYG"
-    ],
     "src/app/api/drift/route.ts#GET": [
       "01KVVYD46Z0A7WJ5WEDWNKY9S4",
       "01KWBCJE04AQZGX646JX055AN4",
@@ -9689,6 +10280,7 @@
     ],
     "src/app/(app)/wiki/[slug]/page.tsx#WikiPage": [
       "01KWBCJE04AQZGX646JX055AN4",
+      "01KY8R4WGCCHJNJ5K3HT2P1BQ6",
       "01KXKQG9NYZMYFR8BXY97PVZBV"
     ],
     "src/lib/drift/check.ts#probeSymbol": [
@@ -9718,6 +10310,51 @@
       "01KY3W41KH92AEXSG11KV8DYRK",
       "01KY402KXATNCYQ2HZXBJW7Z5J",
       "01KWBCFNGSTZC2VHQZ77Z1T5WE"
+    ],
+    "src/components/ui/dropdown-menu.tsx#DropdownMenu": [
+      "01KY8RM68ERTQ97SQXYV767NPP"
+    ],
+    "src/components/ui/dropdown-menu.tsx#DropdownMenuCheckboxItem": [
+      "01KY8RM68ERTQ97SQXYV767NPP"
+    ],
+    "src/components/ui/dropdown-menu.tsx#DropdownMenuContent": [
+      "01KY8RM68ERTQ97SQXYV767NPP"
+    ],
+    "src/components/ui/dropdown-menu.tsx#DropdownMenuGroup": [
+      "01KY8RM68ERTQ97SQXYV767NPP"
+    ],
+    "src/components/ui/dropdown-menu.tsx#DropdownMenuItem": [
+      "01KY8RM68ERTQ97SQXYV767NPP"
+    ],
+    "src/components/ui/dropdown-menu.tsx#DropdownMenuLabel": [
+      "01KY8RM68ERTQ97SQXYV767NPP"
+    ],
+    "src/components/ui/dropdown-menu.tsx#DropdownMenuPortal": [
+      "01KY8RM68ERTQ97SQXYV767NPP"
+    ],
+    "src/components/ui/dropdown-menu.tsx#DropdownMenuRadioGroup": [
+      "01KY8RM68ERTQ97SQXYV767NPP"
+    ],
+    "src/components/ui/dropdown-menu.tsx#DropdownMenuRadioItem": [
+      "01KY8RM68ERTQ97SQXYV767NPP"
+    ],
+    "src/components/ui/dropdown-menu.tsx#DropdownMenuSeparator": [
+      "01KY8RM68ERTQ97SQXYV767NPP"
+    ],
+    "src/components/ui/dropdown-menu.tsx#DropdownMenuShortcut": [
+      "01KY8RM68ERTQ97SQXYV767NPP"
+    ],
+    "src/components/ui/dropdown-menu.tsx#DropdownMenuSub": [
+      "01KY8RM68ERTQ97SQXYV767NPP"
+    ],
+    "src/components/ui/dropdown-menu.tsx#DropdownMenuSubContent": [
+      "01KY8RM68ERTQ97SQXYV767NPP"
+    ],
+    "src/components/ui/dropdown-menu.tsx#DropdownMenuSubTrigger": [
+      "01KY8RM68ERTQ97SQXYV767NPP"
+    ],
+    "src/components/ui/dropdown-menu.tsx#DropdownMenuTrigger": [
+      "01KY8RM68ERTQ97SQXYV767NPP"
     ],
     "src/app/api/find-related/route.ts#POST": [
       "01KY2SYWS3HW2X7M9QV876EN4N",
@@ -10086,8 +10723,15 @@
     "src/lib/wiki/gen-events.ts#GenProgress": [
       "01KY3WA81RMR710A858FRF6Q34"
     ],
+    "src/app/not-found.tsx#NotFound": [
+      "01KY8R4WGCCHJNJ5K3HT2P1BQ6"
+    ],
+    "src/components/mdx/Note.tsx#Note": [
+      "01KY8R7KKPKGBET6VG7W2YCK8G"
+    ],
     "src/app/api/outline/respond.ts#opResponse": [
-      "01KWBCK9ZFHGV2359MFCC73SAS"
+      "01KWBCK9ZFHGV2359MFCC73SAS",
+      "01KY8RQR2F77RVVKAF153RSPEV"
     ],
     "src/app/api/outline/state/route.ts#GET": [
       "01KWBCK9ZFHGV2359MFCC73SAS",
@@ -10128,6 +10772,43 @@
     "src/lib/wiki/outline-state.ts#transitionPhase": [
       "01KWBCK9ZFHGV2359MFCC73SAS",
       "01KY3X4EXD1Z5GGSQEPPZQJQKD"
+    ],
+    "src/app/api/http.ts#HttpError": [
+      "01KY8RQR2F77RVVKAF153RSPEV",
+      "01KX7PFTF5QT3WD73FKF16206N"
+    ],
+    "src/app/api/http.ts#handle": [
+      "01KY8RQR2F77RVVKAF153RSPEV",
+      "01KXKNXXSR0B2AQ5E1JKSD7QA4",
+      "01KX7PFTF5QT3WD73FKF16206N"
+    ],
+    "src/app/api/http.ts#parseJson": [
+      "01KY8RQR2F77RVVKAF153RSPEV",
+      "01KX7PFTF5QT3WD73FKF16206N"
+    ],
+    "src/app/api/http.ts#requireProjectTarget": [
+      "01KY8RQR2F77RVVKAF153RSPEV"
+    ],
+    "src/app/api/outline/retry/route.ts#POST": [
+      "01KY8RQR2F77RVVKAF153RSPEV"
+    ],
+    "src/lib/wiki/outline-batch.ts#retryOnePage": [
+      "01KY8RQR2F77RVVKAF153RSPEV"
+    ],
+    "src/lib/wiki/outline-batch.ts#runOnePage": [
+      "01KY8RQR2F77RVVKAF153RSPEV"
+    ],
+    "src/lib/wiki/outline-ops.ts#retryOutlinePage": [
+      "01KY8RQR2F77RVVKAF153RSPEV"
+    ],
+    "src/lib/wiki/outline-state.ts#getAbortController": [
+      "01KY8RQR2F77RVVKAF153RSPEV"
+    ],
+    "src/lib/wiki/outline-state.ts#newAbortController": [
+      "01KY8RQR2F77RVVKAF153RSPEV"
+    ],
+    "src/lib/wiki/outline-state.ts#patchBatchPage": [
+      "01KY8RQR2F77RVVKAF153RSPEV"
     ],
     "src/lib/wiki/compile-cache.ts#_clearCompileCache": [
       "01KXKQG9NYZMYFR8BXY97PVZBV"
@@ -10201,6 +10882,33 @@
       "01KVVYBRAN5G7VRZAWZ8GA52H4",
       "01KY3W41KH92AEXSG11KV8DYRK"
     ],
+    "src/components/project-switcher.tsx#WIKI_DIR": [
+      "01KY8R3278F9DVBCYAQNGC7KQA"
+    ],
+    "src/components/wiki/drift-dashboard.tsx#pageFileLabel": [
+      "01KY8R3278F9DVBCYAQNGC7KQA"
+    ],
+    "src/components/wiki/organize-modal.tsx#pageFileLabel": [
+      "01KY8R3278F9DVBCYAQNGC7KQA"
+    ],
+    "src/components/wiki/plan/BatchProgressView.tsx#pageFileLabel": [
+      "01KY8R3278F9DVBCYAQNGC7KQA"
+    ],
+    "src/components/wiki/reader-shell.tsx#pageFileLabel": [
+      "01KY8R3278F9DVBCYAQNGC7KQA"
+    ],
+    "src/components/wiki/regenerate-modal.tsx#pageFileLabel": [
+      "01KY8R3278F9DVBCYAQNGC7KQA"
+    ],
+    "src/lib/wiki/layout.ts#WIKI_DIR": [
+      "01KY8R3278F9DVBCYAQNGC7KQA"
+    ],
+    "src/lib/wiki/page-location.ts#WIKI_DIR": [
+      "01KY8R3278F9DVBCYAQNGC7KQA"
+    ],
+    "src/lib/wiki/page-location.ts#pageFileLabel": [
+      "01KY8R3278F9DVBCYAQNGC7KQA"
+    ],
     "src/lib/wiki/authoring-guide.ts#CAPABILITY_RULES": [
       "01KY3W41KH92AEXSG11KV8DYRK"
     ],
@@ -10239,6 +10947,37 @@
     "src/lib/wiki/prompts.ts#frontmatterShapeSection": [
       "01KY3W41KH92AEXSG11KV8DYRK"
     ],
+    "src/lib/wiki/page-purpose.ts#MAX_PAGE_PURPOSE_LENGTH": [
+      "01KY8R5HTKRM98ZEEN7WGY4PF4"
+    ],
+    "src/lib/wiki/page-purpose.ts#derivePagePurpose": [
+      "01KY8R5HTKRM98ZEEN7WGY4PF4"
+    ],
+    "src/lib/wiki/page-purpose.ts#normalizePagePurpose": [
+      "01KY8R5HTKRM98ZEEN7WGY4PF4"
+    ],
+    "src/lib/wiki/routing-map.ts#ROUTING_MAP_VERSION": [
+      "01KY8R5HTKRM98ZEEN7WGY4PF4"
+    ],
+    "src/lib/wiki/routing-map.ts#buildRoutingMap": [
+      "01KY8R5HTKRM98ZEEN7WGY4PF4",
+      "01KWBCZBANEXPN4CHEKSN0NXC0",
+      "01KX7P5V6ZNAXH4YGWJHY0R1HE",
+      "01KX7S58SQ44W5XRXE3C3CPYDS",
+      "01KWBCXMTRJDH6ABYC40FGKEHD"
+    ],
+    "src/lib/wiki/routing-map.ts#loadRoutingMap": [
+      "01KY8R5HTKRM98ZEEN7WGY4PF4",
+      "01KWBCXMTRJDH6ABYC40FGKEHD"
+    ],
+    "src/lib/wiki/routing-map.ts#pageInputsFromDisk": [
+      "01KY8R5HTKRM98ZEEN7WGY4PF4",
+      "01KWBCXMTRJDH6ABYC40FGKEHD"
+    ],
+    "src/lib/wiki/routing-map.ts#stampIdentity": [
+      "01KY8R5HTKRM98ZEEN7WGY4PF4",
+      "01KX7S58SQ44W5XRXE3C3CPYDS"
+    ],
     "src/lib/wiki/page-graph.ts#crossLinkEdges": [
       "01KWBCZBANEXPN4CHEKSN0NXC0",
       "01KY2T24Z5Z8R30J8JFJWNG85R"
@@ -10246,12 +10985,6 @@
     "src/lib/wiki/related.ts#relatedPagesForReader": [
       "01KWBCZBANEXPN4CHEKSN0NXC0",
       "01KY2T24Z5Z8R30J8JFJWNG85R"
-    ],
-    "src/lib/wiki/routing-map.ts#buildRoutingMap": [
-      "01KWBCZBANEXPN4CHEKSN0NXC0",
-      "01KX7P5V6ZNAXH4YGWJHY0R1HE",
-      "01KX7S58SQ44W5XRXE3C3CPYDS",
-      "01KWBCXMTRJDH6ABYC40FGKEHD"
     ],
     "src/lib/wiki/routing-map.ts#citationUnits": [
       "01KWBCZBANEXPN4CHEKSN0NXC0",
@@ -10530,7 +11263,8 @@
     ],
     "src/app/api/source/route.ts#GET": [
       "01KVX7S6KA3MNBGNRK2X2CTZJ1",
-      "01KX7P7BH0MM7NP7BXM9SYFNJA"
+      "01KX7P7BH0MM7NP7BXM9SYFNJA",
+      "01KY8R35BT8375C7H2RGRDBXA4"
     ],
     "src/lib/projects/registry.ts#Registry": [
       "01KXKNXBJ6VT1H3TEFB8QDYNHS"
@@ -10541,10 +11275,6 @@
     ],
     "src/lib/projects/registry.ts#getCurrentProject": [
       "01KXKNXBJ6VT1H3TEFB8QDYNHS"
-    ],
-    "src/app/api/http.ts#handle": [
-      "01KXKNXXSR0B2AQ5E1JKSD7QA4",
-      "01KX7PFTF5QT3WD73FKF16206N"
     ],
     "src/app/api/projects/route.ts#PATCH": [
       "01KXKNXXSR0B2AQ5E1JKSD7QA4"
@@ -10691,6 +11421,18 @@
     "src/lib/source/window.ts#openSourceWindow": [
       "01KX7P7BH0MM7NP7BXM9SYFNJA"
     ],
+    "src/components/wiki/citation-modal.tsx#CitationModal": [
+      "01KY8R35BT8375C7H2RGRDBXA4"
+    ],
+    "src/lib/source/editor-uri.ts#vscodeFileUri": [
+      "01KY8R35BT8375C7H2RGRDBXA4"
+    ],
+    "src/lib/source/window.ts#SourceWindow": [
+      "01KY8R35BT8375C7H2RGRDBXA4"
+    ],
+    "src/lib/source/wire.ts#SourceWireResponse": [
+      "01KY8R35BT8375C7H2RGRDBXA4"
+    ],
     "src/app/api/outline/coverage-result/route.ts#GET": [
       "01KY2WNK1A8ENE5HG9ZMH534Q8"
     ],
@@ -10711,12 +11453,6 @@
     ],
     "src/components/mdx/Screenshot.tsx#Annotation": [
       "01KXMYE9KZXAC37JPWD183XYX4"
-    ],
-    "src/app/api/http.ts#HttpError": [
-      "01KX7PFTF5QT3WD73FKF16206N"
-    ],
-    "src/app/api/http.ts#parseJson": [
-      "01KX7PFTF5QT3WD73FKF16206N"
     ],
     "src/lib/mcp/server.ts#ToolResult": [
       "01KX7PFTF5QT3WD73FKF16206N"
@@ -10754,19 +11490,10 @@
     "src/lib/wiki/routing-map.ts#ensurePageIds": [
       "01KX7S58SQ44W5XRXE3C3CPYDS"
     ],
-    "src/lib/wiki/routing-map.ts#stampIdentity": [
-      "01KX7S58SQ44W5XRXE3C3CPYDS"
-    ],
     "src/lib/projects/registry.ts#getReviewedPageIds": [
       "01KX7PAJWV3DCVMVEA8CCD8NG9"
     ],
     "src/lib/wiki/routing-map.ts#citingPagesFor": [
-      "01KWBCXMTRJDH6ABYC40FGKEHD"
-    ],
-    "src/lib/wiki/routing-map.ts#loadRoutingMap": [
-      "01KWBCXMTRJDH6ABYC40FGKEHD"
-    ],
-    "src/lib/wiki/routing-map.ts#pageInputsFromDisk": [
       "01KWBCXMTRJDH6ABYC40FGKEHD"
     ],
     "src/lib/wiki/agent-json.ts#Transform": [

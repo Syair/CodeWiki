@@ -1,0 +1,114 @@
+---
+title: Page location formatting
+type: module
+generated_at_sha: e728891
+generated_at: 2026-07-24T00:22:10.493Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/page-location.ts
+    symbol: WIKI_DIR
+    body_hash: 061793fbc4ded638
+    signature_hash: 2fb7a3cca5ce7ab7
+  - kind: symbol
+    path: src/lib/wiki/page-location.ts
+    symbol: pageFileLabel
+    body_hash: 337587fd2f50b24a
+    signature_hash: 3fd3ea3ffad2303a
+  - kind: symbol
+    path: src/lib/wiki/layout.ts
+    symbol: WIKI_DIR
+  - kind: symbol
+    path: src/components/project-switcher.tsx
+    symbol: WIKI_DIR
+  - kind: symbol
+    path: src/components/wiki/drift-dashboard.tsx
+    symbol: pageFileLabel
+  - kind: symbol
+    path: src/components/wiki/organize-modal.tsx
+    symbol: pageFileLabel
+  - kind: symbol
+    path: src/components/wiki/plan/BatchProgressView.tsx
+    symbol: pageFileLabel
+  - kind: symbol
+    path: src/components/wiki/reader-shell.tsx
+    symbol: pageFileLabel
+  - kind: symbol
+    path: src/components/wiki/regenerate-modal.tsx
+    symbol: pageFileLabel
+  - kind: file
+    path: docs/adr/0023-wiki-output-location-override.md
+capabilities:
+  - path: src/lib/wiki/page-location.ts
+    symbol: pageFileLabel
+    purpose: format a page's on-disk wiki path for display (e.g. ".codewiki/<slug>.mdx")
+    status: exported
+    body_hash: 337587fd2f50b24a
+    signature_hash: 3fd3ea3ffad2303a
+  - path: src/lib/wiki/page-location.ts
+    symbol: WIKI_DIR
+    purpose: the shared ".codewiki" directory name constant used across UI and node-side code
+    status: exported
+    body_hash: 061793fbc4ded638
+    signature_hash: 2fb7a3cca5ce7ab7
+id: 01KY8R3278F9DVBCYAQNGC7KQA
+provenance: outline
+parent: 01KXHNWGXCKM89XA43QBFDN85W
+purpose: Explains page-location.ts, the single small module that owns the '.codewiki' wiki-directory name constant and the pageFileLabel formatter that renders a page's on-disk path ('.codewiki/<slug>.mdx') for display in the UI. A reviewer should come away understanding why this trivial…
+---
+
+`page-location.ts` is a two-export, ten-line module: a directory-name constant and a formatting function. It earns its own file not for its size but for its **import profile** — it has zero `node:*` dependencies, which is what lets both React client components and node-side path builders share the exact same source of truth for what `.codewiki` means.
+
+## The two exports
+
+<Citation path="src/lib/wiki/page-location.ts" symbol="WIKI_DIR" /> is the literal string `".codewiki"` — the default wiki directory name, relative to the codebase being documented.
+
+<Citation path="src/lib/wiki/page-location.ts" symbol="pageFileLabel" /> takes a page's `slug` and returns how its on-disk location reads in the UI:
+
+```ts
+pageFileLabel("page-location") // => ".codewiki/page-location.mdx"
+```
+
+It's a one-line template literal — `${WIKI_DIR}/${slug}.mdx` — but centralizing it means the `.codewiki` name and the `.mdx` extension each have exactly one place to change, instead of being repeated as string literals across every surface that shows a page's path.
+
+## Why import-light matters
+
+Before this module existed, the module's own header comment notes that the `.codewiki` directory name and `.mdx` extension were baked into roughly eight components as literals. Pulling them into one file only works if that file is safe to import from *anywhere* — including client components that render in the browser and can't pull in filesystem modules.
+
+`page-location.ts` has no `node:*` imports (no `node:path`, `node:fs`, nothing) — it's pure string formatting. That makes it safe for:
+
+- **Client components** (`"use client"` files like the project switcher and reader shell) to import directly, without bundlers pulling in node built-ins that don't exist in the browser.
+- **Node-side code**, like <Citation path="src/lib/wiki/layout.ts" symbol="WIKI_DIR" />, which re-exports `WIKI_DIR` from this module so every existing `import { WIKI_DIR } from "./layout"` keeps working alongside real path-joining logic that *does* use `node:path`.
+
+<Note type="info">
+`layout.ts` doesn't reimplement `WIKI_DIR` — it re-exports the constant defined here, so the string itself still lives in exactly one place even though two modules can be imported to reach it.
+</Note>
+
+## UI surfaces that consume it
+
+Six components import from `page-location.ts` to render a page's or wiki's on-disk location without touching the filesystem themselves:
+
+| Component | What it shows |
+| --- | --- |
+| `project-switcher.tsx` | `WIKI_DIR` in the "Where this wiki is written" helper text under the output-location field |
+| `drift-dashboard.tsx` | `WIKI_DIR` in a bulk-regeneration warning, and `pageFileLabel(page.slug)` per drifted page row |
+| `organize-modal.tsx` | `pageFileLabel(slug)` under each page being reorganized |
+| `BatchProgressView.tsx` | `pageFileLabel(p.slug)` once a queued page finishes generating |
+| `reader-shell.tsx` | `pageFileLabel(slug)` in the reader header, next to the page title |
+| `regenerate-modal.tsx` | `pageFileLabel(slug)` in the modal header and in its "this will overwrite X on disk" warning |
+
+Every one of these renders the label as inline text — none of them re-derive the `.codewiki` name or `.mdx` extension locally; they all call into this module.
+
+## Known gap: ADR-0023 output-path override isn't reflected
+
+<CrossLink id="01KXKNXBJ6VT1H3TEFB8QDYNHS" page="Project selection" /> and the project registry support an optional per-project `outputPath` (ADR-0023) that redirects where a wiki is actually written — for example, when documenting an external repo without leaving a `.codewiki/` folder in it. When `outputPath` is set, the *effective* wiki directory is no longer `.codewiki` relative to the source root; it's whatever absolute path the project was configured with.
+
+`pageFileLabel` and `WIKI_DIR` do not know about this override. They always format against the hardcoded `".codewiki"` string, so every caller listed above renders the **in-repo default location**, not the project's actual configured wiki directory.
+
+<Note type="warning" title="Documented, not yet wired">
+The module's own comment calls this out explicitly: wiring the effective wiki directory through to these display surfaces "would be a separate change." For a project with an `outputPath` override, a reader looking at the drift dashboard, the reader shell, or either modal sees a path like `.codewiki/some-page.mdx` even though the page is really written somewhere else entirely on disk.
+</Note>
+
+This means `pageFileLabel`'s output should be read as a **display convention**, not a guaranteed literal filesystem path — accurate for the common case (no override configured), stale for the redirected one.

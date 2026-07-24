@@ -23,13 +23,14 @@ import {
   patchState,
   recordPlanningGroupedGeneration,
   recordPlanningValidationRetry,
+  setError,
   transitionPhase,
   type BatchPageState,
 } from "@/lib/wiki/outline-state";
 import { meteredAgent, type Agent } from "@/lib/agents";
 import { capacityLimitedAgent, configuredAgentCapacity } from "@/lib/agents/capacity";
 import { recordCall } from "@/lib/wiki/token-usage";
-import { categorizeTopLevelPages } from "@/lib/wiki/category-service";
+import { rebalanceCategories } from "@/lib/wiki/category-service";
 import { writeRoutingMap } from "@/lib/wiki/routing-map";
 import { systemGit } from "@/lib/git";
 import { persistPlanningThroughput } from "@/lib/wiki/planning-throughput-service";
@@ -51,7 +52,7 @@ export type GenerateFn = (opts: GenerateOptions) => Promise<GenerateResult>;
 
 /** The Category rollup call (ADR-0032), injectable for the same reason — the
  *  batch-completion hook is testable without a real Agent or filesystem. */
-export type CategorizeFn = typeof categorizeTopLevelPages;
+export type CategorizeFn = typeof rebalanceCategories;
 export type GenerateGroupFn = typeof generatePageGroup;
 
 async function setBacklogStatus(
@@ -112,6 +113,7 @@ async function runOnePage(opts: RunOnePageOptions): Promise<void> {
       // leave this undefined and auto-file by citation. Provenance is left at
       // its default ("outline") — the reviewed-creation contract for COD-71.
       parent: page.parent,
+      knownPageTitles: getState(projectPath).batch.map((candidate) => candidate.title),
       initialOutput,
       generatedAtSha,
       generatedAt,
@@ -198,8 +200,7 @@ export type StartBatchOptions = {
   wikiDir: string;
   /** Generation call; defaults to the real `generatePage`. Injected in tests. */
   generate?: GenerateFn;
-  /** Category rollup call; defaults to the real `categorizeTopLevelPages`. Injected in
-   *  tests. Only invoked when the run is an Area bootstrap (ADR-0032). */
+  /** Category reconciliation call; defaults to `rebalanceCategories`. */
   categorize?: CategorizeFn;
   /** Opt-in pilot. Ordinary generation stays single-Page when false/omitted. */
   groupedGeneration?: boolean;
@@ -291,7 +292,7 @@ export async function runBatch(
     cwd,
     wikiDir,
     generate = generatePage,
-    categorize = categorizeTopLevelPages,
+    categorize = rebalanceCategories,
     groupedGeneration = process.env.CODEWIKI_GROUPED_GENERATION === "1",
     generateGroup = generatePageGroup,
   } = opts;
@@ -384,13 +385,20 @@ export async function runBatch(
     }
   }
 
-  // Category tier (ADR-0032): once an Area-bootstrap batch has written its Area
-  // overviews to disk, roll them up into Categories. Best-effort — a failure or
-  // an empty (below-the-gate) result must never block the batch from completing,
-  // so it is wrapped and its outcome only *upgrades* the landing target.
+  // Category tier (ADR-0032): reconcile after bootstrap and after any batch
+  // that can introduce a root Page. A failed semantic pass is a structural
+  // gate failure, so the run must not report a successful Summary.
   let categoryLanding: string | undefined;
+  let categoryFailure: string | null = null;
   const afterBatch = getState(projectPath);
-  if ((afterBatch.scope?.kind === "bootstrap" || afterBatch.areaBootstrap) && !signal.aborted) {
+  const createdPotentialRoot = afterBatch.batch.some(
+    (page) => page.status === "done" && page.parent === undefined,
+  );
+  const shouldReconcileCategories =
+    afterBatch.scope?.kind === "bootstrap" ||
+    afterBatch.areaBootstrap ||
+    createdPotentialRoot;
+  if (shouldReconcileCategories && !signal.aborted) {
     try {
       const sha = await systemGit.headSha(cwd);
       if (sha) {
@@ -398,11 +406,26 @@ export async function runBatch(
         if (res.ok && res.status === "applied") {
           await writeRoutingMap(wikiDir); // re-parents landed; rebuild the derived map
           categoryLanding = res.created[0]?.slug;
+        } else if (!res.ok) {
+          categoryFailure = res.error;
         }
       }
     } catch (err) {
-      console.error("[outline-batch] area categorization failed (non-fatal):", err);
+      categoryFailure = err instanceof Error ? err.message : String(err);
     }
+  }
+
+  if (categoryFailure) {
+    setError(
+      projectPath,
+      `Page generation completed, but Category reconciliation failed: ${categoryFailure}`,
+    );
+    try {
+      await persistPlanningThroughput({ projectPath, wikiDir });
+    } catch (error) {
+      console.error("[outline-batch] failed to persist Planning throughput:", error);
+    }
+    return;
   }
 
   // Pick a done-landing slug: a freshly-created Category shelf if we made one,

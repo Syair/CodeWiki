@@ -161,6 +161,41 @@ describe("rebalanceCategories (2c — id-preserving maintenance)", () => {
     }
   });
 
+  it("maintains an existing Category tier even below the initial size gate", async () => {
+    const plan = {
+      categories: [
+        {
+          title: "Combined systems",
+          purpose: "All current top-level Pages.",
+          pages: ["P0", "P1", "P2", "P3"],
+        },
+      ],
+    };
+    const agent = createFakeAgent({ respond: fence(JSON.stringify(plan)) });
+    const result = await rebalanceCategories({
+      wikiDir,
+      agent,
+      sha: "deadbee",
+      targetRootCount: 7,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.status).toBe("applied");
+    expect(agent.calls).toHaveLength(1);
+    const docs = await loadPageDocs(wikiDir);
+    const categoryIds = new Set(
+      docs
+        .filter((doc) => doc.data.role === "category")
+        .map((doc) => doc.id),
+    );
+    expect(
+      docs
+        .filter((doc) => doc.data.role !== "category")
+        .every((doc) => categoryIds.has(doc.data.parent as string)),
+    ).toBe(true);
+  });
+
   it("categorizes every top-level page and preserves content roles", async () => {
     await writePage(
       "content-child",

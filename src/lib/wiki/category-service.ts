@@ -163,7 +163,8 @@ export async function rebalanceCategories(input: {
   const pages = categorizationPages(docs);
   const pageIds = new Set(pages.map((page) => page.id));
 
-  if (!shouldCategorize(pages.length, target)) {
+  const hasCategoryTier = docs.some(isCategory);
+  if (!hasCategoryTier && !shouldCategorize(pages.length, target)) {
     return { ok: true, status: "skipped-small", pageCount: pages.length };
   }
 

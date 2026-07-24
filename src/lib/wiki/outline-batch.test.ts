@@ -109,6 +109,8 @@ describe("runBatch", () => {
           ok: true,
           status: "applied",
           created: [{ id: "C1", slug: "coverage-planning", title: "Coverage & planning" }],
+          reused: [],
+          dissolved: [],
         };
       };
       // cwd must be a real git repo so the head-sha stamp resolves; the worktree is one.
@@ -122,8 +124,32 @@ describe("runBatch", () => {
     }
   });
 
-  it("does not categorize an ordinary (non-bootstrap) batch", async () => {
-    seedBatch([queued("a", "overview")]);
+  it("reconciles Categories after an ordinary batch creates a root Page", async () => {
+    const wikiDir = await mkdtemp(join(tmpdir(), "codewiki-batch-rebalance-"));
+    try {
+      seedBatch([queued("a", "overview")]);
+      let calls = 0;
+      const categorize: CategorizeFn = async () => {
+        calls++;
+        return { ok: true, status: "skipped-small", pageCount: 0 };
+      };
+      await runBatch({
+        projectPath: PROJECT,
+        agent,
+        cwd: process.cwd(),
+        wikiDir,
+        generate: okGenerate,
+        categorize,
+      });
+      expect(calls).toBe(1);
+      expect(getState(PROJECT).phase).toBe("summary");
+    } finally {
+      await rm(wikiDir, { recursive: true, force: true });
+    }
+  });
+
+  it("skips Category reconciliation when every ordinary Page has an explicit parent", async () => {
+    seedBatch([{ ...queued("child"), parent: "area-1" }]);
     let calls = 0;
     const categorize: CategorizeFn = async () => {
       calls++;
@@ -139,6 +165,32 @@ describe("runBatch", () => {
     });
     expect(calls).toBe(0);
     expect(getState(PROJECT).phase).toBe("summary");
+  });
+
+  it("surfaces Category reconciliation failure instead of reporting a valid summary", async () => {
+    const wikiDir = await mkdtemp(join(tmpdir(), "codewiki-batch-rebalance-fail-"));
+    try {
+      seedBatch([queued("root-page")]);
+      const categorize: CategorizeFn = async () => ({
+        ok: false,
+        error: "category plan did not cover every Page",
+      });
+      await runBatch({
+        projectPath: PROJECT,
+        agent,
+        cwd: process.cwd(),
+        wikiDir,
+        generate: okGenerate,
+        categorize,
+      });
+
+      expect(getState(PROJECT).phase).toBe("error");
+      expect(getState(PROJECT).errorMessage).toContain(
+        "category plan did not cover every Page",
+      );
+    } finally {
+      await rm(wikiDir, { recursive: true, force: true });
+    }
   });
 
   it("never runs more than BATCH_CONCURRENCY pages at once", async () => {

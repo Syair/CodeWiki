@@ -14,14 +14,10 @@
  */
 
 import type { RoutingMap } from "@/lib/wiki/routing-map";
+import { scannableBody } from "@/lib/wiki/validate";
 
 // Matches a whole <CrossLink ...> / <CrossLink ... /> opening tag.
 const CROSSLINK_TAG = /<CrossLink\b[^>]*?>/g;
-
-/** Drop fenced code blocks so example markup never counts as a link. */
-function stripFences(body: string): string {
-  return body.replace(/```[\s\S]*?```/g, "");
-}
 
 /** Read one attribute off a tag string. Handles `"…"`, `'…'`, and `{"…"}`. */
 function readAttr(tag: string, name: string): string | null {
@@ -32,8 +28,35 @@ function readAttr(tag: string, name: string): string | null {
   return m ? (m[1] ?? m[2] ?? m[3] ?? "").trim() || null : null;
 }
 
+function mapOutsideBackticks(body: string, fn: (text: string) => string): string {
+  let result = "";
+  let cursor = 0;
+  while (cursor < body.length) {
+    const opening = /`+/.exec(body.slice(cursor));
+    if (!opening) return result + fn(body.slice(cursor));
+    const start = cursor + opening.index;
+    const run = opening[0];
+    result += fn(body.slice(cursor, start));
+
+    let close = body.indexOf(run, start + run.length);
+    while (
+      close !== -1 &&
+      (body[close - 1] === "`" || body[close + run.length] === "`")
+    ) {
+      close = body.indexOf(run, close + run.length);
+    }
+    if (close === -1) return result + fn(body.slice(start));
+    const end = close + run.length;
+    result += body.slice(start, end);
+    cursor = end;
+  }
+  return result;
+}
+
 function mapTags(body: string, fn: (tag: string) => string): string {
-  return body.replace(CROSSLINK_TAG, (tag) => fn(tag));
+  return mapOutsideBackticks(body, (text) =>
+    text.replace(CROSSLINK_TAG, (tag) => fn(tag)),
+  );
 }
 
 /**
@@ -117,11 +140,36 @@ export function unwrapCrossLink(
 ): { body: string; removed: number } {
   let removed = 0;
   const re = /<CrossLink\b([^>]*?)(?:\/>|>([\s\S]*?)<\/CrossLink>)/g;
-  const next = body.replace(re, (full, attrs: string, children?: string) => {
-    if (readAttr(`<CrossLink${attrs}>`, "page") !== target) return full;
-    removed++;
-    return children != null && children.trim() !== "" ? children : target;
-  });
+  const next = mapOutsideBackticks(body, (text) =>
+    text.replace(re, (full, attrs: string, children?: string) => {
+      if (readAttr(`<CrossLink${attrs}>`, "page") !== target) return full;
+      removed++;
+      return children != null && children.trim() !== "" ? children : target;
+    }),
+  );
+  return { body: next, removed };
+}
+
+/**
+ * Remove every cross-link bound to an immutable id, preserving its visible
+ * children or title. Used when a dissolved structural Page has no successor.
+ */
+export function unwrapCrossLinkId(
+  body: string,
+  targetId: string,
+): { body: string; removed: number } {
+  let removed = 0;
+  const re = /<CrossLink\b([^>]*?)(?:\/>|>([\s\S]*?)<\/CrossLink>)/g;
+  const next = mapOutsideBackticks(body, (text) =>
+    text.replace(re, (full, attrs: string, children?: string) => {
+      const tag = `<CrossLink${attrs}>`;
+      if (readAttr(tag, "id") !== targetId) return full;
+      removed++;
+      return children != null && children.trim() !== ""
+        ? children
+        : (readAttr(tag, "page") ?? targetId);
+    }),
+  );
   return { body: next, removed };
 }
 
@@ -137,7 +185,7 @@ export function extractCrossLinkProps(
   body: string,
 ): { id: string | null; page: string | null }[] {
   const out: { id: string | null; page: string | null }[] = [];
-  for (const tag of stripFences(body).match(CROSSLINK_TAG) ?? []) {
+  for (const tag of scannableBody(body).match(CROSSLINK_TAG) ?? []) {
     out.push({ id: readAttr(tag, "id"), page: readAttr(tag, "page") });
   }
   return out;
@@ -172,4 +220,30 @@ export function resolveCrossLink(
     if (byTitle) return { id: byTitle.id, slug: byTitle.slug, title: byTitle.title };
   }
   return null;
+}
+
+/**
+ * Validate authored CrossLinks before a page is published. A target may
+ * resolve in the current routing map or name another Page in the same approved
+ * batch, which can legitimately be written a few milliseconds later.
+ */
+export function validateCrossLinkTargets(
+  body: string,
+  map: RoutingMap | null,
+  knownPageTitles: readonly string[] = [],
+): string[] {
+  const known = new Set(knownPageTitles);
+  const errors = new Set<string>();
+  for (const props of extractCrossLinkProps(body)) {
+    if (map && resolveCrossLink(props, map)) continue;
+    if (props.page && known.has(props.page)) continue;
+    if (props.page) {
+      errors.add(
+        `CrossLink target "${props.page}" does not resolve to an existing or approved Page.`,
+      );
+    } else if (props.id) {
+      errors.add(`CrossLink target id "${props.id}" does not resolve to an existing Page.`);
+    }
+  }
+  return [...errors];
 }

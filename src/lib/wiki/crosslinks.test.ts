@@ -7,6 +7,7 @@ import {
   resolveCrossLink,
   repointCrossLinkTitle,
   unwrapCrossLink,
+  unwrapCrossLinkId,
 } from "./crosslinks";
 
 const page = (id: string, slug: string, title: string): PageInput => ({
@@ -104,6 +105,14 @@ describe("unwrapCrossLink", () => {
     expect(out.removed).toBe(1);
     expect(out.body).toBe('Gone <CrossLink page="Login flow" />');
   });
+
+  it("does not unwrap example markup inside inline code", () => {
+    const body =
+      '`<CrossLink page="Gone" />` <CrossLink page="Gone">real label</CrossLink>';
+    const out = unwrapCrossLink(body, "Gone");
+    expect(out.removed).toBe(1);
+    expect(out.body).toBe('`<CrossLink page="Gone" />` real label');
+  });
 });
 
 describe("rewriteCrossLinkId", () => {
@@ -120,6 +129,26 @@ describe("rewriteCrossLinkId", () => {
     const body = '<CrossLink id="ID_LOGIN" page="Login flow" />';
     expect(rewriteCrossLinkId(body, "ID_SESSION", "ID_X").body).toBe(body);
   });
+
+  it("does not rewrite example markup inside inline code", () => {
+    const body =
+      '`<CrossLink id="ID_SESSION" page="example" />` ' +
+      '<CrossLink id="ID_SESSION" page="real" />';
+    const result = rewriteCrossLinkId(body, "ID_SESSION", "ID_LOGIN");
+    expect(result.rewritten).toBe(1);
+    expect(result.body).toContain('`<CrossLink id="ID_SESSION" page="example" />`');
+  });
+});
+
+describe("unwrapCrossLinkId", () => {
+  it("preserves visible text when a dissolved id has no successor", () => {
+    const result = unwrapCrossLinkId(
+      'Read <CrossLink id="ID_GONE" page="Gone">the old section</CrossLink>.',
+      "ID_GONE",
+    );
+    expect(result.removed).toBe(1);
+    expect(result.body).toBe("Read the old section.");
+  });
 });
 
 describe("extractCrossLinkIds", () => {
@@ -134,6 +163,14 @@ describe("extractCrossLinkIds", () => {
       "```mdx",
       '<CrossLink id="ID_EXAMPLE" page="Example in docs" />',
       "```",
+      '<CrossLink id="ID_LOGIN" page="Login flow" />',
+    ].join("\n");
+    expect(extractCrossLinkIds(body)).toEqual(["ID_LOGIN"]);
+  });
+
+  it("ignores links inside inline code spans (example markup, not edges)", () => {
+    const body = [
+      'Inline `<CrossLink id="ID_EXAMPLE" page="Example in docs" />` is documentation.',
       '<CrossLink id="ID_LOGIN" page="Login flow" />',
     ].join("\n");
     expect(extractCrossLinkIds(body)).toEqual(["ID_LOGIN"]);

@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { Agent } from "@/lib/agents";
 import { meteredAgent } from "@/lib/agents";
@@ -6,6 +6,7 @@ import { capacityLimitedAgent, configuredAgentCapacity } from "@/lib/agents/capa
 import { recordCall } from "./token-usage";
 import { buildCoverageGraph } from "./coverage";
 import { scoutAheadPath, scoutCacheDir } from "./layout";
+import { atomicReplace } from "./atomic-file";
 import { buildPlanningBrief } from "./planning-brief";
 import { buildPlanningSlices, type PlanningSlice } from "./planning-slices";
 import { mergeScoutProposals, type MergeResult } from "./merge-run";
@@ -52,17 +53,14 @@ const defaultDeps: ScoutAheadDeps = {
 async function writeProvisionalScouts(wikiDir: string, results: ScoutResult[]): Promise<void> {
   const path = scoutAheadPath(wikiDir);
   await mkdir(dirname(path), { recursive: true });
-  const tmp = `${path}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
-  await writeFile(
-    tmp,
+  await atomicReplace(
+    path,
     JSON.stringify({
       version: SCOUT_AHEAD_VERSION,
       createdAt: new Date().toISOString(),
       results,
     } satisfies ProvisionalScoutFile, null, 2),
-    "utf8",
   );
-  await rename(tmp, path);
 }
 
 export async function readProvisionalScouts(wikiDir: string): Promise<ScoutResult[]> {

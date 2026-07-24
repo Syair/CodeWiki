@@ -1,0 +1,113 @@
+---
+title: Checkbox component
+type: module
+generated_at_sha: e728891
+generated_at: 2026-07-24T00:32:51.144Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/components/ui/checkbox.tsx
+    symbol: Checkbox
+    body_hash: 3321899d25b478a4
+    signature_hash: 66f451f4b66653b6
+  - kind: symbol
+    path: src/lib/utils.ts
+    symbol: cn
+    body_hash: d35d6a7cba9ab2b6
+    signature_hash: 82a1529b0e9c34bb
+capabilities:
+  - path: src/components/ui/checkbox.tsx
+    symbol: Checkbox
+    purpose: a styled, accessible checkbox form control built on base-ui's headless primitive, ready to drop into any form
+    status: exported
+    body_hash: 3321899d25b478a4
+    signature_hash: 66f451f4b66653b6
+  - path: src/lib/utils.ts
+    symbol: cn
+    purpose: merge Tailwind class strings and resolve conflicting utility classes (clsx + tailwind-merge), used whenever a component accepts an incoming className prop
+    status: exported
+    body_hash: d35d6a7cba9ab2b6
+    signature_hash: 82a1529b0e9c34bb
+id: 01KY8RP3W8NR9ZJVMEHZQPVJ7K
+provenance: outline
+purpose: Documents the Checkbox component under src/components/ui/, a thin wrapper around the base-ui/react Checkbox primitive that applies the project's Tailwind styling for default, checked, disabled, and invalid states. Useful for a reviewer who needs to understand how form controls i…
+parent: 01KXMYMSMH55YZQBJDS1FN5CNV
+---
+
+`Checkbox` (`src/components/ui/checkbox.tsx`) is a thin styling wrapper around `@base-ui/react/checkbox`'s headless `Root`/`Indicator` parts. It contributes no state or behavior of its own — base-ui owns checked/unchecked/indeterminate logic and accessibility — and instead layers the project's Tailwind design tokens onto the primitive via `data-slot` hooks and Tailwind's `data-*`/`aria-*` state variants.
+
+<AtAGlance
+  purpose="Apply the project's visual language to base-ui's headless Checkbox primitive."
+  inputs="All of CheckboxPrimitive.Root.Props (checked, onCheckedChange, disabled, required, name, etc.), plus an optional className"
+  outputs="A rendered checkbox button with a conditionally-visible check glyph"
+  guarantees="Checked, disabled, invalid, and focus-visible states always resolve to the same Tailwind classes; an incoming className can override but never silently drop the base style"
+  boundary="Presentation only — no validation or checked-state logic lives here"
+/>
+
+## Composition
+
+`Checkbox` renders two nested base-ui parts:
+
+- **`CheckboxPrimitive.Root`** — the interactive element (a `button` under the hood) that owns checked state, keyboard interaction, and ARIA attributes (`aria-checked`, `aria-invalid`, `aria-disabled`).
+- **`CheckboxPrimitive.Indicator`** — a child that base-ui mounts only while the checkbox is checked (or indeterminate), holding the visible check mark.
+
+<Citation path="src/components/ui/checkbox.tsx" symbol="Checkbox" />
+
+The component destructures `className` off the incoming props and spreads the rest (`...props`) straight onto `Root`, so it forwards the full `CheckboxPrimitive.Root.Props` surface — `checked`, `defaultChecked`, `onCheckedChange`, `disabled`, `required`, `name`, `value`, `id`, and any other prop base-ui's `Root` accepts. The function signature is typed directly as `CheckboxPrimitive.Root.Props`, so there is no separate CodeWiki-defined props type to document — callers should consult base-ui's own `Root.Props` for the full list.
+
+Like other `src/components/ui/` primitives (see <CrossLink id="01KXMYMSMH55YZQBJDS1FN5CNV" page="Button and Badge primitives" />), the file opens with `"use client"` — it is a client component, required because base-ui's checkbox wires up interactive event handlers and internal state that can't run in a server component.
+
+## data-slot hooks
+
+Both parts carry a `data-slot` attribute instead of relying on class names or DOM structure for identification:
+
+- `Root` → `data-slot="checkbox"`
+- `Indicator` → `data-slot="checkbox-indicator"`
+
+These attributes don't drive any styling themselves inside this file; they exist as stable selector hooks other stylesheets or component logic can target (e.g. `[data-slot=checkbox]`) without depending on base-ui's internal DOM shape, which the vocabulary elsewhere calls out as the project convention for shadcn-style primitives.
+
+## State-driven Tailwind classes
+
+`Root`'s `className` is a single long Tailwind string, and every visual state is expressed through selector variants rather than JavaScript branching — base-ui toggles the underlying `data-*`/`aria-*` attributes, and Tailwind's arbitrary-variant classes react to them automatically:
+
+| State | Trigger attribute | Key classes |
+| --- | --- | --- |
+| Base shape | — | `size-4 shrink-0 rounded-[4px] border border-input` |
+| Checked | `data-checked` (set by base-ui) | `data-checked:border-primary data-checked:bg-primary data-checked:text-primary-foreground` (`dark:data-checked:bg-primary` for dark mode) |
+| Focus-visible | `:focus-visible` | `focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50` |
+| Disabled | `:disabled` | `disabled:cursor-not-allowed disabled:opacity-50` |
+| Invalid | `aria-invalid` | `aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20`, with a `dark:` variant lowering the ring/border opacity |
+| Invalid + checked | `aria-invalid:aria-checked` | `aria-invalid:aria-checked:border-primary` — keeps the border readable if a checked box is later marked invalid |
+| Inside a disabled field group | `group-has-disabled/field` | `group-has-disabled/field:opacity-50` |
+
+Two details are easy to miss on a first read:
+
+- `after:absolute after:-inset-x-3 after:-inset-y-2` creates an invisible pseudo-element that extends the hit target several pixels beyond the visible 16px (`size-4`) box, so the checkbox is easier to click/tap without changing its rendered size.
+- `peer` on `Root` lets a sibling label or helper text style itself off the checkbox's state (Tailwind's `peer-*` variants), a pattern used across the form primitives in this codebase.
+
+<Note type="info" title="No indeterminate-specific classes">
+The class string only branches on `data-checked`, not on an indeterminate state. If a consumer sets `checked="indeterminate"`, base-ui still mounts the `Indicator`, but no dedicated Tailwind hook distinguishes it visually from the fully-checked style here.
+</Note>
+
+## CheckIcon indicator
+
+`CheckIcon`, imported from `lucide-react`, is the only child of `Indicator` — it's rendered unconditionally, and base-ui itself controls whether `Indicator` (and therefore the icon) mounts at all based on checked state. `Indicator`'s own className (`grid place-content-center text-current transition-none [&>svg]:size-3.5`) centers the icon inside the 16px box, inherits the surrounding text color via `text-current` (so it flips to `text-primary-foreground` automatically when checked), and sizes the nested `<svg>` to `size-3.5` with `[&>svg]:size-3.5`. `transition-none` keeps the glyph's own appearance snap-in rather than animating, even though `Root`'s background/border do transition via `transition-colors`.
+
+## Class merging with cn()
+
+Both `Root` and `Indicator` build their `className` through `cn()`, but only `Root` combines a base string with a caller-supplied override:
+
+<Citation path="src/lib/utils.ts" symbol="cn" />
+
+```ts
+className={cn(
+  "peer relative flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-input ...",
+  className
+)}
+```
+
+`cn()` pipes its arguments through `clsx` (to concatenate and drop falsy values) and then through `twMerge` (`tailwind-merge`), which resolves conflicting Tailwind utilities by keeping only the last one for a given CSS property group. Concretely, if a caller renders `<Checkbox className="border-red-500" />`, `twMerge` drops the base string's `border-input` in favor of `border-red-500` rather than emitting both classes and letting CSS cascade order decide — the same merge behavior documented for the other `cn()`-based primitives in <CrossLink id="01KXMYMSMH55YZQBJDS1FN5CNV" page="Button and Badge primitives" />.
+
+Because `className` is destructured out of `props` before the spread, it can never collide with or be silently overwritten by `{...props}` — the merged result is always the one that lands on the DOM node.

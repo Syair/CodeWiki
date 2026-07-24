@@ -1,0 +1,110 @@
+---
+title: Collapsible primitive
+type: module
+generated_at_sha: e728891
+generated_at: 2026-07-24T00:23:37.093Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/components/ui/collapsible.tsx
+    symbol: Collapsible
+    body_hash: e13bccc1fac00de9
+    signature_hash: c00f1634aec31c67
+  - kind: symbol
+    path: src/components/ui/collapsible.tsx
+    symbol: CollapsibleTrigger
+    body_hash: 0eb90f4168bb8ca9
+    signature_hash: bea10164f8e2680f
+  - kind: symbol
+    path: src/components/ui/collapsible.tsx
+    symbol: CollapsibleContent
+    body_hash: b4d571deefcf492d
+    signature_hash: 98a291e80cae2d6f
+capabilities:
+  - path: src/components/ui/collapsible.tsx
+    symbol: Collapsible
+    purpose: root container for an expandable/collapsible section, controlled or uncontrolled open state
+    status: exported
+    body_hash: e13bccc1fac00de9
+    signature_hash: c00f1634aec31c67
+  - path: src/components/ui/collapsible.tsx
+    symbol: CollapsibleTrigger
+    purpose: button that toggles a collapsible section open and closed
+    status: exported
+    body_hash: 0eb90f4168bb8ca9
+    signature_hash: bea10164f8e2680f
+  - path: src/components/ui/collapsible.tsx
+    symbol: CollapsibleContent
+    purpose: panel that shows or hides a collapsible section's content
+    status: exported
+    body_hash: b4d571deefcf492d
+    signature_hash: 98a291e80cae2d6f
+id: 01KY8R7D3HMAKAMQVMQ7KEWN6W
+provenance: outline
+parent: 01KXHNWGXCKM89XA43QBFDN85W
+purpose: Documents the thin wrapper components around base-ui's Collapsible primitive used to build expandable/collapsible UI sections throughout the app.
+---
+
+`src/components/ui/collapsible.tsx` re-exports three components — `Collapsible`, `CollapsibleTrigger`, and `CollapsibleContent` — that pass their props straight through to `@base-ui/react/collapsible`'s `Root`, `Trigger`, and `Panel` primitives. The whole file is 22 lines: it adds no styling, no `class-variance-authority` variants, and no local state. Its only job is to attach a `data-slot` attribute to each primitive so the rest of the app has a stable CSS/selector hook.
+
+<AtAGlance
+  purpose="Give the app a named, stylable wrapper around base-ui's Collapsible primitive."
+  inputs="All props accepted by base-ui's Root, Trigger, and Panel (open, defaultOpen, onOpenChange, disabled, keepMounted, hiddenUntilFound, plus standard div/button props)"
+  outputs="Rendered div/button elements tagged with data-slot, forwarding base-ui's own data-open/data-closed/data-panel-open attributes"
+  guarantees="Behavior (open/close, controlled vs. uncontrolled, accessibility) is entirely delegated to base-ui — this file adds no logic"
+  boundary="A styling/naming seam only; does not alter or wrap base-ui's Collapsible behavior"
+/>
+
+## The three exports
+
+<Citation path="src/components/ui/collapsible.tsx" symbol="Collapsible" /> wraps `CollapsiblePrimitive.Root`, the container that owns the open/closed state and coordinates its trigger and panel children. It spreads `CollapsiblePrimitive.Root.Props` — `open`, `defaultOpen`, `onOpenChange`, and `disabled` — untouched, and stamps `data-slot="collapsible"` on the rendered `<div>`.
+
+<Citation path="src/components/ui/collapsible.tsx" symbol="CollapsibleTrigger" /> wraps `CollapsiblePrimitive.Trigger`, the `<button>` that calls the root's toggle handler on click. It stamps `data-slot="collapsible-trigger"`.
+
+<Citation path="src/components/ui/collapsible.tsx" symbol="CollapsibleContent" /> wraps `CollapsiblePrimitive.Panel` — note the name mismatch: the exported component is called `CollapsibleContent` (matching the shadcn/ui naming convention this file follows) but it forwards to base-ui's `Panel` part, including `Panel`-specific props like `keepMounted` and `hiddenUntilFound`. It stamps `data-slot="collapsible-content"`.
+
+Each function is a thin, unstyled pass-through: no `className` merging via `cn()`, no default prop values, nothing beyond the `data-slot` attribute and `{...props}` spread. That makes this file the simplest of the `src/components/ui/` primitives — contrast with <CrossLink id="01KXMYMSMH55YZQBJDS1FN5CNV" page="Button and Badge primitives" />, where `Button` also composes a `cva()` variant system into its `className`.
+
+## data-slot as the styling hook
+
+The `data-slot` values (`collapsible`, `collapsible-trigger`, `collapsible-content`) exist so that Tailwind selectors elsewhere in the app — or consumer components — can target a specific part of a collapsible without depending on base-ui's internal DOM structure or import paths. This mirrors the same `data-slot="button"` / `data-slot="badge"` convention used by <CrossLink id="01KXMYMSMH55YZQBJDS1FN5CNV" page="Button and Badge primitives" />, keeping the pattern consistent across `src/components/ui/`.
+
+`data-slot` is CodeWiki's own naming layer; it is separate from the state attributes base-ui itself renders on these same elements, which the three wrappers forward through `{...props}` and default DOM rendering:
+
+- The rendered trigger `<button>` carries base-ui's `data-panel-open` attribute when the panel is open.
+- The rendered content `<div>` carries base-ui's `data-open` / `data-closed` attributes for the open/closed state, and `data-starting-style` / `data-ending-style` while an open or close transition is animating.
+
+A consumer can combine both attribute layers in CSS — for example targeting `[data-slot="collapsible-content"][data-starting-style]` to define an enter animation, or `[data-slot="collapsible-trigger"][data-panel-open]` to rotate a chevron icon on the trigger.
+
+## Composing the three parts
+
+<Citation path="src/components/ui/collapsible.tsx" symbol="Collapsible" /> is the parent; `CollapsibleTrigger` and `CollapsibleContent` are rendered as its children (directly or nested inside other markup). Base-ui's `Root` manages the shared open state and passes it down through context, so the trigger and content don't need explicit wiring to each other beyond being descendants of the same `Collapsible`.
+
+<WorkedExample title="Build an expandable panel" takeaway="The open state lives entirely in base-ui's Root; the wrapper components only add the data-slot hook.">
+```tsx
+import {
+  Collapsible,
+  CollapsibleTrigger,
+  CollapsibleContent,
+} from "@/components/ui/collapsible"
+
+function Section() {
+  return (
+    <Collapsible defaultOpen={false}>
+      <CollapsibleTrigger>Show details</CollapsibleTrigger>
+      <CollapsibleContent>
+        <p>Body content shown when the section is expanded.</p>
+      </CollapsibleContent>
+    </Collapsible>
+  )
+}
+```
+
+Clicking the `<button>` rendered by `CollapsibleTrigger` calls base-ui's internal toggle handler, which flips `Root`'s open state. `CollapsibleContent` reacts by rendering `data-open` (or `data-closed`) and mounting/unmounting or hiding its children accordingly — no `useState` or manual wiring is needed in the consumer component. For a controlled version, the consumer would instead pass `open` and `onOpenChange` to `Collapsible` and manage the boolean itself.
+</WorkedExample>
+
+<Note type="info" title="Not yet wired into a feature">
+As of this snapshot, `src/components/ui/collapsible.tsx` is not imported anywhere else in `src/` — it defines the wrapper but no feature component currently consumes it. Two files elsewhere in the plan UI (`ReviewView.tsx`, `SurveyView.tsx`) use an unrelated `collapsibleDefault` prop backed by their own `useState`, not this primitive.
+</Note>

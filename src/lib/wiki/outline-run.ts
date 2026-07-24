@@ -14,7 +14,7 @@
  * state object so the UI can offer "re-propose" without re-surveying.
  */
 
-import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Agent } from "@/lib/agents";
 import { surveyPath } from "@/lib/wiki/layout";
@@ -57,6 +57,7 @@ import { persistPlanningThroughput } from "@/lib/wiki/planning-throughput-servic
 import { loadOrBuildRoutingMap, type RoutingMap } from "@/lib/wiki/routing-map";
 import { buildPlanningBrief } from "@/lib/wiki/planning-brief";
 import { persistMergedProposals } from "@/lib/wiki/proposal-backlog";
+import { atomicReplace } from "@/lib/wiki/atomic-file";
 
 async function readPreviousSurvey(wikiDir: string): Promise<string | null> {
   try {
@@ -70,9 +71,7 @@ async function readPreviousSurvey(wikiDir: string): Promise<string | null> {
 async function writeSurveyFile(wikiDir: string, markdown: string): Promise<void> {
   await mkdir(wikiDir, { recursive: true });
   const path = surveyPath(wikiDir);
-  const tmp = `${path}.tmp`;
-  await writeFile(tmp, markdown, "utf8");
-  await rename(tmp, path);
+  await atomicReplace(path, markdown);
 }
 
 export type RunPipelineOptions = {

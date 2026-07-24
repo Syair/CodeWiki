@@ -13,8 +13,7 @@
  * the next rebuild.
  */
 
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { randomUUID } from "node:crypto";
+import { mkdir, readFile } from "node:fs/promises";
 import { splitPage, joinPage } from "@/lib/drift/frontmatter";
 import type {
   Capability,
@@ -30,6 +29,7 @@ import { routingMapPath } from "@/lib/wiki/layout";
 import { loadPageDocs, loadWikiPages, setIdentity } from "@/lib/wiki/wiki-pages";
 import { canonicalPageUrl } from "@/lib/wiki/page-url";
 import { derivePagePurpose, normalizePagePurpose } from "@/lib/wiki/page-purpose";
+import { atomicReplace } from "@/lib/wiki/atomic-file";
 
 // v2 (ADR-0019): added per-page citation units (symbols/files/lines) + the
 // `bySymbol` reverse index. v3 (ADR-0025): added the per-page Capability
@@ -347,12 +347,6 @@ export async function pageInputsFromDisk(wikiDir: string): Promise<PageInput[]> 
   return out;
 }
 
-async function atomicWrite(path: string, contents: string): Promise<void> {
-  const tmp = `${path}.${randomUUID()}.tmp`;
-  await writeFile(tmp, contents, "utf8");
-  await rename(tmp, path);
-}
-
 /**
  * Rebuild the routing map from the pages on disk and write it atomically to
  * `.codewiki/index.json`. Returns the map that was written.
@@ -360,7 +354,7 @@ async function atomicWrite(path: string, contents: string): Promise<void> {
 export async function writeRoutingMap(wikiDir: string): Promise<RoutingMap> {
   const map = buildRoutingMap(await pageInputsFromDisk(wikiDir));
   await mkdir(wikiDir, { recursive: true });
-  await atomicWrite(routingMapPath(wikiDir), JSON.stringify(map, null, 2) + "\n");
+  await atomicReplace(routingMapPath(wikiDir), JSON.stringify(map, null, 2) + "\n");
   return map;
 }
 
@@ -455,7 +449,7 @@ export async function ensurePageIds(wikiDir: string): Promise<StampedId[]> {
       id,
       ...(doc.data.provenance === undefined ? { provenance: "outline" } : {}),
     });
-    await atomicWrite(doc.path, joinPage(doc.data, doc.body));
+    await atomicReplace(doc.path, joinPage(doc.data, doc.body));
     stamped.push({ slug: doc.slug, id });
   }
   return stamped;
@@ -476,7 +470,7 @@ export async function ensureRoles(wikiDir: string): Promise<{ slug: string; role
     if (doc.data.role !== undefined) continue;
     if (doc.data.type === "overview") {
       doc.data.role = "area";
-      await atomicWrite(doc.path, joinPage(doc.data, doc.body));
+      await atomicReplace(doc.path, joinPage(doc.data, doc.body));
       stamped.push({ slug: doc.slug, role: "area" });
     }
   }

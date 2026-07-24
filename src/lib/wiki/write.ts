@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import { isValidSlug } from "./read";
 import { slugify } from "./slug";
+import { atomicReplace } from "./atomic-file";
 
 export { slugify } from "./slug";
 
@@ -77,8 +78,7 @@ export async function writePage(
   await mkdir(dirname(path), { recursive: true });
 
   if (options.overwrite) {
-    await writeFile(tmp, mdxSource, "utf8");
-    await rename(tmp, path);
+    await atomicReplace(path, mdxSource);
     return { slug, path };
   }
 

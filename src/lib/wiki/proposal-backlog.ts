@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { findDuplicate } from "./expand";
 import { planningBacklogPath } from "./layout";
+import { atomicReplace } from "./atomic-file";
 import { activeDecisionFor, type PlanningDecision } from "./planning-decisions";
 import type { PlanningSlice } from "./planning-slices";
 import type { DraftPage } from "./outline-state";
@@ -92,13 +93,10 @@ const writes = new Map<string, Promise<void>>();
 
 async function writeBacklogFile(path: string, entries: ProposalBacklogEntry[]): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
-  const tmp = `${path}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
-  await writeFile(
-    tmp,
+  await atomicReplace(
+    path,
     JSON.stringify({ version: PLANNING_BACKLOG_VERSION, entries } satisfies BacklogFile, null, 2),
-    "utf8",
   );
-  await rename(tmp, path);
 }
 
 async function enqueueBacklogWrite(wikiDir: string, work: () => Promise<void>): Promise<void> {

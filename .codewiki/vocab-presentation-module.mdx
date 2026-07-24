@@ -142,6 +142,7 @@ capabilities:
 id: 01KY53WBJW354DVRKYPXT4HJ1J
 provenance: outline
 purpose: "vocab.ts is the single place where the domain states defined elsewhere — RefStatus (fresh/stale/broken/unknown) from lib/drift and PageType (flow/overview/module/glossary) from lib/wiki/schema — are mapped to their UI presentation: dot colors, pill badge classes, tooltip/legend…"
+parent: 01KVVYD46Z0A7WJ5WEDWNKY9S4
 ---
 
 **vocab.ts** is the single module that maps CodeWiki's two domain vocabularies — drift freshness and page type — onto their UI presentation. It exports one formatting function and six lookup tables, and nothing else. Its own header comment states the reason it exists plainly: before this consolidation, four separate components each carried their own copy of these maps, and the `unknown` freshness dot had silently diverged to three different opacities across the app.

@@ -1,0 +1,88 @@
+---
+title: Not-found boundary
+type: module
+generated_at_sha: e728891
+generated_at: 2026-07-24T00:24:07.000Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/app/not-found.tsx
+    symbol: NotFound
+    body_hash: 816e23a151dac8b8
+    signature_hash: 625f2c4406805852
+  - kind: symbol
+    path: src/app/(app)/wiki/[slug]/page.tsx
+    symbol: WikiPage
+    body_hash: 316390c905b7d6a2
+    signature_hash: e09a60ca3ddf050f
+  - kind: symbol
+    path: src/app/page.tsx
+    symbol: Home
+    body_hash: c5525253eb22aa43
+    signature_hash: 8637d2f6227e2b56
+  - kind: symbol
+    path: src/app/layout.tsx
+    symbol: RootLayout
+    body_hash: ff41403bfca81967
+    signature_hash: 6374e639d86e8b16
+id: 01KY8R4WGCCHJNJ5K3HT2P1BQ6
+provenance: outline
+purpose: Documents the app-wide 404 fallback shown when a route (most commonly a /wiki/<slug> URL) doesn't resolve in the current project, and the recovery link it offers back into the app.
+parent: 01KVX7VWB4F86C0BWZD2EKVRKK
+---
+
+`src/app/not-found.tsx` is the special Next.js file rendered whenever a request doesn't resolve to a page — either an unmatched URL anywhere in the app, or an explicit `notFound()` call thrown from a Server Component. It defines a single component, `NotFound`, with no props and no data fetching.
+
+<AtAGlance
+  purpose="App-wide 404 fallback for unmatched routes, chiefly a missing /wiki/<slug> page in the current project."
+  inputs="None — Next.js selects and renders this boundary; it receives no route params."
+  outputs="A centered 'Page not found' panel with a link back to the wiki root (/)."
+  guarantees="Always offers a recovery path back into the app; never leaves the reader stranded."
+  boundary="Presentational only — no data loading, no knowledge of why the route failed to resolve."
+/>
+
+## When it's reached
+
+Next.js falls back to `not-found.tsx` in two cases: a URL that matches no route segment at all, or a route handler that calls `notFound()`. In this codebase the practical trigger is almost always the second case, inside the wiki reader route.
+
+<Citation path="src/app/(app)/wiki/[slug]/page.tsx" symbol="WikiPage" /> resolves the requested slug against the current project's wiki via `resolvePageRequest` (see <CrossLink id="01KY541EPBQXTEFPWR5PKE9QN9" page="Page-route identity resolution" />). When that lookup returns nothing — the slug belongs to a different project, was never generated, or was deleted — `WikiPage` calls `notFound()`, and Next.js renders this component in its place:
+
+```tsx
+const resolved = await resolveRequestedPage(slug, wikiDir);
+if (!resolved) notFound();
+```
+
+Because slugs are scoped per project, the most common real-world path here is a stale bookmark or shared link: a `/wiki/<slug>` URL that was valid under a previously-selected project (see <CrossLink id="01KXKNXBJ6VT1H3TEFB8QDYNHS" page="Project selection" />) but doesn't exist once the active project has switched.
+
+<Note type="info" title="No app chrome on this screen">
+`not-found.tsx` lives at `src/app/not-found.tsx`, a sibling of the root `RootLayout` — not inside the `(app)` route group that wraps ordinary wiki routes with the top bar and sidebar (see <CrossLink id="01KVX7VWB4F86C0BWZD2EKVRKK" page="App shell and project switcher" />). Next.js resolves an unmatched-route boundary by walking up to the nearest `not-found.tsx`, and since none exists inside `(app)/`, the boundary renders directly under the root `<body>` — bypassing that chrome entirely. The component's `flex flex-1 flex-col` styling is written for that root-level flex container, not the app shell's layout.
+</Note>
+
+## What it renders
+
+The component is static markup: an icon badge, a heading, a short explanation, and a link.
+
+<Mermaid
+  title="Structure of the 404 panel"
+  caption="Every element is fixed; only the surrounding chrome (or lack of it) changes depending on where the boundary was triggered."
+  chart={`flowchart TD
+  A["Centered flex column"] --> B["Muted circular badge with FileQuestion icon"]
+  A --> C["Heading: 'Page not found'"]
+  A --> D["Copy: page doesn't exist in current project's wiki"]
+  A --> E["Link: 'Back to the wiki' -> /"]`}
+/>
+
+- A muted circular badge holding the `FileQuestion` icon from `lucide-react`.
+- An `<h1>` reading "Page not found".
+- A short line of muted copy explaining the likely cause: the page belongs to another project, or hasn't been generated yet.
+- A primary-styled `Link` (from `next/link`) with `href="/"`, labeled "Back to the wiki".
+
+That link is the page's one functional element. `/` has no page of its own — <Citation path="src/app/page.tsx" symbol="Home" /> redirects the reader to the current project's root overview page (or the first available page, or the planning flow for an empty wiki). So "Back to the wiki" always lands somewhere useful, regardless of which project is active when the reader clicks it.
+
+<Note type="tip" title="Recovering the intended page">
+This boundary makes no attempt to guess what the reader meant — it doesn't search the wiki or suggest a similar slug. If a page was deleted or renamed rather than simply belonging to another project, the reader's next likely step is `/wiki/plan` or the coverage view, not something this component surfaces directly.
+</Note>
+
+CODEWIKI_PAGE_COMPLETE

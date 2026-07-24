@@ -1,7 +1,8 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { planningRunHistoryPath } from "./layout";
 import type { PlanningRunSummary } from "./planning-throughput";
+import { atomicReplace } from "./atomic-file";
 
 export const PLANNING_RUN_HISTORY_LIMIT = 20;
 
@@ -41,7 +42,5 @@ export async function upsertPlanningRunHistory(
     .sort((a, b) => b.finishedAt.localeCompare(a.finishedAt))
     .slice(0, PLANNING_RUN_HISTORY_LIMIT);
   await mkdir(dirname(path), { recursive: true });
-  const tmp = `${path}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
-  await writeFile(tmp, JSON.stringify(next, null, 2), "utf8");
-  await rename(tmp, path);
+  await atomicReplace(path, JSON.stringify(next, null, 2));
 }
