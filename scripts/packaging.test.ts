@@ -102,7 +102,7 @@ describe("declared Node floor", () => {
 
 describe("dist/ assembly", () => {
   it("builds on prepack, which `npm pack` runs and `prepublishOnly` does not", () => {
-    expect(pkg.scripts.prepack).toBe("pnpm build:dist");
+    expect(pkg.scripts.prepack).toContain("build:dist");
     expect(pkg.scripts.prepublishOnly).toBeUndefined();
   });
 
@@ -184,5 +184,47 @@ describe("CI workflow", () => {
     const commands = workflow.jobs.dist.steps.map((step) => step.run).filter(Boolean);
 
     expect(commands).toContain("pnpm build:dist");
+  });
+});
+
+describe("bin line endings", () => {
+  // `npm pack` archives the working tree, not the git index — so a checkout
+  // made with core.autocrlf=true ships `#!/usr/bin/env node\r` and no POSIX
+  // host can exec it. The index here was always LF; only the checkout was not,
+  // which is exactly why a green suite on Windows proved nothing.
+  const script = join(root, "scripts", "check-bin-eol.mjs");
+
+  it("every shipped bin file is LF", () => {
+    for (const rel of Object.values(pkg.bin)) {
+      const text = readFileSync(join(root, rel), "utf8");
+      expect(text.startsWith("#!"), `${rel} has no shebang`).toBe(true);
+      expect(text.includes("\r\n"), `${rel} has CRLF line endings`).toBe(false);
+    }
+  });
+
+  it("is pinned by .gitattributes so a fresh clone cannot regress", () => {
+    const attrs = readFileSync(join(root, ".gitattributes"), "utf8");
+    expect(attrs).toMatch(/^\*\s+text=auto\s+eol=lf$/m);
+  });
+
+  it("prepack refuses to publish a CRLF checkout", () => {
+    // The gate has to run before the tarball is cut, on the same bytes npm
+    // will archive — a lint rule or a CI check on Linux would both miss it.
+    expect(pkg.scripts.prepack).toContain("check-bin-eol");
+    expect(() => execFileSync(process.execPath, [script], { cwd: root, stdio: "pipe" })).not.toThrow();
+  });
+
+  it("the gate actually fails on a CRLF shebang", () => {
+    // Pin the guard itself: a check that cannot fail is not a check. Runs
+    // against a copy so the real bin/ is never touched.
+    const dir = mkdtempSync(join(tmpdir(), "codewiki-eol-"));
+    mkdirSync(join(dir, "bin"));
+    mkdirSync(join(dir, "scripts"));
+    copyFileSync(script, join(dir, "scripts", "check-bin-eol.mjs"));
+    writeFileSync(join(dir, "bin", "fake.mjs"), "#!/usr/bin/env node\r\nexport {};\r\n", "utf8");
+
+    expect(() =>
+      execFileSync(process.execPath, [join(dir, "scripts", "check-bin-eol.mjs")], { stdio: "pipe" }),
+    ).toThrow(/CRLF|Command failed/);
   });
 });
