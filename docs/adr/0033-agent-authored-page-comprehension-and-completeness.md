@@ -2,6 +2,8 @@
 
 > **Expands [ADR-0004](0004-pages-stored-as-mdx.md)** and the output discipline in [ADR-0007](0007-generation-flow.md).
 
+> **Amended by [ADR-0039](0039-incremental-page-refresh-and-explicit-revalidation.md).** A private Page-refresh response need not contain a complete MDX document, but its materialized result must pass the same complete-Page validation and compile gates before any write.
+
 Agent-authored pages vary legitimately by topic and by the selected Agent. We keep that editorial freedom, but widen the locked MDX vocabulary with three structural primitives that answer recurring reader questions plain prose and Mermaid do not answer well:
 
 - `<AtAGlance>` states a substantial page's purpose, inputs, outputs, guarantees, and boundary.

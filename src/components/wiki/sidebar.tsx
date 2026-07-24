@@ -405,7 +405,7 @@ export function WikiSidebar({
         <NavLink
           href="/wiki/graph"
           active={onGraphRoute}
-          title="See the wiki's shape as a force-directed graph — clusters, orphans, and how pages link"
+          title="See the wiki's shape as a force-directed graph — clusters, unlinked pages, and how pages link"
         >
           <Network className="size-3.5 shrink-0" />
           <span className="flex-1 truncate">Graph</span>
@@ -454,7 +454,7 @@ export function WikiSidebar({
         <NavLink
           href="/wiki/consolidate"
           active={onConsolidateRoute}
-          title="Merge duplicate pages and re-file orphans as the wiki grows"
+          title="Merge duplicate pages and re-file unparented content roots as the wiki grows"
         >
           <Combine className="size-3.5 shrink-0" />
           <span className="flex-1 truncate">Consolidate</span>

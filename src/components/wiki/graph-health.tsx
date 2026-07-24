@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   Check,
-  Combine,
   Link2Off,
   Loader2,
   Sparkles,
@@ -31,10 +30,10 @@ type DanglingGroup = {
 /**
  * "Graph health" section of the drift dashboard. Drift covers page→code
  * references; this covers page→page links — dangling CrossLinks (target title
- * matches no page) and orphans (no inbound links). Each dangling link is
+ * matches no page) and unlinked pages (no inbound links). Each dangling link is
  * actionable: re-point it to the page it almost certainly meant (most are mere
  * title drift), generate the missing target, or remove the link. Re-pointing a
- * link also de-orphans its target.
+ * link also connects its target to the Page graph.
  */
 export function GraphHealthSection({
   graph,
@@ -274,21 +273,22 @@ export function GraphHealthSection({
             <div className="rounded-lg border border-border bg-muted/30 px-4 py-3">
               <div className="flex flex-wrap items-center gap-2">
                 <p className="text-xs font-medium">
-                  {orphans.length} orphan page{orphans.length === 1 ? "" : "s"} — no
-                  other page links here
+                  {orphans.length} unlinked page{orphans.length === 1 ? "" : "s"} —
+                  no other page links here
                 </p>
                 <span className="flex-1" />
                 <Link
-                  href="/wiki/consolidate"
+                  href="/wiki/graph"
                   className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium hover:bg-muted"
                 >
-                  <Combine className="size-3" />
-                  File in Consolidate
+                  <Waypoints className="size-3" />
+                  View in Graph
                 </Link>
               </div>
               <p className="mt-1 text-[11px] text-muted-foreground">
-                Many resolve once the dangling links above are re-pointed — those
-                links are what should reach these pages.
+                {orphans.length === 1 ? "This page is" : "These pages are"} already
+                filed in the sidebar. Link from a related page to connect{" "}
+                {orphans.length === 1 ? "it" : "them"} to the Page graph.
               </p>
               <ul className="mt-2 space-y-1">
                 {orphans.map((o) => (
@@ -299,8 +299,8 @@ export function GraphHealthSection({
                     >
                       {o.title}
                     </Link>{" "}
-                    <span className="capitalize">({o.type})</span> — reachable only
-                    from the sidebar.
+                    <span className="capitalize">({o.type})</span> — no inbound page
+                    link.
                   </li>
                 ))}
               </ul>

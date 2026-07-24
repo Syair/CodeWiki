@@ -1,5 +1,7 @@
 # Generation flow — selection, prompting, validation, concurrency
 
+> **Amended by [ADR-0039](0039-incremental-page-refresh-and-explicit-revalidation.md).** Stale Page refresh may use a private anchored-edit response instead of complete MDX. CodeWiki still materializes and validates the complete candidate Page and keeps the one localized validation retry.
+
 The wiki generation pipeline (Survey → Outline → per-page) is parameterised by five choices, decided together because they reinforce each other.
 
 **Agent selection.** The user picks one Agent (see ADR-0006) as a global preference, settable in a small settings surface. Each generation moment — initial run, single-page regen, full regen — exposes a one-time per-run override so a power user can try a different Agent on the same task without changing the default. We rejected "app picks per-task" (removes legitimate user agency over which subscription gets billed and which model writes their wiki) and "user picks per-run with no global default" (asks the same question every time for a value that rarely changes).

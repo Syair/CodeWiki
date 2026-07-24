@@ -74,7 +74,7 @@ export function GraphView({
     return { out, inn };
   }, [data.nodes, data.edges]);
 
-  const orphanCount = useMemo(
+  const unlinkedCount = useMemo(
     () => data.nodes.filter((n) => n.isOrphan).length,
     [data.nodes],
   );
@@ -244,7 +244,7 @@ export function GraphView({
             style={{ color: ORPHAN_RING, boxShadow: `0 0 0 2px ${ORPHAN_RING}` }}
           />
           <span>
-            {orphanCount} orphan{orphanCount === 1 ? "" : "s"}
+            {unlinkedCount} unlinked page{unlinkedCount === 1 ? "" : "s"}
           </span>
         </div>
         <p className="mt-2 border-t border-border pt-2 text-[11px] text-muted-foreground">
@@ -364,7 +364,7 @@ export function GraphView({
               <p className="truncate text-sm font-medium">{selected.title}</p>
               <p className="text-[11px] text-muted-foreground">
                 {PAGE_TYPE_LABEL[selected.type]}
-                {selected.isOrphan && " · orphan"}
+                {selected.isOrphan && " · unlinked"}
                 {driftOn &&
                   driftBySlug &&
                   ` · ${driftBySlug[selected.slug] ?? "unknown"}`}

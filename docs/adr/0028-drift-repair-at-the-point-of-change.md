@@ -1,5 +1,7 @@
 # Drift repair at the point of change
 
+> **Amended by [ADR-0039](0039-incremental-page-refresh-and-explicit-revalidation.md).** The direct change-author Agent may explicitly Revalidate an unchanged Page; a spawned Page-refresh Agent may only suggest that outcome.
+
 Drift is detected at view time and surfaced to a *human* — banners, `[regenerate]`, catch-up. But the agent that just renamed `loginHandler` is the best-positioned entity in the world to fix the pages that cite it: it knows the old name, the new name, and the intent, in the same session, before the knowledge decays. With **Direct authoring** (ADR-0027) giving external agents a write path, we close the loop: the thing that causes drift repairs it in the same breath. This is the strongest version of the product's premise — not a wiki with drift *detection*, but a wiki that doesn't drift.
 
 **One new read tool, `check_drift(paths?)`, is the entire missing primitive.** The MCP surface can't currently answer "what did my edits break?" — `get_source` gives `citedBy` per file but no freshness verdict. `check_drift` takes source paths (defaulting to the git-dirty files in the source root) and returns the affected pages with per-reference status (**Stale**/**Broken**, which symbol, why), computed by the existing `lib/drift` pipeline. Everything else composes from existing tools: `check_drift` → `get_page` → rewrite → `save_page(id)`, and the page comes out **Fresh** by construction (ADR-0027 restamps sha and hashes at write time).

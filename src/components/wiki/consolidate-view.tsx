@@ -153,8 +153,9 @@ export function ConsolidateView() {
         <h1 className="text-2xl font-semibold tracking-tight">Consolidate</h1>
       </div>
       <p className="mb-6 text-sm text-muted-foreground">
-        Merge duplicate pages and re-file orphans. Nothing is written until you apply,
-        and applied changes land on disk uncommitted — <strong>git is your undo</strong>.
+        Merge duplicate pages and re-file unparented content roots. Nothing is written
+        until you apply, and applied changes land on disk uncommitted —{" "}
+        <strong>git is your undo</strong>.
       </p>
 
       {state.kind === "loading" && (
@@ -241,8 +242,8 @@ function LoadedView({
 
       {empty ? (
         <div className="rounded-md border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">
-          Nothing to consolidate right now — no duplicate pages or mis-filed orphans
-          were found.
+          Nothing to consolidate right now — no duplicate pages or unparented content
+          roots with a suitable parent were found.
         </div>
       ) : (
         <div className="space-y-6">

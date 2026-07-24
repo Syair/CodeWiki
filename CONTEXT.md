@@ -178,13 +178,21 @@ The git commit at which a page was generated. Stored in page frontmatter. Anchor
 General term for any state where a page's references no longer match current code. Has two distinct sub-states — **Stale** and **Broken** — with different UX consequences. Detected per-reference, not per-file.
 
 **Fresh**:
-Every cited symbol resolves at its captured location, and its source content hash matches what was captured at generation time. No banner.
+Every cited symbol resolves at its captured location, and its source content hash matches what was captured at generation or explicit Revalidation time. No banner.
 
 **Stale**:
-Every cited symbol still resolves, but at least one's content has changed since generation. Banner + `[regenerate]` action.
+Every cited symbol still resolves, but at least one's content has changed since generation or explicit Revalidation. Banner + `[refresh]` action.
 
 **Broken**:
 At least one cited symbol no longer resolves at its captured location — renamed, deleted, or moved out of file. Stronger banner; "regenerate" would feed Claude nothing to anchor on, so the action is `[investigate]` instead.
+
+**Page refresh**:
+Content maintenance for one **Stale** Page: by default an **Agent** proposes exact, localized edits against the current Page and source revisions, CodeWiki materializes and validates the complete result, and unaffected content, identity, structure, and References remain unchanged. A failed or structurally unsafe patch writes nothing and asks for an explicit full-Page repair instead of silently rebuilding the Page (ADR-0039).
+_Avoid_: Regeneration (rewrites the complete Page), patch (an internal transport detail)
+
+**Revalidation**:
+An explicit assertion that an unchanged Page still accurately describes the changed source, which recaptures Reference hashes and records verification separately from generation without invoking a new **Agent**. A human or the direct change-author Agent may authorize it; a spawned Page-refresh Agent may only propose `unchanged`, never make the Page **Fresh** by itself (ADR-0039).
+_Avoid_: Auto-refresh, touch, silent freshness reset
 
 ## Coverage
 
@@ -252,6 +260,10 @@ _Avoid_: Continuous mode (describes scheduling, not authority), goal (a Coverage
 
 ## Example dialogue
 
+> **Dev**: A one-line implementation change made ten Pages Stale, but their explanations are still true. Should the refresh Agent rewrite them?
+>
+> **Maintainer**: No. It may propose `unchanged`, but it cannot silently mark them Fresh. Revalidate them explicitly if you made the change and can attest the prose still holds; otherwise apply localized Page refreshes and preserve everything unaffected.
+>
 > **Dev**: Should "Login flow" cover password reset too?
 >
 > **Maintainer**: No — those are two Flows. They share the User entity but their narratives are different. Make them separate Pages and cross-link.

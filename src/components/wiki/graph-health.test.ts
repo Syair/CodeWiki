@@ -1,0 +1,38 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+
+import { GraphHealthSection } from "./graph-health";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn() }),
+}));
+
+describe("GraphHealthSection", () => {
+  it("distinguishes pages without inbound links from Consolidation roots", () => {
+    const html = renderToStaticMarkup(
+      createElement(GraphHealthSection, {
+        graph: {
+          dangling: [],
+          orphans: [
+            {
+              id: "page-1",
+              slug: "already-filed",
+              title: "Already filed",
+              type: "module",
+            },
+          ],
+        },
+        agents: null,
+        agentId: "",
+        model: "",
+      }),
+    );
+
+    expect(html).toContain("1 unlinked page");
+    expect(html).toContain("already filed in the sidebar");
+    expect(html).toContain('href="/wiki/graph"');
+    expect(html).not.toContain("File in Consolidate");
+    expect(html).not.toContain('href="/wiki/consolidate"');
+  });
+});
