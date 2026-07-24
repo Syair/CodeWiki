@@ -31,6 +31,7 @@ import { loadPageDocs, loadWikiPages, setIdentity } from "@/lib/wiki/wiki-pages"
 import { canonicalPageUrl } from "@/lib/wiki/page-url";
 import { derivePagePurpose, normalizePagePurpose } from "@/lib/wiki/page-purpose";
 import { atomicReplace } from "@/lib/wiki/atomic-file";
+import { withWikiWrite } from "@/lib/wiki/expand-lock";
 
 // v2 (ADR-0019): added per-page citation units (symbols/files/lines) + the
 // `bySymbol` reverse index. v3 (ADR-0025): added the per-page Capability
@@ -375,21 +376,8 @@ async function rebuildRoutingMap(wikiDir: string): Promise<RoutingMap> {
   return map;
 }
 
-/**
- * Rebuild the routing map from the pages on disk and write it atomically to
- * `.codewiki/index.json`. Returns the map that was written.
- *
- * Rebuilds of the same map are **serialized** (the promise-chain-per-path idiom
- * `proposal-backlog.ts` uses). A rebuild is read-every-page-then-replace, so two
- * overlapping ones are a lost update: the scan that started first can publish
- * last and drop a page written in between — and since a present, current-version
- * map is trusted (`loadOrBuildRoutingMap`), the omission then sticks until the
- * next structural change. Batch generation runs pages concurrently and each one
- * rebuilds, so the overlap is the normal case, not a corner. The chain is
- * in-process only: a separate process (the MCP server) writing the same wiki
- * still races, which the atomic replace keeps consistent but not complete.
- */
-export async function writeRoutingMap(wikiDir: string): Promise<RoutingMap> {
+/** Serialize same-map rebuilds within this process. See {@link writeRoutingMap}. */
+async function serializedRebuild(wikiDir: string): Promise<RoutingMap> {
   const key = routingMapPath(wikiDir);
   const prior = rebuilds.get(key) ?? Promise.resolve();
   const next = prior.catch(() => {}).then(() => rebuildRoutingMap(wikiDir));
@@ -399,6 +387,31 @@ export async function writeRoutingMap(wikiDir: string): Promise<RoutingMap> {
   } finally {
     if (rebuilds.get(key) === next) rebuilds.delete(key);
   }
+}
+
+/**
+ * Rebuild the routing map from the pages on disk and write it atomically to
+ * `.codewiki/index.json`. Returns the map that was written.
+ *
+ * A rebuild is read-every-page-then-replace, so two overlapping ones are a lost
+ * update: the scan that started first can publish last and drop a page written
+ * in between — and since a present, current-version map is trusted
+ * (`loadOrBuildRoutingMap`), the omission then sticks until the next structural
+ * change. Batch generation runs pages concurrently and each one rebuilds, so the
+ * overlap is the normal case, not a corner.
+ *
+ * Two layers keep that from happening. Across processes (the MCP server and the
+ * web server are separate ones), the whole rebuild runs under the wiki write
+ * lock, taken *outside* the chain below — the page write that preceded it holds
+ * the same lock, so the pair is one critical section. Within this process,
+ * rebuilds of the same map are additionally **serialized** through the
+ * promise-chain-per-path idiom `proposal-backlog.ts` uses, which also covers the
+ * case where the lock could not be acquired and a writer proceeded unlocked.
+ * The chain sits inside the lock so a queued rebuild can never be waiting on a
+ * writer that is itself waiting for the lock.
+ */
+export async function writeRoutingMap(wikiDir: string): Promise<RoutingMap> {
+  return withWikiWrite(wikiDir, () => serializedRebuild(wikiDir));
 }
 
 /** Load the committed routing map, or null if it hasn't been built yet. */
@@ -432,11 +445,25 @@ export async function loadRoutingMap(wikiDir: string): Promise<RoutingMap | null
  * be copied across readers. Writers still call `writeRoutingMap` directly — they
  * rebuild *because* structure changed, not because the map might be absent.
  *
+ * `persist: false` builds the missing map in memory and returns it without
+ * creating the wiki directory or writing `index.json` — for a pure *reader*
+ * (a GET, a relatedness lookup) that should answer from whatever exists rather
+ * than materialize a `.codewiki/` as a side effect of being read. The map is a
+ * derived cache either way; the only thing dropped is the caching.
+ *
  * Plain core: callers inside a React render should use `ensureRoutingMap`
  * (`wiki-index.ts`) so the load is shared across the request.
  */
-export async function loadOrBuildRoutingMap(wikiDir: string): Promise<RoutingMap> {
-  return (await loadRoutingMap(wikiDir)) ?? (await writeRoutingMap(wikiDir));
+export async function loadOrBuildRoutingMap(
+  wikiDir: string,
+  opts: { persist?: boolean } = {},
+): Promise<RoutingMap> {
+  const loaded = await loadRoutingMap(wikiDir);
+  if (loaded) return loaded;
+  if (opts.persist === false) {
+    return buildRoutingMap(await pageInputsFromDisk(wikiDir));
+  }
+  return writeRoutingMap(wikiDir);
 }
 
 /**

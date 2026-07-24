@@ -32,6 +32,7 @@ import { validateComponents } from "@/lib/wiki/validate";
 import { validateTitle } from "@/lib/wiki/title-rule";
 import { compilePage } from "@/lib/wiki/render";
 import { PageExistsError, resolveSlug, writePage } from "@/lib/wiki/write";
+import { withWikiWrite } from "@/lib/wiki/expand-lock";
 import { captureReferenceHashes } from "@/lib/drift";
 import { isValidSlug, readPage } from "@/lib/wiki/read";
 import { splitPage } from "@/lib/drift/frontmatter";
@@ -470,29 +471,38 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
 
   const title = valid.frontmatterTitle ?? topic;
 
-  let result: { slug: string; path: string };
-  if (opts.overwriteSlug) {
-    result = await writePage(opts.overwriteSlug, source, { wikiDir, overwrite: true });
-  } else {
-    // resolveSlug → writePage is check-then-act: a concurrent generation
-    // (batch runner runs 3 at once) can claim the slug between the two.
-    // writePage's claim is atomic, so on collision just re-resolve and retry.
-    result = await (async () => {
-      for (let i = 0; ; i++) {
-        const slug = await resolveSlug(title, wikiDir);
-        try {
-          return await writePage(slug, source, { wikiDir, overwrite: false });
-        } catch (err) {
-          if (!(err instanceof PageExistsError) || i >= 4) throw err;
+  // The page write and the routing-map rebuild are ONE critical section: a
+  // rebuild that scanned the directory before this page landed would publish an
+  // `index.json` that omits it, and nothing self-heals that. `withWikiWrite` is
+  // re-entrant, so the `writePage`/`writeRoutingMap` calls inside take no
+  // further lock (ADR-0020).
+  const result = await withWikiWrite(wikiDir, async () => {
+    let written: { slug: string; path: string };
+    if (opts.overwriteSlug) {
+      written = await writePage(opts.overwriteSlug, source, { wikiDir, overwrite: true });
+    } else {
+      // resolveSlug → writePage is check-then-act: a concurrent generation
+      // (batch runner runs 3 at once) can claim the slug between the two.
+      // Holding the wiki lock closes that window in-process, but the MCP server
+      // is a separate process, so the atomic claim and this retry stay.
+      written = await (async () => {
+        for (let i = 0; ; i++) {
+          const slug = await resolveSlug(title, wikiDir);
+          try {
+            return await writePage(slug, source, { wikiDir, overwrite: false });
+          } catch (err) {
+            if (!(err instanceof PageExistsError) || i >= 4) throw err;
+          }
         }
-      }
-    })();
-  }
+      })();
+    }
 
-  // Refresh the derived routing map (ADR-0013). Best-effort: the page is
-  // already on disk, so a failed rebuild self-heals on the next structural
-  // change rather than failing an otherwise-successful generation.
-  await writeRoutingMap(wikiDir).catch(() => {});
+    // Refresh the derived routing map (ADR-0013). Best-effort: the page is
+    // already on disk, so a failed rebuild self-heals on the next structural
+    // change rather than failing an otherwise-successful generation.
+    await writeRoutingMap(wikiDir).catch(() => {});
+    return written;
+  });
 
   emit({
     kind: "done",

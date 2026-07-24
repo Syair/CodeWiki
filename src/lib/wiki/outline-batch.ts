@@ -17,6 +17,7 @@ import {
 } from "@/lib/wiki/generate-page";
 import {
   appendBatchStdout,
+  currentRunId,
   getAbortController,
   getState,
   patchBatchPage,
@@ -305,11 +306,15 @@ export async function runBatch(
    * state by `projectPath` alone, so a cancelled batch that is still draining
    * its SIGTERMed children can land its terminal bookkeeping on a *newer* run's
    * state — and `surveying → summary` is a legal edge, while `summary →
-   * outlining` is not, so the new run wedges permanently. The AbortController
-   * is the per-run token: every start op mints a fresh one, so a swapped
-   * controller means this runner has been superseded and must stop writing.
+   * outlining` is not, so the new run wedges permanently. `runId` is the per-run
+   * token (`outline-state`): both minting a controller and resetting the store
+   * stamp a new one, so a changed id means this runner has been superseded and
+   * must stop writing. Cancelling *this* run only aborts the signal, leaving the
+   * id intact — so the sweep and tail transition below still run for it.
+   * `runOutlinePipeline` gates on the same token.
    */
-  const stillOurs = () => getAbortController(projectPath) === controller;
+  const runId = currentRunId(projectPath);
+  const stillOurs = () => currentRunId(projectPath) === runId;
 
   // Meter every per-page agent call into the run's *generation* bucket. Wrapping
   // here covers all pages the pump launches — each `runOnePage` gets the metered

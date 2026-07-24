@@ -13,12 +13,17 @@
  *
  * This is the single home for the `writePage`-loop + `writeRoutingMap` idiom the
  * three structural ops used to each re-hand-roll.
+ *
+ * The whole tail runs as one critical section under the wiki write lock
+ * (ADR-0020), so the rebuilt map is guaranteed to see this change's writes and
+ * deletes and no half of a concurrent one.
  */
 
 import { joinPage } from "@/lib/drift/frontmatter";
 import { validateForest } from "@/lib/wiki/categories";
 import type { PageDoc } from "@/lib/wiki/wiki-pages";
 import { writePage, deletePage } from "@/lib/wiki/write";
+import { withWikiWrite } from "@/lib/wiki/expand-lock";
 import { forestNodes, writeRoutingMap, type RoutingMap } from "@/lib/wiki/routing-map";
 
 export type StructuralChange = {
@@ -46,23 +51,25 @@ export async function commitStructuralChange(
   wikiDir: string,
   change: StructuralChange,
 ): Promise<RoutingMap> {
-  // Writes-before-deletes is the load-bearing ordering; within each phase the
-  // files are independent (each op touches only its own slug), so the two
-  // phases run as parallel batches rather than serial round-trips.
-  await Promise.all(
-    (change.write ?? []).map((doc) =>
-      writePage(doc.slug, joinPage(doc.data, doc.body), {
-        wikiDir,
-        overwrite: true,
-      }),
-    ),
-  );
-  await Promise.all(
-    (change.delete ?? []).map((slug) => deletePage(slug, { wikiDir })),
-  );
-  const map = await writeRoutingMap(wikiDir);
-  reportForestViolations(map);
-  return map;
+  return withWikiWrite(wikiDir, async () => {
+    // Writes-before-deletes is the load-bearing ordering; within each phase the
+    // files are independent (each op touches only its own slug), so the two
+    // phases run as parallel batches rather than serial round-trips.
+    await Promise.all(
+      (change.write ?? []).map((doc) =>
+        writePage(doc.slug, joinPage(doc.data, doc.body), {
+          wikiDir,
+          overwrite: true,
+        }),
+      ),
+    );
+    await Promise.all(
+      (change.delete ?? []).map((slug) => deletePage(slug, { wikiDir })),
+    );
+    const map = await writeRoutingMap(wikiDir);
+    reportForestViolations(map);
+    return map;
+  });
 }
 
 /** Surface the invariant violations the freshly rebuilt map still carries. */

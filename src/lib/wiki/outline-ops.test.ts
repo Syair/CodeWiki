@@ -778,6 +778,31 @@ describe("outline-ops", () => {
       // Redacted at the seam only — the server still holds it for Re-propose.
       expect(getState(cwd).preparedRun).toBe(preparedRun);
     });
+
+    it("keeps the server-only runId out of every op's snapshot", () => {
+      // runId is the other server-only field. It is the reason the redaction
+      // has to live in one place: `OutlineStateSnapshot` is an `Omit`, and a
+      // value carrying an extra property is still assignable to an `Omit` type,
+      // so a second hand-rolled redaction that stripped only `preparedRun`
+      // would typecheck while leaking this. It did, until it was single-homed.
+      patchState(cwd, { phase: "review", draftPages: [draft("a")] });
+
+      const edited = editOutline({ cwd, action: { op: "rename", id: "a", title: "New" } });
+      expect(edited.ok).toBe(true);
+      if (!edited.ok) return;
+      expect(Object.keys(edited.snapshot)).not.toContain("runId");
+
+      const approved = approveOutline(
+        { cwd, wikiDir, agentId: "c", pageIds: ["a"] },
+        makeDeps().deps,
+      );
+      expect(approved.ok).toBe(true);
+      if (!approved.ok) return;
+      expect(Object.keys(approved.snapshot)).not.toContain("runId");
+      expect(Object.keys(outlineSnapshot({ cwd }))).not.toContain("runId");
+      // Still there server-side — stale runners compare against it.
+      expect(typeof getState(cwd).runId).toBe("number");
+    });
   });
 
   describe("coveragePlanResult", () => {

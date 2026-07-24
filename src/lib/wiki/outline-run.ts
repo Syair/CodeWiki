@@ -12,6 +12,10 @@
  * On failure: phase → error, errorMessage holds the human-readable cause.
  * Partial state (e.g. survey done, outline failed) is preserved on the
  * state object so the UI can offer "re-propose" without re-surveying.
+ *
+ * Every terminal write is gated on the run's identity (`outline-state`'s
+ * `runId`): a pipeline that resumes from an await after its run was superseded
+ * drops the write instead of landing it on whatever run holds the store now.
  */
 
 import { mkdir, readFile } from "node:fs/promises";
@@ -30,6 +34,7 @@ import {
   type ProposalSet,
 } from "@/lib/wiki/outline-schema";
 import {
+  currentRunId,
   draftFromProposed,
   getAbortController,
   patchState,
@@ -109,6 +114,22 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
   if (!controller) throw new Error("No abort controller for outline run");
   const signal = controller.signal;
 
+  /**
+   * Does this pipeline still own the project's run? Every write below happens
+   * after an await, and cancellation is what makes the gap wide: cancel aborts
+   * the signal, the user starts a fresh plan, and only then does the SIGTERMed
+   * agent call resolve here. `setError` bypasses `canTransition` entirely, so an
+   * unguarded `setError(projectPath, "Cancelled")` would drop the *new* run into
+   * `error`. Comparing the run identity captured at launch makes a superseded
+   * pipeline's terminal writes no-ops. `runBatch` uses the same token.
+   */
+  const runId = currentRunId(projectPath);
+  const stillOurs = () => currentRunId(projectPath) === runId;
+  /** Terminal failure write — dropped once this pipeline has been superseded. */
+  const failRun = (message: string): void => {
+    if (stillOurs()) setError(projectPath, message);
+  };
+
   // Meter every agent call this pipeline makes into the run's *planning* bucket
   // (survey / outline / scouts / merge). Wrapping the port here means each pass
   // downstream stays untouched — it just uses `agent`. Estimated, not billed.
@@ -140,19 +161,18 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         onChunk,
       });
       if (signal.aborted) {
-        setError(projectPath, "Cancelled");
+        failRun("Cancelled");
         return;
       }
       if (surveyResult.code !== 0) {
-        setError(
-          projectPath,
+        failRun(
           `Survey agent exited with code ${surveyResult.code}${surveyResult.stderr ? `: ${surveyResult.stderr.trim()}` : ""}`,
         );
         return;
       }
       const survey = getState(projectPath).surveyMarkdown.trim();
       if (!survey) {
-        setError(projectPath, "Survey agent produced no output");
+        failRun("Survey agent produced no output");
         return;
       }
       await writeSurveyFile(wikiDir, survey);
@@ -202,7 +222,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         },
       });
       if (signal.aborted) {
-        setError(projectPath, "Cancelled");
+        failRun("Cancelled");
         return;
       }
 
@@ -225,11 +245,11 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         onValidationRetry: () => recordPlanningValidationRetry(projectPath),
       });
       if (signal.aborted) {
-        setError(projectPath, "Cancelled");
+        failRun("Cancelled");
         return;
       }
       if (!merged.ok) {
-        setError(projectPath, `Merge failed: ${merged.error}`);
+        failRun(`Merge failed: ${merged.error}`);
         return;
       }
 
@@ -248,6 +268,9 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         console.error("[outline-run] failed to persist proposal backlog:", error);
         draftPages = merged.pages.map((page) => draftFromProposed(page));
       }
+      // The backlog write above is run-independent (it is keyed by evidence, not
+      // by run), but landing the draft into the store is not.
+      if (!stillOurs()) return;
       if (draftPages.length === 0) {
         const scope = getState(projectPath).scope;
         const gapsConsidered =
@@ -286,13 +309,14 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         },
       });
       if (signal.aborted) {
-        setError(projectPath, "Cancelled");
+        failRun("Cancelled");
         return;
       }
       if (!result.ok) {
-        setError(projectPath, result.error);
+        failRun(result.error);
         return;
       }
+      if (!stillOurs()) return;
       const draftPages = result.pages.map((p) => draftFromProposed(p));
       // Mark the run so batch completion categorizes the approved Area
       // overviews once they exist on disk with ids (ADR-0032).
@@ -328,12 +352,11 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
       });
 
       if (signal.aborted) {
-        setError(projectPath, "Cancelled");
+        failRun("Cancelled");
         return;
       }
       if (collected.code !== 0) {
-        setError(
-          projectPath,
+        failRun(
           `Outline agent exited with code ${collected.code}${collected.stderr ? `: ${collected.stderr.trim()}` : ""}`,
         );
         return;
@@ -388,8 +411,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
     }
 
     if (!outline) {
-      setError(
-        projectPath,
+      failRun(
         `Outline validation failed${lastErrors.length > 0 ? `: ${lastErrors.join("; ")}` : ""}`,
       );
       return;
@@ -448,6 +470,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         : discoveryCandidates;
     const hiddenByDecisions = discoveryCandidates.length - novelPages.length;
     const draftPages = novelPages.map((p) => draftFromProposed(p));
+    if (!stillOurs()) return;
     if (draftPages.length === 0) {
       patchState(projectPath, {
         draftPages,
@@ -459,13 +482,16 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
       transitionPhase(projectPath, "review");
     }
   } catch (err) {
-    setError(
-      projectPath,
-      err instanceof Error ? err.message : String(err),
-    );
+    failRun(err instanceof Error ? err.message : String(err));
   } finally {
+    // Summarising throughput reads and finalises the *current* run's counters,
+    // so a superseded pipeline must not close a run it no longer owns.
     const terminal = getState(projectPath);
-    if (terminal.phase === "error" || (terminal.phase === "summary" && terminal.batch.length === 0)) {
+    if (
+      stillOurs() &&
+      (terminal.phase === "error" ||
+        (terminal.phase === "summary" && terminal.batch.length === 0))
+    ) {
       try {
         await persistPlanningThroughput({ projectPath, wikiDir });
       } catch (error) {

@@ -34,6 +34,7 @@ import {
   newAbortController,
   patchBatchPage,
   patchState,
+  publicSnapshot,
   recordPlanningApprovedPages,
   recordPlanningCoverageRecompute,
   resetState,
@@ -129,20 +130,6 @@ export type OpError = { code: OpErrorCode; message: string };
 export type OpResult =
   | { ok: true; snapshot: OutlineStateSnapshot }
   | { ok: false; error: OpError };
-
-/**
- * The one public projection of the store's state. `preparedRun` is server-only
- * — a whole routing map plus the Planning Brief text — and
- * {@link OutlineStateSnapshot} declares it omitted, but TypeScript cannot
- * enforce that on an `OutlineState` *value* (a wider object is assignable to an
- * `Omit` type). So the redaction happens here, at the single seam every op's
- * success path returns through, rather than at each call site.
- */
-function publicSnapshot(cwd: string): OutlineStateSnapshot {
-  const { preparedRun: _preparedRun, ...snapshot } = getState(cwd);
-  void _preparedRun;
-  return snapshot;
-}
 
 const ok = (cwd: string): OpResult => ({ ok: true, snapshot: publicSnapshot(cwd) });
 const fail = (code: OpErrorCode, message: string): OpResult => ({

@@ -8,6 +8,7 @@ import {
 import {
   getState,
   patchState,
+  publicSnapshot,
   removeDraftPage,
   type OutlineStateSnapshot,
 } from "./outline-state";
@@ -21,11 +22,8 @@ type DecisionResult =
       error: { code: "bad-request" | "not-found" | "conflict" | "internal"; message: string };
     };
 
-function snapshot(cwd: string): OutlineStateSnapshot {
-  const { preparedRun: _preparedRun, ...state } = getState(cwd);
-  void _preparedRun;
-  return state;
-}
+/** Redaction lives in `outline-state`; this is only the local name for it. */
+const snapshot = publicSnapshot;
 
 function mapForDecision(cwd: string): RoutingMap {
   const prepared = getState(cwd).preparedRun;

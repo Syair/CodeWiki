@@ -11,6 +11,10 @@
  * restarting the server drops everything that hasn't already been written to
  * `.codewiki/`. We considered persisting drafts to disk and explicitly
  * rejected it (see ADR-0011 §"Draft outline lives in server memory").
+ *
+ * Two things here are server-only and never reach a client: `preparedRun` and
+ * `runId`. {@link publicSnapshot} is the single seam that strips them — see its
+ * docstring for why `Omit` alone cannot.
  */
 
 import type { PageSummary } from "./read";
@@ -227,6 +231,18 @@ export type AreaPlanScope = {
 
 export type OutlineState = {
   projectPath: string;
+  /**
+   * Identity of the run this state holds, monotonic per process. Background
+   * runners address state by `projectPath` alone, so a superseded runner that
+   * is still draining can land terminal bookkeeping on a *newer* run: `setError`
+   * bypasses the transition table outright, and `surveying → summary` is a legal
+   * edge while `summary → outlining` is not, so the new run wedges permanently.
+   * A runner captures this at launch and compares it with {@link currentRunId}
+   * before writing terminal state. Stamped fresh by {@link resetState} and
+   * {@link newAbortController} — the two things that begin a run. Server-only;
+   * redacted by {@link publicSnapshot}.
+   */
+  runId: number;
   phase: OutlinePhase;
   startedAt: string;
   updatedAt: string;
@@ -318,11 +334,11 @@ export type OutlineState = {
 };
 
 /**
- * Serializable shape exposed by /api/outline/state. Same as OutlineState but
- * declared as a type so future fields that aren't safe for JSON can be
- * filtered explicitly.
+ * Serializable shape every `/api/outline/*` route returns: `OutlineState`
+ * minus the two server-only fields. Producing one is {@link publicSnapshot}'s
+ * job — this type states the contract, it cannot enforce it (see there).
  */
-export type OutlineStateSnapshot = Omit<OutlineState, "preparedRun">;
+export type OutlineStateSnapshot = Omit<OutlineState, "preparedRun" | "runId">;
 
 /**
  * The store must be a true per-process singleton. Module-level Maps are NOT:
@@ -336,6 +352,13 @@ export type OutlineStateSnapshot = Omit<OutlineState, "preparedRun">;
 type OutlineStore = {
   state: Map<string, OutlineState>;
   aborts: Map<string, AbortController>;
+  /**
+   * Source of {@link OutlineState.runId}. Optional so a store left behind by an
+   * older instance of this module across a dev hot reload still mints usable
+   * ids instead of `NaN` (which would compare unequal to itself and silently
+   * mute every runner).
+   */
+  nextRunId?: number;
 };
 
 const globalStore = globalThis as unknown as {
@@ -345,6 +368,7 @@ const globalStore = globalThis as unknown as {
 const store: OutlineStore = (globalStore.__codewikiOutlineStore ??= {
   state: new Map(),
   aborts: new Map(),
+  nextRunId: 1,
 });
 
 const STATE = store.state;
@@ -354,10 +378,17 @@ function nowIso(): string {
   return new Date().toISOString();
 }
 
+function mintRunId(): number {
+  const next = (store.nextRunId ?? 0) + 1;
+  store.nextRunId = next;
+  return next;
+}
+
 function freshState(projectPath: string): OutlineState {
   const now = nowIso();
   return {
     projectPath,
+    runId: mintRunId(),
     phase: "idle",
     startedAt: now,
     updatedAt: now,
@@ -376,6 +407,11 @@ function freshState(projectPath: string): OutlineState {
   };
 }
 
+/**
+ * The live, *server-side* state for a project — get-or-create. It carries the
+ * server-only `preparedRun` and `runId`, so nothing that answers an HTTP request
+ * may return this value: go through {@link publicSnapshot} instead.
+ */
 export function getState(projectPath: string): OutlineState {
   let s = STATE.get(projectPath);
   if (!s) {
@@ -383,6 +419,30 @@ export function getState(projectPath: string): OutlineState {
     STATE.set(projectPath, s);
   }
   return s;
+}
+
+/**
+ * The one public projection of a project's state — every planning op's success
+ * path and every route returns through this.
+ *
+ * `preparedRun` is server-only (a whole RoutingMap plus the ~32k-char Planning
+ * Brief) and `runId` is internal run identity. {@link OutlineStateSnapshot}
+ * declares both omitted, but TypeScript cannot enforce that on an
+ * {@link OutlineState} *value*: a wider object is assignable to an `Omit` type,
+ * so `getState(cwd)` type-checks everywhere a snapshot is expected and ships
+ * both fields to the browser. The redaction therefore has to be an actual
+ * runtime strip, and it lives here — once — rather than at each call site.
+ */
+export function publicSnapshot(projectPath: string): OutlineStateSnapshot {
+  const { preparedRun: _preparedRun, runId: _runId, ...snapshot } = getState(projectPath);
+  void _preparedRun;
+  void _runId;
+  return snapshot;
+}
+
+/** Identity of the project's current run — see {@link OutlineState.runId}. */
+export function currentRunId(projectPath: string): number {
+  return getState(projectPath).runId;
 }
 
 export function resetState(projectPath: string): OutlineState {
@@ -589,11 +649,19 @@ export function terminalPlanningThroughput(
 /* children through collectAgentOutput, so no separate child registry.       */
 /* ------------------------------------------------------------------------ */
 
+/**
+ * Mint the run's cancellation token, aborting the one it replaces. A fresh
+ * controller *is* a fresh run — start, approve, re-propose and a retry over a
+ * dead controller all mint one — so this also stamps a new
+ * {@link OutlineState.runId}: whatever was running under the old controller has
+ * been superseded and must stop writing terminal state.
+ */
 export function newAbortController(projectPath: string): AbortController {
   const old = ABORTS.get(projectPath);
   if (old && !old.signal.aborted) old.abort();
   const controller = new AbortController();
   ABORTS.set(projectPath, controller);
+  getState(projectPath).runId = mintRunId();
   return controller;
 }
 

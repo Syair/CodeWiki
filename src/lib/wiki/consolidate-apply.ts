@@ -11,6 +11,11 @@
  *
  * If the process dies before the delete, the dissolved page still exists and
  * links resolve to it; nothing points at nothing.
+ *
+ * Each op is load → mutate in memory → commit, so it runs under the wiki write
+ * lock (ADR-0020) from the load onwards: without that, a page write landing
+ * between an op's load and its commit is silently overwritten by the stale copy
+ * the op is holding — or, for the dissolved page, deleted outright.
  */
 
 import {
@@ -20,6 +25,7 @@ import {
   type PageDoc,
 } from "@/lib/wiki/wiki-pages";
 import { commitStructuralChange } from "@/lib/wiki/commit";
+import { withWikiWrite } from "@/lib/wiki/expand-lock";
 import { rewriteCrossLinkId } from "@/lib/wiki/crosslinks";
 
 /** Consolidation only operates on pages that carry an id (ADR-0013). */
@@ -69,62 +75,64 @@ export async function applyMerge(
 ): Promise<MergeResult> {
   if (keep === dissolve) throw new Error("Cannot merge a page into itself");
 
-  const pages = await loadPages(wikiDir);
-  const keepPage = pages.find((p) => p.id === keep);
-  const dissolvePage = pages.find((p) => p.id === dissolve);
-  if (!keepPage) throw new Error(`Merge keep page ${keep} not found`);
-  if (!dissolvePage) throw new Error(`Merge dissolve page ${dissolve} not found`);
-  // Dissolving a *deeper* ancestor of the survivor cannot be repaired by
-  // inheritance: the ancestor's child that still sits above the survivor would
-  // be re-parented onto it, closing a cycle. Refuse, as applyReparent does.
-  if (isAncestor(pages, dissolve, keep) && keepPage.data.parent !== dissolve) {
-    throw new Error("Merge would create a cycle");
-  }
-
-  // 1. Fold the dissolved page's references into the survivor.
-  unionReferences(keepPage, dissolvePage);
-
-  // 2. Repoint every inbound cross-link and child page to the survivor. We
-  //    rewrite the keep page too (it may have linked the dissolved page).
-  let inboundRewritten = 0;
-  let childrenReparented = 0;
-  const changed: PageDoc[] = [];
-  for (const page of pages) {
-    if (page.id === dissolve) continue;
-    let touched = page.id === keep; // keep always rewrites (references changed)
-    const rw = rewriteCrossLinkId(page.body, dissolve, keep);
-    if (rw.rewritten > 0) {
-      page.body = rw.body;
-      inboundRewritten += rw.rewritten;
-      touched = true;
+  return withWikiWrite(wikiDir, async () => {
+    const pages = await loadPages(wikiDir);
+    const keepPage = pages.find((p) => p.id === keep);
+    const dissolvePage = pages.find((p) => p.id === dissolve);
+    if (!keepPage) throw new Error(`Merge keep page ${keep} not found`);
+    if (!dissolvePage) throw new Error(`Merge dissolve page ${dissolve} not found`);
+    // Dissolving a *deeper* ancestor of the survivor cannot be repaired by
+    // inheritance: the ancestor's child that still sits above the survivor would
+    // be re-parented onto it, closing a cycle. Refuse, as applyReparent does.
+    if (isAncestor(pages, dissolve, keep) && keepPage.data.parent !== dissolve) {
+      throw new Error("Merge would create a cycle");
     }
-    if (page.data.parent === dissolve) {
-      if (page.id === keep) {
-        // The survivor was the dissolved page's child: it inherits its parent
-        // (a root when the dissolved page had none), never itself.
-        setParent(page, (dissolvePage.data.parent as string) ?? null);
-      } else {
-        setParent(page, keep);
-        childrenReparented++;
+
+    // 1. Fold the dissolved page's references into the survivor.
+    unionReferences(keepPage, dissolvePage);
+
+    // 2. Repoint every inbound cross-link and child page to the survivor. We
+    //    rewrite the keep page too (it may have linked the dissolved page).
+    let inboundRewritten = 0;
+    let childrenReparented = 0;
+    const changed: PageDoc[] = [];
+    for (const page of pages) {
+      if (page.id === dissolve) continue;
+      let touched = page.id === keep; // keep always rewrites (references changed)
+      const rw = rewriteCrossLinkId(page.body, dissolve, keep);
+      if (rw.rewritten > 0) {
+        page.body = rw.body;
+        inboundRewritten += rw.rewritten;
+        touched = true;
       }
-      touched = true;
+      if (page.data.parent === dissolve) {
+        if (page.id === keep) {
+          // The survivor was the dissolved page's child: it inherits its parent
+          // (a root when the dissolved page had none), never itself.
+          setParent(page, (dissolvePage.data.parent as string) ?? null);
+        } else {
+          setParent(page, keep);
+          childrenReparented++;
+        }
+        touched = true;
+      }
+      if (touched) changed.push(page);
     }
-    if (touched) changed.push(page);
-  }
 
-  // 3. Commit: write the survivors, then delete the dissolved page (writes
-  //    precede the delete so nothing dangles), then rebuild the map.
-  await commitStructuralChange(wikiDir, {
-    write: changed,
-    delete: [dissolvePage.slug],
+    // 3. Commit: write the survivors, then delete the dissolved page (writes
+    //    precede the delete so nothing dangles), then rebuild the map.
+    await commitStructuralChange(wikiDir, {
+      write: changed,
+      delete: [dissolvePage.slug],
+    });
+
+    return {
+      keepSlug: keepPage.slug,
+      dissolvedSlug: dissolvePage.slug,
+      inboundRewritten,
+      childrenReparented,
+    };
   });
-
-  return {
-    keepSlug: keepPage.slug,
-    dissolvedSlug: dissolvePage.slug,
-    inboundRewritten,
-    childrenReparented,
-  };
 }
 
 /** True if `ancestorId` is `nodeId` or any of its ancestors in the forest. */

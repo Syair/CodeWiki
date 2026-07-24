@@ -17,6 +17,7 @@ import { z } from "zod";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { isValidSlug, readPage } from "@/lib/wiki/read";
 import { writePage } from "@/lib/wiki/write";
+import { withWikiWrite } from "@/lib/wiki/expand-lock";
 import {
   loadOrBuildRoutingMap,
   writeRoutingMap,
@@ -89,7 +90,14 @@ export async function POST(req: Request) {
   }
 
   try {
-    await writePage(body.slug, source, { wikiDir, overwrite: true });
+    // Write and rebuild as one critical section, so a concurrent rebuild
+    // cannot publish an index.json that predates this page (ADR-0020).
+    await withWikiWrite(wikiDir, async () => {
+      await writePage(body.slug, source, { wikiDir, overwrite: true });
+      // Rebuild the derived map so the now-resolved link (and any id binding)
+      // is reflected. Best-effort — the page is already saved.
+      await writeRoutingMap(wikiDir).catch(() => {});
+    });
   } catch (err) {
     console.error(`[api/repair/crosslink] write failed for "${body.slug}":`, err);
     return jsonError(
@@ -97,10 +105,6 @@ export async function POST(req: Request) {
       500,
     );
   }
-
-  // Rebuild the derived map so the now-resolved link (and any id binding) is
-  // reflected. Best-effort — the page is already saved.
-  await writeRoutingMap(wikiDir).catch(() => {});
 
   return NextResponse.json({ ok: true, count });
 }
