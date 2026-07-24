@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { splitPage } from "@/lib/drift/frontmatter";
 import { WIKI_DIR } from "@/lib/wiki/read";
 import { createCodewikiMcpServer } from "./server";
 
@@ -53,6 +54,7 @@ describe("createCodewikiMcpServer", () => {
       "get_page",
       "get_routing_map",
       "get_source",
+      "revalidate_page",
       "save_page",
     ]);
     // expand is gone from the MCP surface entirely (ADR-0027): the caller is
@@ -65,6 +67,7 @@ describe("createCodewikiMcpServer", () => {
     const { client } = await connect({ readOnly: true });
     const names = (await client.listTools()).tools.map((t) => t.name);
     expect(names).not.toContain("save_page");
+    expect(names).not.toContain("revalidate_page");
     expect(names).toContain("find_related");
     expect(names).toContain("get_source");
     // capability_search and check_drift are read-only, so they survive the
@@ -474,6 +477,58 @@ describe("createCodewikiMcpServer", () => {
       );
       expect(source).toContain("Rewritten prose.");
       expect(source).not.toContain("Initial prose.");
+    });
+
+    it("explicitly revalidates unchanged prose as the direct change-author", async () => {
+      await mkdir(join(cwd, "src"), { recursive: true });
+      await writeFile(
+        join(cwd, "src", "auth.ts"),
+        "export function login(user: string): boolean {\n  return user.length > 0;\n}\n",
+        "utf8",
+      );
+      execSync("git add src/auth.ts", { cwd });
+      execSync(
+        'git -c user.email=t@t -c user.name=t commit -q -m source',
+        { cwd },
+      );
+      const { client } = await connect();
+      const created = await client.callTool({
+        name: "save_page",
+        arguments: {
+          title: "Login contract",
+          type: "flow",
+          body:
+            "# Login contract\n\nAuthentication uses " +
+            '<Citation path="src/auth.ts" symbol="login" />.\n',
+        },
+      });
+      const page = (
+        created.structuredContent as { page: { id: string; slug: string } }
+      ).page;
+      const pagePath = join(cwd, WIKI_DIR, `${page.slug}.mdx`);
+      const before = splitPage(await readFile(pagePath, "utf8"))!;
+
+      await writeFile(
+        join(cwd, "src", "auth.ts"),
+        "export function login(user: string): boolean {\n  return user.trim().length >= 3;\n}\n",
+        "utf8",
+      );
+      const result = await client.callTool({
+        name: "revalidate_page",
+        arguments: { ref: page.id },
+      });
+
+      expect(result.isError).toBeFalsy();
+      expect(
+        (result.structuredContent as { status: string }).status,
+      ).toBe("revalidated");
+      const after = splitPage(await readFile(pagePath, "utf8"))!;
+      expect(after.body).toBe(before.body);
+      expect(after.frontmatter.generated_at_sha).toBe(
+        before.frontmatter.generated_at_sha,
+      );
+      expect(after.frontmatter.verified_by).toBe("direct");
+      expect(after.frontmatter.verified_source_clean).toBe(false);
     });
 
     it("returns a branchable invalid status, not isError, for a bad citation", async () => {

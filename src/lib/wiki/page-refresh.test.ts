@@ -1,0 +1,625 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createFakeAgent, type Agent } from "@/lib/agents";
+import { createFakeGit } from "@/lib/git";
+import { splitPage } from "@/lib/drift/frontmatter";
+import {
+  extractGroupedRefreshProposals,
+  refreshPage,
+  refreshPages,
+  revalidatePage,
+} from "./page-refresh";
+
+const INITIAL_SOURCE = `export function login(user: string): boolean {
+  return user.trim().length > 0;
+}
+`;
+
+const CHANGED_SOURCE = `export function login(user: string): boolean {
+  return user.trim().length >= 3;
+}
+`;
+
+function pageSource(
+  id = "PAGE_LOGIN",
+  title = "Login flow",
+): string {
+  return `---
+id: ${id}
+title: ${title}
+type: flow
+role: content
+parent: PARENT_AUTH
+provenance: outline
+generated_at_sha: old0000
+references:
+  - kind: symbol
+    path: src/auth.ts
+    symbol: login
+    body_hash: old-body
+    signature_hash: old-signature
+capabilities:
+  - path: src/auth.ts
+    symbol: login
+    purpose: validate a user name before login
+    status: internal
+    body_hash: old-capability-body
+    signature_hash: old-capability-signature
+---
+
+# Login flow
+
+This hand-written nuance must survive every localized refresh.
+
+The login check currently accepts every non-empty user name.
+
+<Citation path="src/auth.ts" symbol="login" />
+
+The surrounding request flow remains unchanged.
+`;
+}
+
+const patch = JSON.stringify({
+  disposition: "patch",
+  edits: [
+    {
+      find: "The login check currently accepts every non-empty user name.",
+      replaceWith: "The login check now requires at least three characters.",
+    },
+  ],
+  summary: "Update the login length rule.",
+});
+
+function groupedResponse(
+  proposals: Array<{ slug: string; raw: string }>,
+): string {
+  return [
+    "```json",
+    JSON.stringify({ pages: proposals.map(({ slug }) => ({ slug })) }),
+    "```",
+    ...proposals.flatMap(({ slug, raw }) => [
+      `<CODEWIKI_REFRESH slug="${slug}">`,
+      raw,
+      "</CODEWIKI_REFRESH>",
+    ]),
+  ].join("\n");
+}
+
+describe("incremental Page refresh", () => {
+  let cwd: string;
+  let wikiDir: string;
+  let pagePath: string;
+
+  beforeEach(async () => {
+    cwd = await mkdtemp(join(tmpdir(), "page-refresh-"));
+    wikiDir = join(cwd, ".codewiki");
+    pagePath = join(wikiDir, "login-flow.mdx");
+    await mkdir(join(cwd, "src"), { recursive: true });
+    await mkdir(wikiDir, { recursive: true });
+    await writeFile(join(cwd, "src", "auth.ts"), CHANGED_SOURCE, "utf8");
+    await writeFile(pagePath, pageSource(), "utf8");
+  });
+
+  afterEach(async () => {
+    await rm(cwd, { recursive: true, force: true });
+  });
+
+  it("applies an exact localized patch and preserves unaffected Page content", async () => {
+    const agent = createFakeAgent({ respond: patch });
+    const result = await refreshPage({
+      slug: "login-flow",
+      agent,
+      cwd,
+      wikiDir,
+      git: createFakeGit({
+        headSha: "new1234",
+        changedFiles: ["src/auth.ts"],
+        dirtyFiles: [],
+      }),
+      now: () => new Date("2026-07-24T04:00:00.000Z"),
+    });
+
+    expect(result).toMatchObject({
+      status: "updated",
+      attempts: 1,
+      editsApplied: 1,
+    });
+    const written = await readFile(pagePath, "utf8");
+    expect(written).toContain("This hand-written nuance must survive");
+    expect(written).toContain("now requires at least three characters");
+    expect(written).not.toContain("accepts every non-empty");
+
+    const split = splitPage(written);
+    expect(split?.frontmatter.id).toBe("PAGE_LOGIN");
+    expect(split?.frontmatter.role).toBe("content");
+    expect(split?.frontmatter.parent).toBe("PARENT_AUTH");
+    expect(split?.frontmatter.provenance).toBe("outline");
+    expect(split?.frontmatter.generated_at_sha).toBe("new1234");
+    expect(split?.frontmatter.generated_by?.agent_id).toBe("fake");
+    expect(split?.frontmatter.references[0]).toMatchObject({
+      kind: "symbol",
+      path: "src/auth.ts",
+      symbol: "login",
+    });
+    expect(
+      split?.frontmatter.references[0].kind === "symbol" &&
+        split.frontmatter.references[0].body_hash,
+    ).toMatch(/^[0-9a-f]{16}$/);
+    expect(split?.frontmatter.capabilities[0]).toMatchObject({
+      path: "src/auth.ts",
+      symbol: "login",
+      purpose: "validate a user name before login",
+      status: "internal",
+    });
+    expect(split?.frontmatter.capabilities[0].body_hash).toMatch(
+      /^[0-9a-f]{16}$/,
+    );
+    expect(split?.frontmatter.capabilities[0].signature_hash).toMatch(
+      /^[0-9a-f]{16}$/,
+    );
+
+    expect(agent.calls).toHaveLength(1);
+    expect(agent.calls[0].prompt).toContain(pageSource());
+    expect(agent.calls[0].prompt).toContain(CHANGED_SOURCE.trim());
+    expect(agent.calls[0].prompt).toContain(
+      "Symbol signature and body changed since generation.",
+    );
+    expect(agent.calls[0].prompt).toContain("Return JSON only");
+  });
+
+  it("leaves the Page byte-for-byte intact when a spawned Agent proposes unchanged", async () => {
+    const before = await readFile(pagePath, "utf8");
+    const agent = createFakeAgent({
+      respond: JSON.stringify({
+        disposition: "unchanged",
+        summary: "The prose remains accurate.",
+      }),
+    });
+
+    const result = await refreshPage({
+      slug: "login-flow",
+      agent,
+      cwd,
+      wikiDir,
+      git: createFakeGit({
+        headSha: "new1234",
+        changedFiles: ["src/auth.ts"],
+      }),
+    });
+
+    expect(result).toMatchObject({
+      status: "revalidation-required",
+      attempts: 1,
+    });
+    expect(await readFile(pagePath, "utf8")).toBe(before);
+  });
+
+  it("retries one invalid patch locally, then applies the corrected edit", async () => {
+    const agent = createFakeAgent({
+      respond: [
+        JSON.stringify({
+          disposition: "patch",
+          edits: [{ find: "missing prose", replaceWith: "replacement" }],
+        }),
+        patch,
+      ],
+    });
+
+    const result = await refreshPage({
+      slug: "login-flow",
+      agent,
+      cwd,
+      wikiDir,
+      git: createFakeGit({
+        headSha: "new1234",
+        changedFiles: ["src/auth.ts"],
+      }),
+    });
+
+    expect(result).toMatchObject({
+      status: "updated",
+      attempts: 2,
+      editsApplied: 1,
+    });
+    expect(agent.calls[1].prompt).toContain("did not match the current Page body");
+  });
+
+  it("writes nothing when a patch changes the Citation contract", async () => {
+    const before = await readFile(pagePath, "utf8");
+    const agent = createFakeAgent({
+      respond: JSON.stringify({
+        disposition: "patch",
+        edits: [
+          {
+            find: '<Citation path="src/auth.ts" symbol="login" />',
+            replaceWith: '<Citation path="src/auth.ts" symbol="other" />',
+          },
+        ],
+      }),
+    });
+
+    const result = await refreshPage({
+      slug: "login-flow",
+      agent,
+      cwd,
+      wikiDir,
+      git: createFakeGit({
+        headSha: "new1234",
+        changedFiles: ["src/auth.ts"],
+      }),
+    });
+
+    expect(result).toMatchObject({
+      status: "needs-full-repair",
+      attempts: 2,
+    });
+    expect(await readFile(pagePath, "utf8")).toBe(before);
+  });
+
+  it("rejects an attempted capability/frontmatter edit", async () => {
+    const before = await readFile(pagePath, "utf8");
+    const capabilityEdit = JSON.stringify({
+      disposition: "patch",
+      edits: [
+        {
+          find: "status: internal",
+          replaceWith: "status: exported",
+        },
+      ],
+    });
+    const agent = createFakeAgent({
+      respond: [capabilityEdit, capabilityEdit],
+    });
+
+    const result = await refreshPage({
+      slug: "login-flow",
+      agent,
+      cwd,
+      wikiDir,
+      git: createFakeGit({
+        headSha: "new1234",
+        changedFiles: ["src/auth.ts"],
+      }),
+    });
+
+    expect(result).toMatchObject({
+      status: "needs-full-repair",
+      attempts: 2,
+    });
+    expect(await readFile(pagePath, "utf8")).toBe(before);
+  });
+
+  it("writes nothing after a malformed JSON proposal and malformed retry", async () => {
+    const before = await readFile(pagePath, "utf8");
+    const agent = createFakeAgent({
+      respond: ["not-json", '{"disposition":"patch","edits":[}'],
+    });
+
+    const result = await refreshPage({
+      slug: "login-flow",
+      agent,
+      cwd,
+      wikiDir,
+      git: createFakeGit({
+        headSha: "new1234",
+        changedFiles: ["src/auth.ts"],
+      }),
+    });
+
+    expect(result).toMatchObject({
+      status: "needs-full-repair",
+      attempts: 2,
+    });
+    expect(agent.calls).toHaveLength(2);
+    expect(await readFile(pagePath, "utf8")).toBe(before);
+  });
+
+  it("detects a concurrent Page edit and never overwrites it", async () => {
+    const concurrent = pageSource().replace(
+      "This hand-written nuance",
+      "A concurrent editor's nuance",
+    );
+    const agent: Agent = {
+      id: "fake",
+      version: "1",
+      model: null,
+      async invoke() {
+        await writeFile(pagePath, concurrent, "utf8");
+        return { stdout: patch, stderr: "", code: 0 };
+      },
+    };
+
+    const result = await refreshPage({
+      slug: "login-flow",
+      agent,
+      cwd,
+      wikiDir,
+      git: createFakeGit({
+        headSha: "new1234",
+        changedFiles: ["src/auth.ts"],
+      }),
+    });
+
+    expect(result).toMatchObject({ status: "conflict", target: "page" });
+    expect(await readFile(pagePath, "utf8")).toBe(concurrent);
+  });
+
+  it("detects concurrent source drift after the Agent inspected its evidence", async () => {
+    const before = await readFile(pagePath, "utf8");
+    const agent: Agent = {
+      id: "fake",
+      version: "1",
+      model: null,
+      async invoke() {
+        await writeFile(join(cwd, "src", "auth.ts"), INITIAL_SOURCE, "utf8");
+        return { stdout: patch, stderr: "", code: 0 };
+      },
+    };
+
+    const result = await refreshPage({
+      slug: "login-flow",
+      agent,
+      cwd,
+      wikiDir,
+      git: createFakeGit({
+        headSha: "new1234",
+        changedFiles: ["src/auth.ts"],
+      }),
+    });
+
+    expect(result).toMatchObject({ status: "conflict", target: "source" });
+    expect(await readFile(pagePath, "utf8")).toBe(before);
+  });
+});
+
+describe("grouped incremental Page refresh", () => {
+  let cwd: string;
+  let wikiDir: string;
+  let firstPath: string;
+  let secondPath: string;
+
+  beforeEach(async () => {
+    cwd = await mkdtemp(join(tmpdir(), "page-refresh-group-"));
+    wikiDir = join(cwd, ".codewiki");
+    firstPath = join(wikiDir, "login-flow.mdx");
+    secondPath = join(wikiDir, "admin-login-flow.mdx");
+    await mkdir(join(cwd, "src"), { recursive: true });
+    await mkdir(wikiDir, { recursive: true });
+    await writeFile(join(cwd, "src", "auth.ts"), CHANGED_SOURCE, "utf8");
+    await writeFile(firstPath, pageSource(), "utf8");
+    await writeFile(
+      secondPath,
+      pageSource("PAGE_ADMIN_LOGIN", "Admin login flow"),
+      "utf8",
+    );
+  });
+
+  afterEach(async () => {
+    await rm(cwd, { recursive: true, force: true });
+  });
+
+  it("extracts each grouped proposal independently", () => {
+    const raw = groupedResponse([
+      { slug: "login-flow", raw: patch },
+      { slug: "admin-login-flow", raw: "not-json" },
+    ]);
+
+    const proposals = extractGroupedRefreshProposals(raw, [
+      "login-flow",
+      "admin-login-flow",
+      "omitted-flow",
+    ]);
+
+    expect(proposals.get("login-flow")).toBe(patch);
+    expect(proposals.get("admin-login-flow")).toBe("not-json");
+    expect(proposals.has("omitted-flow")).toBe(false);
+  });
+
+  it("refreshes two Pages with one Agent call and records run savings", async () => {
+    const agent = createFakeAgent({
+      respond: groupedResponse([
+        { slug: "login-flow", raw: patch },
+        { slug: "admin-login-flow", raw: patch },
+      ]),
+    });
+
+    const result = await refreshPages({
+      slugs: ["login-flow", "admin-login-flow"],
+      agent,
+      cwd,
+      wikiDir,
+      git: createFakeGit({
+        headSha: "new1234",
+        changedFiles: ["src/auth.ts"],
+        dirtyFiles: [],
+      }),
+      now: () => new Date("2026-07-24T04:10:00.000Z"),
+    });
+
+    expect(result.pages.map(({ result }) => result.status)).toEqual([
+      "updated",
+      "updated",
+    ]);
+    expect(agent.calls).toHaveLength(1);
+    expect(agent.calls[0].prompt).toContain("login-flow");
+    expect(agent.calls[0].prompt).toContain("admin-login-flow");
+    expect(result.metrics).toMatchObject({
+      agentCalls: 1,
+      avoidedFullRegenerations: 2,
+      outcomes: { updated: 2 },
+      fallbackReasons: {},
+    });
+    expect(result.metrics.inputTokens).toBeGreaterThan(0);
+    expect(result.metrics.outputTokens).toBeGreaterThan(0);
+    expect(result.metrics.avoidedFullPageOutputTokens).toBeGreaterThan(0);
+    expect(await readFile(firstPath, "utf8")).toContain(
+      "now requires at least three characters",
+    );
+    expect(await readFile(secondPath, "utf8")).toContain(
+      "now requires at least three characters",
+    );
+  });
+
+  it("isolates a malformed member and retries only that Page", async () => {
+    const secondBefore = await readFile(secondPath, "utf8");
+    const agent = createFakeAgent({
+      respond: [
+        groupedResponse([
+          { slug: "login-flow", raw: patch },
+          { slug: "admin-login-flow", raw: "not-json" },
+        ]),
+        "still-not-json",
+      ],
+    });
+
+    const result = await refreshPages({
+      slugs: ["login-flow", "admin-login-flow"],
+      agent,
+      cwd,
+      wikiDir,
+      git: createFakeGit({
+        headSha: "new1234",
+        changedFiles: ["src/auth.ts"],
+      }),
+    });
+
+    expect(result.pages[0].result.status).toBe("updated");
+    expect(result.pages[1].result).toMatchObject({
+      status: "needs-full-repair",
+      attempts: 2,
+    });
+    expect(agent.calls).toHaveLength(2);
+    expect(agent.calls[1].prompt).toContain("Admin login flow");
+    expect(await readFile(firstPath, "utf8")).toContain(
+      "now requires at least three characters",
+    );
+    expect(await readFile(secondPath, "utf8")).toBe(secondBefore);
+    expect(result.metrics.outcomes).toEqual({
+      updated: 1,
+      "needs-full-repair": 1,
+    });
+    expect(result.metrics.avoidedFullRegenerations).toBe(1);
+    expect(Object.keys(result.metrics.fallbackReasons)).not.toHaveLength(0);
+  });
+
+  it("isolates a concurrent edit to one grouped Page", async () => {
+    const concurrent = pageSource(
+      "PAGE_ADMIN_LOGIN",
+      "Admin login flow",
+    ).replace(
+      "This hand-written nuance",
+      "A concurrent editor's admin nuance",
+    );
+    const response = groupedResponse([
+      { slug: "login-flow", raw: patch },
+      { slug: "admin-login-flow", raw: patch },
+    ]);
+    const agent: Agent = {
+      id: "fake",
+      version: "1",
+      model: null,
+      async invoke() {
+        await writeFile(secondPath, concurrent, "utf8");
+        return { stdout: response, stderr: "", code: 0 };
+      },
+    };
+
+    const result = await refreshPages({
+      slugs: ["login-flow", "admin-login-flow"],
+      agent,
+      cwd,
+      wikiDir,
+      git: createFakeGit({
+        headSha: "new1234",
+        changedFiles: ["src/auth.ts"],
+      }),
+    });
+
+    expect(result.pages[0].result.status).toBe("updated");
+    expect(result.pages[1].result).toMatchObject({
+      status: "conflict",
+      target: "page",
+    });
+    expect(await readFile(firstPath, "utf8")).toContain(
+      "now requires at least three characters",
+    );
+    expect(await readFile(secondPath, "utf8")).toBe(concurrent);
+  });
+});
+
+describe("explicit Revalidation", () => {
+  let cwd: string;
+  let wikiDir: string;
+  let pagePath: string;
+
+  beforeEach(async () => {
+    cwd = await mkdtemp(join(tmpdir(), "page-revalidate-"));
+    wikiDir = join(cwd, ".codewiki");
+    pagePath = join(wikiDir, "login-flow.mdx");
+    await mkdir(join(cwd, "src"), { recursive: true });
+    await mkdir(wikiDir, { recursive: true });
+    await writeFile(join(cwd, "src", "auth.ts"), CHANGED_SOURCE, "utf8");
+    await writeFile(pagePath, pageSource(), "utf8");
+  });
+
+  afterEach(async () => {
+    await rm(cwd, { recursive: true, force: true });
+  });
+
+  it("recaptures evidence without changing prose or generation metadata", async () => {
+    const before = splitPage(await readFile(pagePath, "utf8"))!;
+    const result = await revalidatePage({
+      slug: "login-flow",
+      authority: "human",
+      cwd,
+      wikiDir,
+      git: createFakeGit({
+        headSha: "new1234",
+        dirtyFiles: [],
+      }),
+      now: () => new Date("2026-07-24T04:05:00.000Z"),
+    });
+
+    expect(result).toMatchObject({
+      status: "revalidated",
+      verifiedAtSha: "new1234",
+      sourceClean: true,
+    });
+    const after = splitPage(await readFile(pagePath, "utf8"))!;
+    expect(after.body).toBe(before.body);
+    expect(after.frontmatter.id).toBe(before.frontmatter.id);
+    expect(after.frontmatter.parent).toBe(before.frontmatter.parent);
+    expect(after.frontmatter.role).toBe(before.frontmatter.role);
+    expect(after.frontmatter.provenance).toBe(before.frontmatter.provenance);
+    expect(after.frontmatter.capabilities[0]).toMatchObject({
+      path: "src/auth.ts",
+      symbol: "login",
+      purpose: "validate a user name before login",
+      status: "internal",
+    });
+    expect(after.frontmatter.generated_at_sha).toBe("old0000");
+    expect(after.frontmatter.verified_at_sha).toBe("new1234");
+    expect(after.frontmatter.verified_by).toBe("human");
+    expect(after.frontmatter.verified_source_clean).toBe(true);
+    expect(
+      after.frontmatter.references[0].kind === "symbol" &&
+        after.frontmatter.references[0].body_hash,
+    ).toMatch(/^[0-9a-f]{16}$/);
+  });
+
+  it("rejects a non-authoritative spawned revalidation request", async () => {
+    const before = await readFile(pagePath, "utf8");
+    const result = await revalidatePage({
+      slug: "login-flow",
+      authority: "spawned" as "human",
+      cwd,
+      wikiDir,
+      git: createFakeGit({ headSha: "new1234", dirtyFiles: [] }),
+    });
+
+    expect(result).toMatchObject({ status: "forbidden" });
+    expect(await readFile(pagePath, "utf8")).toBe(before);
+  });
+});

@@ -1,0 +1,3 @@
+# The sweep cache key contains a NUL separator; keep this TypeScript file
+# reviewable as text without changing its existing CRLF storage.
+src/lib/drift/check.ts -text diff whitespace=cr-at-eol

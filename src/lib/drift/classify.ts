@@ -39,7 +39,7 @@ export type SymbolResolution =
 
 /** The per-kind structural facts the orchestrator probed for an existing file. */
 export type Detail =
-  | { kind: "file" }
+  | { kind: "file"; text?: string }
   | { kind: "lines"; slice: string | null } // null = range out of bounds
   | { kind: "symbol"; langSupported: false }
   | { kind: "symbol"; langSupported: true; resolution: SymbolResolution };
@@ -79,6 +79,11 @@ export function classifyReference(ref: Reference, probe: Probe): RefDrift {
 
   switch (ref.kind) {
     case "file":
+      if (ref.body_hash && detail.kind === "file" && detail.text !== undefined) {
+        return contentHash(detail.text) === ref.body_hash
+          ? drift(ref, "fresh", "File matches the captured hash.")
+          : drift(ref, "stale", "File changed since its captured hash.");
+      }
       return fileChanged
         ? drift(ref, "stale", "File changed since generation.")
         : drift(

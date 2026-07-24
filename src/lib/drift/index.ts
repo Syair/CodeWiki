@@ -1,4 +1,8 @@
-export { captureReferenceHashes } from "./capture";
+export {
+  captureReferenceHashes,
+  captureReferenceHashesStrict,
+  type StrictCaptureResult,
+} from "./capture";
 export {
   checkPageDrift,
   checkAllPages,

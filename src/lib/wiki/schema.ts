@@ -75,6 +75,9 @@ export const ReferenceSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("file"),
     path: z.string().min(1),
+    /** Whole-file hash used by explicit Revalidation and as drift truth when
+     * the verified source snapshot included uncommitted work. */
+    body_hash: z.string().optional(),
   }),
 ]);
 
@@ -156,6 +159,12 @@ export const FrontmatterSchema = z.object({
       version: z.string().nullable().optional(),
     })
     .optional(),
+  /** Explicit verification metadata (ADR-0039). Kept separate from generation
+   * because Revalidation changes evidence, not prose authorship. */
+  verified_at_sha: z.string().min(1).optional(),
+  verified_at: z.string().datetime().optional(),
+  verified_by: z.enum(["human", "direct"]).optional(),
+  verified_source_clean: z.boolean().optional(),
   references: z.array(ReferenceSchema).default([]),
   /**
    * The page's reuse surface (ADR-0025) — authored by the Agent during

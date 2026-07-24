@@ -20,10 +20,14 @@ import {
 import { REF_STATUS_SEVERITY } from "@/lib/drift/classify";
 import type { PageDriftDetail, RefDrift, RefStatus } from "@/lib/drift";
 import { MALFORMED_BADGE, STATE_BADGE, STATE_DOT, refLabel } from "./vocab";
-import { WIKI_DIR, pageFileLabel } from "@/lib/wiki/page-location";
+import { pageFileLabel } from "@/lib/wiki/page-location";
 import type { GraphHealth } from "@/lib/wiki/page-graph";
 import type { MalformedPage } from "@/lib/wiki/format-health";
-import { runGeneration } from "@/lib/wiki/gen-events";
+import { runPageBatchRefresh } from "@/lib/wiki/page-refresh-client";
+import type {
+  RefreshPageResult,
+  RefreshRunMetrics,
+} from "@/lib/wiki/page-refresh";
 import { useAgents } from "./use-agents";
 import { GraphHealthSection } from "./graph-health";
 import { MalformedSection } from "./malformed-section";
@@ -31,7 +35,13 @@ import { pageUrl } from "@/lib/wiki/page-url";
 import { AgentModelBadge } from "./agent-model-control";
 
 /** Bulk-run lifecycle of one row. `idle` rows aren't part of the run. */
-type RunStatus = "idle" | "queued" | "running" | "done" | "failed";
+type RunStatus =
+  | "idle"
+  | "queued"
+  | "running"
+  | "done"
+  | "review"
+  | "failed";
 
 type Props = {
   pages: PageDriftDetail[];
@@ -43,10 +53,10 @@ type Props = {
 
 /**
  * Wiki-wide drift dashboard. The reader banner answers "is this page fresh?";
- * this view answers "where has the wiki drifted?" and lets the user clear all
- * stale pages in one pass. Bulk regeneration runs sequentially — each run
+ * this view answers "where has the wiki drifted?" and lets the user refresh
+ * stale pages in one pass. Bulk refresh runs sequentially — each run
  * spawns an agent CLI, and one agent at a time keeps the machine usable.
- * Broken pages are deliberately excluded from bulk regen (per CONTEXT.md the
+ * Broken pages are deliberately excluded from bulk refresh (per CONTEXT.md the
  * agent would have nothing to anchor on); they link to the page's
  * [Investigate] surface instead.
  */
@@ -57,12 +67,13 @@ export function DriftDashboard({ pages, graph, malformed, headSha }: Props) {
   const [runState, setRunState] = useState<Record<string, RunStatus>>({});
   const [runErrors, setRunErrors] = useState<Record<string, string>>({});
   const [running, setRunning] = useState(false);
+  const [runMetrics, setRunMetrics] = useState<RefreshRunMetrics | null>(null);
   const [activeRunAgent, setActiveRunAgent] = useState<{
     id: string;
     model: string;
   } | null>(null);
-  // Bulk regen spawns an agent per page and overwrites each file on disk, so
-  // it gets an explicit confirm step rather than firing on the first click.
+  // Bulk refresh can still spend several bounded Agent calls, so it gets an
+  // explicit confirm step rather than firing on the first click.
   const [confirmingBulk, setConfirmingBulk] = useState(false);
   const cancelRef = useRef<{ cancelled: boolean; abort: AbortController | null }>(
     { cancelled: false, abort: null },
@@ -80,43 +91,44 @@ export function DriftDashboard({ pages, graph, malformed, headSha }: Props) {
   );
   const stalePages = pages.filter((p) => p.state === "stale");
 
-  /** Stream one regen to completion; resolves true when the page was rewritten. */
-  const regenerateOne = async (
-    slug: string,
-    runAgent: { id: string; model: string },
-  ): Promise<boolean> => {
-    const abort = new AbortController();
-    cancelRef.current.abort = abort;
-    setRunState((s) => ({ ...s, [slug]: "running" }));
-    try {
-      const outcome = await runGeneration(
-        { agentId: runAgent.id, model: runAgent.model, overwriteSlug: slug },
-        { signal: abort.signal },
-      );
-      if (!outcome.ok && !outcome.cancelled) {
-        setRunErrors((e) => ({ ...e, [slug]: outcome.message }));
-      }
-      return outcome.ok;
-    } finally {
-      cancelRef.current.abort = null;
-    }
-  };
-
   const runBulk = async (slugs: string[]) => {
     if (running || !agentId || slugs.length === 0) return;
     const runAgent = { id: agentId, model };
     setActiveRunAgent(runAgent);
     setRunning(true);
     cancelRef.current.cancelled = false;
+    setRunMetrics(null);
     setRunErrors({});
-    setRunState(Object.fromEntries(slugs.map((s) => [s, "queued" as const])));
-    for (const slug of slugs) {
-      if (cancelRef.current.cancelled) {
-        setRunState((s) => (s[slug] === "queued" ? { ...s, [slug]: "idle" } : s));
-        continue;
+    setRunState(Object.fromEntries(slugs.map((s) => [s, "running" as const])));
+    const abort = new AbortController();
+    cancelRef.current.abort = abort;
+    const outcome = await runPageBatchRefresh(
+      {
+        agentId: runAgent.id,
+        model: runAgent.model,
+        slugs,
+      },
+      abort.signal,
+    );
+    cancelRef.current.abort = null;
+    if ("status" in outcome) {
+      setRunState(
+        Object.fromEntries(slugs.map((slug) => [slug, "failed" as const])),
+      );
+      setRunErrors(
+        Object.fromEntries(slugs.map((slug) => [slug, outcome.message])),
+      );
+    } else {
+      const nextState: Record<string, RunStatus> = {};
+      const nextErrors: Record<string, string> = {};
+      for (const page of outcome.pages) {
+        const classified = classifyRunResult(page.result);
+        nextState[page.slug] = classified.status;
+        if (classified.message) nextErrors[page.slug] = classified.message;
       }
-      const ok = await regenerateOne(slug, runAgent);
-      setRunState((s) => ({ ...s, [slug]: ok ? "done" : "failed" }));
+      setRunState(nextState);
+      setRunErrors(nextErrors);
+      setRunMetrics(outcome.metrics);
     }
     setRunning(false);
     setActiveRunAgent(null);
@@ -150,8 +162,8 @@ export function DriftDashboard({ pages, graph, malformed, headSha }: Props) {
         <h1 className="text-3xl font-semibold tracking-tight">Drift</h1>
         <p className="mt-3 text-sm text-muted-foreground">
           Every page checked against the current working tree, worst first.
-          Stale pages can be regenerated from here; broken pages need a human
-          look — their citations no longer resolve, so regeneration would have
+          Stale pages can be refreshed from here; broken pages need a human
+          look — their citations no longer resolve, so refresh would have
           nothing to anchor on.
         </p>
 
@@ -188,7 +200,7 @@ export function DriftDashboard({ pages, graph, malformed, headSha }: Props) {
                 className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <RefreshCw className="size-3" />
-                Regenerate {stalePages.length} stale page
+                Refresh {stalePages.length} stale page
                 {stalePages.length === 1 ? "" : "s"}…
               </button>
             </div>
@@ -208,15 +220,15 @@ export function DriftDashboard({ pages, graph, malformed, headSha }: Props) {
           <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 dark:border-amber-900 dark:bg-amber-950/40">
             <p className="flex items-center gap-1.5 text-sm font-medium text-amber-900 dark:text-amber-100">
               <AlertTriangle className="size-4 shrink-0" />
-              Regenerate {stalePages.length} stale page
+              Refresh {stalePages.length} stale page
               {stalePages.length === 1 ? "" : "s"}?
             </p>
             <p className="mt-1.5 text-xs text-amber-800 dark:text-amber-200/90">
-              This runs the selected Agent/model on each page in turn — one
-              Agent at a time — and overwrites every{" "}
-              <code className="font-mono">{WIKI_DIR}{"/*.mdx"}</code> in place. Any
-              hand-edits to those pages will be lost. You can cancel partway
-              through; pages already rewritten stay rewritten.
+              This asks the selected Agent/model for localized edits in bounded
+              groups of up to three Pages. Each Page still applies and validates
+              independently. Unaffected prose and hand-edits are preserved.
+              An unchanged proposal stays Stale until you explicitly confirm
+              Revalidation on that Page. You can cancel partway through.
             </p>
             <AgentModelBadge
               agents={agents}
@@ -234,7 +246,7 @@ export function DriftDashboard({ pages, graph, malformed, headSha }: Props) {
                 className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
               >
                 <RefreshCw className="size-3" />
-                Yes, regenerate {stalePages.length} page
+                Yes, refresh {stalePages.length} page
                 {stalePages.length === 1 ? "" : "s"}
               </button>
               <button
@@ -247,12 +259,34 @@ export function DriftDashboard({ pages, graph, malformed, headSha }: Props) {
           </div>
         )}
 
+        {runMetrics && !running && (
+          <div className="mt-4 rounded-lg border border-border bg-muted/30 px-4 py-3">
+            <p className="text-xs font-medium">Last refresh run</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {runMetrics.agentCalls} Agent call
+              {runMetrics.agentCalls === 1 ? "" : "s"} · about{" "}
+              {(
+                runMetrics.inputTokens + runMetrics.outputTokens
+              ).toLocaleString()}{" "}
+              tokens ({runMetrics.inputTokens.toLocaleString()} in /{" "}
+              {runMetrics.outputTokens.toLocaleString()} out) ·{" "}
+              {formatElapsed(runMetrics.elapsedMs)}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Avoided {runMetrics.avoidedFullRegenerations} full Page regeneration
+              {runMetrics.avoidedFullRegenerations === 1 ? "" : "s"} and about{" "}
+              {runMetrics.avoidedFullPageOutputTokens.toLocaleString()} full-Page
+              output tokens.
+            </p>
+          </div>
+        )}
+
         {agents !== null &&
           availableAgents.length === 0 &&
           (stalePages.length > 0 || malformed.length > 0) && (
             <p className="mt-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
               No coding agents detected on PATH — install <code>claude</code> or{" "}
-              <code>codex</code> to regenerate from here.
+              <code>codex</code> to refresh from here.
             </p>
           )}
 
@@ -301,6 +335,40 @@ export function DriftDashboard({ pages, graph, malformed, headSha }: Props) {
       </div>
     </div>
   );
+}
+
+function classifyRunResult(
+  outcome: RefreshPageResult,
+): {
+  status: Extract<RunStatus, "done" | "review" | "failed">;
+  message?: string;
+} {
+  if (outcome.status === "updated") return { status: "done" };
+  if (outcome.status === "revalidation-required") {
+    return {
+      status: "review",
+      message:
+        outcome.summary ||
+        "Agent proposed unchanged. Open the Page to confirm Revalidation.",
+    };
+  }
+  const message =
+    outcome.status === "conflict"
+      ? outcome.message
+      : outcome.status === "needs-full-repair" ||
+          outcome.status === "invalid"
+        ? outcome.errors.join("; ")
+        : outcome.status === "busy"
+          ? "Another wiki write is in progress."
+          : outcome.status === "cancelled"
+            ? "Cancelled"
+            : `Page "${outcome.slug}" was not found.`;
+  return { status: "failed", message };
+}
+
+function formatElapsed(elapsedMs: number): string {
+  if (elapsedMs < 1_000) return `${elapsedMs} ms`;
+  return `${(elapsedMs / 1_000).toFixed(1)} s`;
 }
 
 function PageRow({
@@ -355,7 +423,7 @@ function PageRow({
             className="flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
           >
             <RefreshCw className="size-3" />
-            Regenerate
+            Refresh
           </button>
         )}
         {page.state === "broken" && (
@@ -427,12 +495,18 @@ function RunIndicator({ run }: { run: RunStatus }) {
       return (
         <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
           <Loader2 className="size-3 animate-spin" />
-          regenerating…
+          refreshing…
         </span>
       );
     case "done":
       return (
         <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
+      );
+    case "review":
+      return (
+        <span className="text-[11px] font-medium text-blue-700 dark:text-blue-300">
+          review unchanged
+        </span>
       );
     case "failed":
       return <XCircle className="size-4 text-rose-600 dark:text-rose-400" />;

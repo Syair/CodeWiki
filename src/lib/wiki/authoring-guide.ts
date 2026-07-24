@@ -162,7 +162,9 @@ ADR-0027). You write the content; CodeWiki validates, stamps, and integrates.
    references list. \`status: "invalid"\` carries precise errors: fix and
    resubmit. \`status: "duplicate"\` returns the existing page — update it.
 4. After editing code, run **check_drift** to find the pages your changes
-   made Stale or Broken, and repair them the same way (\`save_page\` with id).
+   made Stale or Broken. If a Page's prose is still accurate, explicitly
+   \`revalidate_page\` it without rewriting; otherwise repair it with
+   \`save_page\` and its id.
 
 ## Page types
 

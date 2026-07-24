@@ -83,7 +83,9 @@ describe("captureReferenceHashes", () => {
       ].join("\n"),
     );
     const out = await captureReferenceHashes(source, dir);
-    for (const ref of splitPage(out)!.frontmatter.references) {
+    const refs = splitPage(out)!.frontmatter.references;
+    expect(refs[0].body_hash).toMatch(/^[0-9a-f]{16}$/);
+    for (const ref of refs.slice(1)) {
       expect("body_hash" in ref && ref.body_hash).toBeFalsy();
     }
   });

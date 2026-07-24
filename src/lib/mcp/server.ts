@@ -5,7 +5,7 @@
  * `codewiki://page/{slug}`, `codewiki://authoring-guide`) and the **Tools**
  * (`capability_search`, `check_dedup`, `check_drift`, `find_related`,
  * `get_authoring_guide`, `get_coverage`, `get_page`, `get_routing_map`,
- * `get_source`, `save_page`) over the domain operations in `operations.ts`,
+ * `get_source`, `revalidate_page`, `save_page`) over the domain operations in `operations.ts`,
  * then maps their
  * results onto MCP content. There is no `expand` here (ADR-0027): the caller
  * is itself an agent, so CodeWiki never spawns a nested Agent on its behalf —
@@ -43,6 +43,7 @@ import {
   getSourceOp,
   listPageSlugs,
   McpUserError,
+  revalidatePageOp,
   savePageOp,
 } from "@/lib/mcp/operations";
 import { PAGE_TYPES } from "@/lib/wiki/schema";
@@ -610,6 +611,61 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
   // Mutating tools are omitted entirely in read-only mode so they never
   // appear in tools/list.
   if (!readOnly) {
+    addTool(server, "revalidate_page",
+      {
+        title: "Revalidate an unchanged wiki Page",
+        description:
+          "Assert that an existing Page still accurately describes the code " +
+          "you just changed, without rewriting its prose or spawning another " +
+          "Agent (ADR-0039). Use only when you are the direct change-author " +
+          "and have inspected the Page. CodeWiki strictly resolves every " +
+          "Reference, recaptures hashes, and records verification separately " +
+          'from generation. status "invalid" means evidence could not be ' +
+          'resolved; status "conflict" means source changed during the check; ' +
+          'status "busy" means another wiki write holds the lock.',
+        inputSchema: {
+          ref: z
+            .string()
+            .min(1)
+            .describe("Existing Page slug or immutable Page id"),
+          cwd: z.string().optional(),
+        },
+        outputSchema: {
+          status: z.enum(["revalidated", "invalid", "conflict", "busy"]),
+          slug: z.string().optional(),
+          url: z.string().optional(),
+          verifiedAtSha: z.string().optional(),
+          sourceClean: z.boolean().optional(),
+          errors: z.array(z.string()).optional(),
+          target: z.enum(["source"]).optional(),
+          message: z.string().optional(),
+        },
+      },
+      async ({ ref, cwd: callCwd }) =>
+        guard(async () => {
+          const outcome = await revalidatePageOp(ref, callCwd);
+          if (outcome.status === "not-found" || outcome.status === "forbidden") {
+            throw new McpUserError(
+              outcome.status === "not-found"
+                ? `No Page with slug "${outcome.slug}".`
+                : "This caller is not authorized to Revalidate.",
+            );
+          }
+          const summary =
+            outcome.status === "revalidated"
+              ? `Revalidated "${outcome.slug}" at ${outcome.verifiedAtSha} without changing Page prose.`
+              : outcome.status === "invalid"
+                ? `Could not Revalidate:\n${outcome.errors.map((error) => `- ${error}`).join("\n")}`
+                : outcome.status === "conflict"
+                  ? outcome.message
+                  : "Another wiki write is in progress; try again shortly.";
+          return {
+            content: text(summary),
+            structuredContent: { ...outcome },
+          };
+        }),
+    );
+
     addTool(server, "save_page",
       {
         title: "Save a wiki page (Direct authoring)",
