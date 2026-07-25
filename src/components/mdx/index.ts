@@ -12,6 +12,7 @@ import { Citation } from "./Citation";
 import { CodeEmbed } from "./CodeEmbed";
 import { CrossLink } from "./CrossLink";
 import { DataShape } from "./DataShape";
+import { H2 } from "./Heading";
 import { Mermaid } from "./Mermaid";
 import { Note } from "./Note";
 import { Screenshot, ScreenshotAnnotation } from "./Screenshot";
@@ -47,6 +48,11 @@ export const MDX_COMPONENTS: Record<string, ComponentType<any>> = {
   Tab,
   Tabs,
   WorkedExample,
+  // Not vocabulary — a rendering override for a base element, so `##` headings
+  // carry an id the "On this page" rail can link to (AUD-011). Adding one of
+  // these does not widen what a page may author; ALLOWED_COMPONENT_NAMES is
+  // still the vocabulary.
+  h2: H2,
 };
 
 export { ALLOWED_COMPONENT_NAMES } from "@/lib/wiki/component-vocabulary";

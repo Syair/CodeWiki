@@ -10,6 +10,7 @@
 
 import { useId, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Search,
@@ -407,13 +408,18 @@ export function GraphView({
             onPick={selectAndCenter}
           />
 
-          <button
-            onClick={() => router.push(canonicalPageUrl(selected))}
+          {/* A link, not a button that pushes: this is the one control in the
+              graph whose whole purpose is going somewhere, and the natural thing
+              to do from an exploration view is open the page in a new tab while
+              keeping the graph. A button gives up middle-click, Cmd-click, and
+              "Copy link address" for nothing. */}
+          <Link
+            href={canonicalPageUrl(selected)}
             className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
           >
-            <ExternalLink className="size-3.5" />
+            <ExternalLink className="size-3.5" aria-hidden="true" />
             Open page
-          </button>
+          </Link>
           <p className="mt-1.5 text-center text-[10px] text-muted-foreground">
             Double-click a node to open it
           </p>

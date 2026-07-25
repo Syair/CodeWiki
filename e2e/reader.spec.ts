@@ -33,6 +33,29 @@ test("every wiki route names itself with an h1", async ({ page }) => {
   }
 });
 
+test("navigation in the reader is links, not buttons that navigate", async ({ page }) => {
+  // CrossLink, the related rail, and the "On this page" entries were all buttons
+  // calling `router.push` or scrolling (AUD-011): identical to look at, and
+  // incapable of Cmd-click, middle-click, "Copy link address", or being listed
+  // as links by a screen reader. This asserts the shape a reader relies on.
+  await page.goto("/wiki/api-request-hardening");
+
+  // A cross-link inside prose points at a real page URL.
+  const crossLink = page.locator("main a[href^='/wiki/']").first();
+  await expect(crossLink).toHaveAttribute("href", /\/wiki\/.+/);
+
+  // Every "On this page" entry is a fragment link, and its target exists —
+  // server-rendered, so the two are derived consistently rather than matched by
+  // heading text at runtime.
+  const toc = page.locator("aside a[href^='#']");
+  const count = await toc.count();
+  expect(count).toBeGreaterThan(0);
+  for (let i = 0; i < count; i++) {
+    const href = await toc.nth(i).getAttribute("href");
+    await expect(page.locator(`main ${href}`)).toBeAttached();
+  }
+});
+
 test("skip link jumps past the header and the whole page forest", async ({ page }) => {
   await page.goto("/wiki/graph");
 

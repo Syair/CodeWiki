@@ -33,6 +33,7 @@ import { DriftBanner } from "./drift-banner";
 import { RelatedRail } from "./related-rail";
 import { CitationModal } from "./citation-modal";
 import { pageUrl } from "@/lib/wiki/page-url";
+import { headingSlug } from "@/lib/wiki/heading-anchor";
 
 type Props = {
   slug: string;
@@ -75,22 +76,25 @@ export function ReaderShell({
   const titleToPage = new Map(pages.map((p) => [p.title, p]));
 
   // Id-first with a title fallback (ADR-0013) — same rule as resolveCrossLink,
-  // so a bound link survives its target being retitled on regen.
-  const navigateToLink = ({ id, page }: { id?: string; page: string }) => {
+  // so a bound link survives its target being retitled on regen. Null for an
+  // unresolvable target, and for a link back to the page you are already on:
+  // CrossLink renders those as text rather than as a link that does nothing.
+  const crossLinkHref = ({ id, page }: { id?: string; page: string }) => {
     const target = (id ? pageById.get(id) : undefined) ?? titleToPage.get(page);
-    if (target && target.slug !== slug) router.push(pageUrl(target));
+    if (!target || target.slug === slug) return null;
+    return pageUrl(target);
   };
 
+  // By id now, not by comparing text: the id is derived the same way on both
+  // sides (see heading-anchor.ts), which also fixes headings carrying inline
+  // code or emphasis — their rendered text never equalled the markdown the rail
+  // was built from, so those entries scrolled nowhere.
   const scrollToHeading = (text: string) => {
-    if (!contentRef.current) return;
-    const headings = contentRef.current.querySelectorAll("h2");
-    for (const h of headings) {
-      if (h.textContent?.trim() === text) {
-        h.scrollIntoView({ behavior: "smooth", block: "start" });
-        setActiveHeading(text);
-        return;
-      }
-    }
+    const id = headingSlug(text);
+    const heading = contentRef.current?.querySelector(`#${CSS.escape(id)}`);
+    if (!heading) return;
+    heading.scrollIntoView({ behavior: "smooth", block: "start" });
+    setActiveHeading(text);
   };
 
   // Search palette deep-links to a heading: cross-page via the `?h=` query
@@ -155,7 +159,7 @@ export function ReaderShell({
 
   return (
     <CitationProvider value={{ onOpen: setOpenCitation }}>
-      <CrossLinkProvider value={{ onNavigate: navigateToLink }}>
+      <CrossLinkProvider value={{ resolveHref: crossLinkHref }}>
         <div
           data-scroll-container
           className="flex min-h-0 min-w-0 flex-1 overflow-y-auto"
@@ -259,8 +263,18 @@ export function ReaderShell({
                     const isActive = activeHeading === e;
                     return (
                       <li key={e}>
-                        <button
-                          onClick={() => scrollToHeading(e)}
+                        {/* A real fragment link, so the entry can be opened in a
+                            new tab, copied, and read as a link — and so it still
+                            works before hydration. The handler only adds what the
+                            anchor can't do on its own: smooth scrolling and the
+                            active-entry highlight. */}
+                        <a
+                          href={`#${headingSlug(e)}`}
+                          onClick={(event) => {
+                            event.preventDefault();
+                            scrollToHeading(e);
+                          }}
+                          aria-current={isActive ? "location" : undefined}
                           className={`block w-full border-l-2 px-3 py-1 text-left text-xs transition-colors ${
                             isActive
                               ? "-ml-px border-primary font-medium text-foreground"
@@ -268,7 +282,7 @@ export function ReaderShell({
                           }`}
                         >
                           {e}
-                        </button>
+                        </a>
                       </li>
                     );
                   })}
@@ -281,14 +295,12 @@ export function ReaderShell({
               {related.length > 0 && (
                 <RelatedRail
                   related={related}
-                  onNavigate={(page) =>
-                    router.push(
-                      pageUrl({
-                        id: page.pageId,
-                        title: page.title,
-                        slug: page.slug,
-                      }),
-                    )
+                  hrefFor={(page) =>
+                    pageUrl({
+                      id: page.pageId,
+                      title: page.title,
+                      slug: page.slug,
+                    })
                   }
                 />
               )}

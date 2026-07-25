@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Sparkles, Link2 } from "lucide-react";
 import type { RelatedPageView } from "@/lib/wiki/related";
 
@@ -18,10 +19,11 @@ import type { RelatedPageView } from "@/lib/wiki/related";
  */
 export function RelatedRail({
   related,
-  onNavigate,
+  hrefFor,
 }: {
   related: RelatedPageView[];
-  onNavigate: (page: RelatedPageView) => void;
+  /** Where each row points. Rows are links, not buttons — see CrossLink. */
+  hrefFor: (page: RelatedPageView) => string;
 }) {
   return (
     <div className="mt-6 border-t border-border pt-4">
@@ -35,8 +37,8 @@ export function RelatedRail({
           const extra = r.sharedUnits.length - 1;
           return (
             <li key={r.pageId}>
-              <button
-                onClick={() => onNavigate(r)}
+              <Link
+                href={hrefFor(r)}
                 className="group block w-full rounded-md px-1.5 py-1.5 text-left transition-colors hover:bg-muted/60"
                 title={relatedReason(r)}
               >
@@ -60,7 +62,7 @@ export function RelatedRail({
                     </span>
                   )}
                 </span>
-              </button>
+              </Link>
             </li>
           );
         })}
