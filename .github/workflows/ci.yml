@@ -24,11 +24,15 @@ jobs:
       # "packageManager" (pnpm@11.13.1), so the lockfile and CI can't drift.
       - uses: pnpm/action-setup@v4
 
-      # 20.x is the declared engines floor (package.json "engines": >=20.9.0);
-      # testing on the floor is what keeps that claim honest.
+      # 22, not the declared engines floor of 20.9: pnpm 11.13.1 itself requires
+      # Node >=22.13 (it loads `node:sqlite`, a 22-only builtin) and dies during
+      # `pnpm store path` on 20. CI therefore cannot run on the floor it ships.
+      # The >=20.9 claim is covered instead by scripts/packaging.test.ts, which
+      # asserts the engines value and the bin scripts' own version guard — the
+      # thing a user on Node 20 actually hits.
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
@@ -45,9 +49,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
+      # 22 for the same reason as the check job — pnpm requires it.
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build:dist
