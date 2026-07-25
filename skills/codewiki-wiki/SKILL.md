@@ -63,10 +63,12 @@ the repo with context; you author the content, CodeWiki validates and stamps it.
    — see the companion `codewiki-drift-repair` skill.
 
 If `codewiki-mcp` is not configured in this session, fall back to the running
-web server's expand endpoint: read `~/.codewiki/server.json` → `url`, then
-`POST <url>/api/expand` with `{ "concept", "parentId?", "cwd" }` — it
-generates the page for you (blocks ~1 minute; dedups the same way). If neither
-is available, work from what the files already give you and tell the user.
+web server's expand endpoint: read `~/.codewiki/server.json` → `url` and
+`localToken`, then `POST <url>/api/expand` with header
+`x-codewiki-local-token: <localToken>` and body
+`{ "concept", "parentId?", "cwd" }` — it generates the page for you (blocks
+~1 minute; dedups the same way). If neither is available, work from what the
+files already give you and tell the user.
 
 ## Rules
 

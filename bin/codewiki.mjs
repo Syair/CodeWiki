@@ -16,6 +16,7 @@
  */
 
 import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
 import { existsSync, statSync, writeFileSync, rmSync, mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -115,6 +116,7 @@ async function findFreePort(start) {
 
 const port = await findFreePort(portArg ?? 3000);
 const url = `http://localhost:${port}`;
+const localToken = randomBytes(32).toString("base64url");
 
 const child = spawn(process.execPath, [serverJs], {
   cwd: join(pkgRoot, "dist"),
@@ -124,6 +126,7 @@ const child = spawn(process.execPath, [serverJs], {
     PORT: String(port),
     HOSTNAME: "127.0.0.1",
     CODEWIKI_TARGET: target,
+    CODEWIKI_LOCAL_TOKEN: localToken,
   },
   stdio: "inherit",
 });
@@ -164,12 +167,18 @@ async function selectTarget() {
   try {
     await fetch(`${url}/api/projects`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: {
+        "content-type": "application/json",
+        "x-codewiki-local-token": localToken,
+      },
       body: JSON.stringify({ path: target }),
     });
     await fetch(`${url}/api/projects/current`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: {
+        "content-type": "application/json",
+        "x-codewiki-local-token": localToken,
+      },
       body: JSON.stringify({ path: target }),
     });
   } catch {
@@ -214,10 +223,18 @@ function writeServerInfo() {
     writeFileSync(
       serverInfoPath,
       JSON.stringify(
-        { url, port, pid: child.pid, target, startedAt: new Date().toISOString() },
+        {
+          url,
+          port,
+          pid: child.pid,
+          target,
+          localToken,
+          startedAt: new Date().toISOString(),
+        },
         null,
         2,
       ),
+      { mode: 0o600 },
     );
   } catch {
     // best-effort — discovery is a convenience, not load-bearing for the reader
