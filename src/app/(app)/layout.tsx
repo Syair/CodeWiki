@@ -15,6 +15,16 @@ export default async function AppLayout({
 
   return (
     <div className="flex h-screen flex-col">
+      {/* The header and the wiki sidebar repeat on every route, and the sidebar
+          is a long page forest — without this a keyboard or screen-reader user
+          Tabs through all of it to reach the content on each navigation. Hidden
+          until focused, which is the only time it is useful. */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:border focus:border-border focus:bg-background focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:ring-2 focus:ring-ring"
+      >
+        Skip to main content
+      </a>
       <header className="z-30 flex shrink-0 items-center gap-2 border-b border-border bg-background/95 px-3 py-2.5 backdrop-blur sm:gap-3 sm:px-5">
         <Link
           href="/"
@@ -35,7 +45,11 @@ export default async function AppLayout({
         <ThemeToggle />
         <ProjectSwitcher initial={registry} />
       </header>
-      <main className="flex min-h-0 flex-1">{children}</main>
+      {/* tabIndex so the skip link actually moves focus here, not just the
+          viewport — a container with no tabindex is not a focus target. */}
+      <main id="main-content" tabIndex={-1} className="flex min-h-0 flex-1 outline-none">
+        {children}
+      </main>
     </div>
   );
 }
