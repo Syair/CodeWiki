@@ -1,6 +1,20 @@
 import type { NextConfig } from "next";
+import { securityHeaders } from "./src/lib/http/security-headers";
 
 const nextConfig: NextConfig = {
+  // `X-Powered-By: Next.js` tells a caller the framework and nothing the app
+  // needs. Drop it.
+  poweredByHeader: false,
+  // One declaration so pages, API routes, and static assets are all covered —
+  // see src/lib/http/security-headers.ts for what the policy allows and why.
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: securityHeaders(process.env.NODE_ENV !== "production"),
+      },
+    ];
+  },
   // ADR-0008: ship as `npx codewiki` — the published artifact is the
   // standalone server bundle assembled into dist/ by scripts/prepare-standalone.mjs.
   output: "standalone",
