@@ -274,7 +274,7 @@ export function ReaderShell({
                   })}
                 </ul>
               ) : (
-                <p className="text-[11px] text-muted-foreground/80">
+                <p className="text-[11px] text-muted-foreground">
                   No headings on this page.
                 </p>
               )}

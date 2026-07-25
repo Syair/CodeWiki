@@ -334,7 +334,7 @@ export function GraphView({
         >
           <Spline className="size-3.5" style={showOverlap ? { color: OVERLAP_EDGE_COLOR } : undefined} />
           {showOverlap ? "Shared-citation on" : "Shared-citation links"}
-          <span className="text-[10px] opacity-70">{data.overlapEdges.length}</span>
+          <span className="text-[10px]">{data.overlapEdges.length}</span>
         </button>
 
         {/* Louvain community hulls (COD-13) */}

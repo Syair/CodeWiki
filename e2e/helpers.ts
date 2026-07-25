@@ -1,0 +1,51 @@
+import { expect, type Locator, type Page } from "@playwright/test";
+
+/** Routes the sidebar's fixed view switcher points at, as opposed to pages. */
+const VIEW_ROUTES = [
+  "/wiki/plan",
+  "/wiki/graph",
+  "/wiki/catchup",
+  "/wiki/drift",
+  "/wiki/coverage",
+  "/wiki/consolidate",
+];
+
+/**
+ * Hrefs of the sidebar's links to actual wiki pages, in forest order.
+ *
+ * These specs run against whatever wiki the repository holds, so a journey may
+ * not name a page — but it must not accidentally address the view switcher
+ * either, whose links sit in the same container and behave differently.
+ */
+export async function pageHrefs(page: Page): Promise<string[]> {
+  const hrefs = await page
+    .locator("#wiki-navigation a[href^='/wiki/']")
+    .evaluateAll((els) => els.map((el) => el.getAttribute("href") ?? ""));
+  return hrefs.filter(
+    (href) => href !== "" && !VIEW_ROUTES.some((route) => href.startsWith(route)),
+  );
+}
+
+export const PALETTE = "[role=dialog][aria-label='Search the wiki']";
+
+/**
+ * Open the command palette with its keyboard shortcut, retrying until it opens.
+ *
+ * The shortcut is a `keydown` listener installed by an effect, so pressing it
+ * the instant a route paints is a race the test loses about one run in five: the
+ * server-rendered header is already there, nothing is listening yet, and the
+ * press is swallowed. Retrying is the honest wait — it asserts the app becomes
+ * interactive rather than guessing how long that takes.
+ */
+export async function openPalette(page: Page): Promise<Locator> {
+  await expect(async () => {
+    await page.keyboard.press("ControlOrMeta+k");
+    await expect(page.locator(PALETTE)).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
+  return page.locator(PALETTE);
+}
+
+/** Anchor a URL fragment for `toHaveURL`. */
+export function urlEnding(href: string): RegExp {
+  return new RegExp(`${href.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
+}

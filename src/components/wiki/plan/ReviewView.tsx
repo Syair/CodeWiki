@@ -28,6 +28,7 @@ import type { Agent } from "../use-agents";
 import { PAGE_TYPE_LABEL } from "../vocab";
 import { readActionResponse } from "@/lib/http/action-result";
 import { SurveyView } from "./SurveyView";
+import { EditTrigger } from "./edit-trigger";
 
 const GROUP_DOT: Record<PageType, string> = {
   flow: "bg-indigo-500",
@@ -865,45 +866,6 @@ export function ReviewView({
         </main>
       </div>
     </div>
-  );
-}
-
-/**
- * The display half of a click-to-edit field: shows the current value and swaps
- * in the editor when activated.
- *
- * It has to be a real `<button>`. The title, purpose, and topic each used to be
- * a bare `onClick` on an `<h1>`/`<p>`, which a pointer could reach and a keyboard
- * could not: no tab stop, no Enter or Space, and nothing telling a screen-reader
- * user the text did anything at all. Renaming a proposed page — the whole point
- * of the review step — was mouse-only.
- *
- * The value stays the accessible *name* (so the field still announces what it
- * holds) and `action` becomes the description, which is the pairing a
- * click-to-edit control wants. `cursor-text` keeps the "this is editable prose"
- * affordance a button would otherwise lose.
- */
-function EditTrigger({
-  action,
-  onEdit,
-  className,
-  children,
-}: {
-  /** What activating this does, e.g. "Rename this page". */
-  action: string;
-  onEdit: () => void;
-  className?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onEdit}
-      title={action}
-      className={`w-full cursor-text text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${className ?? ""}`}
-    >
-      {children}
-    </button>
   );
 }
 

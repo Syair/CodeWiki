@@ -443,9 +443,15 @@ export function WikiSidebar({
         </button>
       </div>
       {mobileOpen ? (
+        // Tap-outside-to-close, and nothing more. Kept out of the accessibility
+        // tree on purpose: exposed as a button it was a second control with the
+        // same name as the X inside the drawer, so assistive tech offered two
+        // identical "Close wiki navigation" targets. A keyboard user closes with
+        // Escape or that X; this exists for the thumb.
         <button
           type="button"
-          aria-label="Close wiki navigation"
+          aria-hidden="true"
+          tabIndex={-1}
           onClick={closeMobile}
           className="fixed inset-0 z-40 bg-black/50 md:hidden"
         />
@@ -542,7 +548,11 @@ export function WikiSidebar({
           <Activity className="size-3.5 shrink-0" />
           <span className="flex-1 truncate">
             Drift{" "}
-            <span className="font-normal text-muted-foreground/70">
+            {/* Plain `text-muted-foreground`, not a /70 of it: muted already
+                sits at 4.6:1 on the sidebar, and knocking it down took this to
+                2.9:1 — the axe scan's only finding, on every route, since this
+                rail is on all of them. */}
+            <span className="font-normal text-muted-foreground">
               · Freshness
             </span>
           </span>

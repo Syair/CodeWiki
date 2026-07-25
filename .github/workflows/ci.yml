@@ -40,6 +40,39 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
 
+  e2e:
+    # The unit suite is large and green and would not have noticed that the
+    # sidebar was unreachable below `md`, that a route rendered no h1, or that a
+    # click-to-edit field ignored the keyboard. Those are properties of the
+    # assembled app, so something has to drive a browser (AUD-004).
+    #
+    # Linux only: this checks behaviour and accessibility, not platform
+    # behaviour, and the Windows half of the matrix exists for path and
+    # line-ending bugs that a browser cannot see. One OS, one browser, ~2 min.
+    name: e2e
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      # 22 for the same reason as the check job — pnpm requires it.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Chromium only, with its system libraries. `--with-deps` is what makes
+      # this work on a bare runner image.
+      - run: pnpm test:e2e:install
+      # The suite documents *this repository*: CodeWiki bootstraps its target
+      # from CODEWIKI_TARGET, so the checked-in .codewiki/ is the fixture.
+      - run: pnpm test:e2e
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
+
   dist:
     # The published artifact is a prebuilt dist/ (ADR-0008), and `prepack` is
     # the only thing that assembles it — so a broken build:dist is otherwise
