@@ -1,5 +1,5 @@
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import { cancelOutlineWithThroughput } from "@/lib/wiki/outline-ops";
+import { cancelOutlineWithThroughput } from "@/lib/wiki/planning-ops";
 import { opResponse } from "../respond";
 
 export const runtime = "nodejs";

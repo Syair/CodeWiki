@@ -12,7 +12,6 @@ import {
   patchState,
   type DraftPage,
 } from "./outline-state";
-import type { RunPipelineOptions } from "./outline-run";
 import type { StartBatchOptions } from "./outline-batch";
 import type { CoverageGap, CoverageReport, CoverageGraph } from "./coverage";
 import type { RoutingMap } from "./routing-map";
@@ -22,18 +21,12 @@ import {
   cancelOutline,
   coveragePlanResult,
   editOutline,
-  outlineSnapshot,
-  reproposeOutline,
+
   retryOutlinePage,
-  startAreaPlan,
-  startCoveragePlan,
-  startOutline,
-  MAX_AREA_PLAN_TARGETS,
-  DEFAULT_SCOUT_BUDGET,
-  type OpResult,
-  type OutlineOpDeps,
-} from "./outline-ops";
-import { DEFAULT_PAGE_BUDGET } from "./merge-run";
+
+  type PlanningLifecycleDeps,
+} from "./planning-lifecycle";
+import { planningSnapshot, type PlanningResult } from "./planning-ops";
 import { persistMergedProposals } from "./proposal-backlog";
 import type { PlanningSlice } from "./planning-slices";
 
@@ -61,16 +54,6 @@ function coverageGraph(gaps: CoverageGap[], documented = 5): CoverageGraph {
   return { report: coverageReport(gaps, documented), edges: [], map: emptyMap };
 }
 
-const areaStub = (id: string) => ({ id, slug: id, title: id.toUpperCase(), url: `/${id}` });
-
-/** A gap attributed to an Area — so buildPlanningSlices mints an Area slice for it. */
-const gapIn = (
-  path: string,
-  degree: number,
-  areaId: string,
-  tier: "unmapped" | "mapped" = "mapped",
-): CoverageGap => ({ path, tier, degree, area: areaStub(areaId) });
-
 const gap = (
   path: string,
   degree: number,
@@ -94,17 +77,13 @@ type RetryArgs = {
   wikiDir: string;
 };
 
-function makeDeps(over: Partial<OutlineOpDeps> = {}) {
+function makeDeps(over: Partial<PlanningLifecycleDeps> = {}) {
   const calls = {
-    runPipeline: [] as RunPipelineOptions[],
     runBatch: [] as StartBatchOptions[],
     retryOnePage: [] as RetryArgs[],
   };
-  const deps: OutlineOpDeps = {
+  const deps: PlanningLifecycleDeps = {
     resolveAgent: () => ({ ok: true, agent: createFakeAgent({ respond: [] }) }),
-    runPipeline: async (o) => {
-      calls.runPipeline.push(o);
-    },
     runBatch: async (o) => {
       calls.runBatch.push(o);
     },
@@ -113,13 +92,12 @@ function makeDeps(over: Partial<OutlineOpDeps> = {}) {
     },
     buildCoverage: async () => coverageReport([]),
     buildCoverageGraph: async () => coverageGraph([]),
-    loadAreaOverview: async () => null,
     ...over,
   };
   return { deps, calls };
 }
 
-const errCode = (r: OpResult) => (r.ok ? null : r.error.code);
+const errCode = (r: PlanningResult) => (r.ok ? null : r.error.code);
 
 const draft = (id: string, over: Partial<DraftPage> = {}): DraftPage => ({
   id,
@@ -143,271 +121,6 @@ describe("outline-ops", () => {
   afterEach(async () => {
     clearAbortController(cwd);
     await rm(cwd, { recursive: true, force: true });
-  });
-
-  describe("startOutline", () => {
-    it("resets, moves to surveying, and fires the pipeline once", async () => {
-      const { deps, calls } = makeDeps();
-      const r = await startOutline({ cwd, wikiDir, agentId: "claude" }, deps);
-
-      expect(r.ok).toBe(true);
-      expect(getState(cwd).phase).toBe("surveying");
-      expect(getState(cwd).runAgent).toEqual({ id: "fake", model: null });
-      expect(calls.runPipeline).toHaveLength(1);
-      expect(calls.runPipeline[0]).toMatchObject({
-        projectPath: cwd,
-        existingPages: [],
-        preparedRun: { kind: "bootstrap" },
-      });
-    });
-
-    it("409s when a run is already in flight", async () => {
-      patchState(cwd, { phase: "surveying" });
-      const { deps, calls } = makeDeps();
-      const r = await startOutline({ cwd, wikiDir, agentId: "claude" }, deps);
-
-      expect(errCode(r)).toBe("conflict");
-      expect(calls.runPipeline).toHaveLength(0);
-    });
-
-    it("maps an unknown agent to not-found and an unavailable one to conflict", async () => {
-      const unknown = makeDeps({
-        resolveAgent: () => ({ ok: false, reason: "unknown", message: "no" }),
-      });
-      const unavailable = makeDeps({
-        resolveAgent: () => ({ ok: false, reason: "unavailable", message: "no" }),
-      });
-
-      expect(errCode(await startOutline({ cwd, wikiDir, agentId: "x" }, unknown.deps))).toBe(
-        "not-found",
-      );
-      expect(
-        errCode(await startOutline({ cwd, wikiDir, agentId: "x" }, unavailable.deps)),
-      ).toBe("conflict");
-    });
-
-    it("parks the run in error and 500s when listing existing pages fails", async () => {
-      // wikiDir points at a regular file → listing throws ENOTDIR.
-      const fileDir = join(cwd, "not-a-dir");
-      await (await import("node:fs/promises")).writeFile(fileDir, "x", "utf8");
-      const { deps, calls } = makeDeps();
-
-      const r = await startOutline({ cwd, wikiDir: fileDir, agentId: "claude" }, deps);
-
-      expect(errCode(r)).toBe("internal");
-      expect(getState(cwd).phase).toBe("error");
-      expect(calls.runPipeline).toHaveLength(0);
-    });
-  });
-
-  describe("startCoveragePlan", () => {
-    it("builds Area-diverse slices from live Coverage and snapshots the target scope (COD-94)", async () => {
-      // Two gap-bearing Areas; degree order puts a.ts first.
-      const gaps = [gapIn("src/a.ts", 9, "areaA", "unmapped"), gapIn("src/b.ts", 4, "areaB")];
-      const { deps, calls } = makeDeps({ buildCoverageGraph: async () => coverageGraph(gaps, 5) });
-
-      const r = await startCoveragePlan({ cwd, wikiDir, agentId: "claude" }, deps);
-
-      expect(r.ok).toBe(true);
-      const scope = getState(cwd).coverageScope!;
-      // Scope = the distinct seed gaps of the selected slices, in Gap-list order.
-      expect(scope.targetFiles).toEqual(["src/a.ts", "src/b.ts"]);
-      expect(scope.targetTiers).toEqual({ "src/a.ts": "unmapped", "src/b.ts": "mapped" });
-      expect(scope.baseline).toEqual({ files: 7, documented: 5, mapped: 1, unmapped: 1 });
-      // The pipeline runs a planning batch — Area slices, not a flat path list.
-      expect(calls.runPipeline).toHaveLength(1);
-      const batch = calls.runPipeline[0].preparedRun;
-      expect(batch.kind).toBe("batch");
-      if (batch.kind !== "batch") return;
-      expect(batch.slices.map((s) => s.id).sort()).toEqual(["area:areaA", "area:areaB"]);
-      expect(batch.pageBudget).toBe(DEFAULT_PAGE_BUDGET);
-      expect(getState(cwd).phase).toBe("surveying"); // pre-transition before the fired pipeline runs
-    });
-
-    it("bounds the batch to the scout budget (a hub-heavy repo can't scout every Area at once)", async () => {
-      // 5 gap-bearing Areas, scout budget 2 → only 2 slices scout this batch.
-      const gaps = Array.from({ length: 5 }, (_, i) => gapIn(`src/f${i}.ts`, 10 - i, `area${i}`));
-      const { deps, calls } = makeDeps({ buildCoverageGraph: async () => coverageGraph(gaps) });
-
-      await startCoveragePlan({ cwd, wikiDir, agentId: "claude", scoutBudget: 2 }, deps);
-
-      const batch = calls.runPipeline[0].preparedRun;
-      expect(batch.kind).toBe("batch");
-      if (batch.kind !== "batch") return;
-      expect(batch.slices).toHaveLength(2);
-      // Scope reflects only the scouted slices' gaps — the rest rotate to a later batch.
-      expect(getState(cwd).coverageScope!.targetFiles).toHaveLength(2);
-    });
-
-    it("defaults the scout budget when unspecified", async () => {
-      const gaps = [gapIn("src/a.ts", 3, "areaA")];
-      const { deps } = makeDeps({ buildCoverageGraph: async () => coverageGraph(gaps) });
-      await startCoveragePlan({ cwd, wikiDir, agentId: "claude" }, deps);
-      // One Area, so one slice regardless — asserting the default path doesn't throw.
-      expect(getState(cwd).coverageScope!.targetFiles).toEqual(["src/a.ts"]);
-      expect(DEFAULT_SCOUT_BUDGET).toBeGreaterThan(0);
-    });
-
-    it("400s a non-positive or non-integer budget before touching state", async () => {
-      const { deps, calls } = makeDeps();
-      expect(
-        errCode(await startCoveragePlan({ cwd, wikiDir, agentId: "c", scoutBudget: 0 }, deps)),
-      ).toBe("bad-request");
-      expect(
-        errCode(await startCoveragePlan({ cwd, wikiDir, agentId: "c", pageBudget: 1.5 }, deps)),
-      ).toBe("bad-request");
-      expect(getState(cwd).phase).toBe("idle"); // never mutated
-      expect(calls.runPipeline).toHaveLength(0);
-    });
-
-    it("400s and unwinds to idle when Coverage has no gaps", async () => {
-      const { deps, calls } = makeDeps({ buildCoverageGraph: async () => coverageGraph([]) });
-
-      const r = await startCoveragePlan({ cwd, wikiDir, agentId: "claude" }, deps);
-
-      expect(errCode(r)).toBe("bad-request");
-      expect(getState(cwd).phase).toBe("idle");
-      expect(getState(cwd).coverageScope).toBeUndefined();
-      expect(calls.runPipeline).toHaveLength(0);
-    });
-
-    it("parks the run in error and 500s when Coverage computation throws", async () => {
-      const { deps, calls } = makeDeps({
-        buildCoverageGraph: async () => {
-          throw new Error("no git repo");
-        },
-      });
-
-      const r = await startCoveragePlan({ cwd, wikiDir, agentId: "claude" }, deps);
-
-      expect(errCode(r)).toBe("internal");
-      expect(getState(cwd).phase).toBe("error");
-      expect(calls.runPipeline).toHaveLength(0);
-    });
-
-    it("409s when a run is already in flight", async () => {
-      patchState(cwd, { phase: "review" });
-      const { deps, calls } = makeDeps({
-        buildCoverageGraph: async () => coverageGraph([gapIn("src/a.ts", 1, "areaA")]),
-      });
-
-      const r = await startCoveragePlan({ cwd, wikiDir, agentId: "claude" }, deps);
-
-      expect(errCode(r)).toBe("conflict");
-      expect(calls.runPipeline).toHaveLength(0);
-    });
-  });
-
-  describe("startAreaPlan", () => {
-    const overview = {
-      id: "area-1",
-      title: "Auth",
-      files: ["src/a.ts", "src/b.ts", "src/doc.ts"],
-    };
-
-    it("resolves the Area, scopes to its non-documented files, sets parent, fires pipeline", async () => {
-      const { deps, calls } = makeDeps({
-        loadAreaOverview: async () => overview,
-        // a.ts is a gap in the Area; z.ts is a gap outside it; b/doc are documented.
-        buildCoverage: async () =>
-          coverageReport([gap("src/a.ts", 5, "mapped"), gap("src/z.ts", 9, "unmapped")]),
-      });
-
-      const r = await startAreaPlan({ cwd, wikiDir, agentId: "claude", slug: "auth" }, deps);
-
-      expect(r.ok).toBe(true);
-      const s = getState(cwd);
-      expect(s.coverageScope!.targetFiles).toEqual(["src/a.ts"]);
-      expect(s.areaPlan).toEqual({
-        parentId: "area-1",
-        overviewSlug: "auth",
-        areaTitle: "Auth",
-      });
-      expect(calls.runPipeline).toHaveLength(1);
-      // COD-94: the pipeline receives the *exact* measured target set, not just
-      // the slug — so downstream can't re-derive a different (or re-sorted) scope.
-      expect(calls.runPipeline[0].preparedRun.kind).toBe("area");
-    });
-
-    it("degree-caps the target set and stores the capped list into the scope (COD-94)", async () => {
-      // 45 gap files, all in the Area, descending degree. The cap keeps the top
-      // MAX_AREA_PLAN_TARGETS by degree — never a lexicographic slice.
-      const many = Array.from({ length: 45 }, (_, i) =>
-        gap(`src/f${String(i).padStart(2, "0")}.ts`, 1000 - i, "mapped"),
-      );
-      const areaFiles = many.map((g) => g.path);
-      const { deps, calls } = makeDeps({
-        loadAreaOverview: async () => ({ id: "area-1", title: "Big", files: areaFiles }),
-        buildCoverage: async () => coverageReport(many),
-      });
-
-      const r = await startAreaPlan({ cwd, wikiDir, agentId: "claude", slug: "big" }, deps);
-      expect(r.ok).toBe(true);
-
-      const scope = getState(cwd).coverageScope!;
-      expect(scope.targetFiles).toHaveLength(MAX_AREA_PLAN_TARGETS);
-      // Highest-degree gap kept, lowest-degree gaps dropped — by degree, not path.
-      expect(scope.targetFiles[0]).toBe("src/f00.ts");
-      expect(scope.targetFiles).not.toContain("src/f44.ts");
-      expect(calls.runPipeline[0].preparedRun.kind).toBe("area");
-    });
-
-    it("404s when the slug isn't an Area overview", async () => {
-      const { deps, calls } = makeDeps({ loadAreaOverview: async () => null });
-      const r = await startAreaPlan({ cwd, wikiDir, agentId: "c", slug: "nope" }, deps);
-      expect(errCode(r)).toBe("not-found");
-      expect(getState(cwd).phase).toBe("idle"); // never mutated
-      expect(calls.runPipeline).toHaveLength(0);
-    });
-
-    it("400s and unwinds to idle when the Area is fully documented", async () => {
-      const { deps, calls } = makeDeps({
-        loadAreaOverview: async () => ({ id: "area-1", title: "Auth", files: ["src/a.ts"] }),
-        buildCoverage: async () => coverageReport([gap("src/other.ts", 1, "unmapped")]),
-      });
-      const r = await startAreaPlan({ cwd, wikiDir, agentId: "c", slug: "auth" }, deps);
-      expect(errCode(r)).toBe("bad-request");
-      expect(getState(cwd).phase).toBe("idle");
-      expect(calls.runPipeline).toHaveLength(0);
-    });
-
-    it("409s when a run is already in flight", async () => {
-      patchState(cwd, { phase: "review" });
-      const { deps, calls } = makeDeps({
-        loadAreaOverview: async () => overview,
-        buildCoverage: async () => coverageReport([gap("src/a.ts", 1, "mapped")]),
-      });
-      const r = await startAreaPlan({ cwd, wikiDir, agentId: "c", slug: "auth" }, deps);
-      expect(errCode(r)).toBe("conflict");
-      expect(calls.runPipeline).toHaveLength(0);
-    });
-  });
-
-  describe("reproposeOutline", () => {
-    it("re-rolls only the outline pass from review", () => {
-      patchState(cwd, { phase: "review", surveyMarkdown: "# S", draftPages: [draft("a")] });
-      const { deps, calls } = makeDeps();
-
-      const r = reproposeOutline({ cwd, wikiDir, agentId: "claude" }, deps);
-
-      expect(r.ok).toBe(true);
-      expect(getState(cwd).phase).toBe("outlining");
-      expect(getState(cwd).runAgent).toEqual({ id: "fake", model: null });
-      expect(getState(cwd).draftPages).toEqual([]); // prior draft wiped
-      expect(calls.runPipeline[0]).toMatchObject({ reuseSurvey: true });
-    });
-
-    it("409s without survey markdown, and from a non-review/error phase", () => {
-      patchState(cwd, { phase: "review", surveyMarkdown: "" });
-      expect(errCode(reproposeOutline({ cwd, wikiDir, agentId: "c" }, makeDeps().deps))).toBe(
-        "conflict",
-      );
-
-      patchState(cwd, { phase: "idle", surveyMarkdown: "# S" });
-      expect(errCode(reproposeOutline({ cwd, wikiDir, agentId: "c" }, makeDeps().deps))).toBe(
-        "conflict",
-      );
-    });
   });
 
   describe("approveOutline", () => {
@@ -743,10 +456,10 @@ describe("outline-ops", () => {
     });
   });
 
-  describe("outlineSnapshot", () => {
+  describe("the public snapshot", () => {
     it("returns the current state", () => {
       patchState(cwd, { phase: "review" });
-      expect(outlineSnapshot({ cwd }).phase).toBe("review");
+      expect(planningSnapshot(cwd).phase).toBe("review");
     });
 
     it("keeps the server-only preparedRun out of every op's snapshot", () => {
@@ -774,7 +487,7 @@ describe("outline-ops", () => {
       expect(approved.ok).toBe(true);
       if (!approved.ok) return;
       expect(Object.keys(approved.snapshot)).not.toContain("preparedRun");
-      expect(Object.keys(outlineSnapshot({ cwd }))).not.toContain("preparedRun");
+      expect(Object.keys(planningSnapshot(cwd))).not.toContain("preparedRun");
       // Redacted at the seam only — the server still holds it for Re-propose.
       expect(getState(cwd).preparedRun).toBe(preparedRun);
     });
@@ -799,7 +512,7 @@ describe("outline-ops", () => {
       expect(approved.ok).toBe(true);
       if (!approved.ok) return;
       expect(Object.keys(approved.snapshot)).not.toContain("runId");
-      expect(Object.keys(outlineSnapshot({ cwd }))).not.toContain("runId");
+      expect(Object.keys(planningSnapshot(cwd))).not.toContain("runId");
       // Still there server-side — stale runners compare against it.
       expect(typeof getState(cwd).runId).toBe("number");
     });
@@ -845,7 +558,7 @@ describe("outline-ops", () => {
       patchState(cwd, { phase: "summary" }); // no coverageScope
       const { deps } = makeDeps({ buildCoverage: async () => fresh });
       const r = await coveragePlanResult({ cwd, wikiDir }, deps);
-      expect(errCode(r as OpResult)).toBe("bad-request");
+      expect(errCode(r as PlanningResult)).toBe("bad-request");
     });
 
     it("500s when the live recompute throws", async () => {
@@ -856,7 +569,7 @@ describe("outline-ops", () => {
         },
       });
       const r = await coveragePlanResult({ cwd, wikiDir }, deps);
-      expect(errCode(r as OpResult)).toBe("internal");
+      expect(errCode(r as PlanningResult)).toBe("internal");
     });
   });
 });
