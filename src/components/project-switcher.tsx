@@ -182,18 +182,19 @@ export function ProjectSwitcher({ initial }: Props) {
     <div className="relative" ref={panelRef}>
       <button
         onClick={toggleOpen}
-        className="flex items-center gap-2 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs font-medium hover:bg-muted disabled:opacity-50"
+        aria-label={`Switch project. Current project: ${current?.name ?? "No project"}`}
+        className="flex h-8 items-center gap-2 rounded-md border border-border bg-background px-2 text-xs font-medium hover:bg-muted disabled:opacity-50 sm:px-2.5"
         disabled={isPending}
       >
         <Folder className="size-3.5 text-muted-foreground" />
-        <span className="max-w-[180px] truncate">
+        <span className="hidden max-w-[180px] truncate md:inline">
           {current?.name ?? "No project"}
         </span>
-        <ChevronsUpDown className="size-3 text-muted-foreground" />
+        <ChevronsUpDown className="hidden size-3 text-muted-foreground sm:block" />
       </button>
 
       {open && (
-        <div className="absolute right-0 top-9 z-50 w-80 rounded-lg border border-border bg-popover shadow-xl">
+        <div className="fixed inset-x-2 top-14 z-50 rounded-lg border border-border bg-popover shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-9 sm:w-80">
           <div className="border-b border-border p-2">
             <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
               Projects

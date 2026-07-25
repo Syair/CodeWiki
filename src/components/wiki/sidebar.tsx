@@ -2,7 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import {
   Activity,
   CalendarClock,
@@ -15,6 +22,8 @@ import {
   Combine,
   Network,
   Boxes,
+  Menu,
+  X,
 } from "lucide-react";
 import type { PageSummary } from "@/lib/wiki/read";
 import type { PageType } from "@/lib/wiki/schema";
@@ -27,6 +36,7 @@ import type {
 import { STATE_DOT, STATE_LABEL, TYPE_ACCENT, PAGE_TYPE_LABEL } from "./vocab";
 import { pageUrl, parseCanonicalPageSegment } from "@/lib/wiki/page-url";
 import { activeAncestorSlugs } from "./sidebar-selection";
+import { useDialogPanel } from "./modal-shell";
 
 // Type no longer groups the sidebar (ADR-0013: navigation is a forest). It
 // still orders roots and siblings so the Overview and Flows surface first.
@@ -320,8 +330,25 @@ export function WikiSidebar({
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [outlinePhase, setOutlinePhase] = useState<OutlinePhase>("idle");
   const [driftBySlug, setDriftBySlug] = useState<Record<string, RefStatus>>({});
+  const [mobileOpen, setMobileOpen] = useState(false);
   const selectedPageRef = useRef<HTMLAnchorElement>(null);
+  const mobileCloseRef = useRef<HTMLButtonElement>(null);
   const { width, startResize } = useSidebarWidth();
+  const closeMobile = useCallback(() => setMobileOpen(false), []);
+  const { panelRef, dialogProps } = useDialogPanel({
+    open: mobileOpen,
+    onClose: closeMobile,
+    initialFocus: mobileCloseRef,
+  });
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const prior = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prior;
+    };
+  }, [mobileOpen]);
 
   // The wiki layout persists across client-side page navigation, so the
   // sidebar keeps its old scroll position. Reveal the newly active row after
@@ -403,10 +430,61 @@ export function WikiSidebar({
 
   return (
     <>
-    <aside
-      style={{ width }}
-      className="hidden shrink-0 overflow-y-auto border-r border-border bg-sidebar px-3 py-4 md:block"
-    >
+      <div className="absolute inset-x-0 top-0 z-20 flex h-11 items-center border-b border-border bg-background/95 px-3 backdrop-blur md:hidden">
+        <button
+          type="button"
+          onClick={() => setMobileOpen(true)}
+          aria-expanded={mobileOpen}
+          aria-controls="wiki-navigation"
+          className="flex h-8 items-center gap-2 rounded-md border border-border bg-background px-2.5 text-sm font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <Menu className="size-4" aria-hidden="true" />
+          Browse wiki
+        </button>
+      </div>
+      {mobileOpen ? (
+        <button
+          type="button"
+          aria-label="Close wiki navigation"
+          onClick={closeMobile}
+          className="fixed inset-0 z-40 bg-black/50 md:hidden"
+        />
+      ) : null}
+      <aside
+        id="wiki-navigation"
+        ref={panelRef}
+        {...(mobileOpen ? dialogProps : {})}
+        aria-label={mobileOpen ? "Wiki navigation" : undefined}
+        style={
+          { "--wiki-sidebar-width": `${width}px` } as CSSProperties
+        }
+        onClickCapture={(event) => {
+          if (
+            mobileOpen &&
+            event.target instanceof Element &&
+            event.target.closest("a[href]")
+          ) {
+            closeMobile();
+          }
+        }}
+        className={`shrink-0 overflow-y-auto border-r border-border bg-sidebar px-3 py-4 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:static md:z-auto md:block md:w-[var(--wiki-sidebar-width)] ${
+          mobileOpen
+            ? "fixed inset-y-0 left-0 z-50 block w-[min(20rem,calc(100vw-3rem))] shadow-2xl"
+            : "hidden"
+        }`}
+      >
+        <div className="-mx-1 mb-3 flex items-center justify-between border-b border-border px-1 pb-3 md:hidden">
+          <p className="text-sm font-semibold">Wiki navigation</p>
+          <button
+            ref={mobileCloseRef}
+            type="button"
+            onClick={closeMobile}
+            aria-label="Close wiki navigation"
+            className="flex size-8 items-center justify-center rounded-md hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <X className="size-4" aria-hidden="true" />
+          </button>
+        </div>
       <nav aria-label="Wiki views" className="space-y-0.5">
         <Link
           href="/wiki/plan"
@@ -521,15 +599,15 @@ export function WikiSidebar({
           <FreshnessLegend />
         </>
       )}
-    </aside>
-    <div
-      onPointerDown={startResize}
-      role="separator"
-      aria-orientation="vertical"
-      aria-label="Resize sidebar"
-      title="Drag to resize"
-      className="hidden w-1.5 shrink-0 cursor-col-resize bg-transparent transition-colors hover:bg-primary/30 md:block"
-    />
+      </aside>
+      <div
+        onPointerDown={startResize}
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize sidebar"
+        title="Drag to resize"
+        className="hidden w-1.5 shrink-0 cursor-col-resize bg-transparent transition-colors hover:bg-primary/30 md:block"
+      />
     </>
   );
 }

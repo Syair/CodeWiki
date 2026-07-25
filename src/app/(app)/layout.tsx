@@ -15,7 +15,7 @@ export default async function AppLayout({
 
   return (
     <div className="flex h-screen flex-col">
-      <header className="z-30 flex shrink-0 items-center gap-3 border-b border-border bg-background/95 px-5 py-2.5 backdrop-blur">
+      <header className="z-30 flex shrink-0 items-center gap-2 border-b border-border bg-background/95 px-3 py-2.5 backdrop-blur sm:gap-3 sm:px-5">
         <Link
           href="/"
           className="flex shrink-0 items-center gap-2 text-sm font-semibold"
@@ -28,7 +28,7 @@ export default async function AppLayout({
             className="size-6"
             priority
           />
-          CodeWiki
+          <span className="hidden sm:inline">CodeWiki</span>
         </Link>
         <HeaderActions />
         <GlobalAgentControl />

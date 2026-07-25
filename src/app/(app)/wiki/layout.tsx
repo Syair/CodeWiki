@@ -19,9 +19,9 @@ export default async function WikiLayout({
   // with the rest of the sidebar on router.refresh() after a queue action.
   const reviewQueueCount = (await loadReviewQueue(wikiDir)).length;
   return (
-    <div className="flex min-h-0 min-w-0 max-w-full flex-1 overflow-hidden">
+    <div className="relative flex min-h-0 min-w-0 max-w-full flex-1 overflow-hidden">
       <WikiSidebar pages={pages} reviewQueueCount={reviewQueueCount} />
-      <div className="flex min-w-0 flex-1 flex-col">{children}</div>
+      <div className="flex min-w-0 flex-1 flex-col pt-11 md:pt-0">{children}</div>
       <CommandPalette />
     </div>
   );
