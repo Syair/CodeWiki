@@ -16,6 +16,8 @@
 /test-results/
 /playwright-report/
 /blob-report/
+# review screenshots (e2e/screenshots.spec.ts) — regenerated on demand
+/screenshots/
 
 # next.js
 /.next/

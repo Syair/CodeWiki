@@ -1,0 +1,83 @@
+import { expect, test } from "@playwright/test";
+import { pageHrefs } from "./helpers";
+
+/**
+ * Screenshots of the surfaces this branch changed, for visual review.
+ *
+ * Not assertions — these exist so a UI change can be *looked* at rather than
+ * described, which a diff of Tailwind classes cannot do. Skipped unless
+ * `CODEWIKI_SHOTS` is set, so the normal suite stays fast and does not write
+ * files.
+ *
+ *   CODEWIKI_SHOTS=1 pnpm test:e2e e2e/screenshots.spec.ts
+ */
+test.skip(!process.env.CODEWIKI_SHOTS, "set CODEWIKI_SHOTS=1 to capture");
+
+const shot = (name: string) => `screenshots/${name}.png`;
+
+test("phone: content, drawer closed", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: /browse wiki/i })).toBeVisible();
+  await page.screenshot({ path: shot("phone-01-reader"), fullPage: false });
+});
+
+test("phone: navigation drawer open", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/");
+  await page.getByRole("button", { name: /browse wiki/i }).click();
+  await expect(page.locator("#wiki-navigation")).toBeVisible();
+  await page.screenshot({ path: shot("phone-02-drawer") });
+});
+
+test("320px: header does not overflow", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: /browse wiki/i })).toBeVisible();
+  await page.screenshot({ path: shot("phone-03-320-header"), clip: { x: 0, y: 0, width: 320, height: 120 } });
+});
+
+test("desktop: reader with the skip link focused", async ({ page }) => {
+  await page.goto("/wiki/graph");
+  const skip = page.getByRole("link", { name: "Skip to main content" });
+  // Retry the Tab until it lands: pressing it the instant a route paints races
+  // hydration, and this spec only needs the focused state on screen.
+  await expect(async () => {
+    await page.keyboard.press("Tab");
+    await expect(skip).toBeFocused({ timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
+  await page.screenshot({
+    path: shot("desktop-01-skip-link"),
+    clip: { x: 0, y: 0, width: 1280, height: 160 },
+  });
+});
+
+test("desktop: reader, cross-links and the On this page rail", async ({ page }) => {
+  await page.goto("/wiki/api-request-hardening");
+  await expect(page.locator("main h1").first()).toBeVisible();
+  await page.screenshot({ path: shot("desktop-02-reader") });
+});
+
+test("desktop: graph with filters in the URL", async ({ page }) => {
+  await page.goto("/wiki/graph?overlap=1&hulls=1");
+  await expect(page.locator("main canvas").first()).toBeVisible();
+  // Let the force layout settle so the shot is not a starburst.
+  await page.waitForTimeout(4_000);
+  await page.screenshot({ path: shot("desktop-03-graph") });
+});
+
+test("desktop: project switcher add-project form", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /switch project/i }).click();
+  await page.getByRole("button", { name: /add project/i }).click();
+  await expect(page.getByLabel(/codebase path/i)).toBeVisible();
+  await page.screenshot({ path: shot("desktop-04-add-project"), clip: { x: 880, y: 0, width: 400, height: 520 } });
+});
+
+test("desktop: coverage map node with a focus ring", async ({ page }) => {
+  await page.goto("/wiki/coverage/map");
+  const node = page.locator("svg g[role=button]").first();
+  await expect(node).toBeVisible({ timeout: 60_000 });
+  await node.focus();
+  await page.screenshot({ path: shot("desktop-05-map-focus") });
+});
