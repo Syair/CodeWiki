@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, parse } from "node:path";
+import { dirname, join, parse, sep } from "node:path";
 import { samePath } from "./registry";
 
 /**
@@ -166,5 +166,112 @@ describe("registry file handling", () => {
 
     expect((await readdir(dest)).sort()).toEqual(["auth-flow.mdx", "index.json"]);
     await expect(stat(wiki)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  /**
+   * A project's identity is a host filesystem path, and the same directory
+   * reaches these functions spelled differently all the time — a trailing
+   * separator from shell completion, a `..` from a script, a different case on
+   * Windows/macOS. Under raw `===` each spelling became a *separate project*:
+   * two entries for one directory, two wikis writing it, and per-user state
+   * (catch-up baseline, reviewed pages, planning decisions) split between them.
+   */
+  describe("project path identity", () => {
+    /** Spellings of `projectDir` that name the same directory on any platform. */
+    const aliases = (p: string): string[] => [
+      p + sep,
+      join(p, "sub", ".."),
+      p.split(sep).join("/"),
+    ];
+
+    it("does not register a second project for another spelling of one directory", async () => {
+      const registry = await freshRegistry(projectDir);
+      await registry.loadRegistry();
+
+      for (const alias of aliases(projectDir)) {
+        expect((await registry.addProject({ path: alias })).path).toBe(projectDir);
+      }
+
+      expect((await registry.loadRegistry()).projects).toHaveLength(1);
+    });
+
+    it("stores a normalized path even when the caller supplies a messy one", async () => {
+      const registry = await freshRegistry(projectDir);
+      await registry.loadRegistry();
+      const other = join(workspace, "other");
+      await mkdir(other, { recursive: true });
+
+      const added = await registry.addProject({ path: join(other, "sub", "..") + sep });
+
+      expect(added.path).toBe(other);
+      // basename() ran on the normalized path, so the name isn't "" or "..".
+      expect(added.name).toBe("other");
+    });
+
+    it("reads back per-user state written under a different spelling", async () => {
+      const registry = await freshRegistry(projectDir);
+      await registry.loadRegistry();
+
+      await registry.markPageReviewed(projectDir + sep, "page-a");
+      expect(await registry.getReviewedPageIds(projectDir)).toEqual(["page-a"]);
+
+      await registry.markReviewed(join(projectDir, "sub", ".."), "abc123");
+      expect((await registry.getProjectByPath(projectDir))?.lastReviewedSha).toBe(
+        "abc123",
+      );
+      // …and the documented coupling still fires: advancing the baseline clears
+      // the granular set, even though the two calls spelled the path differently.
+      expect(await registry.getReviewedPageIds(projectDir)).toEqual([]);
+    });
+
+    it("normalizes currentPath to the stored spelling", async () => {
+      // The switcher compares `projects[].path === currentPath` in the browser,
+      // where there is no samePath to lean on, so the registry has to hand it a
+      // currentPath that matches an entry exactly.
+      const registry = await freshRegistry(projectDir);
+      await registry.loadRegistry();
+
+      await registry.setCurrentProject(projectDir + sep);
+      const reg = await registry.loadRegistry();
+
+      expect(reg.currentPath).toBe(projectDir);
+      expect(reg.projects.map((p) => p.path)).toContain(reg.currentPath);
+    });
+
+    it("removes a project addressed by another spelling", async () => {
+      const registry = await freshRegistry(projectDir);
+      await registry.loadRegistry();
+      // A second project so the registry stays non-empty — emptying it would
+      // just re-bootstrap projectDir from CODEWIKI_TARGET on the next load.
+      const other = join(workspace, "other");
+      await mkdir(other, { recursive: true });
+      await registry.addProject({ path: other });
+
+      await registry.removeProject(projectDir + sep);
+
+      const reg = await registry.loadRegistry();
+      expect(reg.projects.map((p) => p.path)).toEqual([other]);
+      expect(reg.currentPath).toBe(other);
+    });
+
+    it("dedupes a case-variant path where the filesystem would", async () => {
+      // Only meaningful where the OS itself is case-insensitive: elsewhere the
+      // upper-cased directory genuinely doesn't exist, and addProject rejects it
+      // at the stat() guard long before identity matters.
+      const caseInsensitive =
+        process.platform === "win32" || process.platform === "darwin";
+      const registry = await freshRegistry(projectDir);
+      await registry.loadRegistry();
+      const shouted = projectDir.toUpperCase();
+
+      if (caseInsensitive) {
+        expect((await registry.addProject({ path: shouted })).path).toBe(projectDir);
+        expect((await registry.loadRegistry()).projects).toHaveLength(1);
+      } else {
+        await expect(registry.addProject({ path: shouted })).rejects.toThrow(
+          /not a directory/,
+        );
+      }
+    });
   });
 });

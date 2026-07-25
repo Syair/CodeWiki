@@ -11,6 +11,12 @@
  * the config path — see {@link mutateRegistry}. This file gates every request
  * (`getTargetCwd` → `loadRegistry`), so an unreadable one must degrade, never
  * throw.
+ *
+ * A project's identity is its source root, and that identity is *normalized*:
+ * paths are stored through {@link storedPath} and looked up through
+ * {@link findProject}, which compares under {@link samePath}. Raw string
+ * equality would make `C:\Repo`, `C:\repo\` and `C:/Repo/sub/..` three
+ * different projects pointing at one directory.
  */
 
 import {
@@ -143,7 +149,7 @@ async function readBootstrapped(): Promise<{ registry: Registry; bootstrapped: b
   if (reg.projects.length > 0 && reg.currentPath) {
     return { registry: reg, bootstrapped: false };
   }
-  const fallback = process.env.CODEWIKI_TARGET ?? process.cwd();
+  const fallback = storedPath(process.env.CODEWIKI_TARGET ?? process.cwd());
   if (!(await pathIsDirectory(fallback))) return { registry: reg, bootstrapped: false };
 
   const bootstrap: Project = {
@@ -151,13 +157,11 @@ async function readBootstrapped(): Promise<{ registry: Registry; bootstrapped: b
     name: basename(fallback) || "Project",
     addedAt: new Date().toISOString(),
   };
+  const already = findProject(reg, fallback);
   return {
     registry: {
-      projects:
-        reg.projects.find((p) => p.path === fallback) === undefined
-          ? [...reg.projects, bootstrap]
-          : reg.projects,
-      currentPath: reg.currentPath ?? bootstrap.path,
+      projects: already ? reg.projects : [...reg.projects, bootstrap],
+      currentPath: reg.currentPath ?? (already ?? bootstrap).path,
     },
     bootstrapped: true,
   };
@@ -212,7 +216,7 @@ export async function loadRegistry(): Promise<Registry> {
 export async function getCurrentProject(): Promise<Project | null> {
   const reg = await loadRegistry();
   if (!reg.currentPath) return null;
-  return reg.projects.find((p) => p.path === reg.currentPath) ?? null;
+  return findProject(reg, reg.currentPath) ?? null;
 }
 
 export async function addProject(input: {
@@ -225,20 +229,23 @@ export async function addProject(input: {
   if (!(await pathIsDirectory(input.path))) {
     throw new Error(`path is not a directory: ${input.path}`);
   }
-  const outputPath = normalizeOutputPath(input.outputPath, input.path);
+  // Normalize before anything keys on it, so the entry we write and every later
+  // lookup agree on one spelling of this directory.
+  const path = storedPath(input.path);
+  const outputPath = normalizeOutputPath(input.outputPath, path);
   return mutateRegistry((reg) => {
     if (outputPath !== undefined) {
-      assertOutputPath(reg, input.path, outputPath);
+      assertOutputPath(reg, path, outputPath);
     }
-    const existing = reg.projects.find((p) => p.path === input.path);
+    const existing = findProject(reg, path);
     if (existing) {
       if (input.name && input.name !== existing.name) existing.name = input.name;
       if (outputPath !== undefined) existing.outputPath = outputPath;
       return existing;
     }
     const next: Project = {
-      path: input.path,
-      name: input.name?.trim() || basename(input.path) || "Project",
+      path,
+      name: input.name?.trim() || basename(path) || "Project",
       addedAt: new Date().toISOString(),
       ...(outputPath !== undefined ? { outputPath } : {}),
     };
@@ -259,7 +266,7 @@ export function effectiveWikiDir(project: Project): string {
 /** Look up a registered project by its source root. Null if not registered. */
 export async function getProjectByPath(path: string): Promise<Project | null> {
   const reg = await loadRegistry();
-  return reg.projects.find((p) => p.path === path) ?? null;
+  return findProject(reg, path) ?? null;
 }
 
 /**
@@ -337,6 +344,41 @@ export function samePath(a: string, b: string): boolean {
   return canonicalPath(a) === canonicalPath(b);
 }
 
+/**
+ * The form a project path is *stored* in. `resolve()` collapses `.`/`..`,
+ * normalizes separators, and drops a trailing one, so `C:\repo\` and
+ * `C:/repo/sub/..` land on the same string. Case is deliberately preserved:
+ * this is the path shown in the switcher and handed to the coding Agent, and
+ * only {@link canonicalPath} — comparison — folds it.
+ */
+function storedPath(p: string): string {
+  return resolve(p);
+}
+
+/**
+ * Look a project up by its source root, under {@link samePath} rather than
+ * string equality. Every registry entry is keyed on a host filesystem path, and
+ * the same directory arrives spelled differently all the time: a trailing
+ * separator from a shell tab-completion, `C:\Repo` vs `c:\repo` on Windows,
+ * `/Users/me/Repo` vs `/Users/me/repo` on default macOS. Comparing raw strings
+ * made those *different projects* — a second registry entry pointing at one
+ * directory, two wikis writing it, and per-user state (catch-up baseline,
+ * reviewed pages, planning decisions) split across the pair.
+ */
+function findProject(reg: Registry, path: string): Project | undefined {
+  return reg.projects.find((p) => samePath(p.path, path));
+}
+
+/**
+ * {@link findProject} or throw the "not registered" error every mutator here
+ * reports identically.
+ */
+function requireProject(reg: Registry, path: string): Project {
+  const target = findProject(reg, path);
+  if (!target) throw new Error(`Project not registered: ${path}`);
+  return target;
+}
+
 /** Whether `ancestor` *is* `descendant` or contains it, under {@link canonicalPath}. */
 function containsPath(ancestor: string, descendant: string): boolean {
   const a = canonicalPath(ancestor);
@@ -352,7 +394,7 @@ function containsPath(ancestor: string, descendant: string): boolean {
  */
 function assertOutputPath(reg: Registry, path: string, outputPath: string): void {
   for (const p of reg.projects) {
-    if (p.path === path) continue;
+    if (samePath(p.path, path)) continue;
     if (samePath(effectiveWikiDir(p), outputPath)) {
       throw new Error(
         `Output path collides with project "${p.name}" (${p.path}). ` +
@@ -444,9 +486,8 @@ export async function setOutputPath(
 ): Promise<Project> {
   const normalized = normalizeOutputPath(outputPath, path);
   return mutateRegistry((reg) => {
-    const target = reg.projects.find((p) => p.path === path);
-    if (!target) throw new Error(`Project not registered: ${path}`);
-    if (normalized !== undefined) assertOutputPath(reg, path, normalized);
+    const target = requireProject(reg, path);
+    if (normalized !== undefined) assertOutputPath(reg, target.path, normalized);
     if (normalized !== undefined) target.outputPath = normalized;
     else delete target.outputPath;
     return target;
@@ -469,11 +510,10 @@ export async function migrateOutput(
 ): Promise<Project> {
   const normalized = normalizeOutputPath(outputPath, path);
   return mutateRegistry(async (reg) => {
-    const target = reg.projects.find((p) => p.path === path);
-    if (!target) throw new Error(`Project not registered: ${path}`);
+    const target = requireProject(reg, path);
 
     const dest = normalized ?? join(target.path, WIKI_DIR);
-    assertOutputPath(reg, path, dest);
+    assertOutputPath(reg, target.path, dest);
 
     const src = effectiveWikiDir(target);
     if (!samePath(src, dest)) {
@@ -505,11 +545,11 @@ export async function migrateOutput(
 
 export async function setCurrentProject(path: string): Promise<Project> {
   return mutateRegistry((reg) => {
-    const target = reg.projects.find((p) => p.path === path);
-    if (!target) {
-      throw new Error(`Project not registered: ${path}`);
-    }
-    reg.currentPath = path;
+    const target = requireProject(reg, path);
+    // The entry's own spelling, not the caller's: `currentPath` is matched
+    // against `projects[].path` by the switcher's client-side render too, and
+    // that comparison has no samePath to lean on.
+    reg.currentPath = target.path;
     return target;
   });
 }
@@ -526,10 +566,7 @@ export async function markReviewed(
   sha: string,
 ): Promise<Project> {
   return mutateRegistry((reg) => {
-    const target = reg.projects.find((p) => p.path === path);
-    if (!target) {
-      throw new Error(`Project not registered: ${path}`);
-    }
+    const target = requireProject(reg, path);
     target.lastReviewedSha = sha;
     target.lastReviewedAt = new Date().toISOString();
     delete target.reviewedPageIds; // coupling: bulk-accept clears the granular set
@@ -543,8 +580,7 @@ export async function markReviewed(
  */
 export async function getReviewedPageIds(path: string): Promise<string[]> {
   const reg = await loadRegistry();
-  const target = reg.projects.find((p) => p.path === path);
-  return target?.reviewedPageIds ?? [];
+  return findProject(reg, path)?.reviewedPageIds ?? [];
 }
 
 /**
@@ -557,10 +593,7 @@ export async function markPageReviewed(
   pageId: string,
 ): Promise<Project> {
   return mutateRegistry((reg) => {
-    const target = reg.projects.find((p) => p.path === path);
-    if (!target) {
-      throw new Error(`Project not registered: ${path}`);
-    }
+    const target = requireProject(reg, path);
     const set = new Set(target.reviewedPageIds ?? []);
     set.add(pageId);
     target.reviewedPageIds = [...set];
@@ -570,7 +603,7 @@ export async function markPageReviewed(
 
 export async function getPlanningDecisions(path: string): Promise<PlanningDecision[]> {
   const reg = await loadRegistry();
-  return reg.projects.find((project) => project.path === path)?.planningDecisions ?? [];
+  return findProject(reg, path)?.planningDecisions ?? [];
 }
 
 export async function savePlanningDecision(
@@ -578,8 +611,7 @@ export async function savePlanningDecision(
   decision: PlanningDecision,
 ): Promise<Project> {
   return mutateRegistry((reg) => {
-    const target = reg.projects.find((project) => project.path === path);
-    if (!target) throw new Error(`Project not registered: ${path}`);
+    const target = requireProject(reg, path);
     const decisions = (target.planningDecisions ?? []).filter((item) => item.key !== decision.key);
     target.planningDecisions = [...decisions, decision];
     return target;
@@ -588,8 +620,7 @@ export async function savePlanningDecision(
 
 export async function removePlanningDecision(path: string, key: string): Promise<Project> {
   return mutateRegistry((reg) => {
-    const target = reg.projects.find((project) => project.path === path);
-    if (!target) throw new Error(`Project not registered: ${path}`);
+    const target = requireProject(reg, path);
     target.planningDecisions = (target.planningDecisions ?? []).filter((item) => item.key !== key);
     return target;
   });
@@ -597,8 +628,7 @@ export async function removePlanningDecision(path: string, key: string): Promise
 
 export async function clearPlanningDecisions(path: string): Promise<Project> {
   return mutateRegistry((reg) => {
-    const target = reg.projects.find((project) => project.path === path);
-    if (!target) throw new Error(`Project not registered: ${path}`);
+    const target = requireProject(reg, path);
     delete target.planningDecisions;
     return target;
   });
@@ -613,10 +643,7 @@ export async function markConsolidated(
   pageCount: number,
 ): Promise<Project> {
   return mutateRegistry((reg) => {
-    const target = reg.projects.find((p) => p.path === path);
-    if (!target) {
-      throw new Error(`Project not registered: ${path}`);
-    }
+    const target = requireProject(reg, path);
     target.lastConsolidatedPageCount = pageCount;
     target.lastConsolidatedAt = new Date().toISOString();
     return target;
@@ -625,10 +652,10 @@ export async function markConsolidated(
 
 export async function removeProject(path: string): Promise<void> {
   await mutateRegistry((reg) => {
-    const remaining = reg.projects.filter((p) => p.path !== path);
+    const remaining = reg.projects.filter((p) => !samePath(p.path, path));
     if (remaining.length === reg.projects.length) return; // not present, no-op
     reg.projects = remaining;
-    if (reg.currentPath === path) {
+    if (reg.currentPath !== null && samePath(reg.currentPath, path)) {
       reg.currentPath = remaining[0]?.path ?? null;
     }
   });
