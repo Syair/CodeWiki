@@ -594,15 +594,17 @@ export function ReviewView({
                     className="mt-3 w-full border-0 border-b border-border bg-transparent px-0 py-1 text-3xl font-semibold tracking-tight outline-none focus:border-primary"
                   />
                 ) : (
-                  <h1
-                    onClick={() => {
-                      setTitleDraft(selected.title);
-                      setEditingTitle(true);
-                    }}
-                    className="mt-3 cursor-text text-3xl font-semibold tracking-tight hover:text-primary/90"
-                    title="Click to rename"
-                  >
-                    {selected.title}
+                  <h1 className="mt-3 text-3xl font-semibold tracking-tight">
+                    <EditTrigger
+                      action="Rename this page"
+                      onEdit={() => {
+                        setTitleDraft(selected.title);
+                        setEditingTitle(true);
+                      }}
+                      className="hover:text-primary/90"
+                    >
+                      {selected.title}
+                    </EditTrigger>
                   </h1>
                 )}
 
@@ -623,15 +625,16 @@ export function ReviewView({
                       className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm leading-relaxed outline-none focus:ring-2 focus:ring-ring/40"
                     />
                   ) : (
-                    <p
-                      onClick={() => {
+                    <EditTrigger
+                      action="Edit this page's purpose"
+                      onEdit={() => {
                         setPurposeDraft(selected.purpose);
                         setEditingPurpose(true);
                       }}
-                      className="cursor-text rounded-md border border-transparent px-1 py-1 leading-relaxed text-foreground/85 hover:border-border hover:bg-muted/30"
+                      className="rounded-md border border-transparent px-1 py-1 leading-relaxed text-foreground/85 hover:border-border hover:bg-muted/30"
                     >
                       {selected.purpose}
-                    </p>
+                    </EditTrigger>
                   )}
                 </div>
 
@@ -655,15 +658,16 @@ export function ReviewView({
                       className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm leading-relaxed outline-none focus:ring-2 focus:ring-ring/40"
                     />
                   ) : (
-                    <p
-                      onClick={() => {
+                    <EditTrigger
+                      action="Edit the topic sent to the per-page agent"
+                      onEdit={() => {
                         setTopicDraft(selected.topic);
                         setEditingTopic(true);
                       }}
-                      className="cursor-text rounded-md border border-transparent px-1 py-1 font-mono text-xs leading-relaxed text-foreground/85 hover:border-border hover:bg-muted/30"
+                      className="rounded-md border border-transparent px-1 py-1 font-mono text-xs leading-relaxed text-foreground/85 hover:border-border hover:bg-muted/30"
                     >
                       {selected.topic}
-                    </p>
+                    </EditTrigger>
                   )}
                 </div>
 
@@ -861,6 +865,45 @@ export function ReviewView({
         </main>
       </div>
     </div>
+  );
+}
+
+/**
+ * The display half of a click-to-edit field: shows the current value and swaps
+ * in the editor when activated.
+ *
+ * It has to be a real `<button>`. The title, purpose, and topic each used to be
+ * a bare `onClick` on an `<h1>`/`<p>`, which a pointer could reach and a keyboard
+ * could not: no tab stop, no Enter or Space, and nothing telling a screen-reader
+ * user the text did anything at all. Renaming a proposed page — the whole point
+ * of the review step — was mouse-only.
+ *
+ * The value stays the accessible *name* (so the field still announces what it
+ * holds) and `action` becomes the description, which is the pairing a
+ * click-to-edit control wants. `cursor-text` keeps the "this is editable prose"
+ * affordance a button would otherwise lose.
+ */
+function EditTrigger({
+  action,
+  onEdit,
+  className,
+  children,
+}: {
+  /** What activating this does, e.g. "Rename this page". */
+  action: string;
+  onEdit: () => void;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onEdit}
+      title={action}
+      className={`w-full cursor-text text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${className ?? ""}`}
+    >
+      {children}
+    </button>
   );
 }
 

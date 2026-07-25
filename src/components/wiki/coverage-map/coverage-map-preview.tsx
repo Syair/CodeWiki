@@ -115,6 +115,11 @@ function MapCanvas({
     () => new Map(positioned.map((node) => [node.id, node])),
     [positioned],
   );
+  // Each node is a focusable `<g>` that turns the browser's own focus ring off.
+  // Tracking focus lets us draw a replacement *inside* the SVG: CSS `outline`
+  // support on SVG containers varies by engine, and a keyboard user tabbing
+  // through a 40-node map with no visible position has no way to use it at all.
+  const [focusedId, setFocusedId] = useState<string | null>(null);
 
   if (nodes.length === 0) {
     return (
@@ -163,6 +168,7 @@ function MapCanvas({
         const documentedWidth = (node.counts.documented / node.fileCount) * barWidth;
         const mappedWidth = (node.counts.mapped / node.fileCount) * barWidth;
         const radius = 10 + Math.min(11, Math.sqrt(node.degree) * 1.6);
+        const focused = focusedId === node.id;
         return (
           <g
             key={node.id}
@@ -172,6 +178,8 @@ function MapCanvas({
             aria-label={`${node.title}. ${node.subtitle}. ${node.navigable ? "Open next level" : "Show file details"}`}
             className="cursor-pointer outline-none"
             onClick={() => onOpen(node)}
+            onFocus={() => setFocusedId(node.id)}
+            onBlur={() => setFocusedId(null)}
             onKeyDown={(event) => {
               if (event.key === "Enter" || event.key === " ") {
                 event.preventDefault();
@@ -182,6 +190,16 @@ function MapCanvas({
             <title>{`${node.title} — ${node.subtitle}`}</title>
             {isFile ? (
               <>
+                {focused ? (
+                  <circle
+                    r={radius + 11}
+                    fill="none"
+                    stroke="currentColor"
+                    className="text-ring"
+                    strokeWidth="2.5"
+                    strokeDasharray="4 3"
+                  />
+                ) : null}
                 {selected ? (
                   <circle r={radius + 7} fill="none" stroke={colors.dot} strokeWidth="3" opacity="0.45" />
                 ) : null}
@@ -209,6 +227,20 @@ function MapCanvas({
               </>
             ) : (
               <>
+                {focused ? (
+                  <rect
+                    x="-84"
+                    y="-45"
+                    width="168"
+                    height="90"
+                    rx="22"
+                    fill="none"
+                    stroke="currentColor"
+                    className="text-ring"
+                    strokeWidth="2.5"
+                    strokeDasharray="4 3"
+                  />
+                ) : null}
                 <rect
                   x="-78"
                   y="-39"
