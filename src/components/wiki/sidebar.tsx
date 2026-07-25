@@ -373,7 +373,9 @@ export function WikiSidebar({
     .join(",");
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/drift?all=1", { cache: "no-store" })
+    // `no-cache` so the route's ETag can answer 304 when nothing has drifted —
+    // `no-store` would skip the cache and re-download the whole rollup.
+    fetch("/api/drift?all=1", { cache: "no-cache" })
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { pages: PageDriftSummary[] } | null) => {
         if (cancelled || !d) return;
@@ -387,26 +389,68 @@ export function WikiSidebar({
     };
   }, [driftKey]);
 
-  // Light-touch poll of outline state so the "Plan pages" button can show
-  // "Resume planning →" when something is in flight. 5s is enough — this is
-  // navigational chrome, not the in-flight progress view.
+  // Poll outline state so the "Plan pages" button can offer "Resume planning →"
+  // when something is in flight.
+  //
+  // This sidebar is resident on every wiki route, so a flat 5s interval was a
+  // request every five seconds for the entire time the app was open — in a
+  // background tab, on an idle wiki, forever, to learn "still idle" (AUD-014).
+  // Two things fix that without losing responsiveness where it matters:
+  //
+  //   - Nothing polls while the tab is hidden. A hidden tab cannot show the
+  //     button, and the state is re-read the moment it comes back.
+  //   - Idle backs off to 30s. A run in flight keeps the 5s cadence, because that
+  //     is when the answer changes; an idle wiki's only source of change is
+  //     another tab or process, which 30s notices soon enough for a nav affordance.
+  //
+  // Both cadences are wall-clock timeouts rather than an interval, so a slow
+  // response cannot stack requests.
   useEffect(() => {
     let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let active = false;
+
+    const schedule = () => {
+      if (cancelled || document.hidden) return;
+      timer = setTimeout(tick, active ? 5_000 : 30_000);
+    };
+
     const tick = async () => {
+      if (cancelled || document.hidden) return;
       try {
         const res = await fetch("/api/outline/state", { cache: "no-store" });
-        if (!res.ok) return;
-        const data = (await res.json()) as OutlineStateSnapshot;
-        if (!cancelled) setOutlinePhase(data.phase);
+        if (res.ok) {
+          const data = (await res.json()) as OutlineStateSnapshot;
+          if (cancelled) return;
+          active =
+            data.phase !== "idle" &&
+            data.phase !== "summary" &&
+            data.phase !== "error";
+          setOutlinePhase(data.phase);
+        }
       } catch {
-        // ignore
+        // A failed check is not worth reporting in navigational chrome; the next
+        // one will tell us.
       }
+      schedule();
     };
+
+    // Coming back to the tab is the moment the answer is most likely stale.
+    const onVisible = () => {
+      if (document.hidden) {
+        clearTimeout(timer);
+        return;
+      }
+      clearTimeout(timer);
+      void tick();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     void tick();
-    const id = setInterval(tick, 5000);
+
     return () => {
       cancelled = true;
-      clearInterval(id);
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
 

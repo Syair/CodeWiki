@@ -47,7 +47,8 @@ const GraphCanvas = dynamic(() => import("./graph-canvas"), {
 /** The per-page drift sweep, keyed by slug. Empty when the check itself fails. */
 async function fetchDriftMap(): Promise<Record<string, RefStatus>> {
   try {
-    const res = await fetch("/api/drift?all=1", { cache: "no-store" });
+    // `no-cache`, so the route's ETag can answer 304 on an unchanged rollup.
+    const res = await fetch("/api/drift?all=1", { cache: "no-cache" });
     if (!res.ok) return {};
     const body = (await res.json()) as { pages: PageDriftSummary[] };
     return Object.fromEntries(body.pages.map((p) => [p.slug, p.state]));

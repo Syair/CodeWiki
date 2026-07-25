@@ -97,7 +97,12 @@ export function CommandPalette() {
     setEntries(null);
     setQuery("");
     setSelected(0);
-    fetch("/api/search-index", { cache: "no-store" })
+    // `no-cache`, not `no-store`: both give a fresh corpus on every open, but
+    // `no-store` skips the HTTP cache entirely, so the ETag the route goes to the
+    // trouble of computing never gets used and every open re-downloads the whole
+    // index — 335 KB on this repo (AUD-014). `no-cache` stores the response and
+    // revalidates, so an unchanged corpus costs a 304 instead.
+    fetch("/api/search-index", { cache: "no-cache" })
       .then((r) => (r.ok ? (r.json() as Promise<{ entries: SearchEntry[] }>) : null))
       .then((d) => {
         if (!cancelled) setEntries(d?.entries ?? []);
