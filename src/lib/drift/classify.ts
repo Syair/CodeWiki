@@ -34,6 +34,9 @@ export type RefDrift = {
 export type SymbolResolution =
   | { status: "skipped" }
   | { status: "resolved"; resolved: ResolvedSymbol }
+  /** The cited name matched several declarations in the file — see
+   *  `selectDeclaration`. We can't know which one was hashed, so we say so. */
+  | { status: "ambiguous" }
   | { status: "gone" }
   | { status: "failed" };
 
@@ -57,10 +60,14 @@ function drift(ref: Reference, status: RefStatus, reason: string): RefDrift {
 /**
  * Decide one reference's drift status from its probe. Pure and total.
  *
- * Order matters: an unchanged file (`fileChanged === false`) is fresh before we
- * ever look at `detail` — the git optimization — so a `skipped` resolution is
- * never inspected. Otherwise we dispatch on the reference kind, using captured
- * hashes (the source of truth) first and the git baseline only as a fallback.
+ * Order matters, and the order is: captured hashes decide, git only fills in
+ * for a reference that has none. The git shortcut used to run first and answer
+ * `fresh` on `fileChanged === false` outright — but `git diff` cannot see an
+ * untracked or ignored path, so it reports every such file as unchanged
+ * forever and the shortcut turned a rewritten file into a green badge with the
+ * captured hash never consulted. It now only short-circuits a reference with
+ * no hash, which is the one case where git genuinely is the best evidence we
+ * have (ADR-0002: git is an optimization, never the source of truth).
  */
 export function classifyReference(ref: Reference, probe: Probe): RefDrift {
   if (probe.file === "unsafe-path") {
@@ -72,8 +79,9 @@ export function classifyReference(ref: Reference, probe: Probe): RefDrift {
 
   const { fileChanged, detail } = probe;
 
-  // Git optimization (ADR-0002): an untouched file can't have drifted.
-  if (fileChanged === false) {
+  // Git optimization (ADR-0002), for hash-less references only: an untouched
+  // file can't have drifted, and nothing else could have answered this one.
+  if (fileChanged === false && !ref.body_hash) {
     return drift(ref, "fresh", "File unchanged since generation.");
   }
 
@@ -143,8 +151,15 @@ export function classifyReference(ref: Reference, probe: Probe): RefDrift {
             "broken",
             `Symbol "${ref.symbol}" no longer resolves in this file.`,
           );
-        // Unreachable: the resolver is skipped only when fileChanged === false,
-        // which returned fresh above. Kept for totality.
+        case "ambiguous":
+          return drift(
+            ref,
+            "unknown",
+            `Symbol "${ref.symbol}" matches more than one declaration in this file — ` +
+              `qualify the citation so drift knows which one it means.`,
+          );
+        // Unreachable: the resolver is skipped only for a hash-less reference
+        // in an unchanged file, which returned fresh above. Kept for totality.
         case "skipped":
           return drift(ref, "fresh", "File unchanged since generation.");
         case "resolved": {

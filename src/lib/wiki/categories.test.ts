@@ -90,6 +90,39 @@ describe("validateForest (ADR-0032 invariants)", () => {
     );
   });
 
+  it("flags a page that is its own parent", () => {
+    // What a merge of a parent into its own child used to write to disk: the
+    // survivor and its whole subtree drop out of the forest silently.
+    const nodes = [
+      node("ROOT", "content", null),
+      node("SELF", "content", "SELF", 3),
+      node("BELOW", "content", "SELF", 1),
+    ];
+    const cycles = validateForest(nodes).filter((v) => v.rule === "parent-cycle");
+    expect(cycles.map((v) => v.id)).toEqual(["SELF"]);
+    expect(cycles[0].detail).toContain("its own parent");
+  });
+
+  it("flags every page on a longer cycle, but not the pages hanging below it", () => {
+    const nodes = [
+      node("A", "content", "C"),
+      node("B", "content", "A"),
+      node("C", "content", "B"),
+      node("LEAF", "content", "C"),
+    ];
+    const cycles = validateForest(nodes).filter((v) => v.rule === "parent-cycle");
+    expect(cycles.map((v) => v.id).sort()).toEqual(["A", "B", "C"]);
+  });
+
+  it("does not flag an ordinary deep chain", () => {
+    const nodes = [
+      node("A", "content", null),
+      node("B", "content", "A"),
+      node("C", "content", "B"),
+    ];
+    expect(validateForest(nodes)).toEqual([]);
+  });
+
   it("flags root content once a Category tier exists", () => {
     const nodes = [
       node("CAT", "category", null),

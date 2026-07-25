@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -38,6 +38,10 @@ describe("parseLineRange", () => {
 
 describe("openSourceWindow", () => {
   let dir: string;
+  /** A directory outside `dir`, holding what a hostile link would aim at. */
+  let outside: string;
+  /** A link *to* `dir` — the root itself reached through a link. */
+  let dirLink: string;
   const tenLines = Array.from({ length: 10 }, (_, i) => `line ${i + 1}`).join("\n");
 
   beforeAll(async () => {
@@ -51,10 +55,29 @@ describe("openSourceWindow", () => {
     // > MAX_BYTES of short lines, so the byte cap bites before the line cap.
     await writeFile(join(dir, "huge.ts"), "y;\n".repeat(100_000), "utf8");
     await mkdir(join(dir, "adir.ts"));
+
+    // Links, the way a cloned repo would ship them. Junctions (dir links) are
+    // creatable without elevation on Windows and are plain symlinks elsewhere,
+    // so one fixture covers both platforms' escape.
+    outside = await realpath(await mkdtemp(join(tmpdir(), "codewiki-sw-out-")));
+    await writeFile(join(outside, "secret.ts"), "PRIVATE KEY", "utf8");
+    await symlink(outside, join(dir, "escape"), "junction");
+
+    await mkdir(join(dir, "sub"));
+    await writeFile(join(dir, "sub", "inner.ts"), "inside", "utf8");
+    await symlink(join(dir, "sub"), join(dir, "inward"), "junction");
+
+    dirLink = join(
+      await realpath(await mkdtemp(join(tmpdir(), "codewiki-sw-link-"))),
+      "root",
+    );
+    await symlink(dir, dirLink, "junction");
   });
 
   afterAll(async () => {
     await rm(dir, { recursive: true, force: true });
+    await rm(outside, { recursive: true, force: true });
+    await rm(dirLink, { recursive: true, force: true });
   });
 
   describe("containment and gating (unskippable, before I/O)", () => {
@@ -72,6 +95,38 @@ describe("openSourceWindow", () => {
       for (const path of ["../outside.ts", "sub/../../outside.ts"]) {
         const r = await openSourceWindow({ path }, { cwd: dir });
         expect(r).toMatchObject({ ok: false, code: "escapes-root" });
+      }
+    });
+
+    it("rejects a path whose link target leaves the root", async () => {
+      // The extension allowlist sees the *link's* name (".ts"), and the
+      // lexical resolve stays inside the root — only the real path escapes.
+      const r = await openSourceWindow({ path: "escape/secret.ts" }, { cwd: dir });
+      expect(r).toMatchObject({ ok: false, code: "escapes-root" });
+      expect(JSON.stringify(r)).not.toContain("PRIVATE KEY");
+    });
+
+    it("still reads through a link that stays inside the root", async () => {
+      const w = win(await openSourceWindow({ path: "inward/inner.ts" }, { cwd: dir }));
+      expect(w.body).toBe("inside");
+    });
+
+    it("accepts a cwd that is itself reached through a link", async () => {
+      const w = win(await openSourceWindow({ path: "ten.ts" }, { cwd: dirLink }));
+      expect(w.body).toBe(tenLines);
+    });
+
+    it("accepts a cwd that is not already canonical", async () => {
+      // `tmpdir()` hands back an 8.3 short path on Windows and a symlinked
+      // /var/folders on macOS, and callers pass their cwd verbatim — so the
+      // root has to be canonicalized alongside the file, never the file alone.
+      const rawDir = await mkdtemp(join(tmpdir(), "codewiki-sw-raw-"));
+      try {
+        await writeFile(join(rawDir, "f.ts"), "raw", "utf8");
+        const w = win(await openSourceWindow({ path: "f.ts" }, { cwd: rawDir }));
+        expect(w.body).toBe("raw");
+      } finally {
+        await rm(rawDir, { recursive: true, force: true });
       }
     });
 

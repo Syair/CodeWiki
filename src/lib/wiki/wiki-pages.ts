@@ -24,6 +24,7 @@
  * `cache()`-wrapped variant lives in `wiki-index.ts`, not here.
  */
 
+import { createHash } from "node:crypto";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { PAGE_TYPES, type PageType, type Role } from "@/lib/wiki/schema";
 import type { Frontmatter } from "@/lib/wiki/schema";
@@ -65,20 +66,90 @@ export type PageDoc = {
   body: string;
 };
 
+/** Read fan-out: enough to keep the disk busy, bounded so a big wiki can't EMFILE. */
+const READ_CONCURRENCY = 32;
+
+async function mapConcurrent<T, R>(
+  items: readonly T[],
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i]);
+    }
+  };
+  const width = Math.min(READ_CONCURRENCY, items.length);
+  await Promise.all(Array.from({ length: width }, worker));
+  return out;
+}
+
+/**
+ * Process-level, content-keyed memo for the read view's frontmatter parse
+ * (COD-perf), in the same discipline as `compile-cache.ts`.
+ *
+ * `splitPage` is `yaml.parse` + a zod validation per page, and it dominated the
+ * corpus sweep that every reader navigation, search-index fetch and drift or
+ * graph page load performs. Keying by a hash of the *source* — never by time —
+ * is what makes this safe where `wiki-index.ts` keeps its loader request-scoped:
+ * the page is still read from disk on every call, so an agent that just rewrote
+ * a body hashes to a new key and re-parses. Nothing stale can be served; only an
+ * unchanged byte-for-byte page skips the parse.
+ *
+ * Only the *read* view's fields are memoized. `loadPageDocs`' mutable `data`
+ * object is deliberately excluded — handing the same YAML object to two write
+ * flows is exactly the aliasing the write view is documented to avoid.
+ */
+const PARSE_CACHE_MAX = 2048;
+const parseCache = new Map<string, { frontmatter: Frontmatter; body: string } | null>();
+
+function parseRead(source: string): { frontmatter: Frontmatter; body: string } | null {
+  const key = createHash("sha1").update(source).digest("hex");
+  if (parseCache.has(key)) {
+    // Refresh recency: re-insert so the hottest pages survive eviction.
+    const hit = parseCache.get(key)!;
+    parseCache.delete(key);
+    parseCache.set(key, hit);
+    return hit;
+  }
+
+  const split = splitPage(source);
+  // A page that doesn't parse is memoized as such — the failure is a pure
+  // function of the same bytes, and re-running yaml on it every sweep is waste.
+  const parsed = split ? { frontmatter: split.frontmatter, body: split.body } : null;
+  parseCache.set(key, parsed);
+  if (parseCache.size > PARSE_CACHE_MAX) {
+    const oldest = parseCache.keys().next().value;
+    if (oldest !== undefined) parseCache.delete(oldest);
+  }
+  return parsed;
+}
+
+/** Test/diagnostic hook. */
+export function _clearPageParseCache(): void {
+  parseCache.clear();
+}
+
 /**
  * Read + parse every page in `wikiDir` once. Unreadable pages are skipped;
  * pages whose frontmatter doesn't parse are kept with null `frontmatter`/`body`
  * so lenient consumers still see them. Plain core — call `loadWikiPagesCached`
  * (`wiki-index.ts`) from app/RSC code to share the read across one render.
+ *
+ * Reads fan out (the sweep is pure IO wait, and serializing it forfeited all
+ * overlap); the returned order still follows `listSlugs`.
  */
 export async function loadWikiPages(wikiDir: string): Promise<LoadedPage[]> {
+  const slugs = await listSlugs(wikiDir);
+  const raws = await mapConcurrent(slugs, (slug) => readPage(slug, wikiDir));
   const out: LoadedPage[] = [];
-  for (const slug of await listSlugs(wikiDir)) {
-    const raw = await readPage(slug, wikiDir);
+  for (const raw of raws) {
     if (!raw) continue;
-    const split = splitPage(raw.source);
+    const split = parseRead(raw.source);
     out.push({
-      slug,
+      slug: raw.slug,
       source: raw.source,
       frontmatter: split?.frontmatter ?? null,
       body: split?.body ?? null,

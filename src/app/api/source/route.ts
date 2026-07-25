@@ -61,12 +61,25 @@ const SHIKI_LANG: Record<string, string> = {
   ".sh": "shellscript",
 };
 
+/**
+ * Both themes, always. This is a server route and the reader can toggle the
+ * theme after the response is cached, so the payload cannot depend on which
+ * theme is current: Shiki's CSS-variables mode emits `--shiki-light` and
+ * `--shiki-dark` on every token and the modal picks one with a `dark:` rule.
+ * A single-theme payload rendered github-light on the dark `bg-popover` panel
+ * at roughly 1:1 contrast.
+ */
+const CODE_THEMES = { light: "github-light", dark: "github-dark" } as const;
+
 type ShikiHighlighter = import("shiki").Highlighter;
 let highlighterPromise: Promise<ShikiHighlighter> | null = null;
 
 function getHighlighter(): Promise<ShikiHighlighter> {
   highlighterPromise ??= import("shiki").then((m) =>
-    m.createHighlighter({ themes: ["github-light"], langs: [] }),
+    m.createHighlighter({
+      themes: [CODE_THEMES.light, CODE_THEMES.dark],
+      langs: [],
+    }),
   );
   return highlighterPromise;
 }
@@ -76,6 +89,19 @@ function escapeHtml(s: string): string {
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
+}
+
+/**
+ * Serialize a token's dual-theme style into an inline `style` attribute value.
+ * Theme JSON is trusted but this HTML is injected with `dangerouslySetInnerHTML`,
+ * so only well-formed custom properties and plain values get through.
+ */
+function styleAttr(htmlStyle: Record<string, string> | undefined): string {
+  if (!htmlStyle) return "";
+  return Object.entries(htmlStyle)
+    .filter(([k, v]) => /^[-a-zA-Z]+$/.test(k) && /^[#\w .,()%-]+$/.test(v))
+    .map(([k, v]) => `${k}:${v}`)
+    .join(";");
 }
 
 /**
@@ -96,15 +122,18 @@ async function highlightLines(
     }
     const { tokens } = hl.codeToTokens(body, {
       lang: lang as Parameters<ShikiHighlighter["codeToTokens"]>[1]["lang"],
-      theme: "github-light",
+      themes: CODE_THEMES,
+      // No default `color:` — the modal resolves the variables per theme.
+      defaultColor: false,
     });
     return tokens.map((line) =>
       line
-        .map((t) =>
-          t.color
-            ? `<span style="color:${t.color}">${escapeHtml(t.content)}</span>`
-            : escapeHtml(t.content),
-        )
+        .map((t) => {
+          const style = styleAttr(t.htmlStyle);
+          return style
+            ? `<span style="${style}">${escapeHtml(t.content)}</span>`
+            : escapeHtml(t.content);
+        })
         .join(""),
     );
   } catch {

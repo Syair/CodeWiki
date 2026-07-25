@@ -17,6 +17,7 @@ import {
 } from "@/lib/wiki/generate-page";
 import {
   appendBatchStdout,
+  currentRunId,
   getAbortController,
   getState,
   patchBatchPage,
@@ -300,6 +301,21 @@ export async function runBatch(
   if (!controller) throw new Error("No abort controller for batch run");
   const signal = controller.signal;
 
+  /**
+   * Does this runner still own the project's run? Background runners address
+   * state by `projectPath` alone, so a cancelled batch that is still draining
+   * its SIGTERMed children can land its terminal bookkeeping on a *newer* run's
+   * state — and `surveying → summary` is a legal edge, while `summary →
+   * outlining` is not, so the new run wedges permanently. `runId` is the per-run
+   * token (`outline-state`): both minting a controller and resetting the store
+   * stamp a new one, so a changed id means this runner has been superseded and
+   * must stop writing. Cancelling *this* run only aborts the signal, leaving the
+   * id intact — so the sweep and tail transition below still run for it.
+   * `runOutlinePipeline` gates on the same token.
+   */
+  const runId = currentRunId(projectPath);
+  const stillOurs = () => currentRunId(projectPath) === runId;
+
   // Meter every per-page agent call into the run's *generation* bucket. Wrapping
   // here covers all pages the pump launches — each `runOnePage` gets the metered
   // agent. Estimated from prompt + output text (see `token-usage.ts`).
@@ -369,6 +385,10 @@ export async function runBatch(
       if (!launchNext()) break;
     }
   }
+
+  // A superseded runner stops here: everything below writes run-level state,
+  // and the run it describes is no longer the one the store holds.
+  if (!stillOurs()) return;
 
   // Cancellation: mark queued/running as failed-cancelled. In-flight agent
   // children are already SIGTERMed by generatePage via the shared signal.

@@ -18,6 +18,7 @@ import { newPageId } from "@/lib/wiki/id";
 import { slugify } from "@/lib/wiki/slug";
 import { isValidSlug } from "@/lib/wiki/read";
 import { writePage } from "@/lib/wiki/write";
+import { withWikiWrite } from "@/lib/wiki/expand-lock";
 import type { CategoryPlan } from "@/lib/wiki/category-rollup";
 import {
   rewriteCrossLinkId,
@@ -56,6 +57,20 @@ function uniqueSlug(title: string, taken: Set<string>): string {
  * primitive both the bootstrap seed and a rebalance apply.
  */
 export async function applyCategoryPlan(input: {
+  wikiDir: string;
+  plan: CategoryPlan;
+  sha: string;
+  now?: Date;
+}): Promise<{ created: CreatedCategory[] }> {
+  // One critical section for the whole tier: this reads the corpus, then writes
+  // a Category page per proposal and re-parents every selected Page. A writer
+  // interleaving anywhere in that sequence leaves a half-built tier, and the
+  // `taken` slug set below is read-modify-write against the same directory.
+  return withWikiWrite(input.wikiDir, () => applyCategoryPlanUnlocked(input));
+}
+
+/** The raw apply, without the wiki lock. Private: see {@link applyCategoryPlan}. */
+async function applyCategoryPlanUnlocked(input: {
   wikiDir: string;
   plan: CategoryPlan;
   sha: string;
@@ -114,6 +129,20 @@ export type RebalanceOutcome = {
  * existing Category id proposal `i` reuses (or null ⇒ new), from `matchCategories`.
  */
 export async function applyRebalance(input: {
+  wikiDir: string;
+  plan: CategoryPlan;
+  matches: (string | null)[];
+  dissolved: string[];
+  sha: string;
+  now?: Date;
+}): Promise<RebalanceOutcome> {
+  // As in {@link applyCategoryPlan}: reconciling an existing tier is a read of
+  // the whole corpus followed by many writes, and must not interleave.
+  return withWikiWrite(input.wikiDir, () => applyRebalanceUnlocked(input));
+}
+
+/** The raw apply, without the wiki lock. Private: see {@link applyRebalance}. */
+async function applyRebalanceUnlocked(input: {
   wikiDir: string;
   plan: CategoryPlan;
   matches: (string | null)[];

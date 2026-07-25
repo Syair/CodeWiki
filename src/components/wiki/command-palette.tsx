@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FileCode2, FileText, Hash, Loader2, Search } from "lucide-react";
 import type { SearchEntry } from "@/lib/wiki/search-index";
 import { pageUrl } from "@/lib/wiki/page-url";
+import { useDialogPanel } from "./modal-shell";
 
 /** Event other chrome (the sidebar's search button) fires to open us. */
 export const OPEN_SEARCH_EVENT = "codewiki:open-search";
@@ -65,6 +66,12 @@ export function CommandPalette() {
   const [entries, setEntries] = useState<SearchEntry[] | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  const { panelRef, dialogProps } = useDialogPanel({
+    open,
+    onClose: close,
+    initialFocus: inputRef,
+  });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -98,10 +105,9 @@ export function CommandPalette() {
       .catch(() => {
         if (!cancelled) setEntries([]);
       });
-    const focus = requestAnimationFrame(() => inputRef.current?.focus());
+    // Focus is placed by useDialogPanel, which also has to restore it on close.
     return () => {
       cancelled = true;
-      cancelAnimationFrame(focus);
     };
   }, [open]);
 
@@ -150,9 +156,9 @@ export function CommandPalette() {
       setSelected((s) => Math.max(s - 1, 0));
     } else if (e.key === "Enter" && results[selected]) {
       navigate(results[selected]);
-    } else if (e.key === "Escape") {
-      setOpen(false);
     }
+    // Escape is handled at the document level by useDialogPanel, so it closes
+    // the palette from a result row too — not only while the input has focus.
   };
 
   // Keep the selected row in view while arrowing through.
@@ -171,7 +177,12 @@ export function CommandPalette() {
         onClick={() => setOpen(false)}
       />
       <div className="fixed inset-x-0 top-[15vh] z-50 mx-auto w-full max-w-xl px-4">
-        <div className="overflow-hidden rounded-xl border border-border bg-background shadow-2xl">
+        <div
+          ref={panelRef}
+          {...dialogProps}
+          aria-label="Search the wiki"
+          className="overflow-hidden rounded-xl border border-border bg-background shadow-2xl outline-none"
+        >
           <div className="flex items-center gap-2 border-b border-border px-4">
             <Search className="size-4 shrink-0 text-muted-foreground" />
             <input

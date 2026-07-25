@@ -51,4 +51,14 @@ if (await exists(join(root, "public"))) {
   });
 }
 
+// dereference:true also materializes whatever *optional* native packages the
+// publishing machine happened to resolve: sharp installs one @img/sharp-<os>-
+// <arch> prebuild, so a Windows publish bakes a win32-only .node into the
+// tarball (and a Linux publish would swap it, regressing Windows users). The
+// image optimizer is off (next.config.ts `images.unoptimized`), so nothing
+// loads it — prune it rather than ship one platform's dead payload.
+for (const pkg of ["sharp", "@img"]) {
+  await rm(join(dist, "node_modules", pkg), { recursive: true, force: true });
+}
+
 console.log(`prepare-standalone: assembled ${dist}`);

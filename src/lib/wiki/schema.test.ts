@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { roleOf } from "./schema";
+import { FrontmatterSchema, roleOf } from "./schema";
 
 describe("roleOf (ADR-0032)", () => {
   it("returns the explicit role when present", () => {
@@ -19,5 +19,25 @@ describe("roleOf (ADR-0032)", () => {
     expect(roleOf({ type: "flow" })).toBe("content");
     expect(roleOf({ type: "module" })).toBe("content");
     expect(roleOf({ type: "glossary" })).toBe("content");
+  });
+});
+
+describe("FrontmatterSchema sha stamps", () => {
+  it("keeps a page readable when its sha is not a git object name", () => {
+    // Deliberately permissive, and load-bearing: a schema failure here does
+    // not just drop the stamp — the page throws at compile and falls out of
+    // every sweep. The shape of a sha is enforced where a bad one can do harm
+    // instead, at the GitPort, which refuses to put a non-sha on a `git` argv
+    // (see the injection test in src/lib/git.test.ts). Tightening this field
+    // means dealing with page readability first.
+    for (const sha of ["old0000", "a", "--output=/tmp/pwned"]) {
+      const parsed = FrontmatterSchema.safeParse({
+        title: "T",
+        type: "flow",
+        generated_at_sha: sha,
+        verified_at_sha: sha,
+      });
+      expect(parsed.success).toBe(true);
+    }
   });
 });

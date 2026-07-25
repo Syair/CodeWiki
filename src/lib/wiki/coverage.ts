@@ -23,10 +23,17 @@
  * where the repo leans hardest. `computeCoverage` is the pure, IO-injected
  * unit-test seam (same pattern as `computeAreas`); `buildCoverageReport` is its
  * on-disk adapter, shared by the reader route and the Live endpoint.
+ *
+ * The *graph* half of that adapter is memoized process-wide (see
+ * {@link loadImportGraph}) because it is the expensive half — one tree-sitter
+ * parse per tracked file — and it depends on the target repo's source and
+ * nothing else. The routing map is deliberately **not** memoized: it moves every
+ * time an agent writes a page, and it is one JSON read.
  */
 
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { systemGit, type GitPort } from "@/lib/git";
 import { listTrackedFiles } from "@/lib/wiki/code-graph/build";
 import { buildImportEdges, type ImportEdge } from "@/lib/wiki/code-graph/imports";
 import { rankLoadBearing } from "@/lib/wiki/code-graph/god-nodes";
@@ -189,6 +196,86 @@ export function computeCoverage(input: {
   return { totals, areas, files, gaps };
 }
 
+/** The File universe plus its import edges — the repo-only half of a build. */
+type ImportGraph = { nodes: readonly string[]; edges: readonly ImportEdge[] };
+
+/**
+ * Process-level, content-keyed memo for the File universe walk (COD-perf), in
+ * the same discipline as `compile-cache.ts`.
+ *
+ * The walk reads and tree-sitter-parses every tracked source file in the target
+ * repo, and every Coverage surface re-runs it: the reader route, the Live
+ * endpoint's op, the planning-slice builders — and `/api/coverage-map`, which
+ * fires on *every drill-down click*, so one Coverage Map session used to pay for
+ * a full repo scan per node opened.
+ *
+ * The key is the repo's content, never a clock: HEAD's sha plus a
+ * `path:mtime:size` stamp for every file dirty against it. A commit moves the
+ * sha; an edit to a tracked file both puts it in the dirty set and moves its
+ * stamp — so the key changes the instant the sources do, and a stale universe
+ * can't be served. When git can't answer (not a repo, git unavailable) there is
+ * no honest key, so nothing is cached and every call rebuilds.
+ *
+ * Small and insertion-order evicted: one live target plus whatever a project
+ * switch left behind, never a set that grows with uptime.
+ */
+const GRAPH_CACHE_MAX = 4;
+const graphCache = new Map<string, Promise<ImportGraph>>();
+
+async function repoContentKey(cwd: string, git: GitPort): Promise<string | null> {
+  const head = await git.headSha(cwd);
+  if (head === null) return null;
+  const dirty = await git.dirtyFiles(cwd);
+  if (dirty === null) return null;
+  const stamps = await Promise.all(
+    [...dirty].sort().map(async (path) => {
+      try {
+        const s = await stat(join(cwd, path));
+        return `${path}:${s.mtimeMs}:${s.size}`;
+      } catch {
+        return `${path}:gone`; // deleted-but-dirty is itself a distinct state
+      }
+    }),
+  );
+  return [cwd, head, ...stamps].join("\0");
+}
+
+async function loadImportGraph(cwd: string, git: GitPort): Promise<ImportGraph> {
+  const build = async (): Promise<ImportGraph> => {
+    const tracked = await listTrackedFiles(cwd, git);
+    return buildImportEdges(tracked, (p) => readFile(join(cwd, p), "utf8"));
+  };
+
+  const key = await repoContentKey(cwd, git);
+  if (key === null) return build();
+
+  const hit = graphCache.get(key);
+  if (hit) {
+    // Refresh recency: re-insert so the live target survives eviction.
+    graphCache.delete(key);
+    graphCache.set(key, hit);
+    return hit;
+  }
+
+  const pending = build();
+  graphCache.set(key, pending);
+  pending.catch(() => {
+    // Never cache a failed walk — a transient read error must be retried.
+    if (graphCache.get(key) === pending) graphCache.delete(key);
+  });
+
+  if (graphCache.size > GRAPH_CACHE_MAX) {
+    const oldest = graphCache.keys().next().value;
+    if (oldest !== undefined) graphCache.delete(oldest);
+  }
+  return pending;
+}
+
+/** Test/diagnostic hook. */
+export function _clearCoverageGraphCache(): void {
+  graphCache.clear();
+}
+
 /**
  * On-disk adapter: enumerate the File universe at the target's source root,
  * build the import graph for gap ranking, and classify against the wiki's
@@ -198,11 +285,9 @@ export function computeCoverage(input: {
  */
 export async function buildCoverageReport(
   target: WikiTarget,
+  git: GitPort = systemGit,
 ): Promise<CoverageReport> {
-  const tracked = await listTrackedFiles(target.cwd);
-  const { nodes, edges } = await buildImportEdges(tracked, (p) =>
-    readFile(join(target.cwd, p), "utf8"),
-  );
+  const { nodes, edges } = await loadImportGraph(target.cwd, git);
   const map = await loadOrBuildRoutingMap(target.wikiDir);
   return computeCoverage({ universe: nodes, edges, map });
 }
@@ -222,11 +307,15 @@ export type CoverageGraph = {
  */
 export async function buildCoverageGraph(
   target: WikiTarget,
+  git: GitPort = systemGit,
 ): Promise<CoverageGraph> {
-  const tracked = await listTrackedFiles(target.cwd);
-  const { nodes, edges } = await buildImportEdges(tracked, (p) =>
-    readFile(join(target.cwd, p), "utf8"),
-  );
+  const { nodes, edges } = await loadImportGraph(target.cwd, git);
   const map = await loadOrBuildRoutingMap(target.wikiDir);
-  return { report: computeCoverage({ universe: nodes, edges, map }), edges, map };
+  return {
+    report: computeCoverage({ universe: nodes, edges, map }),
+    // The memo's arrays are shared; hand each caller its own to keep a caller
+    // that sorts or appends from reaching into the next request's graph.
+    edges: edges.slice(),
+    map,
+  };
 }

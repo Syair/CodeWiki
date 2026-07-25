@@ -9,6 +9,10 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["src/**/*.test.ts"],
+    // An explicit include replaces vitest's default glob, so anything the
+    // patterns miss is silently never collected — a `.test.tsx` next to the
+    // component it covers, or a test for the build scripts, would report the
+    // same green summary as if it had passed.
+    include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.ts"],
   },
 });

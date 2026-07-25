@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import { retryOutlinePage } from "@/lib/wiki/outline-ops";
+import { retryOutlinePage } from "@/lib/wiki/planning-ops";
 import { handle, HttpError, parseJson } from "@/app/api/http";
 import { opResponse } from "../respond";
 

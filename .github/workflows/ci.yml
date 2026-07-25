@@ -1,0 +1,60 @@
+name: CI
+
+# Work lands through pull requests, so the PR is the gate. The matrix is the
+# point: CodeWiki is developed on Windows and published to npm, and the whole
+# class of path/line-ending/case-sensitivity bugs is invisible on the machine
+# that wrote them — ubuntu-latest is what makes them visible.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    name: check (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      # No version pin here: pnpm/action-setup reads package.json
+      # "packageManager" (pnpm@11.13.1), so the lockfile and CI can't drift.
+      - uses: pnpm/action-setup@v4
+
+      # 22, not the declared engines floor of 20.9: pnpm 11.13.1 itself requires
+      # Node >=22.13 (it loads `node:sqlite`, a 22-only builtin) and dies during
+      # `pnpm store path` on 20. CI therefore cannot run on the floor it ships.
+      # The >=20.9 claim is covered instead by scripts/packaging.test.ts, which
+      # asserts the engines value and the bin scripts' own version guard — the
+      # thing a user on Node 20 actually hits.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  dist:
+    # The published artifact is a prebuilt dist/ (ADR-0008), and `prepack` is
+    # the only thing that assembles it — so a broken build:dist is otherwise
+    # first discovered mid-publish. build-mcp asserts the artifact is complete.
+    name: build:dist
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      # 22 for the same reason as the check job — pnpm requires it.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:dist
+      # --ignore-scripts: dist/ was just built; prepack would rebuild it.
+      - run: npm pack --ignore-scripts --dry-run

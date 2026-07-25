@@ -1,13 +1,58 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { newPageId, isValidPageId } from "./id";
+
+/**
+ * Counts corpus scans and how many ran at once — the observable that says
+ * whether two routing-map rebuilds overlapped.
+ */
+const scanTracker = vi.hoisted(() => {
+  const state = { calls: 0, active: 0, maxConcurrent: 0 };
+  return {
+    get calls() {
+      return state.calls;
+    },
+    get maxConcurrent() {
+      return state.maxConcurrent;
+    },
+    reset() {
+      state.calls = 0;
+      state.active = 0;
+      state.maxConcurrent = 0;
+    },
+    enter() {
+      state.calls++;
+      state.active++;
+      state.maxConcurrent = Math.max(state.maxConcurrent, state.active);
+    },
+    exit() {
+      state.active--;
+    },
+  };
+});
+
+vi.mock("@/lib/wiki/wiki-pages", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./wiki-pages")>();
+  return {
+    ...actual,
+    loadWikiPages: async (wikiDir: string) => {
+      scanTracker.enter();
+      try {
+        return await actual.loadWikiPages(wikiDir);
+      } finally {
+        scanTracker.exit();
+      }
+    },
+  };
+});
 import {
   buildRoutingMap,
   citingPages,
   ensurePageIds,
   ensureRoles,
+  forestNodes,
   writeRoutingMap,
   loadRoutingMap,
   referencePaths,
@@ -16,7 +61,7 @@ import {
   type PageInput,
 } from "./routing-map";
 import { splitPage } from "@/lib/drift/frontmatter";
-import { WIKI_DIR } from "./read";
+import { listPageFiles, listSlugs, WIKI_DIR } from "./read";
 
 describe("page ids", () => {
   it("mints sortable, well-formed, unique ids", () => {
@@ -318,6 +363,79 @@ describe("ensurePageIds + writeRoutingMap (on disk)", () => {
 
   it("returns null when no map has been written yet", async () => {
     expect(await loadRoutingMap(join(dir, WIKI_DIR))).toBeNull();
+  });
+
+  it("serializes concurrent rebuilds of the same map", async () => {
+    // A rebuild is read-every-page-then-replace, so two overlapping scans are a
+    // lost update: the scan that started first can publish last and drop a page
+    // written in between. Overlapping scans are the precondition, so the pin is
+    // that two rebuilds never scan at the same time.
+    await ensurePageIds(join(dir, WIKI_DIR));
+    scanTracker.reset();
+    const [a, b] = await Promise.all([
+      writeRoutingMap(join(dir, WIKI_DIR)),
+      writeRoutingMap(join(dir, WIKI_DIR)),
+    ]);
+    expect(scanTracker.calls).toBe(2);
+    expect(scanTracker.maxConcurrent).toBe(1);
+    expect(a).toEqual(b);
+    expect(await loadRoutingMap(join(dir, WIKI_DIR))).toEqual(b);
+  });
+
+  it("omits an unreadable .mdx from the sweep and reports it as skipped", async () => {
+    // A file an external agent could write: an underscore fails the slug
+    // charset, `graph` shadows a /wiki route. Both are unreadable — they used
+    // to be listed and then dropped in silence.
+    await writeFile(
+      join(dir, ".codewiki", "auth_flow.mdx"),
+      page("Auth flow", "flow", "references: []\n"),
+    );
+    await writeFile(
+      join(dir, ".codewiki", "graph.mdx"),
+      page("Graph", "module", "references: []\n"),
+    );
+    await ensurePageIds(join(dir, WIKI_DIR));
+
+    const { slugs, skipped } = await listPageFiles(join(dir, WIKI_DIR));
+    expect(slugs).toEqual(["drift-module", "wiki-layer"]);
+    expect(skipped).toEqual([
+      { name: "auth_flow.mdx", reason: "invalid-characters" },
+      { name: "graph.mdx", reason: "reserved-slug" },
+    ]);
+    expect(await listSlugs(join(dir, WIKI_DIR))).toEqual(slugs);
+
+    const map = await writeRoutingMap(join(dir, WIKI_DIR));
+    expect(map.pages.map((p) => p.slug)).toEqual(["drift-module", "wiki-layer"]);
+  });
+});
+
+describe("forestNodes", () => {
+  it("projects the map onto the invariant checker's view, resolving roles", () => {
+    const map = buildRoutingMap([
+      {
+        id: "ID_CAT",
+        slug: "shelf",
+        title: "Shelf",
+        type: "overview",
+        role: "category",
+        parent: null,
+        provenance: "structural",
+        referencePaths: [],
+      },
+      {
+        id: "ID_A",
+        slug: "area",
+        title: "Area",
+        type: "overview", // no explicit role — `roleOf` infers `area`
+        parent: "ID_CAT",
+        provenance: "outline",
+        referencePaths: ["src/a.ts", "src/b.ts"],
+      },
+    ]);
+    expect(forestNodes(map)).toEqual([
+      { id: "ID_A", label: "area", role: "area", parent: "ID_CAT", referenceCount: 2 },
+      { id: "ID_CAT", label: "shelf", role: "category", parent: null, referenceCount: 0 },
+    ]);
   });
 });
 

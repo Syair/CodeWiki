@@ -25,11 +25,13 @@ import type {
 } from "@/lib/wiki/schema";
 import { roleOf } from "@/lib/wiki/schema";
 import { newPageId } from "@/lib/wiki/id";
+import type { ForestNode } from "@/lib/wiki/categories";
 import { routingMapPath } from "@/lib/wiki/layout";
 import { loadPageDocs, loadWikiPages, setIdentity } from "@/lib/wiki/wiki-pages";
 import { canonicalPageUrl } from "@/lib/wiki/page-url";
 import { derivePagePurpose, normalizePagePurpose } from "@/lib/wiki/page-purpose";
 import { atomicReplace } from "@/lib/wiki/atomic-file";
+import { withWikiWrite } from "@/lib/wiki/expand-lock";
 
 // v2 (ADR-0019): added per-page citation units (symbols/files/lines) + the
 // `bySymbol` reverse index. v3 (ADR-0025): added the per-page Capability
@@ -321,6 +323,23 @@ export function buildRoutingMap(pages: PageInput[]): RoutingMap {
 }
 
 /**
+ * Project the map onto the forest view the structural invariant checker reads
+ * (`validateForest`, ADR-0032): identity, resolved role, parent pointer, and how
+ * many references the page carries. The map is the right input because it is
+ * exactly what the sidebar derives its forest from — a violation here is a
+ * violation the reader will see.
+ */
+export function forestNodes(map: RoutingMap): ForestNode[] {
+  return map.pages.map((page) => ({
+    id: page.id,
+    label: page.slug,
+    role: roleOf(page),
+    parent: page.parent,
+    referenceCount: page.references.length,
+  }));
+}
+
+/**
  * Read every page off disk into the builder's input shape. Pages without an
  * `id` are skipped (run `ensurePageIds` first); unparseable pages are skipped,
  * not thrown — the map degrades gracefully like the other wiki sweeps.
@@ -347,15 +366,52 @@ export async function pageInputsFromDisk(wikiDir: string): Promise<PageInput[]> 
   return out;
 }
 
-/**
- * Rebuild the routing map from the pages on disk and write it atomically to
- * `.codewiki/index.json`. Returns the map that was written.
- */
-export async function writeRoutingMap(wikiDir: string): Promise<RoutingMap> {
+/** In-flight rebuild per map path — the tail of the serialization chain. */
+const rebuilds = new Map<string, Promise<RoutingMap>>();
+
+async function rebuildRoutingMap(wikiDir: string): Promise<RoutingMap> {
   const map = buildRoutingMap(await pageInputsFromDisk(wikiDir));
   await mkdir(wikiDir, { recursive: true });
   await atomicReplace(routingMapPath(wikiDir), JSON.stringify(map, null, 2) + "\n");
   return map;
+}
+
+/** Serialize same-map rebuilds within this process. See {@link writeRoutingMap}. */
+async function serializedRebuild(wikiDir: string): Promise<RoutingMap> {
+  const key = routingMapPath(wikiDir);
+  const prior = rebuilds.get(key) ?? Promise.resolve();
+  const next = prior.catch(() => {}).then(() => rebuildRoutingMap(wikiDir));
+  rebuilds.set(key, next);
+  try {
+    return await next;
+  } finally {
+    if (rebuilds.get(key) === next) rebuilds.delete(key);
+  }
+}
+
+/**
+ * Rebuild the routing map from the pages on disk and write it atomically to
+ * `.codewiki/index.json`. Returns the map that was written.
+ *
+ * A rebuild is read-every-page-then-replace, so two overlapping ones are a lost
+ * update: the scan that started first can publish last and drop a page written
+ * in between — and since a present, current-version map is trusted
+ * (`loadOrBuildRoutingMap`), the omission then sticks until the next structural
+ * change. Batch generation runs pages concurrently and each one rebuilds, so the
+ * overlap is the normal case, not a corner.
+ *
+ * Two layers keep that from happening. Across processes (the MCP server and the
+ * web server are separate ones), the whole rebuild runs under the wiki write
+ * lock, taken *outside* the chain below — the page write that preceded it holds
+ * the same lock, so the pair is one critical section. Within this process,
+ * rebuilds of the same map are additionally **serialized** through the
+ * promise-chain-per-path idiom `proposal-backlog.ts` uses, which also covers the
+ * case where the lock could not be acquired and a writer proceeded unlocked.
+ * The chain sits inside the lock so a queued rebuild can never be waiting on a
+ * writer that is itself waiting for the lock.
+ */
+export async function writeRoutingMap(wikiDir: string): Promise<RoutingMap> {
+  return withWikiWrite(wikiDir, () => serializedRebuild(wikiDir));
 }
 
 /** Load the committed routing map, or null if it hasn't been built yet. */
@@ -389,11 +445,25 @@ export async function loadRoutingMap(wikiDir: string): Promise<RoutingMap | null
  * be copied across readers. Writers still call `writeRoutingMap` directly — they
  * rebuild *because* structure changed, not because the map might be absent.
  *
+ * `persist: false` builds the missing map in memory and returns it without
+ * creating the wiki directory or writing `index.json` — for a pure *reader*
+ * (a GET, a relatedness lookup) that should answer from whatever exists rather
+ * than materialize a `.codewiki/` as a side effect of being read. The map is a
+ * derived cache either way; the only thing dropped is the caching.
+ *
  * Plain core: callers inside a React render should use `ensureRoutingMap`
  * (`wiki-index.ts`) so the load is shared across the request.
  */
-export async function loadOrBuildRoutingMap(wikiDir: string): Promise<RoutingMap> {
-  return (await loadRoutingMap(wikiDir)) ?? (await writeRoutingMap(wikiDir));
+export async function loadOrBuildRoutingMap(
+  wikiDir: string,
+  opts: { persist?: boolean } = {},
+): Promise<RoutingMap> {
+  const loaded = await loadRoutingMap(wikiDir);
+  if (loaded) return loaded;
+  if (opts.persist === false) {
+    return buildRoutingMap(await pageInputsFromDisk(wikiDir));
+  }
+  return writeRoutingMap(wikiDir);
 }
 
 /**

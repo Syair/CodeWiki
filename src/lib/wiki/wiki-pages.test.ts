@@ -1,8 +1,49 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+/**
+ * Counts how many page reads are in flight at once — the observable that says
+ * whether the corpus sweep overlaps its IO or serializes it.
+ */
+const readTracker = vi.hoisted(() => {
+  const state = { active: 0, maxConcurrent: 0 };
+  return {
+    get maxConcurrent() {
+      return state.maxConcurrent;
+    },
+    reset() {
+      state.active = 0;
+      state.maxConcurrent = 0;
+    },
+    enter() {
+      state.active++;
+      state.maxConcurrent = Math.max(state.maxConcurrent, state.active);
+    },
+    exit() {
+      state.active--;
+    },
+  };
+});
+
+vi.mock("@/lib/wiki/read", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./read")>();
+  return {
+    ...actual,
+    readPage: async (slug: string, wikiDir: string) => {
+      readTracker.enter();
+      try {
+        return await actual.readPage(slug, wikiDir);
+      } finally {
+        readTracker.exit();
+      }
+    },
+  };
+});
+
 import {
+  _clearPageParseCache,
   listPagesWithFrontmatter,
   loadPageDocs,
   loadWikiPages,
@@ -34,10 +75,13 @@ const GOOD = [
 describe("loadWikiPages", () => {
   let dir: string;
   beforeEach(async () => {
+    _clearPageParseCache();
+    readTracker.reset();
     dir = await mkdtemp(join(tmpdir(), "codewiki-wikipages-"));
     await mkdir(join(dir, WIKI_DIR), { recursive: true });
   });
   afterEach(async () => {
+    _clearPageParseCache();
     await rm(dir, { recursive: true, force: true });
   });
 
@@ -64,6 +108,45 @@ describe("loadWikiPages", () => {
 
   it("returns an empty list for an empty wiki", async () => {
     expect(await loadWikiPages(join(dir, WIKI_DIR))).toEqual([]);
+  });
+
+  it("overlaps its reads instead of walking the corpus one file at a time", async () => {
+    for (let i = 0; i < 8; i++) {
+      await writeFile(
+        join(dir, WIKI_DIR, `p${i}.mdx`),
+        GOOD.replace("id: P1", `id: P${i}`),
+        "utf8",
+      );
+    }
+    readTracker.reset();
+    const pages = await loadWikiPages(join(dir, WIKI_DIR));
+
+    // Order still follows listSlugs, but the reads were in flight together.
+    expect(pages.map((p) => p.slug)).toEqual(["p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7"]);
+    expect(readTracker.maxConcurrent).toBeGreaterThan(1);
+  });
+
+  it("parses byte-identical pages once — the frontmatter is the same object", async () => {
+    await writeFile(join(dir, WIKI_DIR, "one.mdx"), GOOD, "utf8");
+    await writeFile(join(dir, WIKI_DIR, "two.mdx"), GOOD, "utf8");
+
+    const pages = await loadWikiPages(join(dir, WIKI_DIR));
+    expect(pages).toHaveLength(2);
+    expect(pages[0].frontmatter).toBe(pages[1].frontmatter);
+  });
+
+  it("re-parses the instant a page's bytes change", async () => {
+    const path = join(dir, WIKI_DIR, "login.mdx");
+    await writeFile(path, GOOD, "utf8");
+    const before = await loadWikiPages(join(dir, WIKI_DIR));
+    expect(before[0].frontmatter?.title).toBe("Login");
+
+    // Same path, same slug — only the content moved. A page an agent just
+    // rewrote must never come back from the memo.
+    await writeFile(path, GOOD.replace("title: Login", "title: Renamed"), "utf8");
+    const after = await loadWikiPages(join(dir, WIKI_DIR));
+    expect(after[0].frontmatter?.title).toBe("Renamed");
+    expect(after[0].source).toContain("title: Renamed");
   });
 });
 

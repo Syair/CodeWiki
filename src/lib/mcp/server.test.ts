@@ -231,6 +231,41 @@ describe("createCodewikiMcpServer", () => {
     expect(JSON.stringify(res.content)).toContain("export it, don't rewrite");
   });
 
+  it("reads the repo the caller names, not the ambient CODEWIKI_TARGET", async () => {
+    // A monorepo agent points every call at the package it is working in
+    // (ADR-0020). A read tool without `cwd` silently answers about a different
+    // wiki than the one the agent is reasoning about.
+    const other = await mkdtemp(join(tmpdir(), "mcp-other-"));
+    try {
+      await mkdir(join(other, WIKI_DIR), { recursive: true });
+      await page(other, "queue-draining", "Queue draining");
+      const { client } = await connect();
+
+      const got = await client.callTool({
+        name: "get_page",
+        arguments: { ref: "queue-draining", cwd: other },
+      });
+      expect(got.isError).toBeFalsy();
+      expect((got.structuredContent as { title: string }).title).toBe("Queue draining");
+
+      const map = await client.callTool({
+        name: "get_routing_map",
+        arguments: { cwd: other },
+      });
+      const pages = (map.structuredContent as { pages: { slug: string }[] }).pages;
+      expect(pages.map((p) => p.slug)).toEqual(["queue-draining"]);
+
+      const related = await client.callTool({
+        name: "find_related",
+        arguments: { query: "queue", cwd: other },
+      });
+      const hits = (related.structuredContent as { related: { slug: string }[] }).related;
+      expect(hits.map((r) => r.slug)).toEqual(["queue-draining"]);
+    } finally {
+      await rm(other, { recursive: true, force: true });
+    }
+  });
+
   it("never requires CODEWIKI_AGENT (ADR-0027 — no nested generation)", async () => {
     // beforeEach deletes CODEWIKI_AGENT; construction and every tool must
     // work without it. save_page is exercised in its own suite below.
@@ -529,6 +564,44 @@ describe("createCodewikiMcpServer", () => {
       );
       expect(after.frontmatter.verified_by).toBe("direct");
       expect(after.frontmatter.verified_source_clean).toBe(false);
+    });
+
+    it("authors into the repo the caller names, not the ambient target", async () => {
+      // The write half of the same contract: the agent that ran check_dedup
+      // against one package must be able to save_page into it. Without `cwd`
+      // the write resolves to CODEWIKI_TARGET ?? process.cwd() — a different
+      // wiki than every read that informed it.
+      const other = await mkdtemp(join(tmpdir(), "mcp-other-save-"));
+      try {
+        await mkdir(join(other, WIKI_DIR), { recursive: true });
+        execSync("git init -q", { cwd: other });
+        execSync(
+          'git -c user.email=t@t -c user.name=t commit -q --allow-empty -m init',
+          { cwd: other },
+        );
+        const { client } = await connect();
+
+        const res = await client.callTool({
+          name: "save_page",
+          arguments: {
+            title: "Queue draining",
+            type: "module",
+            body: "# Queue draining\n\nProse.\n",
+            cwd: other,
+          },
+        });
+
+        expect(res.isError).toBeFalsy();
+        expect((res.structuredContent as { status: string }).status).toBe("created");
+        expect(
+          await readFile(join(other, WIKI_DIR, "queue-draining.mdx"), "utf8"),
+        ).toContain("title: Queue draining");
+        await expect(
+          readFile(join(cwd, WIKI_DIR, "queue-draining.mdx"), "utf8"),
+        ).rejects.toThrow();
+      } finally {
+        await rm(other, { recursive: true, force: true });
+      }
     });
 
     it("returns a branchable invalid status, not isError, for a bad citation", async () => {

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getTargetCwd } from "@/lib/wiki/target";
-import { editOutline } from "@/lib/wiki/outline-ops";
+import { editOutline } from "@/lib/wiki/planning-ops";
 import { PAGE_TYPES } from "@/lib/wiki/schema";
 import { handle, parseJson } from "@/app/api/http";
 import { opResponse } from "../respond";

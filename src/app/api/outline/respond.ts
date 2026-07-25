@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { jsonError } from "@/app/api/http";
-import type { OpResult, OpErrorCode } from "@/lib/wiki/outline-ops";
+import type { PlanningResult, PlanningErrorCode } from "@/lib/wiki/planning-ops";
 
-const STATUS: Record<OpErrorCode, number> = {
+const STATUS: Record<PlanningErrorCode, number> = {
   "bad-request": 400,
   "not-found": 404,
   conflict: 409,
@@ -15,7 +15,7 @@ const STATUS: Record<OpErrorCode, number> = {
  * re-reads; failure → the shared `{ error }` body (`jsonError`) so the client
  * decodes every endpoint's errors the same way.
  */
-export function opResponse(result: OpResult): Response {
+export function opResponse(result: PlanningResult): Response {
   if (result.ok) return NextResponse.json(result.snapshot);
   return jsonError(result.error.message, STATUS[result.error.code]);
 }

@@ -30,6 +30,17 @@ function fail(message) {
   process.exit(1);
 }
 
+// ---- node floor ------------------------------------------------------
+
+// The bundled Next declares node >=20.9 and package.json mirrors it, but npm
+// only *warns* on an engines mismatch. Below the floor dist/server.js crashes
+// on boot, which waitForReady() can only report as the useless "server exited
+// before becoming ready" — so name the real cause here.
+const [nodeMajor, nodeMinor] = process.versions.node.split(".").map(Number);
+if (nodeMajor < 20 || (nodeMajor === 20 && nodeMinor < 9)) {
+  fail(`requires Node 20.9 or newer, found ${process.versions.node}`);
+}
+
 // ---- argv ------------------------------------------------------------
 
 let targetArg = null;

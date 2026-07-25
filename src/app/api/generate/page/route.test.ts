@@ -1,0 +1,117 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Project } from "@/lib/projects/registry";
+import type { GenerateOptions } from "@/lib/wiki/generate-page";
+
+const REGISTERED: Project = {
+  path: "/repo",
+  name: "repo",
+  addedAt: "2026-01-01T00:00:00.000Z",
+};
+
+const registry = vi.hoisted(() => ({
+  getProjectByPath: vi.fn(),
+  getCurrentProject: vi.fn(),
+}));
+
+const generator = vi.hoisted(() => ({ generatePage: vi.fn() }));
+const reader = vi.hoisted(() => ({ readPage: vi.fn() }));
+const renderer = vi.hoisted(() => ({ compilePage: vi.fn() }));
+
+vi.mock("@/lib/projects/registry", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/projects/registry")>()),
+  getProjectByPath: registry.getProjectByPath,
+  getCurrentProject: registry.getCurrentProject,
+}));
+
+vi.mock("@/lib/wiki/generate-page", () => ({ generatePage: generator.generatePage }));
+
+vi.mock("@/lib/wiki/read", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/wiki/read")>()),
+  readPage: reader.readPage,
+}));
+
+vi.mock("@/lib/wiki/render", () => ({ compilePage: renderer.compilePage }));
+
+vi.mock("@/lib/agents", () => ({
+  resolveAgent: () => ({ ok: true, agent: { id: "claude", invoke: vi.fn() } }),
+}));
+
+const { POST } = await import("./route");
+
+function post(body: unknown, signal?: AbortSignal): Request {
+  return new Request("http://localhost/api/generate/page", {
+    method: "POST",
+    body: JSON.stringify(body),
+    ...(signal ? { signal } : {}),
+  });
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  registry.getCurrentProject.mockResolvedValue(REGISTERED);
+  registry.getProjectByPath.mockImplementation(async (path: string) =>
+    path === REGISTERED.path ? REGISTERED : null,
+  );
+  generator.generatePage.mockResolvedValue({
+    ok: true,
+    slug: "s",
+    path: "p",
+    url: "/wiki/s",
+    attempts: 1,
+  });
+  reader.readPage.mockResolvedValue({ source: "---\ntitle: T\n---\n" });
+  renderer.compilePage.mockResolvedValue({ frontmatter: { title: "T", type: "flow" } });
+});
+
+describe("POST /api/generate/page — cancellation", () => {
+  it("spawns no agent when the request was already gone", async () => {
+    const abort = new AbortController();
+    const req = post({ agentId: "claude", topic: "auth" }, abort.signal);
+    abort.abort();
+
+    const res = await POST(req);
+    await res.text();
+
+    expect(generator.generatePage).not.toHaveBeenCalled();
+  });
+
+  it("spawns no agent when the client disconnects during the pre-stream reads", async () => {
+    // The window the listener used to miss entirely: the abort fires while the
+    // handler is still inside readPage/compilePage, before the ReadableStream
+    // (and the listener that lived in its `start`) exists. `addEventListener`
+    // never fires on an already-aborted signal, so the agent used to run to
+    // completion and write the page for a request nobody was listening to.
+    const abort = new AbortController();
+    reader.readPage.mockImplementation(async () => {
+      abort.abort();
+      return { source: "---\ntitle: T\n---\n" };
+    });
+
+    const req = post({ agentId: "claude", overwriteSlug: "existing-page" }, abort.signal);
+    const res = await POST(req);
+    await res.text();
+
+    expect(reader.readPage).toHaveBeenCalled();
+    expect(generator.generatePage).not.toHaveBeenCalled();
+  });
+
+  it("runs the generation, cancellable, when the request is live", async () => {
+    const abort = new AbortController();
+    const res = await POST(post({ agentId: "claude", topic: "auth" }, abort.signal));
+    await res.text();
+
+    expect(generator.generatePage).toHaveBeenCalledTimes(1);
+    const opts = generator.generatePage.mock.calls[0][0] as GenerateOptions;
+    expect(opts.abortSignal!.aborted).toBe(false);
+  });
+});
+
+describe("POST /api/generate/page — target", () => {
+  it("409s a cwd that names no registered project", async () => {
+    const res = await POST(post({ agentId: "claude", topic: "auth", cwd: "C:\\Users\\Yang" }));
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "No current project" });
+    expect(generator.generatePage).not.toHaveBeenCalled();
+  });
+});

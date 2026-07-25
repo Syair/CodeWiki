@@ -2,9 +2,34 @@
  * Lifecycle-aware Planning Module.
  *
  * This is the one deep Interface between HTTP/UI adapters and Planning's
- * implementation. Callers state an intent; the Module resolves wiki lifecycle,
- * live Coverage, deterministic slices, a bounded Planning Brief, and the frozen
- * scope used by review, measurement, and Re-propose.
+ * implementation, and — since ADR-0034's consolidation — the only one: every
+ * `/api/outline/*` route except `/decision` dispatches through an op declared
+ * here. Callers state an intent; the Module resolves wiki lifecycle, live
+ * Coverage, deterministic slices, a bounded Planning Brief, and the frozen scope
+ * used by review, measurement, and Re-propose.
+ *
+ * It used to share that job with an `outline-ops` module that redeclared the
+ * budgets, the error union, the Area-overview loader and the `preparedRun`
+ * redaction. Two copies of the redaction meant one of them could be fixed alone,
+ * and that is exactly what happened — `/start` returned a redacted snapshot
+ * while `/edit` returned the server-only Planning Brief and RoutingMap for the
+ * same store. The redaction now has a single home (`outline-state`'s
+ * `publicSnapshot`), the vocabulary another (`planning-result`), and the five
+ * lifecycle ops a third (`planning-lifecycle`) — which is *internal*: it is
+ * re-exported below so adapters have exactly one module to import, and nothing
+ * outside this file may import it directly.
+ *
+ * Contract:
+ *   - Every op returns a {@link PlanningResult}: a fresh public snapshot on
+ *     success, or a {@link PlanningError} whose semantic `code` the route maps
+ *     to an HTTP status (`bad-request`→400, `not-found`→404, `conflict`→409,
+ *     `internal`→500). HTTP status codes never appear here — that mapping lives
+ *     at the route (`api/outline/respond.ts`).
+ *   - The background runners (planning pipeline, generation batch, single-page
+ *     retry, scout-ahead) and the live Coverage reads are injected via
+ *     {@link PlanningDeps}, defaulting to the real impls. Tests pass synchronous
+ *     fakes so a fire-and-forget spawn cannot race test teardown; the store
+ *     itself is imported directly and isolated by `cwd` (a temp dir).
  */
 
 import { resolveAgent as resolveAgentImpl, type ResolveAgentResult } from "@/lib/agents";
@@ -27,6 +52,7 @@ import {
   getState,
   newAbortController,
   patchState,
+  publicSnapshot,
   resumePlanningRun,
   recordPlanningPreparation,
   resetState,
@@ -50,6 +76,12 @@ import {
 import { readyBacklogDrafts, refreshProposalBacklog } from "./proposal-backlog";
 import { activeScoutAheadSliceIds, startScoutAhead } from "./scout-ahead";
 import {
+  agentError,
+  fail,
+  ok,
+  type PlanningResult,
+} from "./planning-result";
+import {
   summarizePlanningQueue,
   type PlanningQueueSummary,
 } from "./planning-queue";
@@ -57,11 +89,6 @@ import {
 export const DEFAULT_SCOUT_BUDGET = 8;
 export const MAX_PLANNING_BUDGET = 200;
 export const MAX_AREA_PLAN_TARGETS = 40;
-
-export type PlanningErrorCode = "bad-request" | "not-found" | "conflict" | "internal";
-export type PlanningResult =
-  | { ok: true; snapshot: OutlineStateSnapshot }
-  | { ok: false; error: { code: PlanningErrorCode; message: string } };
 
 export type AreaOverviewInfo = {
   id: string | null;
@@ -101,21 +128,8 @@ const defaultDeps: PlanningDeps = {
   runScoutAhead: startScoutAhead,
 };
 
-const ok = (cwd: string): PlanningResult => ({ ok: true, snapshot: snapshot(cwd) });
-const fail = (code: PlanningErrorCode, message: string): PlanningResult => ({
-  ok: false,
-  error: { code, message },
-});
-
-function snapshot(cwd: string): OutlineStateSnapshot {
-  const { preparedRun: _preparedRun, ...publicState } = getState(cwd);
-  void _preparedRun;
-  return publicState;
-}
-
-function agentError(result: Extract<ResolveAgentResult, { ok: false }>): PlanningResult {
-  return fail(result.reason === "unknown" ? "not-found" : "conflict", result.message);
-}
+/** Redaction lives in `outline-state`; this is only the local name for it. */
+const snapshot = publicSnapshot;
 
 function budgets(input: { scoutBudget?: number; pageBudget?: number }):
   | { ok: true; scoutBudget: number; pageBudget: number }
@@ -621,3 +635,27 @@ export async function reproposePlanning(
 export function planningSnapshot(cwd: string): OutlineStateSnapshot {
   return snapshot(cwd);
 }
+
+/* ------------------------------------------------------------------------ */
+/* The lifecycle ops                                                          */
+/*                                                                            */
+/* Declared in `planning-lifecycle` and re-exported here so that this module  */
+/* is the whole Planning Interface. Adapters import from `planning-ops` only;  */
+/* splitting the file is an implementation detail, not a second seam.         */
+/* ------------------------------------------------------------------------ */
+
+export {
+  approveOutlineWithBacklog,
+  cancelOutlineWithThroughput,
+  coveragePlanResult,
+  editOutline,
+  retryOutlinePage,
+  type CoverageResultOp,
+  type EditAction,
+} from "./planning-lifecycle";
+
+export type {
+  PlanningError,
+  PlanningErrorCode,
+  PlanningResult,
+} from "./planning-result";

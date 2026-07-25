@@ -5,10 +5,15 @@ import type { ReactNode } from "react";
 
 type Type = "info" | "warning" | "tip" | "danger";
 
-const STYLES: Record<
-  Type,
-  { Icon: typeof Info; bg: string; border: string; iconColor: string; label: string }
-> = {
+type NoteStyle = {
+  Icon: typeof Info;
+  bg: string;
+  border: string;
+  iconColor: string;
+  label: string;
+};
+
+const STYLES: Record<Type, NoteStyle> = {
   info: {
     Icon: Info,
     bg: "bg-sky-50 dark:bg-sky-950/40",
@@ -39,6 +44,22 @@ const STYLES: Record<
   },
 };
 
+function isNoteType(value: string): value is Type {
+  return Object.hasOwn(STYLES, value);
+}
+
+/**
+ * Style set for a `type`, falling back to `info` for anything off-vocabulary.
+ * MDX props are agent-authored strings that no gate ever inspects — the
+ * allowlist scan only reads tag names and the compile gate stubs every
+ * component — so `type="caution"` reaches this component at render time. A bad
+ * prop must degrade, never throw: there is no boundary between here and the
+ * reader shell that could keep the page navigable.
+ */
+export function noteStyle(type: string | undefined): NoteStyle {
+  return type !== undefined && isNoteType(type) ? STYLES[type] : STYLES.info;
+}
+
 export function Note({
   type = "info",
   title,
@@ -48,7 +69,7 @@ export function Note({
   title?: string;
   children: ReactNode;
 }) {
-  const s = STYLES[type];
+  const s = noteStyle(type);
   return (
     <div className={`my-5 flex gap-3 rounded-lg border ${s.border} ${s.bg} p-4`}>
       <s.Icon className={`mt-0.5 size-4 shrink-0 ${s.iconColor}`} />

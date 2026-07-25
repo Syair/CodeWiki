@@ -5,7 +5,8 @@
  * compositions (`/api/source`, the Live endpoint's `get_source`).
  *
  * The safety invariants live behind this seam and no adapter can skip them:
- * containment inside `cwd` (checked before any filesystem access), the source
+ * containment inside `cwd` (lexically before any filesystem access, then
+ * re-checked against the *real* path so a link cannot escape), the source
  * extension allowlist (checked before read), and the byte-then-line caps.
  * Failures are the five domain codes below — adapters map them onto their
  * transport (HTTP status, MCP isError). Any other errno throws: not a domain
@@ -28,7 +29,7 @@
  * discipline, so the Live endpoint's bundle can consume this module.
  */
 
-import { readFile } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import { isAbsolute, normalize, resolve, sep } from "node:path";
 import { locateSymbolLine } from "@/lib/drift/treesitter";
 
@@ -130,7 +131,9 @@ export type SourceWindowErrorCode =
   | "is-directory" // EISDIR
   | "not-readable" // EACCES / EPERM
   | "extension-not-allowed"
-  | "escapes-root"; // absolute path, NUL byte, or resolves outside cwd
+  // Absolute path, NUL byte, or a path resolving outside cwd — "resolving"
+  // counting symlinks/junctions, not only the lexical form.
+  | "escapes-root";
 
 export type OpenSourceWindowResult =
   | { ok: true; window: SourceWindow }
@@ -189,7 +192,18 @@ export async function openSourceWindow(
 
   let raw: string;
   try {
-    raw = await readFile(abs, "utf8");
+    // Containment, part 3 — the *real* path must land inside the root too.
+    // `resolve()` is lexical and does not follow links, so a symlink (or a
+    // Windows junction) committed inside a scanned repo would otherwise let
+    // `readFile` reach a target this seam promised was out of bounds. The root
+    // is realpath'd as well: a `cwd` reached through a link of its own (macOS
+    // `/tmp`, a symlinked checkout) must not read as an escape. Reading the
+    // canonical path then leaves no link for a swap to race against.
+    const [realRoot, real] = await Promise.all([realpath(root), realpath(abs)]);
+    if (real !== realRoot && !real.startsWith(realRoot + sep)) {
+      return fail("escapes-root", "Path escapes the project root");
+    }
+    raw = await readFile(real, "utf8");
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
     if (code === "ENOENT" || code === "ENOTDIR") {

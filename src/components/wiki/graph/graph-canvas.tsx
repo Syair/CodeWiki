@@ -13,6 +13,7 @@ import { useEffect, useRef } from "react";
 import Graph from "graphology";
 import Sigma from "sigma";
 import forceAtlas2 from "graphology-layout-forceatlas2";
+import FA2Layout from "graphology-layout-forceatlas2/worker";
 import louvain from "graphology-communities-louvain";
 import { createNodeBorderProgram } from "@sigma/node-border";
 import type { PageType } from "@/lib/wiki/schema";
@@ -51,6 +52,70 @@ function rgba(hex: string, alpha: number): string {
 
 /** Pixels a community hull is padded out past its nodes. */
 const HULL_PAD = 26;
+
+/**
+ * ForceAtlas2 passes to run before the layout is considered settled. The number
+ * needed grows sub-linearly with order — a big graph finds its shape in fewer
+ * passes than a small one needs to spread out — so the budget is divided by
+ * `sqrt(order)` rather than multiplied by order. A wiki this repo's size still
+ * gets the full 600; a thousand-page one no longer asks for the same 600 passes
+ * over sixty times the work.
+ */
+const LAYOUT_ITERATION_BUDGET = 9_000;
+const LAYOUT_MIN_ITERATIONS = 200;
+const LAYOUT_MAX_ITERATIONS = 600;
+
+function layoutIterations(order: number): number {
+  return Math.max(
+    LAYOUT_MIN_ITERATIONS,
+    Math.min(
+      LAYOUT_MAX_ITERATIONS,
+      Math.round(LAYOUT_ITERATION_BUDGET / Math.sqrt(order)),
+    ),
+  );
+}
+
+/**
+ * Lay the graph out with ForceAtlas2 **off the main thread**, and return the
+ * teardown that stops it. Two things were wrong with running `assign` inline:
+ * the tab froze for the whole run (no paint, no input), and
+ * `forceAtlas2.inferSettings` only turns Barnes-Hut on above 2000 nodes — so
+ * every graph the app actually draws paid O(N^2) repulsion per pass, worst
+ * exactly at the threshold. The worker fixes the freeze; forcing
+ * `barnesHutOptimize` fixes the cliff (the approximation is invisible here).
+ *
+ * The supervisor posts one pass's positions per message, so counting the
+ * graph's bulk attribute updates counts passes: at the target we kill the
+ * worker, which also unbinds the supervisor's own graph listeners so the
+ * code-neighborhood effect's node churn can't respawn it. The returned teardown
+ * is idempotent — unmount calls it whether or not the layout already settled.
+ */
+function startLayout(graph: Graph): () => void {
+  const settings = { ...forceAtlas2.inferSettings(graph), barnesHutOptimize: true };
+  const iterations = layoutIterations(graph.order);
+
+  let layout: FA2Layout;
+  try {
+    layout = new FA2Layout(graph, { settings });
+  } catch {
+    // No worker in this host: better a blocking pass than a graph left in its
+    // random seed positions.
+    forceAtlas2.assign(graph, { iterations, settings });
+    return () => {};
+  }
+
+  let passes = 0;
+  const stop = (): void => {
+    graph.removeListener("eachNodeAttributesUpdated", tick);
+    layout.kill();
+  };
+  const tick = (): void => {
+    if (++passes >= iterations) stop();
+  };
+  graph.on("eachNodeAttributesUpdated", tick);
+  layout.start();
+  return stop;
+}
 
 export type GraphCanvasProps = {
   data: PageGraphData;
@@ -168,11 +233,7 @@ export default function GraphCanvas({
     graphRef.current = graph;
     fileFocusRef.current = null; // a fresh dataset clears any code-neighborhood
 
-    if (graph.order > 0) {
-      const settings = forceAtlas2.inferSettings(graph);
-      const iterations = Math.min(600, 120 + graph.order * 4);
-      forceAtlas2.assign(graph, { iterations, settings });
-    }
+    const stopLayout = graph.order > 0 ? startLayout(graph) : () => {};
 
     // Louvain communities (COD-13) over the *denser* graph (cross-links +
     // overlap) — overlap edges are what make the clustering meaningful, even
@@ -370,6 +431,7 @@ export default function GraphCanvas({
     sigma.on("afterRender", drawHulls);
 
     return () => {
+      stopLayout(); // before sigma: the worker writes through the graph it reads
       sigma.kill();
       sigmaRef.current = null;
       graphRef.current = null;

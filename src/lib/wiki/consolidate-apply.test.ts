@@ -1,17 +1,19 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applyMerge, applyReparent, applyConsolidation } from "./consolidate-apply";
 import { readPage, WIKI_DIR } from "./read";
 import { splitPage } from "@/lib/drift/frontmatter";
-import { loadRoutingMap, referencePaths } from "./routing-map";
+import { forestNodes, loadRoutingMap, referencePaths } from "./routing-map";
+import { validateForest } from "./categories";
 
 type Ref = ["file", string] | ["symbol", string, string];
 function pageFile(o: {
   id: string;
   title: string;
   type: string;
+  role?: string;
   parent?: string;
   refs?: Ref[];
   body?: string;
@@ -23,6 +25,7 @@ function pageFile(o: {
     `type: ${o.type}`,
     "generated_at_sha: abc1234",
   ];
+  if (o.role) lines.push(`role: ${o.role}`);
   if (o.parent) lines.push(`parent: ${o.parent}`);
   if (o.refs && o.refs.length) {
     lines.push("references:");
@@ -114,6 +117,98 @@ describe("applyMerge", () => {
 
   it("refuses to merge a page into itself", async () => {
     await expect(applyMerge(join(dir, WIKI_DIR), { keep: "ID_K", dissolve: "ID_K" })).rejects.toThrow();
+  });
+});
+
+describe("applyMerge — dissolving the survivor's own ancestor", () => {
+  let dir: string;
+  afterEach(async () => rm(dir, { recursive: true, force: true }));
+
+  it("gives the survivor its dissolved parent's parent, never itself", async () => {
+    // Grandparent G → parent P → survivor C → child D. The detector picks the
+    // page with more references as `keep`, with no forest awareness, so
+    // dissolving a page into its own child is a routine proposal.
+    dir = await seed({
+      grandparent: pageFile({ id: "ID_G", title: "G", type: "module" }),
+      parent: pageFile({ id: "ID_P", title: "P", type: "module", parent: "ID_G" }),
+      child: pageFile({ id: "ID_C", title: "C", type: "flow", parent: "ID_P" }),
+      grandchild: pageFile({ id: "ID_D", title: "D", type: "flow", parent: "ID_C" }),
+    });
+    const res = await applyMerge(join(dir, WIKI_DIR), { keep: "ID_C", dissolve: "ID_P" });
+    // The survivor's own re-parent is not a child move.
+    expect(res.childrenReparented).toBe(0);
+
+    const child = splitPage((await readPage("child", join(dir, WIKI_DIR)))!.source)!;
+    expect(child.frontmatter.parent).not.toBe("ID_C");
+    expect(child.frontmatter.parent).toBe("ID_G");
+
+    // The forest still has a root, and the survivor's subtree is reachable.
+    const map = await loadRoutingMap(join(dir, WIKI_DIR));
+    expect(map!.pages.filter((p) => p.parent === null).map((p) => p.id)).toEqual(["ID_G"]);
+    expect(validateForest(forestNodes(map!))).toEqual([]);
+  });
+
+  it("makes the survivor a root when the dissolved parent was one", async () => {
+    dir = await seed({
+      parent: pageFile({ id: "ID_P", title: "P", type: "module" }),
+      child: pageFile({ id: "ID_C", title: "C", type: "flow", parent: "ID_P" }),
+    });
+    await applyMerge(join(dir, WIKI_DIR), { keep: "ID_C", dissolve: "ID_P" });
+    const child = splitPage((await readPage("child", join(dir, WIKI_DIR)))!.source)!;
+    expect(child.frontmatter.parent).toBeUndefined();
+  });
+
+  it("refuses a merge that would close a cycle (a deeper ancestor)", async () => {
+    // Dissolving G into C would re-parent P (G's child) onto C, while C still
+    // sits under P — a two-node loop no inheritance can repair.
+    dir = await seed({
+      grandparent: pageFile({ id: "ID_G", title: "G", type: "module" }),
+      parent: pageFile({ id: "ID_P", title: "P", type: "module", parent: "ID_G" }),
+      child: pageFile({ id: "ID_C", title: "C", type: "flow", parent: "ID_P" }),
+    });
+    await expect(
+      applyMerge(join(dir, WIKI_DIR), { keep: "ID_C", dissolve: "ID_G" }),
+    ).rejects.toThrow(/cycle/i);
+    // Nothing was written: the dissolved page is still there.
+    expect(await readPage("grandparent", join(dir, WIKI_DIR))).not.toBeNull();
+  });
+});
+
+describe("commitStructuralChange forest reporting", () => {
+  let dir: string;
+  afterEach(async () => rm(dir, { recursive: true, force: true }));
+
+  it("warns about an invariant the structural write left behind", async () => {
+    // Re-parenting the only member out of a Category empties the shelf — a
+    // pre-existing-style violation the commit tail must surface, not throw on.
+    dir = await seed({
+      shelf: pageFile({ id: "ID_CAT", title: "Shelf", type: "overview", role: "category" }),
+      other: pageFile({ id: "ID_CAT2", title: "Other", type: "overview", role: "category" }),
+      filed: pageFile({ id: "ID_A", title: "A", type: "flow", parent: "ID_CAT" }),
+      filed2: pageFile({ id: "ID_B", title: "B", type: "flow", parent: "ID_CAT2" }),
+    });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await applyReparent(join(dir, WIKI_DIR), { page: "ID_A", newParent: "ID_CAT2" });
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][0]).toContain("category-empty");
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("stays quiet on a well-formed forest", async () => {
+    dir = await seed({
+      p: pageFile({ id: "ID_P", title: "P", type: "module" }),
+      q: pageFile({ id: "ID_Q", title: "Q", type: "flow" }),
+    });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await applyReparent(join(dir, WIKI_DIR), { page: "ID_Q", newParent: "ID_P" });
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
 

@@ -198,7 +198,7 @@ _Avoid_: Auto-refresh, touch, silent freshness reset
 
 **Coverage**:
 The live tri-state accounting of what the wiki does and doesn't cover: every file in the **File universe** classified **Unmapped**, **Mapped**, or **Documented** at read time, by joining current source against pages' `references:`. Never committed and never cached in the **Routing map** — the denominator moves with every code commit, and a stored coverage number that lies about the code is the disease this product exists to cure. The metric is flat, auditable counts (per **Area** and total); the weighted worklist is the **Gap list**. One computation, two consumers: the human **Coverage view** (`/wiki/coverage`) and the **Live endpoint**. Answers "what was never written?" — where **Drift** answers "is what's written still true?" and the **Dedup check** answers "would this page be a duplicate?".
-_Avoid_: Coverage check (the dedup precheck's former name), completeness, coverage map (it is a computation, not an artifact)
+_Avoid_: Coverage check (the dedup precheck's former name), completeness, coverage map *as a name for this computation* (the computation is Coverage; the **Coverage map** is one view that draws it, and calling the number a "map" implies a stored artifact — the thing this entry exists to forbid)
 
 **File universe**:
 The denominator of **Coverage**: the mechanically-enumerated set of source files that exist to be covered — the same walk and fixed exclude set (tests, configs, generated output, vendored code) the bootstrap code-graph uses. Mechanical by design: a coverage claim is only trustworthy if nothing judged its way into or out of the denominator.
@@ -217,6 +217,10 @@ _Avoid_: Covered (as a binary — coverage has three states), complete
 **Gap list**:
 **Coverage**'s ranked worklist: the Unmapped and Mapped files ordered by import-graph degree, load-bearing files first — "document next" starts where the repo leans hardest. Served on the **Coverage view** (wired to Area deepening) and as a **Live endpoint** read operation, so an external agent fills real gaps instead of guessing at them. Only the worklist is weighted; the metric stays flat.
 _Avoid_: Coverage gaps (the gaps are just the non-Documented tiers, not a separate concept), backlog, todo list
+
+**Coverage map**:
+The *visual rendering* of **Coverage** — a reader route (`/wiki/coverage/map`) drawing the **File universe** as a node-link diagram where each node is a group or a file, sized by import-graph degree and colored by tier, so "what isn't documented" reads as a shape rather than a list. It is **file-centric**: files are first-class nodes, deliberately the opposite of the **Knowledge graph view**, which is page-centric because code is never a node there (ADR-0016). The two answer different questions — the knowledge graph draws what the wiki *says*, the Coverage map draws what the codebase *is* and how far the wiki has reached into it — which is why one image cannot serve both. Bounded by semantic zoom: it opens on the **Navigation forest**'s Categories and **Area**s (plus an "Outside Areas" collection), inserts one view-only path-community layer when an Area holds too many files to draw, and only then shows files, so the whole file graph never crosses the wire. A *projection*, never a stored artifact — every level is recomputed from the live Coverage graph on request, so the map inherits Coverage's guarantee that a stale number can never be served. Its list-shaped sibling on the same data is the **Gap list**; both hang off the **Coverage view**.
+_Avoid_: Coverage map *as a synonym for the Coverage computation* (the computation is Coverage; this is one drawing of it), treemap, code map, dependency graph (import edges are drawn, but coverage tier is the subject — not the dependency structure)
 
 ## Coverage planning
 

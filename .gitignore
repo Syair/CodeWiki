@@ -50,6 +50,10 @@ next-env.d.ts
 
 # codewiki scratch — survey drafts and other dotfiles inside the wiki output
 /.codewiki/.*
+# atomic-file/writePage staging siblings (`<target>.<uuid>.tmp`). Their cleanup
+# runs in a `finally`, so a Ctrl-C between write and rename orphans one; they do
+# not start with a dot, so the rule above misses them and they get committed.
+/.codewiki/**/*.tmp
 
 .playwright-cli
 # cygwin/git-bash crash artifacts

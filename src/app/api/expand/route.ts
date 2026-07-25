@@ -5,16 +5,26 @@
  * an agent's tool-call model better than an event stream). The retrieve →
  * lock → re-check → generate flow lives in `expandConcept` (ADR-0020), shared
  * with the live MCP endpoint so both run one dedup race-free path over one
- * generation budget. This route only resolves the Agent and maps the outcome
- * onto HTTP.
+ * generation budget. This route only resolves the Agent, bounds the run, and
+ * maps the outcome onto HTTP.
  */
 
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { expandConcept } from "@/lib/wiki/expand-service";
-import { handle, HttpError, parseJson, requireAgent } from "@/app/api/http";
+import { generatePage } from "@/lib/wiki/generate-page";
+import { handle, HttpError, parseJson, requireAgent, requireProjectTarget } from "@/app/api/http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+/**
+ * Ceiling on one expand generation. Blocking and non-SSE means the caller has
+ * no cancel affordance, and the agent CLI has no timeout of its own — so this
+ * is the only bound on the run. Comfortably longer than a real generation
+ * (~1 minute) and comfortably shorter than the expand lock's 10-minute TTL, so
+ * a wedged child is killed and the lock *released* rather than broken out from
+ * under a process that is still alive and still writing.
+ */
+const GENERATION_TIMEOUT_MS = 5 * 60_000;
 
 type Body = {
   concept?: string;
@@ -24,7 +34,11 @@ type Body = {
   agentId?: string;
   /** Optional `--model` selection for the agent CLI (validated server-side). */
   model?: string;
-  /** Target codebase (the calling repo). Defaults to the registry's current. */
+  /**
+   * Target codebase (the calling repo). Defaults to the registry's current.
+   * Must name a *registered* project — it is where the agent is spawned and
+   * where the page is written — so an unknown path is a 409.
+   */
   cwd?: string;
 };
 
@@ -35,11 +49,21 @@ export async function POST(req: Request) {
     const concept = body.concept?.trim();
     if (!concept) throw new HttpError(400, "Missing concept");
 
-    const { cwd, wikiDir } = await resolveAppWikiTarget({ cwd: body.cwd });
+    const { cwd, wikiDir } = await requireProjectTarget({ cwd: body.cwd });
 
     // Resolve the generation Agent up front (requested, else first available);
     // expandConcept only uses it on a real generation.
     const agent = requireAgent(body.agentId, body.model);
+
+    // The generator is a parameter of the critical section, so this is where a
+    // *cancellable* one is supplied: the child is SIGTERMed when the caller
+    // disconnects or the ceiling above trips, and the lock is released on the
+    // way out. Without it an abandoned request leaves an agent running against
+    // the user's repo that still writes a page nobody asked for any more.
+    const cancel = AbortSignal.any([
+      req.signal,
+      AbortSignal.timeout(GENERATION_TIMEOUT_MS),
+    ]);
 
     const outcome = await expandConcept({
       cwd,
@@ -47,6 +71,7 @@ export async function POST(req: Request) {
       concept,
       parentId: body.parentId ?? null,
       agent,
+      generate: (options) => generatePage({ ...options, abortSignal: cancel }),
     });
 
     switch (outcome.status) {
@@ -74,7 +99,9 @@ export async function POST(req: Request) {
       case "generation-failed":
         return Response.json(
           { status: "error", phase: outcome.phase, errors: outcome.errors },
-          { status: 500 },
+          // A cancelled run is the ceiling (or a vanished caller), not a bug in
+          // the server — 504 tells a tool-call caller "too slow, retry".
+          { status: outcome.phase === "cancelled" ? 504 : 500 },
         );
     }
   });

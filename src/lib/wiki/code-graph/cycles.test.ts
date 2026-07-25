@@ -55,3 +55,56 @@ describe("findImportCycles", () => {
     expect(findImportCycles(edges, { limit: 1 })).toEqual([["a", "b"]]);
   });
 });
+
+describe("findImportCycles work bounds", () => {
+  /**
+   * `n` files in a ring, each importing the next `degree` files — the dense,
+   * hub-shaped space that made the old single-pass depth-5 DFS explode — with
+   * every even/odd neighbour pair also importing back, so short cycles abound.
+   */
+  function denseRing(n: number, degree: number): ImportEdge[] {
+    const id = (i: number) => `n${String(i).padStart(String(n).length, "0")}`;
+    const edges: ImportEdge[] = [];
+    for (let i = 0; i < n; i++) {
+      for (let d = 1; d <= degree; d++) edges.push(e(id(i), id((i + d) % n)));
+    }
+    for (let i = 0; i + 1 < n; i += 2) edges.push(e(id(i + 1), id(i)));
+    return edges;
+  }
+
+  it("stops as soon as the limit is met instead of searching the full depth", () => {
+    // Every pair (n0,n1), (n2,n3)… is a 2-cycle, so the shallowest pass alone
+    // more than fills the limit. Enumerating the whole depth-5 space of this
+    // graph first — what the old implementation did — takes ~1.5s; the
+    // iteratively-deepened search answers from the depth-2 pass in single-digit
+    // milliseconds. The threshold is deliberately loose; it only has to be well
+    // under the cost of the full enumeration.
+    const edges = denseRing(4000, 6);
+    const started = performance.now();
+    const cycles = findImportCycles(edges);
+    const elapsed = performance.now() - started;
+
+    expect(cycles).toHaveLength(20);
+    for (const c of cycles) expect(c).toHaveLength(2);
+    expect(elapsed).toBeLessThan(300);
+  });
+
+  it("maxExpansions truncates to the last fully-searched depth, never mid-pass", () => {
+    // A 2-cycle and a 3-cycle. The depth-2 pass costs 8 edge expansions and
+    // finds only the 2-cycle; a budget of exactly that lets it complete and
+    // then starves the depth-3 pass, so the 3-cycle is not reported.
+    const edges = [
+      e("a", "b"),
+      e("b", "a"),
+      e("m", "n"),
+      e("n", "o"),
+      e("o", "m"),
+    ];
+    expect(findImportCycles(edges, { maxExpansions: 8 })).toEqual([["a", "b"]]);
+    // An ample budget is invisible: the full shortest-first answer comes back.
+    expect(findImportCycles(edges, { maxExpansions: 1_000 })).toEqual([
+      ["a", "b"],
+      ["m", "n", "o"],
+    ]);
+  });
+});

@@ -1,12 +1,18 @@
 import { exec as execCb } from "node:child_process";
-import { mkdtemp, realpath, rm, unlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { checkPageDrift } from "./check";
+import {
+  checkAllPagesDetailed,
+  checkPageDrift,
+  driftBaselineSha,
+  type FileCache,
+} from "./check";
 import { contentHash } from "./hash";
 import { resolveSymbol } from "./treesitter";
+import { createFakeGit, type GitPort } from "@/lib/git";
 import type { Reference } from "@/lib/wiki/schema";
 
 const exec = promisify(execCb);
@@ -26,6 +32,11 @@ async function git(cwd: string, args: string): Promise<string> {
     { cwd },
   );
   return stdout.trim();
+}
+
+/** What `git diff --name-only <sha>` actually reports — the blind spot itself. */
+async function gitDiffNames(cwd: string, sha: string): Promise<string[]> {
+  return (await git(cwd, `diff --name-only ${sha}`)).split("\n").filter(Boolean);
 }
 
 /** A fixture repo with login.ts committed, returning the commit sha. */
@@ -311,6 +322,236 @@ describe("checkPageDrift", () => {
     });
     expect(calls).toBe(1);
     expect(changed.refs[0].status).toBe("stale");
+  });
+});
+
+/**
+ * `git diff --name-only <sha>` never lists a path git doesn't track, so the
+ * git shortcut called every untracked and every ignored file "unchanged since
+ * generation" forever — the ADR-0028 window, where an agent documents code it
+ * has written but not committed. These pin both halves of the fix: the hash
+ * outranks git, and the changed set knows about untracked files.
+ */
+describe("checkPageDrift — files git cannot see", () => {
+  let dir: string;
+  let sha: string;
+
+  beforeEach(async () => {
+    ({ dir, sha } = await makeRepo());
+  });
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("reports stale for a rewritten untracked file, not fresh", async () => {
+    await writeFile(join(dir, "new.ts"), TS_FILE, "utf8");
+    const hashes = await capturedHashes(TS_FILE, "login");
+    // Never `git add`ed — `git diff --name-only <sha>` prints nothing for it.
+    expect(await gitDiffNames(dir, sha)).not.toContain("new.ts");
+
+    await writeFile(
+      join(dir, "new.ts"),
+      TS_FILE.replace("return user.length > 0;", "return TOTALLY_DIFFERENT;"),
+      "utf8",
+    );
+    const report = await checkPageDrift(
+      {
+        generated_at_sha: sha,
+        references: [{ kind: "symbol", path: "new.ts", symbol: "login", ...hashes }],
+      },
+      dir,
+    );
+    expect(report.state).toBe("stale");
+  });
+
+  it("reports stale for a rewritten gitignored file, not fresh", async () => {
+    await mkdir(join(dir, "gen"), { recursive: true });
+    await writeFile(join(dir, ".gitignore"), "gen/\n", "utf8");
+    await writeFile(join(dir, "gen", "api.ts"), TS_FILE, "utf8");
+    const hashes = await capturedHashes(TS_FILE, "login");
+
+    await writeFile(
+      join(dir, "gen", "api.ts"),
+      TS_FILE.replace("user.length > 0", "false"),
+      "utf8",
+    );
+    const report = await checkPageDrift(
+      {
+        generated_at_sha: sha,
+        references: [
+          { kind: "symbol", path: "gen/api.ts", symbol: "login", ...hashes },
+        ],
+      },
+      dir,
+    );
+    expect(report.state).toBe("stale");
+  });
+
+  it("counts an untracked file as changed for a reference with no hash", async () => {
+    await writeFile(join(dir, "new.ts"), TS_FILE, "utf8");
+    const report = await checkPageDrift(
+      {
+        generated_at_sha: sha,
+        references: [{ kind: "file", path: "new.ts" }],
+      },
+      dir,
+    );
+    expect(report.state).toBe("stale");
+  });
+
+  it("leaves a tracked, unchanged, hash-less reference fresh", async () => {
+    const report = await checkPageDrift(
+      { generated_at_sha: sha, references: [{ kind: "file", path: "login.ts" }] },
+      dir,
+    );
+    expect(report.state).toBe("fresh");
+  });
+});
+
+describe("driftBaselineSha (ADR-0039)", () => {
+  it("prefers a committed-clean verified sha", () => {
+    expect(
+      driftBaselineSha({
+        generated_at_sha: "gen",
+        verified_at_sha: "ver",
+        verified_source_clean: true,
+      }),
+    ).toBe("ver");
+  });
+
+  it("falls back to generation when the verified snapshot was dirty", () => {
+    expect(
+      driftBaselineSha({
+        generated_at_sha: "gen",
+        verified_at_sha: "ver",
+        verified_source_clean: false,
+      }),
+    ).toBe("gen");
+    expect(
+      driftBaselineSha({ generated_at_sha: "gen", verified_at_sha: "ver" }),
+    ).toBe("gen");
+  });
+});
+
+describe("checkAllPagesDetailed — sweep-wide caches", () => {
+  let dir: string;
+  let wikiDir: string;
+
+  beforeEach(async () => {
+    dir = await realpath(await mkdtemp(join(tmpdir(), "codewiki-sweep-")));
+    wikiDir = join(dir, ".codewiki");
+    await mkdir(wikiDir, { recursive: true });
+    await writeFile(join(dir, "login.ts"), TS_FILE, "utf8");
+  });
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  /** A GitPort that records which shas it was asked to diff. */
+  function countingGit(asked: string[]): GitPort {
+    const fake = createFakeGit({ changedFiles: [], files: [] });
+    return {
+      ...fake,
+      async changedFilesSince(cwd, sha) {
+        asked.push(sha);
+        return fake.changedFilesSince(cwd, sha);
+      },
+    };
+  }
+
+  async function writePage(slug: string, frontmatter: string): Promise<void> {
+    await writeFile(
+      join(wikiDir, `${slug}.mdx`),
+      `---\n${frontmatter}---\n\nBody.\n`,
+      "utf8",
+    );
+  }
+
+  // The pre-warm used to key on `generated_at_sha` while the check looked up
+  // `verified_at_sha`, so every Revalidated page missed the cache and spawned
+  // its own `git diff` from inside the bounded worker pool.
+  it("pre-warms exactly the baseline shas the check looks up", async () => {
+    const fm = (slug: string) =>
+      `title: ${slug}\ntype: module\ngenerated_at_sha: oldsha\n` +
+      `verified_at_sha: newsha\nverified_source_clean: true\n` +
+      `references:\n  - kind: file\n    path: login.ts\n`;
+    await writePage("page-a", fm("page-a"));
+    await writePage("page-b", fm("page-b"));
+
+    const asked: string[] = [];
+    await checkAllPagesDetailed(dir, wikiDir, { git: countingGit(asked) });
+
+    expect(asked).toEqual(["newsha"]);
+  });
+
+  it("still pre-warms the generation sha when the page was never revalidated", async () => {
+    await writePage(
+      "page-a",
+      `title: page-a\ntype: module\ngenerated_at_sha: oldsha\n` +
+        `references:\n  - kind: file\n    path: login.ts\n`,
+    );
+
+    const asked: string[] = [];
+    await checkAllPagesDetailed(dir, wikiDir, { git: countingGit(asked) });
+
+    expect(asked).toEqual(["oldsha"]);
+  });
+});
+
+describe("checkPageDrift — the sweep's per-file caches", () => {
+  let dir: string;
+  let sha: string;
+
+  beforeEach(async () => {
+    ({ dir, sha } = await makeRepo());
+  });
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("reads each cited file once per sweep, not once per citation", async () => {
+    const files: FileCache = new Map();
+    const report = await checkPageDrift(
+      {
+        generated_at_sha: sha,
+        references: [
+          { kind: "file", path: "login.ts" },
+          { kind: "lines", path: "login.ts", lines: [1, 3] },
+          { kind: "symbol", path: "login.ts", symbol: "login" },
+        ],
+      },
+      dir,
+      undefined,
+      { files },
+    );
+    expect(report.refs).toHaveLength(3);
+    expect([...files.keys()]).toEqual(["login.ts"]);
+  });
+
+  // The sweep resolver used to key its parse cache on the whole file source.
+  // The path is what makes an O(1) key possible.
+  it("hands the resolver the cited path so it can key its parse cache on it", async () => {
+    const seen: (string | undefined)[] = [];
+    await checkPageDrift(
+      {
+        generated_at_sha: "deadbeefdeadbeef",
+        references: [
+          { kind: "symbol", path: "login.ts", symbol: "login", body_hash: "x" },
+        ],
+      },
+      dir,
+      undefined,
+      {
+        resolver: async (_source, _lang, _symbol, path) => {
+          seen.push(path);
+          return { startLine: 1, endLine: 3, text: "x", signature: "x" };
+        },
+      },
+    );
+    expect(seen).toEqual(["login.ts"]);
   });
 });
 

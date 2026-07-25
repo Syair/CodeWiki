@@ -59,18 +59,74 @@ describe("classifyReference — structural breakage", () => {
   });
 });
 
-describe("classifyReference — the git optimization (unchanged file is fresh)", () => {
-  it("fileChanged === false short-circuits to fresh before inspecting detail", () => {
+describe("classifyReference — the git optimization (hash-less refs only)", () => {
+  it("fileChanged === false short-circuits a hash-less ref to fresh", () => {
     const probe: Probe = {
       file: "ok",
       fileChanged: false,
-      // even a 'skipped' (resolver never ran) and a mismatched-hash line never get inspected
+      // 'skipped' — the orchestrator never ran the resolver; nothing to inspect.
       detail: { kind: "symbol", langSupported: true, resolution: { status: "skipped" } },
     };
-    expect(classifyReference(symbolRef({ body_hash: "stale" }), probe)).toMatchObject({
+    expect(classifyReference(symbolRef(), probe)).toMatchObject({
       status: "fresh",
       reason: "File unchanged since generation.",
     });
+  });
+
+  // `git diff <sha>` never lists an untracked or ignored path, so a file git
+  // calls "unchanged" may have been rewritten wholesale. A captured hash is
+  // the source of truth (ADR-0002) and must be compared anyway.
+  it("does NOT trust fileChanged === false over a captured symbol hash", () => {
+    const probe: Probe = {
+      file: "ok",
+      fileChanged: false,
+      detail: {
+        kind: "symbol",
+        langSupported: true,
+        resolution: {
+          status: "resolved",
+          resolved: resolved("function login() { return 2; }", "function login()"),
+        },
+      },
+    };
+    expect(classifyReference(symbolRef({ body_hash: "captured" }), probe).status).toBe(
+      "stale",
+    );
+  });
+
+  it("does NOT trust fileChanged === false over a captured file hash", () => {
+    const ref: Reference = { kind: "file", path: "src/a.ts", body_hash: "captured" };
+    const probe: Probe = {
+      file: "ok",
+      fileChanged: false,
+      detail: { kind: "file", text: "rewritten" },
+    };
+    expect(classifyReference(ref, probe).status).toBe("stale");
+  });
+
+  it("does NOT trust fileChanged === false over a captured lines hash", () => {
+    const probe: Probe = {
+      file: "ok",
+      fileChanged: false,
+      detail: { kind: "lines", slice: "rewritten" },
+    };
+    expect(classifyReference(linesRef("captured"), probe).status).toBe("stale");
+  });
+
+  it("still reports fresh when the captured hash matches an unchanged file", () => {
+    const text = "unchanged file contents";
+    const ref: Reference = {
+      kind: "file",
+      path: "src/a.ts",
+      body_hash: contentHash(text),
+    };
+    expect(
+      classifyReference(ref, {
+        file: "ok",
+        fileChanged: false,
+        detail: { kind: "file", text },
+      }),
+    ).toMatchObject({ status: "fresh", reason: "File matches the captured hash." });
   });
 });
 
@@ -193,6 +249,20 @@ describe("classifyReference — symbol kind, resolved", () => {
       detail: { kind: "symbol", langSupported: true, resolution: { status: "failed" } },
     };
     expect(classifyReference(symbolRef(), probe).status).toBe("unknown");
+  });
+
+  // A name matching two declarations used to resolve to whichever came first,
+  // so a change to the other one was compared against the wrong hash and
+  // reported fresh. Ambiguity is a visible state now, even with a hash.
+  it("ambiguous resolution → unknown, never fresh", () => {
+    const probe: Probe = {
+      file: "ok",
+      fileChanged: true,
+      detail: { kind: "symbol", langSupported: true, resolution: { status: "ambiguous" } },
+    };
+    const result = classifyReference(symbolRef({ body_hash: "captured" }), probe);
+    expect(result.status).toBe("unknown");
+    expect(result.reason).toContain("more than one declaration");
   });
 });
 

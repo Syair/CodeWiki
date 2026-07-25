@@ -5,7 +5,7 @@
  * inclusive).
  */
 
-import { readFile } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import { isAbsolute, normalize, resolve, sep } from "node:path";
 
 export type ProjectFile =
@@ -29,7 +29,16 @@ export async function readProjectFile(
     return { kind: "unsafe-path" };
   }
   try {
-    return { kind: "ok", text: await readFile(abs, "utf8") };
+    // The lexical check above is only half of containment: `resolve()` does
+    // not follow links, so a symlink (or Windows junction) inside the scanned
+    // codebase would otherwise read its target outside the root. Realpath both
+    // sides — a `cwd` that is itself reached through a link must still match —
+    // and read the canonical path, leaving no link to race against.
+    const [realRoot, real] = await Promise.all([realpath(root), realpath(abs)]);
+    if (real !== realRoot && !real.startsWith(realRoot + sep)) {
+      return { kind: "unsafe-path" };
+    }
+    return { kind: "ok", text: await readFile(real, "utf8") };
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") {
       return { kind: "missing" };

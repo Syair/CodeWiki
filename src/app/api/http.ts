@@ -4,7 +4,8 @@
  *
  * Three things every mutating route used to hand-roll now live here:
  *   - one error convention: failures are JSON `{ error: string }` + a status
- *     (`jsonError`), so the client reads errors one way regardless of endpoint;
+ *     (`jsonError`), so the client reads errors one way regardless of endpoint
+ *     — plus the `{ error, issues }` variant a zod parse failure carries;
  *   - one place a thrown error becomes a response (`handle` + `HttpError`), so
  *     handlers `throw` instead of threading `NextResponse` through every branch;
  *   - one request-boundary preamble (`requireProjectTarget`): resolve the
@@ -15,6 +16,7 @@
  */
 
 import { NextResponse } from "next/server";
+import { ZodError } from "zod";
 import {
   effectiveWikiDir,
   getCurrentProject,
@@ -44,10 +46,32 @@ export function jsonError(message: string, status: number): Response {
   return NextResponse.json({ error: message }, { status });
 }
 
-/** Map a thrown value to a response: an HttpError keeps its status; anything
- *  unexpected is a logged 500 (a bug, not a caller error). */
+/**
+ * The richer failure shape a schema rejection carries: the usual `{ error }`
+ * plus a per-field `issues` list — the same body `/api/outline/edit` returns
+ * from its `safeParse` branch. `readActionResponse` folds `issues` into the
+ * message, so the caller reads "Invalid request body: reason: …" instead of a
+ * raw `ZodError` dump.
+ */
+function zodError(err: ZodError): Response {
+  return NextResponse.json(
+    {
+      error: "Invalid request body",
+      issues: err.issues.map(
+        (issue) => `${issue.path.join(".") || "<root>"}: ${issue.message}`,
+      ),
+    },
+    { status: 400 },
+  );
+}
+
+/** Map a thrown value to a response: an HttpError keeps its status; a schema
+ *  rejection is the *caller's* 400, not our 500 (routes may use zod's throwing
+ *  `.parse` inside `handle` and get the same answer a `safeParse` branch gives);
+ *  anything unexpected is a logged 500 (a bug, not a caller error). */
 export function toResponse(err: unknown): Response {
   if (err instanceof HttpError) return jsonError(err.message, err.status);
+  if (err instanceof ZodError) return zodError(err);
   console.error("[api] unhandled error:", err);
   const message = err instanceof Error ? err.message : String(err);
   return jsonError(message, 500);
@@ -100,6 +124,14 @@ export type ProjectTarget = WikiTarget & { project: Project };
  * `{ cwd, wikiDir, project }` from a single registry read, with `wikiDir` and
  * `project` guaranteed to describe the *same* project (honouring the ADR-0023
  * `outputPath` override via {@link effectiveWikiDir}).
+ *
+ * This — not `resolveAppWikiTarget` — is what a route must call when the `cwd`
+ * came off the wire. A caller-supplied `cwd` becomes a spawned agent's working
+ * directory *and* a wiki write root, so it has to name a project the user
+ * registered; the registry lookup is that check, and 409 is the answer for a
+ * path CodeWiki was never pointed at. `resolveAppWikiTarget` deliberately does
+ * no such validation (it falls back to an in-repo `.codewiki/`), which is right
+ * for a target the process resolved itself and wrong for one a request named.
  */
 export async function requireProjectTarget(
   opts: { cwd?: string } = {},

@@ -27,7 +27,7 @@ import { validateComponents, scannableBody } from "./validate";
 import { validatePageCompleteness } from "./page-completeness";
 import { validatePageCompiles } from "./compile-validation";
 import {
-  loadRoutingMap,
+  loadOrBuildRoutingMap,
   writeRoutingMap,
 } from "./routing-map";
 import { validateCrossLinkTargets } from "./crosslinks";
@@ -434,7 +434,10 @@ function applyAnchoredEdits(
   body: string,
   edits: AnchoredEdit[],
 ): { body: string } | { errors: string[] } {
-  const ranges: Array<AnchoredEdit & { start: number; end: number }> = [];
+  // `index` is carried through the sort below so the overlap message can name
+  // the edits the agent actually sent. Sorting reorders these, so a position in
+  // the sorted array is meaningless to the caller.
+  const ranges: Array<AnchoredEdit & { start: number; end: number; index: number }> = [];
   const errors: string[] = [];
   for (const [index, edit] of edits.entries()) {
     const start = body.indexOf(edit.find);
@@ -450,13 +453,14 @@ function applyAnchoredEdits(
       );
       continue;
     }
-    ranges.push({ ...edit, start, end: start + edit.find.length });
+    ranges.push({ ...edit, start, end: start + edit.find.length, index });
   }
   if (errors.length > 0) return { errors };
   ranges.sort((a, b) => a.start - b.start);
   for (let i = 1; i < ranges.length; i++) {
     if (ranges[i].start < ranges[i - 1].end) {
-      return { errors: [`Edits ${i} and ${i + 1} overlap.`] };
+      const [a, b] = [ranges[i - 1].index + 1, ranges[i].index + 1].sort((x, y) => x - y);
+      return { errors: [`Edits ${a} and ${b} overlap.`] };
     }
   }
   let cursor = 0;
@@ -497,7 +501,10 @@ async function validateCandidate(
   if (!components.ok) errors.push(...components.errors);
   const completeness = validatePageCompleteness(source);
   if (!completeness.ok) errors.push(...completeness.errors);
-  const map = await loadRoutingMap(wikiDir);
+  // Load-or-build (COD-47): a missing or version-stale `index.json` is a cold
+  // cache, not an empty wiki. Reading it as nullable here would fail every
+  // authored CrossLink on a Page this seam never touched.
+  const map = await loadOrBuildRoutingMap(wikiDir);
   errors.push(
     ...validateCrossLinkTargets(source, map, [original.frontmatter.title]),
   );

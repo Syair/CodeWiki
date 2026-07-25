@@ -230,4 +230,39 @@ describe("cohesion", () => {
     );
     expect(cohesion(g, ["a", "b", "c"])).toBe(1);
   });
+
+  it("reads member-incident edges only, never the whole graph", () => {
+    // The set is a triangle; the rest of the graph is a far larger clique the
+    // scan must never touch (it is re-checked on every recursion level, so a
+    // whole-graph scan here made the partition superlinear in file count).
+    const far = clique("far", 40, 1);
+    const g = graphOf(
+      ["a", "b", "c", ...far.nodes],
+      [
+        ["a", "b"],
+        ["b", "c"],
+        ["a", "c"],
+        ...far.edges.map((e): [string, string] => [e.from, e.to]),
+      ],
+    );
+
+    let wholeGraphScans = 0;
+    const scoped = g.forEachEdge.bind(g);
+    (g as unknown as { forEachEdge: (...args: unknown[]) => unknown }).forEachEdge = (
+      ...args: unknown[]
+    ) => {
+      // The whole-graph overload takes the callback first; the node-scoped one
+      // takes the node.
+      if (typeof args[0] === "function") wholeGraphScans++;
+      return (scoped as unknown as (...a: unknown[]) => unknown)(...args);
+    };
+
+    expect(cohesion(g, ["a", "b", "c"])).toBe(1);
+    expect(wholeGraphScans).toBe(0);
+  });
+
+  it("ignores files that aren't nodes of the graph", () => {
+    const g = graphOf(["a", "b"], [["a", "b"]]);
+    expect(cohesion(g, ["a", "b", "ghost"])).toBeCloseTo(1 / 3);
+  });
 });

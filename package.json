@@ -1,6 +1,6 @@
 {
   "name": "@syair/codewiki",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "packageManager": "pnpm@11.13.1",
   "description": "Generates and maintains a Notion-style wiki for a local codebase, with citations back to code that stay accurate as the code drifts.",
   "license": "Apache-2.0",
@@ -34,7 +34,7 @@
     "skills"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=20.9.0"
   },
   "publishConfig": {
     "access": "public"
@@ -46,7 +46,8 @@
     "build:dist": "next build && node scripts/prepare-standalone.mjs && node scripts/build-mcp.mjs",
     "mcp:dev": "tsx src/lib/mcp/main.ts",
     "categorize": "tsx scripts/categorize-wiki.ts",
-    "prepublishOnly": "pnpm build:dist",
+    "prepack": "node scripts/check-bin-eol.mjs && pnpm build:dist",
+    "check:bin-eol": "node scripts/check-bin-eol.mjs",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit --incremental false",

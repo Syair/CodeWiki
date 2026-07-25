@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   FolderTree,
@@ -14,6 +14,7 @@ import type { PageSummary } from "@/lib/wiki/read";
 import type { ApplyResults } from "@/lib/wiki/consolidate-apply";
 import { readActionResponse } from "@/lib/http/action-result";
 import { pageFileLabel } from "@/lib/wiki/page-location";
+import { useDialogPanel } from "./modal-shell";
 
 /**
  * Manual consolidation (ADR-0015) from the reader. The detection engine only
@@ -66,15 +67,14 @@ export function OrganizeModal({
   const [targetId, setTargetId] = useState<string | null>(null);
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !applying) onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, applying, onClose]);
+  const filterRef = useRef<HTMLInputElement>(null);
+  const titleId = useId();
+  const { panelRef, dialogProps } = useDialogPanel({
+    open,
+    closeDisabled: applying,
+    onClose,
+    initialFocus: filterRef,
+  });
 
   // Descendants of this page (move mode only): re-parenting under one would
   // create a cycle, which the server rejects — exclude them so the picker can't
@@ -159,7 +159,12 @@ export function OrganizeModal({
     <>
       <div className="fixed inset-0 z-40 bg-black/50" onClick={() => !applying && onClose()} />
       <div className="fixed inset-0 z-50 flex items-center justify-center p-6">
-        <div className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-border bg-background shadow-2xl">
+        <div
+          ref={panelRef}
+          {...dialogProps}
+          aria-labelledby={titleId}
+          className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-border bg-background shadow-2xl outline-none"
+        >
           <header className="flex items-center gap-3 border-b border-border bg-muted/30 px-5 py-3">
             {isMerge ? (
               <GitMerge className="size-4 text-primary" />
@@ -167,7 +172,7 @@ export function OrganizeModal({
               <FolderTree className="size-4 text-primary" />
             )}
             <div className="min-w-0 flex-1">
-              <h2 className="truncate text-sm font-semibold">
+              <h2 id={titleId} className="truncate text-sm font-semibold">
                 {isMerge ? "Merge" : "Move"} &ldquo;{title}&rdquo;
                 {isMerge ? " into…" : " under…"}
               </h2>
@@ -207,7 +212,9 @@ export function OrganizeModal({
                 <div className="relative mb-2">
                   <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                   <input
-                    autoFocus
+                    // Focus is placed by useDialogPanel, not autoFocus — the
+                    // hook has to see the opener still focused to restore it.
+                    ref={filterRef}
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder="Filter pages…"

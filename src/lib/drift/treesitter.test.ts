@@ -1,9 +1,12 @@
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   langForPath,
   locateSymbolLine,
   resolveSymbol,
   indexSymbols,
+  selectDeclaration,
+  grammarSearchPaths,
 } from "./treesitter";
 
 describe("langForPath", () => {
@@ -28,6 +31,43 @@ describe("langForPath", () => {
     expect(langForPath("src/a.rb")).toBeNull();
     expect(langForPath("Makefile")).toBeNull();
     expect(langForPath("src/a.TS".toLowerCase())).toBe("typescript");
+  });
+});
+
+/**
+ * `scripts/build-mcp.mjs` vendors the grammars into `dist/node_modules`, shared
+ * with the Next standalone server. The probe used to look only *inside* the
+ * running module's directory, so `dist/mcp/server.mjs` — spawned by an external
+ * agent with cwd set to the target repo — found none of its three candidates and
+ * fell back to a path it knew was absent, taking down symbol resolution on the
+ * one surface agents actually use.
+ */
+describe("grammarSearchPaths (where the published bundle looks for wasm)", () => {
+  const rel = "tree-sitter-typescript/tree-sitter-typescript.wasm";
+  const vendored = resolve("/pkg/dist", "node_modules", rel);
+
+  it("reaches dist/node_modules from dist/mcp", () => {
+    expect(grammarSearchPaths("/target/repo", "/pkg/dist/mcp", rel)).toContain(
+      vendored,
+    );
+  });
+
+  it("reaches dist/node_modules from dist", () => {
+    expect(grammarSearchPaths("/target/repo", "/pkg/dist", rel)).toContain(vendored);
+  });
+
+  it("tries the target repo's cwd first, then the module's own homes", () => {
+    const paths = grammarSearchPaths("/target/repo", "/pkg/dist/mcp", rel);
+    expect(paths[0]).toBe(resolve("/target/repo", "node_modules", rel));
+    expect(paths.indexOf(resolve("/pkg/dist/mcp", "node_modules", rel))).toBeLessThan(
+      paths.indexOf(vendored),
+    );
+  });
+
+  it("falls back to cwd alone when there is no import.meta.url", () => {
+    expect(grammarSearchPaths("/target/repo", null, rel)).toEqual([
+      resolve("/target/repo", "node_modules", rel),
+    ]);
   });
 });
 
@@ -133,14 +173,15 @@ describe("indexSymbols (one parse, parity with resolveSymbol)", () => {
     const index = await indexSymbols(TS_SOURCE, "typescript");
     for (const name of names) {
       const viaResolve = await resolveSymbol(TS_SOURCE, "typescript", name);
-      expect(index.get(name) ?? null).toEqual(viaResolve);
+      expect(selectDeclaration(index, name)).toEqual(viaResolve);
     }
   });
 
   it("indexes the nested method by its final segment (dotted-name lookup)", async () => {
     const index = await indexSymbols(TS_SOURCE, "typescript");
     const viaResolve = await resolveSymbol(TS_SOURCE, "typescript", "Session.refresh");
-    expect(index.get("refresh")).toEqual(viaResolve);
+    expect(selectDeclaration(index, "Session.refresh")).toEqual(viaResolve);
+    expect(index.get("refresh")?.[0].container).toBe("Session");
   });
 
   it("omits names that only appear in strings/comments and never-declared names", async () => {
@@ -148,6 +189,124 @@ describe("indexSymbols (one parse, parity with resolveSymbol)", () => {
     expect(index.get("notAFunction")).toBeUndefined();
     expect(index.get("alsoNotAFunction")).toBeUndefined();
     expect(index.get("logout")).toBeUndefined();
+  });
+
+  it("keeps every same-named declaration, not just the first", async () => {
+    const source = `class Legacy { handle(req: string) { return req; } }\nexport function handle(req: string) { return req.toUpperCase(); }\n`;
+    const index = await indexSymbols(source, "typescript");
+    expect(index.get("handle")).toHaveLength(2);
+    expect(index.get("handle")!.map((d) => d.container)).toEqual(["Legacy", null]);
+  });
+});
+
+/**
+ * Same-named declarations used to resolve first-in-document-order, silently.
+ * A citation then compared its captured hash against the *other* declaration
+ * and reported Fresh however much the cited one changed — the exact false
+ * negative drift exists to prevent.
+ */
+describe("resolveSymbol — same name declared twice", () => {
+  const SHADOWED = `class Legacy {
+  handle(req: string) {
+    return req;
+  }
+}
+
+export function handle(req: string) {
+  return req.toUpperCase();
+}
+`;
+
+  it("a bare citation means the file-scope declaration, not an earlier method", async () => {
+    const resolved = await resolveSymbol(SHADOWED, "typescript", "handle");
+    expect(resolved!.text).toContain("req.toUpperCase()");
+    expect(resolved!.ambiguous).toBeFalsy();
+  });
+
+  // Declared the other way round on purpose: first-in-document-order would
+  // hand back the exported function, so this only passes if the qualifier
+  // actually selects the declaration rather than being sliced off and dropped.
+  it("a dotted citation honours its qualifier instead of discarding it", async () => {
+    const source = `export function handle(req: string) {
+  return req.toUpperCase();
+}
+
+class Legacy {
+  handle(req: string) {
+    return req;
+  }
+}
+`;
+    const resolved = await resolveSymbol(source, "typescript", "Legacy.handle");
+    expect(resolved!.text).toContain("return req;");
+    expect(resolved!.text).not.toContain("toUpperCase");
+    expect(resolved!.ambiguous).toBeFalsy();
+  });
+
+  it("flags ambiguity when neither declaration can be singled out", async () => {
+    const source = `export const systemGit = {
+  async headSha(cwd: string) {
+    return "real";
+  },
+};
+
+export function createFakeGit() {
+  return {
+    async headSha() {
+      return "fake";
+    },
+  };
+}
+`;
+    const resolved = await resolveSymbol(source, "typescript", "headSha");
+    expect(resolved).not.toBeNull();
+    expect(resolved!.ambiguous).toBe(true);
+  });
+
+  it("a class is not ambiguous with its own constructor", async () => {
+    const resolved = await resolveSymbol(JAVA_SOURCE, "java", "Session");
+    expect(resolved!.ambiguous).toBeFalsy();
+    expect(resolved!.text).toContain("public class Session");
+  });
+});
+
+/**
+ * `export const f = (…) => …` parses to a variable_declarator, which has no
+ * `body` field — the head used to fall back to "everything up to the first
+ * newline", i.e. the whole declaration for a one-line arrow and a `f = (` stub
+ * for a multi-line one. Either way `signature_hash` tracked the body and
+ * ADR-0002's signature-vs-body distinction never fired for the form this
+ * codebase is mostly written in.
+ */
+describe("signatureOf — arrow-function consts", () => {
+  it("is the head, not the body, for a one-line arrow", async () => {
+    const source = `export const add = (a: number, b: number) => a + b;\n`;
+    const resolved = await resolveSymbol(source, "typescript", "add");
+    expect(resolved!.signature).toBe("add = (a: number, b: number)");
+  });
+
+  it("survives a body-only change but moves when the parameters do", async () => {
+    const sig = async (src: string) =>
+      (await resolveSymbol(src, "typescript", "add"))!.signature;
+    const base = await sig(`export const add = (a: number, b: number) => a + b;\n`);
+    expect(await sig(`export const add = (a: number, b: number) => a - b;\n`)).toBe(base);
+    expect(await sig(`export const add = (a: number, b: string) => a + b;\n`)).not.toBe(
+      base,
+    );
+  });
+
+  it("covers the type annotation and return type of a multi-line arrow", async () => {
+    const source = `export const run: Runner = async (\n  input: string,\n): Promise<void> => {\n  await go(input);\n};\n`;
+    const resolved = await resolveSymbol(source, "typescript", "run");
+    expect(resolved!.signature).toContain("run: Runner");
+    expect(resolved!.signature).toContain("input: string");
+    expect(resolved!.signature).toContain("Promise<void>");
+    expect(resolved!.signature).not.toContain("await go");
+  });
+
+  it("leaves non-function consts on the first-line rule", async () => {
+    const resolved = await resolveSymbol(TS_SOURCE, "typescript", "RETRIES");
+    expect(resolved!.signature).toBe("RETRIES = 3");
   });
 });
 
