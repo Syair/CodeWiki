@@ -5,21 +5,24 @@
  * prepare exact Page/source revisions, let a spawned Agent propose private
  * anchored edits, materialize and validate the complete Page, then re-check
  * both revisions under the global wiki write lock before publishing.
+ *
+ * That sequence — and the locking and revision binding that make it safe — is all
+ * this file holds. Three concerns it used to carry inline now live next door
+ * (AUD-013), each pure and testable on its own:
+ *
+ *   - {@link ./refresh-evidence} — the revisions a refresh is bound to, and the
+ *     bounded source evidence the Agent is shown;
+ *   - {@link ./refresh-prompt} — what the Agent is asked, single and grouped;
+ *   - {@link ./refresh-proposal} — parsing what it answered, and applying it.
  */
 
-import { createHash } from "node:crypto";
 import { meteredAgent, type Agent } from "@/lib/agents";
 import { systemGit, type GitPort } from "@/lib/git";
 import {
   captureReferenceHashesStrict,
   checkPageDrift,
-  defaultSymbolResolver,
-  langForPath,
-  type RefDrift,
 } from "@/lib/drift";
 import { splitPage, joinPage, type SplitPage } from "@/lib/drift/frontmatter";
-import { readProjectFile, sliceLines } from "@/lib/drift/read-source";
-import type { Frontmatter, Reference } from "./schema";
 import { readPage } from "./read";
 import { writePage } from "./write";
 import { withExpandLock } from "./expand-lock";
@@ -38,15 +41,33 @@ import {
   recordCall,
   type TokenBucket,
 } from "./token-usage";
+import {
+  evidenceFor,
+  revision,
+  sourceSnapshot,
+  type PreparedRefresh,
+} from "./refresh-evidence";
+import {
+  buildRefreshPrompt,
+  buildRetryPrompt,
+  groupedRefreshPrompt,
+  refLabel,
+  MAX_GROUPED_REFRESH_PAGES,
+  type PreparedBatchPage,
+} from "./refresh-prompt";
+import {
+  applyAnchoredEdits,
+  extractGroupedRefreshProposals,
+  parseProposal,
+  type AnchoredEdit,
+} from "./refresh-proposal";
 
-export type AnchoredEdit = {
-  find: string;
-  replaceWith: string;
-};
-
-type RefreshProposal =
-  | { disposition: "patch"; edits: AnchoredEdit[]; summary?: string }
-  | { disposition: "unchanged"; summary?: string };
+// Re-exported: these are part of this seam's published surface, and callers
+// (route handlers, the MCP adapter, tests) should not have to know which
+// collaborator holds them.
+export type { AnchoredEdit } from "./refresh-proposal";
+export { extractGroupedRefreshProposals } from "./refresh-proposal";
+export { MAX_GROUPED_REFRESH_PAGES } from "./refresh-prompt";
 
 export type RefreshPageResult =
   | {
@@ -141,108 +162,6 @@ export type RevalidatePageOptions = {
   now?: () => Date;
 };
 
-type SourceSnapshot = {
-  revision: string;
-  files: Map<string, string>;
-};
-
-type PreparedRefresh = {
-  rawSource: string;
-  page: SplitPage;
-  pageRevision: string;
-  source: SourceSnapshot;
-  stale: RefDrift[];
-  evidence: string;
-};
-
-const MAX_EVIDENCE_CHARS = 24_000;
-const MAX_ONE_EVIDENCE_CHARS = 8_000;
-const MAX_EDITS = 16;
-const MAX_EDIT_TEXT_CHARS = 32_000;
-export const MAX_GROUPED_REFRESH_PAGES = 3;
-
-function revision(value: string): string {
-  return createHash("sha256").update(value).digest("hex");
-}
-
-function referencedPaths(frontmatter: Frontmatter): string[] {
-  return [
-    ...new Set([
-      ...frontmatter.references.map((ref) => ref.path),
-      ...frontmatter.capabilities.map((cap) => cap.path),
-    ]),
-  ].sort();
-}
-
-async function sourceSnapshot(
-  frontmatter: Frontmatter,
-  cwd: string,
-): Promise<SourceSnapshot | { errors: string[] }> {
-  const files = new Map<string, string>();
-  const errors: string[] = [];
-  for (const path of referencedPaths(frontmatter)) {
-    const file = await readProjectFile(cwd, path);
-    if (file.kind !== "ok") {
-      errors.push(
-        `${path}: ${file.kind === "missing" ? "file does not exist" : "path escapes the source root"}.`,
-      );
-      continue;
-    }
-    files.set(path, file.text);
-  }
-  if (errors.length > 0) return { errors };
-  const serialized = [...files]
-    .map(([path, text]) => `${path}\0${text.length}\0${text}`)
-    .join("\0");
-  return { revision: revision(serialized), files };
-}
-
-function truncate(value: string, max: number): string {
-  return value.length <= max
-    ? value
-    : `${value.slice(0, max)}\n…[evidence truncated]`;
-}
-
-async function evidenceFor(
-  stale: RefDrift[],
-  snapshot: SourceSnapshot,
-): Promise<string> {
-  const blocks: string[] = [];
-  let remaining = MAX_EVIDENCE_CHARS;
-  for (const item of stale) {
-    if (remaining <= 0) break;
-    const ref = item.ref;
-    const text = snapshot.files.get(ref.path);
-    if (text === undefined) continue;
-    let current = text;
-    if (ref.kind === "lines") {
-      current = sliceLines(text, ref.lines) ?? text;
-    } else if (ref.kind === "symbol") {
-      const lang = langForPath(ref.path);
-      const resolved = lang
-        ? await defaultSymbolResolver(text, lang, ref.symbol).catch(() => null)
-        : null;
-      current = resolved?.text ?? text;
-    }
-    const label =
-      ref.kind === "symbol"
-        ? `${ref.path}#${ref.symbol}`
-        : ref.kind === "lines"
-          ? `${ref.path}#L${ref.lines[0]}-${ref.lines[1]}`
-          : ref.path;
-    const block = [
-      `### ${label}`,
-      `Drift verdict: ${item.status} — ${item.reason}`,
-      "```",
-      truncate(current, Math.min(MAX_ONE_EVIDENCE_CHARS, remaining)),
-      "```",
-    ].join("\n");
-    blocks.push(block);
-    remaining -= block.length;
-  }
-  return blocks.join("\n\n");
-}
-
 async function prepareRefresh(
   opts: Pick<RefreshPageOptions, "slug" | "cwd" | "wikiDir" | "git">,
 ): Promise<PreparedRefresh | RefreshPageResult> {
@@ -289,189 +208,11 @@ async function prepareRefresh(
   };
 }
 
-function refLabel(ref: Reference): string {
-  if (ref.kind === "symbol") return `${ref.path}#${ref.symbol}: `;
-  if (ref.kind === "lines") {
-    return `${ref.path}#L${ref.lines[0]}-${ref.lines[1]}: `;
-  }
-  return `${ref.path}: `;
-}
-
-function buildRefreshPrompt(prepared: PreparedRefresh): string {
-  return `You are refreshing one Stale CodeWiki Page with the smallest safe edit.
-
-## Authority and output
-
-- You may propose localized edits or say the Page is unchanged.
-- If the prose is still accurate, return disposition "unchanged". This is only a proposal; CodeWiki will require an authorized human or direct change-author Agent to Revalidate it.
-- Otherwise return exact anchored edits against the current Page body.
-- Do not change YAML frontmatter, Page identity, title, type, role, hierarchy, capabilities, Citations, References, or CrossLinks.
-- Preserve all unaffected prose, manual nuance, headings, examples, and components.
-- Each "find" string must occur exactly once in the Page body. Use enough surrounding text to make it unique.
-- Return at most ${MAX_EDITS} edits.
-
-Return JSON only, with one of these shapes:
-
-{"disposition":"patch","edits":[{"find":"exact current text","replaceWith":"replacement text"}],"summary":"short reason"}
-{"disposition":"unchanged","summary":"why the current prose remains accurate"}
-
-## Current Page (exact revision ${prepared.pageRevision})
-
-\`\`\`\`mdx
-${prepared.rawSource}
-\`\`\`\`
-
-## Current source evidence (revision ${prepared.source.revision})
-
-${prepared.evidence || "No changed Reference evidence was available. Return unchanged only if the Page is genuinely still accurate."}
-
-Return JSON only.`;
-}
-
-function buildRetryPrompt(
-  prepared: PreparedRefresh,
-  errors: string[],
-  rejected: string,
-): string {
-  return `${buildRefreshPrompt(prepared)}
-
-## Localized repair retry
-
-Your previous proposal was rejected:
-${errors.map((error) => `- ${error}`).join("\n")}
-
-Rejected response:
-\`\`\`json
-${rejected}
-\`\`\`
-
-Repair only the proposal. Do not broaden the Page rewrite. Return JSON only.`;
-}
-
-function parseProposal(raw: string): RefreshProposal | { errors: string[] } {
-  const trimmed = raw.trim();
-  const unfenced = trimmed
-    .replace(/^```(?:json)?\s*/i, "")
-    .replace(/\s*```$/, "")
-    .trim();
-  const start = unfenced.indexOf("{");
-  const end = unfenced.lastIndexOf("}");
-  if (start < 0 || end < start) {
-    return { errors: ["Agent response did not contain a JSON object."] };
-  }
-  let value: unknown;
-  try {
-    value = JSON.parse(unfenced.slice(start, end + 1));
-  } catch (err) {
-    return {
-      errors: [
-        `Agent response was not valid JSON: ${err instanceof Error ? err.message : String(err)}`,
-      ],
-    };
-  }
-  if (!value || typeof value !== "object") {
-    return { errors: ["Refresh proposal must be a JSON object."] };
-  }
-  const record = value as Record<string, unknown>;
-  const summary =
-    typeof record.summary === "string" ? record.summary.trim() : undefined;
-  if (record.disposition === "unchanged") {
-    return { disposition: "unchanged", ...(summary ? { summary } : {}) };
-  }
-  if (record.disposition !== "patch" || !Array.isArray(record.edits)) {
-    return {
-      errors: ['Refresh proposal disposition must be "patch" or "unchanged".'],
-    };
-  }
-  if (record.edits.length === 0 || record.edits.length > MAX_EDITS) {
-    return {
-      errors: [`Patch must contain between 1 and ${MAX_EDITS} edits.`],
-    };
-  }
-  const edits: AnchoredEdit[] = [];
-  let chars = 0;
-  for (const [index, rawEdit] of record.edits.entries()) {
-    if (!rawEdit || typeof rawEdit !== "object") {
-      return { errors: [`Edit ${index + 1} must be an object.`] };
-    }
-    const edit = rawEdit as Record<string, unknown>;
-    if (
-      typeof edit.find !== "string" ||
-      edit.find.length === 0 ||
-      typeof edit.replaceWith !== "string"
-    ) {
-      return {
-        errors: [
-          `Edit ${index + 1} requires a non-empty string "find" and string "replaceWith".`,
-        ],
-      };
-    }
-    chars += edit.find.length + edit.replaceWith.length;
-    edits.push({ find: edit.find, replaceWith: edit.replaceWith });
-  }
-  if (chars > MAX_EDIT_TEXT_CHARS) {
-    return {
-      errors: [
-        `Patch carries ${chars} characters; localized edits are limited to ${MAX_EDIT_TEXT_CHARS}.`,
-      ],
-    };
-  }
-  return {
-    disposition: "patch",
-    edits,
-    ...(summary ? { summary } : {}),
-  };
-}
-
 function componentContract(body: string, name: "Citation" | "CrossLink"): string[] {
   const pattern = new RegExp(`<${name}\\b[\\s\\S]*?\\/>`, "g");
   return [...scannableBody(body).matchAll(pattern)].map(
     (match) => match[0],
   );
-}
-
-function applyAnchoredEdits(
-  body: string,
-  edits: AnchoredEdit[],
-): { body: string } | { errors: string[] } {
-  // `index` is carried through the sort below so the overlap message can name
-  // the edits the agent actually sent. Sorting reorders these, so a position in
-  // the sorted array is meaningless to the caller.
-  const ranges: Array<AnchoredEdit & { start: number; end: number; index: number }> = [];
-  const errors: string[] = [];
-  for (const [index, edit] of edits.entries()) {
-    const start = body.indexOf(edit.find);
-    if (start < 0) {
-      errors.push(
-        `Edit ${index + 1} "find" did not match the current Page body.`,
-      );
-      continue;
-    }
-    if (body.indexOf(edit.find, start + edit.find.length) >= 0) {
-      errors.push(
-        `Edit ${index + 1} "find" is ambiguous because it occurs more than once.`,
-      );
-      continue;
-    }
-    ranges.push({ ...edit, start, end: start + edit.find.length, index });
-  }
-  if (errors.length > 0) return { errors };
-  ranges.sort((a, b) => a.start - b.start);
-  for (let i = 1; i < ranges.length; i++) {
-    if (ranges[i].start < ranges[i - 1].end) {
-      const [a, b] = [ranges[i - 1].index + 1, ranges[i].index + 1].sort((x, y) => x - y);
-      return { errors: [`Edits ${a} and ${b} overlap.`] };
-    }
-  }
-  let cursor = 0;
-  let out = "";
-  for (const range of ranges) {
-    out += body.slice(cursor, range.start);
-    out += range.replaceWith;
-    cursor = range.end;
-  }
-  out += body.slice(cursor);
-  return { body: out };
 }
 
 async function validateCandidate(
@@ -741,79 +482,6 @@ export async function refreshPage(
     },
   );
   return locked.ok ? locked.value : { status: "busy" };
-}
-
-type PreparedBatchPage = {
-  slug: string;
-  prepared: PreparedRefresh;
-};
-
-function groupedRefreshPrompt(pages: readonly PreparedBatchPage[]): string {
-  const manifest = JSON.stringify({
-    pages: pages.map(({ slug }) => ({ slug })),
-  });
-  return `Assess ${pages.length} Stale CodeWiki Pages in one bounded response.
-
-The response contract is strict:
-1. Start with this exact manifest in a fenced JSON block: \`${manifest}\`.
-2. Then emit one independently extractable section per manifest entry:
-   <CODEWIKI_REFRESH slug="PAGE_SLUG">
-   {"disposition":"patch","edits":[{"find":"exact current text","replaceWith":"replacement text"}],"summary":"short reason"}
-   </CODEWIKI_REFRESH>
-3. An unchanged Page uses:
-   <CODEWIKI_REFRESH slug="PAGE_SLUG">
-   {"disposition":"unchanged","summary":"why the current prose remains accurate"}
-   </CODEWIKI_REFRESH>
-4. Keep each result independent. Never copy prose, edits, or evidence between Pages.
-
-Each Page below contains its own exact revision, current source, bounded stale
-evidence, and localized-edit rules. Follow every instruction except its
-single-Page "Return JSON only" framing; the grouped response contract above
-replaces that framing.
-
-${pages
-  .map(
-    ({ slug, prepared }) =>
-      `## ${slug}\n\n${buildRefreshPrompt(prepared)}`,
-  )
-  .join("\n\n---\n\n")}`;
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-export function extractGroupedRefreshProposals(
-  stdout: string,
-  expectedSlugs: readonly string[],
-): Map<string, string> {
-  const manifestMatch = stdout.match(/```json\s*([\s\S]*?)```/);
-  let manifestSlugs = new Set<string>();
-  if (manifestMatch) {
-    try {
-      const parsed = JSON.parse(manifestMatch[1]) as {
-        pages?: Array<{ slug?: unknown }>;
-      };
-      manifestSlugs = new Set(
-        (parsed.pages ?? [])
-          .map((page) => page.slug)
-          .filter((slug): slug is string => typeof slug === "string"),
-      );
-    } catch {
-      manifestSlugs = new Set();
-    }
-  }
-
-  const proposals = new Map<string, string>();
-  for (const slug of expectedSlugs) {
-    if (!manifestSlugs.has(slug)) continue;
-    const pattern = new RegExp(
-      `<CODEWIKI_REFRESH\\s+slug=["']${escapeRegExp(slug)}["']>([\\s\\S]*?)<\\/CODEWIKI_REFRESH>`,
-    );
-    const section = stdout.match(pattern)?.[1]?.trim();
-    if (section) proposals.set(slug, section);
-  }
-  return proposals;
 }
 
 function count(

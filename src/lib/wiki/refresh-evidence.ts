@@ -1,0 +1,143 @@
+/**
+ * What a refresh is *about*: the exact Page and source revisions it was proposed
+ * against, and the bounded evidence the Agent is shown (ADR-0039).
+ *
+ * Split out of `page-refresh.ts` (AUD-013). The write seam's correctness rests on
+ * these revisions — it re-derives both under the wiki write lock and refuses to
+ * publish if either moved — so "how a revision is computed" and "what the Agent
+ * was told" are worth naming as their own concern rather than reading as
+ * preamble to a 1000-line file.
+ */
+
+import { createHash } from "node:crypto";
+import {
+  defaultSymbolResolver,
+  langForPath,
+  type RefDrift,
+} from "@/lib/drift";
+import type { SplitPage } from "@/lib/drift/frontmatter";
+import { readProjectFile, sliceLines } from "@/lib/drift/read-source";
+import type { Frontmatter } from "./schema";
+
+/** The referenced source files as they were read, plus their joint revision. */
+export type SourceSnapshot = {
+  revision: string;
+  files: Map<string, string>;
+};
+
+/** Everything a refresh proposal is built from, gathered before the Agent runs. */
+export type PreparedRefresh = {
+  rawSource: string;
+  page: SplitPage;
+  pageRevision: string;
+  source: SourceSnapshot;
+  stale: RefDrift[];
+  evidence: string;
+};
+
+/**
+ * Total evidence characters across all stale references, and the ceiling for any
+ * single one. Bounded because the evidence is pasted into a prompt: an unbounded
+ * wiki page citing an unbounded file would otherwise decide how large the Agent
+ * call is.
+ */
+const MAX_EVIDENCE_CHARS = 24_000;
+const MAX_ONE_EVIDENCE_CHARS = 8_000;
+
+/** Content hash used for both the Page and source revisions. */
+export function revision(value: string): string {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+/** Every source path a Page depends on — references and capabilities, deduped. */
+export function referencedPaths(frontmatter: Frontmatter): string[] {
+  return [
+    ...new Set([
+      ...frontmatter.references.map((ref) => ref.path),
+      ...frontmatter.capabilities.map((cap) => cap.path),
+    ]),
+  ].sort();
+}
+
+/**
+ * Read every referenced file and hash them together into one revision.
+ *
+ * All-or-nothing: a missing file or one outside the source root fails the whole
+ * snapshot, because a refresh proposed against partial evidence is a refresh
+ * proposed against the wrong thing. Path *and* length go into the hash alongside
+ * the text, so a rename or a move changes the revision.
+ */
+export async function sourceSnapshot(
+  frontmatter: Frontmatter,
+  cwd: string,
+): Promise<SourceSnapshot | { errors: string[] }> {
+  const files = new Map<string, string>();
+  const errors: string[] = [];
+  for (const path of referencedPaths(frontmatter)) {
+    const file = await readProjectFile(cwd, path);
+    if (file.kind !== "ok") {
+      errors.push(
+        `${path}: ${file.kind === "missing" ? "file does not exist" : "path escapes the source root"}.`,
+      );
+      continue;
+    }
+    files.set(path, file.text);
+  }
+  if (errors.length > 0) return { errors };
+  const serialized = [...files]
+    .map(([path, text]) => `${path}\0${text.length}\0${text}`)
+    .join("\0");
+  return { revision: revision(serialized), files };
+}
+
+function truncate(value: string, max: number): string {
+  return value.length <= max
+    ? value
+    : `${value.slice(0, max)}\n…[evidence truncated]`;
+}
+
+/**
+ * The current code behind each stale reference, narrowed to what the reference
+ * actually cites — the resolved symbol, the cited line range, or the whole file —
+ * so the Agent sees the changed code rather than a haystack. Stops once the
+ * budget is spent; the references are already ordered by the drift check.
+ */
+export async function evidenceFor(
+  stale: RefDrift[],
+  snapshot: SourceSnapshot,
+): Promise<string> {
+  const blocks: string[] = [];
+  let remaining = MAX_EVIDENCE_CHARS;
+  for (const item of stale) {
+    if (remaining <= 0) break;
+    const ref = item.ref;
+    const text = snapshot.files.get(ref.path);
+    if (text === undefined) continue;
+    let current = text;
+    if (ref.kind === "lines") {
+      current = sliceLines(text, ref.lines) ?? text;
+    } else if (ref.kind === "symbol") {
+      const lang = langForPath(ref.path);
+      const resolved = lang
+        ? await defaultSymbolResolver(text, lang, ref.symbol).catch(() => null)
+        : null;
+      current = resolved?.text ?? text;
+    }
+    const label =
+      ref.kind === "symbol"
+        ? `${ref.path}#${ref.symbol}`
+        : ref.kind === "lines"
+          ? `${ref.path}#L${ref.lines[0]}-${ref.lines[1]}`
+          : ref.path;
+    const block = [
+      `### ${label}`,
+      `Drift verdict: ${item.status} — ${item.reason}`,
+      "```",
+      truncate(current, Math.min(MAX_ONE_EVIDENCE_CHARS, remaining)),
+      "```",
+    ].join("\n");
+    blocks.push(block);
+    remaining -= block.length;
+  }
+  return blocks.join("\n\n");
+}
