@@ -1,0 +1,116 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { Registry } from "@/lib/projects/registry";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+}));
+
+import { ProjectSwitcher } from "./project-switcher";
+
+const REGISTRY: Registry = {
+  projects: [
+    { path: "/repo/alpha", name: "Alpha", addedAt: "2026-07-01T00:00:00.000Z" },
+  ],
+  currentPath: "/repo/alpha",
+};
+
+beforeEach(() => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(JSON.stringify(REGISTRY), { status: 200 })),
+  );
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+/** Open the popover, then the "Add project" form inside it. */
+async function openAddForm(user: ReturnType<typeof userEvent.setup>) {
+  render(<ProjectSwitcher initial={REGISTRY} />);
+  await user.click(screen.getByRole("button", { name: /switch project/i }));
+  await user.click(screen.getByRole("button", { name: /add project/i }));
+}
+
+/**
+ * These fields take absolute filesystem paths and used to be identified by
+ * placeholder alone (AUD-016): no label, no name, no autocomplete contract, and
+ * validation errors floating free of the input they were about. A placeholder is
+ * not an accessible name, and it is gone the moment anything is typed — which is
+ * when the second of two path fields most needs identifying.
+ */
+describe("ProjectSwitcher path fields", () => {
+  it("names both add-project fields, independently of the placeholder", async () => {
+    const user = userEvent.setup();
+    await openAddForm(user);
+
+    const path = screen.getByLabelText(/codebase path/i);
+    const output = screen.getByLabelText(/^Wiki output location \(optional\)$/);
+
+    // Still identifiable once the placeholder is gone.
+    await user.type(path, "/repo/beta");
+    expect(screen.getByLabelText(/codebase path/i)).toHaveValue("/repo/beta");
+    expect(output).toHaveValue("");
+  });
+
+  it("gives each field a submitted name", async () => {
+    // Without these, the two inputs are indistinguishable to anything reading
+    // the form — a browser autofill heuristic, a password manager, or a test.
+    const user = userEvent.setup();
+    await openAddForm(user);
+
+    expect(screen.getByLabelText(/codebase path/i)).toHaveAttribute(
+      "name",
+      "projectPath",
+    );
+    expect(screen.getByLabelText(/^Wiki output location \(optional\)$/)).toHaveAttribute(
+      "name",
+      "outputPath",
+    );
+  });
+
+  it("declines autofill and text correction on a path", async () => {
+    // A saved address or a capitalised first letter in a filesystem path is
+    // never what the user meant.
+    const user = userEvent.setup();
+    await openAddForm(user);
+
+    for (const field of [/codebase path/i, /^Wiki output location \(optional\)$/]) {
+      const input = screen.getByLabelText(field);
+      expect(input).toHaveAttribute("autocomplete", "off");
+      expect(input).toHaveAttribute("spellcheck", "false");
+    }
+  });
+
+  it("binds a rejected path to the field it was rejected for", async () => {
+    // The registry refuses a relative path, a collision with another project, a
+    // non-empty destination. Each is a message the user has to read, and it used
+    // to be a loose paragraph with no relationship to the input.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        if (init?.method === "POST") {
+          return new Response(JSON.stringify({ error: "Output path must be absolute: wiki" }), {
+            status: 400,
+          });
+        }
+        return new Response(JSON.stringify(REGISTRY), { status: 200 });
+      }),
+    );
+    const user = userEvent.setup();
+    await openAddForm(user);
+    await user.type(screen.getByLabelText(/codebase path/i), "/repo/beta");
+
+    await user.click(screen.getByRole("button", { name: /add & switch/i }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/must be absolute/i);
+    await waitFor(() => {
+      const path = screen.getByLabelText(/codebase path/i);
+      expect(path).toHaveAttribute("aria-invalid", "true");
+      expect(path.getAttribute("aria-describedby")).toBe(alert.id);
+    });
+  });
+});

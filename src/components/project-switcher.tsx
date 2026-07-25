@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   ChevronsUpDown,
@@ -47,6 +47,16 @@ export function ProjectSwitcher({ initial }: Props) {
   const [outputError, setOutputError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const panelRef = useRef<HTMLDivElement>(null);
+  // Ids for the label/description/error wiring below. `useId` rather than fixed
+  // strings because this switcher renders once per layout but the output editor
+  // renders per project row.
+  const fieldId = useId();
+  const newPathId = `${fieldId}-path`;
+  const newOutputId = `${fieldId}-output`;
+  const addErrorId = `${fieldId}-add-error`;
+  const outputId = `${fieldId}-managed-output`;
+  const outputHelpId = `${fieldId}-managed-output-help`;
+  const outputErrorId = `${fieldId}-managed-output-error`;
 
   const current =
     registry.projects.find((p) => p.path === registry.currentPath) ??
@@ -256,23 +266,48 @@ export function ProjectSwitcher({ initial }: Props) {
 
                     {isManaging && (
                       <div className="space-y-2 px-2 pb-2 pt-1">
-                        <p className="text-[10px] text-muted-foreground">
+                        <p
+                          id={outputHelpId}
+                          className="text-[10px] text-muted-foreground"
+                        >
                           Where this wiki is written. Blank = in-repo{" "}
                           <code className="font-mono">{WIKI_DIR}/</code>. Edit
                           repoints only; Migrate moves the existing wiki.
                         </p>
+                        <label htmlFor={outputId} className="sr-only">
+                          Wiki output location for {p.name}
+                        </label>
                         <input
                           autoFocus
+                          id={outputId}
+                          name="outputPath"
                           value={outputDraft}
                           onChange={(e) => setOutputDraft(e.target.value)}
                           placeholder="/absolute/path/to/wiki (blank = in-repo)"
+                          // A filesystem path: no saved-value list applies, and
+                          // autocorrect on a path is actively wrong.
+                          autoComplete="off"
+                          spellCheck={false}
+                          autoCapitalize="none"
+                          aria-invalid={outputError !== null}
+                          aria-describedby={
+                            outputError
+                              ? `${outputErrorId} ${outputHelpId}`
+                              : outputHelpId
+                          }
                           className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs outline-none focus:ring-2 focus:ring-ring/40"
                         />
-                        {outputError && (
-                          <p className="text-[11px] text-destructive">
-                            {outputError}
-                          </p>
-                        )}
+                        {/* Announced when it appears, and bound to the field it
+                            is about: the guards here reject a path for reasons
+                            the user has to read (relative, collides with another
+                            project, destination not empty). */}
+                        <p
+                          id={outputErrorId}
+                          role="alert"
+                          className="text-[11px] text-destructive empty:hidden"
+                        >
+                          {outputError}
+                        </p>
                         <div className="flex flex-wrap gap-2">
                           <button
                             onClick={() => saveOutput(p.path, "edit")}
@@ -319,40 +354,83 @@ export function ProjectSwitcher({ initial }: Props) {
           <div className="p-2">
             {adding ? (
               <div className="space-y-2">
-                <input
-                  autoFocus
-                  value={newPath}
-                  onChange={(e) => setNewPath(e.target.value)}
-                  placeholder="/absolute/path/to/codebase"
-                  className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs outline-none focus:ring-2 focus:ring-ring/40"
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") addAndSwitch();
-                    if (e.key === "Escape") {
-                      setAdding(false);
-                      setNewPath("");
-                      setNewOutput("");
-                      setError(null);
-                    }
-                  }}
-                />
-                <input
-                  value={newOutput}
-                  onChange={(e) => setNewOutput(e.target.value)}
-                  placeholder="Wiki output location (optional, blank = in-repo)"
-                  className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs outline-none focus:ring-2 focus:ring-ring/40"
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") addAndSwitch();
-                    if (e.key === "Escape") {
-                      setAdding(false);
-                      setNewPath("");
-                      setNewOutput("");
-                      setError(null);
-                    }
-                  }}
-                />
-                {error && (
-                  <p className="text-[11px] text-destructive">{error}</p>
-                )}
+                {/* Both fields take an absolute path and neither is obvious from
+                    its own value, so the placeholder cannot be the label: it is
+                    gone the moment you type, and the second field then looks
+                    like a duplicate of the first. */}
+                <div className="space-y-1">
+                  <label
+                    htmlFor={newPathId}
+                    className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground"
+                  >
+                    Codebase path
+                  </label>
+                  <input
+                    autoFocus
+                    id={newPathId}
+                    name="projectPath"
+                    value={newPath}
+                    onChange={(e) => setNewPath(e.target.value)}
+                    placeholder="/absolute/path/to/codebase"
+                    autoComplete="off"
+                    spellCheck={false}
+                    autoCapitalize="none"
+                    aria-invalid={error !== null}
+                    aria-describedby={error ? addErrorId : undefined}
+                    className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs outline-none focus:ring-2 focus:ring-ring/40"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") addAndSwitch();
+                      if (e.key === "Escape") {
+                        setAdding(false);
+                        setNewPath("");
+                        setNewOutput("");
+                        setError(null);
+                      }
+                    }}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label
+                    htmlFor={newOutputId}
+                    className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground"
+                  >
+                    Wiki output location{" "}
+                    <span className="font-normal normal-case tracking-normal">
+                      (optional)
+                    </span>
+                  </label>
+                  <input
+                    id={newOutputId}
+                    name="outputPath"
+                    value={newOutput}
+                    onChange={(e) => setNewOutput(e.target.value)}
+                    placeholder={`blank = in-repo ${WIKI_DIR}/`}
+                    autoComplete="off"
+                    spellCheck={false}
+                    autoCapitalize="none"
+                    aria-describedby={error ? addErrorId : undefined}
+                    className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs outline-none focus:ring-2 focus:ring-ring/40"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") addAndSwitch();
+                      if (e.key === "Escape") {
+                        setAdding(false);
+                        setNewPath("");
+                        setNewOutput("");
+                        setError(null);
+                      }
+                    }}
+                  />
+                </div>
+                {/* `role="alert"` on an element that is always present, so the
+                    message is announced when it arrives — a node that appears
+                    with the role already on it is missed by some screen readers. */}
+                <p
+                  id={addErrorId}
+                  role="alert"
+                  className="text-[11px] text-destructive empty:hidden"
+                >
+                  {error}
+                </p>
                 <div className="flex gap-2">
                   <button
                     onClick={addAndSwitch}

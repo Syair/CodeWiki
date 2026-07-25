@@ -8,7 +8,7 @@
  * `window`).
  */
 
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
@@ -88,6 +88,7 @@ export function GraphView({
     () => new Set(TYPE_ORDER),
   );
   const [query, setQuery] = useState("");
+  const searchId = useId();
   const [driftOn, setDriftOn] = useState(false);
   const [driftBySlug, setDriftBySlug] = useState<Record<string, RefStatus> | null>(
     null,
@@ -256,11 +257,24 @@ export function GraphView({
       <div className="absolute right-4 top-4 flex w-64 flex-col gap-2">
         <div className="relative">
           <div className="flex items-center gap-2 rounded-md border border-border bg-background/90 px-2.5 py-1.5 text-xs shadow-sm backdrop-blur">
-            <Search className="size-3.5 text-muted-foreground" />
+            <Search className="size-3.5 text-muted-foreground" aria-hidden="true" />
+            {/* Hidden rather than absent: the magnifier and the placeholder are
+                enough for a sighted user, but a placeholder is not an accessible
+                name and disappears the moment anything is typed. */}
+            <label htmlFor={searchId} className="sr-only">
+              Find a page or file in the graph
+            </label>
             <input
+              id={searchId}
+              name="graphQuery"
+              type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Find a page or file…"
+              // Page titles and repo paths: nothing the browser has stored is a
+              // sensible completion, and it must not offer the user's own data.
+              autoComplete="off"
+              spellCheck={false}
               className="w-full bg-transparent outline-none placeholder:text-muted-foreground"
             />
           </div>
