@@ -52,6 +52,7 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit --incremental false",
     "typecheck:compat": "tsc6 --noEmit --incremental false",
+    "verify": "pnpm lint && pnpm typecheck && pnpm test",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",

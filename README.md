@@ -177,8 +177,11 @@ That includes the project registry, current project selection, catch-up review b
 
 ```bash
 pnpm dev          # Start the Next.js dev server
+pnpm verify       # Lint + typecheck + Vitest — what CI gates on
 pnpm test         # Run Vitest
 pnpm test:watch   # Run Vitest in watch mode
+pnpm test:e2e     # Run the Playwright journeys + axe scan
+pnpm test:e2e:install # One-time: download the Chromium Playwright drives
 pnpm lint         # Run ESLint
 pnpm typecheck    # Run the native TypeScript 7 compiler
 pnpm typecheck:compat # Run the TypeScript 6 compatibility compiler
@@ -186,6 +189,12 @@ pnpm build        # Build the Next.js app
 pnpm build:mcp    # Build the MCP server bundle
 pnpm build:dist   # Build the publishable standalone app + MCP bundle
 ```
+
+`pnpm verify` is the whole gate in one command. None of these scripts install
+anything on your behalf — `verifyDepsBeforeRun` is off (see the note in
+`pnpm-workspace.yaml`), because with a hoisted `node_modules` pnpm's up-to-date
+check drifts permanently and would otherwise reinstall, or refuse to run, before
+a check you asked for. After pulling, run `pnpm install` yourself.
 
 TypeScript 7 handles standalone project checks. TypeScript 6 remains installed
 side-by-side for Next.js and ESLint integrations that still use the compiler API.

@@ -150,6 +150,33 @@ describe("dist/ assembly", () => {
   });
 });
 
+describe("local verification", () => {
+  // A `pnpm <script>` that might reinstall a few hundred packages first — or,
+  // with no TTY to prompt on, abort before running the check at all — is
+  // verification you cannot rely on (AUD-018). With `nodeLinker: hoisted` pnpm's
+  // up-to-date check drifts permanently and no install clears it, so the check
+  // is off and installing is always explicit.
+  const workspace = parseYaml(
+    readFileSync(join(root, "pnpm-workspace.yaml"), "utf8"),
+  ) as { nodeLinker?: string; verifyDepsBeforeRun?: unknown };
+
+  it("never installs on the way to running a script", () => {
+    expect(workspace.verifyDepsBeforeRun).toBe(false);
+  });
+
+  it("keeps the hoisted layout the setting exists because of", () => {
+    // If this ever goes back to the default linker, revisit the line above —
+    // the drift is a property of the hoisted tree.
+    expect(workspace.nodeLinker).toBe("hoisted");
+  });
+
+  it("offers the whole gate as one command", () => {
+    // So "did I break anything?" has a single answer that matches CI, rather
+    // than three commands a contributor has to remember in order.
+    expect(pkg.scripts.verify).toBe("pnpm lint && pnpm typecheck && pnpm test");
+  });
+});
+
 describe("test collection", () => {
   // An explicit `include` replaces vitest's default glob, so a pattern that
   // misses a file reports the same green summary as if it had passed. The suite
