@@ -2,8 +2,9 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { findDuplicate } from "./expand";
-import { planningBacklogPath } from "./layout";
+import { planningBacklogLockDir, planningBacklogPath } from "./layout";
 import { atomicReplace } from "./atomic-file";
+import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
 import { activeDecisionFor, type PlanningDecision } from "./planning-decisions";
 import type { PlanningSlice } from "./planning-slices";
 import type { DraftPage } from "./outline-state";
@@ -100,16 +101,18 @@ async function writeBacklogFile(path: string, entries: ProposalBacklogEntry[]): 
 }
 
 /**
- * Serialize a backlog read-modify-write against a per-path promise chain. The
- * *read* has to happen inside `work` — every writer here replaces the whole
- * `entries` array, so a snapshot taken before entering the chain would silently
- * overwrite whatever landed while it waited. Expensive preparation (hashing a
- * proposal's source files) belongs outside; only the merge belongs in here.
+ * Serialize a backlog read-modify-write against a per-path Promise chain and a
+ * cross-process directory lock. The *read* has to happen inside `work` —
+ * every writer here replaces the whole `entries` array, so a snapshot taken
+ * before either guard would silently overwrite whatever landed while it
+ * waited. Expensive preparation belongs outside; only the merge belongs here.
  */
 async function enqueueBacklogWrite<T>(wikiDir: string, work: () => Promise<T>): Promise<T> {
   const path = planningBacklogPath(wikiDir);
   const prior: Promise<unknown> = writes.get(path) ?? Promise.resolve();
-  const next = prior.catch(() => {}).then(work);
+  const next = prior.catch(() => {}).then(() =>
+    withCrossProcessLock(planningBacklogLockDir(wikiDir), work),
+  );
   writes.set(path, next);
   try {
     return await next;

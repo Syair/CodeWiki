@@ -7,9 +7,10 @@
  * than caching, so a switch performed by one tab is visible to the next
  * request from any tab. Every mutation is a read-modify-write of the whole
  * file, so writes go through `atomicReplace` (unique staging sibling + rename)
- * *and* through one per-process queue keyed on the config path — see
- * {@link mutateRegistry}. This file gates every request (`getTargetCwd` →
- * `loadRegistry`), so an unreadable one must degrade, never throw.
+ * *and* through a per-process queue plus cross-process directory lock keyed on
+ * the config path — see {@link mutateRegistry}. This file gates every request
+ * (`getTargetCwd` → `loadRegistry`), so an unreadable one must degrade, never
+ * throw.
  */
 
 import {
@@ -25,6 +26,7 @@ import {
 import { join, basename, isAbsolute, dirname, parse, resolve, sep } from "node:path";
 import { homedir } from "node:os";
 import { atomicReplace } from "@/lib/wiki/atomic-file";
+import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
 import { expandLockDir, ROUTING_MAP_FILE, WIKI_DIR } from "@/lib/wiki/layout";
 import type { PlanningDecision } from "@/lib/wiki/planning-decisions";
 
@@ -84,6 +86,7 @@ export type Registry = {
 
 const CONFIG_DIR = join(homedir(), ".codewiki");
 const CONFIG_PATH = join(CONFIG_DIR, "config.json");
+const REGISTRY_LOCK_DIR = join(CONFIG_DIR, ".locks", "registry");
 
 const EMPTY: Registry = { projects: [], currentPath: null };
 
@@ -167,21 +170,24 @@ const writes = new Map<string, Promise<unknown>>();
  * here rewrites the *entire* file from a snapshot it just read, so two
  * overlapping requests — two tabs, two review-queue Accepts — would otherwise
  * read the same snapshot and the second write would silently discard the
- * first's change. The read therefore has to happen inside the queued work, not
- * before it. Per-process only (one Next server owns this file); keyed on
- * `CONFIG_PATH`, the same enqueue pattern `wiki/proposal-backlog.ts` uses.
+ * first's change. The read therefore has to happen inside the queued work and
+ * cross-process lock, not before either. The Promise queue avoids needless
+ * filesystem contention within one server; the directory lock covers a second
+ * CodeWiki process using the same machine-local registry.
  *
  * `mutate` throwing skips the write, so a rejected mutation leaves the file as
  * it was and the next queued cycle still runs.
  */
 async function mutateRegistry<T>(mutate: (reg: Registry) => T | Promise<T>): Promise<T> {
   const prior: Promise<unknown> = writes.get(CONFIG_PATH) ?? Promise.resolve();
-  const next = prior.catch(() => {}).then(async () => {
-    const { registry } = await readBootstrapped();
-    const result = await mutate(registry);
-    await writeRaw(registry);
-    return result;
-  });
+  const next = prior.catch(() => {}).then(() =>
+    withCrossProcessLock(REGISTRY_LOCK_DIR, async () => {
+      const { registry } = await readBootstrapped();
+      const result = await mutate(registry);
+      await writeRaw(registry);
+      return result;
+    }),
+  );
   writes.set(CONFIG_PATH, next);
   try {
     return await next;

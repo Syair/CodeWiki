@@ -61,6 +61,11 @@ export function planningBacklogPath(wikiDir: string): string {
   return join(cacheDir(wikiDir), "planning-backlog.json");
 }
 
+/** Cross-process lock for Proposal queue read-modify-write cycles. */
+export function planningBacklogLockDir(wikiDir: string): string {
+  return join(locksDir(wikiDir), "planning-backlog");
+}
+
 /** Latest provisional scout-ahead evidence awaiting post-generation recheck. */
 export function scoutAheadPath(wikiDir: string): string {
   return join(cacheDir(wikiDir), "scout-ahead.json");
