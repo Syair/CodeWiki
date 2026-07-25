@@ -72,6 +72,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.2.6",
     "fast-glob": "^3.3.3",
+    "geist": "^1.7.2",
     "graphology": "^0.26.0",
     "graphology-communities-louvain": "^2.0.2",
     "graphology-layout-forceatlas2": "^0.10.1",
