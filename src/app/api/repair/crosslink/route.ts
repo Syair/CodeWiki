@@ -27,7 +27,7 @@ import {
   repointCrossLinkTitle,
   unwrapCrossLink,
 } from "@/lib/wiki/crosslinks";
-import { jsonError } from "@/app/api/http";
+import { internalError, jsonError } from "@/app/api/http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -99,11 +99,7 @@ export async function POST(req: Request) {
       await writeRoutingMap(wikiDir).catch(() => {});
     });
   } catch (err) {
-    console.error(`[api/repair/crosslink] write failed for "${body.slug}":`, err);
-    return jsonError(
-      `Failed to write the page: ${err instanceof Error ? err.message : String(err)}`,
-      500,
-    );
+    return internalError(`api/repair/crosslink "${body.slug}"`, err);
   }
 
   return NextResponse.json({ ok: true, count });
