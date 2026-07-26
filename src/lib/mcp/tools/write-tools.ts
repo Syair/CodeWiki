@@ -1,0 +1,187 @@
+import { z } from "zod";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import {
+  McpUserError,
+  revalidatePageOp,
+  savePageOp,
+} from "@/lib/mcp/operations";
+import { PAGE_TYPES } from "@/lib/wiki/schema";
+import { addTool, guard, text } from "@/lib/mcp/tool-registration";
+
+export function registerWriteTools(server: McpServer): void {
+    addTool(server, "revalidate_page",
+      {
+        title: "Revalidate an unchanged wiki Page",
+        description:
+          "Assert that an existing Page still accurately describes the code " +
+          "you just changed, without rewriting its prose or spawning another " +
+          "Agent (ADR-0039). Use only when you are the direct change-author " +
+          "and have inspected the Page. CodeWiki strictly resolves every " +
+          "Reference, recaptures hashes, and records verification separately " +
+          'from generation. status "invalid" means evidence could not be ' +
+          'resolved; status "conflict" means source changed during the check; ' +
+          'status "busy" means another wiki write holds the lock.',
+        inputSchema: {
+          ref: z
+            .string()
+            .min(1)
+            .describe("Existing Page slug or immutable Page id"),
+          cwd: z.string().optional(),
+        },
+        outputSchema: {
+          status: z.enum(["revalidated", "invalid", "conflict", "busy"]),
+          slug: z.string().optional(),
+          url: z.string().optional(),
+          verifiedAtSha: z.string().optional(),
+          sourceClean: z.boolean().optional(),
+          errors: z.array(z.string()).optional(),
+          target: z.enum(["source"]).optional(),
+          message: z.string().optional(),
+        },
+      },
+      async ({ ref, cwd: callCwd }) =>
+        guard(async () => {
+          const outcome = await revalidatePageOp(ref, callCwd);
+          if (outcome.status === "not-found" || outcome.status === "forbidden") {
+            throw new McpUserError(
+              outcome.status === "not-found"
+                ? `No Page with slug "${outcome.slug}".`
+                : "This caller is not authorized to Revalidate.",
+            );
+          }
+          const summary =
+            outcome.status === "revalidated"
+              ? `Revalidated "${outcome.slug}" at ${outcome.verifiedAtSha} without changing Page prose.`
+              : outcome.status === "invalid"
+                ? `Could not Revalidate:\n${outcome.errors.map((error) => `- ${error}`).join("\n")}`
+                : outcome.status === "conflict"
+                  ? outcome.message
+                  : "Another wiki write is in progress; try again shortly.";
+          return {
+            content: text(summary),
+            structuredContent: { ...outcome },
+          };
+        }),
+    );
+
+    addTool(server, "save_page",
+      {
+        title: "Save a wiki page (Direct authoring)",
+        description:
+          "Create a wiki page you authored yourself (ADR-0027). Submit " +
+          "structured fields — title, type, optional parentId, and the MDX " +
+          "body WITHOUT frontmatter; CodeWiki assembles the file and stamps " +
+          "identity (id, slug), provenance, generated_at_sha, and drift " +
+          "hashes itself. References are derived from the body's <Citation " +
+          'path="…" symbol="…"/> tags (string-literal attributes; lines={[N, ' +
+          "M]} for a range; symbol and lines are mutually exclusive) — do " +
+          "not write a references list. Validation is strict: every cited " +
+          "symbol must resolve, every line range must be in-bounds, every " +
+          "cited file must exist, and only the locked component vocabulary " +
+          'is allowed. status "invalid" carries per-reference errors — fix ' +
+          'and resubmit. status "duplicate" means the concept is already ' +
+          "covered (dedup-at-source): update the returned page (save_page " +
+          "with its id) instead of retitling to force a create. status " +
+          '"busy" means another write holds the lock; retry shortly. Call ' +
+          "check_dedup before authoring to avoid wasted work, and read " +
+          "the authoring guide (get_authoring_guide / " +
+          "codewiki://authoring-guide) before your first save.",
+        inputSchema: {
+          id: z
+            .string()
+            .optional()
+            .describe(
+              "Existing page's immutable id to UPDATE in place (full content replacement; parent may not change). Omit to create.",
+            ),
+          title: z.string().min(1).describe("Topic-noun page title"),
+          type: z.enum(PAGE_TYPES),
+          parentId: z
+            .string()
+            .optional()
+            .describe("Forest parent's page id; omit for a root page. Create-only."),
+          body: z
+            .string()
+            .min(1)
+            .describe("MDX body without frontmatter"),
+          capabilities: z
+            .array(
+              z.object({
+                path: z.string().min(1),
+                symbol: z.string().min(1),
+                purpose: z
+                  .string()
+                  .min(1)
+                  .describe("What it does, in the words a searcher would type"),
+                status: z.enum(["exported", "internal"]),
+              }),
+            )
+            .optional()
+            .describe(
+              "Reusable functions this page documents (ADR-0025) — symbol-anchored, validated strictly. A content field: on update the list fully replaces the existing one (absent = none).",
+            ),
+          // Same per-call targeting the read tools take (ADR-0020). Without it a
+          // write always resolves to CODEWIKI_TARGET ?? process.cwd() — so an
+          // agent that read one repo could author into another.
+          cwd: z.string().optional(),
+        },
+        outputSchema: {
+          status: z.enum(["created", "updated", "duplicate", "invalid", "busy"]),
+          page: z
+            .object({
+              id: z.string(),
+              slug: z.string(),
+              title: z.string(),
+              url: z.string(),
+            })
+            .optional(),
+          score: z.number().optional(),
+          errors: z.array(z.string()).optional(),
+          warnings: z.array(z.string()).optional(),
+        },
+      },
+      async ({ id, title, type, parentId, body, capabilities, cwd: callCwd }) =>
+        guard(async () => {
+          const outcome = await savePageOp(
+            {
+              id,
+              title,
+              type,
+              parentId,
+              body,
+              capabilities,
+            },
+            callCwd,
+          );
+          const summary =
+            outcome.status === "created"
+              ? `Created "${title}" (${outcome.page.url}).` +
+                (outcome.warnings?.length
+                  ? `\n${outcome.warnings.map((w) => `⚠ ${w}`).join("\n")}`
+                  : "")
+              : outcome.status === "updated"
+                ? `Updated "${title}" (${outcome.page.url}) — restamped Fresh.`
+                : outcome.status === "duplicate"
+                  ? `Already covered by "${outcome.page.title}" (${outcome.page.url}) — update it via save_page with id "${outcome.page.id}" instead.`
+                  : outcome.status === "invalid"
+                    ? `Invalid page — fix and resubmit:\n${outcome.errors
+                        .map((e) => `- ${e}`)
+                        .join("\n")}`
+                    : "Another write is in progress; try again shortly.";
+          const structured: Record<string, unknown> = { status: outcome.status };
+          if (outcome.status === "created" || outcome.status === "updated") {
+            structured.page = outcome.page;
+            if (outcome.status === "created" && outcome.warnings?.length) {
+              structured.warnings = outcome.warnings;
+            }
+          }
+          if (outcome.status === "duplicate") {
+            structured.page = outcome.page;
+            structured.score = outcome.score;
+          }
+          if (outcome.status === "invalid") structured.errors = outcome.errors;
+          return { content: text(summary), structuredContent: structured };
+        }),
+    );
+
+
+}
