@@ -1,0 +1,218 @@
+import { z } from "zod";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { buildAuthoringGuide } from "@/lib/wiki/authoring-guide";
+import { parseLineRange } from "@/lib/source/window";
+import {
+  capabilitySearchOp,
+  findRelatedOp,
+  getPageOp,
+  getRoutingMapOp,
+  getSourceOp,
+} from "@/lib/mcp/operations";
+import {
+  addTool,
+  errorResult,
+  guard,
+  text,
+} from "@/lib/mcp/tool-registration";
+
+const relatedHitShape = {
+  id: z.string(),
+  slug: z.string(),
+  title: z.string(),
+  url: z.string(),
+  score: z.number(),
+};
+
+export function registerReadTools(server: McpServer): void {
+  addTool(server, "find_related",
+    {
+      title: "Find related pages",
+      description:
+        "Query→page text search over the wiki. Returns the pages whose titles best match the query (empty list when nothing is related).",
+      inputSchema: { query: z.string().min(1), cwd: z.string().optional() },
+      outputSchema: { related: z.array(z.object(relatedHitShape)) },
+    },
+    async ({ query, cwd: callCwd }) =>
+      guard(async () => {
+        const related = await findRelatedOp(query, callCwd);
+        const summary = related.length
+          ? `${related.length} related page(s): ${related.map((r) => r.title).join(", ")}`
+          : "No related pages.";
+        return { content: text(summary), structuredContent: { related } };
+      }),
+  );
+
+  addTool(server, "capability_search",
+    {
+      title: "Search reusable capabilities",
+      description:
+        "Call this BEFORE writing any new function or helper: it checks whether " +
+        "the capability already exists in this codebase. Searches agent-authored " +
+        "descriptions of reusable functions by what the code *does* (e.g. " +
+        '"sum cart prices"), so it finds matches even when the symbol is named ' +
+        "differently — use intent words, not guessed symbol names. Each hit has a " +
+        'status: "exported" = import and call it as-is; "internal" = it exists but ' +
+        "is private — export that function and call it instead of rewriting the " +
+        "logic. stale=true means the code changed since it was described — verify " +
+        "with get_source before relying on it. An empty result means no known " +
+        "capability covers this; only then write a new function.",
+      inputSchema: {
+        query: z.string().min(1).describe("What the code should do, in plain words"),
+        cwd: z.string().optional(),
+      },
+      outputSchema: {
+        capabilities: z.array(
+          z.object({
+            path: z.string(),
+            symbol: z.string(),
+            purpose: z.string(),
+            status: z.enum(["exported", "internal"]),
+            page: z.object({ slug: z.string(), title: z.string() }),
+            score: z.number(),
+            stale: z.boolean(),
+          }),
+        ),
+      },
+    },
+    async ({ query, cwd: callCwd }) =>
+      guard(async () => {
+        const capabilities = await capabilitySearchOp(query, callCwd);
+        const summary = capabilities.length
+          ? capabilities
+              .map((c) => {
+                const flags = [
+                  c.status === "internal" ? "internal — export it, don't rewrite" : null,
+                  c.stale ? "stale — verify with get_source" : null,
+                ].filter(Boolean);
+                const suffix = flags.length ? ` [${flags.join("; ")}]` : "";
+                return `${c.path} # ${c.symbol}: ${c.purpose}${suffix}`;
+              })
+              .join("\n")
+          : "No existing capability matches — writing a new function is appropriate.";
+        return { content: text(summary), structuredContent: { capabilities } };
+      }),
+  );
+
+  addTool(server, "get_page",
+    {
+      title: "Get a wiki page",
+      description:
+        "Fetch one page's content by slug or immutable id. Errors if no such page exists.",
+      inputSchema: { ref: z.string().min(1), cwd: z.string().optional() },
+      outputSchema: {
+        slug: z.string(),
+        id: z.string().nullable(),
+        title: z.string(),
+        type: z.string(),
+        body: z.string(),
+      },
+    },
+    async ({ ref, cwd: callCwd }) =>
+      guard(async () => {
+        const page = await getPageOp(ref, callCwd);
+        if (!page) return errorResult(`No page with slug or id "${ref}".`);
+        return {
+          content: text(`# ${page.title}\n\n${page.body}`),
+          structuredContent: {
+            slug: page.slug,
+            id: page.id,
+            title: page.title,
+            type: page.type,
+            body: page.body,
+          },
+        };
+      }),
+  );
+
+  addTool(server, "get_routing_map",
+    {
+      title: "Get the routing map",
+      description:
+        "Return the wiki's navigation contract as JSON — pages (id, title, type), the forest (parent), the code files each page cites, and its capabilities. Slimmed for the wire (no drift hashes or reverse index); use get_source for code→pages lookups. A tool mirror of the codewiki://routing-map resource.",
+      inputSchema: { cwd: z.string().optional() },
+    },
+    async ({ cwd: callCwd }) =>
+      guard(async () => {
+        const map = await getRoutingMapOp(callCwd);
+        return {
+          content: text(JSON.stringify(map, null, 2)),
+          structuredContent: map as unknown as Record<string, unknown>,
+        };
+      }),
+  );
+
+  addTool(server, "get_source",
+    {
+      title: "Get a Source window",
+      description:
+        "Open a bounded window of *current* source — the code a wiki Reference points at. " +
+        'An explicit lines range ("N-M", 1-based inclusive) wins; else a symbol anchors a ' +
+        "fixed window around the line where it resolves (a miss degrades to the whole file); " +
+        "else the whole file. Hard byte/line caps apply and truncation is never silent: " +
+        "truncated=true whenever the full file is not shown, byteCapped=true when the file's " +
+        "tail is unreachable even via lines. citedBy lists the wiki pages citing this file.",
+      inputSchema: {
+        path: z.string().min(1).describe("Project-relative source path"),
+        symbol: z.string().optional().describe("Symbol to anchor the window on"),
+        lines: z
+          .string()
+          .regex(/^\d+-\d+$/, 'expected "N-M"')
+          .optional()
+          .describe('Explicit 1-based inclusive range "N-M"; wins over symbol'),
+        cwd: z.string().optional(),
+      },
+      outputSchema: {
+        path: z.string(),
+        ext: z.string(),
+        symbol: z.string().nullable(),
+        symbolLine: z.number().nullable(),
+        startLine: z.number(),
+        endLine: z.number(),
+        totalLines: z.number(),
+        body: z.string(),
+        truncated: z.boolean(),
+        byteCapped: z.boolean(),
+        citedBy: z.array(z.object({ slug: z.string(), title: z.string() })),
+      },
+    },
+    async ({ path, symbol, lines, cwd: callCwd }) =>
+      guard(async () => {
+        const result = await getSourceOp(
+          { path, symbol, lines: parseLineRange(lines) },
+          callCwd,
+        );
+        if (!result.ok) return errorResult(`${result.message} (${result.code}).`);
+        const w = result.window;
+        const anchor =
+          w.symbolLine !== null ? `, ${w.symbol} at line ${w.symbolLine}` : "";
+        const cut = w.byteCapped
+          ? " [byte-capped: the tail is unreachable]"
+          : w.truncated
+            ? " [windowed: page with lines=N-M]"
+            : "";
+        const summary = `${w.path} lines ${w.startLine}-${w.endLine} of ${w.totalLines}${anchor}${cut}`;
+        return {
+          content: text(`${summary}\n\n\`\`\`${w.ext.slice(1)}\n${w.body}\n\`\`\``),
+          structuredContent: { ...w, citedBy: result.citedBy },
+        };
+      }),
+  );
+
+  addTool(server, "get_authoring_guide",
+    {
+      title: "Get the authoring guide",
+      description:
+        "The Direct-authoring contract: workflow, page types, title rule, " +
+        "citation model, component vocabulary, Capability judgment, and " +
+        "content guidance. Read this BEFORE your first save_page — the hard " +
+        "rules are enforced by validation, but the guide is what makes a " +
+        "page CodeWiki-shaped (thin Modules, narrative Flows, topic-noun " +
+        "titles). A tool mirror of the codewiki://authoring-guide resource.",
+      inputSchema: {},
+    },
+    async () =>
+      guard(async () => ({ content: text(buildAuthoringGuide()) })),
+  );
+
+}

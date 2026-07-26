@@ -13,6 +13,7 @@
 import { createHash } from "node:crypto";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { buildSearchIndex, type SearchEntry } from "@/lib/wiki/search-index";
+import { packSearchIndex } from "@/lib/wiki/search-payload";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -42,7 +43,7 @@ export async function GET(req: Request) {
   const { wikiDir } = await resolveAppWikiTarget();
   const { entries, truncated } = bound(await buildSearchIndex(wikiDir));
 
-  const body = JSON.stringify({ entries, truncated });
+  const body = JSON.stringify({ index: packSearchIndex(entries), truncated });
   const etag = `"${createHash("sha1").update(body).digest("base64url")}"`;
   // `no-cache` = store it, but revalidate every time. The palette wants a fresh
   // corpus on every open (pages may have been generated since), which this

@@ -1,5 +1,15 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, parse, sep } from "node:path";
 import { samePath } from "./registry";
@@ -206,6 +216,74 @@ describe("registry file handling", () => {
       expect(added.path).toBe(other);
       // basename() ran on the normalized path, so the name isn't "" or "..".
       expect(added.name).toBe("other");
+    });
+
+    it("dedupes a real path and a symlink or junction under one canonical identity", async () => {
+      const physical = join(workspace, "physical-repo");
+      const alias = join(workspace, "repo-alias");
+      await mkdir(physical, { recursive: true });
+      await symlink(physical, alias, process.platform === "win32" ? "junction" : "dir");
+
+      const registry = await freshRegistry(alias);
+      const first = await registry.loadRegistry();
+      const project = first.projects[0];
+      const physicalPath = await realpath(physical);
+      const expectedCanonical =
+        process.platform === "win32" || process.platform === "darwin"
+          ? physicalPath.toLowerCase()
+          : physicalPath;
+
+      expect(project).toMatchObject({
+        path: alias,
+        displayPath: alias,
+        canonicalPath: expectedCanonical,
+      });
+      expect((await registry.addProject({ path: physical })).path).toBe(alias);
+      expect((await registry.getProjectByPath(physical))?.path).toBe(alias);
+      expect((await registry.loadRegistry()).projects).toHaveLength(1);
+
+      const persisted = JSON.parse(await readFile(configPath(), "utf8"));
+      expect(persisted.projects[0]).toMatchObject({
+        displayPath: alias,
+        canonicalPath: expectedCanonical,
+      });
+    });
+
+    it("writes explicit identity fields when loading a legacy registry", async () => {
+      await mkdir(dirname(configPath()), { recursive: true });
+      await writeFile(
+        configPath(),
+        JSON.stringify({
+          projects: [
+            {
+              path: projectDir,
+              name: "repo",
+              addedAt: "2026-01-01T00:00:00.000Z",
+            },
+          ],
+          currentPath: projectDir + sep,
+        }),
+        "utf8",
+      );
+
+      const registry = await freshRegistry(projectDir);
+      const loaded = await registry.loadRegistry();
+      const physicalPath = await realpath(projectDir);
+      const expectedCanonical =
+        process.platform === "win32" || process.platform === "darwin"
+          ? physicalPath.toLowerCase()
+          : physicalPath;
+
+      expect(loaded.currentPath).toBe(projectDir);
+      expect(loaded.projects[0]).toMatchObject({
+        path: projectDir,
+        displayPath: projectDir,
+        canonicalPath: expectedCanonical,
+      });
+      expect(JSON.parse(await readFile(configPath(), "utf8")).projects[0]).toMatchObject({
+        displayPath: projectDir,
+        canonicalPath: expectedCanonical,
+      });
     });
 
     it("reads back per-user state written under a different spelling", async () => {

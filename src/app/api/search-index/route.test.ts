@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { SearchEntry } from "@/lib/wiki/search-index";
+import {
+  type SearchEntry,
+  type SearchIndexPayload,
+  unpackSearchIndex,
+} from "@/lib/wiki/search-payload";
 
 const target = vi.hoisted(() => ({ resolveAppWikiTarget: vi.fn() }));
 const index = vi.hoisted(() => ({ buildSearchIndex: vi.fn() }));
@@ -9,7 +13,9 @@ vi.mock("@/lib/wiki/target", async (importOriginal) => ({
   resolveAppWikiTarget: target.resolveAppWikiTarget,
 }));
 
-vi.mock("@/lib/wiki/search-index", () => ({ buildSearchIndex: index.buildSearchIndex }));
+vi.mock("@/lib/wiki/search-index", () => ({
+  buildSearchIndex: index.buildSearchIndex,
+}));
 
 const { GET } = await import("./route");
 
@@ -45,8 +51,11 @@ describe("GET /api/search-index", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("ETag")).toMatch(/^".+"$/);
     expect(res.headers.get("Cache-Control")).toBe("private, no-cache");
-    const body = (await res.json()) as { entries: SearchEntry[]; truncated: boolean };
-    expect(body.entries).toHaveLength(3);
+    const body = (await res.json()) as {
+      index: SearchIndexPayload;
+      truncated: boolean;
+    };
+    expect(unpackSearchIndex(body.index)).toHaveLength(3);
     expect(body.truncated).toBe(false);
   });
 
@@ -76,10 +85,15 @@ describe("GET /api/search-index", () => {
     index.buildSearchIndex.mockResolvedValue(entries);
 
     const res = await GET(get());
-    const body = (await res.json()) as { entries: SearchEntry[]; truncated: boolean };
+    const body = (await res.json()) as {
+      index: SearchIndexPayload;
+      truncated: boolean;
+    };
+    const unpacked = unpackSearchIndex(body.index);
 
     expect(body.truncated).toBe(true);
-    expect(body.entries).toHaveLength(20_000);
-    expect(body.entries.filter((e) => e.kind === "page")).toHaveLength(20);
+    expect(unpacked).toHaveLength(40);
+    expect(unpacked.filter((e) => e.kind === "page")).toHaveLength(20);
+    expect(unpacked.filter((e) => e.kind === "reference")).toHaveLength(20);
   });
 });
