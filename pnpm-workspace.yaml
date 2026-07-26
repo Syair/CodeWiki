@@ -15,6 +15,24 @@ allowBuilds:
 # A hoisted, real-file layout prevents npm from stripping pnpm symlinks.
 nodeLinker: hoisted
 
+# `pnpm <script>` runs the script. It does not install anything first.
+#
+# By default pnpm checks node_modules against the lockfile before running a
+# script and reinstalls when it disagrees. With `nodeLinker: hoisted` — a whole
+# reconstructed tree rather than a field of symlinks — that check disagrees
+# easily and stays disagreeing: the state it compares against
+# (`node_modules/.pnpm-workspace-state-v1.json`) is only rewritten by an install
+# that actually does work, so once it drifts, `pnpm install`, `--frozen-lockfile`
+# and even `--force` all answer "Already up to date" and leave it drifted.
+#
+# The result was that `pnpm typecheck` and `pnpm lint` might silently reinstall a
+# few hundred packages first, or — with no TTY to prompt on — abort before
+# running the check at all. Verification that sometimes doesn't verify is worse
+# than no verification, so the check is off: scripts run against whatever is
+# installed, and installing is always something you asked for. CI still pins the
+# real invariant with `pnpm install --frozen-lockfile`.
+verifyDepsBeforeRun: false
+
 # @modelcontextprotocol/sdk currently permits vulnerable Hono releases.
 # Pin the patched release until its lower bound moves past 4.12.24.
 overrides:

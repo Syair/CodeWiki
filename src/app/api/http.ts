@@ -15,6 +15,7 @@
  * directly; this exists for the surfaces the client's mutation hook drives.
  */
 
+import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import {
@@ -29,7 +30,12 @@ import type { WikiTarget } from "@/lib/wiki/target";
 /**
  * A semantic failure the route seam maps to an HTTP status + JSON `{ error }`
  * body. Throw it from anywhere inside a `handle(...)` body; the wrapper turns it
- * into the response. Anything else thrown becomes a logged 500.
+ * into the response. Anything else thrown becomes a logged, redacted 500.
+ *
+ * That split is also the disclosure rule: an HttpError message is *authored* for
+ * the caller and is returned verbatim, so anything a client should be told has
+ * to travel this way. A bare `throw` is a bug, and its message stays server-side
+ * (see {@link internalError}).
  */
 export class HttpError extends Error {
   constructor(
@@ -65,16 +71,46 @@ function zodError(err: ZodError): Response {
   );
 }
 
+/**
+ * What a client is told about an unexpected server failure. Deliberately says
+ * nothing about the failure itself: an unknown 500 here is a filesystem error,
+ * an Agent CLI invocation, or a git call, and those messages routinely carry
+ * absolute paths, usernames, and environment detail. CodeWiki binds to
+ * localhost, but "the browser tab that reached this endpoint" is not the same
+ * trust boundary as "the terminal running the server" — any page the user has
+ * open can read a response body, and none of them need the server's filesystem
+ * layout. The detail goes to the terminal instead, where the person running
+ * CodeWiki can actually act on it.
+ */
+const INTERNAL_ERROR = "Internal server error";
+
+/**
+ * Log an unexpected failure in full and answer with {@link INTERNAL_ERROR} plus
+ * a short correlation ref, so a bug report ("it failed with ref 3f9c1a08") maps
+ * to one line in the terminal without the response having carried the detail.
+ * `context` is the log prefix — the failing surface, and whatever identifies
+ * the work (a slug, an id).
+ */
+export function internalError(context: string, err: unknown): Response {
+  const ref = randomBytes(4).toString("hex");
+  console.error(`[${context}] unhandled error (ref ${ref}):`, err);
+  // The ref rides along in `error` too, so the client's existing generic
+  // failure banner shows the user the one string they need to grep the terminal
+  // for — no surface has to learn about a new field to be useful.
+  return NextResponse.json(
+    { error: `${INTERNAL_ERROR} (ref ${ref})`, ref },
+    { status: 500 },
+  );
+}
+
 /** Map a thrown value to a response: an HttpError keeps its status; a schema
  *  rejection is the *caller's* 400, not our 500 (routes may use zod's throwing
  *  `.parse` inside `handle` and get the same answer a `safeParse` branch gives);
- *  anything unexpected is a logged 500 (a bug, not a caller error). */
+ *  anything unexpected is a logged, redacted 500 (a bug, not a caller error). */
 export function toResponse(err: unknown): Response {
   if (err instanceof HttpError) return jsonError(err.message, err.status);
   if (err instanceof ZodError) return zodError(err);
-  console.error("[api] unhandled error:", err);
-  const message = err instanceof Error ? err.message : String(err);
-  return jsonError(message, 500);
+  return internalError("api", err);
 }
 
 /** Run a route body, mapping thrown HttpErrors (and stray errors) to responses.

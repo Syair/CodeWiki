@@ -5,6 +5,7 @@
  * inspecting drift from the command line.
  */
 
+import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { readPage } from "@/lib/wiki/read";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
@@ -18,11 +19,32 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   const url = new URL(req.url);
 
-  // ?all=1 — the "check all" rollup that feeds the sidebar freshness dots.
+  // ?all=1 — the "check all" rollup that feeds the sidebar freshness dots and
+  // the graph's drift overlay.
   if (url.searchParams.get("all") === "1") {
     const { cwd, wikiDir } = await resolveAppWikiTarget();
     const pages = await checkAllPages(cwd, wikiDir);
-    return NextResponse.json({ pages });
+    // The rollup grows with the wiki and both callers refetch it — the sidebar on
+    // every page-set change, the overlay on every enable — while the answer only
+    // moves when a page or the code under it changes. An ETag makes the repeat
+    // case a 304 (AUD-014). Callers must fetch with `cache: "no-cache"`, not
+    // `no-store`, or the browser never sends If-None-Match and this is dead code.
+    const body = JSON.stringify({ pages });
+    const etag = `"${createHash("sha1").update(body).digest("base64url")}"`;
+    const cacheControl = "private, no-cache";
+    if (req.headers.get("if-none-match") === etag) {
+      return new Response(null, {
+        status: 304,
+        headers: { ETag: etag, "Cache-Control": cacheControl },
+      });
+    }
+    return new Response(body, {
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        ETag: etag,
+        "Cache-Control": cacheControl,
+      },
+    });
   }
 
   const slug = url.searchParams.get("slug");

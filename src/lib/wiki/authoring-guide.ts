@@ -27,7 +27,7 @@ const COMPONENT_REFERENCE = `
 | Mermaid | \`<Mermaid title="..." caption="..." chart={\\\`sequenceDiagram\\n  A->>B: msg\\\`} />\` — pass the chart as a JSX expression with a **template literal** (backticks). Do NOT use a double-quoted string with literal newlines inside the attribute. |
 | Note | \`<Note type="info|warning|tip|danger" title="...">prose</Note>\` |
 | StepList / Step | \`<StepList><Step number={1} title="...">prose</Step></StepList>\` |
-| Screenshot / ScreenshotAnnotation | \`<Screenshot src="/img.png" alt="..."><ScreenshotAnnotation x={50} y={30} marker="1" label="..." /></Screenshot>\` |
+| Screenshot / ScreenshotAnnotation | \`<Screenshot src="/img.png" alt="..." width={1200} height={750}><ScreenshotAnnotation x={50} y={30} marker="1" label="..." /></Screenshot>\` — always pass the image's real \`width\`/\`height\` in pixels so the reader's page does not jump when it loads. If you cannot read the file's dimensions, pass \`aspectRatio="16 / 10"\` instead. |
 | CodeEmbed | \`<CodeEmbed path="src/x.ts" symbol="foo">{\\\`const x = 1;\\\`}</CodeEmbed>\` (source as JSX expression child) |
 | Tabs / Tab | \`<Tabs><Tab id="a" label="A">...</Tab><Tab id="b" label="B">...</Tab></Tabs>\` |
 | WorkedExample | \`<WorkedExample title="..." takeaway="...">markdown walkthrough</WorkedExample>\` |

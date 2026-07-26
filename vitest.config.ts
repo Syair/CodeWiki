@@ -1,18 +1,35 @@
 import { defineConfig } from "vitest/config";
 import { fileURLToPath } from "node:url";
 
+const alias = { "@": fileURLToPath(new URL("./src", import.meta.url)) };
+
+// An explicit include replaces vitest's default glob, so anything the patterns
+// miss is silently never collected — a test for the build scripts, or a
+// `.test.tsx` next to the component it covers, would report the same green
+// summary as if it had passed. That is why the split below is by *extension*
+// rather than by directory: a component test lands in the DOM project by being
+// named `.test.tsx`, with nothing to remember and nowhere to put it wrong.
 export default defineConfig({
-  resolve: {
-    alias: {
-      "@": fileURLToPath(new URL("./src", import.meta.url)),
-    },
-  },
+  resolve: { alias },
   test: {
-    environment: "node",
-    // An explicit include replaces vitest's default glob, so anything the
-    // patterns miss is silently never collected — a `.test.tsx` next to the
-    // component it covers, or a test for the build scripts, would report the
-    // same green summary as if it had passed.
-    include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.ts"],
+    projects: [
+      {
+        resolve: { alias },
+        test: {
+          name: "node",
+          environment: "node",
+          include: ["src/**/*.test.ts", "scripts/**/*.test.ts"],
+        },
+      },
+      {
+        resolve: { alias },
+        test: {
+          name: "dom",
+          environment: "jsdom",
+          include: ["src/**/*.test.tsx"],
+          setupFiles: ["./src/test/setup-dom.ts"],
+        },
+      },
+    ],
   },
 });

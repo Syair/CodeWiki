@@ -10,7 +10,7 @@ import { z } from "zod";
 import { ReferenceSchema } from "@/lib/wiki/schema";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { applyRepair } from "@/lib/drift";
-import { jsonError } from "@/app/api/http";
+import { internalError, jsonError } from "@/app/api/http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -41,13 +41,9 @@ export async function POST(req: Request) {
       wikiDir,
     );
   } catch (err) {
-    // Disk full, permissions, .codewiki/ vanished mid-write — surface a
-    // clean error instead of an unhandled 500.
-    console.error(`[api/repair/apply] Failed for "${body.slug}":`, err);
-    return jsonError(
-      `Failed to write the repaired page: ${err instanceof Error ? err.message : String(err)}`,
-      500,
-    );
+    // Disk full, permissions, .codewiki/ vanished mid-write. The reason is an
+    // absolute path away from the client; it goes to the terminal instead.
+    return internalError(`api/repair/apply "${body.slug}"`, err);
   }
 
   switch (result.kind) {

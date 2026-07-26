@@ -18,6 +18,26 @@ const eslintConfig = defineConfig([
     // repeats the repository several times and reports stale branch failures.
     ".claude/**",
   ]),
+  {
+    // A remote font turns `next build` into a network-dependent step, and
+    // CodeWiki gets built on developer machines with no guarantee of egress to
+    // fonts.googleapis.com. Geist is vendored through the `geist` package
+    // instead; keep it that way.
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "next/font/google",
+              message:
+                "Fetches fonts at build time, which breaks offline and egress-restricted builds. Use next/font/local or the `geist` package.",
+            },
+          ],
+        },
+      ],
+    },
+  },
 ]);
 
 export default eslintConfig;

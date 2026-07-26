@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { proxy } from "./proxy";
 
@@ -13,11 +13,20 @@ function request(
 }
 
 describe("localhost API proxy", () => {
-  it("allows loopback reads and non-browser CLI writes", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("allows loopback reads and token-authenticated CLI writes", () => {
+    vi.stubEnv("CODEWIKI_LOCAL_TOKEN", "process-secret");
     expect(proxy(request("http://localhost:3000/api/projects")).status).toBe(200);
     expect(
-      proxy(request("http://127.0.0.1:3000/api/projects", { method: "POST" }))
-        .status,
+      proxy(
+        request("http://127.0.0.1:3000/api/projects", {
+          method: "POST",
+          headers: { "x-codewiki-local-token": "process-secret" },
+        }),
+      ).status,
     ).toBe(200);
   });
 
@@ -34,7 +43,7 @@ describe("localhost API proxy", () => {
     expect(response.status).toBe(200);
   });
 
-  it("rejects cross-origin and cross-site writes", () => {
+  it("rejects cross-origin, cross-site, and unauthenticated CLI writes", () => {
     expect(
       proxy(
         request("http://localhost:3000/api/projects", {
@@ -48,6 +57,13 @@ describe("localhost API proxy", () => {
         request("http://localhost:3000/api/projects", {
           method: "POST",
           headers: { "sec-fetch-site": "cross-site" },
+        }),
+      ).status,
+    ).toBe(403);
+    expect(
+      proxy(
+        request("http://localhost:3000/api/projects", {
+          method: "POST",
         }),
       ).status,
     ).toBe(403);

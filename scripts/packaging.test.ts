@@ -150,12 +150,73 @@ describe("dist/ assembly", () => {
   });
 });
 
-describe("test collection", () => {
-  it("collects component tests written as .tsx and tests for the build scripts", () => {
-    const include = vitestConfig.test?.include;
+describe("local verification", () => {
+  // A `pnpm <script>` that might reinstall a few hundred packages first — or,
+  // with no TTY to prompt on, abort before running the check at all — is
+  // verification you cannot rely on (AUD-018). With `nodeLinker: hoisted` pnpm's
+  // up-to-date check drifts permanently and no install clears it, so the check
+  // is off and installing is always explicit.
+  const workspace = parseYaml(
+    readFileSync(join(root, "pnpm-workspace.yaml"), "utf8"),
+  ) as { nodeLinker?: string; verifyDepsBeforeRun?: unknown };
 
-    expect(include).toContain("src/**/*.test.{ts,tsx}");
-    expect(include).toContain("scripts/**/*.test.ts");
+  it("never installs on the way to running a script", () => {
+    expect(workspace.verifyDepsBeforeRun).toBe(false);
+  });
+
+  it("keeps the hoisted layout the setting exists because of", () => {
+    // If this ever goes back to the default linker, revisit the line above —
+    // the drift is a property of the hoisted tree.
+    expect(workspace.nodeLinker).toBe("hoisted");
+  });
+
+  it("offers the whole gate as one command", () => {
+    // So "did I break anything?" has a single answer that matches CI, rather
+    // than three commands a contributor has to remember in order.
+    expect(pkg.scripts.verify).toBe("pnpm lint && pnpm typecheck && pnpm test");
+  });
+});
+
+describe("test collection", () => {
+  // An explicit `include` replaces vitest's default glob, so a pattern that
+  // misses a file reports the same green summary as if it had passed. The suite
+  // is split into a node project and a jsdom one (AUD-004) — which doubles the
+  // number of globs that can silently omit a file.
+  // `projects` is typed as a union that admits a glob string. Ours are all
+  // inline objects, and this file asserts the shape of the config we wrote, so
+  // read them as that.
+  type InlineProject = {
+    test?: { name?: string; environment?: string; include?: string[] };
+  };
+  const projects = (vitestConfig.test?.projects ?? []) as InlineProject[];
+  const included = (name: string): string[] => {
+    const project = projects.find((entry) => entry.test?.name === name);
+    expect(project, `no vitest project named "${name}"`).toBeDefined();
+    return project!.test?.include ?? [];
+  };
+
+  it("collects tests for the build scripts", () => {
+    expect(included("node")).toContain("scripts/**/*.test.ts");
+  });
+
+  it("collects component tests written as .tsx, in a DOM environment", () => {
+    const project = projects.find((entry) => entry.test?.name === "dom");
+
+    expect(project?.test?.include).toContain("src/**/*.test.tsx");
+    // A `.test.tsx` collected under `environment: "node"` fails on the first
+    // `document` reference, which reads as a broken test rather than a
+    // misconfigured project.
+    expect(project?.test?.environment).toBe("jsdom");
+  });
+
+  it("collects every src test in exactly one project", () => {
+    // The split is by extension so there is nothing to remember when adding a
+    // test — but that only holds if the two globs neither overlap nor leave a
+    // gap. `.test.ts` is node's, `.test.tsx` is the DOM's, and nothing claims
+    // both.
+    expect(included("node")).toContain("src/**/*.test.ts");
+    expect(included("node")).not.toContain("src/**/*.test.tsx");
+    expect(included("dom")).not.toContain("src/**/*.test.ts");
   });
 });
 
@@ -184,6 +245,17 @@ describe("CI workflow", () => {
     const commands = workflow.jobs.dist.steps.map((step) => step.run).filter(Boolean);
 
     expect(commands).toContain("pnpm build:dist");
+  });
+
+  it("drives a real browser, which the unit suite cannot", () => {
+    // A suite this large going green while the sidebar was unreachable on a
+    // phone is the reason this job exists (AUD-004). Installing the browser is
+    // half of it: `pnpm test:e2e` on a runner with no Chromium fails in a way
+    // that looks like a broken test.
+    const commands = workflow.jobs.e2e.steps.map((step) => step.run).filter(Boolean);
+
+    expect(commands).toContain("pnpm test:e2e:install");
+    expect(commands).toContain("pnpm test:e2e");
   });
 });
 

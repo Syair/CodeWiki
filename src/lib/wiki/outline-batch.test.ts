@@ -195,17 +195,33 @@ describe("runBatch", () => {
     }
   });
 
-  it("never runs more than BATCH_CONCURRENCY pages at once", async () => {
+  it("runs exactly BATCH_CONCURRENCY pages at once, never more", async () => {
+    // Both halves of the claim are asserted, and neither leans on timing. An
+    // earlier version had each generate sleep 5ms and asserted the observed peak
+    // equalled the cap — which is a race: under load a page could finish before
+    // the next one started, the peak came in at 2, and the suite went red for
+    // reasons that had nothing to do with the scheduler.
+    //
+    // Instead, no generate may return until the pool is full. Saturation is then
+    // forced rather than hoped for: if the implementation ran pages serially the
+    // barrier would never resolve and this times out; if it ran more than the
+    // cap, `maxActive` records it.
     seedBatch(["a", "b", "c", "d", "e", "f"].map((id) => queued(id)));
     let active = 0;
     let maxActive = 0;
+    let saturate!: () => void;
+    const saturated = new Promise<void>((resolve) => {
+      saturate = resolve;
+    });
     const gate: GenerateFn = async (opts) => {
       active++;
       maxActive = Math.max(maxActive, active);
-      await new Promise((r) => setTimeout(r, 5));
+      if (active >= BATCH_CONCURRENCY) saturate();
+      await saturated;
       active--;
       return okGenerate(opts);
     };
+
     await run(gate);
 
     expect(maxActive).toBe(BATCH_CONCURRENCY);

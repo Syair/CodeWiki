@@ -328,8 +328,13 @@ export function PlanShell({
   }
 
   if (!state) {
+    // This is the *server-rendered* Plan page: the phase comes from a fetch, so
+    // every first paint lands here and every later phase view supplies its own
+    // visible h1. Without a heading in this branch the route had none at all on
+    // arrival. Hidden rather than shown, so the spinner stays the whole design.
     return (
       <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+        <h1 className="sr-only">Plan pages</h1>
         <Loader2 className="mr-2 size-4 animate-spin" />
         Loading…
       </div>

@@ -28,6 +28,7 @@ import type { Agent } from "../use-agents";
 import { PAGE_TYPE_LABEL } from "../vocab";
 import { readActionResponse } from "@/lib/http/action-result";
 import { SurveyView } from "./SurveyView";
+import { EditTrigger } from "./edit-trigger";
 
 const GROUP_DOT: Record<PageType, string> = {
   flow: "bg-indigo-500",
@@ -594,15 +595,17 @@ export function ReviewView({
                     className="mt-3 w-full border-0 border-b border-border bg-transparent px-0 py-1 text-3xl font-semibold tracking-tight outline-none focus:border-primary"
                   />
                 ) : (
-                  <h1
-                    onClick={() => {
-                      setTitleDraft(selected.title);
-                      setEditingTitle(true);
-                    }}
-                    className="mt-3 cursor-text text-3xl font-semibold tracking-tight hover:text-primary/90"
-                    title="Click to rename"
-                  >
-                    {selected.title}
+                  <h1 className="mt-3 text-3xl font-semibold tracking-tight">
+                    <EditTrigger
+                      action="Rename this page"
+                      onEdit={() => {
+                        setTitleDraft(selected.title);
+                        setEditingTitle(true);
+                      }}
+                      className="hover:text-primary/90"
+                    >
+                      {selected.title}
+                    </EditTrigger>
                   </h1>
                 )}
 
@@ -623,15 +626,16 @@ export function ReviewView({
                       className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm leading-relaxed outline-none focus:ring-2 focus:ring-ring/40"
                     />
                   ) : (
-                    <p
-                      onClick={() => {
+                    <EditTrigger
+                      action="Edit this page's purpose"
+                      onEdit={() => {
                         setPurposeDraft(selected.purpose);
                         setEditingPurpose(true);
                       }}
-                      className="cursor-text rounded-md border border-transparent px-1 py-1 leading-relaxed text-foreground/85 hover:border-border hover:bg-muted/30"
+                      className="rounded-md border border-transparent px-1 py-1 leading-relaxed text-foreground/85 hover:border-border hover:bg-muted/30"
                     >
                       {selected.purpose}
-                    </p>
+                    </EditTrigger>
                   )}
                 </div>
 
@@ -655,15 +659,16 @@ export function ReviewView({
                       className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm leading-relaxed outline-none focus:ring-2 focus:ring-ring/40"
                     />
                   ) : (
-                    <p
-                      onClick={() => {
+                    <EditTrigger
+                      action="Edit the topic sent to the per-page agent"
+                      onEdit={() => {
                         setTopicDraft(selected.topic);
                         setEditingTopic(true);
                       }}
-                      className="cursor-text rounded-md border border-transparent px-1 py-1 font-mono text-xs leading-relaxed text-foreground/85 hover:border-border hover:bg-muted/30"
+                      className="rounded-md border border-transparent px-1 py-1 font-mono text-xs leading-relaxed text-foreground/85 hover:border-border hover:bg-muted/30"
                     >
                       {selected.topic}
-                    </p>
+                    </EditTrigger>
                   )}
                 </div>
 

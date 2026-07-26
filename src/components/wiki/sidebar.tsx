@@ -2,7 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import {
   Activity,
   CalendarClock,
@@ -15,6 +22,8 @@ import {
   Combine,
   Network,
   Boxes,
+  Menu,
+  X,
 } from "lucide-react";
 import type { PageSummary } from "@/lib/wiki/read";
 import type { PageType } from "@/lib/wiki/schema";
@@ -27,6 +36,7 @@ import type {
 import { STATE_DOT, STATE_LABEL, TYPE_ACCENT, PAGE_TYPE_LABEL } from "./vocab";
 import { pageUrl, parseCanonicalPageSegment } from "@/lib/wiki/page-url";
 import { activeAncestorSlugs } from "./sidebar-selection";
+import { useDialogPanel } from "./modal-shell";
 
 // Type no longer groups the sidebar (ADR-0013: navigation is a forest). It
 // still orders roots and siblings so the Overview and Flows surface first.
@@ -320,8 +330,25 @@ export function WikiSidebar({
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [outlinePhase, setOutlinePhase] = useState<OutlinePhase>("idle");
   const [driftBySlug, setDriftBySlug] = useState<Record<string, RefStatus>>({});
+  const [mobileOpen, setMobileOpen] = useState(false);
   const selectedPageRef = useRef<HTMLAnchorElement>(null);
+  const mobileCloseRef = useRef<HTMLButtonElement>(null);
   const { width, startResize } = useSidebarWidth();
+  const closeMobile = useCallback(() => setMobileOpen(false), []);
+  const { panelRef, dialogProps } = useDialogPanel({
+    open: mobileOpen,
+    onClose: closeMobile,
+    initialFocus: mobileCloseRef,
+  });
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const prior = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prior;
+    };
+  }, [mobileOpen]);
 
   // The wiki layout persists across client-side page navigation, so the
   // sidebar keeps its old scroll position. Reveal the newly active row after
@@ -346,7 +373,9 @@ export function WikiSidebar({
     .join(",");
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/drift?all=1", { cache: "no-store" })
+    // `no-cache` so the route's ETag can answer 304 when nothing has drifted —
+    // `no-store` would skip the cache and re-download the whole rollup.
+    fetch("/api/drift?all=1", { cache: "no-cache" })
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { pages: PageDriftSummary[] } | null) => {
         if (cancelled || !d) return;
@@ -360,26 +389,68 @@ export function WikiSidebar({
     };
   }, [driftKey]);
 
-  // Light-touch poll of outline state so the "Plan pages" button can show
-  // "Resume planning →" when something is in flight. 5s is enough — this is
-  // navigational chrome, not the in-flight progress view.
+  // Poll outline state so the "Plan pages" button can offer "Resume planning →"
+  // when something is in flight.
+  //
+  // This sidebar is resident on every wiki route, so a flat 5s interval was a
+  // request every five seconds for the entire time the app was open — in a
+  // background tab, on an idle wiki, forever, to learn "still idle" (AUD-014).
+  // Two things fix that without losing responsiveness where it matters:
+  //
+  //   - Nothing polls while the tab is hidden. A hidden tab cannot show the
+  //     button, and the state is re-read the moment it comes back.
+  //   - Idle backs off to 30s. A run in flight keeps the 5s cadence, because that
+  //     is when the answer changes; an idle wiki's only source of change is
+  //     another tab or process, which 30s notices soon enough for a nav affordance.
+  //
+  // Both cadences are wall-clock timeouts rather than an interval, so a slow
+  // response cannot stack requests.
   useEffect(() => {
     let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let active = false;
+
+    const schedule = () => {
+      if (cancelled || document.hidden) return;
+      timer = setTimeout(tick, active ? 5_000 : 30_000);
+    };
+
     const tick = async () => {
+      if (cancelled || document.hidden) return;
       try {
         const res = await fetch("/api/outline/state", { cache: "no-store" });
-        if (!res.ok) return;
-        const data = (await res.json()) as OutlineStateSnapshot;
-        if (!cancelled) setOutlinePhase(data.phase);
+        if (res.ok) {
+          const data = (await res.json()) as OutlineStateSnapshot;
+          if (cancelled) return;
+          active =
+            data.phase !== "idle" &&
+            data.phase !== "summary" &&
+            data.phase !== "error";
+          setOutlinePhase(data.phase);
+        }
       } catch {
-        // ignore
+        // A failed check is not worth reporting in navigational chrome; the next
+        // one will tell us.
       }
+      schedule();
     };
+
+    // Coming back to the tab is the moment the answer is most likely stale.
+    const onVisible = () => {
+      if (document.hidden) {
+        clearTimeout(timer);
+        return;
+      }
+      clearTimeout(timer);
+      void tick();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     void tick();
-    const id = setInterval(tick, 5000);
+
     return () => {
       cancelled = true;
-      clearInterval(id);
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
 
@@ -403,10 +474,67 @@ export function WikiSidebar({
 
   return (
     <>
-    <aside
-      style={{ width }}
-      className="hidden shrink-0 overflow-y-auto border-r border-border bg-sidebar px-3 py-4 md:block"
-    >
+      <div className="absolute inset-x-0 top-0 z-20 flex h-11 items-center border-b border-border bg-background/95 px-3 backdrop-blur md:hidden">
+        <button
+          type="button"
+          onClick={() => setMobileOpen(true)}
+          aria-expanded={mobileOpen}
+          aria-controls="wiki-navigation"
+          className="flex h-8 items-center gap-2 rounded-md border border-border bg-background px-2.5 text-sm font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <Menu className="size-4" aria-hidden="true" />
+          Browse wiki
+        </button>
+      </div>
+      {mobileOpen ? (
+        // Tap-outside-to-close, and nothing more. Kept out of the accessibility
+        // tree on purpose: exposed as a button it was a second control with the
+        // same name as the X inside the drawer, so assistive tech offered two
+        // identical "Close wiki navigation" targets. A keyboard user closes with
+        // Escape or that X; this exists for the thumb.
+        <button
+          type="button"
+          aria-hidden="true"
+          tabIndex={-1}
+          onClick={closeMobile}
+          className="fixed inset-0 z-40 bg-black/50 md:hidden"
+        />
+      ) : null}
+      <aside
+        id="wiki-navigation"
+        ref={panelRef}
+        {...(mobileOpen ? dialogProps : {})}
+        aria-label={mobileOpen ? "Wiki navigation" : undefined}
+        style={
+          { "--wiki-sidebar-width": `${width}px` } as CSSProperties
+        }
+        onClickCapture={(event) => {
+          if (
+            mobileOpen &&
+            event.target instanceof Element &&
+            event.target.closest("a[href]")
+          ) {
+            closeMobile();
+          }
+        }}
+        className={`shrink-0 overflow-y-auto border-r border-border bg-sidebar px-3 py-4 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:static md:z-auto md:block md:w-[var(--wiki-sidebar-width)] ${
+          mobileOpen
+            ? "fixed inset-y-0 left-0 z-50 block w-[min(20rem,calc(100vw-3rem))] shadow-2xl"
+            : "hidden"
+        }`}
+      >
+        <div className="-mx-1 mb-3 flex items-center justify-between border-b border-border px-1 pb-3 md:hidden">
+          <p className="text-sm font-semibold">Wiki navigation</p>
+          <button
+            ref={mobileCloseRef}
+            type="button"
+            onClick={closeMobile}
+            aria-label="Close wiki navigation"
+            className="flex size-8 items-center justify-center rounded-md hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <X className="size-4" aria-hidden="true" />
+          </button>
+        </div>
       <nav aria-label="Wiki views" className="space-y-0.5">
         <Link
           href="/wiki/plan"
@@ -464,7 +592,11 @@ export function WikiSidebar({
           <Activity className="size-3.5 shrink-0" />
           <span className="flex-1 truncate">
             Drift{" "}
-            <span className="font-normal text-muted-foreground/70">
+            {/* Plain `text-muted-foreground`, not a /70 of it: muted already
+                sits at 4.6:1 on the sidebar, and knocking it down took this to
+                2.9:1 — the axe scan's only finding, on every route, since this
+                rail is on all of them. */}
+            <span className="font-normal text-muted-foreground">
               · Freshness
             </span>
           </span>
@@ -521,15 +653,15 @@ export function WikiSidebar({
           <FreshnessLegend />
         </>
       )}
-    </aside>
-    <div
-      onPointerDown={startResize}
-      role="separator"
-      aria-orientation="vertical"
-      aria-label="Resize sidebar"
-      title="Drag to resize"
-      className="hidden w-1.5 shrink-0 cursor-col-resize bg-transparent transition-colors hover:bg-primary/30 md:block"
-    />
+      </aside>
+      <div
+        onPointerDown={startResize}
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize sidebar"
+        title="Drag to resize"
+        className="hidden w-1.5 shrink-0 cursor-col-resize bg-transparent transition-colors hover:bg-primary/30 md:block"
+      />
     </>
   );
 }

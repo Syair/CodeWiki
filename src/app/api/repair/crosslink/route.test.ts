@@ -129,9 +129,17 @@ describe("POST /api/repair/crosslink", () => {
   });
 
   it("500s a failed write instead of reporting success", async () => {
-    writer.writePage.mockRejectedValue(new Error("disk full"));
+    writer.writePage.mockRejectedValue(
+      new Error("EACCES: open 'C:\\Users\\someone\\repo\\.codewiki\\login-flow.mdx'"),
+    );
     const res = await POST(post({ slug: "login-flow", from: "Old Target", to: null }));
 
     expect(res.status).toBe(500);
+    // A write failure here is a path, a permission, a device — none of which the
+    // client needs, and all of which describe the host filesystem.
+    const body = (await res.json()) as { error: string; ref: string };
+    expect(body.error).toBe(`Internal server error (ref ${body.ref})`);
+    expect(JSON.stringify(body)).not.toContain("Users");
+    expect(body.ref).toMatch(/^[0-9a-f]{8}$/);
   });
 });

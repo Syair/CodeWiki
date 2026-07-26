@@ -1,16 +1,13 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+// Geist ships as woff2 inside the `geist` package, so the build reads it off
+// disk. `next/font/google` would fetch fonts.googleapis.com at build time,
+// which fails outright on an offline or egress-restricted machine — and
+// CodeWiki is a local tool people install and build behind whatever network
+// their employer gives them. Both variables keep the names globals.css maps
+// --font-sans/--font-mono/--font-heading onto.
+import { GeistSans } from "geist/font/sans";
+import { GeistMono } from "geist/font/mono";
 import "./globals.css";
-
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
 
 export const metadata: Metadata = {
   title: "CodeWiki",
@@ -29,7 +26,7 @@ export default function RootLayout({
       // The boot script below sets `.dark` before paint, diverging from the
       // server-rendered class — expected, so silence the hydration warning.
       suppressHydrationWarning
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${GeistSans.variable} ${GeistMono.variable} h-full antialiased`}
     >
       <head>
         {/* No-flash theme boot: apply the saved/system theme before first

@@ -33,6 +33,22 @@ type Props = {
   src: string;
   alt: string;
   caption?: string;
+  /**
+   * Intrinsic pixel size of the image. Supply both, and the browser reserves the
+   * right box before a single byte of the image arrives — without them the
+   * `<img>` occupies zero height until it loads, and everything below it jumps
+   * down when it does. On a long page that is the reader losing their place
+   * mid-sentence.
+   */
+  width?: number;
+  height?: number;
+  /**
+   * Fallback when the pixel size isn't known but the shape is (`"16 / 10"`).
+   * Reserves the same space; the image is letterboxed rather than stretched if
+   * the ratio turns out to be wrong, because a distorted screenshot of a UI is
+   * worse than empty margin.
+   */
+  aspectRatio?: string;
   /** Array form — prefer <ScreenshotAnnotation> children in MDX. */
   annotations?: Annotation[];
   children?: ReactNode;
@@ -42,6 +58,9 @@ export function Screenshot({
   src,
   alt,
   caption,
+  width,
+  height,
+  aspectRatio,
   annotations,
   children,
 }: Props) {
@@ -56,11 +75,32 @@ export function Screenshot({
 
   const all: Annotation[] = annotations ?? fromChildren;
 
+  // Width and height attributes are enough on their own: the browser derives an
+  // aspect ratio from them and, with `h-auto w-full`, reserves the scaled box.
+  // A declared `aspectRatio` does the same job without pixel values, but has to
+  // be paired with `object-contain` — nothing corrects it against the real image
+  // once that loads, so a wrong ratio would otherwise stretch the screenshot.
+  const sized = width !== undefined && height !== undefined;
+  const reserved = sized || aspectRatio !== undefined;
+
   return (
     <figure className="my-6">
       <div className="relative overflow-hidden rounded-lg border border-border bg-muted/30 shadow-sm">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt={alt} className="block h-auto w-full" />
+        <img
+          src={src}
+          alt={alt}
+          width={width}
+          height={height}
+          style={!sized && aspectRatio !== undefined ? { aspectRatio } : undefined}
+          // Deferring the load only helps if the space is already reserved;
+          // lazy-loading an unsized image makes the reflow later, not smaller.
+          loading={reserved ? "lazy" : undefined}
+          decoding="async"
+          className={`block h-auto w-full ${
+            !sized && aspectRatio !== undefined ? "object-contain" : ""
+          }`}
+        />
         {all.map((a, i) => (
           <div
             key={i}

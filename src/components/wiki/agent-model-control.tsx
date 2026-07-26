@@ -174,7 +174,7 @@ export function GlobalAgentControl() {
         aria-expanded={open}
         aria-haspopup="dialog"
         title={display?.title ?? "Choose the coding Agent used for generation"}
-        className="flex h-8 max-w-72 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-xs hover:bg-muted"
+        className="flex h-8 max-w-72 items-center gap-1.5 rounded-md border border-border bg-background px-2 text-xs hover:bg-muted sm:px-2.5"
       >
         {agents === null ? (
           <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
@@ -184,17 +184,17 @@ export function GlobalAgentControl() {
         <span className="hidden max-w-52 truncate font-mono text-[11px] text-foreground lg:inline">
           {display?.summary ?? (agents === null ? "Detecting Agents…" : "No Agent")}
         </span>
-        <span className="max-w-32 truncate font-mono text-[11px] text-foreground lg:hidden">
+        <span className="hidden max-w-32 truncate font-mono text-[11px] text-foreground md:inline lg:hidden">
           {display?.modelLabel ?? (agents === null ? "Detecting…" : "No Agent")}
         </span>
-        <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
+        <ChevronDown className="hidden size-3 shrink-0 text-muted-foreground sm:block" />
       </button>
 
       {open ? (
         <div
           role="dialog"
           aria-label="Generation Agent and model"
-          className="absolute right-0 top-9 z-50 w-[25rem] rounded-lg border border-border bg-popover p-3 shadow-xl"
+          className="fixed inset-x-2 top-14 z-50 rounded-lg border border-border bg-popover p-3 shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-9 sm:w-[25rem]"
         >
           <div className="mb-3">
             <p className="text-xs font-semibold">Generation default</p>

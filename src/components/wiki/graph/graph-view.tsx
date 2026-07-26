@@ -8,8 +8,9 @@
  * `window`).
  */
 
-import { useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Search,
@@ -32,6 +33,7 @@ import {
 } from "./graph-theme";
 import { PAGE_TYPE_LABEL } from "../vocab";
 import { canonicalPageUrl } from "@/lib/wiki/page-url";
+import { graphStateToQuery, type GraphViewState } from "./graph-url-state";
 
 const GraphCanvas = dynamic(() => import("./graph-canvas"), {
   ssr: false,
@@ -42,14 +44,34 @@ const GraphCanvas = dynamic(() => import("./graph-canvas"), {
   ),
 });
 
+/** The per-page drift sweep, keyed by slug. Empty when the check itself fails. */
+async function fetchDriftMap(): Promise<Record<string, RefStatus>> {
+  try {
+    // `no-cache`, so the route's ETag can answer 304 on an unchanged rollup.
+    const res = await fetch("/api/drift?all=1", { cache: "no-cache" });
+    if (!res.ok) return {};
+    const body = (await res.json()) as { pages: PageDriftSummary[] };
+    return Object.fromEntries(body.pages.map((p) => [p.slug, p.state]));
+  } catch {
+    return {};
+  }
+}
+
 export function GraphView({
   data,
-  currentSlug,
+  initialView,
 }: {
   data: PageGraphData;
-  currentSlug: string | null;
+  /**
+   * The view this render starts from, parsed off the URL by the route (AUD-012).
+   * Server-supplied on purpose — deriving it from `window.location` here would
+   * mean the server rendered an unfiltered graph and the client a filtered one.
+   */
+  initialView: GraphViewState;
 }) {
   const router = useRouter();
+  const initial = initialView;
+  const currentSlug = initialView.focus;
 
   const nodeById = useMemo(
     () => new Map(data.nodes.map((n) => [n.id, n])),
@@ -85,33 +107,59 @@ export function GraphView({
   );
   const [centerSignal, setCenterSignal] = useState(() => (currentSlug ? 1 : 0));
   const [visibleTypes, setVisibleTypes] = useState<Set<PageType>>(
-    () => new Set(TYPE_ORDER),
+    () => new Set(initial.types ?? TYPE_ORDER),
   );
-  const [query, setQuery] = useState("");
-  const [driftOn, setDriftOn] = useState(false);
+  const [query, setQuery] = useState(initial.query);
+  const searchId = useId();
+  const [driftOn, setDriftOn] = useState(initial.drift);
   const [driftBySlug, setDriftBySlug] = useState<Record<string, RefStatus> | null>(
     null,
   );
-  const [driftLoading, setDriftLoading] = useState(false);
+  // True from the start when the URL arrived with the overlay on: the effect
+  // below is already fetching, and this keeps that out of an effect body.
+  const [driftLoading, setDriftLoading] = useState(initial.drift);
   // Code neighborhood (COD-14): the focused file, or null for the page graph.
-  const [focusedFile, setFocusedFile] = useState<CitedFile | null>(null);
+  const [focusedFile, setFocusedFile] = useState<CitedFile | null>(
+    () => data.files.find((f) => f.path === initial.file) ?? null,
+  );
   // Density layers: shared-citation overlap edges (COD-12) and Louvain hulls (COD-13).
-  const [showOverlap, setShowOverlap] = useState(false);
-  const [showHulls, setShowHulls] = useState(false);
+  const [showOverlap, setShowOverlap] = useState(initial.overlap);
+  const [showHulls, setShowHulls] = useState(initial.hulls);
 
-  // Drift overlay (COD-11): fetch the existing per-page sweep on first enable,
-  // reusing the same endpoint the sidebar dots use — no second drift path.
+  // Push the view back into the URL (AUD-012), so the graph someone has narrowed
+  // down can be linked, bookmarked, and reloaded.
+  //
+  // `history.replaceState`, not `router.replace`: this route is force-dynamic and
+  // rebuilds the whole page graph server-side, so a router navigation per
+  // keystroke would refetch it. And `replace` rather than `push` because Back
+  // should leave the graph, not step backwards through filter toggles.
+  const urlQuery = graphStateToQuery(
+    {
+      focus: selectedId ? nodeById.get(selectedId)?.slug ?? null : null,
+      file: focusedFile?.path ?? null,
+      query,
+      types: visibleTypes.size === TYPE_ORDER.length ? null : [...visibleTypes],
+      drift: driftOn,
+      overlap: showOverlap,
+      hulls: showHulls,
+    },
+    TYPE_ORDER,
+  );
+  useEffect(() => {
+    const next = `${window.location.pathname}${urlQuery === "" ? "" : `?${urlQuery}`}`;
+    if (next !== `${window.location.pathname}${window.location.search}`) {
+      window.history.replaceState(null, "", next);
+    }
+  }, [urlQuery]);
+
+  // Drift overlay (COD-11): the existing per-page sweep, from the same endpoint
+  // the sidebar dots use — no second drift path. An empty map on failure, since
+  // the overlay degrades to "no rings" rather than an error.
   const ensureDrift = () => {
     if (driftBySlug || driftLoading) return;
     setDriftLoading(true);
-    fetch("/api/drift?all=1", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: { pages: PageDriftSummary[] } | null) => {
-        const map: Record<string, RefStatus> = {};
-        for (const p of d?.pages ?? []) map[p.slug] = p.state;
-        setDriftBySlug(map);
-      })
-      .catch(() => setDriftBySlug({}))
+    fetchDriftMap()
+      .then(setDriftBySlug)
       .finally(() => setDriftLoading(false));
   };
 
@@ -120,6 +168,23 @@ export function GraphView({
     setDriftOn(next);
     if (next) ensureDrift();
   };
+
+  // A shared `?drift=1` link (AUD-012) arrives with the overlay already on and
+  // nothing to draw — the sweep is normally fetched by the toggle that turned it
+  // on. `driftLoading` is seeded true for exactly this case, so nothing has to
+  // set state synchronously here.
+  useEffect(() => {
+    if (!initial.drift) return;
+    let cancelled = false;
+    fetchDriftMap().then((map) => {
+      if (cancelled) return;
+      setDriftBySlug(map);
+      setDriftLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [initial.drift]);
 
   const toggleType = (t: PageType) =>
     setVisibleTypes((prev) => {
@@ -256,11 +321,24 @@ export function GraphView({
       <div className="absolute right-4 top-4 flex w-64 flex-col gap-2">
         <div className="relative">
           <div className="flex items-center gap-2 rounded-md border border-border bg-background/90 px-2.5 py-1.5 text-xs shadow-sm backdrop-blur">
-            <Search className="size-3.5 text-muted-foreground" />
+            <Search className="size-3.5 text-muted-foreground" aria-hidden="true" />
+            {/* Hidden rather than absent: the magnifier and the placeholder are
+                enough for a sighted user, but a placeholder is not an accessible
+                name and disappears the moment anything is typed. */}
+            <label htmlFor={searchId} className="sr-only">
+              Find a page or file in the graph
+            </label>
             <input
+              id={searchId}
+              name="graphQuery"
+              type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Find a page or file…"
+              // Page titles and repo paths: nothing the browser has stored is a
+              // sensible completion, and it must not offer the user's own data.
+              autoComplete="off"
+              spellCheck={false}
               className="w-full bg-transparent outline-none placeholder:text-muted-foreground"
             />
           </div>
@@ -334,7 +412,7 @@ export function GraphView({
         >
           <Spline className="size-3.5" style={showOverlap ? { color: OVERLAP_EDGE_COLOR } : undefined} />
           {showOverlap ? "Shared-citation on" : "Shared-citation links"}
-          <span className="text-[10px] opacity-70">{data.overlapEdges.length}</span>
+          <span className="text-[10px]">{data.overlapEdges.length}</span>
         </button>
 
         {/* Louvain community hulls (COD-13) */}
@@ -393,13 +471,18 @@ export function GraphView({
             onPick={selectAndCenter}
           />
 
-          <button
-            onClick={() => router.push(canonicalPageUrl(selected))}
+          {/* A link, not a button that pushes: this is the one control in the
+              graph whose whole purpose is going somewhere, and the natural thing
+              to do from an exploration view is open the page in a new tab while
+              keeping the graph. A button gives up middle-click, Cmd-click, and
+              "Copy link address" for nothing. */}
+          <Link
+            href={canonicalPageUrl(selected)}
             className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
           >
-            <ExternalLink className="size-3.5" />
+            <ExternalLink className="size-3.5" aria-hidden="true" />
             Open page
-          </button>
+          </Link>
           <p className="mt-1.5 text-center text-[10px] text-muted-foreground">
             Double-click a node to open it
           </p>

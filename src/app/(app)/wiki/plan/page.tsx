@@ -35,15 +35,25 @@ export default async function PlanPage({ searchParams }: PlanPageProps) {
           : null;
 
   const { cwd, wikiDir } = await resolveAppWikiTarget();
-  const pageCount = (await listPagesWithFrontmatter(wikiDir)).length;
-  let queueSummary: PlanningQueueSummary | null = null;
-  if (pageCount > 0) {
-    try {
-      queueSummary = await inspectPlanningQueue({ cwd, wikiDir });
-    } catch (error) {
+  // The page count and the queue inspection both need only the resolved target,
+  // and the inspection is by far the slower of the two (it builds the coverage
+  // graph). Counting first meant the expensive half could not begin until the
+  // cheap half finished.
+  //
+  // Starting it unconditionally is safe because `inspectPlanningQueue` makes the
+  // same empty-wiki check itself and returns before building anything — so a
+  // first run with no pages still does no coverage work.
+  const [pages, queue] = await Promise.all([
+    listPagesWithFrontmatter(wikiDir),
+    inspectPlanningQueue({ cwd, wikiDir }).catch((error: unknown) => {
       console.error("[wiki/plan] failed to inspect Planning queue:", error);
-    }
-  }
+      return null;
+    }),
+  ]);
+  const pageCount = pages.length;
+  // An empty wiki has no queue to describe, and IdleView only reads this when
+  // there are pages — keep handing it null rather than a zeroed summary.
+  const queueSummary: PlanningQueueSummary | null = pageCount > 0 ? queue : null;
   return (
     <PlanShell
       initialScopedLaunch={initialScopedLaunch}
