@@ -23,12 +23,14 @@ import {
   readFile,
   mkdir,
   rename,
+  realpath,
   stat,
   readdir,
   access,
   cp,
   rm,
 } from "node:fs/promises";
+import { realpathSync } from "node:fs";
 import { join, basename, isAbsolute, dirname, parse, resolve, sep } from "node:path";
 import { homedir } from "node:os";
 import { atomicReplace } from "@/lib/wiki/atomic-file";
@@ -37,8 +39,19 @@ import { expandLockDir, ROUTING_MAP_FILE, WIKI_DIR } from "@/lib/wiki/layout";
 import type { PlanningDecision } from "@/lib/wiki/planning-decisions";
 
 export type Project = {
-  /** Absolute path to the target codebase root. */
+  /**
+   * Back-compatible source-root interface. Always equal to `displayPath`;
+   * callers may keep using `path` while identity comparisons use
+   * `canonicalPath`.
+   */
   path: string;
+  /** Normalized path shown to the user and handed to the coding Agent. */
+  displayPath?: string;
+  /**
+   * Real filesystem identity of the source root. Symlinks/junctions are
+   * resolved and case is folded where the host filesystem is case-insensitive.
+   */
+  canonicalPath?: string;
   /** Display name. Defaults to the directory basename. */
   name: string;
   /** ISO-8601 timestamp when this project was added. */
@@ -105,20 +118,56 @@ async function pathIsDirectory(p: string): Promise<boolean> {
   }
 }
 
-async function readRaw(): Promise<Registry> {
+type ReadRegistryResult = {
+  registry: Registry;
+  /** Legacy path records or currentPath aliases need a normalized write-back. */
+  needsWrite: boolean;
+};
+
+async function readRaw(): Promise<ReadRegistryResult> {
   let text: string;
   try {
     text = await readFile(CONFIG_PATH, "utf8");
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return { ...EMPTY };
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      return { registry: { ...EMPTY }, needsWrite: false };
+    }
     throw err;
   }
   try {
     const parsed = JSON.parse(text) as Partial<Registry>;
+    let needsWrite = false;
+    const rawProjects = Array.isArray(parsed.projects) ? parsed.projects : [];
+    const projects = rawProjects.flatMap((candidate) => {
+      if (
+        candidate === null ||
+        typeof candidate !== "object" ||
+        typeof (candidate as Partial<Project>).path !== "string"
+      ) {
+        needsWrite = true;
+        return [];
+      }
+      const project = normalizeProjectRecord(candidate as Project);
+      if (
+        project.path !== (candidate as Project).path ||
+        project.displayPath !== (candidate as Project).displayPath ||
+        project.canonicalPath !== (candidate as Project).canonicalPath
+      ) {
+        needsWrite = true;
+      }
+      return [project];
+    });
+    const rawCurrentPath =
+      typeof parsed.currentPath === "string" ? parsed.currentPath : null;
+    const currentProject =
+      rawCurrentPath === null
+        ? undefined
+        : findProject({ projects, currentPath: rawCurrentPath }, rawCurrentPath);
+    const currentPath = currentProject?.path ?? rawCurrentPath;
+    if (currentPath !== rawCurrentPath) needsWrite = true;
     return {
-      projects: Array.isArray(parsed.projects) ? parsed.projects : [],
-      currentPath:
-        typeof parsed.currentPath === "string" ? parsed.currentPath : null,
+      registry: { projects, currentPath },
+      needsWrite,
     };
   } catch {
     // Unparseable registry. Rethrowing here 500s every page render and every
@@ -129,7 +178,7 @@ async function readRaw(): Promise<Registry> {
     console.warn(
       `codewiki: ${CONFIG_PATH} was not valid JSON; backed it up and started a fresh registry`,
     );
-    return { ...EMPTY };
+    return { registry: { ...EMPTY }, needsWrite: false };
   }
 }
 
@@ -144,16 +193,18 @@ async function writeRaw(registry: Registry): Promise<void> {
  * addition still needs persisting, which only {@link loadRegistry} does (and
  * only under the write queue).
  */
-async function readBootstrapped(): Promise<{ registry: Registry; bootstrapped: boolean }> {
-  const reg = await readRaw();
+async function readBootstrapped(): Promise<{ registry: Registry; needsWrite: boolean }> {
+  const { registry: reg, needsWrite } = await readRaw();
   if (reg.projects.length > 0 && reg.currentPath) {
-    return { registry: reg, bootstrapped: false };
+    return { registry: reg, needsWrite };
   }
   const fallback = storedPath(process.env.CODEWIKI_TARGET ?? process.cwd());
-  if (!(await pathIsDirectory(fallback))) return { registry: reg, bootstrapped: false };
+  if (!(await pathIsDirectory(fallback))) return { registry: reg, needsWrite };
 
   const bootstrap: Project = {
     path: fallback,
+    displayPath: fallback,
+    canonicalPath: await canonicalProjectPath(fallback),
     name: basename(fallback) || "Project",
     addedAt: new Date().toISOString(),
   };
@@ -163,7 +214,7 @@ async function readBootstrapped(): Promise<{ registry: Registry; bootstrapped: b
       projects: already ? reg.projects : [...reg.projects, bootstrap],
       currentPath: reg.currentPath ?? (already ?? bootstrap).path,
     },
-    bootstrapped: true,
+    needsWrite: true,
   };
 }
 
@@ -206,10 +257,11 @@ async function mutateRegistry<T>(mutate: (reg: Registry) => T | Promise<T>): Pro
  * (no registry file yet) lands the user on the CodeWiki repo with no setup.
  */
 export async function loadRegistry(): Promise<Registry> {
-  const { registry, bootstrapped } = await readBootstrapped();
-  if (!bootstrapped) return registry;
+  const { registry, needsWrite } = await readBootstrapped();
+  if (!needsWrite) return registry;
   // Persist the bootstrap under the write queue, re-deriving it there so this
-  // first-access write can't clobber a mutation that landed in between.
+  // first-access/identity-migration write can't clobber a mutation that landed
+  // in between.
   return mutateRegistry((reg) => reg);
 }
 
@@ -232,6 +284,7 @@ export async function addProject(input: {
   // Normalize before anything keys on it, so the entry we write and every later
   // lookup agree on one spelling of this directory.
   const path = storedPath(input.path);
+  const canonicalPath = await canonicalProjectPath(path);
   const outputPath = normalizeOutputPath(input.outputPath, path);
   return mutateRegistry((reg) => {
     if (outputPath !== undefined) {
@@ -245,6 +298,8 @@ export async function addProject(input: {
     }
     const next: Project = {
       path,
+      displayPath: path,
+      canonicalPath,
       name: input.name?.trim() || basename(path) || "Project",
       addedAt: new Date().toISOString(),
       ...(outputPath !== undefined ? { outputPath } : {}),
@@ -356,6 +411,33 @@ function storedPath(p: string): string {
 }
 
 /**
+ * Resolve the identity of an existing project root through the host filesystem.
+ * `realpath` collapses symlinks on POSIX and junctions on Windows. If a
+ * previously registered path is temporarily unavailable (for example, an
+ * unmounted drive), retain its normalized spelling so the registry still
+ * loads and the UI can let the user repair or remove it.
+ */
+async function canonicalProjectPath(p: string): Promise<string> {
+  const resolved = storedPath(p);
+  const physical = await realpath(resolved).catch(() => resolved);
+  return canonicalPath(physical);
+}
+
+/** Bring legacy registry entries onto the explicit display/identity contract. */
+function normalizeProjectRecord(project: Project): Project {
+  const displayPath = storedPath(project.displayPath ?? project.path);
+  return {
+    ...project,
+    path: displayPath,
+    displayPath,
+    canonicalPath: canonicalProjectPathSync(
+      displayPath,
+      project.canonicalPath,
+    ),
+  };
+}
+
+/**
  * Look a project up by its source root, under {@link samePath} rather than
  * string equality. Every registry entry is keyed on a host filesystem path, and
  * the same directory arrives spelled differently all the time: a trailing
@@ -366,7 +448,29 @@ function storedPath(p: string): string {
  * reviewed pages, planning decisions) split across the pair.
  */
 function findProject(reg: Registry, path: string): Project | undefined {
-  return reg.projects.find((p) => samePath(p.path, path));
+  const pathKey = canonicalProjectPathSync(path);
+  return reg.projects.find(
+    (project) =>
+      project.canonicalPath === pathKey ||
+      samePath(project.displayPath ?? project.path, path),
+  );
+}
+
+/**
+ * Synchronous lookup counterpart to {@link canonicalProjectPath}. Registry
+ * equality is used inside small in-memory mutations, so resolving the handful
+ * of configured roots here keeps every lookup on the same identity seam.
+ */
+function canonicalProjectPathSync(
+  p: string,
+  unavailableFallback?: string,
+): string {
+  const resolved = storedPath(p);
+  try {
+    return canonicalPath(realpathSync.native(resolved));
+  } catch {
+    return canonicalPath(unavailableFallback ?? resolved);
+  }
 }
 
 /**
