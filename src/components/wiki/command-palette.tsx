@@ -3,7 +3,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FileCode2, FileText, Hash, Loader2, Search } from "lucide-react";
-import type { SearchEntry } from "@/lib/wiki/search-index";
+import {
+  type SearchEntry,
+  type SearchIndexPayload,
+  unpackSearchIndex,
+} from "@/lib/wiki/search-payload";
 import { pageUrl } from "@/lib/wiki/page-url";
 import { useDialogPanel } from "./modal-shell";
 
@@ -103,9 +107,11 @@ export function CommandPalette() {
     // index — 335 KB on this repo (AUD-014). `no-cache` stores the response and
     // revalidates, so an unchanged corpus costs a 304 instead.
     fetch("/api/search-index", { cache: "no-cache" })
-      .then((r) => (r.ok ? (r.json() as Promise<{ entries: SearchEntry[] }>) : null))
+      .then((r) =>
+        r.ok ? (r.json() as Promise<{ index: SearchIndexPayload }>) : null,
+      )
       .then((d) => {
-        if (!cancelled) setEntries(d?.entries ?? []);
+        if (!cancelled) setEntries(d ? unpackSearchIndex(d.index) : []);
       })
       .catch(() => {
         if (!cancelled) setEntries([]);

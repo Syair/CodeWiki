@@ -8,19 +8,9 @@
 
 import { extractH2Headings } from "./read";
 import { loadWikiPages, type LoadedPage } from "./wiki-pages";
-import type { PageType } from "./schema";
+import type { SearchEntry } from "./search-payload";
 
-export type SearchEntry =
-  | { kind: "page"; id: string | null; slug: string; title: string; type: PageType }
-  | { kind: "heading"; id: string | null; slug: string; pageTitle: string; heading: string }
-  | {
-      kind: "reference";
-      id: string | null;
-      slug: string;
-      pageTitle: string;
-      /** Display label, e.g. "src/auth.ts # login" or "config.ts:3-9". */
-      label: string;
-    };
+export type { SearchEntry } from "./search-payload";
 
 export async function buildSearchIndex(
   wikiDir: string,

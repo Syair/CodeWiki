@@ -24,7 +24,11 @@ import {
 } from "lucide-react";
 import type { PageType } from "@/lib/wiki/schema";
 import type { PageDriftSummary, RefStatus } from "@/lib/drift";
-import type { PageGraphData, CitedFile } from "@/lib/wiki/page-graph";
+import type { CitedFile } from "@/lib/wiki/page-graph";
+import {
+  type GraphPayload,
+  unpackGraphPayload,
+} from "@/lib/wiki/graph-payload";
 import {
   TYPE_COLOR,
   TYPE_ORDER,
@@ -58,10 +62,10 @@ async function fetchDriftMap(): Promise<Record<string, RefStatus>> {
 }
 
 export function GraphView({
-  data,
+  data: payload,
   initialView,
 }: {
-  data: PageGraphData;
+  data: GraphPayload;
   /**
    * The view this render starts from, parsed off the URL by the route (AUD-012).
    * Server-supplied on purpose — deriving it from `window.location` here would
@@ -69,6 +73,7 @@ export function GraphView({
    */
   initialView: GraphViewState;
 }) {
+  const data = useMemo(() => unpackGraphPayload(payload), [payload]);
   const router = useRouter();
   const initial = initialView;
   const currentSlug = initialView.focus;

@@ -1,5 +1,6 @@
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { buildPageGraphData } from "@/lib/wiki/page-graph";
+import { packGraphPayload } from "@/lib/wiki/graph-payload";
 import { GraphView } from "@/components/wiki/graph/graph-view";
 import { TYPE_ORDER } from "@/components/wiki/graph/graph-theme";
 import {
@@ -20,7 +21,7 @@ export default async function GraphPage({
     resolveAppWikiTarget(),
     searchParams,
   ]);
-  const data = await buildPageGraphData(wikiDir);
+  const data = packGraphPayload(await buildPageGraphData(wikiDir));
   // The whole view comes out of the URL (AUD-012), and it is parsed *here* rather
   // than in the client component so the server renders the same graph the client
   // hydrates into — reading `window.location` on the client instead is a

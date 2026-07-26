@@ -18,7 +18,7 @@ import louvain from "graphology-communities-louvain";
 import { createNodeBorderProgram } from "@sigma/node-border";
 import type { PageType } from "@/lib/wiki/schema";
 import type { RefStatus } from "@/lib/drift";
-import type { PageGraphData } from "@/lib/wiki/page-graph";
+import type { GraphRenderData } from "@/lib/wiki/graph-payload";
 import {
   TYPE_COLOR,
   ORPHAN_RING,
@@ -118,7 +118,7 @@ function startLayout(graph: Graph): () => void {
 }
 
 export type GraphCanvasProps = {
-  data: PageGraphData;
+  data: GraphRenderData;
   /** Currently focused node id (selection drives the peek card + centering). */
   selectedId: string | null;
   /** Page types currently shown; others are hidden. */
