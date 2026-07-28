@@ -141,7 +141,7 @@ capabilities:
 id: 01KY3X0G6T932G2RKGZ71SZCEM
 provenance: outline
 purpose: Traces the speculative background pass in scout-ahead.ts that re-scouts and re-merges the next planning batch's slices while the current batch's page generation is still streaming to the client, so the next 'Plan next coverage batch' click can reuse fresh results instead of payi…
-parent: 01KY44PF627J60X1WF3SAWWGBM
+parent: 01KXHNWGXCAEM2TVNBE9CD56G4
 ---
 
 `runScoutAhead` is a best-effort background pass, not a second pipeline. It reuses the same scout and merge machinery as the foreground <CrossLink id="01KXGRDZGE2831C4M2ZA7GYSK4" page="Coverage-driven planning batch" /> — `runScouts`, `mergeScoutProposals`, `persistMergedProposals` — but runs it speculatively, for the *next* batch's slices, while the *current* batch's page generation is still streaming to the client. If nothing invalidates its guesses by the time generation finishes, the next "Plan next coverage batch" click reuses the merged proposals instead of paying scout+merge latency again.

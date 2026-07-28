@@ -1,0 +1,131 @@
+---
+title: ReviewTree component
+type: module
+generated_at_sha: b66cd9a
+generated_at: 2026-07-27T10:00:00.000Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/components/wiki/plan/ReviewTree.tsx
+    symbol: ReviewTree
+    body_hash: c82081aa1103bd65
+    signature_hash: 00badecb8b85a8e0
+  - kind: symbol
+    path: src/components/wiki/plan/ReviewTree.tsx
+    symbol: GROUP_DOT
+    body_hash: ededb114b9cc80b8
+    signature_hash: 8b04b20c038fbe77
+  - kind: symbol
+    path: src/components/wiki/plan/ReviewTree.tsx
+    symbol: GROUP_ACCENT
+    body_hash: e94a0edff3929d0a
+    signature_hash: f0a8e52a448077f1
+  - kind: symbol
+    path: src/components/wiki/plan/types.ts
+    symbol: PAGE_TYPE_ORDER
+    body_hash: 175b1face564bfdc
+    signature_hash: e037ba686ce45e6a
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: DraftPage
+    body_hash: b366ff1a41f2e1b6
+    signature_hash: 6c85fa6751e34f87
+  - kind: symbol
+    path: src/components/wiki/vocab.ts
+    symbol: PAGE_TYPE_LABEL
+    body_hash: a9b9bca50c5383ed
+    signature_hash: 3465d3a8bf1a566e
+  - kind: symbol
+    path: src/components/wiki/plan/ReviewView.tsx
+    symbol: ReviewView
+    body_hash: 5e0172ce2b2c7f7a
+    signature_hash: bcdc77688f16769c
+id: 01KYHDQD38HCSYJZ6RQSWFJ75Z
+provenance: outline
+purpose: "ReviewTree.tsx is the left-pane proposal list of the plan review screen: a grouped, collapsible view of the draft pages an outline run has proposed, grouped by PageType (flow, overview, module, glossary) with a per-group dot color, accent, label, and count, plus a per-page row s…"
+parent: 01KY44PF627J60X1WF3SAWWGBM
+---
+
+`ReviewTree` renders the left-hand proposal list of the plan review screen: every `DraftPage` an outline run has proposed, grouped by `PageType` and shown as a collapsible, checkable, selectable list. It is the module a reviewer scans first — before touching any one page's detail — to see the whole shape of what an outline run is about to generate.
+
+<AtAGlance
+  purpose="Render the grouped, collapsible list of draft pages a reviewer picks from and toggles on the plan review screen."
+  inputs="Already-grouped draft pages, the current selection, the deselected/collapsed sets, and (optionally) per-page coverage hit counts — all owned by the caller"
+  outputs="One rendered row per draft page plus group headers; every interaction is reported via a callback prop"
+  guarantees="Never mutates or fetches; the same inputs always render the same tree"
+  boundary="Presentation only — no reducer, no network call, no local component state"
+/>
+
+## Zero I/O by design
+
+`ReviewTree` holds **no state and performs no fetches**. Every value it needs — the grouping, which row is selected, which pages are deselected, which groups are collapsed, and the coverage badge data — arrives as a prop, and every user action (clicking a row, toggling a checkbox, collapsing a group) is reported upward through a callback rather than handled locally. This is a deliberate split with its parent: `ReviewTree` renders, and <CrossLink id="01KXMSFYC4C47QBTW1PY21YCA0" page="ReviewView" /> decides.
+
+<CrossLink id="01KXMSFYC4C47QBTW1PY21YCA0" page="ReviewView" /> owns the `useReducer` state machine (`review-state.ts`) that tracks the picked id, the deselected set, and the collapsed set, and it owns every `fetch` to `/api/outline/edit` and `/api/outline/decision`. `ReviewTree` never imports either of those — it just calls `onSelect`, `onTogglePage`, or `onToggleGroup` and lets the parent decide what that means. This keeps the list reusable and trivial to reason about in isolation: given a snapshot of props, its output is fully determined.
+
+## Props contract
+
+<DataShape name="Props" description="Everything ReviewTree needs is passed in; nothing is derived from context or fetched.">
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `grouped` | `ReadonlyMap<PageType, DraftPage[]>` | Draft pages already bucketed by type, built by `ReviewView` from `state.draftPages` |
+| `selectedId` | `string` | The id of the row currently shown in the detail pane (`ReviewPageEditor`) |
+| `deselected` | `ReadonlySet<string>` | Page ids the reviewer has opted **out** of generating; absence means "keep" |
+| `collapsed` | `ReadonlySet<PageType>` | Which group sections are collapsed |
+| `showCoverage` | `boolean` | Whether this run was launched with a Coverage target scope, gating the `~N` hit badge |
+| `hitCounts` | `ReadonlyMap<string, number>` | Per-page count of target gaps a proposal is estimated to cover |
+| `onSelect` | `(id: string) => void` | Fired when a row is clicked; changes the detail-pane focus |
+| `onTogglePage` | `(id: string) => void` | Fired when a row's checkbox is clicked; flips keep/deselect |
+| `onToggleGroup` | `(type: PageType) => void` | Fired when a group header is clicked; flips collapsed/expanded |
+</DataShape>
+
+`ReviewView` builds `grouped` with a `useMemo` that seeds a `Map` from `PAGE_TYPE_ORDER` and pushes each `state.draftPages` entry into its `type` bucket, and builds `hitCounts` with `proposalTargetHits` — but neither of those computations lives in or is duplicated by `ReviewTree`. See <CrossLink id="01KXMSFYC4C47QBTW1PY21YCA0" page="ReviewView" /> for that wiring.
+
+## Group headers
+
+Each non-empty group renders as a `<section>` with a clickable header button. The button shows, left to right: a chevron (`ChevronRight` when the group is in `collapsed`, `ChevronDown` otherwise), a small colored dot, the type label, and a count.
+
+The dot and label colors come from two `Record<PageType, string>` maps declared at the top of the file — **`GROUP_DOT`** for the small circle (`bg-indigo-500` for flow, `bg-emerald-500` for overview, `bg-slate-500` for module, `bg-amber-500` for glossary) and **`GROUP_ACCENT`** for the heading text color, one shade pair (light/dark) per type. The label text itself is not hand-written here — it comes from `PAGE_TYPE_LABEL` in `vocab.ts`, the single place page-type display strings are defined, so a rename there propagates without touching this file.
+
+Groups are always rendered in a fixed order — **`PAGE_TYPE_ORDER`** from `types.ts` (`flow`, `overview`, `module`, `glossary`) — regardless of the order pages appear in `state.draftPages`. A group with zero pages is skipped entirely (`groupPages.length === 0` short-circuits to `null`), so the list only ever shows sections that have something in them. The count next to the label (`groupPages.length`) always reflects every page in that group, including deselected ones — deselection hides content from generation, not from the count.
+
+## Page rows
+
+When a group isn't collapsed, it renders a `<ul>` of rows, one per page. Each row is built from three independently-driven visual states plus two informational badges:
+
+- **Keep/deselect checkbox** — a small square button on the left. `keep` is derived as `!deselected.has(page.id)`; when true it renders filled (`bg-primary`) with a `Check` icon, otherwise it's an empty outlined square. Clicking it calls `onTogglePage(page.id)` and stops propagation so it doesn't also trigger row selection.
+- **Active-row highlight** — the row's wrapping `<div>` gets `bg-primary/15` when `page.id === selectedId`, otherwise a `hover:bg-muted/60` affordance. Clicking the title button calls `onSelect(page.id)`.
+- **Deselected styling** — when `keep` is false, the whole row drops to `opacity-50` and the title text gets `line-through`, so a reviewer can see at a glance which pages won't be generated without losing their place in the list.
+
+Two badges are conditional:
+
+<WorkedExample title="Row badges for three draft pages" takeaway="Badges are independent — a page can carry the 'you' badge, the coverage badge, both, or neither.">
+Given a group's `groupPages` array with `showCoverage = true` and `hitCounts = Map{ "p1" => 3, "p2" => 0 }`:
+
+1. **`p1`** — `origin: "user"`, 3 hits. Renders the amber `you` badge (from `page.origin === "user"`) *and* the indigo `~3` badge (`hits > 0`), each with a `title` tooltip reading "Estimated to document 3 target gaps".
+2. **`p2`** — `origin: "agent"`, 0 hits. Renders neither badge: `origin !== "user"` skips the `you` badge, and `hits > 0` is false so the coverage badge is skipped even though `showCoverage` is true.
+3. **`p3`** — `origin: "agent"`, not in `hitCounts` at all. `hitCounts.get(page.id) ?? 0` falls back to `0`, so again no coverage badge.
+
+Output: only `p1` shows any badge, and it shows both.
+</WorkedExample>
+
+The rightmost element of every row is a small monospace counter showing `page.candidate_references.length` — the number of code citations the proposal already carries, giving a reviewer a rough sense of how well-evidenced a proposal is before opening it.
+
+<Note type="info">
+The coverage badge only ever appears when the run was launched with a Coverage target scope. `ReviewView` derives `showCoverage` from `Boolean(coverageScope)` — for a normal (non-scoped) outline run, `hitCounts` is passed as an empty map and the badge never renders, regardless of what a page's citations look like.
+</Note>
+
+## Empty state
+
+If every group is empty — `total`, computed by summing `pages.length` across all values in `grouped`, is `0` — the section list renders nothing and a single centered line, "No proposed pages.", takes its place. This covers both a run that hasn't produced any proposals yet and a run where the reviewer has deleted every draft page.
+
+## Relationship to its siblings
+
+`ReviewTree` is one of three collaborators `ReviewView` composes on the review screen, and each owns a distinct slice:
+
+- <CrossLink id="01KXMSFYC4C47QBTW1PY21YCA0" page="ReviewView" /> is the orchestrator. It holds the `reviewReducer` state (selection, deselection, collapse, edit-in-progress), computes derived data like `grouped` and `hitCounts`, and performs every network call (`/api/outline/edit`, `/api/outline/decision`, approve/repropose/cancel).
+- **`ReviewTree`** (this page) is the left-pane list — pick a page, toggle it, collapse a group. It never sees the network layer.
+- <CrossLink id="01KYHBPR3EKC4ZPJ29ARVBQW4G" page="ReviewPageEditor component" /> is the right-pane detail view for whichever single page `selectedId` currently points at — title/purpose/topic editing, the full candidate-reference list, and per-decision actions (hide as duplicate/deferred/not-useful).
+
+Because `ReviewTree` only renders a summary row per page (title, type, keep state, reference count, badges), it never needs the fuller detail `ReviewPageEditor` shows, and because it never touches the reducer or API layer directly, it stays trivially testable and reusable independent of how its parent chooses to store or persist review state.

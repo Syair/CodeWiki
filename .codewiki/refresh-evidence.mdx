@@ -1,0 +1,292 @@
+---
+title: Refresh evidence
+type: module
+generated_at_sha: b66cd9a
+generated_at: 2026-07-27T12:00:00.000Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/refresh-evidence.ts
+    symbol: revision
+    body_hash: dd0539e91c1cabad
+    signature_hash: e643551cdeb9f214
+  - kind: symbol
+    path: src/lib/wiki/refresh-evidence.ts
+    symbol: referencedPaths
+    body_hash: 9ac17df3632f52f3
+    signature_hash: 60eb8b6631adfc2e
+  - kind: symbol
+    path: src/lib/wiki/refresh-evidence.ts
+    symbol: sourceSnapshot
+    body_hash: 60c6523c4ce8d5c2
+    signature_hash: 3e2caea570a84433
+  - kind: symbol
+    path: src/lib/wiki/refresh-evidence.ts
+    symbol: evidenceFor
+    body_hash: 068cea09e950c142
+    signature_hash: df14fd7d2b2c5a2b
+  - kind: symbol
+    path: src/lib/wiki/refresh-evidence.ts
+    symbol: SourceSnapshot
+    body_hash: 7ba4ef34862172f4
+    signature_hash: b2bc2f888d5e966b
+  - kind: symbol
+    path: src/lib/wiki/refresh-evidence.ts
+    symbol: PreparedRefresh
+    body_hash: f65e573c80590fc4
+    signature_hash: 2672a1d9f56b2c51
+  - kind: lines
+    path: src/lib/wiki/refresh-evidence.ts
+    lines:
+      - 44
+      - 45
+    body_hash: 50ef4c8190f74e51
+  - kind: symbol
+    path: src/lib/drift/read-source.ts
+    symbol: readProjectFile
+    body_hash: 2885def2f78cd282
+    signature_hash: 87792ab8194fe638
+  - kind: symbol
+    path: src/lib/drift/read-source.ts
+    symbol: sliceLines
+    body_hash: aec0acaa69777046
+    signature_hash: 4fcfaf120ed14610
+  - kind: symbol
+    path: src/lib/drift/treesitter.ts
+    symbol: defaultSymbolResolver
+    body_hash: 9bcf25ea6c03a038
+    signature_hash: f480dce163dbc4a0
+  - kind: symbol
+    path: src/lib/drift/treesitter.ts
+    symbol: langForPath
+    body_hash: dd7c09ad004e619c
+    signature_hash: d34733ade9371c35
+  - kind: symbol
+    path: src/lib/drift/classify.ts
+    symbol: RefDrift
+    body_hash: 94f0bf5894ec9121
+    signature_hash: 94725c5df5e07ca8
+  - kind: symbol
+    path: src/lib/drift/frontmatter.ts
+    symbol: SplitPage
+    body_hash: 15038d69a5486e27
+    signature_hash: 131c09473e6d4539
+  - kind: symbol
+    path: src/lib/wiki/page-refresh.ts
+    symbol: prepareRefresh
+    body_hash: 4557efd60fe0da76
+    signature_hash: ab24d530ac0e9d30
+  - kind: symbol
+    path: src/lib/wiki/page-refresh.ts
+    symbol: refreshPage
+    body_hash: a467b2e285b4eaf0
+    signature_hash: 69b93c24d07532a7
+  - kind: symbol
+    path: src/lib/wiki/refresh-prompt.ts
+    symbol: buildRefreshPrompt
+    body_hash: 48c0157464616886
+    signature_hash: d50f8f78bbdaab2d
+capabilities:
+  - path: src/lib/wiki/refresh-evidence.ts
+    symbol: revision
+    purpose: hash a string into a stable content revision for change detection
+    status: exported
+    body_hash: dd0539e91c1cabad
+    signature_hash: e643551cdeb9f214
+  - path: src/lib/wiki/refresh-evidence.ts
+    symbol: referencedPaths
+    purpose: list every unique source path a page's frontmatter depends on, from both references and capabilities
+    status: exported
+    body_hash: 9ac17df3632f52f3
+    signature_hash: 60eb8b6631adfc2e
+  - path: src/lib/wiki/refresh-evidence.ts
+    symbol: sourceSnapshot
+    purpose: read every file a page references into one all-or-nothing snapshot with a joint revision hash
+    status: exported
+    body_hash: 60c6523c4ce8d5c2
+    signature_hash: 3e2caea570a84433
+  - path: src/lib/wiki/refresh-evidence.ts
+    symbol: evidenceFor
+    purpose: build a bounded, per-reference block of current source code to show an agent for each stale citation
+    status: exported
+    body_hash: 068cea09e950c142
+    signature_hash: df14fd7d2b2c5a2b
+  - path: src/lib/drift/read-source.ts
+    symbol: readProjectFile
+    purpose: read a project-relative file safely, refusing paths that escape the source root or point at symlinked targets outside it
+    status: exported
+    body_hash: 2885def2f78cd282
+    signature_hash: 87792ab8194fe638
+  - path: src/lib/drift/read-source.ts
+    symbol: sliceLines
+    purpose: slice a 1-based inclusive line range out of source text, matching how a lines Reference cites code
+    status: exported
+    body_hash: aec0acaa69777046
+    signature_hash: 4fcfaf120ed14610
+  - path: src/lib/drift/treesitter.ts
+    symbol: defaultSymbolResolver
+    purpose: resolve a named symbol to its current declaration text in a source file
+    status: exported
+    body_hash: 9bcf25ea6c03a038
+    signature_hash: f480dce163dbc4a0
+  - path: src/lib/drift/treesitter.ts
+    symbol: langForPath
+    purpose: infer a tree-sitter language id from a file's extension/path
+    status: exported
+    body_hash: dd7c09ad004e619c
+    signature_hash: d34733ade9371c35
+id: 01KYHAZVP7PXXGBXGYKAZGMPEJ
+provenance: outline
+purpose: "Explains refresh-evidence.ts, the module that answers what a refresh proposal is bound to and what the refresh Agent is actually shown: content-hash revisions for both the Page and its referenced source, and a bounded, per-reference slice of the current code behind each stale ci…"
+parent: 01KYHBT230D9FX1Q7C2R3XWAWY
+---
+
+`refresh-evidence.ts` answers two questions a refresh proposal needs settled before an Agent ever runs: *what exact Page and source is this proposal bound to*, and *what does the Agent actually get to see*. It was split out of `page-refresh.ts` under AUD-013 so those two pure, testable concerns aren't buried in a thousand-line write seam.
+
+<AtAGlance
+  purpose="Compute the content-hash revisions a refresh proposal is bound to, and assemble the bounded source evidence shown to the refresh Agent."
+  inputs="A page's Frontmatter (references + capabilities), the project cwd, and the stale RefDrift list from a drift check"
+  outputs="A SourceSnapshot (files + joint revision) or an error list, plus a rendered evidence string and a PreparedRefresh bundle"
+  guarantees="sourceSnapshot is all-or-nothing; evidenceFor never exceeds its character budgets"
+  boundary="Pure computation and read-only file I/O — no writes, no locking, no agent invocation"
+/>
+
+## `revision()`: the shared content hash
+
+<Citation path="src/lib/wiki/refresh-evidence.ts" symbol="revision" /> is a one-line `sha256` hex digest of a string. It's the single hashing primitive both revisions in this module are built from:
+
+- The **Page revision** is `revision(rawSource)` — the whole MDX file, frontmatter and body together.
+- The **source revision** inside a `SourceSnapshot` is `revision(serialized)`, where `serialized` is built from every referenced file.
+
+Because both revisions funnel through the same function, a caller can compare "the revision I was shown" against "the revision that exists now" with plain string equality — which is exactly what `page-refresh.ts` does under the write lock (see below).
+
+## `referencedPaths()`: what a Page depends on
+
+<Citation path="src/lib/wiki/refresh-evidence.ts" symbol="referencedPaths" /> collects the `path` field off every entry in a Page's `references` array and every entry in its `capabilities` array, dedupes with a `Set`, and returns them sorted. A Page's capabilities list cites source paths the same way `references` does, so both feed the same dependency set — a refresh has to notice source changes behind a documented capability just as much as behind a `<Citation>`.
+
+The sorted, deduped output is what `sourceSnapshot` iterates, so the serialization order used for hashing is deterministic regardless of how the frontmatter lists things.
+
+## `sourceSnapshot()`: all-or-nothing read
+
+<Citation path="src/lib/wiki/refresh-evidence.ts" symbol="sourceSnapshot" /> reads every path from `referencedPaths()` via <Citation path="src/lib/drift/read-source.ts" symbol="readProjectFile" />, which enforces containment — a path must resolve inside the target codebase's root, following symlinks, or it's rejected as unsafe. For each path, one of three things happens:
+
+- The file reads **ok** → its text goes into the `files` map.
+- The file is **missing** → an error string is pushed.
+- The path is **unsafe** (absolute, escapes the root, or resolves outside it through a symlink) → an error string is pushed.
+
+If *any* path produced an error, `sourceSnapshot` returns `{ errors: string[] }` and throws away everything it read — no partial `files` map, no revision. The doc comment on the function is direct about why: a refresh proposed against partial evidence is a refresh proposed against the wrong thing. A caller that can't see one referenced file has no way to know whether the missing piece would have changed what the Agent should propose, so the whole snapshot fails rather than silently under-informing the Agent.
+
+<Note type="warning">
+`sourceSnapshot`'s all-or-nothing behavior is why a Page with even one broken Reference can't be locally refreshed. `prepareRefresh` in `page-refresh.ts` treats a `sourceSnapshot` error as `needs-full-repair`, routing the Page to a different repair path entirely rather than attempting a partial evidence-based edit.
+</Note>
+
+When every file reads clean, the files are serialized as `path\0length\0text` joined by `\0` and hashed with `revision()`. Hashing **path and length alongside the text** — not just the text — is deliberate: two files with identical content at different paths, or a file whose length changed but whose visible slice didn't, still produce different revisions. A pure rename or move changes the source revision even though not a single byte of any file's content changed, because the Page's *evidence about that file* is now bound to a different identity.
+
+<WorkedExample title="Why a rename changes the revision" takeaway="revision() hashes identity (path, length) as well as content, so a snapshot can't be fooled by content that merely moved.">
+Two referenced files, before a rename:
+
+```
+src/lib/foo.ts  (312 chars)
+src/lib/bar.ts  (58 chars)
+```
+
+Serialized and hashed: `revision("src/lib/foo.ts\0312\0...\0src/lib/bar.ts\058\0...")` → `a1b2c3...`
+
+Now `src/lib/foo.ts` is renamed to `src/lib/foo-impl.ts` with byte-for-byte identical content:
+
+```
+src/lib/foo-impl.ts  (312 chars)
+src/lib/bar.ts       (58 chars)
+```
+
+Serialized and hashed: `revision("src/lib/foo-impl.ts\0312\0...\0src/lib/bar.ts\058\0...")` → a **different** hash.
+
+Output: the source revision changes even though `sourceSnapshot` read the exact same bytes it read before — because the Page's Reference to `src/lib/foo.ts` no longer names anything, and that's a change the refresh has to notice.
+</WorkedExample>
+
+## `evidenceFor()`: bounded, per-reference blocks
+
+<Citation path="src/lib/wiki/refresh-evidence.ts" symbol="evidenceFor" /> takes the `stale` <Citation path="src/lib/drift/classify.ts" symbol="RefDrift" /> list from a drift check (already ordered by that check) and the `SourceSnapshot` from `sourceSnapshot`, and turns each stale reference into a Markdown block: a heading naming what's cited, the drift verdict and reason, and a fenced code excerpt of the *current* code behind it.
+
+How much code goes into that excerpt depends on the reference's `kind`:
+
+- **`lines`** — <Citation path="src/lib/drift/read-source.ts" symbol="sliceLines" /> slices the file's current text to the cited 1-based inclusive range. If the range no longer fits the file, the full file text is used instead (`sliceLines` returning `null` falls back to `text`).
+- **`symbol`** — <Citation path="src/lib/drift/treesitter.ts" symbol="langForPath" /> infers the file's tree-sitter language, then <Citation path="src/lib/drift/treesitter.ts" symbol="defaultSymbolResolver" /> re-resolves the symbol's current declaration text. A resolver failure or an unrecognized language falls back to the whole file, exactly like the `lines` fallback.
+- **`file`** — the whole file text is used as-is.
+
+Every block is then truncated to `Math.min(MAX_ONE_EVIDENCE_CHARS, remaining)` characters via the internal `truncate` helper, which appends a `…[evidence truncated]` marker when it cuts. `remaining` starts at `MAX_EVIDENCE_CHARS` (24,000) and is decremented by each finished block's length; the loop's first line, `if (remaining <= 0) break`, stops adding new blocks once the running total is exhausted. `MAX_ONE_EVIDENCE_CHARS` (8,000) additionally caps any single block, so one large stale file can't consume the entire budget by itself and starve every other stale reference of evidence.
+
+<Note type="info">
+Both constants exist because the evidence is pasted directly into the refresh prompt: an unbounded Page citing an unbounded file would otherwise decide how large the Agent call is, with no ceiling.
+</Note>
+
+<WorkedExample title="Spending the evidence budget across three stale references" takeaway="The per-block cap and the running total interact — a block is capped by whichever is smaller, and the loop stops the moment the total runs out.">
+`stale` has three `RefDrift` entries, in drift-check order, with `MAX_EVIDENCE_CHARS = 24,000` and `MAX_ONE_EVIDENCE_CHARS = 8,000`:
+
+1. A `symbol` reference resolving to a 3,000-char function body. `remaining` is 24,000, so the block is capped at `min(8,000, 24,000) = 8,000` — well under, so it renders whole (~3,050 chars with the heading/fence). `remaining` drops to ~20,950.
+2. A `file` reference to a 15,000-char file. Cap is `min(8,000, 20,950) = 8,000` — the file is truncated to 8,000 chars plus the marker. `remaining` drops to roughly 12,900.
+3. A `lines` reference slicing to 400 chars. Cap is `min(8,000, 12,900) = 8,000` — renders whole. `remaining` drops further but stays positive.
+
+Output: all three references get a block, one of them visibly truncated; a fourth stale reference after these would still be attempted since `remaining > 0`, but a very large fifth or sixth would eventually hit `remaining <= 0` and be silently dropped from the evidence entirely — its drift verdict still governs the refresh, but the Agent never sees its code.
+</WorkedExample>
+
+A stale reference whose path isn't in `snapshot.files` (should not happen, since `sourceSnapshot` already succeeded for every referenced path) is skipped via `continue` rather than crashing.
+
+## `PreparedRefresh`: the bundle
+
+<DataShape name="PreparedRefresh" description="Everything a refresh proposal is built from, gathered once before the Agent runs.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| `rawSource` | `string` | The Page's full MDX file as read from disk | `"---\ntitle: ...\n---\n\n..."` |
+| `page` | `SplitPage` | The same source, parsed into frontmatter + body | `{ frontmatter, data, body }` |
+| `pageRevision` | `string` | `revision(rawSource)` | `"9f2a..."` |
+| `source` | `SourceSnapshot` | Every referenced file's text plus the joint revision | `{ revision: "a1b2...", files: Map }` |
+| `stale` | `RefDrift[]` | The non-fresh references from the drift check, in check order | `[{ ref, status: "stale", reason }]` |
+| `evidence` | `string` | The rendered Markdown evidence blocks from `evidenceFor` | `"### foo.ts#bar\n..."` |
+</DataShape>
+
+`PreparedRefresh` is assembled by the internal `prepareRefresh` helper in `page-refresh.ts`, which calls `sourceSnapshot`, `checkPageDrift`, `revision`, and `evidenceFor` in sequence and short-circuits to a `needs-full-repair` result if the snapshot fails or any stale reference is `broken`/`unknown` rather than `stale`.
+
+<Mermaid
+  title="From prepared evidence to a bound refresh"
+  caption="The same revisions computed before the Agent runs are re-derived and compared under the write lock, so a proposal can only ever land against the exact Page and source it was shown."
+  chart={`sequenceDiagram
+  participant PR as page-refresh.ts
+  participant RE as refresh-evidence.ts
+  participant RP as refresh-prompt.ts
+  participant Agent
+
+  PR->>RE: sourceSnapshot(frontmatter, cwd)
+  RE-->>PR: SourceSnapshot or {errors}
+  PR->>RE: evidenceFor(stale, source)
+  RE-->>PR: evidence string
+  PR->>PR: pageRevision = revision(rawSource)
+  PR->>RP: buildRefreshPrompt(PreparedRefresh)
+  RP-->>Agent: prompt (pins pageRevision + source.revision)
+  Agent-->>PR: proposed anchored edits
+  PR->>PR: acquire write lock
+  PR->>RE: revision(current rawSource)
+  PR->>RE: sourceSnapshot(current frontmatter, cwd)
+  alt either revision moved
+    PR-->>PR: status "conflict" — nothing written
+  else both unchanged
+    PR-->>PR: publish candidate
+  end`}
+/>
+
+## Consumption downstream
+
+`PreparedRefresh` has exactly two consumers, and each uses a different subset of it:
+
+- <Citation path="src/lib/wiki/refresh-prompt.ts" symbol="buildRefreshPrompt" /> reads `rawSource`, `pageRevision`, `source.revision`, and `evidence` to build the prompt text — the revisions are named in the prompt itself (`## Current Page (exact revision ...)`) because the Agent's proposal is later checked against them.
+- <Citation path="src/lib/wiki/page-refresh.ts" symbol="refreshPage" /> uses `page` (to apply anchored edits against `prepared.page.body`) and, critically, re-derives both revisions a second time inside `withExpandLock`: it re-reads the Page and compares `revision(current.source)` against `prepared.pageRevision`, and calls `sourceSnapshot` again and compares its `.revision` against `prepared.source.revision`. Either mismatch returns a `"conflict"` result and writes nothing — the proposal is only valid against the exact bytes it was shown.
+
+This two-phase pattern — compute once to build the prompt, recompute under the lock to gate the write — is why `revision` and `sourceSnapshot` are pure and cheap to call twice: the write seam's whole safety property rests on being able to afford a second, authoritative check right before publication.
+
+<Note type="tip">
+`revalidatePage` (also in `page-refresh.ts`) uses `sourceSnapshot` the same way for a lighter-weight check: it snapshots before stamping `verified_at_sha` and again after, and rejects the Revalidation if the source revision moved in between — no Agent, no `evidenceFor`, just the snapshot's revision as a stability check.
+</Note>
+```
+CODEWIKI_PAGE_COMPLETE

@@ -1,0 +1,169 @@
+---
+title: Tooltip component family
+type: module
+generated_at_sha: b66cd9a
+generated_at: 2026-07-27T09:07:36.548Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/components/ui/tooltip.tsx
+    symbol: TooltipProvider
+    body_hash: 87e6ac58f862da6b
+    signature_hash: 40fabf6374c37834
+  - kind: symbol
+    path: src/components/ui/tooltip.tsx
+    symbol: Tooltip
+    body_hash: 8664c0f936a78079
+    signature_hash: 5af3a89fb0455959
+  - kind: symbol
+    path: src/components/ui/tooltip.tsx
+    symbol: TooltipTrigger
+    body_hash: 2037143750617aeb
+    signature_hash: bec89043aa0a7a48
+  - kind: symbol
+    path: src/components/ui/tooltip.tsx
+    symbol: TooltipContent
+    body_hash: 4b95a67583843022
+    signature_hash: 208cce245381516a
+  - kind: symbol
+    path: src/lib/utils.ts
+    symbol: cn
+    body_hash: d35d6a7cba9ab2b6
+    signature_hash: 82a1529b0e9c34bb
+  - kind: symbol
+    path: src/components/wiki/plan/plan-shell-views.tsx
+    symbol: IdleView
+    body_hash: dcfa55e133d55e06
+    signature_hash: 248489b8397fa4f6
+capabilities:
+  - path: src/components/ui/tooltip.tsx
+    symbol: TooltipProvider
+    purpose: set the shared hover-intent delay (ms) for a group of tooltips before they open
+    status: exported
+    body_hash: 87e6ac58f862da6b
+    signature_hash: 40fabf6374c37834
+  - path: src/components/ui/tooltip.tsx
+    symbol: Tooltip
+    purpose: root wrapper that owns open/closed state for one trigger + content pair
+    status: exported
+    body_hash: 8664c0f936a78079
+    signature_hash: 5af3a89fb0455959
+  - path: src/components/ui/tooltip.tsx
+    symbol: TooltipTrigger
+    purpose: mark an element as the hover/focus target that opens its tooltip
+    status: exported
+    body_hash: 2037143750617aeb
+    signature_hash: bec89043aa0a7a48
+  - path: src/components/ui/tooltip.tsx
+    symbol: TooltipContent
+    purpose: render styled, portaled hint text with an arrow, positioned relative to its trigger
+    status: exported
+    body_hash: 4b95a67583843022
+    signature_hash: 208cce245381516a
+id: 01KYHDC0CTHN6GQHQRZXWA086Q
+provenance: outline
+purpose: Documents the Tooltip component family in src/components/ui/tooltip.tsx — TooltipProvider, Tooltip, TooltipTrigger, and TooltipContent — a thin wrapper set around base-ui's Tooltip primitive that supplies data-slot markers, a portal/positioner/popup render tree, an arrow indicat…
+parent: 01KXHNWGXCKM89XA43QBFDN85W
+---
+
+The Tooltip family in `src/components/ui/tooltip.tsx` is CodeWiki's shadcn-style wrapper around **base-ui**'s `Tooltip` primitive (`@base-ui/react/tooltip`). It follows the same pattern already documented for <CrossLink id="01KXMYMSMH55YZQBJDS1FN5CNV" page="Button and Badge primitives" />, <CrossLink id="01KY8RM68ERTQ97SQXYV767NPP" page="DropdownMenu component family" />, and <CrossLink id="01KY8RP3W8NR9ZJVMEHZQPVJ7K" page="Checkbox component" />: thin passthrough components that add a `data-slot` marker and project-standard Tailwind styling onto an unstyled base-ui primitive, without adding any behavior of their own.
+
+<AtAGlance
+  purpose="Compose hover/focus hint text using base-ui's Tooltip primitive with CodeWiki's Tailwind theme."
+  inputs="A trigger element and hint content, plus optional side/align/offset positioning props"
+  outputs="A portaled, animated popup with an arrow, positioned against the trigger"
+  guarantees="Every layer forwards base-ui's own prop types unchanged, so the wrapper never drifts from upstream behavior"
+  boundary="Styling and composition only — no custom open/close logic, no state of its own"
+/>
+
+## The four exports
+
+`tooltip.tsx` exports four functions, each a direct wrapper around one base-ui `Tooltip` subcomponent:
+
+- **`TooltipProvider`** wraps `TooltipPrimitive.Provider` and defaults its `delay` prop to `0` ms if the caller doesn't pass one. It must wrap any `Tooltip` subtree — base-ui's `Provider` is what tracks hover-intent timing (and, when multiple tooltips share one provider, lets a second tooltip open instantly while the pointer is still "in group").
+- **`Tooltip`** wraps `TooltipPrimitive.Root` with no prop changes beyond adding `data-slot="tooltip"`. It owns the open/closed state for one trigger/content pair.
+- **`TooltipTrigger`** wraps `TooltipPrimitive.Trigger` the same way, with `data-slot="tooltip-trigger"`. Like base-ui's trigger, it accepts a `render` prop so an arbitrary element (a `<button>`, an icon) can serve as the actual hover/focus target instead of rendering its own DOM node.
+- **`TooltipContent`** is the only export with real logic: it composes base-ui's `Portal` → `Positioner` → `Popup` tree and adds an `Arrow` indicator.
+
+<Citation path="src/components/ui/tooltip.tsx" symbol="TooltipProvider" />
+<Citation path="src/components/ui/tooltip.tsx" symbol="Tooltip" />
+<Citation path="src/components/ui/tooltip.tsx" symbol="TooltipTrigger" />
+
+## TooltipContent's Portal → Positioner → Popup tree
+
+`TooltipContent` accepts base-ui's `Popup.Props` merged with a `Pick` of four `Positioner.Props` fields — `side`, `sideOffset`, `align`, `alignOffset` — so callers can control placement without reaching into the positioner directly:
+
+| Prop | Default | Role |
+| --- | --- | --- |
+| `side` | `"top"` | Which edge of the trigger the popup opens toward |
+| `sideOffset` | `4` | Pixel gap between trigger and popup along that side |
+| `align` | `"center"` | Alignment along the perpendicular axis |
+| `alignOffset` | `0` | Pixel nudge along the alignment axis |
+
+Structurally, `TooltipContent` renders:
+
+1. **`TooltipPrimitive.Portal`** — teleports the popup to the document body so it isn't clipped by an ancestor's `overflow: hidden`.
+2. **`TooltipPrimitive.Positioner`** — receives the four placement props plus `className="isolate z-50"`, and does the actual anchor-relative positioning (base-ui's floating-UI-backed layer).
+3. **`TooltipPrimitive.Popup`** — the visible box, tagged `data-slot="tooltip-content"`, carrying the bulk of the Tailwind styling and rendering `children` followed by the `Arrow`.
+
+<Citation path="src/components/ui/tooltip.tsx" symbol="TooltipContent" />
+
+### Styling and animation classes
+
+`Popup`'s `className` is built with <CrossLink id="01KXMYMSMH55YZQBJDS1FN5CNV" page="Button and Badge primitives" /> pattern's sibling helper, `cn` — imported from `src/lib/utils.ts`, where it composes `clsx` (conditional class joining) with `twMerge` (Tailwind conflict resolution) so a caller's own `className` can override the component's defaults without producing duplicate/conflicting utility classes.
+
+The base string sets a dark pill (`bg-foreground text-background`, `rounded-md`, `px-3 py-1.5`, `text-xs`) sized to its content up to `max-w-xs`. On top of that, two families of state-driven classes handle animation:
+
+- **Open/close transitions** key off base-ui's `data-state`/`data-open`/`data-closed` attributes: `data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95` for opening, `data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95` for closing, plus a `data-[state=delayed-open]` variant covering the hover-intent-delayed open path specifically.
+- **Directional slide-in** keys off `data-side`, giving each of the five possible sides (`top`, `bottom`, `left`, `right`, and RTL-aware `inline-start`/`inline-end`) its own `slide-in-from-*` class, so the popup appears to grow out from the trigger's direction rather than just fading in place.
+
+The `origin-(--transform-origin)` class ties the animation's scale origin to a CSS variable base-ui sets per-placement, so zoom/slide animations pivot from the correct corner regardless of which side the tooltip lands on.
+
+<Note type="info" title="cn is the shared merge utility">
+`cn` isn't specific to Tooltip — it's the same className-merging helper used across every `src/components/ui/` primitive. Its whole implementation is `twMerge(clsx(inputs))`; see <Citation path="src/lib/utils.ts" symbol="cn" />.
+</Note>
+
+### The Arrow indicator
+
+`TooltipPrimitive.Arrow` renders a small `size-2.5` square rotated 45° (`rotate-45`) to form a diamond, filled to match the popup (`bg-foreground fill-foreground`). Its position is entirely `data-side`-driven: for `top`/`bottom` placements it's centered horizontally and pulled to the near edge (`-bottom-2.5` / `top-1`); for `left`/`right`/`inline-start`/`inline-end` placements it's centered vertically via `top-1/2!` plus a matching `-translate-y-1/2`, so the arrow always points from the popup back at the trigger regardless of which side base-ui chose to place it on.
+
+## Composition rules
+
+Every consumer must nest the four pieces in the same order: a `TooltipProvider` (setting the shared hover delay) wrapping one or more `Tooltip` roots, each holding exactly one `TooltipTrigger` and one `TooltipContent`. `TooltipTrigger` commonly uses base-ui's `render` prop to attach the trigger behavior to an existing interactive element — a `<button>` — rather than rendering a wrapper element of its own.
+
+<WorkedExample title="IdleView's 'Discover emerging concepts' tooltip" takeaway="TooltipProvider's delay is set per-usage (300ms here, not the component's own 0ms default), and TooltipTrigger's render prop attaches the trigger to an existing button rather than wrapping it.">
+`IdleView` in `src/components/wiki/plan/plan-shell-views.tsx` is the plan screen's idle/start state — the screen a user sees before kicking off an outline run. When the wiki already has pages (`isRegen` is true), it renders a secondary "Discover emerging concepts" action next to the primary "Start planning" button, and attaches an explanatory tooltip to it:
+
+```tsx
+<TooltipProvider delay={300}>
+  <Tooltip>
+    <TooltipTrigger
+      render={
+        <button type="button" onClick={() => onDiscovery()} disabled={!agent}>
+          Discover emerging concepts
+        </button>
+      }
+    />
+    <TooltipContent side="bottom" className="max-w-72 text-center leading-relaxed">
+      Looks beyond Coverage gaps for important concepts emerging from
+      the code, filters out topics already documented, and sends novel
+      page proposals to review.
+    </TooltipContent>
+  </Tooltip>
+</TooltipProvider>
+```
+
+Three things this example demonstrates about the wrapper set:
+
+1. **`TooltipProvider`'s `delay` is overridable per call site** — `IdleView` passes `300` explicitly, overriding the component's own `0` default, so this particular tooltip waits 300ms of hover before opening rather than appearing instantly.
+2. **`TooltipTrigger` delegates its DOM node** via `render` to the real `<button>` that already carries the click handler and `disabled` state, instead of introducing an extra wrapper element.
+3. **`TooltipContent` overrides only what it needs** — `side="bottom"` picks the placement, and the passed `className="max-w-72 text-center leading-relaxed"` is merged by `cn` on top of the component's default classes, widening the max width and centering the multi-line explanation text.
+
+Output: hovering or focusing the "Discover emerging concepts" button for 300ms opens a centered, bottom-anchored tooltip explaining what that action does, sliding in from the top edge per the `data-[side=bottom]:slide-in-from-top-2` class.
+</WorkedExample>
+
+<Citation path="src/components/wiki/plan/plan-shell-views.tsx" symbol="IdleView" />
+
+This composition — `TooltipProvider` → `Tooltip` → `TooltipTrigger` (via `render`) → `TooltipContent` — is the pattern any new tooltip in the wiki UI should follow. For the broader component vocabulary this module belongs to, see <CrossLink id="01KVVYB5YCRAYNZ3NWGD795F5R" page="MDX & UI Component Library" />.

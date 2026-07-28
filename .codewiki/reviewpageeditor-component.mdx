@@ -1,0 +1,248 @@
+---
+title: ReviewPageEditor component
+type: module
+generated_at_sha: b66cd9a
+generated_at: 2026-07-27T08:35:41.789Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/components/wiki/plan/ReviewPageEditor.tsx
+    symbol: ReviewPageEditor
+    body_hash: 8998d1646ab5ab3e
+    signature_hash: c4bcb16b238c4965
+  - kind: symbol
+    path: src/components/wiki/plan/ReviewPageEditor.tsx
+    symbol: TypeMenu
+    body_hash: 9bedb5f19c8c16c7
+    signature_hash: 9664b3ac9421647f
+  - kind: symbol
+    path: src/components/wiki/plan/ReviewPageEditor.tsx
+    symbol: ReviewEditorActions
+    body_hash: 012bf5ca86f98014
+    signature_hash: 0532ea9a2fcf08b9
+  - kind: symbol
+    path: src/components/wiki/plan/edit-trigger.tsx
+    symbol: EditTrigger
+    body_hash: 6b4002005c8ca8fb
+    signature_hash: c7cc5228ee241ab9
+  - kind: symbol
+    path: src/components/wiki/plan/review-state.ts
+    symbol: reviewReducer
+    body_hash: 64615373561a6911
+    signature_hash: 72f33aac4be12e0e
+  - kind: symbol
+    path: src/components/wiki/plan/review-state.ts
+    symbol: ReviewState
+    body_hash: f3e0d54017de8a17
+    signature_hash: 20627ccbf8a3eb2d
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: DraftPage
+    body_hash: b366ff1a41f2e1b6
+    signature_hash: 6c85fa6751e34f87
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: OutlineStateSnapshot
+    body_hash: b25a1c4d480b6d50
+    signature_hash: 2b09429d458996ec
+  - kind: symbol
+    path: src/lib/wiki/outline-schema.ts
+    symbol: CandidateReferenceSchema
+    body_hash: 587d903c0daf7a12
+    signature_hash: 1f6904fefd5563ce
+  - kind: symbol
+    path: src/lib/wiki/proposal-evidence.ts
+    symbol: ProposalEvidence
+    body_hash: 10a99657e6119ba2
+    signature_hash: 31a3a1972001fa44
+  - kind: symbol
+    path: src/lib/wiki/coverage-estimate.ts
+    symbol: proposalTargetHits
+    body_hash: 51d19f076355aa48
+    signature_hash: 6f295837dfd528a0
+  - kind: symbol
+    path: src/lib/wiki/coverage-estimate.ts
+    symbol: estimatePlanImpact
+    body_hash: bb59139ac5e98f9f
+    signature_hash: 05ce69ebb40122b1
+  - kind: symbol
+    path: src/components/wiki/plan/types.ts
+    symbol: formatReference
+    body_hash: b5936da69292353e
+    signature_hash: b2f0e152842f1d3d
+  - kind: symbol
+    path: src/components/wiki/plan/ReviewView.tsx
+    symbol: ReviewView
+    body_hash: 5e0172ce2b2c7f7a
+    signature_hash: bcdc77688f16769c
+  - kind: lines
+    path: src/components/wiki/plan/ReviewView.tsx
+    lines:
+      - 145
+      - 224
+    body_hash: bddbe27888b8293a
+  - kind: symbol
+    path: src/app/api/outline/edit/route.ts
+    symbol: POST
+    body_hash: 682ebbf16ff341a2
+    signature_hash: 33b4e7726a580bb2
+  - kind: symbol
+    path: src/app/api/outline/decision/route.ts
+    symbol: POST
+    body_hash: ce2b8bb6d1ee8a68
+    signature_hash: 33b4e7726a580bb2
+capabilities:
+  - path: src/components/wiki/plan/types.ts
+    symbol: formatReference
+    purpose: format a candidate reference (symbol, line range, or file) into a single display string
+    status: exported
+    body_hash: b5936da69292353e
+    signature_hash: b2f0e152842f1d3d
+id: 01KYHBPR3EKC4ZPJ29ARVBQW4G
+provenance: outline
+purpose: "Explains ReviewPageEditor.tsx, the right-hand pane of the plan review screen that shows one selected draft page's full detail: its type badge and type-change menu, click-to-edit title/purpose/topic fields, the candidate-reference list with target-gap highlighting, the 'why this…"
+parent: 01KY44PF627J60X1WF3SAWWGBM
+---
+
+`ReviewPageEditor` is the right-hand pane of the [Plan and review screens](/wiki) review step: a detail view for exactly one selected `DraftPage`, rendered by <CrossLink id="01KXMSFYC4C47QBTW1PY21YCA0" page="ReviewView" />. It shows the proposal's type, its title/purpose/topic, the code it plans to cite, why the agent proposed it, and — for agent-originated proposals — the controls to remove, defer, or mark it a duplicate.
+
+<AtAGlance
+  purpose="Show and edit one selected draft page's full detail inside the review step."
+  inputs="A DraftPage plus the shared review-reducer fields (editing, editDraft, matchedPageId) and a bundle of callbacks from ReviewView"
+  outputs="POST calls to /api/outline/edit and /api/outline/decision, and dispatches back into ReviewView's reducer"
+  guarantees="Never mutates draft state directly — every edit goes through actions.dispatch or an actions.* callback owned by ReviewView"
+  boundary="Presentation and click handling only; no fetch, no local component state, no business logic"
+/>
+
+## No state of its own
+
+`ReviewPageEditor` declares zero `useState`/`useReducer` calls (the nested `TypeMenu` popover is the one exception, holding just its own `open` boolean). Every other piece of interaction state — which field is being edited, what the in-progress edit draft says, which existing page is selected as a duplicate match — lives in the single `ReviewState` reducer that <CrossLink id="01KXMSFYC4C47QBTW1PY21YCA0" page="ReviewView" /> owns and passes down as props.
+
+This matters for how you read the component: there is no local source of truth to chase. If title editing looks broken, the bug is either in `reviewReducer` (in `review-state.ts`) or in one of the callbacks `ReviewView` constructs — never inside this file's own state.
+
+## Props contract
+
+<DataShape name="Props" description="Everything ReviewPageEditor receives from ReviewView on every render.">
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `state` | `OutlineStateSnapshot` | The full outline snapshot, forwarded unchanged to the embedded `SurveyView` at the bottom of the pane |
+| `selected` | `DraftPage \| undefined` | The one draft page being shown; `undefined` renders the "all proposed pages were deleted" empty state instead |
+| `showCoverage` | `boolean` | Whether this run has a `CoverageSnapshot` (launched from Coverage), gating the "estimated to move N target gaps" line |
+| `selectedHits` | `readonly string[]` | Target file paths the *selected* proposal is estimated to address, from `proposalTargetHits` |
+| `targetSet` | `ReadonlySet<string>` | All target file paths in scope for this run, used to flag individual candidate references as target gaps |
+| `editing` | `ReviewEditField \| null` | Which field (`"title" \| "purpose" \| "topic"`) is mid-edit, or `null` for none |
+| `editDraft` | `string` | The in-progress textbox value for whichever field is being edited |
+| `matchedPageId` | `string` | The existing page id picked in the duplicate-match `<select>`, or `""` |
+| `actions` | `ReviewEditorActions` | The dispatch function plus every write-triggering callback (below) |
+</DataShape>
+
+`showCoverage`, `selectedHits`, and `targetSet` are all derived in `ReviewView` from the run's `CoverageSnapshot` (present only when the run started from the Coverage dashboard) via `estimatePlanImpact` and `proposalTargetHits` — see <CrossLink id="01KXGRDZGE2831C4M2ZA7GYSK4" page="Coverage-driven planning batch" /> for how that scope is captured at launch. `ReviewPageEditor` itself does no coverage math; it only reads the two derived collections to decide what to highlight.
+
+### The `ReviewEditorActions` bundle
+
+<DataShape name="ReviewEditorActions" description="The write surface ReviewView hands down; every mutation in this component goes through one of these.">
+| Field | Signature | What it does |
+| --- | --- | --- |
+| `dispatch` | `Dispatch<ReviewAction>` | Drives the review reducer directly — `begin-edit`, `change-edit`, `finish-edit`, `change-match` |
+| `editApi` | `(body: object) => Promise<void>` | POSTs a discriminated `EditAction` (`rename`/`update`/`delete`/`add`) to `/api/outline/edit`, then calls `onMutated()` |
+| `deletePage` | `(id: string) => Promise<void>` | Wraps `editApi({ op: "delete", id })` |
+| `rememberDecision` | `(page, reason, existingPageId?) => Promise<void>` | POSTs `{ op: "hide", pageId, reason, matchedPageId }` to `/api/outline/decision` via a local `decisionApi`, then clears `matchedPageId` |
+| `commitTitleEdit` | `() => Promise<void>` | Ends title editing; if the trimmed draft changed, sends `editApi({ op: "rename", ... })` |
+| `commitPurposeEdit` | `() => Promise<void>` | Ends purpose editing; if changed, sends `editApi({ op: "update", purpose: ... })` |
+| `commitTopicEdit` | `() => Promise<void>` | Ends topic editing; if changed, sends `editApi({ op: "update", topic: ... })` |
+</DataShape>
+
+`editApi` and `decisionApi` are the only two `fetch` call sites in <CrossLink id="01KXMSFYC4C47QBTW1PY21YCA0" page="ReviewView" />; both read the response through `readActionResponse` and throw on failure, so every `actions.*` callback here is wrapped in its own `try/catch` at the call site in `ReviewView` — `ReviewPageEditor` never has to handle a rejected promise itself. `hidePlanningProposal`, the write behind `/api/outline/decision`, is covered in full in <CrossLink id="01KY53X8A66XW6YMB3T0HCBCPQ" page="Planning decision lifecycle" />; `editOutline`, behind `/api/outline/edit`, is covered in <CrossLink id="01KYHBEB75RR2HTGQJY7GY23RB" page="Planning lifecycle operations" />.
+
+## Type badge and the TypeMenu popover
+
+The header row shows a colored badge (`TYPE_BADGE`, a `Record<PageType, string>` of Tailwind ring/background classes) with the page's type label from `PAGE_TYPE_LABEL` (see <CrossLink id="01KY53WBJW354DVRKYPXT4HJ1J" page="Vocab presentation module" />), followed by the `TypeMenu` popover.
+
+`TypeMenu` is a small self-contained dropdown — the one piece of local `useState` in this file — listing `PAGE_TYPE_ORDER` (`flow`, `overview`, `module`, `glossary`) with a checkmark on the current type. Picking a different type calls its `onChange` prop, which `ReviewPageEditor` wires straight to:
+
+```tsx
+await editApi({ op: "update", id: selected.id, type: t });
+```
+
+A click outside the menu (a `fixed inset-0` backdrop) or picking the already-current type closes it without a network call.
+
+## Click-to-edit fields: title, purpose, topic
+
+Title, purpose, and topic each render one of two things depending on `editing`: an `EditTrigger`-wrapped display value, or a live input bound to `editDraft`. All three follow the same shape, differing only in field name, input element (`<input>` for title, `<textarea>` for purpose/topic), and which `commit*Edit` callback runs.
+
+<Mermaid
+  title="Click-to-edit field lifecycle"
+  caption="Escape always discards via finish-edit; blur or Enter always commits — and commit is a no-op write if the trimmed value didn't change."
+  chart={`stateDiagram-v2
+  [*] --> Display
+  Display --> Editing: EditTrigger onEdit\n(dispatch begin-edit, field, value)
+  Editing --> Editing: onChange\n(dispatch change-edit)
+  Editing --> Display: Escape\n(dispatch finish-edit, discard)
+  Editing --> Committing: blur / Enter\n(commit*Edit)
+  Committing --> Display: dispatch finish-edit,\nthen editApi if value changed
+  `}
+/>
+
+Concretely:
+
+- **Title** — `editing === "title"` swaps the `<h1>` for an `<input autoFocus>`. `onBlur` and `Enter` both call `commitTitleEdit`; `Escape` dispatches `finish-edit` directly (bypassing the commit function, so no `rename` request fires). `commitTitleEdit` trims the draft and skips the `editApi` call entirely if it's empty or unchanged from `selected.title`.
+- **Purpose** — a 3-row `<textarea>`; `Enter` is *not* special-cased (purpose is prose, so newlines are valid input), only `Escape` cancels and blur commits via `commitPurposeEdit`.
+- **Topic** — a 4-row `<textarea>` with the same blur/Escape behavior as purpose, committing via `commitTopicEdit`. Its label carries a small "sent to the per-page agent" hint, since this is the freeform brief the per-page generation agent reads later.
+
+<Note type="info">
+Escape never calls the corresponding `commit*Edit` function — it dispatches `finish-edit` straight from the JSX handler. That means an in-progress edit abandoned with Escape never reaches `editApi`, while blur or Enter always routes through the commit function's own unchanged-value check.
+</Note>
+
+Every display-mode field is wrapped in `EditTrigger` (`edit-trigger.tsx`), a real `<button>` rather than a bare `onClick` div — the fix for AUD-005, where the review step's rename/edit affordance was mouse-only. `EditTrigger`'s `action` prop supplies the accessible description ("Rename this page", "Edit this page's purpose", "Edit the topic sent to the per-page agent") while its children remain the field's own text as the accessible name.
+
+## Candidate reference list
+
+The candidate-reference list renders every `CandidateReference` the proposal carries, one of three `kind` variants: `symbol` (path + `Hash` icon + symbol name), `lines` (path + a `:start-end` suffix), or `file` (bare path). `formatReference` (re-exported from `types.ts`, delegating to `refLabel` in `vocab.ts`) is what most of the list's own string composition mirrors, though the JSX here builds the icon/text layout by hand rather than calling it directly.
+
+Each row is flagged a **target gap** when `targetSet.has(ref.path)` — the row gets an indigo border/background and a small "target gap" pill. `targetSet` is the frozen list of files the launching Coverage scope targeted; a candidate reference landing in that set means generating this page is estimated to move that file from ungenerated to documented.
+
+When `showCoverage` is true, a summary line above the list reports `selectedHits.length` — the count of target files this specific proposal is estimated to address — with the caveat that the number is **advisory, confirmed only after generation actually runs**.
+
+<WorkedExample title="A proposal with two candidate references, one in scope" takeaway="Only candidate references whose path is in the launch-time targetSet get the target-gap highlight and count toward selectedHits — everything else renders as an ordinary reference row.">
+Given:
+- `targetSet = {"src/lib/wiki/coverage.ts", "src/lib/wiki/gaps.ts"}` (frozen at run launch)
+- `selected.candidate_references = [{kind: "symbol", path: "src/lib/wiki/coverage.ts", symbol: "buildCoverageGraph"}, {kind: "file", path: "src/lib/wiki/write.ts"}]`
+- `selectedHits = ["src/lib/wiki/coverage.ts"]` (computed by `proposalTargetHits` in `ReviewView`)
+
+Rendering:
+1. The `coverage.ts` row: `targetSet.has(...)` is `true` → indigo border/background, "target gap" pill, `Hash` icon showing `buildCoverageGraph`.
+2. The `write.ts` row: not in `targetSet` → plain border, no pill, just the `file` kind badge.
+3. The summary line above the list reads: "Estimated to move **1** target gap to Documented (highlighted below). Advisory — confirmed after generation."
+</WorkedExample>
+
+An empty `candidate_references` array renders a dashed placeholder explaining that references will be discovered during generation, rather than an empty list.
+
+## Evidence panel
+
+When `selected.evidence` (a `ProposalEvidence`, built by `aggregateProposalEvidence` — see <CrossLink id="01KY54437TJ6QACMZHWE3CZB0K" page="Proposal evidence" />) is present, a "Why this Page was proposed" panel shows four fields in a two-column grid: **Coverage gaps** (`evidence.targetFiles`), **Planning slices** (`evidence.sourceSliceIds`, falling back to "Discovery" when empty), **Areas** (`evidence.areaIds`, falling back to "Not Area-scoped"), and **Nearby Pages extended** (`evidence.nearbyPageIds`, falling back to "None"). Any non-empty `evidence.handoffs` list appends a "Handoffs: ..." line of handoff keys below the grid.
+
+If `evidence.noveltyMatches` is non-empty, an amber-bordered box below the grid warns of overlap with existing pages, formatted as `"{title} ({score%} {reason})"` per match — for example `"Auth flow (82% title)"`. The box is explicit that this warning is **advisory and does not remove the proposal on its own**; it exists to inform the reviewer's own judgment (and to populate the duplicate-match dropdown described next), not to auto-reject anything.
+
+## Remove-proposal controls
+
+The remove-proposal block only renders when `selected.origin === "agent"` — user-typed concepts (added via the review step's "add a concept" field) skip straight to `SurveyView` with no decision controls, since there's no agent judgment to remember a correction against.
+
+Three always-available buttons:
+
+| Button | Call | Effect |
+| --- | --- | --- |
+| Remove this run | `deletePage(selected.id)` | `editApi({ op: "delete", id })` — removes the draft page from *this* run only; nothing is remembered for future runs |
+| Defer until relevant code changes | `rememberDecision(selected, "defer")` | Disabled when `!selected.evidence` (nothing to key the deferral on); records a `defer` hide-reason |
+| Not useful for this wiki | `rememberDecision(selected, "not-useful")` | Records a `not-useful` hide-reason, unconditionally available |
+
+A fourth control appears only when `selected.evidence?.noveltyMatches.length` is non-empty: a `<select>` bound to `matchedPageId` (dispatching `change-match` on every change) listing each novelty match's `pageId`/`title`, paired with an "Already covered" button that's disabled until a page is picked and, when clicked, calls `rememberDecision(selected, "duplicate", matchedPageId)`.
+
+All three `rememberDecision` reasons — `duplicate`, `defer`, `not-useful` — become the `reason` field of a `{ op: "hide", pageId, reason, matchedPageId? }` POST to `/api/outline/decision`, persisted as a `PlanningDecision` so future outline runs can skip re-proposing the same concept. The full decision lifecycle — hide/restore/clear, and how a remembered decision suppresses future proposals — is documented in <CrossLink id="01KY53X8A66XW6YMB3T0HCBCPQ" page="Planning decision lifecycle" />; this component is only the button surface that triggers it.
+
+<Note type="warning">
+"Remove this run" and the three `rememberDecision` reasons look similar but differ in durability: delete is a one-time, this-run-only edit through `/api/outline/edit`; the other three are remembered decisions through `/api/outline/decision` that persist across future planning runs. Reviewers scanning quickly can conflate them — the copy under the heading ("Choose whether this applies only to this run or should inform future plans") exists specifically to call out that distinction.
+</Note>
+
+Below the decision controls, the pane closes with an embedded, collapsed-by-default `SurveyView` showing the full scout/survey context the run was built from — outside this page's scope; see <CrossLink id="01KXMSFYC4C47QBTW1PY21YCA0" page="ReviewView" /> for how that fits into the rest of the review step.

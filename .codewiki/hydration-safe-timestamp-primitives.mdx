@@ -1,0 +1,167 @@
+---
+title: Hydration-safe timestamp primitives
+type: module
+generated_at_sha: b66cd9a
+generated_at: 2026-07-27T09:12:17.166Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/components/wiki/catchup-time.tsx
+    symbol: relativeTime
+    body_hash: b8a69f17a9af2ac2
+    signature_hash: 8ff006fe4668fdaa
+  - kind: symbol
+    path: src/components/wiki/catchup-time.tsx
+    symbol: absoluteTime
+    body_hash: dcd4adce36748d35
+    signature_hash: 2e5a6a0b68ca5bc1
+  - kind: symbol
+    path: src/components/wiki/catchup-time.tsx
+    symbol: useNow
+    body_hash: 40b158f57e7ba00f
+    signature_hash: 2e767ae12c9e5d11
+  - kind: symbol
+    path: src/components/wiki/catchup-time.tsx
+    symbol: TimeAgo
+    body_hash: 3ab55f01ec3db387
+    signature_hash: b8a4063e5e786115
+  - kind: symbol
+    path: src/components/wiki/catchup-view.tsx
+    symbol: CatchupView
+    body_hash: 18892861a5419813
+    signature_hash: 6177b3e8e0023343
+  - kind: symbol
+    path: src/components/wiki/review-queue.tsx
+    symbol: QueueCard
+    body_hash: 415e48e892e21015
+    signature_hash: 1d24e50a30e196de
+  - kind: symbol
+    path: src/lib/catchup/review-queue.ts
+    symbol: ReviewQueueItem
+    body_hash: ac201a9c63ce4475
+    signature_hash: 7eb675541ab70c58
+  - kind: file
+    path: src/components/wiki/catchup-view.test.ts
+    body_hash: 67e16f524c7b284e
+capabilities:
+  - path: src/components/wiki/catchup-time.tsx
+    symbol: relativeTime
+    purpose: format an ISO timestamp as a coarse relative phrase like "3 days ago" or "just now", taking the current clock reading as a parameter so the same instant formats identically on server and client
+    status: exported
+    body_hash: b8a69f17a9af2ac2
+    signature_hash: 8ff006fe4668fdaa
+  - path: src/components/wiki/catchup-time.tsx
+    symbol: absoluteTime
+    purpose: format an ISO timestamp as a locale- and timezone-free calendar date (YYYY-MM-DD) that renders byte-identical on server and client
+    status: exported
+    body_hash: dcd4adce36748d35
+    signature_hash: 2e5a6a0b68ca5bc1
+  - path: src/components/wiki/catchup-time.tsx
+    symbol: TimeAgo
+    purpose: render a <time> element that shows a hydration-safe absolute date before mount and upgrades to a relative "time ago" phrase once mounted
+    status: exported
+    body_hash: 3ab55f01ec3db387
+    signature_hash: b8a4063e5e786115
+id: 01KYHDQPTQD827QTQYG7BCEKJ0
+provenance: outline
+purpose: "Explains the hydration-safe timestamp primitive in catchup-time.tsx: relativeTime and absoluteTime as pure formatting functions, the useNow hook that returns null until after mount, and the TimeAgo component that composes them. A reviewer should come away understanding why 'now'…"
+parent: 01KXHNWGXCR7532EAJ5AEQYDNP
+---
+
+`catchup-time.tsx` is a small, self-contained module: two pure formatting functions, one hook, and one component that composes them. Its job is to answer a narrow question — how do you show "3 days ago" in a server-rendered React app without the server's render disagreeing with the client's hydration render?
+
+<AtAGlance
+  purpose="Format timestamps for the catch-up surfaces without ever causing a hydration mismatch."
+  inputs="An ISO date string, plus (for relativeTime) a caller-supplied clock reading in milliseconds"
+  outputs="A short display string, or a <time> element that renders one"
+  guarantees="Server output and the client's first render are always byte-identical; malformed input degrades to a fixed fallback string instead of throwing or showing 'Invalid Date'"
+  boundary="Pure formatting only — no fetching, no state beyond the mount flag in useNow"
+/>
+
+## The hydration problem this module solves
+
+React server-renders a page, ships the HTML, then hydrates on the client by re-running the same render and diffing the result against what the server sent. If that diff doesn't match, React discards the server markup and replaces it. A component that calls `Date.now()` (or `new Date()`) directly during render is exposed to this: the server's clock read and the client's hydration-time clock read are two different instants, typically a few hundred milliseconds apart. Most of the time that's invisible — but whenever the gap between those two reads straddles a minute, hour, or day boundary, the formatted string differs ("3 minutes ago" on the server, "4 minutes ago" at hydration), and React treats it as a mismatch.
+
+`catchup-time.tsx` avoids this by removing the clock read from render entirely. `relativeTime` never reads the clock itself; the caller passes `now` in. `absoluteTime` doesn't need a clock at all — it slices the date straight out of the ISO string. And `useNow` (used only by `TimeAgo`) makes sure the one clock read that does happen is deferred until after the client has already matched the server's output.
+
+## relativeTime: the unit-bucket algorithm
+
+<Citation path="src/components/wiki/catchup-time.tsx" symbol="relativeTime" /> takes an ISO string and a `now` timestamp (milliseconds) and returns a coarse "N units ago" phrase. It first parses `iso` with `new Date(iso).getTime()`; if that's `NaN`, it returns `"recently"` immediately — no unit math runs on an invalid date.
+
+For a valid date, it computes elapsed seconds as `Math.max(0, (now - then) / 1000)`. The `Math.max(0, ...)` clamp means a timestamp that's technically in the future (clock skew, or `now` sampled slightly before `then`) never produces a negative duration — it just reads as `0` seconds elapsed.
+
+The bucket table is ordered largest-to-smallest — `[86400, "day"]`, `[3600, "hour"]`, `[60, "minute"]` — and the loop returns on the first unit where `Math.floor(secs / size) >= 1`. Because the loop checks day before hour before minute, an elapsed span of exactly one day never falls through to report itself in hours; it stops at the first (largest) matching bucket. Singular/plural is a single ternary: `` `${n} ${name}${n === 1 ? "" : "s"} ago` ``. If elapsed seconds are under 60, none of the three buckets fire and the function falls through to the final `"just now"`.
+
+<WorkedExample title="Bucket selection and fallbacks" takeaway="The largest matching unit wins, negative durations clamp to zero, and unparseable input never reaches the unit math.">
+Using `iso = "2026-07-20T12:00:00.000Z"` and `then = Date.parse(iso)` (from the module's own test suite):
+
+| `now` | elapsed | result |
+| --- | --- | --- |
+| `then + 10_000` | 10s | `"just now"` (under the 60s minute threshold) |
+| `then + 60_000` | 60s | `"1 minute ago"` |
+| `then + 120_000` | 120s | `"2 minutes ago"` |
+| `then + 3_600_000` | 3600s | `"1 hour ago"` (day bucket checked first, doesn't match) |
+| `then + 3 * 86_400_000` | 3 days | `"3 days ago"` |
+| `then - 90_000` | −90s → clamped to 0 | `"just now"` (future timestamp, never negative) |
+| `relativeTime("not-a-date", then)` | `Number.isNaN(then)` inside the function | `"recently"` |
+
+The last row is the invalid-date path: `new Date("not-a-date").getTime()` is `NaN`, so `Number.isNaN(then)` short-circuits before any bucket comparison runs.
+</WorkedExample>
+
+## absoluteTime: a substring, not a date calculation
+
+<Citation path="src/components/wiki/catchup-time.tsx" symbol="absoluteTime" /> is deliberately not a date computation at all. It takes `iso.slice(0, 10)` — the first ten characters of the string — and checks the result against `/^\d{4}-\d{2}-\d{2}$/`. If it matches, that's the return value; otherwise it returns `"recently"`.
+
+This works because every ISO 8601 timestamp in this codebase starts with `YYYY-MM-DD`. Slicing is a pure string operation with no notion of "today," no timezone, and no locale — the same input string produces the same output on any machine, in any process. Even a timestamp carrying a non-UTC offset (`"2026-07-20T23:59:59.999+09:00"`) still returns `"2026-07-20"`, because the function never interprets the offset — it just reads the calendar digits as written.
+
+<Note type="warning" title="Why not toLocaleDateString">
+The tempting alternative is `new Date(iso).toLocaleDateString()`, which produces a nicer-looking string. It's rejected here for the same reason `Date.now()` is: `toLocaleDateString` reads the *runtime's* locale and timezone. A Node server process and a browser tab are different runtimes — they can disagree on both, so the same instant can format as two different date strings (or even fall on two different calendar days near midnight in one timezone). That's a hydration mismatch by another route, just triggered by locale/timezone divergence instead of a clock-tick race. Slicing the ISO string sidesteps the whole class of bug: there's no runtime-dependent step to diverge on.
+</Note>
+
+## useNow: null until mount
+
+<Citation path="src/components/wiki/catchup-time.tsx" symbol="useNow" /> is the one place in this module that reads `Date.now()` — and it's structured so that read never participates in the server render or the hydration render. It initializes `useState<number | null>(null)` and only calls `setNow(Date.now())` inside a `useEffect` with an empty dependency array.
+
+Effects don't run during server rendering, and they don't run during the client's *initial* (hydration) render either — React defers them until after that first render has committed and matched the server's output. So `useNow()` returns `null` on the server, and it still returns `null` on the client's first pass. Only after the effect fires — strictly after hydration has already succeeded — does it return a real millisecond value. That's the mechanism the rest of this page's purpose depends on: the clock read is pushed *past* the point where React compares server and client output, so there is nothing for it to disagree on.
+
+## TimeAgo: composing both functions across the mount boundary
+
+<Citation path="src/components/wiki/catchup-time.tsx" symbol="TimeAgo" /> ties the three pieces together. It calls `useNow()` and renders a native `<time dateTime={iso}>` element whose text content branches on whether `now` is still `null`:
+
+- **`now === null`** (server render, and the client's matching first render): renders `absoluteTime(iso)` — the clock-free ISO date substring.
+- **`now !== null`** (after mount, once the effect has fired): renders `relativeTime(iso, now)` — the coarse "N ago" phrase, using the clock value `useNow` captured.
+
+<Mermaid
+  title="TimeAgo across the server/hydration/mount boundary"
+  caption="The clock is read once, inside an effect that only fires after the client has already reproduced the server's absoluteTime output — so hydration never compares two different clock reads."
+  chart={`sequenceDiagram
+    participant Server
+    participant Client as Client (hydration)
+    participant Effect as useEffect (post-mount)
+
+    Server->>Server: useNow() returns null
+    Server-->>Client: HTML: <time>absoluteTime(iso)</time>
+    Client->>Client: useNow() returns null (first render)
+    Client->>Client: renders absoluteTime(iso) — matches server, no mismatch
+    Client->>Effect: commit triggers effect
+    Effect->>Effect: setNow(Date.now())
+    Effect->>Client: re-render with now set
+    Client->>Client: swaps to relativeTime(iso, now)`}
+/>
+
+The dateTime attribute is always the raw `iso` string, on both renders — only the visible text content changes. That keeps the element itself stable across the swap; only its rendered children update once `now` becomes non-null.
+
+## Consumers
+
+`TimeAgo`, `relativeTime`, and `absoluteTime` are exported from `catchup-time.tsx` and used at two points in the catch-up surface. This page documents the primitive itself; see the linked pages below for what each consumer does with the value once rendered.
+
+**`catchup-view.tsx`** both re-exports and directly uses this module:
+
+- `export { absoluteTime, relativeTime } from "./catchup-time";` — this re-export exists because `catchup-view.test.ts` imports both functions from `./catchup-view` rather than reaching into `catchup-time.tsx` directly, so the unit tests for the bucket algorithm and the date-substring logic live alongside (and are exercised through) the consuming module.
+- Inside <Citation path="src/components/wiki/catchup-view.tsx" symbol="CatchupView" />, `<TimeAgo iso={report.lastReviewedAt} />` renders the "last caught up" stamp — shown only when `report.lastReviewedAt` is set and the baseline came from a review marker rather than the wiki's generation commit. This is the "3 days ago" text next to the commit/file counts at the top of the catch-up report.
+
+**`review-queue.tsx`** uses `TimeAgo` once, inside `QueueCard`: `item.generatedAt && <span><TimeAgo iso={item.generatedAt} /></span>`. `generatedAt` on a <Citation path="src/lib/catchup/review-queue.ts" symbol="ReviewQueueItem" /> is `string | null`, so the stamp is conditionally rendered — a queue item with no `generatedAt` shows no timestamp at all rather than falling back to `"recently"`. This is the small "2 hours ago"-style stamp shown next to each candidate page in the review queue.
+
+For what these stamps mean in context — the catch-up baseline and "mark as caught up" flow, and the accept/hide/merge actions on a queue card — see <CrossLink id="01KY400A4384PNXVGQ9Z4JCRRB" page="Catch-up page entry" /> and <CrossLink id="01KX7PAJWV3DCVMVEA8CCD8NG9" page="The review queue" />. For the shape of the report those stamps are drawn from, see <CrossLink id="01KY2STAFSGTAGJZJRH52X2NF9" page="Catch-up delta engine" />.

@@ -1,0 +1,436 @@
+---
+title: Planning lifecycle operations
+type: module
+generated_at_sha: b66cd9a
+generated_at: 2026-07-27T08:27:47.113Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/planning-lifecycle.ts
+    symbol: PlanningLifecycleDeps
+    body_hash: 5c7e0aaa5ba28fe1
+    signature_hash: bd9cc344af2f1161
+  - kind: symbol
+    path: src/lib/wiki/planning-lifecycle.ts
+    symbol: approveOutline
+    body_hash: 5beb9d66117a8936
+    signature_hash: b22a5bd28fedf281
+  - kind: symbol
+    path: src/lib/wiki/planning-lifecycle.ts
+    symbol: retryOutlinePage
+    body_hash: 33a27c4737828b7b
+    signature_hash: 5fb8875d9212e0ac
+  - kind: symbol
+    path: src/lib/wiki/planning-lifecycle.ts
+    symbol: cancelOutline
+    body_hash: 4d2b118991de32c2
+    signature_hash: d8267a42a5b15668
+  - kind: symbol
+    path: src/lib/wiki/planning-lifecycle.ts
+    symbol: editOutline
+    body_hash: 8739aabb185850aa
+    signature_hash: b297d9350ab64228
+  - kind: symbol
+    path: src/lib/wiki/planning-lifecycle.ts
+    symbol: EditAction
+    body_hash: 5f40bb8e35fc37a5
+    signature_hash: 8b07c9d63f434484
+  - kind: symbol
+    path: src/lib/wiki/planning-lifecycle.ts
+    symbol: approveOutlineWithBacklog
+    body_hash: 82551992fd851158
+    signature_hash: 78f2e50597c308ea
+  - kind: symbol
+    path: src/lib/wiki/planning-lifecycle.ts
+    symbol: cancelOutlineWithThroughput
+    body_hash: b782bf77c056d4f9
+    signature_hash: eb2dc0ef19543dc2
+  - kind: symbol
+    path: src/lib/wiki/planning-lifecycle.ts
+    symbol: coveragePlanResult
+    body_hash: 15dde54a0084383d
+    signature_hash: c3ed5c8f0c8c97d9
+  - kind: symbol
+    path: src/lib/wiki/planning-lifecycle.ts
+    symbol: CoverageResultOp
+    body_hash: f36d2382216c9e18
+    signature_hash: a5f47fb4432cb161
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: getState
+    body_hash: c7419e45d91f24fd
+    signature_hash: dc09d69a832aa544
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: patchState
+    body_hash: a777e8a291f024ef
+    signature_hash: c13ace152d66597b
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: transitionPhase
+    body_hash: c6d17234a95e0b7d
+    signature_hash: 9925bb4f36f05041
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: resetState
+    body_hash: 5ef7ed769a3e22f9
+    signature_hash: a2627e3719a6e489
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: setError
+    body_hash: ab7355ce48041527
+    signature_hash: 6b5a5e21e8d65199
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: newAbortController
+    body_hash: c7573349e0c4b668
+    signature_hash: 06337f3783e76e5a
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: getAbortController
+    body_hash: fef08aee40a8cc3a
+    signature_hash: 784add437c7cafd4
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: addDraftPage
+    body_hash: 9e3514ec3643637d
+    signature_hash: 4b855aaa81660592
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: patchDraftPage
+    body_hash: c44163ff0f11193f
+    signature_hash: 11a4b2ca0de903c4
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: removeDraftPage
+    body_hash: 877d4fbeca74d45f
+    signature_hash: a888f74f40816e7b
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: patchBatchPage
+    body_hash: 1b119340f2d79881
+    signature_hash: 62c3deb76ba33523
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: BatchPageState
+    body_hash: 88b372fe10113c42
+    signature_hash: 99dc5b88e004ebcd
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: PlanningScope
+    body_hash: 812c4dd0d65bf41b
+    signature_hash: 6a545002be1bdf7e
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: PreparedPlanningRun
+    body_hash: 02a10e22d95da76b
+    signature_hash: c2e98a7b2065aa7b
+  - kind: symbol
+    path: src/lib/wiki/outline-phase.ts
+    symbol: ALLOWED
+    body_hash: c4ea0c939e6d7a24
+    signature_hash: db9dd01548a5d885
+  - kind: symbol
+    path: src/lib/wiki/outline-batch.ts
+    symbol: runBatch
+    body_hash: 9cedba419cd837f9
+    signature_hash: d51718a48b07b95e
+  - kind: symbol
+    path: src/lib/wiki/outline-batch.ts
+    symbol: retryOnePage
+    body_hash: bd1d31d2f79cb42b
+    signature_hash: 9ffcf87d713b1ea6
+  - kind: symbol
+    path: src/lib/wiki/outline-batch.ts
+    symbol: StartBatchOptions
+    body_hash: 8cd0ab63aad6e4a4
+    signature_hash: 588555d8216e6fbb
+  - kind: symbol
+    path: src/lib/wiki/scout-ahead.ts
+    symbol: startScoutAhead
+    body_hash: 22e0b3553eb066ee
+    signature_hash: 0b9c33e6b72cefe2
+  - kind: symbol
+    path: src/lib/wiki/scout-ahead.ts
+    symbol: cancelScoutAhead
+    body_hash: 0763d4ded64735a2
+    signature_hash: fced3dd3cff8f41b
+  - kind: symbol
+    path: src/lib/wiki/proposal-backlog.ts
+    symbol: refreshProposalBacklog
+    body_hash: de682abbf6e69e70
+    signature_hash: d2fe614344ff3319
+  - kind: symbol
+    path: src/lib/wiki/proposal-backlog.ts
+    symbol: updateProposalBacklogStatus
+    body_hash: b6e03fdd44a2848b
+    signature_hash: 434024f06b81ae96
+  - kind: symbol
+    path: src/lib/wiki/planning-throughput-service.ts
+    symbol: persistPlanningThroughput
+    body_hash: eb4cdeaa4f114a27
+    signature_hash: 897790821b0e61ee
+  - kind: symbol
+    path: src/lib/wiki/coverage.ts
+    symbol: buildCoverageReport
+    body_hash: 225a380a50ba7330
+    signature_hash: 1c8027c51024ad14
+  - kind: symbol
+    path: src/lib/wiki/coverage.ts
+    symbol: buildCoverageGraph
+    body_hash: f87e62d940564b38
+    signature_hash: 4e6160698d8ec3b3
+  - kind: symbol
+    path: src/lib/wiki/coverage-result.ts
+    symbol: computeCoveragePlanResult
+    body_hash: 2096d816c24230c7
+    signature_hash: 9480dcab54c22ebc
+  - kind: symbol
+    path: src/lib/wiki/coverage-result.ts
+    symbol: CoveragePlanResult
+    body_hash: 38f722d11242279f
+    signature_hash: 41fffc02bb129ca9
+  - kind: symbol
+    path: src/lib/wiki/planning-result.ts
+    symbol: PlanningResult
+    body_hash: 8a9b7b1070e2ac70
+    signature_hash: 06111d3b41a2136f
+  - kind: symbol
+    path: src/lib/wiki/planning-result.ts
+    symbol: PlanningError
+    body_hash: 31b0b7df3304e0dd
+    signature_hash: 1db6d98c4c73b318
+  - kind: file
+    path: src/lib/wiki/planning-ops.ts
+    body_hash: e75c63c8f81f10a0
+  - kind: symbol
+    path: src/app/api/outline/respond.ts
+    symbol: opResponse
+    body_hash: a26a3a380a2692a8
+    signature_hash: 8f4889d101efeea0
+  - kind: file
+    path: src/app/api/outline/approve/route.ts
+    body_hash: 26371c675d3baec8
+  - kind: file
+    path: src/app/api/outline/cancel/route.ts
+    body_hash: e3cec48c1a8d657c
+  - kind: file
+    path: src/app/api/outline/edit/route.ts
+    body_hash: 85d8164547764842
+  - kind: file
+    path: src/app/api/outline/retry/route.ts
+    body_hash: d8f49378e9a68e60
+  - kind: file
+    path: src/app/api/outline/coverage-result/route.ts
+    body_hash: 9114d1f8423e171d
+capabilities:
+  - path: src/lib/wiki/planning-lifecycle.ts
+    symbol: approveOutline
+    purpose: accept the chosen subset of proposed wiki pages, seed the generation batch queue, and kick off page generation
+    status: exported
+    body_hash: 5beb9d66117a8936
+    signature_hash: b22a5bd28fedf281
+  - path: src/lib/wiki/planning-lifecycle.ts
+    symbol: retryOutlinePage
+    purpose: re-run one failed page in an outline generation batch without disturbing the rest of the queue
+    status: exported
+    body_hash: 33a27c4737828b7b
+    signature_hash: 5fb8875d9212e0ac
+  - path: src/lib/wiki/planning-lifecycle.ts
+    symbol: cancelOutline
+    purpose: hard-cancel the in-flight planning or generation run for a project regardless of its current phase
+    status: exported
+    body_hash: 4d2b118991de32c2
+    signature_hash: d8267a42a5b15668
+  - path: src/lib/wiki/planning-lifecycle.ts
+    symbol: editOutline
+    purpose: rename, delete, update, or add a page in the draft outline before it is approved
+    status: exported
+    body_hash: 8739aabb185850aa
+    signature_hash: b297d9350ab64228
+  - path: src/lib/wiki/planning-lifecycle.ts
+    symbol: approveOutlineWithBacklog
+    purpose: approve outline generation after revalidating the chosen proposals are still fresh against the proposal backlog
+    status: exported
+    body_hash: 82551992fd851158
+    signature_hash: 78f2e50597c308ea
+  - path: src/lib/wiki/planning-lifecycle.ts
+    symbol: cancelOutlineWithThroughput
+    purpose: cancel a planning run and persist a terminal cancelled throughput record before ephemeral state is reset
+    status: exported
+    body_hash: b782bf77c056d4f9
+    signature_hash: eb2dc0ef19543dc2
+  - path: src/lib/wiki/planning-lifecycle.ts
+    symbol: coveragePlanResult
+    purpose: compute the live Coverage delta (closed, remaining, vanished target files) for a scoped planning run
+    status: exported
+    body_hash: 15dde54a0084383d
+    signature_hash: c3ed5c8f0c8c97d9
+id: 01KYHBEB75RR2HTGQJY7GY23RB
+provenance: outline
+purpose: "Explains planning-lifecycle.ts, the single seam every /api/outline/* route dispatches through (COD-48, ADR-0011): approveOutline, retryOutlinePage, cancelOutline, editOutline, and their production wrappers approveOutlineWithBacklog and cancelOutlineWithThroughput, plus the read-…"
+parent: 01KY44PF627J60X1WF3SAWWGBM
+---
+
+`src/lib/wiki/planning-lifecycle.ts` is the single dispatch seam behind five of the `/api/outline/*` routes (COD-48, ADR-0011): approve, retry, cancel, edit, and coverage-result. Every route in that group used to carry its own phase guard, state mutation, and background-spawn logic inline; that logic now lives here as plain functions, so each route shrinks to **parse → validate → resolve target → call op → map result**.
+
+<AtAGlance
+  purpose="Guard, mutate, and hand off every outline-run action after a plan has started: approve, retry, cancel, edit, and the live Coverage delta."
+  inputs="cwd/wikiDir target, an agentId/model where an agent is needed, and op-specific arguments (pageIds, pageId, an EditAction)"
+  outputs="A PlanningResult — a fresh public state snapshot on success, or a PlanningError with a semantic code. coveragePlanResult instead returns a CoverageResultOp with the same two-shape discipline."
+  guarantees="Every op checks the current outline-state phase before mutating it; background runners are injected via PlanningLifecycleDeps so no op ever spawns a real coding agent under test."
+  boundary="No HTTP status codes and no Next.js request/response handling — those live at the routes and at respond.ts, not here."
+/>
+
+## Where this fits among the `/api/outline/*` routes
+
+`planning-lifecycle.ts` is re-exported wholesale by <Citation path="src/lib/wiki/planning-ops.ts" symbol="planning-ops.ts" /> (file), the module every adapter actually imports from (ADR-0034). Of the eight outline routes, five dispatch through the ops documented on this page — `/approve`, `/cancel`, `/edit`, `/retry`, and `/coverage-result`. The other three sit outside this module's scope: `/start` and `/re-propose` call `startPlanning`/`reproposePlanning`, which are declared directly in `planning-ops.ts` and covered by <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" />; `/state` calls the plain `planningSnapshot` reader; and `/decision` bypasses this seam entirely for the personal-decision model in <CrossLink id="01KY53X8A66XW6YMB3T0HCBCPQ" page="Planning decision lifecycle" />.
+
+Every route in this group follows the same shape. `src/app/api/outline/edit/route.ts` is the clearest example: Zod-validate the body into an `EditAction`, resolve `cwd`, call <Citation path="src/lib/wiki/planning-lifecycle.ts" symbol="editOutline" />, and pass the `PlanningResult` to <Citation path="src/app/api/outline/respond.ts" symbol="opResponse" />. `opResponse` is the **only** place a `PlanningErrorCode` becomes an HTTP status — see "Result vocabulary and status mapping" below.
+
+## The `PlanningLifecycleDeps` seam
+
+Every op except `cancelOutline` and `editOutline` (which are pure state mutations with no background work) accepts a <Citation path="src/lib/wiki/planning-lifecycle.ts" symbol="PlanningLifecycleDeps" /> parameter, defaulted to the real implementations:
+
+| Field | Default | Used by |
+| --- | --- | --- |
+| `resolveAgent` | `resolveAgent` from `@/lib/agents` | `approveOutline`, `retryOutlinePage` |
+| `runBatch` | <Citation path="src/lib/wiki/outline-batch.ts" symbol="runBatch" /> | `approveOutline` |
+| `retryOnePage` | <Citation path="src/lib/wiki/outline-batch.ts" symbol="retryOnePage" /> | `retryOutlinePage` |
+| `buildCoverage` | <Citation path="src/lib/wiki/coverage.ts" symbol="buildCoverageReport" /> | `coveragePlanResult` |
+| `buildCoverageGraph` | <Citation path="src/lib/wiki/coverage.ts" symbol="buildCoverageGraph" /> | `approveOutlineWithBacklog` |
+| `runScoutAhead?` | <Citation path="src/lib/wiki/scout-ahead.ts" symbol="startScoutAhead" /> | `approveOutline` (optional — a falsy value just skips speculation) |
+
+Tests pass synchronous fakes for every field, so a fire-and-forget spawn (`void deps.runBatch(...).catch(...)`) can never race test teardown. The store itself is *not* injected — it's the same module-level singleton production uses, isolated per test by giving each test its own temp-dir `cwd`, exactly as `outline-run.test.ts` does. This is why the op signatures take `{ cwd, wikiDir, ... }` rather than a state object: the store is addressed by `projectPath`, and the ops are thin wrappers around <Citation path="src/lib/wiki/outline-state.ts" symbol="getState" /> / <Citation path="src/lib/wiki/outline-state.ts" symbol="patchState" /> calls against it.
+
+## `approveOutline`
+
+Valid only from phase **`review`** (checked with <Citation path="src/lib/wiki/outline-state.ts" symbol="PlanningScope" />-aware state, guarded by the transition table in <Citation path="src/lib/wiki/outline-phase.ts" symbol="ALLOWED" />); returns `conflict` from any other phase. Agent resolution runs *before* the phase check, so a bad `agentId` reports `not-found`/`conflict` even against a stale phase.
+
+Given the requested `pageIds`, it filters `state.draftPages` down to the wanted subset and turns each into a `BatchPageState`:
+
+- **ADR-0071 Area-parent seeding.** If `state.scope.kind === "area"`, every seeded page gets `parent: scope.parentId`, so it generates as a child of the Area overview instead of auto-filing by citation.
+- **Per-page `planningBrief` lookup.** For a `batch`/`area` `preparedRun`, it searches `preparedRun.slices` for the slice whose id appears in the draft page's `evidence.sourceSliceIds` and uses *that slice's* `planningBrief` — falling back to the whole-run `preparedRun.brief.text` only if no slice matches. A `discovery` run has no slices, so it always uses the whole-run brief. See <CrossLink id="01KY3WXA5NRJ1FG2H7FGZ8486F" page="Planning brief" /> for what that text contains and <CrossLink id="01KY54437TJ6QACMZHWE3CZB0K" page="Proposal evidence" /> for `sourceSliceIds`.
+
+If no draft pages match, it fails `bad-request` rather than starting an empty batch. Otherwise it mutates state — `patchState` (seeded batch + `runAgent`), `recordPlanningApprovedPages` (throughput), `newAbortController` (fresh cancellation token and run id), `transitionPhase(cwd, "batching")` — then fires two background tasks and returns immediately.
+
+<Mermaid
+  title="approveOutline's fire-and-forget spawns"
+  caption="The op returns the batching snapshot before either background task finishes. A runBatch crash is fatal (setError); a scout-ahead failure is swallowed."
+  chart={`sequenceDiagram
+  participant Route as POST /api/outline/approve
+  participant Op as approveOutline
+  participant Store as outline-state
+  participant Batch as outline-batch.runBatch
+  participant Scout as scout-ahead.startScoutAhead
+  Route->>Op: cwd, wikiDir, agentId, pageIds
+  Op->>Store: getState(cwd) — phase must be "review"
+  Op->>Store: patchState(batch, runAgent)
+  Op->>Store: newAbortController(cwd)
+  Op->>Store: transitionPhase(cwd, "batching")
+  Op-)Batch: runBatch(...) [not awaited]
+  Note over Op,Batch: crash -> setError(cwd, message)
+  Op-)Scout: startScoutAhead(aheadSlices) [not awaited]
+  Note over Op,Scout: failure logged only, non-fatal
+  Op-->>Route: ok(cwd) snapshot, phase = "batching"
+  Batch-->>Store: patchBatchPage / transitionPhase("summary") later`}
+/>
+
+`runBatch` is the batch-generation runner covered by <CrossLink id="01KXGRDZGE2831C4M2ZA7GYSK4" page="Coverage-driven planning batch" />. The scout-ahead spawn only fires when `preparedRun.aheadSlices` is non-empty — those are the *next* eligible slices, reserved during slice selection so the following "Plan next batch" click can reuse warm results; see <CrossLink id="01KY3X0G6T932G2RKGZ71SZCEM" page="Scout-ahead speculation" />.
+
+<WorkedExample title="Seed one page from an Area-scoped run" takeaway="The seeded queue entry inherits the Area's forest parent from scope, but its planningBrief comes from the one slice that actually produced it, not the whole run's brief.">
+
+Input state:
+
+- `scope = { kind: "area", parentId: "01ARE...OVW", ... }`
+- `preparedRun = { kind: "area", slices: [{ id: "area:01ARE", planningBrief: "Focus on the auth module's token refresh path." }], brief: { text: "<whole-run fallback brief>" }, ... }`
+- draft page `p = { id: "dp-42", evidence: { sourceSliceIds: ["area:01ARE"], ... }, title: "Token refresh flow", ... }`
+
+Walking `approveOutline({ pageIds: ["dp-42"] })`:
+
+1. `parent = scope.parentId` → `"01ARE...OVW"`.
+2. `preparedRun.slices.find(slice => p.evidence.sourceSliceIds.includes(slice.id))` finds the `area:01ARE` slice.
+3. `planningBrief = "Focus on the auth module's token refresh path."` (the slice's own brief, not the run's).
+
+Output `BatchPageState`: `{ id: "dp-42", title: "Token refresh flow", planningBrief: "Focus on the auth module's token refresh path.", parent: "01ARE...OVW", status: "queued", attempts: 0, ... }`. `outline-batch.ts` later reads both `planningBrief` and `parent` straight off this record to build the `generatePage` call.
+
+</WorkedExample>
+
+## `retryOutlinePage`
+
+Valid from phase **`summary`** (the usual case after a partial batch failure) or **`batching`**. Beyond the phase check, it requires the named `pageId` to exist in `state.batch` (`not-found` otherwise) and to currently be `"failed"` (`conflict` otherwise) — a queued, running, or already-done page can't be retried.
+
+<Note type="warning" title="Why the AbortController isn't always replaced">
+`retryOutlinePage` only mints a fresh `AbortController` via <Citation path="src/lib/wiki/outline-state.ts" symbol="newAbortController" /> when none exists or the existing one is already aborted. During `batching`, the live controller is the exact one `runBatch` captured and threads into every in-flight `generatePage` call — minting a new one there would abort every other running page too, the opposite of "retry just this one." The same reasoning blocks a second retry launched while a first retry is still in flight.
+</Note>
+
+It patches `runAgent` (a retry may pick a different agent/model than the original batch used), then fires <Citation path="src/lib/wiki/outline-batch.ts" symbol="retryOnePage" /> without awaiting it. A crash there patches *only that one* `BatchPageState` back to `"failed"` with the error and a `finishedAt` — unlike `approveOutline`'s crash handler, it never calls `setError` globally, so the rest of the batch keeps running. See <CrossLink id="01KY8RQR2F77RVVKAF153RSPEV" page="Outline retry route" /> for how the `/retry` route wraps this call end to end.
+
+## `cancelOutline`
+
+Takes only `{ cwd }` — no agent, no body — and never fails. It always calls <Citation path="src/lib/wiki/scout-ahead.ts" symbol="cancelScoutAhead" /> first (abort any speculative re-scouting regardless of phase), then branches on the current phase:
+
+| Phase | Action | Resulting phase |
+| --- | --- | --- |
+| `surveying` / `outlining` | Abort the run's controller; `setError(cwd, "Cancelled")` | `error` |
+| `review` | No background work is running — `resetState(cwd)` discards the draft outright | `idle` |
+| `batching` | Abort the controller; mark every `queued`/`running` batch page `failed` ("Cancelled by user"); force-transition so the UI updates without waiting for `runBatch` to notice the abort itself | `summary` |
+| `summary` / `error` | Nothing to stop — `resetState(cwd)` clears the finished run so a new one can start | `idle` |
+| `idle` (default) | No-op | `idle` |
+
+## `editOutline`
+
+Valid only from phase **`review`**. The wire body's Zod schema lives at the `/edit` route; `editOutline` takes the already-narrowed <Citation path="src/lib/wiki/planning-lifecycle.ts" symbol="EditAction" /> domain type and dispatches on `action.op`:
+
+- `rename` → <Citation path="src/lib/wiki/outline-state.ts" symbol="patchDraftPage" /> the title (`not-found` if the id is unknown)
+- `delete` → <Citation path="src/lib/wiki/outline-state.ts" symbol="removeDraftPage" /> (`not-found` if unknown)
+- `update` → patches whichever of `purpose`/`topic`/`type` were supplied
+- `add` → <Citation path="src/lib/wiki/outline-state.ts" symbol="addDraftPage" /> with `origin: "user"` and no candidate references, since it bypassed the Outline agent
+
+No background work is spawned; it returns the fresh snapshot synchronously.
+
+## Production wrappers
+
+Two routes don't call the raw op directly — they call a wrapper in this file that layers a cross-cutting concern on top before delegating.
+
+### `approveOutlineWithBacklog`
+
+The `/approve` route calls this, not `approveOutline` directly. When the run is still in `review` and `preparedRun.kind` is `batch`/`area`, it first rebuilds a live `CoverageGraph` and calls <Citation path="src/lib/wiki/proposal-backlog.ts" symbol="refreshProposalBacklog" /> to re-derive every proposal's current status. If any of the requested `pageIds` are no longer `"ready"`/`"approved"` in that fresh read, it fails `conflict` — "no longer fresh. Replan before generation." — rather than letting the user approve a proposal whose evidence has gone stale since the review screen loaded. A backlog-refresh failure itself fails `internal`.
+
+If that check passes (or doesn't apply), it calls `approveOutline` as documented above. On success it calls <Citation path="src/lib/wiki/proposal-backlog.ts" symbol="updateProposalBacklogStatus" /> to mark the approved `pageIds` `"approved"` in the backlog — best-effort; a failure there is logged, not propagated, since the approval itself already succeeded.
+
+### `cancelOutlineWithThroughput`
+
+The `/cancel` route calls this, not `cancelOutline` directly. <Citation path="src/lib/wiki/planning-throughput-service.ts" symbol="persistPlanningThroughput" /> writes a terminal throughput summary to the machine-local run history (<CrossLink id="01KY3WX1ANQG62XQKWNTRCKHCN" page="Planning throughput persistence" />); the tricky part is *when*.
+
+<Note type="info" title="Ordering matters because reset wipes the record">
+For phase `review`, throughput is persisted **before** calling `cancelOutline`, because that phase's branch calls `resetState`, which wipes the in-memory `PlanningThroughput` (<CrossLink id="01KY3X4EXD1Z5GGSQEPPZQJQKD" page="Planning throughput state" />) this record is built from. For phases `surveying`/`outlining`/`batching`, throughput is persisted **after** `cancelOutline` runs, since those branches leave the throughput data intact (they move to `error`/`summary`, not through a reset). `summary`/`error`/`idle` don't persist a cancellation record here at all — there's no active run to cancel.
+</Note>
+
+## `coveragePlanResult`
+
+Not a `PlanningResult` — it returns a <Citation path="src/lib/wiki/planning-lifecycle.ts" symbol="CoverageResultOp" />, `{ ok: true, result: CoveragePlanResult } | { ok: false, error: PlanningError }`, because success here is a delta object, not a state snapshot. That shape difference is why the `/coverage-result` route keeps its own local `STATUS` map instead of reusing `opResponse`.
+
+It reads the run's frozen baseline — `state.scope.coverage` for a `batch`/`area` scope, falling back to the deprecated `state.coverageScope` for older adapters — and fails `bad-request` if neither is set ("This run was not launched from Coverage"). Otherwise it calls `deps.buildCoverage` (`buildCoverageReport`, <CrossLink id="01KXG5JWPMK74B78PK47CX4SM2" page="Live coverage computation" />) fresh, times the call into `recordPlanningCoverageRecompute`, best-effort persists throughput either way, and — on success — diffs the baseline against the fresh report with <Citation path="src/lib/wiki/coverage-result.ts" symbol="computeCoveragePlanResult" />.
+
+It is deliberately **never cached**: the Summary view calls it once the batch reaches a terminal phase, and calls it again after every retry, so a page that a retry just fixed shows up as newly `documented` on the very next call rather than reflecting a stale snapshot taken at approval time.
+
+<DataShape name="CoveragePlanResult" description="The delta computeCoveragePlanResult returns — what coveragePlanResult wraps in { ok: true, result }.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| `targetTotal` | `number` | Size of the run's frozen target-file scope | `12` |
+| `closed` | `string[]` | Targets now at tier `"documented"` | `["src/auth/refresh.ts"]` |
+| `remaining` | `string[]` | Targets still `mapped`/`unmapped` — a page failed or missed them | `["src/auth/rotate.ts"]` |
+| `vanished` | `string[]` | Targets that left the File universe mid-run (deleted/excluded) | `[]` |
+| `before` / `after` | `number` | Wiki-wide Documented count at baseline vs. now | `40` / `41` |
+| `baselineFiles` / `currentFiles` | `number` | File-universe size at baseline vs. now | `120` / `120` |
+| `universeChanged` | `boolean` | True when the denominator moved — the headline percentage isn't comparable | `false` |
+</DataShape>
+
+## Result vocabulary and status mapping
+
+Every op on this page answers in the vocabulary from `planning-result.ts`: a `PlanningResult` is `{ ok: true, snapshot }` or `{ ok: false, error: PlanningError }`, where `PlanningError` is `{ code, message }` and `code` is one of `"bad-request" | "not-found" | "conflict" | "internal"`. The `ok`/`fail`/`agentError` helpers there are the only way an op produces one of these values — `ok` always builds `snapshot` from `publicSnapshot`, never from raw state, so a server-only field like `preparedRun` can't leak through an op's return value.
+
+**HTTP status codes never appear in this file.** The mapping from `code` to a status (`bad-request`→400, `not-found`→404, `conflict`→409, `internal`→500) happens exactly once for the four `PlanningResult`-returning ops, in `opResponse` at `src/app/api/outline/respond.ts`, and is duplicated locally in `src/app/api/outline/coverage-result/route.ts` only because `coveragePlanResult` returns the differently-shaped `CoverageResultOp` that `opResponse` can't accept. Treat `code` as the semantic contract and the status table as purely a transport detail owned by the routes.

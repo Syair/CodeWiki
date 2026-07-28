@@ -1,0 +1,194 @@
+---
+title: MCP build-then-run pair
+type: module
+generated_at_sha: b66cd9a
+generated_at: 2026-07-27T08:32:56.521Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/mcp/main.ts
+    symbol: main
+    body_hash: 5fc4e2bcbd16e5d7
+    signature_hash: 9611a7646306ee29
+  - kind: lines
+    path: scripts/build-mcp.mjs
+    lines:
+      - 72
+      - 97
+    body_hash: 49b70bc2224e6dab
+  - kind: symbol
+    path: scripts/build-mcp.mjs
+    symbol: EXTERNAL_PACKAGES
+    body_hash: d56468db5efc2443
+    signature_hash: 263c3536475ffb64
+  - kind: symbol
+    path: scripts/build-mcp.mjs
+    symbol: WASM_ONLY_PACKAGES
+    body_hash: 9512711108af5b21
+    signature_hash: 2b21038cb981e76b
+  - kind: symbol
+    path: scripts/build-mcp.mjs
+    symbol: vendorWasmOnly
+    body_hash: 94742cfd5a07c25c
+    signature_hash: 148efcafa0d319b3
+  - kind: lines
+    path: scripts/build-mcp.mjs
+    lines:
+      - 99
+      - 130
+    body_hash: c0a20ed095d3bffd
+  - kind: lines
+    path: scripts/build-mcp.mjs
+    lines:
+      - 132
+      - 163
+    body_hash: a9646881bdd6b29f
+  - kind: symbol
+    path: bin/codewiki-mcp.mjs
+    symbol: fail
+    body_hash: f682f40376a20213
+    signature_hash: da6d4cdb8e9b0867
+  - kind: lines
+    path: bin/codewiki-mcp.mjs
+    lines:
+      - 23
+      - 29
+    body_hash: acac11d429e15c30
+  - kind: lines
+    path: bin/codewiki-mcp.mjs
+    lines:
+      - 31
+      - 45
+    body_hash: 1d6d540b9f0cde7c
+  - kind: lines
+    path: package.json
+    lines:
+      - 45
+      - 46
+    body_hash: 47d4afcd9c52408d
+  - kind: file
+    path: scripts/mcp-bundle.test.ts
+    body_hash: 423f61161fb5b1c1
+  - kind: file
+    path: scripts/prepare-standalone.mjs
+    body_hash: b9bc2a4ed77fea79
+id: 01KYHBFEDAHEWMPT4QAGKJC1XV
+provenance: outline
+purpose: Documents how the standalone `codewiki-mcp` stdio server (ADR-0020) is built and started, spanning scripts/build-mcp.mjs and bin/codewiki-mcp.mjs. build-mcp.mjs esbuild-bundles src/lib/mcp/main.ts (with lib/wiki inlined) into a single ESM artifact at dist/mcp/server.mjs, keeps t…
+parent: 01KXHNWGXC713YC2YYDSJDR396
+---
+
+The `codewiki-mcp` binary an agent spawns over stdio is not built from source at run time — it is a single pre-bundled file. **scripts/build-mcp.mjs** produces that file, and **bin/codewiki-mcp.mjs** is the thin shim npm actually points its `bin` entry at, which loads it. Together they are the build-then-run pair behind ADR-0020's live endpoint.
+
+<AtAGlance
+  purpose="esbuild-bundle the MCP stdio server into one runnable file, and safely launch it from a published package."
+  inputs="src/lib/mcp/main.ts (entry point) plus the tree-sitter packages in node_modules/"
+  outputs="dist/mcp/server.mjs and a vendored dist/node_modules/ containing the tree-sitter runtime"
+  guarantees="A missing or partial dist/mcp output fails the build script loudly (exit 1) instead of shipping silently; the shim refuses to run against a missing bundle with an actionable message instead of a bare stack trace."
+  boundary="Packaging and process bootstrap only — the MCP protocol logic itself lives in src/lib/mcp/main.ts and server.ts, covered by [MCP server request handling](CrossLink)."
+/>
+
+## Why the bundle exists at all
+
+The Next.js app has its own standalone server build (`dist/server.js`, via `prepare-standalone.mjs`), but the MCP live endpoint has to run **without** the Next runtime — an agent spawning `codewiki-mcp` shouldn't have to boot a web server to get a stdio pipe. So `build-mcp.mjs` produces an independent artifact from the same source tree, inlining `src/lib/mcp/main.ts` and the whole `lib/wiki` subgraph it pulls in.
+
+This is the last step of the packaging pipeline, run via `build:dist`:
+
+<Mermaid
+  title="build:dist pipeline"
+  caption="Each stage's gate only sees its own artifacts — build-mcp.mjs is the final stage, so its gate is the only one positioned to check the whole dist/ output."
+  chart={`flowchart LR
+  A["next build\n(.next/standalone)"] --> B["prepare-standalone.mjs\n(assembles dist/server.js)"]
+  B --> C["build-mcp.mjs\n(esbuild -> dist/mcp/server.mjs\n+ vendor tree-sitter\n+ gate dist/)"]
+  C --> D{"dist/ complete?"}
+  D -->|yes| E["pnpm build:dist succeeds"]
+  D -->|no, exit 1| F["fails loudly before publish"]
+`}
+/>
+
+## The esbuild config
+
+<Citation path="scripts/build-mcp.mjs" symbol="EXTERNAL_PACKAGES" /> bundles a single entry point, <Citation path="src/lib/mcp/main.ts" symbol="main" />, targeting `node20` in ESM `format`. A few settings exist specifically because this is a *node-run* ESM bundle rather than a browser build:
+
+- **`alias: { "@": join(root, "src") }`** mirrors the `"@/*"` path alias from `tsconfig.json`, so the bundled sources resolve the same imports esbuild sees at compile time as the rest of the app does.
+- **`banner`** injects `createRequire` and rebinds `require` at the top of the emitted file. ESM modules have no ambient `require`, but some transitive dependency in the bundled graph still calls it — the banner shims that in without needing a CommonJS wrapper.
+- **`ignoreAnnotations: true`** works around a real correctness bug, not a style preference (see below).
+
+<Note type="warning" title="Why ignoreAnnotations is load-bearing, not optional">
+zod v4 marks its internal schema factories with `@__NO_SIDE_EFFECTS__` and builds each schema via `new SomeZodClass(...)`, passing the class itself in as a constructor argument. esbuild's tree-shaker, honoring that annotation, treats the class definition as dead code and drops it — the constructor argument silently becomes `undefined`. The bundle still builds cleanly; it only fails **at runtime**, the first time any zod schema is constructed, with `TypeError: Class2 is not a constructor`. Setting `ignoreAnnotations: true` disables tree-shaking of those annotated exports, keeping the classes intact at the cost of a negligible amount of dead code in a node-side bundle.
+</Note>
+
+## What stays external, and how it gets vendored
+
+Two families of packages are excluded from the bundle via esbuild's `external` option and copied alongside it instead, because they load native/WASM assets from the filesystem at runtime rather than being importable as plain JS:
+
+<DataShape name="Vendoring strategy by package" description="How each externalized package in EXTERNAL_PACKAGES is copied into dist/node_modules.">
+| Package | In `WASM_ONLY_PACKAGES`? | Vendored as | Why |
+| --- | --- | --- | --- |
+| `web-tree-sitter` | no | Full copy, minus `debug/` build and `.wasm.map` | It's the loader itself — needs its real JS, not just a manifest |
+| `tree-sitter-typescript` | yes | `package.json` + root `*.wasm` only | Grammar packages are never `import`ed — `Language.load` reads the `.wasm` via `fs` |
+| `tree-sitter-javascript` | yes | same as above | same |
+| `tree-sitter-python` | yes | same as above | same |
+| `tree-sitter-go` | yes | same as above | same |
+| `tree-sitter-rust` | yes | same as above | same |
+| `tree-sitter-java` | yes | same as above | same |
+</DataShape>
+
+The <Citation path="scripts/build-mcp.mjs" symbol="vendorWasmOnly" /> helper implements the wasm-only path: it copies just `package.json` and any `*.wasm` files at the package root. A full grammar package also ships multi-megabyte `src/parser.c` sources and native prebuilds for six platforms that the WASM runtime never touches — vendoring the whole thing would add roughly 100&nbsp;MB unpacked for zero runtime benefit. `web-tree-sitter` itself doesn't get this treatment because it's the loader code the bundle actually calls into, not a data file read via `fs`.
+
+## dist/node_modules, not dist/mcp/node_modules
+
+The vendoring loop writes into **`dist/node_modules`** — the same directory the Next standalone server's traced dependencies already share — rather than a separate `dist/mcp/node_modules`. Two things make this the only workable layout:
+
+1. Node resolves imports from `dist/mcp/server.mjs` by walking up through parent directories, so a package sitting in `dist/node_modules` is already visible to the bundle. A second copy under `dist/mcp/node_modules` would only duplicate bytes, not add isolation.
+2. The `.wasm` binaries aren't found by module resolution at all — `lib/drift/treesitter`'s runtime probe locates them by a path relative to the bundle, expecting this exact directory. If the two ever moved independently, drift capture would silently stop finding grammars instead of erroring.
+
+## `--mcp-only`: building the MCP artifact in isolation
+
+By default, the completeness gate at the end of `build-mcp.mjs` checks for **all** of `dist/`: `dist/server.js`, `dist/.next/static`, and `dist/mcp/server.mjs`. That's correct for a real release, but it means the script can't be exercised on its own without first paying for a multi-minute `next build`.
+
+Passing `--mcp-only` narrows the required-artifact list to just `dist/mcp/server.mjs` (plus the vendored `.wasm` files), skipping the Next-side checks entirely. <Citation path="scripts/mcp-bundle.test.ts" /> uses exactly this flag: its `beforeAll` runs `build-mcp.mjs --mcp-only` directly, then spawns `bin/codewiki-mcp.mjs` as a real child process over stdio and asks it to list tools and serve a page — a smoke test of the artifact users actually run, not just the source logic. The regressions this test guards against (a bundle that was never emitted, a vendored tree-sitter directory the runtime probe stopped looking in, bin shebangs no POSIX host could execute) all live on the MCP side, so `--mcp-only` is what makes running this test cheap enough to do routinely.
+
+## The missing-artifact gate
+
+`build-mcp.mjs` is the **last** stage of `build:dist` (`next build && ... prepare-standalone.mjs && ... build-mcp.mjs`, per the <Citation path="package.json" symbol="build:dist" />, script) — which makes it the only stage positioned to see the *whole* assembled `dist/` at once. It uses that position to gate the pipeline:
+
+<WorkedExample title="A tree-sitter package fails to vendor" takeaway="The vendoring loop only warns per-package, so the gate below it is what turns a silent gap into a hard failure.">
+Suppose `tree-sitter-rust` is missing from `node_modules` when `build-mcp.mjs` runs (a partial `pnpm install`, for instance).
+
+1. The vendoring loop's `cp`/`vendorWasmOnly` call for `tree-sitter-rust` throws; the `catch` block only logs `build-mcp: could not vendor tree-sitter-rust: ...` and continues — the script does not stop here.
+2. The gate then checks every package in `EXTERNAL_PACKAGES` for at least one `*.wasm` file in its vendored directory. For `tree-sitter-rust`, that directory doesn't exist, so its expected `.wasm` path is pushed onto `missing`.
+3. Because `missing.length > 0`, the script prints every missing path and calls `process.exit(1)` — the whole `build:dist` invocation fails.
+
+Without step 3, this would ship an MCP server that starts fine and answers every tool call, but silently never resolves a Rust symbol during drift capture — exactly the class of bug the smoke test in `scripts/mcp-bundle.test.ts` exists to catch earlier.
+</WorkedExample>
+
+Without `--mcp-only`, the same gate also checks `dist/server.js` and `dist/.next/static`, so running `build-mcp.mjs` in isolation (without `prepare-standalone.mjs` having run first) fails by design — the comment at the top of the script calls this out explicitly. The error message adapts to the flag: `--mcp-only` says "the MCP bundle itself is incomplete," while the full check says to run the full pipeline.
+
+## bin/codewiki-mcp.mjs: the published launcher
+
+`bin/codewiki-mcp.mjs` is the file npm's `bin` field points `codewiki-mcp` at. It does almost nothing itself — it exists purely to fail safely before handing off to the bundle.
+
+<StepList>
+<Step number={1} title="Check the Node version floor">
+It reads `process.versions.node` and calls <Citation path="bin/codewiki-mcp.mjs" symbol="fail" /> if the runtime is older than Node 20.9 — matching both the esbuild `target: "node20"` and the `engines` floor the Next side already enforces. This check matters more here than elsewhere: npm only *warns* on an engines mismatch, and an agent that spawned this process over stdio would otherwise see nothing but a dead pipe with no explanation.
+</Step>
+<Step number={2} title="Check the bundle exists">
+It resolves `dist/mcp/server.mjs` relative to the package root and calls `fail` with a `pnpm build:dist` remediation message if it's absent — the situation produced by running from a source checkout that hasn't built `dist/`, or a tarball installed with `--ignore-scripts` (which skips the `prepack` step that would otherwise build it).
+</Step>
+<Step number={3} title="Dynamically import the bundle">
+Only after both checks pass does it `await import(pathToFileURL(bundle).href)`.
+</Step>
+</StepList>
+
+<Note type="info" title="Why the import is dynamic, not static">
+A static `import "./dist/mcp/server.mjs"` at the top of the file would be **hoisted** by the module loader above the version guard and the existence check — it would attempt to resolve before either runs. Against a Node version below the esbuild target, or a package installed with `--ignore-scripts` where `dist/mcp` never existed, that hoisted import would surface as a bare `ERR_MODULE_NOT_FOUND` stack trace: correct information, but useless to whoever is staring at a dead agent connection. Using `await import(...)` inside the script body keeps it a normal statement that only runs once the earlier `fail()` calls have had their chance to short-circuit.
+</Note>
+
+Once the dynamic import resolves, it runs <Citation path="src/lib/mcp/main.ts" symbol="main" /> as a side effect of module evaluation — the bundle connects a `StdioServerTransport` and the process lifetime is handed over to that transport, exactly as `src/lib/mcp/main.ts`'s own top-level `main().catch(...)` call describes.
+
+## Related pages
+
+<CrossLink id="01KVVYC37EPN5BNVWPRMW20VNX" page="Build & Packaging Tooling" /> covers where this bundle fits alongside the Next standalone build. <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="The MCP live endpoint" /> and <CrossLink id="01KX0CSNGJXK8F14YMVJGJ1WHW" page="MCP server request handling" /> describe what the bundled server actually does once running — this page stops at how it gets built and started.

@@ -1,0 +1,199 @@
+---
+title: Atomic file replacement
+type: module
+generated_at_sha: b66cd9a
+generated_at: 2026-07-27T09:09:22.198Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/atomic-file.ts
+    symbol: atomicReplace
+    body_hash: 1a6c77696beb7368
+    signature_hash: 4efd77d2d3a7bfe0
+  - kind: symbol
+    path: src/lib/wiki/atomic-file.ts
+    symbol: AtomicReplaceOps
+    body_hash: ee500dc3f0894aaa
+    signature_hash: 1037121534046d70
+  - kind: symbol
+    path: src/lib/wiki/atomic-file.ts
+    symbol: syncFile
+    body_hash: 0fab0299fc19fb87
+    signature_hash: f6912ea49b364c6d
+  - kind: symbol
+    path: src/lib/wiki/atomic-file.ts
+    symbol: defaultOps
+    body_hash: 56941801aad62551
+    signature_hash: a883dd5c917fb665
+  - kind: symbol
+    path: src/lib/wiki/atomic-file.test.ts
+    symbol: atomicReplace
+  - kind: file
+    path: src/lib/wiki/write.ts
+    body_hash: 672a7747a32add3c
+  - kind: file
+    path: src/lib/wiki/routing-map.ts
+    body_hash: 1a69666b121810c6
+  - kind: file
+    path: src/lib/wiki/proposal-backlog.ts
+    body_hash: 7044bc7fbbb2e985
+  - kind: file
+    path: src/lib/wiki/planning-throughput-history.ts
+    body_hash: d50a860c8c8858a2
+  - kind: file
+    path: src/lib/wiki/outline-run.ts
+    body_hash: 43c374dd1a9f8ac0
+  - kind: file
+    path: src/lib/projects/registry.ts
+    body_hash: ebf880d0207b1c13
+capabilities:
+  - path: src/lib/wiki/atomic-file.ts
+    symbol: atomicReplace
+    purpose: replace a text file on disk without ever leaving a torn, half-written, or zero-length file behind, even across a crash or power loss
+    status: exported
+    body_hash: 1a6c77696beb7368
+    signature_hash: 4efd77d2d3a7bfe0
+  - path: src/lib/wiki/atomic-file.ts
+    symbol: syncFile
+    purpose: fsync an already-written file's bytes to stable storage by reopening its path
+    status: internal
+    body_hash: 0fab0299fc19fb87
+    signature_hash: f6912ea49b364c6d
+id: 01KYHDHB20VQXZ38C3VKD1NYG5
+provenance: outline
+purpose: Explains atomicReplace in atomic-file.ts, the single primitive every wiki write path (page publishing, routing-map writes, proposal-backlog persistence, planning-throughput history, project registry) uses to replace a text file without ever leaving a torn or half-written file on…
+parent: 01KYHE0H93E44PVDGBNQPC65DA
+---
+
+`atomicReplace` is the one function every wiki write path calls instead of writing a file directly. It lives in **src/lib/wiki/atomic-file.ts** and does one job: replace the contents of a text file at `path` such that a reader — or a crash — never observes anything other than the old complete file or the new complete file.
+
+<AtAGlance
+  purpose="Replace a text file on disk without ever exposing a torn, half-written, or missing file to a reader or a crash."
+  inputs="Target path, new file contents (string), optional AtomicReplaceOps for testing"
+  outputs="Promise<void> — resolves once the target path holds the new contents"
+  guarantees="No partial writes are ever visible at `path`; a failed publish leaves the previous file (or no file) untouched, and never leaves a stray .tmp sibling behind"
+  boundary="A single-file replace primitive — it has no opinion about locking, concurrent writers, or multi-file consistency; callers layer that on top"
+/>
+
+## Signature
+
+<Citation path="src/lib/wiki/atomic-file.ts" symbol="atomicReplace" />
+
+```ts
+export async function atomicReplace(
+  path: string,
+  contents: string,
+  ops: AtomicReplaceOps = defaultOps,
+): Promise<void>
+```
+
+## The unique staging file
+
+Every call stages its bytes at a sibling of `path` rather than writing `path` in place:
+
+```ts
+const tmp = `${path}.${ops.randomId()}.tmp`;
+```
+
+The default `randomId` is `node:crypto`'s `randomUUID`, so the staging name is `<path>.<uuid>.tmp`. Two things fall out of this naming scheme:
+
+- **A reader of `path` never sees a partial write.** Readers only ever open `path` itself; the staging file is invisible to them until the rename publishes it.
+- **Concurrent calls never collide.** Two writers targeting the same `path` — whether two racing requests in one process, or two processes on a shared filesystem — each get their own staging file, so neither can publish the other's half-written content or delete a file the other is still writing.
+
+## Write, sync, rename
+
+<Mermaid
+  title="atomicReplace sequence"
+  caption="The fsync sits between the write and the rename — that ordering, not the rename alone, is what makes the publish crash-safe."
+  chart={`sequenceDiagram
+  participant Caller
+  participant atomicReplace
+  participant ops as AtomicReplaceOps
+  participant FS as Filesystem
+
+  Caller->>atomicReplace: atomicReplace(path, contents, ops)
+  atomicReplace->>ops: writeFile(tmp, contents, "utf8")
+  ops->>FS: create <path>.<uuid>.tmp
+  atomicReplace->>ops: sync(tmp)
+  ops->>FS: fsync staged bytes to stable storage
+  atomicReplace->>ops: rename(tmp, path)
+  ops->>FS: atomically publish tmp over path
+  atomicReplace->>ops: unlink(tmp)
+  Note over atomicReplace,ops: runs in a finally block, errors swallowed
+  atomicReplace-->>Caller: resolve or reject`}
+/>
+
+The body is three awaited calls in a fixed order:
+
+<StepList>
+<Step number={1} title="Write the staging file">
+`ops.writeFile(tmp, contents, "utf8")` writes the full contents to the unique sibling. Nothing at `path` has changed yet.
+</Step>
+<Step number={2} title="Sync the staging file">
+`ops.sync(tmp)` flushes the staged bytes to stable storage before anything references them from `path`.
+</Step>
+<Step number={3} title="Rename over the target">
+`ops.rename(tmp, path)` publishes the new contents. On POSIX and Windows filesystems, rename onto an existing path is atomic with respect to any reader — a concurrent open of `path` always sees either the fully-old or fully-new file, never a mix.
+</Step>
+</StepList>
+
+### Why fsync before the rename, not after
+
+The rename step is atomic *with respect to other processes* — no reader ever observes a half-renamed file. But atomicity is not the same guarantee as durability, and that gap is exactly what the sync step closes.
+
+Without the sync, a filesystem is free to persist the renamed directory entry (the fact that `path` now points at the new inode) to stable storage before it persists the new inode's own data blocks. If power is lost in that window, `path` comes back after reboot pointing at an inode whose data was never flushed — a torn or zero-length file has silently replaced a file that was previously fine. Calling `ops.sync(tmp)` *before* `ops.rename(tmp, path)` closes that window: by the time the rename makes the new content visible, the content is already durable.
+
+<Note type="info" title="Why the containing directory is not fsynced afterwards">
+`atomicReplace` deliberately stops after syncing the staged file — it never fsyncs the wiki directory itself once the rename returns. Directory-level fsync only governs whether the *rename entry* itself survives an immediate crash, not whether the file's contents are correct. If the rename hasn't reached disk yet at crash time, the directory still points at the previous good file — safe, just possibly one write behind. That is a strictly better failure mode than the alternative the file-level sync exists to prevent (a corrupted or torn file overwriting a good one), so the extra directory fsync is not worth its cost on every write.
+</Note>
+
+## Cleanup always runs, and its errors don't propagate
+
+The rename call is wrapped in a `try`, and the `finally` block always attempts `ops.unlink(tmp).catch(() => {})` — regardless of whether the write, sync, or rename succeeded or threw.
+
+- **On success**, the rename has already moved `tmp` to `path`, so `tmp` no longer exists; the `unlink` call fails (ENOENT) and that failure is swallowed. This is an expected no-op, not a suppressed bug.
+- **On failure** at any of the three steps, the `finally` block removes whatever staging file was created, so a failed publish doesn't leave `.tmp` artifacts scattered next to real wiki files — the module's own comment specifically calls out that this keeps crashes and Windows rename failures from accumulating files that could be mistaken for wiki pages or routing maps.
+- **The original error still propagates.** `atomicReplace` only swallows the `unlink` failure; a thrown `writeFile`, `sync`, or `rename` error rejects the returned promise after cleanup runs.
+
+<WorkedExample title="A rename failure still leaves the target untouched" takeaway="Cleanup runs unconditionally, but only ever removes the staging file — the target path is never touched unless the rename actually lands.">
+Input: `atomicReplace("/wiki/index.json", "{}\n", ops)` where `ops.rename` throws `"rename failed"`.
+
+1. `ops.writeFile` succeeds, staging `/wiki/index.json.<uuid>.tmp`.
+2. `ops.sync` succeeds, flushing that staging file.
+3. `ops.rename` throws.
+4. The `finally` block calls `ops.unlink("/wiki/index.json.<uuid>.tmp")`, removing the orphaned staging file.
+5. The rejection from step 3 propagates to the caller.
+
+Output: the promise rejects with `"rename failed"`; `/wiki/index.json` still holds whatever it held before the call — unchanged — and no `.tmp` file is left behind. This exact sequence is pinned by the `"removes its staging file when publish fails"` test in <Citation path="src/lib/wiki/atomic-file.test.ts" symbol="atomicReplace" />.
+</WorkedExample>
+
+## The AtomicReplaceOps seam
+
+<Citation path="src/lib/wiki/atomic-file.ts" symbol="AtomicReplaceOps" /> is a small dependency-injection interface — five operations, each one step of the write→sync→rename→cleanup sequence:
+
+<DataShape name="AtomicReplaceOps" description="Every filesystem-touching step atomicReplace performs, injectable so a caller or test can fail any single step in isolation.">
+| Field | Type | Meaning | Default implementation |
+| --- | --- | --- | --- |
+| writeFile | `(path, contents, encoding: "utf8") => Promise<unknown>` | Write the full contents to the staging path | `node:fs/promises` `writeFile` |
+| sync | `(path) => Promise<unknown>` | Flush the staged file's bytes to stable storage | `syncFile` — opens the path `"r+"` and calls `handle.sync()` |
+| rename | `(from, to) => Promise<unknown>` | Atomically publish the staging file over the target | `node:fs/promises` `rename` |
+| unlink | `(path) => Promise<unknown>` | Remove the staging file | `node:fs/promises` `unlink` |
+| randomId | `() => string` | Produce the unique suffix for the staging filename | `node:crypto` `randomUUID` |
+</DataShape>
+
+`atomicReplace` takes an `ops` argument defaulting to <Citation path="src/lib/wiki/atomic-file.ts" symbol="defaultOps" />, the object that wires all five operations to their real `node:fs/promises` (and `node:crypto`) implementations. `defaultOps.sync` is <Citation path="src/lib/wiki/atomic-file.ts" symbol="syncFile" />, a small helper that opens the already-written staging file in `"r+"` mode just to call `handle.sync()` on it — the file's bytes are already on disk from the `writeFile` call; this step exists purely to force those bytes past any OS write cache.
+
+Because every step is swappable, tests can substitute fakes to reproduce failure at any point in the sequence — a `sync` that throws mid-write, a `rename` that fails the way Windows can when a file is briefly locked, an `unlink` that never gets called if the process is fake-killed before the `finally` block runs. `atomicReplace`'s own test suite in <Citation path="src/lib/wiki/atomic-file.test.ts" symbol="atomicReplace" /> uses exactly this seam: one test throws from a fake `rename` to assert the staging file still gets cleaned up, another records call order across fake `writeFile`/`sync`/`rename` ops to pin that the sync genuinely runs *before* the rename rather than after, and a third exercises `defaultOps` end-to-end against a real temp directory to confirm the default `sync` can actually open and flush the file it's given.
+
+## Callers
+
+`atomicReplace` is the sole write primitive for every place the wiki mutates a file in place. Each caller supplies its own path and serialized contents but defers entirely to `atomicReplace` for durability; none of them touch `writeFile`/`rename` directly. This page does not cover what any of these modules write, only that they route through this primitive:
+
+- **Page publishing** — <Citation path="src/lib/wiki/write.ts" /> calls `atomicReplace` to stage and publish `.mdx` page bytes, both for straight overwrites and (staged onto a throwaway sibling, then hardlinked) for non-overwrite claim publishing. See <CrossLink id="01KY402KXATNCYQ2HZXBJW7Z5J" page="Page write primitives" />.
+- **Routing-map writes** — <Citation path="src/lib/wiki/routing-map.ts" /> uses it to publish the rebuilt `index.json` routing map and to rewrite individual page files when stamping ids or roles. See <CrossLink id="01KWBCXMTRJDH6ABYC40FGKEHD" page="The routing map: index.json & wiki-index" />.
+- **Proposal-backlog persistence** — <Citation path="src/lib/wiki/proposal-backlog.ts" /> uses it in `writeBacklogFile` to publish the planning backlog's JSON file.
+- **Planning-throughput history** — <Citation path="src/lib/wiki/planning-throughput-history.ts" /> uses it to publish the trimmed run-history JSON list. See <CrossLink id="01KY3WX1ANQG62XQKWNTRCKHCN" page="Planning throughput persistence" />.
+- **Outline-run survey persistence** — <Citation path="src/lib/wiki/outline-run.ts" /> uses it to publish the survey markdown produced by a planning run.
+- **Project registry** — <Citation path="src/lib/projects/registry.ts" /> uses it in `writeRaw` to publish the registry config file, layered under its own per-process queue and cross-process lock. See <CrossLink id="01KVVYDD0YWJA7JY7GRH11WMQJ" page="Catch-up & Project Registry" />.

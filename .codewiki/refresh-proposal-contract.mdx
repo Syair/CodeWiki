@@ -1,0 +1,234 @@
+---
+title: Refresh proposal contract
+type: module
+generated_at_sha: b66cd9a
+generated_at: 2026-07-27T12:00:00.000Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/refresh-proposal.ts
+    symbol: AnchoredEdit
+    body_hash: 8a5c84b74e6b94b4
+    signature_hash: ec0dbeb5260466c2
+  - kind: symbol
+    path: src/lib/wiki/refresh-proposal.ts
+    symbol: RefreshProposal
+    body_hash: 4ae1f49195a793b5
+    signature_hash: 3681bcd453646f91
+  - kind: symbol
+    path: src/lib/wiki/refresh-proposal.ts
+    symbol: MAX_EDITS
+    body_hash: 1bf5e3865b04e620
+    signature_hash: b23a89f4f2b40aa0
+  - kind: symbol
+    path: src/lib/wiki/refresh-proposal.ts
+    symbol: MAX_EDIT_TEXT_CHARS
+    body_hash: c2e04b3a7671630f
+    signature_hash: 1ec009a770b6b115
+  - kind: symbol
+    path: src/lib/wiki/refresh-proposal.ts
+    symbol: parseProposal
+    body_hash: 1edfa44622deca69
+    signature_hash: bafc7e1c646f58b2
+  - kind: symbol
+    path: src/lib/wiki/refresh-proposal.ts
+    symbol: applyAnchoredEdits
+    body_hash: 1e79cf1ff00f31a1
+    signature_hash: a332c06d874748bf
+  - kind: symbol
+    path: src/lib/wiki/refresh-proposal.ts
+    symbol: extractGroupedRefreshProposals
+    body_hash: 128fc4a7da48005e
+    signature_hash: 3bf5808df3ffe1e3
+  - kind: symbol
+    path: src/lib/wiki/refresh-proposal.ts
+    symbol: escapeRegExp
+    body_hash: 4a134516f7e50b87
+    signature_hash: 93a52eccb50adfe5
+  - kind: symbol
+    path: src/lib/wiki/refresh-prompt.ts
+    symbol: groupedRefreshPrompt
+    body_hash: b9d02b5e6ecdad36
+    signature_hash: 648cefa84cef278c
+  - kind: symbol
+    path: src/lib/wiki/refresh-prompt.ts
+    symbol: buildRefreshPrompt
+    body_hash: 48c0157464616886
+    signature_hash: d50f8f78bbdaab2d
+  - kind: symbol
+    path: src/lib/wiki/page-refresh.ts
+    symbol: refreshPage
+    body_hash: a467b2e285b4eaf0
+    signature_hash: 69b93c24d07532a7
+  - kind: symbol
+    path: src/lib/wiki/page-refresh.ts
+    symbol: refreshPages
+    body_hash: ede8434eb1c8790a
+    signature_hash: 459ce14b734604b7
+capabilities:
+  - path: src/lib/wiki/refresh-proposal.ts
+    symbol: parseProposal
+    purpose: parse and validate an agent's raw refresh-proposal text (possibly fenced or wrapped in prose) into a typed patch-or-unchanged proposal, with error strings safe to echo back in a retry prompt
+    status: exported
+    body_hash: 1edfa44622deca69
+    signature_hash: bafc7e1c646f58b2
+  - path: src/lib/wiki/refresh-proposal.ts
+    symbol: applyAnchoredEdits
+    purpose: apply a set of anchored find/replace edits to a text body, refusing on a missing, ambiguous, or overlapping anchor instead of guessing which occurrence was meant
+    status: exported
+    body_hash: 1e79cf1ff00f31a1
+    signature_hash: a332c06d874748bf
+  - path: src/lib/wiki/refresh-proposal.ts
+    symbol: extractGroupedRefreshProposals
+    purpose: split one multi-page agent response into independent per-slug proposal strings, gated on manifest membership plus a delimited section
+    status: exported
+    body_hash: 128fc4a7da48005e
+    signature_hash: 3bf5808df3ffe1e3
+id: 01KYHB7HW2T5ZP4BNGPNGDTAYY
+provenance: outline
+purpose: "Explains refresh-proposal.ts, the adversarial half of the refresh seam that trusts nothing coming back from the Agent: parsing raw stdout into a typed proposal, applying its anchored find/replace edits to a Page body, and splitting a grouped response into independent per-slug pr…"
+parent: 01KYHBT230D9FX1Q7C2R3XWAWY
+---
+
+`refresh-proposal.ts` is the adversarial half of Incremental Page refresh (ADR-0039): it decides what a spawned Agent is allowed to have said, and what applying that answer to a real Page body is allowed to do. Nothing here trusts its input — a proposal arrives as raw stdout, and every check below exists because the alternative is an unreviewed write.
+
+<AtAGlance
+  purpose="Parse an Agent's refresh answer into a typed proposal, apply its edits to a Page body, and split a grouped multi-page answer into per-slug proposals."
+  inputs="Raw Agent stdout (single-page or grouped), the current Page body, and the list of slugs a grouped call covered."
+  outputs="A RefreshProposal or a retry-ready error list; a patched body or a refusal; a Map of slug to raw proposal text."
+  guarantees="An anchor must match the body exactly once; overlapping edits are refused, never resolved; a grouped member missing either extraction gate is simply absent from the result."
+  boundary="Pure text in, text/data out — no file I/O, no Agent invocation, no locking. Those live in `page-refresh.ts`, which calls every export here."
+/>
+
+The module is called from exactly one place, <Citation path="src/lib/wiki/page-refresh.ts" symbol="refreshPage" /> and its batch sibling <Citation path="src/lib/wiki/page-refresh.ts" symbol="refreshPages" />, which own the revision binding, locking, and validation that make it safe to publish a candidate this module produced. What triggers a refresh in the first place is covered by <CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" />.
+
+## The proposal shape
+
+An Agent answers in one of two shapes, discriminated by `disposition`. `"unchanged"` means the Agent judges the Page still accurate — it still requires a separate, stricter Revalidation to become Fresh. `"patch"` carries the edits to apply.
+
+<Tabs>
+  <Tab id="patch" label="patch">
+    <DataShape name="RefreshProposal (patch)" description="A localized fix, as at most MAX_EDITS anchored find/replace pairs.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| disposition | `"patch"` | Discriminant | `"patch"` |
+| edits | `AnchoredEdit[]` | 1–`MAX_EDITS` anchored edits | `[{"find":"v1.2","replaceWith":"v1.3"}]` |
+| summary | `string` (optional) | Short human-readable reason | `"bumped the version string"` |
+    </DataShape>
+  </Tab>
+  <Tab id="unchanged" label="unchanged">
+    <DataShape name="RefreshProposal (unchanged)" description="No edit; the prose is claimed to still be accurate.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| disposition | `"unchanged"` | Discriminant | `"unchanged"` |
+| summary | `string` (optional) | Why the prose remains accurate | `"only formatting changed upstream"` |
+    </DataShape>
+  </Tab>
+</Tabs>
+
+<DataShape name="AnchoredEdit" description="One localized find/replace instruction inside a patch.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| find | `string` | Exact text expected to occur once in the current body | `"released in v1.2"` |
+| replaceWith | `string` | Replacement text | `"released in v1.3"` |
+</DataShape>
+
+Two module-level constants bound a patch: `MAX_EDITS` (16) caps how many edits one proposal may carry — "a localized refresh is not a rewrite" — and `MAX_EDIT_TEXT_CHARS` (32,000) caps the total `find` plus `replaceWith` characters across all of them.
+
+## parseProposal: tolerant packaging, strict content
+
+<Citation path="src/lib/wiki/refresh-proposal.ts" symbol="parseProposal" /> turns raw Agent stdout into either a `RefreshProposal` or `{ errors: string[] }`. It is deliberately loose about how the JSON arrives, and deliberately strict about what it contains — because the strict half is what stands between an Agent's opinion and a file write.
+
+**Unfencing** strips a ```` ```json ````/```` ``` ```` wrapper, but only when the fence sits at the very start and very end of the trimmed response. **JSON extraction** then does the real work: it takes the first `{` and the last `}` anywhere in whatever remains and parses only that slice. That ordering — not the fence strip — is what makes it tolerant of prose the fence strip couldn't remove.
+
+<WorkedExample title="Recovering JSON from a wrapped response" takeaway="The brace scan, not the fence strip, is what makes parseProposal tolerant of packaging — it still works when a stray fence marker survives trimming.">
+Input (raw Agent stdout):
+
+~~~text
+Sure thing! Here's the patch:
+```json
+{"disposition":"patch","edits":[{"find":"v1.2","replaceWith":"v1.3"}]}
+```
+Let me know if you need anything else.
+~~~
+
+1. `.trim()` removes only leading/trailing whitespace — the two sentences stay.
+2. The leading-fence regex only matches a fence at the very start of the trimmed text. Here `"Sure thing! ..."` precedes the fence, so nothing is stripped.
+3. The trailing-fence regex only matches a fence at the very end. Here `"Let me know..."` follows it, so it doesn't match either.
+4. `unfenced` is therefore unchanged from `trimmed` — both fence markers and both sentences are still present.
+5. `parseProposal` then runs `indexOf("{")` and `lastIndexOf("}")` over that whole string and slices out exactly `{"disposition":"patch","edits":[{"find":"v1.2","replaceWith":"v1.3"}]}`, ignoring everything before and after — sentences and stray backticks alike.
+
+Output: `{ disposition: "patch", edits: [{ find: "v1.2", replaceWith: "v1.3" }] }`
+</WorkedExample>
+
+Once JSON parses, validation runs in order, and every failure returns a single, retry-ready sentence — the exact string `buildRetryPrompt` in `refresh-prompt.ts` echoes back to the Agent:
+
+- Not an object → `"Refresh proposal must be a JSON object."`
+- `disposition` is neither `"patch"` nor `"unchanged"`, or `"patch"` without an `edits` array → `'Refresh proposal disposition must be "patch" or "unchanged".'`
+- `edits.length` is `0` or exceeds `MAX_EDITS` → `` `Patch must contain between 1 and ${MAX_EDITS} edits.` ``
+- Any edit isn't an object, or is missing a non-empty `find`/string `replaceWith` → `` `Edit ${n} requires a non-empty string "find" and string "replaceWith".` ``
+- The summed `find`+`replaceWith` length across all edits exceeds `MAX_EDIT_TEXT_CHARS` → `` `Patch carries ${chars} characters; localized edits are limited to ${MAX_EDIT_TEXT_CHARS}.` ``
+
+Each of these checks returns as soon as it fails — `parseProposal` never accumulates more than one error per call, unlike `applyAnchoredEdits` below.
+
+<Note type="info" title="Errors are prompt text, not just diagnostics">
+Every message above reads as an instruction an Agent can act on ("must contain between 1 and 16 edits"), because `buildRetryPrompt` (`refresh-prompt.ts`) inlines it verbatim into the next attempt. Rewording one of these strings changes what the retry prompt says.
+</Note>
+
+## applyAnchoredEdits: refuse rather than guess
+
+<Citation path="src/lib/wiki/refresh-proposal.ts" symbol="applyAnchoredEdits" /> takes a validated edit list and the current Page body, and either returns a new spliced body or refuses with reasons. Unlike `parseProposal`, this function *does* accumulate one error per bad edit before returning, so a rejection can point at every problem at once.
+
+For each edit it requires the `find` string to occur in the body **exactly once**:
+
+- Not found at all → `` `Edit ${n} "find" did not match the current Page body.` `` (a stale proposal — the body moved since the Agent read it).
+- Found more than once → `` `Edit ${n} "find" is ambiguous because it occurs more than once.` `` (patching the wrong occurrence would be silent corruption).
+
+Edits that pass both checks become `{ find, replaceWith, start, end, index }` ranges, where `index` is the edit's position in the *original* list the Agent sent. That field matters because the ranges are then sorted by `start` to walk the body left-to-right and detect overlap — and sorting by position scrambles the array order the caller's edit numbers were based on. Carrying `index` through the sort is what lets the overlap message still say "Edit 2", meaning the Agent's own second edit, not whichever range happened to land second after sorting.
+
+<WorkedExample title="Overlap refusal keeps the agent's own numbering" takeaway="Sorting by position finds the overlap; the preserved index lets the message name the edits the way the Agent sent them, not the way they landed after sorting.">
+Body: `"The cache holds up to 100 items and evicts the oldest entry first."`
+
+Agent sends two edits, in this order:
+
+1. (edit index `0`) `find: "evicts the oldest entry first"`, `replaceWith: "evicts using LRU"`
+2. (edit index `1`) `find: "up to 100 items and evicts"`, `replaceWith: "up to 250 items and evicts"`
+
+Both anchors occur exactly once, so neither trips the missing/ambiguous checks:
+
+- Edit 1's range: `start: 36, end: 66`
+- Edit 2's range: `start: 16, end: 42`
+
+Sorting by `start` puts edit 2 first: `[{start:16, end:42, index:1}, {start:36, end:66, index:0}]`. The overlap check compares the second sorted range's `start` (36) against the first sorted range's `end` (42): `36 < 42`, so they overlap. The reported pair is built from the *original* indices — `ranges[0].index+1` (2) and `ranges[1].index+1` (1) — then numerically sorted for readability.
+
+Output: `{ errors: ["Edits 1 and 2 overlap."] }` — "Edit 1" is the oldest-entry edit the Agent listed first; "Edit 2" is the item-count edit it listed second, even though edit 2's anchor starts earlier in the text. No splice happens; the caller treats this as an ordinary validation failure and can retry.
+</WorkedExample>
+
+When no edit fails and no pair overlaps, the final splice is a single left-to-right pass over the position-sorted ranges: append the untouched slice before each range, then its `replaceWith`, advance the cursor past `end`, and append whatever trails the last range.
+
+## extractGroupedRefreshProposals: two gates per slug
+
+A grouped refresh call (`groupedRefreshPrompt`, at most `MAX_GROUPED_REFRESH_PAGES` pages per call) asks an Agent to answer for several Pages in one response: an echoed JSON manifest of the slugs it covered, followed by one `<CODEWIKI_REFRESH slug="...">...</CODEWIKI_REFRESH>` section per Page. <Citation path="src/lib/wiki/refresh-proposal.ts" symbol="extractGroupedRefreshProposals" /> is what turns that single blob of text back into independent per-slug proposal strings.
+
+A slug earns an entry in the result `Map<string, string>` only by clearing both gates, checked in order for each `slug` in `expectedSlugs`:
+
+<Mermaid
+  title="Two-gate slug extraction"
+  caption="A slug that fails either gate is simply missing from the Map — extractGroupedRefreshProposals never throws or reports which gate failed."
+  chart={`flowchart TD
+  A["for each expected slug"] --> B{"slug in the\nechoed manifest?"}
+  B -- no --> X["absent from result Map"]
+  B -- yes --> C{"own &lt;CODEWIKI_REFRESH&gt;\nsection found and non-empty?"}
+  C -- no --> X
+  C -- yes --> D["Map.set(slug, section text)"]`}
+/>
+
+The manifest gate parses the *first* ```` ```json ```` fenced block anywhere in the response (there is only ever one — the shared manifest, not per-slug) into `{ pages: [{ slug }] }`; a missing fence or invalid JSON leaves `manifestSlugs` empty, so no slug clears gate one. The section gate builds a per-slug `RegExp` via <Citation path="src/lib/wiki/refresh-proposal.ts" symbol="escapeRegExp" /> — escaping the slug so it can't break out of the pattern — matches `<CODEWIKI_REFRESH slug="that-slug">(...)</CODEWIKI_REFRESH>`, and requires the captured, trimmed text to be non-empty.
+
+The two-gate design is about attribution, not just presence: a slug must appear in the manifest the Agent itself echoed back **and** own a delimited section, so a malformed response can't accidentally get one Page's edits attributed to another. Failing either gate is silent at this module's boundary — no error, no partial entry, just an absent key. The caller, <Citation path="src/lib/wiki/page-refresh.ts" symbol="refreshPages" />, is what turns that absence into something visible: a missing slug gets a synthetic placeholder string (`"Grouped response omitted this Page's independently extractable proposal."`) fed into `refreshPage` as its `seededProposal`, which fails `parseProposal` there and lands that one Page in `needs-full-repair` — without touching any sibling in the same group.
+
+<Note type="warning" title="Silent by design, not by accident">
+Because omission is silent here, a caller that reads only `extractGroupedRefreshProposals`'s return value and ignores `expectedSlugs` has no way to tell "this Page was fine" from "this Page failed a gate." Always iterate the original slug list and treat a missing `Map` entry as its own failure case, the way `refreshPages` does.
+</Note>

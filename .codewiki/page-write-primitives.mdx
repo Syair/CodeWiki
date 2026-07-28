@@ -87,7 +87,7 @@ capabilities:
 id: 01KY402KXATNCYQ2HZXBJW7Z5J
 provenance: outline
 purpose: Documents the filesystem write primitives in src/lib/wiki/write.ts — resolveSlug's collision-avoidance loop, writePage's atomic write-then-publish sequence (temp file plus hardlink-based non-overwrite claim, with a rename fallback and PageExistsError on collision, or uncondition…
-parent: 01KXHNWGXCAEM2TVNBE9CD56G4
+parent: 01KYHE0H93E44PVDGBNQPC65DA
 ---
 
 **write.ts** is the filesystem layer under every wiki write: it turns a title into a filename, publishes an `.mdx` file without letting a reader see a half-written one, and removes files idempotently. Nothing above this module knows how the bytes land on disk — routing-map rebuilds, git commits, and inbound-link rewrites are all the caller's job, not this module's.

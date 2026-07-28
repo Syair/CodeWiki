@@ -1,0 +1,297 @@
+---
+title: Plan shell views
+type: module
+generated_at_sha: b66cd9a
+generated_at: 2026-07-27T09:07:36.574Z
+generated_by:
+  agent_id: claude
+  version: 2.1.216 (Claude Code)
+references:
+  - kind: symbol
+    path: src/components/wiki/plan/plan-shell-views.tsx
+    symbol: ScopedPlanSkeleton
+    body_hash: e9e1d042f99828fd
+    signature_hash: 1244d0dd3f1ec8c0
+  - kind: symbol
+    path: src/components/wiki/plan/plan-shell-views.tsx
+    symbol: ActionErrorBanner
+    body_hash: d29731c87869b1ae
+    signature_hash: 1d40ba83adddbe9d
+  - kind: symbol
+    path: src/components/wiki/plan/plan-shell-views.tsx
+    symbol: CoverageScopeBanner
+    body_hash: 94a01617dbbcd7ab
+    signature_hash: 72cc6ffdcecb05d6
+  - kind: symbol
+    path: src/components/wiki/plan/plan-shell-views.tsx
+    symbol: CancelStrip
+    body_hash: a2dc31695d080d5b
+    signature_hash: 4928bd72c58ee984
+  - kind: symbol
+    path: src/components/wiki/plan/plan-shell-views.tsx
+    symbol: IdleView
+    body_hash: dcfa55e133d55e06
+    signature_hash: 248489b8397fa4f6
+  - kind: symbol
+    path: src/components/wiki/plan/plan-shell-views.tsx
+    symbol: QueueMetric
+    body_hash: a8edf4ca6e8e4d14
+    signature_hash: b3c11b3fb43ee0a1
+  - kind: symbol
+    path: src/components/wiki/plan/plan-shell-views.tsx
+    symbol: ErrorView
+    body_hash: 90409de6f62ca16a
+    signature_hash: 172645d26a74408a
+  - kind: symbol
+    path: src/components/wiki/plan/PlanShell.tsx
+    symbol: PlanShell
+    body_hash: d4785d89647da1c9
+    signature_hash: bbdf28b05e77f975
+  - kind: symbol
+    path: src/components/wiki/plan/PlanShell.tsx
+    symbol: ScopedPlanLaunch
+    body_hash: 7668dacbead0808a
+    signature_hash: 751bfaee57643ed4
+  - kind: symbol
+    path: src/components/wiki/plan/types.ts
+    symbol: CoverageScope
+  - kind: symbol
+    path: src/components/wiki/plan/types.ts
+    symbol: OutlineStateSnapshot
+  - kind: symbol
+    path: src/components/wiki/plan/types.ts
+    symbol: isTerminalPhase
+    body_hash: 7b454152b8ac213b
+    signature_hash: 5b1d39bb7dd88990
+  - kind: symbol
+    path: src/lib/wiki/outline-phase.ts
+    symbol: OutlinePhase
+    body_hash: f9bd4d1dc4bf31ee
+    signature_hash: 60950e4251e34fa0
+  - kind: symbol
+    path: src/lib/wiki/outline-phase.ts
+    symbol: canTransition
+    body_hash: 745b6491a71834f9
+    signature_hash: 30653ba7fd14500c
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: CoverageSnapshot
+    body_hash: 7f2528f215e2ed24
+    signature_hash: f1a1a4d32f8cf9d0
+  - kind: symbol
+    path: src/lib/wiki/planning-queue.ts
+    symbol: PLANNING_BATCH_PRESETS
+    body_hash: fcf233e710415607
+    signature_hash: a637114e51f530fe
+  - kind: symbol
+    path: src/lib/wiki/planning-queue.ts
+    symbol: PlanningBatchPreset
+    body_hash: 1837941d393920f8
+    signature_hash: a4411908a9d400ed
+  - kind: symbol
+    path: src/lib/wiki/planning-queue.ts
+    symbol: PlanningQueueSummary
+    body_hash: d4f404b32527f81a
+    signature_hash: 757b707f98037ce0
+  - kind: symbol
+    path: src/lib/wiki/planning-queue.ts
+    symbol: summarizePlanningQueue
+    body_hash: 12574bf5f2515461
+    signature_hash: cbdfa81c8323e163
+  - kind: symbol
+    path: src/components/wiki/plan/TokenUsageBadge.tsx
+    symbol: TokenUsageBadge
+    body_hash: 57b84ec50353c6ee
+    signature_hash: 9271dc2114ae7c1e
+  - kind: symbol
+    path: src/components/wiki/plan/ThroughputSummary.tsx
+    symbol: ThroughputSummary
+    body_hash: 2449edee2e040f17
+    signature_hash: b44911bf50140193
+  - kind: symbol
+    path: src/lib/wiki/planning-throughput.ts
+    symbol: PlanningRunSummary
+    body_hash: 4cd53dd6a56083bc
+    signature_hash: bc5007b811c086da
+  - kind: symbol
+    path: src/components/wiki/agent-model-control.tsx
+    symbol: AgentModelField
+    body_hash: b6ebae0a17f5cd2b
+    signature_hash: 06df7eae60ce3f08
+  - kind: symbol
+    path: src/components/ui/tooltip.tsx
+    symbol: Tooltip
+    body_hash: 8664c0f936a78079
+    signature_hash: 5af3a89fb0455959
+capabilities:
+  - path: src/lib/wiki/planning-queue.ts
+    symbol: summarizePlanningQueue
+    purpose: count ready/stale/updating proposals in the planning backlog for a set of eligible slices and live gap files, for a "ready to review" queue summary
+    status: exported
+    body_hash: 12574bf5f2515461
+    signature_hash: cbdfa81c8323e163
+  - path: src/components/wiki/plan/types.ts
+    symbol: isTerminalPhase
+    purpose: check whether an outline/planning run phase is a terminal rest state (idle, summary, or error) with no work in flight
+    status: exported
+    body_hash: 7b454152b8ac213b
+    signature_hash: 5b1d39bb7dd88990
+  - path: src/lib/wiki/outline-phase.ts
+    symbol: canTransition
+    purpose: check whether moving the outline/planning state machine from one phase to another is a legal transition
+    status: exported
+    body_hash: 745b6491a71834f9
+    signature_hash: 30653ba7fd14500c
+id: 01KYHDJSW86YJ7CR1AC3771EY7
+provenance: outline
+purpose: "Explains the collection of standalone view components in plan-shell-views.tsx that PlanShell renders for every non-review, non-progress state of a planning run: ScopedPlanSkeleton (loading a Coverage/Area-scoped launch), ActionErrorBanner and CoverageScopeBanner (dismissable and…"
+parent: 01KY44PF627J60X1WF3SAWWGBM
+---
+
+`plan-shell-views.tsx` holds the standalone view components that `PlanShell` renders for every phase of a planning run *except* the three big interactive screens (Review, Batch progress, Summary) that get their own pages. Where those three screens are the "main event," the six exports here are the connective tissue: the loading skeleton before a scoped run exists, the two status banners, the in-flight cancel strip, the pre-run start screen, and the terminal failure screen.
+
+<AtAGlance
+  purpose="Render every non-review, non-progress screen of the Plan shell: loading, banners, cancel affordance, idle start screen, and terminal error screen."
+  inputs="OutlineStateSnapshot fields (phase, scope, tokenUsage, throughputSummary), a ScopedPlanLaunch discriminant, agent/model selection state, and a PlanningQueueSummary"
+  outputs="Presentational JSX only — every user action is a callback prop (onStart, onDiscovery, onCancel, onStartOver, onRepropose) that PlanShell supplies"
+  guarantees="Each component is a pure function of its props; none of them poll, fetch, or hold state of their own"
+  boundary="No API calls, no phase-transition logic — that all lives in PlanShell.tsx and the outline-state machine"
+/>
+
+## How PlanShell selects a view
+
+<CrossLink id="01KVVYE87WH82JZ5H6F9FZ3025" page="Plan and review screens" /> owns the top-level composition; this page documents the leaf components it picks between. `PlanShell` (`src/components/wiki/plan/PlanShell.tsx`) holds one `OutlineStateSnapshot` in state and a separate `pendingScopedLaunch` flag, then renders by a simple priority: the pending launch first, then a bare loading state before the first snapshot arrives, then one view per `state.phase`.
+
+<Mermaid
+  title="Phase → view selection in PlanShell"
+  caption="ScopedPlanSkeleton exists outside the phase machine entirely — it renders while state.phase hasn't been fetched yet. CancelStrip is the only view shared by two phases; ReviewView, BatchProgressView, and SummaryView are documented separately."
+  chart={`stateDiagram-v2
+  [*] --> PendingLaunch : Coverage/Area/Discover link sets pendingScopedLaunch
+  PendingLaunch --> idle : scoped run resolves to idle (no gaps, cancelled)
+  idle --> surveying : Start / Discover
+  surveying --> outlining
+  outlining --> review
+  review --> outlining : re-propose
+  review --> batching : approve
+  review --> idle : cancel
+  batching --> summary
+  summary --> surveying : replan
+  error --> surveying : start over
+  error --> outlining : re-propose from a failed outline pass
+
+  note right of PendingLaunch : ScopedPlanSkeleton
+  note right of idle : IdleView
+  note right of surveying : CancelStrip
+  note right of outlining : CancelStrip
+  note right of error : ErrorView`}
+/>
+
+`ActionErrorBanner` and `CoverageScopeBanner` are not part of this phase switch — `PlanShell` overlays them above whichever view is active whenever their trigger condition holds (a failed action call, or a scope-carrying run outside `idle`), so a reader should think of them as banners, not states. Legal `from → to` moves are enforced by <Citation path="src/lib/wiki/outline-phase.ts" symbol="canTransition" />; `types.ts`'s <Citation path="src/components/wiki/plan/types.ts" symbol="isTerminalPhase" /> tells `PlanShell` when to stop polling (`idle`, `summary`, `error`).
+
+## ScopedPlanSkeleton
+
+`ScopedPlanSkeleton` renders while `pendingScopedLaunch` is set — the brief window between a reviewer clicking "Plan this Coverage gap" or an Area's "Plan this Area" link and the `/api/outline/start` call actually returning a snapshot. It takes one prop, the `ScopedPlanLaunch` discriminant defined in `PlanShell.tsx`:
+
+```ts
+export type ScopedPlanLaunch =
+  | { scope: "coverage" }
+  | { scope: "area"; slug: string }
+  | { scope: "discovery" };
+```
+
+The component branches on `launch.scope === "coverage"` to swap copy between "Preparing Coverage plan" / "Computing live Coverage and selecting the highest-ranked gaps for planning" and "Preparing Area plan" / "…this Area's undocumented files for planning." Everything else — the spinner header, the animated skeleton card — is identical between the two. It carries `role="status"`, `aria-live="polite"`, and `aria-busy="true"` so screen readers announce the loading state once rather than on every re-render.
+
+<Note type="info">
+`ScopedPlanLaunch`'s third variant, `{ scope: "discovery" }`, is handled by the same skeleton copy branch as `"area"` (the `isCoverage` check only special-cases `"coverage"`) — a discovery launch reads "Preparing Area plan" while it resolves.
+</Note>
+
+## ActionErrorBanner
+
+A generic, dismissable red strip for any action call that failed — `handleStart`, `handleApprove`, `handleCancel`, `handleRetry`, and the scoped-launch handlers in `PlanShell` all funnel their `readActionResponse` failure message into one `actionError` state string, and `ActionErrorBanner` is how it surfaces. Two props: `message: string` and `onDismiss: () => void`. Clicking the `×` button calls `onDismiss`, which `PlanShell` wires to `setActionError(null)` — the banner does not auto-dismiss or retry on its own.
+
+## CoverageScopeBanner
+
+Shown for the lifetime of any run launched from the Coverage view or an Area overview, so the reviewer is never left wondering whether a run covers "the whole project" or a frozen, server-derived slice. `PlanShell` renders it whenever `state.scope?.kind` is `"batch"` or `"area"` and `state.phase !== "idle"`, passing `scope.coverage` (typed `CoverageScope`, the client alias for `CoverageSnapshot` in `outline-state.ts`) and, for an Area launch, `areaTitle`.
+
+The banner computes one derived number — the baseline percentage documented — and switches its headline between the Area- and Coverage-scoped phrasing:
+
+<WorkedExample title="Coverage-scope banner copy" takeaway="The banner always states the plan's file count and the wiki-wide baseline it was measured against, pluralizing correctly for a single-gap plan.">
+Given `scope.targetFiles.length === 1` and `scope.baseline = { documented: 340, files: 400, mapped: 0, unmapped: 0 }`:
+
+1. `pctDocumented = Math.round((340 / 400) * 100) = 85`.
+2. With no `areaTitle`, the headline reads: `"Planning the top 1 Coverage gap"` (singular — no trailing "s").
+3. The trailing line reads: `"baseline: 340 of 400 files documented (85%)"`.
+
+With an `areaTitle` of `"Billing"` and `targetFiles.length === 6` instead, the headline becomes `"Planning 6 gaps in "Billing""` — same baseline line underneath.
+</WorkedExample>
+
+`baseline.files === 0` is guarded explicitly (`pctDocumented` is forced to `0`) so a fresh, empty wiki never divides by zero.
+
+## CancelStrip
+
+The thin status bar shown across the `surveying` and `outlining` phases — the only two phases where a long-running agent call is in flight and cancellable. It takes a `label` (the phase-specific verb PlanShell chooses — "Surveying codebase…" or "Drafting page proposals…"), the run's live `usage: OutlineStateSnapshot["tokenUsage"]`, and an `onCancel: () => Promise<void>` callback.
+
+Its right-hand side pairs `TokenUsageBadge` with a plain "Cancel" button. `TokenUsageBadge` renders nothing until at least one agent call has been metered (`planning === 0 && generation === 0` short-circuits to `null`), then shows compact `~12.3k`-style totals split into `plan` and `gen` buckets, with a full breakdown (call count, prompt/output split) in its `title` tooltip — see <Citation path="src/components/wiki/plan/TokenUsageBadge.tsx" symbol="TokenUsageBadge" />. The estimate is explicitly non-billing: the agent CLI is driven as plain text with no real usage object, so every number is a text-length approximation.
+
+## IdleView
+
+The pre-run start screen — what a reviewer sees at `state.phase === "idle"`, whether that's a brand-new wiki or one with pages already generated. `IdleView` branches its whole presentation on `existingPagesCount > 0` (`isRegen`): a first-run wiki gets "Build your initial wiki" and a plain "Build initial wiki" button; an established wiki gets "Plan the next batch," a live ready-queue panel, and batch-size controls.
+
+### Agent and model selection
+
+The top of the screen is always an `AgentModelField` (<CrossLink id="01KY3W7ERDJ41J7TE05HR656M9" page="Agent/model selection controls" />), fed the `agents` list from `useAgents()`, the currently selected `agent`/`model`, and their setters. The Start button is `disabled={!agent}` — no agent selected means no request can be built, so `IdleView` never lets the reviewer click into a run with nothing to drive it.
+
+### Ready-queue metrics and batch-size preset
+
+For a regeneration (`isRegen && queueSummary`), `IdleView` renders a queue panel backed by `PlanningQueueSummary` (`src/lib/wiki/planning-queue.ts`) — the aggregate `PlanShell`'s caller computes ahead of time via <Citation path="src/lib/wiki/planning-queue.ts" symbol="summarizePlanningQueue" /> from the persisted proposal backlog. Four of its seven fields are rendered through the small internal `QueueMetric` helper (label + `tabular-nums` value):
+
+<DataShape name="PlanningQueueSummary" description="Aggregate counts over the proposal backlog, scoped to the slices eligible for the current wiki. IdleView renders four of these seven fields as QueueMetric tiles; remainingLiveGaps is shown separately as a header caption.">
+| Field | Type | Meaning | Shown as |
+| --- | --- | --- | --- |
+| readyProposals | number | Backlog entries with `status: "ready"` in scope | `QueueMetric label="ready"` |
+| staleProposals | number | Backlog entries with `status: "stale"` in scope | not rendered directly |
+| staleSlices | number | Distinct source slices behind a stale entry, excluding slices already being refreshed | combined into `QueueMetric label="stale / updating"` (`staleSlices + updatingSlices`) |
+| updatingSlices | number | Distinct slices currently being re-scouted | combined into the same tile |
+| areasRepresented | number | Distinct Areas spanned by ready proposals | `QueueMetric label="Areas"` |
+| targetGapsRepresented | number | Distinct live gap files targeted by ready proposals | `QueueMetric label="target gaps"` |
+| remainingLiveGaps | number | Total live gaps in the whole Gap list | header caption: "N live gaps remain" |
+</DataShape>
+
+Below the metrics, a segmented control lets the reviewer pick the review batch size from `PLANNING_BATCH_PRESETS` (`[8, 16, 24] as const`, typed as `PlanningBatchPreset`). Each preset renders as a button with `aria-pressed={pageBudget === preset}`; clicking one calls `setPageBudget(preset)`, which `PlanShell` threads into the next `/api/outline/start` call's `pageBudget` field.
+
+### Start and Discover actions
+
+The primary button's label depends on both `isRegen` and whether the queue already has ready proposals:
+
+<WorkedExample title="IdleView primary button label" takeaway="The button always tells the reviewer what clicking it will produce — review an existing queue, scout a fresh one, or build from scratch.">
+- First-run wiki (`existingPagesCount === 0`): `"Build initial wiki"`, calls `onStart`.
+- Regeneration with `queueSummary.readyProposals > 0` and `pageBudget === 16`: `"Review up to 16 proposals"`.
+- Regeneration with no ready proposals (`readyProposals === 0`, or no `queueSummary`): `"Scout next batch"`.
+
+All three variants call the same `onStart` prop — the label is presentation only, not a different code path.
+</WorkedExample>
+
+For a regeneration, a second, secondary action appears beneath the button: "Discover emerging concepts," wrapped in `TooltipProvider` → `Tooltip` → `TooltipTrigger` → `TooltipContent` (`src/components/ui/tooltip.tsx`, a `base-ui/react` `Tooltip` wrapper). `TooltipProvider delay={300}` sets a 300ms hover delay before the tooltip commits; `TooltipTrigger`'s `render` prop swaps in the actual `<button>` element (disabled when `!agent`, calling `onDiscovery` on click) so the trigger *is* the button rather than wrapping it in an extra DOM node. The `TooltipContent` explains the button's scope in one sentence: it looks beyond Coverage gaps for emerging concepts, filters out anything already documented, and sends novel proposals to the same review queue.
+
+<Note type="info">
+Discovery and Coverage/Area launches share one entry point at the `PlanShell` level — `onDiscovery` maps to `handleStartDiscovery`, which posts `intent: { kind: "discovery" }` to `/api/outline/start`, the same route the Start button and the scoped-launch handlers use with a different `PlanningIntent`.
+</Note>
+
+## ErrorView
+
+The terminal screen for `state.phase === "error"` — reached from any phase via the state machine's unconditional error escape hatch. It opens with `ThroughputSummary` (<Citation path="src/components/wiki/plan/ThroughputSummary.tsx" symbol="ThroughputSummary" />), rendering `state.throughputSummary` (a `PlanningRunSummary`, see <CrossLink id="01KY3X4EXD1Z5GGSQEPPZQJQKD" page="Planning throughput state" />) as a compact, wrapping strip: elapsed time, agent call count, estimated tokens, a per-phase time breakdown (plan/review/generate/coverage), scout cache hit/miss counts, validation retries, and — once any pages were approved — a Pages-per-hour rate and grouped-generation savings. `ThroughputSummary` renders nothing when `summary` is `undefined`, so a run that errored before any throughput was recorded shows just the failure card below.
+
+The failure card itself shows the phase the run was in when it failed (`phaseAtError`, computed by `PlanShell`'s local `describePriorPhase` from whichever of `state.batch`, `state.draftPages`, or `state.surveyMarkdown` is populated) and `state.errorMessage` (falling back to `"Unknown error"`). Two recovery actions follow:
+
+- **Start over** — always present, calls `onStartOver` (`PlanShell`'s `handleStartOver`, which hits `/api/outline/cancel` and resets to a fresh `idle` snapshot).
+- **Re-propose pages** — conditionally rendered only when `onRepropose` is passed. `PlanShell` supplies it precisely when there's a draft worth resuming: `state.surveyMarkdown` is set, or `state.scope?.kind` is `"batch"` or `"area"`. A discovery run or a run that failed before the survey completed gets no re-propose option, since there is nothing yet to re-propose from.
+
+## Shared types this page depends on
+
+- **`CoverageScope`** (`types.ts`, re-exporting `CoverageSnapshot` from `outline-state.ts`) — the frozen-at-launch snapshot (`targetFiles`, `targetTiers`, `baseline`, `limit`, `capturedAt`) that `CoverageScopeBanner` reads its percentage and file count from.
+- **`OutlinePhase`** — the seven-state vocabulary (`idle`, `surveying`, `outlining`, `review`, `batching`, `summary`, `error`) that drives every `state.phase === ...` branch in `PlanShell`, defined with its legal-transition table in `outline-phase.ts`.
+- **`OutlineStateSnapshot`** — the full serializable run state (`Omit<OutlineState, "preparedRun" | "runId">`) that every view in this file reads a slice of: `tokenUsage` for `CancelStrip`, `throughputSummary`/`errorMessage` for `ErrorView`, `scope` for `CoverageScopeBanner`.
+- **`ScopedPlanLaunch`** (`PlanShell.tsx`) — the pre-phase discriminant (`coverage` / `area` / `discovery`) that only `ScopedPlanSkeleton` consumes.
+- **`PlanningQueueSummary` / `PlanningBatchPreset`** (`lib/wiki/planning-queue.ts`) — the regeneration-only aggregates and batch-size options `IdleView` renders.
+
+For the screens this page does *not* cover — the survey/outline detail behind `CancelStrip`, the review tree, batch progress, and the run summary — see <CrossLink id="01KVVYE87WH82JZ5H6F9FZ3025" page="Plan and review screens" />, <CrossLink id="01KXMSFYC4C47QBTW1PY21YCA0" page="ReviewView" />, <CrossLink id="01KY2T8YJHK4F3RFFRHVVV1B7D" page="BatchProgressView" />, and <CrossLink id="01KY2WNK1A8ENE5HG9ZMH534Q8" page="SummaryView" />. For how a Coverage-scoped or Area-scoped launch gets built before `ScopedPlanSkeleton` ever renders, see <CrossLink id="01KXGRDZGE2831C4M2ZA7GYSK4" page="Coverage-driven planning batch" />.
