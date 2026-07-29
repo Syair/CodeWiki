@@ -36,6 +36,23 @@ export type AgentModelOption = {
   id: string;
   /** Human-readable label for the picker. */
   label: string;
+  /** Effort levels supported by this concrete model. Omitted means none. */
+  efforts?: readonly AgentEffortId[];
+};
+
+export type AgentEffortId = "low" | "medium" | "high" | "xhigh" | "max";
+
+export type AgentEffortOption = {
+  id: AgentEffortId;
+  label: string;
+  /** Complete fixed argv fragment for this provider and effort level. */
+  args: readonly string[];
+};
+
+export type AgentEffortConfig = {
+  /** Index in invokeArgs where the fixed effort fragment is inserted. */
+  spliceAt: number;
+  options: readonly AgentEffortOption[];
 };
 
 /** How an agent exposes a `--model` selection, or absent if it takes none. */
@@ -56,7 +73,11 @@ export type AgentCatalogEntry = {
   versionArgs: readonly string[];
   invokeArgs: readonly string[];
   model?: AgentModelConfig;
+  effort?: AgentEffortConfig;
 };
+
+const STANDARD_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+const LEGACY_CODEX_EFFORTS = ["low", "medium", "high", "xhigh"] as const;
 
 export const AGENTS: readonly AgentCatalogEntry[] = [
   {
@@ -73,10 +94,18 @@ export const AGENTS: readonly AgentCatalogEntry[] = [
       flag: ["--model"],
       spliceAt: 0,
       options: [
-        { id: "opus", label: "Opus" },
-        { id: "sonnet", label: "Sonnet" },
+        { id: "opus", label: "Opus", efforts: STANDARD_EFFORTS },
+        { id: "sonnet", label: "Sonnet", efforts: STANDARD_EFFORTS },
         { id: "haiku", label: "Haiku" },
       ],
+    },
+    effort: {
+      spliceAt: 0,
+      options: STANDARD_EFFORTS.map((id) => ({
+        id,
+        label: id === "xhigh" ? "Extra high" : `${id[0].toUpperCase()}${id.slice(1)}`,
+        args: ["--effort", id],
+      })),
     },
   },
   {
@@ -93,13 +122,25 @@ export const AGENTS: readonly AgentCatalogEntry[] = [
       // Current documented Codex choices. Entitlement checks remain the CLI's
       // responsibility; this allowlist keeps shell argv catalog-controlled.
       options: [
-        { id: "gpt-5.6-sol", label: "GPT-5.6 Sol" },
-        { id: "gpt-5.6-terra", label: "GPT-5.6 Terra" },
-        { id: "gpt-5.6-luna", label: "GPT-5.6 Luna" },
-        { id: "gpt-5.6", label: "GPT-5.6" },
-        { id: "gpt-5.4", label: "GPT-5.4" },
-        { id: "gpt-5.3-codex-spark", label: "GPT-5.3 Codex Spark" },
+        { id: "gpt-5.6-sol", label: "GPT-5.6 Sol", efforts: STANDARD_EFFORTS },
+        { id: "gpt-5.6-terra", label: "GPT-5.6 Terra", efforts: STANDARD_EFFORTS },
+        { id: "gpt-5.6-luna", label: "GPT-5.6 Luna", efforts: STANDARD_EFFORTS },
+        { id: "gpt-5.6", label: "GPT-5.6", efforts: STANDARD_EFFORTS },
+        { id: "gpt-5.4", label: "GPT-5.4", efforts: LEGACY_CODEX_EFFORTS },
+        {
+          id: "gpt-5.3-codex-spark",
+          label: "GPT-5.3 Codex Spark",
+          efforts: LEGACY_CODEX_EFFORTS,
+        },
       ],
+    },
+    effort: {
+      spliceAt: 1,
+      options: STANDARD_EFFORTS.map((id) => ({
+        id,
+        label: id === "xhigh" ? "Extra high" : `${id[0].toUpperCase()}${id.slice(1)}`,
+        args: ["--config", `model_reasoning_effort="${id}"`],
+      })),
     },
   },
 ] as const;
@@ -135,5 +176,46 @@ export function modelArgsFor(
     ok: true,
     args: [...entry.model.flag, choice.id],
     spliceAt: entry.model.spliceAt,
+  };
+}
+
+export type EffortArgsResult =
+  | { ok: true; args: readonly string[]; spliceAt: number }
+  | { ok: false; message: string };
+
+/** Resolve a model-specific effort choice into a fixed provider argv fragment. */
+export function effortArgsFor(
+  entry: Pick<AgentCatalogEntry, "id" | "model" | "effort">,
+  model: string | undefined,
+  effort: string | undefined,
+): EffortArgsResult {
+  if (!effort) return { ok: true, args: [], spliceAt: 0 };
+  if (!model) {
+    return {
+      ok: false,
+      message: `Effort "${effort}" requires a pinned model for agent "${entry.id}"`,
+    };
+  }
+  const selectedModel = entry.model?.options.find((option) => option.id === model);
+  if (!selectedModel) {
+    return { ok: false, message: `Unknown model "${model}" for agent "${entry.id}"` };
+  }
+  if (!selectedModel.efforts?.includes(effort as AgentEffortId)) {
+    return {
+      ok: false,
+      message: `Effort "${effort}" is not supported by model "${model}"`,
+    };
+  }
+  const selectedEffort = entry.effort?.options.find((option) => option.id === effort);
+  if (!selectedEffort || !entry.effort) {
+    return {
+      ok: false,
+      message: `Agent "${entry.id}" does not accept an effort selection`,
+    };
+  }
+  return {
+    ok: true,
+    args: selectedEffort.args,
+    spliceAt: entry.effort.spliceAt,
   };
 }

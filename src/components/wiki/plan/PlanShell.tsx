@@ -10,7 +10,7 @@ import type {
 } from "./types";
 import { isTerminalPhase } from "./types";
 import { readActionResponse } from "@/lib/http/action-result";
-import { useAgents } from "../use-agents";
+import { readAgentSelection, useAgents } from "../use-agents";
 import { SurveyView } from "./SurveyView";
 import { ReviewView } from "./ReviewView";
 import { BatchProgressView } from "./BatchProgressView";
@@ -52,7 +52,9 @@ export function PlanShell({
     setAgentId: setSelectedAgentId,
     model: selectedModel,
     setModel: setSelectedModel,
-  } = useAgents();
+    effort: selectedEffort,
+    setEffort: setSelectedEffort,
+  } = useAgents({ profile: "planning" });
   const [actionError, setActionError] = useState<string | null>(null);
   const [pageBudget, setPageBudget] = useState<PlanningBatchPreset>(8);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -95,6 +97,11 @@ export function PlanShell({
   }, [state?.phase, fetchState, state]);
 
   const agent = agents?.find((a) => a.id === selectedAgentId) ?? null;
+  const writingSelection = agents
+    ? readAgentSelection(agents, "generation")
+    : { agentId: "", model: "", effort: "" };
+  const writingAgent =
+    agents?.find((candidate) => candidate.id === writingSelection.agentId) ?? null;
 
   const handleStart = async () => {
     if (!agent) return;
@@ -105,6 +112,7 @@ export function PlanShell({
       body: JSON.stringify({
         agentId: agent.id,
         model: selectedModel || undefined,
+        effort: selectedEffort || undefined,
         intent: { kind: "default" } satisfies PlanningIntent,
         pageBudget,
       }),
@@ -132,6 +140,7 @@ export function PlanShell({
         body: JSON.stringify({
           agentId: agent.id,
           model: selectedModel || undefined,
+          effort: selectedEffort || undefined,
           intent: { kind: "coverage" } satisfies PlanningIntent,
           pageBudget,
         }),
@@ -151,7 +160,7 @@ export function PlanShell({
     } finally {
       setPendingScopedLaunch(null);
     }
-  }, [agent, selectedModel, pageBudget, fetchState]);
+  }, [agent, selectedModel, selectedEffort, pageBudget, fetchState]);
 
   const handleStartArea = useCallback(
     async (slug: string) => {
@@ -165,6 +174,7 @@ export function PlanShell({
           body: JSON.stringify({
             agentId: agent.id,
             model: selectedModel || undefined,
+            effort: selectedEffort || undefined,
             intent: { kind: "area", slug } satisfies PlanningIntent,
             pageBudget,
           }),
@@ -183,7 +193,7 @@ export function PlanShell({
         setPendingScopedLaunch(null);
       }
     },
-    [agent, selectedModel, pageBudget, fetchState],
+    [agent, selectedModel, selectedEffort, pageBudget, fetchState],
   );
 
   const handleStartDiscovery = useCallback(async () => {
@@ -195,6 +205,7 @@ export function PlanShell({
       body: JSON.stringify({
         agentId: agent.id,
         model: selectedModel || undefined,
+        effort: selectedEffort || undefined,
         intent: { kind: "discovery" } satisfies PlanningIntent,
       }),
     });
@@ -207,7 +218,7 @@ export function PlanShell({
     }
     setState(result.data);
     setPendingScopedLaunch(null);
-  }, [agent, selectedModel, fetchState]);
+  }, [agent, selectedModel, selectedEffort, fetchState]);
 
   // Scoped entry (COD-69/COD-71): the Coverage view and Area overview link here
   // with ?scope=coverage or ?scope=area&slug=<overview>. When we land idle with
@@ -243,12 +254,20 @@ export function PlanShell({
   ]);
 
   const handleApprove = async (pageIds: string[]) => {
-    if (!agent) return;
+    if (!writingAgent) {
+      setActionError("No Page writing Agent is available. Check Model setup.");
+      return;
+    }
     setActionError(null);
     const res = await fetch("/api/outline/approve", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ agentId: agent.id, model: selectedModel || undefined, pageIds }),
+      body: JSON.stringify({
+        agentId: writingAgent.id,
+        model: writingSelection.model || undefined,
+        effort: writingSelection.effort || undefined,
+        pageIds,
+      }),
     });
     const result = await readActionResponse(res);
     if (!result.ok) {
@@ -264,7 +283,11 @@ export function PlanShell({
     const res = await fetch("/api/outline/re-propose", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ agentId: agent.id, model: selectedModel || undefined }),
+      body: JSON.stringify({
+        agentId: agent.id,
+        model: selectedModel || undefined,
+        effort: selectedEffort || undefined,
+      }),
     });
     const result = await readActionResponse(res);
     if (!result.ok) {
@@ -286,12 +309,20 @@ export function PlanShell({
   };
 
   const handleRetry = async (pageId: string) => {
-    if (!agent) return;
+    if (!writingAgent) {
+      setActionError("No Page writing Agent is available. Check Model setup.");
+      return;
+    }
     setActionError(null);
     const res = await fetch("/api/outline/retry", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ agentId: agent.id, model: selectedModel || undefined, pageId }),
+      body: JSON.stringify({
+        agentId: writingAgent.id,
+        model: writingSelection.model || undefined,
+        effort: writingSelection.effort || undefined,
+        pageId,
+      }),
     });
     const result = await readActionResponse(res);
     if (!result.ok) {
@@ -361,18 +392,20 @@ export function PlanShell({
         <div className="flex items-center gap-3 border-b border-border bg-muted/10 px-6 py-2">
           <RunModelBadge runAgent={state.runAgent} />
           <span className="text-[10px] text-muted-foreground">
-            Locked for this run; header changes apply to the next CLI invocation.
+              Locked for this run; Model setup changes apply to the next CLI invocation.
           </span>
         </div>
       ) : null}
 
       {state.phase === "idle" && (
-        <IdleView
-          agents={agents}
-          agent={agent}
+          <IdleView
+            agents={agents}
+            agent={agent}
           setSelectedAgentId={setSelectedAgentId}
           model={selectedModel}
           setModel={setSelectedModel}
+          effort={selectedEffort}
+          setEffort={setSelectedEffort}
           existingPagesCount={initialWikiDescriptor.pageCount}
           queueSummary={initialWikiDescriptor.queueSummary}
           pageBudget={pageBudget}
@@ -398,9 +431,9 @@ export function PlanShell({
       )}
 
       {state.phase === "review" && (
-        <ReviewView
-          state={state}
-          agent={agent}
+          <ReviewView
+            state={state}
+            agent={agent}
           onMutated={fetchState}
           onApprove={handleApprove}
           onRepropose={handleRepropose}
@@ -409,18 +442,18 @@ export function PlanShell({
       )}
 
       {state.phase === "batching" && (
-        <BatchProgressView
-          state={state}
-          agent={agent}
+          <BatchProgressView
+            state={state}
+            agent={writingAgent}
           onCancel={handleCancel}
           onRetry={handleRetry}
         />
       )}
 
       {state.phase === "summary" && (
-        <SummaryView
-          state={state}
-          agent={agent}
+          <SummaryView
+            state={state}
+            agent={writingAgent}
           onCancel={handleCancel}
           onRetry={handleRetry}
           onStartOver={handleStartOver}

@@ -410,6 +410,7 @@ describe("incremental Page refresh", () => {
       id: "fake",
       version: "1",
       model: null,
+      effort: null,
       async invoke() {
         await writeFile(pagePath, concurrent, "utf8");
         return { stdout: patch, stderr: "", code: 0 };
@@ -437,6 +438,7 @@ describe("incremental Page refresh", () => {
       id: "fake",
       version: "1",
       model: null,
+      effort: null,
       async invoke() {
         await writeFile(join(cwd, "src", "auth.ts"), INITIAL_SOURCE, "utf8");
         return { stdout: patch, stderr: "", code: 0 };
@@ -605,6 +607,7 @@ describe("grouped incremental Page refresh", () => {
       id: "fake",
       version: "1",
       model: null,
+      effort: null,
       async invoke() {
         await writeFile(secondPath, concurrent, "utf8");
         return { stdout: response, stderr: "", code: 0 };

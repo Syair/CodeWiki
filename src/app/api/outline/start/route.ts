@@ -11,6 +11,8 @@ type Body = {
   agentId: string;
   /** Optional `--model` selection for the agent CLI (validated server-side). */
   model?: string;
+  /** Optional model-specific effort selection (validated server-side). */
+  effort?: string;
   /** Target codebase. Must name a *registered* project (409 otherwise). */
   cwd?: string;
   intent?: PlanningIntent;
@@ -47,6 +49,7 @@ export async function POST(req: Request) {
         wikiDir,
         agentId: body.agentId,
         model: body.model,
+        effort: body.effort,
         intent: intent.data,
         scoutBudget: body.scoutBudget,
         pageBudget: body.pageBudget,

@@ -2,7 +2,10 @@
 
 import { Loader2 } from "lucide-react";
 import type { Agent } from "./use-agents";
-import type { AgentModelOption } from "@/lib/agents/catalog";
+import type {
+  AgentEffortOption,
+  AgentModelOption,
+} from "@/lib/agents/catalog";
 
 /**
  * Shared Agent selection list (ADR-0006) used by the persistent header control
@@ -19,6 +22,8 @@ export function AgentPicker({
   availableOnly = false,
   model = "",
   onSelectModel,
+  effort = "",
+  onSelectEffort,
 }: {
   /** Detected agents, or null while the fetch is in flight. */
   agents: Agent[] | null;
@@ -30,6 +35,9 @@ export function AgentPicker({
   model?: string;
   /** Provide together with `model` to show the per-agent model sub-picker. */
   onSelectModel?: (model: string) => void;
+  /** Selected effort for the pinned model ("" = the CLI default). */
+  effort?: string;
+  onSelectEffort?: (effort: string) => void;
 }) {
   if (agents === null) {
     return (
@@ -57,6 +65,12 @@ export function AgentPicker({
       <ul className="space-y-1.5">
         {listed.map((a) => {
           const selected = a.id === agentId;
+          const selectedModel = a.model?.options.find(
+            (option) => option.id === model,
+          );
+          const supportedEfforts = a.effort?.options.filter((option) =>
+            selectedModel?.efforts?.includes(option.id),
+          );
           return (
             <li key={a.id}>
               <button
@@ -105,6 +119,17 @@ export function AgentPicker({
                     onSelect={onSelectModel}
                   />
                 )}
+              {selected &&
+                a.available &&
+                onSelectEffort &&
+                supportedEfforts &&
+                supportedEfforts.length > 0 && (
+                  <EffortPicker
+                    options={supportedEfforts}
+                    effort={effort}
+                    onSelect={onSelectEffort}
+                  />
+                )}
             </li>
           );
         })}
@@ -115,6 +140,50 @@ export function AgentPicker({
         </p>
       )}
     </>
+  );
+}
+
+function EffortPicker({
+  options,
+  effort,
+  onSelect,
+}: {
+  options: readonly AgentEffortOption[];
+  effort: string;
+  onSelect: (effort: string) => void;
+}) {
+  const choices: readonly { id: string; label: string }[] = [
+    { id: "", label: "CLI default" },
+    ...options,
+  ];
+  return (
+    <div className="mt-2 pl-6">
+      <p className="mb-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+        Effort{" "}
+        <span className="normal-case tracking-normal">
+          · lower uses fewer reasoning tokens
+        </span>
+      </p>
+      <div className="flex flex-wrap gap-1.5">
+        {choices.map((option) => {
+          const active = option.id === effort;
+          return (
+            <button
+              key={option.id || "__default_effort"}
+              type="button"
+              onClick={() => onSelect(option.id)}
+              className={`rounded-md border px-2 py-1 text-[11px] transition-colors ${
+                active
+                  ? "border-primary bg-primary/10 font-medium text-foreground"
+                  : "border-border text-muted-foreground hover:bg-muted/50"
+              }`}
+            >
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 
@@ -153,7 +222,7 @@ function ModelPicker({
   return (
     <div className="mt-1.5 pl-6">
       <p className="mb-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
-        Model <span className="normal-case tracking-normal">· saved globally</span>
+        Model <span className="normal-case tracking-normal">· saved for this feature</span>
       </p>
       <div className="flex flex-wrap gap-1.5">
         {chip("", "CLI default")}

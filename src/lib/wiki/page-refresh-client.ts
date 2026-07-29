@@ -37,14 +37,14 @@ async function post<T>(
 }
 
 export function runPageRefresh(
-  input: { slug: string; agentId: string; model?: string },
+  input: { slug: string; agentId: string; model?: string; effort?: string },
   signal?: AbortSignal,
 ) {
   return post<RefreshPageResult>("/api/refresh/page", input, signal);
 }
 
 export function runPageBatchRefresh(
-  input: { slugs: string[]; agentId: string; model?: string },
+  input: { slugs: string[]; agentId: string; model?: string; effort?: string },
   signal?: AbortSignal,
 ) {
   return post<RefreshPagesResult>("/api/refresh/pages", input, signal);

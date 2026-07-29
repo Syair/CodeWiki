@@ -40,11 +40,13 @@ export function GraphHealthSection({
   agents,
   agentId,
   model,
+  effort,
 }: {
   graph: GraphHealth;
   agents: Agent[] | null;
   agentId: string;
   model: string;
+  effort: string;
 }) {
   const router = useRouter();
   const { dangling, orphans } = graph;
@@ -118,7 +120,13 @@ export function GraphHealthSection({
     setBusy((b) => ({ ...b, [g.target]: true }));
     setErrors((e) => ({ ...e, [g.target]: "" }));
     try {
-      const outcome = await runGeneration({ agentId, model, topic: g.target });
+      const outcome = await runGeneration({
+        agentId,
+        profile: "maintenance",
+        model,
+        effort,
+        topic: g.target,
+      });
       if (outcome.ok) router.refresh();
       else if (!outcome.cancelled) {
         setErrors((e) => ({ ...e, [g.target]: outcome.message }));
@@ -148,7 +156,12 @@ export function GraphHealthSection({
         <h2 className="text-lg font-semibold tracking-tight">Page graph</h2>
         <span className="flex-1" />
         {canGenerate ? (
-          <AgentModelBadge agents={agents} agentId={agentId} model={model} />
+          <AgentModelBadge
+            agents={agents}
+            agentId={agentId}
+            model={model}
+            effort={effort}
+          />
         ) : null}
       </div>
 

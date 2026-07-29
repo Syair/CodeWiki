@@ -7,14 +7,21 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { AgentModelConfig } from "@/lib/agents/catalog";
+import type {
+  AgentEffortConfig,
+  AgentModelConfig,
+} from "@/lib/agents/catalog";
 import {
+  AGENT_FEATURE_PROFILES,
+  type AgentFeatureProfile,
+  type AgentSelection,
   parseAgentPreferences,
   readAgentPreferences,
   readAgentPreferencesSnapshot,
   resolveAgentSelection,
   subscribeAgentPreferences,
   withPreferredAgent,
+  withPreferredEffort,
   withPreferredModel,
   writeAgentPreferences,
 } from "@/lib/agents/preferences";
@@ -27,36 +34,42 @@ export type Agent = {
   available: boolean;
   path?: string | null;
   version?: string | null;
-  /** The agent's `--model` selector, if it offers one. */
   model?: AgentModelConfig;
+  effort?: AgentEffortConfig;
 };
 
-/** One-shot fetch for surfaces that pick an agent at click time. */
+let inFlightAgentRequest: Promise<Agent[]> | null = null;
+
 export async function fetchAgents(): Promise<Agent[]> {
-  const r = await fetch("/api/agents", { cache: "no-store" });
-  const d = (await r.json()) as { agents: Agent[] };
-  return d.agents;
+  if (!inFlightAgentRequest) {
+    inFlightAgentRequest = fetch("/api/agents", { cache: "no-store" })
+      .then(async (response) => {
+        const data = (await response.json()) as { agents: Agent[] };
+        return data.agents;
+      })
+      .finally(() => {
+        inFlightAgentRequest = null;
+      });
+  }
+  return inFlightAgentRequest;
 }
 
-/** Resolve a non-picker action (such as selection Expansion) through the same
- * browser-wide Agent/model preference as the picker-backed surfaces. */
-export function readGlobalAgentSelection(agents: readonly Agent[]) {
-  return resolveAgentSelection(agents, readAgentPreferences());
+/** Resolve a picker-less action through its feature profile. */
+export function readAgentSelection(
+  agents: readonly Agent[],
+  profile: AgentFeatureProfile = "generation",
+) {
+  return resolveAgentSelection(agents, readAgentPreferences(), profile);
 }
 
-/**
- * Load the detected Agents and resolve the browser-wide Agent/model defaults,
- * falling back to the first available Agent. `enabled` gates the fetch so
- * modals only load on open; flipping it back on refetches (Agents can appear
- * or vanish from PATH between opens).
- */
-export function useAgents(enabled = true): {
+export type AgentProfileSelections = Record<AgentFeatureProfile, AgentSelection>;
+
+export function useAgentSettings(enabled = true): {
   agents: Agent[] | null;
-  agentId: string;
-  setAgentId: (id: string) => void;
-  /** Selected `--model` for the current agent ("" = the CLI's own default). */
-  model: string;
-  setModel: (model: string) => void;
+  selections: AgentProfileSelections;
+  setAgentId: (profile: AgentFeatureProfile, id: string) => void;
+  setModel: (profile: AgentFeatureProfile, model: string) => void;
+  setEffort: (profile: AgentFeatureProfile, effort: string) => void;
   loadError: string | null;
 } {
   const [agents, setAgents] = useState<Agent[] | null>(null);
@@ -70,20 +83,60 @@ export function useAgents(enabled = true): {
     () => parseAgentPreferences(rawPreferences),
     [rawPreferences],
   );
-  const { agentId, model } = resolveAgentSelection(agents ?? [], preferences);
+  const selections = useMemo(
+    () =>
+      Object.fromEntries(
+        AGENT_FEATURE_PROFILES.map(({ id }) => [
+          id,
+          resolveAgentSelection(agents ?? [], preferences, id),
+        ]),
+      ) as AgentProfileSelections,
+    [agents, preferences],
+  );
 
-  // A model choice belongs to its Agent. Switching restores that provider's
-  // previous choice rather than leaking one provider's id into another.
-  const setAgentId = useCallback((id: string) => {
-    writeAgentPreferences(withPreferredAgent(readAgentPreferences(), id));
-  }, []);
-  const setModel = useCallback(
-    (nextModel: string) => {
-      if (!agentId) return;
-      const current = withPreferredAgent(readAgentPreferences(), agentId);
-      writeAgentPreferences(withPreferredModel(current, agentId, nextModel));
+  const setAgentId = useCallback(
+    (profile: AgentFeatureProfile, id: string) => {
+      writeAgentPreferences(
+        withPreferredAgent(readAgentPreferences(), id, profile),
+      );
     },
-    [agentId],
+    [],
+  );
+  const setModel = useCallback(
+    (profile: AgentFeatureProfile, nextModel: string) => {
+      const agentId = selections[profile].agentId;
+      if (!agentId) return;
+      const current = withPreferredAgent(
+        readAgentPreferences(),
+        agentId,
+        profile,
+      );
+      writeAgentPreferences(
+        withPreferredModel(current, agentId, nextModel, profile),
+      );
+    },
+    [selections],
+  );
+  const setEffort = useCallback(
+    (profile: AgentFeatureProfile, nextEffort: string) => {
+      const { agentId, model } = selections[profile];
+      if (!agentId || !model) return;
+      const current = withPreferredAgent(
+        readAgentPreferences(),
+        agentId,
+        profile,
+      );
+      writeAgentPreferences(
+        withPreferredEffort(
+          current,
+          agentId,
+          model,
+          nextEffort,
+          profile,
+        ),
+      );
+    },
+    [selections],
   );
 
   useEffect(() => {
@@ -95,15 +148,69 @@ export function useAgents(enabled = true): {
         setAgents(list);
         setLoadError(null);
       })
-      .catch((err) => {
+      .catch((error) => {
         if (cancelled) return;
         setAgents([]);
-        setLoadError(`Could not load agents: ${String(err)}`);
+        setLoadError(`Could not load agents: ${String(error)}`);
       });
     return () => {
       cancelled = true;
     };
   }, [enabled]);
 
-  return { agents, agentId, setAgentId, model, setModel, loadError };
+  return {
+    agents,
+    selections,
+    setAgentId,
+    setModel,
+    setEffort,
+    loadError,
+  };
+}
+
+/** One feature-scoped selection with stable setters. */
+export function useAgents(
+  options: {
+    profile?: AgentFeatureProfile;
+    enabled?: boolean;
+  } = {},
+): {
+  agents: Agent[] | null;
+  agentId: string;
+  setAgentId: (id: string) => void;
+  model: string;
+  setModel: (model: string) => void;
+  effort: string;
+  setEffort: (effort: string) => void;
+  loadError: string | null;
+} {
+  const profile = options.profile ?? "generation";
+  const settings = useAgentSettings(options.enabled ?? true);
+  const selection = settings.selections[profile];
+  const {
+    setAgentId: setProfileAgentId,
+    setModel: setProfileModel,
+    setEffort: setProfileEffort,
+  } = settings;
+  const setAgentId = useCallback(
+    (id: string) => setProfileAgentId(profile, id),
+    [profile, setProfileAgentId],
+  );
+  const setModel = useCallback(
+    (model: string) => setProfileModel(profile, model),
+    [profile, setProfileModel],
+  );
+  const setEffort = useCallback(
+    (effort: string) => setProfileEffort(profile, effort),
+    [profile, setProfileEffort],
+  );
+
+  return {
+    agents: settings.agents,
+    ...selection,
+    setAgentId,
+    setModel,
+    setEffort,
+    loadError: settings.loadError,
+  };
 }

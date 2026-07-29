@@ -92,6 +92,7 @@ describe("computeScoutCacheKey", () => {
     }),
     agentId: "claude",
     model: "sonnet" as string | null,
+    effort: "medium" as string | null,
   };
 
   it("is stable for the same evidence fingerprint", () => {
@@ -113,11 +114,12 @@ describe("computeScoutCacheKey", () => {
     expect(changed).not.toBe(computeScoutCacheKey(base));
   });
 
-  it("changes when the prompt, agent, or model changes", () => {
+  it("changes when the prompt, agent, model, or effort changes", () => {
     const k = computeScoutCacheKey(base);
     expect(computeScoutCacheKey({ ...base, prompt: "other" })).not.toBe(k);
     expect(computeScoutCacheKey({ ...base, agentId: "codex" })).not.toBe(k);
     expect(computeScoutCacheKey({ ...base, model: null })).not.toBe(k);
+    expect(computeScoutCacheKey({ ...base, effort: "low" })).not.toBe(k);
   });
 
   it("changes independently for relevant Area structure and nearby Page purpose", () => {
@@ -169,7 +171,12 @@ describe("readScoutCache / writeScoutCache", () => {
 });
 
 describe("withScoutCache", () => {
-  const fakeAgent = { id: "claude", version: "1.0", model: "sonnet" as string | null };
+  const fakeAgent = {
+    id: "claude",
+    version: "1.0",
+    model: "sonnet" as string | null,
+    effort: "medium" as string | null,
+  };
 
   // Build a real on-disk cwd so the wrapper's fs reads resolve.
   const seedScope = async () => {

@@ -21,11 +21,15 @@
  */
 
 import { readActionResponse } from "@/lib/http/action-result";
-import { preferredModelForAgent } from "@/lib/agents/preferences";
+import {
+  preferredEffortForAgent,
+  preferredModelForAgent,
+  type AgentFeatureProfile,
+} from "@/lib/agents/preferences";
 import type { PageType, Provenance } from "@/lib/wiki/schema";
 
 export type GenEvent =
-  | { kind: "start"; agentId: string; agentVersion?: string | null; agentModel?: string | null; topic: string; type: PageType | null; cwd: string; generatedAtSha: string; overwriteSlug?: string }
+  | { kind: "start"; agentId: string; agentVersion?: string | null; agentModel?: string | null; agentEffort?: string | null; topic: string; type: PageType | null; cwd: string; generatedAtSha: string; overwriteSlug?: string }
   | { kind: "phase"; phase: GenPhase; code?: number | null }
   | { kind: "agent-stdout"; data: string }
   | { kind: "agent-stderr"; data: string }
@@ -110,6 +114,10 @@ export type GenRequest = {
   agentId: string;
   /** Optional `--model` selection for the agent CLI (validated server-side). */
   model?: string;
+  /** Optional model-specific effort (validated server-side). */
+  effort?: string;
+  /** Browser preference profile used when model or effort is omitted. */
+  profile?: AgentFeatureProfile;
   topic?: string;
   type?: PageType;
   /** Regen-in-place: overwrite this page; topic defaults to its title. */
@@ -136,12 +144,31 @@ export type GenOutcome =
     }
   | { ok: false; cancelled: boolean; message: string };
 
-/** Freeze the global model default into a request before a run starts. The
+/** Freeze the selected feature profile into a request before a run starts. The
  * explicit empty string is meaningful: it locks this run to the CLI default
  * even if the header selection changes while a batch is in progress. */
 export function resolveGenerationRequest(request: GenRequest): GenRequest {
-  if (request.model !== undefined) return request;
-  return { ...request, model: preferredModelForAgent(request.agentId) };
+  const profile = request.profile ?? "generation";
+  const model =
+    request.model !== undefined
+      ? request.model
+      : preferredModelForAgent(
+          request.agentId,
+          undefined,
+          undefined,
+          profile,
+        );
+  const effort =
+    request.effort !== undefined
+      ? request.effort
+      : preferredEffortForAgent(
+          request.agentId,
+          model,
+          undefined,
+          undefined,
+          profile,
+        );
+  return { ...request, model, effort };
 }
 
 /**
@@ -162,7 +189,7 @@ export async function runGeneration(
 ): Promise<GenOutcome> {
   const doFetch = opts?.fetchImpl ?? fetch;
   try {
-    // Picker-less generation surfaces inherit the browser-wide model setting.
+    // Picker-less generation surfaces inherit their feature profile.
     // An explicit request value still wins, including an empty string meaning
     // "use the CLI default".
     const effectiveRequest = resolveGenerationRequest(request);
@@ -250,7 +277,7 @@ export type GenResultSummary = {
 export type GenProgress = {
   phase: GenUiPhase;
   /** Server-recorded identity of this run, unaffected by later global changes. */
-  runAgent: { id: string; model: string | null } | null;
+  runAgent: { id: string; model: string | null; effort: string | null } | null;
   stdout: string;
   validationErrors: string[];
   attempts: number;
@@ -288,7 +315,11 @@ export function reduceGenEvent(p: GenProgress, ev: GenEvent): GenProgress {
       return {
         ...p,
         phase: "spawning",
-        runAgent: { id: ev.agentId, model: ev.agentModel ?? null },
+        runAgent: {
+          id: ev.agentId,
+          model: ev.agentModel ?? null,
+          effort: ev.agentEffort ?? null,
+        },
       };
     case "phase":
       return RUN_PHASES.includes(ev.phase) ? { ...p, phase: ev.phase } : p;

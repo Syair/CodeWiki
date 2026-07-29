@@ -318,7 +318,7 @@ export type OutlineState = {
    * new global selection. `model` is null when the CLI runs its own default.
    * Persisted server-side so changing the header cannot rewrite run history.
    */
-  runAgent?: { id: string; model: string | null };
+  runAgent?: { id: string; model: string | null; effort: string | null };
   /** @deprecated Legacy batch completion reads `scope.kind === "bootstrap"`. */
   areaBootstrap?: boolean;
 

@@ -24,12 +24,14 @@ export function MalformedSection({
   agents,
   agentId,
   model,
+  effort,
   disabled,
 }: {
   malformed: MalformedPage[];
   agents: Agent[] | null;
   agentId: string;
   model: string;
+  effort: string;
   /** True while the dashboard's bulk regen is running — don't compete. */
   disabled: boolean;
 }) {
@@ -48,7 +50,9 @@ export function MalformedSection({
     try {
       const outcome = await runGeneration({
         agentId,
+        profile: "maintenance",
         model,
+        effort,
         overwriteSlug: slug,
         reformat: true,
       });
@@ -89,7 +93,12 @@ export function MalformedSection({
         </p>
         <span className="flex-1" />
         {canReformat ? (
-          <AgentModelBadge agents={agents} agentId={agentId} model={model} />
+          <AgentModelBadge
+            agents={agents}
+            agentId={agentId}
+            model={model}
+            effort={effort}
+          />
         ) : null}
         {malformed.length > 1 && canReformat && (
           <button

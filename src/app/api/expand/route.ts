@@ -34,6 +34,7 @@ type Body = {
   agentId?: string;
   /** Optional `--model` selection for the agent CLI (validated server-side). */
   model?: string;
+  effort?: string;
   /**
    * Target codebase (the calling repo). Defaults to the registry's current.
    * Must name a *registered* project — it is where the agent is spawned and
@@ -53,7 +54,7 @@ export async function POST(req: Request) {
 
     // Resolve the generation Agent up front (requested, else first available);
     // expandConcept only uses it on a real generation.
-    const agent = requireAgent(body.agentId, body.model);
+    const agent = requireAgent(body.agentId, body.model, body.effort);
 
     // The generator is a parameter of the critical section, so this is where a
     // *cancellable* one is supplied: the child is SIGTERMed when the caller

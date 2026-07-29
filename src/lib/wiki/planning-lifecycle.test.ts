@@ -136,7 +136,11 @@ describe("outline-ops", () => {
       expect(getState(cwd).batch[0].status).toBe("queued");
       expect(calls.runBatch).toHaveLength(1);
       // Records the resolved agent + model so the generation view can name it.
-      expect(getState(cwd).runAgent).toEqual({ id: "fake", model: null });
+      expect(getState(cwd).runAgent).toEqual({
+        id: "fake",
+        model: null,
+        effort: null,
+      });
     });
 
     it("launches bounded scout-ahead after foreground generation starts", () => {

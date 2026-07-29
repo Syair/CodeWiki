@@ -136,13 +136,22 @@ export async function parseJson<T>(req: Request): Promise<T> {
  * nothing on PATH — is a 409 (conflict). One home for the policy `resolveAgent`
  * leaves to its callers (see `@/lib/agents`).
  */
-export function requireAgent(agentId?: string, model?: string): Agent {
-  const resolved = resolveAgent(agentId || undefined, model || undefined);
+export function requireAgent(
+  agentId?: string,
+  model?: string,
+  effort?: string,
+): Agent {
+  const resolved = resolveAgent(
+    agentId || undefined,
+    model || undefined,
+    effort || undefined,
+  );
   if (!resolved.ok) {
     const status =
       resolved.reason === "unknown"
         ? 404
-        : resolved.reason === "unknown-model"
+        : resolved.reason === "unknown-model" ||
+            resolved.reason === "unknown-effort"
           ? 400
           : 409;
     throw new HttpError(status, resolved.message);

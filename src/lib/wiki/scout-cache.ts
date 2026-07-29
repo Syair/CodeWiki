@@ -8,7 +8,7 @@
  *
  *   - the exact scout prompt (so any prompt-template edit invalidates the cache
  *     automatically — no manual version bump needed for prompt changes),
- *   - the bound agent id + `--model` selection,
+ *   - the bound agent id + model + effort selection,
  *   - a content hash of every file in the slice's scope (seed gaps ∪ context) —
  *     the piece that makes the id-stable `area:<id>` key safe: edit a scoped
  *     file, its hash changes, the key changes, and only that one scout re-runs.
@@ -36,7 +36,7 @@ import type { ScoutResult } from "./scout-run";
  * alter a cached result *without* changing the prompt text — a prompt edit
  * already invalidates on its own, since the prompt is part of the key.
  */
-export const SCOUT_CACHE_VERSION = 3;
+export const SCOUT_CACHE_VERSION = 4;
 
 /** Sentinel hash for a scoped file that could not be read (e.g. since-deleted). */
 const MISSING = "∅"; // ∅
@@ -75,11 +75,13 @@ export function computeScoutCacheKey(input: {
   evidenceHash: string;
   agentId: string;
   model: string | null;
+  effort: string | null;
 }): string {
   const payload = JSON.stringify({
     v: SCOUT_CACHE_VERSION,
     agent: input.agentId,
     model: input.model ?? null,
+    effort: input.effort ?? null,
     prompt: input.prompt,
     evidence: input.evidenceHash,
   });

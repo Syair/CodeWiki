@@ -88,15 +88,30 @@ describe("runGeneration", () => {
     expect(seen).toEqual(["phase", "done"]);
   });
 
-  it("applies the globally preferred model when a surface omits it", async () => {
+  it("applies the requested feature profile when a surface omits model and effort", async () => {
     const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
     const values = new Map([
       [
         AGENT_PREFERENCES_STORAGE_KEY,
         JSON.stringify({
-          version: 1,
-          agentId: "claude",
-          models: { claude: "sonnet" },
+          version: 3,
+          profiles: {
+            planning: {
+              agentId: "claude",
+              models: { claude: "opus" },
+              efforts: { claude: { opus: "high" } },
+            },
+            generation: {
+              agentId: "claude",
+              models: { claude: "sonnet" },
+              efforts: { claude: { sonnet: "medium" } },
+            },
+            maintenance: {
+              agentId: "claude",
+              models: { claude: "opus" },
+              efforts: { claude: { opus: "low" } },
+            },
+          },
         }),
       ],
     ]);
@@ -112,7 +127,7 @@ describe("runGeneration", () => {
     let sent: Record<string, unknown> = {};
     try {
       await runGeneration(
-        { agentId: "claude", topic: "T" },
+        { agentId: "claude", profile: "maintenance", topic: "T" },
         {
           fetchImpl: (async (_input, init) => {
             sent = JSON.parse(String(init?.body)) as Record<string, unknown>;
@@ -136,13 +151,19 @@ describe("runGeneration", () => {
       else delete (globalThis as { localStorage?: Storage }).localStorage;
     }
 
-    expect(sent).toMatchObject({ agentId: "claude", model: "sonnet" });
+    expect(sent).toMatchObject({
+      agentId: "claude",
+      profile: "maintenance",
+      model: "opus",
+      effort: "low",
+    });
   });
 
   it("keeps an explicit CLI default frozen for the run", () => {
     expect(resolveGenerationRequest({ agentId: "claude", model: "" })).toEqual({
       agentId: "claude",
       model: "",
+      effort: "",
     });
   });
 
@@ -207,6 +228,7 @@ describe("reduceGenEvent", () => {
         kind: "start",
         agentId: "claude",
         agentModel: "sonnet",
+        agentEffort: "medium",
         topic: "T",
         type: null,
         cwd: "/x",
@@ -222,7 +244,11 @@ describe("reduceGenEvent", () => {
     expect(p.phase).toBe("done");
     expect(p.attempts).toBe(2);
     expect(p.stdout).toContain("--- retry 2 ---");
-    expect(p.runAgent).toEqual({ id: "claude", model: "sonnet" });
+    expect(p.runAgent).toEqual({
+      id: "claude",
+      model: "sonnet",
+      effort: "medium",
+    });
     expect(p.result).toEqual({
       slug: "t",
       url: "/wiki/t",

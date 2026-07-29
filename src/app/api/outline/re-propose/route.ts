@@ -10,6 +10,7 @@ type Body = {
   agentId: string;
   /** Optional `--model` selection for the agent CLI (validated server-side). */
   model?: string;
+  effort?: string;
 };
 
 /**
@@ -26,7 +27,13 @@ export async function POST(req: Request) {
 
     const { cwd, wikiDir } = await resolveAppWikiTarget();
     return opResponse(
-      await reproposePlanning({ cwd, wikiDir, agentId: body.agentId, model: body.model }),
+      await reproposePlanning({
+        cwd,
+        wikiDir,
+        agentId: body.agentId,
+        model: body.model,
+        effort: body.effort,
+      }),
     );
   });
 }

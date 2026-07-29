@@ -3,18 +3,18 @@ import type { AgentCatalogEntry } from "./catalog";
 export type AgentSelectionDisplay = {
   agentName: string;
   modelLabel: string;
+  effortLabel: string | null;
   summary: string;
   pinned: boolean;
   title: string;
 };
 
-/** User-facing description of the selector CodeWiki will pass to a CLI. The
- * empty model is deliberately explicit: it means the concrete model is not
- * known or pinned by CodeWiki, not that a model choice does not exist. */
+/** User-facing description of the model and effort CodeWiki will pass to a CLI. */
 export function describeAgentSelection(
-  agents: readonly Pick<AgentCatalogEntry, "id" | "name" | "model">[],
+  agents: readonly Pick<AgentCatalogEntry, "id" | "name" | "model" | "effort">[],
   agentId: string,
   model: string | null | undefined,
+  effort?: string | null,
 ): AgentSelectionDisplay {
   const agent = agents.find((candidate) => candidate.id === agentId);
   const agentName = agent?.name ?? agentId;
@@ -23,19 +23,27 @@ export function describeAgentSelection(
     return {
       agentName,
       modelLabel,
+      effortLabel: null,
       summary: `${agentName} · ${modelLabel}`,
       pinned: false,
-      title: `CodeWiki will not pass --model; ${agentName} will use its own configured default.`,
+      title: `CodeWiki will not pin a model or effort; ${agentName} will use its own configured defaults.`,
     };
   }
 
   const modelLabel =
     agent?.model?.options.find((option) => option.id === model)?.label ?? model;
+  const effortLabel = effort
+    ? agent?.effort?.options.find((option) => option.id === effort)?.label ?? effort
+    : null;
+  const effortSummary = effortLabel ? ` · ${effortLabel} effort` : "";
   return {
     agentName,
     modelLabel,
-    summary: `${agentName} · ${modelLabel}`,
+    effortLabel,
+    summary: `${agentName} · ${modelLabel}${effortSummary}`,
     pinned: true,
-    title: `CodeWiki will pass --model ${model} to ${agentName}.`,
+    title: effort
+      ? `CodeWiki will pin model ${model} with ${effort} effort for ${agentName}.`
+      : `CodeWiki will pass --model ${model} to ${agentName}; effort remains the CLI default.`,
   };
 }

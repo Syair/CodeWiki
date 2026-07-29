@@ -2,7 +2,7 @@ import { spawn, type ChildProcessByStdio } from "node:child_process";
 import type { Readable, Writable } from "node:stream";
 import type { AgentStatus } from "./detect";
 import { spawnSpecFor } from "./detect";
-import { modelArgsFor } from "./catalog";
+import { effortArgsFor, modelArgsFor } from "./catalog";
 
 export type InvokeOptions = {
   /** Working directory for the spawned process. Defaults to process.cwd(). */
@@ -13,6 +13,8 @@ export type InvokeOptions = {
    * catalog-constant model tokens ever reach argv (see catalog.ts).
    */
   model?: string;
+  /** Optional model-specific reasoning effort, validated against the catalog. */
+  effort?: string;
 };
 
 /**
@@ -21,11 +23,18 @@ export type InvokeOptions = {
  * model token is allowlist-checked by `modelArgsFor`, so the result is still
  * entirely composed of catalog constants.
  */
-function buildInvokeArgs(agent: AgentStatus, model?: string): string[] {
-  const resolved = modelArgsFor(agent, model);
-  if (!resolved.ok) throw new Error(resolved.message);
+function buildInvokeArgs(agent: AgentStatus, model?: string, effort?: string): string[] {
+  const resolvedModel = modelArgsFor(agent, model);
+  if (!resolvedModel.ok) throw new Error(resolvedModel.message);
+  const resolvedEffort = effortArgsFor(agent, model, effort);
+  if (!resolvedEffort.ok) throw new Error(resolvedEffort.message);
   const args = [...agent.invokeArgs];
-  if (resolved.args.length > 0) args.splice(resolved.spliceAt, 0, ...resolved.args);
+  if (resolvedModel.args.length > 0) {
+    args.splice(resolvedModel.spliceAt, 0, ...resolvedModel.args);
+  }
+  if (resolvedEffort.args.length > 0) {
+    args.splice(resolvedEffort.spliceAt, 0, ...resolvedEffort.args);
+  }
   return args;
 }
 
@@ -52,7 +61,10 @@ export function invokeAgent(
       `Agent "${agent.id}" is not available — binary "${agent.binary}" was not found on PATH.`,
     );
   }
-  const spec = spawnSpecFor(agent.path, buildInvokeArgs(agent, options.model));
+  const spec = spawnSpecFor(
+    agent.path,
+    buildInvokeArgs(agent, options.model, options.effort),
+  );
   const child = spawn(spec.file, spec.args, {
     cwd: options.cwd ?? process.cwd(),
     shell: spec.shell,

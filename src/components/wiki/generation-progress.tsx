@@ -71,6 +71,7 @@ export function GenerationProgress({
             <AgentModelBadge
               agentId={progress.runAgent.id}
               model={progress.runAgent.model}
+              effort={progress.runAgent.effort}
               prefix="Run"
               className="mt-2"
             />

@@ -26,6 +26,7 @@ describe("GraphHealthSection", () => {
         agents: null,
         agentId: "",
         model: "",
+        effort: "",
       }),
     );
 

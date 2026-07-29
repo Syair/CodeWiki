@@ -73,7 +73,11 @@ import { cancelScoutAhead, startScoutAhead } from "./scout-ahead";
 /* ------------------------------------------------------------------------ */
 
 export type PlanningLifecycleDeps = {
-  resolveAgent: (agentId: string, model?: string) => ResolveAgentResult;
+  resolveAgent: (
+    agentId: string,
+    model?: string,
+    effort?: string,
+  ) => ResolveAgentResult;
   runBatch: (opts: StartBatchOptions) => Promise<void>;
   retryOnePage: (opts: Parameters<typeof retryOnePage>[0]) => Promise<void>;
   /** Live Coverage computation (COD-69) — injected so ops test with a stub report. */
@@ -116,11 +120,18 @@ export type EditAction =
  * `batching`, and kick off the bounded-concurrency runner. Valid from `review`.
  */
 export function approveOutline(
-  input: { cwd: string; wikiDir: string; agentId: string; model?: string; pageIds: string[] },
+  input: {
+    cwd: string;
+    wikiDir: string;
+    agentId: string;
+    model?: string;
+    effort?: string;
+    pageIds: string[];
+  },
   deps: PlanningLifecycleDeps = defaultDeps,
 ): PlanningResult {
   const { cwd, wikiDir, agentId, pageIds } = input;
-  const resolved = deps.resolveAgent(agentId, input.model);
+  const resolved = deps.resolveAgent(agentId, input.model, input.effort);
   if (!resolved.ok) return agentError(resolved);
 
   const state = getState(cwd);
@@ -164,7 +175,11 @@ export function approveOutline(
 
   patchState(cwd, {
     batch: seeded,
-    runAgent: { id: resolved.agent.id, model: resolved.agent.model },
+    runAgent: {
+      id: resolved.agent.id,
+      model: resolved.agent.model,
+      effort: resolved.agent.effort,
+    },
   });
   recordPlanningApprovedPages(cwd, seeded.length);
   newAbortController(cwd);
@@ -203,11 +218,18 @@ export function approveOutline(
  * after a partial failure) or `batching`.
  */
 export function retryOutlinePage(
-  input: { cwd: string; wikiDir: string; agentId: string; model?: string; pageId: string },
+  input: {
+    cwd: string;
+    wikiDir: string;
+    agentId: string;
+    model?: string;
+    effort?: string;
+    pageId: string;
+  },
   deps: PlanningLifecycleDeps = defaultDeps,
 ): PlanningResult {
   const { cwd, wikiDir, agentId, pageId } = input;
-  const resolved = deps.resolveAgent(agentId, input.model);
+  const resolved = deps.resolveAgent(agentId, input.model, input.effort);
   if (!resolved.ok) return agentError(resolved);
 
   const state = getState(cwd);
@@ -234,7 +256,11 @@ export function retryOutlinePage(
   if (!live || live.signal.aborted) newAbortController(cwd);
   // A retry may run under a different picked model than the original batch.
   patchState(cwd, {
-    runAgent: { id: resolved.agent.id, model: resolved.agent.model },
+    runAgent: {
+      id: resolved.agent.id,
+      model: resolved.agent.model,
+      effort: resolved.agent.effort,
+    },
   });
 
   void deps
@@ -360,7 +386,14 @@ export function editOutline(input: { cwd: string; action: EditAction }): Plannin
 
 
 export async function approveOutlineWithBacklog(
-  input: { cwd: string; wikiDir: string; agentId: string; model?: string; pageIds: string[] },
+  input: {
+    cwd: string;
+    wikiDir: string;
+    agentId: string;
+    model?: string;
+    effort?: string;
+    pageIds: string[];
+  },
   deps: PlanningLifecycleDeps = defaultDeps,
 ): Promise<PlanningResult> {
   const state = getState(input.cwd);

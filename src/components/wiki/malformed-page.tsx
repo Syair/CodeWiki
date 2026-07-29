@@ -30,7 +30,9 @@ export function MalformedPageView({
   source: string;
 }) {
   const router = useRouter();
-  const { agents, agentId, model } = useAgents();
+  const { agents, agentId, model, effort } = useAgents({
+    profile: "maintenance",
+  });
   const [progress, setProgress] = useState(INITIAL_GEN_PROGRESS);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +46,14 @@ export function MalformedPageView({
     setProgress(INITIAL_GEN_PROGRESS);
     try {
       const outcome = await runGeneration(
-        { agentId, model, overwriteSlug: slug, reformat: true },
+        {
+          agentId,
+          profile: "maintenance",
+          model,
+          effort,
+          overwriteSlug: slug,
+          reformat: true,
+        },
         { onEvent: (ev) => setProgress((p) => reduceGenEvent(p, ev)) },
       );
       if (outcome.ok) router.refresh();
@@ -87,6 +96,7 @@ export function MalformedPageView({
                 agents={agents}
                 agentId={progress.runAgent?.id ?? agentId}
                 model={progress.runAgent?.model ?? model}
+                effort={progress.runAgent?.effort ?? effort}
                 prefix={running ? "Run" : "Using"}
               />
             ) : null}

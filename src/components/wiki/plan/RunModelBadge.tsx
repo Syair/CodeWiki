@@ -14,5 +14,12 @@ export function RunModelBadge({
   runAgent: OutlineStateSnapshot["runAgent"];
 }) {
   if (!runAgent) return null;
-  return <AgentModelBadge agentId={runAgent.id} model={runAgent.model} prefix="Run" />;
+  return (
+    <AgentModelBadge
+      agentId={runAgent.id}
+      model={runAgent.model}
+      effort={runAgent.effort}
+      prefix="Run"
+    />
+  );
 }

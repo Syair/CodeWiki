@@ -10,6 +10,7 @@ export const dynamic = "force-dynamic";
 const Body = z.object({
   agentId: z.string().min(1),
   model: z.string().min(1).optional(),
+  effort: z.string().min(1).optional(),
   pageId: z.string().min(1),
 });
 
@@ -26,9 +27,11 @@ export async function POST(req: Request) {
     if (!parsed.success) {
       throw new HttpError(400, "Invalid body");
     }
-    const { agentId, model, pageId } = parsed.data;
+    const { agentId, model, effort, pageId } = parsed.data;
 
     const { cwd, wikiDir } = await resolveAppWikiTarget();
-    return opResponse(retryOutlinePage({ cwd, wikiDir, agentId, model, pageId }));
+    return opResponse(
+      retryOutlinePage({ cwd, wikiDir, agentId, model, effort, pageId }),
+    );
   });
 }

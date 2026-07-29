@@ -83,7 +83,7 @@ describe("createCliAgent", () => {
     expect(() => createCliAgent(status)).toThrow(/not available/);
   });
 
-  it("exposes only id + version from the status", () => {
+  it("exposes only invocation identity from the status", () => {
     const status: AgentStatus = {
       id: "claude",
       name: "Claude",
@@ -98,8 +98,15 @@ describe("createCliAgent", () => {
     expect(agent.version).toBe("1.2.3");
     // Unbound model defaults to null.
     expect(agent.model).toBeNull();
-    // The port hides detection internals (but does expose the bound model).
-    expect(Object.keys(agent)).toEqual(["id", "version", "model", "invoke"]);
+    expect(agent.effort).toBeNull();
+    // The port hides detection internals but exposes the bound run identity.
+    expect(Object.keys(agent)).toEqual([
+      "id",
+      "version",
+      "model",
+      "effort",
+      "invoke",
+    ]);
   });
 
   it("spawns a real process and pipes the prompt over stdin", async () => {

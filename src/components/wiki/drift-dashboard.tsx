@@ -63,7 +63,9 @@ type Props = {
 export function DriftDashboard({ pages, graph, malformed, headSha }: Props) {
   const router = useRouter();
   const [, startTransition] = useTransition();
-  const { agents, agentId, model } = useAgents();
+  const { agents, agentId, model, effort } = useAgents({
+    profile: "maintenance",
+  });
   const [runState, setRunState] = useState<Record<string, RunStatus>>({});
   const [runErrors, setRunErrors] = useState<Record<string, string>>({});
   const [running, setRunning] = useState(false);
@@ -71,6 +73,7 @@ export function DriftDashboard({ pages, graph, malformed, headSha }: Props) {
   const [activeRunAgent, setActiveRunAgent] = useState<{
     id: string;
     model: string;
+    effort: string;
   } | null>(null);
   // Bulk refresh can still spend several bounded Agent calls, so it gets an
   // explicit confirm step rather than firing on the first click.
@@ -93,7 +96,7 @@ export function DriftDashboard({ pages, graph, malformed, headSha }: Props) {
 
   const runBulk = async (slugs: string[]) => {
     if (running || !agentId || slugs.length === 0) return;
-    const runAgent = { id: agentId, model };
+    const runAgent = { id: agentId, model, effort };
     setActiveRunAgent(runAgent);
     setRunning(true);
     cancelRef.current.cancelled = false;
@@ -106,6 +109,7 @@ export function DriftDashboard({ pages, graph, malformed, headSha }: Props) {
       {
         agentId: runAgent.id,
         model: runAgent.model,
+        effort: runAgent.effort,
         slugs,
       },
       abort.signal,
@@ -189,6 +193,7 @@ export function DriftDashboard({ pages, graph, malformed, headSha }: Props) {
               agents={agents}
               agentId={activeRunAgent?.id ?? agentId}
               model={activeRunAgent?.model ?? model}
+              effort={activeRunAgent?.effort ?? effort}
               prefix={running ? "Run" : "Using"}
             />
           ) : null}
@@ -234,6 +239,7 @@ export function DriftDashboard({ pages, graph, malformed, headSha }: Props) {
               agents={agents}
               agentId={agentId}
               model={model}
+              effort={effort}
               prefix="Will use"
               className="mt-2"
             />
@@ -297,6 +303,7 @@ export function DriftDashboard({ pages, graph, malformed, headSha }: Props) {
           agents={agents}
           agentId={agentId}
           model={model}
+          effort={effort}
           disabled={running}
         />
 
@@ -330,6 +337,7 @@ export function DriftDashboard({ pages, graph, malformed, headSha }: Props) {
             agents={agents}
             agentId={agentId}
             model={model}
+            effort={effort}
           />
         )}
       </div>

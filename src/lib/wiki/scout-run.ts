@@ -301,6 +301,7 @@ export function withScoutCache(
       evidenceHash,
       agentId: input.agent.id,
       model: input.agent.model,
+      effort: input.agent.effort,
     });
 
     const cached = await readScoutCache(opts.dir, key);

@@ -36,6 +36,7 @@ export function useGeneration(): {
       runAgent: {
         id: effectiveRequest.agentId,
         model: effectiveRequest.model || null,
+        effort: effectiveRequest.effort || null,
       },
     });
     setRunning(true);

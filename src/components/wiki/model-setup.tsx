@@ -1,0 +1,147 @@
+"use client";
+
+import {
+  BrainCircuit,
+  FileText,
+  Loader2,
+  Sparkles,
+  Wrench,
+  type LucideIcon,
+} from "lucide-react";
+import {
+  AGENT_FEATURE_PROFILES,
+  type AgentFeatureProfile,
+} from "@/lib/agents/preferences";
+import { AgentPicker } from "./agent-picker";
+import { AgentModelBadge } from "./agent-model-control";
+import { useAgentSettings } from "./use-agents";
+
+const PROFILE_ICONS: Record<AgentFeatureProfile, LucideIcon> = {
+  planning: BrainCircuit,
+  generation: FileText,
+  maintenance: Wrench,
+};
+
+export function ModelSetup() {
+  const {
+    agents,
+    selections,
+    setAgentId,
+    setModel,
+    setEffort,
+    loadError,
+  } = useAgentSettings();
+
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="mx-auto w-full max-w-5xl px-5 py-8 sm:px-8 sm:py-10">
+        <div className="max-w-3xl">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-primary">
+            Cost and quality
+          </p>
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+            Model setup
+          </h1>
+          <p className="mt-3 text-sm leading-6 text-muted-foreground">
+            Choose the coding Agent, model, and reasoning effort for each kind
+            of work. Settings are saved in this browser and snapshotted when a
+            run starts.
+          </p>
+        </div>
+
+        <div className="mt-6 rounded-lg border border-sky-200 bg-sky-50/70 px-4 py-3 text-sm text-sky-950 dark:border-sky-900 dark:bg-sky-950/30 dark:text-sky-100">
+          <div className="flex items-start gap-2.5">
+            <Sparkles className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <p>
+              A practical default is a stronger model for Planning &amp; survey,
+              a middle tier at Medium effort for Page writing, and Low or Medium
+              effort for routine Maintenance.
+            </p>
+          </div>
+        </div>
+
+        {loadError ? (
+          <p className="mt-6 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-900 dark:bg-red-950/40 dark:text-red-100">
+            {loadError}
+          </p>
+        ) : null}
+
+        <div className="mt-8 grid gap-5">
+          {AGENT_FEATURE_PROFILES.map((profile) => {
+            const Icon = PROFILE_ICONS[profile.id];
+            const selection = selections[profile.id];
+            return (
+              <section
+                key={profile.id}
+                aria-labelledby={`profile-${profile.id}`}
+                className="rounded-xl border border-border bg-card shadow-sm"
+              >
+                <div className="border-b border-border bg-muted/20 px-5 py-4 sm:px-6">
+                  <div className="flex flex-wrap items-start gap-3">
+                    <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                      <Icon className="size-4" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h2
+                        id={`profile-${profile.id}`}
+                        className="text-base font-semibold"
+                      >
+                        {profile.label}
+                      </h2>
+                      <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                        {profile.description}
+                      </p>
+                    </div>
+                    {selection.agentId ? (
+                      <AgentModelBadge
+                        agents={agents}
+                        agentId={selection.agentId}
+                        model={selection.model}
+                        effort={selection.effort}
+                        prefix="Current"
+                      />
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="px-5 py-5 sm:px-6">
+                  {agents === null ? (
+                    <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
+                      <Loader2 className="size-4 animate-spin" />
+                      Detecting coding Agents…
+                    </div>
+                  ) : (
+                    <AgentPicker
+                      agents={agents}
+                      agentId={selection.agentId}
+                      onSelect={(id) => setAgentId(profile.id, id)}
+                      availableOnly
+                      model={selection.model}
+                      onSelectModel={(model) => setModel(profile.id, model)}
+                      effort={selection.effort}
+                      onSelectEffort={(effort) =>
+                        setEffort(profile.id, effort)
+                      }
+                    />
+                  )}
+                  <p className="mt-4 border-t border-border pt-3 text-xs leading-5 text-muted-foreground">
+                    <span className="font-medium text-foreground">
+                      Recommendation:
+                    </span>{" "}
+                    {profile.recommendation}
+                  </p>
+                </div>
+              </section>
+            );
+          })}
+        </div>
+
+        <p className="mt-6 text-xs leading-5 text-muted-foreground">
+          CLI default leaves the model or effort to your local Claude Code or
+          Codex configuration. Pin both when you want predictable cost per
+          feature.
+        </p>
+      </div>
+    </div>
+  );
+}

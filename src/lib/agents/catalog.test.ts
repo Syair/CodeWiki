@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AGENTS, modelArgsFor } from "./catalog";
+import { AGENTS, effortArgsFor, modelArgsFor } from "./catalog";
 
 const claude = AGENTS.find((a) => a.id === "claude")!;
 const codex = AGENTS.find((a) => a.id === "codex")!;
@@ -8,11 +8,15 @@ const codex = AGENTS.find((a) => a.id === "codex")!;
 function argvWithModel(
   entry: (typeof AGENTS)[number],
   model: string | undefined,
+  effort?: string,
 ): string[] {
   const r = modelArgsFor(entry, model);
   if (!r.ok) throw new Error(r.message);
+  const e = effortArgsFor(entry, model, effort);
+  if (!e.ok) throw new Error(e.message);
   const args = [...entry.invokeArgs];
   if (r.args.length > 0) args.splice(r.spliceAt, 0, ...r.args);
+  if (e.args.length > 0) args.splice(e.spliceAt, 0, ...e.args);
   return args;
 }
 
@@ -47,6 +51,30 @@ describe("modelArgsFor", () => {
   });
 });
 
+describe("effortArgsFor", () => {
+  it("maps Claude effort to its native flag", () => {
+    expect(effortArgsFor(claude, "sonnet", "medium")).toEqual({
+      ok: true,
+      args: ["--effort", "medium"],
+      spliceAt: 0,
+    });
+  });
+
+  it("maps Codex effort to a fixed config override", () => {
+    expect(effortArgsFor(codex, "gpt-5.6-terra", "low")).toEqual({
+      ok: true,
+      args: ["--config", 'model_reasoning_effort="low"'],
+      spliceAt: 1,
+    });
+  });
+
+  it("requires a pinned model and rejects unsupported levels", () => {
+    expect(effortArgsFor(claude, undefined, "low")).toMatchObject({ ok: false });
+    expect(effortArgsFor(claude, "haiku", "low")).toMatchObject({ ok: false });
+    expect(effortArgsFor(codex, "gpt-5.4", "max")).toMatchObject({ ok: false });
+  });
+});
+
 describe("model argv ordering", () => {
   it("splices --model before claude's -p", () => {
     expect(argvWithModel(claude, "opus")).toEqual(["--model", "opus", "-p"]);
@@ -64,5 +92,23 @@ describe("model argv ordering", () => {
   it("leaves the invocation untouched with no model", () => {
     expect(argvWithModel(claude, undefined)).toEqual(["-p"]);
     expect(argvWithModel(codex, undefined)).toEqual(["exec", "-"]);
+  });
+
+  it("splices model and effort before each CLI stdin marker", () => {
+    expect(argvWithModel(claude, "sonnet", "medium")).toEqual([
+      "--effort",
+      "medium",
+      "--model",
+      "sonnet",
+      "-p",
+    ]);
+    expect(argvWithModel(codex, "gpt-5.6-terra", "low")).toEqual([
+      "exec",
+      "--config",
+      'model_reasoning_effort="low"',
+      "--model",
+      "gpt-5.6-terra",
+      "-",
+    ]);
   });
 });

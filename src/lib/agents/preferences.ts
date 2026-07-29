@@ -6,14 +6,51 @@ import {
 
 export const AGENT_PREFERENCES_STORAGE_KEY = "codewiki-agent-preferences";
 const AGENT_PREFERENCES_CHANGE_EVENT = "codewiki-agent-preferences-change";
-const PREFERENCES_VERSION = 1;
+const PREFERENCES_VERSION = 3;
 
-/** Browser-wide Agent defaults. Models are keyed by Agent because provider
- * model ids are not interchangeable. */
+export const AGENT_FEATURE_PROFILES = [
+  {
+    id: "planning",
+    label: "Planning & survey",
+    shortLabel: "Planning",
+    description:
+      "Codebase survey, structure proposals, Coverage, Area planning, Discovery, and re-proposals.",
+    recommendation:
+      "Use your strongest model here. High effort suits first-time bootstrap; Medium is usually enough for established wikis.",
+  },
+  {
+    id: "generation",
+    label: "Page writing",
+    shortLabel: "Writing",
+    description:
+      "New pages, approved planning batches, and content expanded from a selection.",
+    recommendation:
+      "A middle-tier model at Medium effort is the usual cost-quality sweet spot.",
+  },
+  {
+    id: "maintenance",
+    label: "Maintenance",
+    shortLabel: "Maintenance",
+    description:
+      "Stale-page refresh, regeneration, malformed-page repair, and graph repair.",
+    recommendation:
+      "Use Low or Medium effort unless the repair requires structural judgment.",
+  },
+] as const;
+
+export type AgentFeatureProfile = (typeof AGENT_FEATURE_PROFILES)[number]["id"];
+
+export type AgentProfilePreferences = {
+  agentId: string;
+  /** Models are keyed by Agent because provider ids are not interchangeable. */
+  models: Record<string, string>;
+  /** Effort is remembered per Agent and model because support differs by tier. */
+  efforts: Record<string, Record<string, string>>;
+};
+
 export type AgentPreferences = {
   version: typeof PREFERENCES_VERSION;
-  agentId: string;
-  models: Record<string, string>;
+  profiles: Record<AgentFeatureProfile, AgentProfilePreferences>;
 };
 
 export type SelectableAgent = {
@@ -22,79 +59,205 @@ export type SelectableAgent = {
   model?: AgentModelConfig;
 };
 
-export type AgentSelection = { agentId: string; model: string };
+export type AgentSelection = { agentId: string; model: string; effort: string };
 
-function emptyPreferences(): AgentPreferences {
-  return { version: PREFERENCES_VERSION, agentId: "", models: {} };
+function emptyProfile(): AgentProfilePreferences {
+  return { agentId: "", models: {}, efforts: {} };
 }
 
-/** Parse storage defensively. A malformed or older browser value must never
- * block an Agent picker from rendering. */
+function emptyPreferences(): AgentPreferences {
+  return {
+    version: PREFERENCES_VERSION,
+    profiles: {
+      planning: emptyProfile(),
+      generation: emptyProfile(),
+      maintenance: emptyProfile(),
+    },
+  };
+}
+
+function parseProfile(value: unknown): AgentProfilePreferences {
+  if (!value || typeof value !== "object") return emptyProfile();
+  const record = value as Record<string, unknown>;
+  const models: Record<string, string> = {};
+  if (record.models && typeof record.models === "object") {
+    for (const [agentId, model] of Object.entries(
+      record.models as Record<string, unknown>,
+    )) {
+      if (typeof model === "string" && model.length > 0) models[agentId] = model;
+    }
+  }
+
+  const efforts: Record<string, Record<string, string>> = {};
+  if (record.efforts && typeof record.efforts === "object") {
+    for (const [agentId, values] of Object.entries(
+      record.efforts as Record<string, unknown>,
+    )) {
+      if (!values || typeof values !== "object") continue;
+      const perModel: Record<string, string> = {};
+      for (const [model, effort] of Object.entries(
+        values as Record<string, unknown>,
+      )) {
+        if (typeof effort === "string" && effort.length > 0) {
+          perModel[model] = effort;
+        }
+      }
+      if (Object.keys(perModel).length > 0) efforts[agentId] = perModel;
+    }
+  }
+
+  return {
+    agentId: typeof record.agentId === "string" ? record.agentId : "",
+    models,
+    efforts,
+  };
+}
+
+/** Parse storage defensively and migrate the former one-global-default shape
+ * into every feature profile. That preserves behavior until the user chooses
+ * deliberately different planning, writing, and maintenance settings. */
 export function parseAgentPreferences(raw: string | null): AgentPreferences {
   if (!raw) return emptyPreferences();
   try {
     const value = JSON.parse(raw) as unknown;
     if (!value || typeof value !== "object") return emptyPreferences();
     const record = value as Record<string, unknown>;
-    if (record.version !== PREFERENCES_VERSION) return emptyPreferences();
 
-    const models: Record<string, string> = {};
-    if (record.models && typeof record.models === "object") {
-      for (const [agentId, model] of Object.entries(
-        record.models as Record<string, unknown>,
-      )) {
-        if (typeof model === "string" && model.length > 0) models[agentId] = model;
-      }
+    if (record.version === PREFERENCES_VERSION) {
+      const profiles =
+        record.profiles && typeof record.profiles === "object"
+          ? (record.profiles as Record<string, unknown>)
+          : {};
+      return {
+        version: PREFERENCES_VERSION,
+        profiles: {
+          planning: parseProfile(profiles.planning),
+          generation: parseProfile(profiles.generation),
+          maintenance: parseProfile(profiles.maintenance),
+        },
+      };
     }
-    return {
-      version: PREFERENCES_VERSION,
-      agentId: typeof record.agentId === "string" ? record.agentId : "",
-      models,
-    };
+
+    if (record.version === 1 || record.version === 2) {
+      const migrated = parseProfile(record);
+      return {
+        version: PREFERENCES_VERSION,
+        profiles: {
+          planning: structuredCloneProfile(migrated),
+          generation: structuredCloneProfile(migrated),
+          maintenance: structuredCloneProfile(migrated),
+        },
+      };
+    }
+
+    return emptyPreferences();
   } catch {
     return emptyPreferences();
   }
+}
+
+function structuredCloneProfile(
+  profile: AgentProfilePreferences,
+): AgentProfilePreferences {
+  return {
+    agentId: profile.agentId,
+    models: { ...profile.models },
+    efforts: Object.fromEntries(
+      Object.entries(profile.efforts).map(([agentId, values]) => [
+        agentId,
+        { ...values },
+      ]),
+    ),
+  };
 }
 
 export function serializeAgentPreferences(preferences: AgentPreferences): string {
   return JSON.stringify(preferences);
 }
 
+function withProfile(
+  preferences: AgentPreferences,
+  profile: AgentFeatureProfile,
+  update: (current: AgentProfilePreferences) => AgentProfilePreferences,
+): AgentPreferences {
+  return {
+    ...preferences,
+    profiles: {
+      ...preferences.profiles,
+      [profile]: update(preferences.profiles[profile]),
+    },
+  };
+}
+
 export function withPreferredAgent(
   preferences: AgentPreferences,
   agentId: string,
+  profile: AgentFeatureProfile = "generation",
 ): AgentPreferences {
-  return { ...preferences, agentId };
+  return withProfile(preferences, profile, (current) => ({
+    ...current,
+    agentId,
+  }));
 }
 
 export function withPreferredModel(
   preferences: AgentPreferences,
   agentId: string,
   model: string,
+  profile: AgentFeatureProfile = "generation",
 ): AgentPreferences {
-  const models = { ...preferences.models };
-  if (model) models[agentId] = model;
-  else delete models[agentId];
-  return { ...preferences, models };
+  return withProfile(preferences, profile, (current) => {
+    const models = { ...current.models };
+    if (model) models[agentId] = model;
+    else delete models[agentId];
+    return { ...current, models };
+  });
 }
 
-/** Resolve stored preferences against what is executable and currently
- * allowlisted. Stale Agent/model ids degrade to the first available Agent and
- * that CLI's own default instead of producing a server-side 400. */
+export function withPreferredEffort(
+  preferences: AgentPreferences,
+  agentId: string,
+  model: string,
+  effort: string,
+  profile: AgentFeatureProfile = "generation",
+): AgentPreferences {
+  if (!model) return preferences;
+  return withProfile(preferences, profile, (current) => {
+    const efforts = { ...current.efforts };
+    const perModel = { ...(efforts[agentId] ?? {}) };
+    if (effort) perModel[model] = effort;
+    else delete perModel[model];
+    if (Object.keys(perModel).length > 0) efforts[agentId] = perModel;
+    else delete efforts[agentId];
+    return { ...current, efforts };
+  });
+}
+
+/** Resolve one feature profile against executable, currently allowlisted
+ * agents. Stale values degrade to the first available Agent and CLI defaults. */
 export function resolveAgentSelection(
   agents: readonly SelectableAgent[],
   preferences: AgentPreferences,
+  profile: AgentFeatureProfile = "generation",
 ): AgentSelection {
+  const saved = preferences.profiles[profile];
   const selected =
-    agents.find((agent) => agent.available && agent.id === preferences.agentId) ??
+    agents.find((agent) => agent.available && agent.id === saved.agentId) ??
     agents.find((agent) => agent.available);
-  if (!selected) return { agentId: "", model: "" };
+  if (!selected) return { agentId: "", model: "", effort: "" };
 
-  const requested = preferences.models[selected.id] ?? "";
+  const requested = saved.models[selected.id] ?? "";
   const model = selected.model?.options.some((option) => option.id === requested)
     ? requested
     : "";
-  return { agentId: selected.id, model };
+  const modelOption = selected.model?.options.find((option) => option.id === model);
+  const requestedEffort = model ? saved.efforts[selected.id]?.[model] ?? "" : "";
+  const effort = modelOption?.efforts?.includes(
+    requestedEffort as NonNullable<typeof modelOption.efforts>[number],
+  )
+    ? requestedEffort
+    : "";
+  return { agentId: selected.id, model, effort };
 }
 
 let inMemorySnapshot = "";
@@ -111,7 +274,9 @@ function browserStorage(): Storage | null {
  * identity while still reflecting same-tab and cross-tab writes. */
 export function readAgentPreferencesSnapshot(): string {
   try {
-    return browserStorage()?.getItem(AGENT_PREFERENCES_STORAGE_KEY) ?? inMemorySnapshot;
+    return (
+      browserStorage()?.getItem(AGENT_PREFERENCES_STORAGE_KEY) ?? inMemorySnapshot
+    );
   } catch {
     return inMemorySnapshot;
   }
@@ -145,16 +310,37 @@ export function subscribeAgentPreferences(onChange: () => void): () => void {
   };
 }
 
-/** Model default for request paths that do not render a picker themselves
- * (Drift, malformed-page repair, graph repair, and selection Expansion). */
+/** Validated model for picker-less paths. */
 export function preferredModelForAgent(
   agentId: string,
   preferences: AgentPreferences = readAgentPreferences(),
   catalog: readonly Pick<AgentCatalogEntry, "id" | "model">[] = AGENTS,
+  profile: AgentFeatureProfile = "generation",
 ): string {
   const agent = catalog.find((entry) => entry.id === agentId);
-  const requested = preferences.models[agentId] ?? "";
+  const requested = preferences.profiles[profile].models[agentId] ?? "";
   return agent?.model?.options.some((option) => option.id === requested)
+    ? requested
+    : "";
+}
+
+/** Validated effort for picker-less paths. */
+export function preferredEffortForAgent(
+  agentId: string,
+  model: string,
+  preferences: AgentPreferences = readAgentPreferences(),
+  catalog: readonly Pick<AgentCatalogEntry, "id" | "model">[] = AGENTS,
+  profile: AgentFeatureProfile = "generation",
+): string {
+  if (!model) return "";
+  const modelOption = catalog
+    .find((entry) => entry.id === agentId)
+    ?.model?.options.find((option) => option.id === model);
+  const requested =
+    preferences.profiles[profile].efforts[agentId]?.[model] ?? "";
+  return modelOption?.efforts?.includes(
+    requested as NonNullable<typeof modelOption.efforts>[number],
+  )
     ? requested
     : "";
 }

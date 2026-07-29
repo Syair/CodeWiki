@@ -54,7 +54,15 @@ export function RegenerateModal({
 }: Props) {
   const router = useRouter();
   const [, startTransition] = useTransition();
-  const { agents, agentId, setAgentId, model, setModel } = useAgents(open);
+  const {
+    agents,
+    agentId,
+    setAgentId,
+    model,
+    setModel,
+    effort,
+    setEffort,
+  } = useAgents({ profile: "maintenance", enabled: open });
   const {
     progress,
     running: generationRunning,
@@ -92,7 +100,12 @@ export function RegenerateModal({
     abortRef.current = abort;
     setLocal({ phase: "running", action: "refresh" });
     const result = await runPageRefresh(
-      { slug, agentId, ...(model ? { model } : {}) },
+      {
+        slug,
+        agentId,
+        ...(model ? { model } : {}),
+        ...(effort ? { effort } : {}),
+      },
       abort.signal,
     );
     abortRef.current = null;
@@ -161,7 +174,9 @@ export function RegenerateModal({
     setLocal({ phase: "idle" });
     void runGeneration({
       agentId,
+      profile: "maintenance",
       ...(model ? { model } : {}),
+      ...(effort ? { effort } : {}),
       overwriteSlug: slug,
     });
   };
@@ -368,6 +383,8 @@ export function RegenerateModal({
           setAgentId={setAgentId}
           model={model}
           setModel={setModel}
+          effort={effort}
+          setEffort={setEffort}
           onRebuild={rebuild}
           canRunAgent={!!agentId && availableAgents.length > 0}
         />
@@ -437,6 +454,8 @@ function ConfirmView({
   setAgentId,
   model,
   setModel,
+  effort,
+  setEffort,
   onRebuild,
   canRunAgent,
 }: {
@@ -449,6 +468,8 @@ function ConfirmView({
   setAgentId: (id: string) => void;
   model: string;
   setModel: (id: string) => void;
+  effort: string;
+  setEffort: (id: string) => void;
   onRebuild: () => void;
   canRunAgent: boolean;
 }) {
@@ -489,7 +510,7 @@ function ConfirmView({
 
       <div>
         <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-          Agent for localized refresh
+          Maintenance profile
         </p>
         <AgentModelField
           agents={agents}
@@ -497,6 +518,8 @@ function ConfirmView({
           setAgentId={setAgentId}
           model={model}
           setModel={setModel}
+          effort={effort}
+          setEffort={setEffort}
         />
       </div>
 

@@ -22,8 +22,16 @@ export function GenerateModal({
   const [, startTransition] = useTransition();
   const [topic, setTopic] = useState("");
   const [pageType, setPageType] = useState<PageType | "">("");
-  const { agents, agentId, setAgentId, model, setModel, loadError } =
-    useAgents(open);
+  const {
+    agents,
+    agentId,
+    setAgentId,
+    model,
+    setModel,
+    effort,
+    setEffort,
+    loadError,
+  } = useAgents({ profile: "generation", enabled: open });
   const { progress, running, run, cancel, reset } = useGeneration();
 
   // Abort streaming if the modal closes mid-flight.
@@ -36,6 +44,7 @@ export function GenerateModal({
     void run({
       agentId,
       ...(model ? { model } : {}),
+      ...(effort ? { effort } : {}),
       topic: topic.trim(),
       ...(pageType ? { type: pageType } : {}),
     });
@@ -164,6 +173,8 @@ export function GenerateModal({
             setAgentId={setAgentId}
             model={model}
             setModel={setModel}
+            effort={effort}
+            setEffort={setEffort}
             topic={topic}
             setTopic={setTopic}
             pageType={pageType}
@@ -213,6 +224,8 @@ function FormView({
   setAgentId,
   model,
   setModel,
+  effort,
+  setEffort,
   topic,
   setTopic,
   pageType,
@@ -223,6 +236,8 @@ function FormView({
   setAgentId: (v: string) => void;
   model: string;
   setModel: (v: string) => void;
+  effort: string;
+  setEffort: (v: string) => void;
   topic: string;
   setTopic: (v: string) => void;
   pageType: PageType | "";
@@ -263,8 +278,8 @@ function FormView({
       </Field>
 
       <Field
-        label="Agent and model"
-        hint="This global default is snapshotted when generation starts."
+        label="Page writing profile"
+        hint="This profile is snapshotted when generation starts."
       >
         <AgentModelField
           agents={agents}
@@ -272,6 +287,8 @@ function FormView({
           setAgentId={setAgentId}
           model={model}
           setModel={setModel}
+          effort={effort}
+          setEffort={setEffort}
         />
       </Field>
     </div>

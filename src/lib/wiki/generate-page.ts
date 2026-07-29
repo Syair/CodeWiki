@@ -173,6 +173,7 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
     agentId: agent.id,
     agentVersion: agent.version,
     agentModel: agent.model,
+    agentEffort: agent.effort,
     topic,
     type,
     cwd,

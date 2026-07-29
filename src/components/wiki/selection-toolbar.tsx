@@ -6,7 +6,7 @@ import { Search, Sparkles, Loader2, ArrowRight, AlertCircle } from "lucide-react
 import { runGeneration } from "@/lib/wiki/gen-events";
 import type { RelatedHit } from "@/lib/wiki/find-related";
 import { readActionResponse } from "@/lib/http/action-result";
-import { fetchAgents, readGlobalAgentSelection } from "./use-agents";
+import { fetchAgents, readAgentSelection } from "./use-agents";
 import { AgentModelBadge } from "./agent-model-control";
 
 /**
@@ -40,9 +40,13 @@ type Mode =
       kind: "expanding";
       phase: string;
       error?: string;
-      runAgent?: { id: string; model: string };
+      runAgent?: { id: string; model: string; effort: string };
     }
-  | { kind: "expanded"; url: string; runAgent: { id: string; model: string } };
+  | {
+      kind: "expanded";
+      url: string;
+      runAgent: { id: string; model: string; effort: string };
+    };
 
 type Selection = { text: string; top: number; left: number };
 
@@ -132,12 +136,14 @@ export function SelectionToolbar({
 
     let agentId = "";
     let model = "";
-    let runAgent: { id: string; model: string } | undefined;
+    let effort = "";
+    let runAgent: { id: string; model: string; effort: string } | undefined;
     try {
-      const selected = readGlobalAgentSelection(await fetchAgents());
+      const selected = readAgentSelection(await fetchAgents(), "generation");
       agentId = selected.agentId;
       model = selected.model;
-      runAgent = agentId ? { id: agentId, model } : undefined;
+      effort = selected.effort;
+      runAgent = agentId ? { id: agentId, model, effort } : undefined;
     } catch {
       // fall through to the no-agent error
     }
@@ -153,6 +159,7 @@ export function SelectionToolbar({
         // Keep an explicit empty string: it freezes "CLI default" for this
         // run instead of re-reading a header change inside runGeneration.
         model,
+        effort,
         topic: sel.text,
         parent: parentId ?? undefined,
         provenance: "selection",
@@ -254,6 +261,7 @@ export function SelectionToolbar({
             <AgentModelBadge
               agentId={mode.runAgent.id}
               model={mode.runAgent.model}
+              effort={mode.runAgent.effort}
               prefix="Run"
               className="mt-2"
             />
@@ -272,6 +280,7 @@ export function SelectionToolbar({
           <AgentModelBadge
             agentId={mode.runAgent.id}
             model={mode.runAgent.model}
+            effort={mode.runAgent.effort}
             prefix="Run"
             className="mt-2"
           />

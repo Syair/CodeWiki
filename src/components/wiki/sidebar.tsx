@@ -21,6 +21,7 @@ import {
   Loader2,
   Combine,
   Network,
+  SlidersHorizontal,
   Boxes,
   Menu,
   X,
@@ -327,6 +328,7 @@ export function WikiSidebar({
   const onCatchupRoute = pathname === "/wiki/catchup";
   const onConsolidateRoute = pathname === "/wiki/consolidate";
   const onGraphRoute = pathname === "/wiki/graph";
+  const onModelsRoute = pathname === "/wiki/models";
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [outlinePhase, setOutlinePhase] = useState<OutlinePhase>("idle");
   const [driftBySlug, setDriftBySlug] = useState<Record<string, RefStatus>>({});
@@ -618,6 +620,15 @@ export function WikiSidebar({
         >
           <Combine className="size-3.5 shrink-0" />
           <span className="flex-1 truncate">Consolidate</span>
+        </NavLink>
+
+        <NavLink
+          href="/wiki/models"
+          active={onModelsRoute}
+          title="Choose separate Agents, models, and effort for planning, page writing, and maintenance"
+        >
+          <SlidersHorizontal className="size-3.5 shrink-0" />
+          <span className="flex-1 truncate">Model setup</span>
         </NavLink>
       </nav>
 

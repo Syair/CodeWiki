@@ -109,7 +109,11 @@ async function loadAreaOverview(wikiDir: string, slug: string): Promise<AreaOver
 }
 
 export type PlanningDeps = {
-  resolveAgent: (agentId: string, model?: string) => ResolveAgentResult;
+  resolveAgent: (
+    agentId: string,
+    model?: string,
+    effort?: string,
+  ) => ResolveAgentResult;
   runPipeline: (opts: RunPipelineOptions) => Promise<void>;
   buildCoverageGraph: (target: WikiTarget) => Promise<CoverageGraph>;
   listPages: typeof listPagesWithFrontmatter;
@@ -207,6 +211,13 @@ function spawnPipeline(input: {
   deps: PlanningDeps;
   reuseSurvey?: boolean;
 }): void {
+  patchState(input.cwd, {
+    runAgent: {
+      id: input.agent.id,
+      model: input.agent.model,
+      effort: input.agent.effort,
+    },
+  });
   void input.deps
     .runPipeline({
       projectPath: input.cwd,
@@ -229,6 +240,7 @@ export async function startPlanning(
     wikiDir: string;
     agentId: string;
     model?: string;
+    effort?: string;
     intent?: PlanningIntent;
     scoutBudget?: number;
     pageBudget?: number;
@@ -240,7 +252,7 @@ export async function startPlanning(
   const checkedBudgets = budgets(input);
   if (!checkedBudgets.ok) return checkedBudgets.result;
 
-  const resolved = deps.resolveAgent(input.agentId, input.model);
+  const resolved = deps.resolveAgent(input.agentId, input.model, input.effort);
   if (!resolved.ok) return agentError(resolved);
   const current = getState(input.cwd);
   if (!isTerminal(current.phase)) {
@@ -589,10 +601,16 @@ export async function inspectPlanningQueue(
 }
 
 export async function reproposePlanning(
-  input: { cwd: string; wikiDir: string; agentId: string; model?: string },
+  input: {
+    cwd: string;
+    wikiDir: string;
+    agentId: string;
+    model?: string;
+    effort?: string;
+  },
   deps: PlanningDeps = defaultDeps,
 ): Promise<PlanningResult> {
-  const resolved = deps.resolveAgent(input.agentId, input.model);
+  const resolved = deps.resolveAgent(input.agentId, input.model, input.effort);
   if (!resolved.ok) return agentError(resolved);
   const state = getState(input.cwd);
   if (state.phase !== "review" && state.phase !== "error") {

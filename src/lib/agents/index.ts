@@ -14,12 +14,16 @@
 
 import { detect, type AgentStatus } from "./detect";
 import { createCliAgent, type Agent } from "./agent";
-import { modelArgsFor } from "./catalog";
+import { effortArgsFor, modelArgsFor } from "./catalog";
 
 export {
   AGENTS,
+  effortArgsFor,
   modelArgsFor,
   type AgentCatalogEntry,
+  type AgentEffortConfig,
+  type AgentEffortId,
+  type AgentEffortOption,
   type AgentModelConfig,
   type AgentModelOption,
 } from "./catalog";
@@ -68,21 +72,26 @@ export function rescan(): AgentStatus[] {
  * not-found, the rest → conflict, per `outline-ops`), so this stays decoupled
  * from any one transport's status codes. `agents` is injectable for tests.
  *
- * An optional `model` binds a `--model` selection to the resolved agent. It is
- * validated against the agent's catalog allowlist here (reason `unknown-model`
- * — a caller error, mapped to 400) so an invalid choice never reaches spawn.
+ * Optional model and effort selections are validated against the catalog here,
+ * so invalid caller input never reaches spawn.
  */
 export type ResolveAgentResult =
   | { ok: true; agent: Agent }
   | {
       ok: false;
-      reason: "unknown" | "unavailable" | "none-available" | "unknown-model";
+      reason:
+        | "unknown"
+        | "unavailable"
+        | "none-available"
+        | "unknown-model"
+        | "unknown-effort";
       message: string;
     };
 
 export function resolveAgent(
   agentId?: string,
   model?: string,
+  effort?: string,
   agents: AgentStatus[] = detectAgents(),
 ): ResolveAgentResult {
   if (agentId === undefined) {
@@ -94,7 +103,7 @@ export function resolveAgent(
         message: "No agent available on PATH",
       };
     }
-    return bind(first, model);
+    return bind(first, model, effort);
   }
   const status = agents.find((a) => a.id === agentId);
   if (!status) {
@@ -107,12 +116,20 @@ export function resolveAgent(
       message: `Agent "${status.id}" not on PATH`,
     };
   }
-  return bind(status, model);
+  return bind(status, model, effort);
 }
 
-/** Validate the requested model against the agent's allowlist, then wrap it. */
-function bind(status: AgentStatus, model?: string): ResolveAgentResult {
+/** Validate the requested model and effort against the allowlist, then wrap it. */
+function bind(
+  status: AgentStatus,
+  model?: string,
+  effort?: string,
+): ResolveAgentResult {
   const check = modelArgsFor(status, model);
   if (!check.ok) return { ok: false, reason: "unknown-model", message: check.message };
-  return { ok: true, agent: createCliAgent(status, model) };
+  const effortCheck = effortArgsFor(status, model, effort);
+  if (!effortCheck.ok) {
+    return { ok: false, reason: "unknown-effort", message: effortCheck.message };
+  }
+  return { ok: true, agent: createCliAgent(status, model, effort) };
 }

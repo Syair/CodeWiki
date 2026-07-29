@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Cpu, Loader2 } from "lucide-react";
+import Link from "next/link";
+import { useState } from "react";
+import { Cpu, Loader2, SlidersHorizontal } from "lucide-react";
 import { AGENTS } from "@/lib/agents/catalog";
 import { describeAgentSelection } from "@/lib/agents/selection-display";
 import { AgentPicker } from "./agent-picker";
@@ -11,19 +12,23 @@ type SelectionProps = {
   agents: Agent[] | null;
   agentId: string;
   model: string;
+  effort: string;
   setAgentId: (id: string) => void;
   setModel: (model: string) => void;
+  setEffort: (effort: string) => void;
 };
 
 function displayFor(
   agents: readonly Agent[] | null | undefined,
   agentId: string,
   model: string | null | undefined,
+  effort?: string | null,
 ) {
   return describeAgentSelection(
     agents && agents.length > 0 ? agents : AGENTS,
     agentId,
     model,
+    effort,
   );
 }
 
@@ -33,6 +38,7 @@ export function AgentModelBadge({
   agents,
   agentId,
   model,
+  effort,
   prefix = "Using",
   framed = true,
   className = "",
@@ -40,12 +46,13 @@ export function AgentModelBadge({
   agents?: readonly Agent[] | null;
   agentId: string;
   model: string | null | undefined;
+  effort?: string | null;
   prefix?: string;
   framed?: boolean;
   className?: string;
 }) {
   if (!agentId) return null;
-  const display = displayFor(agents, agentId, model);
+  const display = displayFor(agents, agentId, model, effort);
 
   return (
     <div
@@ -65,18 +72,25 @@ export function AgentModelBadge({
       >
         {display.modelLabel}
       </span>
+      {display.effortLabel ? (
+        <span className="shrink-0 text-muted-foreground">
+          · {display.effortLabel}
+        </span>
+      ) : null}
     </div>
   );
 }
 
-/** Editable global default embedded in an invocation form. It starts compact
+/** Editable feature profile embedded in an invocation form. It starts compact
  * so every dialog says what will run without repeating the full picker. */
 export function AgentModelField({
   agents,
   agentId,
   model,
+  effort,
   setAgentId,
   setModel,
+  setEffort,
   label,
   availableOnly = false,
   disabled = false,
@@ -105,6 +119,7 @@ export function AgentModelField({
               agents={agents}
               agentId={agentId}
               model={model}
+              effort={effort}
               framed={false}
             />
           ) : (
@@ -119,7 +134,7 @@ export function AgentModelField({
           disabled={disabled || agents === null}
           className="rounded-md px-2 py-1 text-xs font-medium text-primary hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {editing && !disabled ? "Done" : "Change global default"}
+          {editing && !disabled ? "Done" : "Change profile"}
         </button>
       </div>
 
@@ -132,10 +147,12 @@ export function AgentModelField({
             availableOnly={availableOnly}
             model={model}
             onSelectModel={setModel}
+            effort={effort}
+            onSelectEffort={setEffort}
           />
           <p className="mt-2 text-[10px] text-muted-foreground">
-            Saved globally. Changes apply to future CLI runs; an active run keeps
-            the Agent and model it started with.
+            Saved for this feature. Changes apply to future CLI runs; an active
+            run keeps the Agent, model, and effort it started with.
           </p>
         </div>
       ) : null}
@@ -143,85 +160,35 @@ export function AgentModelField({
   );
 }
 
-/** Persistent app-header control for the Agent/model used by future CLI runs. */
+/** Header summary and entry point for feature-scoped model setup. */
 export function GlobalAgentControl() {
-  const { agents, agentId, setAgentId, model, setModel, loadError } = useAgents();
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const display = agentId ? displayFor(agents, agentId, model) : null;
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (event: MouseEvent) => {
-      if (ref.current && !ref.current.contains(event.target as Node)) setOpen(false);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
+  const { agents, agentId, model, effort } = useAgents({
+    profile: "generation",
+  });
+  const display = agentId ? displayFor(agents, agentId, model, effort) : null;
 
   return (
-    <div className="relative" ref={ref}>
-      <button
-        type="button"
-        onClick={() => setOpen((value) => !value)}
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        title={display?.title ?? "Choose the coding Agent used for generation"}
-        className="flex h-8 max-w-72 items-center gap-1.5 rounded-md border border-border bg-background px-2 text-xs hover:bg-muted sm:px-2.5"
-      >
-        {agents === null ? (
-          <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
-        ) : (
-          <Cpu className="size-3.5 shrink-0 text-sky-600 dark:text-sky-500" />
-        )}
-        <span className="hidden max-w-52 truncate font-mono text-[11px] text-foreground lg:inline">
-          {display?.summary ?? (agents === null ? "Detecting Agents…" : "No Agent")}
-        </span>
-        <span className="hidden max-w-32 truncate font-mono text-[11px] text-foreground md:inline lg:hidden">
-          {display?.modelLabel ?? (agents === null ? "Detecting…" : "No Agent")}
-        </span>
-        <ChevronDown className="hidden size-3 shrink-0 text-muted-foreground sm:block" />
-      </button>
-
-      {open ? (
-        <div
-          role="dialog"
-          aria-label="Generation Agent and model"
-          className="fixed inset-x-2 top-14 z-50 rounded-lg border border-border bg-popover p-3 shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-9 sm:w-[25rem]"
-        >
-          <div className="mb-3">
-            <p className="text-xs font-semibold">Generation default</p>
-            <p className="mt-0.5 text-[11px] text-muted-foreground">
-              Used by every future planning, generation, regeneration, and repair
-              run in CodeWiki.
-            </p>
-          </div>
-          <AgentPicker
-            agents={agents}
-            agentId={agentId}
-            onSelect={setAgentId}
-            availableOnly
-            model={model}
-            onSelectModel={setModel}
-          />
-          {loadError ? (
-            <p className="mt-2 text-[11px] text-red-700 dark:text-red-300">
-              {loadError}
-            </p>
-          ) : null}
-          <p className="mt-3 border-t border-border pt-2 text-[10px] text-muted-foreground">
-            “CLI default · not pinned” means CodeWiki does not pass --model; the
-            selected CLI decides from its own configuration.
-          </p>
-        </div>
-      ) : null}
-    </div>
+    <Link
+      href="/wiki/models"
+      title={
+        display
+          ? `Page writing: ${display.title}. Open Model setup.`
+          : "Open feature-specific Model setup"
+      }
+      className="flex h-8 max-w-72 items-center gap-1.5 rounded-md border border-border bg-background px-2 text-xs hover:bg-muted sm:px-2.5"
+    >
+      {agents === null ? (
+        <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
+      ) : (
+        <Cpu className="size-3.5 shrink-0 text-sky-600 dark:text-sky-500" />
+      )}
+      <span className="hidden shrink-0 text-[11px] font-medium sm:inline">
+        Models
+      </span>
+      <span className="hidden max-w-40 truncate font-mono text-[10px] text-muted-foreground lg:inline">
+        {display?.modelLabel ?? (agents === null ? "Detecting…" : "No Agent")}
+      </span>
+      <SlidersHorizontal className="size-3 shrink-0 text-muted-foreground" />
+    </Link>
   );
 }

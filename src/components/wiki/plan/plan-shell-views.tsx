@@ -168,6 +168,8 @@ export function IdleView({
   setSelectedAgentId,
   model,
   setModel,
+  effort,
+  setEffort,
   existingPagesCount,
   queueSummary,
   pageBudget,
@@ -180,6 +182,8 @@ export function IdleView({
   setSelectedAgentId: (id: string) => void;
   model: string;
   setModel: (model: string) => void;
+  effort: string;
+  setEffort: (effort: string) => void;
   existingPagesCount: number;
   queueSummary: PlanningQueueSummary | null;
   pageBudget: PlanningBatchPreset;
@@ -212,7 +216,9 @@ export function IdleView({
           availableOnly
           model={model}
           setModel={setModel}
-          label="Agent and model"
+          effort={effort}
+          setEffort={setEffort}
+          label="Planning & survey profile"
         />
       </div>
 
@@ -367,5 +373,3 @@ export function ErrorView({
     </div>
   );
 }
-
-

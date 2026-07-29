@@ -34,6 +34,7 @@ export function meteredAgent(
     id: agent.id,
     version: agent.version,
     model: agent.model,
+    effort: agent.effort,
     async invoke(prompt, opts) {
       const res = await agent.invoke(prompt, opts);
       try {
