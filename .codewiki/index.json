@@ -375,6 +375,29 @@
       ]
     },
     {
+      "id": "01KYP80SHRCX9SM6BQVS82PMWK",
+      "slug": "app-route-error-boundary",
+      "path": "app-route-error-boundary.mdx",
+      "url": "/wiki/app-route-error-boundary--01KYP80SHRCX9SM6BQVS82PMWK",
+      "title": "App route error boundary",
+      "type": "module",
+      "purpose": "Explain the role of the `(app)` route segment's error boundary: how Next.js invokes it when a view throws during render, how it keeps the surrounding app shell (header, project switcher) reachable, what it displays to the user, and what happens on retry versus navigating away.",
+      "role": "content",
+      "parent": "01KY3W7ERDJ41J7TE05HR656M9",
+      "provenance": "outline",
+      "references": [
+        "src/app/(app)/error.tsx",
+        "src/app/(app)/layout.tsx"
+      ],
+      "symbols": [
+        "src/app/(app)/error.tsx#AppError",
+        "src/app/(app)/layout.tsx#AppLayout"
+      ],
+      "files": [],
+      "lines": [],
+      "capabilities": []
+    },
+    {
       "id": "01KVX7VWB4F86C0BWZD2EKVRKK",
       "slug": "app-shell-and-project-switcher",
       "path": "app-shell-and-project-switcher.mdx",
@@ -733,6 +756,31 @@
           "signature_hash": "f82e91302391b896"
         }
       ]
+    },
+    {
+      "id": "01KYP80Q46RT927JK7TCV3GZCV",
+      "slug": "binary-script-line-ending-guard",
+      "path": "binary-script-line-ending-guard.mdx",
+      "url": "/wiki/binary-script-line-ending-guard--01KYP80Q46RT927JK7TCV3GZCV",
+      "title": "Binary script line-ending guard",
+      "type": "module",
+      "purpose": "Documents the prepack safeguard that refuses to publish the package if any file under bin/ has CRLF line endings, protecting against an npm pack failure that only manifests on macOS/Linux consumers after a Windows checkout with core.autocrlf=true corrupts a shebang line.",
+      "role": "content",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "scripts/check-bin-eol.mjs",
+        "package.json",
+        ".gitattributes"
+      ],
+      "symbols": [],
+      "files": [
+        ".gitattributes",
+        "package.json",
+        "scripts/check-bin-eol.mjs"
+      ],
+      "lines": [],
+      "capabilities": []
     },
     {
       "id": "01KWBCV8R9T8SS16NFYF07AHYN",
@@ -6145,6 +6193,58 @@
       ]
     },
     {
+      "id": "01KYP7J8VN0YGJA549A6SE7BSX",
+      "slug": "playwright-e2e-helpers",
+      "path": "playwright-e2e-helpers.mdx",
+      "url": "/wiki/playwright-e2e-helpers--01KYP7J8VN0YGJA549A6SE7BSX",
+      "title": "Playwright e2e helpers",
+      "type": "module",
+      "purpose": "Documents the shared Playwright helper functions used across CodeWiki's end-to-end test suite: extracting wiki page links from the sidebar while excluding the fixed view switcher, opening the command palette with a retry loop that tolerates a keydown-listener race, and building…",
+      "role": "content",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "e2e/helpers.ts"
+      ],
+      "symbols": [
+        "e2e/helpers.ts#PALETTE",
+        "e2e/helpers.ts#VIEW_ROUTES",
+        "e2e/helpers.ts#openPalette",
+        "e2e/helpers.ts#pageHrefs",
+        "e2e/helpers.ts#urlEnding"
+      ],
+      "files": [
+        "e2e/helpers.ts"
+      ],
+      "lines": [],
+      "capabilities": [
+        {
+          "path": "e2e/helpers.ts",
+          "symbol": "pageHrefs",
+          "purpose": "get real wiki page links from the sidebar while excluding fixed view routes",
+          "status": "exported",
+          "body_hash": "d5e65835b7544a84",
+          "signature_hash": "c434bdeaa5eabca1"
+        },
+        {
+          "path": "e2e/helpers.ts",
+          "symbol": "openPalette",
+          "purpose": "open the wiki search command palette reliably with its keyboard shortcut",
+          "status": "exported",
+          "body_hash": "283c5af82dceffec",
+          "signature_hash": "bd9edf074033ca2b"
+        },
+        {
+          "path": "e2e/helpers.ts",
+          "symbol": "urlEnding",
+          "purpose": "build an escaped URL-ending regular expression for browser navigation assertions",
+          "status": "exported",
+          "body_hash": "a2ef2d3730952129",
+          "signature_hash": "56c07a14b4aacd1b"
+        }
+      ]
+    },
+    {
       "id": "01KVX7S6KA3MNBGNRK2X2CTZJ1",
       "slug": "project-apis",
       "path": "project-apis.mdx",
@@ -8529,6 +8629,37 @@
       ]
     },
     {
+      "id": "01KYP814H849TDHKDYT6KS2RZK",
+      "slug": "wiki-page-render-boundary",
+      "path": "wiki-page-render-boundary.mdx",
+      "url": "/wiki/wiki-page-render-boundary--01KYP814H849TDHKDYT6KS2RZK",
+      "title": "Wiki page render boundary",
+      "type": "module",
+      "purpose": "Explains the client-side error boundary that catches render-time throws inside an individual wiki page, distinguishing it from the compile-time gate that handles malformed pages before render, and how a reader recovers from a failed render without losing navigation.",
+      "role": "content",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/app/(app)/wiki/[slug]/error.tsx",
+        "src/app/(app)/wiki/[slug]/page.tsx",
+        "src/components/wiki/malformed-page.tsx",
+        "src/lib/wiki/validate.ts",
+        "src/app/(app)/wiki/layout.tsx",
+        "src/app/(app)/layout.tsx"
+      ],
+      "symbols": [
+        "src/app/(app)/layout.tsx#AppLayout",
+        "src/app/(app)/wiki/[slug]/error.tsx#WikiPageError",
+        "src/app/(app)/wiki/[slug]/page.tsx#WikiPage",
+        "src/app/(app)/wiki/layout.tsx#WikiLayout",
+        "src/components/wiki/malformed-page.tsx#MalformedPageView",
+        "src/lib/wiki/validate.ts#validateComponents"
+      ],
+      "files": [],
+      "lines": [],
+      "capabilities": []
+    },
+    {
       "id": "01KXMSHZZGG5GQJE6D3QJYXHSN",
       "slug": "wiki-wide-drift-dashboard",
       "path": "wiki-wide-drift-dashboard.mdx",
@@ -8991,7 +9122,8 @@
       "01KY2T8YJHK4F3RFFRHVVV1B7D"
     ],
     "src/components/wiki/malformed-page.tsx": [
-      "01KY3W7ERDJ41J7TE05HR656M9"
+      "01KY3W7ERDJ41J7TE05HR656M9",
+      "01KYP814H849TDHKDYT6KS2RZK"
     ],
     "src/components/wiki/malformed-section.tsx": [
       "01KY3W7ERDJ41J7TE05HR656M9"
@@ -9008,11 +9140,13 @@
     ],
     "src/app/(app)/layout.tsx": [
       "01KY3W7ERDJ41J7TE05HR656M9",
+      "01KYP80SHRCX9SM6BQVS82PMWK",
       "01KVX7VWB4F86C0BWZD2EKVRKK",
       "01KVVYDD0YWJA7JY7GRH11WMQJ",
       "01KXKNXBJ6VT1H3TEFB8QDYNHS",
       "01KXKNZGSAZ43B4X2FCNKG170G",
-      "01KXKNZBMNNMFZ63STM3RQ189V"
+      "01KXKNZBMNNMFZ63STM3RQ189V",
+      "01KYP814H849TDHKDYT6KS2RZK"
     ],
     "src/proxy.ts": [
       "01KXKQ50QJ0R6FTZTTWCW83P6S"
@@ -9021,6 +9155,9 @@
       "01KXKQ50QJ0R6FTZTTWCW83P6S",
       "01KVVYC37EPN5BNVWPRMW20VNX",
       "01KVX83HFS3J9AFBHYNANP0YET"
+    ],
+    "src/app/(app)/error.tsx": [
+      "01KYP80SHRCX9SM6BQVS82PMWK"
     ],
     "src/app/layout.tsx": [
       "01KVX7VWB4F86C0BWZD2EKVRKK",
@@ -9079,6 +9216,7 @@
     "src/app/(app)/wiki/layout.tsx": [
       "01KVX7VWB4F86C0BWZD2EKVRKK",
       "01KY3W0MQ3AHT9690ES01CPEYA",
+      "01KYP814H849TDHKDYT6KS2RZK",
       "01KY3VZ26G019TWVT4033J14W7",
       "01KY3VYSTGXNTGV4BRTSQSSHWD"
     ],
@@ -9235,6 +9373,20 @@
       "01KYHDJSW86YJ7CR1AC3771EY7",
       "01KXG5Z8MXKP5C73ZDP4061BE7"
     ],
+    "scripts/check-bin-eol.mjs": [
+      "01KYP80Q46RT927JK7TCV3GZCV"
+    ],
+    "package.json": [
+      "01KYP80Q46RT927JK7TCV3GZCV",
+      "01KVVYC37EPN5BNVWPRMW20VNX",
+      "01KXKQV6VDFEJ4PDWAFHWF7FRH",
+      "01KYHBG4J7XYM70V9GFY6YDTBK",
+      "01KYHBFEDAHEWMPT4QAGKJC1XV",
+      "01KVX83HFS3J9AFBHYNANP0YET"
+    ],
+    ".gitattributes": [
+      "01KYP80Q46RT927JK7TCV3GZCV"
+    ],
     "src/lib/wiki/expand-service.ts": [
       "01KWBCV8R9T8SS16NFYF07AHYN",
       "01KVVYBRAN5G7VRZAWZ8GA52H4",
@@ -9303,13 +9455,6 @@
       "01KXMSHJRAGH2W6CBJQZMQPT8G",
       "01KVVYD46Z0A7WJ5WEDWNKY9S4",
       "01KY53WBJW354DVRKYPXT4HJ1J"
-    ],
-    "package.json": [
-      "01KVVYC37EPN5BNVWPRMW20VNX",
-      "01KXKQV6VDFEJ4PDWAFHWF7FRH",
-      "01KYHBG4J7XYM70V9GFY6YDTBK",
-      "01KYHBFEDAHEWMPT4QAGKJC1XV",
-      "01KVX83HFS3J9AFBHYNANP0YET"
     ],
     "scripts/prepare-standalone.mjs": [
       "01KVVYC37EPN5BNVWPRMW20VNX",
@@ -9542,7 +9687,8 @@
     "src/lib/wiki/validate.ts": [
       "01KVVYDKKCYH7BVQH2V7XA6S04",
       "01KXKQG9NYZMYFR8BXY97PVZBV",
-      "01KY5427MA5HQ3DYVV3QVJAVBJ"
+      "01KY5427MA5HQ3DYVV3QVJAVBJ",
+      "01KYP814H849TDHKDYT6KS2RZK"
     ],
     "src/components/mdx/CodeEmbed.tsx": [
       "01KXMXK6T7W690WHG0PCECYSZN",
@@ -9757,7 +9903,8 @@
       "01KWBCJE04AQZGX646JX055AN4",
       "01KY8R4WGCCHJNJ5K3HT2P1BQ6",
       "01KXKQG9NYZMYFR8BXY97PVZBV",
-      "01KY541EPBQXTEFPWR5PKE9QN9"
+      "01KY541EPBQXTEFPWR5PKE9QN9",
+      "01KYP814H849TDHKDYT6KS2RZK"
     ],
     "src/lib/drift/read-source.ts": [
       "01KWBCJE04AQZGX646JX055AN4",
@@ -10160,6 +10307,9 @@
       "01KY3X0G6T932G2RKGZ71SZCEM",
       "01KXG5Z8MXKP5C73ZDP4061BE7"
     ],
+    "e2e/helpers.ts": [
+      "01KYP7J8VN0YGJA549A6SE7BSX"
+    ],
     "src/app/api/source/route.ts": [
       "01KVX7S6KA3MNBGNRK2X2CTZJ1",
       "01KX7P7BH0MM7NP7BXM9SYFNJA",
@@ -10267,6 +10417,9 @@
     ],
     "src/lib/mcp/tools/write-tools.ts": [
       "01KYHB99YRZQ97ZDT9DVGYPPW9"
+    ],
+    "src/app/(app)/wiki/[slug]/error.tsx": [
+      "01KYP814H849TDHKDYT6KS2RZK"
     ],
     "src/components/wiki/sidebar-selection.ts": [
       "01KY3VYSTGXNTGV4BRTSQSSHWD"
@@ -10408,9 +10561,11 @@
     ],
     "src/app/(app)/layout.tsx#AppLayout": [
       "01KY3W7ERDJ41J7TE05HR656M9",
+      "01KYP80SHRCX9SM6BQVS82PMWK",
       "01KVX7VWB4F86C0BWZD2EKVRKK",
       "01KXKNXBJ6VT1H3TEFB8QDYNHS",
-      "01KXKNZBMNNMFZ63STM3RQ189V"
+      "01KXKNZBMNNMFZ63STM3RQ189V",
+      "01KYP814H849TDHKDYT6KS2RZK"
     ],
     "src/components/wiki/agent-model-control.tsx#AgentModelBadge": [
       "01KY3W7ERDJ41J7TE05HR656M9",
@@ -10433,7 +10588,8 @@
       "01KXKNZBMNNMFZ63STM3RQ189V"
     ],
     "src/components/wiki/malformed-page.tsx#MalformedPageView": [
-      "01KY3W7ERDJ41J7TE05HR656M9"
+      "01KY3W7ERDJ41J7TE05HR656M9",
+      "01KYP814H849TDHKDYT6KS2RZK"
     ],
     "src/components/wiki/malformed-section.tsx#MalformedSection": [
       "01KY3W7ERDJ41J7TE05HR656M9"
@@ -10458,9 +10614,13 @@
     "src/proxy.ts#proxy": [
       "01KXKQ50QJ0R6FTZTTWCW83P6S"
     ],
+    "src/app/(app)/error.tsx#AppError": [
+      "01KYP80SHRCX9SM6BQVS82PMWK"
+    ],
     "src/app/(app)/wiki/layout.tsx#WikiLayout": [
       "01KVX7VWB4F86C0BWZD2EKVRKK",
       "01KY3W0MQ3AHT9690ES01CPEYA",
+      "01KYP814H849TDHKDYT6KS2RZK",
       "01KY3VZ26G019TWVT4033J14W7",
       "01KY3VYSTGXNTGV4BRTSQSSHWD"
     ],
@@ -11203,7 +11363,8 @@
     ],
     "src/lib/wiki/validate.ts#validateComponents": [
       "01KVVYDKKCYH7BVQH2V7XA6S04",
-      "01KXKQG9NYZMYFR8BXY97PVZBV"
+      "01KXKQG9NYZMYFR8BXY97PVZBV",
+      "01KYP814H849TDHKDYT6KS2RZK"
     ],
     "src/components/mdx/CodeEmbed.tsx#CodeEmbed": [
       "01KXMXK6T7W690WHG0PCECYSZN",
@@ -11574,7 +11735,8 @@
     "src/app/(app)/wiki/[slug]/page.tsx#WikiPage": [
       "01KWBCJE04AQZGX646JX055AN4",
       "01KY8R4WGCCHJNJ5K3HT2P1BQ6",
-      "01KXKQG9NYZMYFR8BXY97PVZBV"
+      "01KXKQG9NYZMYFR8BXY97PVZBV",
+      "01KYP814H849TDHKDYT6KS2RZK"
     ],
     "src/lib/drift/check.ts#probeSymbol": [
       "01KWBCJE04AQZGX646JX055AN4"
@@ -12833,6 +12995,21 @@
     "src/lib/wiki/token-usage.ts#TokenUsage": [
       "01KY3X4EXD1Z5GGSQEPPZQJQKD"
     ],
+    "e2e/helpers.ts#PALETTE": [
+      "01KYP7J8VN0YGJA549A6SE7BSX"
+    ],
+    "e2e/helpers.ts#VIEW_ROUTES": [
+      "01KYP7J8VN0YGJA549A6SE7BSX"
+    ],
+    "e2e/helpers.ts#openPalette": [
+      "01KYP7J8VN0YGJA549A6SE7BSX"
+    ],
+    "e2e/helpers.ts#pageHrefs": [
+      "01KYP7J8VN0YGJA549A6SE7BSX"
+    ],
+    "e2e/helpers.ts#urlEnding": [
+      "01KYP7J8VN0YGJA549A6SE7BSX"
+    ],
     "src/app/api/catchup/route.ts#GET": [
       "01KVX7S6KA3MNBGNRK2X2CTZJ1"
     ],
@@ -13237,6 +13414,9 @@
     ],
     "src/components/wiki/vocab.ts#refLabel": [
       "01KY53WBJW354DVRKYPXT4HJ1J"
+    ],
+    "src/app/(app)/wiki/[slug]/error.tsx#WikiPageError": [
+      "01KYP814H849TDHKDYT6KS2RZK"
     ],
     "src/lib/git.ts#headSha": [
       "01KXMSHZZGG5GQJE6D3QJYXHSN"

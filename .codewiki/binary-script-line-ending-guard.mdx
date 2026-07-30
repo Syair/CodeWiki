@@ -1,0 +1,92 @@
+---
+title: Binary script line-ending guard
+type: module
+generated_at_sha: eeb7c2f
+generated_at: 2026-07-29T06:11:27.265Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.130.0
+references:
+  - kind: file
+    path: scripts/check-bin-eol.mjs
+    body_hash: 28ca88a8d04c4811
+  - kind: file
+    path: package.json
+    body_hash: 3ec1741d1cea2365
+  - kind: file
+    path: .gitattributes
+    body_hash: a7f1ecee8026ed88
+id: 01KYP80Q46RT927JK7TCV3GZCV
+provenance: outline
+purpose: Documents the prepack safeguard that refuses to publish the package if any file under bin/ has CRLF line endings, protecting against an npm pack failure that only manifests on macOS/Linux consumers after a Windows checkout with core.autocrlf=true corrupts a shebang line.
+---
+
+**`scripts/check-bin-eol.mjs`** is the publication guard for executable package files under `bin/`. It refuses to let `npm pack` build a tarball when a Windows checkout has CRLF line endings that would corrupt a POSIX shebang.
+
+<AtAGlance
+  purpose="Block package archives that contain bin scripts with CRLF line endings or no shebang."
+  inputs="JavaScript and MJS files in bin/"
+  outputs="A zero exit code or a diagnostic listing offending files."
+  guarantees="The prepack build cannot proceed with a POSIX-unrunnable bin script."
+  boundary="Checks working-tree bytes; it does not rewrite files."
+/>
+
+<Citation path="scripts/check-bin-eol.mjs" />
+
+## Why this is a gate
+
+`npm pack` archives the **working tree**, not the Git index. A repository can therefore have LF-normalized content in Git while an existing checkout with `core.autocrlf=true` contains:
+
+```text
+#!/usr/bin/env node\r
+```
+
+On macOS and Linux, executing that file asks `env` for a program named `node\r`, producing:
+
+```text
+env: 'node\r': No such file or directory
+```
+
+**`.gitattributes`** sets `* text=auto eol=lf`, so fresh clones are normalized. It cannot retroactively repair an older CRLF-tainted checkout, and the failure is usually invisible on the Windows machine that publishes the package. The check therefore inspects the exact bytes that packaging will ship.
+
+<Citation path=".gitattributes" />
+
+## Scan and result contract
+
+The script reads directory entries in `bin/`, then inspects only names ending in `.mjs` or `.js`.
+
+- A scanned file that does not start with `#!` is reported as `<name>: no shebang`.
+- A scanned file containing any `\r\n` byte sequence is reported as `<name>: CRLF line endings`.
+- If one or more files offend, it writes one diagnostic to stderr and exits with code `1`.
+- Otherwise, it writes `check-bin-eol: <N> bin file(s) are LF` to stdout and exits successfully. `N` is the number of directory entries in `bin/`.
+
+<Note type="warning" title="Any CRLF is a failure">
+Although only the first line's CRLF breaks executable dispatch directly, the guard rejects CRLF anywhere in a shipped executable. That signals the checkout was not normalized and avoids publishing a partially corrected file.
+</Note>
+
+The failure message begins with `check-bin-eol: these bin scripts would be unrunnable on macOS and Linux:`, lists each indented offender, and ends with these remediation steps:
+
+```sh
+git add --renormalize .
+git checkout -- bin
+```
+
+The first command updates the index using the current normalization rules; the second restores `bin/` from that normalized index before packing again.
+
+## Package wiring
+
+`package.json` exposes the guard directly as:
+
+```json
+"check:bin-eol": "node scripts/check-bin-eol.mjs"
+```
+
+Its `prepack` hook runs the same check before the distribution build:
+
+```json
+"prepack": "node scripts/check-bin-eol.mjs && pnpm build:dist"
+```
+
+That ordering makes line-ending validation a hard precondition for the artifact that `npm pack` will publish.
+
+<Citation path="package.json" />

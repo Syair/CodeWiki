@@ -1,0 +1,62 @@
+---
+title: App route error boundary
+type: module
+generated_at_sha: eeb7c2f
+generated_at: 2026-07-29T06:11:26.495Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.130.0
+references:
+  - kind: symbol
+    path: src/app/(app)/error.tsx
+    symbol: AppError
+    body_hash: d02c8910b158bf38
+    signature_hash: 5776781e2aefc437
+  - kind: symbol
+    path: src/app/(app)/layout.tsx
+    symbol: AppLayout
+    body_hash: 8b32b2df2401d6fd
+    signature_hash: dd4fa24aaf17378d
+id: 01KYP80SHRCX9SM6BQVS82PMWK
+provenance: outline
+purpose: "Explain the role of the `(app)` route segment's error boundary: how Next.js invokes it when a view throws during render, how it keeps the surrounding app shell (header, project switcher) reachable, what it displays to the user, and what happens on retry versus navigating away."
+parent: 01KY3W7ERDJ41J7TE05HR656M9
+---
+
+**`AppError`** is the client-side Next.js error boundary for the `(app)` route segment. When a child view throws while rendering, Next.js renders this fallback for that segment instead of replacing the entire application.
+
+<Citation path="src/app/(app)/error.tsx" symbol="AppError" />
+
+Its placement inside **`AppLayout`** is deliberate: the failed view is replaced inside the layout's `<main>` slot, while the header remains reachable. The logo, project switcher, theme control, and other shell actions described in <CrossLink id="01KVX7VWB4F86C0BWZD2EKVRKK" page="App shell and project switcher" /> therefore remain available after a view crash.
+
+<DataShape name="AppError props" description="The recovery contract Next.js supplies to this segment boundary.">
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `error` | `Error & { digest?: string }` | The render failure; its message is displayed, and an optional digest is appended for identification. |
+| `reset` | `() => void` | A Next.js recovery callback that asks the failed segment to render again. |
+
+</DataShape>
+
+## Diagnostics and user message
+
+The component is marked `"use client"` because it uses `useEffect` to send the original error to `console.error` with the `[app] View render failed:` prefix. This preserves browser diagnostics without exposing a stack trace in the fallback UI.
+
+The reader sees that the view could not be drawn, the error message and optional digest, and an explicit safety guarantee: nothing was written, so the wiki files remain unchanged. This boundary handles render failures in this route segment; it is not a global error handler.
+
+## Recovery choices
+
+<Mermaid
+  title="View-crash recovery"
+  caption="Retry replaces only the failed segment; navigation leaves the failed view for the wiki home route."
+  chart={`flowchart TD
+  A[View throws during render] --> B[AppError fallback in app segment]
+  B --> C[Try again]
+  C --> D[reset re-renders failed view]
+  B --> E[Back to the wiki]
+  E --> F[Navigate to /]`}
+/>
+
+**Try again** calls `reset()` directly. It retries the failed view rather than rebuilding the surrounding chrome.
+
+**Back to the wiki** is a `Link` to `/`. It navigates away from the failing view and restores the normal wiki entry route.
