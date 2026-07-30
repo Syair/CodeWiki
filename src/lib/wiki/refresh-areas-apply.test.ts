@@ -70,6 +70,7 @@ describe("applyAreaRefresh", () => {
       newAreas: [{ key: "new-0", files: ["src/fresh.ts"] }],
       reclusteredAreas: [],
       dissolvedAreas: [],
+      possiblyMisparentedPages: [],
     };
 
     const result = await applyAreaRefresh({
@@ -141,6 +142,7 @@ describe("applyAreaRefresh", () => {
           successor: { kind: "existing", areaId: "AREA_KEEP" },
         },
       ],
+      possiblyMisparentedPages: [],
     };
 
     const result = await applyAreaRefresh({

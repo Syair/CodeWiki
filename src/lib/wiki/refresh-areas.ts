@@ -51,6 +51,16 @@ export type DissolvedAreaDelta = {
   successor: AreaSuccessor | null;
 };
 
+export type PossiblyMisparentedPage = {
+  pageId: string;
+  title: string;
+  slug: string;
+  currentAreaId: string;
+  currentAreaTitle: string;
+  filesLeaving: string[];
+  suggestedArea: AreaSuccessor | null;
+};
+
 export type AreaRefreshPlan = {
   strategy: AreaRefreshStrategy;
   beforeUnmapped: number;
@@ -59,6 +69,7 @@ export type AreaRefreshPlan = {
   newAreas: NewAreaDelta[];
   reclusteredAreas: ReclusteredAreaDelta[];
   dissolvedAreas: DissolvedAreaDelta[];
+  possiblyMisparentedPages: PossiblyMisparentedPage[];
 };
 
 type ExistingArea = {
@@ -227,6 +238,7 @@ function assignPlan(
     newAreas,
     reclusteredAreas: [],
     dissolvedAreas: [],
+    possiblyMisparentedPages: [],
   };
 }
 
@@ -319,6 +331,73 @@ function reclusterPlan(
     })
     .sort((a, b) => a.title.localeCompare(b.title));
 
+  const ownerByFile = new Map<string, AreaSuccessor>();
+  for (let i = 0; i < communities.length; i++) {
+    const existing = areaByCommunity.get(i);
+    const newKey = newKeyByCommunity.get(i);
+    const owner: AreaSuccessor | null = existing
+      ? { kind: "existing", areaId: existing.id }
+      : newKey
+        ? { kind: "new", key: newKey }
+        : null;
+    if (!owner) continue;
+    for (const file of communities[i].files) ownerByFile.set(file, owner);
+  }
+  const existingById = new Map(areas.map((area) => [area.id, area]));
+  const possiblyMisparentedPages: PossiblyMisparentedPage[] = graph.map.pages
+    .filter(
+      (page) =>
+        roleOf(page) === "content" &&
+        page.parent !== null &&
+        existingById.has(page.parent),
+    )
+    .flatMap((page) => {
+      const currentArea = existingById.get(page.parent!)!;
+      const filesLeaving = page.references
+        .filter((file) => {
+          const owner = ownerByFile.get(file);
+          return (
+            owner &&
+            (owner.kind !== "existing" || owner.areaId !== currentArea.id)
+          );
+        })
+        .sort();
+      if (filesLeaving.length === 0) return [];
+
+      const targetCounts = new Map<string, { target: AreaSuccessor; count: number }>();
+      for (const file of filesLeaving) {
+        const target = ownerByFile.get(file);
+        if (!target) continue;
+        const key =
+          target.kind === "existing"
+            ? `existing:${target.areaId}`
+            : `new:${target.key}`;
+        const current = targetCounts.get(key);
+        targetCounts.set(key, {
+          target,
+          count: (current?.count ?? 0) + 1,
+        });
+      }
+      const suggestedArea =
+        [...targetCounts.values()].sort(
+          (a, b) =>
+            b.count - a.count ||
+            JSON.stringify(a.target).localeCompare(JSON.stringify(b.target)),
+        )[0]?.target ?? null;
+      return [
+        {
+          pageId: page.id,
+          title: page.title,
+          slug: page.slug,
+          currentAreaId: currentArea.id,
+          currentAreaTitle: currentArea.title,
+          filesLeaving,
+          suggestedArea,
+        },
+      ];
+    })
+    .sort((a, b) => a.title.localeCompare(b.title));
+
   return {
     strategy: "recluster",
     beforeUnmapped: graph.report.totals.unmapped,
@@ -327,6 +406,7 @@ function reclusterPlan(
     newAreas,
     reclusteredAreas,
     dissolvedAreas,
+    possiblyMisparentedPages,
   };
 }
 

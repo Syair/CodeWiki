@@ -26,6 +26,7 @@ import type {
   AreaAssignment,
   ReclusteredAreaDelta,
   DissolvedAreaDelta,
+  PossiblyMisparentedPage,
 } from "@/lib/wiki/refresh-areas";
 import type {
   AreaRefreshPreview,
@@ -428,6 +429,13 @@ type RefreshResult = {
     mapped: number;
     unmapped: number;
   };
+  areas: {
+    id: string;
+    title: string;
+    documented: number;
+    mapped: number;
+    total: number;
+  }[];
 };
 
 type RefreshState =
@@ -814,6 +822,29 @@ function RefreshPreviewView({
             </section>
           )}
 
+          {preview.possiblyMisparentedPages.length > 0 && (
+            <section>
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Possibly misparented Pages (
+                {preview.possiblyMisparentedPages.length})
+              </h2>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Their cited files leave the current Area. They are review-only
+                signals and are not moved automatically.
+              </p>
+              <ul className="mt-2 space-y-2">
+                {preview.possiblyMisparentedPages.map((page) => (
+                  <MisparentedRow
+                    key={page.pageId}
+                    page={page}
+                    newAreas={names}
+                    existingAreas={preview.reclusteredAreas}
+                  />
+                ))}
+              </ul>
+            </section>
+          )}
+
           {preview.strategy === "recluster" && (
             <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
               Re-cluster is one dependent partition. Approval applies every row
@@ -976,6 +1007,41 @@ function DissolveRow({ area }: { area: DissolvedAreaDelta }) {
   );
 }
 
+function MisparentedRow({
+  page,
+  newAreas,
+  existingAreas,
+}: {
+  page: PossiblyMisparentedPage;
+  newAreas: NamedNewArea[];
+  existingAreas: ReclusteredAreaDelta[];
+}) {
+  const target = page.suggestedArea;
+  let suggested = "manual review";
+  if (target?.kind === "existing") {
+    suggested =
+      existingAreas.find((area) => area.areaId === target.areaId)?.title ??
+      target.areaId;
+  } else if (target?.kind === "new") {
+    suggested =
+      newAreas.find((area) => area.key === target.key)?.title ?? target.key;
+  }
+  return (
+    <li className="rounded-md border border-border px-3 py-2.5 text-sm">
+      <div className="flex items-center gap-2">
+        <span className="font-medium">{page.title}</span>
+        <span className="text-xs text-muted-foreground">
+          {page.currentAreaTitle} <ArrowRight className="inline size-3" />{" "}
+          {suggested}
+        </span>
+      </div>
+      <p className="mt-1 font-mono text-[11px] text-muted-foreground">
+        {page.filesLeaving.join(", ")}
+      </p>
+    </li>
+  );
+}
+
 function RefreshDone({
   result,
   onCoverage,
@@ -997,6 +1063,27 @@ function RefreshDone({
           handoff to normal Area planning.
         </p>
       </div>
+      {result.areas.length > 0 && (
+        <details className="rounded-md border border-border px-4 py-3">
+          <summary className="cursor-pointer text-xs font-medium">
+            Resulting Area counts
+          </summary>
+          <ul className="mt-2 divide-y divide-border">
+            {result.areas.map((area) => (
+              <li
+                key={area.id}
+                className="flex items-center justify-between gap-3 py-1.5 text-xs"
+              >
+                <span className="truncate">{area.title}</span>
+                <span className="shrink-0 tabular-nums text-muted-foreground">
+                  {area.documented} documented · {area.mapped} mapped ·{" "}
+                  {area.total} total
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       <button
         type="button"
         onClick={onCoverage}

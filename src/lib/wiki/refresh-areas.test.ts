@@ -210,4 +210,50 @@ describe("buildAreaRefreshPlan", () => {
       },
     ]);
   });
+
+  it("surfaces a content Page whose cited files move without auto-reparenting it", () => {
+    const input = graph(
+      [
+        area("AREA_A", "alpha", "Alpha", [
+          "src/a1.ts",
+          "src/a2.ts",
+          "src/moved.ts",
+        ]),
+        area("AREA_B", "beta", "Beta", ["src/b1.ts", "src/b2.ts"]),
+        {
+          id: "PAGE_FLOW",
+          slug: "moving-flow",
+          title: "Moving flow",
+          type: "flow",
+          role: "content",
+          parent: "AREA_A",
+          provenance: "outline",
+          referencePaths: ["src/moved.ts"],
+        },
+      ],
+      ["src/a1.ts", "src/a2.ts", "src/b1.ts", "src/b2.ts", "src/moved.ts"],
+      [
+        { from: "src/a1.ts", to: "src/a2.ts", weight: 5 },
+        { from: "src/b1.ts", to: "src/b2.ts", weight: 50 },
+        { from: "src/moved.ts", to: "src/b1.ts", weight: 8 },
+      ],
+    );
+
+    const plan = buildAreaRefreshPlan(input, "recluster", {
+      minClusterSize: 1,
+      minCohesion: 0,
+    });
+
+    expect(plan.possiblyMisparentedPages).toEqual([
+      {
+        pageId: "PAGE_FLOW",
+        title: "Moving flow",
+        slug: "moving-flow",
+        currentAreaId: "AREA_A",
+        currentAreaTitle: "Alpha",
+        filesLeaving: ["src/moved.ts"],
+        suggestedArea: { kind: "existing", areaId: "AREA_B" },
+      },
+    ]);
+  });
 });

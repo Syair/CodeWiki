@@ -209,6 +209,13 @@ export async function POST(req: Request) {
           beforeUnmapped: plan.beforeUnmapped,
           afterUnmapped: coverage.totals.unmapped,
           coverage: coverage.totals,
+          areas: coverage.areas.map((area) => ({
+            id: area.overview.id,
+            title: area.overview.title,
+            documented: area.documented,
+            mapped: area.mapped,
+            total: area.total,
+          })),
         },
         baseline: updated.lastConsolidatedPageCount,
       });
