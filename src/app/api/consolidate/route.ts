@@ -13,8 +13,10 @@
  */
 
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { getCurrentProject, markConsolidated } from "@/lib/projects/registry";
+import { systemGit } from "@/lib/git";
 import {
   buildRoutingMap,
   loadOrBuildRoutingMap,
@@ -32,7 +34,26 @@ import {
   type MergeOp,
   type ReparentOp,
 } from "@/lib/wiki/consolidate-apply";
-import { handle, HttpError, jsonError, parseJson, requireProjectTarget } from "@/app/api/http";
+import {
+  handle,
+  HttpError,
+  jsonError,
+  parseJson,
+  requireAgent,
+  requireProjectTarget,
+} from "@/app/api/http";
+import { buildCoverageGraph, buildCoverageReport } from "@/lib/wiki/coverage";
+import {
+  buildAreaRefreshPlan,
+  type AreaRefreshStrategy,
+} from "@/lib/wiki/refresh-areas";
+import {
+  areaRefreshToken,
+  previewAreaRefresh,
+  type NamedNewArea,
+} from "@/lib/wiki/refresh-areas-service";
+import { applyAreaRefresh } from "@/lib/wiki/refresh-areas-apply";
+import { validateAreaNames } from "@/lib/wiki/code-graph/area-naming";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -63,7 +84,30 @@ export async function GET() {
 
 type Body =
   | { op: "mark-consolidated" }
-  | { op: "apply"; merges?: MergeOp[]; reparents?: ReparentOp[] };
+  | { op: "apply"; merges?: MergeOp[]; reparents?: ReparentOp[] }
+  | {
+      op: "refresh-areas-preview";
+      strategy: AreaRefreshStrategy;
+      agentId?: string;
+      model?: string;
+      effort?: string;
+    }
+  | {
+      op: "refresh-areas-apply";
+      strategy: AreaRefreshStrategy;
+      token: string;
+      names: NamedNewArea[];
+      selectedAssignments?: string[];
+      selectedNewAreas?: string[];
+    };
+
+const RefreshStrategySchema = z.enum(["assign", "recluster"]);
+const NamedNewAreaSchema = z.object({
+  key: z.string().min(1),
+  title: z.string().min(1).max(80),
+  purpose: z.string().min(1),
+  files: z.array(z.string().min(1)),
+});
 
 export async function POST(req: Request) {
   return handle(async () => {
@@ -99,6 +143,80 @@ export async function POST(req: Request) {
       });
     }
 
-    return jsonError('Expected { op: "apply" | "mark-consolidated" }', 400);
+    if (body.op === "refresh-areas-preview") {
+      const strategy = RefreshStrategySchema.parse(body.strategy);
+      const agent = body.agentId
+        ? requireAgent(body.agentId, body.model, body.effort)
+        : undefined;
+      try {
+        const preview = await previewAreaRefresh({
+          target: { cwd: project.path, wikiDir },
+          strategy,
+          agent,
+        });
+        return NextResponse.json({ ok: true, preview });
+      } catch (error) {
+        throw new HttpError(
+          409,
+          error instanceof Error ? error.message : String(error),
+        );
+      }
+    }
+
+    if (body.op === "refresh-areas-apply") {
+      const strategy = RefreshStrategySchema.parse(body.strategy);
+      const names = z.array(NamedNewAreaSchema).parse(body.names);
+      const titleIssues = validateAreaNames(
+        names.map((area, id) => ({
+          id,
+          title: area.title,
+          purpose: area.purpose,
+        })),
+      );
+      if (titleIssues.length > 0) {
+        throw new HttpError(400, titleIssues.join("; "));
+      }
+
+      // Recompute immediately before apply. A proposal is a view over live
+      // source, not authority supplied by the browser.
+      const graph = await buildCoverageGraph({ cwd: project.path, wikiDir });
+      const plan = buildAreaRefreshPlan(graph, strategy);
+      if (areaRefreshToken(plan) !== body.token) {
+        throw new HttpError(
+          409,
+          "The source or wiki changed after this proposal was built. Preview Refresh Areas again.",
+        );
+      }
+      const sha = (await systemGit.headSha(project.path)) ?? "working-tree";
+      const result = await applyAreaRefresh({
+        wikiDir,
+        plan,
+        names,
+        sha,
+        selectedAssignments: body.selectedAssignments,
+        selectedNewAreas: body.selectedNewAreas,
+      });
+      const coverage = await buildCoverageReport({
+        cwd: project.path,
+        wikiDir,
+      });
+      const updated = await markConsolidated(project.path, result.map.pages.length);
+      return NextResponse.json({
+        ok: true,
+        result: {
+          ...result,
+          map: undefined,
+          beforeUnmapped: plan.beforeUnmapped,
+          afterUnmapped: coverage.totals.unmapped,
+          coverage: coverage.totals,
+        },
+        baseline: updated.lastConsolidatedPageCount,
+      });
+    }
+
+    return jsonError(
+      'Expected { op: "apply" | "mark-consolidated" | "refresh-areas-preview" | "refresh-areas-apply" }',
+      400,
+    );
   });
 }

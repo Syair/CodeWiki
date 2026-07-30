@@ -1,0 +1,162 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { splitPage } from "@/lib/drift/frontmatter";
+import { readPage, WIKI_DIR } from "./read";
+import { applyAreaRefresh } from "./refresh-areas-apply";
+import type { AreaRefreshPlan } from "./refresh-areas";
+
+function page(input: {
+  id: string;
+  title: string;
+  role?: string;
+  parent?: string;
+  files?: string[];
+  body?: string;
+}): string {
+  const references = (input.files ?? [])
+    .map((path) => `  - kind: file\n    path: ${path}`)
+    .join("\n");
+  return [
+    "---",
+    `id: ${input.id}`,
+    `title: ${input.title}`,
+    "type: overview",
+    ...(input.role ? [`role: ${input.role}`] : []),
+    ...(input.parent ? [`parent: ${input.parent}`] : []),
+    "generated_at_sha: abc1234",
+    references ? `references:\n${references}` : "references: []",
+    "---",
+    "",
+    input.body ?? "Body.",
+    "",
+  ].join("\n");
+}
+
+async function seed(files: Record<string, string>): Promise<string> {
+  const root = await mkdtemp(join(tmpdir(), "codewiki-refresh-areas-"));
+  const wikiDir = join(root, WIKI_DIR);
+  await mkdir(wikiDir, { recursive: true });
+  for (const [slug, source] of Object.entries(files)) {
+    await writeFile(join(wikiDir, `${slug}.mdx`), source);
+  }
+  return root;
+}
+
+describe("applyAreaRefresh", () => {
+  let root: string | undefined;
+  afterEach(async () => {
+    if (root) await rm(root, { recursive: true, force: true });
+  });
+
+  it("applies only the approved incremental assignments and creates reviewed Areas", async () => {
+    root = await seed({
+      alpha: page({
+        id: "AREA_A",
+        title: "Alpha",
+        role: "area",
+        files: ["src/a.ts"],
+      }),
+    });
+    const plan: AreaRefreshPlan = {
+      strategy: "assign",
+      beforeUnmapped: 3,
+      afterUnmapped: 0,
+      assignments: [
+        { path: "src/new.ts", areaId: "AREA_A", areaTitle: "Alpha", weight: 4 },
+        { path: "src/skip.ts", areaId: "AREA_A", areaTitle: "Alpha", weight: 2 },
+      ],
+      newAreas: [{ key: "new-0", files: ["src/fresh.ts"] }],
+      reclusteredAreas: [],
+      dissolvedAreas: [],
+    };
+
+    const result = await applyAreaRefresh({
+      wikiDir: join(root, WIKI_DIR),
+      plan,
+      names: [
+        {
+          key: "new-0",
+          title: "Fresh subsystem",
+          purpose: "Owns the fresh subsystem.",
+          files: ["src/fresh.ts"],
+        },
+      ],
+      sha: "def5678",
+      selectedAssignments: ["src/new.ts"],
+      selectedNewAreas: ["new-0"],
+      now: new Date("2026-01-02T03:04:05.000Z"),
+    });
+
+    expect(result.assigned).toBe(1);
+    expect(result.created).toHaveLength(1);
+    expect(result.map.byFile["src/new.ts"]).toEqual(["AREA_A"]);
+    expect(result.map.byFile["src/skip.ts"]).toBeUndefined();
+    expect(result.map.byFile["src/fresh.ts"]).toEqual([result.created[0].id]);
+  });
+
+  it("applies a re-cluster as one write, preserving the survivor and rewriting the dissolved id", async () => {
+    root = await seed({
+      keep: page({
+        id: "AREA_KEEP",
+        title: "Keep",
+        role: "area",
+        files: ["src/a.ts"],
+      }),
+      old: page({
+        id: "AREA_OLD",
+        title: "Old",
+        role: "area",
+        files: ["src/b.ts"],
+      }),
+      detail: page({
+        id: "DETAIL",
+        title: "Detail",
+        parent: "AREA_OLD",
+        body: '<CrossLink id="AREA_OLD" page="Old" />',
+      }),
+    });
+    const plan: AreaRefreshPlan = {
+      strategy: "recluster",
+      beforeUnmapped: 1,
+      afterUnmapped: 0,
+      assignments: [],
+      newAreas: [],
+      reclusteredAreas: [
+        {
+          areaId: "AREA_KEEP",
+          title: "Keep",
+          slug: "keep",
+          files: ["src/a.ts", "src/b.ts", "src/new.ts"],
+          added: ["src/b.ts", "src/new.ts"],
+          removed: [],
+          overlap: 1 / 3,
+        },
+      ],
+      dissolvedAreas: [
+        {
+          areaId: "AREA_OLD",
+          title: "Old",
+          successor: { kind: "existing", areaId: "AREA_KEEP" },
+        },
+      ],
+    };
+
+    const result = await applyAreaRefresh({
+      wikiDir: join(root, WIKI_DIR),
+      plan,
+      names: [],
+      sha: "def5678",
+    });
+
+    expect(await readPage("old", join(root, WIKI_DIR))).toBeNull();
+    const detail = splitPage(
+      (await readPage("detail", join(root, WIKI_DIR)))!.source,
+    )!;
+    expect(detail.frontmatter.parent).toBe("AREA_KEEP");
+    expect(detail.body).toContain('id="AREA_KEEP"');
+    expect(result.map.byFile["src/new.ts"]).toEqual(["AREA_KEEP"]);
+    expect(result.dissolved).toEqual(["AREA_OLD"]);
+  });
+});

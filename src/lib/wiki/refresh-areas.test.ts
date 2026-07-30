@@ -1,0 +1,213 @@
+import { describe, expect, it } from "vitest";
+import { buildRoutingMap, type PageInput } from "./routing-map";
+import type { ImportEdge } from "./code-graph/imports";
+import { buildAreaRefreshPlan } from "./refresh-areas";
+
+function area(
+  id: string,
+  slug: string,
+  title: string,
+  files: string[],
+): PageInput {
+  return {
+    id,
+    slug,
+    title,
+    type: "overview",
+    role: "area",
+    parent: null,
+    provenance: "outline",
+    referencePaths: files,
+  };
+}
+
+function graph(
+  pages: PageInput[],
+  universe: string[],
+  edges: ImportEdge[],
+) {
+  const map = buildRoutingMap(pages);
+  return {
+    map,
+    edges,
+    report: {
+      totals: {
+        files: universe.length,
+        documented: 0,
+        mapped: pages.reduce(
+          (sum, page) => sum + page.referencePaths.length,
+          0,
+        ),
+        unmapped:
+          universe.length -
+          pages.reduce((sum, page) => sum + page.referencePaths.length, 0),
+      },
+      areas: [],
+      files: universe.map((path) => {
+        const owner = map.pages.find((page) =>
+          page.references.includes(path),
+        );
+        return {
+          path,
+          tier: owner ? ("mapped" as const) : ("unmapped" as const),
+          documentedBy: [],
+          area: owner
+            ? {
+                id: owner.id,
+                slug: owner.slug,
+                title: owner.title,
+                url: owner.url,
+              }
+            : null,
+        };
+      }),
+      gaps: [],
+    },
+  };
+}
+
+describe("buildAreaRefreshPlan", () => {
+  it("assigns each unmapped file to the Area with the strongest import weight", () => {
+    const input = graph(
+      [
+        area("AREA_A", "alpha", "Alpha", ["src/a.ts"]),
+        area("AREA_B", "beta", "Beta", ["src/b.ts"]),
+      ],
+      ["src/a.ts", "src/b.ts", "src/new.ts"],
+      [
+        { from: "src/new.ts", to: "src/a.ts", weight: 2 },
+        { from: "src/new.ts", to: "src/b.ts", weight: 5 },
+      ],
+    );
+
+    const plan = buildAreaRefreshPlan(input, "assign");
+
+    expect(plan.assignments).toEqual([
+      {
+        path: "src/new.ts",
+        areaId: "AREA_B",
+        areaTitle: "Beta",
+        weight: 5,
+      },
+    ]);
+    expect(plan.newAreas).toEqual([]);
+    expect(plan.beforeUnmapped).toBe(1);
+    expect(plan.afterUnmapped).toBe(0);
+  });
+
+  it("groups a connected unmapped component into a proposed new Area", () => {
+    const input = graph(
+      [area("AREA_A", "alpha", "Alpha", ["src/a.ts"])],
+      ["src/a.ts", "src/new/x.ts", "src/new/y.ts"],
+      [{ from: "src/new/x.ts", to: "src/new/y.ts", weight: 3 }],
+    );
+
+    const plan = buildAreaRefreshPlan(input, "assign");
+
+    expect(plan.assignments).toEqual([]);
+    expect(plan.newAreas).toEqual([
+      {
+        key: "new-0",
+        files: ["src/new/x.ts", "src/new/y.ts"],
+      },
+    ]);
+  });
+
+  it("propagates an Area through connected new files before minting a new Area", () => {
+    const input = graph(
+      [area("AREA_A", "alpha", "Alpha", ["src/a.ts"])],
+      ["src/a.ts", "src/new/near.ts", "src/new/far.ts"],
+      [
+        { from: "src/a.ts", to: "src/new/near.ts", weight: 4 },
+        { from: "src/new/near.ts", to: "src/new/far.ts", weight: 3 },
+      ],
+    );
+
+    const plan = buildAreaRefreshPlan(input, "assign");
+
+    expect(plan.assignments.map((assignment) => assignment.path)).toEqual([
+      "src/new/near.ts",
+      "src/new/far.ts",
+    ]);
+    expect(plan.assignments.every((assignment) => assignment.areaId === "AREA_A")).toBe(
+      true,
+    );
+    expect(plan.newAreas).toEqual([]);
+  });
+
+  it("re-clusters the whole universe and preserves the best-overlap Area ids", () => {
+    const input = graph(
+      [
+        area("AREA_A", "alpha", "Alpha", [
+          "src/a1.ts",
+          "src/a2.ts",
+          "src/moved.ts",
+        ]),
+        area("AREA_B", "beta", "Beta", ["src/b1.ts", "src/b2.ts"]),
+      ],
+      [
+        "src/a1.ts",
+        "src/a2.ts",
+        "src/b1.ts",
+        "src/b2.ts",
+        "src/moved.ts",
+        "src/new.ts",
+      ],
+      [
+        { from: "src/a1.ts", to: "src/a2.ts", weight: 5 },
+        { from: "src/b1.ts", to: "src/b2.ts", weight: 50 },
+        { from: "src/moved.ts", to: "src/b1.ts", weight: 8 },
+        { from: "src/new.ts", to: "src/b2.ts", weight: 8 },
+      ],
+    );
+
+    const plan = buildAreaRefreshPlan(input, "recluster", {
+      minClusterSize: 1,
+      minCohesion: 0,
+    });
+
+    expect(plan.reclusteredAreas).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          areaId: "AREA_A",
+          title: "Alpha",
+          files: ["src/a1.ts", "src/a2.ts"],
+        }),
+        expect.objectContaining({
+          areaId: "AREA_B",
+          title: "Beta",
+          files: ["src/b1.ts", "src/b2.ts", "src/moved.ts", "src/new.ts"],
+        }),
+      ]),
+    );
+    expect(plan.newAreas).toEqual([]);
+    expect(plan.dissolvedAreas).toEqual([]);
+  });
+
+  it("marks an unmatched old Area for dissolution and identifies its successor", () => {
+    const input = graph(
+      [
+        area("AREA_KEEP", "keep", "Keep", ["src/a.ts", "src/b.ts"]),
+        area("AREA_OLD", "old", "Old", ["src/c.ts"]),
+      ],
+      ["src/a.ts", "src/b.ts", "src/c.ts"],
+      [
+        { from: "src/a.ts", to: "src/b.ts", weight: 5 },
+        { from: "src/b.ts", to: "src/c.ts", weight: 5 },
+      ],
+    );
+
+    const plan = buildAreaRefreshPlan(input, "recluster", {
+      minClusterSize: 1,
+      minCohesion: 0,
+    });
+
+    expect(plan.dissolvedAreas).toEqual([
+      {
+        areaId: "AREA_OLD",
+        title: "Old",
+        successor: { kind: "existing", areaId: "AREA_KEEP" },
+      },
+    ]);
+  });
+});

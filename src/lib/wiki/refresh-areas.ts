@@ -1,0 +1,342 @@
+/**
+ * Mechanical Refresh Areas planning (ADR-0030).
+ *
+ * Boundaries come only from the import graph:
+ *   - assign keeps existing boundaries and attaches each Unmapped file to the
+ *     Area with the strongest weighted connection;
+ *   - re-cluster runs the authoritative Louvain partition and greedily matches
+ *     communities back to existing Areas by Jaccard overlap so Page ids survive.
+ *
+ * This module is pure. Naming new Areas and writing an approved plan are
+ * orchestration concerns layered on top.
+ */
+
+import type { PartitionOptions } from "./code-graph/cluster";
+import { partitionFiles } from "./code-graph/cluster";
+import type { ImportEdge } from "./code-graph/imports";
+import type { CoverageGraph } from "./coverage";
+import { roleOf } from "./schema";
+
+export type AreaRefreshStrategy = "assign" | "recluster";
+
+export type AreaAssignment = {
+  path: string;
+  areaId: string;
+  areaTitle: string;
+  weight: number;
+};
+
+export type NewAreaDelta = {
+  key: string;
+  files: string[];
+};
+
+export type ReclusteredAreaDelta = {
+  areaId: string;
+  title: string;
+  slug: string;
+  files: string[];
+  added: string[];
+  removed: string[];
+  overlap: number;
+};
+
+export type AreaSuccessor =
+  | { kind: "existing"; areaId: string }
+  | { kind: "new"; key: string };
+
+export type DissolvedAreaDelta = {
+  areaId: string;
+  title: string;
+  successor: AreaSuccessor | null;
+};
+
+export type AreaRefreshPlan = {
+  strategy: AreaRefreshStrategy;
+  beforeUnmapped: number;
+  afterUnmapped: number;
+  assignments: AreaAssignment[];
+  newAreas: NewAreaDelta[];
+  reclusteredAreas: ReclusteredAreaDelta[];
+  dissolvedAreas: DissolvedAreaDelta[];
+};
+
+type ExistingArea = {
+  id: string;
+  title: string;
+  slug: string;
+  files: string[];
+};
+
+function existingAreas(graph: CoverageGraph): ExistingArea[] {
+  const universe = new Set(graph.report.files.map((file) => file.path));
+  return graph.map.pages
+    .filter((page) => roleOf(page) === "area")
+    .map((page) => ({
+      id: page.id,
+      title: page.title,
+      slug: page.slug,
+      files: page.references.filter((path) => universe.has(path)).sort(),
+    }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+}
+
+function edgeWeightsByFile(
+  edges: readonly ImportEdge[],
+): Map<string, Map<string, number>> {
+  const weights = new Map<string, Map<string, number>>();
+  const add = (from: string, to: string, weight: number) => {
+    const row = weights.get(from) ?? new Map<string, number>();
+    row.set(to, (row.get(to) ?? 0) + weight);
+    weights.set(from, row);
+  };
+  for (const edge of edges) {
+    add(edge.from, edge.to, edge.weight);
+    add(edge.to, edge.from, edge.weight);
+  }
+  return weights;
+}
+
+function connectedComponents(
+  files: readonly string[],
+  edges: readonly ImportEdge[],
+): string[][] {
+  const members = new Set(files);
+  const adjacent = new Map<string, Set<string>>(
+    files.map((file) => [file, new Set<string>()]),
+  );
+  for (const edge of edges) {
+    if (!members.has(edge.from) || !members.has(edge.to)) continue;
+    adjacent.get(edge.from)!.add(edge.to);
+    adjacent.get(edge.to)!.add(edge.from);
+  }
+
+  const seen = new Set<string>();
+  const components: string[][] = [];
+  for (const start of [...files].sort()) {
+    if (seen.has(start)) continue;
+    const stack = [start];
+    const component: string[] = [];
+    seen.add(start);
+    while (stack.length > 0) {
+      const current = stack.pop()!;
+      component.push(current);
+      for (const next of adjacent.get(current) ?? []) {
+        if (seen.has(next)) continue;
+        seen.add(next);
+        stack.push(next);
+      }
+    }
+    components.push(component.sort());
+  }
+  return components.sort(
+    (a, b) => b.length - a.length || a[0].localeCompare(b[0]),
+  );
+}
+
+function setOverlap(a: readonly string[], b: readonly string[]): number {
+  const right = new Set(b);
+  let overlap = 0;
+  for (const value of a) if (right.has(value)) overlap++;
+  return overlap;
+}
+
+function jaccard(a: readonly string[], b: readonly string[]): number {
+  const overlap = setOverlap(a, b);
+  if (overlap === 0) return 0;
+  return overlap / (new Set([...a, ...b]).size || 1);
+}
+
+function difference(a: readonly string[], b: readonly string[]): string[] {
+  const right = new Set(b);
+  return a.filter((value) => !right.has(value)).sort();
+}
+
+function assignPlan(
+  graph: CoverageGraph,
+  areas: ExistingArea[],
+): AreaRefreshPlan {
+  const unmapped = graph.report.files
+    .filter((file) => file.tier === "unmapped")
+    .map((file) => file.path)
+    .sort();
+  const ownerByFile = new Map<string, ExistingArea>();
+  for (const area of areas) {
+    for (const file of area.files) ownerByFile.set(file, area);
+  }
+  const neighbours = edgeWeightsByFile(graph.edges);
+  const assignments: AreaAssignment[] = [];
+  const remaining = new Set(unmapped);
+
+  // Assign in rounds. A file added in one round becomes part of the Area's
+  // mechanical set for the next, so a chain of new files attached to an
+  // existing subsystem does not incorrectly mint a one-file Area at its far
+  // end. Winners within a round are computed from the same snapshot, avoiding
+  // path-order bias.
+  while (remaining.size > 0) {
+    const round: { path: string; area: ExistingArea; weight: number }[] = [];
+    for (const path of [...remaining].sort()) {
+      const totals = new Map<string, number>();
+      for (const [other, weight] of neighbours.get(path) ?? []) {
+        const owner = ownerByFile.get(other);
+        if (!owner) continue;
+        totals.set(owner.id, (totals.get(owner.id) ?? 0) + weight);
+      }
+      const ranked = areas
+        .map((area) => ({
+          area,
+          weight: totals.get(area.id) ?? 0,
+        }))
+        .filter((candidate) => candidate.weight > 0)
+        .sort(
+          (a, b) =>
+            b.weight - a.weight ||
+            a.area.title.localeCompare(b.area.title) ||
+            a.area.id.localeCompare(b.area.id),
+        );
+      const winner = ranked[0];
+      if (winner) {
+        round.push({
+          path,
+          area: winner.area,
+          weight: winner.weight,
+        });
+      }
+    }
+    if (round.length === 0) break;
+    for (const winner of round) {
+      remaining.delete(winner.path);
+      ownerByFile.set(winner.path, winner.area);
+      assignments.push({
+        path: winner.path,
+        areaId: winner.area.id,
+        areaTitle: winner.area.title,
+        weight: winner.weight,
+      });
+    }
+  }
+
+  const newAreas = connectedComponents([...remaining], graph.edges).map(
+    (files, index) => ({ key: `new-${index}`, files }),
+  );
+  return {
+    strategy: "assign",
+    beforeUnmapped: unmapped.length,
+    afterUnmapped: 0,
+    assignments,
+    newAreas,
+    reclusteredAreas: [],
+    dissolvedAreas: [],
+  };
+}
+
+function reclusterPlan(
+  graph: CoverageGraph,
+  areas: ExistingArea[],
+  options: PartitionOptions,
+): AreaRefreshPlan {
+  const universe = graph.report.files.map((file) => file.path).sort();
+  const communities = partitionFiles(universe, graph.edges, options);
+  const candidates = communities
+    .flatMap((community, communityIndex) =>
+      areas.map((area) => ({
+        communityIndex,
+        area,
+        score: jaccard(community.files, area.files),
+        overlap: setOverlap(community.files, area.files),
+      })),
+    )
+    .filter((candidate) => candidate.overlap > 0)
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        b.overlap - a.overlap ||
+        a.area.id.localeCompare(b.area.id) ||
+        a.communityIndex - b.communityIndex,
+    );
+
+  const matchedCommunities = new Set<number>();
+  const matchedAreas = new Set<string>();
+  const areaByCommunity = new Map<number, ExistingArea>();
+  for (const candidate of candidates) {
+    if (
+      matchedCommunities.has(candidate.communityIndex) ||
+      matchedAreas.has(candidate.area.id)
+    ) {
+      continue;
+    }
+    matchedCommunities.add(candidate.communityIndex);
+    matchedAreas.add(candidate.area.id);
+    areaByCommunity.set(candidate.communityIndex, candidate.area);
+  }
+
+  const newAreas: NewAreaDelta[] = [];
+  const newKeyByCommunity = new Map<number, string>();
+  for (let i = 0; i < communities.length; i++) {
+    if (matchedCommunities.has(i)) continue;
+    const key = `new-${newAreas.length}`;
+    newKeyByCommunity.set(i, key);
+    newAreas.push({ key, files: communities[i].files.slice().sort() });
+  }
+
+  const reclusteredAreas: ReclusteredAreaDelta[] = [];
+  for (let i = 0; i < communities.length; i++) {
+    const area = areaByCommunity.get(i);
+    if (!area) continue;
+    const files = communities[i].files.slice().sort();
+    reclusteredAreas.push({
+      areaId: area.id,
+      title: area.title,
+      slug: area.slug,
+      files,
+      added: difference(files, area.files),
+      removed: difference(area.files, files),
+      overlap: jaccard(files, area.files),
+    });
+  }
+  reclusteredAreas.sort((a, b) => a.title.localeCompare(b.title));
+
+  const dissolvedAreas: DissolvedAreaDelta[] = areas
+    .filter((area) => !matchedAreas.has(area.id))
+    .map((area) => {
+      let bestCommunity = -1;
+      let bestOverlap = 0;
+      for (let i = 0; i < communities.length; i++) {
+        const overlap = setOverlap(area.files, communities[i].files);
+        if (overlap > bestOverlap) {
+          bestOverlap = overlap;
+          bestCommunity = i;
+        }
+      }
+      const existing = areaByCommunity.get(bestCommunity);
+      const newKey = newKeyByCommunity.get(bestCommunity);
+      const successor: AreaSuccessor | null = existing
+        ? { kind: "existing", areaId: existing.id }
+        : newKey
+          ? { kind: "new", key: newKey }
+          : null;
+      return { areaId: area.id, title: area.title, successor };
+    })
+    .sort((a, b) => a.title.localeCompare(b.title));
+
+  return {
+    strategy: "recluster",
+    beforeUnmapped: graph.report.totals.unmapped,
+    afterUnmapped: 0,
+    assignments: [],
+    newAreas,
+    reclusteredAreas,
+    dissolvedAreas,
+  };
+}
+
+export function buildAreaRefreshPlan(
+  graph: CoverageGraph,
+  strategy: AreaRefreshStrategy,
+  partitionOptions: PartitionOptions = {},
+): AreaRefreshPlan {
+  const areas = existingAreas(graph);
+  return strategy === "assign"
+    ? assignPlan(graph, areas)
+    : reclusterPlan(graph, areas, partitionOptions);
+}
