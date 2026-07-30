@@ -1,0 +1,94 @@
+---
+title: Playwright e2e helpers
+type: module
+generated_at_sha: eeb7c2f
+generated_at: 2026-07-29T06:03:20.102Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.130.0
+references:
+  - kind: file
+    path: e2e/helpers.ts
+    body_hash: 6846ecd083955b55
+  - kind: symbol
+    path: e2e/helpers.ts
+    symbol: VIEW_ROUTES
+    body_hash: 628eaacd0c055fd7
+    signature_hash: 829037063cc77812
+  - kind: symbol
+    path: e2e/helpers.ts
+    symbol: pageHrefs
+    body_hash: d5e65835b7544a84
+    signature_hash: c434bdeaa5eabca1
+  - kind: symbol
+    path: e2e/helpers.ts
+    symbol: PALETTE
+    body_hash: 1e1759b8fe556181
+    signature_hash: 87b7410732bca8e8
+  - kind: symbol
+    path: e2e/helpers.ts
+    symbol: openPalette
+    body_hash: 283c5af82dceffec
+    signature_hash: bd9edf074033ca2b
+  - kind: symbol
+    path: e2e/helpers.ts
+    symbol: urlEnding
+    body_hash: a2ef2d3730952129
+    signature_hash: 56c07a14b4aacd1b
+capabilities:
+  - path: e2e/helpers.ts
+    symbol: pageHrefs
+    purpose: get real wiki page links from the sidebar while excluding fixed view routes
+    status: exported
+    body_hash: d5e65835b7544a84
+    signature_hash: c434bdeaa5eabca1
+  - path: e2e/helpers.ts
+    symbol: openPalette
+    purpose: open the wiki search command palette reliably with its keyboard shortcut
+    status: exported
+    body_hash: 283c5af82dceffec
+    signature_hash: bd9edf074033ca2b
+  - path: e2e/helpers.ts
+    symbol: urlEnding
+    purpose: build an escaped URL-ending regular expression for browser navigation assertions
+    status: exported
+    body_hash: a2ef2d3730952129
+    signature_hash: 56c07a14b4aacd1b
+id: 01KYP7J8VN0YGJA549A6SE7BSX
+provenance: outline
+purpose: "Documents the shared Playwright helper functions used across CodeWiki's end-to-end test suite: extracting wiki page links from the sidebar while excluding the fixed view switcher, opening the command palette with a retry loop that tolerates a keydown-listener race, and building…"
+---
+
+**`e2e/helpers.ts`** centralizes the small pieces of browser behavior that multiple Playwright journeys need. Its helpers distinguish document navigation from application views, wait for genuine client interactivity, and make URL assertions precise.
+
+## Sidebar page links
+
+<Citation path="e2e/helpers.ts" symbol="VIEW_ROUTES" />
+
+**`VIEW_ROUTES`** names the fixed sidebar destinations: planning, graph, catch-up, drift, coverage, and consolidation. They share the sidebar container with generated wiki-page links, but represent application views rather than entries in the wiki forest.
+
+<Citation path="e2e/helpers.ts" symbol="pageHrefs" />
+
+**`pageHrefs(page)`** reads every `/wiki/` anchor beneath `#wiki-navigation` in DOM order, then removes empty `href` values and every link whose path starts with a route in `VIEW_ROUTES`. Tests can therefore choose a real page from whichever wiki fixture the repository currently contains, without hard-coding a generated title or accidentally selecting a view-switcher link.
+
+## Search palette readiness
+
+<Citation path="e2e/helpers.ts" symbol="PALETTE" />
+
+**`PALETTE`** is the shared accessible selector for the search dialog: `[role=dialog][aria-label='Search the wiki']`. Keeping the selector in one constant makes opening, interaction, and dismissal assertions address the same dialog.
+
+<Citation path="e2e/helpers.ts" symbol="openPalette" />
+
+**`openPalette(page)`** presses `ControlOrMeta+k` and returns the visible palette locator. It wraps that action in Playwright's `toPass` retry loop: each attempt presses the shortcut and allows one second for the dialog to appear, while the whole operation may retry for up to 20 seconds.
+
+<WorkedExample title="Shortcut-listener race" takeaway="Retrying verifies that the rendered route becomes interactive instead of assuming a fixed hydration delay.">
+1. A route paints its server-rendered header, but the client-side `keydown` effect has not installed its listener yet.
+2. The first `ControlOrMeta+k` press is swallowed, so the palette remains hidden.
+3. A retry presses the shortcut after the listener exists; the `PALETTE` locator becomes visible and is returned to the test.
+</WorkedExample>
+
+## URL-ending assertions
+
+<Citation path="e2e/helpers.ts" symbol="urlEnding" />
+
+**`urlEnding(href)`** escapes regular-expression metacharacters in a sidebar `href`, then appends `$`. Passing the resulting `RegExp` to `toHaveURL` asserts that navigation ends at that exact path while allowing the browser's full origin ahead of it.

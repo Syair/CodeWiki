@@ -1,0 +1,92 @@
+---
+title: Wiki page render boundary
+type: module
+generated_at_sha: eeb7c2f
+generated_at: 2026-07-29T06:11:25.276Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.130.0
+references:
+  - kind: symbol
+    path: src/app/(app)/wiki/[slug]/error.tsx
+    symbol: WikiPageError
+    body_hash: 55fb1a4e2bbafcfd
+    signature_hash: 5e8db7b849b90ccc
+  - kind: symbol
+    path: src/app/(app)/wiki/[slug]/page.tsx
+    symbol: WikiPage
+    body_hash: 316390c905b7d6a2
+    signature_hash: e09a60ca3ddf050f
+  - kind: symbol
+    path: src/components/wiki/malformed-page.tsx
+    symbol: MalformedPageView
+    body_hash: 9df086d5bfb92a89
+    signature_hash: d837b90f78ffd769
+  - kind: symbol
+    path: src/lib/wiki/validate.ts
+    symbol: validateComponents
+    body_hash: 03072782c8bba41a
+    signature_hash: 660a61ed033b6f8b
+  - kind: symbol
+    path: src/app/(app)/wiki/layout.tsx
+    symbol: WikiLayout
+    body_hash: 9661fb01b6e8c0e0
+    signature_hash: 42f9fc4fa89aa740
+  - kind: symbol
+    path: src/app/(app)/layout.tsx
+    symbol: AppLayout
+    body_hash: 8b32b2df2401d6fd
+    signature_hash: dd4fa24aaf17378d
+id: 01KYP814H849TDHKDYT6KS2RZK
+provenance: outline
+purpose: Explains the client-side error boundary that catches render-time throws inside an individual wiki page, distinguishing it from the compile-time gate that handles malformed pages before render, and how a reader recovers from a failed render without losing navigation.
+---
+
+**`WikiPageError`** is the client-side Next.js error boundary for one `/wiki/[slug]` page. It catches a throw that occurs while React renders an already-compiled page, preserving the reader's ability to navigate elsewhere.
+
+<Citation path="src/app/(app)/wiki/[slug]/error.tsx" symbol="WikiPageError" />
+
+<DataShape name="Error boundary state" description="The state Next.js supplies when this route segment fails during rendering.">
+
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| `error` | `Error & { digest?: string }` | The thrown render error, optionally with a framework digest. | `error.message` |
+| `reset` | `() => void` | Retries rendering this route segment. | `onClick={reset}` |
+
+</DataShape>
+
+## Render failures versus malformed pages
+
+`WikiPage` runs two pre-render gates: `validateComponents` checks that PascalCase MDX tags are in the allowed vocabulary, and `compilePageCached` compiles the source. If either fails, it returns `MalformedPageView` instead of attempting to render the page.
+
+<Citation path="src/app/(app)/wiki/[slug]/page.tsx" symbol="WikiPage" />
+<Citation path="src/lib/wiki/validate.ts" symbol="validateComponents" />
+<Citation path="src/components/wiki/malformed-page.tsx" symbol="MalformedPageView" />
+
+Those gates do not validate every runtime component prop. For example, an allowed MDX component can receive an off-vocabulary value that compiles successfully but throws when React draws it. That is the gap this boundary contains.
+
+<Mermaid
+  title="Two failure paths"
+  caption="Malformed source is handled before render; a runtime throw is contained by the route-segment boundary."
+  chart={`flowchart TD
+  A[MDX source] --> B{Component scan and compile}
+  B -->|fails| C[MalformedPageView]
+  B -->|passes| D[React renders content]
+  D -->|throws| E[WikiPageError]
+  D -->|succeeds| F[ReaderShell content]`}
+/>
+
+`MalformedPageView` exposes validation errors, raw source, and an agent-backed reformat action. `WikiPageError` leaves the file untouched: it is a recovery surface for an otherwise valid page whose render failed.
+
+## Recovery surface
+
+The boundary renders a fuchsia warning panel with the error message and, when present, its digest. Its **Try again** button calls `reset()`, which asks Next.js to retry the failed segment. It also links to `/wiki/drift` and the wiki home at `/`.
+
+<Note type="info" title="Navigation remains available">
+The boundary lives inside `[slug]`, below `WikiLayout` and `AppLayout`. The sidebar and header therefore remain mounted while only the failed page content is replaced, so a reader can leave the broken page without refreshing the application.
+</Note>
+
+<Citation path="src/app/(app)/wiki/layout.tsx" symbol="WikiLayout" />
+<Citation path="src/app/(app)/layout.tsx" symbol="AppLayout" />
+
+For the larger reader chrome that remains in place, see <CrossLink id="01KVX7VWB4F86C0BWZD2EKVRKK" page="App shell and project switcher" /> and <CrossLink id="01KVVYD46Z0A7WJ5WEDWNKY9S4" page="Drift Detection & the Reader Shell" />.

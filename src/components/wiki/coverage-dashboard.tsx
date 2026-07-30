@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Gauge, Map, Sparkles, TriangleAlert } from "lucide-react";
+import { Gauge, Map, RefreshCw, Sparkles, TriangleAlert } from "lucide-react";
 import type {
   AreaCoverage,
   CoverageGap,
@@ -195,14 +195,21 @@ export function CoverageDashboard({ report }: { report: CoverageReport }) {
             </div>
 
             {totals.unmapped > 0 && (
-              <div className="mt-4 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+              <div className="mt-4 flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
                 <TriangleAlert className="mt-0.5 size-4 shrink-0" />
-                <p>
+                <p className="min-w-0 flex-1">
                   {totals.unmapped} file{totals.unmapped === 1 ? "" : "s"} are
                   claimed by no Area — they likely appeared after the last
                   bootstrap. A growing unmapped count means the Area partition
                   has drifted and re-clustering is due.
                 </p>
+                <Link
+                  href="/wiki/consolidate?refresh=areas"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-amber-400 bg-background px-2.5 py-1.5 text-xs font-medium text-foreground shadow-sm hover:bg-muted"
+                >
+                  <RefreshCw className="size-3.5" />
+                  Refresh Areas
+                </Link>
               </div>
             )}
 
