@@ -66,6 +66,14 @@ export type AgentModelConfig = {
   options: readonly AgentModelOption[];
 };
 
+/** Optional CLI command that reports the models this installed runtime can
+ * actually use. The primary probe may refresh provider/account availability;
+ * fallbacks must remain local/offline-safe. */
+export type AgentModelDiscovery = {
+  format: "codex-debug-models";
+  probes: readonly (readonly string[])[];
+};
+
 export type AgentCatalogEntry = {
   id: string;
   name: string;
@@ -73,6 +81,7 @@ export type AgentCatalogEntry = {
   versionArgs: readonly string[];
   invokeArgs: readonly string[];
   model?: AgentModelConfig;
+  modelDiscovery?: AgentModelDiscovery;
   effort?: AgentEffortConfig;
 };
 
@@ -132,6 +141,13 @@ export const AGENTS: readonly AgentCatalogEntry[] = [
           label: "GPT-5.3 Codex Spark",
           efforts: LEGACY_CODEX_EFFORTS,
         },
+      ],
+    },
+    modelDiscovery: {
+      format: "codex-debug-models",
+      probes: [
+        ["debug", "models"],
+        ["debug", "models", "--bundled"],
       ],
     },
     effort: {

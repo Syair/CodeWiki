@@ -25,6 +25,7 @@ export {
   type AgentEffortId,
   type AgentEffortOption,
   type AgentModelConfig,
+  type AgentModelDiscovery,
   type AgentModelOption,
 } from "./catalog";
 export { invokeAgent, type InvokeOptions } from "./invoke";

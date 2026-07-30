@@ -6,7 +6,12 @@ import {
   type AgentCatalogEntry,
   type AgentEffortConfig,
   type AgentModelConfig,
+  type AgentModelDiscovery,
 } from "./catalog";
+import {
+  filterModelConfigForRuntime,
+  type ModelCompatibilitySource,
+} from "./model-compat";
 
 export type AgentStatus = {
   id: string;
@@ -18,6 +23,12 @@ export type AgentStatus = {
   invokeArgs: readonly string[];
   /** The agent's `--model` selector, if it offers one (catalog-carried). */
   model?: AgentModelConfig;
+  /** Whether pinned choices came from the live CLI or CodeWiki had to fall
+   * back to omitting --model. */
+  modelCompatibility?: {
+    source: ModelCompatibilitySource;
+    warning?: string;
+  };
   /** Provider-specific effort argv fragments (catalog-carried). */
   effort?: AgentEffortConfig;
 };
@@ -98,29 +109,51 @@ export function spawnSpecFor(
  * we still report available:true as long as the binary exists. Returns null
  * on timeout, non-zero exit, or any spawn error.
  */
-function probeVersion(
+function probeText(
   binaryPath: string,
-  versionArgs: readonly string[],
+  args: readonly string[],
 ): string | null {
   try {
-    const spec = spawnSpecFor(binaryPath, versionArgs);
+    const spec = spawnSpecFor(binaryPath, args);
     const result = spawnSync(spec.file, spec.args, {
       timeout: VERSION_PROBE_TIMEOUT_MS,
       shell: spec.shell,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
+      maxBuffer: 4 * 1024 * 1024,
     });
     if (result.error) return null;
     if (result.status !== 0) return null;
     const out = `${result.stdout ?? ""}${result.stderr ?? ""}`.trim();
     if (!out) return null;
-    // Take the first non-empty line — most CLIs print `name version` or just
-    // the version on a single line.
-    const firstLine = out.split(/\r?\n/).find((l) => l.trim().length > 0);
-    return firstLine ? firstLine.trim() : null;
+    // Keep the full output: version callers take the first line, while model
+    // discovery consumes the complete JSON document.
+    return out;
   } catch {
     return null;
   }
+}
+
+function probeVersion(
+  binaryPath: string,
+  versionArgs: readonly string[],
+): string | null {
+  const output = probeText(binaryPath, versionArgs);
+  if (!output) return null;
+  const firstLine = output.split(/\r?\n/).find((line) => line.trim().length > 0);
+  return firstLine ? firstLine.trim() : null;
+}
+
+function probeModelCatalog(
+  binaryPath: string,
+  discovery: AgentModelDiscovery | undefined,
+): string | null {
+  if (!discovery) return null;
+  for (const args of discovery.probes) {
+    const output = probeText(binaryPath, args);
+    if (output) return output;
+  }
+  return null;
 }
 
 export function detect(): AgentStatus[] {
@@ -128,6 +161,11 @@ export function detect(): AgentStatus[] {
     const path = findOnPath(agent.binary);
     const available = path !== null;
     const version = available ? probeVersion(path!, agent.versionArgs) : null;
+    const runtimeCatalog =
+      available && agent.modelDiscovery
+        ? probeModelCatalog(path!, agent.modelDiscovery)
+        : null;
+    const compatibility = filterModelConfigForRuntime(agent, runtimeCatalog);
     return {
       id: agent.id,
       name: agent.name,
@@ -136,7 +174,11 @@ export function detect(): AgentStatus[] {
       path,
       version,
       invokeArgs: agent.invokeArgs,
-      model: agent.model,
+      model: compatibility.model,
+      modelCompatibility: {
+        source: compatibility.source,
+        ...(compatibility.warning ? { warning: compatibility.warning } : {}),
+      },
       effort: agent.effort,
     };
   });

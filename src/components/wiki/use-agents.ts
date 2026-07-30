@@ -35,6 +35,10 @@ export type Agent = {
   path?: string | null;
   version?: string | null;
   model?: AgentModelConfig;
+  modelCompatibility?: {
+    source: "static" | "runtime" | "cli-default";
+    warning?: string;
+  };
   effort?: AgentEffortConfig;
 };
 
