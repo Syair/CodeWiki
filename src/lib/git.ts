@@ -166,6 +166,8 @@ export type FakeGitFixture = {
   filesAtSha?: Record<string, string>;
   /** Tracked file listing; also returned for `untracked` listings. */
   files?: string[];
+  /** Untracked, non-ignored files returned only for `listFiles({ untracked: true })`. */
+  untrackedFiles?: string[];
 };
 
 /** The test adapter — the second adapter that makes this seam real. */
@@ -189,8 +191,11 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
     async showFileAtSha(_cwd, sha, path) {
       return fixture.filesAtSha?.[`${sha}:${posix(path)}`] ?? null;
     },
-    async listFiles() {
-      return fixture.files ?? null;
+    async listFiles(_cwd, opts) {
+      if (!fixture.files) return null;
+      return opts?.untracked
+        ? [...fixture.files, ...(fixture.untrackedFiles ?? [])].map(posix)
+        : fixture.files.map(posix);
     },
   };
 }

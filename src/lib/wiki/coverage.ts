@@ -24,20 +24,26 @@
  * unit-test seam (same pattern as `computeAreas`); `buildCoverageReport` is its
  * on-disk adapter, shared by the reader route and the Live endpoint.
  *
- * The *graph* half of that adapter is memoized process-wide (see
+ * The *graph* half of that adapter is cached in process and on disk (see
  * {@link loadImportGraph}) because it is the expensive half — one tree-sitter
  * parse per tracked file — and it depends on the target repo's source and
- * nothing else. The routing map is deliberately **not** memoized: it moves every
+ * nothing else. The routing map is deliberately **not** cached: it moves every
  * time an agent writes a page, and it is one JSON read.
  */
 
-import { readFile, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { readFile } from "node:fs/promises";
+import { join, relative } from "node:path";
 import { systemGit, type GitPort } from "@/lib/git";
 import { listTrackedFiles } from "@/lib/wiki/code-graph/build";
 import { buildImportEdges, type ImportEdge } from "@/lib/wiki/code-graph/imports";
 import { rankLoadBearing } from "@/lib/wiki/code-graph/god-nodes";
 import { loadOrBuildRoutingMap, type RoutingMap } from "@/lib/wiki/routing-map";
+import { repositoryContentKey } from "@/lib/wiki/repository-content";
+import {
+  readCachedImportGraph,
+  writeImportGraphCache,
+  type CachedImportGraph,
+} from "@/lib/wiki/import-graph-cache";
 import { roleOf } from "@/lib/wiki/schema";
 import type { WikiTarget } from "@/lib/wiki/target";
 
@@ -197,11 +203,12 @@ export function computeCoverage(input: {
 }
 
 /** The File universe plus its import edges — the repo-only half of a build. */
-type ImportGraph = { nodes: readonly string[]; edges: readonly ImportEdge[] };
+type ImportGraph = CachedImportGraph;
 
 /**
- * Process-level, content-keyed memo for the File universe walk (COD-perf), in
- * the same discipline as `compile-cache.ts`.
+ * Two-level, content-keyed cache for the File universe walk (COD-perf), in the
+ * same discipline as `compile-cache.ts`: a small process LRU in front of one
+ * machine-local persisted graph per wiki target.
  *
  * The walk reads and tree-sitter-parses every tracked source file in the target
  * repo, and every Coverage surface re-runs it: the reader route, the Live
@@ -209,12 +216,11 @@ type ImportGraph = { nodes: readonly string[]; edges: readonly ImportEdge[] };
  * fires on *every drill-down click*, so one Coverage Map session used to pay for
  * a full repo scan per node opened.
  *
- * The key is the repo's content, never a clock: HEAD's sha plus a
- * `path:mtime:size` stamp for every file dirty against it. A commit moves the
- * sha; an edit to a tracked file both puts it in the dirty set and moves its
- * stamp — so the key changes the instant the sources do, and a stale universe
- * can't be served. When git can't answer (not a repo, git unavailable) there is
- * no honest key, so nothing is cached and every call rebuilds.
+ * The key is the repo's content, never a clock: HEAD's sha plus a content
+ * digest for every dirty or untracked file. A commit moves the sha; an edit
+ * beneath the same commit moves the relevant digest, so a stale universe can't
+ * be served. When git can't answer (not a repo, git unavailable) there is no
+ * honest key, so nothing is cached and every call rebuilds.
  *
  * Small and insertion-order evicted: one live target plus whatever a project
  * switch left behind, never a set that grows with uptime.
@@ -222,31 +228,19 @@ type ImportGraph = { nodes: readonly string[]; edges: readonly ImportEdge[] };
 const GRAPH_CACHE_MAX = 4;
 const graphCache = new Map<string, Promise<ImportGraph>>();
 
-async function repoContentKey(cwd: string, git: GitPort): Promise<string | null> {
-  const head = await git.headSha(cwd);
-  if (head === null) return null;
-  const dirty = await git.dirtyFiles(cwd);
-  if (dirty === null) return null;
-  const stamps = await Promise.all(
-    [...dirty].sort().map(async (path) => {
-      try {
-        const s = await stat(join(cwd, path));
-        return `${path}:${s.mtimeMs}:${s.size}`;
-      } catch {
-        return `${path}:gone`; // deleted-but-dirty is itself a distinct state
-      }
-    }),
-  );
-  return [cwd, head, ...stamps].join("\0");
-}
-
-async function loadImportGraph(cwd: string, git: GitPort): Promise<ImportGraph> {
+async function loadImportGraph(
+  cwd: string,
+  wikiDir: string,
+  git: GitPort,
+): Promise<ImportGraph> {
   const build = async (): Promise<ImportGraph> => {
     const tracked = await listTrackedFiles(cwd, git);
     return buildImportEdges(tracked, (p) => readFile(join(cwd, p), "utf8"));
   };
 
-  const key = await repoContentKey(cwd, git);
+  const key = await repositoryContentKey(cwd, git, {
+    excludeRoots: [relative(cwd, wikiDir)],
+  });
   if (key === null) return build();
 
   const hit = graphCache.get(key);
@@ -257,7 +251,17 @@ async function loadImportGraph(cwd: string, git: GitPort): Promise<ImportGraph> 
     return hit;
   }
 
-  const pending = build();
+  const pending = (async () => {
+    const persisted = await readCachedImportGraph(wikiDir, key);
+    if (persisted) return persisted;
+    const graph = await build();
+    try {
+      await writeImportGraphCache(wikiDir, key, graph);
+    } catch (error) {
+      console.error("[coverage] failed to persist import graph cache:", error);
+    }
+    return graph;
+  })();
   graphCache.set(key, pending);
   pending.catch(() => {
     // Never cache a failed walk — a transient read error must be retried.
@@ -287,7 +291,7 @@ export async function buildCoverageReport(
   target: WikiTarget,
   git: GitPort = systemGit,
 ): Promise<CoverageReport> {
-  const { nodes, edges } = await loadImportGraph(target.cwd, git);
+  const { nodes, edges } = await loadImportGraph(target.cwd, target.wikiDir, git);
   const map = await loadOrBuildRoutingMap(target.wikiDir);
   return computeCoverage({ universe: nodes, edges, map });
 }
@@ -309,7 +313,7 @@ export async function buildCoverageGraph(
   target: WikiTarget,
   git: GitPort = systemGit,
 ): Promise<CoverageGraph> {
-  const { nodes, edges } = await loadImportGraph(target.cwd, git);
+  const { nodes, edges } = await loadImportGraph(target.cwd, target.wikiDir, git);
   const map = await loadOrBuildRoutingMap(target.wikiDir);
   return {
     report: computeCoverage({ universe: nodes, edges, map }),

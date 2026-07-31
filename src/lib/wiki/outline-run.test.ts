@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeAgent } from "@/lib/agents";
 import { runOutlinePipeline } from "./outline-run";
 import { WIKI_DIR } from "./read";
-import { getState, newAbortController, patchState } from "./outline-state";
+import { getState, newAbortController, patchState, resetState } from "./outline-state";
 import { buildRoutingMap, type PageInput } from "./routing-map";
 import { buildPlanningBrief } from "./planning-brief";
+import { createFakeGit } from "@/lib/git";
 
 /**
  * Fake-driven tests for the outline pipeline — the payoff of the Agent seam
@@ -133,6 +134,226 @@ describe("runOutlinePipeline (fake agent)", () => {
     expect(state.draftPages[0].title).toBe("Page schema");
     // Only the outline pass ran — no survey invocation.
     expect(agent.calls).toHaveLength(1);
+  });
+
+  it("reuses the persisted Survey after process reset when repository content is unchanged", async () => {
+    const git = createFakeGit({
+      headSha: "abc1234",
+      dirtyFiles: [],
+      files: [],
+    });
+    const firstAgent = createFakeAgent({
+      respond: [SURVEY, outlineJson("First proposal")],
+    });
+    await runOutlinePipeline({
+      projectPath: cwd,
+      agent: firstAgent,
+      cwd,
+      wikiDir,
+      existingPages: [],
+      preparedRun: discoveryRun(),
+      git,
+    });
+    expect(firstAgent.calls).toHaveLength(2);
+
+    resetState(cwd);
+    newAbortController(cwd);
+    const secondAgent = createFakeAgent({ respond: [] });
+    await runOutlinePipeline({
+      projectPath: cwd,
+      agent: secondAgent,
+      cwd,
+      wikiDir,
+      existingPages: [],
+      preparedRun: discoveryRun(),
+      git,
+    });
+
+    expect(getState(cwd)).toMatchObject({
+      phase: "review",
+      surveyMarkdown: SURVEY,
+      surveyDone: true,
+    });
+    expect(getState(cwd).draftPages[0]?.title).toBe("First proposal");
+    expect(secondAgent.calls).toHaveLength(0);
+  });
+
+  it("reuses fresh-wiki bootstrap proposals without rescanning an unchanged repository", async () => {
+    const git = createFakeGit({
+      headSha: "abc1234",
+      dirtyFiles: [],
+      files: [],
+    });
+    let bootstrapCalls = 0;
+    const bootstrap = async (input: Parameters<NonNullable<
+      Parameters<typeof runOutlinePipeline>[0]["bootstrap"]
+    >>[0]) => {
+      bootstrapCalls += 1;
+      await writeFile(
+        join(input.wikiDir, ".clusters.json"),
+        JSON.stringify({ version: 1, generatedAt: "2026-07-31T00:00:00.000Z", fileCount: 0, areas: [] }),
+        "utf8",
+      );
+      return {
+        ok: true as const,
+        pages: [{
+          title: "Core area",
+          type: "overview" as const,
+          purpose: "The core area.",
+          topic: "Document the core area.",
+          candidate_references: [],
+        }],
+        names: [],
+        areas: [],
+        fileCount: 0,
+      };
+    };
+    const firstAgent = createFakeAgent({ respond: [SURVEY] });
+    await runOutlinePipeline({
+      projectPath: cwd,
+      agent: firstAgent,
+      cwd,
+      wikiDir,
+      existingPages: [],
+      preparedRun: { kind: "bootstrap" },
+      git,
+      bootstrap,
+    });
+    expect(firstAgent.calls).toHaveLength(1);
+    expect(bootstrapCalls).toBe(1);
+
+    resetState(cwd);
+    newAbortController(cwd);
+    const secondAgent = createFakeAgent({ respond: [] });
+    await runOutlinePipeline({
+      projectPath: cwd,
+      agent: secondAgent,
+      cwd,
+      wikiDir,
+      existingPages: [],
+      preparedRun: { kind: "bootstrap" },
+      git,
+      bootstrap,
+    });
+
+    expect(getState(cwd).phase).toBe("review");
+    expect(getState(cwd).draftPages.map((page) => page.title)).toEqual(["Core area"]);
+    expect(secondAgent.calls).toHaveLength(0);
+    expect(bootstrapCalls).toBe(1);
+  });
+
+  it("bypasses persisted Discovery proposals for explicit Re-propose", async () => {
+    const git = createFakeGit({
+      headSha: "abc1234",
+      dirtyFiles: [],
+      files: [],
+    });
+    const firstAgent = createFakeAgent({
+      respond: [SURVEY, outlineJson("First proposal")],
+    });
+    await runOutlinePipeline({
+      projectPath: cwd,
+      agent: firstAgent,
+      cwd,
+      wikiDir,
+      existingPages: [],
+      preparedRun: discoveryRun(),
+      git,
+    });
+
+    newAbortController(cwd);
+    const secondAgent = createFakeAgent({
+      respond: [outlineJson("Alternative proposal")],
+    });
+    await runOutlinePipeline({
+      projectPath: cwd,
+      agent: secondAgent,
+      cwd,
+      wikiDir,
+      existingPages: [],
+      preparedRun: discoveryRun(),
+      reuseSurvey: true,
+      git,
+    });
+
+    expect(getState(cwd).draftPages[0]?.title).toBe("Alternative proposal");
+    expect(secondAgent.calls).toHaveLength(1);
+  });
+
+  it("reruns Survey when HEAD changes", async () => {
+    const firstAgent = createFakeAgent({
+      respond: [SURVEY, outlineJson("First proposal")],
+    });
+    await runOutlinePipeline({
+      projectPath: cwd,
+      agent: firstAgent,
+      cwd,
+      wikiDir,
+      existingPages: [],
+      preparedRun: discoveryRun(),
+      git: createFakeGit({ headSha: "abc1234", dirtyFiles: [], files: [] }),
+    });
+
+    resetState(cwd);
+    newAbortController(cwd);
+    const changedSurvey = "# Survey\nThe repository changed.";
+    const secondAgent = createFakeAgent({
+      respond: [changedSurvey, outlineJson("Changed proposal")],
+    });
+    await runOutlinePipeline({
+      projectPath: cwd,
+      agent: secondAgent,
+      cwd,
+      wikiDir,
+      existingPages: [],
+      preparedRun: discoveryRun(),
+      git: createFakeGit({ headSha: "def5678", dirtyFiles: [], files: [] }),
+    });
+
+    expect(getState(cwd).surveyMarkdown).toBe(changedSurvey);
+    expect(secondAgent.calls).toHaveLength(2);
+  });
+
+  it("reruns Survey when working-tree content changes under the same HEAD", async () => {
+    const sourcePath = join(cwd, "src", "feature.ts");
+    await mkdir(join(cwd, "src"), { recursive: true });
+    await writeFile(sourcePath, "export const version = 1;\n", "utf8");
+    const firstAgent = createFakeAgent({
+      respond: [SURVEY, outlineJson("First proposal")],
+    });
+    await runOutlinePipeline({
+      projectPath: cwd,
+      agent: firstAgent,
+      cwd,
+      wikiDir,
+      existingPages: [],
+      preparedRun: discoveryRun(),
+      git: createFakeGit({ headSha: "abc1234", dirtyFiles: [], files: ["src/feature.ts"] }),
+    });
+
+    resetState(cwd);
+    newAbortController(cwd);
+    await writeFile(sourcePath, "export const version = 200;\n", "utf8");
+    const changedSurvey = "# Survey\nThe working tree changed.";
+    const secondAgent = createFakeAgent({
+      respond: [changedSurvey, outlineJson("Dirty proposal")],
+    });
+    await runOutlinePipeline({
+      projectPath: cwd,
+      agent: secondAgent,
+      cwd,
+      wikiDir,
+      existingPages: [],
+      preparedRun: discoveryRun(),
+      git: createFakeGit({
+        headSha: "abc1234",
+        dirtyFiles: ["src/feature.ts"],
+        files: ["src/feature.ts"],
+      }),
+    });
+
+    expect(getState(cwd).surveyMarkdown).toBe(changedSurvey);
+    expect(secondAgent.calls).toHaveLength(2);
   });
 
   it("plans a coverage batch (COD-94): scouts the slices, merges, reaches review", async () => {

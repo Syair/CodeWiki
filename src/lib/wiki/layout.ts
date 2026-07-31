@@ -51,6 +51,26 @@ export function scoutCacheDir(wikiDir: string): string {
   return join(cacheDir(wikiDir), "scouts");
 }
 
+/** Repository identity for the current committed Survey artifact. */
+export function surveyCachePath(wikiDir: string): string {
+  return join(cacheDir(wikiDir), "survey.json");
+}
+
+/** Fresh-wiki Area proposals bound to repository, Survey, and cluster identity. */
+export function bootstrapCachePath(wikiDir: string): string {
+  return join(cacheDir(wikiDir), "bootstrap.json");
+}
+
+/** Discovery Outline proposals bound to source, Survey, and wiki prompt context. */
+export function discoveryCachePath(wikiDir: string): string {
+  return join(cacheDir(wikiDir), "discovery.json");
+}
+
+/** Persisted source import graph bound to the repository content identity. */
+export function importGraphCachePath(wikiDir: string): string {
+  return join(cacheDir(wikiDir), "import-graph.json");
+}
+
 /** Bounded machine-local history of terminal Planning throughput summaries. */
 export function planningRunHistoryPath(wikiDir: string): string {
   return join(cacheDir(wikiDir), "planning-runs.json");

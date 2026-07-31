@@ -6,8 +6,9 @@
  * applied as chunks arrive so polling clients see live progress.
  *
  * On success: surveyMarkdown is written to disk at `.codewiki/.survey.md`
- * (so future regen runs and the user have an audit trail), draftPages is
- * populated, phase transitions through surveying → outlining → review.
+ * (so future regen runs and the user have an audit trail) and reused while the
+ * repository content identity remains unchanged. draftPages is populated and
+ * the phase transitions through surveying → outlining → review.
  *
  * On failure: phase → error, errorMessage holds the human-readable cause.
  * Partial state (e.g. survey done, outline failed) is preserved on the
@@ -19,7 +20,7 @@
  */
 
 import { mkdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import type { Agent } from "@/lib/agents";
 import { surveyPath } from "@/lib/wiki/layout";
 import {
@@ -63,6 +64,11 @@ import { loadOrBuildRoutingMap, type RoutingMap } from "@/lib/wiki/routing-map";
 import { buildPlanningBrief } from "@/lib/wiki/planning-brief";
 import { persistMergedProposals } from "@/lib/wiki/proposal-backlog";
 import { atomicReplace } from "@/lib/wiki/atomic-file";
+import { systemGit, type GitPort } from "@/lib/git";
+import { repositoryContentKey } from "@/lib/wiki/repository-content";
+import { readCachedSurvey, writeSurveyCache } from "@/lib/wiki/survey-cache";
+import { readCachedBootstrap, writeBootstrapCache } from "@/lib/wiki/bootstrap-cache";
+import { readCachedDiscovery, writeDiscoveryCache } from "@/lib/wiki/discovery-cache";
 
 async function readPreviousSurvey(wikiDir: string): Promise<string | null> {
   try {
@@ -92,6 +98,10 @@ export type RunPipelineOptions = {
   preparedRun: PreparedPlanningRun;
   /** Override for tests; production refreshes the complete map immediately before merge. */
   loadCurrentMap?: (wikiDir: string) => Promise<RoutingMap>;
+  /** Repository identity seam for persisted Survey reuse. */
+  git?: GitPort;
+  /** Fresh-wiki bootstrap seam for cache regression tests. */
+  bootstrap?: typeof bootstrapCodeGraph;
 };
 
 /**
@@ -109,6 +119,8 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
     reuseSurvey,
     preparedRun,
     loadCurrentMap = loadOrBuildRoutingMap,
+    git = systemGit,
+    bootstrap = bootstrapCodeGraph,
   } = opts;
   const controller = getAbortController(projectPath);
   if (!controller) throw new Error("No abort controller for outline run");
@@ -143,40 +155,63 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
   // set instead of a Survey, so it proceeds directly to scouts.
   const skipSurvey =
     reuseSurvey || preparedRun.kind === "batch" || preparedRun.kind === "area";
+  const repositoryKeyOptions = { excludeRoots: [relative(cwd, wikiDir)] };
 
+  let repositoryKey: string | null = null;
   try {
     /* Survey pass */
     if (!skipSurvey) {
       transitionPhase(projectPath, "surveying");
-      const previous = await readPreviousSurvey(wikiDir);
-      const surveyPrompt = buildSurveyPrompt({ previousSurvey: previous });
-      const onChunk = (s: string) => {
-        const state = getState(projectPath);
-        state.surveyMarkdown += s;
-        state.updatedAt = new Date().toISOString();
-      };
-      const surveyResult = await agent.invoke(surveyPrompt, {
-        cwd,
-        signal,
-        onChunk,
-      });
-      if (signal.aborted) {
-        failRun("Cancelled");
-        return;
+      repositoryKey = await repositoryContentKey(cwd, git, repositoryKeyOptions);
+      const cachedSurvey = repositoryKey
+        ? await readCachedSurvey(wikiDir, repositoryKey)
+        : null;
+      if (cachedSurvey) {
+        patchState(projectPath, {
+          surveyMarkdown: cachedSurvey.trim(),
+          surveyDone: true,
+        });
+      } else {
+        const previous = await readPreviousSurvey(wikiDir);
+        const surveyPrompt = buildSurveyPrompt({ previousSurvey: previous });
+        const onChunk = (s: string) => {
+          const state = getState(projectPath);
+          state.surveyMarkdown += s;
+          state.updatedAt = new Date().toISOString();
+        };
+        const surveyResult = await agent.invoke(surveyPrompt, {
+          cwd,
+          signal,
+          onChunk,
+        });
+        if (signal.aborted) {
+          failRun("Cancelled");
+          return;
+        }
+        if (surveyResult.code !== 0) {
+          failRun(
+            `Survey agent exited with code ${surveyResult.code}${surveyResult.stderr ? `: ${surveyResult.stderr.trim()}` : ""}`,
+          );
+          return;
+        }
+        const survey = getState(projectPath).surveyMarkdown.trim();
+        if (!survey) {
+          failRun("Survey agent produced no output");
+          return;
+        }
+        await writeSurveyFile(wikiDir, survey);
+        patchState(projectPath, { surveyDone: true });
+        if (
+          repositoryKey &&
+          repositoryKey === await repositoryContentKey(cwd, git, repositoryKeyOptions)
+        ) {
+          try {
+            await writeSurveyCache(wikiDir, repositoryKey, survey);
+          } catch (error) {
+            console.error("[outline-run] failed to persist Survey cache:", error);
+          }
+        }
       }
-      if (surveyResult.code !== 0) {
-        failRun(
-          `Survey agent exited with code ${surveyResult.code}${surveyResult.stderr ? `: ${surveyResult.stderr.trim()}` : ""}`,
-        );
-        return;
-      }
-      const survey = getState(projectPath).surveyMarkdown.trim();
-      if (!survey) {
-        failRun("Survey agent produced no output");
-        return;
-      }
-      await writeSurveyFile(wikiDir, survey);
-      patchState(projectPath, { surveyDone: true });
     }
 
     /* Outline pass */
@@ -296,7 +331,18 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
     /* Round-1 area bootstrap (ADR-0022): the code-graph partition is the
        outline. Only on a fresh wiki; opt-in until COD-41 validates it. */
     if (preparedRun.kind === "bootstrap") {
-      const result = await bootstrapCodeGraph({
+      const survey = getState(projectPath).surveyMarkdown;
+      const cached = repositoryKey
+        ? await readCachedBootstrap({ wikiDir, repositoryKey, survey })
+        : null;
+      if (cached) {
+        patchState(projectPath, {
+          draftPages: cached.map((page) => draftFromProposed(page)),
+        });
+        transitionPhase(projectPath, "review");
+        return;
+      }
+      const result = await bootstrap({
         cwd,
         wikiDir,
         survey,
@@ -316,6 +362,23 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         failRun(result.error);
         return;
       }
+      if (
+        repositoryKey &&
+        repositoryKey === await repositoryContentKey(cwd, git, {
+          excludeRoots: [relative(cwd, wikiDir)],
+        })
+      ) {
+        try {
+          await writeBootstrapCache({
+            wikiDir,
+            repositoryKey,
+            survey,
+            pages: result.pages,
+          });
+        } catch (error) {
+          console.error("[outline-run] failed to persist bootstrap cache:", error);
+        }
+      }
       if (!stillOurs()) return;
       const draftPages = result.pages.map((p) => draftFromProposed(p));
       // Mark the run so batch completion categorizes the approved Area
@@ -326,7 +389,21 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
     }
 
     let attempt = 1;
-    let outline: ProposalSet | null = null;
+    const discoveryIdentity =
+      !reuseSurvey && repositoryKey && preparedRun.kind === "discovery"
+        ? {
+            repositoryKey,
+            survey,
+            existingPages,
+            planningBrief: preparedRun.brief.text,
+          }
+        : null;
+    const cachedDiscovery = discoveryIdentity
+      ? await readCachedDiscovery(wikiDir, discoveryIdentity)
+      : null;
+    let outline: ProposalSet | null = cachedDiscovery
+      ? { pages: cachedDiscovery }
+      : null;
     let lastErrors: string[] = [];
 
     while (attempt <= 2 && !outline) {
@@ -415,6 +492,17 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         `Outline validation failed${lastErrors.length > 0 ? `: ${lastErrors.join("; ")}` : ""}`,
       );
       return;
+    }
+    if (
+      !cachedDiscovery &&
+      discoveryIdentity &&
+      repositoryKey === await repositoryContentKey(cwd, git, repositoryKeyOptions)
+    ) {
+      try {
+        await writeDiscoveryCache(wikiDir, discoveryIdentity, outline.pages);
+      } catch (error) {
+        console.error("[outline-run] failed to persist Discovery cache:", error);
+      }
     }
 
     const discoveryWithEvidence =

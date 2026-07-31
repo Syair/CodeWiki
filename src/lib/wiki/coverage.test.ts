@@ -222,12 +222,13 @@ describe("buildCoverageGraph import-graph memo", () => {
     await rm(dir, { recursive: true, force: true });
   });
 
-  it("reuses one repo scan while the repo's content is unchanged", async () => {
+  it("reuses the persisted graph after process state resets at unchanged content", async () => {
     expect((await buildCoverageGraph(target, git())).edges).toHaveLength(1);
 
     // Rewrite the source behind git's back. Git still reports the same HEAD and
-    // an empty dirty set, i.e. "nothing changed" — so the memo is entitled to
-    // answer without re-walking, which is what makes a drill-down session cheap.
+    // an empty dirty set, i.e. "nothing changed". Clearing process state proves
+    // the persisted cache avoids a new repository walk after a server restart.
+    _clearCoverageGraphCache();
     await writeSource(false);
     expect((await buildCoverageGraph(target, git())).edges).toHaveLength(1);
   });
@@ -241,7 +242,7 @@ describe("buildCoverageGraph import-graph memo", () => {
 
   it("invalidates when a dirty file's content changes under an unchanged HEAD", async () => {
     // The case a (sha + dirty *paths*) key would miss: same commit, same dirty
-    // set, different bytes. The stamp carries mtime+size, so the key moves.
+    // set, different bytes. The content digest moves the key.
     const dirty = git({ dirtyFiles: ["src/a.ts"] });
     expect((await buildCoverageGraph(target, dirty)).edges).toHaveLength(1);
 
