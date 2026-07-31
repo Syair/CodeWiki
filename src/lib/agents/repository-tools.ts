@@ -109,14 +109,47 @@ function searchable(path: string): boolean {
   return ALLOWED_SOURCE_EXTENSIONS.has(extname(path).toLowerCase());
 }
 
+/**
+ * Normalize one project-relative repository path for allowlist comparison:
+ * backslashes become slashes, empty and `.` segments collapse. Returns null
+ * for anything that cannot name a tracked file — traversal (`..`), absolute
+ * or drive-qualified paths, NUL bytes — so callers reject instead of guessing.
+ */
+export function normalizeRepositoryPath(path: string): string | null {
+  if (path.includes("\0")) return null;
+  const slashed = path.replace(/\\/g, "/").trim();
+  if (slashed.startsWith("/") || /^[A-Za-z]:/.test(slashed)) return null;
+  const segments = slashed.split("/").filter((s) => s !== "" && s !== ".");
+  if (segments.length === 0 || segments.includes("..")) return null;
+  return segments.join("/");
+}
+
+/** True when `file` is `entry` itself or lives under `entry` as a directory. */
+function inScope(file: string, entry: string): boolean {
+  return file === entry || file.startsWith(`${entry}/`);
+}
+
+/**
+ * @param scope Optional `scoped`-policy allowlist (COD-105 / ADR-0043) of
+ * project-relative files or directories. When present, the file universe is
+ * the tracked files inside it; entries that fail normalization are dropped,
+ * so a malformed allowlist shrinks the universe (fails closed) rather than
+ * widening it. Omitted ⇒ the full tracked universe (ADR-0042 behavior).
+ */
 export function createRepositoryToolExecutor(
   cwd: string,
   git: GitPort = systemGit,
+  scope?: readonly string[],
 ): RepositoryToolExecutor {
   let toolChars = 0;
-  const filesPromise = git.listFiles(cwd).then((files) =>
-    [...new Set((files ?? []).filter(searchable))].sort(),
-  );
+  const scopeEntries = scope
+    ?.map(normalizeRepositoryPath)
+    .filter((entry): entry is string => entry !== null);
+  const filesPromise = git.listFiles(cwd).then((files) => {
+    const universe = [...new Set((files ?? []).filter(searchable))].sort();
+    if (!scopeEntries) return universe;
+    return universe.filter((file) => scopeEntries.some((entry) => inScope(file, entry)));
+  });
 
   const bounded = (value: unknown): string => {
     const encoded = result(value);
@@ -153,9 +186,13 @@ export function createRepositoryToolExecutor(
       }
 
       if (name === "read_file") {
-        const path = typeof args.path === "string" ? args.path.replace(/\\/g, "/") : "";
-        if (!allowed.has(path)) {
-          return bounded({ ok: false, error: "Path is not in the tracked repository file universe." });
+        const path =
+          typeof args.path === "string" ? normalizeRepositoryPath(args.path) : null;
+        if (path === null || !allowed.has(path)) {
+          return bounded({
+            ok: false,
+            error: "Path is not in this invocation's repository file universe.",
+          });
         }
         const start = integer(args.start_line, 1, Number.MAX_SAFE_INTEGER);
         const requestedEnd = integer(args.end_line, start + MAX_LINES - 1, Number.MAX_SAFE_INTEGER);
@@ -181,15 +218,20 @@ export function createRepositoryToolExecutor(
         const needle = caseSensitive ? query : query.toLowerCase();
         const limit = integer(args.limit, 50, MAX_SEARCH_RESULTS);
         const requestedPaths = Array.isArray(args.paths)
-          ? args.paths.filter((path): path is string => typeof path === "string")
+          ? args.paths
+              .filter((path): path is string => typeof path === "string")
+              .map(normalizeRepositoryPath)
           : null;
-        if (requestedPaths?.some((path) => !allowed.has(path.replace(/\\/g, "/")))) {
-          return bounded({ ok: false, error: "One or more paths are outside the tracked file universe." });
+        if (requestedPaths?.some((path) => path === null || !allowed.has(path))) {
+          return bounded({
+            ok: false,
+            error: "One or more paths are outside this invocation's file universe.",
+          });
         }
-        const candidates = (requestedPaths
-          ? requestedPaths.map((path) => path.replace(/\\/g, "/"))
-          : files
-        ).slice(0, MAX_SEARCH_FILES);
+        const candidates = ((requestedPaths as string[] | null) ?? files).slice(
+          0,
+          MAX_SEARCH_FILES,
+        );
         const matches: { path: string; line: number; text: string }[] = [];
 
         for (const path of candidates) {

@@ -1,6 +1,8 @@
 # API-backed Agents use bounded repository tools
 
 > **Supersedes the CLI-only boundary in [ADR-0006](0006-local-cli-agents-instead-of-sdk.md)** and amends [ADR-0007](0007-generation-flow.md): an Agent may now be a local coding-agent CLI or a CodeWiki-owned API adapter with equivalent repository-reading agency. The first API Agent is DeepSeek-V4-Flash.
+>
+> **Amended by [ADR-0043](0043-task-scoped-repository-access-for-agent-invocations.md)**: the tracked-file universe described here is now the *ceiling*, not the constant. Each invocation carries a repository-access policy (`none` / `scoped` / `full`) that can narrow it per task, and the 24-round cap ends in a final no-tools completion attempt instead of an unconditional failure.
 
 CodeWiki's generation pipelines require more than text completion. Survey, Planning, Page writing, and Maintenance prompts tell the Agent to inspect the current codebase, verify paths and symbols, and cite only evidence it actually read. A provider API cannot satisfy that contract merely because it accepts the same prompt: without repository tools it will either invent evidence or operate only on whatever CodeWiki pre-pastes into one request.
 

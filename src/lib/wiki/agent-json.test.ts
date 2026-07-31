@@ -34,6 +34,36 @@ describe("generateValidatedJson", () => {
     expect(agent.calls).toHaveLength(1);
   });
 
+  it("forwards the repository-access policy to every attempt", async () => {
+    const agent = createFakeAgent({ respond: ["no json here", '{"n":5}'] });
+    await generateValidatedJson<S, number>({
+      agent,
+      label: "Test",
+      buildPrompt: () => "p",
+      extract,
+      schema: Schema,
+      transform: (d) => ({ value: d.n }),
+      repositoryAccess: { mode: "none" },
+    });
+    expect(agent.calls).toHaveLength(2);
+    for (const call of agent.calls) {
+      expect(call.opts.repositoryAccess).toEqual({ mode: "none" });
+    }
+  });
+
+  it("leaves repository access unset when the caller does not choose (full default)", async () => {
+    const agent = createFakeAgent({ respond: '{"n":1}' });
+    await generateValidatedJson<S, number>({
+      agent,
+      label: "Test",
+      buildPrompt: () => "p",
+      extract,
+      schema: Schema,
+      transform: (d) => ({ value: d.n }),
+    });
+    expect(agent.calls[0].opts).not.toHaveProperty("repositoryAccess");
+  });
+
   it("fails immediately on a non-zero agent exit (no retry)", async () => {
     const agent = createFakeAgent({ respond: { stdout: "", code: 1, stderr: "boom" } });
     const r = await generateValidatedJson<S, number>({

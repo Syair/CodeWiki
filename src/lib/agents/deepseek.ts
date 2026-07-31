@@ -6,7 +6,8 @@ import {
 } from "./repository-tools";
 
 const DEFAULT_BASE_URL = "https://api.deepseek.com";
-const MAX_TOOL_ROUNDS = 24;
+/** Exported for tests that exercise the exhaustion path (ADR-0042/0043). */
+export const MAX_TOOL_ROUNDS = 24;
 const MAX_OUTPUT_TOKENS = 64_000;
 const TRANSIENT_STATUSES = new Set([429, 500, 503]);
 
@@ -45,7 +46,7 @@ export type DeepSeekAgentSpec = {
   effort?: string;
   baseUrl?: string;
   fetchImpl?: typeof fetch;
-  createTools?: (cwd: string) => RepositoryToolExecutor;
+  createTools?: (cwd: string, scope?: readonly string[]) => RepositoryToolExecutor;
   sleep?: (milliseconds: number) => Promise<void>;
 };
 
@@ -113,7 +114,10 @@ export function createDeepSeekAgent(spec: DeepSeekAgentSpec): Agent {
   if (!spec.apiKey.trim()) throw new Error("DEEPSEEK_API_KEY is not configured");
   const model = spec.model ?? "deepseek-v4-flash";
   const fetchImpl = spec.fetchImpl ?? fetch;
-  const makeTools = spec.createTools ?? createRepositoryToolExecutor;
+  const makeTools =
+    spec.createTools ??
+    ((cwd: string, scope?: readonly string[]) =>
+      createRepositoryToolExecutor(cwd, undefined, scope));
   const sleep =
     spec.sleep ??
     ((milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)));
@@ -127,12 +131,19 @@ export function createDeepSeekAgent(spec: DeepSeekAgentSpec): Agent {
     async invoke(prompt, opts = {}): Promise<AgentResult> {
       if (opts.signal?.aborted) return { stdout: "", stderr: "", code: 143 };
       const cwd = opts.cwd ?? process.cwd();
-      const tools = makeTools(cwd);
+      const policy = opts.repositoryAccess ?? { mode: "full" as const };
+      const withRepository = policy.mode !== "none";
+      // Under `none` the executor is never constructed — a policy violation
+      // would have nothing to execute against even if a tool call slipped in.
+      const tools = withRepository
+        ? makeTools(cwd, policy.mode === "scoped" ? policy.paths : undefined)
+        : null;
       const messages: unknown[] = [
         {
           role: "system",
-          content:
-            "You are CodeWiki's repository-reading Agent. Use the provided read-only repository tools to verify every code claim and citation. Never invent a path or symbol. Return only the output requested by the user prompt.",
+          content: withRepository
+            ? "You are CodeWiki's repository-reading Agent. Use the provided read-only repository tools to verify every code claim and citation. Never invent a path or symbol. Return only the output requested by the user prompt."
+            : "You are CodeWiki's Agent. The user prompt is self-contained; work only from its content. Return only the output requested by the user prompt.",
         },
         { role: "user", content: prompt },
       ];
@@ -145,12 +156,30 @@ export function createDeepSeekAgent(spec: DeepSeekAgentSpec): Agent {
         ...(hasMeasuredUsage ? { usage } : {}),
       });
 
-      for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+      // After MAX_TOOL_ROUNDS tool rounds, one final round runs with
+      // `tool_choice: "none"` (tools stay declared — the transcript references
+      // them) so the budget ends in a real answer or an explicit failure,
+      // never another repository call. Under `none` there is exactly one
+      // round and no tools field at all.
+      const lastRound = withRepository ? MAX_TOOL_ROUNDS : 0;
+      for (let round = 0; round <= lastRound; round++) {
+        const finalNoToolsRound = withRepository && round === MAX_TOOL_ROUNDS;
+        if (finalNoToolsRound) {
+          messages.push({
+            role: "user",
+            content:
+              "The repository tool budget is exhausted. Provide your final answer now, using only the evidence already collected.",
+          });
+        }
         const body = {
           model,
           messages,
-          tools: DEEPSEEK_REPOSITORY_TOOLS,
-          tool_choice: "auto",
+          ...(withRepository
+            ? {
+                tools: DEEPSEEK_REPOSITORY_TOOLS,
+                tool_choice: finalNoToolsRound ? "none" : "auto",
+              }
+            : {}),
           thinking: { type: "enabled" },
           max_tokens: MAX_OUTPUT_TOKENS,
           ...(spec.effort ? { reasoning_effort: spec.effort } : {}),
@@ -224,7 +253,11 @@ export function createDeepSeekAgent(spec: DeepSeekAgentSpec): Agent {
         const calls = toolCalls(message);
         if (calls.length === 0) {
           if (typeof message.content !== "string" || !message.content) {
-            return failure("DeepSeek completed without a final text response.");
+            return failure(
+              finalNoToolsRound
+                ? `DeepSeek exhausted the ${MAX_TOOL_ROUNDS}-round repository tool budget without a final answer.`
+                : "DeepSeek completed without a final text response.",
+            );
           }
           opts.onChunk?.(message.content);
           return {
@@ -233,6 +266,16 @@ export function createDeepSeekAgent(spec: DeepSeekAgentSpec): Agent {
             code: 0,
             ...(hasMeasuredUsage ? { usage } : {}),
           };
+        }
+        if (!withRepository) {
+          return failure(
+            "DeepSeek attempted a tool call in an invocation with no repository access.",
+          );
+        }
+        if (finalNoToolsRound) {
+          return failure(
+            `DeepSeek exhausted the ${MAX_TOOL_ROUNDS}-round repository tool budget without a final answer.`,
+          );
         }
 
         messages.push({
@@ -253,7 +296,8 @@ export function createDeepSeekAgent(spec: DeepSeekAgentSpec): Agent {
           }
           let content: string;
           try {
-            content = await tools.execute(call.function.name, call.function.arguments);
+            // Non-null: `none` invocations returned above before any execution.
+            content = await tools!.execute(call.function.name, call.function.arguments);
           } catch {
             return failure("CodeWiki could not execute a DeepSeek repository tool.");
           }
@@ -261,6 +305,8 @@ export function createDeepSeekAgent(spec: DeepSeekAgentSpec): Agent {
         }
       }
 
+      // Unreachable: every round returns a result or a failure above. Kept as
+      // the typed fallthrough for the loop.
       return failure(`DeepSeek exceeded the ${MAX_TOOL_ROUNDS}-round repository tool limit.`);
     },
   };

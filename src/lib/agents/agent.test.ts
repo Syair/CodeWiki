@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { createCliAgent, createFakeAgent } from "./agent";
+import {
+  createCliAgent,
+  createFakeAgent,
+  repositoryAccessPreamble,
+} from "./agent";
 import type { AgentStatus } from "./detect";
 
 describe("createFakeAgent", () => {
@@ -130,5 +134,55 @@ describe("createCliAgent", () => {
     const r = await agent.invoke("hello stdin");
     expect(r.code).toBe(0);
     expect(r.stdout).toBe("got:hello stdin");
+  });
+
+  it("prepends the advisory repository-access preamble — the CLI transport cannot hard-enforce", async () => {
+    // The enforcement gap is deliberate and documented (RepositoryAccessPolicy):
+    // a CLI owns its own filesystem tools, so `none`/`scoped` reach it only as
+    // prompt text. This test pins that the preamble is all a CLI receives.
+    const status: AgentStatus = {
+      id: "node-echo",
+      name: "node",
+      transport: "cli",
+      binary: "node",
+      available: true,
+      path: process.execPath,
+      version: "0.0.0",
+      invokeArgs: [
+        "-e",
+        "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>process.stdout.write('got:'+d))",
+      ],
+    };
+    const agent = createCliAgent(status);
+    const r = await agent.invoke("merge these", {
+      repositoryAccess: { mode: "none" },
+    });
+    expect(r.stdout).toMatch(/^got:Repository access policy: none\./);
+    expect(r.stdout).toContain("Do not read repository files");
+    expect(r.stdout).toMatch(/merge these$/);
+  });
+});
+
+describe("repositoryAccessPreamble", () => {
+  it("returns null for full or omitted policies so prompts stay byte-identical", () => {
+    expect(repositoryAccessPreamble(undefined)).toBeNull();
+    expect(repositoryAccessPreamble({ mode: "full" })).toBeNull();
+  });
+
+  it("instructs a self-contained run under none", () => {
+    const p = repositoryAccessPreamble({ mode: "none" });
+    expect(p).toContain("Repository access policy: none.");
+    expect(p).toContain("answer only from the prompt content");
+  });
+
+  it("lists the allowlist under scoped", () => {
+    const p = repositoryAccessPreamble({
+      mode: "scoped",
+      paths: ["src/a.ts", "src/auth"],
+    });
+    expect(p).toContain("Repository access policy: scoped.");
+    expect(p).toContain("- src/a.ts");
+    expect(p).toContain("- src/auth");
+    expect(p).toContain("Do not read repository files outside this list.");
   });
 });
