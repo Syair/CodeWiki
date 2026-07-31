@@ -1,0 +1,47 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const credential = vi.hoisted(() => ({ get: vi.fn() }));
+
+vi.mock("./catalog", async (importOriginal) => {
+  const catalog = await importOriginal<typeof import("./catalog")>();
+  return {
+    ...catalog,
+    AGENTS: catalog.AGENTS.filter((agent) => agent.id === "deepseek"),
+  };
+});
+
+vi.mock("./credentials", () => ({ getDeepSeekCredential: credential.get }));
+
+const { detect } = await import("./detect");
+
+afterEach(() => {
+  credential.get.mockReset();
+  vi.unstubAllEnvs();
+});
+
+describe("API Agent detection", () => {
+  it("is unavailable without its server-side credential", () => {
+    credential.get.mockReturnValue(null);
+
+    expect(detect()).toEqual([
+      expect.objectContaining({ id: "deepseek", transport: "api", available: false }),
+    ]);
+  });
+
+  it("uses credential presence without exposing its value", () => {
+    const secret = "sk-deepseek-never-return-this";
+    credential.get.mockReturnValue({ apiKey: secret, source: "stored" });
+
+    const statuses = detect();
+
+    expect(statuses).toEqual([
+      expect.objectContaining({
+        id: "deepseek",
+        transport: "api",
+        available: true,
+        api: expect.objectContaining({ credentialSource: "stored" }),
+      }),
+    ]);
+    expect(JSON.stringify(statuses)).not.toContain(secret);
+  });
+});

@@ -11,7 +11,7 @@
  * — or a future switch to exact CLI `usage` — out of this layer entirely.
  */
 
-import type { Agent } from "./agent";
+import type { Agent, AgentUsage } from "./agent";
 
 /** One observed invocation: the prompt sent and the response received. */
 export type AgentCall = {
@@ -19,6 +19,8 @@ export type AgentCall = {
   output: string;
   /** Process exit code (null if killed by signal) — lets sinks weigh retries/failures. */
   code: number | null;
+  /** Exact provider usage when the adapter supplies it. */
+  usage?: AgentUsage;
 };
 
 /**
@@ -38,7 +40,12 @@ export function meteredAgent(
     async invoke(prompt, opts) {
       const res = await agent.invoke(prompt, opts);
       try {
-        onCall({ prompt, output: res.stdout, code: res.code });
+        onCall({
+          prompt,
+          output: res.stdout,
+          code: res.code,
+          ...(res.usage ? { usage: res.usage } : {}),
+        });
       } catch {
         // metering is observational — never let it surface as a run failure.
       }

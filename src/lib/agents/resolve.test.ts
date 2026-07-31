@@ -1,5 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveAgent, type AgentStatus } from "./index";
+
+const credential = vi.hoisted(() => ({ get: vi.fn() }));
+
+vi.mock("./credentials", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./credentials")>()),
+  getDeepSeekCredential: credential.get,
+}));
 
 const status = (
   id: string,
@@ -9,6 +16,7 @@ const status = (
 ): AgentStatus => ({
   id,
   name: id,
+  transport: "cli",
   binary: id,
   available,
   path: available ? `/usr/bin/${id}` : null,
@@ -37,6 +45,11 @@ const CLAUDE_EFFORT = {
 } as const;
 
 const AGENTS = [status("claude", false), status("codex", true)];
+
+afterEach(() => {
+  credential.get.mockReset();
+  vi.unstubAllEnvs();
+});
 
 describe("resolveAgent", () => {
   it("resolves a known, available id to an invokable agent", () => {
@@ -111,5 +124,44 @@ describe("resolveAgent", () => {
       ok: false,
       reason: "unknown-effort",
     });
+  });
+
+  it("resolves a configured API Agent to its provider default model", () => {
+    credential.get.mockReturnValue({ apiKey: "test-key", source: "stored" });
+    const deepseek: AgentStatus = {
+      id: "deepseek",
+      name: "DeepSeek API",
+      transport: "api",
+      binary: null,
+      available: true,
+      path: null,
+      version: null,
+      invokeArgs: [],
+      api: {
+        provider: "deepseek",
+        baseUrl: "https://api.deepseek.com",
+        credentialEnv: "DEEPSEEK_API_KEY",
+        defaultModel: "deepseek-v4-flash",
+        credentialSource: "environment",
+      },
+      model: {
+        flag: [],
+        spliceAt: 0,
+        options: [
+          {
+            id: "deepseek-v4-flash",
+            label: "DeepSeek-V4-Flash",
+            efforts: ["high", "max"],
+          },
+        ],
+      },
+    };
+
+    const resolved = resolveAgent("deepseek", undefined, "high", [deepseek]);
+    expect(resolved.ok).toBe(true);
+    if (resolved.ok) {
+      expect(resolved.agent.model).toBe("deepseek-v4-flash");
+      expect(resolved.agent.effort).toBe("high");
+    }
   });
 });

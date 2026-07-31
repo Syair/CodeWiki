@@ -56,6 +56,9 @@ export function invokeAgent(
   prompt: string,
   options: InvokeOptions = {},
 ): AgentProcess {
+  if (agent.transport !== "cli") {
+    throw new Error(`Agent "${agent.id}" is not a CLI process`);
+  }
   if (!agent.available || !agent.path) {
     throw new Error(
       `Agent "${agent.id}" is not available — binary "${agent.binary}" was not found on PATH.`,

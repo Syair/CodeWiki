@@ -3,6 +3,7 @@ import { AGENTS, effortArgsFor, modelArgsFor } from "./catalog";
 
 const claude = AGENTS.find((a) => a.id === "claude")!;
 const codex = AGENTS.find((a) => a.id === "codex")!;
+const deepseek = AGENTS.find((a) => a.id === "deepseek")!;
 
 /** Mirror invoke.ts's splice so the test asserts the actual command shape. */
 function argvWithModel(
@@ -14,7 +15,7 @@ function argvWithModel(
   if (!r.ok) throw new Error(r.message);
   const e = effortArgsFor(entry, model, effort);
   if (!e.ok) throw new Error(e.message);
-  const args = [...entry.invokeArgs];
+  const args = [...(entry.invokeArgs ?? [])];
   if (r.args.length > 0) args.splice(r.spliceAt, 0, ...r.args);
   if (e.args.length > 0) args.splice(e.spliceAt, 0, ...e.args);
   return args;
@@ -48,6 +49,13 @@ describe("modelArgsFor", () => {
       args: ["--model", "gpt-5.6"],
       spliceAt: 1,
     });
+  });
+
+  it("keeps API models out of CLI argv construction", () => {
+    expect(modelArgsFor(deepseek, "deepseek-v4-flash")).toMatchObject({
+      ok: false,
+    });
+    expect(deepseek.api?.defaultModel).toBe("deepseek-v4-flash");
   });
 });
 

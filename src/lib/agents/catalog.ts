@@ -77,12 +77,20 @@ export type AgentModelDiscovery = {
 export type AgentCatalogEntry = {
   id: string;
   name: string;
-  binary: string;
-  versionArgs: readonly string[];
-  invokeArgs: readonly string[];
+  /** Local subprocess or CodeWiki-owned provider adapter. */
+  transport: "cli" | "api";
+  binary?: string;
+  versionArgs?: readonly string[];
+  invokeArgs?: readonly string[];
   model?: AgentModelConfig;
   modelDiscovery?: AgentModelDiscovery;
   effort?: AgentEffortConfig;
+  api?: {
+    provider: "deepseek";
+    baseUrl: string;
+    credentialEnv: string;
+    defaultModel: string;
+  };
 };
 
 const STANDARD_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
@@ -92,6 +100,7 @@ export const AGENTS: readonly AgentCatalogEntry[] = [
   {
     id: "claude",
     name: "Claude Code",
+    transport: "cli",
     binary: "claude",
     versionArgs: ["--version"],
     // `claude -p` with no prompt argument reads the prompt from stdin.
@@ -120,6 +129,7 @@ export const AGENTS: readonly AgentCatalogEntry[] = [
   {
     id: "codex",
     name: "Codex",
+    transport: "cli",
     binary: "codex",
     versionArgs: ["--version"],
     // `codex exec -` reads the prompt from stdin. Its dedicated model override
@@ -159,6 +169,41 @@ export const AGENTS: readonly AgentCatalogEntry[] = [
       })),
     },
   },
+  {
+    id: "deepseek",
+    name: "DeepSeek API",
+    transport: "api",
+    api: {
+      provider: "deepseek",
+      baseUrl: "https://api.deepseek.com",
+      credentialEnv: "DEEPSEEK_API_KEY",
+      // Start with the economical Flash model. Pro remains intentionally
+      // absent until workload quality/cost evidence justifies a second choice.
+      defaultModel: "deepseek-v4-flash",
+    },
+    model: {
+      // API adapters validate the same fixed model allowlist but do not splice
+      // argv. These values are inert and retained so the picker can share the
+      // existing model metadata shape.
+      flag: [],
+      spliceAt: 0,
+      options: [
+        {
+          id: "deepseek-v4-flash",
+          label: "DeepSeek-V4-Flash",
+          efforts: ["high", "max"],
+        },
+      ],
+    },
+    effort: {
+      spliceAt: 0,
+      options: ["high", "max"].map((id) => ({
+        id: id as AgentEffortId,
+        label: `${id[0].toUpperCase()}${id.slice(1)}`,
+        args: [],
+      })),
+    },
+  },
 ] as const;
 
 /**
@@ -174,10 +219,16 @@ export type ModelArgsResult =
   | { ok: false; message: string };
 
 export function modelArgsFor(
-  entry: Pick<AgentCatalogEntry, "id" | "model">,
+  entry: Pick<AgentCatalogEntry, "id" | "model" | "transport">,
   model: string | undefined,
 ): ModelArgsResult {
   if (!model) return { ok: true, args: [], spliceAt: 0 };
+  if (entry.transport !== "cli") {
+    return {
+      ok: false,
+      message: `Agent "${entry.id}" is not a CLI and has no model argv`,
+    };
+  }
   if (!entry.model) {
     return { ok: false, message: `Agent "${entry.id}" does not accept a model selection` };
   }
@@ -201,11 +252,17 @@ export type EffortArgsResult =
 
 /** Resolve a model-specific effort choice into a fixed provider argv fragment. */
 export function effortArgsFor(
-  entry: Pick<AgentCatalogEntry, "id" | "model" | "effort">,
+  entry: Pick<AgentCatalogEntry, "id" | "model" | "effort" | "transport">,
   model: string | undefined,
   effort: string | undefined,
 ): EffortArgsResult {
   if (!effort) return { ok: true, args: [], spliceAt: 0 };
+  if (entry.transport !== "cli") {
+    return {
+      ok: false,
+      message: `Agent "${entry.id}" is not a CLI and has no effort argv`,
+    };
+  }
   if (!model) {
     return {
       ok: false,

@@ -38,7 +38,17 @@ export type AgentInvokeOptions = {
 
 /** stdout/stderr/exit code of one invocation. `code` is null if the process
  * was killed by a signal before exiting cleanly. */
-export type AgentResult = CollectResult;
+/** Exact provider-reported usage when an adapter can expose it. CLI adapters
+ * remain text-only and omit this field. Counts are cumulative for the complete
+ * invocation, including any internal repository-tool rounds. */
+export type AgentUsage = {
+  inputTokens: number;
+  outputTokens: number;
+  cachedInputTokens?: number;
+  reasoningTokens?: number;
+};
+
+export type AgentResult = CollectResult & { usage?: AgentUsage };
 
 /**
  * One coding-agent invocation behind a single method. The prompt travels over
@@ -68,6 +78,9 @@ export function createCliAgent(
   model?: string,
   effort?: string,
 ): Agent {
+  if (status.transport !== "cli") {
+    throw new Error(`Agent "${status.id}" is not a CLI process`);
+  }
   if (!status.available) {
     throw new Error(
       `Agent "${status.id}" is not available — binary "${status.binary}" was not found on PATH.`,
@@ -113,7 +126,12 @@ export type FakeAgent = Agent & { readonly calls: FakeAgentCall[] };
 
 function normalizeResponse(r: FakeResponse): AgentResult {
   if (typeof r === "string") return { stdout: r, stderr: "", code: 0 };
-  return { stdout: r.stdout ?? "", stderr: r.stderr ?? "", code: r.code ?? 0 };
+  return {
+    stdout: r.stdout ?? "",
+    stderr: r.stderr ?? "",
+    code: r.code ?? 0,
+    ...(r.usage ? { usage: r.usage } : {}),
+  };
 }
 
 /**

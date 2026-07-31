@@ -15,6 +15,7 @@ import {
 import { AgentPicker } from "./agent-picker";
 import { AgentModelBadge } from "./agent-model-control";
 import { useAgentSettings } from "./use-agents";
+import { DeepSeekCredentialControl } from "./deepseek-credential-control";
 
 const PROFILE_ICONS: Record<AgentFeatureProfile, LucideIcon> = {
   planning: BrainCircuit,
@@ -29,8 +30,10 @@ export function ModelSetup() {
     setAgentId,
     setModel,
     setEffort,
+    refreshAgents,
     loadError,
   } = useAgentSettings();
+  const deepseek = agents?.find((agent) => agent.id === "deepseek") ?? null;
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
@@ -48,6 +51,18 @@ export function ModelSetup() {
             run starts.
           </p>
         </div>
+
+        <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs leading-5 text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
+          API Agents send only the tracked source windows they request to their
+          provider. Credentials stay server-side and are never saved with model
+          preferences in this browser.
+        </div>
+
+        <DeepSeekCredentialControl
+          agent={deepseek}
+          onRefresh={refreshAgents}
+          loading={agents === null}
+        />
 
         <div className="mt-6 rounded-lg border border-sky-200 bg-sky-50/70 px-4 py-3 text-sm text-sky-950 dark:border-sky-900 dark:bg-sky-950/30 dark:text-sky-100">
           <div className="flex items-start gap-2.5">
@@ -115,7 +130,6 @@ export function ModelSetup() {
                       agents={agents}
                       agentId={selection.agentId}
                       onSelect={(id) => setAgentId(profile.id, id)}
-                      availableOnly
                       model={selection.model}
                       onSelectModel={(model) => setModel(profile.id, model)}
                       effort={selection.effort}
@@ -137,9 +151,8 @@ export function ModelSetup() {
         </div>
 
         <p className="mt-6 text-xs leading-5 text-muted-foreground">
-          CLI default leaves the model or effort to your local Claude Code or
-          Codex configuration. Pin both when you want predictable cost per
-          feature.
+          Provider default leaves the model or effort to the selected Agent.
+          Pin both when you want predictable behavior per feature.
         </p>
       </div>
     </div>

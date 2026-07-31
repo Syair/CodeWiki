@@ -10,11 +10,11 @@ The goal is simple: let AI agents write more of the code without the human losin
 - Renders the pages in a docs-style reader with navigation, cross-links, code citations, and graph views.
 - Stores pages as user-owned `.codewiki/*.mdx` files that can be committed with the repo.
 - Tracks drift with per-reference hashes and `generated_at_sha` metadata.
-- Regenerates stale pages through local coding-agent CLIs such as Claude Code or Codex.
+- Regenerates stale pages through local coding-agent CLIs such as Claude Code or Codex, or an explicitly configured API Agent.
 - Supports bottom-up expansion: select a concept, or ask through MCP, and CodeWiki can retrieve or generate a deeper page.
 - Provides catch-up and review surfaces for changes made since the user's last reviewed commit.
 
-CodeWiki does not call an LLM provider directly. It delegates generation to an installed local agent CLI on your `PATH`.
+By default CodeWiki delegates generation to an installed local Agent CLI on your `PATH`. It can also call DeepSeek after you save an API key in Model Setup or configure `DEEPSEEK_API_KEY`; that Agent sends only the tracked source windows it requests through CodeWiki's bounded read-only tools.
 
 ## Status
 
@@ -38,8 +38,9 @@ This starts the app and opens it in your browser. See [Run As A Packaged App](#r
 - At least one supported local agent CLI on `PATH` for generation:
   - `claude` for Claude Code
   - `codex` for Codex
+- Or a DeepSeek API key saved at `/wiki/models` or exposed to the server process as `DEEPSEEK_API_KEY`
 
-CodeWiki can still open and read an existing wiki without an agent, but generation and regeneration need one.
+CodeWiki can still open and read an existing wiki without an Agent, but generation and regeneration need one.
 
 ## Quick Start From Source
 
@@ -61,6 +62,12 @@ CODEWIKI_TARGET=/absolute/path/to/repo pnpm dev
 ```
 
 The app redirects `/` to the current wiki's Overview page when one exists, to the first page when a wiki exists, or to `/wiki/plan` to start generation.
+
+### Configure DeepSeek
+
+Open `/wiki/models`, enter the key under **DeepSeek API credential**, and choose **Save key**. CodeWiki stores it only for the current OS user in `~/secrets.json`, never in browser preferences or the documented repository. The file is created with restrictive permissions where the platform supports POSIX modes. Save, replace, and remove take effect immediately.
+
+For environment-managed deployments, set `DEEPSEEK_API_KEY` before starting CodeWiki. Environment configuration is authoritative: Model Setup reports that source but cannot replace or remove it.
 
 ## Generate A Wiki
 

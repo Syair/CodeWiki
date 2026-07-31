@@ -1,20 +1,14 @@
 /**
- * Public surface of the local-agent scanner. Framework-agnostic — importing
- * this module has no side effects (no scans, no spawns, no env mutation).
- *
- * Primitives:
- *   - AGENTS         the catalog (re-exported from ./catalog)
- *   - detectAgents() lazy + memoized scan of PATH; safe to call repeatedly
- *   - rescan()       invalidate the cache and re-detect (users install CLIs
- *                    after the app starts; call this from a UI "Rescan" action
- *                    or a periodic refresh)
- *   - invokeAgent()  spawn the chosen CLI and return a ChildProcess
- *   - createCliAgent / createFakeAgent  the Agent port's two adapters
+ * Framework-agnostic Agent discovery and resolution. CLI Agents are detected
+ * on PATH; API Agents are enabled by server-side environment or machine-local
+ * credentials. Importing this module performs no scan or environment mutation.
  */
 
 import { detect, type AgentStatus } from "./detect";
 import { createCliAgent, type Agent } from "./agent";
 import { effortArgsFor, modelArgsFor } from "./catalog";
+import { createDeepSeekAgent } from "./deepseek";
+import { getDeepSeekCredential } from "./credentials";
 
 export {
   AGENTS,
@@ -39,6 +33,7 @@ export {
   type Agent,
   type AgentInvokeOptions,
   type AgentResult,
+  type AgentUsage,
   type FakeResponse,
   type FakeAgentSpec,
   type FakeAgent,
@@ -48,6 +43,14 @@ export {
 } from "./agent";
 export { type AgentStatus };
 export { meteredAgent, type AgentCall } from "./metered";
+export { createDeepSeekAgent, type DeepSeekAgentSpec } from "./deepseek";
+export {
+  getDeepSeekCredentialStatus,
+  saveDeepSeekCredential,
+  removeStoredDeepSeekCredential,
+  type DeepSeekCredentialSource,
+  type DeepSeekCredentialStatus,
+} from "./credentials";
 
 let cache: AgentStatus[] | null = null;
 
@@ -62,14 +65,18 @@ export function rescan(): AgentStatus[] {
   return cache;
 }
 
+/** Invalidate detection without synchronously probing every CLI. */
+export function invalidateAgentCache(): void {
+  cache = null;
+}
+
 /**
  * Resolve a catalog id — or, with no id, the first available agent — to an
  * invokable {@link Agent}, or the reason it can't be: `unknown` (no such id),
- * `unavailable` (found but not on PATH), `none-available` (no id given and
- * nothing on PATH). This collapses the detect → find → availability-check →
- * `createCliAgent` boilerplate that every generation route repeated, including
- * the "requested agent, else first available" default the agent-facing routes
- * use. Callers map the neutral `reason` to their own error surface (unknown →
+ * `unavailable` (found but not configured), or `none-available` (no id given
+ * and no configured Agent). This centralizes transport-specific construction,
+ * including the "requested Agent, else first available" default used by routes.
+ * Callers map the neutral `reason` to their own error surface (unknown →
  * not-found, the rest → conflict, per `outline-ops`), so this stays decoupled
  * from any one transport's status codes. `agents` is injectable for tests.
  *
@@ -101,7 +108,7 @@ export function resolveAgent(
       return {
         ok: false,
         reason: "none-available",
-        message: "No agent available on PATH",
+        message: "No configured Agent is available",
       };
     }
     return bind(first, model, effort);
@@ -114,7 +121,10 @@ export function resolveAgent(
     return {
       ok: false,
       reason: "unavailable",
-      message: `Agent "${status.id}" not on PATH`,
+      message:
+        status.transport === "api" && status.api
+          ? `Configure ${status.name} in Model Setup or set ${status.api.credentialEnv}`
+          : `Agent "${status.id}" not on PATH`,
     };
   }
   return bind(status, model, effort);
@@ -126,6 +136,48 @@ function bind(
   model?: string,
   effort?: string,
 ): ResolveAgentResult {
+  if (status.transport === "api") {
+    const selectedModel = model || status.api?.defaultModel;
+    const choice = status.model?.options.find((option) => option.id === selectedModel);
+    if (!selectedModel || !choice) {
+      return {
+        ok: false,
+        reason: "unknown-model",
+        message: `Unknown model "${selectedModel ?? ""}" for agent "${status.id}"`,
+      };
+    }
+    if (
+      effort &&
+      !choice.efforts?.includes(effort as NonNullable<typeof choice.efforts>[number])
+    ) {
+      return {
+        ok: false,
+        reason: "unknown-effort",
+        message: `Effort "${effort}" is not supported by model "${selectedModel}"`,
+      };
+    }
+    if (!status.api || status.api.provider !== "deepseek") {
+      return { ok: false, reason: "unavailable", message: "API agent is not configured" };
+    }
+    const credential = getDeepSeekCredential();
+    if (!credential) {
+      return {
+        ok: false,
+        reason: "unavailable",
+        message: `Configure ${status.name} in Model Setup or set ${status.api.credentialEnv}`,
+      };
+    }
+    return {
+      ok: true,
+      agent: createDeepSeekAgent({
+        apiKey: credential.apiKey,
+        baseUrl: status.api.baseUrl,
+        model: selectedModel,
+        effort,
+      }),
+    };
+  }
+
   const check = modelArgsFor(status, model);
   if (!check.ok) return { ok: false, reason: "unknown-model", message: check.message };
   const effortCheck = effortArgsFor(status, model, effort);

@@ -69,6 +69,26 @@ describe("localhost API proxy", () => {
     ).toBe(403);
   });
 
+  it("protects credential mutations with the same same-origin boundary", () => {
+    const url = "http://localhost:3000/api/agents/deepseek-credential";
+    expect(
+      proxy(
+        request(url, {
+          method: "PUT",
+          headers: { origin: "https://evil.example" },
+        }),
+      ).status,
+    ).toBe(403);
+    expect(
+      proxy(
+        request(url, {
+          method: "PUT",
+          headers: { origin: "http://localhost:3000" },
+        }),
+      ).status,
+    ).toBe(200);
+  });
+
   it("rejects non-loopback hosts to block DNS rebinding", () => {
     expect(
       proxy(

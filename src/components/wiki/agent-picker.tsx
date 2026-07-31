@@ -52,8 +52,8 @@ export function AgentPicker({
   if (listed.length === 0) {
     return (
       <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
-        No agents found. Install <code>claude</code> or <code>codex</code> and
-        refresh.
+        No Agents are configured. Install <code>claude</code> or{" "}
+        <code>codex</code>, or save a DeepSeek API key above.
       </p>
     );
   }
@@ -94,16 +94,25 @@ export function AgentPicker({
                   <span className="flex items-center gap-1.5">
                     <span className="text-sm font-medium">{a.name}</span>
                     <span className="rounded bg-muted px-1 py-0.5 font-mono text-[10px] text-muted-foreground">
-                      {a.binary}
+                      {a.transport === "api" ? "API" : a.binary}
                     </span>
                   </span>
-                  {a.available ? (
+                  {a.available && a.transport === "cli" ? (
                     <span className="block truncate font-mono text-[10px] text-muted-foreground">
                       {a.version ?? "version unknown"} · {a.path}
                     </span>
+                  ) : a.available ? (
+                    <span className="text-[11px] text-muted-foreground">
+                      {a.api?.credentialSource === "environment"
+                        ? "API key from environment"
+                        : "API key stored for this OS user"}
+                      {" · requested source windows leave this machine"}
+                    </span>
                   ) : (
                     <span className="text-[11px] text-muted-foreground">
-                      Not on PATH
+                      {a.transport === "api"
+                        ? "Save an API key above or configure the environment"
+                        : "Not on PATH"}
                     </span>
                   )}
                 </span>
@@ -163,7 +172,7 @@ function EffortPicker({
   onSelect: (effort: string) => void;
 }) {
   const choices: readonly { id: string; label: string }[] = [
-    { id: "", label: "CLI default" },
+    { id: "", label: "Provider default" },
     ...options,
   ];
   return (
@@ -199,8 +208,8 @@ function EffortPicker({
 
 /**
  * The per-agent `--model` sub-picker: a segmented row of the agent's
- * allowlisted choices plus a "CLI default" that omits the flag (the CLI's own
- * configured model). Shown only under the selected agent when the caller wires
+ * allowlisted choices plus a provider default that omits an explicit model.
+ * Shown only under the selected agent when the caller wires
  * `model` + `onSelectModel`.
  */
 function ModelPicker({
@@ -235,7 +244,7 @@ function ModelPicker({
         Model <span className="normal-case tracking-normal">· saved for this feature</span>
       </p>
       <div className="flex flex-wrap gap-1.5">
-        {chip("", "CLI default")}
+        {chip("", "Provider default")}
         {options.map((o) => chip(o.id, o.label))}
       </div>
     </div>

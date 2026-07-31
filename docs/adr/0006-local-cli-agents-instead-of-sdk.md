@@ -1,5 +1,7 @@
 # Generation is delegated to user-installed coding-agent CLIs
 
+> **Partially superseded by [ADR-0042](0042-api-backed-agents-use-bounded-repository-tools.md).** CLI Agents remain supported exactly as decided here; CodeWiki may additionally own a provider API adapter when it supplies equivalent bounded repository-reading agency.
+
 > **Extended by [ADR-0014](0014-demand-driven-expansion.md).** This ADR covers CodeWiki *spawning* local agents. ADR-0014 adds the inverse direction — an external agent calling CodeWiki's **expand** endpoint — which still spawns a CLI agent to generate, so nothing here changes except a new non-SSE *blocking* invocation variant for that agent-facing endpoint.
 
 CodeWiki performs all LLM-driven generation by spawning local coding-agent CLIs (initially `claude` and `codex`, extensible via a catalog) found on the user's `PATH`, rather than by calling the Anthropic SDK with an app-managed API key. The set of detectable agents lives in `src/lib/agents/catalog.ts` as a small literal; adding a new CLI is one entry plus nothing else. Detection walks `PATH` (and `PATHEXT` on Windows), probes each binary with a 3-second `--version` call, and caches the result. Generation runs through Next.js Route Handlers under `runtime = "nodejs"`, streaming child-process stdout/stderr back to the browser as Server-Sent Events.

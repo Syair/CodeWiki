@@ -1,0 +1,188 @@
+import { describe, expect, it, vi } from "vitest";
+import { createDeepSeekAgent } from "./deepseek";
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+
+const completion = (content: string, usage?: object) =>
+  json({
+    choices: [{ finish_reason: "stop", message: { role: "assistant", content } }],
+    ...(usage ? { usage } : {}),
+  });
+
+describe("createDeepSeekAgent", () => {
+  it("calls Chat Completions and returns provider-measured usage", async () => {
+    const requests: { url: string; init?: RequestInit }[] = [];
+    const fetchImpl = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      requests.push({ url: String(url), init });
+      return completion("final page", {
+        prompt_tokens: 100,
+        completion_tokens: 20,
+        prompt_cache_hit_tokens: 40,
+        completion_tokens_details: { reasoning_tokens: 8 },
+      });
+    }) as typeof fetch;
+    const chunks: string[] = [];
+    const agent = createDeepSeekAgent({ apiKey: "secret-key", fetchImpl, effort: "max" });
+
+    const response = await agent.invoke("write it", {
+      cwd: "/repo",
+      onChunk: (chunk) => chunks.push(chunk),
+    });
+
+    expect(response).toEqual({
+      stdout: "final page",
+      stderr: "",
+      code: 0,
+      usage: {
+        inputTokens: 100,
+        outputTokens: 20,
+        cachedInputTokens: 40,
+        reasoningTokens: 8,
+      },
+    });
+    expect(chunks).toEqual(["final page"]);
+    expect(requests[0].url).toBe("https://api.deepseek.com/chat/completions");
+    expect(new Headers(requests[0].init?.headers).get("Authorization")).toBe(
+      "Bearer secret-key",
+    );
+    const body = JSON.parse(String(requests[0].init?.body)) as Record<string, unknown>;
+    expect(body).toMatchObject({
+      model: "deepseek-v4-flash",
+      tool_choice: "auto",
+      thinking: { type: "enabled" },
+      reasoning_effort: "max",
+    });
+    expect(body.messages).toEqual([
+      expect.objectContaining({ role: "system" }),
+      { role: "user", content: "write it" },
+    ]);
+    expect(body.tools).toEqual([
+      expect.objectContaining({
+        type: "function",
+        function: expect.objectContaining({ name: "list_files" }),
+      }),
+      expect.any(Object),
+      expect.any(Object),
+    ]);
+  });
+
+  it("executes tools and replays reasoning_content in the stateless transcript", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    let request = 0;
+    const fetchImpl = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      request += 1;
+      if (request === 1) {
+        return json({
+          choices: [
+            {
+              finish_reason: "tool_calls",
+              message: {
+                role: "assistant",
+                content: null,
+                reasoning_content: "inspect the cited file",
+                tool_calls: [
+                  {
+                    id: "call-1",
+                    type: "function",
+                    function: { name: "read_file", arguments: '{"path":"src/a.ts"}' },
+                  },
+                ],
+              },
+            },
+          ],
+          usage: { prompt_tokens: 10, completion_tokens: 4 },
+        });
+      }
+      return completion("grounded answer", {
+        prompt_tokens: 20,
+        completion_tokens: 6,
+      });
+    }) as typeof fetch;
+    const execute = vi.fn(async () => '{"ok":true,"body":"export const a = 1"}');
+    const agent = createDeepSeekAgent({
+      apiKey: "key",
+      fetchImpl,
+      createTools: () => ({ execute }),
+    });
+
+    const response = await agent.invoke("inspect", { cwd: "/repo" });
+
+    expect(response.stdout).toBe("grounded answer");
+    expect(response.usage).toMatchObject({ inputTokens: 30, outputTokens: 10 });
+    expect(execute).toHaveBeenCalledWith("read_file", '{"path":"src/a.ts"}');
+    expect(bodies[1].messages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          role: "assistant",
+          reasoning_content: "inspect the cited file",
+          tool_calls: expect.any(Array),
+        }),
+        expect.objectContaining({ role: "tool", tool_call_id: "call-1" }),
+      ]),
+    );
+  });
+
+  it("maps provider auth failures without retrying", async () => {
+    const fetchImpl = vi.fn(async () =>
+      json({ error: { message: "Authentication Fails" } }, 401),
+    ) as typeof fetch;
+    const agent = createDeepSeekAgent({ apiKey: "bad", fetchImpl });
+
+    const response = await agent.invoke("p");
+
+    expect(response.code).toBe(1);
+    expect(response.stderr).toMatch(/authentication failed/i);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries transient provider failures with bounded backoff", async () => {
+    let request = 0;
+    const fetchImpl = vi.fn(async () => {
+      request += 1;
+      return request < 3
+        ? json({ error: { message: "busy" } }, 503)
+        : completion("ok");
+    }) as typeof fetch;
+    const sleep = vi.fn(async () => {});
+    const agent = createDeepSeekAgent({ apiKey: "key", fetchImpl, sleep });
+
+    expect((await agent.invoke("p")).stdout).toBe("ok");
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(sleep).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects truncated output instead of passing partial generated content", async () => {
+    const fetchImpl = vi.fn(async () =>
+      json({
+        choices: [
+          { finish_reason: "length", message: { role: "assistant", content: "partial" } },
+        ],
+        usage: { prompt_tokens: 5, completion_tokens: 64_000 },
+      }),
+    ) as typeof fetch;
+    const agent = createDeepSeekAgent({ apiKey: "key", fetchImpl });
+
+    expect(await agent.invoke("p")).toMatchObject({
+      stdout: "",
+      code: 1,
+      stderr: expect.stringMatching(/output-token limit/i),
+    });
+  });
+
+  it("maps cancellation to the existing Agent exit code", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const agent = createDeepSeekAgent({
+      apiKey: "key",
+      fetchImpl: vi.fn() as unknown as typeof fetch,
+    });
+    expect(await agent.invoke("p", { signal: controller.signal })).toMatchObject({
+      code: 143,
+    });
+  });
+});

@@ -30,7 +30,8 @@ import {
 export type Agent = {
   id: string;
   name: string;
-  binary: string;
+  transport: "cli" | "api";
+  binary: string | null;
   available: boolean;
   path?: string | null;
   version?: string | null;
@@ -40,14 +41,27 @@ export type Agent = {
     warning?: string;
   };
   effort?: AgentEffortConfig;
+  api?: {
+    provider: "deepseek";
+    baseUrl: string;
+    credentialEnv: string;
+    defaultModel: string;
+    credentialSource: "environment" | "stored" | null;
+  };
 };
 
 let inFlightAgentRequest: Promise<Agent[]> | null = null;
 
-export async function fetchAgents(): Promise<Agent[]> {
+export async function fetchAgents(rescan = false): Promise<Agent[]> {
+  if (rescan) {
+    const response = await fetch("/api/agents?rescan=1", { cache: "no-store" });
+    if (!response.ok) throw new Error(`Agent detection failed (${response.status})`);
+    return ((await response.json()) as { agents: Agent[] }).agents;
+  }
   if (!inFlightAgentRequest) {
     inFlightAgentRequest = fetch("/api/agents", { cache: "no-store" })
       .then(async (response) => {
+        if (!response.ok) throw new Error(`Agent detection failed (${response.status})`);
         const data = (await response.json()) as { agents: Agent[] };
         return data.agents;
       })
@@ -74,6 +88,7 @@ export function useAgentSettings(enabled = true): {
   setAgentId: (profile: AgentFeatureProfile, id: string) => void;
   setModel: (profile: AgentFeatureProfile, model: string) => void;
   setEffort: (profile: AgentFeatureProfile, effort: string) => void;
+  refreshAgents: () => Promise<void>;
   loadError: string | null;
 } {
   const [agents, setAgents] = useState<Agent[] | null>(null);
@@ -143,6 +158,17 @@ export function useAgentSettings(enabled = true): {
     [selections],
   );
 
+  const refreshAgents = useCallback(async () => {
+    try {
+      const list = await fetchAgents(true);
+      setAgents(list);
+      setLoadError(null);
+    } catch (error) {
+      setLoadError(`Could not refresh Agents: ${String(error)}`);
+      throw error;
+    }
+  }, []);
+
   useEffect(() => {
     if (!enabled) return;
     let cancelled = false;
@@ -168,6 +194,7 @@ export function useAgentSettings(enabled = true): {
     setAgentId,
     setModel,
     setEffort,
+    refreshAgents,
     loadError,
   };
 }

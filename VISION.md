@@ -103,7 +103,7 @@ Beyond this top-down pass, the wiki also grows **bottom-up** (ADR-0014): a reade
 | | |
 |---|---|
 | Input | Local folder path only (git repo required — see ADR-0002) |
-| Generation | User-installed coding-agent CLIs (`claude`, `codex`, extensible) discovered on `PATH` — supersedes original "Anthropic Claude API" choice, see ADR-0006 |
+| Generation | Repository-aware Agents: user-installed CLIs (`claude`, `codex`) discovered on `PATH`, plus explicitly configured API adapters with bounded source tools (initially DeepSeek-V4-Flash) — see ADR-0006/0042 |
 | Storage | MDX files in a user-owned wiki dir, ordinarily its own git repo outside the documented codebase (ADR-0004/0023). Shared wiki policy — `trunk`, repair thresholds — lives in `policy.json` there; personal and machine-local state stays on the home-dir registry (ADR-0041) |
 | UI | Docs-site reader over a **navigation forest** (ADR-0005/0013); read-mostly, with a selection toolbar that triggers expansion (ADR-0014). On-disk format is MDX so the bulk of each page stays hand-editable as prose. |
 | Generation flow | Two-pass (survey → outline → confirm → generate) |
@@ -122,7 +122,7 @@ Beyond this top-down pass, the wiki also grows **bottom-up** (ADR-0014): a reade
 - shadcn/ui (Base UI) for the shell
 - MDX with a capped component vocabulary for page bodies; Mermaid for diagrams; `react-markdown` available for non-MDX rendering paths
 - Shiki for code syntax highlighting
-- **No LLM SDK dependency.** Generation spawns user-installed CLI agents (`claude`, `codex`, …) via `node:child_process` from Next.js Route Handlers under `runtime = "nodejs"` (see ADR-0006).
+- Generation uses one Agent port. CLI adapters spawn user-installed Agents via `node:child_process`; API adapters use Node-runtime HTTP plus bounded repository tools (see ADR-0006/0042).
 - `fast-glob` + `ignore` for repo scanning that respects `.gitignore`
 - Zustand for client state
 
@@ -177,7 +177,7 @@ If "regain control" is the goal, the wiki must never silently hallucinate. Open 
 - Free-form editing of wiki *prose* in-app (generating **new** sub-pages via selection/agent expansion is now in scope — ADR-0014 — but hand-editing existing prose is not)
 - GitHub / GitLab remote ingest
 - Multi-user / hosted version
-- Non-Anthropic LLM providers
+- Additional native API providers beyond the explicitly configured DeepSeek adapter
 - Real-time updates (e.g. watching the filesystem)
 - Diagrams (Mermaid etc.) — likely v1.1
 

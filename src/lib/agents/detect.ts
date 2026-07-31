@@ -12,15 +12,24 @@ import {
   filterModelConfigForRuntime,
   type ModelCompatibilitySource,
 } from "./model-compat";
+import { getDeepSeekCredential } from "./credentials";
 
 export type AgentStatus = {
   id: string;
   name: string;
-  binary: string;
+  transport: "cli" | "api";
+  binary: string | null;
   available: boolean;
   path: string | null;
   version: string | null;
   invokeArgs: readonly string[];
+  api?: {
+    provider: "deepseek";
+    baseUrl: string;
+    credentialEnv: string;
+    defaultModel: string;
+    credentialSource: "environment" | "stored" | null;
+  };
   /** The agent's `--model` selector, if it offers one (catalog-carried). */
   model?: AgentModelConfig;
   /** Whether pinned choices came from the live CLI or CodeWiki had to fall
@@ -158,9 +167,28 @@ function probeModelCatalog(
 
 export function detect(): AgentStatus[] {
   return AGENTS.map((agent: AgentCatalogEntry): AgentStatus => {
-    const path = findOnPath(agent.binary);
+    if (agent.transport === "api") {
+      const api = agent.api!;
+      const credential = getDeepSeekCredential();
+      return {
+        id: agent.id,
+        name: agent.name,
+        transport: "api",
+        binary: null,
+        available: credential !== null,
+        path: null,
+        version: null,
+        invokeArgs: [],
+        api: { ...api, credentialSource: credential?.source ?? null },
+        model: agent.model,
+        modelCompatibility: { source: "static" },
+        effort: agent.effort,
+      };
+    }
+
+    const path = findOnPath(agent.binary!);
     const available = path !== null;
-    const version = available ? probeVersion(path!, agent.versionArgs) : null;
+    const version = available ? probeVersion(path!, agent.versionArgs!) : null;
     const runtimeCatalog =
       available && agent.modelDiscovery
         ? probeModelCatalog(path!, agent.modelDiscovery)
@@ -169,11 +197,12 @@ export function detect(): AgentStatus[] {
     return {
       id: agent.id,
       name: agent.name,
-      binary: agent.binary,
+      transport: "cli",
+      binary: agent.binary!,
       available,
       path,
       version,
-      invokeArgs: agent.invokeArgs,
+      invokeArgs: agent.invokeArgs!,
       model: compatibility.model,
       modelCompatibility: {
         source: compatibility.source,

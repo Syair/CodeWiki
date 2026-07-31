@@ -46,6 +46,21 @@ describe("buckets", () => {
     expect(b).toEqual({ calls: 2, promptTokens: 12, outputTokens: 5 });
   });
 
+  it("prefers exact provider usage when an API Agent reports it", () => {
+    const b = emptyBucket();
+    recordCall(b, {
+      prompt: "short",
+      output: "short",
+      usage: { inputTokens: 123, outputTokens: 45 },
+    });
+    expect(b).toEqual({
+      calls: 1,
+      promptTokens: 123,
+      outputTokens: 45,
+      measuredCalls: 1,
+    });
+  });
+
   it("keeps planning and generation independent", () => {
     const u = emptyUsage();
     recordCall(u.planning, { prompt: "a".repeat(40), output: "" });

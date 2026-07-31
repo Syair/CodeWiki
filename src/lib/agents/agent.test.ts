@@ -74,6 +74,7 @@ describe("createCliAgent", () => {
     const status: AgentStatus = {
       id: "ghost",
       name: "Ghost",
+      transport: "cli",
       binary: "ghost",
       available: false,
       path: null,
@@ -87,6 +88,7 @@ describe("createCliAgent", () => {
     const status: AgentStatus = {
       id: "claude",
       name: "Claude",
+      transport: "cli",
       binary: "claude",
       available: true,
       path: "/usr/bin/claude",
@@ -114,6 +116,7 @@ describe("createCliAgent", () => {
     const status: AgentStatus = {
       id: "node-echo",
       name: "node",
+      transport: "cli",
       binary: "node",
       available: true,
       path: process.execPath,
