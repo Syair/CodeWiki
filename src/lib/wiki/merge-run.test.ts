@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { createFakeAgent } from "@/lib/agents";
+import { describe, it, expect, vi } from "vitest";
+import { createDeepSeekAgent, createFakeAgent } from "@/lib/agents";
 import {
   joinableHandoffs,
   buildMergePrompt,
@@ -130,6 +130,66 @@ describe("mergeScoutProposals", () => {
     if (!r.ok) return;
     expect(r.pages).toHaveLength(1);
     expect(r.pages[0].title).toBe("Login handling");
+  });
+
+  it("invokes the agent with no repository access — merge input is self-contained", async () => {
+    const candidate = cand("Login handling");
+    const agent = createFakeAgent({
+      respond: fence({ pages: [{ title: "Login handling", type: "flow", purpose: "p", topic: "t", candidate_references: [], source_candidate_ids: [candidate.candidateId], source_handoff_keys: [] }] }),
+    });
+    const r = await mergeScoutProposals({
+      scouts: [scout({ candidates: [candidate] })],
+      existingTitles: [],
+      agent,
+    });
+    expect(r.ok).toBe(true);
+    expect(agent.calls[0].opts.repositoryAccess).toEqual({ mode: "none" });
+  });
+
+  it("cannot call repository tools through a real API adapter (integration)", async () => {
+    // A self-contained Planning merge over the DeepSeek adapter must produce
+    // requests with no tools and no repository system instruction (COD-105).
+    const candidate = cand("Login handling");
+    const bodies: Record<string, unknown>[] = [];
+    const fetchImpl = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      const stdout = fence({
+        pages: [
+          {
+            title: "Login handling",
+            type: "flow",
+            purpose: "p",
+            topic: "t",
+            candidate_references: [],
+            source_candidate_ids: [candidate.candidateId],
+            source_handoff_keys: [],
+          },
+        ],
+      });
+      return new Response(
+        JSON.stringify({
+          choices: [{ finish_reason: "stop", message: { role: "assistant", content: stdout } }],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }) as typeof fetch;
+    const createTools = vi.fn(() => ({ execute: async () => "" }));
+    const agent = createDeepSeekAgent({ apiKey: "key", fetchImpl, createTools });
+
+    const r = await mergeScoutProposals({
+      scouts: [scout({ candidates: [candidate] })],
+      existingTitles: [],
+      agent,
+      cwd: "/repo",
+    });
+
+    expect(r.ok).toBe(true);
+    expect(createTools).not.toHaveBeenCalled();
+    expect(bodies.length).toBeGreaterThan(0);
+    for (const body of bodies) {
+      expect(body).not.toHaveProperty("tools");
+      expect(body).not.toHaveProperty("tool_choice");
+    }
   });
 
   it("spends no agent call and returns empty when there are no candidates", async () => {

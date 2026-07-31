@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createDeepSeekAgent } from "./deepseek";
+import { createDeepSeekAgent, MAX_TOOL_ROUNDS } from "./deepseek";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -172,6 +172,181 @@ describe("createDeepSeekAgent", () => {
       code: 1,
       stderr: expect.stringMatching(/output-token limit/i),
     });
+  });
+
+  it("sends no repository tools or repository system instruction under a none policy", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const fetchImpl = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      return completion("self-contained answer");
+    }) as typeof fetch;
+    const createTools = vi.fn(() => ({ execute: async () => "" }));
+    const agent = createDeepSeekAgent({ apiKey: "key", fetchImpl, createTools });
+
+    const response = await agent.invoke("merge these summaries", {
+      cwd: "/repo",
+      repositoryAccess: { mode: "none" },
+    });
+
+    expect(response.stdout).toBe("self-contained answer");
+    expect(createTools).not.toHaveBeenCalled();
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]).not.toHaveProperty("tools");
+    expect(bodies[0]).not.toHaveProperty("tool_choice");
+    const system = (bodies[0].messages as Array<{ role: string; content: string }>)[0];
+    expect(system.role).toBe("system");
+    expect(system.content).not.toMatch(/repository/i);
+    expect(system.content).not.toMatch(/tool/i);
+  });
+
+  it("fails a none invocation that still returns a tool call, executing nothing", async () => {
+    const fetchImpl = vi.fn(async () =>
+      json({
+        choices: [
+          {
+            finish_reason: "tool_calls",
+            message: {
+              role: "assistant",
+              content: null,
+              tool_calls: [
+                {
+                  id: "call-1",
+                  type: "function",
+                  function: { name: "read_file", arguments: '{"path":"src/a.ts"}' },
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    ) as typeof fetch;
+    const execute = vi.fn(async () => "");
+    const agent = createDeepSeekAgent({
+      apiKey: "key",
+      fetchImpl,
+      createTools: () => ({ execute }),
+    });
+
+    const response = await agent.invoke("p", { repositoryAccess: { mode: "none" } });
+
+    expect(response.code).toBe(1);
+    expect(response.stderr).toMatch(/no repository access/i);
+    expect(execute).not.toHaveBeenCalled();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("threads the scoped allowlist into the tool executor", async () => {
+    const fetchImpl = vi.fn(async () => completion("ok")) as typeof fetch;
+    const createTools = vi.fn(() => ({ execute: async () => "" }));
+    const agent = createDeepSeekAgent({ apiKey: "key", fetchImpl, createTools });
+
+    await agent.invoke("scout", {
+      cwd: "/repo",
+      repositoryAccess: { mode: "scoped", paths: ["src/a.ts", "src/auth"] },
+    });
+
+    expect(createTools).toHaveBeenCalledWith("/repo", ["src/a.ts", "src/auth"]);
+  });
+
+  const toolCallResponse = (round: number) =>
+    json({
+      choices: [
+        {
+          finish_reason: "tool_calls",
+          message: {
+            role: "assistant",
+            content: null,
+            tool_calls: [
+              {
+                id: `call-${round}`,
+                type: "function",
+                function: { name: "list_files", arguments: "{}" },
+              },
+            ],
+          },
+        },
+      ],
+    });
+
+  it("obtains a final answer without tools once the round budget is exhausted", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    let request = 0;
+    const fetchImpl = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      request += 1;
+      return request <= MAX_TOOL_ROUNDS
+        ? toolCallResponse(request)
+        : completion("answer from collected evidence");
+    }) as typeof fetch;
+    const execute = vi.fn(async () => '{"ok":true,"files":[]}');
+    const agent = createDeepSeekAgent({
+      apiKey: "key",
+      fetchImpl,
+      createTools: () => ({ execute }),
+    });
+
+    const response = await agent.invoke("explore", { cwd: "/repo" });
+
+    expect(response.stdout).toBe("answer from collected evidence");
+    // Exactly the budgeted tool rounds executed; the final round forbids tools.
+    expect(execute).toHaveBeenCalledTimes(MAX_TOOL_ROUNDS);
+    expect(fetchImpl).toHaveBeenCalledTimes(MAX_TOOL_ROUNDS + 1);
+    const final = bodies[MAX_TOOL_ROUNDS];
+    expect(final.tool_choice).toBe("none");
+    const messages = final.messages as Array<{ role: string; content?: string }>;
+    expect(messages[messages.length - 1]).toMatchObject({
+      role: "user",
+      content: expect.stringMatching(/budget is exhausted/i),
+    });
+  });
+
+  it("fails explicitly when the final no-tools round produces no answer", async () => {
+    let request = 0;
+    const fetchImpl = vi.fn(async () => {
+      request += 1;
+      return request <= MAX_TOOL_ROUNDS
+        ? toolCallResponse(request)
+        : json({
+            choices: [
+              { finish_reason: "stop", message: { role: "assistant", content: "" } },
+            ],
+          });
+    }) as typeof fetch;
+    const execute = vi.fn(async () => '{"ok":true,"files":[]}');
+    const agent = createDeepSeekAgent({
+      apiKey: "key",
+      fetchImpl,
+      createTools: () => ({ execute }),
+    });
+
+    const response = await agent.invoke("explore", { cwd: "/repo" });
+
+    expect(response.code).toBe(1);
+    expect(response.stderr).toMatch(/tool budget/i);
+    // The budget-exhausted failure never initiated another repository call.
+    expect(execute).toHaveBeenCalledTimes(MAX_TOOL_ROUNDS);
+  });
+
+  it("maps cancellation during the tool loop to the Agent exit code", async () => {
+    const controller = new AbortController();
+    let request = 0;
+    const fetchImpl = vi.fn(async () => {
+      request += 1;
+      if (request === 2) {
+        controller.abort();
+        throw Object.assign(new Error("aborted"), { name: "AbortError" });
+      }
+      return toolCallResponse(request);
+    }) as typeof fetch;
+    const agent = createDeepSeekAgent({
+      apiKey: "key",
+      fetchImpl,
+      createTools: () => ({ execute: async () => "{}" }),
+    });
+
+    expect(
+      await agent.invoke("explore", { cwd: "/repo", signal: controller.signal }),
+    ).toMatchObject({ code: 143 });
   });
 
   it("maps cancellation to the existing Agent exit code", async () => {

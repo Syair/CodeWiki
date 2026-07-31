@@ -121,7 +121,7 @@ _Avoid_: project dir, target dir (as the canonical noun for the resolved pair)
 ### Generation
 
 **Agent**:
-The repository-aware runtime CodeWiki invokes for generation. A CLI Agent (for example `claude` or `codex`) is discovered on `PATH` and inspects the project from its process `cwd`; an API Agent is a CodeWiki-owned provider adapter with bounded read-only repository tools and server-side credentials. The model is what the Agent talks to, never a synonym for the Agent. See ADR-0006 and ADR-0042.
+The repository-aware runtime CodeWiki invokes for generation. A CLI Agent (for example `claude` or `codex`) is discovered on `PATH` and inspects the project from its process `cwd`; an API Agent is a CodeWiki-owned provider adapter with bounded read-only repository tools and server-side credentials. Every invocation carries a **repository-access policy** — `none` (self-contained prompt, no repository evidence), `scoped` (reads restricted to a caller-supplied allowlist), or `full` (the whole tracked universe, the default) — hard-enforced by API adapters and advisory-only for CLI Agents (ADR-0043). The model is what the Agent talks to, never a synonym for the Agent. See ADR-0006 and ADR-0042.
 _Avoid_: Model, provider, LLM (as nouns for this specifically — Agent is the repository-aware execution boundary)
 
 **Survey pass**:

@@ -18,7 +18,7 @@
  */
 
 import type { ZodType } from "zod";
-import type { Agent } from "@/lib/agents";
+import type { Agent, RepositoryAccessPolicy } from "@/lib/agents";
 
 export type AgentJsonOutcome<T> =
   | { ok: true; value: T }
@@ -46,6 +46,8 @@ export type GenerateValidatedJsonInput<S, T> = {
   maxAttempts?: number;
   /** Working dir for the agent run (the target codebase). */
   cwd?: string;
+  /** Repository access for every attempt (COD-105). Omitted ⇒ `full`. */
+  repositoryAccess?: RepositoryAccessPolicy;
   signal?: AbortSignal;
   /** Live stdout sink for progress UIs. */
   onChunk?: (chunk: string) => void;
@@ -75,6 +77,7 @@ export async function generateValidatedJson<S, T>(
       cwd: input.cwd,
       signal: input.signal,
       onChunk: input.onChunk,
+      ...(input.repositoryAccess ? { repositoryAccess: input.repositoryAccess } : {}),
     });
     if (input.signal?.aborted) return { ok: false, error: "Cancelled" };
     if (res.code !== 0) {

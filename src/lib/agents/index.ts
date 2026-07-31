@@ -38,8 +38,10 @@ export {
   type FakeAgentSpec,
   type FakeAgent,
   type FakeAgentCall,
+  type RepositoryAccessPolicy,
   createCliAgent,
   createFakeAgent,
+  repositoryAccessPreamble,
 } from "./agent";
 export { type AgentStatus };
 export { meteredAgent, type AgentCall } from "./metered";

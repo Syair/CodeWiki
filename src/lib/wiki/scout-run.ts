@@ -236,6 +236,12 @@ export async function proposeSliceScout(input: {
     },
     maxAttempts: input.maxAttempts,
     cwd: input.cwd,
+    // A scout inspects only its slice: the planned seed gaps plus the context
+    // files the slicer chose for it (COD-105 / ADR-0043).
+    repositoryAccess: {
+      mode: "scoped",
+      paths: [...input.slice.seedGaps, ...input.slice.contextFiles],
+    },
     signal: input.signal,
     onValidationRetry: input.onValidationRetry,
   });

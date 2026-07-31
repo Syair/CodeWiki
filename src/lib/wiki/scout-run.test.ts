@@ -65,6 +65,16 @@ describe("proposeSliceScout", () => {
     expect(r.result.handoffs[0].key).toBe("POST /api/login");
   });
 
+  it("restricts repository access to the slice's seed and context paths", async () => {
+    const agent = createFakeAgent({ respond: fence(goodOutput) });
+    const r = await proposeSliceScout({ slice: slice(), agent });
+    expect(r.ok).toBe(true);
+    expect(agent.calls[0].opts.repositoryAccess).toEqual({
+      mode: "scoped",
+      paths: ["src/auth/login.ts", "src/shared/session.ts"],
+    });
+  });
+
   it("clamps claimed seed gaps to the slice's real seeds — a scout can't invent targets", async () => {
     const agent = createFakeAgent({
       respond: fence({

@@ -27,6 +27,39 @@ import { invokeAgent } from "./invoke";
 import { collectAgentOutput, type CollectResult } from "./collect";
 import type { AgentStatus } from "./detect";
 
+/**
+ * Task-scoped repository access for one invocation (COD-105, ADR-0043).
+ *
+ *   - `none`   — the prompt is self-contained; the Agent must not read the
+ *     repository. API adapters send no repository tools or repository system
+ *     instruction; CLI adapters receive an advisory preamble (see below).
+ *   - `scoped` — repository reads are restricted to the given project-relative
+ *     paths (each entry allows the exact file, or everything under it when it
+ *     names a directory). Paths are normalized before enforcement; entries that
+ *     do not survive normalization (traversal, absolute paths) are dropped, so
+ *     a bad allowlist fails closed rather than widening.
+ *   - `full`   — the pre-COD-105 behavior: the whole tracked-file universe,
+ *     still behind ADR-0042's containment gates.
+ *
+ * **Default**: an omitted policy means `full`. That is the documented safe
+ * default for existing callers — generation pipelines rely on unrestricted
+ * (but still bounded) repository evidence, and narrowing them is an explicit
+ * caller opt-in, never an ambient change.
+ *
+ * **Enforcement strength is transport-specific.** API adapters (DeepSeek)
+ * hard-enforce the policy in request construction and in the tool executor.
+ * CLI adapters cannot: the spawned CLI owns its own filesystem tools, and the
+ * catalog's fixed-argv model (ADR-0006) has no allowlisted flag to restrict
+ * them. The strongest supported equivalent is a prompt preamble
+ * ({@link repositoryAccessPreamble}), which is advisory only — a CLI Agent
+ * under `none`/`scoped` is *instructed*, not *prevented*. Callers that need
+ * hard isolation must use an API Agent.
+ */
+export type RepositoryAccessPolicy =
+  | { mode: "none" }
+  | { mode: "scoped"; paths: readonly string[] }
+  | { mode: "full" };
+
 export type AgentInvokeOptions = {
   /** Working directory for the run. Defaults to process.cwd(). */
   cwd?: string;
@@ -34,7 +67,38 @@ export type AgentInvokeOptions = {
   signal?: AbortSignal;
   /** Called with each stdout chunk as it arrives (live progress UIs). */
   onChunk?: (chunk: string) => void;
+  /** Repository access for this invocation. Omitted ⇒ `full` (see
+   * {@link RepositoryAccessPolicy} for the default rationale and the CLI
+   * enforcement limitation). */
+  repositoryAccess?: RepositoryAccessPolicy;
 };
+
+/**
+ * The advisory prompt preamble a CLI adapter prepends under a `none`/`scoped`
+ * policy — the strongest restriction the fixed-argv CLI transport supports
+ * (see {@link RepositoryAccessPolicy}). Returns null for `full`/omitted, so
+ * existing prompts are byte-identical when no policy is chosen.
+ */
+export function repositoryAccessPreamble(
+  policy: RepositoryAccessPolicy | undefined,
+): string | null {
+  if (!policy || policy.mode === "full") return null;
+  if (policy.mode === "none") {
+    return [
+      "Repository access policy: none.",
+      "The prompt below is self-contained. Do not read repository files, run tools, or explore the codebase; answer only from the prompt content.",
+    ].join("\n");
+  }
+  const paths = policy.paths.length
+    ? policy.paths.map((p) => `- ${p}`).join("\n")
+    : "- (none)";
+  return [
+    "Repository access policy: scoped.",
+    "Only consult these repository paths (and files under them):",
+    paths,
+    "Do not read repository files outside this list.",
+  ].join("\n");
+}
 
 /** stdout/stderr/exit code of one invocation. `code` is null if the process
  * was killed by a signal before exiting cleanly. */
@@ -92,7 +156,11 @@ export function createCliAgent(
     model: model ?? null,
     effort: effort ?? null,
     invoke(prompt, opts = {}) {
-      const child = invokeAgent(status, prompt, { cwd: opts.cwd, model, effort });
+      // Advisory-only: the CLI transport cannot hard-enforce a repository
+      // access policy (see RepositoryAccessPolicy).
+      const preamble = repositoryAccessPreamble(opts.repositoryAccess);
+      const effective = preamble ? `${preamble}\n\n${prompt}` : prompt;
+      const child = invokeAgent(status, effective, { cwd: opts.cwd, model, effort });
       return collectAgentOutput(child, {
         signal: opts.signal,
         onChunk: opts.onChunk,
