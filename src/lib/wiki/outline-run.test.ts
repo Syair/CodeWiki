@@ -371,29 +371,10 @@ describe("runOutlinePipeline (fake agent)", () => {
       ],
       handoffs: [],
     });
-    // Scout prompts say "scouting one **planning slice**"; the merge prompt says
-    // "merge step of CodeWiki" — route each call to the right canned response.
+    // Both scouts return the same exact candidate, so merge is fully
+    // mechanical (COD-108) — the fake only ever answers scout prompts.
     const agent = createFakeAgent({
-      respond: (prompt) => {
-        const isMerge = prompt.includes("merge** step") || prompt.includes("merge step");
-        const candidateId = prompt.match(/"candidateId":"([^"]+)"/)?.[1] ?? "";
-        const output = isMerge
-          ? JSON.stringify({
-              pages: [
-                {
-                  title: "Auth handling",
-                  type: "flow",
-                  purpose: "Merged auth pages.",
-                  topic: "Document auth.",
-                  candidate_references: [],
-                  source_candidate_ids: [candidateId],
-                  source_handoff_keys: [],
-                },
-              ],
-            })
-          : scoutJson;
-        return "```json\n" + output + "\n```";
-      },
+      respond: () => "```json\n" + scoutJson + "\n```",
     });
 
     const slice = (id: string, seed: string) => ({
@@ -425,12 +406,12 @@ describe("runOutlinePipeline (fake agent)", () => {
 
     const state = getState(cwd);
     expect(state.phase, state.errorMessage).toBe("review");
-    // Two scouts + one merge.
-    expect(agent.calls).toHaveLength(3);
+    // Two scouts; the exact-duplicate merge is mechanical — no merge call.
+    expect(agent.calls).toHaveLength(2);
     // scouts[] tracked per-slice progress to done.
     expect(state.scouts?.map((s) => s.status)).toEqual(["done", "done"]);
-    // Draft pages came from the merge pass.
-    expect(state.draftPages.map((p) => p.title)).toEqual(["Auth handling"]);
+    // Draft pages came from the deterministic pre-merge.
+    expect(state.draftPages.map((p) => p.title)).toEqual(["Login handling"]);
     // No survey file was written.
     await expect(readFile(join(wikiDir, ".survey.md"), "utf8")).rejects.toMatchObject({
       code: "ENOENT",
@@ -450,22 +431,10 @@ describe("runOutlinePipeline (fake agent)", () => {
       }],
       handoffs: [],
     };
+    // The lone candidate exactly overlaps an existing Page, so pre-merge
+    // drops it in code (COD-108) — only the scout ever invokes the agent.
     const agent = createFakeAgent({
-      respond: (prompt) => {
-        if (!prompt.includes("merge** step") && !prompt.includes("merge step")) {
-          return `\`\`\`json\n${JSON.stringify(scout)}\n\`\`\``;
-        }
-        const candidateId = prompt.match(/"candidateId":"([^"]+)"/)?.[1] ?? "";
-        return `\`\`\`json\n${JSON.stringify({ pages: [{
-          title: "Auth handling",
-          type: "flow",
-          purpose: "Merged auth.",
-          topic: "Document auth.",
-          candidate_references: [],
-          source_candidate_ids: [candidateId],
-          source_handoff_keys: [],
-        }] })}\n\`\`\``;
-      },
+      respond: () => `\`\`\`json\n${JSON.stringify(scout)}\n\`\`\``,
     });
     const initialMap = buildRoutingMap([]);
     const existing: PageInput = {
@@ -509,7 +478,8 @@ describe("runOutlinePipeline (fake agent)", () => {
     expect(getState(cwd).phase).toBe("summary");
     expect(getState(cwd).draftPages).toEqual([]);
     expect(getState(cwd).outcome?.kind).toBe("no-proposals");
-    expect(agent.calls).toHaveLength(2);
+    // One scout call; the overlap dedup spent no merge invocation.
+    expect(agent.calls).toHaveLength(1);
   });
 
   it("sets an error phase when the survey agent exits non-zero", async () => {

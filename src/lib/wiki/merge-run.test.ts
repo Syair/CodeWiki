@@ -6,6 +6,7 @@ import {
   mergeScoutProposals,
   DEFAULT_PAGE_BUDGET,
 } from "./merge-run";
+import { planMerge } from "./merge-plan";
 import type { ScoutResult } from "./scout-run";
 
 const fence = (o: unknown) => "```json\n" + JSON.stringify(o) + "\n```";
@@ -22,8 +23,8 @@ const scout = (over: Partial<ScoutResult> = {}): ScoutResult => ({
   ...over,
 });
 
-const cand = (title: string, gaps: string[] = []) => ({
-  candidateId: `candidate:${title.toLowerCase().replace(/\s+/g, "-")}`,
+const cand = (title: string, gaps: string[] = [], id?: string) => ({
+  candidateId: id ?? `candidate:${title.toLowerCase().replace(/\s+/g, "-")}`,
   title,
   type: "flow" as const,
   purpose: "p",
@@ -31,6 +32,22 @@ const cand = (title: string, gaps: string[] = []) => ({
   candidate_references: [],
   seed_gaps_addressed: gaps,
 });
+
+/** Two same-type candidates sharing a gap under different titles — the
+ * canonical "one ambiguous alias" fixture. */
+const aliasScouts = () => [
+  scout({
+    sliceId: "area:a",
+    candidates: [cand("Login handling", ["src/auth/login.ts"], "candidate:a1")],
+  }),
+  scout({
+    sliceId: "area:b",
+    areaIds: ["b"],
+    areaTitles: ["B"],
+    evidenceHash: "evidence-b",
+    candidates: [cand("Login processing", ["src/auth/login.ts"], "candidate:b1")],
+  }),
+];
 
 describe("joinableHandoffs", () => {
   it("matches an emitter and a consumer from different slices on the same key", () => {
@@ -69,88 +86,255 @@ describe("joinableHandoffs", () => {
 });
 
 describe("buildMergePrompt", () => {
-  it("surfaces reported handoff joins and forbids inventing crossings", () => {
+  it("sends only ambiguous components, resolved context, and the invention ban", () => {
     const scouts = [
-      scout({ sliceId: "area:fe", candidates: [cand("Login screen")], handoffs: [{ direction: "consume", kind: "http", key: "POST /api/login" }] }),
-      scout({ sliceId: "area:api", candidates: [cand("Login endpoint")], handoffs: [{ direction: "emit", kind: "http", key: "POST /api/login" }] }),
+      ...aliasScouts(),
+      scout({
+        sliceId: "area:solo",
+        evidenceHash: "evidence-s",
+        candidates: [cand("Session model internals", ["src/session.ts"], "candidate:solo")],
+      }),
     ];
-    const p = buildMergePrompt({ scouts, existingTitles: ["Session model"], pageBudget: 8 });
-    expect(p).toContain("POST /api/login");
-    expect(p).toContain("never invent a crossing that was not reported");
-    expect(p).toContain("Session model"); // existing page listed for dedup
+    const planned = planMerge({ scouts });
+    if (!planned.ok) throw new Error("plan failed");
+    const p = buildMergePrompt({
+      components: planned.plan.components,
+      resolvedTitles: planned.plan.resolved.map((d) => d.title),
+      existingTitles: ["Existing page"],
+      pageBudget: 8,
+    });
+    // Ambiguous alias pair is present…
+    expect(p).toContain("candidate:a1");
+    expect(p).toContain("candidate:b1");
+    expect(p).toContain("possible duplicates");
+    // …the mechanically-resolved candidate is context only, not re-sent.
+    expect(p).not.toContain("candidate:solo");
+    expect(p).toContain("Session model internals"); // resolved title listed
+    expect(p).toContain("Existing page");
+    expect(p).toContain("never invent a reference");
   });
 
-  it("carries scout references into merge with the exact allowed shapes", () => {
-    const candidate = {
-      ...cand("Login handling", ["src/auth/login.ts"]),
-      candidate_references: [
-        { kind: "file" as const, path: "src/auth/login.ts" },
-        {
-          kind: "symbol" as const,
-          path: "src/auth/session.ts",
-          symbol: "createSession",
-        },
-        {
-          kind: "lines" as const,
-          path: "src/auth/cookie.ts",
-          lines: [12, 24] as [number, number],
-        },
-      ],
-    };
-
-    const prompt = buildMergePrompt({
-      scouts: [scout({ candidates: [candidate] })],
+  it("renders a handoff component with its join and forbids invented crossings", () => {
+    const scouts = [
+      scout({
+        sliceId: "area:fe",
+        candidates: [cand("Login screen", [], "candidate:fe1")],
+        handoffs: [{ direction: "consume", kind: "http", key: "POST /api/login" }],
+      }),
+      scout({
+        sliceId: "area:api",
+        evidenceHash: "evidence-api",
+        candidates: [cand("Login endpoint", [], "candidate:api1")],
+        handoffs: [{ direction: "emit", kind: "http", key: "POST /api/login" }],
+      }),
+    ];
+    const planned = planMerge({ scouts });
+    if (!planned.ok) throw new Error("plan failed");
+    const p = buildMergePrompt({
+      components: planned.plan.components,
+      resolvedTitles: planned.plan.resolved.map((d) => d.title),
       existingTitles: [],
       pageBudget: 8,
     });
-
-    expect(prompt).toContain('"kind":"file","path":"src/auth/login.ts"');
-    expect(prompt).toContain(
-      '"kind":"symbol","path":"src/auth/session.ts","symbol":"createSession"',
-    );
-    expect(prompt).toContain(
-      '"kind":"lines","path":"src/auth/cookie.ts","lines":[12,24]',
-    );
-    expect(prompt).toContain("Copy candidate_references from the scout candidates");
+    expect(p).toContain("POST /api/login");
+    expect(p).toContain("never invent a crossing that was not reported");
+    expect(p).toContain('"kind": "file", "path": "src/x.ts"'); // allowed shapes
   });
 });
 
 describe("mergeScoutProposals", () => {
-  it("returns the merged page set", async () => {
-    const candidate = cand("Login handling");
-    const agent = createFakeAgent({
-      respond: fence({ pages: [{ title: "Login handling", type: "flow", purpose: "p", topic: "t", candidate_references: [], source_candidate_ids: [candidate.candidateId], source_handoff_keys: [] }] }),
-    });
+  it("merges exact evidence with zero Agent calls", async () => {
+    // Two scouts proposed the exact same page (type + normalized title) and a
+    // third proposed something unrelated — all exact, no Agent needed.
+    const agent = createFakeAgent({ respond: [] }); // would throw if invoked
     const r = await mergeScoutProposals({
-      scouts: [scout({ candidates: [candidate] })],
+      scouts: [
+        scout({
+          sliceId: "area:a",
+          candidates: [cand("Login handling", ["src/a.ts"], "candidate:a1")],
+        }),
+        scout({
+          sliceId: "area:b",
+          evidenceHash: "evidence-b",
+          candidates: [cand("login  handling", ["src/b.ts"], "candidate:b1")],
+        }),
+        scout({
+          sliceId: "area:c",
+          evidenceHash: "evidence-c",
+          candidates: [cand("Session storage", ["src/c.ts"], "candidate:c1")],
+        }),
+      ],
       existingTitles: [],
       agent,
     });
+    expect(agent.calls).toHaveLength(0);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.pages).toHaveLength(1);
-    expect(r.pages[0].title).toBe("Login handling");
+    expect(r.pages.map((p) => p.title).sort()).toEqual([
+      "Login handling",
+      "Session storage",
+    ]);
   });
 
-  it("invokes the agent with no repository access — merge input is self-contained", async () => {
-    const candidate = cand("Login handling");
-    const agent = createFakeAgent({
-      respond: fence({ pages: [{ title: "Login handling", type: "flow", purpose: "p", topic: "t", candidate_references: [], source_candidate_ids: [candidate.candidateId], source_handoff_keys: [] }] }),
-    });
+  it("produces byte-identical output across repeated exact runs", async () => {
+    const run = () =>
+      mergeScoutProposals({
+        scouts: [
+          scout({
+            sliceId: "area:a",
+            candidates: [
+              cand("Login handling", ["src/a.ts", "src/a2.ts"], "candidate:a1"),
+              cand("Token refresh", ["src/t.ts"], "candidate:a2"),
+            ],
+          }),
+        ],
+        existingTitles: [],
+        agent: createFakeAgent({ respond: [] }),
+      });
+    expect(JSON.stringify(await run())).toBe(JSON.stringify(await run()));
+  });
+
+  it("fails loudly on colliding candidate identity instead of accepting it", async () => {
+    const agent = createFakeAgent({ respond: [] });
     const r = await mergeScoutProposals({
-      scouts: [scout({ candidates: [candidate] })],
+      scouts: [
+        scout({ sliceId: "area:a", candidates: [cand("One", [], "candidate:dup")] }),
+        scout({
+          sliceId: "area:b",
+          evidenceHash: "evidence-b",
+          candidates: [cand("Two", [], "candidate:dup")],
+        }),
+      ],
       existingTitles: [],
       agent,
     });
-    expect(r.ok).toBe(true);
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.error).toMatch(/Duplicate candidate id/);
+    expect(agent.calls).toHaveLength(0);
+  });
+
+  it("sends one no-tools call for an ambiguous alias, isolated from exact work", async () => {
+    const scouts = [
+      ...aliasScouts(),
+      scout({
+        sliceId: "area:solo",
+        evidenceHash: "evidence-s",
+        candidates: [cand("Session model internals", ["src/session.ts"], "candidate:solo")],
+      }),
+    ];
+    const agent = createFakeAgent({
+      respond: fence({
+        pages: [
+          {
+            title: "Login handling",
+            type: "flow",
+            purpose: "merged",
+            topic: "t",
+            candidate_references: [],
+            source_candidate_ids: ["candidate:a1", "candidate:b1"],
+            source_handoff_keys: [],
+          },
+        ],
+      }),
+    });
+    const r = await mergeScoutProposals({ scouts, existingTitles: [], agent });
+    expect(agent.calls).toHaveLength(1);
     expect(agent.calls[0].opts.repositoryAccess).toEqual({ mode: "none" });
     expect(agent.calls[0].opts.attribution).toEqual({ stage: "merge" });
+    // The exact candidate never entered the prompt; the result carries both
+    // the mechanical page and the semantic merge.
+    expect(agent.calls[0].prompt).not.toContain("candidate:solo");
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.pages.map((p) => p.title).sort()).toEqual([
+      "Login handling",
+      "Session model internals",
+    ]);
+  });
+
+  it("lets the semantic pass join a reported handoff into one cross-Area Flow", async () => {
+    const scouts = [
+      scout({
+        sliceId: "area:fe",
+        candidates: [cand("Login screen", [], "candidate:fe1")],
+        handoffs: [{ direction: "consume", kind: "http", key: "POST /api/login" }],
+      }),
+      scout({
+        sliceId: "area:api",
+        evidenceHash: "evidence-api",
+        candidates: [cand("Login endpoint", [], "candidate:api1")],
+        handoffs: [{ direction: "emit", kind: "http", key: "POST /api/login" }],
+      }),
+    ];
+    const agent = createFakeAgent({
+      respond: fence({
+        pages: [
+          {
+            title: "Login journey",
+            type: "flow",
+            purpose: "cross-area",
+            topic: "t",
+            candidate_references: [],
+            source_candidate_ids: [],
+            source_handoff_keys: ["POST /api/login"],
+          },
+        ],
+      }),
+    });
+    const r = await mergeScoutProposals({ scouts, existingTitles: [], agent });
+    expect(agent.calls).toHaveLength(1);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.pages.map((p) => p.title)).toContain("Login journey");
+  });
+
+  it("rejects semantic output that invents candidate ids, handoff keys, or references", async () => {
+    const invented = fence({
+      pages: [
+        {
+          title: "Login handling",
+          type: "flow",
+          purpose: "p",
+          topic: "t",
+          candidate_references: [{ kind: "file", path: "src/not-supplied.ts" }],
+          source_candidate_ids: ["candidate:made-up"],
+          source_handoff_keys: ["GET /api/never-reported"],
+        },
+      ],
+    });
+    const agent = createFakeAgent({ respond: () => invented });
+    const r = await mergeScoutProposals({
+      scouts: aliasScouts(),
+      existingTitles: [],
+      agent,
+      maxAttempts: 2,
+    });
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.error).toMatch(/unknown candidate "candidate:made-up"/);
+    expect(r.error).toMatch(/unknown handoff/);
+    expect(r.error).toMatch(/was not supplied by any component candidate/);
+    expect(agent.calls).toHaveLength(2); // retried with the errors, then failed
+  });
+
+  it("returns Cancelled before doing any work when the signal is aborted", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const agent = createFakeAgent({ respond: [] });
+    const r = await mergeScoutProposals({
+      scouts: aliasScouts(),
+      existingTitles: [],
+      agent,
+      signal: controller.signal,
+    });
+    expect(r).toEqual({ ok: false, error: "Cancelled" });
+    expect(agent.calls).toHaveLength(0);
   });
 
   it("cannot call repository tools through a real API adapter (integration)", async () => {
-    // A self-contained Planning merge over the DeepSeek adapter must produce
-    // requests with no tools and no repository system instruction (COD-105).
-    const candidate = cand("Login handling");
+    // An ambiguous merge over the DeepSeek adapter must produce requests with
+    // no tools and no repository system instruction (COD-105/COD-108).
     const bodies: Record<string, unknown>[] = [];
     const fetchImpl = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
       bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
@@ -162,7 +346,7 @@ describe("mergeScoutProposals", () => {
             purpose: "p",
             topic: "t",
             candidate_references: [],
-            source_candidate_ids: [candidate.candidateId],
+            source_candidate_ids: ["candidate:a1", "candidate:b1"],
             source_handoff_keys: [],
           },
         ],
@@ -178,7 +362,7 @@ describe("mergeScoutProposals", () => {
     const agent = createDeepSeekAgent({ apiKey: "key", fetchImpl, createTools });
 
     const r = await mergeScoutProposals({
-      scouts: [scout({ candidates: [candidate] })],
+      scouts: aliasScouts(),
       existingTitles: [],
       agent,
       cwd: "/repo",
@@ -200,25 +384,38 @@ describe("mergeScoutProposals", () => {
     expect(agent.calls).toHaveLength(0);
   });
 
-  it("caps output to the page budget even if the agent overshoots", async () => {
-    const overshoot = Array.from({ length: DEFAULT_PAGE_BUDGET + 5 }, (_, i) => ({
-      title: `Page ${i}`,
-      type: "module" as const,
-      purpose: "p",
-      topic: "t",
-      candidate_references: [],
-      source_candidate_ids: ["candidate:x"],
-      source_handoff_keys: [],
-    }));
-    const agent = createFakeAgent({ respond: fence({ pages: overshoot }) });
+  it("caps mechanical output to the page budget with deterministic ranking", async () => {
+    // 13 distinct candidates — all exact — ranked by gaps addressed, then
+    // title, and capped in code with no Agent involved.
+    const many = Array.from({ length: DEFAULT_PAGE_BUDGET + 5 }, (_, i) =>
+      cand(
+        `Topic ${String.fromCharCode(65 + i)}`,
+        Array.from({ length: (i % 3) + 1 }, (_, g) => `src/f${i}-${g}.ts`),
+        `candidate:${i}`,
+      ),
+    );
+    const agent = createFakeAgent({ respond: [] });
     const r = await mergeScoutProposals({
-      scouts: [scout({ candidates: [cand("x")] })],
+      scouts: [scout({ candidates: many })],
       existingTitles: [],
       agent,
       pageBudget: DEFAULT_PAGE_BUDGET,
     });
+    expect(agent.calls).toHaveLength(0);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.pages).toHaveLength(DEFAULT_PAGE_BUDGET);
+    // Most gaps addressed first (3, then 2), ties alphabetical — the exact
+    // deterministic ranking, observable through the title order.
+    expect(r.pages.map((p) => p.title)).toEqual([
+      "Topic C",
+      "Topic F",
+      "Topic I",
+      "Topic L",
+      "Topic B",
+      "Topic E",
+      "Topic H",
+      "Topic K",
+    ]);
   });
 });
