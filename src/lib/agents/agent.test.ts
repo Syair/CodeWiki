@@ -134,6 +134,14 @@ describe("createCliAgent", () => {
     const r = await agent.invoke("hello stdin");
     expect(r.code).toBe(0);
     expect(r.stdout).toBe("got:hello stdin");
+    // CLI telemetry reports only what is observable — transport, terminal
+    // reason, and sizes. Rounds/tool internals stay absent, never fabricated.
+    expect(r.invocation).toEqual({
+      transport: "cli",
+      terminalReason: "completed",
+      requestChars: "hello stdin".length,
+      responseChars: "got:hello stdin".length,
+    });
   });
 
   it("prepends the advisory repository-access preamble — the CLI transport cannot hard-enforce", async () => {

@@ -73,6 +73,11 @@ describe("proposeSliceScout", () => {
       mode: "scoped",
       paths: ["src/auth/login.ts", "src/shared/session.ts"],
     });
+    // Cost attribution labels the invocation with its slice (COD-106).
+    expect(agent.calls[0].opts.attribution).toEqual({
+      stage: "scout",
+      unit: "area:auth",
+    });
   });
 
   it("clamps claimed seed gaps to the slice's real seeds — a scout can't invent targets", async () => {

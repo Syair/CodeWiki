@@ -43,6 +43,16 @@ describe("createDeepSeekAgent", () => {
         cachedInputTokens: 40,
         reasoningTokens: 8,
       },
+      invocation: {
+        transport: "api",
+        terminalReason: "completed",
+        apiRounds: 1,
+        toolCalls: {},
+        retries: 0,
+        requestChars: "write it".length,
+        responseChars: "final page".length,
+        toolResultChars: 0,
+      },
     });
     expect(chunks).toEqual(["final page"]);
     expect(requests[0].url).toBe("https://api.deepseek.com/chat/completions");
@@ -115,6 +125,14 @@ describe("createDeepSeekAgent", () => {
     expect(response.stdout).toBe("grounded answer");
     expect(response.usage).toMatchObject({ inputTokens: 30, outputTokens: 10 });
     expect(execute).toHaveBeenCalledWith("read_file", '{"path":"src/a.ts"}');
+    // Telemetry attributes the run by round and tool name — counts only.
+    expect(response.invocation).toMatchObject({
+      transport: "api",
+      terminalReason: "completed",
+      apiRounds: 2,
+      toolCalls: { read_file: 1 },
+      toolResultChars: '{"ok":true,"body":"export const a = 1"}'.length,
+    });
     expect(bodies[1].messages).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -151,9 +169,11 @@ describe("createDeepSeekAgent", () => {
     const sleep = vi.fn(async () => {});
     const agent = createDeepSeekAgent({ apiKey: "key", fetchImpl, sleep });
 
-    expect((await agent.invoke("p")).stdout).toBe("ok");
+    const response = await agent.invoke("p");
+    expect(response.stdout).toBe("ok");
     expect(fetchImpl).toHaveBeenCalledTimes(3);
     expect(sleep).toHaveBeenCalledTimes(2);
+    expect(response.invocation).toMatchObject({ retries: 2, apiRounds: 1 });
   });
 
   it("rejects truncated output instead of passing partial generated content", async () => {
@@ -233,6 +253,7 @@ describe("createDeepSeekAgent", () => {
     expect(response.stderr).toMatch(/no repository access/i);
     expect(execute).not.toHaveBeenCalled();
     expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(response.invocation).toMatchObject({ terminalReason: "policy-violation" });
   });
 
   it("threads the scoped allowlist into the tool executor", async () => {
@@ -291,6 +312,11 @@ describe("createDeepSeekAgent", () => {
     // Exactly the budgeted tool rounds executed; the final round forbids tools.
     expect(execute).toHaveBeenCalledTimes(MAX_TOOL_ROUNDS);
     expect(fetchImpl).toHaveBeenCalledTimes(MAX_TOOL_ROUNDS + 1);
+    expect(response.invocation).toMatchObject({
+      terminalReason: "completed",
+      apiRounds: MAX_TOOL_ROUNDS + 1,
+      toolCalls: { list_files: MAX_TOOL_ROUNDS },
+    });
     const final = bodies[MAX_TOOL_ROUNDS];
     expect(final.tool_choice).toBe("none");
     const messages = final.messages as Array<{ role: string; content?: string }>;
@@ -325,6 +351,11 @@ describe("createDeepSeekAgent", () => {
     expect(response.stderr).toMatch(/tool budget/i);
     // The budget-exhausted failure never initiated another repository call.
     expect(execute).toHaveBeenCalledTimes(MAX_TOOL_ROUNDS);
+    // Telemetry names the failure so the Plan summary can attribute it.
+    expect(response.invocation).toMatchObject({
+      terminalReason: "tool-budget-exhausted",
+      apiRounds: MAX_TOOL_ROUNDS + 1,
+    });
   });
 
   it("maps cancellation during the tool loop to the Agent exit code", async () => {
@@ -346,7 +377,10 @@ describe("createDeepSeekAgent", () => {
 
     expect(
       await agent.invoke("explore", { cwd: "/repo", signal: controller.signal }),
-    ).toMatchObject({ code: 143 });
+    ).toMatchObject({
+      code: 143,
+      invocation: expect.objectContaining({ terminalReason: "cancelled" }),
+    });
   });
 
   it("maps cancellation to the existing Agent exit code", async () => {

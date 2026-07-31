@@ -24,9 +24,29 @@ describe("meteredAgent", () => {
     await metered.invoke("prompt-2");
 
     expect(calls).toEqual([
-      { prompt: "prompt-1", output: "out-1", code: 0 },
-      { prompt: "prompt-2", output: "out-2", code: 1 },
+      { prompt: "prompt-1", output: "out-1", code: 0, durationMs: expect.any(Number) },
+      { prompt: "prompt-2", output: "out-2", code: 1, durationMs: expect.any(Number) },
     ]);
+  });
+
+  it("carries attribution labels and adapter telemetry through to the sink", async () => {
+    const base = createFakeAgent({
+      respond: {
+        stdout: "ok",
+        invocation: { transport: "api", terminalReason: "completed", apiRounds: 2 },
+      },
+    });
+    const calls: AgentCall[] = [];
+    const metered = meteredAgent(base, (c) => calls.push(c));
+
+    await metered.invoke("p", { attribution: { stage: "scout", unit: "area:auth" } });
+
+    expect(calls[0].attribution).toEqual({ stage: "scout", unit: "area:auth" });
+    expect(calls[0].invocation).toEqual({
+      transport: "api",
+      terminalReason: "completed",
+      apiRounds: 2,
+    });
   });
 
   it("preserves id/version/model and forwards invoke options (streaming)", async () => {

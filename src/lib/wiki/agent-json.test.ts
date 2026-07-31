@@ -51,6 +51,23 @@ describe("generateValidatedJson", () => {
     }
   });
 
+  it("forwards attribution labels to every attempt", async () => {
+    const agent = createFakeAgent({ respond: ["no json here", '{"n":5}'] });
+    await generateValidatedJson<S, number>({
+      agent,
+      label: "Test",
+      buildPrompt: () => "p",
+      extract,
+      schema: Schema,
+      transform: (d) => ({ value: d.n }),
+      attribution: { stage: "scout", unit: "area:x" },
+    });
+    expect(agent.calls).toHaveLength(2);
+    for (const call of agent.calls) {
+      expect(call.opts.attribution).toEqual({ stage: "scout", unit: "area:x" });
+    }
+  });
+
   it("leaves repository access unset when the caller does not choose (full default)", async () => {
     const agent = createFakeAgent({ respond: '{"n":1}' });
     await generateValidatedJson<S, number>({
