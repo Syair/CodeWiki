@@ -1,0 +1,578 @@
+/**
+ * The cross-batch Handoff frontier (COD-109, ADR-0046): a small, restart-safe
+ * evidence store that lets Planning close business workflows whose endpoints
+ * are discovered in *different* batches. A frontier entry is one observed
+ * workflow edge — a semantic Handoff a scout reported, or a mechanical
+ * import-boundary edge a micro-slice retained (COD-107 `frontierEdges`) —
+ * waiting for its counterpart.
+ *
+ * The frontier is operational planning state under the `.cache` boundary:
+ * never wiki truth, never Coverage input, and a matched workflow still goes
+ * through scouts, merge, and the mandatory Plan review gate (ADR-0038). It
+ * stores typed normalized evidence only — keys, paths, fingerprints — never
+ * prompts, completions, or source bodies.
+ *
+ * Everything here except {@link readHandoffFrontier}/{@link writeHandoffFrontier}
+ * is pure and deterministic: same frontier + same inputs → same result, which
+ * is what makes restart recovery an ordinary read.
+ */
+
+import { createHash } from "node:crypto";
+import { mkdir, readFile } from "node:fs/promises";
+import { dirname } from "node:path";
+import type { ImportEdge } from "./code-graph/imports";
+import type { PlanningSlice } from "./planning-slices";
+import type { ScoutResult } from "./scout-run";
+import { handoffFrontierPath } from "./layout";
+import { atomicReplace } from "./atomic-file";
+
+/* ------------------------------------------------------------------------ */
+/* Bounds                                                                    */
+/* ------------------------------------------------------------------------ */
+
+/** Hard cap on stored entries; stale/exhausted entries are pruned first. */
+export const MAX_FRONTIER_ENTRIES = 500;
+/** Cited paths kept per entry (COD-107 bounds targets at 12 already). */
+export const MAX_CITED_PATHS = 16;
+/** An entry unmatched after this many observed planning runs is exhausted. */
+export const MAX_UNMATCHED_OBSERVATIONS = 12;
+/** Alias pairs offered to one bounded semantic comparison per run. */
+export const MAX_ALIAS_PAIRS_PER_RUN = 8;
+/** Flow-lane share of the scout budget (floor; at least 1 when work exists). */
+export const FLOW_LANE_FRACTION = 0.25;
+
+/* ------------------------------------------------------------------------ */
+/* Types                                                                     */
+/* ------------------------------------------------------------------------ */
+
+export type FrontierKind =
+  | "http"
+  | "queue"
+  | "event"
+  | "command"
+  | "contract"
+  | "import";
+export type FrontierDirection = "emit" | "consume";
+export type FrontierState =
+  | "unmatched"
+  | "matched"
+  | "proposed"
+  | "stale"
+  | "exhausted";
+
+export type FrontierEntry = {
+  /** Content-derived id over (kind, key, direction, sourceSliceId). */
+  id: string;
+  kind: FrontierKind;
+  /** Normalized endpoint key ({@link normalizeFrontierKey}). */
+  key: string;
+  direction: FrontierDirection;
+  /** The micro-slice that observed this edge, and its Areas. */
+  sourceSliceId: string;
+  sourceAreaIds: string[];
+  /** Bounded source paths backing the observation (slice seeds / edge ends). */
+  citedPaths: string[];
+  /** Content hash over the cited paths — the selective-staleness anchor. */
+  evidenceFingerprint: string;
+  /** Entry ids of evidence-backed potential counterparts (alias candidates). */
+  counterpartCandidates: string[];
+  state: FrontierState;
+  /** Last planning run that observed/refreshed this entry. */
+  lastObservedRun: string;
+  /** Runs seen while unmatched — drives the `exhausted` transition. */
+  observedRuns: number;
+  /** Set when matched: the shared match-group key both sides carry. */
+  matchGroup?: string;
+};
+
+export type HandoffFrontier = {
+  version: 1;
+  entries: FrontierEntry[];
+  /** Flow-lane work that met the batch budget and paused — still eligible. */
+  pendingFlowSliceIds: string[];
+  updatedAt: string;
+};
+
+export function emptyHandoffFrontier(now = new Date().toISOString()): HandoffFrontier {
+  return { version: 1, entries: [], pendingFlowSliceIds: [], updatedAt: now };
+}
+
+/* ------------------------------------------------------------------------ */
+/* Normalization and identity                                                */
+/* ------------------------------------------------------------------------ */
+
+/** Normalize an endpoint key: trim, collapse whitespace; HTTP verbs upper-cased
+ * so `post /api/login` and `POST  /api/login` are the same exact endpoint. */
+export function normalizeFrontierKey(kind: FrontierKind, key: string): string {
+  const collapsed = key.trim().replace(/\s+/g, " ");
+  if (kind !== "http") return collapsed;
+  const [verb, ...rest] = collapsed.split(" ");
+  return /^[a-z]+$/i.test(verb) ? [verb.toUpperCase(), ...rest].join(" ") : collapsed;
+}
+
+function sha(payload: string): string {
+  return createHash("sha256").update(payload, "utf8").digest("hex").slice(0, 20);
+}
+
+export function frontierEntryId(input: {
+  kind: FrontierKind;
+  key: string;
+  direction: FrontierDirection;
+  sourceSliceId: string;
+}): string {
+  return `frontier-entry:${sha(`${input.kind}|${input.key}|${input.direction}|${input.sourceSliceId}`)}`;
+}
+
+/** The stable match-group / boundary-slice key for one closed endpoint. */
+export function frontierMatchGroup(kind: FrontierKind, key: string): string {
+  return `frontier:${kind}:${sha(key)}`;
+}
+
+/** Content fingerprint over cited paths — file hashes supplied by the caller
+ * (missing files hash as a sentinel, so deletions change the fingerprint). */
+export function frontierFingerprint(
+  citedPaths: readonly string[],
+  hashOf: (path: string) => string,
+): string {
+  return sha(citedPaths.map((path) => `${path}=${hashOf(path)}`).join("\n"));
+}
+
+/* ------------------------------------------------------------------------ */
+/* Observation: mechanical import seeding + semantic scout Handoffs          */
+/* ------------------------------------------------------------------------ */
+
+type ObserveInput = {
+  frontier: HandoffFrontier;
+  runId: string;
+  hashOf: (path: string) => string;
+};
+
+function upsertEntry(
+  frontier: HandoffFrontier,
+  runId: string,
+  entry: Omit<
+    FrontierEntry,
+    "id" | "state" | "lastObservedRun" | "observedRuns" | "counterpartCandidates"
+  >,
+): void {
+  const id = frontierEntryId(entry);
+  const existing = frontier.entries.find((e) => e.id === id);
+  if (existing) {
+    existing.lastObservedRun = runId;
+    existing.citedPaths = entry.citedPaths;
+    existing.sourceAreaIds = entry.sourceAreaIds;
+    // Fresh observation of the same edge revives a stale entry; a matched or
+    // proposed entry keeps its state (duplicate suppression).
+    if (existing.state === "stale" || existing.state === "exhausted") {
+      existing.state = "unmatched";
+      existing.observedRuns = 0;
+    }
+    existing.evidenceFingerprint = entry.evidenceFingerprint;
+    return;
+  }
+  frontier.entries.push({
+    ...entry,
+    id,
+    counterpartCandidates: [],
+    state: "unmatched",
+    lastObservedRun: runId,
+    observedRuns: 0,
+  });
+}
+
+/**
+ * Seed exact import-boundary entries mechanically from the slices' retained
+ * frontier edges (COD-107). An edge with exactly one endpoint among a slice's
+ * seeds is recorded from that slice's perspective: `emit` when the workflow
+ * leaves the slice (from-side seed), `consume` when it enters. The key is the
+ * edge itself, so the counterpart slice observing the same edge later — even
+ * batches later — matches exactly.
+ */
+export function seedImportFrontier(
+  input: ObserveInput & { slices: readonly PlanningSlice[] },
+): void {
+  for (const slice of input.slices) {
+    const seedSet = new Set(slice.seedGaps);
+    for (const edge of slice.frontierEdges ?? []) {
+      const emitting = seedSet.has(edge.from);
+      const citedPaths = [edge.from, edge.to].sort();
+      upsertEntry(input.frontier, input.runId, {
+        kind: "import",
+        key: `${edge.from} -> ${edge.to}`,
+        direction: emitting ? "emit" : "consume",
+        sourceSliceId: slice.id,
+        sourceAreaIds: [...slice.areaIds].sort(),
+        citedPaths,
+        evidenceFingerprint: frontierFingerprint(citedPaths, input.hashOf),
+      });
+    }
+  }
+}
+
+/** Record the semantic Handoffs scoped scouts emitted this run. Cited paths
+ * are the observing slice's seed gaps (bounded by COD-107). */
+export function recordScoutHandoffs(
+  input: ObserveInput & {
+    scouts: readonly ScoutResult[];
+    slicesById: ReadonlyMap<string, PlanningSlice>;
+  },
+): void {
+  for (const scout of input.scouts) {
+    const slice = input.slicesById.get(scout.sliceId);
+    for (const handoff of scout.handoffs) {
+      const citedPaths = [...(slice?.seedGaps ?? [])].sort().slice(0, MAX_CITED_PATHS);
+      upsertEntry(input.frontier, input.runId, {
+        kind: handoff.kind,
+        key: normalizeFrontierKey(handoff.kind, handoff.key),
+        direction: handoff.direction,
+        sourceSliceId: scout.sliceId,
+        sourceAreaIds: [...scout.areaIds].sort(),
+        citedPaths,
+        evidenceFingerprint: frontierFingerprint(citedPaths, input.hashOf),
+      });
+    }
+  }
+}
+
+/* ------------------------------------------------------------------------ */
+/* Matching                                                                  */
+/* ------------------------------------------------------------------------ */
+
+const matchable = (e: FrontierEntry) => e.state === "unmatched";
+
+/**
+ * Exact, mechanical matching: same kind and key, opposite directions,
+ * different source slices. All entries of a closed key join one stable match
+ * group (the later boundary slice), preserving every side's evidence.
+ */
+export function matchExactFrontier(frontier: HandoffFrontier): void {
+  const byKey = new Map<string, FrontierEntry[]>();
+  for (const entry of frontier.entries) {
+    if (!matchable(entry)) continue;
+    const groupKey = `${entry.kind}|${entry.key}`;
+    (byKey.get(groupKey) ?? byKey.set(groupKey, []).get(groupKey)!).push(entry);
+  }
+  for (const [, entries] of [...byKey.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    const emitters = entries.filter((e) => e.direction === "emit");
+    const consumers = entries.filter((e) => e.direction === "consume");
+    const slices = new Set(entries.map((e) => e.sourceSliceId));
+    if (emitters.length === 0 || consumers.length === 0 || slices.size < 2) continue;
+    const group = frontierMatchGroup(entries[0].kind, entries[0].key);
+    for (const entry of entries) {
+      entry.state = "matched";
+      entry.matchGroup = group;
+    }
+  }
+}
+
+/** An evidence-backed alias pair: same kind, opposite directions, different
+ * slices, *different* keys whose token sets overlap. Only these bounded pairs
+ * may go to one semantic comparison — never a blind cross-product. */
+export type AliasPair = { a: FrontierEntry; b: FrontierEntry };
+
+function keyTokens(key: string): Set<string> {
+  return new Set(
+    key
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((token) => token.length > 2),
+  );
+}
+
+export function aliasCandidatePairs(frontier: HandoffFrontier): AliasPair[] {
+  const open = frontier.entries.filter(matchable).sort((a, b) => a.id.localeCompare(b.id));
+  const pairs: AliasPair[] = [];
+  for (let i = 0; i < open.length; i++) {
+    for (let j = i + 1; j < open.length; j++) {
+      const a = open[i];
+      const b = open[j];
+      if (a.kind !== b.kind || a.kind === "import") continue;
+      if (a.direction === b.direction) continue;
+      if (a.sourceSliceId === b.sourceSliceId) continue;
+      if (a.key === b.key) continue; // exact matches are mechanical
+      const tokensA = keyTokens(a.key);
+      const tokensB = keyTokens(b.key);
+      const shared = [...tokensA].filter((token) => tokensB.has(token));
+      const smaller = Math.min(tokensA.size, tokensB.size);
+      if (smaller === 0 || shared.length / smaller < 0.5) continue;
+      pairs.push({ a, b });
+    }
+  }
+  return pairs.slice(0, MAX_ALIAS_PAIRS_PER_RUN);
+}
+
+/** Apply confirmed alias matches (from the bounded semantic comparison). Both
+ * keys stay recorded; the pair joins one match group keyed by the smaller key
+ * so the group id is stable regardless of confirmation order. */
+export function applyAliasMatches(
+  frontier: HandoffFrontier,
+  confirmed: readonly { aId: string; bId: string }[],
+): void {
+  const byId = new Map(frontier.entries.map((entry) => [entry.id, entry]));
+  for (const { aId, bId } of confirmed) {
+    const a = byId.get(aId);
+    const b = byId.get(bId);
+    if (!a || !b || !matchable(a) || !matchable(b)) continue;
+    const [first] = [a.key, b.key].sort();
+    const group = frontierMatchGroup(a.kind, first);
+    for (const entry of [a, b]) {
+      entry.state = "matched";
+      entry.matchGroup = group;
+      entry.counterpartCandidates = [...new Set([...entry.counterpartCandidates, aId, bId])]
+        .filter((id) => id !== entry.id)
+        .sort();
+    }
+  }
+}
+
+/* ------------------------------------------------------------------------ */
+/* Lifecycle: staleness, reconciliation, observation aging, pruning          */
+/* ------------------------------------------------------------------------ */
+
+/** Selectively mark entries whose cited evidence changed or vanished. Only
+ * entries whose own fingerprint mismatches are touched. */
+export function markStaleEvidence(
+  frontier: HandoffFrontier,
+  hashOf: (path: string) => string,
+): void {
+  for (const entry of frontier.entries) {
+    if (entry.state === "exhausted") continue;
+    const current = frontierFingerprint(entry.citedPaths, hashOf);
+    if (current !== entry.evidenceFingerprint) entry.state = "stale";
+  }
+}
+
+/**
+ * Reconcile source-slice and Area references against the current slice set
+ * (Area refresh/split/merge safety). A vanished slice id remaps to the
+ * current slice owning any cited path as a seed; with no owner the entry is
+ * stale — never silently kept pointing at a slice that no longer exists.
+ */
+export function reconcileFrontierSlices(
+  frontier: HandoffFrontier,
+  slices: readonly PlanningSlice[],
+): void {
+  const byId = new Map(slices.map((slice) => [slice.id, slice]));
+  const ownerOf = new Map<string, PlanningSlice>();
+  for (const slice of slices) {
+    for (const seed of slice.seedGaps) {
+      if (!ownerOf.has(seed)) ownerOf.set(seed, slice);
+    }
+  }
+  for (const entry of frontier.entries) {
+    const current = byId.get(entry.sourceSliceId);
+    if (current) {
+      entry.sourceAreaIds = [...current.areaIds].sort();
+      continue;
+    }
+    const owner = entry.citedPaths.map((path) => ownerOf.get(path)).find(Boolean);
+    if (owner) {
+      entry.sourceSliceId = owner.id;
+      entry.sourceAreaIds = [...owner.areaIds].sort();
+    } else if (entry.state === "unmatched" || entry.state === "matched") {
+      entry.state = "stale";
+    }
+  }
+}
+
+/** Age unmatched entries at the start of a run; long-unmatched ones become
+ * exhausted (still stored, prunable, revivable by a fresh observation). */
+export function ageFrontier(frontier: HandoffFrontier): void {
+  for (const entry of frontier.entries) {
+    if (entry.state !== "unmatched") continue;
+    entry.observedRuns += 1;
+    if (entry.observedRuns > MAX_UNMATCHED_OBSERVATIONS) entry.state = "exhausted";
+  }
+}
+
+/** Bound the store: drop exhausted, then stale, then oldest-observed entries
+ * beyond the cap — active matched/proposed evidence survives longest. */
+export function pruneFrontier(frontier: HandoffFrontier): void {
+  if (frontier.entries.length <= MAX_FRONTIER_ENTRIES) return;
+  const weight: Record<FrontierState, number> = {
+    exhausted: 0,
+    stale: 1,
+    unmatched: 2,
+    matched: 3,
+    proposed: 3,
+  };
+  frontier.entries = [...frontier.entries]
+    .sort(
+      (a, b) =>
+        weight[b.state] - weight[a.state] ||
+        b.lastObservedRun.localeCompare(a.lastObservedRun) ||
+        a.id.localeCompare(b.id),
+    )
+    .slice(0, MAX_FRONTIER_ENTRIES);
+}
+
+/* ------------------------------------------------------------------------ */
+/* Flow lane                                                                 */
+/* ------------------------------------------------------------------------ */
+
+export type FlowLanePlan = {
+  /** Boundary slices to schedule this batch (stable ids, at most budget). */
+  flowSlices: PlanningSlice[];
+  /** Flow work that met the budget and pauses, still eligible next run. */
+  pendingFlowSliceIds: string[];
+};
+
+/**
+ * Build the flow lane: one stable boundary slice per matched-but-unproposed
+ * group (to close the workflow through scouts → merge → review), plus the
+ * current slices owning counterpart paths of unmatched import entries (the
+ * neighbor most likely to observe the matching side).
+ *
+ * Scheduling does NOT transition entries to `proposed` — that happens only
+ * when the run that scouted the boundary slice completes (see
+ * `updateFrontierAfterScouts`), so a cancelled run leaves the workflow
+ * eligible instead of silently swallowed. Ids are stable, so re-scheduling
+ * after a dead run reuses the same boundary slice (duplicate suppression).
+ * Budget overflow is recorded as pending, never treated as failure.
+ */
+export function planFlowLane(input: {
+  frontier: HandoffFrontier;
+  slices: readonly PlanningSlice[];
+  edges: readonly ImportEdge[];
+  liveGaps: ReadonlySet<string>;
+  budget: number;
+}): FlowLanePlan {
+  const candidates: PlanningSlice[] = [];
+
+  /* Matched groups → one stable boundary slice each. */
+  const groups = new Map<string, FrontierEntry[]>();
+  for (const entry of input.frontier.entries) {
+    if (entry.state !== "matched" || !entry.matchGroup) continue;
+    (groups.get(entry.matchGroup) ?? groups.set(entry.matchGroup, []).get(entry.matchGroup)!).push(
+      entry,
+    );
+  }
+  for (const groupKey of [...groups.keys()].sort()) {
+    const entries = groups.get(groupKey)!;
+    const seeds = [
+      ...new Set(entries.flatMap((entry) => entry.citedPaths)),
+    ]
+      .filter((path) => input.liveGaps.has(path))
+      .sort()
+      .slice(0, MAX_CITED_PATHS);
+    if (seeds.length === 0) {
+      // Every endpoint is already Documented — nothing left for Coverage to
+      // gain; the workflow can still be joined by ordinary merge Handoffs.
+      for (const entry of entries) entry.state = "exhausted";
+      continue;
+    }
+    const areaIds = [...new Set(entries.flatMap((entry) => entry.sourceAreaIds))].sort();
+    const seedSet = new Set(seeds);
+    candidates.push({
+      id: groupKey,
+      kind: "boundary",
+      seedGaps: seeds,
+      contextFiles: [],
+      edges: input.edges
+        .filter((edge) => seedSet.has(edge.from) && seedSet.has(edge.to))
+        .sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to)),
+      areaIds,
+      areaTitles: areaIds.length ? areaIds : ["Frontier workflow"],
+      nearbyPages: [],
+      priority: {
+        uniqueGaps: seeds.length,
+        degree: 0,
+        areaCount: Math.max(areaIds.length, 1),
+      },
+    });
+  }
+
+  /* Unmatched import entries → the current slice owning the far endpoint. */
+  const ownerOf = new Map<string, PlanningSlice>();
+  for (const slice of input.slices) {
+    for (const seed of slice.seedGaps) {
+      if (!ownerOf.has(seed)) ownerOf.set(seed, slice);
+    }
+  }
+  const neighborIds = new Set<string>();
+  for (const entry of [...input.frontier.entries].sort((a, b) => a.id.localeCompare(b.id))) {
+    if (entry.state !== "unmatched" || entry.kind !== "import") continue;
+    for (const path of entry.citedPaths) {
+      const owner = ownerOf.get(path);
+      if (owner && owner.id !== entry.sourceSliceId) neighborIds.add(owner.id);
+    }
+  }
+  for (const slice of input.slices) {
+    if (neighborIds.has(slice.id)) candidates.push(slice);
+  }
+
+  const scheduled = candidates.slice(0, Math.max(0, input.budget));
+  const scheduledIds = new Set(scheduled.map((slice) => slice.id));
+  return {
+    flowSlices: scheduled,
+    pendingFlowSliceIds: candidates
+      .filter((slice) => !scheduledIds.has(slice.id))
+      .map((slice) => slice.id),
+  };
+}
+
+/** Transition a completed run's scheduled frontier boundary slices to
+ * `proposed`. Called only after scouts + merge finished (never on a cancelled
+ * run), so duplicate suppression cannot swallow an unreviewed workflow. */
+export function markProposedGroups(
+  frontier: HandoffFrontier,
+  scheduledSliceIds: readonly string[],
+): void {
+  const groups = new Set(scheduledSliceIds.filter((id) => id.startsWith("frontier:")));
+  for (const entry of frontier.entries) {
+    if (entry.state === "matched" && entry.matchGroup && groups.has(entry.matchGroup)) {
+      entry.state = "proposed";
+    }
+  }
+}
+
+/** The flow-lane budget for a batch: a bounded fraction of the scout budget,
+ * at least 1 when flow work exists — neither lane can starve the other. */
+export function flowLaneBudget(scoutBudget: number, hasFlowWork: boolean): number {
+  if (!hasFlowWork || scoutBudget <= 1) return 0;
+  return Math.max(1, Math.floor(scoutBudget * FLOW_LANE_FRACTION));
+}
+
+/* ------------------------------------------------------------------------ */
+/* Persistence — machine-local operational state, never wiki truth           */
+/* ------------------------------------------------------------------------ */
+
+function isFrontier(value: unknown): value is HandoffFrontier {
+  if (!value || typeof value !== "object") return false;
+  const frontier = value as Partial<HandoffFrontier>;
+  return frontier.version === 1 && Array.isArray(frontier.entries);
+}
+
+/** Read the persisted frontier; corrupt or missing state is an empty frontier
+ * (fail-open to re-discovery, never to a crash). */
+export async function readHandoffFrontier(wikiDir: string): Promise<HandoffFrontier> {
+  try {
+    const parsed = JSON.parse(
+      await readFile(handoffFrontierPath(wikiDir), "utf8"),
+    ) as unknown;
+    if (!isFrontier(parsed)) return emptyHandoffFrontier();
+    return {
+      version: 1,
+      entries: parsed.entries,
+      pendingFlowSliceIds: Array.isArray(parsed.pendingFlowSliceIds)
+        ? parsed.pendingFlowSliceIds
+        : [],
+      updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : "",
+    };
+  } catch {
+    return emptyHandoffFrontier();
+  }
+}
+
+/** Atomic write — a cancelled run that never reaches this checkpoint leaves
+ * the previous frontier intact and truthful. */
+export async function writeHandoffFrontier(
+  wikiDir: string,
+  frontier: HandoffFrontier,
+  now = new Date().toISOString(),
+): Promise<void> {
+  const path = handoffFrontierPath(wikiDir);
+  await mkdir(dirname(path), { recursive: true });
+  pruneFrontier(frontier);
+  await atomicReplace(path, JSON.stringify({ ...frontier, updatedAt: now }, null, 2));
+}

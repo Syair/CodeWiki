@@ -53,6 +53,7 @@ import {
   invocationRecordFromCall,
 } from "@/lib/wiki/planning-throughput";
 import { runScouts, proposeSliceScout, withScoutCache } from "@/lib/wiki/scout-run";
+import { updateFrontierAfterScouts } from "@/lib/wiki/frontier-update";
 import { scoutCacheDir } from "@/lib/wiki/layout";
 import { recordCall } from "@/lib/wiki/token-usage";
 import { meteredAgent } from "@/lib/agents";
@@ -308,6 +309,22 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
       if (!merged.ok) {
         failRun(`Merge failed: ${merged.error}`);
         return;
+      }
+
+      // COD-109: fold this completed run's Handoffs into the persistent
+      // cross-batch frontier (evidence-keyed like the backlog write, so it is
+      // run-independent). Best-effort: a frontier failure never fails a run.
+      try {
+        await updateFrontierAfterScouts({
+          wikiDir,
+          cwd,
+          scouts: results,
+          slices: preparedRun.slices,
+          agent,
+          signal,
+        });
+      } catch (error) {
+        console.error("[outline-run] failed to update the Handoff frontier:", error);
       }
 
       let draftPages;

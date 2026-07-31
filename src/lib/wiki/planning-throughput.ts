@@ -24,6 +24,7 @@ export const PLANNING_STAGES = [
   "outline",
   "scout",
   "merge",
+  "frontier",
   "generation",
   "other",
 ] as const;

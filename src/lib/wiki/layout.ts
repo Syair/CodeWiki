@@ -91,6 +91,12 @@ export function scoutAheadPath(wikiDir: string): string {
   return join(cacheDir(wikiDir), "scout-ahead.json");
 }
 
+/** Cross-batch Handoff frontier (COD-109) — operational planning state,
+ * never wiki truth or Coverage input. */
+export function handoffFrontierPath(wikiDir: string): string {
+  return join(cacheDir(wikiDir), "handoff-frontier.json");
+}
+
 /** The global expand write-lock directory (ADR-0020). */
 export function expandLockDir(wikiDir: string): string {
   return join(locksDir(wikiDir), "expand");
