@@ -5,6 +5,7 @@ import {
   buildMergePrompt,
   mergeScoutProposals,
   DEFAULT_PAGE_BUDGET,
+  MAX_SEMANTIC_COMPONENTS,
 } from "./merge-run";
 import { planMerge } from "./merge-plan";
 import type { ScoutResult } from "./scout-run";
@@ -316,6 +317,89 @@ describe("mergeScoutProposals", () => {
     expect(r.error).toMatch(/unknown handoff/);
     expect(r.error).toMatch(/was not supplied by any component candidate/);
     expect(agent.calls).toHaveLength(2); // retried with the errors, then failed
+  });
+
+  it("rejects a semantic page that combines evidence from independent components", async () => {
+    const scouts = [
+      ...aliasScouts(),
+      scout({
+        sliceId: "area:c",
+        candidates: [cand("Billing path", ["src/billing.ts"], "candidate:c1")],
+      }),
+      scout({
+        sliceId: "area:d",
+        candidates: [cand("Billing handling", ["src/billing.ts"], "candidate:d1")],
+      }),
+    ];
+    const agent = createFakeAgent({
+      respond: fence({
+        pages: [
+          {
+            component_index: 1,
+            title: "Combined architecture",
+            type: "flow",
+            purpose: "incorrect cross-component merge",
+            topic: "t",
+            candidate_references: [],
+            source_candidate_ids: ["candidate:a1", "candidate:c1"],
+            source_handoff_keys: [],
+          },
+        ],
+      }),
+    });
+
+    const result = await mergeScoutProposals({
+      scouts,
+      existingTitles: [],
+      agent,
+      maxAttempts: 1,
+    });
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toMatch(/component 1/);
+  });
+
+  it("bounds semantic components and conservatively retains deferred aliases", async () => {
+    const scouts = Array.from({ length: MAX_SEMANTIC_COMPONENTS + 2 }, (_, index) => [
+      scout({
+        sliceId: `area:${index}:a`,
+        evidenceHash: `evidence-${index}-a`,
+        candidates: [
+          cand(`Concept ${index} alpha`, [`src/${index}.ts`], `candidate:${index}:a`),
+        ],
+      }),
+      scout({
+        sliceId: `area:${index}:b`,
+        evidenceHash: `evidence-${index}-b`,
+        candidates: [
+          cand(`Concept ${index} beta`, [`src/${index}.ts`], `candidate:${index}:b`),
+        ],
+      }),
+    ]).flat();
+    const agent = createFakeAgent({ respond: fence({ pages: [] }) });
+
+    const result = await mergeScoutProposals({
+      scouts,
+      existingTitles: [],
+      agent,
+      pageBudget: 50,
+    });
+
+    expect(result.ok).toBe(true);
+    expect(agent.calls).toHaveLength(1);
+    expect(agent.calls[0].prompt.match(/^### Component /gm)).toHaveLength(
+      MAX_SEMANTIC_COMPONENTS,
+    );
+    if (!result.ok) return;
+    expect(result.pages.map((page) => page.title)).toEqual([
+      "Concept 8 alpha",
+      "Concept 8 beta",
+      "Concept 9 alpha",
+      "Concept 9 beta",
+    ]);
+    expect(agent.calls[0].prompt).not.toContain("candidate:8:a");
+    expect(agent.calls[0].prompt).not.toContain("candidate:9:a");
   });
 
   it("returns Cancelled before doing any work when the signal is aborted", async () => {

@@ -3,6 +3,7 @@ import type { CandidateReference } from "./outline-schema";
 import type { RoutingMap } from "./routing-map";
 import type { ScoutResult, ScoutHandoff } from "./scout-run";
 import { findDuplicate } from "./expand";
+import { handoffIdentity } from "./merge-plan";
 
 export type HandoffEvidence = {
   key: string;
@@ -99,7 +100,9 @@ export function aggregateProposalEvidence(input: {
     targetFiles: [...new Set(sourceCandidates.flatMap((candidate) => candidate.seed_gaps_addressed))].sort(),
     nearbyPageIds: [...new Set(sourceScouts.flatMap((scout) => scout.nearbyPages.map((page) => page.id)))].sort(),
     areaIds: [...new Set(sourceScouts.flatMap((scout) => scout.areaIds))].sort(),
-    handoffs: input.joinableHandoffs.filter((handoff) => wantedHandoffs.has(handoff.key)),
+    handoffs: input.joinableHandoffs.filter((handoff) =>
+      wantedHandoffs.has(handoffIdentity(handoff.kind, handoff.key)),
+    ),
     evidenceHash: createHash("sha256").update(evidencePayload, "utf8").digest("hex"),
     noveltyMatches: noveltyMatches({
       title: input.title,

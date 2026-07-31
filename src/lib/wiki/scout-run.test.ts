@@ -103,6 +103,26 @@ describe("proposeSliceScout", () => {
     expect(r.result.candidates[0].seed_gaps_addressed).toEqual(["src/auth/login.ts"]);
   });
 
+  it("rejects candidate references outside the scout's seed and context scope", async () => {
+    const agent = createFakeAgent({
+      respond: fence({
+        candidates: [
+          {
+            ...goodOutput.candidates[0],
+            candidate_references: [{ kind: "file", path: "does/not/exist.ts" }],
+          },
+        ],
+        handoffs: [],
+      }),
+    });
+
+    const result = await proposeSliceScout({ slice: slice(), agent, maxAttempts: 1 });
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toMatch(/outside this Planning slice/);
+  });
+
   it("retries a runbook title then fails cleanly after maxAttempts", async () => {
     const agent = createFakeAgent({
       respond: fence({

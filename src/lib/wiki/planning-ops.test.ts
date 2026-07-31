@@ -349,6 +349,41 @@ describe("lifecycle-aware Planning Module", () => {
     expect(getState(cwd).preparedRun?.kind).toBe("area");
   });
 
+  it("keeps every micro-slice when an Area exceeds the per-slice target cap", async () => {
+    const gaps = Array.from({ length: 20 }, (_, index) =>
+      gap(`src/feature-${String(index).padStart(2, "0")}.ts`),
+    );
+    deps.listPages = async () => [existing];
+    deps.buildCoverageGraph = async () => graph(gaps);
+    deps.loadAreaOverview = async () => ({
+      id: "AREA",
+      title: "Area",
+      files: gaps.map((item) => item.path),
+    });
+
+    const result = await startPlanning(
+      {
+        cwd,
+        wikiDir: join(cwd, ".codewiki"),
+        agentId: "fake",
+        intent: { kind: "area", slug: "area" },
+        scoutBudget: 8,
+      },
+      deps,
+    );
+
+    expect(result.ok).toBe(true);
+    expect(calls).toHaveLength(1);
+    const prepared = calls[0].preparedRun;
+    expect(prepared.kind).toBe("area");
+    if (prepared.kind !== "area") return;
+    expect(prepared.slices.length).toBeGreaterThan(1);
+    expect(prepared.slices.every((slice) => slice.areaIds.includes("AREA"))).toBe(true);
+    expect(new Set(prepared.slices.flatMap((slice) => slice.seedGaps))).toEqual(
+      new Set(gaps.map((item) => item.path)),
+    );
+  });
+
   it("filters the shared ready backlog to an Area and retains its parent semantics", async () => {
     const wikiDir = join(cwd, ".codewiki");
     const areaB = { id: "AREA-B", slug: "area-b", title: "Area B", url: "/area-b" };

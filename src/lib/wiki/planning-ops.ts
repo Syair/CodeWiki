@@ -417,8 +417,11 @@ export async function startPlanning(
     areas: graph.report.areas,
     map: graph.map,
   });
-  const allSlices = overview
-    ? repositorySlices.filter((slice) => slice.id === `area:${overview!.id}`)
+  const overviewId = overview?.id;
+  const allSlices = overviewId
+    ? repositorySlices.filter(
+        (slice) => slice.kind === "area" && slice.areaIds.includes(overviewId),
+      )
     : repositorySlices;
 
   /* COD-109: the cross-batch Handoff frontier. At preparation the frontier is
@@ -468,7 +471,7 @@ export async function startPlanning(
   }
   const flowIds = new Set(flowSlices.map((slice) => slice.id));
   const selectedBase = overview
-    ? allSlices.filter((slice) => slice.id === `area:${overview!.id}`)
+    ? allSlices
     : [
         ...flowSlices,
         ...selectPlanningSlices(

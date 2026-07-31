@@ -206,6 +206,10 @@ export async function proposeSliceScout(input: {
   onValidationRetry?: () => void;
 }): Promise<ScoutOneResult> {
   const seedSet = new Set(input.slice.seedGaps);
+  const allowedReferencePaths = new Set([
+    ...input.slice.seedGaps,
+    ...input.slice.contextFiles,
+  ]);
   const outcome = await generateValidatedJson<ScoutOutput, ProcessedScoutOutput>({
     agent: input.agent,
     label: "Scout",
@@ -223,7 +227,17 @@ export async function proposeSliceScout(input: {
           return reason ? `title "${c.title}": ${reason}` : null;
         })
         .filter((x): x is string => x !== null);
-      if (titleIssues.length) return { errors: titleIssues };
+      const referenceIssues = data.candidates.flatMap((candidate, candidateIndex) =>
+        candidate.candidate_references
+          .filter((reference) => !allowedReferencePaths.has(reference.path))
+          .map(
+            (reference) =>
+              `candidates.${candidateIndex}.candidate_references: path "${reference.path}" is outside this Planning slice`,
+          ),
+      );
+      if (titleIssues.length || referenceIssues.length) {
+        return { errors: [...titleIssues, ...referenceIssues] };
+      }
       // Clamp claimed gaps to the slice's real seeds.
       const candidates = data.candidates.map((c) => {
         const clamped = {

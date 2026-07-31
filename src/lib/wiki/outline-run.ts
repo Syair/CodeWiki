@@ -292,6 +292,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
       });
       const merged = await mergeScoutProposals({
         scouts: results,
+        slices: preparedRun.slices,
         existingTitles: currentMap.pages.map((page) => page.title),
         existingMap: currentMap,
         planningBrief: currentBrief.text,

@@ -26,7 +26,7 @@ import {
   type FrontierEntry,
   type HandoffFrontier,
 } from "./handoff-frontier";
-import type { PlanningSlice } from "./planning-slices";
+import { MAX_SLICE_TARGETS, type PlanningSlice } from "./planning-slices";
 import type { ScoutResult } from "./scout-run";
 
 const slice = (over: Partial<PlanningSlice> & { id: string }): PlanningSlice => ({
@@ -245,6 +245,49 @@ describe("staleness, reconciliation, aging, pruning", () => {
     expect(byId.get("s2")).toBe("unmatched");
   });
 
+  it("atomically dissolves a matched group when either side becomes stale", () => {
+    const frontier = emptyHandoffFrontier();
+    const hashes: Record<string, string> = { "a.ts": "h1", "b.ts": "h2" };
+    const slices = [
+      slice({ id: "s1", seedGaps: ["a.ts"] }),
+      slice({ id: "s2", seedGaps: ["b.ts"] }),
+    ];
+    recordScoutHandoffs({
+      frontier,
+      runId: "run-1",
+      hashOf: hasher(hashes),
+      scouts: [
+        scoutResult({
+          sliceId: "s1",
+          handoffs: [{ direction: "emit", kind: "http", key: "POST /x" }],
+        }),
+        scoutResult({
+          sliceId: "s2",
+          handoffs: [{ direction: "consume", kind: "http", key: "POST /x" }],
+        }),
+      ],
+      slicesById: new Map(slices.map((item) => [item.id, item])),
+    });
+    matchExactFrontier(frontier);
+
+    hashes["a.ts"] = "changed";
+    markStaleEvidence(frontier, hasher(hashes));
+
+    expect(frontier.entries.map((entry) => entry.state).sort()).toEqual([
+      "stale",
+      "unmatched",
+    ]);
+    expect(
+      planFlowLane({
+        frontier,
+        slices,
+        edges: [],
+        liveGaps: new Set(["a.ts", "b.ts"]),
+        budget: 1,
+      }).flowSlices,
+    ).toEqual([]);
+  });
+
   it("remaps a vanished slice id via cited-path ownership, else stales it", () => {
     const frontier = emptyHandoffFrontier();
     const hashOf = hasher({ "a.ts": "h1", "z.ts": "h9" });
@@ -278,6 +321,37 @@ describe("staleness, reconciliation, aging, pruning", () => {
     expect(remapped.sourceAreaIds).toEqual(["new"]);
     expect(remapped.state).toBe("unmatched");
     expect(orphaned.state).toBe("stale");
+  });
+
+  it("stales an orphaned proposed group after Area churn", () => {
+    const frontier = emptyHandoffFrontier();
+    const slices = [
+      slice({ id: "area:a", seedGaps: ["a.ts"] }),
+      slice({ id: "area:b", seedGaps: ["b.ts"] }),
+    ];
+    recordScoutHandoffs({
+      frontier,
+      runId: "run-1",
+      hashOf: hasher({}),
+      scouts: [
+        scoutResult({
+          sliceId: "area:a",
+          handoffs: [{ direction: "emit", kind: "http", key: "POST /x" }],
+        }),
+        scoutResult({
+          sliceId: "area:b",
+          handoffs: [{ direction: "consume", kind: "http", key: "POST /x" }],
+        }),
+      ],
+      slicesById: new Map(slices.map((item) => [item.id, item])),
+    });
+    matchExactFrontier(frontier);
+    markProposedGroups(frontier, [frontier.entries[0].matchGroup!]);
+
+    reconcileFrontierSlices(frontier, []);
+
+    expect(frontier.entries.every((entry) => entry.state === "stale")).toBe(true);
+    expect(frontier.entries.every((entry) => entry.matchGroup === undefined)).toBe(true);
   });
 
   it("exhausts long-unmatched entries and revives them on fresh observation", () => {
@@ -382,6 +456,23 @@ describe("flow lane", () => {
       budget: 2,
     });
     expect(again.flowSlices[0].id).toBe(boundary.id);
+  });
+
+  it("keeps frontier-generated boundary slices within the shared target cap", () => {
+    const frontier = emptyHandoffFrontier();
+    const left = Array.from({ length: 10 }, (_, index) => `ui/f${index}.ts`);
+    const right = Array.from({ length: 10 }, (_, index) => `api/f${index}.ts`);
+    matchedPair(frontier, left, right);
+
+    const [boundary] = planFlowLane({
+      frontier,
+      slices: [],
+      edges: left.map((file, index) => ({ from: file, to: right[index], weight: 1 })),
+      liveGaps: new Set([...left, ...right]),
+      budget: 1,
+    }).flowSlices;
+
+    expect(boundary.seedGaps.length).toBeLessThanOrEqual(MAX_SLICE_TARGETS);
   });
 
   it("pauses budget overflow as pending work instead of failing", () => {

@@ -4,7 +4,7 @@
 
 ADR-0031's Area slice seeds *all* of an Area's gaps, and its one-hop context grows with the import graph. On a large Area that is an unbounded scope: the scout burns tool rounds (and, before ADR-0043, wandered the whole repository), the serialized evidence dwarfs the prompt budget, and one changed file invalidates the single cache entry covering the entire Area. A breadth-first folder walk would cap exploration, but folder boundaries do not reliably match business workflows — a login Flow crosses `ui/`, `routes/`, `services/`, and `persistence/`.
 
-**So subdivision is graph-first, and directory locality is only a packing/splitting guide.** `buildPlanningSlices` now subdivides any oversized Area or Unmapped scope before an Agent sees it:
+**So subdivision is graph-first, and directory locality is only a packing/splitting guide.** `buildPlanningSlices` now subdivides any oversized Area, boundary, or Unmapped scope before an Agent sees it:
 
 1. **Units** are connected components over the seed gaps *plus their one-hop connectors*, projected back onto the seeds. Two gaps joined only through an already-Documented connector file still form one unit, so an import-connected workflow stays whole across folders.
 2. Only a unit larger than the hard target cap is split, and the **controlled split follows directory locality**: whole directories stay together when they fit; only a directory larger than the cap falls back to path-run chunking. Locality partitions — it never joins files the graph did not join.
@@ -16,7 +16,7 @@ ADR-0031's Area slice seeds *all* of an Area's gaps, and its one-hop context gro
 
 ## Ownership and frontier
 
-**One documented ownership policy:** micro-slices partition their scope's gaps — every live gap is a *target of exactly one* micro-slice per build. Connector files appear only as context and are never counted as Coverage targets or estimated gain (unchanged from ADR-0031's `seedGaps` contract).
+**One documented ownership policy:** micro-slices partition their scope's gaps — every live gap is a *target of exactly one* micro-slice per build. Boundary scopes use the same target and edge caps as Area and Unmapped scopes, so no alternate slice producer can bypass the bound. Connector files appear only as context and are never counted as Coverage targets or estimated gain (unchanged from ADR-0031's `seedGaps` contract).
 
 **What a bound cuts off is retained, typed.** `frontierEdges` on each slice are the import edges with exactly one endpoint among its seeds — the workflow continuations crossing the micro-slice boundary. Continuations whose far endpoint is invisible to the scout (outside the supplied evidence) survive the cap first, because nothing else records them. Frontier edges are scheduling evidence for later batches; they enter neither the scout prompt nor its cache identity. The persistent cross-batch Handoff frontier remains separate follow-up work (COD-109).
 

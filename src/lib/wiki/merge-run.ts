@@ -26,10 +26,13 @@ import {
 } from "./outline-schema";
 import { flagRunbookTitle } from "./title-rule";
 import type { ScoutResult } from "./scout-run";
+import type { PlanningSlice } from "./planning-slices";
 import type { RoutingMap } from "./routing-map";
 import { findDuplicate } from "./expand";
 import {
   canonicalReference,
+  draftFromGroup,
+  handoffIdentity,
   normalizeTitle,
   planMerge,
   type AmbiguityComponent,
@@ -49,8 +52,16 @@ export { joinableHandoffs } from "./merge-plan";
 
 /** Default reviewable proposed-page budget for a batch (ADR-0031: 6–10). */
 export const DEFAULT_PAGE_BUDGET = 8;
+/** Independent ambiguities judged in one merge invocation. Additional alias
+ * components keep their candidates separate; Handoff components stay on the
+ * persistent frontier for a later bounded batch. */
+export const MAX_SEMANTIC_COMPONENTS = 16;
+/** Serialized component evidence admitted to one merge prompt. */
+export const MAX_SEMANTIC_COMPONENT_CHARS = 40_000;
+const MAX_MERGE_CONTEXT_CHARS = 8_000;
 
 const MergedProposalSchema = ProposedPageSchema.extend({
+  component_index: z.number().int().min(1).optional(),
   source_candidate_ids: z.array(z.string()).default([]),
   source_handoff_keys: z.array(z.string()).default([]),
 });
@@ -86,6 +97,53 @@ Related candidates from the joined slices:
 ${rows}`;
 }
 
+function boundedLines(lines: readonly string[], maxChars = MAX_MERGE_CONTEXT_CHARS): string[] {
+  const kept: string[] = [];
+  let chars = 0;
+  for (const line of lines) {
+    if (chars + line.length > maxChars) break;
+    kept.push(line);
+    chars += line.length;
+  }
+  return kept;
+}
+
+function selectSemanticComponents(components: readonly AmbiguityComponent[]): {
+  selected: AmbiguityComponent[];
+  deferred: AmbiguityComponent[];
+} {
+  const selected: AmbiguityComponent[] = [];
+  const deferred: AmbiguityComponent[] = [];
+  let chars = 0;
+  for (const component of components) {
+    const renderedChars = renderComponent(component, selected.length).length;
+    if (
+      selected.length >= MAX_SEMANTIC_COMPONENTS ||
+      chars + renderedChars > MAX_SEMANTIC_COMPONENT_CHARS
+    ) {
+      deferred.push(component);
+      continue;
+    }
+    selected.push(component);
+    chars += renderedChars;
+  }
+  return { selected, deferred };
+}
+
+function conservativeAliasDrafts(components: readonly AmbiguityComponent[]): MergedDraft[] {
+  const drafts: MergedDraft[] = [];
+  for (const component of components) {
+    if (component.kind !== "alias") continue;
+    const groups = new Map<string, typeof component.entries>();
+    for (const entry of component.entries) {
+      const key = `${entry.candidate.type}::${normalizeTitle(entry.candidate.title)}`;
+      (groups.get(key) ?? groups.set(key, []).get(key)!).push(entry);
+    }
+    for (const key of [...groups.keys()].sort()) drafts.push(draftFromGroup(groups.get(key)!));
+  }
+  return drafts;
+}
+
 /**
  * The one bounded semantic prompt (COD-108): only the ambiguous components,
  * plus the resolved titles and existing pages needed to avoid duplication.
@@ -104,24 +162,30 @@ export function buildMergePrompt(input: {
     .map((component, index) => renderComponent(component, index))
     .join("\n\n");
 
-  const resolvedBlock = input.resolvedTitles.length
-    ? input.resolvedTitles.map((t) => `- ${t}`).join("\n")
+  const resolvedTitles = boundedLines(input.resolvedTitles);
+  const existingTitles = boundedLines(input.existingTitles);
+  const resolvedBlock = resolvedTitles.length
+    ? resolvedTitles.map((t) => `- ${t}`).join("\n")
     : "- (none)";
-  const existingBlock = input.existingTitles.length
-    ? input.existingTitles.map((t) => `- ${t}`).join("\n")
+  const existingBlock = existingTitles.length
+    ? existingTitles.map((t) => `- ${t}`).join("\n")
     : "- (none)";
   const briefBlock = input.planningBrief
-    ? `## Existing wiki Planning Brief\n\n\`\`\`json\n${input.planningBrief}\n\`\`\``
+    ? `## Existing wiki Planning Brief\n\n\`\`\`json\n${input.planningBrief.slice(0, MAX_MERGE_CONTEXT_CHARS)}\n\`\`\``
     : "";
-  const decisionBlock = input.activeDecisions?.length
-    ? `## Concepts the user already decided against\n\n${input.activeDecisions
-        .map((decision) => `- ${decision.title} (${decision.reason})`)
+  const decisionLines = boundedLines(
+    input.activeDecisions?.map(
+      (decision) => `- ${decision.title} (${decision.reason})`,
+    ) ?? [],
+  );
+  const decisionBlock = decisionLines.length
+    ? `## Concepts the user already decided against\n\n${decisionLines
         .join("\n")}\n\nDo not replay these concepts.`
     : "";
 
   const retry =
     input.validationErrors && input.validationErrors.length
-      ? `\n\n---\n\nYour previous attempt had these problems:\n\n${input.validationErrors
+      ? `\n\n---\n\nYour previous attempt had these problems:\n\n${boundedLines(input.validationErrors)
           .map((e) => `- ${e}`)
           .join("\n")}\n\nRegenerate the JSON, fixing them. Fenced JSON only.`
       : "";
@@ -152,6 +216,8 @@ For each page emit \`{ "title", "type", "purpose", "topic", "candidate_reference
 
 Copy candidate_references from the supplied candidates. When merging or joining candidates, combine and deduplicate those references; never invent a reference or change its \`kind\`. The only valid reference shapes are:
 
+Every emitted page must also include \`component_index\`, using the 1-based Component number above. A page may cite candidate ids, Handoff keys, and references from exactly that one component; never combine independent components.
+
 - \`{ "kind": "file", "path": "src/x.ts" }\`
 - \`{ "kind": "symbol", "path": "src/x.ts", "symbol": "name" }\`
 - \`{ "kind": "lines", "path": "src/x.ts", "lines": [12, 24] }\`
@@ -161,7 +227,7 @@ Copy candidate_references from the supplied candidates. When merging or joining 
 Respond with **ONLY a single fenced JSON code block**:
 
 \`\`\`json
-{ "pages": [ { "title": "Example", "type": "flow", "purpose": "Example purpose", "topic": "Document the example.", "candidate_references": [{ "kind": "file", "path": "src/x.ts" }], "source_candidate_ids": ["candidate:..."], "source_handoff_keys": [] } ] }
+{ "pages": [ { "component_index": 1, "title": "Example", "type": "flow", "purpose": "Example purpose", "topic": "Document the example.", "candidate_references": [{ "kind": "file", "path": "src/x.ts" }], "source_candidate_ids": ["candidate:..."], "source_handoff_keys": [] } ] }
 \`\`\`
 
 An empty \`pages\` array is valid when no component warrants a page. No trailing commas.${retry}`;
@@ -238,6 +304,7 @@ function finalizeMerge(input: {
  */
 export async function mergeScoutProposals(input: {
   scouts: readonly ScoutResult[];
+  slices?: readonly PlanningSlice[];
   existingTitles: readonly string[];
   existingMap?: RoutingMap;
   planningBrief?: string;
@@ -254,7 +321,11 @@ export async function mergeScoutProposals(input: {
   const totalCandidates = input.scouts.reduce((n, s) => n + s.candidates.length, 0);
   if (totalCandidates === 0) return { ok: true, pages: [], hiddenByDecisions: 0 };
 
-  const planned = planMerge({ scouts: input.scouts, existingMap: input.existingMap });
+  const planned = planMerge({
+    scouts: input.scouts,
+    existingMap: input.existingMap,
+    slices: input.slices,
+  });
   if (!planned.ok) {
     return {
       ok: false,
@@ -276,17 +347,44 @@ export async function mergeScoutProposals(input: {
     return { ok: true, pages, hiddenByDecisions };
   }
 
-  /* One bounded semantic pass over the ambiguous components only. */
-  const allowedIds = new Set(plan.allowedCandidateIds);
-  const allowedKeys = new Set(plan.allowedHandoffKeys);
-  const allowedRefs = new Set(plan.allowedReferences);
-  const resolvedTitles = plan.resolved.map((draft) => draft.title).sort();
+  /* One bounded semantic pass over the ambiguous components only. Components
+   * outside the hard input bound use the conservative exact-identity result;
+   * their Handoffs remain persisted for a future Frontier batch. */
+  const { selected: semanticComponents, deferred: deferredComponents } =
+    selectSemanticComponents(plan.components);
+  const deferredDrafts = conservativeAliasDrafts(deferredComponents);
+  if (semanticComponents.length === 0) {
+    const { pages, hiddenByDecisions } = finalizeMerge({
+      drafts: [...plan.resolved, ...deferredDrafts],
+      scouts: input.scouts,
+      plan,
+      existingMap: input.existingMap,
+      activeDecisions: input.activeDecisions,
+      pageBudget,
+    });
+    return { ok: true, pages, hiddenByDecisions };
+  }
+  const componentEvidence = semanticComponents.map((component) => {
+    const entries = component.kind === "alias" ? component.entries : component.related;
+    return {
+      candidateIds: new Set(entries.map((entry) => entry.candidate.candidateId)),
+      handoffKeys: new Set(component.kind === "handoff" ? [component.join.key] : []),
+      references: new Set(
+        entries.flatMap((entry) =>
+          entry.candidate.candidate_references.map(canonicalReference),
+        ),
+      ),
+    };
+  });
+  const resolvedTitles = [...plan.resolved, ...deferredDrafts]
+    .map((draft) => draft.title)
+    .sort();
   const outcome = await generateValidatedJson<MergeAgentOutput, MergedDraft[]>({
     agent: input.agent,
     label: "Merge",
     buildPrompt: (validationErrors) =>
       buildMergePrompt({
-        components: plan.components,
+        components: semanticComponents,
         resolvedTitles,
         existingTitles: input.existingTitles,
         planningBrief: input.planningBrief,
@@ -306,26 +404,50 @@ export async function mergeScoutProposals(input: {
       if (titleIssues.length) return { errors: titleIssues };
       // Evidence-backed output only: sources and references must be copied
       // from the supplied components — nothing invented (COD-108).
-      const sourceErrors = data.pages.flatMap((page, index) => [
-        ...page.source_candidate_ids
-          .filter((id) => !allowedIds.has(id))
-          .map((id) => `pages.${index}.source_candidate_ids: unknown candidate "${id}"`),
-        ...page.source_handoff_keys
-          .filter((key) => !allowedKeys.has(key))
-          .map((key) => `pages.${index}.source_handoff_keys: unknown handoff "${key}"`),
-        ...(page.source_candidate_ids.length === 0 && page.source_handoff_keys.length === 0
-          ? [`pages.${index}: at least one source candidate or handoff is required`]
-          : []),
-        ...page.candidate_references
-          .filter((ref) => !allowedRefs.has(canonicalReference(ref)))
-          .map(
-            (ref) =>
-              `pages.${index}.candidate_references: reference ${canonicalReference(ref)} was not supplied by any component candidate`,
-          ),
-      ]);
+      const indexedPages = data.pages.map((page) => ({
+        page,
+        componentIndex:
+          page.component_index !== undefined
+            ? page.component_index - 1
+            : semanticComponents.length === 1
+              ? 0
+              : -1,
+      }));
+      const sourceErrors = indexedPages.flatMap(({ page, componentIndex }, index) => {
+        const evidence = componentEvidence[componentIndex];
+        if (!evidence) {
+          return [
+            `pages.${index}.component_index: component ${componentIndex + 1} does not exist`,
+          ];
+        }
+        return [
+          ...page.source_candidate_ids
+            .filter((id) => !evidence.candidateIds.has(id))
+            .map(
+              (id) =>
+                `pages.${index}.source_candidate_ids: unknown candidate "${id}" in component ${componentIndex + 1}`,
+            ),
+          ...page.source_handoff_keys
+            .filter((key) => !evidence.handoffKeys.has(key))
+            .map(
+              (key) =>
+                `pages.${index}.source_handoff_keys: unknown handoff "${key}" in component ${componentIndex + 1}`,
+            ),
+          ...(page.source_candidate_ids.length === 0 && page.source_handoff_keys.length === 0
+            ? [`pages.${index}: at least one source candidate or handoff is required`]
+            : []),
+          ...page.candidate_references
+            .filter((ref) => !evidence.references.has(canonicalReference(ref)))
+            .map(
+              (ref) =>
+                `pages.${index}.candidate_references: reference ${canonicalReference(ref)} was not supplied by any component candidate (component ${componentIndex + 1})`,
+            ),
+        ];
+      });
       if (sourceErrors.length) return { errors: sourceErrors };
       return {
-        value: data.pages.map((page) => {
+        value: indexedPages.map(({ page, componentIndex }) => {
+          const component = semanticComponents[componentIndex];
           const gaps = new Set(
             input.scouts.flatMap((scout) =>
               scout.candidates
@@ -340,7 +462,13 @@ export async function mergeScoutProposals(input: {
             topic: page.topic,
             candidate_references: page.candidate_references,
             source_candidate_ids: [...page.source_candidate_ids].sort(),
-            source_handoff_keys: [...page.source_handoff_keys].sort(),
+            source_handoff_keys: page.source_handoff_keys
+              .map((key) =>
+                component.kind === "handoff"
+                  ? handoffIdentity(component.join.kind, key)
+                  : key,
+              )
+              .sort(),
             uniqueGaps: gaps.size,
           };
         }),
@@ -358,7 +486,7 @@ export async function mergeScoutProposals(input: {
   if (!outcome.ok) return { ok: false, error: outcome.error };
 
   const { pages, hiddenByDecisions } = finalizeMerge({
-    drafts: [...plan.resolved, ...outcome.value],
+    drafts: [...plan.resolved, ...deferredDrafts, ...outcome.value],
     scouts: input.scouts,
     plan,
     existingMap: input.existingMap,

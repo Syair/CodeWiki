@@ -21,7 +21,11 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { ImportEdge } from "./code-graph/imports";
-import type { PlanningSlice } from "./planning-slices";
+import {
+  MAX_SLICE_EDGES,
+  MAX_SLICE_TARGETS,
+  type PlanningSlice,
+} from "./planning-slices";
 import type { ScoutResult } from "./scout-run";
 import { handoffFrontierPath } from "./layout";
 import { atomicReplace } from "./atomic-file";
@@ -166,6 +170,8 @@ function upsertEntry(
     if (existing.state === "stale" || existing.state === "exhausted") {
       existing.state = "unmatched";
       existing.observedRuns = 0;
+      existing.counterpartCandidates = [];
+      delete existing.matchGroup;
     }
     existing.evidenceFingerprint = entry.evidenceFingerprint;
     return;
@@ -329,17 +335,41 @@ export function applyAliasMatches(
 /* Lifecycle: staleness, reconciliation, observation aging, pruning          */
 /* ------------------------------------------------------------------------ */
 
+/** A match is a group invariant, not an attribute one entry can keep alone.
+ * When any member becomes stale or loses its source slice, every still-live
+ * peer returns to `unmatched`; otherwise a singleton `matched` entry could
+ * schedule a Flow backed by evidence that no longer exists. */
+function dissolveMatchGroups(
+  frontier: HandoffFrontier,
+  groups: ReadonlySet<string>,
+): void {
+  if (groups.size === 0) return;
+  for (const entry of frontier.entries) {
+    if (!entry.matchGroup || !groups.has(entry.matchGroup)) continue;
+    delete entry.matchGroup;
+    entry.counterpartCandidates = [];
+    if (entry.state === "matched" || entry.state === "proposed") {
+      entry.state = "unmatched";
+    }
+  }
+}
+
 /** Selectively mark entries whose cited evidence changed or vanished. Only
  * entries whose own fingerprint mismatches are touched. */
 export function markStaleEvidence(
   frontier: HandoffFrontier,
   hashOf: (path: string) => string,
 ): void {
+  const invalidGroups = new Set<string>();
   for (const entry of frontier.entries) {
     if (entry.state === "exhausted") continue;
     const current = frontierFingerprint(entry.citedPaths, hashOf);
-    if (current !== entry.evidenceFingerprint) entry.state = "stale";
+    if (current !== entry.evidenceFingerprint) {
+      if (entry.matchGroup) invalidGroups.add(entry.matchGroup);
+      entry.state = "stale";
+    }
   }
+  dissolveMatchGroups(frontier, invalidGroups);
 }
 
 /**
@@ -359,6 +389,7 @@ export function reconcileFrontierSlices(
       if (!ownerOf.has(seed)) ownerOf.set(seed, slice);
     }
   }
+  const invalidGroups = new Set<string>();
   for (const entry of frontier.entries) {
     const current = byId.get(entry.sourceSliceId);
     if (current) {
@@ -369,10 +400,16 @@ export function reconcileFrontierSlices(
     if (owner) {
       entry.sourceSliceId = owner.id;
       entry.sourceAreaIds = [...owner.areaIds].sort();
-    } else if (entry.state === "unmatched" || entry.state === "matched") {
+    } else if (
+      entry.state === "unmatched" ||
+      entry.state === "matched" ||
+      entry.state === "proposed"
+    ) {
+      if (entry.matchGroup) invalidGroups.add(entry.matchGroup);
       entry.state = "stale";
     }
   }
+  dissolveMatchGroups(frontier, invalidGroups);
 }
 
 /** Age unmatched entries at the start of a run; long-unmatched ones become
@@ -449,12 +486,22 @@ export function planFlowLane(input: {
   }
   for (const groupKey of [...groups.keys()].sort()) {
     const entries = groups.get(groupKey)!;
+    const emitters = entries.filter((entry) => entry.direction === "emit");
+    const consumers = entries.filter((entry) => entry.direction === "consume");
+    if (
+      emitters.length === 0 ||
+      consumers.length === 0 ||
+      new Set(entries.map((entry) => entry.sourceSliceId)).size < 2
+    ) {
+      dissolveMatchGroups(input.frontier, new Set([groupKey]));
+      continue;
+    }
     const seeds = [
       ...new Set(entries.flatMap((entry) => entry.citedPaths)),
     ]
       .filter((path) => input.liveGaps.has(path))
       .sort()
-      .slice(0, MAX_CITED_PATHS);
+      .slice(0, MAX_SLICE_TARGETS);
     if (seeds.length === 0) {
       // Every endpoint is already Documented — nothing left for Coverage to
       // gain; the workflow can still be joined by ordinary merge Handoffs.
@@ -470,7 +517,8 @@ export function planFlowLane(input: {
       contextFiles: [],
       edges: input.edges
         .filter((edge) => seedSet.has(edge.from) && seedSet.has(edge.to))
-        .sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to)),
+        .sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to))
+        .slice(0, MAX_SLICE_EDGES),
       areaIds,
       areaTitles: areaIds.length ? areaIds : ["Frontier workflow"],
       nearbyPages: [],

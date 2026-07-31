@@ -574,7 +574,12 @@ export function buildPlanningSlices(input: {
     const [x, y] = boundaryAreas.get(key)!;
     const seeds = [...boundarySeeds.get(key)!].sort();
     const titles = [titleById.get(x) ?? x, titleById.get(y) ?? y];
-    slices.push(finish(`boundary:${key}`, "boundary", seeds, [x, y], titles));
+    const parts = subdivideSeeds(seeds, edges, adj);
+    for (const part of parts) {
+      const id =
+        parts.length === 1 ? `boundary:${key}` : `boundary:${key}/${part[0]}`;
+      slices.push(finish(id, "boundary", part, [x, y], titles));
+    }
   }
 
   return slices;

@@ -6,6 +6,7 @@ import {
   validateScoutEvidence,
 } from "./merge-plan";
 import type { ScoutResult } from "./scout-run";
+import type { PlanningSlice } from "./planning-slices";
 import type { RoutingMap } from "./routing-map";
 
 const scout = (over: Partial<ScoutResult> = {}): ScoutResult => ({
@@ -93,6 +94,39 @@ describe("validateScoutEvidence", () => {
     expect(errors.join("\n")).toMatch(/Duplicate scout slice id/);
     expect(errors.join("\n")).toMatch(/Duplicate candidate id "candidate:dup"/);
     expect(errors.join("\n")).toMatch(/empty key/);
+  });
+
+  it("rejects unknown slice ids and candidate references outside the slice scope", () => {
+    const slices: PlanningSlice[] = [
+      {
+        id: "area:a",
+        kind: "area",
+        seedGaps: ["src/a.ts"],
+        contextFiles: ["src/context.ts"],
+        edges: [],
+        areaIds: ["a"],
+        areaTitles: ["A"],
+        nearbyPages: [],
+        priority: { uniqueGaps: 1, degree: 0, areaCount: 1 },
+      },
+    ];
+    const errors = validateScoutEvidence(
+      [
+        scout({
+          sliceId: "area:a",
+          candidates: [
+            cand("Outside", ["src/a.ts"], "candidate:outside", [
+              { kind: "file", path: "does/not/exist.ts" },
+            ]),
+          ],
+        }),
+        scout({ sliceId: "area:unknown" }),
+      ],
+      slices,
+    );
+
+    expect(errors.join("\n")).toMatch(/outside its Planning slice/);
+    expect(errors.join("\n")).toMatch(/unknown slice id "area:unknown"/);
   });
 });
 
@@ -228,6 +262,22 @@ describe("planMerge", () => {
       "candidate:fe1",
     ]);
     expect(planned.plan.allowedHandoffKeys).toEqual(["POST /api/login"]);
+  });
+
+  it("does not join identical keys across different Handoff kinds", () => {
+    const planned = planMerge({
+      scouts: [
+        scout({
+          sliceId: "area:http",
+          handoffs: [{ direction: "emit", kind: "http", key: "orders" }],
+        }),
+        scout({
+          sliceId: "area:queue",
+          handoffs: [{ direction: "consume", kind: "queue", key: "orders" }],
+        }),
+      ],
+    });
+    expect(planned).toMatchObject({ ok: true, plan: { joins: [] } });
   });
 
   it("is deterministic across repeated runs", () => {

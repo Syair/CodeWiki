@@ -449,6 +449,28 @@ describe("micro-slice subdivision (COD-107)", () => {
     expect(serialized.length).toBeLessThanOrEqual(MAX_SLICE_EVIDENCE_CHARS);
   });
 
+  it("subdivides an oversized cross-Area boundary instead of bypassing target caps", () => {
+    const left = Array.from({ length: 20 }, (_, i) => `left/f${String(i).padStart(2, "0")}.ts`);
+    const right = Array.from({ length: 20 }, (_, i) => `right/f${String(i).padStart(2, "0")}.ts`);
+    const boundaryEdges = left.map((file, index) => edge(file, right[index]));
+    const boundaryGaps = [
+      ...left.map((path) => gap(path, 1, "left")),
+      ...right.map((path) => gap(path, 1, "right")),
+    ];
+    const boundaries = buildPlanningSlices({
+      gaps: boundaryGaps,
+      edges: boundaryEdges,
+      areas: [],
+      map: routingMap({ left, right }),
+    }).filter((slice) => slice.kind === "boundary");
+
+    expect(boundaries.length).toBeGreaterThan(1);
+    expect(boundaries.every((slice) => slice.seedGaps.length <= MAX_SLICE_TARGETS)).toBe(true);
+    expect(new Set(boundaries.flatMap((slice) => slice.seedGaps))).toEqual(
+      new Set([...left, ...right]),
+    );
+  });
+
   it("keeps unaffected micro-slice ids when a change lands in another directory bucket", () => {
     const before = build().map((s) => s.id);
     // A new gap appears under ui/ — misc/ and other buckets must keep their ids.

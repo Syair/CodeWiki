@@ -17,8 +17,8 @@ Batch preparation schedules through two interleaved lanes: the **breadth lane** 
 ## Truthful lifecycle
 
 - **Proposed is earned by completion.** Scheduling a boundary slice does not mark its group `proposed`; only a run that finished scouts and merge does. A cancelled run persists nothing, so its workflow stays eligible and the stable slice id makes the retry a duplicate-free re-enqueue.
-- **Staleness is selective.** Each entry's fingerprint covers only its own cited paths; an edit or deletion stales exactly the entries that cited it (deleted files hash to a sentinel).
-- **Area churn is remapped, not leaked.** A vanished source-slice id remaps to the current slice owning any cited path; with no owner the entry goes stale rather than pointing at a slice that no longer exists.
+- **Staleness is selective and group-consistent.** Each entry's fingerprint covers only its own cited paths; an edit or deletion stales exactly the entries that cited it (deleted files hash to a sentinel). A match is a group invariant: if one member becomes stale or loses its source slice, every live peer is atomically returned to `unmatched`, so a singleton cannot schedule a Flow from vanished evidence.
+- **Area churn is remapped, not leaked.** A vanished source-slice id remaps to the current slice owning any cited path; with no owner an `unmatched`, `matched`, or `proposed` entry goes stale rather than pointing at a slice that no longer exists.
 - **Nothing lives forever.** Entries unmatched after 12 observed runs become `exhausted` (revivable by a fresh observation); pruning discards exhausted, then stale, then oldest entries beyond the cap.
 - **The review gate is untouched.** A matched workflow becomes a boundary *slice* that flows through scouts → merge → review like any other; the frontier never creates a Page, a proposal, or a parent change by itself.
 

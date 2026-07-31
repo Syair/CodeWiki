@@ -14,6 +14,7 @@
 import type { CandidateReference } from "./outline-schema";
 import type { PageType } from "./schema";
 import type { ScoutCandidate, ScoutHandoff, ScoutResult } from "./scout-run";
+import type { PlanningSlice } from "./planning-slices";
 import type { RoutingMap } from "./routing-map";
 import { findDuplicate } from "./expand";
 
@@ -50,23 +51,32 @@ export type JoinedHandoff = {
   consumers: string[];
 };
 
+/** Internal provenance identity. Human-facing prompts keep showing the raw
+ * endpoint key, while evidence aggregation must also preserve its kind. */
+export function handoffIdentity(kind: ScoutHandoff["kind"], key: string): string {
+  return `${kind}\u0000${key}`;
+}
+
 /** Handoff pairs the scouts reported that *match* (emit ↔ consume, same key). */
 export function joinableHandoffs(scouts: readonly ScoutResult[]): JoinedHandoff[] {
   type Agg = { kind: ScoutHandoff["kind"]; emitters: Set<string>; consumers: Set<string> };
   const byKey = new Map<string, Agg>();
   for (const s of scouts) {
     for (const h of s.handoffs) {
+      const identity = handoffIdentity(h.kind, h.key);
       const agg =
-        byKey.get(h.key) ??
-        byKey.set(h.key, { kind: h.kind, emitters: new Set(), consumers: new Set() }).get(h.key)!;
+        byKey.get(identity) ??
+        byKey
+          .set(identity, { kind: h.kind, emitters: new Set(), consumers: new Set() })
+          .get(identity)!;
       (h.direction === "emit" ? agg.emitters : agg.consumers).add(s.sliceId);
     }
   }
   // A joinable handoff has at least one emitter AND one consumer, from
   // *different* slices — that is a real crossing, not a slice talking to itself.
   return [...byKey.entries()]
-    .map(([key, a]) => ({
-      key,
+    .map(([identity, a]) => ({
+      key: identity.slice(identity.indexOf("\u0000") + 1),
       kind: a.kind,
       emitters: [...a.emitters].sort(),
       consumers: [...a.consumers].sort(),
@@ -147,10 +157,14 @@ export type PlanMergeOutcome =
  * fields fail the merge loudly — they are never silently accepted, because
  * every later exact step keys on them.
  */
-export function validateScoutEvidence(scouts: readonly ScoutResult[]): string[] {
+export function validateScoutEvidence(
+  scouts: readonly ScoutResult[],
+  slices?: readonly PlanningSlice[],
+): string[] {
   const errors: string[] = [];
   const sliceIds = new Set<string>();
   const candidateIds = new Set<string>();
+  const expectedSlices = slices ? new Map(slices.map((slice) => [slice.id, slice])) : null;
   for (const scout of scouts) {
     if (!scout.sliceId.trim()) {
       errors.push("A scout result has an empty slice id.");
@@ -160,6 +174,13 @@ export function validateScoutEvidence(scouts: readonly ScoutResult[]): string[] 
       errors.push(`Duplicate scout slice id "${scout.sliceId}".`);
     }
     sliceIds.add(scout.sliceId);
+    const expectedSlice = expectedSlices?.get(scout.sliceId);
+    if (expectedSlices && !expectedSlice) {
+      errors.push(`Scout result has unknown slice id "${scout.sliceId}".`);
+    }
+    const allowedReferencePaths = expectedSlice
+      ? new Set([...expectedSlice.seedGaps, ...expectedSlice.contextFiles])
+      : null;
     for (const candidate of scout.candidates) {
       if (!candidate.candidateId.trim()) {
         errors.push(`Slice "${scout.sliceId}" has a candidate with an empty id.`);
@@ -169,6 +190,15 @@ export function validateScoutEvidence(scouts: readonly ScoutResult[]): string[] 
         errors.push(`Duplicate candidate id "${candidate.candidateId}".`);
       }
       candidateIds.add(candidate.candidateId);
+      if (allowedReferencePaths) {
+        for (const reference of candidate.candidate_references) {
+          if (!allowedReferencePaths.has(reference.path)) {
+            errors.push(
+              `Candidate "${candidate.candidateId}" references "${reference.path}" outside its Planning slice "${scout.sliceId}".`,
+            );
+          }
+        }
+      }
     }
     for (const handoff of scout.handoffs) {
       if (!handoff.key.trim()) {
@@ -183,7 +213,10 @@ export function validateScoutEvidence(scouts: readonly ScoutResult[]): string[] 
 /* Plan                                                                      */
 /* ------------------------------------------------------------------------ */
 
-function draftFromGroup(entries: CandidateEntry[]): MergedDraft {
+/** Conservatively retain one exact-identity candidate group without semantic
+ * synthesis. Exported for merge-run's bounded fallback when an ambiguity is
+ * deferred to a later Planning batch. */
+export function draftFromGroup(entries: CandidateEntry[]): MergedDraft {
   // Representative: the candidate addressing the most gaps; stable id on ties.
   const representative = [...entries].sort(
     (a, b) =>
@@ -224,8 +257,9 @@ function draftFromGroup(entries: CandidateEntry[]): MergedDraft {
 export function planMerge(input: {
   scouts: readonly ScoutResult[];
   existingMap?: RoutingMap;
+  slices?: readonly PlanningSlice[];
 }): PlanMergeOutcome {
-  const errors = validateScoutEvidence(input.scouts);
+  const errors = validateScoutEvidence(input.scouts, input.slices);
   if (errors.length) return { ok: false, errors };
 
   /* Exact overlap with existing Pages: the same duplicate test the final
