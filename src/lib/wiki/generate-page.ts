@@ -28,6 +28,7 @@ import {
   CODEWIKI_PAGE_COMPLETE,
   validatePageCompleteness,
 } from "@/lib/wiki/page-completeness";
+import { validatePageStructure } from "@/lib/wiki/page-structure";
 import { validateComponents } from "@/lib/wiki/validate";
 import { validateTitle } from "@/lib/wiki/title-rule";
 import { compilePage } from "@/lib/wiki/render";
@@ -236,10 +237,18 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
       emit({ kind: "error", phase: "read", message });
       return { ok: false, phase: "read", errors: [message], attempts: 0, message };
     }
+    // `checkPageFormat` answers "would this still render?"; structure answers
+    // "is it still scannable?". A page can fail the second while passing the
+    // first, so both are named up front — otherwise the repair fixes the parse
+    // error and the wall of text survives, only to be rejected by the gate.
     const format = await checkPageFormat(existing.source);
+    const structure = validatePageStructure(existing.source);
     firstPrompt = buildReformatPrompt({
       brokenSource: existing.source,
-      errors: format.ok ? [] : format.errors,
+      errors: [
+        ...(format.ok ? [] : format.errors),
+        ...(structure.ok ? [] : structure.errors),
+      ],
       generatedAtSha,
       generatedAt,
       agentId: agent.id,
@@ -305,6 +314,12 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
       }
       const completeness = validatePageCompleteness(src);
       if (!completeness.ok) return completeness;
+      // Structural shape gate. Unlike the title rule above this *does* run on
+      // reformat: repairing a wall of text changes no identity and dangles no
+      // link, so a page that predates the rule should be fixed by the repair
+      // it was sent for rather than preserved as-is.
+      const structure = validatePageStructure(src);
+      if (!structure.ok) return structure;
       const crossLinkErrors = validateCrossLinkTargets(
         src,
         existingMap,

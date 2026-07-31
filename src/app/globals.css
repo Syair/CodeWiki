@@ -168,20 +168,27 @@
    compiles prose to intrinsic elements which Tailwind preflight unstyles —
    everything inside .prose-content gets its document look back here. */
 @layer components {
+  /* 17px, not 15px: at 15px the reader's 704px column ran ~91 characters per
+     line, well past the 45–75 that reads comfortably. Raising the type rather
+     than narrowing the column brings it to ~80 while leaving the banner, CTA,
+     diagrams and tables on exactly the edges the prose sits on — capping the
+     paragraphs alone left them visibly narrower than everything around them.
+     The heading scale moves with it: at 17px body, a 16px h4 and an 18px h3
+     would collapse into the paragraphs they introduce. */
   .prose-content {
-    @apply text-[15px] leading-[1.7] text-foreground/90;
+    @apply text-[17px] leading-[1.7] text-foreground/90;
   }
   .prose-content h1 {
-    @apply mt-10 mb-3 text-2xl font-semibold tracking-tight;
+    @apply mt-10 mb-3 text-[28px] font-semibold tracking-tight;
   }
   .prose-content h2 {
-    @apply mt-10 mb-3 border-b border-border pb-1.5 text-xl font-semibold tracking-tight;
+    @apply mt-10 mb-3 border-b border-border pb-1.5 text-[23px] font-semibold tracking-tight;
   }
   .prose-content h3 {
-    @apply mt-8 mb-2 text-lg font-semibold tracking-tight;
+    @apply mt-8 mb-2 text-[20px] font-semibold tracking-tight;
   }
   .prose-content h4 {
-    @apply mt-6 mb-2 text-base font-semibold;
+    @apply mt-6 mb-2 text-[18px] font-semibold;
   }
   .prose-content p {
     @apply my-4;
@@ -212,13 +219,13 @@
     @apply rounded bg-muted px-1.5 py-0.5 font-mono text-[0.85em];
   }
   .prose-content pre {
-    @apply my-4 overflow-x-auto rounded-lg border border-border bg-muted/50 p-4 text-[13px] leading-6;
+    @apply my-4 overflow-x-auto rounded-lg border border-border bg-muted/50 p-4 text-[14px] leading-6;
   }
   .prose-content pre code {
     @apply rounded-none bg-transparent p-0;
   }
   .prose-content table {
-    @apply my-5 w-full border-collapse text-sm;
+    @apply my-5 w-full border-collapse text-[15px];
   }
   .prose-content th {
     @apply border-b border-border px-3 py-2 text-left font-semibold;

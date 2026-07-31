@@ -243,6 +243,10 @@ export function ReaderShell({
               ) : roleOf(frontmatter) === "area" ? (
                 <AreaDetailPanel slug={slug} />
               ) : null}
+              {/* The reader's line length is governed by the prose type scale
+                  in `globals.css`, not by a width cap here — capping the
+                  paragraphs left them narrower than the banner, CTA and
+                  diagrams they sit between. */}
               <div className="prose-content mt-8">{children}</div>
             </article>
           </div>

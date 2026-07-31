@@ -232,6 +232,21 @@ describe("savePage (create)", () => {
     expect((await readdir(wikiDir)).filter((name) => name.endsWith(".mdx"))).toEqual([]);
   });
 
+  it("rejects a wall of text from the Direct write path", async () => {
+    const sentence = "The expand path serializes behind a cross-process lock. ";
+    const wall = sentence.repeat(14).trim(); // ~780 chars, one paragraph
+    const outcome = await savePage(input({ body: `# Login handling\n\n${wall}\n` }), {
+      cwd,
+      wikiDir,
+      git,
+    });
+    expect(outcome.status).toBe("invalid");
+    if (outcome.status === "invalid") {
+      expect(outcome.errors.join("\n")).toContain("split it into 2–4 sentence paragraphs");
+    }
+    expect((await readdir(wikiDir)).filter((name) => name.endsWith(".mdx"))).toEqual([]);
+  });
+
   it("rejects a runbook-style title", async () => {
     const outcome = await savePage(
       input({ title: "How login works" }),

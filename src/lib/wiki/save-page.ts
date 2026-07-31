@@ -51,6 +51,7 @@ import {
 import { validateTitle } from "./title-rule";
 import { scannableBody, validateComponents } from "./validate";
 import { validatePageCompleteness } from "./page-completeness";
+import { validatePageStructure } from "./page-structure";
 import { PageExistsError, resolveSlug, writePage } from "./write";
 import { canonicalPageUrl } from "./page-url";
 
@@ -400,6 +401,11 @@ export async function savePage(
   if (!comp.ok) errors.push(...comp.errors);
   const completeness = validatePageCompleteness(body);
   if (!completeness.ok) errors.push(...completeness.errors);
+  // Direct authors get the same structural gate as spawned Agents — the
+  // shared authoring contract promises one standard, so a wall of text must
+  // not be able to enter through the Live endpoint instead.
+  const structure = validatePageStructure(body);
+  if (!structure.ok) errors.push(...structure.errors);
 
   // -- Derive references from the body's citations (ADR-0027) ------------
   const derived = deriveReferences(body);

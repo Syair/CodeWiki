@@ -28,8 +28,11 @@ describe("DeepSeekCredentialControl", () => {
   it("submits a masked key, clears it, and never writes browser storage", async () => {
     const user = userEvent.setup();
     const secret = "sk-entered-once";
-    const fetchMock = vi.fn(async () =>
-      Response.json({ credential: { configured: true, source: "stored" } }),
+    // Declare the fetch signature so `mock.calls[0][1]` is typed: an
+    // argument-less `vi.fn` infers a zero-length tuple, and indexing it is a
+    // compile error rather than an undefined at runtime.
+    const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(
+      async () => Response.json({ credential: { configured: true, source: "stored" } }),
     );
     vi.stubGlobal("fetch", fetchMock);
     const storageWrite = vi.spyOn(Storage.prototype, "setItem");
@@ -46,7 +49,7 @@ describe("DeepSeekCredentialControl", () => {
       "/api/agents/deepseek-credential",
       expect.objectContaining({ method: "PUT" }),
     );
-    const request = fetchMock.mock.calls[0][1] as RequestInit;
+    const request = fetchMock.mock.calls[0][1]!;
     expect(JSON.parse(String(request.body))).toEqual({ apiKey: secret });
     expect(onRefresh).toHaveBeenCalledOnce();
     expect(input).toHaveValue("");
