@@ -1,6 +1,8 @@
 # Drift repair at the point of change
 
 > **Amended by [ADR-0039](0039-incremental-page-refresh-and-explicit-revalidation.md).** The direct change-author Agent may explicitly Revalidate an unchanged Page; a spawned Page-refresh Agent may only suggest that outcome.
+>
+> **Trigger superseded by [ADR-0040](0040-freshness-anchors-are-trunk-only.md).** The repair chain below is unchanged, but it may no longer run on a feature branch: a **Freshness anchor** captured off the trunk can be squashed out of existence, so anchors are trunk-only and the sweep moved to *after merge*. The pre-commit / session-stop trigger and the branch-local `codewiki-drift-nudge` described here are historical.
 
 Drift is detected at view time and surfaced to a *human* — banners, `[regenerate]`, catch-up. But the agent that just renamed `loginHandler` is the best-positioned entity in the world to fix the pages that cite it: it knows the old name, the new name, and the intent, in the same session, before the knowledge decays. With **Direct authoring** (ADR-0027) giving external agents a write path, we close the loop: the thing that causes drift repairs it in the same breath. This is the strongest version of the product's premise — not a wiki with drift *detection*, but a wiki that doesn't drift.
 

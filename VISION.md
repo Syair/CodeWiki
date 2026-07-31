@@ -23,15 +23,15 @@ A web app that:
 1. Reads a local codebase
 2. Asks Claude to produce a **page graph** describing the *system* (not the filesystem)
 3. Renders those pages Notion-style — readable, hyperlinked, deep-linked back into the code
-4. Tracks staleness — each page knows which commit it was generated from
+4. Tracks staleness — each page knows which commit it was generated from, and **how far behind** the trunk it has fallen since (ADR-0041)
 5. Regenerates incrementally as the code drifts — only pages whose references shifted
 
-Pages are markdown files in `.codewiki/`, owned by the user, committable to git.
+Pages are markdown files in a wiki dir the user owns, ordinarily its own git repository outside the documented codebase (ADR-0023/0040). CodeWiki's own in-repo `.codewiki/` is the exception, kept as a worked example.
 
 ## Core Differentiators
 
 - **vs. Doxygen / JSDoc / TSDoc** — narrative pages explaining *flows* and *why*, not symbol manifests
-- **vs. DeepWiki / Sourcegraph** — user-owned content stored in the repo; regenerable; drift-aware
+- **vs. DeepWiki / Sourcegraph** — user-owned, version-controlled content stored in its own wiki dir; regenerable; drift-aware
 - **vs. Notion / Confluence** — knows the code, links into specific lines, never goes stale silently
 - **vs. just asking Claude in a chat** — the mental model is *persistent*, *navigable*, and *visibly tied to a specific commit*
 
@@ -69,8 +69,8 @@ references:
 The `references:` list is the linchpin. It enables:
 
 - **Forward index** (page → code): readers click any range to see the source inline
-- **Reverse index** (file → pages-that-document-it): materialized into the **routing map** (`.codewiki/index.json`) — a committed, derived index regenerated on every structural change, and the offline contract an external agent reads to navigate the forest and find coverage gaps
-- **Drift detection**: if any referenced file has changed since `generated_at_sha`, the page is flagged stale
+- **Reverse index** (file → pages-that-document-it): materialized into the **routing map** (`<wikiDir>/index.json`) — a committed, derived index regenerated on every structural change, and the offline contract an external agent reads to navigate the forest and find coverage gaps
+- **Drift detection**: captured symbol hashes are compared with current source; **Lag** separately counts relevant trunk commits since the Page's Freshness anchor
 
 ## Read Experience
 
@@ -94,7 +94,7 @@ Two-pass:
 1. **Survey** — Claude reads the tree, package manifests, READMEs, and a sample of key files to understand the system shape
 2. **Outline** — Claude proposes a page graph; user reviews and confirms before per-page generation runs
 
-Subsequent runs are **diff-aware**: compare HEAD against each page's `generated_at_sha`, and only regenerate pages whose `references:` touch changed files.
+Subsequent maintenance is **Drift-aware**: compare each Page's captured Reference evidence with current source, use Lag to prioritize the whole-wiki post-merge sweep, and refresh or regenerate only affected Pages.
 
 Beyond this top-down pass, the wiki also grows **bottom-up** (ADR-0014): a reader selection or an external agent can **expand** it with a sub-page that deepens a specific anchor — additive and autonomous, with dedup-at-source so the same concept isn't generated twice. Because on-demand growth sprawls, an accumulation-triggered **consolidation** (ADR-0015) periodically *proposes* merges, re-parenting, and new grouping pages for the user to approve on open. The governing seam: **growth is autonomous; structural change stays gated.**
 
@@ -104,17 +104,17 @@ Beyond this top-down pass, the wiki also grows **bottom-up** (ADR-0014): a reade
 |---|---|
 | Input | Local folder path only (git repo required — see ADR-0002) |
 | Generation | User-installed coding-agent CLIs (`claude`, `codex`, extensible) discovered on `PATH` — supersedes original "Anthropic Claude API" choice, see ADR-0006 |
-| Storage | `.codewiki/` MDX files in the repo (see ADR-0004) |
+| Storage | MDX files in a user-owned wiki dir, ordinarily its own git repo outside the documented codebase (ADR-0004/0023). Shared wiki policy — `trunk`, repair thresholds — lives in `policy.json` there; personal and machine-local state stays on the home-dir registry (ADR-0041) |
 | UI | Docs-site reader over a **navigation forest** (ADR-0005/0013); read-mostly, with a selection toolbar that triggers expansion (ADR-0014). On-disk format is MDX so the bulk of each page stays hand-editable as prose. |
 | Generation flow | Two-pass (survey → outline → confirm → generate) |
-| Staleness | Per-page `generated_at_sha`; per-symbol hashes for drift detection (see ADR-0002); Fresh / Stale / Broken sub-states |
+| Staleness | Per-page `generated_at_sha`; per-symbol hashes for drift detection (see ADR-0002); Fresh / Stale / Broken sub-states. Paired with **Lag** — trunk commits touching cited files since the page's freshness anchor — because a state without a magnitude can't tell you whether you're one commit behind or a hundred (ADR-0041). Anchors are trunk-only (ADR-0040) |
 | Page identity | Immutable per-page **id**; cross-links/routes resolve by id, slug is location (ADR-0013). AI adds pages freely; only the user *commits* merges/splits/deletes, though AI may *propose* them (ADR-0003 as amended, ADR-0015) |
 | Page priority | Flows ≫ Overview ≫ Modules ≫ Glossary — now a *content* priority (metadata), not sidebar grouping; navigation is the forest (ADR-0013) |
 | Distribution | npm package; `npx @syair/codewiki` starts a local Next.js server and opens the browser (see ADR-0008). Electron/Tauri wrap deferred past v1. |
-| Growth | Bottom-up **expansion** — a reader selection or an external agent generates a deepening sub-page; additive, autonomous, dedup-at-source (ADR-0014) |
+| Growth | Bottom-up **expansion** from reader selection plus external-agent **Direct authoring** through `save_page`; additive, autonomous, dedup-at-source (ADR-0014/0027) |
 | Maintenance | Accumulation-triggered **consolidation** proposes merges / re-parenting / new hubs on open; user approves, git is the undo (ADR-0015) |
-| Indexing | Committed, derived **routing map** (`.codewiki/index.json`); materializes the reverse index and is the offline contract for agents (ADR-0013) |
-| Agent access | Skill (installed into the user's coding agent) reads `.codewiki/` + the routing map, and calls a retrieve-or-generate **expand** endpoint on coverage gaps (ADR-0014) |
+| Indexing | Committed, derived **routing map** (`<wikiDir>/index.json`); materializes the reverse index and is the offline contract for agents (ADR-0013) |
+| Agent access | Skill (installed into the user's coding agent) uses the `codewiki-mcp` Live endpoint to read source/wiki state and Direct-author genuine gaps through `save_page`; the endpoint resolves an explicit source-root/wiki-dir pair and never consults the GUI registry (ADR-0020/0027, COD-104) |
 
 ## Tech Stack
 
@@ -130,15 +130,19 @@ Beyond this top-down pass, the wiki also grows **bottom-up** (ADR-0014): a reade
 
 The framing is locked. The prioritization isn't. Before committing to UX shape:
 
-### 1. What's the primary user trigger?
+### 1. What's the primary user trigger? — **Answered (ADR-0041): none of these. It's the page you're already reading.**
 
-The "regain control" thesis implies repeated use, not one-shot. The single most important moment is probably:
+The original three candidates:
 
 - **(a) Monday catch-up on AI activity** — user opens the app after a week of agent merges, wants to be re-grounded fast → optimize for delta view, blind-spot surfacing
 - **(b) Cold-start on an unfamiliar repo** — user inherited / forked / is auditing → optimize for great Overview + Flow pages
 - **(c) Pre-review / pre-deploy audit** — user is about to ship and wants change-set framing tied to specific commits
 
-These aren't mutually exclusive, but **the one we lead with shapes the home screen**. Default lean: (a), since it's the moment most directly aligned with the thesis.
+We led with (a) and shipped it (ADR-0012). At 20–30 commits/day it does not survive: a chronological digest of 600+ commits a month is unreadable, and the trust question turns out not to be chronological at all. Nobody asks "what changed last week?" — they ask *"can I rely on this page, right now?"*, and they ask it **while reading that page**.
+
+So the lead surface is not a screen you remember to visit. It is the freshness banner on every page, carrying **Lag** — how far behind the trunk this page has fallen — paired with its drift state (ADR-0041). Trust becomes ambient rather than a ritual. Catch-up is deleted; `/wiki/drift` is the one maintenance surface.
+
+(c) partly returns, but on the far side of the merge: ADR-0040 moved wiki repair to a post-merge sweep on the trunk. A pre-merge freshness *gate* stays rejected — ADR-0028's reasoning holds at any seam.
 
 ### 2. How rich should staleness tracking be in v1?
 
@@ -183,7 +187,7 @@ If "regain control" is the goal, the wiki must never silently hallucinate. Open 
 - **Generation shipped** — local CLI agent detection/invocation (ADR-0006), full outline pass (Survey → Outline → `/wiki/plan` review → batch generate, ADR-0011), per-page generate + regen-in-place (ADR-0010), post-generation validation (ADR-0007)
 - **Drift detection shipped** — per-symbol `body_hash`/`signature_hash` captured at generation time, re-resolved via tree-sitter (web-tree-sitter; TS/TSX/JS/Python) at view time, Fresh/Stale/Broken state machine with git-diff fallback for pre-hash pages (ADR-0001/0002); reader shows the freshness banner with `[regenerate]` (stale) / `[investigate]` (broken); `/api/drift?slug=` for on-demand re-checks
 - **Multi-project switcher shipped** (ADR-0009)
-- **Monday catch-up shipped** — `/wiki/catchup` (ADR-0012): the delta from a per-user baseline (`lastReviewedSha` on the home-dir registry, or the modal `generated_at_sha` on first run) to HEAD, split into *affected pages* (pages citing changed code, drift-stated, Flows first) and *blind spots* (changed files no page covers). "Mark as caught up" advances the baseline; `/api/catchup` GET/POST. This is the lead surface for open question #1(a) below.
+- **Monday catch-up shipped, then superseded** — `/wiki/catchup` (ADR-0012) delivered the delta from a per-user baseline into *affected pages* and *blind spots*. **ADR-0041 deletes it**: affected-pages-with-drift becomes **Lag** on each page's own banner, blind spots move to the Coverage view, the Review queue moves to `/wiki/review`, and the route redirects to `/wiki/drift`. `catchup/compute.ts` survives as Lag's engine — its git-diff-to-reverse-index join is exactly the computation Lag needs.
 - **Distribution shipped** — `npx @syair/codewiki [path]` (ADR-0008): `bin/codewiki.mjs` shim finds a free port, runs the standalone bundle assembled into `dist/` by `pnpm build:dist`, registers/selects the target project, and opens the browser (suppressed by `--no-open` / `CODEWIKI_NO_OPEN` / headless Linux); the bundle contains only product routes
 - **Reader chrome complete** — sidebar "check all" drift dots (`/api/drift?all=1`), "Recently changed" section, Shiki-highlighted citation peek with reverse-index "Also cited by", custom 404, project switch lands on the new project's wiki
 - Dogfooded: `.codewiki/` holds CodeWiki's own generated wiki (overview regenerated by Codex via the stdin pipeline)

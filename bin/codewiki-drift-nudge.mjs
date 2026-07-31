@@ -5,21 +5,60 @@
  * A hard freshness gate on human commits would get uninstalled within a
  * week; the nudge reminds, the drift-repair skill repairs.
  *
- * Dependency-free on purpose: git + `.codewiki/index.json` only, no
+ * Dependency-free on purpose: git + the wiki's `index.json` only, no
  * tree-sitter, no bundles — cheap enough for a pre-commit or session-stop
  * hook. Wire it wherever a reminder helps:
  *
  *   git:          echo "npx codewiki-drift-nudge" >> .git/hooks/pre-commit
  *   Claude Code:  a Stop hook running `codewiki-drift-nudge`
  *
- * Usage: codewiki-drift-nudge [repo-root]   (defaults to cwd)
+ * Usage: codewiki-drift-nudge [repo-root]
+ *   source root: argument ?? CODEWIKI_TARGET ?? cwd
+ *   wiki dir:    CODEWIKI_WIKI_DIR ?? <source-root>/.codewiki
+ *
+ * CODEWIKI_WIKI_DIR is an absolute process-level binding and must be paired
+ * with an absolute CODEWIKI_TARGET. A conflicting repo-root argument is
+ * diagnosed and ignored rather than mixing two projects. Configuration
+ * failures print to stderr but preserve the nudge's always-exit-0 contract.
  */
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 
-const root = process.argv[2] ?? process.cwd();
+const callRoot = process.argv[2];
+const configuredRoot = process.env.CODEWIKI_TARGET;
+const configuredWikiDir = process.env.CODEWIKI_WIKI_DIR;
+
+let root;
+let wikiDir;
+
+if (configuredWikiDir !== undefined) {
+  if (!configuredWikiDir.trim()) {
+    configurationError("CODEWIKI_WIKI_DIR is empty.");
+  }
+  if (!configuredRoot?.trim()) {
+    configurationError(
+      "CODEWIKI_WIKI_DIR must be paired with CODEWIKI_TARGET.",
+    );
+  }
+  if (!isAbsolute(configuredRoot) || !isAbsolute(configuredWikiDir)) {
+    configurationError(
+      "CODEWIKI_TARGET and CODEWIKI_WIKI_DIR must both be absolute paths.",
+    );
+  }
+  if (callRoot && !samePath(callRoot, configuredRoot)) {
+    configurationError(
+      `repo-root ${callRoot} does not match CODEWIKI_TARGET ${configuredRoot}; ` +
+        "the external wiki directory is bound to that source root.",
+    );
+  }
+  root = configuredRoot;
+  wikiDir = configuredWikiDir;
+} else {
+  root = callRoot ?? configuredRoot ?? process.cwd();
+  wikiDir = join(root, ".codewiki");
+}
 
 function dirtyFiles() {
   try {
@@ -40,8 +79,15 @@ function dirtyFiles() {
 
 function routingMap() {
   try {
-    return JSON.parse(readFileSync(join(root, ".codewiki", "index.json"), "utf8"));
-  } catch {
+    return JSON.parse(readFileSync(join(wikiDir, "index.json"), "utf8"));
+  } catch (err) {
+    if (configuredWikiDir !== undefined) {
+      const detail = err instanceof Error ? `: ${err.message}` : "";
+      console.error(
+        `codewiki: cannot read the configured wiki routing map at ` +
+          `${join(wikiDir, "index.json")}${detail}`,
+      );
+    }
     return null; // no wiki here — nothing to nudge about
   }
 }
@@ -58,7 +104,7 @@ if (dirty && dirty.length && map && Array.isArray(map.pages)) {
   if (affected.length) {
     const list = affected
       .slice(0, 8)
-      .map((p) => `  - ${p.title} (.codewiki/${p.path})`)
+      .map((p) => `  - ${p.title} (${join(wikiDir, p.path)})`)
       .join("\n");
     const more = affected.length > 8 ? `\n  …and ${affected.length - 8} more` : "";
     console.log(
@@ -70,3 +116,16 @@ if (dirty && dirty.length && map && Array.isArray(map.pages)) {
 
 // Nudge-only, by design (ADR-0028): never block the commit/hook pipeline.
 process.exit(0);
+
+function configurationError(message) {
+  console.error(`codewiki: invalid target configuration: ${message}`);
+  process.exit(0);
+}
+
+function samePath(a, b) {
+  const left = resolve(a);
+  const right = resolve(b);
+  return process.platform === "win32"
+    ? left.toLowerCase() === right.toLowerCase()
+    : left === right;
+}

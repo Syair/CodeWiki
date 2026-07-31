@@ -11,18 +11,23 @@ description: >
 
 # CodeWiki: read and expand the repo's wiki
 
-This repository is documented by **CodeWiki** — a wiki of MDX pages under
-`.codewiki/`, each citing the specific code it describes. Prefer the wiki over
-re-deriving the architecture from scratch: it is faster and it is anchored to
-real code.
+This repository is documented by **CodeWiki** — a wiki of MDX pages in its
+configured **wiki dir**, each citing the specific code it describes. The wiki
+dir may be `<repo>/.codewiki` or a separate repository outside the source tree.
+Prefer the wiki over re-deriving the architecture from scratch: it is faster
+and it is anchored to real code.
 
 ## 1. Read — start from the routing map
 
-Read `.codewiki/index.json` first. It is the **routing map**: a committed,
+Use the Live endpoint's `get_routing_map` first. It resolves the configured
+source-root/wiki-dir pair without relying on the GUI's current project. If the
+Live endpoint is unavailable and this repo has an in-repo `.codewiki/`, read
+`.codewiki/index.json` directly as a fallback. The routing map is a committed,
 derived index of every page. Each `pages[]` entry has:
 
 - `id` — the page's immutable identity (cross-links and the expand endpoint use this)
-- `slug`, `path` — the file is `.codewiki/<path>` (e.g. `.codewiki/<slug>.mdx`)
+- `slug`, `path` — the file is `<wikiDir>/<path>` (for an in-repo wiki,
+  `.codewiki/<slug>.mdx`)
 - `title`, `type` — one of `flow` | `overview` | `module` | `glossary`
 - `parent` — the parent page's id in the navigation forest (`null` = a root)
 - `references` — the code file paths this page covers
@@ -38,10 +43,10 @@ Navigate with it:
 - Follow `parent` to read a page in the context of its parent; follow
   `<CrossLink>` tags in the prose to related pages.
 
-Read page bodies directly from disk — committed MDX with prose, a small set of
-components (`<Citation>`, `<CrossLink>`, `<CodeEmbed>`, …), and frontmatter
-`references` pointing at exact code. **Reading does not need the CodeWiki server
-running.**
+Read Page bodies through `get_page`. For an in-repo fallback only, they may be
+read directly from disk — committed MDX with prose, a small set of components
+(`<Citation>`, `<CrossLink>`, `<CodeEmbed>`, …), and frontmatter `references`
+pointing at exact code.
 
 ## 2. Author — when the wiki has a gap (Direct authoring, ADR-0027)
 
@@ -79,12 +84,13 @@ files already give you and tell the user.
   most-load-bearing first — choose from its top rather than guessing.
 - **Author only genuine gaps relevant to your current task.** Don't
   pre-emptively document the whole repo.
-- **Never hand-edit `.codewiki/*.mdx` or `index.json`.** Pages carry stamped
+- **Never hand-edit Page MDX or `index.json`, wherever the wiki dir lives.**
+  Pages carry stamped
   identity and drift hashes and the map is derived; hand-edits desync them.
   All growth goes through `save_page` (or the web server's expand).
 - **Don't re-parent, merge, or delete pages** — structural change is
   Consolidation's, the human-gated flow.
-- **Re-read** a new page from disk after a save before relying on it.
+- **Re-read** a new Page through `get_page` after a save before relying on it.
 
 ## Installing this skill
 

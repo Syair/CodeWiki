@@ -9,9 +9,18 @@ import { splitPage } from "@/lib/drift/frontmatter";
 import { WIKI_DIR } from "@/lib/wiki/read";
 import { createCodewikiMcpServer } from "./server";
 
-async function page(dir: string, slug: string, title: string, type = "flow") {
+async function pageAt(
+  wikiDir: string,
+  slug: string,
+  title: string,
+  type = "flow",
+) {
   const src = ["---", `id: ${slug.toUpperCase()}`, `title: ${title}`, `type: ${type}`, "generated_at_sha: abc1234", "---", "", `# ${title}`, "", "Body text.", ""].join("\n");
-  await writeFile(join(dir, WIKI_DIR, `${slug}.mdx`), src, "utf8");
+  await writeFile(join(wikiDir, `${slug}.mdx`), src, "utf8");
+}
+
+async function page(dir: string, slug: string, title: string, type = "flow") {
+  await pageAt(join(dir, WIKI_DIR), slug, title, type);
 }
 
 async function connect(opts: { readOnly?: boolean } = {}) {
@@ -25,18 +34,22 @@ async function connect(opts: { readOnly?: boolean } = {}) {
 describe("createCodewikiMcpServer", () => {
   let cwd: string;
   const prevTarget = process.env.CODEWIKI_TARGET;
+  const prevWikiDir = process.env.CODEWIKI_WIKI_DIR;
   const prevAgent = process.env.CODEWIKI_AGENT;
 
   beforeEach(async () => {
     cwd = await mkdtemp(join(tmpdir(), "mcp-server-"));
     await mkdir(join(cwd, WIKI_DIR), { recursive: true });
     process.env.CODEWIKI_TARGET = cwd;
+    delete process.env.CODEWIKI_WIKI_DIR;
     delete process.env.CODEWIKI_AGENT;
     await page(cwd, "login-flow", "Login flow");
     await page(cwd, "retry-logic", "Retry logic");
   });
   afterEach(async () => {
     process.env.CODEWIKI_TARGET = prevTarget;
+    if (prevWikiDir === undefined) delete process.env.CODEWIKI_WIKI_DIR;
+    else process.env.CODEWIKI_WIKI_DIR = prevWikiDir;
     process.env.CODEWIKI_AGENT = prevAgent;
     await rm(cwd, { recursive: true, force: true });
   });
@@ -263,6 +276,51 @@ describe("createCodewikiMcpServer", () => {
       expect(hits.map((r) => r.slug)).toEqual(["queue-draining"]);
     } finally {
       await rm(other, { recursive: true, force: true });
+    }
+  });
+
+  it("reads and writes through an out-of-repo wiki bound to the source root", async () => {
+    const wikiDir = await mkdtemp(join(tmpdir(), "mcp-external-wiki-"));
+    try {
+      process.env.CODEWIKI_TARGET = cwd;
+      process.env.CODEWIKI_WIKI_DIR = wikiDir;
+      await pageAt(wikiDir, "external-queue", "External queue");
+      execSync("git init -q", { cwd });
+      execSync(
+        'git -c user.email=t@t -c user.name=t commit -q --allow-empty -m init',
+        { cwd },
+      );
+      const { client } = await connect();
+
+      const got = await client.callTool({
+        name: "get_page",
+        arguments: { ref: "external-queue" },
+      });
+      expect(got.isError).toBeFalsy();
+      expect((got.structuredContent as { title: string }).title).toBe(
+        "External queue",
+      );
+
+      const saved = await client.callTool({
+        name: "save_page",
+        arguments: {
+          title: "External writes",
+          type: "module",
+          body: "# External writes\n\nStored outside the source repository.\n",
+        },
+      });
+      expect(saved.isError).toBeFalsy();
+      expect((saved.structuredContent as { status: string }).status).toBe(
+        "created",
+      );
+      await expect(
+        readFile(join(wikiDir, "external-writes.mdx"), "utf8"),
+      ).resolves.toContain("Stored outside the source repository.");
+      await expect(
+        readFile(join(cwd, WIKI_DIR, "external-writes.mdx"), "utf8"),
+      ).rejects.toThrow();
+    } finally {
+      await rm(wikiDir, { recursive: true, force: true });
     }
   });
 

@@ -1,0 +1,35 @@
+# Freshness anchors may only be captured on the trunk
+
+> **Supersedes the trigger of [ADR-0028](0028-drift-repair-at-the-point-of-change.md).** `check_drift` → `get_page` → `save_page` is still the repair chain, but its discovery input and seam move: from dirty files at "pre-commit or session-stop, on the branch" to a whole-wiki drift evaluation after merge, on the trunk.
+
+**Lag** (CONTEXT.md) asks how far a Page has fallen behind, by counting the commits after that Page's **Freshness anchor** — its Revalidation stamp if it has one, else `generated_at_sha` — that touched a file it cites. The count is only meaningful if the anchor can be located in the history being counted. On a **first-parent walk of the trunk** the anchor is not merely locatable but *ordinal*: one `git log --first-parent` yields a total order, each anchor maps to an index, and Lag becomes a slice of a list. At 20–30 commits/day against a few hundred Pages, that is one git call and a hash map instead of six figures of ancestry checks.
+
+A branch sha destroys that property. Squash-merge in particular does not merely move a commit — it replaces it with a new one carrying no parent edge back to the original, so an anchor captured on a feature branch becomes permanently unresolvable the moment the PR lands. No graph walk recovers it.
+
+**So CodeWiki refuses to capture an anchor anywhere but the trunk.** `save_page`, `revalidate_page`, and generation verify that HEAD sits on the trunk's first-parent history and return a caller-facing error otherwise, naming the current branch and directing the caller to the post-merge sweep rather than merely complaining. This constrains every Page write that captures an anchor, including new Direct-authored Pages and initial generation — not only repair writes.
+
+The trunk is a declared `trunk` in **`policy.json` in the wiki dir**, not on the home-dir registry. Trunk is a fact about the repository, identical for everyone who shares the wiki — unlike `lastReviewedSha` or `outputPath`, which are personal or path-bound. ADR-0023 rejected committed configuration because it meant writing a file into the very repo being kept clean; that objection does not reach the wiki dir, which is a location of its own and already carries committed `index.json`. It also means the **Live endpoint** can honour trunk without the registry it deliberately bypasses (ADR-0020). Auto-detected on first run by reading `origin/HEAD`, falling back to probing `main` then `master`, and the detected value is *written into* `policy.json` so it is explicit and reviewable rather than silently re-derived per machine. Hardcoding `"main"` would break every `master` repo and every team on `develop`.
+
+**Trunk tip means the local declared branch ref.** CodeWiki does not fetch or claim that a local clone is synchronized with its remote. It resolves `refs/heads/<trunk>` and walks that ref's first-parent history; a missing declared branch is a caller-facing policy error. A detached HEAD is acceptable for reading Lag, but a write may capture an anchor only when HEAD is present in that local first-parent order. A behind local clone therefore computes truthfully against the code it actually has, rather than silently consulting a different remote state.
+
+Enforcement is the whole point. As a *convention* this buys nothing: the first off-trunk write produces an unresolvable anchor, the index lookup returns `undefined`, and a fallback path has to exist anyway — at which point the complexity has been paid *and* point-of-change repair has been given up. The refusal is what makes the trivial comparison trustworthy.
+
+**Historical anchors are not rewritten or guessed.** Existing Pages may already carry a branch SHA that is absent from the trunk order. Their Lag is **Unknown**, not zero and not an inferred timestamp position. The Page and Drift surfaces name the unresolvable anchor and offer trunk Revalidation when the prose remains accurate or regeneration when it does not. Once that action succeeds on trunk, the Page rejoins the numeric order. This is the migration path; there is no bulk silent restamp.
+
+**The post-merge sweep is whole-wiki at the local trunk tip.** It does not call today's dirty-tree default on a clean checkout and does not require a mutable "last sweep" cursor. The sweep evaluates Drift for every Page against the current source, then follows the existing `get_page` → refresh/Revalidate/full-repair chain for affected Pages. Lag prioritizes that bounded Page set. A future optimization may derive candidate paths from a first-parent range, but it may not change the result or introduce a stored freshness claim.
+
+## We accept these costs
+
+- **The best-positioned repairer is told to stand down.** The agent that just renamed `loginHandler` knows the old name, the new name, and the intent, in-session. ADR-0028 called closing that loop "the strongest version of the product's premise." It is now deferred to a post-merge sweep, which still has the diff but has lost the authorial intent.
+- **All anchor-producing writes move to trunk.** Direct authoring and initial generation on a feature branch are refused for the same reason as repair. Callers may inspect and prepare content on a branch, but CodeWiki only attests and integrates it against trunk.
+- **`codewiki-drift-repair` needs rewiring and `codewiki-drift-nudge` is retired as a trigger.** The nudge fires on `git diff HEAD` dirty files — branch-local by construction. It may remain as a compatibility reminder, including support for an external wiki dir, but it is not the post-merge sweep and its output cannot advance an anchor.
+- **Wiki maintenance is now asynchronous to code review by design.** A PR can merge with the wiki knowingly behind. **Lag** on the Page freshness banner is what makes that visible instead of silent; without it this decision would just be an excuse.
+- **A declared trunk is one more thing that can be wrong.** A wiki whose `policy.json` names a branch that no longer exists fails every write until corrected.
+- **A third configuration location.** Registry (personal, machine-local), wiki-dir policy (shared wiki policy), env vars (headless). Kept safe only by the rule that a key lives in exactly one of them, forever.
+
+## Considered and rejected
+
+- **Three-step anchor resolution** — trunk index, else earliest first-parent descendant, else timestamp fallback via a new `generated_at` field. Preserves ADR-0028's loop and degrades honestly, but replaces an integer comparison with a tri-modal path, and its last step upgrades a guess about ordering into a freshness claim.
+- **Allow off-trunk writes, anchor to the merge-base with trunk.** Keeps the comparison trivial and the anchor always resolvable, but records "verified at commit X" for prose describing code not yet in X — a false attestation, in the one feature whose entire purpose is attestations you can rely on.
+- **Allow the write, stamp no anchor.** Silently produces Pages that can never be shown to have caught up to anything, which reads identically to neglect.
+- **Main-only as documented convention, unenforced.** The worst of both, as above.

@@ -7,8 +7,8 @@ A web app that generates and maintains a Notion-style wiki for a local codebase,
 ### Page types
 
 **Page**:
-An MDX file in `.codewiki/` representing one unit of the user's mental model of the codebase. The body is mostly markdown prose; JSX is reserved for a fixed, small set of structural primitives (see _Component_). Authored by the chosen Agent (see _Agent_), owned by the user, committed to git.
-_Avoid_: Doc, article, entry, note
+An MDX file in the **WikiTarget**'s wiki dir representing one unit of the user's mental model of the codebase. The body is mostly markdown prose; JSX is reserved for a fixed, small set of structural primitives (see _Component_). Authored by the chosen Agent (see _Agent_), owned by the user, and version-controlled — but *not in the documented repo*: the wiki dir is ordinarily **its own git repository** (ADR-0023), so code and Pages change in separate commits, in separate histories, and no single commit edits both. Every sha a Page carries (`generated_at_sha`, `verified_at_sha`) therefore names a commit in the *code* repo, never in the wiki's own. The wiki having its own history is what makes wiki change independently reviewable. CodeWiki's own in-repo `.codewiki/` is the deliberate exception, shipped as a worked example.
+_Avoid_: Doc, article, entry, note; "committed alongside the code" (that is one deployment, not the model)
 
 **Component**:
 A typed React primitive available inside MDX pages. The vocabulary is intentionally small and stable: `<AtAGlance>`, `<Citation>`, `<CrossLink>`, `<DataShape>`, `<Mermaid>`, `<Step>`/`<StepList>`, `<Screenshot>`, `<CodeEmbed>`, `<Note>`, `<Tabs>`, and `<WorkedExample>`. Adding a new component is an ADR-level decision because each one becomes part of the page format every existing page must keep working with (ADR-0004, ADR-0033).
@@ -115,7 +115,7 @@ _Avoid_: Method search, symbol search, code search (it searches authored intent,
 ### Targeting
 
 **WikiTarget**:
-The pair of directories every read/write resolves against: the **source root** (`cwd` — the codebase being documented, used for git, file-tracing, and Agent runs) and the **wiki dir** (`wikiDir` — where the wiki is written and read). "Which codebase, which wiki dir" is one decision with one shape, resolved once at each request/render boundary and threaded into the wiki layer as explicit values. Two sibling adapters resolve it: the **app** adapter (`resolveAppWikiTarget`) honours the multi-project registry and a project's `outputPath` override (ADR-0009/0023) and tolerates a not-yet-generated wiki; the **agent** adapter (`resolveAgentWikiTarget`) bypasses the registry — always the in-repo `<cwd>/.codewiki` — and validates the wiki exists (ADR-0020). The divergence is by design: the registry tracks the human's GUI selection, the wrong thing for a headless Agent working inside some repo.
+The pair of directories every read/write resolves against: the **source root** (`cwd` — the codebase being documented, used for git, file-tracing, and Agent runs) and the **wiki dir** (`wikiDir` — where the wiki is written and read). "Which codebase, which wiki dir" is one decision with one shape, resolved once at each request/render boundary and threaded into the wiki layer as explicit values. Two sibling adapters resolve it: the **app** adapter (`resolveAppWikiTarget`) honours the multi-project registry and a project's `outputPath` override (ADR-0009/0023) and tolerates a not-yet-generated wiki; the **agent** adapter (`resolveAgentWikiTarget`) bypasses the registry and resolves explicit launch configuration — `CODEWIKI_TARGET` plus optional `CODEWIKI_WIKI_DIR`, falling back to in-repo `<cwd>/.codewiki` — then validates the wiki exists (ADR-0020/COD-104). An external environment pair is process-scoped, so a differing per-call `cwd` is rejected rather than combining one project's source root with another project's wiki. The adapters diverge by design: the registry tracks the human's GUI selection, the wrong thing for a headless Agent working inside some repo.
 _Avoid_: project dir, target dir (as the canonical noun for the resolved pair)
 
 ### Generation
@@ -166,7 +166,7 @@ The interactive form of **catch-up**'s "grown by agents" band — the asynchrono
 _Avoid_: Review gate (the queue is explicitly *not* a gate — growth already happened), approval queue
 
 **Reviewed-set**:
-The per-user, per-machine record of which grown pages a user has dismissed from their **Review queue** via *accept* — a set of page ids kept on the home-dir registry (`~/.codewiki/config.json`, ADR-0009), alongside catch-up's `lastReviewedSha`. Personal and never committed, so two developers sharing a repo each review independently. Only *accept* writes here; *edit* / *merge* / *discard* are committed repo mutations that remove a page from the queue by changing what it is, not by recording a dismissal.
+The per-user, per-machine record of which grown pages a user has dismissed from their **Review queue** via *accept* — a set of page ids kept on the home-dir registry (`~/.codewiki/config.json`, ADR-0009), alongside the queue's `lastReviewedSha` growth cursor. Personal and never committed, so two developers sharing a repo each review independently. Only *accept* writes here; *edit* / *merge* / *discard* are committed repo mutations that remove a page from the queue by changing what it is, not by recording a dismissal.
 _Avoid_: Approved pages, reviewed flag (it is not a committed frontmatter stamp)
 
 ### Freshness
@@ -178,7 +178,7 @@ The git commit at which a page was generated. Stored in page frontmatter. Anchor
 General term for any state where a page's references no longer match current code. Has two distinct sub-states — **Stale** and **Broken** — with different UX consequences. Detected per-reference, not per-file.
 
 **Fresh**:
-Every cited symbol resolves at its captured location, and its source content hash matches what was captured at generation or explicit Revalidation time. No banner.
+Every cited symbol resolves at its captured location, and its source content hash matches what was captured at generation or explicit Revalidation time. No **banner** — but a **Lag** *note* when the **Trunk** has moved on around it, because "still true" and "still complete" are different claims and Freshness only makes the first.
 
 **Stale**:
 Every cited symbol still resolves, but at least one's content has changed since generation or explicit Revalidation. Banner + `[refresh]` action.
@@ -193,6 +193,22 @@ _Avoid_: Regeneration (rewrites the complete Page), patch (an internal transport
 **Revalidation**:
 An explicit assertion that an unchanged Page still accurately describes the changed source, which recaptures Reference hashes and records verification separately from generation without invoking a new **Agent**. A human or the direct change-author Agent may authorize it; a spawned Page-refresh Agent may only propose `unchanged`, never make the Page **Fresh** by itself (ADR-0039).
 _Avoid_: Auto-refresh, touch, silent freshness reset
+
+**Lag**:
+How far a **Page** has fallen behind the **Trunk**: the count of first-parent commits after its **Freshness anchor** that touched any file the Page cites. The third question beside **Coverage** ("is there a Page for this file at all?") and **Drift** ("is what's written still true?") — *"and how much has happened since anyone checked?"* A **magnitude, not a verdict**: counted at file granularity and therefore an *upper bound* on relevance, since a commit touching an uncited symbol of a cited file still counts. Only Lag paired with Drift is a trust signal — Drift says *whether* the cited code changed, symbol-precisely; Lag says *how much churn surrounds it*. The pair also *recommends* the repair tool — advisory only, never gating, both actions always offered. The recommendation keys on the **stale-reference ratio** (how many of a Page's citations actually drifted — symbol-precise, and causally tied to whether anchored edits can apply at all, ADR-0039), with Lag as the **escalator**: few stale citations but heavy surrounding churn means the Page is likely *incomplete* rather than wrong, which regeneration fixes and a localized refresh cannot. Lag never decides alone. Always presented with its elapsed time span — "47 commits over 3 weeks" — since the bare count is uninterpretable across repos of different velocity. Lag needs no **File universe** filter — a commit that touched no cited file cannot count. Higher Lag on a broad Page is signal, not distortion: citation surface area is a proxy for consequence.
+_Avoid_: Staleness (that is **Drift**'s axis, and a **Fresh** Page can carry huge Lag), commits behind (a raw git count, blind to what the Page cites), covered/absorbed (**Coverage** owns the first; the second was a commit-centric framing this Page-centric one replaces), debt
+
+**Freshness anchor**:
+The commit a Page's truthfulness is currently pinned to: its **Revalidation** stamp when it has one, else its `generated_at_sha`. It is the single value **Lag** compares commits against, so an explicit Revalidation catches a Page up exactly the way a regeneration does. New anchors are always commits on the **Trunk**, never branch commits — a branch sha can be squashed out of existence, and an anchor nothing can locate cannot support a numeric Lag. Historical unresolvable anchors surface as **Unknown**, with an explicit trunk Revalidation or regeneration action; they are never guessed into the trunk order.
+_Avoid_: Last-touched sha (a prose edit is not an attestation), current sha
+
+**Wiki policy**:
+The settings a team sharing a wiki should agree on, kept in `policy.json` in the **WikiTarget**'s wiki dir — the **Trunk** and the repair-recommendation thresholds. The counterpart to the home-dir registry, which holds only what is *personal* (the Review queue's growth cursor and **Reviewed-set**) or *machine-local* (`outputPath`). The dividing rule: if two developers sharing one wiki could legitimately disagree about it, it is registry state; otherwise it is policy. A key lives in exactly one of the two, so there is never precedence to resolve. Readable by the **Live endpoint**, which deliberately bypasses the registry (ADR-0020).
+_Avoid_: Config (`~/.codewiki/config.json` is the registry — two files of that name is a support trap), settings, preferences (a preference is personal, which is the other file)
+
+**Trunk**:
+The one branch of the documented codebase that CodeWiki measures against — `main` for most repos, whatever the project declares otherwise. Its **first-parent history** is the total order every **Lag** comparison reduces to a position in, which is why new anchors may only be captured there: side-branch commits can be dropped or squashed away, and CodeWiki refuses to pin new knowledge to a commit that may cease to exist.
+_Avoid_: Main (the specific name, not the role), default branch, HEAD (that is wherever the working tree happens to sit)
 
 ## Coverage
 

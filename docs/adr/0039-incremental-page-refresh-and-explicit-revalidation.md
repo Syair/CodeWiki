@@ -1,5 +1,7 @@
 # Incremental Page refresh with explicit Revalidation
 
+> **Extended by ADR-0041.** Choosing between localized refresh and full repair was left to the user here; **Lag** paired with the stale-reference ratio now *recommends* one, advisorily and without gating. ADR-0040 further constrains where Revalidation may capture an anchor: the trunk only.
+
 Per-page regeneration currently replaces a complete Page even when drift is a one-line source change and most of the Page remains accurate. That wastes Agent tokens and time, discards deliberate prose, and magnifies the risk of unrelated content churn. Drift detection already identifies the affected References, so Stale maintenance should be localized by default.
 
 **Page refresh is the default Stale action.** A spawned Agent receives the current Page, the stale References, and bounded current source context. It returns either exact anchored edits (`find` plus `replaceWith`) or an `unchanged` proposal. Anchors must be unique and non-overlapping. CodeWiki applies them only to the exact Page and source revisions the Agent reviewed, materializes the complete candidate Page, and runs the existing schema, semantic-shape, citation, completeness, and compile checks before an atomic write. A stale revision, ambiguous anchor, invalid result, or structurally unsafe change writes nothing and returns `needs-full-repair`; CodeWiki never silently falls back to complete regeneration.

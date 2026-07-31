@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { execFileSync, execSync } from "node:child_process";
+import { execSync, spawnSync } from "node:child_process";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -161,14 +161,21 @@ describe("codewiki-drift-nudge (nudge-only hook)", () => {
     await rm(cwd, { recursive: true, force: true });
   });
 
-  function runNudge(): { stdout: string } {
-    // execFileSync throws on nonzero exit — the assertions below double as
-    // the "never blocks a commit" guarantee.
-    const stdout = execFileSync(process.execPath, [NUDGE, cwd], {
+  function runNudge(env: NodeJS.ProcessEnv = process.env): {
+    status: number | null;
+    stdout: string;
+    stderr: string;
+  } {
+    const result = spawnSync(process.execPath, [NUDGE, cwd], {
       encoding: "utf8",
       timeout: 30_000,
+      env,
     });
-    return { stdout };
+    return {
+      status: result.status,
+      stdout: result.stdout,
+      stderr: result.stderr,
+    };
   }
 
   it("nudges (and exits 0) when dirty files are cited by wiki pages", async () => {
@@ -196,7 +203,8 @@ describe("codewiki-drift-nudge (nudge-only hook)", () => {
     execSync('git -c user.email=t@t -c user.name=t commit -q -m init', { cwd });
     await writeFile(join(cwd, "src", "auth.ts"), "export const a = 2;\n", "utf8");
 
-    const { stdout } = runNudge();
+    const { status, stdout } = runNudge();
+    expect(status).toBe(0);
     expect(stdout).toContain("Login handling");
     expect(stdout).toContain("codewiki-drift-repair");
   });
@@ -209,5 +217,59 @@ describe("codewiki-drift-nudge (nudge-only hook)", () => {
     execSync("git init -q", { cwd });
     execSync('git -c user.email=t@t -c user.name=t commit -q --allow-empty -m init', { cwd });
     expect(runNudge().stdout).toBe("");
+  });
+
+  it("reads an out-of-repo wiki from the paired env configuration", async () => {
+    const wikiDir = await mkdtemp(join(tmpdir(), "drift-nudge-wiki-"));
+    try {
+      await mkdir(join(cwd, "src"), { recursive: true });
+      await writeFile(join(cwd, "src", "auth.ts"), "export const a = 1;\n", "utf8");
+      await writeFile(
+        join(wikiDir, "index.json"),
+        JSON.stringify({
+          version: 3,
+          pages: [
+            {
+              id: "X",
+              slug: "login-handling",
+              path: "login-handling.mdx",
+              title: "External login handling",
+              references: ["src/auth.ts"],
+            },
+          ],
+        }),
+        "utf8",
+      );
+      execSync("git init -q", { cwd });
+      execSync("git add -A", { cwd });
+      execSync('git -c user.email=t@t -c user.name=t commit -q -m init', { cwd });
+      await writeFile(join(cwd, "src", "auth.ts"), "export const a = 2;\n", "utf8");
+
+      const result = runNudge({
+        ...process.env,
+        CODEWIKI_TARGET: cwd,
+        CODEWIKI_WIKI_DIR: wikiDir,
+      });
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("External login handling");
+      expect(result.stdout).toContain(join(wikiDir, "login-handling.mdx"));
+      expect(result.stderr).not.toContain("codewiki: invalid target configuration");
+      expect(result.stderr).not.toContain("cannot read the configured wiki");
+    } finally {
+      await rm(wikiDir, { recursive: true, force: true });
+    }
+  });
+
+  it("diagnoses a missing configured wiki without blocking the hook", () => {
+    const missing = join(cwd, "missing-wiki");
+    const result = runNudge({
+      ...process.env,
+      CODEWIKI_TARGET: cwd,
+      CODEWIKI_WIKI_DIR: missing,
+    });
+    expect(result.status).toBe(0);
+    expect(result.stderr).toContain(
+      `cannot read the configured wiki routing map at ${join(missing, "index.json")}`,
+    );
   });
 });

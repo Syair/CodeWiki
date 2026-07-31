@@ -1,5 +1,7 @@
 # Wiki output location is an optional per-project override stored in the registry
 
+> **Extended by COD-104 for headless callers.** The GUI/app adapter still resolves this ADR's registry `outputPath`. The Live endpoint still bypasses that registry (ADR-0020), so its equivalent launch-time override is the absolute `CODEWIKI_TARGET` + `CODEWIKI_WIKI_DIR` environment pair. These are sibling adapter inputs, not competing settings; no precedence exists between them inside one adapter.
+
 > **Builds on [ADR-0009](0009-multi-project-switcher.md) and [ADR-0004](0004-pages-stored-as-mdx.md).** Until now a project's `path` did double duty: it was both the source root *and* — via `join(path, ".codewiki")` — the wiki's output location. This ADR breaks that coupling so an external repo can be documented without writing a `.codewiki/` folder into it. The output location is a new optional field on `Project` in the same `~/.codewiki/config.json` registry; it is machine-local, per-user, and never travels with the source repo.
 
 ## Decision

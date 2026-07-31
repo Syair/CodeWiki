@@ -113,12 +113,20 @@ CodeWiki also ships a stdio MCP server for agents that want to read the wiki —
     "codewiki": {
       "command": "codewiki-mcp",
       "env": {
-        "CODEWIKI_TARGET": "/absolute/path/to/repo"
+        "CODEWIKI_TARGET": "/absolute/path/to/repo",
+        "CODEWIKI_WIKI_DIR": "/absolute/path/to/wiki"
       }
     }
   }
 }
 ```
+
+`CODEWIKI_WIKI_DIR` is optional. When omitted, the Live endpoint uses
+`<CODEWIKI_TARGET>/.codewiki`. When supplied, it is the literal wiki directory
+containing `index.json` and the Page files; both environment values must be
+absolute paths. They form one process-level `WikiTarget`, so a per-tool `cwd`
+cannot select a different source repository while the external wiki is bound.
+Configure a separate `codewiki-mcp` server for each external source/wiki pair.
 
 The MCP server exposes:
 

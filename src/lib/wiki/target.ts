@@ -1,5 +1,5 @@
-import { access } from "node:fs/promises";
-import { join } from "node:path";
+import { stat } from "node:fs/promises";
+import { isAbsolute, join, resolve } from "node:path";
 import {
   effectiveWikiDir,
   getCurrentProject,
@@ -37,8 +37,9 @@ export async function getTargetCwd(): Promise<string> {
  * the wiki layer as explicit values rather than re-derived in leaf code.
  *
  * Two sibling adapters resolve it, co-located here: {@link resolveAppWikiTarget}
- * (the registry-aware GUI path) and {@link resolveAgentWikiTarget} (the env-aware,
- * in-repo Live-endpoint path). The two diverge by design — see ADR-0020/0023.
+ * (the registry-aware GUI path) and {@link resolveAgentWikiTarget} (the
+ * environment-aware Live-endpoint path). The two diverge by design — see
+ * ADR-0020/0023.
  */
 export type WikiTarget = { cwd: string; wikiDir: string };
 
@@ -77,27 +78,90 @@ export async function resolveAppWikiTarget(
 }
 
 /**
- * The **agent** adapter (COD-44): resolve + validate a {@link WikiTarget} for a
- * headless caller (the Live endpoint). `cwd = callCwd ?? CODEWIKI_TARGET ??
- * process.cwd()`. The multi-project registry is intentionally bypassed — it
- * tracks the human's GUI selection, the wrong thing for an agent working inside
- * some repo — so `wikiDir` is always the in-repo `<cwd>/.codewiki` (ADR-0020/0023).
- * Unlike the app adapter, this *validates* the wiki exists and throws
- * {@link WikiNotGeneratedError} if not. Its sibling tolerates a not-yet-generated
- * wiki; that asymmetry is deliberate.
+ * The **agent** adapter (COD-44/COD-104): resolve + validate a
+ * {@link WikiTarget} for a headless caller (the Live endpoint). The
+ * multi-project registry is intentionally bypassed — it tracks the human's GUI
+ * selection, the wrong thing for an agent working inside some repo.
+ *
+ * By default, `cwd = callCwd ?? CODEWIKI_TARGET ?? process.cwd()` and
+ * `wikiDir = join(cwd, WIKI_DIR)`. An out-of-repo wiki is configured by the
+ * absolute pair `CODEWIKI_TARGET` + `CODEWIKI_WIKI_DIR`. The pair is
+ * process-scoped: once configured, a differing per-call `cwd` is rejected
+ * instead of combining one project's source root with another project's wiki.
+ *
+ * Unlike the app adapter, this validates the wiki directory exists and throws
+ * {@link WikiNotGeneratedError} if not. Its sibling tolerates a not-yet-
+ * generated wiki; that asymmetry is deliberate.
  */
 export async function resolveAgentWikiTarget(
   callCwd?: string,
 ): Promise<WikiTarget> {
-  const cwd = callCwd ?? process.env.CODEWIKI_TARGET ?? process.cwd();
-  const wikiDir = join(cwd, WIKI_DIR);
+  const configuredCwd = process.env.CODEWIKI_TARGET;
+  const configuredWikiDir = process.env.CODEWIKI_WIKI_DIR;
+
+  let cwd: string;
+  let wikiDir: string;
+  let cwdSource: "call cwd" | "CODEWIKI_TARGET" | "process.cwd()";
+  let wikiDirSource: "CODEWIKI_WIKI_DIR" | "in-repo default";
+
+  if (configuredWikiDir !== undefined) {
+    if (!configuredWikiDir.trim()) {
+      throw new WikiNotGeneratedError(
+        "Invalid CodeWiki target configuration: CODEWIKI_WIKI_DIR is empty.",
+      );
+    }
+    if (!configuredCwd?.trim()) {
+      throw new WikiNotGeneratedError(
+        "Invalid CodeWiki target configuration: CODEWIKI_WIKI_DIR must be " +
+          "paired with CODEWIKI_TARGET.",
+      );
+    }
+    if (!isAbsolute(configuredCwd) || !isAbsolute(configuredWikiDir)) {
+      throw new WikiNotGeneratedError(
+        "Invalid CodeWiki target configuration: CODEWIKI_TARGET and " +
+          "CODEWIKI_WIKI_DIR must both be absolute paths.",
+      );
+    }
+    if (callCwd && !samePath(callCwd, configuredCwd)) {
+      throw new WikiNotGeneratedError(
+        `Invalid CodeWiki target configuration: per-call cwd ${callCwd} ` +
+          `does not match CODEWIKI_TARGET ${configuredCwd}. ` +
+          "CODEWIKI_WIKI_DIR is bound to that source root; start a separate " +
+          "CodeWiki MCP server for another project.",
+      );
+    }
+    cwd = configuredCwd;
+    wikiDir = configuredWikiDir;
+    cwdSource = "CODEWIKI_TARGET";
+    wikiDirSource = "CODEWIKI_WIKI_DIR";
+  } else {
+    cwd = callCwd ?? configuredCwd ?? process.cwd();
+    wikiDir = join(cwd, WIKI_DIR);
+    cwdSource = callCwd
+      ? "call cwd"
+      : configuredCwd !== undefined
+        ? "CODEWIKI_TARGET"
+        : "process.cwd()";
+    wikiDirSource = "in-repo default";
+  }
+
   try {
-    await access(wikiDir);
+    const info = await stat(wikiDir);
+    if (!info.isDirectory()) throw new Error("not a directory");
   } catch {
     throw new WikiNotGeneratedError(
-      `Not a CodeWiki project: no ${WIKI_DIR}/ directory at ${cwd}. ` +
-        `Point CODEWIKI_TARGET at a codebase whose wiki has been generated.`,
+      `Not a CodeWiki project: wiki directory ${wikiDir} ` +
+        `(from ${wikiDirSource}) does not exist or is not a directory. ` +
+        `Source root: ${cwd} (from ${cwdSource}).`,
     );
   }
   return { cwd, wikiDir };
+}
+
+function samePath(a: string, b: string): boolean {
+  const left = resolve(a);
+  const right = resolve(b);
+  return process.platform === "win32"
+    ? left.toLowerCase() === right.toLowerCase()
+    : left === right;
 }

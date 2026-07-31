@@ -5,7 +5,8 @@
  * A stdio MCP server an external agent registers as `command: "codewiki-mcp"`.
  * It exposes the wiki's read surface (routing map + pages) and the expand /
  * find-related operations, operating on the codebase named by CODEWIKI_TARGET
- * (or the current directory). See the bundle entry at src/lib/mcp/main.ts.
+ * (or the current directory) and, when configured, the out-of-repo wiki named
+ * by CODEWIKI_WIKI_DIR. See the bundle entry at src/lib/mcp/main.ts.
  *
  * This shim just loads the esbuild bundle, which runs the server on import.
  */

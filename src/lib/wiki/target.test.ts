@@ -65,15 +65,19 @@ describe("resolveAppWikiTarget", () => {
 describe("resolveAgentWikiTarget", () => {
   let cwd: string;
   const prevTarget = process.env.CODEWIKI_TARGET;
+  const prevWikiDir = process.env.CODEWIKI_WIKI_DIR;
 
   beforeEach(async () => {
     cwd = await mkdtemp(join(tmpdir(), "agent-target-"));
     delete process.env.CODEWIKI_TARGET;
+    delete process.env.CODEWIKI_WIKI_DIR;
   });
   afterEach(async () => {
     await rm(cwd, { recursive: true, force: true });
     if (prevTarget === undefined) delete process.env.CODEWIKI_TARGET;
     else process.env.CODEWIKI_TARGET = prevTarget;
+    if (prevWikiDir === undefined) delete process.env.CODEWIKI_WIKI_DIR;
+    else process.env.CODEWIKI_WIKI_DIR = prevWikiDir;
   });
 
   it("resolves cwd + the in-repo wikiDir when .codewiki exists", async () => {
@@ -95,9 +99,60 @@ describe("resolveAgentWikiTarget", () => {
     expect(t).toEqual({ cwd, wikiDir: join(cwd, WIKI_DIR) });
   });
 
-  it("bypasses the registry — wikiDir is always the in-repo .codewiki", async () => {
+  it("bypasses the registry and defaults wikiDir to the in-repo .codewiki", async () => {
     await mkdir(join(cwd, WIKI_DIR), { recursive: true });
     const t = await resolveAgentWikiTarget(cwd);
     expect(t.wikiDir).toBe(join(cwd, WIKI_DIR));
+  });
+
+  it("resolves an absolute out-of-repo wiki from the paired env configuration", async () => {
+    const wikiDir = await mkdtemp(join(tmpdir(), "agent-wiki-"));
+    try {
+      process.env.CODEWIKI_TARGET = cwd;
+      process.env.CODEWIKI_WIKI_DIR = wikiDir;
+      await expect(resolveAgentWikiTarget()).resolves.toEqual({ cwd, wikiDir });
+      await expect(resolveAgentWikiTarget(cwd)).resolves.toEqual({ cwd, wikiDir });
+    } finally {
+      await rm(wikiDir, { recursive: true, force: true });
+    }
+  });
+
+  it("requires CODEWIKI_WIKI_DIR to be paired with CODEWIKI_TARGET", async () => {
+    process.env.CODEWIKI_WIKI_DIR = cwd;
+    await expect(resolveAgentWikiTarget()).rejects.toThrow(
+      "must be paired with CODEWIKI_TARGET",
+    );
+  });
+
+  it("requires both configured paths to be absolute", async () => {
+    process.env.CODEWIKI_TARGET = cwd;
+    process.env.CODEWIKI_WIKI_DIR = "relative-wiki";
+    await expect(resolveAgentWikiTarget()).rejects.toThrow(
+      "must both be absolute paths",
+    );
+  });
+
+  it("rejects a per-call cwd that would cross the configured target pair", async () => {
+    const wikiDir = await mkdtemp(join(tmpdir(), "agent-wiki-"));
+    const other = await mkdtemp(join(tmpdir(), "agent-other-"));
+    try {
+      process.env.CODEWIKI_TARGET = cwd;
+      process.env.CODEWIKI_WIKI_DIR = wikiDir;
+      await expect(resolveAgentWikiTarget(other)).rejects.toThrow(
+        "does not match CODEWIKI_TARGET",
+      );
+    } finally {
+      await rm(wikiDir, { recursive: true, force: true });
+      await rm(other, { recursive: true, force: true });
+    }
+  });
+
+  it("names the external wiki path and its source when it is missing", async () => {
+    const missing = join(cwd, "missing-wiki");
+    process.env.CODEWIKI_TARGET = cwd;
+    process.env.CODEWIKI_WIKI_DIR = missing;
+    await expect(resolveAgentWikiTarget()).rejects.toThrow(
+      `wiki directory ${missing} (from CODEWIKI_WIKI_DIR)`,
+    );
   });
 });

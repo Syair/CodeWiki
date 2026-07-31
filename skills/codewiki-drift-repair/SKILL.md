@@ -4,7 +4,8 @@ description: >
   Repair the CodeWiki wiki pages your code changes made stale or broken, in
   the same session as the change (ADR-0028). Use at the seam where a unit of
   work completes — before committing, or when wrapping up a coding task in a
-  repo that has a `.codewiki/` wiki. Triggers: about to commit code changes,
+  repo that CodeWiki documents. The wiki may be in-repo or in a separately
+  configured wiki directory. Triggers: about to commit code changes,
   "update the wiki", "fix stale docs", a nudge saying pages went stale, or
   finishing any task that edited source files a wiki page cites.
 ---
@@ -65,7 +66,8 @@ finish.
 - **Don't gold-plate.** Update what your change invalidated; don't rewrite
   healthy sections, and don't create new pages unless your change introduced
   a genuinely undocumented subsystem (then `check_dedup` first).
-- **Never hand-edit `.codewiki/*.mdx` or `index.json`.** All writes go
+- **Never hand-edit Page MDX or `index.json`, wherever the wiki dir lives.**
+  All writes go
   through `save_page`, which stamps identity, provenance, and drift hashes.
 
 ## Optional nudge hook
@@ -75,4 +77,6 @@ The npm package ships `codewiki-drift-nudge` (`bin/codewiki-drift-nudge.mjs`)
 and **always exits 0**. Wire it wherever you want a reminder (a git
 `pre-commit` hook, a Claude Code Stop hook, a CI step). It never blocks a
 commit: wiki freshness is never worth failing a human's commit for. The nudge
-is the reminder; this skill is the repair.
+is the reminder; this skill is the repair. For an external wiki, configure the
+same absolute `CODEWIKI_TARGET` + `CODEWIKI_WIKI_DIR` pair used by
+`codewiki-mcp`.

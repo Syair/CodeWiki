@@ -7,7 +7,9 @@
  * deliberately bypasses the multi-project registry that `getTargetCwd` consults
  * (the registry tracks the human's GUI selection, which is wrong for a headless
  * agent working inside some repo): an MCP call documents `cwd ?? CODEWIKI_TARGET
- * ?? process.cwd()`, never the desktop app's current project.
+ * ?? process.cwd()`, never the desktop app's current project. Its wiki lives at
+ * `CODEWIKI_WIKI_DIR` when that absolute path is paired with
+ * `CODEWIKI_TARGET`; otherwise it defaults to `<cwd>/.codewiki`.
  */
 
 import {
