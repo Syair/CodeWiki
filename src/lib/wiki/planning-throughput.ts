@@ -1,7 +1,101 @@
+import type { AgentCall } from "@/lib/agents";
 import type { OutlinePhase } from "./outline-phase";
-import type { TokenUsage } from "./token-usage";
+import { estimateTokens, type TokenUsage } from "./token-usage";
 
 export type PlanningRunStatus = "running" | "completed" | "failed" | "cancelled";
+
+/* ------------------------------------------------------------------------ */
+/* Per-invocation cost attribution (COD-106)                                 */
+/* ------------------------------------------------------------------------ */
+
+/** Most records a run keeps. Overflow increments `droppedInvocations` —
+ * a bounded history that says how much it dropped, never a silent cap. */
+export const MAX_INVOCATION_RECORDS = 200;
+/** Unit ids are bounded identifiers (slice ids); clamp defensively. */
+const MAX_UNIT_CHARS = 120;
+/** Tool histograms are bounded at the adapter (3 known names + "other");
+ * clamp defensively in case a record arrives from elsewhere. */
+const MAX_TOOL_NAMES = 8;
+
+/** The pipeline stages cost is attributed to. `other` catches records whose
+ * caller supplied an unrecognized label — never dropped, never invented. */
+export const PLANNING_STAGES = [
+  "survey",
+  "outline",
+  "scout",
+  "merge",
+  "generation",
+  "other",
+] as const;
+export type PlanningStage = (typeof PLANNING_STAGES)[number];
+
+/**
+ * Token counts with explicit provenance (COD-106 AC): `provider` = exact
+ * counts the API reported; `estimated` = char-based approximation;
+ * `unavailable` = no basis at all (nothing came back to estimate from).
+ * Optional fields (cached/reasoning) are absent when the source cannot
+ * observe them — absence means unavailable, never zero.
+ */
+export type PlanningTokenAttribution = {
+  source: "provider" | "estimated" | "unavailable";
+  promptTokens: number;
+  outputTokens: number;
+  cachedInputTokens?: number;
+  reasoningTokens?: number;
+};
+
+/**
+ * One attributed unit of Planning cost: a real Agent invocation, or an
+ * avoided one (cache hit). Counts, sizes, durations, and bounded identifiers
+ * only — prompts, tool arguments/results, source content, and credentials
+ * never enter this record.
+ */
+export type PlanningInvocationRecord = {
+  stage: PlanningStage;
+  /** Bounded unit id inside the stage (e.g. slice id "area:auth"). */
+  unit?: string;
+  agentId: string;
+  model: string | null;
+  /** Adapter transport; absent when the adapter reported nothing (fakes). */
+  transport?: "api" | "cli";
+  tokens: PlanningTokenAttribution;
+  /** Provider request rounds; absent = unobservable (CLI). */
+  apiRounds?: number;
+  /** Repository tool calls by tool name; absent = unobservable (CLI). */
+  toolCalls?: Record<string, number>;
+  retries?: number;
+  durationMs: number;
+  /** Bounded reason vocabulary from the Agent port (AgentTerminalReason). */
+  terminalReason: string;
+  requestChars?: number;
+  responseChars?: number;
+  toolResultChars?: number;
+  /** True when no Agent ran (scout-cache hit) — visible but never counted
+   * as a real invocation. */
+  avoided?: boolean;
+  /** True for speculative scout-ahead work. */
+  speculative?: boolean;
+};
+
+/** Aggregated cost for one stage — the drill-down row in the Plan summary. */
+export type PlanningStageCost = {
+  stage: PlanningStage;
+  calls: number;
+  avoidedCalls: number;
+  speculativeCalls: number;
+  /** How many of `calls` carried exact provider-reported tokens. */
+  providerReportedCalls: number;
+  promptTokens: number;
+  outputTokens: number;
+  cachedInputTokens: number;
+  reasoningTokens: number;
+  apiRounds: number;
+  toolCalls: Record<string, number>;
+  retries: number;
+  durationMs: number;
+  failures: number;
+  terminalReasons: Record<string, number>;
+};
 
 export type PlanningThroughput = {
   runId: string;
@@ -22,6 +116,10 @@ export type PlanningThroughput = {
   speculativeDiscarded: number;
   hiddenPlanningMs: number;
   foregroundWaitSavedMs: number;
+  /** Bounded per-invocation cost log (COD-106). */
+  invocations: PlanningInvocationRecord[];
+  /** Records dropped once the bounded log filled — visible, not silent. */
+  droppedInvocations: number;
 };
 
 export type PlanningRunSummary = {
@@ -50,6 +148,14 @@ export type PlanningRunSummary = {
   speculativeDiscarded: number;
   hiddenPlanningMs: number;
   foregroundWaitSavedMs: number;
+  /* COD-106 attribution — optional so pre-COD-106 persisted summaries
+   * (COD-95 history) remain valid values of this type when read back. */
+  stageCosts?: PlanningStageCost[];
+  /** Set when any invocation ended in `tool-budget-exhausted` — the stage
+   * (and unit) responsible for a tool-round-budget failure. */
+  budgetExhausted?: { stage: PlanningStage; unit?: string };
+  invocations?: PlanningInvocationRecord[];
+  droppedInvocations?: number;
 };
 
 function elapsedMs(from: string, to: string): number {
@@ -83,7 +189,178 @@ export function emptyPlanningThroughput(now = new Date().toISOString()): Plannin
     speculativeDiscarded: 0,
     hiddenPlanningMs: 0,
     foregroundWaitSavedMs: 0,
+    invocations: [],
+    droppedInvocations: 0,
   };
+}
+
+/**
+ * Append one attributed invocation to the run's bounded log. Identifiers are
+ * clamped here — the single chokepoint — so no unbounded string reaches the
+ * live snapshot or the persisted history.
+ */
+export function recordInvocation(
+  throughput: PlanningThroughput,
+  record: PlanningInvocationRecord,
+): void {
+  if (throughput.invocations.length >= MAX_INVOCATION_RECORDS) {
+    throughput.droppedInvocations += 1;
+    return;
+  }
+  const toolCalls = record.toolCalls
+    ? Object.fromEntries(Object.entries(record.toolCalls).slice(0, MAX_TOOL_NAMES))
+    : undefined;
+  throughput.invocations.push({
+    ...record,
+    ...(record.unit !== undefined ? { unit: record.unit.slice(0, MAX_UNIT_CHARS) } : {}),
+    ...(toolCalls ? { toolCalls } : {}),
+  });
+}
+
+/**
+ * Build the attribution record for one observed Agent call (the metering
+ * sink's job, COD-106). Token provenance: exact `usage` → `provider`;
+ * otherwise a char-based estimate → `estimated`; a failed/cancelled call
+ * with no output and no usage → `unavailable` (we refuse to guess what a
+ * request that may never have reached the provider consumed).
+ *
+ * Only sizes and bounded labels leave the call — never `call.prompt` or
+ * `call.output` themselves.
+ */
+export function invocationRecordFromCall(input: {
+  call: AgentCall;
+  agent: { id: string; model: string | null };
+  /** Stage when the call carries no attribution (e.g. per-page generation
+   * invokes that don't label themselves). */
+  fallbackStage?: PlanningStage;
+  speculative?: boolean;
+}): PlanningInvocationRecord {
+  const { call } = input;
+  const attributedStage = call.attribution?.stage ?? input.fallbackStage;
+  const stage: PlanningStage =
+    attributedStage && (PLANNING_STAGES as readonly string[]).includes(attributedStage)
+      ? (attributedStage as PlanningStage)
+      : "other";
+  const tokens: PlanningTokenAttribution = call.usage
+    ? {
+        source: "provider",
+        promptTokens: call.usage.inputTokens,
+        outputTokens: call.usage.outputTokens,
+        ...(call.usage.cachedInputTokens !== undefined
+          ? { cachedInputTokens: call.usage.cachedInputTokens }
+          : {}),
+        ...(call.usage.reasoningTokens !== undefined
+          ? { reasoningTokens: call.usage.reasoningTokens }
+          : {}),
+      }
+    : call.code === 0 || call.output.length > 0
+      ? {
+          source: "estimated",
+          promptTokens: estimateTokens(call.prompt),
+          outputTokens: estimateTokens(call.output),
+        }
+      : { source: "unavailable", promptTokens: 0, outputTokens: 0 };
+  const invocation = call.invocation;
+  return {
+    stage,
+    ...(call.attribution?.unit !== undefined ? { unit: call.attribution.unit } : {}),
+    agentId: input.agent.id,
+    model: input.agent.model,
+    ...(invocation ? { transport: invocation.transport } : {}),
+    tokens,
+    ...(invocation?.apiRounds !== undefined ? { apiRounds: invocation.apiRounds } : {}),
+    ...(invocation?.toolCalls ? { toolCalls: invocation.toolCalls } : {}),
+    ...(invocation?.retries !== undefined ? { retries: invocation.retries } : {}),
+    durationMs: call.durationMs,
+    terminalReason:
+      invocation?.terminalReason ??
+      (call.code === 0 ? "completed" : call.code === 143 ? "cancelled" : "error"),
+    ...(invocation?.requestChars !== undefined
+      ? { requestChars: invocation.requestChars }
+      : {}),
+    ...(invocation?.responseChars !== undefined
+      ? { responseChars: invocation.responseChars }
+      : {}),
+    ...(invocation?.toolResultChars !== undefined
+      ? { toolResultChars: invocation.toolResultChars }
+      : {}),
+    ...(input.speculative ? { speculative: true } : {}),
+  };
+}
+
+/** The avoided-invocation record for a scout-cache hit: visible in the cost
+ * log, excluded from every call count (COD-106 AC). */
+export function avoidedInvocationRecord(input: {
+  stage: PlanningStage;
+  unit?: string;
+  agent: { id: string; model: string | null };
+  speculative?: boolean;
+}): PlanningInvocationRecord {
+  return {
+    stage: input.stage,
+    ...(input.unit !== undefined ? { unit: input.unit } : {}),
+    agentId: input.agent.id,
+    model: input.agent.model,
+    tokens: { source: "unavailable", promptTokens: 0, outputTokens: 0 },
+    durationMs: 0,
+    terminalReason: "cache-hit",
+    avoided: true,
+    ...(input.speculative ? { speculative: true } : {}),
+  };
+}
+
+/** Group the invocation log into per-stage totals, in pipeline order. */
+export function aggregateStageCosts(
+  invocations: readonly PlanningInvocationRecord[],
+): PlanningStageCost[] {
+  const byStage = new Map<PlanningStage, PlanningStageCost>();
+  for (const record of invocations) {
+    const stage = PLANNING_STAGES.includes(record.stage) ? record.stage : "other";
+    let cost = byStage.get(stage);
+    if (!cost) {
+      cost = {
+        stage,
+        calls: 0,
+        avoidedCalls: 0,
+        speculativeCalls: 0,
+        providerReportedCalls: 0,
+        promptTokens: 0,
+        outputTokens: 0,
+        cachedInputTokens: 0,
+        reasoningTokens: 0,
+        apiRounds: 0,
+        toolCalls: {},
+        retries: 0,
+        durationMs: 0,
+        failures: 0,
+        terminalReasons: {},
+      };
+      byStage.set(stage, cost);
+    }
+    if (record.avoided) {
+      cost.avoidedCalls += 1;
+      continue; // never counted as a real invocation (COD-106 AC)
+    }
+    cost.calls += 1;
+    if (record.speculative) cost.speculativeCalls += 1;
+    if (record.tokens.source === "provider") cost.providerReportedCalls += 1;
+    cost.promptTokens += record.tokens.promptTokens;
+    cost.outputTokens += record.tokens.outputTokens;
+    cost.cachedInputTokens += record.tokens.cachedInputTokens ?? 0;
+    cost.reasoningTokens += record.tokens.reasoningTokens ?? 0;
+    cost.apiRounds += record.apiRounds ?? 0;
+    for (const [name, count] of Object.entries(record.toolCalls ?? {})) {
+      cost.toolCalls[name] = (cost.toolCalls[name] ?? 0) + count;
+    }
+    cost.retries += record.retries ?? 0;
+    cost.durationMs += record.durationMs;
+    if (record.terminalReason !== "completed") cost.failures += 1;
+    cost.terminalReasons[record.terminalReason] =
+      (cost.terminalReasons[record.terminalReason] ?? 0) + 1;
+  }
+  return PLANNING_STAGES.filter((stage) => byStage.has(stage)).map(
+    (stage) => byStage.get(stage)!,
+  );
 }
 
 export function transitionPlanningThroughput(
@@ -191,6 +468,10 @@ export function summarizePlanningThroughput(input: {
   const successfulPages = input.pages.filter((page) => page.status === "done").length;
   const failedPages = input.pages.filter((page) => page.status === "failed").length;
   const generationMs = phaseDurationsMs.batching ?? 0;
+  const invocations = input.throughput.invocations;
+  const exhausted = invocations.find(
+    (record) => record.terminalReason === "tool-budget-exhausted",
+  );
   return {
     runId: input.throughput.runId,
     startedAt: input.throughput.startedAt,
@@ -225,6 +506,17 @@ export function summarizePlanningThroughput(input: {
     speculativeDiscarded: input.throughput.speculativeDiscarded,
     hiddenPlanningMs: input.throughput.hiddenPlanningMs,
     foregroundWaitSavedMs: input.throughput.foregroundWaitSavedMs,
+    stageCosts: aggregateStageCosts(invocations),
+    ...(exhausted
+      ? {
+          budgetExhausted: {
+            stage: exhausted.stage,
+            ...(exhausted.unit !== undefined ? { unit: exhausted.unit } : {}),
+          },
+        }
+      : {}),
+    invocations: [...invocations],
+    droppedInvocations: input.throughput.droppedInvocations,
   };
 }
 

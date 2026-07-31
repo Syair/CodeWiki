@@ -60,6 +60,15 @@ export type RepositoryAccessPolicy =
   | { mode: "scoped"; paths: readonly string[] }
   | { mode: "full" };
 
+/**
+ * Telemetry-only labels attributing an invocation to a pipeline stage
+ * (COD-106). Never alters the request or the prompt — decorators carry it
+ * through to metering sinks so cost can be broken down by stage and unit
+ * (e.g. `{ stage: "scout", unit: "area:auth" }`). Values must be bounded
+ * identifiers, never prompt or source content.
+ */
+export type AgentAttribution = { stage: string; unit?: string };
+
 export type AgentInvokeOptions = {
   /** Working directory for the run. Defaults to process.cwd(). */
   cwd?: string;
@@ -71,6 +80,53 @@ export type AgentInvokeOptions = {
    * {@link RepositoryAccessPolicy} for the default rationale and the CLI
    * enforcement limitation). */
   repositoryAccess?: RepositoryAccessPolicy;
+  /** Cost-attribution labels for metering sinks (COD-106). */
+  attribution?: AgentAttribution;
+};
+
+/**
+ * Why an invocation ended — a small bounded vocabulary that is safe to
+ * persist and display (COD-106). Never raw provider text: provider error
+ * detail stays in `stderr`, which telemetry must not persist.
+ */
+export type AgentTerminalReason =
+  | "completed"
+  | "cancelled"
+  | "error"
+  | "provider-error"
+  | "network-error"
+  | "malformed-response"
+  | "output-limit"
+  | "content-filter"
+  | "provider-capacity"
+  | "no-final-answer"
+  | "tool-budget-exhausted"
+  | "policy-violation"
+  | "tool-error";
+
+/**
+ * Per-invocation observability an adapter can attach to its result (COD-106).
+ * Counts and sizes only — no prompts, tool arguments, tool results, source
+ * content, or credentials ever appear here.
+ *
+ * Optional fields are **absent when unobservable**, and adapters must not
+ * fabricate them: a CLI adapter cannot see its agent's internal rounds or
+ * tool use, so it reports only `transport` and `terminalReason`. The API
+ * adapter reports everything.
+ */
+export type AgentInvocationTelemetry = {
+  transport: "api" | "cli";
+  terminalReason: AgentTerminalReason;
+  /** Provider request rounds actually initiated. Absent = unobservable. */
+  apiRounds?: number;
+  /** Repository tool calls by tool name (unknown names bucket as "other"). */
+  toolCalls?: Record<string, number>;
+  /** Transient retry attempts beyond each round's first request. */
+  retries?: number;
+  /** Size evidence only, in characters — never the content itself. */
+  requestChars?: number;
+  responseChars?: number;
+  toolResultChars?: number;
 };
 
 /**
@@ -112,7 +168,11 @@ export type AgentUsage = {
   reasoningTokens?: number;
 };
 
-export type AgentResult = CollectResult & { usage?: AgentUsage };
+export type AgentResult = CollectResult & {
+  usage?: AgentUsage;
+  /** Per-invocation observability (COD-106). Absent from legacy/fake results. */
+  invocation?: AgentInvocationTelemetry;
+};
 
 /**
  * One coding-agent invocation behind a single method. The prompt travels over
@@ -155,16 +215,29 @@ export function createCliAgent(
     version: status.version,
     model: model ?? null,
     effort: effort ?? null,
-    invoke(prompt, opts = {}) {
+    async invoke(prompt, opts = {}) {
       // Advisory-only: the CLI transport cannot hard-enforce a repository
       // access policy (see RepositoryAccessPolicy).
       const preamble = repositoryAccessPreamble(opts.repositoryAccess);
       const effective = preamble ? `${preamble}\n\n${prompt}` : prompt;
       const child = invokeAgent(status, effective, { cwd: opts.cwd, model, effort });
-      return collectAgentOutput(child, {
+      const res = await collectAgentOutput(child, {
         signal: opts.signal,
         onChunk: opts.onChunk,
       });
+      // A CLI cannot observe its agent's internal rounds or tool use, so
+      // telemetry reports only what is real here — no fabricated parity with
+      // the API adapter (COD-106).
+      return {
+        ...res,
+        invocation: {
+          transport: "cli",
+          terminalReason:
+            res.code === 0 ? "completed" : res.code === 143 ? "cancelled" : "error",
+          requestChars: effective.length,
+          responseChars: res.stdout.length,
+        },
+      };
     },
   };
 }
@@ -199,6 +272,7 @@ function normalizeResponse(r: FakeResponse): AgentResult {
     stderr: r.stderr ?? "",
     code: r.code ?? 0,
     ...(r.usage ? { usage: r.usage } : {}),
+    ...(r.invocation ? { invocation: r.invocation } : {}),
   };
 }
 

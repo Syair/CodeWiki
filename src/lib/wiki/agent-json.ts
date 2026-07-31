@@ -18,7 +18,7 @@
  */
 
 import type { ZodType } from "zod";
-import type { Agent, RepositoryAccessPolicy } from "@/lib/agents";
+import type { Agent, AgentAttribution, RepositoryAccessPolicy } from "@/lib/agents";
 
 export type AgentJsonOutcome<T> =
   | { ok: true; value: T }
@@ -48,6 +48,8 @@ export type GenerateValidatedJsonInput<S, T> = {
   cwd?: string;
   /** Repository access for every attempt (COD-105). Omitted ⇒ `full`. */
   repositoryAccess?: RepositoryAccessPolicy;
+  /** Cost-attribution labels forwarded to metering sinks (COD-106). */
+  attribution?: AgentAttribution;
   signal?: AbortSignal;
   /** Live stdout sink for progress UIs. */
   onChunk?: (chunk: string) => void;
@@ -78,6 +80,7 @@ export async function generateValidatedJson<S, T>(
       signal: input.signal,
       onChunk: input.onChunk,
       ...(input.repositoryAccess ? { repositoryAccess: input.repositoryAccess } : {}),
+      ...(input.attribution ? { attribution: input.attribution } : {}),
     });
     if (input.signal?.aborted) return { ok: false, error: "Cancelled" };
     if (res.code !== 0) {

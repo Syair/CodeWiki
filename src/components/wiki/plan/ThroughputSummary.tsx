@@ -1,13 +1,113 @@
 "use client";
 
-import { Activity } from "lucide-react";
-import type { PlanningRunSummary } from "@/lib/wiki/planning-throughput";
+import { Activity, AlertTriangle } from "lucide-react";
+import type {
+  PlanningRunSummary,
+  PlanningStageCost,
+} from "@/lib/wiki/planning-throughput";
 
 function duration(ms: number): string {
   if (ms < 1_000) return `${ms}ms`;
   const seconds = ms / 1_000;
   if (seconds < 60) return `${seconds.toFixed(seconds < 10 ? 1 : 0)}s`;
   return `${Math.floor(seconds / 60)}m ${Math.round(seconds % 60)}s`;
+}
+
+/** Token total with provenance: exact when every call reported provider
+ * counts, `~` when all estimated, `≈` when mixed (COD-106). */
+function stageTokens(cost: PlanningStageCost): string {
+  const total = cost.promptTokens + cost.outputTokens;
+  const marker =
+    cost.calls === 0 || cost.providerReportedCalls === cost.calls
+      ? ""
+      : cost.providerReportedCalls === 0
+        ? "~"
+        : "≈";
+  return `${marker}${total.toLocaleString()}`;
+}
+
+function toolCallSummary(cost: PlanningStageCost): { total: number; detail: string } {
+  const entries = Object.entries(cost.toolCalls);
+  return {
+    total: entries.reduce((sum, [, count]) => sum + count, 0),
+    detail: entries.map(([name, count]) => `${name}: ${count}`).join(", "),
+  };
+}
+
+/** Per-stage cost drill-down (COD-106). "—" means unobservable (CLI agents
+ * cannot report rounds or tool use), never zero. */
+function StageCostTable({ summary }: { summary: PlanningRunSummary }) {
+  const stages = summary.stageCosts;
+  if (!stages || stages.length === 0) return null;
+  const anyApi = stages.some((cost) => cost.apiRounds > 0);
+  return (
+    <details className="mx-auto mt-2 max-w-3xl text-xs text-muted-foreground">
+      <summary className="cursor-pointer select-none font-medium text-foreground">
+        Cost by stage
+      </summary>
+      {summary.budgetExhausted && (
+        <p className="mt-1.5 flex items-center gap-1.5 text-amber-700 dark:text-amber-500">
+          <AlertTriangle className="size-3.5" aria-hidden="true" />
+          Tool-round budget exhausted in <strong>{summary.budgetExhausted.stage}</strong>
+          {summary.budgetExhausted.unit ? ` (${summary.budgetExhausted.unit})` : ""}
+        </p>
+      )}
+      <div className="mt-1.5 overflow-x-auto">
+        <table className="w-full border-collapse text-left">
+          <thead>
+            <tr className="border-b border-border text-muted-foreground">
+              <th className="py-1 pr-3 font-medium">Stage</th>
+              <th className="py-1 pr-3 font-medium">Calls</th>
+              <th className="py-1 pr-3 font-medium">Tokens</th>
+              {anyApi && <th className="py-1 pr-3 font-medium">Rounds</th>}
+              {anyApi && <th className="py-1 pr-3 font-medium">Tool calls</th>}
+              <th className="py-1 pr-3 font-medium">Retries</th>
+              <th className="py-1 pr-3 font-medium">Time</th>
+              <th className="py-1 font-medium">Failures</th>
+            </tr>
+          </thead>
+          <tbody>
+            {stages.map((cost) => {
+              const tools = toolCallSummary(cost);
+              const reasonDetail = Object.entries(cost.terminalReasons)
+                .map(([reason, count]) => `${reason}: ${count}`)
+                .join(", ");
+              return (
+                <tr key={cost.stage} className="border-b border-border/50">
+                  <td className="py-1 pr-3 text-foreground">
+                    {cost.stage}
+                    {cost.speculativeCalls > 0 ? ` (${cost.speculativeCalls} spec.)` : ""}
+                  </td>
+                  <td className="py-1 pr-3" title={reasonDetail}>
+                    {cost.calls}
+                    {cost.avoidedCalls > 0 ? ` (+${cost.avoidedCalls} avoided)` : ""}
+                  </td>
+                  <td className="py-1 pr-3">{stageTokens(cost)}</td>
+                  {anyApi && (
+                    <td className="py-1 pr-3">{cost.apiRounds > 0 ? cost.apiRounds : "—"}</td>
+                  )}
+                  {anyApi && (
+                    <td className="py-1 pr-3" title={tools.detail}>
+                      {tools.total > 0 ? tools.total : "—"}
+                    </td>
+                  )}
+                  <td className="py-1 pr-3">{cost.retries}</td>
+                  <td className="py-1 pr-3">{duration(cost.durationMs)}</td>
+                  <td className="py-1">{cost.failures}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {(summary.droppedInvocations ?? 0) > 0 && (
+        <p className="mt-1 text-muted-foreground">
+          {summary.droppedInvocations} further invocation
+          {summary.droppedInvocations === 1 ? "" : "s"} not itemized (log bound reached).
+        </p>
+      )}
+    </details>
+  );
 }
 
 function phaseDuration(summary: PlanningRunSummary, phases: Array<keyof PlanningRunSummary["phaseDurationsMs"]>): number {
@@ -72,6 +172,7 @@ export function ThroughputSummary({
           </span>
         )}
       </div>
+      <StageCostTable summary={summary} />
     </section>
   );
 }

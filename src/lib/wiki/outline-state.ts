@@ -33,6 +33,7 @@ import {
   recordApprovedPages,
   recordCoverageRecompute,
   recordGroupedGeneration,
+  recordInvocation,
   recordPreparation,
   recordScoutCacheResult,
   recordSpeculativePlanning,
@@ -40,6 +41,7 @@ import {
   resumePlanningThroughput,
   summarizePlanningThroughput,
   transitionPlanningThroughput,
+  type PlanningInvocationRecord,
   type PlanningRunStatus,
   type PlanningRunSummary,
   type PlanningThroughput,
@@ -581,6 +583,17 @@ export function recordPlanningScoutCache(
 ): void {
   const state = getState(projectPath);
   recordScoutCacheResult(state.throughput, result);
+  state.updatedAt = nowIso();
+}
+
+/** Append one attributed invocation (or avoided invocation) to the run's
+ * bounded cost log (COD-106). */
+export function recordPlanningInvocation(
+  projectPath: string,
+  record: PlanningInvocationRecord,
+): void {
+  const state = getState(projectPath);
+  recordInvocation(state.throughput, record);
   state.updatedAt = nowIso();
 }
 

@@ -196,14 +196,19 @@ describe("withScoutCache", () => {
       return { ok: true as const, result: result({ candidates: [] }) };
     }) as typeof proposeSliceScout;
     const cacheResults: string[] = [];
-    const cached = withScoutCache(inner, { dir, onCache: (value) => cacheResults.push(value) });
+    const cached = withScoutCache(inner, {
+      dir,
+      // The wrapper reports the slice id so telemetry can attribute the
+      // avoided invocation (COD-106).
+      onCache: (value, sliceId) => cacheResults.push(`${value}:${sliceId}`),
+    });
 
     const a = await cached({ slice: slice(), agent: fakeAgent as never, cwd });
     const b = await cached({ slice: slice(), agent: fakeAgent as never, cwd });
 
     expect(a.ok && b.ok).toBe(true);
     expect(calls).toBe(1); // second call was a cache hit
-    expect(cacheResults).toEqual(["miss", "hit"]);
+    expect(cacheResults).toEqual([`miss:${slice().id}`, `hit:${slice().id}`]);
     const files = await readdir(dir);
     expect(files).toHaveLength(1);
     await rm(cwd, { recursive: true, force: true });

@@ -40,6 +40,7 @@ import {
   getAbortController,
   patchState,
   patchScout,
+  recordPlanningInvocation,
   recordPlanningScoutCache,
   recordPlanningValidationRetry,
   setError,
@@ -47,6 +48,10 @@ import {
   getState,
   type PreparedPlanningRun,
 } from "@/lib/wiki/outline-state";
+import {
+  avoidedInvocationRecord,
+  invocationRecordFromCall,
+} from "@/lib/wiki/planning-throughput";
 import { runScouts, proposeSliceScout, withScoutCache } from "@/lib/wiki/scout-run";
 import { scoutCacheDir } from "@/lib/wiki/layout";
 import { recordCall } from "@/lib/wiki/token-usage";
@@ -145,10 +150,17 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
   // Meter every agent call this pipeline makes into the run's *planning* bucket
   // (survey / outline / scouts / merge). Wrapping the port here means each pass
   // downstream stays untouched — it just uses `agent`. Estimated, not billed.
+  // Each call also lands in the bounded per-invocation cost log (COD-106),
+  // attributed by the stage labels the passes put on their invokes.
   const agent = meteredAgent(
     capacityLimitedAgent(baseAgent, { key: projectPath, limit: configuredAgentCapacity() }),
-    (call) =>
-    recordCall(getState(projectPath).tokenUsage.planning, call),
+    (call) => {
+      recordCall(getState(projectPath).tokenUsage.planning, call);
+      recordPlanningInvocation(
+        projectPath,
+        invocationRecordFromCall({ call, agent: baseAgent }),
+      );
+    },
   );
 
   // A Coverage- or Area-scoped run (COD-69/COD-71/COD-94) has an explicit target
@@ -183,6 +195,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
           cwd,
           signal,
           onChunk,
+          attribution: { stage: "survey" },
         });
         if (signal.aborted) {
           failRun("Cancelled");
@@ -246,7 +259,16 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         // (COD-94): a replan on an unchanged repo skips the per-slice agent call.
         propose: withScoutCache(proposeSliceScout, {
           dir: scoutCacheDir(wikiDir),
-          onCache: (result) => recordPlanningScoutCache(projectPath, result),
+          onCache: (result, sliceId) => {
+            recordPlanningScoutCache(projectPath, result);
+            // A hit spends no Agent call; log it as avoided, never as real.
+            if (result === "hit") {
+              recordPlanningInvocation(
+                projectPath,
+                avoidedInvocationRecord({ stage: "scout", unit: sliceId, agent: baseAgent }),
+              );
+            }
+          },
         }),
         onValidationRetry: () => recordPlanningValidationRetry(projectPath),
         onProgress: (p) => {
@@ -426,6 +448,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
           state.outlineStdout += s;
           state.updatedAt = new Date().toISOString();
         },
+        attribution: { stage: "outline" },
       });
 
       if (signal.aborted) {

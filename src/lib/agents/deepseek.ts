@@ -1,9 +1,22 @@
-import type { Agent, AgentResult, AgentUsage } from "./agent";
+import type {
+  Agent,
+  AgentInvocationTelemetry,
+  AgentResult,
+  AgentTerminalReason,
+  AgentUsage,
+} from "./agent";
 import {
   createRepositoryToolExecutor,
   DEEPSEEK_REPOSITORY_TOOLS,
   type RepositoryToolExecutor,
 } from "./repository-tools";
+
+/** Telemetry buckets repository-tool calls by these names; anything else —
+ * e.g. a hallucinated tool name in a provider response — counts as "other"
+ * so unbounded provider strings never enter persisted telemetry (COD-106). */
+const KNOWN_TOOL_NAMES = new Set<string>(
+  DEEPSEEK_REPOSITORY_TOOLS.map((tool) => tool.function.name),
+);
 
 const DEFAULT_BASE_URL = "https://api.deepseek.com";
 /** Exported for tests that exercise the exhaustion path (ADR-0042/0043). */
@@ -129,7 +142,27 @@ export function createDeepSeekAgent(spec: DeepSeekAgentSpec): Agent {
     model,
     effort: spec.effort ?? null,
     async invoke(prompt, opts = {}): Promise<AgentResult> {
-      if (opts.signal?.aborted) return { stdout: "", stderr: "", code: 143 };
+      // Counts and sizes only — never content (COD-106).
+      let apiRounds = 0;
+      let retries = 0;
+      let responseChars = 0;
+      let toolResultChars = 0;
+      const toolCallCounts: Record<string, number> = {};
+      const invocation = (
+        terminalReason: AgentTerminalReason,
+      ): AgentInvocationTelemetry => ({
+        transport: "api",
+        terminalReason,
+        apiRounds,
+        toolCalls: { ...toolCallCounts },
+        retries,
+        requestChars: prompt.length,
+        responseChars,
+        toolResultChars,
+      });
+      if (opts.signal?.aborted) {
+        return { stdout: "", stderr: "", code: 143, invocation: invocation("cancelled") };
+      }
       const cwd = opts.cwd ?? process.cwd();
       const policy = opts.repositoryAccess ?? { mode: "full" as const };
       const withRepository = policy.mode !== "none";
@@ -149,11 +182,16 @@ export function createDeepSeekAgent(spec: DeepSeekAgentSpec): Agent {
       ];
       const usage: AgentUsage = { inputTokens: 0, outputTokens: 0 };
       let hasMeasuredUsage = false;
-      const failure = (stderr: string, code = 1): AgentResult => ({
+      const failure = (
+        stderr: string,
+        reason: AgentTerminalReason,
+        code = 1,
+      ): AgentResult => ({
         stdout: "",
         stderr,
         code,
         ...(hasMeasuredUsage ? { usage } : {}),
+        invocation: invocation(reason),
       });
 
       // After MAX_TOOL_ROUNDS tool rounds, one final round runs with
@@ -185,6 +223,7 @@ export function createDeepSeekAgent(spec: DeepSeekAgentSpec): Agent {
           ...(spec.effort ? { reasoning_effort: spec.effort } : {}),
         };
 
+        apiRounds += 1;
         let response: Response | null = null;
         let networkError: unknown = null;
         for (let attempt = 0; attempt < 3; attempt++) {
@@ -201,13 +240,15 @@ export function createDeepSeekAgent(spec: DeepSeekAgentSpec): Agent {
             if (!TRANSIENT_STATUSES.has(response.status) || response.ok || attempt === 2) {
               break;
             }
+            retries += 1;
             await sleep(attempt === 0 ? 250 : 750);
           } catch (error) {
             if (opts.signal?.aborted || (error as Error).name === "AbortError") {
-              return failure("", 143);
+              return failure("", "cancelled", 143);
             }
             networkError = error;
             if (attempt === 2) break;
+            retries += 1;
             await sleep(attempt === 0 ? 250 : 750);
           }
         }
@@ -215,39 +256,48 @@ export function createDeepSeekAgent(spec: DeepSeekAgentSpec): Agent {
         if (!response) {
           const message =
             networkError instanceof Error ? networkError.message : String(networkError);
-          return failure(`DeepSeek request could not be completed: ${message}`);
+          return failure(
+            `DeepSeek request could not be completed: ${message}`,
+            "network-error",
+          );
         }
         if (!response.ok) {
-          return failure(providerError(response.status, await errorDetail(response)));
+          return failure(
+            providerError(response.status, await errorDetail(response)),
+            "provider-error",
+          );
         }
 
         let payload: DeepSeekChatResponse;
         try {
           payload = (await response.json()) as DeepSeekChatResponse;
         } catch {
-          return failure("DeepSeek returned invalid JSON.");
+          return failure("DeepSeek returned invalid JSON.", "malformed-response");
         }
         if (payload.usage) {
           addUsage(usage, payload.usage);
           hasMeasuredUsage = true;
         }
         if (payload.error) {
-          return failure("DeepSeek returned a failed response.");
+          return failure("DeepSeek returned a failed response.", "provider-error");
         }
 
         const choice = payload.choices?.[0];
         const message = choice?.message;
         if (!choice || !message) {
-          return failure("DeepSeek returned no response choice.");
+          return failure("DeepSeek returned no response choice.", "malformed-response");
         }
         if (choice.finish_reason === "length") {
-          return failure("DeepSeek reached its output-token limit.");
+          return failure("DeepSeek reached its output-token limit.", "output-limit");
         }
         if (choice.finish_reason === "content_filter") {
-          return failure("DeepSeek filtered the response content.");
+          return failure("DeepSeek filtered the response content.", "content-filter");
         }
         if (choice.finish_reason === "insufficient_system_resource") {
-          return failure("DeepSeek had insufficient inference capacity.");
+          return failure(
+            "DeepSeek had insufficient inference capacity.",
+            "provider-capacity",
+          );
         }
 
         const calls = toolCalls(message);
@@ -257,24 +307,29 @@ export function createDeepSeekAgent(spec: DeepSeekAgentSpec): Agent {
               finalNoToolsRound
                 ? `DeepSeek exhausted the ${MAX_TOOL_ROUNDS}-round repository tool budget without a final answer.`
                 : "DeepSeek completed without a final text response.",
+              finalNoToolsRound ? "tool-budget-exhausted" : "no-final-answer",
             );
           }
           opts.onChunk?.(message.content);
+          responseChars = message.content.length;
           return {
             stdout: message.content,
             stderr: "",
             code: 0,
             ...(hasMeasuredUsage ? { usage } : {}),
+            invocation: invocation("completed"),
           };
         }
         if (!withRepository) {
           return failure(
             "DeepSeek attempted a tool call in an invocation with no repository access.",
+            "policy-violation",
           );
         }
         if (finalNoToolsRound) {
           return failure(
             `DeepSeek exhausted the ${MAX_TOOL_ROUNDS}-round repository tool budget without a final answer.`,
+            "tool-budget-exhausted",
           );
         }
 
@@ -292,22 +347,33 @@ export function createDeepSeekAgent(spec: DeepSeekAgentSpec): Agent {
             typeof call.function?.name !== "string" ||
             typeof call.function.arguments !== "string"
           ) {
-            return failure("DeepSeek returned a malformed function call.");
+            return failure("DeepSeek returned a malformed function call.", "malformed-response");
           }
+          const bucket = KNOWN_TOOL_NAMES.has(call.function.name)
+            ? call.function.name
+            : "other";
+          toolCallCounts[bucket] = (toolCallCounts[bucket] ?? 0) + 1;
           let content: string;
           try {
             // Non-null: `none` invocations returned above before any execution.
             content = await tools!.execute(call.function.name, call.function.arguments);
           } catch {
-            return failure("CodeWiki could not execute a DeepSeek repository tool.");
+            return failure(
+              "CodeWiki could not execute a DeepSeek repository tool.",
+              "tool-error",
+            );
           }
+          toolResultChars += content.length;
           messages.push({ role: "tool", tool_call_id: call.id, content });
         }
       }
 
       // Unreachable: every round returns a result or a failure above. Kept as
       // the typed fallthrough for the loop.
-      return failure(`DeepSeek exceeded the ${MAX_TOOL_ROUNDS}-round repository tool limit.`);
+      return failure(
+        `DeepSeek exceeded the ${MAX_TOOL_ROUNDS}-round repository tool limit.`,
+        "tool-budget-exhausted",
+      );
     },
   };
 }

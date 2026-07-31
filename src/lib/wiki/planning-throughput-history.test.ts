@@ -8,7 +8,14 @@ import {
   readPlanningRunHistory,
   upsertPlanningRunHistory,
 } from "./planning-throughput-history";
-import type { PlanningRunSummary } from "./planning-throughput";
+import {
+  emptyPlanningThroughput,
+  invocationRecordFromCall,
+  recordInvocation,
+  summarizePlanningThroughput,
+  type PlanningRunSummary,
+} from "./planning-throughput";
+import { emptyUsage } from "./token-usage";
 
 let wikiDir: string;
 
@@ -77,5 +84,89 @@ describe("Planning throughput history", () => {
     await upsertPlanningRunHistory(wikiDir, summary(1));
     await writeFile(planningRunHistoryPath(wikiDir), "not json", "utf8");
     expect(await readPlanningRunHistory(wikiDir)).toEqual([]);
+  });
+
+  it("keeps pre-COD-106 summaries readable alongside attributed ones", async () => {
+    // The fixture above IS the COD-95 shape — no stageCosts/invocations.
+    await upsertPlanningRunHistory(wikiDir, summary(1));
+    const attributed: PlanningRunSummary = {
+      ...summary(2),
+      stageCosts: [
+        {
+          stage: "merge",
+          calls: 1,
+          avoidedCalls: 0,
+          speculativeCalls: 0,
+          providerReportedCalls: 1,
+          promptTokens: 10,
+          outputTokens: 5,
+          cachedInputTokens: 0,
+          reasoningTokens: 0,
+          apiRounds: 1,
+          toolCalls: {},
+          retries: 0,
+          durationMs: 100,
+          failures: 0,
+          terminalReasons: { completed: 1 },
+        },
+      ],
+      invocations: [],
+      droppedInvocations: 0,
+    };
+    await upsertPlanningRunHistory(wikiDir, attributed);
+
+    const history = await readPlanningRunHistory(wikiDir);
+    expect(history).toHaveLength(2);
+    expect(history.find((item) => item.runId === "run-1")?.stageCosts).toBeUndefined();
+    expect(history.find((item) => item.runId === "run-2")?.stageCosts).toHaveLength(1);
+  });
+
+  it("never persists prompts, source text, or credentials from a metered run", async () => {
+    // Redaction regression (COD-106): drive a real call whose prompt and
+    // output carry a fake API key and source content through the record
+    // builder and into the persisted history, then scan the raw file.
+    const secretKey = "sk-FAKE-1234567890abcdef";
+    const sourceText = "export const PRIVATE_TOKEN = 'hunter2';";
+    const throughput = emptyPlanningThroughput("2026-07-21T10:00:00.000Z");
+    recordInvocation(
+      throughput,
+      invocationRecordFromCall({
+        call: {
+          prompt: `Authorization: Bearer ${secretKey}\n${sourceText}`,
+          output: `I read this source: ${sourceText}`,
+          code: 0,
+          durationMs: 50,
+          attribution: { stage: "scout", unit: "area:auth" },
+          invocation: {
+            transport: "api",
+            terminalReason: "completed",
+            apiRounds: 2,
+            toolCalls: { read_file: 1 },
+            retries: 0,
+            requestChars: 80,
+            responseChars: 60,
+            toolResultChars: 400,
+          },
+        },
+        agent: { id: "deepseek", model: "deepseek-v4-flash" },
+      }),
+    );
+    const runSummary = summarizePlanningThroughput({
+      throughput,
+      tokenUsage: emptyUsage(),
+      pages: [],
+      status: "completed",
+      now: "2026-07-21T10:00:10.000Z",
+    });
+    await upsertPlanningRunHistory(wikiDir, runSummary);
+
+    const raw = await readFile(planningRunHistoryPath(wikiDir), "utf8");
+    expect(raw).not.toContain(secretKey);
+    expect(raw).not.toContain("hunter2");
+    expect(raw).not.toContain("PRIVATE_TOKEN");
+    expect(raw).not.toContain("Bearer");
+    // The attribution itself did survive.
+    expect(raw).toContain('"stage": "scout"');
+    expect(raw).toContain('"read_file": 1');
   });
 });

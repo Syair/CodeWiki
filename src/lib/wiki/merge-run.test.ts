@@ -144,6 +144,7 @@ describe("mergeScoutProposals", () => {
     });
     expect(r.ok).toBe(true);
     expect(agent.calls[0].opts.repositoryAccess).toEqual({ mode: "none" });
+    expect(agent.calls[0].opts.attribution).toEqual({ stage: "merge" });
   });
 
   it("cannot call repository tools through a real API adapter (integration)", async () => {

@@ -31,8 +31,11 @@ export {
 } from "./collect";
 export {
   type Agent,
+  type AgentAttribution,
+  type AgentInvocationTelemetry,
   type AgentInvokeOptions,
   type AgentResult,
+  type AgentTerminalReason,
   type AgentUsage,
   type FakeResponse,
   type FakeAgentSpec,

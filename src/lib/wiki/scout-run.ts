@@ -242,6 +242,7 @@ export async function proposeSliceScout(input: {
       mode: "scoped",
       paths: [...input.slice.seedGaps, ...input.slice.contextFiles],
     },
+    attribution: { stage: "scout", unit: input.slice.id },
     signal: input.signal,
     onValidationRetry: input.onValidationRetry,
   });
@@ -297,7 +298,11 @@ export async function scoutEvidenceHashForSlice(
  */
 export function withScoutCache(
   inner: ProposeSliceScout,
-  opts: { dir: string; onCache?: (result: "hit" | "miss") => void },
+  opts: {
+    dir: string;
+    /** `sliceId` lets telemetry attribute the avoided invocation (COD-106). */
+    onCache?: (result: "hit" | "miss", sliceId: string) => void;
+  },
 ): ProposeSliceScout {
   return async (input) => {
     const root = input.cwd ?? process.cwd();
@@ -312,7 +317,7 @@ export function withScoutCache(
 
     const cached = await readScoutCache(opts.dir, key);
     if (cached) {
-      opts.onCache?.("hit");
+      opts.onCache?.("hit", input.slice.id);
       return {
         ok: true,
         result: {
@@ -327,7 +332,7 @@ export function withScoutCache(
       };
     }
 
-    opts.onCache?.("miss");
+    opts.onCache?.("miss", input.slice.id);
     const outcome = await inner(input);
     if (!outcome.ok) return outcome;
     const stamped = { ...outcome.result, evidenceHash };

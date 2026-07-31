@@ -274,6 +274,7 @@ export async function mergeScoutProposals(input: {
     // Merge input is self-contained scout summaries — the run must not spend
     // tool rounds re-exploring the repository (COD-105 / ADR-0043).
     repositoryAccess: { mode: "none" },
+    attribution: { stage: "merge" },
     signal: input.signal,
     onValidationRetry: input.onValidationRetry,
   });

@@ -23,11 +23,13 @@ import {
   patchBatchPage,
   patchState,
   recordPlanningGroupedGeneration,
+  recordPlanningInvocation,
   recordPlanningValidationRetry,
   setError,
   transitionPhase,
   type BatchPageState,
 } from "@/lib/wiki/outline-state";
+import { invocationRecordFromCall } from "@/lib/wiki/planning-throughput";
 import { meteredAgent, type Agent } from "@/lib/agents";
 import { capacityLimitedAgent, configuredAgentCapacity } from "@/lib/agents/capacity";
 import { recordCall } from "@/lib/wiki/token-usage";
@@ -318,11 +320,18 @@ export async function runBatch(
 
   // Meter every per-page agent call into the run's *generation* bucket. Wrapping
   // here covers all pages the pump launches — each `runOnePage` gets the metered
-  // agent. Estimated from prompt + output text (see `token-usage.ts`).
+  // agent. Estimated from prompt + output text (see `token-usage.ts`). Page
+  // invokes carry no attribution labels, so the cost log buckets them under
+  // the generation stage as a whole (COD-106).
   const agent = meteredAgent(
     capacityLimitedAgent(baseAgent, { key: projectPath, limit: configuredAgentCapacity() }),
-    (call) =>
-    recordCall(getState(projectPath).tokenUsage.generation, call),
+    (call) => {
+      recordCall(getState(projectPath).tokenUsage.generation, call);
+      recordPlanningInvocation(
+        projectPath,
+        invocationRecordFromCall({ call, agent: baseAgent, fallbackStage: "generation" }),
+      );
+    },
   );
 
   const state = getState(projectPath);

@@ -13,7 +13,12 @@ import { mergeScoutProposals, type MergeResult } from "./merge-run";
 import { persistMergedProposals } from "./proposal-backlog";
 import { persistPlanningThroughput } from "./planning-throughput-service";
 import {
+  avoidedInvocationRecord,
+  invocationRecordFromCall,
+} from "./planning-throughput";
+import {
   getState,
+  recordPlanningInvocation,
   recordPlanningSpeculation,
 } from "./outline-state";
 import {
@@ -119,6 +124,12 @@ export async function runScoutAhead(input: {
     (call) => {
       agentCalls += 1;
       recordCall(getState(input.projectPath).tokenUsage.planning, call);
+      // Speculative work is attributed like foreground work, marked so the
+      // summary can separate hidden cost from foreground cost (COD-106).
+      recordPlanningInvocation(
+        input.projectPath,
+        invocationRecordFromCall({ call, agent: input.agent, speculative: true }),
+      );
     },
   );
   const finishTelemetry = async (metrics: {
@@ -154,8 +165,19 @@ export async function runScoutAhead(input: {
       signal: controller.signal,
       propose: withScoutCache(proposeSliceScout, {
         dir: scoutCacheDir(input.wikiDir),
-        onCache: (result) => {
-          if (result === "hit") cacheHits += 1;
+        onCache: (result, sliceId) => {
+          if (result === "hit") {
+            cacheHits += 1;
+            recordPlanningInvocation(
+              input.projectPath,
+              avoidedInvocationRecord({
+                stage: "scout",
+                unit: sliceId,
+                agent: input.agent,
+                speculative: true,
+              }),
+            );
+          }
         },
       }),
     });
