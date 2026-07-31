@@ -1,3 +1,8 @@
+import {
+  MAX_PARAGRAPH_CHARS,
+  MAX_UNSECTIONED_CHARS,
+} from "./page-structure";
+
 /**
  * The authoring contract, extracted from the generation prompts (ADR-0027,
  * COD-65) so the two flows that produce pages share literally one text:
@@ -111,7 +116,8 @@ A page that cites no reusable functions — a pure overview, a glossary, a confi
 file — has no capabilities at all.`;
 
 /** Content guidance — readability, citation style, per-type intent. */
-export const CONTENT_GUIDANCE = `- **Readability — break up walls of text.** Keep paragraphs to 2–4 sentences. When a section runs long, split it with \`##\`/\`###\` subheadings instead of one dense block. **Bold** the key file, symbol, and concept names a reader scans for. Pull important caveats into a \`<Note type="warning|info">\`.
+export const CONTENT_GUIDANCE = `- **Readability — break up walls of text.** Keep paragraphs to 2–4 sentences (hard limit ${MAX_PARAGRAPH_CHARS} characters). Never run more than ${MAX_UNSECTIONED_CHARS} characters of prose without a \`##\` heading — both are enforced gates, and a page that exceeds either is rejected.
+- **A bold run-in label is not a heading.** \`**Generation.**\` at the head of a paragraph gives the reader no anchor and no entry in the page rail; write \`## Generation\` and use **bold** only for the key file, symbol, and concept names a reader scans for *within* a section. Pull important caveats into a \`<Note type="warning|info">\`.
 - **Choose components by the reader's question:**
   - Runtime sequence or state transition → \`<Mermaid>\`.
   - Ranking, scoring, selection, retry, branching, or multi-stage transformation → \`<WorkedExample>\` with concrete values.
@@ -126,7 +132,7 @@ export const CONTENT_GUIDANCE = `- **Readability — break up walls of text.** K
 - Cross-link to other wiki pages by their *title* via \`<CrossLink page="Title" />\`.
 - For a Module page, keep the body thin — list exports and link out to Flows.
 - For a Flow page, lead with a one-paragraph summary, then a sequence diagram if applicable, then narrative.
-- For an Overview page, open with a one-sentence definition of the subsystem, then 2–4 *short* paragraphs (or a few \`###\` subheadings) covering its main moving parts — never one continuous essay. Add a \`<Mermaid>\` of how the parts relate when it clarifies, and close with the "In this section" index of child pages.
+- For an Overview page, open with a one-sentence definition of the subsystem, then give each main moving part its own \`##\` section of 2–4 *short* paragraphs — never one continuous essay. Add a \`<Mermaid>\` of how the parts relate when it clarifies, and close with the "In this section" index of child pages.
 - Aim for the page a careful developer would naturally navigate to. Don't pad with filler.`;
 
 export const SELF_REVIEW_GUIDANCE = `Before submitting, verify all of the following:

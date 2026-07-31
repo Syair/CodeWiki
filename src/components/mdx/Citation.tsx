@@ -26,18 +26,20 @@ export function Citation({ path, symbol, lines }: Props) {
     <button
       type="button"
       onClick={onOpen ? () => onOpen({ path, symbol, lines }) : undefined}
-      className="inline-flex max-w-full items-center gap-1 rounded-md border border-border/70 bg-muted/40 px-1.5 py-0.5 align-baseline font-mono text-[0.85em] text-foreground transition-colors hover:border-primary/40 hover:bg-primary/5"
+      className="inline border-b border-primary/30 px-px text-left align-baseline font-mono text-[0.85em] text-foreground transition-colors hover:border-primary hover:bg-primary/5"
       title={`${path}${symbol ? "#" + symbol : lines ? ":" + lines[0] + "-" + lines[1] : ""}`}
     >
-      <FileCode2 className="size-3 shrink-0 text-muted-foreground" />
-      <span className="truncate text-muted-foreground">
-        {path.replace(fileName, "")}
-      </span>
-      <span className="truncate">{fileName}</span>
+      {/* `inline` rather than `inline-flex` so a citation-dense sentence can
+          break across lines at the chip instead of stranding it on the next
+          one; the underline carries the affordance the dropped border used to.
+          The directory lives in `title` only — repeating `src/lib/wiki/` in
+          the running text tripled each chip's weight against the prose. */}
+      <FileCode2 className="mr-0.5 inline size-3 -translate-y-px text-muted-foreground" />
+      {fileName}
       {symbol && (
         <>
-          <Hash className="-mx-0.5 size-2.5 shrink-0 text-primary/70" />
-          <span className="truncate text-primary">{symbol}</span>
+          <Hash className="inline size-2.5 -translate-y-px text-primary/70" />
+          <span className="text-primary">{symbol}</span>
         </>
       )}
       {lines && (
