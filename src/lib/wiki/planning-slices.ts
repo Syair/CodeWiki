@@ -14,6 +14,13 @@
  *     Area pair. Semantic Handoffs (the non-import crossings) are *not* here —
  *     they are Agent-reported and joined in merge (ADR-0031).
  *
+ *     An oversized Area or Unmapped scope is deterministically subdivided into
+ *     graph-first **micro-slices** (COD-107): import-connected units stay whole
+ *     across folders, directory locality only packs small units or splits one
+ *     over the hard cap, and every Agent-visible slice is bounded — targets,
+ *     context, edges, brief, and serialized evidence — with the workflow edges a
+ *     bound cut off retained as typed `frontierEdges`.
+ *
  *   - `selectPlanningSlices` bounds that candidate set to the scout budget with a
  *     hard structural floor: every gap-bearing Area gets at most one Area slice
  *     before any second slice is seated, ordered by coverage progress ascending
@@ -29,6 +36,34 @@ import type { RoutingMap } from "./routing-map";
 import { roleOf, type PageType, type Role } from "./schema";
 
 export type PlanningSliceKind = "area" | "boundary";
+
+/* ------------------------------------------------------------------------ */
+/* Micro-slice bounds (COD-107)                                              */
+/* ------------------------------------------------------------------------ */
+/*
+ * Hard caps on what one scout invocation may see. Rationale: a scout works
+ * well on a coherent workflow-sized scope (~a dozen targets); context and
+ * edges exist to orient, not to re-grow the scope; and the serialized
+ * evidence must stay a small fraction of any Agent's context window so the
+ * prompt, retry feedback, and output all fit (a COD-105 scoped allowlist also
+ * stays reviewable at this size). These are enforced bounds with tests —
+ * never prompt-only guidance.
+ */
+
+/** Max seed (target) gap files per Agent-visible micro-slice. */
+export const MAX_SLICE_TARGETS = 12;
+/** Max one-hop context files kept after ranking (≈2× targets — enough to see
+ * every side of a workflow without becoming a second scope). */
+export const MAX_SLICE_CONTEXT_FILES = 24;
+/** Max import edges serialized into the slice. */
+export const MAX_SLICE_EDGES = 80;
+/** Max retained frontier edges (workflow continuations leaving the slice). */
+export const MAX_FRONTIER_EDGES = 40;
+/** Max wiki pages serialized into the local Planning Brief. */
+export const MAX_BRIEF_PAGES = 24;
+/** Ceiling on the serialized evidence payload (seeds + context + edges +
+ * brief) — ~8k tokens at 4 chars/token, well inside every Agent's window. */
+export const MAX_SLICE_EVIDENCE_CHARS = 32_000;
 
 /** A page as a slice points at it — enough to dedup and show at review. */
 export type NearbyPage = {
@@ -60,6 +95,16 @@ export type PlanningSlice = {
   areaTitles: string[];
   /** Nearby existing pages from the reverse index over the supplied files. */
   nearbyPages: NearbyPage[];
+  /**
+   * Typed frontier evidence (COD-107): import edges with exactly one endpoint
+   * among this slice's seeds — the workflow continuations crossing the
+   * micro-slice boundary (into a connector, another micro-slice's targets, or
+   * beyond the supplied evidence). Edges whose far endpoint is entirely
+   * outside the supplied evidence rank first under the cap. Kept so follow-up
+   * scheduling can continue a workflow across batches; never part of the
+   * scout prompt or its cache identity.
+   */
+  frontierEdges?: ImportEdge[];
   /** Selected Area pages plus their ancestors; excludes unrelated wiki structure. */
   areaContext?: NearbyPage[];
   /** Bounded local wiki context supplied to this scout and its cache/evidence hash. */
@@ -217,11 +262,127 @@ function connectedComponents(
   return components;
 }
 
+/* ------------------------------------------------------------------------ */
+/* Micro-slice subdivision (COD-107)                                         */
+/* ------------------------------------------------------------------------ */
+
+function dirOf(path: string): string {
+  const index = path.lastIndexOf("/");
+  return index === -1 ? "." : path.slice(0, index);
+}
+
+/** Cap-sized runs over a path-sorted list — the last resort of a forced split. */
+function chunkSorted(files: readonly string[], cap: number): string[][] {
+  const sorted = [...files].sort();
+  const chunks: string[][] = [];
+  for (let i = 0; i < sorted.length; i += cap) chunks.push(sorted.slice(i, i + cap));
+  return chunks;
+}
+
+/**
+ * Controlled split of ONE oversized import-connected unit. Only a hard cap may
+ * break a unit, and directory locality is the split guide — whole directories
+ * stay together when they fit, and only a directory bigger than the cap falls
+ * back to path-run chunking. Locality partitions here; it never *joins* files
+ * the graph did not join.
+ */
+function splitUnitByLocality(unit: readonly string[], cap: number): string[][] {
+  const byDir = new Map<string, string[]>();
+  for (const file of unit) {
+    const dir = dirOf(file);
+    (byDir.get(dir) ?? byDir.set(dir, []).get(dir)!).push(file);
+  }
+  const bins: string[][] = [];
+  let current: string[] = [];
+  const flush = () => {
+    if (current.length) bins.push([...current].sort());
+    current = [];
+  };
+  for (const dir of [...byDir.keys()].sort()) {
+    const group = byDir.get(dir)!;
+    if (group.length > cap) {
+      flush();
+      bins.push(...chunkSorted(group, cap));
+      continue;
+    }
+    if (current.length + group.length > cap) flush();
+    current.push(...group);
+  }
+  flush();
+  return bins;
+}
+
+/**
+ * Deterministic subdivision of an oversized seed set into micro-slices
+ * (COD-107). Graph-first:
+ *
+ *   1. Units are connected components over the seeds *plus their one-hop
+ *      connectors*, projected back onto the seeds — two gaps joined only
+ *      through a documented connector file still land in one unit, so a
+ *      workflow crossing UI/route/service/persistence folders stays whole.
+ *   2. Only a unit larger than {@link MAX_SLICE_TARGETS} is split, by
+ *      {@link splitUnitByLocality}.
+ *   3. Small units pack into bins bucketed by the directory of their first
+ *      file. Packing never crosses a bucket, so an edit re-bins at most its
+ *      own directory bucket and every other micro-slice keeps its identity
+ *      (local scout-cache invalidation).
+ *
+ * Ownership policy: the returned bins partition the seeds — every live gap is
+ * a target of exactly one micro-slice; connector files appear only as context
+ * and are never counted as Coverage targets.
+ */
+function subdivideSeeds(
+  seeds: readonly string[],
+  edges: readonly ImportEdge[],
+  adj: { out: Map<string, Set<string>>; inc: Map<string, Set<string>> },
+): string[][] {
+  if (seeds.length <= MAX_SLICE_TARGETS) return [[...seeds]];
+
+  const seedSet = new Set(seeds);
+  const union = [...seeds, ...oneHopContext(seeds, adj)];
+  const units = connectedComponents(union, edges)
+    .map((component) => component.filter((file) => seedSet.has(file)))
+    .filter((unit) => unit.length > 0);
+
+  const bounded = units.flatMap((unit) =>
+    unit.length > MAX_SLICE_TARGETS
+      ? splitUnitByLocality(unit, MAX_SLICE_TARGETS)
+      : [unit],
+  );
+
+  const buckets = new Map<string, string[][]>();
+  for (const unit of bounded) {
+    const key = dirOf(unit[0]);
+    (buckets.get(key) ?? buckets.set(key, []).get(key)!).push(unit);
+  }
+  const bins: string[][] = [];
+  for (const key of [...buckets.keys()].sort()) {
+    const inBucket = [...buckets.get(key)!].sort((a, b) => a[0].localeCompare(b[0]));
+    let current: string[] = [];
+    for (const unit of inBucket) {
+      if (current.length + unit.length > MAX_SLICE_TARGETS && current.length) {
+        bins.push(current);
+        current = [];
+      }
+      current.push(...unit);
+    }
+    if (current.length) bins.push(current);
+  }
+  return bins
+    .map((bin) => [...bin].sort())
+    .sort((a, b) => a[0].localeCompare(b[0]));
+}
+
 /**
  * Enumerate every candidate Planning slice from the live inputs. Deterministic:
  * same inputs → identical slices in identical order. Ordering is Area slices
  * (progress-agnostic here — `selectPlanningSlices` applies the rotation order),
  * then Unmapped communities, then Boundary slices, each internally stable.
+ *
+ * An oversized Area or Unmapped scope is subdivided into bounded, graph-first
+ * micro-slices before any Agent sees it ({@link subdivideSeeds}); every slice's
+ * context, edges, brief, and serialized evidence are capped by the COD-107
+ * bounds, with frontier edges retained as typed evidence.
  */
 export function buildPlanningSlices(input: {
   gaps: readonly CoverageGap[];
@@ -236,6 +397,31 @@ export function buildPlanningSlices(input: {
 
   const slices: PlanningSlice[] = [];
 
+  const documented = (file: string) => (map.byFile[file] ?? []).length > 0;
+
+  /** One-hop connectors ranked by usefulness: files touching more seeds first,
+   * documented connectors before undocumented ones, then path. The rank picks
+   * *which* connectors survive the cap; the surviving set is re-sorted by path
+   * for stable presentation. */
+  const rankContext = (seeds: readonly string[]): string[] => {
+    const seedSet = new Set(seeds);
+    const touch = new Map<string, number>();
+    for (const seed of seeds) {
+      for (const n of adj.out.get(seed) ?? []) {
+        if (!seedSet.has(n)) touch.set(n, (touch.get(n) ?? 0) + 1);
+      }
+      for (const n of adj.inc.get(seed) ?? []) {
+        if (!seedSet.has(n)) touch.set(n, (touch.get(n) ?? 0) + 1);
+      }
+    }
+    return [...touch.keys()].sort(
+      (a, b) =>
+        touch.get(b)! - touch.get(a)! ||
+        Number(documented(b)) - Number(documented(a)) ||
+        a.localeCompare(b),
+    );
+  };
+
   const finish = (
     id: string,
     kind: PlanningSliceKind,
@@ -243,24 +429,91 @@ export function buildPlanningSlices(input: {
     areaIds: string[],
     areaTitles: string[],
   ): PlanningSlice => {
-    const contextFiles = oneHopContext(seedGaps, adj);
-    const supplied = [...seedGaps, ...contextFiles];
-    const nearbyPages = nearbyPagesFor(supplied, map);
-    const areaContext = areaContextFor(areaIds, map);
-    const localPages = [...areaContext, ...nearbyPages].filter(
-      (page, index, pages) => pages.findIndex((candidate) => candidate.id === page.id) === index,
-    );
+    const ranked = rankContext(seedGaps);
+    const seedSet = new Set(seedGaps);
+
+    /** Assemble the bounded evidence for a given context budget. */
+    const assemble = (contextCount: number) => {
+      const contextFiles = ranked.slice(0, contextCount).sort();
+      const supplied = [...seedGaps, ...contextFiles];
+      const suppliedSet = new Set(supplied);
+      // Edge rank under the cap: seed↔seed edges are the workflow itself and
+      // survive first, then seed↔context, then context-internal.
+      const among = edgesAmong(supplied, edges);
+      const seedRank = (e: ImportEdge) =>
+        Number(seedSet.has(e.from)) + Number(seedSet.has(e.to));
+      const keptEdges = [...among]
+        .sort(
+          (a, b) =>
+            seedRank(b) - seedRank(a) ||
+            a.from.localeCompare(b.from) ||
+            a.to.localeCompare(b.to),
+        )
+        .slice(0, MAX_SLICE_EDGES)
+        .sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to));
+      // Frontier: exactly one endpoint is a seed. Continuations whose far end
+      // is invisible to this scout (outside supplied evidence) survive the
+      // cap first — they are the ones nothing else records.
+      const invisible = (e: ImportEdge) =>
+        Number(!suppliedSet.has(e.from) || !suppliedSet.has(e.to));
+      const frontierEdges = edges
+        .filter((e) => seedSet.has(e.from) !== seedSet.has(e.to))
+        .sort(
+          (a, b) =>
+            invisible(b) - invisible(a) ||
+            a.from.localeCompare(b.from) ||
+            a.to.localeCompare(b.to),
+        )
+        .slice(0, MAX_FRONTIER_EDGES)
+        .sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to));
+      const nearbyPages = nearbyPagesFor(supplied, map);
+      const areaContext = areaContextFor(areaIds, map);
+      const localPages = [...areaContext, ...nearbyPages]
+        .filter(
+          (page, index, pages) =>
+            pages.findIndex((candidate) => candidate.id === page.id) === index,
+        )
+        .slice(0, MAX_BRIEF_PAGES);
+      const planningBrief = JSON.stringify({ pages: localPages });
+      const evidenceChars = JSON.stringify({
+        seedGaps,
+        contextFiles,
+        edges: keptEdges,
+        planningBrief,
+      }).length;
+      return {
+        contextFiles,
+        keptEdges,
+        frontierEdges,
+        nearbyPages,
+        areaContext,
+        planningBrief,
+        evidenceChars,
+      };
+    };
+
+    // Shrink context (lowest-ranked connectors first) until the serialized
+    // evidence fits the hard payload cap. Targets are already bounded by
+    // subdivision, so this always terminates with seeds intact.
+    let contextCount = Math.min(ranked.length, MAX_SLICE_CONTEXT_FILES);
+    let parts = assemble(contextCount);
+    while (parts.evidenceChars > MAX_SLICE_EVIDENCE_CHARS && contextCount > 0) {
+      contextCount -= 1;
+      parts = assemble(contextCount);
+    }
+
     return {
       id,
       kind,
       seedGaps,
-      contextFiles,
-      edges: edgesAmong(supplied, edges),
+      contextFiles: parts.contextFiles,
+      edges: parts.keptEdges,
       areaIds,
       areaTitles,
-      nearbyPages,
-      areaContext,
-      planningBrief: JSON.stringify({ pages: localPages }),
+      nearbyPages: parts.nearbyPages,
+      frontierEdges: parts.frontierEdges,
+      areaContext: parts.areaContext,
+      planningBrief: parts.planningBrief,
       priority: {
         uniqueGaps: seedGaps.length,
         degree: seedGaps.reduce((m, p) => Math.max(m, degreeByGap.get(p) ?? 0), 0),
@@ -283,12 +536,21 @@ export function buildPlanningSlices(input: {
   for (const areaId of [...gapsByArea.keys()].sort()) {
     const seeds = gapsByArea.get(areaId)!;
     const title = titleById.get(areaId) ?? areaId;
-    slices.push(finish(`area:${areaId}`, "area", seeds, [areaId], [title]));
+    const parts = subdivideSeeds(seeds, edges, adj);
+    for (const part of parts) {
+      // Micro-slice ids are content-derived (`/<first seed>`), never indexed,
+      // so an unchanged micro-slice keeps its id when siblings change.
+      const id = parts.length === 1 ? `area:${areaId}` : `area:${areaId}/${part[0]}`;
+      slices.push(finish(id, "area", part, [areaId], [title]));
+    }
   }
 
-  /* Unmapped communities — connected components of orphan (no-overview) gaps. */
+  /* Unmapped communities — connected components of orphan (no-overview) gaps,
+     subdivided by the same bounds when a community is oversized. */
   for (const comp of connectedComponents(orphanGaps, edges)) {
-    slices.push(finish(`community:${comp[0]}`, "area", comp, [], ["Unmapped community"]));
+    for (const part of subdivideSeeds(comp, edges, adj)) {
+      slices.push(finish(`community:${part[0]}`, "area", part, [], ["Unmapped community"]));
+    }
   }
 
   /* Mechanical Boundary slices — one per Area pair joined by a cross-Area import
@@ -346,7 +608,8 @@ const NOVELTY_WEIGHT = 2;
 /**
  * Bound the candidate slices to the scout budget with ADR-0031's selection.
  *
- * Round 1 (hard floor): seat Area slices — one per gap-bearing Area — ordered by
+ * Round 1 (hard floor): seat one representative slice per gap-bearing Area —
+ * the highest-degree micro-slice when an Area was subdivided — ordered by
  * coverage progress ascending (never-touched Areas first, so rotation is derived
  * from live Coverage), then max seed degree descending, then stable id. This is
  * the structural guarantee that a hub-heavy Area cannot consume the whole budget
@@ -365,13 +628,25 @@ export function selectPlanningSlices(
   if (budget === 0) return [];
   const progress = opts.progress ?? new Map<string, number>();
 
-  const areaSlices = slices.filter((s) => s.kind === "area" && s.areaIds.length === 1);
-  const rest = slices.filter((s) => !(s.kind === "area" && s.areaIds.length === 1));
-
   const progressOf = (s: PlanningSlice) => progress.get(s.areaIds[0]) ?? 0;
 
-  // Round 1: the floor — progress asc, degree desc, id asc.
-  const floor = [...areaSlices].sort(
+  // Round 1: the floor — at most ONE slice per gap-bearing Area, even when an
+  // Area was subdivided into micro-slices (COD-107). The representative is the
+  // highest-degree micro-slice (id asc on ties); leftover micro-slices stay
+  // eligible in round 2, so every live gap remains reachable.
+  const representativeByArea = new Map<string, PlanningSlice>();
+  for (const s of slices) {
+    if (s.kind !== "area" || s.areaIds.length !== 1) continue;
+    const current = representativeByArea.get(s.areaIds[0]);
+    if (
+      !current ||
+      s.priority.degree > current.priority.degree ||
+      (s.priority.degree === current.priority.degree && s.id < current.id)
+    ) {
+      representativeByArea.set(s.areaIds[0], s);
+    }
+  }
+  const floor = [...representativeByArea.values()].sort(
     (a, b) =>
       progressOf(a) - progressOf(b) ||
       b.priority.degree - a.priority.degree ||
@@ -392,9 +667,11 @@ export function selectPlanningSlices(
     seat(s);
   }
 
-  // Round 2: greedy marginal gain over the remaining candidates.
+  // Round 2: greedy marginal gain over everything not yet seated — leftover
+  // Area micro-slices, Unmapped communities, and Boundary slices alike.
+  const seatedIds = new Set(selected.map((s) => s.id));
   const maxDegree = Math.max(1, ...slices.map((s) => s.priority.degree));
-  const pool = [...rest];
+  const pool = slices.filter((s) => !seatedIds.has(s.id));
   while (selected.length < budget && pool.length > 0) {
     let bestIdx = -1;
     let bestScore = -Infinity;

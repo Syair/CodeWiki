@@ -3,6 +3,11 @@ import {
   buildPlanningSlices,
   selectPlanningSlices,
   progressByArea,
+  MAX_SLICE_TARGETS,
+  MAX_SLICE_CONTEXT_FILES,
+  MAX_SLICE_EDGES,
+  MAX_FRONTIER_EDGES,
+  MAX_SLICE_EVIDENCE_CHARS,
   type PlanningSlice,
 } from "./planning-slices";
 import type { CoverageGap, AreaCoverage } from "./coverage";
@@ -240,9 +245,26 @@ describe("selectPlanningSlices", () => {
     const map = routingMap(areaFiles);
     const slices = buildPlanningSlices({ gaps, edges, areas: [], map });
 
-    it("builds a slice for every one of the 10 gap-bearing Areas", () => {
-      const areaSliceIds = slices.filter((s) => s.kind === "area").map((s) => s.id);
-      expect(areaSliceIds).toHaveLength(AREAS);
+    it("covers every one of the 10 gap-bearing Areas with bounded micro-slices", () => {
+      const areaSlices = slices.filter((s) => s.kind === "area");
+      // COD-107: a 50-gap Area subdivides — every Area is still represented,
+      // and no single Agent-visible slice exceeds the target cap.
+      expect(new Set(areaSlices.map((s) => s.areaIds[0])).size).toBe(AREAS);
+      for (const s of areaSlices) {
+        expect(s.seedGaps.length).toBeLessThanOrEqual(MAX_SLICE_TARGETS);
+      }
+    });
+
+    it("partitions each Area's gaps across its micro-slices — one owner per gap", () => {
+      const byArea = new Map<string, string[]>();
+      for (const s of slices.filter((s) => s.kind === "area")) {
+        byArea.set(s.areaIds[0], [...(byArea.get(s.areaIds[0]) ?? []), ...s.seedGaps]);
+      }
+      for (const [areaId, seeded] of byArea) {
+        const expected = gaps.filter((g) => g.area?.id === areaId).map((g) => g.path);
+        expect([...seeded].sort()).toEqual([...expected].sort()); // all owned…
+        expect(new Set(seeded).size).toBe(seeded.length); // …exactly once
+      }
     });
 
     it("finds the cross-Area workflows as Boundary slices", () => {
@@ -264,6 +286,35 @@ describe("selectPlanningSlices", () => {
       expect(area00Count).toBeLessThanOrEqual(1);
     });
 
+    it("never permanently starves a gap across successive batches", () => {
+      // Simulate real rotation: select a batch, mark its seeds Documented,
+      // rebuild from the shrunken gap list, repeat. Every one of the ~500
+      // gaps must eventually be seeded — no slice can hide forever behind
+      // the floor or the novelty penalty.
+      let remaining = [...gaps];
+      const extraDocs = new Map<string, number>();
+      let iterations = 0;
+      while (remaining.length > 0 && iterations < 60) {
+        iterations += 1;
+        const live = buildPlanningSlices({ gaps: remaining, edges, areas: [], map });
+        const progress = new Map<string, number>();
+        for (let a = 0; a < AREAS; a++) {
+          const id = `area${String(a).padStart(2, "0")}`;
+          progress.set(id, (50 + (extraDocs.get(id) ?? 0)) / FILES_PER_AREA);
+        }
+        const batch = selectPlanningSlices(live, { scoutBudget: 8, progress });
+        expect(batch.length).toBeGreaterThan(0);
+        const seeded = new Set(batch.flatMap((s) => s.seedGaps));
+        for (const g of remaining) {
+          if (seeded.has(g.path) && g.area) {
+            extraDocs.set(g.area.id, (extraDocs.get(g.area.id) ?? 0) + 1);
+          }
+        }
+        remaining = remaining.filter((g) => !seeded.has(g.path));
+      }
+      expect(remaining).toEqual([]);
+    });
+
     it("rotates the remaining Areas into a later batch as progress accrues", () => {
       // Batch 1 seats 6 Areas; simulate them documented → high progress.
       const first = selectPlanningSlices(slices, { scoutBudget: 6 });
@@ -279,5 +330,161 @@ describe("selectPlanningSlices", () => {
       const fresh = [...secondAreas].filter((id) => !firstAreas.has(id));
       expect(fresh.length).toBeGreaterThanOrEqual(4);
     });
+  });
+});
+
+/* ------------------------------------------------------------------------ */
+/* Micro-slice subdivision (COD-107)                                         */
+/* ------------------------------------------------------------------------ */
+
+describe("micro-slice subdivision (COD-107)", () => {
+  // One workflow crossing four folders (ui → routes → services → persistence)
+  // inside an Area that also has 30 unrelated single-file gaps, so the Area is
+  // far over the target cap and must subdivide.
+  const workflow = [
+    "ui/login-form.ts",
+    "routes/login-route.ts",
+    "services/login-service.ts",
+    "persistence/login-store.ts",
+  ];
+  const workflowEdges = [
+    edge(workflow[0], workflow[1]),
+    edge(workflow[1], workflow[2]),
+    edge(workflow[2], workflow[3]),
+  ];
+  const leftovers = Array.from(
+    { length: 30 },
+    (_, i) => `misc/leaf${String(i).padStart(2, "0")}.ts`,
+  );
+  const appFiles = [...workflow, ...leftovers];
+  const appGaps = appFiles.map((p) => gap(p, 1, "app"));
+  const appMap = routingMap({ app: appFiles });
+  const build = () =>
+    buildPlanningSlices({ gaps: appGaps, edges: workflowEdges, areas: [], map: appMap });
+
+  it("keeps an import-connected workflow whole across four folders", () => {
+    const slices = build();
+    const holder = slices.find((s) => s.seedGaps.includes(workflow[0]));
+    expect(holder).toBeDefined();
+    for (const file of workflow) expect(holder!.seedGaps).toContain(file);
+    // …and the Area itself was subdivided into bounded micro-slices.
+    const micro = slices.filter((s) => s.id.startsWith("area:app/"));
+    expect(micro.length).toBeGreaterThan(1);
+    for (const s of micro) {
+      expect(s.seedGaps.length).toBeLessThanOrEqual(MAX_SLICE_TARGETS);
+    }
+  });
+
+  it("is deterministic: identical inputs give identical ids and order", () => {
+    expect(build().map((s) => s.id)).toEqual(build().map((s) => s.id));
+  });
+
+  it("keeps gaps joined only through a documented connector in one unit", () => {
+    // x/a.ts → shared/connector.ts ← y/b.ts; the connector is Documented and
+    // NOT a gap. 12 unrelated leaves force the Area over the cap.
+    const leaves = Array.from({ length: 12 }, (_, i) => `misc/l${String(i).padStart(2, "0")}.ts`);
+    const files = ["x/a.ts", "y/b.ts", "shared/connector.ts", ...leaves];
+    const gaps2 = ["x/a.ts", "y/b.ts", ...leaves].map((p) => gap(p, 1, "app2"));
+    const edges2 = [edge("x/a.ts", "shared/connector.ts"), edge("y/b.ts", "shared/connector.ts")];
+    const map2 = routingMap({ app2: files }, { connectorDoc: ["shared/connector.ts"] });
+    const slices = buildPlanningSlices({ gaps: gaps2, edges: edges2, areas: [], map: map2 });
+    const holder = slices.find((s) => s.seedGaps.includes("x/a.ts"));
+    expect(holder!.seedGaps).toContain("y/b.ts");
+    // The connector itself is context, never a Coverage target.
+    expect(holder!.seedGaps).not.toContain("shared/connector.ts");
+    expect(holder!.contextFiles).toContain("shared/connector.ts");
+  });
+
+  it("splits an over-cap connected unit by directory locality and retains typed frontier edges", () => {
+    // One 30-file import chain across three folders (10 files each) — a single
+    // connected unit far over the cap, so a controlled split is forced.
+    const dirs = ["api", "db", "svc"];
+    const chain = dirs.flatMap((d) =>
+      Array.from({ length: 10 }, (_, i) => `${d}/f${String(i).padStart(3, "0")}.ts`),
+    );
+    const chainEdges = chain.slice(1).map((file, i) => edge(chain[i], file));
+    const gaps3 = chain.map((p) => gap(p, 1, "big"));
+    const slices = buildPlanningSlices({
+      gaps: gaps3,
+      edges: chainEdges,
+      areas: [],
+      map: routingMap({ big: chain }),
+    });
+    const micro = slices.filter((s) => s.kind === "area");
+    expect(micro.length).toBeGreaterThan(1);
+    for (const s of micro) {
+      expect(s.seedGaps.length).toBeLessThanOrEqual(MAX_SLICE_TARGETS);
+      // Directory locality guided the split: each micro-slice is one folder.
+      expect(new Set(s.seedGaps.map((f) => f.split("/")[0])).size).toBe(1);
+    }
+    // The cut chain edge api/f009 → db/f000 survives as typed frontier
+    // evidence on the api-side micro-slice.
+    const apiSlice = micro.find((s) => s.seedGaps.includes("api/f009.ts"))!;
+    expect(apiSlice.frontierEdges).toContainEqual(edge("api/f009.ts", "db/f000.ts"));
+    for (const s of micro) {
+      expect((s.frontierEdges ?? []).length).toBeLessThanOrEqual(MAX_FRONTIER_EDGES);
+    }
+  });
+
+  it("bounds context files, edges, and serialized evidence under dense fan-out", () => {
+    // 12 seeds each importing 40 shared context files → far over every cap.
+    const seeds = Array.from({ length: 12 }, (_, i) => `core/s${String(i).padStart(2, "0")}.ts`);
+    const ctx = Array.from({ length: 40 }, (_, i) => `lib/c${String(i).padStart(2, "0")}.ts`);
+    const denseEdges = seeds.flatMap((s) => ctx.map((c) => edge(s, c)));
+    const gaps4 = seeds.map((p) => gap(p, 1, "dense"));
+    const [slice] = buildPlanningSlices({
+      gaps: gaps4,
+      edges: denseEdges,
+      areas: [],
+      map: routingMap({ dense: [...seeds, ...ctx] }),
+    }).filter((s) => s.kind === "area");
+    expect(slice.contextFiles.length).toBeLessThanOrEqual(MAX_SLICE_CONTEXT_FILES);
+    expect(slice.edges.length).toBeLessThanOrEqual(MAX_SLICE_EDGES);
+    const serialized = JSON.stringify({
+      seedGaps: slice.seedGaps,
+      contextFiles: slice.contextFiles,
+      edges: slice.edges,
+      planningBrief: slice.planningBrief,
+    });
+    expect(serialized.length).toBeLessThanOrEqual(MAX_SLICE_EVIDENCE_CHARS);
+  });
+
+  it("keeps unaffected micro-slice ids when a change lands in another directory bucket", () => {
+    const before = build().map((s) => s.id);
+    // A new gap appears under ui/ — misc/ and other buckets must keep their ids.
+    const grownFiles = [...appFiles, "ui/register-form.ts"];
+    const grownGaps = [...appGaps, gap("ui/register-form.ts", 1, "app")];
+    const after = buildPlanningSlices({
+      gaps: grownGaps,
+      edges: workflowEdges,
+      areas: [],
+      map: routingMap({ app: grownFiles }),
+    }).map((s) => s.id);
+    const beforeMisc = before.filter((id) => id.includes("/misc/"));
+    const afterMisc = after.filter((id) => id.includes("/misc/"));
+    expect(afterMisc).toEqual(beforeMisc);
+  });
+
+  it("floor-seats at most one micro-slice per Area, keeping the rest eligible", () => {
+    // Two oversized Areas; a 2-slice budget must span both, not double-book one.
+    const mk = (areaId: string, dir: string) =>
+      Array.from({ length: 20 }, (_, i) => `${dir}/g${String(i).padStart(2, "0")}.ts`);
+    const aFiles = mk("a1", "alpha");
+    const bFiles = mk("a2", "beta");
+    const gaps5 = [
+      ...aFiles.map((p) => gap(p, 1, "a1")),
+      ...bFiles.map((p) => gap(p, 1, "a2")),
+    ];
+    const slices = buildPlanningSlices({
+      gaps: gaps5,
+      edges: [],
+      areas: [],
+      map: routingMap({ a1: aFiles, a2: bFiles }),
+    });
+    const selected = selectPlanningSlices(slices, { scoutBudget: 2 });
+    expect(selected.map((s) => s.areaIds[0]).sort()).toEqual(["a1", "a2"]);
+    // A bigger budget can then seat the leftover micro-slices of either Area.
+    const wide = selectPlanningSlices(slices, { scoutBudget: 4 });
+    expect(wide).toHaveLength(4);
   });
 });
