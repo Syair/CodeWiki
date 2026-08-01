@@ -1,118 +1,148 @@
-# CodeWiki
+<div align="center">
+  <img src="https://raw.githubusercontent.com/Syair/CodeWiki/main/public/logo.svg" alt="CodeWiki logo" width="96" />
+  <h1>CodeWiki</h1>
+  <p><strong>Keep the mental model of your codebase as AI agents keep changing it.</strong></p>
+  <p>A local-first, citation-backed wiki for understanding how a codebase actually works.</p>
+  <p>
+    <a href="https://www.npmjs.com/package/@syair/codewiki"><img src="https://img.shields.io/npm/v/%40syair%2Fcodewiki?logo=npm&label=npm" alt="npm version" /></a>
+    <a href="https://github.com/Syair/CodeWiki/actions/workflows/ci.yml"><img src="https://github.com/Syair/CodeWiki/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status" /></a>
+    <a href="https://github.com/Syair/CodeWiki/blob/main/LICENSE"><img src="https://img.shields.io/github/license/Syair/CodeWiki" alt="Apache-2.0 license" /></a>
+  </p>
+</div>
 
-CodeWiki generates and maintains a Notion-style wiki for a local codebase. It stores the wiki as MDX in the target repository, cites the code each page describes, and tracks when those citations become stale or broken as the code changes.
+<p align="center">
+  <a href="#about">About</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#getting-started">Getting started</a> ·
+  <a href="#usage">Usage</a> ·
+  <a href="#mcp">MCP</a> ·
+  <a href="#development">Development</a> ·
+  <a href="#contributing">Contributing</a>
+</p>
 
-The goal is simple: let AI agents write more of the code without the human losing the mental model of the system.
+## About
 
-## What CodeWiki Does
+AI-generated code changes faster than most teams can keep their documentation accurate. CodeWiki turns a local Git repository into a navigable, Notion-style wiki that explains the system rather than mirroring its folders.
 
-- Generates a page graph for a local git repository.
-- Renders the pages in a docs-style reader with navigation, cross-links, code citations, and graph views.
-- Stores pages as user-owned `.codewiki/*.mdx` files that can be committed with the repo.
-- Tracks drift with per-reference hashes and `generated_at_sha` metadata.
-- Regenerates stale pages through local coding-agent CLIs such as Claude Code or Codex, or an explicitly configured API Agent.
-- Supports bottom-up expansion: select a concept, or ask through MCP, and CodeWiki can retrieve or generate a deeper page.
-- Provides catch-up and review surfaces for changes made since the user's last reviewed commit.
+Every Page is stored as user-owned MDX and points back to the code it describes through symbol- or line-level References. When the code changes, CodeWiki detects Drift so the wiki can be repaired instead of silently becoming misleading.
 
-By default CodeWiki delegates generation to an installed local Agent CLI on your `PATH`. It can also call DeepSeek after you save an API key in Model Setup or configure `DEEPSEEK_API_KEY`; that Agent sends only the tracked source windows it requests through CodeWiki's bounded read-only tools.
+The goal is simple: **let AI agents write more of the code without the human losing the mental model of the system.**
 
-## Status
+> **Project status:** CodeWiki is pre-1.0 and actively evolving. It is published on npm as [`@syair/codewiki`](https://www.npmjs.com/package/@syair/codewiki), so expect rough edges and occasional breaking changes.
 
-This is an early local-first developer tool, published on npm as [`@syair/codewiki`](https://www.npmjs.com/package/@syair/codewiki). Expect rough edges and breaking changes while it is pre-1.0.
+## Features
 
-## Quick Start
+| Capability | What it provides |
+| --- | --- |
+| **System-level Pages** | Flows, Overviews, Modules, and Glossary Pages that describe behavior and architecture, not just exported symbols. |
+| **Citation-backed knowledge** | References resolve to current source windows, with code peek, line anchors, and reverse lookup from code to Pages. |
+| **Drift-aware maintenance** | Fresh, Stale, and Broken states show whether a Page still matches the code; Lag shows how much relevant trunk history has moved on. |
+| **Coverage-driven planning** | Coverage classifies files as Unmapped, Mapped, or Documented and ranks the next gaps to explain. |
+| **Human-gated generation** | Survey and Planning propose Pages first; you review the proposal queue before generation runs. |
+| **Local-first Agent support** | Use installed Claude Code or Codex CLIs, or configure the optional DeepSeek API Agent. |
+| **Reader and graph views** | Navigate a docs-style reader, cross-links, search, a knowledge graph, and a file-centric Coverage map. |
+| **MCP and portable skills** | Let coding Agents read the wiki, find reusable capabilities, check Drift, and author validated Pages directly. |
 
-No install needed — point it at a repository:
+## How it works
+
+```mermaid
+flowchart LR
+  repo["Local Git repository"] --> structure["Areas + Coverage"]
+  structure --> planning["Survey / Planning"]
+  planning --> review["Human review"]
+  review --> pages["MDX Pages + routing map"]
+  pages --> reader["Reader + graph"]
+  pages --> agents["MCP + Agent skills"]
+  repo --> drift["Drift detection"]
+  pages --> drift
+  drift --> repair["Refresh or regenerate"]
+```
+
+## Getting started
+
+### Requirements
+
+- Node.js 20.9 or newer for the packaged CLI.
+- Node.js 22 or newer is recommended for source development with the repository's pnpm toolchain.
+- A target codebase that is a Git repository.
+- One of the following for generation:
+  - `claude` or `codex` installed and available on `PATH`.
+  - A DeepSeek API key saved in Model Setup or exposed as `DEEPSEEK_API_KEY`.
+
+### Run the packaged app
+
+No global install is required:
 
 ```bash
 npx @syair/codewiki /absolute/path/to/repo
 ```
 
-This starts the app and opens it in your browser. See [Run As A Packaged App](#run-as-a-packaged-app) for flags, and [Quick Start From Source](#quick-start-from-source) if you are working from a checkout.
-
-## Requirements
-
-- Node.js 20 or newer
-- pnpm
-- A target codebase that is a git repository
-- At least one supported local agent CLI on `PATH` for generation:
-  - `claude` for Claude Code
-  - `codex` for Codex
-- Or a DeepSeek API key saved at `/wiki/models` or exposed to the server process as `DEEPSEEK_API_KEY`
-
-CodeWiki can still open and read an existing wiki without an Agent, but generation and regeneration need one.
-
-## Quick Start From Source
-
-```bash
-pnpm install
-pnpm dev
-```
-
-Then open the URL printed by Next.js, usually:
-
-```text
-http://localhost:3000
-```
-
-On first access, CodeWiki registers the current working directory as the target project. To point the dev server at another repository:
-
-```bash
-CODEWIKI_TARGET=/absolute/path/to/repo pnpm dev
-```
-
-The app redirects `/` to the current wiki's Overview page when one exists, to the first page when a wiki exists, or to `/wiki/plan` to start generation.
-
-### Configure DeepSeek
-
-Open `/wiki/models`, enter the key under **DeepSeek API credential**, and choose **Save key**. CodeWiki stores it only for the current OS user in `~/secrets.json`, never in browser preferences or the documented repository. The file is created with restrictive permissions where the platform supports POSIX modes. Save, replace, and remove take effect immediately.
-
-For environment-managed deployments, set `DEEPSEEK_API_KEY` before starting CodeWiki. Environment configuration is authoritative: Model Setup reports that source but cannot replace or remove it.
-
-## Generate A Wiki
-
-1. Start the app with `pnpm dev`.
-2. Open `/wiki/plan`.
-3. Choose an available agent.
-4. Run the survey and outline pass.
-5. Review the proposed page plan.
-6. Approve the plan to generate MDX pages in `.codewiki/`.
-
-The generated pages are ordinary files owned by the target repository. Commit them when you want the wiki to travel with the codebase.
-
-To pilot grouped generation for compatible approved Pages from the same Planning slice, start with `CODEWIKI_GROUPED_GENERATION=1`. The lane groups at most three Pages per Agent call, validates and writes each Page independently, and falls back to single-Page retry for malformed output. It is off by default; omit the variable or set it to `0` to keep ordinary generation unchanged.
-
-Approved Coverage batches automatically scout the next eligible slices while Page generation is running. Planning and generation share a per-project Agent capacity of three calls by default; set `CODEWIKI_AGENT_CONCURRENCY` to a positive integer to tune that bound. Scout-ahead results remain provisional until generation finishes, then CodeWiki rechecks them against live Coverage, the Routing map, source evidence, and active Planning decisions before warming the durable backlog.
-
-For an established wiki, Plan first shows the evidence-validated proposal queue. Review presets of 8, 16, or 24 control only how many ready proposals enter review; they do not widen a scout prompt. If the queue is cold, the same action starts bounded foreground scouting, while stale or missing slices can refresh separately from a warm review.
-
-## Run As A Packaged App
-
-The distribution shim is:
-
-```bash
-npx @syair/codewiki /absolute/path/to/repo
-```
-
-Useful flags:
+CodeWiki starts a local server, selects the target project, and opens the app in your browser. Useful options:
 
 ```bash
 npx @syair/codewiki /absolute/path/to/repo --port 3010
 npx @syair/codewiki /absolute/path/to/repo --no-open
 ```
 
-`--no-open` is also implied by `CODEWIKI_NO_OPEN=1` and by headless Linux environments without a display server.
+### Generate a wiki
 
-From a source checkout, build the standalone bundle first:
+1. Open `/wiki/plan`.
+2. Choose an available Agent. Configure one at `/wiki/models` if needed.
+3. Run the planning flow for the repository.
+4. Review the proposed Pages and approve the batch you want to generate.
+5. Open the reader and follow References back into the source.
+
+Generated Pages are ordinary MDX files in the selected wiki directory. Commit them when you want the wiki to travel with the project.
+
+### Run from source
 
 ```bash
-pnpm build:dist
-node bin/codewiki.mjs /absolute/path/to/repo
+pnpm install
+pnpm dev
 ```
 
-## MCP Live Endpoint
+Then open the URL printed by Next.js, usually `http://localhost:3000`.
 
-CodeWiki also ships a stdio MCP server for agents that want to read the wiki — or write to it directly. Writing is **Direct authoring** (ADR-0027): the calling agent authors the page content itself and submits it via `save_page`; CodeWiki validates strictly (citations must resolve), stamps identity/provenance/drift hashes, and integrates the page. No generation Agent is spawned and no `CODEWIKI_AGENT` is needed.
+To document another repository from a source checkout:
+
+```bash
+CODEWIKI_TARGET=/absolute/path/to/repo pnpm dev
+```
+
+On PowerShell:
+
+```powershell
+$env:CODEWIKI_TARGET = "C:\path\to\repo"
+pnpm dev
+```
+
+## Usage
+
+| Surface | Purpose |
+| --- | --- |
+| `/wiki/<page>` | Read Pages, follow cross-links, and open cited source windows. |
+| `/wiki/plan` | Review Coverage-driven proposals and approve generation. |
+| `/wiki/coverage` | See Documented, Mapped, and Unmapped files and the ranked Gap list. |
+| `/wiki/coverage/map` | Explore Coverage as a file-centric graph. |
+| `/wiki/drift` | Find Pages whose References are Stale or Broken and choose a repair path. |
+| `/wiki/graph` | Explore the page-centric knowledge graph. |
+| `/wiki/models` | Inspect local Agents and configure the optional DeepSeek credential. |
+
+## Agents and models
+
+CodeWiki separates the repository-aware **Agent** from the model it uses:
+
+| Agent | Setup | Best for |
+| --- | --- | --- |
+| Claude Code | Install `claude` and make it available on `PATH`. | Local survey, planning, generation, and repair. |
+| Codex CLI | Install `codex` and make it available on `PATH`. | Local survey, planning, generation, and repair. |
+| DeepSeek API Agent | Save a key in `/wiki/models` or set `DEEPSEEK_API_KEY`. | API-backed generation through bounded repository tools. |
+
+CLI Agents run locally against the target repository. API Agents receive only the repository evidence requested through CodeWiki's bounded read-only tools.
+
+## MCP
+
+CodeWiki ships a stdio MCP server so coding Agents can use the wiki while working in a repository.
 
 ```json
 {
@@ -128,111 +158,102 @@ CodeWiki also ships a stdio MCP server for agents that want to read the wiki —
 }
 ```
 
-`CODEWIKI_WIKI_DIR` is optional. When omitted, the Live endpoint uses
-`<CODEWIKI_TARGET>/.codewiki`. When supplied, it is the literal wiki directory
-containing `index.json` and the Page files; both environment values must be
-absolute paths. They form one process-level `WikiTarget`, so a per-tool `cwd`
-cannot select a different source repository while the external wiki is bound.
-Configure a separate `codewiki-mcp` server for each external source/wiki pair.
+`CODEWIKI_WIKI_DIR` is optional. When omitted, CodeWiki uses `<CODEWIKI_TARGET>/.codewiki`. Both values must be absolute paths and identify one source-root/wiki-dir pair; configure a separate MCP server for each pair.
 
-The MCP server exposes:
+The endpoint provides read operations such as:
 
-- Resources:
-  - `codewiki://routing-map`
-  - `codewiki://page/{slug}`
-  - `codewiki://authoring-guide`
-- Read tools:
-  - `find_related`
-  - `get_page`
-  - `get_routing_map`
-  - `get_source`
-  - `get_authoring_guide`
-  - `capability_search` — "does something already do X?" before writing new code
-  - `check_coverage` — "is this concept already covered?" before authoring a page
-  - `check_drift` — "which pages did my edits affect?" after changing code
-- Write tool:
-  - `save_page` — create or update a page you authored (references derived from `<Citation>` tags)
+- `get_routing_map`, `get_page`, and `get_source`
+- `find_related` and `capability_search`
+- `get_coverage`, `check_dedup`, and `check_drift`
+- `get_authoring_guide`
 
-Set `CODEWIKI_MCP_READONLY=1` to omit the mutating `save_page` tool.
+It also provides validated write operations:
 
-## Agent Skills
+- `save_page` for Direct authoring by the calling Agent
+- `revalidate_page` for explicitly re-asserting an unchanged Page
 
-The package ships two portable skills (also in the repo under `skills/`):
+The calling Agent authors the Page body; CodeWiki validates that References resolve, stamps identity and Drift evidence, and prevents duplicate authoring. Set `CODEWIKI_MCP_READONLY=1` to expose only the read surface.
+
+## Agent skills
+
+The package includes two portable `SKILL.md` files for Agents that support skills:
 
 ```text
-skills/codewiki-wiki/SKILL.md          — read the wiki; author genuine gaps via save_page
-skills/codewiki-drift-repair/SKILL.md  — after editing code, repair the pages it made stale/broken
+skills/codewiki-wiki/SKILL.md          # Read the wiki and author genuine gaps
+skills/codewiki-drift-repair/SKILL.md  # Repair Pages made stale by code changes
 ```
 
-Install them into an agent that supports `SKILL.md` files. The drift-repair skill pairs with the optional `codewiki-drift-nudge` bin — a dependency-free reminder (never a gate: it always exits 0) you can wire into a git pre-commit or session-stop hook.
+Install them into your coding Agent's skills directory. The drift-repair skill is designed to run at the end of a code change, before committing, so the Pages and source change together in the same work session.
 
-## Project Data
+## Generated data
 
-CodeWiki writes project-owned wiki artifacts into:
+CodeWiki writes wiki artifacts into the configured wiki directory. This repository includes its own dogfooded example under `.codewiki/`:
 
 ```text
 .codewiki/
+├── *.mdx       # Pages
+├── index.json  # Derived routing map and reverse index
+└── .survey.md  # Survey output, when generated
 ```
 
-Important files include:
-
-- `.codewiki/*.mdx` - generated wiki pages
-- `.codewiki/index.json` - the routing map and reverse index
-- `.codewiki/.survey.md` - survey output from the generation flow
-
-Per-user machine-local state lives under:
-
-```text
-~/.codewiki/
-```
-
-That includes the project registry, current project selection, catch-up review baseline, reviewed page ids, and live server discovery data.
+Machine-local project selection and review state live under `~/.codewiki/` and are not part of the project wiki.
 
 ## Development
 
 ```bash
-pnpm dev          # Start the Next.js dev server
-pnpm verify       # Lint + typecheck + Vitest — what CI gates on
-pnpm test         # Run Vitest
-pnpm test:watch   # Run Vitest in watch mode
-pnpm test:e2e     # Run the Playwright journeys + axe scan
-pnpm test:e2e:install # One-time: download the Chromium Playwright drives
-pnpm lint         # Run ESLint
-pnpm typecheck    # Run the native TypeScript 7 compiler
-pnpm typecheck:compat # Run the TypeScript 6 compatibility compiler
-pnpm build        # Build the Next.js app
-pnpm build:mcp    # Build the MCP server bundle
-pnpm build:dist   # Build the publishable standalone app + MCP bundle
+pnpm dev                 # Start the Next.js development server
+pnpm lint                # Run ESLint
+pnpm typecheck           # Run the native TypeScript compiler
+pnpm typecheck:compat    # Run the TypeScript 6 compatibility check
+pnpm test                # Run the Vitest suite
+pnpm test:watch          # Run Vitest in watch mode
+pnpm test:e2e            # Run Playwright journeys and the accessibility scan
+pnpm test:e2e:install    # Install Chromium and its system dependencies once
+pnpm build               # Build the Next.js app
+pnpm build:mcp           # Build the MCP server bundle
+pnpm build:dist          # Build the publishable app and MCP bundles
+pnpm verify               # Lint + typecheck + unit tests
 ```
 
-`pnpm verify` is the whole gate in one command. None of these scripts install
-anything on your behalf — `verifyDepsBeforeRun` is off (see the note in
-`pnpm-workspace.yaml`), because with a hoisted `node_modules` pnpm's up-to-date
-check drifts permanently and would otherwise reinstall, or refuse to run, before
-a check you asked for. After pulling, run `pnpm install` yourself.
+CI runs the unit checks on Ubuntu and Windows, browser checks on Linux, and a publishable distribution build. These commands do not install dependencies automatically; run `pnpm install` after pulling changes.
 
-TypeScript 7 handles standalone project checks. TypeScript 6 remains installed
-side-by-side for Next.js and ESLint integrations that still use the compiler API.
+## Tech stack
 
-The app is built with Next.js App Router, React, TypeScript, Tailwind CSS, MDX, Shiki, tree-sitter, Sigma, graphology, and the Model Context Protocol SDK.
+- Next.js App Router and React
+- TypeScript and Tailwind CSS
+- MDX, Shiki, and tree-sitter for cited, readable source documentation
+- Sigma and graphology for graph views
+- Model Context Protocol SDK for Agent access
+- Vitest, Playwright, and axe for validation
 
-## Repository Layout
+## Repository layout
 
 ```text
-bin/                  CLI shims for the app and MCP server
+bin/                  CLI, MCP, and drift-nudge shims
 docs/adr/             Architectural decision records
 scripts/              Build and validation scripts
-skills/               Agent skill for reading CodeWiki wikis
+skills/               Portable CodeWiki Agent skills
 src/app/              Next.js routes and API endpoints
 src/components/       Reader, planning, graph, and UI components
-src/lib/agents/       Local agent detection and invocation
-src/lib/catchup/      Catch-up and review queue logic
-src/lib/drift/        Citation resolution and drift detection
+src/lib/agents/       Local Agent detection and invocation
+src/lib/drift/        Reference resolution and Drift detection
 src/lib/mcp/          MCP server and operations
 src/lib/projects/     Local project registry
-src/lib/wiki/         Wiki generation, reading, indexing, expansion, and validation
+src/lib/wiki/         Wiki generation, reading, indexing, and validation
+.codewiki/            CodeWiki's own example wiki
 ```
+
+## Contributing
+
+Contributions are welcome. Before opening a pull request:
+
+1. Read [`AGENTS.md`](AGENTS.md) and the relevant architectural decisions in [`docs/adr/`](docs/adr/).
+2. Keep changes focused and include tests or documentation for user-visible behavior.
+3. Run `pnpm verify`; run `pnpm test:e2e` for UI or route changes.
+4. Explain the behavior change and validation performed in the pull request description.
+
+Project conventions and issue-tracker details are documented in [`docs/agents/`](docs/agents/).
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE).
+CodeWiki is released under the [Apache-2.0 License](LICENSE).

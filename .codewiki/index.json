@@ -1381,7 +1381,8 @@
         "src/components/theme-toggle.tsx",
         "src/app/(app)/layout.tsx",
         "src/lib/git.ts",
-        "src/lib/wiki/repository-content.ts"
+        "src/lib/wiki/repository-content.ts",
+        "src/app/api/categorize/route.ts"
       ],
       "symbols": [
         "src/app/(app)/wiki/catchup/page.tsx#CatchupPage",
@@ -1415,6 +1416,7 @@
       "files": [
         "src/app/(app)/layout.tsx",
         "src/app/(app)/wiki/catchup/page.tsx",
+        "src/app/api/categorize/route.ts",
         "src/lib/wiki/repository-content.ts"
       ],
       "lines": [],
@@ -1502,6 +1504,27 @@
           "signature_hash": "4637312ff3cc355e"
         }
       ]
+    },
+    {
+      "id": "01KYYC1MGDTN6GT2BDGEH6TQ47",
+      "slug": "category-tier-controls",
+      "path": "category-tier-controls.mdx",
+      "url": "/wiki/category-tier-controls--01KYYC1MGDTN6GT2BDGEH6TQ47",
+      "title": "Category tier controls",
+      "type": "overview",
+      "purpose": "Provides the wiki UI control for categorization and communicates the operation's status and outcome.",
+      "role": "area",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/components/wiki/categorize-wiki-control.tsx"
+      ],
+      "symbols": [],
+      "files": [
+        "src/components/wiki/categorize-wiki-control.tsx"
+      ],
+      "lines": [],
+      "capabilities": []
     },
     {
       "id": "01KXKQMSZP15KF404PXCB02YEE",
@@ -10612,6 +10635,9 @@
     "src/lib/wiki/repository-content.ts": [
       "01KVVYDD0YWJA7JY7GRH11WMQJ"
     ],
+    "src/app/api/categorize/route.ts": [
+      "01KVVYDD0YWJA7JY7GRH11WMQJ"
+    ],
     "scripts/categorize-wiki.ts": [
       "01KXKQV6VDFEJ4PDWAFHWF7FRH"
     ],
@@ -10629,6 +10655,9 @@
     ],
     "docs/adr/0032-category-tier-and-the-role-axis.md": [
       "01KXKQV6VDFEJ4PDWAFHWF7FRH"
+    ],
+    "src/components/wiki/categorize-wiki-control.tsx": [
+      "01KYYC1MGDTN6GT2BDGEH6TQ47"
     ],
     "src/components/wiki/category-index.tsx": [
       "01KXKQMSZP15KF404PXCB02YEE"
