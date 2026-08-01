@@ -1,0 +1,57 @@
+---
+title: DOM matcher registration
+type: module
+generated_at_sha: bd550cc
+generated_at: 2026-08-01T08:53:33.000Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: file
+    path: src/test/setup-dom.ts
+    body_hash: 0f58c09c492cdcc7
+  - kind: file
+    path: vitest.config.ts
+    body_hash: 98eea576a94b5904
+  - kind: file
+    path: src/components/mdx/CrossLink.test.tsx
+    body_hash: 17beb4bdd8d35a7f
+  - kind: file
+    path: src/components/mdx/Screenshot.test.tsx
+    body_hash: 629d36743a93f8f4
+  - kind: file
+    path: src/components/project-switcher.test.tsx
+    body_hash: fe24590f5d275627
+id: 01KYY8X1YW914K1N2WHTFQ2D5M
+provenance: outline
+purpose: Documents the DOM-specific assertion matchers installed for Vitest, including why readable matcher failures are available to UI component tests.
+---
+
+The matcher registration is the setup-time side effect that gives Vitest's browser-like test project DOM-aware assertions. It is the matcher-specific part of <CrossLink id="01KYY74C0HJ65MP1NC5V6GJ9XR" page="DOM test environment" />: `vitest.config.ts` routes `*.test.tsx` files into the `jsdom` project and loads the shared setup file. <Citation path="vitest.config.ts" />
+
+## Registration boundary
+
+`src/test/setup-dom.ts` imports jest-dom's Vitest entry point without binding a local value:
+
+```ts
+import "@testing-library/jest-dom/vitest";
+```
+
+That side-effect import augments Vitest's `expect` with matchers such as `toBeInTheDocument`, `toHaveAttribute`, `toHaveTextContent`, `toHaveValue`, `toHaveClass`, `toBeVisible`, and `toHaveFocus`. There is no local wrapper or matcher factory to call; loading the setup module is the registration boundary. <Citation path="src/test/setup-dom.ts" />
+
+<Note type="info" title="Project boundary">The configured `node` project collects `*.test.ts` files and does not load this setup. DOM matchers are available automatically to the `jsdom` project for `*.test.tsx` files.</Note>
+
+## Assertions in UI tests
+
+React Testing Library queries locate an element; jest-dom matchers then express the rendered DOM contract in terms a reader can understand. For example, the `CrossLink` tests verify both the resolved `href` and the fallback text when no link target exists. <Citation path="src/components/mdx/CrossLink.test.tsx" />
+
+```ts
+const link = screen.getByRole("link", { name: "Auth flow" });
+expect(link).toHaveAttribute("href", "/wiki/auth-flow-abc123");
+```
+
+The same registration supports several UI-facing checks: `Screenshot.test.tsx` checks dimensions, classes, attributes, and annotation text, while `project-switcher.test.tsx` checks field values, autocomplete attributes, and invalid-state wiring. These assertions verify behavior visible to a user or assistive technology rather than implementation details. <Citation path="src/components/mdx/Screenshot.test.tsx" /> <Citation path="src/components/project-switcher.test.tsx" />
+
+## Readable failure diagnostics
+
+The setup file explicitly values matcher failure messages: a failed focus assertion can identify the element that actually holds focus, while a boolean comparison would collapse the same problem into `false !== true`. That context makes component failures actionable, especially when an agent-generated UI changes an attribute, text node, visibility state, or focus target.

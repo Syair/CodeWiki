@@ -1,0 +1,265 @@
+---
+title: DeepSeek agent adapter
+type: module
+generated_at_sha: bd550cc
+generated_at: 2026-08-01T08:08:42.926Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: file
+    path: src/lib/agents/deepseek.ts
+    body_hash: a132d8940403f5a3
+  - kind: symbol
+    path: src/lib/agents/deepseek.ts
+    symbol: createDeepSeekAgent
+    body_hash: ec329b10ff9aa813
+    signature_hash: b21c269a70a80ccd
+  - kind: symbol
+    path: src/lib/agents/deepseek.ts
+    symbol: DeepSeekAgentSpec
+    body_hash: ed871f80ade24879
+    signature_hash: bea50d1ce837a529
+  - kind: symbol
+    path: src/lib/agents/deepseek.ts
+    symbol: MAX_TOOL_ROUNDS
+    body_hash: 5fab2504959faa7d
+    signature_hash: 3362f1ad735853b1
+  - kind: symbol
+    path: src/lib/agents/deepseek.ts
+    symbol: TRANSIENT_STATUSES
+    body_hash: 1cfb301768253249
+    signature_hash: b9e00046dcfaf647
+  - kind: symbol
+    path: src/lib/agents/deepseek.ts
+    symbol: addUsage
+    body_hash: 04e7a2292a8b097f
+    signature_hash: 11a442481ff8c992
+  - kind: symbol
+    path: src/lib/agents/deepseek.ts
+    symbol: providerError
+    body_hash: 98c28d97cb406819
+    signature_hash: 75cdaddb8882db1f
+  - kind: file
+    path: src/lib/agents/agent.ts
+    body_hash: 9e1f8ca43af24cab
+  - kind: symbol
+    path: src/lib/agents/agent.ts
+    symbol: Agent
+    body_hash: 6a55de94b4e655f4
+    signature_hash: d35dca10bd9b49b1
+  - kind: symbol
+    path: src/lib/agents/agent.ts
+    symbol: AgentInvokeOptions
+    body_hash: fbf9a783aafaea13
+    signature_hash: d9b360433e77e338
+  - kind: symbol
+    path: src/lib/agents/agent.ts
+    symbol: RepositoryAccessPolicy
+    body_hash: 2e80c995578e2578
+    signature_hash: fe0e8ede1941c6d8
+  - kind: symbol
+    path: src/lib/agents/agent.ts
+    symbol: AgentTerminalReason
+    body_hash: b1d4000ac74b54cb
+    signature_hash: c1158000ef57598c
+  - kind: symbol
+    path: src/lib/agents/agent.ts
+    symbol: AgentInvocationTelemetry
+    body_hash: 83a287191451eabc
+    signature_hash: a46a501f9196029f
+  - kind: symbol
+    path: src/lib/agents/agent.ts
+    symbol: AgentUsage
+    body_hash: b40d5db3eaa96dc7
+    signature_hash: 75cbfdf6285b10ef
+  - kind: symbol
+    path: src/lib/agents/agent.ts
+    symbol: AgentResult
+    body_hash: beecdba5187fd4c6
+    signature_hash: 50d77c5247cc3df1
+  - kind: file
+    path: src/lib/agents/repository-tools.ts
+    body_hash: 47b430539d09e1fc
+  - kind: symbol
+    path: src/lib/agents/repository-tools.ts
+    symbol: DEEPSEEK_REPOSITORY_TOOLS
+    body_hash: 0539a51cf9e35a22
+    signature_hash: 166f0f15e5be625c
+  - kind: symbol
+    path: src/lib/agents/repository-tools.ts
+    symbol: RepositoryToolExecutor
+    body_hash: f925d3cf42cb9630
+    signature_hash: cd80bde2219e8e48
+  - kind: symbol
+    path: src/lib/agents/repository-tools.ts
+    symbol: createRepositoryToolExecutor
+    body_hash: 3e057dc0038d17f2
+    signature_hash: 8f5b0c0ed5874330
+capabilities:
+  - path: src/lib/agents/deepseek.ts
+    symbol: createDeepSeekAgent
+    purpose: create a DeepSeek API agent with retries, repository tools, usage telemetry, and cancellation
+    status: exported
+    body_hash: ec329b10ff9aa813
+    signature_hash: b21c269a70a80ccd
+  - path: src/lib/agents/repository-tools.ts
+    symbol: createRepositoryToolExecutor
+    purpose: create a bounded read-only repository tool executor with full or scoped path access
+    status: exported
+    body_hash: 3e057dc0038d17f2
+    signature_hash: 8f5b0c0ed5874330
+id: 01KYY6E14JQ7JCWDMSCCMVZMZN
+provenance: outline
+purpose: "createDeepSeekAgent (src/lib/agents/deepseek.ts) is the API-transport adapter for the Agent port: it turns one-shot prompts into bounded POSTs to the DeepSeek Chat Completions endpoint, retries transient statuses, maps provider failures onto the bounded AgentTerminalReason vocab…"
+parent: 01KY44PY8FWM73B2HB4GT3MG76
+---
+
+`createDeepSeekAgent` is the DeepSeek API-transport adapter for the `Agent` port: it turns one prompt into bounded Chat Completions requests, runs read-only repository tools when permitted, and returns an `AgentResult`. <Citation path="src/lib/agents/deepseek.ts" symbol="createDeepSeekAgent" /> The shared port contract is described in <CrossLink id="01KWBCNWMJPKASSA577W9K8NTE" page="The agent port" />.
+
+<AtAGlance
+  purpose="Send one bounded prompt through DeepSeek Chat Completions."
+  inputs="DeepSeekAgentSpec, prompt, AgentInvokeOptions"
+  outputs="AgentResult with text, optional usage, and invocation telemetry"
+  guarantees="Bearer authentication, bounded retries, policy enforcement, and cancellation"
+  boundary="Transport and repository-tool orchestration, not prompt generation"
+/>
+
+## Spec and endpoint
+
+`DeepSeekAgentSpec` supplies the provider configuration and injectable seams used by tests and callers. A blank `apiKey` throws during construction; credential acquisition and storage belong to <CrossLink page="DeepSeek credential lifecycle" />.
+
+| Field | Effect |
+| --- | --- |
+| `apiKey` | Required bearer credential. |
+| `model` | Request model; defaults to `deepseek-v4-flash`. |
+| `effort` | Returned as the adapter's `effort` and sent as `reasoning_effort` when non-empty. |
+| `baseUrl` | Provider base; defaults to `https://api.deepseek.com`. |
+| `fetchImpl` | Injectable `fetch` implementation. |
+| `createTools` | Injectable factory receiving `cwd` and an optional scoped path list. |
+| `sleep` | Injectable delay function for retry backoff. |
+
+The endpoint is constructed by removing one trailing slash from `baseUrl` and appending `/chat/completions`. Every attempt is a `POST` with `Content-Type: application/json` and `Authorization: Bearer <apiKey>`.
+
+The request body always contains `model`, `messages`, `thinking: { type: "enabled" }`, and `max_tokens: 64_000`. `reasoning_effort` is conditional; `messages` starts with a system message and the user prompt, then grows with assistant and tool transcript entries.
+
+```ts
+{
+  model,
+  messages,
+  ...(withRepository
+    ? { tools: DEEPSEEK_REPOSITORY_TOOLS, tool_choice: "auto" }
+    : {}),
+  thinking: { type: "enabled" },
+  max_tokens: 64_000,
+  ...(effort ? { reasoning_effort: effort } : {}),
+}
+```
+
+## Repository access and tool wiring
+
+`AgentInvokeOptions.repositoryAccess` uses the shared `RepositoryAccessPolicy` union: `none`, `scoped` with project-relative `paths`, or `full`. Omission means `full`. <Citation path="src/lib/agents/agent.ts" symbol="RepositoryAccessPolicy" />
+
+| Policy | Request construction | Tool factory |
+| --- | --- | --- |
+| `none` | Uses a self-contained system message and omits both `tools` and `tool_choice`. | Never constructs an executor. |
+| `scoped` | Advertises the repository tools with `tool_choice: "auto"`. | Calls `createTools(cwd, policy.paths)`. |
+| `full` or omitted | Advertises the repository tools with `tool_choice: "auto"`. | Calls `createTools(cwd, undefined)`. |
+
+`DEEPSEEK_REPOSITORY_TOOLS` declares exactly three read-only functions: `list_files`, `search_text`, and `read_file`. <Citation path="src/lib/agents/repository-tools.ts" symbol="DEEPSEEK_REPOSITORY_TOOLS" /> The production factory, `createRepositoryToolExecutor`, returns a `RepositoryToolExecutor` backed by tracked, searchable files. <Citation path="src/lib/agents/repository-tools.ts" symbol="createRepositoryToolExecutor" /> It normalizes scoped paths, drops invalid entries, rejects reads and searches outside the resulting file universe, and bounds both individual and invocation-wide tool output.
+
+With repository access enabled, the adapter allows at most `MAX_TOOL_ROUNDS` tool rounds, currently 24. <Citation path="src/lib/agents/deepseek.ts" symbol="MAX_TOOL_ROUNDS" /> After that budget, it sends one final request with the tools still declared but `tool_choice: "none"`, so the transcript remains valid while no additional repository call can occur. A non-empty final message completes the invocation; an empty one becomes `tool-budget-exhausted`.
+
+<Note type="warning" title="Policy is enforced at two boundaries">
+For `none`, the adapter removes repository instructions and tools before sending the request, and rejects any unexpected tool call without executing it. For `scoped` and `full`, hard file-level enforcement comes from the production `createRepositoryToolExecutor`; the adapter threads the selected scope into that executor.
+</Note>
+
+## Retries and provider failures
+
+Each logical API round has a three-attempt loop. `TRANSIENT_STATUSES` contains `429`, `500`, and `503`; after the first transient response the adapter sleeps 250 ms, then after the second it sleeps 750 ms. <Citation path="src/lib/agents/deepseek.ts" symbol="TRANSIENT_STATUSES" /> The same backoff applies to ordinary network exceptions. Retries increment `retries`, while `apiRounds` increments only when a new logical request body is initiated.
+
+<Mermaid
+  title="DeepSeek request lifecycle"
+  caption="Retries stay inside one API round; repository calls append transcript messages and advance later rounds."
+  chart={`sequenceDiagram
+  participant Caller
+  participant Adapter
+  participant DeepSeek
+  participant Tools
+  Caller->>Adapter: invoke(prompt, opts)
+  Adapter->>DeepSeek: POST /chat/completions
+  alt 429, 500, or 503
+    DeepSeek-->>Adapter: transient response
+    Adapter->>Adapter: sleep 250ms, then 750ms
+    Adapter->>DeepSeek: retry same API round
+  else tool_calls with repository access
+    DeepSeek-->>Adapter: assistant plus tool_calls
+    Adapter->>Tools: execute(name, arguments)
+    Tools-->>Adapter: bounded JSON result
+    Adapter->>DeepSeek: next transcript round
+  else final assistant content
+    DeepSeek-->>Adapter: assistant content
+    Adapter-->>Caller: AgentResult and telemetry
+  end`}
+/>
+
+`providerError` converts the final non-success HTTP status into bounded, user-facing `stderr`; an optional provider `error.message` is appended after being limited to 500 characters. <Citation path="src/lib/agents/deepseek.ts" symbol="providerError" />
+
+| Status | Base message |
+| --- | --- |
+| `400` | `DeepSeek rejected the request format.` |
+| `401` | `DeepSeek authentication failed. Check DEEPSEEK_API_KEY.` |
+| `402` | `DeepSeek account balance is insufficient.` |
+| `422` | `DeepSeek rejected one or more request parameters.` |
+| `429` | `DeepSeek rate or concurrency limit was reached.` |
+| `500` or `503` | `DeepSeek is temporarily unavailable.` |
+| Any other status | `DeepSeek request failed with HTTP <status>.` |
+
+## Terminal reasons
+
+The adapter maps provider and loop outcomes onto the bounded `AgentTerminalReason` vocabulary. <Citation path="src/lib/agents/agent.ts" symbol="AgentTerminalReason" />
+
+| `terminalReason` | Condition |
+| --- | --- |
+| `provider-error` | Non-OK HTTP response after its retry budget, or a successful HTTP response containing `payload.error`. |
+| `network-error` | Every fetch attempt throws without producing a response. |
+| `malformed-response` | Invalid JSON, no response choice/message, or a tool call missing a string `id`, function name, or argument payload. |
+| `output-limit` | `finish_reason` is `length`. |
+| `content-filter` | `finish_reason` is `content_filter`. |
+| `provider-capacity` | `finish_reason` is `insufficient_system_resource`. |
+| `no-final-answer` | A normal round has no tool calls and no non-empty string content. |
+| `cancelled` | The signal is already aborted or fetch raises `AbortError`; the result uses exit code 143. |
+| `policy-violation` | A tool call arrives in a `none` invocation. |
+| `tool-error` | The repository executor throws while running a tool. |
+| `tool-budget-exhausted` | The final no-tools round still produces no answer, or the bounded tool loop cannot finish. |
+
+A successful non-empty assistant message is streamed through `onChunk`, returned as `stdout`, and uses `terminalReason: "completed"` with code 0. Reasoning content is preserved in the assistant transcript between tool rounds but is never returned as the final text unless the provider places it in `content`.
+
+## Usage and invocation telemetry
+
+`addUsage` accumulates provider measurements rather than replacing them. <Citation path="src/lib/agents/deepseek.ts" symbol="addUsage" /> For every response containing `usage`, it adds `prompt_tokens` to `inputTokens`, `completion_tokens` to `outputTokens`, `prompt_cache_hit_tokens` to `cachedInputTokens`, and `completion_tokens_details.reasoning_tokens` to `reasoningTokens`. <Citation path="src/lib/agents/agent.ts" symbol="AgentUsage" />
+
+The counters cover all successful response payloads in the invocation, including repository-tool rounds. If no response exposes usage, the adapter omits `AgentResult.usage` instead of fabricating zero measurements.
+
+`AgentInvocationTelemetry` is the shared, content-free observability contract attached to the result. <Citation path="src/lib/agents/agent.ts" symbol="AgentInvocationTelemetry" /> This adapter populates every field:
+
+<DataShape name="AgentInvocationTelemetry" description="Bounded counts, sizes, and terminal classification for one DeepSeek invocation.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| `transport` | `"api"` | Identifies the DeepSeek transport. | `"api"` |
+| `terminalReason` | `AgentTerminalReason` | Stable terminal classification. | `"completed"` |
+| `apiRounds` | `number` | Logical provider rounds, including the final no-tools round. | `2` |
+| `toolCalls` | `Record<string, number>` | Counts known tool names; unknown names use `"other"`. | `{ read_file: 1 }` |
+| `retries` | `number` | Retry attempts beyond each round's first attempt. | `2` |
+| `requestChars` | `number` | Length of the caller's prompt. | `8` |
+| `responseChars` | `number` | Length of the final returned content. | `14` |
+| `toolResultChars` | `number` | Total characters returned by repository tools. | `42` |
+</DataShape>
+
+The telemetry contains no prompt, source text, tool arguments, tool results, provider detail, or credentials. This keeps the API adapter's metrics safe to persist while still distinguishing provider failures, capacity problems, policy violations, retries, tool use, and cancellation.
+
+## Cancellation boundary
+
+`AgentInvokeOptions.signal` is checked before working-directory resolution or tool construction, so an already-aborted call makes no request and returns empty output with code 143. <Citation path="src/lib/agents/agent.ts" symbol="AgentInvokeOptions" /> The same code and `cancelled` terminal reason are returned when an in-flight fetch reports `AbortError` or observes the signal as aborted.
+
+This makes cancellation consistent with the `Agent` result contract while leaving provider content, repository access, retries, usage, and telemetry bounded to the single invocation.

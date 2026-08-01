@@ -145,7 +145,7 @@ capabilities:
     signature_hash: 660a61ed033b6f8b
 id: 01KXKQG9NYZMYFR8BXY97PVZBV
 provenance: outline
-parent: 01KXHNWGXCAEM2TVNBE9CD56G4
+parent: 01KYHE0H93E44PVDGBNQPC65DA
 ---
 
 A wiki page on disk is a string: YAML frontmatter plus MDX body. Turning that string into something a browser (or a headless validator) can act on runs through four steps — extract, validate, compile, render — split across three small modules: **compile-cache.ts**, **compile-core.tsx**, and **compile-validation.ts**. Both the reader UI and the headless MCP write path funnel through the same compile core; they differ only in which component map they hand it.

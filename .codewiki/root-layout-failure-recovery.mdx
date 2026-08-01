@@ -1,0 +1,87 @@
+---
+title: Root layout failure recovery
+type: flow
+generated_at_sha: bd550cc
+generated_at: 2026-08-01T08:52:47.173Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: symbol
+    path: src/app/global-error.tsx
+    symbol: GlobalError
+    body_hash: e7ba3ff91baef848
+    signature_hash: 25d6f0cc0f4a4912
+  - kind: symbol
+    path: src/app/layout.tsx
+    symbol: RootLayout
+    body_hash: 1c4bb4d8fa04c07a
+    signature_hash: 6374e639d86e8b16
+  - kind: file
+    path: src/app/global-error.tsx
+id: 01KYY8QV5YGNBC0QGMDGA7RCBV
+provenance: outline
+purpose: Documents how a root layout failure is converted into an isolated fallback document, including error logging, theme restoration, diagnostic rendering, and the retry action.
+---
+
+Root layout failure recovery is the last-resort path for when `RootLayout` cannot produce the application document. The client-side `GlobalError` receives the framework error and reset contract, constructs an isolated fallback document, restores the theme before paint, reports the failure, displays diagnostics, and delegates retry to the supplied callback. <Citation path="src/app/global-error.tsx" symbol="GlobalError" /> <Citation path="src/app/layout.tsx" symbol="RootLayout" />
+
+<AtAGlance
+  purpose="Recover visibly from a root layout failure."
+  inputs="Framework error and reset callback."
+  outputs="Standalone diagnostic document and retry action."
+  guarantees="The fallback renders without the failed application shell and does not write wiki pages."
+  boundary="Root layout failures only; route and view boundaries are separate."
+/>
+
+This is the document-level branch of <CrossLink id="01KYY8QV5YGNBC0QGMDGA7RCBV" page="Global error boundary" />. It exists because the normal layout, header, project switcher, and page content may all be unavailable.
+
+<Mermaid
+  title="Root layout failure recovery"
+  caption="The fallback rebuilds enough of the document to report the error, then hands retry back to the framework."
+  chart={`sequenceDiagram
+  participant F as Framework
+  participant G as GlobalError
+  participant B as Browser
+  participant U as User
+  F->>G: Pass error and reset callback
+  G->>B: Return standalone document
+  B->>B: Run head theme script before paint
+  B->>G: Mount fallback
+  G->>B: console.error root layout failure
+  B->>U: Show message, digest, and Try again
+  U->>G: Click Try again
+  G->>F: Call reset()
+  F-->>G: Re-attempt root render`}
+/>
+
+## Framework contract
+
+`GlobalError` is marked `"use client"` because it needs `useEffect` for reporting and a browser click handler for retry. Its props are the framework-provided `error` value and `reset` callback.
+
+<DataShape name="GlobalError props" description="The recovery contract supplied to the root fallback.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| `error` | `Error & { digest?: string }` | The failure being recovered from and displayed to the user | `error.message` |
+| `reset` | `() => void` | Callback that asks the framework to retry rendering | `onClick={reset}` |
+</DataShape>
+
+The component does not attempt to repair the cause or retry automatically. It owns the fallback presentation and passes recovery control back through `reset`.
+
+## Standalone document
+
+When the root layout fails, the fallback cannot rely on any parent document. `GlobalError` therefore returns its own `<html>`, `<head>`, and `<body>` structure instead of a nested container. The document root uses `lang="en"`, `suppressHydrationWarning`, and basic height and antialiasing classes; the body centers the diagnostic content with the existing design-token utility classes.
+
+The body contains the heading “CodeWiki couldn't start,” a message explaining that the application shell failed, and a reminder that wiki pages remain untouched on disk. No app shell, navigation link, or page content is rendered in this branch.
+
+## Theme bootstrap and reporting
+
+The fallback repeats the root layout's inline no-flash theme script because the failed layout's head is gone. Before the body paints, the script reads `localStorage` under the `theme` key and adds the `dark` class when the saved value is `dark`, or when the value is missing or `system` and the browser prefers dark mode. A `try`/`catch` keeps storage or media-query failures from preventing the fallback document from rendering. <Citation path="src/app/layout.tsx" symbol="RootLayout" />
+
+The fallback's `suppressHydrationWarning` accommodates the browser adding `dark` after the server-produced markup is created. After the client mounts, `useEffect` calls `console.error` with the `[app] Root layout failed:` prefix and the complete error object; its `[error]` dependency repeats reporting only when the error value changes. <Citation path="src/app/global-error.tsx" symbol="GlobalError" />
+
+## Diagnostics and retry
+
+The diagnostic line always renders `error.message`. When `error.digest` is truthy, the fallback appends it in parentheses, giving an operator both the readable failure and the framework's identifier without exposing a larger stack trace in the page.
+
+The “Try again” button calls `reset` directly through `onClick`. There is no local retry state and no filesystem operation: the framework re-attempts the failed root render. A successful retry removes the fallback; a repeated failure returns to the same isolated document, while the message advises restarting the CodeWiki process if retry does not help.

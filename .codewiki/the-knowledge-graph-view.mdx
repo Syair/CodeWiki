@@ -68,6 +68,8 @@ references:
     path: docs/adr/0016-knowledge-graph-view-is-page-centric.md
   - kind: file
     path: docs/adr/0017-knowledge-graph-view-renders-with-sigma.md
+  - kind: file
+    path: src/components/wiki/graph/graph-url-state.ts
 capabilities:
   - path: src/lib/wiki/page-graph.ts
     symbol: buildPageGraphData
@@ -102,7 +104,7 @@ capabilities:
 id: 01KX7PFNH95EF42Y5ZBTCSN8FF
 provenance: outline
 role: area
-parent: 01KY42C50KFS045B9B6X91KZWX
+parent: 01KXHNWGXC28JVG9X3Y6BKB3ZC
 ---
 
 The **knowledge graph view** at `/wiki/graph` renders the wiki's *page graph* as a force-directed picture — nodes are pages colored by type, edges are the links between them — so a developer can see the codebase's shape (clusters, dominant flows, orphans) at a glance. It is deliberately **page-centric**: code files are never first-class nodes in the global layout, which is what distinguishes this reader-facing view from the transient code-graph partitioner that bootstraps wiki structure.

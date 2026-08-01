@@ -1,0 +1,167 @@
+---
+title: Security header contract
+type: module
+generated_at_sha: bd550cc
+generated_at: 2026-08-01T08:42:02.830Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: symbol
+    path: src/lib/http/security-headers.ts
+    symbol: SecurityHeader
+    body_hash: 712b53c0579ce1df
+    signature_hash: 640bfa6005594380
+  - kind: symbol
+    path: src/lib/http/security-headers.ts
+    symbol: cspDirectives
+    body_hash: e97c5ea77a518f7d
+    signature_hash: f8f841dc3696f344
+  - kind: symbol
+    path: src/lib/http/security-headers.ts
+    symbol: contentSecurityPolicy
+    body_hash: b50778a42190a5b9
+    signature_hash: 134265f44d7a4654
+  - kind: symbol
+    path: src/lib/http/security-headers.ts
+    symbol: securityHeaders
+    body_hash: f0c7779db2c08423
+    signature_hash: f843c72bf4edea92
+  - kind: file
+    path: next.config.ts
+    body_hash: faec8cf336107040
+  - kind: symbol
+    path: src/app/layout.tsx
+    symbol: RootLayout
+    body_hash: 1c4bb4d8fa04c07a
+    signature_hash: 6374e639d86e8b16
+  - kind: symbol
+    path: src/app/(app)/layout.tsx
+    symbol: AppLayout
+    body_hash: 8b32b2df2401d6fd
+    signature_hash: dd4fa24aaf17378d
+capabilities:
+  - path: src/lib/http/security-headers.ts
+    symbol: cspDirectives
+    purpose: list development or production Content-Security-Policy directives
+    status: exported
+    body_hash: e97c5ea77a518f7d
+    signature_hash: f8f841dc3696f344
+  - path: src/lib/http/security-headers.ts
+    symbol: contentSecurityPolicy
+    purpose: serialize CSP directives into a browser header value
+    status: exported
+    body_hash: b50778a42190a5b9
+    signature_hash: 134265f44d7a4654
+  - path: src/lib/http/security-headers.ts
+    symbol: securityHeaders
+    purpose: build the complete Next.js security header collection
+    status: exported
+    body_hash: f0c7779db2c08423
+    signature_hash: f843c72bf4edea92
+id: 01KYY8EMACQ13T0KKTRAYN1P85
+provenance: outline
+purpose: Documents the complete Next.js-compatible security-header contract, including CSP directives, environment-specific policy differences, non-CSP browser protections, and integration of the returned header collection.
+---
+
+`src/lib/http/security-headers.ts` is the single response-side policy module. It returns Next.js-compatible `{ key, value }` entries so one declaration covers pages, API responses, and static assets. <Citation path="src/lib/http/security-headers.ts" symbol="securityHeaders" />
+
+<AtAGlance
+  purpose="Define the response-side security contract for every Next.js path."
+  inputs="A boolean dev flag derived from NODE_ENV"
+  outputs="An ordered SecurityHeader[] collection"
+  guarantees="The same six headers everywhere; only development HMR allowances vary."
+  boundary="Response policy; request-origin validation remains separate."
+/>
+
+The broader subsystem is described by <CrossLink id="01KYY74C0H1165V7ZP3V03HXGX" page="HTTP security headers" />. This module protects the response side of a local HTTP origin; request-origin checks and API authorization remain separate concerns covered by <CrossLink id="01KXKQ50QJ0R6FTZTTWCW83P6S" page="API request hardening" />.
+
+## Exported contract
+
+- **`SecurityHeader`** is the object shape `{ key: string; value: string }` that Next.js accepts in a `headers()` entry. <Citation path="src/lib/http/security-headers.ts" symbol="SecurityHeader" />
+- **`cspDirectives(dev)`** returns ordered `[directive, ...values]` pairs. <Citation path="src/lib/http/security-headers.ts" symbol="cspDirectives" />
+- **`contentSecurityPolicy(dev)`** serializes those pairs with spaces inside each directive and `"; "` between directives. <Citation path="src/lib/http/security-headers.ts" symbol="contentSecurityPolicy" />
+- **`securityHeaders(dev)`** returns the complete six-header collection, including the serialized CSP. <Citation path="src/lib/http/security-headers.ts" symbol="securityHeaders" />
+
+<DataShape name="SecurityHeader" description="One response header passed directly to Next.js.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| `key` | `string` | HTTP response-header name | `Content-Security-Policy` |
+| `value` | `string` | Exact header value | `default-src 'self'` |
+</DataShape>
+
+## Content-Security-Policy
+
+`cspDirectives` always emits eleven directives. Development and production are identical except for HMR support: development adds `'unsafe-eval'` to `script-src` and `ws:` plus `wss:` to `connect-src`.
+
+| Directive | Development value | Production value | Threat controlled |
+| --- | --- | --- | --- |
+| `default-src` | `'self'` | `'self'` | Same-origin fallback for resource types without a more specific directive. |
+| `script-src` | `'self' 'unsafe-inline' 'unsafe-eval'` | `'self' 'unsafe-inline'` | Blocks remote scripts and production eval. Inline scripts remain allowed for Next.js hydration and the no-flash theme boot, so this is not a complete defense against injected inline script. |
+| `style-src` | `'self' 'unsafe-inline'` | `'self' 'unsafe-inline'` | Blocks off-origin styles while allowing the application's inline styling. |
+| `img-src` | `'self' data: blob:` | `'self' data: blob:` | Blocks remote image loads while allowing Mermaid and graph-canvas image output. |
+| `font-src` | `'self' data:` | `'self' data:` | Restricts fonts to the application origin and data URLs. |
+| `connect-src` | `'self' ws: wss:` | `'self'` | Restricts fetch, EventSource, and WebSocket connections; development sockets support Turbopack HMR, while production generation SSE and fetches remain same-origin. |
+| `worker-src` | `'self' blob:` | `'self' blob:` | Prevents workers from loading from arbitrary origins. |
+| `object-src` | `'none'` | `'none'` | Disables plugin content such as legacy embedded objects. |
+| `base-uri` | `'self'` | `'self'` | Prevents injected `<base>` markup from re-rooting relative URLs. |
+| `form-action` | `'self'` | `'self'` | Prevents forms from submitting to off-site destinations. |
+| `frame-ancestors` | `'none'` | `'none'` | Prevents another page from framing the reader for clickjacking or UI driving. |
+
+The serialized production value is:
+
+```text
+default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+```
+
+Development inserts only the two HMR allowances:
+
+```text
+default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws: wss:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+```
+
+## Non-CSP protections
+
+`securityHeaders` adds five browser protections beside CSP:
+
+| Header | Exact value | Threat controlled |
+| --- | --- | --- |
+| `X-Content-Type-Options` | `nosniff` | Stops browsers from MIME-sniffing authored MDX or agent-written JSON into executable content. |
+| `Referrer-Policy` | `no-referrer` | Prevents private code-derived page slugs from leaking through outbound `Referer` headers. |
+| `X-Frame-Options` | `DENY` | Legacy framing protection that reinforces `frame-ancestors 'none'`. |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=(), display-capture=(), payment=(), usb=()` | Disables device and sensitive browser capabilities the reader does not need. |
+| `Cross-Origin-Opener-Policy` | `same-origin` | Separates cross-origin opener relationships so another origin cannot retain a scripting handle to the window. |
+
+`next.config.ts` also sets `poweredByHeader: false`. That removes Next.js's separate `X-Powered-By` disclosure, but it is not an entry in `SecurityHeader[]`.
+
+## Development and production
+
+The Next.js configuration passes `process.env.NODE_ENV !== "production"` to `securityHeaders`. Therefore `dev` means “non-production,” not strictly the literal `development` environment.
+
+Only two permissions change:
+
+| Environment | Additional permission |
+| --- | --- |
+| Development | `'unsafe-eval'` for the Turbopack HMR client; `ws:` and `wss:` for its WebSocket connection. |
+| Production | Neither eval nor WebSocket origins are granted. |
+
+All same-origin, framing, form, plugin, worker, image, font, style, and browser-capability restrictions remain unchanged.
+
+## Next.js integration
+
+`next.config.ts` imports `securityHeaders` and returns one wildcard `headers()` rule:
+
+```ts
+{
+  source: "/:path*",
+  headers: securityHeaders(process.env.NODE_ENV !== "production"),
+}
+```
+
+The `/:path*` matcher applies the collection across the application boundary:
+
+- **Pages:** App Router document responses receive CSP and the non-CSP headers. `RootLayout` contains an inline no-flash theme script, which is why `'unsafe-inline'` is intentionally present in `script-src`. <Citation path="src/app/layout.tsx" symbol="RootLayout" />
+- **API routes:** `/api/*` route-handler responses receive the same collection without importing the helper individually. These headers do not replace authentication, authorization, validation, or request-origin checks.
+- **Static assets:** Files served from `public` and other Next.js static paths also match the rule. The app shell's `/logo.svg` is one concrete example. <Citation path="src/app/(app)/layout.tsx" symbol="AppLayout" />
+
+The security model assumes localhost is reachable by other browser tabs, not that it is inherently trusted. CSP blocks hostile framing, remote script loading, base-URL rewriting, off-site form submission, plugin content, and unnecessary device access while the separate request-side controls protect the API's request boundary.

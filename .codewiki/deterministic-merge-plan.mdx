@@ -1,0 +1,278 @@
+---
+title: Deterministic merge plan
+type: module
+generated_at_sha: bd550cc
+generated_at: 2026-08-01T08:18:16.095Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: file
+    path: src/lib/wiki/merge-plan.ts
+    body_hash: b494c58c4b6cc54d
+  - kind: symbol
+    path: src/lib/wiki/merge-plan.ts
+    symbol: normalizeTitle
+    body_hash: 0279afdc4276c2fb
+    signature_hash: f77af994bd58b6b7
+  - kind: symbol
+    path: src/lib/wiki/merge-plan.ts
+    symbol: canonicalReference
+    body_hash: 0d32c16e61a91bb2
+    signature_hash: 601479d0315cc1cc
+  - kind: symbol
+    path: src/lib/wiki/merge-plan.ts
+    symbol: validateScoutEvidence
+    body_hash: be8548923a868a19
+    signature_hash: 73d0f531741303ed
+  - kind: symbol
+    path: src/lib/wiki/merge-plan.ts
+    symbol: handoffIdentity
+    body_hash: 455bca0cdce93400
+    signature_hash: 3f8932538cf98d58
+  - kind: symbol
+    path: src/lib/wiki/merge-plan.ts
+    symbol: joinableHandoffs
+    body_hash: e01522633bc37e80
+    signature_hash: ccf4985f2edfe4b7
+  - kind: symbol
+    path: src/lib/wiki/merge-plan.ts
+    symbol: draftFromGroup
+    body_hash: e19beafc448a4692
+    signature_hash: 411bcb3a4833de88
+  - kind: symbol
+    path: src/lib/wiki/merge-plan.ts
+    symbol: planMerge
+    body_hash: c319b6a88f2dc312
+    signature_hash: 0cfce6afcfcc5ea1
+  - kind: symbol
+    path: src/lib/wiki/merge-plan.ts
+    symbol: MergedDraft
+    body_hash: 9b0fa84ec369ee04
+    signature_hash: d5204b75308bdbe3
+  - kind: symbol
+    path: src/lib/wiki/merge-plan.ts
+    symbol: JoinedHandoff
+    body_hash: cda2ce320ae1ed0d
+    signature_hash: 5639bfb1b866ebe9
+  - kind: symbol
+    path: src/lib/wiki/merge-plan.ts
+    symbol: AmbiguityComponent
+    body_hash: d731ad5195160d4d
+    signature_hash: 8925d36ab23b8982
+  - kind: symbol
+    path: src/lib/wiki/merge-plan.ts
+    symbol: MergePlan
+    body_hash: 59136cb56af1ae84
+    signature_hash: 09bfc1618024f96f
+  - kind: symbol
+    path: src/lib/wiki/expand.ts
+    symbol: findDuplicate
+    body_hash: 3b73441a62bc6aaf
+    signature_hash: 99c4cbddb925de93
+  - kind: symbol
+    path: src/lib/wiki/merge-run.ts
+    symbol: mergeScoutProposals
+    body_hash: d5abdeb4022e7174
+    signature_hash: 6e532572a7b9a844
+capabilities:
+  - path: src/lib/wiki/merge-plan.ts
+    symbol: normalizeTitle
+    purpose: normalize page titles for exact case-insensitive whitespace-collapsed identity
+    status: exported
+    body_hash: 0279afdc4276c2fb
+    signature_hash: f77af994bd58b6b7
+  - path: src/lib/wiki/merge-plan.ts
+    symbol: canonicalReference
+    purpose: serialize file, symbol, or line references into stable equality keys
+    status: exported
+    body_hash: 0d32c16e61a91bb2
+    signature_hash: 601479d0315cc1cc
+  - path: src/lib/wiki/merge-plan.ts
+    symbol: validateScoutEvidence
+    purpose: validate scout results for duplicate IDs, unknown slices, out-of-scope references, and empty handoffs
+    status: exported
+    body_hash: be8548923a868a19
+    signature_hash: 73d0f531741303ed
+  - path: src/lib/wiki/merge-plan.ts
+    symbol: handoffIdentity
+    purpose: keep handoff kinds and endpoint keys distinct during aggregation
+    status: exported
+    body_hash: 455bca0cdce93400
+    signature_hash: 3f8932538cf98d58
+  - path: src/lib/wiki/merge-plan.ts
+    symbol: joinableHandoffs
+    purpose: find matching emit and consume handoffs across planning slices
+    status: exported
+    body_hash: e01522633bc37e80
+    signature_hash: ccf4985f2edfe4b7
+  - path: src/lib/wiki/merge-plan.ts
+    symbol: draftFromGroup
+    purpose: build a deterministic merged draft from exact duplicate candidates
+    status: exported
+    body_hash: e19beafc448a4692
+    signature_hash: 411bcb3a4833de88
+  - path: src/lib/wiki/merge-plan.ts
+    symbol: planMerge
+    purpose: build the agent-free merge plan from scout evidence and existing pages
+    status: exported
+    body_hash: c319b6a88f2dc312
+    signature_hash: 0cfce6afcfcc5ea1
+  - path: src/lib/wiki/expand.ts
+    symbol: findDuplicate
+    purpose: find an existing wiki page that duplicates a title or concept
+    status: exported
+    body_hash: 3b73441a62bc6aaf
+    signature_hash: 99c4cbddb925de93
+  - path: src/lib/wiki/merge-run.ts
+    symbol: mergeScoutProposals
+    purpose: merge scout proposals with zero or one bounded semantic agent pass
+    status: exported
+    body_hash: d5abdeb4022e7174
+    signature_hash: 6e532572a7b9a844
+id: 01KYY6TRGDWKX64M41SMTRDM0Z
+provenance: outline
+purpose: "merge-plan.ts is the pure, Agent-free half of the planning merge (COD-108, ADR-0031): everything about merge that is exact — scout-evidence identity validation, exact-overlap removal against existing pages, typed exact-duplicate grouping, mechanical Handoff-key joining, and unio…"
+parent: 01KXHNWGXCAEM2TVNBE9CD56G4
+---
+
+`src/lib/wiki/merge-plan.ts` is the deterministic, Agent-free half of planning merge: it validates scout identity, removes existing-page overlap, resolves exact duplicates, joins exact Handoff keys, and partitions the remaining ambiguity before semantic synthesis. Its public entry point is `planMerge`. <Citation path="src/lib/wiki/merge-plan.ts" symbol="planMerge" />
+
+<AtAGlance
+  purpose="Build the exact pre-merge plan before semantic synthesis."
+  inputs="Scout evidence, optional slice definitions, and an optional existing routing map."
+  outputs="A MergePlan or a complete list of validation errors."
+  guarantees="Stable identity, deterministic ordering, mechanical exact resolution, and bounded evidence."
+  boundary="No Agent call, repository exploration, or semantic merge decision."
+/>
+
+## Pipeline position
+
+The planner has one failure path and one deterministic path. Invalid identity evidence returns errors immediately. Valid evidence is filtered, grouped, partitioned, and returned as a `MergePlan`; `merge-run.ts` decides whether that plan needs semantic judgment.
+
+<Mermaid
+  title="Pre-merge partition"
+  caption="All exact work happens before any ambiguous component can reach the semantic pass."
+  chart={`flowchart TD
+  A["Scout evidence"] --> B["validateScoutEvidence"]
+  B -->|errors| X["ok: false"]
+  B -->|valid| C["findDuplicate existing-page filter"]
+  C --> D["typed exact-title groups"]
+  D --> E["feature-owner graph"]
+  E --> F["union-find components"]
+  F -->|singleton| G["draftFromGroup"]
+  F -->|multiple groups| H["alias component"]
+  C --> I["joinableHandoffs"]
+  I --> J["handoff components"]
+  G --> K["MergePlan"]
+  H --> K
+  J --> K`}
+/>
+
+## Exact identity and evidence keys
+
+`normalizeTitle` trims surrounding whitespace, lowercases the title, and collapses every repeated whitespace run to one space. It is exact identity, not fuzzy matching: punctuation, synonyms, singular/plural changes, and different words remain different.
+
+```ts
+const key = `${candidate.type}::${normalizeTitle(candidate.title)}`;
+```
+
+Thus `"  Login   Handling "` and `"login handling"` share an identity, while `"Login"` and `"Logins"` do not. <Citation path="src/lib/wiki/merge-plan.ts" symbol="normalizeTitle" />
+
+`canonicalReference` produces a kind-faithful `JSON.stringify` key:
+
+- `file` keeps `kind` and `path`.
+- `symbol` keeps `kind`, `path`, and `symbol`.
+- `lines` keeps `kind`, `path`, and the exact `lines` array.
+
+A file reference and a symbol reference for the same path therefore remain different keys. Paths and symbols are not rewritten or invented. The semantic stage may reuse canonical references supplied by candidates, but it cannot mint a new one. <Citation path="src/lib/wiki/merge-plan.ts" symbol="canonicalReference" />
+
+<WorkedExample title="Exact duplicate identity" takeaway="One typed normalized-title group becomes one mechanically resolved draft.">
+Candidate A is a `flow` titled `" Login   Handling "` with seed gap `src/a.ts` and id `candidate:a1`. Candidate B is a `flow` titled `"login handling"` with gaps `src/a.ts` and `src/b.ts` and id `candidate:b1`.
+
+Both use the key `flow::login handling`. `draftFromGroup` chooses candidate B as the representative because it addresses more seed gaps, unions the two candidate-reference lists by `canonicalReference`, sorts source ids, and reports `uniqueGaps: 2`. No semantic merge decision is needed.
+</WorkedExample>
+
+## Evidence validation
+
+`validateScoutEvidence` accumulates identity errors instead of silently repairing them. `planMerge` returns `{ ok: false, errors }` before filtering or grouping when any error exists. <Citation path="src/lib/wiki/merge-plan.ts" symbol="validateScoutEvidence" />
+
+It fails loudly for:
+
+- an empty scout slice id or a duplicate slice id;
+- an unknown slice id when slice definitions were supplied;
+- an empty candidate id or a duplicate candidate id;
+- a candidate reference whose path is outside its known slice's `seedGaps` plus `contextFiles`;
+- an empty or whitespace-only Handoff key.
+
+The checks use the supplied identity strings. They do not normalize ids or silently merge conflicting evidence.
+
+<Note type="warning" title="Fail-closed evidence">
+A candidate with an out-of-slice reference cannot enter the merge graph, because later evidence attribution would no longer have a trustworthy scope. The planner rejects the whole evidence set so semantic synthesis never receives an unbounded citation.
+</Note>
+
+## Existing-page overlap
+
+When an existing routing map is present, `planMerge` applies `findDuplicate` to every candidate before creating a `CandidateEntry`. This is the same title-token deduplication predicate used by the final assembly in `merge-run.ts`, with its default overlap threshold of `0.6`; it is deliberately broader than `normalizeTitle`. <Citation path="src/lib/wiki/expand.ts" symbol="findDuplicate" />
+
+A candidate that overlaps an existing page is removed before exact grouping and therefore never reaches a semantic prompt. The final assembly repeats the check after semantic output as a defensive boundary. If no routing map is supplied, candidates pass this stage unchanged.
+
+## Exact groups and ambiguity graph
+
+Surviving candidates are grouped by typed normalized-title identity. `groupKeys` are sorted before graph construction. A singleton graph component means one exact-identity group and is resolved by `draftFromGroup`; the group may still contain several exact duplicate candidates.
+
+`draftFromGroup` makes no semantic synthesis:
+
+- the representative has the greatest `seed_gaps_addressed.length`;
+- ties use the lexicographically smallest candidate id;
+- references are deduplicated by `canonicalReference` and sorted by their canonical keys;
+- seed gaps are unioned into `uniqueGaps`;
+- source candidate ids are sorted;
+- `source_handoff_keys` remains empty.
+
+The remaining groups form a union-find graph over feature owners:
+
+- `title::normalized title` connects a normalized-title collision across page types;
+- `${type}::gap::${gap}` connects same-type groups sharing a seed gap;
+- `${type}::ref::${ref.path}` connects same-type groups sharing a reference path.
+
+Reference features intentionally use the path, so a file and a symbol reference on the same file can still reveal overlap. Roots are unioned in sorted order, and component entries are sorted by candidate id. A connected component with multiple group keys becomes an alias `AmbiguityComponent`; the semantic pass must decide whether to merge or keep those candidates separate. <Citation path="src/lib/wiki/merge-plan.ts" symbol="AmbiguityComponent" />
+
+<CrossLink id="01KYY67KX6TQVYC9AP026WZGQE" page="Ambiguity components" />
+
+## Exact Handoff joins
+
+`handoffIdentity` combines a Handoff kind and its raw key with an internal separator, preventing an HTTP `"orders"` crossing from joining a queue `"orders"` crossing. `joinableHandoffs` then requires an `emit` and a `consume` for the same kind and key, with endpoints from more than one slice. It sorts emitter ids, consumer ids, and join keys for stable output. <Citation path="src/lib/wiki/merge-plan.ts" symbol="handoffIdentity" /> <Citation path="src/lib/wiki/merge-plan.ts" symbol="joinableHandoffs" />
+
+The exact key match is mechanical; the page created from that crossing is not. `planMerge` creates one handoff component per `JoinedHandoff`, attaching surviving candidates from the participating slices as citable context. Exact joins are also retained in `joins` for later evidence aggregation. A join can remain even when all of its candidate context was removed by the existing-page filter.
+
+<CrossLink id="01KYY5WHAFC336XR84EZMW2ACE" page="Handoff frontier matching" />
+
+## MergePlan contract
+
+`MergePlan` separates pages that are already exact from decisions that still require bounded semantics. <Citation path="src/lib/wiki/merge-plan.ts" symbol="MergePlan" />
+
+<DataShape name="MergePlan" description="The deterministic output of planMerge.">
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `resolved` | `MergedDraft[]` | Mechanically resolved exact groups, in deterministic component order. |
+| `components` | `AmbiguityComponent[]` | Independent alias components followed by handoff components. |
+| `joins` | `JoinedHandoff[]` | All exact emit/consume matches retained for evidence aggregation. |
+| `allowedCandidateIds` | `string[]` | Candidate ids appearing in ambiguity-component entries, sorted. |
+| `allowedHandoffKeys` | `string[]` | Keys from exact joins, sorted. |
+| `allowedReferences` | `string[]` | Canonical reference strings from ambiguity-component entries, deduplicated and sorted. |
+</DataShape>
+
+The allowlists are plan-wide outer boundaries. For a particular semantic component, `merge-run.ts` reconstructs the narrower candidate-id, Handoff-key, and canonical-reference sets from that component's entries. Therefore no semantic page can cite a resolved-only candidate, an unreported crossing, or a reference absent from its supplied component.
+
+## Boundary with merge-run.ts
+
+`mergeScoutProposals` first returns an empty result for empty scout candidate sets, without an Agent call. Otherwise it calls `planMerge`. If `plan.components` is empty, it finalizes `plan.resolved` mechanically with zero Agent calls: drafts are ordered by descending `uniqueGaps` and title, deduplicated by typed normalized identity, checked again with `findDuplicate`, capped by the page budget, and enriched with evidence. <Citation path="src/lib/wiki/merge-run.ts" symbol="mergeScoutProposals" />
+
+When ambiguity remains, the caller selects only the bounded component payload for one semantic merge stage: at most 16 components and 40,000 serialized component characters. The prompt contains the ambiguous candidates and joined context, plus resolved titles and other bounded context; it does not resend exact candidates as semantic work and sets repository access to `none`.
+
+The semantic result is validated per component. Candidate ids, Handoff keys, and `canonicalReference` values must have been supplied by that component, and each output page must identify its component. Deferred components can fall back to conservative exact-identity alias drafts while Handoff work remains for a later bounded batch.
+
+<CrossLink id="01KXG5R54GK7BJ4Y9A0HR9BBQ4" page="Merge synthesis" />
+
+This boundary makes the merge plan reproducible: exact identity and evidence scope are decided in code, while the Agent can only interpret the isolated ambiguity that the plan explicitly admits.

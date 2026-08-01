@@ -105,7 +105,7 @@ capabilities:
 id: 01KYHB99YRZQ97ZDT9DVGYPPW9
 provenance: outline
 purpose: "Explains the shared plumbing in tool-registration.ts that every MCP tool file (health, read, write) is built on top of: the addTool() wrapper around McpServer.registerTool (and why it needs an unsafe cast to unify the SDK's bundled zod with this package's own zod), the guard() c…"
-parent: 01KY44PY8FWM73B2HB4GT3MG76
+parent: 01KXHNWGXC713YC2YYDSJDR396
 ---
 
 `tool-registration.ts` is the small shared layer every MCP tool file sits on top of. `registerHealthTools`, `registerReadTools`, and `registerWriteTools` (in `src/lib/mcp/tools/health-tools.ts`, `read-tools.ts`, and `write-tools.ts`) don't touch the SDK's `McpServer` directly — each calls `addTool()` once per tool, eleven times in total, and wraps its handler body in `guard()`. Nothing else in the file does anything beyond that: a couple of result-shaping types, two one-line helpers, and these two functions.

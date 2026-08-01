@@ -1,0 +1,205 @@
+---
+title: Ambiguity components
+type: glossary
+generated_at_sha: bd550cc
+generated_at: 2026-08-01T07:52:28.520Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: symbol
+    path: src/lib/wiki/merge-plan.ts
+    symbol: AmbiguityComponent
+    body_hash: d731ad5195160d4d
+    signature_hash: 8925d36ab23b8982
+  - kind: symbol
+    path: src/lib/wiki/merge-plan.ts
+    symbol: CandidateEntry
+    body_hash: bb72cb7cea238edf
+    signature_hash: 5e06f588c9c7be0f
+  - kind: symbol
+    path: src/lib/wiki/merge-plan.ts
+    symbol: JoinedHandoff
+    body_hash: cda2ce320ae1ed0d
+    signature_hash: 5639bfb1b866ebe9
+  - kind: symbol
+    path: src/lib/wiki/merge-plan.ts
+    symbol: MergedDraft
+    body_hash: 9b0fa84ec369ee04
+    signature_hash: d5204b75308bdbe3
+  - kind: symbol
+    path: src/lib/wiki/merge-plan.ts
+    symbol: normalizeTitle
+    body_hash: 0279afdc4276c2fb
+    signature_hash: f77af994bd58b6b7
+  - kind: symbol
+    path: src/lib/wiki/merge-plan.ts
+    symbol: joinableHandoffs
+    body_hash: e01522633bc37e80
+    signature_hash: ccf4985f2edfe4b7
+  - kind: symbol
+    path: src/lib/wiki/merge-plan.ts
+    symbol: draftFromGroup
+    body_hash: e19beafc448a4692
+    signature_hash: 411bcb3a4833de88
+  - kind: symbol
+    path: src/lib/wiki/merge-plan.ts
+    symbol: planMerge
+    body_hash: c319b6a88f2dc312
+    signature_hash: 0cfce6afcfcc5ea1
+  - kind: symbol
+    path: src/lib/wiki/merge-run.ts
+    symbol: buildMergePrompt
+    body_hash: af04fc6aa1488fbf
+    signature_hash: 4fb3dc41342ee375
+  - kind: symbol
+    path: src/lib/wiki/merge-run.ts
+    symbol: mergeScoutProposals
+    body_hash: d5abdeb4022e7174
+    signature_hash: 6e532572a7b9a844
+  - kind: symbol
+    path: src/lib/wiki/merge-run.ts
+    symbol: MAX_SEMANTIC_COMPONENTS
+    body_hash: d0e06d466f434644
+    signature_hash: 338736d1a17b7933
+  - kind: symbol
+    path: src/lib/wiki/merge-run.ts
+    symbol: MAX_SEMANTIC_COMPONENT_CHARS
+    body_hash: 30ba62596af9657b
+    signature_hash: f30012fdbdc82192
+  - kind: symbol
+    path: src/lib/wiki/frontier-update.ts
+    symbol: updateFrontierAfterScouts
+    body_hash: 71e2a3f3b68d57e8
+    signature_hash: 88e32a3ae53b4419
+  - kind: symbol
+    path: src/lib/wiki/handoff-frontier.ts
+    symbol: planFlowLane
+    body_hash: edb700270a83b238
+    signature_hash: 0a8ae98dbf428d96
+capabilities:
+  - path: src/lib/wiki/merge-plan.ts
+    symbol: normalizeTitle
+    purpose: normalize page titles for exact case- and whitespace-insensitive identity
+    status: exported
+    body_hash: 0279afdc4276c2fb
+    signature_hash: f77af994bd58b6b7
+  - path: src/lib/wiki/merge-plan.ts
+    symbol: joinableHandoffs
+    purpose: find exact emit-and-consume handoff joins across scout slices
+    status: exported
+    body_hash: e01522633bc37e80
+    signature_hash: ccf4985f2edfe4b7
+  - path: src/lib/wiki/merge-plan.ts
+    symbol: draftFromGroup
+    purpose: build a deterministic merged page draft from exact-identity candidates
+    status: exported
+    body_hash: e19beafc448a4692
+    signature_hash: 411bcb3a4833de88
+  - path: src/lib/wiki/merge-plan.ts
+    symbol: planMerge
+    purpose: partition scout candidates into resolved drafts and isolated semantic components
+    status: exported
+    body_hash: c319b6a88f2dc312
+    signature_hash: 0cfce6afcfcc5ea1
+  - path: src/lib/wiki/merge-run.ts
+    symbol: buildMergePrompt
+    purpose: render a bounded merge prompt from isolated candidates and allowed evidence
+    status: exported
+    body_hash: af04fc6aa1488fbf
+    signature_hash: 4fb3dc41342ee375
+  - path: src/lib/wiki/merge-run.ts
+    symbol: mergeScoutProposals
+    purpose: merge scout proposals with bounded semantic decisions and evidence validation
+    status: exported
+    body_hash: d5abdeb4022e7174
+    signature_hash: 6e532572a7b9a844
+  - path: src/lib/wiki/frontier-update.ts
+    symbol: updateFrontierAfterScouts
+    purpose: record scout handoffs and preserve exact cross-batch matches for later planning
+    status: exported
+    body_hash: 71e2a3f3b68d57e8
+    signature_hash: 88e32a3ae53b4419
+  - path: src/lib/wiki/handoff-frontier.ts
+    symbol: planFlowLane
+    purpose: schedule persistent handoff matches as bounded cross-Area boundary slices
+    status: exported
+    body_hash: edb700270a83b238
+    signature_hash: 0a8ae98dbf428d96
+id: 01KYY67KX6TQVYC9AP026WZGQE
+provenance: outline
+purpose: "Defines the two kinds of AmbiguityComponent — alias and handoff — that merge-plan.ts partitions scout candidates into for the bounded semantic pass, and the isolation principle behind them: each component is independent, so one ambiguous title or join never widens the whole merg…"
+parent: 01KXHNWGXCAEM2TVNBE9CD56G4
+---
+
+`AmbiguityComponent` is the semantic boundary between deterministic merge work and the bounded agent pass. `planMerge` places only related-but-not-identical candidate groups into these components, so one ambiguous title or workflow join cannot widen the whole merge prompt. <Citation path="src/lib/wiki/merge-plan.ts" symbol="AmbiguityComponent" /> <Citation path="src/lib/wiki/merge-plan.ts" symbol="planMerge" />
+
+<CrossLink id="01KXG5R54GK7BJ4Y9A0HR9BBQ4" page="Merge synthesis" />
+
+The union has two variants:
+
+<DataShape name="AmbiguityComponent" description="The isolated unit presented to semantic merge.">
+| Variant | Payload | Question for the agent |
+| --- | --- | --- |
+| `alias` | `{ kind: "alias"; entries: CandidateEntry[] }` | Are related candidates one page or distinct pages? |
+| `handoff` | `{ kind: "handoff"; join: JoinedHandoff; related: CandidateEntry[] }` | Should an exact crossing become a cross-Area flow page, and what should it say? |
+</DataShape>
+
+The payload records are `CandidateEntry` and `JoinedHandoff`. <Citation path="src/lib/wiki/merge-plan.ts" symbol="CandidateEntry" /> <Citation path="src/lib/wiki/merge-plan.ts" symbol="JoinedHandoff" />
+
+## Alias components
+
+An `alias` is the “related but not identical” case. It contains same-type groups with different titles but overlapping evidence through a shared seed gap or reference path, or groups of any types whose normalized titles collide. Exact same-type candidates with the same normalized title are duplicates instead; they are combined before ambiguity detection by `normalizeTitle`. <Citation path="src/lib/wiki/merge-plan.ts" symbol="normalizeTitle" />
+
+The semantic agent decides whether to merge the candidates or keep them separate. `planMerge` does not infer that two related concepts mean the same thing; it only proves that they belong in the same isolated comparison.
+
+## Handoff components
+
+A `handoff` begins with an exactly joined emit/consume key. `joinableHandoffs` groups observations by handoff kind and key, then requires at least one emitter and one consumer from different slices. Equal key text with different kinds, such as an HTTP endpoint and a queue message, does not join. <Citation path="src/lib/wiki/merge-plan.ts" symbol="joinableHandoffs" />
+
+The join itself is mechanical. Its meaning is not: the agent may emit one cross-Area flow page, or may keep the ordinary candidate pages and emit no flow. Candidates from the joined slices ride along in `related` as citable context, so a flow page can copy supplied references without inventing evidence.
+
+## Feature graph and mechanical resolution
+
+`planMerge` first creates exact groups using `type::normalized-title`. It then maps each group to feature owners:
+
+- `title::<normalized>` connects normalized-title collisions across types.
+- `<type>::gap::<path>` connects same-type groups sharing a seed gap.
+- `<type>::ref::<path>` connects same-type groups citing the same reference path.
+
+A union-find over the group keys joins every distinct owner of each feature. Because unions are transitive, a group connected through one shared gap and another group connected through a shared reference path become one maximal connected component, even when the first and third groups have no direct overlap.
+
+<Mermaid
+  title="Feature-owner connectivity"
+  caption="Feature ownership turns evidence overlap into maximal independent components before semantic merge."
+  chart={`flowchart LR
+  A["flow::login screen"] --> G["flow::gap::src/auth/login.ts"]
+  B["flow::login processing"] --> G
+  B --> R["flow::ref::src/auth/login.ts"]
+  C["module::login screen"] --> T["title::login screen"]
+  A --> T
+  G --> U["union-find"]
+  R --> U
+  T --> U
+  U --> X["independent component"]`}
+/>
+
+A singleton connected component resolves mechanically into a `MergedDraft` through `draftFromGroup`. It chooses the candidate covering the most seed gaps, uses candidate id as the stable tie-breaker, unions and deduplicates references, counts unique gaps, and preserves source candidate ids. No semantic call is needed for that component. <Citation path="src/lib/wiki/merge-plan.ts" symbol="draftFromGroup" /> <Citation path="src/lib/wiki/merge-plan.ts" symbol="MergedDraft" />
+
+## Bounded semantic pass
+
+`mergeScoutProposals` sends only the remaining components to one no-tools semantic call. The greedy selector admits components in deterministic order until either `MAX_SEMANTIC_COMPONENTS` reaches 16 or serialized component evidence exceeds `MAX_SEMANTIC_COMPONENT_CHARS` at 40,000 characters. A component that fails either check is deferred; selection continues for later components that still fit. <Citation path="src/lib/wiki/merge-run.ts" symbol="mergeScoutProposals" /> <Citation path="src/lib/wiki/merge-run.ts" symbol="MAX_SEMANTIC_COMPONENTS" /> <Citation path="src/lib/wiki/merge-run.ts" symbol="MAX_SEMANTIC_COMPONENT_CHARS" />
+
+Deferred aliases receive conservative drafts, one per exact typed normalized-title group, so they remain separate rather than being guessed into a semantic merge. Deferred handoffs receive no fallback page: the exact key is retained as workflow evidence for a later bounded decision. The selected prompt is rendered by `buildMergePrompt`; output validation requires each page to cite one component's candidates, handoff keys, and references only. <Citation path="src/lib/wiki/merge-run.ts" symbol="buildMergePrompt" />
+
+## Cross-batch frontier
+
+`merge-run.ts` does not itself write persistent frontier state. After a successful completed run, `updateFrontierAfterScouts` records the observed handoffs and exact matches in the cross-batch frontier. Later planning uses `planFlowLane` to schedule matched workflow groups as bounded boundary slices; work beyond that batch remains pending instead of being discarded. <Citation path="src/lib/wiki/frontier-update.ts" symbol="updateFrontierAfterScouts" /> <Citation path="src/lib/wiki/handoff-frontier.ts" symbol="planFlowLane" />
+
+<WorkedExample title="Cross-Area login boundary" takeaway="The exact join is evidence; the flow page is a semantic decision.">
+A frontend scout reports candidate “Login screen” and consumes `POST /api/login`. An API scout reports candidate “Login endpoint” and emits the same key.
+
+`planMerge` creates two singleton candidate groups, so both ordinary pages enter `resolved`. `joinableHandoffs` also creates one `handoff` component whose `related` entries contain both candidates.
+
+The semantic result may add one flow page with `source_handoff_keys: ["POST /api/login"]`, copying references from the related candidates, or may emit no flow page and keep the two resolved pages. It cannot cite a candidate or crossing from another component. If the handoff component exceeds the semantic bound, no guessed flow is created; the observed join remains eligible for a later frontier batch.
+</WorkedExample>

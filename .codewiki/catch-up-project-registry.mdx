@@ -146,10 +146,12 @@ references:
     symbol: QueueCard
     body_hash: 48eec46caecb0861
     signature_hash: 1d24e50a30e196de
+  - kind: file
+    path: src/lib/wiki/repository-content.ts
 id: 01KVVYDD0YWJA7JY7GRH11WMQJ
 provenance: outline
 role: area
-parent: 01KXHNWGXCR7532EAJ5AEQYDNP
+parent: 01KYHBT230D9FX1Q7C2R3XWAWY
 ---
 
 This subsystem answers two questions for a returning reader: *which codebase am I looking at?* and *what changed in it since I last looked?* It pairs a **cross-project registry** — one running CodeWiki process can target many codebases — with the **Monday catch-up engine** (ADR-0012), which computes a git delta from a personal baseline and maps it onto the wiki's pages. The registry is the system's only piece of durable per-user state; the catch-up engine reads that state but stays pure with respect to it.

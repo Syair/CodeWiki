@@ -1,0 +1,84 @@
+---
+title: Root route error recovery
+type: flow
+generated_at_sha: bd550cc
+generated_at: 2026-08-01T08:52:56.068Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: symbol
+    path: src/app/error.tsx
+    symbol: RootError
+    body_hash: 343c5e833b470625
+    signature_hash: 37c9f4654aacc5f4
+  - kind: symbol
+    path: src/app/page.tsx
+    symbol: Home
+    body_hash: c5525253eb22aa43
+    signature_hash: 8637d2f6227e2b56
+  - kind: symbol
+    path: src/app/(app)/wiki/plan/page.tsx
+    symbol: PlanPage
+    body_hash: 9748cd463a708506
+    signature_hash: a68f5cebcb81e882
+id: 01KYY8WG57S3XV8WWYSDFR0YRG
+provenance: outline
+purpose: Documents how the root-segment error boundary logs route render failures and presents project-open recovery actions, including retrying the render, displaying diagnostic details, and navigating to the planning page.
+---
+
+The root route recovery path handles a render failure while `/` opens the selected project and chooses its landing page. `Home` resolves the active target, reads its pages, and redirects to an overview, the first page, or `/wiki/plan`; a failure before that redirect is handled by `RootError`. <Citation path="src/app/page.tsx" symbol="Home" /> <Citation path="src/app/error.tsx" symbol="RootError" />
+
+<AtAGlance
+  purpose="Recover from root-route project-open failures."
+  inputs="A Next error object and reset callback."
+  outputs="Client console log, diagnostic message, optional digest, retry, and Plan pages navigation."
+  guarantees="The fallback preserves the raw error message when provided."
+  boundary="The root route segment; nested route boundaries and root-layout failures are outside this page."
+/>
+
+<Mermaid
+  title="Root route recovery"
+  caption="The boundary logs the failure, exposes its diagnostics, and offers either a segment retry or navigation to Plan pages."
+  chart={`sequenceDiagram
+  participant Browser
+  participant Home as "/" Home
+  participant Boundary as RootError
+  participant Console
+  participant Plan as "/wiki/plan"
+
+  Browser->>Home: request /
+  Home->>Home: resolve target and read pages
+  Home--x Browser: route render failure
+  Browser->>Boundary: receive error and reset
+  Boundary->>Console: log root render failure
+  Boundary-->>Browser: message, digest, and actions
+  alt Try again
+    Browser->>Boundary: click Try again
+    Boundary->>Home: reset()
+    Home-->>Browser: retry render and redirect
+  else Go to Plan pages
+    Browser->>Plan: navigate to /wiki/plan
+    Plan-->>Browser: render planning surface
+  end`}
+/>
+
+## Failure context
+
+`RootError` is a client component receiving an `Error & { digest?: string }` value and a `() => void` reset callback. It sits at the root `error.tsx` boundary, outside the `(app)` route group, so it covers the root landing route and similar root-segment render failures.
+
+The displayed explanation is intentionally project-oriented: “CodeWiki couldn’t open this project,” followed by guidance to check that the selected project and its wiki directory still exist on disk. The exact failure remains available through the diagnostic line. For the broader boundary hierarchy, see <CrossLink id="01KYY74C0H8GYK0KC7G3VZZK6T" page="Route error boundary" />.
+
+## Logging and diagnostics
+
+After the client boundary mounts, its effect calls `console.error` with the `[app] Root render failed:` prefix and the complete error object. The effect depends on `error`, so a newly received error is logged while ordinary rerenders do not create additional entries.
+
+The fallback always renders `error.message` in a monospace diagnostic line. When `error.digest` is truthy, it appends the digest in parentheses; when no digest is supplied, no empty suffix is shown. This keeps the user-facing explanation readable while retaining the server or framework diagnostic identifier.
+
+## Recovery actions
+
+- **Try again.** The primary button passes `reset` directly to `onClick`. Next retries rendering the failed root segment; if the project becomes readable or the failure was transient, `/` can complete its normal redirect. The button does not navigate or modify wiki files.
+
+- **Go to Plan pages.** The secondary link uses the literal destination `/wiki/plan` and is labeled “Go to Plan pages.” It leaves the failed root route and enters `PlanPage`, which resolves the active target, loads planning inputs, and renders the planning surface. <Citation path="src/app/(app)/wiki/plan/page.tsx" symbol="PlanPage" />
+
+Together, the controls keep the original message and digest visible while offering one in-place retry and one route-level escape hatch.

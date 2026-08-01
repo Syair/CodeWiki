@@ -1,0 +1,177 @@
+---
+title: H2 heading anchors
+type: module
+generated_at_sha: bd550cc
+generated_at: 2026-08-01T08:42:02.790Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: symbol
+    path: src/components/mdx/Heading.tsx
+    symbol: H2
+    body_hash: e1d3cc3f6d443bbf
+    signature_hash: 85657c78f0c47649
+  - kind: symbol
+    path: src/components/mdx/Heading.tsx
+    symbol: textOf
+    body_hash: 2ecad4878a0affa2
+    signature_hash: d6a40f9097407e50
+  - kind: symbol
+    path: src/lib/wiki/heading-anchor.ts
+    symbol: plainHeadingText
+    body_hash: 86a4ea5a926ae2a9
+    signature_hash: 41c3dfe4d99137d6
+  - kind: symbol
+    path: src/lib/wiki/heading-anchor.ts
+    symbol: headingSlug
+    body_hash: 12ded925dad38fb8
+    signature_hash: 4b09eee4560729fb
+  - kind: symbol
+    path: src/lib/wiki/read.ts
+    symbol: extractH2Headings
+    body_hash: ffa71f835e4edc3e
+    signature_hash: 454d8f9c1c2b62bb
+  - kind: symbol
+    path: src/app/(app)/wiki/[slug]/page.tsx
+    symbol: WikiPage
+    body_hash: 316390c905b7d6a2
+    signature_hash: e09a60ca3ddf050f
+  - kind: symbol
+    path: src/lib/wiki/compile-cache.ts
+    symbol: compilePageCached
+    body_hash: 93531a75a0794059
+    signature_hash: a10cfab93f8b8f6f
+  - kind: symbol
+    path: src/lib/wiki/render.tsx
+    symbol: compilePage
+    body_hash: da73b514b32a0053
+    signature_hash: 5cf773f70158ab29
+  - kind: symbol
+    path: src/lib/wiki/compile-core.tsx
+    symbol: compilePageWithComponents
+    body_hash: 9e5fc5ce108efa7b
+    signature_hash: 0c199168f9f65801
+  - kind: symbol
+    path: src/components/wiki/reader-shell.tsx
+    symbol: ReaderShell
+    body_hash: 370cd0767d2adaf4
+    signature_hash: 5349e1f673c82eb8
+  - kind: symbol
+    path: src/components/mdx/index.ts
+    symbol: MDX_COMPONENTS
+    body_hash: a984f792bb08680c
+    signature_hash: 8c863fcfc7c77d86
+  - kind: symbol
+    path: src/lib/wiki/component-vocabulary.ts
+    symbol: ALLOWED_COMPONENT_NAMES
+    body_hash: 3016235fd16577ca
+    signature_hash: e55da028d250e075
+capabilities:
+  - path: src/components/mdx/Heading.tsx
+    symbol: H2
+    purpose: render a level-two heading with a stable fragment id
+    status: exported
+    body_hash: e1d3cc3f6d443bbf
+    signature_hash: 85657c78f0c47649
+  - path: src/components/mdx/Heading.tsx
+    symbol: textOf
+    purpose: extract plain visible text from nested React children
+    status: internal
+    body_hash: 2ecad4878a0affa2
+    signature_hash: d6a40f9097407e50
+  - path: src/lib/wiki/heading-anchor.ts
+    symbol: plainHeadingText
+    purpose: remove inline Markdown syntax while keeping heading words
+    status: exported
+    body_hash: 86a4ea5a926ae2a9
+    signature_hash: 41c3dfe4d99137d6
+  - path: src/lib/wiki/heading-anchor.ts
+    symbol: headingSlug
+    purpose: turn heading text into a lowercase Unicode-safe URL fragment
+    status: exported
+    body_hash: 12ded925dad38fb8
+    signature_hash: 4b09eee4560729fb
+  - path: src/lib/wiki/read.ts
+    symbol: extractH2Headings
+    purpose: extract level-two Markdown headings for a table of contents
+    status: exported
+    body_hash: ffa71f835e4edc3e
+    signature_hash: 454d8f9c1c2b62bb
+  - path: src/lib/wiki/compile-cache.ts
+    symbol: compilePageCached
+    purpose: cache server-side MDX compilation by page source
+    status: exported
+    body_hash: 93531a75a0794059
+    signature_hash: a10cfab93f8b8f6f
+  - path: src/lib/wiki/render.tsx
+    symbol: compilePage
+    purpose: compile wiki MDX with the locked rendering component map
+    status: exported
+    body_hash: da73b514b32a0053
+    signature_hash: 5cf773f70158ab29
+  - path: src/lib/wiki/compile-core.tsx
+    symbol: compilePageWithComponents
+    purpose: compile an MDX page with an explicit component vocabulary
+    status: exported
+    body_hash: 9e5fc5ce108efa7b
+    signature_hash: 0c199168f9f65801
+id: 01KYY8DGA3R40458NFMCBX41B5
+provenance: outline
+purpose: Document how the H2 MDX override turns rendered heading text into stable, server-rendered fragment IDs that align with the page navigation rail and external deep links.
+parent: 01KXKQG9NYZMYFR8BXY97PVZBV
+---
+
+The **`H2`** component is the intrinsic `h2` rendering override for wiki pages. It derives an `id` from the heading's child text, preserves the original children, and forwards the remaining props. <Citation path="src/components/mdx/Heading.tsx" symbol="H2" /> The surrounding vocabulary is indexed by <CrossLink id="01KVVYB5YCRAYNZ3NWGD795F5R" page="MDX & UI Component Library" />.
+
+## Visible-text extraction
+
+`H2` calls `textOf` before rendering. The helper treats nullish values and booleans as empty, converts strings and numbers to text, recursively joins arrays, and recursively visits the children of valid React elements. Other node shapes contribute nothing. <Citation path="src/components/mdx/Heading.tsx" symbol="textOf" />
+
+This is structural extraction from the `ReactNode` tree supplied by MDX, not a browser DOM query. Inline wrappers such as emphasis or links therefore contribute their child text without requiring client-side JavaScript.
+
+## Markdown normalization
+
+`headingSlug` first calls `plainHeadingText`, allowing the same normalizer to accept either raw Markdown heading text or already-rendered text. <Citation path="src/lib/wiki/heading-anchor.ts" symbol="headingSlug" /> <Citation path="src/lib/wiki/heading-anchor.ts" symbol="plainHeadingText" />
+
+The normalization rules are deliberately narrow:
+
+- Inline code removes backticks and keeps the code content.
+- Links and images keep their label or alt text and discard the destination.
+- Asterisk emphasis using `*`, `**`, or `***` removes delimiters while keeping the words.
+- Underscore emphasis using `_`, `__`, or `___` removes delimiters only at letter/number word boundaries, preserving identifiers such as `generated_at_sha`.
+- Any whitespace run becomes one space, and surrounding whitespace is trimmed.
+
+`headingSlug` then lowercases the result, converts each run of characters outside Unicode letters and numbers into one hyphen, and trims leading or trailing hyphens. Non-ASCII words remain usable fragment text.
+
+For example:
+
+```md
+## The `wikiDir` contract, **restated**
+```
+
+The rail receives the Markdown phrase, while `H2` sees `The wikiDir contract, restated`; both produce `the-wikidir-contract-restated`.
+
+## Empty and duplicate headings
+
+If normalization leaves no letters or numbers, `headingSlug` returns `section` instead of an empty string. This covers empty input and punctuation-only headings and prevents an invalid, unlinkable `id=""`.
+
+There is no occurrence counter or deduplication pass. Repeated heading text produces repeated `id` values, so a fragment target and `ReaderShell`'s `querySelector` resolve to the first matching heading. The navigation rail retains each extracted entry, but duplicate entries share the same fragment target.
+
+<Note type="warning" title="IDs are deterministic, not occurrence-unique">
+Renaming a heading changes its fragment, and repeating a heading does not create a second addressable occurrence. Use distinct heading text when external links must target separate sections.
+</Note>
+
+## Server-rendered deep links
+
+`WikiPage` compiles the raw page source with `compilePageCached` and passes the resulting content into `ReaderShell`. The cached path delegates to `compilePage`, which supplies `MDX_COMPONENTS` to `compilePageWithComponents`; the MDX tree is therefore created on the server with the `h2` override available. <Citation path="src/app/(app)/wiki/[slug]/page.tsx" symbol="WikiPage" /> <Citation path="src/lib/wiki/compile-cache.ts" symbol="compilePageCached" /> <Citation path="src/lib/wiki/render.tsx" symbol="compilePage" /> <Citation path="src/lib/wiki/compile-core.tsx" symbol="compilePageWithComponents" /> <Citation path="src/components/wiki/reader-shell.tsx" symbol="ReaderShell" />
+
+The same route calls `extractH2Headings` on the raw source. `ReaderShell` uses `headingSlug` for each rail entry's fragment href and, after hydration, enhances clicks with smooth scrolling and active-state updates. <Citation path="src/lib/wiki/read.ts" symbol="extractH2Headings" /> Because the rendered HTML already contains `h2` IDs, a direct URL such as `/wiki/page#the-wikidir-contract-restated` can resolve before hydration; the rail's real href also remains usable for copying or opening in a new tab.
+
+For the broader page compilation lifecycle, see <CrossLink id="01KXKQG9NYZMYFR8BXY97PVZBV" page="Page compile pipeline" />.
+
+## Locked MDX registration
+
+`MDX_COMPONENTS` imports `H2` and binds the lowercase intrinsic key `h2: H2`. The lowercase key matters: Markdown `##` syntax compiles to an intrinsic `h2`, not to an authored `<H2>` component. <Citation path="src/components/mdx/index.ts" symbol="MDX_COMPONENTS" />
+
+`H2` is used internally by the map and is not part of the author-facing `ALLOWED_COMPONENT_NAMES` vocabulary. This registration changes how base headings render without expanding the set of custom JSX components that generated pages may author. <Citation path="src/lib/wiki/component-vocabulary.ts" symbol="ALLOWED_COMPONENT_NAMES" />

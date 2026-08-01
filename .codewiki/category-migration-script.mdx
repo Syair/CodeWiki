@@ -95,7 +95,7 @@ capabilities:
     signature_hash: 4637312ff3cc355e
 id: 01KXKQV6VDFEJ4PDWAFHWF7FRH
 provenance: outline
-parent: 01KY42C50KFS045B9B6X91KZWX
+parent: 01KYHE0H93E44PVDGBNQPC65DA
 ---
 
 `scripts/categorize-wiki.ts` is the one-shot script behind `pnpm categorize [wikiDir]`. It exists for a specific gap: a wiki that was generated **before** the Category tier (ADR-0032) existed has no `role` field and no Category pages at all, and nothing walks in later to add them on its own. Running the script brings that wiki up to date in one pass — and the same call also serves as a manual maintenance hatch for an already-categorized wiki.

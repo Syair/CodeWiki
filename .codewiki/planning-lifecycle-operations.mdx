@@ -271,7 +271,7 @@ capabilities:
 id: 01KYHBEB75RR2HTGQJY7GY23RB
 provenance: outline
 purpose: "Explains planning-lifecycle.ts, the single seam every /api/outline/* route dispatches through (COD-48, ADR-0011): approveOutline, retryOutlinePage, cancelOutline, editOutline, and their production wrappers approveOutlineWithBacklog and cancelOutlineWithThroughput, plus the read-…"
-parent: 01KY44PF627J60X1WF3SAWWGBM
+parent: 01KXHNWGXCAEM2TVNBE9CD56G4
 ---
 
 `src/lib/wiki/planning-lifecycle.ts` is the single dispatch seam behind five of the `/api/outline/*` routes (COD-48, ADR-0011): approve, retry, cancel, edit, and coverage-result. Every route in that group used to carry its own phase guard, state mutation, and background-spawn logic inline; that logic now lives here as plain functions, so each route shrinks to **parse → validate → resolve target → call op → map result**.

@@ -136,4 +136,4 @@ CodeWiki's CLI issues requests directly (not through a browser), so they carry n
 
 ## Where this sits in the request path
 
-The `config.matcher` at the bottom of `src/proxy.ts` scopes `proxy` to `/api/:path*`, so it does not run for page navigations — only for the route handlers under `src/app/api/**` (agents, drift, outline, catchup, consolidate, generate, source, and the rest of the surface documented in <CrossLink id="01KXHNWGXCR7532EAJ5AEQYDNP" page="Integration APIs" />). Because `proxy` runs ahead of routing, a route handler never has to re-check Host or Origin itself — a rejected request never reaches its `route.ts` file.
+The `config.matcher` at the bottom of `src/proxy.ts` scopes `proxy` to `/api/:path*`, so it does not run for page navigations — only for the route handlers under `src/app/api/**` (agents, drift, outline, catchup, consolidate, generate, source, and the rest of the surface documented in <CrossLink id="01KXHNWGXCKM89XA43QBFDN85W" page="Integration APIs" />). Because `proxy` runs ahead of routing, a route handler never has to re-check Host or Origin itself — a rejected request never reaches its `route.ts` file.

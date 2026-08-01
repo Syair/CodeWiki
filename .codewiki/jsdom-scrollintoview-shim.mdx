@@ -1,0 +1,76 @@
+---
+title: jsdom scrollIntoView shim
+type: module
+generated_at_sha: bd550cc
+generated_at: 2026-08-01T08:42:02.805Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: lines
+    path: src/test/setup-dom.ts
+    lines:
+      - 22
+      - 34
+    body_hash: 92985c9b768f0591
+  - kind: lines
+    path: vitest.config.ts
+    lines:
+      - 24
+      - 31
+    body_hash: 28a04a0b3b69c8dd
+  - kind: lines
+    path: src/components/wiki/sidebar.tsx
+    lines:
+      - 354
+      - 363
+    body_hash: 9934b6b193f571cb
+id: 01KYY8D7Q5C8G1TY2QYD8MW8DS
+provenance: outline
+purpose: Describes the conditional scrollIntoView no-op shim that keeps components invoking scroll behavior on mount testable in jsdom's layout-less environment.
+parent: 01KYY8X1YW914K1N2WHTFQ2D5M
+---
+
+`src/test/setup-dom.ts` is the shared setup module for the DOM Vitest project. `vitest.config.ts` assigns `src/**/*.test.tsx` to `environment: "jsdom"` and loads this setup before component tests mount. <Citation path="vitest.config.ts" lines={[24, 31]} /> The scroll compatibility behavior is the conditional prototype patch at the end of the setup file. <Citation path="src/test/setup-dom.ts" lines={[22, 34]} />
+
+## Why the shim exists
+
+jsdom provides browser-like DOM objects but has no layout engine. Because `scrollIntoView` depends on layout and scrolling geometry, jsdom leaves it absent from `Element.prototype`; calling it from a component effect throws instead of becoming a harmless no-op.
+
+The sidebar is one concrete caller. After the active route changes, its effect asks the selected row to scroll with `{ behavior: "smooth", block: "nearest" }`. <Citation path="src/components/wiki/sidebar.tsx" lines={[354, 363]} /> Without the setup shim, tests of the sidebar fail during the effect before they can assert anything else.
+
+## Conditional no-op
+
+The setup checks `typeof Element.prototype.scrollIntoView !== "function"` before assigning an empty named function. The guard makes the patch additive: it fills the missing jsdom API without overwriting an implementation supplied by another test environment.
+
+The stub intentionally does not simulate scrolling. It only lets mount and update effects complete in a layout-less DOM.
+
+<Note type="warning" title="The stub does not prove scrolling">
+If scrolling itself is the behavior under test, assert that the method was called with the expected options rather than checking visual movement.
+</Note>
+
+## Spying on the stub
+
+The setup installs the method before each DOM test file runs, so `vi.spyOn` can wrap `Element.prototype.scrollIntoView` directly. Create the spy before rendering to observe a mount effect, and restore mocks after the test so call history does not leak.
+
+```tsx
+import { afterEach, expect, it, vi } from "vitest";
+import { render } from "@testing-library/react";
+
+afterEach(() => vi.restoreAllMocks());
+
+it("asks the active row to scroll into view", () => {
+  const scrollSpy = vi.spyOn(Element.prototype, "scrollIntoView");
+
+  render(<ComponentThatScrollsOnMount />);
+
+  expect(scrollSpy).toHaveBeenCalledWith({
+    behavior: "smooth",
+    block: "nearest",
+  });
+});
+```
+
+Replace `ComponentThatScrollsOnMount` with the component under test. The assertion verifies the requested scroll contract while the jsdom shim remains responsible only for providing a callable method.
+
+For the rest of the shared DOM setup, see <CrossLink id="01KYY74C0HJ65MP1NC5V6GJ9XR" page="DOM test environment" />.

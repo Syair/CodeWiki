@@ -1,0 +1,170 @@
+---
+title: Model setup
+type: flow
+generated_at_sha: bd550cc
+generated_at: 2026-08-01T07:52:28.450Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: symbol
+    path: src/app/(app)/wiki/models/page.tsx
+    symbol: ModelSetupPage
+    body_hash: 84bcf745fcc80b70
+    signature_hash: 2de7ef649a072bc4
+  - kind: symbol
+    path: src/components/wiki/model-setup.tsx
+    symbol: ModelSetup
+    body_hash: e2f00cee0d20acc2
+    signature_hash: 57174211935c2a32
+  - kind: symbol
+    path: src/components/wiki/use-agents.ts
+    symbol: useAgentSettings
+    body_hash: 4c99fe5cb87eaf9a
+    signature_hash: 250cdac5e30cbb95
+  - kind: symbol
+    path: src/components/wiki/use-agents.ts
+    symbol: fetchAgents
+    body_hash: 9028f5880f072a0e
+    signature_hash: bf4f77a486bc640b
+  - kind: symbol
+    path: src/app/api/agents/route.ts
+    symbol: GET
+    body_hash: 734530a8b53eef29
+    signature_hash: adc400b9a5f719a7
+  - kind: symbol
+    path: src/lib/agents/preferences.ts
+    symbol: AGENT_FEATURE_PROFILES
+    body_hash: c4702df13df96398
+    signature_hash: f534be1a1f576dcf
+  - kind: symbol
+    path: src/components/wiki/deepseek-credential-control.tsx
+    symbol: DeepSeekCredentialControl
+    body_hash: dea390168252c446
+    signature_hash: b6a83a491bb63906
+  - kind: symbol
+    path: src/components/wiki/agent-model-control.tsx
+    symbol: AgentModelBadge
+    body_hash: f1482bf9a022bf08
+    signature_hash: 94153df37f10d0ad
+  - kind: symbol
+    path: src/components/wiki/agent-picker.tsx
+    symbol: AgentPicker
+    body_hash: 8adeb001330e5d36
+    signature_hash: 069d2f7a8406a4c4
+  - kind: symbol
+    path: src/lib/agents/preferences.ts
+    symbol: AgentPreferences
+    body_hash: 6105dfaa432a3008
+    signature_hash: 16c55e6bb3675cd8
+  - kind: symbol
+    path: src/lib/agents/preferences.ts
+    symbol: AgentProfilePreferences
+    body_hash: 28ac40891c8cdbf1
+    signature_hash: 40c146eb195078b4
+  - kind: symbol
+    path: src/components/wiki/model-setup.tsx
+    symbol: PROFILE_ICONS
+    body_hash: 76a93760f732b888
+    signature_hash: 2629cfb1ff9529fe
+capabilities:
+  - path: src/components/wiki/use-agents.ts
+    symbol: useAgentSettings
+    purpose: load detected coding Agents and expose model and effort selections for each feature profile
+    status: exported
+    body_hash: 4c99fe5cb87eaf9a
+    signature_hash: 250cdac5e30cbb95
+  - path: src/components/wiki/use-agents.ts
+    symbol: fetchAgents
+    purpose: fetch the detected coding-agent list and rescan it after a credential change
+    status: exported
+    body_hash: 9028f5880f072a0e
+    signature_hash: bf4f77a486bc640b
+id: 01KYY5NA63RYB88VVH0D260MRK
+provenance: outline
+purpose: "Documents the /wiki/models screen end to end: the one-line ModelSetupPage route wrapper that renders the client-side ModelSetup component, how ModelSetup loads the detected coding agents through useAgentSettings (GET /api/agents) and looks up the DeepSeek API agent, and how it a…"
+parent: 01KY44PY8FWM73B2HB4GT3MG76
+---
+
+`/wiki/models` is the feature-scoped model configuration screen. The route hands rendering to the client-side `ModelSetup` component, which detects coding Agents, resolves one selection per feature profile, and assembles the editable cards. <Citation path="src/app/(app)/wiki/models/page.tsx" symbol="ModelSetupPage" />
+
+<AtAGlance
+  purpose="Configure an Agent, model, and reasoning effort for each feature profile."
+  inputs="Detected coding Agents from /api/agents and browser preferences"
+  outputs="Planning, writing, and maintenance cards with editable selections"
+  guarantees="Credential changes rescan the agent list; detection failures remain visible."
+  boundary="Screen assembly; picker behavior and preference storage are separate modules."
+/>
+
+<Mermaid
+  title="Model setup lifecycle"
+  caption="The route renders a loading shell first; detection fills the profile cards, and a credential change triggers a fresh scan."
+  chart={`sequenceDiagram
+  participant U as Browser
+  participant R as ModelSetupPage
+  participant M as ModelSetup
+  participant S as useAgentSettings
+  participant A as Agents API
+  participant C as DeepSeekCredentialControl
+
+  U->>R: GET /wiki/models
+  R->>M: render ModelSetup
+  M->>S: useAgentSettings()
+  S-->>M: agents = null
+  M-->>U: framing copy and detection spinner
+  S->>A: GET /api/agents
+  A-->>S: agent list
+  S-->>M: agents and profile selections
+  M-->>U: Current badges and AgentPicker controls
+  U->>C: save or remove DeepSeek credential
+  C->>S: onRefresh = refreshAgents()
+  S->>A: GET /api/agents?rescan=1
+  A-->>S: refreshed agent list
+  S-->>M: updated agent list and selections`}
+/>
+
+## Route wrapper
+
+`src/app/(app)/wiki/models/page.tsx` contains the deliberately thin `ModelSetupPage` export. It imports `ModelSetup` and returns `<ModelSetup />`; it does not detect agents, read preferences, or assemble the screen itself. <Citation path="src/app/(app)/wiki/models/page.tsx" symbol="ModelSetupPage" /> <Citation path="src/components/wiki/model-setup.tsx" symbol="ModelSetup" />
+
+## Detection and profile state
+
+`ModelSetup` calls `useAgentSettings` and receives the detected agent list, profile selections, the three profile-scoped setters, `refreshAgents`, and `loadError`. The hook begins with `agents` set to `null`, then its initial effect invokes `fetchAgents()`, which performs a no-store request to `/api/agents`. <Citation path="src/components/wiki/use-agents.ts" symbol="useAgentSettings" /> <Citation path="src/components/wiki/use-agents.ts" symbol="fetchAgents" />
+
+The API route's `GET` handler returns the detected list as `{ agents }`. A forced fetch uses `/api/agents?rescan=1`, allowing the screen to refresh detection after a credential mutation without a full page reload. <Citation path="src/app/api/agents/route.ts" symbol="GET" />
+
+The hook derives a selection for every profile in `AGENT_FEATURE_PROFILES` from the current agent list and browser preferences. The setters update the selected profile, while the preference schema, validation, migration, and browser synchronization belong to <CrossLink id="01KY53ZTH3CF6JXJB9RA0NDF43" page="Agent/model preference store" />.
+
+When the initial request fails, the hook stores an empty agent list and a `loadError` message. `ModelSetup` renders that error in a red banner; while the value is still `null`, the screen uses its explicit loading branch instead of treating detection as an empty result.
+
+## DeepSeek credential refresh
+
+After loading settings, `ModelSetup` performs the lookup `` `agents?.find((agent) => agent.id === "deepseek") ?? null` ``. The result is passed to `DeepSeekCredentialControl` as `agent`, together with `onRefresh={refreshAgents}` and `loading={agents === null}`. <Citation path="src/components/wiki/model-setup.tsx" symbol="ModelSetup" /> <Citation path="src/components/wiki/deepseek-credential-control.tsx" symbol="DeepSeekCredentialControl" />
+
+The credential control handles its own save and remove mutations. After a successful mutation it invokes the supplied refresh callback, which calls the rescan form of `fetchAgents`; the returned list can therefore make the DeepSeek API Agent available or unavailable to every profile card.
+
+## Profile cards
+
+`ModelSetup` maps `AGENT_FEATURE_PROFILES` into one section for each feature profile. Each section header contains a profile-specific icon, its label, and its description. <Citation path="src/lib/agents/preferences.ts" symbol="AGENT_FEATURE_PROFILES" /> <Citation path="src/components/wiki/model-setup.tsx" symbol="ModelSetup" />
+
+| Profile | Screen label | Work covered |
+| --- | --- | --- |
+| `planning` | Planning & survey | Codebase survey, structure proposals, Coverage, Area planning, Discovery, and re-proposals |
+| `generation` | Page writing | New pages, approved planning batches, and content expanded from a selection |
+| `maintenance` | Maintenance | Stale-page refresh, regeneration, malformed-page repair, and graph repair |
+
+For each section, the component reads `selections[profile.id]`. When that selection has an `agentId`, `AgentModelBadge` displays the current Agent, model, and effort with `prefix="Current"`; when no Agent is resolved, the badge is omitted. <Citation path="src/components/wiki/agent-model-control.tsx" symbol="AgentModelBadge" />
+
+The card body shows a loader and the text `Detecting coding Agents…` while `agents === null`. Once detection completes, it renders `AgentPicker` with the current selection and wires its callbacks to `setAgentId(profile.id, id)`, `setModel(profile.id, model)`, and `setEffort(profile.id, effort)`. <Citation path="src/components/wiki/agent-picker.tsx" symbol="AgentPicker" /> <Citation path="src/components/wiki/model-setup.tsx" symbol="ModelSetup" />
+
+The picker’s agent list, model and effort sub-controls, availability states, and display behavior are documented in <CrossLink id="01KY3W7ERDJ41J7TE05HR656M9" page="Agent/model selection controls" />. The page-level component only supplies the current values and profile-aware update callbacks.
+
+## Cost and quality framing
+
+The screen opens with the small `Cost and quality` header, the `Model setup` heading, and guidance to choose a coding Agent, model, and reasoning effort for each kind of work. The copy tells readers that these settings are saved in the browser and snapshotted when a run starts.
+
+An amber privacy note explains that API Agents send only the tracked source windows they request to their provider. Credentials stay server-side and are never saved with model preferences in this browser.
+
+A sky-blue guidance panel recommends a stronger model for Planning & survey, a middle-tier model at Medium effort for Page writing, and Low or Medium effort for routine Maintenance.
+
+The footer clarifies that Provider default leaves the model or effort to the selected Agent; pin both values when predictable behavior is required for a feature.

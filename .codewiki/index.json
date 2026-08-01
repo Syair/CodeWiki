@@ -119,16 +119,37 @@
       "id": "01KY44PY8FWM73B2HB4GT3MG76",
       "slug": "agent-execution",
       "path": "agent-execution.mdx",
-      "url": "/wiki/agent-and-mcp-infrastructure--01KY44PY8FWM73B2HB4GT3MG76",
-      "title": "Agent and MCP infrastructure",
+      "url": "/wiki/agent-runtime-and-model-configuration--01KY44PY8FWM73B2HB4GT3MG76",
+      "title": "Agent runtime and model configuration",
       "type": "overview",
-      "purpose": "The agent execution, model-selection, and Model Context Protocol plumbing that lets coding agents drive and read the wiki.",
+      "purpose": "The runtime controls, provider adapters, credentials, and model choices used by coding agents.",
       "role": "category",
       "parent": null,
       "provenance": "structural",
       "references": [],
       "symbols": [],
       "files": [],
+      "lines": [],
+      "capabilities": []
+    },
+    {
+      "id": "01KYY74C0H768G42C9Z747NKJN",
+      "slug": "agent-model-compatibility",
+      "path": "agent-model-compatibility.mdx",
+      "url": "/wiki/agent-model-compatibility--01KYY74C0H768G42C9Z747NKJN",
+      "title": "Agent model compatibility",
+      "type": "overview",
+      "purpose": "Matches configured models to the capabilities of installed coding-agent CLIs and provides safe fallbacks.",
+      "role": "area",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/lib/agents/model-compat.ts"
+      ],
+      "symbols": [],
+      "files": [
+        "src/lib/agents/model-compat.ts"
+      ],
       "lines": [],
       "capabilities": []
     },
@@ -339,6 +360,108 @@
       ]
     },
     {
+      "id": "01KYY67KX6TQVYC9AP026WZGQE",
+      "slug": "ambiguity-components",
+      "path": "ambiguity-components.mdx",
+      "url": "/wiki/ambiguity-components--01KYY67KX6TQVYC9AP026WZGQE",
+      "title": "Ambiguity components",
+      "type": "glossary",
+      "purpose": "Defines the two kinds of AmbiguityComponent — alias and handoff — that merge-plan.ts partitions scout candidates into for the bounded semantic pass, and the isolation principle behind them: each component is independent, so one ambiguous title or join never widens the whole merg…",
+      "role": "content",
+      "parent": "01KXHNWGXCAEM2TVNBE9CD56G4",
+      "provenance": "outline",
+      "references": [
+        "src/lib/wiki/merge-plan.ts",
+        "src/lib/wiki/merge-run.ts",
+        "src/lib/wiki/frontier-update.ts",
+        "src/lib/wiki/handoff-frontier.ts"
+      ],
+      "symbols": [
+        "src/lib/wiki/frontier-update.ts#updateFrontierAfterScouts",
+        "src/lib/wiki/handoff-frontier.ts#planFlowLane",
+        "src/lib/wiki/merge-plan.ts#AmbiguityComponent",
+        "src/lib/wiki/merge-plan.ts#CandidateEntry",
+        "src/lib/wiki/merge-plan.ts#JoinedHandoff",
+        "src/lib/wiki/merge-plan.ts#MergedDraft",
+        "src/lib/wiki/merge-plan.ts#draftFromGroup",
+        "src/lib/wiki/merge-plan.ts#joinableHandoffs",
+        "src/lib/wiki/merge-plan.ts#normalizeTitle",
+        "src/lib/wiki/merge-plan.ts#planMerge",
+        "src/lib/wiki/merge-run.ts#MAX_SEMANTIC_COMPONENTS",
+        "src/lib/wiki/merge-run.ts#MAX_SEMANTIC_COMPONENT_CHARS",
+        "src/lib/wiki/merge-run.ts#buildMergePrompt",
+        "src/lib/wiki/merge-run.ts#mergeScoutProposals"
+      ],
+      "files": [],
+      "lines": [],
+      "capabilities": [
+        {
+          "path": "src/lib/wiki/merge-plan.ts",
+          "symbol": "normalizeTitle",
+          "purpose": "normalize page titles for exact case- and whitespace-insensitive identity",
+          "status": "exported",
+          "body_hash": "0279afdc4276c2fb",
+          "signature_hash": "f77af994bd58b6b7"
+        },
+        {
+          "path": "src/lib/wiki/merge-plan.ts",
+          "symbol": "joinableHandoffs",
+          "purpose": "find exact emit-and-consume handoff joins across scout slices",
+          "status": "exported",
+          "body_hash": "e01522633bc37e80",
+          "signature_hash": "ccf4985f2edfe4b7"
+        },
+        {
+          "path": "src/lib/wiki/merge-plan.ts",
+          "symbol": "draftFromGroup",
+          "purpose": "build a deterministic merged page draft from exact-identity candidates",
+          "status": "exported",
+          "body_hash": "e19beafc448a4692",
+          "signature_hash": "411bcb3a4833de88"
+        },
+        {
+          "path": "src/lib/wiki/merge-plan.ts",
+          "symbol": "planMerge",
+          "purpose": "partition scout candidates into resolved drafts and isolated semantic components",
+          "status": "exported",
+          "body_hash": "c319b6a88f2dc312",
+          "signature_hash": "0cfce6afcfcc5ea1"
+        },
+        {
+          "path": "src/lib/wiki/merge-run.ts",
+          "symbol": "buildMergePrompt",
+          "purpose": "render a bounded merge prompt from isolated candidates and allowed evidence",
+          "status": "exported",
+          "body_hash": "af04fc6aa1488fbf",
+          "signature_hash": "4fb3dc41342ee375"
+        },
+        {
+          "path": "src/lib/wiki/merge-run.ts",
+          "symbol": "mergeScoutProposals",
+          "purpose": "merge scout proposals with bounded semantic decisions and evidence validation",
+          "status": "exported",
+          "body_hash": "d5abdeb4022e7174",
+          "signature_hash": "6e532572a7b9a844"
+        },
+        {
+          "path": "src/lib/wiki/frontier-update.ts",
+          "symbol": "updateFrontierAfterScouts",
+          "purpose": "record scout handoffs and preserve exact cross-batch matches for later planning",
+          "status": "exported",
+          "body_hash": "71e2a3f3b68d57e8",
+          "signature_hash": "88e32a3ae53b4419"
+        },
+        {
+          "path": "src/lib/wiki/handoff-frontier.ts",
+          "symbol": "planFlowLane",
+          "purpose": "schedule persistent handoff matches as bounded cross-Area boundary slices",
+          "status": "exported",
+          "body_hash": "edb700270a83b238",
+          "signature_hash": "0a8ae98dbf428d96"
+        }
+      ]
+    },
+    {
       "id": "01KXKQ50QJ0R6FTZTTWCW83P6S",
       "slug": "api-request-hardening",
       "path": "api-request-hardening.mdx",
@@ -406,7 +529,7 @@
       "type": "overview",
       "purpose": "The app shell is the fixed top-bar chrome that wraps every wiki view — logo, global search, \"New page\", theme toggle, and the project switcher — while a nested layout slots the sidebar and page content underneath.",
       "role": "area",
-      "parent": "01KXHNWGXCR7532EAJ5AEQYDNP",
+      "parent": "01KXHNWGXCKM89XA43QBFDN85W",
       "provenance": "agent-expand",
       "references": [
         "src/app/(app)/layout.tsx",
@@ -766,7 +889,7 @@
       "type": "module",
       "purpose": "Documents the prepack safeguard that refuses to publish the package if any file under bin/ has CRLF line endings, protecting against an npm pack failure that only manifests on macOS/Linux consumers after a Windows checkout with core.autocrlf=true corrupts a shebang line.",
       "role": "content",
-      "parent": null,
+      "parent": "01KXHNWGXC713YC2YYDSJDR396",
       "provenance": "outline",
       "references": [
         "scripts/check-bin-eol.mjs",
@@ -969,10 +1092,10 @@
       "id": "01KXHNWGXC713YC2YYDSJDR396",
       "slug": "build-packaging-tooling",
       "path": "build-packaging-tooling.mdx",
-      "url": "/wiki/build-and-packaging-tooling--01KXHNWGXC713YC2YYDSJDR396",
-      "title": "Build and packaging tooling",
+      "url": "/wiki/project-runtime-integration-tooling--01KXHNWGXC713YC2YYDSJDR396",
+      "title": "Project runtime & integration tooling",
       "type": "overview",
-      "purpose": "The scripts and pipelines that turn the source tree into the installable CLI, the MCP binary, and the styled app.",
+      "purpose": "The packaged command-line, HTTP, MCP, test, and tool-registration surfaces used to run and connect CodeWiki.",
       "role": "category",
       "parent": null,
       "provenance": "structural",
@@ -1225,7 +1348,7 @@
       "type": "overview",
       "purpose": "This subsystem answers two questions for a returning reader: which codebase am I looking at?",
       "role": "area",
-      "parent": "01KXHNWGXCR7532EAJ5AEQYDNP",
+      "parent": "01KYHBT230D9FX1Q7C2R3XWAWY",
       "provenance": "outline",
       "references": [
         "src/lib/projects/registry.ts",
@@ -1240,7 +1363,8 @@
         "src/components/project-switcher.tsx",
         "src/components/theme-toggle.tsx",
         "src/app/(app)/layout.tsx",
-        "src/lib/git.ts"
+        "src/lib/git.ts",
+        "src/lib/wiki/repository-content.ts"
       ],
       "symbols": [
         "src/app/(app)/wiki/catchup/page.tsx#CatchupPage",
@@ -1273,7 +1397,8 @@
       ],
       "files": [
         "src/app/(app)/layout.tsx",
-        "src/app/(app)/wiki/catchup/page.tsx"
+        "src/app/(app)/wiki/catchup/page.tsx",
+        "src/lib/wiki/repository-content.ts"
       ],
       "lines": [],
       "capabilities": []
@@ -1287,7 +1412,7 @@
       "type": "module",
       "purpose": "Migrate a pre-Category-tier wiki into having Categories, or manually rebalance an existing Category tier.",
       "role": "content",
-      "parent": "01KY42C50KFS045B9B6X91KZWX",
+      "parent": "01KYHE0H93E44PVDGBNQPC65DA",
       "provenance": "outline",
       "references": [
         "scripts/categorize-wiki.ts",
@@ -1370,7 +1495,7 @@
       "type": "module",
       "purpose": "CategoryIndex is a small client component that renders the one thing a Category page needs that an ordinary page doesn't: a live listing of the Area pages filed underneath it.",
       "role": "content",
-      "parent": "01KY42C50KFS045B9B6X91KZWX",
+      "parent": "01KYHE0H93E44PVDGBNQPC65DA",
       "provenance": "outline",
       "references": [
         "src/components/wiki/category-index.tsx",
@@ -1658,7 +1783,10 @@
         "src/lib/wiki/validate.ts",
         "src/components/wiki/area-detail-panel.tsx",
         "src/lib/wiki/planning-ops.ts",
-        "scripts/validate-area-bootstrap.ts"
+        "scripts/validate-area-bootstrap.ts",
+        "src/lib/wiki/bootstrap-cache.ts",
+        "src/lib/wiki/discovery-cache.ts",
+        "src/lib/wiki/page-structure.ts"
       ],
       "symbols": [
         "scripts/validate-area-bootstrap.ts#snapshot",
@@ -1676,7 +1804,11 @@
         "src/lib/wiki/title-rule.ts#flagRunbookTitle",
         "src/lib/wiki/validate.ts#validateComponents"
       ],
-      "files": [],
+      "files": [
+        "src/lib/wiki/bootstrap-cache.ts",
+        "src/lib/wiki/discovery-cache.ts",
+        "src/lib/wiki/page-structure.ts"
+      ],
       "lines": [],
       "capabilities": [
         {
@@ -2026,7 +2158,9 @@
         "src/components/wiki/drift-dashboard.tsx",
         "src/components/wiki/plan/PlanShell.tsx",
         "src/lib/wiki/outline-state.ts",
-        "src/components/wiki/plan/SurveyView.tsx"
+        "src/components/wiki/plan/SurveyView.tsx",
+        "src/app/api/outline/re-propose/route.ts",
+        "src/lib/wiki/import-graph-cache.ts"
       ],
       "symbols": [
         "src/app/(app)/wiki/coverage/page.tsx#CoveragePage",
@@ -2040,7 +2174,10 @@
         "src/lib/wiki/outline-state.ts#ScoutState",
         "src/lib/wiki/planning-ops.ts#startPlanning"
       ],
-      "files": [],
+      "files": [
+        "src/app/api/outline/re-propose/route.ts",
+        "src/lib/wiki/import-graph-cache.ts"
+      ],
       "lines": [],
       "capabilities": []
     },
@@ -2265,10 +2402,10 @@
       "id": "01KXHNWGXC28JVG9X3Y6BKB3ZC",
       "slug": "coverage-planning",
       "path": "coverage-planning.mdx",
-      "url": "/wiki/coverage-drift-and-code-graph-analysis--01KXHNWGXC28JVG9X3Y6BKB3ZC",
-      "title": "Coverage, drift and code graph analysis",
+      "url": "/wiki/coverage-code-graph-page-relationships--01KXHNWGXC28JVG9X3Y6BKB3ZC",
+      "title": "Coverage, code graph & page relationships",
       "type": "overview",
-      "purpose": "The structural code-graph analysis and the dashboards built on it that tell a reader how complete and how fresh the wiki is.",
+      "purpose": "The code-derived maps, coverage signals, and page relationships that organize the wiki and expose its structure.",
       "role": "category",
       "parent": null,
       "provenance": "structural",
@@ -2314,6 +2451,302 @@
           "status": "exported",
           "body_hash": "86e54fe0ecbb9039",
           "signature_hash": "3b05b5021296e20f"
+        }
+      ]
+    },
+    {
+      "id": "01KYY6E14JQ7JCWDMSCCMVZMZN",
+      "slug": "deepseek-agent-adapter",
+      "path": "deepseek-agent-adapter.mdx",
+      "url": "/wiki/deepseek-agent-adapter--01KYY6E14JQ7JCWDMSCCMVZMZN",
+      "title": "DeepSeek agent adapter",
+      "type": "module",
+      "purpose": "createDeepSeekAgent (src/lib/agents/deepseek.ts) is the API-transport adapter for the Agent port: it turns one-shot prompts into bounded POSTs to the DeepSeek Chat Completions endpoint, retries transient statuses, maps provider failures onto the bounded AgentTerminalReason vocab…",
+      "role": "content",
+      "parent": "01KY44PY8FWM73B2HB4GT3MG76",
+      "provenance": "outline",
+      "references": [
+        "src/lib/agents/deepseek.ts",
+        "src/lib/agents/agent.ts",
+        "src/lib/agents/repository-tools.ts"
+      ],
+      "symbols": [
+        "src/lib/agents/agent.ts#Agent",
+        "src/lib/agents/agent.ts#AgentInvocationTelemetry",
+        "src/lib/agents/agent.ts#AgentInvokeOptions",
+        "src/lib/agents/agent.ts#AgentResult",
+        "src/lib/agents/agent.ts#AgentTerminalReason",
+        "src/lib/agents/agent.ts#AgentUsage",
+        "src/lib/agents/agent.ts#RepositoryAccessPolicy",
+        "src/lib/agents/deepseek.ts#DeepSeekAgentSpec",
+        "src/lib/agents/deepseek.ts#MAX_TOOL_ROUNDS",
+        "src/lib/agents/deepseek.ts#TRANSIENT_STATUSES",
+        "src/lib/agents/deepseek.ts#addUsage",
+        "src/lib/agents/deepseek.ts#createDeepSeekAgent",
+        "src/lib/agents/deepseek.ts#providerError",
+        "src/lib/agents/repository-tools.ts#DEEPSEEK_REPOSITORY_TOOLS",
+        "src/lib/agents/repository-tools.ts#RepositoryToolExecutor",
+        "src/lib/agents/repository-tools.ts#createRepositoryToolExecutor"
+      ],
+      "files": [
+        "src/lib/agents/agent.ts",
+        "src/lib/agents/deepseek.ts",
+        "src/lib/agents/repository-tools.ts"
+      ],
+      "lines": [],
+      "capabilities": [
+        {
+          "path": "src/lib/agents/deepseek.ts",
+          "symbol": "createDeepSeekAgent",
+          "purpose": "create a DeepSeek API agent with retries, repository tools, usage telemetry, and cancellation",
+          "status": "exported",
+          "body_hash": "ec329b10ff9aa813",
+          "signature_hash": "b21c269a70a80ccd"
+        },
+        {
+          "path": "src/lib/agents/repository-tools.ts",
+          "symbol": "createRepositoryToolExecutor",
+          "purpose": "create a bounded read-only repository tool executor with full or scoped path access",
+          "status": "exported",
+          "body_hash": "3e057dc0038d17f2",
+          "signature_hash": "8f5b0c0ed5874330"
+        }
+      ]
+    },
+    {
+      "id": "01KYY6ACZ91J19E5S54F8GMYC1",
+      "slug": "deepseek-credential-lifecycle",
+      "path": "deepseek-credential-lifecycle.mdx",
+      "url": "/wiki/deepseek-credential-lifecycle--01KYY6ACZ91J19E5S54F8GMYC1",
+      "title": "DeepSeek credential lifecycle",
+      "type": "flow",
+      "purpose": "Traces a DeepSeek API key through its whole life in CodeWiki: entered through the Model Setup HTTP surface, normalized and saved into ~/secrets.json under the secrets cross-process lock; later resolved with DEEPSEEK_API_KEY taking precedence over the stored copy; surfaced as con…",
+      "role": "content",
+      "parent": "01KY44PY8FWM73B2HB4GT3MG76",
+      "provenance": "outline",
+      "references": [
+        "src/components/wiki/model-setup.tsx",
+        "src/components/wiki/deepseek-credential-control.tsx",
+        "src/app/api/agents/deepseek-credential/route.ts",
+        "src/lib/agents/credentials.ts",
+        "src/lib/fs/cross-process-lock.ts",
+        "src/app/api/agents/route.ts",
+        "src/lib/agents/detect.ts",
+        "src/lib/agents/catalog.ts",
+        "src/lib/agents/index.ts",
+        "src/lib/agents/deepseek.ts",
+        "src/components/wiki/use-agents.ts"
+      ],
+      "symbols": [
+        "src/app/api/agents/deepseek-credential/route.ts#DELETE",
+        "src/app/api/agents/deepseek-credential/route.ts#PUT",
+        "src/app/api/agents/deepseek-credential/route.ts#SaveCredential",
+        "src/app/api/agents/deepseek-credential/route.ts#assertNotEnvironmentManaged",
+        "src/app/api/agents/deepseek-credential/route.ts#runtime",
+        "src/app/api/agents/route.ts#GET",
+        "src/components/wiki/deepseek-credential-control.tsx#DeepSeekCredentialControl",
+        "src/components/wiki/deepseek-credential-control.tsx#refreshAfterMutation",
+        "src/components/wiki/deepseek-credential-control.tsx#remove",
+        "src/components/wiki/deepseek-credential-control.tsx#responseError",
+        "src/components/wiki/deepseek-credential-control.tsx#save",
+        "src/components/wiki/model-setup.tsx#ModelSetup",
+        "src/components/wiki/use-agents.ts#Agent",
+        "src/components/wiki/use-agents.ts#fetchAgents",
+        "src/lib/agents/catalog.ts#AGENTS",
+        "src/lib/agents/credentials.ts#SECRETS_LOCK_DIR",
+        "src/lib/agents/credentials.ts#SECRETS_PATH",
+        "src/lib/agents/credentials.ts#SecretFile",
+        "src/lib/agents/credentials.ts#credentialStorePath",
+        "src/lib/agents/credentials.ts#getDeepSeekCredential",
+        "src/lib/agents/credentials.ts#getDeepSeekCredentialStatus",
+        "src/lib/agents/credentials.ts#normalizeApiKey",
+        "src/lib/agents/credentials.ts#readStored",
+        "src/lib/agents/credentials.ts#removeStoredDeepSeekCredential",
+        "src/lib/agents/credentials.ts#saveDeepSeekCredential",
+        "src/lib/agents/credentials.ts#writeRestricted",
+        "src/lib/agents/deepseek.ts#createDeepSeekAgent",
+        "src/lib/agents/detect.ts#detect",
+        "src/lib/agents/index.ts#invalidateAgentCache",
+        "src/lib/agents/index.ts#rescan",
+        "src/lib/agents/index.ts#resolveAgent",
+        "src/lib/fs/cross-process-lock.ts#withCrossProcessLock"
+      ],
+      "files": [],
+      "lines": [],
+      "capabilities": [
+        {
+          "path": "src/lib/agents/credentials.ts",
+          "symbol": "saveDeepSeekCredential",
+          "purpose": "validate, normalize, and store a DeepSeek API key in the machine-local secrets file",
+          "status": "exported",
+          "body_hash": "6df86cd4075cf4f2",
+          "signature_hash": "3912adffc3e05186"
+        },
+        {
+          "path": "src/lib/agents/credentials.ts",
+          "symbol": "getDeepSeekCredential",
+          "purpose": "resolve the effective DeepSeek API key with the environment variable taking precedence",
+          "status": "exported",
+          "body_hash": "c413fc852d40301e",
+          "signature_hash": "6c292d4cfb1f582f"
+        },
+        {
+          "path": "src/lib/agents/credentials.ts",
+          "symbol": "getDeepSeekCredentialStatus",
+          "purpose": "report whether DeepSeek is configured and whether the source is environment or stored",
+          "status": "exported",
+          "body_hash": "a7f8cdb468199d19",
+          "signature_hash": "edac68ebaf5d0c51"
+        },
+        {
+          "path": "src/lib/agents/credentials.ts",
+          "symbol": "removeStoredDeepSeekCredential",
+          "purpose": "remove the stored DeepSeek key and delete an empty secrets file",
+          "status": "exported",
+          "body_hash": "c1721d1b52bb46d0",
+          "signature_hash": "1b40215066aba50b"
+        },
+        {
+          "path": "src/lib/fs/cross-process-lock.ts",
+          "symbol": "withCrossProcessLock",
+          "purpose": "serialize a filesystem read-modify-write cycle across Node processes",
+          "status": "exported",
+          "body_hash": "6fda803b213acfaa",
+          "signature_hash": "ed07dc0581eb5aba"
+        },
+        {
+          "path": "src/lib/agents/detect.ts",
+          "symbol": "detect",
+          "purpose": "mark API agents available only when their credentials resolve",
+          "status": "exported",
+          "body_hash": "13f2dce14f9cf54f",
+          "signature_hash": "70f132e2e1ac0f96"
+        },
+        {
+          "path": "src/lib/agents/index.ts",
+          "symbol": "resolveAgent",
+          "purpose": "resolve a selected agent into an invokable implementation with model and effort checks",
+          "status": "exported",
+          "body_hash": "d3c514e57aa4fcbc",
+          "signature_hash": "d50f22486cb9e64b"
+        },
+        {
+          "path": "src/lib/agents/deepseek.ts",
+          "symbol": "createDeepSeekAgent",
+          "purpose": "create a DeepSeek Chat Completions agent using a supplied API key",
+          "status": "exported",
+          "body_hash": "ec329b10ff9aa813",
+          "signature_hash": "b21c269a70a80ccd"
+        }
+      ]
+    },
+    {
+      "id": "01KYY6TRGDWKX64M41SMTRDM0Z",
+      "slug": "deterministic-merge-plan",
+      "path": "deterministic-merge-plan.mdx",
+      "url": "/wiki/deterministic-merge-plan--01KYY6TRGDWKX64M41SMTRDM0Z",
+      "title": "Deterministic merge plan",
+      "type": "module",
+      "purpose": "merge-plan.ts is the pure, Agent-free half of the planning merge (COD-108, ADR-0031): everything about merge that is exact — scout-evidence identity validation, exact-overlap removal against existing pages, typed exact-duplicate grouping, mechanical Handoff-key joining, and unio…",
+      "role": "content",
+      "parent": "01KXHNWGXCAEM2TVNBE9CD56G4",
+      "provenance": "outline",
+      "references": [
+        "src/lib/wiki/merge-plan.ts",
+        "src/lib/wiki/expand.ts",
+        "src/lib/wiki/merge-run.ts"
+      ],
+      "symbols": [
+        "src/lib/wiki/expand.ts#findDuplicate",
+        "src/lib/wiki/merge-plan.ts#AmbiguityComponent",
+        "src/lib/wiki/merge-plan.ts#JoinedHandoff",
+        "src/lib/wiki/merge-plan.ts#MergePlan",
+        "src/lib/wiki/merge-plan.ts#MergedDraft",
+        "src/lib/wiki/merge-plan.ts#canonicalReference",
+        "src/lib/wiki/merge-plan.ts#draftFromGroup",
+        "src/lib/wiki/merge-plan.ts#handoffIdentity",
+        "src/lib/wiki/merge-plan.ts#joinableHandoffs",
+        "src/lib/wiki/merge-plan.ts#normalizeTitle",
+        "src/lib/wiki/merge-plan.ts#planMerge",
+        "src/lib/wiki/merge-plan.ts#validateScoutEvidence",
+        "src/lib/wiki/merge-run.ts#mergeScoutProposals"
+      ],
+      "files": [
+        "src/lib/wiki/merge-plan.ts"
+      ],
+      "lines": [],
+      "capabilities": [
+        {
+          "path": "src/lib/wiki/merge-plan.ts",
+          "symbol": "normalizeTitle",
+          "purpose": "normalize page titles for exact case-insensitive whitespace-collapsed identity",
+          "status": "exported",
+          "body_hash": "0279afdc4276c2fb",
+          "signature_hash": "f77af994bd58b6b7"
+        },
+        {
+          "path": "src/lib/wiki/merge-plan.ts",
+          "symbol": "canonicalReference",
+          "purpose": "serialize file, symbol, or line references into stable equality keys",
+          "status": "exported",
+          "body_hash": "0d32c16e61a91bb2",
+          "signature_hash": "601479d0315cc1cc"
+        },
+        {
+          "path": "src/lib/wiki/merge-plan.ts",
+          "symbol": "validateScoutEvidence",
+          "purpose": "validate scout results for duplicate IDs, unknown slices, out-of-scope references, and empty handoffs",
+          "status": "exported",
+          "body_hash": "be8548923a868a19",
+          "signature_hash": "73d0f531741303ed"
+        },
+        {
+          "path": "src/lib/wiki/merge-plan.ts",
+          "symbol": "handoffIdentity",
+          "purpose": "keep handoff kinds and endpoint keys distinct during aggregation",
+          "status": "exported",
+          "body_hash": "455bca0cdce93400",
+          "signature_hash": "3f8932538cf98d58"
+        },
+        {
+          "path": "src/lib/wiki/merge-plan.ts",
+          "symbol": "joinableHandoffs",
+          "purpose": "find matching emit and consume handoffs across planning slices",
+          "status": "exported",
+          "body_hash": "e01522633bc37e80",
+          "signature_hash": "ccf4985f2edfe4b7"
+        },
+        {
+          "path": "src/lib/wiki/merge-plan.ts",
+          "symbol": "draftFromGroup",
+          "purpose": "build a deterministic merged draft from exact duplicate candidates",
+          "status": "exported",
+          "body_hash": "e19beafc448a4692",
+          "signature_hash": "411bcb3a4833de88"
+        },
+        {
+          "path": "src/lib/wiki/merge-plan.ts",
+          "symbol": "planMerge",
+          "purpose": "build the agent-free merge plan from scout evidence and existing pages",
+          "status": "exported",
+          "body_hash": "c319b6a88f2dc312",
+          "signature_hash": "0cfce6afcfcc5ea1"
+        },
+        {
+          "path": "src/lib/wiki/expand.ts",
+          "symbol": "findDuplicate",
+          "purpose": "find an existing wiki page that duplicates a title or concept",
+          "status": "exported",
+          "body_hash": "3b73441a62bc6aaf",
+          "signature_hash": "99c4cbddb925de93"
+        },
+        {
+          "path": "src/lib/wiki/merge-run.ts",
+          "symbol": "mergeScoutProposals",
+          "purpose": "merge scout proposals with zero or one bounded semantic agent pass",
+          "status": "exported",
+          "body_hash": "d5abdeb4022e7174",
+          "signature_hash": "6e532572a7b9a844"
         }
       ]
     },
@@ -2556,6 +2989,56 @@
       "capabilities": []
     },
     {
+      "id": "01KYY8X1YW914K1N2WHTFQ2D5M",
+      "slug": "dom-matcher-registration",
+      "path": "dom-matcher-registration.mdx",
+      "url": "/wiki/dom-matcher-registration--01KYY8X1YW914K1N2WHTFQ2D5M",
+      "title": "DOM matcher registration",
+      "type": "module",
+      "purpose": "Documents the DOM-specific assertion matchers installed for Vitest, including why readable matcher failures are available to UI component tests.",
+      "role": "content",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/test/setup-dom.ts",
+        "vitest.config.ts",
+        "src/components/mdx/CrossLink.test.tsx",
+        "src/components/mdx/Screenshot.test.tsx",
+        "src/components/project-switcher.test.tsx"
+      ],
+      "symbols": [],
+      "files": [
+        "src/components/mdx/CrossLink.test.tsx",
+        "src/components/mdx/Screenshot.test.tsx",
+        "src/components/project-switcher.test.tsx",
+        "src/test/setup-dom.ts",
+        "vitest.config.ts"
+      ],
+      "lines": [],
+      "capabilities": []
+    },
+    {
+      "id": "01KYY74C0HJ65MP1NC5V6GJ9XR",
+      "slug": "dom-test-environment",
+      "path": "dom-test-environment.mdx",
+      "url": "/wiki/dom-test-environment--01KYY74C0HJ65MP1NC5V6GJ9XR",
+      "title": "DOM test environment",
+      "type": "overview",
+      "purpose": "Initializes browser-like DOM globals and test setup required by UI component tests.",
+      "role": "area",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/test/setup-dom.ts"
+      ],
+      "symbols": [],
+      "files": [
+        "src/test/setup-dom.ts"
+      ],
+      "lines": [],
+      "capabilities": []
+    },
+    {
       "id": "01KVVYD46Z0A7WJ5WEDWNKY9S4",
       "slug": "drift-detection-the-reader-shell",
       "path": "drift-detection-the-reader-shell.mdx",
@@ -2564,7 +3047,7 @@
       "type": "overview",
       "purpose": "This subsystem answers the question that makes an AI-generated wiki trustworthy: is this page still true?",
       "role": "area",
-      "parent": "01KXHNWGXC28JVG9X3Y6BKB3ZC",
+      "parent": "01KYHBT230D9FX1Q7C2R3XWAWY",
       "provenance": "outline",
       "references": [
         "src/lib/drift/index.ts",
@@ -3063,10 +3546,10 @@
       "id": "01KXHNWGXCAEM2TVNBE9CD56G4",
       "slug": "generation-pipeline",
       "path": "generation-pipeline.mdx",
-      "url": "/wiki/page-generation-pipeline--01KXHNWGXCAEM2TVNBE9CD56G4",
-      "title": "Page generation pipeline",
+      "url": "/wiki/wiki-planning-proposal-synthesis--01KXHNWGXCAEM2TVNBE9CD56G4",
+      "title": "Wiki planning & proposal synthesis",
       "type": "overview",
-      "purpose": "The content engine that turns a concept into one validated wiki page, including its prompt template, scouting, and proposal evidence.",
+      "purpose": "The evidence, merge, lifecycle, and throughput machinery that turns repository survey results into reviewable page proposals.",
       "role": "category",
       "parent": null,
       "provenance": "structural",
@@ -3202,7 +3685,7 @@
       "type": "module",
       "purpose": "Explains GraphHealthSection, the drift-dashboard subsection that reports page-to-page link integrity — dangling CrossLinks whose target title matches no page, and orphan pages with no inbound link — as distinct from code-citation drift. A reviewer should come away understanding…",
       "role": "content",
-      "parent": "01KXHNWGXC28JVG9X3Y6BKB3ZC",
+      "parent": "01KYHBT230D9FX1Q7C2R3XWAWY",
       "provenance": "outline",
       "references": [
         "src/components/wiki/graph-health.tsx",
@@ -3267,6 +3750,257 @@
       ]
     },
     {
+      "id": "01KYY8DGA3R40458NFMCBX41B5",
+      "slug": "h2-heading-anchors",
+      "path": "h2-heading-anchors.mdx",
+      "url": "/wiki/h2-heading-anchors--01KYY8DGA3R40458NFMCBX41B5",
+      "title": "H2 heading anchors",
+      "type": "module",
+      "purpose": "Document how the H2 MDX override turns rendered heading text into stable, server-rendered fragment IDs that align with the page navigation rail and external deep links.",
+      "role": "content",
+      "parent": "01KXKQG9NYZMYFR8BXY97PVZBV",
+      "provenance": "outline",
+      "references": [
+        "src/components/mdx/Heading.tsx",
+        "src/lib/wiki/heading-anchor.ts",
+        "src/lib/wiki/read.ts",
+        "src/app/(app)/wiki/[slug]/page.tsx",
+        "src/lib/wiki/compile-cache.ts",
+        "src/lib/wiki/render.tsx",
+        "src/lib/wiki/compile-core.tsx",
+        "src/components/wiki/reader-shell.tsx",
+        "src/components/mdx/index.ts",
+        "src/lib/wiki/component-vocabulary.ts"
+      ],
+      "symbols": [
+        "src/app/(app)/wiki/[slug]/page.tsx#WikiPage",
+        "src/components/mdx/Heading.tsx#H2",
+        "src/components/mdx/Heading.tsx#textOf",
+        "src/components/mdx/index.ts#MDX_COMPONENTS",
+        "src/components/wiki/reader-shell.tsx#ReaderShell",
+        "src/lib/wiki/compile-cache.ts#compilePageCached",
+        "src/lib/wiki/compile-core.tsx#compilePageWithComponents",
+        "src/lib/wiki/component-vocabulary.ts#ALLOWED_COMPONENT_NAMES",
+        "src/lib/wiki/heading-anchor.ts#headingSlug",
+        "src/lib/wiki/heading-anchor.ts#plainHeadingText",
+        "src/lib/wiki/read.ts#extractH2Headings",
+        "src/lib/wiki/render.tsx#compilePage"
+      ],
+      "files": [],
+      "lines": [],
+      "capabilities": [
+        {
+          "path": "src/components/mdx/Heading.tsx",
+          "symbol": "H2",
+          "purpose": "render a level-two heading with a stable fragment id",
+          "status": "exported",
+          "body_hash": "e1d3cc3f6d443bbf",
+          "signature_hash": "85657c78f0c47649"
+        },
+        {
+          "path": "src/components/mdx/Heading.tsx",
+          "symbol": "textOf",
+          "purpose": "extract plain visible text from nested React children",
+          "status": "internal",
+          "body_hash": "2ecad4878a0affa2",
+          "signature_hash": "d6a40f9097407e50"
+        },
+        {
+          "path": "src/lib/wiki/heading-anchor.ts",
+          "symbol": "plainHeadingText",
+          "purpose": "remove inline Markdown syntax while keeping heading words",
+          "status": "exported",
+          "body_hash": "86a4ea5a926ae2a9",
+          "signature_hash": "41c3dfe4d99137d6"
+        },
+        {
+          "path": "src/lib/wiki/heading-anchor.ts",
+          "symbol": "headingSlug",
+          "purpose": "turn heading text into a lowercase Unicode-safe URL fragment",
+          "status": "exported",
+          "body_hash": "12ded925dad38fb8",
+          "signature_hash": "4b09eee4560729fb"
+        },
+        {
+          "path": "src/lib/wiki/read.ts",
+          "symbol": "extractH2Headings",
+          "purpose": "extract level-two Markdown headings for a table of contents",
+          "status": "exported",
+          "body_hash": "ffa71f835e4edc3e",
+          "signature_hash": "454d8f9c1c2b62bb"
+        },
+        {
+          "path": "src/lib/wiki/compile-cache.ts",
+          "symbol": "compilePageCached",
+          "purpose": "cache server-side MDX compilation by page source",
+          "status": "exported",
+          "body_hash": "93531a75a0794059",
+          "signature_hash": "a10cfab93f8b8f6f"
+        },
+        {
+          "path": "src/lib/wiki/render.tsx",
+          "symbol": "compilePage",
+          "purpose": "compile wiki MDX with the locked rendering component map",
+          "status": "exported",
+          "body_hash": "da73b514b32a0053",
+          "signature_hash": "5cf773f70158ab29"
+        },
+        {
+          "path": "src/lib/wiki/compile-core.tsx",
+          "symbol": "compilePageWithComponents",
+          "purpose": "compile an MDX page with an explicit component vocabulary",
+          "status": "exported",
+          "body_hash": "9e5fc5ce108efa7b",
+          "signature_hash": "0c199168f9f65801"
+        }
+      ]
+    },
+    {
+      "id": "01KYY5WHAFC336XR84EZMW2ACE",
+      "slug": "handoff-frontier-matching",
+      "path": "handoff-frontier-matching.mdx",
+      "url": "/wiki/handoff-frontier-matching--01KYY5WHAFC336XR84EZMW2ACE",
+      "title": "Handoff frontier matching",
+      "type": "flow",
+      "purpose": "How frontier entries move from unmatched to matched. First exact, mechanical matching groups every entry of one normalized kind+key with opposite directions from at least two distinct source slices into a single stable match group. Then a bounded semantic alias pass offers only…",
+      "role": "content",
+      "parent": "01KXHNWGXCAEM2TVNBE9CD56G4",
+      "provenance": "outline",
+      "references": [
+        "src/lib/wiki/frontier-update.ts",
+        "src/lib/wiki/handoff-frontier.ts",
+        "src/lib/wiki/agent-json.ts",
+        "src/lib/wiki/extract.ts"
+      ],
+      "symbols": [
+        "src/lib/wiki/agent-json.ts#generateValidatedJson",
+        "src/lib/wiki/extract.ts#extractJson",
+        "src/lib/wiki/frontier-update.ts#buildAliasPrompt",
+        "src/lib/wiki/frontier-update.ts#resolveFrontierAliases",
+        "src/lib/wiki/frontier-update.ts#updateFrontierAfterScouts",
+        "src/lib/wiki/handoff-frontier.ts#aliasCandidatePairs",
+        "src/lib/wiki/handoff-frontier.ts#applyAliasMatches",
+        "src/lib/wiki/handoff-frontier.ts#dissolveMatchGroups",
+        "src/lib/wiki/handoff-frontier.ts#frontierMatchGroup",
+        "src/lib/wiki/handoff-frontier.ts#keyTokens",
+        "src/lib/wiki/handoff-frontier.ts#markStaleEvidence",
+        "src/lib/wiki/handoff-frontier.ts#matchExactFrontier",
+        "src/lib/wiki/handoff-frontier.ts#normalizeFrontierKey",
+        "src/lib/wiki/handoff-frontier.ts#reconcileFrontierSlices"
+      ],
+      "files": [],
+      "lines": [
+        "src/lib/wiki/frontier-update.ts#L32-39",
+        "src/lib/wiki/handoff-frontier.ts#L42-43"
+      ],
+      "capabilities": [
+        {
+          "path": "src/lib/wiki/frontier-update.ts",
+          "symbol": "updateFrontierAfterScouts",
+          "purpose": "persist scout handoffs and run exact and semantic frontier matching after a planning batch",
+          "status": "exported",
+          "body_hash": "71e2a3f3b68d57e8",
+          "signature_hash": "88e32a3ae53b4419"
+        },
+        {
+          "path": "src/lib/wiki/handoff-frontier.ts",
+          "symbol": "normalizeFrontierKey",
+          "purpose": "normalize endpoint keys for exact matching, including HTTP verbs and whitespace",
+          "status": "exported",
+          "body_hash": "87c59de1204d0462",
+          "signature_hash": "95177c96c21f1a54"
+        },
+        {
+          "path": "src/lib/wiki/handoff-frontier.ts",
+          "symbol": "frontierMatchGroup",
+          "purpose": "create a stable match-group ID for a frontier kind and key",
+          "status": "exported",
+          "body_hash": "5a4f76ddc141c4be",
+          "signature_hash": "5fa4753c931ef779"
+        },
+        {
+          "path": "src/lib/wiki/handoff-frontier.ts",
+          "symbol": "matchExactFrontier",
+          "purpose": "group unmatched frontier entries that emit and consume the same endpoint",
+          "status": "exported",
+          "body_hash": "384afa79a9d44067",
+          "signature_hash": "c2188863193b3547"
+        },
+        {
+          "path": "src/lib/wiki/handoff-frontier.ts",
+          "symbol": "aliasCandidatePairs",
+          "purpose": "find bounded evidence-backed endpoint alias pairs across planning slices",
+          "status": "exported",
+          "body_hash": "5c8a7c95d7ccbe16",
+          "signature_hash": "27a330da9d5511bb"
+        },
+        {
+          "path": "src/lib/wiki/frontier-update.ts",
+          "symbol": "buildAliasPrompt",
+          "purpose": "render alias candidates and validation errors as a fenced JSON prompt",
+          "status": "exported",
+          "body_hash": "35f77b8794c9468f",
+          "signature_hash": "6396c7e6b61d4342"
+        },
+        {
+          "path": "src/lib/wiki/frontier-update.ts",
+          "symbol": "resolveFrontierAliases",
+          "purpose": "ask one no-tools agent to confirm endpoint aliases with validated pair indexes",
+          "status": "exported",
+          "body_hash": "3c21add606b61f2c",
+          "signature_hash": "9fbc5f7384602e64"
+        },
+        {
+          "path": "src/lib/wiki/agent-json.ts",
+          "symbol": "generateValidatedJson",
+          "purpose": "run an agent JSON extraction, schema validation, domain validation, and retry loop",
+          "status": "exported",
+          "body_hash": "48b14a1b5791185a",
+          "signature_hash": "368f940c5715a71c"
+        },
+        {
+          "path": "src/lib/wiki/extract.ts",
+          "symbol": "extractJson",
+          "purpose": "extract a JSON object with a required key from noisy agent output",
+          "status": "exported",
+          "body_hash": "fbf9098194e61b4d",
+          "signature_hash": "ecec4a7416b0e6a6"
+        },
+        {
+          "path": "src/lib/wiki/handoff-frontier.ts",
+          "symbol": "applyAliasMatches",
+          "purpose": "apply confirmed endpoint aliases to a stable frontier match group",
+          "status": "exported",
+          "body_hash": "1b26af0654772927",
+          "signature_hash": "1edb6191a94ec193"
+        },
+        {
+          "path": "src/lib/wiki/handoff-frontier.ts",
+          "symbol": "dissolveMatchGroups",
+          "purpose": "dissolve invalid frontier groups and return live peers to unmatched",
+          "status": "internal",
+          "body_hash": "eb0adba9e7285682",
+          "signature_hash": "7d4a7bd241d51f7e"
+        },
+        {
+          "path": "src/lib/wiki/handoff-frontier.ts",
+          "symbol": "markStaleEvidence",
+          "purpose": "mark changed or missing frontier evidence stale and dissolve affected groups",
+          "status": "exported",
+          "body_hash": "2fb2eb2b9095fea2",
+          "signature_hash": "bd4489b30d5a4896"
+        },
+        {
+          "path": "src/lib/wiki/handoff-frontier.ts",
+          "symbol": "reconcileFrontierSlices",
+          "purpose": "reconcile frontier entries after planning slices are refreshed, split, or removed",
+          "status": "exported",
+          "body_hash": "8f56a2fdc05c09d5",
+          "signature_hash": "ed581a89261cc6f9"
+        }
+      ]
+    },
+    {
       "id": "01KWBCNWMJPKASSA577W9K8NTE",
       "slug": "how-codewiki-runs-an-agent",
       "path": "how-codewiki-runs-an-agent.mdx",
@@ -3301,19 +4035,23 @@
       "capabilities": []
     },
     {
-      "id": "01KXHNWGXCR7532EAJ5AEQYDNP",
-      "slug": "http-agent-interfaces",
-      "path": "http-agent-interfaces.mdx",
-      "url": "/wiki/app-shell-and-project-catch-up--01KXHNWGXCR7532EAJ5AEQYDNP",
-      "title": "App shell and project catch-up",
+      "id": "01KYY74C0H1165V7ZP3V03HXGX",
+      "slug": "http-security-headers",
+      "path": "http-security-headers.mdx",
+      "url": "/wiki/http-security-headers--01KYY74C0H1165V7ZP3V03HXGX",
+      "title": "HTTP security headers",
       "type": "overview",
-      "purpose": "The top-bar chrome, project switcher, and catch-up timestamp primitives that orient a reader returning to a codebase.",
-      "role": "category",
+      "purpose": "Defines security-related response headers that protect the local HTTP API and application.",
+      "role": "area",
       "parent": null,
-      "provenance": "structural",
-      "references": [],
+      "provenance": "outline",
+      "references": [
+        "src/lib/http/security-headers.ts"
+      ],
       "symbols": [],
-      "files": [],
+      "files": [
+        "src/lib/http/security-headers.ts"
+      ],
       "lines": [],
       "capabilities": []
     },
@@ -3326,7 +4064,7 @@
       "type": "module",
       "purpose": "Explains the hydration-safe timestamp primitive in catchup-time.tsx: relativeTime and absoluteTime as pure formatting functions, the useNow hook that returns null until after mount, and the TimeAgo component that composes them. A reviewer should come away understanding why 'now'…",
       "role": "content",
-      "parent": "01KXHNWGXCR7532EAJ5AEQYDNP",
+      "parent": "01KXHNWGXCKM89XA43QBFDN85W",
       "provenance": "outline",
       "references": [
         "src/components/wiki/catchup-time.tsx",
@@ -3568,6 +4306,31 @@
       ]
     },
     {
+      "id": "01KYY8D7Q5C8G1TY2QYD8MW8DS",
+      "slug": "jsdom-scrollintoview-shim",
+      "path": "jsdom-scrollintoview-shim.mdx",
+      "url": "/wiki/jsdom-scrollintoview-shim--01KYY8D7Q5C8G1TY2QYD8MW8DS",
+      "title": "jsdom scrollIntoView shim",
+      "type": "module",
+      "purpose": "Describes the conditional scrollIntoView no-op shim that keeps components invoking scroll behavior on mount testable in jsdom's layout-less environment.",
+      "role": "content",
+      "parent": "01KYY8X1YW914K1N2WHTFQ2D5M",
+      "provenance": "outline",
+      "references": [
+        "src/test/setup-dom.ts",
+        "vitest.config.ts",
+        "src/components/wiki/sidebar.tsx"
+      ],
+      "symbols": [],
+      "files": [],
+      "lines": [
+        "src/components/wiki/sidebar.tsx#L354-363",
+        "src/test/setup-dom.ts#L22-34",
+        "vitest.config.ts#L24-31"
+      ],
+      "capabilities": []
+    },
+    {
       "id": "01KWBD0M78DAZ7PTKXF46MTHV4",
       "slug": "link-graph-vs-navigation-forest",
       "path": "link-graph-vs-navigation-forest.mdx",
@@ -3744,7 +4507,7 @@
       "type": "overview",
       "purpose": "The MCP live endpoint exposes a generated CodeWiki to a coding agent over the Model Context Protocol (ADR-0020, ADR-0027): a headless stdio server the agent spawns as codewiki-mcp, letting it read the wiki's pages, search reusable capabilities, open current source, and author ne…",
       "role": "area",
-      "parent": "01KY44PY8FWM73B2HB4GT3MG76",
+      "parent": "01KXHNWGXC713YC2YYDSJDR396",
       "provenance": "outline",
       "references": [
         "src/lib/mcp/main.ts",
@@ -3928,7 +4691,8 @@
         "src/components/mdx/WorkedExample.tsx",
         "src/components/mdx/DataShape.tsx",
         "src/components/ui/button.tsx",
-        "src/components/ui/badge.tsx"
+        "src/components/ui/badge.tsx",
+        "src/components/mdx/Heading.tsx"
       ],
       "symbols": [
         "src/components/mdx/AtAGlance.tsx#AtAGlance",
@@ -3948,7 +4712,9 @@
         "src/components/ui/button.tsx#Button",
         "src/lib/wiki/component-vocabulary.ts#ALLOWED_COMPONENT_NAMES"
       ],
-      "files": [],
+      "files": [
+        "src/components/mdx/Heading.tsx"
+      ],
       "lines": [],
       "capabilities": []
     },
@@ -4156,6 +4922,62 @@
       ]
     },
     {
+      "id": "01KYY5NA63RYB88VVH0D260MRK",
+      "slug": "model-setup",
+      "path": "model-setup.mdx",
+      "url": "/wiki/model-setup--01KYY5NA63RYB88VVH0D260MRK",
+      "title": "Model setup",
+      "type": "flow",
+      "purpose": "Documents the /wiki/models screen end to end: the one-line ModelSetupPage route wrapper that renders the client-side ModelSetup component, how ModelSetup loads the detected coding agents through useAgentSettings (GET /api/agents) and looks up the DeepSeek API agent, and how it a…",
+      "role": "content",
+      "parent": "01KY44PY8FWM73B2HB4GT3MG76",
+      "provenance": "outline",
+      "references": [
+        "src/app/(app)/wiki/models/page.tsx",
+        "src/components/wiki/model-setup.tsx",
+        "src/components/wiki/use-agents.ts",
+        "src/app/api/agents/route.ts",
+        "src/lib/agents/preferences.ts",
+        "src/components/wiki/deepseek-credential-control.tsx",
+        "src/components/wiki/agent-model-control.tsx",
+        "src/components/wiki/agent-picker.tsx"
+      ],
+      "symbols": [
+        "src/app/(app)/wiki/models/page.tsx#ModelSetupPage",
+        "src/app/api/agents/route.ts#GET",
+        "src/components/wiki/agent-model-control.tsx#AgentModelBadge",
+        "src/components/wiki/agent-picker.tsx#AgentPicker",
+        "src/components/wiki/deepseek-credential-control.tsx#DeepSeekCredentialControl",
+        "src/components/wiki/model-setup.tsx#ModelSetup",
+        "src/components/wiki/model-setup.tsx#PROFILE_ICONS",
+        "src/components/wiki/use-agents.ts#fetchAgents",
+        "src/components/wiki/use-agents.ts#useAgentSettings",
+        "src/lib/agents/preferences.ts#AGENT_FEATURE_PROFILES",
+        "src/lib/agents/preferences.ts#AgentPreferences",
+        "src/lib/agents/preferences.ts#AgentProfilePreferences"
+      ],
+      "files": [],
+      "lines": [],
+      "capabilities": [
+        {
+          "path": "src/components/wiki/use-agents.ts",
+          "symbol": "useAgentSettings",
+          "purpose": "load detected coding Agents and expose model and effort selections for each feature profile",
+          "status": "exported",
+          "body_hash": "4c99fe5cb87eaf9a",
+          "signature_hash": "250cdac5e30cbb95"
+        },
+        {
+          "path": "src/components/wiki/use-agents.ts",
+          "symbol": "fetchAgents",
+          "purpose": "fetch the detected coding-agent list and rescan it after a credential change",
+          "status": "exported",
+          "body_hash": "9028f5880f072a0e",
+          "signature_hash": "bf4f77a486bc640b"
+        }
+      ]
+    },
+    {
       "id": "01KY8R4WGCCHJNJ5K3HT2P1BQ6",
       "slug": "not-found-boundary",
       "path": "not-found-boundary.mdx",
@@ -4216,7 +5038,7 @@
       "type": "flow",
       "purpose": "When a user clicks Start planning in /wiki/plan, CodeWiki runs a two-agent pipeline that proposes a wiki outline before generating a single page.",
       "role": "content",
-      "parent": "01KY44PF627J60X1WF3SAWWGBM",
+      "parent": "01KXHNWGXCAEM2TVNBE9CD56G4",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/outline-run.ts",
@@ -4419,7 +5241,7 @@
       "type": "flow",
       "purpose": "Turn a page",
       "role": "content",
-      "parent": "01KXHNWGXCAEM2TVNBE9CD56G4",
+      "parent": "01KYHE0H93E44PVDGBNQPC65DA",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/compile-core.tsx",
@@ -4563,7 +5385,7 @@
       "type": "overview",
       "purpose": "This subsystem is the wiki's content engine: it turns a concept into one validated MDX page, grows the page forest on demand as readers and agents hit gaps, keeps that forest from sprawling, and maintains the indexes navigation depends on.",
       "role": "area",
-      "parent": "01KXHNWGXCAEM2TVNBE9CD56G4",
+      "parent": "01KYHE0H93E44PVDGBNQPC65DA",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/generate-page.ts",
@@ -4612,23 +5434,6 @@
       "files": [
         "src/lib/mcp/main.ts"
       ],
-      "lines": [],
-      "capabilities": []
-    },
-    {
-      "id": "01KY42C50KFS045B9B6X91KZWX",
-      "slug": "page-linking-and-relatedness",
-      "path": "page-linking-and-relatedness.mdx",
-      "url": "/wiki/wiki-index-search-and-graph-view--01KY42C50KFS045B9B6X91KZWX",
-      "title": "Wiki index, search and graph view",
-      "type": "overview",
-      "purpose": "The derived routing index, citation-based relatedness, search palette, category-page tooling, and force-directed graph that let a reader navigate the whole wiki.",
-      "role": "category",
-      "parent": null,
-      "provenance": "structural",
-      "references": [],
-      "symbols": [],
-      "files": [],
       "lines": [],
       "capabilities": []
     },
@@ -4697,7 +5502,7 @@
       "type": "module",
       "purpose": "Documents buildPagePrompt in src/lib/wiki/prompts.ts — the single agent-neutral prompt template (ADR-0007) that both the interactive per-page generator (generate-page.ts) and the batch growth path (grouped-generation.ts) call to ask an agent to write one new wiki page. The revie…",
       "role": "content",
-      "parent": "01KXHNWGXCAEM2TVNBE9CD56G4",
+      "parent": "01KYHE0H93E44PVDGBNQPC65DA",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/prompts.ts",
@@ -4829,10 +5634,10 @@
       "id": "01KYHBT230D9FX1Q7C2R3XWAWY",
       "slug": "page-refresh",
       "path": "page-refresh.mdx",
-      "url": "/wiki/page-refresh--01KYHBT230D9FX1Q7C2R3XWAWY",
-      "title": "Page refresh",
+      "url": "/wiki/drift-catch-up-page-refresh--01KYHBT230D9FX1Q7C2R3XWAWY",
+      "title": "Drift, catch-up & page refresh",
       "type": "overview",
-      "purpose": "The ADR-0039 write seam that patches a stale page in place with an agent-proposed diff instead of a full regeneration.",
+      "purpose": "The change tracking, citation freshness, source inspection, and repair surfaces that keep existing wiki content trustworthy.",
       "role": "category",
       "parent": null,
       "provenance": "structural",
@@ -4983,7 +5788,7 @@
       "type": "overview",
       "purpose": "Page relatedness is the score that says two wiki pages belong together because they cite the same code — even when neither page links to the other.",
       "role": "area",
-      "parent": "01KY42C50KFS045B9B6X91KZWX",
+      "parent": "01KXHNWGXC28JVG9X3Y6BKB3ZC",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/relevance.ts",
@@ -5427,7 +6232,8 @@
         "src/components/wiki/plan/types.ts",
         "src/lib/wiki/outline-phase.ts",
         "src/lib/wiki/outline-state.ts",
-        "src/app/(app)/wiki/plan/page.tsx"
+        "src/app/(app)/wiki/plan/page.tsx",
+        "src/components/wiki/plan/ReviewActionBar.tsx"
       ],
       "symbols": [
         "src/components/wiki/plan/BatchProgressView.tsx#BatchProgressView",
@@ -5441,7 +6247,8 @@
         "src/lib/wiki/outline-state.ts#OutlineState"
       ],
       "files": [
-        "src/app/(app)/wiki/plan/page.tsx"
+        "src/app/(app)/wiki/plan/page.tsx",
+        "src/components/wiki/plan/ReviewActionBar.tsx"
       ],
       "lines": [],
       "capabilities": [
@@ -5611,7 +6418,7 @@
       "type": "module",
       "purpose": "Explains the pure module in planning-brief.ts that turns the unbounded routing map into a bounded, hierarchy-aware summary an agent can read as context before proposing or merging pages. Covers how orderedCandidates layers structural pages first, then pages near the current focu…",
       "role": "content",
-      "parent": "01KY44PF627J60X1WF3SAWWGBM",
+      "parent": "01KXHNWGXCAEM2TVNBE9CD56G4",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/planning-brief.ts",
@@ -5648,10 +6455,10 @@
       "id": "01KY44PF627J60X1WF3SAWWGBM",
       "slug": "planning-coverage",
       "path": "planning-coverage.mdx",
-      "url": "/wiki/planning-and-review--01KY44PF627J60X1WF3SAWWGBM",
-      "title": "Planning and review",
+      "url": "/wiki/plan-review-interface--01KY44PF627J60X1WF3SAWWGBM",
+      "title": "Plan review interface",
       "type": "overview",
-      "purpose": "The outline-to-review pipeline behind /wiki/plan, from the plan entry point through the interactive review screens and lifecycle operations.",
+      "purpose": "The plan screen and its views for starting runs, reviewing proposals, and choosing pages.",
       "role": "category",
       "parent": null,
       "provenance": "structural",
@@ -5800,7 +6607,7 @@
       "type": "module",
       "purpose": "Explains planning-lifecycle.ts, the single seam every /api/outline/* route dispatches through (COD-48, ADR-0011): approveOutline, retryOutlinePage, cancelOutline, editOutline, and their production wrappers approveOutlineWithBacklog and cancelOutlineWithThroughput, plus the read-…",
       "role": "content",
-      "parent": "01KY44PF627J60X1WF3SAWWGBM",
+      "parent": "01KXHNWGXCAEM2TVNBE9CD56G4",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/planning-lifecycle.ts",
@@ -6055,7 +6862,7 @@
       "type": "module",
       "purpose": "Explains the in-memory PlanningThroughput state machine in planning-throughput.ts that tracks a single planning run's timing and efficiency metrics as it moves through outline phases. Covers emptyPlanningThroughput's initial state, transitionPlanningThroughput's accumulation of…",
       "role": "content",
-      "parent": "01KY44PF627J60X1WF3SAWWGBM",
+      "parent": "01KXHNWGXCAEM2TVNBE9CD56G4",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/planning-throughput.ts",
@@ -6201,7 +7008,7 @@
       "type": "module",
       "purpose": "Documents the shared Playwright helper functions used across CodeWiki's end-to-end test suite: extracting wiki page links from the sidebar while excluding the fixed view switcher, opening the command palette with a retry loop that tolerates a keydown-listener race, and building…",
       "role": "content",
-      "parent": null,
+      "parent": "01KXHNWGXC713YC2YYDSJDR396",
       "provenance": "outline",
       "references": [
         "e2e/helpers.ts"
@@ -6253,7 +7060,7 @@
       "type": "overview",
       "purpose": "CodeWiki's APIs are the Next.js Route Handlers under src/app/api/ — the HTTP surface the reader UI, the CLI, and AI agents call to read and grow the wiki.",
       "role": "area",
-      "parent": "01KYHE0H93E44PVDGBNQPC65DA",
+      "parent": "01KXHNWGXC713YC2YYDSJDR396",
       "provenance": "agent-expand",
       "references": [
         "src/lib/wiki/target.ts",
@@ -6510,10 +7317,10 @@
       "id": "01KXHNWGXCKM89XA43QBFDN85W",
       "slug": "reader-experience",
       "path": "reader-experience.mdx",
-      "url": "/wiki/mdx-and-ui-component-library--01KXHNWGXCKM89XA43QBFDN85W",
-      "title": "MDX and UI component library",
+      "url": "/wiki/wiki-interface-rendering-styling--01KXHNWGXCKM89XA43QBFDN85W",
+      "title": "Wiki interface, rendering & styling",
       "type": "overview",
-      "purpose": "The shared rendering vocabulary and small UI primitives (collapsible, skeleton, tooltip) that wiki pages and dashboards are composed from.",
+      "purpose": "The reusable browser components and styling and rendering boundaries that make wiki pages navigable and resilient.",
       "role": "category",
       "parent": null,
       "provenance": "structural",
@@ -6537,11 +7344,17 @@
       "references": [
         "src/components/wiki/coverage-dashboard.tsx",
         "src/lib/wiki/consolidate.ts",
+        "src/lib/wiki/refresh-areas.ts",
+        "src/lib/wiki/refresh-areas-service.ts",
+        "src/lib/wiki/refresh-areas-apply.ts",
         "CONTEXT.md"
       ],
       "symbols": [
         "src/components/wiki/coverage-dashboard.tsx#CoverageDashboard",
-        "src/lib/wiki/consolidate.ts#ConsolidationProposal"
+        "src/lib/wiki/consolidate.ts#ConsolidationProposal",
+        "src/lib/wiki/refresh-areas-apply.ts#applyAreaRefresh",
+        "src/lib/wiki/refresh-areas-service.ts#previewAreaRefresh",
+        "src/lib/wiki/refresh-areas.ts#buildAreaRefreshPlan"
       ],
       "files": [],
       "lines": [
@@ -6954,6 +7767,77 @@
       ]
     },
     {
+      "id": "01KYY8QV5YGNBC0QGMDGA7RCBV",
+      "slug": "root-layout-failure-recovery",
+      "path": "root-layout-failure-recovery.mdx",
+      "url": "/wiki/root-layout-failure-recovery--01KYY8QV5YGNBC0QGMDGA7RCBV",
+      "title": "Root layout failure recovery",
+      "type": "flow",
+      "purpose": "Documents how a root layout failure is converted into an isolated fallback document, including error logging, theme restoration, diagnostic rendering, and the retry action.",
+      "role": "content",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/app/global-error.tsx",
+        "src/app/layout.tsx"
+      ],
+      "symbols": [
+        "src/app/global-error.tsx#GlobalError",
+        "src/app/layout.tsx#RootLayout"
+      ],
+      "files": [
+        "src/app/global-error.tsx"
+      ],
+      "lines": [],
+      "capabilities": []
+    },
+    {
+      "id": "01KYY8WG57S3XV8WWYSDFR0YRG",
+      "slug": "root-route-error-recovery",
+      "path": "root-route-error-recovery.mdx",
+      "url": "/wiki/root-route-error-recovery--01KYY8WG57S3XV8WWYSDFR0YRG",
+      "title": "Root route error recovery",
+      "type": "flow",
+      "purpose": "Documents how the root-segment error boundary logs route render failures and presents project-open recovery actions, including retrying the render, displaying diagnostic details, and navigating to the planning page.",
+      "role": "content",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/app/error.tsx",
+        "src/app/page.tsx",
+        "src/app/(app)/wiki/plan/page.tsx"
+      ],
+      "symbols": [
+        "src/app/(app)/wiki/plan/page.tsx#PlanPage",
+        "src/app/error.tsx#RootError",
+        "src/app/page.tsx#Home"
+      ],
+      "files": [],
+      "lines": [],
+      "capabilities": []
+    },
+    {
+      "id": "01KYY74C0H8GYK0KC7G3VZZK6T",
+      "slug": "route-error-boundary",
+      "path": "route-error-boundary.mdx",
+      "url": "/wiki/route-error-boundary--01KYY74C0H8GYK0KC7G3VZZK6T",
+      "title": "Route error boundary",
+      "type": "overview",
+      "purpose": "Renders the recovery UI for errors occurring within application routes.",
+      "role": "area",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/app/error.tsx"
+      ],
+      "symbols": [],
+      "files": [
+        "src/app/error.tsx"
+      ],
+      "lines": [],
+      "capabilities": []
+    },
+    {
       "id": "01KY3X0G6T932G2RKGZ71SZCEM",
       "slug": "scout-ahead-speculation",
       "path": "scout-ahead-speculation.mdx",
@@ -7130,7 +8014,7 @@
       "type": "flow",
       "purpose": "Documents the full path of the /wiki command palette's search corpus: the GET /api/search-index Route Handler that assembles the wiki's page/heading/reference corpus via buildSearchIndex, and the CommandPalette overlay (mounted by WikiLayout) that fetches it fresh on every open,…",
       "role": "content",
-      "parent": "01KY42C50KFS045B9B6X91KZWX",
+      "parent": "01KXHNWGXCKM89XA43QBFDN85W",
       "provenance": "outline",
       "references": [
         "src/app/api/search-index/route.ts",
@@ -7187,6 +8071,62 @@
           "status": "exported",
           "body_hash": "0789323df72f3080",
           "signature_hash": "c906396745d1e58a"
+        }
+      ]
+    },
+    {
+      "id": "01KYY8EMACQ13T0KKTRAYN1P85",
+      "slug": "security-header-contract",
+      "path": "security-header-contract.mdx",
+      "url": "/wiki/security-header-contract--01KYY8EMACQ13T0KKTRAYN1P85",
+      "title": "Security header contract",
+      "type": "module",
+      "purpose": "Documents the complete Next.js-compatible security-header contract, including CSP directives, environment-specific policy differences, non-CSP browser protections, and integration of the returned header collection.",
+      "role": "content",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/lib/http/security-headers.ts",
+        "next.config.ts",
+        "src/app/layout.tsx",
+        "src/app/(app)/layout.tsx"
+      ],
+      "symbols": [
+        "src/app/(app)/layout.tsx#AppLayout",
+        "src/app/layout.tsx#RootLayout",
+        "src/lib/http/security-headers.ts#SecurityHeader",
+        "src/lib/http/security-headers.ts#contentSecurityPolicy",
+        "src/lib/http/security-headers.ts#cspDirectives",
+        "src/lib/http/security-headers.ts#securityHeaders"
+      ],
+      "files": [
+        "next.config.ts"
+      ],
+      "lines": [],
+      "capabilities": [
+        {
+          "path": "src/lib/http/security-headers.ts",
+          "symbol": "cspDirectives",
+          "purpose": "list development or production Content-Security-Policy directives",
+          "status": "exported",
+          "body_hash": "e97c5ea77a518f7d",
+          "signature_hash": "f8f841dc3696f344"
+        },
+        {
+          "path": "src/lib/http/security-headers.ts",
+          "symbol": "contentSecurityPolicy",
+          "purpose": "serialize CSP directives into a browser header value",
+          "status": "exported",
+          "body_hash": "b50778a42190a5b9",
+          "signature_hash": "134265f44d7a4654"
+        },
+        {
+          "path": "src/lib/http/security-headers.ts",
+          "symbol": "securityHeaders",
+          "purpose": "build the complete Next.js security header collection",
+          "status": "exported",
+          "body_hash": "f0c7779db2c08423",
+          "signature_hash": "f843c72bf4edea92"
         }
       ]
     },
@@ -7251,7 +8191,7 @@
       "type": "flow",
       "purpose": "A Source window is the bounded slice of current source that a citation opens onto — never a stored snapshot, always re-read from disk at view time.",
       "role": "content",
-      "parent": "01KXHNWGXC28JVG9X3Y6BKB3ZC",
+      "parent": "01KYHBT230D9FX1Q7C2R3XWAWY",
       "provenance": "outline",
       "references": [
         "src/lib/source/window.ts",
@@ -7386,6 +8326,27 @@
       ]
     },
     {
+      "id": "01KYY74C0H285XNN6S33D60XH1",
+      "slug": "survey-cache",
+      "path": "survey-cache.mdx",
+      "url": "/wiki/survey-cache--01KYY74C0H285XNN6S33D60XH1",
+      "title": "Survey cache",
+      "type": "overview",
+      "purpose": "Caches codebase survey results so planning and generation can reuse prior structural evidence.",
+      "role": "area",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/lib/wiki/survey-cache.ts"
+      ],
+      "symbols": [],
+      "files": [
+        "src/lib/wiki/survey-cache.ts"
+      ],
+      "lines": [],
+      "capabilities": []
+    },
+    {
       "id": "01KXMYE9KZXAC37JPWD183XYX4",
       "slug": "tabs-and-screenshot-components",
       "path": "tabs-and-screenshot-components.mdx",
@@ -7453,7 +8414,7 @@
       "type": "overview",
       "purpose": "Transform component class names and CSS-first theme declarations into the application",
       "role": "area",
-      "parent": "01KXHNWGXC713YC2YYDSJDR396",
+      "parent": "01KXHNWGXCKM89XA43QBFDN85W",
       "provenance": "agent-expand",
       "references": [
         "components.json",
@@ -7462,13 +8423,22 @@
         "postcss.config.mjs",
         "src/lib/utils.ts",
         "src/components/wiki/reader-shell.tsx",
-        "src/components/wiki/plan/SurveyView.tsx"
+        "src/components/wiki/plan/SurveyView.tsx",
+        "src/components/ui/card.tsx",
+        "src/components/ui/input.tsx",
+        "src/components/ui/separator.tsx",
+        "src/lib/wiki/heading-anchor.ts"
       ],
       "symbols": [
         "src/app/layout.tsx#RootLayout",
         "src/lib/utils.ts#cn"
       ],
-      "files": [],
+      "files": [
+        "src/components/ui/card.tsx",
+        "src/components/ui/input.tsx",
+        "src/components/ui/separator.tsx",
+        "src/lib/wiki/heading-anchor.ts"
+      ],
       "lines": [
         "components.json#L6-12",
         "postcss.config.mjs#L1-7",
@@ -7782,7 +8752,7 @@
       "type": "overview",
       "purpose": "The knowledge graph view at /wiki/graph renders the wiki's page graph as a force-directed picture — nodes are pages colored by type, edges are the links between them — so a developer can see the codebase's shape (clusters, dominant flows, orphans) at a glance.",
       "role": "area",
-      "parent": "01KY42C50KFS045B9B6X91KZWX",
+      "parent": "01KXHNWGXC28JVG9X3Y6BKB3ZC",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/page-graph.ts",
@@ -7793,7 +8763,8 @@
         "src/components/wiki/graph/graph-theme.ts",
         "src/app/(app)/wiki/graph/page.tsx",
         "docs/adr/0016-knowledge-graph-view-is-page-centric.md",
-        "docs/adr/0017-knowledge-graph-view-renders-with-sigma.md"
+        "docs/adr/0017-knowledge-graph-view-renders-with-sigma.md",
+        "src/components/wiki/graph/graph-url-state.ts"
       ],
       "symbols": [
         "src/components/wiki/graph/graph-canvas.tsx#GraphCanvas",
@@ -7811,7 +8782,8 @@
       "files": [
         "docs/adr/0016-knowledge-graph-view-is-page-centric.md",
         "docs/adr/0017-knowledge-graph-view-renders-with-sigma.md",
-        "src/app/(app)/wiki/graph/page.tsx"
+        "src/app/(app)/wiki/graph/page.tsx",
+        "src/components/wiki/graph/graph-url-state.ts"
       ],
       "lines": [],
       "capabilities": [
@@ -7970,7 +8942,7 @@
       "type": "overview",
       "purpose": "The routing map is a committed, derived index of the entire wiki — written to .codewiki/index.json — that lets any consumer answer \"which pages cover this code?\" without reading every page.",
       "role": "area",
-      "parent": "01KY42C50KFS045B9B6X91KZWX",
+      "parent": "01KXHNWGXC28JVG9X3Y6BKB3ZC",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/routing-map.ts",
@@ -8353,7 +9325,7 @@
       "type": "module",
       "purpose": "Explains the shared plumbing in tool-registration.ts that every MCP tool file (health, read, write) is built on top of: the addTool() wrapper around McpServer.registerTool (and why it needs an unsafe cast to unify the SDK's bundled zod with this package's own zod), the guard() c…",
       "role": "content",
-      "parent": "01KY44PY8FWM73B2HB4GT3MG76",
+      "parent": "01KXHNWGXC713YC2YYDSJDR396",
       "provenance": "outline",
       "references": [
         "src/lib/mcp/tool-registration.ts",
@@ -8637,7 +9609,7 @@
       "type": "module",
       "purpose": "Explains the client-side error boundary that catches render-time throws inside an individual wiki page, distinguishing it from the compile-time gate that handles malformed pages before render, and how a reader recovers from a failed render without losing navigation.",
       "role": "content",
-      "parent": null,
+      "parent": "01KXHNWGXCKM89XA43QBFDN85W",
       "provenance": "outline",
       "references": [
         "src/app/(app)/wiki/[slug]/error.tsx",
@@ -8668,7 +9640,7 @@
       "type": "flow",
       "purpose": "Documents the /wiki/drift screen end to end: how DriftPage assembles per-page drift details, the page graph, malformed-file health, and the current HEAD sha into one server-rendered payload, and how DriftDashboard renders that payload as a sortable, severity-ranked list with per…",
       "role": "content",
-      "parent": "01KXHNWGXC28JVG9X3Y6BKB3ZC",
+      "parent": "01KYHBT230D9FX1Q7C2R3XWAWY",
       "provenance": "outline",
       "references": [
         "src/app/(app)/wiki/drift/page.tsx",
@@ -8733,10 +9705,10 @@
       "id": "01KYHE0H93E44PVDGBNQPC65DA",
       "slug": "wiki-write-primitives-and-apis",
       "path": "wiki-write-primitives-and-apis.mdx",
-      "url": "/wiki/wiki-write-primitives-and-apis--01KYHE0H93E44PVDGBNQPC65DA",
-      "title": "Wiki write primitives and APIs",
+      "url": "/wiki/page-generation-organization-persistence--01KYHE0H93E44PVDGBNQPC65DA",
+      "title": "Page generation, organization & persistence",
       "type": "overview",
-      "purpose": "The filesystem and HTTP route-handler layers that every wiki read/write path is built on.",
+      "purpose": "The content-engine and filesystem primitives that create, organize, validate, and safely publish wiki Pages.",
       "role": "category",
       "parent": null,
       "provenance": "structural",
@@ -8926,7 +9898,7 @@
       "type": "module",
       "purpose": "Explains the pair of serialization modules — graph-payload.ts and search-payload.ts — that compact the wiki's page-graph and whole-corpus search index into wire-efficient shapes before they cross the network (AUD-014). graph-payload.ts strips the domain-shaped PageGraphData down…",
       "role": "content",
-      "parent": "01KY42C50KFS045B9B6X91KZWX",
+      "parent": "01KXHNWGXC28JVG9X3Y6BKB3ZC",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/graph-payload.ts",
@@ -9009,6 +9981,7 @@
     "src/lib/agents/agent.ts": [
       "01KY3X2XCHH178DZBVGFABW9BJ",
       "01KY3Q5DKKX6F2SKZF5VJ4H2V1",
+      "01KYY6E14JQ7JCWDMSCCMVZMZN",
       "01KWBCNWMJPKASSA577W9K8NTE"
     ],
     "src/lib/wiki/outline-batch.ts": [
@@ -9084,18 +10057,25 @@
       "01KX7P6G7Y1PB2GNNT7P5K5CAD",
       "01KVVYC37EPN5BNVWPRMW20VNX"
     ],
+    "src/lib/agents/model-compat.ts": [
+      "01KYY74C0H768G42C9Z747NKJN"
+    ],
     "src/lib/agents/preferences.ts": [
-      "01KY53ZTH3CF6JXJB9RA0NDF43"
+      "01KY53ZTH3CF6JXJB9RA0NDF43",
+      "01KYY5NA63RYB88VVH0D260MRK"
     ],
     "src/lib/agents/catalog.ts": [
       "01KY53ZTH3CF6JXJB9RA0NDF43",
       "01KY3W7ERDJ41J7TE05HR656M9",
+      "01KYY6ACZ91J19E5S54F8GMYC1",
       "01KWBCNWMJPKASSA577W9K8NTE"
     ],
     "src/components/wiki/use-agents.ts": [
       "01KY53ZTH3CF6JXJB9RA0NDF43",
       "01KY3W7ERDJ41J7TE05HR656M9",
       "01KY2T8YJHK4F3RFFRHVVV1B7D",
+      "01KYY6ACZ91J19E5S54F8GMYC1",
+      "01KYY5NA63RYB88VVH0D260MRK",
       "01KXMSHZZGG5GQJE6D3QJYXHSN"
     ],
     "src/lib/wiki/gen-events.ts": [
@@ -9109,10 +10089,12 @@
       "01KY3W7ERDJ41J7TE05HR656M9",
       "01KY3W4NWFT9NSM33KS3N05MF2",
       "01KY3WA81RMR710A858FRF6Q34",
+      "01KYY5NA63RYB88VVH0D260MRK",
       "01KYHDJSW86YJ7CR1AC3771EY7"
     ],
     "src/components/wiki/agent-picker.tsx": [
-      "01KY3W7ERDJ41J7TE05HR656M9"
+      "01KY3W7ERDJ41J7TE05HR656M9",
+      "01KYY5NA63RYB88VVH0D260MRK"
     ],
     "src/lib/agents/selection-display.ts": [
       "01KY3W7ERDJ41J7TE05HR656M9"
@@ -9144,9 +10126,30 @@
       "01KVX7VWB4F86C0BWZD2EKVRKK",
       "01KVVYDD0YWJA7JY7GRH11WMQJ",
       "01KXKNXBJ6VT1H3TEFB8QDYNHS",
+      "01KYY8EMACQ13T0KKTRAYN1P85",
       "01KXKNZGSAZ43B4X2FCNKG170G",
       "01KXKNZBMNNMFZ63STM3RQ189V",
       "01KYP814H849TDHKDYT6KS2RZK"
+    ],
+    "src/lib/wiki/merge-plan.ts": [
+      "01KYY67KX6TQVYC9AP026WZGQE",
+      "01KYY6TRGDWKX64M41SMTRDM0Z"
+    ],
+    "src/lib/wiki/merge-run.ts": [
+      "01KYY67KX6TQVYC9AP026WZGQE",
+      "01KYY6TRGDWKX64M41SMTRDM0Z",
+      "01KXG5R54GK7BJ4Y9A0HR9BBQ4",
+      "01KY3WXA5NRJ1FG2H7FGZ8486F",
+      "01KY54437TJ6QACMZHWE3CZB0K",
+      "01KY3X0G6T932G2RKGZ71SZCEM"
+    ],
+    "src/lib/wiki/frontier-update.ts": [
+      "01KYY67KX6TQVYC9AP026WZGQE",
+      "01KYY5WHAFC336XR84EZMW2ACE"
+    ],
+    "src/lib/wiki/handoff-frontier.ts": [
+      "01KYY67KX6TQVYC9AP026WZGQE",
+      "01KYY5WHAFC336XR84EZMW2ACE"
     ],
     "src/proxy.ts": [
       "01KXKQ50QJ0R6FTZTTWCW83P6S"
@@ -9154,6 +10157,7 @@
     "next.config.ts": [
       "01KXKQ50QJ0R6FTZTTWCW83P6S",
       "01KVVYC37EPN5BNVWPRMW20VNX",
+      "01KYY8EMACQ13T0KKTRAYN1P85",
       "01KVX83HFS3J9AFBHYNANP0YET"
     ],
     "src/app/(app)/error.tsx": [
@@ -9162,6 +10166,8 @@
     "src/app/layout.tsx": [
       "01KVX7VWB4F86C0BWZD2EKVRKK",
       "01KY8R4WGCCHJNJ5K3HT2P1BQ6",
+      "01KYY8QV5YGNBC0QGMDGA7RCBV",
+      "01KYY8EMACQ13T0KKTRAYN1P85",
       "01KVVYYSC41TEX86QZZ2GVZ17Z",
       "01KXKNZGSAZ43B4X2FCNKG170G"
     ],
@@ -9211,7 +10217,8 @@
     "src/app/page.tsx": [
       "01KVX7VWB4F86C0BWZD2EKVRKK",
       "01KY8R4WGCCHJNJ5K3HT2P1BQ6",
-      "01KXKNXBJ6VT1H3TEFB8QDYNHS"
+      "01KXKNXBJ6VT1H3TEFB8QDYNHS",
+      "01KYY8WG57S3XV8WWYSDFR0YRG"
     ],
     "src/app/(app)/wiki/layout.tsx": [
       "01KVX7VWB4F86C0BWZD2EKVRKK",
@@ -9234,6 +10241,7 @@
     "src/lib/agents/index.ts": [
       "01KY3Q5DKKX6F2SKZF5VJ4H2V1",
       "01KXKQV6VDFEJ4PDWAFHWF7FRH",
+      "01KYY6ACZ91J19E5S54F8GMYC1",
       "01KWBCNWMJPKASSA577W9K8NTE"
     ],
     "src/lib/wiki/title-rule.ts": [
@@ -9394,6 +10402,7 @@
     ],
     "src/lib/wiki/expand.ts": [
       "01KWBCV8R9T8SS16NFYF07AHYN",
+      "01KYY6TRGDWKX64M41SMTRDM0Z",
       "01KX7P4V30NTK9VN6P590NX758",
       "01KVVYBRAN5G7VRZAWZ8GA52H4",
       "01KY54437TJ6QACMZHWE3CZB0K"
@@ -9524,6 +10533,7 @@
       "01KXKQMSZP15KF404PXCB02YEE",
       "01KXMX7E24D5ZV4NWAYBZPF12S",
       "01KVVYD46Z0A7WJ5WEDWNKY9S4",
+      "01KYY8DGA3R40458NFMCBX41B5",
       "01KXKQRWCCG01NG5XNR3R7Z0QQ",
       "01KY8R3278F9DVBCYAQNGC7KQA",
       "01KXKQA7NBYE51F3R847PF27KR",
@@ -9599,6 +10609,9 @@
       "01KVX7S6KA3MNBGNRK2X2CTZJ1",
       "01KX7PAJWV3DCVMVEA8CCD8NG9"
     ],
+    "src/lib/wiki/repository-content.ts": [
+      "01KVVYDD0YWJA7JY7GRH11WMQJ"
+    ],
     "scripts/categorize-wiki.ts": [
       "01KXKQV6VDFEJ4PDWAFHWF7FRH"
     ],
@@ -9623,6 +10636,7 @@
     "src/lib/wiki/read.ts": [
       "01KXKQMSZP15KF404PXCB02YEE",
       "01KY2TZ2EWRWPDAZ9CDTW2FFEW",
+      "01KYY8DGA3R40458NFMCBX41B5",
       "01KXKQG9NYZMYFR8BXY97PVZBV",
       "01KYHB003TTJ4GDXGDAACGH3GS",
       "01KY541EPBQXTEFPWR5PKE9QN9",
@@ -9656,6 +10670,7 @@
     ],
     "src/components/mdx/index.ts": [
       "01KXMX7E24D5ZV4NWAYBZPF12S",
+      "01KYY8DGA3R40458NFMCBX41B5",
       "01KXMYB7MPK12R0TYBD2B97TRD",
       "01KVVYB5YCRAYNZ3NWGD795F5R",
       "01KY8R7KKPKGBET6VG7W2YCK8G",
@@ -9689,6 +10704,15 @@
       "01KXKQG9NYZMYFR8BXY97PVZBV",
       "01KY5427MA5HQ3DYVV3QVJAVBJ",
       "01KYP814H849TDHKDYT6KS2RZK"
+    ],
+    "src/lib/wiki/bootstrap-cache.ts": [
+      "01KVVYDKKCYH7BVQH2V7XA6S04"
+    ],
+    "src/lib/wiki/discovery-cache.ts": [
+      "01KVVYDKKCYH7BVQH2V7XA6S04"
+    ],
+    "src/lib/wiki/page-structure.ts": [
+      "01KVVYDKKCYH7BVQH2V7XA6S04"
     ],
     "src/components/mdx/CodeEmbed.tsx": [
       "01KXMXK6T7W690WHG0PCECYSZN",
@@ -9782,6 +10806,12 @@
       "01KXMSFYC4C47QBTW1PY21YCA0",
       "01KVVYYSC41TEX86QZZ2GVZ17Z"
     ],
+    "src/app/api/outline/re-propose/route.ts": [
+      "01KXG6CNV8A4C5QAS6A7W25KF9"
+    ],
+    "src/lib/wiki/import-graph-cache.ts": [
+      "01KXG6CNV8A4C5QAS6A7W25KF9"
+    ],
     "src/app/api/outline/start/route.ts": [
       "01KXGRDZGE2831C4M2ZA7GYSK4",
       "01KWBCK9ZFHGV2359MFCC73SAS",
@@ -9825,6 +10855,40 @@
     "src/app/(app)/wiki/coverage/loading.tsx": [
       "01KY45KS97D8VKT5VXGCWBM476"
     ],
+    "src/lib/agents/deepseek.ts": [
+      "01KYY6E14JQ7JCWDMSCCMVZMZN",
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/lib/agents/repository-tools.ts": [
+      "01KYY6E14JQ7JCWDMSCCMVZMZN"
+    ],
+    "src/components/wiki/model-setup.tsx": [
+      "01KYY6ACZ91J19E5S54F8GMYC1",
+      "01KYY5NA63RYB88VVH0D260MRK"
+    ],
+    "src/components/wiki/deepseek-credential-control.tsx": [
+      "01KYY6ACZ91J19E5S54F8GMYC1",
+      "01KYY5NA63RYB88VVH0D260MRK"
+    ],
+    "src/app/api/agents/deepseek-credential/route.ts": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/lib/agents/credentials.ts": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/lib/fs/cross-process-lock.ts": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/app/api/agents/route.ts": [
+      "01KYY6ACZ91J19E5S54F8GMYC1",
+      "01KWBCNWMJPKASSA577W9K8NTE",
+      "01KYY5NA63RYB88VVH0D260MRK",
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "src/lib/agents/detect.ts": [
+      "01KYY6ACZ91J19E5S54F8GMYC1",
+      "01KWBCNWMJPKASSA577W9K8NTE"
+    ],
     "src/lib/drift/hash.ts": [
       "01KVX5X2Z2TT17DFQ05YT5M5Z7",
       "01KVVYD46Z0A7WJ5WEDWNKY9S4",
@@ -9856,6 +10920,24 @@
       "01KY3W0MQ3AHT9690ES01CPEYA",
       "01KWBCXMTRJDH6ABYC40FGKEHD",
       "01KY3VZ26G019TWVT4033J14W7"
+    ],
+    "src/test/setup-dom.ts": [
+      "01KYY8X1YW914K1N2WHTFQ2D5M",
+      "01KYY74C0HJ65MP1NC5V6GJ9XR",
+      "01KYY8D7Q5C8G1TY2QYD8MW8DS"
+    ],
+    "vitest.config.ts": [
+      "01KYY8X1YW914K1N2WHTFQ2D5M",
+      "01KYY8D7Q5C8G1TY2QYD8MW8DS"
+    ],
+    "src/components/mdx/CrossLink.test.tsx": [
+      "01KYY8X1YW914K1N2WHTFQ2D5M"
+    ],
+    "src/components/mdx/Screenshot.test.tsx": [
+      "01KYY8X1YW914K1N2WHTFQ2D5M"
+    ],
+    "src/components/project-switcher.test.tsx": [
+      "01KYY8X1YW914K1N2WHTFQ2D5M"
     ],
     "src/components/wiki/graph-health.tsx": [
       "01KVVYD46Z0A7WJ5WEDWNKY9S4",
@@ -9901,6 +10983,7 @@
     ],
     "src/app/(app)/wiki/[slug]/page.tsx": [
       "01KWBCJE04AQZGX646JX055AN4",
+      "01KYY8DGA3R40458NFMCBX41B5",
       "01KY8R4WGCCHJNJ5K3HT2P1BQ6",
       "01KXKQG9NYZMYFR8BXY97PVZBV",
       "01KY541EPBQXTEFPWR5PKE9QN9",
@@ -9965,18 +11048,53 @@
       "01KY3W4NWFT9NSM33KS3N05MF2",
       "01KY402KXATNCYQ2HZXBJW7Z5J"
     ],
-    "src/lib/agents/detect.ts": [
-      "01KWBCNWMJPKASSA577W9K8NTE"
+    "src/components/mdx/Heading.tsx": [
+      "01KYY8DGA3R40458NFMCBX41B5",
+      "01KVVYB5YCRAYNZ3NWGD795F5R"
     ],
-    "src/app/api/agents/route.ts": [
-      "01KWBCNWMJPKASSA577W9K8NTE",
-      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    "src/lib/wiki/heading-anchor.ts": [
+      "01KYY8DGA3R40458NFMCBX41B5",
+      "01KVVYYSC41TEX86QZZ2GVZ17Z"
+    ],
+    "src/lib/wiki/compile-cache.ts": [
+      "01KYY8DGA3R40458NFMCBX41B5",
+      "01KXKQG9NYZMYFR8BXY97PVZBV"
+    ],
+    "src/lib/wiki/render.tsx": [
+      "01KYY8DGA3R40458NFMCBX41B5",
+      "01KXKQG9NYZMYFR8BXY97PVZBV"
+    ],
+    "src/lib/wiki/compile-core.tsx": [
+      "01KYY8DGA3R40458NFMCBX41B5",
+      "01KXKQG9NYZMYFR8BXY97PVZBV"
+    ],
+    "src/lib/wiki/component-vocabulary.ts": [
+      "01KYY8DGA3R40458NFMCBX41B5",
+      "01KXMYB7MPK12R0TYBD2B97TRD",
+      "01KVVYB5YCRAYNZ3NWGD795F5R",
+      "01KXKQG9NYZMYFR8BXY97PVZBV",
+      "01KXMXEGW015EXKB0GRVB9WE31"
+    ],
+    "src/lib/wiki/agent-json.ts": [
+      "01KYY5WHAFC336XR84EZMW2ACE",
+      "01KX7PBETBKQ0ZNWTTBDRGR2XP"
+    ],
+    "src/lib/wiki/extract.ts": [
+      "01KYY5WHAFC336XR84EZMW2ACE",
+      "01KY5427MA5HQ3DYVV3QVJAVBJ",
+      "01KVVYBRAN5G7VRZAWZ8GA52H4",
+      "01KWBCFNGSTZC2VHQZ77Z1T5WE",
+      "01KX7PBETBKQ0ZNWTTBDRGR2XP"
     ],
     "src/lib/agents/invoke.ts": [
       "01KWBCNWMJPKASSA577W9K8NTE"
     ],
     "src/lib/agents/collect.ts": [
       "01KWBCNWMJPKASSA577W9K8NTE"
+    ],
+    "src/lib/http/security-headers.ts": [
+      "01KYY74C0H1165V7ZP3V03HXGX",
+      "01KYY8EMACQ13T0KKTRAYN1P85"
     ],
     "src/components/wiki/catchup-time.tsx": [
       "01KYHDQPTQD827QTQYG7BCEKJ0"
@@ -10007,6 +11125,7 @@
       "01KX7PFNH95EF42Y5ZBTCSN8FF"
     ],
     "src/components/wiki/sidebar.tsx": [
+      "01KYY8D7Q5C8G1TY2QYD8MW8DS",
       "01KWBD0M78DAZ7PTKXF46MTHV4",
       "01KY53WBJW354DVRKYPXT4HJ1J",
       "01KY3VZ26G019TWVT4033J14W7",
@@ -10040,24 +11159,12 @@
       "01KVVYB5YCRAYNZ3NWGD795F5R",
       "01KXMXEGW015EXKB0GRVB9WE31"
     ],
-    "src/lib/wiki/component-vocabulary.ts": [
-      "01KXMYB7MPK12R0TYBD2B97TRD",
-      "01KVVYB5YCRAYNZ3NWGD795F5R",
-      "01KXKQG9NYZMYFR8BXY97PVZBV",
-      "01KXMXEGW015EXKB0GRVB9WE31"
-    ],
     "scripts/mcp-bundle.test.ts": [
       "01KYHBFEDAHEWMPT4QAGKJC1XV"
     ],
     "src/components/mdx/Mermaid.tsx": [
       "01KVVYB5YCRAYNZ3NWGD795F5R",
       "01KXMX8ZQB3W2RFXW6YRR5Q1EF"
-    ],
-    "src/lib/wiki/merge-run.ts": [
-      "01KXG5R54GK7BJ4Y9A0HR9BBQ4",
-      "01KY3WXA5NRJ1FG2H7FGZ8486F",
-      "01KY54437TJ6QACMZHWE3CZB0K",
-      "01KY3X0G6T932G2RKGZ71SZCEM"
     ],
     "src/components/mdx/Mermaid.test.ts": [
       "01KXMX8ZQB3W2RFXW6YRR5Q1EF"
@@ -10067,6 +11174,9 @@
     ],
     "src/components/wiki/generation-progress.tsx": [
       "01KY3WA81RMR710A858FRF6Q34"
+    ],
+    "src/app/(app)/wiki/models/page.tsx": [
+      "01KYY5NA63RYB88VVH0D260MRK"
     ],
     "src/app/not-found.tsx": [
       "01KY8R4WGCCHJNJ5K3HT2P1BQ6"
@@ -10090,16 +11200,7 @@
       "01KY8RQR2F77RVVKAF153RSPEV",
       "01KYHBEB75RR2HTGQJY7GY23RB"
     ],
-    "src/lib/wiki/compile-core.tsx": [
-      "01KXKQG9NYZMYFR8BXY97PVZBV"
-    ],
-    "src/lib/wiki/compile-cache.ts": [
-      "01KXKQG9NYZMYFR8BXY97PVZBV"
-    ],
     "src/lib/wiki/compile-validation.ts": [
-      "01KXKQG9NYZMYFR8BXY97PVZBV"
-    ],
-    "src/lib/wiki/render.tsx": [
       "01KXKQG9NYZMYFR8BXY97PVZBV"
     ],
     "src/lib/wiki/format-health.ts": [
@@ -10108,12 +11209,6 @@
     ],
     "src/lib/wiki/page-completeness.ts": [
       "01KY5427MA5HQ3DYVV3QVJAVBJ"
-    ],
-    "src/lib/wiki/extract.ts": [
-      "01KY5427MA5HQ3DYVV3QVJAVBJ",
-      "01KVVYBRAN5G7VRZAWZ8GA52H4",
-      "01KWBCFNGSTZC2VHQZ77Z1T5WE",
-      "01KX7PBETBKQ0ZNWTTBDRGR2XP"
     ],
     "src/lib/wiki/prompts.ts": [
       "01KY5427MA5HQ3DYVV3QVJAVBJ",
@@ -10228,7 +11323,11 @@
     ],
     "src/app/(app)/wiki/plan/page.tsx": [
       "01KVVYE87WH82JZ5H6F9FZ3025",
-      "01KY309B60DN7PZGCXJF40WC5N"
+      "01KY309B60DN7PZGCXJF40WC5N",
+      "01KYY8WG57S3XV8WWYSDFR0YRG"
+    ],
+    "src/components/wiki/plan/ReviewActionBar.tsx": [
+      "01KVVYE87WH82JZ5H6F9FZ3025"
     ],
     "src/lib/wiki/planning-queue.ts": [
       "01KY309B60DN7PZGCXJF40WC5N",
@@ -10330,6 +11429,15 @@
       "01KYHBPR3EKC4ZPJ29ARVBQW4G",
       "01KXMSFYC4C47QBTW1PY21YCA0"
     ],
+    "src/lib/wiki/refresh-areas.ts": [
+      "01KXG64HG00VVK6Z5PQ1HM99AV"
+    ],
+    "src/lib/wiki/refresh-areas-service.ts": [
+      "01KXG64HG00VVK6Z5PQ1HM99AV"
+    ],
+    "src/lib/wiki/refresh-areas-apply.ts": [
+      "01KXG64HG00VVK6Z5PQ1HM99AV"
+    ],
     "src/lib/wiki/wiki-index.ts": [
       "01KY2T24Z5Z8R30J8JFJWNG85R",
       "01KY3VZ26G019TWVT4033J14W7"
@@ -10352,6 +11460,13 @@
     "src/components/wiki/vocab.ts": [
       "01KYHDQD38HCSYJZ6RQSWFJ75Z",
       "01KY53WBJW354DVRKYPXT4HJ1J"
+    ],
+    "src/app/global-error.tsx": [
+      "01KYY8QV5YGNBC0QGMDGA7RCBV"
+    ],
+    "src/app/error.tsx": [
+      "01KYY8WG57S3XV8WWYSDFR0YRG",
+      "01KYY74C0H8GYK0KC7G3VZZK6T"
     ],
     "src/lib/wiki/scout-cache.ts": [
       "01KXG5VVGYFXZ5Q0BAV0V1C7GJ"
@@ -10381,6 +11496,9 @@
     "pnpm-workspace.yaml": [
       "01KVX83HFS3J9AFBHYNANP0YET"
     ],
+    "src/lib/wiki/survey-cache.ts": [
+      "01KYY74C0H285XNN6S33D60XH1"
+    ],
     "components.json": [
       "01KVVYYSC41TEX86QZZ2GVZ17Z"
     ],
@@ -10389,6 +11507,15 @@
       "01KXKNZGSAZ43B4X2FCNKG170G"
     ],
     "postcss.config.mjs": [
+      "01KVVYYSC41TEX86QZZ2GVZ17Z"
+    ],
+    "src/components/ui/card.tsx": [
+      "01KVVYYSC41TEX86QZZ2GVZ17Z"
+    ],
+    "src/components/ui/input.tsx": [
+      "01KVVYYSC41TEX86QZZ2GVZ17Z"
+    ],
+    "src/components/ui/separator.tsx": [
       "01KVVYYSC41TEX86QZZ2GVZ17Z"
     ],
     "src/lib/wiki/capability-search.ts": [
@@ -10403,8 +11530,8 @@
     "docs/adr/0017-knowledge-graph-view-renders-with-sigma.md": [
       "01KX7PFNH95EF42Y5ZBTCSN8FF"
     ],
-    "src/lib/wiki/agent-json.ts": [
-      "01KX7PBETBKQ0ZNWTTBDRGR2XP"
+    "src/components/wiki/graph/graph-url-state.ts": [
+      "01KX7PFNH95EF42Y5ZBTCSN8FF"
     ],
     "src/lib/mcp/tool-registration.ts": [
       "01KYHB99YRZQ97ZDT9DVGYPPW9"
@@ -10437,6 +11564,7 @@
   "bySymbol": {
     "src/lib/agents/agent.ts#Agent": [
       "01KY3X2XCHH178DZBVGFABW9BJ",
+      "01KYY6E14JQ7JCWDMSCCMVZMZN",
       "01KWBCNWMJPKASSA577W9K8NTE"
     ],
     "src/lib/agents/capacity.ts#acquireAgentCapacity": [
@@ -10512,13 +11640,15 @@
       "01KXMSHZZGG5GQJE6D3QJYXHSN"
     ],
     "src/lib/agents/catalog.ts#AGENTS": [
-      "01KY53ZTH3CF6JXJB9RA0NDF43"
+      "01KY53ZTH3CF6JXJB9RA0NDF43",
+      "01KYY6ACZ91J19E5S54F8GMYC1"
     ],
     "src/lib/agents/catalog.ts#AgentCatalogEntry": [
       "01KY53ZTH3CF6JXJB9RA0NDF43"
     ],
     "src/lib/agents/preferences.ts#AgentPreferences": [
-      "01KY53ZTH3CF6JXJB9RA0NDF43"
+      "01KY53ZTH3CF6JXJB9RA0NDF43",
+      "01KYY5NA63RYB88VVH0D260MRK"
     ],
     "src/lib/agents/preferences.ts#AgentSelection": [
       "01KY53ZTH3CF6JXJB9RA0NDF43"
@@ -10564,13 +11694,15 @@
       "01KYP80SHRCX9SM6BQVS82PMWK",
       "01KVX7VWB4F86C0BWZD2EKVRKK",
       "01KXKNXBJ6VT1H3TEFB8QDYNHS",
+      "01KYY8EMACQ13T0KKTRAYN1P85",
       "01KXKNZBMNNMFZ63STM3RQ189V",
       "01KYP814H849TDHKDYT6KS2RZK"
     ],
     "src/components/wiki/agent-model-control.tsx#AgentModelBadge": [
       "01KY3W7ERDJ41J7TE05HR656M9",
       "01KY3W4NWFT9NSM33KS3N05MF2",
-      "01KY3WA81RMR710A858FRF6Q34"
+      "01KY3WA81RMR710A858FRF6Q34",
+      "01KYY5NA63RYB88VVH0D260MRK"
     ],
     "src/components/wiki/agent-model-control.tsx#AgentModelField": [
       "01KY3W7ERDJ41J7TE05HR656M9",
@@ -10580,7 +11712,8 @@
       "01KY3W7ERDJ41J7TE05HR656M9"
     ],
     "src/components/wiki/agent-picker.tsx#AgentPicker": [
-      "01KY3W7ERDJ41J7TE05HR656M9"
+      "01KY3W7ERDJ41J7TE05HR656M9",
+      "01KYY5NA63RYB88VVH0D260MRK"
     ],
     "src/components/wiki/generate-modal.tsx#GenerateModal": [
       "01KY3W7ERDJ41J7TE05HR656M9",
@@ -10607,6 +11740,61 @@
     ],
     "src/lib/agents/selection-display.ts#describeAgentSelection": [
       "01KY3W7ERDJ41J7TE05HR656M9"
+    ],
+    "src/lib/wiki/frontier-update.ts#updateFrontierAfterScouts": [
+      "01KYY67KX6TQVYC9AP026WZGQE",
+      "01KYY5WHAFC336XR84EZMW2ACE"
+    ],
+    "src/lib/wiki/handoff-frontier.ts#planFlowLane": [
+      "01KYY67KX6TQVYC9AP026WZGQE"
+    ],
+    "src/lib/wiki/merge-plan.ts#AmbiguityComponent": [
+      "01KYY67KX6TQVYC9AP026WZGQE",
+      "01KYY6TRGDWKX64M41SMTRDM0Z"
+    ],
+    "src/lib/wiki/merge-plan.ts#CandidateEntry": [
+      "01KYY67KX6TQVYC9AP026WZGQE"
+    ],
+    "src/lib/wiki/merge-plan.ts#JoinedHandoff": [
+      "01KYY67KX6TQVYC9AP026WZGQE",
+      "01KYY6TRGDWKX64M41SMTRDM0Z"
+    ],
+    "src/lib/wiki/merge-plan.ts#MergedDraft": [
+      "01KYY67KX6TQVYC9AP026WZGQE",
+      "01KYY6TRGDWKX64M41SMTRDM0Z"
+    ],
+    "src/lib/wiki/merge-plan.ts#draftFromGroup": [
+      "01KYY67KX6TQVYC9AP026WZGQE",
+      "01KYY6TRGDWKX64M41SMTRDM0Z"
+    ],
+    "src/lib/wiki/merge-plan.ts#joinableHandoffs": [
+      "01KYY67KX6TQVYC9AP026WZGQE",
+      "01KYY6TRGDWKX64M41SMTRDM0Z"
+    ],
+    "src/lib/wiki/merge-plan.ts#normalizeTitle": [
+      "01KYY67KX6TQVYC9AP026WZGQE",
+      "01KYY6TRGDWKX64M41SMTRDM0Z"
+    ],
+    "src/lib/wiki/merge-plan.ts#planMerge": [
+      "01KYY67KX6TQVYC9AP026WZGQE",
+      "01KYY6TRGDWKX64M41SMTRDM0Z"
+    ],
+    "src/lib/wiki/merge-run.ts#MAX_SEMANTIC_COMPONENTS": [
+      "01KYY67KX6TQVYC9AP026WZGQE"
+    ],
+    "src/lib/wiki/merge-run.ts#MAX_SEMANTIC_COMPONENT_CHARS": [
+      "01KYY67KX6TQVYC9AP026WZGQE"
+    ],
+    "src/lib/wiki/merge-run.ts#buildMergePrompt": [
+      "01KYY67KX6TQVYC9AP026WZGQE",
+      "01KXG5R54GK7BJ4Y9A0HR9BBQ4",
+      "01KY3WXA5NRJ1FG2H7FGZ8486F"
+    ],
+    "src/lib/wiki/merge-run.ts#mergeScoutProposals": [
+      "01KYY67KX6TQVYC9AP026WZGQE",
+      "01KYY6TRGDWKX64M41SMTRDM0Z",
+      "01KXG5R54GK7BJ4Y9A0HR9BBQ4",
+      "01KY3X0G6T932G2RKGZ71SZCEM"
     ],
     "src/proxy.ts#forbidden": [
       "01KXKQ50QJ0R6FTZTTWCW83P6S"
@@ -10640,13 +11828,16 @@
     "src/app/layout.tsx#RootLayout": [
       "01KVX7VWB4F86C0BWZD2EKVRKK",
       "01KY8R4WGCCHJNJ5K3HT2P1BQ6",
+      "01KYY8QV5YGNBC0QGMDGA7RCBV",
+      "01KYY8EMACQ13T0KKTRAYN1P85",
       "01KVVYYSC41TEX86QZZ2GVZ17Z",
       "01KXKNZGSAZ43B4X2FCNKG170G"
     ],
     "src/app/page.tsx#Home": [
       "01KVX7VWB4F86C0BWZD2EKVRKK",
       "01KY8R4WGCCHJNJ5K3HT2P1BQ6",
-      "01KXKNXBJ6VT1H3TEFB8QDYNHS"
+      "01KXKNXBJ6VT1H3TEFB8QDYNHS",
+      "01KYY8WG57S3XV8WWYSDFR0YRG"
     ],
     "src/components/project-switcher.tsx#ProjectSwitcher": [
       "01KVX7VWB4F86C0BWZD2EKVRKK",
@@ -10848,7 +12039,8 @@
       "01KXG5Z8MXKP5C73ZDP4061BE7"
     ],
     "src/components/wiki/use-agents.ts#Agent": [
-      "01KY2T8YJHK4F3RFFRHVVV1B7D"
+      "01KY2T8YJHK4F3RFFRHVVV1B7D",
+      "01KYY6ACZ91J19E5S54F8GMYC1"
     ],
     "src/lib/wiki/outline-state.ts#BatchPageState": [
       "01KY2T8YJHK4F3RFFRHVVV1B7D",
@@ -10893,6 +12085,7 @@
     ],
     "src/lib/wiki/expand.ts#findDuplicate": [
       "01KWBCV8R9T8SS16NFYF07AHYN",
+      "01KYY6TRGDWKX64M41SMTRDM0Z",
       "01KX7P4V30NTK9VN6P590NX758",
       "01KVVYBRAN5G7VRZAWZ8GA52H4",
       "01KY54437TJ6QACMZHWE3CZB0K"
@@ -11164,6 +12357,7 @@
     ],
     "src/lib/agents/index.ts#resolveAgent": [
       "01KXKQV6VDFEJ4PDWAFHWF7FRH",
+      "01KYY6ACZ91J19E5S54F8GMYC1",
       "01KWBCNWMJPKASSA577W9K8NTE"
     ],
     "src/lib/wiki/categories-rebalance.ts#matchCategories": [
@@ -11244,6 +12438,7 @@
     ],
     "src/components/mdx/index.ts#MDX_COMPONENTS": [
       "01KXMX7E24D5ZV4NWAYBZPF12S",
+      "01KYY8DGA3R40458NFMCBX41B5",
       "01KXMYB7MPK12R0TYBD2B97TRD",
       "01KVVYB5YCRAYNZ3NWGD795F5R",
       "01KY8R7KKPKGBET6VG7W2YCK8G",
@@ -11253,6 +12448,7 @@
     "src/components/wiki/reader-shell.tsx#ReaderShell": [
       "01KXMX7E24D5ZV4NWAYBZPF12S",
       "01KVVYD46Z0A7WJ5WEDWNKY9S4",
+      "01KYY8DGA3R40458NFMCBX41B5",
       "01KXKQA7NBYE51F3R847PF27KR",
       "01KY53WBJW354DVRKYPXT4HJ1J"
     ],
@@ -11640,6 +12836,155 @@
     "src/components/wiki/dashboard-skeleton.tsx#SkeletonLine": [
       "01KY45KS97D8VKT5VXGCWBM476"
     ],
+    "src/lib/agents/agent.ts#AgentInvocationTelemetry": [
+      "01KYY6E14JQ7JCWDMSCCMVZMZN"
+    ],
+    "src/lib/agents/agent.ts#AgentInvokeOptions": [
+      "01KYY6E14JQ7JCWDMSCCMVZMZN"
+    ],
+    "src/lib/agents/agent.ts#AgentResult": [
+      "01KYY6E14JQ7JCWDMSCCMVZMZN"
+    ],
+    "src/lib/agents/agent.ts#AgentTerminalReason": [
+      "01KYY6E14JQ7JCWDMSCCMVZMZN"
+    ],
+    "src/lib/agents/agent.ts#AgentUsage": [
+      "01KYY6E14JQ7JCWDMSCCMVZMZN"
+    ],
+    "src/lib/agents/agent.ts#RepositoryAccessPolicy": [
+      "01KYY6E14JQ7JCWDMSCCMVZMZN"
+    ],
+    "src/lib/agents/deepseek.ts#DeepSeekAgentSpec": [
+      "01KYY6E14JQ7JCWDMSCCMVZMZN"
+    ],
+    "src/lib/agents/deepseek.ts#MAX_TOOL_ROUNDS": [
+      "01KYY6E14JQ7JCWDMSCCMVZMZN"
+    ],
+    "src/lib/agents/deepseek.ts#TRANSIENT_STATUSES": [
+      "01KYY6E14JQ7JCWDMSCCMVZMZN"
+    ],
+    "src/lib/agents/deepseek.ts#addUsage": [
+      "01KYY6E14JQ7JCWDMSCCMVZMZN"
+    ],
+    "src/lib/agents/deepseek.ts#createDeepSeekAgent": [
+      "01KYY6E14JQ7JCWDMSCCMVZMZN",
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/lib/agents/deepseek.ts#providerError": [
+      "01KYY6E14JQ7JCWDMSCCMVZMZN"
+    ],
+    "src/lib/agents/repository-tools.ts#DEEPSEEK_REPOSITORY_TOOLS": [
+      "01KYY6E14JQ7JCWDMSCCMVZMZN"
+    ],
+    "src/lib/agents/repository-tools.ts#RepositoryToolExecutor": [
+      "01KYY6E14JQ7JCWDMSCCMVZMZN"
+    ],
+    "src/lib/agents/repository-tools.ts#createRepositoryToolExecutor": [
+      "01KYY6E14JQ7JCWDMSCCMVZMZN"
+    ],
+    "src/app/api/agents/deepseek-credential/route.ts#DELETE": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/app/api/agents/deepseek-credential/route.ts#PUT": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/app/api/agents/deepseek-credential/route.ts#SaveCredential": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/app/api/agents/deepseek-credential/route.ts#assertNotEnvironmentManaged": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/app/api/agents/deepseek-credential/route.ts#runtime": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/app/api/agents/route.ts#GET": [
+      "01KYY6ACZ91J19E5S54F8GMYC1",
+      "01KWBCNWMJPKASSA577W9K8NTE",
+      "01KYY5NA63RYB88VVH0D260MRK",
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "src/components/wiki/deepseek-credential-control.tsx#DeepSeekCredentialControl": [
+      "01KYY6ACZ91J19E5S54F8GMYC1",
+      "01KYY5NA63RYB88VVH0D260MRK"
+    ],
+    "src/components/wiki/deepseek-credential-control.tsx#refreshAfterMutation": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/components/wiki/deepseek-credential-control.tsx#remove": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/components/wiki/deepseek-credential-control.tsx#responseError": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/components/wiki/deepseek-credential-control.tsx#save": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/components/wiki/model-setup.tsx#ModelSetup": [
+      "01KYY6ACZ91J19E5S54F8GMYC1",
+      "01KYY5NA63RYB88VVH0D260MRK"
+    ],
+    "src/components/wiki/use-agents.ts#fetchAgents": [
+      "01KYY6ACZ91J19E5S54F8GMYC1",
+      "01KYY5NA63RYB88VVH0D260MRK"
+    ],
+    "src/lib/agents/credentials.ts#SECRETS_LOCK_DIR": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/lib/agents/credentials.ts#SECRETS_PATH": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/lib/agents/credentials.ts#SecretFile": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/lib/agents/credentials.ts#credentialStorePath": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/lib/agents/credentials.ts#getDeepSeekCredential": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/lib/agents/credentials.ts#getDeepSeekCredentialStatus": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/lib/agents/credentials.ts#normalizeApiKey": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/lib/agents/credentials.ts#readStored": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/lib/agents/credentials.ts#removeStoredDeepSeekCredential": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/lib/agents/credentials.ts#saveDeepSeekCredential": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/lib/agents/credentials.ts#writeRestricted": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/lib/agents/detect.ts#detect": [
+      "01KYY6ACZ91J19E5S54F8GMYC1",
+      "01KWBCNWMJPKASSA577W9K8NTE"
+    ],
+    "src/lib/agents/index.ts#invalidateAgentCache": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/lib/agents/index.ts#rescan": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/lib/fs/cross-process-lock.ts#withCrossProcessLock": [
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/lib/wiki/merge-plan.ts#MergePlan": [
+      "01KYY6TRGDWKX64M41SMTRDM0Z"
+    ],
+    "src/lib/wiki/merge-plan.ts#canonicalReference": [
+      "01KYY6TRGDWKX64M41SMTRDM0Z"
+    ],
+    "src/lib/wiki/merge-plan.ts#handoffIdentity": [
+      "01KYY6TRGDWKX64M41SMTRDM0Z"
+    ],
+    "src/lib/wiki/merge-plan.ts#validateScoutEvidence": [
+      "01KYY6TRGDWKX64M41SMTRDM0Z"
+    ],
     "src/lib/drift/capture.ts#captureReferenceHashes": [
       "01KVX5X2Z2TT17DFQ05YT5M5Z7",
       "01KVVYD46Z0A7WJ5WEDWNKY9S4",
@@ -11734,6 +13079,7 @@
     ],
     "src/app/(app)/wiki/[slug]/page.tsx#WikiPage": [
       "01KWBCJE04AQZGX646JX055AN4",
+      "01KYY8DGA3R40458NFMCBX41B5",
       "01KY8R4WGCCHJNJ5K3HT2P1BQ6",
       "01KXKQG9NYZMYFR8BXY97PVZBV",
       "01KYP814H849TDHKDYT6KS2RZK"
@@ -11967,14 +13313,82 @@
       "01KY3W0MQ3AHT9690ES01CPEYA",
       "01KY3VYSTGXNTGV4BRTSQSSHWD"
     ],
-    "src/app/api/agents/route.ts#GET": [
-      "01KWBCNWMJPKASSA577W9K8NTE",
-      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    "src/components/mdx/Heading.tsx#H2": [
+      "01KYY8DGA3R40458NFMCBX41B5"
+    ],
+    "src/components/mdx/Heading.tsx#textOf": [
+      "01KYY8DGA3R40458NFMCBX41B5"
+    ],
+    "src/lib/wiki/compile-cache.ts#compilePageCached": [
+      "01KYY8DGA3R40458NFMCBX41B5",
+      "01KXKQG9NYZMYFR8BXY97PVZBV"
+    ],
+    "src/lib/wiki/compile-core.tsx#compilePageWithComponents": [
+      "01KYY8DGA3R40458NFMCBX41B5",
+      "01KXKQG9NYZMYFR8BXY97PVZBV"
+    ],
+    "src/lib/wiki/component-vocabulary.ts#ALLOWED_COMPONENT_NAMES": [
+      "01KYY8DGA3R40458NFMCBX41B5",
+      "01KXMYB7MPK12R0TYBD2B97TRD",
+      "01KVVYB5YCRAYNZ3NWGD795F5R",
+      "01KXKQG9NYZMYFR8BXY97PVZBV",
+      "01KXMXEGW015EXKB0GRVB9WE31"
+    ],
+    "src/lib/wiki/heading-anchor.ts#headingSlug": [
+      "01KYY8DGA3R40458NFMCBX41B5"
+    ],
+    "src/lib/wiki/heading-anchor.ts#plainHeadingText": [
+      "01KYY8DGA3R40458NFMCBX41B5"
+    ],
+    "src/lib/wiki/read.ts#extractH2Headings": [
+      "01KYY8DGA3R40458NFMCBX41B5",
+      "01KY3W0MQ3AHT9690ES01CPEYA"
+    ],
+    "src/lib/wiki/render.tsx#compilePage": [
+      "01KYY8DGA3R40458NFMCBX41B5",
+      "01KXKQG9NYZMYFR8BXY97PVZBV"
+    ],
+    "src/lib/wiki/agent-json.ts#generateValidatedJson": [
+      "01KYY5WHAFC336XR84EZMW2ACE",
+      "01KX7PBETBKQ0ZNWTTBDRGR2XP"
+    ],
+    "src/lib/wiki/extract.ts#extractJson": [
+      "01KYY5WHAFC336XR84EZMW2ACE"
+    ],
+    "src/lib/wiki/frontier-update.ts#buildAliasPrompt": [
+      "01KYY5WHAFC336XR84EZMW2ACE"
+    ],
+    "src/lib/wiki/frontier-update.ts#resolveFrontierAliases": [
+      "01KYY5WHAFC336XR84EZMW2ACE"
+    ],
+    "src/lib/wiki/handoff-frontier.ts#aliasCandidatePairs": [
+      "01KYY5WHAFC336XR84EZMW2ACE"
+    ],
+    "src/lib/wiki/handoff-frontier.ts#applyAliasMatches": [
+      "01KYY5WHAFC336XR84EZMW2ACE"
+    ],
+    "src/lib/wiki/handoff-frontier.ts#dissolveMatchGroups": [
+      "01KYY5WHAFC336XR84EZMW2ACE"
+    ],
+    "src/lib/wiki/handoff-frontier.ts#frontierMatchGroup": [
+      "01KYY5WHAFC336XR84EZMW2ACE"
+    ],
+    "src/lib/wiki/handoff-frontier.ts#keyTokens": [
+      "01KYY5WHAFC336XR84EZMW2ACE"
+    ],
+    "src/lib/wiki/handoff-frontier.ts#markStaleEvidence": [
+      "01KYY5WHAFC336XR84EZMW2ACE"
+    ],
+    "src/lib/wiki/handoff-frontier.ts#matchExactFrontier": [
+      "01KYY5WHAFC336XR84EZMW2ACE"
+    ],
+    "src/lib/wiki/handoff-frontier.ts#normalizeFrontierKey": [
+      "01KYY5WHAFC336XR84EZMW2ACE"
+    ],
+    "src/lib/wiki/handoff-frontier.ts#reconcileFrontierSlices": [
+      "01KYY5WHAFC336XR84EZMW2ACE"
     ],
     "src/lib/agents/collect.ts#collectAgentOutput": [
-      "01KWBCNWMJPKASSA577W9K8NTE"
-    ],
-    "src/lib/agents/detect.ts#detect": [
       "01KWBCNWMJPKASSA577W9K8NTE"
     ],
     "src/lib/agents/invoke.ts#invokeAgent": [
@@ -12102,12 +13516,6 @@
       "01KVVYB5YCRAYNZ3NWGD795F5R",
       "01KXMYE9KZXAC37JPWD183XYX4"
     ],
-    "src/lib/wiki/component-vocabulary.ts#ALLOWED_COMPONENT_NAMES": [
-      "01KXMYB7MPK12R0TYBD2B97TRD",
-      "01KVVYB5YCRAYNZ3NWGD795F5R",
-      "01KXKQG9NYZMYFR8BXY97PVZBV",
-      "01KXMXEGW015EXKB0GRVB9WE31"
-    ],
     "bin/codewiki-mcp.mjs#fail": [
       "01KYHBFEDAHEWMPT4QAGKJC1XV"
     ],
@@ -12167,16 +13575,8 @@
     "src/lib/wiki/categories-rebalance.ts#overlap": [
       "01KXKQRWCCG01NG5XNR3R7Z0QQ"
     ],
-    "src/lib/wiki/merge-run.ts#buildMergePrompt": [
-      "01KXG5R54GK7BJ4Y9A0HR9BBQ4",
-      "01KY3WXA5NRJ1FG2H7FGZ8486F"
-    ],
     "src/lib/wiki/merge-run.ts#joinableHandoffs": [
       "01KXG5R54GK7BJ4Y9A0HR9BBQ4"
-    ],
-    "src/lib/wiki/merge-run.ts#mergeScoutProposals": [
-      "01KXG5R54GK7BJ4Y9A0HR9BBQ4",
-      "01KY3X0G6T932G2RKGZ71SZCEM"
     ],
     "src/components/mdx/Mermaid.tsx#DiagramFigure": [
       "01KXMX8ZQB3W2RFXW6YRR5Q1EF"
@@ -12211,6 +13611,21 @@
     ],
     "src/lib/wiki/gen-events.ts#GenProgress": [
       "01KY3WA81RMR710A858FRF6Q34"
+    ],
+    "src/app/(app)/wiki/models/page.tsx#ModelSetupPage": [
+      "01KYY5NA63RYB88VVH0D260MRK"
+    ],
+    "src/components/wiki/model-setup.tsx#PROFILE_ICONS": [
+      "01KYY5NA63RYB88VVH0D260MRK"
+    ],
+    "src/components/wiki/use-agents.ts#useAgentSettings": [
+      "01KYY5NA63RYB88VVH0D260MRK"
+    ],
+    "src/lib/agents/preferences.ts#AGENT_FEATURE_PROFILES": [
+      "01KYY5NA63RYB88VVH0D260MRK"
+    ],
+    "src/lib/agents/preferences.ts#AgentProfilePreferences": [
+      "01KYY5NA63RYB88VVH0D260MRK"
     ],
     "src/app/not-found.tsx#NotFound": [
       "01KY8R4WGCCHJNJ5K3HT2P1BQ6"
@@ -12311,12 +13726,6 @@
     "src/lib/wiki/compile-cache.ts#_clearCompileCache": [
       "01KXKQG9NYZMYFR8BXY97PVZBV"
     ],
-    "src/lib/wiki/compile-cache.ts#compilePageCached": [
-      "01KXKQG9NYZMYFR8BXY97PVZBV"
-    ],
-    "src/lib/wiki/compile-core.tsx#compilePageWithComponents": [
-      "01KXKQG9NYZMYFR8BXY97PVZBV"
-    ],
     "src/lib/wiki/compile-core.tsx#rejectBareMdxExpressions": [
       "01KXKQG9NYZMYFR8BXY97PVZBV"
     ],
@@ -12336,9 +13745,6 @@
     "src/lib/wiki/read.ts#readPage": [
       "01KXKQG9NYZMYFR8BXY97PVZBV",
       "01KY541EPBQXTEFPWR5PKE9QN9"
-    ],
-    "src/lib/wiki/render.tsx#compilePage": [
-      "01KXKQG9NYZMYFR8BXY97PVZBV"
     ],
     "src/lib/wiki/schema.ts#ALLOWED_JSX_TAGS": [
       "01KXKQG9NYZMYFR8BXY97PVZBV"
@@ -12678,7 +14084,8 @@
       "01KYHDJSW86YJ7CR1AC3771EY7"
     ],
     "src/app/(app)/wiki/plan/page.tsx#PlanPage": [
-      "01KY309B60DN7PZGCXJF40WC5N"
+      "01KY309B60DN7PZGCXJF40WC5N",
+      "01KYY8WG57S3XV8WWYSDFR0YRG"
     ],
     "src/components/wiki/plan/PlanShell.tsx#ScopedPlanLaunch": [
       "01KY309B60DN7PZGCXJF40WC5N",
@@ -13066,6 +14473,15 @@
     "src/lib/wiki/consolidate.ts#ConsolidationProposal": [
       "01KXG64HG00VVK6Z5PQ1HM99AV"
     ],
+    "src/lib/wiki/refresh-areas-apply.ts#applyAreaRefresh": [
+      "01KXG64HG00VVK6Z5PQ1HM99AV"
+    ],
+    "src/lib/wiki/refresh-areas-service.ts#previewAreaRefresh": [
+      "01KXG64HG00VVK6Z5PQ1HM99AV"
+    ],
+    "src/lib/wiki/refresh-areas.ts#buildAreaRefreshPlan": [
+      "01KXG64HG00VVK6Z5PQ1HM99AV"
+    ],
     "src/lib/drift/classify.ts#RefDrift": [
       "01KYHAZVP7PXXGBXGYKAZGMPEJ"
     ],
@@ -13162,6 +14578,12 @@
     "src/components/wiki/plan/ReviewView.tsx#TypeMenu": [
       "01KXMSFYC4C47QBTW1PY21YCA0"
     ],
+    "src/app/global-error.tsx#GlobalError": [
+      "01KYY8QV5YGNBC0QGMDGA7RCBV"
+    ],
+    "src/app/error.tsx#RootError": [
+      "01KYY8WG57S3XV8WWYSDFR0YRG"
+    ],
     "src/lib/wiki/layout.ts#scoutAheadPath": [
       "01KY3X0G6T932G2RKGZ71SZCEM"
     ],
@@ -13226,14 +14648,23 @@
     "src/components/wiki/command-palette.tsx#matchScore": [
       "01KY3W0MQ3AHT9690ES01CPEYA"
     ],
-    "src/lib/wiki/read.ts#extractH2Headings": [
-      "01KY3W0MQ3AHT9690ES01CPEYA"
-    ],
     "src/lib/wiki/search-index.ts#SearchEntry": [
       "01KY3W0MQ3AHT9690ES01CPEYA"
     ],
     "src/lib/wiki/search-index.ts#buildSearchIndex": [
       "01KY3W0MQ3AHT9690ES01CPEYA"
+    ],
+    "src/lib/http/security-headers.ts#SecurityHeader": [
+      "01KYY8EMACQ13T0KKTRAYN1P85"
+    ],
+    "src/lib/http/security-headers.ts#contentSecurityPolicy": [
+      "01KYY8EMACQ13T0KKTRAYN1P85"
+    ],
+    "src/lib/http/security-headers.ts#cspDirectives": [
+      "01KYY8EMACQ13T0KKTRAYN1P85"
+    ],
+    "src/lib/http/security-headers.ts#securityHeaders": [
+      "01KYY8EMACQ13T0KKTRAYN1P85"
     ],
     "src/lib/wiki/page-url.ts#canonicalPageSegment": [
       "01KY3ZWDC2MZWGNC9SZ4T7ZDZ1"
@@ -13311,9 +14742,6 @@
       "01KWBCXMTRJDH6ABYC40FGKEHD"
     ],
     "src/lib/wiki/agent-json.ts#Transform": [
-      "01KX7PBETBKQ0ZNWTTBDRGR2XP"
-    ],
-    "src/lib/wiki/agent-json.ts#generateValidatedJson": [
       "01KX7PBETBKQ0ZNWTTBDRGR2XP"
     ],
     "src/lib/wiki/authoring-guide.ts#buildAuthoringGuide": [
