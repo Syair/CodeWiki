@@ -1,0 +1,261 @@
+---
+title: Category rebalance request
+type: flow
+generated_at_sha: 1789ea9
+generated_at: 2026-08-01T10:13:56.864Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: symbol
+    path: src/app/api/categorize/route.ts
+    symbol: POST
+    body_hash: ea22315721d63593
+    signature_hash: 33b4e7726a580bb2
+  - kind: symbol
+    path: src/app/api/http.ts
+    symbol: parseJson
+    body_hash: d27c671717505794
+    signature_hash: 69b77aa90e8f6dc2
+  - kind: symbol
+    path: src/app/api/http.ts
+    symbol: handle
+    body_hash: 8dcbb92caacf17db
+    signature_hash: 178c7c5934ed1084
+  - kind: symbol
+    path: src/app/api/http.ts
+    symbol: HttpError
+    body_hash: 21f2ab0e9892894c
+    signature_hash: ec87c32083e035f1
+  - kind: symbol
+    path: src/app/api/http.ts
+    symbol: requireAgent
+    body_hash: 71d13176dc350eec
+    signature_hash: fce647654d9c6a27
+  - kind: symbol
+    path: src/app/api/http.ts
+    symbol: requireProjectTarget
+    body_hash: 926bb85aac56becb
+    signature_hash: fb335ce7f13e3b3f
+  - kind: symbol
+    path: src/lib/git.ts
+    symbol: systemGit
+    body_hash: 0ddd8808470ab954
+    signature_hash: fc549f5d118910e7
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: ensureRoles
+    body_hash: d9f98396e2576125
+    signature_hash: 115584d5a7bec327
+  - kind: symbol
+    path: src/lib/wiki/category-service.ts
+    symbol: RebalanceResult
+    body_hash: f918813c5f22f96b
+    signature_hash: 2e4e2c9a9ad22ba8
+  - kind: symbol
+    path: src/lib/wiki/category-service.ts
+    symbol: rebalanceCategories
+    body_hash: 1c97f4a5b3ff434d
+    signature_hash: 065fd2c05a28c63f
+  - kind: symbol
+    path: src/lib/wiki/category-rollup.ts
+    symbol: rollUpCategories
+    body_hash: f0ee1a919f56e615
+    signature_hash: c7160fdcad7b3332
+  - kind: symbol
+    path: src/lib/wiki/agent-json.ts
+    symbol: generateValidatedJson
+    body_hash: 48b14a1b5791185a
+    signature_hash: 368f940c5715a71c
+  - kind: symbol
+    path: src/lib/wiki/categories-rebalance.ts
+    symbol: matchCategories
+    body_hash: c4573da7773f6f58
+    signature_hash: 054262b9b591ed1e
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: writeRoutingMap
+    body_hash: 016a68fd6c5a53fb
+    signature_hash: 15896cb96252c925
+capabilities:
+  - path: src/app/api/http.ts
+    symbol: parseJson
+    purpose: parse a JSON request body and turn malformed JSON into a 400 request error
+    status: exported
+    body_hash: d27c671717505794
+    signature_hash: 69b77aa90e8f6dc2
+  - path: src/app/api/http.ts
+    symbol: handle
+    purpose: wrap a route body so expected and unexpected failures become HTTP responses
+    status: exported
+    body_hash: 8dcbb92caacf17db
+    signature_hash: 178c7c5934ed1084
+  - path: src/app/api/http.ts
+    symbol: HttpError
+    purpose: throw a caller-facing HTTP error with a chosen status and message
+    status: exported
+    body_hash: 21f2ab0e9892894c
+    signature_hash: ec87c32083e035f1
+  - path: src/app/api/http.ts
+    symbol: requireAgent
+    purpose: resolve a requested coding agent, model, and effort selection for an HTTP operation
+    status: exported
+    body_hash: 71d13176dc350eec
+    signature_hash: fce647654d9c6a27
+  - path: src/app/api/http.ts
+    symbol: requireProjectTarget
+    purpose: resolve a registered project into the codebase and wiki directory for a mutating request
+    status: exported
+    body_hash: 926bb85aac56becb
+    signature_hash: fb335ce7f13e3b3f
+  - path: src/lib/wiki/routing-map.ts
+    symbol: ensureRoles
+    purpose: stamp explicit area roles onto legacy overview pages before category maintenance
+    status: exported
+    body_hash: d9f98396e2576125
+    signature_hash: 115584d5a7bec327
+  - path: src/lib/wiki/category-service.ts
+    symbol: rebalanceCategories
+    purpose: regroup top-level wiki pages into categories while preserving, creating, and dissolving category pages
+    status: exported
+    body_hash: 1c97f4a5b3ff434d
+    signature_hash: 065fd2c05a28c63f
+  - path: src/lib/wiki/category-rollup.ts
+    symbol: rollUpCategories
+    purpose: ask an agent for a category partition and validate its page assignments
+    status: exported
+    body_hash: f0ee1a919f56e615
+    signature_hash: c7160fdcad7b3332
+  - path: src/lib/wiki/agent-json.ts
+    symbol: generateValidatedJson
+    purpose: run an agent JSON extraction, schema validation, domain validation, and retry loop
+    status: exported
+    body_hash: 48b14a1b5791185a
+    signature_hash: 368f940c5715a71c
+  - path: src/lib/wiki/categories-rebalance.ts
+    symbol: matchCategories
+    purpose: match proposed category groupings to existing category ids by membership overlap
+    status: exported
+    body_hash: c4573da7773f6f58
+    signature_hash: 054262b9b591ed1e
+  - path: src/lib/wiki/routing-map.ts
+    symbol: writeRoutingMap
+    purpose: rebuild and persist the routing map from the pages currently on disk
+    status: exported
+    body_hash: 016a68fd6c5a53fb
+    signature_hash: 15896cb96252c925
+id: 01KYYE93TFRK779Z21AE6E1PJV
+provenance: outline
+purpose: "The web entrypoint for category-tier maintenance: it resolves the requested registered project and feature-scoped agent, requires a Git HEAD, makes legacy overview roles explicit, delegates the agent-backed rebalance, and rebuilds the routing map after an applied result."
+parent: 01KYYF3PBBTFNP4DHGM01KPY76
+---
+
+`POST /api/categorize` is the web entrypoint for Category-tier maintenance. <Citation path="src/app/api/categorize/route.ts" symbol="POST" /> It accepts a feature-scoped agent selection and an optional registered project path, requires a Git `HEAD`, makes legacy roles explicit, delegates the semantic grouping, and refreshes the routing map only after an applied result.
+
+<AtAGlance
+  purpose="Maintain the Category tier for a registered project's wiki."
+  inputs="JSON body with agentId and optional model, effort, and cwd"
+  outputs="HTTP 200 with a skipped or applied result, or a shared JSON error"
+  guarantees="Agent and project choices are resolved before writes; Category changes use a Git HEAD stamp."
+  boundary="Request orchestration only; category planning, writing, Git, registry, and routing-map internals remain delegated"
+/>
+
+<Mermaid
+  title="Categorization request sequence"
+  caption="Only an applied domain result triggers the routing-map rebuild; skipped and failed branches stop before it."
+  chart={`sequenceDiagram
+  participant C as Caller
+  participant R as POST /api/categorize
+  participant H as Shared HTTP
+  participant P as Project registry
+  participant G as systemGit
+  participant S as Category service
+  participant M as Routing map
+
+  C->>R: JSON body
+  R->>H: parseJson(req) and agentId check
+
+  alt Invalid JSON or missing agentId
+    H-->>C: 400 { error }
+  else Valid request
+
+    R->>H: requireAgent(agentId, model, effort)
+    R->>P: requireProjectTarget(cwd?)
+    alt Agent or project failure
+      H-->>C: 4xx { error }
+    else Registered target and agent
+      R->>G: systemGit.headSha(cwd)
+      alt No usable HEAD
+        H-->>C: 409 { error }
+      else HEAD available
+
+        R->>M: ensureRoles(wikiDir)
+        R->>S: rebalanceCategories(agent, cwd, wikiDir, sha)
+        alt skipped-small
+          S-->>R: ok + skipped-small
+          R-->>C: 200 { ok: true, result }
+        else failed
+          S-->>R: ok: false + error
+          H-->>C: 409 { error }
+        else applied
+          S-->>R: ok + applied
+          R->>M: writeRoutingMap(wikiDir)
+          M-->>R: rebuilt index.json
+          R-->>C: 200 { ok: true, result }
+        end
+      end
+    end
+  end`}
+/>
+
+## Request parsing and validation
+
+The route runs its body inside the shared <Citation path="src/app/api/http.ts" symbol="handle" /> boundary and begins with <Citation path="src/app/api/http.ts" symbol="parseJson" />. A body that `Request.json()` cannot parse becomes an <Citation path="src/app/api/http.ts" symbol="HttpError" /> with status `400` and message `Invalid JSON body`.
+
+The route has one explicit runtime field check: `agentId` must be a non-empty string. The TypeScript body shape does not provide runtime validation for `model`, `effort`, or `cwd`; those optional values are passed to the shared resolvers.
+
+## Agent, project, and Git preconditions
+
+<Citation path="src/app/api/http.ts" symbol="requireAgent" /> resolves the requested agent and feature-scoped `model` and `effort`. Unknown agents become `404`; unknown models or efforts become `400`; an unavailable agent becomes `409`. The route resolves the agent before selecting the project.
+
+<Citation path="src/app/api/http.ts" symbol="requireProjectTarget" /> then resolves either the supplied `cwd` or the registry's current project. A supplied path must identify a registered project. The helper returns the matching `cwd` and effective `wikiDir`, including any output-path override; no matching project produces `409`.
+
+<Citation path="src/lib/git.ts" symbol="systemGit" /> reads `systemGit.headSha(cwd)`, which runs `git rev-parse --short HEAD` and returns `null` for any unusable Git result. The route turns `null` into `409` with `Categorization requires a git repository with a HEAD commit`. A dirty working tree is allowed: the short SHA is only the required provenance stamp passed into the category service.
+
+## Role migration and category planning
+
+Before invoking the agent, <Citation path="src/lib/wiki/routing-map.ts" symbol="ensureRoles" /> walks the wiki pages. An overview page without an explicit role is rewritten with `role: area`; pages that already have a role, or pages of other types, are left alone. This migration does not assign parents or create Categories.
+
+<Citation path="src/lib/wiki/category-service.ts" symbol="rebalanceCategories" /> then loads every current top-level candidate: unfiled non-Category pages and pages already directly under a Category. Nested descendants stay nested. If no Category tier exists and the candidate count is at or below the size gate, it returns `skipped-small` without spending an agent call.
+
+Otherwise, <Citation path="src/lib/wiki/category-rollup.ts" symbol="rollUpCategories" /> gives the agent page handles with titles, short purposes, and roles. It delegates extraction, JSON parsing, schema checking, and domain validation to <Citation path="src/lib/wiki/agent-json.ts" symbol="generateValidatedJson" />. Validation failures are folded into a retry prompt; an agent exit, cancellation, or exhausted validation attempts returns an error instead of a plan.
+
+A valid plan is reconciled with existing Categories by <Citation path="src/lib/wiki/categories-rebalance.ts" symbol="matchCategories" />. Positive membership overlap preserves an existing Category id, an unmatched proposal is created, and an existing Category claimed by nothing is dissolved. The service applies those parent and Category-page changes and returns the resulting `RebalanceResult`.
+
+<Note type="warning" title="Role migration is not rolled back">
+`ensureRoles` runs before the size gate and before the agent plan. A skipped or failed result therefore does not guarantee zero disk writes: legacy `role: area` stamps may already exist, while the route still skips the routing-map refresh unless the final status is `applied`.
+</Note>
+
+## Outcomes and HTTP response
+
+<Citation path="src/lib/wiki/category-service.ts" symbol="RebalanceResult" /> is the domain-level discriminated result nested inside a successful HTTP response.
+
+<DataShape name="RebalanceResult" description="The category-service result that the route either returns or maps to an HTTP error.">
+
+| `ok` | `status` | Other fields | Meaning |
+| --- | --- | --- | --- |
+| `true` | `skipped-small` | `pageCount` | The wiki is below the size gate; no category plan was applied. |
+| `true` | `applied` | `created`, `reused`, `dissolved` | The plan changed the Category tier and page parents. |
+| `false` | — | `error` | Agent or plan generation failed; no category plan was applied. |
+
+</DataShape>
+
+For `skipped-small`, the route returns HTTP `200` with `{ ok: true, result }` and does not call `writeRoutingMap`. For `applied`, <Citation path="src/lib/wiki/routing-map.ts" symbol="writeRoutingMap" /> rebuilds `.codewiki/index.json` from the pages on disk before the same HTTP `200` response is sent.
+
+When the service returns `{ ok: false, error }`, the route throws `HttpError(409, result.error)`. The shared HTTP boundary serializes that as `{ error: string }`. Any unexpected exception that escapes the route, including an unhandled write failure, is converted by `handle` into the shared redacted `500` response.
+
+## Related internals
+
+The shared JSON/error envelope is documented in <CrossLink id="01KX7PFTF5QT3WD73FKF16206N" page="The action-result envelope" />, and the localhost request perimeter is in <CrossLink id="01KXKQ50QJ0R6FTZTTWCW83P6S" page="API request hardening" />. Project lookup and current-project state belong to <CrossLink id="01KVVYDD0YWJA7JY7GRH11WMQJ" page="Catch-up & Project Registry" />.
+
+The category orchestration and CLI relationship are covered by <CrossLink id="01KXKQV6VDFEJ4PDWAFHWF7FRH" page="Category migration script" />; the agent validation loop is in <CrossLink id="01KX7PBETBKQ0ZNWTTBDRGR2XP" page="The shared agent JSON loop" />. Git adapter behavior is described alongside <CrossLink id="01KY2STAFSGTAGJZJRH52X2NF9" page="Catch-up delta engine" />, while routing-map persistence belongs to <CrossLink id="01KWBCXMTRJDH6ABYC40FGKEHD" page="The routing map: index.json & wiki-index" />. Role semantics are deferred to <CrossLink id="01KXKQA7NBYE51F3R847PF27KR" page="Role vs. type — the ADR-0032 split" />.

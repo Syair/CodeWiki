@@ -1,0 +1,170 @@
+---
+title: Graph URL state
+type: module
+generated_at_sha: 1789ea9
+generated_at: 2026-08-01T10:22:51.071Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: symbol
+    path: src/components/wiki/graph/graph-url-state.ts
+    symbol: GraphViewState
+    body_hash: be9344a980f11166
+    signature_hash: 27ebbfeda3dd6c22
+  - kind: symbol
+    path: src/components/wiki/graph/graph-url-state.ts
+    symbol: EMPTY_GRAPH_STATE
+    body_hash: 1709d5fd31a98ec2
+    signature_hash: 081ce15551a83c09
+  - kind: symbol
+    path: src/components/wiki/graph/graph-url-state.ts
+    symbol: searchParamsFrom
+    body_hash: 79f0c6ce7dc1eec7
+    signature_hash: c0a8ba5c6ed16615
+  - kind: symbol
+    path: src/components/wiki/graph/graph-url-state.ts
+    symbol: parseGraphState
+    body_hash: e7e17bb421f6320a
+    signature_hash: f3fa18bd2bf54ce9
+  - kind: symbol
+    path: src/components/wiki/graph/graph-url-state.ts
+    symbol: graphStateToQuery
+    body_hash: 37d77820aef28881
+    signature_hash: 05fd6177ff23467b
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: PageType
+    body_hash: 37b274f96f43c0ed
+    signature_hash: 0dd13991cf858b16
+  - kind: symbol
+    path: src/components/wiki/graph/graph-theme.ts
+    symbol: TYPE_ORDER
+    body_hash: 257efe8a83b49e8a
+    signature_hash: 1c27c71102991f5c
+  - kind: symbol
+    path: src/app/(app)/wiki/graph/page.tsx
+    symbol: GraphPage
+    body_hash: e883a7789f5c0205
+    signature_hash: 6c641c5fe63a86a1
+  - kind: symbol
+    path: src/components/wiki/graph/graph-view.tsx
+    symbol: GraphView
+    body_hash: 935cbb55e99f8031
+    signature_hash: 4ae1b85fb11cd285
+capabilities:
+  - path: src/components/wiki/graph/graph-url-state.ts
+    symbol: searchParamsFrom
+    purpose: convert Next.js search parameters into URLSearchParams using the first repeated value
+    status: exported
+    body_hash: 79f0c6ce7dc1eec7
+    signature_hash: c0a8ba5c6ed16615
+  - path: src/components/wiki/graph/graph-url-state.ts
+    symbol: parseGraphState
+    purpose: parse graph URL parameters into a tolerant defaulted view state
+    status: exported
+    body_hash: e7e17bb421f6320a
+    signature_hash: f3fa18bd2bf54ce9
+  - path: src/components/wiki/graph/graph-url-state.ts
+    symbol: graphStateToQuery
+    purpose: serialize graph view state into a stable shareable query string
+    status: exported
+    body_hash: 37d77820aef28881
+    signature_hash: 05fd6177ff23467b
+id: 01KYYDR9FMA4E5AEMG23P9QN8G
+provenance: outline
+purpose: The canonical URL-state contract for the knowledge graph, covering focus, file neighborhood, search, page-type filters, drift, overlap, and cluster overlays while keeping server rendering, client hydration, sharing, bookmarking, and reloads consistent.
+parent: 01KYYF3PBBTFNP4DHGM01KPY76
+---
+
+Graph URL state is the canonical addressable contract for the knowledge graph. `GraphViewState` carries page focus, code-file neighborhood, search, page-type filters, drift, shared-citation overlap, and cluster overlays. <Citation path="src/components/wiki/graph/graph-url-state.ts" symbol="GraphViewState" /> `EMPTY_GRAPH_STATE` defines the clean `/wiki/graph` view. <Citation path="src/components/wiki/graph/graph-url-state.ts" symbol="EMPTY_GRAPH_STATE" />
+
+## State shape
+
+<DataShape name="GraphViewState" description="The complete graph view state represented by URL parameters.">
+| Field | Type | Meaning | Default |
+| --- | --- | --- | --- |
+| `focus` | `string \| null` | Selected page slug | `null` |
+| `file` | `string \| null` | Repo-relative file used for the code neighborhood | `null` |
+| `query` | `string` | Page-title or file-path search text | `""` |
+| `types` | `PageType[] \| null` | Visible page types; `null` means all | `null` |
+| `drift` | `boolean` | Show freshness rings | `false` |
+| `overlap` | `boolean` | Show shared-citation edges | `false` |
+| `hulls` | `boolean` | Show cluster background regions | `false` |
+</DataShape>
+
+`PageType` is the validated page-type union used by the filter state. <Citation path="src/lib/wiki/schema.ts" symbol="PageType" /> A null `types` value is meaningful: it represents the default “all types” view rather than an absent or unknown filter.
+
+## Server parsing
+
+`GraphPage` receives Next.js’s search-parameter record, adapts it with `searchParamsFrom`, and parses the result with `parseGraphState` using `TYPE_ORDER`. <Citation path="src/app/(app)/wiki/graph/page.tsx" symbol="GraphPage" /> <Citation path="src/components/wiki/graph/graph-url-state.ts" symbol="searchParamsFrom" /> <Citation path="src/components/wiki/graph/graph-url-state.ts" symbol="parseGraphState" /> <Citation path="src/components/wiki/graph/graph-theme.ts" symbol="TYPE_ORDER" />
+
+`searchParamsFrom` converts each record entry to one `URLSearchParams` value. For an array, it keeps the first item; for `undefined`, it omits the key. This matches the first-value behavior of `URLSearchParams.get` for repeated query parameters such as `?drift=1&drift=0`.
+
+`parseGraphState` is deliberately tolerant. It never throws for a malformed or stale link; values that cannot produce a useful view fall back to the defaults.
+
+- `focus` and `file` become `null` when absent or empty.
+- `q` becomes `""` when absent and otherwise keeps the supplied text, including whitespace.
+- `drift`, `overlap`, and `hulls` are true only when their value is exactly `1`. Missing values, `0`, and strings such as `true` are off.
+- `types` is split on commas, trimmed item by item, and filtered against the supplied `allTypes` allow-list. `types=flow,nonsense` therefore becomes `["flow"]`.
+- An empty list, a list with no recognized types, or a full recognized list becomes `null`, avoiding a URL that hides the entire graph.
+- Partial type lists retain query order during parsing. Tokens are not deduplicated until canonical serialization.
+
+The route supplies `TYPE_ORDER` as the allow-list. <Citation path="src/components/wiki/graph/graph-theme.ts" symbol="TYPE_ORDER" /> Its graph order is `overview`, `flow`, `module`, `glossary`; adding a type to the URL contract requires keeping this runtime list in sync.
+
+## Canonical serialization
+
+`graphStateToQuery` emits parameters in a fixed order: `focus`, `file`, `q`, `types`, `drift`, `overlap`, then `hulls`. <Citation path="src/components/wiki/graph/graph-url-state.ts" symbol="graphStateToQuery" /> It omits defaults so the untouched graph has no query string:
+
+- Empty `focus` and `file` are omitted.
+- A query whose trimmed text is empty is omitted; non-blank query text is serialized as supplied.
+- `types` is omitted when it is `null` or represents every available type.
+- True flags become `drift=1`, `overlap=1`, or `hulls=1`; false flags are omitted.
+- Partial types are filtered through `allTypes` and written in `allTypes` order, regardless of click order.
+- `URLSearchParams` performs escaping for paths and other values. The serializer changes the encoded `%2C` separator back to a readable comma.
+
+<WorkedExample title="Canonical graph link" takeaway="Equivalent filter selections produce one stable query string.">
+Input state:
+
+```ts
+{
+  focus: "auth-flow",
+  file: "src/app/(app)/wiki/[slug]/page.tsx",
+  query: "auth",
+  types: ["module", "flow"],
+  drift: true,
+  overlap: false,
+  hulls: true,
+}
+```
+
+Output query:
+
+`focus=auth-flow&file=src%2Fapp%2F%28app%29%2Fwiki%2F%5Bslug%5D%2Fpage.tsx&q=auth&types=flow,module&drift=1&hulls=1`
+
+The overlap flag is absent because it is false, and the type list is ordered by `TYPE_ORDER`, not by the input array.
+</WorkedExample>
+
+## Server-client hydration invariant
+
+<Mermaid
+  title="Server-client graph state"
+  caption="The server parses once and supplies the exact initial state that the client hydrates."
+  chart={`sequenceDiagram
+  participant R as GraphPage
+  participant A as searchParamsFrom
+  participant P as parseGraphState
+  participant V as GraphView
+  R->>A: Next searchParams record
+  A-->>P: URLSearchParams
+  P->>P: Apply defaults and validate types
+  P-->>V: initialView
+  V->>V: Seed client interaction state
+`}
+/>
+
+`GraphPage` computes `initialView` before rendering and passes it to `GraphView`; the client component seeds selection, filters, search, file focus, and overlays from that object. <Citation path="src/app/(app)/wiki/graph/page.tsx" symbol="GraphPage" /> <Citation path="src/components/wiki/graph/graph-view.tsx" symbol="GraphView" /> The client does not derive its initial state from `window.location`, because doing so would let the server render an unfiltered graph while the client hydrates a filtered one.
+
+After interaction, `GraphView` calls `graphStateToQuery` and uses `history.replaceState` to keep the current view bookmarkable without refetching the force-dynamic route on every keystroke or toggle. The route lifecycle is covered by <CrossLink id="01KY402BA2KVY86F05JHWSQPFX" page="Graph route entry" />, while graph rendering and interaction behavior belong to <CrossLink id="01KX7PFNH95EF42Y5ZBTCSN8FF" page="The knowledge graph view" />.
+
+The result is a clean default URL and a shareable query that reproduces the same initial graph after reload.

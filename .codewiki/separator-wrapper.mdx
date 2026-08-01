@@ -1,0 +1,57 @@
+---
+title: Separator wrapper
+type: module
+generated_at_sha: 1789ea9
+generated_at: 2026-08-01T10:35:26.055Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: symbol
+    path: src/components/ui/separator.tsx
+    symbol: Separator
+    body_hash: cfbdf297883e30d8
+    signature_hash: eeb9d6cb66bfbf6d
+  - kind: symbol
+    path: src/lib/utils.ts
+    symbol: cn
+    body_hash: d35d6a7cba9ab2b6
+    signature_hash: 82a1529b0e9c34bb
+capabilities:
+  - path: src/components/ui/separator.tsx
+    symbol: Separator
+    purpose: render a horizontal or vertical separator with orientation-aware Tailwind sizing
+    status: exported
+    body_hash: cfbdf297883e30d8
+    signature_hash: eeb9d6cb66bfbf6d
+  - path: src/lib/utils.ts
+    symbol: cn
+    purpose: merge conditional class names and resolve conflicting Tailwind utilities
+    status: exported
+    body_hash: d35d6a7cba9ab2b6
+    signature_hash: 82a1529b0e9c34bb
+id: 01KYYENHN70DK8332RWY0PQ4RC
+provenance: outline
+purpose: Documents the Base UI separator adapter and the orientation-dependent Tailwind contract that renders horizontal and vertical separators with correct sizing and border color.
+parent: 01KXHNWGXCKM89XA43QBFDN85W
+---
+
+`Separator` is a thin client-side adapter around Base UI's separator primitive. It preserves the primitive's prop contract while adding a slot marker, border-colored styling, and orientation-dependent dimensions. <Citation path="src/components/ui/separator.tsx" symbol="Separator" />
+
+## Client boundary and prop forwarding
+
+The `"use client"` directive makes this module a client-component entry point. The wrapper's parameter is typed as `SeparatorPrimitive.Props`; it extracts `className` and `orientation`, applies its defaults, and forwards every remaining prop to `<SeparatorPrimitive>`.
+
+`orientation` defaults to `"horizontal"` when omitted and is explicitly passed to the primitive. The final `{...props}` spread forwards attributes such as `id`, ARIA attributes, and event handlers. Because the spread is last, a caller-provided remaining prop can override an earlier wrapper attribute such as `data-slot`; `className` and `orientation` cannot override the wrapper through the rest object because they were already destructured.
+
+## Orientation styling
+
+The primitive receives `data-slot="separator"` as a stable DOM marker. Its orientation state supplies the markers targeted by the `data-horizontal:*` and `data-vertical:*` Tailwind variants.
+
+The shared classes are `shrink-0 bg-border`. `shrink-0` keeps the separator from collapsing in a flex layout, while `bg-border` paints the theme's border color as the element background. The wrapper does not use a CSS `border` property.
+
+For horizontal separators, `data-horizontal:h-px data-horizontal:w-full` produces a one-pixel-high rule spanning its container. For vertical separators, `data-vertical:w-px data-vertical:self-stretch` produces a one-pixel-wide rule that stretches along the parent’s cross-axis.
+
+## Class merging
+
+The caller's `className` is passed as the final input to `cn`, after the wrapper defaults. <Citation path="src/lib/utils.ts" symbol="cn" /> `cn` first combines class values with `clsx`, then runs `twMerge`, allowing recognized Tailwind conflicts in caller-supplied classes to replace the defaults while preserving unrelated orientation selectors.

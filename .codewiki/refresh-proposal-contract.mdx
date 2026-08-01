@@ -89,7 +89,7 @@ capabilities:
 id: 01KYHB7HW2T5ZP4BNGPNGDTAYY
 provenance: outline
 purpose: "Explains refresh-proposal.ts, the adversarial half of the refresh seam that trusts nothing coming back from the Agent: parsing raw stdout into a typed proposal, applying its anchored find/replace edits to a Page body, and splitting a grouped response into independent per-slug pr…"
-parent: 01KYHBT230D9FX1Q7C2R3XWAWY
+parent: 01KYHE0H93E44PVDGBNQPC65DA
 ---
 
 `refresh-proposal.ts` is the adversarial half of Incremental Page refresh (ADR-0039): it decides what a spawned Agent is allowed to have said, and what applying that answer to a real Page body is allowed to do. Nothing here trusts its input — a proposal arrives as raw stdout, and every check below exists because the alternative is an unreviewed write.

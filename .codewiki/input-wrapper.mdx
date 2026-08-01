@@ -1,0 +1,98 @@
+---
+title: Input wrapper
+type: module
+generated_at_sha: 1789ea9
+generated_at: 2026-08-01T10:31:13.075Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: symbol
+    path: src/components/ui/input.tsx
+    symbol: Input
+    body_hash: 5b360461e7d6665a
+    signature_hash: 3e3830cdd49a701e
+  - kind: symbol
+    path: src/lib/utils.ts
+    symbol: cn
+    body_hash: d35d6a7cba9ab2b6
+    signature_hash: 82a1529b0e9c34bb
+capabilities:
+  - path: src/components/ui/input.tsx
+    symbol: Input
+    purpose: render a styled native input backed by Base UI with forwarded props and standard form-state styling
+    status: exported
+    body_hash: 5b360461e7d6665a
+    signature_hash: 3e3830cdd49a701e
+  - path: src/lib/utils.ts
+    symbol: cn
+    purpose: merge conditional Tailwind classes and resolve conflicting utility classes
+    status: exported
+    body_hash: d35d6a7cba9ab2b6
+    signature_hash: 82a1529b0e9c34bb
+id: 01KYYE9641FKMXNPC7KG50772C
+provenance: outline
+purpose: Documents the Base UI input adapter and its Tailwind styling contract, including focus, disabled, invalid, placeholder, file-input, responsive, and dark-mode states.
+parent: 01KXHNWGXCKM89XA43QBFDN85W
+---
+
+`Input` is a thin presentation adapter around Base UI's `@base-ui/react/input` primitive. <Citation path="src/components/ui/input.tsx" symbol="Input" /> It supplies the project's Tailwind styling contract and `data-slot="input"` marker; Base UI and the browser retain ownership of native input behavior, focus, values, and accessibility semantics.
+
+<AtAGlance
+  purpose="Adapt Base UI's input primitive to the project's styled native-input contract."
+  inputs="Native input props, an optional type, and an optional className"
+  outputs="A styled Base UI input with state-aware Tailwind classes"
+  guarantees="Native props are forwarded and caller classes are merged with the base styling contract"
+  boundary="No local state or validation; Base UI and the browser own input behavior"
+/>
+
+The wrapper follows the same base-ui-plus-`cn` convention as <CrossLink id="01KY8RP3W8NR9ZJVMEHZQPVJ7K" page="Checkbox component" />, but its public contract is the native input prop surface described below.
+
+## Primitive boundary
+
+The exported `Input` function is typed as `React.ComponentProps<"input">`, not as Base UI's broader primitive props. It removes `className` and `type` from the rest object, passes `type={type}` explicitly, adds `data-slot="input"`, computes the merged class string, and spreads the remaining props to the imported primitive.
+
+This preserves familiar native props and handlers such as `value`, `defaultValue`, `name`, `disabled`, `required`, `placeholder`, `aria-*`, and `onChange`. The wrapper adds no local state, validation, or event translation, and it does not widen its declared API with primitive-only extensions.
+
+The `type` prop still controls the native input mode. For example, `type="file"` causes the browser to expose its file-selector button, which the wrapper styles through the `file:` utilities described below.
+
+## Data-slot marker
+
+`data-slot="input"` is a stable semantic hook for selectors, inspection, and surrounding component styles. It identifies the styled input without coupling consumers to Base UI's internal DOM structure or to the long Tailwind class string.
+
+## Class merging
+
+The wrapper passes the base class string first and the caller's `className` second to `cn`. <Citation path="src/lib/utils.ts" symbol="cn" /> The helper combines class values with `clsx` and resolves Tailwind conflicts with `tailwind-merge`, so a caller-provided utility such as `h-10` can intentionally replace the default `h-8` while unrelated state classes remain available.
+
+## Default visual contract
+
+| Concern | Tailwind classes | Effect |
+| --- | --- | --- |
+| Geometry | `h-8 w-full min-w-0 rounded-lg` | Provides the standard height, full-width layout, shrinkable minimum width, and rounded corners. |
+| Surface and border | `border border-input bg-transparent` | Uses the themed input border while leaving the default surface transparent. |
+| Spacing and text | `px-2.5 py-1 text-base` | Applies horizontal and vertical padding with the default text size. |
+| Transitions and outline | `transition-colors outline-none` | Animates color changes and removes the default outline so the custom focus treatment is used. |
+
+The color utilities are semantic theme tokens rather than hard-coded colors: `border-input`, `ring`, `muted-foreground`, `foreground`, and `destructive` are resolved by the application's Tailwind theme.
+
+## State and input variants
+
+| State or target | Tailwind classes | Effect |
+| --- | --- | --- |
+| Focus-visible | `focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50` | Changes the border and adds a semi-transparent ring when the control matches `:focus-visible`. |
+| Disabled | `disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50` | Prevents pointer interaction and communicates the disabled state through cursor, background, and opacity. |
+| Invalid | `aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20` | Uses destructive border and ring tokens when the rendered `aria-invalid` state is active. |
+| Placeholder | `placeholder:text-muted-foreground` | Gives placeholder text the muted foreground token. |
+| File selector | `file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground` | Styles the browser-provided file-selector button without changing the input's native file behavior. |
+
+<Note type="info" title="Attribute-driven states">
+The wrapper does not calculate validity. `aria-invalid:*` responds to the rendered `aria-invalid` state, `disabled:*` responds to the native disabled state, and `file:*` has visible effect for `type="file"`.
+</Note>
+
+## Responsive and dark-mode behavior
+
+The default typography is `text-base`; `md:text-sm` switches to the smaller text size at the medium breakpoint. This responsive rule is the only breakpoint-specific utility in the wrapper.
+
+Dark mode layers additional values over the defaults. `dark:bg-input/30` supplies a themed dark surface, `dark:disabled:bg-input/80` replaces the disabled background with a more opaque dark value, and `dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40` replace the invalid border and ring values for dark-theme contrast.
+
+The result is a single reusable input boundary: callers provide ordinary native props and state attributes, while the wrapper supplies consistent geometry and light/dark visual states.

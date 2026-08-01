@@ -1,0 +1,165 @@
+---
+title: Wiki categorization control
+type: module
+generated_at_sha: 1789ea9
+generated_at: 2026-08-01T10:41:01.308Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: file
+    path: src/components/wiki/categorize-wiki-control.tsx
+    body_hash: 7ba9de5abfeb715d
+  - kind: symbol
+    path: src/components/wiki/categorize-wiki-control.tsx
+    symbol: CategorizeWikiControl
+    body_hash: 5aa8f45d9b9dcf14
+    signature_hash: b55b3e8d544c0967
+  - kind: symbol
+    path: src/components/wiki/categorize-wiki-control.tsx
+    symbol: CategorizeResult
+    body_hash: 8844abb2e53f744c
+    signature_hash: 298ed2b9e59a4f7a
+  - kind: symbol
+    path: src/components/wiki/use-agents.ts
+    symbol: useAgents
+    body_hash: 0003708c16ad1575
+    signature_hash: 6c5901e694119f3d
+  - kind: symbol
+    path: src/components/wiki/agent-model-control.tsx
+    symbol: AgentModelBadge
+    body_hash: f1482bf9a022bf08
+    signature_hash: 94153df37f10d0ad
+  - kind: symbol
+    path: src/lib/http/action-result.ts
+    symbol: ActionResult
+    body_hash: 27a9bfb9d098accd
+    signature_hash: df099f6c455e0050
+  - kind: symbol
+    path: src/lib/http/action-result.ts
+    symbol: readActionResponse
+    body_hash: 37424060c7a2fb14
+    signature_hash: 375882eeb4d05bd3
+  - kind: symbol
+    path: src/lib/agents/preferences.ts
+    symbol: AGENT_FEATURE_PROFILES
+    body_hash: 33569210691436f9
+    signature_hash: f534be1a1f576dcf
+  - kind: symbol
+    path: src/app/api/categorize/route.ts
+    symbol: POST
+    body_hash: ea22315721d63593
+    signature_hash: 33b4e7726a580bb2
+capabilities:
+  - path: src/components/wiki/use-agents.ts
+    symbol: useAgents
+    purpose: read the selected agent, model, and effort for a feature profile
+    status: exported
+    body_hash: 0003708c16ad1575
+    signature_hash: 6c5901e694119f3d
+  - path: src/components/wiki/agent-model-control.tsx
+    symbol: AgentModelBadge
+    purpose: show the resolved agent, model, and effort selection
+    status: exported
+    body_hash: f1482bf9a022bf08
+    signature_hash: 94153df37f10d0ad
+  - path: src/lib/http/action-result.ts
+    symbol: readActionResponse
+    purpose: decode mutation responses and surface consistent error messages
+    status: exported
+    body_hash: 37424060c7a2fb14
+    signature_hash: 375882eeb4d05bd3
+id: 01KYYEX1MDYJMHRFA2Q4W18TZK
+provenance: outline
+purpose: "Explain the browser-side categorization action: maintenance-agent selection, model-setup access, execution guards, POST submission, error handling, skipped-versus-applied outcomes, and the post-success wiki refresh."
+parent: 01KYYF3PBBTFNP4DHGM01KPY76
+---
+
+`CategorizeWikiControl` is the browser-side action surface for reorganizing a wiki's top-level Pages into Categories. It resolves the Maintenance profile, submits the selected agent/model/effort to `POST /api/categorize`, renders the operation result, and refreshes the reader after success. <Citation path="src/components/wiki/categorize-wiki-control.tsx" symbol="CategorizeWikiControl" />
+
+<AtAGlance
+  purpose="Run the browser-side wiki categorization action."
+  inputs="Maintenance agent, model, and effort selection"
+  outputs="Skipped-small or applied result summary"
+  guarantees="Unavailable agents and in-flight requests cannot start the action"
+  boundary="Browser orchestration only; server categorization and shared setup are linked out"
+/>
+
+## Boundary and entry point
+
+The control is a client component mounted on the consolidation surface. Its responsibility ends at request construction, response decoding, local status, and router refresh. The endpoint owns project resolution, the Git `HEAD` precondition, role normalization, agent execution, page writes, and routing-map maintenance.
+
+For the subsystem overview, see <CrossLink id="01KYYC1MGDTN6GT2BDGEH6TQ47" page="Category tier controls" />. The server-side request lifecycle belongs to <CrossLink id="01KYYE93TFRK779Z21AE6E1PJV" page="Category rebalance request" />. The shared agent/model picker and Model Setup surfaces belong to <CrossLink id="01KY3W7ERDJ41J7TE05HR656M9" page="Agent/model selection controls" /> and <CrossLink id="01KYY5NA63RYB88VVH0D260MRK" page="Model setup" />.
+
+## Maintenance selection
+
+`useAgents` is called with the feature profile `"maintenance"`, not the page-writing or planning profile. <Citation path="src/components/wiki/use-agents.ts" symbol="useAgents" /> The shared profile definition describes Maintenance as the profile for categorization, stale-page refresh, regeneration, malformed-page repair, and graph repair. <Citation path="src/lib/agents/preferences.ts" symbol="AGENT_FEATURE_PROFILES" />
+
+The hook supplies `agents`, `agentId`, `model`, `effort`, and `loadError`. While detection is pending, `agents` is `null` and the control shows “Detecting Maintenance Agent...”. If no available agent resolves, it shows “No configured Agent is available.” and cannot submit. Detection failures remain visible through `loadError`.
+
+The displayed selection is intentionally read-only. `AgentModelBadge` shows the resolved Maintenance agent, model, and effort, while the `Configure Model Setup` link opens `/wiki/models`. <Citation path="src/components/wiki/agent-model-control.tsx" symbol="AgentModelBadge" /> Selection editing and preference persistence are handled by the linked shared controls.
+
+## Request construction
+
+The button is disabled when agent detection is pending, when no `agentId` is available, or while the action is already running. `run` repeats the missing-agent guard before changing local state, so an accidental invocation cannot submit an incomplete request.
+
+After the guard, the control enters `running` and sends:
+
+```ts
+await fetch("/api/categorize", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    agentId,
+    model: model || undefined,
+    effort: effort || undefined,
+  }),
+});
+```
+
+`agentId` is always required. Empty model or effort strings become `undefined`, so JSON serialization omits those optional fields and lets the server use its normal default behavior. The browser does not send a project path; the request route resolves the selected project server-side. <Citation path="src/app/api/categorize/route.ts" symbol="POST" />
+
+## State transitions and decoding
+
+The local state starts at `idle`. Agent detection is represented separately by the `agents` value, so a pending detection does not become an action `running` state.
+
+<Mermaid
+  title="Categorization action states"
+  caption="Only a resolved maintenance agent enables submission; successful decoding produces a summary and triggers a router refresh."
+  chart={`stateDiagram-v2
+  [*] --> idle
+  idle --> running: click with agentId
+  idle --> idle: agents pending or unavailable
+  running --> done: HTTP 2xx + decoded result
+  running --> error: fetch, HTTP, or decode failure
+  error --> running: retry
+  done --> running: run again
+`}
+/>
+
+`readActionResponse` converts the `Response` into the shared `ActionResult<T>` envelope. <Citation path="src/lib/http/action-result.ts" symbol="readActionResponse" /> <Citation path="src/lib/http/action-result.ts" symbol="ActionResult" /> It reads the body as text, safely parses JSON for successful responses, and returns `{ ok: true, data }`. For failures it prefers a JSON `{ error }` message, appends any `issues`, falls back to plain response text, and finally uses `Request failed (status)`.
+
+The categorization route's successful body is `{ ok: true, result }`, nested inside the decoder's `data` field. The control first checks the decoder's `ok`; a failure becomes an exception and moves the UI to `error`. On success it stores `parsed.data.result` and moves to `done`. Fetch failures, response failures, and decoding exceptions all use the same visible error state. A later click resets that state to `running`.
+
+## Outcome summaries
+
+The local `CategorizeResult` union has two successful statuses. <Citation path="src/components/wiki/categorize-wiki-control.tsx" symbol="CategorizeResult" />
+
+<DataShape name="CategorizeResult" description="The success object nested under the route response's result field.">
+| Status | Fields | Browser summary |
+| --- | --- | --- |
+| `skipped-small` | `pageCount: number` | No changes; the top-level Page count is below the categorization threshold |
+| `applied` | `created[]`, `reused[]`, `dissolved[]` | Counts created Categories, reused Categories, and removed Categories |
+</DataShape>
+
+For `skipped-small`, the control says: “No changes needed: the wiki has only N top-level Pages, below the categorization threshold.” The client does not calculate or enforce that gate; it trusts the status and count returned by the server categorization flow.
+
+For `applied`, the control renders `created.length`, `reused.length`, and `dissolved.length`. It labels reused entries as kept and dissolved entries as removed, displaying “none removed” when that array is empty. It does not enumerate Category names or IDs in the summary.
+
+The applied branch also states: “Changes are on disk and uncommitted; review the diff. Refreshing the wiki now.” The control performs no commit and offers no undo operation. The message makes Git review the explicit recovery boundary while the server-side write behavior remains owned by <CrossLink id="01KYYE93TFRK779Z21AE6E1PJV" page="Category rebalance request" />.
+
+## Refresh boundary
+
+After every successful decoded response, including `skipped-small`, the control calls `router.refresh()`. An applied result therefore refreshes the server-rendered wiki after the route has written Pages and rebuilt its routing data; a skipped result also follows the common success path even though no structural change occurred.
+
+Errors do not refresh the route. The browser keeps the error visible until another guarded submission succeeds, while the successful path leaves the user with both an outcome summary and a current reader view.

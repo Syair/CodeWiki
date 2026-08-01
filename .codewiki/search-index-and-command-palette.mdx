@@ -96,7 +96,7 @@ capabilities:
 id: 01KY3W0MQ3AHT9690ES01CPEYA
 provenance: outline
 purpose: "Documents the full path of the /wiki command palette's search corpus: the GET /api/search-index Route Handler that assembles the wiki's page/heading/reference corpus via buildSearchIndex, and the CommandPalette overlay (mounted by WikiLayout) that fetches it fresh on every open,…"
-parent: 01KXHNWGXCKM89XA43QBFDN85W
+parent: 01KYYF3PBBTFNP4DHGM01KPY76
 ---
 
 The `/wiki` command palette (Cmd/Ctrl+K) searches the entire wiki — page titles, section headings, and cited code references — through one small round trip: a Route Handler assembles the whole corpus fresh, and the client fetches, ranks, and navigates it. There is no server-side query parameter and no cache; every keystroke matches locally against whatever the last fetch returned.

@@ -1,0 +1,177 @@
+---
+title: Repository content identity
+type: module
+generated_at_sha: 1789ea9
+generated_at: 2026-08-01T10:40:48.950Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: symbol
+    path: src/lib/wiki/repository-content.ts
+    symbol: repositoryContentKey
+    body_hash: dce0d75940b34d2e
+    signature_hash: 0632a3b4e05d984d
+  - kind: symbol
+    path: src/lib/git.ts
+    symbol: GitPort
+    body_hash: 6f173a91f4b038aa
+    signature_hash: bb7bbe09941965b7
+  - kind: symbol
+    path: src/lib/wiki/coverage.ts
+    symbol: buildCoverageGraph
+    body_hash: c804b9c1cfa182a3
+    signature_hash: 4e6160698d8ec3b3
+  - kind: symbol
+    path: src/lib/wiki/import-graph-cache.ts
+    symbol: readCachedImportGraph
+    body_hash: be36b82d468e4651
+    signature_hash: e8c3f33141553524
+  - kind: symbol
+    path: src/lib/wiki/import-graph-cache.ts
+    symbol: writeImportGraphCache
+    body_hash: 603c3a27e3085ac5
+    signature_hash: a383bd8264011309
+  - kind: symbol
+    path: src/lib/wiki/outline-run.ts
+    symbol: runOutlinePipeline
+    body_hash: e4766a7f36dd1fd3
+    signature_hash: 0e7d801cea84bdb4
+  - kind: symbol
+    path: src/lib/wiki/survey-cache.ts
+    symbol: readCachedSurvey
+    body_hash: cce1b010e75704ab
+    signature_hash: 2d87628f03f93690
+  - kind: symbol
+    path: src/lib/wiki/survey-cache.ts
+    symbol: writeSurveyCache
+    body_hash: 6cde8f4d4c131c3f
+    signature_hash: 698c44cb7638f3aa
+  - kind: symbol
+    path: src/lib/wiki/bootstrap-cache.ts
+    symbol: readCachedBootstrap
+    body_hash: 9b57085d9bcd7230
+    signature_hash: 0f8afb9006df4a61
+  - kind: symbol
+    path: src/lib/wiki/bootstrap-cache.ts
+    symbol: writeBootstrapCache
+    body_hash: 11e36fc0c819ba49
+    signature_hash: 90eda9bf9a5f79f4
+  - kind: symbol
+    path: src/lib/wiki/discovery-cache.ts
+    symbol: readCachedDiscovery
+    body_hash: dd6e395369edb245
+    signature_hash: da1752ae1700d4ff
+  - kind: symbol
+    path: src/lib/wiki/discovery-cache.ts
+    symbol: writeDiscoveryCache
+    body_hash: fa253a2ec93dc606
+    signature_hash: 31f823fae1874270
+capabilities:
+  - path: src/lib/wiki/repository-content.ts
+    symbol: repositoryContentKey
+    purpose: compute a deterministic repository identity from Git HEAD and dirty or untracked file contents
+    status: exported
+    body_hash: dce0d75940b34d2e
+    signature_hash: 0632a3b4e05d984d
+  - path: src/lib/wiki/coverage.ts
+    symbol: buildCoverageGraph
+    purpose: build coverage and planning graph inputs with content-keyed import-graph reuse
+    status: exported
+    body_hash: c804b9c1cfa182a3
+    signature_hash: 4e6160698d8ec3b3
+  - path: src/lib/wiki/import-graph-cache.ts
+    symbol: readCachedImportGraph
+    purpose: reuse a persisted import graph only when its repository content identity matches
+    status: exported
+    body_hash: be36b82d468e4651
+    signature_hash: e8c3f33141553524
+  - path: src/lib/wiki/import-graph-cache.ts
+    symbol: writeImportGraphCache
+    purpose: persist an import graph bound to a repository content identity
+    status: exported
+    body_hash: 603c3a27e3085ac5
+    signature_hash: a383bd8264011309
+  - path: src/lib/wiki/outline-run.ts
+    symbol: runOutlinePipeline
+    purpose: reuse source-bound Survey and outline planning artifacts and run agents on cache misses
+    status: exported
+    body_hash: e4766a7f36dd1fd3
+    signature_hash: 0e7d801cea84bdb4
+  - path: src/lib/wiki/survey-cache.ts
+    symbol: readCachedSurvey
+    purpose: read a Survey only when its repository key and markdown hash match
+    status: exported
+    body_hash: cce1b010e75704ab
+    signature_hash: 2d87628f03f93690
+  - path: src/lib/wiki/survey-cache.ts
+    symbol: writeSurveyCache
+    purpose: persist Survey cache metadata for a repository snapshot
+    status: exported
+    body_hash: 6cde8f4d4c131c3f
+    signature_hash: 698c44cb7638f3aa
+  - path: src/lib/wiki/bootstrap-cache.ts
+    symbol: readCachedBootstrap
+    purpose: read bootstrap proposals when repository, Survey, and cluster identities match
+    status: exported
+    body_hash: 9b57085d9bcd7230
+    signature_hash: 0f8afb9006df4a61
+  - path: src/lib/wiki/bootstrap-cache.ts
+    symbol: writeBootstrapCache
+    purpose: persist bootstrap proposals with repository and cluster hashes
+    status: exported
+    body_hash: 11e36fc0c819ba49
+    signature_hash: 90eda9bf9a5f79f4
+  - path: src/lib/wiki/discovery-cache.ts
+    symbol: readCachedDiscovery
+    purpose: read Discovery proposals when repository and wiki planning context match
+    status: exported
+    body_hash: dd6e395369edb245
+    signature_hash: da1752ae1700d4ff
+  - path: src/lib/wiki/discovery-cache.ts
+    symbol: writeDiscoveryCache
+    purpose: persist Discovery proposals with repository and planning-context hashes
+    status: exported
+    body_hash: fa253a2ec93dc606
+    signature_hash: 31f823fae1874270
+id: 01KYYEMJ5H11PHB4AFTB7CEN7P
+provenance: outline
+purpose: The cache-validity contract used to decide whether repository-derived artifacts remain reusable while reflecting committed, dirty, and untracked source changes without hashing the entire repository.
+parent: 01KXHNWGXC28JVG9X3Y6BKB3ZC
+---
+
+`repositoryContentKey` is CodeWiki's deterministic identity for the source state visible to a cache. It returns a `string | null`, combining the working directory, Git `HEAD` SHA, and content stamps for changed files rather than hashing every file in the repository. <Citation path="src/lib/wiki/repository-content.ts" symbol="repositoryContentKey" />
+
+## Key construction
+
+`HEAD` represents the clean tracked baseline. The injected `GitPort` supplies the `HEAD` SHA, dirty paths, the tracked-file list, and the visible tracked-plus-untracked list. A visible untracked path is included only when it is not already tracked, so ignored files remain outside the identity. <Citation path="src/lib/git.ts" symbol="GitPort" />
+
+The construction is equivalent to:
+
+```text
+changed = dirty ∪ (visibleUntracked - tracked) - excludedRoots
+stamps = sort(unique(changed)).map(path =>
+  read(path)
+    ? `${path}:${sha256(file bytes)}`
+    : `${path}:gone`
+)
+key = [cwd, headSha, ...stamps].join("\0")
+```
+
+Changed paths are deduplicated and sorted before hashing, so Git listing order and parallel file reads cannot change the result. Same-size edits still move the key because the stamp is based on file bytes. A file that disappears between the Git listing and the read contributes `path:gone`, making the disappearance visible instead of silently reusing an older identity.
+
+## Derived roots and failure semantics
+
+Callers pass repository-relative `excludeRoots` for derived output. The function slash-normalizes those roots, rejects empty, absolute, and parent-traversal values, and excludes both an exact root and every descendant before creating content stamps. The `HEAD` component remains the commit-level anchor; a newly committed change always produces a new key.
+
+<Note type="warning" title="Null means bypass caching">
+If Git cannot provide `HEAD`, the dirty-file list, or either complete visible-file listing, `repositoryContentKey` returns `null`. Callers must rebuild live rather than substitute an empty or guessed key. Filesystem read failures for already-listed paths are represented by `gone` stamps, while Git identity failures invalidate caching altogether.
+</Note>
+
+## Cache consumers
+
+The shared coverage/planning graph path uses the key while loading the expensive import graph. `buildCoverageGraph` excludes the wiki output root, checks the process cache and then `readCachedImportGraph`, and rebuilds plus calls `writeImportGraphCache` on a miss. A `null` key skips both cache layers and performs a live graph build. <Citation path="src/lib/wiki/coverage.ts" symbol="buildCoverageGraph" /> <Citation path="src/lib/wiki/import-graph-cache.ts" symbol="readCachedImportGraph" /> <Citation path="src/lib/wiki/import-graph-cache.ts" symbol="writeImportGraphCache" />
+
+For Survey-based planning runs, `runOutlinePipeline` uses the same identity to gate persistent reuse. `readCachedSurvey` checks the repository-bound Survey; after a Survey agent call, `writeSurveyCache` is allowed only if a fresh key still matches. Bootstrap and Discovery proposal caches use the repository key as one input alongside their own Survey, cluster, existing-page, and Planning Brief fingerprints. <Citation path="src/lib/wiki/outline-run.ts" symbol="runOutlinePipeline" /> <Citation path="src/lib/wiki/survey-cache.ts" symbol="readCachedSurvey" /> <Citation path="src/lib/wiki/survey-cache.ts" symbol="writeSurveyCache" /> <Citation path="src/lib/wiki/bootstrap-cache.ts" symbol="readCachedBootstrap" /> <Citation path="src/lib/wiki/bootstrap-cache.ts" symbol="writeBootstrapCache" /> <Citation path="src/lib/wiki/discovery-cache.ts" symbol="readCachedDiscovery" /> <Citation path="src/lib/wiki/discovery-cache.ts" symbol="writeDiscoveryCache" />
+
+The identity is only the source-snapshot reuse primitive. <CrossLink id="01KXG5JWPMK74B78PK47CX4SM2" page="Live coverage computation" /> owns coverage classification, while <CrossLink id="01KYYE4PYJQQW02RPD495492NA" page="Outline proposal reuse" /> and <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" /> own proposal identities and the broader planning lifecycle.

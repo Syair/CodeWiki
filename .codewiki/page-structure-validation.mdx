@@ -1,0 +1,161 @@
+---
+title: Page structure validation
+type: module
+generated_at_sha: 1789ea9
+generated_at: 2026-08-01T10:32:59.400Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: symbol
+    path: src/lib/wiki/page-structure.ts
+    symbol: validatePageStructure
+    body_hash: 6859c7718ecabff8
+    signature_hash: 28a46e5af55158b4
+  - kind: symbol
+    path: src/lib/wiki/page-structure.ts
+    symbol: proseParagraphs
+    body_hash: 076d0643afaab988
+    signature_hash: faa93ed964436028
+  - kind: symbol
+    path: src/lib/wiki/page-structure.ts
+    symbol: MAX_PARAGRAPH_CHARS
+    body_hash: 96e8c44126de9cb8
+    signature_hash: 31f135c25e54b77b
+  - kind: symbol
+    path: src/lib/wiki/page-structure.ts
+    symbol: MAX_UNSECTIONED_CHARS
+    body_hash: 1a893866f333c04c
+    signature_hash: 00f0e674e75c0d95
+  - kind: symbol
+    path: src/lib/wiki/validate.ts
+    symbol: ValidationResult
+    body_hash: 1da46b2f8fd37557
+    signature_hash: 12704926c159d2c1
+  - kind: symbol
+    path: src/lib/wiki/generate-page.ts
+    symbol: generatePage
+    body_hash: 8574c1e15aa5b864
+    signature_hash: 446e67d21ca98495
+  - kind: symbol
+    path: src/lib/wiki/prompts.ts
+    symbol: buildPageRetryPrompt
+    body_hash: 95158834f0edf164
+    signature_hash: cd875dfaa6aace50
+  - kind: symbol
+    path: src/lib/wiki/prompts.ts
+    symbol: buildReformatPrompt
+    body_hash: ea65bd458c59da15
+    signature_hash: efd8c9eca1b957ae
+  - kind: symbol
+    path: src/lib/wiki/save-page.ts
+    symbol: savePage
+    body_hash: 8881ca7709f59b72
+    signature_hash: 5adc49b116fbb5e2
+  - kind: symbol
+    path: src/lib/wiki/authoring-guide.ts
+    symbol: CONTENT_GUIDANCE
+    body_hash: c0d79a342f5b0ea7
+    signature_hash: e0f57a061159bfe8
+capabilities:
+  - path: src/lib/wiki/page-structure.ts
+    symbol: validatePageStructure
+    purpose: check MDX prose for oversized paragraphs and unsectioned stretches
+    status: exported
+    body_hash: 6859c7718ecabff8
+    signature_hash: 28a46e5af55158b4
+  - path: src/lib/wiki/page-structure.ts
+    symbol: proseParagraphs
+    purpose: extract readable prose paragraphs while ignoring code and structural blocks
+    status: exported
+    body_hash: 076d0643afaab988
+    signature_hash: faa93ed964436028
+  - path: src/lib/wiki/generate-page.ts
+    symbol: generatePage
+    purpose: generate and validate one wiki page with a bounded repair retry
+    status: exported
+    body_hash: 8574c1e15aa5b864
+    signature_hash: 446e67d21ca98495
+  - path: src/lib/wiki/prompts.ts
+    symbol: buildPageRetryPrompt
+    purpose: build a targeted repair prompt from validation errors and rejected MDX
+    status: exported
+    body_hash: 95158834f0edf164
+    signature_hash: cd875dfaa6aace50
+  - path: src/lib/wiki/prompts.ts
+    symbol: buildReformatPrompt
+    purpose: build a content-preserving prompt to repair a broken wiki page
+    status: exported
+    body_hash: ea65bd458c59da15
+    signature_hash: efd8c9eca1b957ae
+  - path: src/lib/wiki/save-page.ts
+    symbol: savePage
+    purpose: validate and save directly authored MDX without writing invalid pages
+    status: exported
+    body_hash: 8881ca7709f59b72
+    signature_hash: 5adc49b116fbb5e2
+id: 01KYYEKDJ3TEFYNCDJR6MMVBVA
+provenance: outline
+purpose: This module is the shared hard readability gate behind generated and directly authored pages. It measures prose walls and unsectioned stretches, produces actionable validation errors, and keeps authoring guidance aligned with the enforcement used before persistence.
+parent: 01KYHE0H93E44PVDGBNQPC65DA
+---
+
+The page-structure module is the shared readability gate for generated and directly authored MDX. `<Citation path="src/lib/wiki/page-structure.ts" symbol="validatePageStructure" />` returns the standard discriminated `ValidationResult` contract defined by `<Citation path="src/lib/wiki/validate.ts" symbol="ValidationResult" />`.
+
+<DataShape name="ValidationResult" description="The result returned by the structural validator.">
+
+| Variant | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| Success | `ok: true` | All structural limits pass | `{ ok: true }` |
+| Failure | `ok: false; errors: string[]` | One or more actionable readability failures | `{ ok: false, errors: ["..."] }` |
+
+</DataShape>
+
+## Export surface
+
+- `MAX_PARAGRAPH_CHARS` sets the individual paragraph limit. `<Citation path="src/lib/wiki/page-structure.ts" symbol="MAX_PARAGRAPH_CHARS" />`
+- `MAX_UNSECTIONED_CHARS` sets the heading-separated prose limit. `<Citation path="src/lib/wiki/page-structure.ts" symbol="MAX_UNSECTIONED_CHARS" />`
+- `proseParagraphs` extracts the prose units used by both checks. `<Citation path="src/lib/wiki/page-structure.ts" symbol="proseParagraphs" />`
+- `validatePageStructure` runs the complete gate. `<Citation path="src/lib/wiki/page-structure.ts" symbol="validatePageStructure" />`
+
+## Prose-only measurement
+
+The validator first removes a leading YAML frontmatter block, replaces triple-backtick code fences with a `[code block]` placeholder, and replaces inline backtick spans with `inline code`. The code-block placeholder is then ignored, so long examples do not become prose walls.
+
+`proseParagraphs` splits on blank lines, drops headings, list items, table rows, blockquotes, and JSX-only blocks, then strips inline JSX and collapses whitespace. Inline component tags are removed while their surrounding paragraph remains measurable, so citation-dense prose still counts as prose.
+
+## Thresholds
+
+A paragraph must be at most 700 characters. A heading-separated stretch must contain at most 1,600 characters of surviving prose; only ATX levels H2 through H6 delimit stretches, and the text before the first such heading is also measured.
+
+<WorkedExample title="Independent readability checks" takeaway="Headings change stretch totals, not individual paragraph length.">
+A 750-character paragraph fails the paragraph check even if its surrounding stretch is below 1,600 characters. Three 600-character paragraphs separated by H2-H6 headings pass both checks; without those headings, their 1,800 characters form one unsectioned stretch and fail.
+</WorkedExample>
+
+A page with no H2-H6 headings therefore has one large stretch. Bold run-in labels do not reset that stretch because they are prose, not heading delimiters.
+
+## Actionable errors
+
+`validatePageStructure` collects every offending paragraph and stretch instead of stopping at the first failure. Each error quotes the passage's opening words, reports the measured character count and applicable limit, and states the repair: split a paragraph into 2–4 sentence paragraphs or add `##` sections.
+
+The stretch error also explains that bold run-in labels are not headings. These messages are intentionally locator-friendly because callers pass them directly to repair prompts or return them to an author.
+
+## Generated pages
+
+`generatePage` runs the structural gate inside candidate validation after compilation and completeness checks. `<Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" />` emits the validation failure, calls `<Citation path="src/lib/wiki/prompts.ts" symbol="buildPageRetryPrompt" />` with the errors and rejected source, and gives the agent one repair attempt.
+
+The second candidate re-enters the same validation path. If it still fails, generation returns a validation failure with the preserved source and never reaches the writing phase; only a valid candidate proceeds to reference hashing and persistence.
+
+For reformatting, `generatePage` validates the existing page before the first repair call and combines format diagnostics with structural errors in `<Citation path="src/lib/wiki/prompts.ts" symbol="buildReformatPrompt" />`. The repaired output still passes the structural gate, so reformatting cannot preserve a readable parse while leaving a prose wall intact.
+
+## Direct authoring
+
+`savePage` applies `validatePageStructure` during its initial body validation, alongside component and completeness checks. `<Citation path="src/lib/wiki/save-page.ts" symbol="savePage" />` accumulates the errors and returns `{ status: "invalid", errors }` before stamping frontmatter, compiling, acquiring the write lock, or writing a page file.
+
+Only input that passes this gate continues to reference resolution, stamping, compilation, and persistence. Invalid direct authoring therefore cannot bypass the generated-page readability contract.
+
+## Shared guidance
+
+`CONTENT_GUIDANCE` imports the two threshold constants and publishes the same limits and bold-label warning in agent prompts and the direct authoring guide. `<Citation path="src/lib/wiki/authoring-guide.ts" symbol="CONTENT_GUIDANCE" />` is advisory; `validatePageStructure` remains the enforcement authority.
+
+For surrounding lifecycles, see <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" /> and <CrossLink id="01KX7P4V30NTK9VN6P590NX758" page="Direct authoring write path" />. The separate completion and truncation contract lives in <CrossLink id="01KY5427MA5HQ3DYVV3QVJAVBJ" page="Page completeness checks" />.
