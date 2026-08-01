@@ -32,7 +32,7 @@ export const AGENT_FEATURE_PROFILES = [
     label: "Maintenance",
     shortLabel: "Maintenance",
     description:
-      "Stale-page refresh, regeneration, malformed-page repair, and graph repair.",
+      "Categorization, stale-page refresh, regeneration, malformed-page repair, and graph repair.",
     recommendation:
       "Use Low or Medium effort unless the repair requires structural judgment.",
   },

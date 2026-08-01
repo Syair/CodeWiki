@@ -95,7 +95,7 @@ capabilities:
     signature_hash: 9404c5f6aad24143
 id: 01KXG5Z8MXKP5C73ZDP4061BE7
 provenance: outline
-parent: 01KXGRDZGE2831C4M2ZA7GYSK4
+parent: 01KWBCK9ZFHGV2359MFCC73SAS
 ---
 
 `token-usage.ts` answers one question the CLI adapter can't: **roughly how many tokens did this run spend, and on which half of the pipeline.** Because the app drives `claude`/`codex` as a plain-text subprocess rather than with `--output-format json` (ADR-0006), no `usage` object ever comes back — so every number this module produces is a **character-based estimate**, not billed truth.

@@ -32,6 +32,7 @@ import type {
   AreaRefreshPreview,
   NamedNewArea,
 } from "@/lib/wiki/refresh-areas-service";
+import { CategorizeWikiControl } from "./categorize-wiki-control";
 import { useAgents } from "./use-agents";
 
 /**
@@ -176,10 +177,12 @@ function StandardConsolidateView() {
         <h1 className="text-2xl font-semibold tracking-tight">Consolidate</h1>
       </div>
       <p className="mb-6 text-sm text-muted-foreground">
-        Merge duplicate pages and re-file unparented content roots. Nothing is written
+        Merge duplicate pages and re-file unparented or mis-filed content pages. Nothing is written
         until you apply, and applied changes land on disk uncommitted —{" "}
         <strong>git is your undo</strong>.
       </p>
+
+      <CategorizeWikiControl />
 
       {state.kind === "loading" && (
         <div className="flex items-center gap-2 py-12 text-sm text-muted-foreground">
@@ -265,8 +268,8 @@ function LoadedView({
 
       {empty ? (
         <div className="rounded-md border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">
-          Nothing to consolidate right now — no duplicate pages or unparented content
-          roots with a suitable parent were found.
+          Nothing to consolidate right now — no duplicate pages or content pages with
+          a suitable parent were found.
         </div>
       ) : (
         <div className="space-y-6">
@@ -301,6 +304,13 @@ function LoadedView({
               <h2 className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 <FolderTree className="size-3.5" /> Re-parent ({reparents.length})
               </h2>
+              {reparents.some((r) => r.currentParent !== null) && (
+                <p className="mb-2 text-xs text-muted-foreground">
+                  Existing-parent moves show the current and proposed parent. They
+                  are surfaced only when the proposed parent has materially better
+                  reference coverage.
+                </p>
+              )}
               {reparents.some((r) => !r.confident) && (
                 <p className="mb-2 text-xs text-muted-foreground">
                   Checked rows are high-confidence matches. Unchecked rows are
@@ -314,8 +324,23 @@ function LoadedView({
                   return (
                     <li key={key}>
                       <Row checked={selected.has(key)} onToggle={() => onToggle(key)} score={r.score}>
-                        File <span className="font-medium">{r.page.title}</span> under{" "}
-                        <span className="font-medium">{r.newParent.title}</span>
+                        <span className="font-medium">{r.page.title}</span>{" "}
+                        {r.currentParent ? (
+                          <>
+                            <span className="text-muted-foreground">from</span>{" "}
+                            <span className="font-medium">{r.currentParent.title}</span>
+                            <ArrowRight className="mx-1 inline size-3 text-muted-foreground" />
+                            <span className="font-medium">{r.newParent.title}</span>
+                            <span className="ml-1 text-muted-foreground">
+                              · {pct(r.improvement)} better fit
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <span className="text-muted-foreground">under</span>{" "}
+                            <span className="font-medium">{r.newParent.title}</span>
+                          </>
+                        )}
                         {!r.confident && (
                           <span className="ml-1 text-muted-foreground">· suggested</span>
                         )}

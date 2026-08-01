@@ -320,6 +320,43 @@ describe("withScoutCache", () => {
     await rm(cwd, { recursive: true, force: true });
   });
 
+  it("misses on a cached result citing paths outside the slice scope", async () => {
+    const cwd = await seedScope();
+    // Simulate a pre-gate cache entry: same key, but a candidate references a
+    // file that is neither a seed gap nor a context file of the slice.
+    const poisoned = result({
+      candidates: [
+        {
+          candidateId: "candidate:poisoned",
+          title: "Models page",
+          type: "flow",
+          purpose: "p",
+          topic: "t",
+          candidate_references: [{ kind: "file", path: "src/outside/route.ts" }],
+          seed_gaps_addressed: [],
+        },
+      ],
+    });
+    let calls = 0;
+    const inner = (async () => {
+      calls++;
+      return { ok: true as const, result: result() };
+    }) as typeof proposeSliceScout;
+    const cached = withScoutCache(inner, { dir });
+
+    // Seed the poisoned entry under the exact key the wrapper will compute.
+    const first = await cached({ slice: slice(), agent: fakeAgent as never, cwd });
+    expect(first.ok).toBe(true);
+    const [file] = await readdir(dir);
+    await writeFile(join(dir, file), JSON.stringify(poisoned), "utf8");
+
+    const second = await cached({ slice: slice(), agent: fakeAgent as never, cwd });
+
+    expect(calls).toBe(2); // poisoned entry read as a miss, scout re-ran
+    expect(second.ok && second.result.candidates).toEqual([]);
+    await rm(cwd, { recursive: true, force: true });
+  });
+
   it("re-stamps the live slice's identity onto a cache hit", async () => {
     const cwd = await seedScope();
     // Store under one slice; the hit must carry the *current* slice's labels.

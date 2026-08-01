@@ -15,12 +15,15 @@ import {
   CalendarClock,
   ChevronDown,
   ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
   Map as MapIcon,
   ArrowRight,
   Gauge,
   Loader2,
   Combine,
   Network,
+  Search,
   SlidersHorizontal,
   Boxes,
   Menu,
@@ -81,6 +84,55 @@ export function buildForest(pages: readonly PageSummary[]): {
   roots.sort(byTypeThenTitle);
   for (const arr of childrenByParent.values()) arr.sort(byTypeThenTitle);
   return { roots, childrenByParent };
+}
+
+/**
+ * Keep matching pages reachable in the forest by retaining their ancestor
+ * path. The returned expanded set is intentionally separate from the user's
+ * collapsed state so clearing a filter restores their previous choices.
+ */
+export function filterPages(
+  pages: readonly PageSummary[],
+  rawQuery: string,
+): {
+  pages: PageSummary[];
+  matchedCount: number;
+  expandedAncestors: Set<string>;
+} {
+  const query = rawQuery.trim().toLocaleLowerCase();
+  if (!query) {
+    return { pages: [...pages], matchedCount: pages.length, expandedAncestors: new Set() };
+  }
+
+  const byId = new Map(
+    pages.flatMap((page) => (page.id ? [[page.id, page] as const] : [])),
+  );
+  const matches = pages.filter((page) =>
+    page.title.toLocaleLowerCase().includes(query),
+  );
+  const visibleSlugs = new Set<string>();
+  const expandedAncestors = new Set<string>();
+
+  for (const match of matches) {
+    visibleSlugs.add(match.slug);
+    let current = match;
+    const seenIds = new Set<string>(current.id ? [current.id] : []);
+
+    while (current.parent) {
+      const parent = byId.get(current.parent);
+      if (!parent || (parent.id && seenIds.has(parent.id))) break;
+      visibleSlugs.add(parent.slug);
+      expandedAncestors.add(parent.slug);
+      if (parent.id) seenIds.add(parent.id);
+      current = parent;
+    }
+  }
+
+  return {
+    pages: pages.filter((page) => visibleSlugs.has(page.slug)),
+    matchedCount: matches.length,
+    expandedAncestors,
+  };
 }
 
 // Resizable sidebar width. Fixed 256px clipped long/nested titles with no
@@ -229,6 +281,7 @@ function ForestNode({
   currentSlug,
   driftBySlug,
   collapsed,
+  filterExpanded,
   activeAncestors,
   selectedRef,
   onToggle,
@@ -239,13 +292,17 @@ function ForestNode({
   currentSlug: string | null;
   driftBySlug: Record<string, RefStatus>;
   collapsed: Set<string>;
+  filterExpanded: Set<string>;
   activeAncestors: Set<string>;
   selectedRef: React.RefObject<HTMLAnchorElement | null>;
   onToggle: (slug: string) => void;
 }) {
   const kids = (page.id ? childrenByParent.get(page.id) : undefined) ?? [];
   const hasKids = kids.length > 0;
-  const isCollapsed = collapsed.has(page.slug) && !activeAncestors.has(page.slug);
+  const isCollapsed =
+    collapsed.has(page.slug) &&
+    !filterExpanded.has(page.slug) &&
+    !activeAncestors.has(page.slug);
   const isSelected = page.slug === currentSlug;
   return (
     <li>
@@ -256,21 +313,24 @@ function ForestNode({
         {Array.from({ length: depth }).map((_, i) => (
           <span key={i} className="w-3 shrink-0 border-l border-border/60" aria-hidden />
         ))}
-        <div className="flex min-w-0 flex-1 items-center gap-0.5">
+        <div className="flex min-w-0 flex-1 items-center gap-0">
           {hasKids ? (
             <button
+              type="button"
               onClick={() => onToggle(page.slug)}
-              className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-foreground"
-              aria-label={isCollapsed ? "Expand section" : "Collapse section"}
+              className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              aria-expanded={!isCollapsed}
+              aria-label={`${isCollapsed ? "Expand" : "Collapse"} ${page.title} section`}
+              title={`${isCollapsed ? "Expand" : "Collapse"} ${page.title} section`}
             >
               {isCollapsed ? (
-                <ChevronRight className="size-3" />
+                <ChevronRight className="size-3.5" aria-hidden="true" />
               ) : (
-                <ChevronDown className="size-3" />
+                <ChevronDown className="size-3.5" aria-hidden="true" />
               )}
             </button>
           ) : (
-            <span className="w-4 shrink-0" />
+            <span className="w-6 shrink-0" />
           )}
           <div className="min-w-0 flex-1">
             <PageLink
@@ -293,6 +353,7 @@ function ForestNode({
               currentSlug={currentSlug}
               driftBySlug={driftBySlug}
               collapsed={collapsed}
+              filterExpanded={filterExpanded}
               activeAncestors={activeAncestors}
               selectedRef={selectedRef}
               onToggle={onToggle}
@@ -330,6 +391,7 @@ export function WikiSidebar({
   const onGraphRoute = pathname === "/wiki/graph";
   const onModelsRoute = pathname === "/wiki/models";
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [pageFilter, setPageFilter] = useState("");
   const [outlinePhase, setOutlinePhase] = useState<OutlinePhase>("idle");
   const [driftBySlug, setDriftBySlug] = useState<Record<string, RefStatus>>({});
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -465,10 +527,42 @@ export function WikiSidebar({
     });
   };
 
+  const { childrenByParent } = useMemo(() => buildForest(pages), [pages]);
+  const branchSlugs = useMemo(
+    () =>
+      new Set(
+        pages
+          .filter((page) => page.id && childrenByParent.has(page.id))
+          .map((page) => page.slug),
+      ),
+    [childrenByParent, pages],
+  );
+  const allBranchesCollapsed =
+    branchSlugs.size > 0 && [...branchSlugs].every((slug) => collapsed.has(slug));
+  const toggleAll = () => {
+    setCollapsed((current) => {
+      const next = new Set(current);
+      if (allBranchesCollapsed) {
+        for (const slug of branchSlugs) next.delete(slug);
+      } else {
+        for (const slug of branchSlugs) next.add(slug);
+      }
+      return next;
+    });
+  };
+
   const planActive =
     outlinePhase !== "idle" && outlinePhase !== "summary" && outlinePhase !== "error";
 
-  const { roots, childrenByParent } = useMemo(() => buildForest(pages), [pages]);
+  const {
+    pages: visiblePages,
+    matchedCount,
+    expandedAncestors: filterExpanded,
+  } = useMemo(() => filterPages(pages, pageFilter), [pageFilter, pages]);
+  const { roots: visibleRoots, childrenByParent: visibleChildrenByParent } = useMemo(
+    () => buildForest(visiblePages),
+    [visiblePages],
+  );
   const activeAncestors = useMemo(
     () => activeAncestorSlugs(pages, currentSlug),
     [pages, currentSlug],
@@ -642,24 +736,82 @@ export function WikiSidebar({
         </p>
       ) : (
         <>
-          <nav aria-label="Wiki pages">
-            <ul className="space-y-px">
-              {roots.map((p) => (
-                <ForestNode
-                  key={p.slug}
-                  page={p}
-                  depth={0}
-                  childrenByParent={childrenByParent}
-                  currentSlug={currentSlug}
-                  driftBySlug={driftBySlug}
-                  collapsed={collapsed}
-                  activeAncestors={activeAncestors}
-                  selectedRef={selectedPageRef}
-                  onToggle={toggle}
+          <div className="mb-2.5">
+            <div className="flex items-center gap-1.5">
+              <div className="relative min-w-0 flex-1">
+                <Search
+                  className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden="true"
                 />
-              ))}
-            </ul>
-          </nav>
+                <input
+                  value={pageFilter}
+                  onChange={(event) => setPageFilter(event.target.value)}
+                  aria-label="Filter pages"
+                  placeholder="Filter pages..."
+                  className="h-8 w-full rounded-md border border-border bg-background/60 pl-8 pr-8 text-xs outline-none placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/30"
+                />
+                {pageFilter && (
+                  <button
+                    type="button"
+                    onClick={() => setPageFilter("")}
+                    aria-label="Clear page filter"
+                    className="absolute right-1 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <X className="size-3.5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={toggleAll}
+                disabled={branchSlugs.size === 0}
+                aria-label={
+                  allBranchesCollapsed ? "Expand all page sections" : "Collapse all page sections"
+                }
+                title={
+                  allBranchesCollapsed ? "Expand all page sections" : "Collapse all page sections"
+                }
+                className="flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
+              >
+                {allBranchesCollapsed ? (
+                  <ChevronsUpDown className="size-3.5" aria-hidden="true" />
+                ) : (
+                  <ChevronsDownUp className="size-3.5" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+            {pageFilter && (
+              <p className="mt-1 px-1 text-[10px] text-muted-foreground" aria-live="polite">
+                {matchedCount} {matchedCount === 1 ? "match" : "matches"}
+              </p>
+            )}
+          </div>
+
+          {pageFilter && visiblePages.length === 0 ? (
+            <p className="px-2 text-xs text-muted-foreground" role="status">
+              No pages match &ldquo;{pageFilter.trim()}&rdquo;.
+            </p>
+          ) : (
+            <nav aria-label="Wiki pages">
+              <ul className="space-y-px">
+                {visibleRoots.map((p) => (
+                  <ForestNode
+                    key={p.slug}
+                    page={p}
+                    depth={0}
+                    childrenByParent={visibleChildrenByParent}
+                    currentSlug={currentSlug}
+                    driftBySlug={driftBySlug}
+                    collapsed={collapsed}
+                    filterExpanded={filterExpanded}
+                    activeAncestors={activeAncestors}
+                    selectedRef={selectedPageRef}
+                    onToggle={toggle}
+                  />
+                ))}
+              </ul>
+            </nav>
+          )}
 
           <FreshnessLegend />
         </>

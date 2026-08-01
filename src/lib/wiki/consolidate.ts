@@ -9,8 +9,8 @@
  *
  * Two cheap signals, both over each page's cited code files:
  *   - **merge**: two pages with high reference Jaccard cover the same code.
- *   - **re-parent**: an orphan (root) whose references are a subset of another
- *     page's belongs *under* that page as a sub-page.
+ *   - **re-parent**: an orphan or mis-filed content page whose references are a
+ *     subset of another page's and therefore belong *under* that page.
  *
  * Pure and deterministic, so it is unit-testable against a fixture map.
  */
@@ -50,11 +50,17 @@ export type MergeCandidate = {
 };
 
 export type ReparentCandidate = {
-  /** Orphan page id to file under a parent. */
+  /** Content page id to file under a better parent. */
   page: string;
+  /** Existing parent page id, or null when the page is currently a root. */
+  currentParent: string | null;
   /** Proposed parent page id. */
   newParent: string;
+  /** Reference-subset score against the current parent (0 for a root). */
+  currentScore: number;
   score: number;
+  /** Proposed score minus the current-parent score. */
+  improvement: number;
   /**
    * True when the match is strong enough to pre-select (≥ reparentThreshold).
    * Weaker matches above the suggest floor are still surfaced — ranked, but
@@ -112,10 +118,17 @@ export type ConsolidateOptions = {
    * reparentThreshold), so near-miss orphans appear for manual approval.
    */
   suggestThreshold?: number;
+  /**
+   * Min subset-score improvement required before moving an already-parented
+   * content page. Roots retain the existing suggest-floor behavior.
+   */
+  reparentImprovementThreshold?: number;
 };
 
 /** Default floor for surfacing a (possibly unchecked) re-parent suggestion. */
 const DEFAULT_SUGGEST_THRESHOLD = 0.35;
+/** Default score improvement required to move a page out of its current parent. */
+const DEFAULT_REPARENT_IMPROVEMENT_THRESHOLD = 0.2;
 
 /**
  * Detect merge and re-parent candidates from the routing map. Merges are
@@ -133,6 +146,8 @@ export function proposeConsolidation(
   // always also surfaced.
   const suggestThreshold =
     opts.suggestThreshold ?? Math.min(DEFAULT_SUGGEST_THRESHOLD, reparentThreshold);
+  const reparentImprovementThreshold =
+    opts.reparentImprovementThreshold ?? DEFAULT_REPARENT_IMPROVEMENT_THRESHOLD;
 
   const withRefs: WithRefs[] = map.pages
     .filter((p) => p.references.length > 0)
@@ -170,27 +185,58 @@ export function proposeConsolidation(
   }
 
   // --- re-parent candidates ----------------------------------------------
-  // An orphan eligible for re-parenting is a root that is plain content —
-  // never an Area or Category root (ADR-0032: role, not type).
-  const orphans = withRefs.filter(
+  // Only content pages are eligible. Category membership is an intentional
+  // semantic shelf owned by category rebalance, so a direct Category child is
+  // not moved by this reference-overlap heuristic. Area pages themselves are
+  // also excluded; Refresh Areas owns Area jurisdiction.
+  const byId = new Map(map.pages.map((p) => [p.id, p]));
+  const movablePages = withRefs.filter(
     (r) =>
-      r.entry.parent === null &&
       roleOf(r.entry) === "content" &&
+      (r.entry.parent === null || roleOf(byId.get(r.entry.parent) ?? r.entry) !== "category") &&
       !consumed.has(r.entry.id),
   );
   const candidates: ReparentCandidate[] = [];
-  for (const orphan of orphans) {
+  for (const page of movablePages) {
+    const currentParentEntry = page.entry.parent ? byId.get(page.entry.parent) : undefined;
+    const currentScore = currentParentEntry
+      ? subsetScore(page.refs, new Set(currentParentEntry.references))
+      : 0;
+    const isAlreadyParented = page.entry.parent !== null;
     let best: { id: string; score: number } | null = null;
     for (const other of withRefs) {
-      if (other.entry.id === orphan.entry.id || consumed.has(other.entry.id)) continue;
-      const score = subsetScore(orphan.refs, other.refs);
-      if (score > (best?.score ?? 0)) best = { id: other.entry.id, score };
+      if (
+        other.entry.id === page.entry.id ||
+        consumed.has(other.entry.id) ||
+        roleOf(other.entry) === "category"
+      ) {
+        continue;
+      }
+      const score = subsetScore(page.refs, other.refs);
+      if (
+        best === null ||
+        score > best.score ||
+        (score === best.score && other.entry.id < best.id)
+      ) {
+        best = { id: other.entry.id, score };
+      }
     }
-    if (best && best.score >= suggestThreshold) {
+    const improvement = best ? best.score - currentScore : 0;
+    const clearsMoveMargin =
+      !isAlreadyParented || improvement >= reparentImprovementThreshold;
+    if (
+      best &&
+      best.id !== page.entry.parent &&
+      best.score >= suggestThreshold &&
+      clearsMoveMargin
+    ) {
       candidates.push({
-        page: orphan.entry.id,
+        page: page.entry.id,
+        currentParent: page.entry.parent,
         newParent: best.id,
+        currentScore,
         score: best.score,
+        improvement,
         confident: best.score >= reparentThreshold,
       });
     }
@@ -199,15 +245,15 @@ export function proposeConsolidation(
   // deterministic across rebuilds.
   candidates.sort((a, b) => b.score - a.score || a.page.localeCompare(b.page));
 
-  // Emit only cycle-free re-parents. An orphan is a root, but it may already
-  // own a subtree, and its best subset-match can be one of its own descendants
-  // — or two orphans can each match the other. Applied sequentially, the second
-  // such edge trips applyReparent's cycle guard and surfaces as a failed op. We
-  // pre-empt that here: accept edges strongest-first, skipping any that would
-  // close a cycle against the accumulated graph (existing parents + edges
-  // already accepted). Mirrors applyReparent's guard, so an approved re-parent
-  // never hits it. A dropped orphan simply stays a root and may be re-proposed
-  // next round once the forest has settled.
+  // Emit only cycle-free re-parents. A page may already own a subtree, and its
+  // best subset-match can be one of its descendants — or two pages can each
+  // match the other. Applied sequentially, the second such edge trips
+  // applyReparent's cycle guard and surfaces as a failed op. We pre-empt that
+  // here: accept edges strongest-first, skipping any that would close a cycle
+  // against the accumulated graph (existing parents + edges already accepted).
+  // Mirrors applyReparent's guard, so an approved re-parent never hits it. A
+  // dropped page stays in place and may be re-proposed next round once the
+  // forest has settled.
   const parentOf = new Map<string, string | null>(map.pages.map((p) => [p.id, p.parent]));
   const wouldCycle = (page: string, newParent: string): boolean => {
     let cur: string | null = newParent;
@@ -281,8 +327,11 @@ export type EnrichedMerge = {
 };
 export type EnrichedReparent = {
   page: PageRef;
+  currentParent: PageRef | null;
   newParent: PageRef;
+  currentScore: number;
   score: number;
+  improvement: number;
   confident: boolean;
 };
 export type EnrichedProposal = { merges: EnrichedMerge[]; reparents: EnrichedReparent[] };
@@ -306,9 +355,18 @@ export function enrichProposal(
   const reparents: EnrichedReparent[] = [];
   for (const r of proposal.reparents) {
     const page = ref(r.page, map);
+    const currentParent = r.currentParent ? ref(r.currentParent, map) : null;
     const newParent = ref(r.newParent, map);
     if (page && newParent)
-      reparents.push({ page, newParent, score: r.score, confident: r.confident });
+      reparents.push({
+        page,
+        currentParent,
+        newParent,
+        currentScore: r.currentScore,
+        score: r.score,
+        improvement: r.improvement,
+        confident: r.confident,
+      });
   }
   return { merges, reparents };
 }

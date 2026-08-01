@@ -90,7 +90,7 @@ capabilities:
     signature_hash: 3b9685773527db0a
 id: 01KXG5VVGYFXZ5Q0BAV0V1C7GJ
 provenance: outline
-parent: 01KXGRDZGE2831C4M2ZA7GYSK4
+parent: 01KY3X0G6T932G2RKGZ71SZCEM
 ---
 
 A planning batch re-scouts every selected **Planning slice** on each run — one LLM agent call per slice (`runScouts` → `proposeSliceScout`). Whenever nothing a scout actually reads has changed since the last run, that call is pure token spend. `withScoutCache` in <Citation path="src/lib/wiki/scout-run.ts" symbol="withScoutCache" /> wraps the scout with a persistent, content-addressed cache from <Citation path="src/lib/wiki/scout-cache.ts" symbol="computeScoutCacheKey" />, so a slice whose scope is byte-identical to a prior run returns the previous `ScoutResult` with zero agent calls.

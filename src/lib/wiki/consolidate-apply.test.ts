@@ -231,6 +231,14 @@ describe("applyReparent", () => {
     expect(map!.pages.find((p) => p.id === "ID_R")!.parent).toBe("ID_P");
   });
 
+  it("moves a page that already has a parent", async () => {
+    await applyReparent(join(dir, WIKI_DIR), { page: "ID_Q", newParent: "ID_R" });
+    const q = splitPage((await readPage("q", join(dir, WIKI_DIR)))!.source)!;
+    expect(q.frontmatter.parent).toBe("ID_R");
+    const map = await loadRoutingMap(join(dir, WIKI_DIR));
+    expect(map!.pages.find((p) => p.id === "ID_Q")!.parent).toBe("ID_R");
+  });
+
   it("rejects a cycle (parent under its own descendant) and self-parenting", async () => {
     await expect(applyReparent(join(dir, WIKI_DIR), { page: "ID_P", newParent: "ID_Q" })).rejects.toThrow(
       /cycle/i,

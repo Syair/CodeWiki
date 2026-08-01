@@ -283,6 +283,18 @@ export async function proposeSliceScout(input: {
 /** A drop-in for {@link proposeSliceScout} — the seam `runScouts` invokes. */
 export type ProposeSliceScout = typeof proposeSliceScout;
 
+/**
+ * A cached result written before the reference-scope gate existed may cite
+ * paths outside the slice; merge hard-fails those (COD-108), so such an entry
+ * must read as a miss and re-scout, never be replayed.
+ */
+function withinSliceScope(result: ScoutResult, slice: PlanningSlice): boolean {
+  const allowed = new Set([...slice.seedGaps, ...slice.contextFiles]);
+  return result.candidates.every((candidate) =>
+    candidate.candidate_references.every((reference) => allowed.has(reference.path)),
+  );
+}
+
 export async function scoutEvidenceHashForSlice(
   slice: PlanningSlice,
   cwd: string,
@@ -330,7 +342,7 @@ export function withScoutCache(
     });
 
     const cached = await readScoutCache(opts.dir, key);
-    if (cached) {
+    if (cached && withinSliceScope(cached, input.slice)) {
       opts.onCache?.("hit", input.slice.id);
       return {
         ok: true,

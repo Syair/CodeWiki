@@ -36,7 +36,7 @@ import type { ScoutResult } from "./scout-run";
  * alter a cached result *without* changing the prompt text — a prompt edit
  * already invalidates on its own, since the prompt is part of the key.
  */
-export const SCOUT_CACHE_VERSION = 4;
+export const SCOUT_CACHE_VERSION = 5;
 
 /** Sentinel hash for a scoped file that could not be read (e.g. since-deleted). */
 const MISSING = "∅"; // ∅

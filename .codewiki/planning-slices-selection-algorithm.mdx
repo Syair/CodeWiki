@@ -43,7 +43,7 @@ capabilities:
     signature_hash: c2704b2a1acf671c
 id: 01KXG5JKRW07X1AD5FY6YJV961
 provenance: outline
-parent: 01KXGRDZGE2831C4M2ZA7GYSK4
+parent: 01KXG5Z8MXKP5C73ZDP4061BE7
 ---
 
 `buildPlanningSlices` and `selectPlanningSlices` in `src/lib/wiki/planning-slices.ts` are the deterministic core behind **Plan next coverage batch** (ADR-0031). Given the live Gap list, import edges, Areas, and the routing map, `buildPlanningSlices` mechanically enumerates every candidate **Planning slice** — no Agent call involved. `selectPlanningSlices` then bounds that candidate set to a scout-call budget: a hard per-Area floor seats one slice per gap-bearing Area (rotated by live coverage progress), and any remaining budget is filled by greedy marginal gain with a novelty penalty. The selected slices are exactly what gets handed to the agentic scout/merge stage next.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildForest } from "./sidebar";
+import { buildForest, filterPages } from "./sidebar";
 import type { PageSummary } from "@/lib/wiki/read";
 
 function page(p: Partial<PageSummary> & { slug: string }): PageSummary {
@@ -64,5 +64,41 @@ describe("buildForest", () => {
     buildForest(pages);
 
     expect(pages.map((p) => p.slug)).toEqual(before);
+  });
+});
+
+describe("filterPages", () => {
+  it("matches titles case-insensitively and retains each matching ancestor", () => {
+    const pages = [
+      page({ slug: "area", title: "Payments", type: "overview" }),
+      page({ slug: "child", title: "Refund flow", parent: "area" }),
+      page({ slug: "grandchild", title: "Audit trail", parent: "child" }),
+      page({ slug: "other", title: "Billing", type: "flow" }),
+    ];
+
+    const result = filterPages(pages, "AUDIT");
+
+    expect(result.pages.map((p) => p.slug)).toEqual(["area", "child", "grandchild"]);
+    expect(result.matchedCount).toBe(1);
+    expect(result.expandedAncestors).toEqual(new Set(["child", "area"]));
+  });
+
+  it("returns the original forest contents and no forced expansion for an empty query", () => {
+    const pages = [page({ slug: "a" }), page({ slug: "b" })];
+
+    const result = filterPages(pages, "   ");
+
+    expect(result.pages).toEqual(pages);
+    expect(result.pages).not.toBe(pages);
+    expect(result.matchedCount).toBe(2);
+    expect(result.expandedAncestors).toEqual(new Set());
+  });
+
+  it("returns no visible pages when there are no title matches", () => {
+    const result = filterPages([page({ slug: "a", title: "Alpha" })], "missing");
+
+    expect(result.pages).toEqual([]);
+    expect(result.matchedCount).toBe(0);
+    expect(result.expandedAncestors).toEqual(new Set());
   });
 });

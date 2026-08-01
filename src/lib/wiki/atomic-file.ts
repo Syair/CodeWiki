@@ -33,6 +33,37 @@ const defaultOps: AtomicReplaceOps = {
   randomId: randomUUID,
 };
 
+// Windows can transiently reject replacing an existing file while another
+// writer is finishing its rename (or a watcher briefly has the target open).
+// Keep the retry bounded: a persistent permission/lock failure must still
+// reach the caller rather than turning a single write into an unbounded wait.
+const RENAME_RETRY_DELAYS_MS = [25, 50, 100, 200] as const;
+const RETRYABLE_RENAME_CODES = new Set(["EPERM", "EACCES", "EBUSY"]);
+
+function isRetryableRenameError(err: unknown): boolean {
+  const code = (err as NodeJS.ErrnoException)?.code;
+  return typeof code === "string" && RETRYABLE_RENAME_CODES.has(code);
+}
+
+async function renameWithRetry(
+  from: string,
+  to: string,
+  rename: AtomicReplaceOps["rename"],
+): Promise<void> {
+  for (let retry = 0; ; retry += 1) {
+    try {
+      await rename(from, to);
+      return;
+    } catch (err) {
+      const delay = isRetryableRenameError(err)
+        ? RENAME_RETRY_DELAYS_MS[retry]
+        : undefined;
+      if (delay === undefined) throw err;
+      await new Promise<void>((resolve) => setTimeout(resolve, delay));
+    }
+  }
+}
+
 /**
  * Replace a text file through a unique sibling staging file. The staging file
  * is removed on every failed publish so crashes and Windows rename failures do
@@ -55,7 +86,7 @@ export async function atomicReplace(
   try {
     await ops.writeFile(tmp, contents, "utf8");
     await ops.sync(tmp);
-    await ops.rename(tmp, path);
+    await renameWithRetry(tmp, path, ops.rename);
   } finally {
     await ops.unlink(tmp).catch(() => {});
   }

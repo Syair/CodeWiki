@@ -19,7 +19,7 @@ references:
 id: 01KYP80Q46RT927JK7TCV3GZCV
 provenance: outline
 purpose: Documents the prepack safeguard that refuses to publish the package if any file under bin/ has CRLF line endings, protecting against an npm pack failure that only manifests on macOS/Linux consumers after a Windows checkout with core.autocrlf=true corrupts a shebang line.
-parent: 01KXHNWGXC713YC2YYDSJDR396
+parent: 01KYYBWMM92S26PT0QZM09X7W5
 ---
 
 **`scripts/check-bin-eol.mjs`** is the publication guard for executable package files under `bin/`. It refuses to let `npm pack` build a tarball when a Windows checkout has CRLF line endings that would corrupt a POSIX shebang.

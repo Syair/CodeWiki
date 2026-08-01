@@ -5,6 +5,27 @@ import { join } from "node:path";
 import { atomicReplace } from "./atomic-file";
 
 describe("atomicReplace", () => {
+  it("retries transient Windows rename contention", async () => {
+    let attempts = 0;
+    const rename = vi.fn(async () => {
+      attempts += 1;
+      if (attempts < 3) {
+        const error = Object.assign(new Error("rename busy"), { code: "EPERM" });
+        throw error;
+      }
+    });
+
+    await atomicReplace("/wiki/index.json", "{}\n", {
+      writeFile: async () => {},
+      sync: async () => {},
+      rename,
+      unlink: async () => {},
+      randomId: () => "test-id",
+    });
+
+    expect(rename).toHaveBeenCalledTimes(3);
+  });
+
   it("removes its staging file when publish fails", async () => {
     const writeFileOp = vi.fn(async () => {});
     const sync = vi.fn(async () => {});

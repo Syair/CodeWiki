@@ -119,10 +119,10 @@
       "id": "01KY44PY8FWM73B2HB4GT3MG76",
       "slug": "agent-execution",
       "path": "agent-execution.mdx",
-      "url": "/wiki/agent-runtime-and-model-configuration--01KY44PY8FWM73B2HB4GT3MG76",
-      "title": "Agent runtime and model configuration",
+      "url": "/wiki/agent-runtime-model-configuration--01KY44PY8FWM73B2HB4GT3MG76",
+      "title": "Agent runtime & model configuration",
       "type": "overview",
-      "purpose": "The runtime controls, provider adapters, credentials, and model choices used by coding agents.",
+      "purpose": "These Pages cover agent invocation, model compatibility, credentials, selection, and prompting.",
       "role": "category",
       "parent": null,
       "provenance": "structural",
@@ -141,7 +141,7 @@
       "type": "overview",
       "purpose": "Matches configured models to the capabilities of installed coding-agent CLIs and provides safe fallbacks.",
       "role": "area",
-      "parent": null,
+      "parent": "01KY44PY8FWM73B2HB4GT3MG76",
       "provenance": "outline",
       "references": [
         "src/lib/agents/model-compat.ts"
@@ -368,7 +368,7 @@
       "type": "glossary",
       "purpose": "Defines the two kinds of AmbiguityComponent — alias and handoff — that merge-plan.ts partitions scout candidates into for the bounded semantic pass, and the isolation principle behind them: each component is independent, so one ambiguous title or join never widens the whole merg…",
       "role": "content",
-      "parent": "01KXHNWGXCAEM2TVNBE9CD56G4",
+      "parent": "01KYHE0H93E44PVDGBNQPC65DA",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/merge-plan.ts",
@@ -889,7 +889,7 @@
       "type": "module",
       "purpose": "Documents the prepack safeguard that refuses to publish the package if any file under bin/ has CRLF line endings, protecting against an npm pack failure that only manifests on macOS/Linux consumers after a Windows checkout with core.autocrlf=true corrupts a shebang line.",
       "role": "content",
-      "parent": "01KXHNWGXC713YC2YYDSJDR396",
+      "parent": "01KYYBWMM92S26PT0QZM09X7W5",
       "provenance": "outline",
       "references": [
         "scripts/check-bin-eol.mjs",
@@ -1038,7 +1038,7 @@
       "type": "overview",
       "purpose": "CodeWiki is a single Next.js application, but it ships two different runtime artifacts out of the same source tree.",
       "role": "area",
-      "parent": "01KXHNWGXC713YC2YYDSJDR396",
+      "parent": "01KYYBWMM92S26PT0QZM09X7W5",
       "provenance": "outline",
       "references": [
         "package.json",
@@ -1092,10 +1092,27 @@
       "id": "01KXHNWGXC713YC2YYDSJDR396",
       "slug": "build-packaging-tooling",
       "path": "build-packaging-tooling.mdx",
-      "url": "/wiki/project-runtime-integration-tooling--01KXHNWGXC713YC2YYDSJDR396",
-      "title": "Project runtime & integration tooling",
+      "url": "/wiki/application-boundaries-integrations--01KXHNWGXC713YC2YYDSJDR396",
+      "title": "Application boundaries & integrations",
       "type": "overview",
-      "purpose": "The packaged command-line, HTTP, MCP, test, and tool-registration surfaces used to run and connect CodeWiki.",
+      "purpose": "These Pages cover HTTP APIs, MCP integration, security policy, tool registration, and application-level recovery boundaries.",
+      "role": "category",
+      "parent": null,
+      "provenance": "structural",
+      "references": [],
+      "symbols": [],
+      "files": [],
+      "lines": [],
+      "capabilities": []
+    },
+    {
+      "id": "01KYYBWMM92S26PT0QZM09X7W5",
+      "slug": "build-test-ui-foundations",
+      "path": "build-test-ui-foundations.mdx",
+      "url": "/wiki/build-test-ui-foundations--01KYYBWMM92S26PT0QZM09X7W5",
+      "title": "Build, test & UI foundations",
+      "type": "overview",
+      "purpose": "These Pages cover package construction, CLI startup, test environments, browser helpers, styling, and resilient rendering primitives.",
       "role": "category",
       "parent": null,
       "provenance": "structural",
@@ -1495,7 +1512,7 @@
       "type": "module",
       "purpose": "CategoryIndex is a small client component that renders the one thing a Category page needs that an ordinary page doesn't: a live listing of the Area pages filed underneath it.",
       "role": "content",
-      "parent": "01KYHE0H93E44PVDGBNQPC65DA",
+      "parent": "01KXHNWGXCKM89XA43QBFDN85W",
       "provenance": "outline",
       "references": [
         "src/components/wiki/category-index.tsx",
@@ -1717,7 +1734,7 @@
       "type": "flow",
       "purpose": "Documents bin/codewiki.mjs, the entry point installed as the `codewiki` bin (ADR-0008), which turns `npx codewiki [path]` into a running local server: it enforces the Node 20.9 floor, resolves and validates the target directory, checks for dist/server.js, finds a free port, spaw…",
       "role": "content",
-      "parent": "01KXHNWGXC713YC2YYDSJDR396",
+      "parent": "01KYYBWMM92S26PT0QZM09X7W5",
       "provenance": "outline",
       "references": [
         "package.json",
@@ -1943,7 +1960,7 @@
       "type": "module",
       "purpose": "Documents the thin wrapper components around base-ui's Collapsible primitive used to build expandable/collapsible UI sections throughout the app.",
       "role": "content",
-      "parent": "01KXHNWGXCKM89XA43QBFDN85W",
+      "parent": "01KYYBWMM92S26PT0QZM09X7W5",
       "provenance": "outline",
       "references": [
         "src/components/ui/collapsible.tsx"
@@ -2402,10 +2419,10 @@
       "id": "01KXHNWGXC28JVG9X3Y6BKB3ZC",
       "slug": "coverage-planning",
       "path": "coverage-planning.mdx",
-      "url": "/wiki/coverage-code-graph-page-relationships--01KXHNWGXC28JVG9X3Y6BKB3ZC",
-      "title": "Coverage, code graph & page relationships",
+      "url": "/wiki/code-graph-coverage--01KXHNWGXC28JVG9X3Y6BKB3ZC",
+      "title": "Code graph & coverage",
       "type": "overview",
-      "purpose": "The code-derived maps, coverage signals, and page relationships that organize the wiki and expose its structure.",
+      "purpose": "These Pages cover code-graph discovery, architectural signals, coverage, relatedness, graph views, and routing data.",
       "role": "category",
       "parent": null,
       "provenance": "structural",
@@ -2649,7 +2666,7 @@
       "type": "module",
       "purpose": "merge-plan.ts is the pure, Agent-free half of the planning merge (COD-108, ADR-0031): everything about merge that is exact — scout-evidence identity validation, exact-overlap removal against existing pages, typed exact-duplicate grouping, mechanical Handoff-key joining, and unio…",
       "role": "content",
-      "parent": "01KXHNWGXCAEM2TVNBE9CD56G4",
+      "parent": "01KYHE0H93E44PVDGBNQPC65DA",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/merge-plan.ts",
@@ -2759,7 +2776,7 @@
       "type": "flow",
       "purpose": "Capture a compact code fingerprint and compare it with the same target at view time.",
       "role": "content",
-      "parent": "01KVVYDD0YWJA7JY7GRH11WMQJ",
+      "parent": "01KWBCJE04AQZGX646JX055AN4",
       "provenance": "agent-expand",
       "references": [
         "src/lib/drift/hash.ts",
@@ -2997,7 +3014,7 @@
       "type": "module",
       "purpose": "Documents the DOM-specific assertion matchers installed for Vitest, including why readable matcher failures are available to UI component tests.",
       "role": "content",
-      "parent": null,
+      "parent": "01KYYBWMM92S26PT0QZM09X7W5",
       "provenance": "outline",
       "references": [
         "src/test/setup-dom.ts",
@@ -3026,7 +3043,7 @@
       "type": "overview",
       "purpose": "Initializes browser-like DOM globals and test setup required by UI component tests.",
       "role": "area",
-      "parent": null,
+      "parent": "01KYYBWMM92S26PT0QZM09X7W5",
       "provenance": "outline",
       "references": [
         "src/test/setup-dom.ts"
@@ -3543,23 +3560,6 @@
       ]
     },
     {
-      "id": "01KXHNWGXCAEM2TVNBE9CD56G4",
-      "slug": "generation-pipeline",
-      "path": "generation-pipeline.mdx",
-      "url": "/wiki/wiki-planning-proposal-synthesis--01KXHNWGXCAEM2TVNBE9CD56G4",
-      "title": "Wiki planning & proposal synthesis",
-      "type": "overview",
-      "purpose": "The evidence, merge, lifecycle, and throughput machinery that turns repository survey results into reviewable page proposals.",
-      "role": "category",
-      "parent": null,
-      "provenance": "structural",
-      "references": [],
-      "symbols": [],
-      "files": [],
-      "lines": [],
-      "capabilities": []
-    },
-    {
       "id": "01KY402BA2KVY86F05JHWSQPFX",
       "slug": "graph-route-entry",
       "path": "graph-route-entry.mdx",
@@ -3864,7 +3864,7 @@
       "type": "flow",
       "purpose": "How frontier entries move from unmatched to matched. First exact, mechanical matching groups every entry of one normalized kind+key with opposite directions from at least two distinct source slices into a single stable match group. Then a bounded semantic alias pass offers only…",
       "role": "content",
-      "parent": "01KXHNWGXCAEM2TVNBE9CD56G4",
+      "parent": "01KY44PF627J60X1WF3SAWWGBM",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/frontier-update.ts",
@@ -4043,7 +4043,7 @@
       "type": "overview",
       "purpose": "Defines security-related response headers that protect the local HTTP API and application.",
       "role": "area",
-      "parent": null,
+      "parent": "01KXHNWGXC713YC2YYDSJDR396",
       "provenance": "outline",
       "references": [
         "src/lib/http/security-headers.ts"
@@ -4774,7 +4774,7 @@
       "type": "flow",
       "purpose": "Turn many scout summaries into one deduplicated, evidence-backed review set.",
       "role": "content",
-      "parent": "01KXGRDZGE2831C4M2ZA7GYSK4",
+      "parent": "01KY3WXA5NRJ1FG2H7FGZ8486F",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/merge-run.ts"
@@ -5038,7 +5038,7 @@
       "type": "flow",
       "purpose": "When a user clicks Start planning in /wiki/plan, CodeWiki runs a two-agent pipeline that proposes a wiki outline before generating a single page.",
       "role": "content",
-      "parent": "01KXHNWGXCAEM2TVNBE9CD56G4",
+      "parent": "01KYHE0H93E44PVDGBNQPC65DA",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/outline-run.ts",
@@ -5502,7 +5502,7 @@
       "type": "module",
       "purpose": "Documents buildPagePrompt in src/lib/wiki/prompts.ts — the single agent-neutral prompt template (ADR-0007) that both the interactive per-page generator (generate-page.ts) and the batch growth path (grouped-generation.ts) call to ask an agent to write one new wiki page. The revie…",
       "role": "content",
-      "parent": "01KYHE0H93E44PVDGBNQPC65DA",
+      "parent": "01KY44PY8FWM73B2HB4GT3MG76",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/prompts.ts",
@@ -5634,10 +5634,10 @@
       "id": "01KYHBT230D9FX1Q7C2R3XWAWY",
       "slug": "page-refresh",
       "path": "page-refresh.mdx",
-      "url": "/wiki/drift-catch-up-page-refresh--01KYHBT230D9FX1Q7C2R3XWAWY",
-      "title": "Drift, catch-up & page refresh",
+      "url": "/wiki/drift-detection-page-refresh--01KYHBT230D9FX1Q7C2R3XWAWY",
+      "title": "Drift detection & page refresh",
       "type": "overview",
-      "purpose": "The change tracking, citation freshness, source inspection, and repair surfaces that keep existing wiki content trustworthy.",
+      "purpose": "These Pages cover freshness signals, catch-up analysis, source windows, and incremental page repair.",
       "role": "category",
       "parent": null,
       "provenance": "structural",
@@ -6418,7 +6418,7 @@
       "type": "module",
       "purpose": "Explains the pure module in planning-brief.ts that turns the unbounded routing map into a bounded, hierarchy-aware summary an agent can read as context before proposing or merging pages. Covers how orderedCandidates layers structural pages first, then pages near the current focu…",
       "role": "content",
-      "parent": "01KXHNWGXCAEM2TVNBE9CD56G4",
+      "parent": "01KY44PF627J60X1WF3SAWWGBM",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/planning-brief.ts",
@@ -6455,10 +6455,10 @@
       "id": "01KY44PF627J60X1WF3SAWWGBM",
       "slug": "planning-coverage",
       "path": "planning-coverage.mdx",
-      "url": "/wiki/plan-review-interface--01KY44PF627J60X1WF3SAWWGBM",
-      "title": "Plan review interface",
+      "url": "/wiki/planning-state-evidence-review--01KY44PF627J60X1WF3SAWWGBM",
+      "title": "Planning state, evidence & review",
       "type": "overview",
-      "purpose": "The plan screen and its views for starting runs, reviewing proposals, and choosing pages.",
+      "purpose": "These Pages cover planning-run state, evidence, review surfaces, continuation mechanics, and cached survey data.",
       "role": "category",
       "parent": null,
       "provenance": "structural",
@@ -6607,7 +6607,7 @@
       "type": "module",
       "purpose": "Explains planning-lifecycle.ts, the single seam every /api/outline/* route dispatches through (COD-48, ADR-0011): approveOutline, retryOutlinePage, cancelOutline, editOutline, and their production wrappers approveOutlineWithBacklog and cancelOutlineWithThroughput, plus the read-…",
       "role": "content",
-      "parent": "01KXHNWGXCAEM2TVNBE9CD56G4",
+      "parent": "01KY44PF627J60X1WF3SAWWGBM",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/planning-lifecycle.ts",
@@ -6747,7 +6747,7 @@
       "type": "flow",
       "purpose": "Build auditable planning scopes, then choose an Area-diverse subset within a scout-call budget.",
       "role": "content",
-      "parent": "01KXGRDZGE2831C4M2ZA7GYSK4",
+      "parent": "01KXG5Z8MXKP5C73ZDP4061BE7",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/planning-slices.ts"
@@ -6862,7 +6862,7 @@
       "type": "module",
       "purpose": "Explains the in-memory PlanningThroughput state machine in planning-throughput.ts that tracks a single planning run's timing and efficiency metrics as it moves through outline phases. Covers emptyPlanningThroughput's initial state, transitionPlanningThroughput's accumulation of…",
       "role": "content",
-      "parent": "01KXHNWGXCAEM2TVNBE9CD56G4",
+      "parent": "01KY44PF627J60X1WF3SAWWGBM",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/planning-throughput.ts",
@@ -7008,7 +7008,7 @@
       "type": "module",
       "purpose": "Documents the shared Playwright helper functions used across CodeWiki's end-to-end test suite: extracting wiki page links from the sidebar while excluding the fixed view switcher, opening the command palette with a retry loop that tolerates a keydown-listener race, and building…",
       "role": "content",
-      "parent": "01KXHNWGXC713YC2YYDSJDR396",
+      "parent": "01KYYBWMM92S26PT0QZM09X7W5",
       "provenance": "outline",
       "references": [
         "e2e/helpers.ts"
@@ -7261,7 +7261,7 @@
       "type": "module",
       "purpose": "Explains proposal-evidence.ts, the module that turns raw scout output into the ProposalEvidence attached to each merged page proposal — the traceability record (which slices, target files, nearby pages, areas, and cross-slice handoffs produced this proposal) plus the novelty sig…",
       "role": "content",
-      "parent": "01KXHNWGXCAEM2TVNBE9CD56G4",
+      "parent": "01KY44PF627J60X1WF3SAWWGBM",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/proposal-evidence.ts",
@@ -7317,10 +7317,10 @@
       "id": "01KXHNWGXCKM89XA43QBFDN85W",
       "slug": "reader-experience",
       "path": "reader-experience.mdx",
-      "url": "/wiki/wiki-interface-rendering-styling--01KXHNWGXCKM89XA43QBFDN85W",
-      "title": "Wiki interface, rendering & styling",
+      "url": "/wiki/reader-review-interface--01KXHNWGXCKM89XA43QBFDN85W",
+      "title": "Reader & review interface",
       "type": "overview",
-      "purpose": "The reusable browser components and styling and rendering boundaries that make wiki pages navigable and resilient.",
+      "purpose": "These Pages cover the application chrome, navigation, loading states, MDX components, search, and review controls.",
       "role": "category",
       "parent": null,
       "provenance": "structural",
@@ -7581,7 +7581,7 @@
       "type": "module",
       "purpose": "Explains ReviewPageEditor.tsx, the right-hand pane of the plan review screen that shows one selected draft page's full detail: its type badge and type-change menu, click-to-edit title/purpose/topic fields, the candidate-reference list with target-gap highlighting, the 'why this…",
       "role": "content",
-      "parent": "01KY44PF627J60X1WF3SAWWGBM",
+      "parent": "01KXHNWGXCKM89XA43QBFDN85W",
       "provenance": "outline",
       "references": [
         "src/components/wiki/plan/ReviewPageEditor.tsx",
@@ -7638,7 +7638,7 @@
       "type": "module",
       "purpose": "ReviewTree.tsx is the left-pane proposal list of the plan review screen: a grouped, collapsible view of the draft pages an outline run has proposed, grouped by PageType (flow, overview, module, glossary) with a per-group dot color, accent, label, and count, plus a per-page row s…",
       "role": "content",
-      "parent": "01KY44PF627J60X1WF3SAWWGBM",
+      "parent": "01KXHNWGXCKM89XA43QBFDN85W",
       "provenance": "outline",
       "references": [
         "src/components/wiki/plan/ReviewTree.tsx",
@@ -7775,7 +7775,7 @@
       "type": "flow",
       "purpose": "Documents how a root layout failure is converted into an isolated fallback document, including error logging, theme restoration, diagnostic rendering, and the retry action.",
       "role": "content",
-      "parent": null,
+      "parent": "01KXHNWGXC713YC2YYDSJDR396",
       "provenance": "outline",
       "references": [
         "src/app/global-error.tsx",
@@ -7800,7 +7800,7 @@
       "type": "flow",
       "purpose": "Documents how the root-segment error boundary logs route render failures and presents project-open recovery actions, including retrying the render, displaying diagnostic details, and navigating to the planning page.",
       "role": "content",
-      "parent": null,
+      "parent": "01KXHNWGXC713YC2YYDSJDR396",
       "provenance": "outline",
       "references": [
         "src/app/error.tsx",
@@ -7825,7 +7825,7 @@
       "type": "overview",
       "purpose": "Renders the recovery UI for errors occurring within application routes.",
       "role": "area",
-      "parent": null,
+      "parent": "01KXHNWGXC713YC2YYDSJDR396",
       "provenance": "outline",
       "references": [
         "src/app/error.tsx"
@@ -7846,7 +7846,7 @@
       "type": "flow",
       "purpose": "Traces the speculative background pass in scout-ahead.ts that re-scouts and re-merges the next planning batch's slices while the current batch's page generation is still streaming to the client, so the next 'Plan next coverage batch' click can reuse fresh results instead of payi…",
       "role": "content",
-      "parent": "01KXHNWGXCAEM2TVNBE9CD56G4",
+      "parent": "01KY44PY8FWM73B2HB4GT3MG76",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/scout-ahead.ts",
@@ -7939,7 +7939,7 @@
       "type": "flow",
       "purpose": "A planning batch re-scouts every selected Planning slice on each run — one LLM agent call per slice (runScouts → proposeSliceScout).",
       "role": "content",
-      "parent": "01KXGRDZGE2831C4M2ZA7GYSK4",
+      "parent": "01KY3X0G6T932G2RKGZ71SZCEM",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/scout-run.ts",
@@ -8083,7 +8083,7 @@
       "type": "module",
       "purpose": "Documents the complete Next.js-compatible security-header contract, including CSP directives, environment-specific policy differences, non-CSP browser protections, and integration of the returned header collection.",
       "role": "content",
-      "parent": null,
+      "parent": "01KXHNWGXC713YC2YYDSJDR396",
       "provenance": "outline",
       "references": [
         "src/lib/http/security-headers.ts",
@@ -8334,7 +8334,7 @@
       "type": "overview",
       "purpose": "Caches codebase survey results so planning and generation can reuse prior structural evidence.",
       "role": "area",
-      "parent": null,
+      "parent": "01KY44PF627J60X1WF3SAWWGBM",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/survey-cache.ts"
@@ -8414,7 +8414,7 @@
       "type": "overview",
       "purpose": "Transform component class names and CSS-first theme declarations into the application",
       "role": "area",
-      "parent": "01KXHNWGXCKM89XA43QBFDN85W",
+      "parent": "01KYYBWMM92S26PT0QZM09X7W5",
       "provenance": "agent-expand",
       "references": [
         "components.json",
@@ -8526,7 +8526,7 @@
       "type": "flow",
       "purpose": "An AI agent about to write a helper that already exists in the repo is the failure this loop exists to catch.",
       "role": "content",
-      "parent": "01KX7P4V30NTK9VN6P590NX758",
+      "parent": "01KY2TZ2EWRWPDAZ9CDTW2FFEW",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/schema.ts",
@@ -9064,7 +9064,7 @@
       "type": "flow",
       "purpose": "Several generation passes need the same thing from an AI agent: a block of structured JSON, extracted from noisy stdout, parsed, checked against a Zod schema, run through a domain validation, and — when any of that fails — retried once with the errors folded back into the next p…",
       "role": "content",
-      "parent": "01KVVYDKKCYH7BVQH2V7XA6S04",
+      "parent": "01KYY5WHAFC336XR84EZMW2ACE",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/agent-json.ts",
@@ -9142,7 +9142,7 @@
       "type": "flow",
       "purpose": "CodeWiki has two write paths that produce the same kind of page.",
       "role": "content",
-      "parent": "01KXKQG9NYZMYFR8BXY97PVZBV",
+      "parent": "01KXMXEGW015EXKB0GRVB9WE31",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/authoring-guide.ts"
@@ -9246,7 +9246,7 @@
       "type": "module",
       "purpose": "token-usage.ts answers one question the CLI adapter can't: roughly how many tokens did this run spend, and on which half of the pipeline.",
       "role": "content",
-      "parent": "01KXGRDZGE2831C4M2ZA7GYSK4",
+      "parent": "01KWBCK9ZFHGV2359MFCC73SAS",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/token-usage.ts",
@@ -9609,7 +9609,7 @@
       "type": "module",
       "purpose": "Explains the client-side error boundary that catches render-time throws inside an individual wiki page, distinguishing it from the compile-time gate that handles malformed pages before render, and how a reader recovers from a failed render without losing navigation.",
       "role": "content",
-      "parent": "01KXHNWGXCKM89XA43QBFDN85W",
+      "parent": "01KYYBWMM92S26PT0QZM09X7W5",
       "provenance": "outline",
       "references": [
         "src/app/(app)/wiki/[slug]/error.tsx",
@@ -9705,10 +9705,10 @@
       "id": "01KYHE0H93E44PVDGBNQPC65DA",
       "slug": "wiki-write-primitives-and-apis",
       "path": "wiki-write-primitives-and-apis.mdx",
-      "url": "/wiki/page-generation-organization-persistence--01KYHE0H93E44PVDGBNQPC65DA",
-      "title": "Page generation, organization & persistence",
+      "url": "/wiki/page-generation-persistence--01KYHE0H93E44PVDGBNQPC65DA",
+      "title": "Page generation & persistence",
       "type": "overview",
-      "purpose": "The content-engine and filesystem primitives that create, organize, validate, and safely publish wiki Pages.",
+      "purpose": "These Pages cover proposal synthesis, page generation, compilation, migration, file placement, and durable writes.",
       "role": "category",
       "parent": null,
       "provenance": "structural",
@@ -9849,7 +9849,7 @@
       "type": "glossary",
       "purpose": "A WikiTarget is the answer to the one question every CodeWiki request must settle before it touches disk: which codebase, and which wiki directory?",
       "role": "content",
-      "parent": "01KVX7VWB4F86C0BWZD2EKVRKK",
+      "parent": "01KVVYC37EPN5BNVWPRMW20VNX",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/target.ts"

@@ -28,6 +28,22 @@ const PAGES: PageSummary[] = [
     type: "concept",
     generatedAt: "2026-07-01T00:00:00.000Z",
     id: "p-token",
+    parent: "p-auth",
+  },
+  {
+    slug: "audit-log",
+    title: "Audit log",
+    type: "module",
+    generatedAt: "2026-07-01T00:00:00.000Z",
+    id: "p-audit",
+    parent: "p-token",
+  },
+  {
+    slug: "billing-flow",
+    title: "Billing flow",
+    type: "flow",
+    generatedAt: "2026-07-01T00:00:00.000Z",
+    id: "p-billing",
     parent: null,
   },
 ];
@@ -155,5 +171,111 @@ describe("WikiSidebar small-screen drawer", () => {
       screen.getByRole("link", { name: /plan pages/i }),
     );
     expect(panel).toContainElement(screen.getByRole("link", { name: /graph/i }));
+  });
+});
+
+describe("WikiSidebar page tree controls", () => {
+  it("uses a separate, larger disclosure button from the page link", async () => {
+    const user = userEvent.setup();
+    render(<WikiSidebar pages={PAGES} />);
+
+    const collapse = screen.getByRole("button", {
+      name: "Collapse Auth flow section",
+    });
+    expect(screen.queryByRole("heading", { name: "Pages" })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Collapse all page sections" }),
+    ).toHaveClass("size-6");
+    expect(collapse).toHaveClass("size-6");
+    expect(collapse).toHaveAttribute("aria-expanded", "true");
+    expect(collapse).toHaveClass("size-6");
+    expect(screen.queryByRole("heading", { name: "Pages" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /auth flow/i })).toBeInTheDocument();
+
+    await user.click(collapse);
+
+    expect(collapse).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("link", { name: /token refresh/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /auth flow/i })).toHaveAttribute(
+      "href",
+      expect.stringContaining("auth-flow"),
+    );
+  });
+
+  it("filters matching pages while keeping their ancestor path visible", async () => {
+    const user = userEvent.setup();
+    render(<WikiSidebar pages={PAGES} />);
+
+    await user.type(screen.getByRole("textbox", { name: "Filter pages" }), "audit");
+
+    expect(screen.getByRole("link", { name: /audit log/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /token refresh/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /auth flow/i })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /billing flow/i })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Collapse Auth flow section" }),
+    ).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("1 match")).toBeInTheDocument();
+  });
+
+  it("restores the prior collapse state when a filter is cleared", async () => {
+    const user = userEvent.setup();
+    render(<WikiSidebar pages={PAGES} />);
+
+    await user.click(
+      screen.getByRole("button", { name: "Collapse Auth flow section" }),
+    );
+    await user.type(screen.getByRole("textbox", { name: "Filter pages" }), "audit");
+    expect(screen.getByRole("link", { name: /audit log/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Clear page filter" }));
+
+    expect(screen.queryByRole("link", { name: /audit log/i })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Expand Auth flow section" }),
+    ).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("reports when the page filter has no matches", async () => {
+    const user = userEvent.setup();
+    render(<WikiSidebar pages={PAGES} />);
+
+    await user.type(screen.getByRole("textbox", { name: "Filter pages" }), "missing");
+
+    expect(screen.getByRole("status")).toHaveTextContent("No pages match");
+    expect(screen.getByRole("status")).toHaveTextContent("missing");
+  });
+
+  it("collapses and expands all branches while keeping the active path open", async () => {
+    const user = userEvent.setup();
+    pathname.current = "/wiki/audit-log";
+    render(<WikiSidebar pages={PAGES} />);
+
+    await user.click(
+      screen.getByRole("button", { name: "Collapse all page sections" }),
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Collapse Auth flow section" }),
+    ).toHaveAttribute("aria-expanded", "true");
+    expect(
+      screen.getByRole("button", { name: "Collapse Token refresh section" }),
+    ).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("link", { name: /audit log/i })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(
+      screen.getByRole("button", { name: "Expand all page sections" }),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "Expand all page sections" }),
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Collapse all page sections" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /token refresh/i })).toBeInTheDocument();
   });
 });

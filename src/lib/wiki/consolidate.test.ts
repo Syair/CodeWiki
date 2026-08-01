@@ -76,6 +76,75 @@ describe("proposeConsolidation", () => {
     expect(proposeConsolidation(m).reparents).toHaveLength(0);
   });
 
+  it("proposes moving a mis-filed content page when another parent fits materially better", () => {
+    const m = buildRoutingMap([
+      {
+        ...page("ID_OLD", "old-area", "Old Area", "overview", ["shared.ts", "legacy.ts"]),
+        role: "area",
+      },
+      {
+        ...page("ID_NEW", "new-area", "New Area", "overview", ["shared.ts", "feature.ts", "new.ts"]),
+        role: "area",
+      },
+      {
+        ...page("ID_PAGE", "mis-filed", "Mis-filed page", "flow", ["shared.ts", "feature.ts"]),
+        parent: "ID_OLD",
+      },
+    ]);
+
+    const { reparents } = proposeConsolidation(m, { mergeThreshold: 1.1 });
+
+    expect(reparents).toHaveLength(1);
+    expect(reparents[0]).toMatchObject({
+      page: "ID_PAGE",
+      currentParent: "ID_OLD",
+      newParent: "ID_NEW",
+      currentScore: 0.5,
+      score: 1,
+      improvement: 0.5,
+      confident: true,
+    });
+  });
+
+  it("does not move an existing child for a small parent-fit improvement", () => {
+    const refs = Array.from({ length: 10 }, (_, i) => `src/${i}.ts`);
+    const m = buildRoutingMap([
+      {
+        ...page("ID_OLD", "old-area", "Old Area", "overview", refs.slice(0, 5)),
+        role: "area",
+      },
+      {
+        ...page("ID_NEW", "new-area", "New Area", "overview", refs.slice(0, 6)),
+        role: "area",
+      },
+      {
+        ...page("ID_PAGE", "stable-page", "Stable page", "flow", refs),
+        parent: "ID_OLD",
+      },
+    ]);
+
+    expect(proposeConsolidation(m, { mergeThreshold: 1.1 }).reparents).toHaveLength(0);
+  });
+
+  it("does not use ordinary reference overlap to move a direct Category child", () => {
+    const m = buildRoutingMap([
+      {
+        ...page("ID_CAT", "category", "Category", "overview", []),
+        role: "category",
+      },
+      {
+        ...page("ID_HUB", "hub", "Hub", "overview", ["feature.ts"]),
+        role: "area",
+      },
+      {
+        ...page("ID_PAGE", "categorized-page", "Categorized page", "flow", ["feature.ts"]),
+        parent: "ID_CAT",
+      },
+    ]);
+
+    expect(proposeConsolidation(m, { mergeThreshold: 1.1 }).reparents).toHaveLength(0);
+  });
+
   it("never re-parents an orphan under its own descendant (single-op cycle)", () => {
     // Root P owns child D. D's refs are a superset of P's, so P's best subset-
     // match is D — but D sits below P, so P→D would close a cycle. The edge
@@ -167,6 +236,7 @@ describe("enrichProposal", () => {
     });
     expect(enriched.merges[0].dissolve.id).toBe("ID_E");
     expect(enriched.reparents[0].page.id).toBe("ID_D");
+    expect(enriched.reparents[0].currentParent).toBeNull();
     expect(enriched.reparents[0].newParent).toMatchObject({ id: "ID_C", slug: "wiki-layer" });
   });
 });
