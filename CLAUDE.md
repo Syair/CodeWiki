@@ -1,4 +1,69 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
 # CodeWiki
+
+Next.js web app + CLI + MCP server that generates and maintains a citation-backed MDX wiki for a local codebase, with per-symbol drift detection so Pages can be repaired as the code changes. Published to npm as `@syair/codewiki` (prebuilt standalone dist, ADR-0008).
+
+## Commands
+
+Package manager is pnpm (`packageManager: pnpm@11.13.1`, requires Node >=22 for development; the published CLI supports Node >=20.9).
+
+```bash
+pnpm install             # Run after pulling; no command installs deps implicitly
+pnpm dev                 # Dev server (documents this repo itself by default)
+CODEWIKI_TARGET=/abs/path pnpm dev   # Document another repository
+pnpm lint                # ESLint
+pnpm typecheck           # Native TypeScript compiler (tsc)
+pnpm typecheck:compat    # TypeScript 6 compatibility check (tsc6)
+pnpm test                # Vitest suite
+pnpm test src/lib/drift/hash.test.ts   # Single test file
+pnpm test:watch          # Vitest watch mode
+pnpm verify              # lint + typecheck + test — run before opening a PR
+pnpm test:e2e            # Playwright journeys + axe accessibility scan
+pnpm test:e2e:install    # One-time Chromium install (--with-deps)
+pnpm test:e2e e2e/reader.spec.ts       # Single e2e spec
+pnpm build:dist          # Publishable app + MCP bundles (what prepack runs)
+pnpm mcp:dev             # Run the MCP server from source (tsx src/lib/mcp/main.ts)
+```
+
+Run `pnpm test:e2e` for UI or route changes. CI (`.github/workflows/ci.yml`) runs lint/typecheck/test on Ubuntu **and Windows** — path, line-ending, and case-sensitivity bugs are real here; use `node:path` helpers and never assume `/` separators or LF.
+
+### Test layout
+
+Vitest config uses explicit include globs split **by extension**, with tests co-located next to source:
+
+- `*.test.ts` in `src/**` or `scripts/**` → node environment
+- `*.test.tsx` in `src/**` → jsdom environment (setup: `src/test/setup-dom.ts`)
+
+A test outside those patterns is silently never collected — name component tests `.test.tsx` and keep tests next to the file they cover.
+
+E2E specs (`e2e/`) run serially (one worker, one dev server on port 3210) against the checked-in `.codewiki/` wiki as fixture. Keep them content-agnostic: address pages by role/position, never by title.
+
+## Architecture
+
+The core domain: a **Page** is a user-owned MDX file with frontmatter (immutable `id`, `references`, `capabilities`, drift hashes) living in a **wiki dir** (default `<target>/.codewiki`). Every read/write resolves a **WikiTarget** — the (source root, wiki dir) pair — via one of two adapters: the app adapter (`resolveAppWikiTarget`, honors the multi-project registry) or the agent adapter (`resolveAgentWikiTarget`, driven by `CODEWIKI_TARGET`/`CODEWIKI_WIKI_DIR` env). The Pages are the source of truth; `.codewiki/index.json` (the **Routing map**) is a derived, rebuildable cache.
+
+- `src/app/(app)/wiki/` — reader routes: `[slug]` (pages), `plan`, `coverage`, `drift`, `graph`, `catchup`, `consolidate`, `models`.
+- `src/app/api/` — operation endpoints the UI calls: `generate`, `outline` (planning/approval), `drift`, `refresh`, `repair`, `expand`, `consolidate`, `coverage-map`, `source`, `projects`, etc.
+- `src/lib/wiki/` — the core: page read/write/validation, MDX compile, routing-map indexing, coverage, capability search, categories/consolidation, and `code-graph/` (import-graph build + Louvain clustering that bootstraps Areas, ADR-0022).
+- `src/lib/drift/` — Reference resolution and drift detection via per-symbol hashes (ADR-0002), built on `web-tree-sitter` WASM grammars. These are loaded via `fs` at runtime, kept external to the server bundle, and force-included per-route in `next.config.ts` — touch that config when adding routes that resolve symbols.
+- `src/lib/agents/` — the **Agent** abstraction (ADR-0006/0042): detection and invocation of local CLI agents (`claude`, `codex`) plus the DeepSeek API agent with bounded read-only repository tools and a per-invocation repository-access policy (`none`/`scoped`/`full`, ADR-0043).
+- `src/lib/mcp/` — the stdio MCP server (**Live endpoint**, ADR-0020): read ops (routing map, pages, source, coverage, drift, dedup/capability search) and validated writes (`save_page` Direct authoring, `revalidate_page`). Bundled by `scripts/build-mcp.mjs` (esbuild) into the published package.
+- `src/lib/projects/` — machine-local project registry under `~/.codewiki/` (not part of any project wiki).
+- `src/lib/catchup/` — Monday-catchup delta view and the review queue for autonomously grown pages.
+- `bin/` — thin shims for the three published binaries (`codewiki`, `codewiki-mcp`, `codewiki-drift-nudge`); must keep LF line endings (`pnpm check:bin-eol`).
+- `skills/` — portable SKILL.md files shipped in the npm package for consuming agents.
+- `.codewiki/` — this repo's own dogfooded wiki; also the e2e fixture. Regenerated artifacts, not hand-edited docs.
+
+## Conventions
+
+- **Read `CONTEXT.md` first** — it is the project glossary. Use its canonical vocabulary (Page, Reference, Drift, Coverage, Area, Category, Routing map, Live endpoint, WikiTarget, Agent, …) in code, comments, issues, and PRs, and avoid the synonyms each entry lists under "_Avoid_". "Agent" is the repository-aware execution boundary, never a synonym for the model.
+- **`docs/adr/`** holds the architectural decisions (0001–0046). Read the ADRs touching your area before changing it; if a change contradicts one, surface the conflict explicitly instead of silently overriding.
+- Comments in this codebase carry rationale and constraints (often citing ADRs), not narration — match that style.
+- The MDX component vocabulary (`<Citation>`, `<CrossLink>`, `<Mermaid>`, …) is intentionally small; adding a component is an ADR-level decision (ADR-0004/0033).
+- CodeWiki stamps page identity, provenance, and drift evidence itself — never take `id`, `generated_at_sha`, or drift hashes from an agent/caller.
 
 ## Agent skills
 
