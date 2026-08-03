@@ -148,6 +148,12 @@ describe("dist/ assembly", () => {
     expect(source).toContain('for (const pkg of ["sharp", "@img"])');
     expect(source).toContain('rm(join(dist, "node_modules", pkg)');
   });
+
+  it("keeps Mermaid external so server validation initializes DOMPurify after JSDOM", () => {
+    expect(nextConfig.serverExternalPackages).toEqual(
+      expect.arrayContaining(["web-tree-sitter", "mermaid"]),
+    );
+  });
 });
 
 describe("local verification", () => {

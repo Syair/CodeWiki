@@ -25,7 +25,11 @@ const nextConfig: NextConfig = {
   images: { unoptimized: true },
   // web-tree-sitter is an emscripten module that locates its WASM at runtime
   // via fs — it must stay external to the server bundle (see lib/drift).
-  serverExternalPackages: ["web-tree-sitter"],
+  // Mermaid must also remain external on the server: renderability.ts creates
+  // a private DOM before dynamically importing it, so DOMPurify initializes
+  // against that Window. Bundling Mermaid lets the server evaluate DOMPurify
+  // earlier and turns valid charts into `addHook is not a function` failures.
+  serverExternalPackages: ["web-tree-sitter", "mermaid"],
   // The grammar WASM binaries are read with fs at runtime (never imported),
   // so file tracing can't discover them. Force them into the standalone
   // output for every route that can touch drift capture/check.
