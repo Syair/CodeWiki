@@ -1,11 +1,11 @@
 ---
 title: Planning decision lifecycle
 type: flow
-generated_at_sha: 8b5f093
-generated_at: 2026-07-22T14:31:03.435Z
+generated_at_sha: 7f8ada2
+generated_at: 2026-08-03T06:01:27.352Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/app/api/outline/decision/route.ts
@@ -18,75 +18,15 @@ references:
     body_hash: 7ea7a8be1bf129eb
     signature_hash: b5a3c34290d33833
   - kind: symbol
-    path: src/lib/wiki/planning-decision-ops.ts
-    symbol: restorePlanningDecision
-    body_hash: 3547dcf299a1bf54
-    signature_hash: 722fea91264c4c7f
-  - kind: symbol
-    path: src/lib/wiki/planning-decision-ops.ts
-    symbol: clearAllPlanningDecisions
-    body_hash: 83e6302cf9669ae5
-    signature_hash: bfbd77c210f8c3c6
-  - kind: symbol
-    path: src/lib/projects/registry.ts
-    symbol: savePlanningDecision
-    body_hash: c4e5fef0376e6fab
-    signature_hash: 7843112a203d0a9f
-  - kind: symbol
-    path: src/lib/projects/registry.ts
-    symbol: removePlanningDecision
-    body_hash: 96bc6a23463bce33
-    signature_hash: 544a79308ca26ffe
-  - kind: symbol
-    path: src/lib/projects/registry.ts
-    symbol: clearPlanningDecisions
-    body_hash: b3cefdf9b7fdfd47
-    signature_hash: 59353a2eb9098cfb
-  - kind: symbol
-    path: src/lib/wiki/outline-state.ts
-    symbol: patchState
-    body_hash: a777e8a291f024ef
-    signature_hash: c13ace152d66597b
-  - kind: symbol
-    path: src/lib/wiki/outline-state.ts
-    symbol: removeDraftPage
-    body_hash: 877d4fbeca74d45f
-    signature_hash: a888f74f40816e7b
-  - kind: symbol
     path: src/lib/wiki/outline-state.ts
     symbol: getState
     body_hash: c7419e45d91f24fd
     signature_hash: dc09d69a832aa544
   - kind: symbol
     path: src/lib/wiki/planning-decisions.ts
-    symbol: planningDecisionKey
-    body_hash: 13f27d7da8e43c59
-    signature_hash: 300aeba91585031b
-  - kind: symbol
-    path: src/lib/wiki/planning-decisions.ts
-    symbol: decisionIsActive
-    body_hash: bce1fead230af46f
-    signature_hash: 3c2c2861cd99f530
-  - kind: symbol
-    path: src/lib/wiki/planning-decisions.ts
-    symbol: prunePlanningDecisions
-    body_hash: "9724714e44189730"
-    signature_hash: 3c879d604a525f4f
-  - kind: symbol
-    path: src/lib/wiki/planning-decisions.ts
-    symbol: makePlanningDecision
-    body_hash: e28b2fe16d58f5ce
-    signature_hash: 0d578f547406fa6e
-  - kind: symbol
-    path: src/lib/wiki/planning-decisions.ts
-    symbol: activeDecisionFor
-    body_hash: f3f65b9fde792e2d
-    signature_hash: 290ce3b401cde899
-  - kind: symbol
-    path: src/lib/wiki/proposal-evidence.ts
-    symbol: ProposalEvidence
-    body_hash: 10a99657e6119ba2
-    signature_hash: 31a3a1972001fa44
+    symbol: PlanningDecision
+    body_hash: 32106b7069962abf
+    signature_hash: 47f924ba37ba3be0
 capabilities:
   - path: src/lib/wiki/planning-decisions.ts
     symbol: planningDecisionKey
@@ -219,6 +159,8 @@ All three ops follow the same shape, and it's deliberate: **the registry write h
   end
   Route-->>UI: ActionResult`}
 />
+
+### Failure behavior
 
 This ordering is why the code comment in `hidePlanningProposal` reads "persist before hiding: a failed registry write must leave review unchanged." If the mutation ran first, a disk write failure would strand the reviewer's screen in a state that disagrees with what's durably recorded — the page would vanish from `draftPages` in memory, but reappear on the next server restart because nothing was ever saved. Persisting first makes the two stores consistent by construction: either both agree the decision happened, or neither does.
 

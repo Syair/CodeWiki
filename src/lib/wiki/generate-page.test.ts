@@ -280,6 +280,46 @@ describe("generatePage (fake agent)", () => {
     expect(events.some((e) => e.kind === "validation-error")).toBe(true);
   });
 
+  it("feeds a Mermaid parser error into the existing repair retry", async () => {
+    const brokenDiagram = [
+      '<Mermaid title="Credential removal" chart={`sequenceDiagram',
+      "  participant Store",
+      "  participant Disk",
+      "  Store->>Disk: delete provider; remove file if empty",
+      '`} />',
+    ].join("\n");
+    const repairedDiagram = brokenDiagram.replace(
+      "delete provider; remove file if empty",
+      "delete provider, remove file if empty",
+    );
+    const agent = createFakeAgent({
+      respond: [
+        validPage("Credential lifecycle", brokenDiagram),
+        validPage("Credential lifecycle", repairedDiagram),
+      ],
+    });
+
+    const result = await generatePage({
+      agent,
+      topic: "Credential lifecycle",
+      cwd,
+      wikiDir,
+      git: fakeGit,
+    });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.attempts).toBe(2);
+    expect(agent.calls).toHaveLength(2);
+    expect(agent.calls[1].prompt).toContain('Mermaid "Credential removal"');
+    expect(agent.calls[1].prompt).toContain("Parse error on line 4");
+    const written = await readFile(
+      join(wikiDir, "credential-lifecycle.mdx"),
+      "utf8",
+    );
+    expect(written).toContain("delete provider, remove file if empty");
+    expect(written).not.toContain("delete provider; remove file if empty");
+  });
+
   it("validates and writes a prefetched grouped document without another Agent call", async () => {
     const agent = createFakeAgent({ respond: "should not run" });
     const extracted = extractMdx(validPage("Grouped auth"));

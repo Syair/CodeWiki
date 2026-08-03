@@ -1,8 +1,8 @@
 ---
 title: Planning brief
 type: module
-generated_at_sha: f27be49
-generated_at: 2026-08-03T03:22:22.722Z
+generated_at_sha: 7f8ada2
+generated_at: 2026-08-03T06:01:27.238Z
 generated_by:
   agent_id: direct
   version: null
@@ -140,7 +140,7 @@ The budget walk is intentionally simple: it never reorders pages to pack more in
 
 `buildPlanningBrief` has no callers inside itself — it's consumed by two agent-facing paths that both need "what does the wiki already have" context, scoped to what's currently being worked on:
 
-- <CrossLink id="01KXG5R54GK7BJ4Y9A0HR9BBQ4" page="Merge synthesis" /> — `scout-ahead.ts` and `planning-ops.ts` build a brief with `focusFiles`/`focusAreaIds` drawn from the active Planning slices, then pass `brief.text` into <Citation path="src/lib/wiki/merge-run.ts" symbol="mergeScoutProposals" /> as `planningBrief`. <Citation path="src/lib/wiki/merge-run.ts" symbol="buildMergePrompt" /> folds it into the bounded semantic merge prompt under a `## Existing wiki Planning Brief` heading, alongside resolved and existing-page titles, so the merge step can avoid proposing pages that duplicate what's already documented near the current focus.
+- <CrossLink id="01KYY6TRGDWKX64M41SMTRDM0Z" page="Merge synthesis" /> — `scout-ahead.ts` and `planning-ops.ts` build a brief with `focusFiles`/`focusAreaIds` drawn from the active Planning slices, then pass `brief.text` into <Citation path="src/lib/wiki/merge-run.ts" symbol="mergeScoutProposals" /> as `planningBrief`. <Citation path="src/lib/wiki/merge-run.ts" symbol="buildMergePrompt" /> folds it into the bounded semantic merge prompt under a `## Existing wiki Planning Brief` heading, alongside resolved and existing-page titles, so the merge step can avoid proposing pages that duplicate what's already documented near the current focus.
 - <CrossLink id="01KXG5VVGYFXZ5Q0BAV0V1C7GJ" page="Scout-result caching" /> — <Citation path="src/lib/wiki/scout-ahead.ts" symbol="runScoutAhead" />'s provisional-recheck path rebuilds the brief from the freshly recomputed routing map (`graph.map`) before re-running merge, keeping the "existing wiki" context current even when scouted results are being revalidated against a changed map.
 
 `planning-ops.ts` also calls `buildPlanningBrief` with no focus arguments (`{ map: graph.map }`) for the `discovery` intent and the no-gaps terminal states, where there's no specific slice to focus on — the brief then degrades to structural pages plus the title-sorted remainder, still bounded by the same budget.

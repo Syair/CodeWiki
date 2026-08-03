@@ -309,7 +309,7 @@ The success case returns a `PreparedRefresh`: the raw source, the split page, th
     alt either revision moved
       Lock-->>refreshPage: conflict
     else both match
-      Lock->>Lock: stamp generated_at_sha/generated_at/generated_by; drop verified_*
+      Lock->>Lock: stamp generated metadata, drop verified fields
       Lock->>Lock: captureReferenceHashesStrict + re-validate + writePage
       Lock-->>refreshPage: updated
     end
@@ -323,7 +323,7 @@ The success case returns a `PreparedRefresh`: the raw source, the split page, th
 
 ### The propose/validate/one-retry loop
 
-Whichever way the raw response arrived, it goes through the same pipeline: `parseProposal` turns it into a `{ disposition: "patch", edits }` or `{ disposition: "unchanged" }` shape (or parse errors); a `patch` disposition's edits go through `applyAnchoredEdits`, which requires every `find` anchor to match the current body **exactly once** and refuses overlapping edits; the resulting body is checked by `validateCandidate` — component contract preservation (Citation/CrossLink counts must match the original), `validateComponents`, `validatePageCompleteness`, cross-link target resolution, and a real MDX compile via `validatePageCompiles`.
+Whichever way the raw response arrived, it goes through the same pipeline: `parseProposal` turns it into a `{ disposition: "patch", edits }` or `{ disposition: "unchanged" }` shape (or parse errors); a `patch` disposition's edits go through `applyAnchoredEdits`, which requires every `find` anchor to match the current body **exactly once** and refuses overlapping edits; the resulting body is checked by `validateCandidate` — component contract preservation (Citation/CrossLink counts must match the original), `validatePageCompleteness`, cross-link target resolution, and the shared renderability gate, which compiles the MDX and parses every Mermaid chart.
 
 An `unchanged` disposition returns `revalidation-required` immediately — this seam never writes on an "unchanged" verdict from an Agent; only a human or direct-authority caller through `revalidatePage` can make that stick. Any error from parsing, applying, or validating collects into `errors` and drives exactly **one** retry: `buildRetryPrompt` re-sends the original prompt plus the rejected response and the reasons it failed, and the loop re-parses the reply. If `attempts` is already `2` when a second failure happens, `refreshPage` gives up and returns `needs-full-repair` with those errors — there is no unbounded retry loop here.
 

@@ -1,8 +1,8 @@
 ---
 title: Catch-up & Project Registry
 type: overview
-generated_at_sha: f27be49
-generated_at: 2026-08-03T03:32:45.689Z
+generated_at_sha: 7f8ada2
+generated_at: 2026-08-03T06:01:25.228Z
 generated_by:
   agent_id: direct
   version: null
@@ -80,7 +80,7 @@ references:
 id: 01KVVYDD0YWJA7JY7GRH11WMQJ
 provenance: outline
 role: area
-parent: 01KXHNWGXC28JVG9X3Y6BKB3ZC
+parent: 01KZ39HMF0V44CN23DF4DNG7RK
 ---
 
 This subsystem answers two questions for a returning reader: *which codebase am I looking at?* and *what changed in it since I last looked?* It pairs a **cross-project registry** — one running CodeWiki process can target many codebases — with the **Monday catch-up engine** (ADR-0012), which computes a git delta from a personal baseline and maps it onto the wiki's pages. The registry is the system's only piece of durable per-user state; the catch-up engine reads that state but stays pure with respect to it.

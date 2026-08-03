@@ -1,8 +1,8 @@
 ---
 title: areaFilesFromReferences
 type: module
-generated_at_sha: f27be49
-generated_at: 2026-08-03T03:30:12.174Z
+generated_at_sha: 7f8ada2
+generated_at: 2026-08-03T06:01:24.821Z
 generated_by:
   agent_id: direct
   version: null
@@ -101,7 +101,7 @@ The loader reads the page, checks its structural role, and computes the claimed 
   caption="Both loaders funnel through the same three checks before delegating file recovery to areaFilesFromReferences — neither maintains its own file list."
   chart={`flowchart TD
   A[readPage: load raw MDX by slug] --> B[splitPage: frontmatter + body]
-  B --> C{roleOf(frontmatter) === "area"?}
+  B --> C{"roleOf(frontmatter) === area?"}
   C -- no --> D[return null]
   C -- yes --> E["areaFilesFromReferences(frontmatter.references)"]
   E --> F["AreaOverviewInfo { id, title, files }"]`}

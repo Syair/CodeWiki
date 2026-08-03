@@ -4,13 +4,86 @@ title: Agent model compatibility
 type: overview
 role: area
 provenance: outline
-purpose: Matches configured models to the capabilities of installed coding-agent CLIs and provides safe fallbacks.
+purpose: Explains how CodeWiki combines fixed model allowlists with live CLI capabilities and falls back safely when runtime discovery is unavailable.
 generated_at_sha: bd550cc
 generated_at: 2026-08-01T08:30:27.857Z
 references:
-  - kind: file
+  - kind: symbol
     path: src/lib/agents/model-compat.ts
+    symbol: filterModelConfigForRuntime
+    body_hash: c5d6acd522e769a9
+    signature_hash: 42ee7e5159149444
+  - kind: symbol
+    path: src/lib/agents/model-compat.ts
+    symbol: runtimeEfforts
+    body_hash: 0b006889e61061dc
+    signature_hash: d07e29f264422bba
+  - kind: symbol
+    path: src/lib/agents/model-compat.ts
+    symbol: cliDefaultOnly
+    body_hash: 71323990cd6704f1
+    signature_hash: 7393ac309bd0f4ef
+  - kind: symbol
+    path: src/lib/agents/detect.ts
+    symbol: probeModelCatalog
+    body_hash: e89cd7e5d4171fe0
+    signature_hash: c2390d7735c16778
+  - kind: symbol
+    path: src/lib/agents/detect.ts
+    symbol: detect
+    body_hash: 13f2dce14f9cf54f
+    signature_hash: 70f132e2e1ac0f96
+  - kind: symbol
+    path: src/lib/agents/catalog.ts
+    symbol: AGENTS
+    body_hash: a563ccafa700c853
+    signature_hash: c567d1ee62e17c39
+capabilities:
+  - path: src/lib/agents/model-compat.ts
+    symbol: filterModelConfigForRuntime
+    purpose: intersect a catalog model allowlist with models and effort levels reported by an installed CLI
+    status: exported
+    body_hash: c5d6acd522e769a9
+    signature_hash: 42ee7e5159149444
 parent: 01KY44PY8FWM73B2HB4GT3MG76
 ---
 
-Matches configured models to the capabilities of installed coding-agent CLIs and provides safe fallbacks.
+CodeWiki never treats a provider catalog or an installed CLI as the sole authority for a pinned model choice. It begins with a fixed, argv-safe allowlist from the Agent catalog, then narrows that list when a CLI can report the models and reasoning efforts available in the current runtime. If discovery is unavailable, CodeWiki omits the model override and lets the CLI choose a compatible default.
+
+<AtAGlance
+  purpose="Offer only model and effort choices that are both catalog-approved and usable by the installed Agent runtime."
+  inputs="An Agent catalog entry and optional runtime model-catalog JSON"
+  outputs="A filtered model configuration, compatibility source, and optional fallback warning"
+  guarantees="Runtime discovery can only remove catalog choices; malformed or missing discovery never creates an unvalidated argv value."
+  boundary="Compatibility filtering only; preference storage, picker rendering, and invocation happen in adjacent modules."
+/>
+
+## Two authorities, one safe choice
+
+The catalog in `src/lib/agents/catalog.ts` is CodeWiki's trust boundary. Its model identifiers and effort fragments are fixed constants that may safely reach a CLI process. Runtime discovery is an availability boundary: it can prove that a catalog-approved choice is usable by the installed CLI, but it cannot add a model that CodeWiki did not already allowlist. <Citation path="src/lib/agents/catalog.ts" symbol="AGENTS" /> <Citation path="src/lib/agents/model-compat.ts" symbol="filterModelConfigForRuntime" />
+
+For a CLI with no `modelDiscovery` configuration, `filterModelConfigForRuntime` returns the catalog model configuration unchanged with source `static`. Codex has discovery probes, so detection asks the installed binary for a model catalog and passes the first successful response into the filter. <Citation path="src/lib/agents/detect.ts" symbol="probeModelCatalog" /> <Citation path="src/lib/agents/detect.ts" symbol="detect" />
+
+## Runtime intersection
+
+When the probe returns a JSON object with a `models` array, the filter builds a map keyed by model `slug`. Entries marked with `visibility: "hide"`, malformed entries, and runtime-only models absent from CodeWiki's allowlist are ignored. The resulting picker options preserve catalog order while containing only the allowlisted model ids also reported by the CLI. <Citation path="src/lib/agents/model-compat.ts" symbol="filterModelConfigForRuntime" />
+
+Effort levels are intersected independently for each retained model. `runtimeEfforts` reads `supported_reasoning_levels[].effort` into a set, and the filter keeps only effort ids present in both that set and the catalog option. A model may therefore remain selectable while offering fewer effort choices than its static catalog entry. <Citation path="src/lib/agents/model-compat.ts" symbol="runtimeEfforts" />
+
+| Compatibility source | Trigger | Model choices shown | Invocation behavior |
+| --- | --- | --- | --- |
+| `static` | The Agent has no runtime-discovery contract | Catalog allowlist | A selected catalog model may be pinned |
+| `runtime` | A valid runtime catalog was parsed | Catalog ∩ runtime models, with per-model effort intersection | Only the surviving fixed choices may be pinned |
+| `cli-default` | Probe output is absent, malformed, or lacks `models` | No pinned choices | CodeWiki omits the model flag and lets the CLI choose |
+
+## Failure is a non-pin, not a guess
+
+`cliDefaultOnly` deliberately copies the model configuration with an empty `options` array and returns a warning. This covers an older CLI that cannot list models, a failed probe, malformed JSON, and structurally invalid output. If a valid runtime catalog contains none of CodeWiki's approved model ids, the source remains `runtime`, but the result carries the equivalent warning that the CLI default will be used. <Citation path="src/lib/agents/model-compat.ts" symbol="cliDefaultOnly" /> <Citation path="src/lib/agents/model-compat.ts" symbol="filterModelConfigForRuntime" />
+
+This fallback matters because a stale pinned id can make an otherwise healthy CLI unusable. Omitting the override delegates compatibility to the installed CLI without weakening the argv allowlist: no provider-returned string is copied into process arguments.
+
+## Where the result goes
+
+Detection attaches the filtered model configuration and its `modelCompatibility` source/warning to each CLI Agent status. The Model Setup and shared selection controls consume that status to decide which model and effort chips to render; invocation later validates a requested pin against the same catalog-controlled configuration. API Agents such as DeepSeek use static model metadata rather than CLI discovery because their model ids are validated request parameters, not process arguments. <Citation path="src/lib/agents/detect.ts" symbol="detect" />
+
+For the UI lifecycle, see <CrossLink id="01KYY5NA63RYB88VVH0D260MRK" page="Model setup" /> and <CrossLink id="01KY3W7ERDJ41J7TE05HR656M9" page="Agent/model selection controls" />. For the API credential path that makes DeepSeek available, see <CrossLink id="01KYY6ACZ91J19E5S54F8GMYC1" page="DeepSeek credential lifecycle" />.

@@ -47,7 +47,8 @@ export default async function WikiPage({
   const currentHeadShaPromise = systemGit.headSha(cwd);
 
   // An externally-edited page can stop being valid wiki MDX; that must never
-  // crash the reader. Run the same two gates as `checkPageFormat` (ADR-0007)
+  // crash the reader. Run the same renderability gate as `checkPageFormat`
+  // (ADR-0007), including Mermaid grammar validation,
   // — the component allowlist scan catches rogue components, which compile
   // fine but throw mid-React-render, and the compile catches broken
   // frontmatter/MDX. On failure, fall back to the malformed view, which names

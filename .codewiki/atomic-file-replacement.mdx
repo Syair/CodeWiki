@@ -1,8 +1,8 @@
 ---
 title: Atomic file replacement
 type: module
-generated_at_sha: f27be49
-generated_at: 2026-08-03T03:32:45.381Z
+generated_at_sha: 7f8ada2
+generated_at: 2026-08-03T06:01:24.906Z
 generated_by:
   agent_id: direct
   version: null
@@ -61,7 +61,7 @@ capabilities:
 id: 01KYHDHB20VQXZ38C3VKD1NYG5
 provenance: outline
 purpose: Explains atomicReplace in atomic-file.ts, the single primitive every wiki write path (page publishing, routing-map writes, proposal-backlog persistence, planning-throughput history, project registry) uses to replace a text file without ever leaving a torn or half-written file on…
-parent: 01KXHNWGXC713YC2YYDSJDR396
+parent: 01KYYF3PBBTFNP4DHGM01KPY76
 ---
 
 `atomicReplace` is the one function every wiki write path calls instead of writing a file directly. It lives in **src/lib/wiki/atomic-file.ts** and does one job: replace the contents of a text file at `path` such that a reader — or a crash — never observes anything other than the old complete file or the new complete file.

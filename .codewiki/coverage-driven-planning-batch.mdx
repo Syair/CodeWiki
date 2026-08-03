@@ -71,7 +71,7 @@ parent: 01KWBCK9ZFHGV2359MFCC73SAS
 This page traces the whole **coverage planning batch** end to end: a reader clicking **Plan next coverage batch** on the `/wiki/coverage` view, through deterministic slice selection, bounded-parallel scouting, merge synthesis, and back into the outline pipeline's existing phase machine — one batch, from click to reviewable proposals (COD-94, ADR-0031).
 
 <Note type="info">
-The pieces this page stitches together each have their own dedicated page: <CrossLink id="01KXG5JWPMK74B78PK47CX4SM2" page="Live coverage computation" /> (the Gap list this batch reads), <CrossLink id="01KXG5JKRW07X1AD5FY6YJV961" page="Planning slices selection algorithm" /> (slice build and select), <CrossLink id="01KXG5R54GK7BJ4Y9A0HR9BBQ4" page="Scout run over planning slices" /> (the bounded-parallel scout wave), and <CrossLink id="01KXG5R54GK7BJ4Y9A0HR9BBQ4" page="Merge synthesis" /> (dedup and budget cap). This page is the map of how those pieces connect and land in the existing state machine — read them for the mechanics inside each step.
+The pieces this page stitches together each have their own dedicated page: <CrossLink id="01KXG5JWPMK74B78PK47CX4SM2" page="Live coverage computation" /> (the Gap list this batch reads), <CrossLink id="01KXG5JKRW07X1AD5FY6YJV961" page="Planning slices selection algorithm" /> (slice build and select), <CrossLink id="01KYY6TRGDWKX64M41SMTRDM0Z" page="Scout run over planning slices" /> (the bounded-parallel scout wave), and <CrossLink id="01KYY6TRGDWKX64M41SMTRDM0Z" page="Merge synthesis" /> (dedup and budget cap). This page is the map of how those pieces connect and land in the existing state machine — read them for the mechanics inside each step.
 </Note>
 
 ## Sequence
@@ -137,7 +137,7 @@ The Planning Module derives the frozen Coverage target set from the distinct see
 
 ## Scouting and merge
 
-`runOutlinePipeline` (<Citation path="src/lib/wiki/outline-run.ts" symbol="runOutlinePipeline" />) uses `preparedRun.kind` to recognize a `batch` (or `area`) run and takes the explicit-target branch: it skips the survey pass entirely (the target set is already explicit), seeds one `queued` `ScoutState` per selected slice, and calls `runScouts` — bounded to at most three concurrent Area/Boundary scout agents, each turning one slice into page candidates plus opportunistic Handoffs. Full detail on that wave, its cache, and the scout/merge contract lives in <CrossLink id="01KXG5R54GK7BJ4Y9A0HR9BBQ4" page="Scout run over planning slices" /> and <CrossLink id="01KXG5R54GK7BJ4Y9A0HR9BBQ4" page="Merge synthesis" />.
+`runOutlinePipeline` (<Citation path="src/lib/wiki/outline-run.ts" symbol="runOutlinePipeline" />) uses `preparedRun.kind` to recognize a `batch` (or `area`) run and takes the explicit-target branch: it skips the survey pass entirely (the target set is already explicit), seeds one `queued` `ScoutState` per selected slice, and calls `runScouts` — bounded to at most three concurrent Area/Boundary scout agents, each turning one slice into page candidates plus opportunistic Handoffs. Full detail on that wave, its cache, and the scout/merge contract lives in <CrossLink id="01KYY6TRGDWKX64M41SMTRDM0Z" page="Scout run over planning slices" /> and <CrossLink id="01KYY6TRGDWKX64M41SMTRDM0Z" page="Merge synthesis" />.
 
 Once every scout settles, the successful results (failures are dropped — they were already surfaced live via each slice's `status`) go to a single `mergeScoutProposals` call, which dedups candidates across scouts, joins matching Handoffs into cross-Area Flow proposals, and caps the output to the batch's `pageBudget` — 6 to 10 proposals by default, so the reviewer never faces a raw dump of every scout's candidates.
 
@@ -175,6 +175,6 @@ This is a direct corollary of ADR-0029's core claim that Coverage is never a sto
 
 - <CrossLink id="01KXG5JWPMK74B78PK47CX4SM2" page="Live coverage computation" /> — the Gap list and per-Area rollups this batch reads fresh on every run.
 - <CrossLink id="01KXG5JKRW07X1AD5FY6YJV961" page="Planning slices selection algorithm" /> — the deterministic build and select step that turns gaps into a bounded, Area-diverse slice set.
-- <CrossLink id="01KXG5R54GK7BJ4Y9A0HR9BBQ4" page="Scout run over planning slices" /> — the bounded-parallel Area and Boundary scout wave.
-- <CrossLink id="01KXG5R54GK7BJ4Y9A0HR9BBQ4" page="Merge synthesis" /> — dedup, Handoff joining, and the page-budget cap.
+- <CrossLink id="01KYY6TRGDWKX64M41SMTRDM0Z" page="Scout run over planning slices" /> — the bounded-parallel Area and Boundary scout wave.
+- <CrossLink id="01KYY6TRGDWKX64M41SMTRDM0Z" page="Merge synthesis" /> — dedup, Handoff joining, and the page-budget cap.
 - <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" /> — the unmodified `outlining -> review -> batching -> summary` state machine this batch rides through.

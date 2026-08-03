@@ -82,6 +82,6 @@ export const PAGE_TYPE_LABEL: Record<PageType, string> = {
 export const TYPE_ACCENT: Record<PageType, string> = {
   overview: "bg-violet-500 dark:bg-violet-400",
   flow: "bg-sky-500 dark:bg-sky-400",
-  module: "bg-pink-500 dark:bg-pink-400",
+  module: "bg-cyan-500 dark:bg-cyan-400",
   glossary: "bg-slate-400 dark:bg-slate-500",
 };

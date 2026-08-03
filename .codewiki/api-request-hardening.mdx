@@ -1,8 +1,8 @@
 ---
 title: API request hardening
 type: flow
-generated_at_sha: f27be49
-generated_at: 2026-08-03T03:30:12.069Z
+generated_at_sha: 7f8ada2
+generated_at: 2026-08-03T06:01:24.655Z
 generated_by:
   agent_id: direct
   version: null
@@ -21,7 +21,7 @@ capabilities:
     signature_hash: 84fe8374ba34ebfa
 id: 01KXKQ50QJ0R6FTZTTWCW83P6S
 provenance: outline
-parent: 01KVVYC37EPN5BNVWPRMW20VNX
+parent: 01KYHBG4J7XYM70V9GFY6YDTBK
 ---
 
 Every request under `/api/*` passes through `src/proxy.ts` before it reaches a route handler. This is Next.js 16's `proxy.ts` convention — the renamed successor to `middleware.ts` — and CodeWiki uses it as a single choke point that delegates the rejection decision to `rejectUnsafeCrossOriginRequest`.

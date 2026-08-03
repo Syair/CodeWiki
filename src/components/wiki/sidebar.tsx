@@ -813,7 +813,7 @@ export function WikiSidebar({
             </nav>
           )}
 
-          <FreshnessLegend />
+          <FreshnessLegend states={Object.values(driftBySlug)} />
         </>
       )}
       </aside>
@@ -858,22 +858,33 @@ function NavLink({
 
 /**
  * Small key for the per-page status dots. Color alone isn't accessible (and a
- * new user has no idea what amber means), so this spells each state out.
+ * new user has no idea what amber means), so this spells each observed state
+ * out. Inactive states stay out of the rail: showing a red Broken key when no
+ * page is broken reads like an alarm, even though it is only a legend entry.
  */
-function FreshnessLegend() {
+function FreshnessLegend({ states }: { states: readonly RefStatus[] }) {
+  const active = new Set(states);
+  const visibleStates = (["fresh", "stale", "broken", "unknown"] as const).filter((s) =>
+    active.has(s),
+  );
+
   return (
     <section className="mt-4 border-t border-border pt-3">
       <h2 className="px-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
         Freshness
       </h2>
-      <ul className="mt-1.5 space-y-1 px-1">
-        {(["fresh", "stale", "broken", "unknown"] as const).map((s) => (
-          <li key={s} className="flex items-center gap-2 text-[11px] text-muted-foreground">
-            <span className={`size-1.5 shrink-0 rounded-full ${STATE_DOT[s]}`} />
-            <span>{STATE_LABEL[s]}</span>
-          </li>
-        ))}
-      </ul>
+      {visibleStates.length > 0 ? (
+        <ul className="mt-1.5 space-y-1 px-1">
+          {visibleStates.map((s) => (
+            <li key={s} className="flex items-center gap-2 text-[11px] text-muted-foreground">
+              <span className={`size-1.5 shrink-0 rounded-full ${STATE_DOT[s]}`} />
+              <span>{STATE_LABEL[s]}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-1.5 px-1 text-[11px] text-muted-foreground">Checking…</p>
+      )}
     </section>
   );
 }

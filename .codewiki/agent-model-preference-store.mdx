@@ -1,8 +1,8 @@
 ---
 title: Agent/model preference store
 type: module
-generated_at_sha: f27be49
-generated_at: 2026-08-03T03:30:11.650Z
+generated_at_sha: 7f8ada2
+generated_at: 2026-08-03T06:01:24.494Z
 generated_by:
   agent_id: direct
   version: null
@@ -151,7 +151,7 @@ capabilities:
 id: 01KY53ZTH3CF6JXJB9RA0NDF43
 provenance: outline
 purpose: Documents src/lib/agents/preferences.ts, the browser-side store for the user's default coding-agent and per-agent model choice. Covers the versioned AgentPreferences shape and its defensive parse/serialize round-trip, the localStorage-backed read/write/subscribe trio built for u…
-parent: 01KY3W7ERDJ41J7TE05HR656M9
+parent: 01KYY5NA63RYB88VVH0D260MRK
 ---
 
 **`src/lib/agents/preferences.ts`** is the browser-side store for two small, related settings: which coding agent CLI the user prefers by default, and which `--model` they last picked for each agent. Every surface that offers an agent/model choice — <CrossLink id="01KY3W7ERDJ41J7TE05HR656M9" page="Agent/model selection controls" /> and the picker-less repair/expansion paths — reads and writes through this one module instead of touching `localStorage` directly.

@@ -1,8 +1,8 @@
 ---
 title: Wiki-wide drift dashboard
 type: flow
-generated_at_sha: f27be49
-generated_at: 2026-08-03T04:51:06.710Z
+generated_at_sha: 7f8ada2
+generated_at: 2026-08-03T06:01:29.064Z
 generated_by:
   agent_id: direct
   version: null
@@ -98,7 +98,7 @@ parent: 01KYHE0H93E44PVDGBNQPC65DA
 
 - **`checkAllPagesDetailed(cwd, wikiDir)`** — per-page, per-reference drift state (fresh/stale/broken/unknown), the data behind every row.
 - **`checkPageGraph(wikiDir)`** — dangling `<CrossLink>`s and orphan pages, rendered by the page's `GraphHealthSection`.
-- **`checkAllPagesFormat(wikiDir)`** — pages whose `.mdx` file no longer parses at all (corrupt frontmatter, a disallowed component, a failed MDX compile), rendered by `MalformedSection`.
+- **`checkAllPagesFormat(wikiDir)`** — pages whose `.mdx` file no longer renders safely (corrupt frontmatter, a disallowed component, a failed MDX compile, or invalid Mermaid grammar), rendered by `MalformedSection`.
 - **`systemGit.headSha(cwd)`** through the <Citation path="src/lib/git.ts" symbol="GitPort" /> adapter — the commit the check ran against, shown in the freshness banner.
 
 None of these four calls depend on each other, so they run concurrently rather than as four sequential awaits. The four results are handed straight into `<DriftDashboard>` as props — the server component does no filtering or sorting itself.

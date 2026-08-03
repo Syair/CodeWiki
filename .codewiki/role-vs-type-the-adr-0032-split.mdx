@@ -1,8 +1,8 @@
 ---
 title: Role vs. type — the ADR-0032 split
 type: flow
-generated_at_sha: f27be49
-generated_at: 2026-08-03T03:26:46.611Z
+generated_at_sha: 7f8ada2
+generated_at: 2026-08-03T06:01:27.901Z
 generated_by:
   agent_id: direct
   version: null
@@ -130,10 +130,10 @@ The Category tier is *seeded* once at bootstrap and *rebalanced* whenever the Ar
   title="Reader shell body selection"
   caption="Only role decides which body renders; type only ever labels the badge next to the title."
   chart={`flowchart TD
-  A[ReaderShell renders a page] --> B{roleOf(frontmatter)}
-  B -- "category" --> C[Category badge + CategoryIndex\nchild-Area listing, no freshness/reference chrome]
-  B -- "area" --> D[Type badge + AreaDetailPanel\nCoverage + deepen affordance]
-  B -- "content" --> E[Type badge + normal page body\nfreshness badge, reference count, prose]
+  A[ReaderShell renders a page] --> B{"roleOf(frontmatter)"}
+  B -- category --> C["Category badge + CategoryIndex<br/>child-Area listing, no freshness/reference chrome"]
+  B -- area --> D["Type badge + AreaDetailPanel<br/>Coverage + deepen affordance"]
+  B -- content --> E["Type badge + normal page body<br/>freshness badge, reference count, prose"]
 `}
 />
 

@@ -138,7 +138,7 @@ capabilities:
 id: 01KYHDVCCWH24CX5RNN8QAG2VS
 provenance: outline
 purpose: Explains the pair of serialization modules — graph-payload.ts and search-payload.ts — that compact the wiki's page-graph and whole-corpus search index into wire-efficient shapes before they cross the network (AUD-014). graph-payload.ts strips the domain-shaped PageGraphData down…
-parent: 01KYHE0H93E44PVDGBNQPC65DA
+parent: 01KZ39HMF0V44CN23DF4DNG7RK
 ---
 
 `graph-payload.ts` and `search-payload.ts` are a matched pair of small, dependency-free modules that solve the same problem for two different pieces of data: a domain object with lots of repeated string identifiers is about to cross the network, so replace the repeats with integers before it goes, and put them back after it lands. Both were added under **AUD-014** to cut the size of two of the wiki's largest server-to-client payloads — the whole page graph and the whole search corpus.

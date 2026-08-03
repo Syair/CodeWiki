@@ -177,11 +177,11 @@ Title, purpose, and topic each render one of two things depending on `editing`: 
   caption="Escape always discards via finish-edit; blur or Enter always commits — and commit is a no-op write if the trimmed value didn't change."
   chart={`stateDiagram-v2
   [*] --> Display
-  Display --> Editing: EditTrigger onEdit\n(dispatch begin-edit, field, value)
-  Editing --> Editing: onChange\n(dispatch change-edit)
-  Editing --> Display: Escape\n(dispatch finish-edit, discard)
-  Editing --> Committing: blur / Enter\n(commit*Edit)
-  Committing --> Display: dispatch finish-edit,\nthen editApi if value changed
+  Display --> Editing: EditTrigger begins editing
+  Editing --> Editing: draft changes
+  Editing --> Display: Escape discards
+  Editing --> Committing: blur or Enter commits
+  Committing --> Display: finish edit, then persist changed value
   `}
 />
 

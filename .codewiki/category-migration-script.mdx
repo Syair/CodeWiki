@@ -1,8 +1,8 @@
 ---
 title: Category migration script
 type: module
-generated_at_sha: f27be49
-generated_at: 2026-08-03T03:30:12.750Z
+generated_at_sha: 7f8ada2
+generated_at: 2026-08-03T06:01:25.349Z
 generated_by:
   agent_id: direct
   version: null
@@ -156,7 +156,7 @@ Only one trigger currently runs this machinery on its own: after a Round-1 Area-
   chart={`flowchart TD
   A[Round-1 Area-bootstrap batch completes] --> B["runBatch calls rebalanceCategories automatically"]
   B --> C["Reconciles every current top-level Page"]
-  D[Area/Page set changes later: splits, merges, a pre-existing wiki] -.the dedicated Refresh-Areas hook remains design intent-> E["Consolidation reruns rebalanceCategories"]
+  D[Area/Page set changes later: splits, merges, a pre-existing wiki] -. "the dedicated Refresh-Areas hook remains design intent" .-> E["Consolidation reruns rebalanceCategories"]
   D --> F["Maintainer runs: pnpm categorize"]
   F --> G["categorize-wiki.ts: ensureRoles, then rebalanceCategories over ALL top-level Pages"]
   G --> H["writeRoutingMap rebuilds index.json"]`}

@@ -62,6 +62,11 @@ references:
     symbol: Area
     body_hash: 0c5319eb1cd7635d
     signature_hash: a212239ab51a4c89
+  - kind: symbol
+    path: src/lib/wiki/code-graph/area-outline.ts
+    symbol: bootstrapCodeGraph
+    body_hash: 2d616cdc4a0d53d7
+    signature_hash: e9ef87e105c4df4f
 capabilities:
   - path: src/lib/wiki/code-graph/area-naming.ts
     symbol: buildAreaNamingPrompt
@@ -116,27 +121,27 @@ Splitting the two steps keeps the partition **authoritative**: the naming agent 
   caption="area-outline.ts drives the retry loop; area-naming.ts only supplies the prompt, schema, and transform."
   chart={`sequenceDiagram
   participant AO as area-outline.ts (nameAreas)
-  participant Loop as generateValidatedJson
+  participant Gen as generateValidatedJson
   participant AN as area-naming.ts
   participant Agent as Naming agent
 
-  AO->>Loop: buildPrompt, schema=AreaNamesSchema, transform
+  AO->>Gen: buildPrompt, schema=AreaNamesSchema, transform
   loop until valid or maxAttempts
-    Loop->>AN: buildAreaNamingPrompt(areas, survey, signals, validationErrors)
-    AN-->>Loop: prompt string
-    Loop->>Agent: run prompt
-    Agent-->>Loop: fenced JSON { areas: AreaName[] }
-    Loop->>Loop: parse + AreaNamesSchema.parse
-    Loop->>AN: transform(data) calls validateAreaNames
+    Gen->>AN: buildAreaNamingPrompt(areas, survey, signals, validationErrors)
+    AN-->>Gen: prompt string
+    Gen->>Agent: run prompt
+    Agent-->>Gen: fenced JSON { areas: AreaName[] }
+    Gen->>Gen: parse + AreaNamesSchema.parse
+    Gen->>AN: transform(data) calls validateAreaNames
     alt title rule violation
-      AN-->>Loop: { errors: [...] }
-      Note over Loop: errors fold into next buildPrompt call
+      AN-->>Gen: { errors: [...] }
+      Note over Gen: errors fold into next buildPrompt call
     else all titles clean
       AN->>AN: areasToProposedPages(areas, names)
-      AN-->>Loop: { value: { pages, names } }
+      AN-->>Gen: { value: { pages, names } }
     end
   end
-  Loop-->>AO: NameAreasResult
+  Gen-->>AO: NameAreasResult
 `}
 />
 

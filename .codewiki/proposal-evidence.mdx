@@ -166,7 +166,7 @@ Result: `[{pageId: "P1", reason: "title", score: 0.67}, {pageId: "P1", reason: "
 
 ## Consumers
 
-`aggregateProposalEvidence` is called from exactly one place — <CrossLink id="01KXG5R54GK7BJ4Y9A0HR9BBQ4" page="Merge synthesis" />'s merge-run.ts, once per merged page that survives the existing-title dedup check and page budget. From there the `ProposalEvidence` travels through:
+`aggregateProposalEvidence` is called from exactly one place — <CrossLink id="01KYY6TRGDWKX64M41SMTRDM0Z" page="Merge synthesis" />'s merge-run.ts, once per merged page that survives the existing-title dedup check and page budget. From there the `ProposalEvidence` travels through:
 
 - **outline-state.ts** — carries `evidence?: ProposalEvidence` on the in-memory `DraftPage` and `BatchPageState`; interactive run state remains ephemeral, while evidence-bearing proposals live in a separately versioned machine-local backlog and are revalidated before re-entry.
 - **coverage-estimate.ts** — reads only `evidence?.targetFiles` (via a `Pick<ProposalEvidence, "targetFiles">`) to compute how many distinct gap files a kept batch of proposals would address.

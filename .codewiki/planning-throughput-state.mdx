@@ -203,7 +203,7 @@ capabilities:
 id: 01KY3X4EXD1Z5GGSQEPPZQJQKD
 provenance: outline
 purpose: Explains the in-memory PlanningThroughput state machine in planning-throughput.ts that tracks a single planning run's timing and efficiency metrics as it moves through outline phases. Covers emptyPlanningThroughput's initial state, transitionPlanningThroughput's accumulation of…
-parent: 01KY44PY8FWM73B2HB4GT3MG76
+parent: 01KY44PF627J60X1WF3SAWWGBM
 ---
 
 **planning-throughput.ts** is the in-memory data model for one planning run's timing and efficiency metrics. It defines the live `PlanningThroughput` struct that <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" /> mutates as an outline run moves through phases, and the pure functions that accumulate durations and counters into it. It has no I/O and no knowledge of `outline-state.ts`'s per-project store — every function takes the struct (or a piece of it) as an argument and returns void or a derived value.

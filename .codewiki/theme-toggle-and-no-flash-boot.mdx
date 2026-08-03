@@ -1,8 +1,8 @@
 ---
 title: Theme toggle and no-flash boot
 type: module
-generated_at_sha: f27be49
-generated_at: 2026-08-03T04:50:49.141Z
+generated_at_sha: 7f8ada2
+generated_at: 2026-08-03T06:01:28.752Z
 generated_by:
   agent_id: direct
   version: null
@@ -118,7 +118,7 @@ This mirrors `apply` exactly: explicit `dark`, or no key / `system` while the OS
   participant D as document.documentElement
   S->>H: emit HTML (no .dark class)
   H->>D: read localStorage + matchMedia, add .dark before paint
-  R->>R: hydrate; useSyncExternalStore reads stored theme
+  R->>R: hydrate, useSyncExternalStore reads stored theme
   Note over R,D: user clicks → choose() → apply() toggles .dark`}
 />
 

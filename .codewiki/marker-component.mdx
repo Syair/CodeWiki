@@ -1,17 +1,17 @@
 ---
 title: Marker component
 type: glossary
-generated_at_sha: b217ab3
-generated_at: 2026-07-16T07:46:23.265Z
+generated_at_sha: 7f8ada2
+generated_at: 2026-08-03T06:01:26.029Z
 generated_by:
-  agent_id: claude
-  version: 2.1.207 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
-    path: src/components/mdx/Tabs.tsx
-    symbol: Tab
-    body_hash: 6f58be7badba753f
-    signature_hash: 12708308f6035e94
+    path: src/components/mdx/Screenshot.tsx
+    symbol: ScreenshotAnnotation
+    body_hash: 4de9376a24f6faa3
+    signature_hash: 97eb5214247a0bf9
   - kind: symbol
     path: src/components/mdx/Tabs.tsx
     symbol: Tabs
@@ -19,29 +19,24 @@ references:
     signature_hash: 4fed2cdb78df6af7
   - kind: symbol
     path: src/components/mdx/Screenshot.tsx
-    symbol: ScreenshotAnnotation
-    body_hash: 4de9376a24f6faa3
-    signature_hash: 97eb5214247a0bf9
-  - kind: symbol
-    path: src/components/mdx/Screenshot.tsx
     symbol: Screenshot
     body_hash: 377453024480d640
     signature_hash: f465e35aef5a7bdf
-  - kind: symbol
-    path: src/components/mdx/Step.tsx
-    symbol: Step
-    body_hash: d589bfc4aa299f98
-    signature_hash: f27661da137ca545
   - kind: symbol
     path: src/components/mdx/index.ts
     symbol: MDX_COMPONENTS
     body_hash: a984f792bb08680c
     signature_hash: 8c863fcfc7c77d86
   - kind: symbol
-    path: src/lib/wiki/component-vocabulary.ts
-    symbol: ALLOWED_COMPONENT_NAMES
-    body_hash: 3016235fd16577ca
-    signature_hash: e55da028d250e075
+    path: src/components/mdx/Tabs.tsx
+    symbol: Tab
+    body_hash: 6f58be7badba753f
+    signature_hash: 12708308f6035e94
+  - kind: symbol
+    path: src/components/mdx/Screenshot.tsx
+    symbol: Annotation
+    body_hash: 7a625466a47df31d
+    signature_hash: 0aff2b0fc2ddaf13
 id: 01KXMYB7MPK12R0TYBD2B97TRD
 provenance: outline
 parent: 01KVVYB5YCRAYNZ3NWGD795F5R
@@ -96,6 +91,6 @@ The pages that use these components are written by agents emitting MDX, and MDX 
 - **`Tab`** — carries `{ id, label, children }` for `Tabs`.
 - **`ScreenshotAnnotation`** — carries the `Annotation` shape (`x`/`y` percentages, optional `w`/`h` box, `marker`, `label`) for `Screenshot`.
 
-Both live in <Citation path="src/components/mdx/index.ts" symbol="MDX_COMPONENTS" /> alongside their parents. For what the parents actually render — tab switching, annotation overlays, hover popovers — see <CrossLink id="01KXMYE9KZXAC37JPWD183XYX4" page="Tabs and Screenshot components" />.
+Both live in <Citation path="src/components/mdx/index.ts" symbol="MDX_COMPONENTS" /> alongside their parents. For what the parents actually render — tab switching, annotation overlays, hover popovers — see <CrossLink id="01KXMYB7MPK12R0TYBD2B97TRD" page="Tabs and Screenshot components" />.
 
 Not every child-shaped component is a marker: `Step` inside `StepList` renders its own `<li>` directly and `StepList` just wraps `{children}` in an `<ol>` — no harvest, no `null` (see <CrossLink id="01KXMXEGW015EXKB0GRVB9WE31" page="Passive semantic frames" />). The marker pattern is reserved for parents that must read their children as *data*. Any future vocabulary component with structured sub-parts should follow it: a typed, `null`-returning marker child, a `Children.toArray` + type-filter harvest in the parent, and an entry for the marker in the component maps.

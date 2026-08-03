@@ -26,9 +26,9 @@ import { splitPage, joinPage, type SplitPage } from "@/lib/drift/frontmatter";
 import { readPage } from "./read";
 import { writePage } from "./write";
 import { withExpandLock } from "./expand-lock";
-import { validateComponents, scannableBody } from "./validate";
+import { scannableBody } from "./validate";
 import { validatePageCompleteness } from "./page-completeness";
-import { validatePageCompiles } from "./compile-validation";
+import { checkPageRenderability } from "./renderability";
 import {
   loadOrBuildRoutingMap,
   writeRoutingMap,
@@ -243,8 +243,8 @@ async function validateCandidate(
     );
   }
   const source = joinPage(original.data, body);
-  const components = validateComponents(source);
-  if (!components.ok) errors.push(...components.errors);
+  const renderability = await checkPageRenderability(source);
+  if (!renderability.ok) errors.push(...renderability.errors);
   const completeness = validatePageCompleteness(source);
   if (!completeness.ok) errors.push(...completeness.errors);
   // Load-or-build (COD-47): a missing or version-stale `index.json` is a cold
@@ -254,13 +254,6 @@ async function validateCandidate(
   errors.push(
     ...validateCrossLinkTargets(source, map, [original.frontmatter.title]),
   );
-  try {
-    await validatePageCompiles(source);
-  } catch (err) {
-    errors.push(
-      `Page does not compile: ${err instanceof Error ? err.message : String(err)}`,
-    );
-  }
   return errors.length > 0 ? { errors } : { source };
 }
 
@@ -466,7 +459,15 @@ export async function refreshPage(
       }
       // validateCandidate intentionally rebuilds from the original raw
       // frontmatter, so publish the strictly captured/stamped source instead.
-      await validatePageCompiles(captured.source);
+      const finalRenderability = await checkPageRenderability(captured.source);
+      if (!finalRenderability.ok) {
+        return {
+          status: "needs-full-repair",
+          slug: opts.slug,
+          attempts,
+          errors: finalRenderability.errors,
+        };
+      }
       await writePage(opts.slug, captured.source, {
         wikiDir: opts.wikiDir,
         overwrite: true,
@@ -736,14 +737,11 @@ export async function revalidatePage(
             "Referenced source changed during Revalidation. Nothing was written.",
         };
       }
-      try {
-        await validatePageCompiles(captured.source);
-      } catch (err) {
+      const finalRenderability = await checkPageRenderability(captured.source);
+      if (!finalRenderability.ok) {
         return {
           status: "invalid",
-          errors: [
-            `Page does not compile: ${err instanceof Error ? err.message : String(err)}`,
-          ],
+          errors: finalRenderability.errors,
         };
       }
       await writePage(opts.slug, captured.source, {

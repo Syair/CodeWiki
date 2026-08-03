@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { PageSummary } from "@/lib/wiki/read";
+import { STATE_LABEL } from "./vocab";
 
 // The sidebar reads the active route to highlight a row, and polls two endpoints
 // for freshness dots and the "Resume planning" affordance. Neither is what these
@@ -277,5 +278,70 @@ describe("WikiSidebar page tree controls", () => {
       screen.getByRole("button", { name: "Collapse all page sections" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /token refresh/i })).toBeInTheDocument();
+  });
+});
+
+describe("WikiSidebar freshness legend", () => {
+  it("does not show inactive freshness states", async () => {
+    vi.mocked(globalThis.fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith("/api/drift")) {
+        return new Response(
+          JSON.stringify({
+            pages: PAGES.map((page) => ({ slug: page.slug, state: "fresh" })),
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ phase: "idle" }), { status: 200 });
+    });
+
+    render(<WikiSidebar pages={PAGES} />);
+
+    await waitFor(() =>
+      expect(screen.getByText(STATE_LABEL.fresh)).toBeInTheDocument(),
+    );
+    expect(screen.queryByText(STATE_LABEL.stale)).not.toBeInTheDocument();
+    expect(screen.queryByText(STATE_LABEL.broken)).not.toBeInTheDocument();
+    expect(screen.queryByText(STATE_LABEL.unknown)).not.toBeInTheDocument();
+  });
+
+  it("shows a legend entry when a page has that freshness state", async () => {
+    vi.mocked(globalThis.fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith("/api/drift")) {
+        return new Response(
+          JSON.stringify({
+            pages: PAGES.map((page, index) => ({
+              slug: page.slug,
+              state: index === 0 ? "broken" : "fresh",
+            })),
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ phase: "idle" }), { status: 200 });
+    });
+
+    render(<WikiSidebar pages={PAGES} />);
+
+    await waitFor(() =>
+      expect(screen.getByText(STATE_LABEL.broken)).toBeInTheDocument(),
+    );
+    expect(screen.getByText(STATE_LABEL.fresh)).toBeInTheDocument();
+    expect(screen.queryByText(STATE_LABEL.stale)).not.toBeInTheDocument();
+    expect(screen.queryByText(STATE_LABEL.unknown)).not.toBeInTheDocument();
+  });
+});
+
+describe("WikiSidebar page type markers", () => {
+  it("keeps module markers visually separate from freshness warnings", () => {
+    render(<WikiSidebar pages={PAGES} />);
+
+    const moduleLink = screen.getByRole("link", { name: /audit log/i });
+    const marker = moduleLink.querySelector('[title="Module page"]');
+    expect(marker).toHaveClass("bg-cyan-500");
+    expect(marker).not.toHaveClass("bg-pink-500");
+    expect(marker).not.toHaveClass("bg-rose-500");
   });
 });

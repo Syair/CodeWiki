@@ -1,13 +1,11 @@
-import type { ComponentType } from "react";
-import { ALLOWED_COMPONENT_NAMES } from "./component-vocabulary";
-import { compilePageWithComponents } from "./compile-core";
+import { checkPageRenderability } from "./renderability";
 
-const StubComponent = () => null;
-const VALIDATION_COMPONENTS = Object.fromEntries(
-  ALLOWED_COMPONENT_NAMES.map((name) => [name, StubComponent]),
-) as Record<string, ComponentType<Record<string, unknown>>>;
-
-/** Run the MDX/frontmatter compile gate without importing the browser UI. */
+/**
+ * Backward-compatible name for callers that only need a throwing acceptance
+ * gate. New code should use `checkPageRenderability` to retain structured
+ * Mermaid parser errors for repair prompts and API responses.
+ */
 export async function validatePageCompiles(source: string): Promise<void> {
-  await compilePageWithComponents(source, VALIDATION_COMPONENTS);
+  const result = await checkPageRenderability(source);
+  if (!result.ok) throw new Error(result.errors.join("\n"));
 }

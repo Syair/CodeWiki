@@ -75,6 +75,11 @@ references:
     symbol: mergeScoutProposals
     body_hash: d5abdeb4022e7174
     signature_hash: 6e532572a7b9a844
+  - kind: symbol
+    path: src/lib/wiki/merge-run.ts
+    symbol: buildMergePrompt
+    body_hash: af04fc6aa1488fbf
+    signature_hash: 4fb3dc41342ee375
 capabilities:
   - path: src/lib/wiki/merge-plan.ts
     symbol: normalizeTitle
@@ -273,6 +278,6 @@ When ambiguity remains, the caller selects only the bounded component payload fo
 
 The semantic result is validated per component. Candidate ids, Handoff keys, and `canonicalReference` values must have been supplied by that component, and each output page must identify its component. Deferred components can fall back to conservative exact-identity alias drafts while Handoff work remains for a later bounded batch.
 
-<CrossLink id="01KXG5R54GK7BJ4Y9A0HR9BBQ4" page="Merge synthesis" />
+<CrossLink id="01KYY6TRGDWKX64M41SMTRDM0Z" page="Merge synthesis" />
 
 This boundary makes the merge plan reproducible: exact identity and evidence scope are decided in code, while the Agent can only interpret the isolated ambiguity that the plan explicitly admits.

@@ -29,9 +29,8 @@ import {
   validatePageCompleteness,
 } from "@/lib/wiki/page-completeness";
 import { validatePageStructure } from "@/lib/wiki/page-structure";
-import { validateComponents } from "@/lib/wiki/validate";
 import { validateTitle } from "@/lib/wiki/title-rule";
-import { compilePage } from "@/lib/wiki/render";
+import { checkPageRenderability } from "@/lib/wiki/renderability";
 import { PageExistsError, resolveSlug, writePage } from "@/lib/wiki/write";
 import { withWikiWrite } from "@/lib/wiki/expand-lock";
 import { captureReferenceHashes } from "@/lib/drift";
@@ -299,10 +298,10 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
     src: string,
   ): Promise<{ ok: true; errors: string[]; frontmatterTitle?: string } | { ok: false; errors: string[] }> => {
     emit({ kind: "phase", phase: "validating" });
-    const comp = validateComponents(src);
-    if (!comp.ok) return { ok: false, errors: comp.errors };
     try {
-      const { frontmatter } = await compilePage(src);
+      const renderability = await checkPageRenderability(src);
+      if (!renderability.ok) return renderability;
+      const { frontmatter } = renderability;
       // Topic-noun title gate (ADR-0022). A runbook/how-to title fails here and
       // rides the existing one-retry (ADR-0007), so the generator self-corrects
       // long sentence-style titles instead of shipping them. Skipped on
@@ -486,6 +485,27 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
   if (existingMap) source = bindCrossLinkIds(source, existingMap);
 
   const title = valid.frontmatterTitle ?? topic;
+
+  // Validate the exact bytes about to be published. Reference capture,
+  // identity stamping, and CrossLink id binding should preserve the body, but
+  // the final acceptance seam must cover the final artifact rather than rely
+  // on that implementation detail.
+  const finalRenderability = await checkPageRenderability(source);
+  if (!finalRenderability.ok) {
+    emit({
+      kind: "error",
+      phase: "validation",
+      errors: finalRenderability.errors,
+      preserved_source: source,
+    });
+    return {
+      ok: false,
+      phase: "validation",
+      errors: finalRenderability.errors,
+      attempts: attempt,
+      preservedSource: source,
+    };
+  }
 
   // The page write and the routing-map rebuild are ONE critical section: a
   // rebuild that scanned the directory before this page landed would publish an

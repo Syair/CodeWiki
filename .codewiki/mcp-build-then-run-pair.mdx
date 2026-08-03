@@ -1,79 +1,38 @@
 ---
 title: MCP build-then-run pair
 type: module
-generated_at_sha: b66cd9a
-generated_at: 2026-07-27T08:32:56.521Z
+generated_at_sha: 7f8ada2
+generated_at: 2026-08-03T06:01:26.108Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: direct
+  version: null
 references:
-  - kind: symbol
-    path: src/lib/mcp/main.ts
-    symbol: main
-    body_hash: 5fc4e2bcbd16e5d7
-    signature_hash: 9611a7646306ee29
-  - kind: lines
-    path: scripts/build-mcp.mjs
-    lines:
-      - 72
-      - 97
-    body_hash: 49b70bc2224e6dab
   - kind: symbol
     path: scripts/build-mcp.mjs
     symbol: EXTERNAL_PACKAGES
     body_hash: d56468db5efc2443
     signature_hash: 263c3536475ffb64
   - kind: symbol
-    path: scripts/build-mcp.mjs
-    symbol: WASM_ONLY_PACKAGES
-    body_hash: 9512711108af5b21
-    signature_hash: 2b21038cb981e76b
+    path: src/lib/mcp/main.ts
+    symbol: main
+    body_hash: 5fc4e2bcbd16e5d7
+    signature_hash: 9611a7646306ee29
   - kind: symbol
     path: scripts/build-mcp.mjs
     symbol: vendorWasmOnly
     body_hash: 94742cfd5a07c25c
     signature_hash: 148efcafa0d319b3
-  - kind: lines
-    path: scripts/build-mcp.mjs
-    lines:
-      - 99
-      - 130
-    body_hash: c0a20ed095d3bffd
-  - kind: lines
-    path: scripts/build-mcp.mjs
-    lines:
-      - 132
-      - 163
-    body_hash: a9646881bdd6b29f
+  - kind: file
+    path: scripts/mcp-bundle.test.ts
+    body_hash: 423f61161fb5b1c1
+  - kind: file
+    path: package.json
+    body_hash: 3ec1741d1cea2365
   - kind: symbol
     path: bin/codewiki-mcp.mjs
     symbol: fail
     body_hash: f682f40376a20213
     signature_hash: da6d4cdb8e9b0867
-  - kind: lines
-    path: bin/codewiki-mcp.mjs
-    lines:
-      - 23
-      - 29
-    body_hash: 3982f5b0a5bf2d2d
-  - kind: lines
-    path: bin/codewiki-mcp.mjs
-    lines:
-      - 31
-      - 45
-    body_hash: b6642cb9bb6bc0eb
-  - kind: lines
-    path: package.json
-    lines:
-      - 45
-      - 46
-    body_hash: 47d4afcd9c52408d
-  - kind: file
-    path: scripts/mcp-bundle.test.ts
-    body_hash: 423f61161fb5b1c1
-  - kind: file
-    path: scripts/prepare-standalone.mjs
-    body_hash: b9bc2a4ed77fea79
 id: 01KYHBFEDAHEWMPT4QAGKJC1XV
 provenance: outline
 purpose: Documents how the standalone `codewiki-mcp` stdio server (ADR-0020) is built and started, spanning scripts/build-mcp.mjs and bin/codewiki-mcp.mjs. build-mcp.mjs esbuild-bundles src/lib/mcp/main.ts (with lib/wiki inlined) into a single ESM artifact at dist/mcp/server.mjs, keeps t…
@@ -157,7 +116,7 @@ Passing `--mcp-only` narrows the required-artifact list to just `dist/mcp/server
 
 ## The missing-artifact gate
 
-`build-mcp.mjs` is the **last** stage of `build:dist` (`next build && ... prepare-standalone.mjs && ... build-mcp.mjs`, per the <Citation path="package.json" symbol="build:dist" />, script) — which makes it the only stage positioned to see the *whole* assembled `dist/` at once. It uses that position to gate the pipeline:
+`build-mcp.mjs` is the **last** stage of `build:dist` (`next build && ... prepare-standalone.mjs && ... build-mcp.mjs`, per the <Citation path="package.json" />, script) — which makes it the only stage positioned to see the *whole* assembled `dist/` at once. It uses that position to gate the pipeline:
 
 <WorkedExample title="A tree-sitter package fails to vendor" takeaway="The vendoring loop only warns per-package, so the gate below it is what turns a silent gap into a hard failure.">
 Suppose `tree-sitter-rust` is missing from `node_modules` when `build-mcp.mjs` runs (a partial `pnpm install`, for instance).

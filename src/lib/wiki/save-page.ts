@@ -525,15 +525,17 @@ export async function savePage(
 
   let source = joinPage(data, body.trim() + "\n");
 
-  // The ADR-0007 compile gate: anything accepted into the wiki must compile.
+  // The ADR-0007 renderability gate: anything accepted into the wiki must
+  // compile and every Mermaid chart must parse under the reader's grammar.
   // Loaded lazily so the live endpoint's static module graph stays Next-free
   // (same discipline as expand-service's generate import, ADR-0020).
-  try {
-    const { validatePageCompiles } = await import("./compile-validation");
-    await validatePageCompiles(source);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return { status: "invalid", errors: [`Page does not compile: ${message}`] };
+  const validateRenderable = async (candidate: string) => {
+    const { checkPageRenderability } = await import("./renderability");
+    return checkPageRenderability(candidate);
+  };
+  const initialRenderability = await validateRenderable(source);
+  if (!initialRenderability.ok) {
+    return { status: "invalid", errors: initialRenderability.errors };
   }
 
   // -- Integrate under the global write lock -----------------------------
@@ -548,6 +550,10 @@ export async function savePage(
       if (existing) {
         source = bindCrossLinkIds(source, lockedMap);
         source = await captureReferenceHashes(source, cwd);
+        const finalRenderability = await validateRenderable(source);
+        if (!finalRenderability.ok) {
+          return { status: "invalid", errors: finalRenderability.errors };
+        }
         const written = await writePage(existing.slug, source, {
           wikiDir,
           overwrite: true,
@@ -588,6 +594,10 @@ export async function savePage(
       // resolves, so capture stamps them all — born Fresh by construction.
       source = bindCrossLinkIds(source, lockedMap);
       source = await captureReferenceHashes(source, cwd);
+      const finalRenderability = await validateRenderable(source);
+      if (!finalRenderability.ok) {
+        return { status: "invalid", errors: finalRenderability.errors };
+      }
 
       const written = await (async () => {
         for (let i = 0; ; i++) {

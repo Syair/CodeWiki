@@ -1,32 +1,22 @@
 ---
 title: Refresh proposal contract
 type: module
-generated_at_sha: b66cd9a
-generated_at: 2026-07-27T12:00:00.000Z
+generated_at_sha: 7f8ada2
+generated_at: 2026-08-03T06:01:27.470Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
-    path: src/lib/wiki/refresh-proposal.ts
-    symbol: AnchoredEdit
-    body_hash: 8a5c84b74e6b94b4
-    signature_hash: ec0dbeb5260466c2
+    path: src/lib/wiki/page-refresh.ts
+    symbol: refreshPage
+    body_hash: a467b2e285b4eaf0
+    signature_hash: 69b93c24d07532a7
   - kind: symbol
-    path: src/lib/wiki/refresh-proposal.ts
-    symbol: RefreshProposal
-    body_hash: 4ae1f49195a793b5
-    signature_hash: 3681bcd453646f91
-  - kind: symbol
-    path: src/lib/wiki/refresh-proposal.ts
-    symbol: MAX_EDITS
-    body_hash: 1bf5e3865b04e620
-    signature_hash: b23a89f4f2b40aa0
-  - kind: symbol
-    path: src/lib/wiki/refresh-proposal.ts
-    symbol: MAX_EDIT_TEXT_CHARS
-    body_hash: c2e04b3a7671630f
-    signature_hash: 1ec009a770b6b115
+    path: src/lib/wiki/page-refresh.ts
+    symbol: refreshPages
+    body_hash: 58e9840b12351beb
+    signature_hash: 459ce14b734604b7
   - kind: symbol
     path: src/lib/wiki/refresh-proposal.ts
     symbol: parseProposal
@@ -47,26 +37,6 @@ references:
     symbol: escapeRegExp
     body_hash: 4a134516f7e50b87
     signature_hash: 93a52eccb50adfe5
-  - kind: symbol
-    path: src/lib/wiki/refresh-prompt.ts
-    symbol: groupedRefreshPrompt
-    body_hash: b9d02b5e6ecdad36
-    signature_hash: 648cefa84cef278c
-  - kind: symbol
-    path: src/lib/wiki/refresh-prompt.ts
-    symbol: buildRefreshPrompt
-    body_hash: 48c0157464616886
-    signature_hash: d50f8f78bbdaab2d
-  - kind: symbol
-    path: src/lib/wiki/page-refresh.ts
-    symbol: refreshPage
-    body_hash: a467b2e285b4eaf0
-    signature_hash: 69b93c24d07532a7
-  - kind: symbol
-    path: src/lib/wiki/page-refresh.ts
-    symbol: refreshPages
-    body_hash: 58e9840b12351beb
-    signature_hash: 459ce14b734604b7
 capabilities:
   - path: src/lib/wiki/refresh-proposal.ts
     symbol: parseProposal
@@ -89,7 +59,7 @@ capabilities:
 id: 01KYHB7HW2T5ZP4BNGPNGDTAYY
 provenance: outline
 purpose: "Explains refresh-proposal.ts, the adversarial half of the refresh seam that trusts nothing coming back from the Agent: parsing raw stdout into a typed proposal, applying its anchored find/replace edits to a Page body, and splitting a grouped response into independent per-slug pr…"
-parent: 01KYHBT230D9FX1Q7C2R3XWAWY
+parent: 01KYHE0H93E44PVDGBNQPC65DA
 verified_at_sha: f27be49
 verified_at: 2026-08-03T04:51:07.999Z
 verified_by: direct
@@ -185,10 +155,14 @@ Every message above reads as an instruction an Agent can act on ("must contain b
 
 <Citation path="src/lib/wiki/refresh-proposal.ts" symbol="applyAnchoredEdits" /> takes a validated edit list and the current Page body, and either returns a new spliced body or refuses with reasons. Unlike `parseProposal`, this function *does* accumulate one error per bad edit before returning, so a rejection can point at every problem at once.
 
+## Exact-match validation
+
 For each edit it requires the `find` string to occur in the body **exactly once**:
 
 - Not found at all → `` `Edit ${n} "find" did not match the current Page body.` `` (a stale proposal — the body moved since the Agent read it).
 - Found more than once → `` `Edit ${n} "find" is ambiguous because it occurs more than once.` `` (patching the wrong occurrence would be silent corruption).
+
+### Applying non-overlapping ranges
 
 Edits that pass both checks become `{ find, replaceWith, start, end, index }` ranges, where `index` is the edit's position in the *original* list the Agent sent. That field matters because the ranges are then sorted by `start` to walk the body left-to-right and detect overlap — and sorting by position scrambles the array order the caller's edit numbers were based on. Carrying `index` through the sort is what lets the overlap message still say "Edit 2", meaning the Agent's own second edit, not whichever range happened to land second after sorting.
 

@@ -145,39 +145,40 @@ capabilities:
     signature_hash: 660a61ed033b6f8b
 id: 01KXKQG9NYZMYFR8BXY97PVZBV
 provenance: outline
-parent: 01KXHNWGXCKM89XA43QBFDN85W
+parent: 01KYHBT230D9FX1Q7C2R3XWAWY
 ---
 
-A wiki page on disk is a string: YAML frontmatter plus MDX body. Turning that string into something a browser (or a headless validator) can act on runs through four steps — extract, validate, compile, render — split across three small modules: **compile-cache.ts**, **compile-core.tsx**, and **compile-validation.ts**. Both the reader UI and the headless MCP write path funnel through the same compile core; they differ only in which component map they hand it.
+A wiki page on disk is a string: YAML frontmatter plus MDX body. Turning that string into something a browser (or a headless validator) can act on runs through four steps — extract, validate, compile, render. The reader funnels through **compile-cache.ts** and **compile-core.tsx**; writer and health-check paths use **renderability.ts**, which adds component-vocabulary and Mermaid grammar checks around that same compile core. **compile-validation.ts** remains as a throwing compatibility wrapper over the richer gate.
 
 <AtAGlance
-  purpose="Turn a page's raw MDX source into either a rendered React tree (reader) or a pass/fail compile check (MCP write path)."
+  purpose="Turn raw Page MDX into either a rendered React tree or a headless renderability verdict that includes Mermaid grammar."
   inputs="Raw MDX source string (frontmatter + body)"
-  outputs="A React content tree plus parsed Frontmatter (reader), or a resolved/rejected Promise (validation)"
-  guarantees="Every accepted page passes the same frontmatter schema and bare-expression checks, regardless of caller"
+  outputs="A React content tree plus parsed Frontmatter (reader), or structured component/compile/Mermaid errors (validation)"
+  guarantees="Every accepted page compiles and every Mermaid chart parses before publication"
   boundary="Covers extract → validate → compile → render for one page's source; agent-side generation retries and title/completeness checks live upstream in generation"
 />
 
-## The three modules
+## The validation modules
 
 `compile-core.tsx` holds the one real implementation: `compilePageWithComponents` calls `next-mdx-remote`'s `compileMDX`, runs a custom remark plugin (`rejectBareMdxExpressions`) that rejects stray `{expr}` prose outside `<CodeEmbed>` children, and validates the parsed frontmatter against `FrontmatterSchema`. It takes the component map as a parameter instead of importing one, which is what lets two very different callers reuse it.
 
-`compile-cache.ts` and `compile-validation.ts` are both thin wrappers around that core, built for opposite goals:
+`compile-cache.ts` and `renderability.ts` build two different policies around that core:
 
 - **compile-cache.ts** wraps `compilePage` (the reader's full-component variant, from `render.tsx`) in a process-level, content-hashed memo. It exists purely for repeat-request speed on the reader path.
-- **compile-validation.ts** wraps `compilePageWithComponents` with stub components and no cache at all. It exists purely to answer "does this compile," once, at write time, without importing any browser-only UI code.
+- **renderability.ts** first enforces the locked component names, then compiles with lightweight adapters, walks the controlled React tree to capture final Mermaid props, and parses every chart with the same `mermaid` package used by the reader. It returns structured errors so a generation retry can repair the exact diagram. `compile-validation.ts` converts that result into the older resolve-or-throw interface for compatibility.
 
 <Mermaid
-  title="Two callers, one compile core"
-  caption="The reader path caches a full render; the MCP write path validates once with stubs and never caches."
+  title="Reader compilation and writer acceptance"
+  caption="The reader caches its React tree; writer paths compile once, capture Mermaid props, and parse every diagram before publishing."
   chart={`sequenceDiagram
   participant Reader as WikiPage route
   participant Cache as compile-cache.ts
   participant Core as compile-core.tsx
   participant UIComp as MDX_COMPONENTS (full)
   participant Writer as save-page.ts (MCP)
-  participant Val as compile-validation.ts
-  participant Stub as StubComponent
+  participant Gate as renderability.ts
+  participant Capture as validation adapters
+  participant Parser as Mermaid parser
 
   Reader->>Cache: compilePageCached(source)
   Cache->>Cache: sha1(source), check memo
@@ -190,30 +191,34 @@ A wiki page on disk is a string: YAML frontmatter plus MDX body. Turning that st
   end
   Cache-->>Reader: CompiledPage (content + frontmatter)
 
-  Writer->>Val: validatePageCompiles(source)
-  Val->>Core: compilePageWithComponents(source, VALIDATION_COMPONENTS)
-  Core->>Stub: render tree with stub no-ops
-  Core-->>Val: CompiledPage (discarded)
-  Val-->>Writer: resolve, or throw`}
+  Writer->>Gate: checkPageRenderability(source)
+  Gate->>Core: compilePageWithComponents(source, validation adapters)
+  Core-->>Gate: CompiledPage
+  Gate->>Capture: walk tree and collect chart props
+  loop every Mermaid chart
+    Capture->>Parser: parse(chart)
+    Parser-->>Capture: valid or grammar error
+  end
+  Gate-->>Writer: frontmatter + chart count, or structured errors`}
 />
 
 ## Extract
 
 The chain starts before any of these three modules: `readPage` (`read.ts`) reads a `.mdx` file off disk by slug and returns a `RawPage` — the raw source string, unopened. Nothing here inspects frontmatter or body; that string is what every later stage consumes.
 
-## Validate — two different gates, two different times
+## Validate — compile checks and acceptance checks
 
-"Validate" is not one check. Two separate gates run at two separate moments, and only one of them lives inside the modules this page documents.
+"Validate" is not one check. The compile core owns syntax and schema rules; the acceptance seam adds rules that require inspecting the complete artifact.
 
 **Compile-time** (inside `compilePageWithComponents` itself, on every call from either caller):
 - `rejectBareMdxExpressions` walks the parsed MDX tree and throws on any `mdxTextExpression`/`mdxFlowExpression` node that isn't a `<CodeEmbed>` child — catching things like an unescaped `{n}` in prose that would otherwise compile fine and only break when React renders it.
 - `next-mdx-remote`'s own MDX parser rejects malformed syntax, and `blockDangerousJS: true` blocks executable JS such as `eval(...)` in an expression.
 - `FrontmatterSchema.safeParse` rejects missing `title`, an invalid `type`, a missing `generated_at_sha`, or malformed `references`/`capabilities` entries. It also validates the optional page identity, purpose, role, parent, provenance, and verification metadata when those fields are present.
 
-**Generation-time** (upstream of this pipeline, run by callers before or alongside compiling): `validateComponents` (`validate.ts`) regex-scans the MDX body for PascalCase JSX tags outside `ALLOWED_COMPONENT_NAMES` — a fast pre-check that catches an invented component name compiling would only reveal indirectly (the render throws a "not a function" style error under a client component, not "unknown component"). Title-form and section-completeness checks (`validateTitle`, `validatePageCompleteness`) run only inside page generation, never inside `compile-core.tsx`. See <CrossLink id="01KXKQG9NYZMYFR8BXY97PVZBV" page="Generated-page validation gate" /> and <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" /> for that upstream gate.
+**Acceptance-time** (before generation, direct save, refresh, revalidation, or health checks accept a Page): `checkPageRenderability` runs `validateComponents`, compiles with capture adapters, materializes expression-valued props, and calls `mermaid.parse` for every diagram. Title-form and section-completeness checks (`validateTitle`, `validatePageCompleteness`) remain policy-specific layers around this shared seam. See <CrossLink id="01KXKQG9NYZMYFR8BXY97PVZBV" page="Generated-page validation gate" /> and <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" /> for the generation retry.
 
-<Note type="info" title="Why two gates instead of one">
-`validateComponents` is a cheap regex scan callers can run before paying for a full MDX compile — `generate-page.ts` and `save-page.ts` both call it first so a disallowed component fails fast, before the expensive `compileMDX` pass runs. Bundling that scan into `compile-core.tsx` itself would force even the reader's read path to carry it on every request.
+<Note type="info" title="Why renderability stays outside the compile core">
+The reader needs a reusable React tree, while acceptance needs a verdict on authorable component names and client-rendered diagram grammar. Keeping the richer check in `renderability.ts` avoids making every cached reader compile parse Mermaid, while still giving all writers and the corpus sweep one authoritative acceptance seam.
 </Note>
 
 ## Compile
@@ -234,7 +239,7 @@ The chain starts before any of these three modules: `readPage` (`read.ts`) reads
 The two callers each supply a component *map* around that shared name list; the reader map also includes a rendering-only `h2` override, which is not part of the authorable vocabulary:
 
 - `render.tsx`'s `compilePage` passes `MDX_COMPONENTS` (`components/mdx/index.ts`) — the real implementations, including client components such as `Mermaid` that load the `mermaid` npm package in the browser.
-- `compile-validation.ts` builds `VALIDATION_COMPONENTS` by mapping every name in `ALLOWED_COMPONENT_NAMES` to the same no-op `StubComponent`. It never imports `components/mdx`, so the MCP process never touches `Mermaid`, `Lucide`, or any other browser-only dependency — it only needs to know the compile succeeds, not what the tree looks like.
+- `renderability.ts` builds lightweight pass-through adapters from `ALLOWED_COMPONENT_NAMES`, with a capture adapter for `Mermaid`. It never imports the browser UI implementations; it loads only the headless Mermaid parser and a private DOM used during parser initialization.
 
 This is the "static, importable by both" part: it's the *name list*, not the component implementations, that's shared — and it's shared precisely so each side can supply its own weight-appropriate implementation of that same vocabulary.
 
@@ -254,11 +259,11 @@ Only the reader path caches anything. `compile-cache.ts`'s `compilePageCached` k
 This cache is deliberately **not** request-scoped, unlike the corpus loaders in `wiki-index.ts` — it's meant to outlive individual requests so a hot page's compile cost is paid once per server process. The only way to clear it mid-process is the test hook `_clearCompileCache`.
 </Note>
 
-The MCP write path never caches. `validatePageCompiles` recompiles from scratch on every call — it runs once, under the global write lock inside `savePage` (<CrossLink id="01KX7PCYY8QTWB5N5RB4PSKZYM" page="The shared authoring contract" />), at the moment a page is accepted, so there's no repeat-request cost to amortize. `render.tsx`'s uncached `compilePage` is also reused directly by `generate-page.ts`'s generation-time validation and by `format-health.ts`'s `checkPageFormat` drift sweep — both check-once call sites rather than serve-many ones, so skipping the cache there is intentional, not an oversight.
+Writer-side validation never caches Page results. `checkPageRenderability` runs on the candidate and again on the exact captured/stamped artifact immediately before publication; its Mermaid module initialization is shared, but each chart is parsed anew. `format-health.ts` uses the same seam for the corpus sweep, so a hand-edited diagram cannot pass CI merely because the surrounding MDX compiles.
 
 ## Where each caller sits
 
 - **Reader UI** — `WikiPage` (`app/(app)/wiki/[slug]/page.tsx`) calls `compilePageCached` after a separate `validateComponents` allowlist check; either failure falls back to the malformed-page view rather than crashing the route. See <CrossLink id="01KXHNWGXCKM89XA43QBFDN85W" page="Reader interface" />.
-- **MCP write path** — `savePage` calls `validatePageCompiles` (dynamically imported, so the MCP server's static module graph stays Next-free) as the ADR-0007 compile gate before a page is accepted into the wiki. See <CrossLink id="01KX7PCYY8QTWB5N5RB4PSKZYM" page="The shared authoring contract" /> and <CrossLink id="01KX0CSNGJXK8F14YMVJGJ1WHW" page="MCP server request handling" />.
-- **Generation-time checks** — `generate-page.ts` calls the uncached `compilePage` as part of its retry loop, layered with title and completeness checks this page doesn't cover. See <CrossLink id="01KXKQG9NYZMYFR8BXY97PVZBV" page="Generated-page validation gate" />.
+- **MCP write path** — `savePage` dynamically imports `checkPageRenderability`, returns `status: "invalid"` with structured errors on failure, and validates the final stamped source again under the write lock. See <CrossLink id="01KX7PCYY8QTWB5N5RB4PSKZYM" page="The shared authoring contract" /> and <CrossLink id="01KX0CSNGJXK8F14YMVJGJ1WHW" page="MCP server request handling" />.
+- **Generation-time checks** — `generate-page.ts` feeds renderability errors, including Mermaid line/token diagnostics, into its existing one-retry repair loop, then validates the exact final artifact before writing. See <CrossLink id="01KXKQG9NYZMYFR8BXY97PVZBV" page="Generated-page validation gate" />.
 - **Component vocabulary itself** — the actual `MDX_COMPONENTS` implementations are documented in <CrossLink id="01KVVYB5YCRAYNZ3NWGD795F5R" page="MDX & UI Component Library" />.

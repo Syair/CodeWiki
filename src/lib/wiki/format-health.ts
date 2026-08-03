@@ -6,19 +6,17 @@
  * External agents edit `.codewiki/*.mdx` directly — the MCP surface
  * (ADR-0020) or any tool the user points at the directory. A bad edit can
  * corrupt the YAML frontmatter, introduce components outside the locked
- * vocabulary, or leave MDX that no longer compiles, and such a page can't be
- * rendered by the reader at all. Detection reuses the exact two gates a
- * generated page must pass before it is accepted (ADR-0007):
- * `validateComponents` + `compilePage` — "malformed" means "would not have
- * passed generation".
+ * vocabulary, leave MDX that no longer compiles, or author a Mermaid chart
+ * whose grammar fails only in the client renderer. Detection reuses the exact
+ * renderability gate a generated page must pass before it is accepted
+ * (ADR-0007): "malformed" means "would not have passed generation".
  *
  * Repair is the reformat flow: `generatePage({ reformat: true })` feeds the
  * broken source back to an agent for a format-only repair that preserves the
  * page's content.
  */
 
-import { validateComponents } from "./validate";
-import { compilePage } from "./render";
+import { checkPageRenderability } from "./renderability";
 import { loadWikiPages } from "./wiki-pages";
 import { parseFrontmatterScalars } from "./read";
 import { PROVENANCE, type Provenance } from "./schema";
@@ -26,21 +24,13 @@ import { PROVENANCE, type Provenance } from "./schema";
 export type FormatCheck = { ok: true } | { ok: false; errors: string[] };
 
 /**
- * Run one page source through the generation-time validation gates. Collects
- * errors from both gates — the component allowlist scan and the MDX
- * compile + frontmatter parse — so a reformat prompt can name everything
- * wrong at once instead of revealing one failure per attempt.
+ * Run one page source through the generation-time renderability gate so a
+ * reformat prompt can name component, MDX/frontmatter, and Mermaid grammar
+ * errors before an Agent attempts a repair.
  */
 export async function checkPageFormat(source: string): Promise<FormatCheck> {
-  const errors: string[] = [];
-  const comp = validateComponents(source);
-  if (!comp.ok) errors.push(...comp.errors);
-  try {
-    await compilePage(source);
-  } catch (err) {
-    errors.push(err instanceof Error ? err.message : String(err));
-  }
-  return errors.length === 0 ? { ok: true } : { ok: false, errors };
+  const result = await checkPageRenderability(source);
+  return result.ok ? { ok: true } : result;
 }
 
 export type MalformedPage = {

@@ -165,11 +165,11 @@ When it does run, `inspectPlanningQueue` is explicitly documented in source as a
       Q-->>P: PlanningQueueSummary
     else inspection throws
       Q-->>P: error
-      P->>P: console.error(...); queue result becomes null
+      P->>P: console.error(...), queue result becomes null
     end
   end
   alt pageCount === 0 (fresh wiki)
-    P->>P: discard queue result; queueSummary stays null
+    P->>P: discard queue result, queueSummary stays null
   else pageCount > 0 (established wiki)
     P->>P: use queue result as queueSummary
   end

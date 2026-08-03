@@ -186,6 +186,34 @@ describe("savePage (create)", () => {
     }
   });
 
+  it("rejects Mermaid syntax errors and writes nothing", async () => {
+    const outcome = await savePage(
+      input({
+        body: [
+          "# Login handling",
+          "",
+          "This sequence explains credential removal.",
+          "",
+          '<Mermaid title="Credential removal" chart={`sequenceDiagram',
+          "  participant Store",
+          "  participant Disk",
+          "  Store->>Disk: delete provider; remove file if empty",
+          '`} />',
+          "",
+        ].join("\n"),
+      }),
+      { cwd, wikiDir, git },
+    );
+
+    expect(outcome.status).toBe("invalid");
+    if (outcome.status === "invalid") {
+      expect(outcome.errors.join("\n")).toContain(
+        'Mermaid "Credential removal"',
+      );
+    }
+    expect((await readdir(wikiDir)).filter((name) => name.endsWith(".mdx"))).toEqual([]);
+  });
+
   it("rejects a body that carries its own frontmatter", async () => {
     const outcome = await savePage(
       input({ body: "---\ntitle: Sneaky\nprovenance: outline\n---\n\nHi.\n" }),

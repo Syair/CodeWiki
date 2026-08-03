@@ -1,27 +1,22 @@
 ---
 title: Page-route identity resolution
 type: module
-generated_at_sha: 8b5f093
-generated_at: 2026-07-22T14:33:11.438Z
+generated_at_sha: 7f8ada2
+generated_at: 2026-08-03T06:01:27.047Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
-    path: src/lib/wiki/page-route.ts
-    symbol: resolvePageRequest
-    body_hash: 7b6ba948b963bd79
-    signature_hash: eb4e8b82a5ab1368
+    path: src/app/(app)/wiki/[slug]/page.tsx
+    symbol: WikiPage
+    body_hash: 316390c905b7d6a2
+    signature_hash: e09a60ca3ddf050f
   - kind: symbol
-    path: src/lib/wiki/page-route.ts
-    symbol: ResolvedPageRequest
-    body_hash: 42acffbf82bf7148
-    signature_hash: b246ea4c9bece059
-  - kind: symbol
-    path: src/lib/wiki/page-route.ts
-    symbol: PageRouteDeps
-    body_hash: 5bb5effaa8eae00f
-    signature_hash: 526d94dc485ad231
+    path: src/lib/wiki/page-url.ts
+    symbol: parseCanonicalPageSegment
+    body_hash: f46807072acf3384
+    signature_hash: 7d3ebf0c8e4080ec
   - kind: symbol
     path: src/lib/wiki/routing-map.ts
     symbol: loadOrBuildRoutingMap
@@ -33,28 +28,26 @@ references:
     body_hash: bc88d52c01bc31fb
     signature_hash: 51615f5d04e366ba
   - kind: symbol
-    path: src/lib/wiki/read.ts
-    symbol: parseFrontmatterScalars
-    body_hash: c782ba6bd26800b6
-    signature_hash: c0a5e2982c7cf69a
-  - kind: symbol
     path: src/lib/wiki/wiki-pages.ts
     symbol: loadWikiPages
     body_hash: fa56916d14642dcc
     signature_hash: 09123909ed9305da
   - kind: symbol
-    path: src/lib/wiki/page-url.ts
-    symbol: parseCanonicalPageSegment
-    body_hash: f46807072acf3384
-    signature_hash: 7d3ebf0c8e4080ec
+    path: src/lib/wiki/read.ts
+    symbol: parseFrontmatterScalars
+    body_hash: c782ba6bd26800b6
+    signature_hash: c0a5e2982c7cf69a
   - kind: symbol
     path: src/lib/wiki/page-url.ts
     symbol: resolvePageSegment
     body_hash: 5317bf78bf027715
     signature_hash: ecda49175b9a11f5
-  - kind: file
-    path: src/app/(app)/wiki/[slug]/page.tsx
-    body_hash: 4d7961be24fc7acc
+  - kind: lines
+    path: src/lib/wiki/page-route.test.ts
+    lines:
+      - 18
+      - 57
+    body_hash: 5a541be4719464c3
 capabilities:
   - path: src/lib/wiki/page-route.ts
     symbol: resolvePageRequest
@@ -132,7 +125,7 @@ A segment reaching this function is one of two shapes, and `resolvePageRequest` 
   caption="The routing map answers most requests with a single targeted file read; only a stale map falls through to a full corpus scan."
   chart={`flowchart TD
     A[segment] --> B{parseCanonicalPageSegment}
-    B -- canonical id--slug --> C[loadMap: loadOrBuildRoutingMap]
+    B -- "canonical id--slug" --> C[loadMap: loadOrBuildRoutingMap]
     C --> D{entry with matching id?}
     D -- yes --> E[readOne: readPage by entry.slug]
     D -- no --> F[loadCorpus: loadWikiPages]
@@ -201,7 +194,7 @@ Output: `resolvePageRequest` returns the resolved page with `isCanonical: false`
 | loadCorpus | `(wikiDir) => Promise<LoadedPage[]>` | `loadWikiPages` | Full-corpus fallback scan |
 </DataShape>
 
-`resolvePageRequest`'s third parameter defaults to `DEFAULT_DEPS`, which wires the three real disk-backed functions above. Callers — in practice, the test suite — can pass mocked equivalents of `loadMap`/`readOne`/`loadCorpus` instead, exercising the branch logic (map hit, map-miss-then-corpus-fallback, legacy read) with in-memory fixtures and no filesystem I/O. <Citation path="src/lib/wiki/page-route.test.ts" symbol="resolvePageRequest" /> does exactly this: it asserts that a canonical segment with a map entry calls `loadMap` and `readOne` but never touches `loadCorpus`.
+`resolvePageRequest`'s third parameter defaults to `DEFAULT_DEPS`, which wires the three real disk-backed functions above. Callers — in practice, the test suite — can pass mocked equivalents of `loadMap`/`readOne`/`loadCorpus` instead, exercising the branch logic (map hit, map-miss-then-corpus-fallback, legacy read) with in-memory fixtures and no filesystem I/O. <Citation path="src/lib/wiki/page-route.test.ts" lines={[18, 57]} /> does exactly this: it asserts that a canonical segment with a map entry calls `loadMap` and `readOne` but never touches `loadCorpus`.
 
 <Note type="tip">
 Because `page` in `ResolvedPageRequest` is typed as `Pick<RawPage, "slug" | "source">` rather than the full `RawPage`, a mocked `readOne`/`loadCorpus` in tests doesn't need to fabricate a real `path` — only `slug` and `source` are load-bearing here.

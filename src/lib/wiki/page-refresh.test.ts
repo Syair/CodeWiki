@@ -228,6 +228,52 @@ describe("incremental Page refresh", () => {
     expect(agent.calls[1].prompt).toContain("did not match the current Page body");
   });
 
+  it("retries a Mermaid syntax error and publishes only the repaired chart", async () => {
+    const diagram = (message: string) =>
+      [
+        "The login check now requires at least three characters.",
+        "",
+        '<Mermaid title="Login validation" chart={`sequenceDiagram',
+        "  participant API",
+        "  participant Auth",
+        `  API->>Auth: ${message}`,
+        '`} />',
+      ].join("\n");
+    const proposal = (message: string) =>
+      JSON.stringify({
+        disposition: "patch",
+        edits: [
+          {
+            find: "The login check currently accepts every non-empty user name.",
+            replaceWith: diagram(message),
+          },
+        ],
+      });
+    const agent = createFakeAgent({
+      respond: [
+        proposal("validate user; require three characters"),
+        proposal("validate user, require three characters"),
+      ],
+    });
+
+    const result = await refreshPage({
+      slug: "login-flow",
+      agent,
+      cwd,
+      wikiDir,
+      git: createFakeGit({
+        headSha: "new1234",
+        changedFiles: ["src/auth.ts"],
+      }),
+    });
+
+    expect(result).toMatchObject({ status: "updated", attempts: 2 });
+    expect(agent.calls[1].prompt).toContain('Mermaid "Login validation"');
+    const written = await readFile(pagePath, "utf8");
+    expect(written).toContain("validate user, require three characters");
+    expect(written).not.toContain("validate user; require three characters");
+  });
+
   it("writes nothing when a patch changes the Citation contract", async () => {
     const before = await readFile(pagePath, "utf8");
     const agent = createFakeAgent({

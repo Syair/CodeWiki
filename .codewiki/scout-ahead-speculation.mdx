@@ -1,8 +1,8 @@
 ---
 title: Scout-ahead speculation
 type: flow
-generated_at_sha: f27be49
-generated_at: 2026-08-03T03:28:50.325Z
+generated_at_sha: 7f8ada2
+generated_at: 2026-08-03T06:01:28.069Z
 generated_by:
   agent_id: direct
   version: null
@@ -146,7 +146,7 @@ capabilities:
 id: 01KY3X0G6T932G2RKGZ71SZCEM
 provenance: outline
 purpose: Traces the speculative background pass in scout-ahead.ts that re-scouts and re-merges the next planning batch's slices while the current batch's page generation is still streaming to the client, so the next 'Plan next coverage batch' click can reuse fresh results instead of payi…
-parent: 01KXHNWGXC28JVG9X3Y6BKB3ZC
+parent: 01KYHBT230D9FX1Q7C2R3XWAWY
 ---
 
 `runScoutAhead` is a best-effort background pass, not a second pipeline. It reuses the same scout and merge machinery as the foreground <CrossLink id="01KXGRDZGE2831C4M2ZA7GYSK4" page="Coverage-driven planning batch" /> — `runScouts`, `mergeScoutProposals`, `persistMergedProposals` — but runs it speculatively, for the *next* batch's slices, while the *current* batch's page generation is still streaming to the client. If nothing invalidates its guesses by the time generation finishes, the next "Plan next coverage batch" click reuses the merged proposals instead of paying scout+merge latency again.
@@ -286,7 +286,7 @@ Every discard in this loop increments a running `discarded` counter that started
 
 ## Merge and persist — reusing the same pipeline
 
-If at least one provisional result survives revalidation, `runScoutAhead` builds a fresh `buildPlanningBrief` scoped to the surviving slices' seed gaps and area ids, then calls the exact same `mergeScoutProposals` the foreground batch calls (see <CrossLink id="01KXG5R54GK7BJ4Y9A0HR9BBQ4" page="Merge synthesis" />) — same `existingTitles`, `existingMap`, `activeDecisions` from `getState(projectPath).planningDecisions`, same metered/capacity-limited `agent`, same `pageBudget`, same abort `signal`.
+If at least one provisional result survives revalidation, `runScoutAhead` builds a fresh `buildPlanningBrief` scoped to the surviving slices' seed gaps and area ids, then calls the exact same `mergeScoutProposals` the foreground batch calls (see <CrossLink id="01KYY6TRGDWKX64M41SMTRDM0Z" page="Merge synthesis" />) — same `existingTitles`, `existingMap`, `activeDecisions` from `getState(projectPath).planningDecisions`, same metered/capacity-limited `agent`, same `pageBudget`, same abort `signal`.
 
 If the merge succeeds (`merged.ok`) and produced at least one page, `persistMergedProposals` writes them into the shared proposal backlog — the same store `refreshProposalBacklog` reads from when the queue UI or the next planning batch looks for ready work. `discarded` is topped up with the difference between candidates offered and pages actually kept (deduplication, decision-hidden candidates, or pages beyond the merge's cap all count as additional discards); if the merge itself fails (`merged.ok === false`), every candidate from every surviving result counts as discarded.
 

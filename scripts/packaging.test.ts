@@ -173,7 +173,9 @@ describe("local verification", () => {
   it("offers the whole gate as one command", () => {
     // So "did I break anything?" has a single answer that matches CI, rather
     // than three commands a contributor has to remember in order.
-    expect(pkg.scripts.verify).toBe("pnpm lint && pnpm typecheck && pnpm test");
+    expect(pkg.scripts.verify).toBe(
+      "pnpm lint && pnpm typecheck && pnpm validate:wiki && pnpm test",
+    );
   });
 });
 

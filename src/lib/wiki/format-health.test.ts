@@ -60,6 +60,20 @@ describe("checkPageFormat", () => {
     if (!check.ok) expect(check.errors.length).toBeGreaterThan(0);
   });
 
+  it("flags Mermaid grammar that MDX compilation alone cannot see", async () => {
+    const check = await checkPageFormat(`${validPage}
+<Mermaid title="Broken sequence" chart={\`sequenceDiagram
+  participant Store
+  participant Disk
+  Store->>Disk: delete provider; remove file if empty\`} />
+`);
+    expect(check.ok).toBe(false);
+    if (!check.ok) {
+      expect(check.errors.join("\n")).toContain('Mermaid "Broken sequence"');
+      expect(check.errors.join("\n")).toMatch(/Parse error on line 4/i);
+    }
+  });
+
   it("flags prose parsed as a bare MDX JavaScript expression", async () => {
     const check = await checkPageFormat(
       `${validPage}\n> "{n} files are claimed by no Area"\n`,
