@@ -25,12 +25,16 @@ references:
   - kind: symbol
     path: src/app/layout.tsx
     symbol: RootLayout
-    body_hash: ff41403bfca81967
+    body_hash: 1c4bb4d8fa04c07a
     signature_hash: 6374e639d86e8b16
 id: 01KY8R4WGCCHJNJ5K3HT2P1BQ6
 provenance: outline
 purpose: Documents the app-wide 404 fallback shown when a route (most commonly a /wiki/<slug> URL) doesn't resolve in the current project, and the recovery link it offers back into the app.
 parent: 01KVX7VWB4F86C0BWZD2EKVRKK
+verified_at_sha: f27be49
+verified_at: 2026-08-03T04:51:07.601Z
+verified_by: direct
+verified_source_clean: false
 ---
 
 `src/app/not-found.tsx` is the special Next.js file rendered whenever a request doesn't resolve to a page — either an unmatched URL anywhere in the app, or an explicit `notFound()` call thrown from a Server Component. It defines a single component, `NotFound`, with no props and no data fetching.

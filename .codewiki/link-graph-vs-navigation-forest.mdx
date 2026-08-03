@@ -1,8 +1,8 @@
 ---
 title: Link graph vs. navigation forest
 type: glossary
-generated_at_sha: c15bb04
-generated_at: 2026-07-15T02:21:25.459Z
+generated_at_sha: f27be49
+generated_at: 2026-08-03T04:50:48.933Z
 generated_by:
   agent_id: direct
   version: null
@@ -30,30 +30,28 @@ references:
   - kind: symbol
     path: src/lib/wiki/routing-map.ts
     symbol: RoutingMapEntry
-    body_hash: 967ce403585d8036
+    body_hash: 6dd2ac71980eaf62
     signature_hash: 62b441cd1e0fd83d
-  - kind: lines
+  - kind: symbol
     path: src/lib/wiki/schema.ts
-    lines:
-      - 141
-      - 142
-    body_hash: b3d5ba5439c12d87
+    symbol: FrontmatterSchema
+    body_hash: fe079372c0b67e05
+    signature_hash: 70dfa3e26592e101
   - kind: symbol
     path: src/lib/wiki/routing-map.ts
     symbol: writeRoutingMap
-    body_hash: 6bcbad06a17dcc67
+    body_hash: 016a68fd6c5a53fb
     signature_hash: 15896cb96252c925
-  - kind: lines
+  - kind: symbol
     path: src/components/wiki/sidebar.tsx
-    lines:
-      - 332
-      - 348
-    body_hash: 460491c6644eb34f
+    symbol: buildForest
+    body_hash: b941e6dc5c59dafb
+    signature_hash: 5a52505178a93610
   - kind: symbol
     path: src/components/wiki/sidebar.tsx
     symbol: ForestNode
-    body_hash: 7fa3235699c33444
-    signature_hash: 5829db8b97e06246
+    body_hash: e6019dfb1ee8d176
+    signature_hash: 9f99db6fc8ba4854
   - kind: lines
     path: CONTEXT.md
     lines:
@@ -91,11 +89,11 @@ Cross-link edges are **not persisted** anywhere — they're rescanned from page 
 
 The navigation forest is the tree-shaped sidebar overlay: multiple **Roots**, each page reachable by exactly **one** path. It replaced an earlier type-grouped sidebar (ADR-0013); page `type` still exists as metadata but no longer decides placement.
 
-Unlike the link graph, the forest isn't modeled as its own tree object on disk. It's encoded as a flat list of entries with parent pointers — <Citation path="src/lib/wiki/routing-map.ts" symbol="RoutingMapEntry" /> — where a single field carries the forest: each entry’s `parent` holds the id of its parent page, or `null` for a Root. Nothing in the forest’s own shape authors that pointer — it is copied from each page’s frontmatter, validated by <Citation path="src/lib/wiki/schema.ts" lines={[141, 142]} />, and mirrored into the routing map (`index.json`) by <Citation path="src/lib/wiki/routing-map.ts" symbol="writeRoutingMap" />, so the whole tree stays rebuildable from page frontmatter alone.
+Unlike the link graph, the forest isn't modeled as its own tree object on disk. It's encoded as a flat list of entries with parent pointers — <Citation path="src/lib/wiki/routing-map.ts" symbol="RoutingMapEntry" /> — where a single field carries the forest: each entry’s `parent` holds the id of its parent page, or `null` for a Root. Nothing in the forest’s own shape authors that pointer — it is copied from each page’s frontmatter, validated by <Citation path="src/lib/wiki/schema.ts" symbol="FrontmatterSchema" />, and mirrored into the routing map (`index.json`) by <Citation path="src/lib/wiki/routing-map.ts" symbol="writeRoutingMap" />, so the whole tree stays rebuildable from page frontmatter alone.
 
 The tree itself exists only at render time. The sidebar reads the flat `parent` pointers and reassembles them — bucketing every page under its parent id, with anything whose parent is absent falling back to a Root:
 
-<Citation path="src/components/wiki/sidebar.tsx" lines={[332, 348]} />
+<Citation path="src/components/wiki/sidebar.tsx" symbol="buildForest" />
 
 `ForestNode` then walks that structure, rendering each page and recursing into its children:
 

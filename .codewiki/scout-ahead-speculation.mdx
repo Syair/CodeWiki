@@ -1,16 +1,16 @@
 ---
 title: Scout-ahead speculation
 type: flow
-generated_at_sha: 8b5f093
-generated_at: 2026-07-21T00:00:00.000Z
+generated_at_sha: f27be49
+generated_at: 2026-08-03T03:28:50.325Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/lib/wiki/scout-ahead.ts
     symbol: runScoutAhead
-    body_hash: 80b8b282fac7f3ac
+    body_hash: 1b15d10e2e224846
     signature_hash: c358eb85853423d8
   - kind: symbol
     path: src/lib/wiki/scout-ahead.ts
@@ -30,7 +30,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/scout-ahead.ts
     symbol: writeProvisionalScouts
-    body_hash: a9c57db8b345b469
+    body_hash: 66b436acb949f0a7
     signature_hash: 81c130b5410b4bfc
   - kind: symbol
     path: src/lib/wiki/scout-ahead.ts
@@ -50,8 +50,8 @@ references:
   - kind: symbol
     path: src/lib/wiki/scout-run.ts
     symbol: withScoutCache
-    body_hash: 0af29ce209420410
-    signature_hash: fc06070921b927ee
+    body_hash: 9d60c3f46dd7d42d
+    signature_hash: f6d981175b239181
   - kind: symbol
     path: src/lib/agents/capacity.ts
     symbol: capacityLimitedAgent
@@ -60,27 +60,27 @@ references:
   - kind: symbol
     path: src/lib/agents/metered.ts
     symbol: meteredAgent
-    body_hash: 257912741be57170
+    body_hash: 83f65f92da4c69dd
     signature_hash: 9404c5f6aad24143
   - kind: symbol
     path: src/lib/wiki/coverage.ts
     symbol: buildCoverageGraph
-    body_hash: 872467c680b4e005
-    signature_hash: 9e94027c37e72cdc
+    body_hash: c804b9c1cfa182a3
+    signature_hash: 4e6160698d8ec3b3
   - kind: symbol
     path: src/lib/wiki/planning-slices.ts
     symbol: buildPlanningSlices
-    body_hash: 48ac5ae17656e2a4
+    body_hash: f105e2d4804f5d04
     signature_hash: f961abd1f5b1bc90
   - kind: symbol
     path: src/lib/wiki/merge-run.ts
     symbol: mergeScoutProposals
-    body_hash: 4c392ed234daf023
-    signature_hash: 1419972ce3a9a2a2
+    body_hash: d5abdeb4022e7174
+    signature_hash: 6e532572a7b9a844
   - kind: symbol
     path: src/lib/wiki/proposal-backlog.ts
     symbol: persistMergedProposals
-    body_hash: eb66f6f743f227ac
+    body_hash: c5d88011f1643fc2
     signature_hash: 6975846c386a0ef2
   - kind: symbol
     path: src/lib/wiki/outline-state.ts
@@ -93,26 +93,31 @@ references:
     body_hash: eb4cdeaa4f114a27
     signature_hash: 897790821b0e61ee
   - kind: symbol
-    path: src/lib/wiki/outline-ops.ts
-    symbol: approveOutline
-    body_hash: aa3090555f40fa57
-    signature_hash: 3da5d7cea24cc35e
+    path: src/lib/wiki/layout.ts
+    symbol: scoutAheadPath
+    body_hash: 6d12dd0b43d027ff
+    signature_hash: d7188c15039f46e8
+  - kind: symbol
+    path: src/lib/wiki/planning-lifecycle.ts
+    symbol: cancelOutline
+    body_hash: 4d2b118991de32c2
+    signature_hash: d8267a42a5b15668
   - kind: symbol
     path: src/lib/wiki/planning-ops.ts
     symbol: inspectPlanningQueue
     body_hash: 5adf7a8adbddf6e7
     signature_hash: d2d5c4be1327ea90
   - kind: symbol
-    path: src/lib/wiki/layout.ts
-    symbol: scoutAheadPath
-    body_hash: 6d12dd0b43d027ff
-    signature_hash: d7188c15039f46e8
+    path: src/lib/wiki/planning-lifecycle.ts
+    symbol: approveOutline
+    body_hash: 836e525f05048951
+    signature_hash: 78fff6b2c72d449f
 capabilities:
   - path: src/lib/wiki/scout-ahead.ts
     symbol: runScoutAhead
     purpose: speculatively re-scout and re-merge the next planning batch while the current batch's generation is still running
     status: exported
-    body_hash: 80b8b282fac7f3ac
+    body_hash: 1b15d10e2e224846
     signature_hash: c358eb85853423d8
   - path: src/lib/wiki/scout-ahead.ts
     symbol: startScoutAhead
@@ -154,11 +159,32 @@ parent: 01KXHNWGXC28JVG9X3Y6BKB3ZC
   boundary="Orchestration only — delegates scouting to scout-run.ts, merging to merge-run.ts, and persistence to proposal-backlog.ts; introduces no new proposal format"
 />
 
+## Implementation anchors
+
+<Citation path="src/lib/wiki/scout-ahead.ts" symbol="runScoutAhead" />
+<Citation path="src/lib/wiki/scout-ahead.ts" symbol="startScoutAhead" />
+<Citation path="src/lib/wiki/scout-ahead.ts" symbol="cancelScoutAhead" />
+<Citation path="src/lib/wiki/scout-ahead.ts" symbol="activeScoutAheadSliceIds" />
+<Citation path="src/lib/wiki/scout-ahead.ts" symbol="writeProvisionalScouts" />
+<Citation path="src/lib/wiki/scout-ahead.ts" symbol="readProvisionalScouts" />
+<Citation path="src/lib/wiki/scout-run.ts" symbol="runScouts" />
+<Citation path="src/lib/wiki/scout-run.ts" symbol="scoutEvidenceHashForSlice" />
+<Citation path="src/lib/wiki/scout-run.ts" symbol="withScoutCache" />
+<Citation path="src/lib/agents/capacity.ts" symbol="capacityLimitedAgent" />
+<Citation path="src/lib/agents/metered.ts" symbol="meteredAgent" />
+<Citation path="src/lib/wiki/coverage.ts" symbol="buildCoverageGraph" />
+<Citation path="src/lib/wiki/planning-slices.ts" symbol="buildPlanningSlices" />
+<Citation path="src/lib/wiki/merge-run.ts" symbol="mergeScoutProposals" />
+<Citation path="src/lib/wiki/proposal-backlog.ts" symbol="persistMergedProposals" />
+<Citation path="src/lib/wiki/outline-state.ts" symbol="recordPlanningSpeculation" />
+<Citation path="src/lib/wiki/planning-throughput-service.ts" symbol="persistPlanningThroughput" />
+<Citation path="src/lib/wiki/layout.ts" symbol="scoutAheadPath" />
+
 ## Controller bookkeeping, keyed by project
 
 A module-level `controllers` map keys one `{ controller: AbortController, sliceIds: string[] }` per `projectPath`. `runScoutAhead` starts by aborting whatever speculation was already running for that project — at most one scout-ahead run is ever in flight per project — then registers a fresh `AbortController` and the ids of the slices it's about to speculate on.
 
-That map is the whole external control surface. `cancelScoutAhead(projectPath)` aborts the current controller (called from `cancelOutline` in <Citation path="src/lib/wiki/outline-ops.ts" symbol="cancelOutline" />, so hard-cancelling a run also stops its speculation). `activeScoutAheadSliceIds(projectPath)` returns the registered slice ids only while the controller is still un-aborted, which <Citation path="src/lib/wiki/planning-ops.ts" symbol="inspectPlanningQueue" /> exposes as `updatingSliceIds` so the queue UI can mark those slices as "currently being re-checked" rather than stale.
+That map is the whole external control surface. `cancelScoutAhead(projectPath)` aborts the current controller (called from `cancelOutline` in <Citation path="src/lib/wiki/planning-lifecycle.ts" symbol="cancelOutline" />, so hard-cancelling a run also stops its speculation). `activeScoutAheadSliceIds(projectPath)` returns the registered slice ids only while the controller is still un-aborted, which <Citation path="src/lib/wiki/planning-ops.ts" symbol="inspectPlanningQueue" /> exposes as `updatingSliceIds` so the queue UI can mark those slices as "currently being re-checked" rather than stale.
 
 The controller is removed from the map in `finishTelemetry`, the shared teardown every exit path calls — but only if it still owns that project's entry, so a newer speculation that has already replaced it isn't accidentally deleted.
 
@@ -175,6 +201,8 @@ Before calling `runScouts`, the input `Agent` is wrapped twice:
 
 Once `runScouts` returns, the raw `ScoutResult[]` — not yet merged, not yet validated against anything — is written with `writeProvisionalScouts(wikiDir, results)`: JSON containing a version tag, timestamp, and results, written to a `.pid.random.tmp` file under `scoutAheadPath(wikiDir)`'s directory and then `rename`d into place. The rename makes the write atomic to any concurrent reader.
 
+### Reading provisional scouts
+
 `readProvisionalScouts(wikiDir)` is the read side: it parses the file, checks the version and result shape, and returns `[]` on any parse failure or shape mismatch (missing file, partial write, stale version) rather than throwing. Nothing currently reads this file back into a later `runScoutAhead` call — the same process's `provisional` variable in memory is what feeds the revalidation step below. The persisted copy exists as an inspectable/durable record of what the speculation produced.
 
 <Note type="info">
@@ -184,6 +212,8 @@ If `runScouts` throws (e.g. the whole speculation is aborted early or the scout 
 ## Racing against the foreground generation
 
 Once provisional scouts are written, `runScoutAhead` awaits a hand-built race between the passed-in `input.generation` promise and the controller's abort signal:
+
+### Race outcome
 
 ```ts
 const generationOutcome = await new Promise<"finished" | "aborted">((resolve) => {
@@ -214,8 +244,11 @@ const generationOutcome = await new Promise<"finished" | "aborted">((resolve) =>
 
   Caller->>SA: aheadSlices, generation
   SA->>SA: abort prior controller for projectPath
+
   SA->>Scouts: scout each ahead slice (cache-checked)
   Scouts-->>SA: ScoutResult[] + failures
+
+
   SA->>FS: writeProvisionalScouts (tmp + rename)
   par speculation waits
     SA->>Gen: race generation vs abort signal
@@ -272,7 +305,9 @@ Next time the reader clicks "Plan next coverage batch," that one page is already
 
 Every exit path — the early scout-failure catch, the aborted-during-race branch, and the normal completion (in a `finally`) — funnels through the same `finishTelemetry` closure, which calls `recordPlanningSpeculation(projectPath, { agentCalls, cacheHits, discarded, hiddenMs, foregroundWaitSavedMs: hiddenMs })`. That writes into `getState(projectPath).throughput` via `recordSpeculativePlanning`, accumulating into the running `speculativeAgentCalls`, `speculativeCacheHits`, `speculativeDiscarded`, `hiddenPlanningMs`, and `foregroundWaitSavedMs` counters that <CrossLink id="01KXGRDZGE2831C4M2ZA7GYSK4" page="Coverage-driven planning batch" /> and the planning-throughput history surface.
 
-`input.persistTelemetry` controls whether that in-memory update is also flushed to disk via `persistPlanningThroughput({ projectPath, wikiDir })`, which writes a terminal `PlanningRunSummary` into the wiki's planning-run history. It defaults to persisting (`metrics.persist = input.persistTelemetry !== false`), which is what `approveOutline` relies on for the ordinary batch-approval call site. The one caller that opts out is `inspectPlanningQueue`'s background queue-refresh path in <Citation path="src/lib/wiki/planning-ops.ts" symbol="inspectPlanningQueue" />, which calls `runScoutAhead` with `generation: Promise.resolve()` (there's no real foreground generation to hide behind — this is opportunistic re-scouting of the queue on a page-view-triggered refresh) and `persistTelemetry: false`, so those runs record throughput in memory without writing a terminal history entry for what is explicitly a "review-time queue warming" pass, not a completed planning run.
+`input.persistTelemetry` controls whether that in-memory update is also flushed to disk via `persistPlanningThroughput({ projectPath, wikiDir })`, which writes a terminal `PlanningRunSummary` into the wiki's planning-run history.
+
+It defaults to persisting (`metrics.persist = input.persistTelemetry !== false`), which is what <Citation path="src/lib/wiki/planning-lifecycle.ts" symbol="approveOutline" /> relies on for the ordinary batch-approval call site. The one caller that opts out is `inspectPlanningQueue`'s background queue-refresh path in <Citation path="src/lib/wiki/planning-ops.ts" symbol="inspectPlanningQueue" />, which calls `runScoutAhead` with `generation: Promise.resolve()` (there's no real foreground generation to hide behind — this is opportunistic re-scouting of the queue on a page-view-triggered refresh) and `persistTelemetry: false`, so those runs record throughput in memory without writing a terminal history entry for what is explicitly a "review-time queue warming" pass, not a completed planning run.
 
 <Note type="warning">
 `runScoutAhead` never rejects on its own — every failure path (scout error, merge failure, revalidation exception) is caught and converted into discards plus a `console.error`. Callers (`approveOutline`, `inspectPlanningQueue`) treat it as fire-and-forget: `void deps.runScoutAhead(...).catch(...)`. A broken speculation degrades throughput telemetry and wastes agent calls; it never blocks or fails page generation.

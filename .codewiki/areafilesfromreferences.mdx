@@ -1,37 +1,17 @@
 ---
 title: areaFilesFromReferences
 type: module
-generated_at_sha: e728891
-generated_at: 2026-07-24T00:31:34.458Z
+generated_at_sha: f27be49
+generated_at: 2026-08-03T03:30:12.174Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/lib/wiki/area-files.ts
     symbol: areaFilesFromReferences
     body_hash: 205facdedc8d7148
     signature_hash: 2d374d56d18143ca
-  - kind: symbol
-    path: src/lib/wiki/schema.ts
-    symbol: Reference
-    body_hash: d42f95e4a527726a
-    signature_hash: 23e2a3fd95af366b
-  - kind: symbol
-    path: src/lib/wiki/schema.ts
-    symbol: roleOf
-    body_hash: ebd854270f9213d3
-    signature_hash: 8c999bc5893e4064
-  - kind: symbol
-    path: src/lib/wiki/outline-ops.ts
-    symbol: defaultLoadAreaOverview
-    body_hash: d13a444c92681dd7
-    signature_hash: 2b26d3ccbc06975d
-  - kind: symbol
-    path: src/lib/wiki/outline-ops.ts
-    symbol: AreaOverviewInfo
-    body_hash: 2579d4538487f7cc
-    signature_hash: 33c3f5a0e31101ea
   - kind: symbol
     path: src/lib/wiki/planning-ops.ts
     symbol: loadAreaOverview
@@ -82,12 +62,15 @@ Its input type, `Reference`, is a discriminated union defined in `schema.ts` —
 An Area overview page's "claimed files" — the file set a reader or a planner treats as belonging to that Area — is never stored as its own field. It is derived, on every read, from the same `references` array that drives the page's citation and drift machinery. That constraint is deliberate (see `COD-46` in the code comments): if the claimed-file set were a second, independently maintained field, an edit to the overview's citations could drift out of sync with whatever list a separate `files` field held. Making the file set a pure function of `references` makes that class of drift impossible — the two can't disagree because there's only one source of truth.
 
 <Note type="info">
-The COD-46 reference appears directly in the `AreaOverviewInfo.files` field comment in both call sites — it names the origin ticket for this recovery-from-citations approach.
+The COD-46 reference appears directly in the `AreaOverviewInfo.files` field comment in the planning call site — it names the origin ticket for this recovery-from-citations approach.
 </Note>
 
-## Call sites: two independent, identical builders
+## Call site: the planning loader
 
-`areaFilesFromReferences` is called from two op-layer modules that each build their own `AreaOverviewInfo` — <Citation path="src/lib/wiki/outline-ops.ts" symbol="defaultLoadAreaOverview" /> and <Citation path="src/lib/wiki/planning-ops.ts" symbol="loadAreaOverview" />. Both modules declare their own local `AreaOverviewInfo` type and their own loader function; neither imports the other's. The two implementations are functionally identical:
+`areaFilesFromReferences` is consumed by `loadAreaOverview` in `planning-ops.ts`, which exports the `AreaOverviewInfo` shape used by Area-scoped planning. The former `planning-ops.ts` duplicate was removed, so this module is the single loader seam:
+
+<Citation path="src/lib/wiki/planning-ops.ts" symbol="loadAreaOverview" />
+<Citation path="src/lib/wiki/planning-ops.ts" symbol="AreaOverviewInfo" />
 
 ```ts
 async function loadAreaOverview(wikiDir: string, slug: string): Promise<AreaOverviewInfo | null> {
@@ -103,12 +86,7 @@ async function loadAreaOverview(wikiDir: string, slug: string): Promise<AreaOver
 }
 ```
 
-Each does the same four steps:
-
-1. Read the page's raw MDX source by slug via `readPage`.
-2. Split it into frontmatter and body via `splitPage`.
-3. Reject anything that isn't an Area — checked with `roleOf(page.frontmatter) !== "area"` (`roleOf` defaults a page's role to `"area"` when its `type` is `"overview"` and no explicit `role` is set).
-4. Build an `AreaOverviewInfo` — `{ id, title, files }` — with `files` computed by `areaFilesFromReferences(page.frontmatter.references)`.
+The loader reads the page, checks its structural role, and computes the claimed file set from the page's own citations; it never stores a second file list.
 
 <DataShape name="AreaOverviewInfo" description="What both loaders return; what startAreaPlan uses to scope an Area-targeted plan.">
 | Field | Type | Meaning | Example |
@@ -129,13 +107,13 @@ Each does the same four steps:
   E --> F["AreaOverviewInfo { id, title, files }"]`}
 />
 
-### Why two copies instead of one shared loader
+### Why the loader stays behind the planning dependency seam
 
-Neither `outline-ops.ts` nor `planning-ops.ts` imports the other's `loadAreaOverview` — each op module wires its own copy into its own `Deps` object (`defaultDeps.loadAreaOverview` in each file) so the loader can be swapped for a test double independently per module. What they *do* share is the one piece of logic that must never diverge between them: the file-recovery contract in `areaFilesFromReferences`. That's the shared dependency this module exists to isolate — the read-page/split/role-check scaffolding is allowed to be duplicated per op module; the derivation of "which files does this Area claim" is not.
+`planning-ops.ts` keeps `loadAreaOverview` in its dependency object so tests and callers can replace the filesystem read independently. The shared piece that must not diverge is still `areaFilesFromReferences`: it is the one source of truth for the files an Area claims.
 
 ## How the result is used
 
-Both loaders feed a `startAreaPlan`-style operation: when a planning run targets a specific Area (`intent.kind === "area"`), the op layer calls its local `loadAreaOverview`, and on success uses `overview.files` as the candidate target-file set for that Area's plan — later capped by each module's own `MAX_AREA_PLAN_TARGETS` constant (40) via degree-ranked selection, not by `areaFilesFromReferences` itself, which never truncates. If no overview page is found, or the page found isn't an Area (`roleOf` returns something other than `"area"`), the loader returns `null` and the caller fails the plan with a `not-found` error rather than guessing at a file set.
+The planning loader feeds a `startAreaPlan`-style operation: when a planning run targets a specific Area (`intent.kind === "area"`), the op layer calls its local `loadAreaOverview`, and on success uses `overview.files` as the candidate target-file set for that Area's plan — later capped by planning's own `MAX_AREA_PLAN_TARGETS` constant (40) via degree-ranked selection, not by `areaFilesFromReferences` itself, which never truncates. If no overview page is found, or the page found isn't an Area (`roleOf` returns something other than `"area"`), the loader returns `null` and the caller fails the plan with a `not-found` error rather than guessing at a file set.
 
 <CrossLink id="01KXGRDZGE2831C4M2ZA7GYSK4" page="Coverage-driven planning batch" />
 <CrossLink id="01KXKQA7NBYE51F3R847PF27KR" page="Role vs. type — the ADR-0032 split" />

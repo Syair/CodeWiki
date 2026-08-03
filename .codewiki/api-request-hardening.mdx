@@ -1,53 +1,30 @@
 ---
 title: API request hardening
 type: flow
-generated_at_sha: c568508
-generated_at: 2026-07-15T20:20:17.615Z
+generated_at_sha: f27be49
+generated_at: 2026-08-03T03:30:12.069Z
 generated_by:
-  agent_id: claude
-  version: 2.1.210 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
-    path: src/proxy.ts
-    symbol: proxy
-    body_hash: 7413520168157bef
-    signature_hash: 3f321862f897308b
-  - kind: symbol
-    path: src/proxy.ts
-    symbol: forbidden
-    body_hash: 1ae8c93b5446c89b
-    signature_hash: 6de4b94f4beb4456
-  - kind: lines
-    path: src/proxy.ts
-    lines:
-      - 3
-      - 4
-    body_hash: c0e77ededbfa06c5
-  - kind: lines
-    path: src/proxy.ts
-    lines:
-      - 56
-      - 58
-    body_hash: d1f3bd7fa0930373
-  - kind: lines
-    path: next.config.ts
-    lines:
-      - 1
-      - 10
-    body_hash: d59db42bc840c7dc
+    path: src/lib/http/request-origin.ts
+    symbol: rejectUnsafeCrossOriginRequest
+    body_hash: b7b16d75bec852a2
+    signature_hash: 84fe8374ba34ebfa
 capabilities:
-  - path: src/proxy.ts
-    symbol: forbidden
-    purpose: build a uniform 403 JSON response for a rejected API request
-    status: internal
-    body_hash: 1ae8c93b5446c89b
-    signature_hash: 6de4b94f4beb4456
+  - path: src/lib/http/request-origin.ts
+    symbol: rejectUnsafeCrossOriginRequest
+    purpose: reject unsafe API requests unless they prove a loopback origin or the packaged process token
+    status: exported
+    body_hash: b7b16d75bec852a2
+    signature_hash: 84fe8374ba34ebfa
 id: 01KXKQ50QJ0R6FTZTTWCW83P6S
 provenance: outline
 parent: 01KVVYC37EPN5BNVWPRMW20VNX
 ---
 
-Every request under `/api/*` passes through `src/proxy.ts` before it reaches a route handler. This is Next.js 16's `proxy.ts` convention — the renamed successor to `middleware.ts` — and CodeWiki uses it as a single choke point that rejects requests that aren't a genuinely local, same-page call.
+Every request under `/api/*` passes through `src/proxy.ts` before it reaches a route handler. This is Next.js 16's `proxy.ts` convention — the renamed successor to `middleware.ts` — and CodeWiki uses it as a single choke point that delegates the rejection decision to `rejectUnsafeCrossOriginRequest`.
 
 <AtAGlance
   purpose="Reject any /api/* request that isn't a same-origin call from the local machine, before it reaches a route handler."
@@ -66,72 +43,60 @@ Two browser-native attacks specifically target this shape of tool:
 - **DNS rebinding.** A malicious page's DNS name can be re-pointed after load to resolve to `127.0.0.1`, letting attacker-controlled JavaScript issue same-origin-looking requests to the local server under a hostname the server never expected.
 - **Cross-site request forgery.** Any tab open in the same browser — not just a malicious one — can fire a `fetch` or form submission at `localhost:<port>` using the ambient network access every browser grants to loopback addresses.
 
-Because the CodeWiki UI itself is "just a browser tab talking to a local server," the server cannot distinguish "the CodeWiki tab" from "any other tab" by network path alone. `proxy` closes that gap by checking the *headers a browser attaches automatically* rather than trusting the transport.
+Because the CodeWiki UI itself is "just a browser tab talking to a local server," the server cannot distinguish "the CodeWiki tab" from "any other tab" by network path alone. `proxy` closes that gap by delegating to `rejectUnsafeCrossOriginRequest`, which validates the raw Host and then requires a same-origin Origin or the per-process local token for unsafe requests.
 
 <Mermaid
   title="Request hardening in proxy"
-  caption="Every method passes the Host check; only state-changing methods take the same-origin branch."
+  caption="Every method passes the loopback Host check; state-changing methods then require a matching Origin or the packaged process token."
   chart={`flowchart TD
-  A[Request to /api/*] --> B{Host header resolves to a loopback hostname?}
-  B -- no --> R1[403: not localhost]
+  A[Request to /api/*] --> B{Host is a loopback hostname?}
+  B -- no --> R1[403: cross-origin request rejected]
   B -- yes --> C{Method is GET, HEAD, or OPTIONS?}
   C -- yes --> N[NextResponse.next]
-  C -- no --> D{Sec-Fetch-Site is cross-site?}
-  D -- yes --> R2[403: cross-site]
-  D -- no --> E{Origin header present?}
-  E -- no --> N
-  E -- yes --> F{Origin matches request scheme plus Host?}
+  C -- no --> D{Origin header present?}
+  D -- yes --> E{Origin protocol and Host match?}
+  E -- yes --> N
+  E -- no --> R2[403: cross-origin request rejected]
+  D -- no --> F{Local token matches CODEWIKI_LOCAL_TOKEN?}
   F -- yes --> N
-  F -- no --> R3[403: cross-origin]`}
+  F -- no --> R3[403: cross-origin request rejected]`}
 />
+
 
 ## Loopback-only Host check (DNS-rebinding protection)
 
-`proxy` runs this check on **every** request, regardless of method. It reads the raw `Host` header and parses it as a URL to extract the hostname:
+`proxy` delegates the request policy to <Citation path="src/lib/http/request-origin.ts" symbol="rejectUnsafeCrossOriginRequest" />. Its own body is intentionally a thin adapter:
 
-<CodeEmbed path="src/proxy.ts" symbol="proxy">{`const host = request.headers.get("host");
-let hostname: string;
-try {
-  hostname = new URL(\`http://\${host}\`).hostname.toLowerCase();
-} catch {
-  return forbidden("Invalid request host");
-}
-if (!host || !LOOPBACK_HOSTS.has(hostname)) {
-  return forbidden("CodeWiki API is available only through localhost");
-}`}</CodeEmbed>
+<CodeEmbed path="src/proxy.ts" symbol="proxy">{`return rejectUnsafeCrossOriginRequest(request) ?? NextResponse.next();`}</CodeEmbed>
 
-The hostname must be a member of `LOOPBACK_HOSTS` — `localhost`, `127.0.0.1`, `::1`, or the bracketed `[::1]`. Anything else — including a rebound DNS name that currently resolves to `127.0.0.1` — fails the check and gets a 403 from `forbidden`.
+`rejectUnsafeCrossOriginRequest` accepts only loopback Host values (`localhost`, `127.0.0.1`, or `[::1]`). A DNS name that merely resolves to `127.0.0.1` is not accepted, and every rejected request receives the guard's uniform 403 JSON response.
 
 <Note type="warning" title="Read the raw Host header, not request.nextUrl">
-The code deliberately reads `request.headers.get("host")` instead of `request.nextUrl.hostname`. CodeWiki's build uses a standalone Next output (see `next.config.ts`), and in that mode `nextUrl` is normalized to the server's configured hostname — it would silently hide a spoofed `Host` header instead of exposing it. Using the `URL` constructor to parse the header as `http://` plus the header value (rather than splitting the string by hand) also lets the check handle ports and bracketed IPv6 addresses correctly.
+The guard deliberately reads the raw `Host` header instead of a framework-normalized URL hostname, so a spoofed host cannot be hidden by deployment configuration. Parsing it with the `URL` constructor handles ports and bracketed IPv6 syntax without hand-written splitting.
 </Note>
 
 Parsing the `Host` header can throw on an empty or malformed value — that path also returns a 403 rather than falling through to `NextResponse.next()`, so any Host the parser can't make sense of is treated as untrusted.
 
 ## Same-origin checks on state-changing methods (CSRF protection)
 
-Requests using `GET`, `HEAD`, or `OPTIONS` — defined in `SAFE_METHODS` — return `NextResponse.next()` immediately after the Host check, since these methods aren't supposed to mutate state. Every other method (`POST`, `PUT`, `PATCH`, `DELETE`, …) must additionally pass a same-origin check built from two browser-supplied headers.
+Requests using `GET`, `HEAD`, or `OPTIONS` — the guard's `SAFE_METHODS` set — return `NextResponse.next()` immediately after the Host check. Every other method (`POST`, `PUT`, `PATCH`, `DELETE`, …) must provide either a matching browser `Origin` or the packaged process's local token.
 
 <StepList>
-<Step number={1} title="Reject explicit cross-site requests">
-If `Sec-Fetch-Site` is present and equals `"cross-site"`, the request is rejected immediately. This header is set by the browser itself — a page cannot forge or omit it the way it can forge a body or query string — so a `cross-site` value is a reliable signal that the request originated from a different site than the one the tab is on.
-</Step>
-<Step number={2} title="Validate Origin when present">
-If an `Origin` header is present, it must parse as a URL whose origin equals the request's own scheme plus the already-validated `Host` header. A mismatch — or an `Origin` that fails to parse — returns a 403.
-</Step>
-<Step number={3} title="Allow requests with no Origin at all">
-If `Origin` is absent, the request passes this step. Browsers always attach `Origin` to cross-origin and same-origin state-changing requests, so its absence means the caller isn't a browser fetch in the first place — see the CLI exemption below.
-</Step>
+1. **Reject non-loopback hosts.** The raw `Host` header must identify `localhost`, `127.0.0.1`, or `[::1]`. Missing, malformed, or external hosts receive the guard's 403 response before method-specific checks run.
+
+2. **Validate Origin when present.** For an unsafe method, an `Origin` header must parse as HTTP or HTTPS and its host must exactly match the already-validated `Host`. A mismatch or malformed value is rejected.
+
+3. **Require the local token for originless callers.** If no `Origin` is present, the request must carry `x-codewiki-local-token` matching the `CODEWIKI_LOCAL_TOKEN` environment value. This is the packaged CLI's proof that it is talking to this CodeWiki process.
 </StepList>
 
-<WorkedExample title="A malicious tab tries to hit the drift-repair API" takeaway="The Sec-Fetch-Site check alone stops the attack before Origin is even inspected.">
-A user has CodeWiki open at `http://localhost:4317` and, in another tab, visits an unrelated malicious site. That page's script runs a cross-origin `fetch` with method `POST` against `http://localhost:4317/api/repair/apply`.
+<WorkedExample title="A browser and the packaged CLI take different unsafe paths" takeaway="Browser requests prove same-origin with Origin; originless non-browser requests need the per-process token.">
+A user has CodeWiki open at `http://localhost:4317`. A malicious page submits a `POST` to `/api/repair/apply` without a matching Origin; it has no local token, so the guard returns 403 before the route handler runs.
 
-The browser attaches a `Sec-Fetch-Site` value of `cross-site` to this request because it originates from a different site. `proxy` sees `POST` is not in `SAFE_METHODS`, checks `Sec-Fetch-Site`, finds the cross-site value, and returns a 403 without ever reaching the route handler for `repair/apply`.
+The packaged CLI also sends an originless `POST`, but it includes `x-codewiki-local-token` with the value advertised by the running process. A constant-time token comparison succeeds, so the request continues to the route.
 </WorkedExample>
 
-<Note type="info" title="The local CLI shim is exempt by construction, not by allowlist">
-CodeWiki's CLI issues requests directly (not through a browser), so they carry no `Sec-Fetch-Site` and no `Origin` header at all. Both checks in `proxy` treat "header absent" as "not a browser cross-origin request" and let the call through — there is no separate allowlist or bypass flag for the CLI; it simply doesn't trigger the signals a browser attaches.
+<Note type="info" title="The local CLI proves process identity with a token">
+CodeWiki's packaged CLI is not a browser, so it does not send `Origin`. The guard therefore requires its `x-codewiki-local-token` value to match `CODEWIKI_LOCAL_TOKEN`; a missing or incorrect token is rejected just like any other originless unsafe request.
 </Note>
 
 ## Where this sits in the request path

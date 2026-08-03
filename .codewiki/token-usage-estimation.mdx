@@ -1,8 +1,8 @@
 ---
 title: Token usage estimation
 type: module
-generated_at_sha: d6fed8a
-generated_at: 2026-07-15T18:37:09.500Z
+generated_at_sha: f27be49
+generated_at: 2026-08-03T03:26:47.312Z
 generated_by:
   agent_id: direct
   version: null
@@ -20,17 +20,17 @@ references:
   - kind: symbol
     path: src/lib/wiki/token-usage.ts
     symbol: recordCall
-    body_hash: 7c4b5b51c62675fe
-    signature_hash: 7ccb672905368baa
+    body_hash: f504ec1755322d9a
+    signature_hash: 3c43cb3c768d577e
   - kind: symbol
     path: src/lib/agents/metered.ts
     symbol: meteredAgent
-    body_hash: 257912741be57170
+    body_hash: 83f65f92da4c69dd
     signature_hash: 9404c5f6aad24143
   - kind: symbol
     path: src/lib/wiki/outline-run.ts
     symbol: runOutlinePipeline
-    body_hash: d46a49ab413a80e0
+    body_hash: e721de52cd7f98bd
     signature_hash: 0e7d801cea84bdb4
   - kind: symbol
     path: src/lib/wiki/token-usage.ts
@@ -40,27 +40,27 @@ references:
   - kind: symbol
     path: src/lib/wiki/outline-state.ts
     symbol: OutlineState
-    body_hash: 5aabf452afc2b0b8
+    body_hash: 2f44a5b0586f8f19
     signature_hash: 1ade88a22565d0d6
   - kind: symbol
     path: src/lib/wiki/outline-batch.ts
     symbol: runBatch
-    body_hash: 282fad6164ad7e7b
+    body_hash: 824e96f677571030
     signature_hash: d51718a48b07b95e
   - kind: symbol
-    path: src/lib/wiki/outline-ops.ts
-    symbol: startCoveragePlan
-    body_hash: 93420074fd1dc6ba
-    signature_hash: a6f6522c713548c0
+    path: src/lib/wiki/planning-ops.ts
+    symbol: startPlanning
+    body_hash: 07a9bfb6b88e490b
+    signature_hash: e9bc2139e0fef0c3
   - kind: symbol
     path: src/lib/wiki/planning-slices.ts
     symbol: selectPlanningSlices
-    body_hash: 14e8d032b23fa830
+    body_hash: 09da68cac7e7138e
     signature_hash: 67a78bbf000f78da
   - kind: symbol
     path: src/components/wiki/plan/TokenUsageBadge.tsx
     symbol: TokenUsageBadge
-    body_hash: 57b84ec50353c6ee
+    body_hash: 9b1fd6c13ba8a2d0
     signature_hash: 9271dc2114ae7c1e
 capabilities:
   - path: src/lib/wiki/token-usage.ts
@@ -73,8 +73,8 @@ capabilities:
     symbol: recordCall
     purpose: fold one agent call's prompt/output into a running token-usage bucket
     status: exported
-    body_hash: 7c4b5b51c62675fe
-    signature_hash: 7ccb672905368baa
+    body_hash: f504ec1755322d9a
+    signature_hash: 3c43cb3c768d577e
   - path: src/lib/wiki/token-usage.ts
     symbol: bucketTotal
     purpose: headline token total (prompt + output) for a usage bucket
@@ -91,7 +91,7 @@ capabilities:
     symbol: meteredAgent
     purpose: wrap an agent port so every invocation reports its prompt and output to a sink
     status: exported
-    body_hash: 257912741be57170
+    body_hash: 83f65f92da4c69dd
     signature_hash: 9404c5f6aad24143
 id: 01KXG5Z8MXKP5C73ZDP4061BE7
 provenance: outline
@@ -156,7 +156,7 @@ responsibility rather than CLI identity: one selected Agent can contribute to
 both without merging their totals.
 
 Coverage planning does not estimate a hypothetical number of calls from the Gap
-list. <Citation path="src/lib/wiki/outline-ops.ts" symbol="startCoveragePlan" />
+list. <Citation path="src/lib/wiki/planning-ops.ts" symbol="startPlanning" />
 creates the run state, and the selected slices from
 <Citation path="src/lib/wiki/planning-slices.ts" symbol="selectPlanningSlices" />
 determine which scouts actually invoke the metered Agent. Only calls that run are

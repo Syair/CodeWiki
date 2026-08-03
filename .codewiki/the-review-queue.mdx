@@ -1,8 +1,8 @@
 ---
 title: The review queue
 type: flow
-generated_at_sha: c15bb04
-generated_at: 2026-07-15T02:21:29.780Z
+generated_at_sha: f27be49
+generated_at: 2026-08-03T03:26:47.136Z
 generated_by:
   agent_id: direct
   version: null
@@ -17,12 +17,11 @@ references:
     symbol: ReviewProvenance
     body_hash: 6025800c0df13fe9
     signature_hash: 850838de5a75dbd6
-  - kind: lines
-    path: src/components/wiki/catchup-view.tsx
-    lines:
-      - 369
-      - 413
-    body_hash: dd5b47430efa8046
+  - kind: symbol
+    path: src/components/wiki/review-queue.tsx
+    symbol: ReviewQueue
+    body_hash: 46f2ab51c8651b5a
+    signature_hash: af855c0b33d6ccfa
   - kind: symbol
     path: src/lib/catchup/review-queue.ts
     symbol: excerptFromBody
@@ -31,17 +30,17 @@ references:
   - kind: symbol
     path: src/lib/projects/registry.ts
     symbol: Project
-    body_hash: 32febb76bb4591e4
+    body_hash: 205875332149dc07
     signature_hash: 1913320916b73f0a
   - kind: symbol
     path: src/lib/projects/registry.ts
     symbol: getReviewedPageIds
-    body_hash: 5d7b408ea0ee7356
+    body_hash: 99ba3f15a02111b4
     signature_hash: a030462134d67cfc
   - kind: symbol
     path: src/lib/projects/registry.ts
     symbol: markPageReviewed
-    body_hash: 1efce04a06acd056
+    body_hash: 0973f60853a0f1bc
     signature_hash: 05bec1e8bae944f0
   - kind: symbol
     path: src/app/api/catchup/route.ts
@@ -61,7 +60,7 @@ references:
   - kind: symbol
     path: src/lib/projects/registry.ts
     symbol: markReviewed
-    body_hash: bf7cd0ef8a19ac25
+    body_hash: bdf5b94f3a1ec652
     signature_hash: cb346aac62c57ac7
   - kind: symbol
     path: src/lib/catchup/load.ts
@@ -96,19 +95,19 @@ capabilities:
     symbol: markPageReviewed
     purpose: record that the current user accepted/dismissed one grown page by adding its id to the per-user reviewed-set
     status: exported
-    body_hash: 1efce04a06acd056
+    body_hash: 0973f60853a0f1bc
     signature_hash: 05bec1e8bae944f0
   - path: src/lib/projects/registry.ts
     symbol: getReviewedPageIds
     purpose: read the ids of grown pages the current user has already accepted for a project
     status: exported
-    body_hash: 5d7b408ea0ee7356
+    body_hash: 99ba3f15a02111b4
     signature_hash: a030462134d67cfc
   - path: src/lib/projects/registry.ts
     symbol: markReviewed
     purpose: advance a project's catch-up baseline to a commit and clear the per-user reviewed dismissals (bulk accept)
     status: exported
-    body_hash: bf7cd0ef8a19ac25
+    body_hash: bdf5b94f3a1ec652
     signature_hash: cb346aac62c57ac7
   - path: src/lib/wiki/discard.ts
     symbol: inspectDiscard
@@ -165,7 +164,7 @@ Membership is computed purely by <Citation path="src/lib/catchup/review-queue.ts
 - Its **id is not in the current user's reviewed-set** (untracked-id pages are always shown — accept can't dismiss what it can't key).
 - It was **generated after the baseline** timestamp — "since you were away."
 
-Items are grouped by provenance: **agent-grown** (`agent-expand` + `direct`) sorts first as "grown while you were away," then `selection` as "grown by you but never approved." The split between the two bands is done by the `ReviewQueue` component (<Citation path="src/components/wiki/catchup-view.tsx" lines={[369,413]} />). The card for each carries a breadcrumb, a generated-at, and a prose excerpt pulled by <Citation path="src/lib/catchup/review-queue.ts" symbol="excerptFromBody" /> — provenance-review only, no drift state (new pages are almost always Fresh, so drift annotation would be near-noise).
+Items are grouped by provenance: **agent-grown** (`agent-expand` + `direct`) sorts first as "grown while you were away," then `selection` as "grown by you but never approved." The split between the two bands is done by the `ReviewQueue` component (<Citation path="src/components/wiki/review-queue.tsx" symbol="ReviewQueue" />). The card for each carries a breadcrumb, a generated-at, and a prose excerpt pulled by <Citation path="src/lib/catchup/review-queue.ts" symbol="excerptFromBody" /> — provenance-review only, no drift state (new pages are almost always Fresh, so drift annotation would be near-noise).
 
 <CodeEmbed path="src/lib/catchup/review-queue.ts" symbol="buildReviewQueue">{`return metas
   .filter((m) => isReviewProvenance(m.provenance))

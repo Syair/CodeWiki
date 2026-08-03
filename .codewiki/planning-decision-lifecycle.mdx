@@ -30,17 +30,17 @@ references:
   - kind: symbol
     path: src/lib/projects/registry.ts
     symbol: savePlanningDecision
-    body_hash: 9fc792dcfc18229c
+    body_hash: c4e5fef0376e6fab
     signature_hash: 7843112a203d0a9f
   - kind: symbol
     path: src/lib/projects/registry.ts
     symbol: removePlanningDecision
-    body_hash: f322077ac2d7d45c
+    body_hash: 96bc6a23463bce33
     signature_hash: 544a79308ca26ffe
   - kind: symbol
     path: src/lib/projects/registry.ts
     symbol: clearPlanningDecisions
-    body_hash: 7736079f84f0847f
+    body_hash: b3cefdf9b7fdfd47
     signature_hash: 59353a2eb9098cfb
   - kind: symbol
     path: src/lib/wiki/outline-state.ts
@@ -140,24 +140,28 @@ capabilities:
     symbol: savePlanningDecision
     purpose: durably persist (upsert by key) one planning decision on a project's registry entry
     status: exported
-    body_hash: 9fc792dcfc18229c
+    body_hash: c4e5fef0376e6fab
     signature_hash: 7843112a203d0a9f
   - path: src/lib/projects/registry.ts
     symbol: removePlanningDecision
     purpose: durably delete one planning decision by key from a project's registry entry
     status: exported
-    body_hash: f322077ac2d7d45c
+    body_hash: 96bc6a23463bce33
     signature_hash: 544a79308ca26ffe
   - path: src/lib/projects/registry.ts
     symbol: clearPlanningDecisions
     purpose: durably delete all planning decisions for a project
     status: exported
-    body_hash: 7736079f84f0847f
+    body_hash: b3cefdf9b7fdfd47
     signature_hash: 59353a2eb9098cfb
 id: 01KY53X8A66XW6YMB3T0HCBCPQ
 provenance: outline
 purpose: Traces how a reviewer's per-proposal decision — hide as duplicate/deferred/not-useful, restore, or clear-all — travels from the POST /api/outline/decision route through the write-first ops layer in planning-decision-ops.ts into the pure decision model in planning-decisions.ts, a…
 parent: 01KY54437TJ6QACMZHWE3CZB0K
+verified_at_sha: f27be49
+verified_at: 2026-08-03T04:51:07.841Z
+verified_by: direct
+verified_source_clean: false
 ---
 
 A reviewer looking at the outline **Review** screen can dismiss a proposed page for a reason — it's a duplicate of an existing page, it should be deferred, or it's just not useful — and that choice should stick across future planning runs without needing a live server process to remember it. This page traces that single round trip: from the `POST /api/outline/decision` route, through the write-first ops layer, into the pure decision model that decides whether an old decision still applies to a new proposal.

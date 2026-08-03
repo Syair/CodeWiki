@@ -1,11 +1,11 @@
 ---
 title: Broken reference repair
 type: flow
-generated_at_sha: b217ab3
-generated_at: 2026-07-16T06:20:19.687Z
+generated_at_sha: f27be49
+generated_at: 2026-08-03T03:30:12.442Z
 generated_by:
-  agent_id: claude
-  version: 2.1.210 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/lib/drift/repair.ts
@@ -19,14 +19,14 @@ references:
     signature_hash: 27d03ddd50041f08
   - kind: symbol
     path: src/lib/drift/repair.ts
+    symbol: rankFiles
+    body_hash: ff2077506b94ea88
+    signature_hash: f3fd5c9bcad427b4
+  - kind: symbol
+    path: src/lib/drift/repair.ts
     symbol: proposeForLines
     body_hash: 7da8085227a322f9
     signature_hash: 225a5dea5734d124
-  - kind: symbol
-    path: src/lib/drift/repair.ts
-    symbol: proposeForFile
-    body_hash: 329f5b018e90fbfc
-    signature_hash: c5db8f1007606c81
   - kind: symbol
     path: src/lib/drift/repair.ts
     symbol: findLineBlock
@@ -34,22 +34,9 @@ references:
     signature_hash: e47d0530eeadc8a2
   - kind: symbol
     path: src/lib/drift/repair.ts
-    symbol: rankFiles
-    body_hash: ff2077506b94ea88
-    signature_hash: f3fd5c9bcad427b4
-  - kind: symbol
-    path: src/lib/drift/repair.ts
-    symbol: sameAnchor
-    body_hash: 37826aea77887b91
-    signature_hash: 6f5dcc539b518baf
-  - kind: symbol
-    path: src/lib/drift/repair.ts
-    symbol: applyRepair
-    body_hash: 4705adf2c0f72796
-    signature_hash: 68f64dbf5dcafd7a
-  - kind: symbol
-    path: src/lib/drift/index.ts
-    symbol: proposeRepairsForPage
+    symbol: proposeForFile
+    body_hash: 329f5b018e90fbfc
+    signature_hash: c5db8f1007606c81
   - kind: symbol
     path: src/app/api/repair/propose/route.ts
     symbol: GET
@@ -58,13 +45,26 @@ references:
   - kind: symbol
     path: src/app/api/repair/apply/route.ts
     symbol: POST
-    body_hash: f1d82693a4012a5c
+    body_hash: 9b98f9c11421684f
     signature_hash: 33b4e7726a580bb2
+  - kind: symbol
+    path: src/lib/drift/repair.ts
+    symbol: applyRepair
+    body_hash: 4705adf2c0f72796
+    signature_hash: 68f64dbf5dcafd7a
   - kind: symbol
     path: src/components/wiki/repair-panel.tsx
     symbol: RepairPanel
     body_hash: 660dc718283dc1b0
     signature_hash: 477857e6a67d3dba
+  - kind: symbol
+    path: src/lib/drift/repair.ts
+    symbol: sameAnchor
+    body_hash: 37826aea77887b91
+    signature_hash: 6f5dcc539b518baf
+  - kind: file
+    path: src/lib/drift/index.ts
+    body_hash: 876d2b9974958c36
 capabilities:
   - path: src/lib/drift/repair.ts
     symbol: proposeRepairsForPage
@@ -212,4 +212,4 @@ When the anchor does match, `applyRepair` deletes the anchor-shaped keys (`kind`
 
 ## The drift barrel
 
-Every symbol and type this page discusses — <Citation path="src/lib/drift/repair.ts" symbol="proposeRepairsForPage" />, `applyRepair`, `PageRepairs`, `RefRepair`, `RepairCandidate`, `RepairConfidence`, and `ApplyRepairResult` — is re-exported through <Citation path="src/lib/drift/index.ts" symbol="proposeRepairsForPage" />, the `src/lib/drift` barrel. Both API routes and `RepairPanel` import from `@/lib/drift` rather than reaching into `repair.ts` directly; the barrel is also where drift checking (`checkPageDrift`), hash capture (`captureReferenceHashes`), and symbol resolution (`resolveSymbol`) are exported from — see <CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" /> for the rest of that surface.
+Every symbol and type this page discusses — <Citation path="src/lib/drift/repair.ts" symbol="proposeRepairsForPage" />, `applyRepair`, `PageRepairs`, `RefRepair`, `RepairCandidate`, `RepairConfidence`, and `ApplyRepairResult` — is re-exported through <Citation path="src/lib/drift/index.ts" />, the `src/lib/drift` barrel. Both API routes and `RepairPanel` import from `@/lib/drift` rather than reaching into `repair.ts` directly; the barrel is also where drift checking (`checkPageDrift`), hash capture (`captureReferenceHashes`), and symbol resolution (`resolveSymbol`) are exported from — see <CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" /> for the rest of that surface.

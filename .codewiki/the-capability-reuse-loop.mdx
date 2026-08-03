@@ -15,7 +15,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/schema.ts
     symbol: FrontmatterSchema
-    body_hash: 882c9ead32825577
+    body_hash: fe079372c0b67e05
     signature_hash: 70dfa3e26592e101
   - kind: symbol
     path: src/lib/wiki/schema.ts
@@ -25,7 +25,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/routing-map.ts
     symbol: buildRoutingMap
-    body_hash: 16303fd5b7ac136b
+    body_hash: 69e0ebf5fdececdb
     signature_hash: 7d6e8eca2a564316
   - kind: symbol
     path: src/lib/wiki/schema.ts
@@ -115,6 +115,10 @@ capabilities:
 id: 01KX7P5V6ZNAXH4YGWJHY0R1HE
 provenance: outline
 parent: 01KY2TZ2EWRWPDAZ9CDTW2FFEW
+verified_at_sha: f27be49
+verified_at: 2026-08-03T04:51:08.286Z
+verified_by: direct
+verified_source_clean: false
 ---
 
 An AI agent about to write a helper that already exists in the repo is the failure this loop exists to catch. The agent searches for the *concept* — `sum`, `total`, `prices` — but the existing function is named for its *implementation* — `computeCartValue`. grep is literal, so it returns nothing, and the agent writes a duplicate. The **Capability reuse loop** (ADR-0025, widened by ADR-0026) closes that gap by putting the *searcher's words* somewhere they can be matched: authored intent-prose over the reusable code surface, folded into the routing map, queried lexically through the Live endpoint.

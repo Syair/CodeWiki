@@ -1,128 +1,37 @@
 ---
 title: Plan shell views
 type: module
-generated_at_sha: b66cd9a
-generated_at: 2026-07-27T09:07:36.574Z
+generated_at_sha: f27be49
+generated_at: 2026-08-03T04:50:49.225Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: direct
+  version: null
 references:
-  - kind: symbol
-    path: src/components/wiki/plan/plan-shell-views.tsx
-    symbol: ScopedPlanSkeleton
-    body_hash: e9e1d042f99828fd
-    signature_hash: 1244d0dd3f1ec8c0
-  - kind: symbol
-    path: src/components/wiki/plan/plan-shell-views.tsx
-    symbol: ActionErrorBanner
-    body_hash: d29731c87869b1ae
-    signature_hash: 1d40ba83adddbe9d
-  - kind: symbol
-    path: src/components/wiki/plan/plan-shell-views.tsx
-    symbol: CoverageScopeBanner
-    body_hash: 94a01617dbbcd7ab
-    signature_hash: 72cc6ffdcecb05d6
-  - kind: symbol
-    path: src/components/wiki/plan/plan-shell-views.tsx
-    symbol: CancelStrip
-    body_hash: a2dc31695d080d5b
-    signature_hash: 4928bd72c58ee984
-  - kind: symbol
-    path: src/components/wiki/plan/plan-shell-views.tsx
-    symbol: IdleView
-    body_hash: dcfa55e133d55e06
-    signature_hash: 248489b8397fa4f6
-  - kind: symbol
-    path: src/components/wiki/plan/plan-shell-views.tsx
-    symbol: QueueMetric
-    body_hash: a8edf4ca6e8e4d14
-    signature_hash: b3c11b3fb43ee0a1
-  - kind: symbol
-    path: src/components/wiki/plan/plan-shell-views.tsx
-    symbol: ErrorView
-    body_hash: 90409de6f62ca16a
-    signature_hash: 172645d26a74408a
-  - kind: symbol
-    path: src/components/wiki/plan/PlanShell.tsx
-    symbol: PlanShell
-    body_hash: d4785d89647da1c9
-    signature_hash: bbdf28b05e77f975
-  - kind: symbol
-    path: src/components/wiki/plan/PlanShell.tsx
-    symbol: ScopedPlanLaunch
-    body_hash: 7668dacbead0808a
-    signature_hash: 751bfaee57643ed4
-  - kind: symbol
-    path: src/components/wiki/plan/types.ts
-    symbol: CoverageScope
-  - kind: symbol
-    path: src/components/wiki/plan/types.ts
-    symbol: OutlineStateSnapshot
-  - kind: symbol
-    path: src/components/wiki/plan/types.ts
-    symbol: isTerminalPhase
-    body_hash: 7b454152b8ac213b
-    signature_hash: 5b1d39bb7dd88990
-  - kind: symbol
-    path: src/lib/wiki/outline-phase.ts
-    symbol: OutlinePhase
-    body_hash: f9bd4d1dc4bf31ee
-    signature_hash: 60950e4251e34fa0
   - kind: symbol
     path: src/lib/wiki/outline-phase.ts
     symbol: canTransition
     body_hash: 745b6491a71834f9
     signature_hash: 30653ba7fd14500c
   - kind: symbol
-    path: src/lib/wiki/outline-state.ts
-    symbol: CoverageSnapshot
-    body_hash: 7f2528f215e2ed24
-    signature_hash: f1a1a4d32f8cf9d0
+    path: src/components/wiki/plan/types.ts
+    symbol: isTerminalPhase
+    body_hash: 7b454152b8ac213b
+    signature_hash: 5b1d39bb7dd88990
   - kind: symbol
-    path: src/lib/wiki/planning-queue.ts
-    symbol: PLANNING_BATCH_PRESETS
-    body_hash: fcf233e710415607
-    signature_hash: a637114e51f530fe
-  - kind: symbol
-    path: src/lib/wiki/planning-queue.ts
-    symbol: PlanningBatchPreset
-    body_hash: 1837941d393920f8
-    signature_hash: a4411908a9d400ed
-  - kind: symbol
-    path: src/lib/wiki/planning-queue.ts
-    symbol: PlanningQueueSummary
-    body_hash: d4f404b32527f81a
-    signature_hash: 757b707f98037ce0
+    path: src/components/wiki/plan/TokenUsageBadge.tsx
+    symbol: TokenUsageBadge
+    body_hash: 9b1fd6c13ba8a2d0
+    signature_hash: 9271dc2114ae7c1e
   - kind: symbol
     path: src/lib/wiki/planning-queue.ts
     symbol: summarizePlanningQueue
     body_hash: 12574bf5f2515461
     signature_hash: cbdfa81c8323e163
   - kind: symbol
-    path: src/components/wiki/plan/TokenUsageBadge.tsx
-    symbol: TokenUsageBadge
-    body_hash: 57b84ec50353c6ee
-    signature_hash: 9271dc2114ae7c1e
-  - kind: symbol
     path: src/components/wiki/plan/ThroughputSummary.tsx
     symbol: ThroughputSummary
-    body_hash: 2449edee2e040f17
+    body_hash: 23432126d3ba643a
     signature_hash: b44911bf50140193
-  - kind: symbol
-    path: src/lib/wiki/planning-throughput.ts
-    symbol: PlanningRunSummary
-    body_hash: 4cd53dd6a56083bc
-    signature_hash: bc5007b811c086da
-  - kind: symbol
-    path: src/components/wiki/agent-model-control.tsx
-    symbol: AgentModelField
-    body_hash: b6ebae0a17f5cd2b
-    signature_hash: 06df7eae60ce3f08
-  - kind: symbol
-    path: src/components/ui/tooltip.tsx
-    symbol: Tooltip
-    body_hash: 8664c0f936a78079
-    signature_hash: 5af3a89fb0455959
 capabilities:
   - path: src/lib/wiki/planning-queue.ts
     symbol: summarizePlanningQueue
@@ -152,7 +61,7 @@ parent: 01KY44PF627J60X1WF3SAWWGBM
 
 <AtAGlance
   purpose="Render every non-review, non-progress screen of the Plan shell: loading, banners, cancel affordance, idle start screen, and terminal error screen."
-  inputs="OutlineStateSnapshot fields (phase, scope, tokenUsage, throughputSummary), a ScopedPlanLaunch discriminant, agent/model selection state, and a PlanningQueueSummary"
+  inputs="OutlineStateSnapshot fields (phase, scope, tokenUsage, throughputSummary), a ScopedPlanLaunch discriminant, agent/model/effort selection state, and a PlanningQueueSummary"
   outputs="Presentational JSX only — every user action is a callback prop (onStart, onDiscovery, onCancel, onStartOver, onRepropose) that PlanShell supplies"
   guarantees="Each component is a pure function of its props; none of them poll, fetch, or hold state of their own"
   boundary="No API calls, no phase-transition logic — that all lives in PlanShell.tsx and the outline-state machine"
@@ -231,15 +140,15 @@ With an `areaTitle` of `"Billing"` and `targetFiles.length === 6` instead, the h
 
 The thin status bar shown across the `surveying` and `outlining` phases — the only two phases where a long-running agent call is in flight and cancellable. It takes a `label` (the phase-specific verb PlanShell chooses — "Surveying codebase…" or "Drafting page proposals…"), the run's live `usage: OutlineStateSnapshot["tokenUsage"]`, and an `onCancel: () => Promise<void>` callback.
 
-Its right-hand side pairs `TokenUsageBadge` with a plain "Cancel" button. `TokenUsageBadge` renders nothing until at least one agent call has been metered (`planning === 0 && generation === 0` short-circuits to `null`), then shows compact `~12.3k`-style totals split into `plan` and `gen` buckets, with a full breakdown (call count, prompt/output split) in its `title` tooltip — see <Citation path="src/components/wiki/plan/TokenUsageBadge.tsx" symbol="TokenUsageBadge" />. The estimate is explicitly non-billing: the agent CLI is driven as plain text with no real usage object, so every number is a text-length approximation.
+Its right-hand side pairs `TokenUsageBadge` with a plain "Cancel" button. `TokenUsageBadge` renders nothing until at least one Agent call has been metered, then shows compact totals split into `plan` and `gen` buckets, with call count and prompt/output detail in its tooltip — see <Citation path="src/components/wiki/plan/TokenUsageBadge.tsx" symbol="TokenUsageBadge" />. API-backed Agents can report exact provider usage, CLI-only runs remain estimated from text length, and mixed runs are labelled explicitly; none of these figures is a billing statement.
 
 ## IdleView
 
 The pre-run start screen — what a reviewer sees at `state.phase === "idle"`, whether that's a brand-new wiki or one with pages already generated. `IdleView` branches its whole presentation on `existingPagesCount > 0` (`isRegen`): a first-run wiki gets "Build your initial wiki" and a plain "Build initial wiki" button; an established wiki gets "Plan the next batch," a live ready-queue panel, and batch-size controls.
 
-### Agent and model selection
+### Agent, model, and effort selection
 
-The top of the screen is always an `AgentModelField` (<CrossLink id="01KY3W7ERDJ41J7TE05HR656M9" page="Agent/model selection controls" />), fed the `agents` list from `useAgents()`, the currently selected `agent`/`model`, and their setters. The Start button is `disabled={!agent}` — no agent selected means no request can be built, so `IdleView` never lets the reviewer click into a run with nothing to drive it.
+The top of the screen is an `AgentModelField` (<CrossLink id="01KY3W7ERDJ41J7TE05HR656M9" page="Agent/model selection controls" />) labelled "Planning & survey profile". It starts as a compact summary and expands through "Change profile" to edit the selected Agent, model, and effort. Changes affect future invocations; once a run starts, `PlanShell` displays the captured profile as locked for that run. The Start button is `disabled={!agent}` so a request can never launch without a driver.
 
 ### Ready-queue metrics and batch-size preset
 
@@ -279,7 +188,7 @@ Discovery and Coverage/Area launches share one entry point at the `PlanShell` le
 
 ## ErrorView
 
-The terminal screen for `state.phase === "error"` — reached from any phase via the state machine's unconditional error escape hatch. It opens with `ThroughputSummary` (<Citation path="src/components/wiki/plan/ThroughputSummary.tsx" symbol="ThroughputSummary" />), rendering `state.throughputSummary` (a `PlanningRunSummary`, see <CrossLink id="01KY3X4EXD1Z5GGSQEPPZQJQKD" page="Planning throughput state" />) as a compact, wrapping strip: elapsed time, agent call count, estimated tokens, a per-phase time breakdown (plan/review/generate/coverage), scout cache hit/miss counts, validation retries, and — once any pages were approved — a Pages-per-hour rate and grouped-generation savings. `ThroughputSummary` renders nothing when `summary` is `undefined`, so a run that errored before any throughput was recorded shows just the failure card below.
+The terminal screen for `state.phase === "error"` — reached from any phase via the state machine's unconditional error escape hatch. It opens with `ThroughputSummary` (<Citation path="src/components/wiki/plan/ThroughputSummary.tsx" symbol="ThroughputSummary" />), rendering `state.throughputSummary` (a `PlanningRunSummary`, see <CrossLink id="01KY3X4EXD1Z5GGSQEPPZQJQKD" page="Planning throughput state" />) as a compact strip of elapsed time, calls, token precision, phase durations, cache behavior, retries, throughput, and grouped-generation savings. Its expandable stage-cost table adds per-stage calls and tokens plus API rounds, tool calls, retries, elapsed time, failures, budget exhaustion, and dropped-invocation counts; unavailable CLI-only telemetry is shown as unobservable rather than zero. `ThroughputSummary` renders nothing when `summary` is `undefined`, so an early failure shows just the card below.
 
 The failure card itself shows the phase the run was in when it failed (`phaseAtError`, computed by `PlanShell`'s local `describePriorPhase` from whichever of `state.batch`, `state.draftPages`, or `state.surveyMarkdown` is populated) and `state.errorMessage` (falling back to `"Unknown error"`). Two recovery actions follow:
 

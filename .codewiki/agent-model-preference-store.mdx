@@ -1,16 +1,16 @@
 ---
 title: Agent/model preference store
 type: module
-generated_at_sha: 8b5f093
-generated_at: 2026-07-22T14:32:58.780Z
+generated_at_sha: f27be49
+generated_at: 2026-08-03T03:30:11.650Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/lib/agents/preferences.ts
     symbol: AgentPreferences
-    body_hash: 0a33fd060735d71f
+    body_hash: 6105dfaa432a3008
     signature_hash: 16c55e6bb3675cd8
   - kind: symbol
     path: src/lib/agents/preferences.ts
@@ -20,12 +20,12 @@ references:
   - kind: symbol
     path: src/lib/agents/preferences.ts
     symbol: AgentSelection
-    body_hash: c47044cf9bbfe607
-    signature_hash: f8553c6d660d32b0
+    body_hash: 24b778f25a2e71a5
+    signature_hash: 7c8f19413fa4b9ce
   - kind: symbol
     path: src/lib/agents/preferences.ts
     symbol: parseAgentPreferences
-    body_hash: 0b773b05e630871e
+    body_hash: b1735ee2ee7f1f80
     signature_hash: 19b76bafc62ce1c0
   - kind: symbol
     path: src/lib/agents/preferences.ts
@@ -35,17 +35,17 @@ references:
   - kind: symbol
     path: src/lib/agents/preferences.ts
     symbol: withPreferredAgent
-    body_hash: 264d7baa91d73a8f
-    signature_hash: 5239fed52c7ec810
+    body_hash: 4d96b7adbb36f71c
+    signature_hash: a4f99bdaf5dd0608
   - kind: symbol
     path: src/lib/agents/preferences.ts
     symbol: withPreferredModel
-    body_hash: b9d58c7a62e4cf35
-    signature_hash: ce9d11a178c63c26
+    body_hash: 3905f978344f8a59
+    signature_hash: 71015fe44fed0c30
   - kind: symbol
     path: src/lib/agents/preferences.ts
     symbol: readAgentPreferencesSnapshot
-    body_hash: e2c811635dfbb6a1
+    body_hash: 564c553e991972ec
     signature_hash: 1244451eb3460b6c
   - kind: symbol
     path: src/lib/agents/preferences.ts
@@ -65,44 +65,34 @@ references:
   - kind: symbol
     path: src/lib/agents/preferences.ts
     symbol: resolveAgentSelection
-    body_hash: adbc6f7d370a2ab8
-    signature_hash: e337ad3c35310434
+    body_hash: 0fb3be290066c771
+    signature_hash: 096229c7c7483966
   - kind: symbol
     path: src/lib/agents/preferences.ts
     symbol: preferredModelForAgent
-    body_hash: 8cd3994c7ae6e10c
-    signature_hash: d52a64ca5bace926
-  - kind: symbol
-    path: src/lib/agents/catalog.ts
-    symbol: AgentCatalogEntry
-    body_hash: a3146ad035f7f557
-    signature_hash: 3924376af0841e6c
-  - kind: symbol
-    path: src/lib/agents/catalog.ts
-    symbol: AGENTS
-    body_hash: 37ce1c8d44c0eb10
-    signature_hash: c567d1ee62e17c39
+    body_hash: c21250ae2e20ade5
+    signature_hash: b2ffc9f09c849b17
   - kind: symbol
     path: src/components/wiki/use-agents.ts
     symbol: useAgents
-    body_hash: a73c653f41dfd5c8
-    signature_hash: 96c96abd767c8bbb
+    body_hash: 0003708c16ad1575
+    signature_hash: 6c5901e694119f3d
   - kind: symbol
     path: src/components/wiki/use-agents.ts
-    symbol: readGlobalAgentSelection
-    body_hash: 7415064024fe8f8a
-    signature_hash: a839c24b7d007afa
+    symbol: readAgentSelection
+    body_hash: 033e6a0522b9ebb4
+    signature_hash: 9ae67ab23a660e09
   - kind: symbol
     path: src/lib/wiki/gen-events.ts
     symbol: resolveGenerationRequest
-    body_hash: a10e298bf64e78b2
+    body_hash: 54ff8e52d248f629
     signature_hash: 02d5975a8d04a331
 capabilities:
   - path: src/lib/agents/preferences.ts
     symbol: parseAgentPreferences
     purpose: safely decode the stored agent/model preference JSON, never throwing on malformed or version-mismatched data
     status: exported
-    body_hash: 0b773b05e630871e
+    body_hash: b1735ee2ee7f1f80
     signature_hash: 19b76bafc62ce1c0
   - path: src/lib/agents/preferences.ts
     symbol: serializeAgentPreferences
@@ -114,19 +104,19 @@ capabilities:
     symbol: withPreferredAgent
     purpose: pure-update the preferred default agent id
     status: exported
-    body_hash: 264d7baa91d73a8f
-    signature_hash: 5239fed52c7ec810
+    body_hash: 4d96b7adbb36f71c
+    signature_hash: a4f99bdaf5dd0608
   - path: src/lib/agents/preferences.ts
     symbol: withPreferredModel
     purpose: pure-update the remembered model choice for one agent, keyed per agent
     status: exported
-    body_hash: b9d58c7a62e4cf35
-    signature_hash: ce9d11a178c63c26
+    body_hash: 3905f978344f8a59
+    signature_hash: 71015fe44fed0c30
   - path: src/lib/agents/preferences.ts
     symbol: readAgentPreferencesSnapshot
     purpose: get the raw localStorage string for agent preferences, for use as a useSyncExternalStore snapshot getter
     status: exported
-    body_hash: e2c811635dfbb6a1
+    body_hash: 564c553e991972ec
     signature_hash: 1244451eb3460b6c
   - path: src/lib/agents/preferences.ts
     symbol: readAgentPreferences
@@ -150,14 +140,14 @@ capabilities:
     symbol: resolveAgentSelection
     purpose: resolve a stored agent/model preference against the currently available agents, falling back to the first available agent
     status: exported
-    body_hash: adbc6f7d370a2ab8
-    signature_hash: e337ad3c35310434
+    body_hash: 0fb3be290066c771
+    signature_hash: 096229c7c7483966
   - path: src/lib/agents/preferences.ts
     symbol: preferredModelForAgent
     purpose: look up the remembered default model for one agent without rendering a model picker
     status: exported
-    body_hash: 8cd3994c7ae6e10c
-    signature_hash: d52a64ca5bace926
+    body_hash: c21250ae2e20ade5
+    signature_hash: b2ffc9f09c849b17
 id: 01KY53ZTH3CF6JXJB9RA0NDF43
 provenance: outline
 purpose: Documents src/lib/agents/preferences.ts, the browser-side store for the user's default coding-agent and per-agent model choice. Covers the versioned AgentPreferences shape and its defensive parse/serialize round-trip, the localStorage-backed read/write/subscribe trio built for u…
@@ -294,9 +284,9 @@ It looks up `agentId` in the `AgentCatalogEntry` catalog (defaulting to the real
 
 Two call sites cover every surface that touches this store; both are documented in full elsewhere and are only summarized here:
 
-- **`use-agents.ts`** — `useAgents` wires `subscribeAgentPreferences` and `readAgentPreferencesSnapshot` into `useSyncExternalStore` to drive the live agent/model picker state, and `readGlobalAgentSelection` calls `resolveAgentSelection` directly for one-shot, non-picker reads (selection expansion). See <CrossLink id="01KY3W7ERDJ41J7TE05HR656M9" page="Agent/model selection controls" />.
+- **`use-agents.ts`** — `useAgents` wires `subscribeAgentPreferences` and `readAgentPreferencesSnapshot` into `useSyncExternalStore` to drive the live agent/model picker state, and `readAgentSelection` calls `resolveAgentSelection` directly for one-shot, non-picker reads (selection expansion). See <CrossLink id="01KY3W7ERDJ41J7TE05HR656M9" page="Agent/model selection controls" />.
 - **`gen-events.ts`** — `resolveGenerationRequest` calls `preferredModelForAgent(request.agentId)` to fill in `model` on a generation request when the caller didn't already specify one, so picker-less generation surfaces (drift repair, malformed-page repair, graph repair) still honor the user's remembered per-agent model choice.
 
 <Citation path="src/components/wiki/use-agents.ts" symbol="useAgents" />
-<Citation path="src/components/wiki/use-agents.ts" symbol="readGlobalAgentSelection" />
+<Citation path="src/components/wiki/use-agents.ts" symbol="readAgentSelection" />
 <Citation path="src/lib/wiki/gen-events.ts" symbol="resolveGenerationRequest" />

@@ -1,69 +1,39 @@
 ---
 title: CategoryIndex component
 type: module
-generated_at_sha: c568508
-generated_at: 2026-07-15T20:29:15.683Z
+generated_at_sha: f27be49
+generated_at: 2026-08-03T03:30:12.857Z
 generated_by:
-  agent_id: claude
-  version: 2.1.210 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/components/wiki/category-index.tsx
     symbol: CategoryIndex
-    body_hash: 70b7aab4bffed995
+    body_hash: fcdd45ecc3638028
     signature_hash: 58785c509f66933f
   - kind: symbol
     path: src/lib/wiki/read.ts
     symbol: PageSummary
     body_hash: c56ae7dd5f172ca1
     signature_hash: 009b89bf36dc0a44
-  - kind: symbol
-    path: src/components/wiki/reader-shell.tsx
-    symbol: roleOf
-  - kind: symbol
-    path: src/lib/wiki/schema.ts
-    symbol: roleOf
-    body_hash: ebd854270f9213d3
-    signature_hash: 8c999bc5893e4064
-  - kind: symbol
-    path: src/lib/wiki/category-write.ts
-    symbol: categoryBody
-    body_hash: 384df74f9866e6bd
-    signature_hash: de9b1d613e6256b6
-  - kind: symbol
-    path: src/lib/wiki/category-write.ts
-    symbol: applyCategoryPlan
-    body_hash: 99f468f637b4ed77
-    signature_hash: 4ea8d06e11585ebf
-  - kind: symbol
-    path: src/lib/wiki/category-write.ts
-    symbol: applyRebalance
-    body_hash: af0de2f591b0f0a3
-    signature_hash: f6bc63ee31c92617
-  - kind: symbol
-    path: src/lib/wiki/category-rollup.ts
-    symbol: CategoryProposal
-    body_hash: 6e7147fc075c11f9
-    signature_hash: b654b600caefd413
-  - kind: file
-    path: src/components/wiki/area-detail-panel.tsx
 capabilities:
   - path: src/components/wiki/category-index.tsx
     symbol: CategoryIndex
     purpose: render the mechanical list of child Area pages filed under a Category page
     status: exported
-    body_hash: 70b7aab4bffed995
+    body_hash: fcdd45ecc3638028
     signature_hash: 58785c509f66933f
 id: 01KXKQMSZP15KF404PXCB02YEE
 provenance: outline
 parent: 01KXHNWGXCKM89XA43QBFDN85W
 ---
 
-`CategoryIndex` is a small client component that renders the one thing a Category page needs that an ordinary page doesn't: a live listing of the Area pages filed underneath it. It lives at `src/components/wiki/category-index.tsx` and is used from exactly one place, <CrossLink id="01KVVYD46Z0A7WJ5WEDWNKY9S4" page="Drift Detection & the Reader Shell" />'s `reader-shell.tsx`.
+`CategoryIndex` is a small client component that renders the one thing a Category page needs that an ordinary page doesn't: a live listing of the Pages filed directly underneath it. It lives at `src/components/wiki/category-index.tsx` and is used from exactly one place, <CrossLink id="01KVVYD46Z0A7WJ5WEDWNKY9S4" page="Drift Detection & the Reader Shell" />'s `reader-shell.tsx`.
 
 ## What it renders
 
-`CategoryIndex` renders a bordered card headed "In this section — N areas," followed by a sorted link list — one row per child Area, each linking out via `pageUrl`. If a Category currently has zero children (freshly minted, before any Area is re-parented under it), the component returns `null` and nothing is drawn.
+`CategoryIndex` renders a bordered card headed "In this section — N pages," followed by a sorted link list — one row per direct child Page, each linking out via `pageUrl`. If a Category currently has zero children (freshly minted, before any Page is filed under it), the component returns `null` and nothing is drawn.
 
 <Citation path="src/components/wiki/category-index.tsx" symbol="CategoryIndex" />
 

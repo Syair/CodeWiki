@@ -1,11 +1,11 @@
 ---
 title: Vocab presentation module
 type: module
-generated_at_sha: 8b5f093
-generated_at: 2026-07-22T14:31:03.411Z
+generated_at_sha: f27be49
+generated_at: 2026-08-03T04:51:34.653Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/components/wiki/vocab.ts
@@ -13,40 +13,15 @@ references:
     body_hash: 72cecbade72ae1e3
     signature_hash: 2ecfab45ad651864
   - kind: symbol
-    path: src/components/wiki/vocab.ts
-    symbol: STATE_DOT
-    body_hash: 7895cacbcc514de8
-    signature_hash: 53e22800a991dc52
+    path: src/components/wiki/plan/types.ts
+    symbol: formatReference
+    body_hash: b5936da69292353e
+    signature_hash: b2f0e152842f1d3d
   - kind: symbol
-    path: src/components/wiki/vocab.ts
-    symbol: STATE_BADGE
-    body_hash: bb34ae37b62f4783
-    signature_hash: 2fcc9af6564fb88d
-  - kind: symbol
-    path: src/components/wiki/vocab.ts
-    symbol: STATE_LABEL
-    body_hash: 4c90496bf17a9034
-    signature_hash: 30e4652f8b24c0fe
-  - kind: symbol
-    path: src/components/wiki/vocab.ts
-    symbol: MALFORMED_BADGE
-    body_hash: 82fb807cc5ea6751
-    signature_hash: bf59a45f7f1a5578
-  - kind: symbol
-    path: src/components/wiki/vocab.ts
-    symbol: MALFORMED_LABEL
-    body_hash: 31373a7dce4ac3d3
-    signature_hash: 99742a51e96535e5
-  - kind: symbol
-    path: src/components/wiki/vocab.ts
-    symbol: PAGE_TYPE_LABEL
-    body_hash: a9b9bca50c5383ed
-    signature_hash: 3465d3a8bf1a566e
-  - kind: symbol
-    path: src/components/wiki/vocab.ts
-    symbol: TYPE_ACCENT
-    body_hash: 863d9b1e93f628c4
-    signature_hash: a768362367950ccf
+    path: src/components/wiki/reader-shell.tsx
+    symbol: ReaderShell
+    body_hash: 370cd0767d2adaf4
+    signature_hash: 5349e1f673c82eb8
   - kind: symbol
     path: src/lib/drift/classify.ts
     symbol: REF_STATUS_SEVERITY
@@ -57,39 +32,6 @@ references:
     symbol: RefStatus
     body_hash: 31887cbd28d5064d
     signature_hash: 8021490f8b311695
-  - kind: symbol
-    path: src/components/wiki/graph/graph-theme.ts
-    symbol: TYPE_COLOR
-    body_hash: 5fba4c3f743afac6
-    signature_hash: 51dc6723329a2fe3
-  - kind: symbol
-    path: src/components/wiki/reader-shell.tsx
-    symbol: ReaderShell
-    body_hash: b722df38a52912c6
-    signature_hash: 5349e1f673c82eb8
-  - kind: symbol
-    path: src/components/wiki/repair-panel.tsx
-    symbol: RepairPanel
-    body_hash: 660dc718283dc1b0
-    signature_hash: 477857e6a67d3dba
-  - kind: symbol
-    path: src/components/wiki/drift-dashboard.tsx
-    symbol: DriftDashboard
-    body_hash: 43f5c13e0ef95597
-    signature_hash: 5427dad4c155d5b7
-  - kind: symbol
-    path: src/components/wiki/sidebar.tsx
-    symbol: WikiSidebar
-    body_hash: 518634e69c0933fc
-    signature_hash: 7f53976a5b5fe5a4
-  - kind: symbol
-    path: src/components/wiki/drift-banner.tsx
-    symbol: DriftBanner
-    body_hash: a6d9bdca7a5526f4
-    signature_hash: 2f27ae66148b8ee8
-  - kind: symbol
-    path: src/components/wiki/plan/types.ts
-    symbol: formatRef
 capabilities:
   - path: src/components/wiki/vocab.ts
     symbol: refLabel
@@ -165,7 +107,7 @@ parent: 01KVVYD46Z0A7WJ5WEDWNKY9S4
 | `lines` | `path:start-end` | `prisma/schema.prisma:10-40` |
 | `file` | bare `path` | `README.md` |
 
-This is the formatting that used to be copy-pasted across the reader shell, repair panel, and drift dashboard. Today it's called directly wherever a citation needs a label — the drift banner and drift dashboard title/label a reference row with it, and the repair panel uses it both to render a broken reference and to build dedup keys for repair candidates (`${repair.refIndex}:${refLabel(candidate.ref)}`). The plan screens reach it indirectly: `formatRef` in <Citation path="src/components/wiki/plan/types.ts" symbol="formatRef" /> is a one-line re-export that exists so draft-page code doesn't import from `components/wiki` directly.
+This is the formatting that used to be copy-pasted across the reader shell, repair panel, and drift dashboard. Today it's called directly wherever a citation needs a label — the drift banner and drift dashboard title/label a reference row with it, and the repair panel uses it both to render a broken reference and to build dedup keys for repair candidates (`${repair.refIndex}:${refLabel(candidate.ref)}`). The plan screens reach it indirectly: `formatReference` in <Citation path="src/components/wiki/plan/types.ts" symbol="formatReference" /> is a one-line adapter that exists so draft-page code doesn't import from `components/wiki` directly.
 
 ## The `RefStatus` triad: `STATE_DOT` / `STATE_BADGE` / `STATE_LABEL`
 

@@ -1,11 +1,11 @@
 ---
 title: Page location formatting
 type: module
-generated_at_sha: e728891
-generated_at: 2026-07-24T00:22:10.493Z
+generated_at_sha: f27be49
+generated_at: 2026-08-03T03:22:22.639Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/lib/wiki/page-location.ts
@@ -17,29 +17,6 @@ references:
     symbol: pageFileLabel
     body_hash: 337587fd2f50b24a
     signature_hash: 3fd3ea3ffad2303a
-  - kind: symbol
-    path: src/lib/wiki/layout.ts
-    symbol: WIKI_DIR
-  - kind: symbol
-    path: src/components/project-switcher.tsx
-    symbol: WIKI_DIR
-  - kind: symbol
-    path: src/components/wiki/drift-dashboard.tsx
-    symbol: pageFileLabel
-  - kind: symbol
-    path: src/components/wiki/organize-modal.tsx
-    symbol: pageFileLabel
-  - kind: symbol
-    path: src/components/wiki/plan/BatchProgressView.tsx
-    symbol: pageFileLabel
-  - kind: symbol
-    path: src/components/wiki/reader-shell.tsx
-    symbol: pageFileLabel
-  - kind: symbol
-    path: src/components/wiki/regenerate-modal.tsx
-    symbol: pageFileLabel
-  - kind: file
-    path: docs/adr/0023-wiki-output-location-override.md
 capabilities:
   - path: src/lib/wiki/page-location.ts
     symbol: pageFileLabel
@@ -80,7 +57,7 @@ Before this module existed, the module's own header comment notes that the `.cod
 `page-location.ts` has no `node:*` imports (no `node:path`, `node:fs`, nothing) — it's pure string formatting. That makes it safe for:
 
 - **Client components** (`"use client"` files like the project switcher and reader shell) to import directly, without bundlers pulling in node built-ins that don't exist in the browser.
-- **Node-side code**, like <Citation path="src/lib/wiki/layout.ts" symbol="WIKI_DIR" />, which re-exports `WIKI_DIR` from this module so every existing `import { WIKI_DIR } from "./layout"` keeps working alongside real path-joining logic that *does* use `node:path`.
+- **Node-side code**, like `layout.ts`, which re-exports `WIKI_DIR` from this module so every existing `import { WIKI_DIR } from "./layout"` keeps working alongside real path-joining logic that *does* use `node:path`.
 
 <Note type="info">
 `layout.ts` doesn't reimplement `WIKI_DIR` — it re-exports the constant defined here, so the string itself still lives in exactly one place even though two modules can be imported to reach it.

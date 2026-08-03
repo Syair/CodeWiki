@@ -9,11 +9,12 @@ generated_by:
 references:
   - kind: file
     path: scripts/validate-area-bootstrap.ts
+    body_hash: e0c7142a79189fe3
   - kind: symbol
     path: src/lib/wiki/code-graph/area-outline.ts
     symbol: bootstrapCodeGraph
-    body_hash: b33cb551b71be50d
-    signature_hash: ccc29e64f9156fac
+    body_hash: 2d616cdc4a0d53d7
+    signature_hash: e9ef87e105c4df4f
   - kind: symbol
     path: src/lib/agents/index.ts
     symbol: detectAgents
@@ -22,8 +23,8 @@ references:
   - kind: symbol
     path: src/lib/agents/agent.ts
     symbol: createCliAgent
-    body_hash: 77805528dc33ddcf
-    signature_hash: 517673875c4be86b
+    body_hash: 67b0b9de7e3bdefe
+    signature_hash: 2e6791aef415023d
   - kind: symbol
     path: src/lib/wiki/title-rule.ts
     symbol: flagRunbookTitle
@@ -34,8 +35,8 @@ capabilities:
     symbol: bootstrapCodeGraph
     purpose: run the fresh-wiki code-graph bootstrap — partition a repo into Areas and name them via an agent
     status: exported
-    body_hash: b33cb551b71be50d
-    signature_hash: ccc29e64f9156fac
+    body_hash: 2d616cdc4a0d53d7
+    signature_hash: e9ef87e105c4df4f
   - path: src/lib/agents/index.ts
     symbol: detectAgents
     purpose: discover which local coding-agent CLIs are installed and available on PATH
@@ -46,8 +47,8 @@ capabilities:
     symbol: createCliAgent
     purpose: wrap a detected agent CLI as an Agent port for driving prompts
     status: exported
-    body_hash: 77805528dc33ddcf
-    signature_hash: 517673875c4be86b
+    body_hash: 67b0b9de7e3bdefe
+    signature_hash: 2e6791aef415023d
   - path: src/lib/wiki/title-rule.ts
     symbol: flagRunbookTitle
     purpose: check whether a page title reads as a process/runbook instead of a topic noun phrase
@@ -58,6 +59,10 @@ id: 01KY3Q5DKKX6F2SKZF5VJ4H2V1
 provenance: outline
 purpose: A standalone, non-destructive validation script (COD-41) that exercises the real ADR-0022 code-graph bootstrap end to end against a live agent. It snapshots the current repo's tracked files into a fresh temp git directory (stripped of any existing .codewiki), so validation never…
 parent: 01KVVYDKKCYH7BVQH2V7XA6S04
+verified_at_sha: f27be49
+verified_at: 2026-08-03T04:51:07.010Z
+verified_by: direct
+verified_source_clean: false
 ---
 
 `scripts/validate-area-bootstrap.ts` is COD-41's answer to a gap the unit and integration tests don't cover: does the ADR-0022 code-graph bootstrap actually behave end to end, against a **real** coding-agent CLI, on a **real** repo? It is a manually-run script, not part of the test suite, and it is the closest thing this codebase has to a live smoke test for the bootstrap pipeline.

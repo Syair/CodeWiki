@@ -55,13 +55,13 @@ references:
     lines:
       - 23
       - 29
-    body_hash: acac11d429e15c30
+    body_hash: 3982f5b0a5bf2d2d
   - kind: lines
     path: bin/codewiki-mcp.mjs
     lines:
       - 31
       - 45
-    body_hash: 1d6d540b9f0cde7c
+    body_hash: b6642cb9bb6bc0eb
   - kind: lines
     path: package.json
     lines:
@@ -78,6 +78,10 @@ id: 01KYHBFEDAHEWMPT4QAGKJC1XV
 provenance: outline
 purpose: Documents how the standalone `codewiki-mcp` stdio server (ADR-0020) is built and started, spanning scripts/build-mcp.mjs and bin/codewiki-mcp.mjs. build-mcp.mjs esbuild-bundles src/lib/mcp/main.ts (with lib/wiki inlined) into a single ESM artifact at dist/mcp/server.mjs, keeps t…
 parent: 01KYYBWMM92S26PT0QZM09X7W5
+verified_at_sha: f27be49
+verified_at: 2026-08-03T04:51:07.348Z
+verified_by: direct
+verified_source_clean: false
 ---
 
 The `codewiki-mcp` binary an agent spawns over stdio is not built from source at run time — it is a single pre-bundled file. **scripts/build-mcp.mjs** produces that file, and **bin/codewiki-mcp.mjs** is the thin shim npm actually points its `bin` entry at, which loads it. Together they are the build-then-run pair behind ADR-0020's live endpoint.

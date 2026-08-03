@@ -35,7 +35,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/outline-run.ts
     symbol: runOutlinePipeline
-    body_hash: e4766a7f36dd1fd3
+    body_hash: e721de52cd7f98bd
     signature_hash: 0e7d801cea84bdb4
   - kind: symbol
     path: src/lib/wiki/survey-cache.ts
@@ -96,7 +96,7 @@ capabilities:
     symbol: runOutlinePipeline
     purpose: reuse source-bound Survey and outline planning artifacts and run agents on cache misses
     status: exported
-    body_hash: e4766a7f36dd1fd3
+    body_hash: e721de52cd7f98bd
     signature_hash: 0e7d801cea84bdb4
   - path: src/lib/wiki/survey-cache.ts
     symbol: readCachedSurvey
@@ -138,6 +138,10 @@ id: 01KYYEMJ5H11PHB4AFTB7CEN7P
 provenance: outline
 purpose: The cache-validity contract used to decide whether repository-derived artifacts remain reusable while reflecting committed, dirty, and untracked source changes without hashing the entire repository.
 parent: 01KXHNWGXC28JVG9X3Y6BKB3ZC
+verified_at_sha: f27be49
+verified_at: 2026-08-03T04:51:08.161Z
+verified_by: direct
+verified_source_clean: false
 ---
 
 `repositoryContentKey` is CodeWiki's deterministic identity for the source state visible to a cache. It returns a `string | null`, combining the working directory, Git `HEAD` SHA, and content stamps for changed files rather than hashing every file in the repository. <Citation path="src/lib/wiki/repository-content.ts" symbol="repositoryContentKey" />

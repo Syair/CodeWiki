@@ -1,16 +1,16 @@
 ---
 title: WikiLayout
 type: module
-generated_at_sha: 8b5f093
-generated_at: 2026-07-21T00:00:00.000Z
+generated_at_sha: f27be49
+generated_at: 2026-08-03T03:28:50.815Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/app/(app)/wiki/layout.tsx
     symbol: WikiLayout
-    body_hash: 7fd9e695ebbb8aa5
+    body_hash: 9661fb01b6e8c0e0
     signature_hash: 42f9fc4fa89aa740
   - kind: symbol
     path: src/lib/wiki/target.ts
@@ -25,7 +25,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/wiki-pages.ts
     symbol: loadWikiPages
-    body_hash: b8a483feb96f18ff
+    body_hash: fa56916d14642dcc
     signature_hash: 09123909ed9305da
   - kind: symbol
     path: src/lib/wiki/wiki-pages.ts
@@ -38,20 +38,20 @@ references:
     body_hash: 8b059911322e53da
     signature_hash: b0e0ee2bee49e298
   - kind: symbol
+    path: src/components/wiki/review-queue.tsx
+    symbol: ReviewQueue
+    body_hash: 46f2ab51c8651b5a
+    signature_hash: af855c0b33d6ccfa
+  - kind: symbol
     path: src/components/wiki/sidebar.tsx
     symbol: WikiSidebar
-    body_hash: 518634e69c0933fc
+    body_hash: 8375c79f53a46c7a
     signature_hash: 7f53976a5b5fe5a4
   - kind: symbol
     path: src/components/wiki/command-palette.tsx
     symbol: CommandPalette
-    body_hash: e6308af2385f0531
+    body_hash: 0fb9c3fe5e1db31f
     signature_hash: cfb30a63ddab31ce
-  - kind: symbol
-    path: src/components/wiki/catchup-view.tsx
-    symbol: ReviewQueue
-    body_hash: fffd913280cb73b4
-    signature_hash: af855c0b33d6ccfa
 capabilities:
   - path: src/lib/wiki/target.ts
     symbol: resolveAppWikiTarget
@@ -83,7 +83,7 @@ purpose: Documents WikiLayout, the nested server component at src/app/(app)/wiki
 parent: 01KY3W0MQ3AHT9690ES01CPEYA
 ---
 
-**WikiLayout** (`src/app/(app)/wiki/layout.tsx`) is the server component every `/wiki/*` route renders under. It resolves the active wiki, reads the page corpus once, computes the pending review-queue badge, and composes the three pieces of the reader chrome — sidebar, routed page, command palette — into a flex shell.
+**WikiLayout** (<Citation path="src/app/(app)/wiki/layout.tsx" symbol="WikiLayout" />) is the server component every `/wiki/*` route renders under. It resolves the active wiki, reads the page corpus once, computes the pending review-queue badge, and composes the three pieces of the reader chrome — sidebar, routed page, command palette — into a flex shell.
 
 <Note type="info">
 This is the **nested** layout beneath the app's top-bar chrome. For the logo, global search, "New page", theme toggle, and project switcher that wrap this layout, see <CrossLink id="01KVX7VWB4F86C0BWZD2EKVRKK" page="App shell and project switcher" />.
@@ -155,7 +155,7 @@ This count is **server-rendered** rather than fetched client-side by design (ADR
   SB-->>U: badge updates`}
 />
 
-The `ReviewQueue` component (rendered inside `/wiki/catchup` by `catchup-view.tsx`) calls `router.refresh()` in its `onChanged` callback after Accept, Edit, Merge, or Discard. That re-runs `WikiLayout` on the server — recomputing both the page list and `reviewQueueCount` — rather than requiring the client to track queue state itself. The badge and the queue view can never drift out of sync, at the cost of a full layout re-render per action.
+The <Citation path="src/components/wiki/review-queue.tsx" symbol="ReviewQueue" /> component (rendered inside `/wiki/catchup` by `catchup-view.tsx`) calls `router.refresh()` in its `onChanged` callback after Accept, Edit, Merge, or Discard. That re-runs `WikiLayout` on the server — recomputing both the page list and `reviewQueueCount` — rather than requiring the client to track queue state itself. The badge and the queue view can never drift out of sync, at the cost of a full layout re-render per action.
 
 ## Composing the shell
 

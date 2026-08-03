@@ -1,11 +1,11 @@
 ---
 title: Related-pages reader adapter
 type: module
-generated_at_sha: 680b295
-generated_at: 2026-07-21T17:00:24.009Z
+generated_at_sha: f27be49
+generated_at: 2026-08-03T04:50:49.047Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/lib/wiki/related.ts
@@ -13,15 +13,15 @@ references:
     body_hash: 1e39af1effedcf44
     signature_hash: 4b7334973765dfdf
   - kind: symbol
-    path: src/lib/wiki/related.ts
-    symbol: RelatedPageView
-    body_hash: 300705a3f5efc553
-    signature_hash: 89b406c91283daba
+    path: src/lib/wiki/wiki-index.ts
+    symbol: ensureRoutingMap
+    body_hash: eedf510a3df4bedc
+    signature_hash: cef99fb662c72f3c
   - kind: symbol
-    path: src/lib/wiki/relevance.ts
-    symbol: relatedPages
-    body_hash: 572c806d986b634e
-    signature_hash: 2b57faee76e51bcb
+    path: src/lib/wiki/page-graph.ts
+    symbol: crossLinkEdges
+    body_hash: 87d1bb64e62a2f2a
+    signature_hash: 42418e658f8af09f
   - kind: symbol
     path: src/lib/wiki/relevance.ts
     symbol: linkedPairsFromEdges
@@ -29,24 +29,19 @@ references:
     signature_hash: 4cfb717fb32ff24e
   - kind: symbol
     path: src/lib/wiki/relevance.ts
+    symbol: relatedPages
+    body_hash: 572c806d986b634e
+    signature_hash: 2b57faee76e51bcb
+  - kind: symbol
+    path: src/lib/wiki/relevance.ts
     symbol: overlapEdges
     body_hash: b495f6afbce14f04
     signature_hash: 152e25af52959404
   - kind: symbol
-    path: src/lib/wiki/page-graph.ts
-    symbol: crossLinkEdges
-    body_hash: 87d1bb64e62a2f2a
-    signature_hash: 42418e658f8af09f
-  - kind: symbol
-    path: src/lib/wiki/wiki-index.ts
-    symbol: ensureRoutingMap
-    body_hash: eedf510a3df4bedc
-    signature_hash: cef99fb662c72f3c
-  - kind: symbol
     path: src/components/wiki/related-rail.tsx
     symbol: RelatedRail
-    body_hash: 00352dd38d1c5af5
-    signature_hash: 3d41ebc9830b892b
+    body_hash: f41f4a3e31aededd
+    signature_hash: 4613e58b1b2e66f4
 capabilities:
   - path: src/lib/wiki/related.ts
     symbol: relatedPagesForReader
@@ -126,7 +121,7 @@ A fourth case is handled *after* scoring rather than by returning early: if a sc
 
 ## Consumer
 
-<Citation path="src/components/wiki/related-rail.tsx" symbol="RelatedRail" /> is the sole consumer of `relatedPagesForReader`'s output. It receives the `RelatedPageView[]` as a prop, renders one row per entry (title, a "linked" chip when `linked` is true, and the strongest `sharedUnits` entry as a "shares `x`" chip), and calls back on click with the same `RelatedPageView` so the caller can navigate by `slug`. `RelatedRail` does no scoring or enrichment of its own — every field it reads (`title`, `slug`, `linked`, `sharedUnits`, `score`) was already computed by `related.ts` and `relevance.ts` before it ever renders.
+<Citation path="src/components/wiki/related-rail.tsx" symbol="RelatedRail" /> is the sole consumer of `relatedPagesForReader`'s output. It receives the `RelatedPageView[]` plus an `hrefFor(RelatedPageView)` adapter, then renders one Next `Link` per entry (title, a "linked" chip when `linked` is true, and the strongest `sharedUnits` entry as a "shares `x`" chip). The caller owns canonical URL construction; the rail owns only presentation. `RelatedRail` does no scoring or enrichment of its own — every field it reads (`title`, `linked`, `sharedUnits`, `score`) was already computed by `related.ts` and `relevance.ts` before it ever renders.
 
 This split — computed fresh at view time, no schema change, no generation step — matches ADR-0018: the rail always reflects the current map and current page bodies, never a stored snapshot.
 

@@ -1,8 +1,8 @@
 ---
 title: "Drift Lifecycle: Capture to View"
 type: flow
-generated_at_sha: c15bb04
-generated_at: 2026-07-15T02:21:30.810Z
+generated_at_sha: f27be49
+generated_at: 2026-08-03T04:50:48.554Z
 generated_by:
   agent_id: direct
   version: null
@@ -10,12 +10,12 @@ references:
   - kind: symbol
     path: src/lib/wiki/generate-page.ts
     symbol: generatePage
-    body_hash: 7991e3885e261f4e
+    body_hash: 8574c1e15aa5b864
     signature_hash: 446e67d21ca98495
   - kind: symbol
     path: src/lib/drift/capture.ts
     symbol: captureReferenceHashes
-    body_hash: 47740a5b54b3ee79
+    body_hash: 21313f4758b493b2
     signature_hash: 2f659752488160f9
   - kind: symbol
     path: src/lib/drift/hash.ts
@@ -35,27 +35,27 @@ references:
   - kind: symbol
     path: src/app/api/drift/route.ts
     symbol: GET
-    body_hash: 2df214263d379bb2
+    body_hash: 4d20081e48f57cb4
     signature_hash: a422f8e3cc2cd88c
   - kind: symbol
     path: src/lib/drift/check.ts
     symbol: checkPageDrift
-    body_hash: d3553602369f9bb4
-    signature_hash: "2938007207052879"
+    body_hash: 29d5f9369eb9a05a
+    signature_hash: 5a75cbcf3f8c63f7
   - kind: symbol
     path: src/lib/git.ts
-    symbol: changedFilesSince
-    body_hash: d5850bd0a9a88d5e
-    signature_hash: 416e459bb749e627
+    symbol: GitPort
+    body_hash: 6f173a91f4b038aa
+    signature_hash: bb7bbe09941965b7
   - kind: symbol
     path: src/lib/drift/check.ts
     symbol: checkReference
-    body_hash: db50179d683a0f45
-    signature_hash: 6e1496e08daf54ad
+    body_hash: aff2ef4f8dfc03fc
+    signature_hash: 3fb6688fb0c0fa1b
   - kind: symbol
     path: src/lib/drift/read-source.ts
     symbol: readProjectFile
-    body_hash: 7e2f698cde96c182
+    body_hash: 2885def2f78cd282
     signature_hash: 87792ab8194fe638
   - kind: symbol
     path: src/lib/drift/read-source.ts
@@ -65,7 +65,7 @@ references:
   - kind: symbol
     path: src/lib/drift/check.ts
     symbol: probeSymbol
-    body_hash: df25bc916a314318
+    body_hash: f6365c530ca23a2e
     signature_hash: 6c6dc7da2fa58cdd
   - kind: symbol
     path: src/lib/drift/treesitter.ts
@@ -75,12 +75,12 @@ references:
   - kind: symbol
     path: src/lib/drift/treesitter.ts
     symbol: resolveSymbol
-    body_hash: 47a1ad692279e419
+    body_hash: 631949c31484c5a5
     signature_hash: e953b3f34bf5a525
   - kind: symbol
     path: src/lib/drift/classify.ts
     symbol: classifyReference
-    body_hash: 389e91f14bfc9c61
+    body_hash: 02e1f34b87a58383
     signature_hash: 19cfa882555a4890
   - kind: symbol
     path: src/lib/drift/classify.ts
@@ -90,14 +90,16 @@ references:
   - kind: symbol
     path: src/lib/drift/check.ts
     symbol: checkAllPagesDetailed
-    body_hash: 51039a46ea240487
+    body_hash: 77c974dd083e4945
     signature_hash: 53fedb7425bf45ff
 id: 01KWBCJE04AQZGX646JX055AN4
 provenance: outline
 parent: 01KVVYD46Z0A7WJ5WEDWNKY9S4
 ---
 
-Every wiki page carries a list of `references` — the symbols, line ranges, and files it cites. **Drift** is the question of whether those citations still describe the code as it exists *now*. CodeWiki answers it in two halves separated in time: at **capture time** (page generation) `captureReferenceHashes` stamps a content hash into each resolvable reference, and at **view time** (page navigation or an explicit re-check) `checkPageDrift` re-resolves every reference against the live working tree and rolls the page up to one of four states — **fresh**, **stale**, **broken**, or **unknown**. The whole design (ADR-0002) keeps one invariant: a hash mismatch must mean the *code* changed, never that a parser, a line ending, or a git baseline disagreed between the two reads.
+Every wiki page carries a list of `references` — the symbols, line ranges, and files it cites. **Drift** is the question of whether those citations still describe the code as it exists *now*.
+
+CodeWiki answers it in two halves separated in time: at **capture time** (page generation) `captureReferenceHashes` stamps a content hash into each resolvable reference, and at **view time** (page navigation or an explicit re-check) `checkPageDrift` re-resolves every reference against the live working tree and rolls the page up to one of four states — **fresh**, **stale**, **broken**, or **unknown**. The whole design (ADR-0002) keeps one invariant: a hash mismatch must mean the *code* changed, never that a parser, a line ending, or a git baseline disagreed between the two reads.
 
 ## The lifecycle at a glance
 
@@ -126,7 +128,7 @@ The two halves share exactly one thing — the hash — and share it through one
 
 Capture happens once, as the last step before a generated page is written to disk. The generation pipeline `generatePage` calls `captureReferenceHashes` on the finished MDX source, best-effort: a failed capture writes the page as-is and lets the view-time check fall back to git. <Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" />
 
-`captureReferenceHashes` reads through the page's frontmatter references and, for every symbol- or lines-kind citation it can resolve against the current source, writes a `body_hash` (and, for symbols, a `signature_hash`) back into the raw frontmatter. Whole-file references carry no hash — there is nothing narrower than the file to compare. <Citation path="src/lib/drift/capture.ts" symbol="captureReferenceHashes" />
+`captureReferenceHashes` reads through the page's frontmatter references and stamps every resolvable citation against the current source: symbols get a `body_hash` plus `signature_hash`, while line ranges and whole-file references get a `body_hash` over their current text. That makes explicit Revalidation hash-authoritative even when the verified source snapshot contains uncommitted work. <Citation path="src/lib/drift/capture.ts" symbol="captureReferenceHashes" />
 
 ### One hash function, two callers
 
@@ -146,15 +148,15 @@ The same check is available on demand through the drift route's `GET` handler: `
 
 ### The orchestrator
 
-`checkPageDrift` is the view-time orchestrator. It first asks git which files changed since the page's `generated_at_sha`, then classifies each reference, then rolls the results up to a single page state. The git answer is memoized per-sha through an optional `changedCache`, so a full-wiki sweep runs one diff per distinct commit rather than one per page. <Citation path="src/lib/drift/check.ts" symbol="checkPageDrift" />
+`checkPageDrift` is the view-time orchestrator. Its git baseline is the clean `verified_at_sha` when explicit Revalidation recorded `verified_source_clean`; otherwise it remains `generated_at_sha`. It then classifies each reference and rolls the results up to a single page state. Git answers are memoized per baseline, and untracked files are unioned into the changed set whenever a hashless reference needs the fallback. <Citation path="src/lib/drift/check.ts" symbol="checkPageDrift" />
 
-Git is an *optimization and a fallback, never the source of truth*. The changed-file set now comes from an injectable `GitPort` — `changedFilesSince` runs `git diff --name-only <sha>` and returns the touched paths (or `null` when git is unavailable), which lets tests substitute a fake baseline. A file untouched since generation is fresh by this rule and skips symbol resolution entirely. <Citation path="src/lib/git.ts" symbol="changedFilesSince" />
+Git is an *optimization and a fallback, never the source of truth*. The changed-file set comes through the injectable <Citation path="src/lib/git.ts" symbol="GitPort" />: `changedFilesSince` returns touched paths (or `null` when git is unavailable), and `listFiles` supplies untracked evidence. An untouched file skips symbol resolution only for legacy hashless references; a captured hash always forces current resolution because it outranks git.
 
 ### Effects, then a pure rule
 
 `checkReference` does all the I/O for one reference — reading the file with `readProjectFile`, slicing a line range with `sliceLines`, or probing a symbol — and packages the result as a `Probe` for the classifier. It is exported because capability search re-uses it to drift-check a single symbol with no git baseline (`changed: null`), leaning entirely on the captured hash. <Citation path="src/lib/drift/check.ts" symbol="checkReference" /> <Citation path="src/lib/drift/read-source.ts" symbol="readProjectFile" /> <Citation path="src/lib/drift/read-source.ts" symbol="sliceLines" />
 
-For symbol references, `probeSymbol` carries the one optimization: the tree-sitter resolver is invoked *only if the file changed*, since an unchanged file is already fresh by the git rule and its resolution would never be inspected. Resolution itself uses `langForPath` to pick a grammar and `resolveSymbol` to walk the parse tree for the named declaration — returning its current text and signature, or nothing when the symbol is gone (which is what *broken* means). <Citation path="src/lib/drift/check.ts" symbol="probeSymbol" /> <Citation path="src/lib/drift/treesitter.ts" symbol="langForPath" /> <Citation path="src/lib/drift/treesitter.ts" symbol="resolveSymbol" />
+For symbol references, `probeSymbol` skips tree-sitter only when git says the file is untouched *and* the reference has no captured hash. Hashed references always resolve so current text can be compared directly. Resolution uses `langForPath` to pick a grammar and `resolveSymbol` to walk the parse tree for the named declaration — returning its current text and signature, ambiguity, or absence (which is what *broken* means). <Citation path="src/lib/drift/check.ts" symbol="probeSymbol" /> <Citation path="src/lib/drift/treesitter.ts" symbol="langForPath" /> <Citation path="src/lib/drift/treesitter.ts" symbol="resolveSymbol" />
 
 ## Classification: the drift rule
 
@@ -168,6 +170,6 @@ The four statuses have a fixed severity order — **fresh** < **unknown** < **st
 
 ## Sweeping the whole wiki
 
-The dashboard and the sidebar dots are driven by `checkAllPagesDetailed`, which runs `checkPageDrift` over every page, sharing one per-sha `changedCache` across the sweep. A page whose frontmatter can't even be parsed reports *unknown* with no references rather than failing the entire run. <Citation path="src/lib/drift/check.ts" symbol="checkAllPagesDetailed" />
+The dashboard and sidebar dots are driven by `checkAllPagesDetailed`, which runs `checkPageDrift` over every page with bounded concurrency. One sweep shares per-baseline git answers, one file read per distinct cited path, and one tree-sitter symbol index per distinct source file. A page whose frontmatter can't parse reports *unknown* rather than failing the entire run. <Citation path="src/lib/drift/check.ts" symbol="checkAllPagesDetailed" />
 
 For the reader shell and repair surfaces that consume these reports, see <CrossLink id="01KVVYD46Z0A7WJ5WEDWNKY9S4" page="Drift Detection & the Reader Shell" />; for how the hashes are stamped as part of generation, see <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" />.

@@ -1,16 +1,16 @@
 ---
 title: Theme toggle and no-flash boot
 type: module
-generated_at_sha: c568508
-generated_at: 2026-07-15T20:01:26.391Z
+generated_at_sha: f27be49
+generated_at: 2026-08-03T04:50:49.141Z
 generated_by:
-  agent_id: claude
-  version: 2.1.210 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/components/theme-toggle.tsx
     symbol: ThemeToggle
-    body_hash: e7eaed9746666442
+    body_hash: a2a30dcafdb449b0
     signature_hash: 39d340756a7e66db
   - kind: symbol
     path: src/components/theme-toggle.tsx
@@ -19,33 +19,9 @@ references:
     signature_hash: 680329c435d18de4
   - kind: symbol
     path: src/components/theme-toggle.tsx
-    symbol: readStoredTheme
-    body_hash: e9435da7db1a6c72
-    signature_hash: 785051e6c2a115a8
-  - kind: symbol
-    path: src/components/theme-toggle.tsx
     symbol: subscribeTheme
     body_hash: cd1e267352445013
     signature_hash: c6a86e5063c4f2bf
-  - kind: symbol
-    path: src/app/layout.tsx
-    symbol: RootLayout
-    body_hash: ff41403bfca81967
-    signature_hash: 6374e639d86e8b16
-  - kind: lines
-    path: src/app/layout.tsx
-    lines:
-      - 34
-      - 42
-    body_hash: 44e2533d06101d93
-  - kind: file
-    path: src/app/(app)/layout.tsx
-  - kind: lines
-    path: src/app/globals.css
-    lines:
-      - 5
-      - 5
-    body_hash: 193c32249dee6027
 capabilities:
   - path: src/components/theme-toggle.tsx
     symbol: apply
@@ -114,7 +90,7 @@ Note the asymmetry: an explicit choice **stores** a value, while System **delete
 
 <Citation path="src/components/theme-toggle.tsx" symbol="subscribeTheme" />
 
-The browser's native `storage` event syncs **other tabs**, but it does not fire in the tab that made the write. So `choose` also dispatches a custom `codewiki-theme-change` event to refresh the **same tab**. A separate effect keeps System live: while the value is `"system"`, it re-runs `apply` whenever the OS flips light/dark.
+The browser's native `storage` event syncs **other tabs**, but it does not fire in the tab that made the write. So `choose` also dispatches a custom `codewiki-theme-change` event to refresh the **same tab**. A dedicated effect re-applies every snapshot change to `<html>`, so an other-tab write updates both the toggle and the document class. Another effect keeps System live: while the value is `"system"`, it re-runs `apply` whenever the OS flips light/dark.
 
 ## The client/server boundary and the no-flash script
 

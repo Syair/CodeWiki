@@ -1,16 +1,16 @@
 ---
 title: Atomic file replacement
 type: module
-generated_at_sha: b66cd9a
-generated_at: 2026-07-27T09:09:22.198Z
+generated_at_sha: f27be49
+generated_at: 2026-08-03T03:32:45.381Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/lib/wiki/atomic-file.ts
     symbol: atomicReplace
-    body_hash: 1a6c77696beb7368
+    body_hash: 3cb5316a5d2324b3
     signature_hash: 4efd77d2d3a7bfe0
   - kind: symbol
     path: src/lib/wiki/atomic-file.ts
@@ -19,17 +19,14 @@ references:
     signature_hash: 1037121534046d70
   - kind: symbol
     path: src/lib/wiki/atomic-file.ts
-    symbol: syncFile
-    body_hash: 0fab0299fc19fb87
-    signature_hash: f6912ea49b364c6d
-  - kind: symbol
-    path: src/lib/wiki/atomic-file.ts
     symbol: defaultOps
     body_hash: 56941801aad62551
     signature_hash: a883dd5c917fb665
   - kind: symbol
-    path: src/lib/wiki/atomic-file.test.ts
-    symbol: atomicReplace
+    path: src/lib/wiki/atomic-file.ts
+    symbol: syncFile
+    body_hash: 0fab0299fc19fb87
+    signature_hash: f6912ea49b364c6d
   - kind: file
     path: src/lib/wiki/write.ts
     body_hash: 672a7747a32add3c
@@ -44,7 +41,7 @@ references:
     body_hash: d50a860c8c8858a2
   - kind: file
     path: src/lib/wiki/outline-run.ts
-    body_hash: 43c374dd1a9f8ac0
+    body_hash: 78250e27da3a893e
   - kind: file
     path: src/lib/projects/registry.ts
     body_hash: ebf880d0207b1c13
@@ -53,7 +50,7 @@ capabilities:
     symbol: atomicReplace
     purpose: replace a text file on disk without ever leaving a torn, half-written, or zero-length file behind, even across a crash or power loss
     status: exported
-    body_hash: 1a6c77696beb7368
+    body_hash: 3cb5316a5d2324b3
     signature_hash: 4efd77d2d3a7bfe0
   - path: src/lib/wiki/atomic-file.ts
     symbol: syncFile
@@ -125,7 +122,7 @@ The default `randomId` is `node:crypto`'s `randomUUID`, so the staging name is `
   atomicReplace-->>Caller: resolve or reject`}
 />
 
-The body is three awaited calls in a fixed order:
+The body has three ordered stages; the publish stage includes bounded retries for transient Windows rename contention:
 
 <StepList>
 <Step number={1} title="Write the staging file">
@@ -135,7 +132,7 @@ The body is three awaited calls in a fixed order:
 `ops.sync(tmp)` flushes the staged bytes to stable storage before anything references them from `path`.
 </Step>
 <Step number={3} title="Rename over the target">
-`ops.rename(tmp, path)` publishes the new contents. On POSIX and Windows filesystems, rename onto an existing path is atomic with respect to any reader — a concurrent open of `path` always sees either the fully-old or fully-new file, never a mix.
+`renameWithRetry` invokes `ops.rename(tmp, path)` to publish the new contents. Transient `EPERM`, `EACCES`, and `EBUSY` errors retry with bounded delays for Windows contention; once the rename succeeds, readers see either the fully-old or fully-new file, never a mix.
 </Step>
 </StepList>
 
@@ -166,7 +163,7 @@ Input: `atomicReplace("/wiki/index.json", "{}\n", ops)` where `ops.rename` throw
 4. The `finally` block calls `ops.unlink("/wiki/index.json.<uuid>.tmp")`, removing the orphaned staging file.
 5. The rejection from step 3 propagates to the caller.
 
-Output: the promise rejects with `"rename failed"`; `/wiki/index.json` still holds whatever it held before the call — unchanged — and no `.tmp` file is left behind. This exact sequence is pinned by the `"removes its staging file when publish fails"` test in <Citation path="src/lib/wiki/atomic-file.test.ts" symbol="atomicReplace" />.
+Output: the promise rejects with `"rename failed"`; `/wiki/index.json` still holds whatever it held before the call — unchanged — and no `.tmp` file is left behind. This exact sequence is pinned by the `"removes its staging file when publish fails"` test in `atomic-file.test.ts`.
 </WorkedExample>
 
 ## The AtomicReplaceOps seam
@@ -185,7 +182,9 @@ Output: the promise rejects with `"rename failed"`; `/wiki/index.json` still hol
 
 `atomicReplace` takes an `ops` argument defaulting to <Citation path="src/lib/wiki/atomic-file.ts" symbol="defaultOps" />, the object that wires all five operations to their real `node:fs/promises` (and `node:crypto`) implementations. `defaultOps.sync` is <Citation path="src/lib/wiki/atomic-file.ts" symbol="syncFile" />, a small helper that opens the already-written staging file in `"r+"` mode just to call `handle.sync()` on it — the file's bytes are already on disk from the `writeFile` call; this step exists purely to force those bytes past any OS write cache.
 
-Because every step is swappable, tests can substitute fakes to reproduce failure at any point in the sequence — a `sync` that throws mid-write, a `rename` that fails the way Windows can when a file is briefly locked, an `unlink` that never gets called if the process is fake-killed before the `finally` block runs. `atomicReplace`'s own test suite in <Citation path="src/lib/wiki/atomic-file.test.ts" symbol="atomicReplace" /> uses exactly this seam: one test throws from a fake `rename` to assert the staging file still gets cleaned up, another records call order across fake `writeFile`/`sync`/`rename` ops to pin that the sync genuinely runs *before* the rename rather than after, and a third exercises `defaultOps` end-to-end against a real temp directory to confirm the default `sync` can actually open and flush the file it's given.
+Because every step is swappable, tests can substitute fakes to reproduce failure at any point in the sequence — a `sync` that throws mid-write, a `rename` that fails the way Windows can when a file is briefly locked, an `unlink` that never gets called if the process is fake-killed before the `finally` block runs. `atomicReplace`'s own test suite in
+
+`atomic-file.test.ts` uses exactly this seam: one test throws from a fake `rename` to assert the staging file still gets cleaned up, another records call order across fake `writeFile`/`sync`/`rename` ops to pin that the sync genuinely runs *before* the rename rather than after, and a third exercises `defaultOps` end-to-end against a real temp directory to confirm the default `sync` can actually open and flush the file it's given.
 
 ## Callers
 

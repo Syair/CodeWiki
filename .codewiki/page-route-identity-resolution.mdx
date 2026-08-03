@@ -25,8 +25,8 @@ references:
   - kind: symbol
     path: src/lib/wiki/routing-map.ts
     symbol: loadOrBuildRoutingMap
-    body_hash: 8b271b24e2630636
-    signature_hash: 01857407b971b459
+    body_hash: 66d0e7630101c99b
+    signature_hash: d37183ce1b5be695
   - kind: symbol
     path: src/lib/wiki/read.ts
     symbol: readPage
@@ -40,7 +40,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/wiki-pages.ts
     symbol: loadWikiPages
-    body_hash: b8a483feb96f18ff
+    body_hash: fa56916d14642dcc
     signature_hash: 09123909ed9305da
   - kind: symbol
     path: src/lib/wiki/page-url.ts
@@ -54,6 +54,7 @@ references:
     signature_hash: ecda49175b9a11f5
   - kind: file
     path: src/app/(app)/wiki/[slug]/page.tsx
+    body_hash: 4d7961be24fc7acc
 capabilities:
   - path: src/lib/wiki/page-route.ts
     symbol: resolvePageRequest
@@ -77,8 +78,8 @@ capabilities:
     symbol: loadOrBuildRoutingMap
     purpose: load the committed routing map from disk, rebuilding it first if missing or stale
     status: exported
-    body_hash: 8b271b24e2630636
-    signature_hash: 01857407b971b459
+    body_hash: 66d0e7630101c99b
+    signature_hash: d37183ce1b5be695
   - path: src/lib/wiki/read.ts
     symbol: readPage
     purpose: read one wiki page's raw MDX source by its storage slug
@@ -95,12 +96,16 @@ capabilities:
     symbol: loadWikiPages
     purpose: read and parse every page in the wiki directory in one full-corpus sweep
     status: exported
-    body_hash: b8a483feb96f18ff
+    body_hash: fa56916d14642dcc
     signature_hash: 09123909ed9305da
 id: 01KY541EPBQXTEFPWR5PKE9QN9
 provenance: outline
 purpose: Explains resolvePageRequest in page-route.ts, the pure entry point the /wiki/[slug] route calls to turn a browser URL segment into one on-disk MDX page plus its current canonical URL. A reviewer should come away understanding the two segment shapes it handles — canonical `<title…
 parent: 01KY3W0MQ3AHT9690ES01CPEYA
+verified_at_sha: f27be49
+verified_at: 2026-08-03T04:51:07.695Z
+verified_by: direct
+verified_source_clean: false
 ---
 
 `resolvePageRequest` (`src/lib/wiki/page-route.ts`) is the pure identity-resolution step between a browser URL and a rendered page. Given a `segment` string (the `[slug]` dynamic-route param) and a `wikiDir`, it answers one question: **which on-disk MDX file does this segment name, and is the URL the browser used still current?**

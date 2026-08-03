@@ -1,52 +1,57 @@
 ---
 title: Merge synthesis
 type: flow
-generated_at_sha: d6fed8a
-generated_at: 2026-07-15T18:37:09.069Z
+generated_at_sha: f27be49
+generated_at: 2026-08-03T03:22:22.158Z
 generated_by:
   agent_id: direct
   version: null
 references:
   - kind: symbol
-    path: src/lib/wiki/merge-run.ts
-    symbol: joinableHandoffs
-    body_hash: 080ec212ad63eeca
-    signature_hash: 54a86add786a70aa
+    path: src/lib/wiki/merge-plan.ts
+    symbol: planMerge
+    body_hash: c319b6a88f2dc312
+    signature_hash: 0cfce6afcfcc5ea1
   - kind: symbol
     path: src/lib/wiki/merge-run.ts
     symbol: buildMergePrompt
-    body_hash: 25f5cd4311cd19b6
-    signature_hash: 5c71b318a2e953b1
+    body_hash: af04fc6aa1488fbf
+    signature_hash: 4fb3dc41342ee375
+  - kind: symbol
+    path: src/lib/wiki/merge-plan.ts
+    symbol: joinableHandoffs
+    body_hash: e01522633bc37e80
+    signature_hash: ccf4985f2edfe4b7
   - kind: symbol
     path: src/lib/wiki/merge-run.ts
     symbol: mergeScoutProposals
-    body_hash: 770ed288a0f228b3
-    signature_hash: 28ab0fe3fe6fcc84
+    body_hash: d5abdeb4022e7174
+    signature_hash: 6e532572a7b9a844
 capabilities:
   - path: src/lib/wiki/merge-run.ts
     symbol: mergeScoutProposals
     purpose: synthesize all scouts' page candidates into one deduplicated, budget-capped proposed-page set for review
     status: exported
-    body_hash: 770ed288a0f228b3
-    signature_hash: 28ab0fe3fe6fcc84
-  - path: src/lib/wiki/merge-run.ts
+    body_hash: d5abdeb4022e7174
+    signature_hash: 6e532572a7b9a844
+  - path: src/lib/wiki/merge-plan.ts
     symbol: joinableHandoffs
     purpose: find Handoff pairs reported by different scouts that emit and consume the same normalized key, so they can be joined into a cross-Area Flow proposal
     status: exported
-    body_hash: 080ec212ad63eeca
-    signature_hash: 54a86add786a70aa
+    body_hash: e01522633bc37e80
+    signature_hash: ccf4985f2edfe4b7
   - path: src/lib/wiki/merge-run.ts
     symbol: buildMergePrompt
     purpose: build the merge Agent's prompt listing candidates, joinable handoffs, and existing pages to avoid duplicating
     status: exported
-    body_hash: 25f5cd4311cd19b6
-    signature_hash: 5c71b318a2e953b1
+    body_hash: af04fc6aa1488fbf
+    signature_hash: 4fb3dc41342ee375
 id: 01KXG5R54GK7BJ4Y9A0HR9BBQ4
 provenance: outline
 parent: 01KY3WXA5NRJ1FG2H7FGZ8486F
 ---
 
-`mergeScoutProposals` in `src/lib/wiki/merge-run.ts` is the single Agent pass that turns every Area and Boundary scout's raw output into the batch's actual reviewable Page set. It runs once per **Planning batch**, after all scouts finish, and its output lands directly in the review gate — nothing downstream re-filters it.
+`mergeScoutProposals` in `src/lib/wiki/merge-run.ts` turns every Area and Boundary scout's output into the batch's reviewable Page set. It first runs the deterministic <Citation path="src/lib/wiki/merge-plan.ts" symbol="planMerge" /> pre-merge; only genuinely ambiguous components reach one bounded semantic Agent pass, and mechanically resolved pages can complete with zero Agent calls. The final set is budget-capped and lands in the review gate.
 
 <AtAGlance
   purpose="Turn many scout summaries into one deduplicated, evidence-backed review set."
@@ -70,9 +75,9 @@ Each scout (`src/lib/wiki/scout-run.ts`) returns a `ScoutResult`: a list of cand
     B[Area scout B] -->|candidates + handoffs| M
     C[Boundary scout] -->|candidates + handoffs| M
   end
-  M[mergeScoutProposals] --> D[Deduplicated candidates]
+  M[mergeScoutProposals] --> D[Resolved candidates]
   M --> J[Joined cross-Area proposals]
-  D --> Cap[Cap to pageBudget 6-10]
+  D --> Cap[Cap to pageBudget (default 8)]
   J --> Cap
   Cap --> Review[Proposed-page review gate]`}
   title="Scout proposal synthesis"
@@ -81,14 +86,14 @@ Each scout (`src/lib/wiki/scout-run.ts`) returns a `ScoutResult`: a list of cand
 
 ## Deduplicating candidates
 
-The merge prompt built by `buildMergePrompt` lists every scout's raw candidates verbatim, tagged with the slice and Area titles they came from. The Agent is instructed to emit each duplicate page once, and to **drop** any candidate that overlaps an `existingTitles` entry — the batch is additive-only; it never proposes edits to an existing or locked page. Reference copying is strict: the prompt tells the Agent to *copy* `candidate_references` from the scout candidates, combining and deduplicating them when merging, and never inventing a reference or changing its `kind`. `ProposedPageSchema` (`src/lib/wiki/outline-schema.ts`) is the shape both scouts and merge conform to, so this copy step is a straight structural passthrough, not a re-derivation.
+The prompt built by <Citation path="src/lib/wiki/merge-run.ts" symbol="buildMergePrompt" /> receives only the ambiguity components left by the deterministic plan, plus mechanically resolved titles and existing-page context. Each component is independent: an alias component asks whether overlapping candidates should merge, while a Handoff component may become a cross-Area Flow. The Agent must emit at most `pageBudget` pages, copy candidate references and source ids/keys exactly, and never invent a source location. `ProposedPageSchema` (`src/lib/wiki/outline-schema.ts`) validates the page shape.
 
 ## Joining Handoffs into cross-Area Flows
 
-`joinableHandoffs` is the pure function that finds which reported Handoffs actually match. It groups every scout's handoffs by `key`, and for each key collects the set of slices that reported an `emit` and the set that reported a `consume`:
+<Citation path="src/lib/wiki/merge-plan.ts" symbol="joinableHandoffs" /> is the pure pre-merge function that finds which reported Handoffs actually match. It groups every scout's handoffs by typed identity (`kind` + `key`), and for each key collects the set of slices that reported an `emit` and the set that reported a `consume`:
 
 
-<Citation path="src/lib/wiki/merge-run.ts" symbol="joinableHandoffs" /> keeps a
+<Citation path="src/lib/wiki/merge-plan.ts" symbol="joinableHandoffs" /> keeps a
 group only when it has at least one emitter, at least one consumer, and more than
 one distinct slice across both sides. That final condition prevents a slice from
 joining to itself. Emitter and consumer ids are deduplicated and sorted, and the
@@ -121,13 +126,7 @@ remaining proposals to `pageBudget`. When candidates are combined, their
 candidate references are combined and deduplicated without changing reference
 kind or inventing a new source location.
 
-<Citation path="src/lib/wiki/merge-run.ts" symbol="mergeScoutProposals" /> skips
-the Agent call entirely when every scout returned zero candidates. Otherwise it
-runs the shared validated-JSON loop, rejects invalid outline shapes and
-runbook-style titles, and retries under that loop's configured attempt limit.
-Even if the Agent returns too many valid pages, code applies
-`data.pages.slice(0, pageBudget)` before the result can reach review. The default
-budget is eight, while callers may provide another positive budget.
+<Citation path="src/lib/wiki/merge-run.ts" symbol="mergeScoutProposals" /> first returns an empty result when every scout has zero candidates, then validates scout identity and calls `planMerge`. Exact overlaps with existing pages, typed exact duplicates, and exact Handoff joins are resolved mechanically. If no ambiguity components remain, no Agent call is made; otherwise one bounded no-tools semantic pass handles only the selected components, validates every returned source id/key/reference against its evidence, and retries invalid JSON under the configured attempt limit. Final assembly deduplicates again, applies active decisions, and caps the result at `pageBudget` (default eight).
 
 Successful pages are converted to the existing draft-page shape and the outline
 machine transitions from `outlining` to `review`. Merge does not write MDX,

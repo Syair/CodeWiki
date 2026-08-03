@@ -1,16 +1,16 @@
 ---
 title: The action-result envelope
 type: glossary
-generated_at_sha: d6fed8a
-generated_at: 2026-07-15T18:37:08.911Z
+generated_at_sha: f27be49
+generated_at: 2026-08-03T03:26:46.985Z
 generated_by:
   agent_id: direct
   version: null
 references:
   - kind: symbol
-    path: src/lib/mcp/server.ts
+    path: src/lib/mcp/tool-registration.ts
     symbol: guard
-    body_hash: dac30d11f160f757
+    body_hash: b581e1efd3297931
     signature_hash: 3f83fa69479d1143
   - kind: symbol
     path: src/lib/mcp/operations.ts
@@ -58,14 +58,14 @@ references:
     body_hash: 37424060c7a2fb14
     signature_hash: 375882eeb4d05bd3
   - kind: symbol
-    path: src/lib/mcp/server.ts
+    path: src/lib/mcp/tool-registration.ts
     symbol: ToolResult
-    body_hash: 439837f2076261c0
+    body_hash: 2c8323badcc8ad45
     signature_hash: 0f76f34b9e313074
   - kind: symbol
-    path: src/lib/mcp/server.ts
+    path: src/lib/mcp/tool-registration.ts
     symbol: errorResult
-    body_hash: cdfbeff9df549a87
+    body_hash: 80e92d859610edd9
     signature_hash: 3e8460ce6236b91c
 capabilities:
   - path: src/lib/http/action-result.ts
@@ -140,7 +140,7 @@ The error discriminant means *"the operation could not complete"* — a missing
 target, no git HEAD, an unknown page id. Expected outcomes the caller should
 *branch on* — `created`, `updated`, `duplicate`, `invalid`, `busy` — are
 **successful** envelopes carrying a `status` field in the payload, not errors.
-See <Citation path="src/lib/mcp/server.ts" symbol="guard" /> and the `save_page`
+See <Citation path="src/lib/mcp/tool-registration.ts" symbol="guard" /> and the `save_page`
 result mapping.
 </Note>
 
@@ -183,10 +183,10 @@ undefined rather than turning a completed action into a client exception.
 
 ## MCP mapping
 
-The MCP adapter's <Citation path="src/lib/mcp/server.ts" symbol="ToolResult" />
+The MCP adapter's <Citation path="src/lib/mcp/tool-registration.ts" symbol="ToolResult" />
 uses text `content` for a readable summary and `structuredContent` for the typed
 result declared by the tool's output schema. Its `isError` flag is reserved for
-an operation that could not complete. <Citation path="src/lib/mcp/server.ts" symbol="errorResult" />
+an operation that could not complete. <Citation path="src/lib/mcp/tool-registration.ts" symbol="errorResult" />
 constructs that failure form, while `guard` maps `McpUserError`, missing wiki
 targets, and unexpected exceptions into it.
 

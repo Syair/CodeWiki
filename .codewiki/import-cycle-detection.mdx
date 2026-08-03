@@ -1,44 +1,48 @@
 ---
 title: Import cycle detection
 type: module
-generated_at_sha: 680b295
-generated_at: 2026-07-21T17:42:23.285Z
+generated_at_sha: f27be49
+generated_at: 2026-08-03T03:26:13.569Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/lib/wiki/code-graph/cycles.ts
     symbol: findImportCycles
-    body_hash: fa801a850f182f91
+    body_hash: e02cf13922fedd96
     signature_hash: 5cca23fe6e0b4c3e
+  - kind: symbol
+    path: src/lib/wiki/code-graph/build.ts
+    symbol: computeAreas
+    body_hash: 813bdf970c83e979
+    signature_hash: afebac9404fff909
+  - kind: symbol
+    path: src/lib/wiki/code-graph/area-naming.ts
+    symbol: buildAreaNamingPrompt
+    body_hash: e953bbbd97983a17
+    signature_hash: f9641c0bbe5c947e
   - kind: symbol
     path: src/lib/wiki/code-graph/cycles.ts
     symbol: ImportCycle
     body_hash: 971edf9cf430e126
     signature_hash: ef0f003680ac717d
   - kind: symbol
-    path: src/lib/wiki/code-graph/cycles.ts
-    symbol: CycleOptions
-    body_hash: b454ad4651d6a1fb
-    signature_hash: 07679cee1351c399
-  - kind: symbol
     path: src/lib/wiki/code-graph/imports.ts
     symbol: ImportEdge
     body_hash: 7f8f3034e194e66c
     signature_hash: 88d5b838c0ed41c1
   - kind: symbol
-    path: src/lib/wiki/code-graph/build.ts
-    symbol: bootstrapAreas
-  - kind: symbol
-    path: src/lib/wiki/code-graph/area-naming.ts
-    symbol: buildNamingPrompt
+    path: src/lib/wiki/code-graph/cycles.ts
+    symbol: CycleOptions
+    body_hash: 39151d72b6e1520a
+    signature_hash: 07679cee1351c399
 capabilities:
   - path: src/lib/wiki/code-graph/cycles.ts
     symbol: findImportCycles
     purpose: enumerate directed simple cycles (circular imports) in a file-level import graph, shortest-first and deterministically ordered
     status: exported
-    body_hash: fa801a850f182f91
+    body_hash: e02cf13922fedd96
     signature_hash: 5cca23fe6e0b4c3e
 id: 01KY2WF3CXJCXXTRPYJZ0SRHGB
 provenance: outline
@@ -58,7 +62,7 @@ parent: 01KVVYDKKCYH7BVQH2V7XA6S04
   boundary="Pure graph computation only — performs no new source extraction or parsing"
 />
 
-<Citation path="src/lib/wiki/code-graph/cycles.ts" symbol="findImportCycles" /> is a pure function: no I/O, no parsing, just a traversal over an adjacency map built from the edges it's handed. It runs inside <Citation path="src/lib/wiki/code-graph/build.ts" symbol="bootstrapAreas" />, right alongside `partitionFiles` and `rankLoadBearing`, and its output feeds forward as advisory context into <Citation path="src/lib/wiki/code-graph/area-naming.ts" symbol="buildNamingPrompt" /> and the Area outline step.
+<Citation path="src/lib/wiki/code-graph/cycles.ts" symbol="findImportCycles" /> is a pure function: no I/O, no parsing, just a traversal over an adjacency map built from the edges it's handed. It runs inside <Citation path="src/lib/wiki/code-graph/build.ts" symbol="computeAreas" />, right alongside `partitionFiles` and `rankLoadBearing`, and its output is returned as advisory graph context for the Area bootstrap and <Citation path="src/lib/wiki/code-graph/area-naming.ts" symbol="buildAreaNamingPrompt" />.
 
 <Note type="info" title="Provenance">
 The algorithm is adapted from graphify's `analyze.py::find_import_cycles` (MIT — Copyright (c) 2026 Safi Shamsi). It computes no new extraction over the codebase; it re-derives a signal from a graph <CrossLink id="01KWBCVHEZAJFWGD4V9XQKK929" page="Import-graph insight miners" /> already built for other purposes.
@@ -66,7 +70,7 @@ The algorithm is adapted from graphify's `analyze.py::find_import_cycles` (MIT �
 
 ## ImportCycle — the shape of a result
 
-An `ImportCycle` is a `string[]` of repo-relative file paths in traversal order, **rotated to start at its lexicographically smallest member**. `["a", "b", "c"]` means `a → b → c → a` — the array never repeats the start node at the end.
+An <Citation path="src/lib/wiki/code-graph/cycles.ts" symbol="ImportCycle" /> `ImportCycle` is a `string[]` of repo-relative file paths in traversal order, **rotated to start at its lexicographically smallest member**. `["a", "b", "c"]` means `a → b → c → a` — the array never repeats the start node at the end.
 
 <DataShape name="ImportCycle" description="A directed simple cycle, canonicalized to a fixed starting point so the same cycle is never reported twice under different rotations.">
 | Field | Type | Meaning | Example |
@@ -104,7 +108,7 @@ Inside each per-start DFS, a neighbor is skipped for any of three reasons:
 
 1. **`next < start`** — the walk would eventually reach a node smaller than `start`, meaning that node's own DFS is the one responsible for finding this cycle. This is the rule that both prevents duplicate discovery *and* guarantees the recorded path always begins at the minimum — canonicalization is a side effect of the bound, not a separate rotation step.
 2. **`onPath.has(next)`** — `next` is already on the current path, so stepping there would produce a non-simple cycle (a repeated interior node), not a new simple one.
-3. **`path.length >= maxLength`** — the path has already hit the length cap; no further extension is attempted.
+3. **`path.length >= depth`** — the current iterative-deepening pass has reached its depth bound; no further extension is attempted in this pass.
 
 When a neighbor equals `start` itself, that's not a "skip" — it's a close: if the path so far has at least 2 nodes (ruling out the self-loop case, already filtered out at adjacency-build time anyway), the current `path` is copied and pushed onto `cycles`.
 
@@ -116,22 +120,23 @@ When a neighbor equals `start` itself, that's not a "skip" — it's a close: if 
   N -->|"next == start & path length >= 2"| C["record path as a cycle"]
   N -->|"next < start"| Skip1["skip — smaller node's DFS owns this cycle"]
   N -->|"next already on path"| Skip2["skip — would not be simple"]
-  N -->|"path at maxLength"| Skip3["skip — length bound reached"]
+  N -->|"path at current depth"| Skip3["skip — this pass depth bound reached"]
   N -->|"otherwise"| Push["push next, recurse, then backtrack"]
 `}
 />
 
 ## Bounds and their defaults
 
-<Citation path="src/lib/wiki/code-graph/cycles.ts" symbol="CycleOptions" /> exposes two knobs, both optional:
+<Citation path="src/lib/wiki/code-graph/cycles.ts" symbol="CycleOptions" /> exposes three optional bounds:
 
-- **`maxLength`** (default `5`) — the longest cycle, in files, the DFS will extend a path to. Unbounded simple-cycle enumeration is exponential in graph size, so this cap — inherited from graphify's own default — keeps the traversal tractable on large repos. A cycle strictly longer than `maxLength` is never discovered, not merely truncated.
-- **`limit`** (default `20`) — a post-hoc cap on how many cycles are returned, applied after sorting, so it always keeps the *shortest* cycles when there are more than the limit.
+- **`maxLength`** (default `5`) — the longest cycle length considered. The implementation uses iterative deepening, enumerating all cycles up to depth 2, then 3, and so on; a cycle longer than `maxLength` is never discovered.
+- **`limit`** (default `20`) — a cap on returned cycles. Each completed pass is sorted shortest-first, and once a pass has at least `limit` cycles, deeper passes cannot displace them.
+- **`maxExpansions`** (default `25_000_000`) — a global DFS edge-expansion budget. If it is exhausted in a pass, that partial pass is discarded and the last complete depth is returned, preserving correctness at the cost of a shorter answer.
 
 ## Final ordering
 
 Before returning, `cycles.sort((a, b) => a.length - b.length || a.join("\0").localeCompare(b.join("\0")))` sorts by cycle length first, then lexicographically by the joined path (using `\0` as a separator that can't appear in a file path) as a tiebreaker. Combined with the canonical smallest-start rotation, this makes the output **fully deterministic across runs given the same edge set** — the same property downstream consumers like <CrossLink id="01KY2T7JP62TFCGTYB7DFK77YF" page="Area naming" /> and the Area outline step depend on when they render cycle signals into a stable prompt.
 
 <Note type="warning" title="Bounded, not exhaustive">
-`findImportCycles` is a lossy signal by design: cycles longer than `maxLength` are invisible, and if a graph has more short cycles than `limit`, the longer ones among those still under `maxLength` may be dropped. It's an advisory heuristic for surfacing tangled coupling, not a complete cycle census.
+`findImportCycles` is a lossy signal by design: cycles longer than `maxLength` are invisible, and if a graph has more short cycles than `limit`, longer cycles may be dropped. A large graph can also exhaust `maxExpansions`; the implementation then keeps the last complete iterative-deepening pass. It is an advisory heuristic for surfacing tangled coupling, not a complete cycle census.
 </Note>

@@ -25,8 +25,8 @@ references:
   - kind: symbol
     path: src/components/mdx/Screenshot.tsx
     symbol: Screenshot
-    body_hash: 72ae09970e48bf1c
-    signature_hash: d8786f1295a3e24d
+    body_hash: 377453024480d640
+    signature_hash: f465e35aef5a7bdf
   - kind: symbol
     path: src/components/mdx/Step.tsx
     symbol: Step
@@ -35,7 +35,7 @@ references:
   - kind: symbol
     path: src/components/mdx/index.ts
     symbol: MDX_COMPONENTS
-    body_hash: 31182eed988f93cf
+    body_hash: a984f792bb08680c
     signature_hash: 8c863fcfc7c77d86
   - kind: symbol
     path: src/lib/wiki/component-vocabulary.ts
@@ -46,6 +46,10 @@ id: 01KXMYB7MPK12R0TYBD2B97TRD
 provenance: outline
 parent: 01KVVYB5YCRAYNZ3NWGD795F5R
 purpose: "A marker component is a child component that renders null and exists only to carry props for its parent to read — Tab for Tabs, ScreenshotAnnotation for Screenshot. It is the vocabulary's answer to a real MDX constraint: page-generating agents can easily write nested tags, but m…"
+verified_at_sha: f27be49
+verified_at: 2026-08-03T04:51:07.251Z
+verified_by: direct
+verified_source_clean: false
 ---
 
 A **marker component** is a child component that renders nothing and exists only to carry props for its parent to read. The vocabulary has two: **`Tab`**, harvested by `Tabs`, and **`ScreenshotAnnotation`**, harvested by `Screenshot`. The marker is pure declaration — all rendering happens in the parent, which pulls the marker's props out of its `children` and draws the UI itself.

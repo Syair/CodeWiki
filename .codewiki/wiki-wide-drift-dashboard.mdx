@@ -1,11 +1,11 @@
 ---
 title: Wiki-wide drift dashboard
 type: flow
-generated_at_sha: b217ab3
-generated_at: 2026-07-16T06:22:14.310Z
+generated_at_sha: f27be49
+generated_at: 2026-08-03T04:51:06.710Z
 generated_by:
-  agent_id: claude
-  version: 2.1.210 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/app/(app)/wiki/drift/page.tsx
@@ -13,51 +13,56 @@ references:
     body_hash: 169b712269351d3d
     signature_hash: 56ceb791cacf5f0c
   - kind: symbol
-    path: src/components/wiki/drift-dashboard.tsx
-    symbol: DriftDashboard
-    body_hash: 6ad59e4c790394e5
-    signature_hash: 5427dad4c155d5b7
+    path: src/lib/git.ts
+    symbol: GitPort
+    body_hash: 6f173a91f4b038aa
+    signature_hash: bb7bbe09941965b7
   - kind: symbol
     path: src/lib/drift/check.ts
     symbol: checkAllPagesDetailed
-    body_hash: 51039a46ea240487
+    body_hash: 77c974dd083e4945
     signature_hash: 53fedb7425bf45ff
-  - kind: symbol
-    path: src/lib/wiki/page-graph.ts
-    symbol: checkPageGraph
-    body_hash: 3736b0fe273a3d93
-    signature_hash: 254ab9b862ee884b
   - kind: symbol
     path: src/lib/wiki/format-health.ts
     symbol: checkAllPagesFormat
     body_hash: 8db31461f5abca57
     signature_hash: 457fad54b9f13d64
   - kind: symbol
-    path: src/lib/git.ts
-    symbol: headSha
-    body_hash: bb35e7e37a58a591
-    signature_hash: 5bb7f6635c28157b
+    path: src/components/wiki/drift-dashboard.tsx
+    symbol: DriftDashboard
+    body_hash: 21df79b0f00f3e4c
+    signature_hash: 5427dad4c155d5b7
   - kind: symbol
     path: src/lib/drift/classify.ts
     symbol: REF_STATUS_SEVERITY
     body_hash: 13f9282b1dc1e096
     signature_hash: 45daef9c2f70fd98
   - kind: symbol
-    path: src/lib/wiki/gen-events.ts
-    symbol: runGeneration
-    body_hash: ee5e7952116b550e
-    signature_hash: 8eb15760573101b3
+    path: src/lib/wiki/page-refresh-client.ts
+    symbol: runPageBatchRefresh
+    body_hash: 4821ec40c16c1a47
+    signature_hash: f3fd37adc7ee6be1
+  - kind: symbol
+    path: src/lib/wiki/refresh-run.ts
+    symbol: startRefreshRun
+    body_hash: 4b516ce3c0da1ddd
+    signature_hash: 06ed5a44efaae7b1
+  - kind: symbol
+    path: src/lib/wiki/page-refresh.ts
+    symbol: refreshPages
+    body_hash: 58e9840b12351beb
+    signature_hash: 459ce14b734604b7
   - kind: symbol
     path: src/components/wiki/use-agents.ts
     symbol: useAgents
-    body_hash: 65d85df99665a7aa
-    signature_hash: 96c96abd767c8bbb
+    body_hash: 0003708c16ad1575
+    signature_hash: 6c5901e694119f3d
 capabilities:
   - path: src/lib/drift/check.ts
     symbol: checkAllPagesDetailed
     purpose: roll every wiki page up to its per-reference drift state (fresh/stale/broken/unknown) for a dashboard-style sweep
     status: exported
-    body_hash: 51039a46ea240487
+    body_hash: 77c974dd083e4945
     signature_hash: 53fedb7425bf45ff
   - path: src/lib/wiki/page-graph.ts
     symbol: checkPageGraph
@@ -71,26 +76,20 @@ capabilities:
     status: exported
     body_hash: 8db31461f5abca57
     signature_hash: 457fad54b9f13d64
-  - path: src/lib/wiki/gen-events.ts
-    symbol: runGeneration
-    purpose: POST a generation request to /api/generate/page, stream its SSE events, and fold them into one pass/fail/cancelled outcome
-    status: exported
-    body_hash: ee5e7952116b550e
-    signature_hash: 8eb15760573101b3
 id: 01KXMSHZZGG5GQJE6D3QJYXHSN
 provenance: outline
 purpose: "Documents the /wiki/drift screen end to end: how DriftPage assembles per-page drift details, the page graph, malformed-file health, and the current HEAD sha into one server-rendered payload, and how DriftDashboard renders that payload as a sortable, severity-ranked list with per…"
 parent: 01KYHE0H93E44PVDGBNQPC65DA
 ---
 
-`/wiki/drift` is the wiki's single "is anything stale?" screen. A server component gathers four independent freshness signals in parallel; a client component renders them as one sorted, actionable list and drives a confirm-gated bulk regeneration pass over every stale page.
+`/wiki/drift` is the wiki's single "is anything stale?" screen. A server component gathers four independent health signals in parallel; a client component renders them as one sorted, actionable list and starts a confirm-gated Page-refresh run for stale pages. The run is owned by the server process, so progress survives navigation and reload.
 
 <AtAGlance
-  purpose="Show every page's freshness at a glance and let the user clear stale pages in one confirmed, cancellable, sequential pass."
-  inputs="Wiki pages on disk, the current git working tree, and the routing map"
-  outputs="A severity-sorted page list with per-row actions, plus a bulk 'Regenerate N stale pages' flow"
-  guarantees="Bulk regen runs one agent CLI at a time and excludes broken pages; the dashboard reflects the working tree, not a cached snapshot"
-  boundary="Read-only assembly server-side; all mutation happens client-side via runGeneration calls to /api/generate/page"
+  purpose="Show every page's freshness at a glance and let the user refresh stale pages through one confirmed, cancellable run."
+  inputs="Wiki pages on disk, the current git working tree, the routing map, and the maintenance Agent profile"
+  outputs="A severity-sorted page list with per-row actions, persisted per-page progress, and refresh metrics"
+  guarantees="Refresh groups at most three Pages per Agent call, validates and publishes each Page independently, and excludes broken pages"
+  boundary="Server rendering assembles health; the refresh-run service owns mutation, progress, heartbeat, and cancellation"
 />
 
 ## Assembling the payload
@@ -100,7 +99,7 @@ parent: 01KYHE0H93E44PVDGBNQPC65DA
 - **`checkAllPagesDetailed(cwd, wikiDir)`** — per-page, per-reference drift state (fresh/stale/broken/unknown), the data behind every row.
 - **`checkPageGraph(wikiDir)`** — dangling `<CrossLink>`s and orphan pages, rendered by the page's `GraphHealthSection`.
 - **`checkAllPagesFormat(wikiDir)`** — pages whose `.mdx` file no longer parses at all (corrupt frontmatter, a disallowed component, a failed MDX compile), rendered by `MalformedSection`.
-- **`systemGit.headSha(cwd)`** — the commit the check ran against, shown in the page's freshness banner.
+- **`systemGit.headSha(cwd)`** through the <Citation path="src/lib/git.ts" symbol="GitPort" /> adapter — the commit the check ran against, shown in the freshness banner.
 
 None of these four calls depend on each other, so they run concurrently rather than as four sequential awaits. The four results are handed straight into `<DriftDashboard>` as props — the server component does no filtering or sorting itself.
 
@@ -112,74 +111,58 @@ Drift and format health are deliberately separate signals. <CrossLink id="01KXG5
 
 <Citation path="src/components/wiki/drift-dashboard.tsx" symbol="DriftDashboard" /> is a client component. It sorts the incoming `pages` array worst-state-first using <Citation path="src/lib/drift/classify.ts" symbol="REF_STATUS_SEVERITY" /> (broken > stale > unknown > fresh), with title as the tiebreaker, and renders count badges for malformed/broken/stale/unknown/fresh along the top. Each row (`PageRow`) shows the page's freshness dot, title, generation sha, a state badge, an expandable list of its drifted references, and one of two row-level actions:
 
-- **stale** pages get a **Regenerate** button that calls `runBulk([slug])` — the same bulk machinery below, just for one page.
+- **stale** pages get a **Refresh** button that starts the same server-owned batch machinery with a one-slug list.
 - **broken** pages get an **Investigate** link to the page itself instead of a regenerate action.
 
-This same-machinery detail matters: a single-row regenerate is not a separate code path, it's `runBulk` called with a one-element array, so both the single and bulk cases share every guarantee described next.
+A single-row refresh is therefore not a second write path: single and bulk actions share revision binding, localized proposal validation, publication, progress, and cancellation.
 
-## Why bulk regen is sequential and confirm-gated
+## Bulk refresh: grouped proposals, independent publication
 
-The dashboard's header comment states the reasoning directly: bulk regeneration "spawns an agent per page and overwrites each file on disk," which is why it needs an explicit confirmation step instead of firing on first click, and why it runs one page at a time — each run spawns a full agent CLI process, and "one agent at a time keeps the machine usable."
+The confirmation step remains because a refresh can spend several Agent calls and mutate multiple Page files. After confirmation, <Citation path="src/lib/wiki/page-refresh-client.ts" symbol="runPageBatchRefresh" /> asks the server to start a process-owned run; it does not keep the lifecycle inside React state.
 
-<WorkedExample title="Bulk regen over 3 stale pages" takeaway="The bulk pass never runs two agent CLIs at once, and a cancel mid-pass leaves already-finished pages rewritten.">
-Clicking **Regenerate 3 stale pages…** doesn't run anything yet — it flips `confirmingBulk` to `true`, showing the amber confirm panel with the exact effect spelled out ("overwrites every `.codewiki/*.mdx` in place... hand-edits will be lost").
+<Citation path="src/lib/wiki/refresh-run.ts" symbol="startRefreshRun" /> snapshots the chosen maintenance Agent, model, and effort, seeds every slug as `queued`, starts a heartbeat, and returns immediately. The browser polls that snapshot once per second, so leaving and returning to the route reconnects to the same run.
 
-1. User clicks **Yes, regenerate 3 pages** → `setConfirmingBulk(false)` and `runBulk(["page-a", "page-b", "page-c"])`.
-2. `runBulk` marks all three `queued` in `runState`, then loops the slugs **in series** (a plain `for...of`, not `Promise.all`):
-   - `page-a`: `regenerateOne` sets it `running`, awaits `runGeneration({ agentId, overwriteSlug: "page-a" })`, then marks `done` or `failed` before the loop moves on.
-   - `page-b` doesn't start until `page-a`'s `runGeneration` call has resolved.
-3. If the user clicks **Cancel remaining** while `page-b` is running: `cancelRun()` sets `cancelRef.current.cancelled = true` and aborts `page-b`'s in-flight fetch via its `AbortController`. `page-b` finishes as `failed` (an aborted `runGeneration` resolves `ok: false, cancelled: true`); `page-c`, still `queued`, is flipped back to `idle` instead of being run.
-4. Output: `page-a` is rewritten and `done`, `page-b` is `failed`/cancelled, `page-c` never ran. The route refreshes (`router.refresh()`) once the loop exits — even on a cancelled run — so the list reflects whatever actually got rewritten.
+<Citation path="src/lib/wiki/page-refresh.ts" symbol="refreshPages" /> prepares each Page against exact Page/source revisions, then groups up to three prepared Pages into one Agent assessment. Every member still re-enters `refreshPage` independently for anchored-edit application, validation, strict hash capture, revision re-checking under the wiki lock, and atomic publication. A malformed or omitted grouped proposal fails or retries only that Page; it cannot contaminate its siblings.
+
+<WorkedExample title="Bulk refresh over 4 stale pages" takeaway="Agent assessment is shared in bounded groups, but every Page has an independent publish decision.">
+1. The run records all four slugs as `queued` and prepares their current evidence.
+2. Pages A–C become `running` and share one grouped Agent call; Page D forms the next one-Page group.
+3. A and B can publish localized edits while C returns `revalidation-required` because its prose was already accurate. C remains stale until an authorized Revalidation recaptures evidence.
+4. If cancellation arrives before D starts, D finishes with a cancelled result while already-published siblings remain intact.
 </WorkedExample>
 
 <Mermaid
-  title="Bulk regenerate state machine"
-  caption="Rows move queued → running → done/failed one at a time; a cancel mid-run stops the loop from starting the next queued row."
+  title="Server-owned refresh lifecycle"
+  caption="The browser starts and observes the run; the server process owns work, heartbeat, and cancellation."
   chart={`stateDiagram-v2
-  [*] --> confirming: click "Regenerate N stale pages"
-  confirming --> queued_all: confirm
-  confirming --> [*]: cancel
-  queued_all --> running_one: next slug
-  running_one --> done: runGeneration ok
-  running_one --> failed: runGeneration !ok
-  running_one --> failed: cancelRun() aborts signal
-  done --> running_one: more slugs remain
-  failed --> running_one: more slugs remain (not cancelled)
-  done --> refresh: no slugs remain
-  failed --> refresh: no slugs remain
-  running_one --> idle_skip: cancelRun() then loop continues
-  idle_skip --> refresh: loop exits
-  refresh --> [*]: router.refresh()`}
+  [*] --> queued: confirm refresh
+  queued --> running: prepare and enter bounded group
+  running --> done: updated / review / failed result
+  running --> cancelling: DELETE aborts run
+  cancelling --> done: remaining Pages cancelled
+  done --> [*]: terminal snapshot then router.refresh()`}
 />
 
-## Row-level run state
+## Run lifecycle and row state
 
-Per-slug progress during a bulk pass is tracked client-side in two `useState` maps on `DriftDashboard`: `runState: Record<string, RunStatus>` and `runErrors: Record<string, string>`. `RunStatus` is `"idle" | "queued" | "running" | "done" | "failed"` — `idle` rows (everything not part of the current run) render no indicator; `PageRow`'s `RunIndicator` renders a "queued" label, a spinning `Loader2` with "regenerating…", a green check, or a red X for the other four states respectively.
+The persisted `RefreshRunSnapshot` carries `running | cancelling | complete | cancelled | error`, per-Page `queued | running | done` state and result, the captured Agent profile, timestamps, heartbeat, and aggregate metrics. The dashboard projects terminal Page results into `done`, `review`, or `failed` indicators instead of treating every non-error result as a rewrite.
 
-A single `cancelRef` (a `useRef`, not state — it must be read synchronously inside the running loop without triggering a re-render) holds `{ cancelled: boolean, abort: AbortController | null }`. `regenerateOne` stores the in-flight run's `AbortController` there before awaiting `runGeneration`, so `cancelRun()` can abort whichever slug is currently running and stop the loop from starting the next queued one.
+Activity from progress or Agent output advances `lastActivityAt`; the independent heartbeat proves the process is still alive even between chunks. Cancellation calls the server's `AbortController`, and the final snapshot marks unfinished Pages cancelled rather than optimistically resetting them.
 
-<DataShape name="RunStatus" description="One bulk-run row's lifecycle, keyed by page slug in DriftDashboard's runState map.">
-| Value | Meaning | Example trigger |
-| --- | --- | --- |
-| idle | Not part of the current run (default / omitted from the map) | Page wasn't in the regenerated slug list |
-| queued | Selected for this run, not yet started | `runBulk` seeds every slug this way up front |
-| running | `runGeneration` is in flight for this slug | `regenerateOne` sets this before awaiting the fetch |
-| done | `runGeneration` resolved `ok: true` | Agent produced a page that passed validation |
-| failed | `runGeneration` resolved `ok: false` (including cancellation) | Agent error, validation failure, or `cancelRun()` abort |
-</DataShape>
+## Why broken pages are excluded from bulk refresh
 
-## Why broken pages are excluded from bulk regen
+`stalePages` — the array bulk refresh offers to run — is filtered to `p.state === "stale"` only; broken pages are never part of it.
 
-`stalePages` — the array bulk regen offers to run — is filtered to `p.state === "stale"` only; broken pages are never part of it. The dashboard's own prose states the reason plainly: broken pages' "citations no longer resolve, so regeneration would have nothing to anchor on." An agent asked to regenerate a page whose cited symbol or file is gone has no source to re-derive the page from — regeneration would either fail outright or hallucinate content, neither of which is better than leaving the page alone. Broken pages instead route to a human via the **Investigate** link on their row, which opens the page itself so a person can decide whether to retitle a cross-link, restore a file, or rewrite the page's premise.
+The dashboard's own prose states the reason plainly: broken pages' "citations no longer resolve, so regeneration would have nothing to anchor on." An agent asked to regenerate a page whose cited symbol or file is gone has no source to re-derive the page from — regeneration would either fail outright or hallucinate content, neither of which is better than leaving the page alone. Broken pages instead route to a human via the **Investigate** link on their row, which opens the page itself so a person can decide whether to retitle a cross-link, restore a file, or rewrite the page's premise.
 
 This same broken-page exclusion is why the confirm panel and the top-bar bulk button only ever appear when `stalePages.length > 0` — a wiki with only broken pages (no stale ones) shows no bulk action at all, just the per-page Investigate links.
 
-## Agent selection and availability
+## Maintenance profile and availability
 
-Both the single-row and bulk regenerate paths need a coding-agent CLI to run. `DriftDashboard` loads the detected agents via <Citation path="src/components/wiki/use-agents.ts" symbol="useAgents" />, which fetches `/api/agents` and preselects the first available one. When more than one agent is available, a `<select>` next to the bulk button lets the user pick which CLI runs the whole pass — one selection covers every page in that run, not one choice per page. If no agents are detected on `PATH`, the dashboard shows a warning instead of the bulk button, and every regenerate/repair action across the page (including `MalformedSection` and `GraphHealthSection`) is disabled via the same `agentId`/`availableAgents` checks.
+Both single-row and bulk refresh use <Citation path="src/components/wiki/use-agents.ts" symbol="useAgents" /> with the `maintenance` profile. The dashboard shows the selected Agent, model, and effort in an `AgentModelBadge`; once work starts, the badge switches to the immutable profile captured in the run snapshot. If no Agent is available, refresh actions are disabled, while malformed and graph-repair surfaces reuse the same availability signal.
 
-## Completion: refreshing the route
+## Completion: terminal polling and route refresh
 
-After `runBulk`'s `for` loop exits — whether it ran to completion or was cut short by a cancel — `running` is set back to `false` and `router.refresh()` is called inside `startTransition`. This re-runs `DriftPage` server-side, re-fetching all four freshness signals against the now-partially-or-fully-regenerated files on disk, so the list the user sees next reflects exactly what was actually rewritten rather than an optimistic client-side guess.
+Polling continues while the snapshot is `running` or `cancelling`. When the observed run reaches a terminal phase, `DriftDashboard` calls `router.refresh()` inside `startTransition`; `DriftPage` then recomputes all four health signals against the files actually published. The UI never guesses freshness from a successful Agent response alone.
 
-<CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" /> covers what `runGeneration`'s POST to `/api/generate/page` does once it reaches the server — spawning the agent, extracting and validating MDX, and writing the page. <CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" /> covers how the `fresh`/`stale`/`broken`/`unknown` classification this dashboard displays is computed per reference. <CrossLink id="01KX7PFNH95EF42Y5ZBTCSN8FF" page="The knowledge graph view" /> and the dashboard's own `GraphHealthSection` share the same `checkPageGraph` dangling/orphan data this page assembles.
+<CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" /> covers how the `fresh`/`stale`/`broken`/`unknown` classification this dashboard displays is computed per reference. <CrossLink id="01KX7PFNH95EF42Y5ZBTCSN8FF" page="The knowledge graph view" /> and the dashboard's own `GraphHealthSection` share the same `checkPageGraph` dangling/orphan data this page assembles.

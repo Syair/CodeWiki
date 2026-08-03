@@ -1,17 +1,17 @@
 ---
 title: Planning brief
 type: module
-generated_at_sha: 8b5f093
-generated_at: 2026-07-21T00:00:00.000Z
+generated_at_sha: f27be49
+generated_at: 2026-08-03T03:22:22.722Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
-    path: src/lib/wiki/planning-brief.ts
-    symbol: buildPlanningBrief
-    body_hash: f2f956dc0d996615
-    signature_hash: 7ff5924cffffcf2f
+    path: src/lib/wiki/schema.ts
+    symbol: roleOf
+    body_hash: ebd854270f9213d3
+    signature_hash: 8c999bc5893e4064
   - kind: symbol
     path: src/lib/wiki/planning-brief.ts
     symbol: orderedCandidates
@@ -19,37 +19,24 @@ references:
     signature_hash: 0caa66063ffa4462
   - kind: symbol
     path: src/lib/wiki/planning-brief.ts
-    symbol: PlanningBrief
-    body_hash: 330fc98ae8843f81
-    signature_hash: ab40d9c9dbdc266b
+    symbol: buildPlanningBrief
+    body_hash: f2f956dc0d996615
+    signature_hash: 7ff5924cffffcf2f
   - kind: symbol
-    path: src/lib/wiki/planning-brief.ts
-    symbol: PlanningBriefPage
-    body_hash: 7bafbfee4c429d90
-    signature_hash: fbacbafa4e2c373a
-  - kind: symbol
-    path: src/lib/wiki/planning-brief.ts
-    symbol: DEFAULT_PLANNING_BRIEF_BUDGET
-    body_hash: ae4418a6da5d3e1b
-    signature_hash: a202c509fb785974
-  - kind: symbol
-    path: src/lib/wiki/schema.ts
-    symbol: roleOf
-    body_hash: ebd854270f9213d3
-    signature_hash: 8c999bc5893e4064
-  - kind: symbol
-    path: src/lib/wiki/routing-map.ts
-    symbol: RoutingMapEntry
-    body_hash: 6dd2ac71980eaf62
-    signature_hash: 62b441cd1e0fd83d
+    path: src/lib/wiki/merge-run.ts
+    symbol: mergeScoutProposals
+    body_hash: d5abdeb4022e7174
+    signature_hash: 6e532572a7b9a844
   - kind: symbol
     path: src/lib/wiki/merge-run.ts
     symbol: buildMergePrompt
-    body_hash: 5981a4b24624920a
-    signature_hash: 0fe60c0a7f4947a2
+    body_hash: af04fc6aa1488fbf
+    signature_hash: 4fb3dc41342ee375
   - kind: symbol
     path: src/lib/wiki/scout-ahead.ts
-    symbol: mergeScoutProposals
+    symbol: runScoutAhead
+    body_hash: 1b15d10e2e224846
+    signature_hash: c358eb85853423d8
 capabilities:
   - path: src/lib/wiki/planning-brief.ts
     symbol: buildPlanningBrief
@@ -153,8 +140,8 @@ The budget walk is intentionally simple: it never reorders pages to pack more in
 
 `buildPlanningBrief` has no callers inside itself — it's consumed by two agent-facing paths that both need "what does the wiki already have" context, scoped to what's currently being worked on:
 
-- <CrossLink id="01KXG5R54GK7BJ4Y9A0HR9BBQ4" page="Merge synthesis" /> — `scout-ahead.ts` and `planning-ops.ts` build a brief with `focusFiles`/`focusAreaIds` drawn from the active Planning slices, then pass `brief.text` into `mergeScoutProposals` as `planningBrief`. `buildMergePrompt` (in `merge-run.ts`) folds it into the merge agent's prompt verbatim under a `## Existing wiki Planning Brief` heading, alongside the plain existing-titles list, so the merge step can avoid proposing pages that duplicate what's already documented near the current focus.
-- <CrossLink id="01KXG5VVGYFXZ5Q0BAV0V1C7GJ" page="Scout-result caching" /> — `scout-ahead.ts`'s provisional-recheck path rebuilds the brief from the freshly recomputed routing map (`graph.map`) before re-running merge, keeping the "existing wiki" context current even when scouted results are being revalidated against a changed map.
+- <CrossLink id="01KXG5R54GK7BJ4Y9A0HR9BBQ4" page="Merge synthesis" /> — `scout-ahead.ts` and `planning-ops.ts` build a brief with `focusFiles`/`focusAreaIds` drawn from the active Planning slices, then pass `brief.text` into <Citation path="src/lib/wiki/merge-run.ts" symbol="mergeScoutProposals" /> as `planningBrief`. <Citation path="src/lib/wiki/merge-run.ts" symbol="buildMergePrompt" /> folds it into the bounded semantic merge prompt under a `## Existing wiki Planning Brief` heading, alongside resolved and existing-page titles, so the merge step can avoid proposing pages that duplicate what's already documented near the current focus.
+- <CrossLink id="01KXG5VVGYFXZ5Q0BAV0V1C7GJ" page="Scout-result caching" /> — <Citation path="src/lib/wiki/scout-ahead.ts" symbol="runScoutAhead" />'s provisional-recheck path rebuilds the brief from the freshly recomputed routing map (`graph.map`) before re-running merge, keeping the "existing wiki" context current even when scouted results are being revalidated against a changed map.
 
 `planning-ops.ts` also calls `buildPlanningBrief` with no focus arguments (`{ map: graph.map }`) for the `discovery` intent and the no-gaps terminal states, where there's no specific slice to focus on — the brief then degrades to structural pages plus the title-sorted remainder, still bounded by the same budget.
 

@@ -1,47 +1,17 @@
 ---
 title: Outline retry route
 type: flow
-generated_at_sha: e728891
-generated_at: 2026-07-24T00:31:34.466Z
+generated_at_sha: f27be49
+generated_at: 2026-08-03T03:23:20.546Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/app/api/outline/retry/route.ts
     symbol: POST
-    body_hash: 363f4c4f9ba158aa
+    body_hash: fd984475494850af
     signature_hash: 33b4e7726a580bb2
-  - kind: symbol
-    path: src/lib/wiki/outline-ops.ts
-    symbol: retryOutlinePage
-    body_hash: c5b0e462e1ca0f08
-    signature_hash: e9be842e3356b4a6
-  - kind: symbol
-    path: src/lib/wiki/outline-batch.ts
-    symbol: retryOnePage
-    body_hash: bd1d31d2f79cb42b
-    signature_hash: 9ffcf87d713b1ea6
-  - kind: symbol
-    path: src/lib/wiki/outline-batch.ts
-    symbol: runOnePage
-    body_hash: fd5e614e0a324f9d
-    signature_hash: 58e1a05021cfcbaa
-  - kind: symbol
-    path: src/lib/wiki/target.ts
-    symbol: resolveAppWikiTarget
-    body_hash: fc8ec02d55f27cdd
-    signature_hash: 5bcfef47f6da87a6
-  - kind: symbol
-    path: src/app/api/http.ts
-    symbol: requireProjectTarget
-    body_hash: 926bb85aac56becb
-    signature_hash: fb335ce7f13e3b3f
-  - kind: symbol
-    path: src/app/api/http.ts
-    symbol: HttpError
-    body_hash: 21f2ab0e9892894c
-    signature_hash: ec87c32083e035f1
   - kind: symbol
     path: src/app/api/http.ts
     symbol: handle
@@ -53,32 +23,62 @@ references:
     body_hash: d27c671717505794
     signature_hash: 69b77aa90e8f6dc2
   - kind: symbol
-    path: src/app/api/outline/respond.ts
-    symbol: opResponse
-    body_hash: 792394c471fcf68e
-    signature_hash: c461ec0d4aee859f
+    path: src/app/api/http.ts
+    symbol: requireProjectTarget
+    body_hash: 926bb85aac56becb
+    signature_hash: fb335ce7f13e3b3f
+  - kind: symbol
+    path: src/lib/wiki/target.ts
+    symbol: resolveAppWikiTarget
+    body_hash: fc8ec02d55f27cdd
+    signature_hash: 5bcfef47f6da87a6
+  - kind: symbol
+    path: src/lib/wiki/planning-lifecycle.ts
+    symbol: retryOutlinePage
+    body_hash: b82f89128e2af379
+    signature_hash: 0c67617ee62a62e7
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: getAbortController
+    body_hash: fef08aee40a8cc3a
+    signature_hash: 784add437c7cafd4
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: newAbortController
+    body_hash: e4040040a3cb78be
+    signature_hash: 06337f3783e76e5a
+  - kind: symbol
+    path: src/lib/wiki/outline-batch.ts
+    symbol: retryOnePage
+    body_hash: bd1d31d2f79cb42b
+    signature_hash: 9ffcf87d713b1ea6
   - kind: symbol
     path: src/lib/wiki/outline-state.ts
     symbol: patchBatchPage
     body_hash: 1b119340f2d79881
     signature_hash: 62c3deb76ba33523
   - kind: symbol
-    path: src/lib/wiki/outline-state.ts
-    symbol: newAbortController
-    body_hash: adc9983db601ed04
-    signature_hash: 06337f3783e76e5a
+    path: src/lib/wiki/outline-batch.ts
+    symbol: runOnePage
+    body_hash: 9f4aea2418db7b00
+    signature_hash: 58e1a05021cfcbaa
   - kind: symbol
-    path: src/lib/wiki/outline-state.ts
-    symbol: getAbortController
-    body_hash: fef08aee40a8cc3a
-    signature_hash: 784add437c7cafd4
+    path: src/app/api/outline/respond.ts
+    symbol: opResponse
+    body_hash: a26a3a380a2692a8
+    signature_hash: 8f4889d101efeea0
+  - kind: symbol
+    path: src/app/api/http.ts
+    symbol: jsonError
+    body_hash: 28aa35a5f2f97e80
+    signature_hash: 2c38a42399a31626
 capabilities:
-  - path: src/lib/wiki/outline-ops.ts
+  - path: src/lib/wiki/planning-lifecycle.ts
     symbol: retryOutlinePage
-    purpose: re-run a single failed batch page in place, guarded by run phase and page status
+    purpose: re-run a single failed batch page in place, guarded by phase and page status
     status: exported
-    body_hash: c5b0e462e1ca0f08
-    signature_hash: e9be842e3356b4a6
+    body_hash: b82f89128e2af379
+    signature_hash: 0c67617ee62a62e7
   - path: src/lib/wiki/outline-batch.ts
     symbol: retryOnePage
     purpose: re-invoke page generation for one batch entry outside the main batch pump
@@ -95,8 +95,8 @@ capabilities:
     symbol: opResponse
     purpose: map an outline op's ok/error result to an HTTP JSON response with the right status code
     status: exported
-    body_hash: 792394c471fcf68e
-    signature_hash: c461ec0d4aee859f
+    body_hash: a26a3a380a2692a8
+    signature_hash: 8f4889d101efeea0
   - path: src/lib/wiki/outline-state.ts
     symbol: patchBatchPage
     purpose: merge a partial update into one batch page's state by id
@@ -135,6 +135,7 @@ non-empty `model`:
 const Body = z.object({
   agentId: z.string().min(1),
   model: z.string().min(1).optional(),
+  effort: z.string().min(1).optional(),
   pageId: z.string().min(1),
 });
 ```
@@ -175,7 +176,7 @@ registration.
 
 ## `retryOutlinePage`: the phase/status guards
 
-<Citation path="src/lib/wiki/outline-ops.ts" symbol="retryOutlinePage" /> is
+<Citation path="src/lib/wiki/planning-lifecycle.ts" symbol="retryOutlinePage" /> is
 synchronous and does all its validation before returning. It runs three checks
 in order, each short-circuiting with a distinct `OpErrorCode`:
 
@@ -202,8 +203,7 @@ The batch finished with 8 pages `done` and 1 `failed` (phase is now
 
 - `state.phase` is `"summary"` — passes the phase gate.
 - `state.batch.find(p => p.id === pageId)` finds the page, `status === "failed"` — passes the status gate.
-- `retryOutlinePage` proceeds: calls `newAbortController(cwd)`, patches
-  `runAgent`, and fires the retry.
+- `retryOutlinePage` proceeds: it keeps the live controller when another batch is running, creates one only when none exists (or it is aborted), patches `runAgent`, and fires the retry.
 
 If the user instead clicked retry while the batch was still `"batching"` and
 that same page was `"running"` (not yet failed), the status gate rejects it:
@@ -211,12 +211,12 @@ that same page was `"running"` (not yet failed), the status gate rejects it:
 though the phase gate would have passed.
 </WorkedExample>
 
-Once both gates pass, `retryOutlinePage` calls
-<Citation path="src/lib/wiki/outline-state.ts" symbol="newAbortController" />
-to install a **fresh** `AbortController` for the project — replacing (and
-aborting, if still live) whatever controller the original batch run left
-behind — and patches `runAgent` in state, since a retry may pick a different
-model than the original batch used.
+Once both gates pass, `retryOutlinePage` checks the project's live
+<Citation path="src/lib/wiki/outline-state.ts" symbol="getAbortController" />. It calls
+<Citation path="src/lib/wiki/outline-state.ts" symbol="newAbortController" /> only when no live
+controller exists (or the current one is aborted); replacing a controller during
+`batching` would abort unrelated in-flight pages. It then patches `runAgent`,
+since a retry may pick a different model or effort than the original batch used.
 
 ## Fire-and-forget dispatch into `retryOnePage`
 
@@ -253,43 +253,13 @@ to watch the page's status change.
    to reset the row to `status: "running"`, clearing `error`, `errors`,
    `stdout`, and `finishedAt` — visually, the failed row flips back to running
    in place. **Phase stays `"summary"`** — this never re-enters `"batching"`.
-4. Calls the shared `runOnePage` helper (the same per-page routine the main
+4. Calls the shared <Citation path="src/lib/wiki/outline-batch.ts" symbol="runOnePage" /> `runOnePage` helper (the same per-page routine the main
    batch pump uses) with the project's abort signal, which drives
    `generatePage` and patches the row to its final `"done"` or `"failed"`
    state when generation completes.
 5. Best-effort persists updated Planning throughput.
 
-<Mermaid
-  title="Retry request and fire-and-forget completion"
-  caption="The HTTP response returns as soon as the guards pass; the page's terminal status lands later via the same in-memory outline-state store the client polls."
-  chart={`sequenceDiagram
-  participant Client
-  participant Route as POST /api/outline/retry
-  participant Ops as retryOutlinePage
-  participant State as outline-state
-  participant Retry as retryOnePage
-
-  Client->>Route: { agentId, model?, pageId }
-  Route->>Route: Zod validate body
-  Route->>Route: resolveAppWikiTarget()
-  Route->>Ops: retryOutlinePage({ cwd, wikiDir, agentId, model, pageId })
-  Ops->>State: phase in {summary, batching}?
-  Ops->>State: batch page status === "failed"?
-  Ops->>State: newAbortController(cwd)
-  Ops->>State: patchState(runAgent)
-  Ops-->>Route: OpResult { ok: true, snapshot }
-  Route-->>Client: 200 snapshot
-  Ops-)Retry: retryOnePage(...) [fire-and-forget]
-  Retry->>State: patchBatchPage(pageId, running)
-  Retry->>Retry: runOnePage -> generatePage
-  alt generation succeeds or fails cleanly
-    Retry->>State: patchBatchPage(pageId, done | failed)
-  else retryOnePage throws
-    Retry--xOps: rejected promise
-    Ops->>State: patchBatchPage(pageId, failed, error, finishedAt)
-  end
-`}
-/>
+The sequence is therefore: validate and resolve the target, run the synchronous phase/status guards, return the accepted snapshot, then let `retryOnePage` patch the row and run generation in the background.
 
 ## The crash catch-path
 

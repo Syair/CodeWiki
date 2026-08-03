@@ -1,8 +1,8 @@
 ---
 title: Agent-driven drift repair
 type: flow
-generated_at_sha: c15bb04
-generated_at: 2026-07-15T02:24:12.185Z
+generated_at_sha: f27be49
+generated_at: 2026-08-03T04:50:25.332Z
 generated_by:
   agent_id: direct
   version: null
@@ -29,14 +29,14 @@ references:
     signature_hash: d1df0a47cbffef3f
   - kind: symbol
     path: src/lib/git.ts
-    symbol: dirtyFiles
-    body_hash: 4db8619684fe7602
-    signature_hash: 0a3e7e215b4d867f
+    symbol: GitPort
+    body_hash: 6f173a91f4b038aa
+    signature_hash: bb7bbe09941965b7
   - kind: symbol
     path: src/lib/drift/check.ts
     symbol: checkPageDrift
-    body_hash: d3553602369f9bb4
-    signature_hash: "2938007207052879"
+    body_hash: 29d5f9369eb9a05a
+    signature_hash: 5a75cbcf3f8c63f7
   - kind: symbol
     path: src/lib/drift/classify.ts
     symbol: RefStatus
@@ -44,6 +44,7 @@ references:
     signature_hash: 8021490f8b311695
   - kind: file
     path: bin/codewiki-drift-nudge.mjs
+    body_hash: bac69bd4a34f0e0f
 capabilities:
   - path: src/lib/drift/affected.ts
     symbol: checkDriftForPaths
@@ -111,7 +112,7 @@ Run `check_drift` on the same paths and confirm the repaired pages now report `f
 
 <Citation path="src/lib/drift/affected.ts" symbol="checkDriftForPaths" /> is the primitive behind `check_drift`. It is deliberately narrow: *which pages* and *which references*, with the same verdicts the reader's banners use.
 
-- **Path resolution.** With explicit `paths`, they are normalized to posix. Without them, it asks the git port for the working set via <Citation path="src/lib/git.ts" symbol="dirtyFiles" />. A missing git baseline with no explicit paths is a caller-facing error (`no-git`) — the agent is told to pass paths instead.
+- **Path resolution.** With explicit `paths`, they are normalized to posix. Without them, it asks the injected <Citation path="src/lib/git.ts" symbol="GitPort" /> for the working set via `GitPort.dirtyFiles`. A missing git baseline with no explicit paths is a caller-facing error (`no-git`) — the agent is told to pass paths instead.
 - **Page filtering.** It loads every wiki page and keeps only those whose frontmatter `references` cite one of the changed paths (`targetSet` membership). Pages whose frontmatter won't parse have no references to match and are skipped — that failure mode belongs to the format-health sweep, not drift repair.
 - **Per-reference roll-up.** Each surviving page runs through <Citation path="src/lib/drift/check.ts" symbol="checkPageDrift" /> (coarse mode for `overview` pages), producing a whole-page `state` plus every reference's own verdict and reason. States come from the shared <Citation path="src/lib/drift/classify.ts" symbol="RefStatus" /> vocabulary: `fresh | stale | broken | unknown`.
 
@@ -121,7 +122,7 @@ The returned `AffectedPage` carries the immutable `id` — the exact handle a re
 
 Repair depends on the agent actually running the sweep, so the npm package ships a *reminder*, never a gate: **`codewiki-drift-nudge`** (<Citation path="bin/codewiki-drift-nudge.mjs" />). It is dependency-free on purpose — git plus `.codewiki/index.json` only, no tree-sitter, no bundles — cheap enough for a pre-commit or session-stop hook.
 
-It prints which pages cite the currently-dirty files (capped at 8, with an "…and N more" tail) and points the agent at the repair skill. Critically, it **always exits 0**.
+It prints which pages cite the currently-dirty files (capped at 8, with an "…and N more" tail) and points the agent at the repair skill. `CODEWIKI_TARGET` and `CODEWIKI_WIKI_DIR` may redirect the nudge to an external wiki, but they must be configured as a pair. Critically, it **always exits 0**.
 
 <Note type="warning" title="Nudge, never gate">
 A hard freshness gate on human commits would get uninstalled within a week — and an uninstalled gate keeps nothing fresh. So the trigger sits at the seam where work completes (pre-commit or session-stop), sweeps everything touched once, and never blocks the pipeline. Per-edit (`PostToolUse`) repair was rejected: it interrupts mid-task and documents intermediate states. The nudge reminds; the skill repairs.

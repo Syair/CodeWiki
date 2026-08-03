@@ -1,18 +1,12 @@
 ---
 title: jsdom scrollIntoView shim
 type: module
-generated_at_sha: bd550cc
-generated_at: 2026-08-01T08:42:02.805Z
+generated_at_sha: f27be49
+generated_at: 2026-08-03T04:50:48.834Z
 generated_by:
-  agent_id: codex
-  version: codex-cli 0.146.0
+  agent_id: direct
+  version: null
 references:
-  - kind: lines
-    path: src/test/setup-dom.ts
-    lines:
-      - 22
-      - 34
-    body_hash: 92985c9b768f0591
   - kind: lines
     path: vitest.config.ts
     lines:
@@ -20,11 +14,17 @@ references:
       - 31
     body_hash: 28a04a0b3b69c8dd
   - kind: lines
+    path: src/test/setup-dom.ts
+    lines:
+      - 22
+      - 34
+    body_hash: 92985c9b768f0591
+  - kind: lines
     path: src/components/wiki/sidebar.tsx
     lines:
-      - 354
-      - 363
-    body_hash: 9934b6b193f571cb
+      - 418
+      - 425
+    body_hash: e24546d090d0fc52
 id: 01KYY8D7Q5C8G1TY2QYD8MW8DS
 provenance: outline
 purpose: Describes the conditional scrollIntoView no-op shim that keeps components invoking scroll behavior on mount testable in jsdom's layout-less environment.
@@ -37,7 +37,7 @@ parent: 01KYY8X1YW914K1N2WHTFQ2D5M
 
 jsdom provides browser-like DOM objects but has no layout engine. Because `scrollIntoView` depends on layout and scrolling geometry, jsdom leaves it absent from `Element.prototype`; calling it from a component effect throws instead of becoming a harmless no-op.
 
-The sidebar is one concrete caller. After the active route changes, its effect asks the selected row to scroll with `{ behavior: "smooth", block: "nearest" }`. <Citation path="src/components/wiki/sidebar.tsx" lines={[354, 363]} /> Without the setup shim, tests of the sidebar fail during the effect before they can assert anything else.
+The sidebar is one concrete caller. After the active route changes, its effect asks the selected row to scroll with `{ behavior: "smooth", block: "nearest" }`. <Citation path="src/components/wiki/sidebar.tsx" lines={[418, 425]} /> Without the setup shim, tests of the sidebar fail during the effect before they can assert anything else.
 
 ## Conditional no-op
 

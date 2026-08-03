@@ -9,6 +9,7 @@ generated_by:
 references:
   - kind: file
     path: src/components/mdx/Mermaid.tsx
+    body_hash: 6a771607b2669b54
   - kind: symbol
     path: src/components/mdx/Mermaid.tsx
     symbol: loadMermaid
@@ -19,7 +20,7 @@ references:
     lines:
       - 27
       - 52
-    body_hash: c25e8e9d677cd5cc
+    body_hash: dbd77bd62cdadefa
   - kind: symbol
     path: src/components/mdx/Mermaid.tsx
     symbol: prefersDark
@@ -29,7 +30,7 @@ references:
     path: src/components/mdx/Mermaid.tsx
     symbol: clampScale
     body_hash: 2c0743d7bb228206
-    signature_hash: b0bafea8a9c816cd
+    signature_hash: 7e012c7fae113b3c
   - kind: symbol
     path: src/components/mdx/Mermaid.tsx
     symbol: fitDiagramToViewport
@@ -48,10 +49,11 @@ references:
   - kind: symbol
     path: src/components/mdx/Mermaid.tsx
     symbol: DiagramViewport
-    body_hash: 7857dd07c9d85094
+    body_hash: 949fd40c946c4f3c
     signature_hash: 9564501cbf295059
   - kind: file
     path: src/components/mdx/Mermaid.test.ts
+    body_hash: b6d8b5eff917ba9a
 capabilities:
   - path: src/components/mdx/Mermaid.tsx
     symbol: Mermaid
@@ -75,6 +77,10 @@ id: 01KXMX8ZQB3W2RFXW6YRR5Q1EF
 provenance: outline
 parent: 01KVVYB5YCRAYNZ3NWGD795F5R
 purpose: Mermaid.tsx is by far the largest component in the vocabulary (~470 lines) and the only one that lazy-loads a heavy third-party library. It renders agent-authored diagram text into an interactive pan/zoom viewport, and nearly every design decision defends against a hostile input…
+verified_at_sha: f27be49
+verified_at: 2026-08-03T04:51:07.464Z
+verified_by: direct
+verified_source_clean: false
 ---
 
 **`src/components/mdx/Mermaid.tsx`** is the largest component in the MDX vocabulary (~470 lines) and the only one that lazy-loads a heavy third-party library. It takes diagram source written by AI agents into page bodies and renders it as a themed, interactive pan/zoom diagram — and because that source is effectively hostile input, nearly every design decision in the file is defensive. For where this component sits in the rendering vocabulary, see <CrossLink id="01KVVYB5YCRAYNZ3NWGD795F5R" page="MDX & UI Component Library" />.

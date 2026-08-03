@@ -1,8 +1,8 @@
 ---
 title: MCP server request handling
 type: flow
-generated_at_sha: c15bb04
-generated_at: 2026-07-15T02:24:14.746Z
+generated_at_sha: f27be49
+generated_at: 2026-08-03T03:24:30.869Z
 generated_by:
   agent_id: direct
   version: null
@@ -10,27 +10,29 @@ references:
   - kind: symbol
     path: src/lib/mcp/server.ts
     symbol: createCodewikiMcpServer
-    body_hash: 01da4af15a8e8a22
+    body_hash: 7961b81ec9e2adea
     signature_hash: e98514fe9c786419
   - kind: symbol
-    path: src/lib/mcp/server.ts
+    path: src/lib/mcp/tool-registration.ts
     symbol: guard
-    body_hash: dac30d11f160f757
+    body_hash: b581e1efd3297931
     signature_hash: 3f83fa69479d1143
   - kind: symbol
-    path: src/lib/mcp/server.ts
+    path: src/lib/mcp/tool-registration.ts
     symbol: errorResult
-    body_hash: cdfbeff9df549a87
+    body_hash: 80e92d859610edd9
     signature_hash: 3e8460ce6236b91c
   - kind: file
     path: docs/adr/0020-live-agent-endpoint-is-a-stdio-mcp-server.md
+    body_hash: 78b500dae358cee6
   - kind: symbol
-    path: src/lib/mcp/server.ts
+    path: src/lib/mcp/tool-registration.ts
     symbol: addTool
-    body_hash: c52a8ba9a172ecae
+    body_hash: 64bb59aa283c09b7
     signature_hash: 7d8d3ad9a3ae8533
   - kind: file
     path: docs/adr/0027-direct-authoring-replaces-expansion-on-the-live-endpoint.md
+    body_hash: defa2a0ec041851e
   - kind: symbol
     path: src/lib/mcp/main.ts
     symbol: main
@@ -41,7 +43,7 @@ capabilities:
     symbol: createCodewikiMcpServer
     purpose: build the CodeWiki MCP server exposing the wiki read tools plus the save_page write tool over the domain operations, with no stdio so tests can drive it over an in-memory transport
     status: exported
-    body_hash: 01da4af15a8e8a22
+    body_hash: 7961b81ec9e2adea
     signature_hash: e98514fe9c786419
 id: 01KX0CSNGJXK8F14YMVJGJ1WHW
 provenance: outline
@@ -52,7 +54,7 @@ parent: 01KWBCYTBC6TSZMDKT09NVWG6F
 
 ## A tool call, end to end
 
-Every tool handler wraps its body in <Citation path="src/lib/mcp/server.ts" symbol="guard" />. `guard` runs the async body and maps thrown errors onto `isError` results, so no handler repeats try/catch:
+Every tool handler wraps its body in <Citation path="src/lib/mcp/tool-registration.ts" symbol="guard" />. `guard` runs the async body and maps thrown errors onto `isError` results, so no handler repeats try/catch:
 
 <Mermaid chart={`sequenceDiagram
   participant A as External agent
@@ -81,13 +83,13 @@ Every tool handler wraps its body in <Citation path="src/lib/mcp/server.ts" symb
 
 The whole adapter revolves around one internal type, `ToolResult` — a text summary, an optional validated `structuredContent`, and an `isError` flag:
 
-<CodeEmbed path="src/lib/mcp/server.ts" symbol="ToolResult">{`type ToolResult = {
+<CodeEmbed path="src/lib/mcp/tool-registration.ts" symbol="ToolResult">{`type ToolResult = {
   content: { type: "text"; text: string }[];
   structuredContent?: Record<string, unknown>;
   isError?: boolean;
 };`}</CodeEmbed>
 
-Two tiny constructors build it: `text()` wraps a summary string, and <Citation path="src/lib/mcp/server.ts" symbol="errorResult" /> wraps a message with `isError: true`. This is the **ADR-0020 result convention** in code — `structuredContent` is the caller's typed contract, the text is a human summary, and `isError` is reserved strictly for *"could not complete"*.
+Two tiny constructors build it: `text()` wraps a summary string, and <Citation path="src/lib/mcp/tool-registration.ts" symbol="errorResult" /> wraps a message with `isError: true`. This is the **ADR-0020 result convention** in code — `structuredContent` is the caller's typed contract, the text is a human summary, and `isError` is reserved strictly for *"could not complete"*.
 
 <Note type="info" title="isError is not for expected outcomes">
 Statuses a caller should *branch* on — `created`, `updated`, `duplicate`, `invalid`, `busy` — ride in `structuredContent.status` as **normal** results. `isError` is only for a missing target, a missing git HEAD, an unknown page id, or a `get_page` miss. See <Citation path="docs/adr/0020-live-agent-endpoint-is-a-stdio-mcp-server.md" />.
@@ -95,7 +97,7 @@ Statuses a caller should *branch* on — `created`, `updated`, `duplicate`, `inv
 
 ## Registering a tool: the `addTool` wrapper
 
-Every tool goes through <Citation path="src/lib/mcp/server.ts" symbol="addTool" /> rather than the SDK's `registerTool` directly. It exists to restore type-safety the SDK erases: the MCP SDK bundles its *own* copy of zod, so its generics reference a nominally-distinct `$ZodType` brand and won't unify with this package's zod. `addTool` casts through that mismatch once, centrally, while keeping the handler's args fully typed via `z.infer` on the declared `inputSchema`.
+Every tool module (`read-tools.ts`, `health-tools.ts`, and `write-tools.ts`) goes through <Citation path="src/lib/mcp/tool-registration.ts" symbol="addTool" /> rather than the SDK's `registerTool` directly. It exists to restore type-safety the SDK erases: the MCP SDK bundles its *own* copy of zod, so its generics reference a nominally-distinct `$ZodType` brand and won't unify with this package's zod. `addTool` casts through that mismatch once, centrally, while keeping each handler's args fully typed via `z.infer` on the declared `inputSchema`.
 
 Each registration declares a `title`, `description`, an `inputSchema`, and (for the read tools) an `outputSchema` — the schema the SDK validates `structuredContent` against before it reaches the caller.
 
@@ -103,7 +105,7 @@ Each registration declares a `title`, `description`, an `inputSchema`, and (for 
 
 The two *caller-facing* exceptions get their raw `message` surfaced; everything else is wrapped as `Unexpected error:` so an internal fault never leaks a stack over the wire:
 
-<CodeEmbed path="src/lib/mcp/server.ts" symbol="guard">{`try {
+<CodeEmbed path="src/lib/mcp/tool-registration.ts" symbol="guard">{`try {
   return await fn();
 } catch (err) {
   if (err instanceof McpUserError || err instanceof WikiNotGeneratedError) {
@@ -117,7 +119,7 @@ Note that `WikiNotGeneratedError` is treated the same as an `McpUserError` — t
 
 ## The registered surface
 
-<Citation path="src/lib/mcp/server.ts" symbol="createCodewikiMcpServer" /> registers three **resources** and up to ten **tools** against the domain operations in `operations.ts`:
+<Citation path="src/lib/mcp/server.ts" symbol="createCodewikiMcpServer" /> registers three **resources** and up to eleven **tools** against the domain operations in `operations.ts`:
 
 | Kind | Name | Backed by |
 | --- | --- | --- |

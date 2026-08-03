@@ -1,19 +1,34 @@
 ---
 title: ReviewView
 type: module
-generated_at_sha: b217ab3
-generated_at: 2026-07-15T00:00:00.000Z
+generated_at_sha: f27be49
+generated_at: 2026-08-03T03:26:46.319Z
 generated_by:
-  agent_id: claude
-  version: 2.1.210 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/components/wiki/plan/ReviewView.tsx
     symbol: ReviewView
-    body_hash: 0d25dfce4f9fd685
+    body_hash: 5e0172ce2b2c7f7a
     signature_hash: bcdc77688f16769c
   - kind: symbol
-    path: src/components/wiki/plan/ReviewView.tsx
+    path: src/components/wiki/plan/ReviewTree.tsx
+    symbol: ReviewTree
+    body_hash: c82081aa1103bd65
+    signature_hash: 00badecb8b85a8e0
+  - kind: symbol
+    path: src/components/wiki/plan/ReviewPageEditor.tsx
+    symbol: ReviewPageEditor
+    body_hash: 8998d1646ab5ab3e
+    signature_hash: c4bcb16b238c4965
+  - kind: symbol
+    path: src/components/wiki/plan/ReviewActionBar.tsx
+    symbol: ReviewActionBar
+    body_hash: f1735be4d526d04f
+    signature_hash: 63e9591651a1ec6e
+  - kind: symbol
+    path: src/components/wiki/plan/ReviewPageEditor.tsx
     symbol: TypeMenu
     body_hash: 9bedb5f19c8c16c7
     signature_hash: 9664b3ac9421647f
@@ -44,6 +59,7 @@ references:
     signature_hash: 375882eeb4d05bd3
   - kind: file
     path: src/components/wiki/plan/SurveyView.tsx
+    body_hash: 4b0dc4c0eeb485dc
 capabilities:
   - path: src/lib/wiki/coverage-estimate.ts
     symbol: estimatePlanImpact
@@ -69,7 +85,7 @@ purpose: "Explains the largest and most interactive of the plan screens: the edi
 parent: 01KVVYE87WH82JZ5H6F9FZ3025
 ---
 
-`ReviewView` is the largest and most interactive of the plan screens. It renders once the outline agent has proposed a set of `DraftPage` entries and before any page is generated — a two-pane editor where a user thins the proposal down to the pages actually worth generating.
+`ReviewView` (<Citation path="src/components/wiki/plan/ReviewView.tsx" symbol="ReviewView" />) is the largest and most interactive of the plan screens. It renders once the outline agent has proposed a set of `DraftPage` entries and before any page is generated — a two-pane editor where a user thins the proposal down to the pages actually worth generating.
 
 <AtAGlance
   purpose="Let a reviewer inspect, edit, add, remove, and select among agent-proposed draft pages before generation starts."
@@ -81,4 +97,6 @@ parent: 01KVVYE87WH82JZ5H6F9FZ3025
 
 ## Layout
 
-The component splits into a fixed-width left **draft tree** (`<aside>`) and a scrollable right **detail pane** (`<main>`), with an optional regen banner above both and a bottom action bar docked to the left pane.
+The component splits into a fixed-width left **draft tree** (`<aside>`) and a scrollable right **detail pane** (`<main>`), with an optional regen banner above both and a bottom action bar docked to the left pane. <Citation path="src/components/wiki/plan/ReviewTree.tsx" symbol="ReviewTree" /> renders the tree, <Citation path="src/components/wiki/plan/ReviewPageEditor.tsx" symbol="ReviewPageEditor" /> owns the selected page, and <Citation path="src/components/wiki/plan/ReviewActionBar.tsx" symbol="ReviewActionBar" /> owns the footer commands.
+
+The editor's type picker is <Citation path="src/components/wiki/plan/ReviewPageEditor.tsx" symbol="TypeMenu" /> and follows <Citation path="src/components/wiki/plan/types.ts" symbol="PAGE_TYPE_ORDER" />; candidate rows use <Citation path="src/components/wiki/plan/types.ts" symbol="formatReference" />. Coverage badges come from <Citation path="src/lib/wiki/coverage-estimate.ts" symbol="estimatePlanImpact" /> and <Citation path="src/lib/wiki/coverage-estimate.ts" symbol="proposalTargetHits" />, edits decode through <Citation path="src/lib/http/action-result.ts" symbol="readActionResponse" />, and the editor embeds <Citation path="src/components/wiki/plan/SurveyView.tsx" /> for the survey context.

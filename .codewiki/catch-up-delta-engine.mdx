@@ -62,8 +62,8 @@ references:
   - kind: symbol
     path: src/lib/drift/check.ts
     symbol: checkPageDrift
-    body_hash: d3553602369f9bb4
-    signature_hash: "2938007207052879"
+    body_hash: 29d5f9369eb9a05a
+    signature_hash: 5a75cbcf3f8c63f7
   - kind: symbol
     path: src/lib/drift/classify.ts
     symbol: REF_STATUS_SEVERITY
@@ -91,6 +91,10 @@ id: 01KY2STAFSGTAGJZJRH52X2NF9
 provenance: outline
 purpose: "Explains how computeCatchup (src/lib/catchup/compute.ts) turns a baseline commit into a CatchupReport: it diffs the repo since sinceSha via GitPort, strips .codewiki/ paths, cross-references changed files against every page's frontmatter references to build affectedPages (sorted…"
 parent: 01KX7P6G7Y1PB2GNNT7P5K5CAD
+verified_at_sha: f27be49
+verified_at: 2026-08-03T04:51:07.138Z
+verified_by: direct
+verified_source_clean: false
 ---
 
 `computeCatchup` (in `src/lib/catchup/compute.ts`) is the pure delta engine behind CodeWiki's catch-up surface (ADR-0012). Given a baseline commit, it answers "what changed, and which pages does it touch?" — turning a git diff into a `CatchupReport` of affected pages, blind spots, and headline counts. Baseline *selection* — which commit counts as "since I last looked" — is not this module's job; that lives one layer up in <CrossLink id="01KVVYDD0YWJA7JY7GRH11WMQJ" page="Catch-up & Project Registry" />.

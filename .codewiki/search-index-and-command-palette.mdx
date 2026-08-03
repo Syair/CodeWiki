@@ -1,17 +1,17 @@
 ---
 title: Search index and command palette
 type: flow
-generated_at_sha: 8b5f093
-generated_at: 2026-07-22T02:51:57.837Z
+generated_at_sha: f27be49
+generated_at: 2026-08-03T03:28:50.687Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/app/api/search-index/route.ts
     symbol: GET
-    body_hash: 3dc53766ec42f3a8
-    signature_hash: d374f5b7656e2eac
+    body_hash: 345e6ea78ea79e68
+    signature_hash: a422f8e3cc2cd88c
   - kind: symbol
     path: src/lib/wiki/target.ts
     symbol: resolveAppWikiTarget
@@ -23,30 +23,33 @@ references:
     body_hash: 97eb764976878b57
     signature_hash: 8e95b4c2c20b3c74
   - kind: symbol
-    path: src/lib/wiki/search-index.ts
-    symbol: SearchEntry
-    body_hash: 7f0b438f89422832
-    signature_hash: 4b8bc081de7045eb
+    path: src/lib/wiki/wiki-pages.ts
+    symbol: loadWikiPages
+    body_hash: fa56916d14642dcc
+    signature_hash: 09123909ed9305da
   - kind: symbol
     path: src/lib/wiki/read.ts
     symbol: extractH2Headings
     body_hash: ffa71f835e4edc3e
     signature_hash: 454d8f9c1c2b62bb
   - kind: symbol
-    path: src/lib/wiki/wiki-pages.ts
-    symbol: loadWikiPages
-    body_hash: b8a483feb96f18ff
-    signature_hash: 09123909ed9305da
+    path: src/lib/wiki/search-payload.ts
+    symbol: SearchEntry
+    body_hash: 7f0b438f89422832
+    signature_hash: 4b8bc081de7045eb
+  - kind: file
+    path: docs/adr/0005-reader-shape-is-docs-site.md
+    body_hash: a872b0263a474354
   - kind: symbol
     path: src/components/wiki/command-palette.tsx
     symbol: CommandPalette
-    body_hash: e6308af2385f0531
+    body_hash: 0fb9c3fe5e1db31f
     signature_hash: cfb30a63ddab31ce
   - kind: symbol
-    path: src/components/wiki/command-palette.tsx
-    symbol: matchScore
-    body_hash: 7500f858db6753c2
-    signature_hash: 071f4139cec6035c
+    path: src/app/(app)/wiki/layout.tsx
+    symbol: WikiLayout
+    body_hash: 9661fb01b6e8c0e0
+    signature_hash: 42f9fc4fa89aa740
   - kind: symbol
     path: src/components/wiki/command-palette.tsx
     symbol: OPEN_SEARCH_EVENT
@@ -60,20 +63,18 @@ references:
   - kind: symbol
     path: src/components/wiki/header-actions.tsx
     symbol: HeaderActions
-    body_hash: a743c19145ad101b
+    body_hash: 1fe43b8da360ae62
     signature_hash: 2c769f084e36bd7c
   - kind: symbol
-    path: src/app/(app)/wiki/layout.tsx
-    symbol: WikiLayout
-    body_hash: 7fd9e695ebbb8aa5
-    signature_hash: 42f9fc4fa89aa740
+    path: src/components/wiki/command-palette.tsx
+    symbol: matchScore
+    body_hash: 7500f858db6753c2
+    signature_hash: 071f4139cec6035c
   - kind: symbol
     path: src/lib/wiki/page-url.ts
     symbol: pageUrl
     body_hash: 0789323df72f3080
     signature_hash: c906396745d1e58a
-  - kind: file
-    path: docs/adr/0005-reader-shape-is-docs-site.md
 capabilities:
   - path: src/lib/wiki/search-index.ts
     symbol: buildSearchIndex
@@ -133,6 +134,8 @@ Every reference in the page's frontmatter becomes a `{ kind: "reference", id, sl
 </Step>
 </StepList>
 
+The tagged corpus union is defined by <Citation path="src/lib/wiki/search-payload.ts" symbol="SearchEntry" />.
+
 <DataShape name="SearchEntry" description="The tagged union every corpus entry belongs to — discriminated by kind.">
 | Field | Type | Meaning | Example |
 | --- | --- | --- | --- |
@@ -147,7 +150,7 @@ Every reference in the page's frontmatter becomes a `{ kind: "reference", id, sl
 
 ## Why no caching, no server-side query
 
-The doc comments on both the route and <Citation path="src/lib/wiki/search-index.ts" symbol="buildSearchIndex" /> point at the same design call: **ADR-0005** frames the reader as a docs site, and this endpoint is that docs site's search box. A wiki here is tens of pages, not thousands — small enough that shipping the *whole* corpus on every open and matching client-side is simpler and just as fast as building a server-side query API, an inverted index, or a stale cache that needs invalidating every time a page is generated, edited, expanded, or consolidated.
+The doc comments on both the route and <Citation path="src/lib/wiki/search-index.ts" symbol="buildSearchIndex" /> point at the same design call: <Citation path="docs/adr/0005-reader-shape-is-docs-site.md" /> **ADR-0005** frames the reader as a docs site, and this endpoint is that docs site's search box. A wiki here is tens of pages, not thousands — small enough that shipping the *whole* corpus on every open and matching client-side is simpler and just as fast as building a server-side query API, an inverted index, or a stale cache that needs invalidating every time a page is generated, edited, expanded, or consolidated.
 
 <Note type="info" title="Rebuilt per request, by design">
 There is no cache layer between `buildSearchIndex` and disk, and the client fetches with `cache: "no-store"` on every open. The cost is a full page-load-and-split on each keystroke's *first* open, not per keystroke — matching against the already-fetched array is instant. The benefit is correctness: a page saved seconds ago always shows up, with no invalidation logic to get wrong.
@@ -157,7 +160,7 @@ There is no cache layer between `buildSearchIndex` and disk, and the client fetc
 
 <Citation path="src/components/wiki/command-palette.tsx" symbol="CommandPalette" /> is mounted once, unconditionally, by <Citation path="src/app/(app)/wiki/layout.tsx" symbol="WikiLayout" /> alongside the sidebar — so it's present on every `/wiki/*` route and can be summoned from anywhere. It renders nothing (`return null`) while closed.
 
-Two independent triggers open it, both wired in a single `useEffect`:
+Two independent triggers open it, both wired in a single `useEffect` (the event constants are <Citation path="src/components/wiki/command-palette.tsx" symbol="OPEN_SEARCH_EVENT" /> and <Citation path="src/components/wiki/command-palette.tsx" symbol="SCROLL_HEADING_EVENT" />):
 
 - A `keydown` listener on `window` that checks `(e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k"`, calls `preventDefault()`, and toggles `open`.
 - A `window` listener for `OPEN_SEARCH_EVENT` (`"codewiki:open-search"`), a plain `CustomEvent` that <Citation path="src/components/wiki/header-actions.tsx" symbol="HeaderActions" />'s search button dispatches on click. The palette and the header button share no props or context — the event is the only coupling, so the button (or any future trigger) doesn't need a reference to the palette component.

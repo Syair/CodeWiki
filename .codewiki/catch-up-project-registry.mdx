@@ -1,155 +1,82 @@
 ---
 title: Catch-up & Project Registry
 type: overview
-generated_at_sha: 84f1b55
-generated_at: 2026-06-24T04:31:38.357Z
+generated_at_sha: f27be49
+generated_at: 2026-08-03T03:32:45.689Z
 generated_by:
-  agent_id: claude
-  version: 2.1.187 (Claude Code)
+  agent_id: direct
+  version: null
 references:
   - kind: symbol
     path: src/lib/projects/registry.ts
+    symbol: Project
+    body_hash: 205875332149dc07
+    signature_hash: 1913320916b73f0a
+  - kind: symbol
+    path: src/lib/projects/registry.ts
     symbol: loadRegistry
-    body_hash: 5fcd3a1fb892805b
+    body_hash: 4f55a8c2085d2ca8
     signature_hash: fd2db3a46b6e9a14
   - kind: symbol
-    path: src/lib/projects/registry.ts
-    symbol: markReviewed
-    body_hash: bf7cd0ef8a19ac25
-    signature_hash: cb346aac62c57ac7
+    path: src/app/api/projects/route.ts
+    symbol: POST
+    body_hash: fdf6b1484483eea1
+    signature_hash: 33b4e7726a580bb2
   - kind: symbol
-    path: src/lib/projects/registry.ts
-    symbol: Project
-    body_hash: 689175c42c676253
-    signature_hash: 1913320916b73f0a
+    path: src/app/api/projects/current/route.ts
+    symbol: POST
+    body_hash: 8b60ec165032e92a
+    signature_hash: 33b4e7726a580bb2
+  - kind: symbol
+    path: src/components/project-switcher.tsx
+    symbol: ProjectSwitcher
+    body_hash: 33c4e9fbc7d4c23d
+    signature_hash: 69659ac5f3bd6d0e
+  - kind: symbol
+    path: src/components/theme-toggle.tsx
+    symbol: ThemeToggle
+    body_hash: a2a30dcafdb449b0
+    signature_hash: 39d340756a7e66db
+  - kind: symbol
+    path: src/app/(app)/layout.tsx
+    symbol: AppLayout
+    body_hash: 8b32b2df2401d6fd
+    signature_hash: dd4fa24aaf17378d
   - kind: symbol
     path: src/lib/catchup/compute.ts
     symbol: computeCatchup
-    body_hash: e7aaed8a7d4d4c02
-    signature_hash: 23670ff8ce255bef
+    body_hash: db908a2f7b0977c1
+    signature_hash: 3d69e34f4fb3fb31
   - kind: symbol
-    path: src/lib/catchup/compute.ts
-    symbol: CatchupReport
-    body_hash: fb73e01aa610ea93
-    signature_hash: 6bdd962af705a9ca
+    path: src/lib/catchup/load.ts
+    symbol: loadCatchup
+    body_hash: dd7f247bba5ff1ac
+    signature_hash: 15daf0ceb77ee482
   - kind: symbol
     path: src/lib/catchup/compute.ts
     symbol: modalGeneratedSha
     body_hash: 919117f846854677
     signature_hash: df69e3a5b5427faa
   - kind: symbol
-    path: src/lib/catchup/load.ts
-    symbol: loadCatchup
-    body_hash: 5e314371a7283f26
-    signature_hash: d31169f61c706030
-  - kind: symbol
     path: src/lib/catchup/review-queue.ts
     symbol: buildReviewQueue
     body_hash: 9348561cbe08d6c5
     signature_hash: 19880ea127790ef3
   - kind: symbol
-    path: src/app/api/catchup/route.ts
-    symbol: POST
-    body_hash: 4b2a44f0c24e436d
-    signature_hash: 33b4e7726a580bb2
-  - kind: symbol
-    path: src/app/api/projects/route.ts
-    symbol: POST
-    body_hash: 272cad66169113b4
-    signature_hash: 33b4e7726a580bb2
-  - kind: symbol
-    path: src/app/api/projects/current/route.ts
-    symbol: POST
-    body_hash: 0a72caad5f3b1450
-    signature_hash: 33b4e7726a580bb2
-  - kind: symbol
     path: src/app/(app)/wiki/catchup/page.tsx
     symbol: CatchupPage
-    body_hash: 294317a6d30b63e1
+    body_hash: 43055ae25d79ea2b
     signature_hash: e94778aafbc23264
   - kind: symbol
     path: src/components/wiki/catchup-view.tsx
     symbol: CatchupView
-    body_hash: 23ea0562da9b2f7d
+    body_hash: 18892861a5419813
     signature_hash: 6177b3e8e0023343
   - kind: symbol
-    path: src/components/project-switcher.tsx
-    symbol: ProjectSwitcher
-    body_hash: 4c19b4eb91b59f95
-    signature_hash: 69659ac5f3bd6d0e
-  - kind: symbol
-    path: src/components/theme-toggle.tsx
-    symbol: ThemeToggle
-    body_hash: 5b9f81c2c84e452c
-    signature_hash: 39d340756a7e66db
-  - kind: file
-    path: src/app/(app)/layout.tsx
-  - kind: symbol
-    path: src/lib/git.ts
-    symbol: changedFilesSince
-    body_hash: 96b7bc2bcf5b2ba1
-    signature_hash: a351b459fd8085c1
-  - kind: symbol
-    path: src/lib/catchup/compute.ts
-    symbol: AffectedPage
-    body_hash: b9792c5c2a7b39c9
-    signature_hash: 595c949fbe623ea2
-  - kind: symbol
-    path: src/lib/catchup/compute.ts
-    symbol: BlindSpot
-    body_hash: 61295a478eb3ade7
-    signature_hash: af88169f09665464
-  - kind: symbol
-    path: src/lib/catchup/load.ts
-    symbol: LoadedCatchup
-    body_hash: 85a9b6f2a50a5917
-    signature_hash: 109ac97c0fe9d7bd
-  - kind: symbol
-    path: src/lib/catchup/load.ts
-    symbol: loadReviewQueue
-    body_hash: 936169fb796f23e9
-    signature_hash: c57331bce9e5dc77
-  - kind: symbol
-    path: src/lib/catchup/review-queue.ts
-    symbol: ReviewQueueItem
-    body_hash: ac201a9c63ce4475
-    signature_hash: 7eb675541ab70c58
-  - kind: symbol
-    path: src/lib/projects/registry.ts
-    symbol: markPageReviewed
-    body_hash: 1efce04a06acd056
-    signature_hash: 05bec1e8bae944f0
-  - kind: file
-    path: src/app/(app)/wiki/catchup/page.tsx
-  - kind: symbol
-    path: src/lib/catchup/review-queue.ts
-    symbol: ReviewProvenance
-    body_hash: 0208fb89cd3fde47
-    signature_hash: 0ac776938762cc1e
-  - kind: symbol
-    path: src/lib/catchup/review-queue.ts
-    symbol: excerptFromBody
-    body_hash: c14c512f796e3825
-    signature_hash: b06ef128bbe88273
-  - kind: symbol
-    path: src/lib/catchup/load.ts
-    symbol: loadPageMetas
-    body_hash: 0f863c413602d24b
-    signature_hash: f751aa9059a891c9
-  - kind: symbol
-    path: src/components/wiki/catchup-view.tsx
-    symbol: ReviewQueue
-    body_hash: e36a9bd455542b20
-    signature_hash: af855c0b33d6ccfa
-  - kind: symbol
-    path: src/components/wiki/catchup-view.tsx
-    symbol: QueueCard
-    body_hash: 48eec46caecb0861
-    signature_hash: 1d24e50a30e196de
-  - kind: file
-    path: src/lib/wiki/repository-content.ts
-  - kind: file
-    path: src/app/api/categorize/route.ts
+    path: src/app/api/catchup/route.ts
+    symbol: POST
+    body_hash: e7b4b21f0341eade
+    signature_hash: 33b4e7726a580bb2
 id: 01KVVYDD0YWJA7JY7GRH11WMQJ
 provenance: outline
 role: area
@@ -158,9 +85,21 @@ parent: 01KXHNWGXC28JVG9X3Y6BKB3ZC
 
 This subsystem answers two questions for a returning reader: *which codebase am I looking at?* and *what changed in it since I last looked?* It pairs a **cross-project registry** — one running CodeWiki process can target many codebases — with the **Monday catch-up engine** (ADR-0012), which computes a git delta from a personal baseline and maps it onto the wiki's pages. The registry is the system's only piece of durable per-user state; the catch-up engine reads that state but stays pure with respect to it.
 
-The registry lives at `~/.codewiki/config.json` and is mediated entirely by <Citation path="src/lib/projects/registry.ts" symbol="registry.ts" />. A `Project` carries its path and name plus the personal, machine-local markers the catch-up surface writes: `lastReviewedSha`, `lastReviewedAt`, and the `reviewedPageIds` dismissal set (ADR-0021). <Citation path="src/lib/projects/registry.ts" symbol="loadRegistry" /> auto-bootstraps the current project on first access, so a fresh `pnpm dev` lands on a working wiki with no setup; writes go through a tmp-and-rename so a switch in one tab is visible to the next request from any tab. The three project routes — <Citation path="src/app/api/projects/route.ts" symbol="POST" /> (add/list/remove), <Citation path="src/app/api/projects/current/route.ts" symbol="POST" /> (switch) — are thin wrappers over these functions, driven from the header's <Citation path="src/components/project-switcher.tsx" symbol="ProjectSwitcher" />. Both the switcher and <Citation path="src/components/theme-toggle.tsx" symbol="ThemeToggle" /> are mounted by the shared <Citation path="src/app/(app)/layout.tsx" symbol="AppLayout" />.
+## Project registry
 
-The catch-up engine is layered so that the *delta math* and the *baseline choice* never mix. <Citation path="src/lib/catchup/compute.ts" symbol="computeCatchup" /> takes an explicit `sinceSha` and a working directory and returns a `CatchupReport`: **affected pages** (pages citing a file that changed, ranked by type then drift state), **blind spots** (changed files no page cites — coverage gaps drift alone can't see), and headline commit/file counts. It degrades to an empty report on any git failure rather than throwing. Baseline *selection* lives one layer up in <Citation path="src/lib/catchup/load.ts" symbol="loadCatchup" />, which prefers the user's `lastReviewedSha` marker and otherwise falls back to <Citation path="src/lib/catchup/compute.ts" symbol="modalGeneratedSha" /> — the `generated_at_sha` shared by the most pages, i.e. "what changed since this wiki was built." From the same single frontmatter pass it also assembles the **review queue** via <Citation path="src/lib/catchup/review-queue.ts" symbol="buildReviewQueue" />: ungated, autonomously-grown pages (provenance `agent-expand` or `selection`) awaiting per-page review.
+The registry lives at `~/.codewiki/config.json` and is mediated entirely by <Citation path="src/lib/projects/registry.ts" symbol="Project" />.
+
+A `Project` carries its path and name plus the personal, machine-local markers the catch-up surface writes: `lastReviewedSha`, `lastReviewedAt`, and the `reviewedPageIds` dismissal set (ADR-0021). <Citation path="src/lib/projects/registry.ts" symbol="loadRegistry" /> auto-bootstraps the current project on first access, so a fresh `pnpm dev` lands on a working wiki with no setup; writes go through `atomicReplace` under a per-process queue and cross-process lock, so a switch in one tab is visible to the next request from any tab without lost updates.
+
+The three project routes — <Citation path="src/app/api/projects/route.ts" symbol="POST" /> (add/list/remove), <Citation path="src/app/api/projects/current/route.ts" symbol="POST" /> (switch) — are thin wrappers over these functions, driven from the header's <Citation path="src/components/project-switcher.tsx" symbol="ProjectSwitcher" />. Both the switcher and <Citation path="src/components/theme-toggle.tsx" symbol="ThemeToggle" /> are mounted by the shared <Citation path="src/app/(app)/layout.tsx" symbol="AppLayout" />.
+
+## Catch-up engine
+
+The catch-up engine is layered so that the *delta math* and the *baseline choice* never mix. <Citation path="src/lib/catchup/compute.ts" symbol="computeCatchup" /> takes an explicit `sinceSha` and a working directory and returns a `CatchupReport`: **affected pages** (pages citing a file that changed, ranked by type then drift state), **blind spots** (changed files no page cites — coverage gaps drift alone can't see), and headline commit/file counts. It degrades to an empty report on any git failure rather than throwing.
+
+Baseline *selection* lives one layer up in <Citation path="src/lib/catchup/load.ts" symbol="loadCatchup" />, which prefers the user's `lastReviewedSha` marker and otherwise falls back to <Citation path="src/lib/catchup/compute.ts" symbol="modalGeneratedSha" /> — the `generated_at_sha` shared by the most pages, i.e. "what changed since this wiki was built."
+
+From the same single frontmatter pass it also assembles the **review queue** via <Citation path="src/lib/catchup/review-queue.ts" symbol="buildReviewQueue" />: ungated, autonomously-grown pages (provenance `agent-expand`, `selection`, or `direct` (Direct authoring)) awaiting per-page review.
 
 <Mermaid chart={`flowchart TD
   SW[ProjectSwitcher] -->|switch| RC[/api/projects/current/]
@@ -183,6 +122,6 @@ A baseline is a personal "I last reviewed up to here" marker, so it lives in <co
 ## In this section
 
 - **Monday catch-up flow** — end-to-end walkthrough of <Citation path="src/lib/catchup/load.ts" symbol="loadCatchup" /> → <Citation path="src/lib/catchup/compute.ts" symbol="computeCatchup" />: baseline resolution, the changed-file reverse index, and how affected pages vs. blind spots are derived.
-- **Review queue & autonomous growth** — how `agent-expand`/`selection` pages enter the queue (ADR-0021), the accept/discard/merge actions, and the coupling between `markReviewed` and the dismissal set.
+- **Review queue & autonomous growth** — how `agent-expand`/`selection`/`direct` pages enter the queue (ADR-0021), the accept/discard/merge actions, and the coupling between `markReviewed` and the dismissal set.
 - **Project registry & switching** — the `~/.codewiki/config.json` shape, atomic writes, first-run bootstrap, and the project/current routes behind the switcher.
 - **App shell: switcher & theme** — the `(app)` layout header, `ProjectSwitcher` navigation behavior, and the no-flash theme toggle.

@@ -65,7 +65,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/page-refresh.ts
     symbol: refreshPages
-    body_hash: ede8434eb1c8790a
+    body_hash: 58e9840b12351beb
     signature_hash: 459ce14b734604b7
 capabilities:
   - path: src/lib/wiki/refresh-proposal.ts
@@ -90,6 +90,10 @@ id: 01KYHB7HW2T5ZP4BNGPNGDTAYY
 provenance: outline
 purpose: "Explains refresh-proposal.ts, the adversarial half of the refresh seam that trusts nothing coming back from the Agent: parsing raw stdout into a typed proposal, applying its anchored find/replace edits to a Page body, and splitting a grouped response into independent per-slug pr…"
 parent: 01KYHBT230D9FX1Q7C2R3XWAWY
+verified_at_sha: f27be49
+verified_at: 2026-08-03T04:51:07.999Z
+verified_by: direct
+verified_source_clean: false
 ---
 
 `refresh-proposal.ts` is the adversarial half of Incremental Page refresh (ADR-0039): it decides what a spawned Agent is allowed to have said, and what applying that answer to a real Page body is allowed to do. Nothing here trusts its input — a proposal arrives as raw stdout, and every check below exists because the alternative is an unreviewed write.
