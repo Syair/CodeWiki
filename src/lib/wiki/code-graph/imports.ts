@@ -193,22 +193,33 @@ export async function extractSpecifiers(
 export async function buildImportEdges(
   allFiles: readonly string[],
   read: (path: string) => Promise<string>,
-  opts: { alias?: Record<string, string> } = {},
+  opts: {
+    alias?: Record<string, string>;
+    onFileProgress?: (progress: { completed: number; total: number }) => void;
+  } = {},
 ): Promise<{ nodes: string[]; edges: ImportEdge[] }> {
   const nodes = allFiles.filter(
     (f) => langForPath(f) !== null && !isExcluded(f),
   );
+  const readableNodes = nodes.filter((file) => {
+    const lang = langForPath(file);
+    return lang !== null && SUPPORTED.has(lang);
+  });
   const fileSet = new Set(nodes);
   const weights = new Map<string, number>(); // "from\0to" -> weight
+  let completed = 0;
+  opts.onFileProgress?.({ completed, total: readableNodes.length });
 
-  for (const file of nodes) {
+  for (const file of readableNodes) {
     const lang = langForPath(file);
-    if (!lang || !SUPPORTED.has(lang)) continue;
+    if (!lang) continue;
     const kind: "js" | "py" = lang === "python" ? "py" : "js";
     let source: string;
     try {
       source = await read(file);
     } catch {
+      completed += 1;
+      opts.onFileProgress?.({ completed, total: readableNodes.length });
       continue;
     }
     const specs = await extractSpecifiers(source, lang);
@@ -218,6 +229,8 @@ export async function buildImportEdges(
       const key = `${file}\0${to}`;
       weights.set(key, (weights.get(key) ?? 0) + 1);
     }
+    completed += 1;
+    opts.onFileProgress?.({ completed, total: readableNodes.length });
   }
 
   const edges: ImportEdge[] = [];

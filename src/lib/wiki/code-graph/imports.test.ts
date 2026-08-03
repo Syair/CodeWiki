@@ -91,4 +91,19 @@ describe("buildImportEdges", () => {
     expect(nodes).toEqual(["src/a.ts", "src/b.ts"]); // test file excluded
     expect(edges).toEqual([{ from: "src/a.ts", to: "src/b.ts", weight: 2 }]);
   });
+
+  it("reports honest indexing progress over only readable graph sources", async () => {
+    const progress: Array<{ completed: number; total: number }> = [];
+    await buildImportEdges(
+      ["src/a.ts", "src/b.ts", "src/native.rs", "src/a.test.ts"],
+      async () => "export {};",
+      { onFileProgress: (event) => progress.push(event) },
+    );
+
+    expect(progress).toEqual([
+      { completed: 0, total: 2 },
+      { completed: 1, total: 2 },
+      { completed: 2, total: 2 },
+    ]);
+  });
 });

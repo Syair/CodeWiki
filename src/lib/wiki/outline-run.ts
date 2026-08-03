@@ -43,10 +43,14 @@ import {
   recordPlanningInvocation,
   recordPlanningScoutCache,
   recordPlanningValidationRetry,
+  startPlanningHeartbeat,
+  startPlanningProgress,
+  updatePlanningProgress,
   setError,
   transitionPhase,
   getState,
   type PreparedPlanningRun,
+  type PlanningProgressStage,
 } from "@/lib/wiki/outline-state";
 import {
   avoidedInvocationRecord,
@@ -143,9 +147,29 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
    */
   const runId = currentRunId(projectPath);
   const stillOurs = () => currentRunId(projectPath) === runId;
+  const stopHeartbeat = startPlanningHeartbeat(projectPath);
   /** Terminal failure write — dropped once this pipeline has been superseded. */
   const failRun = (message: string): void => {
     if (stillOurs()) setError(projectPath, message);
+  };
+
+  type ProgressEvent = {
+    stage: PlanningProgressStage;
+    completed?: number;
+    total?: number;
+    activeUnits?: string[];
+    candidateCount?: number;
+  };
+  /** Apply progress only while this runner still owns the project state. */
+  const reportProgress = (event: ProgressEvent): void => {
+    if (!stillOurs()) return;
+    const { stage, ...patch } = event;
+    const current = getState(projectPath).progress;
+    if (!current || current.stage !== stage) {
+      startPlanningProgress(projectPath, stage, patch);
+    } else {
+      updatePlanningProgress(projectPath, patch);
+    }
   };
 
   // Meter every agent call this pipeline makes into the run's *planning* bucket
@@ -156,6 +180,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
   const agent = meteredAgent(
     capacityLimitedAgent(baseAgent, { key: projectPath, limit: configuredAgentCapacity() }),
     (call) => {
+      if (!stillOurs()) return;
       recordCall(getState(projectPath).tokenUsage.planning, call);
       recordPlanningInvocation(
         projectPath,
@@ -188,9 +213,11 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         const previous = await readPreviousSurvey(wikiDir);
         const surveyPrompt = buildSurveyPrompt({ previousSurvey: previous });
         const onChunk = (s: string) => {
+          if (!stillOurs()) return;
           const state = getState(projectPath);
           state.surveyMarkdown += s;
           state.updatedAt = new Date().toISOString();
+          updatePlanningProgress(projectPath, {});
         };
         const surveyResult = await agent.invoke(surveyPrompt, {
           cwd,
@@ -236,6 +263,21 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
       outlineErrors: [],
     });
 
+    if (preparedRun.kind === "batch" || preparedRun.kind === "area") {
+      reportProgress({
+        stage: "scouting",
+        completed: 0,
+        total: preparedRun.slices.length,
+        activeUnits: [],
+        candidateCount: 0,
+      });
+    } else if (preparedRun.kind === "bootstrap") {
+      // The bootstrap callback will move this through indexing → clustering.
+      reportProgress({ stage: "indexing", completed: 0 });
+    } else {
+      reportProgress({ stage: "proposing", completed: 0, total: 1 });
+    }
+
     const survey = getState(projectPath).surveyMarkdown;
 
     /* Coverage planning batch (COD-94, ADR-0031): scout the pre-selected slices
@@ -261,6 +303,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         propose: withScoutCache(proposeSliceScout, {
           dir: scoutCacheDir(wikiDir),
           onCache: (result, sliceId) => {
+            if (!stillOurs()) return;
             recordPlanningScoutCache(projectPath, result);
             // A hit spends no Agent call; log it as avoided, never as real.
             if (result === "hit") {
@@ -271,12 +314,30 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
             }
           },
         }),
-        onValidationRetry: () => recordPlanningValidationRetry(projectPath),
+        onValidationRetry: () => {
+          if (!stillOurs()) return;
+          recordPlanningValidationRetry(projectPath);
+          reportProgress({
+            stage: "validating",
+          });
+        },
         onProgress: (p) => {
+          if (!stillOurs()) return;
           if (p.status === "running") patchScout(projectPath, p.sliceId, { status: "running" });
           else if (p.status === "done")
             patchScout(projectPath, p.sliceId, { status: "done", candidates: p.candidates });
           else patchScout(projectPath, p.sliceId, { status: "failed", error: p.error });
+          const scouts = getState(projectPath).scouts ?? [];
+          const completed = scouts.filter((scout) => scout.status === "done" || scout.status === "failed").length;
+          const activeUnits = scouts.filter((scout) => scout.status === "running").map((scout) => scout.sliceId);
+          const candidateCount = scouts.reduce((count, scout) => count + (scout.candidates ?? 0), 0);
+          reportProgress({
+            stage: "scouting",
+            completed,
+            total: scouts.length,
+            activeUnits,
+            candidateCount,
+          });
         },
       });
       if (signal.aborted) {
@@ -284,6 +345,14 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         return;
       }
 
+      const scoutCandidateCount = results.reduce((count, scout) => count + scout.candidates.length, 0);
+      reportProgress({
+        stage: "merging",
+        completed: 0,
+        total: 1,
+        activeUnits: ["merge"],
+        candidateCount: scoutCandidateCount,
+      });
       const currentMap = await loadCurrentMap(wikiDir);
       const currentBrief = buildPlanningBrief({
         map: currentMap,
@@ -301,7 +370,11 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         pageBudget: preparedRun.pageBudget,
         cwd,
         signal,
-        onValidationRetry: () => recordPlanningValidationRetry(projectPath),
+        onValidationRetry: () => {
+          if (!stillOurs()) return;
+          recordPlanningValidationRetry(projectPath);
+          reportProgress({ stage: "validating", activeUnits: ["merge"], candidateCount: scoutCandidateCount });
+        },
       });
       if (signal.aborted) {
         failRun("Cancelled");
@@ -312,9 +385,31 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         return;
       }
 
+      reportProgress({
+        stage: "merging",
+        completed: 1,
+        total: 1,
+        activeUnits: [],
+        candidateCount: scoutCandidateCount,
+      });
+      reportProgress({
+        stage: "proposing",
+        completed: merged.pages.length,
+        total: merged.pages.length,
+        activeUnits: [],
+        candidateCount: scoutCandidateCount,
+      });
+
       // COD-109: fold this completed run's Handoffs into the persistent
       // cross-batch frontier (evidence-keyed like the backlog write, so it is
       // run-independent). Best-effort: a frontier failure never fails a run.
+      reportProgress({
+        stage: "saving",
+        completed: 0,
+        total: 1,
+        activeUnits: ["proposals"],
+        candidateCount: scoutCandidateCount,
+      });
       try {
         await updateFrontierAfterScouts({
           wikiDir,
@@ -327,7 +422,6 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
       } catch (error) {
         console.error("[outline-run] failed to update the Handoff frontier:", error);
       }
-
       let draftPages;
       try {
         const scope = getState(projectPath).scope;
@@ -343,6 +437,13 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         console.error("[outline-run] failed to persist proposal backlog:", error);
         draftPages = merged.pages.map((page) => draftFromProposed(page));
       }
+      reportProgress({
+        stage: "saving",
+        completed: 1,
+        total: 1,
+        activeUnits: [],
+        candidateCount: scoutCandidateCount,
+      });
       // The backlog write above is run-independent (it is keyed by evidence, not
       // by run), but landing the draft into the store is not.
       if (!stillOurs()) return;
@@ -376,6 +477,13 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         ? await readCachedBootstrap({ wikiDir, repositoryKey, survey })
         : null;
       if (cached) {
+        reportProgress({
+          stage: "saving",
+          completed: 1,
+          total: 1,
+          activeUnits: [],
+          candidateCount: cached.length,
+        });
         patchState(projectPath, {
           draftPages: cached.map((page) => draftFromProposed(page)),
         });
@@ -388,10 +496,25 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         survey,
         agent,
         signal,
+        onProgress: (p) => {
+          reportProgress({
+            stage: p.stage,
+            completed: p.completed,
+            total: p.total,
+            activeUnits: p.activeUnits,
+            candidateCount: "candidateCount" in p ? p.candidateCount : undefined,
+          });
+        },
+        onValidationRetry: () => {
+          if (!stillOurs()) return;
+          reportProgress({ stage: "validating", activeUnits: ["area-naming"] });
+        },
         onChunk: (s) => {
+          if (!stillOurs()) return;
           const st = getState(projectPath);
           st.outlineStdout += s;
           st.updatedAt = new Date().toISOString();
+          updatePlanningProgress(projectPath, {});
         },
       });
       if (signal.aborted) {
@@ -402,6 +525,20 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         failRun(result.error);
         return;
       }
+      reportProgress({
+        stage: "proposing",
+        completed: result.pages.length,
+        total: result.pages.length,
+        activeUnits: [],
+        candidateCount: result.pages.length,
+      });
+      reportProgress({
+        stage: "saving",
+        completed: 0,
+        total: 1,
+        activeUnits: ["bootstrap"],
+        candidateCount: result.pages.length,
+      });
       if (
         repositoryKey &&
         repositoryKey === await repositoryContentKey(cwd, git, {
@@ -419,6 +556,13 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
           console.error("[outline-run] failed to persist bootstrap cache:", error);
         }
       }
+      reportProgress({
+        stage: "saving",
+        completed: 1,
+        total: 1,
+        activeUnits: [],
+        candidateCount: result.pages.length,
+      });
       if (!stillOurs()) return;
       const draftPages = result.pages.map((p) => draftFromProposed(p));
       // Mark the run so batch completion categorizes the approved Area
@@ -446,6 +590,16 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
       : null;
     let lastErrors: string[] = [];
 
+    if (cachedDiscovery) {
+      reportProgress({
+        stage: "proposing",
+        completed: cachedDiscovery.length,
+        total: cachedDiscovery.length,
+        activeUnits: [],
+        candidateCount: cachedDiscovery.length,
+      });
+    }
+
     while (attempt <= 2 && !outline) {
       const validationErrors = lastErrors.length > 0 ? lastErrors : undefined;
       const prompt = buildOutlinePrompt({
@@ -457,14 +611,22 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
       });
       patchState(projectPath, { outlineAttempt: attempt });
       if (attempt > 1) recordPlanningValidationRetry(projectPath);
+      reportProgress({
+        stage: "proposing",
+        completed: 0,
+        total: 1,
+        activeUnits: ["outline"],
+      });
 
       const collected = await agent.invoke(prompt, {
         cwd,
         signal,
         onChunk: (s) => {
+          if (!stillOurs()) return;
           const state = getState(projectPath);
           state.outlineStdout += s;
           state.updatedAt = new Date().toISOString();
+          updatePlanningProgress(projectPath, {});
         },
         attribution: { stage: "outline" },
       });
@@ -480,6 +642,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         return;
       }
 
+      reportProgress({ stage: "validating", completed: 0, total: 1, activeUnits: ["outline"] });
       const json = extractOutlineJson(collected.stdout);
       if (!json) {
         lastErrors = ["Could not extract a JSON block from the outline agent's output."];
@@ -526,6 +689,13 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
       }
 
       outline = parsed.data;
+      reportProgress({
+        stage: "proposing",
+        completed: outline.pages.length,
+        total: outline.pages.length,
+        activeUnits: [],
+        candidateCount: outline.pages.length,
+      });
     }
 
     if (!outline) {
@@ -539,6 +709,13 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
       discoveryIdentity &&
       repositoryKey === await repositoryContentKey(cwd, git, repositoryKeyOptions)
     ) {
+      reportProgress({
+        stage: "saving",
+        completed: 0,
+        total: 1,
+        activeUnits: ["discovery-cache"],
+        candidateCount: outline.pages.length,
+      });
       try {
         await writeDiscoveryCache(wikiDir, discoveryIdentity, outline.pages);
       } catch (error) {
@@ -599,6 +776,13 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         : discoveryCandidates;
     const hiddenByDecisions = discoveryCandidates.length - novelPages.length;
     const draftPages = novelPages.map((p) => draftFromProposed(p));
+    reportProgress({
+      stage: "saving",
+      completed: 1,
+      total: 1,
+      activeUnits: [],
+      candidateCount: outline.pages.length,
+    });
     if (!stillOurs()) return;
     if (draftPages.length === 0) {
       patchState(projectPath, {
@@ -613,6 +797,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
   } catch (err) {
     failRun(err instanceof Error ? err.message : String(err));
   } finally {
+    stopHeartbeat();
     // Summarising throughput reads and finalises the *current* run's counters,
     // so a superseded pipeline must not close a run it no longer owns.
     const terminal = getState(projectPath);

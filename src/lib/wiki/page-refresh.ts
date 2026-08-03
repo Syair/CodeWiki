@@ -146,11 +146,16 @@ export type RefreshPagesResult = {
   metrics: RefreshRunMetrics;
 };
 
+export type RefreshPageProgress =
+  | { slug: string; status: "queued" | "running" }
+  | { slug: string; status: "done"; result: RefreshPageResult };
+
 export type RefreshPagesOptions = Omit<
   RefreshPageOptions,
   "slug" | "seededProposal"
 > & {
   slugs: readonly string[];
+  onProgress?: (progress: RefreshPageProgress) => void;
 };
 
 export type RevalidatePageOptions = {
@@ -545,6 +550,12 @@ export async function refreshPages(
   const slugs = [...new Set(opts.slugs)];
   const results = new Map<string, RefreshPageResult>();
   const preparedBySlug = new Map<string, PreparedRefresh>();
+  const recordResult = (slug: string, result: RefreshPageResult): void => {
+    results.set(slug, result);
+    opts.onProgress?.({ slug, status: "done", result });
+  };
+
+  for (const slug of slugs) opts.onProgress?.({ slug, status: "queued" });
 
   for (const slug of slugs) {
     const prepared = await prepareRefresh({
@@ -554,7 +565,7 @@ export async function refreshPages(
       git: opts.git,
     });
     if ("rawSource" in prepared) preparedBySlug.set(slug, prepared);
-    else results.set(slug, prepared);
+    else recordResult(slug, prepared);
   }
 
   const preparedPages = slugs
@@ -574,13 +585,15 @@ export async function refreshPages(
       index + MAX_GROUPED_REFRESH_PAGES,
     );
     if (opts.abortSignal?.aborted) {
-      for (const { slug } of group) results.set(slug, { status: "cancelled" });
+      for (const { slug } of group) recordResult(slug, { status: "cancelled" });
       continue;
     }
 
+    for (const { slug } of group) opts.onProgress?.({ slug, status: "running" });
+
     if (group.length === 1) {
       const { slug } = group[0];
-      results.set(
+      recordResult(
         slug,
         await refreshPage({
           slug,
@@ -602,7 +615,7 @@ export async function refreshPages(
       onChunk: opts.onAgentChunk,
     });
     if (opts.abortSignal?.aborted || response.code === 143) {
-      for (const { slug } of group) results.set(slug, { status: "cancelled" });
+      for (const { slug } of group) recordResult(slug, { status: "cancelled" });
       continue;
     }
     if (response.code !== 0) {
@@ -610,7 +623,7 @@ export async function refreshPages(
         response.stderr ||
         `Grouped refresh Agent exited with non-zero code ${String(response.code)}.`;
       for (const { slug } of group) {
-        results.set(slug, {
+        recordResult(slug, {
           status: "needs-full-repair",
           slug,
           attempts: 1,
@@ -628,7 +641,7 @@ export async function refreshPages(
       const raw =
         proposals.get(slug) ??
         "Grouped response omitted this Page's independently extractable proposal.";
-      results.set(
+      recordResult(
         slug,
         await refreshPage({
           slug,

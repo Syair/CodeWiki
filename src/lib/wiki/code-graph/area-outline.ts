@@ -15,7 +15,12 @@ import { generateValidatedJson } from "../agent-json";
 import type { Area, PartitionOptions } from "./cluster";
 import type { GodNode } from "./god-nodes";
 import type { ImportCycle } from "./cycles";
-import { buildCodeGraphAreas, toArtifact, writeClustersArtifact } from "./build";
+import {
+  buildCodeGraphAreas,
+  toArtifact,
+  writeClustersArtifact,
+  type CodeGraphProgress,
+} from "./build";
 import {
   AreaNamesSchema,
   areasToProposedPages,
@@ -31,6 +36,15 @@ export type NameAreasResult =
 export type AreaOutlineResult =
   | { ok: true; pages: ProposedPage[]; names: AreaName[]; areas: Area[]; fileCount: number }
   | { ok: false; error: string };
+
+/** Progress emitted by the bootstrap's graph, naming, and persistence stages. */
+export type AreaOutlineProgress = CodeGraphProgress | {
+  stage: "proposing" | "validating" | "saving";
+  completed?: number;
+  total?: number;
+  activeUnits?: string[];
+  candidateCount?: number;
+};
 
 /**
  * Drive the naming agent over a fixed set of Areas, retrying on extraction /
@@ -52,6 +66,10 @@ export async function nameAreas(input: {
   cwd?: string;
   /** Live stdout sink for progress UIs. */
   onChunk?: (chunk: string) => void;
+  /** Semantic stage callback for long-running bootstrap progress. */
+  onProgress?: (progress: AreaOutlineProgress) => void;
+  /** Called when naming output needs a validation retry. */
+  onValidationRetry?: () => void;
 }): Promise<NameAreasResult> {
   const outcome = await generateValidatedJson<
     { areas: AreaName[] },
@@ -82,6 +100,8 @@ export async function nameAreas(input: {
     cwd: input.cwd,
     signal: input.signal,
     onChunk: input.onChunk,
+    onAttempt: () => input.onProgress?.({ stage: "proposing", completed: 0, total: 1 }),
+    onValidationRetry: input.onValidationRetry,
   });
   if (!outcome.ok) return { ok: false, error: outcome.error };
   return { ok: true, pages: outcome.value.pages, names: outcome.value.names };
@@ -106,10 +126,15 @@ export async function bootstrapCodeGraph(input: {
   signal?: AbortSignal;
   /** Live stdout sink for progress UIs. */
   onChunk?: (chunk: string) => void;
+  /** Semantic stage callback for graph, naming, and persistence progress. */
+  onProgress?: (progress: AreaOutlineProgress) => void;
+  /** Called when naming output needs a validation retry. */
+  onValidationRetry?: () => void;
 }): Promise<AreaOutlineResult> {
   const { areas, fileCount, godNodes, cycles } = await buildCodeGraphAreas(
     input.cwd,
     input.partition,
+    input.onProgress,
   );
   if (areas.length === 0) {
     return {
@@ -117,6 +142,7 @@ export async function bootstrapCodeGraph(input: {
       error: "Code-graph produced no Areas — no resolvable intra-repo imports found.",
     };
   }
+  input.onProgress?.({ stage: "saving", completed: 0, total: 1, activeUnits: ["clusters"] });
   await writeClustersArtifact(input.wikiDir, toArtifact(areas, fileCount, input.now ?? new Date()));
 
   const named = await nameAreas({
@@ -129,6 +155,8 @@ export async function bootstrapCodeGraph(input: {
     signal: input.signal,
     cwd: input.cwd,
     onChunk: input.onChunk,
+    onProgress: input.onProgress,
+    onValidationRetry: input.onValidationRetry,
   });
   if (!named.ok) return named;
   return { ok: true, pages: named.pages, names: named.names, areas, fileCount };

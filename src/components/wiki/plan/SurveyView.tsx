@@ -5,6 +5,7 @@ import { ChevronDown, ChevronRight, Loader2, FileText } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { OutlineStateSnapshot } from "./types";
+import { OutlineProgressCard } from "./OutlineProgressCard";
 
 type Props = {
   state: OutlineStateSnapshot;
@@ -73,11 +74,13 @@ export function SurveyView({ state, collapsibleDefault = false }: Props) {
         {isSurveying &&
           "The agent is reading your code and writing a survey. The proposed pages will appear when this finishes."}
         {isOutlining &&
-          "The survey is done. The agent is drafting the page proposals — this is faster than the survey."}
+          "The survey is done. The agent is drafting page proposals; this can take a while on large repositories."}
         {!isSurveying &&
           !isOutlining &&
           "The survey the agent wrote about this codebase."}
       </p>
+
+      {isOutlining ? <OutlineProgressCard state={state} /> : null}
 
       {state.surveyMarkdown ? (
         <div className="prose-content mt-8">

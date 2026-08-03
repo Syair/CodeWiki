@@ -69,6 +69,13 @@ describe("runOutlinePipeline (fake agent)", () => {
     expect(state.surveyMarkdown).toContain("A tiny repo.");
     expect(state.draftPages).toHaveLength(1);
     expect(state.draftPages[0].title).toBe("Retry logic");
+    expect(state.progress).toMatchObject({
+      stage: "saving",
+      completed: 1,
+      total: 1,
+      candidateCount: 1,
+      activeUnits: [],
+    });
     expect(agent.calls).toHaveLength(2);
 
     // The survey was persisted for future regen runs (ADR-0011).
@@ -221,6 +228,12 @@ describe("runOutlinePipeline (fake agent)", () => {
     });
     expect(firstAgent.calls).toHaveLength(1);
     expect(bootstrapCalls).toBe(1);
+    expect(getState(cwd).progress).toMatchObject({
+      stage: "saving",
+      completed: 1,
+      total: 1,
+      candidateCount: 1,
+    });
 
     resetState(cwd);
     newAbortController(cwd);
@@ -410,6 +423,13 @@ describe("runOutlinePipeline (fake agent)", () => {
     expect(agent.calls).toHaveLength(2);
     // scouts[] tracked per-slice progress to done.
     expect(state.scouts?.map((s) => s.status)).toEqual(["done", "done"]);
+    expect(state.progress).toMatchObject({
+      stage: "saving",
+      completed: 1,
+      total: 1,
+      candidateCount: 2,
+      activeUnits: [],
+    });
     // Draft pages came from the deterministic pre-merge.
     expect(state.draftPages.map((p) => p.title)).toEqual(["Login handling"]);
     // No survey file was written.

@@ -10,6 +10,8 @@ import {
   refreshPage,
   refreshPages,
   revalidatePage,
+  type RefreshPageResult,
+  type RefreshPagesOptions,
 } from "./page-refresh";
 
 const INITIAL_SOURCE = `export function login(user: string): boolean {
@@ -547,6 +549,45 @@ describe("grouped incremental Page refresh", () => {
     expect(await readFile(secondPath, "utf8")).toContain(
       "now requires at least three characters",
     );
+  });
+
+  it("reports queued, running, and completed Page progress during the batch", async () => {
+    const agent = createFakeAgent({
+      respond: groupedResponse([
+        { slug: "login-flow", raw: patch },
+        { slug: "admin-login-flow", raw: patch },
+      ]),
+    });
+    const progress: Array<{
+      slug: string;
+      status: "queued" | "running" | "done";
+      result?: RefreshPageResult;
+    }> = [];
+
+    await refreshPages({
+      slugs: ["login-flow", "admin-login-flow"],
+      agent,
+      cwd,
+      wikiDir,
+      git: createFakeGit({
+        headSha: "new1234",
+        changedFiles: ["src/auth.ts"],
+        dirtyFiles: [],
+      }),
+      onProgress: (event) => progress.push(event),
+    } as RefreshPagesOptions & {
+      onProgress: (event: (typeof progress)[number]) => void;
+    });
+
+    expect(progress.map(({ slug, status }) => `${slug}:${status}`)).toEqual([
+      "login-flow:queued",
+      "admin-login-flow:queued",
+      "login-flow:running",
+      "admin-login-flow:running",
+      "login-flow:done",
+      "admin-login-flow:done",
+    ]);
+    expect(progress.at(-1)?.result?.status).toBe("updated");
   });
 
   it("isolates a malformed member and retries only that Page", async () => {

@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { handle, HttpError, parseJson, requireAgent, requireProjectTarget } from "@/app/api/http";
 import { isValidSlug } from "@/lib/wiki/read";
-import { refreshPages } from "@/lib/wiki/page-refresh";
+import {
+  cancelRefreshRun,
+  getRefreshRun,
+  startRefreshRun,
+} from "@/lib/wiki/refresh-run";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -43,13 +47,37 @@ export async function POST(req: Request) {
     }
     const agent = requireAgent(body.agentId, body.model, body.effort);
     const { cwd, wikiDir } = await requireProjectTarget({ cwd: body.cwd });
-    const result = await refreshPages({
+    const started = startRefreshRun({
       slugs: body.slugs,
       agent,
       cwd,
       wikiDir,
-      abortSignal: req.signal,
     });
-    return NextResponse.json(result);
+    if (!started.ok) {
+      throw new HttpError(409, "A Page refresh run is already in progress");
+    }
+    return NextResponse.json(started.snapshot, { status: 202 });
+  });
+}
+
+/** Latest process-owned run for this project; survives browser reloads. */
+export async function GET(req: Request) {
+  return handle(async () => {
+    const url = new URL(req.url);
+    const { cwd } = await requireProjectTarget({
+      cwd: url.searchParams.get("cwd") ?? undefined,
+    });
+    return NextResponse.json({ run: getRefreshRun(cwd) });
+  });
+}
+
+/** Explicit cancellation replaces accidental request-disconnect cancellation. */
+export async function DELETE(req: Request) {
+  return handle(async () => {
+    const url = new URL(req.url);
+    const { cwd } = await requireProjectTarget({
+      cwd: url.searchParams.get("cwd") ?? undefined,
+    });
+    return NextResponse.json({ run: cancelRefreshRun(cwd) });
   });
 }

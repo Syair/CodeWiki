@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   getState,
   resetState,
@@ -10,6 +10,11 @@ import {
   newAbortController,
   getAbortController,
   clearAbortController,
+  startPlanningProgress,
+  updatePlanningProgress,
+  heartbeatPlanningProgress,
+  startPlanningHeartbeat,
+  stopPlanningHeartbeat,
   type BatchPageState,
 } from "./outline-state";
 
@@ -27,6 +32,10 @@ const page = (id: string): BatchPageState => ({
 
 describe("outline-state store", () => {
   beforeEach(() => resetState(P));
+  afterEach(() => {
+    stopPlanningHeartbeat(P);
+    vi.useRealTimers();
+  });
 
   it("lazily creates fresh idle state on first access", () => {
     const s = getState("/tmp/never-seen");
@@ -80,5 +89,51 @@ describe("outline-state store", () => {
     expect(getAbortController(P)).toBe(second);
     clearAbortController(P);
     expect(getAbortController(P)).toBeUndefined();
+  });
+
+  it("tracks semantic progress and keeps heartbeat separate from activity", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-08-02T00:00:00.000Z"));
+    startPlanningProgress(P, "scouting", {
+      completed: 1,
+      total: 3,
+      activeUnits: ["area:a"],
+      candidateCount: 2,
+    });
+    const started = getState(P).progress!;
+    const activityAt = started.lastActivityAt;
+    vi.advanceTimersByTime(1_000);
+    expect(heartbeatPlanningProgress(P)).toBe(true);
+    expect(getState(P).progress?.lastActivityAt).toBe(activityAt);
+    expect(getState(P).progress?.heartbeatAt).not.toBe(activityAt);
+
+    vi.advanceTimersByTime(1_000);
+    updatePlanningProgress(P, { completed: 2, activeUnits: ["area:b"] });
+    expect(getState(P).progress).toMatchObject({
+      stage: "scouting",
+      completed: 2,
+      total: 3,
+      activeUnits: ["area:b"],
+      candidateCount: 2,
+    });
+    expect(getState(P).progress?.lastActivityAt).toBe(getState(P).progress?.heartbeatAt);
+  });
+
+  it("unrefs and identity-gates heartbeat timers across a replacement run", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-08-02T00:00:00.000Z"));
+    startPlanningProgress(P, "proposing");
+    const stopOld = startPlanningHeartbeat(P, 1_000);
+    vi.advanceTimersByTime(1_000);
+    const oldHeartbeat = getState(P).progress?.heartbeatAt;
+
+    newAbortController(P);
+    startPlanningProgress(P, "saving");
+    const stopNew = startPlanningHeartbeat(P, 1_000);
+    stopOld(); // must not clear the replacement timer
+    vi.advanceTimersByTime(1_000);
+    expect(getState(P).progress?.stage).toBe("saving");
+    expect(getState(P).progress?.heartbeatAt).not.toBe(oldHeartbeat);
+    stopNew();
   });
 });

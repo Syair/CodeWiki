@@ -191,6 +191,37 @@ export type ScoutState = {
   error?: string;
 };
 
+/**
+ * Semantic work progress for a long-running planning pass. Counts are
+ * intentionally optional because some stages (for example semantic merge)
+ * cannot know their total work up front. `lastActivityAt` records meaningful
+ * work (new output, a completed unit, or a stage update), while
+ * `heartbeatAt` is refreshed independently by the runner's liveness timer.
+ */
+export type PlanningProgressStage =
+  | "indexing"
+  | "clustering"
+  | "scouting"
+  | "merging"
+  | "proposing"
+  | "validating"
+  | "saving";
+
+export type PlanningProgress = {
+  stage: PlanningProgressStage;
+  completed?: number;
+  total?: number;
+  activeUnits?: string[];
+  candidateCount?: number;
+  stageStartedAt: string;
+  lastActivityAt: string;
+  heartbeatAt: string;
+};
+
+export type PlanningProgressPatch = Partial<
+  Omit<PlanningProgress, "stage" | "stageStartedAt" | "lastActivityAt" | "heartbeatAt">
+>;
+
 export type BatchPageState = {
   id: string;
   title: string;
@@ -248,6 +279,9 @@ export type OutlineState = {
   phase: OutlinePhase;
   startedAt: string;
   updatedAt: string;
+
+  /** Live semantic progress for the current planning run. */
+  progress?: PlanningProgress;
 
   surveyMarkdown: string;
   surveyDone: boolean;
@@ -354,6 +388,8 @@ export type OutlineStateSnapshot = Omit<OutlineState, "preparedRun" | "runId">;
 type OutlineStore = {
   state: Map<string, OutlineState>;
   aborts: Map<string, AbortController>;
+  /** Run-scoped liveness timers. Timers are always unref'd and identity-gated. */
+  heartbeats: Map<string, { timer: ReturnType<typeof setInterval>; runId: number }>;
   /**
    * Source of {@link OutlineState.runId}. Optional so a store left behind by an
    * older instance of this module across a dev hot reload still mints usable
@@ -370,11 +406,15 @@ const globalStore = globalThis as unknown as {
 const store: OutlineStore = (globalStore.__codewikiOutlineStore ??= {
   state: new Map(),
   aborts: new Map(),
+  heartbeats: new Map(),
   nextRunId: 1,
 });
+// A dev hot-reload can leave a store created by an older module version.
+store.heartbeats ??= new Map();
 
 const STATE = store.state;
 const ABORTS = store.aborts;
+const HEARTBEATS = store.heartbeats;
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -394,6 +434,7 @@ function freshState(projectPath: string): OutlineState {
     phase: "idle",
     startedAt: now,
     updatedAt: now,
+    progress: undefined,
     surveyMarkdown: "",
     surveyDone: false,
     outlineStdout: "",
@@ -448,9 +489,101 @@ export function currentRunId(projectPath: string): number {
 }
 
 export function resetState(projectPath: string): OutlineState {
+  stopPlanningHeartbeat(projectPath);
   const s = freshState(projectPath);
   STATE.set(projectPath, s);
   return s;
+}
+
+/**
+ * Start a new semantic progress stage. Starting a stage is meaningful
+ * activity, so all three timestamps are set together. Existing counters are
+ * not carried across stages unless supplied explicitly by the caller.
+ */
+export function startPlanningProgress(
+  projectPath: string,
+  stage: PlanningProgressStage,
+  patch: PlanningProgressPatch = {},
+): PlanningProgress {
+  const state = getState(projectPath);
+  const now = nowIso();
+  const progress: PlanningProgress = {
+    stage,
+    ...patch,
+    stageStartedAt: now,
+    lastActivityAt: now,
+    heartbeatAt: now,
+  };
+  state.progress = progress;
+  state.updatedAt = now;
+  return progress;
+}
+
+/**
+ * Record meaningful work without changing the current stage. Stage changes go
+ * through {@link startPlanningProgress}, which prevents counters from leaking
+ * from one semantic stage into the next.
+ */
+export function updatePlanningProgress(
+  projectPath: string,
+  patch: PlanningProgressPatch = {},
+): PlanningProgress | undefined {
+  const state = getState(projectPath);
+  const current = state.progress;
+  if (!current) return undefined;
+  const now = nowIso();
+  Object.assign(current, patch);
+  current.lastActivityAt = now;
+  // Meaningful activity is also evidence that the runner is alive.
+  current.heartbeatAt = now;
+  state.updatedAt = now;
+  return current;
+}
+
+/** Refresh only the liveness timestamp; never changes lastActivityAt. */
+export function heartbeatPlanningProgress(projectPath: string): boolean {
+  const state = getState(projectPath);
+  if (!state.progress) return false;
+  state.progress.heartbeatAt = nowIso();
+  state.updatedAt = state.progress.heartbeatAt;
+  return true;
+}
+
+/** Stop the project's heartbeat timer, if one is active. */
+export function stopPlanningHeartbeat(projectPath: string): void {
+  const active = HEARTBEATS.get(projectPath);
+  if (!active) return;
+  clearInterval(active.timer);
+  HEARTBEATS.delete(projectPath);
+}
+
+/**
+ * Keep a run's heartbeat fresh while asynchronous planning work is in flight.
+ * The timer captures run identity, so a superseded runner cannot update the
+ * replacement run. Node timers are unref'd where supported to avoid keeping
+ * tests or a short-lived process alive.
+ */
+export function startPlanningHeartbeat(
+  projectPath: string,
+  intervalMs = 5_000,
+): () => void {
+  stopPlanningHeartbeat(projectPath);
+  const runId = currentRunId(projectPath);
+  const timer = setInterval(() => {
+    const current = HEARTBEATS.get(projectPath);
+    if (!current || current.runId !== runId || currentRunId(projectPath) !== runId) {
+      if (current?.runId === runId) stopPlanningHeartbeat(projectPath);
+      return;
+    }
+    heartbeatPlanningProgress(projectPath);
+  }, intervalMs);
+  const maybeUnref = (timer as unknown as { unref?: () => void }).unref;
+  maybeUnref?.call(timer);
+  HEARTBEATS.set(projectPath, { timer, runId });
+  return () => {
+    const current = HEARTBEATS.get(projectPath);
+    if (current?.runId === runId) stopPlanningHeartbeat(projectPath);
+  };
 }
 
 /**
@@ -670,6 +803,7 @@ export function terminalPlanningThroughput(
  * been superseded and must stop writing terminal state.
  */
 export function newAbortController(projectPath: string): AbortController {
+  stopPlanningHeartbeat(projectPath);
   const old = ABORTS.get(projectPath);
   if (old && !old.signal.aborted) old.abort();
   const controller = new AbortController();

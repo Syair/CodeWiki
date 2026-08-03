@@ -33,6 +33,14 @@ export type ClusterArtifact = {
 
 export { CLUSTERS_FILE } from "@/lib/wiki/layout";
 
+/** Progress emitted while the repository graph is prepared for bootstrap. */
+export type CodeGraphProgress = {
+  stage: "indexing" | "clustering";
+  completed?: number;
+  total?: number;
+  activeUnits?: string[];
+};
+
 /**
  * List the repo's tracked files (relative, POSIX). Prefers `git ls-files` so we
  * inherit `.gitignore`; the import resolver and exclude set filter the rest.
@@ -57,11 +65,23 @@ export async function computeAreas(
   files: readonly string[],
   read: (path: string) => Promise<string>,
   opts: PartitionOptions & { alias?: Record<string, string> } = {},
+  onProgress?: (progress: CodeGraphProgress) => void,
 ): Promise<{ areas: Area[]; fileCount: number; godNodes: GodNode[]; cycles: ImportCycle[] }> {
-  const { nodes, edges } = await buildImportEdges(files, read, { alias: opts.alias });
+  const { nodes, edges } = await buildImportEdges(files, read, {
+    alias: opts.alias,
+    onFileProgress: ({ completed, total }) =>
+      onProgress?.({
+        stage: "indexing",
+        completed,
+        total,
+        activeUnits: [],
+      }),
+  });
+  onProgress?.({ stage: "clustering", completed: 0, total: 1 });
   const areas = partitionFiles(nodes, edges, opts);
   const godNodes = rankLoadBearing(nodes, edges);
   const cycles = findImportCycles(edges);
+  onProgress?.({ stage: "clustering", completed: 1, total: 1, activeUnits: [] });
   return { areas, fileCount: nodes.length, godNodes, cycles };
 }
 
@@ -69,9 +89,17 @@ export async function computeAreas(
 export async function buildCodeGraphAreas(
   cwd: string,
   opts: PartitionOptions & { alias?: Record<string, string> } = {},
+  onProgress?: (progress: CodeGraphProgress) => void,
 ): Promise<{ areas: Area[]; fileCount: number; godNodes: GodNode[]; cycles: ImportCycle[] }> {
+  onProgress?.({ stage: "indexing", completed: 0 });
   const files = await listTrackedFiles(cwd);
-  return computeAreas(files, (p) => readFile(join(cwd, p), "utf8"), opts);
+  const result = await computeAreas(
+    files,
+    (p) => readFile(join(cwd, p), "utf8"),
+    opts,
+    onProgress,
+  );
+  return result;
 }
 
 export function toArtifact(areas: Area[], fileCount: number, now: Date): ClusterArtifact {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -23,11 +23,13 @@ import { MALFORMED_BADGE, STATE_BADGE, STATE_DOT, refLabel } from "./vocab";
 import { pageFileLabel } from "@/lib/wiki/page-location";
 import type { GraphHealth } from "@/lib/wiki/page-graph";
 import type { MalformedPage } from "@/lib/wiki/format-health";
-import { runPageBatchRefresh } from "@/lib/wiki/page-refresh-client";
-import type {
-  RefreshPageResult,
-  RefreshRunMetrics,
-} from "@/lib/wiki/page-refresh";
+import {
+  cancelPageBatchRefresh,
+  readPageBatchRefresh,
+  runPageBatchRefresh,
+} from "@/lib/wiki/page-refresh-client";
+import type { RefreshPageResult } from "@/lib/wiki/page-refresh";
+import type { RefreshRunSnapshot } from "@/lib/wiki/refresh-run";
 import { useAgents } from "./use-agents";
 import { GraphHealthSection } from "./graph-health";
 import { MalformedSection } from "./malformed-section";
@@ -66,21 +68,25 @@ export function DriftDashboard({ pages, graph, malformed, headSha }: Props) {
   const { agents, agentId, model, effort } = useAgents({
     profile: "maintenance",
   });
-  const [runState, setRunState] = useState<Record<string, RunStatus>>({});
-  const [runErrors, setRunErrors] = useState<Record<string, string>>({});
-  const [running, setRunning] = useState(false);
-  const [runMetrics, setRunMetrics] = useState<RefreshRunMetrics | null>(null);
-  const [activeRunAgent, setActiveRunAgent] = useState<{
-    id: string;
-    model: string;
-    effort: string;
-  } | null>(null);
+  const [refreshRun, setRefreshRun] = useState<RefreshRunSnapshot | null>(null);
+  const [runObservedAt, setRunObservedAt] = useState<number | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [runTransportError, setRunTransportError] = useState<string | null>(null);
+  const refreshOnTerminalRef = useRef<string | null>(null);
   // Bulk refresh can still spend several bounded Agent calls, so it gets an
   // explicit confirm step rather than firing on the first click.
   const [confirmingBulk, setConfirmingBulk] = useState(false);
-  const cancelRef = useRef<{ cancelled: boolean; abort: AbortController | null }>(
-    { cancelled: false, abort: null },
-  );
+  const runInFlight = refreshRun ? isRefreshRunInFlight(refreshRun.phase) : false;
+  const running = starting || runInFlight;
+  const runMetrics = refreshRun?.metrics ?? null;
+  const activeRunAgent = refreshRun && runInFlight
+    ? {
+        id: refreshRun.agent.id,
+        model: refreshRun.agent.model ?? "",
+        effort: refreshRun.agent.effort ?? "",
+      }
+    : null;
+  const { state: runState, errors: runErrors } = displayStateForRun(refreshRun);
 
   const sorted = [...pages].sort(
     (a, b) =>
@@ -94,17 +100,49 @@ export function DriftDashboard({ pages, graph, malformed, headSha }: Props) {
   );
   const stalePages = pages.filter((p) => p.state === "stale");
 
+  const applyReadOutcome = useCallback((
+    outcome: Awaited<ReturnType<typeof readPageBatchRefresh>>,
+  ) => {
+    if ("status" in outcome) {
+      setRunTransportError(outcome.message);
+      return;
+    }
+    const next = outcome.run;
+    setRunObservedAt(Date.now());
+    setRefreshRun(next);
+    if (next && isRefreshRunInFlight(next.phase)) {
+      refreshOnTerminalRef.current = next.id;
+    } else if (next && refreshOnTerminalRef.current === next.id) {
+      refreshOnTerminalRef.current = null;
+      startTransition(() => router.refresh());
+    }
+  }, [router]);
+
+  const fetchRun = useCallback(async () => {
+    applyReadOutcome(await readPageBatchRefresh());
+  }, [applyReadOutcome]);
+
+  useEffect(() => {
+    let active = true;
+    void readPageBatchRefresh().then((outcome) => {
+      if (active) applyReadOutcome(outcome);
+    });
+    return () => {
+      active = false;
+    };
+  }, [applyReadOutcome]);
+
+  useEffect(() => {
+    if (!runInFlight) return;
+    const interval = setInterval(() => void fetchRun(), 1_000);
+    return () => clearInterval(interval);
+  }, [runInFlight, refreshRun?.id, fetchRun]);
+
   const runBulk = async (slugs: string[]) => {
     if (running || !agentId || slugs.length === 0) return;
     const runAgent = { id: agentId, model, effort };
-    setActiveRunAgent(runAgent);
-    setRunning(true);
-    cancelRef.current.cancelled = false;
-    setRunMetrics(null);
-    setRunErrors({});
-    setRunState(Object.fromEntries(slugs.map((s) => [s, "running" as const])));
-    const abort = new AbortController();
-    cancelRef.current.abort = abort;
+    setStarting(true);
+    setRunTransportError(null);
     const outcome = await runPageBatchRefresh(
       {
         agentId: runAgent.id,
@@ -112,38 +150,26 @@ export function DriftDashboard({ pages, graph, malformed, headSha }: Props) {
         effort: runAgent.effort,
         slugs,
       },
-      abort.signal,
     );
-    cancelRef.current.abort = null;
     if ("status" in outcome) {
-      setRunState(
-        Object.fromEntries(slugs.map((slug) => [slug, "failed" as const])),
-      );
-      setRunErrors(
-        Object.fromEntries(slugs.map((slug) => [slug, outcome.message])),
-      );
+      setRunTransportError(outcome.message);
+      await fetchRun();
     } else {
-      const nextState: Record<string, RunStatus> = {};
-      const nextErrors: Record<string, string> = {};
-      for (const page of outcome.pages) {
-        const classified = classifyRunResult(page.result);
-        nextState[page.slug] = classified.status;
-        if (classified.message) nextErrors[page.slug] = classified.message;
-      }
-      setRunState(nextState);
-      setRunErrors(nextErrors);
-      setRunMetrics(outcome.metrics);
+      refreshOnTerminalRef.current = outcome.id;
+      setRunObservedAt(Date.now());
+      setRefreshRun(outcome);
     }
-    setRunning(false);
-    setActiveRunAgent(null);
-    startTransition(() => {
-      router.refresh();
-    });
+    setStarting(false);
   };
 
-  const cancelRun = () => {
-    cancelRef.current.cancelled = true;
-    cancelRef.current.abort?.abort();
+  const cancelRun = async () => {
+    const outcome = await cancelPageBatchRefresh();
+    if ("status" in outcome) {
+      setRunTransportError(outcome.message);
+    } else {
+      setRunObservedAt(Date.now());
+      setRefreshRun(outcome.run);
+    }
   };
 
   const availableAgents = agents?.filter((a) => a.available) ?? [];
@@ -210,16 +236,30 @@ export function DriftDashboard({ pages, graph, malformed, headSha }: Props) {
               </button>
             </div>
           )}
-          {running && (
+          {runInFlight && (
             <button
-              onClick={cancelRun}
-              className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+              onClick={() => void cancelRun()}
+              disabled={refreshRun?.phase === "cancelling"}
+              className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
             >
               <XCircle className="size-3" />
-              Cancel remaining
+              {refreshRun?.phase === "cancelling" ? "Cancelling…" : "Cancel remaining"}
             </button>
           )}
         </div>
+
+        {runTransportError ? (
+          <p className="mt-4 rounded-md border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-900 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-100">
+            {runTransportError}
+          </p>
+        ) : null}
+
+        {refreshRun ? (
+          <RefreshRunProgress
+            run={refreshRun}
+            observedAt={runObservedAt ?? Date.parse(refreshRun.updatedAt)}
+          />
+        ) : null}
 
         {confirmingBulk && stalePages.length > 0 && !running && (
           <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 dark:border-amber-900 dark:bg-amber-950/40">
@@ -372,6 +412,160 @@ function classifyRunResult(
             ? "Cancelled"
             : `Page "${outcome.slug}" was not found.`;
   return { status: "failed", message };
+}
+
+function isRefreshRunInFlight(phase: RefreshRunSnapshot["phase"]): boolean {
+  return phase === "running" || phase === "cancelling";
+}
+
+function displayStateForRun(run: RefreshRunSnapshot | null): {
+  state: Record<string, RunStatus>;
+  errors: Record<string, string>;
+} {
+  const state: Record<string, RunStatus> = {};
+  const errors: Record<string, string> = {};
+  for (const page of run?.pages ?? []) {
+    if (page.status === "queued" || page.status === "running") {
+      state[page.slug] = page.status;
+      continue;
+    }
+    if (!page.result) {
+      state[page.slug] = "failed";
+      errors[page.slug] = "Refresh finished without a Page result.";
+      continue;
+    }
+    const classified = classifyRunResult(page.result);
+    state[page.slug] = classified.status;
+    if (classified.message) errors[page.slug] = classified.message;
+  }
+  return { state, errors };
+}
+
+function RefreshRunProgress({
+  run,
+  observedAt,
+}: {
+  run: RefreshRunSnapshot;
+  observedAt: number;
+}) {
+  const total = run.pages.length;
+  const completed = run.pages.filter((page) => page.status === "done").length;
+  const running = run.pages.filter((page) => page.status === "running").length;
+  const queued = run.pages.filter((page) => page.status === "queued").length;
+  const failed = run.pages.filter(
+    (page) =>
+      page.status === "done" &&
+      page.result &&
+      classifyRunResult(page.result).status === "failed",
+  ).length;
+  const percentage = total === 0 ? 0 : Math.round((completed / total) * 100);
+  const elapsedMs = ageMs(run.startedAt, observedAt);
+  const activityAgeMs = ageMs(run.lastActivityAt, observedAt);
+  const heartbeatAgeMs = ageMs(run.heartbeatAt, observedAt);
+  const inFlight = isRefreshRunInFlight(run.phase);
+  const staleHeartbeat = inFlight && heartbeatAgeMs >= 30_000;
+  const quiet = inFlight && !staleHeartbeat && activityAgeMs >= 10_000;
+  const label =
+    run.phase === "complete"
+      ? "Refresh complete"
+      : run.phase === "cancelled"
+        ? "Refresh cancelled"
+        : run.phase === "error"
+          ? "Refresh failed"
+          : run.phase === "cancelling"
+            ? "Cancelling refresh"
+            : "Refreshing pages";
+  const liveness = staleHeartbeat
+    ? "Heartbeat stale — the refresh may be stalled."
+    : quiet
+      ? "The Agent is still running; waiting for output."
+      : inFlight
+        ? "The Agent is active and reporting progress."
+        : null;
+
+  return (
+    <section
+      className="mt-4 rounded-lg border border-border bg-muted/20 px-4 py-3"
+      aria-label="Page refresh progress"
+    >
+      <div className="flex flex-wrap items-center gap-3">
+        {run.phase === "complete" ? (
+          <CheckCircle2 className="size-4 text-emerald-600" aria-hidden="true" />
+        ) : run.phase === "cancelled" || run.phase === "error" || staleHeartbeat ? (
+          <AlertTriangle className="size-4 text-amber-600" aria-hidden="true" />
+        ) : (
+          <Loader2
+            className="size-4 animate-spin text-indigo-600 motion-reduce:animate-none"
+            aria-hidden="true"
+          />
+        )}
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-medium text-foreground">{label}</p>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">
+            {completed} of {total} Pages finished · {running} running · {queued} queued
+            {failed > 0 ? ` · ${failed} failed` : ""} · {formatRunDuration(elapsedMs)} elapsed
+          </p>
+        </div>
+        <span className="font-mono text-xs tabular-nums text-muted-foreground">
+          {completed}/{total}
+        </span>
+      </div>
+      {total > 0 ? (
+        <div
+          className="mt-3 h-2 overflow-hidden rounded-full bg-muted"
+          role="progressbar"
+          aria-label="Pages refreshed"
+          aria-valuemin={0}
+          aria-valuemax={total}
+          aria-valuenow={completed}
+        >
+          <div
+            className="h-full rounded-full bg-indigo-600 transition-[width] duration-500 dark:bg-indigo-400"
+            style={{ width: `${percentage}%` }}
+          />
+        </div>
+      ) : null}
+      {liveness ? (
+        <div className="mt-2 text-xs">
+          <p
+            className={
+              staleHeartbeat
+                ? "text-amber-800 dark:text-amber-200"
+                : "text-muted-foreground"
+            }
+            role="status"
+            aria-live="polite"
+          >
+            {liveness}
+          </p>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">
+            Last activity {formatRunAge(activityAgeMs)} ago · heartbeat{" "}
+            {formatRunAge(heartbeatAgeMs)} ago
+          </p>
+        </div>
+      ) : null}
+      {run.error ? (
+        <p className="mt-2 text-xs text-rose-800 dark:text-rose-200">{run.error}</p>
+      ) : null}
+    </section>
+  );
+}
+
+function ageMs(timestamp: string, now: number): number {
+  const parsed = Date.parse(timestamp);
+  return Number.isFinite(parsed) ? Math.max(0, now - parsed) : 0;
+}
+
+function formatRunDuration(durationMs: number): string {
+  const totalSeconds = Math.floor(durationMs / 1_000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`;
+}
+
+function formatRunAge(durationMs: number): string {
+  const seconds = Math.floor(durationMs / 1_000);
+  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m`;
 }
 
 function formatElapsed(elapsedMs: number): string {
