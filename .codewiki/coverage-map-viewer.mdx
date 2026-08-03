@@ -1,11 +1,11 @@
 ---
 title: Coverage Map viewer
 type: flow
-generated_at_sha: 8b5f093
-generated_at: 2026-07-22T14:31:03.383Z
+generated_at_sha: 202f104
+generated_at: 2026-08-03T00:14:49.603Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/app/api/coverage-map/route.ts
@@ -40,8 +40,8 @@ references:
   - kind: symbol
     path: src/lib/wiki/coverage.ts
     symbol: buildCoverageGraph
-    body_hash: 872467c680b4e005
-    signature_hash: 9e94027c37e72cdc
+    body_hash: c804b9c1cfa182a3
+    signature_hash: 4e6160698d8ec3b3
   - kind: symbol
     path: src/lib/wiki/target.ts
     symbol: resolveAppWikiTarget
@@ -60,7 +60,7 @@ references:
   - kind: symbol
     path: src/components/wiki/coverage-map/coverage-map-preview.tsx
     symbol: MapCanvas
-    body_hash: dc0b617e858bf1a5
+    body_hash: bf5ea2c163a13945
     signature_hash: dd780889da6c4541
   - kind: symbol
     path: src/components/wiki/coverage-map/coverage-map-preview.tsx
@@ -89,8 +89,8 @@ capabilities:
     symbol: buildCoverageGraph
     purpose: build the live coverage report plus import edges and routing map needed for coverage and planning views
     status: exported
-    body_hash: 872467c680b4e005
-    signature_hash: 9e94027c37e72cdc
+    body_hash: c804b9c1cfa182a3
+    signature_hash: 4e6160698d8ec3b3
   - path: src/lib/wiki/target.ts
     symbol: resolveAppWikiTarget
     purpose: resolve which codebase/wiki directory the current request should read and write against
@@ -186,7 +186,7 @@ Every later level comes from the same **GET /api/coverage-map** route the client
 
 `CoverageMapPreview` (`src/components/wiki/coverage-map/coverage-map-preview.tsx`) keeps the current level in `view`, every level drilled through in `history` (an array of prior `CoverageMapView`s, most recent last), and an `AbortController` in a ref (`requestRef`).
 
-**`openNode`** is the click handler passed down to `MapCanvas`. If the clicked node isn't `navigable` it takes the file-inspector branch described below and returns immediately — no network call. Otherwise:
+**`openNode`** is the activation handler passed down to `MapCanvas`; each SVG node is focusable, draws an in-map focus ring, and calls `openNode` on click or Enter/Space. If the activated node isn't `navigable` it takes the file-inspector branch described below and returns immediately — no network call. Otherwise:
 
 - Any in-flight request is aborted first (`requestRef.current?.abort()`), so a rapid second click always wins over a stale first one.
 - A new `AbortController` is created and stored before the `fetch`, with `params = { node: node.id }` plus `parent: node.parentId` when present.

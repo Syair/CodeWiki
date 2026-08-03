@@ -1,11 +1,11 @@
 ---
 title: Button and Badge primitives
 type: module
-generated_at_sha: b217ab3
-generated_at: 2026-07-16T07:49:57.299Z
+generated_at_sha: 34a5086
+generated_at: 2026-08-02T23:40:00.136Z
 generated_by:
-  agent_id: claude
-  version: 2.1.207 (Claude Code)
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/components/ui/button.tsx
@@ -34,20 +34,25 @@ references:
     signature_hash: 82a1529b0e9c34bb
   - kind: file
     path: src/components/wiki/reader-shell.tsx
+    body_hash: 1d51dd90bb2bd617
   - kind: file
     path: src/components/wiki/header-actions.tsx
+    body_hash: e91179f0d8fec70d
   - kind: file
     path: src/components/wiki/drift-banner.tsx
+    body_hash: 231ffe9d26b81812
   - kind: file
     path: src/components/wiki/organize-modal.tsx
+    body_hash: 938c9fb805b14967
   - kind: file
     path: src/components/wiki/plan/PlanShell.tsx
+    body_hash: ad2788469e9895ad
   - kind: lines
     path: src/components/wiki/citation-modal.tsx
     lines:
       - 122
       - 130
-    body_hash: c59f41a889a6dc5b
+    body_hash: dde8aa3e1852eaff
 capabilities:
   - path: src/components/ui/button.tsx
     symbol: Button
@@ -180,8 +185,8 @@ Every piece of wiki chrome imports **Button**:
 | Consumer | Use |
 | --- | --- |
 | `src/components/wiki/reader-shell.tsx` | page-level actions in the reading view — see <CrossLink id="01KVVYD46Z0A7WJ5WEDWNKY9S4" page="Drift Detection & the Reader Shell" /> |
-| `src/components/wiki/header-actions.tsx` | top-bar "Generate" action — see <CrossLink id="01KXKNZBMNNMFZ63STM3RQ189V" page="Wiki header actions" /> |
-| `src/components/wiki/drift-banner.tsx` | "Regenerate" / dismiss actions on stale pages |
+| `src/components/wiki/header-actions.tsx` | top-bar "New page" action, which opens the generate modal — see <CrossLink id="01KXKNZBMNNMFZ63STM3RQ189V" page="Wiki header actions" /> |
+| `src/components/wiki/drift-banner.tsx` | stale-page Refresh/Details and broken-page Investigate actions |
 | `src/components/wiki/citation-modal.tsx` | modal controls, plus `buttonVariants` applied directly to an `<a href="vscode://…">` link — the class factory styling a non-button element |
 | `src/components/wiki/organize-modal.tsx` | confirm/cancel actions for consolidation proposals |
 | `src/components/wiki/plan/PlanShell.tsx` | planning-run controls — see <CrossLink id="01KVVYE87WH82JZ5H6F9FZ3025" page="Plan and review screens" /> |

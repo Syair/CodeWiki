@@ -1,11 +1,11 @@
 ---
 title: Proposal evidence
 type: module
-generated_at_sha: 8b5f093
-generated_at: 2026-07-22T14:34:33.122Z
+generated_at_sha: 202f104
+generated_at: 2026-08-03T01:46:26.786Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/lib/wiki/proposal-evidence.ts
@@ -25,7 +25,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/proposal-evidence.ts
     symbol: aggregateProposalEvidence
-    body_hash: 9419e34aae8808e6
+    body_hash: 707b6987b67c34e3
     signature_hash: 0f22ae0cdec9ddb0
   - kind: symbol
     path: src/lib/wiki/proposal-evidence.ts
@@ -69,16 +69,19 @@ references:
     signature_hash: 3c2c2861cd99f530
   - kind: file
     path: src/lib/wiki/coverage-estimate.ts
+    body_hash: 964f0d59aae72070
   - kind: file
     path: src/lib/wiki/merge-run.ts
+    body_hash: abdec55399a0387d
   - kind: file
     path: src/lib/wiki/outline-state.ts
+    body_hash: 49200bc9c33cbcaa
 capabilities:
   - path: src/lib/wiki/proposal-evidence.ts
     symbol: aggregateProposalEvidence
     purpose: build the traceability record (source slices, target files, nearby pages, areas, handoffs) and stable content hash for a merged proposal, plus its novelty matches
     status: exported
-    body_hash: 9419e34aae8808e6
+    body_hash: 707b6987b67c34e3
     signature_hash: 0f22ae0cdec9ddb0
   - path: src/lib/wiki/proposal-evidence.ts
     symbol: noveltyMatches
@@ -104,7 +107,7 @@ purpose: Explains proposal-evidence.ts, the module that turns raw scout output i
 
 ## Types
 
-**`HandoffEvidence`** (`key`, `kind`, `emitters`, `consumers`) is the subset of a joined cross-slice handoff — produced by `joinableHandoffs` in merge-run.ts — that a single proposal's evidence carries. **`NoveltyMatch`** (`pageId`, `title`, `score`, `reason: "title" | "source-overlap"`) is one candidate duplicate page, tagged by which detector found it.
+**`HandoffEvidence`** (`key`, `kind`, `emitters`, `consumers`) is the subset of a joined cross-slice handoff — produced by `joinableHandoffs` in merge-plan.ts — that a single proposal's evidence carries. **`NoveltyMatch`** (`pageId`, `title`, `score`, `reason: "title" | "source-overlap"`) is one candidate duplicate page, tagged by which detector found it.
 
 <DataShape name="ProposalEvidence" description="The evidence record folded into an EvidenceProposedPage during merge synthesis.">
 | Field | Type | Meaning | Example |
@@ -131,10 +134,10 @@ purpose: Explains proposal-evidence.ts, the module that turns raw scout output i
 
 The hash exists so a later run can tell whether a **previously-dismissed** proposal's underlying evidence has changed. It is computed over `JSON.stringify({ scouts, candidates, handoffs })`, where each of the three arrays is **sorted** before hashing — `sourceScouts` by each scout's own `evidenceHash`, and the id sets by lexical order. Sorting first means the hash depends only on *which* scouts/candidates/handoffs matched, never on the order the merge agent or scout batch happened to emit them in.
 
-<CrossLink id="01KY53X8A66XW6YMB3T0HCBCPQ" page="Planning decision lifecycle" /> is the consumer: `decisionIsActive` in <Citation path="src/lib/wiki/planning-decisions.ts" symbol="decisionIsActive" /> compares a stored decision's `evidenceHash` against the live proposal's `evidence.evidenceHash` — a mismatch means the scout evidence has moved on since the reviewer hid the proposal, so the dismissal no longer applies.
+<CrossLink id="01KY53X8A66XW6YMB3T0HCBCPQ" page="Planning decision lifecycle" /> is the consumer: `decisionIsActive` in <Citation path="src/lib/wiki/planning-decisions.ts" symbol="decisionIsActive" /> applies the stored decision by reason — duplicate decisions require their matched page to remain present, `not-useful` decisions remain active, and defer decisions compare the stored `evidenceHash` with the live proposal's `evidence.evidenceHash`.
 
 <Note type="info">
-Both merge-run.ts and outline-state.ts keep a zeroed fallback (`evidenceHash: ""`, `noveltyMatches: []`) for the no-`RoutingMap` case (a brand-new wiki with nothing yet to compare against). `aggregateProposalEvidence` itself never returns that fallback — callers construct it inline when they skip calling this module entirely.
+`merge-run.ts` keeps a zeroed fallback (`evidenceHash: ""`, `noveltyMatches: []`) when no `RoutingMap` is available; `outline-state.ts` carries evidence as an optional field rather than constructing that object. `aggregateProposalEvidence` itself never returns the fallback — `finalizeMerge` skips this module in the no-map branch.
 </Note>
 
 ## noveltyMatches: two detection strategies
@@ -145,26 +148,26 @@ Both merge-run.ts and outline-state.ts keep a zeroed fallback (`evidenceHash: ""
 
 **2. Source-file overlap** is this module's own <Citation path="src/lib/wiki/proposal-evidence.ts" symbol="sourceOverlapMatches" />: for every existing routing-map page, it counts how many of the proposal's `candidateReferences` paths also appear in that page's `references`, divided by the number of distinct proposal paths — a plain shared-file fraction, not a set (Jaccard) coefficient. Pages scoring **below 0.5 are dropped**; the rest are sorted by score descending, tie-broken by `pageId`.
 
-### Title matches win over overlap matches for the same page
+### Title and overlap matches may both survive for the same page
 
-`noveltyMatches` seeds a `seen` set with every page id the title detector already matched, then appends the overlap results and filters: an overlap match for a page id already present in `seen` is **dropped**, unless its own reason is `"title"` (which can't happen — overlap matches are never tagged `"title"`). Net effect: if both detectors flag the same page, only the title match survives; if they flag different pages, both survive.
+`noveltyMatches` keys its `seen` set by `pageId:reason`, seeds it with every title match, then appends the overlap results and filters repeated keys. Because title and overlap use different reasons, both entries survive when they flag the same page; entries for different pages also survive.
 
-<WorkedExample title="Title and overlap disagree on which page is the duplicate" takeaway="Overlap only supplements title detection for pages the title check missed — it never overrides a title hit on the same page.">
+<WorkedExample title="Title and overlap can flag the same page for different reasons" takeaway="The detectors report distinct reasons independently; a title match does not suppress a source-overlap match on the same page.">
 A proposal titled **"Retry queue backoff"** cites `src/lib/queue/retry.ts` and `src/lib/queue/backoff.ts`.
 
 1. `findDuplicate` scores the existing page **"Retry backoff queue"** at `0.67` (above the 0.6 threshold) → one title match, page `P1`.
 2. `sourceOverlapMatches` checks every routing-map page:
-   - `P1` shares both files → score `2/2 = 1.0`, but `P1` is already in `seen` from the title match, so this overlap entry is **dropped**.
+   - **P1** shares both files → score `2/2 = 1`; its `source-overlap` reason key differs from `P1`'s `title` key, so both entries survive.
    - Page `P2` ("Queue metrics") shares only `retry.ts` → score `1/2 = 0.5`, meets the threshold, and survives since `P2` wasn't title-matched.
    - Page `P3` shares no files → score `0`, filtered out before sorting.
 
-Result: `[{pageId: "P1", reason: "title", score: 0.67}, {pageId: "P2", reason: "source-overlap", score: 0.5}]` — two distinct duplicate candidates for the reviewer to weigh, not a redundant double-listing of `P1`.
+Result: `[{pageId: "P1", reason: "title", score: 0.67}, {pageId: "P1", reason: "source-overlap", score: 1.0}, {pageId: "P2", reason: "source-overlap", score: 0.5}]` — three detector hits across two pages; `P1` appears once per reason, while `P3` is filtered out.
 </WorkedExample>
 
 ## Consumers
 
-`aggregateProposalEvidence` is called from exactly one place — <CrossLink id="01KXG5R54GK7BJ4Y9A0HR9BBQ4" page="Merge synthesis" />'s merge-run.ts, once per merge-agent-proposed page that survives the existing-title dedup check and page budget. From there the `ProposalEvidence` travels through:
+`aggregateProposalEvidence` is called from exactly one place — <CrossLink id="01KXG5R54GK7BJ4Y9A0HR9BBQ4" page="Merge synthesis" />'s merge-run.ts, once per merged page that survives the existing-title dedup check and page budget. From there the `ProposalEvidence` travels through:
 
-- **outline-state.ts** — carries `evidence?: ProposalEvidence` on both the in-flight proposal and the persisted `BatchPageStatus`-tracked draft, and reads `evidence.evidenceHash` when building a `PlanningDecision` on hide/dismiss.
+- **outline-state.ts** — carries `evidence?: ProposalEvidence` on the in-memory `DraftPage` and `BatchPageState`; interactive run state remains ephemeral, while evidence-bearing proposals live in a separately versioned machine-local backlog and are revalidated before re-entry.
 - **coverage-estimate.ts** — reads only `evidence?.targetFiles` (via a `Pick<ProposalEvidence, "targetFiles">`) to compute how many distinct gap files a kept batch of proposals would address.
-- **planning-decisions.ts** — compares `evidence.evidenceHash` against a stored decision's hash in `decisionIsActive` to decide whether a prior "hide as duplicate/deferred/not-useful" choice still applies, per <CrossLink id="01KY53X8A66XW6YMB3T0HCBCPQ" page="Planning decision lifecycle" />.
+- **planning-decisions.ts** — `decisionIsActive` keeps duplicate choices active while their matched page exists, keeps `not-useful` choices active, and compares `evidence.evidenceHash` for defer choices; a changed hash invalidates the evidence-sensitive dismissal, per <CrossLink id="01KY53X8A66XW6YMB3T0HCBCPQ" page="Planning decision lifecycle" />.

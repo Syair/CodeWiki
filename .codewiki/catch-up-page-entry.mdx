@@ -1,11 +1,11 @@
 ---
 title: Catch-up page entry
 type: flow
-generated_at_sha: 8b5f093
-generated_at: 2026-07-22T04:03:34.146Z
+generated_at_sha: 34a5086
+generated_at: 2026-08-02T23:48:16.843Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/app/(app)/wiki/catchup/page.tsx
@@ -35,7 +35,7 @@ references:
   - kind: symbol
     path: src/components/wiki/catchup-view.tsx
     symbol: CatchupView
-    body_hash: daabf29c6469066d
+    body_hash: 18892861a5419813
     signature_hash: 6177b3e8e0023343
 capabilities:
   - path: src/lib/wiki/target.ts
@@ -116,7 +116,7 @@ The page passes this object straight through as `CatchupView`'s `report` prop â€
 
 <Mermaid
   title="Catch-up page render sequence"
-  caption="The server route only sequences two async calls before handing off to the client component; all computation happens inside resolveAppWikiTarget and loadCatchup."
+  caption="The server route only sequences two async calls before handing off to the client component; target resolution and report assembly happen inside resolveAppWikiTarget and loadCatchup, while CatchupView owns presentation and actions."
   chart={`sequenceDiagram
   participant U as Reader
   participant P as CatchupPage (server)

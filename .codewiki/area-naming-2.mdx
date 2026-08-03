@@ -1,11 +1,11 @@
 ---
 title: Area naming
 type: flow
-generated_at_sha: 680b295
-generated_at: 2026-07-21T16:58:18.007Z
+generated_at_sha: 34a5086
+generated_at: 2026-08-02T23:36:41.976Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/lib/wiki/code-graph/area-naming.ts
@@ -55,8 +55,8 @@ references:
   - kind: symbol
     path: src/lib/wiki/code-graph/area-outline.ts
     symbol: nameAreas
-    body_hash: 7818b6ac7ecf6fed
-    signature_hash: fbc5973379c26a19
+    body_hash: adea799440a004d8
+    signature_hash: 0653c15e014b7e99
   - kind: symbol
     path: src/lib/wiki/code-graph/cluster.ts
     symbol: Area
@@ -200,7 +200,7 @@ Because this array is non-empty, `nameAreas`'s `transform` returns `{ errors: [.
 
 ## From validated names to ProposedPage roots
 
-Once every title clears validation, `areasToProposedPages` merges the two inputs — the fixed `Area[]` partition and the validated `AreaName[]` — into `ProposedPage[]` overview roots ready for the review queue and Round 2 generation.
+Once every title clears validation, `nameAreas` calls `areasToProposedPages` to merge the two inputs — the fixed `Area[]` partition and the validated `AreaName[]` — into `ProposedPage[]` overview roots ready for the review queue and Round 2 generation. If no returned name matches an Area id, it returns the validation error `No Areas matched a name — every Area id must be named.` rather than accepting an empty page list.
 
 For each `Area`, it looks up the matching `AreaName` by `id` (a `Map` keyed on id); an Area with no matching name is silently skipped rather than producing a broken page. For each matched pair it builds one `ProposedPage` with:
 

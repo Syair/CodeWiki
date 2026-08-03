@@ -1,21 +1,21 @@
 ---
 title: Planning throughput state
 type: module
-generated_at_sha: 8b5f093
-generated_at: 2026-07-22T03:11:28.136Z
+generated_at_sha: 202f104
+generated_at: 2026-08-03T01:36:48.660Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/lib/wiki/planning-throughput.ts
     symbol: PlanningThroughput
-    body_hash: 7a3af3098aae2239
+    body_hash: 8cb125f5ab1115f9
     signature_hash: 2cf5f87bbee88871
   - kind: symbol
     path: src/lib/wiki/planning-throughput.ts
     symbol: PlanningRunSummary
-    body_hash: 4cd53dd6a56083bc
+    body_hash: 1b91e77dd0dcc5fd
     signature_hash: bc5007b811c086da
   - kind: symbol
     path: src/lib/wiki/planning-throughput.ts
@@ -25,7 +25,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/planning-throughput.ts
     symbol: emptyPlanningThroughput
-    body_hash: ac99117a3a7a432f
+    body_hash: 66c0d459ece282cd
     signature_hash: 4d3f3fbe818e27e9
   - kind: symbol
     path: src/lib/wiki/planning-throughput.ts
@@ -75,7 +75,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/planning-throughput.ts
     symbol: summarizePlanningThroughput
-    body_hash: 641e1f47e42bce49
+    body_hash: 1e2fa27bffdcbf2e
     signature_hash: aa67a0b77392ee0a
   - kind: symbol
     path: src/lib/wiki/planning-throughput.ts
@@ -125,14 +125,14 @@ references:
   - kind: symbol
     path: src/components/wiki/plan/ThroughputSummary.tsx
     symbol: ThroughputSummary
-    body_hash: 2449edee2e040f17
+    body_hash: 23432126d3ba643a
     signature_hash: b44911bf50140193
 capabilities:
   - path: src/lib/wiki/planning-throughput.ts
     symbol: emptyPlanningThroughput
     purpose: create the zeroed-out throughput state for a brand-new planning run
     status: exported
-    body_hash: ac99117a3a7a432f
+    body_hash: 66c0d459ece282cd
     signature_hash: 4d3f3fbe818e27e9
   - path: src/lib/wiki/planning-throughput.ts
     symbol: transitionPlanningThroughput
@@ -192,7 +192,7 @@ capabilities:
     symbol: summarizePlanningThroughput
     purpose: combine live throughput state and token usage into a finalized, JSON-serializable run summary with pages-per-hour
     status: exported
-    body_hash: 641e1f47e42bce49
+    body_hash: 1e2fa27bffdcbf2e
     signature_hash: aa67a0b77392ee0a
   - path: src/lib/wiki/planning-throughput.ts
     symbol: finishPlanningThroughput
@@ -203,7 +203,7 @@ capabilities:
 id: 01KY3X4EXD1Z5GGSQEPPZQJQKD
 provenance: outline
 purpose: Explains the in-memory PlanningThroughput state machine in planning-throughput.ts that tracks a single planning run's timing and efficiency metrics as it moves through outline phases. Covers emptyPlanningThroughput's initial state, transitionPlanningThroughput's accumulation of…
-parent: 01KY44PF627J60X1WF3SAWWGBM
+parent: 01KY44PY8FWM73B2HB4GT3MG76
 ---
 
 **planning-throughput.ts** is the in-memory data model for one planning run's timing and efficiency metrics. It defines the live `PlanningThroughput` struct that <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" /> mutates as an outline run moves through phases, and the pure functions that accumulate durations and counters into it. It has no I/O and no knowledge of `outline-state.ts`'s per-project store — every function takes the struct (or a piece of it) as an argument and returns void or a derived value.
@@ -235,6 +235,8 @@ parent: 01KY44PF627J60X1WF3SAWWGBM
 | groupedGenerationCalls / groupedPages | number | Grouped-generation agent calls, and pages they covered |
 | speculativeAgentCalls / speculativeCacheHits / speculativeDiscarded | number | Scout-ahead speculation counters |
 | hiddenPlanningMs / foregroundWaitSavedMs | number | Wall-clock speculation hid from the user, and wait it saved |
+| invocations | PlanningInvocationRecord[] | Bounded per-invocation cost log; records beyond its bound are counted separately |
+| droppedInvocations | number | Number of invocation records dropped when the bounded log filled |
 </DataShape>
 
 <DataShape name="PlanningRunSummary" description="The finalized, one-shot snapshot produced by summarizePlanningThroughput and consumed by ThroughputSummary.tsx.">
@@ -251,11 +253,15 @@ parent: 01KY44PF627J60X1WF3SAWWGBM
 | groupedGenerationCalls, groupedPages | number | Copied straight from the struct |
 | avoidedGenerationCalls | number | `max(0, groupedPages - groupedGenerationCalls)` |
 | speculativeAgentCalls, speculativeCacheHits, speculativeDiscarded, hiddenPlanningMs, foregroundWaitSavedMs | number | Copied straight from the struct |
+| stageCosts | PlanningStageCost[] (optional) | Aggregated per-stage invocation costs |
+| budgetExhausted | optional `{ stage, unit }` | Present when an invocation ends with tool-budget-exhausted |
+| invocations | PlanningInvocationRecord[] (optional) | Bounded per-invocation records copied into the summary |
+| droppedInvocations | number (optional) | Number of records dropped after the bounded log filled |
 </DataShape>
 
 ## Phase-duration accumulation
 
-`emptyPlanningThroughput` seeds a fresh struct with `currentPhase: "idle"` and an empty `phaseDurationsMs` map. From there, every phase change goes through <Citation path="src/lib/wiki/planning-throughput.ts" symbol="transitionPlanningThroughput" />, which `outline-state.ts`'s `transitionPhase` and `setError` call on every legal move through the <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" /> phase machine (see `OutlinePhase` in <Citation path="src/lib/wiki/outline-phase.ts" symbol="OutlinePhase" />).
+`emptyPlanningThroughput` seeds a fresh struct with `currentPhase: "idle"`, an empty `phaseDurationsMs` map, an empty bounded invocation log, and `droppedInvocations: 0`. From there, every phase change goes through <Citation path="src/lib/wiki/planning-throughput.ts" symbol="transitionPlanningThroughput" />, which `outline-state.ts`'s `transitionPhase` and `setError` call on every legal move through the <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" /> phase machine (see `OutlinePhase` in <Citation path="src/lib/wiki/outline-phase.ts" symbol="OutlinePhase" />).
 
 The accumulation is a close-then-open pattern: before switching `currentPhase`, it folds the time just spent in the *outgoing* phase into `phaseDurationsMs`, using the shared internal helper <Citation path="src/lib/wiki/planning-throughput.ts" symbol="addDuration" /> (which adds, never overwrites, so repeated visits to the same phase — e.g. `review → outlining → review` — sum correctly) and <Citation path="src/lib/wiki/planning-throughput.ts" symbol="elapsedMs" /> (which floors at zero, so clock skew can't produce a negative duration).
 
@@ -314,11 +320,13 @@ At summarization, `avoidedGenerationCalls = max(0, groupedPages - groupedGenerat
 
 <Citation path="src/lib/wiki/planning-throughput.ts" symbol="summarizePlanningThroughput" /> is the only function that reads a `TokenUsage` snapshot (see <CrossLink id="01KXG5Z8MXKP5C73ZDP4061BE7" page="Token usage estimation" />) and turns the live struct into the finalized `PlanningRunSummary`. `outline-state.ts`'s `terminalPlanningThroughput` is the sole caller: it passes the run's `throughput`, `tokenUsage`, and `batch` (the queued/running/done/failed pages), plus a caller-supplied terminal `status`.
 
-Three derivations happen inside it, beyond the field-for-field copies:
+Four derivations happen inside it, beyond the field-for-field copies:
 
 1. **Closing the open phase.** If `throughput.status` is still `"running"` (the normal case — `finishPlanningThroughput` hasn't run yet), it clones `phaseDurationsMs` and adds the elapsed time in `currentPhase` up to `now`, exactly like one more `transitionPlanningThroughput` call would — but without mutating the live struct.
 2. **Counting page outcomes.** `successfulPages` and `failedPages` come from filtering the `pages` array by `status === "done"` / `"failed"`, not from any throughput field — the struct only knows how many pages were *approved*, not how the batch finished.
 3. **`pagesPerHour`.** Computed as `successfulPages / (generationMs / 3_600_000)`, where `generationMs = phaseDurationsMs.batching ?? 0`. It's `0` whenever either `successfulPages` or `generationMs` is `0` — dividing by an empty or zero-duration `batching` phase would otherwise throw or produce `Infinity`.
+
+4. **Invocation attribution.** It aggregates the bounded `invocations` into `stageCosts`, carries the invocation records and `droppedInvocations` into the summary, and sets `budgetExhausted` from the first `tool-budget-exhausted` record when one exists.
 
 <Mermaid
   title="From live state to rendered summary"
@@ -347,4 +355,4 @@ This module only produces the in-memory `PlanningRunSummary`; it does not write 
 
 `outline-state.ts` is the only module that ever calls the mutators in this file — always through the thin per-project wrappers (`recordPlanningPreparation`, `recordPlanningScoutCache`, `recordPlanningValidationRetry`, `recordPlanningApprovedPages`, `recordPlanningGroupedGeneration`, `recordPlanningSpeculation`, `recordPlanningCoverageRecompute`) that resolve the project's `OutlineState`, delegate to the matching `record*` function, and stamp `updatedAt`. See <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" /> for where those wrappers are called from during a run.
 
-`ThroughputSummary.tsx` is the read side: it takes a `PlanningRunSummary | undefined` prop and renders nothing until one exists, then formats `elapsedMs`, call/token totals, per-phase durations (grouping `preparing`/`surveying`/`outlining` as "plan"), cache hit/miss, validation retries, the approved/successful/failed page counts, `pagesPerHour`, grouped-generation stats, and speculative scout-ahead stats — one small `<span>` per metric, each gated on the metric being non-zero so an early or simple run doesn't show a wall of zeroes.
+`ThroughputSummary.tsx` is the read side: it takes a `PlanningRunSummary | undefined` prop and renders nothing until one exists, then formats `elapsedMs`, call/token totals, per-phase durations (grouping `preparing`/`surveying`/`outlining` as "plan"), cache hit/miss, validation retries, the approved/successful/failed page counts, `pagesPerHour`, grouped-generation stats, and speculative scout-ahead stats in inline `<span>` metrics; page, grouped-generation, and scout-ahead metrics are conditionally shown, and a `StageCostTable` renders invocation-attribution details below them.

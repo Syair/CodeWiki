@@ -1,0 +1,179 @@
+---
+title: Review action bar
+type: module
+generated_at_sha: 34a5086
+generated_at: 2026-08-02T22:17:10.013Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: symbol
+    path: src/components/wiki/plan/ReviewActionBar.tsx
+    symbol: ReviewActionBar
+    body_hash: f1735be4d526d04f
+    signature_hash: 63e9591651a1ec6e
+  - kind: symbol
+    path: src/components/wiki/plan/ReviewView.tsx
+    symbol: ReviewView
+    body_hash: 5e0172ce2b2c7f7a
+    signature_hash: bcdc77688f16769c
+  - kind: symbol
+    path: src/lib/wiki/coverage-estimate.ts
+    symbol: PlanImpactEstimate
+    body_hash: f7a199b272142360
+    signature_hash: a4dca78545110a4a
+  - kind: symbol
+    path: src/lib/wiki/coverage-estimate.ts
+    symbol: estimatePlanImpact
+    body_hash: bb59139ac5e98f9f
+    signature_hash: 05ce69ebb40122b1
+  - kind: symbol
+    path: src/lib/wiki/coverage-estimate.ts
+    symbol: proposalTargetHits
+    body_hash: 51d19f076355aa48
+    signature_hash: 6f295837dfd528a0
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: PlanningBatchInfo
+    body_hash: 4e709f0d08b47ac1
+    signature_hash: 4bd37fd2f828fd32
+  - kind: symbol
+    path: src/app/api/outline/decision/route.ts
+    symbol: POST
+    body_hash: ce2b8bb6d1ee8a68
+    signature_hash: 33b4e7726a580bb2
+capabilities:
+  - path: src/lib/wiki/coverage-estimate.ts
+    symbol: estimatePlanImpact
+    purpose: estimate target-gap coverage for kept page proposals using advisory candidate references
+    status: exported
+    body_hash: bb59139ac5e98f9f
+    signature_hash: 05ce69ebb40122b1
+  - path: src/lib/wiki/coverage-estimate.ts
+    symbol: proposalTargetHits
+    purpose: find which target-gap files one proposal is likely to address
+    status: exported
+    body_hash: 51d19f076355aa48
+    signature_hash: 6f295837dfd528a0
+id: 01KZ296XGM4P8WM26MCQVXYNAX
+provenance: outline
+purpose: "Documents ReviewActionBar.tsx as the proposal review footer: page-concept entry, re-proposal, discard, approval, estimated Coverage impact, hidden-decision restoration, and agent-availability guidance. It explains the busy, agent, and kept-page guards and clarifies that the comp…"
+parent: 01KYHBPR3EKC4ZPJ29ARVBQW4G
+---
+
+`ReviewActionBar` is the fixed footer of the review screen's left pane. It provides concept entry, re-proposal, discard, approval, hidden-decision controls, and the advisory Coverage summary. <Citation path="src/components/wiki/plan/ReviewActionBar.tsx" symbol="ReviewActionBar" /> It renders commands supplied by <Citation path="src/components/wiki/plan/ReviewView.tsx" symbol="ReviewView" />; it does not perform fetches, mutate outline state, or transition the planning lifecycle itself.
+
+<AtAGlance
+  purpose="Expose the review footer's add, re-propose, discard, approval, impact, and decision commands."
+  inputs="Controlled concept text, keep count, busy and agent availability flags, optional impact data, batch metadata, and hidden decisions."
+  outputs="Callback commands for adding, re-proposing, discarding, approving, restoring, clearing, and editing the concept."
+  guarantees="Approval reflects the current kept-page count and unavailable agents disable agent-dependent commands."
+  boundary="Presentation and event forwarding only; ReviewView owns reducers, network calls, confirmations, and lifecycle transitions."
+/>
+
+## Controlled concept entry
+
+The concept field is controlled: its `value` is the `newConcept` prop, and every edit calls `onChangeNewConcept` with the input's current value. The bar has no local text state, so re-proposals, refreshed snapshots, and successful additions are reflected by the parent.
+
+Pressing Enter calls `onAddPage()`. The parent add handler ignores whitespace-only input, trims accepted text, and sends a user-originated flow proposal with the same trimmed value as both `title` and `topic`:
+
+```tsx
+{
+  op: "add",
+  title: newConcept.trim(),
+  type: "flow",
+  topic: newConcept.trim(),
+  purpose:
+    "(User-requested concept — the agent will discover this page's references during generation.)",
+}
+```
+
+The input is cleared only after the edit request succeeds. The bar does not disable the field or show a separate add spinner; the callback is intentionally fire-and-forget from this component.
+
+## Action guards and approval count
+
+The footer's visible controls have independent guards.
+
+| Action | Callback | Disabled state |
+| --- | --- | --- |
+| Add concept | `onAddPage()` on Enter | No `disabled` prop; blank input is a parent-side no-op |
+| Re-propose | `onRepropose()` | `busy` or no available agent |
+| Discard | `onCancel()` | `busy` only |
+| Approve | `onApprove()` | `busy`, zero kept pages, or no available agent |
+| Restore | `onDecision({ op: "restore", key })` | Not disabled by the bar |
+| Clear all | `onDecision({ op: "clear" })` | Not disabled by the bar |
+
+`keepCount` is the number of draft pages whose ids are absent from ReviewView's `deselected` set. It excludes existing pages during additive regeneration. The label pluralizes from that count, and approval independently recomputes the same kept ids before passing them to the outer approval callback, so deselecting, adding, deleting, or re-proposing pages changes both the label and approval payload.
+
+Re-propose, discard, and approve all use the shared `busy` guard in `ReviewView`. The parent sets it before awaiting the lifecycle callback and clears it in `finally`; discard also performs its confirmation before entering the busy state. The action bar itself only reflects the flag.
+
+## Estimated Coverage impact
+
+The impact panel appears only when `impact` is non-null. `ReviewView` creates a <Citation path="src/lib/wiki/coverage-estimate.ts" symbol="PlanImpactEstimate" /> for Coverage- or Area-scoped runs by calling <Citation path="src/lib/wiki/coverage-estimate.ts" symbol="estimatePlanImpact" /> with the currently kept proposal ids, snapshotted target files, and the batch's target-to-Area map.
+
+For each kept proposal, <Citation path="src/lib/wiki/coverage-estimate.ts" symbol="proposalTargetHits" /> intersects target files with explicit evidence targets when available, otherwise with the paths in `candidate_references`. Hits follow the target-file order and are deduplicated. The plan estimate then unions hits across proposals, so two proposals touching the same file count as one estimated gap.
+
+<DataShape name="Impact panel contract" description="The compact fields that ReviewActionBar reads from the estimate and optional batch metadata.">
+| Value | Meaning | Footer rendering |
+| --- | --- | --- |
+| `impact.estimatedGain` / `impact.targetTotal` | Distinct addressed target files over all target files in scope | `~N of M gaps` |
+| `batch.gapsConsidered` | Recorded breadth of the planning batch | `Considered N gaps` |
+| `batch.slicesAnalyzed` | Selected and scouted slices | `analyzed N slices` |
+| `batch.areasAnalyzed` | Distinct Areas spanned by those slices, from `PlanningBatchInfo` | `across N Areas` |
+| `impact.crossAreaFlows` | Kept proposals whose addressed targets span more than one Area | `N cross-Area Flows`, omitted when zero |
+| `impact.unaddressed.length` | Target files no kept proposal addresses | `N target gaps not addressed by any kept page`, omitted when zero |
+</DataShape>
+
+`PlanImpactEstimate.areasAddressed` is also computed as a sorted set, but the action bar does not print the Area names. Its visible Area count is `batch.areasAnalyzed`, which describes the batch's analyzed breadth; `crossAreaFlows` describes how many kept proposals connect targets across Area boundaries. If every proposal is deselected, estimated gain is zero and every target is unaddressed.
+
+This panel is advisory, not an accounting result. Candidate references are the outline agent's guesses and may not survive generation, so the `~` prefix and the final note explicitly distinguish the estimate from the authoritative post-generation Coverage result. The live Coverage side is documented in <CrossLink id="01KXG5JWPMK74B78PK47CX4SM2" page="Live coverage computation" />.
+
+## Hidden decision controls
+
+The hidden-decision disclosure is rendered only when the `decisions` array is non-empty. Each row shows the remembered title, reason, creation date, and optional matched page id.
+
+Restore sends only the stable decision key:
+
+```ts
+onDecision({ op: "restore", key: decision.key })
+```
+
+Clear all sends no keys:
+
+```ts
+onDecision({ op: "clear" })
+```
+
+`ReviewView` serializes either object to `/api/outline/decision`; the route's <Citation path="src/app/api/outline/decision/route.ts" symbol="POST" /> handler validates the discriminated operation. A successful response causes the parent to refresh the snapshot, which is how restored proposals reappear; the action bar never edits the hidden-draft collection directly. The persistence and lifecycle semantics belong to <CrossLink id="01KY53X8A66XW6YMB3T0HCBCPQ" page="Planning decision lifecycle" />.
+
+Neither decision control receives the shared `busy` disabled state. That is distinct from the lifecycle buttons, which are blocked while approval, re-proposal, or discard is awaiting its parent callback.
+
+## Agent availability and busy state
+
+When `agent` is null, the footer shows an amber warning: “No agent available — install `claude` or `codex` and reload.” The same condition disables Re-propose and Approve, while Discard remains available because it does not require an agent. Concept entry and hidden-decision controls also remain visually enabled.
+
+When `busy` is true, Re-propose, Discard, and Approve are disabled. Approve replaces its `Sparkles` icon with an animated loader even when the busy operation was Re-propose or Discard; the bar has one shared busy flag rather than operation-specific loading state. Adding a concept and restoring or clearing a decision do not set that flag in the bar.
+
+## Callback boundary
+
+The important seam is that the footer emits commands while `ReviewView` supplies meaning and ownership.
+
+<Mermaid
+  title="Footer command handoff"
+  caption="ReviewActionBar emits commands; ReviewView applies guards, delegates work, refreshes state, and clears the shared busy flag."
+  chart={`sequenceDiagram
+  participant B as ReviewActionBar
+  participant V as ReviewView
+  participant O as Parent callback or outline API
+  B->>V: add concept or decision payload
+  V->>O: edit or decision request
+  O-->>V: response
+  V->>V: refresh snapshot and recompute props
+  B->>V: approve, re-propose, or discard
+  V->>V: busy guard and kept-id collection
+  V->>O: await lifecycle callback
+  O-->>V: resolve or reject
+  V->>V: finally busy = false`}
+/>
+
+That boundary keeps the footer's rendering logic small: it does not call `fetch`, show confirmation dialogs, dispatch reducer actions, or decide the next planning phase. For the surrounding orchestration, see <CrossLink id="01KXMSFYC4C47QBTW1PY21YCA0" page="ReviewView" />; the proposal list and selected-page editor are covered by <CrossLink id="01KYHDQD38HCSYJZ6RQSWFJ75Z" page="ReviewTree component" /> and <CrossLink id="01KYHBPR3EKC4ZPJ29ARVBQW4G" page="ReviewPageEditor component" />.

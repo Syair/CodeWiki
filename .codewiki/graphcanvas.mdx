@@ -1,16 +1,16 @@
 ---
 title: GraphCanvas
 type: module
-generated_at_sha: 680b295
-generated_at: 2026-07-21T16:54:01.589Z
+generated_at_sha: 202f104
+generated_at: 2026-08-03T00:44:36.234Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/components/wiki/graph/graph-canvas.tsx
     symbol: GraphCanvas
-    body_hash: d2d86ce80a50664e
+    body_hash: b2027abfb7449389
     signature_hash: e063fb30121acb1d
   - kind: symbol
     path: src/components/wiki/graph/graph-theme.ts
@@ -118,12 +118,12 @@ On mount (and whenever the `data` prop changes), the effect creates a fresh grap
 
 ## Layout and community detection
 
-Once the graph is populated, two algorithms run once, synchronously, inside the same build effect:
+Once the graph is populated, the layout starts once per dataset build and Louvain runs once in the same build effect. The layout runs asynchronously when its worker is available; if worker setup fails, it falls back to an inline pass:
 
-- **ForceAtlas2** — `forceAtlas2.inferSettings(graph)` derives layout settings from the graph's size, then `forceAtlas2.assign` runs for `min(600, 120 + order * 4)` iterations, mutating each node's `x`/`y` in place.
-- **Louvain communities** — `louvain.assign(graph, { nodeCommunityAttribute: "community" })` runs over the *same* graph, which by this point already has both link edges and overlap edges. Overlap edges are what make the community partition meaningful (two unlinked-but-related pages can still land in the same community); the call is wrapped in a `try/catch` because Louvain throws on an edgeless graph — in that case communities are simply left unset and hulls don't draw.
+- **ForceAtlas2** — `startLayout` combines `forceAtlas2.inferSettings(graph)` with `barnesHutOptimize: true` and chooses `layoutIterations(order)`, a `9_000 / sqrt(order)` budget clamped to 200–600 passes. It starts `FA2Layout` in a worker and stops it after the target pass count or during cleanup; if the worker cannot be created, it falls back to `forceAtlas2.assign` inline with the same settings and iteration count.
+- **Louvain communities** — `louvain.assign(graph, { nodeCommunityAttribute: "community" })` runs over the *same* graph, which by this point already has both link edges and overlap edges. Overlap edges are what make the community partition meaningful (two unlinked-but-related pages can still land in the same community); it runs only when the graph has at least one edge and is guarded by a `try/catch`; if the assignment fails, communities are simply left unset and hulls don't draw.
 
-Both passes run once per dataset build, not on every render — restyling later (selection, filters, drift) never re-lays-out or re-clusters the graph.
+The layout and Louvain pass are each initiated once per dataset build, not on every render — restyling later (selection, filters, drift) never re-lays-out or re-clusters the graph.
 
 ## Ring rendering via createNodeBorderProgram
 

@@ -1,11 +1,11 @@
 ---
 title: SummaryView
 type: module
-generated_at_sha: 680b295
-generated_at: 2026-07-21T17:42:23.299Z
+generated_at_sha: 202f104
+generated_at: 2026-08-03T02:16:24.583Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/components/wiki/plan/SummaryView.tsx
@@ -35,7 +35,7 @@ references:
   - kind: symbol
     path: src/app/api/outline/coverage-result/route.ts
     symbol: GET
-    body_hash: 2d01f2aae061f30b
+    body_hash: 86150d6ff0a32a6a
     signature_hash: a422f8e3cc2cd88c
   - kind: symbol
     path: src/lib/wiki/outline-state.ts
@@ -50,7 +50,7 @@ references:
   - kind: symbol
     path: src/components/wiki/plan/ThroughputSummary.tsx
     symbol: ThroughputSummary
-    body_hash: 2449edee2e040f17
+    body_hash: 23432126d3ba643a
     signature_hash: b44911bf50140193
 capabilities:
   - path: src/lib/wiki/coverage-result.ts
@@ -100,7 +100,7 @@ parent: 01KVVYE87WH82JZ5H6F9FZ3025
 
 ## Why ThroughputSummary sits above every branch
 
-`ThroughputSummary` reads `state.throughputSummary` — elapsed time, Agent call count, and estimated tokens broken down by phase (survey, review, generation, coverage). It renders unconditionally, before the outcome/scope branch, because throughput is a property of *the run*, not of which terminal screen the run happens to land on. A user who hit "no coherent new Pages found" still spent Agent calls and tokens finding that out, and deserves to see the cost — so `ThroughputSummary` sits above `NoWorkSummary` exactly as it sits above `BatchProgressView`. If `state.throughputSummary` is `undefined`, the component returns `null` and contributes nothing to the layout.
+`ThroughputSummary` reads `state.throughputSummary` — elapsed time, combined planning and generation Agent calls, estimated planning and generation tokens, phase durations labeled plan, review, generate, and coverage, plus scout-cache hits/misses, validation retries, Page success/failure counts, Pages/hour, grouped-generation savings, and speculative scout-ahead activity. It also renders a `StageCostTable` from the same summary. It renders unconditionally, before the outcome/scope branch, because throughput is a property of *the run*, not of which terminal screen the run happens to land on. A user who hit "no coherent new Pages found" still spent Agent calls and tokens finding that out, and deserves to see the cost — so `ThroughputSummary` sits above `NoWorkSummary` exactly as it sits above `BatchProgressView`. If `state.throughputSummary` is `undefined`, the component returns `null` and contributes nothing to the layout.
 
 ## CoveragePlanResultPanel
 
@@ -108,7 +108,7 @@ parent: 01KVVYE87WH82JZ5H6F9FZ3025
 
 ### Fetch and re-fetch
 
-On mount, and again whenever it needs to re-measure, the panel calls `GET /api/outline/coverage-result` with `cache: "no-store"`. That route (<Citation path="src/app/api/outline/coverage-result/route.ts" symbol="GET" />) resolves the active `WikiTarget` and calls the server-side `coveragePlanResult` op, which recomputes live Coverage from current source and diffs it against the run's snapshotted baseline via <Citation path="src/lib/wiki/coverage-result.ts" symbol="computeCoveragePlanResult" />. A non-OK response (for example, 400 if the current run wasn't launched from Coverage) sets an error string instead of a result; any thrown error (network failure, bad JSON) falls back to the same generic "Couldn't measure Coverage impact." message.
+On mount, and again whenever it needs to re-measure, the panel calls `GET /api/outline/coverage-result` with `cache: "no-store"`. That route (<Citation path="src/app/api/outline/coverage-result/route.ts" symbol="GET" />) accepts an optional `cwd` query parameter, resolves that project target (or the active `WikiTarget` when `cwd` is omitted), and calls the server-side `coveragePlanResult` op, which recomputes live Coverage from current source and diffs it against the run's snapshotted baseline via <Citation path="src/lib/wiki/coverage-result.ts" symbol="computeCoveragePlanResult" />. A non-OK response (for example, 400 if the current run wasn't launched from Coverage) sets an error string instead of a result; any thrown error (network failure, bad JSON) falls back to the same generic "Couldn't measure Coverage impact." message.
 
 The re-fetch trigger is a derived string, `batchSig`, built by mapping every page in `state.batch` to `` `${p.id}:${p.status}` `` and joining them. `batchSig` is a dependency of the `useEffect` that calls `load()`, alongside `load` itself (which is memoized with `useCallback` and has no other dependencies). Because `batchSig` only changes when some page's `id:status` pair changes — not on every render — the effect only re-fires when a queued page's status actually transitions, most commonly when a **retry** flips a `failed` page to `done`. This is why the panel is described as "live": the reader can retry a failed page from `BatchProgressView` below and watch the impact numbers above update to reflect that Retry, without a manual refresh.
 

@@ -1,21 +1,21 @@
 ---
 title: The agent port
 type: flow
-generated_at_sha: d6fed8a
-generated_at: 2026-07-15T18:37:08.120Z
+generated_at_sha: 202f104
+generated_at: 2026-08-03T00:53:36.740Z
 generated_by:
-  agent_id: direct
-  version: null
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/lib/agents/agent.ts
     symbol: Agent
-    body_hash: ee29f3ea6a798f2c
+    body_hash: 6a55de94b4e655f4
     signature_hash: d35dca10bd9b49b1
   - kind: symbol
     path: src/lib/agents/detect.ts
     symbol: detect
-    body_hash: 63b54c9ec18ead7c
+    body_hash: 13f2dce14f9cf54f
     signature_hash: 70f132e2e1ac0f96
   - kind: symbol
     path: src/app/api/agents/route.ts
@@ -25,18 +25,18 @@ references:
   - kind: symbol
     path: src/lib/agents/index.ts
     symbol: resolveAgent
-    body_hash: fbd9c5a8de741b6c
-    signature_hash: 4637312ff3cc355e
+    body_hash: d3c514e57aa4fcbc
+    signature_hash: d50f22486cb9e64b
   - kind: lines
     path: src/lib/agents/catalog.ts
     lines:
       - 61
       - 93
-    body_hash: 48ab8a62ce11df58
+    body_hash: a806c652f29b6ef3
   - kind: symbol
     path: src/lib/agents/invoke.ts
     symbol: invokeAgent
-    body_hash: ea723eb030d919f2
+    body_hash: cfa6d1e98f986f30
     signature_hash: 17a9af44141aa39a
   - kind: symbol
     path: src/lib/agents/collect.ts
@@ -48,42 +48,47 @@ provenance: outline
 parent: 01KY44PY8FWM73B2HB4GT3MG76
 ---
 
-Every AI-authored page, outline, and area name in CodeWiki ultimately comes from
-one place: a locally-installed coding-agent CLI (`claude` or `codex`) spawned as
-a child process, fed a prompt over stdin, and drained of its stdout. This page
-traces that single run — from "which CLI is on PATH?" to a captured
-`{ stdout, stderr, code }`. It is the seam every generation pipeline shares, and
-the reason all of them can be tested without a real CLI installed.
+Every AI-authored page, outline, and area name in CodeWiki ultimately goes through
+one place: the injected `Agent` port, which can bind a locally installed CLI
+(`claude` or `codex`) or an available API transport. CLI runs are spawned as
+child processes and receive prompts over stdin; API runs use their provider
+adapter. This page traces that shared run boundary — from agent detection and
+resolution to an `AgentResult` carrying `{ stdout, stderr, code }` plus optional
+usage/telemetry. It is the seam every generation pipeline shares, and the reason
+all of them can be tested without a real CLI or provider call.
 
 <AtAGlance
-  purpose="Run one local coding-agent CLI behind a small, injectable port."
-  inputs="Agent id, optional model, prompt, working directory, abort signal"
-  outputs="Captured stdout, bounded stderr, and process exit code"
-  guarantees="Shell-safe invocation, bounded output, streaming callbacks, and test substitution"
-  boundary="The port owns process mechanics; generation pipelines own prompt and result semantics."
+  purpose="Run one selected coding agent (CLI or API) behind a small, injectable port."
+  inputs="Agent id, optional model and effort, prompt, working directory, abort signal, and optional repository-access policy and attribution labels"
+  outputs="An AgentResult with stdout, stderr, and result code, plus optional usage and transport telemetry"
+  guarantees="Transport-specific invocation handling, bounded CLI output/API tool work, streaming callbacks where supported, and test substitution"
+  boundary="The port owns transport mechanics; generation pipelines own prompt and result semantics."
 />
 
 ## The one seam: the Agent port
 
-The whole subsystem exists behind a two-method interface, **`Agent`**, defined in
+The whole subsystem exists behind one injected interface, **`Agent`**, defined in
 `src/lib/agents/agent.ts` (ADR-0006). Before it existed, four call sites each
 reached for `invokeAgent` + `collectAgentOutput` directly, so the only way to
 test *any* generation was to have a real CLI on PATH. The port collapses that
-into one injected dependency with two adapters.
+into one injected dependency with transport-specific production adapters and a
+scripted test adapter.
 
 <Citation path="src/lib/agents/agent.ts" symbol="Agent" />
 
-- **`createCliAgent`** — production: spawns the selected CLI (optionally bound to
-  a `--model` choice) and collects its output, including the runaway-output caps.
+- **`createCliAgent`** — production CLI adapter: spawns the selected CLI (optionally bound to
+  a `--model` and effort choice) and collects its output, including the runaway-output caps.
+- **`createDeepSeekAgent`** — production API adapter: binds the configured provider to the same
+  `Agent` port and returns its result through `invoke`.
 - **`createFakeAgent`** — tests: scripted responses, no process, no PATH — and it
   records every call so retry loops, validation loops, streaming, and
   cancellation can all be driven offline.
 
 <Note type="info" title="What the port deliberately hides">
-Callers only ever read `id`, `version`, `model`, and `invoke`. Detection details
-(`available`, `path`, `binary`, `invokeArgs`) and the output caps
-(`MAX_STDOUT_CHARS`, `AgentOutputLimitError`) stay behind the CLI adapter as
-internals.
+Callers only ever read `id`, `version`, `model`, `effort`, and `invoke`. CLI
+detection details (`available`, `path`, `binary`, `invokeArgs`) and the output
+caps (`MAX_STDOUT_CHARS`, `AgentOutputLimitError`) stay behind the CLI adapter as
+internals; API credentials and provider details stay behind the API adapter.
 </Note>
 
 ## The run, end to end
@@ -92,38 +97,46 @@ internals.
   participant Caller as Generation pipeline
   participant Resolve as resolveAgent()
   participant Detect as detectAgents()
-  participant Cli as createCliAgent
-  participant Invoke as invokeAgent()
-  participant Child as CLI child process
+  participant Adapter as selected Agent adapter
+  participant Cli as CLI child process
+  participant Api as API provider
   participant Collect as collectAgentOutput()
-  Caller->>Resolve: resolveAgent(agentId?, model?)
-  Resolve->>Detect: scan PATH (memoized)
-  Detect-->>Resolve: AgentStatus[]
-  Resolve->>Cli: createCliAgent(status, model)
-  Cli-->>Caller: Agent { invoke }
-  Caller->>Invoke: invoke(prompt, {cwd, signal, onChunk})
-  Invoke->>Child: spawn(spec.file, spec.args)
-  Invoke->>Child: write(prompt) over stdin, then end
-  Child-->>Collect: stdout / stderr chunks
-  Collect->>Caller: onChunk(chunk) per stdout write
-  Child-->>Collect: close(code)
-  Collect-->>Caller: { stdout, stderr, code }`}
+  Caller->>Resolve: resolveAgent(agentId?, model?, effort?)
+  Resolve->>Detect: inspect memoized catalog status
+  Detect-->>Resolve: CLI PATH / API credential status
+  Resolve->>Adapter: bind transport, model, effort
+  Adapter-->>Caller: Agent { invoke }
+  Caller->>Adapter: invoke(prompt, {cwd, signal, onChunk})
+  alt CLI transport
+    Adapter->>Cli: spawn fixed argv
+    Adapter->>Cli: write(prompt) over stdin, then end
+    Cli-->>Collect: stdout / stderr chunks
+    Collect->>Caller: onChunk(chunk) per stdout write
+    Cli-->>Collect: close(code)
+    Collect-->>Caller: AgentResult
+  else API transport
+    Adapter->>Api: provider request
+    Api-->>Adapter: bounded response / error
+    Adapter-->>Caller: AgentResult
+  end`}
   title="One agent invocation"
-  caption="All generation paths converge on the same resolve, spawn, stream, and collect boundary."
+  caption="All generation paths converge on the same resolve, bind, invoke, and result boundary; only CLI transports spawn and collect a child process."
 />
 
 ### 1. Detect — what's on PATH
 
 **`detectAgents`** (in `src/lib/agents/index.ts`) is a lazy, memoized scan; call
-it as often as you like. It delegates to **`detect`**, which walks the
-`AGENTS` catalog and, for each entry, looks up the binary with **`findOnPath`**
-and — if found — probes a version with **`probeVersion`**.
+it as often as you like. It delegates to **`detect`**, which walks the `AGENTS`
+catalog. CLI entries look up their binary with **`findOnPath`** and — if found —
+probe a version with **`probeVersion`**; API entries instead derive availability
+from their configured credential and report no binary, path, or version.
 
 <Citation path="src/lib/agents/detect.ts" symbol="detect" />
 
-A failed version probe does **not** disqualify an agent: as long as the binary
-exists, `available` stays `true` and `version` is simply `null`. Because users
-install CLIs *after* the app starts, `rescan()` invalidates the cache — the
+For a CLI, a failed version probe does **not** disqualify the agent: as long as
+the binary exists, `available` stays `true` and `version` is simply `null`. API
+availability instead reflects whether its configured credential is present.
+Because users install CLIs or configure credentials *after* the app starts, `rescan()` invalidates the cache — the
 `GET /api/agents?rescan=1` route (<Citation path="src/app/api/agents/route.ts" symbol="GET" />)
 exposes exactly that to a UI "Rescan" button.
 
@@ -136,39 +149,44 @@ spawn — the old "version unknown" Codex bug.
 
 ### 2. Resolve — pick one and wrap it
 
-**`resolveAgent`** is the collapse — detect → find → availability-check →
-model-validate → `createCliAgent` — that every generation route used to repeat.
-Given an `agentId` it returns that agent; given nothing, it returns the first
-available one. An optional `model` is checked against the agent's catalog
-allowlist (through the private `bind` helper) before the agent is wrapped, so an
-invalid choice is rejected here rather than at spawn time.
+**`resolveAgent`** is the collapse — detect → availability-check → model/effort
+validation → bind the appropriate adapter — that every generation route shares.
+Given an `agentId` it resolves that catalog entry; given nothing, it returns the
+first available one. Optional `model` and `effort` choices are checked against
+the agent's catalog allowlists (through the private `bind` helper) before the
+CLI or API agent is wrapped, so invalid choices are rejected before invocation.
 
 <Citation path="src/lib/agents/index.ts" symbol="resolveAgent" />
 
 ### 3. Invoke - build one shell-safe process
 
-The CLI catalog records the executable, its fixed arguments, and how an optional
-model is expressed for each supported agent. Claude receives `--model <name>`;
-Codex receives `-m <name>`. Those adapter-specific details stay in the catalog,
-while `invokeAgent` receives the selected invocation and constructs a spawn spec
-that is safe on both POSIX and Windows command-shim installations.
+For CLI entries, the catalog records the executable, its fixed arguments, and
+how optional model and effort choices are expressed. Claude and Codex both
+receive `--model <name>`; their adapter-specific effort arguments stay in the
+catalog. The API entry instead carries provider and default-model configuration
+and does not go through `invokeAgent`. For CLI entries, `invokeAgent` receives
+the selected invocation and constructs a spawn spec that is safe on both POSIX
+and Windows command-shim installations.
 
 <Citation path="src/lib/agents/catalog.ts" lines={[61,93]} />
 
-<Citation path="src/lib/agents/invoke.ts" symbol="invokeAgent" /> writes the
-prompt to the child's stdin and closes the stream. An `EPIPE` while writing is
+<Citation path="src/lib/agents/invoke.ts" symbol="invokeAgent" /> validates the
+allowlisted model and effort choices, constructs the spawn spec, writes the
+prompt to the child's stdin, and closes the stream. An `EPIPE` while writing is
 ignored because it only means the child exited before consuming the whole
 prompt; the eventual process result still supplies the useful failure signal.
-The caller's abort signal is passed through to collection rather than being
-reimplemented by every generation pipeline.
+For a CLI invocation, the caller's abort signal is passed through to collection
+rather than being reimplemented by every generation pipeline.
 
-### 4. Collect - stream, bound, and settle
+### 4. Collect — the CLI result path
 
-<Citation path="src/lib/agents/collect.ts" symbol="collectAgentOutput" /> drains
+For the CLI adapter, <Citation path="src/lib/agents/collect.ts" symbol="collectAgentOutput" /> drains
 stdout and stderr concurrently. Every stdout chunk is appended to the final
 result and forwarded to `onChunk`, which is how outline and page-generation UIs
-can show progress before the process exits. Collection settles only on the
-child's `close` event, returning the exact `{ stdout, stderr, code }` contract.
+can show progress before the process exits. For this child-process path,
+collection settles only on the child's `close` event, returning the exact
+`{ stdout, stderr, code }` contract. The API adapter returns the same
+`AgentResult` boundary without a child-process collection step.
 
 The bounds are intentionally asymmetric:
 
@@ -182,13 +200,15 @@ The bounds are intentionally asymmetric:
 
 ## Failures and caller responsibilities
 
-The port reports mechanics, not meaning. A non-zero or null exit code remains in
-the result for the generation pipeline to interpret; malformed MDX, invalid JSON,
-and validation retries are also pipeline concerns. Spawn failures and output-limit
-failures reject the invocation because no trustworthy result envelope exists.
+The port reports transport mechanics, not generation meaning. A non-zero or null
+CLI exit code, or a failed API result, remains in the `AgentResult` for the
+generation pipeline to interpret; malformed MDX, invalid JSON, and validation
+retries are still pipeline concerns. CLI spawn failures and output-limit failures
+reject the invocation because no trustworthy result envelope exists, while
+API/provider failures are returned through the same failed result boundary.
 
-This separation is what makes cancellation and retries composable: callers can
-cancel any invocation through the same signal, inspect stderr and the exit code,
-then decide whether their own protocol permits another attempt. Tests replace the
-CLI adapter with `createFakeAgent`, but exercise the same prompt, retry, streaming,
-and cancellation decisions at the port boundary.
+This separation makes cancellation and retries composable: callers can cancel an
+invocation through the same signal, inspect its result, then decide whether their
+own protocol permits another attempt. Tests replace the production adapter with
+`createFakeAgent`, but exercise the same prompt, retry, streaming, and
+cancellation decisions at the port boundary.

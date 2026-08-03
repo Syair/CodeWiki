@@ -1,11 +1,11 @@
 ---
 title: Page compile pipeline
 type: flow
-generated_at_sha: c568508
-generated_at: 2026-07-15T20:23:06.024Z
+generated_at_sha: 202f104
+generated_at: 2026-08-03T01:08:24.033Z
 generated_by:
-  agent_id: claude
-  version: 2.1.210 (Claude Code)
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/lib/wiki/compile-core.tsx
@@ -45,7 +45,7 @@ references:
   - kind: symbol
     path: src/components/mdx/index.ts
     symbol: MDX_COMPONENTS
-    body_hash: 31182eed988f93cf
+    body_hash: a984f792bb08680c
     signature_hash: 8c863fcfc7c77d86
   - kind: symbol
     path: src/lib/wiki/validate.ts
@@ -55,7 +55,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/schema.ts
     symbol: FrontmatterSchema
-    body_hash: 882c9ead32825577
+    body_hash: fe079372c0b67e05
     signature_hash: 70dfa3e26592e101
   - kind: symbol
     path: src/lib/wiki/read.ts
@@ -70,7 +70,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/save-page.ts
     symbol: savePage
-    body_hash: cd91b70accc79062
+    body_hash: 8881ca7709f59b72
     signature_hash: 5adc49b116fbb5e2
   - kind: symbol
     path: src/lib/wiki/format-health.ts
@@ -80,7 +80,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/generate-page.ts
     symbol: generatePage
-    body_hash: 7991e3885e261f4e
+    body_hash: 8574c1e15aa5b864
     signature_hash: 446e67d21ca98495
   - kind: symbol
     path: src/lib/wiki/title-rule.ts
@@ -90,7 +90,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/component-vocabulary.ts
     symbol: ALLOWED_COMPONENT_NAMES
-    body_hash: 4855d8a1d1cde36c
+    body_hash: 3016235fd16577ca
     signature_hash: e55da028d250e075
   - kind: symbol
     path: src/lib/wiki/schema.ts
@@ -145,7 +145,7 @@ capabilities:
     signature_hash: 660a61ed033b6f8b
 id: 01KXKQG9NYZMYFR8BXY97PVZBV
 provenance: outline
-parent: 01KYHE0H93E44PVDGBNQPC65DA
+parent: 01KXHNWGXCKM89XA43QBFDN85W
 ---
 
 A wiki page on disk is a string: YAML frontmatter plus MDX body. Turning that string into something a browser (or a headless validator) can act on runs through four steps — extract, validate, compile, render — split across three small modules: **compile-cache.ts**, **compile-core.tsx**, and **compile-validation.ts**. Both the reader UI and the headless MCP write path funnel through the same compile core; they differ only in which component map they hand it.
@@ -208,7 +208,7 @@ The chain starts before any of these three modules: `readPage` (`read.ts`) reads
 **Compile-time** (inside `compilePageWithComponents` itself, on every call from either caller):
 - `rejectBareMdxExpressions` walks the parsed MDX tree and throws on any `mdxTextExpression`/`mdxFlowExpression` node that isn't a `<CodeEmbed>` child — catching things like an unescaped `{n}` in prose that would otherwise compile fine and only break when React renders it.
 - `next-mdx-remote`'s own MDX parser rejects malformed syntax, and `blockDangerousJS: true` blocks executable JS such as `eval(...)` in an expression.
-- `FrontmatterSchema.safeParse` rejects missing `title`, an invalid `type`, a missing `generated_at_sha`, or malformed `references`/`capabilities` entries.
+- `FrontmatterSchema.safeParse` rejects missing `title`, an invalid `type`, a missing `generated_at_sha`, or malformed `references`/`capabilities` entries. It also validates the optional page identity, purpose, role, parent, provenance, and verification metadata when those fields are present.
 
 **Generation-time** (upstream of this pipeline, run by callers before or alongside compiling): `validateComponents` (`validate.ts`) regex-scans the MDX body for PascalCase JSX tags outside `ALLOWED_COMPONENT_NAMES` — a fast pre-check that catches an invented component name compiling would only reveal indirectly (the render throws a "not a function" style error under a client component, not "unknown component"). Title-form and section-completeness checks (`validateTitle`, `validatePageCompleteness`) run only inside page generation, never inside `compile-core.tsx`. See <CrossLink id="01KXKQG9NYZMYFR8BXY97PVZBV" page="Generated-page validation gate" /> and <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" /> for that upstream gate.
 
@@ -231,7 +231,7 @@ The chain starts before any of these three modules: `readPage` (`read.ts`) reads
 
 `component-vocabulary.ts` deliberately holds only a flat list of allowed **names** (`ALLOWED_COMPONENT_NAMES`) with zero React or component imports — its header comment states why: the headless MCP server needs those names for validation but must never pull browser-only UI libraries into its startup bundle. `schema.ts` derives `ALLOWED_JSX_TAGS` from that same list, so the name vocabulary and the allow-list check share one source.
 
-The two callers each build their own component *map* from that shared name list:
+The two callers each supply a component *map* around that shared name list; the reader map also includes a rendering-only `h2` override, which is not part of the authorable vocabulary:
 
 - `render.tsx`'s `compilePage` passes `MDX_COMPONENTS` (`components/mdx/index.ts`) — the real implementations, including client components such as `Mermaid` that load the `mermaid` npm package in the browser.
 - `compile-validation.ts` builds `VALIDATION_COMPONENTS` by mapping every name in `ALLOWED_COMPONENT_NAMES` to the same no-op `StubComponent`. It never imports `components/mdx`, so the MCP process never touches `Mermaid`, `Lucide`, or any other browser-only dependency — it only needs to know the compile succeeds, not what the tree looks like.

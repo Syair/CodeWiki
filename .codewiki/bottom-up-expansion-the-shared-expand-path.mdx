@@ -1,11 +1,11 @@
 ---
 title: The shared expand path
 type: flow
-generated_at_sha: 1d52777
-generated_at: 2026-07-16T01:46:24.521Z
+generated_at_sha: 34a5086
+generated_at: 2026-08-02T23:39:59.847Z
 generated_by:
-  agent_id: direct
-  version: null
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/lib/wiki/expand-service.ts
@@ -20,7 +20,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/expand-lock.ts
     symbol: withExpandLock
-    body_hash: 2504f98d2359d73b
+    body_hash: 9e7984535ff9f878
     signature_hash: 046b9b5e1372e2e9
   - kind: symbol
     path: src/lib/wiki/expand-budget.ts
@@ -30,7 +30,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/expand-lock.ts
     symbol: tryAcquireExpandLock
-    body_hash: 3f4a95936d348b78
+    body_hash: e81fae239439de38
     signature_hash: f212c4e71c220c4a
   - kind: symbol
     path: src/lib/wiki/expand-service.ts
@@ -40,12 +40,12 @@ references:
   - kind: symbol
     path: src/app/api/expand/route.ts
     symbol: POST
-    body_hash: 791b34d80e94d38f
+    body_hash: ee36436ac4c0f54f
     signature_hash: 33b4e7726a580bb2
   - kind: symbol
     path: src/lib/wiki/save-page.ts
     symbol: savePage
-    body_hash: cd91b70accc79062
+    body_hash: 8881ca7709f59b72
     signature_hash: 5adc49b116fbb5e2
   - kind: symbol
     path: src/lib/mcp/operations.ts
@@ -79,7 +79,7 @@ capabilities:
     symbol: withExpandLock
     purpose: run a critical section under a cross-process lock so independent wiki writers cannot race
     status: exported
-    body_hash: 2504f98d2359d73b
+    body_hash: 9e7984535ff9f878
     signature_hash: 046b9b5e1372e2e9
   - path: src/lib/wiki/expand-budget.ts
     symbol: chargeGenerationBudget
@@ -165,7 +165,7 @@ The five steps, all inside <Citation path="src/lib/wiki/expand-service.ts" symbo
 
 ## The HTTP caller
 
-**`POST /api/expand`** (<Citation path="src/app/api/expand/route.ts" symbol="POST" />) is the packaged non-MCP fallback. It resolves an Agent up front and maps `ExpandOutcome` to HTTP status codes: 200 for `exists`/`created`, 409 for `busy`, 429 with a `Retry-After` header for `rate-limited`, and 500 for `generation-failed`.
+**`POST /api/expand`** (<Citation path="src/app/api/expand/route.ts" symbol="POST" />) is the packaged non-MCP fallback. It resolves an Agent up front and maps `ExpandOutcome` to HTTP status codes: 200 for `exists`/`created`, 409 for `busy`, 429 with a `Retry-After` header for `rate-limited`, 504 when `generation-failed` has phase "cancelled" (the request disconnects or the generation timeout fires), and 500 for other `generation-failed` outcomes.
 
 ## What `save_page` shares — and doesn't
 

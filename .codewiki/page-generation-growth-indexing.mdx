@@ -112,7 +112,7 @@ references:
 id: 01KVVYBRAN5G7VRZAWZ8GA52H4
 provenance: outline
 role: area
-parent: 01KYHE0H93E44PVDGBNQPC65DA
+parent: 01KYHBT230D9FX1Q7C2R3XWAWY
 ---
 
 This subsystem is the wiki's content engine: it turns a concept into one validated MDX page, grows the page forest *on demand* as readers and agents hit gaps, keeps that forest from sprawling, and maintains the indexes navigation depends on. Three concerns intertwine here — **generation** (make a correct page), **growth** (decide whether to make one at all, safely), and **indexing** (the routing map, id-keyed cross-links, and the knowledge graph). The unifying principle, recurring across ADR-0013/0014/0015/0020, is *dedup-at-source plus immutable identity*: never create a near-duplicate when an existing page covers the concept, and give every page a permanent id so links and structure survive renames and merges.

@@ -1,14 +1,15 @@
 ---
 title: The immutable page id
 type: glossary
-generated_at_sha: c15bb04
-generated_at: 2026-07-15T02:13:06.711Z
+generated_at_sha: 202f104
+generated_at: 2026-08-03T02:24:38.962Z
 generated_by:
-  agent_id: direct
-  version: null
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: file
     path: docs/adr/0013-hierarchical-identity-forest-and-routing-map.md
+    body_hash: 800c65cf7690b4d7
   - kind: symbol
     path: src/lib/wiki/id.ts
     symbol: newPageId
@@ -22,7 +23,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/schema.ts
     symbol: FrontmatterSchema
-    body_hash: 882c9ead32825577
+    body_hash: fe079372c0b67e05
     signature_hash: 70dfa3e26592e101
   - kind: symbol
     path: src/lib/wiki/page-graph.ts
@@ -37,27 +38,27 @@ references:
   - kind: symbol
     path: src/lib/wiki/save-page.ts
     symbol: savePage
-    body_hash: aeb4441341359c47
+    body_hash: 8881ca7709f59b72
     signature_hash: 5adc49b116fbb5e2
   - kind: symbol
     path: src/lib/wiki/routing-map.ts
     symbol: stampIdentity
-    body_hash: 56bdcc0f0211fddb
-    signature_hash: ee3f49b0dc972432
+    body_hash: 536e5fbb0813d6af
+    signature_hash: 0d9634946f910259
   - kind: symbol
     path: src/lib/wiki/routing-map.ts
     symbol: buildRoutingMap
-    body_hash: 16303fd5b7ac136b
+    body_hash: 69e0ebf5fdececdb
     signature_hash: 7d6e8eca2a564316
   - kind: symbol
     path: src/lib/wiki/routing-map.ts
     symbol: writeRoutingMap
-    body_hash: 6bcbad06a17dcc67
+    body_hash: 016a68fd6c5a53fb
     signature_hash: 15896cb96252c925
   - kind: symbol
     path: src/lib/wiki/routing-map.ts
     symbol: ensurePageIds
-    body_hash: 6ca21fa278fed8f5
+    body_hash: b2701b824404ad04
     signature_hash: 6d60808dd0ab70a0
 capabilities:
   - path: src/lib/wiki/id.ts
@@ -76,13 +77,13 @@ capabilities:
     symbol: stampIdentity
     purpose: write the immutable id, provenance, and forest parent into a page's MDX frontmatter
     status: exported
-    body_hash: 56bdcc0f0211fddb
-    signature_hash: ee3f49b0dc972432
+    body_hash: 536e5fbb0813d6af
+    signature_hash: 0d9634946f910259
   - path: src/lib/wiki/routing-map.ts
     symbol: ensurePageIds
     purpose: backfill a stable id onto every wiki page that is missing one (identity migration)
     status: exported
-    body_hash: 6ca21fa278fed8f5
+    body_hash: b2701b824404ad04
     signature_hash: 6d60808dd0ab70a0
 id: 01KX7S58SQ44W5XRXE3C3CPYDS
 provenance: outline
@@ -91,7 +92,7 @@ parent: 01KWBD0M78DAZ7PTKXF46MTHV4
 
 A page's **`id`** is the one thing about it that never changes. It is minted once when the page is born, lives in the frontmatter, and every cross-link, reader route, and forest edge resolves against it. Three other attributes describe the same page but carry *no* identity:
 
-- **`slug`** — the filename and URL (`.codewiki/<slug>.mdx`). It is *location*, kept stable across regens but changeable in principle.
+- **`slug`** — the stable filename key (`.codewiki/<slug>.mdx`). The browser permalink is `/wiki/<current-title-slug>--<id>`: its readable title-slug is descriptive, while the `id` is authoritative. It is *location*, kept stable across regens and re-parenting but changeable in principle.
 - **`title`** — display-only. A regen may rewrite it; a merge may retire the page whose title a link once pointed at.
 - **`type`** — one of `flow | overview | module | glossary`. It is *metadata*, not navigation — it biases drift sorting and the outline pass, nothing more.
 

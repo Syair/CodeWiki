@@ -1,11 +1,11 @@
 ---
 title: Page prompt template
 type: module
-generated_at_sha: 8b5f093
-generated_at: 2026-07-22T02:55:07.907Z
+generated_at_sha: 202f104
+generated_at: 2026-08-03T01:14:46.872Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/lib/wiki/prompts.ts
@@ -65,8 +65,8 @@ references:
   - kind: symbol
     path: src/lib/wiki/authoring-guide.ts
     symbol: CONTENT_GUIDANCE
-    body_hash: 261b256fe7c4b499
-    signature_hash: 3f264a9a90bfb528
+    body_hash: c0d79a342f5b0ea7
+    signature_hash: e0f57a061159bfe8
   - kind: symbol
     path: src/lib/wiki/authoring-guide.ts
     symbol: SELF_REVIEW_GUIDANCE
@@ -75,7 +75,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/generate-page.ts
     symbol: generatePage
-    body_hash: ff1bf518634079ab
+    body_hash: 8574c1e15aa5b864
     signature_hash: 446e67d21ca98495
   - kind: symbol
     path: src/lib/wiki/grouped-generation.ts
@@ -84,6 +84,7 @@ references:
     signature_hash: aea34b4f64e479af
   - kind: file
     path: docs/adr/0007-generation-flow.md
+    body_hash: 8f19a0b98b555d24
 capabilities:
   - path: src/lib/wiki/prompts.ts
     symbol: buildPagePrompt
@@ -124,7 +125,7 @@ capabilities:
 id: 01KY3W41KH92AEXSG11KV8DYRK
 provenance: outline
 purpose: Documents buildPagePrompt in src/lib/wiki/prompts.ts — the single agent-neutral prompt template (ADR-0007) that both the interactive per-page generator (generate-page.ts) and the batch growth path (grouped-generation.ts) call to ask an agent to write one new wiki page. The revie…
-parent: 01KYHE0H93E44PVDGBNQPC65DA
+parent: 01KY44PY8FWM73B2HB4GT3MG76
 ---
 
 `buildPagePrompt` (`src/lib/wiki/prompts.ts`) assembles the single text prompt an AI agent receives when CodeWiki asks it to write one new wiki page. It takes a `PagePromptInput` describing the topic, and returns a fully composed instruction string — nothing else in the pipeline builds this text independently.
@@ -167,7 +168,7 @@ parent: 01KYHE0H93E44PVDGBNQPC65DA
 4. **Title rule** — `${TITLE_RULE_PROMPT}` plus an appended "Keep it under ~50 characters." `TITLE_RULE_PROMPT` (<Citation path="src/lib/wiki/title-rule.ts" symbol="TITLE_RULE_PROMPT" />) is the same topic-noun-phrase rule the post-generation validator (`validateTitle`) enforces, so the instruction and the check never drift.
 5. **Frontmatter shape** — via `frontmatterShapeSection()`, described below.
 6. **Capabilities / component rules** — the "Capabilities — the reuse surface" heading followed by `CAPABILITY_RULES`, then `componentRulesSection()` — both imported from `authoring-guide.ts` rather than written locally in `prompts.ts`.
-7. **Content guidance and self-review checklist** — the `CONTENT_GUIDANCE` block (readability, component-choice heuristics, per-type intent) followed by a "Pre-submit self-review" heading and `SELF_REVIEW_GUIDANCE`, also both from `authoring-guide.ts`.
+7. **Content guidance and self-review checklist** — the `CONTENT_GUIDANCE` block (including enforced paragraph and unsectioned-prose length gates, reader-question component heuristics, Mermaid JSX syntax, and per-type intent) followed by a "Pre-submit self-review" heading and `SELF_REVIEW_GUIDANCE`, also both from `authoring-guide.ts`.
 8. **Existing-pages cross-link block** — via `existingPagesSection(input.existingPages ?? [])`, described below.
 9. **Planning brief** — if `planningBrief` was supplied, an "## Relevant wiki structure" section wrapping it in a fenced JSON block; otherwise this contributes nothing.
 10. **Source-of-truth closer** — a fixed reminder that the agent is in the codebase directory and must not invent paths or symbols, ending with "Respond now with the fenced MDX block followed by the exact completion marker."
@@ -204,7 +205,7 @@ If `existingPages` is empty, `existingPagesSection` returns an empty string and 
 
 Per `docs/adr/0007-generation-flow.md`, CodeWiki's generation prompts are **agent-neutral in v1**: one template per task, used unmodified regardless of which coding-agent CLI the user picked. `buildPagePrompt` is that template for the page-generation task, and both callers that produce brand-new pages go through it:
 
-- <Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" /> calls it for the interactive single-page path — a user asks for one page, gets one prompt, one agent invocation, one validated result.
+- <Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" /> calls it for the interactive single-page path — a user asks for one page, gets one prompt, and the output goes through validation with at most one follow-up invocation.
 - <Citation path="src/lib/wiki/grouped-generation.ts" symbol="generatePageGroup" /> calls it once per page when the batch/growth path asks one agent to produce several pages in a single response — each page still gets its own `buildPagePrompt` output, individually stamped with that page's `topic`, `purpose`, and `planningBrief`, then wrapped together in a shared manifest-and-sections contract.
 
 Because both callers hand `buildPagePrompt` the same `PagePromptInput` shape and get back the same composed text, neither can silently ask an agent for a different frontmatter shape, a different title rule, or different component rules than the other — any change to what CodeWiki asks agents to produce happens once, in this function, and both the single-page and batch paths pick it up together. See <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" /> for how the single-page caller uses this prompt end to end, and <CrossLink id="01KX7PCYY8QTWB5N5RB4PSKZYM" page="The shared authoring contract" /> for how the same `authoring-guide.ts` sections this prompt pulls in are also served to Direct authors outside the agent-prompt path.

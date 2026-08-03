@@ -1,23 +1,23 @@
 ---
 title: Graph route entry
 type: flow
-generated_at_sha: 8b5f093
-generated_at: 2026-07-22T04:03:12.708Z
+generated_at_sha: 202f104
+generated_at: 2026-08-03T00:44:36.031Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/app/(app)/wiki/graph/page.tsx
     symbol: GraphPage
-    body_hash: d609a5ee8d343d37
-    signature_hash: 76c03328ebf38b5d
+    body_hash: e883a7789f5c0205
+    signature_hash: 6c641c5fe63a86a1
   - kind: lines
     path: src/app/(app)/wiki/graph/page.tsx
     lines:
       - 5
       - 5
-    body_hash: 31d6de66206ab341
+    body_hash: 085177ef1d0cedc4
   - kind: symbol
     path: src/lib/wiki/target.ts
     symbol: resolveAppWikiTarget
@@ -51,8 +51,8 @@ references:
   - kind: symbol
     path: src/components/wiki/graph/graph-view.tsx
     symbol: GraphView
-    body_hash: 6637950dd86633db
-    signature_hash: 58862bbe3419f22f
+    body_hash: 935cbb55e99f8031
+    signature_hash: 4ae1b85fb11cd285
 capabilities:
   - path: src/lib/wiki/target.ts
     symbol: resolveAppWikiTarget
@@ -72,12 +72,12 @@ purpose: "Documents the small but pivotal server component at src/app/(app)/wiki
 parent: 01KX7PFNH95EF42Y5ZBTCSN8FF
 ---
 
-`GraphPage` (`src/app/(app)/wiki/graph/page.tsx`) is the server component behind `/wiki/graph`. It is deliberately thin: it resolves the active wiki, computes the entire page graph, reads one optional query param, and hands both off to a client component. It renders no graph itself.
+`GraphPage` (`src/app/(app)/wiki/graph/page.tsx`) is the server component behind `/wiki/graph`. It is deliberately thin: it resolves the active wiki, computes the entire page graph, parses the complete graph view state from the URL, and hands both off to a client component. It renders no graph itself.
 
 <AtAGlance
-  purpose="Boot the /wiki/graph route: resolve the active wiki, compute the page graph fresh, and pass an optional focus target to the client shell."
-  inputs="Request searchParams (optional `focus`); the registry-resolved WikiTarget"
-  outputs="A GraphView element wired with PageGraphData and currentSlug"
+  purpose="Boot the /wiki/graph route: resolve the active wiki, compute the page graph fresh, parse the URL view state, and pass the packed graph plus initial state to the client shell."
+  inputs="Request searchParams (the graph URL view state); the registry-resolved WikiTarget"
+  outputs="A GraphView element wired with a packed graph payload and parsed initialView"
   guarantees="The graph reflects the wiki's current on-disk state on every load — never a cached or stale build-time snapshot"
   boundary="Data assembly only; all rendering, filtering, search, and drift/overlay interaction lives in GraphView and GraphCanvas"
 />
@@ -88,14 +88,14 @@ parent: 01KX7PFNH95EF42Y5ZBTCSN8FF
 <Step number={1} title="Resolve the WikiTarget">
 `GraphPage` calls <Citation path="src/lib/wiki/target.ts" symbol="resolveAppWikiTarget" /> to get `{ cwd, wikiDir }` for whichever codebase the app process is currently pointed at — honouring the top-bar project switcher and any `outputPath` override. This is the same GUI-facing resolver every other `/wiki/*` route uses; see <CrossLink id="01KWBD2EFZC94VR7PJ69E4ESYG" page="WikiTarget — { cwd, wikiDir }" /> for the full resolution chain.
 </Step>
-<Step number={2} title="Read the optional focus param">
-In parallel with step 1, the component awaits `searchParams` and destructures `focus`. `searchParams` is a `Promise<{ focus?: string }>` in this route (Next.js App Router's async search-params contract), so both awaits run together via `Promise.all` rather than sequentially.
+<Step number={2} title="Read the URL view state">
+In parallel with step 1, the component awaits `searchParams` as a `Record<string, string | string[] | undefined>`. It converts that record with `searchParamsFrom` and parses the complete URL state — `focus`, `file`, `query`, type filters, drift, overlap, and hull toggles — with `parseGraphState(..., TYPE_ORDER)`. Both awaits still run together via `Promise.all`, so target resolution and request-state reading are concurrent.
 </Step>
 <Step number={3} title="Compute the page graph">
-Once `wikiDir` is known, `GraphPage` calls <Citation path="src/lib/wiki/page-graph.ts" symbol="buildPageGraphData" />`(wikiDir)`, which loads the wiki's pages and routing map, scans every `<CrossLink>` in every page body, and returns a complete `PageGraphData` payload — see the shape below.
+Once `wikiDir` is known, `GraphPage` calls <Citation path="src/lib/wiki/page-graph.ts" symbol="buildPageGraphData" />`(wikiDir)`, which loads the wiki's pages and routing map, scans every `<CrossLink>` in every page body, and returns a complete `PageGraphData` payload. The route then passes that result through `packGraphPayload` before handing it to the client — see the shape below.
 </Step>
 <Step number={4} title="Hand off to GraphView">
-The result renders as the `GraphView` component, passed `data={data}` and `currentSlug={focus ?? null}`, inside a `relative min-h-0 flex-1` wrapper `div` that gives the client shell a sized, positioned container to fill. From here, `GraphPage`'s job is done.
+The packed graph and parsed URL state render as the `GraphView` component, passed `data={data}` and `initialView={initialView}`, inside a `relative min-h-0 flex-1` wrapper `div` that gives the client shell a sized, positioned container to fill. The route also adds an `sr-only` `<h1>` labelled `Page graph` so the full-bleed canvas has a document-outline name. From here, `GraphPage`'s job is done.
 </Step>
 </StepList>
 
@@ -114,18 +114,18 @@ The result renders as the `GraphView` component, passed `data={data}` and `curre
     GraphPage->>Target: resolveAppWikiTarget()
     Target-->>GraphPage: { cwd, wikiDir }
   and read searchParams
-    GraphPage->>GraphPage: await searchParams -> { focus }
+    GraphPage->>GraphPage: await searchParams -> URL view-state record
   end
   GraphPage->>Graph: buildPageGraphData(wikiDir)
   Graph-->>GraphPage: PageGraphData
-  GraphPage-->>Browser: renders GraphView with data, currentSlug=focus
+  GraphPage-->>Browser: renders GraphView with packed data, initialView
   Browser->>View: mount, hydrate
-  View->>View: preselect + center node for currentSlug`}
+  View->>View: initialize filters, overlays, query, and focus from initialView`}
 />
 
 ## Why `force-dynamic`
 
-The file sets `export const dynamic = "force-dynamic"` at module scope. Next.js would otherwise be free to statically render this route at build time (or cache the render), since nothing in the component reads request-specific data like cookies or headers directly — the graph inputs come from the filesystem via `wikiDir`.
+The file sets `export const dynamic = "force-dynamic"` at module scope. Next.js would otherwise be free to statically render this route at build time (or cache the render). The route reads request-specific URL view state, while the graph inputs come from the filesystem via `wikiDir`; `force-dynamic` keeps both the view state and filesystem-derived graph aligned on every request.
 
 That default would be wrong here. The page graph is a live derivative of whatever's currently on disk: pages get generated, merged, dissolved, and re-linked continuously (see <CrossLink id="01KYHE0H93E44PVDGBNQPC65DA" page="Content generation and indexing" />), and each of those writes should be visible on the very next graph load — not after a rebuild. <Citation path="src/lib/wiki/page-graph.ts" symbol="buildPageGraphData" /> itself is documented as "computed at view time from the pages on disk," the same server-rendered-human-view rationale ADR-0016 gives for *not* materializing the graph into the committed routing map. `force-dynamic` is the route-level enforcement of that same decision: it opts the whole page out of static generation and full-route caching so every request re-runs steps 1–3 against the current filesystem state.
 
@@ -135,9 +135,9 @@ This mirrors the drift dashboard's route, documented in <CrossLink id="01KXMSHZZ
 
 ## The `PageGraphData` payload
 
-<Citation path="src/lib/wiki/page-graph.ts" symbol="buildPageGraphData" /> returns everything `GraphView` needs to render and interact with the graph, computed once per request:
+<Citation path="src/lib/wiki/page-graph.ts" symbol="buildPageGraphData" /> builds the rich `PageGraphData` once per request. Before crossing the server/client boundary, `GraphPage` packs it with `packGraphPayload`; `GraphView` expands it with `unpackGraphPayload` once:
 
-<DataShape name="PageGraphData" description="The full page-graph payload crossing the server/client boundary.">
+<DataShape name="PageGraphData" description="The full page-graph shape before compact server/client packing.">
 | Field | Type | Meaning | Example |
 | --- | --- | --- | --- |
 | nodes | `GraphNode[]` | One entry per page in the routing map: id, slug, title, type, forest parent id, and whether it's an orphan (no inbound cross-link, Overview exempt) | `{ id: "01K...", slug: "graph-route-entry", title: "Graph route entry", type: "flow", parent: null, isOrphan: false }` |
@@ -150,14 +150,14 @@ Nodes come from the wiki's routing map, rebuilding it once via `ensureRoutingMap
 
 ## The `focus` param and "you are here"
 
-`focus` is the route's one piece of request-specific input. `GraphPage` passes it straight through as `currentSlug` — no validation, no lookup against the graph — because that's `GraphView`'s job. On the client, `GraphView` resolves `currentSlug` against a `slug → id` map built from `data.nodes`; if it matches a real page, that node's id seeds the initial `selectedId` state and bumps a `centerSignal` counter that `GraphCanvas` uses to pan/zoom the layout onto it as soon as it mounts (see <Citation path="src/components/wiki/graph/graph-view.tsx" symbol="GraphView" />).
+`focus` is one field in the route's request-specific graph view state. `GraphPage` parses the full URL into `initialView` and passes it to `GraphView`; the route does not look `focus` up against the graph. Inside `GraphView`, `initialView.focus` becomes the internal `currentSlug`, which is resolved against a `slug → id` map built from `data.nodes`; if it matches a real page, that node's id seeds the initial `selectedId` state and bumps a `centerSignal` counter that `GraphCanvas` uses to pan/zoom the layout onto it as soon as it mounts (see <Citation path="src/components/wiki/graph/graph-view.tsx" symbol="GraphView" />).
 
-This is the mechanism a reader-facing "view in the graph" link elsewhere in the app can use: navigating to `/wiki/graph?focus=<slug>` lands the reader with that page already selected and centered, rather than dropped into the graph's default force-directed layout with nothing highlighted. If `focus` is absent, malformed, or names a slug with no matching node, `currentSlug` (or its failed lookup) simply leaves `selectedId` `null` and the graph opens unfocused — there's no error path to reason about here.
+This remains the mechanism a reader-facing "view in the graph" link elsewhere in the app can use: navigating to `/wiki/graph?focus=<slug>` lands the reader with that page already selected and centered, while the other URL state (filters, query, overlays, or a focused file) can travel with the same link. If `focus` is absent or names a slug with no matching node, the lookup simply leaves `selectedId` `null` and the graph opens unfocused; hand-edited values are tolerated rather than treated as an error.
 
 <Note type="warning">
-`GraphView`'s prop is named `currentSlug` and is matched against each node's `slug` field, not its `id`. A caller building the `focus` query param must pass the page's **slug**, not its immutable id — passing an id will silently fail to preselect anything, since ids and slugs are different identifiers (see <CrossLink id="01KX7S58SQ44W5XRXE3C3CPYDS" page="The immutable page id" />).
+`GraphView` derives its internal `currentSlug` from `initialView.focus` and matches it against each node's `slug` field, not its `id`. A caller building the `focus` query param must pass the page's **slug**, not its immutable id — passing an id will silently fail to preselect anything, since ids and slugs are different identifiers (see <CrossLink id="01KX7S58SQ44W5XRXE3C3CPYDS" page="The immutable page id" />).
 </Note>
 
 ## Where responsibility ends
 
-Everything past the point where `GraphPage` renders `GraphView` with `data` and `currentSlug` is out of scope for this page. `GraphPage` never touches node positions, filtering by type, text search, drift overlays, the code-neighborhood focus, or Louvain community hulls — all of that state and interaction lives client-side in `GraphView`, which delegates actual drawing to the sigma-backed `GraphCanvas`. Those are documented in <CrossLink id="01KX7PFNH95EF42Y5ZBTCSN8FF" page="The knowledge graph view" /> and <CrossLink id="01KY2SNBDJEQ1X4M4QK71B2YV3" page="GraphCanvas" />.
+Everything past the point where `GraphPage` renders `GraphView` with the packed `data` and parsed `initialView` is out of scope for this page. `GraphPage` never touches node positions, filtering by type, text search, drift overlays, the code-neighborhood focus, or Louvain community hulls — all of that state and interaction lives client-side in `GraphView`, which delegates actual drawing to the sigma-backed `GraphCanvas`. Those are documented in <CrossLink id="01KX7PFNH95EF42Y5ZBTCSN8FF" page="The knowledge graph view" /> and <CrossLink id="01KY2SNBDJEQ1X4M4QK71B2YV3" page="GraphCanvas" />.

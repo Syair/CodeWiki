@@ -1,11 +1,11 @@
 ---
 title: Frontmatter split/join
 type: module
-generated_at_sha: 680b295
-generated_at: 2026-07-21T17:17:01.525Z
+generated_at_sha: 202f104
+generated_at: 2026-08-03T00:44:35.798Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/lib/drift/frontmatter.ts
@@ -32,11 +32,11 @@ references:
     lines:
       - 30
       - 38
-    body_hash: 05fc0737bc6640ff
+    body_hash: 4dec69f04e4f8918
   - kind: symbol
     path: src/lib/wiki/schema.ts
     symbol: FrontmatterSchema
-    body_hash: eb72fc278e84331a
+    body_hash: fe079372c0b67e05
     signature_hash: 70dfa3e26592e101
   - kind: symbol
     path: src/lib/wiki/read.ts
@@ -45,16 +45,22 @@ references:
     signature_hash: c0a5e2982c7cf69a
   - kind: file
     path: src/lib/wiki/save-page.ts
+    body_hash: 4727926461c57eab
   - kind: file
     path: src/lib/wiki/routing-map.ts
+    body_hash: 1a69666b121810c6
   - kind: file
     path: src/lib/wiki/generate-page.ts
+    body_hash: 0b758e599c62b62c
   - kind: file
     path: src/lib/wiki/commit.ts
+    body_hash: e52c4a475fbe35de
   - kind: file
     path: src/lib/mcp/operations.ts
+    body_hash: 7a8c446c3310ad20
   - kind: file
     path: src/app/api/drift/route.ts
+    body_hash: 1bcad91ecb65159e
 capabilities:
   - path: src/lib/drift/frontmatter.ts
     symbol: splitPage
@@ -94,7 +100,7 @@ Drift, save, and indexing work need more than scalars: the full `references:` ar
 
 Bare YAML scalars are typed by shape, not by the schema they'll eventually be checked against. A git short-sha like `9e55896` is syntactically valid YAML **scientific notation** (`9` × 10^`55896`), so an unquoted `generated_at_sha: 9e55896` parses to a JavaScript number — which floating point represents as `Infinity`. `FrontmatterSchema`'s `z.string()` check then fails, and the entire page silently drops out of drift, catch-up, the sidebar, and the routing map.
 
-`requoteStringScalars` guards against exactly this. It scans each top-level line of the raw YAML, and for any key in `STRING_SCALAR_KEYS` (`id`, `title`, `type`, `parent`, `provenance`, `generated_at_sha`, `generated_at`) whose value matches `YAML_COERCIBLE` — numbers, sci-notation, booleans, `null`/`~`, `.inf`/`.nan` — it wraps the value in quotes before `parse` ever sees it. It only touches unindented, unquoted, un-nested lines, so `references:` entries and `lines: [1, 9]` are left alone.
+`requoteStringScalars` guards against exactly this. It scans each top-level line of the raw YAML, and for any key in `STRING_SCALAR_KEYS` (`id`, `title`, `type`, `parent`, `provenance`, `generated_at_sha`, `generated_at`, `verified_at_sha`, `verified_at`) whose value matches `YAML_COERCIBLE` — numbers, sci-notation, booleans, `null`/`~`, `.inf`/`.nan` — it wraps the value in quotes before `parse` ever sees it. It only touches unindented, unquoted, un-nested lines, so `references:` entries and `lines: [1, 9]` are left alone.
 
 <WorkedExample title="A short-sha survives requoting" takeaway="Without requoting the page vanishes from every drift sweep; with it, the value round-trips as the string it always was.">
 Raw frontmatter line: `generated_at_sha: 9e55896`
@@ -106,7 +112,7 @@ Raw frontmatter line: `generated_at_sha: 9e55896`
 Had the line gone unquoted, `parse` would return `Infinity` for that field, `FrontmatterSchema.safeParse` would fail, and `splitPage` would return `null` — the page treated as having unknown drift status, not flagged as broken.
 </WorkedExample>
 
-The same hazard applies to an all-digit sha or a numeric-looking `title` (e.g. `title: 404`) — anything shaped like a number, bool, or null token in one of the seven guarded keys.
+The same hazard applies to an all-digit sha or a numeric-looking `title` (e.g. `title: 404`) — anything shaped like a number, bool, or null token in one of the nine guarded keys.
 
 ## splitPage
 

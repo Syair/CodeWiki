@@ -1,16 +1,16 @@
 ---
 title: SourceWireResponse type
 type: module
-generated_at_sha: e728891
-generated_at: 2026-07-24T00:22:10.484Z
+generated_at_sha: 202f104
+generated_at: 2026-08-03T02:11:26.521Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/lib/source/wire.ts
     symbol: SourceWireResponse
-    body_hash: 8a9bef81cd63bf2a
+    body_hash: 4e74b6aca26db5b9
     signature_hash: 8cf8495f604d082f
   - kind: symbol
     path: src/lib/source/window.ts
@@ -25,7 +25,7 @@ references:
   - kind: symbol
     path: src/components/wiki/citation-modal.tsx
     symbol: CitationModal
-    body_hash: a599b78717d05246
+    body_hash: 37669a0ccb911d87
     signature_hash: b613a4a683b33e91
   - kind: symbol
     path: src/lib/source/editor-uri.ts
@@ -60,11 +60,11 @@ parent: 01KX7P7BH0MM7NP7BXM9SYFNJA
 | --- | --- | --- | --- |
 | `path`, `ext`, `symbol`, `symbolLine`, `startLine`, `endLine`, `totalLines`, `body`, `truncated`, `byteCapped` | *(inherited)* | The transport-neutral window — see `SourceWindow` | `startLine: 12, endLine: 42` |
 | `editorUri` | `string` | Absolute `vscode://file/...` deep link, built after containment succeeds | `"vscode://file/C:/repo/src/x.ts:14"` |
-| `linesHtml` | `string[] \| null` | Per-line Shiki-highlighted HTML; `null` when the extension has no configured language | `["<span style=...>", ...]` |
+| `linesHtml` | `string[] \| null` | Per-line Shiki-highlighted HTML using `--shiki-light`/`--shiki-dark` token variables; `null` when the language isn't highlightable | `["<span style=...>", ...]` |
 | `citedBy` | `{ id: string; slug: string; title: string }[]` | Reverse index: other wiki pages that cite this same file | `[{ id: "01K...", slug: "auth", title: "Auth flow" }]` |
 </DataShape>
 
-Every field this type adds is documented inline with a one-line comment explaining *why* it exists (e.g. why `linesHtml` can be `null`), which is worth reading directly in the source rather than repeating here.
+Each field this type adds is documented inline with a comment explaining *why* it exists (including why `linesHtml` can be `null`), and the comments are worth reading directly in the source rather than repeating here.
 
 <Note type="info">
 The windowing fields (`startLine`, `truncated`, `byteCapped`, symbol anchoring, etc.) are **not** re-explained on this page — see <CrossLink id="01KX7P7BH0MM7NP7BXM9SYFNJA" page="Source window primitive" /> for what they mean and how they're computed.
@@ -106,7 +106,7 @@ return NextResponse.json(body);
 ```
 
 - `editorUri` comes from <Citation path="src/lib/source/editor-uri.ts" symbol="vscodeFileUri" />, given the resolved absolute path and the window's `symbolLine`.
-- `linesHtml` comes from the route's own `highlightLines` helper, which runs the window's `body` through Shiki per extension and returns `null` on any failure or unrecognized language — the client is expected to fall back to plain text.
+- `linesHtml` comes from the route's own `highlightLines` helper, which runs the window's `body` through Shiki per extension and returns `null` when the language isn't highlightable — the client is expected to fall back to plain text. Its tokens use `--shiki-light`/`--shiki-dark` variables instead of a baked-in color, so one cached payload works in either reader theme.
 - `citedBy` comes from `citingPagesFor(wikiDir, w.path, ...)` in the routing map — the reverse index of pages that reference this file.
 
 Because the `body: SourceWireResponse = { ... }` annotation is checked at compile time, forgetting a field, misspelling one, or getting a type wrong (e.g. returning `string` instead of `string[] | null` for `linesHtml`) fails the build before it ever reaches a reader.

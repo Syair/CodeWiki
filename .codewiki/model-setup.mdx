@@ -1,8 +1,8 @@
 ---
 title: Model setup
 type: flow
-generated_at_sha: bd550cc
-generated_at: 2026-08-01T07:52:28.450Z
+generated_at_sha: 202f104
+generated_at: 2026-08-03T01:03:26.229Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -35,7 +35,7 @@ references:
   - kind: symbol
     path: src/lib/agents/preferences.ts
     symbol: AGENT_FEATURE_PROFILES
-    body_hash: c4702df13df96398
+    body_hash: 33569210691436f9
     signature_hash: f534be1a1f576dcf
   - kind: symbol
     path: src/components/wiki/deepseek-credential-control.tsx
@@ -151,7 +151,7 @@ The credential control handles its own save and remove mutations. After a succes
 | --- | --- | --- |
 | `planning` | Planning & survey | Codebase survey, structure proposals, Coverage, Area planning, Discovery, and re-proposals |
 | `generation` | Page writing | New pages, approved planning batches, and content expanded from a selection |
-| `maintenance` | Maintenance | Stale-page refresh, regeneration, malformed-page repair, and graph repair |
+| `maintenance` | Maintenance | Categorization, stale-page refresh, regeneration, malformed-page repair, and graph repair |
 
 For each section, the component reads `selections[profile.id]`. When that selection has an `agentId`, `AgentModelBadge` displays the current Agent, model, and effort with `prefix="Current"`; when no Agent is resolved, the badge is omitted. <Citation path="src/components/wiki/agent-model-control.tsx" symbol="AgentModelBadge" />
 

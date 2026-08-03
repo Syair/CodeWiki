@@ -1,11 +1,11 @@
 ---
 title: Area clustering
 type: flow
-generated_at_sha: 79ee748
-generated_at: 2026-07-08T06:30:51.136Z
+generated_at_sha: 34a5086
+generated_at: 2026-08-02T23:36:41.731Z
 generated_by:
-  agent_id: claude
-  version: 2.1.204 (Claude Code)
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/lib/wiki/code-graph/cluster.ts
@@ -30,7 +30,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/code-graph/cluster.ts
     symbol: cohesion
-    body_hash: d2b0b2af46179b86
+    body_hash: ada6f1737442f67c
     signature_hash: c5575187cecffb5f
   - kind: symbol
     path: src/lib/wiki/code-graph/cluster.ts
@@ -40,7 +40,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/code-graph/cluster.ts
     symbol: induceSubgraph
-    body_hash: 19b82bdce4ac8ec7
+    body_hash: b89f12e7ae137121
     signature_hash: 0cf87ebbc86119ea
   - kind: symbol
     path: src/lib/wiki/code-graph/cluster.ts
@@ -70,8 +70,8 @@ references:
   - kind: symbol
     path: src/lib/wiki/code-graph/build.ts
     symbol: computeAreas
-    body_hash: 70fc89d1ab476b3b
-    signature_hash: 9c10e85bf1279ba1
+    body_hash: 813bdf970c83e979
+    signature_hash: afebac9404fff909
   - kind: symbol
     path: src/lib/wiki/code-graph/build.ts
     symbol: writeClustersArtifact
@@ -85,8 +85,8 @@ references:
   - kind: symbol
     path: src/lib/wiki/code-graph/area-outline.ts
     symbol: bootstrapCodeGraph
-    body_hash: b33cb551b71be50d
-    signature_hash: ccc29e64f9156fac
+    body_hash: 2d616cdc4a0d53d7
+    signature_hash: e9ef87e105c4df4f
 id: 01KWBCRZ4SDTJPMEAMWSX51ECK
 provenance: outline
 parent: 01KVVYDKKCYH7BVQH2V7XA6S04
@@ -156,13 +156,18 @@ The idea is borrowed from graphify's `cluster.py` / `analyze.py` (MIT — Copyri
   if (n < 2) return 1;
   const inside = new Set(files);
   let internal = 0;
-  graph.forEachEdge((_e, _attr, source, target) => {
-    if (inside.has(source) && inside.has(target)) internal++;
-  });
+  for (const f of files) {
+    if (!graph.hasNode(f)) continue; // a file outside the graph has no edges
+    graph.forEachEdge(f, (_e, _attr, source, target) => {
+      // Both ends see the edge; count it only from the end it is stored under.
+      if (source !== f) return;
+      if (inside.has(target)) internal++;
+    });
+  }
   return internal / ((n * (n - 1)) / 2);
 }`}</CodeEmbed>
 
-`cohesion` counts **distinct internal edges** divided by the maximum possible (`n*(n-1)/2`) — a density in `[0, 1]`. Edge *weights* are deliberately ignored: this asks "how tangled are these files?", not "how much import traffic flows?". Fewer than two files is trivially cohesive (`1`).
+`cohesion` counts **distinct internal edges** among the listed files that are present in the graph, divided by the maximum possible (`n*(n-1)/2`) — a density in `[0, 1]`. Files absent from the graph contribute no internal edges. Edge *weights* are deliberately ignored: this asks `how tangled are these files?`, not `how much import traffic flows?`. Fewer than two files is trivially cohesive (`1`).
 
 ### The per-community seed (FNV fold)
 

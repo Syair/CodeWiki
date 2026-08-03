@@ -1,11 +1,11 @@
 ---
 title: Planning throughput persistence
 type: module
-generated_at_sha: 8b5f093
-generated_at: 2026-07-21T00:00:00.000Z
+generated_at_sha: 202f104
+generated_at: 2026-08-03T01:36:10.672Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/lib/wiki/planning-throughput-service.ts
@@ -35,7 +35,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/planning-throughput-history.ts
     symbol: upsertPlanningRunHistory
-    body_hash: 69625a079d63604a
+    body_hash: e9376e75db4292f5
     signature_hash: 0cafefb7ec27a830
   - kind: symbol
     path: src/lib/wiki/planning-throughput-history.ts
@@ -55,7 +55,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/planning-throughput.ts
     symbol: PlanningRunSummary
-    body_hash: 4cd53dd6a56083bc
+    body_hash: 1b91e77dd0dcc5fd
     signature_hash: bc5007b811c086da
 capabilities:
   - path: src/lib/wiki/planning-throughput-service.ts
@@ -80,7 +80,7 @@ capabilities:
     symbol: upsertPlanningRunHistory
     purpose: insert or update one Planning run summary in the bounded on-disk history, deduped by runId and capped in size
     status: exported
-    body_hash: 69625a079d63604a
+    body_hash: e9376e75db4292f5
     signature_hash: 0cafefb7ec27a830
 id: 01KY3WX1ANQG62XQKWNTRCKHCN
 provenance: outline
@@ -119,7 +119,7 @@ Callers can skip inference entirely by passing `status` directly — `outline-op
 
 ## Building and handing off the summary
 
-Once a status is settled, `persistPlanningThroughput` calls `terminalPlanningThroughput(projectPath, status)` in `outline-state.ts`. That function re-reads the same `getState` snapshot, assembles a `PlanningRunSummary` from the run's `throughput` counters, `tokenUsage`, and `batch` (the per-page results), stamps the state's `throughputSummary`, and returns the finished object. `persistPlanningThroughput` then hands that summary to `upsertPlanningRunHistory(wikiDir, summary)` before returning it to its caller.
+Once a status is settled, `persistPlanningThroughput` calls `terminalPlanningThroughput(projectPath, status)` in `outline-state.ts`. That function re-reads the same `getState` snapshot, assembles a `PlanningRunSummary` from the run's `throughput` counters, `tokenUsage`, and `batch` (the per-page results), including bounded invocation attribution, aggregated stage costs, and any `tool-budget-exhausted` marker, stamps the state's `throughputSummary`, and returns the finished object. `persistPlanningThroughput` then hands that summary to `upsertPlanningRunHistory(wikiDir, summary)` before returning it to its caller.
 
 <Mermaid
   title="From a terminal phase transition to a saved history entry"
@@ -171,7 +171,7 @@ Sorts the merged list by `finishedAt` descending (`b.finishedAt.localeCompare(a.
 Slices to the first 20 entries, dropping the oldest runs once the list grows past the cap.
 </Step>
 <Step number={5} title="Write atomically">
-Ensures the `.cache` directory exists (`mkdir` with `recursive: true`), writes the full JSON array to a uniquely-named temp file (`<path>.<pid>.<random>.tmp`), then `rename`s it over the real path.
+Ensures the `.cache` directory exists (`mkdir` with `recursive: true`), then passes the complete serialized JSON array to `atomicReplace` for the file replacement.
 </Step>
 </StepList>
 

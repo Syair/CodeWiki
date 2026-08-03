@@ -1,22 +1,22 @@
 ---
 title: Consolidate review screen
 type: module
-generated_at_sha: 8b5f093
-generated_at: 2026-07-21T00:00:00.000Z
+generated_at_sha: 34a5086
+generated_at: 2026-08-02T23:48:17.449Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/app/(app)/wiki/consolidate/page.tsx
     symbol: ConsolidatePage
-    body_hash: e7694de2e82e0e11
-    signature_hash: 8c4859e91a59238d
+    body_hash: d84b737f77566a53
+    signature_hash: 315f2aed1dfa076d
   - kind: symbol
     path: src/components/wiki/consolidate-view.tsx
     symbol: ConsolidateView
-    body_hash: b80e49b4945b641d
-    signature_hash: 564882830a4e58f1
+    body_hash: 92f1dbb3c999106c
+    signature_hash: 47e8f44b9de5cfe0
   - kind: symbol
     path: src/components/wiki/consolidate-view.tsx
     symbol: fetchConsolidation
@@ -31,16 +31,16 @@ references:
     path: src/components/wiki/consolidate-view.tsx
     symbol: mergeKey
     body_hash: 23ab070a3107ce48
-    signature_hash: d8020aa410596b2e
+    signature_hash: f9ac99b141113d4d
   - kind: symbol
     path: src/components/wiki/consolidate-view.tsx
     symbol: reparentKey
     body_hash: 122a66b6216529ac
-    signature_hash: 84a0a76357357e4e
+    signature_hash: 6e91c7d1d587fddb
   - kind: symbol
     path: src/components/wiki/consolidate-view.tsx
     symbol: LoadedView
-    body_hash: 2935042e513a90ad
+    body_hash: 71a3fc6baecdc4af
     signature_hash: 2369f46307f24f17
   - kind: symbol
     path: src/components/wiki/consolidate-view.tsx
@@ -80,7 +80,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/consolidate.ts
     symbol: EnrichedReparent
-    body_hash: 376be4aa45203e93
+    body_hash: b2c99841c96615cc
     signature_hash: fb1d946f175f41c8
   - kind: symbol
     path: src/lib/wiki/consolidate.ts
@@ -95,12 +95,12 @@ references:
   - kind: symbol
     path: src/app/api/consolidate/route.ts
     symbol: GET
-    body_hash: 51beceda061f22ee
+    body_hash: c337a119ea7701d6
     signature_hash: d374f5b7656e2eac
   - kind: symbol
     path: src/app/api/consolidate/route.ts
     symbol: POST
-    body_hash: e4596e5b3ae4aa61
+    body_hash: 5111f1e6bc4bf63e
     signature_hash: 33b4e7726a580bb2
 capabilities:
   - path: src/lib/http/action-result.ts
@@ -115,27 +115,27 @@ purpose: Explains the consolidate route and its client component, the review sur
 parent: 01KWBCRCMDE2QMZME7FGCYFB0D
 ---
 
-The consolidate screen is the review surface at `/wiki/consolidate`: it shows a server-computed merge/re-parent proposal, lets a user pick a subset via checkboxes, and only writes anything once they click Apply. This page documents the screen's own mechanics — its route wrapper, state machine, and rendering — not the detection heuristics behind the proposal, which are covered by <CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" />.
+The consolidate screen is the review surface at `/wiki/consolidate`: its standard mode shows a server-computed merge/re-parent proposal, lets a user pick a subset via checkboxes, and applies those proposal changes only after an explicit Apply action. The same route can enter the Refresh Areas flow when `?refresh=areas` is present; dismissing the standard review advances the consolidation baseline without applying proposal operations. This page documents the standard review flow and the route's mode dispatch — its wrapper, state machine, and rendering — not the detection heuristics behind the merge/re-parent proposal, which are covered by <CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" />.
 
 <AtAGlance
-  purpose="Turn a server-computed consolidation proposal into a user-approved subset of writes."
-  inputs="GET /api/consolidate response (status + enriched proposal)"
-  outputs="POST /api/consolidate {op:'apply'|'mark-consolidated'} request; router navigation"
-  guarantees="Nothing is written until the user clicks Apply; failures degrade to an error message, never a silent no-op."
-  boundary="UI state machine and selection logic only — proposal scoring lives in consolidate.ts"
+  purpose="Dispatch the standard consolidation review or Refresh Areas flow, turning selected work into user-approved writes."
+  inputs="Optional `?refresh=areas` mode; standard mode loads the GET /api/consolidate response"
+  outputs="POST /api/consolidate actions for apply, mark-consolidated, and Refresh Areas preview/apply; router navigation"
+  guarantees="Standard proposal changes require an explicit apply action; standard dismiss only advances the baseline, and failures are surfaced rather than silently ignored."
+  boundary="Mode dispatch, standard review state, and selection logic — proposal scoring lives in consolidate.ts; Refresh Areas planning is handled by its own flow"
 />
 
 ## Route wrapper
 
-<Citation path="src/app/(app)/wiki/consolidate/page.tsx" symbol="ConsolidatePage" /> is a minimal server component: it opts the route out of static rendering (`export const dynamic = "force-dynamic"`, since the proposal must reflect the current routing map on every visit) and renders a scroll container around the client component. All state and data fetching live in `ConsolidateView` itself — the page component carries no props and no logic of its own.
+<Citation path="src/app/(app)/wiki/consolidate/page.tsx" symbol="ConsolidatePage" /> is a server wrapper: it awaits the optional `refresh` query parameter and passes `initialMode` as `refresh-areas` when it equals `areas` (otherwise `standard`) to the client component inside the scroll container. The mode dispatcher and its mode-specific client view own state and data fetching; the route itself only selects the mode and provides the layout.
 
 ## The state machine
 
-<Citation path="src/components/wiki/consolidate-view.tsx" symbol="ConsolidateView" /> holds a single discriminated-union `state` value with five variants: `loading`, `error`, `loaded`, `applying`, `done`. Exactly one of these renders at a time in the component's return block — there's no combination of, say, a spinner overlaying stale data.
+<Citation path="src/components/wiki/consolidate-view.tsx" symbol="ConsolidateView" /> is now a mode dispatcher: it renders `RefreshAreasView` when `initialMode` is `refresh-areas` and otherwise renders `StandardConsolidateView`. The five-variant `loading`, `error`, `loaded`, `applying`, `done` state machine described below belongs to the standard consolidation flow, not to this dispatcher.
 
 <Mermaid
-  title="ConsolidateView state transitions"
-  caption="Loaded is the only state a user can act from; both actions route through applying, and an apply/dismiss failure has no direct path back to loaded except dismiss's own retry."
+  title="Standard consolidation state transitions"
+  caption="In the standard consolidation flow, Loaded is the only state a user can act from; both actions route through applying, and an apply/dismiss failure has no direct path back to loaded except dismiss's own retry."
   chart={`stateDiagram-v2
   [*] --> loading
   loading --> loaded: fetchConsolidation resolves
@@ -152,7 +152,7 @@ The consolidate screen is the review surface at `/wiki/consolidate`: it shows a 
 Entering `error` has no built-in retry button — the error view (in `ConsolidateView`'s render) just shows the message. The only path that re-fetches after a failure is `dismiss`'s catch block, which calls `load()` again; an `apply` failure leaves the user needing to reload the page.
 </Note>
 
-Two separate code paths populate `loaded`: the initial `useEffect` (mount) and the `load` callback (used only by `dismiss`'s error recovery). Both call the same <Citation path="src/components/wiki/consolidate-view.tsx" symbol="fetchConsolidation" /> and then seed selection via <Citation path="src/components/wiki/consolidate-view.tsx" symbol="defaultSelection" />.
+Within the standard consolidation flow, two separate code paths populate `loaded`: the initial `useEffect` (mount) and the `load` callback (used only by `dismiss`'s error recovery). Both call the same <Citation path="src/components/wiki/consolidate-view.tsx" symbol="fetchConsolidation" /> and then seed selection via <Citation path="src/components/wiki/consolidate-view.tsx" symbol="defaultSelection" />.
 
 ## Loading and unwrapping via `readActionResponse`
 
@@ -194,12 +194,12 @@ Selection lives as a `Set<string>` of composite keys built by `mergeKey` (`m:${d
 `apply` filters `data.proposal.merges`/`reparents` down to the selected keys, reshapes each into the `MergeOp`/`ReparentOp` shape the API expects (`{keep, dissolve}` / `{page, newParent}`), and `POST`s `{op: "apply", merges, reparents}`. On success it stores the `ApplyResult` in `state` and calls `router.refresh()` so the server-rendered parts of the app pick up the new routing map. `dismiss` sends `{op: "mark-consolidated"}` instead — it advances the project's consolidation baseline without applying anything, then navigates back to `/` via `router.push`.
 
 <Note type="info">
-Both actions hit the same `/api/consolidate` `POST` handler; the `op` field is what the route's `GET`/`POST` in <Citation path="src/app/api/consolidate/route.ts" symbol="POST" /> branches on. Neither action commits to git — the route's own contract keeps applied changes on disk, uncommitted, which is why `ConsolidateView`'s intro copy tells the user "git is your undo."
+Both standard actions hit the same `/api/consolidate` `POST` handler; the `op` field is what the `POST` handler in <Citation path="src/app/api/consolidate/route.ts" symbol="POST" /> branches on. The same handler also accepts `refresh-areas-preview` and `refresh-areas-apply` for the alternate mode. Neither standard action commits to git — the route's own contract keeps applied changes on disk, uncommitted, which is why the standard review's intro copy tells the user "git is your undo."
 </Note>
 
 ## Rendering: `LoadedView`, `Row`, `DoneView`
 
-<Citation path="src/components/wiki/consolidate-view.tsx" symbol="LoadedView" /> is what renders for the `loaded` state. It shows <Citation path="src/components/wiki/consolidate-view.tsx" symbol="StatusBar" /> (page counts and the "due" badge from `ConsolidationStatus`) above two optional sections — "Merge" and "Re-parent" — each a list of <Citation path="src/components/wiki/consolidate-view.tsx" symbol="Row" /> items. `Row` is the shared checkbox row: a checkbox bound to `selected.has(key)`, the row's own description (children, different per candidate kind), and a score badge formatted by `pct` (`Math.round(score*100)+"%"`). When both `merges` and `reparents` are empty, `LoadedView` renders an empty-state message instead of the two sections.
+<Citation path="src/components/wiki/consolidate-view.tsx" symbol="LoadedView" /> is what renders for the `loaded` state. It shows <Citation path="src/components/wiki/consolidate-view.tsx" symbol="StatusBar" /> (page counts and the "due" badge from `ConsolidationStatus`) above two optional sections — "Merge" and "Re-parent" — each a list of <Citation path="src/components/wiki/consolidate-view.tsx" symbol="Row" /> items. `Row` is the shared checkbox row: a checkbox bound to `selected.has(key)`, the row's own description (children, different per candidate kind), and a score badge formatted by `pct` (`Math.round(score*100)+"%"`). Merge rows show the dissolve and keep pages plus shared-reference count; re-parent rows show a new parent, or an existing parent moving from its current parent to a better-fit proposed parent with the improvement percentage. When both `merges` and `reparents` are empty, `LoadedView` renders an empty-state message instead of the two sections.
 
 The footer bar computes `selectedCount` across both lists and disables the Apply button at zero — a user cannot apply an empty selection, though they can still Dismiss with nothing checked.
 

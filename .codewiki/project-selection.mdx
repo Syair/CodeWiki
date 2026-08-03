@@ -1,16 +1,16 @@
 ---
 title: Project selection
 type: flow
-generated_at_sha: c568508
-generated_at: 2026-07-15T19:59:48.100Z
+generated_at_sha: 202f104
+generated_at: 2026-08-03T01:45:40.978Z
 generated_by:
-  agent_id: claude
-  version: 2.1.210 (Claude Code)
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/components/project-switcher.tsx
     symbol: ProjectSwitcher
-    body_hash: 6bb53f0440599c69
+    body_hash: 33c4e9fbc7d4c23d
     signature_hash: 69659ac5f3bd6d0e
   - kind: symbol
     path: src/app/api/projects/current/route.ts
@@ -20,17 +20,17 @@ references:
   - kind: symbol
     path: src/lib/projects/registry.ts
     symbol: setCurrentProject
-    body_hash: 91959706ddaf96e6
+    body_hash: ed16cb986aeac4b1
     signature_hash: 4dc91f8b5d45afae
   - kind: symbol
     path: src/lib/projects/registry.ts
     symbol: loadRegistry
-    body_hash: 5fcd3a1fb892805b
+    body_hash: 4f55a8c2085d2ca8
     signature_hash: fd2db3a46b6e9a14
   - kind: symbol
     path: src/lib/projects/registry.ts
     symbol: getCurrentProject
-    body_hash: 4e497aa967cd044b
+    body_hash: a9c886e7dc0c609e
     signature_hash: 715a34334569e02a
   - kind: symbol
     path: src/lib/projects/registry.ts
@@ -50,7 +50,7 @@ references:
   - kind: symbol
     path: src/app/(app)/layout.tsx
     symbol: AppLayout
-    body_hash: 5eb030d0e560eedc
+    body_hash: 8b32b2df2401d6fd
     signature_hash: dd4fa24aaf17378d
   - kind: symbol
     path: src/app/page.tsx
@@ -83,19 +83,19 @@ capabilities:
     symbol: setCurrentProject
     purpose: change the active/current project the app is showing, persist the selection
     status: exported
-    body_hash: 91959706ddaf96e6
+    body_hash: ed16cb986aeac4b1
     signature_hash: 4dc91f8b5d45afae
   - path: src/lib/projects/registry.ts
     symbol: getCurrentProject
     purpose: read which project is currently selected
     status: exported
-    body_hash: 4e497aa967cd044b
+    body_hash: a9c886e7dc0c609e
     signature_hash: 715a34334569e02a
   - path: src/lib/projects/registry.ts
     symbol: loadRegistry
     purpose: load the list of registered projects and the current selection
     status: exported
-    body_hash: 5fcd3a1fb892805b
+    body_hash: 4f55a8c2085d2ca8
     signature_hash: fd2db3a46b6e9a14
   - path: src/lib/projects/registry.ts
     symbol: effectiveWikiDir
@@ -163,7 +163,7 @@ Each project row's button calls **`switchTo(path)`** in <Citation path="src/comp
 </Step>
 
 <Step number={2} title="The API writes currentPath">
-<Citation path="src/app/api/projects/current/route.ts" symbol="POST" /> validates the body then calls **`setCurrentProject(path)`**. That function loads the registry, refuses a path that isn't a registered project, sets `reg.currentPath = path`, and writes the file atomically (tmp + rename). This one field is the *entire* server-side mutation.
+<Citation path="src/app/api/projects/current/route.ts" symbol="POST" /> validates the body then calls **`setCurrentProject(path)`**. That function loads the registry, refuses a path that isn't a registered project, stores the registered entry's own path in `reg.currentPath` (`target.path`), and writes the file atomically (tmp + rename). This one field is the *entire* server-side mutation.
 </Step>
 
 <Step number={3} title="The client re-lands on /">
@@ -194,7 +194,7 @@ The switch touches exactly two places — one durable, one ephemeral.
 
 Neither the layout nor the header receives the active project as a live prop from the client. Both are **server components** that read the registry on render.
 
-**The header masthead** is built in `AppLayout`, which awaits `loadRegistry()` and passes the whole registry to `<ProjectSwitcher initial={registry} />`. The switcher derives its button label — `current?.name ?? "No project"` — from `registry.projects.find(p => p.path === registry.currentPath)`. Because `router.refresh()` re-runs `AppLayout`, the freshly-loaded registry flows back in as a new `initial`, and the button relabels to the new project.
+**The header masthead** is built in `AppLayout`, which awaits `loadRegistry()` and passes the whole registry to `<ProjectSwitcher initial={registry} />`. The switcher derives its button label — `current?.name ?? "No project"` — from the project whose `path` matches `registry.currentPath`, falling back to `registry.projects[0]` and then `null` when there is no match. Because `router.refresh()` re-runs `AppLayout`, the freshly-loaded registry flows back in as a new `initial`, and the button relabels to the new project.
 
 **The wiki body** never sees the registry directly. Server routes that need "which codebase, which wiki dir" call <Citation path="src/lib/wiki/target.ts" symbol="resolveAppWikiTarget" />, which resolves `cwd` via `getTargetCwd()` → `getCurrentProject()` and derives `wikiDir` from `effectiveWikiDir(project)` (honouring a project's `outputPath` override). Read <CrossLink id="01KWBD2EFZC94VR7PJ69E4ESYG" page="WikiTarget — { cwd, wikiDir }" /> for that resolved shape and <CrossLink id="01KVX7S6KA3MNBGNRK2X2CTZJ1" page="Project APIs" /> for the full route surface.
 

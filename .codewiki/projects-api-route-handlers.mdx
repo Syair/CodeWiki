@@ -1,11 +1,11 @@
 ---
 title: Projects API route handlers
 type: module
-generated_at_sha: c568508
-generated_at: 2026-07-15T19:58:13.391Z
+generated_at_sha: 202f104
+generated_at: 2026-08-03T01:45:41.254Z
 generated_by:
-  agent_id: claude
-  version: 2.1.210 (Claude Code)
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/app/api/projects/route.ts
@@ -25,12 +25,12 @@ references:
   - kind: symbol
     path: src/lib/projects/registry.ts
     symbol: setCurrentProject
-    body_hash: 91959706ddaf96e6
+    body_hash: ed16cb986aeac4b1
     signature_hash: 4dc91f8b5d45afae
   - kind: symbol
     path: src/lib/projects/registry.ts
     symbol: loadRegistry
-    body_hash: 5fcd3a1fb892805b
+    body_hash: 4f55a8c2085d2ca8
     signature_hash: fd2db3a46b6e9a14
   - kind: symbol
     path: src/lib/projects/registry.ts
@@ -42,7 +42,7 @@ references:
     lines:
       - 72
       - 79
-    body_hash: 2fdf8053678f673c
+    body_hash: 4bc84279e5086b38
   - kind: symbol
     path: src/app/api/http.ts
     symbol: handle
@@ -51,20 +51,20 @@ references:
   - kind: symbol
     path: src/components/project-switcher.tsx
     symbol: ProjectSwitcher
-    body_hash: 6bb53f0440599c69
+    body_hash: 33c4e9fbc7d4c23d
     signature_hash: 69659ac5f3bd6d0e
 capabilities:
   - path: src/lib/projects/registry.ts
     symbol: loadRegistry
     purpose: load the list of registered projects and the currently-selected one from ~/.codewiki/config.json
     status: exported
-    body_hash: 5fcd3a1fb892805b
+    body_hash: 4f55a8c2085d2ca8
     signature_hash: fd2db3a46b6e9a14
   - path: src/lib/projects/registry.ts
     symbol: setCurrentProject
     purpose: change which registered project is the active/current one
     status: exported
-    body_hash: 91959706ddaf96e6
+    body_hash: ed16cb986aeac4b1
     signature_hash: 4dc91f8b5d45afae
   - path: src/lib/projects/registry.ts
     symbol: effectiveWikiDir
@@ -87,7 +87,7 @@ Reading the current project is *not* a separate endpoint — it rides along on <
 
 ## Endpoints
 
-The switcher reaches four handlers. The two central to reading and setting the current project are `GET /api/projects` and `POST /api/projects/current`; the `PATCH` and `DELETE` on the list manage a project's wiki output location and registration.
+The switcher reaches five handlers. The two central to reading and setting the current project are `GET /api/projects` and `POST /api/projects/current`; the `PATCH` and `DELETE` on the list manage a project's wiki output location and registration.
 
 | Method + path | Handler | Purpose |
 | --- | --- | --- |
@@ -128,7 +128,7 @@ The selection is changed by posting the target project's `path`. The handler run
 | 400 (not registered) | `{ error }` | `setCurrentProject` threw — path isn't a known project |
 </DataShape>
 
-`setCurrentProject` looks the path up in the registry, throws `Project not registered: …` if absent, otherwise sets `reg.currentPath = path` and writes the registry atomically. The route wraps that throw into a 400 with the message.
+`setCurrentProject` looks the path up in the registry, throws `Project not registered: …` if absent, otherwise stores the matched registry entry's own path (`target.path`) in `reg.currentPath` and writes the registry atomically. The route wraps that throw into a 400 with the message.
 
 ## Where the selection is stored
 

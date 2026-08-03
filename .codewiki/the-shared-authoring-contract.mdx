@@ -1,41 +1,41 @@
 ---
 title: The shared authoring contract
 type: flow
-generated_at_sha: c15bb04
-generated_at: 2026-07-15T02:13:07.158Z
+generated_at_sha: 202f104
+generated_at: 2026-08-03T02:28:03.746Z
 generated_by:
-  agent_id: direct
-  version: null
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/lib/wiki/authoring-guide.ts
     symbol: buildAuthoringGuide
-    body_hash: afc2c9965afc3d94
+    body_hash: 9fbeae1b3f9a75bc
     signature_hash: 73ff073ecf3a590f
 capabilities:
   - path: src/lib/wiki/authoring-guide.ts
     symbol: buildAuthoringGuide
     purpose: build the markdown authoring guide / instructions text served to external wiki authors
     status: exported
-    body_hash: afc2c9965afc3d94
+    body_hash: 9fbeae1b3f9a75bc
     signature_hash: 73ff073ecf3a590f
   - path: src/lib/wiki/authoring-guide.ts
     symbol: componentRulesSection
     purpose: render the allowed-MDX-components rules and reference table as prompt text
     status: exported
-    body_hash: ed8e943e1f1e5551
+    body_hash: cb1249cbdd1797ec
     signature_hash: 6f501446f2cfed53
   - path: src/lib/wiki/prompts.ts
     symbol: buildPagePrompt
     purpose: build the LLM prompt that generates one wiki page from a topic
     status: exported
-    body_hash: 2447c7632659e9e6
+    body_hash: dcddbbcb34d8f2de
     signature_hash: b66e586cd4f25703
   - path: src/lib/wiki/prompts.ts
     symbol: buildReformatPrompt
     purpose: build the LLM prompt that repairs a malformed wiki page in place
     status: exported
-    body_hash: b2c5a1151b63f91f
+    body_hash: ea65bd458c59da15
     signature_hash: efd8c9eca1b957ae
 id: 01KX7PCYY8QTWB5N5RB4PSKZYM
 provenance: outline
@@ -131,6 +131,9 @@ current source.
 <Step number={5} title="Components + capabilities + content guidance">
 `componentRulesSection()`, `CAPABILITY_RULES`, and `CONTENT_GUIDANCE` — the
 frozen vocabulary and reuse-surface judgment, identical to the generator's copy.
+</Step>
+<Step number={6} title="Pre-submit self-review">
+The guide's final self-review checklist is followed before `save_page`.
 </Step>
 </StepList>
 

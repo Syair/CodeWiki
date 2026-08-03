@@ -1,16 +1,16 @@
 ---
 title: "Consolidation: merge, re-parent & discard"
 type: flow
-generated_at_sha: c15bb04
-generated_at: 2026-07-15T02:24:12.553Z
+generated_at_sha: 202f104
+generated_at: 2026-08-03T00:09:09.286Z
 generated_by:
-  agent_id: direct
-  version: null
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/lib/wiki/consolidate.ts
     symbol: proposeConsolidation
-    body_hash: 1e4d4d0027f6c94b
+    body_hash: 96975f32644d591e
     signature_hash: a1413c7f91df9afc
   - kind: symbol
     path: src/lib/wiki/consolidate-apply.ts
@@ -25,12 +25,12 @@ references:
   - kind: symbol
     path: src/app/api/consolidate/route.ts
     symbol: POST
-    body_hash: e4596e5b3ae4aa61
+    body_hash: 5111f1e6bc4bf63e
     signature_hash: 33b4e7726a580bb2
   - kind: symbol
     path: src/lib/wiki/consolidate.ts
     symbol: enrichProposal
-    body_hash: 41b2e01392a00f4e
+    body_hash: a2e8460b68c4eb8c
     signature_hash: 2b5164ef2aee1122
   - kind: symbol
     path: src/lib/wiki/consolidate.ts
@@ -40,7 +40,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/consolidate-apply.ts
     symbol: applyMerge
-    body_hash: bcd29d72286ad1f2
+    body_hash: 6a5872f0f2c691e9
     signature_hash: f7b657a2cfe8267b
   - kind: symbol
     path: src/lib/wiki/crosslinks.ts
@@ -50,7 +50,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/commit.ts
     symbol: commitStructuralChange
-    body_hash: 892014986a536bfe
+    body_hash: e68f448dba89fbf0
     signature_hash: f7ec6f5d905e683c
   - kind: symbol
     path: src/lib/wiki/consolidate-apply.ts
@@ -77,7 +77,7 @@ capabilities:
     symbol: proposeConsolidation
     purpose: find duplicate and misfiled wiki pages to merge or re-file, based on which code files they cite
     status: exported
-    body_hash: 1e4d4d0027f6c94b
+    body_hash: 96975f32644d591e
     signature_hash: a1413c7f91df9afc
   - path: src/lib/wiki/consolidate-apply.ts
     symbol: applyConsolidation
@@ -89,7 +89,7 @@ capabilities:
     symbol: applyMerge
     purpose: merge one wiki page into another — fold references, repoint inbound links and children, then delete the loser
     status: exported
-    body_hash: bcd29d72286ad1f2
+    body_hash: 6a5872f0f2c691e9
     signature_hash: f7b657a2cfe8267b
   - path: src/lib/wiki/consolidate-apply.ts
     symbol: applyReparent
@@ -113,7 +113,7 @@ capabilities:
     symbol: commitStructuralChange
     purpose: persist changed wiki pages, delete removed slugs, and rebuild the routing map with writes-before-deletes ordering
     status: exported
-    body_hash: 892014986a536bfe
+    body_hash: e68f448dba89fbf0
     signature_hash: f7ec6f5d905e683c
   - path: src/lib/wiki/consolidate.ts
     symbol: pickParentByReferences
@@ -151,11 +151,11 @@ The engine splits cleanly across three files: <Citation path="src/lib/wiki/conso
 `proposeConsolidation` reads the routing map and emits a `ConsolidationProposal` — lists of `MergeCandidate` and `ReparentCandidate` — from two cheap signals over each page's **cited code files**:
 
 - **merge** — two pages with high reference **Jaccard** (default threshold `0.5`) cover the same code, so one should dissolve into the other.
-- **re-parent** — an orphan (a root page whose references are a **subset** of another page's) belongs *under* that page.
+- **re-parent** — an eligible content page whose cited files are sufficiently covered by another eligible page can move *under* that page; a direct Category child and an Area page itself are excluded from this heuristic.
 
-Merges are resolved greedily, highest-score-first, so no page appears in two merges; pages consumed by a merge are excluded from re-parenting as both source and target, so the two op-sets never contradict. Re-parent uses a two-tier bar: matches at or above `reparentThreshold` (`0.6`) are pre-selected (`confident: true`); weaker matches above the `suggestThreshold` floor (`0.35`) still surface, ranked but unchecked, so a near-miss orphan isn't silently hidden.
+Merges are resolved greedily, highest-score-first, so no page appears in two merges; pages consumed by a merge are excluded from re-parenting as both source and target, so the two op-sets never contradict. Re-parent uses a two-tier bar: matches at or above the default `reparentThreshold` (`0.6`) are pre-selected (`confident: true`); weaker matches above the `suggestThreshold` floor (default `0.35`, capped so it never exceeds the confident bar) still surface as unchecked suggestions. Already-parented pages must also clear the configured improvement margin before moving; root pages do not.
 
-The detector is pure and deterministic — it only *proposes*. Candidates feed <Citation path="src/lib/wiki/consolidate.ts" symbol="enrichProposal" />, which resolves ids to page refs (title/slug/url) for the review UI, and an agent judges + the user approves before anything is applied (the proposal-gate).
+The detector is pure and deterministic — it only *proposes*, and it filters the ranked re-parent list to cycle-free edges before returning it. Candidates feed <Citation path="src/lib/wiki/consolidate.ts" symbol="enrichProposal" />, which resolves ids to page refs (title/slug/url) for the review UI, and an agent judges + the user approves before anything is applied (the proposal-gate).
 
 <Note type="info" title="When is consolidation due?">
 <Citation path="src/lib/wiki/consolidate.ts" symbol="consolidationStatus" /> tracks accumulation: it compares the current page count against the baseline recorded at the last consolidation, and reports <code>due: true</code> once enough pages have piled up (default threshold `5`). A freshly-generated wiki has no baseline, so its first consolidation doubles as the id/parent migration.
@@ -177,14 +177,14 @@ The detector is pure and deterministic — it only *proposes*. Candidates feed <
     Every cross-link pointing at the dissolved id is rewritten to the keep id via <Citation path="src/lib/wiki/crosslinks.ts" symbol="rewriteCrossLinkId" /> — including links on the keep page itself.
   </Step>
   <Step number={3} title="Re-parent children">
-    Any page whose <code>parent</code> was the dissolved page is moved under the survivor, so no child is orphaned.
+    A child whose <code>parent</code> was the dissolved page is moved under the survivor, except when the survivor itself was that child: it inherits the dissolved page's parent (or becomes a root) to avoid a cycle.
   </Step>
   <Step number={4} title="Commit, delete last">
     <Citation path="src/lib/wiki/commit.ts" symbol="commitStructuralChange" /> writes the survivors, *then* deletes the dissolved slug, *then* rebuilds the routing map.
   </Step>
 </StepList>
 
-The <CrossLink id="01KX0BCKHTK190XXT58G5H045G" page="Dissolve" /> glossary covers the keep-vs-dissolve choice in depth. If the process dies before the delete, the dissolved page still exists and links resolve to it — **nothing points at nothing**.
+The <CrossLink id="01KX0BCKHTK190XXT58G5H045G" page="Dissolve" /> glossary covers the keep-vs-dissolve choice in depth. A merge that would create a forest cycle — for example, dissolving a deeper ancestor of the survivor — is rejected. If the process dies before the delete, the dissolved page still exists and links resolve to it — **nothing points at nothing**.
 
 ### Re-parent rejects cycles
 

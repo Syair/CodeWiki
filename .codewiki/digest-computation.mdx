@@ -1,11 +1,11 @@
 ---
 title: Digest Computation
 type: flow
-generated_at_sha: d6fed8a
-generated_at: 2026-07-15T18:37:09.311Z
+generated_at_sha: 202f104
+generated_at: 2026-08-03T00:14:49.895Z
 generated_by:
-  agent_id: direct
-  version: null
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/lib/drift/hash.ts
@@ -17,7 +17,7 @@ references:
     lines:
       - 61
       - 79
-    body_hash: 285ffd753433afa4
+    body_hash: 9c95bc47f73bbd43
   - kind: symbol
     path: src/lib/wiki/schema.ts
     symbol: capabilityReference
@@ -26,7 +26,7 @@ references:
   - kind: symbol
     path: src/lib/drift/treesitter.ts
     symbol: resolveSymbol
-    body_hash: 47a1ad692279e419
+    body_hash: 631949c31484c5a5
     signature_hash: e953b3f34bf5a525
   - kind: symbol
     path: src/lib/drift/treesitter.ts
@@ -36,7 +36,7 @@ references:
   - kind: symbol
     path: src/lib/drift/capture.ts
     symbol: captureReferenceHashes
-    body_hash: 47740a5b54b3ee79
+    body_hash: 21313f4758b493b2
     signature_hash: 2f659752488160f9
 capabilities:
   - path: src/lib/drift/hash.ts
@@ -55,31 +55,31 @@ capabilities:
     symbol: captureReferenceHashes
     purpose: stamp body/signature content hashes into a page's frontmatter references and capabilities at generation time
     status: exported
-    body_hash: 47740a5b54b3ee79
+    body_hash: 21313f4758b493b2
     signature_hash: 2f659752488160f9
   - path: src/lib/drift/capture.ts
     symbol: hasCapturedHash
     purpose: check whether a reference was ever stamped with a captured hash
     status: exported
-    body_hash: a280272e2ae6f335
+    body_hash: 9b49eda94785a113
     signature_hash: edc619854ec8cbd7
   - path: src/lib/drift/classify.ts
     symbol: classifyReference
     purpose: decide a reference's fresh/stale/broken/unknown status by comparing its captured hash against a probed hash
     status: exported
-    body_hash: 389e91f14bfc9c61
+    body_hash: 02e1f34b87a58383
     signature_hash: 19cfa882555a4890
   - path: src/lib/drift/treesitter.ts
     symbol: resolveSymbol
     purpose: parse a source file and resolve a named symbol to its current declaration text and signature
     status: exported
-    body_hash: 47a1ad692279e419
+    body_hash: 631949c31484c5a5
     signature_hash: e953b3f34bf5a525
   - path: src/lib/drift/treesitter.ts
     symbol: signatureOf
     purpose: extract just the declaration head (everything before the body) from a parsed declaration node
     status: internal
-    body_hash: f5606f4e4dd34b50
+    body_hash: dfd4181a1a1f4d33
     signature_hash: d77a31d69b16970b
   - path: src/lib/wiki/schema.ts
     symbol: capabilityReference
@@ -91,7 +91,7 @@ capabilities:
     symbol: slimRoutingMap
     purpose: strip drift hashes and other server-only fields from the routing map before sending it to an external agent
     status: exported
-    body_hash: 85175bc736657f2b
+    body_hash: 45b917a989d2ffb9
     signature_hash: 50e4e6b96113e77c
 id: 01KVX5X2Z2TT17DFQ05YT5M5Z7
 provenance: agent-expand
@@ -142,7 +142,7 @@ Not every reference gets a digest. The `Reference` schema (<Citation path="src/l
 | --- | --- | --- |
 | `symbol` | `body_hash` + `signature_hash` | full declaration text / declaration head only |
 | `lines` | `body_hash` | the sliced line range |
-| `file` | *(none)* | too coarse to hash meaningfully |
+| `file` | optional `body_hash` | verified whole-file snapshot when available |
 
 A `Capability` (<Citation path="src/lib/wiki/schema.ts" symbol="capabilityReference" />) carries the same two optional fields as a symbol reference â€” `capabilityReference()` projects a `Capability` into a `kind: "symbol"` `Reference` so it rides this same pipeline unmodified.
 
@@ -194,7 +194,7 @@ For a function-like node this is everything up to the opening `{` of the body â€
 
 | Target | Captured fields | Current text used for comparison | Unresolved at capture |
 | --- | --- | --- | --- |
-| file reference | none | git changed/unchanged state | remains a file reference |
+| file reference | optional `body_hash` when supplied | verified whole-file snapshot, otherwise git changed/unchanged state | hashless when no verified snapshot exists |
 | line reference | `body_hash` | current inclusive line slice | left hashless |
 | symbol reference | `body_hash`, `signature_hash` | resolved declaration and declaration head | left hashless |
 | Capability | `body_hash`, `signature_hash` | its symbol anchor | left hashless |
@@ -205,8 +205,7 @@ For line references, capture reads the project file, slices the declared inclusi
 range, and hashes that body. For symbols, it chooses a parser from the file
 extension, resolves the declaration, and hashes both full text and signature.
 Capabilities repeat the symbol path because each Capability is anchored to an
-exported symbol. File references deliberately receive no digest; their useful
-granularity is the git-level changed/unchanged fact.
+exported symbol. File references may carry an optional `body_hash` for a verified whole-file snapshot, including explicit Revalidation when the verified source snapshot contains uncommitted work. Without that hash, they fall back to the file-level changed/unchanged signal.
 
 Capture is best-effort at two levels. One unreadable file, unsupported language,
 out-of-range slice, or unresolved symbol leaves only that entry hashless. An

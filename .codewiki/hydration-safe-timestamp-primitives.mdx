@@ -67,7 +67,7 @@ capabilities:
 id: 01KYHDQPTQD827QTQYG7BCEKJ0
 provenance: outline
 purpose: "Explains the hydration-safe timestamp primitive in catchup-time.tsx: relativeTime and absoluteTime as pure formatting functions, the useNow hook that returns null until after mount, and the TimeAgo component that composes them. A reviewer should come away understanding why 'now'…"
-parent: 01KY44PF627J60X1WF3SAWWGBM
+parent: 01KXHNWGXC713YC2YYDSJDR396
 ---
 
 `catchup-time.tsx` is a small, self-contained module: two pure formatting functions, one hook, and one component that composes them. Its job is to answer a narrow question — how do you show "3 days ago" in a server-rendered React app without the server's render disagreeing with the client's hydration render?

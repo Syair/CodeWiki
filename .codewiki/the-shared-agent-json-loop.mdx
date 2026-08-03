@@ -1,16 +1,16 @@
 ---
 title: The shared agent JSON loop
 type: flow
-generated_at_sha: 1d52777
-generated_at: 2026-07-16T01:48:25.298Z
+generated_at_sha: 202f104
+generated_at: 2026-08-03T02:24:39.202Z
 generated_by:
-  agent_id: direct
-  version: null
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/lib/wiki/agent-json.ts
     symbol: generateValidatedJson
-    body_hash: 06bc278b82cf135b
+    body_hash: 48b14a1b5791185a
     signature_hash: 368f940c5715a71c
   - kind: symbol
     path: src/lib/wiki/agent-json.ts
@@ -20,25 +20,25 @@ references:
   - kind: symbol
     path: src/lib/wiki/extract.ts
     symbol: extractFencedBlock
-    body_hash: e06e5c6d14506840
-    signature_hash: aec1c49e7786c082
+    body_hash: 223090e4faa23667
+    signature_hash: 85d7cada187d59b1
   - kind: symbol
     path: src/lib/wiki/code-graph/area-outline.ts
     symbol: nameAreas
-    body_hash: 7818b6ac7ecf6fed
-    signature_hash: fbc5973379c26a19
+    body_hash: adea799440a004d8
+    signature_hash: 0653c15e014b7e99
   - kind: lines
     path: src/lib/wiki/outline-run.ts
     lines:
       - 327
       - 410
-    body_hash: b91ba1b7f72c2f8b
+    body_hash: 26ba8df4d6c7fef1
 capabilities:
   - path: src/lib/wiki/agent-json.ts
     symbol: generateValidatedJson
     purpose: ask an Agent for JSON, parse and validate it, and retry once with validation errors
     status: exported
-    body_hash: 06bc278b82cf135b
+    body_hash: 48b14a1b5791185a
     signature_hash: 368f940c5715a71c
   - path: src/lib/wiki/extract.ts
     symbol: extractJson
@@ -50,20 +50,20 @@ capabilities:
     symbol: extractFencedBlock
     purpose: extract the requested fenced payload from Agent output
     status: exported
-    body_hash: e06e5c6d14506840
-    signature_hash: aec1c49e7786c082
+    body_hash: 223090e4faa23667
+    signature_hash: 85d7cada187d59b1
   - path: src/lib/wiki/extract.ts
     symbol: extractMdx
     purpose: extract an MDX or Markdown body from Agent output
     status: exported
-    body_hash: 630274d63670ca6c
+    body_hash: 46b0edc2261e5689
     signature_hash: 385d8fcc67502a14
   - path: src/lib/wiki/code-graph/area-outline.ts
     symbol: nameAreas
     purpose: ask an Agent to name code-graph Areas and turn them into validated overview proposals
     status: exported
-    body_hash: 7818b6ac7ecf6fed
-    signature_hash: fbc5973379c26a19
+    body_hash: adea799440a004d8
+    signature_hash: 0653c15e014b7e99
   - path: src/lib/wiki/title-rule.ts
     symbol: flagRunbookTitle
     purpose: identify Page titles that read like how-to instructions rather than topic noun phrases
@@ -78,7 +78,7 @@ parent: 01KYY5WHAFC336XR84EZMW2ACE
 Several generation passes need the same thing from an AI agent: a block of
 **structured JSON**, extracted from noisy stdout, parsed, checked against a Zod
 schema, run through a domain validation, and — when any of that fails —
-**retried once with the errors folded back into the next prompt**. Written per
+**retried up to `maxAttempts` (two by default), with the errors folded back into the next prompt**. Written per
 call site, that's four subtly-different copies of a fragile loop. **`generateValidatedJson`**
 in `src/lib/wiki/agent-json.ts` is that loop written once, with the per-pass
 specifics injected. This page is how it works and who leans on it.
@@ -100,8 +100,7 @@ The loop owns the *control flow*; each caller supplies the *specifics* through
 - **`transform(data)`** — the domain step over schema-valid data. It returns
   either `{ value }` (done) or `{ errors }` (a list of problems to retry on).
   This is where a pass runs rules the schema can't express — like the title rule.
-- **`maxAttempts`** (default **2**), plus `cwd`, `signal`, `onChunk`, and
-  `onAttempt` for progress and cancellation.
+- **`maxAttempts`** (default **2**), plus `cwd`, `signal`, `onChunk`, `onAttempt`, `onValidationRetry`, `repositoryAccess`, and `attribution` for progress, retry notifications, cancellation, and agent-run context.
 
 <Citation path="src/lib/wiki/agent-json.ts" symbol="Transform" />
 
@@ -137,12 +136,14 @@ with no CLI on `PATH` — see <CrossLink id="01KWBCNWMJPKASSA577W9K8NTE" page="T
 
 <StepList>
 <Step number={1} title="Announce and prompt">
-`onAttempt(attempt, errors)` fires (used by progress UIs), then
+On a retry, `onValidationRetry(errors)` fires first; then
+`onAttempt(attempt, errors)` fires (used by progress UIs), and
 `buildPrompt(errors)` produces the prompt — carrying the previous attempt's
 errors on any retry.
 </Step>
 <Step number={2} title="Invoke the agent">
-`agent.invoke` runs the agent in `cwd`, streaming stdout to `onChunk`. If the
+`agent.invoke` runs the agent in `cwd`, streaming stdout to `onChunk` and
+receiving optional `repositoryAccess` and `attribution` context. If the
 `signal` aborted, the loop short-circuits to `{ ok: false, error: "Cancelled" }`.
 </Step>
 <Step number={3} title="Non-zero exit fails hard">
@@ -173,10 +174,11 @@ unbounded loop.
 
 Extraction is its own reused piece, in `src/lib/wiki/extract.ts`. Agents wrap
 output in fenced code blocks — sometimes labelled, sometimes bare — and add
-commentary even when told not to. **`extractFencedBlock`** encodes one strategy
-for all of it: prefer a fence with a known label, else the lone fence, else the
-largest fence whose body *looks like* the payload, else the raw output if it
-already looks right, else `null`.
+commentary even when told not to. **`extractFencedBlock`** encodes one strategy for all of it. When
+`preferWholeDocumentEnvelope` is enabled, it first accepts a matching labelled
+outer fence; the normal fallback then prefers a fence with a known label, else
+the lone fence, else the largest fence whose body *looks like* the payload, else
+the raw output if it already looks right, else `null`.
 
 <Citation path="src/lib/wiki/extract.ts" symbol="extractFencedBlock" />
 
@@ -191,7 +193,7 @@ Today the Area naming pass funnels its JSON through the shared loop, injecting o
 
 ### Area naming
 
-**`nameAreas`** drives the naming Agent over a fixed set of code-graph Areas, turning them into proposed overview Pages. It injects `AreaNamesSchema`, `extractJson` keyed on `"areas"`, and a transform that runs **`validateAreaNames`** (the title rule) and maps names back onto Areas — returning `{ errors }` if a title breaks the rule or an Area went unnamed.
+**`nameAreas`** drives the naming Agent over a fixed set of code-graph Areas, turning them into proposed overview Pages. It supplies optional `godNodes` and `cycles` as advisory naming context plus `onProgress` and `onValidationRetry` callbacks, then injects `AreaNamesSchema`, `extractJson` keyed on `"areas"`, and a transform that runs **`validateAreaNames`** (the title rule) and maps names back onto Areas — returning `{ errors }` if a title breaks the rule or an Area went unnamed.
 
 <Citation path="src/lib/wiki/code-graph/area-outline.ts" symbol="nameAreas" />
 
@@ -199,11 +201,11 @@ See <CrossLink id="01KVVYDKKCYH7BVQH2V7XA6S04" page="Code-graph area bootstrap" 
 
 ### The outline pass runs its own copy
 
-The flat-outline pass in `src/lib/wiki/outline-run.ts` runs another **hand-rolled copy** of exactly this loop — same extract/parse/`safeParse`/retry
-shape — because it additionally patches live polling state on each attempt. It's
-deliberately left outside this helper's scope: it's the pre-bootstrap path that
-ADR-0022 is phasing out, and it could adopt `generateValidatedJson` via
-`onAttempt`/`onChunk` when it's folded in.
+The flat-outline pass in `src/lib/wiki/outline-run.ts` now delegates scout
+merging to `mergeScoutProposals` instead of running the hand-rolled
+extract/parse/`safeParse`/retry copy described here. Its `onValidationRetry`
+callback records the retry and updates live polling state; the pre-bootstrap
+path is still being phased out under ADR-0022.
 
 <Citation path="src/lib/wiki/outline-run.ts" lines={[327,410]} />
 

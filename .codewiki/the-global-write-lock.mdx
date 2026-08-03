@@ -1,16 +1,16 @@
 ---
 title: The global write-lock
 type: flow
-generated_at_sha: c15bb04
-generated_at: 2026-07-15T02:24:16.089Z
+generated_at_sha: 202f104
+generated_at: 2026-08-03T02:24:38.679Z
 generated_by:
-  agent_id: direct
-  version: null
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/lib/wiki/expand-lock.ts
     symbol: withExpandLock
-    body_hash: 2504f98d2359d73b
+    body_hash: 9e7984535ff9f878
     signature_hash: 046b9b5e1372e2e9
   - kind: symbol
     path: src/lib/wiki/expand-service.ts
@@ -20,12 +20,12 @@ references:
   - kind: symbol
     path: src/lib/wiki/save-page.ts
     symbol: savePage
-    body_hash: aeb4441341359c47
+    body_hash: 8881ca7709f59b72
     signature_hash: 5adc49b116fbb5e2
   - kind: symbol
     path: src/lib/wiki/expand-lock.ts
     symbol: breakIfStale
-    body_hash: 58112cc38a22c5a9
+    body_hash: b56bc2936a93a7af
     signature_hash: 7d0b642ff7408482
   - kind: symbol
     path: src/lib/wiki/expand-lock.ts
@@ -52,26 +52,26 @@ capabilities:
     symbol: withExpandLock
     purpose: run a function while holding a cross-process write lock / mutex on a directory, waiting out contention and giving up as "busy" on timeout
     status: exported
-    body_hash: 2504f98d2359d73b
+    body_hash: 9e7984535ff9f878
     signature_hash: 046b9b5e1372e2e9
   - path: src/lib/wiki/expand-lock.ts
     symbol: tryAcquireExpandLock
     purpose: attempt to grab a file-based lock once without blocking, breaking a stale holder first
     status: exported
-    body_hash: 3f4a95936d348b78
+    body_hash: e81fae239439de38
     signature_hash: f212c4e71c220c4a
 id: 01KX7PD0SN8MZES3NAE9PHAPDB
 provenance: outline
 parent: 01KWBCV8R9T8SS16NFYF07AHYN
 ---
 
-Two agents can want the same page at the same moment — the human's web reader and an external caller over the live endpoint. Both would run **dedup** (`findDuplicate`), both would miss, and both would generate: two files documenting one concept, silently breaking dedup-at-source. A per-page lock can't stop this, because the page doesn't exist yet to lock. So CodeWiki guards the **whole** *dedup → generate-or-author → write → routing-map-rebuild* sequence behind **one lock per `.codewiki/`**, and every waiter re-checks dedup the instant it wins the lock.
+Two agents can want the same page at the same moment — the human's web reader and an external caller over the live endpoint. A pre-lock dedup miss can become stale before a writer integrates, allowing two files documenting one concept and silently breaking dedup-at-source unless the create path checks again under the lock. A per-page lock can't stop this, because the page doesn't exist yet to lock. For expansion creates, CodeWiki guards the *dedup → generate → write → routing-map-rebuild* sequence behind **one lock per `.codewiki/`**, and each waiter re-checks dedup the instant it wins the lock. Direct authoring supplies and validates its body before entering the lock; its duplicate check, write, and routing-map rebuild are integrated under that same lock. Direct updates resolve an existing immutable page id and skip dedup.
 
 <Citation path="src/lib/wiki/expand-lock.ts" symbol="withExpandLock" /> is that guard. <Citation path="src/lib/wiki/expand-service.ts" symbol="expandConcept" /> (expansion) and <Citation path="src/lib/wiki/save-page.ts" symbol="savePage" /> (direct authoring) both enter the critical section through it. The design is recorded in ADR-0020.
 
 ## The critical section
 
-The lock serializes exactly one thing: the window between "I've decided this concept isn't covered" and "the routing map now reflects the page I wrote." Everything inside must be atomic against a second writer, or the dedup decision made before the lock goes stale under it.
+For an **expansion create**, the lock serializes the window between "I've decided this concept isn't covered" and "the routing map now reflects the page I wrote." Everything in that window must be atomic against a second creator, or the dedup decision made before the lock goes stale under it. A direct create performs its authoritative duplicate check under the lock; an update has already resolved an existing immutable page id and still takes the lock so its replacement write and routing-map rebuild cannot race another writer.
 
 <Mermaid chart={`sequenceDiagram
   participant A as Caller
@@ -87,7 +87,7 @@ The lock serializes exactly one thing: the window between "I've decided this con
   A->>FS: 5. rebuild routing map (index.json)
   A->>L: release lock (finally)`} />
 
-Step 1 runs **outside** the lock on purpose: the overwhelmingly common outcome is a dedup hit, and hits are pure reads of the routing map — no reason to serialize them. Only a miss pays the cost of contending for the lock.
+For **expansion** flows, Step 1 runs **outside** the lock on purpose: the overwhelmingly common outcome is a dedup hit, and hits are pure reads of the routing map — no reason to serialize them. Only an expansion miss pays the cost of contending for the lock. A direct create performs its duplicate check under the lock; an update validates and resolves its immutable target before entering the lock.
 
 ## A mkdir directory as the lock
 
@@ -103,7 +103,7 @@ The MCP server and the web server are **separate OS processes**, so an in-memory
   }
 };`}</CodeEmbed>
 
-On acquisition the holder writes a `meta.json` — `{ pid, host, startedAt }` — inside the lock directory. That record is what lets a *dead* holder's lock be broken later. `withExpandLock` polls `tryAcquireExpandLock` every 100 ms up to `DEFAULT_WAIT_MS` (8 s); if the wait elapses it returns `{ ok: false, reason: "busy" }`, which each caller maps onto its transport (an HTTP `409`-style busy status, or the MCP `busy` result). The lock is released in a `finally`, so it comes off even when the guarded function throws.
+On acquisition the holder writes a `meta.json` — `{ pid, host, startedAt, token }` — inside the lock directory. That record lets a *dead* holder's lock be reclaimed, and the token lets stale-break logic verify that the same holder is still present before acting. `withExpandLock` delegates to a bounded acquisition helper that waits up to `DEFAULT_WAIT_MS` (8 s); if the wait elapses it returns `{ ok: false, reason: "busy" }`, which each caller maps onto its transport (an HTTP `409`-style busy status, or the MCP `busy` result). When this call acquires the lock, it releases its holder token in a `finally`, so the lock comes off even when the guarded function throws; re-entrant calls run under the existing holder.
 
 ## Breaking a dead or aged-out lock
 
@@ -118,7 +118,7 @@ When the holder is on a *different* host (shared filesystem) or the PID may have
 </Step>
 </StepList>
 
-A stale lock is `rm`-ed recursively, and the next `mkdir` succeeds. The break is logged (`codewiki: breaking stale expand lock …`) so an unexpected reclaim is visible.
+A stale lock is first **renamed** to a unique `.broken-…` sibling; `rename` is atomic, so only one contender can claim the doomed lock, and that winner then removes it recursively. Other contenders re-contend on the live lock path. The break is logged (`codewiki: breaking stale expand lock …`) so an unexpected reclaim is visible.
 
 <Note type="warning" title="TTL is a backstop, not the primary path">
 The PID check reclaims a crashed local holder in milliseconds. The 10-minute TTL only matters when liveness is unknowable (cross-host / PID reuse). Do not shorten it to "speed up recovery" — a TTL below the longest legitimate generation would let a second writer break a *live* holder's lock mid-write.
@@ -142,7 +142,7 @@ export function expandLockDir(wikiDir: string): string {
 
 ## Why dedup is re-checked under the lock
 
-This is the whole reason the lock exists. Between the pre-lock dedup (step 1) and winning the lock (step 2), a *different* process may have generated and written the very concept this caller is about to create. So the first thing the guarded function does is **re-run dedup**:
+This is the whole reason the lock exists. Between the pre-lock dedup (step 1) and winning the lock (step 2), a *different* process may have generated and written the very concept this caller is about to create. So the first thing a **create** guarded function does is **re-run dedup**:
 
 <CodeEmbed path="src/lib/wiki/expand-service.ts" symbol="expandConcept">{`// 3. Re-check dedup: a racing expand may have created it while we waited.
 const reHit = findDuplicate(await loadOrBuildRoutingMap(wikiDir), concept);
@@ -150,18 +150,18 @@ if (reHit) {
   return { status: "exists", score: reHit.score, page: pageRef(reHit.entry) };
 }`}</CodeEmbed>
 
-Without this, both concurrent callers would pass their pre-lock dedup, queue on the lock, and generate in turn — the exact double-write the lock is meant to prevent. With it, the loser of the race sees the winner's page and short-circuits to "exists." The first check is an optimization; **the second check is the correctness guarantee.** The `savePage` path does the same, matching on title under the lock and returning `duplicate` instead of writing a second file.
+Without this, both concurrent callers would pass their pre-lock dedup, queue on the lock, and generate in turn — the exact double-write the lock is meant to prevent. With it, the loser of the race sees the winner's page and short-circuits to "exists." The first check is an optimization; **the second check is the correctness guarantee.** The `savePage` **create** path does the same title match under the lock and returns `duplicate` instead of writing a second file; its update path resolves the immutable id and rewrites that page in place without dedup.
 
 ## Which flows enter the critical section
 
-Two write flows share this one lock and one dedup rule; a third structural-change flow is deliberately outside it.
+Two write flows share this one lock; their **create** paths share the dedup rule, while direct updates deliberately skip dedup. A third structural-change flow is deliberately outside it.
 
 <Tabs>
 <Tab id="expand" label="Expansion (web reader)">
 <Citation path="src/lib/wiki/expand-service.ts" symbol="expandConcept" /> is the web reader's Selection→expand — the one caller with no agent in the loop, so it spawns a generation Agent when dedup misses. Under the lock it re-checks dedup, charges the cross-process generation budget, then generates → writes → rebuilds. The returned `ExpandOutcome` carries `exists` / `created` / `busy` / `rate-limited` / `generation-failed`. See <CrossLink id="01KWBCV8R9T8SS16NFYF07AHYN" page="The shared expand path" />.
 </Tab>
 <Tab id="author" label="Direct authoring (live endpoint)">
-<Citation path="src/lib/wiki/save-page.ts" symbol="savePage" /> is the MCP live endpoint's write path (ADR-0027): the calling agent authors the body itself, so **nothing is spawned** and the generation budget does not apply. It still runs under the same global lock and the same dedup-under-lock rule, returning a `SavePageOutcome` of `created` / `updated` / `duplicate` / `invalid` / `busy`. See <CrossLink id="01KX7P4V30NTK9VN6P590NX758" page="Direct authoring write path" />.
+<Citation path="src/lib/wiki/save-page.ts" symbol="savePage" /> is the MCP live endpoint's write path (ADR-0027): the calling agent authors the body itself, so **nothing is spawned** and the generation budget does not apply. Its validation and compilation happen before the lock; the duplicate check, write, and routing-map rebuild run under the same global lock. On create it applies the same dedup-under-lock rule; on update it resolves the immutable id and rewrites that page in place. It returns a `SavePageOutcome` of `created` / `updated` / `duplicate` / `invalid` / `busy`. See <CrossLink id="01KX7P4V30NTK9VN6P590NX758" page="Direct authoring write path" />.
 </Tab>
 <Tab id="consolidate" label="Consolidation">
 Merge / re-parent / discard (<Citation path="src/lib/wiki/consolidate-apply.ts" symbol="applyConsolidation" />) mutate the forest but do **not** take the expand lock. They are structural moves on pages that already exist — there is no dedup race to lose — so they rely on their own crash-ordered sequence (union references → rewrite inbound links → re-parent → verify → delete → rebuild). See <CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" />.

@@ -1,21 +1,21 @@
 ---
 title: Membership drift
 type: glossary
-generated_at_sha: c568508
-generated_at: 2026-07-15T20:28:57.337Z
+generated_at_sha: 202f104
+generated_at: 2026-08-03T01:02:44.335Z
 generated_by:
-  agent_id: claude
-  version: 2.1.210 (Claude Code)
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/lib/wiki/category-service.ts
     symbol: rebalanceCategories
-    body_hash: 01c1595a9b487626
+    body_hash: 1c97f4a5b3ff434d
     signature_hash: 065fd2c05a28c63f
   - kind: symbol
     path: src/lib/wiki/categories-rebalance.ts
     symbol: matchCategories
-    body_hash: 5f4869c2f8a5c6a4
+    body_hash: c4573da7773f6f58
     signature_hash: 054262b9b591ed1e
   - kind: symbol
     path: src/lib/wiki/categories-rebalance.ts
@@ -25,7 +25,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/category-write.ts
     symbol: applyRebalance
-    body_hash: af0de2f591b0f0a3
+    body_hash: d10db6a7e1f9d257
     signature_hash: f6bc63ee31c92617
   - kind: symbol
     path: src/lib/wiki/category-write.ts
@@ -37,26 +37,26 @@ references:
     lines:
       - 198
       - 200
-    body_hash: 4fe0bcd400cf6d7b
+    body_hash: 67fe77d0c0c548cd
 capabilities:
   - path: src/lib/wiki/category-service.ts
     symbol: rebalanceCategories
     purpose: re-run the Category rollup over all Areas and reconcile it against the existing tier, id-preserving
     status: exported
-    body_hash: 01c1595a9b487626
+    body_hash: 1c97f4a5b3ff434d
     signature_hash: 065fd2c05a28c63f
   - path: src/lib/wiki/categories-rebalance.ts
     symbol: matchCategories
     purpose: match a freshly proposed grouping of ids back to existing groups by set-membership overlap (Jaccard), so a persisting group keeps its id
     status: exported
-    body_hash: 5f4869c2f8a5c6a4
+    body_hash: c4573da7773f6f58
     signature_hash: 054262b9b591ed1e
 id: 01KXKQRWCCG01NG5XNR3R7Z0QQ
 provenance: outline
 parent: 01KXKQV6VDFEJ4PDWAFHWF7FRH
 ---
 
-**Membership drift** is the freshness signal Consolidation uses for Category pages instead of reference drift. A Category page is written with `references: []` by design — it exists to group Areas, not to cite code — so it has no reference hashes to compare and cannot go **Stale** or **Broken** the way every other page type does. What can go stale instead is its *membership*: the set of Area ids currently filed under it.
+**Membership drift** is the freshness signal Consolidation uses for Category pages instead of reference drift. A Category page is written with `references: []` by design — it exists to group top-level Pages, not to cite code — so it has no reference hashes to compare and cannot go **Stale** or **Broken** the way every other page type does. What can go stale instead is its *membership*: the set of top-level Page ids currently filed under it.
 
 <Note type="info">
 For the ordinary reference-based lifecycle — hashing a page's cited symbols, flipping it to `stale` or `broken`, and repairing it — see <CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" /> and <CrossLink id="01KXHNWGXC28JVG9X3Y6BKB3ZC" page="Drift & freshness" />. This page covers the Category-only alternative.
@@ -73,14 +73,14 @@ The reader shell encodes this explicitly: it skips rendering the freshness badge
 Consolidation's Category maintenance path is <Citation path="src/lib/wiki/category-service.ts" symbol="rebalanceCategories" />. Instead of diffing a hash, it re-derives the grouping from scratch and compares memberships:
 
 <StepList>
-<Step number={1} title="Roll up every current Area">
-`rebalanceCategories` loads **all** Area pages (filed and unfiled) and re-runs the same clustering rollup used to seed the tier, producing a fresh set of proposed groupings, each a plain list of Area ids.
+<Step number={1} title="Roll up every current top-level Page">
+`rebalanceCategories` loads every unfiled root and direct Category child and re-runs the same clustering rollup used to seed the tier, producing a fresh set of proposed groupings, each a plain list of Page ids.
 </Step>
 <Step number={2} title="Match fresh groupings to existing Categories by overlap">
-<Citation path="src/lib/wiki/categories-rebalance.ts" symbol="matchCategories" /> compares every proposed grouping against every existing Category's current Area-id set using the private <Citation path="src/lib/wiki/categories-rebalance.ts" symbol="overlap" /> helper — Jaccard similarity of the two Area-id sets, `|A∩B| / |A∪B|` — and greedily assigns the best-scoring pairs, one existing Category claimed at most once. Ties break on the existing Category's id, then the proposal's index, so the same input always yields the same match.
+<Citation path="src/lib/wiki/categories-rebalance.ts" symbol="matchCategories" /> compares every proposed grouping against every existing Category's current Page-id set using the private <Citation path="src/lib/wiki/categories-rebalance.ts" symbol="overlap" /> helper — Jaccard similarity of the two Page-id sets, `|A∩B| / |A∪B|` — and greedily assigns the best-scoring pairs, one existing Category claimed at most once. Ties break on the existing Category's id, then the proposal's index, so the same input always yields the same match.
 </Step>
 <Step number={3} title="Apply: reuse, create, or dissolve">
-<Citation path="src/lib/wiki/category-write.ts" symbol="applyRebalance" /> reconciles the result: a matched proposal **keeps the existing Category's id and slug**, refreshing its title and intro in place; an unmatched proposal is created as a new Category; an existing Category nothing claimed is **dissolved** (its file deleted, its Areas re-parented elsewhere by the matched proposals).
+<Citation path="src/lib/wiki/category-write.ts" symbol="applyRebalance" /> reconciles the result: a matched proposal **keeps the existing Category's id and slug**, refreshing its title and intro in place; an unmatched proposal is created as a new Category; an existing Category nothing claimed is **dissolved** (its file deleted, its selected Pages re-parented elsewhere by the matched proposals).
 </Step>
 </StepList>
 
@@ -93,8 +93,8 @@ Whenever a proposal reuses an existing id, `applyRebalance` rewrites that Catego
   A[Consolidation runs] --> B{Page has references?}
   B -- "yes (Area, module, flow, ...)" --> C[Hash cited symbols]
   C --> D[Stale or Broken badge in reader shell]
-  B -- "no: role = category" --> E[rebalanceCategories: re-roll up all Areas]
-  E --> F[matchCategories: Jaccard overlap vs existing Category area-id sets]
+  B -- "no: role = category" --> E[rebalanceCategories: re-roll up all top-level Pages]
+  E --> F[matchCategories: Jaccard overlap vs existing Category page-id sets]
   F -- "best match found" --> G[Keep id + slug; refresh title + intro]
   F -- "no match" --> H[Create new Category]
   F -- "existing Category unclaimed" --> I[Dissolve]`}

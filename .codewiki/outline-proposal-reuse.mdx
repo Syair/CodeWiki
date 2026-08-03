@@ -1,8 +1,8 @@
 ---
 title: Outline proposal reuse
 type: flow
-generated_at_sha: 1789ea9
-generated_at: 2026-08-01T10:13:56.837Z
+generated_at_sha: 202f104
+generated_at: 2026-08-03T01:08:23.704Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -15,7 +15,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/outline-run.ts
     symbol: runOutlinePipeline
-    body_hash: e4766a7f36dd1fd3
+    body_hash: e721de52cd7f98bd
     signature_hash: 0e7d801cea84bdb4
   - kind: symbol
     path: src/lib/wiki/repository-content.ts
@@ -45,8 +45,8 @@ references:
   - kind: symbol
     path: src/lib/wiki/code-graph/area-outline.ts
     symbol: bootstrapCodeGraph
-    body_hash: b33cb551b71be50d
-    signature_hash: ccc29e64f9156fac
+    body_hash: 2d616cdc4a0d53d7
+    signature_hash: e9ef87e105c4df4f
   - kind: symbol
     path: src/lib/wiki/discovery-cache.ts
     symbol: readCachedDiscovery
@@ -103,7 +103,7 @@ capabilities:
     symbol: runOutlinePipeline
     purpose: reuse Survey and outline proposal caches, run agents on misses, and populate review drafts
     status: exported
-    body_hash: e4766a7f36dd1fd3
+    body_hash: e721de52cd7f98bd
     signature_hash: 0e7d801cea84bdb4
   - path: src/lib/wiki/repository-content.ts
     symbol: repositoryContentKey
@@ -139,8 +139,8 @@ capabilities:
     symbol: bootstrapCodeGraph
     purpose: build the import graph, persist Areas, and name Area overview proposals
     status: exported
-    body_hash: b33cb551b71be50d
-    signature_hash: ccc29e64f9156fac
+    body_hash: 2d616cdc4a0d53d7
+    signature_hash: e9ef87e105c4df4f
   - path: src/lib/wiki/discovery-cache.ts
     symbol: readCachedDiscovery
     purpose: read Discovery proposals when source and wiki context fingerprints match
@@ -174,7 +174,7 @@ capabilities:
 id: 01KYYE4PYJQQW02RPD495492NA
 provenance: outline
 purpose: This page explains the persistent reuse boundary for outline proposals, contrasting fresh-wiki bootstrap reuse with normal discovery reuse. A reviewer should see each cache identity, version and schema checks, fail-closed misses, atomic persistence, and how cache hits become dra…
-parent: 01KYHBT230D9FX1Q7C2R3XWAWY
+parent: 01KY44PF627J60X1WF3SAWWGBM
 ---
 
 Outline proposal reuse is the persistent trust boundary around agent-produced outlines. `startPlanning` classifies an empty wiki as bootstrap and an established wiki's Discovery request as discovery; `runOutlinePipeline` then reuses only artifacts whose identities still match, or runs the relevant agent path on a miss. <Citation path="src/lib/wiki/planning-ops.ts" symbol="startPlanning" /> <Citation path="src/lib/wiki/outline-run.ts" symbol="runOutlinePipeline" /> For the broader planning phase machine, see <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" />.
@@ -236,7 +236,7 @@ Outline proposal reuse is the persistent trust boundary around agent-produced ou
 
 `startPlanning` lists the existing wiki pages before launching anything. When that list is empty, it creates `preparedRun` with `kind: "bootstrap"`; an explicit Discovery request is rejected on a fresh wiki. When pages already exist and the intent is Discovery, it builds the current routing graph and a bounded brief with `buildPlanningBrief`, then passes that brief and the same `PageSummary[]` snapshot into the pipeline. <Citation path="src/lib/wiki/planning-brief.ts" symbol="buildPlanningBrief" /> <Citation path="src/lib/wiki/read.ts" symbol="PageSummary" />
 
-Coverage and Area runs use explicit slices and the scout/merge path instead of these whole-outline caches. The bootstrap and discovery identities therefore describe two different planning situations: constructing the initial Area roots versus proposing new concepts against an existing wiki.
+Coverage and Area runs use explicit slices and the scout/merge path instead of these whole-outline caches; their scout proposals can also be reused per slice when the scoped files are byte-identical. The bootstrap and discovery identities therefore describe two different planning situations: constructing the initial Area roots versus proposing new concepts against an existing wiki.
 
 ## Cache identities
 
@@ -277,7 +277,7 @@ The cache version is a manual invalidation point. A version mismatch, malformed 
 
 After the Survey stage, a bootstrap run asks `readCachedBootstrap` for proposals using the current repository key and Survey. On a hit, `runOutlinePipeline` does not rebuild the import graph or invoke the Area-naming agent. It maps every cached `ProposedPage` through `draftFromProposed`, stores the resulting `draftPages`, transitions directly to `review`, and returns. <Citation path="src/lib/wiki/bootstrap-cache.ts" symbol="readCachedBootstrap" /> <Citation path="src/lib/wiki/outline-state.ts" symbol="draftFromProposed" />
 
-On a miss, `bootstrapCodeGraph` builds the import graph, partitions it into Areas, persists `.clusters.json`, and drives the naming pass that returns overview proposals. After success, the pipeline recomputes the repository identity. Only an unchanged identity permits `writeBootstrapCache`; the writer reads the newly persisted cluster artifact and records its hash. The same proposals are then converted to draft pages and sent to review. <Citation path="src/lib/wiki/code-graph/area-outline.ts" symbol="bootstrapCodeGraph" /> <Citation path="src/lib/wiki/bootstrap-cache.ts" symbol="writeBootstrapCache" />
+On a miss, `bootstrapCodeGraph` builds the import graph and partitions it into Areas; if no resolvable Areas are found, it fails without naming or caching. Otherwise it persists `.clusters.json` and drives the naming pass that returns overview proposals. After success, the pipeline recomputes the repository identity. Only an unchanged identity permits `writeBootstrapCache`; the writer reads the newly persisted cluster artifact and records its hash. The same proposals are then converted to draft pages and sent to review. <Citation path="src/lib/wiki/code-graph/area-outline.ts" symbol="bootstrapCodeGraph" /> <Citation path="src/lib/wiki/bootstrap-cache.ts" symbol="writeBootstrapCache" />
 
 ## Discovery hits and misses
 

@@ -1,11 +1,11 @@
 ---
 title: WikiTarget — { cwd, wikiDir }
 type: glossary
-generated_at_sha: eed4ed8
-generated_at: 2026-07-11T03:58:26.940Z
+generated_at_sha: 202f104
+generated_at: 2026-08-03T02:38:02.591Z
 generated_by:
-  agent_id: direct
-  version: null
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/lib/wiki/target.ts
@@ -20,7 +20,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/target.ts
     symbol: resolveAgentWikiTarget
-    body_hash: a9f8f7867bc94fe1
+    body_hash: a6b397589446f0d3
     signature_hash: d3cdd8265c41b809
   - kind: symbol
     path: src/lib/wiki/target.ts
@@ -41,7 +41,7 @@ capabilities:
     symbol: resolveAgentWikiTarget
     purpose: resolve and validate the target codebase and in-repo .codewiki directory for a headless agent / MCP caller from CODEWIKI_TARGET or a passed cwd
     status: exported
-    body_hash: a9f8f7867bc94fe1
+    body_hash: a6b397589446f0d3
     signature_hash: d3cdd8265c41b809
   - path: src/lib/wiki/target.ts
     symbol: WikiNotGeneratedError
@@ -88,11 +88,12 @@ The pair is produced by two sibling functions co-located in `target.ts`. They di
 </Tab>
 <Tab id="agent" label="Agent adapter">
 
-**`resolveAgentWikiTarget`** — the env-aware, in-repo Live-endpoint path.
+**`resolveAgentWikiTarget`** — the env-aware Live-endpoint path.
 
-- `cwd = callCwd ?? CODEWIKI_TARGET ?? process.cwd()`.
-- The **multi-project registry is bypassed entirely** — it tracks the human's GUI selection, the wrong thing for an agent working inside some repo — so `wikiDir` is *always* the in-repo `<cwd>/.codewiki` (ADR-0020/0023).
-- **Validates** the wiki exists and throws **`WikiNotGeneratedError`** if not.
+- When `CODEWIKI_WIKI_DIR` is unset, `cwd = callCwd ?? CODEWIKI_TARGET ?? process.cwd()` and `wikiDir` is the in-repo `<cwd>/.codewiki` (ADR-0020/0023).
+- When `CODEWIKI_WIKI_DIR` is set, it must be paired with `CODEWIKI_TARGET`; both must be absolute paths, `cwd` uses `CODEWIKI_TARGET`, `wikiDir` uses the configured directory, and any `callCwd` must match `CODEWIKI_TARGET`.
+- The **multi-project registry is bypassed entirely** — it tracks the human's GUI selection, the wrong thing for an agent working inside some repo.
+- **Validates** the wiki directory and throws **`WikiNotGeneratedError`** if it is missing or not a directory.
 
 <Citation path="src/lib/wiki/target.ts" symbol="resolveAgentWikiTarget" />
 
@@ -119,8 +120,12 @@ The app adapter **tolerates** a missing wiki; the agent adapter **validates** an
   AW -->|yes| EW[wikiDir = effectiveWikiDir]
   AW -->|no| ID[wikiDir = cwd/.codewiki]
   G --> GC[cwd = callCwd ?? CODEWIKI_TARGET ?? process.cwd]
-  GC --> GW[wikiDir = cwd/.codewiki]
-  GW --> V{.codewiki exists?}
+  GC --> GX{CODEWIKI_WIKI_DIR set?}
+  GX -->|no| GW[wikiDir = cwd/.codewiki]
+  GX -->|yes| EC[paired absolute config; matching callCwd]
+  EC --> GE[cwd = CODEWIKI_TARGET; wikiDir = CODEWIKI_WIKI_DIR]
+  GW --> V{wiki directory exists?}
+  GE --> V
   V -->|no| ERR[throw WikiNotGeneratedError]
   V -->|yes| OK[WikiTarget]
   EW --> OK

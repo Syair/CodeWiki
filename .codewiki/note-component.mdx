@@ -1,27 +1,27 @@
 ---
 title: Note component
 type: glossary
-generated_at_sha: e728891
-generated_at: 2026-07-24T00:24:33.321Z
+generated_at_sha: 202f104
+generated_at: 2026-08-03T01:03:26.493Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/components/mdx/Note.tsx
     symbol: Note
-    body_hash: eb7a8364a183e9dd
+    body_hash: b8e25e1c9730bff8
     signature_hash: 64bc22ffd25d080a
   - kind: lines
     path: src/components/mdx/Note.tsx
     lines:
       - 6
       - 40
-    body_hash: 915fbca3e595ea7b
+    body_hash: 82f27073eaf9b314
   - kind: symbol
     path: src/components/mdx/index.ts
     symbol: MDX_COMPONENTS
-    body_hash: 31182eed988f93cf
+    body_hash: a984f792bb08680c
     signature_hash: 8c863fcfc7c77d86
 id: 01KY8R7KKPKGBET6VG7W2YCK8G
 provenance: outline
@@ -46,7 +46,7 @@ Unlike most of the vocabulary, `Note` carries no internal logic beyond a lookup:
 
 ## The STYLES map
 
-All four variants live in one object, `STYLES`, keyed by `Type` and typed as `Record<Type, { Icon, bg, border, iconColor, label }>`. The component body is just a lookup — `const s = STYLES[type]` — followed by rendering `s.Icon`, `s.bg`/`s.border`/`s.iconColor` as Tailwind classes, and `title ?? s.label` as the heading text. There is no branching logic per variant; adding a fifth variant would mean adding one more entry to this map and widening the `Type` union, nothing else.
+All four variants live in one object, `STYLES`, keyed by `Type` and typed as `Record<Type, { Icon, bg, border, iconColor, label }>`. The component body is just a lookup — `const s = noteStyle(type)` — followed by rendering `s.Icon`, `s.bg`/`s.border`/`s.iconColor` as Tailwind classes, and `title ?? s.label` as the heading text. There is no branching logic per variant; adding a fifth variant would mean adding one more entry to this map and widening the `Type` union, nothing else.
 
 ## The `title` override
 

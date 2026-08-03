@@ -1,16 +1,16 @@
 ---
 title: Find-related retrieval
 type: flow
-generated_at_sha: 680b295
-generated_at: 2026-07-21T16:54:01.594Z
+generated_at_sha: 202f104
+generated_at: 2026-08-03T00:37:19.041Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/app/api/find-related/route.ts
     symbol: POST
-    body_hash: 4c183e7fd90a8144
+    body_hash: ddc1962d1eb8f584
     signature_hash: 33b4e7726a580bb2
   - kind: symbol
     path: src/lib/wiki/find-related.ts
@@ -50,12 +50,12 @@ references:
   - kind: symbol
     path: src/lib/wiki/routing-map.ts
     symbol: loadOrBuildRoutingMap
-    body_hash: 8b271b24e2630636
-    signature_hash: 01857407b971b459
+    body_hash: 66d0e7630101c99b
+    signature_hash: d37183ce1b5be695
   - kind: symbol
     path: src/components/wiki/selection-toolbar.tsx
     symbol: SelectionToolbar
-    body_hash: c5bd61adf1458d73
+    body_hash: 9d0a0f4b4dc2e35c
     signature_hash: bc2c498f4533341c
   - kind: symbol
     path: src/lib/mcp/operations.ts
@@ -104,13 +104,13 @@ purpose: Traces the read-only 'already covered, jump there' retrieval path — P
 parent: 01KWBCZBANEXPN4CHEKSN0NXC0
 ---
 
-Selecting text in the reader and clicking **Find related**, or a coding agent calling the MCP `find_related` tool, both ask the same read-only question: *is this already documented?* Both land on `POST /api/find-related`, which resolves the target wiki, calls `findRelatedHits`, and gets back a ranked list of existing pages — no source is read, no citation is inspected, and nothing is generated.
+Selecting text in the reader and clicking **Find related**, or a coding agent calling the MCP `find_related` tool, both ask the same read-only question: *is this already documented?* The reader path lands on `POST /api/find-related`; the MCP tool calls the same `findRelatedHits` service directly. Both resolve a target wiki and get back a ranked list of existing pages — no source-code file is read for matching, no citation-overlap search is performed, and no page is generated.
 
 <AtAGlance
   purpose="Answer whether a query or selection is already covered by an existing page, without touching source or spawning an agent."
   inputs="A free-text query (a reader's selection or an MCP caller's phrase) plus a resolved WikiTarget"
   outputs="Up to 8 RelatedHit page refs (id, slug, title, url, score), ranked strongest match first"
-  guarantees="Read-only — no source page is opened, no citation graph is touched, no agent runs; ranking is deterministic (slug tiebreak)"
+  guarantees="Page-authoring read-only — no source-code file is read for matching, no citation graph is traversed, no page is generated, and no agent runs; routing-map load-or-build may persist the map; ranking is deterministic (slug tiebreak)"
   boundary="Text match of query against page titles only — it does not compare pages to each other by shared code"
 />
 
@@ -121,13 +121,13 @@ Selecting text in the reader and clicking **Find related**, or a coding agent ca
     `POST /api/find-related` (<Citation path="src/app/api/find-related/route.ts" symbol="POST" />) parses the JSON body, trims `query`, and returns `400` if it's missing or empty, or if the body isn't valid JSON.
   </Step>
   <Step number={2} title="Resolve the target">
-    It calls <Citation path="src/lib/wiki/target.ts" symbol="resolveAppWikiTarget" /> with an optional `cwd` from the body, settling which codebase's wiki directory to read.
+    It calls the registered-project `requireProjectTarget` guard with an optional `cwd` from the body, so a wire-supplied path must name a registered project; it settles which codebase's wiki directory to read. The target-resolution helper is <Citation path="src/lib/wiki/target.ts" symbol="resolveAppWikiTarget" />.
   </Step>
   <Step number={3} title="Delegate to findRelatedHits">
     It calls <Citation path="src/lib/wiki/find-related.ts" symbol="findRelatedHits" /> with `wikiDir` and `query`, and returns `{ related }` as JSON.
   </Step>
   <Step number={4} title="Load or build the routing map">
-    `findRelatedHits` calls <Citation path="src/lib/wiki/routing-map.ts" symbol="loadOrBuildRoutingMap" />, which reads the committed routing map if present or builds it fresh — this is the same map every other read operation (capability search, coverage, MCP resources) shares.
+    `findRelatedHits` calls <Citation path="src/lib/wiki/routing-map.ts" symbol="loadOrBuildRoutingMap" />, which reads the committed routing map if present or builds and persists it fresh by default — this is the same map every other read operation (capability search, coverage, MCP resources) shares.
   </Step>
   <Step number={5} title="Rank with the pure matcher">
     It calls the pure <Citation path="src/lib/wiki/find-related.ts" symbol="findRelated" /> with `{ limit: 8 }`, then maps each hit's routing-map entry through <Citation path="src/lib/wiki/page-url.ts" symbol="canonicalPageUrl" /> to attach a URL before returning.
@@ -136,7 +136,7 @@ Selecting text in the reader and clicking **Find related**, or a coding agent ca
 
 <Mermaid
   title="Find-related request"
-  caption="Everything after resolveAppWikiTarget is read-only: no source file is opened and no page is written."
+  caption="No page-authoring occurs after target resolution; loadOrBuildRoutingMap may persist a missing routing map."
   chart={`sequenceDiagram
   participant Caller as Reader selection / MCP find_related
   participant Route as POST /api/find-related
@@ -146,7 +146,7 @@ Selecting text in the reader and clicking **Find related**, or a coding agent ca
 
   Caller->>Route: query text
   Route->>Route: validate body, trim query
-  Route->>Route: resolveAppWikiTarget
+  Route->>Route: requireProjectTarget (registered cwd)
   Route->>FRH: wikiDir, query
   FRH->>Map: loadOrBuildRoutingMap
   Map-->>FRH: RoutingMap
@@ -183,9 +183,9 @@ Both clear the default minimum score of 0.2, so both are returned, with the firs
 `findRelated`'s own comment calls this out directly: it is looser than `findDuplicate` (the expand-path's collision check) — a lower threshold and a ranked list instead of a single best match. `findDuplicate` exists to stop the wiki from generating a near-duplicate page; `findRelated` exists to surface a handful of plausible leads for a human or agent to skim, so it can afford to be generous.
 </Note>
 
-## Why read-only — and why that matters
+## Why page-authoring is read-only — and why that matters
 
-Every step from request validation through `canonicalPageUrl` is a pure lookup over the routing map already on disk (or freshly built from it). No step opens a source file, no step touches a page's citations, and no step spawns a coding agent. That is the whole point of this half of the selection pair: **Find related** answers "is this already documented?" cheaply and instantly, so the far more expensive **Expand** action (a full agent run against the codebase) only runs when the reader actually decides the topic is missing. <CrossLink id="01KWBCV8R9T8SS16NFYF07AHYN" page="The shared expand path" /> covers what happens once a reader crosses that line.
+Every step from request validation through `canonicalPageUrl` stays page-authoring read-only: it reads the routing map already on disk, or builds and persists it when absent, and does not write a wiki page. Matching uses page titles only; no source file is opened for the query, no citation-overlap computation is performed, and no coding agent is spawned. That is the whole point of this half of the selection pair: **Find related** answers "is this already documented?" cheaply and instantly, so the far more expensive **Expand** action (a full agent run against the codebase) only runs when the reader actually decides the topic is missing. <CrossLink id="01KWBCV8R9T8SS16NFYF07AHYN" page="The shared expand path" /> covers what happens once a reader crosses that line.
 
 ## A different "related" — and why they don't share code
 

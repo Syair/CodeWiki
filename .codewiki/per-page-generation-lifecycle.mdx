@@ -1,35 +1,36 @@
 ---
 title: Page generation lifecycle
 type: flow
-generated_at_sha: c15bb04
-generated_at: 2026-07-15T02:21:26.495Z
+generated_at_sha: 202f104
+generated_at: 2026-08-03T01:24:45.078Z
 generated_by:
-  agent_id: direct
-  version: null
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/lib/wiki/generate-page.ts
     symbol: generatePage
-    body_hash: 7991e3885e261f4e
+    body_hash: 8574c1e15aa5b864
     signature_hash: 446e67d21ca98495
   - kind: file
     path: src/app/api/generate/page/route.ts
+    body_hash: a4ed9510880bd62e
   - kind: symbol
     path: src/components/wiki/use-generation.ts
     symbol: useGeneration
-    body_hash: 5cfdb31d2ffd3a7b
+    body_hash: eae7a780d490f852
     signature_hash: 3188356e103068f0
   - kind: symbol
     path: src/lib/wiki/gen-events.ts
     symbol: runGeneration
-    body_hash: ee5e7952116b550e
+    body_hash: a3697fc4acbb5eb2
     signature_hash: 8eb15760573101b3
   - kind: lines
     path: src/lib/wiki/generate-page.ts
     lines:
       - 157
       - 182
-    body_hash: 6402cf9d9fb827b5
+    body_hash: fe7e8a757773cbf1
   - kind: symbol
     path: src/lib/wiki/generate-page.ts
     symbol: CancelledError
@@ -38,23 +39,23 @@ references:
   - kind: symbol
     path: src/lib/wiki/extract.ts
     symbol: extractMdx
-    body_hash: dfe1d5a9a8159d0b
-    signature_hash: cf0d0ea7586befec
+    body_hash: 46b0edc2261e5689
+    signature_hash: 385d8fcc67502a14
   - kind: symbol
     path: src/lib/wiki/extract.ts
     symbol: extractFencedBlock
-    body_hash: e06e5c6d14506840
-    signature_hash: aec1c49e7786c082
+    body_hash: 223090e4faa23667
+    signature_hash: 85d7cada187d59b1
   - kind: lines
     path: src/lib/wiki/generate-page.ts
     lines:
       - 315
       - 412
-    body_hash: 419c56321b9e0edf
+    body_hash: c612f533c9676b63
   - kind: symbol
     path: src/lib/drift/capture.ts
     symbol: captureReferenceHashes
-    body_hash: 47740a5b54b3ee79
+    body_hash: 21313f4758b493b2
     signature_hash: 2f659752488160f9
   - kind: symbol
     path: src/lib/wiki/gen-events.ts
@@ -69,27 +70,27 @@ references:
   - kind: symbol
     path: src/lib/wiki/gen-events.ts
     symbol: reduceGenEvent
-    body_hash: 04846b76cdc89f6f
+    body_hash: c748eca6f33c2387
     signature_hash: 6179441a924d336d
 capabilities:
   - path: src/lib/wiki/generate-page.ts
     symbol: generatePage
     purpose: generate one validated MDX wiki page from a topic — spawn agent, extract, validate with one retry, stamp identity, write to disk
     status: exported
-    body_hash: 7991e3885e261f4e
+    body_hash: 8574c1e15aa5b864
     signature_hash: 446e67d21ca98495
   - path: src/lib/wiki/extract.ts
     symbol: extractMdx
     purpose: pull an MDX page body out of noisy agent stdout (fenced code block or raw frontmatter)
     status: exported
-    body_hash: dfe1d5a9a8159d0b
-    signature_hash: cf0d0ea7586befec
+    body_hash: 46b0edc2261e5689
+    signature_hash: 385d8fcc67502a14
   - path: src/lib/wiki/extract.ts
     symbol: extractFencedBlock
     purpose: generic fenced-code-block extraction shared by MDX and JSON payload parsing from agent output
     status: exported
-    body_hash: e06e5c6d14506840
-    signature_hash: aec1c49e7786c082
+    body_hash: 223090e4faa23667
+    signature_hash: 85d7cada187d59b1
   - path: src/lib/wiki/validate.ts
     symbol: validateComponents
     purpose: check that only the allowed MDX component set appears in a page's source
@@ -112,7 +113,7 @@ capabilities:
     symbol: runGeneration
     purpose: POST a generation request, stream its SSE events, and fold them into one outcome — for fire-and-observe callers
     status: exported
-    body_hash: ee5e7952116b550e
+    body_hash: a3697fc4acbb5eb2
     signature_hash: 8eb15760573101b3
   - path: src/lib/wiki/gen-events.ts
     symbol: readGenEvents
@@ -124,30 +125,30 @@ capabilities:
     symbol: reduceGenEvent
     purpose: fold one GenEvent into progress UI state (the generation modal's state machine)
     status: exported
-    body_hash: 04846b76cdc89f6f
+    body_hash: c748eca6f33c2387
     signature_hash: 6179441a924d336d
   - path: src/components/wiki/use-generation.ts
     symbol: useGeneration
     purpose: React hook that runs one generation and exposes it as component state — progress, running, run, cancel
     status: exported
-    body_hash: 5cfdb31d2ffd3a7b
+    body_hash: eae7a780d490f852
     signature_hash: 3188356e103068f0
   - path: src/lib/drift/capture.ts
     symbol: captureReferenceHashes
     purpose: stamp body/signature drift-detection hashes onto every resolvable citation before a page is written
     status: exported
-    body_hash: 47740a5b54b3ee79
+    body_hash: 21313f4758b493b2
     signature_hash: 2f659752488160f9
 id: 01KWBCFNGSTZC2VHQZ77Z1T5WE
 provenance: outline
 parent: 01KVVYBRAN5G7VRZAWZ8GA52H4
 ---
 
-One page is born from a single call to <Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" />. It spawns an agent against the source tree, pulls MDX out of the agent's stdout, validates it (with exactly one retry), stamps identity and drift hashes, and writes the page plus a refreshed routing map to disk. The function knows nothing about HTTP — it reports progress through a caller-supplied `onEvent` callback, and every caller folds those **`GenEvent`**s its own way.
+One page is born from a single call to <Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" />. It normally spawns an agent against the source tree and pulls MDX out of the agent's stdout (or starts from `opts.initialOutput` when a caller supplies the first attempt), validates it (with exactly one retry), stamps identity and drift hashes, and writes the page plus a refreshed routing map to disk. The function knows nothing about HTTP — it reports progress through a caller-supplied `onEvent` callback, and every caller folds those **`GenEvent`**s its own way.
 
 ## The seam
 
-The same pipeline runs from several places: the HTTP route at <Citation path="src/app/api/generate/page/route.ts" />, the outline batch runner, and — through the shared client hook <Citation path="src/components/wiki/use-generation.ts" symbol="useGeneration" /> — bulk regen, malformed-page repair, and graph-health repair. The route wraps `generatePage` in a `ReadableStream` and serializes each event as an SSE `data:` frame; every browser caller drains that stream through <Citation path="src/lib/wiki/gen-events.ts" symbol="runGeneration" />. Because the pipeline itself is caller-agnostic, the validation discipline, slug resolution, and atomic write all live in one spot and every surface above it stays thin.
+The same pipeline runs from several places: the HTTP route at <Citation path="src/app/api/generate/page/route.ts" />, the outline batch runner, and — through the shared client hook <Citation path="src/components/wiki/use-generation.ts" symbol="useGeneration" /> — bulk regen, malformed-page repair, and graph-health repair. The route binds request cancellation before its pre-stream reads and compile work, then wraps `generatePage` in a `ReadableStream` and serializes each event as an SSE `data:` frame; every browser caller drains that stream through <Citation path="src/lib/wiki/gen-events.ts" symbol="runGeneration" />. Because the pipeline itself is caller-agnostic, the validation discipline, slug resolution, and atomic write all live in one spot and every surface above it stays thin.
 
 <Note type="info" title="Not the only way a page gets born">
 This is the lifecycle for an **agent-authored** page. A calling agent can also author a page's body itself and hand it to CodeWiki for validation-and-stamp-only, skipping the spawn/extract/retry loop entirely — see <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="Direct wiki authoring" />.
@@ -160,12 +161,12 @@ This is the lifecycle for an **agent-authored** page. A calling agent can also a
   participant V as Validators
   participant D as Disk
   C->>G: opts { agent, topic, cwd, wikiDir, onEvent }
-  G->>G: resolve generatedAtSha (git HEAD)
+  G->>G: use opts.generatedAtSha or resolve git HEAD
   G->>G: load routing map → existing pages
   G->>A: runOnce(prompt)  [phase: spawning]
   A-->>G: stdout stream  [agent-stdout]
   G->>G: extractMdx(stdout)  [extracting]
-  G->>V: validateComponents + compilePage + validateTitle
+  G->>V: validateComponents + compilePage + validateTitle + validatePageCompleteness + validatePageStructure + validateCrossLinkTargets
   alt invalid
     V-->>G: errors  [validation-error]
     G->>A: runOnce(prompt + errors)  [retry, attempt 2]
@@ -204,15 +205,18 @@ On a non-zero exit code, cancellation is disambiguated from failure: if the abor
 
 ## Extract → validate → one retry
 
-The agent tends to wrap its answer in a fenced block and sometimes adds stray commentary, so <Citation path="src/lib/wiki/extract.ts" symbol="extractMdx" /> pulls the `mdx`/`markdown`/`md` fence (or raw output that opens with the `---` frontmatter delimiter) out of the full stdout. It's a thin wrapper over the generic <Citation path="src/lib/wiki/extract.ts" symbol="extractFencedBlock" /> — the same fence-hunting strategy backs outline JSON and area-naming JSON elsewhere in the pipeline.
+The agent tends to wrap its answer in a fenced block and sometimes adds stray commentary, so <Citation path="src/lib/wiki/extract.ts" symbol="extractMdx" /> strips a terminal `CODEWIKI_PAGE_COMPLETE` marker when present, then pulls the `mdx`/`markdown`/`md` fence (or raw output that opens with the `---` frontmatter delimiter) out of the remaining stdout. It's a thin wrapper over the generic <Citation path="src/lib/wiki/extract.ts" symbol="extractFencedBlock" /> — which can treat a whole labeled document fence as the envelope and, among multiple unlabeled fences, choose the largest payload — and the same fence-hunting strategy backs outline JSON and area-naming JSON elsewhere in the pipeline.
 
-Validation is three gates, run in `tryValidate`:
+Validation runs in `tryValidate` through these gates (the title check is skipped on reformat):
 
 - **`validateComponents`** — only the allowed MDX component set may appear.
 - **`compilePage`** — the MDX must actually compile; failures surface as errors.
 - **`validateTitle`** — the topic-noun title gate (skipped on reformat).
+- **`validatePageCompleteness`** — the page must pass the completeness gate.
+- **`validatePageStructure`** — the page must pass the structural/readability gate; reformat runs this check too.
+- **`validateCrossLinkTargets`** — title-form links must resolve against the loaded routing map or known page titles.
 
-The gates themselves — the component allowlist, the title-rule predicate, and how a "malformed" page reuses these same two checks for detection — are covered in <CrossLink id="01KXKQG9NYZMYFR8BXY97PVZBV" page="Generated-page validation gate" />; this page treats them as one step.
+The gate implementations and the malformed-page reformat path are covered in <CrossLink id="01KXKQG9NYZMYFR8BXY97PVZBV" page="Generated-page validation gate" />; this page treats them as one validation step.
 
 <Note type="warning" title="Exactly one retry (ADR-0007)">
 If the first attempt fails any gate, `generatePage` emits a `validation-error`, appends the concrete error list to the original prompt, and re-runs **once** (`attempt = 2`). A second failure is terminal: the pipeline returns an `ok: false` `validation` error carrying `preserved_source` so the malformed draft isn't lost. There is no third try.

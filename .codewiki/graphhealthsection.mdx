@@ -1,17 +1,17 @@
 ---
 title: GraphHealthSection
 type: module
-generated_at_sha: 8b5f093
-generated_at: 2026-07-22T02:57:24.285Z
+generated_at_sha: 202f104
+generated_at: 2026-08-03T00:53:36.479Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/components/wiki/graph-health.tsx
     symbol: GraphHealthSection
-    body_hash: 4de80a816bda05dc
-    signature_hash: 123dc32dbdb67016
+    body_hash: b9cb1ff2e05ed303
+    signature_hash: bed7be6b8ca85c35
   - kind: symbol
     path: src/lib/wiki/page-graph.ts
     symbol: GraphHealth
@@ -50,18 +50,18 @@ references:
   - kind: symbol
     path: src/app/api/repair/crosslink/route.ts
     symbol: POST
-    body_hash: f324c75f44ef30ae
+    body_hash: 25f20be314f6efc6
     signature_hash: 33b4e7726a580bb2
   - kind: symbol
     path: src/lib/wiki/gen-events.ts
     symbol: runGeneration
-    body_hash: 160e76f1e92f03a5
+    body_hash: a3697fc4acbb5eb2
     signature_hash: 8eb15760573101b3
   - kind: symbol
     path: src/components/wiki/agent-model-control.tsx
     symbol: AgentModelBadge
-    body_hash: dfeb61a47c8eba57
-    signature_hash: 064694d3311ba683
+    body_hash: f1482bf9a022bf08
+    signature_hash: 94153df37f10d0ad
   - kind: symbol
     path: src/lib/wiki/page-url.ts
     symbol: pageUrl
@@ -70,7 +70,7 @@ references:
   - kind: symbol
     path: src/components/wiki/drift-dashboard.tsx
     symbol: DriftDashboard
-    body_hash: 43f5c13e0ef95597
+    body_hash: 21df79b0f00f3e4c
     signature_hash: 5427dad4c155d5b7
 capabilities:
   - path: src/lib/http/action-result.ts
@@ -83,7 +83,7 @@ capabilities:
     symbol: runGeneration
     purpose: POST a page generation request, stream its progress events, and resolve to a single ok/fail outcome without throwing
     status: exported
-    body_hash: 160e76f1e92f03a5
+    body_hash: a3697fc4acbb5eb2
     signature_hash: 8eb15760573101b3
   - path: src/lib/wiki/page-graph.ts
     symbol: suggestRepoint
@@ -100,15 +100,15 @@ capabilities:
 id: 01KY3W4NWFT9NSM33KS3N05MF2
 provenance: outline
 purpose: Explains GraphHealthSection, the drift-dashboard subsection that reports page-to-page link integrity — dangling CrossLinks whose target title matches no page, and orphan pages with no inbound link — as distinct from code-citation drift. A reviewer should come away understanding…
-parent: 01KXHNWGXC28JVG9X3Y6BKB3ZC
+parent: 01KYHE0H93E44PVDGBNQPC65DA
 ---
 
 **GraphHealthSection** is the "Page graph" subsection of the drift dashboard. Where drift tracks whether a page's *code citations* still point at real symbols, this section tracks whether a page's *links to other pages* still resolve — dangling `CrossLink`s whose target title matches no page, and orphan pages nothing links into. See <CrossLink id="01KXMSHZZGG5GQJE6D3QJYXHSN" page="Wiki-wide drift dashboard" /> for how this section is assembled alongside per-page drift and the page graph, and <CrossLink id="01KXMSHJRAGH2W6CBJQZMQPT8G" page="Broken reference repair" /> for the code-citation counterpart this section is *not*.
 
 <AtAGlance
   purpose="Report dangling cross-links and orphan pages, and let a reviewer re-point, generate, or remove each dangling group without leaving the dashboard."
-  inputs="A GraphHealth object ({ dangling, orphans }) plus the agent/model selection needed to generate a missing page"
-  outputs="Grouped dangling-link rows with repoint/generate/remove actions, a bulk re-point-all-confident action, and a plain orphan list linking to Consolidate"
+  inputs="A GraphHealth object ({ dangling, orphans }) plus the agent/model/effort selection needed to generate a missing page"
+  outputs="Grouped dangling-link rows with repoint/generate/remove actions, a bulk re-point-all-confident action, and a plain orphan list with a View in Graph link"
   guarantees="Every mutating action reports its own busy/error state next to the row it came from; re-pointing a link also de-orphans its target on the next render"
   boundary="Renders GraphHealth as computed by checkPageGraph — it does not compute link resolution or suggestions itself"
 />
@@ -163,17 +163,31 @@ Every mutating action funnels through `applyGroup(g, to)`, which POSTs to `/api/
 ```ts
 const applyGroup = async (g: DanglingGroup, to: string | null) => {
   setBusy((b) => ({ ...b, [g.target]: true }));
-  for (const s of g.sources) {
-    const result = await readActionResponse(await post(s.fromSlug, g.target, to));
-    if (!result.ok) { setErrors((e) => ({ ...e, [g.target]: result.error })); return false; }
+  setErrors((e) => ({ ...e, [g.target]: "" }));
+  try {
+    for (const s of g.sources) {
+      const result = await readActionResponse(await post(s.fromSlug, g.target, to));
+      if (!result.ok) {
+        setErrors((e) => ({ ...e, [g.target]: result.error }));
+        return false;
+      }
+    }
+    return true;
+  } catch (err) {
+    setErrors((e) => ({
+      ...e,
+      [g.target]: err instanceof Error ? err.message : String(err),
+    }));
+    return false;
+  } finally {
+    setBusy((b) => ({ ...b, [g.target]: false }));
   }
-  return true;
 };
 ```
 
 `busy` and `errors` are both keyed by `g.target`, so an in-flight or failed action renders inline next to the row it came from without disturbing any other group. `repoint(g)` calls `applyGroup(g, g.suggestion.title)`; `remove(g)` calls `applyGroup(g, null)`; both call `router.refresh()` on success so the (now possibly shorter) `GraphHealth` snapshot re-renders.
 
-`generate(g)` takes a different path: it calls <Citation path="src/lib/wiki/gen-events.ts" symbol="runGeneration" /> with `{ agentId, model, topic: g.target }`, streaming the new page's generation to completion inline in the dashboard, then refreshes on `outcome.ok`. A user-cancelled run (`outcome.cancelled`) clears busy state silently rather than surfacing an error.
+`generate(g)` takes a different path: it calls <Citation path="src/lib/wiki/gen-events.ts" symbol="runGeneration" /> with `{ agentId, profile: "maintenance", model, effort, topic: g.target }` and waits for generation to finish, then refreshes on `outcome.ok`. A cancelled outcome (`outcome.cancelled`) clears busy state silently; any other failed outcome displays its message inline.
 
 <Mermaid
   title="Per-group action network calls"
@@ -205,7 +219,7 @@ The route handler (<Citation path="src/app/api/repair/crosslink/route.ts" symbol
 
 ## Orphans and Consolidate
 
-The orphan list is plain: each `OrphanPage` (title, type, and a `pageUrl`-built link via <Citation path="src/lib/wiki/page-url.ts" symbol="pageUrl" />) renders with no action buttons of its own, plus a fixed link to `/wiki/consolidate` for manual filing. A note beside the list reminds the reviewer that re-pointing the dangling links above is often what resolves an orphan — the missing inbound link *is* the dangling link elsewhere in the tree, so fixing one list shrinks the other. See <CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" /> for what happens after a reviewer follows that link.
+The orphan list is plain: each `OrphanPage` (title, type, and a `pageUrl`-built link via <Citation path="src/lib/wiki/page-url.ts" symbol="pageUrl" />) renders with no action buttons of its own, plus a fixed **View in Graph** link to `/wiki/graph` for graph inspection. A note beside the list reminds the reviewer that the pages are already filed in the sidebar and need a link from a related page to connect them to the Page graph. For manual filing and merge/re-parent/discard actions, see <CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" />.
 
 <Note type="info" title="Overview pages are excluded from orphan detection">
 `checkPageGraph` filters `type !== "overview"` before checking for inbound edges, since category/area overview pages are reachable from the sidebar forest by design and aren't expected to receive cross-links.
@@ -213,4 +227,4 @@ The orphan list is plain: each `OrphanPage` (title, type, and a `pageUrl`-built 
 
 ## Where it's mounted
 
-`GraphHealthSection` is rendered by `DriftDashboard` after the per-page drift list, receiving `agents`, `agentId`, and `model` from the same `useAgents()` hook the rest of the dashboard uses. When `canGenerate` is true (an agent is selected and available), the section's header shows <Citation path="src/components/wiki/agent-model-control.tsx" symbol="AgentModelBadge" /> next to the "Page graph" title — the same agent/model picker the dashboard's other generation actions use, so a "Generate this page" click for a dangling target uses whichever agent the reviewer already has selected.
+`GraphHealthSection` is rendered by `DriftDashboard` after the per-page drift list, receiving `agents`, `agentId`, `model`, and `effort` from the dashboard's maintenance-profile `useAgents()` selection. When `canGenerate` is true (an agent is selected and available), the section's header shows <Citation path="src/components/wiki/agent-model-control.tsx" symbol="AgentModelBadge" /> next to the "Page graph" title — the same agent/model/effort selection the dashboard's other generation actions use, so a "Generate this page" click for a dangling target uses whichever agent, model, and effort the reviewer already has selected.

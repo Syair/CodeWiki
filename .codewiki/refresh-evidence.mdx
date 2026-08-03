@@ -140,7 +140,7 @@ capabilities:
 id: 01KYHAZVP7PXXGBXGYKAZGMPEJ
 provenance: outline
 purpose: "Explains refresh-evidence.ts, the module that answers what a refresh proposal is bound to and what the refresh Agent is actually shown: content-hash revisions for both the Page and its referenced source, and a bounded, per-reference slice of the current code behind each stale ci…"
-parent: 01KYHE0H93E44PVDGBNQPC65DA
+parent: 01KYHBT230D9FX1Q7C2R3XWAWY
 ---
 
 `refresh-evidence.ts` answers two questions a refresh proposal needs settled before an Agent ever runs: *what exact Page and source is this proposal bound to*, and *what does the Agent actually get to see*. It was split out of `page-refresh.ts` under AUD-013 so those two pure, testable concerns aren't buried in a thousand-line write seam.

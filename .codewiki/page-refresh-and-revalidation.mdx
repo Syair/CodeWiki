@@ -1,11 +1,11 @@
 ---
 title: Page refresh and revalidation
 type: flow
-generated_at_sha: b66cd9a
-generated_at: 2026-07-27T10:15:00.000Z
+generated_at_sha: 202f104
+generated_at: 2026-08-03T01:14:47.178Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/lib/wiki/page-refresh.ts
@@ -20,7 +20,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/page-refresh.ts
     symbol: refreshPages
-    body_hash: ede8434eb1c8790a
+    body_hash: 58e9840b12351beb
     signature_hash: 459ce14b734604b7
   - kind: symbol
     path: src/lib/wiki/page-refresh.ts
@@ -130,13 +130,13 @@ references:
   - kind: symbol
     path: src/lib/agents/metered.ts
     symbol: meteredAgent
-    body_hash: 257912741be57170
+    body_hash: 83f65f92da4c69dd
     signature_hash: 9404c5f6aad24143
   - kind: symbol
     path: src/lib/wiki/token-usage.ts
     symbol: recordCall
-    body_hash: 7c4b5b51c62675fe
-    signature_hash: 7ccb672905368baa
+    body_hash: f504ec1755322d9a
+    signature_hash: 3c43cb3c768d577e
   - kind: symbol
     path: src/lib/wiki/token-usage.ts
     symbol: estimateTokens
@@ -145,8 +145,8 @@ references:
   - kind: symbol
     path: src/app/api/http.ts
     symbol: requireAgent
-    body_hash: f74b5384722e1bc4
-    signature_hash: 0fd0152feab94a7d
+    body_hash: 71d13176dc350eec
+    signature_hash: fce647654d9c6a27
   - kind: symbol
     path: src/app/api/http.ts
     symbol: requireProjectTarget
@@ -160,19 +160,19 @@ references:
   - kind: symbol
     path: src/app/api/refresh/page/route.ts
     symbol: POST
-    body_hash: 878541afd979729d
+    body_hash: 8fa4811361e8a3f7
     signature_hash: 33b4e7726a580bb2
   - kind: symbol
     path: src/app/api/refresh/pages/route.ts
     symbol: POST
-    body_hash: c10c53228b3c937d
+    body_hash: cc6879ed99974768
     signature_hash: 33b4e7726a580bb2
   - kind: lines
     path: src/app/api/refresh/pages/route.ts
     lines:
       - 17
       - 25
-    body_hash: 28251fd8ec7eaf48
+    body_hash: 1c9d0bdc41445d45
   - kind: symbol
     path: src/app/api/revalidate/page/route.ts
     symbol: POST
@@ -181,13 +181,13 @@ references:
   - kind: symbol
     path: src/lib/wiki/page-refresh-client.ts
     symbol: runPageRefresh
-    body_hash: 67a628f11cfeb755
-    signature_hash: a1b1935621768f85
+    body_hash: 8f23d05cab2bc129
+    signature_hash: ab9a37f007aa3061
   - kind: symbol
     path: src/lib/wiki/page-refresh-client.ts
     symbol: runPageBatchRefresh
-    body_hash: ee3fbb6163363ad2
-    signature_hash: bd27c3ea566e4afa
+    body_hash: 4821ec40c16c1a47
+    signature_hash: f3fd37adc7ee6be1
   - kind: symbol
     path: src/lib/wiki/page-refresh-client.ts
     symbol: runPageRevalidation
@@ -209,7 +209,7 @@ capabilities:
     symbol: refreshPages
     purpose: refresh a batch of Stale wiki pages in bounded, shared agent calls (e.g. a dashboard's "refresh all stale" action)
     status: exported
-    body_hash: ede8434eb1c8790a
+    body_hash: 58e9840b12351beb
     signature_hash: 459ce14b734604b7
   - path: src/lib/wiki/page-refresh.ts
     symbol: revalidatePage
@@ -227,14 +227,14 @@ capabilities:
     symbol: runPageRefresh
     purpose: call the single-page refresh endpoint from browser code and get a normalized result or transport-error shape
     status: exported
-    body_hash: 67a628f11cfeb755
-    signature_hash: a1b1935621768f85
+    body_hash: 8f23d05cab2bc129
+    signature_hash: ab9a37f007aa3061
   - path: src/lib/wiki/page-refresh-client.ts
     symbol: runPageBatchRefresh
     purpose: call the batch page-refresh endpoint from browser code
     status: exported
-    body_hash: ee3fbb6163363ad2
-    signature_hash: bd27c3ea566e4afa
+    body_hash: 4821ec40c16c1a47
+    signature_hash: f3fd37adc7ee6be1
   - path: src/lib/wiki/page-refresh-client.ts
     symbol: runPageRevalidation
     purpose: call the revalidate-page endpoint from browser code
@@ -339,7 +339,7 @@ If `withExpandLock` cannot acquire the lock within its wait window, `refreshPage
 
 ## refreshPages: grouped batches sharing one Agent call
 
-`refreshPages` refreshes many slugs while keeping the number of Agent calls bounded. It wraps the caller's `Agent` in `meteredAgent`, which records every call's prompt/output into a `TokenBucket` via `recordCall` — this is how `metricsFor` later reports `agentCalls`/`inputTokens`/`outputTokens` without threading counters through every call site.
+`refreshPages` refreshes many slugs while keeping the number of Agent calls bounded. It wraps the caller's `Agent` in `meteredAgent`, which records each completed call's prompt/output and any reported token usage into a `TokenBucket` via `recordCall` — this is how `metricsFor` later reports `agentCalls`/`inputTokens`/`outputTokens` without threading counters through every call site.
 
 <StepList>
 <Step number={1} title="Per-slug prepare pass">
@@ -370,7 +370,7 @@ Input: `refreshPages({ slugs: ["a","b","c","d","e"], ... })` with `MAX_GROUPED_R
 4. Say page `b`'s source file was edited by someone else while the shared call was in flight. `refreshPage` for `b` re-derives `prepared.source.revision` from the *current* file, finds it no longer matches the seeded `sourceRevision`, and returns `{ status: "conflict", target: "source" }` — without ever parsing `b`'s seeded proposal. Pages `a` and `c` are unaffected and proceed to their own lock re-check and publish.
 5. For `[d, e]`, say the Agent's manifest only echoes `d` (a malformed response). `extractGroupedRefreshProposals` returns a map with just `d`; `e` gets the placeholder "omitted" string, which fails `parseProposal`, retries once, still fails, and lands on `needs-full-repair` for `e` alone.
 
-Output: `pages` = `[a: updated, b: conflict, c: updated, d: updated-or-repair, e: needs-full-repair]`, and `metrics.agentCalls = 2` — the batch spent two shared calls plus zero extra for the retry paths that failed on parsing rather than re-invoking the Agent.
+Output: `pages` = `[a: updated, b: conflict, c: updated, d: updated-or-repair, e: needs-full-repair]`, and `metrics.agentCalls` is 3 when `d` updates — two shared calls plus one page-local retry Agent call for the omitted proposal on `e`.
 </WorkedExample>
 
 ### Run metrics
@@ -381,8 +381,8 @@ Output: `pages` = `[a: updated, b: conflict, c: updated, d: updated-or-repair, e
 | Field | Type | Meaning | Example |
 | --- | --- | --- | --- |
 | agentCalls | number | Metered Agent invocations across the whole batch, including retries and shared grouped calls | 2 |
-| inputTokens | number | Estimated prompt tokens sent across all calls | 18400 |
-| outputTokens | number | Estimated response tokens received across all calls | 3100 |
+| inputTokens | number | Agent-reported input tokens when usage is available; otherwise estimated prompt tokens | 18400 |
+| outputTokens | number | Agent-reported output tokens when usage is available; otherwise estimated response tokens | 3100 |
 | elapsedMs | number | Wall-clock duration of the whole `refreshPages` run | 24310 |
 | avoidedFullRegenerations | number | Pages that ended `updated` or `revalidation-required` instead of needing a full regeneration | 4 |
 | avoidedFullPageOutputTokens | number | Sum of those pages' original size, in estimated tokens — the output a full regeneration would have spent instead | 12800 |
@@ -407,14 +407,14 @@ The result carries `verifiedAtSha` and `sourceClean` so the caller can show *whe
 
 ## The three HTTP route handlers
 
-All three routes are thin: parse and validate the body, resolve the acting Agent and/or project target, and delegate straight into the function above. None contain refresh logic of their own.
+The three routes are thin: they parse and validate the body, resolve the acting Agent and/or project target, and hand off to the refresh seam. The batch route starts an asynchronous run and returns a snapshot instead of awaiting the batch; none contains refresh logic of its own.
 
 <Tabs>
 <Tab id="single" label="POST /api/refresh/page">
-`src/app/api/refresh/page/route.ts` requires a valid `slug` (`isValidSlug`) and an `agentId`, resolves the Agent via `requireAgent(agentId, model)` (404/400/409 depending on failure reason) and the project via `requireProjectTarget({ cwd })`, then calls `refreshPage({ slug, agent, cwd, wikiDir, abortSignal: req.signal })` and returns the `RefreshPageResult` as JSON. The request's own `AbortSignal` is threaded through, so a cancelled fetch cancels the in-flight Agent call.
+`src/app/api/refresh/page/route.ts` requires a valid `slug` (`isValidSlug`) and an `agentId`, resolves the Agent via `requireAgent(agentId, model, effort)` (404/400/409 depending on failure reason) and the project via `requireProjectTarget({ cwd })`, then calls `refreshPage({ slug, agent, cwd, wikiDir, abortSignal: req.signal })` and returns the `RefreshPageResult` as JSON. The request's own `AbortSignal` is threaded through, so a cancelled fetch cancels the in-flight Agent call.
 </Tab>
 <Tab id="batch" label="POST /api/refresh/pages">
-`src/app/api/refresh/pages/route.ts` validates `slugs` as a non-empty array of valid slugs and enforces `MAX_SLUGS = 500` — a sanity bound, not a policy limit, sized well above this repo's own ~126-page wiki so the drift dashboard's "refresh all stale" (one slug per stale page) never trips it, while an unbounded or hostile request still gets rejected. It resolves the Agent and project the same way as the single-page route, then delegates to `refreshPages({ slugs, agent, cwd, wikiDir, abortSignal: req.signal })` and returns the full `RefreshPagesResult` (pages plus `RefreshRunMetrics`).
+`src/app/api/refresh/pages/route.ts` validates `slugs` as a non-empty array of valid slugs and enforces `MAX_SLUGS = 500` — a sanity bound, not a policy limit, sized well above this repo's own ~126-page wiki so the drift dashboard's "refresh all stale" (one slug per stale page) never trips it, while an unbounded or hostile request still gets rejected. It resolves the Agent and project the same way as the single-page route, then calls `startRefreshRun({ slugs: body.slugs, agent, cwd, wikiDir })`. If a run is already in progress it returns HTTP 409; otherwise it returns the run snapshot as JSON with HTTP 202, rather than awaiting and returning a completed `RefreshPagesResult`.
 </Tab>
 <Tab id="revalidate" label="POST /api/revalidate/page">
 `src/app/api/revalidate/page/route.ts` validates only `slug`, resolves the project target, and calls `revalidatePage({ slug, authority: "human", cwd, wikiDir })` — the route hard-codes `authority: "human"` because this endpoint is only reachable from the signed-in reader shell; the `"direct"` authority is reserved for the direct-authoring Agent path documented at <CrossLink id="01KX7P4V30NTK9VN6P590NX758" page="Direct authoring write path" />.
@@ -425,4 +425,4 @@ All three routes are thin: parse and validate the body, resolve the acting Agent
 
 `src/lib/wiki/page-refresh-client.ts` is the browser-side counterpart: three thin `fetch` wrappers around a shared `post` helper, one per route. Each posts JSON, and on a non-2xx response, decodes it through `readActionResponse` (see <CrossLink id="01KX7PFTF5QT3WD73FKF16206N" page="The action-result envelope" />) and normalizes it into `{ status: "transport-error", message }` — a shape distinct from every real `RefreshPageResult`/`RevalidatePageResult` status, so callers can branch on `status === "transport-error"` to mean "the request itself failed" versus any domain outcome the seam produced. A thrown `AbortError` (from a caller-supplied `signal`) becomes `{ status: "transport-error", message: "Cancelled" }`, and any other thrown error's message is passed through as-is.
 
-`runPageRefresh(input, signal)` posts to `/api/refresh/page` and resolves a `RefreshPageResult`; `runPageBatchRefresh(input, signal)` posts to `/api/refresh/pages` and resolves a `RefreshPagesResult`; `runPageRevalidation(slug, signal)` posts `{ slug }` to `/api/revalidate/page` and resolves a `RevalidatePageResult`. None of the three interpret the result beyond decoding JSON — branching on `status` is left entirely to the caller (typically the drift dashboard or a single page's reader-shell controls).
+`runPageRefresh(input, signal)` posts to `/api/refresh/page` and resolves a `RefreshPageResult`; `runPageBatchRefresh(input)` posts to `/api/refresh/pages` and resolves a `RefreshRunSnapshot`; `runPageRevalidation(slug, signal)` posts `{ slug }` to `/api/revalidate/page` and resolves a `RevalidatePageResult`. None of the three interpret the result beyond decoding JSON — branching on `status` is left entirely to the caller (typically the drift dashboard or a single page's reader-shell controls).

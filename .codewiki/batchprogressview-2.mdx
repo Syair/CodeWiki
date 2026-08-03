@@ -1,11 +1,11 @@
 ---
 title: BatchProgressView
 type: module
-generated_at_sha: 680b295
-generated_at: 2026-07-21T17:00:47.726Z
+generated_at_sha: 34a5086
+generated_at: 2026-08-02T23:36:42.224Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/components/wiki/plan/BatchProgressView.tsx
@@ -55,22 +55,22 @@ references:
   - kind: symbol
     path: src/lib/wiki/outline-state.ts
     symbol: OutlineStateSnapshot
-    body_hash: fa47a03cef483a29
-    signature_hash: 713621fc82f61c50
+    body_hash: b25a1c4d480b6d50
+    signature_hash: 2b09429d458996ec
   - kind: symbol
     path: src/components/wiki/use-agents.ts
     symbol: Agent
-    body_hash: ceb9f228294a56ac
+    body_hash: f2ca6b46ecc3da7a
     signature_hash: f4f17173514edb34
   - kind: symbol
     path: src/components/wiki/plan/RunModelBadge.tsx
     symbol: RunModelBadge
-    body_hash: 2bc1ec278021a623
+    body_hash: 361223ba272655c8
     signature_hash: 71fcfa524eaf48d4
   - kind: symbol
     path: src/components/wiki/plan/TokenUsageBadge.tsx
     symbol: TokenUsageBadge
-    body_hash: 57b84ec50353c6ee
+    body_hash: 9b1fd6c13ba8a2d0
     signature_hash: 9271dc2114ae7c1e
 capabilities:
   - path: src/components/wiki/plan/BatchProgressView.tsx
@@ -174,8 +174,8 @@ Below the status card, whenever `page.stdout` is non-empty or the page is `runni
 
 The top strip (outside the two-pane body) lays out, left to right: a phase label ("Generating wiki" or "Generation complete", from `state.phase === "summary"`), the `ProgressBar`, the done/running/queued/failed counts, and — pushed right via `ml-auto` — the action cluster:
 
-- **`RunModelBadge`** (<Citation path="src/components/wiki/plan/RunModelBadge.tsx" symbol="RunModelBadge" />) reads `state.runAgent` and renders which coding agent + model is driving *this* run — the server-recorded identity, not the editable header preference, so it stays correct even if the reviewer changes their global agent choice mid-run. It renders nothing if `runAgent` is unset.
-- **`TokenUsageBadge`** (<Citation path="src/components/wiki/plan/TokenUsageBadge.tsx" symbol="TokenUsageBadge" />) reads `state.tokenUsage` and shows estimated planning/generation token spend once at least one call has been metered; otherwise it renders nothing.
+- **`RunModelBadge`** (<Citation path="src/components/wiki/plan/RunModelBadge.tsx" symbol="RunModelBadge" />) reads `state.runAgent` and passes its agent id, model, and effort to `AgentModelBadge` with the `Run` prefix. It renders nothing if `runAgent` is unset, so the badge stays tied to the run's recorded configuration rather than the reviewer's current global choice.
+- **`TokenUsageBadge`** (<Citation path="src/components/wiki/plan/TokenUsageBadge.tsx" symbol="TokenUsageBadge" />) reads `state.tokenUsage`, totals the planning and generation buckets, and renders nothing when usage is absent or both totals are zero. Otherwise it shows those totals with a precision label: exact provider tokens, mixed tokens, or estimated tokens, adding `~` for non-exact values.
 - **Action buttons**, gated on `isComplete = state.phase === "summary"`:
   - While incomplete: a single **Cancel remaining** button calling `onCancel()`.
   - Once complete: an optional **Plan new pages** button (only if the `onStartOver` prop was supplied) calling `onStartOver()`, and a **Done — back to wiki** button calling `goToDoneLanding`.
@@ -188,4 +188,4 @@ The top strip (outside the two-pane body) lays out, left to right: a phase label
 
 ## Types consumed
 
-`BatchPageState`, `BatchPageStatus`, and `OutlineStateSnapshot` are re-exported from `src/lib/wiki/outline-state.ts` through `src/components/wiki/plan/types.ts`, keeping the client contract byte-identical to the server's own types rather than a hand-typed shadow. `Agent` (<Citation path="src/components/wiki/use-agents.ts" symbol="Agent" />) describes one detected coding-agent CLI (`id`, `name`, `binary`, `available`, optional `path`/`version`/`model`); `FocusedPanel` only uses its presence or absence to gate the retry button.
+`BatchPageState`, `BatchPageStatus`, and `OutlineStateSnapshot` are re-exported from `src/lib/wiki/outline-state.ts` through `src/components/wiki/plan/types.ts`; `OutlineStateSnapshot` is the server-defined `OutlineState` with `preparedRun` and `runId` omitted, rather than a hand-typed shadow. `Agent` (<Citation path="src/components/wiki/use-agents.ts" symbol="Agent" />) describes a coding agent that may use CLI or API transport (`id`, `name`, `transport`, nullable `binary`, `available`, optional `path`/`version`/`model`/`modelCompatibility`/`effort`/`api`); `FocusedPanel` only uses its presence or absence to gate the retry button.

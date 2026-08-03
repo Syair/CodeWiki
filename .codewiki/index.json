@@ -122,7 +122,7 @@
       "url": "/wiki/agent-execution-model-configuration--01KY44PY8FWM73B2HB4GT3MG76",
       "title": "Agent execution & model configuration",
       "type": "overview",
-      "purpose": "The agent ports, providers, credentials, controls, entry points, and execution behavior that determine how AI work runs.",
+      "purpose": "How CodeWiki configures, invokes, prompts, and measures the AI agents behind wiki work.",
       "role": "category",
       "parent": null,
       "provenance": "structural",
@@ -322,31 +322,31 @@
           "symbol": "describeAgentSelection",
           "purpose": "format an agent id + model id into the display strings (agent name, model label, one-line summary, pinned flag, tooltip title) every agent/model UI surface shows",
           "status": "exported",
-          "body_hash": "5d9496b45066d194",
-          "signature_hash": "066ce31ad4a00b37"
+          "body_hash": "9d1f36e9c44db0f2",
+          "signature_hash": "400c6fb21e4efb8f"
         },
         {
           "path": "src/components/wiki/agent-model-control.tsx",
           "symbol": "AgentModelBadge",
           "purpose": "render a read-only agent/model chip for an in-progress or recorded run",
           "status": "exported",
-          "body_hash": "dfeb61a47c8eba57",
-          "signature_hash": "064694d3311ba683"
+          "body_hash": "f1482bf9a022bf08",
+          "signature_hash": "94153df37f10d0ad"
         },
         {
           "path": "src/components/wiki/agent-model-control.tsx",
           "symbol": "AgentModelField",
           "purpose": "render a collapsed agent/model summary that expands into an editable picker inside an invocation form",
           "status": "exported",
-          "body_hash": "b6ebae0a17f5cd2b",
-          "signature_hash": "06df7eae60ce3f08"
+          "body_hash": "769ec969c763499b",
+          "signature_hash": "298c7c3a747fb159"
         },
         {
           "path": "src/components/wiki/agent-model-control.tsx",
           "symbol": "GlobalAgentControl",
           "purpose": "render the persistent app-header dropdown that edits the browser-wide default coding agent and model",
           "status": "exported",
-          "body_hash": "86841a83e6cea919",
+          "body_hash": "75cf9307db1cd3a4",
           "signature_hash": "9a509a87d29481f9"
         },
         {
@@ -354,8 +354,8 @@
           "symbol": "AgentPicker",
           "purpose": "render the shared radio list of detected coding-agent CLIs, with a per-agent model chip row, used by every agent/model control",
           "status": "exported",
-          "body_hash": "3dab94b857255fc0",
-          "signature_hash": "ed334ddb56398b6c"
+          "body_hash": "8adeb001330e5d36",
+          "signature_hash": "069d2f7a8406a4c4"
         }
       ]
     },
@@ -529,7 +529,7 @@
       "type": "overview",
       "purpose": "The app shell is the fixed top-bar chrome that wraps every wiki view — logo, global search, \"New page\", theme toggle, and the project switcher — while a nested layout slots the sidebar and page content underneath.",
       "role": "area",
-      "parent": "01KXHNWGXCKM89XA43QBFDN85W",
+      "parent": "01KYYF3PBBTFNP4DHGM01KPY76",
       "provenance": "agent-expand",
       "references": [
         "src/app/(app)/layout.tsx",
@@ -779,7 +779,7 @@
       "type": "module",
       "purpose": "Explains atomicReplace in atomic-file.ts, the single primitive every wiki write path (page publishing, routing-map writes, proposal-backlog persistence, planning-throughput history, project registry) uses to replace a text file without ever leaving a torn or half-written file on…",
       "role": "content",
-      "parent": "01KYYBWMM92S26PT0QZM09X7W5",
+      "parent": "01KXHNWGXC713YC2YYDSJDR396",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/atomic-file.ts",
@@ -963,7 +963,7 @@
           "symbol": "withExpandLock",
           "purpose": "run a critical section under a cross-process lock so independent wiki writers cannot race",
           "status": "exported",
-          "body_hash": "2504f98d2359d73b",
+          "body_hash": "9e7984535ff9f878",
           "signature_hash": "046b9b5e1372e2e9"
         },
         {
@@ -1092,10 +1092,10 @@
       "id": "01KXHNWGXC713YC2YYDSJDR396",
       "slug": "build-packaging-tooling",
       "path": "build-packaging-tooling.mdx",
-      "url": "/wiki/project-runtime-resilience--01KXHNWGXC713YC2YYDSJDR396",
-      "title": "Project runtime & resilience",
+      "url": "/wiki/reliability-testing-error-recovery--01KXHNWGXC713YC2YYDSJDR396",
+      "title": "Reliability, testing & error recovery",
       "type": "overview",
-      "purpose": "The project-facing APIs, MCP endpoint, security policies, freshness dashboard, and error recovery paths that protect and stabilize the live application.",
+      "purpose": "How CodeWiki keeps browser-facing behavior and failure paths safe through test setup, atomic writes, hydration-safe time, and error boundaries.",
       "role": "category",
       "parent": null,
       "provenance": "structural",
@@ -1109,10 +1109,10 @@
       "id": "01KYYBWMM92S26PT0QZM09X7W5",
       "slug": "build-test-ui-foundations",
       "path": "build-test-ui-foundations.mdx",
-      "url": "/wiki/build-test-integration-tooling--01KYYBWMM92S26PT0QZM09X7W5",
-      "title": "Build, test & integration tooling",
+      "url": "/wiki/runtime-delivery-security-mcp--01KYYBWMM92S26PT0QZM09X7W5",
+      "title": "Runtime delivery, security & MCP",
       "type": "overview",
-      "purpose": "The build, publication, styling, test, and MCP support tooling that keeps the application and its integrations runnable.",
+      "purpose": "How CodeWiki boots and packages its runtimes, secures HTTP traffic, and exposes MCP tools.",
       "role": "category",
       "parent": null,
       "provenance": "structural",
@@ -1365,7 +1365,7 @@
       "type": "overview",
       "purpose": "This subsystem answers two questions for a returning reader: which codebase am I looking at?",
       "role": "area",
-      "parent": "01KXHNWGXC713YC2YYDSJDR396",
+      "parent": "01KXHNWGXC28JVG9X3Y6BKB3ZC",
       "provenance": "outline",
       "references": [
         "src/lib/projects/registry.ts",
@@ -1665,7 +1665,7 @@
       "type": "module",
       "purpose": "CategoryIndex is a small client component that renders the one thing a Category page needs that an ordinary page doesn't: a live listing of the Area pages filed underneath it.",
       "role": "content",
-      "parent": "01KYYF3PBBTFNP4DHGM01KPY76",
+      "parent": "01KXHNWGXCKM89XA43QBFDN85W",
       "provenance": "outline",
       "references": [
         "src/components/wiki/category-index.tsx",
@@ -1780,7 +1780,7 @@
           "symbol": "Citation",
           "purpose": "link prose to a code location — file path, symbol, or line range — as a clickable inline chip",
           "status": "exported",
-          "body_hash": "3a1c5933174f46db",
+          "body_hash": "39d5628c01d7649f",
           "signature_hash": "31eb89ae8672a32d"
         },
         {
@@ -1796,7 +1796,7 @@
           "symbol": "CrossLink",
           "purpose": "link to another wiki page from MDX prose as a clickable inline chip",
           "status": "exported",
-          "body_hash": "17b3719a032d5e38",
+          "body_hash": "ae2fcec925445723",
           "signature_hash": "fb276ff0d5f3f5cb"
         },
         {
@@ -1887,7 +1887,7 @@
       "type": "flow",
       "purpose": "Documents bin/codewiki.mjs, the entry point installed as the `codewiki` bin (ADR-0008), which turns `npx codewiki [path]` into a running local server: it enforces the Node 20.9 floor, resolves and validates the target directory, checks for dist/server.js, finds a free port, spaw…",
       "role": "content",
-      "parent": "01KY44PY8FWM73B2HB4GT3MG76",
+      "parent": "01KYYBWMM92S26PT0QZM09X7W5",
       "provenance": "outline",
       "references": [
         "package.json",
@@ -2247,7 +2247,7 @@
           "symbol": "proposeConsolidation",
           "purpose": "find duplicate and misfiled wiki pages to merge or re-file, based on which code files they cite",
           "status": "exported",
-          "body_hash": "1e4d4d0027f6c94b",
+          "body_hash": "96975f32644d591e",
           "signature_hash": "a1413c7f91df9afc"
         },
         {
@@ -2263,7 +2263,7 @@
           "symbol": "applyMerge",
           "purpose": "merge one wiki page into another — fold references, repoint inbound links and children, then delete the loser",
           "status": "exported",
-          "body_hash": "bcd29d72286ad1f2",
+          "body_hash": "6a5872f0f2c691e9",
           "signature_hash": "f7b657a2cfe8267b"
         },
         {
@@ -2295,7 +2295,7 @@
           "symbol": "commitStructuralChange",
           "purpose": "persist changed wiki pages, delete removed slugs, and rebuild the routing map with writes-before-deletes ordering",
           "status": "exported",
-          "body_hash": "892014986a536bfe",
+          "body_hash": "e68f448dba89fbf0",
           "signature_hash": "f7ec6f5d905e683c"
         },
         {
@@ -2384,15 +2384,15 @@
           "symbol": "startPlanning",
           "purpose": "start lifecycle-aware wiki Planning from a default, Coverage, Area, or Discovery intent",
           "status": "exported",
-          "body_hash": "ce0a2199915a43f5",
-          "signature_hash": "9da59517f0cdf8a2"
+          "body_hash": "07a9bfb6b88e490b",
+          "signature_hash": "e9bc2139e0fef0c3"
         },
         {
           "path": "src/lib/wiki/planning-slices.ts",
           "symbol": "buildPlanningSlices",
           "purpose": "enumerate deterministic planning slices from live Coverage gaps, import edges, Areas, and the Routing map",
           "status": "exported",
-          "body_hash": "ad373ec6d375273c",
+          "body_hash": "f105e2d4804f5d04",
           "signature_hash": "f961abd1f5b1bc90"
         },
         {
@@ -2400,7 +2400,7 @@
           "symbol": "selectPlanningSlices",
           "purpose": "select a budget-bounded Area-diverse set of planning slices with novelty-aware fill",
           "status": "exported",
-          "body_hash": "14e8d032b23fa830",
+          "body_hash": "09da68cac7e7138e",
           "signature_hash": "67a78bbf000f78da"
         },
         {
@@ -2408,16 +2408,16 @@
           "symbol": "runScouts",
           "purpose": "run Planning slices through scout Agents with bounded concurrency and per-slice results",
           "status": "exported",
-          "body_hash": "71a29fa782a4fb71",
-          "signature_hash": "105899356327398f"
+          "body_hash": "1b34f04c47f98411",
+          "signature_hash": "00e0f027d171166f"
         },
         {
           "path": "src/lib/wiki/merge-run.ts",
           "symbol": "mergeScoutProposals",
           "purpose": "merge scout candidates and Handoffs into a deduplicated budget-capped Page proposal set",
           "status": "exported",
-          "body_hash": "2b7b393f35d4bed9",
-          "signature_hash": "289f08a7757936ff"
+          "body_hash": "d5abdeb4022e7174",
+          "signature_hash": "6e532572a7b9a844"
         }
       ]
     },
@@ -2547,8 +2547,8 @@
           "symbol": "buildCoverageGraph",
           "purpose": "build the live coverage report plus import edges and routing map needed for coverage and planning views",
           "status": "exported",
-          "body_hash": "872467c680b4e005",
-          "signature_hash": "9e94027c37e72cdc"
+          "body_hash": "c804b9c1cfa182a3",
+          "signature_hash": "4e6160698d8ec3b3"
         },
         {
           "path": "src/lib/wiki/target.ts",
@@ -2572,10 +2572,10 @@
       "id": "01KXHNWGXC28JVG9X3Y6BKB3ZC",
       "slug": "coverage-planning",
       "path": "coverage-planning.mdx",
-      "url": "/wiki/repository-graph-coverage--01KXHNWGXC28JVG9X3Y6BKB3ZC",
-      "title": "Repository graph & coverage",
+      "url": "/wiki/codebase-mapping-coverage--01KXHNWGXC28JVG9X3Y6BKB3ZC",
+      "title": "Codebase mapping & coverage",
       "type": "overview",
-      "purpose": "The repository-derived graphs and coverage views that reveal source structure, architectural signals, and documented scope.",
+      "purpose": "How CodeWiki identifies projects, surveys source structure, extracts architectural signals, and measures source coverage.",
       "role": "category",
       "parent": null,
       "provenance": "structural",
@@ -2594,7 +2594,7 @@
       "type": "module",
       "purpose": "Explains the shared DashboardSkeleton component that renders placeholder UI for the wiki-wide coverage and drift dashboards while their live computations are in flight, and how the Next.js route-level loading.tsx for the drift dashboard wires into it.",
       "role": "content",
-      "parent": "01KY44PF627J60X1WF3SAWWGBM",
+      "parent": "01KXHNWGXCKM89XA43QBFDN85W",
       "provenance": "outline",
       "references": [
         "src/components/wiki/dashboard-skeleton.tsx",
@@ -2970,7 +2970,7 @@
           "symbol": "captureReferenceHashes",
           "purpose": "stamp body/signature content hashes into a page's frontmatter references and capabilities at generation time",
           "status": "exported",
-          "body_hash": "47740a5b54b3ee79",
+          "body_hash": "21313f4758b493b2",
           "signature_hash": "2f659752488160f9"
         },
         {
@@ -2978,7 +2978,7 @@
           "symbol": "hasCapturedHash",
           "purpose": "check whether a reference was ever stamped with a captured hash",
           "status": "exported",
-          "body_hash": "a280272e2ae6f335",
+          "body_hash": "9b49eda94785a113",
           "signature_hash": "edc619854ec8cbd7"
         },
         {
@@ -2986,7 +2986,7 @@
           "symbol": "classifyReference",
           "purpose": "decide a reference's fresh/stale/broken/unknown status by comparing its captured hash against a probed hash",
           "status": "exported",
-          "body_hash": "389e91f14bfc9c61",
+          "body_hash": "02e1f34b87a58383",
           "signature_hash": "19cfa882555a4890"
         },
         {
@@ -2994,7 +2994,7 @@
           "symbol": "resolveSymbol",
           "purpose": "parse a source file and resolve a named symbol to its current declaration text and signature",
           "status": "exported",
-          "body_hash": "47a1ad692279e419",
+          "body_hash": "631949c31484c5a5",
           "signature_hash": "e953b3f34bf5a525"
         },
         {
@@ -3002,7 +3002,7 @@
           "symbol": "signatureOf",
           "purpose": "extract just the declaration head (everything before the body) from a parsed declaration node",
           "status": "internal",
-          "body_hash": "f5606f4e4dd34b50",
+          "body_hash": "dfd4181a1a1f4d33",
           "signature_hash": "d77a31d69b16970b"
         },
         {
@@ -3018,7 +3018,7 @@
           "symbol": "slimRoutingMap",
           "purpose": "strip drift hashes and other server-only fields from the routing map before sending it to an external agent",
           "status": "exported",
-          "body_hash": "85175bc736657f2b",
+          "body_hash": "45b917a989d2ffb9",
           "signature_hash": "50e4e6b96113e77c"
         }
       ]
@@ -3070,7 +3070,7 @@
           "symbol": "savePage",
           "purpose": "save a wiki page from agent-authored content — validate citations, stamp the trusted fields, dedup, and write it to disk",
           "status": "exported",
-          "body_hash": "aeb4441341359c47",
+          "body_hash": "8881ca7709f59b72",
           "signature_hash": "5adc49b116fbb5e2"
         },
         {
@@ -3118,7 +3118,7 @@
           "symbol": "withExpandLock",
           "purpose": "run a critical section under the single-writer lock for a wiki directory",
           "status": "exported",
-          "body_hash": "2504f98d2359d73b",
+          "body_hash": "9e7984535ff9f878",
           "signature_hash": "046b9b5e1372e2e9"
         },
         {
@@ -3167,7 +3167,7 @@
       "type": "module",
       "purpose": "Documents the DOM-specific assertion matchers installed for Vitest, including why readable matcher failures are available to UI component tests.",
       "role": "content",
-      "parent": "01KYYBWMM92S26PT0QZM09X7W5",
+      "parent": "01KXHNWGXC713YC2YYDSJDR396",
       "provenance": "outline",
       "references": [
         "src/test/setup-dom.ts",
@@ -3196,7 +3196,7 @@
       "type": "overview",
       "purpose": "Initializes browser-like DOM globals and test setup required by UI component tests.",
       "role": "area",
-      "parent": "01KYYBWMM92S26PT0QZM09X7W5",
+      "parent": "01KXHNWGXC713YC2YYDSJDR396",
       "provenance": "outline",
       "references": [
         "src/test/setup-dom.ts"
@@ -3217,7 +3217,7 @@
       "type": "overview",
       "purpose": "This subsystem answers the question that makes an AI-generated wiki trustworthy: is this page still true?",
       "role": "area",
-      "parent": "01KXHNWGXCKM89XA43QBFDN85W",
+      "parent": "01KYHE0H93E44PVDGBNQPC65DA",
       "provenance": "outline",
       "references": [
         "src/lib/drift/index.ts",
@@ -3771,7 +3771,7 @@
       "type": "module",
       "purpose": "The canonical URL-state contract for the knowledge graph, covering focus, file neighborhood, search, page-type filters, drift, overlap, and cluster overlays while keeping server rendering, client hydration, sharing, bookmarking, and reloads consistent.",
       "role": "content",
-      "parent": "01KYYF3PBBTFNP4DHGM01KPY76",
+      "parent": "01KYHE0H93E44PVDGBNQPC65DA",
       "provenance": "outline",
       "references": [
         "src/components/wiki/graph/graph-url-state.ts",
@@ -3896,7 +3896,7 @@
       "type": "module",
       "purpose": "Explains GraphHealthSection, the drift-dashboard subsection that reports page-to-page link integrity — dangling CrossLinks whose target title matches no page, and orphan pages with no inbound link — as distinct from code-citation drift. A reviewer should come away understanding…",
       "role": "content",
-      "parent": "01KXHNWGXC28JVG9X3Y6BKB3ZC",
+      "parent": "01KYHE0H93E44PVDGBNQPC65DA",
       "provenance": "outline",
       "references": [
         "src/components/wiki/graph-health.tsx",
@@ -3939,7 +3939,7 @@
           "symbol": "runGeneration",
           "purpose": "POST a page generation request, stream its progress events, and resolve to a single ok/fail outcome without throwing",
           "status": "exported",
-          "body_hash": "160e76f1e92f03a5",
+          "body_hash": "a3697fc4acbb5eb2",
           "signature_hash": "8eb15760573101b3"
         },
         {
@@ -4218,7 +4218,7 @@
       "url": "/wiki/the-agent-port--01KWBCNWMJPKASSA577W9K8NTE",
       "title": "The agent port",
       "type": "flow",
-      "purpose": "Run one local coding-agent CLI behind a small, injectable port.",
+      "purpose": "Run one selected coding agent (CLI or API) behind a small, injectable port.",
       "role": "content",
       "parent": "01KY44PY8FWM73B2HB4GT3MG76",
       "provenance": "outline",
@@ -4254,7 +4254,7 @@
       "type": "overview",
       "purpose": "Defines security-related response headers that protect the local HTTP API and application.",
       "role": "area",
-      "parent": "01KXHNWGXC713YC2YYDSJDR396",
+      "parent": "01KYYBWMM92S26PT0QZM09X7W5",
       "provenance": "outline",
       "references": [
         "src/lib/http/security-headers.ts"
@@ -4275,7 +4275,7 @@
       "type": "module",
       "purpose": "Explains the hydration-safe timestamp primitive in catchup-time.tsx: relativeTime and absoluteTime as pure formatting functions, the useNow hook that returns null until after mount, and the TimeAgo component that composes them. A reviewer should come away understanding why 'now'…",
       "role": "content",
-      "parent": "01KY44PF627J60X1WF3SAWWGBM",
+      "parent": "01KXHNWGXC713YC2YYDSJDR396",
       "provenance": "outline",
       "references": [
         "src/components/wiki/catchup-time.tsx",
@@ -4758,7 +4758,7 @@
       "type": "overview",
       "purpose": "The MCP live endpoint exposes a generated CodeWiki to a coding agent over the Model Context Protocol (ADR-0020, ADR-0027): a headless stdio server the agent spawns as codewiki-mcp, letting it read the wiki's pages, search reusable capabilities, open current source, and author ne…",
       "role": "area",
-      "parent": "01KXHNWGXC713YC2YYDSJDR396",
+      "parent": "01KYYBWMM92S26PT0QZM09X7W5",
       "provenance": "outline",
       "references": [
         "src/lib/mcp/main.ts",
@@ -5003,7 +5003,7 @@
           "symbol": "rebalanceCategories",
           "purpose": "re-run the Category rollup over all Areas and reconcile it against the existing tier, id-preserving",
           "status": "exported",
-          "body_hash": "01c1595a9b487626",
+          "body_hash": "1c97f4a5b3ff434d",
           "signature_hash": "065fd2c05a28c63f"
         },
         {
@@ -5011,7 +5011,7 @@
           "symbol": "matchCategories",
           "purpose": "match a freshly proposed grouping of ids back to existing groups by set-membership overlap (Jaccard), so a persisting group keeps its id",
           "status": "exported",
-          "body_hash": "5f4869c2f8a5c6a4",
+          "body_hash": "c4573da7773f6f58",
           "signature_hash": "054262b9b591ed1e"
         }
       ]
@@ -5159,7 +5159,7 @@
           "symbol": "ModalShell",
           "purpose": "shared dismissable modal chrome (overlay, panel, icon+title header with close button, scrollable body, status/actions footer) that gates every dismiss path behind a closeDisabled flag",
           "status": "exported",
-          "body_hash": "7feedd08a2f78edf",
+          "body_hash": "acef8a5e9185abce",
           "signature_hash": "481cfcf513cc1a09"
         },
         {
@@ -5167,7 +5167,7 @@
           "symbol": "GenerationProgress",
           "purpose": "render a live generation run's phase status, attempt count, agent/model badge, validation errors, and autoscrolling stdout from a GenProgress value",
           "status": "exported",
-          "body_hash": "88b143d7c0b34e98",
+          "body_hash": "c52cac1b71c0371f",
           "signature_hash": "9151aa99708794de"
         }
       ]
@@ -5289,7 +5289,7 @@
       "type": "flow",
       "purpose": "When a user clicks Start planning in /wiki/plan, CodeWiki runs a two-agent pipeline that proposes a wiki outline before generating a single page.",
       "role": "content",
-      "parent": "01KYHBT230D9FX1Q7C2R3XWAWY",
+      "parent": "01KY44PF627J60X1WF3SAWWGBM",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/outline-run.ts",
@@ -5412,7 +5412,7 @@
       "type": "flow",
       "purpose": "This page explains the persistent reuse boundary for outline proposals, contrasting fresh-wiki bootstrap reuse with normal discovery reuse. A reviewer should see each cache identity, version and schema checks, fail-closed misses, atomic persistence, and how cache hits become dra…",
       "role": "content",
-      "parent": "01KYHBT230D9FX1Q7C2R3XWAWY",
+      "parent": "01KY44PF627J60X1WF3SAWWGBM",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/planning-ops.ts",
@@ -5463,7 +5463,7 @@
           "symbol": "runOutlinePipeline",
           "purpose": "reuse Survey and outline proposal caches, run agents on misses, and populate review drafts",
           "status": "exported",
-          "body_hash": "e4766a7f36dd1fd3",
+          "body_hash": "e721de52cd7f98bd",
           "signature_hash": "0e7d801cea84bdb4"
         },
         {
@@ -5511,8 +5511,8 @@
           "symbol": "bootstrapCodeGraph",
           "purpose": "build the import graph, persist Areas, and name Area overview proposals",
           "status": "exported",
-          "body_hash": "b33cb551b71be50d",
-          "signature_hash": "ccc29e64f9156fac"
+          "body_hash": "2d616cdc4a0d53d7",
+          "signature_hash": "e9ef87e105c4df4f"
         },
         {
           "path": "src/lib/wiki/discovery-cache.ts",
@@ -5645,7 +5645,7 @@
       "type": "flow",
       "purpose": "Turn a page",
       "role": "content",
-      "parent": "01KYHE0H93E44PVDGBNQPC65DA",
+      "parent": "01KXHNWGXCKM89XA43QBFDN85W",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/compile-core.tsx",
@@ -5747,15 +5747,23 @@
         "src/lib/wiki/generate-page.ts",
         "src/lib/wiki/save-page.ts",
         "src/lib/wiki/validate.ts",
-        "src/lib/wiki/prompts.ts"
+        "src/lib/wiki/prompts.ts",
+        "src/lib/wiki/page-structure.ts",
+        "src/lib/wiki/authoring-guide.ts"
       ],
       "symbols": [
+        "src/lib/wiki/authoring-guide.ts#CONTENT_GUIDANCE",
         "src/lib/wiki/extract.ts#extractMdx",
         "src/lib/wiki/generate-page.ts#generatePage",
         "src/lib/wiki/page-completeness.ts#CODEWIKI_PAGE_COMPLETE",
         "src/lib/wiki/page-completeness.ts#completionView",
         "src/lib/wiki/page-completeness.ts#validatePageCompleteness",
+        "src/lib/wiki/page-structure.ts#MAX_PARAGRAPH_CHARS",
+        "src/lib/wiki/page-structure.ts#MAX_UNSECTIONED_CHARS",
+        "src/lib/wiki/page-structure.ts#proseParagraphs",
+        "src/lib/wiki/page-structure.ts#validatePageStructure",
         "src/lib/wiki/prompts.ts#buildPageRetryPrompt",
+        "src/lib/wiki/prompts.ts#buildReformatPrompt",
         "src/lib/wiki/save-page.ts#savePage",
         "src/lib/wiki/validate.ts#ValidationResult"
       ],
@@ -5789,7 +5797,7 @@
       "type": "overview",
       "purpose": "This subsystem is the wiki's content engine: it turns a concept into one validated MDX page, grows the page forest on demand as readers and agents hit gaps, keeps that forest from sprawling, and maintains the indexes navigation depends on.",
       "role": "area",
-      "parent": "01KYHE0H93E44PVDGBNQPC65DA",
+      "parent": "01KYHBT230D9FX1Q7C2R3XWAWY",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/generate-page.ts",
@@ -5850,7 +5858,7 @@
       "type": "module",
       "purpose": "Explains page-location.ts, the single small module that owns the '.codewiki' wiki-directory name constant and the pageFileLabel formatter that renders a page's on-disk path ('.codewiki/<slug>.mdx') for display in the UI. A reviewer should come away understanding why this trivial…",
       "role": "content",
-      "parent": "01KYHE0H93E44PVDGBNQPC65DA",
+      "parent": "01KYYF3PBBTFNP4DHGM01KPY76",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/page-location.ts",
@@ -5906,7 +5914,7 @@
       "type": "module",
       "purpose": "Documents buildPagePrompt in src/lib/wiki/prompts.ts — the single agent-neutral prompt template (ADR-0007) that both the interactive per-page generator (generate-page.ts) and the batch growth path (grouped-generation.ts) call to ask an agent to write one new wiki page. The revie…",
       "role": "content",
-      "parent": "01KYHE0H93E44PVDGBNQPC65DA",
+      "parent": "01KY44PY8FWM73B2HB4GT3MG76",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/prompts.ts",
@@ -6038,10 +6046,10 @@
       "id": "01KYHBT230D9FX1Q7C2R3XWAWY",
       "slug": "page-refresh",
       "path": "page-refresh.mdx",
-      "url": "/wiki/proposal-planning-synthesis--01KYHBT230D9FX1Q7C2R3XWAWY",
-      "title": "Proposal planning & synthesis",
+      "url": "/wiki/page-generation-refresh--01KYHBT230D9FX1Q7C2R3XWAWY",
+      "title": "Page generation & refresh",
       "type": "overview",
-      "purpose": "The evidence, merge rules, lifecycle operations, and proposal types that shape what the wiki plans to write.",
+      "purpose": "How generated page proposals are merged, evidenced, refreshed, and published as the wiki grows.",
       "role": "category",
       "parent": null,
       "provenance": "structural",
@@ -6138,7 +6146,7 @@
           "symbol": "refreshPages",
           "purpose": "refresh a batch of Stale wiki pages in bounded, shared agent calls (e.g. a dashboard's \"refresh all stale\" action)",
           "status": "exported",
-          "body_hash": "ede8434eb1c8790a",
+          "body_hash": "58e9840b12351beb",
           "signature_hash": "459ce14b734604b7"
         },
         {
@@ -6162,16 +6170,16 @@
           "symbol": "runPageRefresh",
           "purpose": "call the single-page refresh endpoint from browser code and get a normalized result or transport-error shape",
           "status": "exported",
-          "body_hash": "67a628f11cfeb755",
-          "signature_hash": "a1b1935621768f85"
+          "body_hash": "8f23d05cab2bc129",
+          "signature_hash": "ab9a37f007aa3061"
         },
         {
           "path": "src/lib/wiki/page-refresh-client.ts",
           "symbol": "runPageBatchRefresh",
           "purpose": "call the batch page-refresh endpoint from browser code",
           "status": "exported",
-          "body_hash": "ee3fbb6163363ad2",
-          "signature_hash": "bd27c3ea566e4afa"
+          "body_hash": "4821ec40c16c1a47",
+          "signature_hash": "f3fd37adc7ee6be1"
         },
         {
           "path": "src/lib/wiki/page-refresh-client.ts",
@@ -6192,7 +6200,7 @@
       "type": "overview",
       "purpose": "Page relatedness is the score that says two wiki pages belong together because they cite the same code — even when neither page links to the other.",
       "role": "area",
-      "parent": "01KYYF3PBBTFNP4DHGM01KPY76",
+      "parent": "01KYHE0H93E44PVDGBNQPC65DA",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/relevance.ts",
@@ -6327,90 +6335,6 @@
       ]
     },
     {
-      "id": "01KYYEKDJ3TEFYNCDJR6MMVBVA",
-      "slug": "page-structure-validation",
-      "path": "page-structure-validation.mdx",
-      "url": "/wiki/page-structure-validation--01KYYEKDJ3TEFYNCDJR6MMVBVA",
-      "title": "Page structure validation",
-      "type": "module",
-      "purpose": "This module is the shared hard readability gate behind generated and directly authored pages. It measures prose walls and unsectioned stretches, produces actionable validation errors, and keeps authoring guidance aligned with the enforcement used before persistence.",
-      "role": "content",
-      "parent": "01KYHE0H93E44PVDGBNQPC65DA",
-      "provenance": "outline",
-      "references": [
-        "src/lib/wiki/page-structure.ts",
-        "src/lib/wiki/validate.ts",
-        "src/lib/wiki/generate-page.ts",
-        "src/lib/wiki/prompts.ts",
-        "src/lib/wiki/save-page.ts",
-        "src/lib/wiki/authoring-guide.ts"
-      ],
-      "symbols": [
-        "src/lib/wiki/authoring-guide.ts#CONTENT_GUIDANCE",
-        "src/lib/wiki/generate-page.ts#generatePage",
-        "src/lib/wiki/page-structure.ts#MAX_PARAGRAPH_CHARS",
-        "src/lib/wiki/page-structure.ts#MAX_UNSECTIONED_CHARS",
-        "src/lib/wiki/page-structure.ts#proseParagraphs",
-        "src/lib/wiki/page-structure.ts#validatePageStructure",
-        "src/lib/wiki/prompts.ts#buildPageRetryPrompt",
-        "src/lib/wiki/prompts.ts#buildReformatPrompt",
-        "src/lib/wiki/save-page.ts#savePage",
-        "src/lib/wiki/validate.ts#ValidationResult"
-      ],
-      "files": [],
-      "lines": [],
-      "capabilities": [
-        {
-          "path": "src/lib/wiki/page-structure.ts",
-          "symbol": "validatePageStructure",
-          "purpose": "check MDX prose for oversized paragraphs and unsectioned stretches",
-          "status": "exported",
-          "body_hash": "6859c7718ecabff8",
-          "signature_hash": "28a46e5af55158b4"
-        },
-        {
-          "path": "src/lib/wiki/page-structure.ts",
-          "symbol": "proseParagraphs",
-          "purpose": "extract readable prose paragraphs while ignoring code and structural blocks",
-          "status": "exported",
-          "body_hash": "076d0643afaab988",
-          "signature_hash": "faa93ed964436028"
-        },
-        {
-          "path": "src/lib/wiki/generate-page.ts",
-          "symbol": "generatePage",
-          "purpose": "generate and validate one wiki page with a bounded repair retry",
-          "status": "exported",
-          "body_hash": "8574c1e15aa5b864",
-          "signature_hash": "446e67d21ca98495"
-        },
-        {
-          "path": "src/lib/wiki/prompts.ts",
-          "symbol": "buildPageRetryPrompt",
-          "purpose": "build a targeted repair prompt from validation errors and rejected MDX",
-          "status": "exported",
-          "body_hash": "95158834f0edf164",
-          "signature_hash": "cd875dfaa6aace50"
-        },
-        {
-          "path": "src/lib/wiki/prompts.ts",
-          "symbol": "buildReformatPrompt",
-          "purpose": "build a content-preserving prompt to repair a broken wiki page",
-          "status": "exported",
-          "body_hash": "ea65bd458c59da15",
-          "signature_hash": "efd8c9eca1b957ae"
-        },
-        {
-          "path": "src/lib/wiki/save-page.ts",
-          "symbol": "savePage",
-          "purpose": "validate and save directly authored MDX without writing invalid pages",
-          "status": "exported",
-          "body_hash": "8881ca7709f59b72",
-          "signature_hash": "5adc49b116fbb5e2"
-        }
-      ]
-    },
-    {
       "id": "01KY402KXATNCYQ2HZXBJW7Z5J",
       "slug": "page-write-primitives",
       "path": "page-write-primitives.mdx",
@@ -6419,7 +6343,7 @@
       "type": "module",
       "purpose": "Documents the filesystem write primitives in src/lib/wiki/write.ts — resolveSlug's collision-avoidance loop, writePage's atomic write-then-publish sequence (temp file plus hardlink-based non-overwrite claim, with a rename fallback and PageExistsError on collision, or uncondition…",
       "role": "content",
-      "parent": "01KYHE0H93E44PVDGBNQPC65DA",
+      "parent": "01KYHBT230D9FX1Q7C2R3XWAWY",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/write.ts",
@@ -6453,7 +6377,7 @@
           "symbol": "resolveSlug",
           "purpose": "find a free .mdx filename for a page title, appending -2, -3, … if the base slug is already taken",
           "status": "exported",
-          "body_hash": "ead812a2d66af11d",
+          "body_hash": "4503cd33e0b268b2",
           "signature_hash": "97f4c11d01229bf3"
         },
         {
@@ -6461,7 +6385,7 @@
           "symbol": "writePage",
           "purpose": "atomically write a wiki page to disk, either claiming a brand-new slug (no clobber) or overwriting an existing one in place",
           "status": "exported",
-          "body_hash": "5439b9858de62495",
+          "body_hash": "913bc2cee732569d",
           "signature_hash": "6a5d3686e6576ee7"
         },
         {
@@ -6469,7 +6393,7 @@
           "symbol": "deletePage",
           "purpose": "idempotently remove a page's .mdx file from disk, treating already-gone as success",
           "status": "exported",
-          "body_hash": "845300099d461258",
+          "body_hash": "aa3a492606ba46fa",
           "signature_hash": "43b84f414df790d0"
         },
         {
@@ -6615,7 +6539,7 @@
           "symbol": "generatePage",
           "purpose": "generate one validated MDX wiki page from a topic — spawn agent, extract, validate with one retry, stamp identity, write to disk",
           "status": "exported",
-          "body_hash": "7991e3885e261f4e",
+          "body_hash": "8574c1e15aa5b864",
           "signature_hash": "446e67d21ca98495"
         },
         {
@@ -6623,16 +6547,16 @@
           "symbol": "extractMdx",
           "purpose": "pull an MDX page body out of noisy agent stdout (fenced code block or raw frontmatter)",
           "status": "exported",
-          "body_hash": "dfe1d5a9a8159d0b",
-          "signature_hash": "cf0d0ea7586befec"
+          "body_hash": "46b0edc2261e5689",
+          "signature_hash": "385d8fcc67502a14"
         },
         {
           "path": "src/lib/wiki/extract.ts",
           "symbol": "extractFencedBlock",
           "purpose": "generic fenced-code-block extraction shared by MDX and JSON payload parsing from agent output",
           "status": "exported",
-          "body_hash": "e06e5c6d14506840",
-          "signature_hash": "aec1c49e7786c082"
+          "body_hash": "223090e4faa23667",
+          "signature_hash": "85d7cada187d59b1"
         },
         {
           "path": "src/lib/wiki/validate.ts",
@@ -6663,7 +6587,7 @@
           "symbol": "runGeneration",
           "purpose": "POST a generation request, stream its SSE events, and fold them into one outcome — for fire-and-observe callers",
           "status": "exported",
-          "body_hash": "ee5e7952116b550e",
+          "body_hash": "a3697fc4acbb5eb2",
           "signature_hash": "8eb15760573101b3"
         },
         {
@@ -6679,7 +6603,7 @@
           "symbol": "reduceGenEvent",
           "purpose": "fold one GenEvent into progress UI state (the generation modal's state machine)",
           "status": "exported",
-          "body_hash": "04846b76cdc89f6f",
+          "body_hash": "c748eca6f33c2387",
           "signature_hash": "6179441a924d336d"
         },
         {
@@ -6687,7 +6611,7 @@
           "symbol": "useGeneration",
           "purpose": "React hook that runs one generation and exposes it as component state — progress, running, run, cancel",
           "status": "exported",
-          "body_hash": "5cfdb31d2ffd3a7b",
+          "body_hash": "eae7a780d490f852",
           "signature_hash": "3188356e103068f0"
         },
         {
@@ -6695,7 +6619,7 @@
           "symbol": "captureReferenceHashes",
           "purpose": "stamp body/signature drift-detection hashes onto every resolvable citation before a page is written",
           "status": "exported",
-          "body_hash": "47740a5b54b3ee79",
+          "body_hash": "21313f4758b493b2",
           "signature_hash": "2f659752488160f9"
         }
       ]
@@ -6906,7 +6830,7 @@
       "type": "module",
       "purpose": "Explains the pure module in planning-brief.ts that turns the unbounded routing map into a bounded, hierarchy-aware summary an agent can read as context before proposing or merging pages. Covers how orderedCandidates layers structural pages first, then pages near the current focu…",
       "role": "content",
-      "parent": "01KYHBT230D9FX1Q7C2R3XWAWY",
+      "parent": "01KY44PF627J60X1WF3SAWWGBM",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/planning-brief.ts",
@@ -6943,10 +6867,10 @@
       "id": "01KY44PF627J60X1WF3SAWWGBM",
       "slug": "planning-coverage",
       "path": "planning-coverage.mdx",
-      "url": "/wiki/plan-review-progress--01KY44PF627J60X1WF3SAWWGBM",
-      "title": "Plan review & progress",
+      "url": "/wiki/outline-planning-review--01KY44PF627J60X1WF3SAWWGBM",
+      "title": "Outline planning & review",
       "type": "overview",
-      "purpose": "The planning screens and supporting state that let readers inspect proposals, follow progress, and reuse survey evidence.",
+      "purpose": "How users start outline runs, reuse proposals, inspect planning phases, and review proposed pages.",
       "role": "category",
       "parent": null,
       "provenance": "structural",
@@ -7095,7 +7019,7 @@
       "type": "module",
       "purpose": "Explains planning-lifecycle.ts, the single seam every /api/outline/* route dispatches through (COD-48, ADR-0011): approveOutline, retryOutlinePage, cancelOutline, editOutline, and their production wrappers approveOutlineWithBacklog and cancelOutlineWithThroughput, plus the read-…",
       "role": "content",
-      "parent": "01KYHBT230D9FX1Q7C2R3XWAWY",
+      "parent": "01KY44PF627J60X1WF3SAWWGBM",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/planning-lifecycle.ts",
@@ -7173,16 +7097,16 @@
           "symbol": "approveOutline",
           "purpose": "accept the chosen subset of proposed wiki pages, seed the generation batch queue, and kick off page generation",
           "status": "exported",
-          "body_hash": "5beb9d66117a8936",
-          "signature_hash": "b22a5bd28fedf281"
+          "body_hash": "836e525f05048951",
+          "signature_hash": "78fff6b2c72d449f"
         },
         {
           "path": "src/lib/wiki/planning-lifecycle.ts",
           "symbol": "retryOutlinePage",
           "purpose": "re-run one failed page in an outline generation batch without disturbing the rest of the queue",
           "status": "exported",
-          "body_hash": "33a27c4737828b7b",
-          "signature_hash": "5fb8875d9212e0ac"
+          "body_hash": "b82f89128e2af379",
+          "signature_hash": "0c67617ee62a62e7"
         },
         {
           "path": "src/lib/wiki/planning-lifecycle.ts",
@@ -7205,8 +7129,8 @@
           "symbol": "approveOutlineWithBacklog",
           "purpose": "approve outline generation after revalidating the chosen proposals are still fresh against the proposal backlog",
           "status": "exported",
-          "body_hash": "82551992fd851158",
-          "signature_hash": "78f2e50597c308ea"
+          "body_hash": "d261b53f737474d7",
+          "signature_hash": "7c3f9e913acf1513"
         },
         {
           "path": "src/lib/wiki/planning-lifecycle.ts",
@@ -7336,7 +7260,7 @@
           "symbol": "upsertPlanningRunHistory",
           "purpose": "insert or update one Planning run summary in the bounded on-disk history, deduped by runId and capped in size",
           "status": "exported",
-          "body_hash": "69625a079d63604a",
+          "body_hash": "e9376e75db4292f5",
           "signature_hash": "0cafefb7ec27a830"
         }
       ]
@@ -7350,7 +7274,7 @@
       "type": "module",
       "purpose": "Explains the in-memory PlanningThroughput state machine in planning-throughput.ts that tracks a single planning run's timing and efficiency metrics as it moves through outline phases. Covers emptyPlanningThroughput's initial state, transitionPlanningThroughput's accumulation of…",
       "role": "content",
-      "parent": "01KY44PF627J60X1WF3SAWWGBM",
+      "parent": "01KY44PY8FWM73B2HB4GT3MG76",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/planning-throughput.ts",
@@ -7394,7 +7318,7 @@
           "symbol": "emptyPlanningThroughput",
           "purpose": "create the zeroed-out throughput state for a brand-new planning run",
           "status": "exported",
-          "body_hash": "ac99117a3a7a432f",
+          "body_hash": "66c0d459ece282cd",
           "signature_hash": "4d3f3fbe818e27e9"
         },
         {
@@ -7474,7 +7398,7 @@
           "symbol": "summarizePlanningThroughput",
           "purpose": "combine live throughput state and token usage into a finalized, JSON-serializable run summary with pages-per-hour",
           "status": "exported",
-          "body_hash": "641e1f47e42bce49",
+          "body_hash": "1e2fa27bffdcbf2e",
           "signature_hash": "aa67a0b77392ee0a"
         },
         {
@@ -7496,7 +7420,7 @@
       "type": "module",
       "purpose": "Documents the shared Playwright helper functions used across CodeWiki's end-to-end test suite: extracting wiki page links from the sidebar while excluding the fixed view switcher, opening the command palette with a retry loop that tolerates a keydown-listener race, and building…",
       "role": "content",
-      "parent": "01KYYBWMM92S26PT0QZM09X7W5",
+      "parent": "01KXHNWGXC713YC2YYDSJDR396",
       "provenance": "outline",
       "references": [
         "e2e/helpers.ts"
@@ -7548,7 +7472,7 @@
       "type": "overview",
       "purpose": "CodeWiki's APIs are the Next.js Route Handlers under src/app/api/ — the HTTP surface the reader UI, the CLI, and AI agents call to read and grow the wiki.",
       "role": "area",
-      "parent": "01KXHNWGXC713YC2YYDSJDR396",
+      "parent": "01KYYF3PBBTFNP4DHGM01KPY76",
       "provenance": "agent-expand",
       "references": [
         "src/lib/wiki/target.ts",
@@ -7636,7 +7560,7 @@
           "symbol": "setCurrentProject",
           "purpose": "change the active/current project the app is showing, persist the selection",
           "status": "exported",
-          "body_hash": "91959706ddaf96e6",
+          "body_hash": "ed16cb986aeac4b1",
           "signature_hash": "4dc91f8b5d45afae"
         },
         {
@@ -7644,7 +7568,7 @@
           "symbol": "getCurrentProject",
           "purpose": "read which project is currently selected",
           "status": "exported",
-          "body_hash": "4e497aa967cd044b",
+          "body_hash": "a9c886e7dc0c609e",
           "signature_hash": "715a34334569e02a"
         },
         {
@@ -7652,7 +7576,7 @@
           "symbol": "loadRegistry",
           "purpose": "load the list of registered projects and the current selection",
           "status": "exported",
-          "body_hash": "5fcd3a1fb892805b",
+          "body_hash": "4f55a8c2085d2ca8",
           "signature_hash": "fd2db3a46b6e9a14"
         },
         {
@@ -7719,7 +7643,7 @@
           "symbol": "loadRegistry",
           "purpose": "load the list of registered projects and the currently-selected one from ~/.codewiki/config.json",
           "status": "exported",
-          "body_hash": "5fcd3a1fb892805b",
+          "body_hash": "4f55a8c2085d2ca8",
           "signature_hash": "fd2db3a46b6e9a14"
         },
         {
@@ -7727,7 +7651,7 @@
           "symbol": "setCurrentProject",
           "purpose": "change which registered project is the active/current one",
           "status": "exported",
-          "body_hash": "91959706ddaf96e6",
+          "body_hash": "ed16cb986aeac4b1",
           "signature_hash": "4dc91f8b5d45afae"
         },
         {
@@ -7788,7 +7712,7 @@
           "symbol": "aggregateProposalEvidence",
           "purpose": "build the traceability record (source slices, target files, nearby pages, areas, handoffs) and stable content hash for a merged proposal, plus its novelty matches",
           "status": "exported",
-          "body_hash": "9419e34aae8808e6",
+          "body_hash": "707b6987b67c34e3",
           "signature_hash": "0f22ae0cdec9ddb0"
         },
         {
@@ -7805,10 +7729,10 @@
       "id": "01KXHNWGXCKM89XA43QBFDN85W",
       "slug": "reader-experience",
       "path": "reader-experience.mdx",
-      "url": "/wiki/reader-shell-ui-components--01KXHNWGXCKM89XA43QBFDN85W",
-      "title": "Reader shell & UI components",
+      "url": "/wiki/mdx-rendering-ui-components--01KXHNWGXCKM89XA43QBFDN85W",
+      "title": "MDX rendering & UI components",
       "type": "overview",
-      "purpose": "The reader shell, MDX boundary, source view, and reusable interface primitives that present wiki content.",
+      "purpose": "How wiki content is compiled and presented through the shared MDX vocabulary, styling pipeline, and reusable interface primitives.",
       "role": "category",
       "parent": null,
       "provenance": "structural",
@@ -7861,7 +7785,7 @@
       "type": "module",
       "purpose": "Explains refresh-evidence.ts, the module that answers what a refresh proposal is bound to and what the refresh Agent is actually shown: content-hash revisions for both the Page and its referenced source, and a bounded, per-reference slice of the current code behind each stale ci…",
       "role": "content",
-      "parent": "01KYHE0H93E44PVDGBNQPC65DA",
+      "parent": "01KYHBT230D9FX1Q7C2R3XWAWY",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/refresh-evidence.ts",
@@ -7969,7 +7893,7 @@
       "type": "module",
       "purpose": "Explains refresh-proposal.ts, the adversarial half of the refresh seam that trusts nothing coming back from the Agent: parsing raw stdout into a typed proposal, applying its anchored find/replace edits to a Page body, and splitting a grouped response into independent per-slug pr…",
       "role": "content",
-      "parent": "01KYHE0H93E44PVDGBNQPC65DA",
+      "parent": "01KYHBT230D9FX1Q7C2R3XWAWY",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/refresh-proposal.ts",
@@ -8185,6 +8109,54 @@
           "status": "exported",
           "body_hash": "fa253a2ec93dc606",
           "signature_hash": "31f823fae1874270"
+        }
+      ]
+    },
+    {
+      "id": "01KZ296XGM4P8WM26MCQVXYNAX",
+      "slug": "review-action-bar",
+      "path": "review-action-bar.mdx",
+      "url": "/wiki/review-action-bar--01KZ296XGM4P8WM26MCQVXYNAX",
+      "title": "Review action bar",
+      "type": "module",
+      "purpose": "Documents ReviewActionBar.tsx as the proposal review footer: page-concept entry, re-proposal, discard, approval, estimated Coverage impact, hidden-decision restoration, and agent-availability guidance. It explains the busy, agent, and kept-page guards and clarifies that the comp…",
+      "role": "content",
+      "parent": "01KYHBPR3EKC4ZPJ29ARVBQW4G",
+      "provenance": "outline",
+      "references": [
+        "src/components/wiki/plan/ReviewActionBar.tsx",
+        "src/components/wiki/plan/ReviewView.tsx",
+        "src/lib/wiki/coverage-estimate.ts",
+        "src/lib/wiki/outline-state.ts",
+        "src/app/api/outline/decision/route.ts"
+      ],
+      "symbols": [
+        "src/app/api/outline/decision/route.ts#POST",
+        "src/components/wiki/plan/ReviewActionBar.tsx#ReviewActionBar",
+        "src/components/wiki/plan/ReviewView.tsx#ReviewView",
+        "src/lib/wiki/coverage-estimate.ts#PlanImpactEstimate",
+        "src/lib/wiki/coverage-estimate.ts#estimatePlanImpact",
+        "src/lib/wiki/coverage-estimate.ts#proposalTargetHits",
+        "src/lib/wiki/outline-state.ts#PlanningBatchInfo"
+      ],
+      "files": [],
+      "lines": [],
+      "capabilities": [
+        {
+          "path": "src/lib/wiki/coverage-estimate.ts",
+          "symbol": "estimatePlanImpact",
+          "purpose": "estimate target-gap coverage for kept page proposals using advisory candidate references",
+          "status": "exported",
+          "body_hash": "bb59139ac5e98f9f",
+          "signature_hash": "05ce69ebb40122b1"
+        },
+        {
+          "path": "src/lib/wiki/coverage-estimate.ts",
+          "symbol": "proposalTargetHits",
+          "purpose": "find which target-gap files one proposal is likely to address",
+          "status": "exported",
+          "body_hash": "51d19f076355aa48",
+          "signature_hash": "6f295837dfd528a0"
         }
       ]
     },
@@ -8462,7 +8434,7 @@
       "type": "flow",
       "purpose": "Traces the speculative background pass in scout-ahead.ts that re-scouts and re-merges the next planning batch's slices while the current batch's page generation is still streaming to the client, so the next 'Plan next coverage batch' click can reuse fresh results instead of payi…",
       "role": "content",
-      "parent": "01KY44PY8FWM73B2HB4GT3MG76",
+      "parent": "01KXHNWGXC28JVG9X3Y6BKB3ZC",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/scout-ahead.ts",
@@ -8553,7 +8525,7 @@
       "url": "/wiki/scout-result-caching--01KXG5VVGYFXZ5Q0BAV0V1C7GJ",
       "title": "Scout-result caching",
       "type": "flow",
-      "purpose": "A planning batch re-scouts every selected Planning slice on each run — one LLM agent call per slice (runScouts → proposeSliceScout).",
+      "purpose": "A planning batch visits every selected Planning slice on each run and would otherwise make one LLM agent call per slice (runScouts → proposeSliceScout).",
       "role": "content",
       "parent": "01KY3X0G6T932G2RKGZ71SZCEM",
       "provenance": "outline",
@@ -8584,8 +8556,8 @@
           "symbol": "computeScoutCacheKey",
           "purpose": "derive a stable cache key (sha256) from a scout's prompt, agent/model, and per-file content hashes",
           "status": "exported",
-          "body_hash": "31f6e6b8abbdb4a5",
-          "signature_hash": "c0236a653a144eb1"
+          "body_hash": "0dfb4f0f585759f7",
+          "signature_hash": "e81917676aa834af"
         },
         {
           "path": "src/lib/wiki/scout-cache.ts",
@@ -8616,8 +8588,8 @@
           "symbol": "withScoutCache",
           "purpose": "wrap a scout propose function so it fingerprints a slice and skips the agent call on a cache hit",
           "status": "exported",
-          "body_hash": "a0abbd0d81e3ec27",
-          "signature_hash": "3b9685773527db0a"
+          "body_hash": "9d60c3f46dd7d42d",
+          "signature_hash": "f6d981175b239181"
         }
       ]
     },
@@ -8699,7 +8671,7 @@
       "type": "module",
       "purpose": "Documents the complete Next.js-compatible security-header contract, including CSP directives, environment-specific policy differences, non-CSP browser protections, and integration of the returned header collection.",
       "role": "content",
-      "parent": "01KXHNWGXC713YC2YYDSJDR396",
+      "parent": "01KYYBWMM92S26PT0QZM09X7W5",
       "provenance": "outline",
       "references": [
         "src/lib/http/security-headers.ts",
@@ -8825,7 +8797,7 @@
           "symbol": "resolveSlug",
           "purpose": "turn a title into a slug that is also guaranteed not to collide with an existing page file on disk",
           "status": "exported",
-          "body_hash": "ead812a2d66af11d",
+          "body_hash": "4503cd33e0b268b2",
           "signature_hash": "97f4c11d01229bf3"
         },
         {
@@ -8847,7 +8819,7 @@
       "type": "flow",
       "purpose": "A Source window is the bounded slice of current source that a citation opens onto — never a stored snapshot, always re-read from disk at view time.",
       "role": "content",
-      "parent": "01KXHNWGXCKM89XA43QBFDN85W",
+      "parent": "01KYHE0H93E44PVDGBNQPC65DA",
       "provenance": "outline",
       "references": [
         "src/lib/source/window.ts",
@@ -8867,7 +8839,7 @@
           "symbol": "openSourceWindow",
           "purpose": "safely read a bounded slice of a source file by path and line range, enforcing repo containment and an extension allowlist",
           "status": "exported",
-          "body_hash": "b5bc4deeef3aeba3",
+          "body_hash": "9105b0cc8e5ff7b1",
           "signature_hash": "871584e0e0363b24"
         },
         {
@@ -8990,7 +8962,7 @@
       "type": "overview",
       "purpose": "Caches codebase survey results so planning and generation can reuse prior structural evidence.",
       "role": "area",
-      "parent": "01KY44PF627J60X1WF3SAWWGBM",
+      "parent": "01KXHNWGXC28JVG9X3Y6BKB3ZC",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/survey-cache.ts"
@@ -9048,8 +9020,8 @@
           "symbol": "Screenshot",
           "purpose": "display an image or UI screenshot with numbered annotation markers, hover popovers, highlight boxes, and a caption",
           "status": "exported",
-          "body_hash": "72ae09970e48bf1c",
-          "signature_hash": "d8786f1295a3e24d"
+          "body_hash": "377453024480d640",
+          "signature_hash": "f465e35aef5a7bdf"
         },
         {
           "path": "src/components/mdx/Screenshot.tsx",
@@ -9070,7 +9042,7 @@
       "type": "overview",
       "purpose": "Transform component class names and CSS-first theme declarations into the application",
       "role": "area",
-      "parent": "01KYYBWMM92S26PT0QZM09X7W5",
+      "parent": "01KXHNWGXCKM89XA43QBFDN85W",
       "provenance": "agent-expand",
       "references": [
         "components.json",
@@ -9315,7 +9287,7 @@
           "symbol": "withExpandLock",
           "purpose": "run a function while holding a cross-process write lock / mutex on a directory, waiting out contention and giving up as \"busy\" on timeout",
           "status": "exported",
-          "body_hash": "2504f98d2359d73b",
+          "body_hash": "9e7984535ff9f878",
           "signature_hash": "046b9b5e1372e2e9"
         },
         {
@@ -9323,7 +9295,7 @@
           "symbol": "tryAcquireExpandLock",
           "purpose": "attempt to grab a file-based lock once without blocking, breaking a stale holder first",
           "status": "exported",
-          "body_hash": "3f4a95936d348b78",
+          "body_hash": "e81fae239439de38",
           "signature_hash": "f212c4e71c220c4a"
         }
       ]
@@ -9386,15 +9358,15 @@
           "symbol": "stampIdentity",
           "purpose": "write the immutable id, provenance, and forest parent into a page's MDX frontmatter",
           "status": "exported",
-          "body_hash": "56bdcc0f0211fddb",
-          "signature_hash": "ee3f49b0dc972432"
+          "body_hash": "536e5fbb0813d6af",
+          "signature_hash": "0d9634946f910259"
         },
         {
           "path": "src/lib/wiki/routing-map.ts",
           "symbol": "ensurePageIds",
           "purpose": "backfill a stable id onto every wiki page that is missing one (identity migration)",
           "status": "exported",
-          "body_hash": "6ca21fa278fed8f5",
+          "body_hash": "b2701b824404ad04",
           "signature_hash": "6d60808dd0ab70a0"
         }
       ]
@@ -9408,7 +9380,7 @@
       "type": "overview",
       "purpose": "The knowledge graph view at /wiki/graph renders the wiki's page graph as a force-directed picture — nodes are pages colored by type, edges are the links between them — so a developer can see the codebase's shape (clusters, dominant flows, orphans) at a glance.",
       "role": "area",
-      "parent": "01KXHNWGXC28JVG9X3Y6BKB3ZC",
+      "parent": "01KYHE0H93E44PVDGBNQPC65DA",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/page-graph.ts",
@@ -9718,7 +9690,7 @@
       "url": "/wiki/the-shared-agent-json-loop--01KX7PBETBKQ0ZNWTTBDRGR2XP",
       "title": "The shared agent JSON loop",
       "type": "flow",
-      "purpose": "Several generation passes need the same thing from an AI agent: a block of structured JSON, extracted from noisy stdout, parsed, checked against a Zod schema, run through a domain validation, and — when any of that fails — retried once with the errors folded back into the next p…",
+      "purpose": "Several generation passes need the same thing from an AI agent: a block of structured JSON, extracted from noisy stdout, parsed, checked against a Zod schema, run through a domain validation, and — when any of that fails — retried up to maxAttempts (two by default), with the err…",
       "role": "content",
       "parent": "01KYY5WHAFC336XR84EZMW2ACE",
       "provenance": "outline",
@@ -9744,7 +9716,7 @@
           "symbol": "generateValidatedJson",
           "purpose": "ask an Agent for JSON, parse and validate it, and retry once with validation errors",
           "status": "exported",
-          "body_hash": "06bc278b82cf135b",
+          "body_hash": "48b14a1b5791185a",
           "signature_hash": "368f940c5715a71c"
         },
         {
@@ -9760,15 +9732,15 @@
           "symbol": "extractFencedBlock",
           "purpose": "extract the requested fenced payload from Agent output",
           "status": "exported",
-          "body_hash": "e06e5c6d14506840",
-          "signature_hash": "aec1c49e7786c082"
+          "body_hash": "223090e4faa23667",
+          "signature_hash": "85d7cada187d59b1"
         },
         {
           "path": "src/lib/wiki/extract.ts",
           "symbol": "extractMdx",
           "purpose": "extract an MDX or Markdown body from Agent output",
           "status": "exported",
-          "body_hash": "630274d63670ca6c",
+          "body_hash": "46b0edc2261e5689",
           "signature_hash": "385d8fcc67502a14"
         },
         {
@@ -9776,8 +9748,8 @@
           "symbol": "nameAreas",
           "purpose": "ask an Agent to name code-graph Areas and turn them into validated overview proposals",
           "status": "exported",
-          "body_hash": "7818b6ac7ecf6fed",
-          "signature_hash": "fbc5973379c26a19"
+          "body_hash": "adea799440a004d8",
+          "signature_hash": "0653c15e014b7e99"
         },
         {
           "path": "src/lib/wiki/title-rule.ts",
@@ -9814,7 +9786,7 @@
           "symbol": "buildAuthoringGuide",
           "purpose": "build the markdown authoring guide / instructions text served to external wiki authors",
           "status": "exported",
-          "body_hash": "afc2c9965afc3d94",
+          "body_hash": "9fbeae1b3f9a75bc",
           "signature_hash": "73ff073ecf3a590f"
         },
         {
@@ -9822,7 +9794,7 @@
           "symbol": "componentRulesSection",
           "purpose": "render the allowed-MDX-components rules and reference table as prompt text",
           "status": "exported",
-          "body_hash": "ed8e943e1f1e5551",
+          "body_hash": "cb1249cbdd1797ec",
           "signature_hash": "6f501446f2cfed53"
         },
         {
@@ -9830,7 +9802,7 @@
           "symbol": "buildPagePrompt",
           "purpose": "build the LLM prompt that generates one wiki page from a topic",
           "status": "exported",
-          "body_hash": "2447c7632659e9e6",
+          "body_hash": "dcddbbcb34d8f2de",
           "signature_hash": "b66e586cd4f25703"
         },
         {
@@ -9838,7 +9810,7 @@
           "symbol": "buildReformatPrompt",
           "purpose": "build the LLM prompt that repairs a malformed wiki page in place",
           "status": "exported",
-          "body_hash": "b2c5a1151b63f91f",
+          "body_hash": "ea65bd458c59da15",
           "signature_hash": "efd8c9eca1b957ae"
         }
       ]
@@ -10311,7 +10283,7 @@
           "symbol": "HeaderActions",
           "purpose": "render the wiki top-bar search box and \"New page\" generate button",
           "status": "exported",
-          "body_hash": "a743c19145ad101b",
+          "body_hash": "1fe43b8da360ae62",
           "signature_hash": "2c769f084e36bd7c"
         }
       ]
@@ -10323,7 +10295,7 @@
       "url": "/wiki/wiki-organization-navigation--01KYYF3PBBTFNP4DHGM01KPY76",
       "title": "Wiki organization & navigation",
       "type": "overview",
-      "purpose": "The indexes, search, relatedness, URL state, and categorization controls that organize how readers navigate the wiki.",
+      "purpose": "How the app switches projects, exposes wiki routes and indexes, supports search, and maintains top-level categories.",
       "role": "category",
       "parent": null,
       "provenance": "structural",
@@ -10342,7 +10314,7 @@
       "type": "module",
       "purpose": "Explains the client-side error boundary that catches render-time throws inside an individual wiki page, distinguishing it from the compile-time gate that handles malformed pages before render, and how a reader recovers from a failed render without losing navigation.",
       "role": "content",
-      "parent": "01KXHNWGXCKM89XA43QBFDN85W",
+      "parent": "01KXHNWGXC713YC2YYDSJDR396",
       "provenance": "outline",
       "references": [
         "src/app/(app)/wiki/[slug]/error.tsx",
@@ -10373,7 +10345,7 @@
       "type": "flow",
       "purpose": "Documents the /wiki/drift screen end to end: how DriftPage assembles per-page drift details, the page graph, malformed-file health, and the current HEAD sha into one server-rendered payload, and how DriftDashboard renders that payload as a sortable, severity-ranked list with per…",
       "role": "content",
-      "parent": "01KXHNWGXC713YC2YYDSJDR396",
+      "parent": "01KYHE0H93E44PVDGBNQPC65DA",
       "provenance": "outline",
       "references": [
         "src/app/(app)/wiki/drift/page.tsx",
@@ -10438,10 +10410,10 @@
       "id": "01KYHE0H93E44PVDGBNQPC65DA",
       "slug": "wiki-write-primitives-and-apis",
       "path": "wiki-write-primitives-and-apis.mdx",
-      "url": "/wiki/page-generation-maintenance--01KYHE0H93E44PVDGBNQPC65DA",
-      "title": "Page generation & maintenance",
+      "url": "/wiki/drift-graph-reader-trust--01KYHE0H93E44PVDGBNQPC65DA",
+      "title": "Drift, graph & reader trust",
       "type": "overview",
-      "purpose": "The prompts, compilation, validation, filesystem writes, and refresh contracts that produce and maintain wiki pages.",
+      "purpose": "How readers inspect citation freshness, page relationships, graph health, source windows, and graph data.",
       "role": "category",
       "parent": null,
       "provenance": "structural",
@@ -10609,7 +10581,7 @@
           "symbol": "resolveAgentWikiTarget",
           "purpose": "resolve and validate the target codebase and in-repo .codewiki directory for a headless agent / MCP caller from CODEWIKI_TARGET or a passed cwd",
           "status": "exported",
-          "body_hash": "a9f8f7867bc94fe1",
+          "body_hash": "a6b397589446f0d3",
           "signature_hash": "d3cdd8265c41b809"
         },
         {
@@ -10631,7 +10603,7 @@
       "type": "module",
       "purpose": "Explains the pair of serialization modules — graph-payload.ts and search-payload.ts — that compact the wiki's page-graph and whole-corpus search index into wire-efficient shapes before they cross the network (AUD-014). graph-payload.ts strips the domain-shaped PageGraphData down…",
       "role": "content",
-      "parent": "01KXHNWGXC28JVG9X3Y6BKB3ZC",
+      "parent": "01KYHE0H93E44PVDGBNQPC65DA",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/graph-payload.ts",
@@ -11116,6 +11088,7 @@
       "01KY3WX1ANQG62XQKWNTRCKHCN",
       "01KY3X4EXD1Z5GGSQEPPZQJQKD",
       "01KY54437TJ6QACMZHWE3CZB0K",
+      "01KZ296XGM4P8WM26MCQVXYNAX",
       "01KYHBPR3EKC4ZPJ29ARVBQW4G",
       "01KYHDQD38HCSYJZ6RQSWFJ75Z",
       "01KY3X0G6T932G2RKGZ71SZCEM",
@@ -11175,7 +11148,6 @@
       "01KWBCYTBC6TSZMDKT09NVWG6F",
       "01KXKQG9NYZMYFR8BXY97PVZBV",
       "01KY5427MA5HQ3DYVV3QVJAVBJ",
-      "01KYYEKDJ3TEFYNCDJR6MMVBVA",
       "01KY402KXATNCYQ2HZXBJW7Z5J",
       "01KX7PD0SN8MZES3NAE9PHAPDB",
       "01KX7S58SQ44W5XRXE3C3CPYDS",
@@ -11481,7 +11453,6 @@
       "01KVVYDKKCYH7BVQH2V7XA6S04",
       "01KXKQG9NYZMYFR8BXY97PVZBV",
       "01KY5427MA5HQ3DYVV3QVJAVBJ",
-      "01KYYEKDJ3TEFYNCDJR6MMVBVA",
       "01KYP814H849TDHKDYT6KS2RZK"
     ],
     "src/lib/wiki/bootstrap-cache.ts": [
@@ -11496,7 +11467,7 @@
     ],
     "src/lib/wiki/page-structure.ts": [
       "01KVVYDKKCYH7BVQH2V7XA6S04",
-      "01KYYEKDJ3TEFYNCDJR6MMVBVA"
+      "01KY5427MA5HQ3DYVV3QVJAVBJ"
     ],
     "src/components/mdx/CodeEmbed.tsx": [
       "01KXMXK6T7W690WHG0PCECYSZN",
@@ -11760,7 +11731,6 @@
       "01KY5427MA5HQ3DYVV3QVJAVBJ",
       "01KVVYBRAN5G7VRZAWZ8GA52H4",
       "01KY3W41KH92AEXSG11KV8DYRK",
-      "01KYYEKDJ3TEFYNCDJR6MMVBVA",
       "01KY402KXATNCYQ2HZXBJW7Z5J",
       "01KWBCFNGSTZC2VHQZ77Z1T5WE"
     ],
@@ -12010,8 +11980,13 @@
     "src/lib/wiki/prompts.ts": [
       "01KY5427MA5HQ3DYVV3QVJAVBJ",
       "01KVVYBRAN5G7VRZAWZ8GA52H4",
+      "01KY3W41KH92AEXSG11KV8DYRK"
+    ],
+    "src/lib/wiki/authoring-guide.ts": [
+      "01KY5427MA5HQ3DYVV3QVJAVBJ",
       "01KY3W41KH92AEXSG11KV8DYRK",
-      "01KYYEKDJ3TEFYNCDJR6MMVBVA"
+      "01KXMXEGW015EXKB0GRVB9WE31",
+      "01KX7PCYY8QTWB5N5RB4PSKZYM"
     ],
     "src/lib/wiki/id.ts": [
       "01KVVYBRAN5G7VRZAWZ8GA52H4",
@@ -12022,12 +11997,6 @@
     ],
     "docs/adr/0023-wiki-output-location-override.md": [
       "01KY8R3278F9DVBCYAQNGC7KQA"
-    ],
-    "src/lib/wiki/authoring-guide.ts": [
-      "01KY3W41KH92AEXSG11KV8DYRK",
-      "01KYYEKDJ3TEFYNCDJR6MMVBVA",
-      "01KXMXEGW015EXKB0GRVB9WE31",
-      "01KX7PCYY8QTWB5N5RB4PSKZYM"
     ],
     "src/lib/wiki/grouped-generation.ts": [
       "01KY3W41KH92AEXSG11KV8DYRK"
@@ -12104,6 +12073,7 @@
     ],
     "src/components/wiki/plan/ReviewView.tsx": [
       "01KVVYE87WH82JZ5H6F9FZ3025",
+      "01KZ296XGM4P8WM26MCQVXYNAX",
       "01KYHBPR3EKC4ZPJ29ARVBQW4G",
       "01KYHDQD38HCSYJZ6RQSWFJ75Z",
       "01KXMSFYC4C47QBTW1PY21YCA0"
@@ -12126,7 +12096,8 @@
       "01KYY8WG57S3XV8WWYSDFR0YRG"
     ],
     "src/components/wiki/plan/ReviewActionBar.tsx": [
-      "01KVVYE87WH82JZ5H6F9FZ3025"
+      "01KVVYE87WH82JZ5H6F9FZ3025",
+      "01KZ296XGM4P8WM26MCQVXYNAX"
     ],
     "src/lib/wiki/planning-queue.ts": [
       "01KY309B60DN7PZGCXJF40WC5N",
@@ -12152,6 +12123,7 @@
     ],
     "src/app/api/outline/decision/route.ts": [
       "01KY53X8A66XW6YMB3T0HCBCPQ",
+      "01KZ296XGM4P8WM26MCQVXYNAX",
       "01KYHBPR3EKC4ZPJ29ARVBQW4G"
     ],
     "src/lib/wiki/planning-decision-ops.ts": [
@@ -12222,6 +12194,7 @@
     ],
     "src/lib/wiki/coverage-estimate.ts": [
       "01KY54437TJ6QACMZHWE3CZB0K",
+      "01KZ296XGM4P8WM26MCQVXYNAX",
       "01KYHBPR3EKC4ZPJ29ARVBQW4G",
       "01KXMSFYC4C47QBTW1PY21YCA0"
     ],
@@ -12897,7 +12870,6 @@
       "01KWBCYTBC6TSZMDKT09NVWG6F",
       "01KXKQG9NYZMYFR8BXY97PVZBV",
       "01KY5427MA5HQ3DYVV3QVJAVBJ",
-      "01KYYEKDJ3TEFYNCDJR6MMVBVA",
       "01KY402KXATNCYQ2HZXBJW7Z5J",
       "01KX7PD0SN8MZES3NAE9PHAPDB",
       "01KX7S58SQ44W5XRXE3C3CPYDS"
@@ -13964,7 +13936,6 @@
       "01KY5427MA5HQ3DYVV3QVJAVBJ",
       "01KVVYBRAN5G7VRZAWZ8GA52H4",
       "01KY3W41KH92AEXSG11KV8DYRK",
-      "01KYYEKDJ3TEFYNCDJR6MMVBVA",
       "01KY402KXATNCYQ2HZXBJW7Z5J",
       "01KWBCFNGSTZC2VHQZ77Z1T5WE"
     ],
@@ -14648,6 +14619,11 @@
     "src/lib/wiki/title-rule.ts#validateTitle": [
       "01KXKQG9NYZMYFR8BXY97PVZBV"
     ],
+    "src/lib/wiki/authoring-guide.ts#CONTENT_GUIDANCE": [
+      "01KY5427MA5HQ3DYVV3QVJAVBJ",
+      "01KY3W41KH92AEXSG11KV8DYRK",
+      "01KXMXEGW015EXKB0GRVB9WE31"
+    ],
     "src/lib/wiki/extract.ts#extractMdx": [
       "01KY5427MA5HQ3DYVV3QVJAVBJ",
       "01KVVYBRAN5G7VRZAWZ8GA52H4",
@@ -14662,13 +14638,27 @@
     "src/lib/wiki/page-completeness.ts#validatePageCompleteness": [
       "01KY5427MA5HQ3DYVV3QVJAVBJ"
     ],
+    "src/lib/wiki/page-structure.ts#MAX_PARAGRAPH_CHARS": [
+      "01KY5427MA5HQ3DYVV3QVJAVBJ"
+    ],
+    "src/lib/wiki/page-structure.ts#MAX_UNSECTIONED_CHARS": [
+      "01KY5427MA5HQ3DYVV3QVJAVBJ"
+    ],
+    "src/lib/wiki/page-structure.ts#proseParagraphs": [
+      "01KY5427MA5HQ3DYVV3QVJAVBJ"
+    ],
+    "src/lib/wiki/page-structure.ts#validatePageStructure": [
+      "01KY5427MA5HQ3DYVV3QVJAVBJ"
+    ],
     "src/lib/wiki/prompts.ts#buildPageRetryPrompt": [
+      "01KY5427MA5HQ3DYVV3QVJAVBJ"
+    ],
+    "src/lib/wiki/prompts.ts#buildReformatPrompt": [
       "01KY5427MA5HQ3DYVV3QVJAVBJ",
-      "01KYYEKDJ3TEFYNCDJR6MMVBVA"
+      "01KY3W41KH92AEXSG11KV8DYRK"
     ],
     "src/lib/wiki/validate.ts#ValidationResult": [
-      "01KY5427MA5HQ3DYVV3QVJAVBJ",
-      "01KYYEKDJ3TEFYNCDJR6MMVBVA"
+      "01KY5427MA5HQ3DYVV3QVJAVBJ"
     ],
     "src/lib/wiki/crosslinks.ts#bindCrossLinkIds": [
       "01KVVYBRAN5G7VRZAWZ8GA52H4"
@@ -14714,11 +14704,6 @@
     "src/lib/wiki/authoring-guide.ts#CAPABILITY_RULES": [
       "01KY3W41KH92AEXSG11KV8DYRK"
     ],
-    "src/lib/wiki/authoring-guide.ts#CONTENT_GUIDANCE": [
-      "01KY3W41KH92AEXSG11KV8DYRK",
-      "01KYYEKDJ3TEFYNCDJR6MMVBVA",
-      "01KXMXEGW015EXKB0GRVB9WE31"
-    ],
     "src/lib/wiki/authoring-guide.ts#SELF_REVIEW_GUIDANCE": [
       "01KY3W41KH92AEXSG11KV8DYRK"
     ],
@@ -14737,10 +14722,6 @@
     ],
     "src/lib/wiki/prompts.ts#PagePromptInput": [
       "01KY3W41KH92AEXSG11KV8DYRK"
-    ],
-    "src/lib/wiki/prompts.ts#buildReformatPrompt": [
-      "01KY3W41KH92AEXSG11KV8DYRK",
-      "01KYYEKDJ3TEFYNCDJR6MMVBVA"
     ],
     "src/lib/wiki/prompts.ts#completionProtocolSection": [
       "01KY3W41KH92AEXSG11KV8DYRK"
@@ -14932,18 +14913,6 @@
       "01KWBCXMTRJDH6ABYC40FGKEHD",
       "01KY3VZ26G019TWVT4033J14W7"
     ],
-    "src/lib/wiki/page-structure.ts#MAX_PARAGRAPH_CHARS": [
-      "01KYYEKDJ3TEFYNCDJR6MMVBVA"
-    ],
-    "src/lib/wiki/page-structure.ts#MAX_UNSECTIONED_CHARS": [
-      "01KYYEKDJ3TEFYNCDJR6MMVBVA"
-    ],
-    "src/lib/wiki/page-structure.ts#proseParagraphs": [
-      "01KYYEKDJ3TEFYNCDJR6MMVBVA"
-    ],
-    "src/lib/wiki/page-structure.ts#validatePageStructure": [
-      "01KYYEKDJ3TEFYNCDJR6MMVBVA"
-    ],
     "src/lib/wiki/slug.ts#slugify": [
       "01KY402KXATNCYQ2HZXBJW7Z5J",
       "01KY3ZWDC2MZWGNC9SZ4T7ZDZ1"
@@ -14976,6 +14945,7 @@
     ],
     "src/components/wiki/plan/ReviewView.tsx#ReviewView": [
       "01KVVYE87WH82JZ5H6F9FZ3025",
+      "01KZ296XGM4P8WM26MCQVXYNAX",
       "01KYHBPR3EKC4ZPJ29ARVBQW4G",
       "01KYHDQD38HCSYJZ6RQSWFJ75Z",
       "01KXMSFYC4C47QBTW1PY21YCA0"
@@ -15089,6 +15059,7 @@
     ],
     "src/app/api/outline/decision/route.ts#POST": [
       "01KY53X8A66XW6YMB3T0HCBCPQ",
+      "01KZ296XGM4P8WM26MCQVXYNAX",
       "01KYHBPR3EKC4ZPJ29ARVBQW4G"
     ],
     "src/lib/projects/registry.ts#clearPlanningDecisions": [
@@ -15430,6 +15401,25 @@
     "src/lib/wiki/import-graph-cache.ts#writeImportGraphCache": [
       "01KYYEMJ5H11PHB4AFTB7CEN7P"
     ],
+    "src/components/wiki/plan/ReviewActionBar.tsx#ReviewActionBar": [
+      "01KZ296XGM4P8WM26MCQVXYNAX"
+    ],
+    "src/lib/wiki/coverage-estimate.ts#PlanImpactEstimate": [
+      "01KZ296XGM4P8WM26MCQVXYNAX"
+    ],
+    "src/lib/wiki/coverage-estimate.ts#estimatePlanImpact": [
+      "01KZ296XGM4P8WM26MCQVXYNAX",
+      "01KYHBPR3EKC4ZPJ29ARVBQW4G",
+      "01KXMSFYC4C47QBTW1PY21YCA0"
+    ],
+    "src/lib/wiki/coverage-estimate.ts#proposalTargetHits": [
+      "01KZ296XGM4P8WM26MCQVXYNAX",
+      "01KYHBPR3EKC4ZPJ29ARVBQW4G",
+      "01KXMSFYC4C47QBTW1PY21YCA0"
+    ],
+    "src/lib/wiki/outline-state.ts#PlanningBatchInfo": [
+      "01KZ296XGM4P8WM26MCQVXYNAX"
+    ],
     "src/app/api/outline/edit/route.ts#POST": [
       "01KYHBPR3EKC4ZPJ29ARVBQW4G"
     ],
@@ -15452,14 +15442,6 @@
       "01KYHBPR3EKC4ZPJ29ARVBQW4G"
     ],
     "src/components/wiki/plan/types.ts#formatReference": [
-      "01KYHBPR3EKC4ZPJ29ARVBQW4G",
-      "01KXMSFYC4C47QBTW1PY21YCA0"
-    ],
-    "src/lib/wiki/coverage-estimate.ts#estimatePlanImpact": [
-      "01KYHBPR3EKC4ZPJ29ARVBQW4G",
-      "01KXMSFYC4C47QBTW1PY21YCA0"
-    ],
-    "src/lib/wiki/coverage-estimate.ts#proposalTargetHits": [
       "01KYHBPR3EKC4ZPJ29ARVBQW4G",
       "01KXMSFYC4C47QBTW1PY21YCA0"
     ],

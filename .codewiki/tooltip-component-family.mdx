@@ -1,11 +1,11 @@
 ---
 title: Tooltip component family
 type: module
-generated_at_sha: b66cd9a
-generated_at: 2026-07-27T09:07:36.548Z
+generated_at_sha: 202f104
+generated_at: 2026-08-03T02:28:03.994Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/components/ui/tooltip.tsx
@@ -35,8 +35,8 @@ references:
   - kind: symbol
     path: src/components/wiki/plan/plan-shell-views.tsx
     symbol: IdleView
-    body_hash: dcfa55e133d55e06
-    signature_hash: 248489b8397fa4f6
+    body_hash: 2ebaa51ff1420a09
+    signature_hash: 0a9c4ebab2d9e6f3
 capabilities:
   - path: src/components/ui/tooltip.tsx
     symbol: TooltipProvider
@@ -134,7 +134,7 @@ The `origin-(--transform-origin)` class ties the animation's scale origin to a C
 Every consumer must nest the four pieces in the same order: a `TooltipProvider` (setting the shared hover delay) wrapping one or more `Tooltip` roots, each holding exactly one `TooltipTrigger` and one `TooltipContent`. `TooltipTrigger` commonly uses base-ui's `render` prop to attach the trigger behavior to an existing interactive element — a `<button>` — rather than rendering a wrapper element of its own.
 
 <WorkedExample title="IdleView's 'Discover emerging concepts' tooltip" takeaway="TooltipProvider's delay is set per-usage (300ms here, not the component's own 0ms default), and TooltipTrigger's render prop attaches the trigger to an existing button rather than wrapping it.">
-`IdleView` in `src/components/wiki/plan/plan-shell-views.tsx` is the plan screen's idle/start state — the screen a user sees before kicking off an outline run. When the wiki already has pages (`isRegen` is true), it renders a secondary "Discover emerging concepts" action next to the primary "Start planning" button, and attaches an explanatory tooltip to it:
+`IdleView` in `src/components/wiki/plan/plan-shell-views.tsx` is the plan screen's idle/start state — the screen a user sees before kicking off a planning run. When the wiki already has pages (`isRegen` is true), it renders a secondary "Discover emerging concepts" action next to the primary planning action, and attaches an explanatory tooltip to it:
 
 ```tsx
 <TooltipProvider delay={300}>
