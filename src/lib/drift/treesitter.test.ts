@@ -7,6 +7,7 @@ import {
   indexSymbols,
   selectDeclaration,
   grammarSearchPaths,
+  _clearSymbolIndexCache,
 } from "./treesitter";
 
 describe("langForPath", () => {
@@ -196,6 +197,41 @@ describe("indexSymbols (one parse, parity with resolveSymbol)", () => {
     const index = await indexSymbols(source, "typescript");
     expect(index.get("handle")).toHaveLength(2);
     expect(index.get("handle")!.map((d) => d.container)).toEqual(["Legacy", null]);
+  });
+});
+
+describe("indexSymbols — content-keyed memo (COD-perf)", () => {
+  it("serves byte-identical source from the memo (same index instance)", async () => {
+    _clearSymbolIndexCache();
+    const first = await indexSymbols(TS_SOURCE, "typescript");
+    const second = await indexSymbols(TS_SOURCE, "typescript");
+    // Referential equality is the observable: a recompute constructs a new Map.
+    expect(second).toBe(first);
+  });
+
+  it("re-parses when the source bytes change", async () => {
+    _clearSymbolIndexCache();
+    const first = await indexSymbols(TS_SOURCE, "typescript");
+    const second = await indexSymbols(TS_SOURCE + "\nexport const added = 1;\n", "typescript");
+    expect(second).not.toBe(first);
+    expect(second.get("added")).toBeDefined();
+    expect(first.get("added")).toBeUndefined();
+  });
+
+  it("keys on language as well as content", async () => {
+    _clearSymbolIndexCache();
+    const source = "export function ambiguous() { return 1; }\n";
+    const ts = await indexSymbols(source, "typescript");
+    const js = await indexSymbols(source, "javascript");
+    expect(js).not.toBe(ts);
+  });
+
+  it("recomputes after the cache is cleared", async () => {
+    const first = await indexSymbols(TS_SOURCE, "typescript");
+    _clearSymbolIndexCache();
+    const second = await indexSymbols(TS_SOURCE, "typescript");
+    expect(second).not.toBe(first);
+    expect(second).toEqual(first);
   });
 });
 

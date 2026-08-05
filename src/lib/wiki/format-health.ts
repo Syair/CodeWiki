@@ -16,6 +16,7 @@
  * page's content.
  */
 
+import { createHash } from "node:crypto";
 import { checkPageRenderability } from "./renderability";
 import { loadWikiPages } from "./wiki-pages";
 import { parseFrontmatterScalars } from "./read";
@@ -24,13 +25,68 @@ import { PROVENANCE, type Provenance } from "./schema";
 export type FormatCheck = { ok: true } | { ok: false; errors: string[] };
 
 /**
+ * Process-level, content-keyed memo for the format verdict (COD-perf), in the
+ * discipline of `parseRead` (wiki-pages.ts) and `compilePageCached`
+ * (compile-cache.ts). The renderability gate is a full MDX compile plus
+ * validation-tree materialization plus Mermaid parse — the same work
+ * compile-cache.ts names the dominant per-request cost of the reader route —
+ * and the drift dashboard sweeps the entire corpus through it on every load.
+ * The verdict is a pure function of the page *source*, so the key is a hash of
+ * the bytes — never time or mtime: a byte-identical page reuses its verdict,
+ * any edit hashes to a new key and recomputes; nothing stale can be served.
+ * `ok: false` verdicts are memoized for the same purity reason; only a
+ * *rejected* check is evicted (compile-cache's rule) — a throw here is
+ * infrastructure, not a property of the source. Holding the in-flight promise
+ * dedupes concurrent checks of identical sources.
+ *
+ * The memo sits at this seam, not inside `checkPageRenderability`: the direct
+ * renderability callers (generation, refresh, the save gate) validate fresh
+ * one-shot agent output and consume the returned `frontmatter` object — caching
+ * there would alias a mutable object across callers, exactly what `parseRead`'s
+ * write-view exclusion exists to prevent. The verdict cached here is only the
+ * boolean and error strings, deep-frozen so every hit can hand out the same
+ * object: callers today only read or spread `errors`, and the freeze turns a
+ * future mutation into a loud TypeError instead of corrupting later hits.
+ */
+const FORMAT_CACHE_MAX = 512;
+const formatCache = new Map<string, Promise<FormatCheck>>();
+
+/**
  * Run one page source through the generation-time renderability gate so a
  * reformat prompt can name component, MDX/frontmatter, and Mermaid grammar
  * errors before an Agent attempts a repair.
  */
 export async function checkPageFormat(source: string): Promise<FormatCheck> {
-  const result = await checkPageRenderability(source);
-  return result.ok ? { ok: true } : result;
+  const key = createHash("sha1").update(source).digest("hex");
+  const hit = formatCache.get(key);
+  if (hit) {
+    // Refresh recency: re-insert so the hottest pages survive eviction.
+    formatCache.delete(key);
+    formatCache.set(key, hit);
+    return hit;
+  }
+
+  const pending = checkPageRenderability(source).then((result): FormatCheck => {
+    if (result.ok) return Object.freeze({ ok: true as const });
+    const errors = [...result.errors];
+    Object.freeze(errors);
+    return Object.freeze({ ok: false as const, errors });
+  });
+  formatCache.set(key, pending);
+  pending.catch(() => {
+    if (formatCache.get(key) === pending) formatCache.delete(key);
+  });
+
+  if (formatCache.size > FORMAT_CACHE_MAX) {
+    const oldest = formatCache.keys().next().value;
+    if (oldest !== undefined) formatCache.delete(oldest);
+  }
+  return pending;
+}
+
+/** Test/diagnostic hook. */
+export function _clearFormatCheckCache(): void {
+  formatCache.clear();
 }
 
 export type MalformedPage = {
@@ -41,16 +97,36 @@ export type MalformedPage = {
   errors: string[];
 };
 
+/** How many pages compile concurrently — drift's SWEEP_CONCURRENCY sizing.
+ *  Safe to fan out: the one shared-state hazard, Mermaid's mutable module
+ *  config, is already serialized behind `parseTail` (renderability.ts). */
+const FORMAT_SWEEP_CONCURRENCY = 8;
+
 /**
  * Sweep every page in the wiki through {@link checkPageFormat} and return the
  * ones that fail — the drift dashboard's "malformed" section. Pages that pass
  * are omitted; an empty result means every file still parses.
  */
 export async function checkAllPagesFormat(wikiDir: string): Promise<MalformedPage[]> {
+  const pages = await loadWikiPages(wikiDir);
+  // Worker pool over indices (drift's sweep idiom): verdicts land at their
+  // page's slot, so the output keeps corpus order however compiles interleave.
+  const checks = new Array<FormatCheck>(pages.length);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    for (let i = next++; i < pages.length; i = next++) {
+      checks[i] = await checkPageFormat(pages[i].source);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(FORMAT_SWEEP_CONCURRENCY, pages.length) }, worker),
+  );
+
   const out: MalformedPage[] = [];
-  for (const page of await loadWikiPages(wikiDir)) {
-    const check = await checkPageFormat(page.source);
+  for (let i = 0; i < pages.length; i++) {
+    const check = checks[i];
     if (check.ok) continue;
+    const page = pages[i];
     const scalars = parseFrontmatterScalars(page.source);
     const title =
       page.frontmatter?.title ??

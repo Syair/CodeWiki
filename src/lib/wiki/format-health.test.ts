@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
+  _clearFormatCheckCache,
   checkAllPagesFormat,
   checkPageFormat,
   salvageIdentity,
@@ -107,6 +108,51 @@ const tabs = children.filter(
   });
 });
 
+describe("checkPageFormat memo", () => {
+  beforeEach(() => _clearFormatCheckCache());
+
+  // Every computation constructs a fresh frozen verdict, so object identity
+  // across calls is the public observable of "the compile ran once".
+  it("serves a byte-identical source from the memo", async () => {
+    const first = await checkPageFormat(validPage);
+    const second = await checkPageFormat(validPage);
+    expect(second).toBe(first);
+    expect(second).toEqual({ ok: true });
+  });
+
+  it("memoizes failing verdicts too", async () => {
+    const broken = `${validPage}\n<Bogus />\n`;
+    const first = await checkPageFormat(broken);
+    const second = await checkPageFormat(broken);
+    expect(second).toBe(first);
+    expect(second.ok).toBe(false);
+  });
+
+  it("recomputes when the source changes", async () => {
+    const passing = await checkPageFormat(validPage);
+    expect(passing).toEqual({ ok: true });
+    // Same page, edited: a stale hit would report ok — the memo must key on
+    // the new bytes and see the freshly introduced error.
+    const edited = await checkPageFormat(`${validPage}\n<Bogus />\n`);
+    expect(edited.ok).toBe(false);
+    if (!edited.ok) {
+      expect(edited.errors.join("\n")).toContain('Disallowed component "<Bogus>"');
+    }
+    // Distinct byte-identical-neither sources never share a verdict object.
+    const otherValid = await checkPageFormat(`${validPage}\nMore prose.\n`);
+    expect(otherValid).toEqual({ ok: true });
+    expect(otherValid).not.toBe(passing);
+  });
+
+  it("hands out immutable verdicts — a caller mutation throws, never corrupts", async () => {
+    const check = await checkPageFormat(`${validPage}\n<Bogus />\n`);
+    expect(check.ok).toBe(false);
+    if (!check.ok) {
+      expect(() => check.errors.push("mutated")).toThrow(TypeError);
+    }
+  });
+});
+
 describe("checkAllPagesFormat", () => {
   let wikiDir: string;
   beforeEach(async () => {
@@ -131,6 +177,36 @@ describe("checkAllPagesFormat", () => {
   it("returns empty for a healthy wiki", async () => {
     await writeFile(join(wikiDir, "good.mdx"), validPage, "utf8");
     expect(await checkAllPagesFormat(wikiDir)).toEqual([]);
+  });
+
+  it("keeps corpus order with more pages than the concurrency width", async () => {
+    // 14 distinct-source pages (> the 8-wide pool) alternating bad/good, so
+    // verdicts finish out of order and any slot mix-up shows as a reorder or a
+    // good page misreported as malformed.
+    const expected: string[] = [];
+    for (let i = 0; i < 14; i++) {
+      const n = String(i).padStart(2, "0");
+      if (i % 2 === 0) {
+        const slug = `p${n}-bad`;
+        // No title: fails the frontmatter schema. Distinct body per page keeps
+        // each source a distinct memo key, so the sweep really runs 14 checks.
+        await writeFile(
+          join(wikiDir, `${slug}.mdx`),
+          `---\ntype: module\ngenerated_at_sha: "abc123"\n---\n\nBroken body ${i}.\n`,
+          "utf8",
+        );
+        expected.push(slug);
+      } else {
+        await writeFile(
+          join(wikiDir, `p${n}-good.mdx`),
+          `${validPage}\nExtra prose ${i}.\n`,
+          "utf8",
+        );
+      }
+    }
+
+    const malformed = await checkAllPagesFormat(wikiDir);
+    expect(malformed.map((m) => m.slug)).toEqual(expected);
   });
 });
 

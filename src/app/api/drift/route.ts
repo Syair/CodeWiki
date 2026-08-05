@@ -10,7 +10,7 @@ import { NextResponse } from "next/server";
 import { readPage } from "@/lib/wiki/read";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { splitPage } from "@/lib/drift/frontmatter";
-import { checkAllPages, checkPageDrift } from "@/lib/drift";
+import { checkAllPagesDetailedCached, checkPageDrift } from "@/lib/drift";
 import { jsonError } from "@/app/api/http";
 
 export const runtime = "nodejs";
@@ -23,7 +23,12 @@ export async function GET(req: Request) {
   // the graph's drift overlay.
   if (url.searchParams.get("all") === "1") {
     const { cwd, wikiDir } = await resolveAppWikiTarget();
-    const pages = await checkAllPages(cwd, wikiDir);
+    // The cached sweep is what makes the repeat case cheap on the *compute*
+    // side: the full tree-sitter sweep re-runs only when the repo or a page
+    // actually changed, and concurrent callers (sidebar + drift page on a hard
+    // load) share one run. The ETag below still saves the response bytes.
+    const detailed = await checkAllPagesDetailedCached(cwd, wikiDir);
+    const pages = detailed.map(({ slug, state }) => ({ slug, state }));
     // The rollup grows with the wiki and both callers refetch it — the sidebar on
     // every page-set change, the overlay on every enable — while the answer only
     // moves when a page or the code under it changes. An ETag makes the repeat

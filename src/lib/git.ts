@@ -74,6 +74,16 @@ export interface GitPort {
    * untracked-but-not-ignored ones when `untracked` is set. Null on failure.
    */
   listFiles(cwd: string, opts?: { untracked?: boolean }): Promise<string[] | null>;
+  /**
+   * Tracked files with the content identity git can vouch for: path → blob
+   * sha when the working tree is byte-identical to the indexed blob, null
+   * when it isn't — the caller must hash the working tree itself. The index
+   * sha alone is *not* an honest working-tree identity (a staged edit whose
+   * working tree was reverted keeps a divergent index while `diff HEAD` stays
+   * clean), so worktree-vs-index divergence and conflict stages are folded in
+   * here, where both `ls-files` views join atomically. Null on any failure.
+   */
+  listFilesWithShas(cwd: string): Promise<Map<string, string | null> | null>;
 }
 
 async function run(cwd: string, args: string[]): Promise<string | null> {
@@ -147,6 +157,29 @@ export const systemGit: GitPort = {
     const out = await run(cwd, args);
     return out === null ? null : splitPaths(out);
   },
+
+  async listFilesWithShas(cwd) {
+    const [staged, modified] = await Promise.all([
+      run(cwd, ["ls-files", "-s"]),
+      // Worktree-vs-index divergence (unstaged edits and deletions): these
+      // paths get a null sha so callers digest the working tree instead of
+      // trusting an index blob the file no longer matches.
+      run(cwd, ["ls-files", "-m"]),
+    ]);
+    if (staged === null || modified === null) return null;
+    const divergent = new Set(splitPaths(modified));
+    const map = new Map<string, string | null>();
+    for (const raw of staged.split("\n")) {
+      const m = /^\d+ ([0-9a-f]+) (\d+)\t(.+)$/.exec(raw.trim());
+      if (!m) continue;
+      const path = posix(m[3]);
+      // Conflict stages (stage ≠ 0) carry several candidate blobs — none of
+      // them is the working tree, so no sha is vouched for.
+      if (m[2] !== "0" || divergent.has(path)) map.set(path, null);
+      else if (!map.has(path)) map.set(path, m[1]);
+    }
+    return map;
+  },
 };
 
 /**
@@ -168,6 +201,11 @@ export type FakeGitFixture = {
   files?: string[];
   /** Untracked, non-ignored files returned only for `listFiles({ untracked: true })`. */
   untrackedFiles?: string[];
+  /**
+   * path → vouched blob sha, or null where the working tree diverges from the
+   * index. Omit ⇒ no usable git (null).
+   */
+  fileShas?: Record<string, string | null>;
 };
 
 /** The test adapter — the second adapter that makes this seam real. */
@@ -196,6 +234,12 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
       return opts?.untracked
         ? [...fixture.files, ...(fixture.untrackedFiles ?? [])].map(posix)
         : fixture.files.map(posix);
+    },
+    async listFilesWithShas() {
+      if (!fixture.fileShas) return null;
+      return new Map(
+        Object.entries(fixture.fileShas).map(([path, sha]) => [posix(path), sha]),
+      );
     },
   };
 }

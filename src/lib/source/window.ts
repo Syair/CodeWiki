@@ -140,6 +140,47 @@ export type OpenSourceWindowResult =
   | { ok: false; code: SourceWindowErrorCode; message: string };
 
 /**
+ * The gated read every Source window is built on: one containment-checked,
+ * byte-capped file read with its single line split. `raw` is the uncapped
+ * text (symbol location runs over it); `lines` is the capped text split once
+ * — the only lines any window or scan can ever surface.
+ */
+export type CappedSourceFile = {
+  /** Lowercased extension including the dot (".tsx"). */
+  ext: string;
+  /** Full raw text, uncapped. */
+  raw: string;
+  /** The byte-capped text split on "\n" — array index + 1 is the 1-based line. */
+  lines: string[];
+  byteCapped: boolean;
+};
+
+export type ReadCappedSourceFileResult =
+  | { ok: true; file: CappedSourceFile }
+  | { ok: false; code: SourceWindowErrorCode; message: string };
+
+export type ReadCappedSourceFileOptions = {
+  /** The WikiTarget's source root — the containment boundary. */
+  cwd: string;
+  /**
+   * Precomputed {@link resolveRealRoot} of the same `cwd`. The root's real
+   * path is invariant across a scan, so high-volume callers hoist it instead
+   * of paying one `realpath` per file. Any other value would move the
+   * containment boundary — never compute it any other way.
+   */
+  realRoot?: string;
+};
+
+/**
+ * The hoistable half of containment part 3: the canonical form of the root a
+ * scan is contained in. Pairs `resolve` + `realpath` exactly as the per-file
+ * check does, so a hoisted value compares equal to an unhoisted one.
+ */
+export function resolveRealRoot(cwd: string): Promise<string> {
+  return realpath(resolve(cwd));
+}
+
+/**
  * The "N-M" range grammar shared by wire adapters (HTTP `?lines=`, MCP args).
  * Anything malformed is `undefined` — degrading to whole-file, exactly the
  * HTTP route's historical behavior.
@@ -160,23 +201,26 @@ function extOf(p: string): string {
 function fail(
   code: SourceWindowErrorCode,
   message: string,
-): OpenSourceWindowResult {
+): { ok: false; code: SourceWindowErrorCode; message: string } {
   return { ok: false, code, message };
 }
 
-/** Open a Source window. The single entry point; everything else is types. */
-export async function openSourceWindow(
-  req: SourceWindowRequest,
-  opts: SourceWindowOptions,
-): Promise<OpenSourceWindowResult> {
-  const { cwd } = opts;
-  const locate = opts.locateSymbol ?? locateSymbolLine;
-
+/**
+ * One gated read of one file: the unskippable checks, then the capped text
+ * split exactly once. This is the seam's single copy of the safety invariants
+ * — `openSourceWindow` windows over it, and high-volume scanners (the Agent's
+ * `search_text`) call it directly so a multi-window file costs one read and
+ * one containment verification instead of one per window.
+ */
+export async function readCappedSourceFile(
+  path: string,
+  opts: ReadCappedSourceFileOptions,
+): Promise<ReadCappedSourceFileResult> {
   // Containment, part 1 — before any path resolution or I/O.
-  if (isAbsolute(req.path) || req.path.includes("\0")) {
+  if (isAbsolute(path) || path.includes("\0")) {
     return fail("escapes-root", "Path must be project-relative");
   }
-  const ext = extOf(req.path);
+  const ext = extOf(path);
   if (!ALLOWED_SOURCE_EXTENSIONS.has(ext)) {
     return fail("extension-not-allowed", `Extension not allowed: ${ext}`);
   }
@@ -184,8 +228,8 @@ export async function openSourceWindow(
   // `cwd` may arrive un-normalized (e.g. CODEWIKI_TARGET set with forward
   // slashes on Windows), while `resolve()` always emits the OS-native
   // separator — comparing against the raw `cwd` would then never match.
-  const root = resolve(cwd);
-  const abs = resolve(root, normalize(req.path));
+  const root = resolve(opts.cwd);
+  const abs = resolve(root, normalize(path));
   if (abs !== root && !abs.startsWith(root + sep)) {
     return fail("escapes-root", "Path escapes the project root");
   }
@@ -199,7 +243,10 @@ export async function openSourceWindow(
     // is realpath'd as well: a `cwd` reached through a link of its own (macOS
     // `/tmp`, a symlinked checkout) must not read as an escape. Reading the
     // canonical path then leaves no link for a swap to race against.
-    const [realRoot, real] = await Promise.all([realpath(root), realpath(abs)]);
+    const [realRoot, real] = await Promise.all([
+      opts.realRoot === undefined ? realpath(root) : opts.realRoot,
+      realpath(abs),
+    ]);
     if (real !== realRoot && !real.startsWith(realRoot + sep)) {
       return fail("escapes-root", "Path escapes the project root");
     }
@@ -219,8 +266,20 @@ export async function openSourceWindow(
   }
 
   const byteCapped = raw.length > MAX_BYTES;
-  const capped = byteCapped ? raw.slice(0, MAX_BYTES) : raw;
-  const allLines = capped.split("\n");
+  const lines = (byteCapped ? raw.slice(0, MAX_BYTES) : raw).split("\n");
+  return { ok: true, file: { ext, raw, lines, byteCapped } };
+}
+
+/** Open a Source window. Windowing math over one {@link readCappedSourceFile}. */
+export async function openSourceWindow(
+  req: SourceWindowRequest,
+  opts: SourceWindowOptions,
+): Promise<OpenSourceWindowResult> {
+  const locate = opts.locateSymbol ?? locateSymbolLine;
+
+  const read = await readCappedSourceFile(req.path, { cwd: opts.cwd });
+  if (!read.ok) return read;
+  const { ext, raw, lines: allLines, byteCapped } = read.file;
   const totalLines = allLines.length;
 
   let startLine = 1;

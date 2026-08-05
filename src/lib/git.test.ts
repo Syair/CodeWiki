@@ -127,4 +127,16 @@ describe("systemGit", () => {
     expect(all).toContain("scratch.txt");
     expect(await systemGit.listFiles(plainDir)).toBeNull();
   });
+
+  it("listFilesWithShas vouches a sha only where the working tree matches the index", async () => {
+    const shas = await systemGit.listFilesWithShas(dir);
+    expect(shas).not.toBeNull();
+    // Clean tracked file: the vouched sha is the index blob.
+    expect(shas!.get("src/helpers.ts")).toBe(await git(dir, "rev-parse :src/helpers.ts"));
+    // Unstaged edit: the index blob no longer describes the working tree.
+    expect(shas!.get("README.md")).toBeNull();
+    // Untracked files have no index entry at all.
+    expect(shas!.has("scratch.txt")).toBe(false);
+    expect(await systemGit.listFilesWithShas(plainDir)).toBeNull();
+  });
 });

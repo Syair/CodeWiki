@@ -1,5 +1,5 @@
 import { systemGit } from "@/lib/git";
-import { checkAllPagesDetailed } from "@/lib/drift";
+import { checkAllPagesDetailedCached } from "@/lib/drift";
 import { checkPageGraph } from "@/lib/wiki/page-graph";
 import { checkAllPagesFormat } from "@/lib/wiki/format-health";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
@@ -11,8 +11,10 @@ export const metadata = { title: "Drift" };
 
 export default async function DriftPage() {
   const { cwd, wikiDir } = await resolveAppWikiTarget();
+  // Cached + request-deduped: a hard load of this page also fires the
+  // sidebar's /api/drift?all=1 fetch, and both now share one sweep.
   const [pages, graph, malformed, headSha] = await Promise.all([
-    checkAllPagesDetailed(cwd, wikiDir),
+    checkAllPagesDetailedCached(cwd, wikiDir),
     checkPageGraph(wikiDir),
     checkAllPagesFormat(wikiDir),
     systemGit.headSha(cwd),

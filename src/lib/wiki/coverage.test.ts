@@ -9,6 +9,7 @@ import {
   buildCoverageGraph,
   computeCoverage,
 } from "./coverage";
+import { readImportGraphArtifact } from "./import-graph-cache";
 import type { ImportEdge } from "./code-graph/imports";
 import { WIKI_DIR } from "./read";
 
@@ -189,16 +190,34 @@ describe("computeCoverage gap list", () => {
 });
 
 /**
- * The File-universe memo: one repo scan per unit of repo content, shared across
- * a Coverage Map drill-down session — and dropped the instant the content moves.
+ * The File-universe memo: one repo scan per unit of *graph input* — the node
+ * file list and node contents, never HEAD — shared across a Coverage Map
+ * drill-down session and across wiki-only commits, and dropped the instant a
+ * node input moves.
  */
 describe("buildCoverageGraph import-graph memo", () => {
   let dir: string;
   let target: { cwd: string; wikiDir: string };
 
   const TRACKED = ["src/a.ts", "src/b.ts"];
-  const git = (over: Partial<{ headSha: string; dirtyFiles: string[] }> = {}): GitPort =>
-    createFakeGit({ headSha: "sha1", dirtyFiles: [], files: TRACKED, ...over });
+  const SHAS: Record<string, string | null> = {
+    "src/a.ts": "blob-a1",
+    "src/b.ts": "blob-b1",
+  };
+  const git = (
+    over: Partial<{
+      headSha: string;
+      dirtyFiles: string[];
+      fileShas: Record<string, string | null>;
+    }> = {},
+  ): GitPort =>
+    createFakeGit({
+      headSha: "sha1",
+      dirtyFiles: [],
+      files: TRACKED,
+      fileShas: SHAS,
+      ...over,
+    });
 
   /** `src/a.ts` imports `src/b.ts` (or not), so the edge count reads the disk. */
   const writeSource = (importsB: boolean) =>
@@ -233,17 +252,51 @@ describe("buildCoverageGraph import-graph memo", () => {
     expect((await buildCoverageGraph(target, git())).edges).toHaveLength(1);
   });
 
-  it("invalidates when HEAD moves", async () => {
+  it("survives a wiki-only commit: HEAD moves, node blobs don't, the graph is reused", async () => {
     expect((await buildCoverageGraph(target, git())).edges).toHaveLength(1);
+
+    // The dogfooding loop: commit `.codewiki/**`, HEAD rotates, no node
+    // changed. Rewrite the source behind git's back and clear process state so
+    // a rebuild would betray itself with zero edges.
+    _clearCoverageGraphCache();
     await writeSource(false);
     const after = await buildCoverageGraph(target, git({ headSha: "sha2" }));
+    expect(after.edges).toHaveLength(1);
+  });
+
+  it("invalidates when a commit changes a node file's blob", async () => {
+    expect((await buildCoverageGraph(target, git())).edges).toHaveLength(1);
+    await writeSource(false);
+    const after = await buildCoverageGraph(
+      target,
+      git({ headSha: "sha2", fileShas: { ...SHAS, "src/a.ts": "blob-a2" } }),
+    );
     expect(after.edges).toEqual([]);
   });
 
-  it("invalidates when a dirty file's content changes under an unchanged HEAD", async () => {
-    // The case a (sha + dirty *paths*) key would miss: same commit, same dirty
-    // set, different bytes. The content digest moves the key.
-    const dirty = git({ dirtyFiles: ["src/a.ts"] });
+  // `git ls-files` reports a file deleted without staging — it is still in the
+  // index — so the walk used to list it as a node and let a stale import
+  // resolve to it, describing an edge to a file that isn't there.
+  it("drops a node deleted from the working tree, and the edges into it", async () => {
+    expect((await buildCoverageGraph(target, git())).edges).toHaveLength(1);
+
+    await rm(join(dir, "src", "b.ts"));
+    const deleted = git({ fileShas: { ...SHAS, "src/b.ts": null } });
+    const after = await buildCoverageGraph(target, deleted);
+
+    const universe = after.report.files.map((f) => f.path);
+    expect(universe).not.toContain("src/b.ts");
+    expect(universe).toContain("src/a.ts");
+    expect(after.edges).toEqual([]);
+  });
+
+  it("invalidates when a divergent file's content changes under an unchanged HEAD", async () => {
+    // The case a (sha + dirty *paths*) key would miss: same commit, same
+    // divergent set, different bytes. The working-tree digest moves the key.
+    const dirty = git({
+      dirtyFiles: ["src/a.ts"],
+      fileShas: { ...SHAS, "src/a.ts": null },
+    });
     expect((await buildCoverageGraph(target, dirty)).edges).toHaveLength(1);
 
     await writeSource(false);
@@ -261,5 +314,52 @@ describe("buildCoverageGraph import-graph memo", () => {
     const first = await buildCoverageGraph(target, git());
     first.edges.length = 0;
     expect((await buildCoverageGraph(target, git())).edges).toHaveLength(1);
+  });
+
+  // A file edited between the pre-build snapshot and the build's read of it
+  // yields a graph that `key` does not describe. Storing it anyway is not
+  // self-correcting: the moment the repo returns to the pre-build state the
+  // key matches again and the wrong graph is served, with no rebuild to fix
+  // it. So nothing is stored — neither the artifact nor the process cache.
+  it("stores nothing when a node file's identity moved during the build", async () => {
+    const base = git();
+    let calls = 0;
+    const racing: GitPort = {
+      ...base,
+      async listFilesWithShas(c) {
+        calls += 1;
+        if (calls < 2) return base.listFilesWithShas(c);
+        return new Map<string, string | null>([
+          ["src/a.ts", "blob-a2"], // moved mid-build
+          ["src/b.ts", "blob-b1"],
+        ]);
+      },
+    };
+
+    // The current request is still served, exactly as an uncached build would.
+    expect((await buildCoverageGraph(target, racing)).edges).toHaveLength(1);
+    expect(await readImportGraphArtifact(target.wikiDir)).toBeNull();
+
+    // And the process cache did not retain it under the pre-build key: with
+    // the source now import-free, a steady-state git must rebuild, not replay.
+    await writeSource(false);
+    expect((await buildCoverageGraph(target, git())).edges).toEqual([]);
+  });
+
+  it("skips persisting entirely when the post-build snapshot is unavailable", async () => {
+    const base = git();
+    let calls = 0;
+    const flaky: GitPort = {
+      ...base,
+      async listFilesWithShas(c) {
+        calls += 1;
+        return calls < 2 ? base.listFilesWithShas(c) : null;
+      },
+    };
+
+    // The graph itself is still served (uncached behavior)...
+    expect((await buildCoverageGraph(target, flaky)).edges).toHaveLength(1);
+    // ...but nothing unvouchable is written.
+    expect(await readImportGraphArtifact(target.wikiDir)).toBeNull();
   });
 });
