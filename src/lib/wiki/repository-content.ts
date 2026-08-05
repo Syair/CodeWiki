@@ -91,8 +91,11 @@ export type ImportGraphContentIdentity = {
   /** Cache key over exactly the graph's build inputs, plus the policy version. */
   key: string;
   /**
-   * Every tracked path, `ls-files` order — the build's own file walk, taken
-   * from the same snapshot as the key so the two can't disagree.
+   * The build's file walk, in `ls-files` order and taken from the same
+   * snapshot as the key so the two can't disagree. Tracked paths whose
+   * working-tree bytes are gone are excluded: git still indexes a file
+   * deleted without staging, but it is not something the graph can have a
+   * node for (see {@link importGraphContentIdentity}).
    */
   tracked: string[];
   /**
@@ -165,7 +168,13 @@ export async function importGraphContentIdentity(
     // cwd keeps the process LRU per-target; identical content in two targets
     // would share a graph safely, but eviction accounting stays honest.
     key: [cwd, "import-graph", hash.digest("hex")].join("\0"),
-    tracked,
+    // A path git still indexes but whose bytes are gone — deleted from the
+    // working tree without staging — stays in `identities` so the key moves,
+    // and leaves the walk so the build neither lists it as a node nor lets a
+    // stale import resolve to it. Deletion is taken from git's index-vs-
+    // worktree answer rather than from a read failure during the build, so a
+    // transient lock on a file that still exists never restructures the graph.
+    tracked: tracked.filter((path) => identities.get(path) !== "gone"),
     identities,
   };
 }

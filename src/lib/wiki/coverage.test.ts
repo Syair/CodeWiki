@@ -274,6 +274,22 @@ describe("buildCoverageGraph import-graph memo", () => {
     expect(after.edges).toEqual([]);
   });
 
+  // `git ls-files` reports a file deleted without staging — it is still in the
+  // index — so the walk used to list it as a node and let a stale import
+  // resolve to it, describing an edge to a file that isn't there.
+  it("drops a node deleted from the working tree, and the edges into it", async () => {
+    expect((await buildCoverageGraph(target, git())).edges).toHaveLength(1);
+
+    await rm(join(dir, "src", "b.ts"));
+    const deleted = git({ fileShas: { ...SHAS, "src/b.ts": null } });
+    const after = await buildCoverageGraph(target, deleted);
+
+    const universe = after.report.files.map((f) => f.path);
+    expect(universe).not.toContain("src/b.ts");
+    expect(universe).toContain("src/a.ts");
+    expect(after.edges).toEqual([]);
+  });
+
   it("invalidates when a divergent file's content changes under an unchanged HEAD", async () => {
     // The case a (sha + dirty *paths*) key would miss: same commit, same
     // divergent set, different bytes. The working-tree digest moves the key.
