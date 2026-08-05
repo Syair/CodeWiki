@@ -57,17 +57,28 @@ export {
   type DeepSeekCredentialStatus,
 } from "./credentials";
 
-let cache: AgentStatus[] | null = null;
+/** The in-flight or completed detection. Holding the promise (not the result)
+ *  means concurrent first-callers share one probe round instead of racing
+ *  several; a rejected detection is dropped so the next caller retries. */
+let cache: Promise<AgentStatus[]> | null = null;
 
-export function detectAgents(): AgentStatus[] {
+export function detectAgents(): Promise<AgentStatus[]> {
   if (cache !== null) return cache;
-  cache = detect();
-  return cache;
+  const pending = detect();
+  cache = pending;
+  pending.catch(() => {
+    if (cache === pending) cache = null;
+  });
+  return pending;
 }
 
-export function rescan(): AgentStatus[] {
-  cache = detect();
-  return cache;
+export function rescan(): Promise<AgentStatus[]> {
+  const pending = detect();
+  cache = pending;
+  pending.catch(() => {
+    if (cache === pending) cache = null;
+  });
+  return pending;
 }
 
 /** Invalidate detection without synchronously probing every CLI. */
@@ -101,12 +112,14 @@ export type ResolveAgentResult =
       message: string;
     };
 
-export function resolveAgent(
+export async function resolveAgent(
   agentId?: string,
   model?: string,
   effort?: string,
-  agents: AgentStatus[] = detectAgents(),
-): ResolveAgentResult {
+  /** Injectable for tests; omitted, detection runs (and is memoized). */
+  detected?: AgentStatus[],
+): Promise<ResolveAgentResult> {
+  const agents = detected ?? (await detectAgents());
   if (agentId === undefined) {
     const first = agents.find((a) => a.available);
     if (!first) {

@@ -54,7 +54,7 @@ export async function POST(req: Request) {
 
     // Resolve the generation Agent up front (requested, else first available);
     // expandConcept only uses it on a real generation.
-    const agent = requireAgent(body.agentId, body.model, body.effort);
+    const agent = await requireAgent(body.agentId, body.model, body.effort);
 
     // The generator is a parameter of the critical section, so this is where a
     // *cancellable* one is supplied: the child is SIGTERMed when the caller

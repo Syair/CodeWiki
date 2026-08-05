@@ -24,7 +24,7 @@ export async function POST(req: Request) {
     if (!body.agentId || typeof body.agentId !== "string") {
       throw new HttpError(400, "Missing agentId");
     }
-    const agent = requireAgent(body.agentId, body.model, body.effort);
+    const agent = await requireAgent(body.agentId, body.model, body.effort);
     const { cwd, wikiDir } = await requireProjectTarget({ cwd: body.cwd });
     const result = await refreshPage({
       slug: body.slug,

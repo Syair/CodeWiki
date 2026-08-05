@@ -83,7 +83,7 @@ function makeDeps(over: Partial<PlanningLifecycleDeps> = {}) {
     retryOnePage: [] as RetryArgs[],
   };
   const deps: PlanningLifecycleDeps = {
-    resolveAgent: () => ({ ok: true, agent: createFakeAgent({ respond: [] }) }),
+    resolveAgent: async () => ({ ok: true, agent: createFakeAgent({ respond: [] }) }),
     runBatch: async (o) => {
       calls.runBatch.push(o);
     },
@@ -124,11 +124,11 @@ describe("outline-ops", () => {
   });
 
   describe("approveOutline", () => {
-    it("seeds the selected pages, moves to batching, fires the runner", () => {
+    it("seeds the selected pages, moves to batching, fires the runner", async () => {
       patchState(cwd, { phase: "review", draftPages: [draft("a"), draft("b")] });
       const { deps, calls } = makeDeps();
 
-      const r = approveOutline({ cwd, wikiDir, agentId: "c", pageIds: ["a"] }, deps);
+      const r = await approveOutline({ cwd, wikiDir, agentId: "c", pageIds: ["a"] }, deps);
 
       expect(r.ok).toBe(true);
       expect(getState(cwd).phase).toBe("batching");
@@ -143,7 +143,7 @@ describe("outline-ops", () => {
       });
     });
 
-    it("launches bounded scout-ahead after foreground generation starts", () => {
+    it("launches bounded scout-ahead after foreground generation starts", async () => {
       const aheadSlice = {
         id: "community:next.ts",
         kind: "area" as const,
@@ -180,13 +180,13 @@ describe("outline-ops", () => {
         },
       });
 
-      const result = approveOutline({ cwd, wikiDir, agentId: "c", pageIds: ["a"] }, deps);
+      const result = await approveOutline({ cwd, wikiDir, agentId: "c", pageIds: ["a"] }, deps);
 
       expect(result.ok).toBe(true);
       expect(order).toEqual(["generation", "scout-ahead"]);
     });
 
-    it("stamps the Area overview id as parent on seeded pages for an Area plan (COD-71)", () => {
+    it("stamps the Area overview id as parent on seeded pages for an Area plan (COD-71)", async () => {
       patchState(cwd, {
         phase: "review",
         draftPages: [draft("a"), draft("b")],
@@ -211,29 +211,29 @@ describe("outline-ops", () => {
           },
         },
       });
-      approveOutline({ cwd, wikiDir, agentId: "c", pageIds: ["a", "b"] }, makeDeps().deps);
+      await approveOutline({ cwd, wikiDir, agentId: "c", pageIds: ["a", "b"] }, makeDeps().deps);
       expect(getState(cwd).batch.every((p) => p.parent === "area-1")).toBe(true);
     });
 
-    it("leaves parent unset for an ordinary (non-Area) plan", () => {
+    it("leaves parent unset for an ordinary (non-Area) plan", async () => {
       patchState(cwd, { phase: "review", draftPages: [draft("a")] });
-      approveOutline({ cwd, wikiDir, agentId: "c", pageIds: ["a"] }, makeDeps().deps);
+      await approveOutline({ cwd, wikiDir, agentId: "c", pageIds: ["a"] }, makeDeps().deps);
       expect(getState(cwd).batch[0].parent).toBeUndefined();
     });
 
-    it("400s when no selected id matches a draft page", () => {
+    it("400s when no selected id matches a draft page", async () => {
       patchState(cwd, { phase: "review", draftPages: [draft("a")] });
       const { deps, calls } = makeDeps();
-      const r = approveOutline({ cwd, wikiDir, agentId: "c", pageIds: ["zzz"] }, deps);
+      const r = await approveOutline({ cwd, wikiDir, agentId: "c", pageIds: ["zzz"] }, deps);
 
       expect(errCode(r)).toBe("bad-request");
       expect(calls.runBatch).toHaveLength(0);
     });
 
-    it("409s outside review", () => {
+    it("409s outside review", async () => {
       patchState(cwd, { phase: "idle", draftPages: [draft("a")] });
       expect(
-        errCode(approveOutline({ cwd, wikiDir, agentId: "c", pageIds: ["a"] }, makeDeps().deps)),
+        errCode(await approveOutline({ cwd, wikiDir, agentId: "c", pageIds: ["a"] }, makeDeps().deps)),
       ).toBe("conflict");
     });
 
@@ -298,17 +298,17 @@ describe("outline-ops", () => {
       attempts: 1,
     };
 
-    it("re-runs a failed page from summary", () => {
+    it("re-runs a failed page from summary", async () => {
       patchState(cwd, { phase: "summary", batch: [failed] });
       const { deps, calls } = makeDeps();
 
-      const r = retryOutlinePage({ cwd, wikiDir, agentId: "c", pageId: "p" }, deps);
+      const r = await retryOutlinePage({ cwd, wikiDir, agentId: "c", pageId: "p" }, deps);
 
       expect(r.ok).toBe(true);
       expect(calls.retryOnePage[0]).toMatchObject({ pageId: "p" });
     });
 
-    it("leaves the live batch controller alone when retrying mid-batch", () => {
+    it("leaves the live batch controller alone when retrying mid-batch", async () => {
       // The one-click path: a row failed under ADR-0011 partial-failure-continue
       // while the rest of the batch is still generating. runBatch closed over
       // this controller and threads its signal into every in-flight generatePage,
@@ -320,7 +320,7 @@ describe("outline-ops", () => {
       const controller = newAbortController(cwd);
       const { deps, calls } = makeDeps();
 
-      const r = retryOutlinePage({ cwd, wikiDir, agentId: "c", pageId: "p" }, deps);
+      const r = await retryOutlinePage({ cwd, wikiDir, agentId: "c", pageId: "p" }, deps);
 
       expect(r.ok).toBe(true);
       expect(calls.retryOnePage[0]).toMatchObject({ pageId: "p" });
@@ -328,12 +328,12 @@ describe("outline-ops", () => {
       expect(getAbortController(cwd)).toBe(controller);
     });
 
-    it("mints a fresh controller when the previous run was cancelled", () => {
+    it("mints a fresh controller when the previous run was cancelled", async () => {
       patchState(cwd, { phase: "summary", batch: [failed] });
       const cancelled = newAbortController(cwd);
       cancelled.abort();
 
-      retryOutlinePage({ cwd, wikiDir, agentId: "c", pageId: "p" }, makeDeps().deps);
+      await retryOutlinePage({ cwd, wikiDir, agentId: "c", pageId: "p" }, makeDeps().deps);
 
       // Otherwise the retry would inherit an already-aborted signal and die on
       // its first agent call.
@@ -341,20 +341,20 @@ describe("outline-ops", () => {
       expect(getAbortController(cwd)?.signal.aborted).toBe(false);
     });
 
-    it("404s an unknown page and 409s a non-failed page or wrong phase", () => {
+    it("404s an unknown page and 409s a non-failed page or wrong phase", async () => {
       patchState(cwd, { phase: "summary", batch: [failed] });
       expect(
-        errCode(retryOutlinePage({ cwd, wikiDir, agentId: "c", pageId: "ghost" }, makeDeps().deps)),
+        errCode(await retryOutlinePage({ cwd, wikiDir, agentId: "c", pageId: "ghost" }, makeDeps().deps)),
       ).toBe("not-found");
 
       patchState(cwd, { phase: "summary", batch: [{ ...failed, status: "done" }] });
       expect(
-        errCode(retryOutlinePage({ cwd, wikiDir, agentId: "c", pageId: "p" }, makeDeps().deps)),
+        errCode(await retryOutlinePage({ cwd, wikiDir, agentId: "c", pageId: "p" }, makeDeps().deps)),
       ).toBe("conflict");
 
       patchState(cwd, { phase: "review", batch: [failed] });
       expect(
-        errCode(retryOutlinePage({ cwd, wikiDir, agentId: "c", pageId: "p" }, makeDeps().deps)),
+        errCode(await retryOutlinePage({ cwd, wikiDir, agentId: "c", pageId: "p" }, makeDeps().deps)),
       ).toBe("conflict");
     });
   });
@@ -364,7 +364,7 @@ describe("outline-ops", () => {
       patchState(cwd, { phase: "review", draftPages: [draft("a", { title: "Old" })] });
     });
 
-    it("renames, updates, adds, and deletes draft pages", () => {
+    it("renames, updates, adds, and deletes draft pages", async () => {
       expect(editOutline({ cwd, action: { op: "rename", id: "a", title: "New" } }).ok).toBe(true);
       expect(getState(cwd).draftPages[0].title).toBe("New");
 
@@ -381,7 +381,7 @@ describe("outline-ops", () => {
       expect(getState(cwd).draftPages.find((p) => p.id === "a")).toBeUndefined();
     });
 
-    it("404s editing a missing page and 409s outside review", () => {
+    it("404s editing a missing page and 409s outside review", async () => {
       expect(
         errCode(editOutline({ cwd, action: { op: "rename", id: "ghost", title: "X" } })),
       ).toBe("not-found");
@@ -392,7 +392,7 @@ describe("outline-ops", () => {
   });
 
   describe("cancelOutline", () => {
-    it("aborts an in-flight survey/outline into error", () => {
+    it("aborts an in-flight survey/outline into error", async () => {
       patchState(cwd, { phase: "surveying" });
       const r = cancelOutline({ cwd });
       expect(r.ok).toBe(true);
@@ -400,14 +400,14 @@ describe("outline-ops", () => {
       expect(getState(cwd).errorMessage).toBe("Cancelled");
     });
 
-    it("discards the draft from review back to idle", () => {
+    it("discards the draft from review back to idle", async () => {
       patchState(cwd, { phase: "review", draftPages: [draft("a")] });
       cancelOutline({ cwd });
       expect(getState(cwd).phase).toBe("idle");
       expect(getState(cwd).draftPages).toEqual([]);
     });
 
-    it("fails queued/running pages and lands on summary from batching", () => {
+    it("fails queued/running pages and lands on summary from batching", async () => {
       patchState(cwd, {
         phase: "batching",
         batch: [
@@ -422,7 +422,7 @@ describe("outline-ops", () => {
       expect(s.batch.find((p) => p.id === "b")!.status).toBe("done"); // already-done untouched
     });
 
-    it("clears a completed run back to idle", () => {
+    it("clears a completed run back to idle", async () => {
       patchState(cwd, {
         phase: "summary",
         batch: [
@@ -446,14 +446,14 @@ describe("outline-ops", () => {
       expect(getState(cwd).doneRedirectSlug).toBeUndefined();
     });
 
-    it("clears an errored run back to idle", () => {
+    it("clears an errored run back to idle", async () => {
       patchState(cwd, { phase: "error", errorMessage: "boom" });
       cancelOutline({ cwd });
       expect(getState(cwd).phase).toBe("idle");
       expect(getState(cwd).errorMessage).toBeUndefined();
     });
 
-    it("is a no-op when already idle", () => {
+    it("is a no-op when already idle", async () => {
       const r = cancelOutline({ cwd }); // fresh state = idle
       expect(r.ok).toBe(true);
       expect(getState(cwd).phase).toBe("idle");
@@ -461,12 +461,12 @@ describe("outline-ops", () => {
   });
 
   describe("the public snapshot", () => {
-    it("returns the current state", () => {
+    it("returns the current state", async () => {
       patchState(cwd, { phase: "review" });
       expect(planningSnapshot(cwd).phase).toBe("review");
     });
 
-    it("keeps the server-only preparedRun out of every op's snapshot", () => {
+    it("keeps the server-only preparedRun out of every op's snapshot", async () => {
       // preparedRun carries a whole RoutingMap plus the Planning Brief text —
       // server-only input for scope-aware Re-propose, and half a megabyte the
       // routes would otherwise serialize to the browser on every edit/approve.
@@ -484,7 +484,7 @@ describe("outline-ops", () => {
       if (!edited.ok) return;
       expect(Object.keys(edited.snapshot)).not.toContain("preparedRun");
 
-      const approved = approveOutline(
+      const approved = await approveOutline(
         { cwd, wikiDir, agentId: "c", pageIds: ["a"] },
         makeDeps().deps,
       );
@@ -496,7 +496,7 @@ describe("outline-ops", () => {
       expect(getState(cwd).preparedRun).toBe(preparedRun);
     });
 
-    it("keeps the server-only runId out of every op's snapshot", () => {
+    it("keeps the server-only runId out of every op's snapshot", async () => {
       // runId is the other server-only field. It is the reason the redaction
       // has to live in one place: `OutlineStateSnapshot` is an `Omit`, and a
       // value carrying an extra property is still assignable to an `Omit` type,
@@ -509,7 +509,7 @@ describe("outline-ops", () => {
       if (!edited.ok) return;
       expect(Object.keys(edited.snapshot)).not.toContain("runId");
 
-      const approved = approveOutline(
+      const approved = await approveOutline(
         { cwd, wikiDir, agentId: "c", pageIds: ["a"] },
         makeDeps().deps,
       );

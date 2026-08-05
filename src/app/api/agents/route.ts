@@ -15,6 +15,7 @@ function serialize(agents: AgentStatus[]): SerializedAgent[] {
 
 export async function GET(req: NextRequest) {
   const url = new URL(req.url);
-  const agents = url.searchParams.get("rescan") === "1" ? rescan() : detectAgents();
+  const agents =
+    url.searchParams.get("rescan") === "1" ? await rescan() : await detectAgents();
   return NextResponse.json({ agents: serialize(agents) });
 }

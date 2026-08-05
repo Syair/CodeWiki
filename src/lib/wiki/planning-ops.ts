@@ -127,7 +127,7 @@ export type PlanningDeps = {
     agentId: string,
     model?: string,
     effort?: string,
-  ) => ResolveAgentResult;
+  ) => Promise<ResolveAgentResult>;
   runPipeline: (opts: RunPipelineOptions) => Promise<void>;
   buildCoverageGraph: (target: WikiTarget) => Promise<CoverageGraph>;
   listPages: typeof listPagesWithFrontmatter;
@@ -266,7 +266,7 @@ export async function startPlanning(
   const checkedBudgets = budgets(input);
   if (!checkedBudgets.ok) return checkedBudgets.result;
 
-  const resolved = deps.resolveAgent(input.agentId, input.model, input.effort);
+  const resolved = await deps.resolveAgent(input.agentId, input.model, input.effort);
   if (!resolved.ok) return agentError(resolved);
   const current = getState(input.cwd);
   if (!isTerminal(current.phase)) {
@@ -680,7 +680,7 @@ export async function reproposePlanning(
   },
   deps: PlanningDeps = defaultDeps,
 ): Promise<PlanningResult> {
-  const resolved = deps.resolveAgent(input.agentId, input.model, input.effort);
+  const resolved = await deps.resolveAgent(input.agentId, input.model, input.effort);
   if (!resolved.ok) return agentError(resolved);
   const state = getState(input.cwd);
   if (state.phase !== "review" && state.phase !== "error") {
