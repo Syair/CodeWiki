@@ -7,7 +7,11 @@ import {
   MAX_LINES,
   openSourceWindow,
   parseLineRange,
+  readCappedSourceFile,
+  resolveRealRoot,
+  type CappedSourceFile,
   type OpenSourceWindowResult,
+  type ReadCappedSourceFileResult,
   type SourceWindow,
 } from "./window";
 import type { Reference } from "@/lib/wiki/schema";
@@ -16,6 +20,12 @@ import type { Reference } from "@/lib/wiki/schema";
 function win(result: OpenSourceWindowResult): SourceWindow {
   if (!result.ok) throw new Error(`expected ok, got ${result.code}: ${result.message}`);
   return result.window;
+}
+
+/** Unwrap an ok gated read or fail the test with the error. */
+function file(result: ReadCappedSourceFileResult): CappedSourceFile {
+  if (!result.ok) throw new Error(`expected ok, got ${result.code}: ${result.message}`);
+  return result.file;
 }
 
 /** A locator stub: pretend every symbol lives at `line`. */
@@ -288,6 +298,41 @@ describe("openSourceWindow", () => {
       const w = win(await openSourceWindow({ path: "ten.ts" }, { cwd: dir }));
       expect(w.path).toBe("ten.ts");
       expect(w.ext).toBe(".ts");
+    });
+  });
+
+  describe("readCappedSourceFile (the shared gated read)", () => {
+    it("returns the uncapped raw text plus one capped line split", async () => {
+      const f = file(await readCappedSourceFile("ten.ts", { cwd: dir }));
+      expect(f.raw).toBe(tenLines);
+      expect(f.lines).toEqual(tenLines.split("\n"));
+      expect(f.byteCapped).toBe(false);
+      expect(f.ext).toBe(".ts");
+    });
+
+    it("caps lines to the byte-capped text while raw stays whole", async () => {
+      const f = file(await readCappedSourceFile("huge.ts", { cwd: dir }));
+      expect(f.byteCapped).toBe(true);
+      expect(f.raw.length).toBeGreaterThan(MAX_BYTES);
+      expect(f.lines.join("\n").length).toBeLessThanOrEqual(MAX_BYTES);
+    });
+
+    it("keeps every gate with a hoisted realRoot", async () => {
+      const realRoot = await resolveRealRoot(dir);
+      const escape = await readCappedSourceFile("escape/secret.ts", { cwd: dir, realRoot });
+      expect(escape).toMatchObject({ ok: false, code: "escapes-root" });
+      expect(JSON.stringify(escape)).not.toContain("PRIVATE KEY");
+      const traversal = await readCappedSourceFile("../outside.ts", { cwd: dir, realRoot });
+      expect(traversal).toMatchObject({ ok: false, code: "escapes-root" });
+      const denied = await readCappedSourceFile("secrets.pem", { cwd: dir, realRoot });
+      expect(denied).toMatchObject({ ok: false, code: "extension-not-allowed" });
+      expect((await readCappedSourceFile("ten.ts", { cwd: dir, realRoot })).ok).toBe(true);
+    });
+
+    it("hoisted realRoot matches per-call resolution for a cwd reached through a link", async () => {
+      const realRoot = await resolveRealRoot(dirLink);
+      const f = file(await readCappedSourceFile("ten.ts", { cwd: dirLink, realRoot }));
+      expect(f.raw).toBe(tenLines);
     });
   });
 

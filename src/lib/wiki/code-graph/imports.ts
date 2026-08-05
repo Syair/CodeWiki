@@ -60,6 +60,33 @@ export function isExcluded(
   return exclude.some((re) => re.test(path));
 }
 
+/**
+ * Node eligibility — the one predicate the build and the import-graph cache
+ * key share. If the key filtered differently from the build, a cached graph
+ * could survive a change to a real node (or be rotated by a non-node, the
+ * wiki-commit disease this predicate exists to cure); a single definition
+ * makes the key's input set the build's input set by construction.
+ */
+export function isGraphNodePath(path: string): boolean {
+  return langForPath(path) !== null && !isExcluded(path);
+}
+
+/**
+ * Version of the graph-input *policy* folded into the import-graph cache key
+ * **and stamped into every persisted extraction memo entry**. File lists and
+ * blob shas cannot see a policy change — editing `DEFAULT_EXCLUDE`, the
+ * supported-language set, the alias default, or extraction semantics changes
+ * the graph for identical bytes (ADR-0022: the exclude set is load-bearing) —
+ * so bump this literal whenever that policy moves. The key-level fold alone
+ * would not be enough: a stale artifact's memo is deliberately fed into
+ * rebuilds when the key mismatches (that is the per-file fast path), so
+ * without the per-entry stamp a policy bump would rebuild the graph from
+ * old-semantics specifiers for every byte-unchanged file and persist it under
+ * the new key. Reuse therefore requires the entry's `policy` to equal the
+ * live version.
+ */
+export const IMPORT_GRAPH_POLICY_VERSION = "1";
+
 /** Extension/index candidates tried when resolving an extensionless specifier. */
 const CANDIDATE_SUFFIXES: Record<"js" | "py", readonly string[]> = {
   js: [
@@ -186,9 +213,34 @@ export async function extractSpecifiers(
 }
 
 /**
+ * One file's memoized extraction: the identity of the bytes it was parsed
+ * from, the extractor policy that parsed them, plus the raw specifiers.
+ * `extractSpecifiers` is pure over (content, lang) *for a fixed policy*, so an
+ * entry stands in for the tree-sitter pass only when both its identity and its
+ * `policy` still match — identity alone would let old-semantics specifiers
+ * outlive an {@link IMPORT_GRAPH_POLICY_VERSION} bump via the cross-key memo
+ * path.
+ */
+export type SpecifierExtraction = {
+  /** Content identity (blob sha or working-tree digest) of the parsed source. */
+  identity: string;
+  /** {@link IMPORT_GRAPH_POLICY_VERSION} at extraction time; reuse requires equality. */
+  policy: string;
+  kind: "js" | "py";
+  specifiers: string[];
+};
+
+/**
  * Build the weighted, directed import edges for a set of repo-relative files.
  * `read` loads a file's source; failures are skipped (a file that can't be read
  * just contributes no edges). Excluded paths are dropped before anything else.
+ *
+ * When `identities`/`memo` are supplied, files whose identity is unchanged
+ * reuse their memoized specifiers instead of re-parsing — the per-file seam
+ * that keeps one edited file from re-parsing the whole repo. Resolution is
+ * deliberately **global on every build**: a file add or delete changes what an
+ * unchanged specifier resolves to, and it is pure path arithmetic, so only
+ * extraction is memoized. Graph output is identical with or without the memo.
  */
 export async function buildImportEdges(
   allFiles: readonly string[],
@@ -196,17 +248,25 @@ export async function buildImportEdges(
   opts: {
     alias?: Record<string, string>;
     onFileProgress?: (progress: { completed: number; total: number }) => void;
+    /** Current content identity per path; enables the extraction memo. */
+    identities?: ReadonlyMap<string, string>;
+    /** Prior extraction; a file re-parses only when its identity moved. */
+    memo?: ReadonlyMap<string, SpecifierExtraction>;
   } = {},
-): Promise<{ nodes: string[]; edges: ImportEdge[] }> {
-  const nodes = allFiles.filter(
-    (f) => langForPath(f) !== null && !isExcluded(f),
-  );
+): Promise<{
+  nodes: string[];
+  edges: ImportEdge[];
+  /** Fresh memo for persisting — only files with a supplied identity appear. */
+  extraction: Map<string, SpecifierExtraction>;
+}> {
+  const nodes = allFiles.filter(isGraphNodePath);
   const readableNodes = nodes.filter((file) => {
     const lang = langForPath(file);
     return lang !== null && SUPPORTED.has(lang);
   });
   const fileSet = new Set(nodes);
   const weights = new Map<string, number>(); // "from\0to" -> weight
+  const extraction = new Map<string, SpecifierExtraction>();
   let completed = 0;
   opts.onFileProgress?.({ completed, total: readableNodes.length });
 
@@ -214,15 +274,35 @@ export async function buildImportEdges(
     const lang = langForPath(file);
     if (!lang) continue;
     const kind: "js" | "py" = lang === "python" ? "py" : "js";
-    let source: string;
-    try {
-      source = await read(file);
-    } catch {
-      completed += 1;
-      opts.onFileProgress?.({ completed, total: readableNodes.length });
-      continue;
+    const identity = opts.identities?.get(file);
+    const prior = identity !== undefined ? opts.memo?.get(file) : undefined;
+    let specs: string[];
+    if (
+      prior &&
+      prior.identity === identity &&
+      prior.kind === kind &&
+      prior.policy === IMPORT_GRAPH_POLICY_VERSION
+    ) {
+      specs = prior.specifiers;
+    } else {
+      let source: string;
+      try {
+        source = await read(file);
+      } catch {
+        completed += 1;
+        opts.onFileProgress?.({ completed, total: readableNodes.length });
+        continue;
+      }
+      specs = await extractSpecifiers(source, lang);
     }
-    const specs = await extractSpecifiers(source, lang);
+    if (identity !== undefined) {
+      extraction.set(file, {
+        identity,
+        policy: IMPORT_GRAPH_POLICY_VERSION,
+        kind,
+        specifiers: specs,
+      });
+    }
     for (const spec of specs) {
       const to = resolveSpecifier(file, spec, fileSet, { alias: opts.alias, kind });
       if (!to || to === file) continue;
@@ -238,5 +318,5 @@ export async function buildImportEdges(
     const [from, to] = key.split("\0");
     edges.push({ from, to, weight });
   }
-  return { nodes, edges };
+  return { nodes, edges, extraction };
 }

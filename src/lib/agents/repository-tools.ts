@@ -5,11 +5,20 @@ import {
   ALLOWED_SOURCE_EXTENSIONS,
   MAX_LINES,
   openSourceWindow,
+  readCappedSourceFile,
+  resolveRealRoot,
 } from "@/lib/source/window";
 
 const MAX_LIST_RESULTS = 500;
 const MAX_SEARCH_FILES = 500;
 const MAX_SEARCH_RESULTS = 100;
+/**
+ * search_text read fan-out. DeepSeek blocks on every tool result
+ * (deepseek.ts executes calls serially), so a serial 500-file scan sat on the
+ * invocation's critical path; bounded like wiki-pages' READ_CONCURRENCY so a
+ * full universe cannot EMFILE.
+ */
+const SEARCH_CONCURRENCY = 16;
 const MAX_TOOL_RESULT_CHARS = 80_000;
 const MAX_INVOCATION_TOOL_CHARS = 1_000_000;
 
@@ -232,27 +241,56 @@ export function createRepositoryToolExecutor(
           0,
           MAX_SEARCH_FILES,
         );
-        const matches: { path: string; line: number; text: string }[] = [];
 
-        for (const path of candidates) {
-          let start = 1;
-          while (matches.length < limit) {
-            const opened = await openSourceWindow(
-              { path, lines: [start, start + MAX_LINES - 1] },
-              { cwd },
-            );
-            if (!opened.ok) break;
-            const lines = opened.window.body.split("\n");
-            for (let index = 0; index < lines.length && matches.length < limit; index++) {
-              const haystack = caseSensitive ? lines[index] : lines[index].toLowerCase();
-              if (haystack.includes(needle)) {
-                matches.push({ path, line: start + index, text: lines[index].slice(0, 500) });
+        // The containment root's real path is invariant across the scan, so
+        // resolve it once (the filesPromise hoist idiom) instead of once per
+        // candidate. On failure fall back to per-file resolution inside
+        // readCappedSourceFile, which maps the errno exactly as before.
+        const realRoot = await resolveRealRoot(cwd).catch(() => undefined);
+
+        // Each candidate is read and containment-checked exactly once and its
+        // capped lines scanned in one pass — the byte cap already bounded what
+        // the old per-600-line-window paging could ever surface, so match
+        // semantics are unchanged. Reads fan out; matches collect per
+        // candidate index so the output preserves serial order. Workers take
+        // indices monotonically, so every match counted in `found` comes from
+        // a candidate ahead of any candidate skipped by the early stop —
+        // truncating the ordered concatenation at `limit` therefore
+        // reproduces the serial scan's output.
+        const perFile = new Array<{ path: string; line: number; text: string }[]>(
+          candidates.length,
+        );
+        let nextIndex = 0;
+        let found = 0;
+        const worker = async (): Promise<void> => {
+          while (nextIndex < candidates.length && found < limit) {
+            const index = nextIndex++;
+            const path = candidates[index];
+            const fileMatches: { path: string; line: number; text: string }[] = [];
+            const read = await readCappedSourceFile(path, { cwd, realRoot });
+            if (read.ok) {
+              const { lines } = read.file;
+              for (let i = 0; i < lines.length && fileMatches.length < limit; i++) {
+                const haystack = caseSensitive ? lines[i] : lines[i].toLowerCase();
+                if (haystack.includes(needle)) {
+                  fileMatches.push({ path, line: i + 1, text: lines[i].slice(0, 500) });
+                }
               }
             }
-            if (opened.window.endLine >= opened.window.totalLines) break;
-            start = opened.window.endLine + 1;
+            perFile[index] = fileMatches;
+            found += fileMatches.length;
           }
-          if (matches.length >= limit) break;
+        };
+        await Promise.all(
+          Array.from({ length: Math.min(SEARCH_CONCURRENCY, candidates.length) }, () =>
+            worker(),
+          ),
+        );
+
+        const matches: { path: string; line: number; text: string }[] = [];
+        for (const fileMatches of perFile) {
+          if (!fileMatches || matches.length >= limit) continue;
+          matches.push(...fileMatches.slice(0, limit - matches.length));
         }
 
         return bounded({

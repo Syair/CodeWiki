@@ -32,16 +32,16 @@
  */
 
 import { readFile } from "node:fs/promises";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 import { systemGit, type GitPort } from "@/lib/git";
 import { listTrackedFiles } from "@/lib/wiki/code-graph/build";
 import { buildImportEdges, type ImportEdge } from "@/lib/wiki/code-graph/imports";
 import { rankLoadBearing } from "@/lib/wiki/code-graph/god-nodes";
 import { loadOrBuildRoutingMap, type RoutingMap } from "@/lib/wiki/routing-map";
-import { repositoryContentKey } from "@/lib/wiki/repository-content";
+import { importGraphContentIdentity } from "@/lib/wiki/repository-content";
 import {
-  readCachedImportGraph,
-  writeImportGraphCache,
+  readImportGraphArtifact,
+  writeImportGraphArtifact,
   type CachedImportGraph,
 } from "@/lib/wiki/import-graph-cache";
 import { roleOf } from "@/lib/wiki/schema";
@@ -216,11 +216,17 @@ type ImportGraph = CachedImportGraph;
  * fires on *every drill-down click*, so one Coverage Map session used to pay for
  * a full repo scan per node opened.
  *
- * The key is the repo's content, never a clock: HEAD's sha plus a content
- * digest for every dirty or untracked file. A commit moves the sha; an edit
- * beneath the same commit moves the relevant digest, so a stale universe can't
- * be served. When git can't answer (not a repo, git unavailable) there is no
- * honest key, so nothing is cached and every call rebuilds.
+ * The key is the graph's own build inputs, never a clock and never whole-repo
+ * identity ({@link importGraphContentIdentity}): the node-eligible file list,
+ * each node file's content identity, and the exclude/alias policy version.
+ * Wiki-only and docs-only commits — every cycle of the dogfooding loop —
+ * rotate HEAD without touching a node, so they leave the key alone; an edit
+ * to any node file moves it, so a stale universe can't be served. When the
+ * key moves, the superseded artifact still pays: its per-file extraction memo
+ * confines tree-sitter to the files whose identity moved, while resolution
+ * re-runs globally (an add/delete changes what a specifier hits). When git
+ * can't answer (not a repo, git unavailable) there is no honest key, so
+ * nothing is cached and every call rebuilds.
  *
  * Small and insertion-order evicted: one live target plus whatever a project
  * switch left behind, never a set that grows with uptime.
@@ -233,15 +239,15 @@ async function loadImportGraph(
   wikiDir: string,
   git: GitPort,
 ): Promise<ImportGraph> {
-  const build = async (): Promise<ImportGraph> => {
-    const tracked = await listTrackedFiles(cwd, git);
-    return buildImportEdges(tracked, (p) => readFile(join(cwd, p), "utf8"));
-  };
+  const read = (p: string) => readFile(join(cwd, p), "utf8");
 
-  const key = await repositoryContentKey(cwd, git, {
-    excludeRoots: [relative(cwd, wikiDir)],
-  });
-  if (key === null) return build();
+  const identity = await importGraphContentIdentity(cwd, git);
+  if (identity === null) {
+    const tracked = await listTrackedFiles(cwd, git);
+    const { nodes, edges } = await buildImportEdges(tracked, read);
+    return { nodes, edges };
+  }
+  const { key } = identity;
 
   const hit = graphCache.get(key);
   if (hit) {
@@ -251,16 +257,45 @@ async function loadImportGraph(
     return hit;
   }
 
-  const pending = (async () => {
-    const persisted = await readCachedImportGraph(wikiDir, key);
-    if (persisted) return persisted;
-    const graph = await build();
+  const pending = (async (): Promise<ImportGraph> => {
+    const persisted = await readImportGraphArtifact(wikiDir);
+    if (persisted && persisted.repositoryKey === key) {
+      return { nodes: persisted.nodes, edges: persisted.edges };
+    }
+    // `identity.tracked` is the same snapshot the key hashed — a second
+    // `ls-files` here could straddle a concurrent commit.
+    const { nodes, edges, extraction } = await buildImportEdges(
+      identity.tracked,
+      read,
+      { identities: identity.identities, memo: persisted?.extraction },
+    );
+    // Double-snapshot validation before persisting the memo: each entry pairs
+    // the PRE-build identity with bytes read DURING the build, so a file
+    // edited in that window would persist old-identity → new-specifiers — and
+    // unlike a poisoned whole-graph (overwritten on the next rebuild), a memo
+    // entry is carried forward as long as its identity matches, so a later
+    // revert to the pre-edit bytes would serve the wrong specifiers forever.
+    // Re-snapshot and drop every entry whose identity moved mid-build; the
+    // in-memory graph for *this* request is served as-is, matching uncached
+    // behavior. Residual window — a file changed AND reverted between the two
+    // snapshots of one build — is accepted as microscopic. Costs one extra
+    // git call, on the rebuild path only.
+    const post = await importGraphContentIdentity(cwd, git);
+    if (post === null) return { nodes, edges };
+    for (const [path, entry] of extraction) {
+      if (post.identities.get(path) !== entry.identity) extraction.delete(path);
+    }
     try {
-      await writeImportGraphCache(wikiDir, key, graph);
+      await writeImportGraphArtifact(wikiDir, {
+        repositoryKey: key,
+        nodes,
+        edges,
+        extraction,
+      });
     } catch (error) {
       console.error("[coverage] failed to persist import graph cache:", error);
     }
-    return graph;
+    return { nodes, edges };
   })();
   graphCache.set(key, pending);
   pending.catch(() => {

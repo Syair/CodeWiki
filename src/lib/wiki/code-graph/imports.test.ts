@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildImportEdges,
   extractSpecifiers,
+  IMPORT_GRAPH_POLICY_VERSION,
   isExcluded,
   resolveSpecifier,
 } from "./imports";
@@ -105,5 +106,111 @@ describe("buildImportEdges", () => {
       { completed: 1, total: 2 },
       { completed: 2, total: 2 },
     ]);
+  });
+});
+
+/**
+ * The per-file extraction memo: identity-matched files skip the tree-sitter
+ * pass, resolution always re-runs globally, and the graph is byte-identical
+ * to a cold build either way.
+ */
+describe("buildImportEdges extraction memo", () => {
+  const V1: Record<string, string> = {
+    "src/a.ts": `import { b } from "./b";`,
+    "src/b.ts": `import { c } from "./c";`,
+    "src/c.ts": `export const c = 1;`,
+  };
+  const ids = (m: Record<string, string>) => new Map(Object.entries(m));
+
+  it("re-parses only files whose identity moved, matching a cold build exactly", async () => {
+    const cold = await buildImportEdges(Object.keys(V1), async (p) => V1[p], {
+      identities: ids({ "src/a.ts": "a1", "src/b.ts": "b1", "src/c.ts": "c1" }),
+    });
+    expect([...cold.extraction.keys()].sort()).toEqual([
+      "src/a.ts",
+      "src/b.ts",
+      "src/c.ts",
+    ]);
+
+    // One file changes: b.ts stops importing c.ts.
+    const V2: Record<string, string> = { ...V1, "src/b.ts": `export const b = 1;` };
+    const identities2 = ids({ "src/a.ts": "a1", "src/b.ts": "b2", "src/c.ts": "c1" });
+    const reads: string[] = [];
+    const warm = await buildImportEdges(
+      Object.keys(V2),
+      async (p) => {
+        reads.push(p);
+        return V2[p];
+      },
+      { identities: identities2, memo: cold.extraction },
+    );
+    expect(reads).toEqual(["src/b.ts"]); // the moved identity, nothing else
+
+    const coldAgain = await buildImportEdges(Object.keys(V2), async (p) => V2[p], {
+      identities: identities2,
+    });
+    expect(warm.nodes).toEqual(coldAgain.nodes);
+    expect(warm.edges).toEqual(coldAgain.edges);
+    expect(warm.extraction).toEqual(coldAgain.extraction);
+  });
+
+  it("re-resolves globally: a deleted target drops the edge without re-parsing the importer", async () => {
+    const cold = await buildImportEdges(
+      ["src/a.ts", "src/b.ts"],
+      async (p) => V1[p],
+      { identities: ids({ "src/a.ts": "a1", "src/b.ts": "b1" }) },
+    );
+    expect(cold.edges).toEqual([{ from: "src/a.ts", to: "src/b.ts", weight: 1 }]);
+
+    // b.ts deleted: a.ts is untouched (memo hit, zero reads) but its edge
+    // must vanish — resolution is path arithmetic over the *current* file set.
+    const reads: string[] = [];
+    const after = await buildImportEdges(
+      ["src/a.ts"],
+      async (p) => {
+        reads.push(p);
+        return V1[p];
+      },
+      { identities: ids({ "src/a.ts": "a1" }), memo: cold.extraction },
+    );
+    expect(reads).toEqual([]);
+    expect(after.edges).toEqual([]);
+  });
+
+  it("keeps today's behavior when no identities are supplied (no memo emitted)", async () => {
+    const { extraction } = await buildImportEdges(
+      Object.keys(V1),
+      async (p) => V1[p],
+    );
+    expect(extraction.size).toBe(0);
+  });
+
+  it("re-parses when a memo entry was produced under a different extractor policy", async () => {
+    const identities = ids({ "src/a.ts": "a1", "src/b.ts": "b1", "src/c.ts": "c1" });
+    const cold = await buildImportEdges(Object.keys(V1), async (p) => V1[p], {
+      identities,
+    });
+
+    // Same bytes, older extractor: identity matches, policy doesn't. The
+    // cross-key memo path must not let old-semantics specifiers survive a
+    // policy bump.
+    const stale = new Map(cold.extraction);
+    stale.set("src/b.ts", {
+      ...stale.get("src/b.ts")!,
+      policy: `${IMPORT_GRAPH_POLICY_VERSION}-stale`,
+    });
+    const reads: string[] = [];
+    const warm = await buildImportEdges(
+      Object.keys(V1),
+      async (p) => {
+        reads.push(p);
+        return V1[p];
+      },
+      { identities, memo: stale },
+    );
+    expect(reads).toEqual(["src/b.ts"]);
+    expect(warm.edges).toEqual(cold.edges);
+    // The refreshed entry is re-stamped with the live policy.
+    expect(warm.extraction.get("src/b.ts")!.policy).toBe(IMPORT_GRAPH_POLICY_VERSION);
   });
 });

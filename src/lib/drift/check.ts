@@ -16,11 +16,14 @@
  * hash-less reference is judged by it.
  */
 
+import { createHash } from "node:crypto";
+import { stat } from "node:fs/promises";
+import { join } from "node:path";
 import { systemGit, type GitPort } from "@/lib/git";
 import type { Frontmatter, Reference } from "@/lib/wiki/schema";
+import type { LoadedPage } from "@/lib/wiki/wiki-pages";
 import {
   langForPath,
-  defaultSymbolResolver,
   indexSymbols,
   selectDeclaration,
   type SymbolResolver,
@@ -239,7 +242,14 @@ export async function checkPageDrift(
     files?: FileCache;
   },
 ): Promise<DriftReport> {
-  const resolver = opts?.resolver ?? defaultSymbolResolver;
+  // Callers that pass no caches still get the sweep's per-call economics
+  // (COD-perf): one read and one parse per distinct cited file instead of one
+  // per citation. Both caches are scoped to this call — a single working-tree
+  // snapshot — which is exactly what makes the path a sound key; resolution
+  // itself is a pure function of (source, lang, symbol), so verdicts are
+  // byte-identical to the uncached loop.
+  const resolver = opts?.resolver ?? createSweepResolver();
+  const files = opts?.files ?? new Map();
   const git = opts?.git ?? systemGit;
   const changed = await baselineChangedSet(
     git,
@@ -249,10 +259,14 @@ export async function checkPageDrift(
     changedCache,
   );
 
-  const refs: RefDrift[] = [];
-  for (const ref of frontmatter.references) {
-    refs.push(await checkReference(ref, changed, cwd, resolver, opts?.files));
-  }
+  // References are independent; overlap their file I/O. Order is preserved by
+  // construction, and the shared FileCache/resolver memoize by path, so
+  // concurrent citations of one file still read and parse it once.
+  const refs = await Promise.all(
+    frontmatter.references.map((ref) =>
+      checkReference(ref, changed, cwd, resolver, files),
+    ),
+  );
 
   const state = rollUpState(refs, opts?.coarse ?? false);
 
@@ -296,8 +310,12 @@ export async function checkAllPages(
  * what makes the cited path a sound cache key. This is the sweep's core
  * optimization: the dashboard cites 479 symbols across only ~140 distinct
  * files, so a naive per-citation resolver parses each file ~3.4x.
+ *
+ * Exported so every multi-reference drift caller (catch-up, refresh, repair,
+ * capability search) can share one resolver across a batch instead of
+ * re-deriving the pattern.
  */
-function createSweepResolver(): SymbolResolver {
+export function createSweepResolver(): SymbolResolver {
   const indexed = new Map<string, Promise<Map<string, ResolvedSymbol[]>>>();
   return (source, lang, symbol, path) => {
     // Within one sweep a cited path is read once and its source is fixed, so
@@ -321,6 +339,10 @@ async function checkOnePageDetailed(
   resolver: SymbolResolver,
   files: FileCache,
   git?: GitPort,
+  /** Reports a *thrown* check — transient trouble (a locked file, an EMFILE),
+   *  not the deterministic unknown of unparseable frontmatter. The cached
+   *  sweep must refuse to pin rows degraded this way. */
+  onCheckError?: () => void,
 ): Promise<PageDriftDetail> {
   const unknownRow: PageDriftDetail = {
     id: page.id,
@@ -350,6 +372,7 @@ async function checkOnePageDetailed(
       refs: report.refs,
     };
   } catch {
+    onCheckError?.();
     return unknownRow;
   }
 }
@@ -378,11 +401,33 @@ const SWEEP_CONCURRENCY = 8;
 export async function checkAllPagesDetailed(
   cwd: string,
   wikiDir: string,
-  opts?: { git?: GitPort },
+  /** `pages` reuses a corpus the caller already read (COD-47's shared-read
+   *  pattern) — the cached wrapper below reads it once for its key and again
+   *  here would be a second full-directory sweep. */
+  opts?: { git?: GitPort; pages?: LoadedPage[] },
 ): Promise<PageDriftDetail[]> {
   const { loadWikiPages } = await import("@/lib/wiki/wiki-pages");
   const git = opts?.git ?? systemGit;
-  const pages = await loadWikiPages(wikiDir);
+  const pages = opts?.pages ?? (await loadWikiPages(wikiDir));
+  return (await sweepAllPages(cwd, git, pages)).rows;
+}
+
+/**
+ * The sweep proper, reporting whether every input answered honestly.
+ * `deterministic` is false when any page's check *threw* (a locked file, a
+ * transient fs error — the row degraded to "unknown" for reasons that are not
+ * a function of the content) or any baseline `git diff` returned null (a git
+ * timeout degrades every hash-less reference on that baseline). A dangling
+ * baseline sha also reads as null and forfeits caching — over-conservative,
+ * but indistinguishable from a transient failure from here, and the cost is a
+ * recompute, never a wrong answer.
+ */
+async function sweepAllPages(
+  cwd: string,
+  git: GitPort,
+  pages: LoadedPage[],
+): Promise<{ rows: PageDriftDetail[]; deterministic: boolean }> {
+  let deterministic = true;
 
   // (1) One git diff per distinct baseline sha, all at once, before the page
   // loop — dedupes the subprocess and avoids a cache stampede under concurrency.
@@ -394,7 +439,9 @@ export async function checkAllPagesDetailed(
   );
   await Promise.all(
     [...shas].map(async (sha) => {
-      changedCache.set(sha, await git.changedFilesSince(cwd, sha));
+      const changed = await git.changedFilesSince(cwd, sha);
+      if (changed === null) deterministic = false;
+      changedCache.set(sha, changed);
     }),
   );
 
@@ -414,11 +461,165 @@ export async function checkAllPagesDetailed(
         resolver,
         files,
         git,
+        () => {
+          deterministic = false;
+        },
       );
     }
   };
   await Promise.all(
     Array.from({ length: Math.min(SWEEP_CONCURRENCY, pages.length) }, worker),
   );
-  return out;
+  return { rows: out, deterministic };
+}
+
+/**
+ * Every distinct project path the loaded pages cite — derived from
+ * frontmatter, not from a sweep result, so it can be computed (and stamped)
+ * *before* the sweep reads anything. Pages whose frontmatter doesn't parse
+ * cite nothing, deterministically.
+ */
+function citedPaths(pages: LoadedPage[]): Set<string> {
+  const paths = new Set<string>();
+  for (const page of pages) {
+    for (const ref of page.frontmatter?.references ?? []) paths.add(ref.path);
+  }
+  return paths;
+}
+
+/**
+ * `mtimeMs:size` stamps for the cited paths — the belt to the content key's
+ * braces. {@link repositoryContentKey} sees tracked, dirty, and untracked
+ * files, but `git ls-files` never reports *ignored* paths, so a citation into
+ * generated-but-ignored code could change without moving the key. Stat is the
+ * cheapest signal that catches it; any stamp mismatch forces a full re-sweep,
+ * so a false positive costs a recompute, never a stale verdict. Captured
+ * before the sweep runs: a write racing the sweep then fails the next
+ * {@link stampsMatch} instead of being recorded as already-seen.
+ */
+async function stampPaths(
+  cwd: string,
+  paths: Iterable<string>,
+): Promise<Map<string, string>> {
+  const stamps = new Map<string, string>();
+  await Promise.all(
+    [...paths].map(async (path) => {
+      try {
+        const s = await stat(join(cwd, path));
+        stamps.set(path, `${s.mtimeMs}:${s.size}`);
+      } catch {
+        stamps.set(path, "gone");
+      }
+    }),
+  );
+  return stamps;
+}
+
+async function stampsMatch(
+  cwd: string,
+  stamps: Map<string, string>,
+): Promise<boolean> {
+  const checks = await Promise.all(
+    [...stamps].map(async ([path, stamp]) => {
+      try {
+        const s = await stat(join(cwd, path));
+        return `${s.mtimeMs}:${s.size}` === stamp;
+      } catch {
+        return stamp === "gone";
+      }
+    }),
+  );
+  return checks.every(Boolean);
+}
+
+type SweepCacheEntry = {
+  key: string;
+  stamps: Map<string, string>;
+  result: PageDriftDetail[];
+};
+
+/** One cached sweep per (cwd, wikiDir) target; the app serves one wiki at a
+ *  time, so a single slot per target is the whole working set. */
+const sweepCache = new Map<string, SweepCacheEntry>();
+const sweepInFlight = new Map<string, Promise<PageDriftDetail[]>>();
+
+/** Test/diagnostic hook. */
+export function _clearSweepCache(): void {
+  sweepCache.clear();
+  sweepInFlight.clear();
+}
+
+/**
+ * {@link checkAllPagesDetailed} behind a process-level content-keyed cache and
+ * in-flight dedup (COD-perf). The sweep is the most expensive read in the app
+ * — hundreds of file reads, tree-sitter parses, and git subprocesses — and
+ * every consumer (the sidebar rollup on each layout mount, the graph drift
+ * overlay on each enable, the drift dashboard, all concurrently on a hard
+ * /wiki/drift load) recomputed it from scratch; the route's ETag only ever
+ * saved response bytes.
+ *
+ * Cache discipline, same as `loadImportGraph`: the key is content, never a
+ * clock — {@link repositoryContentKey} (HEAD + dirty/untracked digests, so any
+ * source change moves it) joined with a digest of every wiki page's bytes (so
+ * any page change moves it even when the wiki dir is gitignored). Cited-file
+ * stat stamps, captured before the sweep, close the one path the key cannot
+ * see (ignored files). Three refusals keep the cache honest:
+ *
+ *   - No repository identity → no caching *and no sharing*: an in-flight
+ *     sweep can't be proven to describe the content this caller would read.
+ *   - Dedup is keyed by content, not target alone (`loadImportGraph`'s
+ *     pending-map discipline): a caller whose writes just moved the key never
+ *     attaches to a sweep of content it can prove is not its own.
+ *   - A non-deterministic sweep (a check threw, a baseline diff nulled) is
+ *     served but never stored — the per-request sweep always self-healed on
+ *     the next request, and caching must not undo that.
+ *
+ * Callers treat the returned rows as immutable — the route serializes them and
+ * the dashboard renders them; a mutating caller must use the uncached sweep.
+ */
+export async function checkAllPagesDetailedCached(
+  cwd: string,
+  wikiDir: string,
+  opts?: { git?: GitPort },
+): Promise<PageDriftDetail[]> {
+  const git = opts?.git ?? systemGit;
+  const { loadWikiPages } = await import("@/lib/wiki/wiki-pages");
+  const { repositoryContentKey } = await import(
+    "@/lib/wiki/repository-content"
+  );
+  const [repoKey, pages] = await Promise.all([
+    repositoryContentKey(cwd, git),
+    loadWikiPages(wikiDir),
+  ]);
+  if (repoKey === null) return (await sweepAllPages(cwd, git, pages)).rows;
+
+  const corpus = createHash("sha1");
+  for (const page of pages) {
+    corpus.update(page.slug).update("\0").update(page.source).update("\0");
+  }
+  const key = `${repoKey}\0${corpus.digest("hex")}`;
+  const target = `${cwd}\0${wikiDir}`;
+
+  const hit = sweepCache.get(target);
+  if (hit && hit.key === key && (await stampsMatch(cwd, hit.stamps))) {
+    return hit.result;
+  }
+
+  const id = `${target}\0${key}`;
+  const inflight = sweepInFlight.get(id);
+  if (inflight) return inflight;
+
+  const run = (async () => {
+    const stamps = await stampPaths(cwd, citedPaths(pages));
+    const { rows, deterministic } = await sweepAllPages(cwd, git, pages);
+    if (deterministic) sweepCache.set(target, { key, stamps, result: rows });
+    return rows;
+  })();
+
+  sweepInFlight.set(id, run);
+  try {
+    return await run;
+  } finally {
+    sweepInFlight.delete(id);
+  }
 }

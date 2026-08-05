@@ -1,8 +1,9 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createFakeGit } from "@/lib/git";
+import { MAX_BYTES } from "@/lib/source/window";
 import {
   createRepositoryToolExecutor,
   normalizeRepositoryPath,
@@ -126,5 +127,121 @@ describe("DeepSeek repository tools", () => {
     expect(output.matches).toEqual([
       expect.objectContaining({ path: "late.ts", line: 650 }),
     ]);
+  });
+
+  it("returns every match with exact shape across a multi-thousand-line file", async () => {
+    const needleLines = new Set([10, 1500, 2999]);
+    await writeFile(
+      join(cwd, "thousands.ts"),
+      Array.from({ length: 3000 }, (_, index) =>
+        needleLines.has(index + 1)
+          ? `const bigNeedle${index + 1} = true;`
+          : `// filler ${index + 1}`,
+      ).join("\n"),
+      "utf8",
+    );
+    const tools = createRepositoryToolExecutor(
+      cwd,
+      createFakeGit({ files: ["thousands.ts"] }),
+    );
+    const output = JSON.parse(await tools.execute("search_text", '{"query":"bigNeedle"}'));
+    expect(output).toMatchObject({ ok: true, filesSearched: 1, truncated: false });
+    expect(output.matches).toEqual([
+      { path: "thousands.ts", line: 10, text: "const bigNeedle10 = true;" },
+      { path: "thousands.ts", line: 1500, text: "const bigNeedle1500 = true;" },
+      { path: "thousands.ts", line: 2999, text: "const bigNeedle2999 = true;" },
+    ]);
+  });
+
+  it("never surfaces matches beyond the byte cap", async () => {
+    // 100-byte ASCII lines put the cap exactly at line MAX_BYTES / 100: one
+    // needle lands well inside the cap, one in the unreachable tail.
+    const lineLength = 100;
+    const total = Math.ceil((MAX_BYTES / lineLength) * 1.5);
+    const inside = 50;
+    const beyond = total - 10;
+    await writeFile(
+      join(cwd, "capped.ts"),
+      Array.from({ length: total }, (_, index) => {
+        const marker = index + 1 === inside || index + 1 === beyond ? "capNeedle" : "filler";
+        return `// ${marker} ${index + 1}`.padEnd(lineLength - 1, "x");
+      }).join("\n"),
+      "utf8",
+    );
+    const tools = createRepositoryToolExecutor(cwd, createFakeGit({ files: ["capped.ts"] }));
+    const output = JSON.parse(await tools.execute("search_text", '{"query":"capNeedle"}'));
+    expect(output.matches).toEqual([
+      expect.objectContaining({ path: "capped.ts", line: inside }),
+    ]);
+  });
+
+  it("keeps matches in candidate order, line order within each file", async () => {
+    await writeFile(join(cwd, "order-a.ts"), "orderNeedle 1\n// pad\norderNeedle 2", "utf8");
+    await writeFile(join(cwd, "order-b.ts"), "// pad\norderNeedle 3", "utf8");
+    await writeFile(join(cwd, "order-c.ts"), "orderNeedle 4", "utf8");
+    const tools = createRepositoryToolExecutor(
+      cwd,
+      // Deliberately unsorted: the universe sorts at construction, and the
+      // concurrent scan must reproduce that order, not completion order.
+      createFakeGit({ files: ["order-c.ts", "order-a.ts", "order-b.ts"] }),
+    );
+    const output = JSON.parse(await tools.execute("search_text", '{"query":"orderNeedle"}'));
+    expect(output.matches).toEqual([
+      { path: "order-a.ts", line: 1, text: "orderNeedle 1" },
+      { path: "order-a.ts", line: 3, text: "orderNeedle 2" },
+      { path: "order-b.ts", line: 2, text: "orderNeedle 3" },
+      { path: "order-c.ts", line: 1, text: "orderNeedle 4" },
+    ]);
+  });
+
+  it("caps matches at the requested limit with the earliest candidates winning", async () => {
+    for (const name of ["cap-a.ts", "cap-b.ts"]) {
+      await writeFile(
+        join(cwd, name),
+        Array.from({ length: 10 }, (_, index) => `limitNeedle ${name} ${index + 1}`).join(
+          "\n",
+        ),
+        "utf8",
+      );
+    }
+    const tools = createRepositoryToolExecutor(
+      cwd,
+      createFakeGit({ files: ["cap-a.ts", "cap-b.ts"] }),
+    );
+    const output = JSON.parse(
+      await tools.execute("search_text", '{"query":"limitNeedle","limit":12}'),
+    );
+    expect(output.truncated).toBe(true);
+    expect(output.matches).toHaveLength(12);
+    // Serial semantics: all ten of cap-a's matches, then the first two of cap-b's.
+    expect(
+      output.matches
+        .slice(0, 10)
+        .every((match: { path: string }) => match.path === "cap-a.ts"),
+    ).toBe(true);
+    expect(output.matches.slice(10)).toEqual([
+      { path: "cap-b.ts", line: 1, text: "limitNeedle cap-b.ts 1" },
+      { path: "cap-b.ts", line: 2, text: "limitNeedle cap-b.ts 2" },
+    ]);
+  });
+
+  it("rejects candidates escaping the root via link or traversal, without leaking content", async () => {
+    const outside = await mkdtemp(join(tmpdir(), "codewiki-deepseek-out-"));
+    try {
+      await writeFile(join(outside, "leak.ts"), "const escapeNeedle = 'PRIVATE';", "utf8");
+      // A junction needs no elevation on Windows and is a plain symlink
+      // elsewhere — the same escape a cloned hostile repo could ship.
+      await symlink(outside, join(cwd, "vendor"), "junction");
+      const tools = createRepositoryToolExecutor(
+        cwd,
+        // A hostile listing: a linked dir inside the root plus a lexical escape.
+        createFakeGit({ files: ["vendor/leak.ts", "../leak.ts"] }),
+      );
+      const raw = await tools.execute("search_text", '{"query":"escapeNeedle"}');
+      expect(JSON.parse(raw)).toMatchObject({ ok: true, matches: [] });
+      expect(raw).not.toContain("PRIVATE");
+    } finally {
+      await rm(outside, { recursive: true, force: true });
+    }
   });
 });

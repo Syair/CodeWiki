@@ -14,6 +14,7 @@
  */
 
 import { Parser, Language, type Node } from "web-tree-sitter";
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -352,6 +353,54 @@ export type SymbolResolver = (
  * that there was a choice at all.
  */
 export async function indexSymbols(
+  source: string,
+  lang: LangId,
+): Promise<Map<string, ResolvedSymbol[]>> {
+  const key = `${lang}\0${createHash("sha1").update(source).digest("hex")}`;
+  const hit = indexCache.get(key);
+  if (hit) {
+    // Refresh recency: re-insert so the hottest files survive eviction.
+    indexCache.delete(key);
+    indexCache.set(key, hit);
+    return hit;
+  }
+  const idx = indexSymbolsUncached(source, lang);
+  indexCache.set(key, idx);
+  // A rejected parse (missing grammar WASM, runtime init failure) must not be
+  // pinned as the permanent answer for these bytes — the next call retries.
+  idx.catch(() => indexCache.delete(key));
+  if (indexCache.size > INDEX_CACHE_MAX) {
+    const oldest = indexCache.keys().next().value;
+    if (oldest !== undefined) indexCache.delete(oldest);
+  }
+  return idx;
+}
+
+/**
+ * Process-level, content-keyed memo for {@link indexSymbols} (COD-perf), in the
+ * same discipline as the page parse cache in `wiki-pages.ts`: keyed by a hash
+ * of the source bytes — never by path or time — so a changed file re-parses by
+ * construction and nothing stale can ever be served. The sweep-scoped resolver
+ * in `check.ts` already dedupes parses *within* one sweep; this cache is what
+ * makes *repeat* sweeps (every sidebar refetch, drift-page load, reader
+ * navigation) re-parse only files whose bytes actually changed, while still
+ * reading every file fresh from disk — the snapshot read stays the
+ * correctness boundary, only the pure parse is skipped.
+ *
+ * The cached Map is shared by reference: every consumer resolves through
+ * {@link selectDeclaration}, which takes a ReadonlyMap — nothing mutates it.
+ * Sized above the distinct-cited-file count of a large wiki (~330 here) so the
+ * steady-state sweep never thrashes.
+ */
+const INDEX_CACHE_MAX = 512;
+const indexCache = new Map<string, Promise<Map<string, ResolvedSymbol[]>>>();
+
+/** Test/diagnostic hook. */
+export function _clearSymbolIndexCache(): void {
+  indexCache.clear();
+}
+
+async function indexSymbolsUncached(
   source: string,
   lang: LangId,
 ): Promise<Map<string, ResolvedSymbol[]>> {
