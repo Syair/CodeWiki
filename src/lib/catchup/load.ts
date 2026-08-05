@@ -9,7 +9,7 @@
  */
 
 import { getCurrentProject } from "@/lib/projects/registry";
-import { loadWikiPages } from "@/lib/wiki/wiki-pages";
+import { loadWikiPages, type LoadedPage } from "@/lib/wiki/wiki-pages";
 import {
   computeCatchup,
   modalGeneratedSha,
@@ -37,9 +37,10 @@ export type LoadedCatchup = CatchupReport & {
  * and the review queue both derive from this single pass. */
 async function loadPageMetas(
   wikiDir: string,
+  preloaded?: LoadedPage[],
 ): Promise<(ReviewQueueMeta & { generatedSha: string | null })[]> {
   const out: (ReviewQueueMeta & { generatedSha: string | null })[] = [];
-  for (const page of await loadWikiPages(wikiDir)) {
+  for (const page of preloaded ?? (await loadWikiPages(wikiDir))) {
     const fm = page.frontmatter;
     if (!fm || page.body === null) continue;
     out.push({
@@ -89,10 +90,17 @@ export async function loadCatchup(
 /**
  * The review queue alone (ADR-0021) — the cheap, git-free path the sidebar
  * badge uses to show a pending count without computing the full git delta.
+ *
+ * Pass `pages` to reuse the caller's corpus read (COD-47). The wiki layout
+ * wraps every reader route and needs both this and the nav listing, so an
+ * independent read here doubled the directory walk on every navigation.
  */
-export async function loadReviewQueue(wikiDir: string): Promise<ReviewQueueItem[]> {
+export async function loadReviewQueue(
+  wikiDir: string,
+  pages?: LoadedPage[],
+): Promise<ReviewQueueItem[]> {
   const project = await getCurrentProject();
-  const metas = await loadPageMetas(wikiDir);
+  const metas = await loadPageMetas(wikiDir, pages);
   return buildReviewQueue(
     metas,
     project?.reviewedPageIds ?? [],
