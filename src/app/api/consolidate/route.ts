@@ -146,7 +146,7 @@ export async function POST(req: Request) {
     if (body.op === "refresh-areas-preview") {
       const strategy = RefreshStrategySchema.parse(body.strategy);
       const agent = body.agentId
-        ? requireAgent(body.agentId, body.model, body.effort)
+        ? await requireAgent(body.agentId, body.model, body.effort)
         : undefined;
       try {
         const preview = await previewAreaRefresh({

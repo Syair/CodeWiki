@@ -36,7 +36,7 @@ export async function POST(req: Request) {
       throw new HttpError(400, "Missing agentId");
     }
 
-    const agent = requireAgent(body.agentId, body.model, body.effort);
+    const agent = await requireAgent(body.agentId, body.model, body.effort);
     const { cwd, wikiDir } = await requireProjectTarget({ cwd: body.cwd });
     const sha = await systemGit.headSha(cwd);
     if (!sha) {

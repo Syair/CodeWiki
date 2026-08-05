@@ -37,9 +37,10 @@ async function snapshot(source: string): Promise<string> {
   const target = await snapshot(source);
   console.log(`snapshot of ${source} → ${target}`);
 
+  const detected = await detectAgents();
   const agent =
-    detectAgents().find((a) => a.id === "claude" && a.available) ??
-    detectAgents().find((a) => a.available);
+    detected.find((a) => a.id === "claude" && a.available) ??
+    detected.find((a) => a.available);
   if (!agent) throw new Error("No agent available on PATH");
   console.log(`agent: ${agent.id}`);
 

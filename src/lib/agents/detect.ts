@@ -1,6 +1,7 @@
-import { statSync, constants, accessSync } from "node:fs";
+import { constants } from "node:fs";
+import { access, stat } from "node:fs/promises";
 import { delimiter, join } from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import {
   AGENTS,
   type AgentCatalogEntry,
@@ -43,6 +44,8 @@ export type AgentStatus = {
 };
 
 const VERSION_PROBE_TIMEOUT_MS = 3000;
+/** Matches the old `spawnSync` maxBuffer; a runaway probe can't grow unbounded. */
+const PROBE_MAX_OUTPUT = 4 * 1024 * 1024;
 
 function isWindows(): boolean {
   return process.platform === "win32";
@@ -63,33 +66,34 @@ function getPathExtensions(): string[] {
   return raw.split(";").filter(Boolean);
 }
 
-function isExecutableFile(candidate: string): boolean {
+async function isExecutableFile(candidate: string): Promise<boolean> {
   try {
-    const st = statSync(candidate);
+    const st = await stat(candidate);
     if (!st.isFile()) return false;
   } catch {
     return false;
   }
   if (isWindows()) return true; // Windows leans on file extensions, not bits
   try {
-    accessSync(candidate, constants.X_OK);
+    await access(candidate, constants.X_OK);
     return true;
   } catch {
     return false;
   }
 }
 
-/** First absolute path on PATH that resolves to an executable file, or null. */
-function findOnPath(binary: string): string | null {
-  const dirs = getPathDirs();
-  const exts = getPathExtensions();
-  for (const dir of dirs) {
-    for (const ext of exts) {
-      const candidate = join(dir, binary + ext);
-      if (isExecutableFile(candidate)) return candidate;
-    }
-  }
-  return null;
+/**
+ * First absolute path on PATH that resolves to an executable file, or null.
+ * Candidates are tested concurrently and the winner picked by PATH order, so
+ * precedence is exactly what a serial scan would have found.
+ */
+async function findOnPath(binary: string): Promise<string | null> {
+  const candidates = getPathDirs().flatMap((dir) =>
+    getPathExtensions().map((ext) => join(dir, binary + ext)),
+  );
+  const hits = await Promise.all(candidates.map(isExecutableFile));
+  const first = hits.indexOf(true);
+  return first === -1 ? null : candidates[first];
 }
 
 /**
@@ -117,56 +121,82 @@ export function spawnSpecFor(
  * Probe the version string. A failed probe does NOT disqualify the agent —
  * we still report available:true as long as the binary exists. Returns null
  * on timeout, non-zero exit, or any spawn error.
+ *
+ * Asynchronous on purpose (COD-perf): this used to be `spawnSync`, so a cold
+ * detection or an explicit rescan stalled the event loop for the whole probe
+ * — several seconds of Node-CLI startup through a cmd.exe shim, during which
+ * no other request, poll, or render was served. `stdio` still ignores stdin
+ * so a CLI that reads it can't hang until the timeout.
  */
 function probeText(
   binaryPath: string,
   args: readonly string[],
-): string | null {
-  try {
-    const spec = spawnSpecFor(binaryPath, args);
-    const result = spawnSync(spec.file, spec.args, {
-      timeout: VERSION_PROBE_TIMEOUT_MS,
-      shell: spec.shell,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-      maxBuffer: 4 * 1024 * 1024,
-    });
-    if (result.error) return null;
-    if (result.status !== 0) return null;
-    const out = `${result.stdout ?? ""}${result.stderr ?? ""}`.trim();
-    if (!out) return null;
-    // Keep the full output: version callers take the first line, while model
-    // discovery consumes the complete JSON document.
-    return out;
-  } catch {
-    return null;
-  }
+): Promise<string | null> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (value: string | null) => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
+    try {
+      const spec = spawnSpecFor(binaryPath, args);
+      const child = spawn(spec.file, spec.args, {
+        timeout: VERSION_PROBE_TIMEOUT_MS,
+        shell: spec.shell,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      let out = "";
+      const collect = (chunk: Buffer) => {
+        if (out.length >= PROBE_MAX_OUTPUT) return;
+        out = (out + chunk.toString("utf8")).slice(0, PROBE_MAX_OUTPUT);
+      };
+      child.stdout.on("data", collect);
+      child.stderr.on("data", collect);
+      child.on("error", () => done(null));
+      // A timeout kills the child, which closes with a null code — the same
+      // "no usable answer" as a non-zero exit.
+      child.on("close", (code) => {
+        if (code !== 0) return done(null);
+        const trimmed = out.trim();
+        // Keep the full output: version callers take the first line, while
+        // model discovery consumes the complete JSON document.
+        done(trimmed.length > 0 ? trimmed : null);
+      });
+    } catch {
+      done(null);
+    }
+  });
 }
 
-function probeVersion(
+async function probeVersion(
   binaryPath: string,
   versionArgs: readonly string[],
-): string | null {
-  const output = probeText(binaryPath, versionArgs);
+): Promise<string | null> {
+  const output = await probeText(binaryPath, versionArgs);
   if (!output) return null;
   const firstLine = output.split(/\r?\n/).find((line) => line.trim().length > 0);
   return firstLine ? firstLine.trim() : null;
 }
 
-function probeModelCatalog(
+async function probeModelCatalog(
   binaryPath: string,
   discovery: AgentModelDiscovery | undefined,
-): string | null {
+): Promise<string | null> {
   if (!discovery) return null;
+  // Sequential by design: each probe is the previous one's fallback.
   for (const args of discovery.probes) {
-    const output = probeText(binaryPath, args);
+    const output = await probeText(binaryPath, args);
     if (output) return output;
   }
   return null;
 }
 
-export function detect(): AgentStatus[] {
-  return AGENTS.map((agent: AgentCatalogEntry): AgentStatus => {
+/** Probes every catalog entry concurrently — they share no state, and the
+ *  wall time of a cold detect is now the slowest single CLI, not their sum. */
+export function detect(): Promise<AgentStatus[]> {
+  return Promise.all(
+    AGENTS.map(async (agent: AgentCatalogEntry): Promise<AgentStatus> => {
     if (agent.transport === "api") {
       const api = agent.api!;
       const credential = getDeepSeekCredential();
@@ -186,13 +216,15 @@ export function detect(): AgentStatus[] {
       };
     }
 
-    const path = findOnPath(agent.binary!);
+    const path = await findOnPath(agent.binary!);
     const available = path !== null;
-    const version = available ? probeVersion(path!, agent.versionArgs!) : null;
-    const runtimeCatalog =
+    // Independent probes of the same binary; overlap them.
+    const [version, runtimeCatalog] = await Promise.all([
+      available ? probeVersion(path!, agent.versionArgs!) : null,
       available && agent.modelDiscovery
         ? probeModelCatalog(path!, agent.modelDiscovery)
-        : null;
+        : null,
+    ]);
     const compatibility = filterModelConfigForRuntime(agent, runtimeCatalog);
     return {
       id: agent.id,
@@ -210,5 +242,6 @@ export function detect(): AgentStatus[] {
       },
       effort: agent.effort,
     };
-  });
+    }),
+  );
 }

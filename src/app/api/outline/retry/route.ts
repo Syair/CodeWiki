@@ -31,7 +31,7 @@ export async function POST(req: Request) {
 
     const { cwd, wikiDir } = await resolveAppWikiTarget();
     return opResponse(
-      retryOutlinePage({ cwd, wikiDir, agentId, model, effort, pageId }),
+      await retryOutlinePage({ cwd, wikiDir, agentId, model, effort, pageId }),
     );
   });
 }

@@ -11,22 +11,18 @@ export default async function WikiLayout({
   children: React.ReactNode;
 }) {
   const { wikiDir } = await resolveAppWikiTarget();
-  // Both chains need only the resolved target, so they start together. The
-  // review queue used to wait behind the whole page corpus for no reason: this
-  // layout wraps every wiki route, so that wait was on the critical path of
-  // every navigation.
-  //
   // `loadWikiPagesCached` is the one page read shared across this render
   // (COD-47) — the sidebar here, the page's own sidebar, and the related-pages
-  // rail all draw on it through cache(), which also means these two branches
-  // racing for it still perform a single read.
+  // rail all draw on it through cache(). Both branches below derive from that
+  // single corpus rather than walking the directory again: this layout wraps
+  // every wiki route, so a second read sat on the critical path of every
+  // navigation. Neither derivation touches the disk, so they need no overlap.
+  const loaded = await loadWikiPagesCached(wikiDir);
   const [pages, reviewQueue] = await Promise.all([
-    loadWikiPagesCached(wikiDir).then((loaded) =>
-      listPagesWithFrontmatter(wikiDir, loaded),
-    ),
+    listPagesWithFrontmatter(wikiDir, loaded),
     // Proactive review-queue count (ADR-0021): server-rendered so it refreshes
     // with the rest of the sidebar on router.refresh() after a queue action.
-    loadReviewQueue(wikiDir),
+    loadReviewQueue(wikiDir, loaded),
   ]);
   const reviewQueueCount = reviewQueue.length;
   return (

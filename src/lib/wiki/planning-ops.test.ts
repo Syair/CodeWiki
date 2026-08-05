@@ -71,7 +71,7 @@ describe("lifecycle-aware Planning Module", () => {
     cwd = await mkdtemp(join(tmpdir(), "codewiki-planning-"));
     calls = [];
     deps = {
-      resolveAgent: () => ({ ok: true, agent: createFakeAgent({ respond: [] }) }),
+      resolveAgent: async () => ({ ok: true, agent: createFakeAgent({ respond: [] }) }),
       runPipeline: async (input) => {
         calls.push(input);
       },

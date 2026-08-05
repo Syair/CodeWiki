@@ -77,7 +77,7 @@ export type PlanningLifecycleDeps = {
     agentId: string,
     model?: string,
     effort?: string,
-  ) => ResolveAgentResult;
+  ) => Promise<ResolveAgentResult>;
   runBatch: (opts: StartBatchOptions) => Promise<void>;
   retryOnePage: (opts: Parameters<typeof retryOnePage>[0]) => Promise<void>;
   /** Live Coverage computation (COD-69) — injected so ops test with a stub report. */
@@ -119,7 +119,7 @@ export type EditAction =
  * Accept the chosen subset of draft pages, seed the batch queue, move to
  * `batching`, and kick off the bounded-concurrency runner. Valid from `review`.
  */
-export function approveOutline(
+export async function approveOutline(
   input: {
     cwd: string;
     wikiDir: string;
@@ -129,9 +129,9 @@ export function approveOutline(
     pageIds: string[];
   },
   deps: PlanningLifecycleDeps = defaultDeps,
-): PlanningResult {
+): Promise<PlanningResult> {
   const { cwd, wikiDir, agentId, pageIds } = input;
-  const resolved = deps.resolveAgent(agentId, input.model, input.effort);
+  const resolved = await deps.resolveAgent(agentId, input.model, input.effort);
   if (!resolved.ok) return agentError(resolved);
 
   const state = getState(cwd);
@@ -217,7 +217,7 @@ export function approveOutline(
  * Re-run one failed batch page in place. Valid from `summary` (the usual case
  * after a partial failure) or `batching`.
  */
-export function retryOutlinePage(
+export async function retryOutlinePage(
   input: {
     cwd: string;
     wikiDir: string;
@@ -227,9 +227,9 @@ export function retryOutlinePage(
     pageId: string;
   },
   deps: PlanningLifecycleDeps = defaultDeps,
-): PlanningResult {
+): Promise<PlanningResult> {
   const { cwd, wikiDir, agentId, pageId } = input;
-  const resolved = deps.resolveAgent(agentId, input.model, input.effort);
+  const resolved = await deps.resolveAgent(agentId, input.model, input.effort);
   if (!resolved.ok) return agentError(resolved);
 
   const state = getState(cwd);
@@ -430,7 +430,7 @@ export async function approveOutlineWithBacklog(
       return fail("internal", "Could not refresh Planning evidence before generation.");
     }
   }
-  const result = approveOutline(input, deps);
+  const result = await approveOutline(input, deps);
   if (result.ok) {
     try {
       await updateProposalBacklogStatus(input.wikiDir, input.pageIds, "approved");

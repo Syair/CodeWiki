@@ -18,7 +18,7 @@
 
 import { createHash } from "node:crypto";
 import { checkPageRenderability } from "./renderability";
-import { loadWikiPages } from "./wiki-pages";
+import { loadWikiPages, type LoadedPage } from "./wiki-pages";
 import { parseFrontmatterScalars } from "./read";
 import { PROVENANCE, type Provenance } from "./schema";
 
@@ -106,9 +106,16 @@ const FORMAT_SWEEP_CONCURRENCY = 8;
  * Sweep every page in the wiki through {@link checkPageFormat} and return the
  * ones that fail — the drift dashboard's "malformed" section. Pages that pass
  * are omitted; an empty result means every file still parses.
+ *
+ * Pass `pages` to reuse a corpus the caller already read (COD-47): the drift
+ * dashboard runs this beside two other whole-corpus consumers, and each
+ * reading the directory for itself cost three walks of the same bytes.
  */
-export async function checkAllPagesFormat(wikiDir: string): Promise<MalformedPage[]> {
-  const pages = await loadWikiPages(wikiDir);
+export async function checkAllPagesFormat(
+  wikiDir: string,
+  preloaded?: LoadedPage[],
+): Promise<MalformedPage[]> {
+  const pages = preloaded ?? (await loadWikiPages(wikiDir));
   // Worker pool over indices (drift's sweep idiom): verdicts land at their
   // page's slot, so the output keeps corpus order however compiles interleave.
   const checks = new Array<FormatCheck>(pages.length);

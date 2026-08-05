@@ -20,19 +20,19 @@ afterEach(() => {
 });
 
 describe("API Agent detection", () => {
-  it("is unavailable without its server-side credential", () => {
+  it("is unavailable without its server-side credential", async () => {
     credential.get.mockReturnValue(null);
 
-    expect(detect()).toEqual([
+    expect(await detect()).toEqual([
       expect.objectContaining({ id: "deepseek", transport: "api", available: false }),
     ]);
   });
 
-  it("uses credential presence without exposing its value", () => {
+  it("uses credential presence without exposing its value", async () => {
     const secret = "sk-deepseek-never-return-this";
     credential.get.mockReturnValue({ apiKey: secret, source: "stored" });
 
-    const statuses = detect();
+    const statuses = await detect();
 
     expect(statuses).toEqual([
       expect.objectContaining({

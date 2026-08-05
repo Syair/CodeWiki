@@ -40,14 +40,22 @@ test("navigation in the reader is links, not buttons that navigate", async ({ pa
   // as links by a screen reader. This asserts the shape a reader relies on.
   await page.goto("/wiki/api-request-hardening");
 
+  // The article streams in behind the route's loading skeleton, and `main`
+  // wraps the sidebar as well — so anything scoped to `main` alone is
+  // satisfied by nav links before the page itself has arrived. Wait for the
+  // article, then assert against it.
+  const article = page.locator("article");
+  await expect(article).toBeAttached();
+
   // A cross-link inside prose points at a real page URL.
-  const crossLink = page.locator("main a[href^='/wiki/']").first();
+  const crossLink = article.locator("a[href^='/wiki/']").first();
   await expect(crossLink).toHaveAttribute("href", /\/wiki\/.+/);
 
   // Every "On this page" entry is a fragment link, and its target exists —
   // server-rendered, so the two are derived consistently rather than matched by
   // heading text at runtime.
   const toc = page.locator("aside a[href^='#']");
+  await expect(toc.first()).toBeAttached();
   const count = await toc.count();
   expect(count).toBeGreaterThan(0);
   for (let i = 0; i < count; i++) {

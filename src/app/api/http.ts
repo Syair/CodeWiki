@@ -136,12 +136,12 @@ export async function parseJson<T>(req: Request): Promise<T> {
  * nothing on PATH — is a 409 (conflict). One home for the policy `resolveAgent`
  * leaves to its callers (see `@/lib/agents`).
  */
-export function requireAgent(
+export async function requireAgent(
   agentId?: string,
   model?: string,
   effort?: string,
-): Agent {
-  const resolved = resolveAgent(
+): Promise<Agent> {
+  const resolved = await resolveAgent(
     agentId || undefined,
     model || undefined,
     effort || undefined,

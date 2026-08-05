@@ -610,7 +610,10 @@ export function _clearSweepCache(): void {
 export async function checkAllPagesDetailedCached(
   cwd: string,
   wikiDir: string,
-  opts?: { git?: GitPort },
+  /** `pages` reuses a corpus the caller already read (COD-47) — the drift
+   *  dashboard shares one read across this sweep, the format sweep, and the
+   *  page graph. */
+  opts?: { git?: GitPort; pages?: LoadedPage[] },
 ): Promise<PageDriftDetail[]> {
   const git = opts?.git ?? systemGit;
   const { loadWikiPages } = await import("@/lib/wiki/wiki-pages");
@@ -619,7 +622,7 @@ export async function checkAllPagesDetailedCached(
   );
   const [repoKey, pages] = await Promise.all([
     repositoryContentKey(cwd, git),
-    loadWikiPages(wikiDir),
+    opts?.pages ?? loadWikiPages(wikiDir),
   ]);
   if (repoKey === null) return (await sweepAllPages(cwd, git, pages)).rows;
 
