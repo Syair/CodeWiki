@@ -416,10 +416,12 @@ export async function checkAllPagesDetailed(
  * The sweep proper, reporting whether every input answered honestly.
  * `deterministic` is false when any page's check *threw* (a locked file, a
  * transient fs error — the row degraded to "unknown" for reasons that are not
- * a function of the content) or any baseline `git diff` returned null (a git
- * timeout degrades every hash-less reference on that baseline). A dangling
- * baseline sha also reads as null and forfeits caching — over-conservative,
- * but indistinguishable from a transient failure from here, and the cost is a
+ * a function of the content), any baseline `git diff` returned null (a git
+ * timeout degrades every hash-less reference on that baseline), or the
+ * untracked listing failed (which silently answers "unchanged" for a
+ * hash-less reference into an uncommitted file). A dangling baseline sha also
+ * reads as null and forfeits caching — over-conservative, but
+ * indistinguishable from a transient failure from here, and the cost is a
  * recompute, never a wrong answer.
  */
 async function sweepAllPages(
@@ -437,13 +439,31 @@ async function sweepAllPages(
       .map((p) => (p.frontmatter ? driftBaselineSha(p.frontmatter) : null))
       .filter((s): s is string => !!s),
   );
-  await Promise.all(
-    [...shas].map(async (sha) => {
+  // The untracked listing is unioned into every baseline set, so failing to
+  // list it silently answers "unchanged" for a hash-less reference into a file
+  // written after generation — the ADR-0028 window it exists to close. Warm it
+  // here too: once per sweep rather than once per racing worker, and where its
+  // failure can still be seen (`baselineChangedSet` cannot distinguish "no
+  // untracked files" from "couldn't ask").
+  const needsUntracked = pages.some((p) =>
+    p.frontmatter?.references.some((ref) => !ref.body_hash),
+  );
+  await Promise.all([
+    ...[...shas].map(async (sha) => {
       const changed = await git.changedFilesSince(cwd, sha);
       if (changed === null) deterministic = false;
       changedCache.set(sha, changed);
     }),
-  );
+    ...(needsUntracked
+      ? [
+          (async () => {
+            const untracked = await untrackedFiles(git, cwd);
+            if (untracked === null) deterministic = false;
+            changedCache.set(UNTRACKED_KEY, untracked);
+          })(),
+        ]
+      : []),
+  ]);
 
   // (2) One read and (3) one parse per distinct file, shared across all pages.
   const files: FileCache = new Map();

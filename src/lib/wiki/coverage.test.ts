@@ -300,11 +300,12 @@ describe("buildCoverageGraph import-graph memo", () => {
     expect((await buildCoverageGraph(target, git())).edges).toHaveLength(1);
   });
 
-  it("drops memo entries whose identity moved during the build", async () => {
-    // The pre-build snapshot pairs an entry's identity with bytes read later;
-    // a file edited in that window must not persist old-identity →
-    // new-specifiers (a later revert would match it forever). The second
-    // listFilesWithShas call is the post-build snapshot.
+  // A file edited between the pre-build snapshot and the build's read of it
+  // yields a graph that `key` does not describe. Storing it anyway is not
+  // self-correcting: the moment the repo returns to the pre-build state the
+  // key matches again and the wrong graph is served, with no rebuild to fix
+  // it. So nothing is stored — neither the artifact nor the process cache.
+  it("stores nothing when a node file's identity moved during the build", async () => {
     const base = git();
     let calls = 0;
     const racing: GitPort = {
@@ -319,11 +320,14 @@ describe("buildCoverageGraph import-graph memo", () => {
       },
     };
 
+    // The current request is still served, exactly as an uncached build would.
     expect((await buildCoverageGraph(target, racing)).edges).toHaveLength(1);
-    const artifact = await readImportGraphArtifact(target.wikiDir);
-    expect(artifact).not.toBeNull();
-    expect(artifact!.extraction.has("src/a.ts")).toBe(false);
-    expect(artifact!.extraction.has("src/b.ts")).toBe(true);
+    expect(await readImportGraphArtifact(target.wikiDir)).toBeNull();
+
+    // And the process cache did not retain it under the pre-build key: with
+    // the source now import-free, a steady-state git must rebuild, not replay.
+    await writeSource(false);
+    expect((await buildCoverageGraph(target, git())).edges).toEqual([]);
   });
 
   it("skips persisting entirely when the post-build snapshot is unavailable", async () => {

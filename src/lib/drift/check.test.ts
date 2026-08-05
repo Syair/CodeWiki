@@ -779,6 +779,37 @@ describe("checkAllPagesDetailedCached", () => {
     expect(sweeps).toBe(2);
   });
 
+  // `git diff` can't see untracked files, so the untracked listing is what
+  // keeps a hash-less reference into an uncommitted file from reading "fresh"
+  // (the ADR-0028 window). When that listing fails the sweep answers with a
+  // blind spot rather than an error, so it must not be stored.
+  it("serves but never caches a sweep whose untracked listing failed", async () => {
+    await writePage("page-a", "login.ts"); // hash-less ref ⇒ needs the listing
+    const fake = createFakeGit({ headSha: "abc", dirtyFiles: [], files: [] });
+    let listCalls = 0;
+    const asked: string[] = [];
+    const git: GitPort = {
+      ...fake,
+      async listFiles(c, opts) {
+        // The first two calls are repositoryContentKey's, so the content key
+        // still resolves; the sweep's own untracked listing is what fails.
+        listCalls += 1;
+        return listCalls <= 2 ? fake.listFiles(c, opts) : null;
+      },
+      async changedFilesSince(_c, since) {
+        asked.push(since);
+        return new Set<string>();
+      },
+    };
+
+    await checkAllPagesDetailedCached(dir, wikiDir, { git });
+    listCalls = 0;
+    asked.length = 0;
+    await checkAllPagesDetailedCached(dir, wikiDir, { git });
+
+    expect(asked).not.toHaveLength(0);
+  });
+
   it("never caches when git cannot provide an identity", async () => {
     await writePage("page-a", "login.ts");
     const asked: string[] = [];

@@ -257,6 +257,9 @@ async function loadImportGraph(
     return hit;
   }
 
+  // Set false when the post-build snapshot contradicts `key`; the result is
+  // still served, but must not be retained under a key it does not describe.
+  let describesKey = true;
   const pending = (async (): Promise<ImportGraph> => {
     const persisted = await readImportGraphArtifact(wikiDir);
     if (persisted && persisted.repositoryKey === key) {
@@ -269,21 +272,30 @@ async function loadImportGraph(
       read,
       { identities: identity.identities, memo: persisted?.extraction },
     );
-    // Double-snapshot validation before persisting the memo: each entry pairs
-    // the PRE-build identity with bytes read DURING the build, so a file
-    // edited in that window would persist old-identity → new-specifiers — and
-    // unlike a poisoned whole-graph (overwritten on the next rebuild), a memo
-    // entry is carried forward as long as its identity matches, so a later
-    // revert to the pre-edit bytes would serve the wrong specifiers forever.
-    // Re-snapshot and drop every entry whose identity moved mid-build; the
-    // in-memory graph for *this* request is served as-is, matching uncached
-    // behavior. Residual window — a file changed AND reverted between the two
-    // snapshots of one build — is accepted as microscopic. Costs one extra
-    // git call, on the rebuild path only.
+    // Double-snapshot validation: the build reads bytes *during* the walk,
+    // while `key` and every memo entry's identity describe the snapshot taken
+    // before it. A file edited in that window yields a graph — and a memo
+    // entry — computed from bytes neither identity describes. Re-snapshot and
+    // refuse to store anything the second snapshot contradicts:
+    //
+    // `post.key !== key` means some node file moved mid-build, so neither the
+    // graph nor the memo describes `key`. Serving them to the current request
+    // is right — it matches what an uncached build returns — but storing them
+    // under `key` is not self-correcting: the moment the repo returns to that
+    // state (an editor undo, a `git checkout --`, a branch bounce) the key
+    // matches again and the wrong graph is served, with no rebuild to correct
+    // it. So a contradicted build is served and discarded, artifact and
+    // process cache alike. The key covers every node identity, which is why
+    // this one comparison subsumes per-entry validation.
+    //
+    // A null second snapshot counts as disagreement: unverifiable is not
+    // verified. Residual window — a file changed *and* reverted between the
+    // two snapshots of one build — is undetectable from here and accepted as
+    // microscopic. Costs one extra git call, on the rebuild path only.
     const post = await importGraphContentIdentity(cwd, git);
-    if (post === null) return { nodes, edges };
-    for (const [path, entry] of extraction) {
-      if (post.identities.get(path) !== entry.identity) extraction.delete(path);
+    if (post === null || post.key !== key) {
+      describesKey = false;
+      return { nodes, edges };
     }
     try {
       await writeImportGraphArtifact(wikiDir, {
@@ -298,10 +310,16 @@ async function loadImportGraph(
     return { nodes, edges };
   })();
   graphCache.set(key, pending);
-  pending.catch(() => {
-    // Never cache a failed walk — a transient read error must be retried.
+  const forget = () => {
     if (graphCache.get(key) === pending) graphCache.delete(key);
-  });
+  };
+  pending.then(
+    () => {
+      if (!describesKey) forget();
+    },
+    // Never cache a failed walk — a transient read error must be retried.
+    forget,
+  );
 
   if (graphCache.size > GRAPH_CACHE_MAX) {
     const oldest = graphCache.keys().next().value;
