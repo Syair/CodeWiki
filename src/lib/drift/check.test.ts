@@ -722,6 +722,63 @@ describe("checkAllPagesDetailedCached", () => {
     expect(asked).not.toHaveLength(0);
   });
 
+  // The content key is blind to ignored files, so sharing a running sweep on
+  // the key alone would hand a joiner verdicts read before its own request —
+  // exactly the gap the stat stamps exist to close.
+  it("refuses to share an in-flight sweep when a cited ignored file changed", async () => {
+    await writeFile(join(dir, ".gitignore"), "gen/\n.codewiki/\n", "utf8");
+    await mkdir(join(dir, "gen"), { recursive: true });
+    await writeFile(join(dir, "gen", "api.ts"), TS_FILE, "utf8");
+    await writePage("page-a", "gen/api.ts");
+
+    let release!: () => void;
+    const blocker = new Promise<void>((r) => {
+      release = r;
+    });
+    let signalFirst!: () => void;
+    const firstEntry = new Promise<void>((r) => {
+      signalFirst = r;
+    });
+    let signalSecond!: () => void;
+    const secondEntry = new Promise<void>((r) => {
+      signalSecond = r;
+    });
+    let sweeps = 0;
+    const fake = createFakeGit({ headSha: "abc", dirtyFiles: [], files: [] });
+    const git: GitPort = {
+      ...fake,
+      async changedFilesSince() {
+        sweeps++;
+        if (sweeps === 1) signalFirst();
+        else signalSecond();
+        // The first sweep stays parked until the second caller has committed
+        // to joining or not — otherwise it could finish and de-register first,
+        // and the test would pass without ever exercising the join path.
+        await blocker;
+        return new Set<string>();
+      },
+    };
+
+    const a = checkAllPagesDetailedCached(dir, wikiDir, { git });
+    await firstEntry; // A is inside its sweep; its stamps are already taken.
+    await writeFile(
+      join(dir, "gen", "api.ts"),
+      `${TS_FILE}\nexport const extra = 1;\n`,
+      "utf8",
+    );
+    const b = checkAllPagesDetailedCached(dir, wikiDir, { git });
+    // Resolves as soon as B starts its own sweep; the timer only bounds the
+    // wait for the failure mode, where B silently attaches to A instead.
+    await Promise.race([
+      secondEntry,
+      new Promise((r) => setTimeout(r, 750)),
+    ]);
+    release();
+    await Promise.all([a, b]);
+
+    expect(sweeps).toBe(2);
+  });
+
   it("never caches when git cannot provide an identity", async () => {
     await writePage("page-a", "login.ts");
     const asked: string[] = [];

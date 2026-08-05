@@ -493,9 +493,12 @@ function citedPaths(pages: LoadedPage[]): Set<string> {
  * files, but `git ls-files` never reports *ignored* paths, so a citation into
  * generated-but-ignored code could change without moving the key. Stat is the
  * cheapest signal that catches it; any stamp mismatch forces a full re-sweep,
- * so a false positive costs a recompute, never a stale verdict. Captured
- * before the sweep runs: a write racing the sweep then fails the next
- * {@link stampsMatch} instead of being recorded as already-seen.
+ * so a false positive costs a recompute, never a stale verdict.
+ *
+ * Taken once per request, *before* the sweep reads anything, and then used for
+ * all three decisions (serve the cache, share a running sweep, store a
+ * result): a write racing the sweep is recorded as a difference rather than as
+ * already-seen.
  */
 async function stampPaths(
   cwd: string,
@@ -515,21 +518,25 @@ async function stampPaths(
   return stamps;
 }
 
-async function stampsMatch(
-  cwd: string,
-  stamps: Map<string, string>,
-): Promise<boolean> {
-  const checks = await Promise.all(
-    [...stamps].map(async ([path, stamp]) => {
-      try {
-        const s = await stat(join(cwd, path));
-        return `${s.mtimeMs}:${s.size}` === stamp;
-      } catch {
-        return stamp === "gone";
-      }
-    }),
-  );
-  return checks.every(Boolean);
+/**
+ * Pure comparison of two stamp snapshots. Sound as an equality test only
+ * because callers compare snapshots whose content key already matched, and an
+ * equal key implies an identical cited-path set (the page corpus is part of
+ * the key).
+ */
+function stampsEqual(a: Map<string, string>, b: Map<string, string>): boolean {
+  if (a.size !== b.size) return false;
+  for (const [path, stamp] of a) if (b.get(path) !== stamp) return false;
+  return true;
+}
+
+/** Order-independent digest of a stamp snapshot, for the in-flight identity. */
+function stampsDigest(stamps: Map<string, string>): string {
+  const hash = createHash("sha1");
+  for (const path of [...stamps.keys()].sort()) {
+    hash.update(path).update("\0").update(stamps.get(path)!).update("\0");
+  }
+  return hash.digest("hex");
 }
 
 type SweepCacheEntry = {
@@ -567,9 +574,12 @@ export function _clearSweepCache(): void {
  *
  *   - No repository identity → no caching *and no sharing*: an in-flight
  *     sweep can't be proven to describe the content this caller would read.
- *   - Dedup is keyed by content, not target alone (`loadImportGraph`'s
- *     pending-map discipline): a caller whose writes just moved the key never
- *     attaches to a sweep of content it can prove is not its own.
+ *   - Dedup is keyed by content *and* by the cited-file stamps, not by target
+ *     (`loadImportGraph`'s pending-map discipline): a caller whose writes just
+ *     moved either signal never attaches to a sweep of content it can prove is
+ *     not its own. Sharing on the key alone would re-open the gap the stamps
+ *     exist to close, since a running sweep's ignored-file reads are older
+ *     than a joiner's request.
  *   - A non-deterministic sweep (a check threw, a baseline diff nulled) is
  *     served but never stored — the per-request sweep always self-healed on
  *     the next request, and caching must not undo that.
@@ -599,18 +609,22 @@ export async function checkAllPagesDetailedCached(
   }
   const key = `${repoKey}\0${corpus.digest("hex")}`;
   const target = `${cwd}\0${wikiDir}`;
+  // One stat pass, taken before any read, decides all three questions below.
+  const stamps = await stampPaths(cwd, citedPaths(pages));
 
   const hit = sweepCache.get(target);
-  if (hit && hit.key === key && (await stampsMatch(cwd, hit.stamps))) {
+  if (hit && hit.key === key && stampsEqual(hit.stamps, stamps)) {
     return hit.result;
   }
 
-  const id = `${target}\0${key}`;
+  // A cited *ignored* file that churns during a sweep costs dedup (each caller
+  // observing different bytes runs its own sweep) rather than correctness.
+  // Tracked-file churn already behaves this way via the content key.
+  const id = `${target}\0${key}\0${stampsDigest(stamps)}`;
   const inflight = sweepInFlight.get(id);
   if (inflight) return inflight;
 
   const run = (async () => {
-    const stamps = await stampPaths(cwd, citedPaths(pages));
     const { rows, deterministic } = await sweepAllPages(cwd, git, pages);
     if (deterministic) sweepCache.set(target, { key, stamps, result: rows });
     return rows;
