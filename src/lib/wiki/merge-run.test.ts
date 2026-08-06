@@ -141,6 +141,57 @@ describe("buildMergePrompt", () => {
     expect(p).toContain("never invent a crossing that was not reported");
     expect(p).toContain('"kind": "file", "path": "src/x.ts"'); // allowed shapes
   });
+  it("labels each component's reference namespace explicitly", () => {
+    const maintenanceRefs = [
+      { kind: "file" as const, path: "backend/app/cache/postgres/maintenance.py" },
+      { kind: "file" as const, path: "backend/app/cache/postgres/score_history_store.py" },
+    ];
+    const historyRefs = [{ kind: "file" as const, path: "backend/app/cache/postgres/store.py" }];
+    const scouts = [
+      scout({
+        sliceId: "area:maintenance",
+        candidates: [
+          {
+            ...cand("Cache maintenance", ["gap:maintenance"], "candidate:maintenance-a"),
+            candidate_references: maintenanceRefs,
+          },
+          {
+            ...cand("Cache maintenance details", ["gap:maintenance"], "candidate:maintenance-b"),
+            candidate_references: maintenanceRefs,
+          },
+        ],
+      }),
+      scout({
+        sliceId: "area:history",
+        evidenceHash: "evidence-history",
+        candidates: [
+          {
+            ...cand("Cache history", ["gap:history"], "candidate:history-a"),
+            candidate_references: historyRefs,
+          },
+          {
+            ...cand("Cache history details", ["gap:history"], "candidate:history-b"),
+            candidate_references: historyRefs,
+          },
+        ],
+      }),
+    ];
+    const planned = planMerge({ scouts });
+    if (!planned.ok) throw new Error("plan failed");
+    const p = buildMergePrompt({
+      components: planned.plan.components,
+      resolvedTitles: [],
+      existingTitles: [],
+      pageBudget: 8,
+    });
+
+    expect(p).toContain("Each Component is a separate evidence namespace");
+    expect(p).toContain("A reference copied from another Component is invalid");
+    expect(p).toContain("Allowed candidate_references for candidate:maintenance-a");
+    expect(p).toContain("Allowed candidate_references for candidate:history-a");
+    expect(p).toContain("backend/app/cache/postgres/maintenance.py");
+    expect(p).toContain("backend/app/cache/postgres/score_history_store.py");
+  });
 });
 
 describe("mergeScoutProposals", () => {

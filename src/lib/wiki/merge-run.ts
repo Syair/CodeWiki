@@ -97,6 +97,24 @@ Related candidates from the joined slices:
 ${rows}`;
 }
 
+function renderComponentWithLedger(component: AmbiguityComponent, index: number): string {
+  const entries = component.kind === "alias" ? component.entries : component.related;
+  const ledger = entries.length
+    ? entries
+        .map((entry) => {
+          const references = entry.candidate.candidate_references.length
+            ? entry.candidate.candidate_references.map(canonicalReference).join(", ")
+            : "(none)";
+          return `Allowed candidate_references for ${entry.candidate.candidateId}: ${references}`;
+        })
+        .join("\n")
+    : "- (none)";
+  return `${renderComponent(component, index)}
+
+Reference ledger for Component ${index + 1} (copy only these exact references):
+${ledger}`;
+}
+
 function boundedLines(lines: readonly string[], maxChars = MAX_MERGE_CONTEXT_CHARS): string[] {
   const kept: string[] = [];
   let chars = 0;
@@ -116,7 +134,7 @@ function selectSemanticComponents(components: readonly AmbiguityComponent[]): {
   const deferred: AmbiguityComponent[] = [];
   let chars = 0;
   for (const component of components) {
-    const renderedChars = renderComponent(component, selected.length).length;
+    const renderedChars = renderComponentWithLedger(component, selected.length).length;
     if (
       selected.length >= MAX_SEMANTIC_COMPONENTS ||
       chars + renderedChars > MAX_SEMANTIC_COMPONENT_CHARS
@@ -159,7 +177,7 @@ export function buildMergePrompt(input: {
   validationErrors?: string[];
 }): string {
   const componentBlock = input.components
-    .map((component, index) => renderComponent(component, index))
+    .map((component, index) => renderComponentWithLedger(component, index))
     .join("\n\n");
 
   const resolvedTitles = boundedLines(input.resolvedTitles);
@@ -209,6 +227,12 @@ ${briefBlock}
 ${decisionBlock}
 
 ## Your task
+### Reference ownership (strict)
+
+Each Component is a separate evidence namespace. Choose exactly one Component for each page before copying any evidence.
+A reference copied from another Component is invalid, even when its path looks relevant.
+The component_index, source_candidate_ids, source_handoff_keys, and candidate_references on a page must all belong to that same Component.
+Copy references only from the exact per-candidate reference ledger printed under the selected Component. If the selected Component supplies no reference, emit an empty candidate_references array.
 
 For each component decide: merge possible duplicates into one page, keep genuinely distinct candidates as separate pages, and optionally turn a matching handoff into a single cross-Area Flow. Emit **at most ${input.pageBudget}** pages total.
 
