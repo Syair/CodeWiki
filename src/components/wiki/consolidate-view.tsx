@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Combine,
@@ -181,6 +182,23 @@ function StandardConsolidateView() {
         until you apply, and applied changes land on disk uncommitted —{" "}
         <strong>git is your undo</strong>.
       </p>
+
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 px-4 py-3">
+        <div>
+          <p className="text-sm font-medium">Area structure</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Reassign files or re-cluster existing Areas, even when there are no
+            Unmapped files.
+          </p>
+        </div>
+        <Link
+          href="/wiki/consolidate?refresh=areas"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium shadow-sm hover:bg-muted"
+        >
+          <RefreshCw className="size-3.5" />
+          Refresh Areas
+        </Link>
+      </div>
 
       <CategorizeWikiControl />
 
