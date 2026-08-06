@@ -10,8 +10,12 @@
  * Specifiers are read with tree-sitter (reusing the grammars already loaded for
  * drift, `src/lib/drift/treesitter.ts`); resolution is path arithmetic against
  * the known file set (try the extension/index candidates, honour the `@/` →
- * `src/` style alias). Languages beyond TS/JS/Python extract no edges yet and
- * are a documented follow-up on COD-34.
+ * `src/` style alias). Python specifiers are dotted module syntax, not paths:
+ * leading dots walk up packages and the remainder maps dots → slashes; absolute
+ * modules try the repo root first, then a unique-suffix match so a nested
+ * source root (`backend/app/...` addressed as `app....`) still resolves without
+ * per-repo configuration. Languages beyond TS/JS/Python extract no edges yet
+ * and are a documented follow-up on COD-34.
  */
 
 import { withTree, langForPath, type LangId } from "@/lib/drift/treesitter";
@@ -51,6 +55,12 @@ export const DEFAULT_EXCLUDE: readonly RegExp[] = [
   /\.d\.ts$/,
   /\.config\.[cm]?[jt]s$/,
   /(^|\/)(vitest|next|eslint|tailwind|postcss)\.config\./,
+  // Python test conventions: pytest collects tests/ trees, test_*.py /
+  // *_test.py modules, and per-directory conftest.py fixture files.
+  /(^|\/)tests?\//,
+  /(^|\/)test_[^/]*\.py$/,
+  /_test\.py$/,
+  /(^|\/)conftest\.py$/,
 ];
 
 export function isExcluded(
@@ -85,7 +95,7 @@ export function isGraphNodePath(path: string): boolean {
  * the new key. Reuse therefore requires the entry's `policy` to equal the
  * live version.
  */
-export const IMPORT_GRAPH_POLICY_VERSION = "1";
+export const IMPORT_GRAPH_POLICY_VERSION = "2";
 
 /** Extension/index candidates tried when resolving an extensionless specifier. */
 const CANDIDATE_SUFFIXES: Record<"js" | "py", readonly string[]> = {
@@ -129,11 +139,61 @@ function dirOf(path: string): string {
 }
 
 /**
+ * Resolve a Python dotted module specifier. Python specifiers are module
+ * syntax, not paths: `from ..a.b import c` names `a.b` two package levels up
+ * (one leading dot is the importer's own package; each extra dot climbs one
+ * level), and an absolute `a.b.c` is rooted at whatever directory the
+ * interpreter's path happens to contain — which for a repo checkout is the
+ * repo root or a nested source root (`backend/` holding `app/...`).
+ *
+ * Relative modules resolve by pure path arithmetic. Absolute modules try the
+ * repo root first, then fall back to a suffix match over the file set — and
+ * demand the match be *unique*, because a guessed edge into the wrong twin
+ * would silently distort the partition while a refused one merely leaves the
+ * import unresolved, indistinguishable from an external package.
+ */
+function resolvePySpecifier(
+  importer: string,
+  specifier: string,
+  files: ReadonlySet<string>,
+): string | null {
+  const relative = /^(\.+)(.*)$/.exec(specifier);
+  if (relative) {
+    const ups = relative[1].length - 1;
+    const rest = relative[2];
+    let dir = dirOf(importer);
+    for (let i = 0; i < ups; i++) dir = dirOf(dir);
+    const base = rest ? `${dir}/${rest.split(".").join("/")}` : dir;
+    for (const suffix of CANDIDATE_SUFFIXES.py) {
+      const cand = normalizePath(base + suffix);
+      if (files.has(cand)) return cand;
+    }
+    return null;
+  }
+
+  const slashed = specifier.split(".").join("/");
+  for (const suffix of CANDIDATE_SUFFIXES.py) {
+    const cand = normalizePath(slashed + suffix);
+    if (files.has(cand)) return cand;
+  }
+  const asModule = `/${slashed}.py`;
+  const asPackage = `/${slashed}/__init__.py`;
+  let match: string | null = null;
+  for (const file of files) {
+    if (!file.endsWith(asModule) && !file.endsWith(asPackage)) continue;
+    if (match !== null) return null; // ambiguous across source roots — refuse
+    match = file;
+  }
+  return match;
+}
+
+/**
  * Resolve one import specifier against the repo's file set. Returns the matched
  * repo-relative path, or null when the specifier is external or unresolvable.
  *
  * `alias` maps a prefix to a repo dir (default `@/` → `src/`, the convention in
- * this codebase and most Next.js projects).
+ * this codebase and most Next.js projects). Python resolution is module-syntax
+ * arithmetic instead — see {@link resolvePySpecifier}.
  */
 export function resolveSpecifier(
   importer: string,
@@ -143,6 +203,7 @@ export function resolveSpecifier(
 ): string | null {
   const alias = opts.alias ?? { "@/": "src/" };
   const kind = opts.kind ?? "js";
+  if (kind === "py") return resolvePySpecifier(importer, specifier, files);
 
   let base: string | null = null;
   if (specifier.startsWith(".")) {
@@ -158,7 +219,7 @@ export function resolveSpecifier(
   }
   if (base === null) return null; // bare specifier → external package
 
-  for (const suffix of CANDIDATE_SUFFIXES[kind]) {
+  for (const suffix of CANDIDATE_SUFFIXES.js) {
     const cand = normalizePath(base + suffix);
     if (files.has(cand)) return cand;
   }
@@ -177,9 +238,22 @@ function collectSpecifiers(root: Node, lang: LangId): string[] {
         // `relative_import` keeps its leading dots, which resolution needs.
         const mod = node.childForFieldName("module_name");
         if (mod) out.push(mod.text);
+      } else if (node.type === "import_statement") {
+        // Plain `import a.b.c` — collect only *dotted* names: a single-segment
+        // `import os` is almost always external, and a same-named repo module
+        // would be a resolution guess, not evidence. Dotted names that don't
+        // exist in the repo simply fail resolution, which is the right outcome.
+        for (let i = 0; i < node.namedChildCount; i++) {
+          const child = node.namedChild(i);
+          const dotted =
+            child?.type === "dotted_name"
+              ? child
+              : child?.type === "aliased_import"
+                ? child.childForFieldName("name")
+                : null;
+          if (dotted && dotted.text.includes(".")) out.push(dotted.text);
+        }
       }
-      // Plain `import a.b` is almost always a package, not an intra-repo file;
-      // resolution will simply miss it, which is the right outcome.
     } else {
       if (node.type === "import_statement" || node.type === "export_statement") {
         const src = node.childForFieldName("source");
@@ -266,6 +340,10 @@ export async function buildImportEdges(
   });
   const fileSet = new Set(nodes);
   const weights = new Map<string, number>(); // "from\0to" -> weight
+  // Non-relative specifiers resolve the same for every importer, and the
+  // Python suffix fallback scans the file set — memoize so a specifier
+  // repeated across N files costs one scan, not N.
+  const absoluteResolution = new Map<string, string | null>();
   const extraction = new Map<string, SpecifierExtraction>();
   let completed = 0;
   opts.onFileProgress?.({ completed, total: readableNodes.length });
@@ -304,7 +382,18 @@ export async function buildImportEdges(
       });
     }
     for (const spec of specs) {
-      const to = resolveSpecifier(file, spec, fileSet, { alias: opts.alias, kind });
+      let to: string | null;
+      if (spec.startsWith(".")) {
+        to = resolveSpecifier(file, spec, fileSet, { alias: opts.alias, kind });
+      } else {
+        const memoKey = `${kind}\0${spec}`;
+        const cached = absoluteResolution.get(memoKey);
+        to =
+          cached !== undefined
+            ? cached
+            : resolveSpecifier(file, spec, fileSet, { alias: opts.alias, kind });
+        if (cached === undefined) absoluteResolution.set(memoKey, to);
+      }
       if (!to || to === file) continue;
       const key = `${file}\0${to}`;
       weights.set(key, (weights.get(key) ?? 0) + 1);

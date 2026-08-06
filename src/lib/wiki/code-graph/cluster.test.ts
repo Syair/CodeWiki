@@ -1,6 +1,6 @@
 import Graph from "graphology";
 import { describe, expect, it } from "vitest";
-import { cohesion, partitionFiles } from "./cluster";
+import { cohesion, defaultMaxAreas, partitionFiles } from "./cluster";
 import type { ImportEdge } from "./imports";
 
 /** A fully-connected clique of `n` files, plus the edges to wire it. */
@@ -264,5 +264,23 @@ describe("cohesion", () => {
   it("ignores files that aren't nodes of the graph", () => {
     const g = graphOf(["a", "b"], [["a", "b"]]);
     expect(cohesion(g, ["a", "b", "ghost"])).toBeCloseTo(1 / 3);
+  });
+});
+
+describe("defaultMaxAreas", () => {
+  it("keeps the historical cap of 12 for small repos", () => {
+    expect(defaultMaxAreas(0)).toBe(12);
+    expect(defaultMaxAreas(80)).toBe(12);
+    expect(defaultMaxAreas(144)).toBe(12);
+  });
+
+  it("tracks ~one Area per dozen files in the middle band", () => {
+    expect(defaultMaxAreas(300)).toBe(25);
+    expect(defaultMaxAreas(240)).toBe(20);
+  });
+
+  it("clamps to the fragmentation backstop of 32", () => {
+    expect(defaultMaxAreas(741)).toBe(32);
+    expect(defaultMaxAreas(50_000)).toBe(32);
   });
 });

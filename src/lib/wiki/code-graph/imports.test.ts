@@ -29,6 +29,19 @@ describe("extractSpecifiers", () => {
     expect(new Set(specs)).toEqual(new Set([".foo", "..pkg"]));
   });
 
+  it("pulls dotted plain imports (Python) but skips single-segment ones", async () => {
+    const src = [
+      "import app.core.settings",
+      "import app.cache.store as store",
+      "import os",
+      "import json",
+    ].join("\n");
+    const specs = await extractSpecifiers(src, "python");
+    expect(new Set(specs)).toEqual(
+      new Set(["app.core.settings", "app.cache.store"]),
+    );
+  });
+
   it("returns nothing for an unsupported language", async () => {
     expect(await extractSpecifiers("use std::collections;", "rust")).toEqual([]);
   });
@@ -65,6 +78,60 @@ describe("resolveSpecifier", () => {
       resolveSpecifier("pkg/mod/thing.py", ".", files, { kind: "py" }),
     ).toBe("pkg/mod/__init__.py");
   });
+
+  it("resolves Python dotted relative imports within and above the package", () => {
+    const py = new Set([
+      "backend/app/api/routes/reports.py",
+      "backend/app/api/deps.py",
+      "backend/app/cache/postgres/store.py",
+      "backend/app/cache/__init__.py",
+    ]);
+    // one leading dot = the importer's own package
+    expect(
+      resolveSpecifier("backend/app/api/routes/reports.py", ".deps", py, { kind: "py" }),
+    ).toBeNull(); // deps.py is one level up, not a sibling
+    expect(
+      resolveSpecifier("backend/app/api/deps.py", ".routes.reports", py, { kind: "py" }),
+    ).toBe("backend/app/api/routes/reports.py");
+    // each extra dot climbs one package level
+    expect(
+      resolveSpecifier(
+        "backend/app/api/routes/reports.py",
+        "...cache.postgres.store",
+        py,
+        { kind: "py" },
+      ),
+    ).toBe("backend/app/cache/postgres/store.py");
+    // a dotted relative module can land on a package __init__
+    expect(
+      resolveSpecifier("backend/app/api/routes/reports.py", "...cache", py, { kind: "py" }),
+    ).toBe("backend/app/cache/__init__.py");
+  });
+
+  it("resolves Python absolute modules at the repo root and under a source root", () => {
+    const py = new Set([
+      "app/config.py",
+      "backend/app/core/settings.py",
+      "backend/app/core/__init__.py",
+    ]);
+    // repo-root anchored
+    expect(resolveSpecifier("app/main.py", "app.config", py, { kind: "py" })).toBe(
+      "app/config.py",
+    );
+    // nested source root, found by unique suffix
+    expect(
+      resolveSpecifier("backend/app/main.py", "app.core.settings", py, { kind: "py" }),
+    ).toBe("backend/app/core/settings.py");
+    // external modules match nothing
+    expect(resolveSpecifier("app/main.py", "fastapi", py, { kind: "py" })).toBeNull();
+  });
+
+  it("refuses an ambiguous Python suffix match instead of guessing", () => {
+    const py = new Set(["backend/app/config.py", "worker/app/config.py"]);
+    expect(
+      resolveSpecifier("backend/app/main.py", "app.config", py, { kind: "py" }),
+    ).toBeNull();
+  });
 });
 
 describe("isExcluded", () => {
@@ -74,6 +141,18 @@ describe("isExcluded", () => {
     expect(isExcluded("node_modules/x/index.js")).toBe(true);
     expect(isExcluded(".next/server/page.js")).toBe(true);
     expect(isExcluded("src/lib/wiki/read.ts")).toBe(false);
+  });
+
+  it("drops Python test trees, test modules, and conftest fixtures", () => {
+    expect(isExcluded("backend/tests/test_api.py")).toBe(true);
+    expect(isExcluded("backend/test/helpers.py")).toBe(true);
+    expect(isExcluded("backend/app/api/test_routes.py")).toBe(true);
+    expect(isExcluded("backend/app/api/routes_test.py")).toBe(true);
+    expect(isExcluded("backend/conftest.py")).toBe(true);
+    // near-misses stay in the universe
+    expect(isExcluded("backend/app/latest/report.py")).toBe(false);
+    expect(isExcluded("backend/app/protest_parser.py")).toBe(false);
+    expect(isExcluded("backend/app/attestation.py")).toBe(false);
   });
 });
 

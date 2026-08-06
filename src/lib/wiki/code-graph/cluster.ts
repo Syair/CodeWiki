@@ -35,12 +35,25 @@ export type Area = { id: number; files: string[] };
  */
 export const DEFAULT_MIN_CLUSTER_SIZE = 3;
 
+/**
+ * Scaled default for `maxAreas`. Observed Louvain granularity on real repos
+ * lands near a dozen files per community, so the default cap tracks ~one Area
+ * per 12 files instead of fighting the natural count — `capCount` merging past
+ * it builds exactly the agglomerate Areas the split guardrail exists to
+ * prevent. Clamped to [12, 32]: repos under ~150 files keep the historical
+ * cap, and the ceiling stays a fragmentation backstop now that sidebar
+ * readability is the Category tier's job (ADR-0032), not the cap's.
+ */
+export function defaultMaxAreas(fileCount: number): number {
+  return Math.min(32, Math.max(12, Math.round(fileCount / 12)));
+}
+
 export type PartitionOptions = {
   /** Louvain resolution — higher splits more finely. Default 1. */
   resolution?: number;
   /** Communities smaller than this are merged into a neighbour. Default 3. */
   minClusterSize?: number;
-  /** Hard cap on Areas; the smallest are merged down to reach it. Default 12. */
+  /** Hard cap on Areas; the smallest are merged down to reach it. Defaults to {@link defaultMaxAreas} of the file count. */
   maxAreas?: number;
   /**
    * A community larger than this fraction of the whole graph is recursively
@@ -317,7 +330,7 @@ export function partitionFiles(
   opts: PartitionOptions = {},
 ): Area[] {
   const minSize = opts.minClusterSize ?? DEFAULT_MIN_CLUSTER_SIZE;
-  const maxAreas = opts.maxAreas ?? 12;
+  const maxAreas = opts.maxAreas ?? defaultMaxAreas(nodes.length);
   const resolution = opts.resolution ?? 1;
   const oversizeFraction = opts.oversizeFraction ?? 0.25;
   const minSplitSize = opts.minSplitSize ?? 10;

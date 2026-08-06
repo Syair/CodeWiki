@@ -7801,117 +7801,36 @@
       "references": [
         "src/lib/wiki/repository-content.ts",
         "src/lib/git.ts",
-        "src/lib/wiki/coverage.ts",
-        "src/lib/wiki/import-graph-cache.ts",
-        "src/lib/wiki/outline-run.ts",
-        "src/lib/wiki/survey-cache.ts",
-        "src/lib/wiki/bootstrap-cache.ts",
-        "src/lib/wiki/discovery-cache.ts"
+        "src/lib/wiki/code-graph/imports.ts"
       ],
       "symbols": [
         "src/lib/git.ts#GitPort",
-        "src/lib/wiki/bootstrap-cache.ts#readCachedBootstrap",
-        "src/lib/wiki/bootstrap-cache.ts#writeBootstrapCache",
-        "src/lib/wiki/coverage.ts#buildCoverageGraph",
-        "src/lib/wiki/discovery-cache.ts#readCachedDiscovery",
-        "src/lib/wiki/discovery-cache.ts#writeDiscoveryCache",
-        "src/lib/wiki/import-graph-cache.ts#readCachedImportGraph",
-        "src/lib/wiki/import-graph-cache.ts#writeImportGraphCache",
-        "src/lib/wiki/outline-run.ts#runOutlinePipeline",
-        "src/lib/wiki/repository-content.ts#repositoryContentKey",
-        "src/lib/wiki/survey-cache.ts#readCachedSurvey",
-        "src/lib/wiki/survey-cache.ts#writeSurveyCache"
+        "src/lib/wiki/code-graph/imports.ts#IMPORT_GRAPH_POLICY_VERSION",
+        "src/lib/wiki/code-graph/imports.ts#isGraphNodePath",
+        "src/lib/wiki/repository-content.ts#ImportGraphContentIdentity",
+        "src/lib/wiki/repository-content.ts#importGraphContentIdentity",
+        "src/lib/wiki/repository-content.ts#repositoryContentKey"
       ],
-      "files": [],
+      "files": [
+        "src/lib/wiki/repository-content.ts"
+      ],
       "lines": [],
       "capabilities": [
         {
           "path": "src/lib/wiki/repository-content.ts",
           "symbol": "repositoryContentKey",
-          "purpose": "compute a deterministic repository identity from Git HEAD and dirty or untracked file contents",
+          "purpose": "compute a whole-repository cache key from Git state and working-tree file content",
           "status": "exported",
-          "body_hash": "dce0d75940b34d2e",
+          "body_hash": "b56f6215a2f27f2e",
           "signature_hash": "0632a3b4e05d984d"
         },
         {
-          "path": "src/lib/wiki/coverage.ts",
-          "symbol": "buildCoverageGraph",
-          "purpose": "build coverage and planning graph inputs with content-keyed import-graph reuse",
+          "path": "src/lib/wiki/repository-content.ts",
+          "symbol": "importGraphContentIdentity",
+          "purpose": "compute an import-graph cache identity from eligible source files and graph policy",
           "status": "exported",
-          "body_hash": "c804b9c1cfa182a3",
-          "signature_hash": "4e6160698d8ec3b3"
-        },
-        {
-          "path": "src/lib/wiki/import-graph-cache.ts",
-          "symbol": "readCachedImportGraph",
-          "purpose": "reuse a persisted import graph only when its repository content identity matches",
-          "status": "exported",
-          "body_hash": "be36b82d468e4651",
-          "signature_hash": "e8c3f33141553524"
-        },
-        {
-          "path": "src/lib/wiki/import-graph-cache.ts",
-          "symbol": "writeImportGraphCache",
-          "purpose": "persist an import graph bound to a repository content identity",
-          "status": "exported",
-          "body_hash": "603c3a27e3085ac5",
-          "signature_hash": "a383bd8264011309"
-        },
-        {
-          "path": "src/lib/wiki/outline-run.ts",
-          "symbol": "runOutlinePipeline",
-          "purpose": "reuse source-bound Survey and outline planning artifacts and run agents on cache misses",
-          "status": "exported",
-          "body_hash": "e721de52cd7f98bd",
-          "signature_hash": "0e7d801cea84bdb4"
-        },
-        {
-          "path": "src/lib/wiki/survey-cache.ts",
-          "symbol": "readCachedSurvey",
-          "purpose": "read a Survey only when its repository key and markdown hash match",
-          "status": "exported",
-          "body_hash": "cce1b010e75704ab",
-          "signature_hash": "2d87628f03f93690"
-        },
-        {
-          "path": "src/lib/wiki/survey-cache.ts",
-          "symbol": "writeSurveyCache",
-          "purpose": "persist Survey cache metadata for a repository snapshot",
-          "status": "exported",
-          "body_hash": "6cde8f4d4c131c3f",
-          "signature_hash": "698c44cb7638f3aa"
-        },
-        {
-          "path": "src/lib/wiki/bootstrap-cache.ts",
-          "symbol": "readCachedBootstrap",
-          "purpose": "read bootstrap proposals when repository, Survey, and cluster identities match",
-          "status": "exported",
-          "body_hash": "9b57085d9bcd7230",
-          "signature_hash": "0f8afb9006df4a61"
-        },
-        {
-          "path": "src/lib/wiki/bootstrap-cache.ts",
-          "symbol": "writeBootstrapCache",
-          "purpose": "persist bootstrap proposals with repository and cluster hashes",
-          "status": "exported",
-          "body_hash": "11e36fc0c819ba49",
-          "signature_hash": "90eda9bf9a5f79f4"
-        },
-        {
-          "path": "src/lib/wiki/discovery-cache.ts",
-          "symbol": "readCachedDiscovery",
-          "purpose": "read Discovery proposals when repository and wiki planning context match",
-          "status": "exported",
-          "body_hash": "dd6e395369edb245",
-          "signature_hash": "da1752ae1700d4ff"
-        },
-        {
-          "path": "src/lib/wiki/discovery-cache.ts",
-          "symbol": "writeDiscoveryCache",
-          "purpose": "persist Discovery proposals with repository and planning-context hashes",
-          "status": "exported",
-          "body_hash": "fa253a2ec93dc606",
-          "signature_hash": "31f823fae1874270"
+          "body_hash": "416f93c672ee8d37",
+          "signature_hash": "6b00f553d43c7792"
         }
       ]
     },
@@ -10424,7 +10343,6 @@
       "01KXGRDZGE2831C4M2ZA7GYSK4",
       "01KWBCK9ZFHGV2359MFCC73SAS",
       "01KYYE4PYJQQW02RPD495492NA",
-      "01KYYEMJ5H11PHB4AFTB7CEN7P",
       "01KXG5VVGYFXZ5Q0BAV0V1C7GJ",
       "01KX7PBETBKQ0ZNWTTBDRGR2XP",
       "01KXG5Z8MXKP5C73ZDP4061BE7"
@@ -10662,7 +10580,8 @@
       "01KY5442S38PBWMPMHPK5PBA85",
       "01KY2WF3CXJCXXTRPYJZ0SRHGB",
       "01KWBCVHEZAJFWGD4V9XQKK929",
-      "01KXG5JWPMK74B78PK47CX4SM2"
+      "01KXG5JWPMK74B78PK47CX4SM2",
+      "01KYYEMJ5H11PHB4AFTB7CEN7P"
     ],
     "src/lib/wiki/code-graph/build.ts": [
       "01KWBCRZ4SDTJPMEAMWSX51ECK",
@@ -11107,13 +11026,11 @@
     ],
     "src/lib/wiki/bootstrap-cache.ts": [
       "01KVVYDKKCYH7BVQH2V7XA6S04",
-      "01KYYE4PYJQQW02RPD495492NA",
-      "01KYYEMJ5H11PHB4AFTB7CEN7P"
+      "01KYYE4PYJQQW02RPD495492NA"
     ],
     "src/lib/wiki/discovery-cache.ts": [
       "01KVVYDKKCYH7BVQH2V7XA6S04",
-      "01KYYE4PYJQQW02RPD495492NA",
-      "01KYYEMJ5H11PHB4AFTB7CEN7P"
+      "01KYYE4PYJQQW02RPD495492NA"
     ],
     "src/lib/wiki/page-structure.ts": [
       "01KVVYDKKCYH7BVQH2V7XA6S04",
@@ -11191,7 +11108,6 @@
       "01KXG61QA0GZBG2JS340YQEJ8B",
       "01KXG5JWPMK74B78PK47CX4SM2",
       "01KYHBEB75RR2HTGQJY7GY23RB",
-      "01KYYEMJ5H11PHB4AFTB7CEN7P",
       "01KXKQA7NBYE51F3R847PF27KR",
       "01KY3X0G6T932G2RKGZ71SZCEM"
     ],
@@ -11215,8 +11131,7 @@
       "01KXG6CNV8A4C5QAS6A7W25KF9"
     ],
     "src/lib/wiki/import-graph-cache.ts": [
-      "01KXG6CNV8A4C5QAS6A7W25KF9",
-      "01KYYEMJ5H11PHB4AFTB7CEN7P"
+      "01KXG6CNV8A4C5QAS6A7W25KF9"
     ],
     "src/components/wiki/plan/OutlineProgressCard.tsx": [
       "01KXG6CNV8A4C5QAS6A7W25KF9"
@@ -11628,7 +11543,6 @@
     ],
     "src/lib/wiki/survey-cache.ts": [
       "01KYYE4PYJQQW02RPD495492NA",
-      "01KYYEMJ5H11PHB4AFTB7CEN7P",
       "01KYY74C0H285XNN6S33D60XH1"
     ],
     "src/lib/wiki/planning-brief.ts": [
@@ -12025,7 +11939,6 @@
       "01KXGRDZGE2831C4M2ZA7GYSK4",
       "01KWBCK9ZFHGV2359MFCC73SAS",
       "01KYYE4PYJQQW02RPD495492NA",
-      "01KYYEMJ5H11PHB4AFTB7CEN7P",
       "01KXG5VVGYFXZ5Q0BAV0V1C7GJ",
       "01KXG5Z8MXKP5C73ZDP4061BE7"
     ],
@@ -13196,7 +13109,6 @@
     "src/lib/wiki/coverage.ts#buildCoverageGraph": [
       "01KY53WYP1NDT02332VC8SVJDS",
       "01KYHBEB75RR2HTGQJY7GY23RB",
-      "01KYYEMJ5H11PHB4AFTB7CEN7P",
       "01KY3X0G6T932G2RKGZ71SZCEM"
     ],
     "src/app/(app)/wiki/coverage/loading.tsx#CoverageLoading": [
@@ -14068,20 +13980,16 @@
       "01KYHBEB75RR2HTGQJY7GY23RB"
     ],
     "src/lib/wiki/bootstrap-cache.ts#readCachedBootstrap": [
-      "01KYYE4PYJQQW02RPD495492NA",
-      "01KYYEMJ5H11PHB4AFTB7CEN7P"
+      "01KYYE4PYJQQW02RPD495492NA"
     ],
     "src/lib/wiki/bootstrap-cache.ts#writeBootstrapCache": [
-      "01KYYE4PYJQQW02RPD495492NA",
-      "01KYYEMJ5H11PHB4AFTB7CEN7P"
+      "01KYYE4PYJQQW02RPD495492NA"
     ],
     "src/lib/wiki/discovery-cache.ts#readCachedDiscovery": [
-      "01KYYE4PYJQQW02RPD495492NA",
-      "01KYYEMJ5H11PHB4AFTB7CEN7P"
+      "01KYYE4PYJQQW02RPD495492NA"
     ],
     "src/lib/wiki/discovery-cache.ts#writeDiscoveryCache": [
-      "01KYYE4PYJQQW02RPD495492NA",
-      "01KYYEMJ5H11PHB4AFTB7CEN7P"
+      "01KYYE4PYJQQW02RPD495492NA"
     ],
     "src/lib/wiki/outline-schema.ts#ProposedPageSchema": [
       "01KYYE4PYJQQW02RPD495492NA"
@@ -14095,12 +14003,10 @@
       "01KYYEMJ5H11PHB4AFTB7CEN7P"
     ],
     "src/lib/wiki/survey-cache.ts#readCachedSurvey": [
-      "01KYYE4PYJQQW02RPD495492NA",
-      "01KYYEMJ5H11PHB4AFTB7CEN7P"
+      "01KYYE4PYJQQW02RPD495492NA"
     ],
     "src/lib/wiki/survey-cache.ts#writeSurveyCache": [
-      "01KYYE4PYJQQW02RPD495492NA",
-      "01KYYEMJ5H11PHB4AFTB7CEN7P"
+      "01KYYE4PYJQQW02RPD495492NA"
     ],
     "src/app/api/outline/retry/route.ts#POST": [
       "01KY8RQR2F77RVVKAF153RSPEV"
@@ -14806,10 +14712,16 @@
     "src/lib/wiki/wiki-index.ts#ensureRoutingMap": [
       "01KY2T24Z5Z8R30J8JFJWNG85R"
     ],
-    "src/lib/wiki/import-graph-cache.ts#readCachedImportGraph": [
+    "src/lib/wiki/code-graph/imports.ts#IMPORT_GRAPH_POLICY_VERSION": [
       "01KYYEMJ5H11PHB4AFTB7CEN7P"
     ],
-    "src/lib/wiki/import-graph-cache.ts#writeImportGraphCache": [
+    "src/lib/wiki/code-graph/imports.ts#isGraphNodePath": [
+      "01KYYEMJ5H11PHB4AFTB7CEN7P"
+    ],
+    "src/lib/wiki/repository-content.ts#ImportGraphContentIdentity": [
+      "01KYYEMJ5H11PHB4AFTB7CEN7P"
+    ],
+    "src/lib/wiki/repository-content.ts#importGraphContentIdentity": [
       "01KYYEMJ5H11PHB4AFTB7CEN7P"
     ],
     "src/components/wiki/plan/ReviewActionBar.tsx#ReviewActionBar": [
