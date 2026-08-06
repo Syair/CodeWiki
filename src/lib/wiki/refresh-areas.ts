@@ -12,7 +12,7 @@
  */
 
 import type { PartitionOptions } from "./code-graph/cluster";
-import { partitionFiles } from "./code-graph/cluster";
+import { DEFAULT_MIN_CLUSTER_SIZE, partitionFiles } from "./code-graph/cluster";
 import type { ImportEdge } from "./code-graph/imports";
 import type { CoverageGraph } from "./coverage";
 import { roleOf } from "./schema";
@@ -166,6 +166,7 @@ function difference(a: readonly string[], b: readonly string[]): string[] {
 function assignPlan(
   graph: CoverageGraph,
   areas: ExistingArea[],
+  options: PartitionOptions,
 ): AreaRefreshPlan {
   const unmapped = graph.report.files
     .filter((file) => file.tier === "unmapped")
@@ -227,13 +228,23 @@ function assignPlan(
     }
   }
 
-  const newAreas = connectedComponents([...remaining], graph.edges).map(
-    (files, index) => ({ key: `new-${index}`, files }),
-  );
+  // A component below the Area size floor is not a cohering cluster
+  // (ADR-0030): bootstrap's guardrails would never mint an Area that small
+  // (ADR-0022), so it stays Unmapped for the Gap list to document instead.
+  const minSize = options.minClusterSize ?? DEFAULT_MIN_CLUSTER_SIZE;
+  const newAreas: NewAreaDelta[] = [];
+  let leftUnmapped = 0;
+  for (const files of connectedComponents([...remaining], graph.edges)) {
+    if (files.length >= minSize) {
+      newAreas.push({ key: `new-${newAreas.length}`, files });
+    } else {
+      leftUnmapped += files.length;
+    }
+  }
   return {
     strategy: "assign",
     beforeUnmapped: unmapped.length,
-    afterUnmapped: 0,
+    afterUnmapped: leftUnmapped,
     assignments,
     newAreas,
     reclusteredAreas: [],
@@ -417,6 +428,6 @@ export function buildAreaRefreshPlan(
 ): AreaRefreshPlan {
   const areas = existingAreas(graph);
   return strategy === "assign"
-    ? assignPlan(graph, areas)
+    ? assignPlan(graph, areas, partitionOptions)
     : reclusterPlan(graph, areas, partitionOptions);
 }

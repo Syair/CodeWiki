@@ -98,8 +98,11 @@ describe("buildAreaRefreshPlan", () => {
   it("groups a connected unmapped component into a proposed new Area", () => {
     const input = graph(
       [area("AREA_A", "alpha", "Alpha", ["src/a.ts"])],
-      ["src/a.ts", "src/new/x.ts", "src/new/y.ts"],
-      [{ from: "src/new/x.ts", to: "src/new/y.ts", weight: 3 }],
+      ["src/a.ts", "src/new/x.ts", "src/new/y.ts", "src/new/z.ts"],
+      [
+        { from: "src/new/x.ts", to: "src/new/y.ts", weight: 3 },
+        { from: "src/new/y.ts", to: "src/new/z.ts", weight: 1 },
+      ],
     );
 
     const plan = buildAreaRefreshPlan(input, "assign");
@@ -108,9 +111,41 @@ describe("buildAreaRefreshPlan", () => {
     expect(plan.newAreas).toEqual([
       {
         key: "new-0",
-        files: ["src/new/x.ts", "src/new/y.ts"],
+        files: ["src/new/x.ts", "src/new/y.ts", "src/new/z.ts"],
       },
     ]);
+    expect(plan.afterUnmapped).toBe(0);
+  });
+
+  it("leaves a component below the Area size floor Unmapped instead of minting a tiny Area", () => {
+    const input = graph(
+      [area("AREA_A", "alpha", "Alpha", ["src/a.ts"])],
+      ["src/a.ts", "src/lonely.tsx", "src/pair/x.ts", "src/pair/y.ts"],
+      // lonely.tsx has no imports at all; the pair coheres only with itself.
+      [{ from: "src/pair/x.ts", to: "src/pair/y.ts", weight: 2 }],
+    );
+
+    const plan = buildAreaRefreshPlan(input, "assign");
+
+    expect(plan.assignments).toEqual([]);
+    expect(plan.newAreas).toEqual([]);
+    expect(plan.beforeUnmapped).toBe(3);
+    expect(plan.afterUnmapped).toBe(3);
+  });
+
+  it("honours a caller-supplied minClusterSize floor in assign mode", () => {
+    const input = graph(
+      [area("AREA_A", "alpha", "Alpha", ["src/a.ts"])],
+      ["src/a.ts", "src/pair/x.ts", "src/pair/y.ts"],
+      [{ from: "src/pair/x.ts", to: "src/pair/y.ts", weight: 2 }],
+    );
+
+    const plan = buildAreaRefreshPlan(input, "assign", { minClusterSize: 2 });
+
+    expect(plan.newAreas).toEqual([
+      { key: "new-0", files: ["src/pair/x.ts", "src/pair/y.ts"] },
+    ]);
+    expect(plan.afterUnmapped).toBe(0);
   });
 
   it("propagates an Area through connected new files before minting a new Area", () => {

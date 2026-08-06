@@ -25,7 +25,7 @@ pnpm test:e2e            # Playwright journeys + axe accessibility scan
 pnpm test:e2e:install    # One-time Chromium install (--with-deps)
 pnpm test:e2e e2e/reader.spec.ts       # Single e2e spec
 pnpm build:dist          # Publishable app + MCP bundles (what prepack runs)
-pnpm mcp:dev             # Run the MCP server from source (tsx src/lib/mcp/main.ts)
+pnpm mcp:dev             # Build the MCP bundle and run it (scripts/mcp-dev.mjs; tsx-from-source breaks the compile gate)
 ```
 
 Run `pnpm test:e2e` for UI or route changes. CI (`.github/workflows/ci.yml`) runs lint/typecheck/test on Ubuntu **and Windows** — path, line-ending, and case-sensitivity bugs are real here; use `node:path` helpers and never assume `/` separators or LF.

@@ -28,6 +28,13 @@ import type { ImportEdge } from "./imports";
 /** A community of files = one Area. `id` is a stable index into the sorted set. */
 export type Area = { id: number; files: string[] };
 
+/**
+ * The Area size floor (ADR-0022): communities smaller than this are never
+ * Areas. Shared with Refresh Areas' assign mode, which holds sub-floor
+ * components back as Unmapped instead of merging them into a neighbour.
+ */
+export const DEFAULT_MIN_CLUSTER_SIZE = 3;
+
 export type PartitionOptions = {
   /** Louvain resolution — higher splits more finely. Default 1. */
   resolution?: number;
@@ -309,7 +316,7 @@ export function partitionFiles(
   edges: readonly ImportEdge[],
   opts: PartitionOptions = {},
 ): Area[] {
-  const minSize = opts.minClusterSize ?? 3;
+  const minSize = opts.minClusterSize ?? DEFAULT_MIN_CLUSTER_SIZE;
   const maxAreas = opts.maxAreas ?? 12;
   const resolution = opts.resolution ?? 1;
   const oversizeFraction = opts.oversizeFraction ?? 0.25;

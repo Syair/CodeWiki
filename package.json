@@ -44,7 +44,7 @@
     "build": "next build",
     "build:mcp": "node scripts/build-mcp.mjs",
     "build:dist": "next build && node scripts/prepare-standalone.mjs && node scripts/build-mcp.mjs",
-    "mcp:dev": "tsx src/lib/mcp/main.ts",
+    "mcp:dev": "node scripts/mcp-dev.mjs",
     "categorize": "tsx scripts/categorize-wiki.ts",
     "validate:wiki": "vitest run src/lib/wiki/format-health.test.ts -t \"repo's own committed corpus\"",
     "prepack": "node scripts/check-bin-eol.mjs && pnpm build:dist",

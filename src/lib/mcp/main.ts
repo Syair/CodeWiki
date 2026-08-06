@@ -4,7 +4,9 @@
  * Spawned as a child process by an external agent (`command: "codewiki-mcp"`),
  * it talks JSON-RPC over stdin/stdout — so logging must go to stderr, never
  * stdout. esbuild bundles this file (with lib/wiki inlined, the Next runtime
- * excluded) to `dist/mcp/server.mjs`; the dev path is `tsx src/lib/mcp/main.ts`.
+ * excluded) to `dist/mcp/server.mjs`; the dev path (`pnpm mcp:dev`,
+ * scripts/mcp-dev.mjs) builds and runs that same bundle — running from source
+ * under tsx breaks the save_page compile gate on ESM-only estree-walker.
  */
 
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
