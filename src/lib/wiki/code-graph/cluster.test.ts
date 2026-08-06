@@ -279,8 +279,9 @@ describe("defaultMaxAreas", () => {
     expect(defaultMaxAreas(240)).toBe(20);
   });
 
-  it("clamps to the fragmentation backstop of 32", () => {
-    expect(defaultMaxAreas(741)).toBe(32);
-    expect(defaultMaxAreas(50_000)).toBe(32);
+  it("clamps to the fragmentation backstop of 64", () => {
+    expect(defaultMaxAreas(741)).toBe(62);
+    expect(defaultMaxAreas(768)).toBe(64);
+    expect(defaultMaxAreas(50_000)).toBe(64);
   });
 });

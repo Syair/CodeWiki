@@ -40,12 +40,12 @@ export const DEFAULT_MIN_CLUSTER_SIZE = 3;
  * lands near a dozen files per community, so the default cap tracks ~one Area
  * per 12 files instead of fighting the natural count — `capCount` merging past
  * it builds exactly the agglomerate Areas the split guardrail exists to
- * prevent. Clamped to [12, 32]: repos under ~150 files keep the historical
+ * prevent. Clamped to [12, 64]: repos under ~150 files keep the historical
  * cap, and the ceiling stays a fragmentation backstop now that sidebar
  * readability is the Category tier's job (ADR-0032), not the cap's.
  */
 export function defaultMaxAreas(fileCount: number): number {
-  return Math.min(32, Math.max(12, Math.round(fileCount / 12)));
+  return Math.min(64, Math.max(12, Math.round(fileCount / 12)));
 }
 
 export type PartitionOptions = {
