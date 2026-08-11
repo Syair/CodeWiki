@@ -14,6 +14,7 @@
  */
 
 import { mkdir, readFile } from "node:fs/promises";
+import { z } from "zod";
 import { splitPage, joinPage } from "@/lib/drift/frontmatter";
 import type {
   Capability,
@@ -23,7 +24,13 @@ import type {
   Reference,
   Role,
 } from "@/lib/wiki/schema";
-import { roleOf } from "@/lib/wiki/schema";
+import {
+  CapabilitySchema,
+  PAGE_TYPES,
+  PROVENANCE,
+  ROLES,
+  roleOf,
+} from "@/lib/wiki/schema";
 import { newPageId } from "@/lib/wiki/id";
 import type { ForestNode } from "@/lib/wiki/categories";
 import { routingMapPath } from "@/lib/wiki/layout";
@@ -41,6 +48,69 @@ import { withWikiWrite } from "@/lib/wiki/expand-lock";
 // invalidates any older `index.json` so it is rebuilt on next load — the map
 // is a derived cache, no migration.
 export const ROUTING_MAP_VERSION = 5 as const;
+
+/**
+ * The routing map is a committed cache, but it is also the reader's routing
+ * contract.  Treating JSON.parse's result as `RoutingMap` (the old behaviour)
+ * made a hand-edited or partially-written map look valid until a consumer
+ * dereferenced a missing `byFile`, `bySymbol`, or page field.  Keep the
+ * persisted boundary typed at runtime, just like the other on-disk caches.
+ *
+ * `purpose` is optional only for the v4 compatibility reader below; v5 maps
+ * must carry it.  `role` remains optional because v4 predates the role axis.
+ */
+const routingMapEntryFields = {
+  id: z.string().min(1),
+  slug: z.string().min(1),
+  path: z.string().min(1),
+  url: z.string().min(1),
+  title: z.string().min(1),
+  type: z.enum(PAGE_TYPES),
+  purpose: z.string().min(1),
+  role: z.enum(ROLES).optional(),
+  parent: z.string().min(1).nullable(),
+  provenance: z.enum(PROVENANCE).nullable(),
+  references: z.array(z.string().min(1)),
+  symbols: z.array(z.string().min(1)),
+  files: z.array(z.string().min(1)),
+  lines: z.array(z.string().min(1)),
+  capabilities: z.array(CapabilitySchema),
+};
+
+const RoutingMapEntrySchema = z.object(routingMapEntryFields);
+const LegacyRoutingMapEntrySchema = z.object({
+  // The pre-validation v4 reader accepted partial navigation entries. Keep
+  // that compatibility boundary lenient and fill the derived fields while
+  // migrating to v5; v5 maps use the strict schema above.
+  id: z.string().min(1),
+  slug: z.string().min(1),
+  path: z.string().min(1).optional(),
+  url: z.string().min(1),
+  title: z.string().min(1),
+  type: z.enum(PAGE_TYPES),
+  purpose: z.string().min(1).optional(),
+  role: z.enum(ROLES).optional(),
+  parent: z.string().min(1).nullable().default(null),
+  provenance: z.enum(PROVENANCE).nullable().default(null),
+  references: z.array(z.string().min(1)).default([]),
+  symbols: z.array(z.string().min(1)).default([]),
+  files: z.array(z.string().min(1)).default([]),
+  lines: z.array(z.string().min(1)).default([]),
+  capabilities: z.array(CapabilitySchema).default([]),
+});
+const ReverseIndexSchema = z.record(z.string(), z.array(z.string()));
+const RoutingMapSchema = z.object({
+  version: z.literal(ROUTING_MAP_VERSION),
+  pages: z.array(RoutingMapEntrySchema),
+  byFile: ReverseIndexSchema,
+  bySymbol: ReverseIndexSchema,
+});
+const LegacyRoutingMapSchema = z.object({
+  version: z.literal(4),
+  pages: z.array(LegacyRoutingMapEntrySchema),
+  byFile: ReverseIndexSchema,
+  bySymbol: ReverseIndexSchema,
+});
 
 /**
  * The atoms two pages can share for source overlap (ADR-0019). A symbol
@@ -153,6 +223,68 @@ export type RoutingMap = {
   /** Reverse index: `path#symbol` → ids of pages that cite that symbol (ADR-0019). */
   bySymbol: Record<string, string[]>;
 };
+
+/** Build the two reverse indexes from the page entries in their current order. */
+function reverseIndexes(
+  pages: readonly Pick<RoutingMapEntry, "id" | "references" | "symbols">[],
+): { byFile: Record<string, string[]>; bySymbol: Record<string, string[]> } {
+  const byFile: Record<string, string[]> = {};
+  const bySymbol: Record<string, string[]> = {};
+  for (const entry of pages) {
+    for (const file of entry.references) (byFile[file] ??= []).push(entry.id);
+    for (const symbol of entry.symbols) (bySymbol[symbol] ??= []).push(entry.id);
+  }
+  return { byFile, bySymbol };
+}
+
+function sameStringRecord(
+  actual: Record<string, string[]>,
+  expected: Record<string, string[]>,
+): boolean {
+  const actualKeys = Object.keys(actual);
+  const expectedKeys = Object.keys(expected);
+  if (actualKeys.length !== expectedKeys.length) return false;
+  for (const key of expectedKeys) {
+    const actualIds = actual[key];
+    const expectedIds = expected[key];
+    if (!actualIds || actualIds.length !== expectedIds.length) return false;
+    for (let i = 0; i < expectedIds.length; i++) {
+      if (actualIds[i] !== expectedIds[i]) return false;
+    }
+  }
+  return true;
+}
+
+function hasUniqueValues(values: readonly string[]): boolean {
+  return new Set(values).size === values.length;
+}
+
+/**
+ * Shape validation catches malformed persisted JSON; this second pass catches
+ * a syntactically valid but internally incoherent cache (for example a
+ * `byFile` entry that names an id absent from `pages`).  Returning `null` lets
+ * the normal load-or-build path reconstruct the cache from page frontmatter.
+ */
+function isCoherentRoutingMap(map: RoutingMap): boolean {
+  const ids = map.pages.map((page) => page.id);
+  const slugs = map.pages.map((page) => page.slug);
+  if (!hasUniqueValues(ids) || !hasUniqueValues(slugs)) return false;
+  for (const page of map.pages) {
+    if (
+      !hasUniqueValues(page.references) ||
+      !hasUniqueValues(page.symbols) ||
+      !hasUniqueValues(page.files) ||
+      !hasUniqueValues(page.lines)
+    ) {
+      return false;
+    }
+  }
+  const expected = reverseIndexes(map.pages);
+  return (
+    sameStringRecord(map.byFile, expected.byFile) &&
+    sameStringRecord(map.bySymbol, expected.bySymbol)
+  );
+}
 
 /** A Capability as it crosses the wire to an agent: the intent surface without
  *  the drift hashes (those are drift-internal — see {@link slimRoutingMap}). */
@@ -300,25 +432,19 @@ export function buildRoutingMap(pages: PageInput[]): RoutingMap {
       parent: p.parent,
       provenance: p.provenance,
       references: distinct(p.referencePaths),
-      symbols: p.units?.symbols ?? [],
-      files: p.units?.files ?? [],
-      lines: p.units?.lines ?? [],
+      // PageInput is also a public pure-builder seam. Normalize units here as
+      // well as in the disk adapter so hand-built inputs cannot introduce
+      // duplicate reverse-index ids or unstable unit ordering.
+      symbols: distinct(p.units?.symbols ?? []).sort(),
+      files: distinct(p.units?.files ?? []).sort(),
+      lines: distinct(p.units?.lines ?? []).sort(),
       capabilities: p.capabilities ?? [],
     }))
     .sort((a, b) => a.slug.localeCompare(b.slug));
 
   // Reverse indexes: citing page ids appear in slug order (entries are sorted),
   // matching how `byFile` orders them, so the map's git diff stays stable.
-  const byFile: Record<string, string[]> = {};
-  const bySymbol: Record<string, string[]> = {};
-  for (const entry of entries) {
-    for (const file of entry.references) {
-      (byFile[file] ??= []).push(entry.id);
-    }
-    for (const sym of entry.symbols) {
-      (bySymbol[sym] ??= []).push(entry.id);
-    }
-  }
+  const { byFile, bySymbol } = reverseIndexes(entries);
   return { version: ROUTING_MAP_VERSION, pages: entries, byFile, bySymbol };
 }
 
@@ -416,25 +542,42 @@ export async function writeRoutingMap(wikiDir: string): Promise<RoutingMap> {
 
 /** Load the committed routing map, or null if it hasn't been built yet. */
 export async function loadRoutingMap(wikiDir: string): Promise<RoutingMap | null> {
+  let raw: string;
   try {
-    const raw = await readFile(routingMapPath(wikiDir), "utf8");
-    const parsed = JSON.parse(raw) as RoutingMap & { version: number };
-    if (parsed?.version === ROUTING_MAP_VERSION) return parsed;
-    if (parsed?.version === 4 && Array.isArray(parsed.pages)) {
-      return {
-        ...parsed,
-        version: ROUTING_MAP_VERSION,
-        pages: parsed.pages.map((page) => ({
-          ...page,
-          purpose: derivePagePurpose({ title: page.title, purpose: page.purpose }),
-        })),
-      };
-    }
-    return null;
+    raw = await readFile(routingMapPath(wikiDir), "utf8");
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw err;
   }
+
+  // A truncated or hand-edited JSON file is a missing cache, not a reason to
+  // take down every reader. The next load-or-build call will atomically heal
+  // it from page frontmatter.
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+
+  const current = RoutingMapSchema.safeParse(value);
+  if (current.success) {
+    const map = current.data as RoutingMap;
+    return isCoherentRoutingMap(map) ? map : null;
+  }
+
+  const legacy = LegacyRoutingMapSchema.safeParse(value);
+  if (!legacy.success) return null;
+  const migrated: RoutingMap = {
+    ...legacy.data,
+    version: ROUTING_MAP_VERSION,
+    pages: legacy.data.pages.map((page) => ({
+      ...page,
+      path: page.path ?? `${page.slug}.mdx`,
+      purpose: derivePagePurpose({ title: page.title, purpose: page.purpose }),
+    })),
+  };
+  return isCoherentRoutingMap(migrated) ? migrated : null;
 }
 
 /**

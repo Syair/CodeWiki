@@ -55,6 +55,7 @@ import {
   forestNodes,
   writeRoutingMap,
   loadRoutingMap,
+  loadOrBuildRoutingMap,
   referencePaths,
   slimRoutingMap,
   stampIdentity,
@@ -163,7 +164,7 @@ describe("buildRoutingMap (pure)", () => {
         provenance: "outline",
         referencePaths: ["src/x.ts", "src/y.ts"],
         units: {
-          symbols: ["src/x.ts#foo"],
+          symbols: ["src/x.ts#foo", "src/x.ts#foo"],
           files: ["src/y.ts"],
           lines: ["src/x.ts#L1-9"],
         },
@@ -359,6 +360,38 @@ describe("ensurePageIds + writeRoutingMap (on disk)", () => {
     const loaded = await loadRoutingMap(join(dir, WIKI_DIR));
     expect(loaded?.version).toBe(5);
     expect(loaded?.pages.every((entry) => entry.purpose.length > 0)).toBe(true);
+  });
+
+  it("treats malformed JSON as a cache miss and heals it on load-or-build", async () => {
+    await ensurePageIds(join(dir, WIKI_DIR));
+    await writeRoutingMap(join(dir, WIKI_DIR));
+    await writeFile(join(dir, WIKI_DIR, "index.json"), "{not-json", "utf8");
+
+    expect(await loadRoutingMap(join(dir, WIKI_DIR))).toBeNull();
+    const rebuilt = await loadOrBuildRoutingMap(join(dir, WIKI_DIR));
+    expect(rebuilt.pages.map((page) => page.slug)).toEqual([
+      "drift-module",
+      "wiki-layer",
+    ]);
+    expect(await loadRoutingMap(join(dir, WIKI_DIR))).toEqual(rebuilt);
+  });
+
+  it("rejects a current-version map whose reverse index no longer matches pages", async () => {
+    await ensurePageIds(join(dir, WIKI_DIR));
+    const current = await writeRoutingMap(join(dir, WIKI_DIR));
+    await writeFile(
+      join(dir, WIKI_DIR, "index.json"),
+      JSON.stringify({
+        ...current,
+        byFile: { ...current.byFile, "src/ghost.ts": ["missing-page-id"] },
+      }),
+      "utf8",
+    );
+
+    expect(await loadRoutingMap(join(dir, WIKI_DIR))).toBeNull();
+    const rebuilt = await loadOrBuildRoutingMap(join(dir, WIKI_DIR));
+    expect(rebuilt.byFile["src/ghost.ts"]).toBeUndefined();
+    expect(rebuilt).toEqual(current);
   });
 
   it("returns null when no map has been written yet", async () => {

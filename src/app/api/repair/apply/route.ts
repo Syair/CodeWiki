@@ -53,6 +53,8 @@ export async function POST(req: Request) {
       return jsonError(result.message, 404);
     case "mismatch":
       return jsonError(result.message, 409);
+    case "busy":
+      return jsonError(result.message, 409);
     case "invalid":
       return jsonError(result.message, 400);
   }

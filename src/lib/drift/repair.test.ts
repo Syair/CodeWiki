@@ -11,6 +11,8 @@ import { contentHash } from "./hash";
 import { resolveSymbol } from "./treesitter";
 import type { Reference } from "@/lib/wiki/schema";
 import { WIKI_DIR } from "@/lib/wiki/read";
+import { withExpandLock } from "@/lib/wiki/expand-lock";
+import { loadRoutingMap, writeRoutingMap } from "@/lib/wiki/routing-map";
 
 const exec = promisify(execCb);
 
@@ -52,6 +54,7 @@ async function writeWikiPage(
   await mkdir(join(dir, ".codewiki"), { recursive: true });
   const source = joinPage(
     {
+      id: "TEST_PAGE",
       title: "Test page",
       type: "flow",
       generated_at_sha: sha,
@@ -299,6 +302,116 @@ describe("applyRepair", () => {
 
     const report = await checkPageDrift(page.frontmatter, dir);
     expect(report.refs[0].status).toBe("fresh");
+  });
+
+  it("publishes the repaired reference in the routing map before succeeding", async () => {
+    const original: Reference = {
+      kind: "symbol",
+      path: "login.ts",
+      symbol: "login",
+    };
+    await writeWikiPage(dir, sha, [original]);
+    const wikiDir = join(dir, WIKI_DIR);
+    await writeRoutingMap(wikiDir);
+
+    const before = await loadRoutingMap(wikiDir);
+    expect(before!.byFile["login.ts"]).toEqual(["TEST_PAGE"]);
+    expect(before!.bySymbol["login.ts#login"]).toEqual(["TEST_PAGE"]);
+
+    const result = await applyRepair(
+      "testpage",
+      0,
+      original,
+      { kind: "symbol", path: "auth.ts", symbol: "login" },
+      wikiDir,
+    );
+
+    expect(result.kind).toBe("ok");
+    const after = await loadRoutingMap(wikiDir);
+    expect(after!.byFile["login.ts"]).toBeUndefined();
+    expect(after!.bySymbol["login.ts#login"]).toBeUndefined();
+    expect(after!.byFile["auth.ts"]).toEqual(["TEST_PAGE"]);
+    expect(after!.bySymbol["auth.ts#login"]).toEqual(["TEST_PAGE"]);
+  });
+
+  it("re-checks the proposal after a concurrent writer releases the wiki lock", async () => {
+    const original: Reference = {
+      kind: "symbol",
+      path: "login.ts",
+      symbol: "login",
+    };
+    const changed: Reference = {
+      kind: "symbol",
+      path: "login.ts",
+      symbol: "logout",
+    };
+    await writeWikiPage(dir, sha, [original]);
+    const wikiDir = join(dir, WIKI_DIR);
+
+    let holderEntered!: () => void;
+    const entered = new Promise<void>((resolve) => {
+      holderEntered = resolve;
+    });
+    let publishChange!: () => void;
+    const changeRequested = new Promise<void>((resolve) => {
+      publishChange = resolve;
+    });
+    const holder = withExpandLock(wikiDir, async () => {
+      holderEntered();
+      await changeRequested;
+      await writeWikiPage(dir, sha, [changed]);
+    });
+    await entered;
+
+    const pending = applyRepair(
+      "testpage",
+      0,
+      original,
+      { kind: "symbol", path: "auth.ts", symbol: "login" },
+      wikiDir,
+      { lockWaitMs: 1_000 },
+    );
+    publishChange();
+    await holder;
+
+    await expect(pending).resolves.toMatchObject({ kind: "mismatch" });
+    const source = await readFile(join(wikiDir, "testpage.mdx"), "utf8");
+    expect(splitPage(source)!.frontmatter.references[0]).toMatchObject(changed);
+  });
+
+  it("returns busy rather than writing unlocked when the wiki lock stays occupied", async () => {
+    const original: Reference = { kind: "file", path: "login.ts" };
+    await writeWikiPage(dir, sha, [original]);
+    const wikiDir = join(dir, WIKI_DIR);
+
+    let holderEntered!: () => void;
+    const entered = new Promise<void>((resolve) => {
+      holderEntered = resolve;
+    });
+    let releaseHolder!: () => void;
+    const release = new Promise<void>((resolve) => {
+      releaseHolder = resolve;
+    });
+    const holder = withExpandLock(wikiDir, async () => {
+      holderEntered();
+      await release;
+    });
+    await entered;
+
+    const result = await applyRepair(
+      "testpage",
+      0,
+      original,
+      { kind: "file", path: "auth.ts" },
+      wikiDir,
+      { lockWaitMs: 0 },
+    );
+    releaseHolder();
+    await holder;
+
+    expect(result).toMatchObject({ kind: "busy" });
+    const source = await readFile(join(wikiDir, "testpage.mdx"), "utf8");
+    expect(splitPage(source)!.frontmatter.references[0]).toMatchObject(original);
   });
 
   it("rejects a proposal whose original no longer matches the page", async () => {

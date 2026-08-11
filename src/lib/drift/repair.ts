@@ -23,6 +23,8 @@ import { systemGit, type GitPort } from "@/lib/git";
 import { ReferenceSchema, type Reference } from "@/lib/wiki/schema";
 import { readPage } from "@/lib/wiki/read";
 import { writePage } from "@/lib/wiki/write";
+import { withExpandLock } from "@/lib/wiki/expand-lock";
+import { writeRoutingMap } from "@/lib/wiki/routing-map";
 import { splitPage, joinPage } from "./frontmatter";
 import { checkPageDrift } from "./check";
 import { contentHash } from "./hash";
@@ -343,6 +345,7 @@ function sameAnchor(a: Reference, b: Reference): boolean {
 
 export type ApplyRepairResult =
   | { kind: "ok" }
+  | { kind: "busy"; message: string }
   | { kind: "not-found"; message: string }
   | { kind: "mismatch"; message: string }
   | { kind: "invalid"; message: string };
@@ -354,6 +357,11 @@ export type ApplyRepairResult =
  *
  * Mutates the raw frontmatter object (not the validated twin) so keys outside
  * the schema survive, mirroring how capture writes hashes.
+ *
+ * Unlike ordinary page writes, a repair may be safely retried by its human
+ * caller. It therefore uses the strict lock rather than `withWikiWrite`'s
+ * busy-lock fallback: proceeding unlocked would put the proposal check before
+ * a concurrent write and permit this stale repair to overwrite it.
  */
 export async function applyRepair(
   slug: string,
@@ -361,36 +369,67 @@ export async function applyRepair(
   original: Reference,
   replacement: Reference,
   wikiDir: string,
+  opts: { lockWaitMs?: number } = {},
 ): Promise<ApplyRepairResult> {
   const parsed = ReferenceSchema.safeParse(replacement);
   if (!parsed.success) {
     return { kind: "invalid", message: "Replacement is not a valid Reference." };
   }
 
-  const raw = await readPage(slug, wikiDir);
-  const page = raw ? splitPage(raw.source) : null;
-  if (!page) {
-    return { kind: "not-found", message: `Page "${slug}" not found or unparseable.` };
-  }
+  const locked = await withExpandLock<ApplyRepairResult>(
+    wikiDir,
+    async () => {
+      // The page must be captured only after the lock is held. A proposal may
+      // have waited behind refresh/generation, so any pre-lock read is stale by
+      // definition and cannot safely authorize an overwrite.
+      const raw = await readPage(slug, wikiDir);
+      const page = raw ? splitPage(raw.source) : null;
+      if (!page) {
+        return {
+          kind: "not-found",
+          message: `Page "${slug}" not found or unparseable.`,
+        };
+      }
 
-  const refs = page.frontmatter.references;
-  if (refIndex < 0 || refIndex >= refs.length) {
-    return { kind: "mismatch", message: "Reference index is out of range." };
-  }
-  if (!sameAnchor(refs[refIndex], original)) {
-    return {
-      kind: "mismatch",
-      message: "The page changed since this repair was proposed — re-check drift.",
-    };
-  }
+      const refs = page.frontmatter.references;
+      if (refIndex < 0 || refIndex >= refs.length) {
+        return { kind: "mismatch", message: "Reference index is out of range." };
+      }
+      if (!sameAnchor(refs[refIndex], original)) {
+        return {
+          kind: "mismatch",
+          message: "The page changed since this repair was proposed — re-check drift.",
+        };
+      }
 
-  const rawRefs = page.data.references as Record<string, unknown>[];
-  const target = rawRefs[refIndex];
-  for (const key of ["kind", "path", "symbol", "lines", "body_hash", "signature_hash"]) {
-    delete target[key];
-  }
-  Object.assign(target, parsed.data);
+      const rawRefs = page.data.references as Record<string, unknown>[];
+      const target = rawRefs[refIndex];
+      for (const key of [
+        "kind",
+        "path",
+        "symbol",
+        "lines",
+        "body_hash",
+        "signature_hash",
+      ]) {
+        delete target[key];
+      }
+      Object.assign(target, parsed.data);
 
-  await writePage(slug, joinPage(page.data, page.body), { wikiDir, overwrite: true });
-  return { kind: "ok" };
+      await writePage(slug, joinPage(page.data, page.body), {
+        wikiDir,
+        overwrite: true,
+      });
+      // A repair changes the materialized byFile/bySymbol indexes. Await the
+      // rebuild so `ok` means both the source page and its routing contract
+      // have been published under the same lock.
+      await writeRoutingMap(wikiDir);
+      return { kind: "ok" };
+    },
+    { waitMs: opts.lockWaitMs },
+  );
+
+  return locked.ok
+    ? locked.value
+    : { kind: "busy", message: "The wiki is busy — retry the repair." };
 }
