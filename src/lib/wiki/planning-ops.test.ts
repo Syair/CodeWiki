@@ -10,6 +10,7 @@ import { getState, patchState, resetState } from "./outline-state";
 import { buildPlanningSlices } from "./planning-slices";
 import { persistMergedProposals } from "./proposal-backlog";
 import {
+  MAX_AREA_PLAN_TARGETS,
   reproposePlanning,
   inspectPlanningQueue,
   startPlanning,
@@ -382,6 +383,45 @@ describe("lifecycle-aware Planning Module", () => {
     expect(new Set(prepared.slices.flatMap((slice) => slice.seedGaps))).toEqual(
       new Set(gaps.map((item) => item.path)),
     );
+  });
+
+  it("builds the Area file membership index once for all coverage gaps", async () => {
+    const gaps = Array.from({ length: 120 }, (_, index) =>
+      gap(`src/feature-${String(index).padStart(3, "0")}.ts`),
+    );
+    const matchingFiles = gaps
+      .filter((_, index) => index % 3 !== 0)
+      .map((item) => item.path);
+    const expectedTargetFiles = matchingFiles.slice(0, MAX_AREA_PLAN_TARGETS);
+    const files = [...matchingFiles].reverse();
+    let fileIterations = 0;
+    const trackedFiles = {
+      [Symbol.iterator](): Iterator<string> {
+        fileIterations += 1;
+        return files[Symbol.iterator]();
+      },
+    } as unknown as string[];
+    deps.listPages = async () => [existing];
+    deps.buildCoverageGraph = async () => graph(gaps);
+    deps.loadAreaOverview = async () => ({ id: "AREA", title: "Area", files: trackedFiles });
+
+    const result = await startPlanning(
+      {
+        cwd,
+        wikiDir: join(cwd, ".codewiki"),
+        agentId: "fake",
+        intent: { kind: "area", slug: "area" },
+      },
+      deps,
+    );
+
+    expect(result.ok).toBe(true);
+    expect(fileIterations).toBe(1);
+    expect(calls).toHaveLength(1);
+    const scope = getState(cwd).scope;
+    expect(scope?.kind).toBe("area");
+    if (scope?.kind !== "area") return;
+    expect(scope.coverage.targetFiles).toEqual(expectedTargetFiles);
   });
 
   it("filters the shared ready backlog to an Area and retains its parent semantics", async () => {

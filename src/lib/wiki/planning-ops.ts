@@ -357,9 +357,10 @@ export async function startPlanning(
     );
   }
 
+  const overviewFiles = overview ? new Set(overview.files) : null;
   const targetUniverse = overview
     ? graph.report.gaps
-        .filter((gap) => new Set(overview!.files).has(gap.path))
+        .filter((gap) => overviewFiles!.has(gap.path))
         .slice(0, MAX_AREA_PLAN_TARGETS)
     : graph.report.gaps;
   const planningDecisions = prunePlanningDecisions(
