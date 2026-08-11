@@ -13,6 +13,7 @@ import {
   type RefreshPageResult,
   type RefreshPagesOptions,
 } from "./page-refresh";
+import { commitWikiBatch } from "./batch-commit";
 
 const INITIAL_SOURCE = `export function login(user: string): boolean {
   return user.trim().length > 0;
@@ -560,6 +561,8 @@ describe("grouped incremental Page refresh", () => {
       ]),
     });
 
+    let commitCalls = 0;
+    let mutationCount = 0;
     const result = await refreshPages({
       slugs: ["login-flow", "admin-login-flow"],
       agent,
@@ -571,6 +574,18 @@ describe("grouped incremental Page refresh", () => {
         dirtyFiles: [],
       }),
       now: () => new Date("2026-07-24T04:10:00.000Z"),
+      commitBatch: async (dir, mutations) => {
+        commitCalls++;
+        mutationCount = mutations.length;
+        // No refreshed Page is visible before the single publication phase.
+        expect(await readFile(firstPath, "utf8")).not.toContain(
+          "now requires at least three characters",
+        );
+        expect(await readFile(secondPath, "utf8")).not.toContain(
+          "now requires at least three characters",
+        );
+        return commitWikiBatch(dir, mutations);
+      },
     });
 
     expect(result.pages.map(({ result }) => result.status)).toEqual([
@@ -578,6 +593,8 @@ describe("grouped incremental Page refresh", () => {
       "updated",
     ]);
     expect(agent.calls).toHaveLength(1);
+    expect(commitCalls).toBe(1);
+    expect(mutationCount).toBe(2);
     expect(agent.calls[0].prompt).toContain("login-flow");
     expect(agent.calls[0].prompt).toContain("admin-login-flow");
     expect(result.metrics).toMatchObject({

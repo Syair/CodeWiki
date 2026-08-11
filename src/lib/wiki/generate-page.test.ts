@@ -83,6 +83,31 @@ describe("generatePage (fake agent)", () => {
     expect(streamed).toContain("title: Retry logic");
   });
 
+  it("defers disk publication for an outer batch commit", async () => {
+    const agent = createFakeAgent({ respond: validPage("Deferred page") });
+    const prepared = await generatePage({
+      agent,
+      topic: "Deferred page",
+      cwd,
+      wikiDir,
+      generatedAtSha: "deadbee",
+      deferPublish: true,
+    });
+
+    expect(prepared.ok).toBe(true);
+    expect("publish" in prepared).toBe(true);
+    await expect(
+      readFile(join(wikiDir, "deferred-page.mdx"), "utf8"),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+    if (!(prepared.ok && "publish" in prepared)) return;
+
+    const published = await prepared.publish();
+    expect(published.slug).toBe("deferred-page");
+    await expect(
+      readFile(join(wikiDir, "deferred-page.mdx"), "utf8"),
+    ).resolves.toContain("title: Deferred page");
+  });
+
   it("writes content after an inner fenced code example without a retry", async () => {
     const body = [
       "---",

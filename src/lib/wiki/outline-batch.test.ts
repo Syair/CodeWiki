@@ -23,6 +23,7 @@ import {
   type BatchPageState,
 } from "./outline-state";
 import type { PageType } from "./schema";
+import type { CommitWikiBatch } from "./batch-commit";
 
 const PROJECT = "/tmp/outline-batch-test";
 const agent = createFakeAgent({ respond: "" });
@@ -82,6 +83,58 @@ describe("runBatch", () => {
     expect(s.phase).toBe("summary");
     expect(s.batch.every((p) => p.status === "done")).toBe(true);
     expect(s.batch.find((p) => p.id === "a")?.slug).toBe("topic-a");
+  });
+
+  it("commits all prepared Pages in one routing-map batch", async () => {
+    seedBatch([queued("a"), queued("b"), queued("c"), queued("d")]);
+    const published: string[] = [];
+    const generate: GenerateFn = async (opts) => ({
+      ok: true,
+      attempts: 1,
+      publish: async () => {
+        const slug = opts.topic.replace(/\s+/g, "-");
+        published.push(slug);
+        return {
+          ok: true,
+          slug,
+          path: `.codewiki/${slug}.mdx`,
+          url: `/wiki/${slug}`,
+          attempts: 1,
+        };
+      },
+    });
+    let commitCalls = 0;
+    let mutationCount = 0;
+    const commitBatch: CommitWikiBatch = async (_wikiDir, mutations) => {
+      commitCalls++;
+      mutationCount = mutations.length;
+      const results = [];
+      for (const mutate of mutations) {
+        try {
+          const result = await mutate();
+          results.push({ ok: true as const, ...result });
+        } catch (error) {
+          results.push({ ok: false as const, error });
+        }
+      }
+      return { ok: true, results };
+    };
+
+    await runBatch({
+      projectPath: PROJECT,
+      agent,
+      cwd: "/repo",
+      wikiDir: "/repo/.codewiki",
+      generate,
+      commitBatch,
+    });
+
+    expect(commitCalls).toBe(1);
+    expect(mutationCount).toBe(4);
+    expect(published).toHaveLength(4);
+    expect(getState(PROJECT).batch.every((page) => page.status === "done")).toBe(
+      true,
+    );
   });
 
   it("passes a page's forest parent to generate (COD-71) and omits it otherwise", async () => {
@@ -355,6 +408,61 @@ describe("runBatch", () => {
     expect(called).toBe(0);
     expect(s.batch.every((p) => p.status === "failed" && p.error === "Cancelled by user")).toBe(true);
     expect(s.phase).toBe("summary");
+  });
+
+  it("publishes Pages that finished validation before batch cancellation", async () => {
+    seedBatch([queued("finished"), queued("cancel")]);
+    const published: string[] = [];
+    const generate: GenerateFn = async (opts) => {
+      if (opts.topic === "topic cancel") {
+        getAbortController(PROJECT)!.abort();
+        return {
+          ok: false,
+          phase: "cancelled",
+          errors: [],
+          attempts: 1,
+        };
+      }
+      return {
+        ok: true,
+        attempts: 1,
+        publish: async () => {
+          published.push("finished");
+          return {
+            ok: true,
+            slug: "finished",
+            path: ".codewiki/finished.mdx",
+            url: "/wiki/finished",
+            attempts: 1,
+          };
+        },
+      };
+    };
+    const commitBatch: CommitWikiBatch = async (_wikiDir, mutations) => {
+      const results = [];
+      for (const mutate of mutations) {
+        const result = await mutate();
+        results.push({ ok: true as const, ...result });
+      }
+      return { ok: true, results };
+    };
+
+    await runBatch({
+      projectPath: PROJECT,
+      agent,
+      cwd: "/repo",
+      wikiDir: "/repo/.codewiki",
+      generate,
+      commitBatch,
+    });
+
+    expect(published).toEqual(["finished"]);
+    expect(getState(PROJECT).batch.find((page) => page.id === "finished")?.status).toBe(
+      "done",
+    );
+    expect(getState(PROJECT).batch.find((page) => page.id === "cancel")?.status).toBe(
+      "failed",
+    );
   });
 
   it("never lands its tail transition on a run that superseded it", async () => {

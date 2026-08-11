@@ -12,8 +12,9 @@
 
 import {
   generatePage,
-  type GenerateOptions,
-  type GenerateResult,
+  type DeferredGenerateResult,
+  type GenerateExecutionResult,
+  type GenerateExecutionOptions,
 } from "@/lib/wiki/generate-page";
 import {
   appendBatchStdout,
@@ -35,6 +36,10 @@ import { capacityLimitedAgent, configuredAgentCapacity } from "@/lib/agents/capa
 import { recordCall } from "@/lib/wiki/token-usage";
 import { rebalanceCategories } from "@/lib/wiki/category-service";
 import { writeRoutingMap } from "@/lib/wiki/routing-map";
+import {
+  commitWikiBatch,
+  type CommitWikiBatch,
+} from "@/lib/wiki/batch-commit";
 import { systemGit } from "@/lib/git";
 import { persistPlanningThroughput } from "@/lib/wiki/planning-throughput-service";
 import {
@@ -51,7 +56,9 @@ export const BATCH_CONCURRENCY = 3;
 
 /** The generation call, injectable so the runner's concurrency + partial-failure
  *  logic is unit-testable without a real Agent, filesystem, or MDX runtime. */
-export type GenerateFn = (opts: GenerateOptions) => Promise<GenerateResult>;
+export type GenerateFn = (
+  opts: GenerateExecutionOptions,
+) => Promise<GenerateExecutionResult>;
 
 /** The Category rollup call (ADR-0032), injectable for the same reason — the
  *  batch-completion hook is testable without a real Agent or filesystem. */
@@ -81,9 +88,17 @@ type RunOnePageOptions = {
   initialOutput?: { source: string | null; complete: boolean };
   generatedAtSha?: string;
   generatedAt?: string;
+  deferPublish?: boolean;
 };
 
-async function runOnePage(opts: RunOnePageOptions): Promise<void> {
+type DeferredBatchPage = {
+  page: BatchPageState;
+  prepared: DeferredGenerateResult;
+};
+
+async function runOnePage(
+  opts: RunOnePageOptions,
+): Promise<DeferredBatchPage[]> {
   const {
     projectPath,
     page,
@@ -95,6 +110,7 @@ async function runOnePage(opts: RunOnePageOptions): Promise<void> {
     initialOutput,
     generatedAtSha,
     generatedAt,
+    deferPublish = false,
   } = opts;
   patchBatchPage(projectPath, page.id, {
     status: "running",
@@ -120,6 +136,7 @@ async function runOnePage(opts: RunOnePageOptions): Promise<void> {
       initialOutput,
       generatedAtSha,
       generatedAt,
+      deferPublish,
       abortSignal,
       onEvent: (event) => {
         switch (event.kind) {
@@ -151,7 +168,9 @@ async function runOnePage(opts: RunOnePageOptions): Promise<void> {
       },
     });
 
-    if (result.ok) {
+    if (result.ok && "publish" in result) {
+      return [{ page, prepared: result }];
+    } else if (result.ok) {
       patchBatchPage(projectPath, page.id, {
         status: "done",
         slug: result.slug,
@@ -194,6 +213,7 @@ async function runOnePage(opts: RunOnePageOptions): Promise<void> {
     });
     await setBacklogStatus(wikiDir, page.id, "approved");
   }
+  return [];
 }
 
 export type StartBatchOptions = {
@@ -209,6 +229,8 @@ export type StartBatchOptions = {
   groupedGeneration?: boolean;
   /** Grouped Agent invocation seam for isolated tests. */
   generateGroup?: GenerateGroupFn;
+  /** Two-phase Wiki publication seam; injected by operation-count tests. */
+  commitBatch?: CommitWikiBatch;
 };
 
 async function runGroupedPages(input: {
@@ -220,8 +242,9 @@ async function runGroupedPages(input: {
   signal: AbortSignal;
   generate: GenerateFn;
   generateGroup: GenerateGroupFn;
-}): Promise<void> {
+}): Promise<DeferredBatchPage[]> {
   const { projectPath, pages, agent, cwd, wikiDir, signal, generate, generateGroup } = input;
+  const deferred: DeferredBatchPage[] = [];
   for (const page of pages) {
     patchBatchPage(projectPath, page.id, {
       status: "running",
@@ -251,13 +274,24 @@ async function runGroupedPages(input: {
           finishedAt: new Date().toISOString(),
         });
       }
-      return;
+      return deferred;
     }
     // A failed grouped call degrades to the established single-Page lane.
     for (const page of pages) {
-      await runOnePage({ projectPath, page, agent, cwd, wikiDir, abortSignal: signal, generate });
+      deferred.push(
+        ...(await runOnePage({
+          projectPath,
+          page,
+          agent,
+          cwd,
+          wikiDir,
+          abortSignal: signal,
+          generate,
+          deferPublish: true,
+        })),
+      );
     }
-    return;
+    return deferred;
   }
 
   for (const page of pages) {
@@ -266,7 +300,7 @@ async function runGroupedPages(input: {
       source: null,
       complete: false,
     };
-    await runOnePage({
+    deferred.push(...(await runOnePage({
       projectPath,
       page,
       agent,
@@ -274,11 +308,13 @@ async function runGroupedPages(input: {
       wikiDir,
       abortSignal: signal,
       generate,
+      deferPublish: true,
       initialOutput: { source: output.source, complete: output.complete },
       generatedAtSha: grouped.generatedAtSha,
       generatedAt: grouped.generatedAt,
-    });
+    })));
   }
+  return deferred;
 }
 
 /**
@@ -298,6 +334,7 @@ export async function runBatch(
     categorize = rebalanceCategories,
     groupedGeneration = process.env.CODEWIKI_GROUPED_GENERATION === "1",
     generateGroup = generatePageGroup,
+    commitBatch = commitWikiBatch,
   } = opts;
   const controller = getAbortController(projectPath);
   if (!controller) throw new Error("No abort controller for batch run");
@@ -345,7 +382,8 @@ export async function runBatch(
   ];
 
   let cursor = 0;
-  const inFlight: Set<Promise<void>> = new Set();
+  const inFlight: Set<Promise<DeferredBatchPage[]>> = new Set();
+  const deferred: DeferredBatchPage[] = [];
 
   const launchNext = (): boolean => {
     if (signal.aborted) return false;
@@ -375,10 +413,16 @@ export async function runBatch(
           wikiDir,
           abortSignal: signal,
           generate,
+          deferPublish: true,
         });
-    const p = task.finally(() => {
-      inFlight.delete(p);
-    });
+    const p = task
+      .then((prepared) => {
+        deferred.push(...prepared);
+        return prepared;
+      })
+      .finally(() => {
+        inFlight.delete(p);
+      });
     inFlight.add(p);
     return true;
   };
@@ -392,6 +436,66 @@ export async function runBatch(
     await Promise.race(inFlight);
     while (inFlight.size < BATCH_CONCURRENCY) {
       if (!launchNext()) break;
+    }
+  }
+
+  if (deferred.length > 0 && stillOurs()) {
+    // Cancellation stops queued/in-flight Agent work, but candidates that
+    // already completed validation still publish — the same preserve-completed
+    // policy ADR-0011 had when each Page wrote immediately.
+    // Agent calls finish out of order; disk publication follows approved batch
+    // order so slug suffixes and routing-map diffs stay deterministic.
+    const pageOrder = new Map(
+      getState(projectPath).batch.map((page, index) => [page.id, index]),
+    );
+    deferred.sort(
+      (a, b) =>
+        (pageOrder.get(a.page.id) ?? Number.MAX_SAFE_INTEGER) -
+        (pageOrder.get(b.page.id) ?? Number.MAX_SAFE_INTEGER),
+    );
+    const committed = await commitBatch(
+      wikiDir,
+      deferred.map(({ prepared }) => async () => ({
+        changed: true,
+        value: await prepared.publish(),
+      })),
+    );
+    if (!committed.ok) {
+      for (const { page } of deferred) {
+        patchBatchPage(projectPath, page.id, {
+          status: "failed",
+          error: "Wiki is busy; no generated Pages were published.",
+          finishedAt: new Date().toISOString(),
+        });
+        await setBacklogStatus(wikiDir, page.id, "approved");
+      }
+    } else {
+      for (let index = 0; index < deferred.length; index++) {
+        const { page } = deferred[index];
+        const result = committed.results[index];
+        if (!result.ok) {
+          patchBatchPage(projectPath, page.id, {
+            status: "failed",
+            error:
+              result.error instanceof Error
+                ? result.error.message
+                : String(result.error),
+            finishedAt: new Date().toISOString(),
+          });
+          await setBacklogStatus(wikiDir, page.id, "approved");
+          continue;
+        }
+        const generated = result.value;
+        patchBatchPage(projectPath, page.id, {
+          status: "done",
+          slug: generated.slug,
+          path: generated.path,
+          url: generated.url,
+          attempts: generated.attempts,
+          finishedAt: new Date().toISOString(),
+        });
+        await setBacklogStatus(wikiDir, page.id, "covered");
+      }
     }
   }
 

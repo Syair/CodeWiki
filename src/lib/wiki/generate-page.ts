@@ -82,6 +82,15 @@ export type GenerateResult =
       preservedSource?: string | null;
     };
 
+/** A validated Page whose disk publication is owned by an outer batch. */
+export type DeferredGenerateResult = {
+  ok: true;
+  attempts: number;
+  publish: () => Promise<Extract<GenerateResult, { ok: true }>>;
+};
+
+export type GenerateExecutionResult = GenerateResult | DeferredGenerateResult;
+
 export type GenerateOptions = {
   agent: Agent;
   topic: string;
@@ -132,7 +141,21 @@ export type GenerateOptions = {
   knownPageTitles?: string[];
 };
 
-export async function generatePage(opts: GenerateOptions): Promise<GenerateResult> {
+export type GenerateExecutionOptions = GenerateOptions & {
+  /**
+   * Prepare and validate the Page but leave its short write tail to the batch
+   * publisher. Internal to outline batching; ordinary callers publish now.
+   */
+  deferPublish?: boolean;
+};
+
+export function generatePage(
+  opts: GenerateOptions & { deferPublish: true },
+): Promise<GenerateExecutionResult>;
+export function generatePage(opts: GenerateOptions): Promise<GenerateResult>;
+export async function generatePage(
+  opts: GenerateExecutionOptions,
+): Promise<GenerateExecutionResult> {
   const { agent, topic, cwd, wikiDir, abortSignal, onEvent } = opts;
   const emit = (e: GenEvent) => onEvent?.(e);
 
@@ -478,10 +501,10 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
     purpose: opts.purpose ?? existingPurpose,
   });
 
-  // Bind this page's cross-links to their targets' ids (ADR-0013) so they
-  // survive a later rename or merge. Reuses the map loaded at the top of this
-  // call — nothing else writes this wiki between then and now. Targets not yet
-  // in the map stay title-only and get bound on a future regen.
+  // Bind this page's cross-links to the ids already committed when generation
+  // began (ADR-0013), so they survive a later rename or merge. Same-batch
+  // targets are deliberately title-only until the batch publication seam can
+  // reconcile them; targets absent from the map stay title-only.
   if (existingMap) source = bindCrossLinkIds(source, existingMap);
 
   const title = valid.frontmatterTitle ?? topic;
@@ -507,12 +530,9 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
     };
   }
 
-  // The page write and the routing-map rebuild are ONE critical section: a
-  // rebuild that scanned the directory before this page landed would publish an
-  // `index.json` that omits it, and nothing self-heals that. `withWikiWrite` is
-  // re-entrant, so the `writePage`/`writeRoutingMap` calls inside take no
-  // further lock (ADR-0020).
-  const result = await withWikiWrite(wikiDir, async () => {
+  const publish = async (
+    rebuildRoutingMap: boolean,
+  ): Promise<Extract<GenerateResult, { ok: true }>> => {
     let written: { slug: string; path: string };
     if (opts.overwriteSlug) {
       written = await writePage(opts.overwriteSlug, source, { wikiDir, overwrite: true });
@@ -533,27 +553,39 @@ export async function generatePage(opts: GenerateOptions): Promise<GenerateResul
       })();
     }
 
-    // Refresh the derived routing map (ADR-0013). Best-effort: the page is
-    // already on disk, so a failed rebuild self-heals on the next structural
-    // change rather than failing an otherwise-successful generation.
-    await writeRoutingMap(wikiDir).catch(() => {});
-    return written;
-  });
+    if (rebuildRoutingMap) {
+      // Ordinary single-Page publication preserves its established best-effort
+      // cache policy. Batches pass false and their outer commit awaits one map
+      // rebuild after every successful sibling write.
+      await writeRoutingMap(wikiDir).catch(() => {});
+    }
 
-  emit({
-    kind: "done",
-    slug: result.slug,
-    path: result.path,
-    attempts: attempt,
-    url: canonicalPageUrl({ id: pageId, title }),
-    autoFiledUnder,
-  });
-
-  return {
-    ok: true,
-    slug: result.slug,
-    path: result.path,
-    url: canonicalPageUrl({ id: pageId, title }),
-    attempts: attempt,
+    const url = canonicalPageUrl({ id: pageId, title });
+    emit({
+      kind: "done",
+      slug: written.slug,
+      path: written.path,
+      attempts: attempt,
+      url,
+      autoFiledUnder,
+    });
+    return {
+      ok: true,
+      slug: written.slug,
+      path: written.path,
+      url,
+      attempts: attempt,
+    };
   };
+
+  if (opts.deferPublish) {
+    return { ok: true, attempts: attempt, publish: () => publish(false) };
+  }
+
+  // The page write and the routing-map rebuild are ONE critical section: a
+  // rebuild that scanned the directory before this page landed would publish an
+  // `index.json` that omits it, and nothing self-heals that. `withWikiWrite` is
+  // re-entrant, so the `writePage`/`writeRoutingMap` calls inside take no
+  // further lock (ADR-0020).
+  return withWikiWrite(wikiDir, () => publish(true));
 }

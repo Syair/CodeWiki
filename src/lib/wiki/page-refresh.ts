@@ -33,6 +33,11 @@ import {
   loadOrBuildRoutingMap,
   writeRoutingMap,
 } from "./routing-map";
+import {
+  commitWikiBatch,
+  type CommitWikiBatch,
+  type WikiBatchMutation,
+} from "./batch-commit";
 import { validateCrossLinkTargets } from "./crosslinks";
 import { pageUrl } from "./page-url";
 import {
@@ -156,6 +161,8 @@ export type RefreshPagesOptions = Omit<
 > & {
   slugs: readonly string[];
   onProgress?: (progress: RefreshPageProgress) => void;
+  /** Two-phase Wiki publication seam; injected by operation-count tests. */
+  commitBatch?: CommitWikiBatch;
 };
 
 export type RevalidatePageOptions = {
@@ -283,9 +290,15 @@ async function invokeProposal(
   return result.stdout;
 }
 
-export async function refreshPage(
+type DeferredRefreshPublication = {
+  kind: "deferred";
+  publish: WikiBatchMutation<RefreshPageResult>;
+};
+
+async function runRefreshPage(
   opts: RefreshPageOptions,
-): Promise<RefreshPageResult> {
+  deferPublish: boolean,
+): Promise<RefreshPageResult | DeferredRefreshPublication> {
   const prepared = await prepareRefresh(opts);
   if (!("rawSource" in prepared)) return prepared;
 
@@ -379,9 +392,9 @@ export async function refreshPage(
     proposal = parseProposal(rawResponse);
   }
 
-  const locked = await withExpandLock<RefreshPageResult>(
-    opts.wikiDir,
-    async () => {
+  const publish = async (
+    rebuildRoutingMap: boolean,
+  ): Promise<RefreshPageResult> => {
       const current = await readPage(opts.slug, opts.wikiDir);
       if (!current || revision(current.source) !== prepared.pageRevision) {
         return {
@@ -472,7 +485,9 @@ export async function refreshPage(
         wikiDir: opts.wikiDir,
         overwrite: true,
       });
-      await writeRoutingMap(opts.wikiDir).catch(() => {});
+      if (rebuildRoutingMap) {
+        await writeRoutingMap(opts.wikiDir).catch(() => {});
+      }
       return {
         status: "updated",
         slug: opts.slug,
@@ -485,9 +500,28 @@ export async function refreshPage(
         editsApplied: candidate!.edits.length,
         ...(candidate!.summary ? { summary: candidate!.summary } : {}),
       };
-    },
+  };
+
+  if (deferPublish) {
+    return {
+      kind: "deferred",
+      publish: async () => {
+        const value = await publish(false);
+        return { changed: value.status === "updated", value };
+      },
+    };
+  }
+
+  const locked = await withExpandLock<RefreshPageResult>(opts.wikiDir, () =>
+    publish(true),
   );
   return locked.ok ? locked.value : { status: "busy" };
+}
+
+export async function refreshPage(
+  opts: RefreshPageOptions,
+): Promise<RefreshPageResult> {
+  return (await runRefreshPage(opts, false)) as RefreshPageResult;
 }
 
 function count(
@@ -537,10 +571,11 @@ function metricsFor(
 }
 
 /**
- * Refresh a dashboard batch with bounded shared Agent calls. Every Page still
- * re-enters {@link refreshPage} for revision binding, validation, strict hash
- * capture, locking, and atomic publication. A malformed/missing grouped member
- * receives its own one-shot localized repair retry without affecting siblings.
+ * Refresh a dashboard batch with bounded shared Agent calls. Every Page keeps
+ * independent revision binding, validation, strict hash capture, and conflict
+ * reporting; successful candidates publish together under one strict lock and
+ * one routing-map rebuild. A malformed/missing grouped member receives its own
+ * one-shot localized repair retry without affecting siblings.
  */
 export async function refreshPages(
   opts: RefreshPagesOptions,
@@ -551,9 +586,23 @@ export async function refreshPages(
   const slugs = [...new Set(opts.slugs)];
   const results = new Map<string, RefreshPageResult>();
   const preparedBySlug = new Map<string, PreparedRefresh>();
+  const deferred: Array<{
+    slug: string;
+    publication: DeferredRefreshPublication;
+  }> = [];
   const recordResult = (slug: string, result: RefreshPageResult): void => {
     results.set(slug, result);
     opts.onProgress?.({ slug, status: "done", result });
+  };
+  const recordExecution = (
+    slug: string,
+    result: RefreshPageResult | DeferredRefreshPublication,
+  ): void => {
+    if ("kind" in result && result.kind === "deferred") {
+      deferred.push({ slug, publication: result });
+    } else {
+      recordResult(slug, result as RefreshPageResult);
+    }
   };
 
   for (const slug of slugs) opts.onProgress?.({ slug, status: "queued" });
@@ -594,18 +643,21 @@ export async function refreshPages(
 
     if (group.length === 1) {
       const { slug } = group[0];
-      recordResult(
+      recordExecution(
         slug,
-        await refreshPage({
-          slug,
-          agent,
-          cwd: opts.cwd,
-          wikiDir: opts.wikiDir,
-          git: opts.git,
-          now: opts.now,
-          abortSignal: opts.abortSignal,
-          onAgentChunk: opts.onAgentChunk,
-        }),
+        await runRefreshPage(
+          {
+            slug,
+            agent,
+            cwd: opts.cwd,
+            wikiDir: opts.wikiDir,
+            git: opts.git,
+            now: opts.now,
+            abortSignal: opts.abortSignal,
+            onAgentChunk: opts.onAgentChunk,
+          },
+          true,
+        ),
       );
       continue;
     }
@@ -642,24 +694,56 @@ export async function refreshPages(
       const raw =
         proposals.get(slug) ??
         "Grouped response omitted this Page's independently extractable proposal.";
-      recordResult(
+      recordExecution(
         slug,
-        await refreshPage({
-          slug,
-          agent,
-          cwd: opts.cwd,
-          wikiDir: opts.wikiDir,
-          git: opts.git,
-          now: opts.now,
-          abortSignal: opts.abortSignal,
-          onAgentChunk: opts.onAgentChunk,
-          seededProposal: {
-            raw,
-            pageRevision: prepared.pageRevision,
-            sourceRevision: prepared.source.revision,
+        await runRefreshPage(
+          {
+            slug,
+            agent,
+            cwd: opts.cwd,
+            wikiDir: opts.wikiDir,
+            git: opts.git,
+            now: opts.now,
+            abortSignal: opts.abortSignal,
+            onAgentChunk: opts.onAgentChunk,
+            seededProposal: {
+              raw,
+              pageRevision: prepared.pageRevision,
+              sourceRevision: prepared.source.revision,
+            },
           },
-        }),
+          true,
+        ),
       );
+    }
+  }
+
+  if (deferred.length > 0) {
+    const committed = await (opts.commitBatch ?? commitWikiBatch)(
+      opts.wikiDir,
+      deferred.map(({ publication }) => publication.publish),
+    );
+    if (!committed.ok) {
+      for (const { slug } of deferred) recordResult(slug, { status: "busy" });
+    } else {
+      for (let index = 0; index < deferred.length; index++) {
+        const { slug } = deferred[index];
+        const result = committed.results[index];
+        if (result.ok) {
+          recordResult(slug, result.value);
+        } else {
+          recordResult(slug, {
+            status: "needs-full-repair",
+            slug,
+            attempts: 0,
+            errors: [
+              result.error instanceof Error
+                ? result.error.message
+                : String(result.error),
+            ],
+          });
+        }
+      }
     }
   }
 
