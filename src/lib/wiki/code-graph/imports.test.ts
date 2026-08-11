@@ -26,10 +26,25 @@ describe("extractSpecifiers", () => {
   it("pulls from-imports (Python), keeping relative dots", async () => {
     const src = ["from .foo import bar", "from ..pkg import baz", "import os"].join("\n");
     const specs = await extractSpecifiers(src, "python");
-    expect(new Set(specs)).toEqual(new Set([".foo", "..pkg"]));
+    expect(new Set(specs)).toEqual(
+      new Set([".foo", ".foo.bar", "..pkg", "..pkg.baz", "os"]),
+    );
   });
 
-  it("pulls dotted plain imports (Python) but skips single-segment ones", async () => {
+  it.each([
+    ["from . import sibling", [".", ".sibling"]],
+    ["from .. import shared", ["..", "..shared"]],
+    ["from . import value as alias", [".", ".value"]],
+    ["from . import *", ["."]],
+    [
+      "from app.core import settings, Config",
+      ["app.core", "app.core.settings", "app.core.Config"],
+    ],
+  ] as const)("keeps package semantics for %s", async (src, expected) => {
+    await expect(extractSpecifiers(src, "python")).resolves.toEqual(expected);
+  });
+
+  it("pulls plain imports (Python), leaving external resolution to the file set", async () => {
     const src = [
       "import app.core.settings",
       "import app.cache.store as store",
@@ -38,7 +53,7 @@ describe("extractSpecifiers", () => {
     ].join("\n");
     const specs = await extractSpecifiers(src, "python");
     expect(new Set(specs)).toEqual(
-      new Set(["app.core.settings", "app.cache.store"]),
+      new Set(["app.core.settings", "app.cache.store", "os", "json"]),
     );
   });
 
@@ -62,6 +77,15 @@ describe("resolveSpecifier", () => {
 
   it("resolves a directory import to its index file", () => {
     expect(resolveSpecifier("src/lib/c.ts", "./b", files)).toBe("src/lib/b/index.ts");
+  });
+
+  it.each([
+    ["./modern", ["src/lib/modern.mts"], "src/lib/modern.mts"],
+    ["./modern", ["src/lib/modern.cts"], "src/lib/modern.cts"],
+    ["./modern", ["src/lib/modern/index.mts"], "src/lib/modern/index.mts"],
+    ["./modern", ["src/lib/modern/index.cts"], "src/lib/modern/index.cts"],
+  ] as const)("resolves modern TypeScript candidate %s", (specifier, candidates, expected) => {
+    expect(resolveSpecifier("src/lib/c.ts", specifier, new Set(candidates))).toBe(expected);
   });
 
   it("resolves the @/ alias to src/", () => {
@@ -108,6 +132,62 @@ describe("resolveSpecifier", () => {
     ).toBe("backend/app/cache/__init__.py");
   });
 
+  it.each([
+    {
+      name: "one dot stays in the importer's package",
+      importer: "backend/app/api/routes/reports.py",
+      specifier: ".sibling",
+      files: ["backend/app/api/routes/reports.py", "backend/app/api/routes/sibling.py"],
+      expected: "backend/app/api/routes/sibling.py",
+    },
+    {
+      name: "two dots climb to the parent package",
+      importer: "backend/app/api/routes/reports.py",
+      specifier: "..deps",
+      files: ["backend/app/api/routes/reports.py", "backend/app/api/deps.py"],
+      expected: "backend/app/api/deps.py",
+    },
+    {
+      name: "bare from-dot resolves a namespace-package child",
+      importer: "backend/app/api/routes/reports.py",
+      specifier: ".sibling",
+      files: ["backend/app/api/routes/reports.py", "backend/app/api/routes/sibling.py"],
+      expected: "backend/app/api/routes/sibling.py",
+    },
+    {
+      name: "bare from-dot package itself resolves its initializer",
+      importer: "pkg/sub/mod.py",
+      specifier: ".",
+      files: ["pkg/sub/mod.py", "pkg/sub/__init__.py"],
+      expected: "pkg/sub/__init__.py",
+    },
+    {
+      name: "missing relative child does not fall back to the initializer",
+      importer: "pkg/sub/mod.py",
+      specifier: ".missing",
+      files: ["pkg/sub/mod.py", "pkg/sub/__init__.py"],
+      expected: null,
+    },
+    {
+      name: "same-name module wins over package initializer",
+      importer: "pkg/mod.py",
+      specifier: ".feature",
+      files: ["pkg/mod.py", "pkg/feature.py", "pkg/feature/__init__.py"],
+      expected: "pkg/feature.py",
+    },
+    {
+      name: "relative levels beyond the top-level package are ignored",
+      importer: "pkg/mod.py",
+      specifier: "..outside",
+      files: ["pkg/mod.py", "outside.py"],
+      expected: null,
+    },
+  ] as const)("$name", ({ importer, specifier, files, expected }) => {
+    expect(resolveSpecifier(importer, specifier, new Set(files), { kind: "py" })).toBe(
+      expected,
+    );
+  });
+
   it("resolves Python absolute modules at the repo root and under a source root", () => {
     const py = new Set([
       "app/config.py",
@@ -126,11 +206,65 @@ describe("resolveSpecifier", () => {
     expect(resolveSpecifier("app/main.py", "fastapi", py, { kind: "py" })).toBeNull();
   });
 
+  it.each([
+    {
+      name: "absolute package child",
+      importer: "backend/app/main.py",
+      specifier: "app.core.settings",
+      files: ["backend/app/core/settings.py"],
+      expected: "backend/app/core/settings.py",
+    },
+    {
+      name: "absolute package initializer",
+      importer: "backend/app/main.py",
+      specifier: "app.core",
+      files: ["backend/app/core/__init__.py"],
+      expected: "backend/app/core/__init__.py",
+    },
+    {
+      name: "single-segment absolute package",
+      importer: "backend/main.py",
+      specifier: "app",
+      files: ["backend/app/__init__.py"],
+      expected: "backend/app/__init__.py",
+    },
+    {
+      name: "absolute package attribute uses its base candidate",
+      importer: "backend/app/main.py",
+      specifier: "app.core",
+      files: ["backend/app/core/__init__.py"],
+      expected: "backend/app/core/__init__.py",
+    },
+    {
+      name: "missing absolute child does not fall back to the package",
+      importer: "backend/app/main.py",
+      specifier: "app.core.Config",
+      files: ["backend/app/core/__init__.py", "backend/app/core.py"],
+      expected: null,
+    },
+    {
+      name: "missing absolute import does not fall back to a parent module",
+      importer: "backend/app/main.py",
+      specifier: "app.core.missing",
+      files: ["backend/app/core.py", "backend/app/core/__init__.py"],
+      expected: null,
+    },
+  ] as const)("resolves $name", ({ importer, specifier, files, expected }) => {
+    expect(resolveSpecifier(importer, specifier, new Set(files), { kind: "py" })).toBe(
+      expected,
+    );
+  });
+
   it("refuses an ambiguous Python suffix match instead of guessing", () => {
     const py = new Set(["backend/app/config.py", "worker/app/config.py"]);
     expect(
       resolveSpecifier("backend/app/main.py", "app.config", py, { kind: "py" }),
     ).toBeNull();
+  });
+
+  it("refuses a module/package match split across source roots", () => {
+    const py = new Set(["backend/app.py", "worker/app/__init__.py"]);
+    expect(resolveSpecifier("backend/main.py", "app", py, { kind: "py" })).toBeNull();
   });
 });
 
@@ -184,6 +318,65 @@ describe("buildImportEdges", () => {
       { completed: 0, total: 2 },
       { completed: 1, total: 2 },
       { completed: 2, total: 2 },
+    ]);
+  });
+
+  it("builds Python namespace/package and modern TypeScript edges from source fixtures", async () => {
+    const sources: Record<string, string> = {
+      "backend/app/api/routes/reports.py": [
+        "from . import sibling",
+        "from .. import deps",
+        "from ...shared import value",
+        "from app.core import settings",
+        "import app",
+      ].join("\n"),
+      // No __init__.py in routes/: this is a namespace package fixture.
+      "backend/app/api/routes/sibling.py": "exported = 1",
+      "backend/app/api/deps.py": "",
+      "backend/app/shared.py": "",
+      "backend/app/__init__.py": "",
+      "backend/app/core/settings.py": "",
+      "pkg/sub/mod.py": "from . import exported",
+      "pkg/sub/__init__.py": "exported = 1",
+      "src/entry.ts": `import "./modern";\nimport "./directory";`,
+      "src/modern.mts": "export const modern = true;",
+      "src/directory/index.cts": "export const directory = true;",
+    };
+    const { nodes, edges } = await buildImportEdges(
+      Object.keys(sources),
+      async (p) => sources[p],
+    );
+
+    expect(nodes).toEqual(Object.keys(sources));
+    expect(edges).toEqual([
+      {
+        from: "backend/app/api/routes/reports.py",
+        to: "backend/app/api/routes/sibling.py",
+        weight: 1,
+      },
+      {
+        from: "backend/app/api/routes/reports.py",
+        to: "backend/app/api/deps.py",
+        weight: 1,
+      },
+      {
+        from: "backend/app/api/routes/reports.py",
+        to: "backend/app/shared.py",
+        weight: 1,
+      },
+      {
+        from: "backend/app/api/routes/reports.py",
+        to: "backend/app/core/settings.py",
+        weight: 1,
+      },
+      {
+        from: "backend/app/api/routes/reports.py",
+        to: "backend/app/__init__.py",
+        weight: 1,
+      },
+      { from: "pkg/sub/mod.py", to: "pkg/sub/__init__.py", weight: 1 },
+      { from: "src/entry.ts", to: "src/modern.mts", weight: 1 },
+      { from: "src/entry.ts", to: "src/directory/index.cts", weight: 1 },
     ]);
   });
 });

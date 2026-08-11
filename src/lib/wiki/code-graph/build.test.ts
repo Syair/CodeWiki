@@ -40,6 +40,28 @@ describe("computeAreas", () => {
     expect(godNodes[0].file).toBe("src/a/three.ts");
     expect(godNodes[0].inDegree).toBe(2);
   });
+
+  it("feeds modern TypeScript edges into Area and load-bearing consumers", async () => {
+    const sources: Record<string, string> = {
+      "src/entry.ts": `import "./service";`,
+      "src/service.mts": "export const service = true;",
+      "src/types.cts": "export type Config = { enabled: boolean };",
+    };
+    const { areas, fileCount, godNodes } = await computeAreas(
+      Object.keys(sources),
+      async (p) => sources[p],
+      { minClusterSize: 1, maxAreas: 12 },
+    );
+
+    expect(fileCount).toBe(3);
+    expect(godNodes.find((node) => node.file === "src/service.mts")).toMatchObject({
+      inDegree: 1,
+      degree: 1,
+    });
+    expect(areas.flatMap((area) => area.files)).toEqual(
+      expect.arrayContaining(Object.keys(sources)),
+    );
+  });
 });
 
 describe("clusters artifact", () => {

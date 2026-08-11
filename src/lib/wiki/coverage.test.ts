@@ -10,7 +10,7 @@ import {
   computeCoverage,
 } from "./coverage";
 import { readImportGraphArtifact } from "./import-graph-cache";
-import type { ImportEdge } from "./code-graph/imports";
+import { buildImportEdges, type ImportEdge } from "./code-graph/imports";
 import { WIKI_DIR } from "./read";
 
 const page = (
@@ -143,6 +143,73 @@ describe("computeCoverage areas", () => {
 });
 
 describe("computeCoverage gap list", () => {
+  it("uses modern TypeScript import edges when ranking Coverage gaps", async () => {
+    const sources: Record<string, string> = {
+      "src/entry.ts": `import "./service";`,
+      "src/service.mts": "export const service = true;",
+    };
+    const graph = await buildImportEdges(Object.keys(sources), async (path) => sources[path]);
+    const map = buildRoutingMap([
+      page("a1", "core", "Core", "overview", ["src/service.mts"]),
+    ]);
+
+    const report = computeCoverage({
+      universe: graph.nodes,
+      edges: graph.edges,
+      map,
+    });
+    expect(report.gaps.find((gap) => gap.path === "src/service.mts")).toMatchObject({
+      tier: "mapped",
+      degree: 1,
+    });
+  });
+
+  it("carries Python relative and absolute package edges into gap areas", async () => {
+    const sources: Record<string, string> = {
+      "backend/app/api/routes/reports.py": [
+        "from . import sibling",
+        "from .. import deps",
+        "import app.core.settings",
+      ].join("\n"),
+      // routes/ is intentionally a namespace package (no __init__.py).
+      "backend/app/api/routes/sibling.py": "",
+      "backend/app/api/deps.py": "",
+      "backend/app/core/settings.py": "",
+    };
+    const graph = await buildImportEdges(Object.keys(sources), async (path) => sources[path]);
+    const map = buildRoutingMap([
+      page("a1", "api", "API", "overview", [
+        "backend/app/api/deps.py",
+        "backend/app/core/settings.py",
+      ]),
+    ]);
+
+    const report = computeCoverage({
+      universe: graph.nodes,
+      edges: graph.edges,
+      map,
+    });
+    expect(report.gaps).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          path: "backend/app/api/deps.py",
+          tier: "mapped",
+          degree: 1,
+          area: expect.objectContaining({ slug: "api" }),
+        }),
+        expect.objectContaining({
+          path: "backend/app/core/settings.py",
+          tier: "mapped",
+          degree: 1,
+          area: expect.objectContaining({ slug: "api" }),
+        }),
+      ]),
+    );
+    expect(
+      report.files.find((file) => file.path === "backend/app/api/routes/sibling.py")?.tier,
+    ).toBe("unmapped");
+  });
+
   it("ranks gaps by degree, load-bearing first, path-tiebroken; documented files excluded", () => {
     const map = buildRoutingMap([
       page("a1", "core", "Core", "overview", ["src/hub.ts", "src/leaf.ts"]),

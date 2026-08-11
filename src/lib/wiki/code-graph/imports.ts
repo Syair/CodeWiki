@@ -52,7 +52,7 @@ export const DEFAULT_EXCLUDE: readonly RegExp[] = [
   /(^|\/)__mocks__\//,
   /(^|\/)__snapshots__\//,
   /\.(test|spec)\.[cm]?[jt]sx?$/,
-  /\.d\.ts$/,
+  /\.d\.[cm]?ts$/,
   /\.config\.[cm]?[jt]s$/,
   /(^|\/)(vitest|next|eslint|tailwind|postcss)\.config\./,
   // Python test conventions: pytest collects tests/ trees, test_*.py /
@@ -95,22 +95,28 @@ export function isGraphNodePath(path: string): boolean {
  * the new key. Reuse therefore requires the entry's `policy` to equal the
  * live version.
  */
-export const IMPORT_GRAPH_POLICY_VERSION = "2";
+export const IMPORT_GRAPH_POLICY_VERSION = "3";
 
 /** Extension/index candidates tried when resolving an extensionless specifier. */
 const CANDIDATE_SUFFIXES: Record<"js" | "py", readonly string[]> = {
   js: [
     "",
     ".ts",
+    ".mts",
+    ".cts",
     ".tsx",
     ".js",
     ".jsx",
     ".mjs",
     ".cjs",
     "/index.ts",
+    "/index.mts",
+    "/index.cts",
     "/index.tsx",
     "/index.js",
     "/index.jsx",
+    "/index.mjs",
+    "/index.cjs",
   ],
   py: ["", ".py", "/__init__.py"],
 };
@@ -139,6 +145,90 @@ function dirOf(path: string): string {
 }
 
 /**
+ * The tree-sitter Python grammar puts the imported names after the
+ * `module_name` child of an `import_from_statement`.  Keep only the source
+ * name for aliases (`from . import value as alias`) and treat a wildcard as
+ * no name.  This is deliberately a syntax-level helper: resolution still
+ * decides whether the name is a real repo module or an attribute exported by
+ * the package's `__init__.py`.
+ */
+function importedPythonNames(node: Node, module: Node): string[] {
+  const names: string[] = [];
+  let skippedModule = false;
+  for (let i = 0; i < node.namedChildCount; i++) {
+    const child = node.namedChild(i);
+    // web-tree-sitter may return a distinct JS wrapper for the same native
+    // node from `childForFieldName`, so identity comparison is not reliable.
+    // The grammar places module_name first; skip that first matching child
+    // and retain a later import with the same spelling (`from foo import foo`).
+    if (!child) continue;
+    if (!skippedModule && child.type === module.type && child.text === module.text) {
+      skippedModule = true;
+      continue;
+    }
+    if (child.type === "wildcard_import") continue;
+    if (child.type === "dotted_name") {
+      names.push(child.text);
+      continue;
+    }
+    if (child.type === "aliased_import") {
+      const name = child.childForFieldName("name");
+      if (name) names.push(name.text);
+    }
+  }
+  return names;
+}
+
+/** Join Python module syntax without losing the leading relative dots. */
+function joinPythonSpecifier(module: string, name: string): string {
+  return module.endsWith(".") ? `${module}${name}` : `${module}.${name}`;
+}
+
+/** Return the first exact Python module/package candidate, module-first. */
+function exactPythonCandidate(base: string, files: ReadonlySet<string>): string | null {
+  for (const suffix of CANDIDATE_SUFFIXES.py) {
+    const cand = normalizePath(base + suffix);
+    if (files.has(cand)) return cand;
+  }
+  return null;
+}
+
+/**
+ * Match an absolute module under a nested source root.  Module files win over
+ * package `__init__.py` files deterministically; multiple source-root matches
+ * remain ambiguous and are refused rather than guessing an Area edge.
+ */
+function uniquePythonSuffix(
+  slashed: string,
+  files: ReadonlySet<string>,
+  allowModule = true,
+): string | null {
+  const moduleSuffix = `/${slashed}.py`;
+  const packageSuffix = `/${slashed}/__init__.py`;
+  const byRoot = new Map<string, { modules: string[]; packages: string[] }>();
+  for (const file of files) {
+    const isModule = allowModule && file.endsWith(moduleSuffix);
+    const isPackage = file.endsWith(packageSuffix);
+    if (!isModule && !isPackage) continue;
+    const suffix = isModule ? moduleSuffix : packageSuffix;
+    const root = file.slice(0, -suffix.length);
+    const match = byRoot.get(root) ?? { modules: [], packages: [] };
+    if (isModule) match.modules.push(file);
+    if (isPackage) match.packages.push(file);
+    byRoot.set(root, match);
+  }
+  // Distinct source roots are ambiguous even when one happens to use a module
+  // file and the other a package initializer.  Within one root, the Python
+  // module file has deterministic precedence over its same-name package.
+  if (byRoot.size !== 1) return null;
+  const [{ modules, packages }] = [...byRoot.values()];
+  if (modules.length === 1) return modules[0];
+  if (modules.length > 1) return null;
+  if (packages.length === 1) return packages[0];
+  return null;
+}
+
+/**
  * Resolve a Python dotted module specifier. Python specifiers are module
  * syntax, not paths: `from ..a.b import c` names `a.b` two package levels up
  * (one leading dot is the importer's own package; each extra dot climbs one
@@ -161,30 +251,25 @@ function resolvePySpecifier(
   if (relative) {
     const ups = relative[1].length - 1;
     const rest = relative[2];
-    let dir = dirOf(importer);
+    const importerDir = dirOf(importer);
+    const depth = importerDir === "" ? 0 : importerDir.split("/").length;
+    // A relative level is measured from the importer's package.  Reaching the
+    // repository root would be an "attempted relative import beyond top-level
+    // package" in Python; importantly, do not let normalizePath turn it into a
+    // plausible root-level edge.
+    if (ups >= depth) return null;
+    let dir = importerDir;
     for (let i = 0; i < ups; i++) dir = dirOf(dir);
     const base = rest ? `${dir}/${rest.split(".").join("/")}` : dir;
-    for (const suffix of CANDIDATE_SUFFIXES.py) {
-      const cand = normalizePath(base + suffix);
-      if (files.has(cand)) return cand;
-    }
+    const direct = exactPythonCandidate(base, files);
+    if (direct) return direct;
     return null;
   }
 
   const slashed = specifier.split(".").join("/");
-  for (const suffix of CANDIDATE_SUFFIXES.py) {
-    const cand = normalizePath(slashed + suffix);
-    if (files.has(cand)) return cand;
-  }
-  const asModule = `/${slashed}.py`;
-  const asPackage = `/${slashed}/__init__.py`;
-  let match: string | null = null;
-  for (const file of files) {
-    if (!file.endsWith(asModule) && !file.endsWith(asPackage)) continue;
-    if (match !== null) return null; // ambiguous across source roots — refuse
-    match = file;
-  }
-  return match;
+  const direct = exactPythonCandidate(slashed, files);
+  if (direct) return direct;
+  return uniquePythonSuffix(slashed, files);
 }
 
 /**
@@ -236,13 +321,23 @@ function collectSpecifiers(root: Node, lang: LangId): string[] {
       if (node.type === "import_from_statement") {
         // `from .x import y` — the module sits in the module_name field; a
         // `relative_import` keeps its leading dots, which resolution needs.
+        // Every from-import contributes its base module (`M`), which covers
+        // attributes exported by M's package initializer, and non-wildcard
+        // names contribute a child-module candidate (`M.name`).  The generic
+        // resolver stays exact: it must not guess that a missing child is an
+        // attribute of the parent, because `from .missing import x` is then a
+        // false edge to the current package's __init__.py.
         const mod = node.childForFieldName("module_name");
-        if (mod) out.push(mod.text);
+        if (mod) {
+          const names = importedPythonNames(node, mod);
+          out.push(mod.text);
+          for (const name of names) out.push(joinPythonSpecifier(mod.text, name));
+        }
       } else if (node.type === "import_statement") {
-        // Plain `import a.b.c` — collect only *dotted* names: a single-segment
-        // `import os` is almost always external, and a same-named repo module
-        // would be a resolution guess, not evidence. Dotted names that don't
-        // exist in the repo simply fail resolution, which is the right outcome.
+        // Plain `import a.b.c` (including a single-segment package).  Whether a
+        // name is external is a resolver question: a known `app.py` or
+        // `app/__init__.py` in the repo is evidence, while `os`/`json` simply
+        // fail resolution against the current file set.
         for (let i = 0; i < node.namedChildCount; i++) {
           const child = node.namedChild(i);
           const dotted =
@@ -251,7 +346,7 @@ function collectSpecifiers(root: Node, lang: LangId): string[] {
               : child?.type === "aliased_import"
                 ? child.childForFieldName("name")
                 : null;
-          if (dotted && dotted.text.includes(".")) out.push(dotted.text);
+          if (dotted) out.push(dotted.text);
         }
       }
     } else {
