@@ -8,6 +8,13 @@ import {
   MAX_SLICE_EDGES,
   MAX_FRONTIER_EDGES,
   MAX_SLICE_EVIDENCE_CHARS,
+  MAX_NEARBY_PAGES,
+  MAX_SCOUT_EVIDENCE_CHARS,
+  MAX_SCOUT_EVIDENCE_TOKENS,
+  MAX_SCOUT_PAGE_FIELD_CHARS,
+  SCOUT_CHARS_PER_TOKEN,
+  boundScoutSliceEvidence,
+  serializeScoutSliceEvidence,
   type PlanningSlice,
 } from "./planning-slices";
 import type { CoverageGap, AreaCoverage } from "./coverage";
@@ -114,6 +121,125 @@ describe("buildPlanningSlices", () => {
     expect(brief.pages.map((page) => page.id)).toEqual(["areaA", "nearby"]);
     expect(slice.planningBrief).not.toContain("unrelatedArea");
     expect(slice.planningBrief).not.toContain("unrelated");
+  });
+
+  it("ranks and caps a hot file's nearby Pages deterministically", () => {
+    const hot = "src/hot.ts";
+    const local = "src/local.ts";
+    const hotPageIds = Array.from({ length: 1_200 }, (_, index) =>
+      `hot-${String(index).padStart(4, "0")}`,
+    );
+    const docs = Object.fromEntries(
+      [...hotPageIds].reverse().map((id) => [id, [hot]]),
+    );
+    docs.local = [hot, local];
+    const map = routingMap({ app: [hot] }, docs);
+    const longField = "A very long title and purpose. ".repeat(500);
+    for (const page of map.pages) {
+      page.title = longField;
+      page.purpose = longField;
+    }
+    const [slice] = buildPlanningSlices({
+      gaps: [gap(hot, 5, "app")],
+      edges: [edge(hot, local)],
+      areas: [],
+      map,
+    });
+
+    expect(slice.nearbyPages).toHaveLength(MAX_NEARBY_PAGES);
+    expect(slice.nearbyPages[0]?.id).toBe("local"); // two-file overlap wins
+    expect(slice.nearbyPages.every((page) => page.title.length <= MAX_SCOUT_PAGE_FIELD_CHARS)).toBe(true);
+    expect(slice.nearbyPages.every((page) => page.purpose.length <= MAX_SCOUT_PAGE_FIELD_CHARS)).toBe(true);
+    const boundedSerialization = serializeScoutSliceEvidence({
+      areaContext: slice.areaContext ?? [],
+      nearbyPages: slice.nearbyPages,
+      planningBrief: slice.planningBrief,
+    });
+    expect(boundedSerialization.length).toBeLessThanOrEqual(MAX_SCOUT_EVIDENCE_CHARS);
+    expect(Math.ceil(boundedSerialization.length / SCOUT_CHARS_PER_TOKEN)).toBeLessThanOrEqual(
+      MAX_SCOUT_EVIDENCE_TOKENS,
+    );
+    expect(slice.nearbyPages.slice(1).map((page) => page.id)).toEqual(
+      ["app", ...hotPageIds].slice(0, MAX_NEARBY_PAGES - 1),
+    );
+    const brief = JSON.parse(slice.planningBrief ?? "{}") as {
+      pages: Array<{ id: string }>;
+    };
+    expect(brief.pages.map((page) => page.id)).toContain("app");
+    expect(brief.pages.map((page) => page.id)).toContain("local");
+
+    const normalized = boundScoutSliceEvidence({
+      areaContext: [
+        {
+          id: "app",
+          title: longField,
+          type: "overview",
+          role: "area",
+          parent: null,
+          purpose: longField,
+        },
+        {
+          id: "root",
+          title: longField,
+          type: "overview",
+          role: "category",
+          parent: null,
+          purpose: longField,
+        },
+        ...Array.from({ length: 20 }, (_, index) => ({
+          id: `ancestor-${index}`,
+          title: longField,
+          type: "overview" as const,
+          role: "category" as const,
+          parent: null,
+          purpose: longField,
+        })),
+      ],
+      nearbyPages: [
+        {
+          id: "local",
+          title: longField,
+          type: "module",
+          role: "content",
+          parent: "app",
+          purpose: longField,
+        },
+        ...hotPageIds.map((id) => ({
+          id,
+          title: longField,
+          type: "module" as const,
+          role: "content" as const,
+          parent: "app",
+          purpose: longField,
+        })),
+      ],
+      planningBrief: "not-json ".repeat(10_000),
+    });
+    const normalizedSerialization = serializeScoutSliceEvidence(normalized);
+    expect(normalizedSerialization.length).toBeLessThanOrEqual(MAX_SCOUT_EVIDENCE_CHARS);
+    expect(Math.ceil(normalizedSerialization.length / SCOUT_CHARS_PER_TOKEN)).toBeLessThanOrEqual(
+      MAX_SCOUT_EVIDENCE_TOKENS,
+    );
+    expect(normalized.areaContext.some((page) => page.role === "area")).toBe(true);
+    expect(normalized.areaContext[0]?.id).toBe("app");
+    expect(normalized.areaContext.map((page) => page.id)).toContain("root");
+    expect(normalized.nearbyPages[0]?.id).toBe("local");
+    expect(JSON.parse(normalized.planningBrief ?? "{}")).toHaveProperty("pages");
+
+    // Reverse-index insertion order must not affect the relevance order.
+    const reorderedDocs = Object.fromEntries(
+      [...hotPageIds].map((id) => [id, [hot]]),
+    );
+    reorderedDocs.local = [hot, local];
+    const [reordered] = buildPlanningSlices({
+      gaps: [gap(hot, 5, "app")],
+      edges: [edge(hot, local)],
+      areas: [],
+      map: routingMap({ app: [hot] }, reorderedDocs),
+    });
+    expect(reordered.nearbyPages.map((page) => page.id)).toEqual(
+      slice.nearbyPages.map((page) => page.id),
+    );
   });
 
   it("puts one-hop neighbours (incl. documented connectors) in contextFiles, not seedGaps", () => {

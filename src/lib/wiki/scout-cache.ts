@@ -30,13 +30,20 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { contentHash } from "@/lib/drift/hash";
 import type { ScoutResult } from "./scout-run";
+import {
+  boundScoutSliceEvidence,
+  MAX_SCOUT_CACHE_CHARS,
+  MAX_SCOUT_CACHE_TOKENS,
+  type NearbyPage,
+  withinScoutBudget,
+} from "./planning-slices";
 
 /**
  * Bumped when a change to `ScoutOutputSchema` (or scout post-processing) would
  * alter a cached result *without* changing the prompt text — a prompt edit
  * already invalidates on its own, since the prompt is part of the key.
  */
-export const SCOUT_CACHE_VERSION = 5;
+export const SCOUT_CACHE_VERSION = 6;
 
 /** Sentinel hash for a scoped file that could not be read (e.g. since-deleted). */
 const MISSING = "∅"; // ∅
@@ -82,7 +89,10 @@ export function computeScoutCacheKey(input: {
     agent: input.agentId,
     model: input.model ?? null,
     effort: input.effort ?? null,
-    prompt: input.prompt,
+    // Callers normally pass buildScoutPrompt's bounded output. Keep this
+    // primitive safe for direct use as well so the key never serializes an
+    // unbounded prompt by accident.
+    prompt: input.prompt.slice(0, MAX_SCOUT_CACHE_CHARS),
     evidence: input.evidenceHash,
   });
   return createHash("sha256").update(payload, "utf8").digest("hex");
@@ -98,13 +108,21 @@ export function computeScoutEvidenceHash(input: {
   areaContext: unknown;
   nearbyPages: unknown;
 }): string {
+  const normalized = boundScoutSliceEvidence({
+    areaContext: Array.isArray(input.areaContext)
+      ? (input.areaContext as NearbyPage[])
+      : [],
+    nearbyPages: Array.isArray(input.nearbyPages)
+      ? (input.nearbyPages as NearbyPage[])
+      : [],
+  });
   const payload = JSON.stringify({
     v: SCOUT_CACHE_VERSION,
     files: Object.keys(input.fileHashes)
       .sort()
       .map((path) => [path, input.fileHashes[path]]),
-    areas: input.areaContext,
-    nearbyPages: input.nearbyPages,
+    areas: normalized.areaContext,
+    nearbyPages: normalized.nearbyPages,
   });
   return createHash("sha256").update(payload, "utf8").digest("hex");
 }
@@ -120,6 +138,7 @@ export async function readScoutCache(
 ): Promise<ScoutResult | null> {
   try {
     const raw = await readFile(join(dir, `${key}.json`), "utf8");
+    if (!withinScoutBudget(raw, MAX_SCOUT_CACHE_CHARS, MAX_SCOUT_CACHE_TOKENS)) return null;
     const parsed = JSON.parse(raw) as unknown;
     if (
       !parsed ||
@@ -146,8 +165,17 @@ export async function writeScoutCache(
   result: ScoutResult,
 ): Promise<void> {
   try {
+    const nearbyPages = boundScoutSliceEvidence({
+      nearbyPages: result.nearbyPages,
+    }).nearbyPages;
+    const bounded: ScoutResult = { ...result, nearbyPages };
+    const serialized = JSON.stringify(bounded);
+    // An unusually large Agent response should not turn the persistent cache
+    // into an unbounded payload. It remains a successful live result; only the
+    // advisory reuse entry is skipped and the next run can scout again.
+    if (!withinScoutBudget(serialized, MAX_SCOUT_CACHE_CHARS, MAX_SCOUT_CACHE_TOKENS)) return;
     await mkdir(dir, { recursive: true });
-    await writeFile(join(dir, `${key}.json`), JSON.stringify(result), "utf8");
+    await writeFile(join(dir, `${key}.json`), serialized, "utf8");
   } catch {
     // best-effort — the next run simply misses and re-scouts.
   }

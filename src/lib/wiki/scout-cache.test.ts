@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtemp, mkdir, writeFile, rm, readdir } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, rm, readdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -11,7 +11,12 @@ import {
 } from "./scout-cache";
 import { withScoutCache, proposeSliceScout } from "./scout-run";
 import type { ScoutResult } from "./scout-run";
-import type { PlanningSlice } from "./planning-slices";
+import {
+  MAX_NEARBY_PAGES,
+  MAX_SCOUT_CACHE_CHARS,
+  MAX_SCOUT_PAGE_FIELD_CHARS,
+  type PlanningSlice,
+} from "./planning-slices";
 
 const slice = (over: Partial<PlanningSlice> = {}): PlanningSlice => ({
   id: "area:auth",
@@ -167,6 +172,25 @@ describe("readScoutCache / writeScoutCache", () => {
     const nested = join(dir, "a", "b", "scouts");
     await writeScoutCache(nested, "k", result());
     expect(await readScoutCache(nested, "k")).toEqual(result());
+  });
+
+  it("bounds a hot-file result before cache serialization", async () => {
+    const nearbyPages = Array.from({ length: 2_000 }, (_, index) => ({
+      id: `hot-${index}`,
+      title: `Hot page ${index} ${"title ".repeat(500)}`,
+      type: "module" as const,
+      role: "content" as const,
+      parent: "auth",
+      purpose: `A page citing the hot file. ${"purpose ".repeat(500)}`,
+    }));
+    await writeScoutCache(dir, "hot", result({ nearbyPages }));
+
+    const raw = await readFile(join(dir, "hot.json"), "utf8");
+    expect(raw.length).toBeLessThanOrEqual(MAX_SCOUT_CACHE_CHARS);
+    const cached = await readScoutCache(dir, "hot");
+    expect(cached?.nearbyPages).toHaveLength(MAX_NEARBY_PAGES);
+    expect(cached?.nearbyPages.every((page) => page.title.length <= MAX_SCOUT_PAGE_FIELD_CHARS)).toBe(true);
+    expect(cached?.nearbyPages.every((page) => page.purpose.length <= MAX_SCOUT_PAGE_FIELD_CHARS)).toBe(true);
   });
 });
 

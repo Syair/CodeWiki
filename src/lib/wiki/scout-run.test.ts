@@ -7,7 +7,12 @@ import {
   SCOUT_CONCURRENCY,
   type ScoutOneResult,
 } from "./scout-run";
-import type { PlanningSlice } from "./planning-slices";
+import {
+  MAX_NEARBY_PAGES,
+  MAX_SCOUT_PROMPT_CHARS,
+  MAX_SCOUT_PAGE_FIELD_CHARS,
+  type PlanningSlice,
+} from "./planning-slices";
 
 const fence = (o: unknown) => "```json\n" + JSON.stringify(o) + "\n```";
 
@@ -50,6 +55,52 @@ describe("buildScoutPrompt", () => {
     expect(p).toContain("src/auth/login.ts");
     expect(p).toContain("Frontend ↔ API");
     expect(p).toContain("do NOT treat as targets");
+  });
+
+  it("bounds prompt serialization for a hot file with thousands of nearby Pages", () => {
+    const nearbyPages = [
+      {
+        id: "local",
+        title: `Local page ${"title ".repeat(500)}`,
+        type: "module" as const,
+        role: "content" as const,
+        parent: "auth",
+        purpose: `The highest-ranked local page. ${"purpose ".repeat(500)}`,
+      },
+      ...Array.from({ length: 1_999 }, (_, index) => ({
+        id: `hot-${index}`,
+        title: `Hot page ${index} ${"title ".repeat(500)}`,
+        type: "module" as const,
+        role: "content" as const,
+        parent: "auth",
+        purpose: "A page citing the hot file.",
+      })),
+    ];
+    const prompt = buildScoutPrompt({
+      slice: slice({
+        nearbyPages,
+        areaContext: [
+          {
+            id: "auth",
+            title: "Auth",
+            type: "overview",
+            role: "area",
+            parent: null,
+            purpose: "Authentication area",
+          },
+        ],
+        planningBrief: "x".repeat(MAX_SCOUT_PROMPT_CHARS * 2),
+      }),
+    });
+
+    expect(nearbyPages.length).toBeGreaterThan(MAX_NEARBY_PAGES);
+    expect(prompt.length).toBeLessThanOrEqual(MAX_SCOUT_PROMPT_CHARS);
+    expect(prompt).toContain("## Your task");
+    expect(prompt).toContain("Output discipline (strict)");
+    expect(prompt).toContain("Hot page 0");
+    expect(prompt).toContain("Local page");
+    expect(prompt).toContain("Auth");
+    expect(nearbyPages[0].title.length).toBeGreaterThan(MAX_SCOUT_PAGE_FIELD_CHARS);
   });
 });
 

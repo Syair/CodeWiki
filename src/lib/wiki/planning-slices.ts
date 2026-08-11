@@ -61,9 +61,48 @@ export const MAX_SLICE_EDGES = 80;
 export const MAX_FRONTIER_EDGES = 40;
 /** Max wiki pages serialized into the local Planning Brief. */
 export const MAX_BRIEF_PAGES = 24;
+/** Max Area/ancestor pages retained as the structural part of local context. */
+export const MAX_BRIEF_AREA_PAGES = 8;
+/** Max nearby Pages retained in a slice's reusable scout evidence. */
+export const MAX_NEARBY_PAGES = 24;
 /** Ceiling on the serialized evidence payload (seeds + context + edges +
  * brief) — ~8k tokens at 4 chars/token, well inside every Agent's window. */
 export const MAX_SLICE_EVIDENCE_CHARS = 32_000;
+/** Conservative mixed-text estimate used whenever a character budget is
+ * translated to a token budget. Source paths and prose are intentionally
+ * budgeted at four characters per token rather than relying on a provider
+ * tokenizer that differs between Agent adapters. */
+export const SCOUT_CHARS_PER_TOKEN = 4;
+/** Total prompt budget, including fixed instructions and all slice evidence. */
+export const MAX_SCOUT_PROMPT_CHARS = MAX_SLICE_EVIDENCE_CHARS;
+export const MAX_SCOUT_PROMPT_TOKENS = Math.floor(
+  MAX_SCOUT_PROMPT_CHARS / SCOUT_CHARS_PER_TOKEN,
+);
+/** Headroom reserved for fixed scout instructions, targets, and edge lists. */
+export const SCOUT_PROMPT_HEADROOM_CHARS = 12_000;
+/** Total Area/nearby/brief evidence budget before it enters a prompt/cache. */
+export const MAX_SCOUT_EVIDENCE_CHARS =
+  MAX_SCOUT_PROMPT_CHARS - SCOUT_PROMPT_HEADROOM_CHARS;
+export const MAX_SCOUT_EVIDENCE_TOKENS = Math.floor(
+  MAX_SCOUT_EVIDENCE_CHARS / SCOUT_CHARS_PER_TOKEN,
+);
+/** Total on-disk ScoutResult budget. Oversized results are not cached. */
+export const MAX_SCOUT_CACHE_CHARS = MAX_SLICE_EVIDENCE_CHARS;
+export const MAX_SCOUT_CACHE_TOKENS = Math.floor(
+  MAX_SCOUT_CACHE_CHARS / SCOUT_CHARS_PER_TOKEN,
+);
+
+/** Check both sides of the shared mixed-text budget contract. */
+export function withinScoutBudget(
+  value: string,
+  maxChars: number,
+  maxTokens: number,
+): boolean {
+  return (
+    value.length <= maxChars &&
+    Math.ceil(value.length / SCOUT_CHARS_PER_TOKEN) <= maxTokens
+  );
+}
 
 /** A page as a slice points at it — enough to dedup and show at review. */
 export type NearbyPage = {
@@ -74,6 +113,124 @@ export type NearbyPage = {
   parent: string | null;
   purpose: string;
 };
+
+/**
+ * The evidence fields shared by the scout prompt, evidence hash, and result
+ * cache. Keeping this bound in one place prevents a prompt from seeing one
+ * view of the local wiki while the cache fingerprints or persists another.
+ */
+export type ScoutSliceEvidence = {
+  nearbyPages: NearbyPage[];
+  areaContext: NearbyPage[];
+  planningBrief?: string;
+};
+
+/** Canonical serialization used for the evidence-size invariant and hashing. */
+export function serializeScoutSliceEvidence(evidence: ScoutSliceEvidence): string {
+  return JSON.stringify({
+    areaContext: evidence.areaContext,
+    nearbyPages: evidence.nearbyPages,
+    planningBrief: evidence.planningBrief,
+  });
+}
+
+/** Max characters retained for each user-authored page field in scout evidence. */
+export const MAX_SCOUT_PAGE_FIELD_CHARS = 256;
+
+/** Shorten one field deterministically; this is safe inside JSON string values. */
+export function boundScoutText(value: string | undefined, maxChars: number): string | undefined {
+  if (value === undefined) return undefined;
+  if (value.length <= maxChars) return value;
+  if (maxChars <= 1) return value.slice(0, maxChars);
+  return `${value.slice(0, maxChars - 1)}…`;
+}
+
+/**
+ * Apply the shared cardinality/character bounds at every Agent-facing seam.
+ * `buildPlanningSlices` already returns bounded fields, but callers such as
+ * tests and scout-ahead can construct a PlanningSlice directly; normalizing
+ * here keeps those paths subject to the same prompt/cache contract.
+ */
+export function boundScoutSliceEvidence(input: {
+  nearbyPages: readonly NearbyPage[];
+  areaContext?: readonly NearbyPage[];
+  planningBrief?: string;
+}): ScoutSliceEvidence {
+  // `areaContextFor` supplies current Area → ancestor order. Preserve that
+  // caller order so a cardinality reduction never drops the current Area in
+  // favour of a lexically earlier ancestor; boundary areaIds are stable.
+  const rawArea = [...(input.areaContext ?? [])].slice(0, MAX_BRIEF_AREA_PAGES);
+  const rawNearby = input.nearbyPages.slice(0, MAX_NEARBY_PAGES);
+  const hasBrief = input.planningBrief !== undefined;
+
+  const normalizePage = (page: NearbyPage, fieldChars: number): NearbyPage => ({
+    id: boundScoutText(page.id, fieldChars) ?? "",
+    title: boundScoutText(page.title, fieldChars) ?? "",
+    type: page.type,
+    role: page.role,
+    parent: boundScoutText(page.parent ?? undefined, fieldChars) ?? null,
+    purpose: boundScoutText(page.purpose, fieldChars) ?? "",
+  });
+
+  const build = (fieldChars: number, areaLimit: number, nearbyLimit: number): ScoutSliceEvidence => {
+    const areaEntries = rawArea
+      .slice(0, areaLimit)
+      .map((page) => ({ sourceId: page.id, page: normalizePage(page, fieldChars) }));
+    const nearbyEntries = rawNearby
+      .slice(0, nearbyLimit)
+      .map((page) => ({ sourceId: page.id, page: normalizePage(page, fieldChars) }));
+    const areaContext = areaEntries.map(({ page }) => page);
+    const nearbyPages = nearbyEntries.map(({ page }) => page);
+    const pages = [...areaEntries, ...nearbyEntries]
+      .filter(
+        (entry, index, all) =>
+          all.findIndex((candidate) => candidate.sourceId === entry.sourceId) === index,
+      )
+      .map(({ page }) => page)
+      .slice(0, MAX_BRIEF_PAGES);
+    return {
+      areaContext,
+      nearbyPages,
+      planningBrief: hasBrief || pages.length > 0 ? JSON.stringify({ pages }) : undefined,
+    };
+  };
+
+  let fieldChars = MAX_SCOUT_PAGE_FIELD_CHARS;
+  let areaLimit = rawArea.length;
+  let nearbyLimit = rawNearby.length;
+  let evidence = build(fieldChars, areaLimit, nearbyLimit);
+  while (
+    !withinScoutBudget(
+      serializeScoutSliceEvidence(evidence),
+      MAX_SCOUT_EVIDENCE_CHARS,
+      MAX_SCOUT_EVIDENCE_TOKENS,
+    )
+  ) {
+    if (fieldChars > 32) {
+      fieldChars = Math.max(32, Math.floor(fieldChars / 2));
+    } else if (nearbyLimit > 1) {
+      nearbyLimit = Math.max(1, Math.floor(nearbyLimit / 2));
+    } else if (areaLimit > 1) {
+      areaLimit = 1;
+    } else {
+      // At this point the bounded page set is tiny. One final field reduction
+      // guarantees termination while retaining the current Area/ancestor
+      // representative whenever one was supplied.
+      fieldChars = 8;
+      nearbyLimit = Math.min(nearbyLimit, 1);
+      areaLimit = Math.min(areaLimit, 1);
+    }
+    evidence = build(fieldChars, areaLimit, nearbyLimit);
+    if (fieldChars === 8 && nearbyLimit <= 1 && areaLimit <= 1) break;
+  }
+
+  // The loop's minimum page fields are small enough for this final shape; the
+  // explicit serialization check documents the invariant used by prompt and
+  // cache callers and protects future edits from accidentally reintroducing
+  // an unbounded planningBrief fragment.
+  if (serializeScoutSliceEvidence(evidence).length <= MAX_SCOUT_EVIDENCE_CHARS) return evidence;
+  return build(1, Math.min(areaLimit, 1), Math.min(nearbyLimit, 1));
+}
 
 export type PlanningSlice = {
   /** Stable, content-derived id (`area:<id>`, `community:<path>`, `boundary:<a>|<b>`). */
@@ -181,50 +338,85 @@ function edgesAmong(
     .sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to));
 }
 
-/** Nearby existing pages from the reverse index over the supplied files. */
+/** Structural roles outrank leaf pages only after source-overlap relevance. */
+function nearbyRoleRank(role: Role): number {
+  return role === "area" ? 2 : role === "category" ? 1 : 0;
+}
+
+/**
+ * Nearby existing pages from the reverse index over the supplied files.
+ *
+ * Relevance is deterministic and source-grounded: pages citing more target
+ * (seed) files rank first, then pages citing more total supplied files
+ * (targets + local connectors), then structural Area/Category pages, title,
+ * and finally id. The final id tie-break means a hot file cited by thousands
+ * of Pages cannot make output order depend on reverse-index insertion order.
+ * The cardinality cap is applied after ranking, before any prompt/cache path.
+ */
 function nearbyPagesFor(
-  files: readonly string[],
+  seedFiles: readonly string[],
+  contextFiles: readonly string[],
   map: RoutingMap,
 ): NearbyPage[] {
   const pageById = new Map(map.pages.map((p) => [p.id, p]));
-  const ids = new Set<string>();
-  for (const f of files) for (const id of map.byFile[f] ?? []) ids.add(id);
-  return [...ids]
-    .map((id) => pageById.get(id))
-    .filter((p): p is NonNullable<typeof p> => Boolean(p))
-    .map((p) => ({
-      id: p.id,
-      title: p.title,
-      type: p.type,
-      role: roleOf(p),
-      parent: p.parent,
-      purpose: p.purpose,
-    }))
-    .sort((a, b) => a.id.localeCompare(b.id));
-}
-
-function areaContextFor(areaIds: readonly string[], map: RoutingMap): NearbyPage[] {
-  const pageById = new Map(map.pages.map((page) => [page.id, page]));
-  const ids = new Set<string>();
-  for (const areaId of areaIds) {
-    let page = pageById.get(areaId);
-    while (page) {
-      ids.add(page.id);
-      page = page.parent ? pageById.get(page.parent) : undefined;
+  const seedSet = new Set(seedFiles);
+  const files = [...new Set([...seedFiles, ...contextFiles])];
+  const hits = new Map<string, { seedFiles: number; totalFiles: number }>();
+  for (const file of files) {
+    // A malformed reverse index can repeat a page id; one citation per file
+    // is the relevance unit, so duplicates must not inflate a page's score.
+    for (const id of new Set(map.byFile[file] ?? [])) {
+      if (!pageById.has(id)) continue;
+      const score = hits.get(id) ?? { seedFiles: 0, totalFiles: 0 };
+      score.totalFiles += 1;
+      if (seedSet.has(file)) score.seedFiles += 1;
+      hits.set(id, score);
     }
   }
-  return [...ids]
-    .map((id) => pageById.get(id))
-    .filter((page): page is NonNullable<typeof page> => Boolean(page))
-    .map((page) => ({
+
+  return [...hits.entries()]
+    .map(([id, score]) => ({ page: pageById.get(id)!, score }))
+    .sort(
+      (a, b) =>
+        b.score.seedFiles - a.score.seedFiles ||
+        b.score.totalFiles - a.score.totalFiles ||
+        nearbyRoleRank(roleOf(b.page)) - nearbyRoleRank(roleOf(a.page)) ||
+        a.page.title.localeCompare(b.page.title) ||
+        a.page.id.localeCompare(b.page.id),
+    )
+    .slice(0, MAX_NEARBY_PAGES)
+    .map(({ page }) => ({
       id: page.id,
       title: page.title,
       type: page.type,
       role: roleOf(page),
       parent: page.parent,
       purpose: page.purpose,
-    }))
-    .sort((a, b) => a.id.localeCompare(b.id));
+    }));
+}
+
+function areaContextFor(areaIds: readonly string[], map: RoutingMap): NearbyPage[] {
+  const pageById = new Map(map.pages.map((page) => [page.id, page]));
+  const pages: NearbyPage[] = [];
+  const seen = new Set<string>();
+  for (const areaId of areaIds) {
+    let page = pageById.get(areaId);
+    while (page) {
+      if (!seen.has(page.id)) {
+        seen.add(page.id);
+        pages.push({
+          id: page.id,
+          title: page.title,
+          type: page.type,
+          role: roleOf(page),
+          parent: page.parent,
+          purpose: page.purpose,
+        });
+      }
+      page = page.parent ? pageById.get(page.parent) : undefined;
+    }
+  }
+  return pages;
 }
 
 /** Connected components among a set of files, using only edges internal to it. */
@@ -466,28 +658,25 @@ export function buildPlanningSlices(input: {
         )
         .slice(0, MAX_FRONTIER_EDGES)
         .sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to));
-      const nearbyPages = nearbyPagesFor(supplied, map);
+      const nearbyPages = nearbyPagesFor(seedGaps, contextFiles, map);
       const areaContext = areaContextFor(areaIds, map);
-      const localPages = [...areaContext, ...nearbyPages]
-        .filter(
-          (page, index, pages) =>
-            pages.findIndex((candidate) => candidate.id === page.id) === index,
-        )
-        .slice(0, MAX_BRIEF_PAGES);
-      const planningBrief = JSON.stringify({ pages: localPages });
+      const boundedEvidence = boundScoutSliceEvidence({
+        nearbyPages,
+        areaContext,
+      });
       const evidenceChars = JSON.stringify({
         seedGaps,
         contextFiles,
         edges: keptEdges,
-        planningBrief,
+        planningBrief: boundedEvidence.planningBrief,
       }).length;
       return {
         contextFiles,
         keptEdges,
         frontierEdges,
-        nearbyPages,
-        areaContext,
-        planningBrief,
+        nearbyPages: boundedEvidence.nearbyPages,
+        areaContext: boundedEvidence.areaContext,
+        planningBrief: boundedEvidence.planningBrief,
         evidenceChars,
       };
     };

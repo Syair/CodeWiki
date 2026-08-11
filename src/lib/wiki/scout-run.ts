@@ -22,7 +22,13 @@ import { generateValidatedJson } from "./agent-json";
 import { extractJson } from "./extract";
 import { ProposedPageSchema } from "./outline-schema";
 import { TITLE_RULE_PROMPT, flagRunbookTitle } from "./title-rule";
-import type { PlanningSlice } from "./planning-slices";
+import {
+  boundScoutSliceEvidence,
+  MAX_SCOUT_PROMPT_CHARS,
+  MAX_SCOUT_PROMPT_TOKENS,
+  withinScoutBudget,
+  type PlanningSlice,
+} from "./planning-slices";
 import {
   computeScoutCacheKey,
   computeScoutEvidenceHash,
@@ -101,13 +107,18 @@ export function buildScoutPrompt(input: {
   validationErrors?: string[];
 }): string {
   const { slice } = input;
+  const evidence = boundScoutSliceEvidence({
+    nearbyPages: slice.nearbyPages,
+    areaContext: slice.areaContext,
+    planningBrief: slice.planningBrief,
+  });
   const crosses =
     slice.kind === "boundary"
       ? `This is a **cross-Area boundary** between: ${slice.areaTitles.join(" ↔ ")}. Prefer a Flow that follows the behavior *across* that boundary.`
       : `This is the **area** "${slice.areaTitles[0] ?? "Unmapped community"}".`;
 
-  const nearby = slice.nearbyPages.length
-    ? slice.nearbyPages
+  const nearby = evidence.nearbyPages.length
+    ? evidence.nearbyPages
         .map((p) => `- ${p.title} (${p.type}, ${p.role}) — ${p.purpose}`)
         .join("\n")
     : "- (none yet)";
@@ -122,15 +133,17 @@ export function buildScoutPrompt(input: {
           .map((e) => `- ${e}`)
           .join("\n")}\n\nRegenerate the JSON, fixing them. Fenced JSON only.`
       : "";
-  const planningBrief = slice.planningBrief
-    ? `\n## Local Planning Brief\n\n\`\`\`json\n${slice.planningBrief}\n\`\`\``
+  const planningBrief = evidence.planningBrief
+    ? `\n## Local Planning Brief\n\n\`\`\`json\n${evidence.planningBrief}\n\`\`\``
     : "";
 
-  return `You are scouting one **planning slice** of a codebase for CodeWiki — proposing the wiki pages that document it. ${crosses}
+  const prompt = `You are scouting one **planning slice** of a codebase for CodeWiki — proposing the wiki pages that document it. ${crosses}
 
 ## Target gaps (undocumented — the files this slice exists to cover)
 
 ${fileList(slice.seedGaps)}
+
+${planningBrief}
 
 ## Context files (already-documented or neighbouring — for your understanding only; do NOT treat as targets)
 
@@ -143,8 +156,6 @@ ${edgeList}
 ## Nearby existing pages (avoid duplicating these)
 
 ${nearby}
-
-${planningBrief}
 
 ## Your task
 
@@ -181,6 +192,24 @@ Respond with **ONLY a single fenced JSON code block** — no prose.
 \`\`\`
 
 Make sure the JSON parses, with no trailing commas.${retry}`;
+
+  // Keep the final prompt (the exact value folded into the cache key) bounded
+  // even for directly-constructed slices with unusually long evidence. Keep
+  // the task/output contract at the tail so truncation never removes the
+  // instructions that make a scout response parseable.
+  if (withinScoutBudget(prompt, MAX_SCOUT_PROMPT_CHARS, MAX_SCOUT_PROMPT_TOKENS)) {
+    return prompt;
+  }
+  const taskMarker = "\n## Your task\n";
+  const taskStart = prompt.indexOf(taskMarker);
+  if (taskStart >= 0) {
+    const task = prompt.slice(taskStart);
+    if (task.length < MAX_SCOUT_PROMPT_CHARS) {
+      return `${prompt.slice(0, MAX_SCOUT_PROMPT_CHARS - task.length)}${task}`;
+    }
+    return task.slice(0, MAX_SCOUT_PROMPT_CHARS);
+  }
+  return prompt.slice(0, MAX_SCOUT_PROMPT_CHARS);
 }
 
 /* ------------------------------------------------------------------------ */
@@ -261,6 +290,11 @@ export async function proposeSliceScout(input: {
     onValidationRetry: input.onValidationRetry,
   });
   if (!outcome.ok) return { ok: false, error: outcome.error };
+  const boundedEvidence = boundScoutSliceEvidence({
+    nearbyPages: input.slice.nearbyPages,
+    areaContext: input.slice.areaContext,
+    planningBrief: input.slice.planningBrief,
+  });
   return {
     ok: true,
     result: {
@@ -268,7 +302,7 @@ export async function proposeSliceScout(input: {
       kind: input.slice.kind,
       areaIds: input.slice.areaIds,
       areaTitles: input.slice.areaTitles,
-      nearbyPages: input.slice.nearbyPages,
+      nearbyPages: boundedEvidence.nearbyPages,
       evidenceHash: "",
       candidates: outcome.value.candidates,
       handoffs: outcome.value.handoffs,
@@ -299,14 +333,19 @@ export async function scoutEvidenceHashForSlice(
   slice: PlanningSlice,
   cwd: string,
 ): Promise<string> {
+  const boundedEvidence = boundScoutSliceEvidence({
+    nearbyPages: slice.nearbyPages,
+    areaContext: slice.areaContext,
+    planningBrief: slice.planningBrief,
+  });
   const scopedFiles = [...slice.seedGaps, ...slice.contextFiles];
   const fileHashes = await hashSliceFiles(scopedFiles, (path) =>
     readFile(join(cwd, path), "utf8"),
   );
   return computeScoutEvidenceHash({
     fileHashes,
-    areaContext: slice.areaContext ?? [],
-    nearbyPages: slice.nearbyPages,
+    areaContext: boundedEvidence.areaContext,
+    nearbyPages: boundedEvidence.nearbyPages,
   });
 }
 
@@ -332,6 +371,11 @@ export function withScoutCache(
 ): ProposeSliceScout {
   return async (input) => {
     const root = input.cwd ?? process.cwd();
+    const boundedEvidence = boundScoutSliceEvidence({
+      nearbyPages: input.slice.nearbyPages,
+      areaContext: input.slice.areaContext,
+      planningBrief: input.slice.planningBrief,
+    });
     const evidenceHash = await scoutEvidenceHashForSlice(input.slice, root);
     const key = computeScoutCacheKey({
       prompt: buildScoutPrompt({ slice: input.slice }),
@@ -352,7 +396,7 @@ export function withScoutCache(
           kind: input.slice.kind,
           areaIds: input.slice.areaIds,
           areaTitles: input.slice.areaTitles,
-          nearbyPages: input.slice.nearbyPages,
+          nearbyPages: boundedEvidence.nearbyPages,
           evidenceHash,
         },
       };
@@ -361,7 +405,11 @@ export function withScoutCache(
     opts.onCache?.("miss", input.slice.id);
     const outcome = await inner(input);
     if (!outcome.ok) return outcome;
-    const stamped = { ...outcome.result, evidenceHash };
+    const stamped = {
+      ...outcome.result,
+      nearbyPages: boundedEvidence.nearbyPages,
+      evidenceHash,
+    };
     await writeScoutCache(opts.dir, key, stamped);
     return { ok: true, result: stamped };
   };
