@@ -5,6 +5,12 @@ import {
   patchState,
   patchBatchPage,
   appendBatchStdout,
+  appendOutlineStdout,
+  publicSnapshot,
+  BATCH_STDOUT_PAGE_BYTES,
+  BATCH_STDOUT_RUN_BYTES,
+  OUTLINE_STDOUT_BYTES,
+  STDOUT_TRUNCATION_MARKER,
   transitionPhase,
   setError,
   newAbortController,
@@ -64,6 +70,78 @@ describe("outline-state store", () => {
     appendBatchStdout(P, "a", "one ");
     appendBatchStdout(P, "a", "two");
     expect(getState(P).batch[0].stdout).toBe("one two");
+  });
+
+  it("retains a bounded per-Page tail with one explicit truncation marker", () => {
+    patchState(P, { batch: [page("a")] });
+    appendBatchStdout(P, "a", `old:${"x".repeat(BATCH_STDOUT_PAGE_BYTES)}`);
+    appendBatchStdout(P, "a", "\nLATEST-DIAGNOSTIC");
+
+    const stdout = getState(P).batch[0].stdout;
+    expect(Buffer.byteLength(stdout, "utf8")).toBeLessThanOrEqual(
+      BATCH_STDOUT_PAGE_BYTES,
+    );
+    expect(stdout.startsWith(STDOUT_TRUNCATION_MARKER)).toBe(true);
+    expect(stdout.endsWith("LATEST-DIAGNOSTIC")).toBe(true);
+    expect(stdout.split(STDOUT_TRUNCATION_MARKER)).toHaveLength(2);
+    expect(stdout).not.toContain("old:");
+  });
+
+  it("bounds the whole run even when grouped output is copied to 200 Pages", () => {
+    const pages = Array.from({ length: 200 }, (_, index) => page(`p-${index}`));
+    patchState(P, { batch: pages });
+    const groupedChunk = `grouped:${"x".repeat(40 * 1024)}:latest`;
+    for (const candidate of pages) {
+      appendBatchStdout(P, candidate.id, groupedChunk);
+    }
+
+    const snapshot = publicSnapshot(P);
+    const retainedBytes = snapshot.batch.reduce(
+      (total, candidate) =>
+        total + Buffer.byteLength(candidate.stdout, "utf8"),
+      0,
+    );
+    expect(retainedBytes).toBeLessThanOrEqual(BATCH_STDOUT_RUN_BYTES);
+    expect(
+      snapshot.batch.every(
+        (candidate) =>
+          Buffer.byteLength(candidate.stdout, "utf8") <=
+          BATCH_STDOUT_PAGE_BYTES,
+      ),
+    ).toBe(true);
+    expect(snapshot.batch.every((candidate) => candidate.stdout.endsWith(":latest"))).toBe(
+      true,
+    );
+    // The polling response remains sub-megabyte instead of echoing the
+    // 200 × 40 KiB grouped stream (~8 MiB for this fixture).
+    expect(Buffer.byteLength(JSON.stringify(snapshot), "utf8")).toBeLessThan(
+      512 * 1024,
+    );
+  });
+
+  it("truncates on UTF-8 boundaries and keeps the newest Unicode output", () => {
+    patchState(P, { batch: [page("unicode")] });
+    appendBatchStdout(P, "unicode", "🙂".repeat(BATCH_STDOUT_PAGE_BYTES));
+    appendBatchStdout(P, "unicode", "最终诊断");
+
+    const stdout = getState(P).batch[0].stdout;
+    expect(stdout).not.toContain("�");
+    expect(stdout.endsWith("最终诊断")).toBe(true);
+    expect(Buffer.byteLength(stdout, "utf8")).toBeLessThanOrEqual(
+      BATCH_STDOUT_PAGE_BYTES,
+    );
+  });
+
+  it("bounds the shared outline stream exposed through polling", () => {
+    appendOutlineStdout(P, "old:" + "z".repeat(OUTLINE_STDOUT_BYTES));
+    appendOutlineStdout(P, "\nLATEST-OUTLINE");
+
+    const stdout = publicSnapshot(P).outlineStdout;
+    expect(Buffer.byteLength(stdout, "utf8")).toBeLessThanOrEqual(
+      OUTLINE_STDOUT_BYTES,
+    );
+    expect(stdout.startsWith(STDOUT_TRUNCATION_MARKER)).toBe(true);
+    expect(stdout.endsWith("LATEST-OUTLINE")).toBe(true);
   });
 
   it("transitionPhase enforces the legality table", () => {

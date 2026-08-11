@@ -49,6 +49,63 @@ import {
 
 export type { OutlinePhase };
 
+/** Display-ready log budgets. Bounds are UTF-8 bytes, matching HTTP payloads. */
+export const BATCH_STDOUT_PAGE_BYTES = 32 * 1024;
+export const BATCH_STDOUT_RUN_BYTES = 256 * 1024;
+export const OUTLINE_STDOUT_BYTES = 64 * 1024;
+export const STDOUT_TRUNCATION_MARKER = "[... earlier agent output truncated ...]\n";
+
+function utf8Bytes(value: string): number {
+  return Buffer.byteLength(value, "utf8");
+}
+
+/** Keep a valid UTF-8 suffix without beginning in the middle of a code point. */
+function utf8Tail(value: string, maxBytes: number): string {
+  if (maxBytes <= 0) return "";
+  const bytes = Buffer.from(value, "utf8");
+  if (bytes.byteLength <= maxBytes) return value;
+  let start = bytes.byteLength - maxBytes;
+  while (start < bytes.byteLength && (bytes[start] & 0xc0) === 0x80) start++;
+  return bytes.subarray(start).toString("utf8");
+}
+
+function appendBoundedStdout(
+  current: string,
+  chunk: string,
+  maxBytes: number,
+): string {
+  if (maxBytes <= 0) return "";
+  const wasTruncated = current.startsWith(STDOUT_TRUNCATION_MARKER);
+  const tail = wasTruncated
+    ? current.slice(STDOUT_TRUNCATION_MARKER.length)
+    : current;
+  const combined = tail + chunk;
+  if (!wasTruncated && utf8Bytes(combined) <= maxBytes) return combined;
+
+  const shortMarker = "[truncated]\n";
+  const marker =
+    utf8Bytes(STDOUT_TRUNCATION_MARKER) <= maxBytes
+      ? STDOUT_TRUNCATION_MARKER
+      : utf8Bytes(shortMarker) <= maxBytes
+        ? shortMarker
+        : utf8Tail(shortMarker, maxBytes);
+  const tailBudget = Math.max(0, maxBytes - utf8Bytes(marker));
+  return marker + utf8Tail(combined, tailBudget);
+}
+
+function normalizeBatchStdout(batch: BatchPageState[]): void {
+  const active = batch.filter((page) => page.stdout.length > 0).length;
+  if (active === 0) return;
+  const pageBudget = Math.min(
+    BATCH_STDOUT_PAGE_BYTES,
+    Math.floor(BATCH_STDOUT_RUN_BYTES / active),
+  );
+  for (const page of batch) {
+    if (!page.stdout) continue;
+    page.stdout = appendBoundedStdout(page.stdout, "", pageBudget);
+  }
+}
+
 /**
  * A proposed page held in the draft. `id` is synthesised on creation and
  * stays stable through rename/edit so the UI can scroll-target it. `origin`
@@ -232,6 +289,7 @@ export type BatchPageState = {
   evidence?: ProposalEvidence;
   planningBrief?: string;
   status: BatchPageStatus;
+  /** Display-ready latest Agent output; globally budgeted across the batch. */
   stdout: string;
   error?: string;
   errors?: string[];
@@ -286,6 +344,7 @@ export type OutlineState = {
   surveyMarkdown: string;
   surveyDone: boolean;
 
+  /** Display-ready tail of the planning Agent stream; capped for polling. */
   outlineStdout: string;
   outlineAttempt: number;
   outlineErrors: string[];
@@ -596,6 +655,7 @@ export function patchState(
 ): OutlineState {
   const s = getState(projectPath);
   Object.assign(s, patch, { updatedAt: nowIso() });
+  if (patch.batch) normalizeBatchStdout(s.batch);
   return s;
 }
 
@@ -642,6 +702,7 @@ export function patchBatchPage(
   const idx = s.batch.findIndex((p) => p.id === pageId);
   if (idx === -1) return false;
   s.batch[idx] = { ...s.batch[idx], ...patch };
+  if (patch.stdout !== undefined) normalizeBatchStdout(s.batch);
   s.updatedAt = nowIso();
   return true;
 }
@@ -668,12 +729,37 @@ export function appendBatchStdout(
   const s = getState(projectPath);
   const idx = s.batch.findIndex((p) => p.id === pageId);
   if (idx === -1) return false;
+  const activeBefore = s.batch.filter((page) => page.stdout.length > 0).length;
+  const targetWasEmpty = s.batch[idx].stdout.length === 0;
+  const activeAfter = activeBefore + (targetWasEmpty && chunk.length > 0 ? 1 : 0);
+  const pageBudget = Math.min(
+    BATCH_STDOUT_PAGE_BYTES,
+    Math.floor(BATCH_STDOUT_RUN_BYTES / Math.max(1, activeAfter)),
+  );
   s.batch[idx] = {
     ...s.batch[idx],
-    stdout: s.batch[idx].stdout + chunk,
+    stdout: appendBoundedStdout(s.batch[idx].stdout, chunk, pageBudget),
   };
+  // A newly-active page reduces every sibling's fair share. This O(batch)
+  // rebalance happens once per page, not once per streamed chunk.
+  if (activeAfter > activeBefore) normalizeBatchStdout(s.batch);
   s.updatedAt = nowIso();
   return true;
+}
+
+/** Append the planning/outline stream without allowing one run to dominate polling. */
+export function appendOutlineStdout(
+  projectPath: string,
+  chunk: string,
+): string {
+  const state = getState(projectPath);
+  state.outlineStdout = appendBoundedStdout(
+    state.outlineStdout,
+    chunk,
+    OUTLINE_STDOUT_BYTES,
+  );
+  state.updatedAt = nowIso();
+  return state.outlineStdout;
 }
 
 /**

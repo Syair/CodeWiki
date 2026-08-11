@@ -36,6 +36,7 @@ import {
 } from "@/lib/wiki/outline-schema";
 import {
   currentRunId,
+  appendOutlineStdout,
   draftFromProposed,
   getAbortController,
   patchState,
@@ -511,9 +512,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         },
         onChunk: (s) => {
           if (!stillOurs()) return;
-          const st = getState(projectPath);
-          st.outlineStdout += s;
-          st.updatedAt = new Date().toISOString();
+          appendOutlineStdout(projectPath, s);
           updatePlanningProgress(projectPath, {});
         },
       });
@@ -623,9 +622,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         signal,
         onChunk: (s) => {
           if (!stillOurs()) return;
-          const state = getState(projectPath);
-          state.outlineStdout += s;
-          state.updatedAt = new Date().toISOString();
+          appendOutlineStdout(projectPath, s);
           updatePlanningProgress(projectPath, {});
         },
         attribution: { stage: "outline" },
