@@ -36,6 +36,8 @@ export type ProposalBacklogEntry = DraftPage & {
 };
 
 type BacklogFile = { version: number; entries: ProposalBacklogEntry[] };
+export type ProposalBacklogSourceReader = (path: string) => Promise<string>;
+
 const BACKLOG_STATUSES = new Set<ProposalBacklogStatus>([
   "ready",
   "approved",
@@ -52,6 +54,21 @@ function stable(value: unknown): string {
 
 function localEvidenceHash(slice: PlanningSlice): string {
   return stable({ areas: slice.areaContext ?? [], nearby: slice.nearbyPages });
+}
+
+/**
+ * Project a single operation's source snapshot onto one proposal or entry.
+ * `hashSliceFiles` has already read and hashed every unique path in the
+ * operation, including unreadable paths' sentinel values, so this projection
+ * must not read anything itself.
+ */
+function sourceHashesFor(
+  snapshot: Record<string, string>,
+  sourceFiles: readonly string[],
+): Record<string, string> {
+  const hashes: Record<string, string> = {};
+  for (const path of [...new Set(sourceFiles)].sort()) hashes[path] = snapshot[path];
+  return hashes;
 }
 
 export function proposalBacklogId(proposal: EvidenceProposedPage): string {
@@ -129,6 +146,8 @@ export async function persistMergedProposals(input: {
   slices: readonly PlanningSlice[];
   forcedParent?: string | null;
   now?: string;
+  /** Operation-count test seam; defaults to reading from `cwd`. */
+  readSourceFile?: ProposalBacklogSourceReader;
 }): Promise<DraftPage[]> {
   const now = input.now ?? new Date().toISOString();
   const scoutBySlice = new Map(input.scouts.map((scout) => [scout.sliceId, scout]));
@@ -140,9 +159,7 @@ export async function persistMergedProposals(input: {
   const draftsById = new Map<string, DraftPage>();
   const freshById = new Map<string, ProposalBacklogEntry>();
 
-  // Hashing each proposal's source files is slow, so it runs *outside* the
-  // write queue; only the merge below is serialized against other writers.
-  for (const proposal of input.proposals) {
+  const prepared = input.proposals.map((proposal) => {
     const id = proposalBacklogId(proposal);
     const sourceSlices = proposal.evidence.sourceSliceIds
       .map((sliceId) => sliceById.get(sliceId))
@@ -151,9 +168,18 @@ export async function persistMergedProposals(input: {
       ...slice.seedGaps,
       ...slice.contextFiles,
     ]))].sort();
-    const sourceHashes = await hashSliceFiles(sourceFiles, (path) =>
-      readFile(join(input.cwd, path), "utf8"),
-    );
+    return { id, proposal, sourceSlices, sourceFiles };
+  });
+  const sourceFiles = [...new Set(prepared.flatMap((item) => item.sourceFiles))].sort();
+  const readSourceFile = input.readSourceFile ?? ((path: string) =>
+    readFile(join(input.cwd, path), "utf8"));
+  const sourceSnapshot = await hashSliceFiles(sourceFiles, readSourceFile);
+
+  // Hashing all proposal source files is slow, so it runs *once* outside the
+  // write queue; only the merge below is serialized against other writers.
+  // Each proposal receives a projection of this operation-local snapshot.
+  for (const { id, proposal, sourceSlices, sourceFiles } of prepared) {
+    const sourceHashes = sourceHashesFor(sourceSnapshot, sourceFiles);
     const draft: DraftPage = {
       id,
       origin: "agent",
@@ -238,6 +264,8 @@ export async function refreshProposalBacklog(input: {
   decisions: readonly PlanningDecision[];
   forcedParentByArea?: Record<string, string | null>;
   now?: string;
+  /** Operation-count test seam; defaults to reading from `cwd`. */
+  readSourceFile?: ProposalBacklogSourceReader;
 }): Promise<ProposalBacklogEntry[]> {
   const sliceById = new Map(input.slices.map((slice) => [slice.id, slice]));
   const gaps = new Set(input.liveGapFiles);
@@ -248,11 +276,13 @@ export async function refreshProposalBacklog(input: {
   // whole-array write this used to do dropped anything a concurrent
   // `persistMergedProposals` had added while the hashing ran.
   const snapshot = await readProposalBacklog(input.wikiDir);
+  const sourceFiles = [...new Set(snapshot.flatMap((entry) => entry.sourceFiles))].sort();
+  const readSourceFile = input.readSourceFile ?? ((path: string) =>
+    readFile(join(input.cwd, path), "utf8"));
+  const currentSourceSnapshot = await hashSliceFiles(sourceFiles, readSourceFile);
   const statusById = new Map<string, ProposalBacklogStatus>();
   for (const entry of snapshot) {
-    const currentHashes = await hashSliceFiles(entry.sourceFiles, (path) =>
-      readFile(join(input.cwd, path), "utf8"),
-    );
+    const currentHashes = sourceHashesFor(currentSourceSnapshot, entry.sourceFiles);
     let status = entry.status;
     if (!sourceHashesEqual(entry.sourceHashes, currentHashes)) {
       status = "stale";

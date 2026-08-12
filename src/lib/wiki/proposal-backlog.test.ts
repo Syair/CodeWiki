@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { planningBacklogPath } from "./layout";
@@ -148,6 +148,56 @@ describe("proposal backlog persistence", () => {
 
     expect(drafts).toHaveLength(1);
     expect(await readProposalBacklog(wikiDir)).toHaveLength(1);
+  });
+
+  it("hashes each unique source once per operation and re-reads on the next run", async () => {
+    const a = slice("area:a", "src/a.ts", "src/a-context.ts");
+    const b = slice("area:b", "src/b.ts", "src/b-context.ts");
+    const proposals = [
+      proposal("A flow one", a.id, "src/a.ts"),
+      proposal("A flow two", a.id, "src/a.ts"),
+      proposal("B flow", b.id, "src/b.ts"),
+    ];
+    const expectedPaths = ["src/a-context.ts", "src/a.ts", "src/b-context.ts", "src/b.ts"];
+    const reads: string[] = [];
+    const readSourceFile = async (path: string) => {
+      reads.push(path);
+      return readFile(join(cwd, path), "utf8");
+    };
+
+    await persistMergedProposals({
+      cwd,
+      wikiDir,
+      proposals,
+      scouts: [scout(a.id), scout(b.id)],
+      slices: [a, b],
+      readSourceFile,
+    });
+    expect(reads.sort()).toEqual(expectedPaths);
+
+    reads.length = 0;
+    const refresh = () => refreshProposalBacklog({
+      cwd,
+      wikiDir,
+      map: buildRoutingMap([]),
+      liveGapFiles: ["src/a.ts", "src/b.ts"],
+      slices: [a, b],
+      decisions: [],
+      readSourceFile,
+    });
+    expect((await refresh()).every((entry) => entry.status === "ready")).toBe(true);
+    expect(reads.sort()).toEqual(expectedPaths);
+
+    await writeFile(join(cwd, "src/a.ts"), "changed", "utf8");
+    reads.length = 0;
+    const refreshed = await refresh();
+    expect(reads.sort()).toEqual(expectedPaths);
+    expect(refreshed.filter((entry) => entry.evidence?.areaIds.includes("a")))
+      .toHaveLength(2);
+    expect(refreshed.filter((entry) => entry.evidence?.areaIds.includes("a"))
+      .every((entry) => entry.status === "stale")).toBe(true);
+    expect(refreshed.find((entry) => entry.evidence?.areaIds.includes("b"))?.status)
+      .toBe("ready");
   });
 
   it("merges two concurrent persists instead of dropping one", async () => {
