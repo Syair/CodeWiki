@@ -2,6 +2,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   getState,
   resetState,
+  clearOutlineStates,
+  configureOutlineStateRetention,
+  resetOutlineStateRetention,
   patchState,
   patchBatchPage,
   appendBatchStdout,
@@ -39,6 +42,8 @@ const page = (id: string): BatchPageState => ({
 describe("outline-state store", () => {
   beforeEach(() => resetState(P));
   afterEach(() => {
+    clearOutlineStates();
+    resetOutlineStateRetention();
     stopPlanningHeartbeat(P);
     vi.useRealTimers();
   });
@@ -213,5 +218,124 @@ describe("outline-state store", () => {
     expect(getState(P).progress?.stage).toBe("saving");
     expect(getState(P).progress?.heartbeatAt).not.toBe(oldHeartbeat);
     stopNew();
+  });
+
+  it("keeps terminal snapshots visible through grace, then recreates idle state", () => {
+    clearOutlineStates();
+    let now = 0;
+    configureOutlineStateRetention({
+      now: () => now,
+      graceMs: 100,
+      ttlMs: 500,
+      maxTerminalRuns: 10,
+    });
+    resetState(P);
+    patchState(P, { surveyMarkdown: "finished survey" });
+    setError(P, "finished");
+    const terminalRunId = getState(P).runId;
+
+    now = 499;
+    expect(publicSnapshot(P)).toMatchObject({
+      phase: "error",
+      errorMessage: "finished",
+      surveyMarkdown: "finished survey",
+    });
+    expect(getState(P).runId).toBe(terminalRunId);
+
+    now = 500;
+    const recreated = publicSnapshot(P);
+    expect(recreated).toMatchObject({
+      phase: "idle",
+      surveyMarkdown: "",
+      outlineStdout: "",
+      batch: [],
+    });
+    expect(getState(P).runId).not.toBe(terminalRunId);
+  });
+
+  it("does not evict active runs and cleans controllers and heartbeat timers", () => {
+    clearOutlineStates();
+    let now = 0;
+    configureOutlineStateRetention({
+      now: () => now,
+      graceMs: 100,
+      ttlMs: 100,
+      maxTerminalRuns: 10,
+    });
+
+    const activePath = `${P}/active`;
+    const activeController = newAbortController(activePath);
+    transitionPhase(activePath, "surveying");
+    startPlanningProgress(activePath, "scouting");
+    startPlanningHeartbeat(activePath, 1_000);
+    now = 10_000;
+    expect(publicSnapshot(activePath).phase).toBe("surveying");
+    expect(getAbortController(activePath)).toBe(activeController);
+
+    const terminalPath = `${P}/terminal`;
+    now = 0;
+    const terminalController = newAbortController(terminalPath);
+    transitionPhase(terminalPath, "surveying");
+    setError(terminalPath, "done");
+    now = 100;
+    expect(publicSnapshot(terminalPath).phase).toBe("idle");
+    expect(terminalController.signal.aborted).toBe(true);
+    expect(getAbortController(terminalPath)).toBeUndefined();
+    expect(getAbortController(activePath)).toBe(activeController);
+    expect(publicSnapshot(activePath).phase).toBe("surveying");
+  });
+
+  it("bounds grace-expired terminal projects even with large retained output", () => {
+    clearOutlineStates();
+    let now = 0;
+    configureOutlineStateRetention({
+      now: () => now,
+      graceMs: 100,
+      ttlMs: 10_000,
+      maxTerminalRuns: 2,
+    });
+
+    const paths = Array.from({ length: 4 }, (_, index) => `${P}/terminal-${index}`);
+    for (const [index, projectPath] of paths.entries()) {
+      newAbortController(projectPath);
+      transitionPhase(projectPath, "surveying");
+      const pages = Array.from({ length: 20 }, (_, pageIndex) =>
+        page(`${index}-${pageIndex}`),
+      );
+      patchState(projectPath, { batch: pages });
+      for (const candidate of pages) {
+        appendBatchStdout(projectPath, candidate.id, "x".repeat(40 * 1024));
+      }
+      appendOutlineStdout(projectPath, "z".repeat(OUTLINE_STDOUT_BYTES * 2));
+      setError(projectPath, `finished-${index}`);
+    }
+
+    now = 100;
+    // Any state access triggers the lazy cleanup. The oldest two terminal
+    // projects fall out; the two newest remain available for polling.
+    expect(publicSnapshot(paths[3]).errorMessage).toBe("finished-3");
+    const internalStore = (globalThis as unknown as {
+      __codewikiOutlineStore: { state: Map<string, unknown> };
+    }).__codewikiOutlineStore;
+    expect(internalStore.state.size).toBe(2);
+    expect(internalStore.state.has(paths[0])).toBe(false);
+    expect(internalStore.state.has(paths[1])).toBe(false);
+    expect(getAbortController(paths[0])).toBeUndefined();
+    expect(getAbortController(paths[1])).toBeUndefined();
+
+    for (const projectPath of paths.slice(2)) {
+      const snapshot = publicSnapshot(projectPath);
+      const batchBytes = snapshot.batch.reduce(
+        (total, candidate) => total + Buffer.byteLength(candidate.stdout, "utf8"),
+        0,
+      );
+      expect(batchBytes).toBeLessThanOrEqual(BATCH_STDOUT_RUN_BYTES);
+      expect(Buffer.byteLength(snapshot.outlineStdout, "utf8")).toBeLessThanOrEqual(
+        OUTLINE_STDOUT_BYTES,
+      );
+      expect(Buffer.byteLength(JSON.stringify(snapshot), "utf8")).toBeLessThan(
+        512 * 1024,
+      );
+    }
   });
 });
