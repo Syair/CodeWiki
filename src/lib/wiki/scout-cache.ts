@@ -28,8 +28,9 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { z } from "zod";
 import { contentHash } from "@/lib/drift/hash";
-import type { ScoutResult } from "./scout-run";
+import { ScoutResultSchema, type ScoutResult } from "./scout-schema";
 import {
   boundScoutSliceEvidence,
   MAX_SCOUT_CACHE_CHARS,
@@ -43,7 +44,12 @@ import {
  * alter a cached result *without* changing the prompt text — a prompt edit
  * already invalidates on its own, since the prompt is part of the key.
  */
-export const SCOUT_CACHE_VERSION = 7;
+export const SCOUT_CACHE_VERSION = 8;
+
+const ScoutCacheEntrySchema = z.object({
+  version: z.literal(SCOUT_CACHE_VERSION),
+  result: ScoutResultSchema,
+});
 
 /** Sentinel hash for a scoped file that is confirmed missing. */
 const MISSING = "∅"; // ∅
@@ -218,16 +224,8 @@ export async function readScoutCache(
   try {
     const raw = await readFile(join(dir, `${key}.json`), "utf8");
     if (!withinScoutBudget(raw, MAX_SCOUT_CACHE_CHARS, MAX_SCOUT_CACHE_TOKENS)) return null;
-    const parsed = JSON.parse(raw) as unknown;
-    if (
-      !parsed ||
-      typeof parsed !== "object" ||
-      !Array.isArray((parsed as ScoutResult).candidates) ||
-      !Array.isArray((parsed as ScoutResult).handoffs)
-    ) {
-      return null;
-    }
-    return parsed as ScoutResult;
+    const parsed = ScoutCacheEntrySchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data.result : null;
   } catch {
     return null;
   }
@@ -247,8 +245,12 @@ export async function writeScoutCache(
     const nearbyPages = boundScoutSliceEvidence({
       nearbyPages: result.nearbyPages,
     }).nearbyPages;
-    const bounded: ScoutResult = { ...result, nearbyPages };
-    const serialized = JSON.stringify(bounded);
+    const bounded = ScoutResultSchema.safeParse({ ...result, nearbyPages });
+    if (!bounded.success) return;
+    const serialized = JSON.stringify({
+      version: SCOUT_CACHE_VERSION,
+      result: bounded.data,
+    });
     // An unusually large Agent response should not turn the persistent cache
     // into an unbounded payload. It remains a successful live result; only the
     // advisory reuse entry is skipped and the next run can scout again.

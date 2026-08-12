@@ -16,16 +16,9 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import { z } from "zod";
 import type { Agent } from "@/lib/agents";
 import { generateValidatedJson } from "./agent-json";
 import { extractJson } from "./extract";
-import {
-  MAX_SCOUT_CANDIDATES,
-  MAX_SCOUT_FILES,
-  MAX_SCOUT_HANDOFFS,
-  ProposedPageSchema,
-} from "./outline-schema";
 import { TITLE_RULE_PROMPT, flagRunbookTitle } from "./title-rule";
 import {
   boundScoutSliceEvidence,
@@ -43,6 +36,29 @@ import {
   readScoutCache,
   writeScoutCache,
 } from "./scout-cache";
+import {
+  ScoutOutputSchema,
+  ScoutResultSchema,
+  type ScoutCandidate,
+  type ScoutCandidateInput,
+  type ScoutHandoff,
+  type ScoutOutput,
+  type ScoutResult,
+} from "./scout-schema";
+
+export {
+  ScoutCandidateSchema,
+  ScoutHandoffSchema,
+  ScoutOutputSchema,
+  ScoutResultSchema,
+} from "./scout-schema";
+export type {
+  ScoutCandidate,
+  ScoutCandidateInput,
+  ScoutHandoff,
+  ScoutOutput,
+  ScoutResult,
+} from "./scout-schema";
 
 /** Scout concurrency — never exceeds the existing generation concurrency (ADR-0031). */
 export const SCOUT_CONCURRENCY = 3;
@@ -51,44 +67,7 @@ export const SCOUT_CONCURRENCY = 3;
 /* Schema                                                                    */
 /* ------------------------------------------------------------------------ */
 
-/** A semantic Handoff a scout reports — the non-import crossing merge joins. */
-export const ScoutHandoffSchema = z.object({
-  /** Whether this slice *serves* the contract or *calls* it. */
-  direction: z.enum(["emit", "consume"]),
-  kind: z.enum(["http", "queue", "event", "command", "contract"]),
-  /** Normalized identifier merge matches on, e.g. "POST /api/login", topic name. */
-  key: z.string().min(1).max(1_024),
-});
-export type ScoutHandoff = z.infer<typeof ScoutHandoffSchema>;
-
-/** One candidate page a scout proposes, plus the seed gaps it expects to close. */
-export const ScoutCandidateSchema = ProposedPageSchema.extend({
-  seed_gaps_addressed: z
-    .array(z.string().min(1).max(1_024))
-    .max(MAX_SCOUT_FILES)
-    .default([]),
-});
-export type ScoutCandidateInput = z.infer<typeof ScoutCandidateSchema>;
-export type ScoutCandidate = ScoutCandidateInput & { candidateId: string };
-
-export const ScoutOutputSchema = z.object({
-  candidates: z.array(ScoutCandidateSchema).max(MAX_SCOUT_CANDIDATES).default([]),
-  handoffs: z.array(ScoutHandoffSchema).max(MAX_SCOUT_HANDOFFS).default([]),
-});
-export type ScoutOutput = z.infer<typeof ScoutOutputSchema>;
 type ProcessedScoutOutput = { candidates: ScoutCandidate[]; handoffs: ScoutHandoff[] };
-
-/** A scout's result, tagged with the slice it came from (for merge + progress). */
-export type ScoutResult = {
-  sliceId: string;
-  kind: PlanningSlice["kind"];
-  areaIds: string[];
-  areaTitles: string[];
-  nearbyPages: PlanningSlice["nearbyPages"];
-  evidenceHash: string;
-  candidates: ScoutCandidate[];
-  handoffs: ScoutHandoff[];
-};
 
 function candidateId(sliceId: string, candidate: ScoutCandidateInput): string {
   const payload = JSON.stringify({
@@ -330,19 +309,17 @@ export async function proposeSliceScout(input: {
     areaContext: input.slice.areaContext,
     planningBrief: input.slice.planningBrief,
   });
-  return {
-    ok: true,
-    result: {
-      sliceId: input.slice.id,
-      kind: input.slice.kind,
-      areaIds: input.slice.areaIds,
-      areaTitles: input.slice.areaTitles,
-      nearbyPages: boundedEvidence.nearbyPages,
-      evidenceHash: "",
-      candidates: outcome.value.candidates,
-      handoffs: outcome.value.handoffs,
-    },
-  };
+  const result = ScoutResultSchema.parse({
+    sliceId: input.slice.id,
+    kind: input.slice.kind,
+    areaIds: input.slice.areaIds,
+    areaTitles: input.slice.areaTitles,
+    nearbyPages: boundedEvidence.nearbyPages,
+    evidenceHash: "",
+    candidates: outcome.value.candidates,
+    handoffs: outcome.value.handoffs,
+  });
+  return { ok: true, result };
 }
 
 /* ------------------------------------------------------------------------ */

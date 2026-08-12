@@ -8,6 +8,7 @@ import {
   computeScoutCacheKey,
   computeScoutEvidenceHash,
   readScoutCache,
+  SCOUT_CACHE_VERSION,
   writeScoutCache,
 } from "./scout-cache";
 import { withScoutCache, proposeSliceScout } from "./scout-run";
@@ -261,6 +262,55 @@ describe("readScoutCache / writeScoutCache", () => {
     await writeFile(join(dir, "wrong.json"), JSON.stringify({ nope: 1 }), "utf8");
     expect(await readScoutCache(dir, "bad")).toBeNull();
     expect(await readScoutCache(dir, "wrong")).toBeNull();
+  });
+
+  it("misses on incomplete candidates, invalid handoffs, and old versions", async () => {
+    const fixtures = {
+      missingCandidateFields: {
+        version: SCOUT_CACHE_VERSION,
+        result: result({ candidates: [{}] as ScoutResult["candidates"] }),
+      },
+      invalidHandoff: {
+        version: SCOUT_CACHE_VERSION,
+        result: result({
+          handoffs: [
+            { direction: "sideways", kind: "http", key: "GET /login" },
+          ] as unknown as ScoutResult["handoffs"],
+        }),
+      },
+      oldVersion: {
+        version: SCOUT_CACHE_VERSION - 1,
+        result: result(),
+      },
+    };
+
+    for (const [key, fixture] of Object.entries(fixtures)) {
+      await writeFile(join(dir, `${key}.json`), JSON.stringify(fixture), "utf8");
+      expect(await readScoutCache(dir, key)).toBeNull();
+    }
+  });
+
+  it("returns candidates whose references are safe for downstream access", async () => {
+    await writeScoutCache(
+      dir,
+      "complete",
+      result({
+        candidates: [
+          {
+            candidateId: "candidate:login",
+            title: "Login flow",
+            type: "flow",
+            purpose: "How login works.",
+            topic: "Document login.",
+            candidate_references: [{ kind: "file", path: "src/login.ts" }],
+            seed_gaps_addressed: ["src/login.ts"],
+          },
+        ],
+      }),
+    );
+
+    const cached = await readScoutCache(dir, "complete");
+    expect(cached?.candidates[0].candidate_references[0].path).toBe("src/login.ts");
   });
 
   it("creates the cache directory on first write", async () => {
