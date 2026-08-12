@@ -166,24 +166,15 @@ async function waitForReady() {
 async function selectTarget() {
   if (!explicitTarget) return;
   try {
-    await fetch(`${url}/api/projects`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-codewiki-local-token": localToken,
-      },
-      body: JSON.stringify({ path: target }),
-    });
-    await fetch(`${url}/api/projects/current`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-codewiki-local-token": localToken,
-      },
-      body: JSON.stringify({ path: target }),
-    });
-  } catch {
-    console.warn("codewiki: warning — could not select the target project");
+    const { selectExplicitTarget } = await import("./select-target.mjs");
+    await selectExplicitTarget({ url, target, localToken });
+  } catch (error) {
+    child.kill();
+    fail(
+      `could not select the target project: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
   }
 }
 
