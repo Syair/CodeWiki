@@ -72,6 +72,12 @@ export type AreaRefreshPlan = {
   possiblyMisparentedPages: PossiblyMisparentedPage[];
 };
 
+/** Test/telemetry seam for proving assignment traversal stays near-linear. */
+export type AreaAssignmentObserver = {
+  onNeighbourVisit?: () => void;
+  onFrontierItem?: () => void;
+};
+
 type ExistingArea = {
   id: string;
   title: string;
@@ -167,6 +173,7 @@ function assignPlan(
   graph: CoverageGraph,
   areas: ExistingArea[],
   options: PartitionOptions,
+  observer?: AreaAssignmentObserver,
 ): AreaRefreshPlan {
   const unmapped = graph.report.files
     .filter((file) => file.tier === "unmapped")
@@ -179,27 +186,40 @@ function assignPlan(
   const neighbours = edgeWeightsByFile(graph.edges);
   const assignments: AreaAssignment[] = [];
   const remaining = new Set(unmapped);
+  const areaById = new Map(areas.map((area) => [area.id, area]));
+  const totalsByFile = new Map<string, Map<string, number>>();
 
-  // Assign in rounds. A file added in one round becomes part of the Area's
-  // mechanical set for the next, so a chain of new files attached to an
-  // existing subsystem does not incorrectly mint a one-file Area at its far
-  // end. Winners within a round are computed from the same snapshot, avoiding
-  // path-order bias.
-  while (remaining.size > 0) {
+  // Seed the first frontier from existing ownership. Each unmapped adjacency
+  // row is inspected once here; later rounds inspect only newly assigned
+  // frontier rows, rather than rescanning and sorting the whole remaining set.
+  let frontier: string[] = [];
+  for (const path of unmapped) {
+    const totals = new Map<string, number>();
+    for (const [other, weight] of neighbours.get(path) ?? []) {
+      observer?.onNeighbourVisit?.();
+      const owner = ownerByFile.get(other);
+      if (!owner) continue;
+      totals.set(owner.id, (totals.get(owner.id) ?? 0) + weight);
+    }
+    if (totals.size === 0) continue;
+    totalsByFile.set(path, totals);
+    frontier.push(path);
+  }
+
+  // Preserve the old synchronous-round contract: every winner in one layer
+  // is chosen from the same ownership snapshot, then the whole layer becomes
+  // eligible to influence the next. This avoids path-order bias while making
+  // a chain a single O(V+E) propagation rather than O(V²) global scans.
+  while (frontier.length > 0) {
+    frontier.sort();
     const round: { path: string; area: ExistingArea; weight: number }[] = [];
-    for (const path of [...remaining].sort()) {
-      const totals = new Map<string, number>();
-      for (const [other, weight] of neighbours.get(path) ?? []) {
-        const owner = ownerByFile.get(other);
-        if (!owner) continue;
-        totals.set(owner.id, (totals.get(owner.id) ?? 0) + weight);
-      }
-      const ranked = areas
-        .map((area) => ({
-          area,
-          weight: totals.get(area.id) ?? 0,
-        }))
-        .filter((candidate) => candidate.weight > 0)
+    for (const path of frontier) {
+      observer?.onFrontierItem?.();
+      if (!remaining.has(path)) continue;
+      const totals = totalsByFile.get(path);
+      if (!totals) continue;
+      const ranked = [...totals]
+        .map(([areaId, weight]) => ({ area: areaById.get(areaId)!, weight }))
         .sort(
           (a, b) =>
             b.weight - a.weight ||
@@ -215,7 +235,8 @@ function assignPlan(
         });
       }
     }
-    if (round.length === 0) break;
+
+    const next = new Set<string>();
     for (const winner of round) {
       remaining.delete(winner.path);
       ownerByFile.set(winner.path, winner.area);
@@ -226,6 +247,18 @@ function assignPlan(
         weight: winner.weight,
       });
     }
+    // Only after the full round is frozen may it influence unassigned files.
+    for (const winner of round) {
+      for (const [other, weight] of neighbours.get(winner.path) ?? []) {
+        observer?.onNeighbourVisit?.();
+        if (!remaining.has(other)) continue;
+        const totals = totalsByFile.get(other) ?? new Map<string, number>();
+        totals.set(winner.area.id, (totals.get(winner.area.id) ?? 0) + weight);
+        totalsByFile.set(other, totals);
+        next.add(other);
+      }
+    }
+    frontier = [...next];
   }
 
   // A component below the Area size floor is not a cohering cluster
@@ -425,9 +458,10 @@ export function buildAreaRefreshPlan(
   graph: CoverageGraph,
   strategy: AreaRefreshStrategy,
   partitionOptions: PartitionOptions = {},
+  observer?: AreaAssignmentObserver,
 ): AreaRefreshPlan {
   const areas = existingAreas(graph);
   return strategy === "assign"
-    ? assignPlan(graph, areas, partitionOptions)
+    ? assignPlan(graph, areas, partitionOptions, observer)
     : reclusterPlan(graph, areas, partitionOptions);
 }

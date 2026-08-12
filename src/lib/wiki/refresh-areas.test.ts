@@ -170,6 +170,66 @@ describe("buildAreaRefreshPlan", () => {
     expect(plan.newAreas).toEqual([]);
   });
 
+  it("preserves synchronous-round tie-breaking across competing Areas", () => {
+    const input = graph(
+      [
+        area("AREA_Z", "zulu", "Zulu", ["root/z.ts"]),
+        area("AREA_A", "alpha", "Alpha", ["root/a.ts"]),
+      ],
+      ["root/a.ts", "root/z.ts", "new/left.ts", "new/right.ts", "new/far.ts"],
+      [
+        { from: "root/z.ts", to: "new/left.ts", weight: 2 },
+        { from: "root/a.ts", to: "new/right.ts", weight: 2 },
+        { from: "new/left.ts", to: "new/far.ts", weight: 3 },
+        { from: "new/right.ts", to: "new/far.ts", weight: 3 },
+      ],
+    );
+
+    const plan = buildAreaRefreshPlan(input, "assign");
+
+    expect(plan.assignments).toEqual([
+      { path: "new/left.ts", areaId: "AREA_Z", areaTitle: "Zulu", weight: 2 },
+      { path: "new/right.ts", areaId: "AREA_A", areaTitle: "Alpha", weight: 2 },
+      { path: "new/far.ts", areaId: "AREA_A", areaTitle: "Alpha", weight: 3 },
+    ]);
+  });
+
+  it("visits a large propagation chain a near-linear number of times", () => {
+    const length = 2_000;
+    const chain = Array.from({ length }, (_, index) => `new/${String(index).padStart(4, "0")}.ts`);
+    const edges: ImportEdge[] = [
+      { from: "root/a.ts", to: chain[0], weight: 1 },
+      ...chain.slice(1).map((path, index) => ({
+        from: chain[index],
+        to: path,
+        weight: 1,
+      })),
+    ];
+    let neighbourVisits = 0;
+    let frontierItems = 0;
+
+    const plan = buildAreaRefreshPlan(
+      graph(
+        [area("AREA_A", "alpha", "Alpha", ["root/a.ts"])],
+        ["root/a.ts", ...chain],
+        edges,
+      ),
+      "assign",
+      {},
+      {
+        onNeighbourVisit: () => { neighbourVisits += 1; },
+        onFrontierItem: () => { frontierItems += 1; },
+      },
+    );
+
+    expect(plan.assignments).toHaveLength(length);
+    expect(plan.assignments.at(-1)?.path).toBe(chain.at(-1));
+    expect(frontierItems).toBe(length);
+    // Initialization sees both directions of each chain edge and propagation
+    // sees each newly owned row once: a small constant multiple of V + E.
+    expect(neighbourVisits).toBeLessThanOrEqual(edges.length * 4);
+  });
+
   it("re-clusters the whole universe and preserves the best-overlap Area ids", () => {
     const input = graph(
       [
