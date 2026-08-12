@@ -48,6 +48,7 @@ type Props = {
   drift: DriftReport | null;
   /** Top related pages by source overlap + cross-link (ADR-0018, COD-18). */
   related: RelatedPageView[];
+  wikiLocationBase: string;
   children: React.ReactNode;
 };
 
@@ -59,6 +60,7 @@ export function ReaderShell({
   currentHeadSha,
   drift,
   related,
+  wikiLocationBase,
   children,
 }: Props) {
   const router = useRouter();
@@ -192,7 +194,7 @@ export function ReaderShell({
                   </span>
                 )}
                 <span className="font-mono text-xs text-muted-foreground">
-                  {pageFileLabel(slug)}
+                  {pageFileLabel(slug, wikiLocationBase)}
                 </span>
               </div>
               <h1 className="text-3xl font-semibold tracking-tight">
@@ -392,6 +394,7 @@ export function ReaderShell({
           title={frontmatter.title}
           currentSha={frontmatter.generated_at_sha}
           headSha={currentHeadSha}
+          wikiLocationBase={wikiLocationBase}
         />
 
         {organizeMode !== null && (

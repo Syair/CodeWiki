@@ -51,6 +51,7 @@ type Props = {
   /** Pages whose files no longer parse as wiki MDX (format health). */
   malformed: MalformedPage[];
   headSha: string | null;
+  wikiLocationBase?: string;
 };
 
 /**
@@ -62,7 +63,13 @@ type Props = {
  * agent would have nothing to anchor on); they link to the page's
  * [Investigate] surface instead.
  */
-export function DriftDashboard({ pages, graph, malformed, headSha }: Props) {
+export function DriftDashboard({
+  pages,
+  graph,
+  malformed,
+  headSha,
+  wikiLocationBase = ".codewiki",
+}: Props) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const { agents, agentId, model, effort } = useAgents({
@@ -366,6 +373,7 @@ export function DriftDashboard({ pages, graph, malformed, headSha }: Props) {
                   !!agentId
                 }
                 onRegen={() => runBulk([p.slug])}
+                wikiLocationBase={wikiLocationBase}
               />
             ))}
           </ul>
@@ -579,12 +587,14 @@ function PageRow({
   runError,
   canRegen,
   onRegen,
+  wikiLocationBase,
 }: {
   page: PageDriftDetail;
   run: RunStatus;
   runError: string | undefined;
   canRegen: boolean;
   onRegen: () => void;
+  wikiLocationBase: string;
 }) {
   const [expanded, setExpanded] = useState(false);
   const drifted = page.refs.filter((r) => r.status !== "fresh");
@@ -603,7 +613,7 @@ function PageRow({
             {page.title}
           </Link>
           <p className="font-mono text-[11px] text-muted-foreground">
-            {pageFileLabel(page.slug)}
+            {pageFileLabel(page.slug, wikiLocationBase)}
             {page.generated_at_sha && (
               <> · generated at {page.generated_at_sha}</>
             )}

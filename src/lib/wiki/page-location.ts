@@ -17,6 +17,6 @@ export const WIKI_DIR = ".codewiki";
  * yet — every caller renders the in-repo default; wiring the effective wiki dir
  * through to these surfaces would be a separate change.)
  */
-export function pageFileLabel(slug: string): string {
-  return `${WIKI_DIR}/${slug}.mdx`;
+export function pageFileLabel(slug: string, wikiBase = WIKI_DIR): string {
+  return `${wikiBase}/${slug}.mdx`;
 }

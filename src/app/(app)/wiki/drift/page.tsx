@@ -6,6 +6,7 @@ import { loadWikiPagesCached } from "@/lib/wiki/wiki-index";
 import { driftDashboardPages } from "@/lib/wiki/drift-payload";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { DriftDashboard } from "@/components/wiki/drift-dashboard";
+import { effectiveWikiLabelBase } from "@/lib/wiki/page-location-server";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +35,7 @@ export default async function DriftPage() {
       graph={graph}
       malformed={malformed}
       headSha={headSha}
+      wikiLocationBase={effectiveWikiLabelBase(cwd, wikiDir)}
     />
   );
 }

@@ -29,6 +29,7 @@ type Props = {
   title: string;
   currentSha: string;
   headSha: string | null;
+  wikiLocationBase: string;
 };
 
 type LocalState =
@@ -51,6 +52,7 @@ export function RegenerateModal({
   title,
   currentSha,
   headSha,
+  wikiLocationBase,
 }: Props) {
   const router = useRouter();
   const [, startTransition] = useTransition();
@@ -231,7 +233,7 @@ export function RegenerateModal({
             Refresh &ldquo;{title}&rdquo;
           </h2>
           <p className="font-mono text-[10px] text-muted-foreground">
-            {pageFileLabel(slug)}
+            {pageFileLabel(slug, wikiLocationBase)}
           </p>
         </>
       }
@@ -387,6 +389,7 @@ export function RegenerateModal({
           setEffort={setEffort}
           onRebuild={rebuild}
           canRunAgent={!!agentId && availableAgents.length > 0}
+          wikiLocationBase={wikiLocationBase}
         />
       )}
 
@@ -458,6 +461,7 @@ function ConfirmView({
   setEffort,
   onRebuild,
   canRunAgent,
+  wikiLocationBase,
 }: {
   slug: string;
   currentSha: string;
@@ -472,6 +476,7 @@ function ConfirmView({
   setEffort: (id: string) => void;
   onRebuild: () => void;
   canRunAgent: boolean;
+  wikiLocationBase: string;
 }) {
   return (
     <div className="space-y-5 p-5">
@@ -529,7 +534,7 @@ function ConfirmView({
             <p className="text-xs font-medium">Rebuild full Page</p>
             <p className="mt-1 text-xs text-muted-foreground">
               Explicit escape hatch for broad changes. This can rewrite{" "}
-              <code className="font-mono">{pageFileLabel(slug)}</code> completely.
+              <code className="font-mono">{pageFileLabel(slug, wikiLocationBase)}</code> completely.
             </p>
           </div>
           <button

@@ -17,6 +17,7 @@ import { ReaderShell } from "@/components/wiki/reader-shell";
 import { MalformedPageView } from "@/components/wiki/malformed-page";
 import { withSearchParams, type PageSearchParams } from "@/lib/wiki/page-url";
 import { resolvePageRequest } from "@/lib/wiki/page-route";
+import { effectiveWikiLabelBase } from "@/lib/wiki/page-location-server";
 
 type Params = Promise<{ slug: string }>;
 type SearchParams = Promise<PageSearchParams>;
@@ -96,6 +97,7 @@ export default async function WikiPage({
       currentHeadSha={currentHeadSha}
       drift={drift}
       related={related}
+      wikiLocationBase={effectiveWikiLabelBase(cwd, wikiDir)}
     >
       {content}
     </ReaderShell>
