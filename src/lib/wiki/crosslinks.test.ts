@@ -8,6 +8,7 @@ import {
   repointCrossLinkTitle,
   unwrapCrossLink,
   unwrapCrossLinkId,
+  unwrapUnresolvedTitleOnlyCrossLinks,
 } from "./crosslinks";
 
 const page = (id: string, slug: string, title: string): PageInput => ({
@@ -148,6 +149,22 @@ describe("unwrapCrossLinkId", () => {
     );
     expect(result.removed).toBe(1);
     expect(result.body).toBe("Read the old section.");
+  });
+});
+
+describe("unwrapUnresolvedTitleOnlyCrossLinks", () => {
+  it("unwraps only a genuinely missing title-only target", () => {
+    const body = [
+      '<CrossLink page="Gone">the old page</CrossLink>',
+      '<CrossLink page="Login flow" />',
+      '<CrossLink id="ID_GONE" page="Gone" />',
+      '`<CrossLink page="Gone" />`',
+    ].join(" ");
+    const result = unwrapUnresolvedTitleOnlyCrossLinks(body, map);
+    expect(result.removed).toBe(1);
+    expect(result.body).toBe(
+      'the old page <CrossLink page="Login flow" /> <CrossLink id="ID_GONE" page="Gone" /> `<CrossLink page="Gone" />`',
+    );
   });
 });
 

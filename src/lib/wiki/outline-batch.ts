@@ -13,6 +13,7 @@
 import {
   generatePage,
   type DeferredGenerateResult,
+  type GenerateResult,
   type GenerateExecutionResult,
   type GenerateExecutionOptions,
 } from "@/lib/wiki/generate-page";
@@ -35,10 +36,20 @@ import { meteredAgent, type Agent } from "@/lib/agents";
 import { capacityLimitedAgent, configuredAgentCapacity } from "@/lib/agents/capacity";
 import { recordCall } from "@/lib/wiki/token-usage";
 import { rebalanceCategories } from "@/lib/wiki/category-service";
-import { writeRoutingMap } from "@/lib/wiki/routing-map";
+import { loadPageDocs } from "@/lib/wiki/wiki-pages";
+import { joinPage } from "@/lib/drift/frontmatter";
+import { atomicReplace } from "@/lib/wiki/atomic-file";
+import { deletePage } from "@/lib/wiki/write";
+import {
+  buildRoutingMap,
+  pageInputsFromDisk,
+  writeRoutingMap,
+} from "@/lib/wiki/routing-map";
+import { unwrapUnresolvedTitleOnlyCrossLinks } from "@/lib/wiki/crosslinks";
 import {
   commitWikiBatch,
   type CommitWikiBatch,
+  type WikiBatchMutationResult,
 } from "@/lib/wiki/batch-commit";
 import { systemGit } from "@/lib/git";
 import { persistPlanningThroughput } from "@/lib/wiki/planning-throughput-service";
@@ -74,6 +85,85 @@ async function setBacklogStatus(
     await updateProposalBacklogStatus(wikiDir, [pageId], status);
   } catch (error) {
     console.error(`[outline-batch] failed to mark proposal ${status}:`, error);
+  }
+}
+
+type PublishedPage = Extract<GenerateResult, { ok: true }>;
+
+/**
+ * Reconcile title-only links only after the corresponding batch mutations have
+ * landed. The map is built from those actual disk pages, so a failed same-batch
+ * target is absent while existing and successful targets remain resolvable.
+ * Fresh outline pages are rolled back if any read/rewrite fails; this prevents
+ * the caller from marking a partially reconciled batch done.
+ */
+async function reconcileBatchCrossLinks(
+  projectPath: string,
+  wikiDir: string,
+  deferred: readonly DeferredBatchPage[],
+  context: {
+    results: readonly WikiBatchMutationResult<PublishedPage>[];
+  },
+): Promise<void> {
+  const committed = context.results.flatMap((result, index) => {
+    if (!result.ok || !result.changed) return [];
+    const generated = result.value;
+    const page = deferred[index]?.page;
+    if (!page || !generated?.slug) return [];
+    return [{ generated, page }];
+  });
+
+  try {
+    // Construct this map only after all mutation functions have returned.  It
+    // therefore contains every successful same-batch Page while excluding a
+    // mutation that failed to publish.  This is intentionally inside the try:
+    // a malformed page or read error must trigger the fresh-page rollback too.
+    const map = buildRoutingMap(await pageInputsFromDisk(wikiDir));
+    const docs = await loadPageDocs(wikiDir);
+    for (const { generated, page } of committed) {
+      const doc = docs.find((candidate) => candidate.slug === generated.slug);
+      if (!doc) {
+        throw new Error(
+          `Committed Page "${generated.slug}" could not be read for CrossLink reconciliation.`,
+        );
+      }
+      const next = unwrapUnresolvedTitleOnlyCrossLinks(doc.body, map);
+      if (next.removed > 0) {
+        await atomicReplace(doc.path, joinPage(doc.data, next.body));
+      }
+      appendBatchStdout(
+        projectPath,
+        page.id,
+        `[crosslink reconciliation] removed ${next.removed} dangling title-only link${next.removed === 1 ? "" : "s"}.\n`,
+      );
+    }
+  } catch (error) {
+    // Outline generation only creates fresh Pages. Remove every successful
+    // write in this batch before reporting a hook failure, then heal the map
+    // from the remaining source-of-truth pages. Deletion is best effort so the
+    // original reconciliation error remains visible to the caller.
+    const rollbackErrors: unknown[] = [];
+    for (const { generated } of committed) {
+      try {
+        await deletePage(generated.slug, { wikiDir });
+      } catch (rollbackError) {
+        rollbackErrors.push(rollbackError);
+      }
+    }
+    try {
+      await writeRoutingMap(wikiDir);
+    } catch (mapError) {
+      rollbackErrors.push(mapError);
+    }
+    if (rollbackErrors.length > 0) {
+      const detail = rollbackErrors
+        .map((item) => (item instanceof Error ? item.message : String(item)))
+        .join("; ");
+      throw new Error(
+        `${error instanceof Error ? error.message : String(error)} Rollback also failed: ${detail}`,
+      );
+    }
+    throw error;
   }
 }
 
@@ -459,12 +549,24 @@ export async function runBatch(
         changed: true,
         value: await prepared.publish(),
       })),
+      {
+        afterMutations: (context) =>
+          reconcileBatchCrossLinks(projectPath, wikiDir, deferred, context),
+      },
     );
     if (!committed.ok) {
+      const reason =
+        committed.reason === "busy"
+          ? "Wiki is busy; no generated Pages were published."
+          : `Wiki batch reconciliation failed (${committed.reason}): ${
+              committed.error instanceof Error
+                ? committed.error.message
+                : String(committed.error)
+            }`;
       for (const { page } of deferred) {
         patchBatchPage(projectPath, page.id, {
           status: "failed",
-          error: "Wiki is busy; no generated Pages were published.",
+          error: reason,
           finishedAt: new Date().toISOString(),
         });
         await setBacklogStatus(wikiDir, page.id, "approved");

@@ -174,6 +174,35 @@ export function unwrapCrossLinkId(
 }
 
 /**
+ * Remove only unresolved, title-only CrossLinks from a body.  Bound links are
+ * deliberately left alone even when their id is stale: an id is the durable
+ * identity contract and dropping it during a best-effort reconciliation would
+ * destroy a repairable reference.  This is used after a generation batch has
+ * actually committed, when the caller can distinguish a failed same-batch
+ * target from an existing or successful target in the final routing map.
+ */
+export function unwrapUnresolvedTitleOnlyCrossLinks(
+  body: string,
+  map: RoutingMap,
+): { body: string; removed: number } {
+  let removed = 0;
+  const re = /<CrossLink\b([^>]*?)(?:\/>|>([\s\S]*?)<\/CrossLink>)/g;
+  const next = mapOutsideBackticks(body, (text) =>
+    text.replace(re, (full, attrs: string, children?: string) => {
+      const tag = `<CrossLink${attrs}>`;
+      // Only real title-only links are eligible.  In particular, never unwrap
+      // an id-bound link just because its visible page label is stale.
+      if (readAttr(tag, "id") || !readAttr(tag, "page")) return full;
+      const page = readAttr(tag, "page")!;
+      if (resolveCrossLink({ page }, map)) return full;
+      removed++;
+      return children != null && children.trim() !== "" ? children : page;
+    }),
+  );
+  return { body: next, removed };
+}
+
+/**
  * Pull the `{ id, page }` props off every `<CrossLink>` tag in a body, in
  * document order — the one link extraction every graph consumer shares
  * (knowledge graph, page-graph health, discard's inbound check). Feeding

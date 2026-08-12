@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
@@ -24,6 +24,7 @@ import {
 } from "./outline-state";
 import type { PageType } from "./schema";
 import type { CommitWikiBatch } from "./batch-commit";
+import { writePage } from "./write";
 
 const PROJECT = "/tmp/outline-batch-test";
 const agent = createFakeAgent({ respond: "" });
@@ -61,6 +62,36 @@ function seedBatch(pages: BatchPageState[]) {
   resetState(PROJECT);
   patchState(PROJECT, { phase: "batching", batch: pages });
   newAbortController(PROJECT);
+}
+
+function pageSource(id: string, title: string, body: string): string {
+  return [
+    "---",
+    `id: ${id}`,
+    `title: ${title}`,
+    "type: flow",
+    "provenance: outline",
+    "generated_at_sha: abc123",
+    "---",
+    "",
+    body,
+    "",
+  ].join("\n");
+}
+
+async function publishPage(
+  wikiDir: string,
+  slug: string,
+  source: string,
+): Promise<Extract<GenerateResult, { ok: true }>> {
+  const written = await writePage(slug, source, { wikiDir });
+  return {
+    ok: true,
+    slug: written.slug,
+    path: written.path,
+    url: `/wiki/${written.slug}`,
+    attempts: 1,
+  };
 }
 
 /** A generate that succeeds, deriving a slug from the topic. */
@@ -391,6 +422,171 @@ describe("runBatch", () => {
     expect(s.batch.find((p) => p.id === "bad")?.status).toBe("failed");
     expect(s.batch.find((p) => p.id === "bad")?.error).toBe("boom");
     expect(s.batch.filter((p) => p.status === "done").map((p) => p.id).sort()).toEqual(["a", "c"]);
+  });
+
+  it("unwraps a link to a Page whose generation failed, without leaving A dangling", async () => {
+    const wikiDir = await mkdtemp(join(tmpdir(), "codewiki-cod119-generation-fail-"));
+    try {
+      seedBatch([queued("a"), queued("b")]);
+      const generate: GenerateFn = async (opts) => {
+        if (opts.topic === "topic b") {
+          return { ok: false, phase: "generate", errors: ["agent failed"], attempts: 1 };
+        }
+        return {
+          ok: true,
+          attempts: 1,
+          publish: () =>
+            publishPage(
+              wikiDir,
+              "a",
+              pageSource("ID_A", "A", '<CrossLink page="B">the failed page</CrossLink>'),
+            ),
+        };
+      };
+      await runBatch({
+        projectPath: PROJECT,
+        agent,
+        cwd: process.cwd(),
+        wikiDir,
+        generate,
+        groupedGeneration: false,
+        categorize: async () => ({ ok: true, status: "skipped-small", pageCount: 0 }),
+      });
+
+      const a = getState(PROJECT).batch.find((page) => page.id === "a");
+      const b = getState(PROJECT).batch.find((page) => page.id === "b");
+      expect(a?.status).toBe("done");
+      expect(b?.status).toBe("failed");
+      expect(a?.stdout).toContain("[crosslink reconciliation] removed 1 dangling title-only link");
+      expect(await readFile(join(wikiDir, "a.mdx"), "utf8")).toContain(
+        "the failed page",
+      );
+      expect(await readFile(join(wikiDir, "a.mdx"), "utf8")).not.toContain(
+        "<CrossLink",
+      );
+    } finally {
+      await rm(wikiDir, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps links to existing and successful same-batch targets", async () => {
+    const wikiDir = await mkdtemp(join(tmpdir(), "codewiki-cod119-targets-"));
+    try {
+      await publishPage(wikiDir, "existing", pageSource("ID_EXISTING", "Existing", "An existing page."));
+      seedBatch([queued("a"), queued("b")]);
+      const generate: GenerateFn = async (opts) => {
+        if (opts.topic === "topic a") {
+          return {
+            ok: true,
+            attempts: 1,
+            publish: () =>
+              publishPage(
+                wikiDir,
+                "a",
+                pageSource(
+                  "ID_A",
+                  "A",
+                  '<CrossLink page="Existing" /> <CrossLink page="B">same batch</CrossLink>',
+                ),
+              ),
+          };
+        }
+        return {
+          ok: true,
+          attempts: 1,
+          publish: () => publishPage(wikiDir, "b", pageSource("ID_B", "B", "B page.")),
+        };
+      };
+      await runBatch({
+        projectPath: PROJECT,
+        agent,
+        cwd: process.cwd(),
+        wikiDir,
+        generate,
+        groupedGeneration: false,
+        categorize: async () => ({ ok: true, status: "skipped-small", pageCount: 0 }),
+      });
+
+      const a = await readFile(join(wikiDir, "a.mdx"), "utf8");
+      expect(a).toContain('<CrossLink page="Existing" />');
+      expect(a).toContain('<CrossLink page="B">same batch</CrossLink>');
+      expect(await readFile(join(wikiDir, "existing.mdx"), "utf8")).toContain(
+        "Existing",
+      );
+      expect(getState(PROJECT).batch.every((page) => page.status === "done")).toBe(true);
+    } finally {
+      await rm(wikiDir, { recursive: true, force: true });
+    }
+  });
+
+  it("unwraps a link when the target publish mutation fails", async () => {
+    const wikiDir = await mkdtemp(join(tmpdir(), "codewiki-cod119-publish-fail-"));
+    try {
+      seedBatch([queued("a"), queued("b")]);
+      const generate: GenerateFn = async (opts) => {
+        if (opts.topic === "topic b") {
+          return {
+            ok: true,
+            attempts: 1,
+            publish: async () => {
+              throw new Error("disk full");
+            },
+          };
+        }
+        return {
+          ok: true,
+          attempts: 1,
+          publish: () =>
+            publishPage(wikiDir, "a", pageSource("ID_A", "A", '<CrossLink page="B" />')),
+        };
+      };
+      await runBatch({
+        projectPath: PROJECT,
+        agent,
+        cwd: process.cwd(),
+        wikiDir,
+        generate,
+        groupedGeneration: false,
+        categorize: async () => ({ ok: true, status: "skipped-small", pageCount: 0 }),
+      });
+
+      expect(getState(PROJECT).batch.find((page) => page.id === "a")?.status).toBe("done");
+      expect(getState(PROJECT).batch.find((page) => page.id === "b")?.status).toBe("failed");
+      expect(await readFile(join(wikiDir, "a.mdx"), "utf8")).not.toContain("<CrossLink");
+    } finally {
+      await rm(wikiDir, { recursive: true, force: true });
+    }
+  });
+
+  it("rolls back fresh pages when CrossLink reconciliation fails", async () => {
+    const wikiDir = await mkdtemp(join(tmpdir(), "codewiki-cod119-reconcile-fail-"));
+    try {
+      seedBatch([queued("a")]);
+      const generate: GenerateFn = async () => ({
+        ok: true,
+        attempts: 1,
+        // The malformed frontmatter writes successfully, but cannot be read
+        // by the strict page sweep used by reconciliation.
+        publish: () => publishPage(wikiDir, "a", "not a valid CodeWiki page"),
+      });
+      await runBatch({
+        projectPath: PROJECT,
+        agent,
+        cwd: process.cwd(),
+        wikiDir,
+        generate,
+        groupedGeneration: false,
+        categorize: async () => ({ ok: true, status: "skipped-small", pageCount: 0 }),
+      });
+
+      expect(getState(PROJECT).batch[0]?.status).toBe("failed");
+      expect(getState(PROJECT).batch[0]?.error).toContain("reconciliation");
+      await expect(readFile(join(wikiDir, "a.mdx"), "utf8")).rejects.toMatchObject({
+        code: "ENOENT",
+      });
+    } finally {
+      await rm(wikiDir, { recursive: true, force: true });
+    }
   });
 
   it("sweeps queued pages to cancelled when the run is aborted", async () => {

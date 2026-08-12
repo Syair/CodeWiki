@@ -62,4 +62,20 @@ describe("commitWikiBatch", () => {
     expect(mutate).not.toHaveBeenCalled();
     expect(routing.writeRoutingMap).not.toHaveBeenCalled();
   });
+
+  it("reports a reconciliation hook failure instead of marking the batch done", async () => {
+    const afterMutations = vi.fn(async () => {
+      throw new Error("CrossLink reconciliation failed");
+    });
+
+    await expect(
+      commitWikiBatch(
+        "/repo/.codewiki",
+        [async () => ({ changed: true, value: "a" })],
+        { afterMutations },
+      ),
+    ).resolves.toMatchObject({ ok: false, reason: "hook-error" });
+    expect(afterMutations).toHaveBeenCalledTimes(1);
+    expect(routing.writeRoutingMap).not.toHaveBeenCalled();
+  });
 });
