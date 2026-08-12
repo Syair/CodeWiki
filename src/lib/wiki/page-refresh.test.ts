@@ -7,6 +7,7 @@ import { createFakeGit } from "@/lib/git";
 import { splitPage } from "@/lib/drift/frontmatter";
 import {
   extractGroupedRefreshProposals,
+  mapRefreshPreparationsOrdered,
   refreshPage,
   refreshPages,
   revalidatePage,
@@ -14,6 +15,91 @@ import {
   type RefreshPagesOptions,
 } from "./page-refresh";
 import { commitWikiBatch } from "./batch-commit";
+
+describe("refresh preparation helper", () => {
+  it("bounds work, preserves input order, and settles every item before the earliest error", async () => {
+    let active = 0;
+    let peak = 0;
+    const settled: number[] = [];
+    let releaseFirstWave!: () => void;
+    const firstWave = new Promise<void>((resolve) => {
+      releaseFirstWave = resolve;
+    });
+    let firstWaveStarted = 0;
+    const output = await mapRefreshPreparationsOrdered(
+      Array.from({ length: 10 }, (_, index) => index),
+      3,
+      async (item) => {
+        active += 1;
+        peak = Math.max(peak, active);
+        if (item < 3) {
+          firstWaveStarted += 1;
+          if (firstWaveStarted === 3) releaseFirstWave();
+          await firstWave;
+        }
+        active -= 1;
+        settled.push(item);
+        return item * 2;
+      },
+    );
+    expect(output).toEqual([0, 2, 4, 6, 8, 10, 12, 14, 16, 18]);
+    expect(peak).toBe(3);
+    expect(settled).toHaveLength(10);
+
+    active = 0;
+    peak = 0;
+    settled.length = 0;
+    let releaseEarliest!: () => void;
+    const earliestGate = new Promise<void>((resolve) => {
+      releaseEarliest = resolve;
+    });
+    let releaseLater!: () => void;
+    const laterGate = new Promise<void>((resolve) => {
+      releaseLater = resolve;
+    });
+    let resolveOthers!: () => void;
+    const othersDone = new Promise<void>((resolve) => {
+      resolveOthers = resolve;
+    });
+    let resolveNonzero!: () => void;
+    const nonzeroDone = new Promise<void>((resolve) => {
+      resolveNonzero = resolve;
+    });
+    let nonzeroSettled = 0;
+    const rejected = mapRefreshPreparationsOrdered(
+      Array.from({ length: 10 }, (_, index) => index),
+      3,
+      async (item) => {
+        active += 1;
+        peak = Math.max(peak, active);
+        if (item === 0) await earliestGate;
+        if (item === 1) {
+          await laterGate;
+          await Promise.reject(new Error("later")).finally(() => {
+            active -= 1;
+            settled.push(item);
+            nonzeroSettled += 1;
+            if (nonzeroSettled === 9) resolveNonzero();
+          });
+          return item;
+        }
+        active -= 1;
+        settled.push(item);
+        if (item === 0) throw new Error("earliest");
+        nonzeroSettled += 1;
+        if (nonzeroSettled === 8) resolveOthers();
+        return item;
+      },
+    );
+    await othersDone;
+    releaseLater();
+    await nonzeroDone;
+    releaseEarliest();
+    await expect(rejected).rejects.toThrow("earliest");
+    expect(peak).toBe(3);
+    expect(settled).toHaveLength(10);
+  });
+});
 
 const INITIAL_SOURCE = `export function login(user: string): boolean {
   return user.trim().length > 0;

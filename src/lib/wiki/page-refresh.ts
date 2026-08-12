@@ -48,8 +48,10 @@ import {
 } from "./token-usage";
 import {
   evidenceFor,
+  createRefreshEvidenceContext,
   revision,
   sourceSnapshot,
+  type RefreshEvidenceContext,
   type PreparedRefresh,
 } from "./refresh-evidence";
 import {
@@ -163,7 +165,55 @@ export type RefreshPagesOptions = Omit<
   onProgress?: (progress: RefreshPageProgress) => void;
   /** Two-phase Wiki publication seam; injected by operation-count tests. */
   commitBatch?: CommitWikiBatch;
+  /** Maximum number of Page snapshots prepared concurrently (clamped 1..32). */
+  prepareConcurrency?: number;
 };
+
+const DEFAULT_PREPARE_CONCURRENCY = 8;
+const MAX_PREPARE_CONCURRENCY = 32;
+
+function prepareConcurrency(value: number | undefined, work: number): number {
+  if (work === 0) return 0;
+  const requested = Number.isFinite(value)
+    ? Math.floor(value as number)
+    : DEFAULT_PREPARE_CONCURRENCY;
+  return Math.min(
+    MAX_PREPARE_CONCURRENCY,
+    work,
+    Math.max(1, requested),
+  );
+}
+
+/** Apply an async operation with bounded workers while retaining input order. */
+export async function mapRefreshPreparationsOrdered<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  operation: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const requested = Number.isFinite(concurrency)
+    ? Math.floor(concurrency)
+    : 1;
+  const limit = Math.min(32, items.length, Math.max(1, requested));
+  const results = new Array<R>(items.length);
+  const errors: Array<{ index: number; error: unknown }> = [];
+  let next = 0;
+  const workers = Array.from({ length: limit }, async () => {
+    for (;;) {
+      const index = next++;
+      if (index >= items.length) return;
+      try {
+        results[index] = await operation(items[index], index);
+      } catch (error) {
+        errors.push({ index, error });
+      }
+    }
+  });
+  await Promise.all(workers);
+  const first = errors.sort((left, right) => left.index - right.index)[0];
+  if (first) throw first.error;
+  return results;
+}
 
 export type RevalidatePageOptions = {
   slug: string;
@@ -176,6 +226,7 @@ export type RevalidatePageOptions = {
 
 async function prepareRefresh(
   opts: Pick<RefreshPageOptions, "slug" | "cwd" | "wikiDir" | "git">,
+  context?: RefreshEvidenceContext,
 ): Promise<PreparedRefresh | RefreshPageResult> {
   const raw = await readPage(opts.slug, opts.wikiDir);
   if (!raw) return { status: "not-found", slug: opts.slug };
@@ -186,7 +237,7 @@ async function prepareRefresh(
       errors: [`Page "${opts.slug}" has invalid frontmatter.`],
     };
   }
-  const source = await sourceSnapshot(page.frontmatter, opts.cwd);
+  const source = await sourceSnapshot(page.frontmatter, opts.cwd, context);
   if ("errors" in source) {
     return {
       status: "needs-full-repair",
@@ -198,6 +249,8 @@ async function prepareRefresh(
   const report = await checkPageDrift(page.frontmatter, opts.cwd, undefined, {
     coarse: false,
     git: opts.git,
+    files: context?.files,
+    resolver: context?.resolver,
   });
   const stale = report.refs.filter((ref) => ref.status !== "fresh");
   if (stale.some((ref) => ref.status === "broken" || ref.status === "unknown")) {
@@ -216,7 +269,7 @@ async function prepareRefresh(
     pageRevision: revision(raw.source),
     source,
     stale,
-    evidence: await evidenceFor(stale, source),
+    evidence: await evidenceFor(stale, source, context?.resolver),
   };
 }
 
@@ -298,8 +351,9 @@ type DeferredRefreshPublication = {
 async function runRefreshPage(
   opts: RefreshPageOptions,
   deferPublish: boolean,
+  preparedOverride?: PreparedRefresh,
 ): Promise<RefreshPageResult | DeferredRefreshPublication> {
-  const prepared = await prepareRefresh(opts);
+  const prepared = preparedOverride ?? (await prepareRefresh(opts));
   if (!("rawSource" in prepared)) return prepared;
 
   if (
@@ -586,6 +640,7 @@ export async function refreshPages(
   const slugs = [...new Set(opts.slugs)];
   const results = new Map<string, RefreshPageResult>();
   const preparedBySlug = new Map<string, PreparedRefresh>();
+  const preparationContext = createRefreshEvidenceContext();
   const deferred: Array<{
     slug: string;
     publication: DeferredRefreshPublication;
@@ -607,15 +662,36 @@ export async function refreshPages(
 
   for (const slug of slugs) opts.onProgress?.({ slug, status: "queued" });
 
-  for (const slug of slugs) {
-    const prepared = await prepareRefresh({
-      slug,
-      cwd: opts.cwd,
-      wikiDir: opts.wikiDir,
-      git: opts.git,
-    });
-    if ("rawSource" in prepared) preparedBySlug.set(slug, prepared);
-    else recordResult(slug, prepared);
+  // Preparation overlaps Page reads, source snapshots, drift probes, and
+  // evidence assembly while the shared context deduplicates each source read
+  // and symbol index. The helper keeps the concurrency bounded, preserves
+  // input order, and settles every preparation before surfacing the earliest
+  // infrastructure error.
+  const preparationResults = await mapRefreshPreparationsOrdered(
+    slugs,
+    prepareConcurrency(opts.prepareConcurrency, slugs.length),
+    (slug) =>
+      prepareRefresh(
+        {
+          slug,
+          cwd: opts.cwd,
+          wikiDir: opts.wikiDir,
+          git: opts.git,
+        },
+        preparationContext,
+      ),
+  );
+
+  // Flush preparation results in input order so a fast worker cannot reorder
+  // the externally visible completion stream.
+  for (let index = 0; index < slugs.length; index += 1) {
+    const slug = slugs[index];
+    const prepared = preparationResults[index];
+    if ("rawSource" in prepared) {
+      preparedBySlug.set(slug, prepared);
+    } else {
+      recordResult(slug, prepared);
+    }
   }
 
   const preparedPages = slugs
@@ -642,7 +718,7 @@ export async function refreshPages(
     for (const { slug } of group) opts.onProgress?.({ slug, status: "running" });
 
     if (group.length === 1) {
-      const { slug } = group[0];
+      const { slug, prepared } = group[0];
       recordExecution(
         slug,
         await runRefreshPage(
@@ -657,6 +733,7 @@ export async function refreshPages(
             onAgentChunk: opts.onAgentChunk,
           },
           true,
+          prepared,
         ),
       );
       continue;
@@ -713,6 +790,7 @@ export async function refreshPages(
             },
           },
           true,
+          prepared,
         ),
       );
     }

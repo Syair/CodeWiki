@@ -11,12 +11,19 @@
 
 import { createHash } from "node:crypto";
 import {
+  createSweepResolver,
   defaultSymbolResolver,
   langForPath,
+  type FileCache,
+  type SymbolResolver,
   type RefDrift,
 } from "@/lib/drift";
 import type { SplitPage } from "@/lib/drift/frontmatter";
-import { readProjectFile, sliceLines } from "@/lib/drift/read-source";
+import {
+  readProjectFile,
+  sliceLines,
+  type ProjectFile,
+} from "@/lib/drift/read-source";
 import type { Frontmatter } from "./schema";
 
 /** The referenced source files as they were read, plus their joint revision. */
@@ -34,6 +41,45 @@ export type PreparedRefresh = {
   stale: RefDrift[];
   evidence: string;
 };
+
+/**
+ * Effects shared by every Page preparation in one refresh run.  Both the
+ * snapshot and drift check read through the same FileCache, while the resolver
+ * keeps one tree-sitter index per cited path.  The context is intentionally
+ * created by the caller for each run: source bytes may change between runs and
+ * must never be served from an older preparation.
+ */
+export type RefreshEvidenceContext = {
+  files: FileCache;
+  resolver: SymbolResolver;
+  /** Injectable for operation-count tests; production uses the guarded reader. */
+  readProjectFile: typeof readProjectFile;
+};
+
+export function createRefreshEvidenceContext(
+  reader: typeof readProjectFile = readProjectFile,
+): RefreshEvidenceContext {
+  return {
+    files: new Map(),
+    resolver: createSweepResolver(),
+    readProjectFile: reader,
+  };
+}
+
+function readCached(
+  cwd: string,
+  path: string,
+  files: FileCache | undefined,
+  reader: typeof readProjectFile,
+): Promise<ProjectFile> {
+  if (!files) return reader(cwd, path);
+  let read = files.get(path);
+  if (!read) {
+    read = reader(cwd, path);
+    files.set(path, read);
+  }
+  return read;
+}
 
 /**
  * Total evidence characters across all stale references, and the ceiling for any
@@ -70,11 +116,17 @@ export function referencedPaths(frontmatter: Frontmatter): string[] {
 export async function sourceSnapshot(
   frontmatter: Frontmatter,
   cwd: string,
+  context?: Pick<RefreshEvidenceContext, "files" | "readProjectFile">,
 ): Promise<SourceSnapshot | { errors: string[] }> {
   const files = new Map<string, string>();
   const errors: string[] = [];
   for (const path of referencedPaths(frontmatter)) {
-    const file = await readProjectFile(cwd, path);
+    const file = await readCached(
+      cwd,
+      path,
+      context?.files,
+      context?.readProjectFile ?? readProjectFile,
+    );
     if (file.kind !== "ok") {
       errors.push(
         `${path}: ${file.kind === "missing" ? "file does not exist" : "path escapes the source root"}.`,
@@ -105,6 +157,7 @@ function truncate(value: string, max: number): string {
 export async function evidenceFor(
   stale: RefDrift[],
   snapshot: SourceSnapshot,
+  resolver: SymbolResolver = defaultSymbolResolver,
 ): Promise<string> {
   const blocks: string[] = [];
   let remaining = MAX_EVIDENCE_CHARS;
@@ -119,7 +172,7 @@ export async function evidenceFor(
     } else if (ref.kind === "symbol") {
       const lang = langForPath(ref.path);
       const resolved = lang
-        ? await defaultSymbolResolver(text, lang, ref.symbol).catch(() => null)
+        ? await resolver(text, lang, ref.symbol, ref.path).catch(() => null)
         : null;
       current = resolved?.text ?? text;
     }
