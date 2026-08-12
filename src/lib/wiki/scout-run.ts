@@ -20,12 +20,19 @@ import { z } from "zod";
 import type { Agent } from "@/lib/agents";
 import { generateValidatedJson } from "./agent-json";
 import { extractJson } from "./extract";
-import { ProposedPageSchema } from "./outline-schema";
+import {
+  MAX_SCOUT_CANDIDATES,
+  MAX_SCOUT_FILES,
+  MAX_SCOUT_HANDOFFS,
+  ProposedPageSchema,
+} from "./outline-schema";
 import { TITLE_RULE_PROMPT, flagRunbookTitle } from "./title-rule";
 import {
   boundScoutSliceEvidence,
   MAX_SCOUT_PROMPT_CHARS,
   MAX_SCOUT_PROMPT_TOKENS,
+  MAX_SLICE_CONTEXT_FILES,
+  MAX_SLICE_TARGETS,
   withinScoutBudget,
   type PlanningSlice,
 } from "./planning-slices";
@@ -50,20 +57,23 @@ export const ScoutHandoffSchema = z.object({
   direction: z.enum(["emit", "consume"]),
   kind: z.enum(["http", "queue", "event", "command", "contract"]),
   /** Normalized identifier merge matches on, e.g. "POST /api/login", topic name. */
-  key: z.string().min(1),
+  key: z.string().min(1).max(1_024),
 });
 export type ScoutHandoff = z.infer<typeof ScoutHandoffSchema>;
 
 /** One candidate page a scout proposes, plus the seed gaps it expects to close. */
 export const ScoutCandidateSchema = ProposedPageSchema.extend({
-  seed_gaps_addressed: z.array(z.string()).default([]),
+  seed_gaps_addressed: z
+    .array(z.string().min(1).max(1_024))
+    .max(MAX_SCOUT_FILES)
+    .default([]),
 });
 export type ScoutCandidateInput = z.infer<typeof ScoutCandidateSchema>;
 export type ScoutCandidate = ScoutCandidateInput & { candidateId: string };
 
 export const ScoutOutputSchema = z.object({
-  candidates: z.array(ScoutCandidateSchema).default([]),
-  handoffs: z.array(ScoutHandoffSchema).default([]),
+  candidates: z.array(ScoutCandidateSchema).max(MAX_SCOUT_CANDIDATES).default([]),
+  handoffs: z.array(ScoutHandoffSchema).max(MAX_SCOUT_HANDOFFS).default([]),
 });
 export type ScoutOutput = z.infer<typeof ScoutOutputSchema>;
 type ProcessedScoutOutput = { candidates: ScoutCandidate[]; handoffs: ScoutHandoff[] };
@@ -102,11 +112,35 @@ export function extractScoutJson(stdout: string): string | null {
 const fileList = (files: readonly string[]) =>
   files.length ? files.map((f) => `- ${f}`).join("\n") : "- (none)";
 
+/**
+ * Keep every Agent-facing scoped file list within the deterministic Planning
+ * slice bounds. Normal buildPlanningSlices output already satisfies these
+ * limits; this guard is for direct callers (and tests) that construct a slice
+ * by hand. Seeds win over context, duplicate paths are removed, and the
+ * original order is retained so legitimate produced slices are byte-identical.
+ */
+export function boundScoutFileScope(slice: PlanningSlice): Pick<PlanningSlice, "seedGaps" | "contextFiles"> {
+  const seedGaps = [...new Set(slice.seedGaps)].slice(0, MAX_SLICE_TARGETS);
+  const seedSet = new Set(seedGaps);
+  const contextFiles = [...new Set(slice.contextFiles)]
+    .filter((path) => !seedSet.has(path))
+    .slice(0, MAX_SLICE_CONTEXT_FILES);
+  return { seedGaps, contextFiles };
+}
+
+function scopedSlice(slice: PlanningSlice): PlanningSlice {
+  const { seedGaps, contextFiles } = boundScoutFileScope(slice);
+  return { ...slice, seedGaps, contextFiles };
+}
+
 export function buildScoutPrompt(input: {
   slice: PlanningSlice;
   validationErrors?: string[];
 }): string {
-  const { slice } = input;
+  // Prompt/cache identity must follow the same bounded scope as the
+  // repository-access policy. This also prevents a directly constructed slice
+  // with thousands of paths from spending tokens before schema validation.
+  const slice = scopedSlice(input.slice);
   const evidence = boundScoutSliceEvidence({
     nearbyPages: slice.nearbyPages,
     areaContext: slice.areaContext,
@@ -234,17 +268,18 @@ export async function proposeSliceScout(input: {
   maxAttempts?: number;
   onValidationRetry?: () => void;
 }): Promise<ScoutOneResult> {
-  const seedSet = new Set(input.slice.seedGaps);
+  const bounded = scopedSlice(input.slice);
+  const seedSet = new Set(bounded.seedGaps);
   const allowedReferencePaths = new Set([
-    ...input.slice.seedGaps,
-    ...input.slice.contextFiles,
+    ...bounded.seedGaps,
+    ...bounded.contextFiles,
   ]);
   const outcome = await generateValidatedJson<ScoutOutput, ProcessedScoutOutput>({
     agent: input.agent,
     label: "Scout",
     buildPrompt: (validationErrors) =>
       buildScoutPrompt({
-        slice: input.slice,
+        slice: bounded,
         validationErrors: validationErrors.length ? validationErrors : undefined,
       }),
     extract: extractScoutJson,
@@ -283,7 +318,7 @@ export async function proposeSliceScout(input: {
     // files the slicer chose for it (COD-105 / ADR-0043).
     repositoryAccess: {
       mode: "scoped",
-      paths: [...input.slice.seedGaps, ...input.slice.contextFiles],
+      paths: [...bounded.seedGaps, ...bounded.contextFiles],
     },
     attribution: { stage: "scout", unit: input.slice.id },
     signal: input.signal,
@@ -323,7 +358,8 @@ export type ProposeSliceScout = typeof proposeSliceScout;
  * must read as a miss and re-scout, never be replayed.
  */
 function withinSliceScope(result: ScoutResult, slice: PlanningSlice): boolean {
-  const allowed = new Set([...slice.seedGaps, ...slice.contextFiles]);
+  const bounded = boundScoutFileScope(slice);
+  const allowed = new Set([...bounded.seedGaps, ...bounded.contextFiles]);
   return result.candidates.every((candidate) =>
     candidate.candidate_references.every((reference) => allowed.has(reference.path)),
   );
@@ -333,12 +369,13 @@ export async function scoutEvidenceHashForSlice(
   slice: PlanningSlice,
   cwd: string,
 ): Promise<string> {
+  const boundedScope = boundScoutFileScope(slice);
   const boundedEvidence = boundScoutSliceEvidence({
     nearbyPages: slice.nearbyPages,
     areaContext: slice.areaContext,
     planningBrief: slice.planningBrief,
   });
-  const scopedFiles = [...slice.seedGaps, ...slice.contextFiles];
+  const scopedFiles = [...boundedScope.seedGaps, ...boundedScope.contextFiles];
   const fileHashes = await hashSliceFiles(scopedFiles, (path) =>
     readFile(join(cwd, path), "utf8"),
   );

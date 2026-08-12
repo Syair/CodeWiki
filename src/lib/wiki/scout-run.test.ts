@@ -4,13 +4,22 @@ import {
   proposeSliceScout,
   runScouts,
   buildScoutPrompt,
+  boundScoutFileScope,
   SCOUT_CONCURRENCY,
   type ScoutOneResult,
 } from "./scout-run";
 import {
+  MAX_CANDIDATE_REFERENCES,
+  MAX_SCOUT_CANDIDATES,
+  MAX_SCOUT_FILES,
+  MAX_SCOUT_HANDOFFS,
+} from "./outline-schema";
+import {
   MAX_NEARBY_PAGES,
   MAX_SCOUT_PROMPT_CHARS,
   MAX_SCOUT_PAGE_FIELD_CHARS,
+  MAX_SLICE_CONTEXT_FILES,
+  MAX_SLICE_TARGETS,
   type PlanningSlice,
 } from "./planning-slices";
 
@@ -131,6 +140,48 @@ describe("proposeSliceScout", () => {
     });
   });
 
+  it("bounds and deduplicates repository access for a directly constructed slice", async () => {
+    const seedGaps = [
+      "src/auth/login.ts",
+      ...Array.from({ length: MAX_SLICE_TARGETS + 8 }, (_, i) => `src/auth/seed-${i}.ts`),
+      "src/auth/login.ts",
+    ];
+    const contextFiles = [
+      "src/auth/login.ts",
+      ...Array.from({ length: MAX_SLICE_CONTEXT_FILES + 8 }, (_, i) => `src/shared/context-${i}.ts`),
+      "src/shared/context-0.ts",
+    ];
+    const directSlice = slice({ seedGaps, contextFiles });
+    const bounded = boundScoutFileScope(directSlice);
+    const agent = createFakeAgent({
+      respond: fence({
+        candidates: [
+          {
+            ...goodOutput.candidates[0],
+            candidate_references: [{ kind: "file", path: "src/auth/login.ts" }],
+          },
+        ],
+        handoffs: [],
+      }),
+    });
+
+    const result = await proposeSliceScout({ slice: directSlice, agent });
+
+    expect(result.ok).toBe(true);
+    expect(bounded.seedGaps).toHaveLength(MAX_SLICE_TARGETS);
+    expect(bounded.contextFiles).toHaveLength(MAX_SLICE_CONTEXT_FILES);
+    expect(new Set(bounded.seedGaps).size).toBe(bounded.seedGaps.length);
+    expect(new Set(bounded.contextFiles).size).toBe(bounded.contextFiles.length);
+    expect(bounded.seedGaps.every((path) => !bounded.contextFiles.includes(path))).toBe(true);
+    expect(agent.calls[0].opts.repositoryAccess).toEqual({
+      mode: "scoped",
+      paths: [...bounded.seedGaps, ...bounded.contextFiles],
+    });
+    // The target and context sections use the same bounded scope as access.
+    expect(agent.calls[0].prompt).toContain("src/auth/login.ts");
+    expect(agent.calls[0].prompt).not.toContain("src/auth/seed-20.ts");
+  });
+
   it("clamps claimed seed gaps to the slice's real seeds — a scout can't invent targets", async () => {
     const agent = createFakeAgent({
       respond: fence({
@@ -185,6 +236,68 @@ describe("proposeSliceScout", () => {
     });
     const r = await proposeSliceScout({ slice: slice(), agent, maxAttempts: 1 });
     expect(r.ok).toBe(false);
+  });
+
+  it.each([
+    {
+      label: "candidates",
+      output: () => ({
+        candidates: Array.from({ length: MAX_SCOUT_CANDIDATES + 1 }, (_, i) => ({
+          ...goodOutput.candidates[0],
+          title: `Login handling ${i}`,
+        })),
+        handoffs: [],
+      }),
+    },
+    {
+      label: "handoffs",
+      output: () => ({
+        candidates: [],
+        handoffs: Array.from({ length: MAX_SCOUT_HANDOFFS + 1 }, (_, i) => ({
+          direction: "emit" as const,
+          kind: "http" as const,
+          key: `POST /api/login/${i}`,
+        })),
+      }),
+    },
+    {
+      label: "candidate_references",
+      output: () => ({
+        candidates: [
+          {
+            ...goodOutput.candidates[0],
+            candidate_references: Array.from(
+              { length: MAX_CANDIDATE_REFERENCES + 1 },
+              () => ({ kind: "file" as const, path: "src/auth/login.ts" }),
+            ),
+          },
+        ],
+        handoffs: [],
+      }),
+    },
+    {
+      label: "seed_gaps_addressed",
+      output: () => ({
+        candidates: [
+          {
+            ...goodOutput.candidates[0],
+            seed_gaps_addressed: Array.from(
+              { length: MAX_SCOUT_FILES + 1 },
+              (_, i) => `src/auth/seed-${i}.ts`,
+            ),
+          },
+        ],
+        handoffs: [],
+      }),
+    },
+  ])("rejects oversized $label output without a second paid attempt", async ({ output, label }) => {
+    const agent = createFakeAgent({ respond: fence(output()) });
+    const result = await proposeSliceScout({ slice: slice(), agent, maxAttempts: 1 });
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toMatch(new RegExp(`Scout failed after 1 attempts.*${label}`));
+    expect(agent.calls).toHaveLength(1);
   });
 });
 

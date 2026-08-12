@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   hashSliceFiles,
+  HashSliceFilesError,
   computeScoutCacheKey,
   computeScoutEvidenceHash,
   readScoutCache,
@@ -69,7 +70,9 @@ describe("hashSliceFiles", () => {
     ]);
     const read = async (p: string) => {
       const v = src.get(p);
-      if (v === undefined) throw new Error("ENOENT");
+      if (v === undefined) {
+        throw Object.assign(new Error("gone"), { code: "ENOENT" });
+      }
       return v;
     };
     const hashes = await hashSliceFiles(["a.ts", "a.ts", "b.ts", "gone.ts"], read);
@@ -78,6 +81,98 @@ describe("hashSliceFiles", () => {
     expect(hashes["a.ts"]).toMatch(/^[0-9a-f]{16}$/);
     expect(hashes["a.ts"]).not.toBe(hashes["b.ts"]);
     expect(hashes["gone.ts"]).toBe("∅");
+  });
+
+  it("treats ENOTDIR as a missing path", async () => {
+    const hashes = await hashSliceFiles(["gone.ts"], async () => {
+      throw Object.assign(new Error("not a directory"), { code: "ENOTDIR" });
+    });
+
+    expect(hashes).toEqual({ "gone.ts": "∅" });
+  });
+
+  it("keeps a deterministic exact-width gate for hundreds of unique paths", async () => {
+    const uniquePaths = Array.from({ length: 257 }, (_, index) => `file-${index}.ts`);
+    const files = [...uniquePaths.slice().reverse(), ...uniquePaths.slice(0, 17)];
+    const concurrency = 7;
+    const starts: string[] = [];
+    const calls = new Map<string, number>();
+    const pending: Array<() => void> = [];
+    let active = 0;
+    let peak = 0;
+
+    const read = (path: string) => {
+      starts.push(path);
+      calls.set(path, (calls.get(path) ?? 0) + 1);
+      active++;
+      peak = Math.max(peak, active);
+      return new Promise<string>((resolve) => {
+        pending.push(() => {
+          active--;
+          resolve(`contents for ${path}`);
+        });
+      });
+    };
+
+    const hashing = hashSliceFiles(files, read, { concurrency });
+    // Worker startup is synchronous through the first gated read, so this
+    // assertion does not need a timer or a race-prone polling delay.
+    expect(starts).toHaveLength(concurrency);
+
+    while (starts.length < uniquePaths.length) {
+      const batch = pending.splice(0);
+      expect(batch.length).toBeGreaterThan(0);
+      batch.forEach((release) => release());
+      await Promise.resolve();
+    }
+    while (pending.length > 0) {
+      pending.splice(0).forEach((release) => release());
+      await Promise.resolve();
+    }
+
+    const hashes = await hashing;
+    expect(peak).toBe(concurrency);
+    expect(starts).toHaveLength(uniquePaths.length);
+    expect(new Set(starts)).toEqual(new Set(uniquePaths));
+    expect([...calls.values()].every((count) => count === 1)).toBe(true);
+    expect(Object.keys(hashes)).toEqual(uniquePaths.slice().sort());
+  });
+
+  it("surfaces operational errors after every unique read settles", async () => {
+    const files = ["ok.ts", "gone.ts", "locked.ts", "busy.ts", "ok.ts"];
+    const calls = new Map<string, number>();
+    const settled = new Set<string>();
+    const read = async (path: string) => {
+      calls.set(path, (calls.get(path) ?? 0) + 1);
+      try {
+        await Promise.resolve();
+        if (path === "gone.ts") {
+          throw Object.assign(new Error("gone"), { code: "ENOENT" });
+        }
+        if (path === "locked.ts") {
+          throw Object.assign(new Error("permission denied"), { code: "EACCES" });
+        }
+        if (path === "busy.ts") {
+          throw Object.assign(new Error("too many open files"), { code: "EMFILE" });
+        }
+        return `contents for ${path}`;
+      } finally {
+        settled.add(path);
+      }
+    };
+
+    const thrown = await hashSliceFiles(files, read, { concurrency: 2 }).catch((error: unknown) => error);
+
+    expect(thrown).toBeInstanceOf(HashSliceFilesError);
+    if (!(thrown instanceof HashSliceFilesError)) return;
+    expect(thrown.failures.map(({ path, code }) => ({ path, code }))).toEqual([
+      { path: "busy.ts", code: "EMFILE" },
+      { path: "locked.ts", code: "EACCES" },
+    ]);
+    expect(thrown.message).toContain("busy.ts (EMFILE)");
+    expect(thrown.message).toContain("locked.ts (EACCES)");
+    expect(settled).toEqual(new Set(["busy.ts", "gone.ts", "locked.ts", "ok.ts"]));
+    expect([...calls.values()].every((count) => count === 1)).toBe(true);
   });
 
   it("ignores trailing-whitespace / CRLF differences (drift normalization)", async () => {

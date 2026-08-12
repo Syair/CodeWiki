@@ -43,33 +43,112 @@ import {
  * alter a cached result *without* changing the prompt text — a prompt edit
  * already invalidates on its own, since the prompt is part of the key.
  */
-export const SCOUT_CACHE_VERSION = 6;
+export const SCOUT_CACHE_VERSION = 7;
 
-/** Sentinel hash for a scoped file that could not be read (e.g. since-deleted). */
+/** Sentinel hash for a scoped file that is confirmed missing. */
 const MISSING = "∅"; // ∅
 
 /**
+ * File reads are intentionally narrower than Agent concurrency. A Planning
+ * slice normally has at most a few dozen files, but the same helper is also
+ * used by the persisted frontier and proposal backlog. Keeping this pool
+ * bounded prevents a large backlog from opening one descriptor per path.
+ */
+/** Default number of file reads allowed in flight by {@link hashSliceFiles}. */
+export const DEFAULT_HASH_CONCURRENCY = 8;
+/** Hard upper bound on file reads, even when a caller requests a larger pool. */
+export const MAX_HASH_CONCURRENCY = 32;
+
+export type HashSliceFileFailure = {
+  path: string;
+  error: unknown;
+  code?: string;
+};
+
+/** Operational failures are distinct from a source path that disappeared. */
+export class HashSliceFilesError extends Error {
+  readonly failures: readonly HashSliceFileFailure[];
+
+  constructor(failures: readonly HashSliceFileFailure[]) {
+    const ordered = [...failures].sort((a, b) =>
+      a.path < b.path ? -1 : a.path > b.path ? 1 : 0,
+    );
+    const summary = ordered
+      .map(({ path, error, code }) => {
+        const label = code ? `${path} (${code})` : path;
+        return `${label}: ${error instanceof Error ? error.message : String(error)}`;
+      })
+      .join("; ");
+    super(`Failed to hash ${ordered.length} file${ordered.length === 1 ? "" : "s"}: ${summary}`);
+    this.name = "HashSliceFilesError";
+    this.failures = ordered;
+  }
+}
+
+function errorCode(error: unknown): string | undefined {
+  if (!error || typeof error !== "object") return undefined;
+  const code = (error as { code?: unknown }).code;
+  return typeof code === "string" ? code : undefined;
+}
+
+function isMissingError(error: unknown): boolean {
+  const code = errorCode(error);
+  return code === "ENOENT" || code === "ENOTDIR";
+}
+
+function boundedHashConcurrency(options: HashSliceFilesOptions | undefined): number {
+  const requested = options?.concurrency;
+  if (!Number.isFinite(requested)) return DEFAULT_HASH_CONCURRENCY;
+  return Math.max(1, Math.min(MAX_HASH_CONCURRENCY, Math.floor(requested!)));
+}
+
+export type HashSliceFilesOptions = {
+  /** Override the pool width in tests or a caller with a tighter descriptor budget. */
+  concurrency?: number;
+};
+
+/**
  * Content-hash every file in a slice's scope, keyed by path. Paths are deduped
- * and read in parallel; an unreadable path contributes a stable {@link MISSING}
- * marker so a deleted file still fingerprints deterministically (and re-scouts,
- * because the marker differs from any prior real hash).
+ * and read through a bounded worker pool. A source path that disappeared
+ * (`ENOENT`/`ENOTDIR`) contributes a stable {@link MISSING} marker so it still
+ * fingerprints deterministically; permission, descriptor, and other read
+ * failures are collected and thrown as a {@link HashSliceFilesError} after all
+ * workers settle. Operational failures must never masquerade as a valid cache
+ * fingerprint.
  */
 export async function hashSliceFiles(
   files: readonly string[],
   read: (path: string) => Promise<string>,
+  options?: HashSliceFilesOptions,
 ): Promise<Record<string, string>> {
-  const out: Record<string, string> = {};
   const unique = [...new Set(files)].sort();
-  await Promise.all(
-    unique.map(async (path) => {
+  if (unique.length === 0) return {};
+
+  const hashes = new Map<string, string>();
+  const failures: HashSliceFileFailure[] = [];
+  let cursor = 0;
+  const worker = async (): Promise<void> => {
+    while (true) {
+      const index = cursor++;
+      if (index >= unique.length) return;
+      const path = unique[index];
       try {
-        out[path] = contentHash(await read(path));
-      } catch {
-        out[path] = MISSING;
+        hashes.set(path, contentHash(await read(path)));
+      } catch (error) {
+        if (isMissingError(error)) hashes.set(path, MISSING);
+        else failures.push({ path, error, code: errorCode(error) });
       }
-    }),
-  );
-  return out;
+    }
+  };
+
+  const width = Math.min(unique.length, boundedHashConcurrency(options));
+  await Promise.all(Array.from({ length: width }, () => worker()));
+  if (failures.length > 0) throw new HashSliceFilesError(failures);
+
+  // Worker completion order is intentionally not part of the fingerprint.
+  // Rebuild the object in sorted path order so callers that enumerate it also
+  // see deterministic output.
+  return Object.fromEntries(unique.map((path) => [path, hashes.get(path)!]));
 }
 
 /**
