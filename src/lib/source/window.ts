@@ -29,8 +29,10 @@
  * discipline, so the Live endpoint's bundle can consume this module.
  */
 
+import { createReadStream } from "node:fs";
 import { readFile, realpath } from "node:fs/promises";
 import { isAbsolute, normalize, resolve, sep } from "node:path";
+import { StringDecoder } from "node:string_decoder";
 import { locateSymbolLine } from "@/lib/drift/treesitter";
 
 /** Byte cap applied to the raw text before line-splitting. Not configurable. */
@@ -171,6 +173,20 @@ export type ReadCappedSourceFileOptions = {
   realRoot?: string;
 };
 
+export type SourceScanMatch = { line: number; text: string };
+
+export type SourceScanOptions = ReadCappedSourceFileOptions & {
+  /** Literal query. Newline-containing queries never match a line. */
+  query: string;
+  caseSensitive?: boolean;
+  /** Number of matches to retain; scanning continues after this cap. */
+  maxMatches: number;
+};
+
+export type SourceScanResult =
+  | { ok: true; matches: SourceScanMatch[]; found: number }
+  | { ok: false; code: SourceWindowErrorCode; message: string };
+
 /**
  * The hoistable half of containment part 3: the canonical form of the root a
  * scan is contained in. Pairs `resolve` + `realpath` exactly as the per-file
@@ -205,17 +221,15 @@ function fail(
   return { ok: false, code, message };
 }
 
-/**
- * One gated read of one file: the unskippable checks, then the capped text
- * split exactly once. This is the seam's single copy of the safety invariants
- * — `openSourceWindow` windows over it, and high-volume scanners (the Agent's
- * `search_text`) call it directly so a multi-window file costs one read and
- * one containment verification instead of one per window.
- */
-export async function readCappedSourceFile(
+type ResolvedSourcePath =
+  | { ok: true; ext: string; path: string }
+  | { ok: false; code: SourceWindowErrorCode; message: string };
+
+/** Perform the source seam's three containment checks without reading bytes. */
+async function resolveSourcePath(
   path: string,
   opts: ReadCappedSourceFileOptions,
-): Promise<ReadCappedSourceFileResult> {
+): Promise<ResolvedSourcePath> {
   // Containment, part 1 — before any path resolution or I/O.
   if (isAbsolute(path) || path.includes("\0")) {
     return fail("escapes-root", "Path must be project-relative");
@@ -225,24 +239,15 @@ export async function readCappedSourceFile(
     return fail("extension-not-allowed", `Extension not allowed: ${ext}`);
   }
   // Containment, part 2 — the resolved path must stay inside cwd.
-  // `cwd` may arrive un-normalized (e.g. CODEWIKI_TARGET set with forward
-  // slashes on Windows), while `resolve()` always emits the OS-native
-  // separator — comparing against the raw `cwd` would then never match.
   const root = resolve(opts.cwd);
   const abs = resolve(root, normalize(path));
   if (abs !== root && !abs.startsWith(root + sep)) {
     return fail("escapes-root", "Path escapes the project root");
   }
 
-  let raw: string;
   try {
-    // Containment, part 3 — the *real* path must land inside the root too.
-    // `resolve()` is lexical and does not follow links, so a symlink (or a
-    // Windows junction) committed inside a scanned repo would otherwise let
-    // `readFile` reach a target this seam promised was out of bounds. The root
-    // is realpath'd as well: a `cwd` reached through a link of its own (macOS
-    // `/tmp`, a symlinked checkout) must not read as an escape. Reading the
-    // canonical path then leaves no link for a swap to race against.
+    // Containment, part 3 — canonicalize both sides before opening. Reading
+    // the canonical path leaves no link for a post-check symlink swap.
     const [realRoot, real] = await Promise.all([
       opts.realRoot === undefined ? realpath(root) : opts.realRoot,
       realpath(abs),
@@ -250,7 +255,38 @@ export async function readCappedSourceFile(
     if (real !== realRoot && !real.startsWith(realRoot + sep)) {
       return fail("escapes-root", "Path escapes the project root");
     }
-    raw = await readFile(real, "utf8");
+    return { ok: true, ext, path: real };
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") {
+      return fail("not-found", "File not found");
+    }
+    if (code === "EISDIR") {
+      return fail("is-directory", "Path is a directory");
+    }
+    if (code === "EACCES" || code === "EPERM") {
+      return fail("not-readable", "File is not readable");
+    }
+    throw err;
+  }
+}
+
+/**
+ * One gated read of one file: the unskippable checks, then the capped text
+ * split exactly once. This is the seam's single copy of the safety invariants
+ * — `openSourceWindow` windows over it. High-volume scanners use
+ * {@link scanSourceFile} instead, preserving the same containment gate while
+ * streaming beyond this window's byte cap.
+ */
+export async function readCappedSourceFile(
+  path: string,
+  opts: ReadCappedSourceFileOptions,
+): Promise<ReadCappedSourceFileResult> {
+  const resolved = await resolveSourcePath(path, opts);
+  if (!resolved.ok) return resolved;
+  let raw: string;
+  try {
+    raw = await readFile(resolved.path, "utf8");
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
     if (code === "ENOENT" || code === "ENOTDIR") {
@@ -267,7 +303,84 @@ export async function readCappedSourceFile(
 
   const byteCapped = raw.length > MAX_BYTES;
   const lines = (byteCapped ? raw.slice(0, MAX_BYTES) : raw).split("\n");
-  return { ok: true, file: { ext, raw, lines, byteCapped } };
+  return { ok: true, file: { ext: resolved.ext, raw, lines, byteCapped } };
+}
+
+/**
+ * Stream one source file line-by-line with bounded memory. The first 500
+ * characters are retained for each result, while a rolling query-sized tail
+ * detects literals split across stream chunks without retaining a long line.
+ */
+export async function scanSourceFile(
+  path: string,
+  opts: SourceScanOptions,
+): Promise<SourceScanResult> {
+  const resolved = await resolveSourcePath(path, opts);
+  if (!resolved.ok) return resolved;
+
+  const caseSensitive = opts.caseSensitive === true;
+  const needle = caseSensitive ? opts.query : opts.query.toLowerCase();
+  const tailSize = Math.max(0, needle.length - 1);
+  const maxMatches = Math.max(0, opts.maxMatches);
+  const matches: SourceScanMatch[] = [];
+  let found = 0;
+  let line = 1;
+  let text = "";
+  let tail = "";
+  let matched = false;
+
+  const finishLine = (): void => {
+    if (matched) {
+      found = Math.min(maxMatches + 1, found + 1);
+      if (matches.length < maxMatches) matches.push({ line, text });
+    }
+    line += 1;
+    text = "";
+    tail = "";
+    matched = false;
+  };
+
+  const feed = (chunk: string): void => {
+    let start = 0;
+    while (start < chunk.length) {
+      const newline = chunk.indexOf("\n", start);
+      const end = newline === -1 ? chunk.length : newline;
+      const segment = chunk.slice(start, end);
+      if (text.length < 500) text += segment.slice(0, 500 - text.length);
+      if (!matched && needle.length > 0) {
+        const normalized = caseSensitive ? segment : segment.toLowerCase();
+        const candidate = tail + normalized;
+        if (candidate.includes(needle)) matched = true;
+        tail = tailSize === 0 ? "" : candidate.slice(-tailSize);
+      }
+      if (newline === -1) return;
+      finishLine();
+      start = newline + 1;
+    }
+  };
+
+  const decoder = new StringDecoder("utf8");
+  try {
+    const stream = createReadStream(resolved.path);
+    for await (const chunk of stream) feed(decoder.write(chunk as Buffer));
+    feed(decoder.end());
+    // A trailing newline already finalized its line; an empty final line could
+    // never match a non-empty query, so avoid manufacturing an extra result.
+    if (text.length > 0 || tail.length > 0 || matched) finishLine();
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") {
+      return fail("not-found", "File not found");
+    }
+    if (code === "EISDIR") {
+      return fail("is-directory", "Path is a directory");
+    }
+    if (code === "EACCES" || code === "EPERM") {
+      return fail("not-readable", "File is not readable");
+    }
+    throw err;
+  }
+  return { ok: true, matches, found };
 }
 
 /** Open a Source window. Windowing math over one {@link readCappedSourceFile}. */

@@ -153,17 +153,16 @@ describe("DeepSeek repository tools", () => {
     ]);
   });
 
-  it("never surfaces matches beyond the byte cap", async () => {
-    // 100-byte ASCII lines put the cap exactly at line MAX_BYTES / 100: one
-    // needle lands well inside the cap, one in the unreachable tail.
+  it("scans matches beyond the old byte cap and reports a complete scan", async () => {
+    // 100-byte ASCII lines put the old cap exactly at line MAX_BYTES / 100:
+    // the tail needle is now reachable because search streams the file.
     const lineLength = 100;
     const total = Math.ceil((MAX_BYTES / lineLength) * 1.5);
-    const inside = 50;
     const beyond = total - 10;
     await writeFile(
       join(cwd, "capped.ts"),
       Array.from({ length: total }, (_, index) => {
-        const marker = index + 1 === inside || index + 1 === beyond ? "capNeedle" : "filler";
+        const marker = index + 1 === beyond ? "capNeedle" : "filler";
         return `// ${marker} ${index + 1}`.padEnd(lineLength - 1, "x");
       }).join("\n"),
       "utf8",
@@ -171,8 +170,87 @@ describe("DeepSeek repository tools", () => {
     const tools = createRepositoryToolExecutor(cwd, createFakeGit({ files: ["capped.ts"] }));
     const output = JSON.parse(await tools.execute("search_text", '{"query":"capNeedle"}'));
     expect(output.matches).toEqual([
-      expect.objectContaining({ path: "capped.ts", line: inside }),
+      expect.objectContaining({ path: "capped.ts", line: beyond }),
     ]);
+    expect(output).toMatchObject({
+      filesSearched: 1,
+      filesFailed: 0,
+      responseTruncated: false,
+      scanComplete: true,
+      truncated: false,
+    });
+  });
+
+  it("finds a unique match in a single line beyond 200k across a UTF-8 chunk", async () => {
+    const query = "😀跨ChunkNeedle";
+    // The marker starts at the default 64 KiB stream boundary and its UTF-8
+    // bytes are split across chunks; StringDecoder must reassemble it.
+    await writeFile(
+      join(cwd, "long-line.ts"),
+      `${"x".repeat(262_143)}${query}${"y".repeat(10)}`,
+      "utf8",
+    );
+    const tools = createRepositoryToolExecutor(
+      cwd,
+      createFakeGit({ files: ["long-line.ts"] }),
+    );
+    const output = JSON.parse(
+      await tools.execute("search_text", JSON.stringify({ query, case_sensitive: true })),
+    );
+    expect(output.matches).toEqual([
+      expect.objectContaining({ path: "long-line.ts", line: 1, text: "x".repeat(500) }),
+    ]);
+    expect(output).toMatchObject({ responseTruncated: false, scanComplete: true, truncated: false });
+  });
+
+  it("marks a no-hit scan complete when every candidate was read", async () => {
+    const tools = createRepositoryToolExecutor(
+      cwd,
+      createFakeGit({ files: ["a.ts", "late.ts"] }),
+    );
+    const output = JSON.parse(await tools.execute("search_text", '{"query":"not-present"}'));
+    expect(output).toMatchObject({
+      matches: [],
+      filesSearched: 2,
+      filesFailed: 0,
+      responseTruncated: false,
+      scanComplete: true,
+      truncated: false,
+    });
+  });
+
+  it("preserves CRLF text, Unicode, and the final line without a newline", async () => {
+    await writeFile(join(cwd, "line-endings.ts"), "prefix Needle\r\nΩneedle", "utf8");
+    const tools = createRepositoryToolExecutor(
+      cwd,
+      createFakeGit({ files: ["line-endings.ts"] }),
+    );
+    const output = JSON.parse(
+      await tools.execute("search_text", '{"query":"needle"}'),
+    );
+    expect(output.matches).toEqual([
+      { path: "line-endings.ts", line: 1, text: "prefix Needle\r" },
+      { path: "line-endings.ts", line: 2, text: "Ωneedle" },
+    ]);
+    expect(output).toMatchObject({ scanComplete: true, truncated: false });
+  });
+
+  it("keeps search literal: regex metacharacters are not patterns", async () => {
+    await writeFile(join(cwd, "literal.ts"), "anything\n[", "utf8");
+    const tools = createRepositoryToolExecutor(
+      cwd,
+      createFakeGit({ files: ["literal.ts"] }),
+    );
+    const regexLooking = JSON.parse(
+      await tools.execute("search_text", '{"query":".*"}'),
+    );
+    expect(regexLooking.matches).toEqual([]);
+    const bracket = JSON.parse(await tools.execute("search_text", '{"query":"["}'));
+    expect(bracket.matches).toEqual([
+      { path: "literal.ts", line: 2, text: "[" },
+    ]);
+    const empty = JSON.parse(await tools.execute("search_text", '{"query":""}'));
+    expect(empty).toMatchObject({ ok: false });
   });
 
   it("keeps matches in candidate order, line order within each file", async () => {
@@ -211,7 +289,13 @@ describe("DeepSeek repository tools", () => {
     const output = JSON.parse(
       await tools.execute("search_text", '{"query":"limitNeedle","limit":12}'),
     );
-    expect(output.truncated).toBe(true);
+    expect(output).toMatchObject({
+      truncated: true,
+      responseTruncated: true,
+      scanComplete: true,
+      filesSearched: 2,
+      filesFailed: 0,
+    });
     expect(output.matches).toHaveLength(12);
     // Serial semantics: all ten of cap-a's matches, then the first two of cap-b's.
     expect(
@@ -223,6 +307,23 @@ describe("DeepSeek repository tools", () => {
       { path: "cap-b.ts", line: 1, text: "limitNeedle cap-b.ts 1" },
       { path: "cap-b.ts", line: 2, text: "limitNeedle cap-b.ts 2" },
     ]);
+  });
+
+  it("does not call an exact response-limit result truncated", async () => {
+    await writeFile(join(cwd, "exact-limit.ts"), "exactNeedle\nexactNeedle", "utf8");
+    const tools = createRepositoryToolExecutor(
+      cwd,
+      createFakeGit({ files: ["exact-limit.ts"] }),
+    );
+    const output = JSON.parse(
+      await tools.execute("search_text", '{"query":"exactNeedle","limit":2}'),
+    );
+    expect(output.matches).toHaveLength(2);
+    expect(output).toMatchObject({
+      responseTruncated: false,
+      scanComplete: true,
+      truncated: false,
+    });
   });
 
   it("rejects candidates escaping the root via link or traversal, without leaking content", async () => {
@@ -238,10 +339,32 @@ describe("DeepSeek repository tools", () => {
         createFakeGit({ files: ["vendor/leak.ts", "../leak.ts"] }),
       );
       const raw = await tools.execute("search_text", '{"query":"escapeNeedle"}');
-      expect(JSON.parse(raw)).toMatchObject({ ok: true, matches: [] });
+      expect(JSON.parse(raw)).toMatchObject({
+        ok: true,
+        matches: [],
+        filesSearched: 0,
+        filesFailed: 2,
+        scanComplete: false,
+        truncated: true,
+      });
       expect(raw).not.toContain("PRIVATE");
     } finally {
       await rm(outside, { recursive: true, force: true });
     }
+  });
+
+  it("marks an intentionally capped candidate universe incomplete", async () => {
+    const files = Array.from({ length: 501 }, (_, index) => `missing-${index}.ts`);
+    const tools = createRepositoryToolExecutor(cwd, createFakeGit({ files }));
+    const output = JSON.parse(await tools.execute("search_text", '{"query":"needle"}'));
+    expect(output).toMatchObject({
+      ok: true,
+      filesAvailable: 501,
+      filesSearched: 0,
+      filesFailed: 500,
+      responseTruncated: false,
+      scanComplete: false,
+      truncated: true,
+    });
   });
 });

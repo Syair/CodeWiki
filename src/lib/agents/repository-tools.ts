@@ -5,7 +5,7 @@ import {
   ALLOWED_SOURCE_EXTENSIONS,
   MAX_LINES,
   openSourceWindow,
-  readCappedSourceFile,
+  scanSourceFile,
   resolveRealRoot,
 } from "@/lib/source/window";
 
@@ -224,7 +224,6 @@ export function createRepositoryToolExecutor(
           return bounded({ ok: false, error: "query must contain 1 to 500 characters." });
         }
         const caseSensitive = args.case_sensitive === true;
-        const needle = caseSensitive ? query : query.toLowerCase();
         const limit = integer(args.limit, 50, MAX_SEARCH_RESULTS);
         const requestedPaths = Array.isArray(args.paths)
           ? args.paths
@@ -237,48 +236,45 @@ export function createRepositoryToolExecutor(
             error: "One or more paths are outside this invocation's file universe.",
           });
         }
-        const candidates = ((requestedPaths as string[] | null) ?? files).slice(
-          0,
-          MAX_SEARCH_FILES,
-        );
+        const requested = (requestedPaths as string[] | null) ?? files;
+        const candidates = requested.slice(0, MAX_SEARCH_FILES);
+        const omittedCandidates = requested.length > candidates.length;
 
         // The containment root's real path is invariant across the scan, so
         // resolve it once (the filesPromise hoist idiom) instead of once per
         // candidate. On failure fall back to per-file resolution inside
-        // readCappedSourceFile, which maps the errno exactly as before.
+        // scanSourceFile, which maps the errno exactly as before.
         const realRoot = await resolveRealRoot(cwd).catch(() => undefined);
 
-        // Each candidate is read and containment-checked exactly once and its
-        // capped lines scanned in one pass — the byte cap already bounded what
-        // the old per-600-line-window paging could ever surface, so match
-        // semantics are unchanged. Reads fan out; matches collect per
-        // candidate index so the output preserves serial order. Workers take
-        // indices monotonically, so every match counted in `found` comes from
-        // a candidate ahead of any candidate skipped by the early stop —
-        // truncating the ordered concatenation at `limit` therefore
-        // reproduces the serial scan's output.
-        const perFile = new Array<{ path: string; line: number; text: string }[]>(
-          candidates.length,
-        );
+        // Scan every candidate, even after the response limit is reached, so
+        // response truncation and scan completeness remain independent. Reads
+        // fan out; per-file results retain serial candidate order.
+        const perFile = new Array<
+          { matches: { path: string; line: number; text: string }[]; found: number } | undefined
+        >(candidates.length);
         let nextIndex = 0;
-        let found = 0;
+        let filesSearched = 0;
+        let filesFailed = 0;
         const worker = async (): Promise<void> => {
-          while (nextIndex < candidates.length && found < limit) {
+          while (nextIndex < candidates.length) {
             const index = nextIndex++;
             const path = candidates[index];
-            const fileMatches: { path: string; line: number; text: string }[] = [];
-            const read = await readCappedSourceFile(path, { cwd, realRoot });
-            if (read.ok) {
-              const { lines } = read.file;
-              for (let i = 0; i < lines.length && fileMatches.length < limit; i++) {
-                const haystack = caseSensitive ? lines[i] : lines[i].toLowerCase();
-                if (haystack.includes(needle)) {
-                  fileMatches.push({ path, line: i + 1, text: lines[i].slice(0, 500) });
-                }
-              }
+            const scanned = await scanSourceFile(path, {
+              cwd,
+              realRoot,
+              query,
+              caseSensitive,
+              maxMatches: limit,
+            });
+            if (!scanned.ok) {
+              filesFailed += 1;
+              continue;
             }
-            perFile[index] = fileMatches;
-            found += fileMatches.length;
+            filesSearched += 1;
+            perFile[index] = {
+              matches: scanned.matches.map((match) => ({ path, ...match })),
+              found: scanned.found,
+            };
           }
         };
         await Promise.all(
@@ -288,18 +284,26 @@ export function createRepositoryToolExecutor(
         );
 
         const matches: { path: string; line: number; text: string }[] = [];
-        for (const fileMatches of perFile) {
-          if (!fileMatches || matches.length >= limit) continue;
-          matches.push(...fileMatches.slice(0, limit - matches.length));
+        let totalMatches = 0;
+        for (const result of perFile) {
+          if (!result) continue;
+          totalMatches = Math.min(limit + 1, totalMatches + result.found);
+          if (matches.length < limit) {
+            matches.push(...result.matches.slice(0, limit - matches.length));
+          }
         }
+        const responseTruncated = totalMatches > limit;
+        const scanComplete = !omittedCandidates && filesFailed === 0;
 
         return bounded({
           ok: true,
           matches,
-          filesSearched: candidates.length,
+          filesSearched,
           filesAvailable: files.length,
-          truncated:
-            matches.length >= limit || (!requestedPaths && files.length > MAX_SEARCH_FILES),
+          filesFailed,
+          responseTruncated,
+          scanComplete,
+          truncated: responseTruncated || !scanComplete,
         });
       }
 
