@@ -37,6 +37,51 @@ import { roleOf, type PageType, type Role } from "./schema";
 
 export type PlanningSliceKind = "area" | "boundary";
 
+export type PlanningEdgeIndex = {
+  edges: ImportEdge[];
+  out: Map<string, Set<string>>;
+  inc: Map<string, Set<string>>;
+  incident: Map<string, ImportEdge[]>;
+  ordinal: Map<ImportEdge, number>;
+  observer?: PlanningEdgeIndexObserver;
+};
+
+export type PlanningEdgeIndexObserver = {
+  onIndexEdge?: () => void;
+  onCandidateEdge?: () => void;
+  onGlobalSort?: () => void;
+  onAssemble?: () => void;
+};
+
+/** Normalize once so every slice sees the same deterministic edge order. */
+export function buildPlanningEdgeIndex(
+  edges: readonly ImportEdge[],
+  observer?: PlanningEdgeIndexObserver,
+): PlanningEdgeIndex {
+  const normalized = edges.map((edge) => ({ ...edge }));
+  normalized.sort(
+    (a, b) =>
+      a.from.localeCompare(b.from) ||
+      a.to.localeCompare(b.to),
+  );
+  observer?.onGlobalSort?.();
+  const out = new Map<string, Set<string>>();
+  const inc = new Map<string, Set<string>>();
+  const incident = new Map<string, ImportEdge[]>();
+  const ordinal = new Map<ImportEdge, number>();
+  normalized.forEach((edge, index) => {
+    observer?.onIndexEdge?.();
+    ordinal.set(edge, index);
+    (out.get(edge.from) ?? out.set(edge.from, new Set()).get(edge.from)!).add(edge.to);
+    (inc.get(edge.to) ?? inc.set(edge.to, new Set()).get(edge.to)!).add(edge.from);
+    (incident.get(edge.from) ?? incident.set(edge.from, []).get(edge.from)!).push(edge);
+    if (edge.to !== edge.from) {
+      (incident.get(edge.to) ?? incident.set(edge.to, []).get(edge.to)!).push(edge);
+    }
+  });
+  return { edges: normalized, out, inc, incident, ordinal, observer };
+}
+
 /* ------------------------------------------------------------------------ */
 /* Micro-slice bounds (COD-107)                                              */
 /* ------------------------------------------------------------------------ */
@@ -300,23 +345,10 @@ function areaMembership(map: RoutingMap): {
 }
 
 /** Adjacency for one-hop context lookups, both directions. */
-function buildAdjacency(edges: readonly ImportEdge[]): {
-  out: Map<string, Set<string>>;
-  inc: Map<string, Set<string>>;
-} {
-  const out = new Map<string, Set<string>>();
-  const inc = new Map<string, Set<string>>();
-  for (const e of edges) {
-    (out.get(e.from) ?? out.set(e.from, new Set()).get(e.from)!).add(e.to);
-    (inc.get(e.to) ?? inc.set(e.to, new Set()).get(e.to)!).add(e.from);
-  }
-  return { out, inc };
-}
-
 /** One-hop neighbours (both directions) of a seed set, seeds excluded, sorted. */
 function oneHopContext(
   seeds: readonly string[],
-  adj: { out: Map<string, Set<string>>; inc: Map<string, Set<string>> },
+  adj: Pick<PlanningEdgeIndex, "out" | "inc">,
 ): string[] {
   const seedSet = new Set(seeds);
   const ctx = new Set<string>();
@@ -327,15 +359,25 @@ function oneHopContext(
   return [...ctx].sort();
 }
 
-/** Edges with both endpoints inside a supplied file set, in a stable order. */
-function edgesAmong(
+function incidentEdges(
   files: readonly string[],
-  edges: readonly ImportEdge[],
+  index: PlanningEdgeIndex,
 ): ImportEdge[] {
+  const candidates = new Set<ImportEdge>();
+  for (const file of files) {
+    for (const edge of index.incident.get(file) ?? []) {
+      index.observer?.onCandidateEdge?.();
+      candidates.add(edge);
+    }
+  }
+  return [...candidates].sort((a, b) => index.ordinal.get(a)! - index.ordinal.get(b)!);
+}
+
+/** Edges with both endpoints inside a supplied file set, in a stable order. */
+function edgesAmong(files: readonly string[], index: PlanningEdgeIndex): ImportEdge[] {
   const set = new Set(files);
-  return edges
-    .filter((e) => set.has(e.from) && set.has(e.to))
-    .sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to));
+  return incidentEdges(files, index)
+    .filter((e) => set.has(e.from) && set.has(e.to));
 }
 
 /** Structural roles outrank leaf pages only after source-overlap relevance. */
@@ -422,15 +464,17 @@ function areaContextFor(areaIds: readonly string[], map: RoutingMap): NearbyPage
 /** Connected components among a set of files, using only edges internal to it. */
 function connectedComponents(
   files: readonly string[],
-  edges: readonly ImportEdge[],
+  index: PlanningEdgeIndex,
 ): string[][] {
   const inSet = new Set(files);
   const adj = new Map<string, Set<string>>();
   for (const f of files) adj.set(f, new Set());
-  for (const e of edges) {
-    if (!inSet.has(e.from) || !inSet.has(e.to)) continue;
-    adj.get(e.from)!.add(e.to);
-    adj.get(e.to)!.add(e.from);
+  for (const f of files) {
+    for (const e of index.incident.get(f) ?? []) {
+      index.observer?.onCandidateEdge?.();
+      const other = e.from === f ? e.to : e.from;
+      if (inSet.has(other)) adj.get(f)!.add(other);
+    }
   }
   const seen = new Set<string>();
   const components: string[][] = [];
@@ -525,14 +569,13 @@ function splitUnitByLocality(unit: readonly string[], cap: number): string[][] {
  */
 function subdivideSeeds(
   seeds: readonly string[],
-  edges: readonly ImportEdge[],
-  adj: { out: Map<string, Set<string>>; inc: Map<string, Set<string>> },
+  index: PlanningEdgeIndex,
 ): string[][] {
   if (seeds.length <= MAX_SLICE_TARGETS) return [[...seeds]];
 
   const seedSet = new Set(seeds);
-  const union = [...seeds, ...oneHopContext(seeds, adj)];
-  const units = connectedComponents(union, edges)
+  const union = [...seeds, ...oneHopContext(seeds, index)];
+  const units = connectedComponents(union, index)
     .map((component) => component.filter((file) => seedSet.has(file)))
     .filter((unit) => unit.length > 0);
 
@@ -581,10 +624,12 @@ export function buildPlanningSlices(input: {
   edges: readonly ImportEdge[];
   areas: readonly AreaCoverage[];
   map: RoutingMap;
+  observer?: PlanningEdgeIndexObserver;
 }): PlanningSlice[] {
-  const { gaps, edges, map } = input;
+  const { gaps, map } = input;
+  const index = buildPlanningEdgeIndex(input.edges, input.observer);
   const { areaByFile, titleById } = areaMembership(map);
-  const adj = buildAdjacency(edges);
+  const adj = index;
   const degreeByGap = new Map(gaps.map((g) => [g.path, g.degree]));
 
   const slices: PlanningSlice[] = [];
@@ -625,13 +670,14 @@ export function buildPlanningSlices(input: {
     const seedSet = new Set(seedGaps);
 
     /** Assemble the bounded evidence for a given context budget. */
-    const assemble = (contextCount: number) => {
+    const assembleUncached = (contextCount: number) => {
+      index.observer?.onAssemble?.();
       const contextFiles = ranked.slice(0, contextCount).sort();
       const supplied = [...seedGaps, ...contextFiles];
       const suppliedSet = new Set(supplied);
       // Edge rank under the cap: seed↔seed edges are the workflow itself and
       // survive first, then seed↔context, then context-internal.
-      const among = edgesAmong(supplied, edges);
+      const among = edgesAmong(supplied, index);
       const seedRank = (e: ImportEdge) =>
         Number(seedSet.has(e.from)) + Number(seedSet.has(e.to));
       const keptEdges = [...among]
@@ -648,7 +694,7 @@ export function buildPlanningSlices(input: {
       // cap first — they are the ones nothing else records.
       const invisible = (e: ImportEdge) =>
         Number(!suppliedSet.has(e.from) || !suppliedSet.has(e.to));
-      const frontierEdges = edges
+      const frontierEdges = incidentEdges(seedGaps, index)
         .filter((e) => seedSet.has(e.from) !== seedSet.has(e.to))
         .sort(
           (a, b) =>
@@ -680,16 +726,38 @@ export function buildPlanningSlices(input: {
         evidenceChars,
       };
     };
+    const assemblies = new Map<number, ReturnType<typeof assembleUncached>>();
+    const assemble = (contextCount: number) => {
+      const cached = assemblies.get(contextCount);
+      if (cached) return cached;
+      const result = assembleUncached(contextCount);
+      assemblies.set(contextCount, result);
+      return result;
+    };
 
     // Shrink context (lowest-ranked connectors first) until the serialized
     // evidence fits the hard payload cap. Targets are already bounded by
     // subdivision, so this always terminates with seeds intact.
-    let contextCount = Math.min(ranked.length, MAX_SLICE_CONTEXT_FILES);
-    let parts = assemble(contextCount);
-    while (parts.evidenceChars > MAX_SLICE_EVIDENCE_CHARS && contextCount > 0) {
-      contextCount -= 1;
-      parts = assemble(contextCount);
+    let low = 0;
+    let high = Math.min(ranked.length, MAX_SLICE_CONTEXT_FILES);
+    let best = assemble(high);
+    const initial = best;
+    if (initial.evidenceChars <= MAX_SLICE_EVIDENCE_CHARS) {
+      best = initial;
+    } else {
+      high -= 1;
+      for (let attempts = 0; attempts < 5 && low <= high; attempts++) {
+        const mid = Math.floor((low + high) / 2);
+        const candidate = assemble(mid);
+        if (candidate.evidenceChars <= MAX_SLICE_EVIDENCE_CHARS) {
+          best = candidate;
+          low = mid + 1;
+        } else {
+          high = mid - 1;
+        }
+      }
     }
+    const parts = best;
 
     return {
       id,
@@ -725,7 +793,7 @@ export function buildPlanningSlices(input: {
   for (const areaId of [...gapsByArea.keys()].sort()) {
     const seeds = gapsByArea.get(areaId)!;
     const title = titleById.get(areaId) ?? areaId;
-    const parts = subdivideSeeds(seeds, edges, adj);
+    const parts = subdivideSeeds(seeds, index);
     for (const part of parts) {
       // Micro-slice ids are content-derived (`/<first seed>`), never indexed,
       // so an unchanged micro-slice keeps its id when siblings change.
@@ -736,8 +804,8 @@ export function buildPlanningSlices(input: {
 
   /* Unmapped communities — connected components of orphan (no-overview) gaps,
      subdivided by the same bounds when a community is oversized. */
-  for (const comp of connectedComponents(orphanGaps, edges)) {
-    for (const part of subdivideSeeds(comp, edges, adj)) {
+  for (const comp of connectedComponents(orphanGaps, index)) {
+    for (const part of subdivideSeeds(comp, index)) {
       slices.push(finish(`community:${part[0]}`, "area", part, [], ["Unmapped community"]));
     }
   }
@@ -747,23 +815,25 @@ export function buildPlanningSlices(input: {
   const gapSet = new Set(gaps.map((g) => g.path));
   const boundarySeeds = new Map<string, Set<string>>();
   const boundaryAreas = new Map<string, [string, string]>();
-  for (const e of edges) {
-    const a = areaByFile.get(e.from);
-    const b = areaByFile.get(e.to);
-    if (!a || !b || a === b) continue; // both must be claimed, and cross an Area
-    if (!gapSet.has(e.from) && !gapSet.has(e.to)) continue; // must touch a gap
-    const [x, y] = a < b ? [a, b] : [b, a];
-    const key = `${x}|${y}`;
-    const seeds = boundarySeeds.get(key) ?? boundarySeeds.set(key, new Set()).get(key)!;
-    if (gapSet.has(e.from)) seeds.add(e.from);
-    if (gapSet.has(e.to)) seeds.add(e.to);
-    boundaryAreas.set(key, [x, y]);
+  for (const gap of gapSet) {
+    for (const e of index.incident.get(gap) ?? []) {
+      index.observer?.onCandidateEdge?.();
+      const a = areaByFile.get(e.from);
+      const b = areaByFile.get(e.to);
+      if (!a || !b || a === b) continue; // both must be claimed, and cross an Area
+      const [x, y] = a < b ? [a, b] : [b, a];
+      const key = `${x}|${y}`;
+      const seeds = boundarySeeds.get(key) ?? boundarySeeds.set(key, new Set()).get(key)!;
+      if (gapSet.has(e.from)) seeds.add(e.from);
+      if (gapSet.has(e.to)) seeds.add(e.to);
+      boundaryAreas.set(key, [x, y]);
+    }
   }
   for (const key of [...boundarySeeds.keys()].sort()) {
     const [x, y] = boundaryAreas.get(key)!;
     const seeds = [...boundarySeeds.get(key)!].sort();
     const titles = [titleById.get(x) ?? x, titleById.get(y) ?? y];
-    const parts = subdivideSeeds(seeds, edges, adj);
+    const parts = subdivideSeeds(seeds, index);
     for (const part of parts) {
       const id =
         parts.length === 1 ? `boundary:${key}` : `boundary:${key}/${part[0]}`;

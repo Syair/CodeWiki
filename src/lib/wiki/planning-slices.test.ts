@@ -297,6 +297,34 @@ describe("buildPlanningSlices", () => {
     const run = () => buildPlanningSlices({ gaps, edges, areas: [], map }).map((s) => s.id);
     expect(run()).toEqual(run());
   });
+
+  it("indexes edges once instead of rescanning/sorting the full graph per slice", () => {
+    const files = Array.from({ length: 2_000 }, (_, i) => `unrelated/f${i}.ts`);
+    const edges = files.slice(1).map((file, i) => edge(files[i], file));
+    const areaFiles = Object.fromEntries(
+      Array.from({ length: 20 }, (_, i) => [`area${i}`, [`area${i}/gap.ts`]]),
+    );
+    const gaps = Object.keys(areaFiles).map((id) => gap(`${id}/gap.ts`, 1, id));
+    const counts = { index: 0, candidates: 0, sorts: 0, assemblies: 0 };
+    const slices = buildPlanningSlices({
+      gaps,
+      edges,
+      areas: [],
+      map: routingMap(areaFiles),
+      observer: {
+        onIndexEdge: () => counts.index++,
+        onCandidateEdge: () => counts.candidates++,
+        onGlobalSort: () => counts.sorts++,
+        onAssemble: () => counts.assemblies++,
+      },
+    });
+
+    expect(slices).toHaveLength(20);
+    expect(counts.index).toBe(edges.length);
+    expect(counts.sorts).toBe(1);
+    expect(counts.candidates).toBeLessThan(edges.length);
+    expect(counts.assemblies).toBeLessThanOrEqual(slices.length * 6);
+  });
 });
 
 /* ------------------------------------------------------------------------ */
