@@ -4,11 +4,14 @@
  * `projects/registry.ts`'s lock probe) hard-codes the internal file layout.
  *
  * Committed artifacts (the `.mdx` pages, the routing map, the survey, the
- * clusters partition) sit at the top level of the wiki dir; runtime state
- * (locks, generation budget) lives under `.locks/`, which is gitignored.
+ * clusters partition) sit at the top level of the wiki dir; most runtime state
+ * (budget/cache locks) lives under `.locks/`, while the global expand/write
+ * lease is machine-local so a migration cannot move it away from a writer.
  */
 
-import { join } from "node:path";
+import { createHash } from "node:crypto";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
 
 // The `.codewiki` literal (and the client-safe page-file label) live in
 // page-location.ts, free of node:* imports; re-exported here so every existing
@@ -97,9 +100,24 @@ export function handoffFrontierPath(wikiDir: string): string {
   return join(cacheDir(wikiDir), "handoff-frontier.json");
 }
 
+/**
+ * Machine-local root for wiki locks.  The lock must not live under the wiki
+ * directory itself: migration moves that directory, and a lock moved with it
+ * leaves a writer holding the old path while new writers probe the new one.
+ */
+function wikiLockRoot(): string {
+  return join(homedir(), ".codewiki", ".locks", "wiki");
+}
+
+/** Stable identity used by the external wiki lock (path spelling normalized). */
+function wikiLockIdentity(wikiDir: string): string {
+  return resolve(wikiDir);
+}
+
 /** The global expand write-lock directory (ADR-0020). */
 export function expandLockDir(wikiDir: string): string {
-  return join(locksDir(wikiDir), "expand");
+  const key = createHash("sha256").update(wikiLockIdentity(wikiDir)).digest("hex");
+  return join(wikiLockRoot(), key, "expand");
 }
 
 /** The cross-process expand generation-budget window (ADR-0020). */

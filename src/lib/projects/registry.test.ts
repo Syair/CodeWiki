@@ -5,14 +5,20 @@ import {
   readdir,
   readFile,
   realpath,
+  rename,
   rm,
   stat,
   symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, parse, sep } from "node:path";
+import { basename, dirname, join, parse, sep } from "node:path";
 import { samePath } from "./registry";
+import {
+  acquireExpandLock,
+  releaseExpandLock,
+  withExpandLock,
+} from "../wiki/expand-lock";
 
 /**
  * `samePath` backs the ADR-0023 collision guard and migrate no-op check. These
@@ -176,6 +182,271 @@ describe("registry file handling", () => {
 
     expect((await readdir(dest)).sort()).toEqual(["auth-flow.mdx", "index.json"]);
     await expect(stat(wiki)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("allows an existing empty destination without merging into it", async () => {
+    const registry = await freshRegistry(projectDir);
+    await registry.loadRegistry();
+    const wiki = join(projectDir, ".codewiki");
+    await mkdir(wiki, { recursive: true });
+    await writeFile(join(wiki, "index.json"), '{"version":1,"pages":[]}', "utf8");
+    const dest = join(workspace, "wikis", "empty-destination");
+    await mkdir(dest, { recursive: true });
+
+    await expect(registry.migrateOutput(projectDir, dest)).resolves.toMatchObject({
+      outputPath: dest,
+    });
+    expect(await stat(dest)).toBeTruthy();
+    await expect(stat(wiki)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("rolls a same-filesystem move back when registry persistence fails", async () => {
+    const registry = await freshRegistry(projectDir);
+    await registry.loadRegistry();
+    const wiki = join(projectDir, ".codewiki");
+    await mkdir(wiki, { recursive: true });
+    await writeFile(join(wiki, "index.json"), '{"version":1,"pages":[]}', "utf8");
+    const dest = join(workspace, "wikis", "rollback");
+
+    await expect(
+      registry.migrateOutput(projectDir, dest, {
+        writeRegistry: async () => {
+          throw new Error("registry unavailable");
+        },
+      }),
+    ).rejects.toThrow("registry unavailable");
+
+    expect(await stat(wiki)).toBeTruthy();
+    await expect(stat(dest)).rejects.toMatchObject({ code: "ENOENT" });
+    expect((await registry.loadRegistry()).projects[0].outputPath).toBeUndefined();
+  });
+
+  it("keeps source until registry commit on EXDEV and removes it after success", async () => {
+    const registry = await freshRegistry(projectDir);
+    await registry.loadRegistry();
+    const wiki = join(projectDir, ".codewiki");
+    await mkdir(wiki, { recursive: true });
+    await writeFile(join(wiki, "index.json"), '{"version":1,"pages":[]}', "utf8");
+    const dest = join(workspace, "wikis", "exdev");
+    let firstRename = true;
+
+    const result = await registry.migrateOutput(projectDir, dest, {
+      fs: {
+        rename: async (from, to) => {
+          if (firstRename && from === wiki && to === dest) {
+            firstRename = false;
+            const error = new Error("cross device") as NodeJS.ErrnoException;
+            error.code = "EXDEV";
+            throw error;
+          }
+          return rename(from, to);
+        },
+      },
+    });
+
+    expect(result.outputPath).toBe(dest);
+    await expect(stat(wiki)).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await stat(dest)).toBeTruthy();
+    expect((await registry.loadRegistry()).projects[0].outputPath).toBe(dest);
+  });
+
+  it("removes an EXDEV destination and restores the registry when commit fails", async () => {
+    const registry = await freshRegistry(projectDir);
+    await registry.loadRegistry();
+    const wiki = join(projectDir, ".codewiki");
+    await mkdir(wiki, { recursive: true });
+    await writeFile(join(wiki, "index.json"), '{"version":1,"pages":[]}', "utf8");
+    const dest = join(workspace, "wikis", "exdev-fail");
+    let firstRename = true;
+
+    await expect(
+      registry.migrateOutput(projectDir, dest, {
+        fs: {
+          rename: async (from, to) => {
+            if (firstRename && from === wiki && to === dest) {
+              firstRename = false;
+              const error = new Error("cross device") as NodeJS.ErrnoException;
+              error.code = "EXDEV";
+              throw error;
+            }
+            return rename(from, to);
+          },
+        },
+        writeRegistry: async () => {
+          throw new Error("registry unavailable");
+        },
+      }),
+    ).rejects.toThrow("registry unavailable");
+
+    expect(await stat(wiki)).toBeTruthy();
+    await expect(stat(dest)).rejects.toMatchObject({ code: "ENOENT" });
+    expect((await registry.loadRegistry()).projects[0].outputPath).toBeUndefined();
+  });
+
+  it("keeps the destination authoritative when EXDEV tombstone cleanup fails", async () => {
+    const registry = await freshRegistry(projectDir);
+    await registry.loadRegistry();
+    const wiki = join(projectDir, ".codewiki");
+    await mkdir(wiki, { recursive: true });
+    await writeFile(join(wiki, "index.json"), '{"version":1,"pages":[]}', "utf8");
+    const dest = join(workspace, "wikis", "exdev-cleanup-fail");
+    let firstRename = true;
+
+    await expect(
+      registry.migrateOutput(projectDir, dest, {
+        fs: {
+          rename: async (from, to) => {
+            if (firstRename && from === wiki && to === dest) {
+              firstRename = false;
+              const error = new Error("cross device") as NodeJS.ErrnoException;
+              error.code = "EXDEV";
+              throw error;
+            }
+            return rename(from, to);
+          },
+          rm: async (path, options) => {
+            if (String(path).startsWith(`${dirname(wiki)}/.${basename(wiki)}.migration-`)) {
+              throw new Error("tombstone busy");
+            }
+            return rm(path, options);
+          },
+        },
+      }),
+    ).resolves.toMatchObject({ outputPath: dest });
+
+    await expect(stat(wiki)).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await stat(dest)).toBeTruthy();
+    expect((await registry.loadRegistry()).projects[0].outputPath).toBe(dest);
+    const siblings = await readdir(dirname(wiki));
+    expect(siblings.some((name) => name.startsWith(`.${basename(wiki)}.migration-`))).toBe(
+      true,
+    );
+  });
+
+  it("blocks a normal migration behind an active generation lease", async () => {
+    const registry = await freshRegistry(projectDir);
+    await registry.loadRegistry();
+    const wiki = join(projectDir, ".codewiki");
+    await mkdir(wiki, { recursive: true });
+    await writeFile(join(wiki, "index.json"), '{"version":1,"pages":[]}', "utf8");
+    const dest = join(workspace, "wikis", "generation-barrier");
+
+    const held = await withExpandLock(wiki, async () => {
+      await expect(
+        registry.migrateOutput(projectDir, dest, { lockWaitMs: 40 }),
+      ).rejects.toThrow(/generation is in progress/);
+      await expect(stat(wiki)).resolves.toBeTruthy();
+      await expect(stat(dest)).rejects.toMatchObject({ code: "ENOENT" });
+      return true;
+    }, { waitMs: 100 });
+    expect(held).toEqual({ ok: true, value: true });
+  });
+
+  it("blocks an EXDEV migration behind an active generation lease", async () => {
+    const registry = await freshRegistry(projectDir);
+    await registry.loadRegistry();
+    const wiki = join(projectDir, ".codewiki");
+    await mkdir(wiki, { recursive: true });
+    await writeFile(join(wiki, "index.json"), '{"version":1,"pages":[]}', "utf8");
+    const dest = join(workspace, "wikis", "generation-barrier-exdev");
+    let attempted = false;
+
+    const held = await withExpandLock(wiki, async () => {
+      await expect(
+        registry.migrateOutput(projectDir, dest, {
+          lockWaitMs: 40,
+          fs: {
+            rename: async () => {
+              attempted = true;
+              throw Object.assign(new Error("cross device"), { code: "EXDEV" });
+            },
+          },
+        }),
+      ).rejects.toThrow(/generation is in progress/);
+      return true;
+    }, { waitMs: 100 });
+
+    expect(held).toEqual({ ok: true, value: true });
+    expect(attempted).toBe(false);
+    await expect(stat(wiki)).resolves.toBeTruthy();
+    await expect(stat(dest)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("holds the source lease through a normal rename and registry commit", async () => {
+    const registry = await freshRegistry(projectDir);
+    await registry.loadRegistry();
+    const wiki = join(projectDir, ".codewiki");
+    await mkdir(wiki, { recursive: true });
+    await writeFile(join(wiki, "index.json"), '{"version":1,"pages":[]}', "utf8");
+    const dest = join(workspace, "wikis", "migration-first");
+    let entered!: () => void;
+    const enteredRename = new Promise<void>((resolveEntered) => {
+      entered = resolveEntered;
+    });
+    let release!: () => void;
+    const releaseRename = new Promise<void>((resolveRelease) => {
+      release = resolveRelease;
+    });
+
+    const migration = registry.migrateOutput(projectDir, dest, {
+      fs: {
+        rename: async (from, to) => {
+          if (from === wiki && to === dest) {
+            entered();
+            await releaseRename;
+          }
+          return rename(from, to);
+        },
+      },
+    });
+    await enteredRename;
+    const contender = await acquireExpandLock(wiki);
+    expect(contender).toBeNull();
+    release();
+    await expect(migration).resolves.toMatchObject({ outputPath: dest });
+    expect(await acquireExpandLock(dest)).not.toBeNull();
+    await releaseExpandLock(dest);
+  });
+
+  it("holds the source lease through EXDEV install and registry commit", async () => {
+    const registry = await freshRegistry(projectDir);
+    await registry.loadRegistry();
+    const wiki = join(projectDir, ".codewiki");
+    await mkdir(wiki, { recursive: true });
+    await writeFile(join(wiki, "index.json"), '{"version":1,"pages":[]}', "utf8");
+    const dest = join(workspace, "wikis", "migration-first-exdev");
+    let entered!: () => void;
+    const enteredInstall = new Promise<void>((resolveEntered) => {
+      entered = resolveEntered;
+    });
+    let release!: () => void;
+    const releaseInstall = new Promise<void>((resolveRelease) => {
+      release = resolveRelease;
+    });
+    let first = true;
+
+    const migration = registry.migrateOutput(projectDir, dest, {
+      fs: {
+        rename: async (from, to) => {
+          if (first && from === wiki && to === dest) {
+            first = false;
+            throw Object.assign(new Error("cross device"), { code: "EXDEV" });
+          }
+          if (to === dest && String(from).includes(".migration-")) {
+            entered();
+            await releaseInstall;
+          }
+          return rename(from, to);
+        },
+      },
+    });
+    await enteredInstall;
+    const contender = await acquireExpandLock(wiki);
+    expect(contender).toBeNull();
+    release();
+    await expect(migration).resolves.toMatchObject({ outputPath: dest });
+    expect(await acquireExpandLock(dest)).not.toBeNull();
+    await releaseExpandLock(dest);
   });
 
   /**

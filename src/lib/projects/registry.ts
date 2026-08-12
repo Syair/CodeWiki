@@ -26,16 +26,17 @@ import {
   realpath,
   stat,
   readdir,
-  access,
   cp,
   rm,
 } from "node:fs/promises";
 import { realpathSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { join, basename, isAbsolute, dirname, parse, resolve, sep } from "node:path";
 import { homedir } from "node:os";
 import { atomicReplace } from "@/lib/wiki/atomic-file";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
-import { expandLockDir, ROUTING_MAP_FILE, WIKI_DIR } from "@/lib/wiki/layout";
+import { ROUTING_MAP_FILE, WIKI_DIR } from "@/lib/wiki/layout";
+import { withExpandLocks } from "@/lib/wiki/expand-lock";
 import type { PlanningDecision } from "@/lib/wiki/planning-decisions";
 
 export type Project = {
@@ -220,6 +221,18 @@ async function readBootstrapped(): Promise<{ registry: Registry; needsWrite: boo
 
 const writes = new Map<string, Promise<unknown>>();
 
+type MutateRegistryOptions = {
+  /** Wiki leases held across the mutation callback and registry write. */
+  lockDirs?: (registry: Registry) => readonly string[];
+  lockWaitMs?: number;
+  write?: (registry: Registry) => Promise<void>;
+};
+
+type MutationJournal = {
+  rollback?: () => Promise<void>;
+  finalize?: () => Promise<void>;
+};
+
 /**
  * Run one whole load-mutate-write cycle as a critical section. Every mutator
  * here rewrites the *entire* file from a snapshot it just read, so two
@@ -233,14 +246,60 @@ const writes = new Map<string, Promise<unknown>>();
  * `mutate` throwing skips the write, so a rejected mutation leaves the file as
  * it was and the next queued cycle still runs.
  */
-async function mutateRegistry<T>(mutate: (reg: Registry) => T | Promise<T>): Promise<T> {
+async function mutateRegistry<T>(
+  mutate: (reg: Registry, journal: MutationJournal) => T | Promise<T>,
+  options: MutateRegistryOptions = {},
+): Promise<T> {
   const prior: Promise<unknown> = writes.get(CONFIG_PATH) ?? Promise.resolve();
   const next = prior.catch(() => {}).then(() =>
     withCrossProcessLock(REGISTRY_LOCK_DIR, async () => {
       const { registry } = await readBootstrapped();
-      const result = await mutate(registry);
-      await writeRaw(registry);
-      return result;
+      const before = JSON.parse(JSON.stringify(registry)) as Registry;
+      const journal: MutationJournal = {};
+      let registryWritten = false;
+      let registryWriteAttempted = false;
+      let rolledBack = false;
+      const rollback = async (): Promise<void> => {
+        if (rolledBack) return;
+        rolledBack = true;
+        await journal.rollback?.();
+      };
+      const work = async (): Promise<T> => {
+        try {
+          const result = await mutate(registry, journal);
+          registryWriteAttempted = true;
+          await (options.write ?? writeRaw)(registry);
+          registryWritten = true;
+          try {
+            await journal.finalize?.();
+          } catch (error) {
+            await rollback();
+            // Restore the registry before surfacing a finalize failure. The
+            // source remains authoritative whenever destination cleanup fails.
+            await writeRaw(before);
+            throw error;
+          }
+          return result;
+        } catch (error) {
+          if (!registryWritten) {
+            await rollback();
+            // A custom writer (or a failure after atomicReplace's publish)
+            // may have changed the registry before throwing. Best-effort
+            // restore the snapshot while the registry lock is still held;
+            // preserve the original error if restoration itself fails.
+            if (registryWriteAttempted) await writeRaw(before).catch(() => {});
+          }
+          throw error;
+        }
+      };
+      if (!options.lockDirs) return work();
+      const locked = await withExpandLocks(options.lockDirs(registry), work, {
+        waitMs: options.lockWaitMs,
+      });
+      if (!locked.ok) {
+        throw new Error("A wiki generation is in progress; try again when it finishes.");
+      }
+      return locked.value;
     }),
   );
   writes.set(CONFIG_PATH, next);
@@ -553,28 +612,116 @@ async function looksLikeWiki(dir: string): Promise<boolean> {
   return entries.some((name) => name.endsWith(PAGE_EXT)) && entries.every(isWikiArtifact);
 }
 
-/** Whether a generation lock is currently held under `dir` (see expand-lock). */
-async function isGenerationLocked(dir: string): Promise<boolean> {
+export type MigrationFs = {
+  mkdir: typeof mkdir;
+  rename: typeof rename;
+  cp: typeof cp;
+  rm: typeof rm;
+};
+
+const defaultMigrationFs: MigrationFs = { mkdir, rename, cp, rm };
+
+type DirectoryMove = {
+  /** Undo the move; source remains authoritative after a failed transaction. */
+  rollback: () => Promise<void>;
+  /** Complete deferred source cleanup after registry persistence succeeds. */
+  finalize: () => Promise<void>;
+};
+
+async function restoreEmptyDestination(
+  dest: string,
+  existed: boolean,
+  fs: MigrationFs,
+): Promise<void> {
+  if (!existed) return;
+  await fs.mkdir(dest, { recursive: true });
+}
+
+/** Move a directory, falling back to staged copy+remove across filesystems. */
+async function moveDir(
+  src: string,
+  dest: string,
+  fs: MigrationFs = defaultMigrationFs,
+): Promise<DirectoryMove> {
+  await fs.mkdir(dirname(dest), { recursive: true });
+  const destinationExisted = await pathExists(dest);
+  if (destinationExisted) {
+    // migrateOutput has already rejected non-empty destinations. Removing an
+    // empty one lets rename install the source atomically while preserving the
+    // ability to recreate that empty directory if the transaction rolls back.
+    // Re-check here as well: an unrelated writer could populate the directory
+    // between validation and this move, and migration must never clobber it.
+    if (!(await pathIsDirectory(dest))) {
+      throw new Error(`Destination already exists: ${dest}.`);
+    }
+    if (await dirHasContent(dest)) {
+      throw new Error(`Destination is not empty: ${dest}.`);
+    }
+    await fs.rm(dest, { recursive: true, force: true });
+  }
   try {
-    await access(expandLockDir(dir));
-    return true;
-  } catch {
-    return false;
+    await fs.rename(src, dest);
+    return {
+      rollback: async () => {
+        if (await pathExists(src)) return;
+        await fs.rename(dest, src);
+        await restoreEmptyDestination(dest, destinationExisted, fs);
+      },
+      finalize: async () => {},
+    };
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "EXDEV") {
+      // Copy to a private sibling first. Until the final same-filesystem
+      // rename, readers see neither a partial destination nor a split tree.
+      const staging = join(
+        dirname(dest),
+        `.${basename(dest)}.migration-${randomUUID()}`,
+      );
+      try {
+        await fs.cp(src, staging, { recursive: true });
+        await fs.rename(staging, dest);
+      } catch (copyError) {
+        await fs.rm(staging, { recursive: true, force: true }).catch(() => {});
+        await restoreEmptyDestination(dest, destinationExisted, fs).catch(() => {});
+        throw copyError;
+      }
+      const tombstone = join(
+        dirname(src),
+        `.${basename(src)}.migration-${randomUUID()}`,
+      );
+      try {
+        await fs.rename(src, tombstone);
+      } catch (tombstoneError) {
+        await fs.rm(dest, { recursive: true, force: true }).catch(() => {});
+        await restoreEmptyDestination(dest, destinationExisted, fs).catch(() => {});
+        throw tombstoneError;
+      }
+      return {
+        rollback: async () => {
+          await fs.rm(dest, { recursive: true, force: true });
+          await fs.rename(tombstone, src);
+          await restoreEmptyDestination(dest, destinationExisted, fs);
+        },
+        finalize: async () => {
+          // The destination is committed and the tombstone is no longer part
+          // of the registry's effective wiki path. Cleanup is best effort: a
+          // hidden tombstone is safer than deleting the only complete source
+          // copy after a successful registry commit.
+          await fs.rm(tombstone, { recursive: true, force: true }).catch(() => {});
+        },
+      };
+    }
+    await restoreEmptyDestination(dest, destinationExisted, fs).catch(() => {});
+    throw err;
   }
 }
 
-/** Move a directory, falling back to copy+remove across filesystems (EXDEV). */
-async function moveDir(src: string, dest: string): Promise<void> {
-  await mkdir(dirname(dest), { recursive: true });
+async function pathExists(path: string): Promise<boolean> {
   try {
-    await rename(src, dest);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "EXDEV") {
-      await cp(src, dest, { recursive: true });
-      await rm(src, { recursive: true, force: true });
-      return;
-    }
-    throw err;
+    await stat(path);
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -611,40 +758,62 @@ export async function setOutputPath(
 export async function migrateOutput(
   path: string,
   outputPath: string | null,
+  options: {
+    fs?: Partial<MigrationFs>;
+    lockWaitMs?: number;
+    /** Test seam for proving registry-write rollback without global mocks. */
+    writeRegistry?: (registry: Registry) => Promise<void>;
+  } = {},
 ): Promise<Project> {
   const normalized = normalizeOutputPath(outputPath, path);
-  return mutateRegistry(async (reg) => {
-    const target = requireProject(reg, path);
+  const fs: MigrationFs = { ...defaultMigrationFs, ...options.fs };
+  return mutateRegistry(
+    async (reg, journal) => {
+      const target = requireProject(reg, path);
 
-    const dest = normalized ?? join(target.path, WIKI_DIR);
-    assertOutputPath(reg, target.path, dest);
+      const dest = normalized ?? join(target.path, WIKI_DIR);
+      assertOutputPath(reg, target.path, dest);
 
-    const src = effectiveWikiDir(target);
-    if (!samePath(src, dest)) {
-      if (!(await dirHasContent(src))) {
-        throw new Error(`Nothing to migrate: ${src} is empty.`);
+      const src = effectiveWikiDir(target);
+      if (!samePath(src, dest)) {
+        if (!(await dirHasContent(src))) {
+          throw new Error(`Nothing to migrate: ${src} is empty.`);
+        }
+        if (!(await looksLikeWiki(src))) {
+          throw new Error(
+            `Refusing to migrate ${src}: it does not hold a CodeWiki wiki ` +
+              `(no ${ROUTING_MAP_FILE} and no ${PAGE_EXT} pages, or files CodeWiki ` +
+              `did not write). Migrate moves the whole directory, so point the ` +
+              `output path at the wiki itself, or repoint it without moving.`,
+          );
+        }
+        // Preserve the historical allowance for an empty directory while
+        // refusing files or directories that could contain user data.
+        if ((await pathExists(dest)) && !(await pathIsDirectory(dest))) {
+          throw new Error(`Destination already exists: ${dest}.`);
+        }
+        if (await dirHasContent(dest)) {
+          throw new Error(`Destination is not empty: ${dest}.`);
+        }
+        const moved = await moveDir(src, dest, fs);
+        journal.rollback = moved.rollback;
+        journal.finalize = moved.finalize;
       }
-      if (!(await looksLikeWiki(src))) {
-        throw new Error(
-          `Refusing to migrate ${src}: it does not hold a CodeWiki wiki ` +
-            `(no ${ROUTING_MAP_FILE} and no ${PAGE_EXT} pages, or files CodeWiki ` +
-            `did not write). Migrate moves the whole directory, so point the ` +
-            `output path at the wiki itself, or repoint it without moving.`,
-        );
-      }
-      if (await isGenerationLocked(src)) {
-        throw new Error("A wiki generation is in progress; try again when it finishes.");
-      }
-      if (await dirHasContent(dest)) {
-        throw new Error(`Destination is not empty: ${dest}.`);
-      }
-      await moveDir(src, dest);
-    }
 
-    if (normalized !== undefined) target.outputPath = normalized;
-    else delete target.outputPath;
-    return target;
-  });
+      if (normalized !== undefined) target.outputPath = normalized;
+      else delete target.outputPath;
+      return target;
+    },
+    {
+      lockWaitMs: options.lockWaitMs,
+      write: options.writeRegistry,
+      lockDirs: (reg) => {
+        const target = requireProject(reg, path);
+        const dest = normalized ?? join(target.path, WIKI_DIR);
+        return [effectiveWikiDir(target), dest];
+      },
+    },
+  );
 }
 
 export async function setCurrentProject(path: string): Promise<Project> {

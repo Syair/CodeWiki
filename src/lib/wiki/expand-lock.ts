@@ -37,16 +37,18 @@
  * its token. Without the token a TTL-broken holder deletes the *new* holder's
  * lock on the way out, and two breakers can both believe they hold it.
  *
- * Lock state lives under `.codewiki/.locks/`, already gitignored by the
- * `/.codewiki/.*` rule — runtime state, unlike the committed pages.
+ * Expand/write lock state lives under the machine-local
+ * `~/.codewiki/.locks/wiki/<identity>/expand` path. Keeping this lease outside
+ * the wiki directory means migration cannot move a live lock away from later
+ * writers; other runtime state remains under `.codewiki/.locks/`.
  */
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
-import { join, resolve } from "node:path";
-import { expandLockDir, locksDir } from "./layout";
+import { dirname, join, resolve } from "node:path";
+import { expandLockDir } from "./layout";
 
 const META_FILE = "meta.json";
 
@@ -148,9 +150,9 @@ export async function acquireExpandLock(
 ): Promise<string | null> {
   const ttlMs = opts.ttlMs ?? DEFAULT_TTL_MS;
   const now = opts.now ?? Date.now();
-  // Ensure the `.locks` parent exists, then create the leaf *exclusively*
+  // Ensure the external lock parent exists, then create the leaf *exclusively*
   // (recursive:false ⇒ EEXIST when another holder has it).
-  await mkdir(locksDir(wikiDir), { recursive: true });
+  await mkdir(dirname(expandLockDir(wikiDir)), { recursive: true });
   const create = async (): Promise<boolean> => {
     try {
       await mkdir(expandLockDir(wikiDir));
@@ -259,6 +261,45 @@ async function acquireWithin(
 export type LockResult<T> =
   | { ok: true; value: T }
   | { ok: false; reason: "busy" };
+
+/**
+ * Acquire one lease for a set of wiki directories.  Migrations hold both the
+ * source and destination leases while moving bytes and persisting the
+ * registry; sorting by resolved path gives every multi-directory operation
+ * one global order and prevents two cross-project migrations from deadlocking.
+ */
+export async function withExpandLocks<T>(
+  wikiDirs: readonly string[],
+  fn: () => Promise<T>,
+  opts: { waitMs?: number; ttlMs?: number } = {},
+): Promise<LockResult<T>> {
+  const dirs = [...new Set(wikiDirs.map((dir) => resolve(dir)))].sort();
+  const run = async (index: number): Promise<LockResult<T>> => {
+    if (index >= dirs.length) return { ok: true, value: await fn() };
+    try {
+      const result = await withExpandLock(
+        dirs[index],
+        async () => {
+          const nested = await run(index + 1);
+          if (!nested.ok) throw new BusyLockError();
+          return nested.value;
+        },
+        opts,
+      );
+      return result;
+    } catch (error) {
+      if (error instanceof BusyLockError) return { ok: false, reason: "busy" };
+      throw error;
+    }
+  };
+  return run(0);
+}
+
+class BusyLockError extends Error {
+  constructor() {
+    super("busy");
+  }
+}
 
 /**
  * Run `fn` while holding the global wiki lock. Waits up to `waitMs` for a
