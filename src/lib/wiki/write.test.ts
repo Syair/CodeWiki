@@ -111,6 +111,8 @@ describe("resolveSlug", () => {
       ["Graph", "graph-2"],
       ["Drift", "drift-2"],
       ["Plan", "plan-2"],
+      ["Coverage", "coverage-2"],
+      ["Models", "models-2"],
     ] as const) {
       expect(await resolveSlug(title, join(cwd, WIKI_DIR))).toBe(slug);
     }

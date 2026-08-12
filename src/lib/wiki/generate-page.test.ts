@@ -83,6 +83,27 @@ describe("generatePage (fake agent)", () => {
     expect(streamed).toContain("title: Retry logic");
   });
 
+  it.each([
+    ["Coverage", "coverage-2"],
+    ["Models", "models-2"],
+  ])("suffixes the reserved %s static-route slug", async (title, expectedSlug) => {
+    const agent = createFakeAgent({ respond: validPage(title) });
+    const result = await generatePage({
+      agent,
+      topic: title,
+      cwd,
+      wikiDir,
+      generatedAtSha: "deadbee",
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.slug).toBe(expectedSlug);
+    await expect(readFile(join(wikiDir, `${expectedSlug}.mdx`), "utf8")).resolves.toContain(
+      `title: ${title}`,
+    );
+  });
+
   it("defers disk publication for an outer batch commit", async () => {
     const agent = createFakeAgent({ respond: validPage("Deferred page") });
     const prepared = await generatePage({

@@ -1,8 +1,9 @@
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { isValidSlug, listPageFiles, listSlugs, readPage, RESERVED_SLUGS } from "./read";
+import { STATIC_WIKI_ROUTE_SLUGS } from "./static-routes";
 
 describe("isValidSlug", () => {
   // This is the containment guard between a wire-supplied slug and
@@ -39,6 +40,17 @@ describe("isValidSlug", () => {
       // macOS, so `Plan.mdx` would resolve to the same file as `plan.mdx`.
       expect(isValidSlug(slug.toUpperCase())).toBe(false);
     }
+  });
+
+  it("keeps reserved slugs synchronized with first-level static wiki routes", async () => {
+    const routeRoot = resolve(process.cwd(), "src/app/(app)/wiki");
+    const staticRoutes = (await readdir(routeRoot, { withFileTypes: true }))
+      .filter((entry) => entry.isDirectory() && !entry.name.startsWith("["))
+      .map((entry) => entry.name)
+      .sort();
+
+    expect([...STATIC_WIKI_ROUTE_SLUGS].sort()).toEqual(staticRoutes);
+    expect([...RESERVED_SLUGS].sort()).toEqual(staticRoutes);
   });
 
   it("accepts the shapes slugify actually produces", () => {

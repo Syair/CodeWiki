@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join, extname, basename } from "node:path";
 import type { PageType, Role } from "./schema";
+import { STATIC_WIKI_ROUTE_SLUGS } from "./static-routes";
 
 // Re-exported for the many existing importers; `layout.ts` owns the constant.
 export { WIKI_DIR } from "./layout";
@@ -108,13 +109,7 @@ export async function readPage(
  * these slugs are refused at read+write time so a generated page can't shadow
  * the route. Keep in sync with sibling routes under `src/app/(app)/wiki/`.
  */
-export const RESERVED_SLUGS = new Set<string>([
-  "plan",
-  "drift",
-  "catchup",
-  "consolidate",
-  "graph",
-]);
+export const RESERVED_SLUGS = new Set<string>(STATIC_WIKI_ROUTE_SLUGS);
 
 /**
  * Slugs are stable filename keys and legacy URL segments. Restrict them to a
@@ -175,4 +170,3 @@ export function extractH2Headings(source: string): string[] {
   }
   return out;
 }
-

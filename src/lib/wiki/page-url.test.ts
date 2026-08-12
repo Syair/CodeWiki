@@ -9,6 +9,8 @@ import {
 } from "./page-url";
 
 const ID = "01KVVYDKKCYH7BVQH2V7XA6S04";
+const COVERAGE_ID = "01KVVYDKKCYH7BVQH2V7XA6S05";
+const MODELS_ID = "01KVVYDKKCYH7BVQH2V7XA6S06";
 
 describe("canonicalPageUrl", () => {
   it("combines the current title slug with the immutable page id", () => {
@@ -62,6 +64,8 @@ describe("resolvePageSegment", () => {
   const pages = [
     { id: ID, slug: "old-file-name", title: "Current Page Title" },
     { id: null, slug: "pre-id-page", title: "Pre-ID page" },
+    { id: COVERAGE_ID, slug: "coverage-2", title: "Coverage" },
+    { id: MODELS_ID, slug: "models-2", title: "Models" },
   ];
 
   it("resolves legacy storage URLs and supplies the current canonical URL", () => {
@@ -78,13 +82,23 @@ describe("resolvePageSegment", () => {
     });
   });
 
+  it.each([
+    ["coverage-2", `/wiki/coverage--${COVERAGE_ID}`],
+    ["models-2", `/wiki/models--${MODELS_ID}`],
+  ])("keeps the suffixed legacy URL %s resolvable", (legacySlug, canonicalUrl) => {
+    expect(resolvePageSegment(legacySlug, pages)).toMatchObject({
+      canonicalUrl,
+      isCanonical: false,
+    });
+  });
+
   it("recognizes the current canonical URL and preserves pre-id pages", () => {
     expect(resolvePageSegment(`current-page-title--${ID}`, pages)?.isCanonical).toBe(true);
     expect(resolvePageSegment("pre-id-page", pages)?.isCanonical).toBe(true);
   });
 
   it("returns null for an unknown id or storage slug", () => {
-    expect(resolvePageSegment(`title--01KVVYDKKCYH7BVQH2V7XA6S05`, pages)).toBeNull();
+    expect(resolvePageSegment(`title--01KVVYDKKCYH7BVQH2V7XA6S09`, pages)).toBeNull();
     expect(resolvePageSegment("missing-page", pages)).toBeNull();
   });
 });

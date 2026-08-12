@@ -121,7 +121,7 @@ describe("rebalanceCategories (2c — id-preserving maintenance)", () => {
     wikiDir = join(root, WIKI_DIR);
     await mkdir(wikiDir, { recursive: true });
     // Existing tier: CAT_COV{area-0,area-1}, CAT_OLD{area-2}; a new unfiled area-3.
-    await writePage("coverage", catPage("CAT_COV", "Coverage"), { wikiDir });
+    await writePage("coverage-shelf", catPage("CAT_COV", "Coverage"), { wikiDir });
     await writePage("old-cat", catPage("CAT_OLD", "Old shelf"), { wikiDir });
     await writePage("area-0", filedAreaPage("ID_0", "Cov dashboard", "src/a0.ts", "CAT_COV"), { wikiDir });
     await writePage("area-1", filedAreaPage("ID_1", "Live coverage", "src/a1.ts", "CAT_COV"), { wikiDir });
