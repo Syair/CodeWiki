@@ -31,11 +31,14 @@
  * time an agent writes a page, and it is one JSON read.
  */
 
-import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { systemGit, type GitPort } from "@/lib/git";
 import { listTrackedFiles } from "@/lib/wiki/code-graph/build";
-import { buildImportEdges, type ImportEdge } from "@/lib/wiki/code-graph/imports";
+import {
+  buildImportEdges,
+  readImportSourceFile,
+  type ImportEdge,
+} from "@/lib/wiki/code-graph/imports";
 import { rankLoadBearing } from "@/lib/wiki/code-graph/god-nodes";
 import { loadOrBuildRoutingMap, type RoutingMap } from "@/lib/wiki/routing-map";
 import { importGraphContentIdentity } from "@/lib/wiki/repository-content";
@@ -239,7 +242,7 @@ async function loadImportGraph(
   wikiDir: string,
   git: GitPort,
 ): Promise<ImportGraph> {
-  const read = (p: string) => readFile(join(cwd, p), "utf8");
+  const read = (p: string) => readImportSourceFile(join(cwd, p));
 
   const identity = await importGraphContentIdentity(cwd, git);
   if (identity === null) {

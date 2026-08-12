@@ -12,7 +12,7 @@ import type { Agent } from "@/lib/agents";
 import type { ProposedPage } from "../outline-schema";
 import { extractJson } from "../extract";
 import { generateValidatedJson } from "../agent-json";
-import type { Area, PartitionOptions } from "./cluster";
+import type { Area } from "./cluster";
 import type { GodNode } from "./god-nodes";
 import type { ImportCycle } from "./cycles";
 import {
@@ -20,6 +20,7 @@ import {
   toArtifact,
   writeClustersArtifact,
   type CodeGraphProgress,
+  type CodeGraphBuildOptions,
 } from "./build";
 import {
   AreaNamesSchema,
@@ -120,7 +121,7 @@ export async function bootstrapCodeGraph(input: {
   wikiDir: string;
   survey: string;
   agent: Agent;
-  partition?: PartitionOptions & { alias?: Record<string, string> };
+  partition?: CodeGraphBuildOptions;
   maxAttempts?: number;
   now?: Date;
   signal?: AbortSignal;

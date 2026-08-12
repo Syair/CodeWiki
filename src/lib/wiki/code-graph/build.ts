@@ -17,7 +17,7 @@ import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { systemGit, type GitPort } from "@/lib/git";
 import { clustersPath } from "@/lib/wiki/layout";
-import { buildImportEdges } from "./imports";
+import { buildImportEdges, readImportSourceFile } from "./imports";
 import { partitionFiles, type Area, type PartitionOptions } from "./cluster";
 import { rankLoadBearing, type GodNode } from "./god-nodes";
 import { findImportCycles, type ImportCycle } from "./cycles";
@@ -32,6 +32,12 @@ export type ClusterArtifact = {
 };
 
 export { CLUSTERS_FILE } from "@/lib/wiki/layout";
+
+export type CodeGraphBuildOptions = PartitionOptions & {
+  alias?: Record<string, string>;
+  /** Maximum concurrent bounded source read/extraction tasks for the cold graph. */
+  importConcurrency?: number;
+};
 
 /** Progress emitted while the repository graph is prepared for bootstrap. */
 export type CodeGraphProgress = {
@@ -64,11 +70,12 @@ export async function listTrackedFiles(
 export async function computeAreas(
   files: readonly string[],
   read: (path: string) => Promise<string>,
-  opts: PartitionOptions & { alias?: Record<string, string> } = {},
+  opts: CodeGraphBuildOptions = {},
   onProgress?: (progress: CodeGraphProgress) => void,
 ): Promise<{ areas: Area[]; fileCount: number; godNodes: GodNode[]; cycles: ImportCycle[] }> {
   const { nodes, edges } = await buildImportEdges(files, read, {
     alias: opts.alias,
+    concurrency: opts.importConcurrency,
     onFileProgress: ({ completed, total }) =>
       onProgress?.({
         stage: "indexing",
@@ -88,14 +95,14 @@ export async function computeAreas(
 /** Run the full bootstrap against a real repo on disk. */
 export async function buildCodeGraphAreas(
   cwd: string,
-  opts: PartitionOptions & { alias?: Record<string, string> } = {},
+  opts: CodeGraphBuildOptions = {},
   onProgress?: (progress: CodeGraphProgress) => void,
 ): Promise<{ areas: Area[]; fileCount: number; godNodes: GodNode[]; cycles: ImportCycle[] }> {
   onProgress?.({ stage: "indexing", completed: 0 });
   const files = await listTrackedFiles(cwd);
   const result = await computeAreas(
     files,
-    (p) => readFile(join(cwd, p), "utf8"),
+    (p) => readImportSourceFile(join(cwd, p)),
     opts,
     onProgress,
   );

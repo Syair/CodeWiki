@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   buildImportEdges,
   extractSpecifiers,
   IMPORT_GRAPH_POLICY_VERSION,
+  MAX_IMPORT_CONCURRENCY,
+  MAX_IMPORT_SOURCE_BYTES,
+  readImportSourceFile,
   isExcluded,
   resolveSpecifier,
 } from "./imports";
@@ -378,6 +384,130 @@ describe("buildImportEdges", () => {
       { from: "src/entry.ts", to: "src/modern.mts", weight: 1 },
       { from: "src/entry.ts", to: "src/directory/index.cts", weight: 1 },
     ]);
+  });
+
+  it("overlaps bounded source reads up to the cap while preserving file order", async () => {
+    const sources: Record<string, string> = {
+      "src/a.ts": `import "./b";`,
+      "src/b.ts": `import "./c";`,
+      "src/c.ts": `import "./d";`,
+      "src/d.ts": `export const d = 1;`,
+      "src/e.ts": `export const e = 1;`,
+    };
+    const files = Object.keys(sources);
+    let active = 0;
+    let peak = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const progress: Array<{ completed: number; total: number }> = [];
+    const resultPromise = buildImportEdges(
+      files,
+      async (path) => {
+        active++;
+        peak = Math.max(peak, active);
+        if (peak >= 3) release();
+        await gate;
+        active--;
+        return sources[path];
+      },
+      { concurrency: 3, onFileProgress: (event) => progress.push(event) },
+    );
+    const result = await resultPromise;
+
+    expect(peak).toBe(3);
+    expect(result.nodes).toEqual(files);
+    expect(result.edges).toEqual([
+      { from: "src/a.ts", to: "src/b.ts", weight: 1 },
+      { from: "src/b.ts", to: "src/c.ts", weight: 1 },
+      { from: "src/c.ts", to: "src/d.ts", weight: 1 },
+    ]);
+    expect(progress[0]).toEqual({ completed: 0, total: files.length });
+    expect(progress.at(-1)).toEqual({ completed: files.length, total: files.length });
+    expect(progress.slice(1).map((event) => event.completed)).toEqual([1, 2, 3, 4, 5]);
+
+    let serialActive = 0;
+    let serialPeak = 0;
+    await buildImportEdges(
+      files,
+      async (path) => {
+        serialActive++;
+        serialPeak = Math.max(serialPeak, serialActive);
+        await Promise.resolve();
+        serialActive--;
+        return sources[path];
+      },
+      { concurrency: 1 },
+    );
+    expect(serialPeak).toBe(1);
+  });
+
+  it("clamps an unsafe concurrency value and skips oversized injected sources", async () => {
+    expect(
+      await buildImportEdges(["src/a.ts"], async () => "export {};", {
+        concurrency: Number.POSITIVE_INFINITY,
+      }),
+    ).toMatchObject({ nodes: ["src/a.ts"], edges: [] });
+    expect(MAX_IMPORT_CONCURRENCY).toBeGreaterThan(1);
+
+    const progress: Array<{ completed: number; total: number }> = [];
+    const oversized = `import "./b";\n${"x".repeat(MAX_IMPORT_SOURCE_BYTES)}`;
+    await expect(
+      buildImportEdges(
+        ["src/a.ts", "src/b.ts"],
+        async (path) => (path === "src/a.ts" ? oversized : "export {};"),
+        { onFileProgress: (event) => progress.push(event) },
+      ),
+    ).resolves.toMatchObject({
+      nodes: ["src/a.ts", "src/b.ts"],
+      edges: [],
+    });
+    expect(progress.at(-1)?.completed).toBe(2);
+  });
+
+  it("skips reader errors while settling progress for every worker", async () => {
+    const progress: Array<{ completed: number; total: number }> = [];
+    const sources: Record<string, string> = {
+      "src/a.ts": "export const a = 1;",
+      "src/b.ts": "export const b = 2;",
+    };
+    await expect(
+      buildImportEdges(
+        Object.keys(sources),
+        async (path) => {
+          if (path === "src/a.ts") throw new Error("unreadable");
+          return sources[path];
+        },
+        { onFileProgress: (event) => progress.push(event) },
+      ),
+    ).resolves.toMatchObject({ edges: [] });
+    expect(progress.at(-1)?.completed).toBe(2);
+
+    // Malformed source remains a readable graph node with no resolved edges;
+    // progress still settles even when the parser cannot derive specifiers.
+    const settled: Array<{ completed: number; total: number }> = [];
+    await expect(
+      buildImportEdges(["src/a.ts"], async () => "\u0000", {
+        onFileProgress: (event) => settled.push(event),
+      }),
+    ).resolves.toMatchObject({ nodes: ["src/a.ts"] });
+    expect(settled.at(-1)?.completed).toBe(1);
+  });
+});
+
+describe("readImportSourceFile", () => {
+  it("rejects a file over the fixed resource limit before parsing", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "cw-import-limit-"));
+    const path = join(dir, "large.ts");
+    try {
+      await writeFile(path, Buffer.alloc(MAX_IMPORT_SOURCE_BYTES + 1, 0x78));
+      await expect(readImportSourceFile(path)).rejects.toThrow(
+        `Import source exceeds the ${MAX_IMPORT_SOURCE_BYTES}-byte limit`,
+      );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });
 

@@ -18,6 +18,7 @@
  * and are a documented follow-up on COD-34.
  */
 
+import { open } from "node:fs/promises";
 import { withTree, langForPath, type LangId } from "@/lib/drift/treesitter";
 import type { Node } from "web-tree-sitter";
 
@@ -95,7 +96,55 @@ export function isGraphNodePath(path: string): boolean {
  * the new key. Reuse therefore requires the entry's `policy` to equal the
  * live version.
  */
-export const IMPORT_GRAPH_POLICY_VERSION = "3";
+export const IMPORT_GRAPH_POLICY_VERSION = "4";
+
+/** Maximum source bytes admitted to the tree-sitter import extractor. */
+export const MAX_IMPORT_SOURCE_BYTES = 2_000_000;
+/** Default and safe upper bound for concurrent source reads/parses. */
+export const DEFAULT_IMPORT_CONCURRENCY = 8;
+export const MAX_IMPORT_CONCURRENCY = 32;
+const IMPORT_READ_CHUNK_BYTES = 64 * 1024;
+
+/**
+ * Read one source file without ever allocating a buffer proportional to an
+ * untrusted file's reported size.  The stat is only an early rejection; the
+ * capped read also catches a file that grows while it is being read.
+ */
+export async function readImportSourceFile(path: string): Promise<string> {
+  const handle = await open(path, "r");
+  try {
+    const size = (await handle.stat()).size;
+    if (size > MAX_IMPORT_SOURCE_BYTES) {
+      throw new Error(
+        `Import source exceeds the ${MAX_IMPORT_SOURCE_BYTES}-byte limit: ${path}`,
+      );
+    }
+    const chunks: Buffer[] = [];
+    let total = 0;
+    while (total <= MAX_IMPORT_SOURCE_BYTES) {
+      const remaining = MAX_IMPORT_SOURCE_BYTES + 1 - total;
+      const length = Math.min(IMPORT_READ_CHUNK_BYTES, remaining);
+      const buffer = Buffer.allocUnsafe(length);
+      const { bytesRead } = await handle.read(buffer, 0, length, total);
+      if (bytesRead === 0) break;
+      chunks.push(buffer.subarray(0, bytesRead));
+      total += bytesRead;
+    }
+    if (total > MAX_IMPORT_SOURCE_BYTES) {
+      throw new Error(
+        `Import source exceeds the ${MAX_IMPORT_SOURCE_BYTES}-byte limit: ${path}`,
+      );
+    }
+    return Buffer.concat(chunks, total).toString("utf8");
+  } finally {
+    await handle.close().catch(() => {});
+  }
+}
+
+function boundedConcurrency(value: number | undefined): number {
+  if (!Number.isFinite(value)) return DEFAULT_IMPORT_CONCURRENCY;
+  return Math.max(1, Math.min(MAX_IMPORT_CONCURRENCY, Math.floor(value!)));
+}
 
 /** Extension/index candidates tried when resolving an extensionless specifier. */
 const CANDIDATE_SUFFIXES: Record<"js" | "py", readonly string[]> = {
@@ -401,8 +450,9 @@ export type SpecifierExtraction = {
 
 /**
  * Build the weighted, directed import edges for a set of repo-relative files.
- * `read` loads a file's source; failures are skipped (a file that can't be read
- * just contributes no edges). Excluded paths are dropped before anything else.
+ * `read` loads a file's source; read failures and oversized sources are skipped
+ * (a file that can't be admitted contributes no edges), while extractor errors
+ * remain visible to the caller. Excluded paths are dropped before anything else.
  *
  * When `identities`/`memo` are supplied, files whose identity is unchanged
  * reuse their memoized specifiers instead of re-parsing — the per-file seam
@@ -416,6 +466,8 @@ export async function buildImportEdges(
   read: (path: string) => Promise<string>,
   opts: {
     alias?: Record<string, string>;
+  /** Maximum number of bounded source read/extraction tasks in flight (clamped safely). */
+    concurrency?: number;
     onFileProgress?: (progress: { completed: number; total: number }) => void;
     /** Current content identity per path; enables the extraction memo. */
     identities?: ReadonlyMap<string, string>;
@@ -442,32 +494,77 @@ export async function buildImportEdges(
   const extraction = new Map<string, SpecifierExtraction>();
   let completed = 0;
   opts.onFileProgress?.({ completed, total: readableNodes.length });
-
-  for (const file of readableNodes) {
-    const lang = langForPath(file);
-    if (!lang) continue;
-    const kind: "js" | "py" = lang === "python" ? "py" : "js";
-    const identity = opts.identities?.get(file);
-    const prior = identity !== undefined ? opts.memo?.get(file) : undefined;
-    let specs: string[];
-    if (
-      prior &&
-      prior.identity === identity &&
-      prior.kind === kind &&
-      prior.policy === IMPORT_GRAPH_POLICY_VERSION
-    ) {
-      specs = prior.specifiers;
-    } else {
-      let source: string;
-      try {
-        source = await read(file);
-      } catch {
+  type Extracted = {
+    file: string;
+    kind: "js" | "py";
+    identity: string | undefined;
+    specs: string[];
+  };
+  const extracted = new Array<Extracted | null>(readableNodes.length).fill(null);
+  const parseErrors = new Array<unknown>(readableNodes.length).fill(undefined);
+  let cursor = 0;
+  const worker = async (): Promise<void> => {
+    while (true) {
+      const index = cursor++;
+      if (index >= readableNodes.length) return;
+      const file = readableNodes[index];
+      const lang = langForPath(file);
+      if (!lang) {
         completed += 1;
         opts.onFileProgress?.({ completed, total: readableNodes.length });
         continue;
       }
-      specs = await extractSpecifiers(source, lang);
+      const kind: "js" | "py" = lang === "python" ? "py" : "js";
+      const identity = opts.identities?.get(file);
+      const prior = identity !== undefined ? opts.memo?.get(file) : undefined;
+      let source: string;
+      if (
+        prior &&
+        prior.identity === identity &&
+        prior.kind === kind &&
+        prior.policy === IMPORT_GRAPH_POLICY_VERSION
+      ) {
+        extracted[index] = { file, kind, identity, specs: prior.specifiers };
+        completed += 1;
+        opts.onFileProgress?.({ completed, total: readableNodes.length });
+        continue;
+      }
+      try {
+        source = await read(file);
+      } catch {
+        // Read failures and resource-limit failures are skipped, matching the
+        // pre-concurrency adapter policy for unavailable source files.
+        completed += 1;
+        opts.onFileProgress?.({ completed, total: readableNodes.length });
+        continue;
+      }
+      if (Buffer.byteLength(source, "utf8") > MAX_IMPORT_SOURCE_BYTES) {
+        completed += 1;
+        opts.onFileProgress?.({ completed, total: readableNodes.length });
+        continue;
+      }
+      try {
+        const specs = await extractSpecifiers(source, lang);
+        extracted[index] = { file, kind, identity, specs };
+      } catch (error) {
+        // Preserve parse/extractor failures, but let all workers settle first
+        // so callers receive monotonic complete progress and no orphan reads.
+        parseErrors[index] = error;
+      }
+      completed += 1;
+      opts.onFileProgress?.({ completed, total: readableNodes.length });
     }
+  };
+  const width = Math.min(readableNodes.length, boundedConcurrency(opts.concurrency));
+  await Promise.all(Array.from({ length: width }, () => worker()));
+  const firstParseError = parseErrors.find((error) => error !== undefined);
+  if (firstParseError !== undefined) throw firstParseError;
+
+  // Resolve and fold in the original file order.  Reads/parses may finish in
+  // any order, but this keeps map insertion and edge output deterministic.
+  for (const item of extracted) {
+    if (!item) continue;
+    const { file, kind, identity, specs } = item;
     if (identity !== undefined) {
       extraction.set(file, {
         identity,
@@ -493,8 +590,6 @@ export async function buildImportEdges(
       const key = `${file}\0${to}`;
       weights.set(key, (weights.get(key) ?? 0) + 1);
     }
-    completed += 1;
-    opts.onFileProgress?.({ completed, total: readableNodes.length });
   }
 
   const edges: ImportEdge[] = [];

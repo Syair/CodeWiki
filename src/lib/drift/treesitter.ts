@@ -135,8 +135,10 @@ async function loadLanguage(id: LangId): Promise<Language> {
 
 /**
  * Parse `source` with the grammar for `lang` and hand the root node to `fn`,
- * deleting the tree afterward. The shared parser is reused across calls — fine
- * for the sequential, per-file walks the code-graph extractor (ADR-0022) does.
+ * deleting the tree afterward. The shared parser is reused across calls. The
+ * setLanguage → parse → callback critical section is synchronous, so concurrent
+ * callers cannot interleave it on the JavaScript thread; async callers still
+ * overlap their I/O and language loading before entering this section.
  * Returns `fn`'s result, or null when the source fails to parse.
  */
 export async function withTree<T>(
