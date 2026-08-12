@@ -105,16 +105,39 @@ function startLayout(graph: Graph): () => void {
   }
 
   let passes = 0;
-  const stop = (): void => {
-    graph.removeListener("eachNodeAttributesUpdated", tick);
+  let stopped = false;
+  let killed = false;
+  let killTimer: ReturnType<typeof setTimeout> | null = null;
+  const kill = (): void => {
+    if (killed) return;
+    killed = true;
+    if (killTimer !== null) clearTimeout(killTimer);
+    killTimer = null;
     layout.kill();
   };
+  const settle = (): void => {
+    if (stopped) return;
+    stopped = true;
+    graph.removeListener("eachNodeAttributesUpdated", tick);
+    // `tick` runs synchronously inside FA2's message handler. Killing there
+    // clears `layout.matrices` before that handler finishes writing to it. Stop
+    // message processing now, then release worker memory on the next task.
+    layout.stop();
+    killTimer = setTimeout(kill, 0);
+  };
   const tick = (): void => {
-    if (++passes >= iterations) stop();
+    if (++passes >= iterations) settle();
   };
   graph.on("eachNodeAttributesUpdated", tick);
   layout.start();
-  return stop;
+  return () => {
+    if (!stopped) {
+      stopped = true;
+      graph.removeListener("eachNodeAttributesUpdated", tick);
+      layout.stop();
+    }
+    kill();
+  };
 }
 
 export type GraphCanvasProps = {

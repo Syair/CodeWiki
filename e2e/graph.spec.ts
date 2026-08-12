@@ -77,6 +77,26 @@ test("boots without a console error", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("unmounts cleanly after the force layout settles", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  await page.goto("/wiki/graph");
+  await expect(page.locator("main canvas").first()).toBeVisible();
+
+  // The checked-in graph reaches its 600-pass ceiling inside this window.
+  // Navigate through Next's client router so React runs the GraphCanvas effect
+  // cleanup after the layout's own natural stop path has already killed it.
+  await page.waitForTimeout(5_000);
+  await page.getByRole("link", { name: "Plan pages" }).click();
+  await expect(page).toHaveURL(/\/wiki\/plan/);
+
+  expect(errors).toEqual([]);
+});
+
 test("opens a filtered link without a hydration mismatch", async ({ page }) => {
   // The state has to be parsed on the server and handed down. Deriving it from
   // `window.location` in the client component looked like it worked — the view
