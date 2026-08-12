@@ -75,14 +75,16 @@ export type GenerateFn = (
  *  batch-completion hook is testable without a real Agent or filesystem. */
 export type CategorizeFn = typeof rebalanceCategories;
 export type GenerateGroupFn = typeof generatePageGroup;
+export type UpdateBacklogStatusFn = typeof updateProposalBacklogStatus;
 
 async function setBacklogStatus(
   wikiDir: string,
   pageId: string,
   status: ProposalBacklogStatus,
+  update: UpdateBacklogStatusFn = updateProposalBacklogStatus,
 ): Promise<void> {
   try {
-    await updateProposalBacklogStatus(wikiDir, [pageId], status);
+    await update(wikiDir, [pageId], status);
   } catch (error) {
     console.error(`[outline-batch] failed to mark proposal ${status}:`, error);
   }
@@ -179,6 +181,7 @@ type RunOnePageOptions = {
   generatedAtSha?: string;
   generatedAt?: string;
   deferPublish?: boolean;
+  updateBacklogStatus?: UpdateBacklogStatusFn;
 };
 
 type DeferredBatchPage = {
@@ -201,12 +204,13 @@ async function runOnePage(
     generatedAtSha,
     generatedAt,
     deferPublish = false,
+    updateBacklogStatus = updateProposalBacklogStatus,
   } = opts;
   patchBatchPage(projectPath, page.id, {
     status: "running",
     startedAt: new Date().toISOString(),
   });
-  await setBacklogStatus(wikiDir, page.id, "generating");
+  await setBacklogStatus(wikiDir, page.id, "generating", updateBacklogStatus);
 
   try {
     const result = await generate({
@@ -269,7 +273,7 @@ async function runOnePage(
         attempts: result.attempts,
         finishedAt: new Date().toISOString(),
       });
-      await setBacklogStatus(wikiDir, page.id, "covered");
+      await setBacklogStatus(wikiDir, page.id, "covered", updateBacklogStatus);
     } else if (result.phase === "cancelled") {
       // Cancellation isn't a failure of this page — the outer cancel
       // handler at the end of runBatch will sweep through and mark this
@@ -292,8 +296,7 @@ async function runOnePage(
         attempts: result.attempts,
         finishedAt: new Date().toISOString(),
       });
-      await setBacklogStatus(wikiDir, page.id, "approved");
-      await setBacklogStatus(wikiDir, page.id, "approved");
+      await setBacklogStatus(wikiDir, page.id, "approved", updateBacklogStatus);
     }
   } catch (err) {
     patchBatchPage(projectPath, page.id, {
@@ -301,7 +304,7 @@ async function runOnePage(
       error: err instanceof Error ? err.message : String(err),
       finishedAt: new Date().toISOString(),
     });
-    await setBacklogStatus(wikiDir, page.id, "approved");
+    await setBacklogStatus(wikiDir, page.id, "approved", updateBacklogStatus);
   }
   return [];
 }
@@ -321,6 +324,8 @@ export type StartBatchOptions = {
   generateGroup?: GenerateGroupFn;
   /** Two-phase Wiki publication seam; injected by operation-count tests. */
   commitBatch?: CommitWikiBatch;
+  /** Proposal backlog persistence seam; injected by call-count tests. */
+  updateBacklogStatus?: UpdateBacklogStatusFn;
 };
 
 async function runGroupedPages(input: {
@@ -332,8 +337,19 @@ async function runGroupedPages(input: {
   signal: AbortSignal;
   generate: GenerateFn;
   generateGroup: GenerateGroupFn;
+  updateBacklogStatus: UpdateBacklogStatusFn;
 }): Promise<DeferredBatchPage[]> {
-  const { projectPath, pages, agent, cwd, wikiDir, signal, generate, generateGroup } = input;
+  const {
+    projectPath,
+    pages,
+    agent,
+    cwd,
+    wikiDir,
+    signal,
+    generate,
+    generateGroup,
+    updateBacklogStatus,
+  } = input;
   const deferred: DeferredBatchPage[] = [];
   for (const page of pages) {
     patchBatchPage(projectPath, page.id, {
@@ -378,6 +394,7 @@ async function runGroupedPages(input: {
           abortSignal: signal,
           generate,
           deferPublish: true,
+          updateBacklogStatus,
         })),
       );
     }
@@ -402,6 +419,7 @@ async function runGroupedPages(input: {
       initialOutput: { source: output.source, complete: output.complete },
       generatedAtSha: grouped.generatedAtSha,
       generatedAt: grouped.generatedAt,
+      updateBacklogStatus,
     })));
   }
   return deferred;
@@ -425,6 +443,7 @@ export async function runBatch(
     groupedGeneration = process.env.CODEWIKI_GROUPED_GENERATION === "1",
     generateGroup = generatePageGroup,
     commitBatch = commitWikiBatch,
+    updateBacklogStatus = updateProposalBacklogStatus,
   } = opts;
   const controller = getAbortController(projectPath);
   if (!controller) throw new Error("No abort controller for batch run");
@@ -494,6 +513,7 @@ export async function runBatch(
           signal,
           generate,
           generateGroup,
+          updateBacklogStatus,
         })
       : runOnePage({
           projectPath,
@@ -504,6 +524,7 @@ export async function runBatch(
           abortSignal: signal,
           generate,
           deferPublish: true,
+          updateBacklogStatus,
         });
     const p = task
       .then((prepared) => {
@@ -569,7 +590,7 @@ export async function runBatch(
           error: reason,
           finishedAt: new Date().toISOString(),
         });
-        await setBacklogStatus(wikiDir, page.id, "approved");
+        await setBacklogStatus(wikiDir, page.id, "approved", updateBacklogStatus);
       }
     } else {
       for (let index = 0; index < deferred.length; index++) {
@@ -584,7 +605,7 @@ export async function runBatch(
                 : String(result.error),
             finishedAt: new Date().toISOString(),
           });
-          await setBacklogStatus(wikiDir, page.id, "approved");
+          await setBacklogStatus(wikiDir, page.id, "approved", updateBacklogStatus);
           continue;
         }
         const generated = result.value;
@@ -596,7 +617,7 @@ export async function runBatch(
           attempts: generated.attempts,
           finishedAt: new Date().toISOString(),
         });
-        await setBacklogStatus(wikiDir, page.id, "covered");
+        await setBacklogStatus(wikiDir, page.id, "covered", updateBacklogStatus);
       }
     }
   }

@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { createFakeAgent } from "@/lib/agents";
 import type { GenerateOptions, GenerateResult } from "@/lib/wiki/generate-page";
 import {
@@ -11,6 +11,7 @@ import {
   type GenerateFn,
   type CategorizeFn,
   type GenerateGroupFn,
+  type UpdateBacklogStatusFn,
 } from "./outline-batch";
 import {
   getAbortController,
@@ -422,6 +423,38 @@ describe("runBatch", () => {
     expect(s.batch.find((p) => p.id === "bad")?.status).toBe("failed");
     expect(s.batch.find((p) => p.id === "bad")?.error).toBe("boom");
     expect(s.batch.filter((p) => p.status === "done").map((p) => p.id).sort()).toEqual(["a", "c"]);
+  });
+
+  it("persists the retryable approved status exactly once after generation failure", async () => {
+    seedBatch([queued("bad")]);
+    const statuses: string[] = [];
+    const updateBacklogStatus = vi.fn<UpdateBacklogStatusFn>(async (_wikiDir, _ids, status) => {
+      statuses.push(status);
+    });
+
+    await runBatch({
+      projectPath: PROJECT,
+      agent,
+      cwd: "/repo",
+      wikiDir: "/repo/.codewiki",
+      generate: async () => ({
+        ok: false,
+        phase: "generate",
+        errors: ["boom"],
+        attempts: 1,
+      }),
+      updateBacklogStatus,
+    });
+
+    expect(statuses).toEqual(["generating", "approved"]);
+    expect(updateBacklogStatus).toHaveBeenCalledTimes(2);
+    expect(
+      updateBacklogStatus.mock.calls.filter(([, , status]) => status === "approved"),
+    ).toHaveLength(1);
+    expect(getState(PROJECT).batch[0]).toMatchObject({
+      status: "failed",
+      error: "boom",
+    });
   });
 
   it("unwraps a link to a Page whose generation failed, without leaving A dangling", async () => {
