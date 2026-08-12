@@ -210,6 +210,37 @@ describe("checkPageDrift", () => {
     expect(report.refs[0].reason).toContain("matches the captured hash");
   });
 
+  it("does not ask git for a fully hashed page", async () => {
+    const hashes = await capturedHashes(TS_FILE, "login");
+    let diffCalls = 0;
+    let listCalls = 0;
+    const fake = createFakeGit({ changedFiles: [], files: ["login.ts"] });
+    const git: GitPort = {
+      ...fake,
+      async changedFilesSince(cwd, since) {
+        diffCalls += 1;
+        return fake.changedFilesSince(cwd, since);
+      },
+      async listFiles(cwd, opts) {
+        listCalls += 1;
+        return fake.listFiles(cwd, opts);
+      },
+    };
+
+    const report = await checkPageDrift(
+      frontmatter([
+        { kind: "symbol", path: "login.ts", symbol: "login", ...hashes },
+      ]),
+      dir,
+      undefined,
+      { git },
+    );
+
+    expect(report.state).toBe("fresh");
+    expect(diffCalls).toBe(0);
+    expect(listCalls).toBe(0);
+  });
+
   it("reports unknown for hashless refs with no git baseline", async () => {
     const report = await checkPageDrift(
       {
@@ -500,6 +531,21 @@ describe("checkAllPagesDetailed — sweep-wide caches", () => {
 
     expect(asked).toEqual(["oldsha"]);
   });
+
+  it("does not pre-warm git diffs for fully hashed pages", async () => {
+    await writePage(
+      "page-a",
+      `title: page-a\ntype: module\ngenerated_at_sha: oldsha\n` +
+        `references:\n  - kind: file\n    path: login.ts\n` +
+        `    body_hash: "${contentHash(TS_FILE)}"\n`,
+    );
+
+    const asked: string[] = [];
+    const rows = await checkAllPagesDetailed(dir, wikiDir, { git: countingGit(asked) });
+
+    expect(rows[0].state).toBe("fresh");
+    expect(asked).toEqual([]);
+  });
 });
 
 describe("checkPageDrift — the sweep's per-file caches", () => {
@@ -554,6 +600,36 @@ describe("checkPageDrift — the sweep's per-file caches", () => {
       },
     );
     expect(seen).toEqual(["login.ts"]);
+  });
+
+  it("checks many independent references concurrently with a fixed ceiling", async () => {
+    let active = 0;
+    let maxActive = 0;
+    const references: Reference[] = Array.from({ length: 40 }, (_, index) => ({
+      kind: "symbol",
+      path: "login.ts",
+      symbol: `symbol-${index}`,
+      body_hash: contentHash("x"),
+    }));
+
+    const report = await checkPageDrift(
+      { generated_at_sha: sha, references },
+      dir,
+      undefined,
+      {
+        resolver: async () => {
+          active += 1;
+          maxActive = Math.max(maxActive, active);
+          await new Promise((resolve) => setTimeout(resolve, 5));
+          active -= 1;
+          return { startLine: 1, endLine: 1, text: "x", signature: "x" };
+        },
+      },
+    );
+
+    expect(report.refs).toHaveLength(references.length);
+    expect(maxActive).toBeGreaterThan(1);
+    expect(maxActive).toBeLessThanOrEqual(16);
   });
 });
 

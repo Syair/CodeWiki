@@ -93,6 +93,32 @@ async function probeSymbol(
  */
 export type FileCache = Map<string, Promise<ProjectFile>>;
 
+/** Bound per-reference file/symbol work without changing result order. */
+const REFERENCE_CONCURRENCY = 16;
+
+async function checkReferencesBounded(
+  references: Reference[],
+  changed: Set<string> | null,
+  cwd: string,
+  resolver: SymbolResolver,
+  files: FileCache,
+): Promise<RefDrift[]> {
+  const out = new Array<RefDrift>(references.length);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    for (let i = next++; i < references.length; i = next++) {
+      out[i] = await checkReference(references[i], changed, cwd, resolver, files);
+    }
+  };
+  await Promise.all(
+    Array.from(
+      { length: Math.min(REFERENCE_CONCURRENCY, references.length) },
+      worker,
+    ),
+  );
+  return out;
+}
+
 function readCached(
   cwd: string,
   path: string,
@@ -251,21 +277,26 @@ export async function checkPageDrift(
   const resolver = opts?.resolver ?? createSweepResolver();
   const files = opts?.files ?? new Map();
   const git = opts?.git ?? systemGit;
-  const changed = await baselineChangedSet(
-    git,
-    cwd,
-    driftBaselineSha(frontmatter),
-    frontmatter.references.some((ref) => !ref.body_hash),
-    changedCache,
-  );
+  const needsGit = frontmatter.references.some((ref) => !ref.body_hash);
+  const changed = needsGit
+    ? await baselineChangedSet(
+        git,
+        cwd,
+        driftBaselineSha(frontmatter),
+        true,
+        changedCache,
+      )
+    : null;
 
-  // References are independent; overlap their file I/O. Order is preserved by
-  // construction, and the shared FileCache/resolver memoize by path, so
-  // concurrent citations of one file still read and parse it once.
-  const refs = await Promise.all(
-    frontmatter.references.map((ref) =>
-      checkReference(ref, changed, cwd, resolver, files),
-    ),
+  // References are independent; overlap their file I/O with a fixed ceiling.
+  // The shared Promise cache still makes concurrent citations of one path read
+  // and parse it once, and indexed assignment preserves frontmatter order.
+  const refs = await checkReferencesBounded(
+    frontmatter.references,
+    changed,
+    cwd,
+    resolver,
+    files,
   );
 
   const state = rollUpState(refs, opts?.coarse ?? false);
@@ -387,8 +418,10 @@ const SWEEP_CONCURRENCY = 8;
  * reports "unknown" with no refs instead of failing the sweep.
  *
  * Four sweep-wide optimizations over a naive per-page/per-ref loop (COD-perf):
- *   1. Every distinct baseline sha's `git diff` runs once, up front, in
+ *   1. Every needed baseline sha's `git diff` runs once, up front, in
  *      parallel — the page loop then only reads a fully-populated cache. The
+ *      fully hashed pages are excluded because their captured hashes are
+ *      authoritative and classification never consults git.
  *      key is {@link driftBaselineSha}, the same one the check looks up: keyed
  *      on `generated_at_sha` alone, every Revalidated page missed the cache and
  *      spawned its own `git diff` from inside the worker pool.
@@ -434,8 +467,11 @@ async function sweepAllPages(
   // (1) One git diff per distinct baseline sha, all at once, before the page
   // loop — dedupes the subprocess and avoids a cache stampede under concurrency.
   const changedCache = new Map<string, Set<string> | null>();
+  const pagesNeedingGit = pages.filter((page) =>
+    page.frontmatter?.references.some((ref) => !ref.body_hash),
+  );
   const shas = new Set(
-    pages
+    pagesNeedingGit
       .map((p) => (p.frontmatter ? driftBaselineSha(p.frontmatter) : null))
       .filter((s): s is string => !!s),
   );
@@ -445,9 +481,7 @@ async function sweepAllPages(
   // here too: once per sweep rather than once per racing worker, and where its
   // failure can still be seen (`baselineChangedSet` cannot distinguish "no
   // untracked files" from "couldn't ask").
-  const needsUntracked = pages.some((p) =>
-    p.frontmatter?.references.some((ref) => !ref.body_hash),
-  );
+  const needsUntracked = pagesNeedingGit.length > 0;
   await Promise.all([
     ...[...shas].map(async (sha) => {
       const changed = await git.changedFilesSince(cwd, sha);
