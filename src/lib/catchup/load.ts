@@ -8,7 +8,7 @@
  * "grown by agents" band — from the same single frontmatter pass.
  */
 
-import { getCurrentProject } from "@/lib/projects/registry";
+import type { Project } from "@/lib/projects/registry";
 import { loadWikiPages, type LoadedPage } from "@/lib/wiki/wiki-pages";
 import {
   computeCatchup,
@@ -60,8 +60,8 @@ async function loadPageMetas(
 export async function loadCatchup(
   cwd: string,
   wikiDir: string,
+  project?: Readonly<Project>,
 ): Promise<LoadedCatchup> {
-  const project = await getCurrentProject();
   const metas = await loadPageMetas(wikiDir);
 
   let sinceSha: string | null = project?.lastReviewedSha ?? null;
@@ -98,8 +98,8 @@ export async function loadCatchup(
 export async function loadReviewQueue(
   wikiDir: string,
   pages?: LoadedPage[],
+  project?: Readonly<Project>,
 ): Promise<ReviewQueueItem[]> {
-  const project = await getCurrentProject();
   const metas = await loadPageMetas(wikiDir, pages);
   return buildReviewQueue(
     metas,

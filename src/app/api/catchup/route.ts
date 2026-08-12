@@ -31,8 +31,10 @@ type Body =
   | { op: "discard"; pageId?: unknown; force?: unknown };
 
 export async function GET() {
-  const { cwd, wikiDir } = await resolveAppWikiTarget();
-  return NextResponse.json(await loadCatchup(cwd, wikiDir));
+  const target = await resolveAppWikiTarget();
+  return NextResponse.json(
+    await loadCatchup(target.cwd, target.wikiDir, target.project),
+  );
 }
 
 /** A grown page's id from a review-queue action, or a 400 if the body omits it. */

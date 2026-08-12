@@ -15,7 +15,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import { getCurrentProject, markConsolidated } from "@/lib/projects/registry";
+import { markConsolidated } from "@/lib/projects/registry";
 import { systemGit } from "@/lib/git";
 import {
   buildRoutingMap,
@@ -74,8 +74,7 @@ async function readRoutingMap(wikiDir: string): Promise<RoutingMap> {
 }
 
 export async function GET() {
-  const project = await getCurrentProject();
-  const { wikiDir } = await resolveAppWikiTarget();
+  const { wikiDir, project } = await resolveAppWikiTarget();
   const map = await readRoutingMap(wikiDir);
   const status = consolidationStatus(map, project?.lastConsolidatedPageCount ?? null);
   const proposal = enrichProposal(proposeConsolidation(map), map);

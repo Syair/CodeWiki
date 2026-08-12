@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Catch up" };
 
 export default async function CatchupPage() {
-  const { cwd, wikiDir } = await resolveAppWikiTarget();
-  const report = await loadCatchup(cwd, wikiDir);
+  const target = await resolveAppWikiTarget();
+  const report = await loadCatchup(target.cwd, target.wikiDir, target.project);
   return <CatchupView report={report} />;
 }

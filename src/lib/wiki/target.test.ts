@@ -10,12 +10,15 @@ const reg = vi.hoisted(() => ({
   current: null as Project | null,
   byPath: new Map<string, Project>(),
 }));
+const registry = vi.hoisted(() => ({
+  getCurrentProject: vi.fn(),
+}));
 
 vi.mock("@/lib/projects/registry", async (orig) => {
   const actual = await orig<typeof import("@/lib/projects/registry")>();
   return {
     ...actual,
-    getCurrentProject: async () => reg.current,
+    getCurrentProject: registry.getCurrentProject,
     getProjectByPath: async (p: string) => reg.byPath.get(p) ?? null,
   };
 });
@@ -33,6 +36,7 @@ describe("resolveAppWikiTarget", () => {
   beforeEach(() => {
     reg.current = null;
     reg.byPath.clear();
+    registry.getCurrentProject.mockReset().mockImplementation(async () => reg.current);
   });
 
   it("honours a project's outputPath override (cwd override)", async () => {
@@ -57,6 +61,27 @@ describe("resolveAppWikiTarget", () => {
     reg.byPath.set("/cur", project("/cur", "/out/cur"));
     const t = await resolveAppWikiTarget();
     expect(t).toEqual({ cwd: "/cur", wikiDir: "/out/cur" });
+  });
+
+  it("keeps one frozen project snapshot when the global selection switches during resolution", async () => {
+    const projectA = project("/project-a", "/wikis/a");
+    const projectB = project("/project-b", "/wikis/b");
+    reg.current = projectA;
+    registry.getCurrentProject.mockImplementationOnce(async () => {
+      const snapshot = reg.current;
+      await Promise.resolve();
+      reg.current = projectB;
+      return snapshot;
+    });
+
+    const target = await resolveAppWikiTarget();
+
+    expect(target.cwd).toBe("/project-a");
+    expect(target.wikiDir).toBe("/wikis/a");
+    expect(target.project?.path).toBe("/project-a");
+    expect(registry.getCurrentProject).toHaveBeenCalledTimes(1);
+    expect(Object.isFrozen(target)).toBe(true);
+    expect(Object.isFrozen(target.project)).toBe(true);
   });
 });
 

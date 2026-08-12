@@ -4,6 +4,7 @@ import {
   effectiveWikiDir,
   getCurrentProject,
   getProjectByPath,
+  type Project,
 } from "@/lib/projects/registry";
 import { WIKI_DIR } from "@/lib/wiki/layout";
 
@@ -41,7 +42,16 @@ export async function getTargetCwd(): Promise<string> {
  * environment-aware Live-endpoint path). The two diverge by design — see
  * ADR-0020/0023.
  */
-export type WikiTarget = { cwd: string; wikiDir: string };
+export type WikiTarget = {
+  cwd: string;
+  wikiDir: string;
+  /**
+   * The registry project read at the same request boundary as `cwd` and
+   * `wikiDir` (app targets only).  Keeping it on the target prevents a leaf
+   * reader from consulting the mutable global selection again mid-request.
+   */
+  readonly project?: Readonly<Project>;
+};
 
 /**
  * The target names a codebase whose wiki has not been generated (no `wikiDir` on
@@ -71,10 +81,17 @@ export class WikiNotGeneratedError extends Error {
 export async function resolveAppWikiTarget(
   opts: { cwd?: string } = {},
 ): Promise<WikiTarget> {
-  const cwd = opts.cwd ?? (await getTargetCwd());
-  const project = await getProjectByPath(cwd);
+  // Resolve the project exactly once at this request/render boundary.  In the
+  // no-override path this deliberately avoids `getTargetCwd()` followed by a
+  // second registry lookup: another tab may switch the global selection after
+  // the first await, but every downstream reader must stay on this snapshot.
+  const project =
+    opts.cwd !== undefined
+      ? await getProjectByPath(opts.cwd)
+      : await getCurrentProject();
+  const cwd = opts.cwd ?? project?.path ?? process.env.CODEWIKI_TARGET ?? process.cwd();
   const wikiDir = project ? effectiveWikiDir(project) : join(cwd, WIKI_DIR);
-  return { cwd, wikiDir };
+  return freezeWikiTarget({ cwd, wikiDir, project: project ?? undefined });
 }
 
 /**
@@ -155,7 +172,39 @@ export async function resolveAgentWikiTarget(
         `Source root: ${cwd} (from ${cwdSource}).`,
     );
   }
-  return { cwd, wikiDir };
+  return freezeWikiTarget({ cwd, wikiDir });
+}
+
+/**
+ * Materialize an immutable request snapshot.  Registry records contain a few
+ * array-valued fields; copy and freeze those too so callers cannot mutate the
+ * identity/metadata they are using for the remainder of a request.
+ */
+function freezeWikiTarget(target: WikiTarget): WikiTarget {
+  const project = target.project
+    ? Object.freeze({
+        ...target.project,
+        ...(target.project.reviewedPageIds
+          ? { reviewedPageIds: Object.freeze([...target.project.reviewedPageIds]) }
+          : {}),
+        ...(target.project.planningDecisions
+          ? { planningDecisions: Object.freeze([...target.project.planningDecisions]) }
+          : {}),
+      })
+    : undefined;
+  // Keep the historical enumerable `{ cwd, wikiDir }` shape for callers that
+  // serialize/log a target, while still exposing the request snapshot through
+  // normal property access and destructuring.
+  const result = { cwd: target.cwd, wikiDir: target.wikiDir } as WikiTarget;
+  if (project) {
+    Object.defineProperty(result, "project", {
+      value: project,
+      enumerable: false,
+      writable: false,
+      configurable: false,
+    });
+  }
+  return Object.freeze(result);
 }
 
 function samePath(a: string, b: string): boolean {

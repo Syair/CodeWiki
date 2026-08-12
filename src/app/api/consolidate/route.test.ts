@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -21,17 +21,22 @@ const { GET } = await import("./route");
 
 let root: string;
 let wikiDir: string;
+let otherRoot: string;
+let otherWikiDir: string;
 
 beforeEach(async () => {
   vi.clearAllMocks();
   root = await mkdtemp(join(tmpdir(), "codewiki-consolidate-"));
   wikiDir = join(root, ".codewiki");
+  otherRoot = await mkdtemp(join(tmpdir(), "codewiki-consolidate-other-"));
+  otherWikiDir = join(otherRoot, ".codewiki");
   target.resolveAppWikiTarget.mockResolvedValue({ cwd: root, wikiDir });
   registry.getCurrentProject.mockResolvedValue(null);
 });
 
 afterEach(async () => {
   await rm(root, { recursive: true, force: true });
+  await rm(otherRoot, { recursive: true, force: true });
 });
 
 describe("GET /api/consolidate", () => {
@@ -52,5 +57,55 @@ describe("GET /api/consolidate", () => {
 
     expect(body.status).toBeDefined();
     expect(body.proposal).toBeDefined();
+  });
+
+  it("keeps content and project metadata on the resolved target after a switch", async () => {
+    await mkdir(wikiDir, { recursive: true });
+    await mkdir(otherWikiDir, { recursive: true });
+    const page = (id: string, title: string) =>
+      [
+        "---",
+        `id: ${id}`,
+        `title: ${title}`,
+        "type: module",
+        "generated_at_sha: abc1234",
+        "references: []",
+        "---",
+        "",
+        `${title} body.`,
+        "",
+      ].join("\n");
+    await writeFile(join(wikiDir, "project-a.mdx"), page("PAGE_A", "Project A"));
+    await writeFile(join(otherWikiDir, "project-b.mdx"), page("PAGE_B", "Project B"));
+    await writeFile(join(otherWikiDir, "project-b-two.mdx"), page("PAGE_B2", "Project B two"));
+
+    const projectA = {
+      path: root,
+      name: "A",
+      addedAt: "2026-01-01T00:00:00.000Z",
+      lastConsolidatedPageCount: 7,
+    };
+    const projectB = {
+      path: otherRoot,
+      name: "B",
+      addedAt: "2026-01-01T00:00:00.000Z",
+      lastConsolidatedPageCount: 0,
+    };
+    target.resolveAppWikiTarget.mockImplementation(async () => {
+      // Simulate the global switch completing while target resolution yields.
+      registry.getCurrentProject.mockResolvedValue(projectB);
+      return { cwd: root, wikiDir, project: projectA };
+    });
+
+    const res = await GET();
+    const body = (await res.json()) as {
+      status: { currentCount: number; baseline: number | null };
+      proposal: unknown;
+    };
+
+    expect(res.status).toBe(200);
+    expect(body.status).toMatchObject({ currentCount: 1, baseline: 7 });
+    expect(body.proposal).toBeDefined();
+    expect(registry.getCurrentProject).not.toHaveBeenCalled();
   });
 });

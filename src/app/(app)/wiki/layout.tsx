@@ -10,7 +10,8 @@ export default async function WikiLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { wikiDir } = await resolveAppWikiTarget();
+  const target = await resolveAppWikiTarget();
+  const { wikiDir } = target;
   // `loadWikiPagesCached` is the one page read shared across this render
   // (COD-47) — the sidebar here, the page's own sidebar, and the related-pages
   // rail all draw on it through cache(). Both branches below derive from that
@@ -22,7 +23,7 @@ export default async function WikiLayout({
     listPagesWithFrontmatter(wikiDir, loaded),
     // Proactive review-queue count (ADR-0021): server-rendered so it refreshes
     // with the rest of the sidebar on router.refresh() after a queue action.
-    loadReviewQueue(wikiDir, loaded),
+    loadReviewQueue(wikiDir, loaded, target.project),
   ]);
   const reviewQueueCount = reviewQueue.length;
   return (
