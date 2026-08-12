@@ -17,7 +17,7 @@ vi.mock("@/lib/wiki/search-index", () => ({
   buildSearchIndex: index.buildSearchIndex,
 }));
 
-const { GET } = await import("./route");
+const { GET, MAX_SEARCH_INDEX_PAYLOAD_BYTES } = await import("./route");
 
 const page = (n: number): SearchEntry => ({
   kind: "page",
@@ -95,5 +95,28 @@ describe("GET /api/search-index", () => {
     expect(unpacked).toHaveLength(40);
     expect(unpacked.filter((e) => e.kind === "page")).toHaveLength(20);
     expect(unpacked.filter((e) => e.kind === "reference")).toHaveLength(20);
+  });
+
+  it("bounds the serialized payload even when individual labels are huge", async () => {
+    index.buildSearchIndex.mockResolvedValue([
+      page(1),
+      ...Array.from({ length: 100 }, (_, i) => ({
+        ...reference(1),
+        label: `src/${i}-${"x".repeat(20_000)}.ts`,
+      })),
+    ]);
+
+    const res = await GET(get());
+    const text = await res.text();
+    const body = JSON.parse(text) as {
+      index: SearchIndexPayload;
+      truncated: boolean;
+    };
+
+    expect(Buffer.byteLength(text, "utf8")).toBeLessThanOrEqual(
+      MAX_SEARCH_INDEX_PAYLOAD_BYTES,
+    );
+    expect(body.truncated).toBe(true);
+    expect(unpackSearchIndex(body.index).some((entry) => entry.kind === "page")).toBe(true);
   });
 });

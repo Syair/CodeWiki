@@ -1,8 +1,8 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildSearchIndex } from "./search-index";
+import { _clearSearchIndexCache, buildSearchIndex } from "./search-index";
 import { loadWikiPages } from "./wiki-pages";
 import { WIKI_DIR } from "./read";
 
@@ -10,11 +10,13 @@ describe("buildSearchIndex", () => {
   let dir: string;
 
   beforeEach(async () => {
+    _clearSearchIndexCache();
     dir = await mkdtemp(join(tmpdir(), "codewiki-search-"));
     await mkdir(join(dir, ".codewiki"), { recursive: true });
   });
 
   afterEach(async () => {
+    _clearSearchIndexCache();
     await rm(dir, { recursive: true, force: true });
   });
 
@@ -118,5 +120,54 @@ describe("buildSearchIndex", () => {
       pageTitle: "Doc",
       heading: "Heads",
     });
+  });
+
+  it("caches a large unchanged corpus and invalidates create, update, move, and remove", async () => {
+    const wikiDir = join(dir, WIKI_DIR);
+    const source = (index: number, extra = "") =>
+      [
+        "---",
+        `title: Page ${index}`,
+        "type: module",
+        "generated_at_sha: abc1234",
+        "references: []",
+        "---",
+        "",
+        `## Heading ${index}`,
+        extra,
+      ].join("\n");
+    await Promise.all(
+      Array.from({ length: 250 }, (_, index) =>
+        writeFile(join(wikiDir, `page-${index}.mdx`), source(index), "utf8"),
+      ),
+    );
+
+    let loads = 0;
+    const loadPages: typeof loadWikiPages = async (target) => {
+      loads += 1;
+      return loadWikiPages(target);
+    };
+
+    const first = await buildSearchIndex(wikiDir, undefined, { loadPages });
+    const unchanged = await buildSearchIndex(wikiDir, undefined, { loadPages });
+    expect(unchanged).toBe(first);
+    expect(loads).toBe(1);
+
+    await writeFile(join(wikiDir, "page-new.mdx"), source(250), "utf8");
+    await buildSearchIndex(wikiDir, undefined, { loadPages });
+    expect(loads).toBe(2);
+
+    await writeFile(join(wikiDir, "page-0.mdx"), source(0, "updated body"), "utf8");
+    await buildSearchIndex(wikiDir, undefined, { loadPages });
+    expect(loads).toBe(3);
+
+    await rename(join(wikiDir, "page-1.mdx"), join(wikiDir, "page-moved.mdx"));
+    await buildSearchIndex(wikiDir, undefined, { loadPages });
+    expect(loads).toBe(4);
+
+    await rm(join(wikiDir, "page-2.mdx"));
+    const afterRemove = await buildSearchIndex(wikiDir, undefined, { loadPages });
+    expect(loads).toBe(5);
+    expect(afterRemove.filter((entry) => entry.kind === "page")).toHaveLength(250);
   });
 });
