@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
 // The runtime helper is shipped as part of the npm `bin` payload.
-import { writeServerInfoFile } from "../bin/server-info.mjs";
+import { clearOwnedServerInfoFile, writeServerInfoFile } from "../bin/server-info.mjs";
 
 const mode = (path: string): Promise<number> => stat(path).then((s) => s.mode & 0o777);
 
@@ -24,6 +24,25 @@ async function tempDestination(): Promise<{ root: string; path: string }> {
 }
 
 describe("CLI server discovery writer", () => {
+  it("keeps a newer live instance's record when the older instance exits", async () => {
+    const { root, path } = await tempDestination();
+    try {
+      const older = { pid: 201, ownerToken: "owner-older", localToken: "token-older" };
+      const newer = { pid: 202, ownerToken: "owner-newer", localToken: "token-newer" };
+
+      await writeServerInfoFile(path, older);
+      await writeServerInfoFile(path, newer);
+
+      expect(clearOwnedServerInfoFile(path, older.ownerToken)).toBe(false);
+      expect(JSON.parse(await readFile(path, "utf8"))).toEqual(newer);
+
+      expect(clearOwnedServerInfoFile(path, newer.ownerToken)).toBe(true);
+      await expect(lstat(path)).rejects.toMatchObject({ code: "ENOENT" });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it.skipIf(process.platform === "win32")("publishes a POSIX record with mode 0600", async () => {
     const { root, path } = await tempDestination();
     try {

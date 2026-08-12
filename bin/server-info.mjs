@@ -13,6 +13,10 @@
 
 import { randomUUID } from "node:crypto";
 import {
+  readFileSync,
+  rmSync,
+} from "node:fs";
+import {
   open as openAsync,
   chmod as chmodAsync,
   lstat as lstatAsync,
@@ -155,5 +159,32 @@ export async function writeServerInfoFile(
     if (handle && !closed) await handle.close().catch(() => {});
     if (created) await fs.rm(temp, { force: true }).catch(() => {});
     throw error;
+  }
+}
+
+/**
+ * Remove the discovery record only when it is still owned by this process.
+ *
+ * The CLI invokes this from process exit handlers, so cleanup must be
+ * synchronous. A later CLI instance atomically replaces server.json with a
+ * different owner token; an older instance then leaves that newer record
+ * untouched when it exits.
+ */
+export function clearOwnedServerInfoFile(destination, ownerToken, options = {}) {
+  const fs = {
+    readFileSync,
+    rmSync,
+    ...(options.fs ?? {}),
+  };
+
+  try {
+    const record = JSON.parse(fs.readFileSync(destination, "utf8"));
+    if (record?.ownerToken !== ownerToken) return false;
+    fs.rmSync(destination, { force: true });
+    return true;
+  } catch {
+    // Discovery is best-effort. Missing, malformed, or inaccessible records
+    // must not turn normal CLI shutdown into a failure.
+    return false;
   }
 }

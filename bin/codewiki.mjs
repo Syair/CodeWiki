@@ -18,12 +18,12 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
-import { existsSync, rmSync, statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import process from "node:process";
-import { writeServerInfoFile } from "./server-info.mjs";
+import { clearOwnedServerInfoFile, writeServerInfoFile } from "./server-info.mjs";
 
 const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -118,6 +118,7 @@ async function findFreePort(start) {
 const port = await findFreePort(portArg ?? 3000);
 const url = `http://localhost:${port}`;
 const localToken = randomBytes(32).toString("base64url");
+const serverInfoOwner = randomBytes(16).toString("base64url");
 
 const child = spawn(process.execPath, [serverJs], {
   cwd: join(pkgRoot, "dist"),
@@ -219,6 +220,7 @@ async function writeServerInfo() {
         pid: child.pid,
         target,
         localToken,
+        ownerToken: serverInfoOwner,
         startedAt: new Date().toISOString(),
       },
     );
@@ -227,11 +229,7 @@ async function writeServerInfo() {
   }
 }
 function clearServerInfo() {
-  try {
-    rmSync(serverInfoPath, { force: true });
-  } catch {
-    // ignore
-  }
+  clearOwnedServerInfoFile(serverInfoPath, serverInfoOwner);
 }
 process.on("exit", clearServerInfo);
 
