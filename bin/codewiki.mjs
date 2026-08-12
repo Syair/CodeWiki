@@ -18,11 +18,12 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
-import { existsSync, statSync, writeFileSync, rmSync, mkdirSync } from "node:fs";
+import { existsSync, rmSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import process from "node:process";
+import { writeServerInfoFile } from "./server-info.mjs";
 
 const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -217,24 +218,18 @@ function openBrowser() {
 // endpoint (ADR-0014). One global file; the expand endpoint resolves the
 // project per request, so a single server.json suffices for the common case.
 const serverInfoPath = join(homedir(), ".codewiki", "server.json");
-function writeServerInfo() {
+async function writeServerInfo() {
   try {
-    mkdirSync(dirname(serverInfoPath), { recursive: true });
-    writeFileSync(
+    await writeServerInfoFile(
       serverInfoPath,
-      JSON.stringify(
-        {
-          url,
-          port,
-          pid: child.pid,
-          target,
-          localToken,
-          startedAt: new Date().toISOString(),
-        },
-        null,
-        2,
-      ),
-      { mode: 0o600 },
+      {
+        url,
+        port,
+        pid: child.pid,
+        target,
+        localToken,
+        startedAt: new Date().toISOString(),
+      },
     );
   } catch {
     // best-effort — discovery is a convenience, not load-bearing for the reader
@@ -250,7 +245,7 @@ function clearServerInfo() {
 process.on("exit", clearServerInfo);
 
 await waitForReady();
-writeServerInfo();
+await writeServerInfo();
 await selectTarget();
 console.log(`\n  CodeWiki reading ${target}`);
 console.log(`  ${url}\n`);
