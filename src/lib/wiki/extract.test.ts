@@ -20,6 +20,23 @@ describe("extractMdx", () => {
     expect(out).toEqual({ source: body, complete: true });
   });
 
+  it("recognizes a bare outer envelope around labeled code fences", () => {
+    const body = `${MDX_BODY}\n\nRun it with:\n\n\`\`\`bash\npnpm test\n\`\`\`\n\nThe command runs the suite.`;
+    const outer = "````";
+    const out = extractMdx(complete(`${outer}\n${body}\n${outer}`));
+
+    expect(out).toEqual({ source: body, complete: true });
+  });
+
+  it("keeps a labeled envelope intact when commentary follows it", () => {
+    const body = `${MDX_BODY}\n\nRun it with:\n\n\`\`\`ts\nconsole.log(\"done\")\n\`\`\`\n\nThe command runs the suite.`;
+    const out = extractMdx(
+      complete(`\`\`\`mdx\n${body}\n\`\`\`\nI hope this helps!`),
+    );
+
+    expect(out).toEqual({ source: body, complete: true });
+  });
+
   it("accepts markdown/md labels case-insensitively", () => {
     expect(extractMdx(complete(`\`\`\`Markdown\n${MDX_BODY}\n\`\`\``))).toEqual({
       source: MDX_BODY,
@@ -44,6 +61,16 @@ describe("extractMdx", () => {
       `\`\`\`\nconsole.log("not it")\n\`\`\`\n\`\`\`\n${small}\n\`\`\`\n\`\`\`\n${MDX_BODY}\n\`\`\``,
     ));
     expect(out).toEqual({ source: MDX_BODY, complete: true });
+  });
+
+  it("does not merge multiple frontmatter candidates into one envelope", () => {
+    const first = "---\ntitle: First\n---\n\n# First";
+    const second = `${MDX_BODY}\n\nMore content in the second candidate.`;
+    const out = extractMdx(
+      complete(`\`\`\`\n${first}\n\`\`\`\n\`\`\`\n${second}\n\`\`\``),
+    );
+
+    expect(out).toEqual({ source: second, complete: true });
   });
 
   it("accepts raw un-fenced output that starts with frontmatter", () => {

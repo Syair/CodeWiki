@@ -35,21 +35,52 @@ export function extractFencedBlock(
   if (!trimmed) return null;
 
   if (opts.preferWholeDocumentEnvelope) {
-    const closing = /\r?\n(`{3,})[ \t]*$/.exec(trimmed);
-    const openings = [
-      ...trimmed.matchAll(/^(`{3,})([a-zA-Z0-9_-]*)[ \t]*\r?\n/gm),
+    // The first fence is the only one eligible to be an outer envelope. If a
+    // response contains several independent fenced candidates, treating a
+    // later frontmatter-looking fence as an envelope would merge those
+    // candidates and bypass the disambiguation below.
+    const fences = [
+      ...trimmed.matchAll(/^(`{3,})([a-zA-Z0-9_-]*)[ \t]*(?:\r?\n|$)/gm),
     ];
-    for (const opening of openings) {
-      if (!closing || closing[1].length < opening[1].length) continue;
+    const opening = fences[0];
+    if (opening) {
       const label = opening[2].toLowerCase();
       const labelAllowed =
-        label.length > 0 &&
+        label.length === 0 ||
         opts.labels.some((candidate) => candidate.toLowerCase() === label);
-      if (!labelAllowed) continue;
+      const closings = fences
+        .slice(1)
+        .filter((fence) => fence[2].length === 0)
+        .filter((fence) => fence[1].length >= opening[1].length);
+      const firstClosing = closings[0];
       const bodyStart = (opening.index ?? 0) + opening[0].length;
-      if (bodyStart >= closing.index) continue;
-      const body = trimmed.slice(bodyStart, closing.index).trim();
-      if (opts.looksLikePayload(body)) return body;
+      const hasLaterPayloadCandidate = firstClosing
+        ? fences.slice(fences.indexOf(firstClosing) + 1).some((candidate, i, rest) => {
+            const candidateLabel = candidate[2].toLowerCase();
+            const candidateAllowed =
+              candidateLabel.length === 0 ||
+              opts.labels.some((allowed) => allowed.toLowerCase() === candidateLabel);
+            if (!candidateAllowed) return false;
+            const candidateStart = (candidate.index ?? 0) + candidate[0].length;
+            const candidateClosing = rest
+              .slice(i + 1)
+              .find(
+                (fence) =>
+                  fence[2].length === 0 && fence[1].length >= candidate[1].length,
+              );
+            if (!candidateClosing || candidateStart >= candidateClosing.index!) return false;
+            return opts.looksLikePayload(
+              trimmed.slice(candidateStart, candidateClosing.index).trim(),
+            );
+          })
+        : false;
+      const closing = hasLaterPayloadCandidate ? undefined : closings.at(-1);
+      if (labelAllowed && closing && closing.index !== undefined) {
+        if (bodyStart < closing.index) {
+          const body = trimmed.slice(bodyStart, closing.index).trim();
+          if (opts.looksLikePayload(body)) return body;
+        }
+      }
     }
   }
 
