@@ -454,6 +454,29 @@ describe("checkPageDrift", () => {
     expect(calls).toBe(1);
     expect(changed.refs[0].status).toBe("stale");
   });
+
+  it("returns Unknown when the injected resolver fails instead of throwing", async () => {
+    const report = await checkPageDrift(
+      frontmatter([
+        {
+          kind: "symbol",
+          path: "login.ts",
+          symbol: "login",
+          body_hash: "captured",
+        },
+      ]),
+      dir,
+      undefined,
+      {
+        resolver: async () => {
+          throw new Error("resolver infrastructure unavailable");
+        },
+      },
+    );
+
+    expect(report.state).toBe("unknown");
+    expect(report.refs[0].status).toBe("unknown");
+  });
 });
 
 /**
@@ -940,6 +963,62 @@ describe("checkAllPagesDetailedCached", () => {
     const second = await checkAllPagesDetailedCached(dir, wikiDir, { git });
     expect(second[0].state).toBe("unknown");
     expect(asked).toEqual([sha, sha]);
+  });
+
+  it("recomputes after a resolver infrastructure failure and heals on retry", async () => {
+    const hashes = await capturedHashes(TS_FILE, "login");
+    await writeFile(
+      join(wikiDir, "page-a.mdx"),
+      `---\ntitle: page-a\ntype: module\ngenerated_at_sha: ${sha}\n` +
+        `references:\n  - kind: symbol\n    path: login.ts\n    symbol: login\n` +
+        `    body_hash: "${hashes.body_hash}"\n    signature_hash: "${hashes.signature_hash}"\n---\n\nBody.\n`,
+      "utf8",
+    );
+    const resolved = (await resolveSymbol(TS_FILE, "typescript", "login"))!;
+    let calls = 0;
+    const resolver = async () => {
+      calls += 1;
+      if (calls === 1) throw new Error("tree-sitter runtime unavailable");
+      return resolved;
+    };
+
+    const first = await checkAllPagesDetailedCached(dir, wikiDir, { resolver });
+    expect(first[0].state).toBe("unknown");
+    expect(first[0].refs[0].status).toBe("unknown");
+
+    const second = await checkAllPagesDetailedCached(dir, wikiDir, { resolver });
+    expect(second[0].state).toBe("fresh");
+    expect(second[0].refs[0].status).toBe("fresh");
+    expect(calls).toBe(2);
+    expect(second).not.toBe(first);
+  });
+
+  it("caches deterministic missing and ambiguous resolver outcomes", async () => {
+    await writeFile(
+      join(wikiDir, "page-a.mdx"),
+      `---\ntitle: page-a\ntype: module\ngenerated_at_sha: ${sha}\n` +
+        `references:\n  - kind: symbol\n    path: login.ts\n    symbol: missing\n    body_hash: "captured"\n` +
+        `  - kind: symbol\n    path: login.ts\n    symbol: ambiguous\n    body_hash: "captured"\n---\n\nBody.\n`,
+      "utf8",
+    );
+    let calls = 0;
+    const resolver = async (_source: string, _lang: string, symbol: string) => {
+      calls += 1;
+      if (symbol === "missing") return null;
+      return {
+        startLine: 1,
+        endLine: 1,
+        text: "ambiguous",
+        signature: "ambiguous",
+        ambiguous: true,
+      };
+    };
+
+    const first = await checkAllPagesDetailedCached(dir, wikiDir, { resolver });
+    expect(first[0].refs.map((ref) => ref.status)).toEqual(["broken", "unknown"]);
+    const second = await checkAllPagesDetailedCached(dir, wikiDir, { resolver });
+    expect(second).toBe(first);
+    expect(calls).toBe(2);
   });
 
   // A thrown per-page check (here: the cited path is a directory, EISDIR) is

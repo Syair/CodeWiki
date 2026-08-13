@@ -41,7 +41,8 @@ export type SymbolResolution =
    *  `selectDeclaration`. We can't know which one was hashed, so we say so. */
   | { status: "ambiguous"; containers?: string[] }
   | { status: "gone" }
-  | { status: "failed" };
+  /** Resolver infrastructure failed (as opposed to a deterministic gone/ambiguous result). */
+  | { status: "failed"; infrastructure?: boolean };
 
 /** The per-kind structural facts the orchestrator probed for an existing file. */
 export type Detail =

@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   langForPath,
   locateSymbolLine,
@@ -8,6 +8,9 @@ import {
   selectDeclaration,
   grammarSearchPaths,
   _clearSymbolIndexCache,
+  _loadLanguageForTests,
+  _resetTreeSitterRuntimeForTests,
+  _setTreeSitterRuntimeForTests,
 } from "./treesitter";
 
 describe("langForPath", () => {
@@ -32,6 +35,62 @@ describe("langForPath", () => {
     expect(langForPath("src/a.rb")).toBeNull();
     expect(langForPath("Makefile")).toBeNull();
     expect(langForPath("src/a.TS".toLowerCase())).toBe("typescript");
+  });
+});
+
+describe("tree-sitter runtime memo rejection recovery", () => {
+  afterEach(() => {
+    _resetTreeSitterRuntimeForTests();
+  });
+
+  it("evicts a failed runtime init and shares each concurrent attempt", async () => {
+    let initCalls = 0;
+    const init = vi.fn(async () => {
+      initCalls += 1;
+      if (initCalls === 1) throw new Error("runtime unavailable");
+    });
+    const load = vi.fn(async () => ({} as never));
+    _setTreeSitterRuntimeForTests({ init, load });
+
+    const failed = await Promise.allSettled([
+      _loadLanguageForTests("typescript"),
+      _loadLanguageForTests("typescript"),
+    ]);
+    expect(failed.every((result) => result.status === "rejected")).toBe(true);
+    expect(init).toHaveBeenCalledTimes(1);
+    expect(load).not.toHaveBeenCalled();
+
+    const [first, second] = await Promise.all([
+      _loadLanguageForTests("typescript"),
+      _loadLanguageForTests("typescript"),
+    ]);
+
+    expect(first).toBe(second);
+    expect(init).toHaveBeenCalledTimes(2);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it("evicts a failed language load while retaining the initialized runtime", async () => {
+    let loadCalls = 0;
+    const init = vi.fn(async () => {});
+    const load = vi.fn(async () => {
+      loadCalls += 1;
+      if (loadCalls === 1) throw new Error("grammar unavailable");
+      return {} as never;
+    });
+    _setTreeSitterRuntimeForTests({ init, load });
+
+    await expect(_loadLanguageForTests("go")).rejects.toThrow(
+      "grammar unavailable",
+    );
+    const [first, second] = await Promise.all([
+      _loadLanguageForTests("go"),
+      _loadLanguageForTests("go"),
+    ]);
+
+    expect(first).toBe(second);
+    expect(init).toHaveBeenCalledTimes(1);
+    expect(load).toHaveBeenCalledTimes(2);
   });
 });
 

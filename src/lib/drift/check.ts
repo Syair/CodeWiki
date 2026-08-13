@@ -101,7 +101,10 @@ async function probeSymbol(
     }
     else resolution = { status: "resolved", resolved };
   } catch {
-    resolution = { status: "failed" };
+    // A thrown resolver is an infrastructure failure, not a deterministic
+    // domain result. Classification remains Unknown, while sweep callers use
+    // the metadata to avoid caching this request's verdicts.
+    resolution = { status: "failed", infrastructure: true };
   }
   return { kind: "symbol", langSupported: true, resolution };
 }
@@ -118,6 +121,65 @@ export type FileCache = Map<string, Promise<ProjectFile>>;
 /** Bound per-reference file/symbol work without changing result order. */
 const REFERENCE_CONCURRENCY = 16;
 
+type CheckedReference = {
+  drift: RefDrift;
+  infrastructureFailure: boolean;
+};
+
+type CheckedReferences = {
+  refs: RefDrift[];
+  infrastructureFailure: boolean;
+};
+
+function isResolverInfrastructureFailure(detail: Detail): boolean {
+  return (
+    detail.kind === "symbol" &&
+    detail.langSupported &&
+    detail.resolution.status === "failed" &&
+    detail.resolution.infrastructure === true
+  );
+}
+
+async function checkReferenceWithMetadata(
+  ref: Reference,
+  changed: Set<string> | null,
+  cwd: string,
+  resolver: SymbolResolver,
+  files?: FileCache,
+  known?: Set<string> | null,
+): Promise<CheckedReference> {
+  const file = await readCached(cwd, ref.path, files);
+  if (file.kind === "unsafe-path") {
+    return {
+      drift: classifyReference(ref, { file: "unsafe-path" }),
+      infrastructureFailure: false,
+    };
+  }
+  if (file.kind === "missing") {
+    return {
+      drift: classifyReference(ref, { file: "missing" }),
+      infrastructureFailure: false,
+    };
+  }
+
+  const normalizedPath = posix(ref.path);
+  const fileChanged = fileChangedStatus(changed, known, normalizedPath);
+
+  let detail: Detail;
+  if (ref.kind === "file") {
+    detail = { kind: "file", text: file.text };
+  } else if (ref.kind === "lines") {
+    detail = { kind: "lines", slice: sliceLines(file.text, ref.lines) };
+  } else {
+    detail = await probeSymbol(ref, file.text, fileChanged, resolver);
+  }
+
+  return {
+    drift: classifyReference(ref, { file: "ok", fileChanged, detail }),
+    infrastructureFailure: isResolverInfrastructureFailure(detail),
+  };
+}
+
 async function checkReferencesBounded(
   references: Reference[],
   changed: Set<string> | null,
@@ -125,12 +187,13 @@ async function checkReferencesBounded(
   cwd: string,
   resolver: SymbolResolver,
   files: FileCache,
-): Promise<RefDrift[]> {
+): Promise<CheckedReferences> {
   const out = new Array<RefDrift>(references.length);
+  let infrastructureFailure = false;
   let next = 0;
   const worker = async (): Promise<void> => {
     for (let i = next++; i < references.length; i = next++) {
-      out[i] = await checkReference(
+      const checked = await checkReferenceWithMetadata(
         references[i],
         changed,
         cwd,
@@ -138,6 +201,8 @@ async function checkReferencesBounded(
         files,
         known,
       );
+      out[i] = checked.drift;
+      if (checked.infrastructureFailure) infrastructureFailure = true;
     }
   };
   await Promise.all(
@@ -146,7 +211,7 @@ async function checkReferencesBounded(
       worker,
     ),
   );
-  return out;
+  return { refs: out, infrastructureFailure };
 }
 
 function readCached(
@@ -181,23 +246,9 @@ export async function checkReference(
   /** Tracked + visible-untracked paths; null/omitted means membership unknown. */
   known?: Set<string> | null,
 ): Promise<RefDrift> {
-  const file = await readCached(cwd, ref.path, files);
-  if (file.kind === "unsafe-path") return classifyReference(ref, { file: "unsafe-path" });
-  if (file.kind === "missing") return classifyReference(ref, { file: "missing" });
-
-  const normalizedPath = posix(ref.path);
-  const fileChanged = fileChangedStatus(changed, known, normalizedPath);
-
-  let detail: Detail;
-  if (ref.kind === "file") {
-    detail = { kind: "file", text: file.text };
-  } else if (ref.kind === "lines") {
-    detail = { kind: "lines", slice: sliceLines(file.text, ref.lines) };
-  } else {
-    detail = await probeSymbol(ref, file.text, fileChanged, resolver);
-  }
-
-  return classifyReference(ref, { file: "ok", fileChanged, detail });
+  return (
+    await checkReferenceWithMetadata(ref, changed, cwd, resolver, files, known)
+  ).drift;
 }
 
 /**
@@ -304,7 +355,12 @@ async function baselineChangedSet(
   return { changed: new Set([...changed, ...untracked]), known };
 }
 
-export async function checkPageDrift(
+type CheckedPageDrift = {
+  report: DriftReport;
+  infrastructureFailure: boolean;
+};
+
+async function checkPageDriftWithMetadata(
   frontmatter: Pick<
     Frontmatter,
     | "references"
@@ -325,7 +381,7 @@ export async function checkPageDrift(
     git?: GitPort;
     files?: FileCache;
   },
-): Promise<DriftReport> {
+): Promise<CheckedPageDrift> {
   // Callers that pass no caches still get the sweep's per-call economics
   // (COD-perf): one read and one parse per distinct cited file instead of one
   // per citation. Both caches are scoped to this call — a single working-tree
@@ -349,7 +405,7 @@ export async function checkPageDrift(
   // References are independent; overlap their file I/O with a fixed ceiling.
   // The shared Promise cache still makes concurrent citations of one path read
   // and parse it once, and indexed assignment preserves frontmatter order.
-  const refs = await checkReferencesBounded(
+  const checked = await checkReferencesBounded(
     frontmatter.references,
     baseline.changed,
     baseline.known,
@@ -358,9 +414,32 @@ export async function checkPageDrift(
     files,
   );
 
-  const state = rollUpState(refs, opts?.coarse ?? false);
+  const state = rollUpState(checked.refs, opts?.coarse ?? false);
 
-  return { state, refs };
+  return {
+    report: { state, refs: checked.refs },
+    infrastructureFailure: checked.infrastructureFailure,
+  };
+}
+
+export async function checkPageDrift(
+  frontmatter: Pick<
+    Frontmatter,
+    | "references"
+    | "generated_at_sha"
+    | "verified_at_sha"
+    | "verified_source_clean"
+  >,
+  cwd: string,
+  changedCache?: Map<string, Set<string> | null>,
+  opts?: {
+    coarse?: boolean;
+    resolver?: SymbolResolver;
+    git?: GitPort;
+    files?: FileCache;
+  },
+): Promise<DriftReport> {
+  return (await checkPageDriftWithMetadata(frontmatter, cwd, changedCache, opts)).report;
 }
 
 export type PageDriftSummary = {
@@ -387,7 +466,7 @@ export type PageDriftDetail = {
 export async function checkAllPages(
   cwd: string,
   wikiDir: string,
-  opts?: { git?: GitPort },
+  opts?: { git?: GitPort; resolver?: SymbolResolver },
 ): Promise<PageDriftSummary[]> {
   const detailed = await checkAllPagesDetailed(cwd, wikiDir, opts);
   return detailed.map(({ slug, state }) => ({ slug, state }));
@@ -429,10 +508,9 @@ async function checkOnePageDetailed(
   resolver: SymbolResolver,
   files: FileCache,
   git?: GitPort,
-  /** Reports a *thrown* check — transient trouble (a locked file, an EMFILE),
-   *  not the deterministic unknown of unparseable frontmatter. The cached
-   *  sweep must refuse to pin rows degraded this way. */
-  onCheckError?: () => void,
+  /** Reports transient trouble (a locked file, an EMFILE, or resolver
+   * infrastructure failure), not deterministic domain Unknown results. */
+  onNondeterministic?: () => void,
 ): Promise<PageDriftDetail> {
   const unknownRow: PageDriftDetail = {
     id: page.id,
@@ -446,12 +524,14 @@ async function checkOnePageDetailed(
   const fm = page.frontmatter;
   if (!fm) return unknownRow;
   try {
-    const report = await checkPageDrift(fm, cwd, changedCache, {
+    const checked = await checkPageDriftWithMetadata(fm, cwd, changedCache, {
       coarse: fm.type === "overview",
       resolver,
       files,
       git,
     });
+    if (checked.infrastructureFailure) onNondeterministic?.();
+    const report = checked.report;
     return {
       id: fm.id ?? null,
       slug: page.slug,
@@ -462,7 +542,7 @@ async function checkOnePageDetailed(
       refs: report.refs,
     };
   } catch {
-    onCheckError?.();
+    onNondeterministic?.();
     return unknownRow;
   }
 }
@@ -496,12 +576,12 @@ export async function checkAllPagesDetailed(
   /** `pages` reuses a corpus the caller already read (COD-47's shared-read
    *  pattern) — the cached wrapper below reads it once for its key and again
    *  here would be a second full-directory sweep. */
-  opts?: { git?: GitPort; pages?: LoadedPage[] },
+  opts?: { git?: GitPort; pages?: LoadedPage[]; resolver?: SymbolResolver },
 ): Promise<PageDriftDetail[]> {
   const { loadWikiPages } = await import("@/lib/wiki/wiki-pages");
   const git = opts?.git ?? systemGit;
   const pages = opts?.pages ?? (await loadWikiPages(wikiDir));
-  return (await sweepAllPages(cwd, git, pages)).rows;
+  return (await sweepAllPages(cwd, git, pages, opts?.resolver)).rows;
 }
 
 /**
@@ -520,6 +600,7 @@ async function sweepAllPages(
   cwd: string,
   git: GitPort,
   pages: LoadedPage[],
+  resolver?: SymbolResolver,
 ): Promise<{ rows: PageDriftDetail[]; deterministic: boolean }> {
   let deterministic = true;
 
@@ -560,7 +641,7 @@ async function sweepAllPages(
 
   // (2) One read and (3) one parse per distinct file, shared across all pages.
   const files: FileCache = new Map();
-  const resolver = createSweepResolver();
+  const sweepResolver = resolver ?? createSweepResolver();
 
   // (4) Drift pages with bounded concurrency; keep results in input order.
   const out = new Array<PageDriftDetail>(pages.length);
@@ -571,7 +652,7 @@ async function sweepAllPages(
         pages[i],
         cwd,
         changedCache,
-        resolver,
+        sweepResolver,
         files,
         git,
         () => {
@@ -693,9 +774,11 @@ export function _clearSweepCache(): void {
  *     not its own. Sharing on the key alone would re-open the gap the stamps
  *     exist to close, since a running sweep's ignored-file reads are older
  *     than a joiner's request.
- *   - A non-deterministic sweep (a check threw, a baseline diff nulled) is
- *     served but never stored — the per-request sweep always self-healed on
- *     the next request, and caching must not undo that.
+ *   - A non-deterministic sweep (a check threw, resolver infrastructure
+ *     failed, or a baseline diff nulled) is served but never stored — the
+ *     per-request sweep always self-healed on the next request, and caching
+ *     must not undo that. Deterministic domain outcomes such as gone or
+ *     ambiguous symbols remain cacheable Unknown/Broken rows.
  *
  * Callers treat the returned rows as immutable — the route serializes them and
  * the dashboard renders them; a mutating caller must use the uncached sweep.
@@ -706,7 +789,7 @@ export async function checkAllPagesDetailedCached(
   /** `pages` reuses a corpus the caller already read (COD-47) — the drift
    *  dashboard shares one read across this sweep, the format sweep, and the
    *  page graph. */
-  opts?: { git?: GitPort; pages?: LoadedPage[] },
+  opts?: { git?: GitPort; pages?: LoadedPage[]; resolver?: SymbolResolver },
 ): Promise<PageDriftDetail[]> {
   const git = opts?.git ?? systemGit;
   const { loadWikiPages } = await import("@/lib/wiki/wiki-pages");
@@ -717,7 +800,9 @@ export async function checkAllPagesDetailedCached(
     repositoryContentKey(cwd, git),
     opts?.pages ?? loadWikiPages(wikiDir),
   ]);
-  if (repoKey === null) return (await sweepAllPages(cwd, git, pages)).rows;
+  if (repoKey === null) {
+    return (await sweepAllPages(cwd, git, pages, opts?.resolver)).rows;
+  }
 
   const corpus = createHash("sha1");
   for (const page of pages) {
@@ -741,7 +826,12 @@ export async function checkAllPagesDetailedCached(
   if (inflight) return inflight;
 
   const run = (async () => {
-    const { rows, deterministic } = await sweepAllPages(cwd, git, pages);
+    const { rows, deterministic } = await sweepAllPages(
+      cwd,
+      git,
+      pages,
+      opts?.resolver,
+    );
     if (deterministic) sweepCache.set(target, { key, stamps, result: rows });
     return rows;
   })();

@@ -115,22 +115,82 @@ function appNodeModules(rel: string): string {
   return candidates.find(existsSync) ?? candidates[0];
 }
 
+type TreeSitterRuntime = {
+  init: (locateFile: () => string) => Promise<void>;
+  load: (path: string) => Promise<Language>;
+};
+
+const defaultRuntime: TreeSitterRuntime = {
+  init: (locateFile) => Parser.init({ locateFile }),
+  load: (path) => Language.load(path),
+};
+
+let runtime: TreeSitterRuntime = defaultRuntime;
 let runtimeInit: Promise<void> | null = null;
 const langCache = new Map<LangId, Promise<Language>>();
 let sharedParser: Parser | null = null;
 
-async function loadLanguage(id: LangId): Promise<Language> {
-  runtimeInit ??= Parser.init({
-    locateFile: () =>
-      appNodeModules("web-tree-sitter/web-tree-sitter.wasm"),
+/**
+ * Start one shared runtime initialization. Rejected promises are removed only
+ * if they are still the current entry, so a later caller retries while
+ * concurrent callers continue to share the failed attempt.
+ */
+function initRuntime(): Promise<void> {
+  if (runtimeInit) return runtimeInit;
+  const adapter = runtime;
+  const candidate = Promise.resolve().then(() =>
+    adapter.init(() => appNodeModules("web-tree-sitter/web-tree-sitter.wasm")),
+  );
+  runtimeInit = candidate;
+  void candidate.catch(() => {
+    if (runtimeInit === candidate) runtimeInit = null;
   });
-  await runtimeInit;
+  return candidate;
+}
+
+/** Load one grammar once, evicting a failed load so the next call retries. */
+async function loadLanguage(id: LangId): Promise<Language> {
+  await initRuntime();
   let lang = langCache.get(id);
   if (!lang) {
-    lang = Language.load(appNodeModules(GRAMMAR_WASM[id]));
-    langCache.set(id, lang);
+    const adapter = runtime;
+    const candidate = Promise.resolve().then(() =>
+      adapter.load(appNodeModules(GRAMMAR_WASM[id])),
+    );
+    lang = candidate;
+    langCache.set(id, candidate);
+    void candidate.catch(() => {
+      if (langCache.get(id) === candidate) langCache.delete(id);
+    });
   }
   return lang;
+}
+
+/**
+ * Test seam for retrying runtime/grammar failures without depending on a
+ * missing WASM file. Production callers should use {@link resolveSymbol}; the
+ * seam is intentionally underscored so it is not part of the MCP contract.
+ */
+export function _setTreeSitterRuntimeForTests(
+  overrides: Partial<TreeSitterRuntime>,
+): void {
+  runtime = { ...defaultRuntime, ...overrides };
+  runtimeInit = null;
+  langCache.clear();
+  sharedParser = null;
+}
+
+/** Reset the runtime seam and all memoized initialization state. */
+export function _resetTreeSitterRuntimeForTests(): void {
+  runtime = defaultRuntime;
+  runtimeInit = null;
+  langCache.clear();
+  sharedParser = null;
+}
+
+/** Test-only access to the memoized grammar loader. */
+export function _loadLanguageForTests(id: LangId): Promise<Language> {
+  return loadLanguage(id);
 }
 
 /**
