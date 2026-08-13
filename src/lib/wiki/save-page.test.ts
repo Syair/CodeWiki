@@ -546,6 +546,66 @@ describe("savePage (create)", () => {
       expect(fm.generated_at_sha).toBe("abc1234");
     });
 
+    it("clears prior Revalidation stamps on a full update while preserving structure", async () => {
+      const stampedPage = [
+        "---",
+        "id: 01JVERIFIED0000000000000000",
+        "title: Retry logic",
+        "type: flow",
+        "role: area",
+        "parent: PARENT",
+        "provenance: outline",
+        "generated_at_sha: old0000",
+        'generated_at: "2026-01-01T00:00:00.000Z"',
+        "generated_by:",
+        "  agent_id: old-agent",
+        "  version: old-version",
+        "verified_at_sha: verified0",
+        'verified_at: "2026-02-01T00:00:00.000Z"',
+        "verified_by: human",
+        "verified_source_clean: true",
+        "references: []",
+        "custom_field: keep-me",
+        "---",
+        "",
+        "# Retry logic",
+        "",
+        "Original prose.",
+        "",
+      ].join("\n");
+      await writeFile(join(wikiDir, "retry-logic.mdx"), stampedPage, "utf8");
+
+      const updated = await savePage(
+        input({
+          id: "01JVERIFIED0000000000000000",
+          title: "Retry policy",
+          body: "# Retry policy\n\nRewritten direct-authoring prose.\n",
+        }),
+        {
+          cwd,
+          wikiDir,
+          git: createFakeGit({ headSha: "new1234" }),
+          now: () => new Date("2026-08-13T00:00:00.000Z"),
+        },
+      );
+      expect(updated.status).toBe("updated");
+
+      const source = await readFile(join(wikiDir, "retry-logic.mdx"), "utf8");
+      const fm = splitPage(source)!.frontmatter;
+      expect(fm.id).toBe("01JVERIFIED0000000000000000");
+      expect(fm.role).toBe("area");
+      expect(fm.parent).toBe("PARENT");
+      expect(fm.provenance).toBe("outline");
+      expect(splitPage(source)!.data.custom_field).toBe("keep-me");
+      expect(fm.generated_at_sha).toBe("new1234");
+      expect(fm.generated_at).toBe("2026-08-13T00:00:00.000Z");
+      expect(fm.generated_by).toEqual({ agent_id: "direct", version: null });
+      expect(fm.verified_at_sha).toBeUndefined();
+      expect(fm.verified_at).toBeUndefined();
+      expect(fm.verified_by).toBeUndefined();
+      expect(fm.verified_source_clean).toBeUndefined();
+    });
+
     it("preserves a persisted structural role on a legitimate direct update", async () => {
       const areaPage = [
         "---",

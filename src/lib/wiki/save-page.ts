@@ -503,6 +503,14 @@ export async function savePage(
     data.generated_at_sha = sha;
     data.generated_at = now.toISOString();
     data.generated_by = { agent_id: "direct", version: null };
+    // A complete Direct-authoring replacement changes the Page's prose and
+    // evidence, so any prior explicit Revalidation is no longer an attestation
+    // of this content. Keep verification metadata separate from generation and
+    // clear it exactly as Page refresh does before publication.
+    delete data.verified_at_sha;
+    delete data.verified_at;
+    delete data.verified_by;
+    delete data.verified_source_clean;
     data.references = derived.references.map(referenceData);
     // Capabilities are a content field: the submitted list fully replaces the
     // existing one, absent ⇒ none (no partial patch, same as body/references).
