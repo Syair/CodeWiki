@@ -28,7 +28,7 @@ describe("DeepSeek credential store", () => {
 
     await credentials.saveDeepSeekCredential(secret);
 
-    expect(credentials.credentialStorePath()).toBe(join(home, "secrets.json"));
+    expect(credentials.credentialStorePath()).toBe(join(home, ".codewiki", "secrets.json"));
     expect(credentials.getDeepSeekCredential()).toEqual({
       apiKey: secret,
       source: "stored",
@@ -38,6 +38,85 @@ describe("DeepSeek credential store", () => {
       source: "stored",
     });
     expect(JSON.stringify(credentials.getDeepSeekCredentialStatus())).not.toContain(secret);
+  });
+
+  it("reads a valid legacy CodeWiki file and migrates it during a locked save", async () => {
+    const credentials = await import("./credentials");
+    const secret = "sk-legacy-secret";
+    const legacyPath = join(home, "secrets.json");
+    const legacy = JSON.stringify({ version: 1, providers: { deepseek: { apiKey: secret } } });
+    await writeFile(legacyPath, legacy, "utf8");
+
+    expect(credentials.getDeepSeekCredential()).toEqual({
+      apiKey: secret,
+      source: "stored",
+    });
+    await expect(stat(credentials.credentialStorePath())).rejects.toMatchObject({ code: "ENOENT" });
+
+    await credentials.saveDeepSeekCredential(secret);
+
+    expect(await readFile(legacyPath, "utf8")).toBe(legacy);
+    expect(await readFile(credentials.credentialStorePath(), "utf8")).toContain(secret);
+    if (process.platform !== "win32") {
+      expect((await stat(credentials.credentialStorePath())).mode & 0o777).toBe(0o600);
+    }
+  });
+
+  it("never lets a synchronous legacy fallback overwrite an owned store", async () => {
+    const credentials = await import("./credentials");
+    const legacyPath = join(home, "secrets.json");
+    const legacy = JSON.stringify({
+      version: 1,
+      providers: { deepseek: { apiKey: "sk-legacy-value" } },
+    });
+    await writeFile(legacyPath, legacy, "utf8");
+    await mkdir(dirname(credentials.credentialStorePath()), { recursive: true });
+    await writeFile(
+      credentials.credentialStorePath(),
+      JSON.stringify({ version: 1, providers: { deepseek: { apiKey: "sk-owned-value" } } }),
+      "utf8",
+    );
+
+    expect(credentials.getDeepSeekCredential()).toEqual({
+      apiKey: "sk-owned-value",
+      source: "stored",
+    });
+    expect(await readFile(legacyPath, "utf8")).toBe(legacy);
+    expect(await readFile(credentials.credentialStorePath(), "utf8")).toContain("sk-owned-value");
+  });
+
+  it("leaves unrelated legacy JSON untouched and writes future keys only to the new path", async () => {
+    const credentials = await import("./credentials");
+    const legacy = '{"tool":"other","token":"do-not-touch"}';
+    const legacyPath = join(home, "secrets.json");
+    await writeFile(legacyPath, legacy, "utf8");
+
+    expect(credentials.getDeepSeekCredential()).toBeNull();
+    await expect(stat(credentials.credentialStorePath())).rejects.toMatchObject({ code: "ENOENT" });
+
+    await credentials.saveDeepSeekCredential("sk-new-location");
+
+    expect(await readFile(legacyPath, "utf8")).toBe(legacy);
+    expect(await readFile(credentials.credentialStorePath(), "utf8")).toContain("sk-new-location");
+    if (process.platform !== "win32") {
+      expect((await stat(credentials.credentialStorePath())).mode & 0o777).toBe(0o600);
+    }
+  });
+
+  it("does not resurrect a legacy key after the migrated key is removed", async () => {
+    const credentials = await import("./credentials");
+    const legacyPath = join(home, "secrets.json");
+    const legacy = JSON.stringify({
+      version: 1,
+      providers: { deepseek: { apiKey: "sk-legacy-to-remove" } },
+    });
+    await writeFile(legacyPath, legacy, "utf8");
+
+    expect(credentials.getDeepSeekCredential()?.apiKey).toBe("sk-legacy-to-remove");
+    await credentials.removeStoredDeepSeekCredential();
+
+    expect(credentials.getDeepSeekCredential()).toBeNull();
+    expect(await readFile(legacyPath, "utf8")).toBe(legacy);
   });
 
   it("creates the secret file with owner-only POSIX permissions without changing home", async () => {

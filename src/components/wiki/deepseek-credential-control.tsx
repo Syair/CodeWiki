@@ -164,7 +164,7 @@ export function DeepSeekCredentialControl({
 
         {stored ? (
           <p className="mt-3 text-xs text-muted-foreground">
-              Stored locally in <code>~/secrets.json</code> with restricted permissions.
+              Stored locally in <code>~/.codewiki/secrets.json</code> with restricted permissions.
           </p>
         ) : null}
         {error ? (

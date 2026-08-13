@@ -66,7 +66,7 @@ describe("DeepSeekCredentialControl", () => {
     const onRefresh = vi.fn(async () => {});
     render(<DeepSeekCredentialControl agent={deepseek("stored")} onRefresh={onRefresh} />);
 
-    expect(screen.getByText("~/secrets.json")).toBeInTheDocument();
+    expect(screen.getByText("~/.codewiki/secrets.json")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Remove key" }));
 
     expect(fetchMock).toHaveBeenCalledWith(
