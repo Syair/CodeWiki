@@ -13,10 +13,10 @@
  *     (`git show <generated_at_sha>:<path>`) and search for it verbatim
  *   - file refs: follow git rename detection
  *
- * A repair re-points the anchor; it never re-stamps hashes. The original
- * body_hash travels to the replacement, so after applying, the normal drift
- * check reports the truth: identical content → fresh; changed content →
- * stale, where the ordinary Regenerate flow takes over.
+ * A repair re-points the anchor; it is not Revalidation. Hashes from a
+ * proposal or wire request are never trusted. Existing captured evidence on
+ * the persisted original follows the anchor, so changed replacement content
+ * remains Stale and hashless originals remain hashless.
  */
 
 import { systemGit, type GitPort } from "@/lib/git";
@@ -34,7 +34,7 @@ import { readProjectFile, sliceLines } from "./read-source";
 export type RepairConfidence = "exact" | "signature" | "rename" | "name";
 
 export type RepairCandidate = {
-  /** Proposed replacement Reference, original hashes preserved. */
+  /** Proposed replacement anchor; hashes retain original evidence for ranking. */
   ref: Reference;
   confidence: RepairConfidence;
   reason: string;
@@ -343,6 +343,36 @@ function sameAnchor(a: Reference, b: Reference): boolean {
   return true;
 }
 
+/** Drop all proposal/wire evidence before resolving the replacement. */
+function anchorOnly(ref: Reference): Reference {
+  switch (ref.kind) {
+    case "symbol":
+      return { kind: "symbol", path: ref.path, symbol: ref.symbol };
+    case "lines":
+      return { kind: "lines", path: ref.path, lines: ref.lines };
+    case "file":
+      return { kind: "file", path: ref.path };
+  }
+}
+
+/** Carry only evidence already persisted on the matched original anchor. */
+function carryPersistedEvidence(anchor: Reference, persisted: Reference): Reference {
+  if (anchor.kind !== persisted.kind) return anchor;
+  if (anchor.kind === "symbol" && persisted.kind === "symbol") {
+    return {
+      ...anchor,
+      ...(persisted.body_hash !== undefined ? { body_hash: persisted.body_hash } : {}),
+      ...(persisted.signature_hash !== undefined
+        ? { signature_hash: persisted.signature_hash }
+        : {}),
+    };
+  }
+  if (persisted.body_hash !== undefined) {
+    return { ...anchor, body_hash: persisted.body_hash };
+  }
+  return anchor;
+}
+
 export type ApplyRepairResult =
   | { kind: "ok" }
   | { kind: "busy"; message: string }
@@ -414,7 +444,11 @@ export async function applyRepair(
       ]) {
         delete target[key];
       }
-      Object.assign(target, parsed.data);
+      const trustedReplacement = carryPersistedEvidence(
+        anchorOnly(parsed.data),
+        refs[refIndex],
+      );
+      Object.assign(target, trustedReplacement);
 
       await writePage(slug, joinPage(page.data, page.body), {
         wikiDir,

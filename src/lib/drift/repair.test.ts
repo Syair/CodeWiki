@@ -277,9 +277,16 @@ describe("applyRepair", () => {
       kind: "symbol",
       path: "auth.ts",
       symbol: "login",
-      ...hashes,
+      body_hash: "attacker-body-hash",
+      signature_hash: "attacker-signature-hash",
     };
-    const result = await applyRepair("testpage", 0, original, replacement, join(dir, WIKI_DIR));
+    const result = await applyRepair(
+      "testpage",
+      0,
+      original,
+      replacement,
+      join(dir, WIKI_DIR),
+    );
     expect(result.kind).toBe("ok");
 
     const source = await readFile(
@@ -292,6 +299,11 @@ describe("applyRepair", () => {
       path: "auth.ts",
       symbol: "login",
       body_hash: hashes.body_hash,
+      signature_hash: hashes.signature_hash,
+    });
+    expect(page.frontmatter.references[0]).not.toMatchObject({
+      body_hash: "attacker-body-hash",
+      signature_hash: "attacker-signature-hash",
     });
     // Untouched sibling reference and unknown frontmatter keys survive.
     expect(page.frontmatter.references[1]).toMatchObject({
@@ -302,6 +314,85 @@ describe("applyRepair", () => {
 
     const report = await checkPageDrift(page.frontmatter, dir);
     expect(report.refs[0].status).toBe("fresh");
+  });
+
+  it("carries original evidence instead of trusting current or caller hashes", async () => {
+    const originalHashes = await capturedHashes(TS_FILE, "login");
+    const changedDeclaration = LOGIN_DECL.replace(
+      "user.length > 0",
+      "user.trim().length > 0",
+    );
+    await writeFile(
+      join(dir, "login.ts"),
+      "export function logout(): void {}\n",
+      "utf8",
+    );
+    await writeFile(join(dir, "auth.ts"), changedDeclaration + "\n", "utf8");
+    const original: Reference = {
+      kind: "symbol",
+      path: "login.ts",
+      symbol: "login",
+      ...originalHashes,
+    };
+    await writeWikiPage(dir, sha, [original]);
+    const replacement: Reference = {
+      kind: "symbol",
+      path: "auth.ts",
+      symbol: "login",
+      body_hash: "attacker-current-body-hash",
+      signature_hash: "attacker-current-signature-hash",
+    };
+
+    const result = await applyRepair(
+      "testpage",
+      0,
+      original,
+      replacement,
+      join(dir, WIKI_DIR),
+    );
+
+    expect(result.kind).toBe("ok");
+    const page = splitPage(await readFile(join(dir, ".codewiki", "testpage.mdx"), "utf8"))!;
+    expect(page.frontmatter.references[0]).toMatchObject({
+      kind: "symbol",
+      path: "auth.ts",
+      symbol: "login",
+      body_hash: originalHashes.body_hash,
+      signature_hash: originalHashes.signature_hash,
+    });
+    expect(page.frontmatter.references[0]).not.toMatchObject({
+      body_hash: "attacker-current-body-hash",
+      signature_hash: "attacker-current-signature-hash",
+    });
+    expect((await checkPageDrift(page.frontmatter, dir)).refs[0].status).toBe("stale");
+  });
+
+  it("drops caller hashes when the replacement cannot be attested", async () => {
+    const original: Reference = { kind: "symbol", path: "login.ts", symbol: "login" };
+    await writeWikiPage(dir, sha, [original]);
+    const replacement: Reference = {
+      kind: "symbol",
+      path: "missing.ts",
+      symbol: "login",
+      body_hash: "attacker-body-hash",
+      signature_hash: "attacker-signature-hash",
+    };
+
+    const result = await applyRepair(
+      "testpage",
+      0,
+      original,
+      replacement,
+      join(dir, WIKI_DIR),
+    );
+
+    expect(result.kind).toBe("ok");
+    const page = splitPage(await readFile(join(dir, ".codewiki", "testpage.mdx"), "utf8"))!;
+    expect(page.frontmatter.references[0]).toEqual({
+      kind: "symbol",
+      path: "missing.ts",
+      symbol: "login",
+    });
   });
 
   it("publishes the repaired reference in the routing map before succeeding", async () => {
