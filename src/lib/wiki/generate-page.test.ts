@@ -12,6 +12,7 @@ import { CODEWIKI_PAGE_COMPLETE } from "./page-completeness";
 import { WIKI_DIR } from "./read";
 import { loadRoutingMap, writeRoutingMap } from "./routing-map";
 import { extractMdx } from "./extract";
+import { checkDriftForPaths } from "@/lib/drift/affected";
 
 /**
  * Fake-driven tests for the per-page generation pipeline — the payoff of the
@@ -183,6 +184,96 @@ describe("generatePage (fake agent)", () => {
       map: map!,
     });
     expect(coverage.totals).toMatchObject({ documented: 1, mapped: 0 });
+  });
+
+  it("canonicalizes generated Citation and Reference paths before capture", async () => {
+    await mkdir(join(cwd, "src"), { recursive: true });
+    await writeFile(
+      join(cwd, "src", "Auth.ts"),
+      "export function login(user: string): boolean {\n  return user.length > 0;\n}\n",
+      "utf8",
+    );
+    const agent = createFakeAgent({
+      respond: fence(
+        [
+          "---",
+          "title: Authentication",
+          "type: flow",
+          "generated_at_sha: fake123",
+          "references:",
+          "  - kind: symbol",
+          "    path: SRC\\\\auth.ts",
+          "    symbol: login",
+          "---",
+          "",
+          '# Authentication\n\nSee <Citation path=".\\\\src\\\\auth.ts" symbol="login" />.',
+          "",
+        ].join("\n"),
+      ),
+    });
+    const result = await generatePage({
+      agent,
+      topic: "Authentication",
+      cwd,
+      wikiDir,
+      git: createFakeGit({ headSha: "fake123", files: ["src/Auth.ts"] }),
+    });
+    expect(result.ok).toBe(true);
+    const source = await readFile(join(wikiDir, "authentication.mdx"), "utf8");
+    expect(source).toContain('<Citation path="src/Auth.ts" symbol="login" />');
+    expect(splitPage(source)!.frontmatter.references[0].path).toBe("src/Auth.ts");
+    const map = await loadRoutingMap(wikiDir);
+    expect(map?.byFile["src/Auth.ts"]).toHaveLength(1);
+    const coverage = computeCoverage({ universe: ["src/Auth.ts"], edges: [], map: map! });
+    expect(coverage.totals.documented).toBe(1);
+    const drift = await checkDriftForPaths(cwd, wikiDir, [".\\src\\auth.ts"], {
+      git: createFakeGit({ files: ["src/Auth.ts"], changedFiles: ["src/Auth.ts"] }),
+    });
+    expect(drift.ok && drift.pages.map((page) => page.slug)).toEqual(["authentication"]);
+  });
+
+  it("canonicalizes generated frontmatter References even without body Citations", async () => {
+    await mkdir(join(cwd, "src"), { recursive: true });
+    await writeFile(
+      join(cwd, "src", "Auth.ts"),
+      "export function login(user: string): boolean {\n  return user.length > 0;\n}\n",
+      "utf8",
+    );
+    const agent = createFakeAgent({
+      respond: fence(
+        [
+          "---",
+          "title: Authentication",
+          "type: flow",
+          "generated_at_sha: fake123",
+          "references:",
+          "  - kind: symbol",
+          "    path: SRC\\\\auth.ts",
+          "    symbol: login",
+          "---",
+          "",
+          "# Authentication",
+          "",
+          "This page explains the authentication flow.",
+          "",
+        ].join("\n"),
+      ),
+    });
+    const result = await generatePage({
+      agent,
+      topic: "Authentication",
+      cwd,
+      wikiDir,
+      git: createFakeGit({ headSha: "fake123", files: ["src/Auth.ts"] }),
+    });
+
+    expect(result.ok).toBe(true);
+    const source = await readFile(join(wikiDir, "authentication.mdx"), "utf8");
+    const page = splitPage(source)!;
+    expect(page.frontmatter.references[0].path).toBe("src/Auth.ts");
+    expect(page.frontmatter.references[0].body_hash).toMatch(/^[0-9a-f]{16}$/);
+    const map = await loadRoutingMap(wikiDir);
+    expect(map?.byFile["src/Auth.ts"]).toHaveLength(1);
   });
 
   it("requires an explicit create parent to exist and be structurally valid", async () => {

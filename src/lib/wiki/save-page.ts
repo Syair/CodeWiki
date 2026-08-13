@@ -54,6 +54,11 @@ import { validatePageCompleteness } from "./page-completeness";
 import { validatePageStructure } from "./page-structure";
 import { PageExistsError, resolveSlug, writePage } from "./write";
 import { canonicalPageUrl } from "./page-url";
+import {
+  canonicalizeCitationBody,
+  createRepositoryPathResolver,
+  type RepositoryPathResolver,
+} from "@/lib/repository-path";
 
 /** Environment failures the MCP layer surfaces as caller-facing errors. */
 export class SavePageError extends Error {
@@ -387,7 +392,7 @@ export async function savePage(
   const titleCheck = validateTitle(input.title);
   if (!titleCheck.ok) errors.push(...titleCheck.errors);
 
-  const body = input.body.replace(/^﻿/, "");
+  let body = input.body.replace(/^﻿/, "");
   if (/^\s*---\r?\n/.test(body)) {
     errors.push(
       "body must not include frontmatter — submit title/type/parentId as fields; CodeWiki assembles and stamps the frontmatter itself.",
@@ -407,11 +412,35 @@ export async function savePage(
   const structure = validatePageStructure(body);
   if (!structure.ok) errors.push(...structure.errors);
 
+  // -- Canonicalize citation paths before deriving References -------------
+  // The body and the stamped frontmatter must share one spelling so the
+  // routing reverse index and drift changed-set can agree across platforms.
+  let resolveRepositoryPath: RepositoryPathResolver | null = null;
+  const getRepositoryPathResolver = async (): Promise<RepositoryPathResolver> => {
+    resolveRepositoryPath ??= await createRepositoryPathResolver(cwd, opts.git ?? systemGit);
+    return resolveRepositoryPath;
+  };
+  if (errors.length === 0 && /<Citation\b/.test(body)) {
+    const canonicalBody = await canonicalizeCitationBody(
+      body,
+      await getRepositoryPathResolver(),
+    );
+    if (!canonicalBody.ok) errors.push(...canonicalBody.errors);
+    else body = canonicalBody.body;
+  }
+
   // -- Derive references from the body's citations (ADR-0027) ------------
   const derived = deriveReferences(body);
   errors.push(...derived.errors);
 
-  const capabilities = input.capabilities ?? [];
+  const capabilities = (input.capabilities ?? []).map((capability) => ({ ...capability }));
+  if (errors.length === 0) {
+    for (const capability of capabilities) {
+      const resolved = await (await getRepositoryPathResolver())(capability.path);
+      if (!resolved.ok) errors.push(resolved.error);
+      else capability.path = resolved.path;
+    }
+  }
   if (errors.length === 0) {
     const [referenceErrors, capabilityErrors] = await Promise.all([
       resolveReferencesStrictly(derived.references, cwd),

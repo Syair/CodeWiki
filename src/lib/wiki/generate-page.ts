@@ -56,6 +56,11 @@ import type { PageType, Provenance, Role } from "@/lib/wiki/schema";
 import type { GenEvent } from "@/lib/wiki/gen-events";
 import { systemGit, type GitPort } from "@/lib/git";
 import { canonicalPageUrl } from "@/lib/wiki/page-url";
+import {
+  canonicalizePageReferences,
+  createRepositoryPathResolver,
+  type RepositoryPathResolver,
+} from "@/lib/repository-path";
 
 /**
  * Thrown when the agent child exits because we sent it SIGTERM in response
@@ -415,6 +420,37 @@ export async function generatePage(
     | { ok: true; errors: string[]; frontmatterTitle?: string }
     | { ok: false; errors: string[] };
 
+  let repositoryPathResolver: RepositoryPathResolver | null = null;
+  const canonicalizeGeneratedSource = async (
+    candidate: string,
+  ): Promise<{ ok: true; source: string } | { ok: false; errors: string[] }> => {
+    const parsed = splitPage(candidate);
+    if (!parsed) return { ok: true, source: candidate };
+    const hasPathCarrier = (value: unknown): boolean =>
+      Array.isArray(value) &&
+      value.some(
+        (item) =>
+          item !== null &&
+          typeof item === "object" &&
+          typeof (item as { path?: unknown }).path === "string",
+      );
+    // Keep the resolver lazy for ordinary prose pages, but inspect both
+    // parsed frontmatter and body: generated References may be present even
+    // when the body has no visible Citation tag.
+    if (
+      !hasPathCarrier(parsed.data.references) &&
+      !hasPathCarrier(parsed.data.capabilities) &&
+      !parsed.body.includes("<Citation")
+    ) {
+      return { ok: true, source: candidate };
+    }
+    repositoryPathResolver ??= await createRepositoryPathResolver(
+      cwd,
+      opts.git ?? systemGit,
+    );
+    return canonicalizePageReferences(candidate, repositoryPathResolver);
+  };
+
   try {
     if (opts.initialOutput) {
       source = opts.initialOutput.source;
@@ -486,7 +522,13 @@ export async function generatePage(
       ],
     };
   } else {
-    valid = await tryValidate(source);
+    const canonical = await canonicalizeGeneratedSource(source);
+    if (!canonical.ok) {
+      valid = canonical;
+    } else {
+      source = canonical.source;
+      valid = await tryValidate(source);
+    }
   }
 
   if (!valid.ok) {
@@ -519,7 +561,13 @@ export async function generatePage(
         ],
       };
     } else {
-      valid = await tryValidate(source);
+      const canonical = await canonicalizeGeneratedSource(source);
+      if (!canonical.ok) {
+        valid = canonical;
+      } else {
+        source = canonical.source;
+        valid = await tryValidate(source);
+      }
     }
   }
 

@@ -15,6 +15,7 @@
 import { systemGit, type GitPort } from "@/lib/git";
 import { loadWikiPages } from "@/lib/wiki/wiki-pages";
 import { checkPageDrift, type RefStatus, type RefDrift } from "./check";
+import { createRepositoryPathResolver } from "@/lib/repository-path";
 
 export type AffectedPage = {
   /** Immutable page id — the handle a repair passes to save_page. */
@@ -46,7 +47,11 @@ export async function checkDriftForPaths(
 
   let targets: string[];
   if (paths && paths.length > 0) {
-    targets = paths.map(posix);
+    const resolvePath = await createRepositoryPathResolver(cwd, git);
+    const resolved = await Promise.all(paths.map((path) => resolvePath(path)));
+    targets = resolved
+      .filter((result): result is { ok: true; path: string } => result.ok)
+      .map((result) => result.path);
   } else {
     const dirty = await git.dirtyFiles(cwd);
     if (dirty === null) {

@@ -1,0 +1,124 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, afterEach } from "vitest";
+import { createFakeGit } from "@/lib/git";
+import {
+  canonicalizePageReferences,
+  createRepositoryPathResolver,
+  normalizeRepositoryPath,
+} from "./repository-path";
+
+describe("repository path canonicalization", () => {
+  let dirs: string[] = [];
+  afterEach(async () => {
+    await Promise.all(dirs.map((dir) => rm(dir, { recursive: true, force: true })));
+    dirs = [];
+  });
+
+  it("normalizes separators and dot segments while rejecting unsafe paths", () => {
+    expect(normalizeRepositoryPath(".\\src\\./auth//login.ts")).toBe("src/auth/login.ts");
+    expect(normalizeRepositoryPath("src/../auth.ts")).toBeNull();
+    expect(normalizeRepositoryPath("../auth.ts")).toBeNull();
+    expect(normalizeRepositoryPath("/etc/passwd")).toBeNull();
+    expect(normalizeRepositoryPath("C:\\auth.ts")).toBeNull();
+  });
+
+  it("rejects unsafe Citation paths at the authoring seam", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "repository-path-"));
+    dirs.push(cwd);
+    const resolvePath = await createRepositoryPathResolver(
+      cwd,
+      createFakeGit({ files: ["src/auth.ts"] }),
+    );
+    const result = await canonicalizePageReferences(
+      [
+        "---",
+        "title: Auth",
+        "type: flow",
+        "generated_at_sha: fake123",
+        "references: []",
+        "---",
+        "",
+        'See <Citation path="../auth.ts" />.',
+      ].join("\n"),
+      resolvePath,
+    );
+    expect(result).toMatchObject({ ok: false });
+  });
+
+  it("resolves case variants to the unique tracked spelling", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "repository-path-"));
+    dirs.push(cwd);
+    const resolvePath = await createRepositoryPathResolver(
+      cwd,
+      createFakeGit({ files: ["src/Auth/Login.ts"] }),
+    );
+    await expect(resolvePath(".\\SRC\\auth\\login.ts")).resolves.toEqual({
+      ok: true,
+      path: "src/Auth/Login.ts",
+    });
+  });
+
+  it("rejects ambiguous case collisions and keeps valid untracked paths", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "repository-path-"));
+    dirs.push(cwd);
+    await mkdir(join(cwd, "src"), { recursive: true });
+    await writeFile(join(cwd, "src", "new.ts"), "export const value = 1;\n", "utf8");
+    const resolvePath = await createRepositoryPathResolver(
+      cwd,
+      createFakeGit({
+        files: ["src/Auth.ts", "src/auth.ts"],
+        untrackedFiles: ["src/new.ts"],
+      }),
+    );
+    await expect(resolvePath("src/AUTH.ts")).resolves.toMatchObject({ ok: false });
+    await expect(resolvePath(".\\src\\NEW.ts")).resolves.toEqual({
+      ok: true,
+      path: "src/new.ts",
+    });
+  });
+
+  it("recovers canonical spelling for an existing ignored or Git-less file", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "repository-path-"));
+    dirs.push(cwd);
+    await mkdir(join(cwd, "src"), { recursive: true });
+    await writeFile(join(cwd, "src", "Ignored.ts"), "export const value = 1;\n", "utf8");
+    const resolvePath = await createRepositoryPathResolver(cwd, createFakeGit());
+
+    // The fake has no Git listing, so this exercises the working-tree seam.
+    // Directory-entry matching keeps the expectation portable across
+    // case-sensitive and case-insensitive hosts.
+    await expect(resolvePath(".\\SRC\\ignored.ts")).resolves.toEqual({
+      ok: true,
+      path: "src/Ignored.ts",
+    });
+  });
+
+  it("rewrites body Citation and frontmatter Reference spellings together", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "repository-path-"));
+    dirs.push(cwd);
+    const resolvePath = await createRepositoryPathResolver(
+      cwd,
+      createFakeGit({ files: ["src/Auth.ts"] }),
+    );
+    const source = [
+      "---",
+      "title: Auth",
+      "type: flow",
+      "generated_at_sha: fake123",
+      "references:",
+      "  - kind: file",
+      "    path: SRC\\\\auth.ts",
+      "---",
+      "",
+      'See <Citation path=".\\\\src\\\\auth.ts" />.',
+      "",
+    ].join("\n");
+    const result = await canonicalizePageReferences(source, resolvePath);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.source).toContain("path: src/Auth.ts");
+    expect(result.source).toContain('<Citation path="src/Auth.ts" />');
+  });
+});

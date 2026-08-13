@@ -8,6 +8,9 @@ import {
   scanSourceFile,
   resolveRealRoot,
 } from "@/lib/source/window";
+import { normalizeRepositoryPath } from "@/lib/repository-path";
+
+export { normalizeRepositoryPath } from "@/lib/repository-path";
 
 const MAX_LIST_RESULTS = 500;
 const MAX_SEARCH_FILES = 500;
@@ -116,21 +119,6 @@ function result(value: unknown): string {
 
 function searchable(path: string): boolean {
   return ALLOWED_SOURCE_EXTENSIONS.has(extname(path).toLowerCase());
-}
-
-/**
- * Normalize one project-relative repository path for allowlist comparison:
- * backslashes become slashes, empty and `.` segments collapse. Returns null
- * for anything that cannot name a tracked file — traversal (`..`), absolute
- * or drive-qualified paths, NUL bytes — so callers reject instead of guessing.
- */
-export function normalizeRepositoryPath(path: string): string | null {
-  if (path.includes("\0")) return null;
-  const slashed = path.replace(/\\/g, "/").trim();
-  if (slashed.startsWith("/") || /^[A-Za-z]:/.test(slashed)) return null;
-  const segments = slashed.split("/").filter((s) => s !== "" && s !== ".");
-  if (segments.length === 0 || segments.includes("..")) return null;
-  return segments.join("/");
 }
 
 /** True when `file` is `entry` itself or lives under `entry` as a directory. */

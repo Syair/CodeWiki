@@ -13,6 +13,7 @@ import {
   tryAcquireExpandLock,
 } from "./expand-lock";
 import { loadRoutingMap } from "./routing-map";
+import { checkDriftForPaths } from "@/lib/drift/affected";
 import { deriveReferences, savePage, SavePageError } from "./save-page";
 
 const TS_FILE = `export function login(user: string): boolean {
@@ -134,6 +135,37 @@ describe("savePage (create)", () => {
     // Routing map rebuilt with the new page.
     const map = await loadRoutingMap(wikiDir);
     expect(map?.pages.some((p) => p.id === outcome.page.id)).toBe(true);
+  });
+
+  it("canonicalizes Citation paths before persistence and routing", async () => {
+    const sourceGit = createFakeGit({ headSha: "abc1234", files: ["src/Auth.ts"] });
+    await writeFile(
+      join(cwd, "src", "Auth.ts"),
+      "export function login(user: string): boolean {\n  return user.length > 0;\n}\n",
+      "utf8",
+    );
+    const outcome = await savePage(
+      input({
+        body: '# Login handling\n\nSee <Citation path=".\\\\src\\\\auth.ts" symbol="login" />.\n',
+      }),
+      { cwd, wikiDir, git: sourceGit },
+    );
+    expect(outcome.status).toBe("created");
+    if (outcome.status !== "created") return;
+    const source = await readFile(join(wikiDir, "login-handling.mdx"), "utf8");
+    expect(source).toContain('<Citation path="src/Auth.ts" symbol="login" />');
+    expect(splitPage(source)!.frontmatter.references[0].path).toBe("src/Auth.ts");
+    const map = await loadRoutingMap(wikiDir);
+    expect(map?.byFile["src/Auth.ts"]).toEqual([outcome.page.id]);
+    const coverage = computeCoverage({ universe: ["src/Auth.ts"], edges: [], map: map! });
+    expect(coverage.totals.documented).toBe(1);
+    const drift = await checkDriftForPaths(cwd, wikiDir, [".\\src\\auth.ts"], {
+      git: createFakeGit({
+        files: ["src/Auth.ts"],
+        changedFiles: ["src/Auth.ts"],
+      }),
+    });
+    expect(drift.ok && drift.pages.map((page) => page.slug)).toEqual(["login-handling"]);
   });
 
   it("stamps direct-authored overviews as content despite role injection in the body", async () => {

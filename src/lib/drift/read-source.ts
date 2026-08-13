@@ -6,7 +6,8 @@
  */
 
 import { readFile, realpath } from "node:fs/promises";
-import { isAbsolute, normalize, resolve, sep } from "node:path";
+import { resolve, sep } from "node:path";
+import { normalizeRepositoryPath } from "@/lib/repository-path";
 
 export type ProjectFile =
   | { kind: "ok"; text: string }
@@ -17,14 +18,15 @@ export async function readProjectFile(
   cwd: string,
   relPath: string,
 ): Promise<ProjectFile> {
-  if (isAbsolute(relPath) || relPath.includes("\0")) {
+  const normalizedPath = normalizeRepositoryPath(relPath);
+  if (!normalizedPath) {
     return { kind: "unsafe-path" };
   }
   // `cwd` may arrive un-normalized (e.g. CODEWIKI_TARGET set with forward
   // slashes on Windows), while `resolve()` always emits the OS-native
   // separator — comparing against the raw `cwd` would then never match.
   const root = resolve(cwd);
-  const abs = resolve(root, normalize(relPath));
+  const abs = resolve(root, normalizedPath);
   if (abs !== root && !abs.startsWith(root + sep)) {
     return { kind: "unsafe-path" };
   }
