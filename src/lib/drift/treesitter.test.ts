@@ -299,6 +299,27 @@ export function createFakeGit() {
     expect(resolved!.ambiguous).toBe(true);
   });
 
+  it("exposes container-qualified candidates for an ambiguous bare name", async () => {
+    const source = `export const api = {
+  handle(req: string) { return req; },
+};
+
+export const legacy = {
+  handle(req: string) { return req.trim(); },
+};
+`;
+    const ambiguous = await resolveSymbol(source, "typescript", "handle");
+    expect(ambiguous).toMatchObject({
+      ambiguous: true,
+      ambiguousContainers: ["api", "legacy"],
+    });
+
+    const qualified = await resolveSymbol(source, "typescript", "api.handle");
+    expect(qualified).toMatchObject({ container: "api" });
+    expect(qualified!.ambiguous).toBeFalsy();
+    expect(qualified!.text).toContain("return req;");
+  });
+
   it("a class is not ambiguous with its own constructor", async () => {
     const resolved = await resolveSymbol(JAVA_SOURCE, "java", "Session");
     expect(resolved!.ambiguous).toBeFalsy();

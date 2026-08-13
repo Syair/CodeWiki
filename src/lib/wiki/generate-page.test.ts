@@ -14,6 +14,15 @@ import { loadRoutingMap, writeRoutingMap } from "./routing-map";
 import { extractMdx } from "./extract";
 import { checkDriftForPaths } from "@/lib/drift/affected";
 
+const AMBIGUOUS_HANDLE = `export const api = {
+  handle(req: string) { return req; },
+};
+
+export const legacy = {
+  handle(req: string) { return req.trim(); },
+};
+`;
+
 /**
  * Fake-driven tests for the per-page generation pipeline — the payoff of the
  * Agent seam (COD-42). Before the port, this module spawned a real CLI and had
@@ -274,6 +283,49 @@ describe("generatePage (fake agent)", () => {
     expect(page.frontmatter.references[0].body_hash).toMatch(/^[0-9a-f]{16}$/);
     const map = await loadRoutingMap(wikiDir);
     expect(map?.byFile["src/Auth.ts"]).toHaveLength(1);
+  });
+
+  it("keeps ambiguous generated symbol evidence hashless instead of guessing", async () => {
+    await mkdir(join(cwd, "src"), { recursive: true });
+    await writeFile(join(cwd, "src", "ambiguous.ts"), AMBIGUOUS_HANDLE, "utf8");
+    const agent = createFakeAgent({
+      respond: fence(
+        [
+          "---",
+          "title: Ambiguous handles",
+          "type: flow",
+          "generated_at_sha: fake123",
+          "references:",
+          "  - kind: symbol",
+          "    path: src/ambiguous.ts",
+          "    symbol: handle",
+          "---",
+          "",
+          '# Ambiguous handles\n\nSee <Citation path="src/ambiguous.ts" symbol="handle" />.',
+          "",
+        ].join("\n"),
+      ),
+    });
+    const git = createFakeGit({
+      headSha: "fake123",
+      files: ["src/ambiguous.ts"],
+      changedFiles: ["src/ambiguous.ts"],
+    });
+    const result = await generatePage({
+      agent,
+      topic: "Ambiguous handles",
+      cwd,
+      wikiDir,
+      git,
+    });
+
+    expect(result.ok).toBe(true);
+    const source = await readFile(join(wikiDir, "ambiguous-handles.mdx"), "utf8");
+    const page = splitPage(source)!;
+    expect(page.frontmatter.references[0].body_hash).toBeUndefined();
+    const drift = await checkDriftForPaths(cwd, wikiDir, ["src/ambiguous.ts"], { git });
+    expect(drift.ok).toBe(true);
+    if (drift.ok) expect(drift.pages[0].state).toBe("unknown");
   });
 
   it("requires an explicit create parent to exist and be structurally valid", async () => {

@@ -113,7 +113,7 @@ async function proposeForSymbol(
       const resolved = await defaultSymbolResolver(original, lang, ref.symbol).catch(
         () => null,
       );
-      if (resolved) {
+      if (resolved && !resolved.ambiguous) {
         bodyHash = contentHash(resolved.text);
         sigHash = contentHash(resolved.signature);
       }
@@ -147,7 +147,7 @@ async function proposeForSymbol(
     const resolved = await defaultSymbolResolver(read.text, lang, ref.symbol).catch(
       () => null,
     );
-    if (!resolved) continue;
+    if (!resolved || resolved.ambiguous) continue;
 
     const viaRename = file === renamedTarget;
     let confidence: RepairConfidence;

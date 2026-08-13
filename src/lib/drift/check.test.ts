@@ -26,6 +26,15 @@ const TS_FILE = `export function login(user: string): boolean {
 export function logout(): void {}
 `;
 
+const AMBIGUOUS_HANDLE = `export const api = {
+  handle(req: string) { return req; },
+};
+
+export const legacy = {
+  handle(req: string) { return req.trim(); },
+};
+`;
+
 async function git(cwd: string, args: string): Promise<string> {
   // Fixture repos get inline identity/signing config so tests pass on
   // machines with no global git config (CI) and with commit signing on.
@@ -157,6 +166,40 @@ describe("checkPageDrift", () => {
     );
     expect(report.state).toBe("broken");
     expect(report.refs[0].reason).toContain('"logout" no longer resolves');
+  });
+
+  it("reports ambiguity as unknown and resolves a qualified container", async () => {
+    await writeFile(join(dir, "ambiguous.ts"), AMBIGUOUS_HANDLE, "utf8");
+    const ambiguous = await checkPageDrift(
+      frontmatter([
+        { kind: "symbol", path: "ambiguous.ts", symbol: "handle" },
+      ]),
+      dir,
+    );
+    expect(ambiguous.state).toBe("unknown");
+    expect(ambiguous.refs[0].reason).toContain("api.handle");
+
+    const qualified = await resolveSymbol(
+      AMBIGUOUS_HANDLE,
+      "typescript",
+      "api.handle",
+    );
+    expect(qualified).not.toBeNull();
+    const resolved = qualified!;
+    const control = await checkPageDrift(
+      frontmatter([
+        {
+          kind: "symbol",
+          path: "ambiguous.ts",
+          symbol: "api.handle",
+          body_hash: contentHash(resolved.text),
+          signature_hash: contentHash(resolved.signature),
+        },
+      ]),
+      dir,
+    );
+    expect(control.state).toBe("fresh");
+    expect(control.refs[0].status).toBe("fresh");
   });
 
   it("reports broken when the file is gone", async () => {

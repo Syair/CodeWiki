@@ -2,13 +2,22 @@ import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { captureReferenceHashes } from "./capture";
+import { captureReferenceHashes, captureReferenceHashesStrict } from "./capture";
 import { splitPage } from "./frontmatter";
 import { contentHash } from "./hash";
 
 const TS_FILE = `export function login(user: string): boolean {
   return user.length > 0;
 }
+`;
+
+const AMBIGUOUS_HANDLE = `export const api = {
+  handle(req: string) { return req; },
+};
+
+export const legacy = {
+  handle(req: string) { return req.trim(); },
+};
 `;
 
 function pageWith(referencesYaml: string): string {
@@ -87,6 +96,54 @@ describe("captureReferenceHashes", () => {
     expect(refs[0].body_hash).toMatch(/^[0-9a-f]{16}$/);
     for (const ref of refs.slice(1)) {
       expect("body_hash" in ref && ref.body_hash).toBeFalsy();
+    }
+  });
+
+  it("leaves an ambiguous symbol hashless in best-effort capture", async () => {
+    await writeFile(join(dir, "ambiguous.ts"), AMBIGUOUS_HANDLE, "utf8");
+    const source = pageWith(
+      [
+        "  - kind: symbol",
+        "    path: ambiguous.ts",
+        "    symbol: handle",
+        '    body_hash: "untrusted"',
+        '    signature_hash: "untrusted"',
+      ].join("\n"),
+    );
+    const out = await captureReferenceHashes(source, dir);
+    const ref = splitPage(out)!.frontmatter.references[0];
+    expect(ref.kind).toBe("symbol");
+    if (ref.kind === "symbol") {
+      expect(ref.body_hash).toBeUndefined();
+      expect(ref.signature_hash).toBeUndefined();
+    }
+  });
+
+  it("rejects ambiguous strict capture with container-qualified guidance", async () => {
+    await writeFile(join(dir, "ambiguous.ts"), AMBIGUOUS_HANDLE, "utf8");
+    const ambiguous = await captureReferenceHashesStrict(
+      pageWith(
+        "  - kind: symbol\n    path: ambiguous.ts\n    symbol: handle",
+      ),
+      dir,
+    );
+    expect(ambiguous.ok).toBe(false);
+    if (!ambiguous.ok) {
+      expect(ambiguous.errors.join("\n")).toContain("api.handle");
+      expect(ambiguous.errors.join("\n")).toContain("legacy.handle");
+    }
+
+    const qualified = await captureReferenceHashesStrict(
+      pageWith(
+        "  - kind: symbol\n    path: ambiguous.ts\n    symbol: api.handle",
+      ),
+      dir,
+    );
+    expect(qualified.ok).toBe(true);
+    if (qualified.ok) {
+      expect(splitPage(qualified.source)!.frontmatter.references[0].body_hash).toMatch(
+        /^[0-9a-f]{16}$/,
+      );
     }
   });
 

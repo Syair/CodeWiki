@@ -27,6 +27,15 @@ const LOGIN_DECL = `export function login(user: string): boolean {
   return user.length > 0;
 }`;
 
+const AMBIGUOUS_HANDLE = `export const api = {
+  handle(req: string) { return req; },
+};
+
+export const legacy = {
+  handle(req: string) { return req.trim(); },
+};
+`;
+
 async function git(cwd: string, args: string): Promise<string> {
   const { stdout } = await exec(
     `git -c user.email=test@codewiki -c user.name=codewiki-test -c commit.gpgsign=false ${args}`,
@@ -223,6 +232,33 @@ describe("proposeRepairsForPage", () => {
     const result = await proposeRepairsForPage("testpage", dir, join(dir, WIKI_DIR));
     expect(result!.repairs).toHaveLength(1);
     expect(result!.repairs[0].candidates).toHaveLength(0);
+  });
+
+  it("does not propose an arbitrary declaration for an ambiguous symbol", async () => {
+    await writeFile(join(dir, "ambiguous.ts"), AMBIGUOUS_HANDLE, "utf8");
+    await writeWikiPage(dir, sha, [
+      { kind: "symbol", path: "login.ts", symbol: "handle", body_hash: "captured" },
+    ]);
+
+    const result = await proposeRepairsForPage("testpage", dir, join(dir, WIKI_DIR));
+    expect(result!.repairs).toHaveLength(1);
+    expect(result!.repairs[0].candidates).toEqual([]);
+  });
+
+  it("proposes a qualified declaration when the container is explicit", async () => {
+    await writeFile(join(dir, "ambiguous.ts"), AMBIGUOUS_HANDLE, "utf8");
+    await writeWikiPage(dir, sha, [
+      { kind: "symbol", path: "login.ts", symbol: "api.handle", body_hash: "captured" },
+    ]);
+
+    const result = await proposeRepairsForPage("testpage", dir, join(dir, WIKI_DIR));
+    const candidates = result!.repairs[0].candidates;
+    expect(candidates.length).toBeGreaterThan(0);
+    expect(candidates[0].ref).toMatchObject({
+      kind: "symbol",
+      path: "ambiguous.ts",
+      symbol: "api.handle",
+    });
   });
 
   it("skips refs that are merely stale", async () => {

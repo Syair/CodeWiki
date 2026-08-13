@@ -6,14 +6,18 @@
  * a whole-file `body_hash` so explicit Revalidation remains hash-authoritative
  * even when its source snapshot contains uncommitted work (ADR-0039).
  *
- * Best-effort by design: a Reference that doesn't resolve at capture time is
- * left hashless rather than failing the generation — the agent cited
- * something that doesn't exist, and the view-time check will surface exactly
- * that as Broken. Any unexpected error returns the source unchanged; capture
- * must never lose a validated page.
+ * Best-effort by design: a Reference that doesn't resolve or is ambiguous at
+ * capture time is left hashless rather than failing generation — the agent
+ * cited something missing or underspecified, and the view-time check will
+ * surface Broken or Unknown. Any unexpected error returns the source
+ * unchanged; capture must never lose a validated page.
  */
 
-import { langForPath, defaultSymbolResolver } from "./treesitter";
+import {
+  langForPath,
+  defaultSymbolResolver,
+  symbolAmbiguityGuidance,
+} from "./treesitter";
 import { contentHash } from "./hash";
 import { splitPage, joinPage } from "./frontmatter";
 import { readProjectFile, sliceLines } from "./read-source";
@@ -62,6 +66,15 @@ async function capture(
           errors.push(`${ref.path}#${ref.symbol}: symbol does not resolve.`);
           continue;
         }
+        if (resolved.ambiguous) {
+          delete raw.body_hash;
+          delete raw.signature_hash;
+          errors.push(
+            `${ref.path}#${ref.symbol}: symbol is ambiguous — ` +
+              `${symbolAmbiguityGuidance(ref.symbol, resolved.ambiguousContainers)}`,
+          );
+          continue;
+        }
         raw.body_hash = contentHash(resolved.text);
         raw.signature_hash = contentHash(resolved.signature);
       } else {
@@ -101,6 +114,15 @@ async function capture(
       const resolved = await defaultSymbolResolver(file.text, lang, cap.symbol);
       if (!resolved) {
         errors.push(`${cap.path}#${cap.symbol}: capability symbol does not resolve.`);
+        continue;
+      }
+      if (resolved.ambiguous) {
+        delete raw.body_hash;
+        delete raw.signature_hash;
+        errors.push(
+          `${cap.path}#${cap.symbol}: capability symbol is ambiguous — ` +
+            `${symbolAmbiguityGuidance(cap.symbol, resolved.ambiguousContainers)}`,
+        );
         continue;
       }
       raw.body_hash = contentHash(resolved.text);

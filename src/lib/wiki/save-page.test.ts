@@ -23,6 +23,15 @@ const TS_FILE = `export function login(user: string): boolean {
 export function logout(): void {}
 `;
 
+const AMBIGUOUS_HANDLE = `export const api = {
+  handle(req: string) { return req; },
+};
+
+export const legacy = {
+  handle(req: string) { return req.trim(); },
+};
+`;
+
 const git = createFakeGit({ headSha: "abc1234" });
 
 describe("deriveReferences", () => {
@@ -218,6 +227,37 @@ describe("savePage (create)", () => {
     expect(outcome.errors[0]).toContain("does not resolve");
     const files = (await readdir(wikiDir)).filter((f) => f.endsWith(".mdx"));
     expect(files).toEqual([]);
+  });
+
+  it("rejects an ambiguous symbol and accepts its container-qualified form", async () => {
+    await writeFile(join(cwd, "src", "ambiguous.ts"), AMBIGUOUS_HANDLE, "utf8");
+    const ambiguous = await savePage(
+      input({
+        body:
+          '# Login handling\n\nSee <Citation path="src/ambiguous.ts" symbol="handle" />.\n',
+      }),
+      { cwd, wikiDir, git },
+    );
+    expect(ambiguous.status).toBe("invalid");
+    if (ambiguous.status === "invalid") {
+      expect(ambiguous.errors.join("\n")).toContain("api.handle");
+      expect(ambiguous.errors.join("\n")).toContain("legacy.handle");
+    }
+    expect((await readdir(wikiDir)).filter((f) => f.endsWith(".mdx"))).toEqual([]);
+
+    const qualified = await savePage(
+      input({
+        title: "API handling",
+        body:
+          '# API handling\n\nSee <Citation path="src/ambiguous.ts" symbol="api.handle" />.\n',
+      }),
+      { cwd, wikiDir, git },
+    );
+    expect(qualified.status).toBe("created");
+    if (qualified.status !== "created") return;
+    const page = splitPage(await readFile(join(wikiDir, "api-handling.mdx"), "utf8"))!;
+    expect(page.frontmatter.references[0].kind).toBe("symbol");
+    expect(page.frontmatter.references[0].body_hash).toMatch(/^[0-9a-f]{16}$/);
   });
 
   it("rejects an out-of-bounds line range and a missing file", async () => {

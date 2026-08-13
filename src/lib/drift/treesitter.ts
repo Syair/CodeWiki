@@ -181,10 +181,28 @@ export type ResolvedSymbol = {
    * Set when the citation's name matched several declarations and none could
    * be singled out; the declaration returned is only the first one. Drift
    * reports this as *unknown* rather than comparing a hash against a
-   * declaration it guessed at.
+   * declaration it guessed at. When available, these are the enclosing
+   * containers that can turn the bare name into an unambiguous citation.
    */
   ambiguous?: boolean;
+  ambiguousContainers?: string[];
 };
+
+/**
+ * Actionable guidance shared by capture, strict authoring, refresh, and drift
+ * when a bare symbol names more than one declaration.
+ */
+export function symbolAmbiguityGuidance(
+  symbol: string,
+  containers: readonly string[] = [],
+): string {
+  const bare = symbol.slice(symbol.lastIndexOf(".") + 1);
+  const examples = [...new Set(containers)].map((container) => `${container}.${bare}`);
+  if (examples.length > 0) {
+    return `qualify it as ${examples.join(" or ")}.`;
+  }
+  return `qualify it with its enclosing container (for example Container.${bare}).`;
+}
 
 /**
  * Declaration node types whose `name` field identifies a citable symbol.
@@ -482,7 +500,18 @@ export function selectDeclaration(
   const fileScope = pool.filter((d) => d.container == null);
   if (fileScope.length === 1) return fileScope[0];
 
-  return { ...pool[0], ambiguous: true };
+  const ambiguousContainers = [
+    ...new Set(
+      pool
+        .map((declaration) => declaration.container)
+        .filter((container): container is string => !!container),
+    ),
+  ];
+  return {
+    ...pool[0],
+    ambiguous: true,
+    ...(ambiguousContainers.length > 0 ? { ambiguousContainers } : {}),
+  };
 }
 
 /**

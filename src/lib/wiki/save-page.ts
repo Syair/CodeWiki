@@ -25,7 +25,11 @@
 import type { GitPort } from "@/lib/git";
 import { systemGit } from "@/lib/git";
 import { captureReferenceHashes } from "@/lib/drift";
-import { langForPath, defaultSymbolResolver } from "@/lib/drift/treesitter";
+import {
+  langForPath,
+  defaultSymbolResolver,
+  symbolAmbiguityGuidance,
+} from "@/lib/drift/treesitter";
 import { readProjectFile, sliceLines } from "@/lib/drift/read-source";
 import { bindCrossLinkIds, validateCrossLinkTargets } from "./crosslinks";
 import { findDuplicate } from "./expand";
@@ -255,6 +259,11 @@ export async function resolveCapabilityAnchors(
       errors.push(
         `capability "${cap.path}#${cap.symbol}": anchor symbol does not resolve in the current source.`,
       );
+    } else if (resolved.ambiguous) {
+      errors.push(
+        `capability "${cap.path}#${cap.symbol}": anchor symbol is ambiguous — ` +
+          `${symbolAmbiguityGuidance(cap.symbol, resolved.ambiguousContainers)}`,
+      );
     }
     return errors;
   }));
@@ -296,6 +305,11 @@ export async function resolveReferencesStrictly(
       if (!resolved) {
         errors.push(
           `"${ref.path}#${ref.symbol}": symbol does not resolve in the current source.`,
+        );
+      } else if (resolved.ambiguous) {
+        errors.push(
+          `"${ref.path}#${ref.symbol}": symbol is ambiguous — ` +
+            `${symbolAmbiguityGuidance(ref.symbol, resolved.ambiguousContainers)}`,
         );
       }
     } else if (ref.kind === "lines") {

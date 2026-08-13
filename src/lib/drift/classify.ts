@@ -14,7 +14,10 @@
 
 import type { Reference } from "@/lib/wiki/schema";
 import { contentHash } from "./hash";
-import type { ResolvedSymbol } from "./treesitter";
+import {
+  symbolAmbiguityGuidance,
+  type ResolvedSymbol,
+} from "./treesitter";
 
 export type RefStatus = "fresh" | "stale" | "broken" | "unknown";
 
@@ -36,7 +39,7 @@ export type SymbolResolution =
   | { status: "resolved"; resolved: ResolvedSymbol }
   /** The cited name matched several declarations in the file — see
    *  `selectDeclaration`. We can't know which one was hashed, so we say so. */
-  | { status: "ambiguous" }
+  | { status: "ambiguous"; containers?: string[] }
   | { status: "gone" }
   | { status: "failed" };
 
@@ -156,7 +159,8 @@ export function classifyReference(ref: Reference, probe: Probe): RefDrift {
             ref,
             "unknown",
             `Symbol "${ref.symbol}" matches more than one declaration in this file — ` +
-              `qualify the citation so drift knows which one it means.`,
+              `${symbolAmbiguityGuidance(ref.symbol, detail.resolution.containers)} ` +
+              `Drift cannot compare evidence until the citation is qualified.`,
           );
         // Unreachable: the resolver is skipped only for a hash-less reference
         // in an unchanged file, which returned fresh above. Kept for totality.

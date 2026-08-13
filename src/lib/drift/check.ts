@@ -93,7 +93,12 @@ async function probeSymbol(
   try {
     const resolved = await resolver(text, lang, ref.symbol, ref.path);
     if (!resolved) resolution = { status: "gone" };
-    else if (resolved.ambiguous) resolution = { status: "ambiguous" };
+    else if (resolved.ambiguous) {
+      resolution = {
+        status: "ambiguous",
+        containers: resolved.ambiguousContainers,
+      };
+    }
     else resolution = { status: "resolved", resolved };
   } catch {
     resolution = { status: "failed" };

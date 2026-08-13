@@ -111,6 +111,15 @@ const CHANGED_SOURCE = `export function login(user: string): boolean {
 }
 `;
 
+const AMBIGUOUS_HANDLE = `export const api = {
+  handle(req: string) { return req; },
+};
+
+export const legacy = {
+  handle(req: string) { return req.trim(); },
+};
+`;
+
 function pageSource(
   id = "PAGE_LOGIN",
   title = "Login flow",
@@ -885,6 +894,53 @@ describe("explicit Revalidation", () => {
       after.frontmatter.references[0].kind === "symbol" &&
         after.frontmatter.references[0].body_hash,
     ).toMatch(/^[0-9a-f]{16}$/);
+  });
+
+  it("rejects ambiguous symbols during Revalidation with qualification guidance", async () => {
+    await writeFile(join(cwd, "src", "auth.ts"), AMBIGUOUS_HANDLE, "utf8");
+    const before = await readFile(pagePath, "utf8");
+    const ambiguousPage = pageSource()
+      .replaceAll("symbol: login", "symbol: handle")
+      .replaceAll('symbol="login"', 'symbol="handle"');
+    await writeFile(pagePath, ambiguousPage, "utf8");
+
+    const result = await revalidatePage({
+      slug: "login-flow",
+      authority: "human",
+      cwd,
+      wikiDir,
+      git: createFakeGit({ headSha: "new1234", dirtyFiles: [] }),
+    });
+    expect(result.status).toBe("invalid");
+    if (result.status === "invalid") {
+      expect(result.errors.join("\n")).toContain("api.handle");
+      expect(result.errors.join("\n")).toContain("legacy.handle");
+    }
+    expect(await readFile(pagePath, "utf8")).toBe(ambiguousPage);
+    expect(before).not.toBe(ambiguousPage);
+  });
+
+  it("revalidates a container-qualified symbol", async () => {
+    await writeFile(join(cwd, "src", "auth.ts"), AMBIGUOUS_HANDLE, "utf8");
+    const qualifiedPage = pageSource()
+      .replaceAll("symbol: login", "symbol: api.handle")
+      .replaceAll('symbol="login"', 'symbol="api.handle"');
+    await writeFile(pagePath, qualifiedPage, "utf8");
+
+    const result = await revalidatePage({
+      slug: "login-flow",
+      authority: "human",
+      cwd,
+      wikiDir,
+      git: createFakeGit({ headSha: "new1234", dirtyFiles: [] }),
+    });
+    expect(result.status).toBe("revalidated");
+    const after = splitPage(await readFile(pagePath, "utf8"))!;
+    expect(after.frontmatter.references[0].kind).toBe("symbol");
+    if (after.frontmatter.references[0].kind === "symbol") {
+      expect(after.frontmatter.references[0].symbol).toBe("api.handle");
+      expect(after.frontmatter.references[0].body_hash).toMatch(/^[0-9a-f]{16}$/);
+    }
   });
 
   it("resolves CrossLinks against a rebuilt map when index.json is absent", async () => {
