@@ -41,9 +41,12 @@ import {
   stampIdentity,
   writeRoutingMap,
   loadRoutingMap,
+  loadOrBuildRoutingMap,
+  forestNodes,
   referencePaths,
   type RoutingMap,
 } from "@/lib/wiki/routing-map";
+import { validateForest } from "@/lib/wiki/categories";
 import { pickParentByReferences } from "@/lib/wiki/consolidate";
 import {
   bindCrossLinkIds,
@@ -111,7 +114,7 @@ export type GenerateOptions = {
   reformat?: boolean;
   /** How this page was created (ADR-0014). Defaults to "outline". */
   provenance?: Provenance;
-  /** Forest parent's page id (ADR-0013). Omit/null ⇒ this page is a root. */
+  /** Forest parent id (ADR-0013). Create target; regen may repeat, never move it. */
   parent?: string | null;
   /** Approved one-line Page purpose; stamped by CodeWiki after validation. */
   purpose?: string;
@@ -148,6 +151,109 @@ export type GenerateExecutionOptions = GenerateOptions & {
    */
   deferPublish?: boolean;
 };
+
+/**
+ * Validate a proposed forest parent against the map snapshot used by this
+ * generation. The map is the structural contract (ADR-0013), so a caller may
+ * only name an existing Page whose ancestor chain is itself intact. Simulate
+ * the new content Page while checking invariants: a Category that is currently
+ * empty becomes valid once this child lands, but existing cycles and all other
+ * violations remain refusals.
+ */
+function validateParentTarget(parentId: string, map: RoutingMap): string[] {
+  const parent = map.pages.find((page) => page.id === parentId);
+  if (!parent) {
+    return [`Parent "${parentId}" does not exist in the routing map.`];
+  }
+
+  const byId = new Map(map.pages.map((page) => [page.id, page]));
+  const seen = new Set<string>();
+  let current = parent;
+  while (true) {
+    if (seen.has(current.id)) {
+      return [
+        `Parent "${parentId}" is structurally invalid: its ancestor chain contains a cycle.`,
+      ];
+    }
+    seen.add(current.id);
+    if (current.parent === null) break;
+    const ancestor = byId.get(current.parent);
+    if (!ancestor) {
+      return [
+        `Parent "${parentId}" is structurally invalid: ancestor "${current.parent}" is missing from the routing map.`,
+      ];
+    }
+    current = ancestor;
+  }
+
+  const proposedPageId = "__codewiki_parent_validation__";
+  const violations = validateForest([
+    ...forestNodes(map),
+    {
+      id: proposedPageId,
+      label: proposedPageId,
+      role: "content",
+      parent: parentId,
+      referenceCount: 0,
+    },
+  ]).filter(
+    (violation) =>
+      violation.id === parentId || violation.id === proposedPageId,
+  );
+  // The simulated child resolves the only expected pre-existing violation:
+  // an otherwise valid Category with no children yet.
+  const actionable = violations.filter(
+    (violation) => violation.rule !== "category-empty",
+  );
+  if (actionable.length > 0) {
+    return [
+      `Parent "${parentId}" is structurally invalid: ${actionable[0].detail}`,
+    ];
+  }
+  return [];
+}
+
+/** Validate the caller-owned parent field before an Agent run or publication. */
+async function validateParentRequest(
+  opts: GenerateExecutionOptions,
+  existingMap: RoutingMap | null,
+  wikiDir: string,
+): Promise<string[]> {
+  if (opts.parent === undefined) return [];
+  if (opts.parent !== null && typeof opts.parent !== "string") {
+    return ["Parent must be a Page id or null."];
+  }
+
+  const errors: string[] = [];
+  if (opts.parent !== null) {
+    // A fresh wiki has no committed map yet. Build the read-only fallback so
+    // an explicit parent is still checked against pages already on disk, while
+    // preserving the no-side-effect behavior of ordinary fresh generation.
+    const parentMap =
+      existingMap ?? (await loadOrBuildRoutingMap(wikiDir, { persist: false }));
+    errors.push(...validateParentTarget(opts.parent, parentMap));
+  }
+
+  if (opts.overwriteSlug) {
+    const existing = await readPage(opts.overwriteSlug, wikiDir);
+    if (!existing) {
+      errors.push(
+        `Cannot validate parent for regeneration: page "${opts.overwriteSlug}" was not found.`,
+      );
+    } else {
+      const parsed = splitPage(existing.source);
+      const persistedParent = parsed?.frontmatter.parent ?? salvageIdentity(existing.source).parent;
+      if (opts.parent !== persistedParent) {
+        errors.push(
+          `Cannot change parent during regeneration: requested ${opts.parent ?? "no parent"}, ` +
+            `but page "${opts.overwriteSlug}" persists ${persistedParent ?? "no parent"}. ` +
+            "Re-parenting belongs to Consolidation.",
+        );
+      }
+    }
+  }
+  return errors;
+}
 
 export function generatePage(
   opts: GenerateOptions & { deferPublish: true },
@@ -247,6 +353,17 @@ export async function generatePage(
         .filter((p) => p.slug !== opts.overwriteSlug)
         .map((p) => ({ title: p.title, type: p.type, purpose: p.purpose }))
     : [];
+
+  const parentErrors = await validateParentRequest(opts, existingMap, wikiDir);
+  if (parentErrors.length > 0) {
+    emit({ kind: "error", phase: "validation", errors: parentErrors });
+    return {
+      ok: false,
+      phase: "validation",
+      errors: parentErrors,
+      attempts: 0,
+    };
+  }
 
   let firstPrompt: string;
   if (opts.reformat) {

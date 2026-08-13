@@ -10,7 +10,7 @@ import { capabilitySearchHits } from "./capability-search";
 import { generatePage, type GenEvent } from "./generate-page";
 import { CODEWIKI_PAGE_COMPLETE } from "./page-completeness";
 import { WIKI_DIR } from "./read";
-import { loadRoutingMap } from "./routing-map";
+import { loadRoutingMap, writeRoutingMap } from "./routing-map";
 import { extractMdx } from "./extract";
 
 /**
@@ -32,6 +32,30 @@ const validPage = (title: string, extra = "") =>
   fence(
     `---\ntitle: ${title}\ntype: module\ngenerated_at_sha: abc123\n---\n\nBody prose.${extra ? `\n\n${extra}` : ""}\n`,
   );
+
+const storedPage = (input: {
+  id: string;
+  title: string;
+  type?: string;
+  role?: string;
+  parent?: string;
+}) =>
+  [
+    "---",
+    `id: ${input.id}`,
+    `title: ${input.title}`,
+    `type: ${input.type ?? "module"}`,
+    ...(input.role ? [`role: ${input.role}`] : []),
+    ...(input.parent ? [`parent: ${input.parent}`] : []),
+    "generated_at_sha: abc123",
+    "references: []",
+    "---",
+    "",
+    `# ${input.title}`,
+    "",
+    "Stored page prose.",
+    "",
+  ].join("\n");
 
 describe("generatePage (fake agent)", () => {
   let cwd: string;
@@ -159,6 +183,106 @@ describe("generatePage (fake agent)", () => {
       map: map!,
     });
     expect(coverage.totals).toMatchObject({ documented: 1, mapped: 0 });
+  });
+
+  it("requires an explicit create parent to exist and be structurally valid", async () => {
+    const missingAgent = createFakeAgent({ respond: validPage("Child page") });
+    const missing = await generatePage({
+      agent: missingAgent,
+      topic: "Child page",
+      cwd,
+      wikiDir,
+      parent: "MISSING_PARENT",
+      git: fakeGit,
+    });
+    expect(missing.ok).toBe(false);
+    if (!missing.ok) expect(missing.errors.join("\n")).toContain("MISSING_PARENT");
+    expect(missingAgent.calls).toHaveLength(0);
+    await expect(readFile(join(wikiDir, "child-page.mdx"), "utf8")).rejects.toThrow();
+
+    await writeFile(
+      join(wikiDir, "parent.mdx"),
+      storedPage({ id: "PARENT", title: "Parent page" }),
+      "utf8",
+    );
+    const validAgent = createFakeAgent({ respond: validPage("Child page") });
+    const valid = await generatePage({
+      agent: validAgent,
+      topic: "Child page",
+      cwd,
+      wikiDir,
+      parent: "PARENT",
+      git: fakeGit,
+    });
+    expect(valid.ok).toBe(true);
+    const written = splitPage(await readFile(join(wikiDir, "child-page.mdx"), "utf8"))!;
+    expect(written.frontmatter.parent).toBe("PARENT");
+
+    await writeFile(
+      join(wikiDir, "nested-category.mdx"),
+      storedPage({
+        id: "NESTED_CATEGORY",
+        title: "Nested category",
+        type: "overview",
+        role: "category",
+        parent: "PARENT",
+      }),
+      "utf8",
+    );
+    await writeRoutingMap(wikiDir);
+    const invalidAgent = createFakeAgent({ respond: validPage("Another child") });
+    const invalid = await generatePage({
+      agent: invalidAgent,
+      topic: "Another child",
+      cwd,
+      wikiDir,
+      parent: "NESTED_CATEGORY",
+      git: fakeGit,
+    });
+    expect(invalid.ok).toBe(false);
+    if (!invalid.ok) expect(invalid.errors.join("\n")).toContain("structurally invalid");
+    expect(invalidAgent.calls).toHaveLength(0);
+  });
+
+  it("rejects regeneration parent changes, including descendant, missing, and null targets", async () => {
+    await writeFile(
+      join(wikiDir, "root-page.mdx"),
+      storedPage({ id: "ROOT", title: "Root page" }),
+      "utf8",
+    );
+    await writeFile(
+      join(wikiDir, "child-page.mdx"),
+      storedPage({ id: "CHILD", title: "Child page", parent: "ROOT" }),
+      "utf8",
+    );
+    await writeFile(
+      join(wikiDir, "grandchild-page.mdx"),
+      storedPage({ id: "GRANDCHILD", title: "Grandchild page", parent: "CHILD" }),
+      "utf8",
+    );
+
+    for (const parent of ["GRANDCHILD", "MISSING_PARENT", null]) {
+      const agent = createFakeAgent({ respond: validPage("Child page") });
+      const result = await generatePage({
+        agent,
+        topic: "Child page",
+        cwd,
+        wikiDir,
+        overwriteSlug: "child-page",
+        parent,
+        git: fakeGit,
+      });
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        const message = result.errors.join("\n");
+        expect(message).toContain("Consolidation");
+        if (parent) expect(message).toContain(parent);
+      }
+      expect(agent.calls).toHaveLength(0);
+    }
+
+    const unchanged = splitPage(await readFile(join(wikiDir, "child-page.mdx"), "utf8"))!;
+    expect(unchanged.frontmatter.parent).toBe("ROOT");
   });
 
   it.each([

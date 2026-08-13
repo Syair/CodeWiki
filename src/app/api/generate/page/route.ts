@@ -29,7 +29,7 @@ type Body = {
   /** Provenance to stamp (ADR-0014). Defaults to "outline" when omitted. */
   provenance?: Provenance;
   /** Forest parent's page id (ADR-0013) for selection/agent expansion. */
-  parent?: string;
+  parent?: string | null;
   /**
    * Format repair for a malformed page (requires overwriteSlug). The page may
    * not compile — that's the point — so topic/type fall back to a lenient
@@ -65,6 +65,13 @@ export async function POST(req: Request) {
     }
     if (body.provenance && !PROVENANCE.includes(body.provenance)) {
       throw new HttpError(400, `Unknown provenance "${body.provenance}"`);
+    }
+    if (
+      body.parent !== undefined &&
+      body.parent !== null &&
+      typeof body.parent !== "string"
+    ) {
+      throw new HttpError(400, "Parent must be a Page id or null");
     }
     if (body.overwriteSlug && !isValidSlug(body.overwriteSlug)) {
       throw new HttpError(400, `Invalid overwriteSlug "${body.overwriteSlug}"`);

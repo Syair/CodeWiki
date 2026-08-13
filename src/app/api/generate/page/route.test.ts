@@ -104,6 +104,33 @@ describe("POST /api/generate/page — cancellation", () => {
     const opts = generator.generatePage.mock.calls[0][0] as GenerateOptions;
     expect(opts.abortSignal!.aborted).toBe(false);
   });
+
+  it("forwards an explicit parent, including an explicit root", async () => {
+    const child = await POST(post({ agentId: "claude", topic: "auth", parent: "PARENT" }));
+    await child.text();
+    expect(generator.generatePage).toHaveBeenCalledTimes(1);
+    expect((generator.generatePage.mock.calls[0][0] as GenerateOptions).parent).toBe("PARENT");
+
+    vi.clearAllMocks();
+    generator.generatePage.mockResolvedValue({
+      ok: true,
+      slug: "s",
+      path: "p",
+      url: "/wiki/s",
+      attempts: 1,
+    });
+    const root = await POST(post({ agentId: "claude", topic: "auth", parent: null }));
+    await root.text();
+    expect(generator.generatePage).toHaveBeenCalledTimes(1);
+    expect((generator.generatePage.mock.calls[0][0] as GenerateOptions).parent).toBeNull();
+  });
+
+  it("rejects a malformed parent before opening the generation stream", async () => {
+    const res = await POST(post({ agentId: "claude", topic: "auth", parent: 42 }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "Parent must be a Page id or null" });
+    expect(generator.generatePage).not.toHaveBeenCalled();
+  });
 });
 
 describe("POST /api/generate/page — target", () => {

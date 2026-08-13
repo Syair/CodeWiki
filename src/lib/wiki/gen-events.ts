@@ -130,7 +130,7 @@ export type GenRequest = {
   /** How the page was created (ADR-0014). The route defaults to "outline". */
   provenance?: Provenance;
   /** Forest parent's page id (ADR-0013) for selection/agent expansion. */
-  parent?: string;
+  parent?: string | null;
   cwd?: string;
 };
 
