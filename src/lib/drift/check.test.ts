@@ -35,6 +35,17 @@ export const legacy = {
 };
 `;
 
+const TS_GROUPED = `export const first = 1, second = 2;
+`;
+
+const GO_GROUPED = `package grouped
+
+const (
+\tFirst = 1
+\tSecond = 2
+)
+`;
+
 async function git(cwd: string, args: string): Promise<string> {
   // Fixture repos get inline identity/signing config so tests pass on
   // machines with no global git config (CI) and with commit signing on.
@@ -149,6 +160,50 @@ describe("checkPageDrift", () => {
       dir,
     );
     expect(report.state).toBe("fresh");
+  });
+
+  it("keeps a TS sibling edit fresh but catches an edit to the cited declarator", async () => {
+    await writeFile(join(dir, "grouped.ts"), TS_GROUPED, "utf8");
+    const resolved = (await resolveSymbol(TS_GROUPED, "typescript", "first"))!;
+    const reference: Reference = {
+      kind: "symbol",
+      path: "grouped.ts",
+      symbol: "first",
+      body_hash: contentHash(resolved.text),
+      signature_hash: contentHash(resolved.signature),
+    };
+
+    await writeFile(join(dir, "grouped.ts"), TS_GROUPED.replace("second = 2", "second = 200"), "utf8");
+    const sibling = await checkPageDrift(frontmatter([reference]), dir);
+    expect(sibling.state).toBe("fresh");
+    expect(sibling.refs[0].status).toBe("fresh");
+
+    await writeFile(join(dir, "grouped.ts"), TS_GROUPED.replace("first = 1", "first = 100"), "utf8");
+    const cited = await checkPageDrift(frontmatter([reference]), dir);
+    expect(cited.state).toBe("stale");
+    expect(cited.refs[0].status).toBe("stale");
+  });
+
+  it("keeps a Go grouped-spec sibling edit fresh but catches the cited spec", async () => {
+    await writeFile(join(dir, "grouped.go"), GO_GROUPED, "utf8");
+    const resolved = (await resolveSymbol(GO_GROUPED, "go", "First"))!;
+    const reference: Reference = {
+      kind: "symbol",
+      path: "grouped.go",
+      symbol: "First",
+      body_hash: contentHash(resolved.text),
+      signature_hash: contentHash(resolved.signature),
+    };
+
+    await writeFile(join(dir, "grouped.go"), GO_GROUPED.replace("Second = 2", "Second = 200"), "utf8");
+    const sibling = await checkPageDrift(frontmatter([reference]), dir);
+    expect(sibling.state).toBe("fresh");
+    expect(sibling.refs[0].status).toBe("fresh");
+
+    await writeFile(join(dir, "grouped.go"), GO_GROUPED.replace("First = 1", "First = 100"), "utf8");
+    const cited = await checkPageDrift(frontmatter([reference]), dir);
+    expect(cited.state).toBe("stale");
+    expect(cited.refs[0].status).toBe("stale");
   });
 
   it("reports broken when the symbol no longer resolves", async () => {

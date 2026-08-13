@@ -228,6 +228,7 @@ const DECLARATION_TYPES = new Set([
   // declaration statement; hashTarget lifts to the enclosing declaration.
   "method_declaration",
   "type_spec",
+  "type_alias",
   "const_spec",
   "var_spec",
   // Rust
@@ -268,9 +269,9 @@ function declarationName(node: Node): string | null {
   if (DECLARATION_TYPES.has(node.type)) {
     return node.childForFieldName("name")?.text ?? null;
   }
-  // `const foo = ...` — the declarator carries the name; hash the whole
-  // statement (parent lexical_declaration / variable_declaration) so the
-  // initializer is covered.
+  // `const foo = ...` — the declarator carries the name; hashTarget chooses
+  // the whole statement for a standalone declaration and this declarator for
+  // a multi-declarator group so the initializer is covered without siblings.
   if (node.type === "variable_declarator") {
     return node.childForFieldName("name")?.text ?? null;
   }
@@ -283,17 +284,73 @@ function declarationName(node: Node): string | null {
 }
 
 /**
- * For hashing we want the *statement*, not the inner declarator — line ranges
- * and hashes should cover `export const x = …`, not just `x = …`.
+ * Hash-target helpers keep standalone declarations whole (for example,
+ * `export const x = …`) while allowing grouped declarations to narrow to the
+ * individual spec/declarator.
+ */
+const GO_SPEC_TYPES = new Set(["type_spec", "type_alias", "const_spec", "var_spec"]);
+const GO_DECLARATION_TYPES = new Set([
+  "type_declaration",
+  "const_declaration",
+  "var_declaration",
+]);
+
+function namedChildrenOfType(node: Node, type: string): Node[] {
+  const children: Node[] = [];
+  for (let i = 0; i < node.namedChildCount; i++) {
+    const child = node.namedChild(i);
+    if (child?.type === type) children.push(child);
+  }
+  return children;
+}
+
+function enclosingGoDeclaration(node: Node): Node | null {
+  let current = node.parent;
+  while (current && !GO_DECLARATION_TYPES.has(current.type)) {
+    current = current.parent;
+  }
+  return current;
+}
+
+/** A Go declaration with parentheses is a group even when it has one spec. */
+function isGroupedGoDeclaration(node: Node): boolean {
+  for (let i = 0; i < node.childCount; i++) {
+    const child = node.child(i);
+    if (child?.type === "(") return true;
+    // The Go grammar wraps a grouped var declaration in a var_spec_list,
+    // whose parentheses are one level below var_declaration.
+    if (child?.type === "var_spec_list") {
+      for (let j = 0; j < child.childCount; j++) {
+        if (child.child(j)?.type === "(") return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Return the smallest source node whose bytes belong to the cited symbol.
+ *
+ * A standalone variable/spec still hashes its declaration statement (and an
+ * export wrapper when one exists), preserving the original citation contract.
+ * In a grouped declaration, however, hashing that parent would make a sibling
+ * edit stale every symbol in the group. The individual declarator/spec is the
+ * target instead, and its source range follows the same boundary.
  */
 function hashTarget(node: Node): Node {
   let target = node;
   if (node.type === "variable_declarator" && node.parent) {
-    target = node.parent; // lexical_declaration | variable_declaration | java field_declaration
+    const declaration = node.parent; // lexical_declaration | variable_declaration
+    const declarators = namedChildrenOfType(declaration, "variable_declarator");
+    target = declarators.length > 1 ? node : declaration;
   }
-  // Go: the spec carries the name, the declaration is the statement.
-  if (/^(type|const|var)_spec$/.test(node.type) && node.parent) {
-    target = node.parent; // type_declaration | const_declaration | var_declaration
+  // Go: a spec carries the name. Standalone declarations retain the complete
+  // `const`/`var`/`type` statement; grouped declarations isolate this spec.
+  if (GO_SPEC_TYPES.has(node.type)) {
+    const declaration = enclosingGoDeclaration(node);
+    if (declaration) {
+      target = isGroupedGoDeclaration(declaration) ? node : declaration;
+    }
   }
   if (node.type === "assignment" && node.parent?.type === "expression_statement") {
     target = node.parent;

@@ -105,6 +105,11 @@ const mention = "function notAFunction() {}";
 // function alsoNotAFunction() {}
 `;
 
+const TS_GROUPED_SOURCE = `// keep this file-level comment out of symbol evidence
+export const first = 1, /* sibling comment */ second = 2;
+export const standalone = 3;
+`;
+
 describe("resolveSymbol (typescript)", () => {
   it("resolves a function declaration with line range and signature", async () => {
     const resolved = await resolveSymbol(TS_SOURCE, "typescript", "login");
@@ -155,6 +160,36 @@ describe("resolveSymbol (typescript)", () => {
     expect(
       await resolveSymbol(TS_SOURCE, "typescript", "alsoNotAFunction"),
     ).toBeNull();
+  });
+
+  it("isolates multi-declarators while retaining standalone export wrappers", async () => {
+    const first = await resolveSymbol(TS_GROUPED_SOURCE, "typescript", "first");
+    const second = await resolveSymbol(TS_GROUPED_SOURCE, "typescript", "second");
+    const standalone = await resolveSymbol(
+      TS_GROUPED_SOURCE,
+      "typescript",
+      "standalone",
+    );
+
+    expect(first).toMatchObject({
+      text: "first = 1",
+      startLine: 2,
+      endLine: 2,
+      signature: "first = 1",
+    });
+    expect(second).toMatchObject({
+      text: "second = 2",
+      startLine: 2,
+      endLine: 2,
+      signature: "second = 2",
+    });
+    expect(standalone).toMatchObject({
+      text: "export const standalone = 3;",
+      startLine: 3,
+      endLine: 3,
+    });
+    expect(first!.text).not.toContain("second");
+    expect(second!.text).not.toContain("first");
   });
 });
 
@@ -383,6 +418,20 @@ describe("resolveSymbol (javascript)", () => {
     const limit = await resolveSymbol(source, "javascript", "LIMIT");
     expect(limit!.text).toBe("var LIMIT = 10;");
   });
+
+  it("isolates a multi-declarator var in JavaScript", async () => {
+    const source = `let first = 1, second = 2;\n`;
+    expect(await resolveSymbol(source, "javascript", "first")).toMatchObject({
+      text: "first = 1",
+      startLine: 1,
+      endLine: 1,
+    });
+    expect(await resolveSymbol(source, "javascript", "second")).toMatchObject({
+      text: "second = 2",
+      startLine: 1,
+      endLine: 1,
+    });
+  });
 });
 
 const PY_SOURCE = `import os
@@ -442,6 +491,31 @@ func (s *Session) Refresh(token string) {
 var msg = "func NotAFunc() {}"
 `;
 
+const GO_GROUPED_SOURCE = `package auth
+
+// Keep declaration comments outside symbol evidence.
+const (
+\t// Alpha docs
+\tAlpha = 1 // Alpha's trailing comment
+\t// Beta docs
+\tBeta = 2
+)
+
+var (
+\tFirst int = 1
+\tSecond int = 2
+)
+
+type (
+\tThing struct{}
+\tAlias = string
+)
+
+const Solo = 3
+var SoloVar int = 4
+type SoloType struct{}
+`;
+
 describe("resolveSymbol (go)", () => {
   it("resolves a function declaration with signature", async () => {
     const resolved = await resolveSymbol(GO_SOURCE, "go", "Login");
@@ -468,6 +542,68 @@ describe("resolveSymbol (go)", () => {
 
   it("ignores names inside string literals", async () => {
     expect(await resolveSymbol(GO_SOURCE, "go", "NotAFunc")).toBeNull();
+  });
+
+  it("isolates every grouped const/var/type spec and keeps standalone declarations whole", async () => {
+    expect(await resolveSymbol(GO_GROUPED_SOURCE, "go", "Alpha")).toMatchObject({
+      text: "Alpha = 1",
+      startLine: 6,
+      endLine: 6,
+      signature: "Alpha = 1",
+    });
+    expect(await resolveSymbol(GO_GROUPED_SOURCE, "go", "Beta")).toMatchObject({
+      text: "Beta = 2",
+      startLine: 8,
+      endLine: 8,
+      signature: "Beta = 2",
+    });
+    expect(await resolveSymbol(GO_GROUPED_SOURCE, "go", "First")).toMatchObject({
+      text: "First int = 1",
+      startLine: 12,
+      endLine: 12,
+      signature: "First int = 1",
+    });
+    expect(await resolveSymbol(GO_GROUPED_SOURCE, "go", "Second")).toMatchObject({
+      text: "Second int = 2",
+      startLine: 13,
+      endLine: 13,
+      signature: "Second int = 2",
+    });
+    expect(await resolveSymbol(GO_GROUPED_SOURCE, "go", "Thing")).toMatchObject({
+      text: "Thing struct{}",
+      startLine: 17,
+      endLine: 17,
+    });
+    expect(await resolveSymbol(GO_GROUPED_SOURCE, "go", "Alias")).toMatchObject({
+      text: "Alias = string",
+      startLine: 18,
+      endLine: 18,
+    });
+    expect(await resolveSymbol(GO_GROUPED_SOURCE, "go", "Solo")).toMatchObject({
+      text: "const Solo = 3",
+      startLine: 21,
+      endLine: 21,
+    });
+    expect(await resolveSymbol(GO_GROUPED_SOURCE, "go", "SoloVar")).toMatchObject({
+      text: "var SoloVar int = 4",
+      startLine: 22,
+      endLine: 22,
+    });
+    expect(await resolveSymbol(GO_GROUPED_SOURCE, "go", "SoloType")).toMatchObject({
+      text: "type SoloType struct{}",
+      startLine: 23,
+      endLine: 23,
+    });
+  });
+
+  it("keeps grouped sibling edits out of a cited symbol's resolved text", async () => {
+    const before = await resolveSymbol(GO_GROUPED_SOURCE, "go", "Alpha");
+    const siblingChanged = await resolveSymbol(
+      GO_GROUPED_SOURCE.replace("Beta = 2", "Beta = 200"),
+      "go",
+      "Alpha",
+    );
+    expect(siblingChanged).toEqual(before);
   });
 });
 

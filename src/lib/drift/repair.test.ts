@@ -36,6 +36,9 @@ export const legacy = {
 };
 `;
 
+const GROUPED_TS = `export const first = 1, second = 2;
+`;
+
 async function git(cwd: string, args: string): Promise<string> {
   const { stdout } = await exec(
     `git -c user.email=test@codewiki -c user.name=codewiki-test -c commit.gpgsign=false ${args}`,
@@ -125,6 +128,20 @@ describe("proposeRepairsForPage", () => {
       symbol: "login",
       body_hash: hashes.body_hash,
     });
+  });
+
+  it("uses the individual grouped declarator hash when proposing a moved symbol", async () => {
+    const hashes = await capturedHashes(GROUPED_TS, "first");
+    await writeFile(join(dir, "login.ts"), "export function logout(): void {}\n", "utf8");
+    await writeFile(join(dir, "auth.ts"), GROUPED_TS, "utf8");
+    await writeWikiPage(dir, sha, [
+      { kind: "symbol", path: "login.ts", symbol: "first", ...hashes },
+    ]);
+
+    const result = await proposeRepairsForPage("testpage", dir, join(dir, WIKI_DIR));
+    const best = result!.repairs[0].candidates[0];
+    expect(best.confidence).toBe("exact");
+    expect(best.ref).toMatchObject({ path: "auth.ts", symbol: "first" });
   });
 
   it("recovers original hashes from git when the broken ref was never captured", async () => {

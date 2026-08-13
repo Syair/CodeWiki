@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { captureReferenceHashes, captureReferenceHashesStrict } from "./capture";
 import { splitPage } from "./frontmatter";
 import { contentHash } from "./hash";
+import { resolveSymbol } from "./treesitter";
 
 const TS_FILE = `export function login(user: string): boolean {
   return user.length > 0;
@@ -18,6 +19,17 @@ const AMBIGUOUS_HANDLE = `export const api = {
 export const legacy = {
   handle(req: string) { return req.trim(); },
 };
+`;
+
+const TS_GROUPED = `export const first = 1, second = 2;
+`;
+
+const GO_GROUPED = `package grouped
+
+const (
+\tFirst = 1
+\tSecond = 2
+)
 `;
 
 function pageWith(referencesYaml: string): string {
@@ -58,6 +70,35 @@ describe("captureReferenceHashes", () => {
       expect(ref.signature_hash).toMatch(/^[0-9a-f]{16}$/);
       expect(ref.body_hash).toBe(contentHash(TS_FILE.trim()));
     }
+  });
+
+  it("captures the individual TS declarator and Go spec, not their siblings", async () => {
+    await writeFile(join(dir, "grouped.ts"), TS_GROUPED, "utf8");
+    await writeFile(join(dir, "grouped.go"), GO_GROUPED, "utf8");
+    const source = pageWith(
+      [
+        "  - kind: symbol",
+        "    path: grouped.ts",
+        "    symbol: first",
+        "  - kind: symbol",
+        "    path: grouped.go",
+        "    symbol: First",
+      ].join("\n"),
+    );
+    const out = splitPage(await captureReferenceHashes(source, dir))!;
+    const ts = (await resolveSymbol(TS_GROUPED, "typescript", "first"))!;
+    const go = (await resolveSymbol(GO_GROUPED, "go", "First"))!;
+    const [tsRef, goRef] = out.frontmatter.references;
+    if (tsRef.kind !== "symbol" || goRef.kind !== "symbol") {
+      throw new Error("expected grouped symbol references");
+    }
+
+    expect(tsRef.body_hash).toBe(contentHash(ts.text));
+    expect(tsRef.signature_hash).toBe(contentHash(ts.signature));
+    expect(goRef.body_hash).toBe(contentHash(go.text));
+    expect(goRef.signature_hash).toBe(contentHash(go.signature));
+    expect(ts.text).not.toContain("second");
+    expect(go.text).not.toContain("Second");
   });
 
   it("stamps a body hash on lines references", async () => {
