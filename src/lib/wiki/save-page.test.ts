@@ -1,12 +1,17 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeGit } from "@/lib/git";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { capabilitySearchHits } from "./capability-search";
 import { computeCoverage } from "./coverage";
-import { releaseExpandLock, tryAcquireExpandLock } from "./expand-lock";
+import {
+  _setAfterLockAcquireForTests,
+  releaseExpandLock,
+  tryAcquireExpandLock,
+} from "./expand-lock";
 import { loadRoutingMap } from "./routing-map";
 import { deriveReferences, savePage, SavePageError } from "./save-page";
 
@@ -705,6 +710,46 @@ describe("savePage (create)", () => {
         git,
       });
       expect(same.status).toBe("updated");
+    });
+
+    it("reads the update target under the lock, preserving an intervening write", async () => {
+      const created = await savePage(input(), { cwd, wikiDir, git });
+      expect(created.status).toBe("created");
+      if (created.status !== "created") return;
+
+      const path = join(wikiDir, "login-handling.mdx");
+      const before = await readFile(path, "utf8");
+      await writeFile(path, before.replace("\n---\n", "\ncustom_field: old\n---\n"), "utf8");
+
+      let intervened = false;
+      _setAfterLockAcquireForTests(async (lockedDir) => {
+        if (intervened || lockedDir !== wikiDir) return;
+        intervened = true;
+        const current = readFileSync(path, "utf8");
+        writeFileSync(
+          path,
+          current.replace("custom_field: old", "custom_field: intervening"),
+          "utf8",
+        );
+      });
+      try {
+        const updated = await savePage(
+          input({ id: created.page.id, body: "# Login handling\n\nUpdated prose.\n" }),
+          {
+            cwd,
+            wikiDir,
+            git,
+            now: () => new Date("2026-08-13T00:00:00.000Z"),
+          },
+        );
+        expect(updated.status).toBe("updated");
+      } finally {
+        _setAfterLockAcquireForTests(null);
+      }
+
+      const final = splitPage(await readFile(path, "utf8"))!;
+      expect(final.data.custom_field).toBe("intervening");
+      expect(final.body).toContain("Updated prose.");
     });
   });
 

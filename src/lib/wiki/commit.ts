@@ -51,25 +51,39 @@ export async function commitStructuralChange(
   wikiDir: string,
   change: StructuralChange,
 ): Promise<RoutingMap> {
-  return withWikiWrite(wikiDir, async () => {
-    // Writes-before-deletes is the load-bearing ordering; within each phase the
-    // files are independent (each op touches only its own slug), so the two
-    // phases run as parallel batches rather than serial round-trips.
-    await Promise.all(
-      (change.write ?? []).map((doc) =>
-        writePage(doc.slug, joinPage(doc.data, doc.body), {
-          wikiDir,
-          overwrite: true,
-        }),
-      ),
-    );
-    await Promise.all(
-      (change.delete ?? []).map((slug) => deletePage(slug, { wikiDir })),
-    );
-    const map = await writeRoutingMap(wikiDir);
-    reportForestViolations(map);
-    return map;
-  });
+  return withWikiWrite(wikiDir, () => commitStructuralChangeUnlocked(wikiDir, change));
+}
+
+/**
+ * Commit the structural tail without acquiring the write lock.
+ *
+ * Callers that load and mutate a corpus must hold `withWikiWrite` around both
+ * the load and this function. Keeping the unlocked primitive separate avoids
+ * a second lock-ownership boundary (and makes that ownership visible at the
+ * call site) while preserving `commitStructuralChange` as the safe public
+ * lock-taking entry point for callers that already have no outer lock.
+ */
+export async function commitStructuralChangeUnlocked(
+  wikiDir: string,
+  change: StructuralChange,
+): Promise<RoutingMap> {
+  // Writes-before-deletes is the load-bearing ordering; within each phase the
+  // files are independent (each op touches only its own slug), so the two
+  // phases run as parallel batches rather than serial round-trips.
+  await Promise.all(
+    (change.write ?? []).map((doc) =>
+      writePage(doc.slug, joinPage(doc.data, doc.body), {
+        wikiDir,
+        overwrite: true,
+      }),
+    ),
+  );
+  await Promise.all(
+    (change.delete ?? []).map((slug) => deletePage(slug, { wikiDir })),
+  );
+  const map = await writeRoutingMap(wikiDir);
+  reportForestViolations(map);
+  return map;
 }
 
 /** Surface the invariant violations the freshly rebuilt map still carries. */

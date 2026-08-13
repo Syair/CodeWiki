@@ -226,6 +226,22 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
  */
 const heldDirs = new AsyncLocalStorage<ReadonlySet<string>>();
 
+/**
+ * Test-only seam for deterministic stale-snapshot regressions. A hook runs
+ * after a top-level lease is acquired and before its callback reads the
+ * corpus; nested/re-entrant writes do not invoke it. Production callers do
+ * not set this value, so the normal lock path has no extra work.
+ */
+let afterLockAcquireForTests:
+  | ((wikiDir: string) => void | Promise<void>)
+  | null = null;
+
+export function _setAfterLockAcquireForTests(
+  hook: ((wikiDir: string) => void | Promise<void>) | null,
+): void {
+  afterLockAcquireForTests = hook;
+}
+
 /** Locks are per `.codewiki/`; resolve so `./x` and `x` are one key. */
 function lockKey(wikiDir: string): string {
   return resolve(wikiDir);
@@ -325,7 +341,13 @@ export async function withExpandLock<T>(
   if (token === null) return { ok: false, reason: "busy" };
 
   try {
-    return { ok: true, value: await runHolding(wikiDir, fn) };
+    return {
+      ok: true,
+      value: await runHolding(wikiDir, async () => {
+        await afterLockAcquireForTests?.(wikiDir);
+        return fn();
+      }),
+    };
   } finally {
     await releaseExpandLock(wikiDir, token);
   }
@@ -371,7 +393,10 @@ export async function withWikiWrite<T>(
   }
 
   try {
-    return await runHolding(wikiDir, fn);
+    return await runHolding(wikiDir, async () => {
+      await afterLockAcquireForTests?.(wikiDir);
+      return fn();
+    });
   } finally {
     await releaseExpandLock(wikiDir, token);
   }

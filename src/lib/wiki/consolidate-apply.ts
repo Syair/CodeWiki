@@ -24,7 +24,10 @@ import {
   unionReferences,
   type PageDoc,
 } from "@/lib/wiki/wiki-pages";
-import { commitStructuralChange } from "@/lib/wiki/commit";
+import {
+  commitStructuralChange,
+  commitStructuralChangeUnlocked,
+} from "@/lib/wiki/commit";
 import { withWikiWrite } from "@/lib/wiki/expand-lock";
 import { rewriteCrossLinkId } from "@/lib/wiki/crosslinks";
 
@@ -163,20 +166,26 @@ export async function applyReparent(
 ): Promise<{ slug: string }> {
   if (page === newParent) throw new Error("Cannot re-parent a page under itself");
 
-  const pages = await loadPages(wikiDir);
-  const target = pages.find((p) => p.id === page);
-  if (!target) throw new Error(`Re-parent page ${page} not found`);
-  if (!pages.some((p) => p.id === newParent)) {
-    throw new Error(`Re-parent target ${newParent} not found`);
-  }
-  // newParent must not be page itself or a descendant of page (would cycle).
-  if (isAncestor(pages, page, newParent)) {
-    throw new Error("Re-parent would create a cycle");
-  }
+  return withWikiWrite(wikiDir, async () => {
+    // The corpus snapshot and the structural commit share one lock. Loading
+    // before it lets a concurrent edit be overwritten by this stale target.
+    const pages = await loadPages(wikiDir);
+    const target = pages.find((p) => p.id === page);
+    if (!target) throw new Error(`Re-parent page ${page} not found`);
+    if (!pages.some((p) => p.id === newParent)) {
+      throw new Error(`Re-parent target ${newParent} not found`);
+    }
+    // newParent must not be page itself or a descendant of page (would cycle).
+    if (isAncestor(pages, page, newParent)) {
+      throw new Error("Re-parent would create a cycle");
+    }
 
-  setParent(target, newParent);
-  await commitStructuralChange(wikiDir, { write: [target] });
-  return { slug: target.slug };
+    setParent(target, newParent);
+    // This callback already owns the lock; avoid a nested lock boundary while
+    // retaining commitStructuralChange as the lock-taking public entry point.
+    await commitStructuralChangeUnlocked(wikiDir, { write: [target] });
+    return { slug: target.slug };
+  });
 }
 
 /**

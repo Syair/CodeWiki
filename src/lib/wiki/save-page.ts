@@ -420,55 +420,21 @@ export async function savePage(
     errors.push(...referenceErrors, ...capabilityErrors);
   }
 
-  const map: RoutingMap = await loadOrBuildRoutingMap(wikiDir);
-  errors.push(...validateCrossLinkTargets(body, map, [input.title]));
-
-  // -- Update target: resolve the existing page by immutable id ----------
-  // Unknown id is a caller-facing error (not "invalid" — there is nothing in
-  // the page content to fix); an unparseable target can't be rewritten safely.
-  let existing: {
-    slug: string;
-    data: Record<string, unknown>;
-    parent: string | null;
-  } | null = null;
-  if (input.id !== undefined) {
-    const entry = map.pages.find((p) => p.id === input.id);
-    const raw = entry ? await readPage(entry.slug, wikiDir) : null;
-    if (!entry || !raw) {
-      throw new SavePageError(
-        `No page with id "${input.id}" — cannot update. Check the routing map for the page's id.`,
-      );
-    }
-    const split = splitPage(raw.source);
-    if (!split) {
-      throw new SavePageError(
-        `Page "${entry.slug}" (id ${input.id}) has unparseable frontmatter — repair its format before updating it.`,
-      );
-    }
-    existing = {
-      slug: entry.slug,
-      data: split.data,
-      parent: split.frontmatter.parent ?? null,
-    };
+  // An update must not inspect its target or routing map until it owns the
+  // write lock: either snapshot can otherwise be stale by the time the page is
+  // rewritten. Creates retain the cheap pre-lock validation, then re-load the
+  // map under the lock before deduplication and cross-link binding.
+  const initialMap: RoutingMap | null =
+    input.id === undefined ? await loadOrBuildRoutingMap(wikiDir) : null;
+  if (initialMap) {
+    errors.push(...validateCrossLinkTargets(body, initialMap, [input.title]));
   }
 
   // -- Forest parent rules ------------------------------------------------
-  // Create: the parent must exist (a Sub-page is additive growth).
-  // Update: parent is create-only — a re-parent is a *move*, and moves are
-  // Consolidation's, the one gated flow for structural change (ADR-0015).
-  const parent = existing
-    ? existing.parent
-    : (input.parentId ?? null);
-  if (existing && input.parentId !== undefined) {
-    const requested = input.parentId ?? null;
-    if (requested !== existing.parent) {
-      errors.push(
-        `parentId may not change on update — re-parenting is a structural move, which belongs to Consolidation. ` +
-          `The page's parent stays ${existing.parent ? `"${existing.parent}"` : "unset (root)"}.`,
-      );
-    }
-  }
-  if (!existing && parent && !map.pages.some((p) => p.id === parent)) {
+  // Create: the parent must exist (a Sub-page is additive growth). Update
+  // validation is deferred until the locked target snapshot is available.
+  const parent = input.parentId ?? null;
+  if (input.id === undefined && parent && !initialMap!.pages.some((p) => p.id === parent)) {
     errors.push(
       `parentId "${parent}" does not name an existing page — check the routing map.`,
     );
@@ -488,36 +454,24 @@ export async function savePage(
   }
   const now = opts.now?.() ?? new Date();
 
-  const pageId = existing ? (input.id as string) : newPageId();
-  let data: Record<string, unknown>;
-  if (existing) {
-    // Full replacement of the content fields, on the *existing* raw YAML
-    // object so identity (id), origin (provenance), forest position (parent),
-    // structural role, and any keys outside our schema survive the rewrite
-    // untouched. The freshness stamps are re-asserted — an updated page comes
-    // out Fresh. Structural Area/Category roles are never minted by Direct
-    // authoring, but legitimate updates to those pages must not demote them.
-    data = existing.data;
-    data.title = input.title;
-    data.type = input.type;
-    data.generated_at_sha = sha;
-    data.generated_at = now.toISOString();
-    data.generated_by = { agent_id: "direct", version: null };
-    // A complete Direct-authoring replacement changes the Page's prose and
-    // evidence, so any prior explicit Revalidation is no longer an attestation
-    // of this content. Keep verification metadata separate from generation and
-    // clear it exactly as Page refresh does before publication.
-    delete data.verified_at_sha;
-    delete data.verified_at;
-    delete data.verified_by;
-    delete data.verified_source_clean;
-    data.references = derived.references.map(referenceData);
-    // Capabilities are a content field: the submitted list fully replaces the
-    // existing one, absent ⇒ none (no partial patch, same as body/references).
-    if (capabilities.length) data.capabilities = capabilities.map(capabilityData);
-    else delete data.capabilities;
-  } else {
-    data = {
+  // The ADR-0007 renderability gate: anything accepted into the wiki must
+  // compile and every Mermaid chart must parse under the reader's grammar.
+  // Loaded lazily so the live endpoint's static module graph stays Next-free
+  // (same discipline as expand-service's generate import, ADR-0020).
+  const validateRenderable = async (candidate: string) => {
+    const { checkPageRenderability } = await import("./renderability");
+    return checkPageRenderability(candidate);
+  };
+
+  const isUpdate = input.id !== undefined;
+  const pageId = input.id ?? newPageId();
+  let source = "";
+
+  // Creates can assemble their complete source before taking the lock because
+  // no existing corpus data is being preserved or overwritten. Update source
+  // assembly is intentionally deferred into the locked callback below.
+  if (!isUpdate) {
+    const data: Record<string, unknown> = {
       id: pageId,
       title: input.title,
       type: input.type,
@@ -537,21 +491,11 @@ export async function savePage(
         ? { capabilities: capabilities.map(capabilityData) }
         : {}),
     };
-  }
-
-  let source = joinPage(data, body.trim() + "\n");
-
-  // The ADR-0007 renderability gate: anything accepted into the wiki must
-  // compile and every Mermaid chart must parse under the reader's grammar.
-  // Loaded lazily so the live endpoint's static module graph stays Next-free
-  // (same discipline as expand-service's generate import, ADR-0020).
-  const validateRenderable = async (candidate: string) => {
-    const { checkPageRenderability } = await import("./renderability");
-    return checkPageRenderability(candidate);
-  };
-  const initialRenderability = await validateRenderable(source);
-  if (!initialRenderability.ok) {
-    return { status: "invalid", errors: initialRenderability.errors };
+    source = joinPage(data, body.trim() + "\n");
+    const initialRenderability = await validateRenderable(source);
+    if (!initialRenderability.ok) {
+      return { status: "invalid", errors: initialRenderability.errors };
+    }
   }
 
   // -- Integrate under the global write lock -----------------------------
@@ -560,17 +504,78 @@ export async function savePage(
     async () => {
       const lockedMap = await loadOrBuildRoutingMap(wikiDir);
 
-      // Update: regen-in-place at the immutable slug. Dedup does not apply —
-      // the page already exists; rewriting it is the *resolution* of a
-      // duplicate, not the creation of one.
-      if (existing) {
+      // Update: resolve the immutable target and assemble its replacement only
+      // after the lock is held. The raw frontmatter object is the preservation
+      // boundary (identity, provenance, parent, structural role, and unknown
+      // keys all survive), so reading it before this lock would reintroduce a
+      // stale-snapshot write race.
+      if (isUpdate) {
+        const entry = lockedMap.pages.find((p) => p.id === input.id);
+        const raw = entry ? await readPage(entry.slug, wikiDir) : null;
+        if (!entry || !raw) {
+          throw new SavePageError(
+            `No page with id "${input.id}" — cannot update. Check the routing map for the page's id.`,
+          );
+        }
+        const split = splitPage(raw.source);
+        if (!split) {
+          throw new SavePageError(
+            `Page "${entry.slug}" (id ${input.id}) has unparseable frontmatter — repair its format before updating it.`,
+          );
+        }
+
+        const updateErrors: string[] = [];
+        if (input.parentId !== undefined) {
+          const requested = input.parentId ?? null;
+          const existingParent = split.frontmatter.parent ?? null;
+          if (requested !== existingParent) {
+            updateErrors.push(
+              `parentId may not change on update — re-parenting is a structural move, which belongs to Consolidation. ` +
+                `The page's parent stays ${existingParent ? `"${existingParent}"` : "unset (root)"}.`,
+            );
+          }
+        }
+        updateErrors.push(...validateCrossLinkTargets(body, lockedMap, [input.title]));
+        if (updateErrors.length > 0) {
+          return { status: "invalid", errors: updateErrors };
+        }
+
+        // Full replacement of the content fields, on the fresh raw YAML
+        // object, so identity (id), origin (provenance), forest position
+        // (parent), structural role, and any keys outside our schema survive
+        // the rewrite untouched.
+        const data = split.data;
+        data.title = input.title;
+        data.type = input.type;
+        data.generated_at_sha = sha;
+        data.generated_at = now.toISOString();
+        data.generated_by = { agent_id: "direct", version: null };
+        // A complete Direct-authoring replacement changes the Page's prose and
+        // evidence, so any prior explicit Revalidation is no longer an
+        // attestation of this content.
+        delete data.verified_at_sha;
+        delete data.verified_at;
+        delete data.verified_by;
+        delete data.verified_source_clean;
+        data.references = derived.references.map(referenceData);
+        // Capabilities are a content field: the submitted list fully replaces
+        // the existing one, absent ⇒ none (no partial patch, same as body and
+        // references).
+        if (capabilities.length) data.capabilities = capabilities.map(capabilityData);
+        else delete data.capabilities;
+
+        source = joinPage(data, body.trim() + "\n");
+        const initialRenderability = await validateRenderable(source);
+        if (!initialRenderability.ok) {
+          return { status: "invalid", errors: initialRenderability.errors };
+        }
         source = bindCrossLinkIds(source, lockedMap);
         source = await captureReferenceHashes(source, cwd);
         const finalRenderability = await validateRenderable(source);
         if (!finalRenderability.ok) {
           return { status: "invalid", errors: finalRenderability.errors };
         }
-        const written = await writePage(existing.slug, source, {
+        const written = await writePage(entry.slug, source, {
           wikiDir,
           overwrite: true,
         });

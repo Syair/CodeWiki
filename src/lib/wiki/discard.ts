@@ -18,8 +18,9 @@
  */
 
 import { loadPageDocs, setParent, type PageDoc } from "@/lib/wiki/wiki-pages";
-import { commitStructuralChange } from "@/lib/wiki/commit";
+import { commitStructuralChangeUnlocked } from "@/lib/wiki/commit";
 import { extractCrossLinkIds } from "@/lib/wiki/crosslinks";
+import { withWikiWrite } from "@/lib/wiki/expand-lock";
 
 export type DiscardInspection = {
   found: boolean;
@@ -73,34 +74,39 @@ export async function applyDiscard(
   wikiDir: string,
   pageId: string,
 ): Promise<DiscardResult> {
-  const pages = await loadPageDocs(wikiDir);
-  const target = pages.find((p) => p.id === pageId);
-  if (!target) throw new Error(`Discard page ${pageId} not found`);
+  return withWikiWrite(wikiDir, async () => {
+    // Load the corpus only after taking the same lock as the commit. Otherwise
+    // a concurrent page write can be reverted by the stale child snapshot.
+    const pages = await loadPageDocs(wikiDir);
+    const target = pages.find((p) => p.id === pageId);
+    if (!target) throw new Error(`Discard page ${pageId} not found`);
 
-  const newParent = (target.data.parent as string | undefined) ?? null;
+    const newParent = (target.data.parent as string | undefined) ?? null;
 
-  // Promote children to the discarded page's parent (a root if it had none).
-  let inboundDangling = 0;
-  const reparented: PageDoc[] = [];
-  for (const page of pages) {
-    if (page.id === pageId) continue;
-    if (extractCrossLinkIds(page.body).includes(pageId)) inboundDangling++;
-    if (page.data.parent === pageId) {
-      setParent(page, newParent);
-      reparented.push(page);
+    // Promote children to the discarded page's parent (a root if it had none).
+    let inboundDangling = 0;
+    const reparented: PageDoc[] = [];
+    for (const page of pages) {
+      if (page.id === pageId) continue;
+      if (extractCrossLinkIds(page.body).includes(pageId)) inboundDangling++;
+      if (page.data.parent === pageId) {
+        setParent(page, newParent);
+        reparented.push(page);
+      }
     }
-  }
 
-  // Write the promoted children, then delete the target (writes-before-delete),
-  // then rebuild the map — the shared structural-commit tail.
-  await commitStructuralChange(wikiDir, {
-    write: reparented,
-    delete: [target.slug],
+    // Write the promoted children, then delete the target (writes-before-delete),
+    // then rebuild the map — the shared structural-commit tail. The unlocked
+    // primitive is used because this callback already owns the write lock.
+    await commitStructuralChangeUnlocked(wikiDir, {
+      write: reparented,
+      delete: [target.slug],
+    });
+
+    return {
+      slug: target.slug,
+      childrenReparented: reparented.length,
+      inboundDangling,
+    };
   });
-
-  return {
-    slug: target.slug,
-    childrenReparented: reparented.length,
-    inboundDangling,
-  };
 }

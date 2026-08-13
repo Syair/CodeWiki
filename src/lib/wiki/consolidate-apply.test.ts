@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applyMerge, applyReparent, applyConsolidation } from "./consolidate-apply";
@@ -7,6 +7,7 @@ import { readPage, WIKI_DIR } from "./read";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { forestNodes, loadRoutingMap, referencePaths } from "./routing-map";
 import { validateForest } from "./categories";
+import { _setAfterLockAcquireForTests } from "./expand-lock";
 
 type Ref = ["file", string] | ["symbol", string, string];
 function pageFile(o: {
@@ -244,6 +245,26 @@ describe("applyReparent", () => {
       /cycle/i,
     );
     await expect(applyReparent(join(dir, WIKI_DIR), { page: "ID_P", newParent: "ID_P" })).rejects.toThrow();
+  });
+
+  it("loads the target under the write lock, preserving an intervening edit", async () => {
+    let intervened = false;
+    _setAfterLockAcquireForTests(async (lockedDir) => {
+      if (intervened || lockedDir !== join(dir, WIKI_DIR)) return;
+      intervened = true;
+      const path = join(lockedDir, "r.mdx");
+      const source = await readFile(path, "utf8");
+      await writeFile(path, source.replace("Body.", "Intervening target edit."), "utf8");
+    });
+    try {
+      await applyReparent(join(dir, WIKI_DIR), { page: "ID_R", newParent: "ID_P" });
+    } finally {
+      _setAfterLockAcquireForTests(null);
+    }
+
+    const target = splitPage((await readPage("r", join(dir, WIKI_DIR)))!.source)!;
+    expect(target.frontmatter.parent).toBe("ID_P");
+    expect(target.body).toContain("Intervening target edit.");
   });
 });
 

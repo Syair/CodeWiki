@@ -1,10 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inspectDiscard, applyDiscard } from "./discard";
 import { readPage, WIKI_DIR } from "./read";
 import { splitPage } from "@/lib/drift/frontmatter";
+import { _setAfterLockAcquireForTests } from "./expand-lock";
 
 function pageFile(o: {
   id: string;
@@ -83,5 +84,26 @@ describe("discard", () => {
 
   it("throws when discarding an unknown id", async () => {
     await expect(applyDiscard(join(dir, WIKI_DIR), "NOPE")).rejects.toThrow();
+  });
+
+  it("loads children under the write lock, preserving an intervening edit", async () => {
+    let intervened = false;
+    _setAfterLockAcquireForTests(async (lockedDir) => {
+      if (intervened || lockedDir !== join(dir, WIKI_DIR)) return;
+      intervened = true;
+      const path = join(lockedDir, "child.mdx");
+      const source = await readFile(path, "utf8");
+      await writeFile(path, source.replace("Body.", "Intervening child edit."), "utf8");
+    });
+    try {
+      const result = await applyDiscard(join(dir, WIKI_DIR), "ID_T");
+      expect(result.childrenReparented).toBe(1);
+    } finally {
+      _setAfterLockAcquireForTests(null);
+    }
+
+    const child = splitPage((await readPage("child", join(dir, WIKI_DIR)))!.source)!;
+    expect(child.frontmatter.parent).toBe("ID_P");
+    expect(child.body).toContain("Intervening child edit.");
   });
 });
