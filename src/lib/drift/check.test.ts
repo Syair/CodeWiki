@@ -433,6 +433,70 @@ describe("checkPageDrift — files git cannot see", () => {
     expect(report.state).toBe("stale");
   });
 
+  it("keeps hashless tracked file, lines, and symbol references fresh", async () => {
+    const report = await checkPageDrift(
+      {
+        generated_at_sha: sha,
+        references: [
+          { kind: "file", path: "login.ts" },
+          { kind: "lines", path: "login.ts", lines: [1, 3] },
+          { kind: "symbol", path: "login.ts", symbol: "login" },
+        ],
+      },
+      dir,
+    );
+    expect(report.state).toBe("fresh");
+    expect(report.refs.map((ref) => ref.status)).toEqual([
+      "fresh",
+      "fresh",
+      "fresh",
+    ]);
+  });
+
+  it("marks hashless visible-untracked file, lines, and symbol references stale", async () => {
+    await writeFile(join(dir, "new.ts"), TS_FILE, "utf8");
+    const report = await checkPageDrift(
+      {
+        generated_at_sha: sha,
+        references: [
+          { kind: "file", path: "new.ts" },
+          { kind: "lines", path: "new.ts", lines: [1, 3] },
+          { kind: "symbol", path: "new.ts", symbol: "login" },
+        ],
+      },
+      dir,
+    );
+    expect(report.state).toBe("stale");
+    expect(report.refs.map((ref) => ref.status)).toEqual([
+      "stale",
+      "stale",
+      "stale",
+    ]);
+  });
+
+  it("marks hashless ignored file, lines, and symbol references unknown", async () => {
+    await mkdir(join(dir, "gen"), { recursive: true });
+    await writeFile(join(dir, ".gitignore"), "gen/\n", "utf8");
+    await writeFile(join(dir, "gen", "api.ts"), TS_FILE, "utf8");
+    const report = await checkPageDrift(
+      {
+        generated_at_sha: sha,
+        references: [
+          { kind: "file", path: "gen/api.ts" },
+          { kind: "lines", path: "gen/api.ts", lines: [1, 3] },
+          { kind: "symbol", path: "gen/api.ts", symbol: "login" },
+        ],
+      },
+      dir,
+    );
+    expect(report.state).toBe("unknown");
+    expect(report.refs.map((ref) => ref.status)).toEqual([
+      "unknown",
+      "unknown",
+      "unknown",
+    ]);
+  });
+
   it("leaves a tracked, unchanged, hash-less reference fresh", async () => {
     const report = await checkPageDrift(
       { generated_at_sha: sha, references: [{ kind: "file", path: "login.ts" }] },

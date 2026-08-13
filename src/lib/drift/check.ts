@@ -5,7 +5,8 @@
  *   fresh   — every reference resolves and matches its captured hash
  *   stale   — everything still resolves, but cited content changed
  *   broken  — at least one reference no longer resolves at all
- *   unknown — we genuinely can't tell (no captured hash and no git baseline)
+ *   unknown — we genuinely can't tell (no captured hash and no Git evidence
+ *              for that path)
  *
  * Git is an optimization and a fallback, never the source of truth: a captured
  * hash always decides its own reference, and git only spares us the work of
@@ -55,6 +56,22 @@ function posix(path: string): string {
 }
 
 /**
+ * Return the file-level evidence available to the classifier. A clean diff is
+ * conclusive only when Git's tracked + visible-untracked listing includes the
+ * path; otherwise the hashless result must stay unknown.
+ */
+function fileChangedStatus(
+  changed: Set<string> | null,
+  known: Set<string> | null | undefined,
+  path: string,
+): boolean | null {
+  if (changed === null) return null;
+  if (changed.has(path)) return true;
+  if (known === null || known === undefined) return null;
+  return known.has(path) ? false : null;
+}
+
+/**
  * Probe a symbol reference's current structural state. The orchestrator's one
  * optimization lives here: resolution is skipped for a reference git says sits
  * in an untouched file *and* that has no captured hash — nothing but git could
@@ -99,6 +116,7 @@ const REFERENCE_CONCURRENCY = 16;
 async function checkReferencesBounded(
   references: Reference[],
   changed: Set<string> | null,
+  known: Set<string> | null,
   cwd: string,
   resolver: SymbolResolver,
   files: FileCache,
@@ -107,7 +125,14 @@ async function checkReferencesBounded(
   let next = 0;
   const worker = async (): Promise<void> => {
     for (let i = next++; i < references.length; i = next++) {
-      out[i] = await checkReference(references[i], changed, cwd, resolver, files);
+      out[i] = await checkReference(
+        references[i],
+        changed,
+        cwd,
+        resolver,
+        files,
+        known,
+      );
     }
   };
   await Promise.all(
@@ -148,12 +173,15 @@ export async function checkReference(
   cwd: string,
   resolver: SymbolResolver,
   files?: FileCache,
+  /** Tracked + visible-untracked paths; null/omitted means membership unknown. */
+  known?: Set<string> | null,
 ): Promise<RefDrift> {
   const file = await readCached(cwd, ref.path, files);
   if (file.kind === "unsafe-path") return classifyReference(ref, { file: "unsafe-path" });
   if (file.kind === "missing") return classifyReference(ref, { file: "missing" });
 
-  const fileChanged = changed ? changed.has(posix(ref.path)) : null;
+  const normalizedPath = posix(ref.path);
+  const fileChanged = fileChangedStatus(changed, known, normalizedPath);
 
   let detail: Detail;
   if (ref.kind === "file") {
@@ -193,25 +221,41 @@ export function driftBaselineSha(
  * window, where the agent documents code before committing it. A git sha is
  * hex, so this shares `changedCache` without ever colliding with one.
  */
-const UNTRACKED_KEY = "untracked";
+const UNTRACKED_KEY = "\0codewiki-untracked";
+/** Cache slot for the union of tracked + visible-untracked paths. */
+const KNOWN_KEY = "\0codewiki-known";
 
-/**
- * Paths git knows nothing about (untracked, not ignored), derived from the
- * GitPort's two listings so the port keeps one vocabulary. Null when git can't
- * answer, in which case the changed set is left as `git diff` reported it.
- */
-async function untrackedFiles(
+type GitFileListings = {
+  untracked: Set<string>;
+  known: Set<string>;
+};
+
+/** List Git's two views once, normalizing the path vocabulary at the seam. */
+async function gitFileListings(
   git: GitPort,
   cwd: string,
-): Promise<Set<string> | null> {
+): Promise<GitFileListings | null> {
   const [withUntracked, tracked] = await Promise.all([
     git.listFiles(cwd, { untracked: true }),
     git.listFiles(cwd),
   ]);
   if (!withUntracked || !tracked) return null;
-  const known = new Set(tracked);
-  return new Set(withUntracked.filter((path) => !known.has(path)));
+  const trackedSet = new Set(tracked.map(posix));
+  const visibleSet = new Set(withUntracked.map(posix));
+  const untracked = new Set(
+    [...visibleSet].filter((path) => !trackedSet.has(path)),
+  );
+  return {
+    untracked,
+    known: new Set([...trackedSet, ...visibleSet]),
+  };
 }
+
+type BaselineResult = {
+  changed: Set<string> | null;
+  /** null means Git could not establish tracked/visible membership. */
+  known: Set<string> | null;
+};
 
 /**
  * The changed-file set for one baseline, unioned with the untracked paths git
@@ -225,7 +269,7 @@ async function baselineChangedSet(
   sha: string,
   needsUntracked: boolean,
   changedCache?: Map<string, Set<string> | null>,
-): Promise<Set<string> | null> {
+): Promise<BaselineResult> {
   let changed: Set<string> | null;
   if (changedCache?.has(sha)) {
     changed = changedCache.get(sha)!;
@@ -233,17 +277,26 @@ async function baselineChangedSet(
     changed = await git.changedFilesSince(cwd, sha);
     changedCache?.set(sha, changed);
   }
-  if (!needsUntracked || changed === null) return changed;
+  if (!needsUntracked || changed === null) {
+    return { changed, known: null };
+  }
 
   let untracked: Set<string> | null;
-  if (changedCache?.has(UNTRACKED_KEY)) {
+  let known: Set<string> | null;
+  if (changedCache?.has(UNTRACKED_KEY) && changedCache.has(KNOWN_KEY)) {
     untracked = changedCache.get(UNTRACKED_KEY)!;
+    known = changedCache.get(KNOWN_KEY)!;
   } else {
-    untracked = await untrackedFiles(git, cwd);
+    const listings = await gitFileListings(git, cwd);
+    untracked = listings?.untracked ?? null;
+    known = listings?.known ?? null;
     changedCache?.set(UNTRACKED_KEY, untracked);
+    changedCache?.set(KNOWN_KEY, known);
   }
-  if (!untracked || untracked.size === 0) return changed;
-  return new Set([...changed, ...untracked]);
+  if (!untracked || untracked.size === 0) {
+    return { changed, known };
+  }
+  return { changed: new Set([...changed, ...untracked]), known };
 }
 
 export async function checkPageDrift(
@@ -278,7 +331,7 @@ export async function checkPageDrift(
   const files = opts?.files ?? new Map();
   const git = opts?.git ?? systemGit;
   const needsGit = frontmatter.references.some((ref) => !ref.body_hash);
-  const changed = needsGit
+  const baseline = needsGit
     ? await baselineChangedSet(
         git,
         cwd,
@@ -286,14 +339,15 @@ export async function checkPageDrift(
         true,
         changedCache,
       )
-    : null;
+    : { changed: null, known: null };
 
   // References are independent; overlap their file I/O with a fixed ceiling.
   // The shared Promise cache still makes concurrent citations of one path read
   // and parse it once, and indexed assignment preserves frontmatter order.
   const refs = await checkReferencesBounded(
     frontmatter.references,
-    changed,
+    baseline.changed,
+    baseline.known,
     cwd,
     resolver,
     files,
@@ -479,8 +533,7 @@ async function sweepAllPages(
   // list it silently answers "unchanged" for a hash-less reference into a file
   // written after generation — the ADR-0028 window it exists to close. Warm it
   // here too: once per sweep rather than once per racing worker, and where its
-  // failure can still be seen (`baselineChangedSet` cannot distinguish "no
-  // untracked files" from "couldn't ask").
+  // failure can still be seen by the deterministic flag.
   const needsUntracked = pagesNeedingGit.length > 0;
   await Promise.all([
     ...[...shas].map(async (sha) => {
@@ -491,9 +544,10 @@ async function sweepAllPages(
     ...(needsUntracked
       ? [
           (async () => {
-            const untracked = await untrackedFiles(git, cwd);
-            if (untracked === null) deterministic = false;
-            changedCache.set(UNTRACKED_KEY, untracked);
+            const listings = await gitFileListings(git, cwd);
+            if (listings === null) deterministic = false;
+            changedCache.set(UNTRACKED_KEY, listings?.untracked ?? null);
+            changedCache.set(KNOWN_KEY, listings?.known ?? null);
           })(),
         ]
       : []),
