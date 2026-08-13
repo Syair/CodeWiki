@@ -5,10 +5,12 @@ import { join } from "node:path";
 import { createFakeAgent } from "@/lib/agents";
 import { createFakeGit } from "@/lib/git";
 import { splitPage } from "@/lib/drift/frontmatter";
+import { computeCoverage } from "./coverage";
 import { capabilitySearchHits } from "./capability-search";
 import { generatePage, type GenEvent } from "./generate-page";
 import { CODEWIKI_PAGE_COMPLETE } from "./page-completeness";
 import { WIKI_DIR } from "./read";
+import { loadRoutingMap } from "./routing-map";
 import { extractMdx } from "./extract";
 
 /**
@@ -108,6 +110,55 @@ describe("generatePage (fake agent)", () => {
       .map((e) => e.data)
       .join("");
     expect(streamed).toContain("title: Retry logic");
+  });
+
+  it("stamps a fresh overview as content when the agent injects an Area role", async () => {
+    await mkdir(join(cwd, "src"), { recursive: true });
+    await writeFile(join(cwd, "src", "auth.ts"), "export const auth = true;\n", "utf8");
+    const agent = createFakeAgent({
+      respond: fence(
+        [
+          "---",
+          "title: Authentication overview",
+          "type: overview",
+          "role: area",
+          "generated_at_sha: untrusted",
+          "references:",
+          "  - kind: file",
+          "    path: src/auth.ts",
+          "---",
+          "",
+          "# Authentication overview",
+          "",
+          "This overview explains the authentication boundary.",
+          "",
+        ].join("\n"),
+      ),
+    });
+
+    const result = await generatePage({
+      agent,
+      topic: "Authentication overview",
+      type: "overview",
+      cwd,
+      wikiDir,
+      git: fakeGit,
+    });
+
+    expect(result.ok).toBe(true);
+    const written = splitPage(
+      await readFile(join(wikiDir, "authentication-overview.mdx"), "utf8"),
+    )!;
+    expect(written.frontmatter.role).toBe("content");
+
+    const map = await loadRoutingMap(wikiDir);
+    expect(map?.pages[0]).toMatchObject({ role: "content", type: "overview" });
+    const coverage = computeCoverage({
+      universe: ["src/auth.ts"],
+      edges: [],
+      map: map!,
+    });
+    expect(coverage.totals).toMatchObject({ documented: 1, mapped: 0 });
   });
 
   it.each([

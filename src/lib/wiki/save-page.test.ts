@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { createFakeGit } from "@/lib/git";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { capabilitySearchHits } from "./capability-search";
+import { computeCoverage } from "./coverage";
 import { releaseExpandLock, tryAcquireExpandLock } from "./expand-lock";
 import { loadRoutingMap } from "./routing-map";
 import { deriveReferences, savePage, SavePageError } from "./save-page";
@@ -128,6 +129,33 @@ describe("savePage (create)", () => {
     // Routing map rebuilt with the new page.
     const map = await loadRoutingMap(wikiDir);
     expect(map?.pages.some((p) => p.id === outcome.page.id)).toBe(true);
+  });
+
+  it("stamps direct-authored overviews as content despite role injection in the body", async () => {
+    const outcome = await savePage(
+      input({
+        type: "overview",
+        body:
+          "role: area\n\n# Login handling\n\nAuth starts at " +
+          '<Citation path="src/auth.ts" symbol="login" />.\n',
+      }),
+      { cwd, wikiDir, git },
+    );
+    expect(outcome.status).toBe("created");
+    if (outcome.status !== "created") return;
+
+    const source = await readFile(join(wikiDir, "login-handling.mdx"), "utf8");
+    const fm = splitPage(source)!.frontmatter;
+    expect(fm.role).toBe("content");
+
+    const map = await loadRoutingMap(wikiDir);
+    expect(map?.pages[0]).toMatchObject({ role: "content", type: "overview" });
+    const coverage = computeCoverage({
+      universe: ["src/auth.ts"],
+      edges: [],
+      map: map!,
+    });
+    expect(coverage.totals).toMatchObject({ documented: 1, mapped: 0 });
   });
 
   it("yields an empty references list for a body with no citations", async () => {
@@ -516,6 +544,37 @@ describe("savePage (create)", () => {
       const fm = splitPage(source)!.frontmatter;
       expect(fm.provenance).toBe("outline"); // origin never changes
       expect(fm.generated_at_sha).toBe("abc1234");
+    });
+
+    it("preserves a persisted structural role on a legitimate direct update", async () => {
+      const areaPage = [
+        "---",
+        "id: 01JAREA00000000000000000000",
+        "title: Retry area",
+        "type: overview",
+        "role: area",
+        "provenance: outline",
+        "generated_at_sha: old0000",
+        "references: []",
+        "---",
+        "",
+        "# Retry area",
+        "",
+      ].join("\n");
+      await writeFile(join(wikiDir, "retry-area.mdx"), areaPage, "utf8");
+
+      const updated = await savePage(
+        input({
+          id: "01JAREA00000000000000000000",
+          title: "Retry area",
+          type: "overview",
+          body: "role: category\n\n# Retry area\n\nRewritten area prose.\n",
+        }),
+        { cwd, wikiDir, git },
+      );
+      expect(updated.status).toBe("updated");
+      const source = await readFile(join(wikiDir, "retry-area.mdx"), "utf8");
+      expect(splitPage(source)!.frontmatter.role).toBe("area");
     });
 
     it("rejects a parent change, pointing at Consolidation", async () => {

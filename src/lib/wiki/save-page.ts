@@ -493,8 +493,10 @@ export async function savePage(
   if (existing) {
     // Full replacement of the content fields, on the *existing* raw YAML
     // object so identity (id), origin (provenance), forest position (parent),
-    // and any keys outside our schema survive the rewrite untouched. The
-    // freshness stamps are re-asserted — an updated page comes out Fresh.
+    // structural role, and any keys outside our schema survive the rewrite
+    // untouched. The freshness stamps are re-asserted — an updated page comes
+    // out Fresh. Structural Area/Category roles are never minted by Direct
+    // authoring, but legitimate updates to those pages must not demote them.
     data = existing.data;
     data.title = input.title;
     data.type = input.type;
@@ -511,6 +513,12 @@ export async function savePage(
       id: pageId,
       title: input.title,
       type: input.type,
+      // Direct-authored pages are always content. Structural Area/Category
+      // roles belong to CodeWiki-owned flows; an explicit stamp is required
+      // only for an `overview` lens because legacy role inference treats an
+      // unstamped overview as an Area. Other lenses use the absent-role
+      // content default.
+      ...(input.type === "overview" ? { role: "content" } : {}),
       ...(parent ? { parent } : {}),
       provenance: "direct",
       generated_at_sha: sha,

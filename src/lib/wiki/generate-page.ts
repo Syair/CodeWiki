@@ -433,10 +433,11 @@ export async function generatePage(
 
   // Stamp immutable identity (ADR-0013). On regen, reuse the existing page's
   // id so identity — and every inbound cross-link — survives the rewrite, and
-  // likewise preserve its forest `parent`, `provenance` and `role`. The agent's
-  // MDX never carries these, so a regen that didn't read them back would
-  // orphan the page (drop its parent → it re-roots in the sidebar), reset
-  // provenance to "outline", and silently demote a Category to an Area
+  // likewise preserve its forest `parent`, `provenance` and `role`. The agent
+  // does not own these fields, so any values in its MDX are overwritten; a
+  // regen that didn't read them back would orphan the page (drop its parent →
+  // it re-roots in the sidebar), reset provenance to "outline", and silently
+  // demote a Category to an Area
   // (ADR-0032: role is stamped in code at write time, never chosen by the
   // agent, and `roleOf` infers "area" for an unstamped `overview`). An explicit
   // opt still wins (e.g. a deliberate re-parent); only an *omitted* field falls
@@ -493,11 +494,16 @@ export async function generatePage(
     resolvedParent = null;
   }
 
+  // Structural role is code-owned (ADR-0032). A fresh page is content even
+  // when the agent emits `role: area`/`category`; on regen, preserve only the
+  // role that was already persisted on the page. Passing null clears any
+  // untrusted role on a fresh page or an existing legacy page without an
+  // explicit stamp.
   source = stampIdentity(source, {
     id: pageId,
     provenance: opts.provenance ?? existingProvenance ?? "outline",
     parent: resolvedParent,
-    role: existingRole,
+    role: opts.overwriteSlug ? (existingRole ?? null) : null,
     purpose: opts.purpose ?? existingPurpose,
   });
 
@@ -507,6 +513,17 @@ export async function generatePage(
   // or attribution on disk (ADR-0040).
   const stamped = splitPage(source);
   if (stamped) {
+    // `overview` historically infers Area when role is absent. Stamp a fresh
+    // overview explicitly as content so an agent cannot mint structural Area
+    // or Category status; non-overview pages safely use the absent-role content
+    // default. An existing explicit `content` role is restored after
+    // stampIdentity's legacy-default clearing semantics.
+    if (
+      (!opts.overwriteSlug && stamped.frontmatter.type === "overview") ||
+      existingRole === "content"
+    ) {
+      stamped.data.role = "content";
+    }
     stamped.data.generated_at_sha = generatedAtSha;
     stamped.data.generated_at = generatedAt;
     stamped.data.generated_by = {
