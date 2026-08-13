@@ -35,7 +35,7 @@ import { PageExistsError, resolveSlug, writePage } from "@/lib/wiki/write";
 import { withWikiWrite } from "@/lib/wiki/expand-lock";
 import { captureReferenceHashes } from "@/lib/drift";
 import { isValidSlug, readPage } from "@/lib/wiki/read";
-import { splitPage } from "@/lib/drift/frontmatter";
+import { joinPage, splitPage } from "@/lib/drift/frontmatter";
 import { newPageId } from "@/lib/wiki/id";
 import {
   stampIdentity,
@@ -500,6 +500,21 @@ export async function generatePage(
     role: existingRole,
     purpose: opts.purpose ?? existingPurpose,
   });
+
+  // Freshness provenance is asserted by CodeWiki, not the Agent. The prompt
+  // includes these fields so the Agent can produce a schema-shaped document,
+  // but its values are untrusted and must never become the page's drift anchor
+  // or attribution on disk (ADR-0040).
+  const stamped = splitPage(source);
+  if (stamped) {
+    stamped.data.generated_at_sha = generatedAtSha;
+    stamped.data.generated_at = generatedAt;
+    stamped.data.generated_by = {
+      agent_id: agent.id,
+      version: agent.version,
+    };
+    source = joinPage(stamped.data, stamped.body);
+  }
 
   // Bind this page's cross-links to the ids already committed when generation
   // began (ADR-0013), so they survive a later rename or merge. Same-batch

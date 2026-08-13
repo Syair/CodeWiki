@@ -44,7 +44,24 @@ describe("generatePage (fake agent)", () => {
   });
 
   it("generates a page, streams stdout, and writes it to disk", async () => {
-    const agent = createFakeAgent({ respond: validPage("Retry logic") });
+    const agent = createFakeAgent({
+      respond: fence(
+        [
+          "---",
+          "title: Retry logic",
+          "type: module",
+          "generated_at_sha: abc123",
+          'generated_at: "2020-01-01T00:00:00.000Z"',
+          "generated_by:",
+          "  agent_id: untrusted-agent",
+          "  version: untrusted-version",
+          "---",
+          "",
+          "Body prose.",
+          "",
+        ].join("\n"),
+      ),
+    });
     const events: GenEvent[] = [];
     const result = await generatePage({
       agent,
@@ -52,6 +69,7 @@ describe("generatePage (fake agent)", () => {
       cwd,
       wikiDir,
       generatedAtSha: "deadbee",
+      generatedAt: "2026-08-12T12:34:56.000Z",
       onEvent: (e) => events.push(e),
     });
 
@@ -63,6 +81,15 @@ describe("generatePage (fake agent)", () => {
     // The page landed on disk under the resolved slug.
     const written = await readFile(join(wikiDir, "retry-logic.mdx"), "utf8");
     expect(written).toContain("title: Retry logic");
+    const frontmatter = splitPage(written)!.frontmatter;
+    expect(frontmatter.generated_at_sha).toBe("deadbee");
+    expect(frontmatter.generated_at).toBe("2026-08-12T12:34:56.000Z");
+    expect(frontmatter.generated_by).toEqual({
+      agent_id: "fake",
+      version: "fake-1.0",
+    });
+    expect(written).not.toContain("abc123");
+    expect(written).not.toContain("untrusted-agent");
 
     // The agent saw exactly one invocation, in the source root.
     expect(agent.calls).toHaveLength(1);
