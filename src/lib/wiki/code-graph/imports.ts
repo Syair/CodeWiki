@@ -46,6 +46,10 @@ const SUPPORTED: ReadonlySet<LangId> = new Set<LangId>([
  */
 export const DEFAULT_EXCLUDE: readonly RegExp[] = [
   /(^|\/)node_modules\//,
+  // Cross-language vendored trees and generated/build roots.  These are
+  // complete path segments so names such as `vendorized/` or `outcome/` stay
+  // in the universe.
+  /(^|\/)(vendor|third_party|target|out|gen|generated)(\/|$)/,
   /(^|\/)\.next\//,
   /(^|\/)dist\//,
   /(^|\/)build\//,
@@ -57,6 +61,14 @@ export const DEFAULT_EXCLUDE: readonly RegExp[] = [
   /\.d\.[cm]?ts$/,
   /\.config\.[cm]?[jt]s$/,
   /(^|\/)(vitest|next|eslint|tailwind|postcss)\.config\./,
+  // Cross-language test/generated/minified basenames.  Keep the slash anchor
+  // so a directory or a similarly named source (e.g. `contest.go`) is not
+  // accidentally removed from the coverage denominator.
+  /(^|\/)[^/]+_test\.go$/,
+  /(^|\/)[^/]*Test\.java$/,
+  /(^|\/)[^/]+\.pb\.go$/,
+  /(^|\/)[^/]+\.gen\.[^/]+$/,
+  /(^|\/)[^/]+\.min\.js$/,
   // Python test conventions: pytest collects tests/ trees, test_*.py /
   // *_test.py modules, and per-directory conftest.py fixture files.
   /(^|\/)tests?\//,
@@ -97,7 +109,7 @@ export function isGraphNodePath(path: string): boolean {
  * the new key. Reuse therefore requires the entry's `policy` to equal the
  * live version.
  */
-export const IMPORT_GRAPH_POLICY_VERSION = "5";
+export const IMPORT_GRAPH_POLICY_VERSION = "6";
 
 /** Maximum source bytes admitted to the tree-sitter import extractor. */
 export const MAX_IMPORT_SOURCE_BYTES = 2_000_000;

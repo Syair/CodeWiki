@@ -11,6 +11,7 @@ import {
   loadModuleResolutionConfig,
   readImportSourceFile,
   isExcluded,
+  isGraphNodePath,
   resolveSpecifier,
 } from "./imports";
 
@@ -386,6 +387,44 @@ describe("isExcluded", () => {
     expect(isExcluded("backend/app/latest/report.py")).toBe(false);
     expect(isExcluded("backend/app/protest_parser.py")).toBe(false);
     expect(isExcluded("backend/app/attestation.py")).toBe(false);
+  });
+
+  it.each([
+    { path: "pkg/server/handler_test.go", convention: "Go _test.go basename" },
+    { path: "src/main_test.go", convention: "Go _test.go basename at root" },
+    { path: "src/FooTest.java", convention: "Java *Test.java basename" },
+    { path: "vendor/github.com/x/y.go", convention: "vendor path segment" },
+    { path: "third_party/lib/a.py", convention: "third_party path segment" },
+    { path: "api/v1/service.pb.go", convention: "protobuf-generated Go basename" },
+    { path: "src/generated/api.gen.ts", convention: "generated path segment" },
+    { path: "src/client.gen.ts", convention: "generated .gen. basename" },
+    { path: "target/debug/build.rs", convention: "Rust target build output" },
+    { path: "out/index.js", convention: "build output path segment" },
+    { path: "gen/schema.ts", convention: "generated path segment" },
+    { path: "web/static/jquery.min.js", convention: "minified JavaScript basename" },
+    { path: "src/tests/fixture.rs", convention: "Rust tests path" },
+  ] as const)("excludes $path ($convention) from the graph universe", ({ path }) => {
+    expect(isExcluded(path)).toBe(true);
+    expect(isGraphNodePath(path)).toBe(false);
+  });
+
+  it.each([
+    "src/contest.go",
+    "src/main_test.ts",
+    "src/FooTest.ts",
+    "src/foottest.java",
+    "src/vendorized/client.go",
+    "src/third_partyish/client.py",
+    "src/targeted/parser.rs",
+    "src/outcome.ts",
+    "src/generated_data.ts",
+    "src/generator.ts",
+    "src/client.genesis.ts",
+    "src/jquery.min.ts",
+    "src/main.go",
+  ] as const)("keeps near-miss/control %s in the graph universe", (path) => {
+    expect(isExcluded(path)).toBe(false);
+    expect(isGraphNodePath(path)).toBe(true);
   });
 });
 
