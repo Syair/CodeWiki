@@ -4,6 +4,7 @@ import {
   excerptFromBody,
   type ReviewQueueMeta,
 } from "./review-queue";
+import { newPageId } from "@/lib/wiki/id";
 
 function meta(over: Partial<ReviewQueueMeta>): ReviewQueueMeta {
   return {
@@ -78,12 +79,63 @@ describe("buildReviewQueue", () => {
 
   it("windows by the baseline timestamp", () => {
     const metas = [
-      meta({ id: "old", slug: "old", generatedAt: "2026-06-01T00:00:00Z" }),
-      meta({ id: "new", slug: "new", generatedAt: "2026-06-10T00:00:00Z" }),
+      meta({
+        id: newPageId(Date.parse("2026-06-01T00:00:00Z")),
+        slug: "old",
+        generatedAt: "2026-06-01T00:00:00Z",
+      }),
+      meta({
+        id: newPageId(Date.parse("2026-06-10T00:00:00Z")),
+        slug: "new",
+        generatedAt: "2026-06-10T00:00:00Z",
+      }),
     ];
     expect(
       buildReviewQueue(metas, [], "2026-06-05T00:00:00Z").map((i) => i.slug),
     ).toEqual(["new"]);
+  });
+
+  it("uses the bulk identity baseline instead of generated_at for updates", () => {
+    const metas = [
+      meta({
+        id: "existing",
+        slug: "existing",
+        generatedAt: "2026-06-20T00:00:00Z",
+      }),
+      meta({
+        id: "created",
+        slug: "created",
+        generatedAt: "2026-06-01T00:00:00Z",
+      }),
+    ];
+    expect(
+      buildReviewQueue(metas, [], "2026-06-05T00:00:00Z", ["existing"]).map(
+        (item) => item.slug,
+      ),
+    ).toEqual(["created"]);
+  });
+
+  it("uses the slug as the stable baseline identity for id-less pages", () => {
+    const metas = [
+      meta({ id: null, slug: "legacy", generatedAt: "2026-06-20T00:00:00Z" }),
+      meta({ id: null, slug: "new-legacy", generatedAt: null }),
+    ];
+    expect(
+      buildReviewQueue(metas, [], "2026-06-01T00:00:00Z", ["slug:legacy"]).map(
+        (item) => item.slug,
+      ),
+    ).toEqual(["new-legacy"]);
+  });
+
+  it("keeps legacy records conservative for non-ULID ids", () => {
+    const metas = [
+      meta({
+        id: "legacy-uuid",
+        slug: "legacy",
+        generatedAt: "2026-06-20T00:00:00Z",
+      }),
+    ];
+    expect(buildReviewQueue(metas, [], "2026-06-01T00:00:00Z")).toEqual([]);
   });
 
   it("keeps id-less pages (accept can't dismiss what it can't key)", () => {

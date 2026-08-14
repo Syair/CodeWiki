@@ -3,7 +3,8 @@
  *
  *   GET  → compute the delta from the user's baseline (lastReviewedSha, or the
  *          modal generated_at_sha on first run) to HEAD, plus the review queue.
- *   POST {op:"mark-reviewed"}      → advance the baseline to HEAD; clears the
+ *   POST {op:"mark-reviewed"}      → advance the baseline to HEAD, snapshot
+ *                                    existing page identities, and clear the
  *                                    per-user reviewed-set (bulk accept).
  *   POST {op:"accept", pageId}     → dismiss one grown page into the reviewed-set.
  *   POST {op:"discard", pageId, force?} → delete a grown page (warn-and-promote):
@@ -62,6 +63,10 @@ export async function POST(req: Request) {
           "Cannot mark reviewed: no git HEAD in the target project",
         );
       }
+      // markReviewed captures every existing identity under the generation
+      // lock, not only today's reviewable provenance. Provenance is an origin
+      // marker; if an outline page later becomes direct/selection, it is still
+      // an update rather than a creation.
       const updated = await markReviewed(project.path, sha);
       return NextResponse.json({
         ok: true,

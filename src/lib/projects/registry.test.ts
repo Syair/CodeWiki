@@ -14,6 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join, parse, sep } from "node:path";
 import { samePath } from "./registry";
+import { loadReviewQueue } from "@/lib/catchup/load";
 import {
   acquireExpandLock,
   releaseExpandLock,
@@ -123,6 +124,112 @@ describe("registry file handling", () => {
       "page-a",
       "page-b",
     ]);
+  });
+
+  it("persists a bulk review identity snapshot for queue reloads", async () => {
+    const registry = await freshRegistry(projectDir);
+    await registry.loadRegistry();
+    const wikiDir = join(projectDir, ".codewiki");
+    await mkdir(wikiDir, { recursive: true });
+    const existingId = "01J00000000000000000000000";
+    await writeFile(
+      join(wikiDir, "existing.mdx"),
+      [
+        "---",
+        `id: ${existingId}`,
+        "title: Existing",
+        "type: flow",
+        "provenance: direct",
+        "generated_at_sha: old0000",
+        "generated_at: 2026-06-01T00:00:00.000Z",
+        "---",
+        "",
+        "# Existing",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+
+    const marked = await registry.markReviewed(projectDir, "head0000");
+    expect(marked.reviewQueueBaselineIds).toEqual([existingId]);
+
+    const project = await registry.getProjectByPath(projectDir);
+    expect(project?.reviewQueueBaselineIds).toEqual([existingId]);
+    expect(
+      await loadReviewQueue(wikiDir, undefined, project ?? undefined),
+    ).toEqual([]);
+
+    // A writer restamping the existing page remains out, while a genuinely
+    // new identity enters even when its generated_at is older than the marker.
+    await writeFile(
+      join(wikiDir, "existing.mdx"),
+      [
+        "---",
+        `id: ${existingId}`,
+        "title: Existing revised",
+        "type: flow",
+        "provenance: direct",
+        "generated_at_sha: new0000",
+        "generated_at: 2026-07-01T00:00:00.000Z",
+        "---",
+        "",
+        "# Existing revised",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    const newId = "01J00000000000000000000001";
+    await writeFile(
+      join(wikiDir, "new-page.mdx"),
+      [
+        "---",
+        `id: ${newId}`,
+        "title: New page",
+        "type: flow",
+        "provenance: direct",
+        "generated_at_sha: old0000",
+        "generated_at: 2026-05-01T00:00:00.000Z",
+        "---",
+        "",
+        "# New page",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    const refreshed = await registry.getProjectByPath(projectDir);
+    expect(
+      (await loadReviewQueue(wikiDir, undefined, refreshed ?? undefined)).map(
+        (item) => item.id,
+      ),
+    ).toEqual([newId]);
+
+    // Deleting and recreating the same slug mints a new identity, so the
+    // recreated page is a genuine post-baseline creation.
+    await rm(join(wikiDir, "existing.mdx"));
+    const recreatedId = "01J00000000000000000000002";
+    await writeFile(
+      join(wikiDir, "existing.mdx"),
+      [
+        "---",
+        `id: ${recreatedId}`,
+        "title: Existing recreated",
+        "type: flow",
+        "provenance: direct",
+        "generated_at_sha: old0000",
+        "generated_at: 2026-05-01T00:00:00.000Z",
+        "---",
+        "",
+        "# Existing recreated",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    const afterRecreate = await registry.getProjectByPath(projectDir);
+    expect(
+      (await loadReviewQueue(wikiDir, undefined, afterRecreate ?? undefined))
+        .map((item) => item.id)
+        .sort(),
+    ).toEqual([newId, recreatedId].sort());
   });
 
   it("refuses an output path CodeWiki could not own outright", async () => {

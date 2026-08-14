@@ -37,6 +37,7 @@ import { atomicReplace } from "@/lib/wiki/atomic-file";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
 import { ROUTING_MAP_FILE, WIKI_DIR } from "@/lib/wiki/layout";
 import { withExpandLocks } from "@/lib/wiki/expand-lock";
+import { loadWikiPages } from "@/lib/wiki/wiki-pages";
 import type { PlanningDecision } from "@/lib/wiki/planning-decisions";
 
 export type Project = {
@@ -85,6 +86,14 @@ export type Project = {
    * unchanged.
    */
   reviewedPageIds?: string[];
+  /**
+   * Identity snapshot captured by the last bulk "Mark as caught up" action.
+   * Unlike `reviewedPageIds` (individual dismissals), this keeps existing
+   * pages out of the queue when a writer refreshes their generated timestamp.
+   * Values are immutable page ids, with `slug:<slug>` for pre-migration pages
+   * that have no id. Optional so older registries load unchanged.
+   */
+  reviewQueueBaselineIds?: string[];
   /**
    * Accumulation marker for consolidation (ADR-0015): the total page count at
    * the last consolidation. "Pages added since" = current count − this, which
@@ -829,22 +838,37 @@ export async function setCurrentProject(path: string): Promise<Project> {
 
 /**
  * Advance a project's catch-up baseline (ADR-0012) to `sha` and stamp the
- * review time. Also clears the per-user review-queue dismissals (ADR-0021):
- * advancing the baseline hides everything generated before it, so the
- * reviewed-set is now redundant and must not grow unbounded. No-op-throws if
- * the project isn't registered.
+ * review time. The identity snapshot is captured in the same registry write:
+ * callers may provide the page identities they read at the action boundary;
+ * the compatibility path derives them under the wiki generation lock. The
+ * granular reviewed-set is then cleared because the snapshot supersedes it.
+ * No-op-throws if the project isn't registered.
  */
 export async function markReviewed(
   path: string,
   sha: string,
+  baselineIds?: readonly string[],
 ): Promise<Project> {
-  return mutateRegistry((reg) => {
-    const target = requireProject(reg, path);
-    target.lastReviewedSha = sha;
-    target.lastReviewedAt = new Date().toISOString();
-    delete target.reviewedPageIds; // coupling: bulk-accept clears the granular set
-    return target;
-  });
+  let captured = baselineIds === undefined ? undefined : [...baselineIds];
+  return mutateRegistry(
+    async (reg) => {
+      const target = requireProject(reg, path);
+      if (captured === undefined) {
+        const pages = await loadWikiPages(effectiveWikiDir(target));
+        captured = pages.map((page) => page.id ?? `slug:${page.slug}`);
+      }
+      target.lastReviewedSha = sha;
+      target.lastReviewedAt = new Date().toISOString();
+      target.reviewQueueBaselineIds = [...new Set(captured)];
+      delete target.reviewedPageIds; // bulk-accept clears granular dismissals
+      return target;
+    },
+    {
+      // The optional no-argument snapshot reads the wiki while holding the
+      // generation lock, so a concurrent writer cannot split the baseline.
+      lockDirs: (reg) => [effectiveWikiDir(requireProject(reg, path))],
+    },
+  );
 }
 
 /**

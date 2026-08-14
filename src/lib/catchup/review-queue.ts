@@ -4,17 +4,23 @@
  * The interactive form of catch-up's "grown by agents" band: the queue of
  * ungated additive growth a user reviews asynchronously. Membership is every
  * page whose provenance is `selection`, `agent-expand`, or `direct` (Direct
- * authoring, ADR-0027), generated since the baseline, that the user hasn't yet
- * dismissed (accepted) — `outline` pages are excluded (the outline pass is
- * gated at birth). Grouped by provenance, `agent-expand` and `direct` first
- * ("grown while you were away"), then `selection`. Creates only: a direct
- * *update* to an existing page never re-queues it (provenance is origin and
- * the reviewed-set is id-keyed); updates surface through catch-up's delta.
+ * authoring, ADR-0027) that was not present in the captured identity baseline
+ * and that the user hasn't yet dismissed (accepted) — `outline` pages are
+ * excluded (the outline pass is gated at birth). Grouped by provenance,
+ * `agent-expand` and `direct` first ("grown while you were away"), then
+ * `selection`. Creates only: a direct *update* to an existing page never
+ * re-queues it (provenance is origin and the page id is immutable); updates
+ * surface through catch-up's delta.
  *
  * Pure with respect to its inputs so it is unit-testable, mirroring the rest of
  * the catch-up engine. Baseline *selection* and the reviewed-set both live in
- * the caller (load.ts / the route), never here.
+ * the caller (load.ts / the route), never here. Once a bulk baseline has been
+ * captured, membership is identity-based and deliberately ignores
+ * `generated_at`: updates preserve their page id, while genuinely-created
+ * pages have a new one.
  */
+
+import { pageIdCreatedAt } from "@/lib/wiki/id";
 
 /** The provenances that flow through the review queue. `outline` never does. */
 export type ReviewProvenance = "selection" | "agent-expand" | "direct";
@@ -55,20 +61,54 @@ function isReviewProvenance(p: string | null): p is ReviewProvenance {
 }
 
 /**
+ * Stable identity token used by a bulk review baseline. Valid pages use their
+ * immutable id; a pre-migration page without an id falls back to its slug so a
+ * bulk review cannot re-queue the same legacy file on every render.
+ *
+ * The slug fallback remains a valid match if a later migration stamps that
+ * same file with an id. A deleted/recreated id-less page with the same slug is
+ * therefore conservatively hidden too: its identity history is unknowable.
+ */
+export function reviewQueueIdentity(meta: Pick<ReviewQueueMeta, "id" | "slug">): string {
+  return meta.id ?? `slug:${meta.slug}`;
+}
+
+/**
+ * Legacy registries predate the identity baseline. Their immutable ULID-style
+ * page ids still carry creation time, so use that as a creates-only fallback.
+ * Unknown/legacy ids are conservatively excluded once a timestamp baseline is
+ * present: there is no safe way to tell an old update from a new creation, and
+ * showing them would make every generated_at restamp loop forever.
+ */
+function legacyCreatedAfter(meta: ReviewQueueMeta, lastReviewedAt: string): boolean {
+  const baseline = Date.parse(lastReviewedAt);
+  if (!Number.isFinite(baseline) || !meta.id) return false;
+  const created = pageIdCreatedAt(meta.id);
+  return created !== null && created > baseline;
+}
+
+/**
  * Build the review queue from page metas, the user's reviewed-set, and the
- * baseline timestamp. A page is included when:
+ * baseline timestamp. When `baselinePageIds` is present (including an empty
+ * array), it is the identity snapshot captured by "Mark as caught up" and
+ * `generated_at` is ignored. When it is absent, legacy registries use the
+ * immutable ULID creation-time fallback described above. A page is included
+ * when:
  *   - its provenance is `selection`, `agent-expand`, or `direct` (not `outline`),
- *   - its id isn't in the reviewed-set (untracked-id pages are always shown,
- *     since accept can't dismiss what it can't key), and
- *   - it was generated after the baseline (no baseline ⇒ everything counts).
+ *   - its id isn't in the reviewed-set, and
+ *   - it is outside the captured identity baseline and was created after the
+ *     legacy timestamp (no timestamp ⇒ everything counts).
  * Sorted by provenance group, then newest-first, then title.
  */
 export function buildReviewQueue(
   metas: ReviewQueueMeta[],
   reviewedPageIds: string[],
   lastReviewedAt: string | null,
+  baselinePageIds?: string[],
 ): ReviewQueueItem[] {
   const reviewed = new Set(reviewedPageIds);
+  const hasIdentityBaseline = baselinePageIds !== undefined;
+  const baseline = new Set(baselinePageIds ?? []);
   const titleById = new Map(
     metas.filter((m) => m.id).map((m) => [m.id as string, m.title]),
   );
@@ -76,9 +116,15 @@ export function buildReviewQueue(
     .filter((m) => isReviewProvenance(m.provenance))
     .filter((m) => !(m.id && reviewed.has(m.id)))
     .filter(
-      (m) =>
-        !lastReviewedAt ||
-        (m.generatedAt != null && m.generatedAt > lastReviewedAt),
+      (m) => {
+        if (hasIdentityBaseline) {
+          const identity = reviewQueueIdentity(m);
+          const legacyIdentity = `slug:${m.slug}`;
+          return !baseline.has(identity) && !baseline.has(legacyIdentity);
+        }
+        if (!lastReviewedAt) return true;
+        return legacyCreatedAfter(m, lastReviewedAt);
+      },
     )
     .map((m) => ({
       id: m.id,

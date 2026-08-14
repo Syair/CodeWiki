@@ -83,6 +83,7 @@ export async function loadCatchup(
       metas,
       project?.reviewedPageIds ?? [],
       project?.lastReviewedAt ?? null,
+      project?.reviewQueueBaselineIds,
     ),
   };
 }
@@ -105,5 +106,6 @@ export async function loadReviewQueue(
     metas,
     project?.reviewedPageIds ?? [],
     project?.lastReviewedAt ?? null,
+    project?.reviewQueueBaselineIds,
   );
 }

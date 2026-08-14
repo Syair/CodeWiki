@@ -187,6 +187,13 @@ function freezeWikiTarget(target: WikiTarget): WikiTarget {
         ...(target.project.reviewedPageIds
           ? { reviewedPageIds: Object.freeze([...target.project.reviewedPageIds]) }
           : {}),
+        ...(target.project.reviewQueueBaselineIds
+          ? {
+              reviewQueueBaselineIds: Object.freeze([
+                ...target.project.reviewQueueBaselineIds,
+              ]),
+            }
+          : {}),
         ...(target.project.planningDecisions
           ? { planningDecisions: Object.freeze([...target.project.planningDecisions]) }
           : {}),
