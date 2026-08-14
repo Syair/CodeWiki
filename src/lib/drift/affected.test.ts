@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { createFakeGit } from "@/lib/git";
 import { captureReferenceHashes } from "./capture";
 import { checkDriftForPaths } from "./affected";
+import type { FileCache } from "./check";
 
 const TS_FILE = `export function login(user: string): boolean {
   return user.length > 0;
@@ -101,6 +102,64 @@ describe("checkDriftForPaths", () => {
     const git = createFakeGit({ changedFiles: ["src/auth.ts"] });
     const result = await checkDriftForPaths(cwd, wikiDir, ["src/auth.ts"], { git });
     expect(result.ok && result.pages[0].state).toBe("broken");
+  });
+
+  it("shares the file cache, resolver, and Git listings across repeated refs", async () => {
+    const rawPage = (slug: string, title: string) =>
+      [
+        "---",
+        `id: ${slug.toUpperCase().replace(/-/g, "")}`,
+        `title: ${title}`,
+        "type: flow",
+        "generated_at_sha: abc1234",
+        "references:",
+        "  - kind: symbol",
+        "    path: src/auth.ts",
+        "    symbol: login",
+        "---",
+        "",
+        `# ${title}`,
+        "",
+      ].join("\n");
+    await writeFile(join(wikiDir, "first.mdx"), rawPage("first", "First"), "utf8");
+    await writeFile(join(wikiDir, "second.mdx"), rawPage("second", "Second"), "utf8");
+
+    const baseGit = createFakeGit({
+      changedFiles: ["src/auth.ts"],
+      files: ["src/auth.ts"],
+    });
+    const calls = { changed: 0, listed: 0, resolved: 0 };
+    const git = {
+      ...baseGit,
+      async changedFilesSince(cwd: string, sha: string) {
+        calls.changed++;
+        return baseGit.changedFilesSince(cwd, sha);
+      },
+      async listFiles(cwd: string, opts?: { untracked?: boolean }) {
+        calls.listed++;
+        return baseGit.listFiles(cwd, opts);
+      },
+    };
+    const files: FileCache = new Map();
+    const result = await checkDriftForPaths(cwd, wikiDir, ["src/auth.ts"], {
+      git,
+      files,
+      resolver: async () => {
+        calls.resolved++;
+        return { startLine: 1, endLine: 1, text: "export function login() {}", signature: "login" };
+      },
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.pages.map((page) => page.slug)).toEqual(["first", "second"]);
+    expect(result.pages.every((page) => page.state === "stale")).toBe(true);
+    expect(calls.changed).toBe(1);
+    // Two calls belong to path canonicalisation and two to the shared drift
+    // tracked/visible listing; per-page work adds no more subprocess scans.
+    expect(calls.listed).toBe(4);
+    expect(calls.resolved).toBe(2);
+    expect([...files.keys()]).toEqual(["src/auth.ts"]);
   });
 
   it("defaults to the git-dirty files", async () => {

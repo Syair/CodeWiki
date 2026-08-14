@@ -6,6 +6,9 @@ import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { computeCatchup, modalGeneratedSha } from "./compute";
 import { WIKI_DIR } from "@/lib/wiki/read";
+import { createFakeGit, type GitPort } from "@/lib/git";
+import { loadWikiPages } from "@/lib/wiki/wiki-pages";
+import type { FileCache } from "@/lib/drift/check";
 
 const exec = promisify(execCb);
 
@@ -157,6 +160,72 @@ describe("computeCatchup", () => {
     } finally {
       await rm(plain, { recursive: true, force: true });
     }
+  });
+
+  it("uses preloaded pages instead of reading the wiki directory again", async () => {
+    const pages = await loadWikiPages(join(dir, WIKI_DIR));
+    const report = await computeCatchup(
+      dir,
+      join(dir, "missing-wiki"),
+      baseSha,
+      {
+        git: createFakeGit({
+          headSha: baseSha,
+          changedFiles: ["src/auth/login.ts"],
+          commitCount: 1,
+          files: ["src/auth/login.ts", "src/auth/session.ts"],
+        }),
+        pages,
+      },
+    );
+
+    expect(report.affectedPages.map((page) => page.slug)).toEqual(["login-flow"]);
+    expect(report.affectedPages[0].changedRefs).toEqual(["src/auth/login.ts"]);
+  });
+
+  it("shares drift caches across affected pages with repeated references", async () => {
+    await writePage(dir, "second-flow", {
+      title: "Second flow",
+      type: "flow",
+      sha: baseSha,
+      refs: ["src/auth/login.ts", "src/auth/session.ts"],
+    });
+    const pages = await loadWikiPages(join(dir, WIKI_DIR));
+    const baseGit = createFakeGit({
+      headSha: baseSha,
+      changedFiles: ["src/auth/login.ts"],
+      commitCount: 1,
+      files: ["src/auth/login.ts", "src/auth/session.ts"],
+    });
+    const calls = { changed: 0, listed: 0 };
+    const git: GitPort = {
+      ...baseGit,
+      async changedFilesSince(cwd, sha) {
+        calls.changed++;
+        return baseGit.changedFilesSince(cwd, sha);
+      },
+      async listFiles(cwd, opts) {
+        calls.listed++;
+        return baseGit.listFiles(cwd, opts);
+      },
+    };
+    const files: FileCache = new Map();
+    const report = await computeCatchup(dir, join(dir, WIKI_DIR), baseSha, {
+      git,
+      pages,
+      files,
+    });
+
+    expect(report.affectedPages.map((page) => page.slug)).toEqual([
+      "login-flow",
+      "second-flow",
+    ]);
+    expect(calls.changed).toBe(1); // catch-up prewarms the raw baseline set.
+    expect(calls.listed).toBe(2); // one tracked + visible-untracked listing pair.
+    expect([...files.keys()]).toEqual([
+      "src/auth/login.ts",
+      "src/auth/session.ts",
+    ]);
   });
 });
 

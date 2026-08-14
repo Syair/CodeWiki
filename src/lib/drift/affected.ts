@@ -14,7 +14,14 @@
 
 import { systemGit, type GitPort } from "@/lib/git";
 import { loadWikiPages } from "@/lib/wiki/wiki-pages";
-import { checkPageDrift, type RefStatus, type RefDrift } from "./check";
+import {
+  checkPageDrift,
+  createSweepResolver,
+  type FileCache,
+  type RefStatus,
+  type RefDrift,
+} from "./check";
+import type { SymbolResolver } from "./treesitter";
 import { createRepositoryPathResolver } from "@/lib/repository-path";
 
 export type AffectedPage = {
@@ -41,7 +48,7 @@ export async function checkDriftForPaths(
   cwd: string,
   wikiDir: string,
   paths?: string[],
-  opts?: { git?: GitPort },
+  opts?: { git?: GitPort; resolver?: SymbolResolver; files?: FileCache },
 ): Promise<CheckDriftResult> {
   const git = opts?.git ?? systemGit;
 
@@ -71,6 +78,8 @@ export async function checkDriftForPaths(
 
   const pages: AffectedPage[] = [];
   const changedCache = new Map<string, Set<string> | null>();
+  const files = opts?.files ?? new Map();
+  const resolver = opts?.resolver ?? createSweepResolver();
   for (const page of await loadWikiPages(wikiDir)) {
     const fm = page.frontmatter;
     if (!fm) continue;
@@ -79,6 +88,8 @@ export async function checkDriftForPaths(
     const report = await checkPageDrift(fm, cwd, changedCache, {
       coarse: fm.type === "overview",
       git,
+      files,
+      resolver,
     });
     pages.push({
       id: fm.id ?? null,

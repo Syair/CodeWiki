@@ -427,6 +427,46 @@ describe("checkPageDrift", () => {
     expect(report.state).toBe("stale");
   });
 
+  it("memoizes the changed∪untracked union per sha and rebuilds it after replacement", async () => {
+    await writeFile(join(dir, "new.ts"), "export const newFile = 1;\n", "utf8");
+    const baseGit = createFakeGit({
+      changedFiles: [],
+      files: ["login.ts"],
+      untrackedFiles: ["new.ts"],
+    });
+    const calls = { changed: 0, listed: 0 };
+    const git: GitPort = {
+      ...baseGit,
+      async changedFilesSince(cwd, baseline) {
+        calls.changed++;
+        return baseGit.changedFilesSince(cwd, baseline);
+      },
+      async listFiles(cwd, opts) {
+        calls.listed++;
+        return baseGit.listFiles(cwd, opts);
+      },
+    };
+    const cache = new Map<string, Set<string> | null>();
+    const fm = frontmatter([{ kind: "file", path: "login.ts" }]);
+
+    const fresh = await checkPageDrift(fm, dir, cache, { git });
+    expect(fresh.state).toBe("fresh");
+    const afterFirst = { ...calls };
+    expect(afterFirst).toEqual({ changed: 1, listed: 2 });
+
+    // Same raw set: the per-sha union is reused without another worktree walk.
+    const freshAgain = await checkPageDrift(fm, dir, cache, { git });
+    expect(freshAgain.state).toBe("fresh");
+    expect(calls).toEqual(afterFirst);
+
+    // Replacing the raw changed set invalidates the union provenance. A stale
+    // union from the previous raw set would incorrectly report this as fresh.
+    cache.set(sha, new Set(["login.ts"]));
+    const stale = await checkPageDrift(fm, dir, cache, { git });
+    expect(stale.state).toBe("stale");
+    expect(calls).toEqual(afterFirst);
+  });
+
   it("injects the SymbolResolver seam — skips it for an unchanged file, runs it on change", async () => {
     let calls = 0;
     const fakeResolver = async () => {

@@ -280,6 +280,20 @@ export function driftBaselineSha(
 const UNTRACKED_KEY = "\0codewiki-untracked";
 /** Cache slot for the union of tracked + visible-untracked paths. */
 const KNOWN_KEY = "\0codewiki-known";
+/** Prefix for one changed∪untracked union per baseline SHA. */
+const UNION_KEY_PREFIX = "\0codewiki-union:";
+
+type ChangedCache = Map<string, Set<string> | null>;
+type UnionMemo = {
+  raw: Set<string>;
+  untracked: Set<string> | null;
+  known: Set<string> | null;
+  union: Set<string>;
+};
+
+/** Keep union provenance beside the caller-visible cache so replacement of a
+ * raw changed set cannot accidentally serve an old union as fresh evidence. */
+const unionMemos = new WeakMap<ChangedCache, Map<string, UnionMemo>>();
 
 type GitFileListings = {
   untracked: Set<string>;
@@ -324,7 +338,7 @@ async function baselineChangedSet(
   cwd: string,
   sha: string,
   needsUntracked: boolean,
-  changedCache?: Map<string, Set<string> | null>,
+  changedCache?: ChangedCache,
 ): Promise<BaselineResult> {
   let changed: Set<string> | null;
   if (changedCache?.has(sha)) {
@@ -349,10 +363,35 @@ async function baselineChangedSet(
     changedCache?.set(UNTRACKED_KEY, untracked);
     changedCache?.set(KNOWN_KEY, known);
   }
-  if (!untracked || untracked.size === 0) {
-    return { changed, known };
+  const unionKey = `${UNION_KEY_PREFIX}${sha}`;
+  const memo = changedCache ? unionMemos.get(changedCache)?.get(sha) : undefined;
+  if (
+    memo &&
+    changedCache?.has(unionKey) &&
+    memo.raw === changed &&
+    memo.untracked === untracked &&
+    memo.known === known
+  ) {
+    return { changed: memo.union, known };
   }
-  return { changed: new Set([...changed, ...untracked]), known };
+  if (!untracked || untracked.size === 0) {
+    const union = changed;
+    changedCache?.set(unionKey, changed);
+    if (changedCache) {
+      const bySha = unionMemos.get(changedCache) ?? new Map<string, UnionMemo>();
+      bySha.set(sha, { raw: changed, untracked, known, union });
+      unionMemos.set(changedCache, bySha);
+    }
+    return { changed: union, known };
+  }
+  const union = new Set([...changed, ...untracked]);
+  changedCache?.set(unionKey, union);
+  if (changedCache) {
+    const bySha = unionMemos.get(changedCache) ?? new Map<string, UnionMemo>();
+    bySha.set(sha, { raw: changed, untracked, known, union });
+    unionMemos.set(changedCache, bySha);
+  }
+  return { changed: union, known };
 }
 
 type CheckedPageDrift = {

@@ -62,7 +62,8 @@ export async function loadCatchup(
   wikiDir: string,
   project?: Readonly<Project>,
 ): Promise<LoadedCatchup> {
-  const metas = await loadPageMetas(wikiDir);
+  const pages = await loadWikiPages(wikiDir);
+  const metas = await loadPageMetas(wikiDir, pages);
 
   let sinceSha: string | null = project?.lastReviewedSha ?? null;
   let baselineSource: BaselineSource = sinceSha ? "marker" : "none";
@@ -74,7 +75,7 @@ export async function loadCatchup(
     }
   }
 
-  const report = await computeCatchup(cwd, wikiDir, sinceSha);
+  const report = await computeCatchup(cwd, wikiDir, sinceSha, { pages });
   return {
     ...report,
     baselineSource,

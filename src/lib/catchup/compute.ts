@@ -14,8 +14,14 @@
 
 import { systemGit, type GitPort } from "@/lib/git";
 import { WIKI_DIR } from "@/lib/wiki/layout";
-import { loadWikiPages } from "@/lib/wiki/wiki-pages";
-import { checkPageDrift, type RefStatus } from "@/lib/drift/check";
+import { loadWikiPages, type LoadedPage as WikiLoadedPage } from "@/lib/wiki/wiki-pages";
+import {
+  checkPageDrift,
+  createSweepResolver,
+  type FileCache,
+  type RefStatus,
+} from "@/lib/drift/check";
+import type { SymbolResolver } from "@/lib/drift/treesitter";
 import { REF_STATUS_SEVERITY } from "@/lib/drift/classify";
 import type { Frontmatter, PageType } from "@/lib/wiki/schema";
 
@@ -101,9 +107,12 @@ type LoadedPage = {
 
 /** Read every page's references once. Unparseable pages are skipped, matching
  * the sidebar/drift sweeps — one bad page never fails the digest. */
-async function loadPages(wikiDir: string): Promise<LoadedPage[]> {
+async function loadPages(
+  wikiDir: string,
+  preloaded?: WikiLoadedPage[],
+): Promise<LoadedPage[]> {
   const out: LoadedPage[] = [];
-  for (const page of await loadWikiPages(wikiDir)) {
+  for (const page of preloaded ?? (await loadWikiPages(wikiDir))) {
     const fm = page.frontmatter;
     if (!fm) continue;
     out.push({
@@ -152,7 +161,12 @@ export async function computeCatchup(
   cwd: string,
   wikiDir: string,
   sinceSha: string | null,
-  deps?: { git?: GitPort },
+  deps?: {
+    git?: GitPort;
+    pages?: WikiLoadedPage[];
+    resolver?: SymbolResolver;
+    files?: FileCache;
+  },
 ): Promise<CatchupReport> {
   const git = deps?.git ?? systemGit;
   const head = await git.headSha(cwd);
@@ -164,9 +178,13 @@ export async function computeCatchup(
     // clone) — treat as no usable baseline rather than a silent empty delta.
     return emptyReport(sinceSha, head, true);
   }
+  // Keep the unfiltered Git result in the drift cache. Catch-up excludes its
+  // own `.codewiki/` artifacts for coverage, but drift's baseline semantics
+  // still need the raw changed set when checking a page's references.
+  const changedCache = new Map<string, Set<string> | null>([[sinceSha, changedRaw]]);
   const changed = dropWikiPaths(changedRaw);
 
-  const pages = await loadPages(wikiDir);
+  const pages = await loadPages(wikiDir, deps?.pages);
 
   // Coverage of the *changed* set, derived here rather than from the routing
   // map's materialized reverse index (`byFile`) on purpose: the affected-page
@@ -191,11 +209,19 @@ export async function computeCatchup(
   // proportional to the delta, not the wiki size.
   const bySlug = new Map(pages.map((p) => [p.slug, p]));
   const affectedPages: AffectedPage[] = [];
+  const files: FileCache = deps?.files ?? new Map();
+  const resolver = deps?.resolver ?? createSweepResolver();
   for (const [slug, changedRefs] of citedChangedByPage) {
     const page = bySlug.get(slug)!;
     let driftState: RefStatus = "unknown";
     try {
-      driftState = (await checkPageDrift(page.frontmatter, cwd, undefined, { git })).state;
+      driftState = (
+        await checkPageDrift(page.frontmatter, cwd, changedCache, {
+          git,
+          files,
+          resolver,
+        })
+      ).state;
     } catch {
       // leave as unknown
     }
