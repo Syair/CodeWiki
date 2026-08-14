@@ -5,14 +5,20 @@
  * inclusive).
  */
 
-import { readFile, realpath } from "node:fs/promises";
+import { open, realpath } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import { normalizeRepositoryPath } from "@/lib/repository-path";
 
 export type ProjectFile =
   | { kind: "ok"; text: string }
   | { kind: "missing" }
-  | { kind: "unsafe-path" };
+  | { kind: "unsafe-path" }
+  | { kind: "oversized"; bytes: number; limit: number };
+
+/** Maximum UTF-8 bytes retained for one cited source file. */
+export const MAX_CITED_FILE_BYTES = 1_048_576;
+/** Maximum entries retained by a sweep-scoped cited-file Promise cache. */
+export const MAX_FILE_CACHE_ENTRIES = 256;
 
 export async function readProjectFile(
   cwd: string,
@@ -40,13 +46,68 @@ export async function readProjectFile(
     if (real !== realRoot && !real.startsWith(realRoot + sep)) {
       return { kind: "unsafe-path" };
     }
-    return { kind: "ok", text: await readFile(real, "utf8") };
+    // Read through the already-canonical path, but retain at most one byte
+    // beyond the policy limit. That byte proves oversize without allocating or
+    // decoding an arbitrarily large generated file.
+    const handle = await open(real, "r");
+    try {
+      const bytes = Buffer.allocUnsafe(MAX_CITED_FILE_BYTES + 1);
+      let total = 0;
+      while (total < bytes.byteLength) {
+        const { bytesRead } = await handle.read(
+          bytes,
+          total,
+          bytes.byteLength - total,
+          total,
+        );
+        total += bytesRead;
+        if (bytesRead === 0) break;
+      }
+      if (total > MAX_CITED_FILE_BYTES) {
+        return {
+          kind: "oversized",
+          // For a large file this is the observed lower bound, not a claimed
+          // full size; callers phrase it as "at least" in the reason.
+          bytes: total,
+          limit: MAX_CITED_FILE_BYTES,
+        };
+      }
+      return { kind: "ok", text: bytes.subarray(0, total).toString("utf8") };
+    } finally {
+      await handle.close();
+    }
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") {
       return { kind: "missing" };
     }
     throw err;
   }
+}
+
+/** Read through a bounded, sweep-scoped Promise cache with LRU recency. */
+export function readProjectFileCached(
+  cwd: string,
+  relPath: string,
+  files: Map<string, Promise<ProjectFile>>,
+  reader: typeof readProjectFile = readProjectFile,
+): Promise<ProjectFile> {
+  const hit = files.get(relPath);
+  if (hit) {
+    files.delete(relPath);
+    files.set(relPath, hit);
+    return hit;
+  }
+  const read = reader(cwd, relPath);
+  files.set(relPath, read);
+  while (files.size > MAX_FILE_CACHE_ENTRIES) {
+    const oldest = files.keys().next().value;
+    if (oldest === undefined) break;
+    files.delete(oldest);
+  }
+  void read.catch(() => {
+    if (files.get(relPath) === read) files.delete(relPath);
+  });
+  return read;
 }
 
 /**
@@ -59,8 +120,18 @@ export function sliceLines(
   range: [number, number],
 ): string | null {
   const [start, end] = range;
-  if (start < 1 || end < start) return null;
-  const lines = source.split("\n");
+  if (
+    !Number.isInteger(start) ||
+    !Number.isInteger(end) ||
+    start < 1 ||
+    end < start
+  ) {
+    return null;
+  }
+  // A terminal newline terminates the final logical line; it does not create
+  // another addressable empty line. An actually empty file has zero lines.
+  const lines = source === "" ? [] : source.split("\n");
+  if (source.endsWith("\n")) lines.pop();
   if (end > lines.length) return null;
   return lines.slice(start - 1, end).join("\n");
 }

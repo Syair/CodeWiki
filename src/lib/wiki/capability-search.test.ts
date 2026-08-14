@@ -146,6 +146,8 @@ describe("capabilitySearchHits (drift-governed, ADR-0025)", () => {
       return { startLine: 1, endLine: 1, text: FRESH_BODY, signature: SIG };
     if (symbol === "formatCartLabel")
       return { startLine: 2, endLine: 2, text: "CHANGED BODY", signature: "sig2" };
+    if (symbol === "unknownCart")
+      return { startLine: 3, endLine: 3, text: "UNVERIFIED BODY", signature: "sig3" };
     return null; // emptyCart: renamed away
   };
 
@@ -174,6 +176,10 @@ describe("capabilitySearchHits (drift-governed, ADR-0025)", () => {
       `    body_hash: "${contentHash("ORIGINAL BODY")}"`,
       `    signature_hash: "${contentHash("sig2")}"`,
       "  - path: src/cart.ts",
+      "    symbol: unknownCart",
+      "    purpose: inspect a cart without captured evidence",
+      "    status: internal",
+      "  - path: src/cart.ts",
       "    symbol: emptyCart",
       "    purpose: remove every item from the cart",
       "    status: internal",
@@ -199,10 +205,24 @@ describe("capabilitySearchHits (drift-governed, ADR-0025)", () => {
     // Broken (symbol gone) never appears — a dangling pointer is worse than nothing.
     expect(bySymbol.emptyCart).toBeUndefined();
     // Stale (body changed since described) is returned, flagged.
-    expect(bySymbol.formatCartLabel?.stale).toBe(true);
+    expect(bySymbol.formatCartLabel).toMatchObject({
+      stale: true,
+      driftState: "stale",
+      verifiable: true,
+    });
     // Fresh (hash matches) is returned clean.
-    expect(bySymbol.computeCartValue?.stale).toBe(false);
-    expect(hits).toHaveLength(2);
+    expect(bySymbol.computeCartValue).toMatchObject({
+      stale: false,
+      driftState: "fresh",
+      verifiable: true,
+    });
+    // Hashless but resolvable evidence is explicitly Unknown, not current.
+    expect(bySymbol.unknownCart).toMatchObject({
+      stale: false,
+      driftState: "unknown",
+      verifiable: false,
+    });
+    expect(hits).toHaveLength(3);
   });
 
   it("suppresses every capability whose file is gone", async () => {

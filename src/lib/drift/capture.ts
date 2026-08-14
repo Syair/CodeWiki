@@ -50,7 +50,15 @@ async function capture(
     try {
       const file = await readProjectFile(cwd, ref.path);
       if (file.kind !== "ok") {
-        errors.push(`${ref.path}: ${file.kind === "missing" ? "file does not exist" : "unsafe path"}.`);
+        errors.push(
+          `${ref.path}: ${
+            file.kind === "missing"
+              ? "file does not exist"
+              : file.kind === "oversized"
+                ? `file exceeds the ${file.limit}-byte budget (observed at least ${file.bytes} bytes)`
+                : "unsafe path"
+          }.`,
+        );
         continue;
       }
       if (ref.kind === "file") {
@@ -102,7 +110,13 @@ async function capture(
       const file = await readProjectFile(cwd, cap.path);
       if (file.kind !== "ok") {
         errors.push(
-          `${cap.path}#${cap.symbol}: ${file.kind === "missing" ? "file does not exist" : "unsafe path"}.`,
+          `${cap.path}#${cap.symbol}: ${
+            file.kind === "missing"
+              ? "file does not exist"
+              : file.kind === "oversized"
+                ? `file exceeds the ${file.limit}-byte budget (observed at least ${file.bytes} bytes)`
+                : "unsafe path"
+          }.`,
         );
         continue;
       }

@@ -25,7 +25,7 @@
  * wrapper (`capabilitySearchHits`) is what the MCP operation calls.
  */
 
-import { checkReference } from "@/lib/drift/check";
+import { checkReference, type RefStatus } from "@/lib/drift/check";
 import { defaultSymbolResolver, type SymbolResolver } from "@/lib/drift/treesitter";
 import { capabilityReference, type Capability, type CapabilityStatus } from "./schema";
 import {
@@ -110,6 +110,10 @@ export type CapabilityHit = {
   /** The wiki page that authored this capability. */
   page: { slug: string; title: string };
   score: number;
+  /** Full drift outcome; Unknown is surfaced rather than treated as current. */
+  driftState: RefStatus;
+  /** True only when the captured evidence was verifiable (Fresh or Stale). */
+  verifiable: boolean;
   /**
    * True when the symbol's code changed since the purpose was written
    * (ADR-0002 stale) — verify with a Source window before reusing. Broken
@@ -155,6 +159,8 @@ export async function capabilitySearchHits(
       status: capability.status,
       page: { slug: entry.slug, title: entry.title },
       score,
+      driftState: drift.status,
+      verifiable: drift.status === "fresh" || drift.status === "stale",
       stale: drift.status === "stale",
     });
     if (hits.length === limit) break;

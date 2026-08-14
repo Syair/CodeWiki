@@ -18,6 +18,7 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { MAX_CITED_FILE_BYTES } from "./read-source";
 
 export type LangId =
   | "typescript"
@@ -280,6 +281,8 @@ const DECLARATION_TYPES = new Set([
   "enum_declaration",
   "method_definition",
   "public_field_definition",
+  "field_definition",
+  "property_definition",
   // Python
   "function_definition",
   "class_definition",
@@ -309,6 +312,30 @@ const DECLARATION_TYPES = new Set([
   "enum_constant",
 ]);
 
+/**
+ * Scope nodes whose bodies are executable. Variable/assignment declarations
+ * below one of these nodes are local implementation details, not stable
+ * citation anchors. Named declarations (functions/classes/methods) still
+ * pass through, so a genuinely nested named declaration remains citable.
+ */
+const FUNCTION_SCOPE_TYPES = new Set([
+  // TypeScript / JavaScript
+  "function_declaration",
+  "generator_function_declaration",
+  "function_expression",
+  "generator_function",
+  "arrow_function",
+  "method_definition",
+  // Python
+  "function_definition",
+  // Go / Rust / Java
+  "func_literal",
+  "function_item",
+  "method_declaration",
+  "constructor_declaration",
+  "lambda_expression",
+]);
+
 /** Node types we never descend into — declarations can't live inside them. */
 const SKIP_SUBTREES = new Set([
   // TS / JS / Python
@@ -325,18 +352,37 @@ const SKIP_SUBTREES = new Set([
   "text_block",
 ]);
 
+function isInsideFunctionScope(node: Node): boolean {
+  let current = node.parent;
+  while (current) {
+    if (FUNCTION_SCOPE_TYPES.has(current.type)) return true;
+    current = current.parent;
+  }
+  return false;
+}
+
 function declarationName(node: Node): string | null {
   if (DECLARATION_TYPES.has(node.type)) {
-    return node.childForFieldName("name")?.text ?? null;
+    const named =
+      node.childForFieldName("name") ?? node.childForFieldName("property");
+    if (named) return named.text;
+    // JavaScript class fields use a `property_identifier` as their first
+    // named child rather than exposing a `name` field.
+    if (node.type === "field_definition" || node.type === "property_definition") {
+      return node.namedChild(0)?.text ?? null;
+    }
+    return null;
   }
   // `const foo = ...` — the declarator carries the name; hashTarget chooses
   // the whole statement for a standalone declaration and this declarator for
   // a multi-declarator group so the initializer is covered without siblings.
   if (node.type === "variable_declarator") {
+    if (isInsideFunctionScope(node)) return null;
     return node.childForFieldName("name")?.text ?? null;
   }
   // Python module-level `FOO = ...`
-  if (node.type === "assignment") {
+  if (node.type === "assignment" || node.type === "assignment_expression") {
+    if (isInsideFunctionScope(node)) return null;
     const left = node.childForFieldName("left");
     if (left?.type === "identifier") return left.text;
   }
@@ -412,7 +458,10 @@ function hashTarget(node: Node): Node {
       target = isGroupedGoDeclaration(declaration) ? node : declaration;
     }
   }
-  if (node.type === "assignment" && node.parent?.type === "expression_statement") {
+  if (
+    (node.type === "assignment" || node.type === "assignment_expression") &&
+    node.parent?.type === "expression_statement"
+  ) {
     target = node.parent;
   }
   if (target.parent?.type === "export_statement") {
@@ -493,6 +542,10 @@ export async function indexSymbols(
   source: string,
   lang: LangId,
 ): Promise<Map<string, ResolvedSymbol[]>> {
+  const bytes = Buffer.byteLength(source, "utf8");
+  if (bytes > MAX_CITED_FILE_BYTES) {
+    throw new OversizedSourceError(bytes, MAX_CITED_FILE_BYTES);
+  }
   const key = `${lang}\0${createHash("sha1").update(source).digest("hex")}`;
   const hit = indexCache.get(key);
   if (hit) {
@@ -506,7 +559,7 @@ export async function indexSymbols(
   // A rejected parse (missing grammar WASM, runtime init failure) must not be
   // pinned as the permanent answer for these bytes — the next call retries.
   idx.catch(() => indexCache.delete(key));
-  if (indexCache.size > INDEX_CACHE_MAX) {
+  if (indexCache.size > MAX_SYMBOL_INDEX_ENTRIES) {
     const oldest = indexCache.keys().next().value;
     if (oldest !== undefined) indexCache.delete(oldest);
   }
@@ -529,12 +582,32 @@ export async function indexSymbols(
  * Sized above the distinct-cited-file count of a large wiki (~330 here) so the
  * steady-state sweep never thrashes.
  */
-const INDEX_CACHE_MAX = 512;
+export const MAX_SYMBOL_INDEX_ENTRIES = 512;
 const indexCache = new Map<string, Promise<Map<string, ResolvedSymbol[]>>>();
+
+/** Deterministic guard used when callers bypass the project-file reader. */
+export class OversizedSourceError extends Error {
+  readonly bytes: number;
+  readonly limit: number;
+
+  constructor(bytes: number, limit: number) {
+    super(
+      `Cited source exceeds the ${limit}-byte budget (observed at least ${bytes} bytes).`,
+    );
+    this.name = "OversizedSourceError";
+    this.bytes = bytes;
+    this.limit = limit;
+  }
+}
 
 /** Test/diagnostic hook. */
 export function _clearSymbolIndexCache(): void {
   indexCache.clear();
+}
+
+/** Test-only cache-size probe for retention-boundary assertions. */
+export function _symbolIndexCacheSizeForTests(): number {
+  return indexCache.size;
 }
 
 async function indexSymbolsUncached(

@@ -13,6 +13,7 @@ import {
   type FileCache,
 } from "./check";
 import { contentHash } from "./hash";
+import { MAX_CITED_FILE_BYTES } from "./read-source";
 import { resolveSymbol } from "./treesitter";
 import { createFakeGit, systemGit, type GitPort } from "@/lib/git";
 import type { Reference } from "@/lib/wiki/schema";
@@ -110,6 +111,31 @@ describe("checkPageDrift", () => {
     );
     expect(report.state).toBe("fresh");
     expect(report.refs.every((r) => r.status === "fresh")).toBe(true);
+  });
+
+  it("keeps exact-budget file checks hashable but degrades oversized files to Unknown", async () => {
+    const exact = Buffer.alloc(MAX_CITED_FILE_BYTES, 0x61).toString("utf8");
+    await writeFile(join(dir, "login.ts"), exact, "utf8");
+    const exactReport = await checkPageDrift(
+      frontmatter([
+        { kind: "file", path: "login.ts", body_hash: contentHash(exact) },
+      ]),
+      dir,
+    );
+    expect(exactReport.refs[0].status).toBe("fresh");
+
+    const oversized = Buffer.alloc(MAX_CITED_FILE_BYTES + 1, 0x61).toString("utf8");
+    await writeFile(join(dir, "login.ts"), oversized, "utf8");
+    const oversizedReport = await checkPageDrift(
+      frontmatter([
+        { kind: "file", path: "login.ts", body_hash: contentHash(oversized) },
+      ]),
+      dir,
+    );
+    expect(oversizedReport.refs[0].status).toBe("unknown");
+    expect(oversizedReport.refs[0].reason).toContain(
+      `${MAX_CITED_FILE_BYTES}-byte budget`,
+    );
   });
 
   it("reports stale with signature intact when only a symbol body changes", async () => {

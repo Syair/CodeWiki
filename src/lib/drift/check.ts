@@ -27,6 +27,7 @@ import {
   langForPath,
   indexSymbols,
   selectDeclaration,
+  OversizedSourceError,
   type SymbolResolver,
   type ResolvedSymbol,
 } from "./treesitter";
@@ -38,7 +39,12 @@ import {
   type RefStatus,
   type SymbolResolution,
 } from "./classify";
-import { readProjectFile, sliceLines, type ProjectFile } from "./read-source";
+import {
+  readProjectFile,
+  readProjectFileCached,
+  sliceLines,
+  type ProjectFile,
+} from "./read-source";
 
 // The drift rule and its roll-up live in classify.ts now (COD-45); re-export so
 // existing importers (drift/index, the dashboard, repair) are unaffected.
@@ -100,11 +106,15 @@ async function probeSymbol(
       };
     }
     else resolution = { status: "resolved", resolved };
-  } catch {
+  } catch (err) {
     // A thrown resolver is an infrastructure failure, not a deterministic
     // domain result. Classification remains Unknown, while sweep callers use
     // the metadata to avoid caching this request's verdicts.
-    resolution = { status: "failed", infrastructure: true };
+    resolution = {
+      status: "failed",
+      infrastructure: true,
+      reason: err instanceof OversizedSourceError ? err.message : undefined,
+    };
   }
   return { kind: "symbol", langSupported: true, resolution };
 }
@@ -158,6 +168,16 @@ async function checkReferenceWithMetadata(
   if (file.kind === "missing") {
     return {
       drift: classifyReference(ref, { file: "missing" }),
+      infrastructureFailure: false,
+    };
+  }
+  if (file.kind === "oversized") {
+    return {
+      drift: classifyReference(ref, {
+        file: "oversized",
+        bytes: file.bytes,
+        limit: file.limit,
+      }),
       infrastructureFailure: false,
     };
   }
@@ -220,12 +240,7 @@ function readCached(
   files: FileCache | undefined,
 ): Promise<ProjectFile> {
   if (!files) return readProjectFile(cwd, path);
-  let read = files.get(path);
-  if (!read) {
-    read = readProjectFile(cwd, path);
-    files.set(path, read);
-  }
-  return read;
+  return readProjectFileCached(cwd, path, files);
 }
 
 /**

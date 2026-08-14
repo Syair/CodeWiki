@@ -231,7 +231,14 @@ describe("createCodewikiMcpServer", () => {
     expect(res.isError).toBeFalsy();
     const caps = (
       res.structuredContent as {
-        capabilities: { symbol: string; status: string; stale: boolean; page: { slug: string } }[];
+        capabilities: {
+          symbol: string;
+          status: string;
+          stale: boolean;
+          driftState: string;
+          verifiable: boolean;
+          page: { slug: string };
+        }[];
       }
     ).capabilities;
     expect(caps).toHaveLength(1);
@@ -240,6 +247,8 @@ describe("createCodewikiMcpServer", () => {
     // "export this one", and the text summary says so.
     expect(caps[0].status).toBe("internal");
     expect(caps[0].stale).toBe(false);
+    expect(caps[0].driftState).toBe("unknown");
+    expect(caps[0].verifiable).toBe(false);
     expect(caps[0].page.slug).toBe("cart-module");
     expect(JSON.stringify(res.content)).toContain("export it, don't rewrite");
   });

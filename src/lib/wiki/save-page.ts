@@ -244,7 +244,13 @@ export async function resolveCapabilityAnchors(
     const file = await readProjectFile(cwd, cap.path);
     if (file.kind !== "ok") {
       errors.push(
-        `capability "${cap.path}#${cap.symbol}": cited file ${file.kind === "missing" ? "does not exist" : "escapes the project root"}.`,
+        `capability "${cap.path}#${cap.symbol}": cited file ${
+          file.kind === "missing"
+            ? "does not exist"
+            : file.kind === "oversized"
+              ? `exceeds the ${file.limit}-byte budget (observed at least ${file.bytes} bytes)`
+              : "escapes the project root"
+        }.`,
       );
       return errors;
     }
@@ -291,6 +297,12 @@ export async function resolveReferencesStrictly(
     }
     if (file.kind === "missing") {
       errors.push(`"${ref.path}": cited file does not exist.`);
+      return errors;
+    }
+    if (file.kind === "oversized") {
+      errors.push(
+        `"${ref.path}": cited file exceeds the ${file.limit}-byte budget (observed at least ${file.bytes} bytes).`,
+      );
       return errors;
     }
 

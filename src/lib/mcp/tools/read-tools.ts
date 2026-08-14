@@ -55,7 +55,9 @@ export function registerReadTools(server: McpServer): void {
         'status: "exported" = import and call it as-is; "internal" = it exists but ' +
         "is private — export that function and call it instead of rewriting the " +
         "logic. stale=true means the code changed since it was described — verify " +
-        "with get_source before relying on it. An empty result means no known " +
+        "with get_source before relying on it. driftState=unknown means the " +
+        "anchor could not be verified — verify with get_source before relying on it. " +
+        "An empty result means no known " +
         "capability covers this; only then write a new function.",
       inputSchema: {
         query: z.string().min(1).describe("What the code should do, in plain words"),
@@ -71,6 +73,8 @@ export function registerReadTools(server: McpServer): void {
             page: z.object({ slug: z.string(), title: z.string() }),
             score: z.number(),
             stale: z.boolean(),
+            driftState: z.enum(["fresh", "stale", "broken", "unknown"]),
+            verifiable: z.boolean(),
           }),
         ),
       },
@@ -84,6 +88,7 @@ export function registerReadTools(server: McpServer): void {
                 const flags = [
                   c.status === "internal" ? "internal — export it, don't rewrite" : null,
                   c.stale ? "stale — verify with get_source" : null,
+                  c.driftState === "unknown" ? "unknown — verify with get_source" : null,
                 ].filter(Boolean);
                 const suffix = flags.length ? ` [${flags.join("; ")}]` : "";
                 return `${c.path} # ${c.symbol}: ${c.purpose}${suffix}`;

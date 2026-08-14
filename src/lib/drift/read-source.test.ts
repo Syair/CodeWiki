@@ -1,8 +1,15 @@
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { readProjectFile, sliceLines } from "./read-source";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  MAX_CITED_FILE_BYTES,
+  MAX_FILE_CACHE_ENTRIES,
+  readProjectFile,
+  readProjectFileCached,
+  sliceLines,
+  type ProjectFile,
+} from "./read-source";
 
 describe("sliceLines", () => {
   const source = "one\ntwo\nthree\nfour";
@@ -29,6 +36,17 @@ describe("sliceLines", () => {
 
   it("returns null when the range runs past the end of the file", () => {
     expect(sliceLines(source, [3, 5])).toBeNull();
+  });
+
+  it("counts logical lines correctly at EOF boundaries", () => {
+    expect(sliceLines("", [1, 1])).toBeNull();
+    expect(sliceLines("last", [1, 1])).toBe("last");
+    expect(sliceLines("last", [2, 2])).toBeNull();
+    expect(sliceLines("last\n", [1, 1])).toBe("last");
+    expect(sliceLines("last\n", [2, 2])).toBeNull();
+    expect(sliceLines("first\nlast", [2, 2])).toBe("last");
+    expect(sliceLines("first\nlast\n", [2, 2])).toBe("last");
+    expect(sliceLines("first\nlast\n", [3, 3])).toBeNull();
   });
 });
 
@@ -140,5 +158,60 @@ describe("readProjectFile", () => {
       kind: "ok",
       text: "content",
     });
+  });
+
+  it("accepts a file exactly at the byte budget and rejects the next byte", async () => {
+    const exactPath = join(dir, "exact-budget.txt");
+    const overPath = join(dir, "over-budget.txt");
+    await writeFile(exactPath, Buffer.alloc(MAX_CITED_FILE_BYTES, 0x61));
+    // max-1 ASCII bytes plus one two-byte UTF-8 code point: max+1 actual bytes.
+    await writeFile(
+      overPath,
+      Buffer.concat([
+        Buffer.alloc(MAX_CITED_FILE_BYTES - 1, 0x61),
+        Buffer.from("é", "utf8"),
+      ]),
+    );
+
+    const exact = await readProjectFile(dir, "exact-budget.txt");
+    expect(exact.kind).toBe("ok");
+    if (exact.kind === "ok") expect(Buffer.byteLength(exact.text, "utf8")).toBe(MAX_CITED_FILE_BYTES);
+
+    await expect(readProjectFile(dir, "over-budget.txt")).resolves.toEqual({
+      kind: "oversized",
+      bytes: MAX_CITED_FILE_BYTES + 1,
+      limit: MAX_CITED_FILE_BYTES,
+    });
+  });
+});
+
+describe("readProjectFileCached", () => {
+  it("bounds repeated sweeps and evicts rejected reads", async () => {
+    const files = new Map<string, Promise<ProjectFile>>();
+    const calls = new Map<string, number>();
+    const reader = vi.fn(async (_cwd: string, path: string): Promise<ProjectFile> => {
+      calls.set(path, (calls.get(path) ?? 0) + 1);
+      if (path === "reject") throw new Error("read failed");
+      return { kind: "ok", text: path };
+    });
+
+    for (let sweep = 0; sweep < 3; sweep++) {
+      for (let i = 0; i < MAX_FILE_CACHE_ENTRIES * 2; i++) {
+        await readProjectFileCached("/cwd", `file-${sweep}-${i}`, files, reader);
+      }
+      expect(files.size).toBeLessThanOrEqual(MAX_FILE_CACHE_ENTRIES);
+    }
+    // LRU means the oldest path from the first sweep was evicted and reread.
+    await readProjectFileCached("/cwd", "file-0-0", files, reader);
+    expect(calls.get("file-0-0")).toBe(2);
+
+    await expect(readProjectFileCached("/cwd", "reject", files, reader)).rejects.toThrow(
+      "read failed",
+    );
+    expect(files.has("reject")).toBe(false);
+    await expect(readProjectFileCached("/cwd", "reject", files, reader)).rejects.toThrow(
+      "read failed",
+    );
+    expect(calls.get("reject")).toBe(2);
   });
 });

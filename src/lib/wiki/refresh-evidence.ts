@@ -21,6 +21,7 @@ import {
 import type { SplitPage } from "@/lib/drift/frontmatter";
 import {
   readProjectFile,
+  readProjectFileCached,
   sliceLines,
   type ProjectFile,
 } from "@/lib/drift/read-source";
@@ -73,12 +74,7 @@ function readCached(
   reader: typeof readProjectFile,
 ): Promise<ProjectFile> {
   if (!files) return reader(cwd, path);
-  let read = files.get(path);
-  if (!read) {
-    read = reader(cwd, path);
-    files.set(path, read);
-  }
-  return read;
+  return readProjectFileCached(cwd, path, files, reader);
 }
 
 /**
@@ -129,7 +125,13 @@ export async function sourceSnapshot(
     );
     if (file.kind !== "ok") {
       errors.push(
-        `${path}: ${file.kind === "missing" ? "file does not exist" : "path escapes the source root"}.`,
+        `${path}: ${
+          file.kind === "missing"
+            ? "file does not exist"
+            : file.kind === "oversized"
+              ? `file exceeds the ${file.limit}-byte budget (observed at least ${file.bytes} bytes)`
+              : "path escapes the source root"
+        }.`,
       );
       continue;
     }

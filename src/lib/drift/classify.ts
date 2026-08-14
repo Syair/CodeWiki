@@ -42,7 +42,7 @@ export type SymbolResolution =
   | { status: "ambiguous"; containers?: string[] }
   | { status: "gone" }
   /** Resolver infrastructure failed (as opposed to a deterministic gone/ambiguous result). */
-  | { status: "failed"; infrastructure?: boolean };
+  | { status: "failed"; infrastructure?: boolean; reason?: string };
 
 /** The per-kind structural facts the orchestrator probed for an existing file. */
 export type Detail =
@@ -55,6 +55,7 @@ export type Detail =
 export type Probe =
   | { file: "unsafe-path" }
   | { file: "missing" }
+  | { file: "oversized"; bytes: number; limit: number }
   | { file: "ok"; fileChanged: boolean | null; detail: Detail };
 
 function drift(ref: Reference, status: RefStatus, reason: string): RefDrift {
@@ -79,6 +80,13 @@ export function classifyReference(ref: Reference, probe: Probe): RefDrift {
   }
   if (probe.file === "missing") {
     return drift(ref, "broken", "File no longer exists.");
+  }
+  if (probe.file === "oversized") {
+    return drift(
+      ref,
+      "unknown",
+      `Cited file exceeds the ${probe.limit}-byte budget (observed at least ${probe.bytes} bytes).`,
+    );
   }
 
   const { fileChanged, detail } = probe;
@@ -148,7 +156,11 @@ export function classifyReference(ref: Reference, probe: Probe): RefDrift {
       }
       switch (detail.resolution.status) {
         case "failed":
-          return drift(ref, "unknown", "Symbol resolution failed unexpectedly.");
+          return drift(
+            ref,
+            "unknown",
+            detail.resolution.reason ?? "Symbol resolution failed unexpectedly.",
+          );
         case "gone":
           return drift(
             ref,

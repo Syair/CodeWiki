@@ -8,10 +8,12 @@ import {
   selectDeclaration,
   grammarSearchPaths,
   _clearSymbolIndexCache,
+  _symbolIndexCacheSizeForTests,
   _loadLanguageForTests,
   _resetTreeSitterRuntimeForTests,
   _setTreeSitterRuntimeForTests,
 } from "./treesitter";
+import { MAX_CITED_FILE_BYTES } from "./read-source";
 
 describe("langForPath", () => {
   it.each([
@@ -327,6 +329,15 @@ describe("indexSymbols — content-keyed memo (COD-perf)", () => {
     expect(second).not.toBe(first);
     expect(second).toEqual(first);
   });
+
+  it("rejects oversized UTF-8 sources before hashing/parsing or retaining them", async () => {
+    _clearSymbolIndexCache();
+    const source = Buffer.alloc(MAX_CITED_FILE_BYTES + 1, 0x61).toString("utf8");
+    await expect(indexSymbols(source, "typescript")).rejects.toThrow(
+      `Cited source exceeds the ${MAX_CITED_FILE_BYTES}-byte budget`,
+    );
+    expect(_symbolIndexCacheSizeForTests()).toBe(0);
+  });
 });
 
 /**
@@ -491,6 +502,31 @@ describe("resolveSymbol (javascript)", () => {
       endLine: 1,
     });
   });
+
+  it("indexes top-level and class members but excludes function locals", async () => {
+    const source = `const topLevel = 1;
+class Box {
+  field = 2;
+  method() {
+    let localVar = 3;
+    localVar = 4;
+    function nestedNamed() { return localVar; }
+    return localVar;
+  }
+}
+function outer() {
+  const outerLocal = 5;
+  outerLocal = 6;
+}
+`;
+    expect(await resolveSymbol(source, "javascript", "topLevel")).not.toBeNull();
+    expect(await resolveSymbol(source, "javascript", "Box")).not.toBeNull();
+    expect(await resolveSymbol(source, "javascript", "Box.field")).not.toBeNull();
+    expect(await resolveSymbol(source, "javascript", "Box.method")).not.toBeNull();
+    expect(await resolveSymbol(source, "javascript", "nestedNamed")).not.toBeNull();
+    expect(await resolveSymbol(source, "javascript", "localVar")).toBeNull();
+    expect(await resolveSymbol(source, "javascript", "outerLocal")).toBeNull();
+  });
 });
 
 const PY_SOURCE = `import os
@@ -528,6 +564,30 @@ describe("resolveSymbol (python)", () => {
     return expect(
       resolveSymbol(PY_SOURCE, "python", "logout"),
     ).resolves.toBeNull();
+  });
+
+  it("indexes module/class assignments but excludes function locals", async () => {
+    const source = `TOP_LEVEL = 1
+class Box:
+    class_field = 2
+    def method(self):
+        local_var = 3
+        local_var = 4
+        def nested_named():
+            return local_var
+        return local_var
+
+def outer():
+    outer_local = 5
+    outer_local = 6
+`;
+    expect(await resolveSymbol(source, "python", "TOP_LEVEL")).not.toBeNull();
+    expect(await resolveSymbol(source, "python", "Box")).not.toBeNull();
+    expect(await resolveSymbol(source, "python", "class_field")).not.toBeNull();
+    expect(await resolveSymbol(source, "python", "Box.method")).not.toBeNull();
+    expect(await resolveSymbol(source, "python", "nested_named")).not.toBeNull();
+    expect(await resolveSymbol(source, "python", "local_var")).toBeNull();
+    expect(await resolveSymbol(source, "python", "outer_local")).toBeNull();
   });
 });
 
