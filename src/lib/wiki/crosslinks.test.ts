@@ -4,6 +4,10 @@ import {
   bindCrossLinkIds,
   rewriteCrossLinkId,
   extractCrossLinkIds,
+  buildCrossLinkResolverIndex,
+  resolveCrossLinkFromIndex,
+  _getCrossLinkResolverStats,
+  _resetCrossLinkResolverStats,
   resolveCrossLink,
   repointCrossLinkTitle,
   unwrapCrossLink,
@@ -208,5 +212,64 @@ describe("resolveCrossLink", () => {
 
   it("returns null when nothing resolves (dangling)", () => {
     expect(resolveCrossLink({ id: "ID_GONE", page: "Gone" }, map)).toBeNull();
+  });
+
+  it("keeps first-match semantics for duplicate ids and titles", () => {
+    const duplicateMap = buildRoutingMap([
+      page("DUP_ID", "a-first-id", "First id"),
+      page("DUP_ID", "b-second-id", "Second id"),
+      page("FIRST_TITLE", "c-first-title", "Duplicate title"),
+      page("SECOND_TITLE", "d-second-title", "Duplicate title"),
+    ]);
+    const index = buildCrossLinkResolverIndex(duplicateMap);
+
+    expect(resolveCrossLinkFromIndex({ id: "DUP_ID" }, index)).toMatchObject({
+      id: "DUP_ID",
+      slug: "a-first-id",
+    });
+    expect(resolveCrossLinkFromIndex({ page: "Duplicate title" }, index)).toMatchObject({
+      id: "FIRST_TITLE",
+      slug: "c-first-title",
+    });
+  });
+
+  it("builds one linear index and performs constant-time lookups", () => {
+    const pages = Array.from({ length: 1_000 }, (_, i) =>
+      page(`ID_${i}`, `page-${i}`, `Page ${i}`),
+    );
+    let iteratorVisits = 0;
+    const baseMap = buildRoutingMap(pages);
+    const instrumentedPages = new Proxy(baseMap.pages, {
+      get(target, property, receiver) {
+        if (property === Symbol.iterator) {
+          return function* iterator() {
+            for (const value of target) {
+              iteratorVisits++;
+              yield value;
+            }
+          };
+        }
+        return Reflect.get(target, property, receiver);
+      },
+    });
+    _resetCrossLinkResolverStats();
+    const index = buildCrossLinkResolverIndex({
+      ...baseMap,
+      pages: instrumentedPages,
+    });
+
+    for (let i = 0; i < 15_000; i++) {
+      expect(resolveCrossLinkFromIndex({ id: `ID_${i % 1_000}` }, index)?.id).toBe(
+        `ID_${i % 1_000}`,
+      );
+    }
+
+    expect(iteratorVisits).toBe(1_000);
+    expect(_getCrossLinkResolverStats()).toEqual({
+      indexBuilds: 1,
+      indexPageVisits: 1_000,
+      idLookups: 15_000,
+      titleLookups: 0,
+    });
   });
 });

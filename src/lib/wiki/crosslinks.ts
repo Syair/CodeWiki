@@ -186,6 +186,7 @@ export function unwrapUnresolvedTitleOnlyCrossLinks(
   map: RoutingMap,
 ): { body: string; removed: number } {
   let removed = 0;
+  const resolver = buildCrossLinkResolverIndex(map);
   const re = /<CrossLink\b([^>]*?)(?:\/>|>([\s\S]*?)<\/CrossLink>)/g;
   const next = mapOutsideBackticks(body, (text) =>
     text.replace(re, (full, attrs: string, children?: string) => {
@@ -194,7 +195,7 @@ export function unwrapUnresolvedTitleOnlyCrossLinks(
       // an id-bound link just because its visible page label is stale.
       if (readAttr(tag, "id") || !readAttr(tag, "page")) return full;
       const page = readAttr(tag, "page")!;
-      if (resolveCrossLink({ page }, map)) return full;
+      if (resolveCrossLinkFromIndex({ page }, resolver)) return full;
       removed++;
       return children != null && children.trim() !== "" ? children : page;
     }),
@@ -231,6 +232,78 @@ export function extractCrossLinkIds(body: string): string[] {
 
 export type ResolvedTarget = { id: string; slug: string; title: string };
 
+/** O(1) id/title lookup tables for one immutable routing-map snapshot. */
+export type CrossLinkResolverIndex = {
+  byId: ReadonlyMap<string, ResolvedTarget>;
+  byTitle: ReadonlyMap<string, ResolvedTarget>;
+};
+
+/** Deterministic operation counters used by the large-corpus performance tests. */
+export type CrossLinkResolverStats = {
+  indexBuilds: number;
+  indexPageVisits: number;
+  idLookups: number;
+  titleLookups: number;
+};
+
+let resolverStats: CrossLinkResolverStats = {
+  indexBuilds: 0,
+  indexPageVisits: 0,
+  idLookups: 0,
+  titleLookups: 0,
+};
+
+export function _resetCrossLinkResolverStats(): void {
+  resolverStats = {
+    indexBuilds: 0,
+    indexPageVisits: 0,
+    idLookups: 0,
+    titleLookups: 0,
+  };
+}
+
+export function _getCrossLinkResolverStats(): CrossLinkResolverStats {
+  return { ...resolverStats };
+}
+
+/**
+ * Build the resolver tables once per scan. `RoutingMap.pages.find` used to be
+ * the effective contract, so retain its first-match behavior when malformed or
+ * hand-edited maps contain duplicate ids/titles.
+ */
+export function buildCrossLinkResolverIndex(
+  map: RoutingMap,
+): CrossLinkResolverIndex {
+  resolverStats.indexBuilds++;
+  const byId = new Map<string, ResolvedTarget>();
+  const byTitle = new Map<string, ResolvedTarget>();
+  for (const page of map.pages) {
+    resolverStats.indexPageVisits++;
+    const target = { id: page.id, slug: page.slug, title: page.title };
+    if (!byId.has(page.id)) byId.set(page.id, target);
+    if (!byTitle.has(page.title)) byTitle.set(page.title, target);
+  }
+  return { byId, byTitle };
+}
+
+/** Resolve one link from a pre-built O(1) index. */
+export function resolveCrossLinkFromIndex(
+  props: { id?: string | null; page?: string | null },
+  index: CrossLinkResolverIndex,
+): ResolvedTarget | null {
+  if (props.id) {
+    resolverStats.idLookups++;
+    const byId = index.byId.get(props.id);
+    if (byId) return { ...byId };
+  }
+  if (props.page) {
+    resolverStats.titleLookups++;
+    const byTitle = index.byTitle.get(props.page);
+    return byTitle ? { ...byTitle } : null;
+  }
+  return null;
+}
+
 /**
  * Resolve a cross-link's target page from the map. Prefers the bound `id`;
  * falls back to matching `page` (title) for links not yet bound. Returns null
@@ -239,16 +312,9 @@ export type ResolvedTarget = { id: string; slug: string; title: string };
 export function resolveCrossLink(
   props: { id?: string | null; page?: string | null },
   map: RoutingMap,
+  index?: CrossLinkResolverIndex,
 ): ResolvedTarget | null {
-  if (props.id) {
-    const byId = map.pages.find((p) => p.id === props.id);
-    if (byId) return { id: byId.id, slug: byId.slug, title: byId.title };
-  }
-  if (props.page) {
-    const byTitle = map.pages.find((p) => p.title === props.page);
-    if (byTitle) return { id: byTitle.id, slug: byTitle.slug, title: byTitle.title };
-  }
-  return null;
+  return resolveCrossLinkFromIndex(props, index ?? buildCrossLinkResolverIndex(map));
 }
 
 /**
@@ -263,8 +329,9 @@ export function validateCrossLinkTargets(
 ): string[] {
   const known = new Set(knownPageTitles);
   const errors = new Set<string>();
+  const resolver = map ? buildCrossLinkResolverIndex(map) : null;
   for (const props of extractCrossLinkProps(body)) {
-    if (map && resolveCrossLink(props, map)) continue;
+    if (resolver && resolveCrossLinkFromIndex(props, resolver)) continue;
     if (props.page && known.has(props.page)) continue;
     if (props.page) {
       errors.add(

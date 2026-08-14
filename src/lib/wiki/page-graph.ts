@@ -21,9 +21,15 @@
  * server-rendered human view (ADR-0016).
  */
 
+import { createHash } from "node:crypto";
 import type { PageType } from "@/lib/wiki/schema";
 import { type RoutingMap } from "@/lib/wiki/routing-map";
-import { extractCrossLinkProps, resolveCrossLink } from "@/lib/wiki/crosslinks";
+import {
+  buildCrossLinkResolverIndex,
+  extractCrossLinkProps,
+  resolveCrossLinkFromIndex,
+  type CrossLinkResolverIndex,
+} from "@/lib/wiki/crosslinks";
 import { loadWikiPages, type LoadedPage } from "@/lib/wiki/wiki-pages";
 import { loadWikiPagesCached, ensureRoutingMap } from "@/lib/wiki/wiki-index";
 import {
@@ -95,23 +101,79 @@ export type CrossLinkScan = {
   unresolved: UnresolvedLink[];
 };
 
-/**
- * The one `<CrossLink>` scan (ADR-0013): resolve every tag in every page body
- * id-first with a title fallback, splitting the results into edges between
- * real map pages and unresolved (dangling) links. Every Page-graph consumer —
- * the knowledge graph view, the related rail's `linked` signal (COD-18), and
- * the drift dashboard's graph health — projects from this scan, so they agree
- * on what "cross-linked" and "dangling" mean.
- *
- * Edges need both endpoints in `map`; dangling detection covers every
- * parseable page, id-stamped or not.
- */
-export async function scanCrossLinks(
+/** Process-local LRU for exact page-source + routing-map cross-link scans. */
+export const CROSS_LINK_SCAN_CACHE_MAX = 32;
+type CrossLinkScanCacheEntry = { promise: Promise<CrossLinkScan> };
+const crossLinkScanCache = new Map<string, CrossLinkScanCacheEntry>();
+let crossLinkScanComputeCount = 0;
+
+function cloneCrossLinkScan(scan: CrossLinkScan): CrossLinkScan {
+  return {
+    edges: scan.edges.map((edge) => ({ ...edge })),
+    unresolved: scan.unresolved.map((link) => ({ ...link })),
+  };
+}
+
+/** Exact identity of every input that can affect a scan; optional map
+ * fingerprints and unrelated reverse-index metadata are deliberately ignored. */
+function crossLinkScanKey(
   wikiDir: string,
   map: RoutingMap,
-  pages?: LoadedPage[],
-): Promise<CrossLinkScan> {
-  const loaded = pages ?? (await loadWikiPages(wikiDir));
+  pages: readonly LoadedPage[],
+): string {
+  const material = JSON.stringify({
+    wikiDir,
+    // `computeCrossLinkScan` only reads these ordered page fields. Keeping the
+    // key to them avoids hashing large, irrelevant citation/reverse-index
+    // payloads on every reader/graph/drift call while preserving duplicate
+    // first-match semantics and invalidating on any routing identity change.
+    routingMap: map.pages.map((page) => [page.id, page.slug, page.title]),
+    pages: pages.map((page) => [
+      page.slug,
+      page.source,
+      // Injected callers normally derive these from `source`, but include the
+      // parsed read projection too so a test/tool that edits a LoadedPage body
+      // or identity without rewriting source cannot receive a stale result.
+      page.id,
+      page.frontmatter?.title ?? null,
+      page.body,
+    ]),
+  });
+  return createHash("sha256").update(material).digest("hex");
+}
+
+function cacheCrossLinkScan(key: string, entry: CrossLinkScanCacheEntry): void {
+  crossLinkScanCache.delete(key);
+  crossLinkScanCache.set(key, entry);
+  while (crossLinkScanCache.size > CROSS_LINK_SCAN_CACHE_MAX) {
+    const oldest = crossLinkScanCache.keys().next().value;
+    if (oldest === undefined) break;
+    crossLinkScanCache.delete(oldest);
+  }
+}
+
+/** Test/diagnostic hook for deterministic cache and invalidation assertions. */
+export function _clearCrossLinkScanCache(): void {
+  crossLinkScanCache.clear();
+  crossLinkScanComputeCount = 0;
+}
+
+/** Read-only diagnostic used to prove in-flight/cache reuse in tests. */
+export function _getCrossLinkScanComputeCount(): number {
+  return crossLinkScanComputeCount;
+}
+
+/** Read-only cache-size hook for the bounded-LRU test. */
+export function _getCrossLinkScanCacheSize(): number {
+  return crossLinkScanCache.size;
+}
+
+function computeCrossLinkScan(
+  map: RoutingMap,
+  loaded: readonly LoadedPage[],
+  resolver: CrossLinkResolverIndex,
+): CrossLinkScan {
+  crossLinkScanComputeCount++;
   const nodeIds = new Set(map.pages.map((p) => p.id));
   const seen = new Set<string>();
   const edges: GraphEdge[] = [];
@@ -121,7 +183,7 @@ export async function scanCrossLinks(
     if (!page.frontmatter || page.body === null) continue;
 
     for (const props of extractCrossLinkProps(page.body)) {
-      const resolved = resolveCrossLink(props, map);
+      const resolved = resolveCrossLinkFromIndex(props, resolver);
       if (!resolved) {
         const target = props.page ?? props.id;
         if (target) {
@@ -145,6 +207,57 @@ export async function scanCrossLinks(
     }
   }
   return { edges, unresolved };
+}
+
+/**
+ * The one `<CrossLink>` scan (ADR-0013): resolve every tag in every page body
+ * id-first with a title fallback, splitting the results into edges between
+ * real map pages and unresolved (dangling) links. Every Page-graph consumer —
+ * the knowledge graph view, the related rail's `linked` signal (COD-18), and
+ * the drift dashboard's graph health — projects from this scan, so they agree
+ * on what "cross-linked" and "dangling" mean.
+ *
+ * Edges need both endpoints in `map`; dangling detection covers every
+ * parseable page, id-stamped or not.
+ */
+export async function scanCrossLinks(
+  wikiDir: string,
+  map: RoutingMap,
+  pages?: LoadedPage[],
+): Promise<CrossLinkScan> {
+  const loaded = pages ?? (await loadWikiPages(wikiDir));
+  // Snapshot the exact read projections before any asynchronous work. A
+  // caller may reuse and mutate an injected array while an identical scan is
+  // in flight; computing from this snapshot keeps the key and result honest.
+  const scanMap: RoutingMap = {
+    ...map,
+    pages: map.pages.map((page) => ({ ...page })),
+  };
+  const scanPages: LoadedPage[] = loaded.map((page) => ({
+    slug: page.slug,
+    source: page.source,
+    frontmatter: page.frontmatter ? { ...page.frontmatter } : null,
+    body: page.body,
+    id: page.id,
+  }));
+  const key = crossLinkScanKey(wikiDir, scanMap, scanPages);
+  const cached = crossLinkScanCache.get(key);
+  if (cached) {
+    crossLinkScanCache.delete(key);
+    crossLinkScanCache.set(key, cached);
+    return cloneCrossLinkScan(await cached.promise);
+  }
+
+  const resolver = buildCrossLinkResolverIndex(scanMap);
+  const promise = Promise.resolve().then(() =>
+    computeCrossLinkScan(scanMap, scanPages, resolver),
+  );
+  const entry: CrossLinkScanCacheEntry = { promise };
+  cacheCrossLinkScan(key, entry);
+  promise.catch(() => {
+    if (crossLinkScanCache.get(key) === entry) crossLinkScanCache.delete(key);
+  });
+  return cloneCrossLinkScan(await promise);
 }
 
 /**
