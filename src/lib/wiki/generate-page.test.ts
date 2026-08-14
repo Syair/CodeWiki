@@ -146,6 +146,41 @@ describe("generatePage (fake agent)", () => {
     expect(streamed).toContain("title: Retry logic");
   });
 
+  it("rejects a generated Citation without a path and writes nothing", async () => {
+    const malformed = fence(
+      [
+        "---",
+        "title: Broken citation",
+        "type: module",
+        "generated_at_sha: abc123",
+        "---",
+        "",
+        'See <Citation symbol="login" />.',
+        "",
+      ].join("\n"),
+    );
+    const agent = createFakeAgent({ respond: malformed });
+    const extracted = extractMdx(malformed);
+    const result = await generatePage({
+      agent,
+      topic: "Broken citation",
+      cwd,
+      wikiDir,
+      git: fakeGit,
+      generatedAtSha: "fake123",
+      initialOutput: { source: extracted.source, complete: extracted.complete },
+    });
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.errors.join("\n")).toContain(
+        '<Citation>: missing required "path" attribute',
+      );
+    }
+    expect(agent.calls).toHaveLength(1);
+    await expect(readFile(join(wikiDir, "broken-citation.mdx"), "utf8")).rejects.toThrow();
+  });
+
   it("stamps a fresh overview as content when the agent injects an Area role", async () => {
     await mkdir(join(cwd, "src"), { recursive: true });
     await writeFile(join(cwd, "src", "auth.ts"), "export const auth = true;\n", "utf8");

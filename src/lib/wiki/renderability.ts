@@ -17,7 +17,10 @@ import {
   type ReactNode,
 } from "react";
 import type { Frontmatter } from "./schema";
-import { ALLOWED_COMPONENT_NAMES } from "./component-vocabulary";
+import {
+  ALLOWED_COMPONENT_NAMES,
+  validateComponentProps,
+} from "./component-vocabulary";
 import { compilePageWithComponents } from "./compile-core";
 import { validateComponents } from "./validate";
 
@@ -35,17 +38,23 @@ export type PageRenderabilityCheck =
   | { ok: false; errors: string[] };
 
 function validationComponents(charts: CapturedMermaid[]) {
-  const PassThrough = ({ children }: Record<string, unknown>) =>
-    children as ReactNode;
-  const CaptureMermaid = ({ chart, title }: Record<string, unknown>) => {
-    charts.push({ chart, title });
-    return null;
+  const validationComponent = (
+    name: string,
+    props: Record<string, unknown>,
+  ): ReactNode => {
+    const errors = validateComponentProps(name, props);
+    if (errors.length > 0) throw new Error(errors.join("\n"));
+    if (name === "Mermaid") {
+      charts.push({ chart: props.chart, title: props.title });
+      return null;
+    }
+    return props.children as ReactNode;
   };
 
   return Object.fromEntries(
     ALLOWED_COMPONENT_NAMES.map((name) => [
       name,
-      name === "Mermaid" ? CaptureMermaid : PassThrough,
+      (props: Record<string, unknown>) => validationComponent(name, props),
     ]),
   ) as Record<string, ComponentType<Record<string, unknown>>>;
 }

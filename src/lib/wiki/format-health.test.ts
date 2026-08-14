@@ -174,6 +174,20 @@ describe("checkAllPagesFormat", () => {
     expect(malformed[0].errors.length).toBeGreaterThan(0);
   });
 
+  it("lists a page with a malformed Citation in the drift health sweep", async () => {
+    await writeFile(
+      join(wikiDir, "bad-citation.mdx"),
+      `${validPage}\nSee <Citation symbol="login" />.\n`,
+      "utf8",
+    );
+
+    const malformed = await checkAllPagesFormat(wikiDir);
+    expect(malformed.map((page) => page.slug)).toEqual(["bad-citation"]);
+    expect(malformed[0].errors.join("\n")).toContain(
+      '<Citation>: missing required "path" attribute',
+    );
+  });
+
   it("returns empty for a healthy wiki", async () => {
     await writeFile(join(wikiDir, "good.mdx"), validPage, "utf8");
     expect(await checkAllPagesFormat(wikiDir)).toEqual([]);

@@ -85,4 +85,34 @@ describe("checkPageRenderability", () => {
       }
     }
   });
+
+  it("rejects a Citation without its required path before reader render", async () => {
+    const result = await checkPageRenderability(page('<Citation symbol="login" />'));
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.errors.join("\n")).toContain(
+        '<Citation>: missing required "path" attribute',
+      );
+    }
+  });
+
+  it("rejects empty or non-string Citation paths", async () => {
+    for (const body of ['<Citation path="" />', "<Citation path={42} />"]) {
+      const result = await checkPageRenderability(page(body));
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.errors.join("\n")).toContain('"path"');
+    }
+  });
+
+  it("enforces required props across the vocabulary", async () => {
+    const result = await checkPageRenderability(
+      page('<CodeEmbed symbol="login">source</CodeEmbed>'),
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.errors.join("\n")).toContain(
+        '<CodeEmbed>: missing required "path" attribute',
+      );
+    }
+  });
 });

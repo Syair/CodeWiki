@@ -9,7 +9,7 @@ import { listPagesWithFrontmatter } from "@/lib/wiki/wiki-pages";
 import { loadWikiPagesCached } from "@/lib/wiki/wiki-index";
 import { type CompiledPage } from "@/lib/wiki/render";
 import { compilePageCached } from "@/lib/wiki/compile-cache";
-import { validateComponents } from "@/lib/wiki/validate";
+import { checkPageFormat } from "@/lib/wiki/format-health";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { checkPageDrift } from "@/lib/drift";
 import { relatedPagesForReader } from "@/lib/wiki/related";
@@ -41,12 +41,6 @@ export default async function WikiPage({
     redirect(withSearchParams(canonicalUrl, await searchParams));
   }
 
-  // The full corpus is still needed by the sidebar and related rail. Start it
-  // alongside independent git work so it overlaps the selected page's compile
-  // instead of blocking identity resolution.
-  const loadedPromise = loadWikiPagesCached(wikiDir);
-  const currentHeadShaPromise = systemGit.headSha(cwd);
-
   // An externally-edited page can stop being valid wiki MDX; that must never
   // crash the reader. Run the same renderability gate as `checkPageFormat`
   // (ADR-0007), including Mermaid grammar validation,
@@ -54,7 +48,25 @@ export default async function WikiPage({
   // fine but throw mid-React-render, and the compile catches broken
   // frontmatter/MDX. On failure, fall back to the malformed view, which names
   // what's wrong and offers the one-click reformat repair.
-  const componentCheck = validateComponents(raw.source);
+  let format: Awaited<ReturnType<typeof checkPageFormat>>;
+  try {
+    format = await checkPageFormat(raw.source);
+  } catch (err) {
+    format = {
+      ok: false,
+      errors: [err instanceof Error ? err.message : String(err)],
+    };
+  }
+  if (!format.ok) {
+    return <MalformedPageView slug={raw.slug} errors={format.errors} source={raw.source} />;
+  }
+
+  // The full corpus is still needed by the sidebar and related rail. Start it
+  // alongside independent git work so it overlaps the selected page's compile
+  // instead of blocking identity resolution.
+  const loadedPromise = loadWikiPagesCached(wikiDir);
+  const currentHeadShaPromise = systemGit.headSha(cwd);
+
   let compiled: CompiledPage | null = null;
   let compileError: string | null = null;
   try {
@@ -62,9 +74,8 @@ export default async function WikiPage({
   } catch (err) {
     compileError = err instanceof Error ? err.message : String(err);
   }
-  if (!componentCheck.ok || compiled === null) {
+  if (compiled === null) {
     const errors = [
-      ...(componentCheck.ok ? [] : componentCheck.errors),
       ...(compileError ? [compileError] : []),
     ];
     return <MalformedPageView slug={raw.slug} errors={errors} source={raw.source} />;
