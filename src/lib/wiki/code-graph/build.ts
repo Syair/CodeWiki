@@ -17,7 +17,12 @@ import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { systemGit, type GitPort } from "@/lib/git";
 import { clustersPath } from "@/lib/wiki/layout";
-import { buildImportEdges, readImportSourceFile } from "./imports";
+import {
+  buildImportEdges,
+  loadModuleResolutionConfig,
+  readImportSourceFile,
+  type ModuleResolutionOptions,
+} from "./imports";
 import { partitionFiles, type Area, type PartitionOptions } from "./cluster";
 import { rankLoadBearing, type GodNode } from "./god-nodes";
 import { findImportCycles, type ImportCycle } from "./cycles";
@@ -33,11 +38,11 @@ export type ClusterArtifact = {
 
 export { CLUSTERS_FILE } from "@/lib/wiki/layout";
 
-export type CodeGraphBuildOptions = PartitionOptions & {
-  alias?: Record<string, string>;
-  /** Maximum concurrent bounded source read/extraction tasks for the cold graph. */
-  importConcurrency?: number;
-};
+export type CodeGraphBuildOptions = PartitionOptions &
+  ModuleResolutionOptions & {
+    /** Maximum concurrent bounded source read/extraction tasks for the cold graph. */
+    importConcurrency?: number;
+  };
 
 /** Progress emitted while the repository graph is prepared for bootstrap. */
 export type CodeGraphProgress = {
@@ -75,6 +80,8 @@ export async function computeAreas(
 ): Promise<{ areas: Area[]; fileCount: number; godNodes: GodNode[]; cycles: ImportCycle[] }> {
   const { nodes, edges } = await buildImportEdges(files, read, {
     alias: opts.alias,
+    baseUrl: opts.baseUrl,
+    paths: opts.paths,
     concurrency: opts.importConcurrency,
     onFileProgress: ({ completed, total }) =>
       onProgress?.({
@@ -85,7 +92,10 @@ export async function computeAreas(
       }),
   });
   onProgress?.({ stage: "clustering", completed: 0, total: 1 });
-  const areas = partitionFiles(nodes, edges, opts);
+  // An edgeless graph has no evidence for Areas.  Keep partitionFiles' pure
+  // singleton folding behaviour for refresh callers, but bootstrap must stop
+  // before that fallback can fabricate one Area from unrelated files.
+  const areas = edges.length === 0 ? [] : partitionFiles(nodes, edges, opts);
   const godNodes = rankLoadBearing(nodes, edges);
   const cycles = findImportCycles(edges);
   onProgress?.({ stage: "clustering", completed: 1, total: 1, activeUnits: [] });
@@ -100,10 +110,16 @@ export async function buildCodeGraphAreas(
 ): Promise<{ areas: Area[]; fileCount: number; godNodes: GodNode[]; cycles: ImportCycle[] }> {
   onProgress?.({ stage: "indexing", completed: 0 });
   const files = await listTrackedFiles(cwd);
+  const config = await loadModuleResolutionConfig(cwd);
+  const resolution = {
+    ...opts,
+    baseUrl: opts.baseUrl ?? config.baseUrl,
+    paths: opts.paths ?? config.paths,
+  };
   const result = await computeAreas(
     files,
     (p) => readImportSourceFile(join(cwd, p)),
-    opts,
+    resolution,
     onProgress,
   );
   return result;

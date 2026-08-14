@@ -73,6 +73,15 @@ export type PartitionOptions = {
   minCohesionSize?: number;
   /** Seed for the deterministic RNG, so partitions are reproducible. */
   seed?: number;
+  /** Optional operation counters for deterministic partition-performance tests. */
+  stats?: PartitionStats;
+};
+
+/** Counters for the incremental tiny-community index (not wall-clock timing). */
+export type PartitionStats = {
+  tinyIndexBuilds: number;
+  tinyMembershipUpdates: number;
+  tinyMerges: number;
 };
 
 /** Small seeded PRNG (mulberry32) — deterministic Louvain across runs. */
@@ -140,25 +149,135 @@ function largestOther(communities: CommMap, exclude: number): number | null {
   return best;
 }
 
-function mergeInto(communities: CommMap, from: number, to: number): void {
-  communities.get(to)!.push(...communities.get(from)!);
+function mergeInto(
+  communities: CommMap,
+  from: number,
+  to: number,
+  nodeComm?: Map<string, number>,
+  stats?: PartitionStats,
+): void {
+  const moved = communities.get(from)!;
+  communities.get(to)!.push(...moved);
+  if (nodeComm) {
+    for (const file of moved) {
+      nodeComm.set(file, to);
+      if (stats) stats.tinyMembershipUpdates += 1;
+    }
+  }
+  if (stats) stats.tinyMerges += 1;
   communities.delete(from);
 }
 
+type TinyHeapEntry = { id: number; size: number };
+
+/** Max-heap ordered by community size, then original map insertion order. */
+type TinyCommunityIndex = {
+  order: Map<number, number>;
+  heap: TinyHeapEntry[];
+};
+
+function heapBefore(a: TinyHeapEntry, b: TinyHeapEntry, order: Map<number, number>): boolean {
+  return a.size > b.size || (a.size === b.size && order.get(a.id)! < order.get(b.id)!);
+}
+
+function heapPush(heap: TinyHeapEntry[], entry: TinyHeapEntry, order: Map<number, number>): void {
+  heap.push(entry);
+  let i = heap.length - 1;
+  while (i > 0) {
+    const parent = Math.floor((i - 1) / 2);
+    if (!heapBefore(heap[i], heap[parent], order)) break;
+    [heap[i], heap[parent]] = [heap[parent], heap[i]];
+    i = parent;
+  }
+}
+
+function heapPop(heap: TinyHeapEntry[], order: Map<number, number>): TinyHeapEntry | undefined {
+  const top = heap[0];
+  const last = heap.pop();
+  if (heap.length > 0 && last) {
+    heap[0] = last;
+    let i = 0;
+    while (true) {
+      const left = i * 2 + 1;
+      const right = left + 1;
+      let best = i;
+      if (left < heap.length && heapBefore(heap[left], heap[best], order)) best = left;
+      if (right < heap.length && heapBefore(heap[right], heap[best], order)) best = right;
+      if (best === i) break;
+      [heap[i], heap[best]] = [heap[best], heap[i]];
+      i = best;
+    }
+  }
+  return top;
+}
+
+function createTinyCommunityIndex(communities: CommMap): TinyCommunityIndex {
+  const index: TinyCommunityIndex = { order: new Map(), heap: [] };
+  let order = 0;
+  for (const [id, files] of communities) {
+    index.order.set(id, order++);
+    heapPush(index.heap, { id, size: files.length }, index.order);
+  }
+  return index;
+}
+
+function refreshTinyCommunityIndex(
+  index: TinyCommunityIndex,
+  communities: CommMap,
+  id: number,
+): void {
+  const files = communities.get(id);
+  if (files) heapPush(index.heap, { id, size: files.length }, index.order);
+}
+
+/** Largest live community other than `exclude`, with lazy heap deletion. */
+function largestOtherIndexed(
+  index: TinyCommunityIndex,
+  communities: CommMap,
+  exclude: number,
+): number | null {
+  const held: TinyHeapEntry[] = [];
+  let best: number | null = null;
+  while (index.heap.length > 0) {
+    const entry = heapPop(index.heap, index.order);
+    if (!entry) break;
+    const files = communities.get(entry.id);
+    if (!files || files.length !== entry.size) continue;
+    held.push(entry);
+    if (entry.id !== exclude) {
+      best = entry.id;
+      break;
+    }
+  }
+  for (const entry of held) heapPush(index.heap, entry, index.order);
+  return best;
+}
+
 /** Fold communities smaller than `minSize` into their strongest neighbour. */
-function mergeTiny(graph: Graph, communities: CommMap, minSize: number): void {
+function mergeTiny(
+  graph: Graph,
+  communities: CommMap,
+  minSize: number,
+  stats?: PartitionStats,
+): void {
   let changed = true;
+  // The inverse is stable as communities merge: only files in the removed
+  // (tiny) source need reassignment. Rebuilding it after every merge made a
+  // repository of singleton files quadratic in its file count.
+  const nodeComm = invert(communities);
+  const largestIndex = createTinyCommunityIndex(communities);
+  if (stats) stats.tinyIndexBuilds += 1;
   while (changed) {
     changed = false;
     if (communities.size <= 1) return;
-    const nodeComm = invert(communities);
     for (const [c, files] of communities) {
       if (files.length >= minSize) continue;
       const target =
         strongestNeighbour(connectingWeights(graph, files, nodeComm, c)) ??
-        largestOther(communities, c);
+        largestOtherIndexed(largestIndex, communities, c);
       if (target === null) continue;
-      mergeInto(communities, c, target);
+      mergeInto(communities, c, target, nodeComm, stats);
+      refreshTinyCommunityIndex(largestIndex, communities, target);
       changed = true;
       break; // map mutated — restart the scan
     }
@@ -376,7 +495,7 @@ export function partitionFiles(
     resolution,
     seed,
   });
-  mergeTiny(graph, split, minSize);
+  mergeTiny(graph, split, minSize, opts.stats);
   capCount(graph, split, maxAreas);
 
   return [...split.values()]

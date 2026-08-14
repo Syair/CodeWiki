@@ -18,7 +18,8 @@
  * and are a documented follow-up on COD-34.
  */
 
-import { open } from "node:fs/promises";
+import { open, readFile } from "node:fs/promises";
+import { dirname, relative, resolve as resolveFs } from "node:path";
 import { withTree, langForPath, type LangId } from "@/lib/drift/treesitter";
 import type { Node } from "web-tree-sitter";
 
@@ -96,7 +97,7 @@ export function isGraphNodePath(path: string): boolean {
  * the new key. Reuse therefore requires the entry's `policy` to equal the
  * live version.
  */
-export const IMPORT_GRAPH_POLICY_VERSION = "4";
+export const IMPORT_GRAPH_POLICY_VERSION = "5";
 
 /** Maximum source bytes admitted to the tree-sitter import extractor. */
 export const MAX_IMPORT_SOURCE_BYTES = 2_000_000;
@@ -191,6 +192,258 @@ function normalizePath(path: string): string {
 function dirOf(path: string): string {
   const i = path.lastIndexOf("/");
   return i === -1 ? "" : path.slice(0, i);
+}
+
+/**
+ * Module-resolution paths are configuration, not arbitrary filesystem paths.
+ * Keep them repo-relative even when a config contains `..`, an absolute path,
+ * or a Windows path written from another platform.  Returning `null` for an
+ * unsafe candidate makes an import look external rather than allowing it to
+ * manufacture an edge outside the tracked file set.
+ */
+function safeRepoPath(value: string): string | null {
+  if (value.includes("\0") || /^[\\/]/.test(value) || /^[A-Za-z]:[\\/]/.test(value)) {
+    return null;
+  }
+  const out: string[] = [];
+  for (const part of value.replaceAll("\\", "/").split("/")) {
+    if (part === "" || part === ".") continue;
+    if (part === "..") {
+      if (out.length === 0) return null;
+      out.pop();
+      continue;
+    }
+    out.push(part);
+  }
+  return out.join("/");
+}
+
+function safeJoinRepo(base: string, value: string): string | null {
+  if (/^[\\/]/.test(value) || /^[A-Za-z]:[\\/]/.test(value)) return null;
+  return safeRepoPath(base ? `${base}/${value}` : value);
+}
+
+/** Compiler options used by the TypeScript/JavaScript module resolver. */
+export type ModuleResolutionOptions = {
+  /** Additional prefix aliases, merged after the built-in `@/` alias. */
+  alias?: Record<string, string>;
+  /** Repo-relative base URL for bare TypeScript/JavaScript imports. */
+  baseUrl?: string;
+  /** TypeScript `compilerOptions.paths` patterns and their target arrays. */
+  paths?: Record<string, readonly string[]>;
+};
+
+/** A safe, repo-relative module-resolution config loaded from tsconfig/jsconfig. */
+export type ModuleResolutionConfig = {
+  baseUrl?: string;
+  paths?: Record<string, string[]>;
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Strip JSONC comments while preserving string contents. */
+function stripJsonComments(source: string): string {
+  let out = "";
+  let quote: string | null = null;
+  let escaped = false;
+  let lineComment = false;
+  let blockComment = false;
+  for (let i = 0; i < source.length; i++) {
+    const ch = source[i];
+    const next = source[i + 1];
+    if (lineComment) {
+      if (ch === "\n" || ch === "\r") {
+        lineComment = false;
+        out += ch;
+      } else {
+        out += " ";
+      }
+      continue;
+    }
+    if (blockComment) {
+      if (ch === "*" && next === "/") {
+        blockComment = false;
+        out += "  ";
+        i++;
+      } else {
+        out += ch === "\n" || ch === "\r" ? ch : " ";
+      }
+      continue;
+    }
+    if (quote) {
+      out += ch;
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      out += ch;
+    } else if (ch === "/" && next === "/") {
+      lineComment = true;
+      out += "  ";
+      i++;
+    } else if (ch === "/" && next === "*") {
+      blockComment = true;
+      out += "  ";
+      i++;
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+/** Remove trailing commas outside string literals from JSONC. */
+function stripTrailingCommas(source: string): string {
+  let out = "";
+  let quote: string | null = null;
+  let escaped = false;
+  for (let i = 0; i < source.length; i++) {
+    const ch = source[i];
+    if (quote) {
+      out += ch;
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      out += ch;
+      continue;
+    }
+    if (ch === ",") {
+      let j = i + 1;
+      while (j < source.length && /\s/.test(source[j])) j++;
+      if (source[j] === "}" || source[j] === "]") continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+function parseJsonc(source: string): Record<string, unknown> | null {
+  try {
+    const value = JSON.parse(stripTrailingCommas(stripJsonComments(source))) as unknown;
+    return isRecord(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function repoRelativeFsPath(cwd: string, absolutePath: string): string | null {
+  const rel = relative(cwd, absolutePath);
+  if (!rel || rel === ".") return "";
+  return safeRepoPath(rel);
+}
+
+function configPathTarget(
+  cwd: string,
+  configDir: string,
+  value: string,
+): string | null {
+  const dir = repoRelativeFsPath(cwd, configDir);
+  if (dir === null) return null;
+  return safeJoinRepo(dir, value);
+}
+
+type LoadedResolution = ModuleResolutionConfig;
+
+/**
+ * Read one JSONC config and its relative `extends` chain. Package extends are
+ * intentionally ignored: they resolve through node_modules rather than the
+ * target repository and would make the graph depend on an ambient install.
+ */
+async function readResolutionConfig(
+  cwd: string,
+  configPath: string,
+  seen: Set<string>,
+  depth: number,
+): Promise<LoadedResolution | null> {
+  if (depth > 16 || seen.has(configPath)) return null;
+  seen.add(configPath);
+  let raw: Record<string, unknown> | null;
+  try {
+    raw = parseJsonc(await readFile(configPath, "utf8"));
+  } catch {
+    return null;
+  }
+  if (!raw) return null;
+
+  let inherited: LoadedResolution = {};
+  const extendsRef = raw.extends;
+  if (typeof extendsRef === "string" && extendsRef.startsWith(".")) {
+    const parentWithoutExt = resolveFs(dirname(configPath), extendsRef);
+    const parentRel = repoRelativeFsPath(cwd, parentWithoutExt);
+    if (parentRel !== null) {
+      const candidates = extendsRef.endsWith(".json")
+        ? [parentWithoutExt]
+        : [parentWithoutExt, `${parentWithoutExt}.json`];
+      for (const candidate of candidates) {
+        try {
+          inherited =
+            (await readResolutionConfig(cwd, candidate, seen, depth + 1)) ?? inherited;
+          if (inherited.baseUrl !== undefined || inherited.paths !== undefined) break;
+        } catch {
+          // An unreadable parent is equivalent to a config with no resolution
+          // options; child settings still remain useful.
+        }
+      }
+    }
+  }
+
+  const compiler = isRecord(raw.compilerOptions) ? raw.compilerOptions : {};
+  const configDir = dirname(configPath);
+  const configDirRel = repoRelativeFsPath(cwd, configDir);
+  if (configDirRel === null) return inherited;
+
+  let baseUrl = inherited.baseUrl;
+  if (typeof compiler.baseUrl === "string") {
+    baseUrl = configPathTarget(cwd, configDir, compiler.baseUrl) ?? inherited.baseUrl;
+  }
+
+  const configuredPaths = compiler.paths;
+  let paths = inherited.paths ? { ...inherited.paths } : undefined;
+  if (isRecord(configuredPaths)) {
+    const targetBase =
+      typeof compiler.baseUrl === "string"
+        ? baseUrl ?? configDirRel
+        : inherited.baseUrl ?? configDirRel;
+    if (baseUrl === undefined) baseUrl = targetBase;
+    const own: Record<string, string[]> = {};
+    for (const [pattern, rawTargets] of Object.entries(configuredPaths)) {
+      const targetList = Array.isArray(rawTargets)
+        ? rawTargets.filter((target): target is string => typeof target === "string")
+        : typeof rawTargets === "string"
+          ? [rawTargets]
+          : [];
+      const safeTargets = targetList.filter(
+        (target) => safeJoinRepo(targetBase, target) !== null,
+      );
+      if (safeTargets.length > 0) own[pattern] = safeTargets;
+    }
+    paths = { ...(paths ?? {}), ...own };
+  }
+  return {
+    ...(baseUrl === undefined ? {} : { baseUrl }),
+    ...(paths === undefined ? {} : { paths }),
+  };
+}
+
+/** Load `tsconfig.json` (or `jsconfig.json`) module-resolution options safely. */
+export async function loadModuleResolutionConfig(
+  cwd: string,
+): Promise<ModuleResolutionConfig> {
+  for (const name of ["tsconfig.json", "jsconfig.json"]) {
+    const path = resolveFs(cwd, name);
+    const result = await readResolutionConfig(cwd, path, new Set(), 0);
+    if (result) return result;
+  }
+  return {};
 }
 
 /**
@@ -326,38 +579,105 @@ function resolvePySpecifier(
  * repo-relative path, or null when the specifier is external or unresolvable.
  *
  * `alias` maps a prefix to a repo dir (default `@/` → `src/`, the convention in
- * this codebase and most Next.js projects). Python resolution is module-syntax
- * arithmetic instead — see {@link resolvePySpecifier}.
+ * this codebase and most Next.js projects). TypeScript/JavaScript `baseUrl` and
+ * `paths` follow the same extension/index candidates, with exact patterns and
+ * longest-prefix wildcard patterns taking deterministic precedence. Python
+ * resolution is module-syntax arithmetic instead — see
+ * {@link resolvePySpecifier}.
  */
 export function resolveSpecifier(
   importer: string,
   specifier: string,
   files: ReadonlySet<string>,
-  opts: { alias?: Record<string, string>; kind?: "js" | "py" } = {},
+  opts: ModuleResolutionOptions & { kind?: "js" | "py" } = {},
 ): string | null {
-  const alias = opts.alias ?? { "@/": "src/" };
   const kind = opts.kind ?? "js";
   if (kind === "py") return resolvePySpecifier(importer, specifier, files);
 
-  let base: string | null = null;
   if (specifier.startsWith(".")) {
     // Relative import — resolve against the importer's directory.
-    base = normalizePath(`${dirOf(importer)}/${specifier}`);
-  } else {
-    for (const [prefix, target] of Object.entries(alias)) {
-      if (specifier.startsWith(prefix)) {
-        base = normalizePath(target + specifier.slice(prefix.length));
-        break;
+    const base = safeRepoPath(`${dirOf(importer)}/${specifier}`);
+    if (base === null) return null;
+    for (const suffix of CANDIDATE_SUFFIXES.js) {
+      const cand = normalizePath(base + suffix);
+      if (files.has(cand)) return cand;
+    }
+    return null;
+  }
+
+  /** Try candidates in TypeScript's deterministic target order. */
+  const tryBase = (base: string | null): string | null => {
+    if (base === null) return null;
+    for (const suffix of CANDIDATE_SUFFIXES.js) {
+      const cand = normalizePath(base + suffix);
+      if (files.has(cand)) return cand;
+    }
+    return null;
+  };
+
+  // Exact paths patterns win. Wildcards are then ordered by longest literal
+  // prefix (with a lexical tie-break) so object insertion order cannot change
+  // the graph. Targets retain the config's declared order.
+  const pathEntries = Object.entries(opts.paths ?? {})
+    .filter(([pattern, targets]) => pattern.length > 0 && targets.length > 0)
+    .sort(([a], [b]) => {
+      const aWild = a.indexOf("*");
+      const bWild = b.indexOf("*");
+      if (aWild === -1 && bWild !== -1) return -1;
+      if (aWild !== -1 && bWild === -1) return 1;
+      if (aWild === -1 && bWild === -1) return a.localeCompare(b);
+      const prefix = b.slice(0, bWild).length - a.slice(0, aWild).length;
+      return prefix || a.localeCompare(b);
+    });
+  for (const [pattern, targets] of pathEntries) {
+    const wildcard = pattern.indexOf("*");
+    let substitution: string | null = null;
+    if (wildcard === -1) {
+      if (specifier === pattern) substitution = "";
+    } else {
+      // TS `paths` patterns contain at most one `*`; reject malformed patterns
+      // instead of resolving an ambiguous replacement.
+      if (pattern.indexOf("*", wildcard + 1) !== -1) continue;
+      const prefix = pattern.slice(0, wildcard);
+      const suffix = pattern.slice(wildcard + 1);
+      if (specifier.startsWith(prefix) && specifier.endsWith(suffix)) {
+        substitution = specifier.slice(prefix.length, specifier.length - suffix.length);
       }
     }
+    if (substitution === null) continue;
+    for (const target of targets) {
+      const replacement = target.includes("*")
+        ? target.replace("*", substitution)
+        : target;
+      const base =
+        opts.baseUrl !== undefined
+          ? safeJoinRepo(opts.baseUrl, replacement)
+          : safeRepoPath(replacement);
+      const resolved = tryBase(base);
+      if (resolved) return resolved;
+    }
   }
-  if (base === null) return null; // bare specifier → external package
 
-  for (const suffix of CANDIDATE_SUFFIXES.js) {
-    const cand = normalizePath(base + suffix);
-    if (files.has(cand)) return cand;
+  // `baseUrl` also permits bare imports when no paths pattern matches.
+  const fromBaseUrl = opts.baseUrl !== undefined
+    ? tryBase(safeJoinRepo(opts.baseUrl, specifier))
+    : null;
+  if (fromBaseUrl) return fromBaseUrl;
+
+  // Preserve the historical @/ convention as a fallback even when a config
+  // supplies paths. Explicit aliases override it by prefix and precedence.
+  const aliases = { "@/": "src/", ...(opts.alias ?? {}) };
+  const aliasEntries = Object.entries(aliases).sort(
+    ([a], [b]) => b.length - a.length || a.localeCompare(b),
+  );
+  for (const [prefix, target] of aliasEntries) {
+    if (!specifier.startsWith(prefix)) continue;
+    const base = safeRepoPath(target + specifier.slice(prefix.length));
+    const resolved = tryBase(base);
+    if (resolved) return resolved;
   }
-  return null;
+
+  return null; // bare specifier → external package
 }
 
 /** Walk an import/from node tree and collect raw module specifiers. */
@@ -466,6 +786,8 @@ export async function buildImportEdges(
   read: (path: string) => Promise<string>,
   opts: {
     alias?: Record<string, string>;
+    baseUrl?: string;
+    paths?: Record<string, readonly string[]>;
   /** Maximum number of bounded source read/extraction tasks in flight (clamped safely). */
     concurrency?: number;
     onFileProgress?: (progress: { completed: number; total: number }) => void;
@@ -576,14 +898,24 @@ export async function buildImportEdges(
     for (const spec of specs) {
       let to: string | null;
       if (spec.startsWith(".")) {
-        to = resolveSpecifier(file, spec, fileSet, { alias: opts.alias, kind });
+        to = resolveSpecifier(file, spec, fileSet, {
+          alias: opts.alias,
+          baseUrl: opts.baseUrl,
+          paths: opts.paths,
+          kind,
+        });
       } else {
         const memoKey = `${kind}\0${spec}`;
         const cached = absoluteResolution.get(memoKey);
         to =
           cached !== undefined
             ? cached
-            : resolveSpecifier(file, spec, fileSet, { alias: opts.alias, kind });
+            : resolveSpecifier(file, spec, fileSet, {
+                alias: opts.alias,
+                baseUrl: opts.baseUrl,
+                paths: opts.paths,
+                kind,
+              });
         if (cached === undefined) absoluteResolution.set(memoKey, to);
       }
       if (!to || to === file) continue;

@@ -1,6 +1,6 @@
 import Graph from "graphology";
 import { describe, expect, it } from "vitest";
-import { cohesion, defaultMaxAreas, partitionFiles } from "./cluster";
+import { cohesion, defaultMaxAreas, partitionFiles, type PartitionStats } from "./cluster";
 import type { ImportEdge } from "./imports";
 
 /** A fully-connected clique of `n` files, plus the edges to wire it. */
@@ -197,6 +197,27 @@ describe("partitionFiles", () => {
     // No edges → folded into a single Area by the tiny-merge fallback.
     expect(areas).toHaveLength(1);
     expect(areas[0].files).toEqual(["x", "y"]);
+  });
+
+  it("updates the tiny-community index incrementally at singleton scale", () => {
+    const nodes = Array.from({ length: 3000 }, (_, i) => `singleton-${i}`);
+    const stats: PartitionStats = {
+      tinyIndexBuilds: 0,
+      tinyMembershipUpdates: 0,
+      tinyMerges: 0,
+    };
+    const areas = partitionFiles(nodes, [], {
+      minClusterSize: 3,
+      maxAreas: 1,
+      stats,
+    });
+    expect(areas).toHaveLength(1);
+    expect(areas[0].files).toHaveLength(nodes.length);
+    // The old implementation rebuilt the inverse for every singleton merge;
+    // one initial index plus O(n) membership moves is the intended bound.
+    expect(stats.tinyIndexBuilds).toBe(1);
+    expect(stats.tinyMerges).toBeLessThan(nodes.length);
+    expect(stats.tinyMembershipUpdates).toBeLessThan(nodes.length * 3);
   });
 });
 

@@ -62,6 +62,31 @@ describe("computeAreas", () => {
       expect.arrayContaining(Object.keys(sources)),
     );
   });
+
+  it("rejects a Go/Rust-style repository with no resolvable import edges", async () => {
+    const { areas, fileCount, godNodes, cycles } = await computeAreas(
+      ["cmd/main.go", "src/lib.rs"],
+      async () => "package main",
+    );
+    expect(fileCount).toBe(2);
+    expect(areas).toEqual([]);
+    expect(godNodes.every((node) => node.inDegree === 0 && node.outDegree === 0)).toBe(true);
+    expect(cycles).toEqual([]);
+  });
+
+  it("keeps a genuinely connected one-community graph", async () => {
+    const sources: Record<string, string> = {
+      "src/main.ts": `import "./service";`,
+      "src/service.ts": `export const service = true;`,
+    };
+    const { areas } = await computeAreas(
+      Object.keys(sources),
+      async (p) => sources[p],
+      { minClusterSize: 1, maxAreas: 1 },
+    );
+    expect(areas).toHaveLength(1);
+    expect(areas[0].files).toEqual(["src/main.ts", "src/service.ts"]);
+  });
 });
 
 describe("clusters artifact", () => {

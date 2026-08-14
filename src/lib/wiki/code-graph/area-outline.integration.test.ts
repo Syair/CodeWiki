@@ -106,4 +106,43 @@ describe("bootstrapCodeGraph (end-to-end, fake LLM)", () => {
     expect(namingPrompt).toContain("Load-bearing files");
     expect(namingPrompt).toMatch(/src\/[ab]\/(three|r)\.ts \(imported by 2\)/);
   });
+
+  it("fails explicitly when Go/Rust files produce no resolvable imports", async () => {
+    const nativeDir = await mkdtemp(join(tmpdir(), "cw-area-native-"));
+    try {
+      await writeFile(join(nativeDir, "main.go"), "package main\n", "utf8");
+      await writeFile(join(nativeDir, "lib.rs"), "pub fn run() {}\n", "utf8");
+      await git(nativeDir, "init -q");
+      await git(nativeDir, "add -A");
+      await git(nativeDir, 'commit -q -m "init"');
+
+      const result = await bootstrapCodeGraph({
+        cwd: nativeDir,
+        wikiDir: join(nativeDir, WIKI_DIR),
+        survey: "# Survey\nA native repo with no supported import edges.",
+        agent: fakeNamer,
+        now: new Date("2026-06-23T00:00:00.000Z"),
+      });
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.error).toContain("no-resolvable-imports");
+    } finally {
+      await rm(nativeDir, { recursive: true, force: true });
+    }
+  });
+
+  it("accepts a connected graph even when partitioning leaves one Area", async () => {
+    const result = await bootstrapCodeGraph({
+      cwd: dir,
+      wikiDir: join(dir, WIKI_DIR),
+      survey: "# Survey\nA connected repository.",
+      agent: fakeNamer,
+      partition: { minClusterSize: 3, maxAreas: 1 },
+      now: new Date("2026-06-23T00:00:00.000Z"),
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.areas).toHaveLength(1);
+    expect(result.pages).toHaveLength(1);
+  });
 });

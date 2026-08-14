@@ -8,6 +8,7 @@ import {
   IMPORT_GRAPH_POLICY_VERSION,
   MAX_IMPORT_CONCURRENCY,
   MAX_IMPORT_SOURCE_BYTES,
+  loadModuleResolutionConfig,
   readImportSourceFile,
   isExcluded,
   resolveSpecifier,
@@ -101,6 +102,98 @@ describe("resolveSpecifier", () => {
   it("drops bare (external) specifiers", () => {
     expect(resolveSpecifier("src/lib/c.ts", "react", files)).toBeNull();
     expect(resolveSpecifier("src/lib/c.ts", "next/link", files)).toBeNull();
+  });
+
+  it("resolves TypeScript paths/baseUrl with deterministic precedence", () => {
+    const ts = new Set([
+      "src/lib/a.ts",
+      "src/exact/special.ts",
+      "src/utils.ts",
+      "src/fallback.ts",
+    ]);
+    expect(
+      resolveSpecifier("src/app.ts", "@lib/a", ts, {
+        paths: { "@lib/*": ["lib/*"] },
+        baseUrl: "src",
+      }),
+    ).toBe("src/lib/a.ts");
+    expect(
+      resolveSpecifier("src/app.ts", "utils", ts, { baseUrl: "src" }),
+    ).toBe("src/utils.ts");
+    expect(
+      resolveSpecifier("src/app.ts", "@/special", ts, {
+        baseUrl: "src",
+        paths: {
+          "@/*": ["fallback/*"],
+          "@/special": ["exact/special"],
+        },
+      }),
+    ).toBe("src/exact/special.ts");
+    // A paths miss still keeps the repository's historical @/ alias.
+    expect(
+      resolveSpecifier("src/app.ts", "@/fallback", ts, {
+        paths: { "@lib/*": ["src/lib/*"] },
+      }),
+    ).toBe("src/fallback.ts");
+  });
+
+  it("rejects paths that escape the repository", () => {
+    const files = new Set(["outside.ts", "src/ok.ts"]);
+    expect(
+      resolveSpecifier("src/app.ts", "@bad/thing", files, {
+        baseUrl: "src",
+        paths: { "@bad/*": ["../../outside/*"] },
+      }),
+    ).toBeNull();
+    expect(
+      resolveSpecifier("src/app.ts", "@abs/thing", files, {
+        paths: { "@abs/*": ["/tmp/*"] },
+      }),
+    ).toBeNull();
+  });
+
+  it("loads JSONC tsconfig paths through a relative extends chain", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "cw-module-config-"));
+    try {
+      await writeFile(
+        join(dir, "base.json"),
+        '{\n  "compilerOptions": {\n    "baseUrl": "./src",\n    "paths": { "@core/*": ["core/*",], },\n  },\n}\n',
+        "utf8",
+      );
+      await writeFile(
+        join(dir, "tsconfig.json"),
+        '{\n  // inherited module resolution\n  "extends": "./base.json",\n}\n',
+        "utf8",
+      );
+      const config = await loadModuleResolutionConfig(dir);
+      expect(config).toEqual({
+        baseUrl: "src",
+        paths: { "@core/*": ["core/*"] },
+      });
+      expect(
+        resolveSpecifier("src/app.ts", "@core/service", new Set(["src/core/service.ts"]), config),
+      ).toBe("src/core/service.ts");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps a root-relative baseUrl usable for bare imports", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "cw-root-config-"));
+    try {
+      await writeFile(
+        join(dir, "jsconfig.json"),
+        '{ "compilerOptions": { "baseUrl": "." } }',
+        "utf8",
+      );
+      const config = await loadModuleResolutionConfig(dir);
+      expect(config).toEqual({ baseUrl: "" });
+      expect(resolveSpecifier("src/app.ts", "shared", new Set(["shared.ts"]), config)).toBe(
+        "shared.ts",
+      );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   it("resolves Python relative imports including __init__", () => {

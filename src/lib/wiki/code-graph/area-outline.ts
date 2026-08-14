@@ -140,7 +140,8 @@ export async function bootstrapCodeGraph(input: {
   if (areas.length === 0) {
     return {
       ok: false,
-      error: "Code-graph produced no Areas — no resolvable intra-repo imports found.",
+      error:
+        "Code-graph produced no Areas (no-resolvable-imports) — no resolvable intra-repo imports found; add supported source imports or configure tsconfig/jsconfig paths.",
     };
   }
   input.onProgress?.({ stage: "saving", completed: 0, total: 1, activeUnits: ["clusters"] });
