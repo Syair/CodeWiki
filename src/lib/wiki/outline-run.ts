@@ -37,6 +37,7 @@ import {
 import {
   currentRunId,
   appendOutlineStdout,
+  appendSurveyMarkdown,
   draftFromProposed,
   getAbortController,
   patchState,
@@ -215,9 +216,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         const surveyPrompt = buildSurveyPrompt({ previousSurvey: previous });
         const onChunk = (s: string) => {
           if (!stillOurs()) return;
-          const state = getState(projectPath);
-          state.surveyMarkdown += s;
-          state.updatedAt = new Date().toISOString();
+          appendSurveyMarkdown(projectPath, s);
           updatePlanningProgress(projectPath, {});
         };
         const surveyResult = await agent.invoke(surveyPrompt, {

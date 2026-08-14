@@ -9,10 +9,12 @@ import {
   patchBatchPage,
   appendBatchStdout,
   appendOutlineStdout,
+  appendSurveyMarkdown,
   publicSnapshot,
   BATCH_STDOUT_PAGE_BYTES,
   BATCH_STDOUT_RUN_BYTES,
   OUTLINE_STDOUT_BYTES,
+  SURVEY_MARKDOWN_BYTES,
   STDOUT_TRUNCATION_MARKER,
   transitionPhase,
   setError,
@@ -147,6 +149,29 @@ describe("outline-state store", () => {
     );
     expect(stdout.startsWith(STDOUT_TRUNCATION_MARKER)).toBe(true);
     expect(stdout.endsWith("LATEST-OUTLINE")).toBe(true);
+  });
+
+  it("bounds Survey markdown with the same deterministic UTF-8 tail", () => {
+    appendSurveyMarkdown(P, `old:${"🙂".repeat(SURVEY_MARKDOWN_BYTES)}`);
+    appendSurveyMarkdown(P, "\nLATEST-SURVEY");
+
+    const survey = publicSnapshot(P).surveyMarkdown;
+    expect(Buffer.byteLength(survey, "utf8")).toBeLessThanOrEqual(
+      SURVEY_MARKDOWN_BYTES,
+    );
+    expect(survey.startsWith(STDOUT_TRUNCATION_MARKER)).toBe(true);
+    expect(survey.endsWith("LATEST-SURVEY")).toBe(true);
+    expect(survey).not.toContain("�");
+  });
+
+  it("caps a complete Survey patch, including a chunk larger than the bound", () => {
+    patchState(P, { surveyMarkdown: "x".repeat(SURVEY_MARKDOWN_BYTES * 2) });
+    const survey = getState(P).surveyMarkdown;
+    expect(Buffer.byteLength(survey, "utf8")).toBeLessThanOrEqual(
+      SURVEY_MARKDOWN_BYTES,
+    );
+    expect(survey.startsWith(STDOUT_TRUNCATION_MARKER)).toBe(true);
+    expect(survey.endsWith("x".repeat(64))).toBe(true);
   });
 
   it("transitionPhase enforces the legality table", () => {

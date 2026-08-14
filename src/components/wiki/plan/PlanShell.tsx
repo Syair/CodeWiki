@@ -57,44 +57,78 @@ export function PlanShell({
   } = useAgents({ profile: "planning" });
   const [actionError, setActionError] = useState<string | null>(null);
   const [pageBudget, setPageBudget] = useState<PlanningBatchPreset>(8);
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stateEtagRef = useRef<string | null>(null);
+  const stateRequestRef = useRef(false);
+  const mountedRef = useRef(false);
 
   const fetchState = useCallback(async () => {
+    if (stateRequestRef.current) return;
+    stateRequestRef.current = true;
     try {
-      const res = await fetch("/api/outline/state", { cache: "no-store" });
-      if (!res.ok) return;
+      const headers = stateEtagRef.current
+        ? { "If-None-Match": stateEtagRef.current }
+        : undefined;
+      const res = await fetch("/api/outline/state", {
+        cache: "no-store",
+        ...(headers ? { headers } : {}),
+      });
+      if (res.status === 304 || res.status !== 200) return;
+      if (!mountedRef.current) return;
+      const etag = res.headers.get("ETag");
+      if (etag && /^"[^"]+"$/.test(etag)) stateEtagRef.current = etag;
       const data = (await res.json()) as OutlineStateSnapshot;
+      if (!mountedRef.current) return;
       setState(data);
     } catch {
       // network blip — keep polling
+    } finally {
+      stateRequestRef.current = false;
     }
   }, []);
 
   // Initial state load (agents come from useAgents). setState happens inside
-  // an async callback, but the React 19 lint rule still flags the await chain
-  // as effect-bound state. Canonical "fetch on mount" — disable explicitly.
+  // an async callback. This is the canonical fetch-on-mount path.
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
     void fetchState();
   }, [fetchState]);
 
   // Polling while non-terminal.
+  const phase = state?.phase;
   useEffect(() => {
-    if (!state) return;
+    if (!phase) return;
+    let cancelled = false;
     const stopPoll = () => {
       if (pollRef.current) {
-        clearInterval(pollRef.current);
+        clearTimeout(pollRef.current);
         pollRef.current = null;
       }
     };
-    if (isTerminalPhase(state.phase)) {
+    if (isTerminalPhase(phase)) {
       stopPoll();
       return stopPoll;
     }
-    if (pollRef.current) return stopPoll;
-    pollRef.current = setInterval(fetchState, POLL_INTERVAL_MS);
-    return stopPoll;
-  }, [state?.phase, fetchState, state]);
+
+    const schedule = () => {
+      if (cancelled || pollRef.current) return;
+      pollRef.current = setTimeout(() => {
+        pollRef.current = null;
+        void fetchState().finally(schedule);
+      }, POLL_INTERVAL_MS);
+    };
+    schedule();
+    return () => {
+      cancelled = true;
+      stopPoll();
+    };
+  }, [phase, fetchState]);
 
   const agent = agents?.find((a) => a.id === selectedAgentId) ?? null;
   const writingSelection = agents

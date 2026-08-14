@@ -395,6 +395,8 @@ export function WikiSidebar({
   const [outlinePhase, setOutlinePhase] = useState<OutlinePhase>("idle");
   const [driftBySlug, setDriftBySlug] = useState<Record<string, RefStatus>>({});
   const [mobileOpen, setMobileOpen] = useState(false);
+  const outlineEtagRef = useRef<string | null>(null);
+  const outlineRequestRef = useRef(false);
   const selectedPageRef = useRef<HTMLAnchorElement>(null);
   const mobileCloseRef = useRef<HTMLButtonElement>(null);
   const { width, startResize } = useSidebarWidth();
@@ -481,22 +483,34 @@ export function WikiSidebar({
 
     const tick = async () => {
       if (cancelled || document.hidden) return;
+      if (outlineRequestRef.current) return;
+      outlineRequestRef.current = true;
       try {
-        const res = await fetch("/api/outline/state", { cache: "no-store" });
-        if (res.ok) {
-          const data = (await res.json()) as OutlineStateSnapshot;
-          if (cancelled) return;
-          active =
-            data.phase !== "idle" &&
-            data.phase !== "summary" &&
-            data.phase !== "error";
-          setOutlinePhase(data.phase);
-        }
+        const headers = outlineEtagRef.current
+          ? { "If-None-Match": outlineEtagRef.current }
+          : undefined;
+        const res = await fetch("/api/outline/state?fields=phase", {
+          cache: "no-store",
+          ...(headers ? { headers } : {}),
+        });
+        if (res.status !== 200) return;
+        if (cancelled) return;
+        const etag = res.headers.get("ETag");
+        if (etag && /^"[^"]+"$/.test(etag)) outlineEtagRef.current = etag;
+        const data = (await res.json()) as Pick<OutlineStateSnapshot, "phase">;
+        if (cancelled) return;
+        active =
+          data.phase !== "idle" &&
+          data.phase !== "summary" &&
+          data.phase !== "error";
+        setOutlinePhase(data.phase);
       } catch {
         // A failed check is not worth reporting in navigational chrome; the next
         // one will tell us.
+      } finally {
+        outlineRequestRef.current = false;
+        schedule();
       }
-      schedule();
     };
 
     // Coming back to the tab is the moment the answer is most likely stale.

@@ -53,6 +53,8 @@ export type { OutlinePhase };
 export const BATCH_STDOUT_PAGE_BYTES = 32 * 1024;
 export const BATCH_STDOUT_RUN_BYTES = 256 * 1024;
 export const OUTLINE_STDOUT_BYTES = 64 * 1024;
+/** Survey markdown shares the outline log's bounded-tail semantics. */
+export const SURVEY_MARKDOWN_BYTES = 64 * 1024;
 export const STDOUT_TRUNCATION_MARKER = "[... earlier agent output truncated ...]\n";
 
 function utf8Bytes(value: string): number {
@@ -91,6 +93,11 @@ function appendBoundedStdout(
         : utf8Tail(shortMarker, maxBytes);
   const tailBudget = Math.max(0, maxBytes - utf8Bytes(marker));
   return marker + utf8Tail(combined, tailBudget);
+}
+
+/** Deterministically cap a complete Survey value using the shared tail rule. */
+export function capSurveyMarkdown(value: string): string {
+  return appendBoundedStdout("", value, SURVEY_MARKDOWN_BYTES);
 }
 
 function normalizeBatchStdout(batch: BatchPageState[]): void {
@@ -933,6 +940,9 @@ export function patchState(
 ): OutlineState {
   const s = getState(projectPath);
   Object.assign(s, patch, { updatedAt: nowIso() });
+  if (typeof patch.surveyMarkdown === "string") {
+    s.surveyMarkdown = capSurveyMarkdown(patch.surveyMarkdown);
+  }
   if (patch.batch) normalizeBatchStdout(s.batch);
   if (patch.phase !== undefined) markTerminal(projectPath, s);
   return s;
@@ -1039,6 +1049,21 @@ export function appendOutlineStdout(
   );
   state.updatedAt = nowIso();
   return state.outlineStdout;
+}
+
+/** Append a streamed Survey chunk without allowing one response to dominate polling. */
+export function appendSurveyMarkdown(
+  projectPath: string,
+  chunk: string,
+): string {
+  const state = getState(projectPath);
+  state.surveyMarkdown = appendBoundedStdout(
+    state.surveyMarkdown,
+    chunk,
+    SURVEY_MARKDOWN_BYTES,
+  );
+  state.updatedAt = nowIso();
+  return state.surveyMarkdown;
 }
 
 /**
