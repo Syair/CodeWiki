@@ -28,8 +28,13 @@ import { writeRoutingMap } from "@/lib/wiki/routing-map";
 import { splitPage, joinPage } from "./frontmatter";
 import { checkPageDrift } from "./check";
 import { contentHash } from "./hash";
-import { langForPath, defaultSymbolResolver } from "./treesitter";
-import { readProjectFile, sliceLines } from "./read-source";
+import {
+  langForPath,
+  defaultSymbolResolver,
+  type LangId,
+  type ResolvedSymbol,
+} from "./treesitter";
+import { readProjectFile, sliceLines, type ProjectFile } from "./read-source";
 
 export type RepairConfidence = "exact" | "signature" | "rename" | "name";
 
@@ -57,8 +62,29 @@ export type PageRepairs = {
 };
 
 const MAX_CANDIDATES = 5;
-/** Hard cap on files we run tree-sitter over per broken symbol. */
-const MAX_PARSED_FILES = 500;
+/** Hard cap on candidate files read for one page's entire repair proposal. */
+export const MAX_PARSED_FILES = 500;
+/** Bounded candidate-file reads; results retain their deterministic corpus order. */
+export const REPAIR_READ_CONCURRENCY = 16;
+
+type RepairReadFile = (cwd: string, path: string) => Promise<ProjectFile>;
+
+export type RepairProposalOptions = {
+  git?: GitPort;
+  /** Test-only lower bound; never raises the production MAX_PARSED_FILES cap. */
+  maxParsedFiles?: number;
+  /** Test-only lower bound; never raises the production read-concurrency cap. */
+  readConcurrency?: number;
+  /** Test seam for instrumenting containment-safe candidate reads. */
+  readFile?: RepairReadFile;
+};
+
+type CandidateCorpus = {
+  /** Only paths reserved within the page-level cap are present. */
+  files: ReadonlyMap<string, ProjectFile>;
+  /** One symbol resolution result is shared across refs citing the same file/name. */
+  symbols: Map<string, Promise<ResolvedSymbol | null>>;
+};
 
 function posix(p: string): string {
   return p.replace(/\\/g, "/");
@@ -94,6 +120,129 @@ function rankFiles(
   return [...files].sort((a, b) => tier(a) - tier(b) || a.localeCompare(b));
 }
 
+/** Candidate files for a symbol reference, in its prior-likelihood order. */
+function symbolCandidateFiles(
+  ref: Extract<Reference, { kind: "symbol" }>,
+  projectFiles: string[],
+  renamedTarget: string | undefined,
+): string[] {
+  return rankFiles(
+    projectFiles.filter(
+      (file) => langForPath(file) !== null && file !== posix(ref.path),
+    ),
+    ref.path,
+    renamedTarget,
+  );
+}
+
+/** Candidate files for a lines reference, preserving old-path/rename priority. */
+function linesCandidateFiles(
+  ref: Extract<Reference, { kind: "lines" }>,
+  projectFiles: string[],
+  renames: Map<string, string>,
+): string[] {
+  const oldPosix = posix(ref.path);
+  const base = oldPosix.slice(oldPosix.lastIndexOf("/") + 1);
+  const renamedTarget = renames.get(oldPosix);
+  return [
+    oldPosix,
+    ...(renamedTarget ? [renamedTarget] : []),
+    ...projectFiles.filter(
+      (file) =>
+        file !== oldPosix &&
+        file !== renamedTarget &&
+        (file.endsWith(`/${base}`) || file === base),
+    ),
+  ];
+}
+
+/**
+ * Round-robin each broken ref's ranked list. This keeps a broad page with many
+ * broken refs from spending the whole corpus budget on the first ref while
+ * still visiting every ref's highest-priority paths before general files.
+ */
+function roundRobinUnique(lists: readonly string[][]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (let rank = 0; ; rank++) {
+    let hasItem = false;
+    for (const list of lists) {
+      const file = list[rank];
+      if (file === undefined) continue;
+      hasItem = true;
+      if (seen.has(file)) continue;
+      seen.add(file);
+      out.push(file);
+    }
+    if (!hasItem) break;
+  }
+  return out;
+}
+
+function boundedMaxParsedFiles(value: number | undefined): number {
+  if (value === undefined || !Number.isFinite(value)) return MAX_PARSED_FILES;
+  return Math.min(MAX_PARSED_FILES, Math.max(0, Math.floor(value)));
+}
+
+function boundedReadConcurrency(value: number | undefined): number {
+  if (value === undefined || !Number.isFinite(value)) return REPAIR_READ_CONCURRENCY;
+  return Math.min(REPAIR_READ_CONCURRENCY, Math.max(1, Math.floor(value)));
+}
+
+/**
+ * Read one reserved, deduplicated candidate corpus. Reservation happens by
+ * slicing the complete deterministic order before any worker starts; workers
+ * then claim one reserved index synchronously before awaiting its read, so
+ * neither concurrency nor delayed completion can exceed the hard cap.
+ */
+async function readCandidateCorpus(
+  cwd: string,
+  orderedPaths: readonly string[],
+  opts: Pick<RepairProposalOptions, "maxParsedFiles" | "readConcurrency" | "readFile">,
+): Promise<CandidateCorpus> {
+  const reserved = orderedPaths.slice(0, boundedMaxParsedFiles(opts.maxParsedFiles));
+  const read = opts.readFile ?? readProjectFile;
+  const files = new Map<string, ProjectFile>();
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (true) {
+      const index = next;
+      if (index >= reserved.length) return;
+      next += 1;
+      const path = reserved[index];
+      try {
+        files.set(path, await read(cwd, path));
+      } catch {
+        // A single unreadable candidate is the same as a failed search for
+        // this proposal; keep the rest of the page's corpus useful.
+      }
+    }
+  };
+  await Promise.all(
+    Array.from(
+      { length: Math.min(boundedReadConcurrency(opts.readConcurrency), reserved.length) },
+      worker,
+    ),
+  );
+  return { files, symbols: new Map() };
+}
+
+function resolveCorpusSymbol(
+  corpus: CandidateCorpus,
+  file: string,
+  source: string,
+  lang: LangId,
+  symbol: string,
+): Promise<ResolvedSymbol | null> {
+  const key = `${file}\0${lang}\0${symbol}`;
+  let resolved = corpus.symbols.get(key);
+  if (!resolved) {
+    resolved = defaultSymbolResolver(source, lang, symbol).catch(() => null);
+    corpus.symbols.set(key, resolved);
+  }
+  return resolved;
+}
+
 async function proposeForSymbol(
   ref: Extract<Reference, { kind: "symbol" }>,
   sha: string,
@@ -101,6 +250,7 @@ async function proposeForSymbol(
   renames: Map<string, string>,
   projectFiles: string[],
   git: GitPort,
+  corpus: CandidateCorpus,
 ): Promise<RepairCandidate[]> {
   // What was originally cited, as hashes. Prefer the captured ones; for
   // pre-capture pages, recover the original declaration from git.
@@ -126,26 +276,21 @@ async function proposeForSymbol(
     : ref.symbol;
 
   const candidates: RepairCandidate[] = [];
-  let parsed = 0;
-  const files = rankFiles(
-    projectFiles.filter(
-      (f) => langForPath(f) !== null && f !== posix(ref.path),
-    ),
-    ref.path,
-    renamedTarget,
-  );
+  const files = symbolCandidateFiles(ref, projectFiles, renamedTarget);
 
   for (const file of files) {
-    if (parsed >= MAX_PARSED_FILES || candidates.length >= MAX_CANDIDATES * 3) {
-      break;
-    }
-    const read = await readProjectFile(cwd, file);
+    if (candidates.length >= MAX_CANDIDATES * 3) break;
+    const read = corpus.files.get(file);
+    if (!read) continue;
     if (read.kind !== "ok" || !read.text.includes(bare)) continue;
     const lang = langForPath(file);
     if (!lang) continue;
-    parsed++;
-    const resolved = await defaultSymbolResolver(read.text, lang, ref.symbol).catch(
-      () => null,
+    const resolved = await resolveCorpusSymbol(
+      corpus,
+      file,
+      read.text,
+      lang,
+      ref.symbol,
     );
     if (!resolved || resolved.ambiguous) continue;
 
@@ -216,6 +361,7 @@ async function proposeForLines(
   renames: Map<string, string>,
   projectFiles: string[],
   git: GitPort,
+  corpus: CandidateCorpus,
 ): Promise<RepairCandidate[]> {
   const original = await git.showFileAtSha(cwd, sha, ref.path);
   if (!original) return [];
@@ -226,23 +372,13 @@ async function proposeForLines(
 
   // Same file first, then the rename target, then files sharing the basename.
   const oldPosix = posix(ref.path);
-  const base = oldPosix.slice(oldPosix.lastIndexOf("/") + 1);
-  const renamedTarget = renames.get(oldPosix);
-  const searchSet = [
-    oldPosix,
-    ...(renamedTarget ? [renamedTarget] : []),
-    ...projectFiles.filter(
-      (f) =>
-        f !== oldPosix &&
-        f !== renamedTarget &&
-        (f.endsWith(`/${base}`) || f === base),
-    ),
-  ];
+  const searchSet = linesCandidateFiles(ref, projectFiles, renames);
 
   const candidates: RepairCandidate[] = [];
   for (const file of searchSet) {
     if (candidates.length >= MAX_CANDIDATES) break;
-    const read = await readProjectFile(cwd, file);
+    const read = corpus.files.get(file);
+    if (!read) continue;
     if (read.kind !== "ok") continue;
     const start = findLineBlock(read.text, citedLines);
     if (start === null) continue;
@@ -288,7 +424,7 @@ export async function proposeRepairsForPage(
   slug: string,
   cwd: string,
   wikiDir: string,
-  opts?: { git?: GitPort },
+  opts?: RepairProposalOptions,
 ): Promise<PageRepairs | null> {
   const git = opts?.git ?? systemGit;
   const raw = await readPage(slug, wikiDir);
@@ -309,14 +445,45 @@ export async function proposeRepairsForPage(
     git.listFiles(cwd, { untracked: true }).then((f) => f ?? []),
   ]);
 
+  const rankedCandidates = broken.map(({ ref }) => {
+    if (ref.kind === "symbol") {
+      return symbolCandidateFiles(ref, projectFiles, renames.get(posix(ref.path)));
+    }
+    if (ref.kind === "lines") {
+      return linesCandidateFiles(ref, projectFiles, renames);
+    }
+    return [];
+  });
+  const corpus = await readCandidateCorpus(
+    cwd,
+    roundRobinUnique(rankedCandidates),
+    opts ?? {},
+  );
+
   const repairs: RefRepair[] = [];
   for (const r of broken) {
     let candidates: RepairCandidate[] = [];
     try {
       if (r.ref.kind === "symbol") {
-        candidates = await proposeForSymbol(r.ref, sha, cwd, renames, projectFiles, git);
+        candidates = await proposeForSymbol(
+          r.ref,
+          sha,
+          cwd,
+          renames,
+          projectFiles,
+          git,
+          corpus,
+        );
       } else if (r.ref.kind === "lines") {
-        candidates = await proposeForLines(r.ref, sha, cwd, renames, projectFiles, git);
+        candidates = await proposeForLines(
+          r.ref,
+          sha,
+          cwd,
+          renames,
+          projectFiles,
+          git,
+          corpus,
+        );
       } else {
         candidates = proposeForFile(r.ref, renames);
       }

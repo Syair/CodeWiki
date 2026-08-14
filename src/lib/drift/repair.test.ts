@@ -4,7 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { applyRepair, proposeRepairsForPage } from "./repair";
+import { createFakeGit } from "@/lib/git";
+import {
+  applyRepair,
+  MAX_PARSED_FILES,
+  proposeRepairsForPage,
+  REPAIR_READ_CONCURRENCY,
+} from "./repair";
 import { checkPageDrift } from "./check";
 import { splitPage, joinPage } from "./frontmatter";
 import { contentHash } from "./hash";
@@ -291,6 +297,124 @@ describe("proposeRepairsForPage", () => {
 
     const result = await proposeRepairsForPage("testpage", dir, join(dir, WIKI_DIR));
     expect(result!.repairs).toHaveLength(0);
+  });
+
+  it("bounds one shared candidate corpus and preserves order despite delayed reads", async () => {
+    const candidateFiles = Array.from(
+      { length: 10_000 },
+      (_, index) => `src/candidate-${String(index).padStart(5, "0")}.ts`,
+    );
+    const references: Reference[] = Array.from({ length: 20 }, (_, index) => ({
+      kind: "symbol",
+      path: `missing-${index}.ts`,
+      symbol: "needle",
+      body_hash: "captured",
+    }));
+    await writeWikiPage(dir, sha, references);
+    const fake = createFakeGit({
+      headSha: sha,
+      changedFiles: [],
+      files: candidateFiles,
+    });
+
+    const run = async (reverseDelay: boolean) => {
+      const reads = new Map<string, number>();
+      let active = 0;
+      let maxActive = 0;
+      const result = await proposeRepairsForPage(
+        "testpage",
+        dir,
+        join(dir, WIKI_DIR),
+        {
+          git: fake,
+          maxParsedFiles: MAX_PARSED_FILES,
+          readConcurrency: 5,
+          readFile: async (_cwd, path) => {
+            reads.set(path, (reads.get(path) ?? 0) + 1);
+            active += 1;
+            maxActive = Math.max(maxActive, active);
+            const index = Number(path.match(/(\d+)\.ts$/)?.[1] ?? 0);
+            await new Promise((resolve) =>
+              setTimeout(resolve, reverseDelay ? 3 + (index % 5) : index % 5),
+            );
+            active -= 1;
+            return { kind: "ok", text: "export function needle() {}\n" };
+          },
+        },
+      );
+      return { result, reads, maxActive };
+    };
+
+    const first = await run(false);
+    expect(first.reads.size).toBe(MAX_PARSED_FILES);
+    expect([...first.reads.values()].every((count) => count === 1)).toBe(true);
+    expect(first.maxActive).toBeLessThanOrEqual(5);
+    expect(first.maxActive).toBeLessThanOrEqual(REPAIR_READ_CONCURRENCY);
+    expect(first.reads.size).toBeLessThanOrEqual(MAX_PARSED_FILES);
+    expect(first.result?.repairs).toHaveLength(references.length);
+    expect(first.result?.repairs[0].candidates.map((candidate) => candidate.ref.path)).toEqual(
+      candidateFiles.slice(0, 5),
+    );
+
+    const second = await run(true);
+    expect(second.reads.size).toBe(MAX_PARSED_FILES);
+    expect(second.maxActive).toBeLessThanOrEqual(5);
+    expect(second.result?.repairs).toEqual(first.result?.repairs);
+  });
+
+  it("continues after a duplicate rank so later per-ref candidates are reserved", async () => {
+    const original = "needle\nsecond\n";
+    await writeFile(join(dir, "A.ts"), "changed", "utf8");
+    await writeFile(join(dir, "B.ts"), "changed", "utf8");
+    const references: Reference[] = [
+      {
+        kind: "lines",
+        path: "A.ts",
+        lines: [2, 2],
+        body_hash: contentHash("second"),
+      },
+      {
+        kind: "lines",
+        path: "B.ts",
+        lines: [2, 2],
+        body_hash: contentHash("second"),
+      },
+    ];
+    await writeWikiPage(dir, sha, references);
+    const fake = createFakeGit({
+      headSha: sha,
+      changedFiles: [],
+      renames: { "A.ts": "B.ts", "B.ts": "A.ts" },
+      files: ["A.ts", "B.ts", "dir/A.ts", "dir/B.ts"],
+      filesAtSha: {
+        [`${sha}:A.ts`]: original,
+        [`${sha}:B.ts`]: original,
+      },
+    });
+    const reads: string[] = [];
+    const result = await proposeRepairsForPage(
+      "testpage",
+      dir,
+      join(dir, WIKI_DIR),
+      {
+        git: fake,
+        maxParsedFiles: 4,
+        readConcurrency: 2,
+        readFile: async (_cwd, path) => {
+          reads.push(path);
+          return { kind: "ok", text: original };
+        },
+      },
+    );
+
+    expect(reads).toHaveLength(4);
+    expect(reads).toEqual(["A.ts", "B.ts", "dir/A.ts", "dir/B.ts"]);
+    expect(result?.repairs[0].candidates.map((candidate) => candidate.ref.path)).toContain(
+      "dir/A.ts",
+    );
+    expect(result?.repairs[1].candidates.map((candidate) => candidate.ref.path)).toContain(
+      "dir/B.ts",
+    );
   });
 });
 

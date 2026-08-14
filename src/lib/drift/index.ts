@@ -39,5 +39,8 @@ export {
   type RefRepair,
   type RepairCandidate,
   type RepairConfidence,
+  type RepairProposalOptions,
   type ApplyRepairResult,
+  MAX_PARSED_FILES,
+  REPAIR_READ_CONCURRENCY,
 } from "./repair";
