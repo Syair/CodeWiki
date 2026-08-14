@@ -39,6 +39,7 @@ import { canonicalPageUrl } from "@/lib/wiki/page-url";
 import { derivePagePurpose, normalizePagePurpose } from "@/lib/wiki/page-purpose";
 import { atomicReplace } from "@/lib/wiki/atomic-file";
 import { withWikiWrite } from "@/lib/wiki/expand-lock";
+import { pageCorpusFingerprint } from "@/lib/wiki/search-index";
 
 // v2 (ADR-0019): added per-page citation units (symbols/files/lines) + the
 // `bySymbol` reverse index. v3 (ADR-0025): added the per-page Capability
@@ -101,12 +102,15 @@ const LegacyRoutingMapEntrySchema = z.object({
 const ReverseIndexSchema = z.record(z.string(), z.array(z.string()));
 const RoutingMapSchema = z.object({
   version: z.literal(ROUTING_MAP_VERSION),
+  /** Metadata-only identity of the page corpus this cache describes. */
+  corpusFingerprint: z.string().min(1).optional(),
   pages: z.array(RoutingMapEntrySchema),
   byFile: ReverseIndexSchema,
   bySymbol: ReverseIndexSchema,
 });
 const LegacyRoutingMapSchema = z.object({
   version: z.literal(4),
+  corpusFingerprint: z.string().min(1).optional(),
   pages: z.array(LegacyRoutingMapEntrySchema),
   byFile: ReverseIndexSchema,
   bySymbol: ReverseIndexSchema,
@@ -217,6 +221,8 @@ export type RoutingMapEntry = {
 
 export type RoutingMap = {
   version: typeof ROUTING_MAP_VERSION;
+  /** Name/size/mtimeNs/ctimeNs identity of the page corpus on disk. */
+  corpusFingerprint?: string;
   pages: RoutingMapEntry[];
   /** Reverse index: code file path → ids of pages that cite it. */
   byFile: Record<string, string[]>;
@@ -494,9 +500,36 @@ export async function pageInputsFromDisk(wikiDir: string): Promise<PageInput[]> 
 
 /** In-flight rebuild per map path — the tail of the serialization chain. */
 const rebuilds = new Map<string, Promise<RoutingMap>>();
+const ROUTING_MAP_SNAPSHOT_ATTEMPTS = 3;
+
+/**
+ * Read a self-consistent page snapshot before publishing a derived map. The
+ * metadata fingerprint brackets the page-input load: if an out-of-band writer
+ * changes the corpus while pages are being parsed, retry instead of stamping
+ * the old inputs with the new fingerprint. A bounded retry keeps a constantly
+ * mutating wiki from turning every reader into an unbounded wait.
+ */
+async function buildStableRoutingMap(wikiDir: string): Promise<RoutingMap> {
+  for (let attempt = 0; attempt < ROUTING_MAP_SNAPSHOT_ATTEMPTS; attempt++) {
+    const before = await pageCorpusFingerprint(wikiDir);
+    const inputs = await pageInputsFromDisk(wikiDir);
+    const after = await pageCorpusFingerprint(wikiDir);
+    if (before !== after) continue;
+
+    return {
+      ...buildRoutingMap(inputs),
+      corpusFingerprint: after,
+    } satisfies RoutingMap;
+  }
+
+  throw new Error(
+    `Routing-map rebuild aborted: page corpus changed during all ` +
+      `${ROUTING_MAP_SNAPSHOT_ATTEMPTS} snapshot attempts for ${wikiDir}`,
+  );
+}
 
 async function rebuildRoutingMap(wikiDir: string): Promise<RoutingMap> {
-  const map = buildRoutingMap(await pageInputsFromDisk(wikiDir));
+  const map = await buildStableRoutingMap(wikiDir);
   await mkdir(wikiDir, { recursive: true });
   await atomicReplace(routingMapPath(wikiDir), JSON.stringify(map, null, 2) + "\n");
   return map;
@@ -538,6 +571,23 @@ async function serializedRebuild(wikiDir: string): Promise<RoutingMap> {
  */
 export async function writeRoutingMap(wikiDir: string): Promise<RoutingMap> {
   return withWikiWrite(wikiDir, () => serializedRebuild(wikiDir));
+}
+
+/**
+ * Report a rebuild failure without changing the content-write contract. Page
+ * files are authoritative and the map is a rebuildable cache; callers that
+ * intentionally use best-effort publication invoke this seam so failures are
+ * visible in logs (and, where available, surfaced through their telemetry).
+ */
+export function reportRoutingMapRebuildFailure(
+  context: string,
+  error: unknown,
+  onReport?: (message: string) => void,
+): void {
+  const detail = error instanceof Error ? error.message : String(error);
+  const message = `Routing-map rebuild failed after ${context}; page content remains on disk and will be retried: ${detail}`;
+  console.error(`[routing-map] ${message}`, error);
+  onReport?.(message);
 }
 
 /** Load the committed routing map, or null if it hasn't been built yet. */
@@ -583,7 +633,8 @@ export async function loadRoutingMap(wikiDir: string): Promise<RoutingMap | null
 /**
  * The one load-or-build (COD-47). Readers want "the current map"; the map is a
  * cache rebuildable from frontmatter (ADR-0013), so a present, current-version
- * map is trusted and only a missing/old one is rebuilt and persisted. This is
+ * map is trusted only when its page-corpus fingerprint still matches the
+ * metadata on disk; a missing/old/mismatched one is rebuilt and persisted. This is
  * the single home for the `loadRoutingMap ?? writeRoutingMap` idiom that used to
  * be copied across readers. Writers still call `writeRoutingMap` directly — they
  * rebuild *because* structure changed, not because the map might be absent.
@@ -602,9 +653,12 @@ export async function loadOrBuildRoutingMap(
   opts: { persist?: boolean } = {},
 ): Promise<RoutingMap> {
   const loaded = await loadRoutingMap(wikiDir);
-  if (loaded) return loaded;
+  if (loaded) {
+    const fingerprint = await pageCorpusFingerprint(wikiDir);
+    if (loaded.corpusFingerprint === fingerprint) return loaded;
+  }
   if (opts.persist === false) {
-    return buildRoutingMap(await pageInputsFromDisk(wikiDir));
+    return buildStableRoutingMap(wikiDir);
   }
   return writeRoutingMap(wikiDir);
 }

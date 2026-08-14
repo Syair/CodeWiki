@@ -50,7 +50,12 @@ function corpusKey(wikiDir: string, pages: readonly LoadedPage[]): string {
   return hash.digest("hex");
 }
 
-async function wikiFingerprint(wikiDir: string): Promise<string> {
+/**
+ * Fingerprint the page corpus using only directory names and file metadata.
+ * Routing-map freshness shares this primitive so both derived indexes agree on
+ * when an on-disk page was added, removed, or rewritten without parsing it.
+ */
+export async function pageCorpusFingerprint(wikiDir: string): Promise<string> {
   const slugs = await listSlugs(wikiDir);
   const stamps = new Array<string>(slugs.length);
   let next = 0;
@@ -133,7 +138,7 @@ export async function buildSearchIndex(
   const target = resolve(wikiDir);
   const key = pages
     ? corpusKey(target, pages)
-    : await wikiFingerprint(target);
+    : await pageCorpusFingerprint(target);
   const hit = searchIndexCache.get(target);
   if (hit?.key === key) {
     touchCache(target, hit);

@@ -1,10 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const lock = vi.hoisted(() => ({ withExpandLock: vi.fn() }));
-const routing = vi.hoisted(() => ({ writeRoutingMap: vi.fn() }));
+const routing = vi.hoisted(() => ({
+  writeRoutingMap: vi.fn(),
+  reportRoutingMapRebuildFailure: vi.fn(),
+}));
 
 vi.mock("./expand-lock", () => ({ withExpandLock: lock.withExpandLock }));
-vi.mock("./routing-map", () => ({ writeRoutingMap: routing.writeRoutingMap }));
+vi.mock("./routing-map", () => ({
+  writeRoutingMap: routing.writeRoutingMap,
+  reportRoutingMapRebuildFailure: routing.reportRoutingMapRebuildFailure,
+}));
 
 const { commitWikiBatch } = await import("./batch-commit");
 
@@ -61,6 +67,19 @@ describe("commitWikiBatch", () => {
     ).resolves.toEqual({ ok: false, reason: "busy" });
     expect(mutate).not.toHaveBeenCalled();
     expect(routing.writeRoutingMap).not.toHaveBeenCalled();
+  });
+
+  it("surfaces a failed best-effort map rebuild without failing page mutations", async () => {
+    routing.writeRoutingMap.mockRejectedValueOnce(new Error("locked index"));
+    const result = await commitWikiBatch("/repo/.codewiki", [
+      async () => ({ changed: true, value: "saved" }),
+    ]);
+
+    expect(result).toMatchObject({ ok: true });
+    expect(routing.reportRoutingMapRebuildFailure).toHaveBeenCalledWith(
+      "batch commit",
+      expect.any(Error),
+    );
   });
 
   it("reports a reconciliation hook failure instead of marking the batch done", async () => {

@@ -20,6 +20,7 @@ import { writePage } from "@/lib/wiki/write";
 import { withWikiWrite } from "@/lib/wiki/expand-lock";
 import {
   loadOrBuildRoutingMap,
+  reportRoutingMapRebuildFailure,
   writeRoutingMap,
 } from "@/lib/wiki/routing-map";
 import {
@@ -96,7 +97,9 @@ export async function POST(req: Request) {
       await writePage(body.slug, source, { wikiDir, overwrite: true });
       // Rebuild the derived map so the now-resolved link (and any id binding)
       // is reflected. Best-effort — the page is already saved.
-      await writeRoutingMap(wikiDir).catch(() => {});
+      await writeRoutingMap(wikiDir).catch((error) => {
+        reportRoutingMapRebuildFailure(`api/repair/crosslink "${body.slug}"`, error);
+      });
     });
   } catch (err) {
     return internalError(`api/repair/crosslink "${body.slug}"`, err);

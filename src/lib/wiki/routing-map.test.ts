@@ -9,7 +9,12 @@ import { newPageId, isValidPageId } from "./id";
  * whether two routing-map rebuilds overlapped.
  */
 const scanTracker = vi.hoisted(() => {
-  const state = { calls: 0, active: 0, maxConcurrent: 0 };
+  const state: {
+    calls: number;
+    active: number;
+    maxConcurrent: number;
+    afterLoad?: (wikiDir: string) => void | Promise<void>;
+  } = { calls: 0, active: 0, maxConcurrent: 0 };
   return {
     get calls() {
       return state.calls;
@@ -21,6 +26,13 @@ const scanTracker = vi.hoisted(() => {
       state.calls = 0;
       state.active = 0;
       state.maxConcurrent = 0;
+      state.afterLoad = undefined;
+    },
+    setAfterLoad(afterLoad: (wikiDir: string) => void | Promise<void>) {
+      state.afterLoad = afterLoad;
+    },
+    async runAfterLoad(wikiDir: string) {
+      await state.afterLoad?.(wikiDir);
     },
     enter() {
       state.calls++;
@@ -40,7 +52,9 @@ vi.mock("@/lib/wiki/wiki-pages", async (importOriginal) => {
     loadWikiPages: async (wikiDir: string) => {
       scanTracker.enter();
       try {
-        return await actual.loadWikiPages(wikiDir);
+        const pages = await actual.loadWikiPages(wikiDir);
+        await scanTracker.runAfterLoad(wikiDir);
+        return pages;
       } finally {
         scanTracker.exit();
       }
@@ -56,6 +70,7 @@ import {
   writeRoutingMap,
   loadRoutingMap,
   loadOrBuildRoutingMap,
+  reportRoutingMapRebuildFailure,
   referencePaths,
   slimRoutingMap,
   stampIdentity,
@@ -63,6 +78,7 @@ import {
 } from "./routing-map";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { listPageFiles, listSlugs, WIKI_DIR } from "./read";
+import { pageCorpusFingerprint } from "./search-index";
 
 describe("page ids", () => {
   it("mints sortable, well-formed, unique ids", () => {
@@ -296,6 +312,7 @@ describe("ensurePageIds + writeRoutingMap (on disk)", () => {
   });
 
   afterEach(async () => {
+    scanTracker.reset();
     await rm(dir, { recursive: true, force: true });
   });
 
@@ -339,6 +356,108 @@ describe("ensurePageIds + writeRoutingMap (on disk)", () => {
 
     const wikiId = loaded!.pages.find((p) => p.slug === "wiki-layer")!.id;
     expect(loaded!.byFile["src/lib/wiki/read.ts"]).toEqual([wikiId]);
+    expect(written.corpusFingerprint).toMatch(/^[a-f0-9]{40}$/);
+  });
+
+  it("rebuilds when a page is added, modified, or deleted on disk", async () => {
+    await ensurePageIds(join(dir, WIKI_DIR));
+    const initial = await writeRoutingMap(join(dir, WIKI_DIR));
+
+    await writeFile(
+      join(dir, WIKI_DIR, "new-page.mdx"),
+      page("New page", "module", "id: ID_NEW\nreferences: []\n"),
+      "utf8",
+    );
+    const added = await loadOrBuildRoutingMap(join(dir, WIKI_DIR));
+    expect(added.pages.map((entry) => entry.slug)).toContain("new-page");
+    expect(added.corpusFingerprint).not.toBe(initial.corpusFingerprint);
+
+    const existingPath = join(dir, WIKI_DIR, "wiki-layer.mdx");
+    const existing = await readFile(existingPath, "utf8");
+    await writeFile(existingPath, existing.replace("title: Wiki Layer", "title: Wiki Layer revised"), "utf8");
+    const modified = await loadOrBuildRoutingMap(join(dir, WIKI_DIR));
+    expect(modified.pages.find((entry) => entry.slug === "wiki-layer")?.title).toBe(
+      "Wiki Layer revised",
+    );
+    expect(modified.corpusFingerprint).not.toBe(added.corpusFingerprint);
+
+    await rm(join(dir, WIKI_DIR, "drift-module.mdx"));
+    const deleted = await loadOrBuildRoutingMap(join(dir, WIKI_DIR));
+    expect(deleted.pages.map((entry) => entry.slug)).toEqual(["new-page", "wiki-layer"]);
+    expect(deleted.corpusFingerprint).not.toBe(modified.corpusFingerprint);
+  });
+
+  it("rebuilds a current-version map with an absent or legacy fingerprint", async () => {
+    await ensurePageIds(join(dir, WIKI_DIR));
+    const current = await writeRoutingMap(join(dir, WIKI_DIR));
+    scanTracker.reset();
+    const trusted = await loadOrBuildRoutingMap(join(dir, WIKI_DIR));
+    expect(trusted).toEqual(current);
+    expect(scanTracker.calls).toBe(0);
+
+    const legacyFingerprint = { ...current };
+    delete legacyFingerprint.corpusFingerprint;
+    await writeFile(
+      join(dir, WIKI_DIR, "index.json"),
+      JSON.stringify(legacyFingerprint),
+      "utf8",
+    );
+    const rebuilt = await loadOrBuildRoutingMap(join(dir, WIKI_DIR));
+    expect(rebuilt.corpusFingerprint).toBe(current.corpusFingerprint);
+    expect(
+      JSON.parse(await readFile(join(dir, WIKI_DIR, "index.json"), "utf8")).corpusFingerprint,
+    ).toBe(current.corpusFingerprint);
+  });
+
+  it("retries a persisted rebuild until page inputs and metadata agree", async () => {
+    await ensurePageIds(join(dir, WIKI_DIR));
+    let changed = false;
+    scanTracker.setAfterLoad(async (wikiDir) => {
+      if (changed) return;
+      changed = true;
+      const path = join(wikiDir, "wiki-layer.mdx");
+      const source = await readFile(path, "utf8");
+      await writeFile(path, source.replace("title: Wiki Layer", "title: Wiki Layer revised"), "utf8");
+    });
+
+    try {
+      const rebuilt = await writeRoutingMap(join(dir, WIKI_DIR));
+      expect(rebuilt.pages.find((page) => page.slug === "wiki-layer")?.title).toBe(
+        "Wiki Layer revised",
+      );
+      expect(rebuilt.corpusFingerprint).toBe(
+        await pageCorpusFingerprint(join(dir, WIKI_DIR)),
+      );
+      expect(await loadRoutingMap(join(dir, WIKI_DIR))).toEqual(rebuilt);
+      expect(scanTracker.calls).toBeGreaterThan(1);
+    } finally {
+      scanTracker.reset();
+    }
+  });
+
+  it("refuses a non-persisted rebuild when the page corpus never stabilizes", async () => {
+    await ensurePageIds(join(dir, WIKI_DIR));
+    let edit = 0;
+    scanTracker.setAfterLoad(async (wikiDir) => {
+      edit++;
+      const path = join(wikiDir, "wiki-layer.mdx");
+      const source = await readFile(path, "utf8");
+      await writeFile(
+        path,
+        source.replace(/^title: .*$/m, `title: Wiki Layer ${edit}`),
+        "utf8",
+      );
+    });
+
+    try {
+      await expect(
+        loadOrBuildRoutingMap(join(dir, WIKI_DIR), { persist: false }),
+      ).rejects.toThrow(/page corpus changed during all .* snapshot attempts/);
+      expect(await loadRoutingMap(join(dir, WIKI_DIR))).toBeNull();
+      expect(edit).toBe(3);
+    } finally {
+      scanTracker.reset();
+    }
   });
 
   it("reads a v4 routing map and derives missing purposes", async () => {
@@ -360,6 +479,8 @@ describe("ensurePageIds + writeRoutingMap (on disk)", () => {
     const loaded = await loadRoutingMap(join(dir, WIKI_DIR));
     expect(loaded?.version).toBe(5);
     expect(loaded?.pages.every((entry) => entry.purpose.length > 0)).toBe(true);
+    const rebuilt = await loadOrBuildRoutingMap(join(dir, WIKI_DIR));
+    expect(rebuilt.corpusFingerprint).toMatch(/^[a-f0-9]{40}$/);
   });
 
   it("treats malformed JSON as a cache miss and heals it on load-or-build", async () => {
@@ -396,6 +517,22 @@ describe("ensurePageIds + writeRoutingMap (on disk)", () => {
 
   it("returns null when no map has been written yet", async () => {
     expect(await loadRoutingMap(join(dir, WIKI_DIR))).toBeNull();
+  });
+
+  it("reports best-effort rebuild failures through the shared observable seam", () => {
+    const error = new Error("index lock");
+    const onReport = vi.fn();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      reportRoutingMapRebuildFailure("routing-map test", error, onReport);
+      expect(log).toHaveBeenCalledWith(
+        expect.stringContaining("routing-map test"),
+        error,
+      );
+      expect(onReport).toHaveBeenCalledWith(expect.stringContaining("index lock"));
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it("serializes concurrent rebuilds of the same map", async () => {

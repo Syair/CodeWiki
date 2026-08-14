@@ -16,6 +16,7 @@ const reader = vi.hoisted(() => ({ readPage: vi.fn(), isValidSlug: vi.fn() }));
 const routing = vi.hoisted(() => ({
   loadOrBuildRoutingMap: vi.fn(),
   writeRoutingMap: vi.fn(),
+  reportRoutingMapRebuildFailure: vi.fn(),
 }));
 const writer = vi.hoisted(() => ({ writePage: vi.fn() }));
 
@@ -28,6 +29,7 @@ vi.mock("@/lib/wiki/routing-map", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/wiki/routing-map")>()),
   loadOrBuildRoutingMap: routing.loadOrBuildRoutingMap,
   writeRoutingMap: routing.writeRoutingMap,
+  reportRoutingMapRebuildFailure: routing.reportRoutingMapRebuildFailure,
 }));
 vi.mock("@/lib/wiki/write", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/wiki/write")>()),
@@ -78,6 +80,17 @@ describe("POST /api/repair/crosslink", () => {
 
     expect(res.status).toBe(200);
     expect(writer.writePage.mock.calls[0][1]).not.toContain("CrossLink");
+  });
+
+  it("logs a failed best-effort rebuild without turning the repair into a write failure", async () => {
+    routing.writeRoutingMap.mockRejectedValueOnce(new Error("index lock"));
+    const res = await POST(post({ slug: "login-flow", from: "Old Target", to: null }));
+
+    expect(res.status).toBe(200);
+    expect(routing.reportRoutingMapRebuildFailure).toHaveBeenCalledWith(
+      `api/repair/crosslink "login-flow"`,
+      expect.any(Error),
+    );
   });
 
   it("refuses a slug that could escape the wiki directory, before any read", async () => {

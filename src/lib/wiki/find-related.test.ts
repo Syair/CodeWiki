@@ -47,6 +47,21 @@ describe("findRelatedHits", () => {
     cwd = await mkdtemp(join(tmpdir(), "find-related-"));
     wikiDir = join(cwd, WIKI_DIR);
     await mkdir(wikiDir, { recursive: true });
+    const source = (id: string, title: string) =>
+      [
+        "---",
+        `id: ${id}`,
+        `title: ${title}`,
+        "type: module",
+        "generated_at_sha: abc1234",
+        "references: []",
+        "---",
+        "",
+        `${title} body.`,
+        "",
+      ].join("\n");
+    await writeFile(join(wikiDir, "retry-logic.mdx"), source("ID1", "Retry logic"));
+    await writeFile(join(wikiDir, "drift-detection.mdx"), source("ID2", "Drift detection"));
     const map = {
       version: 4,
       pages: [

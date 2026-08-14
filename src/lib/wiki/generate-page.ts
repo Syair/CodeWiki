@@ -40,6 +40,7 @@ import { newPageId } from "@/lib/wiki/id";
 import {
   stampIdentity,
   writeRoutingMap,
+  reportRoutingMapRebuildFailure,
   loadRoutingMap,
   loadOrBuildRoutingMap,
   forestNodes,
@@ -777,7 +778,11 @@ export async function generatePage(
       // Ordinary single-Page publication preserves its established best-effort
       // cache policy. Batches pass false and their outer commit awaits one map
       // rebuild after every successful sibling write.
-      await writeRoutingMap(wikiDir).catch(() => {});
+      await writeRoutingMap(wikiDir).catch((error) => {
+        reportRoutingMapRebuildFailure("generate_page publish", error, (message) => {
+          emit({ kind: "error", phase: "routing-map", message });
+        });
+      });
     }
 
     const url = canonicalPageUrl({ id: pageId, title });

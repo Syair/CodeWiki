@@ -31,6 +31,7 @@ import { validatePageCompleteness } from "./page-completeness";
 import { checkPageRenderability } from "./renderability";
 import {
   loadOrBuildRoutingMap,
+  reportRoutingMapRebuildFailure,
   writeRoutingMap,
 } from "./routing-map";
 import {
@@ -540,7 +541,9 @@ async function runRefreshPage(
         overwrite: true,
       });
       if (rebuildRoutingMap) {
-        await writeRoutingMap(opts.wikiDir).catch(() => {});
+        await writeRoutingMap(opts.wikiDir).catch((error) => {
+          reportRoutingMapRebuildFailure("page refresh update", error);
+        });
       }
       return {
         status: "updated",
@@ -910,7 +913,9 @@ export async function revalidatePage(
         wikiDir: opts.wikiDir,
         overwrite: true,
       });
-      await writeRoutingMap(opts.wikiDir).catch(() => {});
+      await writeRoutingMap(opts.wikiDir).catch((error) => {
+        reportRoutingMapRebuildFailure("page refresh revalidation", error);
+      });
       return {
         status: "revalidated",
         slug: opts.slug,

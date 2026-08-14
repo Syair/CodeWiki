@@ -5,7 +5,7 @@
  */
 
 import { withExpandLock } from "./expand-lock";
-import { writeRoutingMap } from "./routing-map";
+import { reportRoutingMapRebuildFailure, writeRoutingMap } from "./routing-map";
 
 export type WikiBatchMutation<T> = () => Promise<{
   /** Whether this mutation changed a page and dirtied the routing map. */
@@ -66,7 +66,9 @@ export async function commitWikiBatch<T>(
     // The routing map is a rebuildable cache.  Preserve the established
     // best-effort publication policy: authored pages remain source of truth;
     // the next structural write can heal a failed cache replacement.
-    await writeRoutingMap(wikiDir).catch(() => {});
+    await writeRoutingMap(wikiDir).catch((error) => {
+      reportRoutingMapRebuildFailure("batch commit", error);
+    });
     return { ok: true, results };
   });
 

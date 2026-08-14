@@ -284,18 +284,18 @@ describe("loadOrBuildRoutingMap", () => {
     expect(await loadRoutingMap(join(dir, WIKI_DIR))).not.toBeNull();
   });
 
-  it("trusts a present, current-version map without rebuilding", async () => {
+  it("rebuilds a present map when the page corpus changes", async () => {
     await writeFile(join(dir, WIKI_DIR, "login.mdx"), GOOD, "utf8");
     await loadOrBuildRoutingMap(join(dir, WIKI_DIR)); // build once
 
-    // A page added AFTER the map was built must NOT appear: the map is a cache
-    // trusted until a writer rebuilds it (ADR-0013 freshness contract).
+    // A page added after the map was built changes the corpus fingerprint, so
+    // the next reader heals the derived cache before returning it.
     await writeFile(
       join(dir, WIKI_DIR, "extra.mdx"),
       GOOD.replace("id: P1", "id: P2").replace("title: Login", "title: Extra"),
       "utf8",
     );
     const map = await loadOrBuildRoutingMap(join(dir, WIKI_DIR));
-    expect(map.pages.map((p) => p.id)).toEqual(["P1"]); // stale-by-design
+    expect(map.pages.map((p) => p.id)).toEqual(["P2", "P1"]);
   });
 });

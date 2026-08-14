@@ -41,6 +41,7 @@ import {
   loadOrBuildRoutingMap,
   symbolUnit,
   linesUnit,
+  reportRoutingMapRebuildFailure,
   writeRoutingMap,
   type RoutingMap,
   type RoutingMapEntry,
@@ -622,7 +623,9 @@ export async function savePage(
           wikiDir,
           overwrite: true,
         });
-        await writeRoutingMap(wikiDir).catch(() => {});
+        await writeRoutingMap(wikiDir).catch((error) => {
+          reportRoutingMapRebuildFailure("save_page update", error);
+        });
         return {
           status: "updated",
           page: {
@@ -676,7 +679,9 @@ export async function savePage(
 
       // Best-effort, as everywhere: the page is on disk; a failed rebuild
       // self-heals on the next structural change.
-      await writeRoutingMap(wikiDir).catch(() => {});
+      await writeRoutingMap(wikiDir).catch((error) => {
+        reportRoutingMapRebuildFailure("save_page create", error);
+      });
 
       return {
         status: "created",
