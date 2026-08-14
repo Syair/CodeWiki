@@ -3,6 +3,8 @@ import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applyMerge, applyReparent, applyConsolidation } from "./consolidate-apply";
+import * as wikiPages from "./wiki-pages";
+import * as routingMap from "./routing-map";
 import { readPage, WIKI_DIR } from "./read";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { forestNodes, loadRoutingMap, referencePaths } from "./routing-map";
@@ -292,6 +294,25 @@ describe("applyConsolidation", () => {
     const map = await loadRoutingMap(join(dir, WIKI_DIR));
     expect(map!.pages.map((p) => p.id).sort()).toEqual(["ID_K", "ID_P", "ID_R"]);
     expect(map!.pages.find((p) => p.id === "ID_R")!.parent).toBe("ID_P");
+  });
+
+  it("loads one corpus and rebuilds routing once for multiple operations", async () => {
+    const load = vi.spyOn(wikiPages, "loadPageDocs");
+    const rebuild = vi.spyOn(routingMap, "writeRoutingMap");
+    try {
+      const res = await applyConsolidation(join(dir, WIKI_DIR), {
+        merges: [{ keep: "ID_K", dissolve: "ID_D" }],
+        reparents: [{ page: "ID_R", newParent: "ID_P" }],
+      });
+      expect(res.merged).toHaveLength(1);
+      expect(res.reparented).toEqual([{ page: "ID_R", newParent: "ID_P" }]);
+      expect(res.failed).toEqual([]);
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(rebuild).toHaveBeenCalledTimes(1);
+    } finally {
+      load.mockRestore();
+      rebuild.mockRestore();
+    }
   });
 
   it("runs merges before re-parents — a re-parent onto a dissolved page fails cleanly", async () => {

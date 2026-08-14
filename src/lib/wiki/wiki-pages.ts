@@ -98,14 +98,21 @@ async function mapConcurrent<T, R>(
  * a body hashes to a new key and re-parses. Nothing stale can be served; only an
  * unchanged byte-for-byte page skips the parse.
  *
- * Only the *read* view's fields are memoized. `loadPageDocs`' mutable `data`
- * object is deliberately excluded — handing the same YAML object to two write
- * flows is exactly the aliasing the write view is documented to avoid.
+ * The parsed raw YAML is kept alongside the validated read projection so the
+ * write view can reuse the expensive `splitPage` work too.  `loadPageDocs`
+ * never returns this object directly: every doc receives a deep clone, so two
+ * callers can freely mutate their write snapshots without aliasing one
+ * another (or the process-level memo).
  */
 const PARSE_CACHE_MAX = 2048;
-const parseCache = new Map<string, { frontmatter: Frontmatter; body: string } | null>();
+const parseCache = new Map<
+  string,
+  { frontmatter: Frontmatter; data: Record<string, unknown>; body: string } | null
+>();
 
-function parseRead(source: string): { frontmatter: Frontmatter; body: string } | null {
+function parseRead(
+  source: string,
+): { frontmatter: Frontmatter; data: Record<string, unknown>; body: string } | null {
   const key = createHash("sha1").update(source).digest("hex");
   if (parseCache.has(key)) {
     // Refresh recency: re-insert so the hottest pages survive eviction.
@@ -118,13 +125,32 @@ function parseRead(source: string): { frontmatter: Frontmatter; body: string } |
   const split = splitPage(source);
   // A page that doesn't parse is memoized as such — the failure is a pure
   // function of the same bytes, and re-running yaml on it every sweep is waste.
-  const parsed = split ? { frontmatter: split.frontmatter, body: split.body } : null;
+  const parsed = split
+    ? { frontmatter: split.frontmatter, data: split.data, body: split.body }
+    : null;
   parseCache.set(key, parsed);
   if (parseCache.size > PARSE_CACHE_MAX) {
     const oldest = parseCache.keys().next().value;
     if (oldest !== undefined) parseCache.delete(oldest);
   }
   return parsed;
+}
+
+/**
+ * Return the write projection of a cached parse.  `structuredClone` is
+ * intentional here rather than cloning the validated `frontmatter`: the raw
+ * object preserves unknown YAML keys that structural writers must round-trip.
+ */
+function parseWrite(
+  source: string,
+): { frontmatter: Frontmatter; data: Record<string, unknown>; body: string } | null {
+  const parsed = parseRead(source);
+  if (!parsed) return null;
+  return {
+    frontmatter: parsed.frontmatter,
+    data: structuredClone(parsed.data),
+    body: parsed.body,
+  };
 }
 
 /** Test/diagnostic hook. */
@@ -165,21 +191,20 @@ export async function loadWikiPages(wikiDir: string): Promise<LoadedPage[]> {
  * whatever the human meant that file to be.
  */
 export async function loadPageDocs(wikiDir: string): Promise<PageDoc[]> {
-  const out: PageDoc[] = [];
-  for (const slug of await listSlugs(wikiDir)) {
+  const docs = await mapConcurrent(await listSlugs(wikiDir), async (slug) => {
     const raw = await readPage(slug, wikiDir);
-    if (!raw) continue;
-    const split = splitPage(raw.source);
-    if (!split) continue;
-    out.push({
+    if (!raw) return null;
+    const split = parseWrite(raw.source);
+    if (!split) return null;
+    return {
       id: split.frontmatter.id ?? null,
       slug,
       path: raw.path,
       data: split.data,
       body: split.body,
-    });
-  }
-  return out;
+    } satisfies PageDoc;
+  });
+  return docs.filter((doc): doc is PageDoc => doc !== null);
 }
 
 /** Re-parent a page in the navigation forest; `null` makes it a root. */

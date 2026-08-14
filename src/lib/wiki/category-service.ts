@@ -8,7 +8,8 @@
  */
 
 import type { Agent } from "@/lib/agents";
-import { loadPageDocs } from "@/lib/wiki/wiki-pages";
+import { loadPageDocs, type PageDoc } from "@/lib/wiki/wiki-pages";
+import { pageCorpusFingerprint } from "@/lib/wiki/search-index";
 import { roleOf, type PageType, type Role } from "@/lib/wiki/schema";
 import {
   shouldCategorize,
@@ -44,6 +45,25 @@ type LoadedDoc = {
   data: Record<string, unknown>;
   body: string;
 };
+
+/**
+ * Keep the planning snapshot reusable by the write phase when the corpus did
+ * not change while the agent was thinking. A metadata bracket makes that
+ * reuse safe: category-write verifies the same fingerprint under its lock and
+ * falls back to a fresh parse if another writer landed in the meantime.
+ */
+async function loadPlanningCorpus(wikiDir: string): Promise<{
+  docs: PageDoc[];
+  corpusFingerprint?: string;
+}> {
+  const before = await pageCorpusFingerprint(wikiDir);
+  const docs = await loadPageDocs(wikiDir);
+  const after = await pageCorpusFingerprint(wikiDir);
+  return {
+    docs,
+    ...(before === after ? { corpusFingerprint: after } : {}),
+  };
+}
 
 function docRole(doc: LoadedDoc): Role {
   return roleOf({
@@ -97,7 +117,8 @@ export async function categorizeTopLevelPages(input: {
   now?: Date;
 }): Promise<CategorizeResult> {
   const target = input.targetRootCount ?? DEFAULT_TARGET_ROOT_COUNT;
-  const docs = await loadPageDocs(input.wikiDir);
+  const corpus = await loadPlanningCorpus(input.wikiDir);
+  const docs = corpus.docs;
   const pages = categorizationPages(docs);
 
   if (!shouldCategorize(pages.length, target)) {
@@ -120,6 +141,8 @@ export async function categorizeTopLevelPages(input: {
     plan: rolled.plan,
     sha: input.sha,
     now: input.now,
+    docs,
+    corpusFingerprint: corpus.corpusFingerprint,
   });
   return { ok: true, status: "applied", created };
 }
@@ -159,7 +182,8 @@ export async function rebalanceCategories(input: {
   now?: Date;
 }): Promise<RebalanceResult> {
   const target = input.targetRootCount ?? DEFAULT_TARGET_ROOT_COUNT;
-  const docs = await loadPageDocs(input.wikiDir);
+  const corpus = await loadPlanningCorpus(input.wikiDir);
+  const docs = corpus.docs;
   const pages = categorizationPages(docs);
   const pageIds = new Set(pages.map((page) => page.id));
 
@@ -197,6 +221,8 @@ export async function rebalanceCategories(input: {
     dissolved,
     sha: input.sha,
     now: input.now,
+    docs,
+    corpusFingerprint: corpus.corpusFingerprint,
   });
   return { ok: true, status: "applied", ...outcome };
 }

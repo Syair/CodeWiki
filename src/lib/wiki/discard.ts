@@ -31,12 +31,10 @@ export type DiscardInspection = {
   childCount: number;
 };
 
-/** Look before leaping: how disruptive is discarding this page id? */
-export async function inspectDiscard(
-  wikiDir: string,
+function inspectDiscardPages(
+  pages: PageDoc[],
   pageId: string,
-): Promise<DiscardInspection> {
-  const pages = await loadPageDocs(wikiDir);
+): DiscardInspection {
   const target = pages.find((p) => p.id === pageId);
   if (!target) {
     return { found: false, slug: null, inboundTitles: [], childCount: 0 };
@@ -58,12 +56,85 @@ export async function inspectDiscard(
   };
 }
 
+/** Look before leaping: how disruptive is discarding this page id? */
+export async function inspectDiscard(
+  wikiDir: string,
+  pageId: string,
+): Promise<DiscardInspection> {
+  return inspectDiscardPages(await loadPageDocs(wikiDir), pageId);
+}
+
 export type DiscardResult = {
   slug: string;
   childrenReparented: number;
   /** Inbound links left dangling — surfaced so the caller can report them. */
   inboundDangling: number;
 };
+
+function applyDiscardPages(
+  pages: PageDoc[],
+  pageId: string,
+  inspection: DiscardInspection,
+): { result: DiscardResult; write: PageDoc[]; deleteSlug: string } {
+  const target = pages.find((p) => p.id === pageId);
+  if (!target) throw new Error(`Discard page ${pageId} not found`);
+
+  const newParent = (target.data.parent as string | undefined) ?? null;
+
+  // Promote children to the discarded page's parent (a root if it had none).
+  const reparented: PageDoc[] = [];
+  for (const page of pages) {
+    if (page.id === pageId) continue;
+    if (page.data.parent === pageId) {
+      setParent(page, newParent);
+      reparented.push(page);
+    }
+  }
+
+  return {
+    result: {
+      slug: target.slug,
+      childrenReparented: reparented.length,
+      // The inspection walked every body once under this same lock. Reuse its
+      // count instead of rescanning the corpus before committing.
+      inboundDangling: inspection.inboundTitles.length,
+    },
+    write: reparented,
+    deleteSlug: target.slug,
+  };
+}
+
+export type DiscardOutcome =
+  | { status: "not-found"; inspection: DiscardInspection }
+  | { status: "needs-confirm"; inspection: DiscardInspection }
+  | { status: "applied"; result: DiscardResult };
+
+/**
+ * Inspect and, when explicitly forced, apply a discard in one critical
+ * section. The review route uses this seam so a forced request does not load
+ * the same page corpus once for the warning and again for the delete.
+ */
+export async function discardPage(
+  wikiDir: string,
+  pageId: string,
+  force = false,
+): Promise<DiscardOutcome> {
+  return withWikiWrite(wikiDir, async () => {
+    const pages = await loadPageDocs(wikiDir);
+    const inspection = inspectDiscardPages(pages, pageId);
+    if (!inspection.found) return { status: "not-found", inspection };
+    if (inspection.inboundTitles.length > 0 && !force) {
+      return { status: "needs-confirm", inspection };
+    }
+
+    const applied = applyDiscardPages(pages, pageId, inspection);
+    await commitStructuralChangeUnlocked(wikiDir, {
+      write: applied.write,
+      delete: [applied.deleteSlug],
+    });
+    return { status: "applied", result: applied.result };
+  });
+}
 
 /**
  * Re-parent the discarded page's children up one level, delete it, and rebuild
@@ -78,35 +149,18 @@ export async function applyDiscard(
     // Load the corpus only after taking the same lock as the commit. Otherwise
     // a concurrent page write can be reverted by the stale child snapshot.
     const pages = await loadPageDocs(wikiDir);
-    const target = pages.find((p) => p.id === pageId);
-    if (!target) throw new Error(`Discard page ${pageId} not found`);
-
-    const newParent = (target.data.parent as string | undefined) ?? null;
-
-    // Promote children to the discarded page's parent (a root if it had none).
-    let inboundDangling = 0;
-    const reparented: PageDoc[] = [];
-    for (const page of pages) {
-      if (page.id === pageId) continue;
-      if (extractCrossLinkIds(page.body).includes(pageId)) inboundDangling++;
-      if (page.data.parent === pageId) {
-        setParent(page, newParent);
-        reparented.push(page);
-      }
-    }
+    const inspection = inspectDiscardPages(pages, pageId);
+    if (!inspection.found) throw new Error(`Discard page ${pageId} not found`);
+    const applied = applyDiscardPages(pages, pageId, inspection);
 
     // Write the promoted children, then delete the target (writes-before-delete),
     // then rebuild the map — the shared structural-commit tail. The unlocked
     // primitive is used because this callback already owns the write lock.
     await commitStructuralChangeUnlocked(wikiDir, {
-      write: reparented,
-      delete: [target.slug],
+      write: applied.write,
+      delete: [applied.deleteSlug],
     });
 
-    return {
-      slug: target.slug,
-      childrenReparented: reparented.length,
-      inboundDangling,
-    };
+    return applied.result;
   });
 }

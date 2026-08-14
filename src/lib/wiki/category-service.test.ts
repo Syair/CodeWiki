@@ -1,12 +1,13 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createFakeAgent } from "@/lib/agents";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createFakeAgent, type Agent } from "@/lib/agents";
 import { joinPage } from "@/lib/drift/frontmatter";
-import { WIKI_DIR } from "./read";
+import { readPage, WIKI_DIR } from "./read";
 import { writePage } from "./write";
 import { loadPageDocs } from "./wiki-pages";
+import * as wikiPages from "./wiki-pages";
 import { roleOf } from "./schema";
 import { categorizeTopLevelPages, rebalanceCategories } from "./category-service";
 
@@ -76,6 +77,75 @@ describe("categorizeTopLevelPages (orchestration seam, ADR-0032)", () => {
       const areas = docs.filter((d) => d.id?.startsWith("ID_"));
       expect(areas.every((a) => typeof a.data.parent === "string")).toBe(true);
     }
+  });
+
+  it("threads an unchanged planning corpus into apply without a second parse load", async () => {
+    await seedAreas(4);
+    const plan = {
+      categories: [
+        { title: "Front half", purpose: "First two.", pages: ["P0", "P1"] },
+        { title: "Back half", purpose: "Last two.", pages: ["P2", "P3"] },
+      ],
+    };
+    const load = vi.spyOn(wikiPages, "loadPageDocs");
+    try {
+      const result = await categorizeTopLevelPages({
+        wikiDir,
+        agent: createFakeAgent({ respond: fence(JSON.stringify(plan)) }),
+        sha: "deadbee",
+        targetRootCount: 3,
+      });
+      expect(result.ok).toBe(true);
+      expect(load).toHaveBeenCalledTimes(1);
+    } finally {
+      load.mockRestore();
+    }
+  });
+
+  it("reloads after an agent-time edit and preserves that edit", async () => {
+    await seedAreas(4);
+    const plan = {
+      categories: [
+        { title: "Front half", purpose: "First two.", pages: ["P0", "P1"] },
+        { title: "Back half", purpose: "Last two.", pages: ["P2", "P3"] },
+      ],
+    };
+    let edited = false;
+    const agent: Agent = {
+      id: "fake",
+      version: "test",
+      model: null,
+      effort: null,
+      async invoke() {
+        if (!edited) {
+          edited = true;
+          const current = await readPage("area-0", wikiDir);
+          await writePage(
+            "area-0",
+            current!.source.replace("Area 0 groups", "Intervening edit groups"),
+            { wikiDir, overwrite: true },
+          );
+        }
+        return { stdout: fence(JSON.stringify(plan)), stderr: "", code: 0 };
+      },
+    };
+    const load = vi.spyOn(wikiPages, "loadPageDocs");
+    try {
+      const result = await categorizeTopLevelPages({
+        wikiDir,
+        agent,
+        sha: "deadbee",
+        targetRootCount: 3,
+      });
+      expect(result.ok).toBe(true);
+      // Initial planning snapshot + fingerprint-mismatch fallback in apply.
+      expect(load).toHaveBeenCalledTimes(2);
+    } finally {
+      load.mockRestore();
+    }
+
+    const area = (await loadPageDocs(wikiDir)).find((doc) => doc.id === "ID_0");
+    expect(area?.body).toContain("Intervening edit groups");
   });
 });
 

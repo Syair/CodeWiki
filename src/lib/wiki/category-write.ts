@@ -13,7 +13,8 @@
 
 import { unlink } from "node:fs/promises";
 import { joinPage } from "@/lib/drift/frontmatter";
-import { loadPageDocs } from "@/lib/wiki/wiki-pages";
+import { loadPageDocs, type PageDoc } from "@/lib/wiki/wiki-pages";
+import { pageCorpusFingerprint } from "@/lib/wiki/search-index";
 import { newPageId } from "@/lib/wiki/id";
 import { slugify } from "@/lib/wiki/slug";
 import { isValidSlug } from "@/lib/wiki/read";
@@ -26,6 +27,30 @@ import {
 } from "@/lib/wiki/crosslinks";
 
 export type CreatedCategory = { id: string; slug: string; title: string };
+
+type CorpusSnapshot = {
+  /** Mutable docs are request-local only; never retain this across calls. */
+  docs?: PageDoc[];
+  /** Fingerprint captured around the planning load. Required to reuse docs. */
+  corpusFingerprint?: string;
+};
+
+/**
+ * Reuse a planning snapshot only when the on-disk corpus still has the exact
+ * metadata identity captured around that load. The check runs under the
+ * caller's write lock; a concurrent structural edit therefore forces a fresh
+ * parse rather than letting stale mutable docs overwrite it.
+ */
+async function loadApplyCorpus(
+  wikiDir: string,
+  snapshot: CorpusSnapshot,
+): Promise<PageDoc[]> {
+  if (snapshot.docs && snapshot.corpusFingerprint) {
+    const current = await pageCorpusFingerprint(wikiDir);
+    if (current === snapshot.corpusFingerprint) return snapshot.docs;
+  }
+  return loadPageDocs(wikiDir);
+}
 
 /** The Category page body at creation: the agent's one-line purpose as the
  *  seed intro. Consolidation regenerates this when membership changes; the
@@ -61,6 +86,8 @@ export async function applyCategoryPlan(input: {
   plan: CategoryPlan;
   sha: string;
   now?: Date;
+  docs?: PageDoc[];
+  corpusFingerprint?: string;
 }): Promise<{ created: CreatedCategory[] }> {
   // One critical section for the whole tier: this reads the corpus, then writes
   // a Category page per proposal and re-parents every selected Page. A writer
@@ -75,10 +102,12 @@ async function applyCategoryPlanUnlocked(input: {
   plan: CategoryPlan;
   sha: string;
   now?: Date;
+  docs?: PageDoc[];
+  corpusFingerprint?: string;
 }): Promise<{ created: CreatedCategory[] }> {
   const { wikiDir, plan, sha } = input;
   const now = input.now ?? new Date();
-  const docs = await loadPageDocs(wikiDir);
+  const docs = await loadApplyCorpus(wikiDir, input);
   const docById = new Map(docs.map((d) => [d.id, d] as const));
   const taken = new Set(docs.map((d) => d.slug));
 
@@ -135,6 +164,8 @@ export async function applyRebalance(input: {
   dissolved: string[];
   sha: string;
   now?: Date;
+  docs?: PageDoc[];
+  corpusFingerprint?: string;
 }): Promise<RebalanceOutcome> {
   // As in {@link applyCategoryPlan}: reconciling an existing tier is a read of
   // the whole corpus followed by many writes, and must not interleave.
@@ -149,10 +180,12 @@ async function applyRebalanceUnlocked(input: {
   dissolved: string[];
   sha: string;
   now?: Date;
+  docs?: PageDoc[];
+  corpusFingerprint?: string;
 }): Promise<RebalanceOutcome> {
   const { wikiDir, plan, matches, dissolved, sha } = input;
   const now = input.now ?? new Date();
-  const docs = await loadPageDocs(wikiDir);
+  const docs = await loadApplyCorpus(wikiDir, input);
   const docById = new Map(docs.map((d) => [d.id, d] as const));
   const taken = new Set(docs.map((d) => d.slug));
 

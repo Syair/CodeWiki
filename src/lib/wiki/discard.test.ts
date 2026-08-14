@@ -1,8 +1,9 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { inspectDiscard, applyDiscard } from "./discard";
+import { inspectDiscard, applyDiscard, discardPage } from "./discard";
+import * as wikiPages from "./wiki-pages";
 import { readPage, WIKI_DIR } from "./read";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { _setAfterLockAcquireForTests } from "./expand-lock";
@@ -105,5 +106,16 @@ describe("discard", () => {
     const child = splitPage((await readPage("child", join(dir, WIKI_DIR)))!.source)!;
     expect(child.frontmatter.parent).toBe("ID_P");
     expect(child.body).toContain("Intervening child edit.");
+  });
+
+  it("inspects and force-applies in one corpus load", async () => {
+    const load = vi.spyOn(wikiPages, "loadPageDocs");
+    try {
+      const outcome = await discardPage(join(dir, WIKI_DIR), "ID_T", true);
+      expect(outcome.status).toBe("applied");
+      expect(load).toHaveBeenCalledTimes(1);
+    } finally {
+      load.mockRestore();
+    }
   });
 });

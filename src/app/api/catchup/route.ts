@@ -20,7 +20,7 @@ import { systemGit } from "@/lib/git";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { markReviewed, markPageReviewed } from "@/lib/projects/registry";
 import { loadCatchup } from "@/lib/catchup/load";
-import { inspectDiscard, applyDiscard } from "@/lib/wiki/discard";
+import { discardPage } from "@/lib/wiki/discard";
 import { HttpError, handle, jsonError, parseJson, requireProjectTarget } from "@/app/api/http";
 
 export const runtime = "nodejs";
@@ -82,19 +82,20 @@ export async function POST(req: Request) {
 
     if (body.op === "discard") {
       const pageId = requirePageId(body.pageId, "discard");
-      const inspection = await inspectDiscard(wikiDir, pageId);
-      if (!inspection.found) throw new HttpError(404, "Page not found (already gone?)");
+      const outcome = await discardPage(wikiDir, pageId, body.force === true);
+      if (outcome.status === "not-found") {
+        throw new HttpError(404, "Page not found (already gone?)");
+      }
       // Warn before breaking inbound links — proceed only with explicit force.
-      if (inspection.inboundTitles.length > 0 && body.force !== true) {
+      if (outcome.status === "needs-confirm") {
         return NextResponse.json({
           ok: false,
           needsConfirm: true,
-          inboundTitles: inspection.inboundTitles,
-          childCount: inspection.childCount,
+          inboundTitles: outcome.inspection.inboundTitles,
+          childCount: outcome.inspection.childCount,
         });
       }
-      const result = await applyDiscard(wikiDir, pageId);
-      return NextResponse.json({ ok: true, ...result });
+      return NextResponse.json({ ok: true, ...outcome.result });
     }
 
     return jsonError('Expected { op: "mark-reviewed" | "accept" | "discard" }', 400);

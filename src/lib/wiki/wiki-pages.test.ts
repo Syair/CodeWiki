@@ -27,6 +27,21 @@ const readTracker = vi.hoisted(() => {
   };
 });
 
+const splitTracker = vi.hoisted(() => {
+  const state = { calls: 0 };
+  return {
+    get calls() {
+      return state.calls;
+    },
+    reset() {
+      state.calls = 0;
+    },
+    hit() {
+      state.calls++;
+    },
+  };
+});
+
 vi.mock("@/lib/wiki/read", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./read")>();
   return {
@@ -38,6 +53,17 @@ vi.mock("@/lib/wiki/read", async (importOriginal) => {
       } finally {
         readTracker.exit();
       }
+    },
+  };
+});
+
+vi.mock("@/lib/drift/frontmatter", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/drift/frontmatter")>();
+  return {
+    ...actual,
+    splitPage: (source: string) => {
+      splitTracker.hit();
+      return actual.splitPage(source);
     },
   };
 });
@@ -155,8 +181,12 @@ describe("loadPageDocs + doc helpers", () => {
   beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), "codewiki-pagedocs-"));
     await mkdir(join(dir, WIKI_DIR), { recursive: true });
+    _clearPageParseCache();
+    readTracker.reset();
+    splitTracker.reset();
   });
   afterEach(async () => {
+    _clearPageParseCache();
     await rm(dir, { recursive: true, force: true });
   });
 
@@ -169,6 +199,49 @@ describe("loadPageDocs + doc helpers", () => {
     expect(docs[0].id).toBe("P1");
     expect(docs[0].path.endsWith("login.mdx")).toBe(true);
     expect(docs[0].data.title).toBe("Login");
+  });
+
+  it("bounds concurrent page-doc reads and keeps slug order", async () => {
+    for (let i = 0; i < 8; i++) {
+      await writeFile(
+        join(dir, WIKI_DIR, `p${i}.mdx`),
+        GOOD.replace("id: P1", `id: P${i}`),
+        "utf8",
+      );
+    }
+    const docs = await loadPageDocs(join(dir, WIKI_DIR));
+    expect(docs.map((doc) => doc.slug)).toEqual([
+      "p0",
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+    ]);
+    expect(readTracker.maxConcurrent).toBeGreaterThan(1);
+  });
+
+  it("memoizes parsing while cloning raw YAML for every writable load", async () => {
+    const source = GOOD.replace(
+      "references:",
+      "custom:\n  nested:\n    value: original\nreferences:",
+    );
+    await writeFile(join(dir, WIKI_DIR, "login.mdx"), source, "utf8");
+
+    const first = await loadPageDocs(join(dir, WIKI_DIR));
+    expect(splitTracker.calls).toBe(1);
+    const refs = first[0].data.references as unknown[];
+    refs.push({ kind: "file", path: "src/extra.ts" });
+    (first[0].data.custom as { nested: { value: string } }).nested.value = "changed";
+
+    const second = await loadPageDocs(join(dir, WIKI_DIR));
+    expect(splitTracker.calls).toBe(1); // content-keyed parse memo hit
+    expect(second[0].data.references).toHaveLength(1);
+    expect((second[0].data.custom as { nested: { value: string } }).nested.value).toBe(
+      "original",
+    );
   });
 
   it("setParent sets and clears the forest parent; extra keys survive a round-trip", async () => {
