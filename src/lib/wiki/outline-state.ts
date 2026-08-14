@@ -120,6 +120,8 @@ export type DraftPage = {
   purpose: string;
   topic: string;
   candidate_references: CandidateReference[];
+  /** Bootstrap-only full Louvain community, independent of candidate truncation. */
+  area_files?: string[];
   evidence?: ProposalEvidence;
 };
 
@@ -286,6 +288,8 @@ export type BatchPageState = {
   topic: string;
   purpose?: string;
   candidate_references?: CandidateReference[];
+  /** Bootstrap-only full Louvain community carried to generation/publication. */
+  area_files?: string[];
   evidence?: ProposalEvidence;
   planningBrief?: string;
   status: BatchPageStatus;
@@ -1219,7 +1223,7 @@ export function nextDraftId(prefix = "dp"): string {
  * state. Synthesises a stable id.
  */
 export function draftFromProposed(
-  p: ProposedPage & { evidence?: ProposalEvidence },
+  p: ProposedPage & { area_files?: string[]; evidence?: ProposalEvidence },
 ): DraftPage {
   return {
     id: nextDraftId(),
@@ -1229,16 +1233,18 @@ export function draftFromProposed(
     purpose: p.purpose,
     topic: p.topic,
     candidate_references: p.candidate_references,
+    ...(p.area_files ? { area_files: p.area_files } : {}),
     ...(p.evidence ? { evidence: p.evidence } : {}),
   };
 }
 
-export function proposedFromDraft(d: DraftPage): ProposedPage {
+export function proposedFromDraft(d: DraftPage): ProposedPage & { area_files?: string[] } {
   return {
     title: d.title,
     type: d.type,
     purpose: d.purpose,
     topic: d.topic,
     candidate_references: d.candidate_references,
+    ...(d.area_files ? { area_files: d.area_files } : {}),
   };
 }

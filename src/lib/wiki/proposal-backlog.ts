@@ -405,6 +405,7 @@ export function readyBacklogDrafts(
       purpose: entry.purpose,
       topic: entry.topic,
       candidate_references: entry.candidate_references,
+      area_files: entry.area_files,
       evidence: entry.evidence,
     }));
 }

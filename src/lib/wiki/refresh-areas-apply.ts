@@ -15,6 +15,7 @@ import type {
 import type { NamedNewArea } from "./refresh-areas-service";
 import type { RoutingMap } from "./routing-map";
 import { withWikiWrite } from "./expand-lock";
+import { fileReferences } from "./file-references";
 
 export type ApplyAreaRefreshResult = {
   map: RoutingMap;
@@ -31,12 +32,6 @@ function uniqueSlug(title: string, taken: Set<string>): string {
   while (!isValidSlug(slug) || taken.has(slug)) slug = `${base}-${suffix++}`;
   taken.add(slug);
   return slug;
-}
-
-function fileReferences(files: readonly string[]): { kind: "file"; path: string }[] {
-  return [...new Set(files)]
-    .sort()
-    .map((path) => ({ kind: "file" as const, path }));
 }
 
 function addFileReference(doc: PageDoc, path: string): void {

@@ -61,6 +61,7 @@ import {
   createRepositoryPathResolver,
   type RepositoryPathResolver,
 } from "@/lib/repository-path";
+import { mergeFileReferences } from "./file-references";
 
 /**
  * Thrown when the agent child exits because we sent it SIGTERM in response
@@ -147,6 +148,12 @@ export type GenerateOptions = {
   initialOutput?: { source: string | null; complete: boolean };
   /** Titles approved in the same batch, allowed before concurrent writes land. */
   knownPageTitles?: string[];
+  /**
+   * Full Louvain community for a bootstrap Area overview. This is a
+   * code-owned jurisdiction ledger, not an Agent hint; ordinary overview and
+   * content generation leaves it unset.
+   */
+  areaFiles?: readonly string[];
 };
 
 export type GenerateExecutionOptions = GenerateOptions & {
@@ -590,6 +597,20 @@ export async function generatePage(
 
   emit({ kind: "phase", phase: "writing" });
 
+  // Bootstrap Area jurisdiction is code-owned. Merge the full community with
+  // whatever references the Agent authored before capture so body citations
+  // remain intact and every mechanically claimed file receives its hash.
+  if (type === "overview" && opts.areaFiles && opts.areaFiles.length > 0) {
+    const jurisdiction = splitPage(source);
+    if (jurisdiction) {
+      jurisdiction.data.references = mergeFileReferences(
+        jurisdiction.frontmatter.references,
+        opts.areaFiles,
+      );
+      source = joinPage(jurisdiction.data, jurisdiction.body);
+    }
+  }
+
   // Drift capture (ADR-0002): stamp body/signature hashes for every
   // resolvable reference before the page hits disk. Best-effort — a failed
   // capture writes the page as-is and the view-time check degrades to its
@@ -683,10 +704,12 @@ export async function generatePage(
     // or Category status; non-overview pages safely use the absent-role content
     // default. An existing explicit `content` role is restored after
     // stampIdentity's legacy-default clearing semantics.
-    if (
-      (!opts.overwriteSlug && stamped.frontmatter.type === "overview") ||
-      existingRole === "content"
-    ) {
+    if (!opts.overwriteSlug && stamped.frontmatter.type === "overview") {
+      // A bootstrap Area carries an explicit jurisdiction ledger; only that
+      // code-owned marker may mint the structural Area role. Other fresh
+      // overviews remain ordinary content Pages.
+      stamped.data.role = opts.areaFiles && opts.areaFiles.length > 0 ? "area" : "content";
+    } else if (existingRole === "content") {
       stamped.data.role = "content";
     }
     stamped.data.generated_at_sha = generatedAtSha;

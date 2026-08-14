@@ -5,7 +5,7 @@ import {
   buildAreaNamingPrompt,
   validateAreaNames,
 } from "./area-naming";
-import { ProposedPageSchema } from "../outline-schema";
+import { BootstrapProposedPageSchema, ProposedPageSchema } from "../outline-schema";
 import type { Area } from "./cluster";
 
 const areas: Area[] = [
@@ -75,6 +75,8 @@ describe("areasToProposedPages", () => {
     for (const p of pages) {
       expect(p.type).toBe("overview");
       expect(() => ProposedPageSchema.parse(p)).not.toThrow();
+      expect(ProposedPageSchema.parse(p)).not.toHaveProperty("area_files");
+      expect(BootstrapProposedPageSchema.parse(p).area_files?.length).toBeGreaterThan(0);
     }
   });
 
@@ -86,6 +88,16 @@ describe("areasToProposedPages", () => {
     ]);
     expect(page.topic).toContain("src/lib/wiki/generate-page.ts");
     expect(page.title).toBe("Page generation");
+  });
+
+  it("keeps the reviewer hint bounded while carrying the full Area ledger", () => {
+    const files = Array.from({ length: 60 }, (_, index) => `src/community/${index}.ts`);
+    const [page] = areasToProposedPages(
+      [{ id: 0, files }],
+      [{ id: 0, title: "Large subsystem", purpose: "Owns the community." }],
+    );
+    expect(page.candidate_references).toHaveLength(20);
+    expect(page.area_files).toEqual([...files].sort());
   });
 
   it("skips areas with no matching name", () => {

@@ -73,6 +73,17 @@ export const ProposedPageSchema = z.object({
 
 export type ProposedPage = z.infer<typeof ProposedPageSchema>;
 
+/**
+ * Internal bootstrap projection. Ordinary Agent proposal schemas deliberately
+ * do not accept this field: only the code-graph transform may attach the full
+ * Louvain jurisdiction before it enters the cache/review/batch path.
+ */
+export const BootstrapProposedPageSchema = ProposedPageSchema.extend({
+  area_files: z.array(z.string().min(1).max(MAX_REFERENCE_PATH_CHARS)).optional(),
+});
+
+export type BootstrapProposedPage = z.infer<typeof BootstrapProposedPageSchema>;
+
 export const OutlineSchema = z.object({
   pages: z.array(ProposedPageSchema).min(1).max(MAX_OUTLINE_PAGES),
 });

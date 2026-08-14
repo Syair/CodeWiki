@@ -195,6 +195,57 @@ describe("generatePage (fake agent)", () => {
     expect(coverage.totals).toMatchObject({ documented: 1, mapped: 0 });
   });
 
+  it("stamps the full bootstrap Area community while preserving Agent evidence", async () => {
+    const files = Array.from({ length: 60 }, (_, index) => `src/community/${index}.ts`);
+    await Promise.all(
+      files.map(async (path) => {
+        const absolute = join(cwd, path);
+        await mkdir(join(absolute, ".."), { recursive: true });
+        await writeFile(absolute, `export const value${path.replace(/[^A-Za-z0-9]/g, "_")} = 1;\n`, "utf8");
+      }),
+    );
+    const agent = createFakeAgent({
+      respond: fence(
+        [
+          "---",
+          "title: Large subsystem",
+          "type: overview",
+          "generated_at_sha: untrusted",
+          "references:",
+          "  - kind: file",
+          `    path: ${files[0]}`,
+          "---",
+          "",
+          '# Large subsystem\n\nSee <Citation path="src/community/0.ts" symbol="value_src_community_0_ts" />.',
+          "",
+        ].join("\n"),
+      ),
+    });
+    const result = await generatePage({
+      agent,
+      topic: "Large subsystem",
+      type: "overview",
+      cwd,
+      wikiDir,
+      git: fakeGit,
+      areaFiles: files,
+    });
+
+    expect(result.ok).toBe(true);
+    const written = splitPage(await readFile(join(wikiDir, "large-subsystem.mdx"), "utf8"))!;
+    expect(written.frontmatter.role).toBe("area");
+    expect(written.frontmatter.references.map((reference) => reference.path)).toEqual([...files].sort());
+    expect(written.frontmatter.references[0]?.body_hash).toMatch(/^[0-9a-f]{16}$/);
+    expect(written.body).toContain(
+      '<Citation path="src/community/0.ts" symbol="value_src_community_0_ts" />',
+    );
+
+    const map = await loadRoutingMap(wikiDir);
+    expect(map?.pages[0]).toMatchObject({ role: "area", references: [...files].sort() });
+    const coverage = computeCoverage({ universe: files, edges: [], map: map! });
+    expect(coverage.totals).toEqual({ files: 60, documented: 0, mapped: 60, unmapped: 0 });
+  });
+
   it("canonicalizes generated Citation and Reference paths before capture", async () => {
     await mkdir(join(cwd, "src"), { recursive: true });
     await writeFile(

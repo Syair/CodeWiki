@@ -184,6 +184,24 @@ describe("runBatch", () => {
     expect(seen.get("topic orphan")).toBeUndefined();
   });
 
+  it("passes only bootstrap Area ledgers through the deferred generation seam (COD-150)", async () => {
+    const areaFiles = Array.from({ length: 60 }, (_, index) => `src/community/${index}.ts`);
+    seedBatch([
+      { ...queued("area", "overview"), area_files: areaFiles },
+      queued("ordinary", "overview"),
+    ]);
+    patchState(PROJECT, { scope: { kind: "bootstrap" } });
+    const seen = new Map<string, readonly string[] | undefined>();
+    const capture: GenerateFn = async (opts) => {
+      seen.set(opts.topic, opts.areaFiles);
+      return okGenerate(opts);
+    };
+    await run(capture);
+
+    expect(seen.get("topic area")).toEqual(areaFiles);
+    expect(seen.get("topic ordinary")).toBeUndefined();
+  });
+
   it("categorizes an area-bootstrap batch and lands on the new Category (ADR-0032)", async () => {
     const wikiDir = await mkdtemp(join(tmpdir(), "codewiki-batch-cat-"));
     try {

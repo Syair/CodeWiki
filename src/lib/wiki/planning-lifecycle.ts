@@ -161,6 +161,7 @@ export async function approveOutline(
         topic: p.topic,
         purpose: p.purpose,
         candidate_references: p.candidate_references,
+        area_files: p.area_files,
         evidence: p.evidence,
         planningBrief,
         status: "queued",

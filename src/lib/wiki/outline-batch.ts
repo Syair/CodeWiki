@@ -213,6 +213,8 @@ async function runOnePage(
   await setBacklogStatus(wikiDir, page.id, "generating", updateBacklogStatus);
 
   try {
+    const runState = getState(projectPath);
+    const bootstrapRun = runState.scope?.kind === "bootstrap" || runState.areaBootstrap === true;
     const result = await generate({
       agent,
       topic: page.topic,
@@ -226,6 +228,13 @@ async function runOnePage(
       // leave this undefined and auto-file by citation. Provenance is left at
       // its default ("outline") — the reviewed-creation contract for COD-71.
       parent: page.parent,
+      // Bootstrap Area roots carry the full Louvain jurisdiction ledger. The
+      // run scope and overview type gate this so ordinary overview/content
+      // Pages never inherit mechanical Area references.
+      areaFiles:
+        bootstrapRun && page.type === "overview"
+          ? page.area_files
+          : undefined,
       knownPageTitles: getState(projectPath).batch.map((candidate) => candidate.title),
       initialOutput,
       generatedAtSha,

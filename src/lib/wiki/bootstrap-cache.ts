@@ -13,16 +13,19 @@ import { dirname } from "node:path";
 import { z } from "zod";
 import { atomicReplace } from "./atomic-file";
 import { bootstrapCachePath, clustersPath } from "./layout";
-import { ProposedPageSchema, type ProposedPage } from "./outline-schema";
+import {
+  BootstrapProposedPageSchema,
+  type BootstrapProposedPage,
+} from "./outline-schema";
 
-const BOOTSTRAP_CACHE_VERSION = 1;
+const BOOTSTRAP_CACHE_VERSION = 2;
 
 const BootstrapCacheSchema = z.object({
   version: z.literal(BOOTSTRAP_CACHE_VERSION),
   repositoryKey: z.string(),
   surveyHash: z.string(),
   clustersHash: z.string(),
-  pages: z.array(ProposedPageSchema),
+  pages: z.array(BootstrapProposedPageSchema),
 });
 
 function hash(value: string): string {
@@ -33,7 +36,7 @@ export async function readCachedBootstrap(input: {
   wikiDir: string;
   repositoryKey: string;
   survey: string;
-}): Promise<ProposedPage[] | null> {
+}): Promise<BootstrapProposedPage[] | null> {
   try {
     const parsed = BootstrapCacheSchema.safeParse(
       JSON.parse(await readFile(bootstrapCachePath(input.wikiDir), "utf8")),
@@ -57,7 +60,7 @@ export async function writeBootstrapCache(input: {
   wikiDir: string;
   repositoryKey: string;
   survey: string;
-  pages: readonly ProposedPage[];
+  pages: readonly BootstrapProposedPage[];
 }): Promise<void> {
   const clusters = await readFile(clustersPath(input.wikiDir), "utf8");
   const path = bootstrapCachePath(input.wikiDir);

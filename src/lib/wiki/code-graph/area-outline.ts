@@ -9,7 +9,7 @@
  */
 
 import type { Agent } from "@/lib/agents";
-import type { ProposedPage } from "../outline-schema";
+import type { BootstrapProposedPage } from "../outline-schema";
 import { extractJson } from "../extract";
 import { generateValidatedJson } from "../agent-json";
 import type { Area } from "./cluster";
@@ -31,11 +31,11 @@ import {
 } from "./area-naming";
 
 export type NameAreasResult =
-  | { ok: true; pages: ProposedPage[]; names: AreaName[] }
+  | { ok: true; pages: BootstrapProposedPage[]; names: AreaName[] }
   | { ok: false; error: string };
 
 export type AreaOutlineResult =
-  | { ok: true; pages: ProposedPage[]; names: AreaName[]; areas: Area[]; fileCount: number }
+  | { ok: true; pages: BootstrapProposedPage[]; names: AreaName[]; areas: Area[]; fileCount: number }
   | { ok: false; error: string };
 
 /** Progress emitted by the bootstrap's graph, naming, and persistence stages. */
@@ -74,7 +74,7 @@ export async function nameAreas(input: {
 }): Promise<NameAreasResult> {
   const outcome = await generateValidatedJson<
     { areas: AreaName[] },
-    { pages: ProposedPage[]; names: AreaName[] }
+    { pages: BootstrapProposedPage[]; names: AreaName[] }
   >({
     agent: input.agent,
     label: "Naming",

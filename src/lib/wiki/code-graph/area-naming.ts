@@ -13,7 +13,7 @@ import { z } from "zod";
 import type { Area } from "./cluster";
 import type { GodNode } from "./god-nodes";
 import type { ImportCycle } from "./cycles";
-import type { ProposedPage } from "../outline-schema";
+import type { BootstrapProposedPage } from "../outline-schema";
 import { TITLE_RULE_PROMPT, flagRunbookTitle } from "../title-rule";
 
 export const AreaNameSchema = z.object({
@@ -157,11 +157,11 @@ export function areasToProposedPages(
   areas: Area[],
   names: AreaName[],
   opts: { maxRefs?: number } = {},
-): ProposedPage[] {
+): BootstrapProposedPage[] {
   const maxRefs = opts.maxRefs ?? DEFAULT_MAX_REFS;
   const byId = new Map(names.map((n) => [n.id, n]));
 
-  const pages: ProposedPage[] = [];
+  const pages: BootstrapProposedPage[] = [];
   for (const area of areas) {
     const name = byId.get(area.id);
     if (!name) continue;
@@ -176,6 +176,9 @@ export function areasToProposedPages(
       candidate_references: area.files
         .slice(0, maxRefs)
         .map((path) => ({ kind: "file" as const, path })),
+      // Keep the reviewer-facing candidate list bounded, but carry the full
+      // mechanical jurisdiction to the publication seam (COD-150).
+      area_files: [...new Set(area.files)].sort(),
     });
   }
   return pages;
