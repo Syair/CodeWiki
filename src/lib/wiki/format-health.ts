@@ -19,7 +19,7 @@
 import { createHash } from "node:crypto";
 import { checkPageRenderability } from "./renderability";
 import { loadWikiPages, type LoadedPage } from "./wiki-pages";
-import { parseFrontmatterScalars } from "./read";
+import { listPageFiles, parseFrontmatterScalars } from "./read";
 import { PROVENANCE, type Provenance } from "./schema";
 
 export type FormatCheck = { ok: true } | { ok: false; errors: string[] };
@@ -144,6 +144,21 @@ export async function checkAllPagesFormat(
       slug: page.slug,
       title,
       errors: check.errors,
+    });
+  }
+  // Files that the read seam cannot address (including `Auth.MDX` on a
+  // case-sensitive filesystem) are health failures too. `listPageFiles` is
+  // the source of truth for the explicit skip reason, so they are never
+  // silently absent from the drift/format surface.
+  const skipped = (await listPageFiles(wikiDir)).skipped;
+  for (const file of skipped) {
+    out.push({
+      id: null,
+      slug: file.name,
+      title: file.name,
+      errors: [
+        `Skipped page file "${file.name}" (${file.reason}); rename it to a canonical lowercase .mdx page filename.`,
+      ],
     });
   }
   return out;

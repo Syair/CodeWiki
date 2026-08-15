@@ -39,6 +39,8 @@ import { newPageId } from "./id";
 import { readPage } from "./read";
 import {
   loadOrBuildRoutingMap,
+  routingMapPageById,
+  routingMapPagePositions,
   symbolUnit,
   linesUnit,
   reportRoutingMapRebuildFailure,
@@ -58,7 +60,7 @@ import { scannableBody, validateComponents } from "./validate";
 import { validatePageCompleteness } from "./page-completeness";
 import { validatePageStructure } from "./page-structure";
 import { PageExistsError, resolveSlug, writePage } from "./write";
-import { canonicalPageUrl } from "./page-url";
+import { canonicalPageUrl, pageIdKey } from "./page-url";
 import {
   canonicalizeCitationBody,
   createRepositoryPathResolver,
@@ -371,6 +373,19 @@ function entryCitesUnit(entry: RoutingMapEntry, ref: Reference): boolean {
   );
 }
 
+let overlapWarningCandidateChecks = 0;
+
+/** Test-only operation counter for overlap candidate narrowing. */
+export function _clearOverlapWarningStatsForTests(): void {
+  overlapWarningCandidateChecks = 0;
+}
+
+export function _overlapWarningStatsForTests(): {
+  candidateChecks: number;
+} {
+  return { candidateChecks: overlapWarningCandidateChecks };
+}
+
 /**
  * Source-overlap *warning* (ADR-0027): overlap is never grounds for rejection
  * — a Flow and a Module legitimately cite the same code — but an agent about
@@ -384,8 +399,31 @@ export function overlapWarnings(
   map: RoutingMap,
 ): string[] {
   if (references.length < 2) return [];
+  // Reverse indexes narrow the candidate pages to those that cite one of the
+  // referenced paths/units. Keep the exact per-entry predicate below: a
+  // line-range citation does not overlap a whole-file or symbol citation under
+  // the existing warning semantics, even though all share `byFile`.
+  const candidateIds = new Set<string>();
+  for (const ref of references) {
+    for (const id of map.byFile[ref.path] ?? []) candidateIds.add(id);
+    if (ref.kind === "symbol") {
+      for (const id of map.bySymbol[symbolUnit(ref.path, ref.symbol)] ?? []) {
+        candidateIds.add(id);
+      }
+    }
+  }
+  const candidatePositions = new Set<number>();
+  for (const id of candidateIds) {
+    for (const position of routingMapPagePositions(map, id)) {
+      candidatePositions.add(position);
+    }
+  }
+  const orderedPositions = [...candidatePositions].sort((a, b) => a - b);
   let best: { entry: RoutingMapEntry; shared: number } | null = null;
-  for (const entry of map.pages) {
+  for (const position of orderedPositions) {
+    const entry = map.pages[position];
+    if (!entry) continue;
+    overlapWarningCandidateChecks++;
     const shared = references.filter((r) => entryCitesUnit(entry, r)).length;
     if (shared > (best?.shared ?? 0)) best = { entry, shared };
   }
@@ -490,7 +528,15 @@ export async function savePage(
   // Create: the parent must exist (a Sub-page is additive growth). Update
   // validation is deferred until the locked target snapshot is available.
   const parent = input.parentId ?? null;
-  if (input.id === undefined && parent && !initialMap!.pages.some((p) => p.id === parent)) {
+  const parentEntry =
+    input.id === undefined && parent && initialMap
+      ? routingMapPageById(initialMap, parent)
+      : null;
+  if (
+    input.id === undefined &&
+    parent &&
+    !parentEntry
+  ) {
     errors.push(
       `parentId "${parent}" does not name an existing page — check the routing map.`,
     );
@@ -520,7 +566,8 @@ export async function savePage(
   };
 
   const isUpdate = input.id !== undefined;
-  const pageId = input.id ?? newPageId();
+  let pageId = input.id ?? newPageId();
+  const canonicalParent = parentEntry?.id ?? null;
   let source = "";
 
   // Creates can assemble their complete source before taking the lock because
@@ -537,7 +584,7 @@ export async function savePage(
       // unstamped overview as an Area. Other lenses use the absent-role
       // content default.
       ...(input.type === "overview" ? { role: "content" } : {}),
-      ...(parent ? { parent } : {}),
+      ...(canonicalParent ? { parent: canonicalParent } : {}),
       provenance: "direct",
       generated_at_sha: sha,
       generated_at: now.toISOString(),
@@ -566,13 +613,16 @@ export async function savePage(
       // keys all survive), so reading it before this lock would reintroduce a
       // stale-snapshot write race.
       if (isUpdate) {
-        const entry = lockedMap.pages.find((p) => p.id === input.id);
+        const entry = routingMapPageById(lockedMap, input.id!);
         const raw = entry ? await readPage(entry.slug, wikiDir) : null;
         if (!entry || !raw) {
           throw new SavePageError(
             `No page with id "${input.id}" — cannot update. Check the routing map for the page's id.`,
           );
         }
+        // Preserve the stored canonical spelling in the update outcome and
+        // generated URL even when the caller addressed the id case-insensitively.
+        pageId = entry.id;
         const split = splitPage(raw.source);
         if (!split) {
           throw new SavePageError(
@@ -584,7 +634,11 @@ export async function savePage(
         if (input.parentId !== undefined) {
           const requested = input.parentId ?? null;
           const existingParent = split.frontmatter.parent ?? null;
-          if (requested !== existingParent) {
+          const sameParent =
+            requested === null || existingParent === null
+              ? requested === existingParent
+              : pageIdKey(requested) === pageIdKey(existingParent);
+          if (!sameParent) {
             updateErrors.push(
               `parentId may not change on update — re-parenting is a structural move, which belongs to Consolidation. ` +
                 `The page's parent stays ${existingParent ? `"${existingParent}"` : "unset (root)"}.`,

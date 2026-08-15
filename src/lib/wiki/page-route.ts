@@ -1,11 +1,18 @@
-import { loadOrBuildRoutingMap, type RoutingMap } from "./routing-map";
+import {
+  loadOrBuildRoutingMap,
+  routingMapPageById,
+  type RoutingMap,
+} from "./routing-map";
 import {
   parseFrontmatterScalars,
   readPage,
   type RawPage,
 } from "./read";
-import { loadWikiPages, type LoadedPage } from "./wiki-pages";
+import { loadWikiPagesCached } from "./wiki-index";
+import type { LoadedPage } from "./wiki-pages";
 import {
+  indexPagesById,
+  pageById,
   parseCanonicalPageSegment,
   resolvePageSegment,
 } from "./page-url";
@@ -24,17 +31,19 @@ export type PageRouteDeps = {
   loadCorpus: (wikiDir: string) => Promise<LoadedPage[]>;
 };
 
-const DEFAULT_DEPS: PageRouteDeps = {
+export const DEFAULT_PAGE_ROUTE_DEPS: PageRouteDeps = {
   loadMap: loadOrBuildRoutingMap,
   readOne: readPage,
-  loadCorpus: loadWikiPages,
+  // Use the request-scoped corpus seam when the map misses a just-authored
+  // id; callers that already loaded a corpus can still inject it directly.
+  loadCorpus: loadWikiPagesCached,
 };
 
 /** Resolve a reader URL to one on-disk page and its current canonical URL. */
 export async function resolvePageRequest(
   segment: string,
   wikiDir: string,
-  deps: PageRouteDeps = DEFAULT_DEPS,
+  deps: PageRouteDeps = DEFAULT_PAGE_ROUTE_DEPS,
 ): Promise<ResolvedPageRequest | null> {
   const parsed = parseCanonicalPageSegment(segment);
   let page: Pick<RawPage, "slug" | "source"> | null = null;
@@ -44,7 +53,7 @@ export async function resolvePageRequest(
     // Normal path: the committed map already owns id -> storage-slug routing.
     // Read only the requested MDX file instead of parsing the entire corpus.
     const map = await deps.loadMap(wikiDir);
-    const entry = map.pages.find((candidate) => candidate.id === parsed.id);
+    const entry = routingMapPageById(map, parsed.id);
     if (entry) {
       indexedTitle = entry.title;
       page = await deps.readOne(entry.slug, wikiDir);
@@ -54,7 +63,7 @@ export async function resolvePageRequest(
     // pages-as-source-of-truth fallback, but keep it off the normal hot path.
     if (!page) {
       const loaded = await deps.loadCorpus(wikiDir);
-      const fallback = loaded.find((candidate) => candidate.id === parsed.id);
+      const fallback = pageById(indexPagesById(loaded), parsed.id);
       if (fallback) page = fallback;
     }
   } else {

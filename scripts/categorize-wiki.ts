@@ -16,7 +16,7 @@
 import { join } from "node:path";
 import { resolveAgent } from "@/lib/agents";
 import { systemGit } from "@/lib/git";
-import { ensureRoles, writeRoutingMap } from "@/lib/wiki/routing-map";
+import { ensureRoles } from "@/lib/wiki/routing-map";
 import { rebalanceCategories } from "@/lib/wiki/category-service";
 
 async function main() {
@@ -55,7 +55,6 @@ async function main() {
     console.log(`\nSkipped — ${res.pageCount} top-level page(s), at or below the size gate. Nothing to do.`);
     return;
   }
-  await writeRoutingMap(wikiDir);
   console.log(
     `\nDone. created ${res.created.length}, reused ${res.reused.length}, dissolved ${res.dissolved.length}.`,
   );

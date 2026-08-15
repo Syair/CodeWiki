@@ -108,6 +108,15 @@ describe("listPageFiles", () => {
     ]);
   });
 
+  it("reports a mixed-case MDX extension instead of routing a noncanonical file", async () => {
+    await write("Auth.MDX");
+    const result = await listPageFiles(wikiDir);
+    expect(result.slugs).toEqual([]);
+    expect(result.skipped).toEqual([
+      { name: "Auth.MDX", reason: "noncanonical-extension" },
+    ]);
+  });
+
   it("listSlugs returns only the readable half", async () => {
     await write("ok.mdx");
     await write("graph.mdx");

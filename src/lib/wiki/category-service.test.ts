@@ -9,6 +9,7 @@ import { writePage } from "./write";
 import { loadPageDocs } from "./wiki-pages";
 import * as wikiPages from "./wiki-pages";
 import { roleOf } from "./schema";
+import { loadRoutingMap } from "./routing-map";
 import { categorizeTopLevelPages, rebalanceCategories } from "./category-service";
 
 const fence = (json: string) => "```json\n" + json + "\n```";
@@ -76,6 +77,8 @@ describe("categorizeTopLevelPages (orchestration seam, ADR-0032)", () => {
       // Every seeded Area is now filed under some category.
       const areas = docs.filter((d) => d.id?.startsWith("ID_"));
       expect(areas.every((a) => typeof a.data.parent === "string")).toBe(true);
+      const map = await loadRoutingMap(wikiDir);
+      expect(map?.pages.filter((entry) => entry.role === "category")).toHaveLength(2);
     }
   });
 
@@ -228,6 +231,11 @@ describe("rebalanceCategories (2c — id-preserving maintenance)", () => {
       // The moved and the new areas are filed correctly.
       expect(byId.get("ID_2")!.data.parent).toBe("CAT_COV");
       expect(byId.get("ID_3")!.data.parent).toBe(r.created[0].id);
+
+      const map = await loadRoutingMap(wikiDir);
+      expect(map?.pages.map((entry) => entry.id)).toContain("CAT_COV");
+      expect(map?.pages.map((entry) => entry.id)).toContain(r.created[0].id);
+      expect(map?.pages.map((entry) => entry.id)).not.toContain("CAT_OLD");
     }
   });
 

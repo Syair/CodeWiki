@@ -31,6 +31,37 @@ export type PageSearchParams = Record<
   string | string[] | undefined
 >;
 
+/** Canonical comparison key for immutable Page ids. IDs are case-insensitive. */
+export function pageIdKey(id: string): string {
+  return id.toUpperCase();
+}
+
+/**
+ * Build a deterministic first-match index for pages carrying immutable ids.
+ * Hand-edited/corrupt corpora can contain duplicate ids; preserving the first
+ * page in input order matches the historical `.find(...)` behavior while
+ * making normal lookups O(1).
+ */
+export function indexPagesById<T extends { id?: string | null }>(
+  pages: readonly T[],
+): ReadonlyMap<string, T> {
+  const byId = new Map<string, T>();
+  for (const page of pages) {
+    if (!page.id) continue;
+    const key = pageIdKey(page.id);
+    if (!byId.has(key)) byId.set(key, page);
+  }
+  return byId;
+}
+
+/** O(1), case-insensitive immutable-id lookup over an indexed page collection. */
+export function pageById<T extends { id?: string | null }>(
+  index: ReadonlyMap<string, T>,
+  id: string,
+): T | null {
+  return index.get(pageIdKey(id)) ?? null;
+}
+
 /** The readable URL segment is descriptive; the immutable id is authoritative. */
 export function canonicalPageSegment(page: IdentifiedPage): string {
   return `${slugify(page.title)}--${page.id}`;
@@ -72,7 +103,7 @@ export function resolvePageSegment<T extends PageUrlInput>(
 ): ResolvedPageSegment<T> | null {
   const parsed = parseCanonicalPageSegment(segment);
   const page = parsed
-    ? pages.find((candidate) => candidate.id?.toUpperCase() === parsed.id)
+    ? pageById(indexPagesById(pages), parsed.id)
     : pages.find((candidate) => candidate.slug === segment);
   if (!page) return null;
 

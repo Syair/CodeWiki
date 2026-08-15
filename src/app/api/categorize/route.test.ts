@@ -7,7 +7,6 @@ const mocks = vi.hoisted(() => ({
   rebalanceCategories: vi.fn(),
   requireAgent: vi.fn(),
   requireProjectTarget: vi.fn(),
-  writeRoutingMap: vi.fn(),
 }));
 
 vi.mock("@/app/api/http", () => ({
@@ -30,13 +29,12 @@ vi.mock("@/lib/wiki/category-service", () => ({
 }));
 vi.mock("@/lib/wiki/routing-map", () => ({
   ensureRoles: mocks.ensureRoles,
-  writeRoutingMap: mocks.writeRoutingMap,
 }));
 
 const { POST } = await import("./route");
 
 describe("POST /api/categorize", () => {
-  it("uses the submitted maintenance selection and rebuilds the map after applying", async () => {
+  it("uses the submitted maintenance selection; the service publishes the map", async () => {
     mocks.requireAgent.mockReturnValue(mocks.agent);
     mocks.requireProjectTarget.mockResolvedValue({
       cwd: "C:/repo",
@@ -79,7 +77,6 @@ describe("POST /api/categorize", () => {
         signal: expect.any(AbortSignal),
       }),
     );
-    expect(mocks.writeRoutingMap).toHaveBeenCalledWith("C:/repo/.codewiki");
     await expect(response.json()).resolves.toEqual({
       ok: true,
       result: {

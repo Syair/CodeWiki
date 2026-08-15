@@ -62,6 +62,11 @@ vi.mock("@/lib/wiki/wiki-pages", async (importOriginal) => {
   };
 });
 import {
+  _clearRoutingMapIndexStatsForTests,
+  _clearRoutingMapValidationCache,
+  _routingMapIndexStatsForTests,
+  _routingMapValidationStatsForTests,
+  ROUTING_MAP_VALIDATION_CACHE_MAX,
   buildRoutingMap,
   citingPages,
   ensurePageIds,
@@ -72,10 +77,13 @@ import {
   loadOrBuildRoutingMap,
   reportRoutingMapRebuildFailure,
   referencePaths,
+  routingMapPageById,
+  routingMapPagePositions,
   slimRoutingMap,
   stampIdentity,
   type PageInput,
 } from "./routing-map";
+import { _setAfterLockAcquireForTests } from "./expand-lock";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { listPageFiles, listSlugs, WIKI_DIR } from "./read";
 import { pageCorpusFingerprint } from "./search-index";
@@ -329,11 +337,43 @@ describe("ensurePageIds + writeRoutingMap (on disk)", () => {
     expect(await ensurePageIds(join(dir, WIKI_DIR))).toHaveLength(0);
   });
 
+  it("publishes an id migration inside one re-entrant write lock", async () => {
+    let acquisitions = 0;
+    _setAfterLockAcquireForTests(() => {
+      acquisitions++;
+    });
+    try {
+      const stamped = await ensurePageIds(join(dir, WIKI_DIR));
+      expect(stamped).toHaveLength(2);
+    } finally {
+      _setAfterLockAcquireForTests(null);
+    }
+
+    // The nested writeRoutingMap call reused the outer lease rather than
+    // acquiring a second lock, and its publication is immediately readable.
+    expect(acquisitions).toBe(1);
+    const map = await loadRoutingMap(join(dir, WIKI_DIR));
+    expect(map?.pages).toHaveLength(2);
+    expect(map?.pages.every((entry) => entry.id)).toBe(true);
+  });
+
+  it("serializes concurrent id migrations and publishes one complete map", async () => {
+    const [first, second] = await Promise.all([
+      ensurePageIds(join(dir, WIKI_DIR)),
+      ensurePageIds(join(dir, WIKI_DIR)),
+    ]);
+    expect(first.length + second.length).toBe(2);
+    const map = await loadRoutingMap(join(dir, WIKI_DIR));
+    expect(map?.pages.map((entry) => entry.id)).toHaveLength(2);
+    expect(new Set(map?.pages.map((entry) => entry.id)).size).toBe(2);
+  });
+
   it("stamps role:area on overviews only, idempotently (ADR-0032)", async () => {
     await writeFile(
       join(dir, ".codewiki", "core-area.mdx"),
       page("Core", "overview", "references:\n  - kind: file\n    path: src/lib/wiki/read.ts\n"),
     );
+    await ensurePageIds(join(dir, WIKI_DIR));
     const stamped = await ensureRoles(join(dir, WIKI_DIR));
     expect(stamped).toEqual([{ slug: "core-area", role: "area" }]);
 
@@ -342,6 +382,9 @@ describe("ensurePageIds + writeRoutingMap (on disk)", () => {
     // A module page (content) is left implicit — `content` is the inferred default.
     const mod = splitPage(await readFile(join(dir, ".codewiki", "wiki-layer.mdx"), "utf8"))!;
     expect(mod.frontmatter.role).toBeUndefined();
+
+    const map = await loadRoutingMap(join(dir, WIKI_DIR));
+    expect(map?.pages.find((entry) => entry.slug === "core-area")?.role).toBe("area");
 
     expect(await ensureRoles(join(dir, WIKI_DIR))).toHaveLength(0);
   });
@@ -409,6 +452,60 @@ describe("ensurePageIds + writeRoutingMap (on disk)", () => {
     ).toBe(current.corpusFingerprint);
   });
 
+  it("memoizes exact map bytes while isolating cloned maps and id/citing indexes", async () => {
+    await ensurePageIds(join(dir, WIKI_DIR));
+    const mapPath = join(dir, WIKI_DIR, "index.json");
+    _clearRoutingMapValidationCache();
+    _clearRoutingMapIndexStatsForTests();
+
+    const first = await loadRoutingMap(join(dir, WIKI_DIR));
+    expect(first).not.toBeNull();
+    first!.pages[0]!.title = "poisoned clone";
+    const afterFirst = _routingMapIndexStatsForTests();
+    expect(afterFirst.pageVisits).toBe(first!.pages.length);
+
+    const second = await loadRoutingMap(join(dir, WIKI_DIR));
+    expect(second?.pages[0]?.title).not.toBe("poisoned clone");
+    expect(_routingMapValidationStatsForTests()).toMatchObject({ calls: 1, size: 1 });
+    expect(_routingMapIndexStatsForTests()).toEqual(afterFirst);
+
+    // Repeated id/citing lookups reuse the metadata registered on each clone;
+    // no page array walk is paid after the first validation/index build.
+    expect(routingMapPageById(first!, first!.pages[0]!.id)?.slug).toBe(
+      first!.pages[0]!.slug,
+    );
+    expect(routingMapPageById(second!, second!.pages[0]!.id)?.slug).toBe(
+      second!.pages[0]!.slug,
+    );
+    const positions = routingMapPagePositions(first!, first!.pages[0]!.id) as number[];
+    positions.pop();
+    expect(routingMapPagePositions(second!, second!.pages[0]!.id)).toHaveLength(1);
+    expect(citingPages(first!, "src/lib/wiki/read.ts")).toHaveLength(1);
+    expect(citingPages(second!, "src/lib/wiki/read.ts")).toHaveLength(1);
+    expect(_routingMapIndexStatsForTests()).toEqual(afterFirst);
+
+    // A changed source is a distinct cache key even when it parses to an
+    // equivalent map; malformed bytes are cached as a negative result too.
+    await writeFile(mapPath, "{not-json", "utf8");
+    expect(await loadRoutingMap(join(dir, WIKI_DIR))).toBeNull();
+    expect(await loadRoutingMap(join(dir, WIKI_DIR))).toBeNull();
+    expect(_routingMapValidationStatsForTests().calls).toBe(2);
+  });
+
+  it("keeps the exact-source validation cache bounded by its LRU limit", async () => {
+    await ensurePageIds(join(dir, WIKI_DIR));
+    const mapPath = join(dir, WIKI_DIR, "index.json");
+    const raw = await readFile(mapPath, "utf8");
+    _clearRoutingMapValidationCache();
+    for (let i = 0; i <= ROUTING_MAP_VALIDATION_CACHE_MAX; i++) {
+      await writeFile(mapPath, `${raw}${" ".repeat(i)}`, "utf8");
+      expect(await loadRoutingMap(join(dir, WIKI_DIR))).not.toBeNull();
+    }
+    expect(_routingMapValidationStatsForTests().size).toBe(
+      ROUTING_MAP_VALIDATION_CACHE_MAX,
+    );
+  });
+
   it("retries a persisted rebuild until page inputs and metadata agree", async () => {
     await ensurePageIds(join(dir, WIKI_DIR));
     let changed = false;
@@ -437,6 +534,9 @@ describe("ensurePageIds + writeRoutingMap (on disk)", () => {
 
   it("refuses a non-persisted rebuild when the page corpus never stabilizes", async () => {
     await ensurePageIds(join(dir, WIKI_DIR));
+    // ensurePageIds publishes a coherent map now; remove that snapshot so this
+    // test exercises the missing-map, non-persisted rebuild path explicitly.
+    await rm(join(dir, WIKI_DIR, "index.json"));
     let edit = 0;
     scanTracker.setAfterLoad(async (wikiDir) => {
       edit++;

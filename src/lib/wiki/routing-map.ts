@@ -35,7 +35,10 @@ import { newPageId } from "@/lib/wiki/id";
 import type { ForestNode } from "@/lib/wiki/categories";
 import { routingMapPath } from "@/lib/wiki/layout";
 import { loadPageDocs, loadWikiPages, setIdentity } from "@/lib/wiki/wiki-pages";
-import { canonicalPageUrl } from "@/lib/wiki/page-url";
+import {
+  canonicalPageUrl,
+  pageIdKey,
+} from "@/lib/wiki/page-url";
 import { derivePagePurpose, normalizePagePurpose } from "@/lib/wiki/page-purpose";
 import { atomicReplace } from "@/lib/wiki/atomic-file";
 import { withWikiWrite } from "@/lib/wiki/expand-lock";
@@ -49,6 +52,18 @@ import { pageCorpusFingerprint } from "@/lib/wiki/search-index";
 // invalidates any older `index.json` so it is rebuilt on next load — the map
 // is a derived cache, no migration.
 export const ROUTING_MAP_VERSION = 5 as const;
+
+type RoutingMapIndexMetadata = {
+  /** First-match id keys mapped to their page positions in input order. */
+  byId: ReadonlyMap<string, number>;
+  /** All positions for overlap candidate narrowing; id lookup still uses byId. */
+  byIdAll: ReadonlyMap<string, readonly number[]>;
+};
+
+type RoutingMapValidationCacheEntry = {
+  map: RoutingMap | null;
+  index: RoutingMapIndexMetadata | null;
+};
 
 /**
  * The routing map is a committed cache, but it is also the reader's routing
@@ -115,6 +130,114 @@ const LegacyRoutingMapSchema = z.object({
   byFile: ReverseIndexSchema,
   bySymbol: ReverseIndexSchema,
 });
+
+/**
+ * Validation is pure in the exact JSON source bytes, but a map can be large and
+ * callers can mutate the returned object. Retain only a few recent source
+ * versions and clone every result so one consumer cannot poison another.
+ */
+export const ROUTING_MAP_VALIDATION_CACHE_MAX = 16;
+const routingMapValidationCache = new Map<string, RoutingMapValidationCacheEntry>();
+let routingMapValidationCalls = 0;
+const routingMapIndexMetadata = new WeakMap<RoutingMap, RoutingMapIndexMetadata>();
+let routingMapIndexPageVisits = 0;
+
+function buildRoutingMapIndexMetadata(
+  map: RoutingMap,
+): RoutingMapIndexMetadata {
+  const byId = new Map<string, number>();
+  const all = new Map<string, number[]>();
+  for (let index = 0; index < map.pages.length; index++) {
+    routingMapIndexPageVisits++;
+    const id = map.pages[index]?.id;
+    if (!id) continue;
+    const key = pageIdKey(id);
+    if (!byId.has(key)) byId.set(key, index);
+    const positions = all.get(key);
+    if (positions) positions.push(index);
+    else all.set(key, [index]);
+  }
+  return { byId, byIdAll: all };
+}
+
+function validateRoutingMapSource(raw: string): RoutingMapValidationCacheEntry {
+  routingMapValidationCalls++;
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return { map: null, index: null };
+  }
+
+  const current = RoutingMapSchema.safeParse(value);
+  if (current.success) {
+    const map = current.data as RoutingMap;
+    return isCoherentRoutingMap(map)
+      ? { map, index: buildRoutingMapIndexMetadata(map) }
+      : { map: null, index: null };
+  }
+
+  const legacy = LegacyRoutingMapSchema.safeParse(value);
+  if (!legacy.success) return { map: null, index: null };
+  const migrated: RoutingMap = {
+    ...legacy.data,
+    version: ROUTING_MAP_VERSION,
+    pages: legacy.data.pages.map((page) => ({
+      ...page,
+      path: page.path ?? `${page.slug}.mdx`,
+      purpose: derivePagePurpose({ title: page.title, purpose: page.purpose }),
+    })),
+  };
+  return isCoherentRoutingMap(migrated)
+    ? { map: migrated, index: buildRoutingMapIndexMetadata(migrated) }
+    : { map: null, index: null };
+}
+
+function validatedRoutingMap(raw: string): RoutingMap | null {
+  const hit = routingMapValidationCache.get(raw);
+  if (routingMapValidationCache.has(raw)) {
+    routingMapValidationCache.delete(raw);
+    routingMapValidationCache.set(raw, hit!);
+    if (!hit?.map) return null;
+    const cloned = structuredClone(hit.map);
+    if (hit.index) routingMapIndexMetadata.set(cloned, hit.index);
+    return cloned;
+  }
+  const parsed = validateRoutingMapSource(raw);
+  routingMapValidationCache.set(raw, parsed);
+  while (routingMapValidationCache.size > ROUTING_MAP_VALIDATION_CACHE_MAX) {
+    const oldest = routingMapValidationCache.keys().next().value;
+    if (oldest === undefined) break;
+    routingMapValidationCache.delete(oldest);
+  }
+  if (!parsed.map) return null;
+  const cloned = structuredClone(parsed.map);
+  if (parsed.index) routingMapIndexMetadata.set(cloned, parsed.index);
+  return cloned;
+}
+
+/** Test/diagnostic hooks for exact-source validation cache behavior. */
+export function _clearRoutingMapValidationCache(): void {
+  routingMapValidationCache.clear();
+  routingMapValidationCalls = 0;
+}
+
+export function _routingMapValidationStatsForTests(): {
+  calls: number;
+  size: number;
+} {
+  return { calls: routingMapValidationCalls, size: routingMapValidationCache.size };
+}
+
+export function _clearRoutingMapIndexStatsForTests(): void {
+  routingMapIndexPageVisits = 0;
+}
+
+export function _routingMapIndexStatsForTests(): {
+  pageVisits: number;
+} {
+  return { pageVisits: routingMapIndexPageVisits };
+}
 
 /**
  * The atoms two pages can share for source overlap (ADR-0019). A symbol
@@ -229,6 +352,34 @@ export type RoutingMap = {
   /** Reverse index: `path#symbol` → ids of pages that cite that symbol (ADR-0019). */
   bySymbol: Record<string, string[]>;
 };
+
+/** Case-insensitive first-match lookup for an immutable map page id. */
+export function routingMapPageById(
+  map: RoutingMap,
+  id: string,
+): RoutingMapEntry | null {
+  let metadata = routingMapIndexMetadata.get(map);
+  if (!metadata) {
+    metadata = buildRoutingMapIndexMetadata(map);
+    routingMapIndexMetadata.set(map, metadata);
+  }
+  const position = metadata.byId.get(pageIdKey(id));
+  return position === undefined ? null : map.pages[position] ?? null;
+}
+
+/** All page positions for an id key, preserving map order for overlap scans. */
+export function routingMapPagePositions(
+  map: RoutingMap,
+  id: string,
+): readonly number[] {
+  let metadata = routingMapIndexMetadata.get(map);
+  if (!metadata) {
+    metadata = buildRoutingMapIndexMetadata(map);
+    routingMapIndexMetadata.set(map, metadata);
+  }
+  const positions = metadata.byIdAll.get(pageIdKey(id));
+  return positions ? [...positions] : [];
+}
 
 /** Build the two reverse indexes from the page entries in their current order. */
 function reverseIndexes(
@@ -377,10 +528,9 @@ export function citingPages(
   posixPath: string,
   excludeSlug: string | null = null,
 ): { id: string; slug: string; title: string }[] {
-  const byId = new Map(map.pages.map((p) => [p.id, p]));
   const out: { id: string; slug: string; title: string }[] = [];
   for (const id of map.byFile[posixPath] ?? []) {
-    const page = byId.get(id);
+    const page = routingMapPageById(map, id);
     if (!page || page.slug === excludeSlug) continue;
     out.push({ id: page.id, slug: page.slug, title: page.title });
   }
@@ -599,35 +749,11 @@ export async function loadRoutingMap(wikiDir: string): Promise<RoutingMap | null
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw err;
   }
-
   // A truncated or hand-edited JSON file is a missing cache, not a reason to
   // take down every reader. The next load-or-build call will atomically heal
-  // it from page frontmatter.
-  let value: unknown;
-  try {
-    value = JSON.parse(raw);
-  } catch {
-    return null;
-  }
-
-  const current = RoutingMapSchema.safeParse(value);
-  if (current.success) {
-    const map = current.data as RoutingMap;
-    return isCoherentRoutingMap(map) ? map : null;
-  }
-
-  const legacy = LegacyRoutingMapSchema.safeParse(value);
-  if (!legacy.success) return null;
-  const migrated: RoutingMap = {
-    ...legacy.data,
-    version: ROUTING_MAP_VERSION,
-    pages: legacy.data.pages.map((page) => ({
-      ...page,
-      path: page.path ?? `${page.slug}.mdx`,
-      purpose: derivePagePurpose({ title: page.title, purpose: page.purpose }),
-    })),
-  };
-  return isCoherentRoutingMap(migrated) ? migrated : null;
+  // it from page frontmatter. Validation is memoized by these exact source
+  // bytes, never by mtime/fingerprint, and every hit is isolated by cloning.
+  return validatedRoutingMap(raw);
 }
 
 /**
@@ -706,7 +832,7 @@ export type StampedId = { slug: string; id: string };
  * Parent assignment is *not* done here; that's the first Consolidation run
  * (ADR-0015). Returns the pages that were freshly stamped.
  */
-export async function ensurePageIds(wikiDir: string): Promise<StampedId[]> {
+async function ensurePageIdsUnlocked(wikiDir: string): Promise<StampedId[]> {
   const stamped: StampedId[] = [];
   for (const doc of await loadPageDocs(wikiDir)) {
     if (doc.id) continue;
@@ -722,6 +848,15 @@ export async function ensurePageIds(wikiDir: string): Promise<StampedId[]> {
   return stamped;
 }
 
+/** Stamp missing ids as one locked batch and publish the derived map with it. */
+export async function ensurePageIds(wikiDir: string): Promise<StampedId[]> {
+  return withWikiWrite(wikiDir, async () => {
+    const stamped = await ensurePageIdsUnlocked(wikiDir);
+    if (stamped.length > 0) await writeRoutingMap(wikiDir);
+    return stamped;
+  });
+}
+
 /**
  * Migration (ADR-0032): stamp an explicit `role` on every page that lacks one,
  * making the axis concrete on pre-role wikis. A legacy `overview` was always an
@@ -731,7 +866,9 @@ export async function ensurePageIds(wikiDir: string): Promise<StampedId[]> {
  * is a separate structural pass (the Category rollup), not done here — this only
  * makes {@link roleOf}'s inference explicit so it survives further edits.
  */
-export async function ensureRoles(wikiDir: string): Promise<{ slug: string; role: Role }[]> {
+async function ensureRolesUnlocked(
+  wikiDir: string,
+): Promise<{ slug: string; role: Role }[]> {
   const stamped: { slug: string; role: Role }[] = [];
   for (const doc of await loadPageDocs(wikiDir)) {
     if (doc.data.role !== undefined) continue;
@@ -742,4 +879,15 @@ export async function ensureRoles(wikiDir: string): Promise<{ slug: string; role
     }
   }
   return stamped;
+}
+
+/** Stamp legacy roles as one locked batch and publish the map with it. */
+export async function ensureRoles(
+  wikiDir: string,
+): Promise<{ slug: string; role: Role }[]> {
+  return withWikiWrite(wikiDir, async () => {
+    const stamped = await ensureRolesUnlocked(wikiDir);
+    if (stamped.length > 0) await writeRoutingMap(wikiDir);
+    return stamped;
+  });
 }

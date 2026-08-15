@@ -12,9 +12,16 @@ import {
   releaseExpandLock,
   tryAcquireExpandLock,
 } from "./expand-lock";
-import { loadRoutingMap } from "./routing-map";
+import { buildRoutingMap, loadRoutingMap, type PageInput } from "./routing-map";
 import { checkDriftForPaths } from "@/lib/drift/affected";
-import { deriveReferences, savePage, SavePageError } from "./save-page";
+import {
+  _clearOverlapWarningStatsForTests,
+  _overlapWarningStatsForTests,
+  deriveReferences,
+  overlapWarnings,
+  savePage,
+  SavePageError,
+} from "./save-page";
 
 const TS_FILE = `export function login(user: string): boolean {
   return user.length > 0;
@@ -399,7 +406,7 @@ describe("savePage (create)", () => {
     expect(root.status).toBe("created");
     if (root.status !== "created") return;
     const child = await savePage(
-      input({ title: "Session tokens", parentId: root.page.id }),
+      input({ title: "Session tokens", parentId: root.page.id.toLowerCase() }),
       { cwd, wikiDir, git },
     );
     expect(child.status).toBe("created");
@@ -470,6 +477,43 @@ describe("savePage (create)", () => {
     expect(second.warnings).toHaveLength(1);
     expect(second.warnings![0]).toContain("Auth module");
     expect(second.warnings![0]).toContain("2 of 2");
+  });
+
+  it("narrows overlap checks through reverse indexes on a large map", () => {
+    const shared: PageInput = {
+      id: "SHARED",
+      slug: "p0000",
+      title: "Shared source",
+      type: "module",
+      parent: null,
+      provenance: "outline",
+      referencePaths: ["src/shared.ts"],
+      units: {
+        symbols: ["src/shared.ts#one", "src/shared.ts#two"],
+        files: [],
+        lines: [],
+      },
+    };
+    const unrelated: PageInput[] = Array.from({ length: 999 }, (_, index) => ({
+      id: `UNRELATED-${index}`,
+      slug: `p${String(index + 1).padStart(4, "0")}`,
+      title: `Unrelated ${index}`,
+      type: "module" as const,
+      parent: null,
+      provenance: "outline" as const,
+      referencePaths: [`src/other-${index}.ts`],
+    }));
+    const map = buildRoutingMap([shared, ...unrelated]);
+    _clearOverlapWarningStatsForTests();
+    const warnings = overlapWarnings(
+      [
+        { kind: "symbol", path: "src/shared.ts", symbol: "one" },
+        { kind: "symbol", path: "src/shared.ts", symbol: "two" },
+      ],
+      map,
+    );
+    expect(warnings).toHaveLength(1);
+    expect(_overlapWarningStatsForTests().candidateChecks).toBe(1);
   });
 
   describe("capabilities input (COD-64)", () => {
@@ -565,7 +609,7 @@ describe("savePage (create)", () => {
       const later = createFakeGit({ headSha: "def5678" });
       const updated = await savePage(
         input({
-          id: created.page.id,
+          id: created.page.id.toLowerCase(),
           title: "Login lifecycle",
           body:
             "# Login lifecycle\n\nNow also " +
@@ -578,6 +622,7 @@ describe("savePage (create)", () => {
       // Immutable slug, immutable id.
       expect(updated.page.slug).toBe("login-handling");
       expect(updated.page.id).toBe(created.page.id);
+      expect(updated.page.url).toBe(`/wiki/login-lifecycle--${created.page.id}`);
 
       const source = await readFile(join(wikiDir, "login-handling.mdx"), "utf8");
       const fm = splitPage(source)!.frontmatter;

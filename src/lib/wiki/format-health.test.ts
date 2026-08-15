@@ -193,6 +193,18 @@ describe("checkAllPagesFormat", () => {
     expect(await checkAllPagesFormat(wikiDir)).toEqual([]);
   });
 
+  it("surfaces a mixed-case MDX file as a format-health failure", async () => {
+    await writeFile(join(wikiDir, "Auth.MDX"), validPage, "utf8");
+    const malformed = await checkAllPagesFormat(wikiDir);
+    expect(malformed).toHaveLength(1);
+    expect(malformed[0]).toMatchObject({
+      id: null,
+      slug: "Auth.MDX",
+      title: "Auth.MDX",
+    });
+    expect(malformed[0].errors.join("\n")).toContain("noncanonical-extension");
+  });
+
   it("keeps corpus order with more pages than the concurrency width", async () => {
     // 14 distinct-source pages (> the 8-wide pool) alternating bad/good, so
     // verdicts finish out of order and any slot mix-up shows as a reorder or a

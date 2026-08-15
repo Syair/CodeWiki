@@ -23,6 +23,8 @@ import {
   type CreatedCategory,
 } from "@/lib/wiki/category-write";
 import { matchCategories } from "@/lib/wiki/categories-rebalance";
+import { withWikiWrite } from "@/lib/wiki/expand-lock";
+import { writeRoutingMap } from "@/lib/wiki/routing-map";
 
 export type CategorizeResult =
   | { ok: true; status: "skipped-small"; pageCount: number }
@@ -136,13 +138,17 @@ export async function categorizeTopLevelPages(input: {
   });
   if (!rolled.ok) return { ok: false, error: rolled.error };
 
-  const { created } = await applyCategoryPlan({
-    wikiDir: input.wikiDir,
-    plan: rolled.plan,
-    sha: input.sha,
-    now: input.now,
-    docs,
-    corpusFingerprint: corpus.corpusFingerprint,
+  const { created } = await withWikiWrite(input.wikiDir, async () => {
+    const applied = await applyCategoryPlan({
+      wikiDir: input.wikiDir,
+      plan: rolled.plan,
+      sha: input.sha,
+      now: input.now,
+      docs,
+      corpusFingerprint: corpus.corpusFingerprint,
+    });
+    if (applied.created.length > 0) await writeRoutingMap(input.wikiDir);
+    return applied;
   });
   return { ok: true, status: "applied", created };
 }
@@ -214,15 +220,25 @@ export async function rebalanceCategories(input: {
     rolled.plan.categories.map((c) => ({ pageIds: c.pageIds })),
   );
 
-  const outcome = await applyRebalance({
-    wikiDir: input.wikiDir,
-    plan: rolled.plan,
-    matches,
-    dissolved,
-    sha: input.sha,
-    now: input.now,
-    docs,
-    corpusFingerprint: corpus.corpusFingerprint,
+  const outcome = await withWikiWrite(input.wikiDir, async () => {
+    const applied = await applyRebalance({
+      wikiDir: input.wikiDir,
+      plan: rolled.plan,
+      matches,
+      dissolved,
+      sha: input.sha,
+      now: input.now,
+      docs,
+      corpusFingerprint: corpus.corpusFingerprint,
+    });
+    if (
+      applied.created.length > 0 ||
+      applied.reused.length > 0 ||
+      applied.dissolved.length > 0
+    ) {
+      await writeRoutingMap(input.wikiDir);
+    }
+    return applied;
   });
   return { ok: true, status: "applied", ...outcome };
 }

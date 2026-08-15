@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { ensureRoles, writeRoutingMap } from "@/lib/wiki/routing-map";
+import { ensureRoles } from "@/lib/wiki/routing-map";
 import { rebalanceCategories } from "@/lib/wiki/category-service";
 import { systemGit } from "@/lib/git";
 import {
@@ -58,10 +58,6 @@ export async function POST(req: Request) {
     });
 
     if (!result.ok) throw new HttpError(409, result.error);
-
-    // The category writer updates pages; this cache rebuild makes the sidebar
-    // and readers observe the new forest immediately after the response.
-    if (result.status === "applied") await writeRoutingMap(wikiDir);
 
     return NextResponse.json({ ok: true, result });
   });

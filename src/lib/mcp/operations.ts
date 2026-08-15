@@ -52,6 +52,7 @@ import {
   citingPagesFor,
   loadRoutingMap,
   loadOrBuildRoutingMap,
+  routingMapPageById,
   slimRoutingMap,
   type SlimRoutingMap,
 } from "@/lib/wiki/routing-map";
@@ -117,7 +118,7 @@ export async function getPageOp(
   if (!raw) {
     // Not a slug — try resolving it as a page id via the map.
     const map = await loadRoutingMap(wikiDir);
-    const byId = map?.pages.find((p) => p.id === ref);
+    const byId = map ? routingMapPageById(map, ref) : null;
     if (byId) {
       slug = byId.slug;
       raw = await readPage(slug, wikiDir);
@@ -272,7 +273,7 @@ export async function revalidatePageOp(
   let slug = ref;
   if (!(await readPage(slug, wikiDir))) {
     const map = await loadOrBuildRoutingMap(wikiDir);
-    const page = map.pages.find((candidate) => candidate.id === ref);
+    const page = routingMapPageById(map, ref);
     if (!page) {
       throw new McpUserError(
         `No Page with slug or id "${ref}" — inspect get_page or the routing map first.`,

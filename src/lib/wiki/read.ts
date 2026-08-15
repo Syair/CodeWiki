@@ -33,7 +33,10 @@ export type SkippedPageFile = {
   /** Filename as it sits on disk, e.g. `auth_flow.mdx`. */
   name: string;
   /** Why `readPage` would refuse it — see {@link isValidSlug}. */
-  reason: "reserved-slug" | "invalid-characters";
+  reason:
+    | "reserved-slug"
+    | "invalid-characters"
+    | "noncanonical-extension";
 };
 
 /**
@@ -64,8 +67,18 @@ export async function listPageFiles(
   }
   const slugs: string[] = [];
   const skipped: SkippedPageFile[] = [];
-  for (const name of entries.filter((n) => extname(n) === ".mdx" && !n.startsWith("."))) {
-    const slug = basename(name, ".mdx");
+  for (const name of entries.filter(
+    (n) => extname(n).toLowerCase() === ".mdx" && !n.startsWith("."),
+  )) {
+    const extension = extname(name);
+    if (extension !== ".mdx") {
+      // readPage synthesizes `${slug}.mdx`; accepting Auth.MDX here would make
+      // the directory sweep claim a page no reader can open on case-sensitive
+      // filesystems. Report it explicitly instead of dropping it.
+      skipped.push({ name, reason: "noncanonical-extension" });
+      continue;
+    }
+    const slug = basename(name, extension);
     if (isValidSlug(slug)) {
       slugs.push(slug);
       continue;
