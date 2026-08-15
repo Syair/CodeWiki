@@ -30,7 +30,7 @@ export async function POST(req: Request) {
     return jsonError("Invalid request body", 400);
   }
 
-  const { wikiDir } = await resolveAppWikiTarget();
+  const { cwd, wikiDir } = await resolveAppWikiTarget();
   let result: Awaited<ReturnType<typeof applyRepair>>;
   try {
     result = await applyRepair(
@@ -39,6 +39,7 @@ export async function POST(req: Request) {
       body.original,
       body.replacement,
       wikiDir,
+      { cwd },
     );
   } catch (err) {
     // Disk full, permissions, .codewiki/ vanished mid-write. The reason is an

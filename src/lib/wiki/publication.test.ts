@@ -6,6 +6,7 @@ import { createFakeGit, type GitPort } from "@/lib/git";
 import { splitPage } from "@/lib/drift/frontmatter";
 import {
   prepare,
+  preparedAttestation,
   publish,
   resolveAnchor,
   PUBLICATION_POLICY,
@@ -74,28 +75,35 @@ describe("Publication", () => {
     // drift fails here rather than shipping a Page with the wrong evidence.
     const EXPECTED: Record<
       PublicationIntentKind,
-      [capturesAnchor: boolean, capture: string, verified: string, gate: boolean]
+      [
+        capturesAnchor: boolean,
+        capture: string,
+        verified: string,
+        gate: boolean,
+        rebuild: string,
+      ]
     > = {
-      generate: [true, "lenient", "clear", true],
-      "regen-in-place": [true, "lenient", "clear", true],
-      "direct-create": [true, "lenient", "clear", true],
-      "direct-update": [true, "lenient", "clear", true],
-      refresh: [true, "strict", "clear", true],
-      revalidate: [true, "strict", "stamp", false],
-      "repair-anchor": [false, "none", "preserve", false],
-      "link-rebind": [false, "none", "preserve", true],
-      "area-jurisdiction": [true, "lenient", "clear", true],
-      "category-create": [true, "none", "clear", true],
+      generate: [true, "lenient", "clear", true, "best-effort"],
+      "regen-in-place": [true, "lenient", "clear", true, "best-effort"],
+      "direct-create": [true, "lenient", "clear", true, "best-effort"],
+      "direct-update": [true, "lenient", "clear", true, "best-effort"],
+      refresh: [true, "strict", "clear", true, "best-effort"],
+      revalidate: [true, "strict", "stamp", true, "best-effort"],
+      "repair-anchor": [false, "none", "preserve", false, "awaited"],
+      "link-rebind": [false, "none", "preserve", true, "best-effort"],
+      "area-jurisdiction": [true, "lenient", "clear", true, "best-effort"],
+      "category-create": [true, "none", "clear", true, "best-effort"],
     };
 
     it.each(Object.entries(EXPECTED))(
       "%s",
-      (kind, [capturesAnchor, capture, verified, gate]) => {
+      (kind, [capturesAnchor, capture, verified, gate, rebuild]) => {
         expect(PUBLICATION_POLICY[kind as PublicationIntentKind]).toEqual({
           capturesAnchor,
           capture,
           verified,
           gate,
+          rebuild,
         });
       },
     );
@@ -228,6 +236,109 @@ describe("Publication", () => {
       const fm = frontmatterOf(result.page.source);
       expect(fm.provenance).toBe("direct");
       expect(fm.generated_by).toEqual({ agent_id: "direct", version: null });
+    });
+
+    it("credits the refresh Agent for new prose without touching identity", async () => {
+      const result = await prepared(
+        {
+          kind: "refresh",
+          generatedBy: { agent_id: "claude", version: "2.1" },
+        },
+        draft({
+          extra: {
+            id: IDENTITY.id,
+            parent: "01PARENT",
+            provenance: "outline",
+            generated_at_sha: "old1234",
+            verified_at_sha: "old1234",
+          },
+        }),
+        { slug: "login-flow" },
+      );
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      const raw = rawOf(result.page.source);
+      expect(raw.generated_by).toEqual({ agent_id: "claude", version: "2.1" });
+      expect(raw.generated_at_sha).toBe("abc1234");
+      expect(raw.parent).toBe("01PARENT");
+      // New prose retires the old attestation (ADR-0039).
+      expect(raw.verified_at_sha).toBeUndefined();
+    });
+
+    it("moves only the verification stamp on a Revalidation", async () => {
+      // ADR-0039: Revalidation changes evidence, not prose authorship — so the
+      // generation stamp and its attribution must survive untouched.
+      const result = await prepared(
+        { kind: "revalidate", authority: "human" },
+        draft({
+          extra: {
+            id: IDENTITY.id,
+            generated_at_sha: "old1234",
+            generated_at: "2026-01-01T00:00:00.000Z",
+            generated_by: '{ agent_id: claude, version: "2.1" }',
+          },
+        }),
+        { slug: "login-flow", now: () => new Date("2026-08-15T10:00:00.000Z") },
+      );
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      const raw = rawOf(result.page.source);
+      expect(raw.generated_at_sha).toBe("old1234");
+      expect(raw.generated_at).toBe("2026-01-01T00:00:00.000Z");
+      expect(raw.generated_by).toEqual({ agent_id: "claude", version: "2.1" });
+      expect(raw.verified_at_sha).toBe("abc1234");
+      expect(raw.verified_at).toBe("2026-08-15T10:00:00.000Z");
+      expect(raw.verified_by).toBe("human");
+      // The fake declares no dirty files, so the source is not vouched clean.
+      expect(raw.verified_source_clean).toBe(false);
+    });
+
+    it("records a clean working tree on the attestation when git vouches for one", async () => {
+      const clean = createFakeGit({ headSha: "abc1234", dirtyFiles: [] });
+
+      const result = await prepared(
+        { kind: "revalidate", authority: "direct" },
+        draft({ extra: { id: IDENTITY.id, generated_at_sha: "old1234" } }),
+        { slug: "login-flow", git: clean },
+      );
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(rawOf(result.page.source).verified_source_clean).toBe(true);
+      expect(preparedAttestation(result.page)).toEqual({
+        verifiedAtSha: "abc1234",
+        sourceClean: true,
+      });
+    });
+
+    it("carries attested evidence untouched when re-anchoring a Reference", async () => {
+      // A repair changes where a Reference points, and asserts nothing new
+      // about freshness — no anchor, no capture, no attestation change.
+      const result = await prepared(
+        { kind: "repair-anchor" },
+        draft({
+          extra: {
+            id: IDENTITY.id,
+            generated_at_sha: "old1234",
+            verified_at_sha: "old1234",
+            verified_by: "human",
+          },
+        }),
+        { slug: "login-flow", git: createFakeGit({}) },
+      );
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      const raw = rawOf(result.page.source);
+      expect(raw.generated_at_sha).toBe("old1234");
+      expect(raw.verified_at_sha).toBe("old1234");
+      expect(raw.verified_by).toBe("human");
+      expect(preparedAttestation(result.page)).toEqual({
+        verifiedAtSha: "old1234",
+        sourceClean: false,
+      });
     });
 
     it("preserves identity and forest position on a direct update", async () => {
@@ -387,8 +498,6 @@ describe("Publication", () => {
     });
 
     it("refuses that same citation under a strict intent", async () => {
-      // `refresh` gains its caller in a later stage of the migration; its
-      // policy row is already the reviewed decision, so prepare must honour it.
       const source = [
         "---",
         "title: Login flow",
@@ -405,14 +514,14 @@ describe("Publication", () => {
         "",
       ].join("\n");
 
-      const result = await prepare({
-        intent: { kind: "refresh" } as unknown as PublicationIntent,
+      const result = await prepared(
+        {
+          kind: "refresh",
+          generatedBy: { agent_id: "fake", version: "1.0" },
+        },
         source,
-        cwd,
-        wikiDir,
-        git,
-        slug: "login-flow",
-      });
+        { slug: "login-flow" },
+      );
 
       expect(result.ok).toBe(false);
       if (result.ok) return;
