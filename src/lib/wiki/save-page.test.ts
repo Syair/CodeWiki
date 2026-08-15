@@ -154,31 +154,36 @@ describe("savePage (create)", () => {
   });
 
   it("canonicalizes Citation paths before persistence and routing", async () => {
-    const sourceGit = createFakeGit({ headSha: "abc1234", files: ["src/Auth.ts"] });
+    // Deliberately NOT a case-variant of the `src/auth.ts` the fixture writes:
+    // two files differing only in case are one file on macOS and Windows but
+    // two on Linux, where the resolver rightly refuses the ambiguity. This
+    // asserts canonicalization (backslashes, `./`, and the tracked spelling),
+    // not collision handling, so it needs a name of its own.
+    const sourceGit = createFakeGit({ headSha: "abc1234", files: ["src/Session.ts"] });
     await writeFile(
-      join(cwd, "src", "Auth.ts"),
+      join(cwd, "src", "Session.ts"),
       "export function login(user: string): boolean {\n  return user.length > 0;\n}\n",
       "utf8",
     );
     const outcome = await savePage(
       input({
-        body: '# Login handling\n\nSee <Citation path=".\\\\src\\\\auth.ts" symbol="login" />.\n',
+        body: '# Login handling\n\nSee <Citation path=".\\\\src\\\\session.ts" symbol="login" />.\n',
       }),
       { cwd, wikiDir, git: sourceGit },
     );
     expect(outcome.status).toBe("created");
     if (outcome.status !== "created") return;
     const source = await readFile(join(wikiDir, "login-handling.mdx"), "utf8");
-    expect(source).toContain('<Citation path="src/Auth.ts" symbol="login" />');
-    expect(splitPage(source)!.frontmatter.references[0].path).toBe("src/Auth.ts");
+    expect(source).toContain('<Citation path="src/Session.ts" symbol="login" />');
+    expect(splitPage(source)!.frontmatter.references[0].path).toBe("src/Session.ts");
     const map = await loadRoutingMap(wikiDir);
-    expect(map?.byFile["src/Auth.ts"]).toEqual([outcome.page.id]);
-    const coverage = computeCoverage({ universe: ["src/Auth.ts"], edges: [], map: map! });
+    expect(map?.byFile["src/Session.ts"]).toEqual([outcome.page.id]);
+    const coverage = computeCoverage({ universe: ["src/Session.ts"], edges: [], map: map! });
     expect(coverage.totals.documented).toBe(1);
-    const drift = await checkDriftForPaths(cwd, wikiDir, [".\\src\\auth.ts"], {
+    const drift = await checkDriftForPaths(cwd, wikiDir, [".\\src\\session.ts"], {
       git: createFakeGit({
-        files: ["src/Auth.ts"],
-        changedFiles: ["src/Auth.ts"],
+        files: ["src/Session.ts"],
+        changedFiles: ["src/Session.ts"],
       }),
     });
     expect(drift.ok && drift.pages.map((page) => page.slug)).toEqual(["login-handling"]);
