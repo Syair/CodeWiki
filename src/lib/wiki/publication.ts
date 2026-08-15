@@ -65,7 +65,8 @@ export type PublicationIntentKind =
   | "repair-anchor"
   | "link-rebind"
   | "area-jurisdiction"
-  | "category-create";
+  | "category-create"
+  | "structural-move";
 
 /** How a Reference's evidence is (re)captured for an intent. */
 export type CapturePolicy = "strict" | "lenient" | "none";
@@ -124,6 +125,7 @@ export const PUBLICATION_POLICY: Record<
   "link-rebind": { capturesAnchor: false, capture: "none", verified: "preserve", gate: true, rebuild: "best-effort" },
   "area-jurisdiction": { capturesAnchor: true, capture: "lenient", verified: "clear", gate: true, rebuild: "best-effort" },
   "category-create": { capturesAnchor: true, capture: "none", verified: "clear", gate: true, rebuild: "best-effort" },
+  "structural-move": { capturesAnchor: false, capture: "none", verified: "preserve", gate: false, rebuild: "awaited" },
 };
 
 /**
@@ -159,7 +161,27 @@ export type PublicationIntent =
    */
   | { kind: "revalidate"; authority: "human" | "direct" }
   /** Drift repair re-anchoring one Reference; evidence is carried, not recaptured. */
-  | { kind: "repair-anchor" };
+  | { kind: "repair-anchor" }
+  /**
+   * A CrossLink rewritten in the body — repointed, unwrapped, or re-bound to a
+   * merged target's id. The prose changes, so it is gated; nothing about the
+   * Page's evidence does, so nothing is recaptured.
+   */
+  | { kind: "link-rebind" }
+  /**
+   * An **Area**'s jurisdiction being written: its stamped `references:` are the
+   * record **Coverage** and Round-2 scoping read, so editing them re-anchors
+   * the Page. `identity` present ⇒ the Area page is being created.
+   */
+  | { kind: "area-jurisdiction"; identity?: PageIdentity }
+  /** A **Category** grouping page being created; reference-less by definition. */
+  | { kind: "category-create"; identity: PageIdentity }
+  /**
+   * A frontmatter-only forest edit — a re-parent, or a child inheriting a
+   * dissolved parent. It changes where a Page sits, never what it says or what
+   * it cites, so it asserts no evidence and there is nothing new to render.
+   */
+  | { kind: "structural-move" };
 
 /** Direct authoring's attribution is policy, not something a caller may pass. */
 const DIRECT_AUTHOR = { agent_id: "direct", version: null } as const;
@@ -378,6 +400,11 @@ function identityFor(intent: PublicationIntent): PageIdentity | null {
         role: "content",
         generatedBy: DIRECT_AUTHOR,
       };
+    case "area-jurisdiction":
+      // Absent on an edit: an existing Area keeps every identity field it has.
+      return intent.identity ?? null;
+    case "category-create":
+      return intent.identity;
     // The rest preserve origin, forest position and role — all Consolidation's
     // to change — and restamp at most the attribution below.
     default:
@@ -545,6 +572,68 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
   } as PreparedPage;
   accepted.add(page);
   return { ok: true, page };
+}
+
+/** One Page of a structural change, with the intent that explains its edit. */
+export type StructuralDraft = {
+  slug: string;
+  source: string;
+  intent: PublicationIntent;
+};
+
+/**
+ * Prepare every Page of a structural change. One refusal fails the batch: a
+ * merge or a re-cluster is a single reviewed decision, and publishing the half
+ * of it that happened to pass would leave the forest in a state nobody
+ * approved.
+ */
+export async function prepareStructural(
+  drafts: readonly StructuralDraft[],
+  target: {
+    cwd: string;
+    wikiDir: string;
+    git?: GitPort;
+    now?: () => Date;
+  },
+): Promise<{ ok: true; pages: PreparedPage[] } | ({ ok: false } & PublicationRefusal)> {
+  // One anchor for the whole change. A reviewed re-cluster is a single
+  // decision, so its Pages should carry a single Freshness anchor — resolving
+  // per draft would stamp N different timestamps, pay N sets of git round
+  // trips, and let a HEAD move land mid-transaction.
+  let anchor: ResolvedAnchor | undefined;
+  if (drafts.some((draft) => PUBLICATION_POLICY[draft.intent.kind].capturesAnchor)) {
+    const resolved = await resolveAnchor({
+      cwd: target.cwd,
+      wikiDir: target.wikiDir,
+      git: target.git,
+      now: target.now,
+    });
+    if (!resolved.ok) return resolved;
+    anchor = resolved.anchor;
+  }
+
+  const pages: PreparedPage[] = [];
+  for (const draft of drafts) {
+    const result = await prepare({
+      intent: draft.intent,
+      source: draft.source,
+      slug: draft.slug,
+      cwd: target.cwd,
+      wikiDir: target.wikiDir,
+      git: target.git,
+      now: target.now,
+      anchor,
+    });
+    if (!result.ok) {
+      return {
+        ok: false,
+        code: result.code,
+        errors: result.errors.map((error) => `${draft.slug}: ${error}`),
+      };
+    }
+    pages.push(result.page);
+  }
+  return { ok: true, pages };
 }
 
 /* -------------------------------------------------------------------------- */

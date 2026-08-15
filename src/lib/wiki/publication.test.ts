@@ -93,6 +93,7 @@ describe("Publication", () => {
       "link-rebind": [false, "none", "preserve", true, "best-effort"],
       "area-jurisdiction": [true, "lenient", "clear", true, "best-effort"],
       "category-create": [true, "none", "clear", true, "best-effort"],
+      "structural-move": [false, "none", "preserve", false, "awaited"],
     };
 
     it.each(Object.entries(EXPECTED))(

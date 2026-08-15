@@ -19,16 +19,21 @@
  * deletes and no half of a concurrent one.
  */
 
-import { joinPage } from "@/lib/drift/frontmatter";
 import { validateForest } from "@/lib/wiki/categories";
-import type { PageDoc } from "@/lib/wiki/wiki-pages";
+import { assertPrepared, type PreparedPage } from "@/lib/wiki/publication";
 import { writePage, deletePage } from "@/lib/wiki/write";
 import { withWikiWrite } from "@/lib/wiki/expand-lock";
 import { forestNodes, writeRoutingMap, type RoutingMap } from "@/lib/wiki/routing-map";
 
 export type StructuralChange = {
-  /** Page docs whose frontmatter/body changed and must be persisted. */
-  write?: PageDoc[];
+  /**
+   * Pages to persist. Only **Publication** can mint one of these (ADR-0047), so
+   * a structural op cannot hand-stamp a Page on its way to disk: whatever
+   * identity, evidence and acceptance policy its intent implies has already
+   * been applied. The transaction below stays this module's — the split is
+   * between the invariant and the transaction, not between two half-owners.
+   */
+  write?: PreparedPage[];
   /** Slugs to delete — applied only after every write lands. */
   delete?: string[];
 };
@@ -71,12 +76,18 @@ export async function commitStructuralChangeUnlocked(
   // files are independent (each op touches only its own slug), so the two
   // phases run as parallel batches rather than serial round-trips.
   await Promise.all(
-    (change.write ?? []).map((doc) =>
-      writePage(doc.slug, joinPage(doc.data, doc.body), {
-        wikiDir,
-        overwrite: true,
-      }),
-    ),
+    (change.write ?? []).map((page) => {
+      // The type brand survives an object spread, so it alone would let a
+      // hand-stamped copy through here. This is the check that holds.
+      assertPrepared(page, "structural commit");
+      if (page.slug === null) {
+        throw new Error(
+          "A structural write must name the slug it replaces; " +
+            "claiming a fresh slug is the content write's job.",
+        );
+      }
+      return writePage(page.slug, page.source, { wikiDir, overwrite: true });
+    }),
   );
   await Promise.all(
     (change.delete ?? []).map((slug) => deletePage(slug, { wikiDir })),

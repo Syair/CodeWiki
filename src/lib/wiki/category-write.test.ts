@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createFakeGit } from "@/lib/git";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { joinPage } from "@/lib/drift/frontmatter";
 import { WIKI_DIR } from "./read";
@@ -24,6 +25,9 @@ const areaPage = (id: string, title: string, refs: string[]) =>
     `Overview of ${title}.\n`,
   );
 
+/** These fixtures are plain temp dirs; the fake supplies the anchor. */
+const testGit = createFakeGit({ headSha: "deadbee" });
+
 describe("applyCategoryPlan (structural write, ADR-0032)", () => {
   let root: string;
   let wikiDir: string;
@@ -42,7 +46,8 @@ describe("applyCategoryPlan (structural write, ADR-0032)", () => {
   it("mints a reference-less category page and re-parents its areas", async () => {
     const { created } = await applyCategoryPlan({
       wikiDir,
-      sha: "deadbee",
+      cwd: root,
+      git: testGit,
       now: new Date("2026-07-14T00:00:00.000Z"),
       plan: {
         categories: [
@@ -73,7 +78,8 @@ describe("applyCategoryPlan (structural write, ADR-0032)", () => {
   it("produces a forest that passes the invariants", async () => {
     await applyCategoryPlan({
       wikiDir,
-      sha: "deadbee",
+      cwd: root,
+      git: testGit,
       plan: {
         categories: [
           { title: "Coverage & planning", purpose: "Coverage.", pageIds: ["ID_A", "ID_B"] },
@@ -155,7 +161,8 @@ describe("applyRebalance cross-link integrity", () => {
   it("repoints inbound links before deleting a dissolved Category", async () => {
     await applyRebalance({
       wikiDir,
-      sha: "deadbee",
+      cwd: root,
+      git: testGit,
       plan: {
         categories: [
           {
