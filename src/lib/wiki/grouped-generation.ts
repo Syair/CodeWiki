@@ -1,5 +1,5 @@
 import type { Agent } from "@/lib/agents";
-import { systemGit } from "@/lib/git";
+import { resolveAnchor, type ResolvedAnchor } from "./publication";
 import { extractMdx } from "./extract";
 import type { BatchPageState } from "./outline-state";
 import { buildPagePrompt, type ExistingPage } from "./prompts";
@@ -56,8 +56,8 @@ export type GroupedPageOutput = {
 
 export type GroupedGenerationResult = {
   outputs: GroupedPageOutput[];
-  generatedAtSha: string;
-  generatedAt: string;
+  /** The one anchor every Page of this group is stamped with (ADR-0047). */
+  anchor: ResolvedAnchor;
 };
 
 const sectionPattern = (pageId: string) =>
@@ -103,9 +103,15 @@ export async function generatePageGroup(input: {
   if (input.pages.length < 2 || input.pages.length > MAX_GROUPED_PAGES) {
     throw new Error(`Grouped generation requires 2-${MAX_GROUPED_PAGES} Pages.`);
   }
-  const generatedAtSha = await systemGit.headSha(input.cwd);
-  if (!generatedAtSha) throw new Error("Cannot group-generate Pages without a git HEAD.");
-  const generatedAt = new Date().toISOString();
+  // One anchor for the whole group (ADR-0047): every Page the Agent writes in
+  // this single call describes the same commit, so they must all be stamped
+  // with the one it actually read — and the Trunk refusal lands before the
+  // group's Agent run rather than on each Page afterwards.
+  const resolved = await resolveAnchor({ cwd: input.cwd, wikiDir: input.wikiDir });
+  if (!resolved.ok) throw new Error(resolved.errors.join(" "));
+  const anchor = resolved.anchor;
+  const generatedAtSha = anchor.sha;
+  const generatedAt = anchor.at;
   const map = await loadRoutingMap(input.wikiDir);
   const existingPages: ExistingPage[] = (map?.pages ?? []).map((page) => ({
     title: page.title,
@@ -158,7 +164,6 @@ ${pagePrompts.map((page) => `## ${page.id}: ${page.title}\n\n${page.prompt}`).jo
   }
   return {
     outputs: extractGroupedPageOutputs(result.stdout, input.pages.map((page) => page.id)),
-    generatedAtSha,
-    generatedAt,
+    anchor,
   };
 }

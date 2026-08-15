@@ -15,7 +15,7 @@
 
 import { mkdir, readFile } from "node:fs/promises";
 import { z } from "zod";
-import { splitPage, joinPage } from "@/lib/drift/frontmatter";
+import { joinPage } from "@/lib/drift/frontmatter";
 import type {
   Capability,
   Frontmatter,
@@ -39,7 +39,7 @@ import {
   canonicalPageUrl,
   pageIdKey,
 } from "@/lib/wiki/page-url";
-import { derivePagePurpose, normalizePagePurpose } from "@/lib/wiki/page-purpose";
+import { derivePagePurpose } from "@/lib/wiki/page-purpose";
 import { atomicReplace } from "@/lib/wiki/atomic-file";
 import { withWikiWrite } from "@/lib/wiki/expand-lock";
 import { pageCorpusFingerprint } from "@/lib/wiki/search-index";
@@ -805,40 +805,6 @@ export async function loadOrBuildRoutingMapReadOnly(
   wikiDir: string,
 ): Promise<RoutingMap> {
   return loadOrBuildRoutingMap(wikiDir, { persist: false });
-}
-
-/**
- * Stamp identity frontmatter (ADR-0013) onto a freshly generated page's MDX:
- * its immutable `id`, its `provenance`, and (optionally) its forest `parent`.
- * Pure — returns the rewritten source. On regen the caller passes the *existing*
- * id so identity survives. A `null` parent clears the key (the page is a root).
- * If the source has no parseable frontmatter it is returned untouched.
- */
-export function stampIdentity(
-  source: string,
-  opts: {
-    id: string;
-    provenance?: Provenance;
-    parent?: string | null;
-    role?: Role | null;
-    purpose?: string;
-  },
-): string {
-  const split = splitPage(source);
-  if (!split) return source;
-  split.data.id = opts.id;
-  if (opts.provenance !== undefined) split.data.provenance = opts.provenance;
-  if (opts.parent !== undefined) {
-    if (opts.parent === null) delete split.data.parent;
-    else split.data.parent = opts.parent;
-  }
-  if (opts.role !== undefined) {
-    // `content` is the inferred default, so clear the key rather than store it.
-    if (opts.role === null || opts.role === "content") delete split.data.role;
-    else split.data.role = opts.role;
-  }
-  if (opts.purpose !== undefined) split.data.purpose = normalizePagePurpose(opts.purpose);
-  return joinPage(split.data, split.body);
 }
 
 export type StampedId = { slug: string; id: string };

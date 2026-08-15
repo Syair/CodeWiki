@@ -26,6 +26,22 @@ import {
 import type { PageType } from "./schema";
 import type { CommitWikiBatch } from "./batch-commit";
 import { writePage } from "./write";
+import { resolveAnchor, type ResolvedAnchor } from "./publication";
+import { createFakeGit } from "@/lib/git";
+
+/** Grouped generation returns a Publication-minted anchor; fakes must too. */
+async function mintTestAnchor(): Promise<ResolvedAnchor> {
+  const dir = await mkdtemp(join(tmpdir(), "codewiki-anchor-"));
+  const minted = await resolveAnchor({
+    cwd: dir,
+    wikiDir: dir,
+    git: createFakeGit({ headSha: "abc123" }),
+    now: () => new Date("2026-07-21T10:00:00.000Z"),
+  });
+  await rm(dir, { recursive: true, force: true });
+  if (!minted.ok) throw new Error(minted.errors.join(" "));
+  return minted.anchor;
+}
 
 const PROJECT = "/tmp/outline-batch-test";
 const agent = createFakeAgent({ respond: "" });
@@ -366,8 +382,7 @@ describe("runBatch", () => {
           source: page.id === "bad" ? null : `source ${page.id}`,
           complete: page.id !== "bad",
         })),
-        generatedAtSha: "abc123",
-        generatedAt: "2026-07-21T10:00:00.000Z",
+        anchor: await mintTestAnchor(),
       };
     };
     const generate: GenerateFn = async (opts) => {

@@ -80,7 +80,6 @@ import {
   routingMapPageById,
   routingMapPagePositions,
   slimRoutingMap,
-  stampIdentity,
   type PageInput,
 } from "./routing-map";
 import { _setAfterLockAcquireForTests } from "./expand-lock";
@@ -706,51 +705,6 @@ describe("forestNodes", () => {
       { id: "ID_A", label: "area", role: "area", parent: "ID_CAT", referenceCount: 2 },
       { id: "ID_CAT", label: "shelf", role: "category", parent: null, referenceCount: 0 },
     ]);
-  });
-});
-
-describe("stampIdentity", () => {
-  const base = [
-    "---",
-    "title: Login flow",
-    "type: flow",
-    "generated_at_sha: abc1234",
-    "references: []",
-    "---",
-    "",
-    "Body stays.",
-  ].join("\n");
-
-  it("stamps id + provenance and preserves the body", () => {
-    const out = stampIdentity(base, { id: "ID_X", provenance: "selection" });
-    const split = splitPage(out)!;
-    expect(split.frontmatter.id).toBe("ID_X");
-    expect(split.frontmatter.provenance).toBe("selection");
-    expect(split.body.trim()).toBe("Body stays.");
-  });
-
-  it("sets a parent, and clears it when null (root)", () => {
-    const withParent = stampIdentity(base, { id: "ID_X", parent: "ID_P" });
-    expect(splitPage(withParent)!.frontmatter.parent).toBe("ID_P");
-    const rooted = stampIdentity(withParent, { id: "ID_X", parent: null });
-    expect(splitPage(rooted)!.frontmatter.parent).toBeUndefined();
-  });
-
-  it("returns source untouched when frontmatter can't be parsed", () => {
-    expect(stampIdentity("no frontmatter", { id: "ID_X" })).toBe("no frontmatter");
-  });
-
-  it("stamps a category/area role, and clears the key for content or null (ADR-0032)", () => {
-    const cat = stampIdentity(base, { id: "ID_X", role: "category" });
-    expect(splitPage(cat)!.frontmatter.role).toBe("category");
-    // `content` is the inferred default, so it is never written to disk.
-    const back = stampIdentity(cat, { id: "ID_X", role: "content" });
-    expect(splitPage(back)!.frontmatter.role).toBeUndefined();
-    const cleared = stampIdentity(
-      stampIdentity(base, { id: "ID_X", role: "area" }),
-      { id: "ID_X", role: null },
-    );
-    expect(splitPage(cleared)!.frontmatter.role).toBeUndefined();
   });
 });
 

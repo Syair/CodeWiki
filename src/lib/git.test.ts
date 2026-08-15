@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { systemGit } from "./git";
+import { isBranchName, systemGit } from "./git";
 
 const exec = promisify(execCb);
 
@@ -138,5 +138,95 @@ describe("systemGit", () => {
     // Untracked files have no index entry at all.
     expect(shas!.has("scratch.txt")).toBe(false);
     expect(await systemGit.listFilesWithShas(plainDir)).toBeNull();
+  });
+});
+
+/**
+ * The Trunk seam (ADR-0040). Its whole value is a distinction ordinary
+ * ancestry cannot make, so this fixture builds the shape that separates them:
+ * a side branch merged back into the trunk. Its commit *is* an ancestor of the
+ * trunk tip, and holds no position in the first-parent order Lag counts.
+ */
+describe("systemGit trunk operations", () => {
+  let repo: string;
+  let mainTip: string;
+  let mergedTip: string;
+  let sideSha: string;
+
+  beforeAll(async () => {
+    repo = await realpath(await mkdtemp(join(tmpdir(), "codewiki-trunk-")));
+    await git(repo, "init -q -b main");
+    await writeFile(join(repo, "a.txt"), "a\n");
+    await git(repo, "add -A");
+    await git(repo, 'commit -q -m "base"');
+
+    await git(repo, "checkout -q -b feature");
+    await writeFile(join(repo, "b.txt"), "b\n");
+    await git(repo, "add -A");
+    await git(repo, 'commit -q -m "side"');
+    sideSha = await git(repo, "rev-parse --short HEAD");
+
+    await git(repo, "checkout -q main");
+    await writeFile(join(repo, "c.txt"), "c\n");
+    await git(repo, "add -A");
+    await git(repo, 'commit -q -m "trunk work"');
+    mainTip = await git(repo, "rev-parse --short HEAD");
+
+    await git(repo, 'merge -q --no-ff -m "merge feature" feature');
+    mergedTip = await git(repo, "rev-parse --short HEAD");
+  });
+
+  afterAll(async () => {
+    await rm(repo, { recursive: true, force: true });
+  });
+
+  it("firstParentContains excludes a merged side-branch commit it still descends from", async () => {
+    // Ancestry says yes; first-parent says no — and only the second is a
+    // position in the total order an anchor has to survive in.
+    await expect(
+      git(repo, `merge-base --is-ancestor ${sideSha} main`),
+    ).resolves.toBe("");
+    expect(await systemGit.firstParentContains(repo, "main", sideSha)).toBe(false);
+
+    expect(await systemGit.firstParentContains(repo, "main", mergedTip)).toBe(true);
+    expect(await systemGit.firstParentContains(repo, "main", mainTip)).toBe(true);
+  });
+
+  it("firstParentContains reports null — not false — when git cannot answer", async () => {
+    expect(await systemGit.firstParentContains(repo, "no-such-branch", mainTip)).toBeNull();
+    expect(await systemGit.firstParentContains(repo, "main", "not-a-sha")).toBeNull();
+    expect(await systemGit.firstParentContains(plainDir, "main", "abc1234")).toBeNull();
+  });
+
+  it("reads the checked-out branch, and names a detached HEAD as such", async () => {
+    expect(await systemGit.currentBranch(repo)).toBe("main");
+    await git(repo, `checkout -q --detach ${mainTip}`);
+    expect(await systemGit.currentBranch(repo)).toBe("HEAD");
+    await git(repo, "checkout -q main");
+    expect(await systemGit.currentBranch(plainDir)).toBeNull();
+  });
+
+  it("resolves local branch existence and an unset origin/HEAD", async () => {
+    expect(await systemGit.localBranchExists(repo, "main")).toBe(true);
+    expect(await systemGit.localBranchExists(repo, "feature")).toBe(true);
+    expect(await systemGit.localBranchExists(repo, "develop")).toBe(false);
+    // A hostile policy value never reaches git's argv.
+    expect(await systemGit.localBranchExists(repo, "--upload-pack=evil")).toBe(false);
+    // No remote configured, so detection must fall through to its probes.
+    expect(await systemGit.originDefaultBranch(repo)).toBeNull();
+  });
+});
+
+describe("isBranchName", () => {
+  it("accepts ordinary branch names", () => {
+    for (const name of ["main", "master", "develop", "release/2.1", "feat_x-1.0"]) {
+      expect(isBranchName(name)).toBe(true);
+    }
+  });
+
+  it("rejects anything that could confuse git's own option parsing", () => {
+    for (const name of ["-x", "--upload-pack=evil", "a..b", "a@{0}", "x/", "", "x.lock"]) {
+      expect(isBranchName(name)).toBe(false);
+    }
   });
 });
