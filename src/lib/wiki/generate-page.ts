@@ -687,13 +687,23 @@ export async function generatePage(
   // the agent emits `role: area`/`category`; on regen, preserve only the role
   // that was already persisted. A bootstrap Area carries an explicit
   // jurisdiction ledger, and only that code-owned marker may mint Area status.
+  //
+  // This branches on the type the Agent actually *emitted*, never the one the
+  // caller requested: they routinely differ — Expansion passes no type at all —
+  // and an `overview` whose role is left implicit infers Area. Asking about
+  // `opts.type` here would let an Agent mint structural Area status simply by
+  // writing `type: overview` into a page nobody asked to be an overview.
+  // This branches on the type the Agent actually *emitted*, never the one the
+  // caller requested: they routinely differ — Expansion passes no type at all —
+  // and an `overview` whose role is left implicit infers Area. Asking about
+  // `opts.type` here would let an Agent mint structural Area status simply by
+  // writing `type: overview` into a page nobody asked to be an overview.
+  const emittedType = splitPage(source)?.frontmatter.type ?? type;
   const role: Role | null = opts.overwriteSlug
     ? (existingRole ?? null)
-    : type === "overview"
-      ? opts.areaFiles && opts.areaFiles.length > 0
-        ? "area"
-        : "content"
-      : null;
+    : emittedType === "overview" && opts.areaFiles && opts.areaFiles.length > 0
+      ? "area"
+      : "content";
 
   const identity: PageIdentity = {
     id: pageId,
