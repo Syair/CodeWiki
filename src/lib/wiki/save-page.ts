@@ -24,18 +24,23 @@
 
 import type { GitPort } from "@/lib/git";
 import { systemGit } from "@/lib/git";
-import { captureReferenceHashes } from "@/lib/drift";
 import {
   langForPath,
   defaultSymbolResolver,
   symbolAmbiguityGuidance,
 } from "@/lib/drift/treesitter";
 import { readProjectFile, sliceLines } from "@/lib/drift/read-source";
-import { bindCrossLinkIds, validateCrossLinkTargets } from "./crosslinks";
+import { validateCrossLinkTargets } from "./crosslinks";
 import { findDuplicate } from "./expand";
 import { joinPage, splitPage } from "@/lib/drift/frontmatter";
 import { withExpandLock } from "./expand-lock";
 import { newPageId } from "./id";
+import {
+  prepare,
+  publish,
+  type PreparedPage,
+  type PrepareResult,
+} from "./publication";
 import { readPage } from "./read";
 import {
   loadOrBuildRoutingMap,
@@ -43,8 +48,6 @@ import {
   routingMapPagePositions,
   symbolUnit,
   linesUnit,
-  reportRoutingMapRebuildFailure,
-  writeRoutingMap,
   type RoutingMap,
   type RoutingMapEntry,
 } from "./routing-map";
@@ -59,7 +62,6 @@ import { validateTitle } from "./title-rule";
 import { scannableBody, validateComponents } from "./validate";
 import { validatePageCompleteness } from "./page-completeness";
 import { validatePageStructure } from "./page-structure";
-import { PageExistsError, resolveSlug, writePage } from "./write";
 import { canonicalPageUrl, pageIdKey } from "./page-url";
 import {
   canonicalizeCitationBody,
@@ -544,62 +546,24 @@ export async function savePage(
 
   if (errors.length > 0) return { status: "invalid", errors };
 
-  // -- Stamp what CodeWiki alone may assert (ADR-0027) -------------------
-  // The sha anchors drift for the page's whole life; a missing HEAD is a
-  // hard environment error, mirroring generate-page.
-  const sha = await (opts.git ?? systemGit).headSha(cwd);
-  if (!sha) {
-    throw new SavePageError(
-      `Cannot save: ${cwd} is not a git repository (or git is unavailable). ` +
-        `CodeWiki anchors every page to a commit for drift detection.`,
-    );
-  }
-  const now = opts.now?.() ?? new Date();
-
-  // The ADR-0007 renderability gate: anything accepted into the wiki must
-  // compile and every Mermaid chart must parse under the reader's grammar.
-  // Loaded lazily so the live endpoint's static module graph stays Next-free
-  // (same discipline as expand-service's generate import, ADR-0020).
-  const validateRenderable = async (candidate: string) => {
-    const { checkPageRenderability } = await import("./renderability");
-    return checkPageRenderability(candidate);
-  };
-
   const isUpdate = input.id !== undefined;
   let pageId = input.id ?? newPageId();
   const canonicalParent = parentEntry?.id ?? null;
-  let source = "";
 
-  // Creates can assemble their complete source before taking the lock because
-  // no existing corpus data is being preserved or overwritten. Update source
-  // assembly is intentionally deferred into the locked callback below.
-  if (!isUpdate) {
-    const data: Record<string, unknown> = {
-      id: pageId,
-      title: input.title,
-      type: input.type,
-      // Direct-authored pages are always content. Structural Area/Category
-      // roles belong to CodeWiki-owned flows; an explicit stamp is required
-      // only for an `overview` lens because legacy role inference treats an
-      // unstamped overview as an Area. Other lenses use the absent-role
-      // content default.
-      ...(input.type === "overview" ? { role: "content" } : {}),
-      ...(canonicalParent ? { parent: canonicalParent } : {}),
-      provenance: "direct",
-      generated_at_sha: sha,
-      generated_at: now.toISOString(),
-      generated_by: { agent_id: "direct", version: null },
-      references: derived.references.map(referenceData),
-      ...(capabilities.length
-        ? { capabilities: capabilities.map(capabilityData) }
-        : {}),
-    };
-    source = joinPage(data, body.trim() + "\n");
-    const initialRenderability = await validateRenderable(source);
-    if (!initialRenderability.ok) {
-      return { status: "invalid", errors: initialRenderability.errors };
-    }
-  }
+  /**
+   * Publication owns identity, Provenance, the Freshness anchor, drift
+   * evidence, and the acceptance gate (ADR-0047). A refusal that no content
+   * edit can clear — no git, or a HEAD off the Trunk — is an environment
+   * error on this surface, so it reaches the Live endpoint's caller through
+   * the same channel a missing repository always did.
+   */
+  const accept = (
+    result: PrepareResult,
+  ): { ok: true; page: PreparedPage } | { ok: false; errors: string[] } => {
+    if (result.ok) return { ok: true, page: result.page };
+    if (result.code === "invalid") return { ok: false, errors: result.errors };
+    throw new SavePageError(result.errors.join(" "));
+  };
 
   // -- Integrate under the global write lock -----------------------------
   const result = await withExpandLock<SavePageOutcome>(
@@ -657,16 +621,6 @@ export async function savePage(
         const data = split.data;
         data.title = input.title;
         data.type = input.type;
-        data.generated_at_sha = sha;
-        data.generated_at = now.toISOString();
-        data.generated_by = { agent_id: "direct", version: null };
-        // A complete Direct-authoring replacement changes the Page's prose and
-        // evidence, so any prior explicit Revalidation is no longer an
-        // attestation of this content.
-        delete data.verified_at_sha;
-        delete data.verified_at;
-        delete data.verified_by;
-        delete data.verified_source_clean;
         data.references = derived.references.map(referenceData);
         // Capabilities are a content field: the submitted list fully replaces
         // the existing one, absent ⇒ none (no partial patch, same as body and
@@ -674,23 +628,23 @@ export async function savePage(
         if (capabilities.length) data.capabilities = capabilities.map(capabilityData);
         else delete data.capabilities;
 
-        source = joinPage(data, body.trim() + "\n");
-        const initialRenderability = await validateRenderable(source);
-        if (!initialRenderability.ok) {
-          return { status: "invalid", errors: initialRenderability.errors };
-        }
-        source = bindCrossLinkIds(source, lockedMap);
-        source = await captureReferenceHashes(source, cwd);
-        const finalRenderability = await validateRenderable(source);
-        if (!finalRenderability.ok) {
-          return { status: "invalid", errors: finalRenderability.errors };
-        }
-        const written = await writePage(entry.slug, source, {
+        const accepted = accept(
+          await prepare({
+            intent: { kind: "direct-update", id: pageId },
+            source: joinPage(data, body.trim() + "\n"),
+            cwd,
+            wikiDir,
+            slug: entry.slug,
+            map: lockedMap,
+            git: opts.git,
+            now: opts.now,
+          }),
+        );
+        if (!accepted.ok) return { status: "invalid", errors: accepted.errors };
+
+        const written = await publish(accepted.page, {
           wikiDir,
-          overwrite: true,
-        });
-        await writeRoutingMap(wikiDir).catch((error) => {
-          reportRoutingMapRebuildFailure("save_page update", error);
+          context: "save_page update",
         });
         return {
           status: "updated",
@@ -722,31 +676,38 @@ export async function savePage(
       }
       const warnings = overlapWarnings(derived.references, lockedMap);
 
-      // Bind cross-links to target ids (ADR-0013) and capture drift hashes
-      // (ADR-0002). Strict validation above guarantees every reference
-      // resolves, so capture stamps them all — born Fresh by construction.
-      source = bindCrossLinkIds(source, lockedMap);
-      source = await captureReferenceHashes(source, cwd);
-      const finalRenderability = await validateRenderable(source);
-      if (!finalRenderability.ok) {
-        return { status: "invalid", errors: finalRenderability.errors };
-      }
+      // Strict resolution above guarantees every derived Reference resolves, so
+      // capture stamps them all and the Page is born Fresh by construction.
+      const accepted = accept(
+        await prepare({
+          intent: {
+            kind: "direct-create",
+            id: pageId,
+            parent: canonicalParent,
+          },
+          source: joinPage(
+            {
+              title: input.title,
+              type: input.type,
+              references: derived.references.map(referenceData),
+              ...(capabilities.length
+                ? { capabilities: capabilities.map(capabilityData) }
+                : {}),
+            },
+            body.trim() + "\n",
+          ),
+          cwd,
+          wikiDir,
+          map: lockedMap,
+          git: opts.git,
+          now: opts.now,
+        }),
+      );
+      if (!accepted.ok) return { status: "invalid", errors: accepted.errors };
 
-      const written = await (async () => {
-        for (let i = 0; ; i++) {
-          const slug = await resolveSlug(input.title, wikiDir);
-          try {
-            return await writePage(slug, source, { wikiDir, overwrite: false });
-          } catch (err) {
-            if (!(err instanceof PageExistsError) || i >= 4) throw err;
-          }
-        }
-      })();
-
-      // Best-effort, as everywhere: the page is on disk; a failed rebuild
-      // self-heals on the next structural change.
-      await writeRoutingMap(wikiDir).catch((error) => {
-        reportRoutingMapRebuildFailure("save_page create", error);
+      const written = await publish(accepted.page, {
+        wikiDir,
+        context: "save_page create",
       });
 
       return {

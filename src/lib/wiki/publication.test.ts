@@ -1,0 +1,512 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createFakeGit, type GitPort } from "@/lib/git";
+import { splitPage } from "@/lib/drift/frontmatter";
+import {
+  prepare,
+  publish,
+  resolveAnchor,
+  PUBLICATION_POLICY,
+  type PageIdentity,
+  type PublicationIntent,
+  type PublicationIntentKind,
+} from "./publication";
+
+const IDENTITY: PageIdentity = {
+  id: "01TESTTESTTESTTESTTESTTEST",
+  provenance: "outline",
+  parent: null,
+  role: null,
+  generatedBy: { agent_id: "fake", version: "1.0" },
+};
+
+const draft = (input: {
+  title?: string;
+  type?: string;
+  body?: string;
+  extra?: Record<string, string>;
+}) =>
+  [
+    "---",
+    `title: ${input.title ?? "Login flow"}`,
+    `type: ${input.type ?? "module"}`,
+    ...Object.entries(input.extra ?? {}).map(([k, v]) => `${k}: ${v}`),
+    "references: []",
+    "---",
+    "",
+    `# ${input.title ?? "Login flow"}`,
+    "",
+    input.body ?? "Prose that is long enough to read as a real page.",
+    "",
+  ].join("\n");
+
+describe("Publication", () => {
+  let cwd: string;
+  let wikiDir: string;
+  let git: GitPort;
+
+  beforeEach(async () => {
+    cwd = await mkdtemp(join(tmpdir(), "codewiki-publication-"));
+    wikiDir = join(cwd, ".codewiki");
+    await mkdir(wikiDir, { recursive: true });
+    git = createFakeGit({ headSha: "abc1234" });
+  });
+
+  afterEach(async () => {
+    await rm(cwd, { recursive: true, force: true });
+  });
+
+  const prepared = async (
+    intent: PublicationIntent,
+    source: string,
+    overrides: Partial<Parameters<typeof prepare>[0]> = {},
+  ) => prepare({ intent, source, cwd, wikiDir, git, ...overrides });
+
+  const frontmatterOf = (source: string) => splitPage(source)!.frontmatter;
+  const rawOf = (source: string) => splitPage(source)!.data;
+
+  /* ---------------------------------------------------------------------- */
+
+  describe("the write-intent truth table (ADR-0047)", () => {
+    // The table *is* the specification. Asserting it literally means a policy
+    // drift fails here rather than shipping a Page with the wrong evidence.
+    const EXPECTED: Record<
+      PublicationIntentKind,
+      [capturesAnchor: boolean, capture: string, verified: string, gate: boolean]
+    > = {
+      generate: [true, "lenient", "clear", true],
+      "regen-in-place": [true, "lenient", "clear", true],
+      "direct-create": [true, "lenient", "clear", true],
+      "direct-update": [true, "lenient", "clear", true],
+      refresh: [true, "strict", "clear", true],
+      revalidate: [true, "strict", "stamp", false],
+      "repair-anchor": [false, "none", "preserve", false],
+      "link-rebind": [false, "none", "preserve", true],
+      "area-jurisdiction": [true, "lenient", "clear", true],
+      "category-create": [true, "none", "clear", true],
+    };
+
+    it.each(Object.entries(EXPECTED))(
+      "%s",
+      (kind, [capturesAnchor, capture, verified, gate]) => {
+        expect(PUBLICATION_POLICY[kind as PublicationIntentKind]).toEqual({
+          capturesAnchor,
+          capture,
+          verified,
+          gate,
+        });
+      },
+    );
+
+    it("covers every intent kind exactly once", () => {
+      expect(Object.keys(PUBLICATION_POLICY).sort()).toEqual(
+        Object.keys(EXPECTED).sort(),
+      );
+    });
+
+    it("only ever gates or captures on an intent that also anchors", () => {
+      // Not a restatement of the rows: it is the invariant they encode — an
+      // intent that re-captures evidence is asserting freshness, and asserting
+      // freshness without advancing the anchor is the stale-baseline bug.
+      for (const policy of Object.values(PUBLICATION_POLICY)) {
+        if (policy.capture !== "none") expect(policy.capturesAnchor).toBe(true);
+      }
+    });
+  });
+
+  /* ---------------------------------------------------------------------- */
+
+  describe("stamping", () => {
+    it("overwrites the identity and freshness fields an Agent supplied", async () => {
+      const result = await prepared(
+        { kind: "generate", identity: IDENTITY },
+        draft({
+          extra: {
+            id: "AGENT_INVENTED_ID",
+            provenance: "direct",
+            generated_at_sha: "9999999",
+            role: "area",
+          },
+        }),
+      );
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      const fm = frontmatterOf(result.page.source);
+      expect(fm.id).toBe(IDENTITY.id);
+      expect(fm.provenance).toBe("outline");
+      expect(fm.generated_at_sha).toBe("abc1234");
+      expect(fm.generated_by).toEqual({ agent_id: "fake", version: "1.0" });
+      // An Agent cannot mint structural Area status by emitting a role.
+      expect(rawOf(result.page.source).role).toBeUndefined();
+    });
+
+    it("clears a stale Revalidation attestation when the body is replaced", async () => {
+      const result = await prepared(
+        { kind: "regen-in-place", identity: IDENTITY },
+        draft({
+          extra: {
+            generated_at_sha: "old1234",
+            verified_at_sha: "old1234",
+            verified_at: "2026-01-01T00:00:00.000Z",
+            verified_by: "human",
+            verified_source_clean: "true",
+          },
+        }),
+        { slug: "login-flow" },
+      );
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      const raw = rawOf(result.page.source);
+      expect(raw.verified_at_sha).toBeUndefined();
+      expect(raw.verified_at).toBeUndefined();
+      expect(raw.verified_by).toBeUndefined();
+      expect(raw.verified_source_clean).toBeUndefined();
+    });
+
+    it("states a content role explicitly only where absence would infer Area", async () => {
+      // ADR-0032: an unstamped `overview` infers `area`, so a content overview
+      // has to say so; every other lens leaves the default implicit.
+      const overview = await prepared(
+        { kind: "generate", identity: { ...IDENTITY, role: "content" } },
+        draft({ type: "overview" }),
+      );
+      const moduleLens = await prepared(
+        { kind: "generate", identity: { ...IDENTITY, role: "content" } },
+        draft({ type: "module" }),
+      );
+
+      expect(overview.ok && rawOf(overview.page.source).role).toBe("content");
+      expect(moduleLens.ok && rawOf(moduleLens.page.source).role).toBeUndefined();
+    });
+
+    it("keeps a structural role that the flow asserts, and clears one it retracts", async () => {
+      const area = await prepared(
+        { kind: "generate", identity: { ...IDENTITY, role: "area" } },
+        draft({ type: "overview" }),
+      );
+      expect(area.ok && rawOf(area.page.source).role).toBe("area");
+
+      const category = await prepared(
+        { kind: "generate", identity: { ...IDENTITY, role: "category" } },
+        draft({ type: "module" }),
+      );
+      expect(category.ok && rawOf(category.page.source).role).toBe("category");
+
+      const cleared = await prepared(
+        { kind: "generate", identity: { ...IDENTITY, role: null } },
+        draft({ type: "module", extra: { role: "area" } }),
+      );
+      expect(cleared.ok && rawOf(cleared.page.source).role).toBeUndefined();
+    });
+
+    it("files a Page under its parent, and roots it when the flow says none", async () => {
+      const child = await prepared(
+        { kind: "generate", identity: { ...IDENTITY, parent: "01PARENT" } },
+        draft({}),
+      );
+      expect(child.ok && rawOf(child.page.source).parent).toBe("01PARENT");
+
+      const rooted = await prepared(
+        { kind: "generate", identity: { ...IDENTITY, parent: null } },
+        draft({ extra: { parent: "01STALE" } }),
+      );
+      expect(rooted.ok && rawOf(rooted.page.source).parent).toBeUndefined();
+    });
+
+    it("stamps direct authoring's own attribution, not a caller's", async () => {
+      const result = await prepared(
+        { kind: "direct-create", id: IDENTITY.id, parent: null },
+        draft({ extra: { generated_by: "{ agent_id: sneaky, version: 9 }" } }),
+      );
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      const fm = frontmatterOf(result.page.source);
+      expect(fm.provenance).toBe("direct");
+      expect(fm.generated_by).toEqual({ agent_id: "direct", version: null });
+    });
+
+    it("preserves identity and forest position on a direct update", async () => {
+      const result = await prepared(
+        { kind: "direct-update", id: IDENTITY.id },
+        draft({
+          extra: {
+            id: IDENTITY.id,
+            parent: "01PARENT",
+            provenance: "agent-expand",
+            role: "category",
+            generated_at_sha: "old1234",
+          },
+        }),
+        { slug: "login-flow" },
+      );
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      const raw = rawOf(result.page.source);
+      // Origin, forest position and role are Consolidation's to change.
+      expect(raw.parent).toBe("01PARENT");
+      expect(raw.provenance).toBe("agent-expand");
+      expect(raw.role).toBe("category");
+      expect(raw.generated_at_sha).toBe("abc1234");
+    });
+  });
+
+  /* ---------------------------------------------------------------------- */
+
+  describe("the Freshness anchor (ADR-0040)", () => {
+    it("refuses a write from a branch, naming it and the trunk", async () => {
+      const offTrunk = createFakeGit({
+        headSha: "abc1234",
+        trunk: { headOnTrunk: false, branch: "feature/login" },
+      });
+
+      const result = await prepared(
+        { kind: "generate", identity: IDENTITY },
+        draft({}),
+        { git: offTrunk },
+      );
+
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.code).toBe("off-trunk");
+      expect(result.errors[0]).toContain('branch "feature/login"');
+      expect(result.errors[0]).toContain('trunk "main"');
+    });
+
+    it("names a detached HEAD as such rather than as a branch", async () => {
+      const detached = createFakeGit({
+        headSha: "abc1234",
+        trunk: { headOnTrunk: false, branch: "HEAD" },
+      });
+
+      const result = await resolveAnchor({ cwd, wikiDir, git: detached });
+
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.errors[0]).toContain("a detached HEAD");
+    });
+
+    it("separates 'cannot answer' from 'off trunk'", async () => {
+      const noRepo = createFakeGit({});
+
+      const result = await resolveAnchor({ cwd, wikiDir, git: noRepo });
+
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.code).toBe("anchor-unavailable");
+      expect(result.errors[0]).toContain("not a git repository");
+    });
+
+    it("stamps a carried anchor instead of re-reading HEAD", async () => {
+      // Grouped generation mints one anchor for a whole group so every Page is
+      // stamped with the commit the Agent actually read, even if HEAD moves.
+      const minted = await resolveAnchor({
+        cwd,
+        wikiDir,
+        git: createFakeGit({ headSha: "deadbee" }),
+        now: () => new Date("2026-08-15T09:00:00.000Z"),
+      });
+      expect(minted.ok).toBe(true);
+      if (!minted.ok) return;
+
+      const moved = createFakeGit({ headSha: "0000fff" });
+      const result = await prepared(
+        { kind: "generate", identity: IDENTITY },
+        draft({}),
+        { anchor: minted.anchor, git: moved },
+      );
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      const fm = frontmatterOf(result.page.source);
+      expect(fm.generated_at_sha).toBe("deadbee");
+      expect(fm.generated_at).toBe("2026-08-15T09:00:00.000Z");
+    });
+  });
+
+  /* ---------------------------------------------------------------------- */
+
+  describe("capture and the acceptance gate", () => {
+    it("captures hashes for a resolvable citation", async () => {
+      await mkdir(join(cwd, "src"), { recursive: true });
+      await writeFile(join(cwd, "src/login.ts"), "export function login() {\n  return 1;\n}\n");
+
+      const source = [
+        "---",
+        "title: Login flow",
+        "type: module",
+        "references:",
+        "  - kind: symbol",
+        "    path: src/login.ts",
+        "    symbol: login",
+        "---",
+        "",
+        "# Login flow",
+        "",
+        'Prose citing <Citation path="src/login.ts" symbol="login" /> the handler.',
+        "",
+      ].join("\n");
+
+      const result = await prepared({ kind: "generate", identity: IDENTITY }, source);
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      const [ref] = frontmatterOf(result.page.source).references;
+      expect(ref.kind).toBe("symbol");
+      if (ref.kind !== "symbol") return;
+      expect(ref.body_hash).toEqual(expect.any(String));
+      expect(ref.signature_hash).toEqual(expect.any(String));
+    });
+
+    it("tolerates an unresolvable citation under a lenient intent", async () => {
+      const source = [
+        "---",
+        "title: Login flow",
+        "type: module",
+        "references:",
+        "  - kind: file",
+        "    path: src/gone.ts",
+        "---",
+        "",
+        "# Login flow",
+        "",
+        "Prose about a file that is not there.",
+        "",
+      ].join("\n");
+
+      const result = await prepared({ kind: "generate", identity: IDENTITY }, source);
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(frontmatterOf(result.page.source).references[0].body_hash).toBeUndefined();
+    });
+
+    it("refuses that same citation under a strict intent", async () => {
+      // `refresh` gains its caller in a later stage of the migration; its
+      // policy row is already the reviewed decision, so prepare must honour it.
+      const source = [
+        "---",
+        "title: Login flow",
+        "type: module",
+        "generated_at_sha: old1234",
+        "references:",
+        "  - kind: file",
+        "    path: src/gone.ts",
+        "---",
+        "",
+        "# Login flow",
+        "",
+        "Prose about a file that is not there.",
+        "",
+      ].join("\n");
+
+      const result = await prepare({
+        intent: { kind: "refresh" } as unknown as PublicationIntent,
+        source,
+        cwd,
+        wikiDir,
+        git,
+        slug: "login-flow",
+      });
+
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.code).toBe("invalid");
+      expect(result.errors.join("\n")).toContain("src/gone.ts");
+    });
+
+    it("refuses a draft whose components do not render", async () => {
+      const result = await prepared(
+        { kind: "generate", identity: IDENTITY },
+        draft({ body: '<Citation symbol="login" />' }),
+      );
+
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.code).toBe("invalid");
+      expect(result.errors.join("\n")).toMatch(/path/i);
+    });
+
+    it("refuses a draft whose frontmatter cannot be parsed at all", async () => {
+      const result = await prepared(
+        { kind: "generate", identity: IDENTITY },
+        "no frontmatter here",
+      );
+
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.errors[0]).toContain("unparseable");
+    });
+  });
+
+  /* ---------------------------------------------------------------------- */
+
+  describe("the content write", () => {
+    it("claims a free slug from the title and rebuilds the routing map", async () => {
+      const result = await prepared({ kind: "generate", identity: IDENTITY }, draft({}));
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+
+      const written = await publish(result.page, { wikiDir, context: "test" });
+
+      expect(written.slug).toBe("login-flow");
+      expect(await readFile(written.path, "utf8")).toContain("title: Login flow");
+      const map = JSON.parse(await readFile(join(wikiDir, "index.json"), "utf8"));
+      expect(map.pages).toHaveLength(1);
+    });
+
+    it("suffixes a slug already taken by another Page", async () => {
+      const first = await prepared({ kind: "generate", identity: IDENTITY }, draft({}));
+      if (!first.ok) throw new Error("fixture");
+      await publish(first.page, { wikiDir, context: "test" });
+
+      const second = await prepared(
+        { kind: "generate", identity: { ...IDENTITY, id: "01SECOND" } },
+        draft({}),
+      );
+      if (!second.ok) throw new Error("fixture");
+      const written = await publish(second.page, { wikiDir, context: "test" });
+
+      expect(written.slug).toBe("login-flow-2");
+    });
+
+    it("overwrites in place when the intent carries a slug", async () => {
+      const first = await prepared({ kind: "generate", identity: IDENTITY }, draft({}));
+      if (!first.ok) throw new Error("fixture");
+      await publish(first.page, { wikiDir, context: "test" });
+
+      const again = await prepared(
+        { kind: "regen-in-place", identity: IDENTITY },
+        draft({ body: "Replacement prose for the very same Page." }),
+        { slug: "login-flow" },
+      );
+      if (!again.ok) throw new Error("fixture");
+      const written = await publish(again.page, { wikiDir, context: "test" });
+
+      expect(written.slug).toBe("login-flow");
+      expect(await readFile(written.path, "utf8")).toContain("Replacement prose");
+      const map = JSON.parse(await readFile(join(wikiDir, "index.json"), "utf8"));
+      expect(map.pages).toHaveLength(1);
+    });
+
+    it("leaves the map to an outer commit when a batch owns publication", async () => {
+      const result = await prepared({ kind: "generate", identity: IDENTITY }, draft({}));
+      if (!result.ok) throw new Error("fixture");
+
+      await publish(result.page, {
+        wikiDir,
+        context: "test",
+        rebuildRoutingMap: false,
+      });
+
+      await expect(readFile(join(wikiDir, "index.json"), "utf8")).rejects.toMatchObject({
+        code: "ENOENT",
+      });
+    });
+  });
+});

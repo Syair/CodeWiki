@@ -67,11 +67,18 @@ function requoteStringScalars(rawYaml: string): string {
 }
 
 /**
- * Split an MDX page into validated frontmatter and body. Returns null when
- * the page has no parseable/valid frontmatter — callers treat that as
- * "drift unknown", not an error.
+ * Split an MDX page into its **raw** frontmatter object and body, with no
+ * schema validation.
+ *
+ * **Publication** stamps this: a draft cannot satisfy the schema until the
+ * fields CodeWiki owns are on it — an unstamped page has no `generated_at_sha`
+ * — so stamping reads the raw YAML and the acceptance gate, not this parse,
+ * decides whether the result is a valid Page (ADR-0047). Every other caller
+ * wants {@link splitPage}, which adds that validation back.
  */
-export function splitPage(source: string): SplitPage | null {
+export function splitPageRaw(
+  source: string,
+): { data: Record<string, unknown>; body: string } | null {
   if (!source.startsWith("---")) return null;
   const close = source.indexOf("\n---", 3);
   if (close === -1) return null;
@@ -91,14 +98,23 @@ export function splitPage(source: string): SplitPage | null {
   } catch {
     return null;
   }
-  if (typeof data !== "object" || data === null) return null;
-  const parsed = FrontmatterSchema.safeParse(data);
+  if (typeof data !== "object" || data === null || Array.isArray(data)) {
+    return null;
+  }
+  return { data: data as Record<string, unknown>, body };
+}
+
+/**
+ * Split an MDX page into validated frontmatter and body. Returns null when
+ * the page has no parseable/valid frontmatter — callers treat that as
+ * "drift unknown", not an error.
+ */
+export function splitPage(source: string): SplitPage | null {
+  const raw = splitPageRaw(source);
+  if (!raw) return null;
+  const parsed = FrontmatterSchema.safeParse(raw.data);
   if (!parsed.success) return null;
-  return {
-    frontmatter: parsed.data,
-    data: data as Record<string, unknown>,
-    body,
-  };
+  return { frontmatter: parsed.data, data: raw.data, body: raw.body };
 }
 
 /** Reassemble an MDX page from a (possibly mutated) raw frontmatter object. */

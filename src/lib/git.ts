@@ -50,6 +50,27 @@ function isSha(sha: string): boolean {
   return SHA_PATTERN.test(sha);
 }
 
+/**
+ * A local branch name allowed onto a git argv. The **Trunk** (ADR-0040) is
+ * declared in a wiki's committed `policy.json`, so it reaches this seam from a
+ * shared, hand-editable file — the same untrusted-input position frontmatter
+ * shas occupy, and it gets the same treatment. Every ref below is passed fully
+ * qualified (`refs/heads/<branch>`), so a leading `-` could not become an
+ * option token in any case; this guard is what turns a nonsense policy value
+ * into a clean caller-facing error instead of an opaque git failure.
+ */
+const BRANCH_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,254}$/;
+
+export function isBranchName(name: string): boolean {
+  return (
+    BRANCH_PATTERN.test(name) &&
+    !name.includes("..") &&
+    !name.includes("@{") &&
+    !name.endsWith("/") &&
+    !name.endsWith(".lock")
+  );
+}
+
 export interface GitPort {
   /** Short HEAD sha; null when `cwd` has no usable git repo. */
   headSha(cwd: string): Promise<string | null>;
@@ -84,6 +105,35 @@ export interface GitPort {
    * here, where both `ls-files` views join atomically. Null on any failure.
    */
   listFilesWithShas(cwd: string): Promise<Map<string, string | null> | null>;
+  /**
+   * The checked-out branch name; the literal `"HEAD"` when detached, null on
+   * any git failure. Used to name the branch back to a caller whose write was
+   * refused for being off the **Trunk** (ADR-0040).
+   */
+  currentBranch(cwd: string): Promise<string | null>;
+  /** True when `refs/heads/<branch>` resolves locally. */
+  localBranchExists(cwd: string, branch: string): Promise<boolean>;
+  /**
+   * Is `sha` on the **first-parent** line of local `branch`? Null when git
+   * cannot answer (not a repo, missing ref, malformed input) — a null must
+   * never be read as `false`, because "unknown" and "off-trunk" carry
+   * different caller-facing consequences (ADR-0040).
+   *
+   * First-parent, not ancestry: a commit merged in from a side branch *is* an
+   * ancestor of the trunk yet holds no position in the total order Lag counts
+   * against, and squash-merge deletes it outright.
+   */
+  firstParentContains(
+    cwd: string,
+    branch: string,
+    sha: string,
+  ): Promise<boolean | null>;
+  /**
+   * The branch `refs/remotes/origin/HEAD` names, without the remote prefix —
+   * the first probe when auto-detecting an undeclared Trunk. Null when the ref
+   * is unset (a common state in fresh clones) or unusable.
+   */
+  originDefaultBranch(cwd: string): Promise<string | null>;
 }
 
 async function run(cwd: string, args: string[]): Promise<string | null> {
@@ -180,6 +230,56 @@ export const systemGit: GitPort = {
     }
     return map;
   },
+
+  async currentBranch(cwd) {
+    const out = await run(cwd, ["rev-parse", "--abbrev-ref", "HEAD"]);
+    return out?.trim() || null;
+  },
+
+  async localBranchExists(cwd, branch) {
+    if (!isBranchName(branch)) return false;
+    const out = await run(cwd, [
+      "rev-parse",
+      "--verify",
+      "--quiet",
+      `refs/heads/${branch}`,
+    ]);
+    return !!out?.trim();
+  },
+
+  async firstParentContains(cwd, branch, sha) {
+    if (!isBranchName(branch) || !isSha(sha)) return null;
+    // One walk of the first-parent line, membership by prefix so an
+    // abbreviated `headSha` matches the full object names git prints. There is
+    // no cheaper exact answer: `merge-base --is-ancestor` reports ancestry
+    // through merged side branches, which is the very thing this must exclude.
+    const out = await run(cwd, [
+      "rev-list",
+      "--first-parent",
+      `refs/heads/${branch}`,
+    ]);
+    if (out === null) return null;
+    const needle = sha.toLowerCase();
+    for (const line of out.split("\n")) {
+      const commit = line.trim().toLowerCase();
+      if (commit && commit.startsWith(needle)) return true;
+    }
+    return false;
+  },
+
+  async originDefaultBranch(cwd) {
+    const out = await run(cwd, [
+      "symbolic-ref",
+      "--short",
+      "refs/remotes/origin/HEAD",
+    ]);
+    const value = out?.trim();
+    if (!value) return null;
+    const branch = value.startsWith("origin/")
+      ? value.slice("origin/".length)
+      : value;
+    return isBranchName(branch) ? branch : null;
+  },
 };
 
 /**
@@ -206,10 +306,39 @@ export type FakeGitFixture = {
    * index. Omit ⇒ no usable git (null).
    */
   fileShas?: Record<string, string | null>;
+  /**
+   * Branch topology for the **Trunk** check (ADR-0040).
+   *
+   * Omit it and a fixture that declares a `headSha` models the ordinary repo —
+   * checked out on `main`, HEAD sitting on its first-parent line — which is
+   * what the tests that merely need *a* git repo mean. That default is scoped
+   * to this one field: without a `headSha` there is still no usable git at
+   * all, and every branch answer stays null. Set it to model a feature branch,
+   * a detached HEAD, a differently-named trunk, or a missing ref.
+   */
+  trunk?: FakeTrunkFixture;
+};
+
+export type FakeTrunkFixture = {
+  /** Trunk branch name. Default `"main"`. */
+  name?: string;
+  /** Local branches that exist. Default: just the trunk. */
+  branches?: string[];
+  /** What `refs/remotes/origin/HEAD` names. Default: the trunk; null = unset. */
+  originDefault?: string | null;
+  /** Checked-out branch. Default: the trunk. `"HEAD"` models a detached one. */
+  branch?: string;
+  /** Is `headSha` on the trunk's first-parent line? Default true. */
+  headOnTrunk?: boolean;
 };
 
 /** The test adapter — the second adapter that makes this seam real. */
 export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
+  // Branch answers exist only for a fixture that declared a repo at all.
+  const topology = fixture.headSha ? (fixture.trunk ?? {}) : null;
+  const trunkName = topology?.name ?? "main";
+  const branches = topology?.branches ?? [trunkName];
+
   return {
     async headSha() {
       return fixture.headSha ?? null;
@@ -240,6 +369,30 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
       return new Map(
         Object.entries(fixture.fileShas).map(([path, sha]) => [posix(path), sha]),
       );
+    },
+
+    async currentBranch() {
+      if (!topology) return null;
+      return topology.branch ?? trunkName;
+    },
+
+    async localBranchExists(_cwd, branch) {
+      if (!topology) return false;
+      return branches.includes(branch);
+    },
+
+    async firstParentContains(_cwd, branch, sha) {
+      if (!topology) return null;
+      if (!branches.includes(branch)) return null;
+      if ((topology.headOnTrunk ?? true) === false) return false;
+      return sha.toLowerCase() === (fixture.headSha ?? "").toLowerCase();
+    },
+
+    async originDefaultBranch() {
+      if (!topology) return null;
+      return topology.originDefault === undefined
+        ? trunkName
+        : topology.originDefault;
     },
   };
 }

@@ -8,6 +8,7 @@ import { splitPage } from "@/lib/drift/frontmatter";
 import { computeCoverage } from "./coverage";
 import { capabilitySearchHits } from "./capability-search";
 import { generatePage, type GenEvent } from "./generate-page";
+import { resolveAnchor } from "./publication";
 import { CODEWIKI_PAGE_COMPLETE } from "./page-completeness";
 import { WIKI_DIR } from "./read";
 import { loadRoutingMap, writeRoutingMap } from "./routing-map";
@@ -98,14 +99,24 @@ describe("generatePage (fake agent)", () => {
         ].join("\n"),
       ),
     });
+    // A caller may carry an anchor but not invent one, so the fixed stamp this
+    // asserts has to be minted through Publication (ADR-0047).
+    const minted = await resolveAnchor({
+      cwd,
+      wikiDir,
+      git: createFakeGit({ headSha: "deadbee" }),
+      now: () => new Date("2026-08-12T12:34:56.000Z"),
+    });
+    expect(minted.ok).toBe(true);
+    if (!minted.ok) return;
+
     const events: GenEvent[] = [];
     const result = await generatePage({
       agent,
       topic: "Retry logic",
       cwd,
       wikiDir,
-      generatedAtSha: "deadbee",
-      generatedAt: "2026-08-12T12:34:56.000Z",
+      anchor: minted.anchor,
       onEvent: (e) => events.push(e),
     });
 
@@ -167,7 +178,6 @@ describe("generatePage (fake agent)", () => {
       cwd,
       wikiDir,
       git: fakeGit,
-      generatedAtSha: "fake123",
       initialOutput: { source: extracted.source, complete: extracted.complete },
     });
 
@@ -524,7 +534,7 @@ describe("generatePage (fake agent)", () => {
       topic: title,
       cwd,
       wikiDir,
-      generatedAtSha: "deadbee",
+      git: fakeGit,
     });
 
     expect(result.ok).toBe(true);
@@ -542,7 +552,7 @@ describe("generatePage (fake agent)", () => {
       topic: "Deferred page",
       cwd,
       wikiDir,
-      generatedAtSha: "deadbee",
+      git: fakeGit,
       deferPublish: true,
     });
 
@@ -805,7 +815,7 @@ describe("generatePage (fake agent)", () => {
       topic: "Grouped auth",
       cwd,
       wikiDir,
-      generatedAtSha: "deadbee",
+      git: fakeGit,
       initialOutput: { source: extracted.source, complete: extracted.complete },
     });
 
@@ -821,7 +831,7 @@ describe("generatePage (fake agent)", () => {
       topic: "Recovered auth",
       cwd,
       wikiDir,
-      generatedAtSha: "deadbee",
+      git: fakeGit,
       initialOutput: { source: null, complete: false },
     });
 

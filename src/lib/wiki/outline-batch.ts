@@ -31,6 +31,7 @@ import {
   transitionPhase,
   type BatchPageState,
 } from "@/lib/wiki/outline-state";
+import type { ResolvedAnchor } from "@/lib/wiki/publication";
 import { invocationRecordFromCall } from "@/lib/wiki/planning-throughput";
 import { meteredAgent, type Agent } from "@/lib/agents";
 import { capacityLimitedAgent, configuredAgentCapacity } from "@/lib/agents/capacity";
@@ -178,8 +179,8 @@ type RunOnePageOptions = {
   abortSignal: AbortSignal;
   generate: GenerateFn;
   initialOutput?: { source: string | null; complete: boolean };
-  generatedAtSha?: string;
-  generatedAt?: string;
+  /** The group's shared Freshness anchor, when this Page came from one. */
+  anchor?: ResolvedAnchor;
   deferPublish?: boolean;
   updateBacklogStatus?: UpdateBacklogStatusFn;
 };
@@ -201,8 +202,7 @@ async function runOnePage(
     abortSignal,
     generate,
     initialOutput,
-    generatedAtSha,
-    generatedAt,
+    anchor,
     deferPublish = false,
     updateBacklogStatus = updateProposalBacklogStatus,
   } = opts;
@@ -237,8 +237,7 @@ async function runOnePage(
           : undefined,
       knownPageTitles: getState(projectPath).batch.map((candidate) => candidate.title),
       initialOutput,
-      generatedAtSha,
-      generatedAt,
+      anchor,
       deferPublish,
       abortSignal,
       onEvent: (event) => {
@@ -426,8 +425,7 @@ async function runGroupedPages(input: {
       generate,
       deferPublish: true,
       initialOutput: { source: output.source, complete: output.complete },
-      generatedAtSha: grouped.generatedAtSha,
-      generatedAt: grouped.generatedAt,
+      anchor: grouped.anchor,
       updateBacklogStatus,
     })));
   }

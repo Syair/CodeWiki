@@ -31,16 +31,17 @@ import {
 import { validatePageStructure } from "@/lib/wiki/page-structure";
 import { validateTitle } from "@/lib/wiki/title-rule";
 import { checkPageRenderability } from "@/lib/wiki/renderability";
-import { PageExistsError, resolveSlug, writePage } from "@/lib/wiki/write";
-import { withWikiWrite } from "@/lib/wiki/expand-lock";
-import { captureReferenceHashes } from "@/lib/drift";
 import { isValidSlug, readPage } from "@/lib/wiki/read";
 import { joinPage, splitPage } from "@/lib/drift/frontmatter";
 import { newPageId } from "@/lib/wiki/id";
 import {
-  stampIdentity,
-  writeRoutingMap,
-  reportRoutingMapRebuildFailure,
+  prepare,
+  publish,
+  resolveAnchor,
+  type PageIdentity,
+  type ResolvedAnchor,
+} from "@/lib/wiki/publication";
+import {
   loadRoutingMap,
   loadOrBuildRoutingMap,
   forestNodes,
@@ -49,10 +50,7 @@ import {
 } from "@/lib/wiki/routing-map";
 import { validateForest } from "@/lib/wiki/categories";
 import { pickParentByReferences } from "@/lib/wiki/consolidate";
-import {
-  bindCrossLinkIds,
-  validateCrossLinkTargets,
-} from "@/lib/wiki/crosslinks";
+import { validateCrossLinkTargets } from "@/lib/wiki/crosslinks";
 import type { PageType, Provenance, Role } from "@/lib/wiki/schema";
 import type { GenEvent } from "@/lib/wiki/gen-events";
 import { systemGit, type GitPort } from "@/lib/git";
@@ -135,10 +133,13 @@ export type GenerateOptions = {
    * consolidation.
    */
   autoFileParent?: boolean;
-  /** Optional override for the SHA stamp (rare; defaults to git HEAD in cwd). */
-  generatedAtSha?: string;
-  /** Optional override for the ISO timestamp (rare; defaults to now). */
-  generatedAt?: string;
+  /**
+   * A **Freshness anchor** minted earlier by Publication's `resolveAnchor`.
+   * Grouped generation resolves one for a whole group so every Page it produces
+   * is stamped with the commit the Agent actually read. Unforgeable by
+   * construction (ADR-0047): a caller may carry an anchor, never invent one.
+   */
+  anchor?: ResolvedAnchor;
   /** Abort signal to cancel mid-run. The agent's child is SIGTERMed. */
   abortSignal?: AbortSignal;
   /** Event callback for progress/log/done/error. Always called sequentially. */
@@ -295,19 +296,26 @@ export async function generatePage(
     };
   }
 
-  // The sha anchors drift detection for the page's whole life (ADR-0002); a
-  // page stamped with a made-up value can never be drift-checked. Git is a v1
-  // hard requirement, so a missing HEAD is a hard error, not an "unknown" stamp.
-  const generatedAtSha =
-    opts.generatedAtSha ?? (await (opts.git ?? systemGit).headSha(cwd));
-  if (!generatedAtSha) {
-    const message =
-      `Cannot generate: ${cwd} is not a git repository (or git is unavailable). ` +
-      `CodeWiki anchors every page to a commit for drift detection.`;
-    emit({ kind: "error", phase: "git", message });
-    return { ok: false, phase: "git", errors: [message], attempts: 0, message };
+  // Resolve the Freshness anchor before spawning anything (ADR-0040/0047): a
+  // write that will be refused for sitting off the Trunk must not cost an Agent
+  // run first, and the prompt embeds the sha so the Agent produces
+  // schema-shaped frontmatter. The anchor stamped at publication is this one,
+  // not a re-read — the Page describes the commit the Agent actually saw.
+  let anchor: ResolvedAnchor;
+  if (opts.anchor) {
+    anchor = opts.anchor;
+  } else {
+    const resolved = await resolveAnchor({ cwd, wikiDir, git: opts.git });
+    if (!resolved.ok) {
+      const phase = resolved.code === "off-trunk" ? "trunk" : "git";
+      const message = resolved.errors.join(" ");
+      emit({ kind: "error", phase, message });
+      return { ok: false, phase, errors: resolved.errors, attempts: 0, message };
+    }
+    anchor = resolved.anchor;
   }
-  const generatedAt = opts.generatedAt ?? new Date().toISOString();
+  const generatedAtSha = anchor.sha;
+  const generatedAt = anchor.at;
   const type = opts.type ?? null;
 
   emit({
@@ -612,13 +620,7 @@ export async function generatePage(
     }
   }
 
-  // Drift capture (ADR-0002): stamp body/signature hashes for every
-  // resolvable reference before the page hits disk. Best-effort — a failed
-  // capture writes the page as-is and the view-time check degrades to its
-  // git fallback.
-  source = await captureReferenceHashes(source, cwd);
-
-  // Stamp immutable identity (ADR-0013). On regen, reuse the existing page's
+  // Resolve immutable identity (ADR-0013). On regen, reuse the existing page's
   // id so identity — and every inbound cross-link — survives the rewrite, and
   // likewise preserve its forest `parent`, `provenance` and `role`. The agent
   // does not own these fields, so any values in its MDX are overwritten; a
@@ -681,109 +683,73 @@ export async function generatePage(
     resolvedParent = null;
   }
 
-  // Structural role is code-owned (ADR-0032). A fresh page is content even
-  // when the agent emits `role: area`/`category`; on regen, preserve only the
-  // role that was already persisted on the page. Passing null clears any
-  // untrusted role on a fresh page or an existing legacy page without an
-  // explicit stamp.
-  source = stampIdentity(source, {
+  // Structural role is code-owned (ADR-0032). A fresh page is content even when
+  // the agent emits `role: area`/`category`; on regen, preserve only the role
+  // that was already persisted. A bootstrap Area carries an explicit
+  // jurisdiction ledger, and only that code-owned marker may mint Area status.
+  const role: Role | null = opts.overwriteSlug
+    ? (existingRole ?? null)
+    : type === "overview"
+      ? opts.areaFiles && opts.areaFiles.length > 0
+        ? "area"
+        : "content"
+      : null;
+
+  const identity: PageIdentity = {
     id: pageId,
     provenance: opts.provenance ?? existingProvenance ?? "outline",
     parent: resolvedParent,
-    role: opts.overwriteSlug ? (existingRole ?? null) : null,
+    role,
     purpose: opts.purpose ?? existingPurpose,
+    generatedBy: { agent_id: agent.id, version: agent.version },
+  };
+
+  // Publication owns the rest: identity and Freshness stamping, drift capture,
+  // CrossLink id binding against the map generation began with, and the
+  // acceptance gate over the exact bytes to be published (ADR-0047). The
+  // Agent's own values for those fields are untrusted and overwritten.
+  const prepared = await prepare({
+    intent: opts.overwriteSlug
+      ? { kind: "regen-in-place", identity }
+      : { kind: "generate", identity },
+    source,
+    cwd,
+    wikiDir,
+    slug: opts.overwriteSlug ?? null,
+    map: existingMap,
+    anchor,
+    git: opts.git,
   });
-
-  // Freshness provenance is asserted by CodeWiki, not the Agent. The prompt
-  // includes these fields so the Agent can produce a schema-shaped document,
-  // but its values are untrusted and must never become the page's drift anchor
-  // or attribution on disk (ADR-0040).
-  const stamped = splitPage(source);
-  if (stamped) {
-    // `overview` historically infers Area when role is absent. Stamp a fresh
-    // overview explicitly as content so an agent cannot mint structural Area
-    // or Category status; non-overview pages safely use the absent-role content
-    // default. An existing explicit `content` role is restored after
-    // stampIdentity's legacy-default clearing semantics.
-    if (!opts.overwriteSlug && stamped.frontmatter.type === "overview") {
-      // A bootstrap Area carries an explicit jurisdiction ledger; only that
-      // code-owned marker may mint the structural Area role. Other fresh
-      // overviews remain ordinary content Pages.
-      stamped.data.role = opts.areaFiles && opts.areaFiles.length > 0 ? "area" : "content";
-    } else if (existingRole === "content") {
-      stamped.data.role = "content";
-    }
-    stamped.data.generated_at_sha = generatedAtSha;
-    stamped.data.generated_at = generatedAt;
-    stamped.data.generated_by = {
-      agent_id: agent.id,
-      version: agent.version,
-    };
-    source = joinPage(stamped.data, stamped.body);
-  }
-
-  // Bind this page's cross-links to the ids already committed when generation
-  // began (ADR-0013), so they survive a later rename or merge. Same-batch
-  // targets are deliberately title-only until the batch publication seam can
-  // reconcile them; targets absent from the map stay title-only.
-  if (existingMap) source = bindCrossLinkIds(source, existingMap);
-
-  const title = valid.frontmatterTitle ?? topic;
-
-  // Validate the exact bytes about to be published. Reference capture,
-  // identity stamping, and CrossLink id binding should preserve the body, but
-  // the final acceptance seam must cover the final artifact rather than rely
-  // on that implementation detail.
-  const finalRenderability = await checkPageRenderability(source);
-  if (!finalRenderability.ok) {
+  if (!prepared.ok) {
+    const phase = prepared.code === "invalid" ? "validation" : prepared.code === "off-trunk" ? "trunk" : "git";
     emit({
       kind: "error",
-      phase: "validation",
-      errors: finalRenderability.errors,
+      phase,
+      errors: prepared.errors,
       preserved_source: source,
     });
     return {
       ok: false,
-      phase: "validation",
-      errors: finalRenderability.errors,
+      phase,
+      errors: prepared.errors,
       attempts: attempt,
       preservedSource: source,
     };
   }
 
-  const publish = async (
+  const title = prepared.page.title || (valid.frontmatterTitle ?? topic);
+
+  const publishPage = async (
     rebuildRoutingMap: boolean,
   ): Promise<Extract<GenerateResult, { ok: true }>> => {
-    let written: { slug: string; path: string };
-    if (opts.overwriteSlug) {
-      written = await writePage(opts.overwriteSlug, source, { wikiDir, overwrite: true });
-    } else {
-      // resolveSlug → writePage is check-then-act: a concurrent generation
-      // (batch runner runs 3 at once) can claim the slug between the two.
-      // Holding the wiki lock closes that window in-process, but the MCP server
-      // is a separate process, so the atomic claim and this retry stay.
-      written = await (async () => {
-        for (let i = 0; ; i++) {
-          const slug = await resolveSlug(title, wikiDir);
-          try {
-            return await writePage(slug, source, { wikiDir, overwrite: false });
-          } catch (err) {
-            if (!(err instanceof PageExistsError) || i >= 4) throw err;
-          }
-        }
-      })();
-    }
-
-    if (rebuildRoutingMap) {
-      // Ordinary single-Page publication preserves its established best-effort
-      // cache policy. Batches pass false and their outer commit awaits one map
-      // rebuild after every successful sibling write.
-      await writeRoutingMap(wikiDir).catch((error) => {
-        reportRoutingMapRebuildFailure("generate_page publish", error, (message) => {
-          emit({ kind: "error", phase: "routing-map", message });
-        });
-      });
-    }
+    const written = await publish(prepared.page, {
+      wikiDir,
+      rebuildRoutingMap,
+      context: "generate_page publish",
+      onRebuildFailure: (message) => {
+        emit({ kind: "error", phase: "routing-map", message });
+      },
+    });
 
     const url = canonicalPageUrl({ id: pageId, title });
     emit({
@@ -804,13 +770,7 @@ export async function generatePage(
   };
 
   if (opts.deferPublish) {
-    return { ok: true, attempts: attempt, publish: () => publish(false) };
+    return { ok: true, attempts: attempt, publish: () => publishPage(false) };
   }
-
-  // The page write and the routing-map rebuild are ONE critical section: a
-  // rebuild that scanned the directory before this page landed would publish an
-  // `index.json` that omits it, and nothing self-heals that. `withWikiWrite` is
-  // re-entrant, so the `writePage`/`writeRoutingMap` calls inside take no
-  // further lock (ADR-0020).
-  return withWikiWrite(wikiDir, () => publish(true));
+  return publishPage(true);
 }
