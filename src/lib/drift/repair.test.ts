@@ -463,6 +463,7 @@ describe("applyRepair", () => {
       original,
       replacement,
       join(dir, WIKI_DIR),
+      { cwd: dir },
     );
     expect(result.kind).toBe("ok");
 
@@ -526,6 +527,7 @@ describe("applyRepair", () => {
       original,
       replacement,
       join(dir, WIKI_DIR),
+      { cwd: dir },
     );
 
     expect(result.kind).toBe("ok");
@@ -561,6 +563,7 @@ describe("applyRepair", () => {
       original,
       replacement,
       join(dir, WIKI_DIR),
+      { cwd: dir },
     );
 
     expect(result.kind).toBe("ok");
@@ -592,6 +595,7 @@ describe("applyRepair", () => {
       original,
       { kind: "symbol", path: "auth.ts", symbol: "login" },
       wikiDir,
+      { cwd: dir },
     );
 
     expect(result.kind).toBe("ok");
@@ -637,7 +641,7 @@ describe("applyRepair", () => {
       original,
       { kind: "symbol", path: "auth.ts", symbol: "login" },
       wikiDir,
-      { lockWaitMs: 1_000 },
+      { cwd: dir, lockWaitMs: 1_000 },
     );
     publishChange();
     await holder;
@@ -672,7 +676,7 @@ describe("applyRepair", () => {
       original,
       { kind: "file", path: "auth.ts" },
       wikiDir,
-      { lockWaitMs: 0 },
+      { cwd: dir, lockWaitMs: 0 },
     );
     releaseHolder();
     await holder;
@@ -698,6 +702,7 @@ describe("applyRepair", () => {
       original,
       { kind: "symbol", path: "auth.ts", symbol: "login" },
       join(dir, WIKI_DIR),
+      { cwd: dir },
     );
     expect(result.kind).toBe("mismatch");
   });
@@ -705,7 +710,9 @@ describe("applyRepair", () => {
   it("rejects an out-of-range index", async () => {
     await writeWikiPage(dir, sha, []);
     const ref: Reference = { kind: "file", path: "login.ts" };
-    const result = await applyRepair("testpage", 0, ref, ref, join(dir, WIKI_DIR));
+    const result = await applyRepair("testpage", 0, ref, ref, join(dir, WIKI_DIR), {
+      cwd: dir,
+    });
     expect(result.kind).toBe("mismatch");
   });
 });

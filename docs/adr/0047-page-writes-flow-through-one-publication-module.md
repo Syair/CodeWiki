@@ -9,17 +9,21 @@ Seven writers each open-code the tail of a Page write — decide the anchor sha,
 
 **Intents are a closed discriminated union with no policy overrides.** An intent carries only per-call *data* (provenance, parent, the existing id on regen); every policy derives inside the module and is covered by one write-intent truth table:
 
-| intent | captures anchor (trunk-checked) | capture | clears `verified_*` | gate |
-|---|---|---|---|---|
-| `generate` (create) | yes | lenient | n/a | yes |
-| `regen-in-place` | yes | lenient | **yes** (was: leaked stale stamps) | yes |
-| `direct-create` / `direct-update` | yes | lenient | update: yes | yes |
-| `refresh` | yes | strict | yes | yes |
-| `revalidate` | yes (stamps `verified_at_sha`) | strict recapture | sets them | no (body unchanged) |
-| `repair-anchor` | no (carries attested evidence, COD-140) | none | no | no (body unchanged) |
-| `link-rebind` (crosslink repair, merge inbound rewrites) | no | none | no | **yes** (was: gate-less) |
-| `area-jurisdiction` (Refresh Areas) | yes | lenient over the mechanical set | yes | yes |
-| `category-create` | yes | none (Categories are reference-less) | n/a | yes |
+| intent | captures anchor (trunk-checked) | capture | `verified_*` | gate | map rebuild |
+|---|---|---|---|---|---|
+| `generate` (create) | yes | lenient | clear (n/a) | yes | best-effort |
+| `regen-in-place` | yes | lenient | **clear** (was: leaked stale stamps) | yes | best-effort |
+| `direct-create` / `direct-update` | yes | lenient | clear | yes | best-effort |
+| `refresh` | yes | strict | clear | yes | best-effort |
+| `revalidate` | yes (stamps `verified_at_sha`) | strict recapture | **stamp** | yes | best-effort |
+| `repair-anchor` | no (carries attested evidence, COD-140) | none | preserve | no | **awaited** |
+| `link-rebind` (crosslink repair, merge inbound rewrites) | no | none | preserve | **yes** (was: gate-less) | best-effort |
+| `area-jurisdiction` (Refresh Areas) | yes | lenient over the mechanical set | clear | yes | best-effort |
+| `category-create` | yes | none (Categories are reference-less) | clear (n/a) | yes | best-effort |
+
+The **map-rebuild** column is the third divergence the audit found and the design first missed: `applyRepair` awaits its rebuild and treats a failure as a failed write, while every other writer logs and moves on. Both are right — a repair exists to change the materialized `byFile`/`bySymbol` indexes, so reporting success without them would be reporting the wrong thing, whereas a generated Page is on disk and the map is a cache the next write heals. Making it a policy column is what stops that distinction from being re-lost.
+
+`revalidate` gates despite changing no prose. The design argued it needn't; the code already did, and weakening an acceptance check is not a thing to do casually in the one flow whose entire purpose is an attestation a reader is asked to trust. Only `repair-anchor` skips the gate, and only because it rewrites a Reference anchor in frontmatter — nothing the gate inspects can change.
 
 A new policy combination is a new named row — a reviewable act — never a call-site flag. `area-jurisdiction` is a **full re-anchor**: rewriting an Area overview's jurisdiction advances its `generated_at_sha` and clears its attestation, because the page's central claim (its file set) just changed; this retires the stale-baseline class structurally instead of patching `driftBaselineSha` around it.
 

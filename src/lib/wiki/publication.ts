@@ -77,6 +77,16 @@ export type CapturePolicy = "strict" | "lenient" | "none";
  */
 export type VerifiedPolicy = "clear" | "preserve" | "stamp";
 
+/**
+ * Whether a failed **Routing map** rebuild fails the write. `best-effort` is
+ * the general policy — Pages are the source of truth and the map is a cache
+ * that the next structural write heals. `awaited` belongs to a write whose
+ * whole purpose is the materialized index: a repaired anchor that never
+ * reached `byFile`/`bySymbol` has not been repaired in any sense the caller
+ * asked for.
+ */
+export type RebuildPolicy = "best-effort" | "awaited";
+
 export type PublicationPolicy = {
   /**
    * Mints or advances the **Freshness anchor**, and is therefore subject to
@@ -88,6 +98,7 @@ export type PublicationPolicy = {
   verified: VerifiedPolicy;
   /** The ADR-0007 renderability gate over the exact bytes to be published. */
   gate: boolean;
+  rebuild: RebuildPolicy;
 };
 
 /**
@@ -103,16 +114,16 @@ export const PUBLICATION_POLICY: Record<
   PublicationIntentKind,
   PublicationPolicy
 > = {
-  generate: { capturesAnchor: true, capture: "lenient", verified: "clear", gate: true },
-  "regen-in-place": { capturesAnchor: true, capture: "lenient", verified: "clear", gate: true },
-  "direct-create": { capturesAnchor: true, capture: "lenient", verified: "clear", gate: true },
-  "direct-update": { capturesAnchor: true, capture: "lenient", verified: "clear", gate: true },
-  refresh: { capturesAnchor: true, capture: "strict", verified: "clear", gate: true },
-  revalidate: { capturesAnchor: true, capture: "strict", verified: "stamp", gate: false },
-  "repair-anchor": { capturesAnchor: false, capture: "none", verified: "preserve", gate: false },
-  "link-rebind": { capturesAnchor: false, capture: "none", verified: "preserve", gate: true },
-  "area-jurisdiction": { capturesAnchor: true, capture: "lenient", verified: "clear", gate: true },
-  "category-create": { capturesAnchor: true, capture: "none", verified: "clear", gate: true },
+  generate: { capturesAnchor: true, capture: "lenient", verified: "clear", gate: true, rebuild: "best-effort" },
+  "regen-in-place": { capturesAnchor: true, capture: "lenient", verified: "clear", gate: true, rebuild: "best-effort" },
+  "direct-create": { capturesAnchor: true, capture: "lenient", verified: "clear", gate: true, rebuild: "best-effort" },
+  "direct-update": { capturesAnchor: true, capture: "lenient", verified: "clear", gate: true, rebuild: "best-effort" },
+  refresh: { capturesAnchor: true, capture: "strict", verified: "clear", gate: true, rebuild: "best-effort" },
+  revalidate: { capturesAnchor: true, capture: "strict", verified: "stamp", gate: true, rebuild: "best-effort" },
+  "repair-anchor": { capturesAnchor: false, capture: "none", verified: "preserve", gate: false, rebuild: "awaited" },
+  "link-rebind": { capturesAnchor: false, capture: "none", verified: "preserve", gate: true, rebuild: "best-effort" },
+  "area-jurisdiction": { capturesAnchor: true, capture: "lenient", verified: "clear", gate: true, rebuild: "best-effort" },
+  "category-create": { capturesAnchor: true, capture: "none", verified: "clear", gate: true, rebuild: "best-effort" },
 };
 
 /**
@@ -138,7 +149,17 @@ export type PublicationIntent =
   | { kind: "generate"; identity: PageIdentity }
   | { kind: "regen-in-place"; identity: PageIdentity }
   | { kind: "direct-create"; id: string; parent: string | null }
-  | { kind: "direct-update"; id: string };
+  | { kind: "direct-update"; id: string }
+  /** Localized **Page refresh** (ADR-0039): new prose, same identity. */
+  | { kind: "refresh"; generatedBy: { agent_id: string; version: string | null } }
+  /**
+   * **Revalidation** (ADR-0039): an attestation that unchanged prose still
+   * describes changed source. It moves the verification stamp, never
+   * authorship — a Revalidation is not a claim about who wrote the Page.
+   */
+  | { kind: "revalidate"; authority: "human" | "direct" }
+  /** Drift repair re-anchoring one Reference; evidence is carried, not recaptured. */
+  | { kind: "repair-anchor" };
 
 /** Direct authoring's attribution is policy, not something a caller may pass. */
 const DIRECT_AUTHOR = { agent_id: "direct", version: null } as const;
@@ -332,28 +353,36 @@ function identityFor(intent: PublicationIntent): PageIdentity | null {
         role: "content",
         generatedBy: DIRECT_AUTHOR,
       };
-    case "direct-update":
-      // An update preserves origin and forest position — those are
-      // Consolidation's to change — so only attribution is restamped below.
+    // The rest preserve origin, forest position and role — all Consolidation's
+    // to change — and restamp at most the attribution below.
+    default:
       return null;
   }
 }
 
-function applyVerified(
-  data: Record<string, unknown>,
-  policy: VerifiedPolicy,
-): void {
-  if (policy === "preserve") return;
-  if (policy === "clear") {
-    delete data.verified_at_sha;
-    delete data.verified_at;
-    delete data.verified_by;
-    delete data.verified_source_clean;
-    return;
+/**
+ * Who a non-identity-asserting intent credits for the new prose, or null when
+ * it changes no prose at all. Revalidation and repair deliberately return null:
+ * neither is a claim about authorship (ADR-0039).
+ */
+function attributionFor(
+  intent: PublicationIntent,
+): { agent_id: string; version: string | null } | null {
+  switch (intent.kind) {
+    case "direct-update":
+      return DIRECT_AUTHOR;
+    case "refresh":
+      return intent.generatedBy;
+    default:
+      return null;
   }
-  // `stamp` belongs to Revalidation, whose payload arrives with its caller in a
-  // later stage of the migration.
-  throw new Error("Revalidation stamping is not wired yet.");
+}
+
+function clearVerified(data: Record<string, unknown>): void {
+  delete data.verified_at_sha;
+  delete data.verified_at;
+  delete data.verified_by;
+  delete data.verified_source_clean;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -424,14 +453,31 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
   }
 
   const identity = identityFor(input.intent);
-  if (identity) applyIdentity(split.data, identity);
-  else split.data.generated_by = { ...DIRECT_AUTHOR };
-
-  if (anchor) {
-    split.data.generated_at_sha = anchor.sha;
-    split.data.generated_at = anchor.at;
+  if (identity) {
+    applyIdentity(split.data, identity);
+  } else {
+    const attribution = attributionFor(input.intent);
+    if (attribution) split.data.generated_by = { ...attribution };
   }
-  applyVerified(split.data, policy.verified);
+
+  if (policy.verified === "clear") {
+    clearVerified(split.data);
+    if (anchor) {
+      split.data.generated_at_sha = anchor.sha;
+      split.data.generated_at = anchor.at;
+    }
+  } else if (policy.verified === "stamp") {
+    // Revalidation moves the *verification* stamp and leaves the generation
+    // stamp alone: the Page's prose was not rewritten, so its authorship and
+    // origin commit are unchanged. The Freshness anchor becomes this one
+    // (CONTEXT.md), which is why the Trunk rule still applies.
+    const intent = input.intent as Extract<PublicationIntent, { kind: "revalidate" }>;
+    const dirty = await (input.git ?? systemGit).dirtyFiles(input.cwd);
+    split.data.verified_at_sha = anchor!.sha;
+    split.data.verified_at = anchor!.at;
+    split.data.verified_by = intent.authority;
+    split.data.verified_source_clean = dirty !== null && dirty.length === 0;
+  }
 
   let source = joinPage(split.data, split.body);
 
@@ -526,12 +572,18 @@ export async function publish(
     }
 
     if (opts.rebuildRoutingMap !== false) {
-      // Best-effort by design: the Page is on disk and the map is a derived
-      // cache, so a failed rebuild is reported and self-heals on the next
-      // structural change rather than failing a write that already succeeded.
-      await writeRoutingMap(wikiDir).catch((error) => {
-        reportRoutingMapRebuildFailure(opts.context, error, opts.onRebuildFailure);
-      });
+      if (PUBLICATION_POLICY[page.intent].rebuild === "awaited") {
+        // The materialized index *is* what this intent set out to change, so a
+        // failed rebuild is a failed write rather than a cache to heal later.
+        await writeRoutingMap(wikiDir);
+      } else {
+        // Best-effort by design: the Page is on disk and the map is a derived
+        // cache, so a failed rebuild is reported and self-heals on the next
+        // structural change rather than failing a write that already succeeded.
+        await writeRoutingMap(wikiDir).catch((error) => {
+          reportRoutingMapRebuildFailure(opts.context, error, opts.onRebuildFailure);
+        });
+      }
     }
     return written;
   });
@@ -556,4 +608,17 @@ async function claimSlug(
 /** The published bytes, for callers that must inspect what they just accepted. */
 export function preparedSource(page: PreparedPage): string {
   return page.source;
+}
+
+/**
+ * The Revalidation stamp a prepared Page carries, for the surface that has to
+ * report what it just attested. Null for every intent that does not stamp one.
+ */
+export function preparedAttestation(
+  page: PreparedPage,
+): { verifiedAtSha: string; sourceClean: boolean } | null {
+  const data = splitPageRaw(page.source)?.data;
+  const sha = data?.verified_at_sha;
+  if (typeof sha !== "string") return null;
+  return { verifiedAtSha: sha, sourceClean: data?.verified_source_clean === true };
 }
