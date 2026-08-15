@@ -1,4 +1,5 @@
-import { extname } from "node:path";
+import { realpath, stat } from "node:fs/promises";
+import { extname, relative, resolve, sep } from "node:path";
 import type { GitPort } from "@/lib/git";
 import { systemGit } from "@/lib/git";
 import {
@@ -24,6 +25,26 @@ const MAX_SEARCH_RESULTS = 100;
 const SEARCH_CONCURRENCY = 16;
 const MAX_TOOL_RESULT_CHARS = 80_000;
 const MAX_INVOCATION_TOOL_CHARS = 1_000_000;
+
+async function mapBounded<T, R>(
+  values: readonly T[],
+  concurrency: number,
+  mapper: (value: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const out = new Array<R>(values.length);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (true) {
+      const index = next++;
+      if (index >= values.length) return;
+      out[index] = await mapper(values[index], index);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, values.length) }, worker),
+  );
+  return out;
+}
 
 export const DEEPSEEK_REPOSITORY_TOOLS = [
   {
@@ -126,6 +147,51 @@ function inScope(file: string, entry: string): boolean {
   return file === entry || file.startsWith(`${entry}/`);
 }
 
+type CanonicalScopeRoot = {
+  lexical: string;
+  canonical: string;
+  directory: boolean;
+};
+
+/**
+ * Resolve scoped roots once, dropping every root that cannot be proven to be
+ * an existing path inside the repository. A lexical allowlist is not enough:
+ * a tracked `safe/link.ts` can point at `other/secret.ts` while still passing
+ * the old prefix check.
+ */
+async function canonicalScopeRoots(
+  cwd: string,
+  entries: readonly string[],
+): Promise<{ root: string; entries: CanonicalScopeRoot[] }> {
+  let root: string;
+  try {
+    root = await resolveRealRoot(cwd);
+  } catch {
+    return { root: "", entries: [] };
+  }
+
+  const resolved = await Promise.all(
+    entries.map(async (lexical): Promise<CanonicalScopeRoot | null> => {
+      try {
+        const canonical = await realpath(resolve(cwd, lexical));
+        if (canonical !== root && !canonical.startsWith(root + sep)) return null;
+        const metadata = await stat(canonical);
+        return { lexical, canonical, directory: metadata.isDirectory() };
+      } catch {
+        // Missing, malformed, inaccessible, or escaping scope roots fail
+        // closed rather than broadening the scoped universe.
+        return null;
+      }
+    }),
+  );
+  return { root, entries: resolved.filter((entry): entry is CanonicalScopeRoot => entry !== null) };
+}
+
+function canonicalInScope(path: string, root: CanonicalScopeRoot): boolean {
+  if (!root.directory) return path === root.canonical;
+  return path === root.canonical || path.startsWith(`${root.canonical}${sep}`);
+}
+
 /**
  * @param scope Optional `scoped`-policy allowlist (COD-105 / ADR-0043) of
  * project-relative files or directories. When present, the file universe is
@@ -142,10 +208,41 @@ export function createRepositoryToolExecutor(
   const scopeEntries = scope
     ?.map(normalizeRepositoryPath)
     .filter((entry): entry is string => entry !== null);
-  const filesPromise = git.listFiles(cwd).then((files) => {
+  const scopedRootsPromise = scopeEntries
+    ? canonicalScopeRoots(cwd, scopeEntries)
+    : null;
+
+  /**
+   * Return a canonical, repository-relative read path when scoped. Passing
+   * this physical path into the source seam (rather than re-opening the
+   * lexical symlink) closes the check-to-use gap: a symlink swap can only
+   * remove the already-resolved file, never redirect the read outside scope.
+   */
+  const canonicalScopedPath = async (path: string): Promise<string | null> => {
+    if (!scopedRootsPromise) return path;
+    const roots = await scopedRootsPromise;
+    if (!roots.entries.some((entry) => inScope(path, entry.lexical))) return null;
+    let canonical: string;
+    try {
+      canonical = await realpath(resolve(cwd, path));
+    } catch {
+      return null;
+    }
+    const allowed = roots.entries.some(
+      (entry) => inScope(path, entry.lexical) && canonicalInScope(canonical, entry),
+    );
+    if (!allowed) return null;
+    const relativePath = relative(roots.root, canonical).replace(/\\/g, "/");
+    return relativePath && relativePath !== "." ? relativePath : null;
+  };
+
+  const filesPromise = git.listFiles(cwd).then(async (files) => {
     const universe = [...new Set((files ?? []).filter(searchable))].sort();
-    if (!scopeEntries) return universe;
-    return universe.filter((file) => scopeEntries.some((entry) => inScope(file, entry)));
+    if (!scopedRootsPromise) return universe;
+    const scoped = await mapBounded(universe, SEARCH_CONCURRENCY, (file) =>
+      canonicalScopedPath(file),
+    );
+    return universe.filter((_, index) => scoped[index] !== null);
   });
 
   const bounded = (value: unknown): string => {
@@ -191,18 +288,31 @@ export function createRepositoryToolExecutor(
             error: "Path is not in this invocation's repository file universe.",
           });
         }
+        const readPath = await canonicalScopedPath(path);
+        if (readPath === null) {
+          return bounded({
+            ok: false,
+            error: "Path is not in this invocation's repository file universe.",
+          });
+        }
         const start = integer(args.start_line, 1, Number.MAX_SAFE_INTEGER);
         const requestedEnd = integer(args.end_line, start + MAX_LINES - 1, Number.MAX_SAFE_INTEGER);
         const end = Math.max(start, Math.min(requestedEnd, start + MAX_LINES - 1));
         const opened = await openSourceWindow(
           {
-            path,
+            path: readPath,
             ...(args.start_line !== undefined || args.end_line !== undefined
               ? { lines: [start, end] as const }
               : {}),
           },
           { cwd },
         );
+        if (opened.ok && readPath !== path) {
+          return bounded({
+            ...opened,
+            window: { ...opened.window, path },
+          });
+        }
         return bounded(opened);
       }
 
@@ -247,7 +357,12 @@ export function createRepositoryToolExecutor(
           while (nextIndex < candidates.length) {
             const index = nextIndex++;
             const path = candidates[index];
-            const scanned = await scanSourceFile(path, {
+            const scanPath = await canonicalScopedPath(path);
+            if (scanPath === null) {
+              filesFailed += 1;
+              continue;
+            }
+            const scanned = await scanSourceFile(scanPath, {
               cwd,
               realRoot,
               query,

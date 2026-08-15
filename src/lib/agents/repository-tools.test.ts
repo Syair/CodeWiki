@@ -1,4 +1,4 @@
-import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -93,6 +93,9 @@ describe("DeepSeek repository tools", () => {
   });
 
   it("treats a scope entry as a directory prefix over the tracked universe", async () => {
+    await mkdir(join(cwd, "src", "auth"), { recursive: true });
+    await writeFile(join(cwd, "src", "auth", "login.ts"), "export const login = true;\n", "utf8");
+    await writeFile(join(cwd, "src", "auth", "token.ts"), "export const token = true;\n", "utf8");
     const tools = createRepositoryToolExecutor(
       cwd,
       createFakeGit({
@@ -102,6 +105,84 @@ describe("DeepSeek repository tools", () => {
     );
     const listed = JSON.parse(await tools.execute("list_files", "{}"));
     expect(listed.files).toEqual(["src/auth/login.ts", "src/auth/token.ts"]);
+  });
+
+  it("revalidates scoped symlinks against canonical directory and file roots", async () => {
+    const safe = join(cwd, "src", "safe");
+    const other = join(cwd, "src", "other");
+    await mkdir(safe, { recursive: true });
+    await mkdir(other, { recursive: true });
+    await writeFile(join(safe, "inside.ts"), "const insideNeedle = true;\n", "utf8");
+    await writeFile(join(other, "secret.ts"), "const secretNeedle = 'PRIVATE';\n", "utf8");
+    // Directory links work without elevation on Windows (junction) and are
+    // ordinary symlinks elsewhere; the tracked child paths still exercise a
+    // symlinked source file with the same `.ts` extension.
+    await symlink(other, join(safe, "outside-link"), "junction");
+    await symlink(safe, join(safe, "inside-link"), "junction");
+
+    const git = createFakeGit({
+      files: [
+        "src/safe/inside.ts",
+        "src/safe/outside-link/secret.ts",
+        "src/safe/inside-link/inside.ts",
+        "src/other/secret.ts",
+      ],
+    });
+    const scoped = createRepositoryToolExecutor(cwd, git, ["src/safe"]);
+    const listed = JSON.parse(await scoped.execute("list_files", "{}"));
+    expect(listed.files).toEqual([
+      "src/safe/inside-link/inside.ts",
+      "src/safe/inside.ts",
+    ]);
+
+    const normal = JSON.parse(
+      await scoped.execute("read_file", '{"path":"src/safe/inside.ts"}'),
+    );
+    expect(normal.window.body).toContain("insideNeedle");
+    const inScopeLink = JSON.parse(
+      await scoped.execute("read_file", '{"path":"src/safe/inside-link/inside.ts"}'),
+    );
+    expect(inScopeLink.window.body).toContain("insideNeedle");
+
+    // Construction-time membership is not enough: retarget the same lexical
+    // link after list_files has admitted it, then require every read surface to
+    // revalidate the canonical destination before serving bytes.
+    await writeFile(join(other, "inside.ts"), "const retargetNeedle = 'PRIVATE';\n", "utf8");
+    await rm(join(safe, "inside-link"), { recursive: true, force: true });
+    await symlink(other, join(safe, "inside-link"), "junction");
+    const retargetedRead = JSON.parse(
+      await scoped.execute("read_file", '{"path":"src/safe/inside-link/inside.ts"}'),
+    );
+    expect(retargetedRead).toMatchObject({ ok: false });
+    expect(JSON.stringify(retargetedRead)).not.toContain("PRIVATE");
+    const retargetedSearch = JSON.parse(
+      await scoped.execute(
+        "search_text",
+        '{"query":"retargetNeedle","paths":["src/safe/inside-link/inside.ts"]}',
+      ),
+    );
+    expect(retargetedSearch.matches).toEqual([]);
+    expect(retargetedSearch.filesSearched).toBe(0);
+    expect(JSON.stringify(retargetedSearch)).not.toContain("PRIVATE");
+
+    const escaped = JSON.parse(
+      await scoped.execute("read_file", '{"path":"src/safe/outside-link/secret.ts"}'),
+    );
+    expect(escaped).toMatchObject({ ok: false });
+    expect(JSON.stringify(escaped)).not.toContain("PRIVATE");
+
+    const searched = JSON.parse(
+      await scoped.execute("search_text", '{"query":"secretNeedle"}'),
+    );
+    expect(searched.matches).toEqual([]);
+    expect(searched.filesSearched).toBe(1);
+    expect(searched.filesFailed).toBe(1);
+
+    // An exact-file scope stays exact: an alias to that file is not widened
+    // into a second allowlisted spelling by canonical-path equality.
+    const exact = createRepositoryToolExecutor(cwd, git, ["src/safe/inside.ts"]);
+    const exactListed = JSON.parse(await exact.execute("list_files", "{}"));
+    expect(exactListed.files).toEqual(["src/safe/inside.ts"]);
   });
 
   it("fails closed when every scope entry is malformed", async () => {
@@ -114,6 +195,13 @@ describe("DeepSeek repository tools", () => {
     expect(listed.files).toEqual([]);
     const read = JSON.parse(await tools.execute("read_file", '{"path":"a.ts"}'));
     expect(read).toMatchObject({ ok: false });
+
+    const missing = createRepositoryToolExecutor(
+      cwd,
+      createFakeGit({ files: ["a.ts", "late.ts"] }),
+      ["missing/scope"],
+    );
+    expect(JSON.parse(await missing.execute("list_files", "{}")).files).toEqual([]);
   });
 
   it("searches beyond the first source window without exposing untracked files", async () => {
