@@ -178,6 +178,31 @@ export type PreparedPage = {
 };
 
 /**
+ * The Pages this module actually accepted.
+ *
+ * The type brand alone does not hold: `{ ...prepared, source: handStamped }`
+ * carries the brand property into the spread result, so it typechecks with no
+ * cast and no `unknown` — an integrator would take hand-stamped bytes believing
+ * they had passed the gate. Membership here is minted only by {@link prepare},
+ * and a spread copy is a different object, so the check the integrators run
+ * below is the one that means something.
+ */
+const accepted = new WeakSet<PreparedPage>();
+
+/**
+ * Refuse anything an integrator was handed that this module did not accept.
+ * Both write transactions call it, so there is no path to disk that skips it.
+ */
+export function assertPrepared(page: PreparedPage, context: string): void {
+  if (accepted.has(page)) return;
+  throw new Error(
+    `${context}: refusing a Page that did not come from Publication. ` +
+      `Every write is prepared by \`prepare\` (ADR-0047) — a copied or ` +
+      `hand-assembled PreparedPage carries the type but not the acceptance.`,
+  );
+}
+
+/**
  * Why a draft was refused. `invalid` is the caller's to fix and resubmit;
  * `off-trunk` and `anchor-unavailable` are environment states that no retry of
  * the same content will clear.
@@ -465,16 +490,15 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
   }
 
   const id = identity?.id ?? (input.intent as { id: string }).id;
-  return {
-    ok: true,
-    page: {
-      id,
-      title,
-      slug: input.slug ?? null,
-      source,
-      intent: input.intent.kind,
-    } as PreparedPage,
-  };
+  const page = {
+    id,
+    title,
+    slug: input.slug ?? null,
+    source,
+    intent: input.intent.kind,
+  } as PreparedPage;
+  accepted.add(page);
+  return { ok: true, page };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -514,6 +538,7 @@ export async function publish(
   opts: PublishOptions,
 ): Promise<{ slug: string; path: string }> {
   const { wikiDir } = opts;
+  assertPrepared(page, opts.context);
   return withWikiWrite(wikiDir, async () => {
     let written: { slug: string; path: string };
     if (page.slug !== null) {
