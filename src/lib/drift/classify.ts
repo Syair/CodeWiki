@@ -14,10 +14,11 @@
 
 import type { Reference } from "@/lib/wiki/schema";
 import { contentHash } from "./hash";
-import {
-  symbolAmbiguityGuidance,
-  type ResolvedSymbol,
-} from "./treesitter";
+// From `./symbol`, not `./treesitter`: the classifier is reached from the drift
+// dashboard, a Client Component, and importing the loader here pulls the
+// `web-tree-sitter` WASM runtime — and its `fs/promises` — into the browser
+// bundle, which fails the production build.
+import { symbolAmbiguityGuidance, type ResolvedSymbol } from "./symbol";
 
 export type RefStatus = "fresh" | "stale" | "broken" | "unknown";
 

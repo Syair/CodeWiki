@@ -412,7 +412,12 @@ describe("registry file handling", () => {
             return rename(from, to);
           },
           rm: async (path, options) => {
-            if (String(path).startsWith(`${dirname(wiki)}/.${basename(wiki)}.migration-`)) {
+            // `join`, not a literal "/": the tombstone sits beside the wiki dir
+            // and on Windows that path is separated by backslashes, so a
+            // hardcoded slash never matches and this fake silently stops
+            // simulating the failure it exists to simulate.
+            const tombstonePrefix = join(dirname(wiki), `.${basename(wiki)}.migration-`);
+            if (String(path).startsWith(tombstonePrefix)) {
               throw new Error("tombstone busy");
             }
             return rm(path, options);
