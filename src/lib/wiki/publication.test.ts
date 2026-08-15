@@ -556,6 +556,25 @@ describe("Publication", () => {
 
   /* ---------------------------------------------------------------------- */
 
+  describe("acceptance cannot be forged", () => {
+    it("refuses a copy of a prepared Page carrying different bytes", async () => {
+      // The type brand survives an object spread, so the copy below typechecks
+      // with no cast. Only the runtime registry stops it from reaching disk.
+      const result = await prepared({ kind: "generate", identity: IDENTITY }, draft({}));
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+
+      const forged = { ...result.page, source: draft({ body: "Hand-stamped." }) };
+
+      await expect(
+        publish(forged, { wikiDir, context: "forgery test" }),
+      ).rejects.toThrow(/did not come from Publication/);
+      await expect(readFile(join(wikiDir, "login-flow.mdx"), "utf8")).rejects.toMatchObject({
+        code: "ENOENT",
+      });
+    });
+  });
+
   describe("the content write", () => {
     it("claims a free slug from the title and rebuilds the routing map", async () => {
       const result = await prepared({ kind: "generate", identity: IDENTITY }, draft({}));

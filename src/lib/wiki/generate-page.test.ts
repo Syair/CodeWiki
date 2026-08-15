@@ -11,6 +11,7 @@ import { generatePage, type GenEvent } from "./generate-page";
 import { resolveAnchor } from "./publication";
 import { CODEWIKI_PAGE_COMPLETE } from "./page-completeness";
 import { WIKI_DIR } from "./read";
+import { roleOf } from "./schema";
 import { loadRoutingMap, writeRoutingMap } from "./routing-map";
 import { extractMdx } from "./extract";
 import { checkDriftForPaths } from "@/lib/drift/affected";
@@ -238,6 +239,46 @@ describe("generatePage (fake agent)", () => {
       map: map!,
     });
     expect(coverage.totals).toMatchObject({ documented: 1, mapped: 0 });
+  });
+
+  it("stamps a content role when the agent emits an overview the caller never asked for", async () => {
+    // Expansion passes no `type` at all, so the requested type and the emitted
+    // one routinely differ. An unstamped `overview` infers Area (ADR-0032), so
+    // deciding the role from what the *caller* asked would let an Agent mint
+    // structural Area status just by writing `type: overview`.
+    const agent = createFakeAgent({
+      respond: fence(
+        [
+          "---",
+          "title: Session handling",
+          "type: overview",
+          "generated_at_sha: untrusted",
+          "references: []",
+          "---",
+          "",
+          "# Session handling",
+          "",
+          "Prose about how sessions are handled across the app.",
+          "",
+        ].join("\n"),
+      ),
+    });
+
+    const result = await generatePage({
+      agent,
+      topic: "Session handling",
+      cwd,
+      wikiDir,
+      git: fakeGit,
+      provenance: "agent-expand",
+    });
+
+    expect(result.ok).toBe(true);
+    const written = splitPage(
+      await readFile(join(wikiDir, "session-handling.mdx"), "utf8"),
+    )!;
+    expect(written.frontmatter.role).toBe("content");
+    expect(roleOf(written.frontmatter)).toBe("content");
   });
 
   it("stamps the full bootstrap Area community while preserving Agent evidence", async () => {
