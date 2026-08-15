@@ -55,6 +55,36 @@ function addFileReference(doc: PageDoc, path: string): void {
   doc.data.references = references;
 }
 
+/**
+ * Rank of the claim an intent makes about a Page, strongest first. One pass can
+ * touch a Page twice — a reclustered Area whose overview also links to a
+ * dissolved Area — and the strongest claim has to win. Recording them in
+ * program order instead would let a link rewrite silently downgrade a
+ * jurisdiction edit, publishing the Area's new file set with hash-less
+ * citations against an unadvanced anchor: the exact bug ADR-0047 exists to
+ * retire.
+ */
+const INTENT_STRENGTH: Record<string, number> = {
+  "area-jurisdiction": 2,
+  "link-rebind": 1,
+  "structural-move": 0,
+};
+
+function recordIntent(
+  changed: Map<PageDoc, PublicationIntent>,
+  doc: PageDoc,
+  intent: PublicationIntent,
+): void {
+  const existing = changed.get(doc);
+  if (
+    existing &&
+    (INTENT_STRENGTH[existing.kind] ?? 0) >= (INTENT_STRENGTH[intent.kind] ?? 0)
+  ) {
+    return;
+  }
+  changed.set(doc, intent);
+}
+
 function successorId(
   successor: AreaSuccessor | null,
   newIds: Map<string, string>,
@@ -179,7 +209,7 @@ async function applyAreaRefreshUnlocked(input: {
       const area = byId.get(assignment.areaId);
       if (!area) throw new Error(`Area ${assignment.areaId} no longer exists`);
       addFileReference(area, assignment.path);
-      changed.set(area, { kind: "area-jurisdiction" });
+      recordIntent(changed, area, { kind: "area-jurisdiction" });
       refreshed.add(assignment.areaId);
       assigned++;
     }
@@ -188,7 +218,7 @@ async function applyAreaRefreshUnlocked(input: {
       const doc = byId.get(area.areaId);
       if (!doc) throw new Error(`Area ${area.areaId} no longer exists`);
       doc.data.references = fileReferences(area.files);
-      changed.set(doc, { kind: "area-jurisdiction" });
+      recordIntent(changed, doc, { kind: "area-jurisdiction" });
       refreshed.add(area.areaId);
     }
 
@@ -208,14 +238,12 @@ async function applyAreaRefreshUnlocked(input: {
           "rewritten" in rewritten ? rewritten.rewritten : rewritten.removed;
         if (count > 0) {
           candidate.body = rewritten.body;
-          changed.set(candidate, { kind: "link-rebind" });
+          recordIntent(changed, candidate, { kind: "link-rebind" });
         }
         if (candidate.data.parent === area.areaId) {
           if (nextId) candidate.data.parent = nextId;
           else delete candidate.data.parent;
-          if (!changed.has(candidate)) {
-            changed.set(candidate, { kind: "structural-move" });
-          }
+          recordIntent(changed, candidate, { kind: "structural-move" });
         }
       }
       dissolved.push(area.areaId);
@@ -237,7 +265,12 @@ async function applyAreaRefreshUnlocked(input: {
         source: joinPage(doc.data, doc.body),
         intent,
       })),
-    { cwd: input.cwd, wikiDir: input.wikiDir, git: input.git },
+    {
+      cwd: input.cwd,
+      wikiDir: input.wikiDir,
+      git: input.git,
+      now: () => now,
+    },
   );
   if (!prepared.ok) throw new Error(prepared.errors.join("; "));
   const map = await commitStructuralChange(input.wikiDir, {

@@ -145,16 +145,25 @@ async function reconcileBatchCrossLinks(
           cwd,
           wikiDir,
         });
-        if (!accepted.ok) {
-          throw new Error(
-            `Committed Page "${generated.slug}" failed CrossLink reconciliation: ${accepted.errors.join("; ")}`,
+        if (accepted.ok) {
+          await publish(accepted.page, {
+            wikiDir,
+            rebuildRoutingMap: false,
+            context: "batch crosslink reconciliation",
+          });
+        } else {
+          // Report and move on. The rollback below deletes every Page of the
+          // batch, which is the right answer for a corpus that could not be
+          // read — but not for one Page whose unwrapped body failed the gate.
+          // That Page keeps its dangling title-only link, which the reader
+          // already renders as plain text, and the other eleven survive.
+          appendBatchStdout(
+            projectPath,
+            page.id,
+            `[crosslink reconciliation] left ${next.removed} dangling link${next.removed === 1 ? "" : "s"} in place: ${accepted.errors.join("; ")}\n`,
           );
+          continue;
         }
-        await publish(accepted.page, {
-          wikiDir,
-          rebuildRoutingMap: false,
-          context: "batch crosslink reconciliation",
-        });
       }
       appendBatchStdout(
         projectPath,

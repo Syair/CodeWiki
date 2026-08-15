@@ -20,7 +20,7 @@
  */
 
 import { validateForest } from "@/lib/wiki/categories";
-import type { PreparedPage } from "@/lib/wiki/publication";
+import { assertPrepared, type PreparedPage } from "@/lib/wiki/publication";
 import { writePage, deletePage } from "@/lib/wiki/write";
 import { withWikiWrite } from "@/lib/wiki/expand-lock";
 import { forestNodes, writeRoutingMap, type RoutingMap } from "@/lib/wiki/routing-map";
@@ -77,6 +77,9 @@ export async function commitStructuralChangeUnlocked(
   // phases run as parallel batches rather than serial round-trips.
   await Promise.all(
     (change.write ?? []).map((page) => {
+      // The type brand survives an object spread, so it alone would let a
+      // hand-stamped copy through here. This is the check that holds.
+      assertPrepared(page, "structural commit");
       if (page.slug === null) {
         throw new Error(
           "A structural write must name the slug it replaces; " +

@@ -332,10 +332,21 @@ export async function applyConsolidation(
     // One writes-before-deletes commit and one routing-map rebuild for the
     // whole request. Failed operations never touched `pages` or `change`.
     if (change.write.size > 0 || change.delete.size > 0) {
-      await commitStructuralChangeUnlocked(
-      wikiDir,
-      await prepareChange(change, wikiDir, cwd),
-    );
+      let prepared: { write: PreparedPage[]; delete: string[] };
+      try {
+        prepared = await prepareChange(change, wikiDir, cwd);
+      } catch (err) {
+        // Publication can refuse a Page this change rewrote — a legacy body
+        // that no longer renders, say. That is a new way for an approved batch
+        // to fail, and this surface reports failures rather than throwing:
+        // acceptance runs before any write, so nothing landed and the caller
+        // gets the reason instead of a bare 500.
+        failed.push({ op: "publication", error: message(err) });
+        return { merged: [], reparented: [], failed };
+      }
+      // A write or rebuild failure still throws, exactly as before — by then
+      // the disk state is partial and only the caller can decide what to do.
+      await commitStructuralChangeUnlocked(wikiDir, prepared);
     }
     return { merged, reparented, failed };
   });

@@ -596,6 +596,22 @@ export async function prepareStructural(
     now?: () => Date;
   },
 ): Promise<{ ok: true; pages: PreparedPage[] } | ({ ok: false } & PublicationRefusal)> {
+  // One anchor for the whole change. A reviewed re-cluster is a single
+  // decision, so its Pages should carry a single Freshness anchor — resolving
+  // per draft would stamp N different timestamps, pay N sets of git round
+  // trips, and let a HEAD move land mid-transaction.
+  let anchor: ResolvedAnchor | undefined;
+  if (drafts.some((draft) => PUBLICATION_POLICY[draft.intent.kind].capturesAnchor)) {
+    const resolved = await resolveAnchor({
+      cwd: target.cwd,
+      wikiDir: target.wikiDir,
+      git: target.git,
+      now: target.now,
+    });
+    if (!resolved.ok) return resolved;
+    anchor = resolved.anchor;
+  }
+
   const pages: PreparedPage[] = [];
   for (const draft of drafts) {
     const result = await prepare({
@@ -606,6 +622,7 @@ export async function prepareStructural(
       wikiDir: target.wikiDir,
       git: target.git,
       now: target.now,
+      anchor,
     });
     if (!result.ok) {
       return {
