@@ -26,10 +26,11 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, stat, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { contentHash } from "@/lib/drift/hash";
+import { atomicReplace } from "./atomic-file";
 import { ScoutResultSchema, type ScoutResult } from "./scout-schema";
 import {
   boundScoutSliceEvidence,
@@ -46,10 +47,121 @@ import {
  */
 export const SCOUT_CACHE_VERSION = 8;
 
+/** Maximum number of entries retained in one persistent scout-cache directory. */
+export const SCOUT_CACHE_MAX_ENTRIES = 256;
+/** Entries older than this are stale even when the count budget is not full. */
+export const SCOUT_CACHE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1_000;
+
 const ScoutCacheEntrySchema = z.object({
   version: z.literal(SCOUT_CACHE_VERSION),
   result: ScoutResultSchema,
 });
+
+export type ScoutCachePruneOptions = {
+  /** Test/caller override for the deterministic count budget. */
+  maxEntries?: number;
+  /** Test/caller override for the age budget. */
+  maxAgeMs?: number;
+  /** Stable clock for tests; defaults to Date.now(). */
+  now?: number;
+};
+
+type ScoutCacheFile = { name: string; path: string; mtimeMs: number };
+
+// A write and its following prune are one directory transaction. Without this
+// queue, concurrent writers can each prune based on a different snapshot and
+// delete the file another writer just published. The queue is process-local;
+// atomicReplace remains the cross-process safety boundary.
+const directoryTails = new Map<string, Promise<void>>();
+let pruneHookForTests: ((dir: string, key: string) => Promise<void>) | null = null;
+
+/** Test-only seam for proving a prune failure cannot fail a successful write. */
+export function _setScoutCachePruneHookForTests(
+  hook: ((dir: string, key: string) => Promise<void>) | null,
+): void {
+  pruneHookForTests = hook;
+}
+
+function enqueueDirectoryTask(dir: string, task: () => Promise<void>): Promise<void> {
+  const previous = directoryTails.get(dir) ?? Promise.resolve();
+  const current = previous.catch(() => {}).then(task);
+  directoryTails.set(dir, current);
+  void current.finally(() => {
+    if (directoryTails.get(dir) === current) directoryTails.delete(dir);
+  }).catch(() => {});
+  return current;
+}
+
+function boundedPruneOptions(options?: ScoutCachePruneOptions): Required<ScoutCachePruneOptions> {
+  const maxEntries = Number.isFinite(options?.maxEntries)
+    ? Math.max(0, Math.floor(options!.maxEntries!))
+    : SCOUT_CACHE_MAX_ENTRIES;
+  const maxAgeMs = options?.maxAgeMs === Infinity
+    ? Infinity
+    : Number.isFinite(options?.maxAgeMs)
+      ? Math.max(0, options!.maxAgeMs!)
+      : SCOUT_CACHE_MAX_AGE_MS;
+  const now = Number.isFinite(options?.now) ? options!.now! : Date.now();
+  return { maxEntries, maxAgeMs, now };
+}
+
+async function pruneScoutCacheDirectory(
+  dir: string,
+  keyToKeep: string | undefined,
+  options?: ScoutCachePruneOptions,
+): Promise<void> {
+  const budget = boundedPruneOptions(options);
+  let directoryEntries;
+  try {
+    directoryEntries = await readdir(dir, { withFileTypes: true });
+  } catch {
+    // A cache directory can disappear between an advisory write and cleanup.
+    return;
+  }
+
+  const files: ScoutCacheFile[] = [];
+  for (const entry of directoryEntries) {
+    if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
+    const path = join(dir, entry.name);
+    try {
+      const metadata = await stat(path);
+      if (metadata.isFile()) files.push({ name: entry.name, path, mtimeMs: metadata.mtimeMs });
+    } catch {
+      // Another writer may have replaced or removed this entry. It is not a
+      // reason to fail the successful scout or make pruning retry forever.
+    }
+  }
+
+  const keepName = keyToKeep ? `${keyToKeep}.json` : undefined;
+  const ordered = files.slice().sort((a, b) =>
+    a.mtimeMs - b.mtimeMs || a.name.localeCompare(b.name),
+  );
+  const stale = new Set(
+    ordered
+      .filter((file) => file.name !== keepName && budget.now - file.mtimeMs > budget.maxAgeMs)
+      .map((file) => file.name),
+  );
+  const remaining = ordered.filter((file) => !stale.has(file.name));
+  const overage = Math.max(0, remaining.length - budget.maxEntries);
+  const byCount = remaining
+    .filter((file) => file.name !== keepName)
+    .slice(0, overage)
+    .map((file) => file.name);
+  const remove = [...stale, ...byCount];
+
+  for (const name of remove) {
+    await unlink(join(dir, name)).catch(() => {});
+  }
+}
+
+/** Best-effort deterministic count/age pruning for a scout-cache directory. */
+export async function pruneScoutCache(
+  dir: string,
+  keyToKeep?: string,
+  options?: ScoutCachePruneOptions,
+): Promise<void> {
+  await enqueueDirectoryTask(dir, () => pruneScoutCacheDirectory(dir, keyToKeep, options)).catch(() => {});
+}
 
 /** Sentinel hash for a scoped file that is confirmed missing. */
 const MISSING = "∅"; // ∅
@@ -240,6 +352,7 @@ export async function writeScoutCache(
   dir: string,
   key: string,
   result: ScoutResult,
+  options?: ScoutCachePruneOptions,
 ): Promise<void> {
   try {
     const nearbyPages = boundScoutSliceEvidence({
@@ -255,8 +368,19 @@ export async function writeScoutCache(
     // into an unbounded payload. It remains a successful live result; only the
     // advisory reuse entry is skipped and the next run can scout again.
     if (!withinScoutBudget(serialized, MAX_SCOUT_CACHE_CHARS, MAX_SCOUT_CACHE_TOKENS)) return;
-    await mkdir(dir, { recursive: true });
-    await writeFile(join(dir, `${key}.json`), serialized, "utf8");
+    await enqueueDirectoryTask(dir, async () => {
+      await mkdir(dir, { recursive: true });
+      // Keep the durable write atomic; a cache reader can observe either the
+      // prior complete entry or this complete entry, never a partial JSON file.
+      await atomicReplace(join(dir, `${key}.json`), serialized);
+      try {
+        if (pruneHookForTests) await pruneHookForTests(dir, key);
+        else await pruneScoutCacheDirectory(dir, key, options);
+      } catch {
+        // Cleanup is advisory. A successful scout result must still be usable
+        // when a filesystem race or an injected cleanup failure occurs.
+      }
+    });
   } catch {
     // best-effort — the next run simply misses and re-scouts.
   }

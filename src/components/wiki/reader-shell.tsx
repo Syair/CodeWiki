@@ -93,8 +93,8 @@ export function ReaderShell({
   // was built from, so those entries scrolled nowhere.
   const scrollToHeading = (text: string) => {
     const id = headingSlug(text);
-    const heading = contentRef.current?.querySelector(`#${CSS.escape(id)}`);
-    if (!heading) return;
+    const heading = contentRef.current?.ownerDocument.getElementById(id);
+    if (!heading || !contentRef.current?.contains(heading)) return;
     heading.scrollIntoView({ behavior: "smooth", block: "start" });
     setActiveHeading(text);
   };
@@ -120,10 +120,13 @@ export function ReaderShell({
       "[data-scroll-container]",
     ) as HTMLElement | null;
     if (!container) return;
-    const headings = Array.from(
-      contentRef.current.querySelectorAll("h2"),
-    ).filter((h) =>
-      tocEntries.some((e) => e === h.textContent?.trim()),
+    const headingTextById = new Map<string, string>();
+    for (const entry of tocEntries) {
+      const id = headingSlug(entry);
+      if (!headingTextById.has(id)) headingTextById.set(id, entry);
+    }
+    const headings = Array.from(contentRef.current.querySelectorAll("h2")).filter(
+      (heading) => headingTextById.has(heading.id),
     );
     if (headings.length === 0) return;
     const observer = new IntersectionObserver(
@@ -133,9 +136,11 @@ export function ReaderShell({
           .sort(
             (a, b) =>
               a.boundingClientRect.top - b.boundingClientRect.top,
-          );
+        );
         if (visible.length > 0) {
-          const text = visible[0].target.textContent?.trim();
+          const text = headingTextById.get(
+            (visible[0].target as HTMLElement).id,
+          );
           if (text) setActiveHeading(text);
         }
       },

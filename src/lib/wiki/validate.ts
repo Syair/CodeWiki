@@ -21,7 +21,9 @@ function stripFrontmatter(source: string): string {
  * \<TagName\> sequences appearing inside example code.
  */
 function stripCodeFences(source: string): string {
-  return source.replace(/```[\s\S]*?```/g, "");
+  // Keep line boundaries so consumers that need to reconcile the masked scan
+  // with original Markdown lines (the heading/search index) retain positions.
+  return source.replace(/```[\s\S]*?```/g, (fence) => fence.replace(/[^\n]/g, ""));
 }
 
 /**
@@ -95,6 +97,23 @@ function stripBacktickSpans(source: string): string {
  */
 export function scannableBody(source: string): string {
   return stripBacktickSpans(stripCodeFences(stripFrontmatter(source)));
+}
+
+/**
+ * Pair the masked validation view with its original Markdown lines. The scan
+ * keeps newlines when removing fences/template literals, so a heading can be
+ * recognized safely in the same view while its display text retains inline
+ * code/emphasis exactly as authored.
+ */
+export function scannableBodyLines(
+  source: string,
+): { scanned: string; original: string }[] {
+  const original = stripFrontmatter(source).split(/\r?\n/);
+  const scanned = scannableBody(source).split(/\r?\n/);
+  return scanned.map((line, index) => ({
+    scanned: line,
+    original: original[index] ?? line,
+  }));
 }
 
 /**

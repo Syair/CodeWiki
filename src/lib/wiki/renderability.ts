@@ -89,59 +89,79 @@ async function materializeValidationTree(node: ReactNode): Promise<void> {
 type MermaidParser = typeof import("mermaid").default;
 
 let mermaidParser: Promise<MermaidParser> | null = null;
-let mermaidWindow: (Window & typeof globalThis) | null = null;
+// Keep the private realm alive for DOMPurify's closure. It is deliberately not
+// installed on globalThis: Mermaid's parser must not perturb unrelated server
+// work while its cold import is awaiting.
+type MermaidDomAdapter = {
+  window: Window & typeof globalThis;
+};
+let mermaidAdapter: Promise<MermaidDomAdapter> | null = null;
+let mermaidInitGateForTests: (() => void | Promise<void>) | null = null;
 
-function restoreGlobal(
-  key: "window" | "document",
-  descriptor: PropertyDescriptor | undefined,
-) {
-  if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-  else Reflect.deleteProperty(globalThis, key);
+/** Test-only cold-init gate and reset seam. */
+export function _setMermaidInitGateForTests(
+  gate: (() => void | Promise<void>) | null,
+): void {
+  mermaidInitGateForTests = gate;
+}
+
+export function _resetMermaidParserForTests(): void {
+  mermaidParser = null;
+}
+
+function loadMermaidAdapter(): Promise<MermaidDomAdapter> {
+  if (mermaidAdapter) return mermaidAdapter;
+  const initialization = (async () => {
+    const { JSDOM } = await import("jsdom");
+    const { default: DOMPurify } = await import("dompurify");
+    const dom = new JSDOM("<!doctype html><html><body></body></html>");
+    const privatePurify = DOMPurify(dom.window);
+    // Mermaid imports this same singleton and uses only these two methods in
+    // its parser/configuration path. Bind the closures, never global DOM APIs.
+    const sharedPurify = DOMPurify as unknown as {
+      sanitize?: typeof privatePurify.sanitize;
+      addHook?: typeof privatePurify.addHook;
+    };
+    sharedPurify.sanitize = privatePurify.sanitize;
+    sharedPurify.addHook = privatePurify.addHook;
+    return { window: dom.window };
+  })();
+  const guarded = initialization.catch((error) => {
+    if (mermaidAdapter === guarded) mermaidAdapter = null;
+    throw error;
+  });
+  mermaidAdapter = guarded;
+  return guarded;
 }
 
 /**
  * Mermaid's grammar performs label sanitization while parsing. In plain Node,
- * DOMPurify initializes without a Window and valid diagrams then fail with
- * `DOMPurify.addHook is not a function`. Give the Mermaid module a private DOM
- * only while it initializes; DOMPurify retains that Window after the globals
- * are restored. Initialization is promise-cached so concurrent Page validation
- * cannot race the temporary globals.
+ * DOMPurify's shared export is an unbound factory, so Mermaid's import-time
+ * hooks otherwise fail with `DOMPurify.addHook is not a function`. Bind only
+ * the methods Mermaid uses to a private JSDOM Window before importing Mermaid;
+ * no `window`/`document` property is ever installed on this realm's globalThis.
+ * Initialization is promise-cached so concurrent Page validation cannot race
+ * the adapter, and a rejected initialization evicts only its own promise so a
+ * later call can retry.
  */
 function loadMermaidParser(): Promise<MermaidParser> {
   if (mermaidParser) return mermaidParser;
-  mermaidParser = (async () => {
-    const hadDocument = typeof globalThis.document !== "undefined";
-    if (hadDocument) {
-      const mermaid = (await import("mermaid")).default;
-      mermaid.initialize({ startOnLoad: false, securityLevel: "strict" });
-      return mermaid;
-    }
-
-    const previousWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
-    const previousDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
-    const { JSDOM } = await import("jsdom");
-    const dom = new JSDOM("<!doctype html><html><body></body></html>");
-    mermaidWindow = dom.window;
-    Object.defineProperty(globalThis, "window", {
-      configurable: true,
-      value: mermaidWindow,
-      writable: true,
-    });
-    Object.defineProperty(globalThis, "document", {
-      configurable: true,
-      value: dom.window.document,
-      writable: true,
-    });
-    try {
-      const mermaid = (await import("mermaid")).default;
-      mermaid.initialize({ startOnLoad: false, securityLevel: "strict" });
-      return mermaid;
-    } finally {
-      restoreGlobal("window", previousWindow);
-      restoreGlobal("document", previousDocument);
-    }
+  const initialization = (async () => {
+    // The adapter has its own promise cache. Mermaid may have been imported
+    // before a later initialize() failure, in which case retrying the parser
+    // must retain the same DOMPurify instance that received Mermaid's hooks.
+    await loadMermaidAdapter();
+    await mermaidInitGateForTests?.();
+    const mermaid = (await import("mermaid")).default;
+    mermaid.initialize({ startOnLoad: false, securityLevel: "strict" });
+    return mermaid;
   })();
-  return mermaidParser;
+  const guarded = initialization.catch((error) => {
+    if (mermaidParser === guarded) mermaidParser = null;
+    throw error;
+  });
+  mermaidParser = guarded;
+  return guarded;
 }
 
 // Mermaid has mutable module-level configuration and diagram databases. Keep
@@ -149,8 +169,12 @@ function loadMermaidParser(): Promise<MermaidParser> {
 let parseTail: Promise<void> = Promise.resolve();
 
 function parseMermaid(chart: string): Promise<void> {
+  // Start initialization before joining the parse queue. This lets concurrent
+  // validations share one cold parser promise while still serializing the
+  // mutable Mermaid.parse calls themselves.
+  const parser = loadMermaidParser();
   const run = parseTail.then(async () => {
-    const mermaid = await loadMermaidParser();
+    const mermaid = await parser;
     await mermaid.parse(chart);
   });
   parseTail = run.catch(() => {});

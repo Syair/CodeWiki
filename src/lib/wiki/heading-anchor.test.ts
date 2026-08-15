@@ -77,4 +77,27 @@ describe("heading ids across the whole rail", () => {
       "drift-stale-broken",
     ]);
   });
+
+  it("shares validation's masked scan with CodeEmbed, Mermaid, and fenced examples", () => {
+    const source = [
+      "<CodeEmbed path=\"src/example.ts\">{`## Fake from a template prop",
+      "## Another fake from a template prop`}</CodeEmbed>",
+      "",
+      "<Mermaid chart={`flowchart LR",
+      "A --> B",
+      "## Fake from a Mermaid chart`} />",
+      "",
+      "```md",
+      "## Fake from a fenced example",
+      "```",
+      "",
+      "## `only-code`",
+      "## **Bold** and *emphasis* with `inline` code",
+    ].join("\n");
+
+    expect(extractH2Headings(source)).toEqual([
+      "`only-code`",
+      "**Bold** and *emphasis* with `inline` code",
+    ]);
+  });
 });

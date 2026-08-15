@@ -10,6 +10,10 @@ overrides:
 importers:
 
   .:
+    dependencies:
+      dompurify:
+        specifier: ^3.4.5
+        version: 3.4.5
     devDependencies:
       '@axe-core/playwright':
         specifier: ^4.12.1

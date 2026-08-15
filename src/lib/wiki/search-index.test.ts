@@ -86,6 +86,38 @@ describe("buildSearchIndex", () => {
     ]);
   });
 
+  it("does not index headings hidden in CodeEmbed, Mermaid, or fences", async () => {
+    const source = [
+      "---",
+      "title: Examples",
+      "type: module",
+      "generated_at_sha: abc1234",
+      "references: []",
+      "---",
+      "",
+      "<CodeEmbed path=\"src/example.ts\">{`## Fake CodeEmbed heading`}</CodeEmbed>",
+      "<Mermaid chart={`flowchart LR",
+      "## Fake Mermaid heading`} />",
+      "```md",
+      "## Fake fenced heading",
+      "```",
+      "",
+      "## `Real` **heading**",
+    ].join("\n");
+    await writeFile(join(dir, ".codewiki", "examples.mdx"), source, "utf8");
+
+    const entries = await buildSearchIndex(join(dir, WIKI_DIR));
+    expect(entries.filter((entry) => entry.kind === "heading")).toEqual([
+      {
+        kind: "heading",
+        id: null,
+        slug: "examples",
+        pageTitle: "Examples",
+        heading: "`Real` **heading**",
+      },
+    ]);
+  });
+
   it("skips unparseable pages and returns an empty index for an empty wiki", async () => {
     await writeFile(join(dir, ".codewiki", "bad.mdx"), "garbage", "utf8");
     expect(await buildSearchIndex(join(dir, WIKI_DIR))).toEqual([]);

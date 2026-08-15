@@ -2,6 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join, extname, basename } from "node:path";
 import type { PageType, Role } from "./schema";
 import { STATIC_WIKI_ROUTE_SLUGS } from "./static-routes";
+import { scannableBodyLines } from "./validate";
 
 // Re-exported for the many existing importers; `layout.ts` owns the constant.
 export { WIKI_DIR } from "./layout";
@@ -170,16 +171,11 @@ export function parseFrontmatterScalars(source: string): Record<string, string> 
  * code don't appear in the table of contents.
  */
 export function extractH2Headings(source: string): string[] {
-  let body = source;
-  if (body.startsWith("---")) {
-    const close = body.indexOf("\n---", 3);
-    if (close !== -1) body = body.slice(close + 4);
-  }
-  body = body.replace(/```[\s\S]*?```/g, "");
   const out: string[] = [];
-  for (const line of body.split("\n")) {
-    const m = /^##\s+(.+?)\s*$/.exec(line);
-    if (m) out.push(m[1]);
+  for (const { scanned, original } of scannableBodyLines(source)) {
+    if (!/^##\s+/.test(scanned)) continue;
+    const heading = /^##\s+(.+?)\s*$/.exec(original);
+    if (heading) out.push(heading[1]);
   }
   return out;
 }

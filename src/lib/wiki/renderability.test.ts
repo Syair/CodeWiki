@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { checkPageRenderability } from "./renderability";
+import {
+  _resetMermaidParserForTests,
+  _setMermaidInitGateForTests,
+  checkPageRenderability,
+} from "./renderability";
 
 function page(body: string): string {
   return `---\ntitle: Test page\ntype: module\ngenerated_at_sha: abc123\n---\n\n${body}`;
@@ -113,6 +117,100 @@ describe("checkPageRenderability", () => {
       expect(result.errors.join("\n")).toContain(
         '<CodeEmbed>: missing required "path" attribute',
       );
+    }
+  });
+
+  it("keeps JSDOM globals unchanged at every observable cold-init await", async () => {
+    _resetMermaidParserForTests();
+    const beforeWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+    const beforeDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
+    let release!: () => void;
+    const paused = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let entered!: () => void;
+    const enteredPromise = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    _setMermaidInitGateForTests(() => {
+      entered();
+      return paused;
+    });
+
+    const pending = checkPageRenderability(
+      page('<Mermaid chart={`flowchart LR\n  A --> B`} />'),
+    );
+    try {
+      await enteredPromise;
+      expect(Object.getOwnPropertyDescriptor(globalThis, "window")).toEqual(beforeWindow);
+      expect(Object.getOwnPropertyDescriptor(globalThis, "document")).toEqual(beforeDocument);
+      release();
+      await expect(pending).resolves.toMatchObject({ ok: true, mermaidCharts: 1 });
+    } finally {
+      release();
+      _setMermaidInitGateForTests(null);
+      _resetMermaidParserForTests();
+    }
+  });
+
+  it("deduplicates concurrent cold parser initialization", async () => {
+    _resetMermaidParserForTests();
+    let calls = 0;
+    let release!: () => void;
+    const paused = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let entered!: () => void;
+    const enteredPromise = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    _setMermaidInitGateForTests(() => {
+      calls += 1;
+      entered();
+      return paused;
+    });
+
+    const first = checkPageRenderability(page('<Mermaid chart={`flowchart LR\n  A --> B`} />'));
+    const second = checkPageRenderability(page('<Mermaid chart={`flowchart LR\n  B --> C`} />'));
+    try {
+      await enteredPromise;
+      expect(calls).toBe(1);
+      release();
+      await expect(Promise.all([first, second])).resolves.toEqual([
+        expect.objectContaining({ ok: true, mermaidCharts: 1 }),
+        expect.objectContaining({ ok: true, mermaidCharts: 1 }),
+      ]);
+    } finally {
+      release();
+      _setMermaidInitGateForTests(null);
+      _resetMermaidParserForTests();
+    }
+  });
+
+  it("evicts a failed cold initialization so the next parse retries", async () => {
+    _resetMermaidParserForTests();
+    let calls = 0;
+    _setMermaidInitGateForTests(() => {
+      calls += 1;
+      if (calls === 1) throw new Error("cold parser failure");
+    });
+
+    try {
+      const first = await checkPageRenderability(
+        page('<Mermaid chart={`flowchart LR\n  A --> B`} />'),
+      );
+      expect(first.ok).toBe(false);
+      if (!first.ok) expect(first.errors.join("\n")).toContain("cold parser failure");
+
+      _setMermaidInitGateForTests(null);
+      const second = await checkPageRenderability(
+        page('<Mermaid chart={`flowchart LR\n  A --> B`} />'),
+      );
+      expect(second).toMatchObject({ ok: true, mermaidCharts: 1 });
+      expect(calls).toBe(1);
+    } finally {
+      _setMermaidInitGateForTests(null);
+      _resetMermaidParserForTests();
     }
   });
 });

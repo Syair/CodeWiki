@@ -28,6 +28,9 @@
     "codewiki-mcp": "bin/codewiki-mcp.mjs",
     "codewiki-drift-nudge": "bin/codewiki-drift-nudge.mjs"
   },
+  "dependencies": {
+    "dompurify": "^3.4.5"
+  },
   "files": [
     "bin",
     "dist",

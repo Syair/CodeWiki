@@ -25,6 +25,7 @@ const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 
 type PackageManifest = {
   engines: { node: string };
+  dependencies?: Record<string, string>;
   scripts: Record<string, string | undefined>;
   bin: Record<string, string>;
   files: string[];
@@ -153,8 +154,17 @@ describe("dist/ assembly", () => {
 
   it("keeps Mermaid external so server validation initializes DOMPurify after JSDOM", () => {
     expect(nextConfig.serverExternalPackages).toEqual(
-      expect.arrayContaining(["web-tree-sitter", "mermaid"]),
+      expect.arrayContaining(["web-tree-sitter", "mermaid", "dompurify", "jsdom"]),
     );
+    expect(pkg.dependencies?.dompurify).toBe("^3.4.5");
+
+    // The adapter and Mermaid must be traced as one external runtime in the
+    // standalone artifact; otherwise a production build can load a second
+    // DOMPurify copy even though module-level tests pass.
+    const includes = nextConfig.outputFileTracingIncludes as Record<string, string[]>;
+    expect(Object.values(includes).some((files) => files.includes("node_modules/dompurify/**"))).toBe(true);
+    expect(Object.values(includes).some((files) => files.includes("node_modules/jsdom/**"))).toBe(true);
+    expect(Object.values(includes).some((files) => files.includes("node_modules/mermaid/**"))).toBe(true);
   });
 });
 
