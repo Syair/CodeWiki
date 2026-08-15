@@ -31,7 +31,11 @@ import {
   transitionPhase,
   type BatchPageState,
 } from "@/lib/wiki/outline-state";
-import type { ResolvedAnchor } from "@/lib/wiki/publication";
+import {
+  prepare,
+  publish,
+  type ResolvedAnchor,
+} from "@/lib/wiki/publication";
 import { invocationRecordFromCall } from "@/lib/wiki/planning-throughput";
 import { meteredAgent, type Agent } from "@/lib/agents";
 import { capacityLimitedAgent, configuredAgentCapacity } from "@/lib/agents/capacity";
@@ -39,7 +43,6 @@ import { recordCall } from "@/lib/wiki/token-usage";
 import { rebalanceCategories } from "@/lib/wiki/category-service";
 import { loadPageDocs } from "@/lib/wiki/wiki-pages";
 import { joinPage } from "@/lib/drift/frontmatter";
-import { atomicReplace } from "@/lib/wiki/atomic-file";
 import { deletePage } from "@/lib/wiki/write";
 import {
   buildRoutingMap,
@@ -52,7 +55,6 @@ import {
   type CommitWikiBatch,
   type WikiBatchMutationResult,
 } from "@/lib/wiki/batch-commit";
-import { systemGit } from "@/lib/git";
 import { persistPlanningThroughput } from "@/lib/wiki/planning-throughput-service";
 import {
   generatePageGroup,
@@ -102,6 +104,7 @@ type PublishedPage = Extract<GenerateResult, { ok: true }>;
  */
 async function reconcileBatchCrossLinks(
   projectPath: string,
+  cwd: string,
   wikiDir: string,
   deferred: readonly DeferredBatchPage[],
   context: {
@@ -132,7 +135,26 @@ async function reconcileBatchCrossLinks(
       }
       const next = unwrapUnresolvedTitleOnlyCrossLinks(doc.body, map);
       if (next.removed > 0) {
-        await atomicReplace(doc.path, joinPage(doc.data, next.body));
+        // Unwrapping a dangling link is a body edit like any other, so it is
+        // accepted rather than written straight to disk (ADR-0047). The batch
+        // owns the one map rebuild that follows all of its writes.
+        const accepted = await prepare({
+          intent: { kind: "link-rebind" },
+          source: joinPage(doc.data, next.body),
+          slug: doc.slug,
+          cwd,
+          wikiDir,
+        });
+        if (!accepted.ok) {
+          throw new Error(
+            `Committed Page "${generated.slug}" failed CrossLink reconciliation: ${accepted.errors.join("; ")}`,
+          );
+        }
+        await publish(accepted.page, {
+          wikiDir,
+          rebuildRoutingMap: false,
+          context: "batch crosslink reconciliation",
+        });
       }
       appendBatchStdout(
         projectPath,
@@ -579,7 +601,7 @@ export async function runBatch(
       })),
       {
         afterMutations: (context) =>
-          reconcileBatchCrossLinks(projectPath, wikiDir, deferred, context),
+          reconcileBatchCrossLinks(projectPath, cwd, wikiDir, deferred, context),
       },
     );
     if (!committed.ok) {
@@ -663,9 +685,10 @@ export async function runBatch(
     createdPotentialRoot;
   if (shouldReconcileCategories && !signal.aborted) {
     try {
-      const sha = await systemGit.headSha(cwd);
-      if (sha) {
-        const res = await categorize({ wikiDir, agent, sha, cwd, signal });
+      {
+        // Publication resolves and trunk-checks the anchor for every Category
+        // page it stamps, so this no longer pre-reads HEAD to hand one over.
+        const res = await categorize({ wikiDir, agent, cwd, signal });
         if (res.ok && res.status === "applied") {
           await writeRoutingMap(wikiDir); // re-parents landed; rebuild the derived map
           categoryLanding = res.created[0]?.slug;

@@ -20,6 +20,7 @@ Seven writers each open-code the tail of a Page write — decide the anchor sha,
 | `link-rebind` (crosslink repair, merge inbound rewrites) | no | none | preserve | **yes** (was: gate-less) | best-effort |
 | `area-jurisdiction` (Refresh Areas) | yes | lenient over the mechanical set | clear | yes | best-effort |
 | `category-create` | yes | none (Categories are reference-less) | clear (n/a) | yes | best-effort |
+| `structural-move` (re-parent, child promotion, Category re-filing) | no | none | preserve | no | awaited |
 
 The **map-rebuild** column is the third divergence the audit found and the design first missed: `applyRepair` awaits its rebuild and treats a failure as a failed write, while every other writer logs and moves on. Both are right — a repair exists to change the materialized `byFile`/`bySymbol` indexes, so reporting success without them would be reporting the wrong thing, whereas a generated Page is on disk and the map is a cache the next write heals. Making it a policy column is what stops that distinction from being re-lost.
 
@@ -33,7 +34,11 @@ The caller-suppliable `generatedAtSha` option is replaced rather than deleted: g
 
 **Stamping reads raw frontmatter; the gate decides validity.** A draft cannot satisfy the page schema until the fields CodeWiki owns are on it — an unstamped page has no `generated_at_sha` — so the strict `splitPage` cannot be the parse that stamping uses. `splitPageRaw` supplies the unvalidated object, and the renderability gate over the final bytes is what accepts the Page. Identity stamping moves here wholesale: `stampIdentity` left `routing-map.ts` (a derived-index module was never its home) and the role rule it needed a caller-side workaround for — an unstamped `overview` infers **Area**, so a content overview must say so explicitly while every other lens leaves the default implicit — is now stated once, inside the module.
 
-Migration is three staged changes, each deleting its duplicated tail immediately: (1) the module, `policy.json`, and trunk enforcement with save-page and generate-page; (2) refresh/revalidate/repair and the batch integrator; (3) the structural straddlers (category-write, refresh-areas-apply — where the `"working-tree"` sentinel anchor dies) and the crosslink route moving to a lib operation.
+`structural-move` is the row the staging plan did not foresee, and it is what lets `commitStructuralChange` take **only** prepared Pages. Without it, a re-parent would have had to borrow a content intent and pay for a gate over a body nobody touched, or the structural transaction would have kept a second, unchecked way in — the hole this ADR exists to close. Naming the forest-only edit instead makes the boundary honest: a write that changes what a Page *says* or what it *cites* is content, and a write that changes only where it *sits* is not.
+
+Migration is three staged changes, each deleting its duplicated tail immediately: (1) the module, `policy.json`, and trunk enforcement with save-page and generate-page; (2) refresh/revalidate/repair and the batch integrator; (3) the structural writers — category-write, refresh-areas-apply (where the `"working-tree"` sentinel anchor dies), consolidate-apply, discard, and the batch's CrossLink reconciliation — plus the crosslink route moving to a lib operation.
+
+**Two writes deliberately stay outside**, both in `routing-map.ts`: the ADR-0013 `id` migration and the ADR-0032 `role` migration. They exist to stamp identity onto Pages written *before* those axes existed, and routing them through the acceptance gate would let one un-renderable legacy Page block the migration that makes the whole corpus legible. They write exactly one frontmatter key each, assert no evidence, and are idempotent.
 
 ## We accept these costs
 

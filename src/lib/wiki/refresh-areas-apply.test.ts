@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createFakeGit } from "@/lib/git";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { readPage, WIKI_DIR } from "./read";
 import { applyAreaRefresh } from "./refresh-areas-apply";
@@ -44,6 +45,9 @@ async function seed(files: Record<string, string>): Promise<string> {
   return root;
 }
 
+/** These fixtures are plain temp dirs; the fake supplies the anchor. */
+const testGit = createFakeGit({ headSha: "deadbee" });
+
 describe("applyAreaRefresh", () => {
   let root: string | undefined;
   afterEach(async () => {
@@ -84,7 +88,8 @@ describe("applyAreaRefresh", () => {
           files: ["src/fresh.ts"],
         },
       ],
-      sha: "def5678",
+      cwd: root,
+      git: testGit,
       selectedAssignments: ["src/new.ts"],
       selectedNewAreas: ["new-0"],
       now: new Date("2026-01-02T03:04:05.000Z"),
@@ -149,7 +154,8 @@ describe("applyAreaRefresh", () => {
       wikiDir: join(root, WIKI_DIR),
       plan,
       names: [],
-      sha: "def5678",
+      cwd: root,
+      git: testGit,
     });
 
     expect(await readPage("old", join(root, WIKI_DIR))).toBeNull();

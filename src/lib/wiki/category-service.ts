@@ -25,6 +25,7 @@ import {
 import { matchCategories } from "@/lib/wiki/categories-rebalance";
 import { withWikiWrite } from "@/lib/wiki/expand-lock";
 import { writeRoutingMap } from "@/lib/wiki/routing-map";
+import type { GitPort } from "@/lib/git";
 
 export type CategorizeResult =
   | { ok: true; status: "skipped-small"; pageCount: number }
@@ -99,8 +100,8 @@ function categorizationPages(docs: LoadedDoc[]): CategorizationPageSummary[] {
 /**
  * Seed or extend the Category tier over the current top-level Pages. Below the size
  * gate it is a no-op (a small root list reads fine flat). Otherwise an Agent groups the Pages
- * by meaning and the plan is written. `sha` stamps the new pages'
- * `generated_at_sha`; `now` is injected for deterministic ids in tests.
+ * by meaning and the plan is written. Publication stamps each new page's
+ * Freshness anchor; `now` is injected for deterministic ids in tests.
  *
  * This targets every unfiled root plus existing direct Category children. Rebalancing an
  * *existing* tier (splits/merges, id-preserving re-match) is Consolidation's
@@ -109,11 +110,12 @@ function categorizationPages(docs: LoadedDoc[]): CategorizationPageSummary[] {
 export async function categorizeTopLevelPages(input: {
   wikiDir: string;
   agent: Agent;
-  sha: string;
+  /** Source root: the WikiTarget half Publication anchors against. */
+  cwd: string;
+  git?: GitPort;
   targetRootCount?: number;
   band?: { min: number; max: number };
   maxAttempts?: number;
-  cwd?: string;
   signal?: AbortSignal;
   onChunk?: (chunk: string) => void;
   now?: Date;
@@ -142,7 +144,8 @@ export async function categorizeTopLevelPages(input: {
     const applied = await applyCategoryPlan({
       wikiDir: input.wikiDir,
       plan: rolled.plan,
-      sha: input.sha,
+      cwd: input.cwd,
+      git: input.git,
       now: input.now,
       docs,
       corpusFingerprint: corpus.corpusFingerprint,
@@ -178,11 +181,12 @@ export type RebalanceResult =
 export async function rebalanceCategories(input: {
   wikiDir: string;
   agent: Agent;
-  sha: string;
+  /** Source root: the WikiTarget half Publication anchors against. */
+  cwd: string;
+  git?: GitPort;
   targetRootCount?: number;
   band?: { min: number; max: number };
   maxAttempts?: number;
-  cwd?: string;
   signal?: AbortSignal;
   onChunk?: (chunk: string) => void;
   now?: Date;
@@ -226,7 +230,8 @@ export async function rebalanceCategories(input: {
       plan: rolled.plan,
       matches,
       dissolved,
-      sha: input.sha,
+      cwd: input.cwd,
+      git: input.git,
       now: input.now,
       docs,
       corpusFingerprint: corpus.corpusFingerprint,

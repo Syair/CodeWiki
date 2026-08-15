@@ -26,6 +26,12 @@ import {
   type PageDoc,
 } from "@/lib/wiki/wiki-pages";
 import { commitStructuralChangeUnlocked } from "@/lib/wiki/commit";
+import {
+  prepareStructural,
+  type PreparedPage,
+  type PublicationIntent,
+} from "@/lib/wiki/publication";
+import { joinPage } from "@/lib/drift/frontmatter";
 import { withWikiWrite } from "@/lib/wiki/expand-lock";
 import { rewriteCrossLinkId } from "@/lib/wiki/crosslinks";
 
@@ -60,16 +66,26 @@ export type ApplyResults = {
 };
 
 type PendingChange = {
-  write: Set<PageDoc>;
+  /** Each changed doc with the intent that explains its edit (ADR-0047). */
+  write: Map<PageDoc, PublicationIntent>;
   delete: Set<string>;
 };
 
 function pendingChange(): PendingChange {
-  return { write: new Set<PageDoc>(), delete: new Set<string>() };
+  return { write: new Map<PageDoc, PublicationIntent>(), delete: new Set<string>() };
 }
 
-function recordWrite(change: PendingChange, page: PageDoc): void {
-  if (!change.delete.has(page.slug)) change.write.add(page);
+function recordWrite(
+  change: PendingChange,
+  page: PageDoc,
+  intent: PublicationIntent,
+): void {
+  if (change.delete.has(page.slug)) return;
+  // A doc can be touched twice in one op — its body rebound *and* its parent
+  // moved. The body edit is the stronger claim (it is what the gate inspects),
+  // so it wins rather than being downgraded by a later move.
+  if (change.write.get(page)?.kind === "link-rebind") return;
+  change.write.set(page, intent);
 }
 
 function recordDelete(change: PendingChange, page: PageDoc): void {
@@ -77,11 +93,27 @@ function recordDelete(change: PendingChange, page: PageDoc): void {
   change.delete.add(page.slug);
 }
 
-function materializeChange(change: PendingChange): {
-  write: PageDoc[];
-  delete: string[];
-} {
-  return { write: [...change.write], delete: [...change.delete] };
+/**
+ * Take the pending change through Publication. Consolidation asserts no new
+ * evidence — a merge folds references that were already captured on the page it
+ * dissolves — so nothing here re-anchors or recaptures; what it does need is
+ * the gate over every body it rewrote.
+ */
+async function prepareChange(
+  change: PendingChange,
+  wikiDir: string,
+  cwd: string,
+): Promise<{ write: PreparedPage[]; delete: string[] }> {
+  const prepared = await prepareStructural(
+    [...change.write].map(([doc, intent]) => ({
+      slug: doc.slug,
+      source: joinPage(doc.data, doc.body),
+      intent,
+    })),
+    { cwd, wikiDir },
+  );
+  if (!prepared.ok) throw new Error(prepared.errors.join("; "));
+  return { write: prepared.pages, delete: [...change.delete] };
 }
 
 /** True if `ancestorId` is `nodeId` or any of its ancestors in the forest. */
@@ -142,11 +174,15 @@ function applyMergeToPages(
   let inboundRewritten = 0;
   let childrenReparented = 0;
   for (const { page, rw, child } of effects) {
-    let touched = page.id === keep;
+    // The survivor is always written: its references changed even when nothing
+    // links to the dissolved page. That fold is a content change, so it takes
+    // the gated intent rather than the forest-only one.
+    let intent: PublicationIntent | null =
+      page.id === keep ? { kind: "link-rebind" } : null;
     if (rw.rewritten > 0) {
       page.body = rw.body;
       inboundRewritten += rw.rewritten;
-      touched = true;
+      intent = { kind: "link-rebind" };
     }
     if (child) {
       if (page.id === keep) {
@@ -157,9 +193,9 @@ function applyMergeToPages(
         setParent(page, keep);
         childrenReparented++;
       }
-      touched = true;
+      intent ??= { kind: "structural-move" };
     }
-    if (touched) recordWrite(change, page);
+    if (intent) recordWrite(change, page, intent);
   }
 
   // Remove the dissolved doc from the working corpus so subsequent approved
@@ -185,12 +221,17 @@ function applyMergeToPages(
 export async function applyMerge(
   wikiDir: string,
   op: MergeOp,
+  opts: { cwd?: string } = {},
 ): Promise<MergeResult> {
+  const cwd = opts.cwd ?? wikiDir;
   return withWikiWrite(wikiDir, async () => {
     const pages = await loadPages(wikiDir);
     const change = pendingChange();
     const result = applyMergeToPages(pages, op, change);
-    await commitStructuralChangeUnlocked(wikiDir, materializeChange(change));
+    await commitStructuralChangeUnlocked(
+      wikiDir,
+      await prepareChange(change, wikiDir, cwd),
+    );
     return result;
   });
 }
@@ -217,7 +258,7 @@ function applyReparentToPages(
   }
 
   setParent(target, newParent);
-  recordWrite(change, target);
+  recordWrite(change, target, { kind: "structural-move" });
   return { slug: target.slug };
 }
 
@@ -229,7 +270,9 @@ function applyReparentToPages(
 export async function applyReparent(
   wikiDir: string,
   op: ReparentOp,
+  opts: { cwd?: string } = {},
 ): Promise<{ slug: string }> {
+  const cwd = opts.cwd ?? wikiDir;
   return withWikiWrite(wikiDir, async () => {
     // The corpus snapshot and the structural commit share one lock. Loading
     // before it lets a concurrent edit be overwritten by this stale target.
@@ -238,7 +281,10 @@ export async function applyReparent(
     const result = applyReparentToPages(pages, op, change);
     // This callback already owns the lock; avoid a nested lock boundary while
     // retaining the structural commit's write-before-delete/map guarantees.
-    await commitStructuralChangeUnlocked(wikiDir, materializeChange(change));
+    await commitStructuralChangeUnlocked(
+      wikiDir,
+      await prepareChange(change, wikiDir, cwd),
+    );
     return result;
   });
 }
@@ -255,7 +301,9 @@ export async function applyReparent(
 export async function applyConsolidation(
   wikiDir: string,
   ops: { merges: MergeOp[]; reparents: ReparentOp[] },
+  opts: { cwd?: string } = {},
 ): Promise<ApplyResults> {
+  const cwd = opts.cwd ?? wikiDir;
   return withWikiWrite(wikiDir, async () => {
     const pages = await loadPages(wikiDir);
     const change = pendingChange();
@@ -284,7 +332,10 @@ export async function applyConsolidation(
     // One writes-before-deletes commit and one routing-map rebuild for the
     // whole request. Failed operations never touched `pages` or `change`.
     if (change.write.size > 0 || change.delete.size > 0) {
-      await commitStructuralChangeUnlocked(wikiDir, materializeChange(change));
+      await commitStructuralChangeUnlocked(
+      wikiDir,
+      await prepareChange(change, wikiDir, cwd),
+    );
     }
     return { merged, reparented, failed };
   });
