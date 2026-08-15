@@ -1,0 +1,43 @@
+# Page writes flow through one Publication module
+
+Seven writers each open-code the tail of a Page write — decide the anchor sha, stamp identity and provenance, capture Reference hashes, run the renderability gate, claim a slug, rebuild the Routing map — and each assembles a different subset. Clearing the Revalidation attestation exists in exactly two of them; the crosslink repair route runs no gate at all; Refresh Areas adds hash-less citations judged against a baseline older than their own creation; and COD-137 and COD-140 were the same missing module discovered at two different sites, months apart. The invariant this repo states in CLAUDE.md — "CodeWiki stamps page identity, provenance, and drift evidence itself" — has been a per-entry-point convention, which is exactly why the 2026-08 audit had to patch entry points one at a time.
+
+**So every Page write flows through one Publication module** (`src/lib/wiki/publication.ts`), split along the line between the *invariant* and the *transaction*:
+
+- **`prepare(intent, draft)`** is the acceptance core. It decides the anchor sha, stamps identity/Provenance/drift evidence, applies the intent's capture strictness and verified-clearing policy, and runs the renderability gate. It returns a **branded `PreparedPage`** no caller can construct by hand.
+- **Three integrators** accept only `PreparedPage`: the content transaction (slug claim, wiki write lock, Routing-map rebuild — exposed as one-call `publish()` sugar), `commitWikiBatch` for deferred refresh batches, and `commitStructuralChange` for structural transactions. The structural path keeps its proven write-before-delete ordering and awaited rebuild; it simply can no longer be handed hand-stamped content.
+
+**Intents are a closed discriminated union with no policy overrides.** An intent carries only per-call *data* (provenance, parent, the existing id on regen); every policy derives inside the module and is covered by one write-intent truth table:
+
+| intent | captures anchor (trunk-checked) | capture | clears `verified_*` | gate |
+|---|---|---|---|---|
+| `generate` (create) | yes | lenient | n/a | yes |
+| `regen-in-place` | yes | lenient | **yes** (was: leaked stale stamps) | yes |
+| `direct-create` / `direct-update` | yes | lenient | update: yes | yes |
+| `refresh` | yes | strict | yes | yes |
+| `revalidate` | yes (stamps `verified_at_sha`) | strict recapture | sets them | no (body unchanged) |
+| `repair-anchor` | no (carries attested evidence, COD-140) | none | no | no (body unchanged) |
+| `link-rebind` (crosslink repair, merge inbound rewrites) | no | none | no | **yes** (was: gate-less) |
+| `area-jurisdiction` (Refresh Areas) | yes | lenient over the mechanical set | yes | yes |
+| `category-create` | yes | none (Categories are reference-less) | n/a | yes |
+
+A new policy combination is a new named row — a reviewable act — never a call-site flag. `area-jurisdiction` is a **full re-anchor**: rewriting an Area overview's jurisdiction advances its `generated_at_sha` and clears its attestation, because the page's central claim (its file set) just changed; this retires the stale-baseline class structurally instead of patching `driftBaselineSha` around it.
+
+**Publication implements ADR-0040's write side.** The anchor decision lives in one named function: resolve the declared `trunk` from `policy.json` in the wiki dir (auto-detected via `origin/HEAD`, then probing `main` and `master`, persisted on the first anchor-capturing write — never under a read), verify HEAD sits in the trunk's local first-parent order, and refuse otherwise with a typed, caller-facing error naming the current branch. The `"working-tree"` sentinel and the caller-suppliable `generatedAtSha` option (zero callers) are removed. The post-merge sweep, Lag surfaces, and Unknown-anchor UX remain ADR-0040/0041 follow-up work outside this module.
+
+Migration is three staged changes, each deleting its duplicated tail immediately: (1) the module, `policy.json`, and trunk enforcement with save-page and generate-page; (2) refresh/revalidate/repair and the batch integrator; (3) the structural straddlers (category-write, refresh-areas-apply) and the crosslink route moving to a lib operation.
+
+## We accept these costs
+
+- **Trunk refusal reaches every anchor-capturing write at once per writer.** During the staged migration, enforcement is inconsistent across writers for a short window; we accept that over dark-launching the check behind flags.
+- **New flows must touch the module.** A closed intent set means no caller can compose its way to a new policy; adding a row is deliberate friction, and the point.
+- **Refreshing an Area's jurisdiction resets its Freshness.** True to the claim change, but visibly ambers pages a user may not have touched by hand.
+- **A branded type is a convention the compiler enforces only inside this package's discipline.** A determined caller can still cast; the brand is a guardrail against accident, not malice.
+
+## Considered and rejected
+
+- **Policy flags or bounded overrides on intents.** Reproduces today's divergence with better ergonomics: the truth table would cover defaults, not reality.
+- **Publication absorbs the structural commit.** Re-litigates a proven transaction (write-before-delete ordering, awaited rebuild) for no gain; the invariant/transaction split gets the same guarantee with two seams that each stay small.
+- **Content writers only.** Leaves the two worst evidence gaps — the route-param sha and the hash-less jurisdiction citations — outside the invariant.
+- **Tolerating the `"working-tree"` sentinel.** The module's first act would be stamping an anchor no `git diff` can resolve — a known lie in the one field the product exists to keep honest.
+- **Anchoring off-trunk writes to the merge-base.** Already rejected by ADR-0040: a false attestation about code not yet in the anchored commit.
