@@ -33,6 +33,7 @@ import {
   getPageOp,
   getRoutingMapOp,
   listPageSlugs,
+  MCP_QUERY_OFFSET_MAX,
   McpUserError,
 } from "@/lib/mcp/operations";
 import { registerReadTools } from "@/lib/mcp/tools/read-tools";
@@ -42,6 +43,41 @@ import { registerWriteTools } from "@/lib/mcp/tools/write-tools";
 export const SERVER_NAME = "codewiki";
 export const SERVER_VERSION = "0.1.0";
 
+async function readRoutingMapResource(uri: URL) {
+  const query = uri.searchParams;
+  const parseIntParam = (
+    name: string,
+    min: number,
+    max: number,
+  ): number | undefined => {
+    const raw = query.get(name);
+    if (raw === null) return undefined;
+    if (!/^\d+$/.test(raw)) {
+      throw new McpUserError(`${name} must be an integer between ${min} and ${max}`);
+    }
+    const value = Number(raw);
+    if (!Number.isSafeInteger(value) || value < min || value > max) {
+      throw new McpUserError(`${name} must be an integer between ${min} and ${max}`);
+    }
+    return value;
+  };
+  const limit = parseIntParam("limit", 1, 50);
+  const offset = parseIntParam("offset", 0, MCP_QUERY_OFFSET_MAX);
+  const filter = query.get("filter") ?? undefined;
+  if (filter !== undefined && filter.length > 200) {
+    throw new McpUserError("filter must be at most 200 characters");
+  }
+  const map = await getRoutingMapOp(undefined, { limit, offset, filter });
+  return {
+    contents: [
+      {
+        uri: uri.href,
+        mimeType: "application/json",
+        text: JSON.stringify(map, null, 2),
+      },
+    ],
+  };
+}
 
 export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpServer {
   const readOnly =
@@ -60,19 +96,68 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
         "The wiki's navigation contract — every page's id, title, type, forest position (parent), the code files it cites, and its reusable capabilities. Slimmed for the wire (no drift hashes or reverse index); for code→pages lookups use get_source.",
       mimeType: "application/json",
     },
-    async (uri) => {
-      const map = await getRoutingMapOp();
-      return {
-        contents: [
-          {
-            uri: uri.href,
-            mimeType: "application/json",
-            text: JSON.stringify(map, null, 2),
-          },
-        ],
-      };
-    },
+    readRoutingMapResource,
   );
+
+  // The legacy static URI above remains valid and returns the first bounded
+  // page.  Query-bearing reads expose continuation without putting the entire
+  // map on the wire: `codewiki://routing-map?limit=25&offset=25&filter=auth`.
+  server.registerResource(
+    "routing-map-page",
+    new ResourceTemplate("codewiki://routing-map?limit={limit}&offset={offset}", {
+      list: undefined,
+    }),
+    {
+      title: "Routing map page",
+      description:
+        "A bounded, optionally filtered page of the routing map. Follow pagination.nextOffset until hasMore is false.",
+      mimeType: "application/json",
+    },
+    readRoutingMapResource,
+  );
+
+  server.registerResource(
+    "routing-map-filter",
+    new ResourceTemplate("codewiki://routing-map?filter={filter}", {
+      list: undefined,
+    }),
+    {
+      title: "Filtered routing map",
+      description: "A bounded filtered routing-map page.",
+      mimeType: "application/json",
+    },
+    readRoutingMapResource,
+  );
+
+  server.registerResource(
+    "routing-map-page-filter",
+    new ResourceTemplate(
+      "codewiki://routing-map?limit={limit}&offset={offset}&filter={filter}",
+      { list: undefined },
+    ),
+    {
+      title: "Filtered routing map page",
+      description: "A bounded, filtered continuation page of the routing map.",
+      mimeType: "application/json",
+    },
+    readRoutingMapResource,
+  );
+
+  for (const [name, template] of [
+    ["routing-map-limit", "codewiki://routing-map?limit={limit}"],
+    ["routing-map-offset", "codewiki://routing-map?offset={offset}"],
+  ] as const) {
+    server.registerResource(
+      name,
+      new ResourceTemplate(template, { list: undefined }),
+      {
+        title: "Routing map page",
+        description: "A bounded routing-map continuation.",
+        mimeType: "application/json",
+      },
+      readRoutingMapResource,
+    );
+  }
 
   server.registerResource(
     "authoring-guide",

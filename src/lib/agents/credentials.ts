@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
 import {
   chmod,
   mkdir,
@@ -77,17 +76,6 @@ function parseSecretFile(text: string): SecretFile | null {
 
 type ReadSecretFile = { exists: boolean; value: SecretFile | null };
 
-function readSecretFileSync(path: string): ReadSecretFile {
-  try {
-    return { exists: true, value: parseSecretFile(readFileSync(path, "utf8")) };
-  } catch (error) {
-    return {
-      exists: (error as NodeJS.ErrnoException).code !== "ENOENT",
-      value: null,
-    };
-  }
-}
-
 async function readSecretFile(path: string): Promise<ReadSecretFile> {
   try {
     return { exists: true, value: parseSecretFile(await readFile(path, "utf8")) };
@@ -131,25 +119,14 @@ async function migrateLegacy(secrets: SecretFile): Promise<void> {
   }
 }
 
-function readStoredSync(): SecretFile {
-  const current = readSecretFileSync(SECRETS_PATH);
-  if (current.exists) return current.value ?? emptySecretFile();
-
-  const legacy = readSecretFileSync(LEGACY_SECRETS_PATH);
-  // Agent detection is synchronous. A valid legacy file is a read-only
-  // fallback here; migration is reserved for the locked async mutations below
-  // so this path can never overwrite a newer owned credential.
-  return legacy.value ?? emptySecretFile();
-}
-
-/** Read and migrate under SECRETS_LOCK_DIR, called only by save/remove. */
-async function readStored(): Promise<SecretFile> {
+/** Read stored credentials asynchronously; migration is opt-in for locked writes. */
+async function readStored(opts: { migrateLegacy?: boolean } = {}): Promise<SecretFile> {
   const current = await readSecretFile(SECRETS_PATH);
   if (current.exists) return current.value ?? emptySecretFile();
 
   const legacy = await readSecretFile(LEGACY_SECRETS_PATH);
   if (!legacy.value) return emptySecretFile();
-  await migrateLegacy(legacy.value);
+  if (opts.migrateLegacy) await migrateLegacy(legacy.value);
   return legacy.value;
 }
 
@@ -163,15 +140,15 @@ function normalizeApiKey(value: string): string {
 }
 
 /** Environment configuration is authoritative over the machine-local store. */
-export function getDeepSeekCredential(): DeepSeekCredential | null {
+export async function getDeepSeekCredential(): Promise<DeepSeekCredential | null> {
   const fromEnvironment = process.env.DEEPSEEK_API_KEY?.trim();
   if (fromEnvironment) return { apiKey: fromEnvironment, source: "environment" };
-  const stored = readStoredSync().providers.deepseek?.apiKey.trim();
+  const stored = (await readStored()).providers.deepseek?.apiKey.trim();
   return stored ? { apiKey: stored, source: "stored" } : null;
 }
 
-export function getDeepSeekCredentialStatus(): DeepSeekCredentialStatus {
-  const credential = getDeepSeekCredential();
+export async function getDeepSeekCredentialStatus(): Promise<DeepSeekCredentialStatus> {
+  const credential = await getDeepSeekCredential();
   return credential
     ? { configured: true, source: credential.source }
     : { configured: false, source: null };
@@ -180,7 +157,7 @@ export function getDeepSeekCredentialStatus(): DeepSeekCredentialStatus {
 export async function saveDeepSeekCredential(value: string): Promise<void> {
   const apiKey = normalizeApiKey(value);
   await withCrossProcessLock(SECRETS_LOCK_DIR, async () => {
-    const secrets = await readStored();
+    const secrets = await readStored({ migrateLegacy: true });
     secrets.providers.deepseek = { apiKey };
     await writeRestricted(serializeSecretFile(secrets));
   });
@@ -188,7 +165,7 @@ export async function saveDeepSeekCredential(value: string): Promise<void> {
 
 export async function removeStoredDeepSeekCredential(): Promise<void> {
   await withCrossProcessLock(SECRETS_LOCK_DIR, async () => {
-    const secrets = await readStored();
+    const secrets = await readStored({ migrateLegacy: true });
     delete secrets.providers.deepseek;
     if (Object.keys(secrets.providers).length === 0) {
       // Keep an empty owned file when a valid legacy file remains. Otherwise a

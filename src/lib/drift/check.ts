@@ -538,7 +538,9 @@ export async function checkAllPages(
  * capability search) can share one resolver across a batch instead of
  * re-deriving the pattern.
  */
-export function createSweepResolver(): SymbolResolver {
+export function createSweepResolver(
+  indexer: typeof indexSymbols = indexSymbols,
+): SymbolResolver {
   const indexed = new Map<string, Promise<Map<string, ResolvedSymbol[]>>>();
   return (source, lang, symbol, path) => {
     // Within one sweep a cited path is read once and its source is fixed, so
@@ -547,7 +549,7 @@ export function createSweepResolver(): SymbolResolver {
     const key = path ? `${lang} ${path}` : `${lang} ${source}`;
     let idx = indexed.get(key);
     if (!idx) {
-      idx = indexSymbols(source, lang);
+      idx = indexer(source, lang);
       indexed.set(key, idx);
     }
     return idx.then((index) => selectDeclaration(index, symbol));

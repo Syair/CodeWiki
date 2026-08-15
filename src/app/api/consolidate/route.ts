@@ -42,7 +42,7 @@ import {
   requireAgent,
   requireProjectTarget,
 } from "@/app/api/http";
-import { buildCoverageGraph, buildCoverageReport } from "@/lib/wiki/coverage";
+import { buildCoverageGraph, computeCoverage } from "@/lib/wiki/coverage";
 import {
   buildAreaRefreshPlan,
   type AreaRefreshStrategy,
@@ -195,9 +195,14 @@ export async function POST(req: Request) {
         selectedAssignments: body.selectedAssignments,
         selectedNewAreas: body.selectedNewAreas,
       });
-      const coverage = await buildCoverageReport({
-        cwd: project.path,
-        wikiDir,
+      // `applyAreaRefresh` already returns the validated, post-write map. The
+      // graph and file universe used to validate the token remain unchanged by
+      // wiki-only area assignments, so classify that map directly instead of
+      // loading the routing map and import graph a second time.
+      const coverage = computeCoverage({
+        universe: graph.report.files.map((file) => file.path),
+        edges: graph.edges,
+        map: result.map,
       });
       const updated = await markConsolidated(project.path, result.map.pages.length);
       return NextResponse.json({

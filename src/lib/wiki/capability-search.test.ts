@@ -1,9 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { contentHash } from "@/lib/drift/hash";
 import type { SymbolResolver } from "@/lib/drift/treesitter";
+import { indexSymbols } from "@/lib/drift/treesitter";
+import { createSweepResolver } from "@/lib/drift/check";
+import type { FileCache } from "@/lib/drift/check";
 import { CapabilitySchema, FrontmatterSchema, type Capability } from "./schema";
 import { buildRoutingMap, type PageInput } from "./routing-map";
 import { capabilitySearchHits, capabilityTokens, searchCapabilities } from "./capability-search";
@@ -231,5 +234,95 @@ describe("capabilitySearchHits (drift-governed, ADR-0025)", () => {
       resolver,
     });
     expect(hits).toEqual([]);
+  });
+
+  it("checks references concurrently with a bounded shared file/resolver cache", async () => {
+    let active = 0;
+    let maxActive = 0;
+    let entered = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const parallelResolver: SymbolResolver = async (_source, _lang, symbol) => {
+      active++;
+      entered++;
+      maxActive = Math.max(maxActive, active);
+      await gate;
+      active--;
+      if (symbol === "emptyCart") return null;
+      return { startLine: 1, endLine: 1, text: FRESH_BODY, signature: SIG };
+    };
+    const pending = capabilitySearchHits(cwd, join(cwd, WIKI_DIR), "cart", {
+      resolver: parallelResolver,
+      limit: 4,
+    });
+    for (let attempt = 0; attempt < 100 && entered < 2; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 1));
+    }
+    expect(maxActive).toBeGreaterThan(1);
+    release();
+    const hits = await pending;
+    expect(hits.map((hit) => hit.symbol)).toEqual([
+      "computeCartValue",
+      "formatCartLabel",
+      "unknownCart",
+    ]);
+  });
+
+  it("caps returned candidates and treats resolver failures as deterministic Unknown", async () => {
+    const failing: SymbolResolver = async (_source, _lang, symbol) => {
+      if (symbol === "computeCartValue") throw new Error("transient parser failure");
+      return { startLine: 1, endLine: 1, text: FRESH_BODY, signature: SIG };
+    };
+    const hits = await capabilitySearchHits(cwd, join(cwd, WIKI_DIR), "cart", {
+      resolver: failing,
+      limit: 1,
+    });
+    expect(hits).toHaveLength(1);
+    expect(hits[0].driftState).toBe("unknown");
+    await expect(stat(join(cwd, WIKI_DIR, "index.json"))).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+  });
+
+  it("shares one source-file promise across every capability in a request", async () => {
+    const files: FileCache = new Map();
+    await capabilitySearchHits(cwd, join(cwd, WIKI_DIR), "cart", {
+      resolver,
+      files,
+      limit: 4,
+    });
+    expect([...files.keys()]).toEqual(["src/cart.ts"]);
+  });
+
+  it("uses one production tree-sitter index for every capability in a file", async () => {
+    await writeFile(
+      join(cwd, "src", "cart.ts"),
+      [
+        "export function computeCartValue() {}",
+        "export function formatCartLabel() {}",
+        "export function unknownCart() {}",
+        "export function emptyCart() {}",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    let indexCalls = 0;
+    const hits = await capabilitySearchHits(cwd, join(cwd, WIKI_DIR), "cart", {
+      limit: 4,
+      resolverFactory: () =>
+        createSweepResolver((source, lang) => {
+          indexCalls += 1;
+          return indexSymbols(source, lang);
+        }),
+    });
+    expect(indexCalls).toBe(1);
+    expect(hits.map((hit) => hit.symbol)).toEqual([
+      "computeCartValue",
+      "emptyCart",
+      "formatCartLabel",
+      "unknownCart",
+    ]);
   });
 });

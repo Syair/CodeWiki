@@ -31,7 +31,8 @@
  * time an agent writes a page, and it is one JSON read.
  */
 
-import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+import { join, resolve } from "node:path";
 import { systemGit, type GitPort } from "@/lib/git";
 import { listTrackedFiles } from "@/lib/wiki/code-graph/build";
 import {
@@ -102,6 +103,12 @@ export type CoverageReport = {
   /** The Gap list: non-documented files, degree-ranked, load-bearing first. */
   gaps: CoverageGap[];
 };
+
+// The degree index is an implementation detail of server-side map rendering,
+// not part of the report/MCP wire model. A WeakMap keeps it attached to the
+// exact report snapshot without serializing a Map as `{}` or copying a large
+// index into every coverage response.
+const coverageDegreeByReport = new WeakMap<CoverageReport, ReadonlyMap<string, number>>();
 
 function stub(entry: {
   id: string;
@@ -202,7 +209,25 @@ export function computeCoverage(input: {
     }))
     .sort((a, b) => b.degree - a.degree || a.path.localeCompare(b.path));
 
-  return { totals, areas, files, gaps };
+  const report = { totals, areas, files, gaps } satisfies CoverageReport;
+  coverageDegreeByReport.set(report, degreeByFile);
+  return report;
+}
+
+/** Return the exact barrel-pruned degree index used to produce a report. */
+export function loadBearingDegreeFor(
+  report: CoverageReport,
+  universe: readonly string[],
+  edges: readonly ImportEdge[],
+): ReadonlyMap<string, number> {
+  const attached = coverageDegreeByReport.get(report);
+  if (attached) return attached;
+  return new Map(
+    rankLoadBearing(universe, edges, { limit: universe.length }).map((group) => [
+      group.file,
+      group.degree,
+    ]),
+  );
 }
 
 /** The File universe plus its import edges — the repo-only half of a build. */
@@ -337,6 +362,81 @@ export function _clearCoverageGraphCache(): void {
 }
 
 /**
+ * A Coverage Map page builds one exact graph snapshot on its initial render.
+ * Drill-down requests carry this opaque handle instead of rebuilding the
+ * repository graph (and re-running git identity) for every click.  Handles
+ * are deliberately bounded and short-lived: a stale one simply causes the
+ * API to build a fresh graph and return a replacement handle.
+ */
+const COVERAGE_SESSION_MAX = 8;
+const COVERAGE_SESSION_TTL_MS = 5 * 60 * 1000;
+type CoverageGraphSession = {
+  graph: CoverageGraph;
+  cwd: string;
+  wikiDir: string;
+  expiresAt: number;
+};
+type CoverageGlobal = typeof globalThis & { [key: symbol]: unknown };
+const COVERAGE_SESSION_KEY = Symbol.for("codewiki.coverage.graph-sessions");
+const coverageGlobal = globalThis as CoverageGlobal;
+const coverageSessions =
+  (coverageGlobal[COVERAGE_SESSION_KEY] as
+    | Map<string, CoverageGraphSession>
+    | undefined) ??
+  (() => {
+    const sessions = new Map<string, CoverageGraphSession>();
+    coverageGlobal[COVERAGE_SESSION_KEY] = sessions;
+    return sessions;
+  })();
+
+export function createCoverageGraphSnapshot(
+  graph: CoverageGraph,
+  target: Pick<WikiTarget, "cwd" | "wikiDir">,
+): string {
+  const token = randomUUID();
+  coverageSessions.set(token, {
+    graph,
+    cwd: resolve(target.cwd),
+    wikiDir: resolve(target.wikiDir),
+    expiresAt: Date.now() + COVERAGE_SESSION_TTL_MS,
+  });
+  while (coverageSessions.size > COVERAGE_SESSION_MAX) {
+    const oldest = coverageSessions.keys().next().value;
+    if (oldest === undefined) break;
+    coverageSessions.delete(oldest);
+  }
+  return token;
+}
+
+export function getCoverageGraphSnapshot(
+  token: string | null | undefined,
+  target: Pick<WikiTarget, "cwd" | "wikiDir">,
+): CoverageGraph | null {
+  if (!token) return null;
+  const session = coverageSessions.get(token);
+  if (!session) return null;
+  if (
+    session.expiresAt <= Date.now() ||
+    session.cwd !== resolve(target.cwd) ||
+    session.wikiDir !== resolve(target.wikiDir)
+  ) {
+    coverageSessions.delete(token);
+    return null;
+  }
+  // Refresh recency and expiry while a user is actively drilling down.
+  coverageSessions.delete(token);
+  coverageSessions.set(token, {
+    ...session,
+    expiresAt: Date.now() + COVERAGE_SESSION_TTL_MS,
+  });
+  return session.graph;
+}
+
+export function _clearCoverageGraphSnapshots(): void {
+  coverageSessions.clear();
+}
+
+/**
  * On-disk adapter: enumerate the File universe at the target's source root,
  * build the import graph for gap ranking, and classify against the wiki's
  * routing map. Both consumers — the `/wiki/coverage` reader route and the Live
@@ -357,6 +457,8 @@ export type CoverageGraph = {
   report: CoverageReport;
   edges: ImportEdge[];
   map: RoutingMap;
+  /** Server-internal degree index shared by all map projections. */
+  degreeByFile?: ReadonlyMap<string, number>;
 };
 
 /**
@@ -371,11 +473,13 @@ export async function buildCoverageGraph(
 ): Promise<CoverageGraph> {
   const { nodes, edges } = await loadImportGraph(target.cwd, target.wikiDir, git);
   const map = await loadOrBuildRoutingMap(target.wikiDir);
+  const report = computeCoverage({ universe: nodes, edges, map });
   return {
-    report: computeCoverage({ universe: nodes, edges, map }),
+    report,
     // The memo's arrays are shared; hand each caller its own to keep a caller
     // that sorts or appends from reaching into the next request's graph.
     edges: edges.slice(),
     map,
+    degreeByFile: loadBearingDegreeFor(report, nodes, edges),
   };
 }

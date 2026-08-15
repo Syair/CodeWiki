@@ -199,7 +199,9 @@ export function detect(): Promise<AgentStatus[]> {
     AGENTS.map(async (agent: AgentCatalogEntry): Promise<AgentStatus> => {
     if (agent.transport === "api") {
       const api = agent.api!;
-      const credential = getDeepSeekCredential();
+      // Detection is request-facing and must not synchronously read the
+      // machine-local secret file.
+      const credential = await getDeepSeekCredential();
       return {
         id: agent.id,
         name: agent.name,

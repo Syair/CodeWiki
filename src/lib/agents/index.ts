@@ -8,7 +8,9 @@ import { detect, type AgentStatus } from "./detect";
 import { createCliAgent, type Agent } from "./agent";
 import { effortArgsFor, modelArgsFor } from "./catalog";
 import { createDeepSeekAgent } from "./deepseek";
-import { getDeepSeekCredential } from "./credentials";
+import {
+  getDeepSeekCredential,
+} from "./credentials";
 
 export {
   AGENTS,
@@ -149,11 +151,11 @@ export async function resolveAgent(
 }
 
 /** Validate the requested model and effort against the allowlist, then wrap it. */
-function bind(
+async function bind(
   status: AgentStatus,
   model?: string,
   effort?: string,
-): ResolveAgentResult {
+): Promise<ResolveAgentResult> {
   if (status.transport === "api") {
     const selectedModel = model || status.api?.defaultModel;
     const choice = status.model?.options.find((option) => option.id === selectedModel);
@@ -177,7 +179,7 @@ function bind(
     if (!status.api || status.api.provider !== "deepseek") {
       return { ok: false, reason: "unavailable", message: "API agent is not configured" };
     }
-    const credential = getDeepSeekCredential();
+    const credential = await getDeepSeekCredential();
     if (!credential) {
       return {
         ok: false,

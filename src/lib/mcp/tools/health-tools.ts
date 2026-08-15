@@ -23,6 +23,7 @@ export function registerHealthTools(server: McpServer): void {
         "Read the guide: get_authoring_guide.",
       inputSchema: {
         concept: z.string().min(1).describe("The topic you intend to write about"),
+        limit: z.number().int().min(1).max(50).optional(),
         cwd: z.string().optional(),
       },
       outputSchema: {
@@ -36,11 +37,22 @@ export function registerHealthTools(server: McpServer): void {
           })
           .optional(),
         score: z.number().optional(),
+        matches: z.array(
+          z.object({
+            page: z.object({
+              id: z.string(),
+              slug: z.string(),
+              title: z.string(),
+              url: z.string(),
+            }),
+            score: z.number(),
+          }),
+        ),
       },
     },
-    async ({ concept, cwd: callCwd }) =>
+    async ({ concept, limit, cwd: callCwd }) =>
       guard(async () => {
-        const result = await checkDedupOp(concept, callCwd);
+        const result = await checkDedupOp(concept, callCwd, { limit });
         const summary = result.duplicate
           ? `Duplicate of "${result.page.title}" (${result.page.url}) — update that page instead of creating a new one.`
           : `No duplicate — authoring a new page is appropriate.`;

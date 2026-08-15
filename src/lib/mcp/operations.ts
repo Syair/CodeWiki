@@ -26,13 +26,14 @@ import {
 } from "@/lib/source/window";
 import {
   capabilitySearchHits,
+  CAPABILITY_SEARCH_MAX,
   type CapabilityHit,
 } from "@/lib/wiki/capability-search";
 import {
   buildCoverageReport,
   type CoverageReport,
 } from "@/lib/wiki/coverage";
-import { findDuplicate } from "@/lib/wiki/expand";
+import { findDuplicates } from "@/lib/wiki/expand";
 import { pageRef, type PageRef } from "@/lib/wiki/expand-service";
 import { findRelatedHits, type RelatedHit } from "@/lib/wiki/find-related";
 import { listSlugs, readPage } from "@/lib/wiki/read";
@@ -52,6 +53,7 @@ import {
   citingPagesFor,
   loadRoutingMap,
   loadOrBuildRoutingMap,
+  loadOrBuildRoutingMapReadOnly,
   routingMapPageById,
   slimRoutingMap,
   type SlimRoutingMap,
@@ -59,6 +61,13 @@ import {
 
 export type { CapabilityHit, RelatedHit };
 export { resolveAgentWikiTarget };
+
+export const MCP_QUERY_LIMIT_MAX = 50;
+export const MCP_QUERY_OFFSET_MAX = 1_000_000;
+
+function boundedLimit(value: number | undefined, fallback: number): number {
+  return Math.max(1, Math.min(MCP_QUERY_LIMIT_MAX, value ?? fallback));
+}
 
 /**
  * A caller-facing error the MCP layer should surface as a tool result with
@@ -81,18 +90,22 @@ export class McpUserError extends Error {
 export async function capabilitySearchOp(
   query: string,
   callCwd?: string,
+  opts: { limit?: number } = {},
 ): Promise<CapabilityHit[]> {
   const { cwd, wikiDir } = await resolveAgentWikiTarget(callCwd);
-  return capabilitySearchHits(cwd, wikiDir, query);
+  return capabilitySearchHits(cwd, wikiDir, query, {
+    limit: Math.min(CAPABILITY_SEARCH_MAX, boundedLimit(opts.limit, 8)),
+  });
 }
 
 /** Query→page text search over the routing map (read-only). */
 export async function findRelatedOp(
   query: string,
   callCwd?: string,
+  opts: { limit?: number } = {},
 ): Promise<RelatedHit[]> {
   const { wikiDir } = await resolveAgentWikiTarget(callCwd);
-  return findRelatedHits(wikiDir, query);
+  return findRelatedHits(wikiDir, query, { limit: boundedLimit(opts.limit, 8) });
 }
 
 export type PageView = {
@@ -177,9 +190,63 @@ export async function getSourceOp(
  * {@link slimRoutingMap}). The committed `index.json` still carries every field
  * for offline drift; this trims only what an agent reads.
  */
-export async function getRoutingMapOp(callCwd?: string): Promise<SlimRoutingMap> {
+export type RoutingMapQueryOptions = {
+  limit?: number;
+  offset?: number;
+  filter?: string;
+};
+
+export type PaginatedSlimRoutingMap = SlimRoutingMap & {
+  pagination: {
+    limit: number;
+    offset: number;
+    total: number;
+    hasMore: boolean;
+    nextOffset: number | null;
+    filter: string | null;
+  };
+};
+
+export async function getRoutingMapOp(
+  callCwd?: string,
+  opts: RoutingMapQueryOptions = {},
+): Promise<PaginatedSlimRoutingMap> {
   const { wikiDir } = await resolveAgentWikiTarget(callCwd);
-  return slimRoutingMap(await loadOrBuildRoutingMap(wikiDir));
+  const projected = slimRoutingMap(await loadOrBuildRoutingMapReadOnly(wikiDir));
+  const full: SlimRoutingMap = {
+    version: projected.version,
+    pages: [...projected.pages].sort(
+      (a, b) => a.slug.localeCompare(b.slug) || a.id.localeCompare(b.id),
+    ),
+  };
+  const limit = boundedLimit(opts.limit, MCP_QUERY_LIMIT_MAX);
+  const offset = Math.max(
+    0,
+    Math.min(MCP_QUERY_OFFSET_MAX, Math.floor(opts.offset ?? 0)),
+  );
+  const filter = opts.filter?.trim().toLowerCase() || null;
+  const filtered = filter
+    ? full.pages.filter((page) =>
+        [page.id, page.slug, page.path, page.title, page.type, page.purpose]
+          .join(" ")
+          .toLowerCase()
+          .includes(filter),
+      )
+    : full.pages;
+  const pages = filtered.slice(offset, offset + limit);
+  const hasMore = offset + pages.length < filtered.length;
+  return {
+    version: full.version,
+    pages,
+    pagination: {
+      limit,
+      offset,
+      total: filtered.length,
+      hasMore,
+      nextOffset: hasMore ? offset + pages.length : null,
+      filter,
+    },
+  };
 }
 
 /** Page slugs, for resource listing under `codewiki://page/{slug}`. */
@@ -191,8 +258,13 @@ export async function listPageSlugs(callCwd?: string): Promise<string[]> {
 export type { AffectedPage, SavePageInput, SavePageOutcome };
 
 export type DedupResult =
-  | { duplicate: true; page: PageRef; score: number }
-  | { duplicate: false };
+  | {
+      duplicate: true;
+      page: PageRef;
+      score: number;
+      matches: { page: PageRef; score: number }[];
+    }
+  | { duplicate: false; matches: { page: PageRef; score: number }[] };
 
 /**
  * **Dedup check** (ADR-0027, read-only; renamed from "coverage check" by
@@ -203,13 +275,18 @@ export type DedupResult =
 export async function checkDedupOp(
   concept: string,
   callCwd?: string,
+  opts: { limit?: number } = {},
 ): Promise<DedupResult> {
   const { wikiDir } = await resolveAgentWikiTarget(callCwd);
-  const map = await loadOrBuildRoutingMap(wikiDir);
-  const hit = findDuplicate(map, concept);
+  const map = await loadOrBuildRoutingMapReadOnly(wikiDir);
+  const matches = findDuplicates(map, concept, {
+    threshold: 0.6,
+    limit: boundedLimit(opts.limit, 8),
+  }).map((hit) => ({ page: pageRef(hit.entry), score: hit.score }));
+  const hit = matches[0];
   return hit
-    ? { duplicate: true, page: pageRef(hit.entry), score: hit.score }
-    : { duplicate: false };
+    ? { duplicate: true, page: hit.page, score: hit.score, matches }
+    : { duplicate: false, matches };
 }
 
 /**

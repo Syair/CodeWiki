@@ -446,6 +446,7 @@ export function CoverageMapPreview({ initialView }: { initialView: CoverageMapVi
     try {
       const params = new URLSearchParams({ node: node.id });
       if (node.parentId) params.set("parent", node.parentId);
+      if (view.snapshotToken) params.set("snapshot", view.snapshotToken);
       const responsePromise = fetch(`/api/coverage-map?${params}`, {
         cache: "no-store",
         signal: controller.signal,

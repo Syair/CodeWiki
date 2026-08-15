@@ -22,6 +22,18 @@ describe("DeepSeek credential store", () => {
     await rm(home, { recursive: true, force: true });
   });
 
+  it("keeps all secret-file reads asynchronous", async () => {
+    const source = await readFile(new URL("./credentials.ts", import.meta.url), "utf8");
+    expect(source).not.toContain("readFileSync");
+    expect(source).not.toContain("readStoredSync");
+    process.env.DEEPSEEK_API_KEY = "sk-environment";
+    const credentials = await import("./credentials");
+    expect(await credentials.getDeepSeekCredential()).toEqual({
+      apiKey: "sk-environment",
+      source: "environment",
+    });
+  });
+
   it("persists a key outside the project and reads it back without exposing it in status", async () => {
     const credentials = await import("./credentials");
     const secret = "sk-deepseek-stored-secret";
@@ -29,15 +41,15 @@ describe("DeepSeek credential store", () => {
     await credentials.saveDeepSeekCredential(secret);
 
     expect(credentials.credentialStorePath()).toBe(join(home, ".codewiki", "secrets.json"));
-    expect(credentials.getDeepSeekCredential()).toEqual({
+    expect(await credentials.getDeepSeekCredential()).toEqual({
       apiKey: secret,
       source: "stored",
     });
-    expect(credentials.getDeepSeekCredentialStatus()).toEqual({
+    expect(await credentials.getDeepSeekCredentialStatus()).toEqual({
       configured: true,
       source: "stored",
     });
-    expect(JSON.stringify(credentials.getDeepSeekCredentialStatus())).not.toContain(secret);
+    expect(JSON.stringify(await credentials.getDeepSeekCredentialStatus())).not.toContain(secret);
   });
 
   it("reads a valid legacy CodeWiki file and migrates it during a locked save", async () => {
@@ -47,7 +59,7 @@ describe("DeepSeek credential store", () => {
     const legacy = JSON.stringify({ version: 1, providers: { deepseek: { apiKey: secret } } });
     await writeFile(legacyPath, legacy, "utf8");
 
-    expect(credentials.getDeepSeekCredential()).toEqual({
+    expect(await credentials.getDeepSeekCredential()).toEqual({
       apiKey: secret,
       source: "stored",
     });
@@ -77,7 +89,7 @@ describe("DeepSeek credential store", () => {
       "utf8",
     );
 
-    expect(credentials.getDeepSeekCredential()).toEqual({
+    expect(await credentials.getDeepSeekCredential()).toEqual({
       apiKey: "sk-owned-value",
       source: "stored",
     });
@@ -91,7 +103,7 @@ describe("DeepSeek credential store", () => {
     const legacyPath = join(home, "secrets.json");
     await writeFile(legacyPath, legacy, "utf8");
 
-    expect(credentials.getDeepSeekCredential()).toBeNull();
+    expect(await credentials.getDeepSeekCredential()).toBeNull();
     await expect(stat(credentials.credentialStorePath())).rejects.toMatchObject({ code: "ENOENT" });
 
     await credentials.saveDeepSeekCredential("sk-new-location");
@@ -112,10 +124,10 @@ describe("DeepSeek credential store", () => {
     });
     await writeFile(legacyPath, legacy, "utf8");
 
-    expect(credentials.getDeepSeekCredential()?.apiKey).toBe("sk-legacy-to-remove");
+    expect((await credentials.getDeepSeekCredential())?.apiKey).toBe("sk-legacy-to-remove");
     await credentials.removeStoredDeepSeekCredential();
 
-    expect(credentials.getDeepSeekCredential()).toBeNull();
+    expect(await credentials.getDeepSeekCredential()).toBeNull();
     expect(await readFile(legacyPath, "utf8")).toBe(legacy);
   });
 
@@ -135,7 +147,7 @@ describe("DeepSeek credential store", () => {
     await credentials.saveDeepSeekCredential("sk-stored");
     process.env.DEEPSEEK_API_KEY = "sk-environment";
 
-    expect(credentials.getDeepSeekCredential()).toEqual({
+    expect(await credentials.getDeepSeekCredential()).toEqual({
       apiKey: "sk-environment",
       source: "environment",
     });
@@ -148,7 +160,7 @@ describe("DeepSeek credential store", () => {
 
     await credentials.saveDeepSeekCredential("sk-second");
 
-    expect(credentials.getDeepSeekCredential()).toEqual({
+    expect(await credentials.getDeepSeekCredential()).toEqual({
       apiKey: "sk-second",
       source: "stored",
     });
@@ -165,7 +177,7 @@ describe("DeepSeek credential store", () => {
     await expect(stat(credentials.credentialStorePath())).rejects.toMatchObject({
       code: "ENOENT",
     });
-    expect(credentials.getDeepSeekCredentialStatus()).toEqual({
+    expect(await credentials.getDeepSeekCredentialStatus()).toEqual({
       configured: false,
       source: null,
     });
@@ -176,7 +188,7 @@ describe("DeepSeek credential store", () => {
     await mkdir(dirname(credentials.credentialStorePath()), { recursive: true });
     await writeFile(credentials.credentialStorePath(), '{"version":1,"providers":', "utf8");
 
-    expect(credentials.getDeepSeekCredentialStatus()).toEqual({
+    expect(await credentials.getDeepSeekCredentialStatus()).toEqual({
       configured: false,
       source: null,
     });

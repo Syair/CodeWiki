@@ -549,7 +549,14 @@ export async function citingPagesFor(
   posixPath: string,
   excludeSlug: string | null = null,
 ): Promise<{ id: string; slug: string; title: string }[]> {
-  return citingPages(await loadOrBuildRoutingMap(wikiDir), posixPath, excludeSlug);
+  // Source windows are read-only GETs.  A missing or stale derived index is
+  // rebuilt in memory; never create `.codewiki/` or replace `index.json` as a
+  // side effect of opening source.
+  return citingPages(
+    await loadOrBuildRoutingMapReadOnly(wikiDir),
+    posixPath,
+    excludeSlug,
+  );
 }
 
 function distinct(values: string[]): string[] {
@@ -787,6 +794,17 @@ export async function loadOrBuildRoutingMap(
     return buildStableRoutingMap(wikiDir);
   }
   return writeRoutingMap(wikiDir);
+}
+
+/**
+ * Explicit read-only map access for GETs and other pure readers.  Keeping the
+ * non-persisting mode behind a named seam makes accidental cache writes in a
+ * request path easy to spot in review.
+ */
+export async function loadOrBuildRoutingMapReadOnly(
+  wikiDir: string,
+): Promise<RoutingMap> {
+  return loadOrBuildRoutingMap(wikiDir, { persist: false });
 }
 
 /**

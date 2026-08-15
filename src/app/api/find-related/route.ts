@@ -2,11 +2,10 @@
  * POST /api/find-related — Button A retrieval (ADR-0014).
  *
  * Retrieval-only: given selected text (or any query), return the top related
- * pages from the routing map as page refs. No agent spawn, no page written —
- * though `findRelatedHits` goes through the routing map's load-or-build, which
- * persists a missing `index.json` (COD-47). This is the "already covered, jump
- * there" half of the selection pair; Button B's expand is the "not covered,
- * generate it" half.
+ * pages from the routing map as page refs. No agent spawn, no page or derived
+ * index written — a missing/stale map is rebuilt ephemerally. This is the
+ * "already covered, jump there" half of the selection pair; Button B's expand
+ * is the "not covered, generate it" half.
  */
 
 import { NextResponse } from "next/server";
@@ -23,8 +22,8 @@ export async function POST(req: Request) {
     const query = typeof body.query === "string" ? body.query.trim() : "";
     if (!query) throw new HttpError(400, "Missing query");
 
-    // A wire-supplied `cwd` picks the wiki this reads (and, via the routing
-    // map's load-or-build, may write) — so it must be a registered project.
+    // A wire-supplied `cwd` picks the wiki this reads — so it must be a
+    // registered project even though this read never writes the map.
     const { wikiDir } = await requireProjectTarget({
       cwd: typeof body.cwd === "string" ? body.cwd : undefined,
     });

@@ -30,12 +30,16 @@ export function registerReadTools(server: McpServer): void {
       title: "Find related pages",
       description:
         "Query→page text search over the wiki. Returns the pages whose titles best match the query (empty list when nothing is related).",
-      inputSchema: { query: z.string().min(1), cwd: z.string().optional() },
+      inputSchema: {
+        query: z.string().min(1),
+        limit: z.number().int().min(1).max(50).optional(),
+        cwd: z.string().optional(),
+      },
       outputSchema: { related: z.array(z.object(relatedHitShape)) },
     },
-    async ({ query, cwd: callCwd }) =>
+    async ({ query, limit, cwd: callCwd }) =>
       guard(async () => {
-        const related = await findRelatedOp(query, callCwd);
+        const related = await findRelatedOp(query, callCwd, { limit });
         const summary = related.length
           ? `${related.length} related page(s): ${related.map((r) => r.title).join(", ")}`
           : "No related pages.";
@@ -61,6 +65,7 @@ export function registerReadTools(server: McpServer): void {
         "capability covers this; only then write a new function.",
       inputSchema: {
         query: z.string().min(1).describe("What the code should do, in plain words"),
+        limit: z.number().int().min(1).max(50).optional(),
         cwd: z.string().optional(),
       },
       outputSchema: {
@@ -79,9 +84,9 @@ export function registerReadTools(server: McpServer): void {
         ),
       },
     },
-    async ({ query, cwd: callCwd }) =>
+    async ({ query, limit, cwd: callCwd }) =>
       guard(async () => {
-        const capabilities = await capabilitySearchOp(query, callCwd);
+        const capabilities = await capabilitySearchOp(query, callCwd, { limit });
         const summary = capabilities.length
           ? capabilities
               .map((c) => {
@@ -135,11 +140,16 @@ export function registerReadTools(server: McpServer): void {
       title: "Get the routing map",
       description:
         "Return the wiki's navigation contract as JSON — pages (id, title, type), the forest (parent), the code files each page cites, and its capabilities. Slimmed for the wire (no drift hashes or reverse index); use get_source for code→pages lookups. A tool mirror of the codewiki://routing-map resource.",
-      inputSchema: { cwd: z.string().optional() },
+      inputSchema: {
+        limit: z.number().int().min(1).max(50).optional(),
+        offset: z.number().int().min(0).max(1000000).optional(),
+        filter: z.string().max(200).optional(),
+        cwd: z.string().optional(),
+      },
     },
-    async ({ cwd: callCwd }) =>
+    async ({ limit, offset, filter, cwd: callCwd }) =>
       guard(async () => {
-        const map = await getRoutingMapOp(callCwd);
+        const map = await getRoutingMapOp(callCwd, { limit, offset, filter });
         return {
           content: text(JSON.stringify(map, null, 2)),
           structuredContent: map as unknown as Record<string, unknown>,

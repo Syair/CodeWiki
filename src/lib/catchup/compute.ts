@@ -12,8 +12,8 @@
  *   - headline:      commit/file counts + the baseline, for scale at a glance
  */
 
+import { relative, resolve } from "node:path";
 import { systemGit, type GitPort } from "@/lib/git";
-import { WIKI_DIR } from "@/lib/wiki/layout";
 import { loadWikiPages, type LoadedPage as WikiLoadedPage } from "@/lib/wiki/wiki-pages";
 import {
   checkPageDrift,
@@ -90,9 +90,24 @@ function emptyReport(
 /** The wiki documents code, not itself — changes inside `.codewiki/` are
  * never code-delta or blind spots, so drop them from the changed set. This is
  * catch-up's blind-spot policy, deliberately not the GitPort's. */
-function dropWikiPaths(changed: Set<string>): Set<string> {
-  const wikiPrefix = `${WIKI_DIR}/`;
-  return new Set([...changed].filter((p) => !p.startsWith(wikiPrefix)));
+function dropWikiPaths(
+  changed: Set<string>,
+  cwd: string,
+  wikiDir: string,
+): Set<string> {
+  // Git reports repository-relative POSIX paths, while ADR-0023 permits the
+  // wiki output to live at an arbitrary in-repo path (or outside the repo).
+  // Derive the prefix from the resolved target instead of assuming `.codewiki`.
+  const rel = relative(resolve(cwd), resolve(wikiDir)).replace(/\\/g, "/");
+  const wikiPrefix = rel && rel !== "." && !rel.startsWith("../") && rel !== ".."
+    ? `${rel.replace(/^\.\//, "")}/`
+    : null;
+  const normalized = [...changed].map(posix);
+  return new Set(
+    normalized.filter((path) =>
+      wikiPrefix ? path !== wikiPrefix.slice(0, -1) && !path.startsWith(wikiPrefix) : true,
+    ),
+  );
 }
 
 type LoadedPage = {
@@ -179,10 +194,11 @@ export async function computeCatchup(
     return emptyReport(sinceSha, head, true);
   }
   // Keep the unfiltered Git result in the drift cache. Catch-up excludes its
-  // own `.codewiki/` artifacts for coverage, but drift's baseline semantics
+  // configured wiki-output artifacts for coverage, but drift's baseline semantics
   // still need the raw changed set when checking a page's references.
-  const changedCache = new Map<string, Set<string> | null>([[sinceSha, changedRaw]]);
-  const changed = dropWikiPaths(changedRaw);
+  const normalizedChangedRaw = new Set([...changedRaw].map(posix));
+  const changedCache = new Map<string, Set<string> | null>([[sinceSha, normalizedChangedRaw]]);
+  const changed = dropWikiPaths(normalizedChangedRaw, cwd, wikiDir);
 
   const pages = await loadPages(wikiDir, deps?.pages);
 

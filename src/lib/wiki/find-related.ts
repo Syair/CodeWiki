@@ -15,7 +15,7 @@
  */
 
 import type { RoutingMap } from "@/lib/wiki/routing-map";
-import { loadOrBuildRoutingMap } from "@/lib/wiki/routing-map";
+import { loadOrBuildRoutingMapReadOnly } from "@/lib/wiki/routing-map";
 import {
   overlapCoefficient,
   tokenize,
@@ -56,9 +56,13 @@ export type RelatedHit = {
 export async function findRelatedHits(
   wikiDir: string,
   query: string,
+  opts: { limit?: number; minScore?: number } = {},
 ): Promise<RelatedHit[]> {
-  const map = await loadOrBuildRoutingMap(wikiDir);
-  return findRelated(map, query, { limit: 8 }).map(({ entry, score }) => ({
+  const map = await loadOrBuildRoutingMapReadOnly(wikiDir);
+  return findRelated(map, query, {
+    limit: opts.limit ?? 8,
+    minScore: opts.minScore,
+  }).map(({ entry, score }) => ({
     id: entry.id,
     slug: entry.slug,
     title: entry.title,

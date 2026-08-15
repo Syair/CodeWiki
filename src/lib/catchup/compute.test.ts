@@ -227,6 +227,47 @@ describe("computeCatchup", () => {
       "src/auth/session.ts",
     ]);
   });
+
+  it("drops a custom in-repo output path with normalized Windows separators", async () => {
+    const customWiki = join(dir, "docs", "wiki");
+    await mkdir(customWiki, { recursive: true });
+    await writeFile(
+      join(customWiki, "custom-page.mdx"),
+      ["---", "id: CUSTOM", "title: Custom", "type: flow", `generated_at_sha: ${baseSha}`, "references: []", "---", "", "Body", ""].join("\n"),
+      "utf8",
+    );
+    const pages = await loadWikiPages(customWiki);
+    const report = await computeCatchup(dir, customWiki, baseSha, {
+      pages,
+      git: createFakeGit({
+        headSha: baseSha,
+        changedFiles: ["docs\\wiki\\custom-page.mdx"],
+        commitCount: 1,
+      }),
+    });
+    expect(report.changedFileCount).toBe(0);
+    expect(report.blindSpots).toEqual([]);
+  });
+
+  it("does not filter source-relative paths when output is outside the repo", async () => {
+    const externalWiki = await mkdtemp(join(tmpdir(), "codewiki-catchup-external-"));
+    try {
+      const report = await computeCatchup(dir, externalWiki, baseSha, {
+        pages: [],
+        git: createFakeGit({
+          headSha: baseSha,
+          changedFiles: ["docs/wiki/custom-page.mdx"],
+          commitCount: 1,
+        }),
+      });
+      expect(report.changedFileCount).toBe(1);
+      expect(report.blindSpots).toEqual([
+        { dir: "docs", files: ["docs/wiki/custom-page.mdx"] },
+      ]);
+    } finally {
+      await rm(externalWiki, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("modalGeneratedSha", () => {

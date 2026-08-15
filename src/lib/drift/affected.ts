@@ -13,7 +13,12 @@
  */
 
 import { systemGit, type GitPort } from "@/lib/git";
-import { loadWikiPages } from "@/lib/wiki/wiki-pages";
+import { splitPage } from "./frontmatter";
+import { readPage } from "@/lib/wiki/read";
+import {
+  loadOrBuildRoutingMapReadOnly,
+  routingMapPageById,
+} from "@/lib/wiki/routing-map";
 import {
   checkPageDrift,
   createSweepResolver,
@@ -70,22 +75,45 @@ export async function checkDriftForPaths(
           `Pass explicit paths instead.`,
       };
     }
-    targets = dirty;
+    targets = dirty.map(posix);
   }
 
   if (targets.length === 0) return { ok: true, paths: [], pages: [] };
   const targetSet = new Set(targets);
 
+  // The reverse index narrows the read set to pages that actually cite one of
+  // the requested paths.  The old sweep parsed every wiki page before
+  // discarding unrelated ones, which made a one-file check scale with the
+  // whole wiki.  This is read-only: a missing/stale index is rebuilt in memory.
+  const map = await loadOrBuildRoutingMapReadOnly(wikiDir);
+  const candidateIds = new Set(
+    targets.flatMap((path) => map.byFile[posix(path)] ?? []),
+  );
+  if (candidateIds.size === 0) return { ok: true, paths: targets, pages: [] };
+  const candidates = [...candidateIds]
+    .map((id) => routingMapPageById(map, id))
+    .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+    .sort((a, b) => a.slug.localeCompare(b.slug));
+
   const pages: AffectedPage[] = [];
   const changedCache = new Map<string, Set<string> | null>();
   const files = opts?.files ?? new Map();
   const resolver = opts?.resolver ?? createSweepResolver();
-  for (const page of await loadWikiPages(wikiDir)) {
-    const fm = page.frontmatter;
+  for (const entry of candidates) {
+    const page = await readPage(entry.slug, wikiDir);
+    const fm = page ? splitPage(page.source)?.frontmatter ?? null : null;
     if (!fm) continue;
-    if (!fm.references.some((r) => targetSet.has(posix(r.path)))) continue;
 
-    const report = await checkPageDrift(fm, cwd, changedCache, {
+    // The response contract is about the requested paths. Restrict the
+    // canonical drift roll-up to those references too; an unrelated broken
+    // citation must not make a targeted check report `broken`.
+    const selectedReferences = fm.references.filter((ref) =>
+      targetSet.has(posix(ref.path)),
+    );
+    if (selectedReferences.length === 0) continue;
+    const selectedFrontmatter = { ...fm, references: selectedReferences };
+
+    const report = await checkPageDrift(selectedFrontmatter, cwd, changedCache, {
       coarse: fm.type === "overview",
       git,
       files,
@@ -93,7 +121,7 @@ export async function checkDriftForPaths(
     });
     pages.push({
       id: fm.id ?? null,
-      slug: page.slug,
+      slug: entry.slug,
       title: fm.title,
       state: report.state,
       refs: report.refs,

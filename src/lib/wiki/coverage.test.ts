@@ -1,13 +1,16 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeGit, type GitPort } from "@/lib/git";
 import { buildRoutingMap, type PageInput } from "./routing-map";
 import {
+  _clearCoverageGraphSnapshots,
   _clearCoverageGraphCache,
   buildCoverageGraph,
+  createCoverageGraphSnapshot,
   computeCoverage,
+  getCoverageGraphSnapshot,
 } from "./coverage";
 import { readImportGraphArtifact } from "./import-graph-cache";
 import { buildImportEdges, type ImportEdge } from "./code-graph/imports";
@@ -106,6 +109,63 @@ describe("computeCoverage tiers", () => {
     });
     expect(report.files).toHaveLength(1);
     expect(report.files[0]).toMatchObject({ path: "src/a.ts", tier: "documented" });
+  });
+
+  it("uses the same barrel-pruned degree for gaps and map snapshots", () => {
+    const map = buildRoutingMap([]);
+    const report = computeCoverage({
+      universe: ["src/index.ts", "src/real.ts"],
+      edges: [edge("src/index.ts", "src/real.ts")],
+      map,
+    });
+    expect(report.gaps).toEqual([
+      { path: "src/index.ts", tier: "unmapped", degree: 0, area: null },
+      { path: "src/real.ts", tier: "unmapped", degree: 0, area: null },
+    ]);
+  });
+});
+
+describe("Coverage graph snapshots", () => {
+  const target = { cwd: "/repo", wikiDir: "/repo/.codewiki" };
+  const graph = (): import("./coverage").CoverageGraph => {
+    const map = buildRoutingMap([]);
+    const edges = [edge("src/a.ts", "src/b.ts")];
+    const report = computeCoverage({ universe: ["src/a.ts", "src/b.ts"], edges, map });
+    return { report, edges, map };
+  };
+
+  beforeEach(() => {
+    _clearCoverageGraphSnapshots();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+  });
+  afterEach(() => {
+    _clearCoverageGraphSnapshots();
+    vi.useRealTimers();
+  });
+
+  it("serves an exact snapshot without invoking graph identity/build work", () => {
+    const original = graph();
+    const token = createCoverageGraphSnapshot(original, target);
+    expect(getCoverageGraphSnapshot(token, target)).toBe(original);
+    // A different target cannot use another project's handle.
+    expect(getCoverageGraphSnapshot(token, { ...target, cwd: "/other" })).toBeNull();
+  });
+
+  it("expires handles, refreshes recency, and bounds the LRU", () => {
+    const first = createCoverageGraphSnapshot(graph(), target);
+    const handles = [first];
+    for (let index = 0; index < 7; index++) handles.push(createCoverageGraphSnapshot(graph(), target));
+    // Touch the oldest entry so the next insertion evicts the second-oldest,
+    // proving reads refresh recency rather than merely validating existence.
+    expect(getCoverageGraphSnapshot(first, target)).not.toBeNull();
+    // The oldest untouched entry is evicted once the ninth session arrives.
+    const replacement = createCoverageGraphSnapshot(graph(), target);
+    expect(getCoverageGraphSnapshot(handles[1], target)).toBeNull();
+    expect(getCoverageGraphSnapshot(first, target)).not.toBeNull();
+    expect(getCoverageGraphSnapshot(replacement, target)).not.toBeNull();
+    vi.advanceTimersByTime(5 * 60 * 1000 + 1);
+    expect(getCoverageGraphSnapshot(replacement, target)).toBeNull();
   });
 });
 

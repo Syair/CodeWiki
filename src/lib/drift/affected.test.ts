@@ -1,11 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeGit } from "@/lib/git";
 import { captureReferenceHashes } from "./capture";
 import { checkDriftForPaths } from "./affected";
 import type { FileCache } from "./check";
+import { routingMapPath } from "@/lib/wiki/layout";
 
 const TS_FILE = `export function login(user: string): boolean {
   return user.length > 0;
@@ -197,6 +198,46 @@ describe("checkDriftForPaths", () => {
       git: createFakeGit({}),
     });
     expect(uncited.ok && uncited.pages).toEqual([]);
+  });
+
+  it("narrows through the reverse index, keeps only requested refs, and sorts pages", async () => {
+    const source = [
+      "---",
+      "id: ZED",
+      "title: Zed",
+      "type: flow",
+      "generated_at_sha: abc1234",
+      "references:",
+      "  - kind: file",
+      "    path: src/auth.ts",
+      "  - kind: file",
+      "    path: src/missing.ts",
+      "---",
+      "",
+      "# Zed",
+      "",
+    ].join("\n");
+    const captured = await captureReferenceHashes(source, cwd);
+    await writeFile(join(wikiDir, "zed.mdx"), captured, "utf8");
+    await writeCapturedPage(cwd, wikiDir, "alpha", {
+      title: "Alpha",
+      path: "src/auth.ts",
+      symbol: "login",
+    });
+    await writeFile(join(wikiDir, "unrelated.mdx"), "not frontmatter\n", "utf8");
+
+    const result = await checkDriftForPaths(cwd, wikiDir, ["src/auth.ts"], {
+      git: createFakeGit({ changedFiles: ["src/auth.ts"] }),
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.pages.map((page) => page.slug)).toEqual(["alpha", "zed"]);
+    expect(result.pages[1]?.refs).toHaveLength(1);
+    expect(result.pages[1]?.refs[0]?.ref.path).toBe("src/auth.ts");
+    // The unrelated missing reference is excluded before roll-up, so it cannot
+    // turn this targeted check into a broken page.
+    expect(result.pages[1]?.state).not.toBe("broken");
+    await expect(stat(routingMapPath(wikiDir))).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("fails with no-git when dirty files can't be determined and no paths given", async () => {

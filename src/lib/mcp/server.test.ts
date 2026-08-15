@@ -130,6 +130,44 @@ describe("createCodewikiMcpServer", () => {
     expect(entry.symbols).toBeUndefined();
     expect(entry.files).toBeUndefined();
     expect(entry.lines).toBeUndefined();
+    expect(map.pagination).toMatchObject({ limit: 50, offset: 0, total: 2, hasMore: false });
+  });
+
+  it("paginates and filters get_routing_map deterministically", async () => {
+    const { client } = await connect();
+    const first = await client.callTool({
+      name: "get_routing_map",
+      arguments: { limit: 1, offset: 0 },
+    });
+    const firstMap = first.structuredContent as {
+      pages: { slug: string }[];
+      pagination: { total: number; hasMore: boolean; nextOffset: number | null };
+    };
+    expect(firstMap.pages.map((page) => page.slug)).toEqual(["login-flow"]);
+    expect(firstMap.pagination).toMatchObject({
+      total: 2,
+      hasMore: true,
+      nextOffset: 1,
+    });
+
+    const second = await client.callTool({
+      name: "get_routing_map",
+      arguments: { limit: 1, offset: firstMap.pagination.nextOffset },
+    });
+    const secondMap = second.structuredContent as {
+      pages: { slug: string }[];
+      pagination: { total: number; hasMore: boolean; nextOffset: number | null };
+    };
+    expect(secondMap.pages.map((page) => page.slug)).toEqual(["retry-logic"]);
+    expect(secondMap.pagination).toMatchObject({ total: 2, hasMore: false, nextOffset: null });
+
+    const filtered = await client.callTool({
+      name: "get_routing_map",
+      arguments: { filter: "LOGIN" },
+    });
+    expect(
+      (filtered.structuredContent as { pages: { slug: string }[] }).pages.map((page) => page.slug),
+    ).toEqual(["login-flow"]);
   });
 
   it("serves the routing-map resource", async () => {
@@ -138,6 +176,27 @@ describe("createCodewikiMcpServer", () => {
     expect(res.contents[0].mimeType).toBe("application/json");
     const map = JSON.parse((res.contents[0] as { text: string }).text);
     expect(map.pages).toHaveLength(2);
+    expect(map.pagination).toMatchObject({ offset: 0, total: 2, hasMore: false });
+  });
+
+  it("serves query routing-map pages and rejects invalid continuation values", async () => {
+    const { client } = await connect();
+    const page = await client.readResource({
+      uri: "codewiki://routing-map?limit=1&offset=1",
+    });
+    const map = JSON.parse((page.contents[0] as { text: string }).text) as {
+      pages: { slug: string }[];
+      pagination: { offset: number; nextOffset: number | null };
+    };
+    expect(map.pages.map((entry) => entry.slug)).toEqual(["retry-logic"]);
+    expect(map.pagination).toMatchObject({ offset: 1, nextOffset: null });
+
+    await expect(
+      client.readResource({ uri: "codewiki://routing-map?limit=not-an-int" }),
+    ).rejects.toThrow();
+    await expect(
+      client.readResource({ uri: "codewiki://routing-map?offset=-1" }),
+    ).rejects.toThrow();
   });
 
   it("serves a page resource by slug", async () => {
@@ -361,10 +420,11 @@ describe("createCodewikiMcpServer", () => {
   });
 
   it("check_dedup answers the dedup precheck without writing", async () => {
+    await page(cwd, "login-alt", "Login alternative");
     const { client } = await connect({ readOnly: true }); // read-only survives
     const hit = await client.callTool({
       name: "check_dedup",
-      arguments: { concept: "login flow" },
+      arguments: { concept: "login", limit: 2 },
     });
     expect(hit.isError).toBeFalsy();
     const dup = hit.structuredContent as {
@@ -372,7 +432,17 @@ describe("createCodewikiMcpServer", () => {
       page?: { slug: string };
     };
     expect(dup.duplicate).toBe(true);
-    expect(dup.page?.slug).toBe("login-flow");
+    expect(dup.page?.slug).toBe("login-alt");
+    expect((dup as { matches?: { page: { slug: string }; score: number }[] }).matches).toEqual([
+      expect.objectContaining({
+        page: expect.objectContaining({ slug: "login-alt" }),
+        score: 1,
+      }),
+      expect.objectContaining({
+        page: expect.objectContaining({ slug: "login-flow" }),
+        score: 1,
+      }),
+    ]);
 
     const miss = await client.callTool({
       name: "check_dedup",

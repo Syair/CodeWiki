@@ -25,11 +25,16 @@
  * wrapper (`capabilitySearchHits`) is what the MCP operation calls.
  */
 
-import { checkReference, type RefStatus } from "@/lib/drift/check";
-import { defaultSymbolResolver, type SymbolResolver } from "@/lib/drift/treesitter";
+import {
+  checkReference,
+  createSweepResolver,
+  type FileCache,
+  type RefStatus,
+} from "@/lib/drift/check";
+import { type SymbolResolver } from "@/lib/drift/treesitter";
 import { capabilityReference, type Capability, type CapabilityStatus } from "./schema";
 import {
-  loadOrBuildRoutingMap,
+  loadOrBuildRoutingMapReadOnly,
   symbolUnit,
   type RoutingMap,
   type RoutingMapEntry,
@@ -122,6 +127,9 @@ export type CapabilityHit = {
   stale: boolean;
 };
 
+export const CAPABILITY_SEARCH_MAX = 50;
+const CAPABILITY_REFERENCE_CONCURRENCY = 8;
+
 /**
  * Capability search over the wiki at `wikiDir`, drift-checked against the
  * source at `cwd`. Scores more candidates than the limit, drops the Broken
@@ -133,37 +141,62 @@ export async function capabilitySearchHits(
   cwd: string,
   wikiDir: string,
   query: string,
-  opts: { limit?: number; resolver?: SymbolResolver } = {},
+  opts: {
+    limit?: number;
+    resolver?: SymbolResolver;
+    /** Build one resolver for this request when the caller needs a production seam. */
+    resolverFactory?: () => SymbolResolver;
+    files?: FileCache;
+  } = {},
 ): Promise<CapabilityHit[]> {
-  const limit = opts.limit ?? 8;
-  const map = await loadOrBuildRoutingMap(wikiDir);
+  const limit = Math.max(1, Math.min(CAPABILITY_SEARCH_MAX, opts.limit ?? 8));
+  const map = await loadOrBuildRoutingMapReadOnly(wikiDir);
   // Over-fetch before suppression: broken hits are dropped below.
   const scored = searchCapabilities(map, query, { limit: limit * 2 });
 
-  const hits: CapabilityHit[] = [];
-  for (const { entry, capability, score } of scored) {
-    // No git baseline (`changed: null`): a capability search has no single
-    // generated_at_sha to diff against, and the captured hashes are the
-    // source of truth anyway — exactly the classifier's hash-first rule.
-    const drift = await checkReference(
-      capabilityReference(capability),
-      null,
-      cwd,
-      opts.resolver ?? defaultSymbolResolver,
-    );
-    if (drift.status === "broken") continue; // suppressed (ADR-0025)
-    hits.push({
+  // All references in one request share both the bounded source-file cache
+  // and a resolver index.  Work is parallel but indexed assignment preserves
+  // the pure matcher order, so suppression cannot reorder ties.
+  const files: FileCache = opts.files ?? new Map();
+  const resolver =
+    opts.resolver ?? (opts.resolverFactory ? opts.resolverFactory() : createSweepResolver());
+  const drifts = new Array<RefStatus>(scored.length);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    for (let index = next++; index < scored.length; index = next++) {
+      const item = scored[index];
+      // No git baseline (`changed: null`): captured hashes are the source of
+      // truth, exactly as in the serial implementation.
+      drifts[index] = (
+        await checkReference(
+          capabilityReference(item.capability),
+          null,
+          cwd,
+          resolver,
+          files,
+        )
+      ).status;
+    }
+  };
+  await Promise.all(
+    Array.from(
+      { length: Math.min(CAPABILITY_REFERENCE_CONCURRENCY, scored.length) },
+      worker,
+    ),
+  );
+
+  return scored
+    .map(({ entry, capability, score }, index) => ({
       path: capability.path,
       symbol: capability.symbol,
       purpose: capability.purpose,
       status: capability.status,
       page: { slug: entry.slug, title: entry.title },
       score,
-      driftState: drift.status,
-      verifiable: drift.status === "fresh" || drift.status === "stale",
-      stale: drift.status === "stale",
-    });
-    if (hits.length === limit) break;
-  }
-  return hits;
+      driftState: drifts[index],
+      verifiable: drifts[index] === "fresh" || drifts[index] === "stale",
+      stale: drifts[index] === "stale",
+    }))
+    .filter((hit) => hit.driftState !== "broken")
+    .slice(0, limit);
 }

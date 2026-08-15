@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { buildRoutingMap, type PageInput } from "./routing-map";
-import { findDuplicate } from "./expand";
+import { findDuplicate, findDuplicates } from "./expand";
 
 const page = (id: string, slug: string, title: string): PageInput => ({
   id,
@@ -43,5 +43,16 @@ describe("findDuplicate", () => {
     // = 0.5: a gap at the default 0.6, but a hit under a looser 0.3.
     expect(findDuplicate(map, "reference repair")).toBeNull();
     expect(findDuplicate(map, "reference repair", 0.3)?.entry.id).toBe("ID_REF");
+  });
+
+  it("ranks the whole corpus before applying a candidate limit", () => {
+    const lateBest = buildRoutingMap([
+      page("ID_EARLY", "a-login", "Login basics"),
+      page("ID_BEST", "z-login-flow", "Login flow"),
+    ]);
+    expect(findDuplicates(lateBest, "login flow guide", { threshold: 0.2, limit: 1 })[0]?.entry.id).toBe(
+      "ID_BEST",
+    );
+    expect(findDuplicate(lateBest, "login flow guide")?.entry.id).toBe("ID_BEST");
   });
 });

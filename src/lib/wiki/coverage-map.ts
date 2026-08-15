@@ -13,11 +13,25 @@ import type {
   CoverageTier,
   FileCoverage,
 } from "@/lib/wiki/coverage";
+import { loadBearingDegreeFor } from "@/lib/wiki/coverage";
 import type { ImportEdge } from "@/lib/wiki/code-graph/imports";
 import { roleOf } from "@/lib/wiki/schema";
 
 export const DIRECT_FILE_LIMIT = 36;
 const MAX_DRAWN_EDGES = 72;
+
+// Instrumentation is intentionally test-only: community grouping is pure, but
+// a drill-down should not rebuild its parent grouping as a hidden side effect.
+let communityGroupCallsForTests: number | null = null;
+
+export function _coverageMapCommunityGroupCallsForTests(reset = false): number {
+  if (reset) communityGroupCallsForTests = 0;
+  return communityGroupCallsForTests ?? 0;
+}
+
+export function _disableCoverageMapCommunityGroupCallsForTests(): void {
+  communityGroupCallsForTests = null;
+}
 
 export type CoverageMapCounts = Record<CoverageTier, number>;
 export type CoverageMapTier = CoverageTier;
@@ -60,6 +74,8 @@ export type CoverageMapLevel =
   | "community";
 
 export type CoverageMapView = {
+  /** Opaque server snapshot handle for subsequent drill-down requests. */
+  snapshotToken?: string;
   level: CoverageMapLevel;
   focusId: string | null;
   title: string;
@@ -77,6 +93,7 @@ type MapContext = {
   degree: Map<string, number>;
   areaEntries: Map<string, CoverageGraph["map"]["pages"][number]>;
   categoryEntries: Map<string, CoverageGraph["map"]["pages"][number]>;
+  aggregateFiles: Map<string, string[]>;
 };
 
 const emptyCounts = (): CoverageMapCounts => ({
@@ -87,10 +104,20 @@ const emptyCounts = (): CoverageMapCounts => ({
 
 function context(graph: CoverageGraph): MapContext {
   const files = new Map(graph.report.files.map((file) => [file.path, file]));
-  const degree = new Map<string, number>(graph.report.files.map((file) => [file.path, 0]));
-  for (const edge of graph.edges) {
-    degree.set(edge.from, (degree.get(edge.from) ?? 0) + 1);
-    degree.set(edge.to, (degree.get(edge.to) ?? 0) + 1);
+  // `computeCoverage` already ranked the graph once with the barrel/noise
+  // policy. Reuse that exact result for map sizing so the visual and Gap list
+  // cannot disagree. Fixtures that construct a report by hand retain a pure
+  // fallback for compatibility; production graphs always carry the map.
+  const degree = new Map(
+    graph.degreeByFile ??
+      loadBearingDegreeFor(
+        graph.report,
+        graph.report.files.map((file) => file.path),
+        graph.edges,
+      ),
+  );
+  for (const file of graph.report.files) {
+    if (!degree.has(file.path)) degree.set(file.path, 0);
   }
 
   const areaEntries = new Map<string, CoverageGraph["map"]["pages"][number]>();
@@ -100,7 +127,22 @@ function context(graph: CoverageGraph): MapContext {
     if (role === "area") areaEntries.set(page.id, page);
     if (role === "category") categoryEntries.set(page.id, page);
   }
-  return { graph, files, degree, areaEntries, categoryEntries };
+  const aggregateFiles = new Map<string, string[]>();
+  aggregateFiles.set(
+    "outside:all",
+    graph.report.files
+      .filter((file) => file.area === null)
+      .map((file) => file.path),
+  );
+  for (const areaId of areaEntries.keys()) {
+    aggregateFiles.set(
+      `area:${areaId}`,
+      graph.report.files
+        .filter((file) => file.area?.id === areaId)
+        .map((file) => file.path),
+    );
+  }
+  return { graph, files, degree, areaEntries, categoryEntries, aggregateFiles };
 }
 
 function countsFor(ctx: MapContext, paths: readonly string[]): CoverageMapCounts {
@@ -162,9 +204,7 @@ function groupNode(
 function areaNode(ctx: MapContext, areaId: string, parentId: string | null): InternalNode | null {
   const entry = ctx.areaEntries.get(areaId);
   if (!entry) return null;
-  const files = ctx.graph.report.files
-    .filter((file) => file.area?.id === areaId)
-    .map((file) => file.path);
+  const files = ctx.aggregateFiles.get(`area:${areaId}`) ?? [];
   if (files.length === 0) return null;
   return groupNode(ctx, {
     id: `area:${areaId}`,
@@ -357,6 +397,7 @@ function communityGroups(
   parentId: string,
   paths: readonly string[],
 ): InternalNode[] {
+  if (communityGroupCallsForTests !== null) communityGroupCallsForTests += 1;
   const buckets: { key: string; files: string[] }[] = [];
   const split = (files: string[], depth: number) => {
     if (files.length <= DIRECT_FILE_LIMIT) {
@@ -477,16 +518,14 @@ function areaOrOutsideView(ctx: MapContext, nodeId: string): CoverageMapView | n
   if (nodeId === "outside:all") {
     title = "Outside Areas";
     level = "outside";
-    files = ctx.graph.report.files.filter((file) => file.area === null).map((file) => file.path);
+    files = ctx.aggregateFiles.get("outside:all") ?? [];
   } else {
     const areaId = nodeId.slice("area:".length);
     const area = ctx.areaEntries.get(areaId);
     if (!area) return null;
     title = area.title;
     level = "area";
-    files = ctx.graph.report.files
-      .filter((file) => file.area?.id === areaId)
-      .map((file) => file.path);
+    files = ctx.aggregateFiles.get(`area:${areaId}`) ?? [];
   }
 
   const nodes =
@@ -510,15 +549,11 @@ function communityView(
   parentId: string | null,
 ): CoverageMapView | null {
   if (!parentId) return null;
-  const parent = areaOrOutsideView(ctx, parentId);
-  if (!parent || parent.nodes[0]?.kind !== "community") return null;
-
-  const parentFiles =
-    parentId === "outside:all"
-      ? ctx.graph.report.files.filter((file) => file.area === null).map((file) => file.path)
-      : ctx.graph.report.files
-          .filter((file) => file.area?.id === parentId.slice("area:".length))
-          .map((file) => file.path);
+  // Reuse the already-indexed parent file set. Calling areaOrOutsideView here
+  // rebuilt the entire parent projection (counts, groups, and edges) before
+  // rebuilding communities again for the selected node.
+  const parentFiles = ctx.aggregateFiles.get(parentId);
+  if (!parentFiles || parentFiles.length <= DIRECT_FILE_LIMIT) return null;
   const communities = communityGroups(ctx, parentId, parentFiles);
   const community = communities.find((node) => node.id === nodeId);
   if (!community) return null;

@@ -15,8 +15,8 @@ const SaveCredential = z
   .object({ apiKey: z.string().trim().min(1).max(4096) })
   .strict();
 
-function assertNotEnvironmentManaged(): void {
-  if (getDeepSeekCredentialStatus().source === "environment") {
+async function assertNotEnvironmentManaged(): Promise<void> {
+  if ((await getDeepSeekCredentialStatus()).source === "environment") {
     throw new HttpError(
       409,
       "DeepSeek is managed by DEEPSEEK_API_KEY. Change the environment variable and restart CodeWiki.",
@@ -26,7 +26,7 @@ function assertNotEnvironmentManaged(): void {
 
 export async function PUT(request: Request) {
   return handle(async () => {
-    assertNotEnvironmentManaged();
+    await assertNotEnvironmentManaged();
     const { apiKey } = SaveCredential.parse(await parseJson<unknown>(request));
     await saveDeepSeekCredential(apiKey);
     invalidateAgentCache();
@@ -36,7 +36,7 @@ export async function PUT(request: Request) {
 
 export async function DELETE() {
   return handle(async () => {
-    assertNotEnvironmentManaged();
+    await assertNotEnvironmentManaged();
     await removeStoredDeepSeekCredential();
     invalidateAgentCache();
     return NextResponse.json({ credential: { configured: false, source: null } });

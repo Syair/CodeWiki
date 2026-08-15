@@ -32,11 +32,29 @@ export function findDuplicate(
   concept: string,
   threshold = 0.6,
 ): TitleScore | null {
+  return findDuplicates(map, concept, { threshold, limit: 1 })[0] ?? null;
+}
+
+/**
+ * Return the strongest duplicate candidates after ranking the whole corpus.
+ * The limit is applied to the ranked result, never to the input page order;
+ * this keeps a high-scoring page discoverable even when its slug sorts late.
+ */
+export function findDuplicates(
+  map: RoutingMap,
+  concept: string,
+  opts: { threshold?: number; limit?: number } = {},
+): TitleScore[] {
+  const threshold = opts.threshold ?? 0.6;
+  const limit = Math.max(1, opts.limit ?? map.pages.length);
   const conceptTokens = tokenize(concept);
-  let best: TitleScore | null = null;
+  const ranked: TitleScore[] = [];
   for (const entry of map.pages) {
     const score = overlapCoefficient(conceptTokens, tokenize(entry.title));
-    if (score > (best?.score ?? 0)) best = { entry, score };
+    if (score >= threshold) ranked.push({ entry, score });
   }
-  return best && best.score >= threshold ? best : null;
+  ranked.sort(
+    (a, b) => b.score - a.score || a.entry.slug.localeCompare(b.entry.slug),
+  );
+  return ranked.slice(0, limit);
 }

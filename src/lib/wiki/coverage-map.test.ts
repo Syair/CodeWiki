@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { computeCoverage, type CoverageGraph } from "./coverage";
 import {
+  _coverageMapCommunityGroupCallsForTests,
+  _disableCoverageMapCommunityGroupCallsForTests,
   buildCoverageMapOverview,
   buildCoverageMapView,
   DIRECT_FILE_LIMIT,
@@ -9,6 +11,8 @@ import type { ImportEdge } from "./code-graph/imports";
 import type { RoutingMap } from "./routing-map";
 
 type MapPage = RoutingMap["pages"][number];
+
+afterEach(() => _disableCoverageMapCommunityGroupCallsForTests());
 
 function page(input: {
   id: string;
@@ -137,15 +141,39 @@ describe("Coverage Map progressive projections", () => {
       universe: files,
       pages: [page({ id: "big", title: "Large Area", role: "area", references: files })],
     });
+    _coverageMapCommunityGroupCallsForTests(true);
     const area = buildCoverageMapView(large, "area:big");
+    const callsAfterArea = _coverageMapCommunityGroupCallsForTests();
     expect(area?.nodes.length).toBeGreaterThan(1);
     expect(area?.nodes.every((node) => node.kind === "community")).toBe(true);
     expect(area?.nodes.every((node) => node.fileCount <= DIRECT_FILE_LIMIT)).toBe(true);
 
     const community = area!.nodes[0];
     const detail = buildCoverageMapView(large, community.id, community.parentId);
+    // The selected community is grouped once; drilling must not first rebuild
+    // the whole Area projection just to locate the same child.
+    expect(_coverageMapCommunityGroupCallsForTests() - callsAfterArea).toBe(1);
     expect(detail?.level).toBe("community");
     expect(detail?.nodes.every((node) => node.kind === "file")).toBe(true);
     expect(detail?.nodes.length).toBe(community.fileCount);
+  });
+
+  it("uses barrel-pruned Gap degrees for file-node sizing", () => {
+    const snapshot = graph({
+      universe: ["src/index.ts", "src/real.ts"],
+      edges: [
+        { from: "src/index.ts", to: "src/real.ts", weight: 1 },
+      ],
+      pages: [],
+    });
+    const view = buildCoverageMapView(snapshot, "outside:all");
+    const nodesByPath = new Map(
+      (view?.nodes ?? []).map((node) => [node.path, node]),
+    );
+    expect(nodesByPath.get("src/index.ts")?.degree).toBe(0);
+    expect(nodesByPath.get("src/real.ts")?.degree).toBe(0);
+    for (const gap of snapshot.report.gaps) {
+      expect(nodesByPath.get(gap.path)?.degree).toBe(gap.degree);
+    }
   });
 });

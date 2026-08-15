@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type {
   CoverageMapNode,
   CoverageMapView,
@@ -26,6 +26,7 @@ function node(over: Partial<CoverageMapNode> & { id: string }): CoverageMapNode 
 }
 
 const VIEW: CoverageMapView = {
+  snapshotToken: "snapshot-old",
   level: "repository",
   focusId: null,
   title: "Repository",
@@ -120,5 +121,32 @@ describe("CoverageMapPreview node focus", () => {
 
     expect(indicator.getAttribute("stroke")).toBe("currentColor");
     expect(indicator).toHaveClass("text-ring");
+  });
+});
+
+describe("CoverageMapPreview snapshot handoff", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("forwards the current token and adopts a replacement returned by the server", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ ...VIEW, snapshotToken: "snapshot-new" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(<CoverageMapPreview initialView={VIEW} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Wiki domain/ }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain("snapshot=snapshot-old");
+
+    // Opening the same node again uses the replacement token returned by the
+    // first response, proving expiry recovery can continue the session.
+    await waitFor(() => expect(screen.getByRole("button", { name: /Wiki domain/ })).toBeTruthy());
+    await new Promise((resolve) => setTimeout(resolve, 320));
+    fireEvent.click(screen.getByRole("button", { name: /Wiki domain/ }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(String(fetchMock.mock.calls[1]?.[0])).toContain("snapshot=snapshot-new");
   });
 });
