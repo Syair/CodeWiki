@@ -19,6 +19,8 @@
 
 import { loadPageDocs, setParent, type PageDoc } from "@/lib/wiki/wiki-pages";
 import { commitStructuralChangeUnlocked } from "@/lib/wiki/commit";
+import { prepareStructural } from "@/lib/wiki/publication";
+import { joinPage } from "@/lib/drift/frontmatter";
 import { extractCrossLinkIds } from "@/lib/wiki/crosslinks";
 import { withWikiWrite } from "@/lib/wiki/expand-lock";
 
@@ -104,6 +106,18 @@ function applyDiscardPages(
   };
 }
 
+/**
+ * A discard promotes the target's children one level up. That moves them in the
+ * forest and changes nothing they say or cite, so each is a structural move.
+ */
+function promotions(docs: readonly PageDoc[]) {
+  return docs.map((doc) => ({
+    slug: doc.slug,
+    source: joinPage(doc.data, doc.body),
+    intent: { kind: "structural-move" } as const,
+  }));
+}
+
 export type DiscardOutcome =
   | { status: "not-found"; inspection: DiscardInspection }
   | { status: "needs-confirm"; inspection: DiscardInspection }
@@ -118,6 +132,7 @@ export async function discardPage(
   wikiDir: string,
   pageId: string,
   force = false,
+  opts: { cwd?: string } = {},
 ): Promise<DiscardOutcome> {
   return withWikiWrite(wikiDir, async () => {
     const pages = await loadPageDocs(wikiDir);
@@ -128,8 +143,13 @@ export async function discardPage(
     }
 
     const applied = applyDiscardPages(pages, pageId, inspection);
+    const prepared = await prepareStructural(promotions(applied.write), {
+      cwd: opts.cwd ?? wikiDir,
+      wikiDir,
+    });
+    if (!prepared.ok) throw new Error(prepared.errors.join("; "));
     await commitStructuralChangeUnlocked(wikiDir, {
-      write: applied.write,
+      write: prepared.pages,
       delete: [applied.deleteSlug],
     });
     return { status: "applied", result: applied.result };
@@ -144,6 +164,7 @@ export async function discardPage(
 export async function applyDiscard(
   wikiDir: string,
   pageId: string,
+  opts: { cwd?: string } = {},
 ): Promise<DiscardResult> {
   return withWikiWrite(wikiDir, async () => {
     // Load the corpus only after taking the same lock as the commit. Otherwise
@@ -156,8 +177,13 @@ export async function applyDiscard(
     // Write the promoted children, then delete the target (writes-before-delete),
     // then rebuild the map — the shared structural-commit tail. The unlocked
     // primitive is used because this callback already owns the write lock.
+    const prepared = await prepareStructural(promotions(applied.write), {
+      cwd: opts.cwd ?? wikiDir,
+      wikiDir,
+    });
+    if (!prepared.ok) throw new Error(prepared.errors.join("; "));
     await commitStructuralChangeUnlocked(wikiDir, {
-      write: applied.write,
+      write: prepared.pages,
       delete: [applied.deleteSlug],
     });
 

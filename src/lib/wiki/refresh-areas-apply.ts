@@ -1,6 +1,9 @@
 import { join } from "node:path";
 import { loadPageDocs, type PageDoc } from "./wiki-pages";
 import { commitStructuralChange } from "./commit";
+import { prepareStructural, type PublicationIntent } from "./publication";
+import { joinPage } from "@/lib/drift/frontmatter";
+import type { GitPort } from "@/lib/git";
 import { newPageId } from "./id";
 import { slugify } from "./slug";
 import { isValidSlug } from "./read";
@@ -52,6 +55,36 @@ function addFileReference(doc: PageDoc, path: string): void {
   doc.data.references = references;
 }
 
+/**
+ * Rank of the claim an intent makes about a Page, strongest first. One pass can
+ * touch a Page twice — a reclustered Area whose overview also links to a
+ * dissolved Area — and the strongest claim has to win. Recording them in
+ * program order instead would let a link rewrite silently downgrade a
+ * jurisdiction edit, publishing the Area's new file set with hash-less
+ * citations against an unadvanced anchor: the exact bug ADR-0047 exists to
+ * retire.
+ */
+const INTENT_STRENGTH: Record<string, number> = {
+  "area-jurisdiction": 2,
+  "link-rebind": 1,
+  "structural-move": 0,
+};
+
+function recordIntent(
+  changed: Map<PageDoc, PublicationIntent>,
+  doc: PageDoc,
+  intent: PublicationIntent,
+): void {
+  const existing = changed.get(doc);
+  if (
+    existing &&
+    (INTENT_STRENGTH[existing.kind] ?? 0) >= (INTENT_STRENGTH[intent.kind] ?? 0)
+  ) {
+    return;
+  }
+  changed.set(doc, intent);
+}
+
 function successorId(
   successor: AreaSuccessor | null,
   newIds: Map<string, string>,
@@ -62,27 +95,25 @@ function successorId(
     : (newIds.get(successor.key) ?? null);
 }
 
+/**
+ * A freshly minted Area page. Identity and the Freshness anchor are left off:
+ * Publication stamps both from the intent below, so this shape carries only
+ * what the reviewed plan decided (ADR-0047).
+ */
 function newAreaDoc(input: {
   wikiDir: string;
   area: NamedNewArea;
   slug: string;
   id: string;
-  sha: string;
-  now: Date;
 }): PageDoc {
   return {
     id: input.id,
     slug: input.slug,
     path: join(input.wikiDir, `${input.slug}.mdx`),
     data: {
-      id: input.id,
       title: input.area.title,
       type: "overview",
-      role: "area",
-      provenance: "outline",
       purpose: input.area.purpose,
-      generated_at_sha: input.sha,
-      generated_at: input.now.toISOString(),
       references: fileReferences(input.area.files),
     },
     body: `${input.area.purpose.trim()}\n`,
@@ -98,7 +129,9 @@ export async function applyAreaRefresh(input: {
   wikiDir: string;
   plan: AreaRefreshPlan;
   names: NamedNewArea[];
-  sha: string;
+  /** Source root: the WikiTarget half Publication resolves the anchor against. */
+  cwd: string;
+  git?: GitPort;
   selectedAssignments?: string[];
   selectedNewAreas?: string[];
   now?: Date;
@@ -111,7 +144,9 @@ async function applyAreaRefreshUnlocked(input: {
   wikiDir: string;
   plan: AreaRefreshPlan;
   names: NamedNewArea[];
-  sha: string;
+  /** Source root: the WikiTarget half Publication resolves the anchor against. */
+  cwd: string;
+  git?: GitPort;
   selectedAssignments?: string[];
   selectedNewAreas?: string[];
   now?: Date;
@@ -125,7 +160,7 @@ async function applyAreaRefreshUnlocked(input: {
   const nameByKey = new Map(input.names.map((area) => [area.key, area]));
   const taken = new Set(docs.map((doc) => doc.slug));
   const now = input.now ?? new Date();
-  const changed = new Set<PageDoc>();
+  const changed = new Map<PageDoc, PublicationIntent>();
   const created: ApplyAreaRefreshResult["created"] = [];
   const refreshed = new Set<string>();
   const dissolved: string[] = [];
@@ -147,11 +182,19 @@ async function applyAreaRefreshUnlocked(input: {
       area: { ...named, files: area.files },
       slug,
       id,
-      sha: input.sha,
-      now,
     });
     newIds.set(area.key, id);
-    changed.add(doc);
+    changed.set(doc, {
+      kind: "area-jurisdiction",
+      identity: {
+        id,
+        provenance: "structural",
+        parent: null,
+        role: "area",
+        purpose: named.purpose,
+        generatedBy: { agent_id: "codewiki", version: null },
+      },
+    });
     created.push({ id, slug, title: named.title });
   }
 
@@ -166,7 +209,7 @@ async function applyAreaRefreshUnlocked(input: {
       const area = byId.get(assignment.areaId);
       if (!area) throw new Error(`Area ${assignment.areaId} no longer exists`);
       addFileReference(area, assignment.path);
-      changed.add(area);
+      recordIntent(changed, area, { kind: "area-jurisdiction" });
       refreshed.add(assignment.areaId);
       assigned++;
     }
@@ -175,7 +218,7 @@ async function applyAreaRefreshUnlocked(input: {
       const doc = byId.get(area.areaId);
       if (!doc) throw new Error(`Area ${area.areaId} no longer exists`);
       doc.data.references = fileReferences(area.files);
-      changed.add(doc);
+      recordIntent(changed, doc, { kind: "area-jurisdiction" });
       refreshed.add(area.areaId);
     }
 
@@ -195,12 +238,12 @@ async function applyAreaRefreshUnlocked(input: {
           "rewritten" in rewritten ? rewritten.rewritten : rewritten.removed;
         if (count > 0) {
           candidate.body = rewritten.body;
-          changed.add(candidate);
+          recordIntent(changed, candidate, { kind: "link-rebind" });
         }
         if (candidate.data.parent === area.areaId) {
           if (nextId) candidate.data.parent = nextId;
           else delete candidate.data.parent;
-          changed.add(candidate);
+          recordIntent(changed, candidate, { kind: "structural-move" });
         }
       }
       dissolved.push(area.areaId);
@@ -214,8 +257,24 @@ async function applyAreaRefreshUnlocked(input: {
           .filter((slug): slug is string => !!slug)
       : [];
   const deleted = new Set(deleteSlugs);
+  const prepared = await prepareStructural(
+    [...changed]
+      .filter(([doc]) => !deleted.has(doc.slug))
+      .map(([doc, intent]) => ({
+        slug: doc.slug,
+        source: joinPage(doc.data, doc.body),
+        intent,
+      })),
+    {
+      cwd: input.cwd,
+      wikiDir: input.wikiDir,
+      git: input.git,
+      now: () => now,
+    },
+  );
+  if (!prepared.ok) throw new Error(prepared.errors.join("; "));
   const map = await commitStructuralChange(input.wikiDir, {
-    write: [...changed].filter((doc) => !deleted.has(doc.slug)),
+    write: prepared.pages,
     delete: deleteSlugs,
   });
   return {

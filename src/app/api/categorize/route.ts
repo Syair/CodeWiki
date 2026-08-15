@@ -52,7 +52,6 @@ export async function POST(req: Request) {
     const result = await rebalanceCategories({
       wikiDir,
       agent,
-      sha,
       cwd,
       signal: req.signal,
     });

@@ -18,7 +18,8 @@ import { pageCorpusFingerprint } from "@/lib/wiki/search-index";
 import { newPageId } from "@/lib/wiki/id";
 import { slugify } from "@/lib/wiki/slug";
 import { isValidSlug } from "@/lib/wiki/read";
-import { writePage } from "@/lib/wiki/write";
+import { prepare, publish, type PublicationIntent } from "@/lib/wiki/publication";
+import type { GitPort } from "@/lib/git";
 import { withWikiWrite } from "@/lib/wiki/expand-lock";
 import type { CategoryPlan } from "@/lib/wiki/category-rollup";
 import {
@@ -75,16 +76,18 @@ function uniqueSlug(title: string, taken: Set<string>): string {
 }
 
 /**
- * Create the Category pages and re-parent their Pages. `sha` is stamped as each
- * new page's `generated_at_sha`; `now` (injected for determinism) as
- * `generated_at`. Returns the created Categories. Idempotency and rebalancing of
+ * Create the Category pages and re-parent their Pages. Publication stamps each
+ * new page's identity and Freshness anchor; `now` is injected for determinism.
+ * Returns the created Categories. Idempotency and rebalancing of
  * an *existing* tier are Consolidation's concern (next slice); this is the
  * primitive both the bootstrap seed and a rebalance apply.
  */
 export async function applyCategoryPlan(input: {
   wikiDir: string;
   plan: CategoryPlan;
-  sha: string;
+  /** Source root: the WikiTarget half Publication anchors against. */
+  cwd: string;
+  git?: GitPort;
   now?: Date;
   docs?: PageDoc[];
   corpusFingerprint?: string;
@@ -96,16 +99,80 @@ export async function applyCategoryPlan(input: {
   return withWikiWrite(input.wikiDir, () => applyCategoryPlanUnlocked(input));
 }
 
+/**
+ * Accept one Page of a Category pass. The tier's map rebuild belongs to
+ * `category-service`, which does it once for the whole pass, so every write
+ * here defers it rather than rebuilding per Page (ADR-0047).
+ */
+async function publishCategoryPage(input: {
+  slug: string;
+  source: string;
+  intent: PublicationIntent;
+  cwd: string;
+  wikiDir: string;
+  git?: GitPort;
+  now?: Date;
+}): Promise<void> {
+  const now = input.now;
+  const accepted = await prepare({
+    intent: input.intent,
+    source: input.source,
+    slug: input.slug,
+    cwd: input.cwd,
+    wikiDir: input.wikiDir,
+    git: input.git,
+    ...(now ? { now: () => now } : {}),
+  });
+  if (!accepted.ok) {
+    throw new Error(`${input.slug}: ${accepted.errors.join("; ")}`);
+  }
+  await publish(accepted.page, {
+    wikiDir: input.wikiDir,
+    rebuildRoutingMap: false,
+    context: "category write",
+  });
+}
+
+/**
+ * Re-file one Page under its Category. Nothing it says or cites changes, so
+ * this asserts no evidence and there is nothing new to render.
+ */
+async function publishMove(
+  doc: PageDoc,
+  target: { cwd: string; wikiDir: string; git?: GitPort; now?: Date },
+): Promise<void> {
+  await publishCategoryPage({
+    slug: doc.slug,
+    source: joinPage(doc.data, doc.body),
+    intent: { kind: "structural-move" },
+    ...target,
+  });
+}
+
+/** A Category grouping page's identity — code-owned, never Agent-chosen. */
+function categoryIdentity(id: string, purpose: string) {
+  return {
+    id,
+    provenance: "structural" as const,
+    parent: null,
+    role: "category" as const,
+    purpose,
+    generatedBy: { agent_id: "codewiki", version: null },
+  };
+}
+
 /** The raw apply, without the wiki lock. Private: see {@link applyCategoryPlan}. */
 async function applyCategoryPlanUnlocked(input: {
   wikiDir: string;
   plan: CategoryPlan;
-  sha: string;
+  /** Source root: the WikiTarget half Publication anchors against. */
+  cwd: string;
+  git?: GitPort;
   now?: Date;
   docs?: PageDoc[];
   corpusFingerprint?: string;
 }): Promise<{ created: CreatedCategory[] }> {
-  const { wikiDir, plan, sha } = input;
+  const { wikiDir, plan, cwd } = input;
   const now = input.now ?? new Date();
   const docs = await loadApplyCorpus(wikiDir, input);
   const docById = new Map(docs.map((d) => [d.id, d] as const));
@@ -116,26 +183,26 @@ async function applyCategoryPlanUnlocked(input: {
     const id = newPageId(now.getTime());
     const slug = uniqueSlug(cat.title, taken);
     const data: Record<string, unknown> = {
-      id,
       title: cat.title,
       type: "overview",
-      role: "category",
-      provenance: "structural",
-      generated_at_sha: sha,
-      generated_at: now.toISOString(),
       references: [],
     };
-    await writePage(slug, joinPage(data, categoryBody(cat.purpose)), { wikiDir });
+    await publishCategoryPage({
+      slug,
+      source: joinPage(data, categoryBody(cat.purpose)),
+      intent: { kind: "category-create", identity: categoryIdentity(id, cat.purpose) },
+      cwd,
+      wikiDir,
+      git: input.git,
+      now,
+    });
     created.push({ id, slug, title: cat.title });
 
     for (const pageId of cat.pageIds) {
       const doc = docById.get(pageId);
       if (!doc) continue; // a page that vanished between plan and apply — skip.
       doc.data.parent = id;
-      await writePage(doc.slug, joinPage(doc.data, doc.body), {
-        wikiDir,
-        overwrite: true,
-      });
+      await publishMove(doc, { cwd, wikiDir, git: input.git, now });
     }
   }
   return { created };
@@ -162,7 +229,9 @@ export async function applyRebalance(input: {
   plan: CategoryPlan;
   matches: (string | null)[];
   dissolved: string[];
-  sha: string;
+  /** Source root: the WikiTarget half Publication anchors against. */
+  cwd: string;
+  git?: GitPort;
   now?: Date;
   docs?: PageDoc[];
   corpusFingerprint?: string;
@@ -178,12 +247,14 @@ async function applyRebalanceUnlocked(input: {
   plan: CategoryPlan;
   matches: (string | null)[];
   dissolved: string[];
-  sha: string;
+  /** Source root: the WikiTarget half Publication anchors against. */
+  cwd: string;
+  git?: GitPort;
   now?: Date;
   docs?: PageDoc[];
   corpusFingerprint?: string;
 }): Promise<RebalanceOutcome> {
-  const { wikiDir, plan, matches, dissolved, sha } = input;
+  const { wikiDir, plan, matches, dissolved, cwd } = input;
   const now = input.now ?? new Date();
   const docs = await loadApplyCorpus(wikiDir, input);
   const docById = new Map(docs.map((d) => [d.id, d] as const));
@@ -215,28 +286,40 @@ async function applyRebalanceUnlocked(input: {
       // Reuse in place: same id + slug, refreshed title + membership-driven intro.
       categoryId = existingDoc.id as string;
       existingDoc.data.title = cat.title;
-      existingDoc.data.role = "category";
-      existingDoc.data.generated_at_sha = sha;
       existingDoc.data.references = [];
-      await writePage(existingDoc.slug, joinPage(existingDoc.data, categoryBody(cat.purpose)), {
+      await publishCategoryPage({
+        slug: existingDoc.slug,
+        source: joinPage(existingDoc.data, categoryBody(cat.purpose)),
+        intent: {
+          kind: "category-create",
+          identity: categoryIdentity(categoryId, cat.purpose),
+        },
+        cwd,
         wikiDir,
-        overwrite: true,
+        git: input.git,
+        now,
       });
       reused.push(categoryId);
     } else {
       categoryId = newPageId(now.getTime());
       const slug = uniqueSlug(cat.title, taken);
       const data: Record<string, unknown> = {
-        id: categoryId,
         title: cat.title,
         type: "overview",
-        role: "category",
-        provenance: "structural",
-        generated_at_sha: sha,
-        generated_at: now.toISOString(),
         references: [],
       };
-      await writePage(slug, joinPage(data, categoryBody(cat.purpose)), { wikiDir });
+      await publishCategoryPage({
+        slug,
+        source: joinPage(data, categoryBody(cat.purpose)),
+        intent: {
+          kind: "category-create",
+          identity: categoryIdentity(categoryId, cat.purpose),
+        },
+        cwd,
+        wikiDir,
+        git: input.git,
+        now,
+      });
       created.push({ id: categoryId, slug, title: cat.title });
     }
     finalCategoryIds[i] = categoryId;
@@ -245,7 +328,7 @@ async function applyRebalanceUnlocked(input: {
       const doc = docById.get(pageId);
       if (!doc) continue;
       doc.data.parent = categoryId;
-      await writePage(doc.slug, joinPage(doc.data, doc.body), { wikiDir, overwrite: true });
+      await publishMove(doc, { cwd, wikiDir, git: input.git, now });
     }
   }
 
@@ -273,9 +356,14 @@ async function applyRebalanceUnlocked(input: {
       const count = "rewritten" in changed ? changed.rewritten : changed.removed;
       if (count === 0) continue;
       candidate.body = changed.body;
-      await writePage(candidate.slug, joinPage(candidate.data, candidate.body), {
+      await publishCategoryPage({
+        slug: candidate.slug,
+        source: joinPage(candidate.data, candidate.body),
+        intent: { kind: "link-rebind" },
+        cwd,
         wikiDir,
-        overwrite: true,
+        git: input.git,
+        now,
       });
     }
     await unlink(doc.path);

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createFakeGit } from "@/lib/git";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { readPage, WIKI_DIR } from "./read";
 import { applyAreaRefresh } from "./refresh-areas-apply";
@@ -44,6 +45,9 @@ async function seed(files: Record<string, string>): Promise<string> {
   return root;
 }
 
+/** These fixtures are plain temp dirs; the fake supplies the anchor. */
+const testGit = createFakeGit({ headSha: "deadbee" });
+
 describe("applyAreaRefresh", () => {
   let root: string | undefined;
   afterEach(async () => {
@@ -84,7 +88,8 @@ describe("applyAreaRefresh", () => {
           files: ["src/fresh.ts"],
         },
       ],
-      sha: "def5678",
+      cwd: root,
+      git: testGit,
       selectedAssignments: ["src/new.ts"],
       selectedNewAreas: ["new-0"],
       now: new Date("2026-01-02T03:04:05.000Z"),
@@ -149,7 +154,8 @@ describe("applyAreaRefresh", () => {
       wikiDir: join(root, WIKI_DIR),
       plan,
       names: [],
-      sha: "def5678",
+      cwd: root,
+      git: testGit,
     });
 
     expect(await readPage("old", join(root, WIKI_DIR))).toBeNull();
@@ -160,5 +166,65 @@ describe("applyAreaRefresh", () => {
     expect(detail.body).toContain('id="AREA_KEEP"');
     expect(result.map.byFile["src/new.ts"]).toEqual(["AREA_KEEP"]);
     expect(result.dissolved).toEqual(["AREA_OLD"]);
+  });
+
+  it("re-anchors a survivor that also carries a link to the dissolved Area", async () => {
+    // The survivor is touched twice: its jurisdiction is rewritten, and its
+    // body links to the Area being dissolved. The jurisdiction edit is the
+    // stronger claim — downgrading it to a link rewrite would publish the new
+    // file set with hash-less citations against an unadvanced anchor.
+    root = await seed({
+      keep: page({
+        id: "AREA_KEEP",
+        title: "Keep",
+        role: "area",
+        files: ["src/a.ts"],
+        body: 'Superseding <CrossLink id="AREA_OLD" page="Old" />.',
+      }),
+      old: page({ id: "AREA_OLD", title: "Old", role: "area", files: ["src/b.ts"] }),
+    });
+    const wikiDir = join(root, WIKI_DIR);
+    await mkdir(join(root, "src"), { recursive: true });
+    await writeFile(join(root, "src", "b.ts"), "export const b = 1;\n", "utf8");
+
+    const before = splitPage((await readPage("keep", wikiDir))!.source)!;
+    expect(before.frontmatter.generated_at_sha).toBe("abc1234");
+
+    await applyAreaRefresh({
+      wikiDir,
+      plan: {
+        strategy: "recluster",
+        beforeUnmapped: 0,
+        afterUnmapped: 0,
+        assignments: [],
+        newAreas: [],
+        reclusteredAreas: [
+          {
+            areaId: "AREA_KEEP",
+            title: "Keep",
+            slug: "keep",
+            files: ["src/a.ts", "src/b.ts"],
+            added: ["src/b.ts"],
+            removed: [],
+            overlap: 0.5,
+          },
+        ],
+        dissolvedAreas: [
+          { areaId: "AREA_OLD", title: "Old", successor: null },
+        ],
+        possiblyMisparentedPages: [],
+      },
+      names: [],
+      cwd: root,
+      git: testGit,
+    });
+
+    const after = splitPage((await readPage("keep", wikiDir))!.source)!;
+    // The link was still rewritten…
+    expect(after.body).not.toContain("AREA_OLD");
+    // …and the jurisdiction edit still re-anchored and captured its evidence.
+    expect(after.frontmatter.generated_at_sha).toBe("deadbee");
+    const added = after.frontmatter.references.find((ref) => ref.path === "src/b.ts");
+    expect(added?.body_hash).toEqual(expect.any(String));
   });
 });
