@@ -1,0 +1,164 @@
+/**
+ * One Page, one Drift state — across every surface that reports one (COD-167).
+ *
+ * Before the coarse policy moved inside the roll-up, each surface passed (or
+ * silently omitted) its own `coarse` boolean: the sweep behind the sidebar and
+ * the drift dashboard said `coarse: fm.type === "overview"`, while the reader,
+ * the drift route, and catch-up passed nothing at all and got the fine-grained
+ * roll-up. An Area Page with an edited citation therefore showed a green dot in
+ * the sidebar and an amber banner in the reader, at the same moment, for the
+ * same page.
+ *
+ * These tests pin the agreement rather than any one surface's answer: the same
+ * fixture is read through every entry point and the states must match.
+ */
+
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createFakeGit } from "@/lib/git";
+import { readPage } from "@/lib/wiki/read";
+import { splitPage } from "./frontmatter";
+import { captureReferenceHashes } from "./capture";
+import { checkDriftForPaths } from "./affected";
+import { checkAllPagesDetailed, checkPageDrift } from "./check";
+import { computeCatchup } from "@/lib/catchup/compute";
+import type { RefStatus } from "./classify";
+
+const TS_FILE = `export function login(user: string): boolean {
+  return user.length > 0;
+}
+`;
+
+const CITED = "src/auth.ts";
+
+describe("every Drift surface reports one state per Page (COD-167)", () => {
+  let cwd: string;
+  let wikiDir: string;
+
+  beforeEach(async () => {
+    cwd = await mkdtemp(join(tmpdir(), "rollup-consistency-"));
+    wikiDir = join(cwd, ".codewiki");
+    await mkdir(join(cwd, "src"), { recursive: true });
+    await mkdir(wikiDir, { recursive: true });
+    await writeFile(join(cwd, CITED), TS_FILE, "utf8");
+  });
+  afterEach(async () => {
+    await rm(cwd, { recursive: true, force: true });
+  });
+
+  /** A page citing `login`, with its Reference hashes captured from the file
+   *  as it stands — so it starts Fresh and only the edit below moves it. */
+  async function writePage(
+    slug: string,
+    frontmatter: { type: string; role?: string },
+  ) {
+    const source = [
+      "---",
+      `id: ${slug.toUpperCase().replace(/-/g, "")}`,
+      `title: ${slug}`,
+      `type: ${frontmatter.type}`,
+      ...(frontmatter.role ? [`role: ${frontmatter.role}`] : []),
+      "generated_at_sha: abc1234",
+      "references:",
+      "  - kind: symbol",
+      `    path: ${CITED}`,
+      "    symbol: login",
+      "---",
+      "",
+      `# ${slug}`,
+      "",
+    ].join("\n");
+    await writeFile(join(wikiDir, `${slug}.mdx`), await captureReferenceHashes(source, cwd), "utf8");
+  }
+
+  /** Edit the cited symbol's body: every Reference goes per-citation `stale`,
+   *  which is the one status the coarse policy treats differently. */
+  async function editCitedSymbol() {
+    await writeFile(
+      join(cwd, CITED),
+      TS_FILE.replace("user.length > 0", "user.length > 1"),
+      "utf8",
+    );
+  }
+
+  /**
+   * The same page, read through each surface that reports a Page-level state.
+   * `checkPageDrift` is what the reader (`wiki/[slug]`) and the drift route
+   * call; `checkAllPagesDetailed` backs the sidebar and the drift dashboard;
+   * `checkDriftForPaths` backs the Live endpoint's `check_drift`; and
+   * `computeCatchup` backs the Monday-catchup delta view.
+   */
+  async function statesForEverySurface(slug: string): Promise<Record<string, RefStatus>> {
+    const git = createFakeGit({ changedFiles: [CITED], headSha: "head5678" });
+    const raw = await readPage(slug, wikiDir);
+    const frontmatter = splitPage(raw!.source)!.frontmatter;
+
+    const reader = await checkPageDrift(frontmatter, cwd, undefined, { git });
+    const sweep = await checkAllPagesDetailed(cwd, wikiDir, { git });
+    const live = await checkDriftForPaths(cwd, wikiDir, [CITED], { git });
+    if (!live.ok) throw new Error(`live endpoint failed: ${live.message}`);
+    const catchup = await computeCatchup(cwd, wikiDir, "abc1234", { git });
+
+    return {
+      reader: reader.state,
+      sweep: sweep.find((row) => row.slug === slug)!.state,
+      live: live.pages.find((page) => page.slug === slug)!.state,
+      catchup: catchup.affectedPages.find((page) => page.slug === slug)!.driftState,
+    };
+  }
+
+  it("agrees that an Area Page with an edited citation is Fresh", async () => {
+    await writePage("payments-area", { type: "overview", role: "area" });
+    await editCitedSymbol();
+
+    // Coarse: the Area root loosely cites many files, so an edit is not news.
+    expect(await statesForEverySurface("payments-area")).toEqual({
+      reader: "fresh",
+      sweep: "fresh",
+      live: "fresh",
+      catchup: "fresh",
+    });
+  });
+
+  it("agrees that a content Page with the same edited citation is Stale", async () => {
+    await writePage("payments-detail", { type: "module", role: "content" });
+    await editCitedSymbol();
+
+    expect(await statesForEverySurface("payments-detail")).toEqual({
+      reader: "stale",
+      sweep: "stale",
+      live: "stale",
+      catchup: "stale",
+    });
+  });
+
+  it("agrees on a legacy overview Page with no stamped role", async () => {
+    // ADR-0032's migration window: `roleOf` infers `area`, so an unstamped
+    // page must behave exactly as it did when `type === "overview"` was the
+    // test — and must do so on every surface, which it previously did not.
+    await writePage("legacy-overview", { type: "overview" });
+    await editCitedSymbol();
+
+    expect(await statesForEverySurface("legacy-overview")).toEqual({
+      reader: "fresh",
+      sweep: "fresh",
+      live: "fresh",
+      catchup: "fresh",
+    });
+  });
+
+  it("agrees that structural breakage is loud even on an Area Page", async () => {
+    await writePage("broken-area", { type: "overview", role: "area" });
+    // Remove the cited symbol outright: `broken` is never softened.
+    await writeFile(join(cwd, CITED), "export function other(): void {}\n", "utf8");
+
+    expect(await statesForEverySurface("broken-area")).toEqual({
+      reader: "broken",
+      sweep: "broken",
+      live: "broken",
+      catchup: "broken",
+    });
+  });
+});

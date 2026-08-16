@@ -12,7 +12,10 @@
  * Pure, total, synchronous: same `(ref, probe)` in ⇒ same `RefDrift` out.
  */
 
-import type { Reference } from "@/lib/wiki/schema";
+// Type-only, deliberately: this module is imported by the drift dashboard, a
+// Client Component, and a value import from `schema` would pull zod into the
+// browser bundle for the sake of one lookup table.
+import type { Reference, Role } from "@/lib/wiki/schema";
 import { contentHash } from "./hash";
 // From `./symbol`, not `./treesitter`: the classifier is reached from the drift
 // dashboard, a Client Component, and importing the loader here pulls the
@@ -220,7 +223,7 @@ export function classifyReference(ref: Reference, probe: Probe): RefDrift {
 
 /**
  * The canonical severity order of the drift vocabulary (CONTEXT.md
- * "Freshness"): fresh < unknown < stale < broken. `rollUpState` takes the
+ * "Freshness"): fresh < unknown < stale < broken. `rollUpPageState` takes the
  * worst; surfaces that sort loudest-first sort by this descending. The one
  * encoding — don't re-declare a rank table per surface.
  */
@@ -232,16 +235,46 @@ export const REF_STATUS_SEVERITY: Record<RefStatus, number> = {
 };
 
 /**
- * Roll a set of per-reference statuses up to a single page state — the worst
- * wins. In **coarse** mode (overview/Area pages, ADR-0022 COD-36) a per-citation
- * `stale` (a cited file was merely edited) is treated as `fresh`: a subsystem
- * overview loosely cites many files and would otherwise sit perpetually amber.
- * Structural breakage (`broken` — a cited file/symbol is gone) still counts.
+ * Whether a **Role** gets the coarse roll-up — the whole of the coarse policy,
+ * as one total table (COD-167).
+ *
+ * It is keyed by Role, not `type`, because Role is the structural axis
+ * (ADR-0032) and `type` is the reading lens; a `module` page promoted to an Area
+ * root should get the Area's treatment, and a legacy `overview` page still does
+ * because {@link roleOf} infers `area` for it.
+ *
+ * `category` stays fine-grained. The coarse concession exists for a subsystem
+ * root that loosely cites many files (ADR-0022 COD-36); a Category is
+ * reference-less by construction (ADR-0032), so the choice is vacuous today —
+ * and keeping it strict means an unexpected citation on one surfaces rather
+ * than hides.
  */
-export function rollUpState(
+const COARSE_BY_ROLE: Record<Role, boolean> = {
+  category: false,
+  area: true,
+  content: false,
+};
+
+/**
+ * Roll a Page's per-reference statuses up to its single Drift state — the worst
+ * wins, with the page's **Role** deciding how loudly a merely-edited citation
+ * counts.
+ *
+ * For a coarse Role a per-citation `stale` (a cited file was edited) is read as
+ * `fresh`: a subsystem root loosely cites many files and would otherwise sit
+ * perpetually amber. Structural breakage (`broken` — a cited file or symbol is
+ * gone) always counts, at every Role.
+ *
+ * The Role is required and the policy is derived, never passed: before COD-167
+ * this took a `coarse` boolean that four of seven call sites silently omitted,
+ * so the reader and the drift dashboard reported different states for the same
+ * Area Page. A caller can no longer express that disagreement.
+ */
+export function rollUpPageState(
   refs: readonly { status: RefStatus }[],
-  coarse = false,
+  role: Role,
 ): RefStatus {
+  const coarse = COARSE_BY_ROLE[role];
   return refs.reduce<RefStatus>((worst, r) => {
     const status = coarse && r.status === "stale" ? "fresh" : r.status;
     return REF_STATUS_SEVERITY[status] > REF_STATUS_SEVERITY[worst]

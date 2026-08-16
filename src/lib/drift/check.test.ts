@@ -96,8 +96,11 @@ describe("checkPageDrift", () => {
     await rm(dir, { recursive: true, force: true });
   });
 
+  /** A `content` Page: the fine-grained roll-up, so these cases read the raw
+   *  per-reference verdicts. The Role-derived coarse policy is COD-167's own
+   *  truth table in classify.test.ts. */
   function frontmatter(references: Reference[]) {
-    return { generated_at_sha: sha, references };
+    return { generated_at_sha: sha, references, type: "module" as const };
   }
 
   it("reports fresh via the git optimization when nothing changed", async () => {
@@ -324,6 +327,7 @@ describe("checkPageDrift", () => {
     const report = await checkPageDrift(
       {
         generated_at_sha: "deadbeefdeadbeef",
+        type: "module" as const,
         references: [
           { kind: "symbol", path: "login.ts", symbol: "login", ...hashes },
         ],
@@ -369,6 +373,7 @@ describe("checkPageDrift", () => {
     const report = await checkPageDrift(
       {
         generated_at_sha: "deadbeefdeadbeef",
+        type: "module" as const,
         references: [
           { kind: "symbol", path: "login.ts", symbol: "login" },
           { kind: "file", path: "login.ts" },
@@ -578,6 +583,7 @@ describe("checkPageDrift — files git cannot see", () => {
     const report = await checkPageDrift(
       {
         generated_at_sha: sha,
+        type: "module" as const,
         references: [{ kind: "symbol", path: "new.ts", symbol: "login", ...hashes }],
       },
       dir,
@@ -599,6 +605,7 @@ describe("checkPageDrift — files git cannot see", () => {
     const report = await checkPageDrift(
       {
         generated_at_sha: sha,
+        type: "module" as const,
         references: [
           { kind: "symbol", path: "gen/api.ts", symbol: "login", ...hashes },
         ],
@@ -613,6 +620,7 @@ describe("checkPageDrift — files git cannot see", () => {
     const report = await checkPageDrift(
       {
         generated_at_sha: sha,
+        type: "module" as const,
         references: [{ kind: "file", path: "new.ts" }],
       },
       dir,
@@ -624,6 +632,7 @@ describe("checkPageDrift — files git cannot see", () => {
     const report = await checkPageDrift(
       {
         generated_at_sha: sha,
+        type: "module" as const,
         references: [
           { kind: "file", path: "login.ts" },
           { kind: "lines", path: "login.ts", lines: [1, 3] },
@@ -645,6 +654,7 @@ describe("checkPageDrift — files git cannot see", () => {
     const report = await checkPageDrift(
       {
         generated_at_sha: sha,
+        type: "module" as const,
         references: [
           { kind: "file", path: "new.ts" },
           { kind: "lines", path: "new.ts", lines: [1, 3] },
@@ -668,6 +678,7 @@ describe("checkPageDrift — files git cannot see", () => {
     const report = await checkPageDrift(
       {
         generated_at_sha: sha,
+        type: "module" as const,
         references: [
           { kind: "file", path: "gen/api.ts" },
           { kind: "lines", path: "gen/api.ts", lines: [1, 3] },
@@ -686,7 +697,11 @@ describe("checkPageDrift — files git cannot see", () => {
 
   it("leaves a tracked, unchanged, hash-less reference fresh", async () => {
     const report = await checkPageDrift(
-      { generated_at_sha: sha, references: [{ kind: "file", path: "login.ts" }] },
+      {
+        generated_at_sha: sha,
+        type: "module" as const,
+        references: [{ kind: "file", path: "login.ts" }],
+      },
       dir,
     );
     expect(report.state).toBe("fresh");
@@ -816,6 +831,7 @@ describe("checkPageDrift — the sweep's per-file caches", () => {
     const report = await checkPageDrift(
       {
         generated_at_sha: sha,
+        type: "module" as const,
         references: [
           { kind: "file", path: "login.ts" },
           { kind: "lines", path: "login.ts", lines: [1, 3] },
@@ -837,6 +853,7 @@ describe("checkPageDrift — the sweep's per-file caches", () => {
     await checkPageDrift(
       {
         generated_at_sha: "deadbeefdeadbeef",
+        type: "module" as const,
         references: [
           { kind: "symbol", path: "login.ts", symbol: "login", body_hash: "x" },
         ],
@@ -864,7 +881,7 @@ describe("checkPageDrift — the sweep's per-file caches", () => {
     }));
 
     const report = await checkPageDrift(
-      { generated_at_sha: sha, references },
+      { generated_at_sha: sha, references, type: "module" as const },
       dir,
       undefined,
       {
