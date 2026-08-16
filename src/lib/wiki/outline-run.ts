@@ -414,6 +414,9 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         await updateFrontierAfterScouts({
           wikiDir,
           cwd,
+          // The identity this batch was prepared under (COD-168), so
+          // preparation and completion are one observed run, not two.
+          ...(preparedRun.frontierRunId ? { runId: preparedRun.frontierRunId } : {}),
           scouts: results,
           slices: preparedRun.slices,
           agent,

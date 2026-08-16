@@ -45,20 +45,7 @@ import {
   selectPlanningSlices,
   type PlanningSlice,
 } from "./planning-slices";
-import {
-  ageFrontier,
-  flowLaneBudget,
-  markStaleEvidence,
-  matchExactFrontier,
-  planFlowLane,
-  readHandoffFrontier,
-  reconcileFrontierSlices,
-  seedImportFrontier,
-  writeHandoffFrontier,
-} from "./handoff-frontier";
-import { hashSliceFiles } from "./scout-cache";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { newBatchRunId, prepareFrontierBatch } from "./handoff-frontier";
 import { buildPlanningBrief } from "./planning-brief";
 import { DEFAULT_PAGE_BUDGET } from "./merge-run";
 import { isTerminal } from "./outline-phase";
@@ -432,44 +419,23 @@ export async function startPlanning(
      the frontier can never break Planning. Area-scoped plans skip the flow
      lane: injecting cross-Area work into an explicit single-Area intent would
      violate the scope the user asked for. */
-  let flowSlices: PlanningSlice[] = [];
-  if (!overview) {
-    try {
-      const frontier = await readHandoffFrontier(input.wikiDir);
-      const citedPaths = [
-        ...new Set([
-          ...frontier.entries.flatMap((entry) => entry.citedPaths),
-          ...repositorySlices.flatMap((slice) =>
-            (slice.frontierEdges ?? []).flatMap((edge) => [edge.from, edge.to]),
-          ),
-        ]),
-      ];
-      const hashes = await hashSliceFiles(citedPaths, (path) =>
-        readFile(join(input.cwd, path), "utf8"),
-      );
-      const hashOf = (path: string) => hashes[path] ?? "∅";
-      const runId = `run-${Date.now()}`;
-      reconcileFrontierSlices(frontier, repositorySlices);
-      markStaleEvidence(frontier, hashOf);
-      ageFrontier(frontier);
-      seedImportFrontier({ frontier, runId, hashOf, slices: repositorySlices });
-      matchExactFrontier(frontier);
-      const flow = planFlowLane({
-        frontier,
-        slices: repositorySlices,
-        edges: graph.edges,
-        liveGaps: new Set(graph.report.gaps.map((gap) => gap.path)),
-        budget: flowLaneBudget(checkedBudgets.scoutBudget, true),
-      });
-      flowSlices = flow.flowSlices;
-      // Budgeted-out flow work pauses and stays eligible — never a failure.
-      frontier.pendingFlowSliceIds = flow.pendingFlowSliceIds;
-      await writeHandoffFrontier(input.wikiDir, frontier);
-    } catch (error) {
-      console.error("[planning-ops] Handoff frontier preparation failed:", error);
-      flowSlices = [];
-    }
-  }
+  /* COD-109/COD-168: the cross-batch Handoff frontier. One call owns reading
+     the frontier, reconciling against the live slices, staling changed
+     evidence, aging, seeding mechanical import entries, exact matching, and
+     persisting — including the required order between them, and the ADR-0046
+     rule that an Area-scoped plan gets no flow lane. The id minted here is
+     carried to completion so the batch is one observed run. */
+  const frontierRunId = newBatchRunId();
+  const { flowSlices } = await prepareFrontierBatch({
+    wikiDir: input.wikiDir,
+    cwd: input.cwd,
+    runId: frontierRunId,
+    scope: overview ? "area" : "batch",
+    slices: repositorySlices,
+    edges: graph.edges,
+    liveGaps: new Set(graph.report.gaps.map((gap) => gap.path)),
+    scoutBudget: checkedBudgets.scoutBudget,
+  });
   const flowIds = new Set(flowSlices.map((slice) => slice.id));
   const selectedBase = overview
     ? allSlices
@@ -525,6 +491,10 @@ export async function startPlanning(
       focusAreaIds: selected.flatMap((slice) => slice.areaIds),
     }),
     map: graph.map,
+    // Carried to completion so both halves of this batch stamp one observation
+    // (COD-168). Present for an Area run too: it prepares no flow lane, but its
+    // scouts' Handoffs still fold into the frontier at completion.
+    frontierRunId,
   };
   let reusableDrafts: DraftPage[] = [];
   let refreshedBacklog: Awaited<ReturnType<typeof refreshProposalBacklog>> = [];

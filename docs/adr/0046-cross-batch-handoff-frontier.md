@@ -1,5 +1,7 @@
 # A persistent Handoff frontier closes workflows across Planning batches
 
+> **Extended by [ADR-0049](0049-the-frontier-owns-its-batch-orderings.md)** (COD-168). The lifecycle below is unchanged; its enforcement moved out of the Planning caller into two frontier operations — preparation and completion — which own the step order, share one batch run identity, and own the Area-scope exclusion.
+
 > **Extends [ADR-0031](0031-coverage-planning-workflow-slices.md)/[ADR-0044](0044-bounded-graph-first-micro-slices.md)** (COD-109). Micro-slices bounded what one scout sees; this ADR remembers what the bounded scouts saw, so bounding does not cost workflow discovery. Consistent with [ADR-0038](0038-bounded-continuation-preapproves-proposals-not-goals.md): everything the frontier produces still enters the mandatory Plan review gate.
 
 Merge joins Handoffs only within one batch. With bounded micro-slices, a business workflow's UI, route, service, and persistence endpoints are routinely discovered in *different* batches — the emit side of `POST /api/orders` in batch 1, the consume side in batch 3 — and the join never happens. The alternative, one Agent scanning the whole repository, is exactly what ADR-0042/0044 exist to prevent.

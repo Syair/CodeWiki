@@ -3,6 +3,23 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  _frontierInternals,
+  MAX_ALIAS_PAIRS_PER_RUN,
+  MAX_FRONTIER_ENTRIES,
+  MAX_UNMATCHED_OBSERVATIONS,
+  readHandoffFrontier,
+  writeHandoffFrontier,
+  type FrontierEntry,
+  type HandoffFrontier,
+} from "./handoff-frontier";
+import { MAX_SLICE_TARGETS, type PlanningSlice } from "./planning-slices";
+import type { ScoutResult } from "./scout-run";
+
+// Per-step unit tests reach past the module's interface deliberately — the
+// public surface is prepareFrontierBatch/completeFrontierBatch (COD-168), and
+// the orderings *between* these steps are tested through those operations in
+// frontier-batch.test.ts.
+const {
   ageFrontier,
   aliasCandidatePairs,
   applyAliasMatches,
@@ -12,22 +29,13 @@ import {
   markProposedGroups,
   markStaleEvidence,
   matchExactFrontier,
-  MAX_ALIAS_PAIRS_PER_RUN,
-  MAX_FRONTIER_ENTRIES,
-  MAX_UNMATCHED_OBSERVATIONS,
   normalizeFrontierKey,
   planFlowLane,
   pruneFrontier,
-  readHandoffFrontier,
   reconcileFrontierSlices,
   recordScoutHandoffs,
   seedImportFrontier,
-  writeHandoffFrontier,
-  type FrontierEntry,
-  type HandoffFrontier,
-} from "./handoff-frontier";
-import { MAX_SLICE_TARGETS, type PlanningSlice } from "./planning-slices";
-import type { ScoutResult } from "./scout-run";
+} = _frontierInternals;
 
 const slice = (over: Partial<PlanningSlice> & { id: string }): PlanningSlice => ({
   kind: "area",

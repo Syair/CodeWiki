@@ -23,6 +23,7 @@ import type { PageType } from "./schema";
 import { canTransition, isTerminal, type OutlinePhase } from "./outline-phase";
 import { emptyUsage, type TokenUsage } from "./token-usage";
 import type { PlanningSlice } from "./planning-slices";
+import type { BatchRunId } from "./handoff-frontier";
 import type { PlanningBrief } from "./planning-brief";
 import type { RoutingMap } from "./routing-map";
 import type { ProposalEvidence } from "./proposal-evidence";
@@ -212,6 +213,13 @@ export type PreparedPlanningRun =
       pageBudget: number;
       brief: PlanningBrief;
       map: RoutingMap;
+      /**
+       * The Handoff-frontier run identity minted when this batch was prepared,
+       * reused at completion so one batch is one observation (COD-168). Absent
+       * for an Area-scoped plan, which deliberately runs no flow lane
+       * (ADR-0046), and for runs whose state predates COD-168.
+       */
+      frontierRunId?: BatchRunId;
     };
 
 export type PlanningOutcome =
