@@ -244,8 +244,9 @@ async function prepareRefresh(
       errors: source.errors,
     };
   }
+  // Reads `report.refs`, never `report.state` — refresh decides per citation,
+  // so the Role-derived coarse policy (COD-167) does not reach this path.
   const report = await checkPageDrift(page.frontmatter, opts.cwd, undefined, {
-    coarse: false,
     git: opts.git,
     files: context?.files,
     resolver: context?.resolver,

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { classifyReference, rollUpState, type Probe } from "./classify";
+import { ROLES, roleOf } from "@/lib/wiki/schema";
+import {
+  classifyReference,
+  rollUpPageState,
+  type Probe,
+  type RefStatus,
+} from "./classify";
 import { contentHash } from "./hash";
 import type { ResolvedSymbol } from "./treesitter";
 import type { Reference } from "@/lib/wiki/schema";
@@ -266,26 +272,65 @@ describe("classifyReference — symbol kind, resolved", () => {
   });
 });
 
-describe("rollUpState (coarse overview freshness, COD-36)", () => {
-  const refs = (...statuses: string[]) =>
-    statuses.map((status) => ({ status: status as "fresh" | "stale" | "broken" | "unknown" }));
+describe("rollUpPageState — the Role × Reference-state truth table (COD-167)", () => {
+  const refs = (...statuses: RefStatus[]) => statuses.map((status) => ({ status }));
 
-  it("normal mode takes the worst per-ref status", () => {
-    expect(rollUpState(refs("fresh", "stale"))).toBe("stale");
-    expect(rollUpState(refs("fresh", "broken", "stale"))).toBe("broken");
-    expect(rollUpState(refs("fresh", "fresh"))).toBe("fresh");
+  // Every Role against every interesting Reference-state combination. The only
+  // column that differs is a Page whose worst citation is `stale`: that is the
+  // entire coarse concession (ADR-0022 COD-36), and it belongs to `area` alone.
+  const TABLE: {
+    refs: RefStatus[];
+    category: RefStatus;
+    area: RefStatus;
+    content: RefStatus;
+  }[] = [
+    { refs: [], category: "fresh", area: "fresh", content: "fresh" },
+    { refs: ["fresh", "fresh"], category: "fresh", area: "fresh", content: "fresh" },
+    { refs: ["fresh", "stale"], category: "stale", area: "fresh", content: "stale" },
+    { refs: ["stale", "stale"], category: "stale", area: "fresh", content: "stale" },
+    { refs: ["fresh", "unknown"], category: "unknown", area: "unknown", content: "unknown" },
+    // Only the coarse Role softens the `stale` away and is left holding
+    // `unknown`; a fine-grained page reports the louder `stale`.
+    { refs: ["stale", "unknown"], category: "stale", area: "unknown", content: "stale" },
+    { refs: ["fresh", "broken"], category: "broken", area: "broken", content: "broken" },
+    { refs: ["stale", "broken"], category: "broken", area: "broken", content: "broken" },
+    {
+      refs: ["fresh", "stale", "unknown", "broken"],
+      category: "broken",
+      area: "broken",
+      content: "broken",
+    },
+  ];
+
+  for (const row of TABLE) {
+    const label = row.refs.length > 0 ? row.refs.join(" + ") : "no references";
+    for (const role of ROLES) {
+      it(`${role} page with ${label} is ${row[role]}`, () => {
+        expect(rollUpPageState(refs(...row.refs), role)).toBe(row[role]);
+      });
+    }
+  }
+
+  it("covers every Role — a new Role must extend the table", () => {
+    expect([...ROLES].sort()).toEqual(["area", "category", "content"]);
   });
-  it("coarse mode treats per-citation stale as fresh", () => {
-    expect(rollUpState(refs("fresh", "stale", "stale"), true)).toBe("fresh");
+
+  it("structural breakage is never softened, at any Role", () => {
+    for (const role of ROLES) {
+      expect(rollUpPageState(refs("stale", "broken"), role)).toBe("broken");
+    }
   });
-  it("coarse mode still surfaces structural breakage", () => {
-    expect(rollUpState(refs("stale", "broken"), true)).toBe("broken");
-  });
-  it("coarse mode keeps unknown", () => {
-    expect(rollUpState(refs("stale", "unknown"), true)).toBe("unknown");
-  });
-  it("empty refs are fresh in both modes", () => {
-    expect(rollUpState([])).toBe("fresh");
-    expect(rollUpState([], true)).toBe("fresh");
+});
+
+describe("rollUpPageState is the only Page-level roll-up (COD-167)", () => {
+  it("derives the coarse policy from the Role a page resolves to", () => {
+    // A legacy `overview` page carries no `role` (ADR-0032 migration window) and
+    // must still get the Area's coarse treatment, while a stamped `module` page
+    // promoted to an Area root gets it on the strength of its Role, not its type.
+    const stale = [{ status: "stale" as RefStatus }];
+    expect(rollUpPageState(stale, roleOf({ type: "overview" }))).toBe("fresh");
+    expect(rollUpPageState(stale, roleOf({ type: "module", role: "area" }))).toBe("fresh");
+    expect(rollUpPageState(stale, roleOf({ type: "overview", role: "content" }))).toBe("stale");
+    expect(rollUpPageState(stale, roleOf({ type: "module" }))).toBe("stale");
   });
 });

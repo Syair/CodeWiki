@@ -21,7 +21,7 @@ import { createHash } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { systemGit, type GitPort } from "@/lib/git";
-import type { Frontmatter, Reference } from "@/lib/wiki/schema";
+import { roleOf, type Frontmatter, type Reference } from "@/lib/wiki/schema";
 import type { LoadedPage } from "@/lib/wiki/wiki-pages";
 import {
   langForPath,
@@ -33,7 +33,7 @@ import {
 } from "./treesitter";
 import {
   classifyReference,
-  rollUpState,
+  rollUpPageState,
   type Detail,
   type RefDrift,
   type RefStatus,
@@ -46,9 +46,11 @@ import {
   type ProjectFile,
 } from "./read-source";
 
-// The drift rule and its roll-up live in classify.ts now (COD-45); re-export so
-// existing importers (drift/index, the dashboard, repair) are unaffected.
-export { rollUpState };
+// The drift rule and its roll-up live in classify.ts now (COD-45). The roll-up
+// itself is deliberately *not* re-exported: since COD-167 the Page-level state
+// has exactly one entry point, `checkPageDrift`, which derives the coarse policy
+// from the Page's Role. A surface that rolled its own refs up separately could
+// disagree with it again.
 export type { RefDrift, RefStatus };
 
 export type DriftReport = {
@@ -415,22 +417,14 @@ type CheckedPageDrift = {
 };
 
 async function checkPageDriftWithMetadata(
-  frontmatter: Pick<
-    Frontmatter,
-    | "references"
-    | "generated_at_sha"
-    | "verified_at_sha"
-    | "verified_source_clean"
-  >,
+  frontmatter: PageDriftInput,
   cwd: string,
   /** Optional pre-computed changed-file set, keyed per {@link driftBaselineSha}
    *  — lets checkAllPages run one git diff per distinct sha, not per page. */
   changedCache?: Map<string, Set<string> | null>,
-  /** Coarse roll-up for overview/Area pages (ADR-0022 COD-36); inject a fake
-   *  SymbolResolver in tests (COD-45), and a fake GitPort for the baseline.
-   *  `files` shares one {@link FileCache} across a whole sweep. */
+  /** Inject a fake SymbolResolver in tests (COD-45), and a fake GitPort for the
+   *  baseline. `files` shares one {@link FileCache} across a whole sweep. */
   opts?: {
-    coarse?: boolean;
     resolver?: SymbolResolver;
     git?: GitPort;
     files?: FileCache;
@@ -468,7 +462,7 @@ async function checkPageDriftWithMetadata(
     files,
   );
 
-  const state = rollUpState(checked.refs, opts?.coarse ?? false);
+  const state = rollUpPageState(checked.refs, roleOf(frontmatter));
 
   return {
     report: { state, refs: checked.refs },
@@ -476,18 +470,27 @@ async function checkPageDriftWithMetadata(
   };
 }
 
+/**
+ * What drifting one Page needs to know about it: the References to check, the
+ * baseline to check them against, and — since COD-167 — the `type`/`role` pair
+ * the coarse policy is derived from. Role is part of the *input*, not an
+ * option, which is what makes a caller unable to omit the policy.
+ */
+export type PageDriftInput = Pick<
+  Frontmatter,
+  | "references"
+  | "generated_at_sha"
+  | "verified_at_sha"
+  | "verified_source_clean"
+  | "type"
+> &
+  Pick<Partial<Frontmatter>, "role">;
+
 export async function checkPageDrift(
-  frontmatter: Pick<
-    Frontmatter,
-    | "references"
-    | "generated_at_sha"
-    | "verified_at_sha"
-    | "verified_source_clean"
-  >,
+  frontmatter: PageDriftInput,
   cwd: string,
   changedCache?: Map<string, Set<string> | null>,
   opts?: {
-    coarse?: boolean;
     resolver?: SymbolResolver;
     git?: GitPort;
     files?: FileCache;
@@ -581,7 +584,6 @@ async function checkOnePageDetailed(
   if (!fm) return unknownRow;
   try {
     const checked = await checkPageDriftWithMetadata(fm, cwd, changedCache, {
-      coarse: fm.type === "overview",
       resolver,
       files,
       git,

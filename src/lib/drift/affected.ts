@@ -113,8 +113,10 @@ export async function checkDriftForPaths(
     if (selectedReferences.length === 0) continue;
     const selectedFrontmatter = { ...fm, references: selectedReferences };
 
+    // `selectedFrontmatter` keeps the page's `type`/`role`, so the roll-up
+    // applies the same Role-derived coarse policy the reader and the dashboard
+    // do — the narrowing is to the requested References, not to the policy.
     const report = await checkPageDrift(selectedFrontmatter, cwd, changedCache, {
-      coarse: fm.type === "overview",
       git,
       files,
       resolver,

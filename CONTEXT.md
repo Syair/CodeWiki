@@ -179,7 +179,7 @@ _Avoid_: Approved pages, reviewed flag (it is not a committed frontmatter stamp)
 The git commit at which a page was generated. Stored in page frontmatter. Anchors drift detection. CodeWiki assumes the target codebase is a git repo; this is a v1 hard requirement.
 
 **Drift**:
-General term for any state where a page's references no longer match current code. Has two distinct sub-states — **Stale** and **Broken** — with different UX consequences. Detected per-reference, not per-file.
+General term for any state where a page's references no longer match current code. Has two distinct sub-states — **Stale** and **Broken** — with different UX consequences. Detected per-reference, not per-file, then rolled up to one state per page — worst-wins, except that an **Area** softens a merely-**Stale** citation to **Fresh** (a subsystem root cites loosely; ADR-0022). That coarse rule keys off **Role**, is decided once inside the roll-up, and never softens **Broken** (ADR-0048).
 
 **Fresh**:
 Every cited symbol resolves at its captured location, and its source content hash matches what was captured at generation or explicit Revalidation time. No **banner** — but a **Lag** *note* when the **Trunk** has moved on around it, because "still true" and "still complete" are different claims and Freshness only makes the first.

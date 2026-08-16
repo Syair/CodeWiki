@@ -25,7 +25,7 @@ The wiki reads like a **runbook, not a wiki**. The left panel is a flat, uncateg
 
 **Cluster quality is guarded before the agent sees it.** Louvain resolution is tuned to land **~5–12 communities**, and singleton/tiny communities (`< 3` files) are merged into their nearest neighbor before becoming Areas. The code-graph **excludes** test files, configs, generated output, and vendored code — an authoritative partition over polluted nodes yields polluted Areas, so the exclude set is load-bearing, not cosmetic.
 
-**Area overviews get a coarser freshness rule.** An overview loosely cites many files across its subsystem, so per-citation-hash drift (ADR-0002) would keep it perpetually amber. Overview-type pages instead surface an **Area-level "subsystem changed" signal** rather than per-citation staleness.
+**Area overviews get a coarser freshness rule.** An overview loosely cites many files across its subsystem, so per-citation-hash drift (ADR-0002) would keep it perpetually amber. Overview-type pages instead surface an **Area-level "subsystem changed" signal** rather than per-citation staleness. *(Superseded in part by ADR-0048: the rule stands, but it is keyed on the page's **Role**, not its `type`, and is decided inside the roll-up rather than by each caller.)*
 
 **This wiki is fully regenerated.** The existing 27 runbook pages — the artifact of the disease — are discarded; the project bootstraps clean as the end-to-end test of this pipeline. A **"generate all Areas" convenience** keeps full-regen from being N manual Round-2 clicks.
 
