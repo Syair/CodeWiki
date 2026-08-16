@@ -17,23 +17,20 @@
  */
 
 import { meteredAgent, type Agent } from "@/lib/agents";
-import { systemGit, type GitPort } from "@/lib/git";
-import {
-  captureReferenceHashesStrict,
-  checkPageDrift,
-} from "@/lib/drift";
+import type { GitPort } from "@/lib/git";
+import { checkPageDrift } from "@/lib/drift";
 import { splitPage, joinPage, type SplitPage } from "@/lib/drift/frontmatter";
 import { readPage } from "./read";
-import { writePage } from "./write";
 import { withExpandLock } from "./expand-lock";
+import {
+  prepare,
+  preparedAttestation,
+  publish as publishPrepared,
+} from "./publication";
 import { scannableBody } from "./validate";
 import { validatePageCompleteness } from "./page-completeness";
 import { checkPageRenderability } from "./renderability";
-import {
-  loadOrBuildRoutingMap,
-  reportRoutingMapRebuildFailure,
-  writeRoutingMap,
-} from "./routing-map";
+import { loadOrBuildRoutingMap } from "./routing-map";
 import {
   commitWikiBatch,
   type CommitWikiBatch,
@@ -481,40 +478,12 @@ async function runRefreshPage(
             "Referenced source changed after the refresh Agent inspected it. Nothing was written.",
         };
       }
-      const sha = await (opts.git ?? systemGit).headSha(opts.cwd);
-      if (!sha) {
-        return {
-          status: "invalid",
-          errors: ["Cannot refresh without a usable git HEAD."],
-        };
-      }
-      const finalPage = splitPage(candidate!.source)!;
-      finalPage.data.generated_at_sha = sha;
-      finalPage.data.generated_at = (opts.now?.() ?? new Date()).toISOString();
-      finalPage.data.generated_by = {
-        agent_id: opts.agent.id,
-        version: opts.agent.version,
-      };
-      delete finalPage.data.verified_at_sha;
-      delete finalPage.data.verified_at;
-      delete finalPage.data.verified_by;
-      delete finalPage.data.verified_source_clean;
-
-      const captured = await captureReferenceHashesStrict(
-        joinPage(finalPage.data, finalPage.body),
-        opts.cwd,
-      );
-      if (!captured.ok) {
-        return {
-          status: "needs-full-repair",
-          slug: opts.slug,
-          attempts,
-          errors: captured.errors,
-        };
-      }
+      // Capture is strict here and the body is unchanged by it, so validating
+      // the candidate body before Publication is equivalent to validating it
+      // after — and keeps this Page-shaped check out of the write path.
       const finalValidation = await validateCandidate(
         currentPage,
-        splitPage(captured.source)!.body,
+        candidate!.body,
         opts.wikiDir,
       );
       if ("errors" in finalValidation) {
@@ -525,26 +494,38 @@ async function runRefreshPage(
           errors: finalValidation.errors,
         };
       }
-      // validateCandidate intentionally rebuilds from the original raw
-      // frontmatter, so publish the strictly captured/stamped source instead.
-      const finalRenderability = await checkPageRenderability(captured.source);
-      if (!finalRenderability.ok) {
-        return {
-          status: "needs-full-repair",
-          slug: opts.slug,
-          attempts,
-          errors: finalRenderability.errors,
-        };
-      }
-      await writePage(opts.slug, captured.source, {
+
+      // Publication owns the anchor, the stamps, strict recapture and the
+      // gate (ADR-0047). Every refusal it can return here is one this Page
+      // cannot fix by trying the same localized edits again.
+      const accepted = await prepare({
+        intent: {
+          kind: "refresh",
+          generatedBy: { agent_id: opts.agent.id, version: opts.agent.version },
+        },
+        source: candidate!.source,
+        cwd: opts.cwd,
         wikiDir: opts.wikiDir,
-        overwrite: true,
+        slug: opts.slug,
+        git: opts.git,
+        now: opts.now,
       });
-      if (rebuildRoutingMap) {
-        await writeRoutingMap(opts.wikiDir).catch((error) => {
-          reportRoutingMapRebuildFailure("page refresh update", error);
-        });
+      if (!accepted.ok) {
+        return accepted.code === "invalid"
+          ? {
+              status: "needs-full-repair",
+              slug: opts.slug,
+              attempts,
+              errors: accepted.errors,
+            }
+          : { status: "invalid", errors: accepted.errors };
       }
+
+      await publishPrepared(accepted.page, {
+        wikiDir: opts.wikiDir,
+        rebuildRoutingMap,
+        context: "page refresh update",
+      });
       return {
         status: "updated",
         slug: opts.slug,
@@ -865,31 +846,22 @@ export async function revalidatePage(
       }
       const before = await sourceSnapshot(page.frontmatter, opts.cwd);
       if ("errors" in before) return { status: "invalid", errors: before.errors };
-      const sha = await (opts.git ?? systemGit).headSha(opts.cwd);
-      if (!sha) {
-        return {
-          status: "invalid",
-          errors: ["Cannot Revalidate without a usable git HEAD."],
-        };
-      }
-      const dirty = await (opts.git ?? systemGit).dirtyFiles(opts.cwd);
-      page.data.verified_at_sha = sha;
-      page.data.verified_at = (opts.now?.() ?? new Date()).toISOString();
-      page.data.verified_by = opts.authority;
-      page.data.verified_source_clean = dirty !== null && dirty.length === 0;
 
-      const captured = await captureReferenceHashesStrict(
-        joinPage(page.data, page.body),
-        opts.cwd,
-      );
-      if (!captured.ok) {
-        return { status: "invalid", errors: captured.errors };
-      }
-      const validation = await validateCandidate(
-        page,
-        page.body,
-        opts.wikiDir,
-      );
+      // Publication stamps the attestation itself — including the Trunk check
+      // that makes the new Freshness anchor locatable (ADR-0040) — and
+      // recaptures evidence strictly, because this asserts the Page is Fresh.
+      const accepted = await prepare({
+        intent: { kind: "revalidate", authority: opts.authority },
+        source: joinPage(page.data, page.body),
+        cwd: opts.cwd,
+        wikiDir: opts.wikiDir,
+        slug: opts.slug,
+        git: opts.git,
+        now: opts.now,
+      });
+      if (!accepted.ok) return { status: "invalid", errors: accepted.errors };
+
+      const validation = await validateCandidate(page, page.body, opts.wikiDir);
       if ("errors" in validation) {
         return { status: "invalid", errors: validation.errors };
       }
@@ -902,20 +874,12 @@ export async function revalidatePage(
             "Referenced source changed during Revalidation. Nothing was written.",
         };
       }
-      const finalRenderability = await checkPageRenderability(captured.source);
-      if (!finalRenderability.ok) {
-        return {
-          status: "invalid",
-          errors: finalRenderability.errors,
-        };
-      }
-      await writePage(opts.slug, captured.source, {
+
+      await publishPrepared(accepted.page, {
         wikiDir: opts.wikiDir,
-        overwrite: true,
+        context: "page refresh revalidation",
       });
-      await writeRoutingMap(opts.wikiDir).catch((error) => {
-        reportRoutingMapRebuildFailure("page refresh revalidation", error);
-      });
+      const attestation = preparedAttestation(accepted.page)!;
       return {
         status: "revalidated",
         slug: opts.slug,
@@ -924,8 +888,8 @@ export async function revalidatePage(
           title: page.frontmatter.title,
           slug: opts.slug,
         }),
-        verifiedAtSha: sha,
-        sourceClean: dirty !== null && dirty.length === 0,
+        verifiedAtSha: attestation.verifiedAtSha,
+        sourceClean: attestation.sourceClean,
       };
     },
   );

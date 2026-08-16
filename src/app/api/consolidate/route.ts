@@ -16,7 +16,6 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { markConsolidated } from "@/lib/projects/registry";
-import { systemGit } from "@/lib/git";
 import {
   buildRoutingMap,
   loadOrBuildRoutingMap,
@@ -129,10 +128,11 @@ export async function POST(req: Request) {
     if (body.op === "apply") {
       // The ordering invariant (merges before reparents) and partial-failure
       // accounting live in the domain (applyConsolidation), not this handler.
-      const results = await applyConsolidation(wikiDir, {
-        merges: body.merges ?? [],
-        reparents: body.reparents ?? [],
-      });
+      const results = await applyConsolidation(
+        wikiDir,
+        { merges: body.merges ?? [], reparents: body.reparents ?? [] },
+        { cwd: project.path },
+      );
       const map = await loadOrBuildRoutingMap(wikiDir);
       const updated = await markConsolidated(project.path, map.pages.length);
       return NextResponse.json({
@@ -186,12 +186,11 @@ export async function POST(req: Request) {
           "The source or wiki changed after this proposal was built. Preview Refresh Areas again.",
         );
       }
-      const sha = (await systemGit.headSha(project.path)) ?? "working-tree";
       const result = await applyAreaRefresh({
         wikiDir,
         plan,
         names,
-        sha,
+        cwd: project.path,
         selectedAssignments: body.selectedAssignments,
         selectedNewAreas: body.selectedNewAreas,
       });

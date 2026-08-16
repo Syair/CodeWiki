@@ -73,7 +73,6 @@ describe("POST /api/categorize", () => {
         wikiDir: "C:/repo/.codewiki",
         cwd: "C:/repo",
         agent: mocks.agent,
-        sha: "abc123",
         signal: expect.any(AbortSignal),
       }),
     );

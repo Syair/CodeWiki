@@ -22,9 +22,8 @@
 import { systemGit, type GitPort } from "@/lib/git";
 import { ReferenceSchema, type Reference } from "@/lib/wiki/schema";
 import { readPage } from "@/lib/wiki/read";
-import { writePage } from "@/lib/wiki/write";
 import { withExpandLock } from "@/lib/wiki/expand-lock";
-import { writeRoutingMap } from "@/lib/wiki/routing-map";
+import { prepare, publish } from "@/lib/wiki/publication";
 import { splitPage, joinPage } from "./frontmatter";
 import { checkPageDrift } from "./check";
 import { contentHash } from "./hash";
@@ -566,8 +565,9 @@ export async function applyRepair(
   original: Reference,
   replacement: Reference,
   wikiDir: string,
-  opts: { lockWaitMs?: number } = {},
+  opts: { cwd: string; lockWaitMs?: number },
 ): Promise<ApplyRepairResult> {
+  const { cwd } = opts;
   const parsed = ReferenceSchema.safeParse(replacement);
   if (!parsed.success) {
     return { kind: "invalid", message: "Replacement is not a valid Reference." };
@@ -617,14 +617,23 @@ export async function applyRepair(
       );
       Object.assign(target, trustedReplacement);
 
-      await writePage(slug, joinPage(page.data, page.body), {
+      // Publication carries the attested evidence through untouched: this
+      // re-anchors one Reference, so it captures nothing, advances no
+      // Freshness anchor, and asserts no new attestation (ADR-0047). Its
+      // policy also owns the awaited map rebuild — a repair changes the
+      // materialized byFile/bySymbol indexes, so `ok` must mean both the Page
+      // and its routing contract were published under this same lock.
+      const accepted = await prepare({
+        intent: { kind: "repair-anchor" },
+        source: joinPage(page.data, page.body),
+        cwd,
         wikiDir,
-        overwrite: true,
+        slug,
       });
-      // A repair changes the materialized byFile/bySymbol indexes. Await the
-      // rebuild so `ok` means both the source page and its routing contract
-      // have been published under the same lock.
-      await writeRoutingMap(wikiDir);
+      if (!accepted.ok) {
+        return { kind: "invalid", message: accepted.errors.join(" ") };
+      }
+      await publish(accepted.page, { wikiDir, context: "drift repair" });
       return { kind: "ok" };
     },
     { waitMs: opts.lockWaitMs },

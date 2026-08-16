@@ -42,7 +42,6 @@ async function main() {
   const res = await rebalanceCategories({
     wikiDir,
     agent: resolved.agent,
-    sha,
     cwd,
     onChunk: (s) => process.stdout.write(s),
   });
