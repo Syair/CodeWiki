@@ -6,13 +6,15 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createFakeAgent } from "@/lib/agents";
 import { buildAliasPrompt, resolveFrontierAliases, updateFrontierAfterScouts } from "./frontier-update";
 import {
-  aliasCandidatePairs,
-  planFlowLane,
+  _frontierInternals,
   readHandoffFrontier,
-  seedImportFrontier,
   writeHandoffFrontier,
-  emptyHandoffFrontier,
 } from "./handoff-frontier";
+
+// See handoff-frontier.test.ts: the steps are internals; these tests set up
+// fixtures with them rather than asserting on the module's interface.
+const { aliasCandidatePairs, emptyHandoffFrontier, planFlowLane, seedImportFrontier } =
+  _frontierInternals;
 import { handoffFrontierPath } from "./layout";
 import type { PlanningSlice } from "./planning-slices";
 import type { ScoutResult } from "./scout-run";
@@ -404,7 +406,7 @@ describe("progressive Flow discovery across batches (integration)", () => {
 
     await seedFile("ui/a.tsx", "EDITED");
     const frontier = await readHandoffFrontier(wikiDir);
-    const { markStaleEvidence } = await import("./handoff-frontier");
+    const { markStaleEvidence } = _frontierInternals;
     const { hashSliceFiles } = await import("./scout-cache");
     const hashes = await hashSliceFiles(["ui/a.tsx", "api/b.ts"], (p) =>
       readFile(join(cwd, p), "utf8"),

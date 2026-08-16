@@ -9,24 +9,17 @@
  * a Planning run.
  */
 
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { z } from "zod";
 import type { Agent } from "@/lib/agents";
 import { generateValidatedJson } from "./agent-json";
 import { extractJson } from "./extract";
-import { hashSliceFiles } from "./scout-cache";
 import type { PlanningSlice } from "./planning-slices";
 import type { ScoutResult } from "./scout-run";
 import {
-  aliasCandidatePairs,
-  applyAliasMatches,
-  markProposedGroups,
-  matchExactFrontier,
-  readHandoffFrontier,
-  recordScoutHandoffs,
-  writeHandoffFrontier,
+  completeFrontierBatch,
+  newBatchRunId,
   type AliasPair,
+  type BatchRunId,
 } from "./handoff-frontier";
 
 const AliasVerdictSchema = z.object({
@@ -113,51 +106,34 @@ export async function resolveFrontierAliases(input: {
 }
 
 /**
- * Fold one completed run into the frontier: record the scouts' semantic
- * Handoffs, match exact keys mechanically, resolve bounded alias pairs, and
- * mark the run's scheduled frontier boundary slices proposed. Persisted only
- * when the run was not cancelled — a cancelled run leaves the prior frontier
- * intact and every workflow still eligible.
+ * The Agent adapter for batch completion: hands
+ * {@link completeFrontierBatch} the one seam it leaves open — the bounded
+ * semantic alias comparison — and lets the frontier module own the sequence
+ * and the persistence (COD-168).
+ *
+ * `runId` is the identity minted when this batch was *prepared*, so both
+ * halves stamp the same observation. It is optional only because a caller
+ * with no prepared run (a completion-only path, or an older resumed run whose
+ * state predates COD-168) must still be able to fold its Handoffs in; minting
+ * a fresh id there is strictly better than dropping the evidence.
  */
 export async function updateFrontierAfterScouts(input: {
   wikiDir: string;
   cwd: string;
+  runId?: BatchRunId;
   scouts: readonly ScoutResult[];
   slices: readonly PlanningSlice[];
   agent: Agent;
   signal?: AbortSignal;
 }): Promise<void> {
-  if (input.signal?.aborted) return;
-  const frontier = await readHandoffFrontier(input.wikiDir);
-  const slicesById = new Map(input.slices.map((slice) => [slice.id, slice]));
-  const citedPaths = [
-    ...new Set(input.scouts.flatMap((scout) => slicesById.get(scout.sliceId)?.seedGaps ?? [])),
-  ];
-  const hashes = await hashSliceFiles(citedPaths, (path) =>
-    readFile(join(input.cwd, path), "utf8"),
-  );
-  const hashOf = (path: string) => hashes[path] ?? "∅";
-  recordScoutHandoffs({
-    frontier,
-    runId: `run-${Date.now()}`,
-    hashOf,
+  await completeFrontierBatch({
+    wikiDir: input.wikiDir,
+    cwd: input.cwd,
+    runId: input.runId ?? newBatchRunId(),
     scouts: input.scouts,
-    slicesById,
+    slices: input.slices,
+    signal: input.signal,
+    resolveAliases: (pairs) =>
+      resolveFrontierAliases({ pairs, agent: input.agent, signal: input.signal }),
   });
-  matchExactFrontier(frontier);
-  const pairs = aliasCandidatePairs(frontier);
-  if (pairs.length > 0) {
-    const confirmed = await resolveFrontierAliases({
-      pairs,
-      agent: input.agent,
-      signal: input.signal,
-    });
-    applyAliasMatches(frontier, confirmed);
-  }
-  markProposedGroups(
-    frontier,
-    input.slices.map((slice) => slice.id),
-  );
-  if (input.signal?.aborted) return;
-  await writeHandoffFrontier(input.wikiDir, frontier);
 }

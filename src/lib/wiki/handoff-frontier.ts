@@ -12,15 +12,22 @@
  * stores typed normalized evidence only — keys, paths, fingerprints — never
  * prompts, completions, or source bodies.
  *
- * Everything here except {@link readHandoffFrontier}/{@link writeHandoffFrontier}
- * is pure and deterministic: same frontier + same inputs → same result, which
- * is what makes restart recovery an ordinary read.
+ * The module's interface is two operations — {@link prepareFrontierBatch} and
+ * {@link completeFrontierBatch} — one per half of a Planning batch (COD-168,
+ * ADR-0049). Each owns the order of its steps, which is where the lifecycle
+ * actually lives; the steps themselves are internal, reachable for unit tests
+ * only through {@link _frontierInternals}.
+ *
+ * Apart from those two operations and the persistence pair, everything here is
+ * pure and deterministic: same frontier + same inputs → same result, which is
+ * what makes restart recovery an ordinary read.
  */
 
 import { createHash } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import type { ImportEdge } from "./code-graph/imports";
+import { hashSliceFiles } from "./scout-cache";
 import {
   MAX_SLICE_EDGES,
   MAX_SLICE_TARGETS,
@@ -97,7 +104,7 @@ export type HandoffFrontier = {
   updatedAt: string;
 };
 
-export function emptyHandoffFrontier(now = new Date().toISOString()): HandoffFrontier {
+function emptyHandoffFrontier(now = new Date().toISOString()): HandoffFrontier {
   return { version: 1, entries: [], pendingFlowSliceIds: [], updatedAt: now };
 }
 
@@ -107,7 +114,7 @@ export function emptyHandoffFrontier(now = new Date().toISOString()): HandoffFro
 
 /** Normalize an endpoint key: trim, collapse whitespace; HTTP verbs upper-cased
  * so `post /api/login` and `POST  /api/login` are the same exact endpoint. */
-export function normalizeFrontierKey(kind: FrontierKind, key: string): string {
+function normalizeFrontierKey(kind: FrontierKind, key: string): string {
   const collapsed = key.trim().replace(/\s+/g, " ");
   if (kind !== "http") return collapsed;
   const [verb, ...rest] = collapsed.split(" ");
@@ -118,7 +125,7 @@ function sha(payload: string): string {
   return createHash("sha256").update(payload, "utf8").digest("hex").slice(0, 20);
 }
 
-export function frontierEntryId(input: {
+function frontierEntryId(input: {
   kind: FrontierKind;
   key: string;
   direction: FrontierDirection;
@@ -128,13 +135,13 @@ export function frontierEntryId(input: {
 }
 
 /** The stable match-group / boundary-slice key for one closed endpoint. */
-export function frontierMatchGroup(kind: FrontierKind, key: string): string {
+function frontierMatchGroup(kind: FrontierKind, key: string): string {
   return `frontier:${kind}:${sha(key)}`;
 }
 
 /** Content fingerprint over cited paths — file hashes supplied by the caller
  * (missing files hash as a sentinel, so deletions change the fingerprint). */
-export function frontierFingerprint(
+function frontierFingerprint(
   citedPaths: readonly string[],
   hashOf: (path: string) => string,
 ): string {
@@ -194,7 +201,7 @@ function upsertEntry(
  * edge itself, so the counterpart slice observing the same edge later — even
  * batches later — matches exactly.
  */
-export function seedImportFrontier(
+function seedImportFrontier(
   input: ObserveInput & { slices: readonly PlanningSlice[] },
 ): void {
   for (const slice of input.slices) {
@@ -217,7 +224,7 @@ export function seedImportFrontier(
 
 /** Record the semantic Handoffs scoped scouts emitted this run. Cited paths
  * are the observing slice's seed gaps (bounded by COD-107). */
-export function recordScoutHandoffs(
+function recordScoutHandoffs(
   input: ObserveInput & {
     scouts: readonly ScoutResult[];
     slicesById: ReadonlyMap<string, PlanningSlice>;
@@ -251,7 +258,7 @@ const matchable = (e: FrontierEntry) => e.state === "unmatched";
  * different source slices. All entries of a closed key join one stable match
  * group (the later boundary slice), preserving every side's evidence.
  */
-export function matchExactFrontier(frontier: HandoffFrontier): void {
+function matchExactFrontier(frontier: HandoffFrontier): void {
   const byKey = new Map<string, FrontierEntry[]>();
   for (const entry of frontier.entries) {
     if (!matchable(entry)) continue;
@@ -285,7 +292,7 @@ function keyTokens(key: string): Set<string> {
   );
 }
 
-export function aliasCandidatePairs(frontier: HandoffFrontier): AliasPair[] {
+function aliasCandidatePairs(frontier: HandoffFrontier): AliasPair[] {
   const open = frontier.entries.filter(matchable).sort((a, b) => a.id.localeCompare(b.id));
   const pairs: AliasPair[] = [];
   for (let i = 0; i < open.length; i++) {
@@ -310,7 +317,7 @@ export function aliasCandidatePairs(frontier: HandoffFrontier): AliasPair[] {
 /** Apply confirmed alias matches (from the bounded semantic comparison). Both
  * keys stay recorded; the pair joins one match group keyed by the smaller key
  * so the group id is stable regardless of confirmation order. */
-export function applyAliasMatches(
+function applyAliasMatches(
   frontier: HandoffFrontier,
   confirmed: readonly { aId: string; bId: string }[],
 ): void {
@@ -356,7 +363,7 @@ function dissolveMatchGroups(
 
 /** Selectively mark entries whose cited evidence changed or vanished. Only
  * entries whose own fingerprint mismatches are touched. */
-export function markStaleEvidence(
+function markStaleEvidence(
   frontier: HandoffFrontier,
   hashOf: (path: string) => string,
 ): void {
@@ -378,7 +385,7 @@ export function markStaleEvidence(
  * current slice owning any cited path as a seed; with no owner the entry is
  * stale — never silently kept pointing at a slice that no longer exists.
  */
-export function reconcileFrontierSlices(
+function reconcileFrontierSlices(
   frontier: HandoffFrontier,
   slices: readonly PlanningSlice[],
 ): void {
@@ -414,7 +421,7 @@ export function reconcileFrontierSlices(
 
 /** Age unmatched entries at the start of a run; long-unmatched ones become
  * exhausted (still stored, prunable, revivable by a fresh observation). */
-export function ageFrontier(frontier: HandoffFrontier): void {
+function ageFrontier(frontier: HandoffFrontier): void {
   for (const entry of frontier.entries) {
     if (entry.state !== "unmatched") continue;
     entry.observedRuns += 1;
@@ -424,7 +431,7 @@ export function ageFrontier(frontier: HandoffFrontier): void {
 
 /** Bound the store: drop exhausted, then stale, then oldest-observed entries
  * beyond the cap — active matched/proposed evidence survives longest. */
-export function pruneFrontier(frontier: HandoffFrontier): void {
+function pruneFrontier(frontier: HandoffFrontier): void {
   if (frontier.entries.length <= MAX_FRONTIER_ENTRIES) return;
   const weight: Record<FrontierState, number> = {
     exhausted: 0,
@@ -467,7 +474,7 @@ export type FlowLanePlan = {
  * after a dead run reuses the same boundary slice (duplicate suppression).
  * Budget overflow is recorded as pending, never treated as failure.
  */
-export function planFlowLane(input: {
+function planFlowLane(input: {
   frontier: HandoffFrontier;
   slices: readonly PlanningSlice[];
   edges: readonly ImportEdge[];
@@ -562,7 +569,7 @@ export function planFlowLane(input: {
 /** Transition a completed run's scheduled frontier boundary slices to
  * `proposed`. Called only after scouts + merge finished (never on a cancelled
  * run), so duplicate suppression cannot swallow an unreviewed workflow. */
-export function markProposedGroups(
+function markProposedGroups(
   frontier: HandoffFrontier,
   scheduledSliceIds: readonly string[],
 ): void {
@@ -576,7 +583,7 @@ export function markProposedGroups(
 
 /** The flow-lane budget for a batch: a bounded fraction of the scout budget,
  * at least 1 when flow work exists — neither lane can starve the other. */
-export function flowLaneBudget(scoutBudget: number, hasFlowWork: boolean): number {
+function flowLaneBudget(scoutBudget: number, hasFlowWork: boolean): number {
   if (!hasFlowWork || scoutBudget <= 1) return 0;
   return Math.max(1, Math.floor(scoutBudget * FLOW_LANE_FRACTION));
 }
@@ -624,3 +631,220 @@ export async function writeHandoffFrontier(
   pruneFrontier(frontier);
   await atomicReplace(path, JSON.stringify({ ...frontier, updatedAt: now }, null, 2));
 }
+
+/* ------------------------------------------------------------------------ */
+/* Batch operations — the frontier's public surface                          */
+/* ------------------------------------------------------------------------ */
+
+/**
+ * One batch's run identity, minted once at preparation and carried through to
+ * completion (COD-168). Both halves stamp the same `lastObservedRun`, so
+ * "observed this run" means one thing: preparation used to mint `run-<now>`
+ * and completion a second one minutes later, which made a single batch look
+ * like two observations to anything reading the store.
+ */
+export type BatchRunId = string & { readonly __batchRun: unique symbol };
+
+export function newBatchRunId(now = Date.now()): BatchRunId {
+  return `run-${now}` as BatchRunId;
+}
+
+/** How the operations read cited source to fingerprint it. Injected so the
+ *  ordering tests can drive evidence changes without a real repository. */
+export type ReadSource = (path: string) => Promise<string>;
+
+function sourceReader(cwd: string, override?: ReadSource): ReadSource {
+  return override ?? ((path) => readFile(join(cwd, path), "utf8"));
+}
+
+async function fingerprinter(
+  paths: readonly string[],
+  read: ReadSource,
+): Promise<(path: string) => string> {
+  const hashes = await hashSliceFiles([...paths], read);
+  return (path) => hashes[path] ?? "∅";
+}
+
+/**
+ * Prepare one Planning batch's frontier and return its flow lane (COD-168).
+ *
+ * **The step order is the invariant this operation exists to own.** It was
+ * previously an eight-call sequence open-coded in `planning-ops`, where the
+ * constraints below were invisible and one reordering away from silent
+ * corruption:
+ *
+ * 1. **reconcile before stale** — remapping a vanished source slice to the
+ *    current owner of a cited path may itself stale an entry (no owner), and
+ *    both steps dissolve match groups. Reconciling second would fingerprint
+ *    entries that are about to be re-homed or dropped.
+ * 2. **stale before age** — {@link ageFrontier} only ages `unmatched` entries.
+ *    Aging first would charge an observed run to an entry this very run found
+ *    stale, pushing it toward `exhausted` on evidence that no longer holds.
+ *    That is the double-count ADR-0046's lifecycle forbids.
+ * 3. **stale before seed** — seeding recomputes fingerprints from the *same*
+ *    hashes. Seed first and every seeded entry's fingerprint is refreshed
+ *    before anyone compares it, so changed evidence is never detected and a
+ *    match group built on it survives — exactly the "schedule a Flow from
+ *    vanished evidence" failure the ADR rules out. Staling first lets the seed
+ *    legitimately *revive* the entry, with `observedRuns` reset.
+ * 4. **age before seed** — an entry observed for the first (or a fresh) time
+ *    this run must not also be charged an observation for the run observing it.
+ * 5. **match after seed** — this run's seeds are matchable evidence; matching
+ *    first would defer every new join by a whole batch.
+ * 6. **persist last** — {@link writeHandoffFrontier} prunes, and pruning ranks
+ *    by state, so it must see the states this run settled on.
+ *
+ * Fail-open by contract (ADR-0046): a frontier failure degrades to pure
+ * breadth planning and can never fail a Planning run.
+ *
+ * An **Area-scoped** plan gets no flow lane, and that exclusion lives here
+ * rather than at the call site (ADR-0046): injecting cross-Area workflow work
+ * into an explicit single-Area intent would violate the scope the user asked
+ * for. Owning it means the frontier is never touched for an Area run — no
+ * read, no aging, no write — so an Area plan cannot age or prune evidence that
+ * a batch plan is responsible for.
+ */
+export async function prepareFrontierBatch(input: {
+  wikiDir: string;
+  cwd: string;
+  runId: BatchRunId;
+  /** `area` = an explicit single-Area intent; see the flow-lane exclusion. */
+  scope: "batch" | "area";
+  slices: readonly PlanningSlice[];
+  edges: readonly ImportEdge[];
+  liveGaps: ReadonlySet<string>;
+  scoutBudget: number;
+  readSource?: ReadSource;
+}): Promise<FlowLanePlan> {
+  if (input.scope === "area") return { flowSlices: [], pendingFlowSliceIds: [] };
+  try {
+    const frontier = await readHandoffFrontier(input.wikiDir);
+    const citedPaths = new Set([
+      ...frontier.entries.flatMap((entry) => entry.citedPaths),
+      ...input.slices.flatMap((slice) =>
+        (slice.frontierEdges ?? []).flatMap((edge) => [edge.from, edge.to]),
+      ),
+    ]);
+    const hashOf = await fingerprinter(
+      [...citedPaths],
+      sourceReader(input.cwd, input.readSource),
+    );
+
+    reconcileFrontierSlices(frontier, input.slices);
+    markStaleEvidence(frontier, hashOf);
+    ageFrontier(frontier);
+    seedImportFrontier({
+      frontier,
+      runId: input.runId,
+      hashOf,
+      slices: input.slices,
+    });
+    matchExactFrontier(frontier);
+
+    // `hasFlowWork` is true because whether flow work exists is precisely what
+    // planFlowLane determines; a zero budget here would suppress the lane
+    // before it could answer. Overflow pauses as pending, never fails.
+    const flow = planFlowLane({
+      frontier,
+      slices: input.slices,
+      edges: input.edges,
+      liveGaps: input.liveGaps,
+      budget: flowLaneBudget(input.scoutBudget, true),
+    });
+    frontier.pendingFlowSliceIds = flow.pendingFlowSliceIds;
+    await writeHandoffFrontier(input.wikiDir, frontier);
+    return flow;
+  } catch (error) {
+    console.error("[handoff-frontier] batch preparation failed:", error);
+    return { flowSlices: [], pendingFlowSliceIds: [] };
+  }
+}
+
+/**
+ * Fold one completed batch into the frontier (COD-168): record the scouts'
+ * semantic Handoffs, match exact keys mechanically, resolve the bounded alias
+ * pairs through the injected comparator, and mark the run's scheduled boundary
+ * slices proposed.
+ *
+ * Ordering here is thinner but not free: recording before matching is what lets
+ * this run's Handoffs join at all, and `markProposedGroups` runs last because
+ * only a group that survived matching has earned `proposed`.
+ *
+ * Persisted only when the run was not cancelled — a cancelled run leaves the
+ * prior frontier intact and every workflow still eligible (ADR-0046).
+ *
+ * `resolveAliases` is the seam for the one bounded semantic comparison: the
+ * Agent-backed adapter lives in `frontier-update.ts`, so this module stays free
+ * of Agent dependencies and tests pass a deterministic fake.
+ */
+export async function completeFrontierBatch(input: {
+  wikiDir: string;
+  cwd: string;
+  runId: BatchRunId;
+  scouts: readonly ScoutResult[];
+  slices: readonly PlanningSlice[];
+  resolveAliases: (pairs: readonly AliasPair[]) => Promise<{ aId: string; bId: string }[]>;
+  signal?: AbortSignal;
+  readSource?: ReadSource;
+}): Promise<void> {
+  if (input.signal?.aborted) return;
+  const frontier = await readHandoffFrontier(input.wikiDir);
+  const slicesById = new Map(input.slices.map((slice) => [slice.id, slice]));
+  const citedPaths = new Set(
+    input.scouts.flatMap((scout) => slicesById.get(scout.sliceId)?.seedGaps ?? []),
+  );
+  const hashOf = await fingerprinter(
+    [...citedPaths],
+    sourceReader(input.cwd, input.readSource),
+  );
+
+  recordScoutHandoffs({
+    frontier,
+    runId: input.runId,
+    hashOf,
+    scouts: input.scouts,
+    slicesById,
+  });
+  matchExactFrontier(frontier);
+
+  const pairs = aliasCandidatePairs(frontier);
+  if (pairs.length > 0) {
+    applyAliasMatches(frontier, await input.resolveAliases(pairs));
+  }
+  markProposedGroups(
+    frontier,
+    input.slices.map((slice) => slice.id),
+  );
+
+  if (input.signal?.aborted) return;
+  await writeHandoffFrontier(input.wikiDir, frontier);
+}
+
+/**
+ * The individual frontier steps, reachable for unit tests only.
+ *
+ * The steps are no longer part of this module's interface (COD-168): callers
+ * get {@link prepareFrontierBatch} and {@link completeFrontierBatch}, which own
+ * the orderings documented above. Tests that exercise one step in isolation go
+ * through here, so the fact that they reach past the interface stays visible at
+ * the import site.
+ */
+export const _frontierInternals = {
+  ageFrontier,
+  aliasCandidatePairs,
+  applyAliasMatches,
+  emptyHandoffFrontier,
+  flowLaneBudget,
+  frontierEntryId,
+  frontierFingerprint,
+  frontierMatchGroup,
+  markProposedGroups,
+  markStaleEvidence,
+  matchExactFrontier,
+  normalizeFrontierKey,
+  planFlowLane,
+  pruneFrontier,
+  reconcileFrontierSlices,
+  recordScoutHandoffs,
+  seedImportFrontier,
+} as const;
