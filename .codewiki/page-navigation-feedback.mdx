@@ -1,0 +1,88 @@
+---
+title: Page navigation feedback
+type: module
+generated_at_sha: 3e754d6
+generated_at: 2026-08-17T05:25:50.005Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: symbol
+    path: src/app/(app)/wiki/[slug]/loading.tsx
+    symbol: PageLoading
+    body_hash: 9e2b8e4b64ff030b
+    signature_hash: 398f5c4e6a08d4d3
+  - kind: symbol
+    path: src/app/not-found.tsx
+    symbol: NotFound
+    body_hash: 816e23a151dac8b8
+    signature_hash: 625f2c4406805852
+  - kind: symbol
+    path: src/app/(app)/wiki/[slug]/page.tsx
+    symbol: WikiPage
+    body_hash: d704e2b23b63422b
+    signature_hash: e09a60ca3ddf050f
+  - kind: symbol
+    path: src/components/wiki/reader-shell.tsx
+    symbol: ReaderShell
+    body_hash: 5da1b37fd04ef50e
+    signature_hash: 2deb2841372927ed
+  - kind: symbol
+    path: src/lib/wiki/compile-cache.ts
+    symbol: compilePageCached
+    body_hash: 93531a75a0794059
+    signature_hash: a10cfab93f8b8f6f
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: checkPageDrift
+    body_hash: abe864e7bdefbdc4
+    signature_hash: 1bc8984b00fa8330
+  - kind: symbol
+    path: src/app/page.tsx
+    symbol: Home
+    body_hash: c5525253eb22aa43
+    signature_hash: 8637d2f6227e2b56
+capabilities:
+  - path: src/lib/wiki/compile-cache.ts
+    symbol: compilePageCached
+    purpose: cache compiled MDX for reader pages and share concurrent compiles for identical source
+    status: exported
+    body_hash: 93531a75a0794059
+    signature_hash: a10cfab93f8b8f6f
+  - path: src/lib/drift/check.ts
+    symbol: checkPageDrift
+    purpose: check a wiki page's code references for fresh, stale, broken, or unknown drift state
+    status: exported
+    body_hash: abe864e7bdefbdc4
+    signature_hash: 1bc8984b00fa8330
+id: 01M07377J65QPQX4GZAB5V55QT
+provenance: outline
+purpose: Covers the route-level feedback shown while a wiki page resolves and when a requested page does not exist, including layout-stable loading geometry, accessible status text, current-project 404 messaging, and recovery to the wiki root.
+parent: 01M074SDHBDNHSDGCM9BGBZB33
+---
+
+`PageLoading` and `NotFound` form the route-level feedback layer for wiki-page navigation. One communicates that a valid page is still resolving; the other explains that the requested page cannot be found and offers a safe way back to the active wiki.
+
+## Loading surface
+
+<Citation path="src/app/(app)/wiki/[slug]/loading.tsx" symbol="PageLoading" /> is the `[slug]` route's pending UI. The reader route first validates and compiles the requested MDX, then performs view-time work such as <Citation path="src/lib/wiki/compile-cache.ts" symbol="compilePageCached" /> and <Citation path="src/lib/drift/check.ts" symbol="checkPageDrift" />. A compile cache miss and a drift check over cited files can keep the route pending, so the fallback prevents navigation from leaving the previous article visible until every dependency finishes.
+
+Here, “stale-page wait” means stale visual content—the old article remaining on screen—not a drift verdict. The loading component does not decide whether a page is fresh; it gives the browser an honest pending state while <Citation path="src/app/(app)/wiki/[slug]/page.tsx" symbol="WikiPage" /> completes its work.
+
+## Reader-shaped geometry
+
+The skeleton copies the reader article column's key measurements: `max-w-3xl`, `px-8`, `pb-24`, and `pt-10` match the article container in <Citation path="src/components/wiki/reader-shell.tsx" symbol="ReaderShell" />. Its placeholder sequence also follows the expected page shape: metadata, title, summary, then three sections with headings and prose lines.
+
+This mirrors the central reading column without pretending to render real metadata, citations, or the right-hand table of contents. When the article replaces the skeleton, its width and outer spacing remain stable, reducing layout shift during MDX and drift work. The full compile behavior belongs to <CrossLink id="01KXKQG9NYZMYFR8BXY97PVZBV" page="Page compile pipeline" />, while freshness display belongs to <CrossLink id="01KVVYD46Z0A7WJ5WEDWNKY9S4" page="Drift Detection & the Reader Shell" />.
+
+The pending state is accessible as well as visual: the container uses `role="status"` and `aria-label="Loading page"`, and a screen-reader-only span repeats the loading message. The animated pulse is therefore supplementary rather than the only signal.
+
+## Missing slugs and recovery
+
+When the requested slug cannot be resolved in the current project's wiki, <Citation path="src/app/(app)/wiki/[slug]/page.tsx" symbol="WikiPage" /> calls `notFound()`. Next.js then renders <Citation path="src/app/not-found.tsx" symbol="NotFound" />, which shows a question-mark icon, the “Page not found” heading, and copy explaining that the page may belong to another project or may not have been generated yet.
+
+The 404 is deliberately explanatory rather than speculative: it does not guess a replacement slug or start generation. The complete boundary behavior is covered by <CrossLink id="01KY8R4WGCCHJNJ5K3HT2P1BQ6" page="Not-found boundary" />.
+
+Its `Link` targets `/` and is labeled “Back to the wiki”. The root route's <Citation path="src/app/page.tsx" symbol="Home" /> redirect chooses the current project's root overview, another suitable page, or `/wiki/plan` when the wiki is empty. That makes recovery project-aware and restores navigation without relying on the missing slug.
+
+Together, these components keep slow and invalid transitions honest: loading preserves spatial continuity, while 404 preserves a path back to the active wiki.

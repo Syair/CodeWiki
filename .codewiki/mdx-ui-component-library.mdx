@@ -1,98 +1,61 @@
 ---
 title: MDX & UI Component Library
 type: overview
-generated_at_sha: d6fed8a
-generated_at: 2026-07-15T18:37:09.926Z
+generated_at_sha: 3e754d6
+generated_at: 2026-08-17T02:14:38.175Z
 generated_by:
   agent_id: direct
   version: null
 references:
-  - kind: symbol
-    path: src/components/mdx/index.ts
-    symbol: MDX_COMPONENTS
-    body_hash: 31182eed988f93cf
-    signature_hash: 8c863fcfc7c77d86
-  - kind: symbol
-    path: src/lib/wiki/component-vocabulary.ts
-    symbol: ALLOWED_COMPONENT_NAMES
-    body_hash: 3016235fd16577ca
-    signature_hash: e55da028d250e075
-  - kind: symbol
-    path: src/components/mdx/Citation.tsx
-    symbol: Citation
-    body_hash: 3a1c5933174f46db
-    signature_hash: 31eb89ae8672a32d
-  - kind: symbol
-    path: src/components/mdx/CrossLink.tsx
-    symbol: CrossLink
-    body_hash: 17b3719a032d5e38
-    signature_hash: fb276ff0d5f3f5cb
-  - kind: symbol
-    path: src/components/mdx/Citation.tsx
-    symbol: CitationProvider
-    body_hash: 2db87b2cb18c29ee
-    signature_hash: b9032869e1c99fa2
-  - kind: symbol
-    path: src/components/mdx/Screenshot.tsx
-    symbol: ScreenshotAnnotation
-    body_hash: 4de9376a24f6faa3
-    signature_hash: 97eb5214247a0bf9
-  - kind: symbol
-    path: src/components/mdx/Step.tsx
-    symbol: StepList
-    body_hash: a342c63fb4c3ae68
-    signature_hash: 55d48b5d2f70e3b1
-  - kind: symbol
-    path: src/components/mdx/Tabs.tsx
-    symbol: Tabs
-    body_hash: a07f7b1bb8f36c31
-    signature_hash: 4fed2cdb78df6af7
-  - kind: symbol
-    path: src/components/mdx/Screenshot.tsx
-    symbol: Screenshot
-    body_hash: 72ae09970e48bf1c
-    signature_hash: d8786f1295a3e24d
-  - kind: symbol
-    path: src/components/mdx/CodeEmbed.tsx
-    symbol: CodeEmbed
-    body_hash: 17ce7bb81ba5f075
-    signature_hash: 1b6d18e4ab1c6cdc
-  - kind: symbol
-    path: src/components/mdx/Mermaid.tsx
-    symbol: Mermaid
-    body_hash: c8654fc539638f85
-    signature_hash: 5ec593c607038db9
-  - kind: symbol
+  - kind: file
     path: src/components/mdx/AtAGlance.tsx
-    symbol: AtAGlance
-    body_hash: 8a0d997ab4bb09f2
-    signature_hash: ebd5dcd21fb225a3
-  - kind: symbol
-    path: src/components/mdx/WorkedExample.tsx
-    symbol: WorkedExample
-    body_hash: fad753419e87a2aa
-    signature_hash: 33e2a0b1931f1ef6
-  - kind: symbol
+    body_hash: 58410e7d4152a643
+  - kind: file
+    path: src/components/mdx/Citation.tsx
+    body_hash: 2f95600b0c20d227
+  - kind: file
+    path: src/components/mdx/CodeEmbed.tsx
+    body_hash: 4e9b0f1b285b42c5
+  - kind: file
+    path: src/components/mdx/CrossLink.tsx
+    body_hash: 4e70a80bec2326a7
+  - kind: file
     path: src/components/mdx/DataShape.tsx
-    symbol: DataShape
-    body_hash: c0e928b119729bc5
-    signature_hash: 0f10d0cb8e90ea3d
-  - kind: symbol
-    path: src/components/ui/button.tsx
-    symbol: Button
-    body_hash: 9b0c42bc69b7fe92
-    signature_hash: 5794e7e0bcedd3cb
-  - kind: symbol
-    path: src/components/ui/badge.tsx
-    symbol: Badge
-    body_hash: 66618a3758f9e05d
-    signature_hash: 9e617123acf3c07e
+    body_hash: 9e756c2d8f601c6e
   - kind: file
     path: src/components/mdx/Heading.tsx
+    body_hash: 3a440278afb76829
+  - kind: file
+    path: src/components/mdx/Mermaid.tsx
+    body_hash: 6a771607b2669b54
+  - kind: file
+    path: src/components/mdx/Note.tsx
+    body_hash: fb2d6011f3d32281
+  - kind: file
+    path: src/components/mdx/Screenshot.tsx
+    body_hash: 3207592ead95445f
+  - kind: file
+    path: src/components/mdx/Step.tsx
+    body_hash: 4cca204671d407f2
+  - kind: file
+    path: src/components/mdx/Tabs.tsx
+    body_hash: 349e30437f347afb
+  - kind: file
+    path: src/components/mdx/WorkedExample.tsx
+    body_hash: 9917b53b2f09adb9
+  - kind: file
+    path: src/components/mdx/index.ts
+    body_hash: f3169455066b3d86
+  - kind: file
+    path: src/lib/wiki/component-vocabulary.ts
+    body_hash: a18ed77e66512d65
+  - kind: file
+    path: src/lib/wiki/heading-anchor.ts
+    body_hash: f0eac354d170a6f2
 id: 01KVVYB5YCRAYNZ3NWGD795F5R
 provenance: outline
 role: area
-parent: 01KYHBT230D9FX1Q7C2R3XWAWY
+parent: 01KXHNWGXCKM89XA43QBFDN85W
 ---
 
 This subsystem is the **rendering vocabulary** for CodeWiki pages — the fixed set of React components that an Agent-generated `.codewiki/<slug>.mdx` file is allowed to use, plus the lower-level shadcn / base-ui primitives they're built on. The production reader compiles every Page through this vocabulary, while validation enforces the same allow-list before rendering.

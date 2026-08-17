@@ -95,7 +95,7 @@ capabilities:
 id: 01KY2T7JP62TFCGTYB7DFK77YF
 provenance: outline
 purpose: "Round 1 of the code-graph bootstrap hands the Louvain partition of Areas to an agent for naming: this module builds the naming prompt (each Area's files, the Survey, and advisory god-node/cycle signals), validates the returned titles against the topic-noun rule, and converts nam…"
-parent: 01KVVYDKKCYH7BVQH2V7XA6S04
+parent: 01KWBCVHEZAJFWGD4V9XQKK929
 ---
 
 **Area naming** is Round 1 of the code-graph bootstrap's second stage: after the Louvain partition (<CrossLink id="01KWBCRZ4SDTJPMEAMWSX51ECK" page="Area clustering" />) decides *which* files belong to each Area, `src/lib/wiki/code-graph/area-naming.ts` decides what to call each one. It builds the prompt an agent sees, validates the titles that come back, and reshapes the result into the `ProposedPage` overview roots the rest of the outline pipeline already knows how to review and generate.

@@ -199,7 +199,7 @@ A normal run builds a research prompt from the topic. A **reformat** run instead
 
 ## The agent invocation
 
-Each attempt runs through the internal `runOnce` helper (<Citation path="src/lib/wiki/generate-page.ts" lines={[157, 182]} />). It emits a `spawning` phase, calls `agent.invoke(prompt, { cwd, signal, onChunk })`, and streams the child's stdout out as `agent-stdout` events. See <CrossLink id="01KWBCNWMJPKASSA577W9K8NTE" page="The agent port" /> for how `invoke` shells out to a local agent CLI.
+Each attempt runs through the internal `runOnce` helper (<Citation path="src/lib/wiki/generate-page.ts" lines={[157, 182]} />). It emits a `spawning` phase, calls `agent.invoke(prompt, { cwd, signal, onChunk })`, and streams the child's stdout out as `agent-stdout` events. See <CrossLink id="01KYY74C0H768G42C9Z747NKJN" page="The agent port" /> for how `invoke` shells out to a local agent CLI.
 
 On a non-zero exit code, cancellation is disambiguated from failure: if the abort signal fired or the code is **143** (`128 + SIGTERM`, the signal CodeWiki sends on cancel), `runOnce` throws <Citation path="src/lib/wiki/generate-page.ts" symbol="CancelledError" /> so the UI shows "Cancelled" instead of a scary crash. Any other non-zero code is a real agent failure — no retry at this layer; the outline batch runner exposes a manual "retry this page" instead of an automatic backoff.
 
@@ -237,7 +237,7 @@ Once a source passes validation, the `writing` phase performs a fixed sequence b
     Precedence: an explicit `parent` opt wins; else on regen keep the existing parent; else, when auto-filing is on (the ad-hoc New-page route), infer one from this page's citations; else land as a root. Consolidation of the whole forest is <CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" />.
   </Step>
   <Step number={4} title="Bind cross-link ids and write">
-    `bindCrossLinkIds` pins each `<CrossLink>` to its target's id. For a new page, `resolveSlug` → `writePage` is a check-then-act loop: because the batch runner writes concurrently, a `PageExistsError` on the atomic claim just re-resolves and retries (up to 5×). Finally `writeRoutingMap` refreshes the derived index — best-effort, self-healing on the next structural change. See <CrossLink id="01KWBCXMTRJDH6ABYC40FGKEHD" page="The routing map: index.json & wiki-index" />.
+    `bindCrossLinkIds` pins each `<CrossLink>` to its target's id. For a new page, `resolveSlug` → `writePage` is a check-then-act loop: because the batch runner writes concurrently, a `PageExistsError` on the atomic claim just re-resolves and retries (up to 5×). Finally `writeRoutingMap` refreshes the derived index — best-effort, self-healing on the next structural change. See <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="The routing map: index.json & wiki-index" />.
   </Step>
 </StepList>
 

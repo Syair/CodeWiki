@@ -142,12 +142,12 @@ A segment reaching this function is one of two shapes, and `resolvePageRequest` 
 
 ### Canonical path: routing map, with a corpus fallback
 
-For a canonical segment, `resolvePageRequest` loads the routing map via <Citation path="src/lib/wiki/routing-map.ts" symbol="loadOrBuildRoutingMap" /> (see <CrossLink id="01KWBCXMTRJDH6ABYC40FGKEHD" page="The routing map: index.json & wiki-index" /> for how that map is built and cached) and looks up the parsed `id` in `map.pages`. On a hit it reads only that one file with <Citation path="src/lib/wiki/read.ts" symbol="readPage" />, using the map entry's `slug` — one targeted disk read instead of scanning the whole corpus.
+For a canonical segment, `resolvePageRequest` loads the routing map via <Citation path="src/lib/wiki/routing-map.ts" symbol="loadOrBuildRoutingMap" /> (see <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="The routing map: index.json & wiki-index" /> for how that map is built and cached) and looks up the parsed `id` in `map.pages`. On a hit it reads only that one file with <Citation path="src/lib/wiki/read.ts" symbol="readPage" />, using the map entry's `slug` — one targeted disk read instead of scanning the whole corpus.
 
 If no entry matches (or the map's slug pointed at a file `readPage` couldn't find), it falls back to <Citation path="src/lib/wiki/wiki-pages.ts" symbol="loadWikiPages" />, which parses every page in `wikiDir` and searches for the same id directly. This exists for one narrow but real window: a hand-authored or freshly-generated page can be written to disk with a stamped `id` moments before the committed map is rebuilt to include it. Without the fallback, that page would 404 until the next map rebuild.
 
 <Note type="info">
-The fallback trades a full corpus parse for correctness only in that narrow window — pages-as-source-of-truth wins over the map, which is documented as a derived cache (see <CrossLink id="01KWBCXMTRJDH6ABYC40FGKEHD" page="The routing map: index.json & wiki-index" />).
+The fallback trades a full corpus parse for correctness only in that narrow window — pages-as-source-of-truth wins over the map, which is documented as a derived cache (see <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="The routing map: index.json & wiki-index" />).
 </Note>
 
 ### Legacy path: direct read by storage slug

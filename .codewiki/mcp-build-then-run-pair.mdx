@@ -33,10 +33,46 @@ references:
     symbol: fail
     body_hash: f682f40376a20213
     signature_hash: da6d4cdb8e9b0867
+  - kind: lines
+    path: package.json
+    lines:
+      - 48
+      - 50
+    body_hash: 7b41e88f99fd7e5d
+  - kind: lines
+    path: scripts/mcp-dev.mjs
+    lines:
+      - 17
+      - 36
+    body_hash: 6bfb9102a45de294
+  - kind: lines
+    path: scripts/build-mcp.mjs
+    lines:
+      - 27
+      - 29
+    body_hash: 89ada6f59162ad55
+  - kind: lines
+    path: scripts/build-mcp.mjs
+    lines:
+      - 69
+      - 97
+    body_hash: 9a90a2c51f5022e1
+  - kind: lines
+    path: scripts/build-mcp.mjs
+    lines:
+      - 109
+      - 129
+    body_hash: fe9d0b926bb58879
+  - kind: lines
+    path: scripts/build-mcp.mjs
+    lines:
+      - 132
+      - 165
+    body_hash: d7e9d9e700dd2e33
 id: 01KYHBFEDAHEWMPT4QAGKJC1XV
 provenance: outline
 purpose: Documents how the standalone `codewiki-mcp` stdio server (ADR-0020) is built and started, spanning scripts/build-mcp.mjs and bin/codewiki-mcp.mjs. build-mcp.mjs esbuild-bundles src/lib/mcp/main.ts (with lib/wiki inlined) into a single ESM artifact at dist/mcp/server.mjs, keeps t…
-parent: 01KYYBWMM92S26PT0QZM09X7W5
+parent: 01KY44PY8FWM73B2HB4GT3MG76
 verified_at_sha: f27be49
 verified_at: 2026-08-03T04:51:07.348Z
 verified_by: direct
@@ -154,4 +190,4 @@ Once the dynamic import resolves, it runs <Citation path="src/lib/mcp/main.ts" s
 
 ## Related pages
 
-<CrossLink id="01KVVYC37EPN5BNVWPRMW20VNX" page="Build & Packaging Tooling" /> covers where this bundle fits alongside the Next standalone build. <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="The MCP live endpoint" /> and <CrossLink id="01KX0CSNGJXK8F14YMVJGJ1WHW" page="MCP server request handling" /> describe what the bundled server actually does once running — this page stops at how it gets built and started.
+<CrossLink id="01KVVYE87WH82JZ5H6F9FZ3025" page="Build & Packaging Tooling" /> covers where this bundle fits alongside the Next standalone build. <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="The MCP live endpoint" /> and <CrossLink id="01KX0CSNGJXK8F14YMVJGJ1WHW" page="MCP server request handling" /> describe what the bundled server actually does once running — this page stops at how it gets built and started.

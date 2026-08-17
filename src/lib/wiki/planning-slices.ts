@@ -102,6 +102,11 @@ export const MAX_SLICE_TARGETS = 12;
 export const MAX_SLICE_CONTEXT_FILES = 24;
 /** Max import edges serialized into the slice. */
 export const MAX_SLICE_EDGES = 80;
+/** Max Areas a slice may cross. Mechanical slices carry at most two (one per
+ * `area` slice, an Area pair per `boundary` slice), but a frontier workflow
+ * group (ADR-0046) unions the source Areas of every entry it joins — bounded
+ * here so slice evidence and the ScoutResult schema stay small. */
+export const MAX_SLICE_AREAS = 8;
 /** Max retained frontier edges (workflow continuations leaving the slice). */
 export const MAX_FRONTIER_EDGES = 40;
 /** Max wiki pages serialized into the local Planning Brief. */
@@ -291,7 +296,9 @@ export type PlanningSlice = {
   contextFiles: string[];
   /** Import edges among the supplied files (seed ∪ context). */
   edges: ImportEdge[];
-  /** Area overview ids crossed — one for `area`, exactly two for `boundary`. Empty for an Unmapped community. */
+  /** Area overview ids crossed — one for `area`, an Area pair for a mechanical
+   * `boundary`, up to {@link MAX_SLICE_AREAS} for a frontier workflow group.
+   * Empty for an Unmapped community. */
   areaIds: string[];
   /** Parallel Area titles (a synthetic label for an Unmapped community). */
   areaTitles: string[];

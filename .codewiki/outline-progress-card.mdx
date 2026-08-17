@@ -1,0 +1,186 @@
+---
+title: Outline progress card
+type: module
+generated_at_sha: 3e754d6
+generated_at: 2026-08-17T05:37:10.100Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: file
+    path: src/components/wiki/plan/OutlineProgressCard.tsx
+    body_hash: a8cb56e131b32bb9
+  - kind: symbol
+    path: src/components/wiki/plan/OutlineProgressCard.tsx
+    symbol: OutlineProgressCard
+    body_hash: f8a47e7868a09378
+    signature_hash: 7f3d7770f2391dc1
+  - kind: symbol
+    path: src/components/wiki/plan/OutlineProgressCard.tsx
+    symbol: fallbackStage
+    body_hash: 6420b9ec12103040
+    signature_hash: 4aeda4f5b16cfb50
+  - kind: symbol
+    path: src/components/wiki/plan/OutlineProgressCard.tsx
+    symbol: elapsedSince
+    body_hash: c543edaa59559d81
+    signature_hash: 9c17c6e42918706f
+  - kind: symbol
+    path: src/components/wiki/plan/OutlineProgressCard.tsx
+    symbol: formatDuration
+    body_hash: 30c29abc223a85a6
+    signature_hash: 6301a8f030ac9be3
+  - kind: symbol
+    path: src/components/wiki/plan/OutlineProgressCard.tsx
+    symbol: formatAge
+    body_hash: d27840137c835ed0
+    signature_hash: 3326995fc4d28afe
+  - kind: symbol
+    path: src/components/wiki/plan/OutlineProgressCard.tsx
+    symbol: describeLiveness
+    body_hash: d136dfdede4f571f
+    signature_hash: 1aa91ca4bd9d9cde
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: OutlineStateSnapshot
+    body_hash: b25a1c4d480b6d50
+    signature_hash: 2b09429d458996ec
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: PlanningProgress
+    body_hash: ea25bf8e304a572c
+    signature_hash: 129536c72bb13855
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: ScoutState
+    body_hash: dc7112715c06e674
+    signature_hash: 27af45388ed17fdc
+  - kind: symbol
+    path: src/components/wiki/plan/SurveyView.tsx
+    symbol: SurveyView
+    body_hash: 87e3282356a38f81
+    signature_hash: 7217692c068fcc72
+capabilities:
+  - path: src/components/wiki/plan/OutlineProgressCard.tsx
+    symbol: OutlineProgressCard
+    purpose: render live outline stage, progress, scout totals, candidate counts, and liveness from a server snapshot
+    status: exported
+    body_hash: f8a47e7868a09378
+    signature_hash: 7f3d7770f2391dc1
+  - path: src/components/wiki/plan/OutlineProgressCard.tsx
+    symbol: fallbackStage
+    purpose: choose a safe outline stage when snapshot progress is absent
+    status: exported
+    body_hash: 6420b9ec12103040
+    signature_hash: 4aeda4f5b16cfb50
+  - path: src/components/wiki/plan/OutlineProgressCard.tsx
+    symbol: elapsedSince
+    purpose: calculate non-negative elapsed milliseconds from an ISO timestamp
+    status: exported
+    body_hash: c543edaa59559d81
+    signature_hash: 9c17c6e42918706f
+  - path: src/components/wiki/plan/OutlineProgressCard.tsx
+    symbol: formatDuration
+    purpose: format elapsed time as seconds, minutes, or hours
+    status: exported
+    body_hash: 30c29abc223a85a6
+    signature_hash: 6301a8f030ac9be3
+  - path: src/components/wiki/plan/OutlineProgressCard.tsx
+    symbol: formatAge
+    purpose: format a relative timestamp age for status text
+    status: exported
+    body_hash: d27840137c835ed0
+    signature_hash: 3326995fc4d28afe
+  - path: src/components/wiki/plan/OutlineProgressCard.tsx
+    symbol: describeLiveness
+    purpose: classify agent activity as active, quiet, or stalled from heartbeat and output ages
+    status: exported
+    body_hash: d136dfdede4f571f
+    signature_hash: 1aa91ca4bd9d9cde
+id: 01M074C5XZFQ6WTGQSVYW81AA5
+provenance: outline
+purpose: "Defines the live, server-snapshot-driven trust surface during outline generation: stage labels, elapsed time, determinate progress, scout and candidate totals, heartbeat age, quiet or stalled classification, and accessible status output."
+parent: 01KY44PF627J60X1WF3SAWWGBM
+---
+
+`OutlineProgressCard` is the presentation-only trust surface for an in-flight outline. It receives an `OutlineStateSnapshot` and derives every displayed label, count, age, and liveness state from that snapshot. Its only local state is a one-second clock, used to keep time-based labels current between server updates.
+
+## Snapshot boundary
+
+`OutlineStateSnapshot` is the serializable planning contract exposed to the client. The card reads the phase and timestamps directly, then projects the optional `progress` and `scouts` fields into status UI.
+
+<DataShape name="Snapshot fields used by the card" description="The card only consumes the fields that describe current outline work.">
+| Field | Type | Purpose |
+| --- | --- | --- |
+| `phase` | current phase string | Supplies the stage fallback |
+| `startedAt` | ISO timestamp | Fallback start time for elapsed duration |
+| `updatedAt` | ISO timestamp | Fallback for last meaningful activity |
+| `progress` | optional `PlanningProgress` | Stage, bounds, active units, candidate count, and liveness timestamps |
+| `scouts` | optional array of `ScoutState` | Per-slice status, candidate totals, locations, and errors |
+</DataShape>
+
+`PlanningProgress` makes `stageStartedAt`, `lastActivityAt`, and `heartbeatAt` mandatory, but leaves `completed`, `total`, `activeUnits`, and `candidateCount` optional. That reflects real stages such as semantic merging, where the worker cannot always know total work in advance. `ScoutState` carries one slice's `queued`, `running`, `done`, or `failed` status and may include its returned candidate count or error.
+
+## Stage and time presentation
+
+The card prefers `progress.stage`. If it is absent, <Citation path="src/components/wiki/plan/OutlineProgressCard.tsx" symbol="fallbackStage" /> maps `surveying` to `indexing` and every other phase to `proposing`. The stage key is then mapped to a reader-facing label: indexing repository, grouping code areas, scouting code slices, merging scout results, proposing pages, validating proposals, or saving proposals. An unknown key still renders the defensive label `Planning`.
+
+The stage clock starts at `progress.stageStartedAt`, falling back to `state.startedAt`. <Citation path="src/components/wiki/plan/OutlineProgressCard.tsx" symbol="elapsedSince" /> parses the timestamp, returns zero for a missing or invalid value, and clamps future timestamps to zero elapsed time. <Citation path="src/components/wiki/plan/OutlineProgressCard.tsx" symbol="formatDuration" /> displays seconds below one minute, minutes plus seconds below one hour, and hours plus minutes thereafter.
+
+The optional `now` prop makes frozen snapshots deterministic for tests and callers. Without it, the component refreshes a local clock every second and cleans up the interval on unmount; it does not poll the server or mutate the run.
+
+## Determinate progress
+
+A progress bar appears only when both `completed` and `total` are finite numbers and `total` is greater than zero. The displayed bounds are clamped to non-negative values, the percentage is rounded and capped at 100, and the bar reports `aria-valuemin`, `aria-valuemax`, and a bounded `aria-valuenow`.
+
+If either bound is missing, the card renders no bar and no partial fraction such as `3 / …`. It may still show `activeUnits`, because active work labels do not imply a fabricated completion estimate.
+
+## Scout aggregation and candidates
+
+When `scouts` is non-empty, the card reduces the snapshot into counts for done, running, queued, and failed scouts. It also renders an expandable native `details` section with each scout's area path or slice id, status, completed candidate count, and error text.
+
+The displayed candidate total prefers a finite `progress.candidateCount`. When that value is unavailable, it falls back to the sum of positive numeric `scout.candidates` values. With no scout rows, a reported progress-level count is shown as a compact sentence; with scout rows, the count appears inside the scout section.
+
+<WorkedExample title="Scout totals" takeaway="A progress-level candidate count overrides the scout-derived sum.">
+Suppose four scouts are `done`, `running`, `queued`, and `failed`. The done scouts report 2 and 1 candidates, so the fallback total is 3, while the status summary is `1 done`, `1 running`, `1 queued`, and `1 failed`.
+
+If the same snapshot reports `progress.candidateCount: 5`, the card displays 5 candidate pages instead of 3. If that field is absent, it displays the scout-derived total of 3.
+</WorkedExample>
+
+## Heartbeat liveness
+
+The card separates meaningful activity from heartbeat traffic. `lastActivityAt` measures output, completed work, or stage updates; `heartbeatAt` is a liveness signal refreshed independently by the runner.
+
+<Citation path="src/components/wiki/plan/OutlineProgressCard.tsx" symbol="describeLiveness" /> applies this precedence:
+
+- No heartbeat yet: `quiet`, labeled “Waiting for heartbeat”.
+- Heartbeat age of at least 30 seconds: `stalled`, labeled “Heartbeat stale”.
+- A fresh heartbeat with activity age of at least 10 seconds: `quiet`, labeled “Agent running” and waiting for output.
+- Otherwise: `active`, labeled “Agent active” and reporting progress.
+
+The activity and heartbeat timestamps use <Citation path="src/components/wiki/plan/OutlineProgressCard.tsx" symbol="formatAge" /> for relative labels: seconds under one minute, whole minutes under one hour, and hours plus remaining minutes thereafter. A missing heartbeat is represented as “Heartbeat not reported yet,” rather than as a healthy zero-age value.
+
+## Accessibility
+
+The outer section is labeled `Planning progress`. Determinate progress uses the semantic `progressbar` role with numeric ARIA bounds, while the liveness message uses `role="status"` and `aria-live="polite"` so updates are announced without interrupting the reader.
+
+Scout details use a native `<details>` and `<summary>` disclosure with an `aria-label` on the list. Decorative icons are hidden from assistive technology, and running indicators include `motion-reduce:animate-none` so reduced-motion users do not receive unnecessary animation.
+
+## Survey integration
+
+`SurveyView` is the phase-aware host for the card. In its normal layout it computes whether the snapshot is surveying or outlining, shows the outline heading and explanatory copy, and renders `<OutlineProgressCard state={state} />` only when `state.phase === "outlining"`.
+
+The card sits above the streamed survey markdown and optional outline stdout. During the surveying phase, `SurveyView` shows the higher-level “Reading the codebase” state instead; during review, its `collapsibleDefault` path returns a compact “View survey” disclosure and does not mount the progress card.
+
+<Mermaid
+  title="Outlining progress composition"
+  caption="The snapshot selects the phase, while the card projects live progress and liveness without owning the run."
+  chart={`flowchart LR
+  S["OutlineStateSnapshot"] --> V["SurveyView"]
+  V -->|"outlining"| C["OutlineProgressCard"]
+  C --> P["stage, elapsed, progress, scouts"]
+  C --> L["liveness and accessible status"]
+  V --> T["survey markdown and outline stdout"]`}
+/>
+
+For the surrounding plan/review composition, see <CrossLink id="01KVVYE87WH82JZ5H6F9FZ3025" page="Plan and review screens" />. For the run lifecycle that produces these snapshots, see <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" />.

@@ -12,8 +12,9 @@ import {
   type FrontierEntry,
   type HandoffFrontier,
 } from "./handoff-frontier";
-import { MAX_SLICE_TARGETS, type PlanningSlice } from "./planning-slices";
+import { MAX_SLICE_AREAS, MAX_SLICE_TARGETS, type PlanningSlice } from "./planning-slices";
 import type { ScoutResult } from "./scout-run";
+import { ScoutResultSchema } from "./scout-schema";
 
 // Per-step unit tests reach past the module's interface deliberately — the
 // public surface is prepareFrontierBatch/completeFrontierBatch (COD-168), and
@@ -481,6 +482,55 @@ describe("flow lane", () => {
     }).flowSlices;
 
     expect(boundary.seedGaps.length).toBeLessThanOrEqual(MAX_SLICE_TARGETS);
+  });
+
+  it("bounds a workflow group's Area union so its scout result stays schema-valid", () => {
+    const frontier = emptyHandoffFrontier();
+    const areas = Array.from({ length: MAX_SLICE_AREAS + 2 }, (_, index) => `a${index}`);
+    recordScoutHandoffs({
+      frontier,
+      runId: "run-1",
+      hashOf: hasher({}),
+      scouts: areas.map((area, index) =>
+        scoutResult({
+          sliceId: `area:${area}`,
+          areaIds: [area],
+          handoffs: [
+            {
+              direction: index % 2 ? "emit" : "consume",
+              kind: "event",
+              key: "orders.changed",
+            },
+          ],
+        }),
+      ),
+      slicesById: new Map(
+        areas.map((area) => [
+          `area:${area}`,
+          slice({ id: `area:${area}`, seedGaps: [`${area}/f.ts`] }),
+        ]),
+      ),
+    });
+    matchExactFrontier(frontier);
+    const [boundary] = planFlowLane({
+      frontier,
+      slices: [],
+      edges: [],
+      liveGaps: new Set(areas.map((area) => `${area}/f.ts`)),
+      budget: 1,
+    }).flowSlices;
+    expect(boundary.areaIds).toHaveLength(MAX_SLICE_AREAS);
+    expect(boundary.areaTitles).toHaveLength(MAX_SLICE_AREAS);
+    expect(() =>
+      ScoutResultSchema.parse(
+        scoutResult({
+          sliceId: boundary.id,
+          kind: boundary.kind,
+          areaIds: boundary.areaIds,
+          areaTitles: boundary.areaTitles,
+        }),
+      ),
+    ).not.toThrow();
   });
 
   it("pauses budget overflow as pending work instead of failing", () => {

@@ -145,7 +145,7 @@ capabilities:
     signature_hash: 660a61ed033b6f8b
 id: 01KXKQG9NYZMYFR8BXY97PVZBV
 provenance: outline
-parent: 01KYHBT230D9FX1Q7C2R3XWAWY
+parent: 01M06TJKST6414H2HC8Y1BR3B1
 ---
 
 A wiki page on disk is a string: YAML frontmatter plus MDX body. Turning that string into something a browser (or a headless validator) can act on runs through four steps — extract, validate, compile, render. The reader funnels through **compile-cache.ts** and **compile-core.tsx**; writer and health-check paths use **renderability.ts**, which adds component-vocabulary and Mermaid grammar checks around that same compile core. **compile-validation.ts** remains as a throwing compatibility wrapper over the richer gate.

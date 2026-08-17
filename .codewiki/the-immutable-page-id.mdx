@@ -151,7 +151,7 @@ When an external agent writes a page through the live endpoint, CodeWiki — not
 A regen rewrites a page's body and references but must not orphan it. `generate-page.ts` reads back the existing page's `id`, `parent`, and `provenance` and re-applies them through <Citation path="src/lib/wiki/routing-map.ts" symbol="stampIdentity" /> — an omitted field falls back to the existing value, so the rewrite keeps its identity and every inbound cross-link. See <CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" />.
 </Step>
 <Step number={3} title="Routing-map rebuilds">
-The committed <CrossLink id="01KWBCXMTRJDH6ABYC40FGKEHD" page="The routing map: index.json & wiki-index" /> is a *cache* — <Citation path="src/lib/wiki/routing-map.ts" symbol="buildRoutingMap" /> and <Citation path="src/lib/wiki/routing-map.ts" symbol="writeRoutingMap" /> reconstruct it from page frontmatter, keying the reverse index and the forest on each page's id. Because ids are stable, an out-of-band edit or a `git merge` only desyncs the map until the next rebuild, which always heals it.
+The committed <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="The routing map: index.json & wiki-index" /> is a *cache* — <Citation path="src/lib/wiki/routing-map.ts" symbol="buildRoutingMap" /> and <Citation path="src/lib/wiki/routing-map.ts" symbol="writeRoutingMap" /> reconstruct it from page frontmatter, keying the reverse index and the forest on each page's id. Because ids are stable, an out-of-band edit or a `git merge` only desyncs the map until the next rebuild, which always heals it.
 </Step>
 </StepList>
 

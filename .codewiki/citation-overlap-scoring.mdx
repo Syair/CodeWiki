@@ -110,7 +110,7 @@ capabilities:
 id: 01KXMS913A8YAN2CTSFSYTM17V
 provenance: outline
 purpose: Explains the citation-overlap scoring engine in relevance.ts — the pure, map-only computation that decides two pages are related because they cite the same code. Covers how the routing map's reverse indexes (bySymbol, byFile) plus locally-built line/whole-file indexes feed a sym…
-parent: 01KWBCZBANEXPN4CHEKSN0NXC0
+parent: 01KY2SYWS3HW2X7M9QV876EN4N
 ---
 
 Citation-overlap scoring is the engine behind <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="Page Relatedness: Citation-Derived Links" /> — it decides two wiki pages are related because they cite the same code, without generating anything or touching an LLM. Everything in **`src/lib/wiki/relevance.ts`** is a pure function of a `RoutingMap` (plus an optional set of already-linked pairs); call it twice with the same inputs and you get the same output.
@@ -139,7 +139,7 @@ Citation-overlap scoring is the engine behind <CrossLink id="01KWBCZBANEXPN4CHEK
 </DataShape>
 
 <Note type="info">
-`symbolCiters` and `byFileAny` are read straight from the routing map's own reverse indexes (`bySymbol`, `byFile` on `RoutingMap`) rather than re-derived — see <CrossLink id="01KWBCXMTRJDH6ABYC40FGKEHD" page="The routing map: index.json & wiki-index" />. `lineCiters` and `fileWholeCiters` are the two indexes this module builds locally, from each page's `PageUnits`, because they're too fine-grained to justify bloating the committed map for this one consumer.
+`symbolCiters` and `byFileAny` are read straight from the routing map's own reverse indexes (`bySymbol`, `byFile` on `RoutingMap`) rather than re-derived — see <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="The routing map: index.json & wiki-index" />. `lineCiters` and `fileWholeCiters` are the two indexes this module builds locally, from each page's `PageUnits`, because they're too fine-grained to justify bloating the committed map for this one consumer.
 </Note>
 
 ## Hierarchical unit matching: `sharedUnitsOf`

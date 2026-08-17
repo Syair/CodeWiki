@@ -1,74 +1,66 @@
 ---
 title: Import-graph insight miners
 type: overview
-generated_at_sha: a28bd69
-generated_at: 2026-07-08T08:35:19.844Z
+generated_at_sha: 3e754d6
+generated_at: 2026-08-17T02:14:38.175Z
 generated_by:
   agent_id: claude
   version: 2.1.204 (Claude Code)
 references:
-  - kind: symbol
-    path: src/lib/wiki/code-graph/imports.ts
-    symbol: ImportEdge
-    body_hash: 7f8f3034e194e66c
-    signature_hash: 88d5b838c0ed41c1
-  - kind: symbol
-    path: src/lib/wiki/code-graph/imports.ts
-    symbol: buildImportEdges
-    body_hash: d6f71a7a65a79c2d
-    signature_hash: 4501fbbc82c6b0ae
-  - kind: symbol
-    path: src/lib/wiki/code-graph/god-nodes.ts
-    symbol: rankLoadBearing
-    body_hash: 396a5eca0c4ad341
-    signature_hash: 4f53b4c3e97d993e
-  - kind: symbol
-    path: src/lib/wiki/code-graph/god-nodes.ts
-    symbol: GodNode
-    body_hash: 30c0b6716270ca79
-    signature_hash: 27e42982549dc906
-  - kind: symbol
-    path: src/lib/wiki/code-graph/god-nodes.ts
-    symbol: isBarrel
-    body_hash: e9bb743f93d4cb4b
-    signature_hash: 1062236b8e718ff9
-  - kind: symbol
-    path: src/lib/wiki/code-graph/cycles.ts
-    symbol: findImportCycles
-    body_hash: fa801a850f182f91
-    signature_hash: 5cca23fe6e0b4c3e
-  - kind: symbol
-    path: src/lib/wiki/code-graph/cycles.ts
-    symbol: ImportCycle
-    body_hash: 971edf9cf430e126
-    signature_hash: ef0f003680ac717d
-  - kind: symbol
-    path: src/lib/wiki/code-graph/intent-markers.ts
-    symbol: collectIntentMarkers
-    body_hash: 885eebc4ef8bb45e
-    signature_hash: c548b22cd513d0eb
-  - kind: symbol
-    path: src/lib/wiki/code-graph/intent-markers.ts
-    symbol: scanIntentMarkers
-    body_hash: 383867167f8e4ff0
-    signature_hash: 72b3df82c6351d65
-  - kind: symbol
-    path: src/lib/wiki/code-graph/intent-markers.ts
-    symbol: formatIntentMarkers
-    body_hash: ab7185ed6e1681a9
-    signature_hash: 670fc3691831e96e
-  - kind: symbol
-    path: src/lib/wiki/code-graph/cluster.ts
-    symbol: cohesion
-    body_hash: d2b0b2af46179b86
-    signature_hash: c5575187cecffb5f
-  - kind: symbol
-    path: src/lib/wiki/code-graph/build.ts
-    symbol: computeAreas
-    body_hash: 70fc89d1ab476b3b
-    signature_hash: 9c10e85bf1279ba1
   - kind: file
-    path: docs/adr/0024-selective-reuse-from-graphify.md
+    path: scripts/validate-area-bootstrap.ts
+    body_hash: 345cd8832fa71ae0
+  - kind: file
+    path: src/app/api/consolidate/route.ts
+    body_hash: 81307466364f9ee5
+  - kind: file
+    path: src/app/api/coverage-map/route.ts
+    body_hash: 53afa59cd38dddaf
+  - kind: file
+    path: src/components/wiki/coverage-dashboard.tsx
+    body_hash: df3bb4e2ec6c471a
+  - kind: file
+    path: src/components/wiki/coverage-map/coverage-map-preview.tsx
+    body_hash: ec02e2ba1351a6aa
+  - kind: file
+    path: src/lib/wiki/code-graph/area-naming.ts
+    body_hash: c28c95a66b35b15e
+  - kind: file
+    path: src/lib/wiki/code-graph/area-outline.ts
+    body_hash: af032136245a43a5
+  - kind: file
+    path: src/lib/wiki/code-graph/build.ts
+    body_hash: 220146adce0b84b5
+  - kind: file
+    path: src/lib/wiki/code-graph/cluster.ts
+    body_hash: 95186cbeb791289a
+  - kind: file
+    path: src/lib/wiki/code-graph/cycles.ts
+    body_hash: 8614117785d771bd
+  - kind: file
+    path: src/lib/wiki/code-graph/god-nodes.ts
+    body_hash: 1fe77d1e08a0cc74
+  - kind: file
+    path: src/lib/wiki/code-graph/imports.ts
+    body_hash: 6e261f41b6c7eaa0
+  - kind: file
+    path: src/lib/wiki/coverage-map.ts
+    body_hash: 367bcba84cb1f050
+  - kind: file
+    path: src/lib/wiki/coverage.ts
+    body_hash: b12955cb1793afe1
+  - kind: file
+    path: src/lib/wiki/import-graph-cache.ts
+    body_hash: 59f2a4925ac0ce7b
+  - kind: file
+    path: src/lib/wiki/refresh-areas-service.ts
+    body_hash: 02c94099c1dadad8
+  - kind: file
+    path: src/lib/wiki/refresh-areas.ts
+    body_hash: 72e07c96cf67f250
+  - kind: file
+    path: src/lib/wiki/repository-content.ts
+    body_hash: e2eb84ac7520d61f
 capabilities:
   - path: src/lib/wiki/code-graph/god-nodes.ts
     symbol: rankLoadBearing
@@ -86,7 +78,7 @@ capabilities:
     symbol: findImportCycles
     purpose: find circular import dependencies / cycles in a file import graph, shortest first, rotation-deduped
     status: exported
-    body_hash: fa801a850f182f91
+    body_hash: e02cf13922fedd96
     signature_hash: 5cca23fe6e0b4c3e
   - path: src/lib/wiki/code-graph/intent-markers.ts
     symbol: scanIntentMarkers
@@ -110,7 +102,7 @@ capabilities:
     symbol: cohesion
     purpose: measure how structurally connected / tangled a set of files is (internal edge density in [0,1])
     status: exported
-    body_hash: d2b0b2af46179b86
+    body_hash: ada6f1737442f67c
     signature_hash: c5575187cecffb5f
 id: 01KWBCVHEZAJFWGD4V9XQKK929
 provenance: outline

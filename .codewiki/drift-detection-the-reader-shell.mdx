@@ -1,101 +1,42 @@
 ---
 title: Drift Detection & the Reader Shell
 type: overview
-generated_at_sha: eed4ed8
-generated_at: 2026-07-11T03:58:14.466Z
+generated_at_sha: 3e754d6
+generated_at: 2026-08-17T02:14:38.175Z
 generated_by:
   agent_id: direct
   version: null
 references:
   - kind: file
-    path: src/lib/drift/index.ts
-  - kind: symbol
-    path: src/lib/drift/capture.ts
-    symbol: captureReferenceHashes
-    body_hash: 47740a5b54b3ee79
-    signature_hash: 2f659752488160f9
-  - kind: symbol
-    path: src/lib/drift/check.ts
-    symbol: checkReference
-    body_hash: db50179d683a0f45
-    signature_hash: 6e1496e08daf54ad
-  - kind: symbol
-    path: src/lib/drift/classify.ts
-    symbol: rollUpState
-    body_hash: d63b168c353b9d85
-    signature_hash: fbbddd0ab7e467da
-  - kind: symbol
-    path: src/lib/drift/hash.ts
-    symbol: contentHash
-    body_hash: e5c668de1d691b5f
-    signature_hash: c0b8948945494537
-  - kind: symbol
-    path: src/components/wiki/reader-shell.tsx
-    symbol: ReaderShell
-    body_hash: dc238a154efcd347
-    signature_hash: 5349e1f673c82eb8
-  - kind: symbol
-    path: src/components/wiki/repair-panel.tsx
-    symbol: RepairPanel
-    body_hash: 660dc718283dc1b0
-    signature_hash: 477857e6a67d3dba
-  - kind: symbol
-    path: src/lib/drift/repair.ts
-    symbol: proposeRepairsForPage
-    body_hash: 5db0e965ab663d64
-    signature_hash: 45b76edf81bc89e5
-  - kind: symbol
-    path: src/lib/drift/repair.ts
-    symbol: applyRepair
-    body_hash: 4705adf2c0f72796
-    signature_hash: 68f64dbf5dcafd7a
-  - kind: symbol
+    path: src/app/(app)/wiki/drift/page.tsx
+    body_hash: dc6d014318c2fa1d
+  - kind: file
     path: src/components/wiki/drift-dashboard.tsx
-    symbol: DriftDashboard
-    body_hash: 6ad59e4c790394e5
-    signature_hash: 5427dad4c155d5b7
-  - kind: symbol
-    path: src/lib/drift/check.ts
-    symbol: checkAllPagesDetailed
-    body_hash: 405dcfafb8e9a779
-    signature_hash: 53fedb7425bf45ff
-  - kind: symbol
-    path: src/components/wiki/graph-health.tsx
-    symbol: GraphHealthSection
-    body_hash: 88b58e6846254150
-    signature_hash: 71bc9ce67f5e9527
-  - kind: symbol
-    path: src/components/wiki/graph/graph-view.tsx
-    symbol: GraphView
-    body_hash: 55490ee173fd18e1
-    signature_hash: 58862bbe3419f22f
-  - kind: symbol
+    body_hash: 5dfc29e70ebdab16
+  - kind: file
     path: src/components/wiki/graph/graph-canvas.tsx
-    symbol: GraphCanvas
-    body_hash: d2d86ce80a50664e
-    signature_hash: e063fb30121acb1d
+    body_hash: 1e310c74e452629e
   - kind: file
     path: src/components/wiki/graph/graph-theme.ts
-  - kind: symbol
+    body_hash: 9133c97b3b378f28
+  - kind: file
     path: src/components/wiki/graph/hull.ts
-    symbol: convexHull
-    body_hash: 6aba089037f34c2b
-    signature_hash: ad9cf63f832c357e
-  - kind: symbol
-    path: src/app/api/drift/route.ts
-    symbol: GET
-    body_hash: 2df214263d379bb2
-    signature_hash: a422f8e3cc2cd88c
-  - kind: symbol
-    path: src/app/api/repair/apply/route.ts
-    symbol: POST
-    body_hash: f1d82693a4012a5c
-    signature_hash: 33b4e7726a580bb2
-  - kind: symbol
-    path: src/components/wiki/area-detail-panel.tsx
-    symbol: AreaDetailPanel
-    body_hash: 4d88e3e9752be8a0
-    signature_hash: eee741a6e931e329
+    body_hash: d163ca5a7f5e64d8
+  - kind: file
+    path: src/lib/drift/index.ts
+    body_hash: 992cd422747a5c04
+  - kind: file
+    path: src/lib/wiki/drift-payload.ts
+    body_hash: b2d50a9361daae3e
+  - kind: file
+    path: src/lib/wiki/format-health.ts
+    body_hash: 9917a0aa483047b5
+  - kind: file
+    path: src/lib/wiki/page-location-server.ts
+    body_hash: a256b48305564145
+  - kind: file
+    path: src/lib/wiki/page-location.ts
+    body_hash: 730a0f708f9ac7d2
 id: 01KVVYD46Z0A7WJ5WEDWNKY9S4
 provenance: outline
 capabilities:
@@ -103,20 +44,20 @@ capabilities:
     symbol: captureReferenceHashes
     purpose: stamp content hashes for a page's code citations at generation time so drift can be detected later
     status: exported
-    body_hash: 47740a5b54b3ee79
+    body_hash: 21313f4758b493b2
     signature_hash: 2f659752488160f9
   - path: src/lib/drift/check.ts
     symbol: checkReference
     purpose: check whether one code citation (symbol, lines, or file) is still fresh, stale, or broken against current source
     status: exported
-    body_hash: db50179d683a0f45
-    signature_hash: 6e1496e08daf54ad
+    body_hash: c5582f5675fe45dd
+    signature_hash: d7a7ffc4fbaedc59
   - path: src/lib/drift/check.ts
     symbol: checkAllPagesDetailed
     purpose: compute per-citation drift for every wiki page in one sweep, worst-first, for the dashboard
     status: exported
-    body_hash: 405dcfafb8e9a779
-    signature_hash: 53fedb7425bf45ff
+    body_hash: 356c4d1f6b09c385
+    signature_hash: 682df4b5045864ea
   - path: src/lib/drift/classify.ts
     symbol: rollUpState
     purpose: fold many per-citation drift statuses into one worst-wins page state, with a coarse mode for overview pages
@@ -133,14 +74,14 @@ capabilities:
     symbol: proposeRepairsForPage
     purpose: find where broken citations moved in the working tree and propose ranked re-point candidates
     status: exported
-    body_hash: 5db0e965ab663d64
-    signature_hash: 45b76edf81bc89e5
+    body_hash: 3468a61b356cbde9
+    signature_hash: 69b0890da72cf71d
   - path: src/lib/drift/repair.ts
     symbol: applyRepair
     purpose: re-point a broken citation's anchor to a new symbol or line range in a page's frontmatter
     status: exported
-    body_hash: 4705adf2c0f72796
-    signature_hash: 68f64dbf5dcafd7a
+    body_hash: 38e73f650a06316d
+    signature_hash: fca44893b1b877d6
   - path: src/components/wiki/graph/hull.ts
     symbol: convexHull
     purpose: compute the convex hull polygon of a set of 2D points (Andrew's monotone chain)

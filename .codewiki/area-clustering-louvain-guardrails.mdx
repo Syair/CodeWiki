@@ -89,7 +89,7 @@ references:
     signature_hash: e9ef87e105c4df4f
 id: 01KWBCRZ4SDTJPMEAMWSX51ECK
 provenance: outline
-parent: 01KVVYDKKCYH7BVQH2V7XA6S04
+parent: 01KWBCVHEZAJFWGD4V9XQKK929
 ---
 
 The **Area partition** is where a repo's files get carved into the handful of top-level "Areas" that become wiki forest roots. **`partitionFiles`** takes the full file set plus the weighted import edges, runs **Louvain** community detection over an undirected graph, then pushes the raw communities through three guardrails — **split → merge-tiny → cap** — before anyone names them. The whole pass is seeded, so the same commit always yields the same Areas. Crucially, the partition is *authoritative*: the naming agent downstream only titles communities, it never re-draws their boundaries (ADR-0022).

@@ -133,7 +133,7 @@ references:
 id: 01KYHBG4J7XYM70V9GFY6YDTBK
 provenance: outline
 purpose: "Documents bin/codewiki.mjs, the entry point installed as the `codewiki` bin (ADR-0008), which turns `npx codewiki [path]` into a running local server: it enforces the Node 20.9 floor, resolves and validates the target directory, checks for dist/server.js, finds a free port, spaw…"
-parent: 01KYYBWMM92S26PT0QZM09X7W5
+parent: 01KXHNWGXC713YC2YYDSJDR396
 ---
 
 `bin/codewiki.mjs` is the file `npm` installs as the `codewiki` command
@@ -142,7 +142,7 @@ developer types `npx codewiki [path]`. The script has one job: turn that
 command into a running local server pointed at a codebase, then get the
 user's browser in front of it. Everything else in CodeWiki — outline
 generation, drift detection, the reader UI — lives in the Next.js app this
-shim spawns as a child process (<CrossLink id="01KVVYC37EPN5BNVWPRMW20VNX" page="Build & Packaging Tooling" />).
+shim spawns as a child process (<CrossLink id="01KVVYE87WH82JZ5H6F9FZ3025" page="Build & Packaging Tooling" />).
 
 <AtAGlance
   purpose="Boot the bundled Next.js standalone server against a target codebase and hand the user a working URL."
@@ -259,7 +259,7 @@ The next gate checks `dist/server.js` next to the package root
 (<Citation path="bin/codewiki.mjs" lines={[86, 93]} />). This file doesn't
 exist in a fresh source checkout — it's produced by
 `scripts/prepare-standalone.mjs` as part of `pnpm build:dist`
-(<CrossLink id="01KVVYC37EPN5BNVWPRMW20VNX" page="Build & Packaging Tooling" />), and published npm tarballs
+(<CrossLink id="01KVVYE87WH82JZ5H6F9FZ3025" page="Build & Packaging Tooling" />), and published npm tarballs
 ship it pre-built. If it's missing, the shim fails with the exact
 remediation command:
 
@@ -413,7 +413,7 @@ terminal first:
 
 ## Related pages
 
-<CrossLink id="01KVVYC37EPN5BNVWPRMW20VNX" page="Build & Packaging Tooling" /> covers how `dist/server.js`
+<CrossLink id="01KVVYE87WH82JZ5H6F9FZ3025" page="Build & Packaging Tooling" /> covers how `dist/server.js`
 itself is assembled by `scripts/prepare-standalone.mjs`. <CrossLink id="01KXKNXBJ6VT1H3TEFB8QDYNHS" page="Project selection" /> and <CrossLink id="01KXKNXXSR0B2AQ5E1JKSD7QA4" page="Projects API route handlers" />
 cover what `/api/projects` and `/api/projects/current` do once the shim's
 `POST` calls reach them. <CrossLink id="01KXKQ50QJ0R6FTZTTWCW83P6S" page="API request hardening" /> covers

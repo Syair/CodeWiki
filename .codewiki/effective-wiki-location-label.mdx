@@ -1,0 +1,88 @@
+---
+title: Effective wiki location label
+type: module
+generated_at_sha: 3e754d6
+generated_at: 2026-08-17T05:45:03.982Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: symbol
+    path: src/lib/wiki/page-location-server.ts
+    symbol: effectiveWikiLabelBase
+    body_hash: 4b001556566035f8
+    signature_hash: 415252b5f2a86f6e
+  - kind: symbol
+    path: src/lib/wiki/page-location.ts
+    symbol: WIKI_DIR
+    body_hash: 061793fbc4ded638
+    signature_hash: 2fb7a3cca5ce7ab7
+  - kind: symbol
+    path: src/lib/wiki/page-location.ts
+    symbol: pageFileLabel
+    body_hash: fd745fbb5b9fc06e
+    signature_hash: 8f39a7c67d2c1cae
+  - kind: file
+    path: src/app/(app)/wiki/[slug]/page.tsx
+    body_hash: e299ca428301c267
+  - kind: file
+    path: src/app/(app)/wiki/drift/page.tsx
+    body_hash: dc6d014318c2fa1d
+  - kind: symbol
+    path: src/components/wiki/reader-shell.tsx
+    symbol: ReaderShell
+    body_hash: 5da1b37fd04ef50e
+    signature_hash: 2deb2841372927ed
+  - kind: symbol
+    path: src/components/wiki/drift-dashboard.tsx
+    symbol: DriftDashboard
+    body_hash: 3e140d01d6e77c22
+    signature_hash: d9ef64df8c44efcc
+capabilities:
+  - path: src/lib/wiki/page-location-server.ts
+    symbol: effectiveWikiLabelBase
+    purpose: format an effective wiki directory as a portable UI label while hiding external absolute paths
+    status: exported
+    body_hash: 4b001556566035f8
+    signature_hash: 415252b5f2a86f6e
+  - path: src/lib/wiki/page-location.ts
+    symbol: pageFileLabel
+    purpose: format a wiki page slug as a display path under the default or effective wiki label
+    status: exported
+    body_hash: fd745fbb5b9fc06e
+    signature_hash: 8f39a7c67d2c1cae
+id: 01M0748A17RS25AXPPPT9MDN64
+provenance: outline
+purpose: Explains effectiveWikiLabelBase, the server-side formatter that turns the repository root and effective wiki directory into a portable UI label, preserving .codewiki for the default location, normalizing nested relative paths, and hiding absolute external paths behind an explici…
+parent: 01M074SDHBDNHSDGCM9BGBZB33
+---
+
+`effectiveWikiLabelBase` is the server-side formatting seam between an effective wiki target and a client-safe path label. It accepts the repository root `cwd` and resolved wiki directory `wikiDir`; it does not resolve directories, read files, or append page slugs. <Citation path="src/lib/wiki/page-location-server.ts" symbol="effectiveWikiLabelBase" />
+
+## Normalization
+
+The formatter computes the wiki directory relative to `cwd`. The exact default name is preserved through `WIKI_DIR`, whose value is `.codewiki`, so the in-repository default remains recognizable instead of becoming an absolute path. <Citation path="src/lib/wiki/page-location.ts" symbol="WIKI_DIR" />
+
+A non-empty directory beneath `cwd` becomes a portable slash-separated label. Host-specific separators are converted to `/`, so a nested directory is stable across Windows and POSIX readers.
+
+| Effective directory | Label base | Example page label |
+| --- | --- | --- |
+| `/projects/app/.codewiki` | `.codewiki` | `.codewiki/auth.mdx` |
+| `/projects/app/docs/wiki` | `docs/wiki` | `docs/wiki/auth.mdx` |
+| `/external/wikis/app` | `[external wiki]` | `[external wiki]/auth.mdx` |
+
+`pageFileLabel` consumes the returned base and appends `/<slug>.mdx`; the page-level convention is covered by <CrossLink id="01KY8R3278F9DVBCYAQNGC7KQA" page="Page location formatting" />. <Citation path="src/lib/wiki/page-location.ts" symbol="pageFileLabel" />
+
+## External-directory boundary
+
+A relative result of `..`, a `../` path, an absolute cross-volume result, or an empty result is not displayed as a path. The formatter returns the neutral string `[external wiki]`, preventing usernames, machine paths, and other host details from crossing into the UI.
+
+<Note type="warning" title="Absolute paths stay private">
+The fallback is deliberate presentation data, not a filesystem alias. The effective `wikiDir` remains available to server-side operations, while readers see only `[external wiki]/<slug>.mdx`.
+</Note>
+
+## Reader and drift consumers
+
+The reader route in `src/app/(app)/wiki/[slug]/page.tsx` computes the label from its resolved `{ cwd, wikiDir }` pair and passes it as `wikiLocationBase` to `ReaderShell`. The shell uses that base with `pageFileLabel` for the page header and regeneration surface. <Citation path="src/components/wiki/reader-shell.tsx" symbol="ReaderShell" />
+
+The drift route in `src/app/(app)/wiki/drift/page.tsx` passes the same formatted base to `DriftDashboard`, whose page rows use `pageFileLabel` for consistent location text. The wider behavior of those consumers belongs to <CrossLink id="01KVVYD46Z0A7WJ5WEDWNKY9S4" page="Drift Detection & the Reader Shell" /> and <CrossLink id="01KXMSHZZGG5GQJE6D3QJYXHSN" page="Wiki-wide drift dashboard" />.

@@ -216,7 +216,7 @@ Every card offers four buttons; three resolve in the inbox, one hands off. The c
 
 Discard is destructive, so it looks before it leaps. <Citation path="src/lib/wiki/discard.ts" symbol="inspectDiscard" /> reports how disruptive the delete is: which pages cross-link the target by id (they'll dangle), and how many children would be re-parented. If there are inbound links and the caller didn't pass `force: true`, the route returns `needsConfirm` and the UI warns *"N pages link here — merge instead?"* rather than silently breaking links.
 
-On confirm (or when nothing links in), <Citation path="src/lib/wiki/discard.ts" symbol="applyDiscard" /> **promotes children up one level** — each sub-page is re-parented to the discarded page's parent, so nothing is orphaned — then deletes the page and rebuilds the routing map through the shared structural-commit tail (<CrossLink id="01KWBCXMTRJDH6ABYC40FGKEHD" page="The routing map: index.json & wiki-index" />). Unlike merge, discard never rewrites the dangling inbound links; git is the recovery path.
+On confirm (or when nothing links in), <Citation path="src/lib/wiki/discard.ts" symbol="applyDiscard" /> **promotes children up one level** — each sub-page is re-parented to the discarded page's parent, so nothing is orphaned — then deletes the page and rebuilds the routing map through the shared structural-commit tail (<CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="The routing map: index.json & wiki-index" />). Unlike merge, discard never rewrites the dangling inbound links; git is the recovery path.
 
 <Mermaid chart={`sequenceDiagram
   participant U as User (card)

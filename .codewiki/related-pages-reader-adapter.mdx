@@ -52,7 +52,7 @@ capabilities:
 id: 01KY2T24Z5Z8R30J8JFJWNG85R
 provenance: outline
 purpose: Explains related.ts, the reader-facing adapter that turns the pure citation-overlap scorer in relevance.ts into the ranked, render-ready list the reader rail shows. Covers how relatedPagesForReader loads the routing map (ensureRoutingMap), derives the same cross-link edge set th…
-parent: 01KWBCZBANEXPN4CHEKSN0NXC0
+parent: 01KX7PFNH95EF42Y5ZBTCSN8FF
 ---
 
 `related.ts` is the thin, render-facing layer between the reader UI and the pure citation-overlap scorer in `relevance.ts`. It has one job: turn a page id into a list the **Related pages** rail can put on screen without the rail knowing anything about routing maps, cross-link scans, or Adamic-Adar scoring.
@@ -71,7 +71,7 @@ parent: 01KWBCZBANEXPN4CHEKSN0NXC0
 
 <StepList>
 <Step number={1} title="Load the routing map">
-Calls <Citation path="src/lib/wiki/wiki-index.ts" symbol="ensureRoutingMap" />, the request-cached wrapper that materializes `.codewiki/index.json` if it hasn't been built yet. Every downstream step reads from this map — see <CrossLink id="01KWBCXMTRJDH6ABYC40FGKEHD" page="The routing map: index.json & wiki-index" />.
+Calls <Citation path="src/lib/wiki/wiki-index.ts" symbol="ensureRoutingMap" />, the request-cached wrapper that materializes `.codewiki/index.json` if it hasn't been built yet. Every downstream step reads from this map — see <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="The routing map: index.json & wiki-index" />.
 </Step>
 <Step number={2} title="Derive the same cross-link edges the graph uses">
 Calls <Citation path="src/lib/wiki/page-graph.ts" symbol="crossLinkEdges" />, the one `<CrossLink>` scan every graph consumer shares, then reduces it to an undirected pair set with <Citation path="src/lib/wiki/relevance.ts" symbol="linkedPairsFromEdges" />. This is the exact same derivation <CrossLink id="01KX7PFNH95EF42Y5ZBTCSN8FF" page="The knowledge graph view" /> uses for its own graph edges — `related.ts` doesn't re-scan page bodies, it reuses the scan's output.

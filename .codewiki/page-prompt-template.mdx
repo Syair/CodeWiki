@@ -125,7 +125,7 @@ capabilities:
 id: 01KY3W41KH92AEXSG11KV8DYRK
 provenance: outline
 purpose: Documents buildPagePrompt in src/lib/wiki/prompts.ts — the single agent-neutral prompt template (ADR-0007) that both the interactive per-page generator (generate-page.ts) and the batch growth path (grouped-generation.ts) call to ask an agent to write one new wiki page. The revie…
-parent: 01KYHBT230D9FX1Q7C2R3XWAWY
+parent: 01M06TJKST6414H2HC8Y1BR3B1
 ---
 
 `buildPagePrompt` (`src/lib/wiki/prompts.ts`) assembles the single text prompt an AI agent receives when CodeWiki asks it to write one new wiki page. It takes a `PagePromptInput` describing the topic, and returns a fully composed instruction string — nothing else in the pipeline builds this text independently.

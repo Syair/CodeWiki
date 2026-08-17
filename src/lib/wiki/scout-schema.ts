@@ -8,6 +8,7 @@ import {
 import {
   MAX_NEARBY_PAGES,
   MAX_SCOUT_PAGE_FIELD_CHARS,
+  MAX_SLICE_AREAS,
 } from "./planning-slices";
 import { PAGE_TYPES, ROLES } from "./schema";
 
@@ -57,8 +58,8 @@ const NearbyPageSchema = z.object({
 export const ScoutResultSchema = z.object({
   sliceId: z.string().min(1).max(2_048),
   kind: z.enum(["area", "boundary"]),
-  areaIds: z.array(z.string().max(1_024)).max(2),
-  areaTitles: z.array(z.string().max(1_024)).max(2),
+  areaIds: z.array(z.string().max(1_024)).max(MAX_SLICE_AREAS),
+  areaTitles: z.array(z.string().max(1_024)).max(MAX_SLICE_AREAS),
   nearbyPages: z.array(NearbyPageSchema).max(MAX_NEARBY_PAGES),
   evidenceHash: z.string().max(128),
   candidates: z.array(ProcessedScoutCandidateSchema).max(MAX_SCOUT_CANDIDATES),

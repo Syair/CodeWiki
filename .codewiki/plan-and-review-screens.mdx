@@ -1,61 +1,174 @@
 ---
 title: Plan and review screens
 type: overview
-generated_at_sha: a28bd69
-generated_at: 2026-07-08T08:15:04.996Z
+generated_at_sha: 3e754d6
+generated_at: 2026-08-17T02:14:38.175Z
 generated_by:
   agent_id: claude
   version: 2.1.204 (Claude Code)
 references:
-  - kind: symbol
-    path: src/components/wiki/plan/PlanShell.tsx
-    symbol: PlanShell
-    body_hash: 5a1b77d6caf63987
-    signature_hash: 0d22007362a149a3
-  - kind: symbol
-    path: src/components/wiki/plan/SurveyView.tsx
-    symbol: SurveyView
-    body_hash: 3ca9c988ae12fbe9
-    signature_hash: 7217692c068fcc72
-  - kind: symbol
-    path: src/components/wiki/plan/ReviewView.tsx
-    symbol: ReviewView
-    body_hash: 2ffbfb4185344c22
-    signature_hash: bcdc77688f16769c
-  - kind: symbol
-    path: src/components/wiki/plan/BatchProgressView.tsx
-    symbol: BatchProgressView
-    body_hash: a8411e1911513351
-    signature_hash: 1a66214484d6d35f
-  - kind: symbol
-    path: src/components/wiki/plan/SummaryView.tsx
-    symbol: SummaryView
-    body_hash: a47ef024b2047af4
-    signature_hash: 560b14c89ae73621
-  - kind: symbol
-    path: src/components/wiki/plan/types.ts
-    symbol: isTerminalPhase
-    body_hash: 7b454152b8ac213b
-    signature_hash: 5b1d39bb7dd88990
-  - kind: symbol
-    path: src/lib/wiki/outline-phase.ts
-    symbol: ALLOWED
-    body_hash: ef54db94f5a1d378
-    signature_hash: db9dd01548a5d885
-  - kind: symbol
-    path: src/lib/wiki/outline-phase.ts
-    symbol: canTransition
-    body_hash: 745b6491a71834f9
-    signature_hash: 30653ba7fd14500c
-  - kind: symbol
-    path: src/lib/wiki/outline-state.ts
-    symbol: OutlineState
-    body_hash: cfb4fa0659905894
-    signature_hash: 1ade88a22565d0d6
+  - kind: file
+    path: bin/codewiki-drift-nudge.mjs
+    body_hash: bac69bd4a34f0e0f
+  - kind: file
+    path: bin/codewiki-mcp.mjs
+    body_hash: 92a59fa1663d3950
+  - kind: file
+    path: bin/codewiki.mjs
+    body_hash: 80bb32a353d4ec30
+  - kind: file
+    path: bin/select-target.mjs
+    body_hash: cdbefa75b6720883
+  - kind: file
+    path: bin/server-info.mjs
+    body_hash: ee5dfd3b3672189a
+  - kind: file
+    path: e2e/helpers.ts
+    body_hash: 6846ecd083955b55
+  - kind: file
+    path: scripts/build-mcp.mjs
+    body_hash: f8e47da5cb8625eb
+  - kind: file
+    path: scripts/check-bin-eol.mjs
+    body_hash: 28ca88a8d04c4811
+  - kind: file
+    path: scripts/mcp-dev.mjs
+    body_hash: 0c561519d11940e9
+  - kind: file
+    path: scripts/prepare-standalone.mjs
+    body_hash: b9bc2a4ed77fea79
+  - kind: file
+    path: src/app/(app)/error.tsx
+    body_hash: 47f453a27b8bf1cf
+  - kind: file
+    path: src/app/(app)/wiki/[slug]/error.tsx
+    body_hash: 269f11ac9f0edcb2
+  - kind: file
+    path: src/app/(app)/wiki/[slug]/loading.tsx
+    body_hash: 0cc87aef0e3e32d9
+  - kind: file
+    path: src/app/(app)/wiki/drift/loading.tsx
+    body_hash: 81ce6b917161aa33
+  - kind: file
+    path: src/app/(app)/wiki/models/page.tsx
+    body_hash: 17aaa0a8c8a78eb5
   - kind: file
     path: src/app/(app)/wiki/plan/page.tsx
+    body_hash: d162f9b7c641a4c6
+  - kind: file
+    path: src/app/error.tsx
+    body_hash: a60ff59325ecd621
+  - kind: file
+    path: src/app/global-error.tsx
+    body_hash: b7f8c968e3d1e1a4
+  - kind: file
+    path: src/app/layout.tsx
+    body_hash: 9a446c52d121d3d1
+  - kind: file
+    path: src/app/not-found.tsx
+    body_hash: 0dea303a1a54b87f
+  - kind: file
+    path: src/components/ui/collapsible.tsx
+    body_hash: 85a7975914c40e3f
+  - kind: file
+    path: src/components/wiki/agent-model-control.tsx
+    body_hash: 77357672cbced3f5
+  - kind: file
+    path: src/components/wiki/agent-picker.tsx
+    body_hash: a3325ecb058ee282
+  - kind: file
+    path: src/components/wiki/dashboard-skeleton.tsx
+    body_hash: ba6c69bdc13c671f
+  - kind: file
+    path: src/components/wiki/deepseek-credential-control.tsx
+    body_hash: 24e2b9d49ed85962
+  - kind: file
+    path: src/components/wiki/malformed-page.tsx
+    body_hash: dc20f900c8b7ce0a
+  - kind: file
+    path: src/components/wiki/model-setup.tsx
+    body_hash: b7a36dd63b326dea
+  - kind: file
+    path: src/components/wiki/plan/BatchProgressView.tsx
+    body_hash: 351a042f39176da9
+  - kind: file
+    path: src/components/wiki/plan/OutlineProgressCard.tsx
+    body_hash: a8cb56e131b32bb9
+  - kind: file
+    path: src/components/wiki/plan/PlanShell.tsx
+    body_hash: 75e8570617a2ccc6
   - kind: file
     path: src/components/wiki/plan/ReviewActionBar.tsx
+    body_hash: eb98a8afad255f2f
+  - kind: file
+    path: src/components/wiki/plan/ReviewPageEditor.tsx
+    body_hash: 4ff710a90050dcee
+  - kind: file
+    path: src/components/wiki/plan/ReviewTree.tsx
+    body_hash: 0c854f741ed3db9f
+  - kind: file
+    path: src/components/wiki/plan/ReviewView.tsx
+    body_hash: b96adebc0e7c95ba
+  - kind: file
+    path: src/components/wiki/plan/RunModelBadge.tsx
+    body_hash: 303d83ae538bd897
+  - kind: file
+    path: src/components/wiki/plan/SummaryView.tsx
+    body_hash: 10bfd46501791b30
+  - kind: file
+    path: src/components/wiki/plan/SurveyView.tsx
+    body_hash: 4b0dc4c0eeb485dc
+  - kind: file
+    path: src/components/wiki/plan/ThroughputSummary.tsx
+    body_hash: 35e009cf52da357e
+  - kind: file
+    path: src/components/wiki/plan/TokenUsageBadge.tsx
+    body_hash: 17b77511d9deaca4
+  - kind: file
+    path: src/components/wiki/plan/edit-trigger.tsx
+    body_hash: 4699618f3b57ac3a
+  - kind: file
+    path: src/components/wiki/plan/plan-shell-views.tsx
+    body_hash: c0fb62c63ee1f162
+  - kind: file
+    path: src/components/wiki/plan/review-state.ts
+    body_hash: a928ca20a4fc7c46
+  - kind: file
+    path: src/components/wiki/plan/types.ts
+    body_hash: b3b25d80f9f9baeb
+  - kind: file
+    path: src/components/wiki/use-agents.ts
+    body_hash: 7e8065bc547b9085
+  - kind: file
+    path: src/components/wiki/vocab.ts
+    body_hash: e41b8345c71ad9bf
+  - kind: file
+    path: src/lib/agents/catalog.ts
+    body_hash: 5dbc2b5587c26959
+  - kind: file
+    path: src/lib/agents/model-compat.ts
+    body_hash: 5520c4de765b1f00
+  - kind: file
+    path: src/lib/agents/preferences.ts
+    body_hash: 47972d697303b7b3
+  - kind: file
+    path: src/lib/agents/selection-display.ts
+    body_hash: ed6c0ff9e1eeae4d
+  - kind: file
+    path: src/lib/http/request-origin.ts
+    body_hash: c669b21564fa8973
+  - kind: file
+    path: src/lib/http/security-headers.ts
+    body_hash: d0cec6c421a00048
+  - kind: file
+    path: src/lib/wiki/coverage-estimate.ts
+    body_hash: 964f0d59aae72070
+  - kind: file
+    path: src/lib/wiki/planning-queue.ts
+    body_hash: a986074dda6596e5
+  - kind: file
+    path: src/proxy.ts
+    body_hash: 398f11b6f40a509b
 capabilities:
   - path: src/lib/wiki/outline-phase.ts
     symbol: canTransition
@@ -72,7 +185,7 @@ capabilities:
 id: 01KVVYE87WH82JZ5H6F9FZ3025
 provenance: outline
 role: area
-parent: 01KY44PF627J60X1WF3SAWWGBM
+parent: 01KYHBT230D9FX1Q7C2R3XWAWY
 ---
 
 The **Plan and review screens** are the client-side surface at `/wiki/plan` where a user kicks off an outline run, watches the agent survey the codebase, reviews and edits the proposed page set, and then watches per-page generation stream to completion — all rendered by one polling shell that swaps views by phase.
@@ -135,11 +248,11 @@ Survey and outline are read-only passes — no `.codewiki/` files are written un
 
 ## Where the agents come from
 
-The agent picker in the idle and review screens is fed by a `useAgents` hook; the actual survey, outline, and per-page work are dispatched to a local agent CLI over the port described in <CrossLink id="01KWBCNWMJPKASSA577W9K8NTE" page="The agent port" />. The screens themselves never call an agent — they only ever `POST` to the outline API routes.
+The agent picker in the idle and review screens is fed by a `useAgents` hook; the actual survey, outline, and per-page work are dispatched to a local agent CLI over the port described in <CrossLink id="01KYY74C0H768G42C9Z747NKJN" page="The agent port" />. The screens themselves never call an agent — they only ever `POST` to the outline API routes.
 
 ## In this section
 
 - <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" /> — the server-side pipeline that produces the state these screens render.
 - <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" /> — what one page in the batch actually does.
-- <CrossLink id="01KWBCNWMJPKASSA577W9K8NTE" page="The agent port" /> — how survey/outline/generate work reaches a local agent CLI.
+- <CrossLink id="01KYY74C0H768G42C9Z747NKJN" page="The agent port" /> — how survey/outline/generate work reaches a local agent CLI.
 - <CrossLink id="01KVX7VWB4F86C0BWZD2EKVRKK" page="App shell and project switcher" /> — the shell these screens live inside.

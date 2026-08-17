@@ -172,6 +172,6 @@ So run it manually when:
 - **Rebalancing after a significant Area-set change** — merges, splits, or a burst of new Areas from <CrossLink id="01KXG64HG00VVK6Z5PQ1HM99AV" page="Refresh Areas" /> — since nothing currently does this automatically outside the one-time bootstrap seed.
 - **Recovering a dissolved or misfiled Category tier**, since the id-preserving match makes a re-run safe to retry without breaking existing links.
 
-You don't need it for an ordinary bootstrap or a batch that creates new roots — `runBatch` already invokes `rebalanceCategories` for that case as part of the Round-1 batch. See <CrossLink id="01KXKQA7NBYE51F3R847PF27KR" page="Role vs. type — the ADR-0032 split" /> for what `role: area` / `role: category` mean on disk, and <CrossLink id="01KWBCXMTRJDH6ABYC40FGKEHD" page="The routing map: index.json & wiki-index" /> for what `writeRoutingMap` regenerates.
+You don't need it for an ordinary bootstrap or a batch that creates new roots — `runBatch` already invokes `rebalanceCategories` for that case as part of the Round-1 batch. See <CrossLink id="01KXKQA7NBYE51F3R847PF27KR" page="Role vs. type — the ADR-0032 split" /> for what `role: area` / `role: category` mean on disk, and <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="The routing map: index.json & wiki-index" /> for what `writeRoutingMap` regenerates.
 
 CODEWIKI_PAGE_COMPLETE

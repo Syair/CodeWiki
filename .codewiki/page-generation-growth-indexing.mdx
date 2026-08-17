@@ -1,118 +1,55 @@
 ---
 title: Page Generation, Growth & Indexing
 type: overview
-generated_at_sha: c15bb04
-generated_at: 2026-07-15T02:13:08.111Z
+generated_at_sha: 3e754d6
+generated_at: 2026-08-17T02:14:38.175Z
 generated_by:
   agent_id: direct
   version: null
 references:
-  - kind: symbol
-    path: src/lib/wiki/generate-page.ts
-    symbol: generatePage
-    body_hash: 7991e3885e261f4e
-    signature_hash: 446e67d21ca98495
-  - kind: symbol
-    path: src/lib/wiki/prompts.ts
-    symbol: buildPagePrompt
-    body_hash: 2447c7632659e9e6
-    signature_hash: b66e586cd4f25703
-  - kind: symbol
-    path: src/lib/wiki/extract.ts
-    symbol: extractMdx
-    body_hash: dfe1d5a9a8159d0b
-    signature_hash: cf0d0ea7586befec
-  - kind: symbol
-    path: src/lib/wiki/id.ts
-    symbol: newPageId
-    body_hash: e4d3b349d704a829
-    signature_hash: 102dbbf2d30f0849
-  - kind: symbol
-    path: src/lib/wiki/crosslinks.ts
-    symbol: bindCrossLinkIds
-    body_hash: 8c83f1730ffe362d
-    signature_hash: 25b16d574c331af0
-  - kind: symbol
-    path: src/lib/wiki/crosslinks.ts
-    symbol: resolveCrossLink
-    body_hash: 5a7648e5bfb78f67
-    signature_hash: f69bb323d49950aa
-  - kind: symbol
-    path: src/lib/drift/frontmatter.ts
-    symbol: splitPage
-    body_hash: cebcaf2fdd3013c9
-    signature_hash: ab38a34027e89067
-  - kind: symbol
-    path: src/lib/wiki/expand-service.ts
-    symbol: expandConcept
-    body_hash: c48b61f4ec5a8ee4
-    signature_hash: ea5c2383632f0d63
-  - kind: symbol
-    path: src/lib/wiki/expand.ts
-    symbol: findDuplicate
-    body_hash: 3b73441a62bc6aaf
-    signature_hash: 99c4cbddb925de93
-  - kind: symbol
-    path: src/lib/wiki/expand-lock.ts
-    symbol: withExpandLock
-    body_hash: 2504f98d2359d73b
-    signature_hash: 046b9b5e1372e2e9
-  - kind: symbol
-    path: src/lib/wiki/expand-budget.ts
-    symbol: chargeGenerationBudget
-    body_hash: b2d021af897927b4
-    signature_hash: 677eb0f9f3f5ba34
-  - kind: symbol
-    path: src/lib/mcp/server.ts
-    symbol: createCodewikiMcpServer
-    body_hash: 01da4af15a8e8a22
-    signature_hash: e98514fe9c786419
   - kind: file
-    path: src/lib/mcp/main.ts
-  - kind: symbol
-    path: src/lib/wiki/find-related.ts
-    symbol: findRelated
-    body_hash: f055a139a0dbef1c
-    signature_hash: 548b6d80f549ba5c
-  - kind: symbol
-    path: src/app/api/find-related/route.ts
-    symbol: POST
-    body_hash: 4c183e7fd90a8144
-    signature_hash: 33b4e7726a580bb2
-  - kind: symbol
-    path: src/lib/mcp/operations.ts
-    symbol: findRelatedOp
-    body_hash: c64573ce7c8ea4b6
-    signature_hash: f6ca9c7694eeda6c
-  - kind: symbol
-    path: src/lib/wiki/consolidate.ts
-    symbol: proposeConsolidation
-    body_hash: 1e4d4d0027f6c94b
-    signature_hash: a1413c7f91df9afc
-  - kind: symbol
+    path: src/lib/drift/frontmatter.ts
+    body_hash: f3a67f4aa9b8095b
+  - kind: file
+    path: src/lib/wiki/category-write.ts
+    body_hash: e267ea7810fd6a73
+  - kind: file
+    path: src/lib/wiki/commit.ts
+    body_hash: 1108a8a285e0f608
+  - kind: file
     path: src/lib/wiki/consolidate-apply.ts
-    symbol: applyMerge
-    body_hash: bcd29d72286ad1f2
-    signature_hash: f7b657a2cfe8267b
-  - kind: symbol
-    path: src/app/api/consolidate/route.ts
-    symbol: POST
-    body_hash: e4596e5b3ae4aa61
-    signature_hash: 33b4e7726a580bb2
-  - kind: symbol
+    body_hash: a70dae8e76e4737d
+  - kind: file
+    path: src/lib/wiki/crosslink-repair.ts
+    body_hash: 456dfa9ab90db4d1
+  - kind: file
+    path: src/lib/wiki/crosslinks.ts
+    body_hash: ff6bc0477cb0bbc2
+  - kind: file
     path: src/lib/wiki/discard.ts
-    symbol: applyDiscard
-    body_hash: 2b835d507530be17
-    signature_hash: 3a2236e44acd3c0d
-  - kind: symbol
-    path: src/lib/wiki/page-graph.ts
-    symbol: buildPageGraphData
-    body_hash: 71b8ff5a3d08e80e
-    signature_hash: 09e4dc069e8e4872
+    body_hash: 3594b227f36b0964
+  - kind: file
+    path: src/lib/wiki/expand-lock.ts
+    body_hash: 53451e19858c60da
+  - kind: file
+    path: src/lib/wiki/page-purpose.ts
+    body_hash: 574d8e947dd6848c
+  - kind: file
+    path: src/lib/wiki/publication.ts
+    body_hash: c409d887b1f38cf4
+  - kind: file
+    path: src/lib/wiki/refresh-areas-apply.ts
+    body_hash: 19ece1e05c08ba46
+  - kind: file
+    path: src/lib/wiki/slug.ts
+    body_hash: 08328dfeaa124c98
+  - kind: file
+    path: src/lib/wiki/write.ts
+    body_hash: 672a7747a32add3c
 id: 01KVVYBRAN5G7VRZAWZ8GA52H4
 provenance: outline
 role: area
-parent: 01KYHBT230D9FX1Q7C2R3XWAWY
+parent: 01KYYF3PBBTFNP4DHGM01KPY76
 ---
 
 This subsystem is the wiki's content engine: it turns a concept into one validated MDX page, grows the page forest *on demand* as readers and agents hit gaps, keeps that forest from sprawling, and maintains the indexes navigation depends on. Three concerns intertwine here — **generation** (make a correct page), **growth** (decide whether to make one at all, safely), and **indexing** (the routing map, id-keyed cross-links, and the knowledge graph). The unifying principle, recurring across ADR-0013/0014/0015/0020, is *dedup-at-source plus immutable identity*: never create a near-duplicate when an existing page covers the concept, and give every page a permanent id so links and structure survive renames and merges.

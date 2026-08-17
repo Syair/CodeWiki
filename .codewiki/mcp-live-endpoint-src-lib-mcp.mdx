@@ -1,100 +1,127 @@
 ---
 title: The MCP live endpoint
 type: overview
-generated_at_sha: c15bb04
-generated_at: 2026-07-15T02:13:06.293Z
+generated_at_sha: 3e754d6
+generated_at: 2026-08-17T02:14:38.175Z
 generated_by:
   agent_id: direct
   version: null
 references:
-  - kind: symbol
+  - kind: file
     path: src/lib/mcp/main.ts
-    symbol: main
-    body_hash: 5fc4e2bcbd16e5d7
-    signature_hash: 9611a7646306ee29
-  - kind: symbol
+    body_hash: 79c85688867bf5ad
+  - kind: file
+    path: src/lib/mcp/operations.ts
+    body_hash: a9bafb708e5ef02e
+  - kind: file
     path: src/lib/mcp/server.ts
-    symbol: createCodewikiMcpServer
-    body_hash: 01da4af15a8e8a22
-    signature_hash: e98514fe9c786419
+    body_hash: 1cd1058c19448739
+  - kind: file
+    path: src/lib/mcp/tool-registration.ts
+    body_hash: 49954b5f14805041
+  - kind: file
+    path: src/lib/mcp/tools/health-tools.ts
+    body_hash: 01e07889ef45d62d
+  - kind: file
+    path: src/lib/mcp/tools/read-tools.ts
+    body_hash: 2c1376a4ad0bcdcc
+  - kind: file
+    path: src/lib/mcp/tools/write-tools.ts
+    body_hash: d79eaad91579b570
+  - kind: file
+    path: src/lib/source/window.ts
+    body_hash: 8cfcacbcf3012c46
+  - kind: file
+    path: src/lib/wiki/authoring-guide.ts
+    body_hash: fc7679ce932eddf5
   - kind: symbol
-    path: src/lib/wiki/target.ts
-    symbol: resolveAgentWikiTarget
-    body_hash: a9f8f7867bc94fe1
-    signature_hash: d3cdd8265c41b809
+    path: src/lib/mcp/tool-registration.ts
+    symbol: ToolExtra
+    body_hash: 413ba5024f58b405
+    signature_hash: 42262601a33ce563
   - kind: symbol
-    path: src/lib/mcp/operations.ts
-    symbol: getRoutingMapOp
-    body_hash: 4ec34d2b06190bc0
-    signature_hash: 989c8461b37b04fc
+    path: src/lib/mcp/tool-registration.ts
+    symbol: ToolResult
+    body_hash: 2c8323badcc8ad45
+    signature_hash: 0f76f34b9e313074
   - kind: symbol
-    path: src/lib/wiki/routing-map.ts
-    symbol: slimRoutingMap
-    body_hash: 85175bc736657f2b
-    signature_hash: 50e4e6b96113e77c
+    path: src/lib/mcp/tool-registration.ts
+    symbol: text
+    body_hash: cd039ea0f25eced7
+    signature_hash: c52ef1b9c2f6247d
   - kind: symbol
-    path: src/lib/mcp/operations.ts
-    symbol: listPageSlugs
-    body_hash: ef6b051d6b9b3346
-    signature_hash: 2854f9ab26ee9f29
+    path: src/lib/mcp/tool-registration.ts
+    symbol: errorResult
+    body_hash: 80e92d859610edd9
+    signature_hash: 3e8460ce6236b91c
   - kind: symbol
-    path: src/lib/mcp/operations.ts
-    symbol: capabilitySearchOp
-    body_hash: f0531064610b2e25
-    signature_hash: 7a4d34a04f6c9814
+    path: src/lib/mcp/tool-registration.ts
+    symbol: guard
+    body_hash: b581e1efd3297931
+    signature_hash: 3f83fa69479d1143
   - kind: symbol
-    path: src/lib/mcp/operations.ts
-    symbol: getSourceOp
-    body_hash: e7ef90b9b3642fb5
-    signature_hash: 646bdd29b720f4e0
+    path: src/lib/mcp/tool-registration.ts
+    symbol: ToolHandler
+    body_hash: f92f50187ac7f692
+    signature_hash: cbecd0c3d6578898
   - kind: symbol
-    path: src/lib/mcp/operations.ts
-    symbol: getPageOp
-    body_hash: 480133405cfdf43b
-    signature_hash: dd892fcdb9ae4837
-  - kind: symbol
-    path: src/lib/mcp/operations.ts
-    symbol: savePageOp
-    body_hash: ba2b7e3721f88a53
-    signature_hash: beac1cba9a71e0eb
-  - kind: symbol
-    path: src/lib/wiki/save-page.ts
-    symbol: savePage
-    body_hash: aeb4441341359c47
-    signature_hash: 5adc49b116fbb5e2
-  - kind: symbol
-    path: src/lib/mcp/operations.ts
-    symbol: checkDedupOp
-    body_hash: 89a1e1496d24afa2
-    signature_hash: 8d96dc1f2cb29ce1
-  - kind: symbol
-    path: src/lib/mcp/operations.ts
-    symbol: checkDriftOp
-    body_hash: 9b960d63205b2406
-    signature_hash: b5b23faf5d07bed5
+    path: src/lib/mcp/tool-registration.ts
+    symbol: addTool
+    body_hash: 64bb59aa283c09b7
+    signature_hash: 7d8d3ad9a3ae8533
   - kind: symbol
     path: src/lib/mcp/operations.ts
     symbol: McpUserError
     body_hash: 1e920f881c420751
     signature_hash: 52275c5c443dabbf
+  - kind: symbol
+    path: src/lib/wiki/target.ts
+    symbol: WikiNotGeneratedError
+    body_hash: 550dfe092f598fdd
+    signature_hash: b26615f7060d13e8
+  - kind: symbol
+    path: src/lib/mcp/tools/health-tools.ts
+    symbol: registerHealthTools
+    body_hash: d40eac2adeeef347
+    signature_hash: c18e082b5d3108d2
+  - kind: symbol
+    path: src/lib/mcp/tools/read-tools.ts
+    symbol: registerReadTools
+    body_hash: ba41066ab7346839
+    signature_hash: 87a02802a9fa46f5
+  - kind: symbol
+    path: src/lib/mcp/tools/write-tools.ts
+    symbol: registerWriteTools
+    body_hash: bd97a52cb272f8d0
+    signature_hash: c59b6219fb3a493c
+  - kind: symbol
+    path: src/lib/mcp/server.ts
+    symbol: createCodewikiMcpServer
+    body_hash: 7961b81ec9e2adea
+    signature_hash: e98514fe9c786419
+  - kind: symbol
+    path: src/lib/wiki/save-page.ts
+    symbol: SavePageOutcome
+    body_hash: 38d5829a725ea476
+    signature_hash: 45fabb34bfaeb30f
 capabilities:
   - path: src/lib/mcp/server.ts
     symbol: createCodewikiMcpServer
     purpose: build the CodeWiki MCP server object (resources + tools) without any stdio, for tests or an in-memory transport
     status: exported
-    body_hash: 01da4af15a8e8a22
+    body_hash: f265035b07924d35
     signature_hash: e98514fe9c786419
   - path: src/lib/mcp/operations.ts
     symbol: capabilitySearchOp
     purpose: search reusable code capabilities by intent words for the live endpoint, resolving the target repo
     status: exported
-    body_hash: f0531064610b2e25
-    signature_hash: 7a4d34a04f6c9814
+    body_hash: 43f0cad5c9f53300
+    signature_hash: 11b7c1a3f5c6c31c
   - path: src/lib/mcp/operations.ts
     symbol: getPageOp
     purpose: fetch one wiki page by slug or immutable id, returning null on a miss
     status: exported
-    body_hash: 480133405cfdf43b
+    body_hash: ee59a21e30e952fe
     signature_hash: dd892fcdb9ae4837
   - path: src/lib/mcp/operations.ts
     symbol: getSourceOp
@@ -106,8 +133,8 @@ capabilities:
     symbol: getRoutingMapOp
     purpose: load the slimmed routing map (offline navigation contract) for the target repo
     status: exported
-    body_hash: 4ec34d2b06190bc0
-    signature_hash: 989c8461b37b04fc
+    body_hash: fb304a23a914bb72
+    signature_hash: e8d73aa5b18c3bb8
   - path: src/lib/mcp/operations.ts
     symbol: savePageOp
     purpose: save an agent-authored wiki page against the resolved target repository
@@ -118,8 +145,8 @@ capabilities:
     symbol: checkDedupOp
     purpose: check whether a concept is already covered by an existing wiki page before authoring a new one
     status: exported
-    body_hash: 89a1e1496d24afa2
-    signature_hash: 8d96dc1f2cb29ce1
+    body_hash: e37941d551ea5639
+    signature_hash: 4452ee1499fffc8e
   - path: src/lib/mcp/operations.ts
     symbol: checkDriftOp
     purpose: find which wiki pages changed source paths made stale or broken, with per-reference verdicts
@@ -136,18 +163,18 @@ capabilities:
     symbol: slimRoutingMap
     purpose: strip drift hashes and reverse indexes from the routing map before sending it to an external agent
     status: exported
-    body_hash: 85175bc736657f2b
+    body_hash: 45b917a989d2ffb9
     signature_hash: 50e4e6b96113e77c
   - path: src/lib/wiki/save-page.ts
     symbol: savePage
     purpose: validate, stamp, and persist a directly authored CodeWiki page
     status: exported
-    body_hash: aeb4441341359c47
+    body_hash: 350d5ebda2b1a00a
     signature_hash: 5adc49b116fbb5e2
 id: 01KWBCYTBC6TSZMDKT09NVWG6F
 provenance: outline
 role: area
-parent: 01KYYBWMM92S26PT0QZM09X7W5
+parent: 01KY44PY8FWM73B2HB4GT3MG76
 ---
 
 The **MCP live endpoint** exposes a generated CodeWiki to a coding agent over the Model Context Protocol (ADR-0020, ADR-0027): a headless stdio server the agent spawns as `codewiki-mcp`, letting it read the wiki's pages, search reusable capabilities, open current source, and author new pages — all against whatever repo the agent is working in.
@@ -195,6 +222,6 @@ The `guard` wrapper enforces this: a <Citation path="src/lib/mcp/operations.ts" 
 
 - <CrossLink id="01KX0CSNGJXK8F14YMVJGJ1WHW" page="MCP server request handling" /> — the per-request lifecycle inside `createCodewikiMcpServer`, from `tools/call` to result.
 - <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="Direct wiki authoring" /> — how `save_page` validates, stamps, and integrates an agent-authored page.
-- <CrossLink id="01KWBCXMTRJDH6ABYC40FGKEHD" page="The routing map: index.json & wiki-index" /> — the derived index every read op loads.
+- <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="The routing map: index.json & wiki-index" /> — the derived index every read op loads.
 - <CrossLink id="01KWBD2EFZC94VR7PJ69E4ESYG" page="WikiTarget — { cwd, wikiDir }" /> — the `{ cwd, wikiDir }` pair `resolveAgentWikiTarget` returns.
 - <CrossLink id="01KVX7S6KA3MNBGNRK2X2CTZJ1" page="Project APIs" /> — the HTTP surface the desktop app uses, contrasted with this stdio endpoint.

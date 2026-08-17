@@ -146,7 +146,7 @@ This mirrors the drift dashboard's route, documented in <CrossLink id="01KXMSHZZ
 | overlapEdges | `OverlapEdge[]` | Shared-citation pairs (cite the same code) that are *not* already cross-linked — a separate, toggleable "related but unlinked" layer | `{ a: "01KA...", b: "01KC...", weight: 3 }` |
 </DataShape>
 
-Nodes come from the wiki's routing map, rebuilding it once via `ensureRoutingMap` if it hasn't been generated yet; a page never stamped with an id isn't a node, though its outbound links are still dangling-checked. See <CrossLink id="01KWBCXMTRJDH6ABYC40FGKEHD" page="The routing map: index.json & wiki-index" /> for how that map is maintained, and <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="Page Relatedness: Citation-Derived Links" /> for how `overlapEdges` is scored.
+Nodes come from the wiki's routing map, rebuilding it once via `ensureRoutingMap` if it hasn't been generated yet; a page never stamped with an id isn't a node, though its outbound links are still dangling-checked. See <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="The routing map: index.json & wiki-index" /> for how that map is maintained, and <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="Page Relatedness: Citation-Derived Links" /> for how `overlapEdges` is scored.
 
 ## The `focus` param and "you are here"
 

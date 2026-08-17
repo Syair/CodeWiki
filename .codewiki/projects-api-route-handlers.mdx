@@ -74,7 +74,7 @@ capabilities:
     signature_hash: a92a65c4fda6cb71
 id: 01KXKNXXSR0B2AQ5E1JKSD7QA4
 provenance: outline
-parent: 01KVX7VWB4F86C0BWZD2EKVRKK
+parent: 01KVX7S6KA3MNBGNRK2X2CTZJ1
 ---
 
 The HTTP surface behind the top-bar project switcher lives under two Next.js App Router route files. **`src/app/api/projects/route.ts`** owns the project *list* and its lifecycle (add, edit output, remove), and **`src/app/api/projects/current/route.ts`** owns the *selection* — which registered project every other request targets. Both are `runtime = "nodejs"` and `dynamic = "force-dynamic"`, because they touch the on-disk registry on every call.

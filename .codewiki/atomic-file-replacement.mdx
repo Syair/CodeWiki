@@ -61,7 +61,7 @@ capabilities:
 id: 01KYHDHB20VQXZ38C3VKD1NYG5
 provenance: outline
 purpose: Explains atomicReplace in atomic-file.ts, the single primitive every wiki write path (page publishing, routing-map writes, proposal-backlog persistence, planning-throughput history, project registry) uses to replace a text file without ever leaving a torn or half-written file on…
-parent: 01KYYF3PBBTFNP4DHGM01KPY76
+parent: 01M06TJKST6414H2HC8Y1BR3B1
 ---
 
 `atomicReplace` is the one function every wiki write path calls instead of writing a file directly. It lives in **src/lib/wiki/atomic-file.ts** and does one job: replace the contents of a text file at `path` such that a reader — or a crash — never observes anything other than the old complete file or the new complete file.
@@ -191,7 +191,7 @@ Because every step is swappable, tests can substitute fakes to reproduce failure
 `atomicReplace` is the sole write primitive for every place the wiki mutates a file in place. Each caller supplies its own path and serialized contents but defers entirely to `atomicReplace` for durability; none of them touch `writeFile`/`rename` directly. This page does not cover what any of these modules write, only that they route through this primitive:
 
 - **Page publishing** — <Citation path="src/lib/wiki/write.ts" /> calls `atomicReplace` to stage and publish `.mdx` page bytes, both for straight overwrites and (staged onto a throwaway sibling, then hardlinked) for non-overwrite claim publishing. See <CrossLink id="01KY402KXATNCYQ2HZXBJW7Z5J" page="Page write primitives" />.
-- **Routing-map writes** — <Citation path="src/lib/wiki/routing-map.ts" /> uses it to publish the rebuilt `index.json` routing map and to rewrite individual page files when stamping ids or roles. See <CrossLink id="01KWBCXMTRJDH6ABYC40FGKEHD" page="The routing map: index.json & wiki-index" />.
+- **Routing-map writes** — <Citation path="src/lib/wiki/routing-map.ts" /> uses it to publish the rebuilt `index.json` routing map and to rewrite individual page files when stamping ids or roles. See <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="The routing map: index.json & wiki-index" />.
 - **Proposal-backlog persistence** — <Citation path="src/lib/wiki/proposal-backlog.ts" /> uses it in `writeBacklogFile` to publish the planning backlog's JSON file.
 - **Planning-throughput history** — <Citation path="src/lib/wiki/planning-throughput-history.ts" /> uses it to publish the trimmed run-history JSON list. See <CrossLink id="01KY3WX1ANQG62XQKWNTRCKHCN" page="Planning throughput persistence" />.
 - **Outline-run survey persistence** — <Citation path="src/lib/wiki/outline-run.ts" /> uses it to publish the survey markdown produced by a planning run.

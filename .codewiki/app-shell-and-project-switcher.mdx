@@ -1,86 +1,30 @@
 ---
 title: App shell and project switcher
 type: overview
-generated_at_sha: 79ee748
-generated_at: 2026-07-08T07:10:58.833Z
+generated_at_sha: 3e754d6
+generated_at: 2026-08-17T02:14:38.175Z
 generated_by:
   agent_id: claude
   version: 2.1.204 (Claude Code)
 references:
-  - kind: symbol
-    path: src/app/(app)/layout.tsx
-    symbol: AppLayout
-    body_hash: 5eb030d0e560eedc
-    signature_hash: dd4fa24aaf17378d
-  - kind: symbol
-    path: src/app/layout.tsx
-    symbol: RootLayout
-    body_hash: ff41403bfca81967
-    signature_hash: 6374e639d86e8b16
-  - kind: symbol
-    path: src/components/project-switcher.tsx
-    symbol: ProjectSwitcher
-    body_hash: 6bb53f0440599c69
-    signature_hash: 69659ac5f3bd6d0e
-  - kind: symbol
+  - kind: file
+    path: src/app/api/search-index/route.ts
+    body_hash: 6c582de19de65864
+  - kind: file
+    path: src/components/wiki/command-palette.tsx
+    body_hash: 41d7420b73c7b446
+  - kind: file
     path: src/components/wiki/header-actions.tsx
-    symbol: HeaderActions
-    body_hash: a743c19145ad101b
-    signature_hash: 2c769f084e36bd7c
-  - kind: symbol
-    path: src/components/theme-toggle.tsx
-    symbol: ThemeToggle
-    body_hash: 5b9f81c2c84e452c
-    signature_hash: 39d340756a7e66db
-  - kind: symbol
-    path: src/lib/projects/registry.ts
-    symbol: loadRegistry
-    body_hash: 5fcd3a1fb892805b
-    signature_hash: fd2db3a46b6e9a14
-  - kind: symbol
-    path: src/lib/projects/registry.ts
-    symbol: setCurrentProject
-    body_hash: 91959706ddaf96e6
-    signature_hash: 4dc91f8b5d45afae
-  - kind: symbol
-    path: src/app/api/projects/route.ts
-    symbol: GET
-    body_hash: 9964386a7bf56e94
-    signature_hash: d374f5b7656e2eac
-  - kind: symbol
-    path: src/app/api/projects/current/route.ts
-    symbol: POST
-    body_hash: 8b60ec165032e92a
-    signature_hash: 33b4e7726a580bb2
-  - kind: symbol
-    path: src/app/page.tsx
-    symbol: Home
-    body_hash: c2f1f77c9d5c1416
-    signature_hash: 8637d2f6227e2b56
-  - kind: lines
-    path: src/app/layout.tsx
-    lines:
-      - 5
-      - 19
-    body_hash: 3740fc264014cf47
-  - kind: symbol
-    path: src/app/(app)/wiki/layout.tsx
-    symbol: WikiLayout
-    body_hash: 7fd9e695ebbb8aa5
-    signature_hash: 42f9fc4fa89aa740
-  - kind: symbol
-    path: src/components/theme-toggle.tsx
-    symbol: ThemeToggle
-    body_hash: e7eaed9746666442
-    signature_hash: 39d340756a7e66db
-  - kind: symbol
-    path: src/app/page.tsx
-    symbol: Home
-    body_hash: c5525253eb22aa43
-    signature_hash: 8637d2f6227e2b56
+    body_hash: e91179f0d8fec70d
+  - kind: file
+    path: src/lib/wiki/search-index.ts
+    body_hash: 26a7e110257bf7cc
+  - kind: file
+    path: src/lib/wiki/search-payload.ts
+    body_hash: 897d59fd9deaba54
 id: 01KVX7VWB4F86C0BWZD2EKVRKK
 provenance: agent-expand
-parent: 01KXHNWGXC713YC2YYDSJDR396
+parent: 01M074SDHBDNHSDGCM9BGBZB33
 role: area
 ---
 
@@ -90,7 +34,7 @@ The **app shell** is the fixed top-bar chrome that wraps every wiki view — log
 
 Next.js route groups stack two layouts before any page renders. The root `RootLayout` sets fonts and runs a no-flash theme boot script; the `(app)` group's **`AppLayout`** draws the header and the `<main>` region.
 
-<Citation path="src/app/(app)/layout.tsx" symbol="AppLayout" /> is an async server component: it calls `loadRegistry()` up front so the switcher renders with the current project name already filled in, no client round-trip on first paint. Inside `<main>`, the wiki layer adds the sidebar and command palette — that structure is owned by <CrossLink id="01KWBCXMTRJDH6ABYC40FGKEHD" page="The routing map: index.json & wiki-index" />, so this page stops at the shell.
+<Citation path="src/app/(app)/layout.tsx" symbol="AppLayout" /> is an async server component: it calls `loadRegistry()` up front so the switcher renders with the current project name already filled in, no client round-trip on first paint. Inside `<main>`, the wiki layer adds the sidebar and command palette — that structure is owned by <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="The routing map: index.json & wiki-index" />, so this page stops at the shell.
 
 <Mermaid chart={`graph TD
   Root["RootLayout<br/>fonts + theme boot"] --> App["AppLayout (app)<br/>header + main"]
@@ -147,5 +91,5 @@ The registry is the same store that holds each project's catch-up baseline and c
 
 - <CrossLink id="01KVVYDD0YWJA7JY7GRH11WMQJ" page="Catch-up & Project Registry" /> — the registry's per-user state: catch-up baselines, review queue, consolidation markers.
 - <CrossLink id="01KVX83HFS3J9AFBHYNANP0YET" page="Standalone output & file tracing config" /> — where each project's wiki is written, and the edit/migrate operations behind the switcher's folder editor.
-- <CrossLink id="01KWBCXMTRJDH6ABYC40FGKEHD" page="The routing map: index.json & wiki-index" /> — the sidebar and page tree that fill the shell's `<main>` region.
+- <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="The routing map: index.json & wiki-index" /> — the sidebar and page tree that fill the shell's `<main>` region.
 - <CrossLink id="01KVVYD46Z0A7WJ5WEDWNKY9S4" page="Drift Detection & the Reader Shell" /> — the reader surface rendered inside the shell.

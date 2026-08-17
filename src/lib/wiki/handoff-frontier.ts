@@ -29,6 +29,7 @@ import { dirname, join } from "node:path";
 import type { ImportEdge } from "./code-graph/imports";
 import { hashSliceFiles } from "./scout-cache";
 import {
+  MAX_SLICE_AREAS,
   MAX_SLICE_EDGES,
   MAX_SLICE_TARGETS,
   type PlanningSlice,
@@ -515,7 +516,9 @@ function planFlowLane(input: {
       for (const entry of entries) entry.state = "exhausted";
       continue;
     }
-    const areaIds = [...new Set(entries.flatMap((entry) => entry.sourceAreaIds))].sort();
+    const areaIds = [...new Set(entries.flatMap((entry) => entry.sourceAreaIds))]
+      .sort()
+      .slice(0, MAX_SLICE_AREAS);
     const seedSet = new Set(seeds);
     candidates.push({
       id: groupKey,

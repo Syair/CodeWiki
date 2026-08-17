@@ -90,7 +90,7 @@ capabilities:
 id: 01KY2SNBDJEQ1X4M4QK71B2YV3
 provenance: outline
 purpose: "Explains GraphCanvas, the single sigma/graphology-coupled component behind the ADR-0017 renderer boundary, plus its two small support modules: graph-theme.ts (the shared color vocabulary — type fill, orphan/drift ring colors, overlap-edge hue, and the Louvain community palette)…"
-parent: 01KX7PFNH95EF42Y5ZBTCSN8FF
+parent: 01KVVYD46Z0A7WJ5WEDWNKY9S4
 ---
 
 **GraphCanvas** is the single component behind the ADR-0017 renderer boundary that touches sigma and graphology directly. Everything else in the knowledge graph view — data fetching, filter state, the search box, the legend — is renderer-agnostic; only this file would need to change if sigma were ever swapped out. It owns the graphology `Graph` construction, the layout and community-detection passes, the sigma node/edge reducers, and a small canvas overlay for community hulls, all driven by props rather than by recreating the sigma instance on every interaction.

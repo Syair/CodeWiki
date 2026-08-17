@@ -1,72 +1,52 @@
 ---
 title: Coverage dashboard
 type: overview
-generated_at_sha: 1d52777
-generated_at: 2026-07-16T01:48:46.847Z
+generated_at_sha: 3e754d6
+generated_at: 2026-08-17T02:14:38.175Z
 generated_by:
   agent_id: direct
   version: null
 references:
-  - kind: symbol
-    path: src/app/(app)/wiki/coverage/page.tsx
-    symbol: CoveragePage
-    body_hash: 73a329f609a8682e
-    signature_hash: 9cdaad6ab1aa3406
-  - kind: symbol
-    path: src/components/wiki/coverage-dashboard.tsx
-    symbol: CoverageDashboard
-    body_hash: 0c97d7621d258211
-    signature_hash: 557a4ee500ca7c43
-  - kind: symbol
-    path: src/lib/wiki/coverage.ts
-    symbol: computeCoverage
-    body_hash: c53059bdbc260277
-    signature_hash: 3911ea57659df62f
-  - kind: symbol
-    path: src/lib/wiki/planning-ops.ts
-    symbol: startPlanning
-    body_hash: ce0a2199915a43f5
-    signature_hash: 9da59517f0cdf8a2
-  - kind: symbol
-    path: src/app/(app)/wiki/drift/page.tsx
-    symbol: DriftPage
-    body_hash: 169b712269351d3d
-    signature_hash: 56ceb791cacf5f0c
-  - kind: symbol
-    path: src/components/wiki/drift-dashboard.tsx
-    symbol: DriftDashboard
-    body_hash: 6ad59e4c790394e5
-    signature_hash: 5427dad4c155d5b7
-  - kind: symbol
-    path: src/components/wiki/plan/PlanShell.tsx
-    symbol: PlanShell
-    body_hash: 9a6587d1672e9e89
-    signature_hash: ed30277ed7824ecd
-  - kind: symbol
+  - kind: file
+    path: src/lib/agents/capacity.ts
+    body_hash: c071191b6e256994
+  - kind: file
+    path: src/lib/wiki/coverage-result.ts
+    body_hash: 709d9d20bd4991ed
+  - kind: file
+    path: src/lib/wiki/grouped-generation.ts
+    body_hash: c2f73c03271d42a4
+  - kind: file
+    path: src/lib/wiki/outline-batch.ts
+    body_hash: a5eafb759db7689c
+  - kind: file
+    path: src/lib/wiki/outline-phase.ts
+    body_hash: e40e2633b452d79b
+  - kind: file
     path: src/lib/wiki/outline-state.ts
-    symbol: ScoutState
-    body_hash: dc7112715c06e674
-    signature_hash: 27af45388ed17fdc
-  - kind: symbol
-    path: src/lib/wiki/outline-state.ts
-    symbol: OutlineState
-    body_hash: 1eded5f036e726bb
-    signature_hash: 1ade88a22565d0d6
-  - kind: symbol
-    path: src/components/wiki/plan/SurveyView.tsx
-    symbol: SurveyView
-    body_hash: 3ca9c988ae12fbe9
-    signature_hash: 7217692c068fcc72
+    body_hash: 24d0ea61eddfa3d7
   - kind: file
-    path: src/app/api/outline/re-propose/route.ts
+    path: src/lib/wiki/planning-lifecycle.ts
+    body_hash: 9553027b6472f5a8
   - kind: file
-    path: src/lib/wiki/import-graph-cache.ts
+    path: src/lib/wiki/planning-result.ts
+    body_hash: 7b735e4e63bc1282
   - kind: file
-    path: src/components/wiki/plan/OutlineProgressCard.tsx
+    path: src/lib/wiki/planning-throughput-service.ts
+    body_hash: 49abd1d4c562388f
+  - kind: file
+    path: src/lib/wiki/planning-throughput.ts
+    body_hash: f5ecd1d56c31f736
+  - kind: file
+    path: src/lib/wiki/scout-ahead.ts
+    body_hash: e638031894cf3b48
+  - kind: file
+    path: src/lib/wiki/token-usage.ts
+    body_hash: d9b3ebbbfc233ec8
 id: 01KXG6CNV8A4C5QAS6A7W25KF9
 provenance: outline
 role: area
-parent: 01KXHNWGXC28JVG9X3Y6BKB3ZC
+parent: 01KY44PF627J60X1WF3SAWWGBM
 ---
 
 The **Coverage dashboard** is the `/wiki/coverage` reader route: a live, never-cached view of which source files the wiki has documented, and a one-click entry point into planning the next batch of pages to close the gap.

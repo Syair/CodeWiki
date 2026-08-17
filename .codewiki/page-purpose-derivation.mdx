@@ -141,7 +141,7 @@ Result: `"First useful sentence."` — the trailing `More.` never surfaces, and 
 
 Both functions are pure string transforms — no filesystem access, no network calls, and no dependency on anything outside their arguments. That makes the module trivially testable and safe to call from any context (server route, build script, or test) without setup.
 
-The module's real leverage comes from being the single choke point every routing-map builder in <CrossLink id="01KWBCXMTRJDH6ABYC40FGKEHD" page="The routing map: index.json & wiki-index" /> runs through:
+The module's real leverage comes from being the single choke point every routing-map builder in <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="The routing map: index.json & wiki-index" /> runs through:
 
 - <Citation path="src/lib/wiki/routing-map.ts" symbol="buildRoutingMap" /> calls `derivePagePurpose({ purpose: p.purpose, title: p.title })` for each already-parsed `PageInput` while assembling routing-map entries.
 - <Citation path="src/lib/wiki/routing-map.ts" symbol="pageInputsFromDisk" /> calls `derivePagePurpose({ purpose: fm.purpose, body: page.body, title: fm.title })` while reading each page's frontmatter and body off disk — this is the path that lets a page with no `purpose` field fall through to its `<AtAGlance>` tag, first sentence, or title.

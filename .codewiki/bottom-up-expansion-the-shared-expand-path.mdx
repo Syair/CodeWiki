@@ -190,6 +190,6 @@ A third, read-only tool, `checkDedupOp` (<Citation path="src/lib/mcp/operations.
 
 ## Runtime state, not committed pages
 
-The lock directory and the budget file both live under `<wikiDir>/.locks/` — `expandLockDir` and `expandBudgetPath` in <Citation path="src/lib/wiki/layout.ts" symbol="expandLockDir" /> and <Citation path="src/lib/wiki/layout.ts" symbol="expandBudgetPath" />. That directory is gitignored: it's ephemeral coordination state, never a wiki page, and has nothing to do with the pages tracked in <CrossLink id="01KWBCXMTRJDH6ABYC40FGKEHD" page="The routing map: index.json & wiki-index" />.
+The lock directory and the budget file both live under `<wikiDir>/.locks/` — `expandLockDir` and `expandBudgetPath` in <Citation path="src/lib/wiki/layout.ts" symbol="expandLockDir" /> and <Citation path="src/lib/wiki/layout.ts" symbol="expandBudgetPath" />. That directory is gitignored: it's ephemeral coordination state, never a wiki page, and has nothing to do with the pages tracked in <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="The routing map: index.json & wiki-index" />.
 
 When growth through this path produces overlapping or near-duplicate pages despite the dedup checks, <CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" /> is the cleanup counterpart that merges or re-parents them after the fact.

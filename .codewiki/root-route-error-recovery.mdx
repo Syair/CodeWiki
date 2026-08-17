@@ -68,7 +68,7 @@ The root route recovery path handles a render failure while `/` opens the select
 
 `RootError` is a client component receiving an `Error & { digest?: string }` value and a `() => void` reset callback. It sits at the root `error.tsx` boundary, outside the `(app)` route group, so it covers the root landing route and similar root-segment render failures.
 
-The displayed explanation is intentionally project-oriented: “CodeWiki couldn’t open this project,” followed by guidance to check that the selected project and its wiki directory still exist on disk. The exact failure remains available through the diagnostic line. For the broader boundary hierarchy, see <CrossLink id="01KYY74C0H8GYK0KC7G3VZZK6T" page="Route error boundary" />.
+The displayed explanation is intentionally project-oriented: “CodeWiki couldn’t open this project,” followed by guidance to check that the selected project and its wiki directory still exist on disk. The exact failure remains available through the diagnostic line. For the broader boundary hierarchy, see <CrossLink id="01KVVYE87WH82JZ5H6F9FZ3025" page="Route error boundary" />.
 
 ## Logging and diagnostics
 

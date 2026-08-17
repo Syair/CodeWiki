@@ -1,0 +1,218 @@
+---
+title: Page renderability
+type: module
+generated_at_sha: 3e754d6
+generated_at: 2026-08-17T05:44:16.952Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: symbol
+    path: src/lib/wiki/renderability.ts
+    symbol: checkPageRenderability
+    body_hash: ae23aef79dce39ac
+    signature_hash: 7ad20b4ed9aa8cb6
+  - kind: symbol
+    path: src/lib/wiki/renderability.ts
+    symbol: PageRenderabilityCheck
+    body_hash: 3735da3034e5aac6
+    signature_hash: 831cd75a9e6badce
+  - kind: symbol
+    path: src/lib/wiki/validate.ts
+    symbol: validateComponents
+    body_hash: 03072782c8bba41a
+    signature_hash: 660a61ed033b6f8b
+  - kind: symbol
+    path: src/lib/wiki/component-vocabulary.ts
+    symbol: ALLOWED_COMPONENT_NAMES
+    body_hash: 3016235fd16577ca
+    signature_hash: e55da028d250e075
+  - kind: symbol
+    path: src/lib/wiki/component-vocabulary.ts
+    symbol: validateComponentProps
+    body_hash: 5027d70ede5e6e09
+    signature_hash: 10d85848110178af
+  - kind: symbol
+    path: src/lib/wiki/compile-core.tsx
+    symbol: compilePageWithComponents
+    body_hash: 9e5fc5ce108efa7b
+    signature_hash: 0c199168f9f65801
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: FrontmatterSchema
+    body_hash: fe079372c0b67e05
+    signature_hash: 70dfa3e26592e101
+  - kind: symbol
+    path: src/components/mdx/Mermaid.tsx
+    symbol: Mermaid
+    body_hash: c8654fc539638f85
+    signature_hash: 5ec593c607038db9
+  - kind: symbol
+    path: src/lib/wiki/publication.ts
+    symbol: PUBLICATION_POLICY
+    body_hash: 8cd953b8332c3012
+    signature_hash: fc0ed259e6e63455
+  - kind: symbol
+    path: src/lib/wiki/publication.ts
+    symbol: prepare
+    body_hash: defe58c1fb97bd32
+    signature_hash: d5f42439a62c549a
+  - kind: symbol
+    path: src/lib/wiki/publication.ts
+    symbol: PreparedPage
+    body_hash: 1f6d9f4737724ff9
+    signature_hash: bffcf721be0ab8f2
+  - kind: symbol
+    path: src/lib/wiki/publication.ts
+    symbol: assertPrepared
+    body_hash: f12d182c63cf744c
+    signature_hash: 5a15237b3af1e1aa
+  - kind: symbol
+    path: src/lib/wiki/publication.ts
+    symbol: publish
+    body_hash: 8a245a7f3db02f37
+    signature_hash: 96a553581056c872
+capabilities:
+  - path: src/lib/wiki/renderability.ts
+    symbol: checkPageRenderability
+    purpose: validate complete Page MDX, component props, frontmatter, and Mermaid grammar before writing
+    status: exported
+    body_hash: ae23aef79dce39ac
+    signature_hash: 7ad20b4ed9aa8cb6
+  - path: src/lib/wiki/validate.ts
+    symbol: validateComponents
+    purpose: find JSX components outside the locked page vocabulary while ignoring code examples
+    status: exported
+    body_hash: 03072782c8bba41a
+    signature_hash: 660a61ed033b6f8b
+  - path: src/lib/wiki/component-vocabulary.ts
+    symbol: validateComponentProps
+    purpose: check required and optional props on authored MDX components
+    status: exported
+    body_hash: 5027d70ede5e6e09
+    signature_hash: 10d85848110178af
+  - path: src/lib/wiki/compile-core.tsx
+    symbol: compilePageWithComponents
+    purpose: compile page MDX, reject unsafe bare expressions, and return validated frontmatter
+    status: exported
+    body_hash: 9e5fc5ce108efa7b
+    signature_hash: 0c199168f9f65801
+  - path: src/components/mdx/Mermaid.tsx
+    symbol: Mermaid
+    purpose: render a Mermaid chart in the page reader
+    status: exported
+    body_hash: c8654fc539638f85
+    signature_hash: 5ec593c607038db9
+  - path: src/lib/wiki/publication.ts
+    symbol: prepare
+    purpose: stamp, capture, and validate the exact Page bytes before writing
+    status: exported
+    body_hash: defe58c1fb97bd32
+    signature_hash: d5f42439a62c549a
+  - path: src/lib/wiki/publication.ts
+    symbol: assertPrepared
+    purpose: reject Page objects that did not pass publication preparation
+    status: exported
+    body_hash: f12d182c63cf744c
+    signature_hash: 5a15237b3af1e1aa
+  - path: src/lib/wiki/publication.ts
+    symbol: publish
+    purpose: persist an accepted Page, claim its slug, and rebuild the routing map
+    status: exported
+    body_hash: 8a245a7f3db02f37
+    signature_hash: 96a553581056c872
+id: 01M074G3PESJT52G9RM0RY5YD9
+provenance: outline
+purpose: Define the server-safe acceptance contract for a complete Page artifact before generation, refresh, or publication can persist it.
+parent: 01M06TJKST6414H2HC8Y1BR3B1
+---
+
+`checkPageRenderability` is the server-safe acceptance seam for a complete Page artifact. It receives the exact MDX source a writer intends to accept, performs no write, and returns parsed frontmatter plus Mermaid metadata only after the source survives every renderability stage. <Citation path="src/lib/wiki/renderability.ts" symbol="checkPageRenderability" />
+
+<Mermaid
+  title="Renderability acceptance"
+  caption="Publication receives metadata only after compilation, controlled tree execution, and every Mermaid grammar check succeed."
+  chart={`sequenceDiagram
+  participant W as Writer
+  participant C as Checker
+  participant X as MDX
+  participant T as Tree
+  participant R as Parser
+  participant P as Publication
+  W->>C: candidate source
+  C->>C: scan vocabulary
+  C->>X: compile MDX
+  X-->>C: frontmatter and element tree
+  C->>T: materialize controlled tree
+  T->>R: parse captured charts
+  R-->>C: grammar verdict
+  C-->>P: metadata or diagnostics`}
+/>
+
+## Component vocabulary and prop checks
+
+The first gate is `validateComponents`. It masks frontmatter, fenced code, and backtick spans, then scans the remaining prose for PascalCase JSX tags. The locked set in `ALLOWED_COMPONENT_NAMES` contains `AtAGlance`, `Citation`, `CodeEmbed`, `CrossLink`, `DataShape`, `Mermaid`, `Note`, `Screenshot`, `ScreenshotAnnotation`, `Step`, `StepList`, `Tab`, `Tabs`, and `WorkedExample`. Unknown tags fail before MDX compilation; Markdown-generated intrinsic elements are not part of this scan. <Citation path="src/lib/wiki/validate.ts" symbol="validateComponents" /> <Citation path="src/lib/wiki/component-vocabulary.ts" symbol="ALLOWED_COMPONENT_NAMES" />
+
+`validateComponentProps` then enforces the runtime contract for every allowlisted component when the compiled tree is executed.
+
+<DataShape name="Component prop contract" description="The validation stubs check these requirements before a reader component receives authored props.">
+| Component | Required props or content | Optional and nested checks |
+| --- | --- | --- |
+| `AtAGlance` | Non-empty `purpose` | `inputs`, `outputs`, `guarantees`, and `boundary` must be strings |
+| `Citation` | Non-empty `path` | `symbol` is a string; `lines` is two non-negative integers; `symbol` and `lines` cannot be combined |
+| `CodeEmbed` | Non-empty `path` | `symbol`, `language`, and `code` are strings; `highlight` is positive integers |
+| `CrossLink` | Non-empty `page` | `id` is a string |
+| `DataShape` | Non-empty `name` and content | `description` is a string |
+| `Mermaid` | Non-empty string `chart` | `title` and `caption` are strings |
+| `Note` | Content | `type` is `info`, `warning`, `tip`, or `danger`; `title` is a string |
+| `Screenshot` | Non-empty `src` and `alt` | `width` and `height` are positive finite numbers; annotations have bounded coordinates |
+| `ScreenshotAnnotation` | `x`, `y`, `marker`, `label` | `x` and `y` are 0–100; `w` and `h` are optional 0–100 values |
+| `Step` | Positive integer `number`, non-empty `title`, and content | — |
+| `StepList` | Content | — |
+| `Tab` | Non-empty `id`, `label`, and content | — |
+| `Tabs` | No direct prop requirement | Nested `Tab` elements are still visited |
+| `WorkedExample` | Non-empty `title` and content | `takeaway` is a string |
+</DataShape>
+
+<Citation path="src/lib/wiki/component-vocabulary.ts" symbol="validateComponentProps" />
+
+## MDX and frontmatter compilation
+
+`compilePageWithComponents` calls `compileMDX` with frontmatter parsing and GFM support. Dangerous JavaScript is blocked, while expression-valued attributes remain available for Mermaid template literals, Citation line arrays, and Screenshot annotation data.
+
+A compiler plugin rejects bare `mdxTextExpression` and `mdxFlowExpression` nodes outside `CodeEmbed` content. This catches prose such as `{n}` before it can become a runtime `ReferenceError`; literal braces must be written as inline code or HTML entities. The compiled frontmatter is then checked with `FrontmatterSchema.safeParse`, and schema issues are returned as an `Invalid page frontmatter` diagnostic. <Citation path="src/lib/wiki/compile-core.tsx" symbol="compilePageWithComponents" /> <Citation path="src/lib/wiki/schema.ts" symbol="FrontmatterSchema" />
+
+## Controlled tree materialization
+
+Compilation creates a React element tree but does not invoke custom components. `checkPageRenderability` supplies lightweight validation stubs for every vocabulary name and walks the resulting tree without `react-dom/server`, a DOM, hooks, or browser-only component code.
+
+The walk ignores null and boolean nodes, descends through arrays and host-element children, and invokes function elements with their props, awaiting the returned `ReactNode`. Each stub runs `validateComponentProps`; ordinary components return their children for further traversal, while `Mermaid` records its resolved `chart` and `title` props and returns null. This is what makes expression and template-literal values observable to a server-side check.
+
+## Mermaid capture and parsing
+
+Charts are discovered after materialization, so a `Mermaid` nested inside another vocabulary component is captured too. Missing or non-string chart props fail during prop validation before grammar parsing; otherwise each chart is trimmed and sent to Mermaid’s parser. Titled failures are labeled `Mermaid "..."`; untitled failures use `Mermaid diagram #N`, preserving parser line and token details for repair prompts. <Citation path="src/components/mdx/Mermaid.tsx" symbol="Mermaid" />
+
+The reader’s `Mermaid` component renders in a browser effect, but the acceptance gate uses the same Mermaid package through a private JSDOM and DOMPurify adapter. It does not install `window` or `document` on `globalThis`. Parser initialization is promise-cached, failed initialization is evicted for retry, and a module-level promise tail serializes `parse` calls because Mermaid keeps mutable module state.
+
+## Diagnostics and result metadata
+
+`PageRenderabilityCheck` is a discriminated result: success carries parsed metadata, while failure carries only structured diagnostics.
+
+<DataShape name="PageRenderabilityCheck" description="The return contract of checkPageRenderability.">
+| Variant | Fields | Meaning |
+| --- | --- | --- |
+| Success | `ok: true`, `frontmatter`, `mermaidCharts` | The source compiled, its controlled tree passed prop checks, and every captured chart parsed |
+| Failure | `ok: false`, `errors: string[]` | The source must be repaired before it can be accepted; no parsed frontmatter is exposed |
+</DataShape>
+
+Diagnostics identify the failed layer: disallowed component names from the vocabulary scan, component and prop names from the validation stubs, frontmatter issue paths or MDX line numbers from compilation, and titled or indexed Mermaid parser errors. Exception messages are bounded before entering the result so malformed provider output cannot flood a retry response. <Citation path="src/lib/wiki/renderability.ts" symbol="PageRenderabilityCheck" />
+
+## Publication boundary
+
+`prepare` applies the write intent’s policy, stamps CodeWiki-owned identity and evidence, binds CrossLink ids, captures References, and then runs `checkPageRenderability` over the final bytes. A failed gate becomes a publication refusal with `{ code: "invalid", errors }`; a successful gate supplies `frontmatter.title` and lets `prepare` mint a branded `PreparedPage` without writing anything. <Citation path="src/lib/wiki/publication.ts" symbol="PUBLICATION_POLICY" /> <Citation path="src/lib/wiki/publication.ts" symbol="prepare" /> <Citation path="src/lib/wiki/publication.ts" symbol="PreparedPage" />
+
+The gate is enabled for generation, regeneration, direct authoring, refresh, revalidation, CrossLink rebinding, Area-jurisdiction writes, and Category creation. It is intentionally disabled for `repair-anchor` and `structural-move`, whose changes do not alter renderable body content.
+
+`publish` calls `assertPrepared` before claiming a slug, writing the MDX file, and rebuilding the Routing map. A copied or hand-assembled object may resemble `PreparedPage`, but it is not accepted by the module’s runtime membership check, so publication cannot bypass the renderability gate. <Citation path="src/lib/wiki/publication.ts" symbol="assertPrepared" /> <Citation path="src/lib/wiki/publication.ts" symbol="publish" />
+
+Renderability is the pre-write syntax and runtime-prop boundary; generation may add title, completeness, structure, and CrossLink checks around it. For route-level compilation and reader rendering, continue with <CrossLink id="01KXKQG9NYZMYFR8BXY97PVZBV" page="Page compile pipeline" />; this page owns the acceptance seam that publication trusts.

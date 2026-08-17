@@ -1,111 +1,49 @@
 ---
 title: "Page Relatedness: Citation-Derived Links"
 type: overview
-generated_at_sha: 7b4f6fd
-generated_at: 2026-06-30T04:32:07.917Z
+generated_at_sha: 3e754d6
+generated_at: 2026-08-17T02:14:38.175Z
 generated_by:
   agent_id: claude
   version: 2.1.196 (Claude Code)
 references:
-  - kind: symbol
-    path: src/lib/wiki/relevance.ts
-    symbol: relatedPages
-    body_hash: 572c806d986b634e
-    signature_hash: 2b57faee76e51bcb
-  - kind: symbol
-    path: src/lib/wiki/relevance.ts
-    symbol: overlapEdges
-    body_hash: b495f6afbce14f04
-    signature_hash: 152e25af52959404
-  - kind: symbol
-    path: src/lib/wiki/relevance.ts
-    symbol: scorePair
-    body_hash: fdf124b34e0c81b9
-    signature_hash: 6c1360f44c9e6523
-  - kind: symbol
-    path: src/lib/wiki/relevance.ts
-    symbol: sharedUnitsOf
-    body_hash: a500cecc032560b9
-    signature_hash: 4e1bedabb66bf26d
-  - kind: symbol
-    path: src/lib/wiki/relevance.ts
-    symbol: effectiveDegree
-    body_hash: fd2cc943906e5889
-    signature_hash: f4c7f22ccd469508
-  - kind: symbol
-    path: src/lib/wiki/relevance.ts
-    symbol: fileWeight
-    body_hash: 6aa7ca6db5b44719
-    signature_hash: 9eef824726ee2d28
-  - kind: symbol
-    path: src/lib/wiki/relevance.ts
-    symbol: candidatesFor
-    body_hash: c32b897d3771f921
-    signature_hash: 12ec33f7bb77ad38
-  - kind: symbol
-    path: src/lib/wiki/relevance.ts
-    symbol: buildIndex
-    body_hash: 75c6ffbddcd987c2
-    signature_hash: 4c3df32d09807207
-  - kind: symbol
-    path: src/lib/wiki/relevance.ts
-    symbol: pairKey
-    body_hash: 29236661d9026651
-    signature_hash: adbf86c85f455f20
-  - kind: symbol
-    path: src/lib/wiki/related.ts
-    symbol: relatedPagesForReader
-    body_hash: 47c15bfeabed656e
-    signature_hash: 4b7334973765dfdf
-  - kind: symbol
-    path: src/lib/wiki/page-graph.ts
-    symbol: buildPageGraphData
-    body_hash: 911ece250b3c871d
-    signature_hash: 09e4dc069e8e4872
-  - kind: symbol
-    path: src/lib/wiki/page-graph.ts
-    symbol: crossLinkEdges
-    body_hash: feabe79a0929da34
-    signature_hash: 42418e658f8af09f
-  - kind: symbol
-    path: src/lib/wiki/find-related.ts
-    symbol: findRelatedHits
-    body_hash: 3ca781a3b10ed766
-    signature_hash: 7a9c8e138158adc8
-  - kind: symbol
-    path: src/lib/mcp/operations.ts
-    symbol: findRelatedOp
-    body_hash: c64573ce7c8ea4b6
-    signature_hash: f6ca9c7694eeda6c
-  - kind: symbol
-    path: src/app/api/find-related/route.ts
-    symbol: POST
-    body_hash: 4c183e7fd90a8144
-    signature_hash: 33b4e7726a580bb2
-  - kind: symbol
-    path: src/lib/wiki/routing-map.ts
-    symbol: citationUnits
-    body_hash: 66f44008f1169031
-    signature_hash: 5c969c5ab7d567f5
-  - kind: symbol
-    path: src/lib/wiki/routing-map.ts
-    symbol: buildRoutingMap
-    body_hash: 43c4f7ed60f62d13
-    signature_hash: 7d6e8eca2a564316
   - kind: file
-    path: docs/adr/0018-page-relatedness-adamic-adar-source-overlap.md
+    path: scripts/categorize-wiki.ts
+    body_hash: b887dae6e68d9a3f
   - kind: file
-    path: docs/adr/0019-symbol-level-source-overlap.md
+    path: src/app/api/categorize/route.ts
+    body_hash: 0401a37f05e2aa79
   - kind: file
-    path: CONTEXT.md
+    path: src/lib/wiki/categories-rebalance.ts
+    body_hash: 1cf6ec9795b21138
   - kind: file
     path: src/lib/wiki/categories.ts
+    body_hash: b16eb0b1271aa4b3
   - kind: file
-    path: src/lib/wiki/page-route.ts
+    path: src/lib/wiki/category-rollup.ts
+    body_hash: 9e70f2fe44365503
+  - kind: file
+    path: src/lib/wiki/category-service.ts
+    body_hash: 154b336a9e956431
+  - kind: file
+    path: src/lib/wiki/find-related.ts
+    body_hash: 7274e45261c20e34
+  - kind: file
+    path: src/lib/wiki/planning-decision-ops.ts
+    body_hash: b631c1f3e8b1a58f
+  - kind: file
+    path: src/lib/wiki/planning-decisions.ts
+    body_hash: 189df2956db2161b
+  - kind: file
+    path: src/lib/wiki/routing-map.ts
+    body_hash: 943e9465bac36459
+  - kind: file
+    path: src/lib/wiki/title-match.ts
+    body_hash: 932f771d78d11e45
 id: 01KWBCZBANEXPN4CHEKSN0NXC0
 provenance: outline
 role: area
-parent: 01KYHE0H93E44PVDGBNQPC65DA
+parent: 01KYYF3PBBTFNP4DHGM01KPY76
 ---
 
 **Page relatedness** is the score that says two wiki pages belong together because they *cite the same code* — even when neither page links to the other. It is a pure, on-demand derivation over the routing map: no generation step, no schema migration, no persisted artifact (ADR-0018, ADR-0019).
@@ -213,5 +151,5 @@ A page can sit deep in the forest yet be a hub in the link graph, or be an *orph
 ## In this section
 
 - <CrossLink id="01KVVYD46Z0A7WJ5WEDWNKY9S4" page="Drift Detection & the Reader Shell" /> — the reader shell that hosts the related-pages rail this score feeds.
-- <CrossLink id="01KWBCNWMJPKASSA577W9K8NTE" page="How CodeWiki Runs an Agent" /> — the live MCP endpoint that exposes the (text-match) `find_related` tool.
+- <CrossLink id="01KYY74C0H768G42C9Z747NKJN" page="How CodeWiki Runs an Agent" /> — the live MCP endpoint that exposes the (text-match) `find_related` tool.
 - <CrossLink id="01KVVYBRAN5G7VRZAWZ8GA52H4" page="Page Generation, Growth & Indexing" /> — where the routing map and its `byFile`/`bySymbol` reverse indexes are built from page frontmatter.

@@ -111,7 +111,7 @@ capabilities:
 id: 01KY5442S38PBWMPMHPK5PBA85
 provenance: outline
 purpose: Explains buildCoverageMapOverview and buildCoverageMapView in src/lib/wiki/coverage-map.ts, the pure functions that turn the full CoverageGraph (from src/lib/wiki/coverage.ts) plus the file-level import graph (src/lib/wiki/code-graph/imports.ts) into a bounded, semantic-zoom pro…
-parent: 01KY53WYP1NDT02332VC8SVJDS
+parent: 01KWBCVHEZAJFWGD4V9XQKK929
 ---
 
 `src/lib/wiki/coverage-map.ts` turns the full `CoverageGraph` into something a browser can actually render: a small, bounded set of nodes and edges for whatever scope the reader just clicked into. Every export in this module is pure — no I/O, no network calls — and every function returns a `CoverageMapView` for exactly one level of a semantic-zoom hierarchy, never the whole file graph at once.

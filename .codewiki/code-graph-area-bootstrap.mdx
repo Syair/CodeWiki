@@ -1,88 +1,30 @@
 ---
 title: Code-graph area bootstrap
 type: overview
-generated_at_sha: 1d52777
-generated_at: 2026-07-16T01:47:44.511Z
+generated_at_sha: 3e754d6
+generated_at: 2026-08-17T02:14:38.175Z
 generated_by:
   agent_id: direct
   version: null
 references:
-  - kind: symbol
-    path: src/lib/wiki/code-graph/area-outline.ts
-    symbol: bootstrapCodeGraph
-    body_hash: b33cb551b71be50d
-    signature_hash: ccc29e64f9156fac
-  - kind: symbol
-    path: src/lib/wiki/code-graph/build.ts
-    symbol: computeAreas
-    body_hash: 70fc89d1ab476b3b
-    signature_hash: 9c10e85bf1279ba1
-  - kind: symbol
-    path: src/lib/wiki/code-graph/imports.ts
-    symbol: buildImportEdges
-    body_hash: d6f71a7a65a79c2d
-    signature_hash: 4501fbbc82c6b0ae
-  - kind: symbol
-    path: src/lib/wiki/code-graph/imports.ts
-    symbol: DEFAULT_EXCLUDE
-    body_hash: 88283faa57d0000f
-    signature_hash: d277a1b9b56b2118
-  - kind: symbol
-    path: src/lib/wiki/code-graph/cluster.ts
-    symbol: partitionFiles
-    body_hash: 371b318a5e27c27f
-    signature_hash: 28634c9f40de21ce
-  - kind: symbol
-    path: src/lib/wiki/code-graph/area-outline.ts
-    symbol: nameAreas
-    body_hash: 7818b6ac7ecf6fed
-    signature_hash: fbc5973379c26a19
-  - kind: symbol
-    path: src/lib/wiki/code-graph/area-naming.ts
-    symbol: buildAreaNamingPrompt
-    body_hash: e953bbbd97983a17
-    signature_hash: f9641c0bbe5c947e
-  - kind: symbol
-    path: src/lib/wiki/outline-schema.ts
-    symbol: ProposedPage
-    body_hash: f9b9ac94165aec05
-    signature_hash: 941dd2164cfdffc7
-  - kind: symbol
-    path: src/lib/wiki/code-graph/area-naming.ts
-    symbol: areasToProposedPages
-    body_hash: 8c1a43c84a15cd29
-    signature_hash: b9032b09116defbb
-  - kind: symbol
-    path: src/lib/wiki/title-rule.ts
-    symbol: flagRunbookTitle
-    body_hash: 6f04d53206e1d2a0
-    signature_hash: ed2f3bf1aee3a24a
-  - kind: symbol
-    path: src/lib/wiki/validate.ts
-    symbol: validateComponents
-    body_hash: 03072782c8bba41a
-    signature_hash: 660a61ed033b6f8b
-  - kind: symbol
-    path: src/components/wiki/area-detail-panel.tsx
-    symbol: AreaDetailPanel
-    body_hash: 75e56a1828166515
-    signature_hash: eee741a6e931e329
-  - kind: symbol
-    path: src/lib/wiki/planning-ops.ts
-    symbol: startPlanning
-    body_hash: ce0a2199915a43f5
-    signature_hash: 9da59517f0cdf8a2
-  - kind: symbol
-    path: scripts/validate-area-bootstrap.ts
-    symbol: snapshot
-    body_hash: ef5788dd5a0f4f74
-    signature_hash: 9b1e2f8341c9429d
   - kind: file
-    path: src/lib/wiki/bootstrap-cache.ts
+    path: src/lib/wiki/compile-validation.ts
+    body_hash: 8fea115437dd3d1e
   - kind: file
-    path: src/lib/wiki/discovery-cache.ts
+    path: src/lib/wiki/page-completeness.ts
+    body_hash: fc50c42454711212
   - kind: file
     path: src/lib/wiki/page-structure.ts
+    body_hash: 49c4052fcd17d9a9
+  - kind: file
+    path: src/lib/wiki/renderability.ts
+    body_hash: bf850560047fbcb6
+  - kind: file
+    path: src/lib/wiki/save-page.ts
+    body_hash: a20b44b33d7bb0ab
+  - kind: file
+    path: src/lib/wiki/validate.ts
+    body_hash: 41b76369a9ad3eb8
 id: 01KVVYDKKCYH7BVQH2V7XA6S04
 provenance: outline
 capabilities:
@@ -90,32 +32,32 @@ capabilities:
     symbol: bootstrapCodeGraph
     purpose: bootstrap a wiki structure by building the import graph, partitioning files into Areas, persisting the cluster artifact, and naming Areas with an Agent
     status: exported
-    body_hash: b33cb551b71be50d
-    signature_hash: ccc29e64f9156fac
+    body_hash: 8d714e0aca11aa58
+    signature_hash: 02b03d6aa6aafd82
   - path: src/lib/wiki/code-graph/area-outline.ts
     symbol: nameAreas
     purpose: ask an Agent to title detected Areas and turn them into overview proposals with validation and retry
     status: exported
-    body_hash: 7818b6ac7ecf6fed
-    signature_hash: fbc5973379c26a19
+    body_hash: 6cb18789ecf3f99b
+    signature_hash: 0653c15e014b7e99
   - path: src/lib/wiki/code-graph/build.ts
     symbol: computeAreas
     purpose: turn source files into Areas by building import edges and partitioning the graph
     status: exported
-    body_hash: 70fc89d1ab476b3b
-    signature_hash: 9c10e85bf1279ba1
+    body_hash: 63937a4f452f0c09
+    signature_hash: 68d1dc4cd621ffb3
   - path: src/lib/wiki/code-graph/build.ts
     symbol: buildCodeGraphAreas
     purpose: compute code-graph Areas for a repository on disk
     status: exported
-    body_hash: 73e4ce2f4fecdd7e
-    signature_hash: b64a6248388ff85a
+    body_hash: 474034463ed98a63
+    signature_hash: e5321745bae579ec
   - path: src/lib/wiki/code-graph/imports.ts
     symbol: buildImportEdges
     purpose: build a weighted directed import graph from repository source files
     status: exported
-    body_hash: d6f71a7a65a79c2d
-    signature_hash: 4501fbbc82c6b0ae
+    body_hash: d4a63885695a0b39
+    signature_hash: aad54e880705515e
   - path: src/lib/wiki/code-graph/imports.ts
     symbol: isExcluded
     purpose: decide whether a file is excluded from the code-graph File universe
@@ -126,7 +68,7 @@ capabilities:
     symbol: partitionFiles
     purpose: partition files into deterministic Areas with Louvain clustering and size guardrails
     status: exported
-    body_hash: 371b318a5e27c27f
+    body_hash: 51206bcd0def0cc5
     signature_hash: 28634c9f40de21ce
   - path: src/lib/wiki/code-graph/area-naming.ts
     symbol: buildAreaNamingPrompt
@@ -138,8 +80,8 @@ capabilities:
     symbol: areasToProposedPages
     purpose: convert named Areas into overview Page proposals
     status: exported
-    body_hash: 8c1a43c84a15cd29
-    signature_hash: b9032b09116defbb
+    body_hash: 8b01ea419387879d
+    signature_hash: 97242aa85c8ed67e
   - path: src/lib/wiki/title-rule.ts
     symbol: flagRunbookTitle
     purpose: reject Page titles that read like runbooks instead of topic noun phrases

@@ -1,0 +1,130 @@
+---
+title: Mermaid validation runtime
+type: module
+generated_at_sha: 3e754d6
+generated_at: 2026-08-17T05:35:17.731Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: file
+    path: src/lib/wiki/renderability.ts
+    body_hash: bf850560047fbcb6
+  - kind: symbol
+    path: src/lib/wiki/renderability.ts
+    symbol: loadMermaidAdapter
+    body_hash: 9b5d87efd470a832
+    signature_hash: 221ec34816df52b4
+  - kind: symbol
+    path: src/lib/wiki/renderability.ts
+    symbol: loadMermaidParser
+    body_hash: edc53493d3fb5c86
+    signature_hash: 03cb22962cfa922a
+  - kind: symbol
+    path: src/lib/wiki/renderability.ts
+    symbol: parseMermaid
+    body_hash: 022c5e929bafd419
+    signature_hash: bf7449c1038bb254
+  - kind: lines
+    path: src/lib/wiki/renderability.ts
+    lines:
+      - 167
+      - 180
+    body_hash: 30c3829b0a32ebe1
+  - kind: symbol
+    path: src/lib/wiki/renderability.ts
+    symbol: checkPageRenderability
+    body_hash: ae23aef79dce39ac
+    signature_hash: 7ad20b4ed9aa8cb6
+  - kind: symbol
+    path: src/lib/wiki/renderability.ts
+    symbol: _setMermaidInitGateForTests
+    body_hash: de979f138ce36006
+    signature_hash: 5458de87c32703da
+  - kind: symbol
+    path: src/lib/wiki/renderability.ts
+    symbol: _resetMermaidParserForTests
+    body_hash: f1ba2165efd64042
+    signature_hash: 63908ebf45ada967
+  - kind: file
+    path: src/lib/wiki/renderability.test.ts
+    body_hash: f5c786724ce21b54
+capabilities:
+  - path: src/lib/wiki/renderability.ts
+    symbol: checkPageRenderability
+    purpose: validate Page MDX, component props, and Mermaid chart syntax before acceptance
+    status: exported
+    body_hash: ae23aef79dce39ac
+    signature_hash: 7ad20b4ed9aa8cb6
+id: 01M073ZJM4X7E4EY41V17YHE1Y
+provenance: outline
+purpose: Explain the isolated Mermaid runtime used by server-side Page validation, including initialization, retry, and serialized parser access.
+parent: 01M06TJKST6414H2HC8Y1BR3B1
+---
+
+Server-side Page acceptance uses a private Mermaid runtime in `src/lib/wiki/renderability.ts`. `checkPageRenderability` compiles the source, materializes a controlled component tree to capture final `<Mermaid>` props, and parses each chart with the same `mermaid` package used by the reader. <Citation path="src/lib/wiki/renderability.ts" symbol="checkPageRenderability" /> The broader compile path is covered by <CrossLink id="01KXKQG9NYZMYFR8BXY97PVZBV" page="Page compile pipeline" />; the browser renderer is covered by <CrossLink id="01KXMX8ZQB3W2RFXW6YRR5Q1EF" page="Mermaid component" />.
+
+## Private DOM realm
+
+`loadMermaidAdapter` performs the cold setup. It dynamically imports `jsdom` and `dompurify`, creates a `JSDOM` document, and obtains a `DOMPurify` instance bound to that document's private window. It copies only `sanitize` and `addHook` onto the shared `DOMPurify` export, then returns the private window so the closures retain their realm. <Citation path="src/lib/wiki/renderability.ts" symbol="loadMermaidAdapter" />
+
+The private realm is never installed on `globalThis`: no server-wide `window` or `document` property is changed. This matters because plain Node exposes `DOMPurify` as an unbound factory, while Mermaid's import-time sanitization hooks expect methods such as `addHook` to already be bound.
+
+## Strict initialization and retry
+
+`loadMermaidParser` waits for the adapter before importing `mermaid`, then awaits the optional test gate and initializes the singleton with `startOnLoad: false` and `securityLevel: "strict"`. It returns the parser module rather than rendering SVG, so this boundary checks grammar without entering the browser component's effect lifecycle. <Citation path="src/lib/wiki/renderability.ts" symbol="loadMermaidParser" />
+
+Both loaders cache their pending promise immediately. Concurrent callers therefore share one cold initialization, and a parser retry keeps the same adapter instance if Mermaid was imported before a later initialization step failed.
+
+Each cached promise has an identity-guarded rejection handler. If adapter initialization rejects, only the current adapter promise is evicted; if parser initialization rejects, only the current parser promise is evicted. A later call can retry, while a late rejection from an older attempt cannot clear a newer promise.
+
+## Test gating
+
+The module exposes two test-only seams: `_setMermaidInitGateForTests` installs an optional pause or failure point, and `_resetMermaidParserForTests` clears the parser promise without rebuilding the private adapter. <Citation path="src/lib/wiki/renderability.ts" symbol="_setMermaidInitGateForTests" /> <Citation path="src/lib/wiki/renderability.ts" symbol="_resetMermaidParserForTests" />
+
+The gate runs after adapter setup and before the Mermaid import. Tests use it to verify that concurrent cold checks invoke initialization once, that `globalThis` remains unchanged while initialization is paused, and that a failed first initialization is evicted so a later check succeeds. <Citation path="src/lib/wiki/renderability.test.ts" />
+
+## Serialized parser access
+
+Mermaid keeps mutable module-level configuration and diagram databases, so parser calls cannot overlap even when page checks do. `parseMermaid` starts loading the parser before joining the queue, then appends one continuation to the module-level `parseTail` promise. <Citation path="src/lib/wiki/renderability.ts" symbol="parseMermaid" /> <Citation path="src/lib/wiki/renderability.ts" lines={[167, 180]} />
+
+<Mermaid
+  title="Shared initialization and serialized parsing"
+  caption="Concurrent checks share one parser promise, while mutable Mermaid.parse calls execute one at a time and the queue survives a chart failure."
+  chart={`sequenceDiagram
+  participant CheckA as Check A
+  participant CheckB as Check B
+  participant Runtime as Parser cache
+  participant Queue as parseTail
+  participant Mermaid as Mermaid parser
+
+  CheckA->>Runtime: request parser
+  CheckB->>Runtime: request parser
+  Runtime-->>CheckA: shared pending promise
+  Runtime-->>CheckB: shared pending promise
+  CheckA->>Queue: enqueue chart A
+  CheckB->>Queue: enqueue chart B
+  Queue->>Mermaid: parse chart A
+  Mermaid-->>Queue: resolve or reject A
+  Queue->>Mermaid: parse chart B
+  Mermaid-->>Queue: resolve or reject B`}
+/>
+
+The returned `run` promise still reports the individual chart's rejection. Separately, `parseTail` is replaced with `run.catch(() => {})`, so a failed chart settles the queue for the next chart instead of permanently poisoning it. MDX compilation and chart capture can remain concurrent; only the mutable `Mermaid.parse` calls are serialized in enqueue order.
+
+## Bounded chart-specific errors
+
+After compilation and materialization, `checkPageRenderability` visits every captured chart. It trims string charts before parsing, rejects empty or non-string props before calling Mermaid, and labels failures with the non-empty title or a stable `Mermaid diagram #N` index.
+
+Parser failures are caught per chart and appended to the result rather than aborting the loop. The error text uses an `Error` message when available, falls back to `String(error)`, and is capped at 4,000 characters with a trailing ellipsis. This preserves useful parser context such as the chart-relative line and token while bounding hostile or accidental output.
+
+<DataShape name="Renderability result" description="The discriminated result returned after MDX, component, and Mermaid validation.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| `ok` | `true` or `false` | Success discriminant | `true` |
+| `frontmatter` | parsed frontmatter object | Returned only when every validation stage succeeds | `{ title: "Runtime", type: "module" }` |
+| `mermaidCharts` | number | Number of captured charts parsed successfully | `2` |
+| `errors` | `string[]` | Chart-specific or earlier validation failures | `["Mermaid diagram #2: Parse error..."]` |
+</DataShape>
+
+A successful result gives callers parsed frontmatter and the chart count without recompiling. A failed result identifies each bad chart while allowing later charts in the same Page and later queued checks to continue.
