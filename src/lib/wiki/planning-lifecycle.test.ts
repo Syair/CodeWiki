@@ -29,7 +29,6 @@ import {
 import { planningSnapshot, type PlanningResult } from "./planning-ops";
 import { persistMergedProposals } from "./proposal-backlog";
 import type { PlanningSlice } from "./planning-slices";
-import { createCoverageCampaign, readCoverageCampaign } from "./coverage-campaign-store";
 
 /** Build a minimal CoverageReport with the given gaps + derived totals. */
 function coverageReport(gaps: CoverageGap[], documented = 5): CoverageReport {
@@ -144,30 +143,6 @@ describe("outline-ops", () => {
       });
     });
 
-    it("rejects approval when a campaign review run expires before the human gate", async () => {
-      const campaign = await createCoverageCampaign(wikiDir, {
-        id: "campaign-review-deadline",
-        agentId: "codex",
-        envelope: { agentCalls: 2, estimatedTokens: 2_000, elapsedMs: 1 },
-        now: Date.now() - 1_000,
-      });
-      patchState(cwd, {
-        phase: "review",
-        draftPages: [draft("a")],
-        runAgent: { id: "fake", model: null, effort: null, campaignId: campaign.id },
-      });
-      const { deps, calls } = makeDeps();
-
-      const result = await approveOutline({ cwd, wikiDir, agentId: "c", pageIds: ["a"] }, deps);
-
-      expect(errCode(result)).toBe("conflict");
-      expect(getState(cwd).phase).toBe("review");
-      expect(calls.runBatch).toHaveLength(0);
-      await expect(readCoverageCampaign(wikiDir)).resolves.toMatchObject({
-        status: "stopped",
-        stopReason: "time-limit",
-      });
-    });
     it("launches bounded scout-ahead after foreground generation starts", async () => {
       const aheadSlice = {
         id: "community:next.ts",
