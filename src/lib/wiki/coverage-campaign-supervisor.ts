@@ -9,12 +9,11 @@
 
 import { resolve } from "node:path";
 import {
-  approveOutlineWithBacklog,
   cancelOutlineWithThroughput,
   startPlanning,
   type PlanningResult,
 } from "./planning-ops";
-import { getState, resetState, type OutlineState } from "./outline-state";
+import { getState, type OutlineState } from "./outline-state";
 import { isTerminal } from "./outline-phase";
 import {
   updateProposalBacklogStatus,
@@ -26,18 +25,12 @@ import {
   refreshCoverageCampaign,
   resumeCoverageCampaignForApproval,
   stopCoverageCampaign,
-  incrementCoverageCampaignStaleRequeued,
   updateCoverageCampaign,
   type CoverageCampaignCounters,
   type CoverageCampaignRecord,
   type CoverageCampaignStopReason,
   CoverageCampaignStoreError,
 } from "./coverage-campaign-store";
-import {
-  refreshCampaignProposalQueue,
-  requeueCampaignEntriesOnStop,
-  type CampaignProposalQueueSnapshot,
-} from "./coverage-campaign-proposals";
 
 const DEFAULT_POLL_MS = 500;
 export const COVERAGE_CAMPAIGN_MAX_TIMER_MS = 2_147_000_000;
@@ -68,10 +61,6 @@ export type CoverageCampaignSupervisorDeps = {
   startPlanning: typeof startPlanning;
   cancelPlanning: typeof cancelOutlineWithThroughput;
   updateBacklogStatus: typeof updateProposalBacklogStatus;
-  approveOutline: typeof approveOutlineWithBacklog;
-  refreshQueue: typeof refreshCampaignProposalQueue;
-  requeueQueueOnStop: typeof requeueCampaignEntriesOnStop;
-  incrementStaleRequeued: typeof incrementCoverageCampaignStaleRequeued;
   getState: typeof getState;
   now: () => number;
   pollMs: number;
@@ -83,10 +72,6 @@ const defaultDeps: CoverageCampaignSupervisorDeps = {
   startPlanning,
   cancelPlanning: cancelOutlineWithThroughput,
   updateBacklogStatus: updateProposalBacklogStatus,
-  approveOutline: approveOutlineWithBacklog,
-  refreshQueue: refreshCampaignProposalQueue,
-  requeueQueueOnStop: requeueCampaignEntriesOnStop,
-  incrementStaleRequeued: incrementCoverageCampaignStaleRequeued,
   getState,
   now: Date.now,
   pollMs: DEFAULT_POLL_MS,
@@ -171,55 +156,6 @@ async function claimNextBatch(handle: CampaignHandle): Promise<CoverageCampaignR
   });
 }
 
-async function refreshQueue(handle: CampaignHandle): Promise<CampaignProposalQueueSnapshot | null> {
-  try {
-    const queue = await handle.deps.refreshQueue({
-      cwd: handle.cwd,
-      wikiDir: handle.wikiDir,
-      campaignId: handle.campaignId,
-    });
-    if (queue.staleRequeued > 0) {
-      await handle.deps.incrementStaleRequeued(
-        handle.wikiDir,
-        queue.staleRequeued,
-        handle.deps.now(),
-        handle.campaignId,
-      );
-    }
-    return queue;
-  } catch (error) {
-    // Queue evidence is advisory to the supervisor loop. A transient graph or
-    // source read failure must not stop a campaign or generate unreviewed work.
-    console.error("[coverage-campaign] failed to refresh proposal queue:", error);
-    return null;
-  }
-}
-
-async function drainApproved(
-  handle: CampaignHandle,
-  queue: CampaignProposalQueueSnapshot,
-): Promise<boolean> {
-  const draftIds = new Set(handle.deps.getState(handle.cwd).draftPages.map((page) => page.id));
-  const pageIds = queue.items
-    .filter((item) => item.status === "approved" && draftIds.has(item.id))
-    .map((item) => item.id);
-  if (pageIds.length === 0) return false;
-  const result = await handle.deps.approveOutline({
-    cwd: handle.cwd,
-    wikiDir: handle.wikiDir,
-    campaignId: handle.campaignId,
-    agentId: handle.agentId,
-    model: handle.model,
-    effort: handle.effort,
-    pageIds,
-  });
-  if (!result.ok) {
-    // A CAS/evidence conflict is handled by the next queue refresh. Do not
-    // halt unrelated approved entries or turn a user review race into error.
-    return false;
-  }
-  return true;
-}
 async function stopExecution(
   input: { cwd: string; wikiDir: string; reason: CoverageCampaignStopReason; expectedCampaignId?: string },
   deps: CoverageCampaignSupervisorDeps,
@@ -251,11 +187,6 @@ async function stopExecution(
       console.error("[coverage-campaign] failed to return proposals to ready:", error);
     }
   }
-  try {
-    await deps.requeueQueueOnStop(input.wikiDir, input.expectedCampaignId);
-  } catch (error) {
-    console.error("[coverage-campaign] failed to return queue proposals to ready:", error);
-  }
   const handle = activeHandle(input.wikiDir);
   if (handle && (!input.expectedCampaignId || handle.campaignId === input.expectedCampaignId)) {
     clearHandle(handle);
@@ -268,10 +199,6 @@ async function startNextBatch(handle: CampaignHandle): Promise<void> {
   // Stop. A Stop that wins first leaves no running claim to launch.
   const claimed = await claimNextBatch(handle);
   if (!claimed || claimed.id !== handle.campaignId || claimed.status !== "running") return;
-  // Stop may win immediately after the durable claim. Re-read before handing
-  // control to Planning; the campaign id/status is part of the launch seam.
-  const current = await readCoverageCampaign(handle.wikiDir);
-  if (!current || current.id !== handle.campaignId || current.status !== "running") return;
   const result: PlanningResult = await handle.deps.startPlanning({
     cwd: handle.cwd,
     wikiDir: handle.wikiDir,
@@ -304,7 +231,7 @@ async function tick(handle: CampaignHandle): Promise<void> {
   if (handle.busy || registry().get(handle.key) !== handle) return;
   handle.busy = true;
   try {
-    let campaign = await readCoverageCampaign(handle.wikiDir);
+    const campaign = await readCoverageCampaign(handle.wikiDir);
     if (!campaign) {
       clearHandle(handle);
       return;
@@ -315,20 +242,6 @@ async function tick(handle: CampaignHandle): Promise<void> {
       clearHandle(handle);
       return;
     }
-    let queue = campaign.status === "stopped" ? null : await refreshQueue(handle);
-    // Evidence refresh can cross a deadline or lose a Stop race. Never act on
-    // the pre-refresh snapshot after that asynchronous boundary.
-    const refreshedCampaign = await readCoverageCampaign(handle.wikiDir);
-    if (!refreshedCampaign) {
-      clearHandle(handle);
-      return;
-    }
-    if (refreshedCampaign.id !== handle.campaignId) {
-      clearHandle(handle);
-      return;
-    }
-    campaign = refreshedCampaign;
-    if (campaign.status === "stopped") queue = null;
     const state = handle.deps.getState(handle.cwd);
     if (campaign.status === "stopped") {
       if (!isTerminal(state.phase) && !handle.cancelIssued) {
@@ -351,39 +264,16 @@ async function tick(handle: CampaignHandle): Promise<void> {
       return;
     }
     if (state.phase === "review") {
-      if (queue && queue.counts.approved > 0 && (campaign.status === "waiting-review" || campaign.status === "running")) {
-        const draftIds = new Set(state.draftPages.map((page) => page.id));
-        const currentApproved = queue.items.some(
-          (item) => item.status === "approved" && draftIds.has(item.id),
+      if (campaign.status === "running") {
+        await updateCoverageCampaign(handle.wikiDir, (record) =>
+          record.id !== handle.campaignId
+            ? record
+            : {
+                ...record,
+                status: "waiting-review",
+                updatedAt: new Date(handle.deps.now()).toISOString(),
+              },
         );
-        if (!currentApproved) {
-          // The durable queue outlived this ephemeral review (for example a
-          // queue approval arrived while another review was displayed). Drop
-          // only the ephemeral draft and let campaign-approved selection load
-          // the correct batch; backlog entries remain durable and reviewed.
-          resetState(handle.cwd);
-          await startNextBatch(handle);
-          return;
-        }
-        if (campaign.status === "waiting-review") {
-          await resumeCoverageCampaignForApproval(handle.wikiDir, handle.deps.now(), handle.campaignId);
-        }
-        await drainApproved(handle, queue);
-        return;
-      }
-      if (!queue || (queue.counts.approved === 0 && queue.counts.generating === 0)) {
-        if (campaign.status === "running") {
-          await updateCoverageCampaign(handle.wikiDir, (record) =>
-            record.id !== handle.campaignId || record.status !== "running"
-              ? record
-              : {
-                  ...record,
-                  status: "waiting-review",
-                  updatedAt: new Date(handle.deps.now()).toISOString(),
-                },
-          );
-        }
-        return;
       }
       return;
     }
@@ -392,7 +282,7 @@ async function tick(handle: CampaignHandle): Promise<void> {
       (state.phase === "surveying" || state.phase === "outlining" || state.phase === "batching")
     ) {
       await updateCoverageCampaign(handle.wikiDir, (record) =>
-        record.id !== handle.campaignId || record.status !== "waiting-review"
+        record.id !== handle.campaignId
           ? record
           : {
               ...record,
@@ -403,22 +293,6 @@ async function tick(handle: CampaignHandle): Promise<void> {
       return;
     }
     if (state.phase === "summary" && campaign.status === "running") {
-      if (queue && queue.counts.approved > 0) {
-        await startNextBatch(handle);
-        return;
-      }
-      if (queue && queue.counts.ready > 0 && queue.counts.generating === 0) {
-        await updateCoverageCampaign(handle.wikiDir, (record) =>
-          record.id !== handle.campaignId || record.status !== "running"
-            ? record
-            : {
-                ...record,
-                status: "waiting-review",
-                updatedAt: new Date(handle.deps.now()).toISOString(),
-              },
-        );
-        return;
-      }
       if (state.outcome?.kind === "no-gaps" || state.outcome?.kind === "no-proposals") {
         await stopExecution(
           { cwd: handle.cwd, wikiDir: handle.wikiDir, reason: "no-work", expectedCampaignId: handle.campaignId },
@@ -578,17 +452,6 @@ export async function markCoverageCampaignApproved(wikiDir: string): Promise<Cov
   return resumeCoverageCampaignForApproval(wikiDir);
 }
 
-/** Wake the process-local supervisor after a queue approval. */
-export async function wakeCoverageCampaignSupervisor(wikiDir: string): Promise<void> {
-  const handle = activeHandle(wikiDir);
-  if (!handle || handle.busy) return;
-  if (handle.timer) {
-    handle.deps.clearTimer(handle.timer);
-    handle.timer = null;
-  }
-  await tick(handle);
-  schedule(handle);
-}
 /** Test seam: drive one supervisor observation without waiting for a timer. */
 export async function runCoverageCampaignTickForTests(wikiDir: string): Promise<void> {
   const handle = activeHandle(wikiDir);

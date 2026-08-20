@@ -68,17 +68,7 @@ import {
 } from "./proposal-backlog";
 import { cancelScoutAhead, startScoutAhead } from "./scout-ahead";
 import { activeCoverageCampaignAgent } from "./coverage-campaign-agent";
-import {
-  claimCampaignProposalGeneration,
-  CoverageCampaignProposalError,
-  releaseCampaignProposalGeneration,
-} from "./coverage-campaign-proposals";
-import {
-  incrementCoverageCampaignStaleRequeued,
-  refreshCoverageCampaign,
-  resumeCoverageCampaignForApproval,
-  stopCoverageCampaign,
-} from "./coverage-campaign-store";
+import { refreshCoverageCampaign, resumeCoverageCampaignForApproval, stopCoverageCampaign } from "./coverage-campaign-store";
 
 /* ------------------------------------------------------------------------ */
 /* Injected seam — background runners + agent resolution                     */
@@ -97,8 +87,6 @@ export type PlanningLifecycleDeps = {
   /** Live Coverage + graph inputs (COD-94) — for planning-slice construction. */
   buildCoverageGraph: (target: WikiTarget) => Promise<CoverageGraph>;
   runScoutAhead?: typeof startScoutAhead;
-  claimCampaignGeneration?: typeof claimCampaignProposalGeneration;
-  releaseCampaignGeneration?: typeof releaseCampaignProposalGeneration;
 };
 
 const defaultDeps: PlanningLifecycleDeps = {
@@ -445,7 +433,6 @@ export async function approveOutlineWithBacklog(
 ): Promise<PlanningResult> {
   const state = getState(input.cwd);
   if (
-    !input.campaignId &&
     state.phase === "review" &&
     (state.preparedRun?.kind === "batch" || state.preparedRun?.kind === "area")
   ) {
@@ -461,7 +448,6 @@ export async function approveOutlineWithBacklog(
         ...(state.scope?.kind === "area" && state.scope.parentId
           ? { forcedParentByArea: { [state.scope.parentId]: state.scope.parentId } }
           : {}),
-
       });
       const byId = new Map(refreshed.map((entry) => [entry.id, entry]));
       const invalid = input.pageIds.filter((id) => {
@@ -479,85 +465,8 @@ export async function approveOutlineWithBacklog(
       return fail("internal", "Could not refresh Planning evidence before generation.");
     }
   }
-  let claimedCampaignIds: string[] | null = null;
-  if (input.campaignId) {
-    try {
-      const claim = await (deps.claimCampaignGeneration ?? claimCampaignProposalGeneration)({
-        cwd: input.cwd,
-        wikiDir: input.wikiDir,
-        campaignId: input.campaignId,
-        proposalIds: input.pageIds,
-      });
-      claimedCampaignIds = claim.claimedIds;
-      if (claim.staleIds.length > 0) {
-        try {
-          await incrementCoverageCampaignStaleRequeued(
-            input.wikiDir,
-            claim.staleIds.length,
-            Date.now(),
-            input.campaignId,
-          );
-        } catch (error) {
-          console.error("[outline-ops] failed to record stale campaign proposals:", error);
-        }
-      }
-    } catch (error) {
-      if (error instanceof CoverageCampaignProposalError && error.staleIds.length > 0) {
-        await incrementCoverageCampaignStaleRequeued(
-          input.wikiDir,
-          error.staleIds.length,
-          Date.now(),
-          input.campaignId,
-        ).catch((counterError) => {
-          console.error("[outline-ops] failed to record stale campaign proposals:", counterError);
-        });
-      }
-      const code =
-        error instanceof CoverageCampaignProposalError &&
-        (error.code === "bad-request" || error.code === "conflict")
-          ? error.code
-          : "internal";
-      return fail(
-        code,
-        error instanceof Error
-          ? error.message
-          : "Could not claim reviewed campaign proposals before generation.",
-      );
-    }
-  }
-  const generationInput = claimedCampaignIds
-    ? { ...input, pageIds: claimedCampaignIds }
-    : input;
-  let result: PlanningResult;
-  try {
-    result = await approveOutline(generationInput, deps);
-  } catch (error) {
-    if (input.campaignId && claimedCampaignIds) {
-      await (deps.releaseCampaignGeneration ?? releaseCampaignProposalGeneration)({
-        wikiDir: input.wikiDir,
-        campaignId: input.campaignId,
-        proposalIds: claimedCampaignIds,
-      }).catch((rollbackError) => {
-        console.error("[outline-ops] failed to roll back generation claim:", rollbackError);
-      });
-    }
-    throw error;
-  }
-  if (!result.ok) {
-    if (input.campaignId && claimedCampaignIds) {
-      await (deps.releaseCampaignGeneration ?? releaseCampaignProposalGeneration)({
-        wikiDir: input.wikiDir,
-        campaignId: input.campaignId,
-        proposalIds: claimedCampaignIds,
-      }).catch((rollbackError) => {
-        console.error("[outline-ops] failed to roll back generation claim:", rollbackError);
-      });
-    }
-    return result;
-  }
-  // Campaign claims are already atomically marked `generating`; writing
-  // `approved` after runBatch starts would race the runner and erase that state.
-  if (!input.campaignId) {
+  const result = await approveOutline(input, deps);
+  if (result.ok) {
     try {
       await updateProposalBacklogStatus(input.wikiDir, input.pageIds, "approved");
     } catch (error) {
