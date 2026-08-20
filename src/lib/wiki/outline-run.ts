@@ -75,6 +75,7 @@ import { persistPlanningThroughput } from "@/lib/wiki/planning-throughput-servic
 import { loadOrBuildRoutingMap, type RoutingMap } from "@/lib/wiki/routing-map";
 import { buildPlanningBrief } from "@/lib/wiki/planning-brief";
 import { persistMergedProposals } from "@/lib/wiki/proposal-backlog";
+import { recordExhaustedSlices } from "@/lib/wiki/slice-exhaustion";
 import { atomicReplace } from "@/lib/wiki/atomic-file";
 import { systemGit, type GitPort } from "@/lib/git";
 import { repositoryContentKey } from "@/lib/wiki/repository-content";
@@ -399,6 +400,22 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         activeUnits: [],
         candidateCount: scoutCandidateCount,
       });
+
+      // COD-184: a successful scout whose candidates do not survive merge and
+      // active Planning decisions is exhausted at this exact evidence hash.
+      // Failed scouts never enter `results`, so they remain eligible.
+      const survivingSliceIds = new Set(
+        merged.pages.flatMap((page) => page.evidence.sourceSliceIds),
+      );
+      try {
+        await recordExhaustedSlices({
+          wikiDir,
+          scouts: results,
+          survivingSliceIds,
+        });
+      } catch (error) {
+        console.error("[outline-run] failed to persist slice exhaustion:", error);
+      }
 
       // COD-109: fold this completed run's Handoffs into the persistent
       // cross-batch frontier (evidence-keyed like the backlog write, so it is

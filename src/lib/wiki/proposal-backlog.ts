@@ -33,6 +33,8 @@ export type ProposalBacklogEntry = DraftPage & {
   sliceEvidenceHashes: Record<string, string>;
   localEvidenceHashes: Record<string, string>;
   forcedParent: string | null;
+  /** Current live review/evidence fingerprint when a campaign has reviewed it. */
+  reviewHash?: string;
 };
 
 type BacklogFile = { version: number; entries: ProposalBacklogEntry[] };
@@ -52,8 +54,69 @@ function stable(value: unknown): string {
   return createHash("sha256").update(JSON.stringify(value), "utf8").digest("hex");
 }
 
+function canonicalReviewValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalReviewValue);
+  if (!value || typeof value !== "object") return value;
+  const object = value as Record<string, unknown>;
+  return Object.fromEntries(
+    Object.keys(object)
+      .sort()
+      .map((key) => [key, canonicalReviewValue(object[key])]),
+  );
+}
+
+function reviewStable(value: unknown): string {
+  return createHash("sha256")
+    .update(JSON.stringify(canonicalReviewValue(value)), "utf8")
+    .digest("hex");
+}
+
 function localEvidenceHash(slice: PlanningSlice): string {
   return stable({ areas: slice.areaContext ?? [], nearby: slice.nearbyPages });
+}
+export type ProposalReviewEvidenceSnapshot = {
+  sourceHashes: Record<string, string>;
+  sliceEvidenceHashes: Record<string, string>;
+  localEvidenceHashes: Record<string, string>;
+  parentEvidence: unknown;
+  liveTargetFiles: readonly string[];
+  decisionEvidence: unknown;
+};
+
+/** The local slice context used by both backlog refresh and campaign CAS. */
+export function proposalLocalEvidenceHash(slice: PlanningSlice): string {
+  return localEvidenceHash(slice);
+}
+
+/** Deterministic fingerprint shown to a reviewer and required for approval. */
+export function proposalReviewHash(
+  entry: ProposalBacklogEntry,
+  snapshot: ProposalReviewEvidenceSnapshot,
+): string {
+  return reviewStable({
+    version: 2,
+    proposal: {
+      id: entry.id,
+      origin: entry.origin,
+      title: entry.title,
+      type: entry.type,
+      purpose: entry.purpose,
+      topic: entry.topic,
+      candidateReferences: entry.candidate_references,
+      areaFiles: entry.area_files ?? [],
+      evidence: entry.evidence ?? null,
+      sourceFiles: entry.sourceFiles,
+      forcedParent: entry.forcedParent,
+    },
+    currentEvidence: {
+      sourceHashes: snapshot.sourceHashes,
+      sliceEvidenceHashes: snapshot.sliceEvidenceHashes,
+      localEvidenceHashes: snapshot.localEvidenceHashes,
+      parentEvidence: snapshot.parentEvidence,
+      liveTargetFiles: snapshot.liveTargetFiles,
+      decisionEvidence: snapshot.decisionEvidence,
+    },
+  });
 }
 
 /**
@@ -266,6 +329,8 @@ export async function refreshProposalBacklog(input: {
   now?: string;
   /** Operation-count test seam; defaults to reading from `cwd`. */
   readSourceFile?: ProposalBacklogSourceReader;
+  /** Campaign refresh preserves fresh approved/generating entries. */
+  preserveActiveStatuses?: boolean;
 }): Promise<ProposalBacklogEntry[]> {
   const sliceById = new Map(input.slices.map((slice) => [slice.id, slice]));
   const gaps = new Set(input.liveGapFiles);
@@ -306,7 +371,9 @@ export async function refreshProposalBacklog(input: {
       if (decided) status = decided;
       else if (plausiblyOverlapsCurrentWiki(entry, input.map) && findDuplicate(input.map, entry.title)) {
         status = "covered";
-      } else if (status !== "ready") {
+      } else if (status !== "ready" &&
+        !(input.preserveActiveStatuses && (status === "approved" || status === "generating"))
+      ) {
         // A process may have stopped after approval/generation started. If live
         // truth still says the proposal is a fresh gap, return it to review.
         status = "ready";
@@ -331,6 +398,21 @@ export async function refreshProposalBacklog(input: {
   });
 }
 
+export async function mutateProposalBacklog<T>(
+  wikiDir: string,
+  update: (entries: ProposalBacklogEntry[]) => Promise<{
+    entries: ProposalBacklogEntry[];
+    result: T;
+  }>,
+): Promise<T> {
+  const path = planningBacklogPath(wikiDir);
+  return enqueueBacklogWrite(wikiDir, async () => {
+    const current = await readProposalBacklog(wikiDir);
+    const updated = await update(current);
+    await writeBacklogFile(path, updated.entries);
+    return updated.result;
+  });
+}
 export async function updateProposalBacklogStatus(
   wikiDir: string,
   ids: readonly string[],
@@ -352,6 +434,44 @@ export async function updateProposalBacklogStatus(
   });
 }
 
+function draftFromBacklogEntry(entry: ProposalBacklogEntry): DraftPage {
+  return {
+    id: entry.id,
+    origin: entry.origin,
+    title: entry.title,
+    type: entry.type,
+    purpose: entry.purpose,
+    topic: entry.topic,
+    candidate_references: entry.candidate_references,
+    area_files: entry.area_files,
+    evidence: entry.evidence,
+  };
+}
+
+/** Campaign refresh gives reviewed entries priority over merely ready work. */
+export function campaignBacklogDrafts(
+  entries: readonly ProposalBacklogEntry[],
+  eligibleSliceIds: readonly string[],
+  limit: number,
+): DraftPage[] {
+  const eligible = new Set(eligibleSliceIds);
+  const inScopeEntry = (entry: ProposalBacklogEntry) =>
+    Boolean(entry.evidence?.sourceSliceIds.some((sliceId) => eligible.has(sliceId))) ||
+    entry.evidence?.sourceSliceIds.some((sliceId) => sliceId.startsWith("frontier:"));
+  const approved = entries
+    .filter((entry) => entry.status === "approved" && inScopeEntry(entry))
+    .sort((a, b) => a.id.localeCompare(b.id));
+  const capacity = Math.max(0, limit);
+  const chosen = approved.slice(0, capacity);
+  if (chosen.length >= capacity) return chosen.map(draftFromBacklogEntry);
+  const chosenIds = new Set(chosen.map((entry) => entry.id));
+  const ready = readyBacklogDrafts(
+    entries.filter((entry) => !chosenIds.has(entry.id)),
+    eligibleSliceIds,
+    capacity - chosen.length,
+  );
+  return [...chosen.map(draftFromBacklogEntry), ...ready];
+}
 export function readyBacklogDrafts(
   entries: readonly ProposalBacklogEntry[],
   sliceIds: readonly string[],

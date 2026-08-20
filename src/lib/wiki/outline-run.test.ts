@@ -9,6 +9,8 @@ import { getState, newAbortController, patchState, resetState } from "./outline-
 import { buildRoutingMap, type PageInput } from "./routing-map";
 import { buildPlanningBrief } from "./planning-brief";
 import { createFakeGit } from "@/lib/git";
+import { readSliceExhaustion } from "./slice-exhaustion";
+import { makePlanningDecision } from "./planning-decisions";
 
 /**
  * Fake-driven tests for the outline pipeline — the payoff of the Agent seam
@@ -384,10 +386,12 @@ describe("runOutlinePipeline (fake agent)", () => {
       ],
       handoffs: [],
     });
-    // Both scouts return the same exact candidate, so merge is fully
-    // mechanical (COD-108) — the fake only ever answers scout prompts.
+    // The second scout yields no candidates; merge is fully mechanical
+    // (COD-108) and records that slice as exhausted.
     const agent = createFakeAgent({
-      respond: () => "```json\n" + scoutJson + "\n```",
+      respond: (prompt) => prompt.includes("src/b.ts")
+        ? "```json\n{\"candidates\":[],\"handoffs\":[]}\n```"
+        : "```json\n" + scoutJson + "\n```",
     });
 
     const slice = (id: string, seed: string) => ({
@@ -419,7 +423,7 @@ describe("runOutlinePipeline (fake agent)", () => {
 
     const state = getState(cwd);
     expect(state.phase, state.errorMessage).toBe("review");
-    // Two scouts; the exact-duplicate merge is mechanical — no merge call.
+    // Two scouts; the empty second result keeps merge mechanical.
     expect(agent.calls).toHaveLength(2);
     // scouts[] tracked per-slice progress to done.
     expect(state.scouts?.map((s) => s.status)).toEqual(["done", "done"]);
@@ -427,17 +431,95 @@ describe("runOutlinePipeline (fake agent)", () => {
       stage: "saving",
       completed: 1,
       total: 1,
-      candidateCount: 2,
+      candidateCount: 1,
       activeUnits: [],
     });
     // Draft pages came from the deterministic pre-merge.
     expect(state.draftPages.map((p) => p.title)).toEqual(["Login handling"]);
+    // The second scout yielded no candidate, so its current evidence is
+    // persisted as an exhausted no-yield slice.
+    expect((await readSliceExhaustion(wikiDir)).entries.map((entry) => entry.sliceId))
+      .toContain("area:b");
     // No survey file was written.
     await expect(readFile(join(wikiDir, ".survey.md"), "utf8")).rejects.toMatchObject({
       code: "ENOENT",
     });
   });
 
+  it("records exhaustion when an active decision hides the only valid candidate", async () => {
+    const slice = {
+      id: "area:decision",
+      kind: "area" as const,
+      seedGaps: ["src/decision.ts"],
+      contextFiles: [],
+      edges: [],
+      areaIds: ["decision"],
+      areaTitles: ["Decision"],
+      nearbyPages: [],
+      priority: { uniqueGaps: 1, degree: 1, areaCount: 1 },
+    };
+    patchState(cwd, {
+      phase: "surveying",
+      planningDecisions: [
+        makePlanningDecision({
+          proposal: {
+            title: "Decision-hidden",
+            type: "module",
+            evidence: {
+              sourceSliceIds: [slice.id],
+              targetFiles: slice.seedGaps,
+              nearbyPageIds: [],
+              areaIds: slice.areaIds,
+              handoffs: [],
+              evidenceHash: "",
+              noveltyMatches: [],
+            },
+          },
+          reason: "not-useful",
+        }),
+      ],
+    });
+    const agent = createFakeAgent({
+      respond: "```json\n" + JSON.stringify({
+        candidates: [{
+          title: "Decision-hidden",
+          type: "module",
+          purpose: "A valid candidate hidden by the user's decision.",
+          topic: "Document the decision-hidden module.",
+          candidate_references: [],
+          seed_gaps_addressed: slice.seedGaps,
+        }],
+        handoffs: [],
+      }) + "\n```",
+    });
+
+    await runOutlinePipeline({
+      projectPath: cwd,
+      agent,
+      cwd,
+      wikiDir,
+      existingPages: [],
+      loadCurrentMap: async () => buildRoutingMap([]),
+      preparedRun: {
+        kind: "batch",
+        slices: [slice],
+        pageBudget: 8,
+        brief: buildPlanningBrief({ map: buildRoutingMap([]) }),
+        map: buildRoutingMap([]),
+      },
+    });
+
+    const state = getState(cwd);
+    expect(state.phase).toBe("summary");
+    expect(state.draftPages).toEqual([]);
+    expect(state.outcome).toMatchObject({
+      kind: "no-proposals",
+      hiddenByDecisions: 1,
+    });
+    expect((await readSliceExhaustion(wikiDir)).entries).toEqual([
+      expect.objectContaining({ sliceId: slice.id }),
+    ]);
+  });
   it("deduplicates cached scout proposals against a freshly loaded complete Routing map", async () => {
     patchState(cwd, { phase: "surveying" });
     const scout = {
