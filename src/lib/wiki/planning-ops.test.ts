@@ -5,10 +5,11 @@ import { join } from "node:path";
 import { createFakeAgent } from "@/lib/agents";
 import type { CoverageGap, CoverageGraph, CoverageReport } from "./coverage";
 import { buildRoutingMap } from "./routing-map";
+import { createCoverageCampaign } from "./coverage-campaign-store";
 import type { RunPipelineOptions } from "./outline-run";
 import { getState, patchState, resetState } from "./outline-state";
 import { buildPlanningSlices } from "./planning-slices";
-import { persistMergedProposals } from "./proposal-backlog";
+import { persistMergedProposals, readProposalBacklog, updateProposalBacklogStatus } from "./proposal-backlog";
 import {
   MAX_AREA_PLAN_TARGETS,
   reproposePlanning,
@@ -176,6 +177,128 @@ describe("lifecycle-aware Planning Module", () => {
     }
   });
 
+  it("keeps approved campaign backlog entries ahead of ready work", async () => {
+    const wikiDir = join(cwd, ".codewiki");
+    await mkdir(join(cwd, "src"), { recursive: true });
+    await writeFile(join(cwd, "src/a.ts"), "export const a = 1;", "utf8");
+    const currentGraph = graph([gap()]);
+    const [planningSlice] = buildPlanningSlices({
+      gaps: currentGraph.report.gaps,
+      edges: currentGraph.edges,
+      areas: currentGraph.report.areas,
+      map: currentGraph.map,
+    });
+    const proposal = (title: string) => ({
+      title,
+      type: "flow" as const,
+      purpose: title,
+      topic: title,
+      candidate_references: [{ kind: "file" as const, path: "src/a.ts" }],
+      evidence: {
+        sourceSliceIds: [planningSlice.id],
+        targetFiles: ["src/a.ts"],
+        nearbyPageIds: [],
+        areaIds: planningSlice.areaIds,
+        handoffs: [],
+        evidenceHash: title,
+        noveltyMatches: [],
+      },
+    });
+    const scouts = [{
+      sliceId: planningSlice.id,
+      kind: planningSlice.kind,
+      areaIds: planningSlice.areaIds,
+      areaTitles: planningSlice.areaTitles,
+      nearbyPages: planningSlice.nearbyPages,
+      evidenceHash: "scout",
+      candidates: [],
+      handoffs: [],
+    }];
+    const drafts = await persistMergedProposals({
+      cwd,
+      wikiDir,
+      proposals: [proposal("Ready work"), proposal("Reviewed work")],
+      scouts,
+      slices: [planningSlice],
+    });
+    await updateProposalBacklogStatus(wikiDir, [drafts[1].id], "approved");
+    const campaign = await createCoverageCampaign(wikiDir, {
+      id: "campaign-approved-priority",
+      agentId: "fake",
+      envelope: { agentCalls: 2, estimatedTokens: 2_000, elapsedMs: 120_000 },
+    });
+    deps.listPages = async () => [existing];
+    deps.buildCoverageGraph = async () => currentGraph;
+
+    const result = await startPlanning({
+      cwd,
+      wikiDir,
+      agentId: "fake",
+      campaignId: campaign.id,
+      pageBudget: 1,
+    }, deps);
+
+    expect(result.ok).toBe(true);
+    expect(getState(cwd).phase).toBe("review");
+    expect(getState(cwd).draftPages).toHaveLength(1);
+    expect(getState(cwd).draftPages[0]?.id).toBe(drafts[1].id);
+    expect((await readProposalBacklog(wikiDir)).find((entry) => entry.id === drafts[1].id)?.status)
+      .toBe("approved");
+  });
+
+  it("keeps ordinary Planning refresh semantics for approved backlog entries", async () => {
+    const wikiDir = join(cwd, ".codewiki");
+    await mkdir(join(cwd, "src"), { recursive: true });
+    await writeFile(join(cwd, "src/a.ts"), "export const a = 1;", "utf8");
+    const currentGraph = graph([gap()]);
+    const [planningSlice] = buildPlanningSlices({
+      gaps: currentGraph.report.gaps,
+      edges: currentGraph.edges,
+      areas: currentGraph.report.areas,
+      map: currentGraph.map,
+    });
+    const draft = await persistMergedProposals({
+      cwd,
+      wikiDir,
+      proposals: [{
+        title: "Ordinary approved work",
+        type: "flow",
+        purpose: "Ordinary",
+        topic: "Ordinary",
+        candidate_references: [{ kind: "file", path: "src/a.ts" }],
+        evidence: {
+          sourceSliceIds: [planningSlice.id],
+          targetFiles: ["src/a.ts"],
+          nearbyPageIds: [],
+          areaIds: planningSlice.areaIds,
+          handoffs: [],
+          evidenceHash: "ordinary",
+          noveltyMatches: [],
+        },
+      }],
+      scouts: [{
+        sliceId: planningSlice.id,
+        kind: planningSlice.kind,
+        areaIds: planningSlice.areaIds,
+        areaTitles: planningSlice.areaTitles,
+        nearbyPages: planningSlice.nearbyPages,
+        evidenceHash: "ordinary-scout",
+        candidates: [],
+        handoffs: [],
+      }],
+      slices: [planningSlice],
+    });
+    await updateProposalBacklogStatus(wikiDir, [draft[0].id], "approved");
+    deps.listPages = async () => [existing];
+    deps.buildCoverageGraph = async () => currentGraph;
+
+    const result = await startPlanning({ cwd, wikiDir, agentId: "fake", pageBudget: 1 }, deps);
+
+    expect(result.ok).toBe(true);
+    expect((await readProposalBacklog(wikiDir)).find((entry) => entry.id === draft[0].id)?.status)
+      .toBe("ready");
+    expect(getState(cwd).draftPages[0]?.id).toBe(draft[0].id);
+  });
   it("recovers a fresh proposal backlog after process-state reset without rerunning Agents", async () => {
     const wikiDir = join(cwd, ".codewiki");
     await mkdir(join(cwd, "src"), { recursive: true });

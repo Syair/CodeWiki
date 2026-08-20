@@ -9,8 +9,11 @@ import {
   transitionPhase,
   type BatchPageState,
   type BatchPageStatus,
+  type DraftPage,
 } from "./outline-state";
 import { ok } from "./planning-result";
+import type { CampaignProposalQueueSnapshot } from "./coverage-campaign-proposals";
+import { createCoverageCampaign, readCoverageCampaign, stopCoverageCampaign } from "./coverage-campaign-store";
 import {
   clearCoverageCampaignSupervisorsForTests,
   COVERAGE_CAMPAIGN_MAX_TIMER_MS,
@@ -21,7 +24,7 @@ import {
   stopCoverageCampaignExecution,
   type CoverageCampaignSupervisorDeps,
 } from "./coverage-campaign-supervisor";
-import { createCoverageCampaign, readCoverageCampaign, stopCoverageCampaign } from "./coverage-campaign-store";
+
 
 type Fixture = {
   cwd: string;
@@ -100,6 +103,70 @@ function batchPage(id: string, status: BatchPageStatus): BatchPageState {
     attempts: 0,
   };
 }
+function draftPage(id: string): DraftPage {
+  return {
+    id,
+    origin: "agent",
+    title: id,
+    type: "flow",
+    purpose: id,
+    topic: id,
+    candidate_references: [],
+    evidence: {
+      sourceSliceIds: [`slice:${id}`],
+      targetFiles: [`${id}.ts`],
+      nearbyPageIds: [],
+      areaIds: [],
+      handoffs: [],
+      evidenceHash: id,
+      noveltyMatches: [],
+    },
+  };
+}
+function queueItem(
+  id: string,
+  status: CampaignProposalQueueSnapshot["items"][number]["status"],
+): CampaignProposalQueueSnapshot["items"][number] {
+  return {
+    id,
+    title: id,
+    type: "flow",
+    status,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    reviewHash: "a".repeat(64),
+    purpose: id,
+    topic: id,
+    candidateReferences: [{ kind: "file" as const, path: `${id}.ts` }],
+    areaFiles: [],
+    targetFiles: [`${id}.ts`],
+    sourceSliceIds: [`slice:${id}`],
+    evidence: {
+      sourceSliceIds: [`slice:${id}`],
+      targetFiles: [`${id}.ts`],
+      nearbyPageIds: [],
+      areaIds: [],
+      handoffs: [],
+      evidenceHash: id,
+      noveltyMatches: [],
+    },
+  };
+}
+
+function queueSnapshot(
+  items: CampaignProposalQueueSnapshot["items"],
+  staleRequeued = 0,
+): CampaignProposalQueueSnapshot {
+  return {
+    items,
+    counts: {
+      ready: items.filter((item) => item.status === "ready").length,
+      approved: items.filter((item) => item.status === "approved").length,
+      generating: items.filter((item) => item.status === "generating").length,
+    },
+    staleRequeued,
+  };
+}
 
 beforeEach(() => {
   clearCoverageCampaignSupervisorsForTests();
@@ -144,6 +211,136 @@ describe("Coverage campaign supervisor", () => {
     expect((await readCoverageCampaign(f.wikiDir))?.status).toBe("waiting-review");
   });
 
+  it("auto-drains fresh approvals while stale entries requeue", async () => {
+    const f = await fixture();
+    const approveOutline = vi.fn(async () => ok(f.cwd));
+    const incrementStaleRequeued = vi.fn(async () => null);
+    f.deps.refreshQueue = vi.fn(async () =>
+      queueSnapshot([queueItem("stale", "ready"), queueItem("fresh", "approved")], 1),
+    );
+    patchState(f.cwd, { draftPages: [draftPage("fresh")] });    f.deps.approveOutline = approveOutline;
+    f.deps.incrementStaleRequeued = incrementStaleRequeued;
+
+    const launched = await launchCoverageCampaign(
+      {
+        cwd: f.cwd,
+        wikiDir: f.wikiDir,
+        agentId: "codex",
+        envelope: { agentCalls: 3, estimatedTokens: 3_000, elapsedMs: 120_000 },
+      },
+      f.deps,
+    );
+
+    expect(approveOutline).toHaveBeenCalledWith(
+      expect.objectContaining({ campaignId: launched.id, pageIds: ["fresh"] }),
+    );
+    expect(incrementStaleRequeued).toHaveBeenCalledWith(
+      f.wikiDir,
+      1,
+      expect.any(Number),
+      launched.id,
+    );
+  });
+
+  it("waits at review when ready proposals have no approval", async () => {
+    const f = await fixture();
+    const approveOutline = vi.fn(async () => ok(f.cwd));
+    f.deps.refreshQueue = vi.fn(async () => queueSnapshot([queueItem("ready", "ready")]));
+    f.deps.approveOutline = approveOutline;
+
+    const launched = await launchCoverageCampaign(
+      {
+        cwd: f.cwd,
+        wikiDir: f.wikiDir,
+        agentId: "codex",
+        envelope: { agentCalls: 3, estimatedTokens: 3_000, elapsedMs: 120_000 },
+      },
+      f.deps,
+    );
+
+    expect(launched.status).toBe("waiting-review");
+    expect(approveOutline).not.toHaveBeenCalled();
+    expect(f.startPlanning).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts the next gated batch when a new approval arrives after batching", async () => {
+    const f = await fixture();
+    let queue = queueSnapshot([queueItem("first", "approved")]);
+    const approveOutline = vi.fn(async () => {
+      expect(transitionPhase(f.cwd, "batching")).toBe(true);
+      return ok(f.cwd);
+    });
+    f.deps.refreshQueue = vi.fn(async () => queue);
+    f.deps.approveOutline = approveOutline;
+    patchState(f.cwd, { draftPages: [draftPage("first")] });
+
+    const launched = await launchCoverageCampaign(
+      {
+        cwd: f.cwd,
+        wikiDir: f.wikiDir,
+        agentId: "codex",
+        envelope: { agentCalls: 4, estimatedTokens: 4_000, elapsedMs: 120_000 },
+      },
+      f.deps,
+    );
+    expect(launched.status).toBe("running");
+    expect(approveOutline).toHaveBeenCalledTimes(1);
+
+    expect(transitionPhase(f.cwd, "summary")).toBe(true);
+    queue = queueSnapshot([queueItem("next", "approved")]);
+    await runCoverageCampaignTickForTests(f.wikiDir);
+
+    expect(f.startPlanning).toHaveBeenCalledTimes(2);
+    expect((await readCoverageCampaign(f.wikiDir))?.batchesRun).toBe(2);
+  });
+  it("does not revive a campaign stopped while queue evidence refreshes", async () => {
+    const f = await fixture();
+    const approveOutline = vi.fn(async () => ok(f.cwd));
+    f.deps.approveOutline = approveOutline;
+    f.deps.refreshQueue = vi.fn(async () => {
+      await stopCoverageCampaign(f.wikiDir, "time-limit", f.clock.value);
+      return queueSnapshot([queueItem("fresh", "approved")]);
+    });
+    patchState(f.cwd, { draftPages: [draftPage("fresh")] });
+
+    const result = await launchCoverageCampaign(
+      {
+        cwd: f.cwd,
+        wikiDir: f.wikiDir,
+        agentId: "codex",
+        envelope: { agentCalls: 3, estimatedTokens: 3_000, elapsedMs: 120_000 },
+      },
+      f.deps,
+    );
+
+    expect(result.status).toBe("stopped");
+    expect(result.stopReason).toBe("time-limit");
+    expect(approveOutline).not.toHaveBeenCalled();
+    expect(f.startPlanning).toHaveBeenCalledTimes(1);
+  });
+
+  it("resets an unrelated review draft before draining an approved queue entry", async () => {
+    const f = await fixture();
+    const approveOutline = vi.fn(async () => ok(f.cwd));
+    f.deps.approveOutline = approveOutline;
+    f.deps.refreshQueue = vi.fn(async () => queueSnapshot([queueItem("outside", "approved")]));
+    patchState(f.cwd, { draftPages: [draftPage("current-review")] });
+
+    const result = await launchCoverageCampaign(
+      {
+        cwd: f.cwd,
+        wikiDir: f.wikiDir,
+        agentId: "codex",
+        envelope: { agentCalls: 3, estimatedTokens: 3_000, elapsedMs: 120_000 },
+      },
+      f.deps,
+    );
+
+    expect(result.status).toBe("running");
+    expect(approveOutline).not.toHaveBeenCalled();
+    expect(f.startPlanning).toHaveBeenCalledTimes(2);
+    expect((await readCoverageCampaign(f.wikiDir))?.batchesRun).toBe(2);
+  });
   it("refuses a second active campaign for the same project", async () => {
     const f = await fixture();
     const input = {

@@ -81,7 +81,7 @@ import {
   prunePlanningDecisions,
   type PlanningDecision,
 } from "./planning-decisions";
-import { readyBacklogDrafts, refreshProposalBacklog } from "./proposal-backlog";
+import { campaignBacklogDrafts, readyBacklogDrafts, refreshProposalBacklog } from "./proposal-backlog";
 import { activeScoutAheadSliceIds, startScoutAhead } from "./scout-ahead";
 import {
   agentError,
@@ -654,12 +654,19 @@ export async function startPlanning(
       slices: repositorySlices,
       decisions: planningDecisions,
       ...(overview?.id ? { forcedParentByArea: { [overview.id]: overview.id } } : {}),
+      preserveActiveStatuses: Boolean(input.campaignId),
     });
-    reusableDrafts = readyBacklogDrafts(
-      refreshedBacklog,
-      allSlices.map((slice) => slice.id),
-      checkedBudgets.pageBudget,
-    );
+    reusableDrafts = input.campaignId
+      ? campaignBacklogDrafts(
+          refreshedBacklog,
+          allSlices.map((slice) => slice.id),
+          checkedBudgets.pageBudget,
+        )
+      : readyBacklogDrafts(
+          refreshedBacklog,
+          allSlices.map((slice) => slice.id),
+          checkedBudgets.pageBudget,
+        );
   } catch (error) {
     console.error("[planning-ops] failed to refresh proposal backlog:", error);
   }
@@ -687,7 +694,9 @@ export async function startPlanning(
       : { kind: "batch", coverage: reusableCoverage, batch: reusableBatch, partitionDrift };
     const readySliceIds = new Set(
       refreshedBacklog
-        .filter((entry) => entry.status === "ready")
+        .filter((entry) =>
+          entry.status === "ready" || (input.campaignId && entry.status === "approved"),
+        )
         .flatMap((entry) => entry.evidence?.sourceSliceIds ?? []),
     );
     const updateSlices = selectPlanningSlices(

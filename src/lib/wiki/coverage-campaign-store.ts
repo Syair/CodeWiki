@@ -53,6 +53,8 @@ export type CoverageCampaignRecord = {
   createdAt: string;
   updatedAt: string;
   stoppedAt: string | null;
+  /** Number of approved entries requeued after live evidence changed. */
+  staleRequeued?: number;
 };
 
 export type CoverageCampaignCreateInput = {
@@ -98,6 +100,7 @@ const CampaignSchema = z.object({
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
   stoppedAt: z.string().datetime().nullable(),
+  staleRequeued: z.number().int().nonnegative().default(0),
 });
 
 type ReadStoredResult =
@@ -244,6 +247,7 @@ export async function createCoverageCampaign(
       createdAt,
       updatedAt: createdAt,
       stoppedAt: null,
+      staleRequeued: 0,
     };
     await writeRecord(wikiDir, record);
     return record;
@@ -266,6 +270,25 @@ export async function updateCoverageCampaign(
   });
 }
 
+export async function incrementCoverageCampaignStaleRequeued(
+  wikiDir: string,
+  count: number,
+  now = Date.now(),
+  expectedCampaignId?: string,
+): Promise<CoverageCampaignRecord | null> {
+  if (!Number.isSafeInteger(count) || count <= 0) return readCoverageCampaign(wikiDir);
+  return updateCoverageCampaign(wikiDir, (record) => {
+    if (
+      (expectedCampaignId && record.id !== expectedCampaignId) ||
+      (record.status !== "running" && record.status !== "waiting-review")
+    ) return record;
+    return {
+      ...record,
+      staleRequeued: (record.staleRequeued ?? 0) + count,
+      updatedAt: nowIso(now),
+    };
+  });
+}
 export async function stopCoverageCampaign(
   wikiDir: string,
   reason: CoverageCampaignStopReason,
