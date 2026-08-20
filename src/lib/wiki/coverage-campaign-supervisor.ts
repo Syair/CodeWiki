@@ -7,6 +7,7 @@
  * recovered as stopped rather than resumed.
  */
 
+import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import {
   approveOutlineWithBacklog,
@@ -15,12 +16,16 @@ import {
   type PlanningResult,
 } from "./planning-ops";
 import { getState, resetState, type OutlineState } from "./outline-state";
+import { buildCoverageGraph, type CoverageGraph } from "./coverage";
 import { isTerminal } from "./outline-phase";
 import {
   updateProposalBacklogStatus,
 } from "./proposal-backlog";
 import {
   createCoverageCampaign,
+  isCoverageCampaignResumable,
+  prepareCoverageCampaignResume as prepareStoredCampaignResume,
+  resumeCoverageCampaign as resumeStoredCampaign,
   isCoverageCampaignActive,
   readCoverageCampaign,
   refreshCoverageCampaign,
@@ -72,6 +77,7 @@ export type CoverageCampaignSupervisorDeps = {
   startPlanning: typeof startPlanning;
   cancelPlanning: typeof cancelOutlineWithThroughput;
   updateBacklogStatus: typeof updateProposalBacklogStatus;
+  buildCoverageGraph: typeof buildCoverageGraph;
   approveOutline: typeof approveOutlineWithBacklog;
   refreshQueue: typeof refreshCampaignProposalQueue;
   requeueQueueOnStop: typeof requeueCampaignEntriesOnStop;
@@ -88,6 +94,7 @@ const defaultDeps: CoverageCampaignSupervisorDeps = {
   startPlanning,
   cancelPlanning: cancelOutlineWithThroughput,
   updateBacklogStatus: updateProposalBacklogStatus,
+  buildCoverageGraph,
   approveOutline: approveOutlineWithBacklog,
   refreshQueue: refreshCampaignProposalQueue,
   requeueQueueOnStop: requeueCampaignEntriesOnStop,
@@ -125,6 +132,18 @@ type CampaignHandle = {
   refillRetryAt: number;
 };
 
+export type CoverageCampaignResumePreview = {
+  campaignId: string;
+  stopReason: CoverageCampaignStopReason;
+  remaining: CoverageCampaignCounters;
+  coverage: {
+    totals: CoverageGraph["report"]["totals"];
+    gapCount: number;
+  };
+  queue: CampaignProposalQueueSnapshot["counts"];
+  demotedApprovalCount: number;
+  resumeToken: string;
+};
 export type CoverageCampaignLaunchInput = {
   cwd: string;
   wikiDir: string;
@@ -631,7 +650,7 @@ function schedule(handle: CampaignHandle, delayMs = handle.deps.pollMs): void {
 }
 
 function scheduleDeadline(handle: CampaignHandle, campaign: CoverageCampaignRecord): void {
-  const deadline = Date.parse(campaign.createdAt) + campaign.envelope.elapsedMs;
+  const deadline = handle.deps.now() + campaign.remaining.elapsedMs;
   const arm = (): void => {
     if (registry().get(handle.key) !== handle) return;
     const remaining = deadline - handle.deps.now();
@@ -672,6 +691,155 @@ export async function inspectCoverageCampaign(input: {
   return stopCoverageCampaign(input.wikiDir, "application-restarted");
 }
 
+function canonicalResumeValue(value: unknown): string {
+  if (value === null) return "null";
+  if (Array.isArray(value)) return `[${value.map(canonicalResumeValue).join(",")}]`;
+  if (typeof value === "object") {
+    return `{${Object.entries(value as Record<string, unknown>)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, item]) => `${JSON.stringify(key)}:${canonicalResumeValue(item)}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+function resumeTokenFor(
+  campaign: CoverageCampaignRecord,
+  graph: CoverageGraph,
+  queue: CampaignProposalQueueSnapshot,
+): string {
+  const semantic = {
+    campaignId: campaign.id,
+    stopReason: campaign.stopReason,
+    remaining: campaign.remaining,
+    coverage: {
+      totals: graph.report.totals,
+      gaps: graph.report.gaps.map((gap) => ({
+        path: gap.path,
+        tier: gap.tier,
+        degree: gap.degree,
+        areaId: gap.area?.id ?? null,
+      })),
+    },
+    queue: queue.items
+      .map((item) => ({ id: item.id, status: item.status, reviewHash: item.reviewHash }))
+      .sort((a, b) => a.id.localeCompare(b.id)),
+  };
+  return createHash("sha256").update(canonicalResumeValue(semantic)).digest("hex");
+}
+
+async function refreshStoppedQueueForResume(
+  input: { cwd: string; wikiDir: string; campaignId: string },
+  deps: CoverageCampaignSupervisorDeps,
+): Promise<CampaignProposalQueueSnapshot> {
+  const queue = await deps.refreshQueue({ ...input, allowStopped: true });
+  if (queue.staleRequeued > 0) {
+    await deps.incrementStaleRequeued(
+      input.wikiDir,
+      queue.staleRequeued,
+      deps.now(),
+      input.campaignId,
+      true,
+    );
+  }
+  return queue;
+}
+
+/** Prepare a stopped campaign for explicit Resume without resolving an Agent. */
+export async function prepareCoverageCampaignResume(
+  input: { cwd: string; wikiDir: string; campaignId: string },
+  injected?: Partial<CoverageCampaignSupervisorDeps>,
+): Promise<{ campaign: CoverageCampaignRecord; preview: CoverageCampaignResumePreview }> {
+  const deps = { ...defaultDeps, ...injected };
+  const prepared = await prepareStoredCampaignResume(input.wikiDir, input.campaignId, deps.now());
+  if (!prepared || prepared.id !== input.campaignId || prepared.status !== "stopped") {
+    throw new CoverageCampaignSupervisorError("conflict", "Coverage campaign is no longer resumable.");
+  }
+  if (!isCoverageCampaignResumable(prepared)) {
+    throw new CoverageCampaignSupervisorError("conflict", "Coverage campaign is not resumable with its remaining bounds.");
+  }
+  const queue = await refreshStoppedQueueForResume(input, deps);
+  const campaign = await readCoverageCampaign(input.wikiDir);
+  if (!campaign || campaign.id !== input.campaignId || campaign.status !== "stopped" || !isCoverageCampaignResumable(campaign)) {
+    throw new CoverageCampaignSupervisorError("conflict", "Coverage campaign changed while preparing Resume.");
+  }
+  const graph = await deps.buildCoverageGraph({ cwd: input.cwd, wikiDir: input.wikiDir });
+  const resumeToken = resumeTokenFor(campaign, graph, queue);
+  return {
+    campaign,
+    preview: {
+      campaignId: campaign.id,
+      stopReason: campaign.stopReason as CoverageCampaignStopReason,
+      remaining: campaign.remaining,
+      coverage: { totals: graph.report.totals, gapCount: graph.report.gaps.length },
+      queue: queue.counts,
+      demotedApprovalCount: queue.demotedApprovals ?? 0,
+      resumeToken,
+    },
+  };
+}
+
+async function installCampaignSupervisor(
+  input: { cwd: string; wikiDir: string },
+  campaign: CoverageCampaignRecord,
+  deps: CoverageCampaignSupervisorDeps,
+): Promise<CoverageCampaignRecord> {
+  const old = activeHandle(input.wikiDir);
+  if (old) await drainAndClearHandle(old);
+  const handle: CampaignHandle = {
+    key: registryKey(input.wikiDir),
+    cwd: input.cwd,
+    wikiDir: input.wikiDir,
+    campaignId: campaign.id,
+    agentId: campaign.agentId,
+    model: campaign.model ?? undefined,
+    effort: campaign.effort ?? undefined,
+    scoutBudget: undefined,
+    pageBudget: undefined,
+    deps,
+    timer: null,
+    deadlineTimer: null,
+    busy: false,
+    cancelIssued: false,
+    lastSummarySignature: null,
+    refillPromise: null,
+    refillController: null,
+    refillRetryAt: 0,
+  };
+  registry().set(handle.key, handle);
+  scheduleDeadline(handle, campaign);
+  try {
+    await startNextBatch(handle);
+  } catch (error) {
+    await stopExecution({ cwd: input.cwd, wikiDir: input.wikiDir, reason: "planning-error", expectedCampaignId: campaign.id }, deps);
+    throw new CoverageCampaignSupervisorError(
+      "internal",
+      error instanceof Error ? error.message : "Coverage campaign Resume failed",
+    );
+  }
+  await tick(handle);
+  schedule(handle);
+  return (await readCoverageCampaign(input.wikiDir)) ?? campaign;
+}
+
+/** Confirm a semantic Resume token, resume the same record, then install its supervisor. */
+export async function confirmCoverageCampaignResume(
+  input: { cwd: string; wikiDir: string; campaignId: string; resumeToken: string },
+  injected?: Partial<CoverageCampaignSupervisorDeps>,
+): Promise<CoverageCampaignRecord> {
+  const deps = { ...defaultDeps, ...injected };
+  const prepared = await prepareCoverageCampaignResume(input, deps);
+  if (prepared.preview.resumeToken !== input.resumeToken) {
+    throw new CoverageCampaignSupervisorError("conflict", "Resume preview is stale. Prepare Resume again.");
+  }
+  const active = activeHandle(input.wikiDir);
+  if (active) await drainAndClearHandle(active);
+  const resumed = await resumeStoredCampaign(input.wikiDir, input.campaignId, deps.now());
+  if (!resumed || resumed.id !== input.campaignId || resumed.status !== "running") {
+    throw new CoverageCampaignSupervisorError("conflict", "Coverage campaign changed before Resume confirmation.");
+  }
+  return installCampaignSupervisor({ cwd: input.cwd, wikiDir: input.wikiDir }, resumed, deps);
+}
 /** Launch the first gated Coverage Planning batch and install one supervisor. */
 export async function launchCoverageCampaign(
   input: CoverageCampaignLaunchInput,

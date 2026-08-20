@@ -140,6 +140,7 @@ describe("campaign proposal queue", () => {
       injected,
     );
     expect(refreshed.staleRequeued).toBe(1);
+    expect(refreshed.demotedApprovals).toBe(1);
     expect(refreshed.counts.ready).toBe(1);
     expect(refreshed.items[0].reviewHash).not.toBe(item.reviewHash);
     await incrementCoverageCampaignStaleRequeued(wikiDir, refreshed.staleRequeued, Date.now(), "campaign-queue");

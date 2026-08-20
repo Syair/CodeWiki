@@ -105,7 +105,7 @@ describe("CoverageCampaignPanel", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Stop campaign" }));
-    expect(await screen.findByRole("button", { name: "Start Coverage campaign" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Resume campaign" })).toBeInTheDocument();
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         "/api/outline/campaign",
@@ -178,5 +178,67 @@ describe("CoverageCampaignPanel", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("No current project");
     expect(screen.getByRole("button", { name: "Start Coverage campaign" })).toBeEnabled();
+  });
+  it("prepares then confirms a resumable campaign and shows demoted approvals", async () => {
+    const stopped = { ...runningCampaign, status: "stopped" as const, stopReason: "application-restarted" };
+    const preview = {
+      campaignId: stopped.id,
+      stopReason: stopped.stopReason,
+      remaining: stopped.remaining,
+      coverage: { totals: { files: 4, documented: 1, mapped: 1, unmapped: 2 }, gapCount: 2 },
+      queue: { ready: 2, approved: 0, generating: 0 },
+      demotedApprovalCount: 2,
+      resumeToken: "b".repeat(64),
+    };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(json({ campaign: stopped, queue: readyQueue }))
+      .mockResolvedValueOnce(json({ campaign: stopped, preview, resumeToken: preview.resumeToken }))
+      .mockResolvedValueOnce(json({ campaign: runningCampaign }))
+      .mockResolvedValueOnce(json({ campaign: runningCampaign, queue: emptyQueue }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<CoverageCampaignPanel agent={agent} model="" effort="" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Resume campaign" }));
+    expect(await screen.findByText("Demoted approvals: 2")).toBeInTheDocument();
+    expect(screen.getByText("Coverage files: 4")).toBeInTheDocument();
+    expect(screen.getByText("Coverage documented: 1")).toBeInTheDocument();
+    expect(screen.getByText("Coverage mapped: 1")).toBeInTheDocument();
+    expect(screen.getByText("Coverage unmapped: 2")).toBeInTheDocument();
+    expect(screen.getByText("Coverage gaps: 2")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/outline/campaign",
+      expect.objectContaining({ method: "PATCH", body: JSON.stringify({ op: "prepare-resume", campaignId: stopped.id }) }),
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Resume" }));
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenNthCalledWith(
+        3,
+        "/api/outline/campaign",
+        expect.objectContaining({
+          method: "PATCH",
+          body: JSON.stringify({ op: "confirm-resume", campaignId: stopped.id, resumeToken: preview.resumeToken }),
+        }),
+      );
+    });
+    expect(await screen.findByText("running")).toBeInTheDocument();
+  });
+
+  it("shows a fresh launch form for a non-resumable stopped campaign", async () => {
+    const stopped = {
+      ...runningCampaign,
+      status: "stopped" as const,
+      stopReason: "call-limit",
+      remaining: { agentCalls: 0, estimatedTokens: 9_500, elapsedMs: 1_740_000 },
+    };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json({ campaign: stopped, queue: emptyQueue })));
+
+    render(<CoverageCampaignPanel agent={agent} model="" effort="" />);
+    expect(await screen.findByText(/Previous campaign stopped:/)).toBeInTheDocument();
+    expect(screen.getByText("call-limit")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Resume campaign" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start Coverage campaign" })).toBeInTheDocument();
   });
 });

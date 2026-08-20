@@ -53,9 +53,21 @@ type CampaignCounters = {
   elapsedMs: number;
 };
 
+export type CoverageCampaignResumePreview = {
+  campaignId: string;
+  stopReason: string;
+  remaining: CampaignCounters;
+  coverage: { totals: Record<string, number>; gapCount: number };
+  queue: { ready: number; approved: number; generating: number };
+  demotedApprovalCount: number;
+  resumeToken: string;
+};
+
 type CampaignResponse = {
   campaign: CoverageCampaignView | null;
   queue?: CoverageCampaignQueue;
+  preview?: CoverageCampaignResumePreview;
+  resumeToken?: string;
 };
 
 const emptyQueue: CoverageCampaignQueue = {
@@ -66,6 +78,19 @@ const emptyQueue: CoverageCampaignQueue = {
 
 function minutes(milliseconds: number): string {
   return (milliseconds / 60_000).toFixed(1);
+}
+
+function canResumeCampaign(campaign: CoverageCampaignView | null): boolean {
+  return Boolean(
+    campaign &&
+      campaign.status === "stopped" &&
+      (campaign.stopReason === "application-restarted" ||
+        campaign.stopReason === "rate-limited" ||
+        campaign.stopReason === "cancelled") &&
+      campaign.remaining.agentCalls > 0 &&
+      campaign.remaining.estimatedTokens > 0 &&
+      campaign.remaining.elapsedMs > 0,
+  );
 }
 
 async function readCampaignResponse(response: Response): Promise<CampaignResponse> {
@@ -107,6 +132,10 @@ export function CoverageCampaignPanel({
   const [estimatedTokens, setEstimatedTokens] = useState("10000");
   const [elapsedMinutes, setElapsedMinutes] = useState("30");
   const [queueStock, setQueueStock] = useState("16");
+  const [resumePreview, setResumePreview] = useState<CoverageCampaignResumePreview | null>(null);
+  const [resumeToken, setResumeToken] = useState<string | null>(null);
+  const [preparingResume, setPreparingResume] = useState(false);
+  const [confirmingResume, setConfirmingResume] = useState(false);
   const [declineReasons, setDeclineReasons] = useState<Record<string, "duplicate" | "defer" | "not-useful">>({});
   const [matchedPages, setMatchedPages] = useState<Record<string, string>>({});
   const requestRef = useRef(false);
@@ -118,6 +147,10 @@ export function CoverageCampaignPanel({
       const response = await fetch("/api/outline/campaign/queue", { cache: "no-store" });
       const payload = await readCampaignResponse(response);
       setCampaign(payload.campaign);
+      if (!canResumeCampaign(payload.campaign)) {
+        setResumePreview(null);
+        setResumeToken(null);
+      }
       setQueue(payload.queue ?? emptyQueue);
       setError(null);
     } catch (cause: unknown) {
@@ -180,6 +213,54 @@ export function CoverageCampaignPanel({
     }
   };
 
+  const prepareResume = async () => {
+    if (!campaign || !canResumeCampaign(campaign)) return;
+    setPreparingResume(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/outline/campaign", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ op: "prepare-resume", campaignId: campaign.id }),
+      });
+      const payload = await readCampaignResponse(response);
+      if (!payload.preview || !payload.resumeToken) throw new Error("Couldn’t prepare campaign Resume.");
+      setCampaign(payload.campaign);
+      setResumePreview(payload.preview);
+      setResumeToken(payload.resumeToken);
+    } catch (cause: unknown) {
+      setError(cause instanceof Error ? cause.message : "Couldn’t prepare campaign Resume.");
+    } finally {
+      setPreparingResume(false);
+    }
+  };
+
+  const cancelResume = () => {
+    setResumePreview(null);
+    setResumeToken(null);
+  };
+
+  const confirmResume = async () => {
+    if (!campaign || !resumeToken || !resumePreview) return;
+    setConfirmingResume(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/outline/campaign", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ op: "confirm-resume", campaignId: campaign.id, resumeToken }),
+      });
+      const payload = await readCampaignResponse(response);
+      setResumePreview(null);
+      setResumeToken(null);
+      setCampaign(payload.campaign);
+      await fetchQueue();
+    } catch (cause: unknown) {
+      setError(cause instanceof Error ? cause.message : "Couldn’t resume the Coverage campaign.");
+    } finally {
+      setConfirmingResume(false);
+    }
+  };
   const queueAction = async (
     item: CoverageCampaignQueueItem,
     op: "approve" | "decline",
@@ -208,6 +289,10 @@ export function CoverageCampaignPanel({
       });
       const payload = await readCampaignResponse(response);
       setCampaign(payload.campaign);
+      if (!canResumeCampaign(payload.campaign)) {
+        setResumePreview(null);
+        setResumeToken(null);
+      }
       setQueue(payload.queue ?? emptyQueue);
     } catch (cause: unknown) {
       setError(cause instanceof Error ? cause.message : "Couldn’t update the campaign proposal.");
@@ -270,21 +355,71 @@ export function CoverageCampaignPanel({
                 Previous campaign stopped: <code>{campaign.stopReason}</code>.
               </p>
             )}
-            <CampaignInput label="Agent calls" value={agentCalls} onChange={setAgentCalls} />
-            <CampaignInput label="Estimated tokens" value={estimatedTokens} onChange={setEstimatedTokens} />
-            <CampaignInput label="Elapsed minutes" value={elapsedMinutes} onChange={setElapsedMinutes} />
-            <CampaignInput label="Queue stock" value={queueStock} onChange={setQueueStock} />
-            <button
-              type="button"
-              onClick={() => void launch()}
-              disabled={!agent || launching}
-              className="rounded-md bg-primary px-3 py-2 font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-            >
-              {launching ? "Starting…" : "Start Coverage campaign"}
-            </button>
+            {campaign && canResumeCampaign(campaign) ? (
+              resumePreview ? (
+                <div className="w-full rounded-md border border-border bg-background/60 p-3" aria-label="Resume preview">
+                  <div className="font-medium text-foreground">Resume preview</div>
+                  <div className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-muted-foreground">
+                    <span>Remaining calls: {resumePreview.remaining.agentCalls}</span>
+                    <span>Remaining tokens: {resumePreview.remaining.estimatedTokens}</span>
+                    <span>Remaining minutes: {minutes(resumePreview.remaining.elapsedMs)}</span>
+                    <span>Coverage files: {resumePreview.coverage.totals.files ?? 0}</span>
+                    <span>Coverage documented: {resumePreview.coverage.totals.documented ?? 0}</span>
+                    <span>Coverage mapped: {resumePreview.coverage.totals.mapped ?? 0}</span>
+                    <span>Coverage unmapped: {resumePreview.coverage.totals.unmapped ?? 0}</span>
+                    <span>Coverage gaps: {resumePreview.coverage.gapCount}</span>
+                    <span>Ready: {resumePreview.queue.ready}</span>
+                    <span>Approved: {resumePreview.queue.approved}</span>
+                    <span>Generating: {resumePreview.queue.generating}</span>
+                    <span>Demoted approvals: {resumePreview.demotedApprovalCount}</span>
+                  </div>
+                  <div className="mt-2 flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void confirmResume()}
+                      disabled={confirmingResume}
+                      className="rounded-md bg-primary px-3 py-2 font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                    >
+                      {confirmingResume ? "Resuming…" : "Confirm Resume"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={cancelResume}
+                      disabled={confirmingResume}
+                      className="rounded-md border border-border px-3 py-2 font-medium hover:bg-muted disabled:opacity-50"
+                    >
+                      Cancel Resume
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void prepareResume()}
+                  disabled={preparingResume}
+                  className="rounded-md bg-primary px-3 py-2 font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                >
+                  {preparingResume ? "Preparing Resume…" : "Resume campaign"}
+                </button>
+              )
+            ) : (
+              <>
+                <CampaignInput label="Agent calls" value={agentCalls} onChange={setAgentCalls} />
+                <CampaignInput label="Estimated tokens" value={estimatedTokens} onChange={setEstimatedTokens} />
+                <CampaignInput label="Elapsed minutes" value={elapsedMinutes} onChange={setElapsedMinutes} />
+                <CampaignInput label="Queue stock" value={queueStock} onChange={setQueueStock} />
+                <button
+                  type="button"
+                  onClick={() => void launch()}
+                  disabled={!agent || launching}
+                  className="rounded-md bg-primary px-3 py-2 font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                >
+                  {launching ? "Starting…" : "Start Coverage campaign"}
+                </button>
+              </>
+            )}
           </div>
         )}
-
         {(campaign && campaign.status !== "stopped" || queue.items.length > 0) && (
           <CampaignQueue
             queue={queue}

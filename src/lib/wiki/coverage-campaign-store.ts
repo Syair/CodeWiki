@@ -29,6 +29,7 @@ export const COVERAGE_CAMPAIGN_STOP_REASONS = [
   "no-work",
   "planning-error",
   "error",
+  "rate-limited",
 ] as const;
 
 export type CoverageCampaignStopReason = (typeof COVERAGE_CAMPAIGN_STOP_REASONS)[number];
@@ -51,6 +52,8 @@ export type CoverageCampaignRecord = {
   envelope: CoverageCampaignCounters;
   /** Minimum ready proposal stock the campaign refills between reviews. */
   queueStock: number;
+  /** Start of the current active interval; null while stopped. */
+  activeStartedAt?: string | null;
   consumed: CoverageCampaignCounters;
   reserved: CoverageCampaignCounters;
   remaining: CoverageCampaignCounters;
@@ -100,6 +103,7 @@ const CampaignSchema = z.object({
   effort: z.string().nullable(),
   envelope: CounterSchema,
   queueStock: z.number().int().positive().default(DEFAULT_COVERAGE_CAMPAIGN_QUEUE_STOCK),
+  activeStartedAt: z.string().datetime().nullable().default(null),
   consumed: CounterSchema,
   reserved: CounterSchema,
   remaining: CounterSchema,
@@ -146,6 +150,32 @@ function remainingFor(
   };
 }
 
+function activeElapsedFor(record: CoverageCampaignRecord, now: number): number {
+  if (record.status === "stopped") return record.consumed.elapsedMs;
+  const anchor = record.activeStartedAt
+    ? Date.parse(record.activeStartedAt)
+    : Date.parse(record.createdAt);
+  const interval = Math.max(0, now - anchor);
+  // v1 active records had no anchor and may already contain elapsed time from
+  // the old createdAt-based accounting. Do not double-charge that interval.
+  return record.activeStartedAt
+    ? record.consumed.elapsedMs + interval
+    : Math.max(record.consumed.elapsedMs, interval);
+}
+
+function remainingPositive(record: CoverageCampaignRecord): boolean {
+  const remaining = remainingFor(record.envelope, record.consumed, record.reserved);
+  return remaining.agentCalls > 0 && remaining.estimatedTokens > 0 && remaining.elapsedMs > 0;
+}
+
+function resumableStopReason(record: CoverageCampaignRecord): boolean {
+  return (
+    record.status === "stopped" &&
+    (record.stopReason === "application-restarted" ||
+      record.stopReason === "rate-limited" ||
+      record.stopReason === "cancelled")
+  );
+}
 function active(record: CoverageCampaignRecord | null): boolean {
   return record?.status === "running" || record?.status === "waiting-review";
 }
@@ -176,7 +206,7 @@ export async function readCoverageCampaign(wikiDir: string): Promise<CoverageCam
   return stored.kind === "valid" ? stored.record : null;
 }
 
-/** Refresh wall-clock usage and stop an active campaign at its deadline. */
+/** Refresh cumulative active usage and stop an active campaign at its deadline. */
 export async function refreshCoverageCampaign(
   wikiDir: string,
   now = Date.now(),
@@ -186,17 +216,18 @@ export async function refreshCoverageCampaign(
     if (stored.kind !== "valid") return null;
     const current = stored.record;
     if (current.status === "stopped") return current;
-    const elapsedMs = Math.max(0, now - Date.parse(current.createdAt));
+    const elapsedMs = activeElapsedFor(current, now);
     const timestamp = nowIso(now);
+    const expired = elapsedMs >= current.envelope.elapsedMs;
     const consumed = {
       ...current.consumed,
-      elapsedMs: Math.max(current.consumed.elapsedMs, elapsedMs),
+      elapsedMs,
     };
-    const expired = elapsedMs >= current.envelope.elapsedMs;
     const next: CoverageCampaignRecord = {
       ...current,
       consumed,
       remaining: remainingFor(current.envelope, consumed, current.reserved),
+      activeStartedAt: expired ? null : timestamp,
       status: expired ? "stopped" : current.status,
       stopReason: expired ? "time-limit" : current.stopReason,
       stoppedAt: expired ? timestamp : current.stoppedAt,
@@ -206,7 +237,8 @@ export async function refreshCoverageCampaign(
       next.status === current.status &&
       next.stopReason === current.stopReason &&
       next.consumed.elapsedMs === current.consumed.elapsedMs &&
-      next.remaining.elapsedMs === current.remaining.elapsedMs
+      next.remaining.elapsedMs === current.remaining.elapsedMs &&
+      next.activeStartedAt === current.activeStartedAt
     ) {
       return current;
     }
@@ -217,6 +249,16 @@ export async function refreshCoverageCampaign(
 /** Whether a record occupies the project's one campaign slot. */
 export function isCoverageCampaignActive(record: CoverageCampaignRecord | null): boolean {
   return active(record);
+}
+/** Canonical predicate for whether a stopped campaign may be explicitly resumed. */
+export function isCoverageCampaignResumable(record: CoverageCampaignRecord | null): boolean {
+  if (!record || record.status !== "stopped") return false;
+  if (
+    record.stopReason !== "application-restarted" &&
+    record.stopReason !== "rate-limited" &&
+    record.stopReason !== "cancelled"
+  ) return false;
+  return remainingPositive(record);
 }
 
 /** Create or replace a stopped record; an active record is a singleton conflict. */
@@ -252,6 +294,7 @@ export async function createCoverageCampaign(
       effort: input.effort ?? null,
       envelope: { ...input.envelope },
       queueStock,
+      activeStartedAt: createdAt,
       consumed: { ...zero },
       reserved: { ...zero },
       remaining: { ...input.envelope },
@@ -287,13 +330,13 @@ export async function incrementCoverageCampaignStaleRequeued(
   count: number,
   now = Date.now(),
   expectedCampaignId?: string,
+  allowStopped = false,
 ): Promise<CoverageCampaignRecord | null> {
   if (!Number.isSafeInteger(count) || count <= 0) return readCoverageCampaign(wikiDir);
   return updateCoverageCampaign(wikiDir, (record) => {
-    if (
-      (expectedCampaignId && record.id !== expectedCampaignId) ||
-      (record.status !== "running" && record.status !== "waiting-review")
-    ) return record;
+    const statusAllowed = record.status === "running" || record.status === "waiting-review" ||
+      (allowStopped && record.status === "stopped");
+    if ((expectedCampaignId && record.id !== expectedCampaignId) || !statusAllowed) return record;
     return {
       ...record,
       staleRequeued: (record.staleRequeued ?? 0) + count,
@@ -313,7 +356,7 @@ export async function stopCoverageCampaign(
     const timestamp = nowIso(now);
     const consumed = {
       ...record.consumed,
-      elapsedMs: Math.max(record.consumed.elapsedMs, Math.max(0, now - Date.parse(record.createdAt))),
+      elapsedMs: activeElapsedFor(record, now),
     };
     return {
       ...record,
@@ -321,12 +364,85 @@ export async function stopCoverageCampaign(
       stopReason: reason,
       stoppedAt: timestamp,
       updatedAt: timestamp,
+      activeStartedAt: null,
       consumed,
       remaining: remainingFor(record.envelope, consumed, record.reserved),
     };
   });
 }
 
+/** Fold orphaned reservations into consumed capacity without resuming. */
+export async function prepareCoverageCampaignResume(
+  wikiDir: string,
+  expectedCampaignId: string,
+  now = Date.now(),
+): Promise<CoverageCampaignRecord | null> {
+  return withCrossProcessLock(coverageCampaignLockDir(wikiDir), async () => {
+    const stored = await readStored(coverageCampaignPath(wikiDir));
+    if (stored.kind !== "valid" || stored.record.id !== expectedCampaignId) return stored.kind === "valid" ? stored.record : null;
+    const current = stored.record;
+    // Reconcile an orphan reservation before deciding whether the remaining
+    // envelope can be resumed. A reserved call may have consumed the final
+    // bound before the process restarted, but its accounting must still be
+    // durable and never become available twice.
+    if (!resumableStopReason(current)) return current;
+    if (current.reserved.agentCalls === 0 && current.reserved.estimatedTokens === 0) return current;
+    const consumed = {
+      agentCalls: current.consumed.agentCalls + current.reserved.agentCalls,
+      estimatedTokens: current.consumed.estimatedTokens + current.reserved.estimatedTokens,
+      elapsedMs: current.consumed.elapsedMs,
+    };
+    const zero: CoverageCampaignCounters = { agentCalls: 0, estimatedTokens: 0, elapsedMs: 0 };
+    const next = {
+      ...current,
+      consumed,
+      reserved: zero,
+      remaining: remainingFor(current.envelope, consumed, zero),
+      updatedAt: nowIso(now),
+    };
+    await writeRecord(wikiDir, next);
+    return next;
+  });
+}
+
+/** Resume the same stopped record after an explicit, successful confirmation. */
+export async function resumeCoverageCampaign(
+  wikiDir: string,
+  expectedCampaignId: string,
+  now = Date.now(),
+): Promise<CoverageCampaignRecord | null> {
+  return withCrossProcessLock(coverageCampaignLockDir(wikiDir), async () => {
+    const stored = await readStored(coverageCampaignPath(wikiDir));
+    if (stored.kind !== "valid" || stored.record.id !== expectedCampaignId) return null;
+    const current = stored.record;
+    // This is a one-shot stopped-to-running CAS. A second confirmation, a
+    // fresh launch, or Stop winning the race must fail closed rather than
+    // installing another supervisor for the already-resumed identity.
+    if (!isCoverageCampaignResumable(current)) return null;
+    const consumed = {
+      agentCalls: current.consumed.agentCalls + current.reserved.agentCalls,
+      estimatedTokens: current.consumed.estimatedTokens + current.reserved.estimatedTokens,
+      elapsedMs: current.consumed.elapsedMs,
+    };
+    const zero: CoverageCampaignCounters = { agentCalls: 0, estimatedTokens: 0, elapsedMs: 0 };
+    const remaining = remainingFor(current.envelope, consumed, zero);
+    if (!(remaining.agentCalls > 0 && remaining.estimatedTokens > 0 && remaining.elapsedMs > 0)) return null;
+    const timestamp = nowIso(now);
+    const next: CoverageCampaignRecord = {
+      ...current,
+      status: "running",
+      stopReason: null,
+      stoppedAt: null,
+      activeStartedAt: timestamp,
+      consumed,
+      reserved: zero,
+      remaining,
+      updatedAt: timestamp,
+    };
+    await writeRecord(wikiDir, next);
+    return next;
+  });
+}
 /** Approval is the explicit human gate that reactivates a waiting campaign. */
 export async function resumeCoverageCampaignForApproval(
   wikiDir: string,
@@ -372,10 +488,11 @@ export async function reserveCoverageCampaignCall(input: {
     if (record.status !== "running") {
       return { ok: false, reason: "not-active", record };
     }
-    const elapsed = Math.max(0, now - Date.parse(record.createdAt));
+    const elapsed = activeElapsedFor(record, now);
     const withElapsed = {
       ...record,
-      consumed: { ...record.consumed, elapsedMs: Math.max(record.consumed.elapsedMs, elapsed) },
+      activeStartedAt: elapsed >= record.envelope.elapsedMs ? null : nowIso(now),
+      consumed: { ...record.consumed, elapsedMs: elapsed },
     };
     const callRemaining = record.envelope.agentCalls - record.consumed.agentCalls - record.reserved.agentCalls;
     const tokenRemaining =
@@ -391,6 +508,7 @@ export async function reserveCoverageCampaignCall(input: {
         stopReason: reason,
         stoppedAt: nowIso(now),
         updatedAt: nowIso(now),
+        activeStartedAt: null,
         remaining: remainingFor(withElapsed.envelope, withElapsed.consumed, withElapsed.reserved),
       };
       await writeRecord(input.wikiDir, stopped);
@@ -439,9 +557,9 @@ export async function settleCoverageCampaignCall(input: {
     const consumed = {
       agentCalls: current.consumed.agentCalls + 1,
       estimatedTokens: current.consumed.estimatedTokens + actualTokens,
-      // Elapsed is campaign wall-clock. Concurrent calls observe the same
-      // deadline; their durations must not be summed into double time.
-      elapsedMs: Math.max(current.consumed.elapsedMs, Math.max(0, now - Date.parse(current.createdAt))),
+      // Snapshot only the current active interval; concurrent calls never add
+      // provider duration to campaign wall-clock twice.
+      elapsedMs: current.status === "stopped" ? current.consumed.elapsedMs : activeElapsedFor(current, now),
     };
     const reserved = {
       ...current.reserved,
@@ -463,6 +581,7 @@ export async function settleCoverageCampaignCall(input: {
       consumed,
       reserved,
       remaining: remainingFor(current.envelope, consumed, reserved),
+      activeStartedAt: newlyCrossedLimit || current.status === "stopped" ? null : nowIso(now),
       status: newlyCrossedLimit ? "stopped" : current.status,
       stopReason: current.stopReason ?? newlyCrossedLimit,
       stoppedAt: current.stoppedAt ?? (newlyCrossedLimit ? timestamp : null),

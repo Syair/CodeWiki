@@ -14,12 +14,15 @@ import {
 import { ok } from "./planning-result";
 import type { CampaignProposalQueueSnapshot } from "./coverage-campaign-proposals";
 import type { CoverageCampaignRefillResult } from "./coverage-campaign-refill";
-import { createCoverageCampaign, readCoverageCampaign, stopCoverageCampaign } from "./coverage-campaign-store";
+import type { CoverageGraph } from "./coverage";
+import { createCoverageCampaign, readCoverageCampaign, stopCoverageCampaign, reserveCoverageCampaignCall, settleCoverageCampaignCall } from "./coverage-campaign-store";
 import {
   clearCoverageCampaignSupervisorsForTests,
   COVERAGE_CAMPAIGN_MAX_TIMER_MS,
   inspectCoverageCampaign,
   launchCoverageCampaign,
+  prepareCoverageCampaignResume,
+  confirmCoverageCampaignResume,
   markCoverageCampaignApproved,
   runCoverageCampaignTickForTests,
   stopCoverageCampaignExecution,
@@ -485,8 +488,10 @@ describe("Coverage campaign supervisor", () => {
 
     f.clock.value = Date.parse(launched.createdAt) + elapsedMs + 1;
     f.timerCallbacks[2]();
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect((await readCoverageCampaign(f.wikiDir))?.stopReason).toBe("time-limit");
+    await vi.waitFor(async () => {
+      expect((await readCoverageCampaign(f.wikiDir))?.stopReason).toBe("time-limit");
+    }, { timeout: 1_000 });
+    await new Promise((resolve) => setTimeout(resolve, 50));
   });
 
   it("does not start a chained batch after Stop wins before the next claim", async () => {
@@ -763,5 +768,178 @@ describe("Coverage campaign supervisor", () => {
     releaseCancel?.();
     const stopped = await stopPromise;
     expect(stopped?.stopReason).toBe("call-limit");
+  });
+  it("prepares a stopped campaign without Planning and exposes demoted approvals", async () => {
+    const f = await fixture();
+    const created = await createCoverageCampaign(f.wikiDir, {
+      id: "resume-preview",
+      agentId: "codex",
+      envelope: { agentCalls: 3, estimatedTokens: 3_000, elapsedMs: 120_000 },
+      now: f.clock.value,
+    });
+    await stopCoverageCampaign(f.wikiDir, "cancelled", f.clock.value + 1);
+    const graph = {
+      report: {
+        totals: { files: 3, documented: 1, mapped: 1, unmapped: 1 },
+        areas: [],
+        files: [],
+        gaps: [{ path: "src/missing.ts", tier: "unmapped", degree: 0, area: null }],
+      },
+      edges: [],
+      map: { pages: [] },
+    } as unknown as CoverageGraph;
+    const queue = { ...queueSnapshot([]), demotedApprovals: 2 };
+    const injected = {
+      ...f.deps,
+      refreshQueue: vi.fn(async () => queue),
+      buildCoverageGraph: vi.fn(async () => graph),
+    };
+
+    const first = await prepareCoverageCampaignResume(
+      { cwd: f.cwd, wikiDir: f.wikiDir, campaignId: created.id },
+      injected,
+    );
+    const second = await prepareCoverageCampaignResume(
+      { cwd: f.cwd, wikiDir: f.wikiDir, campaignId: created.id },
+      injected,
+    );
+
+    expect(first.preview.resumeToken).toBe(second.preview.resumeToken);
+    expect(first.preview.demotedApprovalCount).toBe(2);
+    expect(first.preview.coverage.gapCount).toBe(1);
+    expect(f.startPlanning).not.toHaveBeenCalled();
+    expect(f.refillCampaign).not.toHaveBeenCalled();
+    expect((await readCoverageCampaign(f.wikiDir))?.batchesRun).toBe(0);
+  });
+
+  it("allows only one concurrent Resume confirmation to claim the stopped record", async () => {
+    const f = await fixture();
+    const created = await createCoverageCampaign(f.wikiDir, {
+      id: "resume-cas",
+      agentId: "codex",
+      envelope: { agentCalls: 3, estimatedTokens: 3_000, elapsedMs: 120_000 },
+      now: f.clock.value,
+    });
+    await stopCoverageCampaign(f.wikiDir, "cancelled", f.clock.value + 1);
+    const graph = {
+      report: { totals: { files: 0, documented: 0, mapped: 0, unmapped: 0 }, areas: [], files: [], gaps: [] },
+      edges: [],
+      map: { pages: [] },
+    } as unknown as CoverageGraph;
+    const injected = {
+      ...f.deps,
+      refreshQueue: vi.fn(async () => queueSnapshot([])),
+      buildCoverageGraph: vi.fn(async () => graph),
+    };
+    const prepared = await prepareCoverageCampaignResume(
+      { cwd: f.cwd, wikiDir: f.wikiDir, campaignId: created.id },
+      injected,
+    );
+    const input = {
+      cwd: f.cwd,
+      wikiDir: f.wikiDir,
+      campaignId: created.id,
+      resumeToken: prepared.preview.resumeToken,
+    };
+    const results = await Promise.allSettled([
+      confirmCoverageCampaignResume(input, injected),
+      confirmCoverageCampaignResume(input, injected),
+    ]);
+
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    expect(results.filter((result) => result.status === "rejected")).toHaveLength(1);
+    expect(f.startPlanning).toHaveBeenCalledTimes(1);
+    expect(["running", "waiting-review"]).toContain((await readCoverageCampaign(f.wikiDir))?.status);
+    expect((await readCoverageCampaign(f.wikiDir))?.batchesRun).toBe(1);
+  });
+  it("rejects a Resume confirmation when the stopped queue evidence changes", async () => {
+    const f = await fixture();
+    const created = await createCoverageCampaign(f.wikiDir, {
+      id: "resume-stale-token",
+      agentId: "codex",
+      envelope: { agentCalls: 3, estimatedTokens: 3_000, elapsedMs: 120_000 },
+      now: f.clock.value,
+    });
+    await stopCoverageCampaign(f.wikiDir, "cancelled", f.clock.value + 1);
+    const graph = {
+      report: { totals: { files: 0, documented: 0, mapped: 0, unmapped: 0 }, areas: [], files: [], gaps: [] },
+      edges: [],
+      map: { pages: [] },
+    } as unknown as CoverageGraph;
+    let queue = queueSnapshot([queueItem("reviewed", "approved")]);
+    const injected = {
+      ...f.deps,
+      refreshQueue: vi.fn(async () => queue),
+      buildCoverageGraph: vi.fn(async () => graph),
+    };
+    const prepared = await prepareCoverageCampaignResume(
+      { cwd: f.cwd, wikiDir: f.wikiDir, campaignId: created.id },
+      injected,
+    );
+    queue = queueSnapshot([{ ...queueItem("reviewed", "approved"), reviewHash: "b".repeat(64) }]);
+
+    await expect(
+      confirmCoverageCampaignResume(
+        { cwd: f.cwd, wikiDir: f.wikiDir, campaignId: created.id, resumeToken: prepared.preview.resumeToken },
+        injected,
+      ),
+    ).rejects.toMatchObject({ code: "conflict" });
+    expect(f.startPlanning).not.toHaveBeenCalled();
+    expect((await readCoverageCampaign(f.wikiDir))?.status).toBe("stopped");
+  });
+
+  it("resumes the same identity with cumulative counters and is recovered after restart", async () => {
+    const f = await fixture();
+    const created = await createCoverageCampaign(f.wikiDir, {
+      id: "resume-identity",
+      agentId: "codex",
+      envelope: { agentCalls: 3, estimatedTokens: 3_000, elapsedMs: 120_000 },
+      now: f.clock.value,
+    });
+    const reservation = await reserveCoverageCampaignCall({
+      wikiDir: f.wikiDir,
+      campaignId: created.id,
+      estimatedTokens: 500,
+      now: f.clock.value + 10,
+    });
+    expect(reservation.ok).toBe(true);
+    await settleCoverageCampaignCall({
+      wikiDir: f.wikiDir,
+      campaignId: created.id,
+      reservedTokens: 500,
+      actualTokens: 500,
+      durationMs: 0,
+      now: f.clock.value + 20,
+    });
+    await stopCoverageCampaign(f.wikiDir, "cancelled", f.clock.value + 21);
+    const graph = {
+      report: { totals: { files: 0, documented: 0, mapped: 0, unmapped: 0 }, areas: [], files: [], gaps: [] },
+      edges: [],
+      map: { pages: [] },
+    } as unknown as CoverageGraph;
+    const injected = {
+      ...f.deps,
+      refreshQueue: vi.fn(async () => queueSnapshot(Array.from({ length: 16 }, (_, index) => queueItem("stock-" + index, "ready")))),
+      buildCoverageGraph: vi.fn(async () => graph),
+    };
+    const prepared = await prepareCoverageCampaignResume(
+      { cwd: f.cwd, wikiDir: f.wikiDir, campaignId: created.id },
+      injected,
+    );
+    const resumed = await confirmCoverageCampaignResume(
+      { cwd: f.cwd, wikiDir: f.wikiDir, campaignId: created.id, resumeToken: prepared.preview.resumeToken },
+      injected,
+    );
+    expect(resumed.id).toBe(created.id);
+    expect(resumed.consumed.agentCalls).toBe(1);
+    expect(resumed.consumed.estimatedTokens).toBe(500);
+    expect(resumed.batchesRun).toBe(1);
+    expect(f.startPlanning).toHaveBeenCalledTimes(1);
+
+    await clearCoverageCampaignSupervisorsForTests();
+    const recovered = await inspectCoverageCampaign({ cwd: f.cwd, wikiDir: f.wikiDir });
+    expect(recovered?.id).toBe(created.id);
+    expect(recovered?.status).toBe("stopped");
+    expect(recovered?.stopReason).toBe("application-restarted");
   });
 });

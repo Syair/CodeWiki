@@ -3,6 +3,8 @@ import { z } from "zod";
 import { handle, HttpError, parseJson, requireProjectTarget } from "@/app/api/http";
 import {
   inspectCoverageCampaign,
+  prepareCoverageCampaignResume,
+  confirmCoverageCampaignResume,
   launchCoverageCampaign,
   stopCoverageCampaignExecution,
   type CoverageCampaignSupervisorError,
@@ -22,6 +24,10 @@ const CampaignLaunchSchema = z.object({
   scoutBudget: z.number().int().positive().optional(),
   pageBudget: z.number().int().positive().optional(),
 });
+const CampaignResumeSchema = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("prepare-resume"), campaignId: z.string().min(1) }),
+  z.object({ op: z.literal("confirm-resume"), campaignId: z.string().min(1), resumeToken: z.string().length(64) }),
+]);
 
 function supervisorError(error: CoverageCampaignSupervisorError): HttpError {
   const status = error.code === "bad-request" ? 400 : error.code === "conflict" ? 409 : 500;
@@ -68,6 +74,34 @@ export async function POST(req: Request) {
   });
 }
 
+/** Prepare or confirm an explicit Resume of the same stopped campaign. */
+export async function PATCH(req: Request) {
+  return handle(async () => {
+    const action = CampaignResumeSchema.parse(await parseJson<unknown>(req));
+    const { cwd, wikiDir } = await requireProjectTarget();
+    try {
+      if (action.op === "prepare-resume") {
+        const prepared = await prepareCoverageCampaignResume({ cwd, wikiDir, campaignId: action.campaignId });
+        return NextResponse.json(
+          { campaign: prepared.campaign, preview: prepared.preview, resumeToken: prepared.preview.resumeToken },
+          { headers: { "Cache-Control": "no-store" } },
+        );
+      }
+      const campaign = await confirmCoverageCampaignResume({
+        cwd,
+        wikiDir,
+        campaignId: action.campaignId,
+        resumeToken: action.resumeToken,
+      });
+      return NextResponse.json({ campaign }, { headers: { "Cache-Control": "no-store" } });
+    } catch (error) {
+      if (error instanceof Error && error.name === "CoverageCampaignSupervisorError") {
+        throw supervisorError(error as CoverageCampaignSupervisorError);
+      }
+      throw error;
+    }
+  });
+}
 /** Stop the active campaign before cancelling any in-flight Planning work. */
 export async function DELETE() {
   return handle(async () => {

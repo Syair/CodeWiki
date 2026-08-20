@@ -52,6 +52,8 @@ export type CampaignProposalQueueSnapshot = {
   items: CampaignProposalQueueItem[];
   counts: CampaignProposalQueueCounts;
   staleRequeued: number;
+  /** Approved entries demoted by a live Planning decision during refresh. */
+  demotedApprovals?: number;
 };
 
 export class CoverageCampaignProposalError extends Error {
@@ -229,6 +231,7 @@ function snapshotFromEntries(
   entries: readonly ProposalBacklogEntry[],
   contexts: ReadonlyMap<string, ReviewContext>,
   staleRequeued: number,
+  demotedApprovals = 0,
 ): CampaignProposalQueueSnapshot {
   const items = entries
     .map((entry) => {
@@ -245,17 +248,22 @@ function snapshotFromEntries(
       generating: items.filter((item) => item.status === "generating").length,
     },
     staleRequeued,
+    demotedApprovals: demotedApprovals + staleRequeued,
   };
 }
 
-async function requireCampaign(input: { wikiDir: string; campaignId: string }) {
+async function requireCampaign(
+  input: { wikiDir: string; campaignId: string },
+  allowStopped = false,
+) {
   const campaign = await refreshCoverageCampaign(input.wikiDir);
-  if (!campaign || campaign.id !== input.campaignId || !activeCampaignStatus(campaign.status)) {
-    throw new CoverageCampaignProposalError("conflict", "Coverage campaign is no longer active.");
+  const allowed = campaign && campaign.id === input.campaignId &&
+    (activeCampaignStatus(campaign.status) || (allowStopped && campaign.status === "stopped"));
+  if (!allowed) {
+    throw new CoverageCampaignProposalError("conflict", "Coverage campaign is no longer available for this operation.");
   }
   return campaign;
 }
-
 function persistReviewContext(
   entry: ProposalBacklogEntry,
   context: ReviewContext,
@@ -409,23 +417,27 @@ export async function refreshCampaignProposalQueue(
     wikiDir: string;
     campaignId: string;
     now?: string;
+    allowStopped?: boolean;
   },
   injected?: Partial<CampaignProposalQueueDeps>,
 ): Promise<CampaignProposalQueueSnapshot> {
-  await requireCampaign(input);
+  await requireCampaign(input, input.allowStopped === true);
   const deps = { ...defaultDeps, ...injected };
   const graph = await deps.buildCoverageGraph({ cwd: input.cwd, wikiDir: input.wikiDir });
   const decisions = await deps.loadDecisions(input.cwd);
   const snapshot = await deps.readBacklog(input.wikiDir);
   const contexts = await reviewContexts({ cwd: input.cwd, graph, entries: snapshot, decisions, deps });
   const staleIds: string[] = [];
+  let demotedApprovals = 0;
   const now = input.now ?? new Date().toISOString();
+  await requireCampaign(input, input.allowStopped === true);
   const entries = await mutateProposalBacklog(input.wikiDir, async (latest) => {
     for (const entry of latest) {
       const context = contexts.get(entry.id);
       if (!context) continue;
       const wasApproved = entry.status === "approved";
       if (context.decision && (entry.status === "ready" || entry.status === "approved")) {
+        if (entry.status === "approved") demotedApprovals += 1;
         entry.status = context.decision.reason === "defer"
           ? "deferred"
           : context.decision.reason === "not-useful"
@@ -448,7 +460,8 @@ export async function refreshCampaignProposalQueue(
     }
     return { entries: latest, result: latest };
   });
-  return snapshotFromEntries(entries, contexts, staleIds.length);
+  await requireCampaign(input, input.allowStopped === true);
+  return snapshotFromEntries(entries, contexts, staleIds.length, demotedApprovals);
 }
 
 /** Read the live queue without changing statuses. */
