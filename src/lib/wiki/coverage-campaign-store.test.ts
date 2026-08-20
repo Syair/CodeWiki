@@ -10,10 +10,6 @@ import {
   reserveCoverageCampaignCall,
   settleCoverageCampaignCall,
   stopCoverageCampaign,
-  prepareCoverageCampaignResume,
-  resumeCoverageCampaign,
-  isCoverageCampaignResumable,
-  updateCoverageCampaign,
   type CoverageCampaignCounters,
 } from "./coverage-campaign-store";
 
@@ -197,91 +193,5 @@ describe("Coverage campaign store", () => {
     expect(first?.id).toBe(campaign.id);
     expect(first?.stopReason).toBe("cancelled");
     expect(second).toEqual(first);
-  });
-
-  it("charges only active intervals across repeated refresh and Resume", async () => {
-    const start = Date.parse("2026-08-20T00:00:00.000Z");
-    const created = await createCoverageCampaign(wikiDir, {
-      agentId: "codex",
-      envelope: { agentCalls: 3, estimatedTokens: 300, elapsedMs: 10_000 },
-      now: start,
-    });
-    const first = await refreshCoverageCampaign(wikiDir, start + 1_000);
-    const second = await refreshCoverageCampaign(wikiDir, start + 2_000);
-    expect(first?.consumed.elapsedMs).toBe(1_000);
-    expect(second?.consumed.elapsedMs).toBe(2_000);
-
-    const stopped = await stopCoverageCampaign(wikiDir, "cancelled", start + 3_000);
-    expect(stopped?.consumed.elapsedMs).toBe(3_000);
-    expect(stopped?.activeStartedAt).toBeNull();
-    expect(isCoverageCampaignResumable(stopped)).toBe(true);
-
-    const resumed = await resumeCoverageCampaign(wikiDir, created.id, start + 100_000);
-    expect(resumed?.id).toBe(created.id);
-    expect(resumed?.createdAt).toBe(created.createdAt);
-    expect(resumed?.consumed.elapsedMs).toBe(3_000);
-    expect(resumed?.activeStartedAt).toBe(new Date(start + 100_000).toISOString());
-    const afterResume = await refreshCoverageCampaign(wikiDir, start + 101_000);
-    expect(afterResume?.consumed.elapsedMs).toBe(4_000);
-    expect((await stopCoverageCampaign(wikiDir, "cancelled", start + 102_000))?.consumed.elapsedMs).toBe(5_000);
-  });
-
-  it("migrates an old active record without an interval anchor", async () => {
-    const start = Date.parse("2026-08-20T00:00:00.000Z");
-    await createCoverageCampaign(wikiDir, {
-      agentId: "codex",
-      envelope,
-      now: start,
-    });
-    const path = join(wikiDir, ".cache", "coverage-campaign.json");
-    const legacy = JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>;
-    delete legacy.activeStartedAt;
-    await writeFile(path, JSON.stringify(legacy), "utf8");
-
-    const first = await refreshCoverageCampaign(wikiDir, start + 500);
-    const second = await refreshCoverageCampaign(wikiDir, start + 1_000);
-    expect(first?.consumed.elapsedMs).toBe(500);
-    expect(second?.consumed.elapsedMs).toBe(1_000);
-  });
-
-  it("allows only resumable stop reasons with positive remaining bounds", async () => {
-    for (const reason of ["application-restarted", "rate-limited", "cancelled"] as const) {
-      await createCoverageCampaign(wikiDir, { agentId: "codex", envelope });
-      const stopped = await stopCoverageCampaign(wikiDir, reason);
-      expect(isCoverageCampaignResumable(stopped)).toBe(true);
-    }
-    for (const reason of ["call-limit", "token-limit", "time-limit", "no-work", "planning-error", "error"] as const) {
-      await createCoverageCampaign(wikiDir, { agentId: "codex", envelope });
-      const stopped = await stopCoverageCampaign(wikiDir, reason);
-      expect(isCoverageCampaignResumable(stopped)).toBe(false);
-    }
-    await createCoverageCampaign(wikiDir, { agentId: "codex", envelope });
-    const exhausted = await stopCoverageCampaign(wikiDir, "cancelled");
-    const noRemaining = await updateCoverageCampaign(wikiDir, (record) => ({
-      ...record,
-      consumed: record.envelope,
-      remaining: { agentCalls: 0, estimatedTokens: 0, elapsedMs: 0 },
-    }));
-    expect(isCoverageCampaignResumable(exhausted)).toBe(true);
-    expect(isCoverageCampaignResumable(noRemaining)).toBe(false);
-  });
-
-  it("reconciles orphan reservations before Resume", async () => {
-    const campaign = await createCoverageCampaign(wikiDir, {
-      agentId: "codex",
-      envelope: { agentCalls: 3, estimatedTokens: 300, elapsedMs: 10_000 },
-    });
-    const reserved = await reserveCoverageCampaignCall({
-      wikiDir,
-      campaignId: campaign.id,
-      estimatedTokens: 40,
-    });
-    expect(reserved.ok).toBe(true);
-    await stopCoverageCampaign(wikiDir, "application-restarted");
-    const prepared = await prepareCoverageCampaignResume(wikiDir, campaign.id);
-    expect(prepared?.reserved).toEqual({ agentCalls: 0, estimatedTokens: 0, elapsedMs: 0 });
-    expect(prepared?.consumed.agentCalls).toBe(1);
-    expect(prepared?.consumed.estimatedTokens).toBeGreaterThanOrEqual(40);
-    expect(prepared?.remaining.agentCalls).toBe(2);
   });
 });

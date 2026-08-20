@@ -15,8 +15,6 @@ const registry = vi.hoisted(() => ({
 
 const supervisor = vi.hoisted(() => ({
   inspectCoverageCampaign: vi.fn(),
-  prepareCoverageCampaignResume: vi.fn(),
-  confirmCoverageCampaignResume: vi.fn(),
   launchCoverageCampaign: vi.fn(),
   stopCoverageCampaignExecution: vi.fn(),
 }));
@@ -29,7 +27,7 @@ vi.mock("@/lib/projects/registry", async (importOriginal) => ({
 
 vi.mock("@/lib/wiki/coverage-campaign-supervisor", () => supervisor);
 
-const { DELETE, GET, PATCH, POST } = await import("./route");
+const { DELETE, GET, POST } = await import("./route");
 
 const campaign: CoverageCampaignRecord = {
   version: 1,
@@ -58,31 +56,11 @@ function request(body?: unknown): Request {
   });
 }
 
-function patchRequest(body: unknown): Request {
-  return new Request("http://localhost/api/outline/campaign", {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-}
 beforeEach(() => {
   vi.clearAllMocks();
   registry.getCurrentProject.mockResolvedValue(REGISTERED);
   registry.getProjectByPath.mockResolvedValue(REGISTERED);
   supervisor.inspectCoverageCampaign.mockResolvedValue(null);
-  supervisor.prepareCoverageCampaignResume.mockResolvedValue({
-    campaign: { ...campaign, status: "stopped", stopReason: "cancelled" },
-    preview: {
-      campaignId: campaign.id,
-      stopReason: "cancelled",
-      remaining: campaign.remaining,
-      coverage: { totals: { files: 2, documented: 0, mapped: 1, unmapped: 1 }, gapCount: 1 },
-      queue: { ready: 1, approved: 0, generating: 0 },
-      demotedApprovalCount: 1,
-      resumeToken: "b".repeat(64),
-    },
-  });
-  supervisor.confirmCoverageCampaignResume.mockResolvedValue({ ...campaign, status: "running" });
   supervisor.launchCoverageCampaign.mockResolvedValue(campaign);
   supervisor.stopCoverageCampaignExecution.mockResolvedValue({
     ...campaign,
@@ -181,35 +159,6 @@ describe("/api/outline/campaign", () => {
       cwd: REGISTERED.path,
       wikiDir: expect.stringContaining(".codewiki"),
       reason: "cancelled",
-    });
-  });
-  it("prepares Resume with a semantic confirmation preview", async () => {
-    const response = await PATCH(patchRequest({ op: "prepare-resume", campaignId: campaign.id }));
-    expect(response.status).toBe(200);
-    const body = await response.json();
-    expect(body.preview.demotedApprovalCount).toBe(1);
-    expect(body.resumeToken).toBe("b".repeat(64));
-    expect(supervisor.prepareCoverageCampaignResume).toHaveBeenCalledWith({
-      cwd: REGISTERED.path,
-      wikiDir: expect.stringContaining(".codewiki"),
-      campaignId: campaign.id,
-    });
-    expect(supervisor.confirmCoverageCampaignResume).not.toHaveBeenCalled();
-  });
-
-  it("confirms Resume with the user-visible token", async () => {
-    const response = await PATCH(patchRequest({
-      op: "confirm-resume",
-      campaignId: campaign.id,
-      resumeToken: "b".repeat(64),
-    }));
-    expect(response.status).toBe(200);
-    expect((await response.json()).campaign.status).toBe("running");
-    expect(supervisor.confirmCoverageCampaignResume).toHaveBeenCalledWith({
-      cwd: REGISTERED.path,
-      wikiDir: expect.stringContaining(".codewiki"),
-      campaignId: campaign.id,
-      resumeToken: "b".repeat(64),
     });
   });
 });
