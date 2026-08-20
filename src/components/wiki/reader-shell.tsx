@@ -232,7 +232,7 @@ export function ReaderShell({
                   {frontmatter.generated_at_sha}
                 </span>
                 {frontmatter.generated_by && (
-                  <span className="text-muted-foreground/70">
+                  <span className="text-muted-foreground">
                     by{" "}
                     <span className="font-mono">
                       {frontmatter.generated_by.agent_id}
