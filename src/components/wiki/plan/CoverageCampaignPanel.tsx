@@ -13,6 +13,7 @@ export type CoverageCampaignView = {
   model: string | null;
   effort: string | null;
   envelope: CampaignCounters;
+  queueStock: number;
   consumed: CampaignCounters;
   reserved: CampaignCounters;
   remaining: CampaignCounters;
@@ -105,6 +106,7 @@ export function CoverageCampaignPanel({
   const [agentCalls, setAgentCalls] = useState("8");
   const [estimatedTokens, setEstimatedTokens] = useState("10000");
   const [elapsedMinutes, setElapsedMinutes] = useState("30");
+  const [queueStock, setQueueStock] = useState("16");
   const [declineReasons, setDeclineReasons] = useState<Record<string, "duplicate" | "defer" | "not-useful">>({});
   const [matchedPages, setMatchedPages] = useState<Record<string, string>>({});
   const requestRef = useRef(false);
@@ -152,6 +154,7 @@ export function CoverageCampaignPanel({
           agentCalls: Number(agentCalls),
           estimatedTokens: Number(estimatedTokens),
           elapsedMinutes: Number(elapsedMinutes),
+          queueStock: Number(queueStock),
         }),
       });
       await readCampaignResponse(response);
@@ -246,6 +249,7 @@ export function CoverageCampaignPanel({
         {campaign && campaign.status !== "stopped" ? (
           <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
             <CampaignMetric label="Batches" value={campaign.batchesRun} />
+            <CampaignMetric label="Ready stock / target" value={`${queue.counts.ready} / ${campaign.queueStock}`} />
             <CampaignMetric label="Calls consumed / remaining" value={`${campaign.consumed.agentCalls} / ${campaign.remaining.agentCalls}`} />
             <CampaignMetric label="Tokens consumed / remaining" value={`${campaign.consumed.estimatedTokens} / ${campaign.remaining.estimatedTokens}`} />
             <CampaignMetric label="Minutes consumed / remaining" value={`${minutes(campaign.consumed.elapsedMs)} / ${minutes(campaign.remaining.elapsedMs)}`} />
@@ -269,6 +273,7 @@ export function CoverageCampaignPanel({
             <CampaignInput label="Agent calls" value={agentCalls} onChange={setAgentCalls} />
             <CampaignInput label="Estimated tokens" value={estimatedTokens} onChange={setEstimatedTokens} />
             <CampaignInput label="Elapsed minutes" value={elapsedMinutes} onChange={setElapsedMinutes} />
+            <CampaignInput label="Queue stock" value={queueStock} onChange={setQueueStock} />
             <button
               type="button"
               onClick={() => void launch()}

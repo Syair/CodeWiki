@@ -38,6 +38,7 @@ const campaign: CoverageCampaignRecord = {
   model: null,
   effort: null,
   envelope: { agentCalls: 4, estimatedTokens: 10_000, elapsedMs: 120_000 },
+  queueStock: 16,
   consumed: { agentCalls: 0, estimatedTokens: 0, elapsedMs: 0 },
   reserved: { agentCalls: 0, estimatedTokens: 0, elapsedMs: 0 },
   remaining: { agentCalls: 4, estimatedTokens: 10_000, elapsedMs: 120_000 },
@@ -99,6 +100,29 @@ describe("/api/outline/campaign", () => {
     },
   );
 
+  it.each([0, -1, 1.5])("rejects invalid queueStock %s before launch", async (queueStock) => {
+    const response = await POST(request({
+      agentId: "codex",
+      agentCalls: 4,
+      estimatedTokens: 10_000,
+      elapsedMinutes: 30,
+      queueStock,
+    }));
+
+    expect(response.status).toBe(400);
+    expect(supervisor.launchCoverageCampaign).not.toHaveBeenCalled();
+  });
+  it("forwards a custom positive queueStock to the supervisor", async () => {
+    const response = await POST(request({
+      agentId: "codex",
+      agentCalls: 4,
+      estimatedTokens: 10_000,
+      elapsedMinutes: 30,
+      queueStock: 3,
+    }));
+    expect(response.status).toBe(201);
+    expect(supervisor.launchCoverageCampaign).toHaveBeenCalledWith(expect.objectContaining({ queueStock: 3 }));
+  });
   it("requires all three positive bounds and maps minutes to milliseconds", async () => {
     const response = await POST(
       request({
@@ -120,6 +144,7 @@ describe("/api/outline/campaign", () => {
       model: "gpt-5",
       effort: "high",
       envelope: { agentCalls: 4, estimatedTokens: 10_000, elapsedMs: 1_800_000 },
+      queueStock: undefined,
       scoutBudget: undefined,
       pageBudget: undefined,
     });

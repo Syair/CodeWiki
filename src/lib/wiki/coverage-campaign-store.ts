@@ -14,8 +14,11 @@ import { z } from "zod";
 import { atomicReplace } from "./atomic-file";
 import { coverageCampaignLockDir, coverageCampaignPath } from "./layout";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
+import { DEFAULT_PAGE_BUDGET } from "./merge-run";
 
 export const COVERAGE_CAMPAIGN_VERSION = 1 as const;
+/** Two default reviewable page budgets keep the unattended stock small and bounded. */
+export const DEFAULT_COVERAGE_CAMPAIGN_QUEUE_STOCK = 2 * DEFAULT_PAGE_BUDGET;
 
 export const COVERAGE_CAMPAIGN_STOP_REASONS = [
   "cancelled",
@@ -46,6 +49,8 @@ export type CoverageCampaignRecord = {
   model: string | null;
   effort: string | null;
   envelope: CoverageCampaignCounters;
+  /** Minimum ready proposal stock the campaign refills between reviews. */
+  queueStock: number;
   consumed: CoverageCampaignCounters;
   reserved: CoverageCampaignCounters;
   remaining: CoverageCampaignCounters;
@@ -63,6 +68,7 @@ export type CoverageCampaignCreateInput = {
   model?: string | null;
   effort?: string | null;
   envelope: CoverageCampaignCounters;
+  queueStock?: number;
   now?: number;
 };
 
@@ -93,6 +99,7 @@ const CampaignSchema = z.object({
   model: z.string().nullable(),
   effort: z.string().nullable(),
   envelope: CounterSchema,
+  queueStock: z.number().int().positive().default(DEFAULT_COVERAGE_CAMPAIGN_QUEUE_STOCK),
   consumed: CounterSchema,
   reserved: CounterSchema,
   remaining: CounterSchema,
@@ -221,6 +228,10 @@ export async function createCoverageCampaign(
   if (!validEnvelope(input.envelope)) {
     throw new CoverageCampaignStoreError("corrupt", "campaign bounds must be positive integers");
   }
+  const queueStock = input.queueStock ?? DEFAULT_COVERAGE_CAMPAIGN_QUEUE_STOCK;
+  if (!positiveBound(queueStock)) {
+    throw new CoverageCampaignStoreError("corrupt", "queueStock must be a positive integer");
+  }
   const createdAt = nowIso(input.now);
   return withCrossProcessLock(coverageCampaignLockDir(wikiDir), async () => {
     const stored = await readStored(coverageCampaignPath(wikiDir));
@@ -240,6 +251,7 @@ export async function createCoverageCampaign(
       model: input.model ?? null,
       effort: input.effort ?? null,
       envelope: { ...input.envelope },
+      queueStock,
       consumed: { ...zero },
       reserved: { ...zero },
       remaining: { ...input.envelope },

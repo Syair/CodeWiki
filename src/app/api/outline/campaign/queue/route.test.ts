@@ -47,6 +47,7 @@ const campaign = {
   model: null,
   effort: null,
   envelope: { agentCalls: 4, estimatedTokens: 10_000, elapsedMs: 120_000 },
+  queueStock: 16,
   consumed: { agentCalls: 0, estimatedTokens: 0, elapsedMs: 0 },
   reserved: { agentCalls: 0, estimatedTokens: 0, elapsedMs: 0 },
   remaining: { agentCalls: 4, estimatedTokens: 10_000, elapsedMs: 120_000 },
@@ -160,5 +161,18 @@ describe("/api/outline/campaign/queue", () => {
       reviewHash: "old",
     }));
     expect(invalid.status).toBe(400);
+  });
+  it.each(["defer", "not-useful", "duplicate"] as const)("wakes the supervisor after %s decline", async (reason) => {
+    const response = await POST(post({
+      op: "decline",
+      campaignId: campaign.id,
+      proposalId: item.id,
+      reviewHash: item.reviewHash,
+      reason,
+      ...(reason === "duplicate" ? { matchedPageId: "page-existing" } : {}),
+    }));
+    expect(response.status).toBe(200);
+    expect(proposals.declineCampaignProposal).toHaveBeenCalledWith(expect.objectContaining({ reason }));
+    expect(supervisor.wakeCoverageCampaignSupervisor).toHaveBeenCalledWith(expect.stringContaining(".codewiki"));
   });
 });

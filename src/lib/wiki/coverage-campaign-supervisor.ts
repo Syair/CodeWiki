@@ -38,6 +38,10 @@ import {
   requeueCampaignEntriesOnStop,
   type CampaignProposalQueueSnapshot,
 } from "./coverage-campaign-proposals";
+import {
+  refillCoverageCampaignQueue,
+  type CoverageCampaignRefillResult,
+} from "./coverage-campaign-refill";
 
 const DEFAULT_POLL_MS = 500;
 export const COVERAGE_CAMPAIGN_MAX_TIMER_MS = 2_147_000_000;
@@ -72,6 +76,7 @@ export type CoverageCampaignSupervisorDeps = {
   refreshQueue: typeof refreshCampaignProposalQueue;
   requeueQueueOnStop: typeof requeueCampaignEntriesOnStop;
   incrementStaleRequeued: typeof incrementCoverageCampaignStaleRequeued;
+  refillCampaign: typeof refillCoverageCampaignQueue;
   getState: typeof getState;
   now: () => number;
   pollMs: number;
@@ -87,6 +92,7 @@ const defaultDeps: CoverageCampaignSupervisorDeps = {
   refreshQueue: refreshCampaignProposalQueue,
   requeueQueueOnStop: requeueCampaignEntriesOnStop,
   incrementStaleRequeued: incrementCoverageCampaignStaleRequeued,
+  refillCampaign: refillCoverageCampaignQueue,
   getState,
   now: Date.now,
   pollMs: DEFAULT_POLL_MS,
@@ -114,6 +120,9 @@ type CampaignHandle = {
   busy: boolean;
   cancelIssued: boolean;
   lastSummarySignature: string | null;
+  refillPromise: Promise<CoverageCampaignRefillResult> | null;
+  refillController: AbortController | null;
+  refillRetryAt: number;
 };
 
 export type CoverageCampaignLaunchInput = {
@@ -123,6 +132,7 @@ export type CoverageCampaignLaunchInput = {
   model?: string;
   effort?: string;
   envelope: CoverageCampaignCounters;
+  queueStock?: number;
   scoutBudget?: number;
   pageBudget?: number;
 };
@@ -155,11 +165,26 @@ function activeHandle(wikiDir: string): CampaignHandle | undefined {
 function clearHandle(handle: CampaignHandle): void {
   if (handle.timer) handle.deps.clearTimer(handle.timer);
   if (handle.deadlineTimer) handle.deps.clearTimer(handle.deadlineTimer);
+  handle.refillController?.abort();
+  handle.refillController = null;
+  handle.refillPromise = null;
   handle.timer = null;
   handle.deadlineTimer = null;
   if (registry().get(handle.key) === handle) registry().delete(handle.key);
 }
-
+async function drainAndClearHandle(handle: CampaignHandle): Promise<void> {
+  handle.refillController?.abort();
+  const refill = handle.refillPromise;
+  if (refill) {
+    try {
+      await refill;
+    } catch {
+      // A replacement or restart owns the durable identity now; the old
+      // refill cannot be allowed to keep the process handle alive.
+    }
+  }
+  clearHandle(handle);
+}
 async function claimNextBatch(handle: CampaignHandle): Promise<CoverageCampaignRecord | null> {
   return updateCoverageCampaign(handle.wikiDir, (record) => {
     if (record.id !== handle.campaignId || record.status !== "running") return record;
@@ -220,19 +245,149 @@ async function drainApproved(
   }
   return true;
 }
+async function startRefill(
+  handle: CampaignHandle,
+  campaign: CoverageCampaignRecord,
+  queue: CampaignProposalQueueSnapshot,
+): Promise<boolean> {
+  if (queue.counts.approved > 0 || queue.counts.ready >= campaign.queueStock) return false;
+  if (handle.refillPromise || handle.refillRetryAt > handle.deps.now()) return true;
+
+  const controller = new AbortController();
+  handle.refillController = controller;
+  const task = (async (): Promise<CoverageCampaignRefillResult> => {
+    const resumed = await updateCoverageCampaign(handle.wikiDir, (record) =>
+      record.id !== handle.campaignId || record.status !== "waiting-review"
+        ? record
+        : {
+            ...record,
+            status: "running",
+            stopReason: null,
+            updatedAt: new Date(handle.deps.now()).toISOString(),
+          },
+    );
+    if (!resumed || resumed.id !== handle.campaignId || resumed.status !== "running") {
+      return {
+        kind: "idle",
+        campaignId: handle.campaignId,
+        reason: "aborted",
+        readyCount: queue.counts.ready,
+        queueStock: campaign.queueStock,
+      };
+    }
+    return handle.deps.refillCampaign({
+      cwd: handle.cwd,
+      wikiDir: handle.wikiDir,
+      campaignId: handle.campaignId,
+      scoutBudget: handle.scoutBudget,
+      pageBudget: handle.pageBudget,
+      signal: controller.signal,
+    });
+  })();
+
+  // Keep the promise for the entire lifecycle, including durable status
+  // updates, Stop/cancel cleanup, and retry scheduling. A raw operation
+  // promise is insufficient: callers stopping or replacing a campaign must
+  // await every side effect before removing its fixture or installing a new
+  // handle.
+  const lifecycle: Promise<CoverageCampaignRefillResult> = task
+    .then(async (result) => {
+      if (registry().get(handle.key) !== handle) return result;
+      const current = await readCoverageCampaign(handle.wikiDir);
+      if (!current || current.id !== handle.campaignId) return result;
+      if (result.kind === "limit") {
+        // This callback is already running inside the refill lifecycle. The
+        // narrow flag avoids awaiting this same promise while still making
+        // the durable limit Stop happen before cancel/requeue cleanup.
+        await stopExecution(
+          {
+            cwd: handle.cwd,
+            wikiDir: handle.wikiDir,
+            reason: result.reason,
+            expectedCampaignId: handle.campaignId,
+          },
+          handle.deps,
+          false,
+          true,
+        );
+        return result;
+      }
+      if (result.kind === "error") {
+        handle.refillRetryAt = handle.deps.now() + 2_000;
+        return result;
+      }
+      if (result.kind === "idle" && result.reason !== "aborted" && result.reason !== "approved") {
+        handle.refillRetryAt = handle.deps.now() + 2_000;
+        await updateCoverageCampaign(handle.wikiDir, (record) =>
+          record.id !== handle.campaignId || record.status !== "running"
+            ? record
+            : {
+                ...record,
+                status: "waiting-review",
+                updatedAt: new Date(handle.deps.now()).toISOString(),
+              },
+        );
+      } else if (result.kind === "refilled") {
+        handle.refillRetryAt = 0;
+      }
+      return result;
+    })
+    .catch((error): CoverageCampaignRefillResult => {
+      if (registry().get(handle.key) === handle) {
+        console.error("[coverage-campaign] refill failed:", error);
+        handle.refillRetryAt = handle.deps.now() + 2_000;
+      }
+      return {
+        kind: "error",
+        campaignId: handle.campaignId,
+        message: error instanceof Error ? error.message : "Campaign refill failed.",
+      };
+    })
+    .finally(() => {
+      if (registry().get(handle.key) !== handle) return;
+      handle.refillPromise = null;
+      handle.refillController = null;
+      schedule(handle, 0);
+    });
+  handle.refillPromise = lifecycle;
+  return true;
+}
+
 async function stopExecution(
   input: { cwd: string; wikiDir: string; reason: CoverageCampaignStopReason; expectedCampaignId?: string },
   deps: CoverageCampaignSupervisorDeps,
   forceCancel = false,
+  skipRefillDrain = false,
 ): Promise<CoverageCampaignRecord | null> {
   const current = await readCoverageCampaign(input.wikiDir);
   if (!current) return null;
   if (input.expectedCampaignId && current.id !== input.expectedCampaignId) return current;
+
+  // Durable Stop is the first mutation. Refill abort/drain happens only after
+  // the record is terminal, so no asynchronous lane can observe an active
+  // campaign while Stop is waiting for provider cleanup.
   const alreadyStopped = current.status === "stopped";
   const stopped = alreadyStopped
     ? current
     : await stopCoverageCampaign(input.wikiDir, input.reason, deps.now(), input.expectedCampaignId);
   if (input.expectedCampaignId && (!stopped || stopped.id !== input.expectedCampaignId)) return stopped;
+
+  if (!skipRefillDrain) {
+    const active = activeHandle(input.wikiDir);
+    if (active && (!input.expectedCampaignId || active.campaignId === input.expectedCampaignId)) {
+      active.refillController?.abort();
+      const refill = active.refillPromise;
+      if (refill) {
+        try {
+          await refill;
+        } catch {
+          // Durable Stop remains authoritative even when refill cleanup reports
+          // an adapter/provider error.
+        }
+      }
+    }
+  }
+
   const state = deps.getState(input.cwd);
   const rollbackIds = state.batch
     .filter((page) => page.status === "queued" || page.status === "running" || page.status === "failed")
@@ -256,13 +411,17 @@ async function stopExecution(
   } catch (error) {
     console.error("[coverage-campaign] failed to return queue proposals to ready:", error);
   }
-  const handle = activeHandle(input.wikiDir);
-  if (handle && (!input.expectedCampaignId || handle.campaignId === input.expectedCampaignId)) {
-    clearHandle(handle);
+  // A lifecycle-internal limit Stop must not clear its own full promise. Its
+  // finally handler will release it, and a later tick can clear the stopped
+  // process handle. External Stop has already drained before reaching here.
+  if (!skipRefillDrain) {
+    const handle = activeHandle(input.wikiDir);
+    if (handle && (!input.expectedCampaignId || handle.campaignId === input.expectedCampaignId)) {
+      clearHandle(handle);
+    }
   }
   return stopped;
 }
-
 async function startNextBatch(handle: CampaignHandle): Promise<void> {
   // Claim the batch and increment its durable counter under the same lock as
   // Stop. A Stop that wins first leaves no running claim to launch.
@@ -306,13 +465,13 @@ async function tick(handle: CampaignHandle): Promise<void> {
   try {
     let campaign = await readCoverageCampaign(handle.wikiDir);
     if (!campaign) {
-      clearHandle(handle);
+      await drainAndClearHandle(handle);
       return;
     }
     if (campaign.id !== handle.campaignId) {
       // A stale process handle must never drive or stop a replacement
       // campaign that owns this wiki directory now.
-      clearHandle(handle);
+      await drainAndClearHandle(handle);
       return;
     }
     let queue = campaign.status === "stopped" ? null : await refreshQueue(handle);
@@ -320,11 +479,11 @@ async function tick(handle: CampaignHandle): Promise<void> {
     // the pre-refresh snapshot after that asynchronous boundary.
     const refreshedCampaign = await readCoverageCampaign(handle.wikiDir);
     if (!refreshedCampaign) {
-      clearHandle(handle);
+      await drainAndClearHandle(handle);
       return;
     }
     if (refreshedCampaign.id !== handle.campaignId) {
-      clearHandle(handle);
+      await drainAndClearHandle(handle);
       return;
     }
     campaign = refreshedCampaign;
@@ -339,7 +498,7 @@ async function tick(handle: CampaignHandle): Promise<void> {
           true,
         );
       } else {
-        clearHandle(handle);
+        await drainAndClearHandle(handle);
       }
       return;
     }
@@ -349,6 +508,18 @@ async function tick(handle: CampaignHandle): Promise<void> {
         handle.deps,
       );
       return;
+    }
+    // The queue lane may run alongside an active foreground batch. Once an
+    // approval drains into batching, do not wait for the next summary before
+    // restoring reviewable stock; the single-flight handle prevents duplicate
+    // scout calls while generation is in progress.
+    if (
+      queue &&
+      queue.counts.approved === 0 &&
+      queue.counts.ready < campaign.queueStock &&
+      state.phase === "batching"
+    ) {
+      if (await startRefill(handle, campaign, queue)) return;
     }
     if (state.phase === "review") {
       if (queue && queue.counts.approved > 0 && (campaign.status === "waiting-review" || campaign.status === "running")) {
@@ -371,6 +542,9 @@ async function tick(handle: CampaignHandle): Promise<void> {
         await drainApproved(handle, queue);
         return;
       }
+      if (queue && queue.counts.approved === 0 && queue.counts.ready < campaign.queueStock) {
+        if (await startRefill(handle, campaign, queue)) return;
+      }
       if (!queue || (queue.counts.approved === 0 && queue.counts.generating === 0)) {
         if (campaign.status === "running") {
           await updateCoverageCampaign(handle.wikiDir, (record) =>
@@ -389,7 +563,7 @@ async function tick(handle: CampaignHandle): Promise<void> {
     }
     if (
       campaign.status === "waiting-review" &&
-      (state.phase === "surveying" || state.phase === "outlining" || state.phase === "batching")
+      state.phase === "batching"
     ) {
       await updateCoverageCampaign(handle.wikiDir, (record) =>
         record.id !== handle.campaignId || record.status !== "waiting-review"
@@ -402,10 +576,26 @@ async function tick(handle: CampaignHandle): Promise<void> {
       );
       return;
     }
-    if (state.phase === "summary" && campaign.status === "running") {
+    if (
+      state.phase === "summary" &&
+      (campaign.status === "running" || campaign.status === "waiting-review")
+    ) {
       if (queue && queue.counts.approved > 0) {
+        if (campaign.status === "waiting-review") {
+          await resumeCoverageCampaignForApproval(handle.wikiDir, handle.deps.now(), handle.campaignId);
+        }
         await startNextBatch(handle);
         return;
+      }
+      if (state.outcome?.kind === "no-gaps" || state.outcome?.kind === "no-proposals") {
+        await stopExecution(
+          { cwd: handle.cwd, wikiDir: handle.wikiDir, reason: "no-work", expectedCampaignId: handle.campaignId },
+          handle.deps,
+        );
+        return;
+      }
+      if (queue && queue.counts.approved === 0 && queue.counts.ready < campaign.queueStock) {
+        if (await startRefill(handle, campaign, queue)) return;
       }
       if (queue && queue.counts.ready > 0 && queue.counts.generating === 0) {
         await updateCoverageCampaign(handle.wikiDir, (record) =>
@@ -416,13 +606,6 @@ async function tick(handle: CampaignHandle): Promise<void> {
                 status: "waiting-review",
                 updatedAt: new Date(handle.deps.now()).toISOString(),
               },
-        );
-        return;
-      }
-      if (state.outcome?.kind === "no-gaps" || state.outcome?.kind === "no-proposals") {
-        await stopExecution(
-          { cwd: handle.cwd, wikiDir: handle.wikiDir, reason: "no-work", expectedCampaignId: handle.campaignId },
-          handle.deps,
         );
         return;
       }
@@ -441,7 +624,9 @@ function schedule(handle: CampaignHandle, delayMs = handle.deps.pollMs): void {
   if (registry().get(handle.key) !== handle || handle.timer) return;
   handle.timer = handle.deps.setTimer(() => {
     handle.timer = null;
-    void tick(handle).finally(() => schedule(handle));
+    void tick(handle)
+      .catch((error) => console.error("[coverage-campaign] tick failed:", error))
+      .finally(() => schedule(handle));
   }, Math.max(0, delayMs));
 }
 
@@ -455,7 +640,7 @@ function scheduleDeadline(handle: CampaignHandle, campaign: CoverageCampaignReco
       void stopExecution(
         { cwd: handle.cwd, wikiDir: handle.wikiDir, reason: "time-limit", expectedCampaignId: handle.campaignId },
         handle.deps,
-      );
+      ).catch((error) => console.error("[coverage-campaign] deadline Stop failed:", error));
       return;
     }
     const delay = Math.min(COVERAGE_CAMPAIGN_MAX_TIMER_MS, remaining);
@@ -483,7 +668,7 @@ export async function inspectCoverageCampaign(input: {
   ) {
     return campaign;
   }
-  if (handle && handle.campaignId !== campaign.id) clearHandle(handle);
+  if (handle && handle.campaignId !== campaign.id) await drainAndClearHandle(handle);
   return stopCoverageCampaign(input.wikiDir, "application-restarted");
 }
 
@@ -501,6 +686,9 @@ export async function launchCoverageCampaign(
       "agentCalls, estimatedTokens, and elapsedMs must be positive integers",
     );
   }
+  if (input.queueStock !== undefined && (!Number.isSafeInteger(input.queueStock) || input.queueStock <= 0)) {
+    throw new CoverageCampaignSupervisorError("bad-request", "queueStock must be a positive integer");
+  }
   const deps = { ...defaultDeps, ...injected };
   // Launch never repairs an orphan active record. Only GET/inspect performs
   // restart recovery; a second launch must remain a singleton conflict.
@@ -508,6 +696,10 @@ export async function launchCoverageCampaign(
   if (isCoverageCampaignActive(existing)) {
     throw new CoverageCampaignSupervisorError("conflict", "A Coverage campaign is already active");
   }
+  // A durable Stop may have happened outside this process. Drain any old
+  // refill before installing a replacement handle for the same wiki dir.
+  const orphan = activeHandle(input.wikiDir);
+  if (orphan) await drainAndClearHandle(orphan);
   let campaign: CoverageCampaignRecord;
   try {
     campaign = await createCoverageCampaign(input.wikiDir, {
@@ -516,6 +708,7 @@ export async function launchCoverageCampaign(
       model: input.model ?? null,
       effort: input.effort ?? null,
       envelope: input.envelope,
+      queueStock: input.queueStock,
       now: deps.now(),
     });
   } catch (error) {
@@ -543,6 +736,9 @@ export async function launchCoverageCampaign(
     busy: false,
     cancelIssued: false,
     lastSummarySignature: null,
+    refillPromise: null,
+    refillController: null,
+    refillRetryAt: 0,
   };
   registry().set(handle.key, handle);
   scheduleDeadline(handle, campaign);
@@ -581,7 +777,11 @@ export async function markCoverageCampaignApproved(wikiDir: string): Promise<Cov
 /** Wake the process-local supervisor after a queue approval. */
 export async function wakeCoverageCampaignSupervisor(wikiDir: string): Promise<void> {
   const handle = activeHandle(wikiDir);
-  if (!handle || handle.busy) return;
+  if (!handle) return;
+  // An explicit queue mutation is a new eligibility observation; do not let a
+  // prior no-eligible cooldown delay the approval/decline wake path.
+  handle.refillRetryAt = 0;
+  if (handle.busy) return;
   if (handle.timer) {
     handle.deps.clearTimer(handle.timer);
     handle.timer = null;
@@ -595,7 +795,13 @@ export async function runCoverageCampaignTickForTests(wikiDir: string): Promise<
   if (handle) await tick(handle);
 }
 
+/** Test seam: await every in-flight refill side effect before removing handles. */
+export async function drainCoverageCampaignSupervisorsForTests(): Promise<void> {
+  const handles = Array.from(registry().values());
+  await Promise.all(handles.map((handle) => drainAndClearHandle(handle)));
+}
+
 /** Test seam: remove process handles without touching durable records. */
-export function clearCoverageCampaignSupervisorsForTests(): void {
-  for (const handle of registry().values()) clearHandle(handle);
+export async function clearCoverageCampaignSupervisorsForTests(): Promise<void> {
+  await drainCoverageCampaignSupervisorsForTests();
 }
