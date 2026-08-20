@@ -33,6 +33,8 @@
  */
 
 import { resolveAgent as resolveAgentImpl, type ResolveAgentResult } from "@/lib/agents";
+import { activeCoverageCampaignAgent } from "./coverage-campaign-agent";
+import { readCoverageCampaign } from "./coverage-campaign-store";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { roleOf } from "./schema";
 import { readPage } from "./read";
@@ -223,6 +225,8 @@ function initialize(
   preparedRun: PreparedPlanningRun,
   planningDecisions: PlanningDecision[] = [],
   preparationMs = 0,
+  runAgent?: { id: string; model: string | null; effort: string | null },
+  campaignId?: string,
 ): void {
   resetState(cwd);
   recordPlanningPreparation(cwd, preparationMs);
@@ -234,6 +238,9 @@ function initialize(
     preparedRun,
     planningDecisions,
     outcome: undefined,
+    ...(runAgent
+      ? { runAgent: { ...runAgent, ...(campaignId ? { campaignId } : {}) } }
+      : {}),
   });
 }
 
@@ -244,6 +251,7 @@ function spawnPipeline(input: {
   preparedRun: PreparedPlanningRun;
   agent: Extract<ResolveAgentResult, { ok: true }>["agent"];
   deps: PlanningDeps;
+  campaignId?: string;
   reuseSurvey?: boolean;
 }): void {
   patchState(input.cwd, {
@@ -251,6 +259,7 @@ function spawnPipeline(input: {
       id: input.agent.id,
       model: input.agent.model,
       effort: input.agent.effort,
+      ...(input.campaignId ? { campaignId: input.campaignId } : {}),
     },
   });
   void input.deps
@@ -279,6 +288,7 @@ export async function startPlanning(
     intent?: PlanningIntent;
     scoutBudget?: number;
     pageBudget?: number;
+    campaignId?: string;
   },
   deps: PlanningDeps = defaultDeps,
 ): Promise<PlanningResult> {
@@ -286,9 +296,21 @@ export async function startPlanning(
   const intent = input.intent ?? { kind: "default" };
   const checkedBudgets = budgets(input);
   if (!checkedBudgets.ok) return checkedBudgets.result;
+  if (input.campaignId) {
+    const campaign = await readCoverageCampaign(input.wikiDir);
+    if (!campaign || campaign.id !== input.campaignId || campaign.status !== "running") {
+      return fail("conflict", "Coverage campaign is no longer active.");
+    }
+  }
 
   const resolved = await deps.resolveAgent(input.agentId, input.model, input.effort);
   if (!resolved.ok) return agentError(resolved);
+  const runAgent = await activeCoverageCampaignAgent(resolved.agent, {
+    cwd: input.cwd,
+    wikiDir: input.wikiDir,
+    expectedCampaignId: input.campaignId,
+  });
+  const runAgentProvenance = { id: runAgent.id, model: runAgent.model, effort: runAgent.effort };
   const current = getState(input.cwd);
   if (!isTerminal(current.phase)) {
     return fail(
@@ -317,8 +339,8 @@ export async function startPlanning(
   if (fresh) {
     const scope: PlanningScope = { kind: "bootstrap" };
     const preparedRun: PreparedPlanningRun = { kind: "bootstrap" };
-    initialize(input.cwd, existingPages, scope, preparedRun, [], Date.now() - preparationStartedAt);
-    spawnPipeline({ ...input, existingPages, preparedRun, agent: resolved.agent, deps });
+    initialize(input.cwd, existingPages, scope, preparedRun, [], Date.now() - preparationStartedAt, runAgentProvenance, input.campaignId);
+    spawnPipeline({ ...input, existingPages, preparedRun, agent: runAgent, deps });
     return ok(input.cwd);
   }
 
@@ -349,8 +371,10 @@ export async function startPlanning(
       preparedRun,
       planningDecisions,
       Date.now() - preparationStartedAt,
+      runAgentProvenance,
+      input.campaignId,
     );
-    spawnPipeline({ ...input, existingPages, preparedRun, agent: resolved.agent, deps });
+    spawnPipeline({ ...input, existingPages, preparedRun, agent: runAgent, deps });
     return ok(input.cwd);
   }
 
@@ -427,6 +451,8 @@ export async function startPlanning(
       preparedRun,
       planningDecisions,
       Date.now() - preparationStartedAt,
+      runAgentProvenance,
+      input.campaignId,
     );
     patchState(input.cwd, { outcome: { kind: "no-gaps", ...graph.report.totals } });
     transitionPhase(input.cwd, "summary");
@@ -561,6 +587,8 @@ export async function startPlanning(
       preparedRun,
       planningDecisions,
       Date.now() - preparationStartedAt,
+      runAgentProvenance,
+      input.campaignId,
     );
     patchState(input.cwd, {
       outcome: {
@@ -689,6 +717,8 @@ export async function startPlanning(
     preparedRun,
     planningDecisions,
     Date.now() - preparationStartedAt,
+    runAgentProvenance,
+    input.campaignId,
   );
   if (reusableDrafts.length > 0) {
     patchState(input.cwd, { draftPages: reusableDrafts, outcome: undefined });
@@ -701,7 +731,7 @@ export async function startPlanning(
     ) {
       void deps.runScoutAhead({
         projectPath: input.cwd,
-        agent: resolved.agent,
+        agent: runAgent,
         cwd: input.cwd,
         wikiDir: input.wikiDir,
         slices: preparedRun.aheadSlices,
@@ -714,7 +744,7 @@ export async function startPlanning(
     }
     return ok(input.cwd);
   }
-  spawnPipeline({ ...input, existingPages, preparedRun, agent: resolved.agent, deps });
+  spawnPipeline({ ...input, existingPages, preparedRun, agent: runAgent, deps });
   return ok(input.cwd);
 }
 

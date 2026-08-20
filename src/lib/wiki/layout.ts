@@ -139,3 +139,13 @@ export function sliceExhaustionLockDir(wikiDir: string): string {
  * after Planning rather than after the slice it records. */
 export const planningExhaustionPath = sliceExhaustionPath;
 export const planningExhaustionLockDir = sliceExhaustionLockDir;
+
+/** Durable Coverage campaign supervisor record; never committed wiki truth. */
+export function coverageCampaignPath(wikiDir: string): string {
+  return join(cacheDir(wikiDir), "coverage-campaign.json");
+}
+
+/** Cross-process lock for Coverage campaign singleton and reservations. */
+export function coverageCampaignLockDir(wikiDir: string): string {
+  return join(locksDir(wikiDir), "coverage-campaign");
+}

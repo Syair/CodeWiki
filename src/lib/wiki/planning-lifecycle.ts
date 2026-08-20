@@ -67,6 +67,8 @@ import {
   updateProposalBacklogStatus,
 } from "./proposal-backlog";
 import { cancelScoutAhead, startScoutAhead } from "./scout-ahead";
+import { activeCoverageCampaignAgent } from "./coverage-campaign-agent";
+import { refreshCoverageCampaign, resumeCoverageCampaignForApproval, stopCoverageCampaign } from "./coverage-campaign-store";
 
 /* ------------------------------------------------------------------------ */
 /* Injected seam — background runners + agent resolution                     */
@@ -127,6 +129,7 @@ export async function approveOutline(
     model?: string;
     effort?: string;
     pageIds: string[];
+    campaignId?: string;
   },
   deps: PlanningLifecycleDeps = defaultDeps,
 ): Promise<PlanningResult> {
@@ -174,19 +177,35 @@ export async function approveOutline(
     return fail("bad-request", "No matching draft pages to approve");
   }
 
+  const expectedCampaignId = input.campaignId ?? state.runAgent?.campaignId;
+  if (expectedCampaignId) await refreshCoverageCampaign(wikiDir);
+
+  const resumed = expectedCampaignId
+    ? await resumeCoverageCampaignForApproval(wikiDir, Date.now(), expectedCampaignId)
+    : null;
+  if (expectedCampaignId && (!resumed || resumed.id !== expectedCampaignId || resumed.status !== "running")) {
+    return fail("conflict", "Coverage campaign is no longer active.");
+  }
+  const generationAgent = await activeCoverageCampaignAgent(resolved.agent, {
+    cwd,
+    wikiDir,
+    expectedCampaignId,
+  });
+
   patchState(cwd, {
     batch: seeded,
     runAgent: {
-      id: resolved.agent.id,
-      model: resolved.agent.model,
-      effort: resolved.agent.effort,
+      id: generationAgent.id,
+      model: generationAgent.model,
+      effort: generationAgent.effort,
+      ...(expectedCampaignId ? { campaignId: expectedCampaignId } : {}),
     },
   });
   recordPlanningApprovedPages(cwd, seeded.length);
   newAbortController(cwd);
   transitionPhase(cwd, "batching");
 
-  const generation = deps.runBatch({ projectPath: cwd, agent: resolved.agent, cwd, wikiDir });
+  const generation = deps.runBatch({ projectPath: cwd, agent: generationAgent, cwd, wikiDir });
   void generation.catch((err) => {
       console.error("[outline-ops] batch runner crashed:", err);
       setError(cwd, err instanceof Error ? err.message : String(err));
@@ -200,7 +219,7 @@ export async function approveOutline(
   ) {
     void deps.runScoutAhead({
       projectPath: cwd,
-      agent: resolved.agent,
+      agent: generationAgent,
       cwd,
       wikiDir,
       slices: prepared.aheadSlices,
@@ -239,6 +258,13 @@ export async function retryOutlinePage(
   }
   const page = state.batch.find((p) => p.id === pageId);
   if (!page) return fail("not-found", "Batch page not found");
+  const expectedCampaignId = state.runAgent?.campaignId;
+  if (expectedCampaignId) {
+    const campaign = await refreshCoverageCampaign(wikiDir);
+    if (!campaign || campaign.id !== expectedCampaignId || campaign.status !== "running") {
+      return fail("conflict", "Coverage campaign is no longer active.");
+    }
+  }
   if (page.status !== "failed") {
     return fail(
       "conflict",
@@ -255,12 +281,19 @@ export async function retryOutlinePage(
   // for a second retry launched while the first is still generating.
   const live = getAbortController(cwd);
   if (!live || live.signal.aborted) newAbortController(cwd);
-  // A retry may run under a different picked model than the original batch.
+  // A retry may run under a different picked model than the original batch,
+  // while retaining the original campaign provenance and hard envelope.
+  const retryAgent = await activeCoverageCampaignAgent(resolved.agent, {
+    cwd,
+    wikiDir,
+    expectedCampaignId,
+  });
   patchState(cwd, {
     runAgent: {
-      id: resolved.agent.id,
-      model: resolved.agent.model,
-      effort: resolved.agent.effort,
+      id: retryAgent.id,
+      model: retryAgent.model,
+      effort: retryAgent.effort,
+      ...(expectedCampaignId ? { campaignId: expectedCampaignId } : {}),
     },
   });
 
@@ -268,7 +301,7 @@ export async function retryOutlinePage(
     .retryOnePage({
       projectPath: cwd,
       pageId,
-      agent: resolved.agent,
+      agent: retryAgent,
       cwd,
       wikiDir,
     })
@@ -394,6 +427,7 @@ export async function approveOutlineWithBacklog(
     model?: string;
     effort?: string;
     pageIds: string[];
+    campaignId?: string;
   },
   deps: PlanningLifecycleDeps = defaultDeps,
 ): Promise<PlanningResult> {
@@ -448,6 +482,11 @@ export async function cancelOutlineWithThroughput(input: {
   cwd: string;
   wikiDir: string;
 }): Promise<PlanningResult> {
+  try {
+    await stopCoverageCampaign(input.wikiDir, "cancelled");
+  } catch (error) {
+    console.error("[outline-ops] failed to stop Coverage campaign:", error);
+  }
   const phase = getState(input.cwd).phase;
   if (phase === "review") {
     try {
