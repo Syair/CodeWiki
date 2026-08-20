@@ -230,7 +230,7 @@ export function IdleView({
               {queueSummary.remainingLiveGaps} live gaps remain
             </span>
           </div>
-          <div className="mt-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+          <div className="mt-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-5">
             <QueueMetric label="ready" value={queueSummary.readyProposals} />
             <QueueMetric
               label="stale / updating"
@@ -238,6 +238,7 @@ export function IdleView({
             />
             <QueueMetric label="Areas" value={queueSummary.areasRepresented} />
             <QueueMetric label="target gaps" value={queueSummary.targetGapsRepresented} />
+            <QueueMetric label="exhausted" value={queueSummary.exhaustedSlices} />
           </div>
           <div className="mt-4 flex items-center justify-between gap-3 border-t border-border pt-3">
             <span className="text-xs text-muted-foreground">Review batch</span>

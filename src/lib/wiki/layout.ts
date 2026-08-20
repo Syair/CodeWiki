@@ -124,3 +124,18 @@ export function expandLockDir(wikiDir: string): string {
 export function expandBudgetPath(wikiDir: string): string {
   return join(locksDir(wikiDir), "expand-budget.json");
 }
+
+/** Durable machine-local no-yield slice evidence; never committed wiki truth. */
+export function sliceExhaustionPath(wikiDir: string): string {
+  return join(cacheDir(wikiDir), "slice-exhaustion.json");
+}
+
+/** Cross-process lock for slice-exhaustion read-modify-write cycles. */
+export function sliceExhaustionLockDir(wikiDir: string): string {
+  return join(locksDir(wikiDir), "slice-exhaustion");
+}
+
+/** Backwards/terminology-friendly aliases for callers that name the artifact
+ * after Planning rather than after the slice it records. */
+export const planningExhaustionPath = sliceExhaustionPath;
+export const planningExhaustionLockDir = sliceExhaustionLockDir;

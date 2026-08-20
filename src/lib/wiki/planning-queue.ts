@@ -11,6 +11,7 @@ export type PlanningQueueSummary = {
   areasRepresented: number;
   targetGapsRepresented: number;
   remainingLiveGaps: number;
+  exhaustedSlices: number;
 };
 
 function inScope(entry: ProposalBacklogEntry, eligible: Set<string>): boolean {
@@ -22,6 +23,8 @@ export function summarizePlanningQueue(input: {
   eligibleSliceIds: readonly string[];
   liveGapFiles: readonly string[];
   updatingSliceIds?: readonly string[];
+  /** Exhausted entries already refreshed against current evidence. */
+  exhaustedSliceIds?: readonly string[];
 }): PlanningQueueSummary {
   const eligible = new Set(input.eligibleSliceIds);
   const gaps = new Set(input.liveGapFiles);
@@ -37,6 +40,9 @@ export function summarizePlanningQueue(input: {
     (input.updatingSliceIds ?? []).filter((sliceId) => eligible.has(sliceId)),
   );
   const staleNotUpdating = [...staleSlices].filter((sliceId) => !updating.has(sliceId));
+  const exhausted = new Set(
+    (input.exhaustedSliceIds ?? []).filter((sliceId) => eligible.has(sliceId)),
+  );
   return {
     readyProposals: ready.length,
     staleProposals: stale.length,
@@ -45,5 +51,6 @@ export function summarizePlanningQueue(input: {
     areasRepresented: areas.size,
     targetGapsRepresented: targets.size,
     remainingLiveGaps: gaps.size,
+    exhaustedSlices: exhausted.size,
   };
 }

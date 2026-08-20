@@ -45,6 +45,11 @@ import {
   selectPlanningSlices,
   type PlanningSlice,
 } from "./planning-slices";
+import { scoutEvidenceHashForSlice } from "./scout-run";
+import {
+  filterExhaustedSlices,
+  refreshSliceExhaustion,
+} from "./slice-exhaustion";
 import { newBatchRunId, prepareFrontierBatch } from "./handoff-frontier";
 import { buildPlanningBrief } from "./planning-brief";
 import { DEFAULT_PAGE_BUDGET } from "./merge-run";
@@ -180,6 +185,35 @@ function batchInfo(
     gapsConsidered: graph.report.gaps.length,
     targetAreas,
   };
+}
+
+/**
+ * Fingerprint every candidate slice before selection. Concurrency is bounded
+ * so a large repository cannot turn the pre-selection evidence pass into an
+ * unbounded descriptor burst. A failed fingerprint is omitted and therefore
+ * fails open to live planning work.
+ */
+async function currentSliceEvidenceHashes(
+  cwd: string,
+  slices: readonly PlanningSlice[],
+): Promise<Map<string, string>> {
+  const hashes = new Map<string, string>();
+  let cursor = 0;
+  const width = Math.min(8, Math.max(1, slices.length));
+  const worker = async (): Promise<void> => {
+    while (true) {
+      const index = cursor++;
+      if (index >= slices.length) return;
+      const slice = slices[index];
+      try {
+        hashes.set(slice.id, await scoutEvidenceHashForSlice(slice, cwd));
+      } catch {
+        // A hash failure must never hide a slice from the next scout.
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: width }, () => worker()));
+  return hashes;
 }
 
 function initialize(
@@ -412,8 +446,21 @@ export async function startPlanning(
       )
     : repositorySlices;
 
+  // Exhaustion is checked before the frontier flow lane and before ordinary
+  // selection, so an unchanged no-yield slice never reaches runScouts.
+  const currentEvidenceHashes = await currentSliceEvidenceHashes(input.cwd, allSlices);
+  await refreshSliceExhaustion({
+    wikiDir: input.wikiDir,
+    slices: allSlices,
+    evidenceHashFor: async (slice) => {
+      const hash = currentEvidenceHashes.get(slice.id);
+      if (!hash) throw new Error(`Evidence hash unavailable for ${slice.id}`);
+      return hash;
+    },
+  });
+
   /* COD-109: the cross-batch Handoff frontier. At preparation the frontier is
-     reconciled against the live slices, selectively staled against changed
+     reconciled against the current repository slices, selectively staled against changed
      evidence, seeded with mechanical import-boundary entries, exact-matched,
      and asked for a bounded flow lane. Failures fall back to pure breadth —
      the frontier can never break Planning. Area-scoped plans skip the flow
@@ -431,34 +478,106 @@ export async function startPlanning(
     cwd: input.cwd,
     runId: frontierRunId,
     scope: overview ? "area" : "batch",
+    // Frontier reconciliation uses the complete repository slice set as
+    // structural truth. Exhaustion only gates which repository slices are
+    // selected for scouts below; it must not stale a matched source Area.
     slices: repositorySlices,
     edges: graph.edges,
     liveGaps: new Set(graph.report.gaps.map((gap) => gap.path)),
     scoutBudget: checkedBudgets.scoutBudget,
   });
-  const flowIds = new Set(flowSlices.map((slice) => slice.id));
+  // Frontier flow may synthesize a boundary slice whose id is not present in
+  // the repository slice list. Hash and filter that lane independently; an
+  // unavailable hash is fail-open so a valid workflow is never dropped.
+  const flowEvidenceHashes = await currentSliceEvidenceHashes(input.cwd, flowSlices);
+  const candidateEvidenceHashes = new Map(currentEvidenceHashes);
+  for (const [sliceId, hash] of flowEvidenceHashes) candidateEvidenceHashes.set(sliceId, hash);
+  const refreshedExhaustion = await refreshSliceExhaustion({
+    wikiDir: input.wikiDir,
+    slices: [...allSlices, ...flowSlices],
+    evidenceHashFor: async (slice) => {
+      const hash = candidateEvidenceHashes.get(slice.id);
+      if (!hash) throw new Error(`Evidence hash unavailable for ${slice.id}`);
+      return hash;
+    },
+  });
+  const liveSlices = filterExhaustedSlices(
+    allSlices,
+    refreshedExhaustion.store.entries,
+    candidateEvidenceHashes,
+  );
+  const liveFlowSlices = filterExhaustedSlices(
+    flowSlices,
+    refreshedExhaustion.store.entries,
+    candidateEvidenceHashes,
+  );
+  const flowIds = new Set(liveFlowSlices.map((slice) => slice.id));
   const selectedBase = overview
-    ? allSlices
+    ? liveSlices
     : [
-        ...flowSlices,
+        ...liveFlowSlices,
         ...selectPlanningSlices(
-          allSlices.filter((slice) => !flowIds.has(slice.id)),
+          liveSlices.filter((slice) => !flowIds.has(slice.id)),
           {
-            scoutBudget: Math.max(0, checkedBudgets.scoutBudget - flowSlices.length),
+            scoutBudget: Math.max(0, checkedBudgets.scoutBudget - liveFlowSlices.length),
             progress: progressByArea(graph.report.areas),
           },
         ),
       ];
 
   if (selectedBase.length === 0) {
-    return fail("internal", "No Planning slices could be built from the current gaps.");
+    // A live gap set can be intentionally exhausted at its current evidence.
+    // Treat that as a truthful no-proposals result, not as a planning error;
+    // the next source/evidence change will revive the slice.
+    const coverage = coverageSnapshot(graph, []);
+    const batch: PlanningBatchInfo = {
+      slicesAnalyzed: 0,
+      areasAnalyzed: 0,
+      gapsConsidered: graph.report.gaps.length,
+      targetAreas: {},
+    };
+    const scope: PlanningScope = overview
+      ? {
+          kind: "area",
+          coverage,
+          batch,
+          partitionDrift: graph.report.totals.unmapped > 0,
+          parentId: overview.id!,
+          overviewSlug: (intent as Extract<PlanningIntent, { kind: "area" }>).slug,
+          areaTitle: overview.title,
+        }
+      : { kind: "batch", coverage, batch, partitionDrift: graph.report.totals.unmapped > 0 };
+    const preparedRun: PreparedPlanningRun = {
+      kind: overview ? "area" : "batch",
+      slices: [],
+      pageBudget: checkedBudgets.pageBudget,
+      brief: buildPlanningBrief({ map: graph.map }),
+      map: graph.map,
+    };
+    initialize(
+      input.cwd,
+      existingPages,
+      scope,
+      preparedRun,
+      planningDecisions,
+      Date.now() - preparationStartedAt,
+    );
+    patchState(input.cwd, {
+      outcome: {
+        kind: "no-proposals",
+        gapsConsidered: graph.report.gaps.length,
+        hiddenByDecisions: 0,
+      },
+    });
+    transitionPhase(input.cwd, "summary");
+    return ok(input.cwd);
   }
   const selected = selectedBase;
   const selectedIds = new Set(selected.map((slice) => slice.id));
   const aheadSlices = overview
     ? []
     : selectPlanningSlices(
-        allSlices.filter((slice) => !selectedIds.has(slice.id)),
+        liveSlices.filter((slice) => !selectedIds.has(slice.id)),
         {
           scoutBudget: checkedBudgets.scoutBudget,
           progress: progressByArea(graph.report.areas),
@@ -544,7 +663,7 @@ export async function startPlanning(
         .flatMap((entry) => entry.evidence?.sourceSliceIds ?? []),
     );
     const updateSlices = selectPlanningSlices(
-      allSlices.filter((slice) => !readySliceIds.has(slice.id)),
+      liveSlices.filter((slice) => !readySliceIds.has(slice.id)),
       {
         scoutBudget: checkedBudgets.scoutBudget,
         progress: progressByArea(graph.report.areas),
@@ -607,6 +726,7 @@ const emptyQueueSummary = (remainingLiveGaps = 0): PlanningQueueSummary => ({
   areasRepresented: 0,
   targetGapsRepresented: 0,
   remainingLiveGaps,
+  exhaustedSlices: 0,
 });
 
 /** Agent-free product summary for the established-wiki Plan entry surface. */
@@ -624,6 +744,16 @@ export async function inspectPlanningQueue(
     areas: graph.report.areas,
     map: graph.map,
   });
+  const currentEvidenceHashes = await currentSliceEvidenceHashes(input.cwd, slices);
+  const refreshedExhaustion = await refreshSliceExhaustion({
+    wikiDir: input.wikiDir,
+    slices,
+    evidenceHashFor: async (slice) => {
+      const hash = currentEvidenceHashes.get(slice.id);
+      if (!hash) throw new Error(`Evidence hash unavailable for ${slice.id}`);
+      return hash;
+    },
+  });
   const decisions = prunePlanningDecisions(await deps.loadDecisions(input.cwd), graph.map);
   const entries = await refreshProposalBacklog({
     cwd: input.cwd,
@@ -638,6 +768,9 @@ export async function inspectPlanningQueue(
     eligibleSliceIds: slices.map((slice) => slice.id),
     liveGapFiles: graph.report.gaps.map((gap) => gap.path),
     updatingSliceIds: activeScoutAheadSliceIds(input.cwd),
+    exhaustedSliceIds: refreshedExhaustion.store.entries
+      .filter((entry) => currentEvidenceHashes.get(entry.sliceId) === entry.evidenceHash)
+      .map((entry) => entry.sliceId),
   });
 }
 
