@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowRight,
@@ -7,6 +8,7 @@ import {
   Loader2,
   RefreshCw,
   Sparkles,
+  X,
 } from "lucide-react";
 import type { CoverageScope, OutlinePhase, OutlineStateSnapshot } from "./types";
 import type { Agent } from "../use-agents";
@@ -25,6 +27,7 @@ import {
   type PlanningBatchPreset,
   type PlanningQueueSummary,
 } from "@/lib/wiki/planning-queue";
+import type { PlanningResidueReport } from "@/lib/wiki/planning-residue";
 import type { ScopedPlanLaunch } from "./PlanShell";
 
 export function ScopedPlanSkeleton({ launch }: { launch: ScopedPlanLaunch }) {
@@ -162,6 +165,165 @@ export function CancelStrip({
   );
 }
 
+type ResidueLoadState = "idle" | "loading" | "ready" | "error";
+
+const residueReasonLabels: Record<PlanningResidueReport["items"][number]["reason"], string> = {
+  "hidden-by-decision": "Hidden by Planning decision",
+  exhausted: "Exhausted at current evidence",
+  "awaiting-planning": "Awaiting Planning",
+};
+
+export function ResidueReportPanel() {
+  const [open, setOpen] = useState(false);
+  const [loadState, setLoadState] = useState<ResidueLoadState>("idle");
+  const [report, setReport] = useState<PlanningResidueReport | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  const closeReport = () => {
+    setOpen(false);
+    triggerRef.current?.focus();
+    queueMicrotask(() => triggerRef.current?.focus());
+  };
+
+  const toggleReport = () => {
+    if (open) {
+      closeReport();
+      return;
+    }
+    setLoadState("loading");
+    setReport(null);
+    setError(null);
+    setOpen(true);
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    void fetch("/api/outline/residue", { cache: "no-store" })
+      .then(async (response) => {
+        const payload: unknown = await response.json().catch(() => null);
+        if (!response.ok) {
+          const message =
+            typeof payload === "object" &&
+            payload !== null &&
+            "error" in payload &&
+            typeof payload.error === "string"
+              ? payload.error
+              : "Couldn’t load the Coverage residue report.";
+          throw new Error(message);
+        }
+        if (!payload || typeof payload !== "object" || !("items" in payload)) {
+          throw new Error("Couldn’t load the Coverage residue report.");
+        }
+        if (cancelled) return;
+        setReport(payload as PlanningResidueReport);
+        setLoadState("ready");
+      })
+      .catch((cause: unknown) => {
+        if (cancelled) return;
+        setError(cause instanceof Error ? cause.message : "Couldn’t load the Coverage residue report.");
+        setLoadState("error");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        id="coverage-residue-trigger"
+        type="button"
+        aria-expanded={open}
+        aria-controls="coverage-residue-panel"
+        onClick={toggleReport}
+        className="text-sm font-medium text-primary hover:underline"
+      >
+        Why isn&apos;t Coverage 100%?
+      </button>
+
+      {open && (
+        <div
+          id="coverage-residue-panel"
+          role="region"
+          aria-labelledby="coverage-residue-title"
+          className="w-full rounded-lg border border-border bg-background p-5 text-left shadow-sm"
+        >
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h2 id="coverage-residue-title" className="text-base font-semibold">
+                Why isn&apos;t Coverage 100%?
+              </h2>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Live reasons for every current non-Documented file. This report is never saved.
+              </p>
+            </div>
+            <button
+              type="button"
+              aria-label="Close Coverage residue report"
+              onClick={closeReport}
+              className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <X className="size-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          {loadState === "loading" && (
+            <div role="status" aria-live="polite" className="mt-5 flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+              Loading live residue…
+            </div>
+          )}
+
+          {loadState === "error" && (
+            <div role="alert" className="mt-5 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-900 dark:border-red-900 dark:bg-red-950/40 dark:text-red-100">
+              {error}
+            </div>
+          )}
+
+          {loadState === "ready" && report && (
+            <>
+              <div className="mt-5 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+                <ResidueMetric label="non-Documented" value={report.coverage.nonDocumented} />
+                <ResidueMetric label="hidden by decision" value={report.counts["hidden-by-decision"]} />
+                <ResidueMetric label="exhausted" value={report.counts.exhausted} />
+                <ResidueMetric label="awaiting Planning" value={report.counts["awaiting-planning"]} />
+              </div>
+              <div className="mt-5 max-h-80 overflow-y-auto rounded-md border border-border" aria-label="Coverage residue files">
+                {report.items.length === 0 ? (
+                  <p className="p-4 text-sm text-muted-foreground">Coverage is currently complete.</p>
+                ) : (
+                  <ul className="divide-y divide-border">
+                    {report.items.map((item) => (
+                      <li key={item.path} className="flex items-start justify-between gap-4 px-4 py-3 text-sm">
+                        <code className="min-w-0 break-all text-xs">{item.path}</code>
+                        <span className="shrink-0 text-right text-xs text-muted-foreground">
+                          {residueReasonLabels[item.reason]}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+function ResidueMetric({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="rounded-md bg-muted/30 px-3 py-2">
+      <div className="text-lg font-semibold tabular-nums text-foreground">{value}</div>
+      <div className="text-muted-foreground">{label}</div>
+    </div>
+  );
+}
+
 export function IdleView({
   agents,
   agent,
@@ -265,6 +427,8 @@ export function IdleView({
           </div>
         </div>
       )}
+
+      {isRegen && <ResidueReportPanel />}
 
       <Button
         size="lg"
