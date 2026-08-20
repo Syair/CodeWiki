@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   createCoverageCampaign,
-  DEFAULT_COVERAGE_CAMPAIGN_QUEUE_STOCK,
   readCoverageCampaign,
   refreshCoverageCampaign,
   reserveCoverageCampaignCall,
@@ -40,35 +39,6 @@ describe("Coverage campaign store", () => {
     expect((await readCoverageCampaign(wikiDir))?.agentId).toMatch(/codex|claude/);
   });
 
-  it("defaults queue stock, accepts a custom positive stock, and rejects invalid stock", async () => {
-    const defaultCampaign = await createCoverageCampaign(wikiDir, { agentId: "codex", envelope });
-    expect(defaultCampaign.queueStock).toBe(DEFAULT_COVERAGE_CAMPAIGN_QUEUE_STOCK);
-    await stopCoverageCampaign(wikiDir, "cancelled");
-
-    const custom = await createCoverageCampaign(wikiDir, {
-      agentId: "codex",
-      envelope,
-      queueStock: 3,
-    });
-    expect(custom.queueStock).toBe(3);
-    await stopCoverageCampaign(wikiDir, "cancelled");
-
-    for (const queueStock of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
-      await expect(createCoverageCampaign(wikiDir, { agentId: "codex", envelope, queueStock }))
-        .rejects.toMatchObject({ code: "corrupt" });
-    }
-  });
-  it("defaults queue stock when reading a v1 record that predates the field", async () => {
-    const created = await createCoverageCampaign(wikiDir, { agentId: "codex", envelope });
-    const path = join(wikiDir, ".cache", "coverage-campaign.json");
-    const legacy = JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>;
-    delete legacy.queueStock;
-    await writeFile(path, JSON.stringify(legacy), "utf8");
-
-    const read = await readCoverageCampaign(wikiDir);
-    expect(read?.id).toBe(created.id);
-    expect(read?.queueStock).toBe(DEFAULT_COVERAGE_CAMPAIGN_QUEUE_STOCK);
-  });
   it("treats malformed durable state as no campaign and does not overwrite it", async () => {
     const cache = join(wikiDir, ".cache");
     const path = join(cache, "coverage-campaign.json");

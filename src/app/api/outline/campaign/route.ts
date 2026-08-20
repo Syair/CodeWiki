@@ -18,7 +18,6 @@ const CampaignLaunchSchema = z.object({
   agentCalls: z.number().int().positive(),
   estimatedTokens: z.number().int().positive(),
   elapsedMinutes: z.number().int().positive(),
-  queueStock: z.number().int().positive().optional(),
   scoutBudget: z.number().int().positive().optional(),
   pageBudget: z.number().int().positive().optional(),
 });
@@ -54,7 +53,6 @@ export async function POST(req: Request) {
           estimatedTokens: body.estimatedTokens,
           elapsedMs: body.elapsedMinutes * 60_000,
         },
-        queueStock: body.queueStock,
         scoutBudget: body.scoutBudget,
         pageBudget: body.pageBudget,
       });

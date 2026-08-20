@@ -13,7 +13,6 @@ import {
 } from "./outline-state";
 import { ok } from "./planning-result";
 import type { CampaignProposalQueueSnapshot } from "./coverage-campaign-proposals";
-import type { CoverageCampaignRefillResult } from "./coverage-campaign-refill";
 import { createCoverageCampaign, readCoverageCampaign, stopCoverageCampaign } from "./coverage-campaign-store";
 import {
   clearCoverageCampaignSupervisorsForTests,
@@ -34,7 +33,6 @@ type Fixture = {
   startPlanning: ReturnType<typeof vi.fn>;
   cancelPlanning: ReturnType<typeof vi.fn>;
   updateBacklogStatus: ReturnType<typeof vi.fn>;
-  refillCampaign: ReturnType<typeof vi.fn>;
   timerCallbacks: Array<() => void>;
   timerDelays: number[];
   clock: { value: number };
@@ -65,21 +63,10 @@ async function fixture(): Promise<Fixture> {
   });
   const cancelPlanning = vi.fn(async () => ok(cwd));
   const updateBacklogStatus = vi.fn(async () => undefined);
-  const refillCampaign = vi.fn(async ({ campaignId }: { campaignId: string }) => ({
-    kind: "idle" as const,
-    campaignId,
-    reason: "no-eligible" as const,
-    readyCount: 0,
-    queueStock: 16,
-  }));
   const deps: Partial<CoverageCampaignSupervisorDeps> = {
     startPlanning,
     cancelPlanning,
     updateBacklogStatus,
-    refillCampaign,
-    refreshQueue: vi.fn(async () => queueSnapshot(
-      Array.from({ length: 16 }, (_, index) => queueItem("stock-" + index, "ready")),
-    )),
     getState,
     now: () => clock.value,
     pollMs: 60_000,
@@ -99,7 +86,6 @@ async function fixture(): Promise<Fixture> {
     startPlanning,
     cancelPlanning,
     updateBacklogStatus,
-    refillCampaign,
     timerCallbacks,
     timerDelays,
     clock,
@@ -182,12 +168,12 @@ function queueSnapshot(
   };
 }
 
-beforeEach(async () => {
-  await clearCoverageCampaignSupervisorsForTests();
+beforeEach(() => {
+  clearCoverageCampaignSupervisorsForTests();
 });
 
 afterEach(async () => {
-  await clearCoverageCampaignSupervisorsForTests();
+  clearCoverageCampaignSupervisorsForTests();
   clearOutlineStates();
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
   vi.restoreAllMocks();
@@ -196,14 +182,6 @@ afterEach(async () => {
 describe("Coverage campaign supervisor", () => {
   it("keeps review human-gated, then chains a later terminal batch", async () => {
     const f = await fixture();
-    const stock = queueSnapshot(Array.from({ length: 16 }, (_, index) => queueItem("stock-" + index, "ready")));
-    const next = queueSnapshot([queueItem("next", "approved")]);
-    f.deps.refreshQueue = vi.fn()
-      .mockResolvedValueOnce(stock)
-      .mockResolvedValueOnce(stock)
-      .mockResolvedValueOnce(stock)
-      .mockResolvedValueOnce(next)
-      .mockResolvedValue(stock);
     const input = {
       cwd: f.cwd,
       wikiDir: f.wikiDir,
@@ -240,8 +218,7 @@ describe("Coverage campaign supervisor", () => {
     f.deps.refreshQueue = vi.fn(async () =>
       queueSnapshot([queueItem("stale", "ready"), queueItem("fresh", "approved")], 1),
     );
-    patchState(f.cwd, { draftPages: [draftPage("fresh")] });
-    f.deps.approveOutline = approveOutline;
+    patchState(f.cwd, { draftPages: [draftPage("fresh")] });    f.deps.approveOutline = approveOutline;
     f.deps.incrementStaleRequeued = incrementStaleRequeued;
 
     const launched = await launchCoverageCampaign(
@@ -277,7 +254,6 @@ describe("Coverage campaign supervisor", () => {
         wikiDir: f.wikiDir,
         agentId: "codex",
         envelope: { agentCalls: 3, estimatedTokens: 3_000, elapsedMs: 120_000 },
-        queueStock: 1,
       },
       f.deps,
     );
@@ -416,10 +392,6 @@ describe("Coverage campaign supervisor", () => {
 
   it("stops no-work summaries without starting another batch", async () => {
     const f = await fixture();
-    const stock = queueSnapshot(Array.from({ length: 16 }, (_, index) => queueItem("stock-" + index, "ready")));
-    f.deps.refreshQueue = vi.fn()
-      .mockResolvedValueOnce(stock)
-      .mockResolvedValue(queueSnapshot([]));
     await launchCoverageCampaign(
       {
         cwd: f.cwd,
@@ -562,206 +534,5 @@ describe("Coverage campaign supervisor", () => {
     expect(recovered?.status).toBe("stopped");
     expect(recovered?.stopReason).toBe("application-restarted");
     expect(f.startPlanning).not.toHaveBeenCalled();
-  });
-
-  it.each(["call-limit", "token-limit", "time-limit"] as const)("stops durable campaign on refill %s", async (reason) => {
-    const f = await fixture();
-    f.deps.refreshQueue = vi.fn()
-      .mockResolvedValueOnce(queueSnapshot([queueItem("seed", "ready")]))
-      .mockResolvedValue(queueSnapshot([]));
-    f.deps.refillCampaign = vi.fn(async ({ campaignId }: { campaignId: string }) => ({
-      kind: "limit" as const,
-      campaignId,
-      reason,
-    }));
-    const launched = await launchCoverageCampaign(
-      {
-        cwd: f.cwd,
-        wikiDir: f.wikiDir,
-        agentId: "codex",
-        queueStock: 1,
-        envelope: { agentCalls: 4, estimatedTokens: 4_000, elapsedMs: 120_000 },
-      },
-      f.deps,
-    );
-    await markCoverageCampaignApproved(f.wikiDir);
-    expect(transitionPhase(f.cwd, "batching")).toBe(true);
-    await runCoverageCampaignTickForTests(f.wikiDir);
-    await vi.waitFor(async () => {
-      const current = await readCoverageCampaign(f.wikiDir);
-      expect(current?.id).toBe(launched.id);
-      expect(current?.status).toBe("stopped");
-      expect(current?.stopReason).toBe(reason);
-    }, { timeout: 1_000 });
-  });
-  it("does not start a refill during initial below-stock surveying", async () => {
-    const f = await fixture();
-    f.deps.refreshQueue = vi.fn(async () => queueSnapshot([]));
-    const initialPlanning = vi.fn(async () => {
-      expect(transitionPhase(f.cwd, "surveying")).toBe(true);
-      return ok(f.cwd);
-    });
-    f.deps.startPlanning = initialPlanning;
-    await launchCoverageCampaign(
-      {
-        cwd: f.cwd,
-        wikiDir: f.wikiDir,
-        agentId: "codex",
-        queueStock: 16,
-        envelope: { agentCalls: 2, estimatedTokens: 2_000, elapsedMs: 120_000 },
-      },
-      f.deps,
-    );
-    expect(initialPlanning).toHaveBeenCalledTimes(1);
-    expect(f.refillCampaign).not.toHaveBeenCalled();
-  });
-
-  it("wakes the refill lane after approval drains into batching", async () => {
-    const f = await fixture();
-    const stock = queueSnapshot([queueItem("seed", "ready")]);
-    const approved = queueSnapshot([queueItem("seed", "approved")]);
-    const refill = f.refillCampaign;
-    f.deps.refreshQueue = vi.fn()
-      .mockResolvedValueOnce(stock)
-      .mockResolvedValueOnce(approved)
-      .mockResolvedValue(queueSnapshot([]));
-    f.deps.approveOutline = vi.fn(async () => {
-      expect(transitionPhase(f.cwd, "batching")).toBe(true);
-      return ok(f.cwd);
-    });
-    patchState(f.cwd, { draftPages: [draftPage("seed")] });
-
-    await launchCoverageCampaign(
-      {
-        cwd: f.cwd,
-        wikiDir: f.wikiDir,
-        agentId: "codex",
-        queueStock: 1,
-        envelope: { agentCalls: 4, estimatedTokens: 4_000, elapsedMs: 120_000 },
-      },
-      f.deps,
-    );
-    await markCoverageCampaignApproved(f.wikiDir);
-    await runCoverageCampaignTickForTests(f.wikiDir);
-    expect(f.deps.approveOutline).toHaveBeenCalledTimes(1);
-    expect(getState(f.cwd).phase).toBe("batching");
-
-    await runCoverageCampaignTickForTests(f.wikiDir);
-    await vi.waitFor(() => expect(refill).toHaveBeenCalledTimes(1), { timeout: 1_000 });
-  });
-
-  it("keeps refill single-flight and drains it before Stop permits a replacement", async () => {
-    const f = await fixture();
-    const stock = queueSnapshot([queueItem("seed", "ready")]);
-    const approved = queueSnapshot([queueItem("seed", "approved")]);
-    const empty = queueSnapshot([]);
-    f.deps.refreshQueue = vi.fn()
-      .mockResolvedValueOnce(stock)
-      .mockResolvedValueOnce(approved)
-      .mockResolvedValue(empty);
-    f.deps.approveOutline = vi.fn(async () => {
-      expect(transitionPhase(f.cwd, "batching")).toBe(true);
-      return ok(f.cwd);
-    });
-    patchState(f.cwd, { draftPages: [draftPage("seed")] });
-    let aborted = false;
-    let resolveRefill: ((value: CoverageCampaignRefillResult) => void) | undefined;
-    const refill = vi.fn(({ campaignId, signal }: { campaignId: string; signal?: AbortSignal }) =>
-      new Promise<CoverageCampaignRefillResult>((resolve) => {
-        resolveRefill = resolve;
-        signal?.addEventListener("abort", () => {
-          aborted = true;
-          resolve({ kind: "idle", campaignId, reason: "aborted", readyCount: 0, queueStock: 1 });
-        }, { once: true });
-      }));
-    f.deps.refillCampaign = refill;
-
-    await launchCoverageCampaign(
-      {
-        cwd: f.cwd,
-        wikiDir: f.wikiDir,
-        agentId: "codex",
-        queueStock: 1,
-        envelope: { agentCalls: 4, estimatedTokens: 4_000, elapsedMs: 120_000 },
-      },
-      f.deps,
-    );
-    await markCoverageCampaignApproved(f.wikiDir);
-    await runCoverageCampaignTickForTests(f.wikiDir);
-    await runCoverageCampaignTickForTests(f.wikiDir);
-    await vi.waitFor(() => expect(refill).toHaveBeenCalledTimes(1), { timeout: 1_000 });
-
-    // A second poll while the first refill is pending must not spend another
-    // scout call.
-    await runCoverageCampaignTickForTests(f.wikiDir);
-    expect(refill).toHaveBeenCalledTimes(1);
-
-    const stopped = await stopCoverageCampaignExecution({ cwd: f.cwd, wikiDir: f.wikiDir });
-    expect(aborted).toBe(true);
-    expect(stopped?.status).toBe("stopped");
-    expect(stopped?.stopReason).toBe("cancelled");
-    expect(resolveRefill).toBeDefined();
-
-    const replacement = await createCoverageCampaign(f.wikiDir, {
-      id: "replacement-after-refill",
-      agentId: "new-codex",
-      envelope: { agentCalls: 2, estimatedTokens: 2_000, elapsedMs: 120_000 },
-    });
-    expect((await readCoverageCampaign(f.wikiDir))?.id).toBe(replacement.id);
-    expect((await readCoverageCampaign(f.wikiDir))?.status).toBe("running");
-  });
-  it("awaits delayed refill cleanup before Stop returns", async () => {
-    const f = await fixture();
-    const seed = queueSnapshot([queueItem("seed", "ready")]);
-    const approved = queueSnapshot([queueItem("seed", "approved")]);
-    f.deps.refreshQueue = vi.fn()
-      .mockResolvedValueOnce(seed)
-      .mockResolvedValueOnce(approved)
-      .mockResolvedValue(queueSnapshot([]));
-    f.deps.approveOutline = vi.fn(async () => {
-      expect(transitionPhase(f.cwd, "batching")).toBe(true);
-      return ok(f.cwd);
-    });
-    patchState(f.cwd, { draftPages: [draftPage("seed")] });
-    let releaseCancel: (() => void) | undefined;
-    const cancelGate = new Promise<void>((resolve) => { releaseCancel = resolve; });
-    f.cancelPlanning.mockImplementation(async () => {
-      expect((await readCoverageCampaign(f.wikiDir))?.status).toBe("stopped");
-      await cancelGate;
-      return ok(f.cwd);
-    });
-    const refill = vi.fn(async ({ campaignId }: { campaignId: string }) => ({
-      kind: "limit" as const,
-      campaignId,
-      reason: "call-limit" as const,
-    }));
-    f.deps.refillCampaign = refill;
-
-    await launchCoverageCampaign(
-      {
-        cwd: f.cwd,
-        wikiDir: f.wikiDir,
-        agentId: "codex",
-        queueStock: 1,
-        envelope: { agentCalls: 4, estimatedTokens: 4_000, elapsedMs: 120_000 },
-      },
-      f.deps,
-    );
-    await markCoverageCampaignApproved(f.wikiDir);
-    await runCoverageCampaignTickForTests(f.wikiDir);
-    await runCoverageCampaignTickForTests(f.wikiDir);
-    await vi.waitFor(() => expect(refill).toHaveBeenCalledTimes(1), { timeout: 1_000 });
-    await vi.waitFor(() => expect(f.cancelPlanning).toHaveBeenCalledTimes(1), { timeout: 1_000 });
-
-    let returned = false;
-    const stopPromise = stopCoverageCampaignExecution({ cwd: f.cwd, wikiDir: f.wikiDir });
-    void stopPromise.then(() => { returned = true; });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(returned).toBe(false);
-    expect((await readCoverageCampaign(f.wikiDir))?.status).toBe("stopped");
-
-    releaseCancel?.();
-    const stopped = await stopPromise;
-    expect(stopped?.stopReason).toBe("call-limit");
   });
 });

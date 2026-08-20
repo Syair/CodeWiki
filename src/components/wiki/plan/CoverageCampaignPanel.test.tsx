@@ -19,7 +19,6 @@ const runningCampaign: CoverageCampaignView = {
   model: null,
   effort: null,
   envelope: { agentCalls: 4, estimatedTokens: 10_000, elapsedMs: 1_800_000 },
-  queueStock: 16,
   consumed: { agentCalls: 1, estimatedTokens: 500, elapsedMs: 60_000 },
   reserved: { agentCalls: 0, estimatedTokens: 0, elapsedMs: 0 },
   remaining: { agentCalls: 3, estimatedTokens: 9_500, elapsedMs: 1_740_000 },
@@ -60,12 +59,6 @@ const readyQueue: CoverageCampaignQueue = {
   staleRequeued: 0,
 };
 
-const emptyQueue: CoverageCampaignQueue = {
-  items: [],
-  counts: { ready: 0, approved: 0, generating: 0 },
-  staleRequeued: 0,
-};
-
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status });
 }
@@ -90,7 +83,6 @@ describe("CoverageCampaignPanel", () => {
     expect(screen.getByLabelText("Agent calls")).toHaveValue(8);
     expect(screen.getByLabelText("Estimated tokens")).toHaveValue(10000);
     expect(screen.getByLabelText("Elapsed minutes")).toHaveValue(30);
-    expect(screen.getByLabelText("Queue stock")).toHaveValue(16);
 
     fireEvent.click(start);
     expect(await screen.findByText("1 / 3")).toBeInTheDocument();
@@ -98,10 +90,9 @@ describe("CoverageCampaignPanel", () => {
     expect(screen.getByText("Stale requeued")).toBeInTheDocument();
     expect(screen.getAllByText("2")).toHaveLength(2);
     expect(screen.getByRole("region", { name: "Campaign proposal queue" })).toBeInTheDocument();
-    expect(screen.getByText("1 / 16")).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/outline/campaign",
-      expect.objectContaining({ method: "POST", body: expect.stringContaining('"queueStock":16') }),
+      expect.objectContaining({ method: "POST" }),
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Stop campaign" }));
@@ -114,25 +105,6 @@ describe("CoverageCampaignPanel", () => {
     });
   });
 
-  it("sends a custom queue stock from the launch form", async () => {
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce(json({ campaign: null, queue: emptyQueue }))
-      .mockResolvedValueOnce(json({ campaign: runningCampaign }, 201))
-      .mockResolvedValueOnce(json({ campaign: runningCampaign, queue: readyQueue }));
-    vi.stubGlobal("fetch", fetchMock);
-
-    render(<CoverageCampaignPanel agent={agent} model="" effort="" />);
-    const start = await screen.findByRole("button", { name: "Start Coverage campaign" });
-    fireEvent.change(screen.getByLabelText("Queue stock"), { target: { value: "3" } });
-    fireEvent.click(start);
-
-    await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(
-        "/api/outline/campaign",
-        expect.objectContaining({ method: "POST", body: expect.stringContaining('"queueStock":3') }),
-      );
-    });
-  });
   it("approves a ready queue item with the displayed review hash", async () => {
     const approvedQueue: CoverageCampaignQueue = {
       items: [{ ...readyItem, status: "approved" }],

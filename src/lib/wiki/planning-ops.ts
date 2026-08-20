@@ -734,7 +734,6 @@ export async function startPlanning(
     transitionPhase(input.cwd, "outlining");
     transitionPhase(input.cwd, "review");
     if (
-      !input.campaignId &&
       deps.runScoutAhead &&
       (preparedRun.kind === "batch" || preparedRun.kind === "area") &&
       preparedRun.aheadSlices?.length
