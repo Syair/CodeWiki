@@ -388,7 +388,7 @@ export function PlanShell({
     // visible h1. Without a heading in this branch the route had none at all on
     // arrival. Hidden rather than shown, so the spinner stays the whole design.
     return (
-      <div className="flex h-full min-h-0 flex-col text-sm text-muted-foreground">
+      <div className="flex h-full min-h-0 flex-col overflow-y-auto text-sm text-muted-foreground">
         <CoverageCampaignPanel agent={agent} model={selectedModel} effort={selectedEffort} />
         <div className="flex flex-1 items-center justify-center">
           <h1 className="sr-only">Plan pages</h1>
@@ -402,7 +402,7 @@ export function PlanShell({
   const areaReplanSlug = state.scope?.kind === "area" ? state.scope.overviewSlug : null;
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
       <CoverageCampaignPanel agent={agent} model={selectedModel} effort={selectedEffort} />
       {actionError && (
         <ActionErrorBanner
