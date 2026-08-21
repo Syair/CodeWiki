@@ -8,7 +8,6 @@ import { buildCoverageGraph } from "./coverage";
 import { scoutAheadPath, scoutCacheDir } from "./layout";
 import { atomicReplace } from "./atomic-file";
 import { buildPlanningBrief } from "./planning-brief";
-import { recordExhaustedSlices } from "./slice-exhaustion";
 import { buildPlanningSlices, type PlanningSlice } from "./planning-slices";
 import { mergeScoutProposals, type MergeResult } from "./merge-run";
 import { persistMergedProposals } from "./proposal-backlog";
@@ -275,12 +274,6 @@ export async function runScoutAhead(input: {
             slices: validSlices,
           });
         }
-        await recordExhaustedSlices({
-          wikiDir: input.wikiDir,
-          scouts: validResults,
-          survivingSliceIds: new Set(merged.pages.flatMap((page) => page.evidence.sourceSliceIds)),
-          now: new Date(deps.now()).toISOString(),
-        });
       } else {
         discarded += validResults.reduce((count, result) => count + result.candidates.length, 0);
       }

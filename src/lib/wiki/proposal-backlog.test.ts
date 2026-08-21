@@ -290,7 +290,6 @@ describe("proposal backlog persistence", () => {
       areasRepresented: 1,
       targetGapsRepresented: 1,
       remainingLiveGaps: 3,
-      exhaustedSlices: 0,
     });
   });
 });

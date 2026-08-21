@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createHash } from "node:crypto";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -28,18 +27,8 @@ import {
   type PlanningLifecycleDeps,
 } from "./planning-lifecycle";
 import { planningSnapshot, type PlanningResult } from "./planning-ops";
-import {
-  mutateProposalBacklog,
-  persistMergedProposals,
-  readProposalBacklog,
-} from "./proposal-backlog";
+import { persistMergedProposals } from "./proposal-backlog";
 import type { PlanningSlice } from "./planning-slices";
-import { createCoverageCampaign, readCoverageCampaign } from "./coverage-campaign-store";
-import {
-  approveCampaignProposal,
-  claimCampaignProposalGeneration,
-  refreshCampaignProposalQueue,
-} from "./coverage-campaign-proposals";
 
 /** Build a minimal CoverageReport with the given gaps + derived totals. */
 function coverageReport(gaps: CoverageGap[], documented = 5): CoverageReport {
@@ -154,30 +143,6 @@ describe("outline-ops", () => {
       });
     });
 
-    it("rejects approval when a campaign review run expires before the human gate", async () => {
-      const campaign = await createCoverageCampaign(wikiDir, {
-        id: "campaign-review-deadline",
-        agentId: "codex",
-        envelope: { agentCalls: 2, estimatedTokens: 2_000, elapsedMs: 1 },
-        now: Date.now() - 1_000,
-      });
-      patchState(cwd, {
-        phase: "review",
-        draftPages: [draft("a")],
-        runAgent: { id: "fake", model: null, effort: null, campaignId: campaign.id },
-      });
-      const { deps, calls } = makeDeps();
-
-      const result = await approveOutline({ cwd, wikiDir, agentId: "c", pageIds: ["a"] }, deps);
-
-      expect(errCode(result)).toBe("conflict");
-      expect(getState(cwd).phase).toBe("review");
-      expect(calls.runBatch).toHaveLength(0);
-      await expect(readCoverageCampaign(wikiDir)).resolves.toMatchObject({
-        status: "stopped",
-        stopReason: "time-limit",
-      });
-    });
     it("launches bounded scout-ahead after foreground generation starts", async () => {
       const aheadSlice = {
         id: "community:next.ts",
@@ -322,185 +287,6 @@ describe("outline-ops", () => {
     });
   });
 
-  describe("campaign generation evidence gate", () => {
-    it("requeues stale reviewed semantics and sends only the fresh approval to runBatch", async () => {
-      const planningSlice: PlanningSlice = {
-        id: "community:src/a.ts", kind: "area", seedGaps: ["src/a.ts"], contextFiles: [],
-        edges: [], areaIds: [], areaTitles: ["Unmapped"], nearbyPages: [],
-        priority: { uniqueGaps: 1, degree: 1, areaCount: 1 },
-      };
-      await mkdir(join(cwd, "src"), { recursive: true });
-      await writeFile(join(cwd, "src/a.ts"), "export const a = 1;", "utf8");
-      const [staleDraft, freshDraft] = await persistMergedProposals({
-        cwd,
-        wikiDir,
-        proposals: [
-          {
-            title: "Stale campaign proposal", type: "flow", purpose: "Initial stale purpose.",
-            topic: "Stale topic.", candidate_references: [{ kind: "file", path: "src/a.ts" }],
-            evidence: {
-              sourceSliceIds: [planningSlice.id], targetFiles: ["src/a.ts"], nearbyPageIds: [],
-              areaIds: [], handoffs: [], evidenceHash: "stale-evidence", noveltyMatches: [],
-            },
-          },
-          {
-            title: "Fresh campaign proposal", type: "flow", purpose: "Fresh purpose.",
-            topic: "Fresh topic.", candidate_references: [{ kind: "file", path: "src/a.ts" }],
-            evidence: {
-              sourceSliceIds: [planningSlice.id], targetFiles: ["src/a.ts"], nearbyPageIds: [],
-              areaIds: [], handoffs: [], evidenceHash: "fresh-evidence", noveltyMatches: [],
-            },
-          },
-        ],
-        scouts: [{
-          sliceId: planningSlice.id, kind: "area", areaIds: [], areaTitles: ["Unmapped"],
-          nearbyPages: [], evidenceHash: "slice-current", candidates: [], handoffs: [],
-        }],
-        slices: [planningSlice],
-      });
-      const campaign = await createCoverageCampaign(wikiDir, {
-        id: "campaign-generation-gate",
-        agentId: "codex",
-        envelope: { agentCalls: 4, estimatedTokens: 10_000, elapsedMs: 120_000 },
-      });
-      const graph = coverageGraph([gap("src/a.ts", 1)]);
-      const sourceHash = createHash("sha256").update("export const a = 1;", "utf8").digest("hex");
-      const queueDeps = {
-        buildCoverageGraph: async () => graph,
-        loadDecisions: async () => [],
-        saveDecision: async () => undefined,
-        hashSourceFiles: async () => ({ "src/a.ts": sourceHash }),
-        hashSlice: async () => "slice-current",
-      };
-      const initialQueue = await refreshCampaignProposalQueue(
-        { cwd, wikiDir, campaignId: campaign.id },
-        queueDeps,
-      );
-      for (const item of initialQueue.items) {
-        await approveCampaignProposal(
-          { cwd, wikiDir, campaignId: campaign.id, proposalId: item.id, reviewHash: item.reviewHash },
-          queueDeps,
-        );
-      }
-      await mutateProposalBacklog(wikiDir, async (entries) => {
-        const entry = entries.find((candidate) => candidate.id === staleDraft.id);
-        if (entry) entry.purpose = "Changed after human approval.";
-        return { entries, result: entries };
-      });
-      patchState(cwd, {
-        phase: "review",
-        draftPages: [staleDraft, freshDraft],
-        preparedRun: {
-          kind: "batch", slices: [planningSlice], pageBudget: 8,
-          brief: { pages: [], totalPages: 0, includedPages: 0, truncated: false, text: "{}" },
-          map: emptyMap,
-        },
-      });
-      const { deps, calls } = makeDeps({
-        buildCoverageGraph: async () => graph,
-        claimCampaignGeneration: (input) => claimCampaignProposalGeneration(input, queueDeps),
-      });
-
-      const result = await approveOutlineWithBacklog(
-        {
-          cwd,
-          wikiDir,
-          agentId: "c",
-          campaignId: campaign.id,
-          pageIds: [staleDraft.id, freshDraft.id],
-        },
-        deps,
-      );
-
-
-      expect(result.ok).toBe(true);
-      expect(calls.runBatch).toHaveLength(1);
-      expect(getState(cwd).batch.map((page) => page.id)).toEqual([freshDraft.id]);
-      const entries = await readProposalBacklog(wikiDir);
-      expect(entries.find((entry) => entry.id === staleDraft.id)?.status).toBe("ready");
-      expect(entries.find((entry) => entry.id === freshDraft.id)?.status).toBe("generating");
-      expect((await readCoverageCampaign(wikiDir))?.staleRequeued).toBe(1);
-    });
-
-    it("does not reach runBatch when the locked generation CAS observes a raced edit", async () => {
-      const planningSlice: PlanningSlice = {
-        id: "community:src/a.ts", kind: "area", seedGaps: ["src/a.ts"], contextFiles: [],
-        edges: [], areaIds: [], areaTitles: ["Unmapped"], nearbyPages: [],
-        priority: { uniqueGaps: 1, degree: 1, areaCount: 1 },
-      };
-      await mkdir(join(cwd, "src"), { recursive: true });
-      await writeFile(join(cwd, "src/a.ts"), "export const a = 1;", "utf8");
-      const [page] = await persistMergedProposals({
-        cwd, wikiDir,
-        proposals: [{
-          title: "Raced campaign proposal", type: "flow", purpose: "Reviewed purpose.",
-          topic: "Reviewed topic.", candidate_references: [{ kind: "file", path: "src/a.ts" }],
-          evidence: {
-            sourceSliceIds: [planningSlice.id], targetFiles: ["src/a.ts"], nearbyPageIds: [],
-            areaIds: [], handoffs: [], evidenceHash: "raced-evidence", noveltyMatches: [],
-          },
-        }],
-        scouts: [{
-          sliceId: planningSlice.id, kind: "area", areaIds: [], areaTitles: ["Unmapped"],
-          nearbyPages: [], evidenceHash: "slice-current", candidates: [], handoffs: [],
-        }],
-        slices: [planningSlice],
-      });
-      const campaign = await createCoverageCampaign(wikiDir, {
-        id: "campaign-generation-race",
-        agentId: "codex",
-        envelope: { agentCalls: 4, estimatedTokens: 10_000, elapsedMs: 120_000 },
-      });
-      const graph = coverageGraph([gap("src/a.ts", 1)]);
-      const sourceHash = createHash("sha256").update("export const a = 1;", "utf8").digest("hex");
-      const queueDeps = {
-        buildCoverageGraph: async () => graph,
-        loadDecisions: async () => [],
-        saveDecision: async () => undefined,
-        hashSourceFiles: async () => ({ "src/a.ts": sourceHash }),
-        hashSlice: async () => "slice-current",
-      };
-      const queue = await refreshCampaignProposalQueue(
-        { cwd, wikiDir, campaignId: campaign.id },
-        queueDeps,
-      );
-      await approveCampaignProposal(
-        { cwd, wikiDir, campaignId: campaign.id, proposalId: page.id, reviewHash: queue.items[0].reviewHash },
-        queueDeps,
-      );
-      patchState(cwd, {
-        phase: "review",
-        draftPages: [page],
-        preparedRun: {
-          kind: "batch", slices: [planningSlice], pageBudget: 8,
-          brief: { pages: [], totalPages: 0, includedPages: 0, truncated: false, text: "{}" },
-          map: emptyMap,
-        },
-      });
-      const { deps, calls } = makeDeps({
-        buildCoverageGraph: async () => graph,
-        claimCampaignGeneration: (input) => claimCampaignProposalGeneration(input, {
-          ...queueDeps,
-          beforeGenerationClaim: async () => {
-            await mutateProposalBacklog(wikiDir, async (entries) => {
-              const entry = entries.find((candidate) => candidate.id === page.id);
-              if (entry) entry.topic = "Raced after the queue snapshot.";
-              return { entries, result: entries };
-            });
-          },
-        }),
-      });
-
-      const result = await approveOutlineWithBacklog(
-        { cwd, wikiDir, agentId: "c", campaignId: campaign.id, pageIds: [page.id] },
-        deps,
-      );
-
-      expect(errCode(result)).toBe("conflict");
-      expect(calls.runBatch).toHaveLength(0);
-      expect((await readProposalBacklog(wikiDir)).find((entry) => entry.id === page.id)?.status).toBe("ready");
-    });
-  });
   describe("retryOutlinePage", () => {
     const failed = {
       id: "p",

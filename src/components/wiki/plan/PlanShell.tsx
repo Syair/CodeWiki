@@ -16,7 +16,6 @@ import { ReviewView } from "./ReviewView";
 import { BatchProgressView } from "./BatchProgressView";
 import { SummaryView } from "./SummaryView";
 import { RunModelBadge } from "./RunModelBadge";
-import { CoverageCampaignPanel } from "./CoverageCampaignPanel";
 import {
   type PlanningBatchPreset,
   type PlanningQueueSummary,
@@ -388,13 +387,10 @@ export function PlanShell({
     // visible h1. Without a heading in this branch the route had none at all on
     // arrival. Hidden rather than shown, so the spinner stays the whole design.
     return (
-      <div className="flex h-full min-h-0 flex-col text-sm text-muted-foreground">
-        <CoverageCampaignPanel agent={agent} model={selectedModel} effort={selectedEffort} />
-        <div className="flex flex-1 items-center justify-center">
-          <h1 className="sr-only">Plan pages</h1>
-          <Loader2 className="mr-2 size-4 animate-spin" />
-          Loading…
-        </div>
+      <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+        <h1 className="sr-only">Plan pages</h1>
+        <Loader2 className="mr-2 size-4 animate-spin" />
+        Loading…
       </div>
     );
   }
@@ -403,7 +399,6 @@ export function PlanShell({
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <CoverageCampaignPanel agent={agent} model={selectedModel} effort={selectedEffort} />
       {actionError && (
         <ActionErrorBanner
           message={actionError}
