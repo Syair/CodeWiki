@@ -121,4 +121,43 @@ describe("repository path canonicalization", () => {
     expect(result.source).toContain("path: src/Auth.ts");
     expect(result.source).toContain('<Citation path="src/Auth.ts" />');
   });
+
+  it("masks a fence after a blank line without stalling the scan", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "repository-path-"));
+    dirs.push(cwd);
+    const resolvePath = await createRepositoryPathResolver(
+      cwd,
+      createFakeGit({ files: ["src/Auth.ts"] }),
+    );
+    // The blank line before the fence is the regression: the fence probe used
+    // to match across it, mask nothing, and pin the scan on the blank line
+    // forever (vitest's timeout is what fails here without the fix).
+    const source = [
+      "---",
+      "title: Auth",
+      "type: flow",
+      "generated_at_sha: fake123",
+      "references: []",
+      "---",
+      "",
+      'See <Citation path=".\\\\src\\\\auth.ts" />.',
+      "",
+      "```md",
+      '  <Citation path="SRC/auth.ts" />',
+      "```",
+      "",
+      "  ```md",
+      '<Citation path="src\\\\AUTH.ts" />',
+      "  ```",
+      "",
+    ].join("\n");
+    const result = await canonicalizePageReferences(source, resolvePath);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    // Only the prose Citation is rewritten; both fenced ones (flush and
+    // indented fences) stay masked and untouched.
+    expect(result.source).toContain('<Citation path="src/Auth.ts" />');
+    expect(result.source).toContain('<Citation path="SRC/auth.ts" />');
+    expect(result.source).toContain('<Citation path="src\\\\AUTH.ts" />');
+  });
 });
