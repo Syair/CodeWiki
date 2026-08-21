@@ -231,7 +231,11 @@ function maskCode(source: string): string {
   for (let i = 0; i < source.length; i++) {
     const char = source[i];
     if (lineStart && !inlineWidth) {
-      const fence = /^\s*```/.exec(source.slice(i));
+      // Whitespace before the fence must not cross a line boundary: `\s*`
+      // would let a blank line match a fence further down, and the masking
+      // below (which stops at this line's `\n`) then makes no progress —
+      // the scan pins to the blank line and the event loop never returns.
+      const fence = /^[ \t]*```/.exec(source.slice(i));
       if (fence) {
         inFence = !inFence;
         const end = source.indexOf("\n", i);
