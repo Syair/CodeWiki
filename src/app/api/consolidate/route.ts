@@ -33,6 +33,7 @@ import {
   type MergeOp,
   type ReparentOp,
 } from "@/lib/wiki/consolidate-apply";
+import { judgeConsolidation } from "@/lib/wiki/consolidate-judge";
 import {
   handle,
   HttpError,
@@ -83,6 +84,7 @@ export async function GET() {
 type Body =
   | { op: "mark-consolidated" }
   | { op: "apply"; merges?: MergeOp[]; reparents?: ReparentOp[] }
+  | { op: "judge"; agentId: string; model?: string; effort?: string }
   | {
       op: "refresh-areas-preview";
       strategy: AreaRefreshStrategy;
@@ -140,6 +142,24 @@ export async function POST(req: Request) {
         results,
         baseline: updated.lastConsolidatedPageCount,
       });
+    }
+
+    if (body.op === "judge") {
+      // Recompute from the live map rather than trusting a browser-supplied
+      // proposal (the refresh-areas principle: a proposal is a view over live
+      // state). Verdicts are keyed by candidate id, so the client joins them
+      // to whatever rows it is showing; rows that no longer match simply stay
+      // unjudged.
+      const agent = await requireAgent(body.agentId, body.model, body.effort);
+      const map = await readRoutingMap(wikiDir);
+      const proposal = enrichProposal(proposeConsolidation(map), map);
+      const outcome = await judgeConsolidation({
+        proposal,
+        agent,
+        cwd: project.path,
+      });
+      if (!outcome.ok) throw new HttpError(502, outcome.error);
+      return NextResponse.json({ ok: true, verdicts: outcome.verdicts });
     }
 
     if (body.op === "refresh-areas-preview") {

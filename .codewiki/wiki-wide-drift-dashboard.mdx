@@ -79,7 +79,7 @@ capabilities:
 id: 01KXMSHZZGG5GQJE6D3QJYXHSN
 provenance: outline
 purpose: "Documents the /wiki/drift screen end to end: how DriftPage assembles per-page drift details, the page graph, malformed-file health, and the current HEAD sha into one server-rendered payload, and how DriftDashboard renders that payload as a sortable, severity-ranked list with per…"
-parent: 01KYHE0H93E44PVDGBNQPC65DA
+parent: 01KWBCJE04AQZGX646JX055AN4
 ---
 
 `/wiki/drift` is the wiki's single "is anything stale?" screen. A server component loads one shared page corpus and then gathers four health signals in parallel; a client component renders them as one sorted, actionable list and starts a confirm-gated Page-refresh run for stale pages. The run is owned by the server process, so progress survives navigation and reload.

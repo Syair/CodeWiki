@@ -59,7 +59,7 @@ capabilities:
 id: 01M073ZJM4X7E4EY41V17YHE1Y
 provenance: outline
 purpose: Explain the isolated Mermaid runtime used by server-side Page validation, including initialization, retry, and serialized parser access.
-parent: 01M06TJKST6414H2HC8Y1BR3B1
+parent: 01M073F3YHJZ576XREGNEEDWB9
 ---
 
 Server-side Page acceptance uses a private Mermaid runtime in `src/lib/wiki/renderability.ts`. `checkPageRenderability` compiles the source, materializes a controlled component tree to capture final `<Mermaid>` props, and parses each chart with the same `mermaid` package used by the reader. <Citation path="src/lib/wiki/renderability.ts" symbol="checkPageRenderability" /> The broader compile path is covered by <CrossLink id="01KXKQG9NYZMYFR8BXY97PVZBV" page="Page compile pipeline" />; the browser renderer is covered by <CrossLink id="01KXMX8ZQB3W2RFXW6YRR5Q1EF" page="Mermaid component" />.

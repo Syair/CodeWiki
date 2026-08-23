@@ -81,7 +81,7 @@ capabilities:
 id: 01M0JDESCY6E0K19J5MXSDME20
 provenance: outline
 purpose: "Explains the shared bounded stdio collector used by outline and per-page generation: stdout is the product and streams to progress callbacks, stderr is retained only up to a diagnostic cap, cancellation terminates the child, and terminal events resolve or reject a stable result…"
-parent: 01KY44PY8FWM73B2HB4GT3MG76
+parent: 01KY3X2XCHH178DZBVGFABW9BJ
 ---
 
 `collectAgentOutput` is the shared bounded stdio collector for spawned CLI agents. <Citation path="src/lib/agents/collect.ts" symbol="collectAgentOutput" /> It retains stdout as the product, streams each stdout data chunk to progress consumers, keeps only a diagnostic-sized stderr head, and arbitrates cancellation, failure, and process completion without allowing runaway buffers.

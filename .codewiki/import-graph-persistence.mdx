@@ -90,7 +90,7 @@ capabilities:
 id: 01M0JGMSYA3K52VY6XYEH5RV9J
 provenance: outline
 purpose: "Explains the machine-local import-graph persistence boundary: the v2 JSON artifact carries the repository key, nodes, weighted edges, and per-file extraction memo; reads validate shape and version and fail closed, while writes create the cache directory and publish through atomi…"
-parent: 01KXHNWGXC28JVG9X3Y6BKB3ZC
+parent: 01KWBCVHEZAJFWGD4V9XQKK929
 ---
 
 **Import-graph persistence** is the machine-local boundary for storing the file graph used by Coverage. `<Citation path="src/lib/wiki/import-graph-cache.ts" symbol="readImportGraphArtifact" />` validates and reads an artifact, while `<Citation path="src/lib/wiki/import-graph-cache.ts" symbol="writeImportGraphArtifact" />` serializes and publishes one.

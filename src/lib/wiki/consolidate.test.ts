@@ -126,7 +126,65 @@ describe("proposeConsolidation", () => {
     expect(proposeConsolidation(m, { mergeThreshold: 1.1 }).reparents).toHaveLength(0);
   });
 
-  it("does not use ordinary reference overlap to move a direct Category child", () => {
+  it("descends a direct Category child under a same-shelf subset match (ADR-0050)", () => {
+    // The Category is reference-less, so the child's current-parent score is 0
+    // and any in-shelf match over the floor proposes a descent.
+    const m = buildRoutingMap([
+      {
+        ...page("ID_CAT", "category", "Category", "overview", []),
+        role: "category",
+      },
+      {
+        ...page("ID_HUB", "hub", "Hub", "overview", ["feature.ts"]),
+        role: "area",
+        parent: "ID_CAT",
+      },
+      {
+        ...page("ID_PAGE", "categorized-page", "Categorized page", "flow", ["feature.ts"]),
+        parent: "ID_CAT",
+      },
+    ]);
+
+    const { reparents } = proposeConsolidation(m, { mergeThreshold: 1.1 });
+    expect(reparents).toHaveLength(1);
+    expect(reparents[0]).toMatchObject({
+      page: "ID_PAGE",
+      currentParent: "ID_CAT",
+      newParent: "ID_HUB",
+      currentScore: 0,
+      confident: true,
+    });
+  });
+
+  it("never moves a Category child to a target outside its own shelf", () => {
+    // Cross-shelf placement is category rebalance's semantic call, not the
+    // reference heuristic's — the perfect match under the other shelf is skipped.
+    const m = buildRoutingMap([
+      {
+        ...page("ID_CAT1", "shelf-one", "Shelf one", "overview", []),
+        role: "category",
+      },
+      {
+        ...page("ID_CAT2", "shelf-two", "Shelf two", "overview", []),
+        role: "category",
+      },
+      {
+        ...page("ID_HUB", "hub", "Hub", "overview", ["feature.ts"]),
+        role: "area",
+        parent: "ID_CAT2",
+      },
+      {
+        ...page("ID_PAGE", "categorized-page", "Categorized page", "flow", ["feature.ts"]),
+        parent: "ID_CAT1",
+      },
+    ]);
+
+    expect(proposeConsolidation(m, { mergeThreshold: 1.1 }).reparents).toHaveLength(0);
+  });
+
+  it("does not descend a Category child under an unshelved root", () => {
+    // A freshly-born Area sits at root until the next categorization pass
+    // (ADR-0032); until it is shelved it is outside every shelf's subtree.
     const m = buildRoutingMap([
       {
         ...page("ID_CAT", "category", "Category", "overview", []),
@@ -238,6 +296,90 @@ describe("enrichProposal", () => {
     expect(enriched.reparents[0].page.id).toBe("ID_D");
     expect(enriched.reparents[0].currentParent).toBeNull();
     expect(enriched.reparents[0].newParent).toMatchObject({ id: "ID_C", slug: "wiki-layer" });
+  });
+
+  it("carries page purposes so review rows can show what a parent is", () => {
+    const enriched = enrichProposal(proposeConsolidation(map), map);
+    // Purposes derive from the routing map entry; the exact wording is the
+    // map's business — the contract here is that the field is present and
+    // non-empty on every ref.
+    expect(enriched.reparents[0].newParent.purpose).toBeTruthy();
+    expect(enriched.merges[0].keep.purpose).toBeTruthy();
+  });
+
+  it("marks the Category-shelf transition on a cross-shelf re-parent", () => {
+    // Hand-built proposal: the detector never crosses shelves for direct
+    // Category children (ADR-0050), but nested pages can move cross-shelf and
+    // the review UI must surface that as a shelf transition.
+    const m = buildRoutingMap([
+      { ...page("ID_CAT1", "shelf-one", "Shelf one", "overview", []), role: "category" },
+      { ...page("ID_CAT2", "shelf-two", "Shelf two", "overview", []), role: "category" },
+      {
+        ...page("ID_A", "area-one", "Area one", "overview", ["a.ts"]),
+        role: "area",
+        parent: "ID_CAT1",
+      },
+      {
+        ...page("ID_B", "area-two", "Area two", "overview", ["b.ts"]),
+        role: "area",
+        parent: "ID_CAT2",
+      },
+      { ...page("ID_PAGE", "nested", "Nested page", "flow", ["b.ts"]), parent: "ID_A" },
+    ]);
+    const enriched = enrichProposal(
+      {
+        merges: [],
+        reparents: [
+          {
+            page: "ID_PAGE",
+            currentParent: "ID_A",
+            newParent: "ID_B",
+            currentScore: 0,
+            score: 1,
+            improvement: 1,
+            confident: true,
+          },
+        ],
+      },
+      m,
+    );
+    expect(enriched.reparents[0].currentCategory).toMatchObject({ id: "ID_CAT1" });
+    expect(enriched.reparents[0].newCategory).toMatchObject({ id: "ID_CAT2" });
+    expect(enriched.reparents[0].categoryChanged).toBe(true);
+  });
+
+  it("reports no transition for a within-shelf descent", () => {
+    const m = buildRoutingMap([
+      { ...page("ID_CAT", "shelf", "Shelf", "overview", []), role: "category" },
+      {
+        ...page("ID_HUB", "hub", "Hub", "overview", ["a.ts"]),
+        role: "area",
+        parent: "ID_CAT",
+      },
+      { ...page("ID_PAGE", "child", "Child", "flow", ["a.ts"]), parent: "ID_CAT" },
+    ]);
+    const enriched = enrichProposal(proposeConsolidation(m, { mergeThreshold: 1.1 }), m);
+    expect(enriched.reparents).toHaveLength(1);
+    expect(enriched.reparents[0].categoryChanged).toBe(false);
+    expect(enriched.reparents[0].currentCategory).toMatchObject({ id: "ID_CAT" });
+    expect(enriched.reparents[0].newCategory).toMatchObject({ id: "ID_CAT" });
+  });
+
+  it("marks a merge that folds content across shelves", () => {
+    const m = buildRoutingMap([
+      { ...page("ID_CAT1", "shelf-one", "Shelf one", "overview", []), role: "category" },
+      { ...page("ID_CAT2", "shelf-two", "Shelf two", "overview", []), role: "category" },
+      {
+        ...page("ID_KEEP", "keep", "Keep", "module", ["x.ts", "y.ts", "z.ts"]),
+        parent: "ID_CAT1",
+      },
+      { ...page("ID_GONE", "gone", "Gone", "module", ["x.ts", "y.ts"]), parent: "ID_CAT2" },
+    ]);
+    const enriched = enrichProposal(proposeConsolidation(m), m);
+    expect(enriched.merges).toHaveLength(1);
+    expect(enriched.merges[0].crossCategory).toBe(true);
+    expect(enriched.merges[0].dissolveCategory).toMatchObject({ id: "ID_CAT2" });
+    expect(enriched.merges[0].keepCategory).toMatchObject({ id: "ID_CAT1" });
   });
 });
 

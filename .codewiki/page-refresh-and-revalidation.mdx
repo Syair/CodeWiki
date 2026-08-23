@@ -244,7 +244,7 @@ capabilities:
 id: 01KYHB003TTJ4GDXGDAACGH3GS
 provenance: outline
 purpose: "Documents the ADR-0039 write seam that lets a Stale Page be fixed without a full regeneration: refreshPage's propose-validate-retry-lock-publish sequence, refreshPages' grouped multi-page batching sharing one bounded Agent call, and revalidatePage's zero-generation 'still accura…"
-parent: 01KYHE0H93E44PVDGBNQPC65DA
+parent: 01M06QZPTZ76DZ49KMX5567WM3
 ---
 
 ADR-0039's write seam is the alternative to full regeneration: fix a Stale Page in place with a small, agent-proposed patch, or — if nothing actually changed — stamp it as still accurate without an agent call at all. Three functions in `src/lib/wiki/page-refresh.ts` carry this: `refreshPage` for one page, `refreshPages` for a bounded batch sharing agent calls, and `revalidatePage` for the zero-generation path. All three publish through the same collaborators as <CrossLink id="01KY402KXATNCYQ2HZXBJW7Z5J" page="Page write primitives" /> and <CrossLink id="01KX7PD0SN8MZES3NAE9PHAPDB" page="The global write-lock" />, and all three refuse to write if the page or its cited source moved since they last looked at it.

@@ -241,7 +241,7 @@ capabilities:
 id: 01M0K7ZDFV096FVD6FHJY4QCWK
 provenance: outline
 purpose: Index the transport-facing read surface registered by registerReadTools, including its validated inputs, structured outputs, target selection, delegation boundaries, and error mapping without duplicating the existing navigation, capability, search, or Source window narratives.
-parent: 01M0K7WKFGKXVP0H3AM8PYT05D
+parent: 01KWBCYTBC6TSZMDKT09NVWG6F
 ---
 
 `registerReadTools` is the transport-facing read module. It registers six MCP tools with validated schemas, delegates domain work to the operation layer, and converts each result into MCP content. <Citation path="src/lib/mcp/tools/read-tools.ts" symbol="registerReadTools" /> The server always calls it; read-only mode only suppresses the separate write registrations. <Citation path="src/lib/mcp/server.ts" symbol="createCodewikiMcpServer" /> See <CrossLink id="01KX0CSNGJXK8F14YMVJGJ1WHW" page="MCP server request handling" /> for the surrounding server lifecycle.

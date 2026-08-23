@@ -419,7 +419,7 @@
       "type": "module",
       "purpose": "Explains the shared bounded stdio collector used by outline and per-page generation: stdout is the product and streams to progress callbacks, stderr is retained only up to a diagnostic cap, cancellation terminates the child, and terminal events resolve or reject a stable result…",
       "role": "content",
-      "parent": "01KY44PY8FWM73B2HB4GT3MG76",
+      "parent": "01KY3X2XCHH178DZBVGFABW9BJ",
       "provenance": "outline",
       "references": [
         "src/lib/agents/collect.ts",
@@ -480,7 +480,7 @@
       "type": "glossary",
       "purpose": "Defines the two kinds of AmbiguityComponent — alias and handoff — that merge-plan.ts partitions scout candidates into for the bounded semantic pass, and the isolation principle behind them: each component is independent, so one ambiguous title or join never widens the whole merg…",
       "role": "content",
-      "parent": "01KYHBT230D9FX1Q7C2R3XWAWY",
+      "parent": "01M06QZPTZ3A5XDTPFZQC1PRG5",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/merge-plan.ts",
@@ -1483,7 +1483,7 @@
       "type": "module",
       "purpose": "Migrate a pre-Category-tier wiki into having Categories, or manually rebalance an existing Category tier.",
       "role": "content",
-      "parent": "01KYYF3PBBTFNP4DHGM01KPY76",
+      "parent": "01KYYE93TFRK779Z21AE6E1PJV",
       "provenance": "outline",
       "references": [
         "scripts/categorize-wiki.ts",
@@ -1834,7 +1834,7 @@
       "type": "module",
       "purpose": "CategoryIndex is a small client component that renders the one thing a Category page needs that an ordinary page doesn't: a live listing of the Pages filed directly underneath it.",
       "role": "content",
-      "parent": "01M0JE2Z89T0D85V0ZY0EM67V2",
+      "parent": "01M06QZPTZ9G0EZ35KK0S6NR1W",
       "provenance": "outline",
       "references": [
         "src/components/wiki/category-index.tsx",
@@ -2043,7 +2043,7 @@
       "type": "flow",
       "purpose": "Documents bin/codewiki.mjs, the entry point installed as the `codewiki` bin (ADR-0008), which turns `npx codewiki [path]` into a running local server: it enforces the Node 20.9 floor, resolves and validates the target directory, checks for dist/server.js, finds a free port, spaw…",
       "role": "content",
-      "parent": "01M074SDHBDNHSDGCM9BGBZB33",
+      "parent": "01M0JG2QGHZKQJF8FDHPFHWZ22",
       "provenance": "outline",
       "references": [
         "package.json",
@@ -2097,7 +2097,7 @@
       "type": "module",
       "purpose": "Defines the safe process boundary that validates agent transport and availability, assembles allowlisted model and effort arguments, selects platform-specific spawn behavior, pipes stdio, and delivers prompts over stdin while leaving output collection to the caller.",
       "role": "content",
-      "parent": "01KY44PY8FWM73B2HB4GT3MG76",
+      "parent": "01KYY74C0H768G42C9Z747NKJN",
       "provenance": "outline",
       "references": [
         "src/lib/agents/invoke.ts",
@@ -2893,7 +2893,7 @@
       "type": "module",
       "purpose": "createDeepSeekAgent (src/lib/agents/deepseek.ts) is the API-transport adapter for the Agent port: it turns one-shot prompts into bounded POSTs to the DeepSeek Chat Completions endpoint, retries transient statuses, maps provider failures onto the bounded AgentTerminalReason vocab…",
       "role": "content",
-      "parent": "01KY44PY8FWM73B2HB4GT3MG76",
+      "parent": "01KYY74C0H768G42C9Z747NKJN",
       "provenance": "outline",
       "references": [
         "src/lib/agents/deepseek.ts",
@@ -2952,7 +2952,7 @@
       "type": "flow",
       "purpose": "Traces a DeepSeek API key from Model Setup through locked storage, environment-first resolution, provider use, and removal without exposing it in status responses.",
       "role": "content",
-      "parent": "01KY44PY8FWM73B2HB4GT3MG76",
+      "parent": "01KYY74C0H768G42C9Z747NKJN",
       "provenance": "outline",
       "references": [
         "src/components/wiki/model-setup.tsx",
@@ -3079,7 +3079,7 @@
       "type": "module",
       "purpose": "merge-plan.ts is the pure, Agent-free half of the planning merge (COD-108, ADR-0031): everything about merge that is exact — scout-evidence identity validation, exact-overlap removal against existing pages, typed exact-duplicate grouping, mechanical Handoff-key joining, and unio…",
       "role": "content",
-      "parent": "01KYHBT230D9FX1Q7C2R3XWAWY",
+      "parent": "01M06QZPTZ3A5XDTPFZQC1PRG5",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/merge-plan.ts",
@@ -4199,7 +4199,7 @@
       "type": "flow",
       "purpose": "Explains the non-destructive COD-41 harness: it snapshots a repository into a temporary Git checkout, selects an available CLI agent, passes an inline Survey fixture into the code-graph bootstrap, validates graph-derived Area naming and overview output, checks topic-noun titles,…",
       "role": "content",
-      "parent": "01KXHNWGXC28JVG9X3Y6BKB3ZC",
+      "parent": "01KWBCVHEZAJFWGD4V9XQKK929",
       "provenance": "outline",
       "references": [
         "scripts/validate-area-bootstrap.ts",
@@ -4440,94 +4440,6 @@
       ]
     },
     {
-      "id": "01M0MFTVTFJ461GZNK1XZ0B8PZ",
-      "slug": "generation-progress",
-      "path": "generation-progress.mdx",
-      "url": "/wiki/generation-progress--01M0MFTVTFJ461GZNK1XZ0B8PZ",
-      "title": "Generation progress",
-      "type": "module",
-      "purpose": "Documents the shared GenerationProgress presentation component used by the generate and regenerate modals: phase labels and status styling, immutable run agent identity, retry attempts, validation errors, completion details, error messaging, and auto-scrolling agent output.",
-      "role": "content",
-      "parent": "01M0MG40NYWAQ8146V6KG0VHJF",
-      "provenance": "outline",
-      "references": [
-        "src/components/wiki/generation-progress.tsx",
-        "src/lib/wiki/gen-events.ts",
-        "src/components/wiki/use-generation.ts",
-        "src/components/wiki/agent-model-control.tsx",
-        "src/components/wiki/generate-modal.tsx",
-        "src/components/wiki/regenerate-modal.tsx"
-      ],
-      "symbols": [
-        "src/components/wiki/agent-model-control.tsx#AgentModelBadge",
-        "src/components/wiki/generation-progress.tsx#GenerationProgress",
-        "src/components/wiki/use-generation.ts#useGeneration",
-        "src/lib/wiki/gen-events.ts#GEN_PHASE_LABELS",
-        "src/lib/wiki/gen-events.ts#GenEvent",
-        "src/lib/wiki/gen-events.ts#GenProgress",
-        "src/lib/wiki/gen-events.ts#GenResultSummary",
-        "src/lib/wiki/gen-events.ts#GenUiPhase",
-        "src/lib/wiki/gen-events.ts#genErrorMessage",
-        "src/lib/wiki/gen-events.ts#readGenEvents",
-        "src/lib/wiki/gen-events.ts#reduceGenEvent"
-      ],
-      "files": [
-        "src/components/wiki/generate-modal.tsx",
-        "src/components/wiki/regenerate-modal.tsx"
-      ],
-      "lines": [],
-      "capabilities": [
-        {
-          "path": "src/components/wiki/generation-progress.tsx",
-          "symbol": "GenerationProgress",
-          "purpose": "Render generation phases, retries, validation errors, completion content, and live agent output",
-          "status": "exported",
-          "body_hash": "c52cac1b71c0371f",
-          "signature_hash": "9151aa99708794de"
-        },
-        {
-          "path": "src/lib/wiki/gen-events.ts",
-          "symbol": "readGenEvents",
-          "purpose": "Parse streamed generation events from SSE response chunks",
-          "status": "exported",
-          "body_hash": "3f5c81f280c46474",
-          "signature_hash": "c9788688769fde72"
-        },
-        {
-          "path": "src/lib/wiki/gen-events.ts",
-          "symbol": "reduceGenEvent",
-          "purpose": "Fold generation events into a renderable progress snapshot",
-          "status": "exported",
-          "body_hash": "c748eca6f33c2387",
-          "signature_hash": "6179441a924d336d"
-        },
-        {
-          "path": "src/lib/wiki/gen-events.ts",
-          "symbol": "genErrorMessage",
-          "purpose": "Format generation failure data as one user-facing error message",
-          "status": "exported",
-          "body_hash": "9f4a0010ad54c6e3",
-          "signature_hash": "e0da7fed7f103033"
-        },
-        {
-          "path": "src/components/wiki/use-generation.ts",
-          "symbol": "useGeneration",
-          "purpose": "Run a page generation stream and expose progress, cancellation, and reset controls",
-          "status": "exported",
-          "body_hash": "eae7a780d490f852",
-          "signature_hash": "3188356e103068f0"
-        },
-        {
-          "path": "src/components/wiki/agent-model-control.tsx",
-          "symbol": "AgentModelBadge",
-          "purpose": "Display the captured agent, model, and effort for a run",
-          "status": "exported",
-          "body_hash": "f1482bf9a022bf08",
-          "signature_hash": "94153df37f10d0ad"
-        }
-      ]
-    },
-    {
       "id": "01KY402BA2KVY86F05JHWSQPFX",
       "slug": "graph-route-entry",
       "path": "graph-route-entry.mdx",
@@ -4586,7 +4498,7 @@
       "type": "module",
       "purpose": "The canonical URL-state contract for the knowledge graph, covering focus, file neighborhood, search, page-type filters, drift, overlap, and cluster overlays while keeping server rendering, client hydration, sharing, bookmarking, and reloads consistent.",
       "role": "content",
-      "parent": "01M0JH6AEZBXDDK6S7HDJGZGNS",
+      "parent": "01KX7PFNH95EF42Y5ZBTCSN8FF",
       "provenance": "outline",
       "references": [
         "src/components/wiki/graph/graph-url-state.ts",
@@ -5035,7 +4947,7 @@
       "type": "module",
       "purpose": "Explains the hydration-safe timestamp primitive in catchup-time.tsx: relativeTime and absoluteTime as pure formatting functions, the useNow hook that returns null until after mount, and the TimeAgo component that composes them. A reviewer should come away understanding why 'now'…",
       "role": "content",
-      "parent": "01M074SDHBDNHSDGCM9BGBZB33",
+      "parent": "01KX7PAJWV3DCVMVEA8CCD8NG9",
       "provenance": "outline",
       "references": [
         "src/components/wiki/catchup-time.tsx",
@@ -5243,7 +5155,7 @@
       "type": "module",
       "purpose": "Explains the machine-local import-graph persistence boundary: the v2 JSON artifact carries the repository key, nodes, weighted edges, and per-file extraction memo; reads validate shape and version and fail closed, while writes create the cache directory and publish through atomi…",
       "role": "content",
-      "parent": "01KXHNWGXC28JVG9X3Y6BKB3ZC",
+      "parent": "01KWBCVHEZAJFWGD4V9XQKK929",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/import-graph-cache.ts",
@@ -5327,7 +5239,7 @@
       "type": "module",
       "purpose": "Documents the Base UI input adapter and its Tailwind styling contract, including focus, disabled, invalid, placeholder, file-input, responsive, and dark-mode states.",
       "role": "content",
-      "parent": "01KXHNWGXCKM89XA43QBFDN85W",
+      "parent": "01KVVYYSC41TEX86QZZ2GVZ17Z",
       "provenance": "outline",
       "references": [
         "src/components/ui/input.tsx",
@@ -5367,7 +5279,7 @@
       "type": "module",
       "purpose": "Documents the inline intent-marker scanner in src/lib/wiki/code-graph/intent-markers.ts, a dependency-free comment scanner that pulls NOTE/WHY/HACK/TODO/FIXME annotations out of source files so the page-authoring step can fold documented rationale into generated pages. Covers ho…",
       "role": "content",
-      "parent": "01KXHNWGXC28JVG9X3Y6BKB3ZC",
+      "parent": "01M06QZPTZVC236DKZ55V4JP2B",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/code-graph/intent-markers.ts",
@@ -5766,7 +5678,7 @@
       "type": "module",
       "purpose": "Index the transport-facing read surface registered by registerReadTools, including its validated inputs, structured outputs, target selection, delegation boundaries, and error mapping without duplicating the existing navigation, capability, search, or Source window narratives.",
       "role": "content",
-      "parent": "01M0K7WKFGKXVP0H3AM8PYT05D",
+      "parent": "01KWBCYTBC6TSZMDKT09NVWG6F",
       "provenance": "outline",
       "references": [
         "src/lib/mcp/tools/read-tools.ts",
@@ -6025,7 +5937,7 @@
       "type": "module",
       "purpose": "Describe the transport-facing write module that exposes direct page authoring and explicit verification, emphasizing its schemas, status outcomes, target forwarding, and read-only registration boundary while leaving the existing authoring and action-result pages to explain domai…",
       "role": "content",
-      "parent": "01M0K7WKFGKXVP0H3AM8PYT05D",
+      "parent": "01KWBCYTBC6TSZMDKT09NVWG6F",
       "provenance": "outline",
       "references": [
         "src/lib/mcp/tools/write-tools.ts",
@@ -6331,7 +6243,7 @@
       "type": "module",
       "purpose": "Explain the isolated Mermaid runtime used by server-side Page validation, including initialization, retry, and serialized parser access.",
       "role": "content",
-      "parent": "01M06TJKST6414H2HC8Y1BR3B1",
+      "parent": "01M073F3YHJZ576XREGNEEDWB9",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/renderability.ts",
@@ -6422,7 +6334,7 @@
       "type": "flow",
       "purpose": "Documents the /wiki/models screen end to end: the one-line ModelSetupPage route wrapper that renders the client-side ModelSetup component, how ModelSetup loads the detected coding agents through useAgentSettings (GET /api/agents) and looks up the DeepSeek API agent, and how it a…",
       "role": "content",
-      "parent": "01KY44PY8FWM73B2HB4GT3MG76",
+      "parent": "01KVVYE87WH82JZ5H6F9FZ3025",
       "provenance": "outline",
       "references": [
         "src/app/(app)/wiki/models/page.tsx",
@@ -6583,7 +6495,7 @@
       "type": "flow",
       "purpose": "Prepare a scoped Planning run, propose pages, then generate only the approved subset.",
       "role": "content",
-      "parent": "01M0K7WKFG9NGJF5B9FQ4SJX3G",
+      "parent": "01KYHBEB75RR2HTGQJY7GY23RB",
       "provenance": "outline",
       "references": [
         "src/app/api/outline/start/route.ts",
@@ -6704,7 +6616,7 @@
       "type": "module",
       "purpose": "Defines the live, server-snapshot-driven trust surface during outline generation: stage labels, elapsed time, determinate progress, scout and candidate totals, heartbeat age, quiet or stalled classification, and accessible status output.",
       "role": "content",
-      "parent": "01M0K7WKFG9NGJF5B9FQ4SJX3G",
+      "parent": "01KVVYE87WH82JZ5H6F9FZ3025",
       "provenance": "outline",
       "references": [
         "src/components/wiki/plan/OutlineProgressCard.tsx",
@@ -7483,7 +7395,7 @@
       "type": "module",
       "purpose": "Explains page-location.ts, the single small module that owns the '.codewiki' wiki-directory name constant and the pageFileLabel formatter that renders a page's on-disk path ('.codewiki/<slug>.mdx') for display in the UI. A reviewer should come away understanding why this trivial…",
       "role": "content",
-      "parent": "01KYYF3PBBTFNP4DHGM01KPY76",
+      "parent": "01M0748A17RS25AXPPPT9MDN64",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/page-location.ts"
@@ -7946,7 +7858,7 @@
       "type": "flow",
       "purpose": "Documents the ADR-0039 write seam that lets a Stale Page be fixed without a full regeneration: refreshPage's propose-validate-retry-lock-publish sequence, refreshPages' grouped multi-page batching sharing one bounded Agent call, and revalidatePage's zero-generation 'still accura…",
       "role": "content",
-      "parent": "01KYHE0H93E44PVDGBNQPC65DA",
+      "parent": "01M06QZPTZ76DZ49KMX5567WM3",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/page-refresh.ts",
@@ -8119,7 +8031,7 @@
       "type": "module",
       "purpose": "Define the server-safe acceptance contract for a complete Page artifact before generation, refresh, or publication can persist it.",
       "role": "content",
-      "parent": "01M06TJKST6414H2HC8Y1BR3B1",
+      "parent": "01KXKQG9NYZMYFR8BXY97PVZBV",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/renderability.ts",
@@ -8321,7 +8233,7 @@
       "type": "module",
       "purpose": "Documents the filesystem write primitives in src/lib/wiki/write.ts — resolveSlug's collision-avoidance loop, writePage's atomic write-then-publish sequence (temp file plus hardlink-based non-overwrite claim, with a rename fallback and PageExistsError on collision, or uncondition…",
       "role": "content",
-      "parent": "01M06TJKST6414H2HC8Y1BR3B1",
+      "parent": "01KY2TZ2EWRWPDAZ9CDTW2FFEW",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/write.ts",
@@ -8755,7 +8667,7 @@
       "type": "flow",
       "purpose": "Every visit to /wiki/plan runs a small but consequential sequence before the client-side Plan shell ever mounts: the server component resolves which codebase/wiki is active, decides whether the wiki is fresh or established, and — for an established wiki — runs an agent-free 'wha…",
       "role": "content",
-      "parent": "01M0K7WKFG9NGJF5B9FQ4SJX3G",
+      "parent": "01KVVYE87WH82JZ5H6F9FZ3025",
       "provenance": "outline",
       "references": [
         "src/app/(app)/wiki/plan/page.tsx",
@@ -8815,7 +8727,7 @@
       "type": "module",
       "purpose": "Explains the collection of standalone view components in plan-shell-views.tsx that PlanShell renders for every non-review, non-progress state of a planning run: ScopedPlanSkeleton (loading a Coverage/Area-scoped launch), ActionErrorBanner and CoverageScopeBanner (dismissable and…",
       "role": "content",
-      "parent": "01M0K7WKFG9NGJF5B9FQ4SJX3G",
+      "parent": "01KVVYE87WH82JZ5H6F9FZ3025",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/outline-phase.ts",
@@ -9735,7 +9647,7 @@
       "type": "module",
       "purpose": "Explains proposal-evidence.ts, the module that turns raw scout output into the ProposalEvidence attached to each merged page proposal — the traceability record (which slices, target files, nearby pages, areas, and cross-slice handoffs produced this proposal) plus the novelty sig…",
       "role": "content",
-      "parent": "01KYHBT230D9FX1Q7C2R3XWAWY",
+      "parent": "01KYHBPR3EKC4ZPJ29ARVBQW4G",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/proposal-evidence.ts",
@@ -9864,7 +9776,7 @@
       "type": "module",
       "purpose": "Explains refresh-evidence.ts, the module that answers what a refresh proposal is bound to and what the refresh Agent is actually shown: content-hash revisions for both the Page and its referenced source, and a bounded, per-reference slice of the current code behind each stale ci…",
       "role": "content",
-      "parent": "01KYHE0H93E44PVDGBNQPC65DA",
+      "parent": "01KYHB003TTJ4GDXGDAACGH3GS",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/refresh-evidence.ts",
@@ -9972,7 +9884,7 @@
       "type": "module",
       "purpose": "Explains refresh-proposal.ts, the adversarial half of the refresh seam that trusts nothing coming back from the Agent: parsing raw stdout into a typed proposal, applying its anchored find/replace edits to a Page body, and splitting a grouped response into independent per-slug pr…",
       "role": "content",
-      "parent": "01KYHE0H93E44PVDGBNQPC65DA",
+      "parent": "01KYHB003TTJ4GDXGDAACGH3GS",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/page-refresh.ts",
@@ -10140,7 +10052,7 @@
       "type": "module",
       "purpose": "Defines the canonical repository-relative path boundary: lexical safety checks, Git and filesystem spelling reconciliation, case ambiguity handling, Git-less and missing-file fallbacks, and synchronized citation-path rewriting. The page should distinguish path identity from cont…",
       "role": "content",
-      "parent": "01M074SDHBDNHSDGCM9BGBZB33",
+      "parent": "01M06QZPTZTM52FQW0SFYF1XJH",
       "provenance": "outline",
       "references": [
         "src/lib/repository-path.ts",
@@ -10402,7 +10314,7 @@
       "type": "module",
       "purpose": "ReviewTree.tsx is the left-pane proposal list of the plan review screen: a grouped, collapsible view of the draft pages an outline run has proposed, grouped by PageType (flow, overview, module, glossary) with a per-group dot color, accent, label, and count, plus a per-page row s…",
       "role": "content",
-      "parent": "01KYHBT230D9FX1Q7C2R3XWAWY",
+      "parent": "01KVVYE87WH82JZ5H6F9FZ3025",
       "provenance": "outline",
       "references": [
         "src/components/wiki/plan/ReviewTree.tsx",
@@ -10596,7 +10508,7 @@
       "type": "flow",
       "purpose": "Traces the validated navigation forest through routing-map projection to the MCP read surface, preserving the boundary between structural validation and transport registration.",
       "role": "content",
-      "parent": "01M0K7WKFGKXVP0H3AM8PYT05D",
+      "parent": "01KWBCYTBC6TSZMDKT09NVWG6F",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/routing-map.ts",
@@ -10724,7 +10636,7 @@
       "type": "module",
       "purpose": "Defines how CodeWiki intersects its fixed, argv-safe model catalog with the installed CLI's reported models and effort levels, including static compatibility, runtime filtering, and safe fallback to the CLI default.",
       "role": "content",
-      "parent": "01KY44PY8FWM73B2HB4GT3MG76",
+      "parent": "01KYY6ACZ91J19E5S54F8GMYC1",
       "provenance": "outline",
       "references": [
         "src/lib/agents/model-compat.ts",
@@ -10869,7 +10781,7 @@
       "type": "glossary",
       "purpose": "Defines a semantic handoff as a non-import boundary that a scout reports for later cross-slice or cross-Area joining. It clarifies emit versus consume direction, the HTTP, queue, event, command, and contract channel vocabulary, normalized key identity, and the distinction betwee…",
       "role": "content",
-      "parent": "01M0MG40NYWAQ8146V6KG0VHJF",
+      "parent": "01M06QZPTZ3A5XDTPFZQC1PRG5",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/scout-schema.ts",
@@ -11224,7 +11136,7 @@
       "type": "module",
       "purpose": "Documents the Base UI separator adapter and the orientation-dependent Tailwind contract that renders horizontal and vertical separators with correct sizing and border color.",
       "role": "content",
-      "parent": "01KXHNWGXCKM89XA43QBFDN85W",
+      "parent": "01KVVYYSC41TEX86QZZ2GVZ17Z",
       "provenance": "outline",
       "references": [
         "src/components/ui/separator.tsx",
@@ -11264,7 +11176,7 @@
       "type": "module",
       "purpose": "Documents the machine-local server.json contract and the atomic, permission-preserving publication and owner-safe cleanup rules that let external agent tooling discover the running CodeWiki server without exposing partial or stale records.",
       "role": "content",
-      "parent": "01M074SDHBDNHSDGCM9BGBZB33",
+      "parent": "01KVVYE87WH82JZ5H6F9FZ3025",
       "provenance": "outline",
       "references": [
         "bin/server-info.mjs",
@@ -11577,7 +11489,7 @@
       "type": "glossary",
       "purpose": "Defines the safe meaning of a symbol citation when multiple declarations share a bare name. Ambiguity preserves the competing container context, generates qualified citation guidance, and prevents Drift from comparing evidence against a declaration chosen by guesswork.",
       "role": "content",
-      "parent": "01KXHNWGXC28JVG9X3Y6BKB3ZC",
+      "parent": "01M06QZPTZVC236DKZ55V4JP2B",
       "provenance": "outline",
       "references": [
         "src/lib/drift/symbol.ts",
@@ -12441,7 +12353,7 @@
       "type": "module",
       "purpose": "Documents the Tooltip component family in src/components/ui/tooltip.tsx — TooltipProvider, Tooltip, TooltipTrigger, and TooltipContent — a thin wrapper set around base-ui's Tooltip primitive that supplies data-slot markers, a portal/positioner/popup render tree, an arrow indicat…",
       "role": "content",
-      "parent": "01KXHNWGXCKM89XA43QBFDN85W",
+      "parent": "01KVVYYSC41TEX86QZZ2GVZ17Z",
       "provenance": "outline",
       "references": [
         "src/components/ui/tooltip.tsx",
@@ -12904,7 +12816,7 @@
       "type": "flow",
       "purpose": "Documents the /wiki/drift screen end to end: how DriftPage assembles per-page drift details, the page graph, malformed-file health, and the current HEAD sha into one server-rendered payload, and how DriftDashboard renders that payload as a sortable, severity-ranked list with per…",
       "role": "content",
-      "parent": "01KYHE0H93E44PVDGBNQPC65DA",
+      "parent": "01KWBCJE04AQZGX646JX055AN4",
       "provenance": "outline",
       "references": [
         "src/app/(app)/wiki/drift/page.tsx",
@@ -13156,7 +13068,7 @@
       "type": "module",
       "purpose": "Explains the pair of serialization modules — graph-payload.ts and search-payload.ts — that compact the wiki's page-graph and whole-corpus search index into wire-efficient shapes before they cross the network (AUD-014). graph-payload.ts strips the domain-shaped PageGraphData down…",
       "role": "content",
-      "parent": "01M0JH6AEZBXDDK6S7HDJGZGNS",
+      "parent": "01KX7PFNH95EF42Y5ZBTCSN8FF",
       "provenance": "outline",
       "references": [
         "src/lib/wiki/graph-payload.ts",
@@ -13400,14 +13312,12 @@
     ],
     "src/lib/wiki/gen-events.ts": [
       "01KY53ZTH3CF6JXJB9RA0NDF43",
-      "01M0MFTVTFJ461GZNK1XZ0B8PZ",
       "01KY3W4NWFT9NSM33KS3N05MF2",
       "01M06QZPTZ65XJVVZQY5K00FNF",
       "01KWBCFNGSTZC2VHQZ77Z1T5WE"
     ],
     "src/components/wiki/agent-model-control.tsx": [
       "01KY3W7ERDJ41J7TE05HR656M9",
-      "01M0MFTVTFJ461GZNK1XZ0B8PZ",
       "01KY3W4NWFT9NSM33KS3N05MF2",
       "01KYY5NA63RYB88VVH0D260MRK",
       "01M06QZPTZ65XJVVZQY5K00FNF",
@@ -13439,13 +13349,11 @@
     ],
     "src/components/wiki/generate-modal.tsx": [
       "01KY3W7ERDJ41J7TE05HR656M9",
-      "01M0MFTVTFJ461GZNK1XZ0B8PZ",
       "01M06QZPTZ65XJVVZQY5K00FNF",
       "01KXKNZBMNNMFZ63STM3RQ189V"
     ],
     "src/components/wiki/regenerate-modal.tsx": [
       "01KY3W7ERDJ41J7TE05HR656M9",
-      "01M0MFTVTFJ461GZNK1XZ0B8PZ",
       "01M06QZPTZ65XJVVZQY5K00FNF"
     ],
     "src/app/(app)/layout.tsx": [
@@ -14490,15 +14398,6 @@
       "01KYHAZVP7PXXGBXGYKAZGMPEJ",
       "01M0JDB5Q8Q0J3CC121GMAD7F5"
     ],
-    "src/components/wiki/generation-progress.tsx": [
-      "01M0MFTVTFJ461GZNK1XZ0B8PZ",
-      "01M06QZPTZ65XJVVZQY5K00FNF"
-    ],
-    "src/components/wiki/use-generation.ts": [
-      "01M0MFTVTFJ461GZNK1XZ0B8PZ",
-      "01M06QZPTZ65XJVVZQY5K00FNF",
-      "01KWBCFNGSTZC2VHQZ77Z1T5WE"
-    ],
     "src/app/(app)/wiki/graph/page.tsx": [
       "01KY402BA2KVY86F05JHWSQPFX",
       "01KYYDR9FMA4E5AEMG23P9QN8G",
@@ -14798,6 +14697,13 @@
     "src/components/wiki/sidebar-selection.ts": [
       "01M06QZPTZ4T9C99QDX94B18FP",
       "01KY3VYSTGXNTGV4BRTSQSSHWD"
+    ],
+    "src/components/wiki/generation-progress.tsx": [
+      "01M06QZPTZ65XJVVZQY5K00FNF"
+    ],
+    "src/components/wiki/use-generation.ts": [
+      "01M06QZPTZ65XJVVZQY5K00FNF",
+      "01KWBCFNGSTZC2VHQZ77Z1T5WE"
     ],
     "src/lib/wiki/page-refresh-client.ts": [
       "01M06QZPTZ65XJVVZQY5K00FNF",
@@ -15274,7 +15180,6 @@
     ],
     "src/components/wiki/agent-model-control.tsx#AgentModelBadge": [
       "01KY3W7ERDJ41J7TE05HR656M9",
-      "01M0MFTVTFJ461GZNK1XZ0B8PZ",
       "01KY3W4NWFT9NSM33KS3N05MF2",
       "01KYY5NA63RYB88VVH0D260MRK",
       "01M06QZPTZ65XJVVZQY5K00FNF",
@@ -16720,50 +16625,6 @@
       "01KXG5JWPMK74B78PK47CX4SM2",
       "01KXKQA7NBYE51F3R847PF27KR"
     ],
-    "src/components/wiki/generation-progress.tsx#GenerationProgress": [
-      "01M0MFTVTFJ461GZNK1XZ0B8PZ",
-      "01M06QZPTZ65XJVVZQY5K00FNF"
-    ],
-    "src/components/wiki/use-generation.ts#useGeneration": [
-      "01M0MFTVTFJ461GZNK1XZ0B8PZ",
-      "01M06QZPTZ65XJVVZQY5K00FNF",
-      "01KWBCFNGSTZC2VHQZ77Z1T5WE"
-    ],
-    "src/lib/wiki/gen-events.ts#GEN_PHASE_LABELS": [
-      "01M0MFTVTFJ461GZNK1XZ0B8PZ",
-      "01M06QZPTZ65XJVVZQY5K00FNF",
-      "01KWBCFNGSTZC2VHQZ77Z1T5WE"
-    ],
-    "src/lib/wiki/gen-events.ts#GenEvent": [
-      "01M0MFTVTFJ461GZNK1XZ0B8PZ",
-      "01M06QZPTZ65XJVVZQY5K00FNF"
-    ],
-    "src/lib/wiki/gen-events.ts#GenProgress": [
-      "01M0MFTVTFJ461GZNK1XZ0B8PZ",
-      "01M06QZPTZ65XJVVZQY5K00FNF"
-    ],
-    "src/lib/wiki/gen-events.ts#GenResultSummary": [
-      "01M0MFTVTFJ461GZNK1XZ0B8PZ",
-      "01M06QZPTZ65XJVVZQY5K00FNF"
-    ],
-    "src/lib/wiki/gen-events.ts#GenUiPhase": [
-      "01M0MFTVTFJ461GZNK1XZ0B8PZ",
-      "01M06QZPTZ65XJVVZQY5K00FNF"
-    ],
-    "src/lib/wiki/gen-events.ts#genErrorMessage": [
-      "01M0MFTVTFJ461GZNK1XZ0B8PZ",
-      "01M06QZPTZ65XJVVZQY5K00FNF"
-    ],
-    "src/lib/wiki/gen-events.ts#readGenEvents": [
-      "01M0MFTVTFJ461GZNK1XZ0B8PZ",
-      "01M06QZPTZ65XJVVZQY5K00FNF",
-      "01KWBCFNGSTZC2VHQZ77Z1T5WE"
-    ],
-    "src/lib/wiki/gen-events.ts#reduceGenEvent": [
-      "01M0MFTVTFJ461GZNK1XZ0B8PZ",
-      "01M06QZPTZ65XJVVZQY5K00FNF",
-      "01KWBCFNGSTZC2VHQZ77Z1T5WE"
-    ],
     "src/app/(app)/wiki/graph/page.tsx#GraphPage": [
       "01KY402BA2KVY86F05JHWSQPFX",
       "01KYYDR9FMA4E5AEMG23P9QN8G",
@@ -17542,11 +17403,45 @@
     "src/app/api/generate/page/route.ts#POST": [
       "01M06QZPTZ65XJVVZQY5K00FNF"
     ],
+    "src/components/wiki/generation-progress.tsx#GenerationProgress": [
+      "01M06QZPTZ65XJVVZQY5K00FNF"
+    ],
+    "src/components/wiki/use-generation.ts#useGeneration": [
+      "01M06QZPTZ65XJVVZQY5K00FNF",
+      "01KWBCFNGSTZC2VHQZ77Z1T5WE"
+    ],
+    "src/lib/wiki/gen-events.ts#GEN_PHASE_LABELS": [
+      "01M06QZPTZ65XJVVZQY5K00FNF",
+      "01KWBCFNGSTZC2VHQZ77Z1T5WE"
+    ],
+    "src/lib/wiki/gen-events.ts#GenEvent": [
+      "01M06QZPTZ65XJVVZQY5K00FNF"
+    ],
     "src/lib/wiki/gen-events.ts#GenPhase": [
+      "01M06QZPTZ65XJVVZQY5K00FNF"
+    ],
+    "src/lib/wiki/gen-events.ts#GenProgress": [
+      "01M06QZPTZ65XJVVZQY5K00FNF"
+    ],
+    "src/lib/wiki/gen-events.ts#GenResultSummary": [
+      "01M06QZPTZ65XJVVZQY5K00FNF"
+    ],
+    "src/lib/wiki/gen-events.ts#GenUiPhase": [
       "01M06QZPTZ65XJVVZQY5K00FNF"
     ],
     "src/lib/wiki/gen-events.ts#INITIAL_GEN_PROGRESS": [
       "01M06QZPTZ65XJVVZQY5K00FNF"
+    ],
+    "src/lib/wiki/gen-events.ts#genErrorMessage": [
+      "01M06QZPTZ65XJVVZQY5K00FNF"
+    ],
+    "src/lib/wiki/gen-events.ts#readGenEvents": [
+      "01M06QZPTZ65XJVVZQY5K00FNF",
+      "01KWBCFNGSTZC2VHQZ77Z1T5WE"
+    ],
+    "src/lib/wiki/gen-events.ts#reduceGenEvent": [
+      "01M06QZPTZ65XJVVZQY5K00FNF",
+      "01KWBCFNGSTZC2VHQZ77Z1T5WE"
     ],
     "src/lib/wiki/page-refresh-client.ts#runPageRefresh": [
       "01M06QZPTZ65XJVVZQY5K00FNF",
@@ -18711,5 +18606,5 @@
       "01KYHDVCCWH24CX5RNN8QAG2VS"
     ]
   },
-  "corpusFingerprint": "d27501546daa92fa1904678563abf9c8ad9207d8"
+  "corpusFingerprint": "b161a43b4f07b54a28e8169eb73a8d8deaaf23ad"
 }

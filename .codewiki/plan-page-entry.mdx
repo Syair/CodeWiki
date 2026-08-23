@@ -74,7 +74,7 @@ capabilities:
 id: 01KY309B60DN7PZGCXJF40WC5N
 provenance: outline
 purpose: "Every visit to /wiki/plan runs a small but consequential sequence before the client-side Plan shell ever mounts: the server component resolves which codebase/wiki is active, decides whether the wiki is fresh or established, and — for an established wiki — runs an agent-free 'wha…"
-parent: 01M0K7WKFG9NGJF5B9FQ4SJX3G
+parent: 01KVVYE87WH82JZ5H6F9FZ3025
 ---
 
 Every request to `/wiki/plan` is served by the server component `PlanPage`, which runs a short, synchronous-feeling sequence of decisions before handing off to the client-side `PlanShell`. Nothing the shell renders on first paint — whether it shows an idle "build initial wiki" screen, a "plan the next batch" screen with a live queue readout, or immediately starts a scoped run — is decided by the shell itself. It is all decided here, in the server component, from three pieces of route state: the URL's search params, the resolved wiki target, and the current page count.

@@ -185,30 +185,49 @@ export function proposeConsolidation(
   }
 
   // --- re-parent candidates ----------------------------------------------
-  // Only content pages are eligible. Category membership is an intentional
-  // semantic shelf owned by category rebalance, so a direct Category child is
-  // not moved by this reference-overlap heuristic. Area pages themselves are
-  // also excluded; Refresh Areas owns Area jurisdiction.
+  // Only content pages are eligible; Area pages are excluded because Refresh
+  // Areas owns Area jurisdiction. Category membership splits by depth
+  // (ADR-0050): *which shelf* a top-level page sits on is category rebalance's
+  // semantic call, so a direct Category child may only descend *within* its
+  // own shelf — its candidate parents are restricted to that Category's
+  // subtree. Once nested, the page leaves rebalance's candidate universe
+  // ("nested Pages remain nested", ADR-0032), so the two passes never fight
+  // over the same page.
   const byId = new Map(map.pages.map((p) => [p.id, p]));
   const movablePages = withRefs.filter(
-    (r) =>
-      roleOf(r.entry) === "content" &&
-      (r.entry.parent === null || roleOf(byId.get(r.entry.parent) ?? r.entry) !== "category") &&
-      !consumed.has(r.entry.id),
+    (r) => roleOf(r.entry) === "content" && !consumed.has(r.entry.id),
   );
+  const parentOf = new Map<string, string | null>(map.pages.map((p) => [p.id, p.parent]));
+  /** Top ancestor in the current forest (tolerates a malformed parent cycle). */
+  const rootOf = (id: string): string => {
+    let cur = id;
+    const seen = new Set<string>([id]);
+    for (;;) {
+      const next = parentOf.get(cur) ?? null;
+      if (next === null || seen.has(next)) return cur;
+      seen.add(next);
+      cur = next;
+    }
+  };
   const candidates: ReparentCandidate[] = [];
   for (const page of movablePages) {
     const currentParentEntry = page.entry.parent ? byId.get(page.entry.parent) : undefined;
     const currentScore = currentParentEntry
       ? subsetScore(page.refs, new Set(currentParentEntry.references))
       : 0;
+    // A direct Category child may only be re-filed deeper into its own shelf.
+    const shelf =
+      currentParentEntry && roleOf(currentParentEntry) === "category"
+        ? currentParentEntry.id
+        : null;
     const isAlreadyParented = page.entry.parent !== null;
     let best: { id: string; score: number } | null = null;
     for (const other of withRefs) {
       if (
         other.entry.id === page.entry.id ||
         consumed.has(other.entry.id) ||
-        roleOf(other.entry) === "category"
+        roleOf(other.entry) === "category" ||
+        (shelf !== null && rootOf(other.entry.id) !== shelf)
       ) {
         continue;
       }
@@ -253,8 +272,9 @@ export function proposeConsolidation(
   // against the accumulated graph (existing parents + edges already accepted).
   // Mirrors applyReparent's guard, so an approved re-parent never hits it. A
   // dropped page stays in place and may be re-proposed next round once the
-  // forest has settled.
-  const parentOf = new Map<string, string | null>(map.pages.map((p) => [p.id, p.parent]));
+  // forest has settled. Reuses the pristine parentOf map from candidate
+  // scanning; accepting an edge below mutates it, which is safe because all
+  // rootOf shelf checks completed above.
   const wouldCycle = (page: string, newParent: string): boolean => {
     let cur: string | null = newParent;
     const seen = new Set<string>();
@@ -305,7 +325,7 @@ export function consolidationStatus(
   return { due: sinceCount >= threshold, currentCount, baseline, sinceCount, threshold };
 }
 
-export type PageRef = { id: string; slug: string; title: string; url: string };
+export type PageRef = { id: string; slug: string; title: string; url: string; purpose: string };
 
 function ref(id: string, map: RoutingMap): PageRef | null {
   const e = map.pages.find((p) => p.id === id);
@@ -315,13 +335,38 @@ function ref(id: string, map: RoutingMap): PageRef | null {
         slug: e.slug,
         title: e.title,
         url: canonicalPageUrl(e),
+        purpose: e.purpose,
       }
     : null;
+}
+
+/**
+ * The Category shelf a page currently sits on: its top forest ancestor, when
+ * that ancestor is a `role: category` page (null pre-categorization or for an
+ * unshelved root). Feeds the review UI's shelf-transition warning and the
+ * judge's category context — a move that changes this is the move a reviewer
+ * most needs to notice.
+ */
+function categoryRootOf(id: string, map: RoutingMap): PageRef | null {
+  const byId = new Map(map.pages.map((p) => [p.id, p]));
+  let cur = byId.get(id);
+  const seen = new Set<string>();
+  while (cur && cur.parent && !seen.has(cur.parent)) {
+    seen.add(cur.id);
+    const next = byId.get(cur.parent);
+    if (!next) break;
+    cur = next;
+  }
+  return cur && roleOf(cur) === "category" ? ref(cur.id, map) : null;
 }
 
 export type EnrichedMerge = {
   keep: PageRef;
   dissolve: PageRef;
+  keepCategory: PageRef | null;
+  dissolveCategory: PageRef | null;
+  /** True when the dissolved page's content folds into a different Category shelf. */
+  crossCategory: boolean;
   score: number;
   sharedRefs: string[];
 };
@@ -329,6 +374,12 @@ export type EnrichedReparent = {
   page: PageRef;
   currentParent: PageRef | null;
   newParent: PageRef;
+  /** The page's current Category shelf (null when unshelved). */
+  currentCategory: PageRef | null;
+  /** The Category shelf the proposed parent sits on. */
+  newCategory: PageRef | null;
+  /** True when applying the move changes which Category shelf the page is on. */
+  categoryChanged: boolean;
   currentScore: number;
   score: number;
   improvement: number;
@@ -337,8 +388,9 @@ export type EnrichedReparent = {
 export type EnrichedProposal = { merges: EnrichedMerge[]; reparents: EnrichedReparent[] };
 
 /**
- * Resolve a proposal's candidate ids to page refs (title/slug/url) for the
- * review UI. Candidates whose ids no longer resolve are dropped.
+ * Resolve a proposal's candidate ids to page refs (title/slug/url/purpose) and
+ * Category-shelf context for the review UI and the consolidation judge.
+ * Candidates whose ids no longer resolve are dropped.
  */
 export function enrichProposal(
   proposal: ConsolidationProposal,
@@ -349,7 +401,17 @@ export function enrichProposal(
     const keep = ref(m.keep, map);
     const dissolve = ref(m.dissolve, map);
     if (keep && dissolve) {
-      merges.push({ keep, dissolve, score: m.score, sharedRefs: m.sharedRefs });
+      const keepCategory = categoryRootOf(keep.id, map);
+      const dissolveCategory = categoryRootOf(dissolve.id, map);
+      merges.push({
+        keep,
+        dissolve,
+        keepCategory,
+        dissolveCategory,
+        crossCategory: (keepCategory?.id ?? null) !== (dissolveCategory?.id ?? null),
+        score: m.score,
+        sharedRefs: m.sharedRefs,
+      });
     }
   }
   const reparents: EnrichedReparent[] = [];
@@ -357,16 +419,22 @@ export function enrichProposal(
     const page = ref(r.page, map);
     const currentParent = r.currentParent ? ref(r.currentParent, map) : null;
     const newParent = ref(r.newParent, map);
-    if (page && newParent)
+    if (page && newParent) {
+      const currentCategory = categoryRootOf(page.id, map);
+      const newCategory = categoryRootOf(newParent.id, map);
       reparents.push({
         page,
         currentParent,
         newParent,
+        currentCategory,
+        newCategory,
+        categoryChanged: (currentCategory?.id ?? null) !== (newCategory?.id ?? null),
         currentScore: r.currentScore,
         score: r.score,
         improvement: r.improvement,
         confident: r.confident,
       });
+    }
   }
   return { merges, reparents };
 }

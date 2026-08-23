@@ -150,7 +150,7 @@ A range of text a reader highlights in a rendered page, the anchor for the two F
 _Avoid_: Highlight, span
 
 **Consolidation**:
-The gated reorganization that counters **Expansion** sprawl: it merges duplicate pages, re-parents orphans, and forms and rebalances the **Category** tier (the "grouping pages" this vocabulary long reserved). The *only* flow in which AI proposes structural change (merge / move / **Category** seed-split-merge / **Refresh Areas**) — the user approves before anything is written, and a merge rewrites inbound id-links before deleting the dissolved page. Triggered by accumulation, or by Coverage partition drift (the Refresh Areas trigger, ADR-0030), which also refiles new **Area**s into Categories.
+The gated reorganization that counters **Expansion** sprawl: it merges duplicate pages, re-parents orphans and mis-filed pages (a direct **Category** child descends only within its own shelf — cross-shelf placement stays rebalance's semantic call, ADR-0050), and forms and rebalances the **Category** tier (the "grouping pages" this vocabulary long reserved). The *only* flow in which AI proposes structural change (merge / move / **Category** seed-split-merge / **Refresh Areas**) — the user approves before anything is written, and a merge rewrites inbound id-links before deleting the dissolved page. Triggered by accumulation, or by Coverage partition drift (the Refresh Areas trigger, ADR-0030), which also refiles new **Area**s into Categories.
 _Avoid_: Cleanup, refactor, regroup (as the canonical noun)
 
 **Refresh Areas**:

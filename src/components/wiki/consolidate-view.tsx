@@ -13,6 +13,7 @@ import {
   ArrowRight,
   RefreshCw,
   Network,
+  Sparkles,
 } from "lucide-react";
 import type {
   ConsolidationStatus,
@@ -20,6 +21,7 @@ import type {
   EnrichedProposal,
   EnrichedReparent,
 } from "@/lib/wiki/consolidate";
+import type { CandidateVerdict } from "@/lib/wiki/consolidate-judge";
 import type { ApplyResults } from "@/lib/wiki/consolidate-apply";
 import { readActionResponse } from "@/lib/http/action-result";
 import type {
@@ -34,13 +36,18 @@ import type {
   NamedNewArea,
 } from "@/lib/wiki/refresh-areas-service";
 import { CategorizeWikiControl } from "./categorize-wiki-control";
-import { useAgents } from "./use-agents";
+import { AgentModelBadge } from "./agent-model-control";
+import { useAgents, type Agent as DetectedAgent } from "./use-agents";
 
 /**
- * Consolidation review surface (ADR-0015). Shows the proposal an agent/heuristic
- * produced — merge and re-parent candidates — and lets the user approve a subset
- * before anything is written. Applies are NOT auto-committed: the page reminds
- * the user that git is the undo.
+ * Consolidation review surface (ADR-0015). Shows the heuristic's proposal —
+ * merge and re-parent candidates — and lets the user approve a subset before
+ * anything is written. The optional judge pass sends the candidates (titles,
+ * purposes, and Category shelves only) to the Maintenance Agent for a semantic
+ * verdict: flagged rows stay listed but are unchecked and carry the objection.
+ * Cross-Category moves render a shelf-transition warning so a reviewer can't
+ * rubber-stamp a page off its shelf. Applies are NOT auto-committed: the page
+ * reminds the user that git is the undo.
  */
 
 type Merge = EnrichedMerge;
@@ -52,7 +59,15 @@ type ApplyResult = { ok: boolean; results: ApplyResults };
 
 const mergeKey = (m: Merge) => `m:${m.dissolve.id}`;
 const reparentKey = (r: Reparent) => `r:${r.page.id}`;
+/** Verdicts join to rows by the same key scheme the selection set uses. */
+const verdictKey = (v: CandidateVerdict) => (v.kind === "merge" ? `m:${v.id}` : `r:${v.id}`);
 const pct = (s: number) => `${Math.round(s * 100)}%`;
+
+type JudgeState =
+  | { kind: "idle" }
+  | { kind: "running" }
+  | { kind: "error"; message: string }
+  | { kind: "done"; verdicts: Map<string, CandidateVerdict> };
 
 async function fetchConsolidation(): Promise<Data> {
   const res = await fetch("/api/consolidate", { cache: "no-store" });
@@ -87,6 +102,8 @@ function StandardConsolidateView() {
     | { kind: "done"; result: ApplyResult }
   >({ kind: "loading" });
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const { agents, agentId, model, effort } = useAgents({ profile: "maintenance" });
+  const [judge, setJudge] = useState<JudgeState>({ kind: "idle" });
 
   const load = useCallback(async () => {
     try {
@@ -96,10 +113,38 @@ function StandardConsolidateView() {
       // re-parent suggestions are listed but left unchecked for the user to
       // approve deliberately.
       setSelected(defaultSelection(data));
+      // Verdicts are per-proposal; a reloaded proposal starts unjudged.
+      setJudge({ kind: "idle" });
     } catch (err) {
       setState({ kind: "error", message: err instanceof Error ? err.message : String(err) });
     }
   }, []);
+
+  const runJudge = useCallback(async () => {
+    if (!agentId) return;
+    setJudge({ kind: "running" });
+    try {
+      const res = await fetch("/api/consolidate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          op: "judge",
+          agentId,
+          model: model || undefined,
+          effort: effort || undefined,
+        }),
+      });
+      const result = await readActionResponse<{ ok: true; verdicts: CandidateVerdict[] }>(res);
+      if (!result.ok) throw new Error(result.error);
+      const verdicts = new Map(result.data.verdicts.map((v) => [verdictKey(v), v]));
+      setJudge({ kind: "done", verdicts });
+      // A flag never removes a row — it only keeps the flagged candidate out
+      // of the pre-checked set a reviewer bulk-applies.
+      setSelected((s) => new Set([...s].filter((k) => verdicts.get(k)?.verdict !== "flag")));
+    } catch (err) {
+      setJudge({ kind: "error", message: err instanceof Error ? err.message : String(err) });
+    }
+  }, [agentId, model, effort]);
 
   useEffect(() => {
     let active = true;
@@ -226,6 +271,17 @@ function StandardConsolidateView() {
         <LoadedView
           data={state.data}
           selected={selected}
+          verdicts={judge.kind === "done" ? judge.verdicts : null}
+          judgeBar={
+            <JudgeBar
+              judge={judge}
+              agents={agents}
+              agentId={agentId}
+              model={model}
+              effort={effort}
+              onRun={() => void runJudge()}
+            />
+          }
           onToggle={toggle}
           onApply={() => apply(state.data)}
           onDismiss={dismiss}
@@ -264,12 +320,16 @@ function StatusBar({ status }: { status: ConsolidationStatus }) {
 function LoadedView({
   data,
   selected,
+  verdicts,
+  judgeBar,
   onToggle,
   onApply,
   onDismiss,
 }: {
   data: Data;
   selected: Set<string>;
+  verdicts: Map<string, CandidateVerdict> | null;
+  judgeBar: React.ReactNode;
   onToggle: (key: string) => void;
   onApply: () => void;
   onDismiss: () => void;
@@ -283,6 +343,8 @@ function LoadedView({
   return (
     <>
       <StatusBar status={data.status} />
+
+      {!empty && judgeBar}
 
       {empty ? (
         <div className="rounded-md border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">
@@ -299,6 +361,7 @@ function LoadedView({
               <ul className="space-y-2">
                 {merges.map((m) => {
                   const key = mergeKey(m);
+                  const verdict = verdicts?.get(key) ?? null;
                   return (
                     <li key={key}>
                       <Row checked={selected.has(key)} onToggle={() => onToggle(key)} score={m.score}>
@@ -309,6 +372,18 @@ function LoadedView({
                           · {m.sharedRefs.length} shared reference
                           {m.sharedRefs.length === 1 ? "" : "s"}
                         </span>
+                        {verdict?.verdict === "endorse" && <EndorsedMark />}
+                        <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                          {m.keep.purpose}
+                        </span>
+                        {m.crossCategory && m.dissolveCategory && m.keepCategory && (
+                          <CategoryTransition
+                            from={m.dissolveCategory.title}
+                            to={m.keepCategory.title}
+                            verb="Folds content out of"
+                          />
+                        )}
+                        {verdict?.verdict === "flag" && <FlagNote reason={verdict.reason} />}
                       </Row>
                     </li>
                   );
@@ -339,6 +414,7 @@ function LoadedView({
               <ul className="space-y-2">
                 {reparents.map((r) => {
                   const key = reparentKey(r);
+                  const verdict = verdicts?.get(key) ?? null;
                   return (
                     <li key={key}>
                       <Row checked={selected.has(key)} onToggle={() => onToggle(key)} score={r.score}>
@@ -362,6 +438,18 @@ function LoadedView({
                         {!r.confident && (
                           <span className="ml-1 text-muted-foreground">· suggested</span>
                         )}
+                        {verdict?.verdict === "endorse" && <EndorsedMark />}
+                        <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                          {r.newParent.purpose}
+                        </span>
+                        {r.categoryChanged && r.currentCategory && r.newCategory && (
+                          <CategoryTransition
+                            from={r.currentCategory.title}
+                            to={r.newCategory.title}
+                            verb="Moves out of"
+                          />
+                        )}
+                        {verdict?.verdict === "flag" && <FlagNote reason={verdict.reason} />}
                       </Row>
                     </li>
                   );
@@ -404,18 +492,146 @@ function Row({
   children: React.ReactNode;
 }) {
   return (
-    <label className="flex cursor-pointer items-center gap-3 rounded-md border border-border px-3 py-2.5 text-sm transition-colors hover:bg-muted/40">
+    <label className="flex cursor-pointer items-start gap-3 rounded-md border border-border px-3 py-2.5 text-sm transition-colors hover:bg-muted/40">
       <input
         type="checkbox"
         checked={checked}
         onChange={onToggle}
-        className="size-4 shrink-0 accent-primary"
+        className="mt-0.5 size-4 shrink-0 accent-primary"
       />
       <span className="min-w-0 flex-1">{children}</span>
       <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
         {pct(score)}
       </span>
     </label>
+  );
+}
+
+/** Subtle inline check on a row the judge endorsed. */
+function EndorsedMark() {
+  return (
+    <CheckCircle2
+      className="ml-1.5 inline size-3 text-emerald-600 dark:text-emerald-400"
+      aria-label="Endorsed by the Agent"
+    />
+  );
+}
+
+/**
+ * The shelf-transition warning: a move (or merge) that changes which Category
+ * a page's content lives under is the change a reviewer most needs to notice,
+ * so it renders as its own amber line, not a suffix on the fit percentage.
+ */
+function CategoryTransition({ from, to, verb }: { from: string; to: string; verb: string }) {
+  return (
+    <span className="mt-1 flex items-center gap-1 text-xs font-medium text-amber-700 dark:text-amber-400">
+      <FolderTree className="size-3 shrink-0" aria-hidden="true" />
+      {verb} <span className="font-semibold">{from}</span>
+      <ArrowRight className="size-3 shrink-0" aria-hidden="true" />
+      <span className="font-semibold">{to}</span>
+    </span>
+  );
+}
+
+/** The judge's objection on a flagged row — the reason it was un-checked. */
+function FlagNote({ reason }: { reason?: string }) {
+  return (
+    <span className="mt-1 flex items-start gap-1 text-xs font-medium text-amber-700 dark:text-amber-400">
+      <AlertCircle className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
+      <span>Agent flagged: {reason ?? "no reason given"}</span>
+    </span>
+  );
+}
+
+/**
+ * The judge control (ADR-0015's "an agent judges the proposal"). Runs the
+ * Maintenance Agent over the current candidates for a meaning-only sanity
+ * check; flags un-check rows and attach the objection.
+ */
+function JudgeBar({
+  judge,
+  agents,
+  agentId,
+  model,
+  effort,
+  onRun,
+}: {
+  judge: JudgeState;
+  agents: DetectedAgent[] | null;
+  agentId: string;
+  model: string;
+  effort: string;
+  onRun: () => void;
+}) {
+  const flagged =
+    judge.kind === "done"
+      ? [...judge.verdicts.values()].filter((v) => v.verdict === "flag").length
+      : 0;
+  const disabled = agents === null || !agentId || judge.kind === "running";
+
+  return (
+    <div className="mb-5 rounded-lg border border-border bg-muted/20 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="flex items-center gap-1.5 text-sm font-medium">
+            <Sparkles className="size-3.5 text-primary" aria-hidden="true" /> Agent review
+          </p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Ask the Maintenance Agent to sanity-check each candidate by meaning.
+            Flagged rows stay listed but are un-checked and carry the objection.
+            The Agent sees titles and purposes only — never source.
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            {agents === null ? (
+              <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                <Loader2 className="size-3.5 animate-spin" /> Detecting Maintenance Agent...
+              </span>
+            ) : agentId ? (
+              <AgentModelBadge
+                agents={agents}
+                agentId={agentId}
+                model={model}
+                effort={effort}
+                prefix="Maintenance"
+                framed={false}
+              />
+            ) : (
+              <span className="text-[11px] text-amber-700 dark:text-amber-400">
+                No configured Agent is available.
+              </span>
+            )}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onRun}
+          disabled={disabled}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium shadow-sm hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {judge.kind === "running" ? (
+            <Loader2 className="size-3.5 animate-spin" />
+          ) : (
+            <Sparkles className="size-3.5" />
+          )}
+          {judge.kind === "running" ? "Reviewing..." : "Review with Agent"}
+        </button>
+      </div>
+
+      {judge.kind === "error" && (
+        <p className="mt-3 flex items-start gap-2 border-t border-red-200 pt-3 text-xs text-red-800 dark:border-red-900 dark:text-red-200">
+          <AlertCircle className="mt-0.5 size-3.5 shrink-0" /> {judge.message}
+        </p>
+      )}
+
+      {judge.kind === "done" && (
+        <p className="mt-3 flex items-start gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
+          <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+          {flagged === 0
+            ? "The Agent endorsed every candidate."
+            : `The Agent flagged ${flagged} candidate${flagged === 1 ? "" : "s"} — flagged rows below are un-checked and show the objection.`}
+        </p>
+      )}
+    </div>
   );
 }
 

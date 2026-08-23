@@ -115,7 +115,7 @@ capabilities:
 id: 01M0JD3BE53C6DT5D74ZCYXRD2
 provenance: outline
 purpose: Defines the safe meaning of a symbol citation when multiple declarations share a bare name. Ambiguity preserves the competing container context, generates qualified citation guidance, and prevents Drift from comparing evidence against a declaration chosen by guesswork.
-parent: 01KXHNWGXC28JVG9X3Y6BKB3ZC
+parent: 01M06QZPTZVC236DKZ55V4JP2B
 ---
 
 A symbol citation is ambiguous when its bare name matches multiple current declarations and resolution cannot identify one without guessing. CodeWiki treats this as an evidence-safety state: the returned candidate is not a valid hash target, and the citation must name its enclosing container before Drift can compare symbol evidence. The resolver represents this result as a `ResolvedSymbol` <Citation path="src/lib/drift/symbol.ts" symbol="ResolvedSymbol" />.

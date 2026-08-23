@@ -131,7 +131,7 @@ capabilities:
 id: 01M0JN6G4JET70M1GE4XPV197E
 provenance: outline
 purpose: Defines the safe process boundary that validates agent transport and availability, assembles allowlisted model and effort arguments, selects platform-specific spawn behavior, pipes stdio, and delivers prompts over stdin while leaving output collection to the caller.
-parent: 01KY44PY8FWM73B2HB4GT3MG76
+parent: 01KYY74C0H768G42C9Z747NKJN
 ---
 
 The CLI invocation boundary is the process-facing module for local coding-agent CLIs. `invokeAgent` consumes a detected `AgentStatus`, validates transport and availability, assembles catalog-controlled arguments, starts a child with piped stdio, sends the prompt over stdin, and returns an `AgentProcess`. It neither discovers agents nor collects their output. <Citation path="src/lib/agents/invoke.ts" symbol="invokeAgent" />
