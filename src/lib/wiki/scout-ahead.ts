@@ -6,8 +6,7 @@ import { scoutAheadPath, scoutCacheDir } from "./layout";
 import { atomicReplace } from "./atomic-file";
 import { buildPlanningBrief } from "./planning-brief";
 import { buildPlanningSlices, type PlanningSlice } from "./planning-slices";
-import { mergeScoutProposals, type ScoutMergeResult } from "./merge-run";
-import { persistMergedProposals } from "./proposal-backlog";
+import { foldScoutResults } from "./scout-pipeline";
 import {
   persistPlanningThroughput,
   recordPlanningThroughput,
@@ -34,17 +33,16 @@ const controllers = new Map<string, { controller: AbortController; sliceIds: str
 
 export type ScoutAheadDeps = {
   runScouts: typeof runScouts;
-  merge: typeof mergeScoutProposals;
+  /** Merge, fold Handoffs, persist — the spine this lane shares (COD-169). */
+  fold: typeof foldScoutResults;
   buildGraph: typeof buildCoverageGraph;
-  persist: typeof persistMergedProposals;
   now: () => number;
 };
 
 const defaultDeps: ScoutAheadDeps = {
   runScouts,
-  merge: mergeScoutProposals,
+  fold: foldScoutResults,
   buildGraph: buildCoverageGraph,
-  persist: persistMergedProposals,
   now: Date.now,
 };
 
@@ -125,6 +123,11 @@ export async function runScoutAhead(input: {
     sliceIds: input.slices.map((slice) => slice.id),
   });
   const startedAt = deps.now();
+  // Read before the wait: by the time speculation finishes, this run may be
+  // over, and an Area-scoped proposal that loses its jurisdiction is marked
+  // stale by the very next backlog refresh (COD-169).
+  const runScope = getState(input.projectPath).scope;
+  const forcedParent = runScope?.kind === "area" ? runScope.parentId : null;
   let agentCalls = 0;
   let cacheHits = 0;
   // The Agent already draws on the project's capacity pool and reports through
@@ -255,31 +258,28 @@ export async function runScoutAhead(input: {
         focusFiles: validSlices.flatMap((slice) => slice.seedGaps),
         focusAreaIds: validSlices.flatMap((slice) => slice.areaIds),
       });
-      const merged: ScoutMergeResult = await deps.merge({
+      // The revalidated results go through the same spine the foreground batch
+      // runs — same slice-bounded evidence validation, same Handoff fold, same
+      // backlog write. `validSlices` is the live rebuild of exactly the slices
+      // these results were scouted from, so the evidence check is at least as
+      // strict here as in the foreground lane.
+      const folded = await deps.fold({
+        lane: "speculative",
+        cwd: input.cwd,
+        wikiDir: input.wikiDir,
+        agent,
+        slices: validSlices,
         scouts: validResults,
-        existingTitles: graph.map.pages.map((page) => page.title),
-        existingMap: graph.map,
+        map: graph.map,
         planningBrief: brief.text,
         activeDecisions: getState(input.projectPath).planningDecisions,
-        agent,
         pageBudget: input.pageBudget,
-        cwd: input.cwd,
+        forcedParent,
         signal: controller.signal,
       });
-      if (merged.ok) {
-        discarded += validResults.reduce((count, result) => count + result.candidates.length, 0) - merged.pages.length;
-        if (merged.pages.length > 0) {
-          await deps.persist({
-            cwd: input.cwd,
-            wikiDir: input.wikiDir,
-            proposals: merged.pages,
-            scouts: validResults,
-            slices: validSlices,
-          });
-        }
-      } else {
-        discarded += validResults.reduce((count, result) => count + result.candidates.length, 0);
-      }
+      discarded += folded.ok
+        ? folded.discarded
+        : validResults.reduce((count, result) => count + result.candidates.length, 0);
     }
   } catch (error) {
     console.error("[scout-ahead] provisional recheck failed:", error);

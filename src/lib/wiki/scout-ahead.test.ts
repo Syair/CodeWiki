@@ -5,8 +5,9 @@ import { join } from "node:path";
 import { createFakeAgent } from "@/lib/agents";
 import type { CoverageGraph } from "./coverage";
 import type { EvidenceProposedPage } from "./merge-run";
+import type { FoldScoutsInput } from "./scout-pipeline";
 import type { PlanningSlice } from "./planning-slices";
-import { getState, resetState } from "./outline-state";
+import { getState, patchState, resetState, type PlanningScope } from "./outline-state";
 import { buildRoutingMap } from "./routing-map";
 import {
   cancelScoutAhead,
@@ -112,18 +113,16 @@ describe("scout ahead", () => {
     const generation = new Promise<void>((resolve) => { finishGeneration = resolve; });
     let scouted!: () => void;
     const scoutedPromise = new Promise<void>((resolve) => { scouted = resolve; });
-    let persisted = 0;
     const deps: ScoutAheadDeps = {
       runScouts: async () => {
         scouted();
         return { results: [await scoutResult()], failures: [] };
       },
       buildGraph: async () => graph(true),
-      merge: async ({ existingMap }) => {
-        expect(existingMap?.pages.map((page) => page.title)).toContain("Next workflow");
-        return { ok: true, pages: [], hiddenByDecisions: 0 };
+      fold: async ({ map }: FoldScoutsInput) => {
+        expect(map.pages.map((page) => page.title)).toContain("Next workflow");
+        return { ok: true, drafts: [], proposals: [], hiddenByDecisions: 0, discarded: 1 };
       },
-      persist: async () => { persisted += 1; return []; },
       now: (() => {
         const values = [0, 40, 100];
         return () => values.shift() ?? 100;
@@ -140,24 +139,27 @@ describe("scout ahead", () => {
       generation,
     }, deps);
     await scoutedPromise;
-    expect(persisted).toBe(0);
     finishGeneration();
     await running;
 
-    expect(persisted).toBe(0);
     expect(getState(cwd).throughput.hiddenPlanningMs).toBe(40);
     expect(getState(cwd).throughput.speculativeDiscarded).toBe(1);
   });
 
   it("warms the next backlog when post-generation evidence remains fresh", async () => {
-    let persisted: EvidenceProposedPage[] = [];
+    let folded: FoldScoutsInput | undefined;
     const deps: ScoutAheadDeps = {
       runScouts: async () => ({ results: [await scoutResult()], failures: [] }),
       buildGraph: async () => graph(false),
-      merge: async () => ({ ok: true, pages: [proposal()], hiddenByDecisions: 0 }),
-      persist: async ({ proposals }) => {
-        persisted = [...proposals];
-        return [];
+      fold: async (input: FoldScoutsInput) => {
+        folded = input;
+        return {
+          ok: true,
+          drafts: [],
+          proposals: [proposal()],
+          hiddenByDecisions: 0,
+          discarded: 0,
+        };
       },
       now: Date.now,
     };
@@ -172,8 +174,65 @@ describe("scout ahead", () => {
       generation: Promise.resolve(),
     }, deps);
 
-    expect(persisted.map((page) => page.title)).toEqual(["Next workflow"]);
+    // Through the shared spine, with the evidence bound the foreground lane
+    // uses: the live rebuild of the slices these results were scouted from.
+    expect(folded?.lane).toBe("speculative");
+    expect(folded?.slices.map((entry) => entry.id)).toEqual([slice().id]);
+    expect(folded?.scouts.flatMap((scout) => scout.candidates.map((c) => c.title))).toEqual([
+      "Next workflow",
+    ]);
     expect(await readProvisionalScouts(wikiDir)).toHaveLength(1);
+  });
+
+  it("keeps the Area jurisdiction an Area-scoped run was started under", async () => {
+    // Without it, the proposal reaches the backlog with forcedParent null and
+    // the very next refresh marks it stale for a mismatch it cannot satisfy
+    // (COD-169). Read at launch, not after generation: by then the run is over.
+    const areaScope: PlanningScope = {
+      kind: "area",
+      coverage: {
+        targetFiles: ["src/next.ts"],
+        targetTiers: { "src/next.ts": "unmapped" },
+        baseline: { files: 1, documented: 0, mapped: 0, unmapped: 1 },
+        limit: 8,
+        capturedAt: "2026-01-01T00:00:00.000Z",
+      },
+      batch: { slicesAnalyzed: 1, areasAnalyzed: 1, gapsConsidered: 1, targetAreas: {} },
+      partitionDrift: false,
+      parentId: "AREA_PAGE",
+      overviewSlug: "area",
+      areaTitle: "Area",
+    };
+    patchState(cwd, { scope: areaScope });
+
+    let folded: FoldScoutsInput | undefined;
+    const deps: ScoutAheadDeps = {
+      runScouts: async () => ({ results: [await scoutResult()], failures: [] }),
+      buildGraph: async () => graph(false),
+      fold: async (input: FoldScoutsInput) => {
+        folded = input;
+        return {
+          ok: true,
+          drafts: [],
+          proposals: [proposal()],
+          hiddenByDecisions: 0,
+          discarded: 0,
+        };
+      },
+      now: Date.now,
+    };
+
+    await runScoutAhead({
+      projectPath: cwd,
+      agent: createFakeAgent({ respond: "" }),
+      cwd,
+      wikiDir,
+      slices: [slice()],
+      pageBudget: 8,
+      generation: Promise.resolve(),
+    }, deps);
+
+    expect(folded?.forcedParent).toBe("AREA_PAGE");
   });
 
   it("cancels speculation independently and preserves completed provisional evidence", async () => {
@@ -182,8 +241,13 @@ describe("scout ahead", () => {
     const deps: ScoutAheadDeps = {
       runScouts: async () => ({ results: [await scoutResult()], failures: [] }),
       buildGraph: async () => graph(false),
-      merge: async () => ({ ok: true, pages: [proposal()], hiddenByDecisions: 0 }),
-      persist: async () => [],
+      fold: async () => ({
+        ok: true,
+        drafts: [],
+        proposals: [proposal()],
+        hiddenByDecisions: 0,
+        discarded: 0,
+      }),
       now: Date.now,
     };
     const running = runScoutAhead({
@@ -214,8 +278,13 @@ describe("scout ahead", () => {
     const deps: ScoutAheadDeps = {
       runScouts: async () => { throw new Error("speculation failed"); },
       buildGraph: async () => graph(false),
-      merge: async () => ({ ok: true, pages: [], hiddenByDecisions: 0 }),
-      persist: async () => [],
+      fold: async () => ({
+        ok: true,
+        drafts: [],
+        proposals: [],
+        hiddenByDecisions: 0,
+        discarded: 0,
+      }),
       now: Date.now,
     };
 
