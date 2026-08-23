@@ -55,7 +55,6 @@ import {
   patchState,
   publicSnapshot,
   resumePlanningRun,
-  recordPlanningPreparation,
   resetState,
   setError,
   transitionPhase,
@@ -67,6 +66,7 @@ import {
   type PlanningScope,
   type PreparedPlanningRun,
 } from "./outline-state";
+import { recordPlanningThroughput } from "./planning-throughput-service";
 import { runOutlinePipeline, type RunPipelineOptions } from "./outline-run";
 import type { WikiTarget } from "./target";
 import { getPlanningDecisions } from "@/lib/projects/registry";
@@ -191,7 +191,7 @@ function initialize(
   preparationMs = 0,
 ): void {
   resetState(cwd);
-  recordPlanningPreparation(cwd, preparationMs);
+  recordPlanningThroughput(cwd, { kind: "preparation", durationMs: preparationMs });
   newAbortController(cwd);
   transitionPhase(cwd, "surveying");
   patchState(cwd, {

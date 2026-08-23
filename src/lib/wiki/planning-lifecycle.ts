@@ -39,8 +39,6 @@ import {
   newAbortController,
   patchBatchPage,
   patchState,
-  recordPlanningApprovedPages,
-  recordPlanningCoverageRecompute,
   resetState,
   setError,
   transitionPhase,
@@ -61,7 +59,10 @@ import {
   type CoveragePlanResult,
 } from "./coverage-result";
 import type { WikiTarget } from "./target";
-import { persistPlanningThroughput } from "./planning-throughput-service";
+import {
+  persistPlanningThroughput,
+  recordPlanningThroughput,
+} from "./planning-throughput-service";
 import {
   refreshProposalBacklog,
   updateProposalBacklogStatus,
@@ -182,7 +183,7 @@ export async function approveOutline(
       effort: resolved.agent.effort,
     },
   });
-  recordPlanningApprovedPages(cwd, seeded.length);
+  recordPlanningThroughput(cwd, { kind: "approved-pages", count: seeded.length });
   newAbortController(cwd);
   transitionPhase(cwd, "batching");
 
@@ -450,27 +451,21 @@ export async function cancelOutlineWithThroughput(input: {
 }): Promise<PlanningResult> {
   const phase = getState(input.cwd).phase;
   if (phase === "review") {
-    try {
-      await persistPlanningThroughput({
-        projectPath: input.cwd,
-        wikiDir: input.wikiDir,
-        status: "cancelled",
-      });
-    } catch (error) {
-      console.error("[outline-ops] failed to persist cancelled run throughput:", error);
-    }
+    await persistPlanningThroughput({
+      projectPath: input.cwd,
+      wikiDir: input.wikiDir,
+      status: "cancelled",
+      context: "outline-ops",
+    });
   }
   const result = cancelOutline({ cwd: input.cwd });
   if (phase === "surveying" || phase === "outlining" || phase === "batching") {
-    try {
-      await persistPlanningThroughput({
-        projectPath: input.cwd,
-        wikiDir: input.wikiDir,
-        status: "cancelled",
-      });
-    } catch (error) {
-      console.error("[outline-ops] failed to persist cancelled run throughput:", error);
-    }
+    await persistPlanningThroughput({
+      projectPath: input.cwd,
+      wikiDir: input.wikiDir,
+      status: "cancelled",
+      context: "outline-ops",
+    });
   }
   return result;
 }
@@ -510,12 +505,15 @@ export async function coveragePlanResult(
   try {
     report = await deps.buildCoverage({ cwd: input.cwd, wikiDir: input.wikiDir });
   } catch (err) {
-    recordPlanningCoverageRecompute(input.cwd, Date.now() - coverageStartedAt);
-    try {
-      await persistPlanningThroughput({ projectPath: input.cwd, wikiDir: input.wikiDir });
-    } catch (error) {
-      console.error("[outline-ops] failed to persist Coverage throughput:", error);
-    }
+    recordPlanningThroughput(input.cwd, {
+      kind: "coverage-recompute",
+      durationMs: Date.now() - coverageStartedAt,
+    });
+    await persistPlanningThroughput({
+      projectPath: input.cwd,
+      wikiDir: input.wikiDir,
+      context: "outline-ops",
+    });
     return {
       ok: false,
       error: {
@@ -527,11 +525,14 @@ export async function coveragePlanResult(
     };
   }
 
-  recordPlanningCoverageRecompute(input.cwd, Date.now() - coverageStartedAt);
-  try {
-    await persistPlanningThroughput({ projectPath: input.cwd, wikiDir: input.wikiDir });
-  } catch (error) {
-    console.error("[outline-ops] failed to persist Coverage throughput:", error);
-  }
+  recordPlanningThroughput(input.cwd, {
+    kind: "coverage-recompute",
+    durationMs: Date.now() - coverageStartedAt,
+  });
+  await persistPlanningThroughput({
+    projectPath: input.cwd,
+    wikiDir: input.wikiDir,
+    context: "outline-ops",
+  });
   return { ok: true, result: computeCoveragePlanResult(coverage, report) };
 }

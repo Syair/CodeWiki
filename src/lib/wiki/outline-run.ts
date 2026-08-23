@@ -42,9 +42,6 @@ import {
   getAbortController,
   patchState,
   patchScout,
-  recordPlanningInvocation,
-  recordPlanningScoutCache,
-  recordPlanningValidationRetry,
   startPlanningHeartbeat,
   startPlanningProgress,
   updatePlanningProgress,
@@ -71,7 +68,10 @@ import { activeDecisionFor } from "@/lib/wiki/planning-decisions";
 import { computeScoutEvidenceHash, hashSliceFiles } from "@/lib/wiki/scout-cache";
 import { noveltyMatches } from "@/lib/wiki/proposal-evidence";
 import { roleOf } from "@/lib/wiki/schema";
-import { persistPlanningThroughput } from "@/lib/wiki/planning-throughput-service";
+import {
+  persistPlanningThroughput,
+  recordPlanningThroughput,
+} from "@/lib/wiki/planning-throughput-service";
 import { loadOrBuildRoutingMap, type RoutingMap } from "@/lib/wiki/routing-map";
 import { buildPlanningBrief } from "@/lib/wiki/planning-brief";
 import { persistMergedProposals } from "@/lib/wiki/proposal-backlog";
@@ -184,10 +184,10 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
     (call) => {
       if (!stillOurs()) return;
       recordCall(getState(projectPath).tokenUsage.planning, call);
-      recordPlanningInvocation(
-        projectPath,
-        invocationRecordFromCall({ call, agent: baseAgent }),
-      );
+      recordPlanningThroughput(projectPath, {
+        kind: "invocation",
+        record: invocationRecordFromCall({ call, agent: baseAgent }),
+      });
     },
   );
 
@@ -304,19 +304,23 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
           dir: scoutCacheDir(wikiDir),
           onCache: (result, sliceId) => {
             if (!stillOurs()) return;
-            recordPlanningScoutCache(projectPath, result);
+            recordPlanningThroughput(projectPath, { kind: "scout-cache", result });
             // A hit spends no Agent call; log it as avoided, never as real.
             if (result === "hit") {
-              recordPlanningInvocation(
-                projectPath,
-                avoidedInvocationRecord({ stage: "scout", unit: sliceId, agent: baseAgent }),
-              );
+              recordPlanningThroughput(projectPath, {
+                kind: "invocation",
+                record: avoidedInvocationRecord({
+                  stage: "scout",
+                  unit: sliceId,
+                  agent: baseAgent,
+                }),
+              });
             }
           },
         }),
         onValidationRetry: () => {
           if (!stillOurs()) return;
-          recordPlanningValidationRetry(projectPath);
+          recordPlanningThroughput(projectPath, { kind: "validation-retry" });
           reportProgress({
             stage: "validating",
           });
@@ -372,7 +376,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         signal,
         onValidationRetry: () => {
           if (!stillOurs()) return;
-          recordPlanningValidationRetry(projectPath);
+          recordPlanningThroughput(projectPath, { kind: "validation-retry" });
           reportProgress({ stage: "validating", activeUnits: ["merge"], candidateCount: scoutCandidateCount });
         },
       });
@@ -611,7 +615,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         validationErrors,
       });
       patchState(projectPath, { outlineAttempt: attempt });
-      if (attempt > 1) recordPlanningValidationRetry(projectPath);
+      if (attempt > 1) recordPlanningThroughput(projectPath, { kind: "validation-retry" });
       reportProgress({
         stage: "proposing",
         completed: 0,
@@ -805,11 +809,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
       (terminal.phase === "error" ||
         (terminal.phase === "summary" && terminal.batch.length === 0))
     ) {
-      try {
-        await persistPlanningThroughput({ projectPath, wikiDir });
-      } catch (error) {
-        console.error("[outline-run] failed to persist Planning throughput:", error);
-      }
+      await persistPlanningThroughput({ projectPath, wikiDir, context: "outline-run" });
     }
   }
 }

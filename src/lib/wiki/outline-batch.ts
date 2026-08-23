@@ -24,9 +24,6 @@ import {
   getState,
   patchBatchPage,
   patchState,
-  recordPlanningGroupedGeneration,
-  recordPlanningInvocation,
-  recordPlanningValidationRetry,
   setError,
   transitionPhase,
   type BatchPageState,
@@ -55,7 +52,10 @@ import {
   type CommitWikiBatch,
   type WikiBatchMutationResult,
 } from "@/lib/wiki/batch-commit";
-import { persistPlanningThroughput } from "@/lib/wiki/planning-throughput-service";
+import {
+  persistPlanningThroughput,
+  recordPlanningThroughput,
+} from "@/lib/wiki/planning-throughput-service";
 import {
   generatePageGroup,
   planGenerationGroups,
@@ -285,7 +285,7 @@ async function runOnePage(
             );
             break;
           case "validation-error":
-            recordPlanningValidationRetry(projectPath);
+            recordPlanningThroughput(projectPath, { kind: "validation-retry" });
             appendBatchStdout(
               projectPath,
               page.id,
@@ -409,7 +409,10 @@ async function runGroupedPages(input: {
         for (const page of pages) appendBatchStdout(projectPath, page.id, chunk);
       },
     });
-    recordPlanningGroupedGeneration(projectPath, pages.length);
+    recordPlanningThroughput(projectPath, {
+      kind: "grouped-generation",
+      pages: pages.length,
+    });
   } catch (error) {
     if (signal.aborted || (error instanceof Error && error.message === "Cancelled")) {
       for (const page of pages) {
@@ -511,10 +514,14 @@ export async function runBatch(
     capacityLimitedAgent(baseAgent, { key: projectPath, limit: configuredAgentCapacity() }),
     (call) => {
       recordCall(getState(projectPath).tokenUsage.generation, call);
-      recordPlanningInvocation(
-        projectPath,
-        invocationRecordFromCall({ call, agent: baseAgent, fallbackStage: "generation" }),
-      );
+      recordPlanningThroughput(projectPath, {
+        kind: "invocation",
+        record: invocationRecordFromCall({
+          call,
+          agent: baseAgent,
+          fallbackStage: "generation",
+        }),
+      });
     },
   );
 
@@ -715,11 +722,7 @@ export async function runBatch(
       projectPath,
       `Page generation completed, but Category reconciliation failed: ${categoryFailure}`,
     );
-    try {
-      await persistPlanningThroughput({ projectPath, wikiDir });
-    } catch (error) {
-      console.error("[outline-batch] failed to persist Planning throughput:", error);
-    }
+    await persistPlanningThroughput({ projectPath, wikiDir, context: "outline-batch" });
     return;
   }
 
@@ -734,11 +737,7 @@ export async function runBatch(
 
   patchState(projectPath, { doneRedirectSlug: landing });
   transitionPhase(projectPath, "summary");
-  try {
-    await persistPlanningThroughput({ projectPath, wikiDir });
-  } catch (error) {
-    console.error("[outline-batch] failed to persist Planning throughput:", error);
-  }
+  await persistPlanningThroughput({ projectPath, wikiDir, context: "outline-batch" });
 }
 
 /**
@@ -779,9 +778,5 @@ export async function retryOnePage(opts: {
     abortSignal: controller.signal,
     generate,
   });
-  try {
-    await persistPlanningThroughput({ projectPath, wikiDir });
-  } catch (error) {
-    console.error("[outline-batch] failed to update Planning throughput:", error);
-  }
+  await persistPlanningThroughput({ projectPath, wikiDir, context: "outline-batch" });
 }

@@ -11,15 +11,16 @@ import { buildPlanningBrief } from "./planning-brief";
 import { buildPlanningSlices, type PlanningSlice } from "./planning-slices";
 import { mergeScoutProposals, type MergeResult } from "./merge-run";
 import { persistMergedProposals } from "./proposal-backlog";
-import { persistPlanningThroughput } from "./planning-throughput-service";
+import {
+  persistPlanningThroughput,
+  recordPlanningThroughput,
+} from "./planning-throughput-service";
 import {
   avoidedInvocationRecord,
   invocationRecordFromCall,
 } from "./planning-throughput";
 import {
   getState,
-  recordPlanningInvocation,
-  recordPlanningSpeculation,
 } from "./outline-state";
 import {
   proposeSliceScout,
@@ -126,10 +127,14 @@ export async function runScoutAhead(input: {
       recordCall(getState(input.projectPath).tokenUsage.planning, call);
       // Speculative work is attributed like foreground work, marked so the
       // summary can separate hidden cost from foreground cost (COD-106).
-      recordPlanningInvocation(
-        input.projectPath,
-        invocationRecordFromCall({ call, agent: input.agent, speculative: true }),
-      );
+      recordPlanningThroughput(input.projectPath, {
+        kind: "invocation",
+        record: invocationRecordFromCall({
+          call,
+          agent: input.agent,
+          speculative: true,
+        }),
+      });
     },
   );
   const finishTelemetry = async (metrics: {
@@ -137,7 +142,8 @@ export async function runScoutAhead(input: {
     hiddenMs: number;
     persist?: boolean;
   }): Promise<void> => {
-    recordPlanningSpeculation(input.projectPath, {
+    recordPlanningThroughput(input.projectPath, {
+      kind: "speculation",
       agentCalls,
       cacheHits,
       discarded: metrics.discarded,
@@ -145,11 +151,11 @@ export async function runScoutAhead(input: {
       foregroundWaitSavedMs: metrics.hiddenMs,
     });
     if (metrics.persist) {
-      try {
-        await persistPlanningThroughput({ projectPath: input.projectPath, wikiDir: input.wikiDir });
-      } catch (error) {
-        console.error("[scout-ahead] failed to persist speculation telemetry:", error);
-      }
+      await persistPlanningThroughput({
+        projectPath: input.projectPath,
+        wikiDir: input.wikiDir,
+        context: "scout-ahead",
+      });
     }
     if (controllers.get(input.projectPath)?.controller === controller) {
       controllers.delete(input.projectPath);
@@ -168,15 +174,15 @@ export async function runScoutAhead(input: {
         onCache: (result, sliceId) => {
           if (result === "hit") {
             cacheHits += 1;
-            recordPlanningInvocation(
-              input.projectPath,
-              avoidedInvocationRecord({
+            recordPlanningThroughput(input.projectPath, {
+              kind: "invocation",
+              record: avoidedInvocationRecord({
                 stage: "scout",
                 unit: sliceId,
                 agent: input.agent,
                 speculative: true,
               }),
-            );
+            });
           }
         },
       }),

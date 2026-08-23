@@ -31,18 +31,9 @@ import type { PlanningDecision } from "./planning-decisions";
 import {
   emptyPlanningThroughput,
   finishPlanningThroughput,
-  recordApprovedPages,
-  recordCoverageRecompute,
-  recordGroupedGeneration,
-  recordInvocation,
-  recordPreparation,
-  recordScoutCacheResult,
-  recordSpeculativePlanning,
-  recordValidationRetry,
   resumePlanningThroughput,
   summarizePlanningThroughput,
   transitionPlanningThroughput,
-  type PlanningInvocationRecord,
   type PlanningRunStatus,
   type PlanningRunSummary,
   type PlanningThroughput,
@@ -1102,65 +1093,6 @@ export function setError(projectPath: string, message: string): OutlineState {
   Object.assign(s, { phase: "error", errorMessage: message, updatedAt: now });
   markTerminal(projectPath, s, retentionNow());
   return s;
-}
-
-export function recordPlanningPreparation(projectPath: string, durationMs: number): void {
-  const state = getState(projectPath);
-  recordPreparation(state.throughput, durationMs);
-  state.updatedAt = nowIso();
-}
-
-export function recordPlanningScoutCache(
-  projectPath: string,
-  result: "hit" | "miss",
-): void {
-  const state = getState(projectPath);
-  recordScoutCacheResult(state.throughput, result);
-  state.updatedAt = nowIso();
-}
-
-/** Append one attributed invocation (or avoided invocation) to the run's
- * bounded cost log (COD-106). */
-export function recordPlanningInvocation(
-  projectPath: string,
-  record: PlanningInvocationRecord,
-): void {
-  const state = getState(projectPath);
-  recordInvocation(state.throughput, record);
-  state.updatedAt = nowIso();
-}
-
-export function recordPlanningValidationRetry(projectPath: string): void {
-  const state = getState(projectPath);
-  recordValidationRetry(state.throughput);
-  state.updatedAt = nowIso();
-}
-
-export function recordPlanningApprovedPages(projectPath: string, count: number): void {
-  const state = getState(projectPath);
-  recordApprovedPages(state.throughput, count);
-  state.updatedAt = nowIso();
-}
-
-export function recordPlanningGroupedGeneration(projectPath: string, pages: number): void {
-  const state = getState(projectPath);
-  recordGroupedGeneration(state.throughput, pages);
-  state.updatedAt = nowIso();
-}
-
-export function recordPlanningSpeculation(
-  projectPath: string,
-  input: Parameters<typeof recordSpeculativePlanning>[1],
-): void {
-  const state = getState(projectPath);
-  recordSpeculativePlanning(state.throughput, input);
-  state.updatedAt = nowIso();
-}
-
-export function recordPlanningCoverageRecompute(projectPath: string, durationMs: number): void {
-  const state = getState(projectPath);
-  recordCoverageRecompute(state.throughput, durationMs);
-  state.updatedAt = nowIso();
 }
 
 export function resumePlanningRun(projectPath: string): void {
