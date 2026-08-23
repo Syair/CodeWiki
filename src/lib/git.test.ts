@@ -206,6 +206,32 @@ describe("systemGit trunk operations", () => {
     expect(await systemGit.currentBranch(plainDir)).toBeNull();
   });
 
+  it("firstParentHistory walks only the trunk line, newest first, with touched files", async () => {
+    const history = await systemGit.firstParentHistory(repo, "main");
+
+    expect(history).not.toBeNull();
+    if (!history) return;
+    // merge, trunk work, base — the side commit holds no first-parent position,
+    // which is exactly what Lag counts against (ADR-0041).
+    expect(history).toHaveLength(3);
+    expect(history[0].sha.startsWith(mergedTip)).toBe(true);
+    expect(history[1].sha.startsWith(mainTip)).toBe(true);
+    expect(history[1].files).toEqual(["c.txt"]);
+    expect(history.every((commit) => commit.committedAt > 0)).toBe(true);
+    // A merge commit against first-parent reports what the merge brought in.
+    expect(history[0].files).toContain("b.txt");
+  });
+
+  it("firstParentHistory bounds the walk, and reports null when git cannot answer", async () => {
+    const bounded = await systemGit.firstParentHistory(repo, "main", { limit: 2 });
+
+    expect(bounded).toHaveLength(2);
+    expect(await systemGit.firstParentHistory(repo, "no-such-branch")).toBeNull();
+    // A hostile policy value never reaches git's argv.
+    expect(await systemGit.firstParentHistory(repo, "--upload-pack=evil")).toBeNull();
+    expect(await systemGit.firstParentHistory(plainDir, "main")).toBeNull();
+  });
+
   it("resolves local branch existence and an unset origin/HEAD", async () => {
     expect(await systemGit.localBranchExists(repo, "main")).toBe(true);
     expect(await systemGit.localBranchExists(repo, "feature")).toBe(true);

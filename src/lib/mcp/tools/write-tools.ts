@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   McpUserError,
+  repairCrossLinkOp,
   revalidatePageOp,
   savePageOp,
 } from "@/lib/mcp/operations";
@@ -57,6 +58,69 @@ export function registerWriteTools(server: McpServer): void {
                 : outcome.status === "conflict"
                   ? outcome.message
                   : "Another wiki write is in progress; try again shortly.";
+          return {
+            content: text(summary),
+            structuredContent: { ...outcome },
+          };
+        }),
+    );
+
+    addTool(server, "repair_crosslink",
+      {
+        title: "Repair a dangling CrossLink",
+        description:
+          "Fix one broken <CrossLink> on a Page: pass `to` with an existing " +
+          "Page title to re-point every link that names `from` at it (the " +
+          "link is then bound to that Page's id, so it survives renames), or " +
+          "pass `to: null` to unwrap the links to plain text when the target " +
+          "genuinely does not exist. CodeWiki rewrites the Page and puts it " +
+          "through the same validation as any other write — a repair that no " +
+          'longer compiles is not a repair. status "no-such-target" means no ' +
+          'Page carries that title; "no-such-link" means the Page no longer ' +
+          "contains a link to `from` (re-read it before retrying).",
+        inputSchema: {
+          slug: z.string().min(1).describe("Slug of the Page holding the broken link"),
+          from: z.string().min(1).describe("Title the broken CrossLink currently names"),
+          to: z
+            .string()
+            .min(1)
+            .nullable()
+            .describe("Existing Page title to re-point at, or null to unwrap to text"),
+          cwd: z.string().optional(),
+        },
+        outputSchema: {
+          status: z.enum([
+            "repaired",
+            "invalid",
+            "not-found",
+            "no-such-target",
+            "no-such-link",
+          ]),
+          count: z.number().optional(),
+          errors: z.array(z.string()).optional(),
+        },
+      },
+      async ({ slug, from, to, cwd: callCwd }) =>
+        guard(async () => {
+          const outcome = await repairCrossLinkOp({ slug, from, to }, callCwd);
+          if (outcome.status === "not-found") {
+            throw new McpUserError(`No Page with slug "${outcome.slug}".`);
+          }
+          if (outcome.status === "no-such-target") {
+            throw new McpUserError(
+              `No Page titled "${outcome.title}" — check the routing map for the exact title, or pass to:null to unwrap.`,
+            );
+          }
+          if (outcome.status === "no-such-link") {
+            throw new McpUserError(
+              `No CrossLink to "${outcome.from}" in "${slug}" — the Page may have changed since you read it.`,
+            );
+          }
+          const summary =
+            outcome.status === "repaired"
+              ? `Repaired ${outcome.count} CrossLink(s) in "${slug}"` +
+                `${to === null ? " (unwrapped to text)." : ` → "${to}".`}`
+              : `Could not repair:\n${outcome.errors.map((error) => `- ${error}`).join("\n")}`;
           return {
             content: text(summary),
             structuredContent: { ...outcome },

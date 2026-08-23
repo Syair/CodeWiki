@@ -67,6 +67,7 @@ describe("createCodewikiMcpServer", () => {
       "get_page",
       "get_routing_map",
       "get_source",
+      "repair_crosslink",
       "revalidate_page",
       "save_page",
     ]);
@@ -81,6 +82,7 @@ describe("createCodewikiMcpServer", () => {
     const names = (await client.listTools()).tools.map((t) => t.name);
     expect(names).not.toContain("save_page");
     expect(names).not.toContain("revalidate_page");
+    expect(names).not.toContain("repair_crosslink");
     expect(names).toContain("find_related");
     expect(names).toContain("get_source");
     // capability_search and check_drift are read-only, so they survive the
@@ -568,6 +570,78 @@ describe("createCodewikiMcpServer", () => {
     expect(
       (uncited.structuredContent as { pages: unknown[] }).pages,
     ).toEqual([]);
+  });
+
+  describe("repair_crosslink (the shared repair operation, COD-173)", () => {
+    /** A Page whose CrossLink names a title no Page carries. */
+    const dangling = (target: string) =>
+      [
+        "---",
+        "id: CALLER",
+        "title: Caller",
+        "type: flow",
+        "generated_at_sha: abc1234",
+        "references: []",
+        "---",
+        "",
+        "# Caller",
+        "",
+        `See <CrossLink page="${target}">the other page</CrossLink> for details.`,
+        "",
+      ].join("\n");
+
+    beforeEach(async () => {
+      // The repair republishes the Page, which anchors against the real HEAD.
+      execSync("git init -q", { cwd });
+      execSync(
+        "git -c user.email=t@t -c user.name=t commit -q --allow-empty -m init",
+        { cwd },
+      );
+      await writeFile(join(cwd, WIKI_DIR, "caller.mdx"), dangling("Ghost page"), "utf8");
+    });
+
+    it("re-points a dangling link at an existing Page, through the same operation the browser calls", async () => {
+      await page(cwd, "target", "Session tokens");
+      const { client } = await connect();
+
+      const res = await client.callTool({
+        name: "repair_crosslink",
+        arguments: { slug: "caller", from: "Ghost page", to: "Session tokens" },
+      });
+
+      expect(res.structuredContent).toMatchObject({ status: "repaired", count: 1 });
+      const written = await readFile(join(cwd, WIKI_DIR, "caller.mdx"), "utf8");
+      expect(written).toContain('page="Session tokens"');
+      // Bound to the target id, so the link survives a later rename (ADR-0013).
+      expect(written).toContain("TARGET");
+    });
+
+    it("unwraps to plain text when the target genuinely does not exist", async () => {
+      const { client } = await connect();
+
+      const res = await client.callTool({
+        name: "repair_crosslink",
+        arguments: { slug: "caller", from: "Ghost page", to: null },
+      });
+
+      expect(res.structuredContent).toMatchObject({ status: "repaired", count: 1 });
+      const written = await readFile(join(cwd, WIKI_DIR, "caller.mdx"), "utf8");
+      expect(written).not.toContain("CrossLink");
+      expect(written).toContain("the other page");
+    });
+
+    it("refuses to move a dangling link to a title no Page carries", async () => {
+      const { client } = await connect();
+      const before = await readFile(join(cwd, WIKI_DIR, "caller.mdx"), "utf8");
+
+      const res = await client.callTool({
+        name: "repair_crosslink",
+        arguments: { slug: "caller", from: "Ghost page", to: "Also missing" },
+      });
+
+      expect(res.isError).toBe(true);
+      expect(await readFile(join(cwd, WIKI_DIR, "caller.mdx"), "utf8")).toBe(before);
+    });
   });
 
   describe("save_page (Direct authoring, ADR-0027)", () => {

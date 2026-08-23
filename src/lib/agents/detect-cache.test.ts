@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const detect = vi.hoisted(() => vi.fn());
 vi.mock("./detect", () => ({ detect }));
 
-const { detectAgents, rescan, invalidateAgentCache } = await import("./index");
+const { detectAgents, rescan, invalidateAgentCache } = await import("./detect-cache");
 
 const status = (id: string) => ({
   id,

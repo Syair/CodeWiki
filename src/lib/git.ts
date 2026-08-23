@@ -134,7 +134,31 @@ export interface GitPort {
    * is unset (a common state in fresh clones) or unusable.
    */
   originDefaultBranch(cwd: string): Promise<string | null>;
+  /**
+   * The **Trunk**'s first-parent commits, newest first, each with the files it
+   * touched — the one git pass **Lag** counts against (ADR-0041).
+   *
+   * First-parent for the same reason {@link firstParentContains} is: only that
+   * line is a total order a Page anchor can hold a position in. `limit` bounds
+   * the walk, which callers set from the oldest anchor they need to reach
+   * rather than reading all history. Null on any git failure.
+   */
+  firstParentHistory(
+    cwd: string,
+    branch: string,
+    opts?: { limit?: number },
+  ): Promise<TrunkCommit[] | null>;
 }
+
+/** One first-parent Trunk commit: its identity, when it landed, what it touched. */
+export type TrunkCommit = {
+  /** Full 40-char sha. Page anchors are short, so callers match by prefix. */
+  sha: string;
+  /** Commit timestamp, epoch milliseconds. */
+  committedAt: number;
+  /** Repo-relative posix paths this commit touched. */
+  files: string[];
+};
 
 async function run(cwd: string, args: string[]): Promise<string | null> {
   try {
@@ -267,6 +291,39 @@ export const systemGit: GitPort = {
     return false;
   },
 
+  async firstParentHistory(cwd, branch, opts) {
+    if (!isBranchName(branch)) return null;
+    // NUL between records and US between the two header fields, so neither can
+    // collide with a path: git quotes unusual paths but a filename may still
+    // contain almost anything else.
+    const args = [
+      "log",
+      "--first-parent",
+      "--name-only",
+      "--no-renames",
+      "--format=%x00%H%x1f%ct",
+      ...(opts?.limit ? [`--max-count=${Math.max(1, Math.floor(opts.limit))}`] : []),
+      branch,
+      "--",
+    ];
+    const out = await run(cwd, args);
+    if (out === null) return null;
+    const commits: TrunkCommit[] = [];
+    for (const record of out.split("\u0000")) {
+      if (!record.trim()) continue;
+      const [header, ...rest] = record.split("\n");
+      const [sha, seconds] = header.split("\u001f");
+      if (!sha) continue;
+      const at = Number.parseInt(seconds ?? "", 10);
+      commits.push({
+        sha: sha.trim(),
+        committedAt: Number.isFinite(at) ? at * 1000 : 0,
+        files: splitPaths(rest.join("\n")),
+      });
+    }
+    return commits;
+  },
+
   async originDefaultBranch(cwd) {
     const out = await run(cwd, [
       "symbolic-ref",
@@ -306,6 +363,11 @@ export type FakeGitFixture = {
    * index. Omit ⇒ no usable git (null).
    */
   fileShas?: Record<string, string | null>;
+  /**
+   * First-parent Trunk history, newest first — the Lag fixture (ADR-0041).
+   * Omit ⇒ no usable history (null), like every other unset git answer.
+   */
+  trunkHistory?: TrunkCommit[];
   /**
    * Branch topology for the **Trunk** check (ADR-0040).
    *
@@ -386,6 +448,14 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
       if (!branches.includes(branch)) return null;
       if ((topology.headOnTrunk ?? true) === false) return false;
       return sha.toLowerCase() === (fixture.headSha ?? "").toLowerCase();
+    },
+
+    async firstParentHistory(_cwd, branch, opts) {
+      if (!fixture.trunkHistory) return null;
+      if (!branches.includes(branch)) return null;
+      return opts?.limit
+        ? fixture.trunkHistory.slice(0, Math.max(1, Math.floor(opts.limit)))
+        : [...fixture.trunkHistory];
     },
 
     async originDefaultBranch() {

@@ -1,26 +1,18 @@
 import { mkdir, readFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { Agent } from "@/lib/agents";
-import { meteredAgent } from "@/lib/agents";
-import { capacityLimitedAgent, configuredAgentCapacity } from "@/lib/agents/capacity";
-import { recordCall } from "./token-usage";
 import { buildCoverageGraph } from "./coverage";
 import { scoutAheadPath, scoutCacheDir } from "./layout";
 import { atomicReplace } from "./atomic-file";
 import { buildPlanningBrief } from "./planning-brief";
 import { buildPlanningSlices, type PlanningSlice } from "./planning-slices";
-import { mergeScoutProposals, type MergeResult } from "./merge-run";
-import { persistMergedProposals } from "./proposal-backlog";
-import { persistPlanningThroughput } from "./planning-throughput-service";
+import { foldScoutResults } from "./scout-pipeline";
 import {
-  avoidedInvocationRecord,
-  invocationRecordFromCall,
-} from "./planning-throughput";
-import {
-  getState,
-  recordPlanningInvocation,
-  recordPlanningSpeculation,
-} from "./outline-state";
+  persistPlanningThroughput,
+  recordPlanningThroughput,
+} from "./planning-throughput-service";
+import { avoidedInvocationRecord } from "./planning-throughput";
+import { getState } from "./outline-state";
 import {
   proposeSliceScout,
   runScouts,
@@ -41,17 +33,16 @@ const controllers = new Map<string, { controller: AbortController; sliceIds: str
 
 export type ScoutAheadDeps = {
   runScouts: typeof runScouts;
-  merge: typeof mergeScoutProposals;
+  /** Merge, fold Handoffs, persist — the spine this lane shares (COD-169). */
+  fold: typeof foldScoutResults;
   buildGraph: typeof buildCoverageGraph;
-  persist: typeof persistMergedProposals;
   now: () => number;
 };
 
 const defaultDeps: ScoutAheadDeps = {
   runScouts,
-  merge: mergeScoutProposals,
+  fold: foldScoutResults,
   buildGraph: buildCoverageGraph,
-  persist: persistMergedProposals,
   now: Date.now,
 };
 
@@ -94,6 +85,24 @@ export function activeScoutAheadSliceIds(projectPath: string): string[] {
   return active && !active.controller.signal.aborted ? [...active.sliceIds] : [];
 }
 
+/**
+ * Tag every invocation of `agent` as belonging to the speculative lane, and
+ * count it. A marker, not a meter: the invocation still reports through the one
+ * sink composed at resolution.
+ */
+function speculativeLane(agent: Agent, onInvoke: () => void): Agent {
+  return {
+    ...agent,
+    invoke(prompt, opts = {}) {
+      onInvoke();
+      return agent.invoke(prompt, {
+        ...opts,
+        attribution: { ...(opts.attribution ?? { stage: "other" }), speculative: true },
+      });
+    },
+  };
+}
+
 export async function runScoutAhead(input: {
   projectPath: string;
   agent: Agent;
@@ -114,30 +123,27 @@ export async function runScoutAhead(input: {
     sliceIds: input.slices.map((slice) => slice.id),
   });
   const startedAt = deps.now();
+  // Read before the wait: by the time speculation finishes, this run may be
+  // over, and an Area-scoped proposal that loses its jurisdiction is marked
+  // stale by the very next backlog refresh (COD-169).
+  const runScope = getState(input.projectPath).scope;
+  const forcedParent = runScope?.kind === "area" ? runScope.parentId : null;
   let agentCalls = 0;
   let cacheHits = 0;
-  const agent = meteredAgent(
-    capacityLimitedAgent(input.agent, {
-      key: input.projectPath,
-      limit: configuredAgentCapacity(),
-    }),
-    (call) => {
-      agentCalls += 1;
-      recordCall(getState(input.projectPath).tokenUsage.planning, call);
-      // Speculative work is attributed like foreground work, marked so the
-      // summary can separate hidden cost from foreground cost (COD-106).
-      recordPlanningInvocation(
-        input.projectPath,
-        invocationRecordFromCall({ call, agent: input.agent, speculative: true }),
-      );
-    },
-  );
+  // The Agent already draws on the project's capacity pool and reports through
+  // its telemetry sink (COD-172) — this lane only *marks* its invocations, so
+  // the summary can separate hidden cost from foreground cost while both share
+  // one pool and one sink (ADR-0036, COD-106).
+  const agent = speculativeLane(input.agent, () => {
+    agentCalls += 1;
+  });
   const finishTelemetry = async (metrics: {
     discarded: number;
     hiddenMs: number;
     persist?: boolean;
   }): Promise<void> => {
-    recordPlanningSpeculation(input.projectPath, {
+    recordPlanningThroughput(input.projectPath, {
+      kind: "speculation",
       agentCalls,
       cacheHits,
       discarded: metrics.discarded,
@@ -145,11 +151,11 @@ export async function runScoutAhead(input: {
       foregroundWaitSavedMs: metrics.hiddenMs,
     });
     if (metrics.persist) {
-      try {
-        await persistPlanningThroughput({ projectPath: input.projectPath, wikiDir: input.wikiDir });
-      } catch (error) {
-        console.error("[scout-ahead] failed to persist speculation telemetry:", error);
-      }
+      await persistPlanningThroughput({
+        projectPath: input.projectPath,
+        wikiDir: input.wikiDir,
+        context: "scout-ahead",
+      });
     }
     if (controllers.get(input.projectPath)?.controller === controller) {
       controllers.delete(input.projectPath);
@@ -168,15 +174,15 @@ export async function runScoutAhead(input: {
         onCache: (result, sliceId) => {
           if (result === "hit") {
             cacheHits += 1;
-            recordPlanningInvocation(
-              input.projectPath,
-              avoidedInvocationRecord({
+            recordPlanningThroughput(input.projectPath, {
+              kind: "invocation",
+              record: avoidedInvocationRecord({
                 stage: "scout",
                 unit: sliceId,
                 agent: input.agent,
                 speculative: true,
               }),
-            );
+            });
           }
         },
       }),
@@ -252,31 +258,28 @@ export async function runScoutAhead(input: {
         focusFiles: validSlices.flatMap((slice) => slice.seedGaps),
         focusAreaIds: validSlices.flatMap((slice) => slice.areaIds),
       });
-      const merged: MergeResult = await deps.merge({
+      // The revalidated results go through the same spine the foreground batch
+      // runs — same slice-bounded evidence validation, same Handoff fold, same
+      // backlog write. `validSlices` is the live rebuild of exactly the slices
+      // these results were scouted from, so the evidence check is at least as
+      // strict here as in the foreground lane.
+      const folded = await deps.fold({
+        lane: "speculative",
+        cwd: input.cwd,
+        wikiDir: input.wikiDir,
+        agent,
+        slices: validSlices,
         scouts: validResults,
-        existingTitles: graph.map.pages.map((page) => page.title),
-        existingMap: graph.map,
+        map: graph.map,
         planningBrief: brief.text,
         activeDecisions: getState(input.projectPath).planningDecisions,
-        agent,
         pageBudget: input.pageBudget,
-        cwd: input.cwd,
+        forcedParent,
         signal: controller.signal,
       });
-      if (merged.ok) {
-        discarded += validResults.reduce((count, result) => count + result.candidates.length, 0) - merged.pages.length;
-        if (merged.pages.length > 0) {
-          await deps.persist({
-            cwd: input.cwd,
-            wikiDir: input.wikiDir,
-            proposals: merged.pages,
-            scouts: validResults,
-            slices: validSlices,
-          });
-        }
-      } else {
-        discarded += validResults.reduce((count, result) => count + result.candidates.length, 0);
-      }
+      discarded += folded.ok
+        ? folded.discarded
+        : validResults.reduce((count, result) => count + result.candidates.length, 0);
     }
   } catch (error) {
     console.error("[scout-ahead] provisional recheck failed:", error);
@@ -288,10 +291,4 @@ export async function runScoutAhead(input: {
       persist: input.persistTelemetry !== false,
     });
   }
-}
-
-export function startScoutAhead(
-  input: Parameters<typeof runScoutAhead>[0],
-): Promise<void> {
-  return runScoutAhead(input);
 }

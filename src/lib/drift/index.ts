@@ -17,6 +17,12 @@ export {
   type RefStatus,
 } from "./check";
 export {
+  sweepDrift,
+  type DriftSelection,
+  type DriftSweepInput,
+  type DriftSweepResult,
+} from "./sweep";
+export {
   langForPath,
   resolveSymbol,
   defaultSymbolResolver,

@@ -23,7 +23,6 @@
 
 import {
   resolveAgent as resolveAgentImpl,
-  type ResolveAgentResult,
 } from "@/lib/agents";
 import type { PageType } from "./schema";
 import {
@@ -39,8 +38,6 @@ import {
   newAbortController,
   patchBatchPage,
   patchState,
-  recordPlanningApprovedPages,
-  recordPlanningCoverageRecompute,
   resetState,
   setError,
   transitionPhase,
@@ -61,30 +58,30 @@ import {
   type CoveragePlanResult,
 } from "./coverage-result";
 import type { WikiTarget } from "./target";
-import { persistPlanningThroughput } from "./planning-throughput-service";
+import { createProjectAgentTelemetry } from "./agent-telemetry";
+import {
+  persistPlanningThroughput,
+  recordPlanningThroughput,
+} from "./planning-throughput-service";
 import {
   refreshProposalBacklog,
-  updateProposalBacklogStatus,
+  transitionProposals,
 } from "./proposal-backlog";
-import { cancelScoutAhead, startScoutAhead } from "./scout-ahead";
+import { cancelScoutAhead, runScoutAhead } from "./scout-ahead";
 
 /* ------------------------------------------------------------------------ */
 /* Injected seam — background runners + agent resolution                     */
 /* ------------------------------------------------------------------------ */
 
 export type PlanningLifecycleDeps = {
-  resolveAgent: (
-    agentId: string,
-    model?: string,
-    effort?: string,
-  ) => Promise<ResolveAgentResult>;
+  resolveAgent: typeof resolveAgentImpl;
   runBatch: (opts: StartBatchOptions) => Promise<void>;
   retryOnePage: (opts: Parameters<typeof retryOnePage>[0]) => Promise<void>;
   /** Live Coverage computation (COD-69) — injected so ops test with a stub report. */
   buildCoverage: (target: WikiTarget) => Promise<CoverageReport>;
   /** Live Coverage + graph inputs (COD-94) — for planning-slice construction. */
   buildCoverageGraph: (target: WikiTarget) => Promise<CoverageGraph>;
-  runScoutAhead?: typeof startScoutAhead;
+  runScoutAhead?: typeof runScoutAhead;
 };
 
 const defaultDeps: PlanningLifecycleDeps = {
@@ -93,7 +90,7 @@ const defaultDeps: PlanningLifecycleDeps = {
   retryOnePage,
   buildCoverage: buildCoverageReport,
   buildCoverageGraph,
-  runScoutAhead: startScoutAhead,
+  runScoutAhead,
 };
 
 /* ------------------------------------------------------------------------ */
@@ -131,7 +128,15 @@ export async function approveOutline(
   deps: PlanningLifecycleDeps = defaultDeps,
 ): Promise<PlanningResult> {
   const { cwd, wikiDir, agentId, pageIds } = input;
-  const resolved = await deps.resolveAgent(agentId, input.model, input.effort);
+  // One telemetry sink and one capacity pool for the whole approval: generation,
+  // and the scout-ahead lane that runs beside it, share both (COD-172).
+  const telemetry = createProjectAgentTelemetry({ projectPath: cwd });
+  const resolved = await deps.resolveAgent({
+    agentId,
+    model: input.model,
+    effort: input.effort,
+    policy: { capacityKey: cwd, onCall: telemetry.onCall },
+  });
   if (!resolved.ok) return agentError(resolved);
 
   const state = getState(cwd);
@@ -182,11 +187,17 @@ export async function approveOutline(
       effort: resolved.agent.effort,
     },
   });
-  recordPlanningApprovedPages(cwd, seeded.length);
+  recordPlanningThroughput(cwd, { kind: "approved-pages", count: seeded.length });
   newAbortController(cwd);
   transitionPhase(cwd, "batching");
 
-  const generation = deps.runBatch({ projectPath: cwd, agent: resolved.agent, cwd, wikiDir });
+  const generation = deps.runBatch({
+    projectPath: cwd,
+    agent: resolved.agent,
+    cwd,
+    wikiDir,
+    telemetry,
+  });
   void generation.catch((err) => {
       console.error("[outline-ops] batch runner crashed:", err);
       setError(cwd, err instanceof Error ? err.message : String(err));
@@ -230,7 +241,15 @@ export async function retryOutlinePage(
   deps: PlanningLifecycleDeps = defaultDeps,
 ): Promise<PlanningResult> {
   const { cwd, wikiDir, agentId, pageId } = input;
-  const resolved = await deps.resolveAgent(agentId, input.model, input.effort);
+  const resolved = await deps.resolveAgent({
+    agentId,
+    model: input.model,
+    effort: input.effort,
+    policy: {
+      capacityKey: cwd,
+      onCall: createProjectAgentTelemetry({ projectPath: cwd }).onCall,
+    },
+  });
   if (!resolved.ok) return agentError(resolved);
 
   const state = getState(cwd);
@@ -434,7 +453,7 @@ export async function approveOutlineWithBacklog(
   const result = await approveOutline(input, deps);
   if (result.ok) {
     try {
-      await updateProposalBacklogStatus(input.wikiDir, input.pageIds, "approved");
+      await transitionProposals(input.wikiDir, input.pageIds, "approve");
     } catch (error) {
       console.error("[outline-ops] failed to mark proposal backlog approved:", error);
     }
@@ -450,27 +469,21 @@ export async function cancelOutlineWithThroughput(input: {
 }): Promise<PlanningResult> {
   const phase = getState(input.cwd).phase;
   if (phase === "review") {
-    try {
-      await persistPlanningThroughput({
-        projectPath: input.cwd,
-        wikiDir: input.wikiDir,
-        status: "cancelled",
-      });
-    } catch (error) {
-      console.error("[outline-ops] failed to persist cancelled run throughput:", error);
-    }
+    await persistPlanningThroughput({
+      projectPath: input.cwd,
+      wikiDir: input.wikiDir,
+      status: "cancelled",
+      context: "outline-ops",
+    });
   }
   const result = cancelOutline({ cwd: input.cwd });
   if (phase === "surveying" || phase === "outlining" || phase === "batching") {
-    try {
-      await persistPlanningThroughput({
-        projectPath: input.cwd,
-        wikiDir: input.wikiDir,
-        status: "cancelled",
-      });
-    } catch (error) {
-      console.error("[outline-ops] failed to persist cancelled run throughput:", error);
-    }
+    await persistPlanningThroughput({
+      projectPath: input.cwd,
+      wikiDir: input.wikiDir,
+      status: "cancelled",
+      context: "outline-ops",
+    });
   }
   return result;
 }
@@ -510,12 +523,15 @@ export async function coveragePlanResult(
   try {
     report = await deps.buildCoverage({ cwd: input.cwd, wikiDir: input.wikiDir });
   } catch (err) {
-    recordPlanningCoverageRecompute(input.cwd, Date.now() - coverageStartedAt);
-    try {
-      await persistPlanningThroughput({ projectPath: input.cwd, wikiDir: input.wikiDir });
-    } catch (error) {
-      console.error("[outline-ops] failed to persist Coverage throughput:", error);
-    }
+    recordPlanningThroughput(input.cwd, {
+      kind: "coverage-recompute",
+      durationMs: Date.now() - coverageStartedAt,
+    });
+    await persistPlanningThroughput({
+      projectPath: input.cwd,
+      wikiDir: input.wikiDir,
+      context: "outline-ops",
+    });
     return {
       ok: false,
       error: {
@@ -527,11 +543,14 @@ export async function coveragePlanResult(
     };
   }
 
-  recordPlanningCoverageRecompute(input.cwd, Date.now() - coverageStartedAt);
-  try {
-    await persistPlanningThroughput({ projectPath: input.cwd, wikiDir: input.wikiDir });
-  } catch (error) {
-    console.error("[outline-ops] failed to persist Coverage throughput:", error);
-  }
+  recordPlanningThroughput(input.cwd, {
+    kind: "coverage-recompute",
+    durationMs: Date.now() - coverageStartedAt,
+  });
+  await persistPlanningThroughput({
+    projectPath: input.cwd,
+    wikiDir: input.wikiDir,
+    context: "outline-ops",
+  });
   return { ok: true, result: computeCoveragePlanResult(coverage, report) };
 }

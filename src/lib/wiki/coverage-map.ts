@@ -33,6 +33,14 @@ export function _disableCoverageMapCommunityGroupCallsForTests(): void {
   communityGroupCallsForTests = null;
 }
 
+/** Instrumentation for the one-pass membership build (COD-176). */
+let membershipPassesForTests: number | null = null;
+
+export function _coverageMapMembershipPassesForTests(reset = false): number {
+  if (reset) membershipPassesForTests = 0;
+  return membershipPassesForTests ?? 0;
+}
+
 export type CoverageMapCounts = Record<CoverageTier, number>;
 export type CoverageMapTier = CoverageTier;
 export type CoverageMapNodeKind =
@@ -93,7 +101,10 @@ type MapContext = {
   degree: Map<string, number>;
   areaEntries: Map<string, CoverageGraph["map"]["pages"][number]>;
   categoryEntries: Map<string, CoverageGraph["map"]["pages"][number]>;
+  /** Node id → the files it owns. Built once per request, in one pass. */
   aggregateFiles: Map<string, string[]>;
+  /** Aggregate node id → its community level, computed at most once. */
+  communities: Map<string, InternalNode[]>;
 };
 
 const emptyCounts = (): CoverageMapCounts => ({
@@ -127,22 +138,29 @@ function context(graph: CoverageGraph): MapContext {
     if (role === "area") areaEntries.set(page.id, page);
     if (role === "category") categoryEntries.set(page.id, page);
   }
+  // Node-to-file membership, built in **one** pass (COD-176). This used to run
+  // `report.files.filter(...)` once per Area, so a repository with many Areas
+  // re-walked the whole file list for each of them — at every zoom level,
+  // because the context was rebuilt per request and never reused.
+  if (membershipPassesForTests !== null) membershipPassesForTests += 1;
   const aggregateFiles = new Map<string, string[]>();
-  aggregateFiles.set(
-    "outside:all",
-    graph.report.files
-      .filter((file) => file.area === null)
-      .map((file) => file.path),
-  );
-  for (const areaId of areaEntries.keys()) {
-    aggregateFiles.set(
-      `area:${areaId}`,
-      graph.report.files
-        .filter((file) => file.area?.id === areaId)
-        .map((file) => file.path),
-    );
+  aggregateFiles.set("outside:all", []);
+  for (const areaId of areaEntries.keys()) aggregateFiles.set(`area:${areaId}`, []);
+  for (const file of graph.report.files) {
+    const owner = file.area ? `area:${file.area.id}` : "outside:all";
+    // A file claimed by an Area with no Page entry belongs to no map node; it
+    // is still counted by the repository projection's own file list.
+    aggregateFiles.get(owner)?.push(file.path);
   }
-  return { graph, files, degree, areaEntries, categoryEntries, aggregateFiles };
+  return {
+    graph,
+    files,
+    degree,
+    areaEntries,
+    categoryEntries,
+    aggregateFiles,
+    communities: new Map(),
+  };
 }
 
 function countsFor(ctx: MapContext, paths: readonly string[]): CoverageMapCounts {
@@ -368,6 +386,28 @@ export function buildCoverageMapOverview(graph: CoverageGraph): CoverageMapView 
   });
 }
 
+/**
+ * A community node's id, carrying the aggregate it belongs to (COD-176).
+ *
+ * The parent used to travel as a separate query parameter the client echoed
+ * back, which made a drill-down's Parent relationship client-supplied — and
+ * left the server unable to resolve a community node from its id alone. The
+ * id is minted here and parsed here; the title is hashed so the id stays short
+ * and URL-safe, while the parent stays legible because it is what the server
+ * needs to look the node up.
+ */
+function communityNodeId(parentId: string, title: string): string {
+  return `community:${parentId}:${shortHash(title)}`;
+}
+
+/** The aggregate a community id belongs to, or null when it names none. */
+function communityParentOf(nodeId: string): string | null {
+  const rest = nodeId.slice("community:".length);
+  const cut = rest.lastIndexOf(":");
+  if (cut <= 0) return null;
+  return rest.slice(0, cut);
+}
+
 function shortHash(value: string): string {
   let hash = 2166136261;
   for (let index = 0; index < value.length; index += 1) {
@@ -397,6 +437,8 @@ function communityGroups(
   parentId: string,
   paths: readonly string[],
 ): InternalNode[] {
+  const memo = ctx.communities.get(parentId);
+  if (memo) return memo;
   if (communityGroupCallsForTests !== null) communityGroupCallsForTests += 1;
   const buckets: { key: string; files: string[] }[] = [];
   const split = (files: string[], depth: number) => {
@@ -434,15 +476,18 @@ function communityGroups(
   split([...paths].sort(), Math.max(1, commonDirectoryDepth(paths) + 1));
   const nodes = buckets.map((bucket) =>
     groupNode(ctx, {
-      id: `community:${shortHash(`${parentId}\0${bucket.key}`)}`,
+      id: communityNodeId(parentId, bucket.key),
       parentId,
       kind: "community",
       title: bucket.key,
       files: bucket.files,
     }),
   );
-  return nodes
-    .sort((a, b) => b.fileCount - a.fileCount || a.title.localeCompare(b.title));
+  const sorted = nodes.sort(
+    (a, b) => b.fileCount - a.fileCount || a.title.localeCompare(b.title),
+  );
+  ctx.communities.set(parentId, sorted);
+  return sorted;
 }
 
 function fileNodes(
@@ -543,11 +588,11 @@ function areaOrOutsideView(ctx: MapContext, nodeId: string): CoverageMapView | n
   });
 }
 
-function communityView(
-  ctx: MapContext,
-  nodeId: string,
-  parentId: string | null,
-): CoverageMapView | null {
+function communityView(ctx: MapContext, nodeId: string): CoverageMapView | null {
+  // Derived from the id, never taken from the request: a client that echoed a
+  // wrong `parent` back could otherwise ask for a community of one Area under
+  // the file set of another.
+  const parentId = communityParentOf(nodeId);
   if (!parentId) return null;
   // Reuse the already-indexed parent file set. Calling areaOrOutsideView here
   // rebuilt the entire parent projection (counts, groups, and edges) before
@@ -572,13 +617,12 @@ function communityView(
 export function buildCoverageMapView(
   graph: CoverageGraph,
   nodeId: string,
-  parentId: string | null = null,
 ): CoverageMapView | null {
   const ctx = context(graph);
   if (nodeId.startsWith("category:")) return categoryView(ctx, nodeId);
   if (nodeId.startsWith("area:") || nodeId === "outside:all") {
     return areaOrOutsideView(ctx, nodeId);
   }
-  if (nodeId.startsWith("community:")) return communityView(ctx, nodeId, parentId);
+  if (nodeId.startsWith("community:")) return communityView(ctx, nodeId);
   return null;
 }

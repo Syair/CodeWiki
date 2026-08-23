@@ -1,0 +1,242 @@
+/**
+ * Regeneration as its own operation (COD-174).
+ *
+ * The behaviours worth pinning are the ones the `overwriteSlug` flag made hard
+ * to reason about: which Page a call can touch, what survives the rewrite, and
+ * whether the identity re-stamped at the end is the identity that was checked
+ * at the start.
+ */
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createFakeAgent } from "@/lib/agents";
+import { createFakeGit } from "@/lib/git";
+import { splitPage } from "@/lib/drift/frontmatter";
+import { CODEWIKI_PAGE_COMPLETE } from "./page-completeness";
+import { generatePage } from "./generate-page";
+import { regeneratePage } from "./regenerate-page";
+
+const fakeGit = createFakeGit({ headSha: "fake123" });
+
+const agentPage = (title: string, body = "Rewritten prose.") =>
+  "```mdx\n" +
+  `---\ntitle: ${title}\ntype: module\ngenerated_at_sha: abc123\n---\n\n${body}\n` +
+  "\n```\n" +
+  CODEWIKI_PAGE_COMPLETE;
+
+const stored = (input: {
+  id: string;
+  title: string;
+  type?: string;
+  role?: string;
+  parent?: string;
+  provenance?: string;
+  purpose?: string;
+  body?: string;
+}) =>
+  [
+    "---",
+    `id: ${input.id}`,
+    `title: ${input.title}`,
+    `type: ${input.type ?? "module"}`,
+    ...(input.role ? [`role: ${input.role}`] : []),
+    ...(input.parent ? [`parent: ${input.parent}`] : []),
+    ...(input.provenance ? [`provenance: ${input.provenance}`] : []),
+    ...(input.purpose ? [`purpose: ${input.purpose}`] : []),
+    "generated_at_sha: abc1234",
+    "references: []",
+    "---",
+    "",
+    input.body ?? "Original prose.",
+    "",
+  ].join("\n");
+
+let cwd: string;
+let wikiDir: string;
+
+beforeEach(async () => {
+  cwd = await mkdtemp(join(tmpdir(), "regenerate-page-"));
+  wikiDir = join(cwd, ".codewiki");
+  await mkdir(wikiDir, { recursive: true });
+});
+
+afterEach(async () => {
+  await rm(cwd, { recursive: true, force: true });
+});
+
+describe("what regeneration preserves", () => {
+  it("replaces the content and keeps every piece of structural identity", async () => {
+    await writeFile(
+      join(wikiDir, "root.mdx"),
+      stored({ id: "01JROOT", title: "Root", type: "overview", role: "category" }),
+      "utf8",
+    );
+    await writeFile(
+      join(wikiDir, "platform.mdx"),
+      stored({
+        id: "01JPLATFORM",
+        title: "Platform",
+        type: "overview",
+        role: "area",
+        parent: "01JROOT",
+        provenance: "structural",
+        purpose: "How the platform hangs together",
+      }),
+      "utf8",
+    );
+
+    const result = await regeneratePage({
+      agent: createFakeAgent({ respond: agentPage("Platform") }),
+      topic: "Platform",
+      cwd,
+      wikiDir,
+      git: fakeGit,
+      slug: "platform",
+    });
+
+    expect(result.ok).toBe(true);
+    const written = splitPage(await readFile(join(wikiDir, "platform.mdx"), "utf8"))!;
+    expect(written.body).toContain("Rewritten prose.");
+    expect(written.frontmatter).toMatchObject({
+      id: "01JPLATFORM",
+      parent: "01JROOT",
+      role: "area",
+      provenance: "structural",
+      purpose: "How the platform hangs together",
+    });
+  });
+
+  it("refuses to move a Page under a different Parent", async () => {
+    await writeFile(
+      join(wikiDir, "root.mdx"),
+      stored({ id: "01JROOT", title: "Root", type: "overview", role: "category" }),
+      "utf8",
+    );
+    await writeFile(
+      join(wikiDir, "child.mdx"),
+      stored({ id: "01JCHILD", title: "Child", parent: "01JROOT" }),
+      "utf8",
+    );
+    const agent = createFakeAgent({ respond: agentPage("Child") });
+
+    const result = await regeneratePage({
+      agent,
+      topic: "Child",
+      cwd,
+      wikiDir,
+      git: fakeGit,
+      slug: "child",
+      parent: null,
+    });
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.errors.join("\n")).toContain("Consolidation");
+    expect(agent.calls).toHaveLength(0);
+  });
+
+  it("re-stamps the identity it claimed, not one that landed mid-run", async () => {
+    // The target used to be read three times, with an Agent run — minutes —
+    // between the parent check and the identity re-stamp. A write landing in
+    // that window could have one revision approve the call and another supply
+    // the id. The claim is taken once, up front, so a rewrite arriving while
+    // the Agent works cannot change what this run preserves.
+    await writeFile(
+      join(wikiDir, "solo.mdx"),
+      stored({ id: "01JSOLO", title: "Solo", purpose: "The original job" }),
+      "utf8",
+    );
+
+    let intervened = false;
+    const agent = createFakeAgent({
+      respond: () => {
+        intervened = true;
+        writeFileSync(
+          join(wikiDir, "solo.mdx"),
+          stored({ id: "01JIMPOSTOR", title: "Solo", parent: "01JGHOST" }),
+          "utf8",
+        );
+        return agentPage("Solo");
+      },
+    });
+
+    const result = await regeneratePage({
+      agent,
+      topic: "Solo",
+      cwd,
+      wikiDir,
+      git: fakeGit,
+      slug: "solo",
+    });
+
+    expect(intervened).toBe(true);
+    expect(result.ok).toBe(true);
+    const written = splitPage(await readFile(join(wikiDir, "solo.mdx"), "utf8"))!;
+    // One claim, one identity: the id, parent and purpose all come from the
+    // revision the claim read, never a mix of two.
+    expect(written.frontmatter.id).toBe("01JSOLO");
+    expect(written.frontmatter.parent).toBeUndefined();
+    expect(written.frontmatter.purpose).toBe("The original job");
+  });
+});
+
+describe("what each operation can reach", () => {
+  it("refuses a target that is not there, before spending an Agent call", async () => {
+    const agent = createFakeAgent({ respond: agentPage("Ghost") });
+
+    const result = await regeneratePage({
+      agent,
+      topic: "Ghost",
+      cwd,
+      wikiDir,
+      git: fakeGit,
+      slug: "ghost",
+    });
+
+    expect(result).toMatchObject({ ok: false, phase: "read" });
+    expect(agent.calls).toHaveLength(0);
+  });
+
+  it("refuses a slug that could escape the wiki directory", async () => {
+    const agent = createFakeAgent({ respond: agentPage("Escape") });
+
+    const result = await regeneratePage({
+      agent,
+      topic: "Escape",
+      cwd,
+      wikiDir,
+      git: fakeGit,
+      slug: "../outside",
+    });
+
+    expect(result).toMatchObject({ ok: false, phase: "validation" });
+    expect(agent.calls).toHaveLength(0);
+  });
+
+  it("leaves an existing Page alone when fresh generation collides with it", async () => {
+    // The point of the split: fresh generation has no argument that reaches an
+    // existing Page, so a colliding topic claims a new slug instead of
+    // overwriting the Page that holds the old one.
+    await writeFile(
+      join(wikiDir, "platform.mdx"),
+      stored({ id: "01JPLATFORM", title: "Platform", body: "Do not lose me." }),
+      "utf8",
+    );
+
+    const result = await generatePage({
+      agent: createFakeAgent({ respond: agentPage("Platform") }),
+      topic: "Platform",
+      cwd,
+      wikiDir,
+      git: fakeGit,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.slug).not.toBe("platform");
+    const untouched = splitPage(await readFile(join(wikiDir, "platform.mdx"), "utf8"))!;
+    expect(untouched.frontmatter.id).toBe("01JPLATFORM");
+    expect(untouched.body).toContain("Do not lose me.");
+  });
+});

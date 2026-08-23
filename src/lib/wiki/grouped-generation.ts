@@ -156,6 +156,7 @@ ${pagePrompts.map((page) => `## ${page.id}: ${page.title}\n\n${page.prompt}`).jo
   const result = await input.agent.invoke(prompt, {
     cwd: input.cwd,
     signal: input.signal,
+    attribution: { stage: "generation" },
     onChunk: input.onChunk,
   });
   if (input.signal?.aborted || result.code === 143) throw new Error("Cancelled");

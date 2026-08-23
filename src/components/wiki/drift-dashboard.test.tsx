@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import type { RefreshRunSnapshot } from "@/lib/wiki/refresh-run";
+import { driftDashboardPages } from "@/lib/wiki/drift-payload";
+import { DEFAULT_FRESHNESS_THRESHOLDS } from "@/lib/wiki/policy";
 import { DriftDashboard } from "./drift-dashboard";
 
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
@@ -48,26 +50,35 @@ function activeRun(): RefreshRunSnapshot {
   };
 }
 
-const pages = [
+const pages = driftDashboardPages(
+  [
+    {
+      id: "page-alpha",
+      slug: "alpha",
+      title: "Alpha",
+      type: "area",
+      generated_at_sha: "abc123",
+      state: "stale" as const,
+      refs: [],
+    },
+    {
+      id: "page-beta",
+      slug: "beta",
+      title: "Beta",
+      type: "area",
+      generated_at_sha: "abc123",
+      state: "stale" as const,
+      refs: [],
+    },
+  ],
   {
-    id: "page-alpha",
-    slug: "alpha",
-    title: "Alpha",
-    type: "area",
-    generated_at_sha: "abc123",
-    state: "stale" as const,
-    refs: [],
+    lag: new Map([
+      ["alpha", { kind: "known", commits: 4, spanMs: 86_400_000, anchoredAt: 1 }],
+      ["beta", { kind: "known", commits: 1, spanMs: 86_400_000, anchoredAt: 1 }],
+    ]),
+    thresholds: DEFAULT_FRESHNESS_THRESHOLDS,
   },
-  {
-    id: "page-beta",
-    slug: "beta",
-    title: "Beta",
-    type: "area",
-    generated_at_sha: "abc123",
-    state: "stale" as const,
-    refs: [],
-  },
-];
+);
 
 beforeEach(() => {
   refreshApi.read.mockResolvedValue({ run: activeRun() });

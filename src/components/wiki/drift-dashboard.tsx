@@ -18,7 +18,9 @@ import {
 // node-only module) into this client bundle. Types are erased, so the type
 // imports below can stay on the barrel.
 import { REF_STATUS_SEVERITY } from "@/lib/drift/classify";
-import type { PageDriftDetail, RefDrift, RefStatus } from "@/lib/drift";
+import type { RefDrift, RefStatus } from "@/lib/drift";
+import type { DriftDashboardRow } from "@/lib/wiki/drift-payload";
+import { formatLag } from "@/lib/wiki/lag";
 import { MALFORMED_BADGE, STATE_BADGE, STATE_DOT, refLabel } from "./vocab";
 import { pageFileLabel } from "@/lib/wiki/page-location";
 import type { GraphHealth } from "@/lib/wiki/page-graph";
@@ -46,7 +48,7 @@ type RunStatus =
   | "failed";
 
 type Props = {
-  pages: PageDriftDetail[];
+  pages: DriftDashboardRow[];
   graph: GraphHealth;
   /** Pages whose files no longer parse as wiki MDX (format health). */
   malformed: MalformedPage[];
@@ -99,6 +101,12 @@ export function DriftDashboard({
     (a, b) =>
       // Loudest drift first — the canonical severity order, descending.
       REF_STATUS_SEVERITY[b.state] - REF_STATUS_SEVERITY[a.state] ||
+      // Then Lag *within* the band (ADR-0041). Raw Lag rewards a Page with a
+      // broad citation surface, which is signal rather than distortion —
+      // citation surface is a proxy for consequence — but severity leads, so a
+      // thin Module page can never outrank a Broken Flow. An Unmeasurable Lag
+      // sorts last in its band rather than as zero.
+      lagRank(b) - lagRank(a) ||
       a.title.localeCompare(b.title),
   );
   const counts = pages.reduce(
@@ -581,6 +589,11 @@ function formatElapsed(elapsedMs: number): string {
   return `${(elapsedMs / 1_000).toFixed(1)} s`;
 }
 
+/** Lag as a sort key; an unmeasurable one is -1, never 0 (ADR-0041). */
+function lagRank(row: DriftDashboardRow): number {
+  return row.verdict.lag.kind === "known" ? row.verdict.lag.commits : -1;
+}
+
 function PageRow({
   page,
   run,
@@ -589,7 +602,7 @@ function PageRow({
   onRegen,
   wikiLocationBase,
 }: {
-  page: PageDriftDetail;
+  page: DriftDashboardRow;
   run: RunStatus;
   runError: string | undefined;
   canRegen: boolean;
@@ -619,6 +632,16 @@ function PageRow({
             )}
           </p>
         </div>
+
+        {/* Lag, always with its span: a bare commit count is uninterpretable
+            across repositories of different velocity (ADR-0041). The verdict's
+            reason is the tooltip, so this surface invents no wording. */}
+        <span
+          className="shrink-0 text-[11px] text-muted-foreground"
+          title={page.verdict.reason}
+        >
+          {formatLag(page.verdict.lag)}
+        </span>
 
         <RunIndicator run={run} />
 

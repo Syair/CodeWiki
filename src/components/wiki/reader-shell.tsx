@@ -30,6 +30,7 @@ import { SCROLL_HEADING_EVENT } from "./command-palette";
 import { STATE_BADGE, STATE_DOT } from "./vocab";
 import { pageFileLabel } from "@/lib/wiki/page-location";
 import { DriftBanner } from "./drift-banner";
+import type { FreshnessVerdict } from "@/lib/wiki/freshness-verdict";
 import { RelatedRail } from "./related-rail";
 import { CitationModal } from "./citation-modal";
 import { pageUrl } from "@/lib/wiki/page-url";
@@ -46,6 +47,9 @@ type Props = {
   /** Per-reference drift computed server-side at view time (ADR-0002).
    *  Null when the check itself failed — rendered as "unknown". */
   drift: DriftReport | null;
+  /** Drift + Lag + the repair recommendation, one shared verdict (ADR-0041).
+   *  Null only when drift itself could not be computed. */
+  freshness: FreshnessVerdict | null;
   /** Top related pages by source overlap + cross-link (ADR-0018, COD-18). */
   related: RelatedPageView[];
   wikiLocationBase: string;
@@ -59,6 +63,7 @@ export function ReaderShell({
   pages,
   currentHeadSha,
   drift,
+  freshness,
   related,
   wikiLocationBase,
   children,
@@ -176,10 +181,15 @@ export function ReaderShell({
               ref={contentRef}
               className="mx-auto max-w-3xl px-8 pb-24 pt-10"
             >
-              {drift && (drift.state === "stale" || drift.state === "broken") && (
+              {/* Rendered whenever the verdict has something to say — which
+                  now includes a Fresh Page with high Lag (ADR-0041): still
+                  accurate, possibly incomplete. `tone: "none"` is the silent
+                  case. */}
+              {drift && freshness && freshness.tone !== "none" && (
                 <DriftBanner
                   slug={slug}
                   drift={drift}
+                  verdict={freshness}
                   generatedAtSha={frontmatter.generated_at_sha}
                   onRegenerate={() => setRegenOpen(true)}
                   onOpenRef={setOpenCitation}

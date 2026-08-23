@@ -261,7 +261,12 @@ An empty \`pages\` array is valid when no component warrants a page. No trailing
 /* Merge                                                                     */
 /* ------------------------------------------------------------------------ */
 
-export type MergeResult =
+/**
+ * What merging a round of scout proposals produced. Named for the scout side
+ * on purpose: {@link PageMergeResult} in `consolidate-apply.ts` is the other,
+ * unrelated merge — two published Pages folded into one.
+ */
+export type ScoutMergeResult =
   | { ok: true; pages: EvidenceProposedPage[]; hiddenByDecisions: number }
   | { ok: false; error: string };
 
@@ -339,7 +344,7 @@ export async function mergeScoutProposals(input: {
   signal?: AbortSignal;
   maxAttempts?: number;
   onValidationRetry?: () => void;
-}): Promise<MergeResult> {
+}): Promise<ScoutMergeResult> {
   if (input.signal?.aborted) return { ok: false, error: "Cancelled" };
   const pageBudget = Math.max(1, input.pageBudget ?? DEFAULT_PAGE_BUDGET);
   const totalCandidates = input.scouts.reduce((n, s) => n + s.candidates.length, 0);

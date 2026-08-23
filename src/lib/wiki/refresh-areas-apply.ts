@@ -1,6 +1,6 @@
 import { join } from "node:path";
-import { loadPageDocs, type PageDoc } from "./wiki-pages";
-import { commitStructuralChange } from "./commit";
+import type { PageDoc } from "./wiki-pages";
+import { withStructuralChange, type StructuralOutcome } from "./commit";
 import { prepareStructural, type PublicationIntent } from "./publication";
 import { joinPage } from "@/lib/drift/frontmatter";
 import type { GitPort } from "@/lib/git";
@@ -11,13 +11,16 @@ import {
   rewriteCrossLinkId,
   unwrapCrossLinkId,
 } from "./crosslinks";
-import type {
-  AreaRefreshPlan,
-  AreaSuccessor,
+import {
+  buildAreaRefreshPlan,
+  type AreaRefreshPlan,
+  type AreaRefreshStrategy,
+  type AreaSuccessor,
 } from "./refresh-areas";
-import type { NamedNewArea } from "./refresh-areas-service";
-import type { RoutingMap } from "./routing-map";
-import { withWikiWrite } from "./expand-lock";
+import { areaRefreshToken, type NamedNewArea } from "./refresh-areas-service";
+import { buildCoverageGraph, computeCoverage, type CoverageReport } from "./coverage";
+import { validateAreaNames } from "./code-graph/area-naming";
+import { loadOrBuildRoutingMapReadOnly, type RoutingMap } from "./routing-map";
 import { fileReferences } from "./file-references";
 
 export type ApplyAreaRefreshResult = {
@@ -136,11 +139,119 @@ export async function applyAreaRefresh(input: {
   selectedNewAreas?: string[];
   now?: Date;
 }): Promise<ApplyAreaRefreshResult> {
-  return withWikiWrite(input.wikiDir, () => applyAreaRefreshUnlocked(input));
+  const { result, map } = await withStructuralChange(input.wikiDir, (docs) =>
+    planAreaRefreshChange(input, docs),
+  );
+  // The plan is only empty when nothing was selected; there is then no map to
+  // return and the caller's own read is already current.
+  return { ...result, map: map ?? (await loadOrBuildRoutingMapReadOnly(input.wikiDir)) };
 }
 
-/** Private raw apply. The wrapper holds the wiki lock from corpus read onward. */
-async function applyAreaRefreshUnlocked(input: {
+export type AreaRefreshAreaSummary = {
+  id: string | null;
+  title: string;
+  documented: number;
+  mapped: number;
+  total: number;
+};
+
+export type CommitAreaRefreshResult =
+  | { ok: false; reason: "invalid-names"; issues: string[] }
+  | { ok: false; reason: "stale-proposal"; message: string }
+  | {
+      ok: true;
+      applied: Omit<ApplyAreaRefreshResult, "map">;
+      /** Page count after the commit, for the caller's consolidation marker. */
+      pageCount: number;
+      beforeUnmapped: number;
+      afterUnmapped: number;
+      coverage: CoverageReport["totals"];
+      areas: AreaRefreshAreaSummary[];
+    };
+
+/**
+ * Commit a reviewed Refresh Areas proposal: the whole operation, from the
+ * names the user edited to the Coverage the wiki ends up with.
+ *
+ * The sequence is the point, and it used to live in the HTTP handler. A
+ * proposal is a *view over live source*, never authority supplied by the
+ * caller, so the plan is rebuilt from a fresh Coverage graph and the caller's
+ * token is checked against it before a single Page is written — a source or
+ * wiki change since the preview refuses the commit rather than applying a plan
+ * to a repository it no longer describes. Titles are validated before that,
+ * because a rejected name should cost nothing.
+ *
+ * The graph built for the token check is then reused to classify the resulting
+ * map: wiki-only Area assignments cannot change the file universe or the import
+ * edges, so re-reading either would be two expensive reads for one answer.
+ */
+export async function commitAreaRefresh(input: {
+  /** Source root: the WikiTarget half Publication resolves the anchor against. */
+  cwd: string;
+  wikiDir: string;
+  strategy: AreaRefreshStrategy;
+  /** The preview token this proposal was reviewed under. */
+  token: string;
+  names: NamedNewArea[];
+  git?: GitPort;
+  selectedAssignments?: string[];
+  selectedNewAreas?: string[];
+  now?: Date;
+}): Promise<CommitAreaRefreshResult> {
+  const issues = validateAreaNames(
+    input.names.map((area, id) => ({ id, title: area.title, purpose: area.purpose })),
+  );
+  if (issues.length > 0) return { ok: false, reason: "invalid-names", issues };
+
+  const graph = await buildCoverageGraph({ cwd: input.cwd, wikiDir: input.wikiDir });
+  const plan = buildAreaRefreshPlan(graph, input.strategy);
+  if (areaRefreshToken(plan) !== input.token) {
+    return {
+      ok: false,
+      reason: "stale-proposal",
+      message:
+        "The source or wiki changed after this proposal was built. Preview Refresh Areas again.",
+    };
+  }
+
+  const { map, ...applied } = await applyAreaRefresh({
+    wikiDir: input.wikiDir,
+    plan,
+    names: input.names,
+    cwd: input.cwd,
+    ...(input.git ? { git: input.git } : {}),
+    ...(input.selectedAssignments ? { selectedAssignments: input.selectedAssignments } : {}),
+    ...(input.selectedNewAreas ? { selectedNewAreas: input.selectedNewAreas } : {}),
+    ...(input.now ? { now: input.now } : {}),
+  });
+  const coverage = computeCoverage({
+    universe: graph.report.files.map((file) => file.path),
+    edges: graph.edges,
+    map,
+  });
+  return {
+    ok: true,
+    applied,
+    pageCount: map.pages.length,
+    beforeUnmapped: plan.beforeUnmapped,
+    afterUnmapped: coverage.totals.unmapped,
+    coverage: coverage.totals,
+    areas: coverage.areas.map((area) => ({
+      id: area.overview.id,
+      title: area.overview.title,
+      documented: area.documented,
+      mapped: area.mapped,
+      total: area.total,
+    })),
+  };
+}
+
+/**
+ * Decide the change one Area refresh makes. Pure with respect to the corpus it
+ * is handed — the lock, the read, and the commit all belong to
+ * {@link withStructuralChange}, so this can never commit against a stale one.
+ */
+async function planAreaRefreshChange(input: {
   wikiDir: string;
   plan: AreaRefreshPlan;
   names: NamedNewArea[];
@@ -150,8 +261,7 @@ async function applyAreaRefreshUnlocked(input: {
   selectedAssignments?: string[];
   selectedNewAreas?: string[];
   now?: Date;
-}): Promise<ApplyAreaRefreshResult> {
-  const docs = await loadPageDocs(input.wikiDir);
+}, docs: PageDoc[]): Promise<StructuralOutcome<Omit<ApplyAreaRefreshResult, "map">>> {
   const byId = new Map(
     docs
       .filter((doc): doc is PageDoc & { id: string } => doc.id !== null)
@@ -273,15 +383,13 @@ async function applyAreaRefreshUnlocked(input: {
     },
   );
   if (!prepared.ok) throw new Error(prepared.errors.join("; "));
-  const map = await commitStructuralChange(input.wikiDir, {
-    write: prepared.pages,
-    delete: deleteSlugs,
-  });
   return {
-    map,
-    assigned,
-    created,
-    refreshed: [...refreshed],
-    dissolved,
+    change: { write: prepared.pages, delete: deleteSlugs },
+    result: {
+      assigned,
+      created,
+      refreshed: [...refreshed],
+      dissolved,
+    },
   };
 }

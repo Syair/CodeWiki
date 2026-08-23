@@ -42,9 +42,6 @@ import {
   getAbortController,
   patchState,
   patchScout,
-  recordPlanningInvocation,
-  recordPlanningScoutCache,
-  recordPlanningValidationRetry,
   startPlanningHeartbeat,
   startPlanningProgress,
   updatePlanningProgress,
@@ -54,27 +51,23 @@ import {
   type PreparedPlanningRun,
   type PlanningProgressStage,
 } from "@/lib/wiki/outline-state";
-import {
-  avoidedInvocationRecord,
-  invocationRecordFromCall,
-} from "@/lib/wiki/planning-throughput";
+import { avoidedInvocationRecord } from "@/lib/wiki/planning-throughput";
 import { runScouts, proposeSliceScout, withScoutCache } from "@/lib/wiki/scout-run";
-import { updateFrontierAfterScouts } from "@/lib/wiki/frontier-update";
 import { scoutCacheDir } from "@/lib/wiki/layout";
-import { recordCall } from "@/lib/wiki/token-usage";
-import { meteredAgent } from "@/lib/agents";
-import { capacityLimitedAgent, configuredAgentCapacity } from "@/lib/agents/capacity";
-import { mergeScoutProposals } from "@/lib/wiki/merge-run";
+import type { ProjectAgentTelemetry } from "@/lib/wiki/agent-telemetry";
+import { foldScoutResults } from "@/lib/wiki/scout-pipeline";
 import type { PageSummary } from "@/lib/wiki/read";
 import { findDuplicate } from "@/lib/wiki/expand";
 import { activeDecisionFor } from "@/lib/wiki/planning-decisions";
 import { computeScoutEvidenceHash, hashSliceFiles } from "@/lib/wiki/scout-cache";
 import { noveltyMatches } from "@/lib/wiki/proposal-evidence";
 import { roleOf } from "@/lib/wiki/schema";
-import { persistPlanningThroughput } from "@/lib/wiki/planning-throughput-service";
+import {
+  persistPlanningThroughput,
+  recordPlanningThroughput,
+} from "@/lib/wiki/planning-throughput-service";
 import { loadOrBuildRoutingMap, type RoutingMap } from "@/lib/wiki/routing-map";
 import { buildPlanningBrief } from "@/lib/wiki/planning-brief";
-import { persistMergedProposals } from "@/lib/wiki/proposal-backlog";
 import { atomicReplace } from "@/lib/wiki/atomic-file";
 import { systemGit, type GitPort } from "@/lib/git";
 import { repositoryContentKey } from "@/lib/wiki/repository-content";
@@ -114,6 +107,8 @@ export type RunPipelineOptions = {
   git?: GitPort;
   /** Fresh-wiki bootstrap seam for cache regression tests. */
   bootstrap?: typeof bootstrapCodeGraph;
+  /** The sink the resolved Agent reports through, so this run can claim it. */
+  telemetry?: ProjectAgentTelemetry;
 };
 
 /**
@@ -124,7 +119,7 @@ export type RunPipelineOptions = {
 export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void> {
   const {
     projectPath,
-    agent: baseAgent,
+    agent,
     cwd,
     wikiDir,
     existingPages,
@@ -174,22 +169,10 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
     }
   };
 
-  // Meter every agent call this pipeline makes into the run's *planning* bucket
-  // (survey / outline / scouts / merge). Wrapping the port here means each pass
-  // downstream stays untouched — it just uses `agent`. Estimated, not billed.
-  // Each call also lands in the bounded per-invocation cost log (COD-106),
-  // attributed by the stage labels the passes put on their invokes.
-  const agent = meteredAgent(
-    capacityLimitedAgent(baseAgent, { key: projectPath, limit: configuredAgentCapacity() }),
-    (call) => {
-      if (!stillOurs()) return;
-      recordCall(getState(projectPath).tokenUsage.planning, call);
-      recordPlanningInvocation(
-        projectPath,
-        invocationRecordFromCall({ call, agent: baseAgent }),
-      );
-    },
-  );
+  // The Agent arrives capacity-limited and metered from resolution (COD-172);
+  // this pipeline only declares which run owns the telemetry it reports, so a
+  // superseded pipeline's draining children stop billing the new run.
+  opts.telemetry?.ownedBy(runId);
 
   // A Coverage- or Area-scoped run (COD-69/COD-71/COD-94) has an explicit target
   // set instead of a Survey, so it proceeds directly to scouts.
@@ -304,19 +287,23 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
           dir: scoutCacheDir(wikiDir),
           onCache: (result, sliceId) => {
             if (!stillOurs()) return;
-            recordPlanningScoutCache(projectPath, result);
+            recordPlanningThroughput(projectPath, { kind: "scout-cache", result });
             // A hit spends no Agent call; log it as avoided, never as real.
             if (result === "hit") {
-              recordPlanningInvocation(
-                projectPath,
-                avoidedInvocationRecord({ stage: "scout", unit: sliceId, agent: baseAgent }),
-              );
+              recordPlanningThroughput(projectPath, {
+                kind: "invocation",
+                record: avoidedInvocationRecord({
+                  stage: "scout",
+                  unit: sliceId,
+                  agent,
+                }),
+              });
             }
           },
         }),
         onValidationRetry: () => {
           if (!stillOurs()) return;
-          recordPlanningValidationRetry(projectPath);
+          recordPlanningThroughput(projectPath, { kind: "validation-retry" });
           reportProgress({
             stage: "validating",
           });
@@ -359,29 +346,48 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         focusFiles: preparedRun.slices.flatMap((slice) => slice.seedGaps),
         focusAreaIds: preparedRun.slices.flatMap((slice) => slice.areaIds),
       });
-      const merged = await mergeScoutProposals({
-        scouts: results,
+      // Merge, fold Handoffs, persist: the shared spine both scout lanes run
+      // (COD-169). The progress reporting around it is this lane's own.
+      const foldScope = getState(projectPath).scope;
+      const folded = await foldScoutResults({
+        lane: "foreground",
+        cwd,
+        wikiDir,
+        agent,
         slices: preparedRun.slices,
-        existingTitles: currentMap.pages.map((page) => page.title),
-        existingMap: currentMap,
+        scouts: results,
+        map: currentMap,
         planningBrief: currentBrief.text,
         activeDecisions: getState(projectPath).planningDecisions,
-        agent,
         pageBudget: preparedRun.pageBudget,
-        cwd,
+        forcedParent: foldScope?.kind === "area" ? foldScope.parentId : null,
+        // The identity this batch was prepared under (COD-168), so preparation
+        // and completion are one observed run, not two.
+        ...(preparedRun.frontierRunId ? { runId: preparedRun.frontierRunId } : {}),
         signal,
         onValidationRetry: () => {
           if (!stillOurs()) return;
-          recordPlanningValidationRetry(projectPath);
+          recordPlanningThroughput(projectPath, { kind: "validation-retry" });
           reportProgress({ stage: "validating", activeUnits: ["merge"], candidateCount: scoutCandidateCount });
+        },
+        // The merge is done; the frontier fold and the backlog write are next.
+        onMerged: () => {
+          if (!stillOurs()) return;
+          reportProgress({
+            stage: "saving",
+            completed: 0,
+            total: 1,
+            activeUnits: ["proposals"],
+            candidateCount: scoutCandidateCount,
+          });
         },
       });
       if (signal.aborted) {
         failRun("Cancelled");
         return;
       }
-      if (!merged.ok) {
-        failRun(`Merge failed: ${merged.error}`);
+      if (!folded.ok) {
+        failRun(`Merge failed: ${folded.error}`);
         return;
       }
 
@@ -394,52 +400,12 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
       });
       reportProgress({
         stage: "proposing",
-        completed: merged.pages.length,
-        total: merged.pages.length,
+        completed: folded.proposals.length,
+        total: folded.proposals.length,
         activeUnits: [],
         candidateCount: scoutCandidateCount,
       });
-
-      // COD-109: fold this completed run's Handoffs into the persistent
-      // cross-batch frontier (evidence-keyed like the backlog write, so it is
-      // run-independent). Best-effort: a frontier failure never fails a run.
-      reportProgress({
-        stage: "saving",
-        completed: 0,
-        total: 1,
-        activeUnits: ["proposals"],
-        candidateCount: scoutCandidateCount,
-      });
-      try {
-        await updateFrontierAfterScouts({
-          wikiDir,
-          cwd,
-          // The identity this batch was prepared under (COD-168), so
-          // preparation and completion are one observed run, not two.
-          ...(preparedRun.frontierRunId ? { runId: preparedRun.frontierRunId } : {}),
-          scouts: results,
-          slices: preparedRun.slices,
-          agent,
-          signal,
-        });
-      } catch (error) {
-        console.error("[outline-run] failed to update the Handoff frontier:", error);
-      }
-      let draftPages;
-      try {
-        const scope = getState(projectPath).scope;
-        draftPages = await persistMergedProposals({
-          cwd,
-          wikiDir,
-          proposals: merged.pages,
-          scouts: results,
-          slices: preparedRun.slices,
-          forcedParent: scope?.kind === "area" ? scope.parentId : null,
-        });
-      } catch (error) {
-        console.error("[outline-run] failed to persist proposal backlog:", error);
-        draftPages = merged.pages.map((page) => draftFromProposed(page));
-      }
+      const draftPages = folded.drafts;
       reportProgress({
         stage: "saving",
         completed: 1,
@@ -461,7 +427,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
           outcome: {
             kind: "no-proposals",
             gapsConsidered,
-            hiddenByDecisions: merged.hiddenByDecisions,
+            hiddenByDecisions: folded.hiddenByDecisions,
           },
         });
         transitionPhase(projectPath, "summary");
@@ -611,7 +577,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         validationErrors,
       });
       patchState(projectPath, { outlineAttempt: attempt });
-      if (attempt > 1) recordPlanningValidationRetry(projectPath);
+      if (attempt > 1) recordPlanningThroughput(projectPath, { kind: "validation-retry" });
       reportProgress({
         stage: "proposing",
         completed: 0,
@@ -805,11 +771,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
       (terminal.phase === "error" ||
         (terminal.phase === "summary" && terminal.batch.length === 0))
     ) {
-      try {
-        await persistPlanningThroughput({ projectPath, wikiDir });
-      } catch (error) {
-        console.error("[outline-run] failed to persist Planning throughput:", error);
-      }
+      await persistPlanningThroughput({ projectPath, wikiDir, context: "outline-run" });
     }
   }
 }

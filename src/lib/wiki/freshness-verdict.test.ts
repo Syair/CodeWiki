@@ -1,0 +1,164 @@
+/**
+ * The ADR-0041 truth table, executable (COD-177).
+ *
+ * The five states the ADR names, each at low and high Lag, plus the Unknown
+ * anchor — and the two invariants that hold across every cell: the
+ * recommendation is advisory, and the only action ever withheld is Refresh on a
+ * Broken Page.
+ */
+import { describe, expect, it } from "vitest";
+import { DEFAULT_FRESHNESS_THRESHOLDS } from "./policy";
+import type { PageLag } from "./lag";
+import {
+  freshnessVerdict,
+  type FreshnessInput,
+  type RepairAction,
+} from "./freshness-verdict";
+import type { RefStatus } from "@/lib/drift/classify";
+
+const T = DEFAULT_FRESHNESS_THRESHOLDS;
+
+const lowLag: PageLag = { kind: "known", commits: 2, spanMs: 86_400_000, anchoredAt: 1 };
+const highLag: PageLag = {
+  kind: "known",
+  commits: T.lag + 7,
+  spanMs: 21 * 86_400_000,
+  anchoredAt: 1,
+};
+const noLag: PageLag = { kind: "known", commits: 0, spanMs: 0, anchoredAt: 1 };
+const unknownLag: PageLag = {
+  kind: "unknown",
+  reason: "Anchor abc1234 is not on main's first-parent history.",
+};
+
+/** `drifted` of `total` References carry a non-fresh status. */
+function refs(total: number, drifted: number, status: RefStatus = "stale") {
+  return Array.from({ length: total }, (_, index) => ({
+    status: index < drifted ? status : ("fresh" as RefStatus),
+  }));
+}
+
+const verdict = (input: FreshnessInput) => freshnessVerdict(input, T);
+
+describe("the five states ADR-0041 names", () => {
+  it("Fresh at lag 0 asks for nothing at all", () => {
+    const result = verdict({ drift: "fresh", lag: noLag, refs: refs(4, 0) });
+
+    expect(result).toMatchObject({ tone: "none", recommended: null });
+    expect(result.headline).toBe("Up to date");
+  });
+
+  it("Fresh at high lag is a note, not a warning — still true, maybe incomplete", () => {
+    const result = verdict({ drift: "fresh", lag: highLag, refs: refs(4, 0) });
+
+    expect(result.tone).toBe("note");
+    expect(result.recommended).toBe("refresh");
+    expect(result.reason).toContain("Nothing here is wrong");
+    expect(result.reason).toMatch(/\d+ commits over/);
+  });
+
+  it("Stale at low lag and low ratio patches what moved", () => {
+    const result = verdict({ drift: "stale", lag: lowLag, refs: refs(10, 1) });
+
+    expect(result).toMatchObject({ tone: "warning", recommended: "refresh" });
+    expect(result.reason).toContain("still resolves");
+  });
+
+  it("Stale at a high stale ratio regenerates, and says which threshold decided", () => {
+    const result = verdict({ drift: "stale", lag: lowLag, refs: refs(4, 3) });
+
+    expect(result).toMatchObject({ tone: "warning", recommended: "regenerate" });
+    expect(result.staleRatio).toBeCloseTo(0.75);
+    expect(result.reason).toContain("75%");
+  });
+
+  it("Stale at a low ratio but high lag escalates on Lag alone", () => {
+    const result = verdict({ drift: "stale", lag: highLag, refs: refs(10, 1) });
+
+    expect(result.recommended).toBe("regenerate");
+    // The escalation is named, so a surprised user can see which rule fired.
+    expect(result.reason).toContain("Only 1 of 10");
+    expect(result.reason).toContain(String(T.lag));
+  });
+
+  it("Broken at any lag investigates first", () => {
+    for (const lag of [noLag, lowLag, highLag]) {
+      const result = verdict({ drift: "broken", lag, refs: refs(3, 1, "broken") });
+      expect(result).toMatchObject({ tone: "alert", recommended: "investigate" });
+    }
+  });
+
+  it("Unknown anchor refuses a numeric claim instead of guessing one", () => {
+    const stale = verdict({ drift: "stale", lag: unknownLag, refs: refs(4, 1) });
+    const fresh = verdict({ drift: "fresh", lag: unknownLag, refs: refs(4, 0) });
+
+    expect(stale.reason).toContain("not on main's first-parent history");
+    expect(stale.recommended).toBe("regenerate");
+    expect(stale.alternates).toContain("revalidate");
+    // Both explicit recovery actions are offered, per ADR-0040.
+    expect(fresh.recommended).toBe("revalidate");
+    expect(fresh.alternates).toContain("regenerate");
+    expect(fresh.tone).toBe("note");
+  });
+
+  it("Unknown drift revalidates rather than rewriting prose", () => {
+    const result = verdict({ drift: "unknown", lag: lowLag, refs: refs(3, 0, "unknown") });
+
+    expect(result).toMatchObject({ tone: "note", recommended: "revalidate" });
+  });
+});
+
+describe("invariants that hold in every cell", () => {
+  const cells: FreshnessInput[] = [];
+  for (const drift of ["fresh", "stale", "broken", "unknown"] as RefStatus[]) {
+    for (const lag of [noLag, lowLag, highLag, unknownLag]) {
+      for (const drifted of [0, 1, 4]) {
+        cells.push({ drift, lag, refs: refs(4, drifted, drift === "broken" ? "broken" : "stale") });
+      }
+    }
+  }
+
+  it("never leaves the user without an alternative to the recommendation", () => {
+    for (const cell of cells) {
+      const result = verdict(cell);
+      expect(result.alternates.length).toBeGreaterThan(0);
+      expect(result.alternates).not.toContain(result.recommended);
+    }
+  });
+
+  it("keeps both repair actions live except where Refresh cannot anchor", () => {
+    for (const cell of cells) {
+      const result = verdict(cell);
+      const permitted: RepairAction[] = [
+        ...(result.recommended ? [result.recommended] : []),
+        ...result.alternates,
+      ];
+      expect(permitted).toContain("regenerate");
+      // Broken is the one withheld case, and it is withheld for a mechanical
+      // reason rather than a threshold: there is no anchor left.
+      expect(permitted.includes("refresh")).toBe(cell.drift !== "broken");
+    }
+  });
+
+  it("always carries an explanation and a Lag phrase, never a bare number", () => {
+    for (const cell of cells) {
+      const result = verdict(cell);
+      expect(result.reason.length).toBeGreaterThan(20);
+      expect(result.headline.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("computes the stale ratio over every Reference, including broken ones", () => {
+    const result = verdict({
+      drift: "stale",
+      lag: lowLag,
+      refs: [{ status: "stale" }, { status: "broken" }, { status: "fresh" }, { status: "fresh" }],
+    });
+
+    expect(result.staleRatio).toBeCloseTo(0.5);
+  });
+
+  it("reports a ratio of zero for a Page that cites nothing", () => {
+    expect(verdict({ drift: "fresh", lag: noLag, refs: [] }).staleRatio).toBe(0);
+  });
+});

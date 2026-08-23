@@ -48,6 +48,11 @@ import {
   type RevalidatePageResult,
 } from "@/lib/wiki/page-refresh";
 import type { Frontmatter, PageType } from "@/lib/wiki/schema";
+import {
+  repairCrossLink,
+  type CrossLinkRepairInput,
+  type CrossLinkRepairResult,
+} from "@/lib/wiki/crosslink-repair";
 import { resolveAgentWikiTarget } from "@/lib/wiki/target";
 import {
   citingPagesFor,
@@ -335,6 +340,23 @@ export async function savePageOp(
     if (err instanceof SavePageError) throw new McpUserError(err.message);
     throw err;
   }
+}
+
+/**
+ * Repair one dangling CrossLink (COD-173).
+ *
+ * The same `repairCrossLink` the drift dashboard calls: re-point the link at an
+ * existing Page and bind it to that Page's id, or unwrap it to plain text when
+ * the target genuinely does not exist. The Live endpoint adds nothing but the
+ * **WikiTarget** resolution, so a repair made by an Agent goes through the same
+ * Publication gate as one made in the browser (ADR-0047).
+ */
+export async function repairCrossLinkOp(
+  input: CrossLinkRepairInput,
+  callCwd?: string,
+): Promise<CrossLinkRepairResult> {
+  const { cwd, wikiDir } = await resolveAgentWikiTarget(callCwd);
+  return repairCrossLink(input, { cwd, wikiDir });
 }
 
 /**

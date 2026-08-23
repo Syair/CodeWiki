@@ -20,24 +20,22 @@
  */
 
 import {
-  loadPageDocs,
   setParent,
   unionReferences,
   type PageDoc,
 } from "@/lib/wiki/wiki-pages";
-import { commitStructuralChangeUnlocked } from "@/lib/wiki/commit";
+import { withStructuralChange } from "@/lib/wiki/commit";
 import {
   prepareStructural,
   type PreparedPage,
   type PublicationIntent,
 } from "@/lib/wiki/publication";
 import { joinPage } from "@/lib/drift/frontmatter";
-import { withWikiWrite } from "@/lib/wiki/expand-lock";
 import { rewriteCrossLinkId } from "@/lib/wiki/crosslinks";
 
 /** Consolidation only operates on pages that carry an id (ADR-0013). */
-async function loadPages(wikiDir: string): Promise<PageDoc[]> {
-  return (await loadPageDocs(wikiDir)).filter((d) => d.id !== null);
+function identified(docs: PageDoc[]): PageDoc[] {
+  return docs.filter((d) => d.id !== null);
 }
 
 /** One approved merge: dissolve one page id into another. The POST wire shape. */
@@ -46,7 +44,12 @@ export type MergeOp = { keep: string; dissolve: string };
 /** One approved re-parent: move a page id under a new parent id. The POST wire shape. */
 export type ReparentOp = { page: string; newParent: string };
 
-export type MergeResult = {
+/**
+ * What folding one duplicate Page into its keeper did. Distinct from
+ * {@link ScoutMergeResult} in `merge-run.ts`, which merges scout *proposals*
+ * before any Page exists.
+ */
+export type PageMergeResult = {
   keepSlug: string;
   dissolvedSlug: string;
   inboundRewritten: number;
@@ -60,7 +63,7 @@ export type MergeResult = {
  * abort the approved rest.
  */
 export type ApplyResults = {
-  merged: MergeResult[];
+  merged: PageMergeResult[];
   reparented: ReparentOp[];
   failed: { op: string; error: string }[];
 };
@@ -142,7 +145,7 @@ function applyMergeToPages(
   pages: PageDoc[],
   { keep, dissolve }: MergeOp,
   change: PendingChange,
-): MergeResult {
+): PageMergeResult {
   if (keep === dissolve) throw new Error("Cannot merge a page into itself");
 
   const keepPage = pages.find((p) => p.id === keep);
@@ -222,18 +225,14 @@ export async function applyMerge(
   wikiDir: string,
   op: MergeOp,
   opts: { cwd?: string } = {},
-): Promise<MergeResult> {
+): Promise<PageMergeResult> {
   const cwd = opts.cwd ?? wikiDir;
-  return withWikiWrite(wikiDir, async () => {
-    const pages = await loadPages(wikiDir);
+  const { result } = await withStructuralChange(wikiDir, async (docs) => {
     const change = pendingChange();
-    const result = applyMergeToPages(pages, op, change);
-    await commitStructuralChangeUnlocked(
-      wikiDir,
-      await prepareChange(change, wikiDir, cwd),
-    );
-    return result;
+    const result = applyMergeToPages(identified(docs), op, change);
+    return { change: await prepareChange(change, wikiDir, cwd), result };
   });
+  return result;
 }
 
 /**
@@ -273,20 +272,12 @@ export async function applyReparent(
   opts: { cwd?: string } = {},
 ): Promise<{ slug: string }> {
   const cwd = opts.cwd ?? wikiDir;
-  return withWikiWrite(wikiDir, async () => {
-    // The corpus snapshot and the structural commit share one lock. Loading
-    // before it lets a concurrent edit be overwritten by this stale target.
-    const pages = await loadPages(wikiDir);
+  const { result } = await withStructuralChange(wikiDir, async (docs) => {
     const change = pendingChange();
-    const result = applyReparentToPages(pages, op, change);
-    // This callback already owns the lock; avoid a nested lock boundary while
-    // retaining the structural commit's write-before-delete/map guarantees.
-    await commitStructuralChangeUnlocked(
-      wikiDir,
-      await prepareChange(change, wikiDir, cwd),
-    );
-    return result;
+    const result = applyReparentToPages(identified(docs), op, change);
+    return { change: await prepareChange(change, wikiDir, cwd), result };
   });
+  return result;
 }
 
 /**
@@ -304,10 +295,10 @@ export async function applyConsolidation(
   opts: { cwd?: string } = {},
 ): Promise<ApplyResults> {
   const cwd = opts.cwd ?? wikiDir;
-  return withWikiWrite(wikiDir, async () => {
-    const pages = await loadPages(wikiDir);
+  const { result } = await withStructuralChange(wikiDir, async (docs) => {
+    const pages = identified(docs);
     const change = pendingChange();
-    const merged: MergeResult[] = [];
+    const merged: PageMergeResult[] = [];
     const reparented: ReparentOp[] = [];
     const failed: ApplyResults["failed"] = [];
 
@@ -331,25 +322,26 @@ export async function applyConsolidation(
 
     // One writes-before-deletes commit and one routing-map rebuild for the
     // whole request. Failed operations never touched `pages` or `change`.
-    if (change.write.size > 0 || change.delete.size > 0) {
-      let prepared: { write: PreparedPage[]; delete: string[] };
-      try {
-        prepared = await prepareChange(change, wikiDir, cwd);
-      } catch (err) {
-        // Publication can refuse a Page this change rewrote — a legacy body
-        // that no longer renders, say. That is a new way for an approved batch
-        // to fail, and this surface reports failures rather than throwing:
-        // acceptance runs before any write, so nothing landed and the caller
-        // gets the reason instead of a bare 500.
-        failed.push({ op: "publication", error: message(err) });
-        return { merged: [], reparented: [], failed };
-      }
-      // A write or rebuild failure still throws, exactly as before — by then
-      // the disk state is partial and only the caller can decide what to do.
-      await commitStructuralChangeUnlocked(wikiDir, prepared);
+    if (change.write.size === 0 && change.delete.size === 0) {
+      return { change: {}, result: { merged, reparented, failed } };
     }
-    return { merged, reparented, failed };
+    let prepared: { write: PreparedPage[]; delete: string[] };
+    try {
+      prepared = await prepareChange(change, wikiDir, cwd);
+    } catch (err) {
+      // Publication can refuse a Page this change rewrote — a legacy body
+      // that no longer renders, say. That is a new way for an approved batch
+      // to fail, and this surface reports failures rather than throwing:
+      // acceptance runs before any write, so nothing landed and the caller
+      // gets the reason instead of a bare 500.
+      failed.push({ op: "publication", error: message(err) });
+      return { change: {}, result: { merged: [], reparented: [], failed } };
+    }
+    // A write or rebuild failure still throws, exactly as before — by then
+    // the disk state is partial and only the caller can decide what to do.
+    return { change: prepared, result: { merged, reparented, failed } };
   });
+  return result;
 }
 
 function message(err: unknown): string {
