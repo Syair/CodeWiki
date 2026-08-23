@@ -8,8 +8,6 @@ import { PLANNING_BATCH_PRESETS, summarizePlanningQueue } from "./planning-queue
 import type { PlanningSlice } from "./planning-slices";
 import type { EvidenceProposedPage } from "./merge-run";
 import {
-  invalidateBacklogForAreaChange,
-  invalidateBacklogForPageChange,
   persistMergedProposals,
   readProposalBacklog,
   readyBacklogDrafts,
@@ -376,7 +374,11 @@ describe("selective freshness", () => {
     expect(refreshed[0].status).toBe("ready");
   });
 
-  it("selectively marks plausible Page changes and matching Area refreshes stale", async () => {
+  it("covers an entry once a Page fills its gap and leaves unrelated Areas ready", async () => {
+    // ADR-0035 invalidation is a pull: the refresh compares each entry against
+    // the live Gap list and the complete Routing map. A Page that documents
+    // src/a.ts removes it from the gaps, so "A flow" is covered while "B flow",
+    // whose evidence nothing touched, stays ready.
     const a = slice("area:a", "src/a.ts", "src/a-context.ts");
     const b = slice("area:b", "src/b.ts", "src/b-context.ts");
     await persistMergedProposals({
@@ -384,14 +386,36 @@ describe("selective freshness", () => {
       proposals: [proposal("A flow", a.id, "src/a.ts"), proposal("B flow", b.id, "src/b.ts")],
       scouts: [scout(a.id), scout(b.id)], slices: [a, b],
     });
-    const entries = await readProposalBacklog(wikiDir);
-    const afterPage = invalidateBacklogForPageChange(entries, {
-      id: "PAGE_A", title: "Unrelated title", references: ["src/a.ts"], parent: null,
+
+    const refreshed = await refreshProposalBacklog({
+      cwd, wikiDir,
+      map: buildRoutingMap([{
+        id: "PAGE_A", slug: "page-a", title: "Unrelated title", type: "flow",
+        parent: null, provenance: "outline", referencePaths: ["src/a.ts"],
+      }]),
+      liveGapFiles: ["src/b.ts"], slices: [a, b], decisions: [],
     });
-    expect(afterPage.find((entry) => entry.title === "A flow")?.status).toBe("stale");
-    expect(afterPage.find((entry) => entry.title === "B flow")?.status).toBe("ready");
-    const afterArea = invalidateBacklogForAreaChange(entries, "b");
-    expect(afterArea.find((entry) => entry.title === "B flow")?.status).toBe("stale");
-    expect(afterArea.find((entry) => entry.title === "A flow")?.status).toBe("ready");
+
+    expect(refreshed.find((entry) => entry.title === "A flow")?.status).toBe("covered");
+    expect(refreshed.find((entry) => entry.title === "B flow")?.status).toBe("ready");
+  });
+
+  it("marks only the Area whose forced Parent moved, and keeps unchanged evidence ready", async () => {
+    const a = slice("area:a", "src/a.ts", "src/a-context.ts");
+    const b = slice("area:b", "src/b.ts", "src/b-context.ts");
+    await persistMergedProposals({
+      cwd, wikiDir,
+      proposals: [proposal("A flow", a.id, "src/a.ts"), proposal("B flow", b.id, "src/b.ts")],
+      scouts: [scout(a.id), scout(b.id)], slices: [a, b],
+    });
+
+    const refreshed = await refreshProposalBacklog({
+      cwd, wikiDir, map: buildRoutingMap([]),
+      liveGapFiles: ["src/a.ts", "src/b.ts"], slices: [a, b], decisions: [],
+      forcedParentByArea: { a: "AREA_A_PAGE" },
+    });
+
+    expect(refreshed.find((entry) => entry.title === "A flow")?.status).toBe("stale");
+    expect(refreshed.find((entry) => entry.title === "B flow")?.status).toBe("ready");
   });
 });

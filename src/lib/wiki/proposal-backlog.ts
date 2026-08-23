@@ -255,6 +255,20 @@ function plausiblyOverlapsCurrentWiki(entry: ProposalBacklogEntry, map: RoutingM
   );
 }
 
+/**
+ * The one ADR-0035 invalidation rule: a backlog entry is re-validated when it
+ * is *read*, against current source hashes, the slices it was scouted from,
+ * durable decisions, the complete Routing map, and the live Gap list. Nothing
+ * pushes invalidation at the moment a Page or Area changes.
+ *
+ * That is deliberate, not an omission. A push predicate only ever sees the one
+ * Page or Area being written, so it cannot answer the questions the statuses
+ * actually turn on — "is every target file still a gap?", "does the current
+ * Routing map already hold this title?" — and an entry it missed would be
+ * corrected by this pass anyway. Two such predicates once lived here as
+ * exported twins of `plausiblyOverlapsCurrentWiki`; nothing but their own test
+ * ever called them, and they are gone (COD-178). Statuses change here.
+ */
 export async function refreshProposalBacklog(input: {
   cwd: string;
   wikiDir: string;
@@ -408,40 +422,4 @@ export function readyBacklogDrafts(
       area_files: entry.area_files,
       evidence: entry.evidence,
     }));
-}
-
-export function invalidateBacklogForPageChange(
-  entries: readonly ProposalBacklogEntry[],
-  page: { id: string; title: string; references: readonly string[]; parent: string | null },
-): ProposalBacklogEntry[] {
-  const refs = new Set(page.references);
-  return entries.map((entry) => {
-    const plausible =
-      Boolean(findDuplicate({ version: 1 as never, pages: [{
-        ...page,
-        references: [...page.references],
-        slug: page.id,
-        path: `${page.id}.mdx`,
-        url: `/wiki/${page.id}`,
-        type: "module",
-        purpose: "",
-        provenance: null,
-        symbols: [], files: [...page.references], lines: [], capabilities: [],
-      }], byFile: {}, bySymbol: {} }, entry.title)) ||
-      entry.candidate_references.some((reference) => refs.has(reference.path)) ||
-      entry.evidence?.nearbyPageIds.includes(page.id) ||
-      (entry.forcedParent !== null && entry.forcedParent === page.parent);
-    return plausible ? { ...entry, status: "stale", updatedAt: new Date().toISOString() } : entry;
-  });
-}
-
-export function invalidateBacklogForAreaChange(
-  entries: readonly ProposalBacklogEntry[],
-  areaId: string,
-): ProposalBacklogEntry[] {
-  return entries.map((entry) =>
-    entry.evidence?.areaIds.includes(areaId)
-      ? { ...entry, status: "stale", updatedAt: new Date().toISOString() }
-      : entry,
-  );
 }
