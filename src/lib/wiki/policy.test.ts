@@ -3,7 +3,13 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeGit } from "@/lib/git";
-import { readWikiPolicy, resolveTrunk, WIKI_POLICY_FILE } from "./policy";
+import {
+  DEFAULT_FRESHNESS_THRESHOLDS,
+  readWikiPolicy,
+  resolveFreshnessThresholds,
+  resolveTrunk,
+  WIKI_POLICY_FILE,
+} from "./policy";
 
 describe("wiki policy", () => {
   let cwd: string;
@@ -153,6 +159,57 @@ describe("wiki policy", () => {
       expect(await readWikiPolicy(wikiDir)).toBeNull();
       await writeFile(policyFile(), "[]");
       await expect(readWikiPolicy(wikiDir)).rejects.toThrow(/JSON object/);
+    });
+  });
+
+  describe("freshness thresholds (ADR-0041)", () => {
+    it("supplies the ADR defaults when the wiki declares none", async () => {
+      expect(await resolveFreshnessThresholds(wikiDir)).toEqual(
+        DEFAULT_FRESHNESS_THRESHOLDS,
+      );
+    });
+
+    it("reads declared values from the wiki dir, not the personal registry", async () => {
+      await writeFile(
+        policyFile(),
+        JSON.stringify({ trunk: "main", freshness: { staleRatio: 0.25, lag: 12 } }),
+      );
+
+      expect(await resolveFreshnessThresholds(wikiDir)).toEqual({
+        staleRatio: 0.25,
+        lag: 12,
+      });
+    });
+
+    it("falls back per key, so half a policy is not half a wiki", async () => {
+      await writeFile(policyFile(), JSON.stringify({ freshness: { lag: 5 } }));
+
+      expect(await resolveFreshnessThresholds(wikiDir)).toEqual({
+        staleRatio: DEFAULT_FRESHNESS_THRESHOLDS.staleRatio,
+        lag: 5,
+      });
+    });
+
+    it("ignores values that would make the rule nonsense", async () => {
+      await writeFile(
+        policyFile(),
+        JSON.stringify({ freshness: { staleRatio: 4, lag: -3 } }),
+      );
+
+      expect(await resolveFreshnessThresholds(wikiDir)).toEqual(
+        DEFAULT_FRESHNESS_THRESHOLDS,
+      );
+    });
+
+    it("degrades to the defaults on a corrupt policy instead of breaking a read", async () => {
+      // Unlike `resolveTrunk`, which must refuse rather than guess: an anchor
+      // captured against the wrong branch is wrong forever, while a threshold
+      // only ever changes a suggestion.
+      await writeFile(policyFile(), "{ not json");
+
+      expect(await resolveFreshnessThresholds(wikiDir)).toEqual(
+        DEFAULT_FRESHNESS_THRESHOLDS,
+      );
     });
   });
 });

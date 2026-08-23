@@ -17,6 +17,9 @@
 
 import type { PageDriftDetail } from "@/lib/drift";
 import type { Reference } from "@/lib/wiki/schema";
+import type { PageLag } from "./lag";
+import type { FreshnessThresholds } from "./policy";
+import { freshnessVerdict, type FreshnessVerdict } from "./freshness-verdict";
 
 /** Just the fields `refLabel` renders — drift evidence is not display data. */
 function displayRef(ref: Reference): Reference {
@@ -29,11 +32,34 @@ function displayRef(ref: Reference): Reference {
   return { kind: "file", path: ref.path };
 }
 
+/**
+ * One dashboard row: the narrowed drift detail plus the shared freshness
+ * verdict (COD-177). The verdict is computed *here*, before narrowing, because
+ * its stale-Reference ratio is over the whole citation set — a row that had
+ * already dropped its fresh References could only compute 100%.
+ */
+export type DriftDashboardRow = PageDriftDetail & { verdict: FreshnessVerdict };
+
 export function driftDashboardPages(
   pages: readonly PageDriftDetail[],
-): PageDriftDetail[] {
+  freshness: {
+    /** Lag by slug (ADR-0041); a missing entry is Unknown, never zero. */
+    lag: ReadonlyMap<string, PageLag>;
+    thresholds: FreshnessThresholds;
+  },
+): DriftDashboardRow[] {
   return pages.map((page) => ({
     ...page,
+    verdict: freshnessVerdict(
+      {
+        drift: page.state,
+        lag:
+          freshness.lag.get(page.slug) ??
+          { kind: "unknown", reason: "Lag was not computed for this Page." },
+        refs: page.refs,
+      },
+      freshness.thresholds,
+    ),
     refs: page.refs
       .filter((r) => r.status !== "fresh")
       .map((r) => ({ status: r.status, reason: r.reason, ref: displayRef(r.ref) })),

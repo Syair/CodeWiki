@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { driftDashboardPages } from "./drift-payload";
+import { DEFAULT_FRESHNESS_THRESHOLDS } from "./policy";
+import type { PageLag } from "./lag";
 import type { PageDriftDetail } from "@/lib/drift";
+
+const lag: PageLag = { kind: "known", commits: 3, spanMs: 86_400_000, anchoredAt: 1 };
+const freshness = {
+  lag: new Map([["auth", lag]]),
+  thresholds: DEFAULT_FRESHNESS_THRESHOLDS,
+};
 
 const page = (refs: PageDriftDetail["refs"]): PageDriftDetail => ({
   id: "pg_1",
@@ -19,7 +27,7 @@ describe("driftDashboardPages", () => {
         { ref: { kind: "file", path: "a.ts" }, status: "fresh", reason: "unchanged" },
         { ref: { kind: "file", path: "b.ts" }, status: "stale", reason: "changed" },
       ]),
-    ]);
+    ], freshness);
     expect(projected.refs).toHaveLength(1);
     expect(projected.refs[0].ref.path).toBe("b.ts");
   });
@@ -49,7 +57,7 @@ describe("driftDashboardPages", () => {
           reason: "changed",
         },
       ]),
-    ]);
+    ], freshness);
     // Serialized form is what actually crosses the RSC boundary.
     expect(JSON.stringify(projected)).not.toMatch(/hash/);
   });
@@ -68,7 +76,7 @@ describe("driftDashboardPages", () => {
           reason: "shifted",
         },
       ]),
-    ]);
+    ], freshness);
     expect(projected.refs[0].ref).toEqual({
       kind: "symbol",
       path: "a.ts",
@@ -89,11 +97,41 @@ describe("driftDashboardPages", () => {
     const source = page([
       { ref: { kind: "file", path: "a.ts" }, status: "fresh", reason: "unchanged" },
     ]);
-    const [projected] = driftDashboardPages([source]);
+    const [projected] = driftDashboardPages([source], freshness);
     expect(projected.state).toBe("stale");
     expect(projected.slug).toBe("auth");
     expect(projected.id).toBe("pg_1");
     // The shared sweep row must not be edited in place.
     expect(source.refs).toHaveLength(1);
+  });
+});
+
+describe("the freshness verdict each row carries", () => {
+  it("computes the stale ratio over every Reference, before the fresh ones are dropped", () => {
+    const [projected] = driftDashboardPages(
+      [
+        page([
+          { ref: { kind: "file", path: "a.ts" }, status: "fresh", reason: "unchanged" },
+          { ref: { kind: "file", path: "b.ts" }, status: "fresh", reason: "unchanged" },
+          { ref: { kind: "file", path: "c.ts" }, status: "fresh", reason: "unchanged" },
+          { ref: { kind: "file", path: "d.ts" }, status: "stale", reason: "changed" },
+        ]),
+      ],
+      freshness,
+    );
+
+    // A row that narrowed first could only ever report 100%.
+    expect(projected.verdict.staleRatio).toBeCloseTo(0.25);
+    expect(projected.refs).toHaveLength(1);
+    expect(projected.verdict.recommended).toBe("refresh");
+  });
+
+  it("reports Unknown Lag rather than zero for a Page the projection missed", () => {
+    const [projected] = driftDashboardPages(
+      [{ ...page([]), slug: "not-projected" }],
+      freshness,
+    );
+
+    expect(projected.verdict.lag.kind).toBe("unknown");
   });
 });

@@ -23,6 +23,40 @@ export const WIKI_POLICY_FILE = "policy.json";
 export type WikiPolicy = {
   /** The one branch Freshness anchors may be captured on (ADR-0040). */
   trunk: string;
+  /** When a Page is too far gone to patch (ADR-0041). */
+  freshness: FreshnessThresholds;
+};
+
+/**
+ * The two numbers the repair recommendation keys on (ADR-0041).
+ *
+ * They live here rather than as constants because "when is a Page too far gone
+ * to patch" is a judgement a team sharing a wiki should make together, and a
+ * global constant is wrong for every repository at a different velocity. The
+ * recommendation is advisory in every surface, so a badly-chosen threshold
+ * costs a poor suggestion, never a blocked action.
+ */
+export type FreshnessThresholds = {
+  /**
+   * Fraction of a Page's References that drifted, at or above which the Page
+   * is read as describing a world that moved rather than one that shifted.
+   */
+  staleRatio: number;
+  /**
+   * Lag, in Trunk commits touching cited files, at or above which surrounding
+   * churn escalates the recommendation even when few citations drifted.
+   */
+  lag: number;
+};
+
+/**
+ * ADR-0041 is explicit that these are guesses to be calibrated by dogfooding.
+ * Half a Page's citations drifting is a lot; forty commits over its cited files
+ * is roughly a couple of days at 20-30 commits/day.
+ */
+export const DEFAULT_FRESHNESS_THRESHOLDS: FreshnessThresholds = {
+  staleRatio: 0.5,
+  lag: 40,
 };
 
 export type TrunkResolution =
@@ -161,4 +195,39 @@ export async function resolveTrunk(opts: {
       `${TRUNK_PROBES.map((b) => `"${b}"`).join(" nor ")} exists locally. ` +
       `Declare one in ${WIKI_POLICY_FILE} (e.g. {"trunk": "develop"}).`,
   };
+}
+
+
+/**
+ * Read the freshness thresholds, falling back per key to the ADR-0041 default.
+ *
+ * Never throws and never writes: a reader surface asks this on every render, so
+ * a corrupt or absent `policy.json` degrades to the defaults rather than
+ * breaking the page or materializing a file. (`resolveTrunk` is the opposite
+ * case — it must refuse rather than guess, because an anchor captured against
+ * the wrong branch is wrong forever.)
+ */
+export async function resolveFreshnessThresholds(
+  wikiDir: string,
+): Promise<FreshnessThresholds> {
+  const policy = await readWikiPolicy(wikiDir).catch(() => null);
+  const declared = (policy as Partial<WikiPolicy> | null)?.freshness;
+  return {
+    staleRatio: ratio(declared?.staleRatio) ?? DEFAULT_FRESHNESS_THRESHOLDS.staleRatio,
+    lag: commits(declared?.lag) ?? DEFAULT_FRESHNESS_THRESHOLDS.lag,
+  };
+}
+
+/** A usable fraction, or null for anything that would make the rule nonsense. */
+function ratio(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1
+    ? value
+    : null;
+}
+
+/** A usable commit count, or null. */
+function commits(value: unknown): number | null {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0
+    ? value
+    : null;
 }

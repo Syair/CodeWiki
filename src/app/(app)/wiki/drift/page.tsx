@@ -4,6 +4,8 @@ import { checkPageGraph } from "@/lib/wiki/page-graph";
 import { checkAllPagesFormat } from "@/lib/wiki/format-health";
 import { loadWikiPagesCached } from "@/lib/wiki/wiki-index";
 import { driftDashboardPages } from "@/lib/wiki/drift-payload";
+import { computeWikiLag } from "@/lib/wiki/lag-trunk";
+import { resolveFreshnessThresholds } from "@/lib/wiki/policy";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { DriftDashboard } from "@/components/wiki/drift-dashboard";
 import { effectiveWikiLabelBase } from "@/lib/wiki/page-location-server";
@@ -21,17 +23,32 @@ export default async function DriftPage() {
   const loaded = await loadWikiPagesCached(wikiDir);
   // Cached + request-deduped: a hard load of this page also fires the
   // sidebar's /api/drift?all=1 fetch, and both now share one sweep.
-  const [sweep, graph, malformed, headSha] = await Promise.all([
+  const [sweep, graph, malformed, headSha, thresholds] = await Promise.all([
     sweepDrift({ cwd, wikiDir, selection: { kind: "all" }, pages: loaded, cached: true }),
     checkPageGraph(wikiDir),
     checkAllPagesFormat(wikiDir, loaded),
     systemGit.headSha(cwd),
+    resolveFreshnessThresholds(wikiDir),
   ]);
+  const rows = sweep.ok ? sweep.pages : [];
+  // One git pass for the whole wiki, never one per row (ADR-0041). Lag is
+  // computed here rather than inside the sweep because it is a different
+  // question from Drift and a different source: committed trunk history, not
+  // current file content.
+  const lag = await computeWikiLag({
+    cwd,
+    wikiDir,
+    pages: rows.map((page) => ({
+      key: page.slug,
+      anchor: page.generated_at_sha,
+      files: page.refs.map((ref) => ref.ref.path),
+    })),
+  });
   return (
     <DriftDashboard
       // Narrowed to what the dashboard renders: the sweep's hashes and fresh
       // references would otherwise cross the RSC boundary unread.
-      pages={driftDashboardPages(sweep.ok ? sweep.pages : [])}
+      pages={driftDashboardPages(rows, { lag, thresholds })}
       graph={graph}
       malformed={malformed}
       headSha={headSha}

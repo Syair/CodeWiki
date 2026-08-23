@@ -84,6 +84,7 @@ describe("ReaderShell heading identity", () => {
         pages={[]}
         currentHeadSha={null}
         drift={null}
+        freshness={null}
         related={[]}
         wikiLocationBase=".codewiki"
       >
@@ -135,6 +136,7 @@ describe("ReaderShell heading identity", () => {
           pages={[]}
           currentHeadSha={null}
           drift={null}
+        freshness={null}
           related={[]}
           wikiLocationBase=".codewiki"
         >
