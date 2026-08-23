@@ -1,0 +1,148 @@
+/**
+ * The structural write boundary (COD-180).
+ *
+ * The interesting property is not what the commit tail writes — that is covered
+ * by the ops that use it — but *when* the corpus it wrote from was read. These
+ * tests pin the boundary: inside the lock, always, with no second entry point
+ * that lets a caller opt out.
+ */
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import * as commit from "./commit";
+import { withStructuralChange } from "./commit";
+import { prepareStructural } from "./publication";
+import { joinPage } from "@/lib/drift/frontmatter";
+import { _setAfterLockAcquireForTests, withWikiWrite } from "./expand-lock";
+import { loadRoutingMap } from "./routing-map";
+import { readPage } from "./read";
+import type { PageDoc } from "./wiki-pages";
+
+const page = (id: string, title: string, body = "Body.") =>
+  [
+    "---",
+    `id: ${id}`,
+    `title: ${title}`,
+    "type: module",
+    "purpose: a thing",
+    "generated_at_sha: abc1234",
+    "references: []",
+    "---",
+    "",
+    body,
+    "",
+  ].join("\n");
+
+let root: string;
+let wikiDir: string;
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), "structural-commit-"));
+  wikiDir = join(root, ".codewiki");
+  await mkdir(wikiDir, { recursive: true });
+  await writeFile(join(wikiDir, "alpha.mdx"), page("ID_A", "Alpha"), "utf8");
+  await writeFile(join(wikiDir, "beta.mdx"), page("ID_B", "Beta"), "utf8");
+});
+
+afterEach(async () => {
+  _setAfterLockAcquireForTests(null);
+  await rm(root, { recursive: true, force: true });
+});
+
+/** Rewrite one loaded doc's body and prepare it as a structural write. */
+async function rewrite(doc: PageDoc, body: string) {
+  doc.body = body;
+  const prepared = await prepareStructural(
+    [{ slug: doc.slug, source: joinPage(doc.data, doc.body), intent: { kind: "structural-move" } }],
+    { cwd: root, wikiDir },
+  );
+  if (!prepared.ok) throw new Error(prepared.errors.join("; "));
+  return prepared.pages;
+}
+
+describe("withStructuralChange", () => {
+  it("hands the body a corpus read after the lock was taken", async () => {
+    // Someone edits Alpha in the window between the call and the lock. A
+    // pre-lock snapshot would carry the old body straight back over that edit.
+    let intervened = false;
+    _setAfterLockAcquireForTests(async (locked) => {
+      if (intervened || locked !== wikiDir) return;
+      intervened = true;
+      await writeFile(join(wikiDir, "alpha.mdx"), page("ID_A", "Alpha", "Intervening edit."), "utf8");
+    });
+
+    const { result } = await withStructuralChange(wikiDir, async (docs) => ({
+      change: {},
+      result: docs.find((doc) => doc.slug === "alpha")!.body.trim(),
+    }));
+
+    expect(intervened).toBe(true);
+    expect(result).toBe("Intervening edit.");
+  });
+
+  it("commits writes before deletes and republishes the map once", async () => {
+    const { map } = await withStructuralChange(wikiDir, async (docs) => ({
+      change: {
+        write: await rewrite(docs.find((doc) => doc.slug === "alpha")!, "Rewritten."),
+        delete: ["beta"],
+      },
+      result: null,
+    }));
+
+    expect(map?.pages.map((entry) => entry.slug)).toEqual(["alpha"]);
+    expect(await readPage("beta", wikiDir)).toBeNull();
+    expect((await readFile(join(wikiDir, "alpha.mdx"), "utf8")).trim()).toContain("Rewritten.");
+    expect((await loadRoutingMap(wikiDir))?.pages).toHaveLength(1);
+  });
+
+  it("publishes nothing when the body decides against every op", async () => {
+    const { result, map } = await withStructuralChange(wikiDir, async () => ({
+      change: {},
+      result: "declined",
+    }));
+
+    expect(result).toBe("declined");
+    expect(map).toBeNull();
+    // No map was republished, so the derived cache stays absent rather than
+    // being rewritten by an operation that changed nothing.
+    expect(await loadRoutingMap(wikiDir)).toBeNull();
+  });
+
+  it("leaves the corpus untouched when the body throws", async () => {
+    await expect(
+      withStructuralChange(wikiDir, async () => {
+        throw new Error("refused");
+      }),
+    ).rejects.toThrow("refused");
+
+    expect((await readFile(join(wikiDir, "alpha.mdx"), "utf8"))).toContain("Body.");
+    expect(await readPage("beta", wikiDir)).not.toBeNull();
+  });
+
+  it("nests inside an outer wiki write without deadlocking", async () => {
+    // Batching several structural ops under one caller-held lock has to stay
+    // possible — that is what the unlocked twin used to be for.
+    const slugs = await withWikiWrite(wikiDir, async () => {
+      const first = await withStructuralChange(wikiDir, async (docs) => ({
+        change: { write: await rewrite(docs.find((d) => d.slug === "alpha")!, "One.") },
+        result: docs.length,
+      }));
+      const second = await withStructuralChange(wikiDir, async (docs) => ({
+        change: { write: await rewrite(docs.find((d) => d.slug === "beta")!, "Two.") },
+        result: docs.length,
+      }));
+      return [first.result, second.result];
+    });
+
+    expect(slugs).toEqual([2, 2]);
+    expect(await readFile(join(wikiDir, "alpha.mdx"), "utf8")).toContain("One.");
+    expect(await readFile(join(wikiDir, "beta.mdx"), "utf8")).toContain("Two.");
+  });
+
+  it("exposes no way to commit outside the lock", () => {
+    // The unlocked primitive is private; `withStructuralChange` is the only
+    // door, and it holds the lock across read, mutate, and commit.
+    expect(Object.keys(commit)).toEqual(["withStructuralChange"]);
+  });
+});

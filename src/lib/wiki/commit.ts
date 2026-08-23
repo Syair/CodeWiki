@@ -24,6 +24,7 @@ import { assertPrepared, type PreparedPage } from "@/lib/wiki/publication";
 import { writePage, deletePage } from "@/lib/wiki/write";
 import { withWikiWrite } from "@/lib/wiki/expand-lock";
 import { forestNodes, writeRoutingMap, type RoutingMap } from "@/lib/wiki/routing-map";
+import { loadPageDocs, type PageDoc } from "@/lib/wiki/wiki-pages";
 
 export type StructuralChange = {
   /**
@@ -38,10 +39,43 @@ export type StructuralChange = {
   delete?: string[];
 };
 
+/** What a structural body decided to do, and what it wants to tell its caller. */
+export type StructuralOutcome<T> = { change: StructuralChange; result: T };
+
 /**
- * Apply a structural change: write the changed docs, delete the removed slugs,
- * rebuild and return the routing map. Writes precede deletes (crash-safety); the
- * map rebuild is awaited so a write failure surfaces instead of being swallowed.
+ * The one structural write: load the corpus, mutate it, commit — inside a
+ * single wiki write-lock boundary.
+ *
+ * The snapshot `body` mutates is read *after* the lock is held, which is the
+ * whole point (COD-180). Callers used to choose between a locking
+ * `commitStructuralChange` and an unlocked twin, guided by a comment about
+ * which one they were entitled to; the wrong choice was a stale-snapshot lost
+ * update, and nothing in the types said so. Here the corpus can only be
+ * obtained from inside the lock and the commit can only happen on the way out,
+ * so committing a mutation derived from a pre-lock read is unrepresentable.
+ *
+ * The lock is re-entrant, so nesting one structural write inside another is
+ * one critical section, not a deadlock. An empty change commits nothing and
+ * returns a null map — a body that decided against every op should not
+ * republish the Routing map.
+ */
+export async function withStructuralChange<T>(
+  wikiDir: string,
+  body: (pages: PageDoc[]) => Promise<StructuralOutcome<T>>,
+): Promise<{ result: T; map: RoutingMap | null }> {
+  return withWikiWrite(wikiDir, async () => {
+    const { change, result } = await body(await loadPageDocs(wikiDir));
+    const empty = (change.write?.length ?? 0) === 0 && (change.delete?.length ?? 0) === 0;
+    return { result, map: empty ? null : await commitChange(wikiDir, change) };
+  });
+}
+
+/**
+ * Commit the structural tail. Private, and only reachable from inside
+ * {@link withStructuralChange}'s lock: writes the changed docs, deletes the
+ * removed slugs, rebuilds and returns the routing map. Writes precede deletes
+ * (crash-safety); the map rebuild is awaited so a write failure surfaces
+ * instead of being swallowed.
  *
  * The rebuilt map is checked against the forest invariants (ADR-0032) and any
  * violation is **reported, not thrown**. Throwing here would refuse nothing —
@@ -52,23 +86,7 @@ export type StructuralChange = {
  * (`applyMerge`/`applyReparent`); this is the backstop that makes a corruption
  * that slipped through *visible* instead of silent.
  */
-export async function commitStructuralChange(
-  wikiDir: string,
-  change: StructuralChange,
-): Promise<RoutingMap> {
-  return withWikiWrite(wikiDir, () => commitStructuralChangeUnlocked(wikiDir, change));
-}
-
-/**
- * Commit the structural tail without acquiring the write lock.
- *
- * Callers that load and mutate a corpus must hold `withWikiWrite` around both
- * the load and this function. Keeping the unlocked primitive separate avoids
- * a second lock-ownership boundary (and makes that ownership visible at the
- * call site) while preserving `commitStructuralChange` as the safe public
- * lock-taking entry point for callers that already have no outer lock.
- */
-export async function commitStructuralChangeUnlocked(
+async function commitChange(
   wikiDir: string,
   change: StructuralChange,
 ): Promise<RoutingMap> {
