@@ -39,18 +39,12 @@ import {
   requireAgent,
   requireProjectTarget,
 } from "@/app/api/http";
-import { buildCoverageGraph, computeCoverage } from "@/lib/wiki/coverage";
+import type { AreaRefreshStrategy } from "@/lib/wiki/refresh-areas";
 import {
-  buildAreaRefreshPlan,
-  type AreaRefreshStrategy,
-} from "@/lib/wiki/refresh-areas";
-import {
-  areaRefreshToken,
   previewAreaRefresh,
   type NamedNewArea,
 } from "@/lib/wiki/refresh-areas-service";
-import { applyAreaRefresh } from "@/lib/wiki/refresh-areas-apply";
-import { validateAreaNames } from "@/lib/wiki/code-graph/area-naming";
+import { commitAreaRefresh } from "@/lib/wiki/refresh-areas-apply";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -170,62 +164,32 @@ export async function POST(req: Request) {
     }
 
     if (body.op === "refresh-areas-apply") {
-      const strategy = RefreshStrategySchema.parse(body.strategy);
-      const names = z.array(NamedNewAreaSchema).parse(body.names);
-      const titleIssues = validateAreaNames(
-        names.map((area, id) => ({
-          id,
-          title: area.title,
-          purpose: area.purpose,
-        })),
-      );
-      if (titleIssues.length > 0) {
-        throw new HttpError(400, titleIssues.join("; "));
-      }
-
-      // Recompute immediately before apply. A proposal is a view over live
-      // source, not authority supplied by the browser.
-      const graph = await buildCoverageGraph({ cwd: project.path, wikiDir });
-      const plan = buildAreaRefreshPlan(graph, strategy);
-      if (areaRefreshToken(plan) !== body.token) {
-        throw new HttpError(
-          409,
-          "The source or wiki changed after this proposal was built. Preview Refresh Areas again.",
-        );
-      }
-      const result = await applyAreaRefresh({
-        wikiDir,
-        plan,
-        names,
+      // Name validation, the live-source recheck against the reviewed token,
+      // the write, and the Coverage it produces are all one operation
+      // (COD-173); this maps its outcomes onto status codes.
+      const committed = await commitAreaRefresh({
         cwd: project.path,
+        wikiDir,
+        strategy: RefreshStrategySchema.parse(body.strategy),
+        token: body.token,
+        names: z.array(NamedNewAreaSchema).parse(body.names),
         selectedAssignments: body.selectedAssignments,
         selectedNewAreas: body.selectedNewAreas,
       });
-      // `applyAreaRefresh` already returns the validated, post-write map. The
-      // graph and file universe used to validate the token remain unchanged by
-      // wiki-only area assignments, so classify that map directly instead of
-      // loading the routing map and import graph a second time.
-      const coverage = computeCoverage({
-        universe: graph.report.files.map((file) => file.path),
-        edges: graph.edges,
-        map: result.map,
-      });
-      const updated = await markConsolidated(project.path, result.map.pages.length);
+      if (!committed.ok) {
+        throw committed.reason === "invalid-names"
+          ? new HttpError(400, committed.issues.join("; "))
+          : new HttpError(409, committed.message);
+      }
+      const updated = await markConsolidated(project.path, committed.pageCount);
       return NextResponse.json({
         ok: true,
         result: {
-          ...result,
-          map: undefined,
-          beforeUnmapped: plan.beforeUnmapped,
-          afterUnmapped: coverage.totals.unmapped,
-          coverage: coverage.totals,
-          areas: coverage.areas.map((area) => ({
-            id: area.overview.id,
-            title: area.overview.title,
-            documented: area.documented,
-            mapped: area.mapped,
-            total: area.total,
-          })),
+          ...committed.applied,
+          beforeUnmapped: committed.beforeUnmapped,
+          afterUnmapped: committed.afterUnmapped,
+          coverage: committed.coverage,
+          areas: committed.areas,
         },
         baseline: updated.lastConsolidatedPageCount,
       });

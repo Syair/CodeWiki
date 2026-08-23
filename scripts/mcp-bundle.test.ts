@@ -88,6 +88,7 @@ describe("the packaged codewiki-mcp", () => {
         "get_page",
         "get_routing_map",
         "get_source",
+        "repair_crosslink",
         "revalidate_page",
         "save_page",
       ]);

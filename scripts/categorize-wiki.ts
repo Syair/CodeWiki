@@ -15,9 +15,7 @@
 
 import { join } from "node:path";
 import { resolveAgent } from "@/lib/agents";
-import { systemGit } from "@/lib/git";
-import { ensureRoles } from "@/lib/wiki/routing-map";
-import { rebalanceCategories } from "@/lib/wiki/category-service";
+import { runCategorization } from "@/lib/wiki/categorize-run";
 
 async function main() {
   const cwd = process.cwd();
@@ -28,24 +26,20 @@ async function main() {
     console.error(`No coding agent available: ${resolved.message}`);
     process.exit(1);
   }
-  const sha = await systemGit.headSha(cwd);
-  if (!sha) {
-    console.error(`${cwd} is not a git repo (need a HEAD sha to stamp).`);
-    process.exit(1);
-  }
-
-  console.log(`Stamping explicit roles in ${wikiDir} …`);
-  const stamped = await ensureRoles(wikiDir);
-  console.log(`  role:area stamped on ${stamped.length} overview page(s).`);
-
-  console.log(`Categorizing with ${resolved.agent.id} …`);
-  const res = await rebalanceCategories({
+  console.log(`Categorizing ${wikiDir} with ${resolved.agent.id} …`);
+  const run = await runCategorization({
+    cwd,
     wikiDir,
     agent: resolved.agent,
-    cwd,
     onChunk: (s) => process.stdout.write(s),
   });
+  if (!run.ok) {
+    console.error(run.message);
+    process.exit(1);
+  }
+  console.log(`  role:area stamped on ${run.stamped.length} overview page(s).`);
 
+  const res = run.rebalance;
   if (!res.ok) {
     console.error(`\nCategorization failed: ${res.error}`);
     process.exit(1);

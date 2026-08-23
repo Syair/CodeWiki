@@ -171,6 +171,7 @@ It also provides validated write operations:
 
 - `save_page` for Direct authoring by the calling Agent
 - `revalidate_page` for explicitly re-asserting an unchanged Page
+- `repair_crosslink` for re-pointing or unwrapping one dangling CrossLink
 
 The calling Agent authors the Page body; CodeWiki validates that References resolve, stamps identity and Drift evidence, and prevents duplicate authoring. Set `CODEWIKI_MCP_READONLY=1` to expose only the read surface.
 

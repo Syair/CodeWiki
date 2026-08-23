@@ -1,7 +1,5 @@
 import { NextResponse } from "next/server";
-import { ensureRoles } from "@/lib/wiki/routing-map";
-import { rebalanceCategories } from "@/lib/wiki/category-service";
-import { systemGit } from "@/lib/git";
+import { runCategorization } from "@/lib/wiki/categorize-run";
 import {
   handle,
   HttpError,
@@ -24,10 +22,10 @@ type Body = {
 /**
  * POST /api/categorize
  *
- * Runs the same agent-backed Category rebalance as `pnpm categorize`, using
- * the feature-scoped selection sent by the Model Setup UI. The operation writes
- * pages and the derived routing map directly to the selected project's wiki;
- * git remains the user's undo.
+ * HTTP adapter over `runCategorization` — the same operation `pnpm categorize`
+ * runs, including its git precondition and the role migration that has to
+ * precede the Agent (COD-173). The operation writes Pages and the derived
+ * Routing map directly to the selected project's wiki; git remains the undo.
  */
 export async function POST(req: Request) {
   return handle(async () => {
@@ -38,26 +36,11 @@ export async function POST(req: Request) {
 
     const agent = await requireAgent(body.agentId, body.model, body.effort);
     const { cwd, wikiDir } = await requireProjectTarget({ cwd: body.cwd });
-    const sha = await systemGit.headSha(cwd);
-    if (!sha) {
-      throw new HttpError(
-        409,
-        "Categorization requires a git repository with a HEAD commit",
-      );
-    }
 
-    // Keep this migration step aligned with the CLI. It makes legacy overview
-    // pages explicit Areas before the agent sees the top-level candidate set.
-    await ensureRoles(wikiDir);
-    const result = await rebalanceCategories({
-      wikiDir,
-      agent,
-      cwd,
-      signal: req.signal,
-    });
+    const run = await runCategorization({ cwd, wikiDir, agent, signal: req.signal });
+    if (!run.ok) throw new HttpError(409, run.message);
+    if (!run.rebalance.ok) throw new HttpError(409, run.rebalance.error);
 
-    if (!result.ok) throw new HttpError(409, result.error);
-
-    return NextResponse.json({ ok: true, result });
+    return NextResponse.json({ ok: true, result: run.rebalance });
   });
 }
