@@ -1,5 +1,5 @@
 import { systemGit } from "@/lib/git";
-import { checkAllPagesDetailedCached } from "@/lib/drift";
+import { sweepDrift } from "@/lib/drift";
 import { checkPageGraph } from "@/lib/wiki/page-graph";
 import { checkAllPagesFormat } from "@/lib/wiki/format-health";
 import { loadWikiPagesCached } from "@/lib/wiki/wiki-index";
@@ -21,8 +21,8 @@ export default async function DriftPage() {
   const loaded = await loadWikiPagesCached(wikiDir);
   // Cached + request-deduped: a hard load of this page also fires the
   // sidebar's /api/drift?all=1 fetch, and both now share one sweep.
-  const [pages, graph, malformed, headSha] = await Promise.all([
-    checkAllPagesDetailedCached(cwd, wikiDir, { pages: loaded }),
+  const [sweep, graph, malformed, headSha] = await Promise.all([
+    sweepDrift({ cwd, wikiDir, selection: { kind: "all" }, pages: loaded, cached: true }),
     checkPageGraph(wikiDir),
     checkAllPagesFormat(wikiDir, loaded),
     systemGit.headSha(cwd),
@@ -31,7 +31,7 @@ export default async function DriftPage() {
     <DriftDashboard
       // Narrowed to what the dashboard renders: the sweep's hashes and fresh
       // references would otherwise cross the RSC boundary unread.
-      pages={driftDashboardPages(pages)}
+      pages={driftDashboardPages(sweep.ok ? sweep.pages : [])}
       graph={graph}
       malformed={malformed}
       headSha={headSha}

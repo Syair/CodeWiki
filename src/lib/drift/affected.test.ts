@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { createFakeGit } from "@/lib/git";
 import { captureReferenceHashes } from "./capture";
 import { checkDriftForPaths } from "./affected";
-import type { FileCache } from "./check";
+import { sweepDrift } from "./sweep";
 import { routingMapPath } from "@/lib/wiki/layout";
 
 const TS_FILE = `export function login(user: string): boolean {
@@ -141,11 +141,14 @@ describe("checkDriftForPaths", () => {
         return baseGit.listFiles(cwd, opts);
       },
     };
-    const files: FileCache = new Map();
-    const result = await checkDriftForPaths(cwd, wikiDir, ["src/auth.ts"], {
+    // The FileCache and resolver lifetimes belong to the sweep now (COD-170);
+    // only the resolver stays reachable, as a counting seam.
+    const result = await sweepDrift({
+      cwd,
+      wikiDir,
+      selection: { kind: "citing", paths: ["src/auth.ts"] },
       git,
-      files,
-      resolver: async () => {
+      _resolver: async () => {
         calls.resolved++;
         return { startLine: 1, endLine: 1, text: "export function login() {}", signature: "login" };
       },
@@ -160,7 +163,6 @@ describe("checkDriftForPaths", () => {
     // tracked/visible listing; per-page work adds no more subprocess scans.
     expect(calls.listed).toBe(4);
     expect(calls.resolved).toBe(2);
-    expect([...files.keys()]).toEqual(["src/auth.ts"]);
   });
 
   it("defaults to the git-dirty files", async () => {

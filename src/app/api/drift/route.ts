@@ -9,8 +9,7 @@ import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { readPage } from "@/lib/wiki/read";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import { splitPage } from "@/lib/drift/frontmatter";
-import { checkAllPagesDetailedCached, checkPageDrift } from "@/lib/drift";
+import { sweepDrift } from "@/lib/drift";
 import { jsonError } from "@/app/api/http";
 
 export const runtime = "nodejs";
@@ -27,8 +26,13 @@ export async function GET(req: Request) {
     // side: the full tree-sitter sweep re-runs only when the repo or a page
     // actually changed, and concurrent callers (sidebar + drift page on a hard
     // load) share one run. The ETag below still saves the response bytes.
-    const detailed = await checkAllPagesDetailedCached(cwd, wikiDir);
-    const pages = detailed.map(({ slug, state }) => ({ slug, state }));
+    const sweep = await sweepDrift({
+      cwd,
+      wikiDir,
+      selection: { kind: "all" },
+      cached: true,
+    });
+    const pages = sweep.ok ? sweep.pages.map(({ slug, state }) => ({ slug, state })) : [];
     // The rollup grows with the wiki and both callers refetch it — the sidebar on
     // every page-set change, the overlay on every enable — while the answer only
     // moves when a page or the code under it changes. An ETag makes the repeat
@@ -56,11 +60,13 @@ export async function GET(req: Request) {
   if (!slug) return jsonError("Missing slug", 400);
 
   const { cwd, wikiDir } = await resolveAppWikiTarget();
-  const raw = await readPage(slug, wikiDir);
-  if (!raw) return jsonError("Page not found", 404);
+  if (!(await readPage(slug, wikiDir))) return jsonError("Page not found", 404);
 
-  const page = splitPage(raw.source);
-  if (!page) {
+  const sweep = await sweepDrift({ cwd, wikiDir, selection: { kind: "slugs", slugs: [slug] } });
+  const row = sweep.ok ? sweep.pages[0] : undefined;
+  // The sweep drops a Page whose fence will not parse — it cites nothing, so
+  // drift has nothing to say about it and format health owns the failure.
+  if (!row) {
     return NextResponse.json({
       slug,
       state: "unknown",
@@ -68,11 +74,10 @@ export async function GET(req: Request) {
       error: "Page frontmatter could not be parsed.",
     });
   }
-
-  const report = await checkPageDrift(page.frontmatter, cwd);
   return NextResponse.json({
     slug,
-    generated_at_sha: page.frontmatter.generated_at_sha,
-    ...report,
+    generated_at_sha: row.generated_at_sha,
+    state: row.state,
+    refs: row.refs,
   });
 }
