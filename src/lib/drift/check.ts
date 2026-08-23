@@ -537,7 +537,7 @@ export async function checkAllPages(
  * optimization: the dashboard cites 479 symbols across only ~140 distinct
  * files, so a naive per-citation resolver parses each file ~3.4x.
  *
- * Exported so every multi-reference drift caller (catch-up, refresh, repair,
+ * Exported so every multi-reference drift caller (refresh, repair,
  * capability search) can share one resolver across a batch instead of
  * re-deriving the pattern.
  */

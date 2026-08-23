@@ -37,7 +37,6 @@ import { atomicReplace } from "@/lib/wiki/atomic-file";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
 import { ROUTING_MAP_FILE, WIKI_DIR } from "@/lib/wiki/layout";
 import { withExpandLocks } from "@/lib/wiki/expand-lock";
-import { loadWikiPages } from "@/lib/wiki/wiki-pages";
 import type { PlanningDecision } from "@/lib/wiki/planning-decisions";
 
 export type Project = {
@@ -67,33 +66,6 @@ export type Project = {
    * registries load unchanged.
    */
   outputPath?: string;
-  /**
-   * Per-user "Monday catch-up" baseline (ADR-0012): the commit the user last
-   * marked reviewed. The catch-up delta is HEAD vs. this. Personal and
-   * machine-local — it lives here, never in the repo's committed `.codewiki/`.
-   * Optional so registries written before catch-up load unchanged.
-   */
-  lastReviewedSha?: string;
-  /** ISO-8601 timestamp of the last "Mark as caught up" action. */
-  lastReviewedAt?: string;
-  /**
-   * Per-user review-queue dismissals (ADR-0021): the ids of autonomously-grown
-   * pages this user has *accepted* from the catch-up review queue. Personal and
-   * machine-local, like the baseline above — never a committed frontmatter
-   * stamp. Coupled to the baseline: "Mark as caught up" advances
-   * `lastReviewedSha` and clears this set (everything before the baseline is
-   * hidden anyway), so it stays bounded. Optional; older registries load
-   * unchanged.
-   */
-  reviewedPageIds?: string[];
-  /**
-   * Identity snapshot captured by the last bulk "Mark as caught up" action.
-   * Unlike `reviewedPageIds` (individual dismissals), this keeps existing
-   * pages out of the queue when a writer refreshes their generated timestamp.
-   * Values are immutable page ids, with `slug:<slug>` for pre-migration pages
-   * that have no id. Optional so older registries load unchanged.
-   */
-  reviewQueueBaselineIds?: string[];
   /**
    * Accumulation marker for consolidation (ADR-0015): the total page count at
    * the last consolidation. "Pages added since" = current count − this, which
@@ -245,7 +217,7 @@ type MutationJournal = {
 /**
  * Run one whole load-mutate-write cycle as a critical section. Every mutator
  * here rewrites the *entire* file from a snapshot it just read, so two
- * overlapping requests — two tabs, two review-queue Accepts — would otherwise
+ * overlapping requests — two tabs, two Planning decisions — would otherwise
  * read the same snapshot and the second write would silently discard the
  * first's change. The read therefore has to happen inside the queued work and
  * cross-process lock, not before either. The Promise queue avoids needless
@@ -512,8 +484,8 @@ function normalizeProjectRecord(project: Project): Project {
  * separator from a shell tab-completion, `C:\Repo` vs `c:\repo` on Windows,
  * `/Users/me/Repo` vs `/Users/me/repo` on default macOS. Comparing raw strings
  * made those *different projects* — a second registry entry pointing at one
- * directory, two wikis writing it, and per-user state (catch-up baseline,
- * reviewed pages, planning decisions) split across the pair.
+ * directory, two wikis writing it, and per-user state (planning decisions,
+ * consolidation markers) split across the pair.
  */
 function findProject(reg: Registry, path: string): Project | undefined {
   const pathKey = canonicalProjectPathSync(path);
@@ -832,68 +804,6 @@ export async function setCurrentProject(path: string): Promise<Project> {
     // against `projects[].path` by the switcher's client-side render too, and
     // that comparison has no samePath to lean on.
     reg.currentPath = target.path;
-    return target;
-  });
-}
-
-/**
- * Advance a project's catch-up baseline (ADR-0012) to `sha` and stamp the
- * review time. The identity snapshot is captured in the same registry write:
- * callers may provide the page identities they read at the action boundary;
- * the compatibility path derives them under the wiki generation lock. The
- * granular reviewed-set is then cleared because the snapshot supersedes it.
- * No-op-throws if the project isn't registered.
- */
-export async function markReviewed(
-  path: string,
-  sha: string,
-  baselineIds?: readonly string[],
-): Promise<Project> {
-  let captured = baselineIds === undefined ? undefined : [...baselineIds];
-  return mutateRegistry(
-    async (reg) => {
-      const target = requireProject(reg, path);
-      if (captured === undefined) {
-        const pages = await loadWikiPages(effectiveWikiDir(target));
-        captured = pages.map((page) => page.id ?? `slug:${page.slug}`);
-      }
-      target.lastReviewedSha = sha;
-      target.lastReviewedAt = new Date().toISOString();
-      target.reviewQueueBaselineIds = [...new Set(captured)];
-      delete target.reviewedPageIds; // bulk-accept clears granular dismissals
-      return target;
-    },
-    {
-      // The optional no-argument snapshot reads the wiki while holding the
-      // generation lock, so a concurrent writer cannot split the baseline.
-      lockDirs: (reg) => [effectiveWikiDir(requireProject(reg, path))],
-    },
-  );
-}
-
-/**
- * Read the per-user review-queue dismissals for a project (ADR-0021). Empty
- * array when the project isn't registered or has dismissed nothing.
- */
-export async function getReviewedPageIds(path: string): Promise<string[]> {
-  const reg = await loadRegistry();
-  return findProject(reg, path)?.reviewedPageIds ?? [];
-}
-
-/**
- * Record that the user accepted (dismissed) a grown page from the review queue
- * (ADR-0021) by adding its id to the per-user reviewed-set. Idempotent. Throws
- * if the project isn't registered.
- */
-export async function markPageReviewed(
-  path: string,
-  pageId: string,
-): Promise<Project> {
-  return mutateRegistry((reg) => {
-    const target = requireProject(reg, path);
-    const set = new Set(target.reviewedPageIds ?? []);
-    set.add(pageId);
-    target.reviewedPageIds = [...set];
     return target;
   });
 }

@@ -12,7 +12,6 @@ import {
 } from "react";
 import {
   Activity,
-  CalendarClock,
   ChevronDown,
   ChevronRight,
   ChevronsDownUp,
@@ -367,11 +366,8 @@ function ForestNode({
 
 export function WikiSidebar({
   pages,
-  reviewQueueCount = 0,
 }: {
   pages: PageSummary[];
-  /** Pending review-queue pages (ADR-0021) — drives the Catch up badge. */
-  reviewQueueCount?: number;
 }) {
   const pathname = usePathname();
   const currentSegment = pathname?.startsWith("/wiki/")
@@ -386,7 +382,6 @@ export function WikiSidebar({
   const onPlanRoute = pathname === "/wiki/plan";
   const onDriftRoute = pathname === "/wiki/drift";
   const onCoverageRoute = pathname?.startsWith("/wiki/coverage") ?? false;
-  const onCatchupRoute = pathname === "/wiki/catchup";
   const onConsolidateRoute = pathname === "/wiki/consolidate";
   const onGraphRoute = pathname === "/wiki/graph";
   const onModelsRoute = pathname === "/wiki/models";
@@ -678,23 +673,6 @@ export function WikiSidebar({
         </NavLink>
 
         <NavLink
-          href="/wiki/catchup"
-          active={onCatchupRoute}
-          title="What changed in the code since you last reviewed the wiki"
-        >
-          <CalendarClock className="size-3.5 shrink-0" />
-          <span className="flex-1 truncate">Catch up</span>
-          {reviewQueueCount > 0 && (
-            <span
-              title={`${reviewQueueCount} page${reviewQueueCount === 1 ? "" : "s"} grown by agents or selections awaiting review`}
-              className="shrink-0 rounded-full bg-indigo-100 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-indigo-900 dark:bg-indigo-950 dark:text-indigo-100"
-            >
-              {reviewQueueCount > 99 ? "99+" : reviewQueueCount}
-            </span>
-          )}
-        </NavLink>
-
-        <NavLink
           href="/wiki/drift"
           active={onDriftRoute}
           title="Check whether each page's citations still match the current code"
@@ -843,7 +821,7 @@ export function WikiSidebar({
   );
 }
 
-/** Left-aligned view nav item with an active accent bar (Catch up / Drift). */
+/** Left-aligned view nav item with an active accent bar (Drift / Coverage). */
 function NavLink({
   href,
   active,

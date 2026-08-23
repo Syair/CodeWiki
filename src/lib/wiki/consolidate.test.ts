@@ -182,6 +182,38 @@ describe("proposeConsolidation", () => {
     expect(proposeConsolidation(m, { mergeThreshold: 1.1 }).reparents).toHaveLength(0);
   });
 
+  it("breaks a score tie toward the Area hub, not the smaller id", () => {
+    // Both candidates fully contain the orphan's refs (score 1.0). The twin
+    // content page has the smaller id AND the higher precision, but an Area
+    // exists to parent the content in its footprint — the hub wins the tie.
+    const m = buildRoutingMap([
+      { ...page("ID_AA", "twin", "Twin content page", "module", ["a.ts"]) },
+      {
+        ...page("ID_ZZ", "hub-area", "Hub area", "overview", ["a.ts", "b.ts"]),
+        role: "area",
+      },
+      page("ID_PAGE", "orphan", "Orphan", "flow", ["a.ts"]),
+    ]);
+    const { reparents } = proposeConsolidation(m, { mergeThreshold: 1.1 });
+    const move = reparents.find((r) => r.page === "ID_PAGE");
+    expect(move).toMatchObject({ newParent: "ID_ZZ", score: 1 });
+  });
+
+  it("keeps same-role score ties on the deterministic id break", () => {
+    // Two content candidates both fully contain the orphan (score 1.0).
+    // Count-based signals point both ways in real wikis, so no semantic claim
+    // is made between same-role candidates — the smaller id wins, and the
+    // judge/review gate carry the semantic call.
+    const m = buildRoutingMap([
+      page("ID_AA", "sprawl", "Sprawling page", "module", ["a.ts", "b.ts", "c.ts", "d.ts", "e.ts"]),
+      page("ID_ZZ", "tight", "Tight page", "module", ["a.ts", "b.ts"]),
+      page("ID_PAGE", "orphan", "Orphan", "flow", ["a.ts"]),
+    ]);
+    const { reparents } = proposeConsolidation(m, { mergeThreshold: 1.1 });
+    const move = reparents.find((r) => r.page === "ID_PAGE");
+    expect(move).toMatchObject({ newParent: "ID_AA", score: 1 });
+  });
+
   it("does not descend a Category child under an unshelved root", () => {
     // A freshly-born Area sits at root until the next categorization pass
     // (ADR-0032); until it is shelved it is outside every shelf's subtree.
@@ -411,5 +443,18 @@ describe("pickParentByReferences", () => {
     expect(
       pickParentByReferences(map, ["wiki/a.ts", "other/z.ts"], { threshold: 0.5 }),
     ).toMatchObject({ parent: "ID_C" });
+  });
+
+  it("auto-filing breaks score ties toward the Area hub too", () => {
+    // Same comparator as the consolidation scan: on a tie, the Area beats a
+    // content page with a smaller id, so a fresh ad-hoc page lands on its hub.
+    const m = buildRoutingMap([
+      page("ID_AA", "twin", "Twin content page", "module", ["a.ts"]),
+      {
+        ...page("ID_ZZ", "hub-area", "Hub area", "overview", ["a.ts", "b.ts"]),
+        role: "area",
+      },
+    ]);
+    expect(pickParentByReferences(m, ["a.ts"])).toMatchObject({ parent: "ID_ZZ", score: 1 });
   });
 });

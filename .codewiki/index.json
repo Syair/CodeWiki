@@ -1359,87 +1359,6 @@
       ]
     },
     {
-      "id": "01KY2STAFSGTAGJZJRH52X2NF9",
-      "slug": "catch-up-delta-engine",
-      "path": "catch-up-delta-engine.mdx",
-      "url": "/wiki/catch-up-delta-engine--01KY2STAFSGTAGJZJRH52X2NF9",
-      "title": "Catch-up delta engine",
-      "type": "flow",
-      "purpose": "Explains how computeCatchup (src/lib/catchup/compute.ts) turns a baseline commit into a CatchupReport: it diffs the repo since sinceSha via GitPort, strips .codewiki/ paths, cross-references changed files against every page's frontmatter references to build affectedPages (sorted…",
-      "role": "content",
-      "parent": "01KX7P6G7Y1PB2GNNT7P5K5CAD",
-      "provenance": "outline",
-      "references": [],
-      "symbols": [],
-      "files": [],
-      "lines": [],
-      "capabilities": [
-        {
-          "path": "src/lib/catchup/compute.ts",
-          "symbol": "computeCatchup",
-          "purpose": "diff a repo since a baseline commit and cross-reference the changed files against every wiki page's citations to find affected pages and blind spots",
-          "status": "exported",
-          "body_hash": "db908a2f7b0977c1",
-          "signature_hash": "3d69e34f4fb3fb31"
-        },
-        {
-          "path": "src/lib/catchup/compute.ts",
-          "symbol": "modalGeneratedSha",
-          "purpose": "pick an implicit catch-up baseline as the generated_at_sha shared by the most wiki pages",
-          "status": "exported",
-          "body_hash": "919117f846854677",
-          "signature_hash": "df69e3a5b5427faa"
-        }
-      ]
-    },
-    {
-      "id": "01KY400A4384PNXVGQ9Z4JCRRB",
-      "slug": "catch-up-page-entry",
-      "path": "catch-up-page-entry.mdx",
-      "url": "/wiki/catch-up-page-entry--01KY400A4384PNXVGQ9Z4JCRRB",
-      "title": "Catch-up page entry",
-      "type": "flow",
-      "purpose": "Documents the /wiki/catchup server route (src/app/(app)/wiki/catchup/page.tsx) as the thin, force-dynamic entry point that assembles the catch-up surface: it resolves the active WikiTarget via resolveAppWikiTarget, loads the CatchupReport (including baseline selection and the re…",
-      "role": "content",
-      "parent": "01KVVYDD0YWJA7JY7GRH11WMQJ",
-      "provenance": "outline",
-      "references": [
-        "src/app/(app)/wiki/catchup/page.tsx",
-        "src/lib/wiki/target.ts",
-        "src/lib/catchup/load.ts",
-        "src/lib/catchup/compute.ts",
-        "src/components/wiki/catchup-view.tsx"
-      ],
-      "symbols": [
-        "src/app/(app)/wiki/catchup/page.tsx#CatchupPage",
-        "src/components/wiki/catchup-view.tsx#CatchupView",
-        "src/lib/catchup/compute.ts#CatchupReport",
-        "src/lib/catchup/load.ts#LoadedCatchup",
-        "src/lib/catchup/load.ts#loadCatchup",
-        "src/lib/wiki/target.ts#resolveAppWikiTarget"
-      ],
-      "files": [],
-      "lines": [],
-      "capabilities": [
-        {
-          "path": "src/lib/wiki/target.ts",
-          "symbol": "resolveAppWikiTarget",
-          "purpose": "resolve which codebase and wiki directory the running app is currently pointed at, honoring the project registry and outputPath overrides",
-          "status": "exported",
-          "body_hash": "134ba0478e48b1e5",
-          "signature_hash": "5bcfef47f6da87a6"
-        },
-        {
-          "path": "src/lib/catchup/load.ts",
-          "symbol": "loadCatchup",
-          "purpose": "assemble the full catch-up report for a project — baseline selection, git delta, and the review queue — in one call",
-          "status": "exported",
-          "body_hash": "2ee856369833fe88",
-          "signature_hash": "da5e489944720bee"
-        }
-      ]
-    },
-    {
       "id": "01KVVYDD0YWJA7JY7GRH11WMQJ",
       "slug": "catch-up-project-registry",
       "path": "catch-up-project-registry.mdx",
@@ -4939,64 +4858,6 @@
       ]
     },
     {
-      "id": "01KYHDQPTQD827QTQYG7BCEKJ0",
-      "slug": "hydration-safe-timestamp-primitives",
-      "path": "hydration-safe-timestamp-primitives.mdx",
-      "url": "/wiki/hydration-safe-timestamp-primitives--01KYHDQPTQD827QTQYG7BCEKJ0",
-      "title": "Hydration-safe timestamp primitives",
-      "type": "module",
-      "purpose": "Explains the hydration-safe timestamp primitive in catchup-time.tsx: relativeTime and absoluteTime as pure formatting functions, the useNow hook that returns null until after mount, and the TimeAgo component that composes them. A reviewer should come away understanding why 'now'…",
-      "role": "content",
-      "parent": "01KX7PAJWV3DCVMVEA8CCD8NG9",
-      "provenance": "outline",
-      "references": [
-        "src/components/wiki/catchup-time.tsx",
-        "src/components/wiki/catchup-view.tsx",
-        "src/components/wiki/review-queue.tsx",
-        "src/lib/catchup/review-queue.ts",
-        "src/components/wiki/catchup-view.test.ts"
-      ],
-      "symbols": [
-        "src/components/wiki/catchup-time.tsx#TimeAgo",
-        "src/components/wiki/catchup-time.tsx#absoluteTime",
-        "src/components/wiki/catchup-time.tsx#relativeTime",
-        "src/components/wiki/catchup-time.tsx#useNow",
-        "src/components/wiki/catchup-view.tsx#CatchupView",
-        "src/components/wiki/review-queue.tsx#QueueCard",
-        "src/lib/catchup/review-queue.ts#ReviewQueueItem"
-      ],
-      "files": [
-        "src/components/wiki/catchup-view.test.ts"
-      ],
-      "lines": [],
-      "capabilities": [
-        {
-          "path": "src/components/wiki/catchup-time.tsx",
-          "symbol": "relativeTime",
-          "purpose": "format an ISO timestamp as a coarse relative phrase like \"3 days ago\" or \"just now\", taking the current clock reading as a parameter so the same instant formats identically on server and client",
-          "status": "exported",
-          "body_hash": "b8a69f17a9af2ac2",
-          "signature_hash": "8ff006fe4668fdaa"
-        },
-        {
-          "path": "src/components/wiki/catchup-time.tsx",
-          "symbol": "absoluteTime",
-          "purpose": "format an ISO timestamp as a locale- and timezone-free calendar date (YYYY-MM-DD) that renders byte-identical on server and client",
-          "status": "exported",
-          "body_hash": "dcd4adce36748d35",
-          "signature_hash": "2e5a6a0b68ca5bc1"
-        },
-        {
-          "path": "src/components/wiki/catchup-time.tsx",
-          "symbol": "TimeAgo",
-          "purpose": "render a <time> element that shows a hydration-safe absolute date before mount and upgrades to a relative \"time ago\" phrase once mounted",
-          "status": "exported",
-          "body_hash": "3ab55f01ec3db387",
-          "signature_hash": "b8a4063e5e786115"
-        }
-      ]
-    },
-    {
       "id": "01KY2WF3CXJCXXTRPYJZ0SRHGB",
       "slug": "import-cycle-detection",
       "path": "import-cycle-detection.mdx",
@@ -6334,7 +6195,7 @@
       "type": "flow",
       "purpose": "Documents the /wiki/models screen end to end: the one-line ModelSetupPage route wrapper that renders the client-side ModelSetup component, how ModelSetup loads the detected coding agents through useAgentSettings (GET /api/agents) and looks up the DeepSeek API agent, and how it a…",
       "role": "content",
-      "parent": "01KVVYE87WH82JZ5H6F9FZ3025",
+      "parent": "01KY44PY8FWM73B2HB4GT3MG76",
       "provenance": "outline",
       "references": [
         "src/app/(app)/wiki/models/page.tsx",
@@ -10636,7 +10497,7 @@
       "type": "module",
       "purpose": "Defines how CodeWiki intersects its fixed, argv-safe model catalog with the installed CLI's reported models and effort levels, including static compatibility, runtime filtering, and safe fallback to the CLI default.",
       "role": "content",
-      "parent": "01KYY6ACZ91J19E5S54F8GMYC1",
+      "parent": "01KYY74C0H768G42C9Z747NKJN",
       "provenance": "outline",
       "references": [
         "src/lib/agents/model-compat.ts",
@@ -11176,7 +11037,7 @@
       "type": "module",
       "purpose": "Documents the machine-local server.json contract and the atomic, permission-preserving publication and owner-safe cleanup rules that let external agent tooling discover the running CodeWiki server without exposing partial or stale records.",
       "role": "content",
-      "parent": "01KVVYE87WH82JZ5H6F9FZ3025",
+      "parent": "01M074SDHBDNHSDGCM9BGBZB33",
       "provenance": "outline",
       "references": [
         "bin/server-info.mjs",
@@ -11987,109 +11848,6 @@
           "status": "exported",
           "body_hash": "641aed9d12d78703",
           "signature_hash": "8cef68db942aebca"
-        }
-      ]
-    },
-    {
-      "id": "01KX7PAJWV3DCVMVEA8CCD8NG9",
-      "slug": "the-review-queue",
-      "path": "the-review-queue.mdx",
-      "url": "/wiki/the-review-queue--01KX7PAJWV3DCVMVEA8CCD8NG9",
-      "title": "The review queue",
-      "type": "flow",
-      "purpose": "CodeWiki grows on its own.",
-      "role": "content",
-      "parent": "01KVVYDD0YWJA7JY7GRH11WMQJ",
-      "provenance": "outline",
-      "references": [
-        "src/lib/catchup/review-queue.ts",
-        "src/components/wiki/review-queue.tsx",
-        "src/lib/projects/registry.ts",
-        "src/app/api/catchup/route.ts",
-        "src/lib/wiki/discard.ts",
-        "src/lib/catchup/load.ts"
-      ],
-      "symbols": [
-        "src/app/api/catchup/route.ts#POST",
-        "src/components/wiki/review-queue.tsx#ReviewQueue",
-        "src/lib/catchup/load.ts#loadCatchup",
-        "src/lib/catchup/load.ts#loadReviewQueue",
-        "src/lib/catchup/review-queue.ts#ReviewProvenance",
-        "src/lib/catchup/review-queue.ts#buildReviewQueue",
-        "src/lib/catchup/review-queue.ts#excerptFromBody",
-        "src/lib/projects/registry.ts#Project",
-        "src/lib/projects/registry.ts#getReviewedPageIds",
-        "src/lib/projects/registry.ts#markPageReviewed",
-        "src/lib/projects/registry.ts#markReviewed",
-        "src/lib/wiki/discard.ts#applyDiscard",
-        "src/lib/wiki/discard.ts#inspectDiscard"
-      ],
-      "files": [],
-      "lines": [],
-      "capabilities": [
-        {
-          "path": "src/lib/catchup/review-queue.ts",
-          "symbol": "buildReviewQueue",
-          "purpose": "build the list of autonomously-grown pages awaiting human review, filtered by provenance, baseline time, and per-user dismissals",
-          "status": "exported",
-          "body_hash": "c477d11b1d154ed5",
-          "signature_hash": "54621d480cd3d644"
-        },
-        {
-          "path": "src/lib/catchup/review-queue.ts",
-          "symbol": "excerptFromBody",
-          "purpose": "extract a short plain-text preview snippet from the first prose paragraph of an MDX page body",
-          "status": "exported",
-          "body_hash": "c14c512f796e3825",
-          "signature_hash": "b06ef128bbe88273"
-        },
-        {
-          "path": "src/lib/catchup/load.ts",
-          "symbol": "loadReviewQueue",
-          "purpose": "get the pending review-queue pages for a wiki without computing the full git catch-up delta (cheap badge/count path)",
-          "status": "exported",
-          "body_hash": "bcb9aaeda5cf24d4",
-          "signature_hash": "fcb27c1c1effae84"
-        },
-        {
-          "path": "src/lib/projects/registry.ts",
-          "symbol": "markPageReviewed",
-          "purpose": "record that the current user accepted/dismissed one grown page by adding its id to the per-user reviewed-set",
-          "status": "exported",
-          "body_hash": "0973f60853a0f1bc",
-          "signature_hash": "05bec1e8bae944f0"
-        },
-        {
-          "path": "src/lib/projects/registry.ts",
-          "symbol": "getReviewedPageIds",
-          "purpose": "read the ids of grown pages the current user has already accepted for a project",
-          "status": "exported",
-          "body_hash": "99ba3f15a02111b4",
-          "signature_hash": "a030462134d67cfc"
-        },
-        {
-          "path": "src/lib/projects/registry.ts",
-          "symbol": "markReviewed",
-          "purpose": "advance a project's catch-up baseline to a commit and clear the per-user reviewed dismissals (bulk accept)",
-          "status": "exported",
-          "body_hash": "7a6d8adeb4858132",
-          "signature_hash": "d08701a1b4d8bba8"
-        },
-        {
-          "path": "src/lib/wiki/discard.ts",
-          "symbol": "inspectDiscard",
-          "purpose": "check how disruptive deleting a wiki page would be — count inbound cross-links that would dangle and children that would be re-parented",
-          "status": "exported",
-          "body_hash": "b22dc669e89907c8",
-          "signature_hash": "378b9eee931d0b4b"
-        },
-        {
-          "path": "src/lib/wiki/discard.ts",
-          "symbol": "applyDiscard",
-          "purpose": "delete a wiki page, re-parent its children up one level, and rebuild the routing map",
-          "status": "exported",
-          "body_hash": "a9142e7b86c3feed",
-          "signature_hash": "6f58bb5485f6399c"
         }
       ]
     },
@@ -13665,8 +13423,7 @@
       "01M0JG2QGHZKQJF8FDHPFHWZ22",
       "01KVX7S6KA3MNBGNRK2X2CTZJ1",
       "01KXKNXBJ6VT1H3TEFB8QDYNHS",
-      "01KXKNXXSR0B2AQ5E1JKSD7QA4",
-      "01KX7PAJWV3DCVMVEA8CCD8NG9"
+      "01KXKNXXSR0B2AQ5E1JKSD7QA4"
     ],
     "src/components/wiki/plan/BatchProgressView.tsx": [
       "01KY2T8YJHK4F3RFFRHVVV1B7D",
@@ -13811,49 +13568,19 @@
       "01KVVYB5YCRAYNZ3NWGD795F5R",
       "01KXMXEGW015EXKB0GRVB9WE31"
     ],
-    "src/app/(app)/wiki/catchup/page.tsx": [
-      "01KY400A4384PNXVGQ9Z4JCRRB",
-      "01KYYC1MGDTN6GT2BDGEH6TQ47",
-      "01M0JCSSK6GXWFN06J1NKCJ1TC"
-    ],
-    "src/lib/wiki/target.ts": [
-      "01KY400A4384PNXVGQ9Z4JCRRB",
-      "01KY53WYP1NDT02332VC8SVJDS",
-      "01KY2SYWS3HW2X7M9QV876EN4N",
-      "01KY402BA2KVY86F05JHWSQPFX",
-      "01KWBCYTBC6TSZMDKT09NVWG6F",
-      "01M0K71N5H1K8J8XTGBPF077M8",
-      "01KY8RQR2F77RVVKAF153RSPEV",
-      "01M073JHQ9J6V63TWGYFPBSHSP",
-      "01KY309B60DN7PZGCXJF40WC5N",
-      "01KVX7S6KA3MNBGNRK2X2CTZJ1",
-      "01KXKNXBJ6VT1H3TEFB8QDYNHS",
-      "01M0K6MN6WTYMWQAKQ4YSVMY3H",
-      "01KY3W0MQ3AHT9690ES01CPEYA",
-      "01KY3VZ26G019TWVT4033J14W7",
-      "01KWBD2EFZC94VR7PJ69E4ESYG"
-    ],
-    "src/lib/catchup/load.ts": [
-      "01KY400A4384PNXVGQ9Z4JCRRB",
-      "01KVVYDD0YWJA7JY7GRH11WMQJ",
-      "01KX7PAJWV3DCVMVEA8CCD8NG9",
-      "01KY3VZ26G019TWVT4033J14W7"
-    ],
-    "src/lib/catchup/compute.ts": [
-      "01KY400A4384PNXVGQ9Z4JCRRB",
-      "01KVVYDD0YWJA7JY7GRH11WMQJ"
-    ],
-    "src/components/wiki/catchup-view.tsx": [
-      "01KY400A4384PNXVGQ9Z4JCRRB",
-      "01KYYC1MGDTN6GT2BDGEH6TQ47",
-      "01KYHDQPTQD827QTQYG7BCEKJ0"
-    ],
     "src/app/(app)/wiki/layout.tsx": [
       "01KVVYDD0YWJA7JY7GRH11WMQJ",
       "01KY3W0MQ3AHT9690ES01CPEYA",
       "01KYP814H849TDHKDYT6KS2RZK",
       "01KY3VZ26G019TWVT4033J14W7",
       "01KY3VYSTGXNTGV4BRTSQSSHWD"
+    ],
+    "src/lib/catchup/compute.ts": [
+      "01KVVYDD0YWJA7JY7GRH11WMQJ"
+    ],
+    "src/lib/catchup/load.ts": [
+      "01KVVYDD0YWJA7JY7GRH11WMQJ",
+      "01KY3VZ26G019TWVT4033J14W7"
     ],
     "src/lib/wiki/page-route.ts": [
       "01KVVYDD0YWJA7JY7GRH11WMQJ",
@@ -13919,14 +13646,20 @@
       "01KYY5WHAFC336XR84EZMW2ACE",
       "01KX7PBETBKQ0ZNWTTBDRGR2XP"
     ],
+    "src/app/(app)/wiki/catchup/page.tsx": [
+      "01KYYC1MGDTN6GT2BDGEH6TQ47",
+      "01M0JCSSK6GXWFN06J1NKCJ1TC"
+    ],
     "src/app/(app)/wiki/consolidate/page.tsx": [
       "01KYYC1MGDTN6GT2BDGEH6TQ47",
       "01KY3ZVYEA97ZTMSGQ36ZS0S32",
       "01M0JCSSK6GXWFN06J1NKCJ1TC"
     ],
     "src/components/wiki/catchup-time.tsx": [
-      "01KYYC1MGDTN6GT2BDGEH6TQ47",
-      "01KYHDQPTQD827QTQYG7BCEKJ0"
+      "01KYYC1MGDTN6GT2BDGEH6TQ47"
+    ],
+    "src/components/wiki/catchup-view.tsx": [
+      "01KYYC1MGDTN6GT2BDGEH6TQ47"
     ],
     "src/components/wiki/categorize-wiki-control.tsx": [
       "01KYYC1MGDTN6GT2BDGEH6TQ47",
@@ -13942,8 +13675,6 @@
     ],
     "src/components/wiki/review-queue.tsx": [
       "01KYYC1MGDTN6GT2BDGEH6TQ47",
-      "01KYHDQPTQD827QTQYG7BCEKJ0",
-      "01KX7PAJWV3DCVMVEA8CCD8NG9",
       "01KY3VZ26G019TWVT4033J14W7"
     ],
     "src/components/wiki/selection-toolbar.tsx": [
@@ -14082,8 +13813,7 @@
     ],
     "src/lib/wiki/discard.ts": [
       "01KWBCRCMDE2QMZME7FGCYFB0D",
-      "01KVVYBRAN5G7VRZAWZ8GA52H4",
-      "01KX7PAJWV3DCVMVEA8CCD8NG9"
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
     ],
     "src/lib/wiki/crosslinks.ts": [
       "01KWBCRCMDE2QMZME7FGCYFB0D",
@@ -14158,6 +13888,22 @@
       "01KY53WYP1NDT02332VC8SVJDS",
       "01KWBCVHEZAJFWGD4V9XQKK929"
     ],
+    "src/lib/wiki/target.ts": [
+      "01KY53WYP1NDT02332VC8SVJDS",
+      "01KY2SYWS3HW2X7M9QV876EN4N",
+      "01KY402BA2KVY86F05JHWSQPFX",
+      "01KWBCYTBC6TSZMDKT09NVWG6F",
+      "01M0K71N5H1K8J8XTGBPF077M8",
+      "01KY8RQR2F77RVVKAF153RSPEV",
+      "01M073JHQ9J6V63TWGYFPBSHSP",
+      "01KY309B60DN7PZGCXJF40WC5N",
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1",
+      "01KXKNXBJ6VT1H3TEFB8QDYNHS",
+      "01M0K6MN6WTYMWQAKQ4YSVMY3H",
+      "01KY3W0MQ3AHT9690ES01CPEYA",
+      "01KY3VZ26G019TWVT4033J14W7",
+      "01KWBD2EFZC94VR7PJ69E4ESYG"
+    ],
     "src/components/wiki/coverage-map/coverage-map-preview.tsx": [
       "01KY53WYP1NDT02332VC8SVJDS",
       "01KWBCVHEZAJFWGD4V9XQKK929"
@@ -14221,8 +13967,6 @@
     ],
     "src/lib/catchup/review-queue.ts": [
       "01KX7P4V30NTK9VN6P590NX758",
-      "01KYHDQPTQD827QTQYG7BCEKJ0",
-      "01KX7PAJWV3DCVMVEA8CCD8NG9",
       "01M06QZPTZ4Z76YF8ABYC52NNP"
     ],
     "src/test/setup-dom.ts": [
@@ -14463,9 +14207,6 @@
       "01KXKQG9NYZMYFR8BXY97PVZBV",
       "01M074G3PESJT52G9RM0RY5YD9",
       "01KXMXEGW015EXKB0GRVB9WE31"
-    ],
-    "src/components/wiki/catchup-view.test.ts": [
-      "01KYHDQPTQD827QTQYG7BCEKJ0"
     ],
     "src/lib/wiki/code-graph/cycles.ts": [
       "01KY2WF3CXJCXXTRPYJZ0SRHGB",
@@ -14921,8 +14662,7 @@
       "01KY2WNK1A8ENE5HG9ZMH534Q8"
     ],
     "src/app/api/catchup/route.ts": [
-      "01KVX7S6KA3MNBGNRK2X2CTZJ1",
-      "01KX7PAJWV3DCVMVEA8CCD8NG9"
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
     ],
     "src/app/api/outline/re-propose/route.ts": [
       "01KVX7S6KA3MNBGNRK2X2CTZJ1"
@@ -15672,36 +15412,6 @@
       "01KXMSAJHFVQFQVZTZ831M7MKK",
       "01KXMXEGW015EXKB0GRVB9WE31"
     ],
-    "src/app/(app)/wiki/catchup/page.tsx#CatchupPage": [
-      "01KY400A4384PNXVGQ9Z4JCRRB"
-    ],
-    "src/components/wiki/catchup-view.tsx#CatchupView": [
-      "01KY400A4384PNXVGQ9Z4JCRRB",
-      "01KYHDQPTQD827QTQYG7BCEKJ0"
-    ],
-    "src/lib/catchup/compute.ts#CatchupReport": [
-      "01KY400A4384PNXVGQ9Z4JCRRB"
-    ],
-    "src/lib/catchup/load.ts#LoadedCatchup": [
-      "01KY400A4384PNXVGQ9Z4JCRRB"
-    ],
-    "src/lib/catchup/load.ts#loadCatchup": [
-      "01KY400A4384PNXVGQ9Z4JCRRB",
-      "01KX7PAJWV3DCVMVEA8CCD8NG9"
-    ],
-    "src/lib/wiki/target.ts#resolveAppWikiTarget": [
-      "01KY400A4384PNXVGQ9Z4JCRRB",
-      "01KY53WYP1NDT02332VC8SVJDS",
-      "01KY2SYWS3HW2X7M9QV876EN4N",
-      "01KY402BA2KVY86F05JHWSQPFX",
-      "01KY8RQR2F77RVVKAF153RSPEV",
-      "01M073JHQ9J6V63TWGYFPBSHSP",
-      "01KY309B60DN7PZGCXJF40WC5N",
-      "01KXKNXBJ6VT1H3TEFB8QDYNHS",
-      "01KY3W0MQ3AHT9690ES01CPEYA",
-      "01KY3VZ26G019TWVT4033J14W7",
-      "01KWBD2EFZC94VR7PJ69E4ESYG"
-    ],
     "src/lib/wiki/categories-rebalance.ts#matchCategories": [
       "01KXKQV6VDFEJ4PDWAFHWF7FRH",
       "01KYYE93TFRK779Z21AE6E1PJV",
@@ -16069,12 +15779,10 @@
       "01KX0BCKHTK190XXT58G5H045G"
     ],
     "src/lib/wiki/discard.ts#applyDiscard": [
-      "01KWBCRCMDE2QMZME7FGCYFB0D",
-      "01KX7PAJWV3DCVMVEA8CCD8NG9"
+      "01KWBCRCMDE2QMZME7FGCYFB0D"
     ],
     "src/lib/wiki/discard.ts#inspectDiscard": [
-      "01KWBCRCMDE2QMZME7FGCYFB0D",
-      "01KX7PAJWV3DCVMVEA8CCD8NG9"
+      "01KWBCRCMDE2QMZME7FGCYFB0D"
     ],
     "src/app/api/outline/start/route.ts#POST": [
       "01KXGRDZGE2831C4M2ZA7GYSK4",
@@ -16157,6 +15865,18 @@
     ],
     "src/lib/wiki/coverage-map.ts#CoverageMapView": [
       "01KY53WYP1NDT02332VC8SVJDS"
+    ],
+    "src/lib/wiki/target.ts#resolveAppWikiTarget": [
+      "01KY53WYP1NDT02332VC8SVJDS",
+      "01KY2SYWS3HW2X7M9QV876EN4N",
+      "01KY402BA2KVY86F05JHWSQPFX",
+      "01KY8RQR2F77RVVKAF153RSPEV",
+      "01M073JHQ9J6V63TWGYFPBSHSP",
+      "01KY309B60DN7PZGCXJF40WC5N",
+      "01KXKNXBJ6VT1H3TEFB8QDYNHS",
+      "01KY3W0MQ3AHT9690ES01CPEYA",
+      "01KY3VZ26G019TWVT4033J14W7",
+      "01KWBD2EFZC94VR7PJ69E4ESYG"
     ],
     "src/app/(app)/wiki/coverage/loading.tsx#CoverageLoading": [
       "01KY45KS97D8VKT5VXGCWBM476"
@@ -16336,8 +16056,7 @@
       "01KX7P5V6ZNAXH4YGWJHY0R1HE"
     ],
     "src/lib/catchup/review-queue.ts#buildReviewQueue": [
-      "01KX7P4V30NTK9VN6P590NX758",
-      "01KX7PAJWV3DCVMVEA8CCD8NG9"
+      "01KX7P4V30NTK9VN6P590NX758"
     ],
     "src/lib/wiki/save-page.ts#SavePageError": [
       "01KX7P4V30NTK9VN6P590NX758",
@@ -16817,24 +16536,6 @@
     ],
     "src/lib/wiki/handoff-frontier.ts#reconcileFrontierSlices": [
       "01KYY5WHAFC336XR84EZMW2ACE"
-    ],
-    "src/components/wiki/catchup-time.tsx#TimeAgo": [
-      "01KYHDQPTQD827QTQYG7BCEKJ0"
-    ],
-    "src/components/wiki/catchup-time.tsx#absoluteTime": [
-      "01KYHDQPTQD827QTQYG7BCEKJ0"
-    ],
-    "src/components/wiki/catchup-time.tsx#relativeTime": [
-      "01KYHDQPTQD827QTQYG7BCEKJ0"
-    ],
-    "src/components/wiki/catchup-time.tsx#useNow": [
-      "01KYHDQPTQD827QTQYG7BCEKJ0"
-    ],
-    "src/components/wiki/review-queue.tsx#QueueCard": [
-      "01KYHDQPTQD827QTQYG7BCEKJ0"
-    ],
-    "src/lib/catchup/review-queue.ts#ReviewQueueItem": [
-      "01KYHDQPTQD827QTQYG7BCEKJ0"
     ],
     "src/lib/wiki/code-graph/cycles.ts#CycleOptions": [
       "01KY2WF3CXJCXXTRPYJZ0SRHGB"
@@ -18432,35 +18133,6 @@
     "src/lib/wiki/routing-map.ts#ensurePageIds": [
       "01KX7S58SQ44W5XRXE3C3CPYDS"
     ],
-    "src/app/api/catchup/route.ts#POST": [
-      "01KX7PAJWV3DCVMVEA8CCD8NG9"
-    ],
-    "src/components/wiki/review-queue.tsx#ReviewQueue": [
-      "01KX7PAJWV3DCVMVEA8CCD8NG9",
-      "01KY3VZ26G019TWVT4033J14W7"
-    ],
-    "src/lib/catchup/load.ts#loadReviewQueue": [
-      "01KX7PAJWV3DCVMVEA8CCD8NG9",
-      "01KY3VZ26G019TWVT4033J14W7"
-    ],
-    "src/lib/catchup/review-queue.ts#ReviewProvenance": [
-      "01KX7PAJWV3DCVMVEA8CCD8NG9"
-    ],
-    "src/lib/catchup/review-queue.ts#excerptFromBody": [
-      "01KX7PAJWV3DCVMVEA8CCD8NG9"
-    ],
-    "src/lib/projects/registry.ts#Project": [
-      "01KX7PAJWV3DCVMVEA8CCD8NG9"
-    ],
-    "src/lib/projects/registry.ts#getReviewedPageIds": [
-      "01KX7PAJWV3DCVMVEA8CCD8NG9"
-    ],
-    "src/lib/projects/registry.ts#markPageReviewed": [
-      "01KX7PAJWV3DCVMVEA8CCD8NG9"
-    ],
-    "src/lib/projects/registry.ts#markReviewed": [
-      "01KX7PAJWV3DCVMVEA8CCD8NG9"
-    ],
     "src/lib/wiki/agent-json.ts#Transform": [
       "01KX7PBETBKQ0ZNWTTBDRGR2XP"
     ],
@@ -18544,9 +18216,15 @@
     "src/lib/wiki/refresh-run.ts#startRefreshRun": [
       "01KXMSHZZGG5GQJE6D3QJYXHSN"
     ],
+    "src/components/wiki/review-queue.tsx#ReviewQueue": [
+      "01KY3VZ26G019TWVT4033J14W7"
+    ],
     "src/components/wiki/sidebar.tsx#WikiSidebar": [
       "01KY3VZ26G019TWVT4033J14W7",
       "01KY3VYSTGXNTGV4BRTSQSSHWD"
+    ],
+    "src/lib/catchup/load.ts#loadReviewQueue": [
+      "01KY3VZ26G019TWVT4033J14W7"
     ],
     "src/components/wiki/sidebar-selection.ts#activeAncestorSlugs": [
       "01KY3VYSTGXNTGV4BRTSQSSHWD"
@@ -18606,5 +18284,5 @@
       "01KYHDVCCWH24CX5RNN8QAG2VS"
     ]
   },
-  "corpusFingerprint": "b161a43b4f07b54a28e8169eb73a8d8deaaf23ad"
+  "corpusFingerprint": "34101dd06298f21d1153a83819511869ce44fb04"
 }

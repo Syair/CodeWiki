@@ -2,7 +2,7 @@
  * The GitPort — CodeWiki's one seam to git.
  *
  * Every feature that consults the target repo's history (drift detection's
- * changed-file baseline, catch-up's delta, repair's rename/`git show`
+ * changed-file baseline, repair's rename/`git show`
  * archaeology, the `generated_at_sha` stamp, code-graph file listing) speaks
  * to git through this interface instead of hand-rolling a child process.
  * Consumers accept an optional `git: GitPort` defaulting to {@link systemGit}

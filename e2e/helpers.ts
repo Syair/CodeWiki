@@ -4,7 +4,6 @@ import { expect, type Locator, type Page } from "@playwright/test";
 const VIEW_ROUTES = [
   "/wiki/plan",
   "/wiki/graph",
-  "/wiki/catchup",
   "/wiki/drift",
   "/wiki/coverage",
   "/wiki/consolidate",

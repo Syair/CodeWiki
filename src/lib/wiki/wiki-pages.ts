@@ -1,7 +1,7 @@
 /**
  * The one page-corpus reader (COD-47). Every "walk the wiki dir and parse each
  * page" sweep in the codebase goes through this module — the sidebar, search,
- * cross-links, the routing map, drift, catch-up, consolidation, discard. One
+ * cross-links, the routing map, drift, consolidation. One
  * walk, one skip policy, two views:
  *
  *   - `loadWikiPages` — the read view. Every *readable* page is returned, even

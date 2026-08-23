@@ -24,7 +24,7 @@ export type SplitPage = {
  * Frontmatter keys that are always strings in our schema. A git short-sha like
  * `9e55896` is valid YAML *scientific notation*, so an unquoted value gets
  * coerced to a number (here, Infinity) and fails `z.string()` — silently
- * dropping the page from every sweep (drift, catch-up, sidebar, routing map).
+ * dropping the page from every sweep (drift, sidebar, routing map).
  * Same hazard for all-digit shas and numeric-looking titles.
  */
 const STRING_SCALAR_KEYS = new Set([

@@ -21,9 +21,14 @@ import { canonicalPageUrl } from "@/lib/wiki/page-url";
 
 type WithRefs = { entry: RoutingMapEntry; refs: Set<string> };
 
-function jaccard(a: Set<string>, b: Set<string>): number {
+function intersectionSize(a: Set<string>, b: Set<string>): number {
   let inter = 0;
   for (const x of a) if (b.has(x)) inter++;
+  return inter;
+}
+
+function jaccard(a: Set<string>, b: Set<string>): number {
+  const inter = intersectionSize(a, b);
   const union = a.size + b.size - inter;
   return union === 0 ? 0 : inter / union;
 }
@@ -31,9 +36,49 @@ function jaccard(a: Set<string>, b: Set<string>): number {
 /** Fraction of `child`'s refs contained in `parent` — "is child a subset?". */
 function subsetScore(child: Set<string>, parent: Set<string>): number {
   if (child.size === 0) return 0;
-  let inter = 0;
-  for (const x of child) if (parent.has(x)) inter++;
-  return inter / child.size;
+  return intersectionSize(child, parent) / child.size;
+}
+
+/**
+ * A candidate parent, carrying everything the ranking needs. `score` is the
+ * subset (recall) signal that has always driven the choice; `area` exists only
+ * to break exact score ties (see {@link beats}).
+ */
+type ParentCandidate = {
+  id: string;
+  score: number;
+  /** The candidate is an Area overview — the hub Pages are meant to nest under. */
+  area: boolean;
+};
+
+function candidateFor(
+  child: Set<string>,
+  entry: RoutingMapEntry,
+  refs: Set<string>,
+): ParentCandidate {
+  return {
+    id: entry.id,
+    score: subsetScore(child, refs),
+    area: roleOf(entry) === "area",
+  };
+}
+
+/**
+ * Does candidate `a` outrank `b`? Subset score decides; on an exact tie the
+ * Area hub beats a content page — an Area exists to parent the content in its
+ * footprint, while a sibling that happens to share files does not — and the
+ * smaller id keeps the choice deterministic across rebuilds. Small reference
+ * sets make coarse fractions, so exact ties are common in practice; the hub
+ * preference is what files a module page under its Area instead of an
+ * unrelated same-score sibling with a luckier id. Same-role ties deliberately
+ * stay on the id break: count-based signals point both ways in real wikis (a
+ * tight candidate is sometimes the topical sibling, sometimes a mere leaf
+ * peer), so the semantic call is left to the judge and the review gate.
+ */
+function beats(a: ParentCandidate, b: ParentCandidate): boolean {
+  if (a.score !== b.score) return a.score > b.score;
+  if (a.area !== b.area) return a.area;
+  return a.id < b.id;
 }
 
 function sharedRefs(a: Set<string>, b: Set<string>): string[] {
@@ -95,16 +140,13 @@ export function pickParentByReferences(
   const threshold = opts.threshold ?? 0.6;
   const child = new Set(refs);
   if (child.size === 0) return null;
-  let best: ParentSuggestion | null = null;
+  let best: ParentCandidate | null = null;
   for (const p of map.pages) {
     if (p.id === opts.excludeId || p.references.length === 0) continue;
-    const score = subsetScore(child, new Set(p.references));
-    // Tie-break on smaller id so the choice is deterministic across rebuilds.
-    if (best === null || score > best.score || (score === best.score && p.id < best.parent)) {
-      best = { parent: p.id, score };
-    }
+    const candidate = candidateFor(child, p, new Set(p.references));
+    if (best === null || beats(candidate, best)) best = candidate;
   }
-  return best && best.score >= threshold ? best : null;
+  return best && best.score >= threshold ? { parent: best.id, score: best.score } : null;
 }
 
 export type ConsolidateOptions = {
@@ -221,7 +263,7 @@ export function proposeConsolidation(
         ? currentParentEntry.id
         : null;
     const isAlreadyParented = page.entry.parent !== null;
-    let best: { id: string; score: number } | null = null;
+    let best: ParentCandidate | null = null;
     for (const other of withRefs) {
       if (
         other.entry.id === page.entry.id ||
@@ -231,14 +273,8 @@ export function proposeConsolidation(
       ) {
         continue;
       }
-      const score = subsetScore(page.refs, other.refs);
-      if (
-        best === null ||
-        score > best.score ||
-        (score === best.score && other.entry.id < best.id)
-      ) {
-        best = { id: other.entry.id, score };
-      }
+      const candidate = candidateFor(page.refs, other.entry, other.refs);
+      if (best === null || beats(candidate, best)) best = candidate;
     }
     const improvement = best ? best.score - currentScore : 0;
     const clearsMoveMargin =

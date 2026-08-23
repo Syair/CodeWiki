@@ -47,7 +47,7 @@ async function snapshot(source: string): Promise<string> {
   const cliAgent = createCliAgent(agent);
 
   const survey =
-    "# Survey: CodeWiki\nA Notion-style wiki generator for codebases — subsystems span wiki generation, drift detection, the reader UI, local CLI agents, the project registry, catch-up, and the code-graph bootstrap.";
+    "# Survey: CodeWiki\nA Notion-style wiki generator for codebases — subsystems span wiki generation, drift detection, the reader UI, local CLI agents, the project registry, and the code-graph bootstrap.";
 
   let ok = true;
   const checkTitle = (t: string) => {

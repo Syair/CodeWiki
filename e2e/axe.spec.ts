@@ -37,7 +37,7 @@ async function blockingViolations(page: Page): Promise<string[]> {
     );
 }
 
-const ROUTES = ["/wiki/graph", "/wiki/plan", "/wiki/catchup", "/wiki/consolidate"];
+const ROUTES = ["/wiki/graph", "/wiki/plan", "/wiki/consolidate"];
 
 for (const route of ROUTES) {
   test(`no serious accessibility violations on ${route}`, async ({ page }) => {

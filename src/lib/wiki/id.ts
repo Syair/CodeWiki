@@ -12,7 +12,6 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { isValidPageId } from "./id-format";
 
 export { isValidPageId } from "./id-format";
 
@@ -21,8 +20,6 @@ const ENCODING = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const ENCODING_LEN = ENCODING.length;
 const TIME_LEN = 10;
 const RANDOM_LEN = 16;
-
-const DECODED = new Map([...ENCODING].map((char, index) => [char, index]));
 
 function encodeTime(now: number): string {
   let n = now;
@@ -47,25 +44,4 @@ function encodeRandom(): string {
 /** Mint a fresh page id. `now` is injectable for deterministic tests. */
 export function newPageId(now: number = Date.now()): string {
   return encodeTime(now) + encodeRandom();
-}
-
-/**
- * Read the immutable creation timestamp carried by a page id.
- *
- * Page ids are ULID-style, so an update keeps the original timestamp while a
- * newly-created page gets a fresh one.  Returning `null` for legacy UUIDs,
- * malformed values, and values outside the 48-bit timestamp range lets queue
- * callers choose a conservative migration fallback instead of guessing.
- */
-export function pageIdCreatedAt(id: string): number | null {
-  if (!isValidPageId(id)) return null;
-  let value = 0;
-  for (const char of id.slice(0, TIME_LEN)) {
-    const digit = DECODED.get(char);
-    if (digit === undefined) return null;
-    value = value * ENCODING_LEN + digit;
-  }
-  // Ten base-32 digits carry 50 bits, while the format reserves the top two
-  // bits so page timestamps stay within the documented 48-bit range.
-  return value <= 0xffffffffffff ? value : null;
 }

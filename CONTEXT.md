@@ -138,7 +138,7 @@ On-demand growth of the wiki at a specific anchor, producing a **Sub-page** that
 _Avoid_: Elaboration, drill-down (as the canonical noun)
 
 **Direct authoring**:
-The write flow of the **Live endpoint**: an external agent — one CodeWiki does *not* spawn, already working in the repo with its own context — authors a page's content itself (title, type, body, references, capabilities) and submits it; CodeWiki validates it against the page format, enforces **dedup-at-source** under the write lock, and stamps everything it alone may assert (page id, slug, **Provenance** `direct`, `generated_at_sha`, drift hashes — captured at write time, never taken from the caller). The third growth flow beside **Expansion** (additive, CodeWiki-generates) and **Consolidation** (structural, gated): additive and ungated like Expansion, so created pages land in the **Review queue**. Content-only on update — re-parenting, merging, and deleting remain **Consolidation**'s alone.
+The write flow of the **Live endpoint**: an external agent — one CodeWiki does *not* spawn, already working in the repo with its own context — authors a page's content itself (title, type, body, references, capabilities) and submits it; CodeWiki validates it against the page format, enforces **dedup-at-source** under the write lock, and stamps everything it alone may assert (page id, slug, **Provenance** `direct`, `generated_at_sha`, drift hashes — captured at write time, never taken from the caller). The third growth flow beside **Expansion** (additive, CodeWiki-generates) and **Consolidation** (structural, gated): additive and ungated like Expansion. Content-only on update — re-parenting, merging, and deleting remain **Consolidation**'s alone.
 _Avoid_: Submission, contribution, push, write API
 
 **Dedup check**:
@@ -159,19 +159,11 @@ _Avoid_: Re-cluster (names one mode, not the operation), re-bootstrap, repartiti
 
 **Publication**:
 The single flow by which any draft or edit becomes an accepted **Page**, whichever growth or maintenance flow produced it. CodeWiki — never the caller — decides the **Freshness anchor** (trunk-only, ADR-0040), stamps identity, **Provenance**, and drift evidence, applies the write intent's capture strictness and renderability policy, and integrates the result through one of the write transactions (the content write, the batch write, or the structural commit). Intents are a **closed set**: each fully determines its policies, a new policy combination is a new named intent, and no call site may override one — that closure is what makes "CodeWiki stamps identity, provenance, and drift evidence itself" structural rather than a convention each writer re-implements. See ADR-0047.
-_Avoid_: save, write, persist (as the canonical noun — those name transactions, not the flow), acceptance (*accept* is a **Review queue** action)
+_Avoid_: save, write, persist (as the canonical noun — those name transactions, not the flow)
 
 **Provenance**:
-The origin stamped into a page's frontmatter — `outline`, `selection`, `agent-expand`, or `direct` — so autonomously-grown pages can be surfaced in **catch-up** for review. Origin only: it never changes when a page is later updated, whoever updates it.
+The origin stamped into a page's frontmatter — `outline`, `selection`, `agent-expand`, or `direct`. Origin only: it never changes when a page is later updated, whoever updates it.
 _Avoid_: Source, author
-
-**Review queue**:
-The interactive form of **catch-up**'s "grown by agents" band — the asynchronous inbox where ungated additive growth lands for per-page review. It is *not* a separate surface: it is that band of `/wiki/catchup` gaining per-page actions (accept / edit / merge / discard) in place of catch-up's single bulk "Mark as caught up." Membership is every page whose **Provenance** is `selection`, `agent-expand`, or `direct` and that the current user has not yet reviewed; `outline` pages are excluded (the **Outline pass** is gated at birth). Pages are grouped by provenance, `agent-expand` and `direct` first (grown while you were away) then `selection`. Creates only: an agent *update* to an existing page does not re-queue it — updates surface through **catch-up**'s delta view instead. Sits between **Consolidation** (gated, structural) and **Expansion** (autonomous, additive) as the post-hoc catch for ungated additive growth.
-_Avoid_: Review gate (the queue is explicitly *not* a gate — growth already happened), approval queue
-
-**Reviewed-set**:
-The per-user, per-machine record of which grown pages a user has dismissed from their **Review queue** via *accept* — a set of page ids kept on the home-dir registry (`~/.codewiki/config.json`, ADR-0009), alongside the queue's `lastReviewedSha` growth cursor. Personal and never committed, so two developers sharing a repo each review independently. Only *accept* writes here; *edit* / *merge* / *discard* are committed repo mutations that remove a page from the queue by changing what it is, not by recording a dismissal.
-_Avoid_: Approved pages, reviewed flag (it is not a committed frontmatter stamp)
 
 ### Freshness
 
@@ -207,7 +199,7 @@ The commit a Page's truthfulness is currently pinned to: its **Revalidation** st
 _Avoid_: Last-touched sha (a prose edit is not an attestation), current sha
 
 **Wiki policy**:
-The settings a team sharing a wiki should agree on, kept in `policy.json` in the **WikiTarget**'s wiki dir — the **Trunk** and the repair-recommendation thresholds. The counterpart to the home-dir registry, which holds only what is *personal* (the Review queue's growth cursor and **Reviewed-set**) or *machine-local* (`outputPath`). The dividing rule: if two developers sharing one wiki could legitimately disagree about it, it is registry state; otherwise it is policy. A key lives in exactly one of the two, so there is never precedence to resolve. Readable by the **Live endpoint**, which deliberately bypasses the registry (ADR-0020).
+The settings a team sharing a wiki should agree on, kept in `policy.json` in the **WikiTarget**'s wiki dir — the **Trunk** and the repair-recommendation thresholds. The counterpart to the home-dir registry, which holds only what is *personal* (**Planning** decisions) or *machine-local* (`outputPath`). The dividing rule: if two developers sharing one wiki could legitimately disagree about it, it is registry state; otherwise it is policy. A key lives in exactly one of the two, so there is never precedence to resolve. Readable by the **Live endpoint**, which deliberately bypasses the registry (ADR-0020).
 _Avoid_: Config (`~/.codewiki/config.json` is the registry — two files of that name is a support trap), settings, preferences (a preference is personal, which is the other file)
 
 **Trunk**:
@@ -279,8 +271,8 @@ A deterministic, serialized, 32,000-character view of the existing wiki used by 
 A personal, machine-local instruction to hide a proposed concept as already covered, deferred until relevant evidence changes, or not useful for this wiki. Only explicit decisions persist; draft plans never do. Duplicate decisions expire with their matched Page, defer decisions expire with their evidence hash, and not-useful decisions last until restored.
 
 **Proposal queue**:
-The durable, evidence-validated set of Planning proposals waiting for review or execution. Entries are `ready`, `approved`, `generating`, `covered`, `stale`, `deferred`, or `not-useful`; live Coverage, the Routing map, source hashes, Area structure, and Planning decisions decide which state is truthful. Review presets copy 8, 16, or 24 ready proposals into the Planning Module without widening an Agent prompt. Distinct from the **Review queue**, which is catch-up for Pages already created by ungated additive growth.
-_Avoid_: Review queue, backlog (the storage artifact is a backlog; the product concept is the Proposal queue)
+The durable, evidence-validated set of Planning proposals waiting for review or execution. Entries are `ready`, `approved`, `generating`, `covered`, `stale`, `deferred`, or `not-useful`; live Coverage, the Routing map, source hashes, Area structure, and Planning decisions decide which state is truthful. Review presets copy 8, 16, or 24 ready proposals into the Planning Module without widening an Agent prompt.
+_Avoid_: Review queue (a former surface for ungated additive growth; retired), backlog (the storage artifact is a backlog; the product concept is the Proposal queue)
 
 **Planning authorization**:
 A durable, explicit permission to generate a finite set of reviewed **Proposal queue** ids at their reviewed evidence hashes. It carries hard Page, Agent-call, estimated-token, elapsed-time, scope, concurrency, and failure bounds. Future scout output is never included; it pauses for review. Cancellation revokes unused approvals, restart never auto-resumes, and generated validated Pages survive both. See ADR-0038.

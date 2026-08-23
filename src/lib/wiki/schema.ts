@@ -43,8 +43,8 @@ export function roleOf(page: { type: PageType; role?: Role | null }): Role {
  * Where a page came from (ADR-0014). `outline` = the top-down outline pass;
  * `selection` = Feature 1's in-reader expand; `agent-expand` = Feature 2's
  * expand endpoint; `direct` = Direct authoring via the live endpoint
- * (ADR-0027 — the external agent wrote the page itself). Drives the "grown
- * by agents" catch-up band. Origin only: never rewritten on update.
+ * (ADR-0027 — the external agent wrote the page itself). Origin only: never
+ * rewritten on update.
  */
 export const PROVENANCE = [
   "outline",

@@ -1,5 +1,7 @@
 # Lag is the Page-level trust signal, and it replaces catch-up
 
+> **Amended (2026-08-23).** The catch-up deletion landed as an outright removal before Lag was built: no `/wiki/catchup` → `/wiki/drift` redirect, the Review queue was retired rather than rehomed to `/wiki/review` (ADR-0021), and `catchup/compute.ts` was deleted with it — the Lag implementation counts against the trunk order directly rather than reusing that engine. The Lag decision itself stands unchanged.
+
 > **Supersedes [ADR-0012](0012-monday-catchup-delta-view.md)** (catch-up is deleted; its engine survives), **rehomes the Review queue of [ADR-0021](0021-review-queue-for-autonomous-growth.md)** to `/wiki/review`, **depends on [ADR-0040](0040-freshness-anchors-are-trunk-only.md)** for trunk-only anchors, and **wires the repair-tool choice** ADR-0039 left to human judgment.
 
 At 20–30 commits/day a reader cannot tell whether the Page in front of them is one commit behind or a hundred. **Drift** answers *whether* cited code changed but not *how much has happened*; **Coverage** answers whether a Page exists at all. Neither answers "can I trust this right now?", and the honest answer to that question is a magnitude, not a state.

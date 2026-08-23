@@ -3,8 +3,8 @@
  *
  * Before the coarse policy moved inside the roll-up, each surface passed (or
  * silently omitted) its own `coarse` boolean: the sweep behind the sidebar and
- * the drift dashboard said `coarse: fm.type === "overview"`, while the reader,
- * the drift route, and catch-up passed nothing at all and got the fine-grained
+ * the drift dashboard said `coarse: fm.type === "overview"`, while the reader
+ * and the drift route passed nothing at all and got the fine-grained
  * roll-up. An Area Page with an edited citation therefore showed a green dot in
  * the sidebar and an amber banner in the reader, at the same moment, for the
  * same page.
@@ -23,7 +23,6 @@ import { splitPage } from "./frontmatter";
 import { captureReferenceHashes } from "./capture";
 import { checkDriftForPaths } from "./affected";
 import { checkAllPagesDetailed, checkPageDrift } from "./check";
-import { computeCatchup } from "@/lib/catchup/compute";
 import type { RefStatus } from "./classify";
 
 const TS_FILE = `export function login(user: string): boolean {
@@ -87,8 +86,7 @@ describe("every Drift surface reports one state per Page (COD-167)", () => {
    * The same page, read through each surface that reports a Page-level state.
    * `checkPageDrift` is what the reader (`wiki/[slug]`) and the drift route
    * call; `checkAllPagesDetailed` backs the sidebar and the drift dashboard;
-   * `checkDriftForPaths` backs the Live endpoint's `check_drift`; and
-   * `computeCatchup` backs the Monday-catchup delta view.
+   * `checkDriftForPaths` backs the Live endpoint's `check_drift`.
    */
   async function statesForEverySurface(slug: string): Promise<Record<string, RefStatus>> {
     const git = createFakeGit({ changedFiles: [CITED], headSha: "head5678" });
@@ -99,13 +97,11 @@ describe("every Drift surface reports one state per Page (COD-167)", () => {
     const sweep = await checkAllPagesDetailed(cwd, wikiDir, { git });
     const live = await checkDriftForPaths(cwd, wikiDir, [CITED], { git });
     if (!live.ok) throw new Error(`live endpoint failed: ${live.message}`);
-    const catchup = await computeCatchup(cwd, wikiDir, "abc1234", { git });
 
     return {
       reader: reader.state,
       sweep: sweep.find((row) => row.slug === slug)!.state,
       live: live.pages.find((page) => page.slug === slug)!.state,
-      catchup: catchup.affectedPages.find((page) => page.slug === slug)!.driftState,
     };
   }
 
@@ -118,7 +114,6 @@ describe("every Drift surface reports one state per Page (COD-167)", () => {
       reader: "fresh",
       sweep: "fresh",
       live: "fresh",
-      catchup: "fresh",
     });
   });
 
@@ -130,7 +125,6 @@ describe("every Drift surface reports one state per Page (COD-167)", () => {
       reader: "stale",
       sweep: "stale",
       live: "stale",
-      catchup: "stale",
     });
   });
 
@@ -145,7 +139,6 @@ describe("every Drift surface reports one state per Page (COD-167)", () => {
       reader: "fresh",
       sweep: "fresh",
       live: "fresh",
-      catchup: "fresh",
     });
   });
 
@@ -158,7 +151,6 @@ describe("every Drift surface reports one state per Page (COD-167)", () => {
       reader: "broken",
       sweep: "broken",
       live: "broken",
-      catchup: "broken",
     });
   });
 });

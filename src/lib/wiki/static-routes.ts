@@ -4,7 +4,6 @@
  * static route would shadow the page's legacy URL.
  */
 export const STATIC_WIKI_ROUTE_SLUGS = [
-  "catchup",
   "consolidate",
   "coverage",
   "drift",

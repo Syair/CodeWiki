@@ -27,7 +27,7 @@ test("every wiki route names itself with an h1", async ({ page }) => {
   // Plan and Graph both server-rendered zero headings before AUD-010, and a
   // route that renders its title only after hydration looks fine in a browser
   // while being nameless to anything that reads the document.
-  for (const route of ["/wiki/plan", "/wiki/graph", "/wiki/catchup", "/wiki/consolidate"]) {
+  for (const route of ["/wiki/plan", "/wiki/graph", "/wiki/consolidate"]) {
     await page.goto(route);
     await expect(page.locator("h1").first()).toBeAttached();
   }

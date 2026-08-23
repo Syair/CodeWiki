@@ -14,7 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join, parse, sep } from "node:path";
 import { samePath } from "./registry";
-import { loadReviewQueue } from "@/lib/catchup/load";
+import type { PlanningDecision } from "@/lib/wiki/planning-decisions";
 import {
   acquireExpandLock,
   releaseExpandLock,
@@ -89,6 +89,16 @@ describe("registry file handling", () => {
 
   const configPath = (): string => join(home, ".codewiki", "config.json");
 
+  /** A minimal, valid personal Planning decision keyed on `key`. */
+  const decision = (key: string): PlanningDecision => ({
+    key,
+    title: key,
+    type: "flow",
+    reason: "defer",
+    evidenceHash: "hash-" + key,
+    createdAt: "2026-01-01T00:00:00.000Z",
+  });
+
   it("recovers from an unparseable registry instead of failing every request", async () => {
     // `loadRegistry` gates every render and every route, so a corrupt file must
     // degrade to a fresh registry (with the bad bytes kept), never rethrow.
@@ -109,127 +119,20 @@ describe("registry file handling", () => {
   });
 
   it("composes concurrent mutations instead of silently dropping one", async () => {
-    // Two review-queue Accepts land as two overlapping POSTs. Read-modify-write
+    // Two Planning decisions land as two overlapping POSTs. Read-modify-write
     // without a critical section means both read the same snapshot and the
-    // second write discards the first acceptance.
+    // second write discards the first decision.
     const registry = await freshRegistry(projectDir);
     await registry.loadRegistry();
 
     await Promise.all([
-      registry.markPageReviewed(projectDir, "page-a"),
-      registry.markPageReviewed(projectDir, "page-b"),
+      registry.savePlanningDecision(projectDir, decision("page-a")),
+      registry.savePlanningDecision(projectDir, decision("page-b")),
     ]);
 
-    expect((await registry.getReviewedPageIds(projectDir)).sort()).toEqual([
-      "page-a",
-      "page-b",
-    ]);
-  });
-
-  it("persists a bulk review identity snapshot for queue reloads", async () => {
-    const registry = await freshRegistry(projectDir);
-    await registry.loadRegistry();
-    const wikiDir = join(projectDir, ".codewiki");
-    await mkdir(wikiDir, { recursive: true });
-    const existingId = "01J00000000000000000000000";
-    await writeFile(
-      join(wikiDir, "existing.mdx"),
-      [
-        "---",
-        `id: ${existingId}`,
-        "title: Existing",
-        "type: flow",
-        "provenance: direct",
-        "generated_at_sha: old0000",
-        "generated_at: 2026-06-01T00:00:00.000Z",
-        "---",
-        "",
-        "# Existing",
-        "",
-      ].join("\n"),
-      "utf8",
-    );
-
-    const marked = await registry.markReviewed(projectDir, "head0000");
-    expect(marked.reviewQueueBaselineIds).toEqual([existingId]);
-
-    const project = await registry.getProjectByPath(projectDir);
-    expect(project?.reviewQueueBaselineIds).toEqual([existingId]);
     expect(
-      await loadReviewQueue(wikiDir, undefined, project ?? undefined),
-    ).toEqual([]);
-
-    // A writer restamping the existing page remains out, while a genuinely
-    // new identity enters even when its generated_at is older than the marker.
-    await writeFile(
-      join(wikiDir, "existing.mdx"),
-      [
-        "---",
-        `id: ${existingId}`,
-        "title: Existing revised",
-        "type: flow",
-        "provenance: direct",
-        "generated_at_sha: new0000",
-        "generated_at: 2026-07-01T00:00:00.000Z",
-        "---",
-        "",
-        "# Existing revised",
-        "",
-      ].join("\n"),
-      "utf8",
-    );
-    const newId = "01J00000000000000000000001";
-    await writeFile(
-      join(wikiDir, "new-page.mdx"),
-      [
-        "---",
-        `id: ${newId}`,
-        "title: New page",
-        "type: flow",
-        "provenance: direct",
-        "generated_at_sha: old0000",
-        "generated_at: 2026-05-01T00:00:00.000Z",
-        "---",
-        "",
-        "# New page",
-        "",
-      ].join("\n"),
-      "utf8",
-    );
-    const refreshed = await registry.getProjectByPath(projectDir);
-    expect(
-      (await loadReviewQueue(wikiDir, undefined, refreshed ?? undefined)).map(
-        (item) => item.id,
-      ),
-    ).toEqual([newId]);
-
-    // Deleting and recreating the same slug mints a new identity, so the
-    // recreated page is a genuine post-baseline creation.
-    await rm(join(wikiDir, "existing.mdx"));
-    const recreatedId = "01J00000000000000000000002";
-    await writeFile(
-      join(wikiDir, "existing.mdx"),
-      [
-        "---",
-        `id: ${recreatedId}`,
-        "title: Existing recreated",
-        "type: flow",
-        "provenance: direct",
-        "generated_at_sha: old0000",
-        "generated_at: 2026-05-01T00:00:00.000Z",
-        "---",
-        "",
-        "# Existing recreated",
-        "",
-      ].join("\n"),
-      "utf8",
-    );
-    const afterRecreate = await registry.getProjectByPath(projectDir);
-    expect(
-      (await loadReviewQueue(wikiDir, undefined, afterRecreate ?? undefined))
-        .map((item) => item.id)
-        .sort(),
-    ).toEqual([newId, recreatedId].sort());
+      (await registry.getPlanningDecisions(projectDir)).map((d) => d.key).sort(),
+    ).toEqual(["page-a", "page-b"]);
   });
 
   it("refuses an output path CodeWiki could not own outright", async () => {
@@ -567,7 +470,7 @@ describe("registry file handling", () => {
    * separator from shell completion, a `..` from a script, a different case on
    * Windows/macOS. Under raw `===` each spelling became a *separate project*:
    * two entries for one directory, two wikis writing it, and per-user state
-   * (catch-up baseline, reviewed pages, planning decisions) split between them.
+   * (planning decisions, consolidation markers) split between them.
    */
   describe("project path identity", () => {
     /** Spellings of `projectDir` that name the same directory on any platform. */
@@ -673,16 +576,14 @@ describe("registry file handling", () => {
       const registry = await freshRegistry(projectDir);
       await registry.loadRegistry();
 
-      await registry.markPageReviewed(projectDir + sep, "page-a");
-      expect(await registry.getReviewedPageIds(projectDir)).toEqual(["page-a"]);
+      await registry.savePlanningDecision(projectDir + sep, decision("page-a"));
+      expect(
+        (await registry.getPlanningDecisions(projectDir)).map((d) => d.key),
+      ).toEqual(["page-a"]);
 
-      await registry.markReviewed(join(projectDir, "sub", ".."), "abc123");
-      expect((await registry.getProjectByPath(projectDir))?.lastReviewedSha).toBe(
-        "abc123",
-      );
-      // …and the documented coupling still fires: advancing the baseline clears
-      // the granular set, even though the two calls spelled the path differently.
-      expect(await registry.getReviewedPageIds(projectDir)).toEqual([]);
+      // …and a mutation under a third spelling still lands on the same entry.
+      await registry.removePlanningDecision(join(projectDir, "sub", ".."), "page-a");
+      expect(await registry.getPlanningDecisions(projectDir)).toEqual([]);
     });
 
     it("normalizes currentPath to the stored spelling", async () => {

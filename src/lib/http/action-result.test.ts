@@ -34,7 +34,7 @@ describe("readActionResponse", () => {
     expect(r).toEqual({ ok: false, error: "Request failed (500)" });
   });
 
-  it("surfaces a 200 body that reports its own failure (catchup needsConfirm)", async () => {
+  it("surfaces a 200 body that reports its own failure (needsConfirm)", async () => {
     // A 2xx with ok:false is success at the HTTP layer — the caller inspects data.
     const r = await readActionResponse<{ ok: boolean; needsConfirm: boolean }>(
       json({ ok: false, needsConfirm: true }),
