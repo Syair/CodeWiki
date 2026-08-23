@@ -67,7 +67,17 @@ export type RepositoryAccessPolicy =
  * (e.g. `{ stage: "scout", unit: "area:auth" }`). Values must be bounded
  * identifiers, never prompt or source content.
  */
-export type AgentAttribution = { stage: string; unit?: string };
+export type AgentAttribution = {
+  stage: string;
+  unit?: string;
+  /**
+   * This invocation belongs to a speculative lane (ADR-0036). The lane marks
+   * its own invokes rather than being metered through a second wrapper, so
+   * hidden cost stays separable from foreground cost while both draw on one
+   * capacity pool and report through one sink.
+   */
+  speculative?: boolean;
+};
 
 export type AgentInvokeOptions = {
   /** Working directory for the run. Defaults to process.cwd(). */

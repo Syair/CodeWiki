@@ -23,7 +23,6 @@
 
 import {
   resolveAgent as resolveAgentImpl,
-  type ResolveAgentResult,
 } from "@/lib/agents";
 import type { PageType } from "./schema";
 import {
@@ -59,6 +58,7 @@ import {
   type CoveragePlanResult,
 } from "./coverage-result";
 import type { WikiTarget } from "./target";
+import { createProjectAgentTelemetry } from "./agent-telemetry";
 import {
   persistPlanningThroughput,
   recordPlanningThroughput,
@@ -74,11 +74,7 @@ import { cancelScoutAhead, runScoutAhead } from "./scout-ahead";
 /* ------------------------------------------------------------------------ */
 
 export type PlanningLifecycleDeps = {
-  resolveAgent: (
-    agentId: string,
-    model?: string,
-    effort?: string,
-  ) => Promise<ResolveAgentResult>;
+  resolveAgent: typeof resolveAgentImpl;
   runBatch: (opts: StartBatchOptions) => Promise<void>;
   retryOnePage: (opts: Parameters<typeof retryOnePage>[0]) => Promise<void>;
   /** Live Coverage computation (COD-69) — injected so ops test with a stub report. */
@@ -132,7 +128,15 @@ export async function approveOutline(
   deps: PlanningLifecycleDeps = defaultDeps,
 ): Promise<PlanningResult> {
   const { cwd, wikiDir, agentId, pageIds } = input;
-  const resolved = await deps.resolveAgent(agentId, input.model, input.effort);
+  // One telemetry sink and one capacity pool for the whole approval: generation,
+  // and the scout-ahead lane that runs beside it, share both (COD-172).
+  const telemetry = createProjectAgentTelemetry({ projectPath: cwd });
+  const resolved = await deps.resolveAgent({
+    agentId,
+    model: input.model,
+    effort: input.effort,
+    policy: { capacityKey: cwd, onCall: telemetry.onCall },
+  });
   if (!resolved.ok) return agentError(resolved);
 
   const state = getState(cwd);
@@ -187,7 +191,13 @@ export async function approveOutline(
   newAbortController(cwd);
   transitionPhase(cwd, "batching");
 
-  const generation = deps.runBatch({ projectPath: cwd, agent: resolved.agent, cwd, wikiDir });
+  const generation = deps.runBatch({
+    projectPath: cwd,
+    agent: resolved.agent,
+    cwd,
+    wikiDir,
+    telemetry,
+  });
   void generation.catch((err) => {
       console.error("[outline-ops] batch runner crashed:", err);
       setError(cwd, err instanceof Error ? err.message : String(err));
@@ -231,7 +241,15 @@ export async function retryOutlinePage(
   deps: PlanningLifecycleDeps = defaultDeps,
 ): Promise<PlanningResult> {
   const { cwd, wikiDir, agentId, pageId } = input;
-  const resolved = await deps.resolveAgent(agentId, input.model, input.effort);
+  const resolved = await deps.resolveAgent({
+    agentId,
+    model: input.model,
+    effort: input.effort,
+    policy: {
+      capacityKey: cwd,
+      onCall: createProjectAgentTelemetry({ projectPath: cwd }).onCall,
+    },
+  });
   if (!resolved.ok) return agentError(resolved);
 
   const state = getState(cwd);

@@ -9,6 +9,8 @@ import { getDeepSeekCredential } from "./credentials";
 import { createDeepSeekAgent } from "./deepseek";
 import { detectAgents } from "./detect-cache";
 import type { AgentStatus } from "./detect";
+import { capacityLimitedAgent, configuredAgentCapacity } from "./capacity";
+import { meteredAgent, type AgentCall } from "./metered";
 
 /**
  * Resolve a catalog id — or, with no id, the first available agent — to an
@@ -36,14 +38,66 @@ export type ResolveAgentResult =
       message: string;
     };
 
-export async function resolveAgent(
-  agentId?: string,
-  model?: string,
-  effort?: string,
+/**
+ * The bounds and observation every resolved Agent carries (COD-172).
+ *
+ * These used to be wrapper stacks the pipelines built for themselves —
+ * `meteredAgent(capacityLimitedAgent(base, …), sink)` — which meant an Agent
+ * obtained any other way (fresh generation, grouped generation, Page refresh,
+ * expand, categorize, the consolidation judge) ran with no cap at all and
+ * reported nothing. Composing here makes an unbounded Agent unreachable
+ * through the normal resolution API.
+ *
+ * Repository access stays *off* this policy on purpose: ADR-0043 scopes it per
+ * invocation, not per Agent, so it remains an explicit `invoke` argument.
+ */
+export type AgentPolicy = {
+  /**
+   * The capacity pool this Agent draws from. Every pipeline working on one
+   * project passes the same key — that is what makes the configured cap global
+   * across foreground planning, generation, refresh, and scout-ahead rather
+   * than per-pipeline.
+   */
+  capacityKey: string;
+  /** Cap override; defaults to {@link configuredAgentCapacity}. */
+  capacityLimit?: number;
+  /**
+   * Where this Agent's invocations are reported. Supplied once, here, instead
+   * of by each caller wrapping what it was handed. Metering is applied whether
+   * or not a sink is given, so the shape of the returned Agent never depends
+   * on whether anyone is listening.
+   */
+  onCall?: (call: AgentCall, agent: { id: string; model: string | null }) => void;
+};
+
+/** Capacity inside, metering outside — so a reported `durationMs` includes the
+ *  time an invocation spent queued behind the cap, which is what a user waits. */
+function bounded(agent: Agent, policy: AgentPolicy): Agent {
+  return meteredAgent(
+    capacityLimitedAgent(agent, {
+      key: policy.capacityKey,
+      limit: policy.capacityLimit ?? configuredAgentCapacity(),
+    }),
+    (call) => policy.onCall?.(call, { id: agent.id, model: agent.model }),
+  );
+}
+
+export type ResolveAgentInput = {
+  agentId?: string;
+  model?: string;
+  effort?: string;
+  policy: AgentPolicy;
   /** Injectable for tests; omitted, detection runs (and is memoized). */
-  detected?: AgentStatus[],
+  detected?: AgentStatus[];
+};
+
+export async function resolveAgent(
+  input: ResolveAgentInput,
 ): Promise<ResolveAgentResult> {
-  const agents = detected ?? (await detectAgents());
+  const { agentId, model, effort, policy } = input;
+  const agents = input.detected ?? (await detectAgents());
+  const wrap = (result: ResolveAgentResult): ResolveAgentResult =>
+    result.ok ? { ok: true, agent: bounded(result.agent, policy) } : result;
   if (agentId === undefined) {
     const first = agents.find((a) => a.available);
     if (!first) {
@@ -53,7 +107,7 @@ export async function resolveAgent(
         message: "No configured Agent is available",
       };
     }
-    return bind(first, model, effort);
+    return wrap(await bind(first, model, effort));
   }
   const status = agents.find((a) => a.id === agentId);
   if (!status) {
@@ -69,7 +123,7 @@ export async function resolveAgent(
           : `Agent "${status.id}" not on PATH`,
     };
   }
-  return bind(status, model, effort);
+  return wrap(await bind(status, model, effort));
 }
 
 /** Validate the requested model and effort against the allowlist, then wrap it. */

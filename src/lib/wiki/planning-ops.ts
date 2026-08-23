@@ -75,6 +75,10 @@ import {
   type PlanningDecision,
 } from "./planning-decisions";
 import { readyBacklogDrafts, refreshProposalBacklog } from "./proposal-backlog";
+import {
+  createProjectAgentTelemetry,
+  type ProjectAgentTelemetry,
+} from "./agent-telemetry";
 import { activeScoutAheadSliceIds, runScoutAhead } from "./scout-ahead";
 import {
   agentError,
@@ -110,11 +114,7 @@ async function loadAreaOverview(wikiDir: string, slug: string): Promise<AreaOver
 }
 
 export type PlanningDeps = {
-  resolveAgent: (
-    agentId: string,
-    model?: string,
-    effort?: string,
-  ) => Promise<ResolveAgentResult>;
+  resolveAgent: typeof resolveAgentImpl;
   runPipeline: (opts: RunPipelineOptions) => Promise<void>;
   buildCoverageGraph: (target: WikiTarget) => Promise<CoverageGraph>;
   listPages: typeof listPagesWithFrontmatter;
@@ -209,6 +209,7 @@ function spawnPipeline(input: {
   existingPages: Awaited<ReturnType<typeof listPagesWithFrontmatter>>;
   preparedRun: PreparedPlanningRun;
   agent: Extract<ResolveAgentResult, { ok: true }>["agent"];
+  telemetry: ProjectAgentTelemetry;
   deps: PlanningDeps;
   reuseSurvey?: boolean;
 }): void {
@@ -228,6 +229,7 @@ function spawnPipeline(input: {
       existingPages: input.existingPages,
       preparedRun: input.preparedRun,
       reuseSurvey: input.reuseSurvey,
+      telemetry: input.telemetry,
     })
     .catch((error) => {
       console.error("[planning-ops] pipeline crashed:", error);
@@ -253,7 +255,14 @@ export async function startPlanning(
   const checkedBudgets = budgets(input);
   if (!checkedBudgets.ok) return checkedBudgets.result;
 
-  const resolved = await deps.resolveAgent(input.agentId, input.model, input.effort);
+  // One sink and one pool for the run and any lane beside it (COD-172).
+  const telemetry = createProjectAgentTelemetry({ projectPath: input.cwd });
+  const resolved = await deps.resolveAgent({
+    agentId: input.agentId,
+    model: input.model,
+    effort: input.effort,
+    policy: { capacityKey: input.cwd, onCall: telemetry.onCall },
+  });
   if (!resolved.ok) return agentError(resolved);
   const current = getState(input.cwd);
   if (!isTerminal(current.phase)) {
@@ -284,7 +293,7 @@ export async function startPlanning(
     const scope: PlanningScope = { kind: "bootstrap" };
     const preparedRun: PreparedPlanningRun = { kind: "bootstrap" };
     initialize(input.cwd, existingPages, scope, preparedRun, [], Date.now() - preparationStartedAt);
-    spawnPipeline({ ...input, existingPages, preparedRun, agent: resolved.agent, deps });
+    spawnPipeline({ ...input, existingPages, preparedRun, agent: resolved.agent, telemetry, deps });
     return ok(input.cwd);
   }
 
@@ -316,7 +325,7 @@ export async function startPlanning(
       planningDecisions,
       Date.now() - preparationStartedAt,
     );
-    spawnPipeline({ ...input, existingPages, preparedRun, agent: resolved.agent, deps });
+    spawnPipeline({ ...input, existingPages, preparedRun, agent: resolved.agent, telemetry, deps });
     return ok(input.cwd);
   }
 
@@ -595,7 +604,7 @@ export async function startPlanning(
     }
     return ok(input.cwd);
   }
-  spawnPipeline({ ...input, existingPages, preparedRun, agent: resolved.agent, deps });
+  spawnPipeline({ ...input, existingPages, preparedRun, agent: resolved.agent, telemetry, deps });
   return ok(input.cwd);
 }
 
@@ -651,7 +660,13 @@ export async function reproposePlanning(
   },
   deps: PlanningDeps = defaultDeps,
 ): Promise<PlanningResult> {
-  const resolved = await deps.resolveAgent(input.agentId, input.model, input.effort);
+  const telemetry = createProjectAgentTelemetry({ projectPath: input.cwd });
+  const resolved = await deps.resolveAgent({
+    agentId: input.agentId,
+    model: input.model,
+    effort: input.effort,
+    policy: { capacityKey: input.cwd, onCall: telemetry.onCall },
+  });
   if (!resolved.ok) return agentError(resolved);
   const state = getState(input.cwd);
   if (state.phase !== "review" && state.phase !== "error") {
@@ -685,6 +700,7 @@ export async function reproposePlanning(
     existingPages: state.existingPages,
     preparedRun: state.preparedRun,
     agent: resolved.agent,
+    telemetry,
     deps,
     reuseSurvey: true,
   });

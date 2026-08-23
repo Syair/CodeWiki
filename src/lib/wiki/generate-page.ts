@@ -343,6 +343,7 @@ export async function generatePage(
     const { stdout, stderr, code } = await agent.invoke(prompt, {
       cwd,
       signal: abortSignal,
+      attribution: { stage: "generation", unit: opts.overwriteSlug ?? topic },
       onChunk: (chunk) => {
         emit({ kind: "agent-stdout", data: chunk });
       },

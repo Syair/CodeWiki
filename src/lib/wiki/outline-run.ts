@@ -51,16 +51,11 @@ import {
   type PreparedPlanningRun,
   type PlanningProgressStage,
 } from "@/lib/wiki/outline-state";
-import {
-  avoidedInvocationRecord,
-  invocationRecordFromCall,
-} from "@/lib/wiki/planning-throughput";
+import { avoidedInvocationRecord } from "@/lib/wiki/planning-throughput";
 import { runScouts, proposeSliceScout, withScoutCache } from "@/lib/wiki/scout-run";
 import { updateFrontierAfterScouts } from "@/lib/wiki/frontier-update";
 import { scoutCacheDir } from "@/lib/wiki/layout";
-import { recordCall } from "@/lib/wiki/token-usage";
-import { meteredAgent } from "@/lib/agents";
-import { capacityLimitedAgent, configuredAgentCapacity } from "@/lib/agents/capacity";
+import type { ProjectAgentTelemetry } from "@/lib/wiki/agent-telemetry";
 import { mergeScoutProposals } from "@/lib/wiki/merge-run";
 import type { PageSummary } from "@/lib/wiki/read";
 import { findDuplicate } from "@/lib/wiki/expand";
@@ -114,6 +109,8 @@ export type RunPipelineOptions = {
   git?: GitPort;
   /** Fresh-wiki bootstrap seam for cache regression tests. */
   bootstrap?: typeof bootstrapCodeGraph;
+  /** The sink the resolved Agent reports through, so this run can claim it. */
+  telemetry?: ProjectAgentTelemetry;
 };
 
 /**
@@ -124,7 +121,7 @@ export type RunPipelineOptions = {
 export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void> {
   const {
     projectPath,
-    agent: baseAgent,
+    agent,
     cwd,
     wikiDir,
     existingPages,
@@ -174,22 +171,10 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
     }
   };
 
-  // Meter every agent call this pipeline makes into the run's *planning* bucket
-  // (survey / outline / scouts / merge). Wrapping the port here means each pass
-  // downstream stays untouched — it just uses `agent`. Estimated, not billed.
-  // Each call also lands in the bounded per-invocation cost log (COD-106),
-  // attributed by the stage labels the passes put on their invokes.
-  const agent = meteredAgent(
-    capacityLimitedAgent(baseAgent, { key: projectPath, limit: configuredAgentCapacity() }),
-    (call) => {
-      if (!stillOurs()) return;
-      recordCall(getState(projectPath).tokenUsage.planning, call);
-      recordPlanningThroughput(projectPath, {
-        kind: "invocation",
-        record: invocationRecordFromCall({ call, agent: baseAgent }),
-      });
-    },
-  );
+  // The Agent arrives capacity-limited and metered from resolution (COD-172);
+  // this pipeline only declares which run owns the telemetry it reports, so a
+  // superseded pipeline's draining children stop billing the new run.
+  opts.telemetry?.ownedBy(runId);
 
   // A Coverage- or Area-scoped run (COD-69/COD-71/COD-94) has an explicit target
   // set instead of a Survey, so it proceeds directly to scouts.
@@ -312,7 +297,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
                 record: avoidedInvocationRecord({
                   stage: "scout",
                   unit: sliceId,
-                  agent: baseAgent,
+                  agent,
                 }),
               });
             }

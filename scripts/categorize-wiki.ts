@@ -23,7 +23,7 @@ async function main() {
   const cwd = process.cwd();
   const wikiDir = process.argv[2] ?? join(cwd, ".codewiki");
 
-  const resolved = await resolveAgent();
+  const resolved = await resolveAgent({ policy: { capacityKey: cwd } });
   if (!resolved.ok) {
     console.error(`No coding agent available: ${resolved.message}`);
     process.exit(1);

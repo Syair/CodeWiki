@@ -323,6 +323,7 @@ async function invokeProposal(
   const result = await opts.agent.invoke(prompt, {
     cwd: opts.cwd,
     signal: opts.abortSignal,
+    attribution: { stage: "generation", unit: opts.slug },
     onChunk: opts.onAgentChunk,
   });
   if (opts.abortSignal?.aborted || result.code === 143) {
@@ -727,6 +728,7 @@ export async function refreshPages(
     const response = await agent.invoke(groupedRefreshPrompt(group), {
       cwd: opts.cwd,
       signal: opts.abortSignal,
+      attribution: { stage: "generation" },
       onChunk: opts.onAgentChunk,
     });
     if (opts.abortSignal?.aborted || response.code === 143) {

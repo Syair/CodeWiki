@@ -33,10 +33,8 @@ import {
   publish,
   type ResolvedAnchor,
 } from "@/lib/wiki/publication";
-import { invocationRecordFromCall } from "@/lib/wiki/planning-throughput";
-import { meteredAgent, type Agent } from "@/lib/agents";
-import { capacityLimitedAgent, configuredAgentCapacity } from "@/lib/agents/capacity";
-import { recordCall } from "@/lib/wiki/token-usage";
+import type { Agent } from "@/lib/agents";
+import type { ProjectAgentTelemetry } from "@/lib/wiki/agent-telemetry";
 import { rebalanceCategories } from "@/lib/wiki/category-service";
 import { loadPageDocs } from "@/lib/wiki/wiki-pages";
 import { joinPage } from "@/lib/drift/frontmatter";
@@ -365,6 +363,8 @@ export type StartBatchOptions = {
   commitBatch?: CommitWikiBatch;
   /** Proposal backlog persistence seam; injected by call-count tests. */
   updateBacklogStatus?: UpdateBacklogStatusFn;
+  /** The sink the resolved Agent reports through, so this run can claim it. */
+  telemetry?: ProjectAgentTelemetry;
 };
 
 async function runGroupedPages(input: {
@@ -476,7 +476,7 @@ export async function runBatch(
 ): Promise<void> {
   const {
     projectPath,
-    agent: baseAgent,
+    agent,
     cwd,
     wikiDir,
     generate = generatePage,
@@ -505,25 +505,10 @@ export async function runBatch(
   const runId = currentRunId(projectPath);
   const stillOurs = () => currentRunId(projectPath) === runId;
 
-  // Meter every per-page agent call into the run's *generation* bucket. Wrapping
-  // here covers all pages the pump launches — each `runOnePage` gets the metered
-  // agent. Estimated from prompt + output text (see `token-usage.ts`). Page
-  // invokes carry no attribution labels, so the cost log buckets them under
-  // the generation stage as a whole (COD-106).
-  const agent = meteredAgent(
-    capacityLimitedAgent(baseAgent, { key: projectPath, limit: configuredAgentCapacity() }),
-    (call) => {
-      recordCall(getState(projectPath).tokenUsage.generation, call);
-      recordPlanningThroughput(projectPath, {
-        kind: "invocation",
-        record: invocationRecordFromCall({
-          call,
-          agent: baseAgent,
-          fallbackStage: "generation",
-        }),
-      });
-    },
-  );
+  // The Agent arrives capacity-limited and metered from resolution (COD-172);
+  // per-page invokes label themselves `generation`, so the sink buckets their
+  // cost without this pump supplying a fallback stage.
+  opts.telemetry?.ownedBy(runId);
 
   const state = getState(projectPath);
   const queuedPages = state.batch.filter((page) => page.status === "queued");

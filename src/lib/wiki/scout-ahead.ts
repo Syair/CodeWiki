@@ -1,9 +1,6 @@
 import { mkdir, readFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { Agent } from "@/lib/agents";
-import { meteredAgent } from "@/lib/agents";
-import { capacityLimitedAgent, configuredAgentCapacity } from "@/lib/agents/capacity";
-import { recordCall } from "./token-usage";
 import { buildCoverageGraph } from "./coverage";
 import { scoutAheadPath, scoutCacheDir } from "./layout";
 import { atomicReplace } from "./atomic-file";
@@ -15,13 +12,8 @@ import {
   persistPlanningThroughput,
   recordPlanningThroughput,
 } from "./planning-throughput-service";
-import {
-  avoidedInvocationRecord,
-  invocationRecordFromCall,
-} from "./planning-throughput";
-import {
-  getState,
-} from "./outline-state";
+import { avoidedInvocationRecord } from "./planning-throughput";
+import { getState } from "./outline-state";
 import {
   proposeSliceScout,
   runScouts,
@@ -95,6 +87,24 @@ export function activeScoutAheadSliceIds(projectPath: string): string[] {
   return active && !active.controller.signal.aborted ? [...active.sliceIds] : [];
 }
 
+/**
+ * Tag every invocation of `agent` as belonging to the speculative lane, and
+ * count it. A marker, not a meter: the invocation still reports through the one
+ * sink composed at resolution.
+ */
+function speculativeLane(agent: Agent, onInvoke: () => void): Agent {
+  return {
+    ...agent,
+    invoke(prompt, opts = {}) {
+      onInvoke();
+      return agent.invoke(prompt, {
+        ...opts,
+        attribution: { ...(opts.attribution ?? { stage: "other" }), speculative: true },
+      });
+    },
+  };
+}
+
 export async function runScoutAhead(input: {
   projectPath: string;
   agent: Agent;
@@ -117,26 +127,13 @@ export async function runScoutAhead(input: {
   const startedAt = deps.now();
   let agentCalls = 0;
   let cacheHits = 0;
-  const agent = meteredAgent(
-    capacityLimitedAgent(input.agent, {
-      key: input.projectPath,
-      limit: configuredAgentCapacity(),
-    }),
-    (call) => {
-      agentCalls += 1;
-      recordCall(getState(input.projectPath).tokenUsage.planning, call);
-      // Speculative work is attributed like foreground work, marked so the
-      // summary can separate hidden cost from foreground cost (COD-106).
-      recordPlanningThroughput(input.projectPath, {
-        kind: "invocation",
-        record: invocationRecordFromCall({
-          call,
-          agent: input.agent,
-          speculative: true,
-        }),
-      });
-    },
-  );
+  // The Agent already draws on the project's capacity pool and reports through
+  // its telemetry sink (COD-172) — this lane only *marks* its invocations, so
+  // the summary can separate hidden cost from foreground cost while both share
+  // one pool and one sink (ADR-0036, COD-106).
+  const agent = speculativeLane(input.agent, () => {
+    agentCalls += 1;
+  });
   const finishTelemetry = async (metrics: {
     discarded: number;
     hiddenMs: number;

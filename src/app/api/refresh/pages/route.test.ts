@@ -34,10 +34,10 @@ vi.mock("@/lib/projects/registry", async (importOriginal) => ({
 }));
 vi.mock("@/lib/wiki/refresh-run", () => runs);
 vi.mock("@/lib/agents", () => ({
-  resolveAgent: (id: string) =>
-    id === "claude"
+  resolveAgent: ({ agentId }: { agentId?: string }) =>
+    agentId === "claude"
       ? { ok: true, agent: { id: "claude", invoke: vi.fn() } }
-      : { ok: false, reason: "unknown", message: `Unknown agent "${id}"` },
+      : { ok: false, reason: "unknown", message: `Unknown agent "${agentId}"` },
 }));
 
 const { POST, GET, DELETE } = await import("./route");

@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveAgent } from "./resolve";
+
+/** Every resolution needs a pool; these tests are about the choice, not the cap. */
+const POLICY = { capacityKey: "resolve-test" };
 import type { AgentStatus } from "./detect";
 
 const credential = vi.hoisted(() => ({ get: vi.fn() }));
@@ -54,47 +57,47 @@ afterEach(() => {
 
 describe("resolveAgent", () => {
   it("resolves a known, available id to an invokable agent", async () => {
-    const r = await resolveAgent("codex", undefined, undefined, AGENTS);
+    const r = await resolveAgent({ agentId: "codex", detected: AGENTS, policy: POLICY });
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.agent.id).toBe("codex");
   });
 
   it("reports an unknown id as unknown (callers map to not-found)", async () => {
-    expect(await resolveAgent("nope", undefined, undefined, AGENTS)).toMatchObject({
+    expect(await resolveAgent({ agentId: "nope", detected: AGENTS, policy: POLICY })).toMatchObject({
       ok: false,
       reason: "unknown",
     });
   });
 
   it("reports a known-but-off-PATH id as unavailable (conflict)", async () => {
-    expect(await resolveAgent("claude", undefined, undefined, AGENTS)).toMatchObject({
+    expect(await resolveAgent({ agentId: "claude", detected: AGENTS, policy: POLICY })).toMatchObject({
       ok: false,
       reason: "unavailable",
     });
   });
 
   it("defaults to the first available agent when no id is given", async () => {
-    const r = await resolveAgent(undefined, undefined, undefined, AGENTS);
+    const r = await resolveAgent({ detected: AGENTS, policy: POLICY });
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.agent.id).toBe("codex");
   });
 
   it("reports none-available when no id is given and nothing is on PATH", async () => {
     expect(
-      await resolveAgent(undefined, undefined, undefined, [status("claude", false)]),
+      await resolveAgent({ detected: [status("claude", false)], policy: POLICY }),
     ).toMatchObject({ ok: false, reason: "none-available" });
   });
 
   it("binds an allowlisted model to the resolved agent", async () => {
     const agents = [status("claude", true, CLAUDE_MODEL)];
-    const r = await resolveAgent("claude", "sonnet", undefined, agents);
+    const r = await resolveAgent({ agentId: "claude", model: "sonnet", detected: agents, policy: POLICY });
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.agent.model).toBe("sonnet");
   });
 
   it("rejects a model that isn't in the agent's allowlist", async () => {
     const agents = [status("claude", true, CLAUDE_MODEL)];
-    expect(await resolveAgent("claude", "gpt-4", undefined, agents)).toMatchObject({
+    expect(await resolveAgent({ agentId: "claude", model: "gpt-4", detected: agents, policy: POLICY })).toMatchObject({
       ok: false,
       reason: "unknown-model",
     });
@@ -102,7 +105,7 @@ describe("resolveAgent", () => {
 
   it("rejects a model for an agent that offers none", async () => {
     const agents = [status("codex", true)];
-    expect(await resolveAgent("codex", "opus", undefined, agents)).toMatchObject({
+    expect(await resolveAgent({ agentId: "codex", model: "opus", detected: agents, policy: POLICY })).toMatchObject({
       ok: false,
       reason: "unknown-model",
     });
@@ -110,18 +113,18 @@ describe("resolveAgent", () => {
 
   it("binds an allowlisted effort to a pinned model", async () => {
     const agents = [status("claude", true, CLAUDE_MODEL, CLAUDE_EFFORT)];
-    const r = await resolveAgent("claude", "sonnet", "medium", agents);
+    const r = await resolveAgent({ agentId: "claude", model: "sonnet", effort: "medium", detected: agents, policy: POLICY });
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.agent.effort).toBe("medium");
   });
 
   it("rejects effort without a pinned model or outside model support", async () => {
     const agents = [status("claude", true, CLAUDE_MODEL, CLAUDE_EFFORT)];
-    expect(await resolveAgent("claude", undefined, "low", agents)).toMatchObject({
+    expect(await resolveAgent({ agentId: "claude", effort: "low", detected: agents, policy: POLICY })).toMatchObject({
       ok: false,
       reason: "unknown-effort",
     });
-    expect(await resolveAgent("claude", "sonnet", "max", agents)).toMatchObject({
+    expect(await resolveAgent({ agentId: "claude", model: "sonnet", effort: "max", detected: agents, policy: POLICY })).toMatchObject({
       ok: false,
       reason: "unknown-effort",
     });
@@ -158,7 +161,7 @@ describe("resolveAgent", () => {
       },
     };
 
-    const resolved = await resolveAgent("deepseek", undefined, "high", [deepseek]);
+    const resolved = await resolveAgent({ agentId: "deepseek", effort: "high", detected: [deepseek], policy: POLICY });
     expect(resolved.ok).toBe(true);
     if (resolved.ok) {
       expect(resolved.agent.model).toBe("deepseek-v4-flash");

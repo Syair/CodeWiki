@@ -25,7 +25,7 @@ import {
   type Project,
 } from "@/lib/projects/registry";
 import { resolveAgent, type Agent } from "@/lib/agents";
-import type { WikiTarget } from "@/lib/wiki/target";
+import { resolveAppWikiTarget, type WikiTarget } from "@/lib/wiki/target";
 
 /**
  * A semantic failure the route seam maps to an HTTP status + JSON `{ error }`
@@ -135,17 +135,25 @@ export async function parseJson<T>(req: Request): Promise<T> {
  * bad model choice is a 400 (bad request), anything else — unavailable /
  * nothing on PATH — is a 409 (conflict). One home for the policy `resolveAgent`
  * leaves to its callers (see `@/lib/agents`).
+ *
+ * The capacity key is the resolved project, so a route-driven Agent (expand,
+ * categorize, the consolidation judge, Page refresh, fresh generation) queues
+ * behind the same global cap as a planning run instead of adding load on top
+ * of one (COD-172). No telemetry sink: these operations are not part of a
+ * planning run and have never reported into its cost log.
  */
 export async function requireAgent(
   agentId?: string,
   model?: string,
   effort?: string,
 ): Promise<Agent> {
-  const resolved = await resolveAgent(
-    agentId || undefined,
-    model || undefined,
-    effort || undefined,
-  );
+  const { cwd } = await resolveAppWikiTarget();
+  const resolved = await resolveAgent({
+    agentId: agentId || undefined,
+    model: model || undefined,
+    effort: effort || undefined,
+    policy: { capacityKey: cwd },
+  });
   if (!resolved.ok) {
     const status =
       resolved.reason === "unknown"
