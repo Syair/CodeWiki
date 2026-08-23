@@ -17,11 +17,8 @@ import { z } from "zod";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { markConsolidated } from "@/lib/projects/registry";
 import {
-  buildRoutingMap,
   loadOrBuildRoutingMap,
-  loadRoutingMap,
-  pageInputsFromDisk,
-  type RoutingMap,
+  loadOrBuildRoutingMapReadOnly,
 } from "@/lib/wiki/routing-map";
 import {
   proposeConsolidation,
@@ -58,24 +55,14 @@ import { validateAreaNames } from "@/lib/wiki/code-graph/area-naming";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/**
- * `loadOrBuildRoutingMap` without the persist. The load-or-build idiom (COD-47)
- * rebuilds *and writes* a missing map, which is right for the writers that call
- * it — and wrong under a GET: a safe method must not `mkdir` a `.codewiki/`
- * into a repo whose wiki was never generated just because someone opened the
- * Consolidate tab. The rebuild itself is cheap and the map is derivable from
- * frontmatter (ADR-0013), so a read can simply keep its copy in memory.
- */
-async function readRoutingMap(wikiDir: string): Promise<RoutingMap> {
-  return (
-    (await loadRoutingMap(wikiDir)) ??
-    buildRoutingMap(await pageInputsFromDisk(wikiDir))
-  );
-}
-
 export async function GET() {
   const { wikiDir, project } = await resolveAppWikiTarget();
-  const map = await readRoutingMap(wikiDir);
+  // Read-only seam, not load-or-build: a safe method must not `mkdir` a
+  // `.codewiki/` into a repo whose wiki was never generated just because
+  // someone opened the Consolidate tab. Going through the named seam also
+  // fingerprint-checks the persisted map, so an out-of-date index.json is
+  // rebuilt in memory rather than served because the file happens to exist.
+  const map = await loadOrBuildRoutingMapReadOnly(wikiDir);
   const status = consolidationStatus(map, project?.lastConsolidatedPageCount ?? null);
   const proposal = enrichProposal(proposeConsolidation(map), map);
   return NextResponse.json({ status, proposal });
@@ -151,7 +138,7 @@ export async function POST(req: Request) {
       // to whatever rows it is showing; rows that no longer match simply stay
       // unjudged.
       const agent = await requireAgent(body.agentId, body.model, body.effort);
-      const map = await readRoutingMap(wikiDir);
+      const map = await loadOrBuildRoutingMapReadOnly(wikiDir);
       const proposal = enrichProposal(proposeConsolidation(map), map);
       const outcome = await judgeConsolidation({
         proposal,

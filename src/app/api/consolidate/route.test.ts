@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,6 +18,22 @@ vi.mock("@/lib/projects/registry", async (importOriginal) => ({
 }));
 
 const { GET } = await import("./route");
+const { writeRoutingMap } = await import("@/lib/wiki/routing-map");
+const { routingMapPath } = await import("@/lib/wiki/layout");
+
+const page = (id: string, title: string) =>
+  [
+    "---",
+    `id: ${id}`,
+    `title: ${title}`,
+    "type: module",
+    "generated_at_sha: abc1234",
+    "references: []",
+    "---",
+    "",
+    `${title} body.`,
+    "",
+  ].join("\n");
 
 let root: string;
 let wikiDir: string;
@@ -62,19 +78,6 @@ describe("GET /api/consolidate", () => {
   it("keeps content and project metadata on the resolved target after a switch", async () => {
     await mkdir(wikiDir, { recursive: true });
     await mkdir(otherWikiDir, { recursive: true });
-    const page = (id: string, title: string) =>
-      [
-        "---",
-        `id: ${id}`,
-        `title: ${title}`,
-        "type: module",
-        "generated_at_sha: abc1234",
-        "references: []",
-        "---",
-        "",
-        `${title} body.`,
-        "",
-      ].join("\n");
     await writeFile(join(wikiDir, "project-a.mdx"), page("PAGE_A", "Project A"));
     await writeFile(join(otherWikiDir, "project-b.mdx"), page("PAGE_B", "Project B"));
     await writeFile(join(otherWikiDir, "project-b-two.mdx"), page("PAGE_B2", "Project B two"));
@@ -107,5 +110,37 @@ describe("GET /api/consolidate", () => {
     expect(body.status).toMatchObject({ currentCount: 1, baseline: 7 });
     expect(body.proposal).toBeDefined();
     expect(registry.getCurrentProject).not.toHaveBeenCalled();
+  });
+  it("counts pages a stale persisted map has not seen yet, without rewriting it", async () => {
+    // The read path used to serve any persisted index.json merely because the
+    // file existed, so a page written after the last rebuild was invisible to
+    // the accumulation status. The read-only seam fingerprint-checks the map
+    // and rebuilds it in memory instead.
+    await mkdir(wikiDir, { recursive: true });
+    await writeFile(join(wikiDir, "one.mdx"), page("PAGE_ONE", "One"));
+    await writeRoutingMap(wikiDir);
+    const before = await readFile(routingMapPath(wikiDir), "utf8");
+    await writeFile(join(wikiDir, "two.mdx"), page("PAGE_TWO", "Two"));
+
+    const body = (await (await GET()).json()) as {
+      status: { currentCount: number };
+    };
+
+    expect(body.status.currentCount).toBe(2);
+    expect(await readFile(routingMapPath(wikiDir), "utf8")).toBe(before);
+  });
+
+  it("answers from a current persisted map without rewriting it", async () => {
+    await mkdir(wikiDir, { recursive: true });
+    await writeFile(join(wikiDir, "one.mdx"), page("PAGE_ONE", "One"));
+    await writeRoutingMap(wikiDir);
+    const before = await readFile(routingMapPath(wikiDir), "utf8");
+
+    const body = (await (await GET()).json()) as {
+      status: { currentCount: number };
+    };
+
+    expect(body.status.currentCount).toBe(1);
+    expect(await readFile(routingMapPath(wikiDir), "utf8")).toBe(before);
   });
 });
