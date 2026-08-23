@@ -65,7 +65,7 @@ import {
 } from "./planning-throughput-service";
 import {
   refreshProposalBacklog,
-  updateProposalBacklogStatus,
+  transitionProposals,
 } from "./proposal-backlog";
 import { cancelScoutAhead, runScoutAhead } from "./scout-ahead";
 
@@ -453,7 +453,7 @@ export async function approveOutlineWithBacklog(
   const result = await approveOutline(input, deps);
   if (result.ok) {
     try {
-      await updateProposalBacklogStatus(input.wikiDir, input.pageIds, "approved");
+      await transitionProposals(input.wikiDir, input.pageIds, "approve");
     } catch (error) {
       console.error("[outline-ops] failed to mark proposal backlog approved:", error);
     }

@@ -458,11 +458,12 @@ describe("runBatch", () => {
     expect(s.batch.filter((p) => p.status === "done").map((p) => p.id).sort()).toEqual(["a", "c"]);
   });
 
-  it("persists the retryable approved status exactly once after generation failure", async () => {
+  it("records the retryable failure transition exactly once after generation failure", async () => {
     seedBatch([queued("bad")]);
-    const statuses: string[] = [];
-    const updateBacklogStatus = vi.fn<UpdateBacklogStatusFn>(async (_wikiDir, _ids, status) => {
-      statuses.push(status);
+    const moves: string[] = [];
+    const updateBacklogStatus = vi.fn<UpdateBacklogStatusFn>(async (_wikiDir, _ids, transition) => {
+      moves.push(transition);
+      return { applied: [], refused: [] };
     });
 
     await runBatch({
@@ -479,10 +480,12 @@ describe("runBatch", () => {
       updateBacklogStatus,
     });
 
-    expect(statuses).toEqual(["generating", "approved"]);
+    // `fail` returns the entry to `approved`, not `ready`: a failure inside an
+    // authorization may retry without being re-approved (ADR-0038).
+    expect(moves).toEqual(["start", "fail"]);
     expect(updateBacklogStatus).toHaveBeenCalledTimes(2);
     expect(
-      updateBacklogStatus.mock.calls.filter(([, , status]) => status === "approved"),
+      updateBacklogStatus.mock.calls.filter(([, , transition]) => transition === "fail"),
     ).toHaveLength(1);
     expect(getState(PROJECT).batch[0]).toMatchObject({
       status: "failed",

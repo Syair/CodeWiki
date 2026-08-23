@@ -12,7 +12,8 @@ import {
   readProposalBacklog,
   readyBacklogDrafts,
   refreshProposalBacklog,
-  updateProposalBacklogStatus,
+  transitionProposalBacklog,
+  transitionProposals,
 } from "./proposal-backlog";
 import { buildRoutingMap } from "./routing-map";
 import type { ScoutResult } from "./scout-run";
@@ -114,7 +115,7 @@ describe("proposal backlog persistence", () => {
     expect(await readProposalBacklog(wikiDir)).toEqual([]);
   });
 
-  it("serializes concurrent per-Page status changes without losing siblings", async () => {
+  it("serializes concurrent per-Page transitions without losing siblings", async () => {
     const a = slice("area:a", "src/a.ts", "src/a-context.ts");
     const b = slice("area:b", "src/b.ts", "src/b-context.ts");
     const drafts = await persistMergedProposals({
@@ -123,9 +124,10 @@ describe("proposal backlog persistence", () => {
       scouts: [scout(a.id), scout(b.id)], slices: [a, b],
     });
 
+    await transitionProposals(wikiDir, [drafts[0].id], "approve");
     await Promise.all([
-      updateProposalBacklogStatus(wikiDir, [drafts[0].id], "generating"),
-      updateProposalBacklogStatus(wikiDir, [drafts[1].id], "approved"),
+      transitionProposals(wikiDir, [drafts[0].id], "start"),
+      transitionProposals(wikiDir, [drafts[1].id], "approve"),
     ]);
     const entries = await readProposalBacklog(wikiDir);
     expect(entries.find((entry) => entry.id === drafts[0].id)?.status).toBe("generating");
@@ -363,9 +365,10 @@ describe("selective freshness", () => {
       cwd, wikiDir, map: buildRoutingMap([]), liveGapFiles: [], slices: [a], decisions: [],
     });
     expect(refreshed[0].status).toBe("covered");
-    await updateProposalBacklogStatus(wikiDir, [draft.id], "approved");
+    await transitionProposals(wikiDir, [draft.id], "reclaim");
+    await transitionProposals(wikiDir, [draft.id], "approve");
     expect((await readProposalBacklog(wikiDir))[0].status).toBe("approved");
-    await updateProposalBacklogStatus(wikiDir, [draft.id], "generating");
+    await transitionProposals(wikiDir, [draft.id], "start");
     expect((await readProposalBacklog(wikiDir))[0].status).toBe("generating");
     refreshed = await refreshProposalBacklog({
       cwd, wikiDir, map: buildRoutingMap([]), liveGapFiles: ["src/a.ts"],
@@ -417,5 +420,107 @@ describe("selective freshness", () => {
 
     expect(refreshed.find((entry) => entry.title === "A flow")?.status).toBe("stale");
     expect(refreshed.find((entry) => entry.title === "B flow")?.status).toBe("ready");
+  });
+});
+
+describe("the backlog as a state machine (COD-171, ADR-0038)", () => {
+  const seed = async () => {
+    const a = slice("area:a", "src/a.ts", "src/a-context.ts");
+    const [draft] = await persistMergedProposals({
+      cwd, wikiDir,
+      proposals: [proposal("A flow", a.id, "src/a.ts")],
+      scouts: [scout(a.id)], slices: [a],
+    });
+    return { a, id: draft.id };
+  };
+  const statusOf = async (id: string) =>
+    (await readProposalBacklog(wikiDir)).find((entry) => entry.id === id)?.status;
+
+  it("refuses an illegal move and leaves the entry where it was", async () => {
+    const { id } = await seed();
+
+    const result = await transitionProposals(wikiDir, [id], "start");
+
+    expect(result.applied).toEqual([]);
+    expect(result.refused).toEqual([
+      { id, transition: "start", status: "ready", reason: "illegal" },
+    ]);
+    expect(await statusOf(id)).toBe("ready");
+  });
+
+  it("reports an id that is not in the backlog rather than inventing one", async () => {
+    const result = await transitionProposals(wikiDir, ["proposal-ghost"], "complete");
+
+    expect(result.refused).toEqual([
+      { id: "proposal-ghost", transition: "complete", reason: "unknown" },
+    ]);
+    expect(await readProposalBacklog(wikiDir)).toEqual([]);
+  });
+
+  it("refuses a move decided against a status another writer has since changed", async () => {
+    const { id } = await seed();
+    await transitionProposals(wikiDir, [id], "approve");
+    await transitionProposals(wikiDir, [id], "start");
+
+    // A recovery pass that read `approved` before the runner claimed the entry.
+    const result = await transitionProposalBacklog(wikiDir, [
+      { id, transition: "reclaim", expect: "approved" },
+    ]);
+
+    expect(result.refused).toEqual([
+      { id, transition: "reclaim", status: "generating", reason: "superseded" },
+    ]);
+    expect(await statusOf(id)).toBe("generating");
+  });
+
+  it("does not recover an entry a runner claimed while revalidation was hashing", async () => {
+    // The real race: `refreshProposalBacklog` hashes every source file outside
+    // the write queue, so an entry it observed as `approved` can be claimed by
+    // a batch runner before the derived moves are applied. Recovering it would
+    // hand the same proposal to review while an Agent is writing its Page.
+    const { a, id } = await seed();
+    await transitionProposals(wikiDir, [id], "approve");
+
+    const refreshing = refreshProposalBacklog({
+      cwd, wikiDir, map: buildRoutingMap([]), liveGapFiles: ["src/a.ts"],
+      slices: [a], decisions: [],
+      readSourceFile: async (path) => {
+        await transitionProposals(wikiDir, [id], "start");
+        return readFile(join(cwd, path), "utf8");
+      },
+    });
+    await refreshing;
+
+    expect(await statusOf(id)).toBe("generating");
+  });
+
+  it("still recovers an entry left generating by a stopped process", async () => {
+    const { a, id } = await seed();
+    await transitionProposals(wikiDir, [id], "approve");
+    await transitionProposals(wikiDir, [id], "start");
+
+    const refreshed = await refreshProposalBacklog({
+      cwd, wikiDir, map: buildRoutingMap([]), liveGapFiles: ["src/a.ts"],
+      slices: [a], decisions: [],
+    });
+
+    expect(refreshed.find((entry) => entry.id === id)?.status).toBe("ready");
+  });
+
+  it("keeps a written Page covered when its unrelated source files change", async () => {
+    const { a, id } = await seed();
+    await transitionProposals(wikiDir, [id], "approve");
+    await transitionProposals(wikiDir, [id], "start");
+    await transitionProposals(wikiDir, [id], "complete");
+    await writeFile(join(cwd, "src/a-context.ts"), "rewritten context", "utf8");
+
+    const refreshed = await refreshProposalBacklog({
+      cwd, wikiDir, map: buildRoutingMap([]), liveGapFiles: ["src/a.ts"],
+      slices: [a], decisions: [],
+    });
+
+    // `stale` is illegal from `covered`, so the derivation proposes nothing and
+    // the finished work survives an edit that has nothing to do with it.
+    expect(refreshed.find((entry) => entry.id === id)?.status).toBe("covered");
   });
 });

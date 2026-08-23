@@ -12,17 +12,23 @@ import type { EvidenceProposedPage } from "./merge-run";
 import type { RoutingMap } from "./routing-map";
 import type { ScoutResult } from "./scout-run";
 import { hashSliceFiles } from "./scout-cache";
+import {
+  applyTransition,
+  BACKLOG_STATUSES,
+  canApply,
+  type ProposalBacklogStatus,
+  type ProposalTransition,
+} from "./proposal-status";
+
+export {
+  BACKLOG_STATUSES,
+  canApply as canApplyProposalTransition,
+  TRANSITIONS as PROPOSAL_TRANSITIONS,
+  mayInvokeAgent,
+} from "./proposal-status";
+export type { ProposalBacklogStatus, ProposalTransition } from "./proposal-status";
 
 export const PLANNING_BACKLOG_VERSION = 1;
-
-export type ProposalBacklogStatus =
-  | "ready"
-  | "approved"
-  | "generating"
-  | "covered"
-  | "stale"
-  | "deferred"
-  | "not-useful";
 
 export type ProposalBacklogEntry = DraftPage & {
   status: ProposalBacklogStatus;
@@ -38,15 +44,7 @@ export type ProposalBacklogEntry = DraftPage & {
 type BacklogFile = { version: number; entries: ProposalBacklogEntry[] };
 export type ProposalBacklogSourceReader = (path: string) => Promise<string>;
 
-const BACKLOG_STATUSES = new Set<ProposalBacklogStatus>([
-  "ready",
-  "approved",
-  "generating",
-  "covered",
-  "stale",
-  "deferred",
-  "not-useful",
-]);
+const KNOWN_STATUSES = new Set<string>(BACKLOG_STATUSES);
 
 function stable(value: unknown): string {
   return createHash("sha256").update(JSON.stringify(value), "utf8").digest("hex");
@@ -87,7 +85,7 @@ function isEntry(value: unknown): value is ProposalBacklogEntry {
     typeof entry.title === "string" &&
     typeof entry.topic === "string" &&
     typeof entry.status === "string" &&
-    BACKLOG_STATUSES.has(entry.status as ProposalBacklogStatus) &&
+    KNOWN_STATUSES.has(entry.status) &&
     Array.isArray(entry.sourceFiles) &&
     Array.isArray(entry.candidate_references) &&
     Boolean(entry.evidence) &&
@@ -227,16 +225,16 @@ export async function persistMergedProposals(input: {
   return [...draftsById.values()];
 }
 
-function decisionStatus(
+function decisionTransition(
   entry: ProposalBacklogEntry,
   decisions: readonly PlanningDecision[],
   map: RoutingMap,
-): ProposalBacklogStatus | null {
+): ProposalTransition | null {
   const decision = activeDecisionFor(decisions, entry, map);
   if (!decision) return null;
-  if (decision.reason === "defer") return "deferred";
-  if (decision.reason === "not-useful") return "not-useful";
-  return "covered";
+  if (decision.reason === "defer") return "defer";
+  if (decision.reason === "not-useful") return "dismiss";
+  return "cover";
 }
 
 function sourceHashesEqual(a: Record<string, string>, b: Record<string, string>): boolean {
@@ -294,76 +292,139 @@ export async function refreshProposalBacklog(input: {
   const readSourceFile = input.readSourceFile ?? ((path: string) =>
     readFile(join(input.cwd, path), "utf8"));
   const currentSourceSnapshot = await hashSliceFiles(sourceFiles, readSourceFile);
-  const statusById = new Map<string, ProposalBacklogStatus>();
+  const moves: ProposalBacklogMove[] = [];
   for (const entry of snapshot) {
     const currentHashes = sourceHashesFor(currentSourceSnapshot, entry.sourceFiles);
-    let status = entry.status;
-    if (!sourceHashesEqual(entry.sourceHashes, currentHashes)) {
-      status = "stale";
-    } else if (entry.evidence?.sourceSliceIds.some((sliceId) => {
-      const slice = sliceById.get(sliceId);
-      return slice && entry.localEvidenceHashes[sliceId] !== localEvidenceHash(slice);
-    })) {
-      status = "stale";
-    } else if (entry.evidence?.areaIds.some((areaId) => {
-      if (!input.forcedParentByArea || !(areaId in input.forcedParentByArea)) return false;
-      return input.forcedParentByArea[areaId] !== entry.forcedParent;
-    })) {
-      status = "stale";
-    } else if (
-      entry.evidence?.targetFiles.length &&
-      entry.evidence.targetFiles.every((path) => !gaps.has(path))
-    ) {
-      status = "covered";
-    } else {
-      const decided = decisionStatus(entry, input.decisions, input.map);
-      if (decided) status = decided;
-      else if (plausiblyOverlapsCurrentWiki(entry, input.map) && findDuplicate(input.map, entry.title)) {
-        status = "covered";
-      } else if (status !== "ready") {
-        // A process may have stopped after approval/generation started. If live
-        // truth still says the proposal is a fresh gap, return it to review.
-        status = "ready";
+    const transition = ((): ProposalTransition | null => {
+      if (!sourceHashesEqual(entry.sourceHashes, currentHashes)) return "stale";
+      if (entry.evidence?.sourceSliceIds.some((sliceId) => {
+        const slice = sliceById.get(sliceId);
+        return slice && entry.localEvidenceHashes[sliceId] !== localEvidenceHash(slice);
+      })) return "stale";
+      if (entry.evidence?.areaIds.some((areaId) => {
+        if (!input.forcedParentByArea || !(areaId in input.forcedParentByArea)) return false;
+        return input.forcedParentByArea[areaId] !== entry.forcedParent;
+      })) return "stale";
+      if (
+        entry.evidence?.targetFiles.length &&
+        entry.evidence.targetFiles.every((path) => !gaps.has(path))
+      ) return "cover";
+      const decided = decisionTransition(entry, input.decisions, input.map);
+      if (decided) return decided;
+      if (plausiblyOverlapsCurrentWiki(entry, input.map) && findDuplicate(input.map, entry.title)) {
+        return "cover";
       }
-    }
-    statusById.set(entry.id, status);
+      // A process may have stopped after approval or generation started. If
+      // live truth still says the proposal is a fresh gap, return it to review.
+      return "reclaim";
+    })();
+    // Legality against the status this was decided from, so an entry that is
+    // already where the rules want it proposes nothing. `expect` then carries
+    // that status into the write queue: this pass hashes every source file
+    // outside the queue, and an entry a batch runner claimed while that ran
+    // must keep the claim, not be recovered out from under it (ADR-0038).
+    if (!transition || !canApply(entry.status, transition)) continue;
+    moves.push({ id: entry.id, transition, expect: entry.status });
   }
 
-  const path = planningBacklogPath(input.wikiDir);
-  return enqueueBacklogWrite(input.wikiDir, async () => {
-    const entries = await readProposalBacklog(input.wikiDir);
+  await transitionProposalBacklog(input.wikiDir, moves, now);
+  return readProposalBacklog(input.wikiDir);
+}
+
+/** One named move against one entry. */
+export type ProposalBacklogMove = {
+  id: string;
+  transition: ProposalTransition;
+  /**
+   * The status the move was decided against. When the live entry has since
+   * moved on, the move is refused as superseded rather than applied on top of
+   * a decision another writer made first.
+   */
+  expect?: ProposalBacklogStatus;
+};
+
+export type ProposalMoveRefusal = {
+  id: string;
+  transition: ProposalTransition;
+  /** Live status at the time of the refusal; absent when the id is unknown. */
+  status?: ProposalBacklogStatus;
+  reason: "illegal" | "superseded" | "unknown";
+};
+
+export type ProposalTransitionResult = {
+  applied: string[];
+  refused: ProposalMoveRefusal[];
+};
+
+/**
+ * Apply named transitions to backlog entries, atomically against every other
+ * backlog writer.
+ *
+ * Legality is checked here rather than at the call site, and against the entry
+ * as read *inside* the write queue — the only place the live status is
+ * knowable. That is what makes the two guards meaningful: `illegal` says the
+ * rules forbid the move, `superseded` says another writer legitimately got
+ * there first. Neither throws; a refused move leaves its entry untouched and
+ * is reported for the caller to log.
+ */
+export async function transitionProposalBacklog(
+  wikiDir: string,
+  moves: readonly ProposalBacklogMove[],
+  now = new Date().toISOString(),
+): Promise<ProposalTransitionResult> {
+  if (moves.length === 0) return { applied: [], refused: [] };
+  const path = planningBacklogPath(wikiDir);
+  return enqueueBacklogWrite(wikiDir, async () => {
+    const entries = await readProposalBacklog(wikiDir);
+    const byId = new Map(entries.map((entry) => [entry.id, entry]));
+    const result: ProposalTransitionResult = { applied: [], refused: [] };
     let changed = false;
-    for (const entry of entries) {
-      const status = statusById.get(entry.id);
-      if (status === undefined || status === entry.status) continue;
-      entry.status = status;
+    for (const move of moves) {
+      const entry = byId.get(move.id);
+      if (!entry) {
+        result.refused.push({ id: move.id, transition: move.transition, reason: "unknown" });
+        continue;
+      }
+      if (move.expect !== undefined && move.expect !== entry.status) {
+        result.refused.push({
+          id: move.id,
+          transition: move.transition,
+          status: entry.status,
+          reason: "superseded",
+        });
+        continue;
+      }
+      const next = applyTransition(entry.status, move.transition);
+      if (next === null) {
+        result.refused.push({
+          id: move.id,
+          transition: move.transition,
+          status: entry.status,
+          reason: "illegal",
+        });
+        continue;
+      }
+      result.applied.push(move.id);
+      if (next === entry.status) continue;
+      entry.status = next;
       entry.updatedAt = now;
       changed = true;
     }
     if (changed) await writeBacklogFile(path, entries);
-    return entries;
+    return result;
   });
 }
 
-export async function updateProposalBacklogStatus(
+/** Apply one transition to several entries. */
+export function transitionProposals(
   wikiDir: string,
   ids: readonly string[],
-  status: ProposalBacklogStatus,
-): Promise<void> {
-  const wanted = new Set(ids);
-  const path = planningBacklogPath(wikiDir);
-  await enqueueBacklogWrite(wikiDir, async () => {
-    const entries = await readProposalBacklog(wikiDir);
-    const now = new Date().toISOString();
-    let changed = false;
-    for (const entry of entries) {
-      if (!wanted.has(entry.id)) continue;
-      entry.status = status;
-      entry.updatedAt = now;
-      changed = true;
-    }
-    if (changed) await writeBacklogFile(path, entries);
-  });
+  transition: ProposalTransition,
+): Promise<ProposalTransitionResult> {
+  return transitionProposalBacklog(
+    wikiDir,
+    [...new Set(ids)].map((id) => ({ id, transition })),
+  );
 }
 
 export function readyBacklogDrafts(
