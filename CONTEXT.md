@@ -19,8 +19,12 @@ The full set of pages plus their *link* relationships — cross-links between pa
 _Avoid_: Wiki tree, doc tree (the link graph is not the navigation tree)
 
 **Knowledge graph view**:
-The force-directed *visual rendering* of the **Page graph** — a full-canvas reader route where nodes are Pages (colored by type) and edges are page→page relationships. It is **page-centric**: code is never a first-class node, only a **Reference** target or **Reverse index** key surfaced on demand (ADR-0016). It serves a human co-equal comprehension+navigation job (see the codebase's shape; click a node to travel). Distinct from the **Page graph** itself (the data) and from agent traversal of that data (the **Routing map** / live endpoint).
-_Avoid_: Code graph, dependency graph (it does not index code files); call-graph
+The force-directed *visual rendering* of the **Page graph** laid against the **Navigation forest** — a full-canvas maintenance view whose job is diagnostic: surface **Graph finding**s, with the canvas as their evidence. It is **page-centric**: code is never a first-class node, only a **Reference** target or **Reverse index** key surfaced on demand (ADR-0016). It is read-only toward structure — every corrective action lives on its owning gated surface (**Consolidation**, the drift dashboard), and the view projects those surfaces' own detectors rather than computing a rival opinion. Exploration chrome (search, click a node to travel) survives incidentally but charters nothing. Distinct from the **Page graph** itself (the data) and from agent traversal of that data (the **Routing map** / live endpoint).
+_Avoid_: Code graph, dependency graph (it does not index code files); call-graph; exploration surface / "co-equal navigation" (the retired charter)
+
+**Graph finding**:
+A computed, actionable observation about the wiki's shape that the **Knowledge graph view** surfaces in its findings rail, each deep-linking to the gated surface that owns its action. Structural kinds are *projections* of **Consolidation**'s own detector — *misfiled* (a re-parent candidate) and *near-duplicate* (a merge candidate) — never a second detector that could disagree with it. *Stale hub* composes two existing signals: a page with high inbound links whose **Drift** state is stale or broken, the "fix this first" ordering. Related-but-unlinked kinship and disconnected clusters remain visible as evidence layers but are not findings until an add-link action exists to own them.
+_Avoid_: Issue, violation, error (a finding is advisory evidence, not a failure); insight
 
 **Flow**:
 A page type. Cross-cutting narrative explaining how a behavior unfolds across the codebase (e.g., "Login flow", "Request lifecycle", "Data pipeline"). Highest-priority page type — this is where the mental model lives.
@@ -152,6 +156,14 @@ _Avoid_: Highlight, span
 **Consolidation**:
 The gated reorganization that counters **Expansion** sprawl: it merges duplicate pages, re-parents orphans and mis-filed pages (a direct **Category** child descends only within its own shelf — cross-shelf placement stays rebalance's semantic call, ADR-0050), and forms and rebalances the **Category** tier (the "grouping pages" this vocabulary long reserved). The *only* flow in which AI proposes structural change (merge / move / **Category** seed-split-merge / **Refresh Areas**) — the user approves before anything is written, and a merge rewrites inbound id-links before deleting the dissolved page. Triggered by accumulation, or by Coverage partition drift (the Refresh Areas trigger, ADR-0030), which also refiles new **Area**s into Categories.
 _Avoid_: Cleanup, refactor, regroup (as the canonical noun)
+
+**Orphan**:
+A `role: content` **Page** with no **Parent** — sitting at root until **Consolidation** re-parents it under the best existing page (its *hub*) or rebalance shelves it under a **Category**. A **Navigation forest** condition only: it says nothing about inbound links (that is **Unlinked**, an independent condition).
+_Avoid_: Unlinked (the link-graph condition), unfiled, floating page
+
+**Unlinked**:
+A `role: content` **Page** no other page cross-links to — unreachable by traveling the **Page graph**, however well-filed it is in the **Navigation forest**. Only content pages qualify: a **Category** or **Area** is navigation structure whose reachability the forest itself provides, so "no inbound link" says nothing wrong about them. Surfaced as graph-health beside dangling links and as a ring in the **Knowledge graph view**. Independent of **Orphan**: a page can be either, both, or neither.
+_Avoid_: Orphan (the forest condition; also this condition's legacy name in code, being renamed), island (a disconnected cluster, not a single page)
 
 **Refresh Areas**:
 The Coverage-triggered **Consolidation** operation that re-clusters files into **Area**s when a rising **Unmapped** count signals the bootstrap partition has drifted (ADR-0030). Boundaries stay mechanical (Louvain / import-edge-weight assignment, never agent-drawn); the default *assign* mode places new files into existing Areas without touching any Area identity, while opt-in *re-cluster* mode re-partitions and matches new communities to existing overviews by claimed-file overlap so persisting Areas keep their **Page id**. Editing an Area's jurisdiction *is* rewriting its overview's stamped `references:` — the record **Coverage** and Round-2 scoping already read. Every structural change is reviewed and approved before any write; the result hands newly-**Mapped** files off to the **Gap list** and Area planning, which document them.
@@ -295,3 +307,7 @@ _Avoid_: Continuous mode (describes scheduling, not authority), goal (a Coverage
 > **Dev**: And the `src/auth/` Module page — does that go away?
 >
 > **Maintainer**: No, it stays. The Module page is for the reader who's navigating *by code location*; the Flows are for the reader navigating *by behavior*. Same code, two lenses. The Module page just lists exports and links back to the Flows.
+
+## Flagged ambiguities
+
+- "orphan" was used for two independent conditions — parentless in the **Navigation forest** (the Consolidation/ADR-0015 sense) and no inbound cross-link in the **Page graph** (the `isOrphan`/`OrphanPage` sense in code) — resolved: **Orphan** keeps the forest meaning; the link-graph condition is **Unlinked**, and the code identifiers are being renamed to match.

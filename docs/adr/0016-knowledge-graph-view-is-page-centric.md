@@ -1,5 +1,7 @@
 # The knowledge graph view is page-centric, not a code index
 
+> **Amended by [ADR-0051](0051-knowledge-graph-view-is-a-structure-diagnostic.md):** the "co-equal comprehension+navigation" charter below is retired — the view's job is now diagnostic (surfacing Graph findings), with exploration surviving only as incidental chrome. The page-centric node decision this ADR makes is unchanged.
+
 The "Knowledge graph view" renders the **Page graph** as a force-directed picture so a human can see the codebase's shape — clusters, dominant Flows, orphans — at a glance (CONTEXT.md "Page graph"). The open question was what a **node** is: only Pages, or Pages *plus* every code file (gortex-style, so an agent could traverse code→page→code to avoid missing files or duplicating methods). We choose **page-centric**: nodes are Pages; code appears only as **reference targets** and **reverse-index keys**, never as a first-class universe of file nodes.
 
 **Nodes are Pages; code is a reference target, not a node.** The graph models the wiki's shape, not the repo's file tree. Every node is therefore a navigable destination — clicking it opens a Page — which keeps the view usable as the co-equal navigation surface it is meant to be (full-canvas route, ADR-0005 amendment). Code files surface in two scoped, derived ways: as the endpoints of a page's `references[]`, and as keys of the **Reverse index** (`byFile`). Neither requires a code node in the global layout.
