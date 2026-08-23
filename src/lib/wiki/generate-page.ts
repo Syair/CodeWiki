@@ -22,7 +22,7 @@ import {
   buildReformatPrompt,
   type ExistingPage,
 } from "@/lib/wiki/prompts";
-import { checkPageFormat, salvageIdentity } from "@/lib/wiki/format-health";
+import { checkPageFormat } from "@/lib/wiki/format-health";
 import { extractMdx } from "@/lib/wiki/extract";
 import {
   CODEWIKI_PAGE_COMPLETE,
@@ -31,7 +31,6 @@ import {
 import { validatePageStructure } from "@/lib/wiki/page-structure";
 import { validateTitle } from "@/lib/wiki/title-rule";
 import { checkPageRenderability } from "@/lib/wiki/renderability";
-import { isValidSlug, readPage } from "@/lib/wiki/read";
 import { joinPage, splitPage } from "@/lib/drift/frontmatter";
 import { newPageId } from "@/lib/wiki/id";
 import {
@@ -107,16 +106,6 @@ export type GenerateOptions = {
   cwd: string;
   /** Wiki output dir (ADR-0023): where the page + routing map are written. */
   wikiDir: string;
-  /** If set, regen-in-place: skip resolveSlug, overwrite the existing page. */
-  overwriteSlug?: string;
-  /**
-   * Format repair for a malformed page (requires `overwriteSlug`). Instead of
-   * researching the topic afresh, the prompt feeds the page's current broken
-   * source back with its validation errors and asks for a format-only repair
-   * that preserves the content. The title gate (ADR-0022) is skipped — a
-   * repair must not force a retitle on a page that predates the rule.
-   */
-  reformat?: boolean;
   /** How this page was created (ADR-0014). Defaults to "outline". */
   provenance?: Provenance;
   /** Forest parent id (ADR-0013). Create target; regen may repeat, never move it. */
@@ -164,6 +153,40 @@ export type GenerateExecutionOptions = GenerateOptions & {
    * publisher. Internal to outline batching; ordinary callers publish now.
    */
   deferPublish?: boolean;
+};
+
+/**
+ * The claimed target of an in-place regeneration: one read of the existing
+ * Page, taken under the wiki write lock (COD-174).
+ *
+ * It used to be three separate reads — parent validation, the reformat prompt,
+ * and identity re-stamping each opened the file again — so a concurrent write
+ * landing between them could have the parent checked against one revision and
+ * the id salvaged from another. One snapshot answers all three.
+ */
+export type RegenTarget = {
+  slug: string;
+  /** The Page as it stood when the regeneration claimed it. */
+  source: string;
+  id: string | undefined;
+  parent: string | null;
+  provenance: Provenance | null;
+  purpose: string | undefined;
+  /** `undefined` ⇒ nothing to re-stamp; `null` ⇒ no explicit role persisted. */
+  role: Role | null | undefined;
+};
+
+/** Options the regeneration operation hands the shared engine. */
+export type RegenExecutionOptions = GenerateExecutionOptions & {
+  target: RegenTarget;
+  /**
+   * Format repair for a malformed Page. Instead of researching the topic
+   * afresh, the prompt feeds the claimed source back with its validation
+   * errors and asks for a format-only repair that preserves the content. The
+   * title gate (ADR-0022) is skipped — a repair must not force a retitle on a
+   * Page that predates the rule.
+   */
+  reformat?: boolean;
 };
 
 /**
@@ -232,6 +255,7 @@ async function validateParentRequest(
   opts: GenerateExecutionOptions,
   existingMap: RoutingMap | null,
   wikiDir: string,
+  target: RegenTarget | null,
 ): Promise<string[]> {
   if (opts.parent === undefined) return [];
   if (opts.parent !== null && typeof opts.parent !== "string") {
@@ -248,27 +272,21 @@ async function validateParentRequest(
     errors.push(...validateParentTarget(opts.parent, parentMap));
   }
 
-  if (opts.overwriteSlug) {
-    const existing = await readPage(opts.overwriteSlug, wikiDir);
-    if (!existing) {
-      errors.push(
-        `Cannot validate parent for regeneration: page "${opts.overwriteSlug}" was not found.`,
-      );
-    } else {
-      const parsed = splitPage(existing.source);
-      const persistedParent = parsed?.frontmatter.parent ?? salvageIdentity(existing.source).parent;
-      if (opts.parent !== persistedParent) {
-        errors.push(
-          `Cannot change parent during regeneration: requested ${opts.parent ?? "no parent"}, ` +
-            `but page "${opts.overwriteSlug}" persists ${persistedParent ?? "no parent"}. ` +
-            "Re-parenting belongs to Consolidation.",
-        );
-      }
-    }
+  if (target && opts.parent !== target.parent) {
+    errors.push(
+      `Cannot change parent during regeneration: requested ${opts.parent ?? "no parent"}, ` +
+        `but page "${target.slug}" persists ${target.parent ?? "no parent"}. ` +
+        "Re-parenting belongs to Consolidation.",
+    );
   }
   return errors;
 }
 
+/**
+ * Author a **new** Page. It cannot touch an existing one: there is no flag that
+ * turns this into an overwrite, because that was a different job wearing the
+ * same name (COD-174). Regeneration is {@link regeneratePage}.
+ */
 export function generatePage(
   opts: GenerateOptions & { deferPublish: true },
 ): Promise<GenerateExecutionResult>;
@@ -276,25 +294,21 @@ export function generatePage(opts: GenerateOptions): Promise<GenerateResult>;
 export async function generatePage(
   opts: GenerateExecutionOptions,
 ): Promise<GenerateExecutionResult> {
+  return _runRegeneration(opts, null);
+}
+
+/**
+ * The shared engine. Not for direct use: `generatePage` authors a new Page and
+ * `regeneratePage` (`regenerate-page.ts`) replaces a claimed one — those are
+ * the two jobs, and this is what they have in common.
+ */
+export async function _runRegeneration(
+  opts: GenerateExecutionOptions,
+  target: RegenTarget | null,
+  reformat = false,
+): Promise<GenerateExecutionResult> {
   const { agent, topic, cwd, wikiDir, abortSignal, onEvent } = opts;
   const emit = (e: GenEvent) => onEvent?.(e);
-
-  if (opts.overwriteSlug && !isValidSlug(opts.overwriteSlug)) {
-    return {
-      ok: false,
-      phase: "validation",
-      errors: [`Invalid overwriteSlug "${opts.overwriteSlug}"`],
-      attempts: 0,
-    };
-  }
-  if (opts.reformat && !opts.overwriteSlug) {
-    return {
-      ok: false,
-      phase: "validation",
-      errors: ["reformat requires overwriteSlug — there is no page to repair"],
-      attempts: 0,
-    };
-  }
 
   // Resolve the Freshness anchor before spawning anything (ADR-0040/0047): a
   // write that will be refused for sitting off the Trunk must not cost an Agent
@@ -328,7 +342,7 @@ export async function generatePage(
     type,
     cwd,
     generatedAtSha,
-    ...(opts.overwriteSlug ? { overwriteSlug: opts.overwriteSlug } : {}),
+    ...(target ? { overwriteSlug: target.slug } : {}),
   });
 
   const runOnce = async (
@@ -343,7 +357,7 @@ export async function generatePage(
     const { stdout, stderr, code } = await agent.invoke(prompt, {
       cwd,
       signal: abortSignal,
-      attribution: { stage: "generation", unit: opts.overwriteSlug ?? topic },
+      attribution: { stage: "generation", unit: target?.slug ?? topic },
       onChunk: (chunk) => {
         emit({ kind: "agent-stdout", data: chunk });
       },
@@ -372,11 +386,11 @@ export async function generatePage(
   const existingMap: RoutingMap | null = await loadRoutingMap(wikiDir);
   const existingPages: ExistingPage[] = existingMap
     ? existingMap.pages
-        .filter((p) => p.slug !== opts.overwriteSlug)
+        .filter((p) => p.slug !== target?.slug)
         .map((p) => ({ title: p.title, type: p.type, purpose: p.purpose }))
     : [];
 
-  const parentErrors = await validateParentRequest(opts, existingMap, wikiDir);
+  const parentErrors = await validateParentRequest(opts, existingMap, wikiDir, target);
   if (parentErrors.length > 0) {
     emit({ kind: "error", phase: "validation", errors: parentErrors });
     return {
@@ -388,24 +402,18 @@ export async function generatePage(
   }
 
   let firstPrompt: string;
-  if (opts.reformat) {
-    // The subject of a reformat is the broken file itself, not the topic.
-    // Re-run the format check here so the prompt names everything wrong at
-    // once; a page that happens to pass gets the "normalize anyway" framing.
-    const existing = await readPage(opts.overwriteSlug!, wikiDir);
-    if (!existing) {
-      const message = `Page "${opts.overwriteSlug}" not found — nothing to reformat.`;
-      emit({ kind: "error", phase: "read", message });
-      return { ok: false, phase: "read", errors: [message], attempts: 0, message };
-    }
+  if (reformat && target) {
+    // The subject of a reformat is the broken file itself, not the topic — the
+    // source claimed under the lock, so the repair sees exactly the revision
+    // whose identity it will preserve.
     // `checkPageFormat` answers "would this still render?"; structure answers
     // "is it still scannable?". A page can fail the second while passing the
     // first, so both are named up front — otherwise the repair fixes the parse
     // error and the wall of text survives, only to be rejected by the gate.
-    const format = await checkPageFormat(existing.source);
-    const structure = validatePageStructure(existing.source);
+    const format = await checkPageFormat(target.source);
+    const structure = validatePageStructure(target.source);
     firstPrompt = buildReformatPrompt({
-      brokenSource: existing.source,
+      brokenSource: target.source,
       errors: [
         ...(format.ok ? [] : format.errors),
         ...(structure.ok ? [] : structure.errors),
@@ -500,7 +508,7 @@ export async function generatePage(
       // long sentence-style titles instead of shipping them. Skipped on
       // reformat: repairing a page that predates the rule must not force a
       // retitle (inbound title-form cross-links would dangle).
-      if (!opts.reformat) {
+      if (!reformat) {
         const titleCheck = validateTitle(frontmatter.title);
         if (!titleCheck.ok) return { ok: false, errors: titleCheck.errors };
       }
@@ -632,33 +640,13 @@ export async function generatePage(
   // agent, and `roleOf` infers "area" for an unstamped `overview`). An explicit
   // opt still wins (e.g. a deliberate re-parent); only an *omitted* field falls
   // back to the existing value.
-  let pageId: string | undefined;
-  let existingParent: string | null = null;
-  let existingProvenance: Provenance | null = null;
-  let existingPurpose: string | undefined;
-  // `undefined` = nothing to re-stamp (a fresh page, or frontmatter too corrupt
-  // to read); `null` = the existing page carried no explicit role.
-  let existingRole: Role | null | undefined;
-  if (opts.overwriteSlug) {
-    const existing = await readPage(opts.overwriteSlug, wikiDir);
-    const fm = existing ? splitPage(existing.source)?.frontmatter : undefined;
-    if (fm) {
-      pageId = fm.id;
-      existingParent = fm.parent ?? null;
-      existingProvenance = fm.provenance ?? null;
-      existingPurpose = fm.purpose;
-      existingRole = fm.role ?? null;
-    } else if (existing) {
-      // Frontmatter too corrupt for the strict parser — the reformat case.
-      // Salvage identity leniently so the repaired page keeps its id (and
-      // with it every inbound cross-link) instead of minting a new one.
-      const salvaged = salvageIdentity(existing.source);
-      pageId = salvaged.id ?? undefined;
-      existingParent = salvaged.parent;
-      existingProvenance = salvaged.provenance;
-    }
-  }
-  pageId ??= newPageId();
+  // All of it comes from the one claimed snapshot, so the identity re-stamped
+  // here is the identity the parent check and the repair prompt both saw.
+  const pageId = target?.id ?? newPageId();
+  const existingParent = target?.parent ?? null;
+  const existingProvenance = target?.provenance ?? null;
+  const existingPurpose = target?.purpose;
+  const existingRole = target?.role;
 
   // Resolve the forest parent. Precedence: an explicit `parent` opt always
   // wins; on regen we preserve the page's existing parent; otherwise, when
@@ -669,7 +657,7 @@ export async function generatePage(
   let autoFiledUnder: { title: string; slug: string } | null = null;
   if (opts.parent !== undefined) {
     resolvedParent = opts.parent;
-  } else if (opts.overwriteSlug) {
+  } else if (target) {
     resolvedParent = existingParent;
   } else if (opts.autoFileParent && existingMap) {
     const fm = splitPage(source)?.frontmatter;
@@ -700,7 +688,7 @@ export async function generatePage(
   // `opts.type` here would let an Agent mint structural Area status simply by
   // writing `type: overview` into a page nobody asked to be an overview.
   const emittedType = splitPage(source)?.frontmatter.type ?? type;
-  const role: Role | null = opts.overwriteSlug
+  const role: Role | null = target
     ? (existingRole ?? null)
     : emittedType === "overview" && opts.areaFiles && opts.areaFiles.length > 0
       ? "area"
@@ -720,13 +708,13 @@ export async function generatePage(
   // acceptance gate over the exact bytes to be published (ADR-0047). The
   // Agent's own values for those fields are untrusted and overwritten.
   const prepared = await prepare({
-    intent: opts.overwriteSlug
+    intent: target
       ? { kind: "regen-in-place", identity }
       : { kind: "generate", identity },
     source,
     cwd,
     wikiDir,
-    slug: opts.overwriteSlug ?? null,
+    slug: target?.slug ?? null,
     map: existingMap,
     anchor,
     git: opts.git,

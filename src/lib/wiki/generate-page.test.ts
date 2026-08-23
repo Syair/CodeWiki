@@ -7,6 +7,7 @@ import { createFakeGit } from "@/lib/git";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { computeCoverage } from "./coverage";
 import { capabilitySearchHits } from "./capability-search";
+import { regeneratePage } from "./regenerate-page";
 import { generatePage, type GenEvent } from "./generate-page";
 import { resolveAnchor } from "./publication";
 import { CODEWIKI_PAGE_COMPLETE } from "./page-completeness";
@@ -543,12 +544,12 @@ describe("generatePage (fake agent)", () => {
 
     for (const parent of ["GRANDCHILD", "MISSING_PARENT", null]) {
       const agent = createFakeAgent({ respond: validPage("Child page") });
-      const result = await generatePage({
+      const result = await regeneratePage({
         agent,
         topic: "Child page",
         cwd,
         wikiDir,
-        overwriteSlug: "child-page",
+        slug: "child-page",
         parent,
         git: fakeGit,
       });
@@ -1005,13 +1006,13 @@ describe("generatePage (fake agent)", () => {
       ),
     });
 
-    const result = await generatePage({
+    const result = await regeneratePage({
       agent,
       topic: "Platform",
       cwd,
       wikiDir,
       git: fakeGit,
-      overwriteSlug: "platform",
+      slug: "platform",
     });
 
     expect(result.ok).toBe(true);
@@ -1031,13 +1032,13 @@ describe("generatePage (fake agent)", () => {
     await writeFile(join(wikiDir, "retry-logic.mdx"), broken, "utf8");
 
     const agent = createFakeAgent({ respond: validPage("Retry logic") });
-    const result = await generatePage({
+    const result = await regeneratePage({
       agent,
       topic: "Retry logic",
       cwd,
       wikiDir,
       git: fakeGit,
-      overwriteSlug: "retry-logic",
+      slug: "retry-logic",
       reformat: true,
     });
 
@@ -1063,31 +1064,35 @@ describe("generatePage (fake agent)", () => {
       "utf8",
     );
     const agent = createFakeAgent({ respond: validPage(title) });
-    const result = await generatePage({
+    const result = await regeneratePage({
       agent,
       topic: title,
       cwd,
       wikiDir,
       git: fakeGit,
-      overwriteSlug: "how-retries-work",
+      slug: "how-retries-work",
       reformat: true,
     });
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.attempts).toBe(1); // no title-gate retry
   });
 
-  it("reformat without overwriteSlug is a validation error before any agent run", async () => {
+  it("refuses to regenerate a Page that is not there, before any agent run", async () => {
+    // "reformat with nothing to repair" used to be a runtime validation error
+    // reachable from `generatePage`; the flag combination no longer typechecks,
+    // and what is left is the honest failure — a missing target (COD-174).
     const agent = createFakeAgent({ respond: validPage("Thing") });
-    const result = await generatePage({
+    const result = await regeneratePage({
       agent,
       topic: "Thing",
       cwd,
       wikiDir,
       git: fakeGit,
+      slug: "not-a-page",
       reformat: true,
     });
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.phase).toBe("validation");
+    if (!result.ok) expect(result.phase).toBe("read");
     expect(agent.calls).toHaveLength(0);
   });
 

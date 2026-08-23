@@ -11,7 +11,7 @@
  * renderability gate a generated page must pass before it is accepted
  * (ADR-0007): "malformed" means "would not have passed generation".
  *
- * Repair is the reformat flow: `generatePage({ reformat: true })` feeds the
+ * Repair is the reformat flow: `regeneratePage({ reformat: true })` feeds the
  * broken source back to an agent for a format-only repair that preserves the
  * page's content.
  */

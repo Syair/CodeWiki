@@ -1,4 +1,5 @@
 import { generatePage, type GenEvent } from "@/lib/wiki/generate-page";
+import { regeneratePage } from "@/lib/wiki/regenerate-page";
 import { PAGE_TYPES, PROVENANCE, type PageType, type Provenance } from "@/lib/wiki/schema";
 import { isValidSlug, parseFrontmatterScalars, readPage } from "@/lib/wiki/read";
 import { compilePage } from "@/lib/wiki/render";
@@ -140,23 +141,33 @@ export async function POST(req: Request) {
         }
 
         try {
-          await generatePage({
+          const shared = {
             agent,
             topic: topic!,
             type,
             cwd,
             wikiDir,
-            overwriteSlug: body.overwriteSlug,
-            reformat: body.reformat,
             provenance: body.provenance,
             parent: body.parent,
-            // Auto-file ad-hoc pages into the forest (ADR-0015): only when the
-            // caller named no explicit parent and this isn't a regen. The
-            // selection/expand path passes `parent`, so it opts out here.
-            autoFileParent: body.parent === undefined && !body.overwriteSlug,
             abortSignal: abort.signal,
             onEvent: emit,
-          });
+          };
+          // Two operations, chosen here rather than by a flag inside one
+          // (COD-174): naming a slug is a request to replace that Page, and
+          // fresh generation has no way to reach it.
+          await (body.overwriteSlug
+            ? regeneratePage({
+                ...shared,
+                slug: body.overwriteSlug,
+                reformat: body.reformat,
+              })
+            : generatePage({
+                ...shared,
+                // Auto-file ad-hoc pages into the forest (ADR-0015): only when
+                // the caller named no explicit parent. The selection/expand
+                // path passes `parent`, so it opts out here.
+                autoFileParent: body.parent === undefined,
+              }));
         } catch (err) {
           emit({
             kind: "error",
