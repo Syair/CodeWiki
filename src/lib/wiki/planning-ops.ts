@@ -75,7 +75,7 @@ import {
   type PlanningDecision,
 } from "./planning-decisions";
 import { readyBacklogDrafts, refreshProposalBacklog } from "./proposal-backlog";
-import { activeScoutAheadSliceIds, startScoutAhead } from "./scout-ahead";
+import { activeScoutAheadSliceIds, runScoutAhead } from "./scout-ahead";
 import {
   agentError,
   fail,
@@ -120,7 +120,7 @@ export type PlanningDeps = {
   listPages: typeof listPagesWithFrontmatter;
   loadAreaOverview: typeof loadAreaOverview;
   loadDecisions: (cwd: string) => Promise<PlanningDecision[]>;
-  runScoutAhead?: typeof startScoutAhead;
+  runScoutAhead?: typeof runScoutAhead;
 };
 
 const defaultDeps: PlanningDeps = {
@@ -130,7 +130,7 @@ const defaultDeps: PlanningDeps = {
   listPages: listPagesWithFrontmatter,
   loadAreaOverview,
   loadDecisions: getPlanningDecisions,
-  runScoutAhead: startScoutAhead,
+  runScoutAhead,
 };
 
 /** Redaction lives in `outline-state`; this is only the local name for it. */

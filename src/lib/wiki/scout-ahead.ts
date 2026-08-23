@@ -9,7 +9,7 @@ import { scoutAheadPath, scoutCacheDir } from "./layout";
 import { atomicReplace } from "./atomic-file";
 import { buildPlanningBrief } from "./planning-brief";
 import { buildPlanningSlices, type PlanningSlice } from "./planning-slices";
-import { mergeScoutProposals, type MergeResult } from "./merge-run";
+import { mergeScoutProposals, type ScoutMergeResult } from "./merge-run";
 import { persistMergedProposals } from "./proposal-backlog";
 import {
   persistPlanningThroughput,
@@ -258,7 +258,7 @@ export async function runScoutAhead(input: {
         focusFiles: validSlices.flatMap((slice) => slice.seedGaps),
         focusAreaIds: validSlices.flatMap((slice) => slice.areaIds),
       });
-      const merged: MergeResult = await deps.merge({
+      const merged: ScoutMergeResult = await deps.merge({
         scouts: validResults,
         existingTitles: graph.map.pages.map((page) => page.title),
         existingMap: graph.map,
@@ -294,10 +294,4 @@ export async function runScoutAhead(input: {
       persist: input.persistTelemetry !== false,
     });
   }
-}
-
-export function startScoutAhead(
-  input: Parameters<typeof runScoutAhead>[0],
-): Promise<void> {
-  return runScoutAhead(input);
 }

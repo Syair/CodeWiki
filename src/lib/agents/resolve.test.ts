@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { resolveAgent, type AgentStatus } from "./index";
+import { resolveAgent } from "./resolve";
+import type { AgentStatus } from "./detect";
 
 const credential = vi.hoisted(() => ({ get: vi.fn() }));
 

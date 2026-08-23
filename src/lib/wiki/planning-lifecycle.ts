@@ -67,7 +67,7 @@ import {
   refreshProposalBacklog,
   updateProposalBacklogStatus,
 } from "./proposal-backlog";
-import { cancelScoutAhead, startScoutAhead } from "./scout-ahead";
+import { cancelScoutAhead, runScoutAhead } from "./scout-ahead";
 
 /* ------------------------------------------------------------------------ */
 /* Injected seam — background runners + agent resolution                     */
@@ -85,7 +85,7 @@ export type PlanningLifecycleDeps = {
   buildCoverage: (target: WikiTarget) => Promise<CoverageReport>;
   /** Live Coverage + graph inputs (COD-94) — for planning-slice construction. */
   buildCoverageGraph: (target: WikiTarget) => Promise<CoverageGraph>;
-  runScoutAhead?: typeof startScoutAhead;
+  runScoutAhead?: typeof runScoutAhead;
 };
 
 const defaultDeps: PlanningLifecycleDeps = {
@@ -94,7 +94,7 @@ const defaultDeps: PlanningLifecycleDeps = {
   retryOnePage,
   buildCoverage: buildCoverageReport,
   buildCoverageGraph,
-  runScoutAhead: startScoutAhead,
+  runScoutAhead,
 };
 
 /* ------------------------------------------------------------------------ */

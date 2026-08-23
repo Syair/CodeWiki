@@ -46,7 +46,12 @@ export type MergeOp = { keep: string; dissolve: string };
 /** One approved re-parent: move a page id under a new parent id. The POST wire shape. */
 export type ReparentOp = { page: string; newParent: string };
 
-export type MergeResult = {
+/**
+ * What folding one duplicate Page into its keeper did. Distinct from
+ * {@link ScoutMergeResult} in `merge-run.ts`, which merges scout *proposals*
+ * before any Page exists.
+ */
+export type PageMergeResult = {
   keepSlug: string;
   dissolvedSlug: string;
   inboundRewritten: number;
@@ -60,7 +65,7 @@ export type MergeResult = {
  * abort the approved rest.
  */
 export type ApplyResults = {
-  merged: MergeResult[];
+  merged: PageMergeResult[];
   reparented: ReparentOp[];
   failed: { op: string; error: string }[];
 };
@@ -142,7 +147,7 @@ function applyMergeToPages(
   pages: PageDoc[],
   { keep, dissolve }: MergeOp,
   change: PendingChange,
-): MergeResult {
+): PageMergeResult {
   if (keep === dissolve) throw new Error("Cannot merge a page into itself");
 
   const keepPage = pages.find((p) => p.id === keep);
@@ -222,7 +227,7 @@ export async function applyMerge(
   wikiDir: string,
   op: MergeOp,
   opts: { cwd?: string } = {},
-): Promise<MergeResult> {
+): Promise<PageMergeResult> {
   const cwd = opts.cwd ?? wikiDir;
   return withWikiWrite(wikiDir, async () => {
     const pages = await loadPages(wikiDir);
@@ -307,7 +312,7 @@ export async function applyConsolidation(
   return withWikiWrite(wikiDir, async () => {
     const pages = await loadPages(wikiDir);
     const change = pendingChange();
-    const merged: MergeResult[] = [];
+    const merged: PageMergeResult[] = [];
     const reparented: ReparentOp[] = [];
     const failed: ApplyResults["failed"] = [];
 
