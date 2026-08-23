@@ -1,8 +1,8 @@
 ---
 title: Page compile pipeline
 type: flow
-generated_at_sha: 202f104
-generated_at: 2026-08-03T01:08:24.033Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:07.795Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -30,7 +30,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/compile-validation.ts
     symbol: validatePageCompiles
-    body_hash: 0c14adbabb940060
+    body_hash: eaec9c236c834402
     signature_hash: 5e4d5313906fed66
   - kind: symbol
     path: src/lib/wiki/component-vocabulary.ts
@@ -65,23 +65,23 @@ references:
   - kind: symbol
     path: src/app/(app)/wiki/[slug]/page.tsx
     symbol: WikiPage
-    body_hash: 316390c905b7d6a2
+    body_hash: d704e2b23b63422b
     signature_hash: e09a60ca3ddf050f
   - kind: symbol
     path: src/lib/wiki/save-page.ts
     symbol: savePage
-    body_hash: 8881ca7709f59b72
+    body_hash: 350d5ebda2b1a00a
     signature_hash: 5adc49b116fbb5e2
   - kind: symbol
     path: src/lib/wiki/format-health.ts
     symbol: checkPageFormat
-    body_hash: 88381f37ba568e72
+    body_hash: 8e6b58473855707e
     signature_hash: e4d807093417b9cf
   - kind: symbol
     path: src/lib/wiki/generate-page.ts
     symbol: generatePage
-    body_hash: 8574c1e15aa5b864
-    signature_hash: 446e67d21ca98495
+    body_hash: d52bb9a9c114a2b1
+    signature_hash: 8bf3884825300414
   - kind: symbol
     path: src/lib/wiki/title-rule.ts
     symbol: validateTitle
@@ -105,8 +105,8 @@ references:
   - kind: symbol
     path: src/lib/wiki/format-health.ts
     symbol: checkAllPagesFormat
-    body_hash: 8db31461f5abca57
-    signature_hash: 457fad54b9f13d64
+    body_hash: df5e806a1c84a67e
+    signature_hash: 89bd5dafa068347b
   - kind: symbol
     path: src/lib/wiki/format-health.ts
     symbol: salvageIdentity
@@ -129,7 +129,7 @@ capabilities:
     symbol: validatePageCompiles
     purpose: check that MDX source compiles without pulling in the browser UI bundle — headless compile gate for the MCP write path
     status: exported
-    body_hash: 0c14adbabb940060
+    body_hash: eaec9c236c834402
     signature_hash: 5e4d5313906fed66
   - path: src/lib/wiki/render.tsx
     symbol: compilePage
@@ -148,7 +148,7 @@ provenance: outline
 parent: 01M06TJKST6414H2HC8Y1BR3B1
 ---
 
-A wiki page on disk is a string: YAML frontmatter plus MDX body. Turning that string into something a browser (or a headless validator) can act on runs through four steps — extract, validate, compile, render. The reader funnels through **compile-cache.ts** and **compile-core.tsx**; writer and health-check paths use **renderability.ts**, which adds component-vocabulary and Mermaid grammar checks around that same compile core. **compile-validation.ts** remains as a throwing compatibility wrapper over the richer gate.
+A wiki page on disk is a string: YAML frontmatter plus MDX body. Turning that string into something a browser (or a headless validator) can act on runs through four steps — extract, validate, compile, render. The reader first runs **format-health.ts**'s cached `checkPageFormat` preflight, then funnels the renderable source through **compile-cache.ts** and **compile-core.tsx**; writer paths use **renderability.ts** directly, while health-check paths reach that same gate through **format-health.ts**. **compile-validation.ts** remains as a throwing compatibility wrapper over the richer gate.
 
 <AtAGlance
   purpose="Turn raw Page MDX into either a rendered React tree or a headless renderability verdict that includes Mermaid grammar."
@@ -162,16 +162,18 @@ A wiki page on disk is a string: YAML frontmatter plus MDX body. Turning that st
 
 `compile-core.tsx` holds the one real implementation: `compilePageWithComponents` calls `next-mdx-remote`'s `compileMDX`, runs a custom remark plugin (`rejectBareMdxExpressions`) that rejects stray `{expr}` prose outside `<CodeEmbed>` children, and validates the parsed frontmatter against `FrontmatterSchema`. It takes the component map as a parameter instead of importing one, which is what lets two very different callers reuse it.
 
-`compile-cache.ts` and `renderability.ts` build two different policies around that core:
+`compile-cache.ts`, `renderability.ts`, and `format-health.ts` build three policies around that core:
 
 - **compile-cache.ts** wraps `compilePage` (the reader's full-component variant, from `render.tsx`) in a process-level, content-hashed memo. It exists purely for repeat-request speed on the reader path.
-- **renderability.ts** first enforces the locked component names, then compiles with lightweight adapters, walks the controlled React tree to capture final Mermaid props, and parses every chart with the same `mermaid` package used by the reader. It returns structured errors so a generation retry can repair the exact diagram. `compile-validation.ts` converts that result into the older resolve-or-throw interface for compatibility.
+- **renderability.ts** first enforces the locked component names, then compiles with lightweight adapters, walks the controlled React tree to capture final Mermaid props, and parses every chart with the same `mermaid` package used by the reader. It returns structured errors so a generation retry can repair the exact diagram.
+- **format-health.ts** wraps `checkPageRenderability` in a process-level, content-hashed memo of only the `{ ok, errors }` verdict for reader preflight, reformat prompts, and corpus sweeps; direct acceptance callers still use the fresh rich result. `compile-validation.ts` converts that result into the older resolve-or-throw interface for compatibility.
 
 <Mermaid
   title="Reader compilation and writer acceptance"
-  caption="The reader caches its React tree; writer paths compile once, capture Mermaid props, and parse every diagram before publishing."
+  caption="The reader preflights format and caches its React tree; writer paths compile, capture Mermaid props, and parse every diagram before publishing."
   chart={`sequenceDiagram
   participant Reader as WikiPage route
+  participant Format as format-health.ts
   participant Cache as compile-cache.ts
   participant Core as compile-core.tsx
   participant UIComp as MDX_COMPONENTS (full)
@@ -180,6 +182,8 @@ A wiki page on disk is a string: YAML frontmatter plus MDX body. Turning that st
   participant Capture as validation adapters
   participant Parser as Mermaid parser
 
+  Reader->>Format: checkPageFormat(source)
+  Format-->>Reader: cached renderability verdict
   Reader->>Cache: compilePageCached(source)
   Cache->>Cache: sha1(source), check memo
   alt cache miss
@@ -215,7 +219,7 @@ The chain starts before any of these three modules: `readPage` (`read.ts`) reads
 - `next-mdx-remote`'s own MDX parser rejects malformed syntax, and `blockDangerousJS: true` blocks executable JS such as `eval(...)` in an expression.
 - `FrontmatterSchema.safeParse` rejects missing `title`, an invalid `type`, a missing `generated_at_sha`, or malformed `references`/`capabilities` entries. It also validates the optional page identity, purpose, role, parent, provenance, and verification metadata when those fields are present.
 
-**Acceptance-time** (before generation, direct save, refresh, revalidation, or health checks accept a Page): `checkPageRenderability` runs `validateComponents`, compiles with capture adapters, materializes expression-valued props, and calls `mermaid.parse` for every diagram. Title-form and section-completeness checks (`validateTitle`, `validatePageCompleteness`) remain policy-specific layers around this shared seam. See <CrossLink id="01KXKQG9NYZMYFR8BXY97PVZBV" page="Generated-page validation gate" /> and <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" /> for the generation retry.
+**Acceptance-time** (for generation, direct save, refresh, or revalidation acceptance): direct writers call `checkPageRenderability`, which runs `validateComponents`, compiles with capture adapters, materializes expression-valued props, and calls `mermaid.parse` for every diagram. Reader and corpus-health surfaces use `checkPageFormat`, which caches only the resulting `{ ok, errors }` verdict by source hash around the same gate. Title-form and section-completeness checks (`validateTitle`, `validatePageCompleteness`) remain policy-specific layers around this shared seam. See <CrossLink id="01KXKQG9NYZMYFR8BXY97PVZBV" page="Generated-page validation gate" /> and <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" /> for the generation retry.
 
 <Note type="info" title="Why renderability stays outside the compile core">
 The reader needs a reusable React tree, while acceptance needs a verdict on authorable component names and client-rendered diagram grammar. Keeping the richer check in `renderability.ts` avoids making every cached reader compile parse Mermaid, while still giving all writers and the corpus sweep one authoritative acceptance seam.
@@ -245,7 +249,7 @@ This is the "static, importable by both" part: it's the *name list*, not the com
 
 ## What gets cached, and how it's invalidated
 
-Only the reader path caches anything. `compile-cache.ts`'s `compilePageCached` keys a `Map<string, Promise<CompiledPage>>` by `sha1(source)` — a hash of the full page string, frontmatter included — never by slug, mtime, or wall-clock time.
+`compile-cache.ts` caches the reader's full React compile, and `format-health.ts` separately caches the format verdict returned by `checkPageFormat`. Both are process-level, content-hashed memos: `compilePageCached` keys a `Map<string, Promise<CompiledPage>>` by `sha1(source)` — a hash of the full page string, frontmatter included — never by slug, mtime, or wall-clock time.
 
 <WorkedExample title="Editing a page's body busts its own cache entry" takeaway="Invalidation is implicit: a changed source hashes to a new key, so a stale body can never be served from cache.">
 1. `page.tsx` calls `compilePageCached(sourceV1)` for `docs/foo`. Cache miss — `compilePage(sourceV1)` runs, its pending `Promise` is stored under `key = sha1(sourceV1)`.
@@ -259,11 +263,11 @@ Only the reader path caches anything. `compile-cache.ts`'s `compilePageCached` k
 This cache is deliberately **not** request-scoped, unlike the corpus loaders in `wiki-index.ts` — it's meant to outlive individual requests so a hot page's compile cost is paid once per server process. The only way to clear it mid-process is the test hook `_clearCompileCache`.
 </Note>
 
-Writer-side validation never caches Page results. `checkPageRenderability` runs on the candidate and again on the exact captured/stamped artifact immediately before publication; its Mermaid module initialization is shared, but each chart is parsed anew. `format-health.ts` uses the same seam for the corpus sweep, so a hand-edited diagram cannot pass CI merely because the surrounding MDX compiles.
+Direct writer-side acceptance does not use the `format-health.ts` memo. `checkPageRenderability` runs on the candidate and again on the exact captured/stamped artifact immediately before publication; its Mermaid module initialization is shared, but each chart is parsed anew. `format-health.ts` caches only its source-keyed `{ ok, errors }` verdict for the reader preflight, reformat prompt, and corpus sweep, so a hand-edited diagram cannot pass those checks merely because the surrounding MDX compiles.
 
 ## Where each caller sits
 
-- **Reader UI** — `WikiPage` (`app/(app)/wiki/[slug]/page.tsx`) calls `compilePageCached` after a separate `validateComponents` allowlist check; either failure falls back to the malformed-page view rather than crashing the route. See <CrossLink id="01KXHNWGXCKM89XA43QBFDN85W" page="Reader interface" />.
-- **MCP write path** — `savePage` dynamically imports `checkPageRenderability`, returns `status: "invalid"` with structured errors on failure, and validates the final stamped source again under the write lock. See <CrossLink id="01KX7PCYY8QTWB5N5RB4PSKZYM" page="The shared authoring contract" /> and <CrossLink id="01KX0CSNGJXK8F14YMVJGJ1WHW" page="MCP server request handling" />.
+- **Reader UI** — `WikiPage` (`app/(app)/wiki/[slug]/page.tsx`) runs cached `checkPageFormat` first — the shared renderability gate, including Mermaid grammar — then calls `compilePageCached` for the real reader component tree; a failure from either stage falls back to the malformed-page view rather than crashing the route. See <CrossLink id="01KXHNWGXCKM89XA43QBFDN85W" page="Reader interface" />.
+- **MCP write path** — `savePage` validates the direct body, then delegates stamped final-source acceptance to `prepare`, which dynamically imports `checkPageRenderability`; failures return `status: "invalid"` with structured errors, and the final stamped source is checked under the write lock. See <CrossLink id="01KX7PCYY8QTWB5N5RB4PSKZYM" page="The shared authoring contract" /> and <CrossLink id="01KX0CSNGJXK8F14YMVJGJ1WHW" page="MCP server request handling" />.
 - **Generation-time checks** — `generate-page.ts` feeds renderability errors, including Mermaid line/token diagnostics, into its existing one-retry repair loop, then validates the exact final artifact before writing. See <CrossLink id="01KXKQG9NYZMYFR8BXY97PVZBV" page="Generated-page validation gate" />.
 - **Component vocabulary itself** — the actual `MDX_COMPONENTS` implementations are documented in <CrossLink id="01KVVYB5YCRAYNZ3NWGD795F5R" page="MDX & UI Component Library" />.

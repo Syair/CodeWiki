@@ -1,8 +1,8 @@
 ---
 title: Area clustering
 type: flow
-generated_at_sha: 34a5086
-generated_at: 2026-08-02T23:36:41.731Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:42:51.231Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -10,12 +10,12 @@ references:
   - kind: symbol
     path: src/lib/wiki/code-graph/cluster.ts
     symbol: partitionFiles
-    body_hash: 371b318a5e27c27f
+    body_hash: 51206bcd0def0cc5
     signature_hash: 28634c9f40de21ce
   - kind: symbol
     path: src/lib/wiki/code-graph/cluster.ts
     symbol: PartitionOptions
-    body_hash: 1cc6b0a6a85fef9c
+    body_hash: 48a08c1f8b40c88f
     signature_hash: 71a75c58ae10cf7a
   - kind: symbol
     path: src/lib/wiki/code-graph/cluster.ts
@@ -45,8 +45,8 @@ references:
   - kind: symbol
     path: src/lib/wiki/code-graph/cluster.ts
     symbol: mergeTiny
-    body_hash: 32f63456e8054600
-    signature_hash: 83352f8032f2224a
+    body_hash: 26beef0796ca3a01
+    signature_hash: af08baea6f662f28
   - kind: symbol
     path: src/lib/wiki/code-graph/cluster.ts
     symbol: capCount
@@ -70,8 +70,8 @@ references:
   - kind: symbol
     path: src/lib/wiki/code-graph/build.ts
     symbol: computeAreas
-    body_hash: 813bdf970c83e979
-    signature_hash: afebac9404fff909
+    body_hash: 63937a4f452f0c09
+    signature_hash: 68d1dc4cd621ffb3
   - kind: symbol
     path: src/lib/wiki/code-graph/build.ts
     symbol: writeClustersArtifact
@@ -85,8 +85,8 @@ references:
   - kind: symbol
     path: src/lib/wiki/code-graph/area-outline.ts
     symbol: bootstrapCodeGraph
-    body_hash: 2d616cdc4a0d53d7
-    signature_hash: e9ef87e105c4df4f
+    body_hash: 8d714e0aca11aa58
+    signature_hash: 02b03d6aa6aafd82
 id: 01KWBCRZ4SDTJPMEAMWSX51ECK
 provenance: outline
 parent: 01KWBCVHEZAJFWGD4V9XQKK929
@@ -107,7 +107,7 @@ The **Area partition** is where a repo's files get carved into the handful of to
   G2 --> G3["Guardrail 3: capCount\n(> maxAreas → fold smallest)"]
   G3 --> S["sort largest-first,\nstable ids → Area[]"]`} />
 
-The ordering is deliberate and documented in the module header: **split runs first** so the two merge guardrails still get the final say on Area count. If split ran last it could blow past `maxAreas`; running it first means `capCount` always bounds the result. Defaults live on **`PartitionOptions`** — `minClusterSize: 3`, `maxAreas: 12`, `resolution: 1`, `oversizeFraction: 0.25`, `minSplitSize: 10`, `minCohesion: 0.15`, `minCohesionSize: 5`, `seed: 0x5eed`.
+The ordering is deliberate and documented in the module header: **split runs first** so the two merge guardrails still get the final say on Area count. If split ran last it could blow past `maxAreas`; running it first means `capCount` always bounds the result. Defaults live on **`PartitionOptions`** — `minClusterSize: 3`, `maxAreas: defaultMaxAreas(nodes.length)`, `resolution: 1`, `oversizeFraction: 0.25`, `minSplitSize: 10`, `minCohesion: 0.15`, `minCohesionSize: 5`, `seed: 0x5eed`.
 
 <Citation path="src/lib/wiki/code-graph/cluster.ts" symbol="PartitionOptions" />
 
@@ -136,7 +136,7 @@ Community detection is `graphology-communities-louvain`, but with one twist: Lou
   };
 }`}</CodeEmbed>
 
-`mulberry32(seed)` is passed as Louvain's `rng`, with `getEdgeWeight: "weight"` so weights drive modularity. The raw output — a `file → communityId` map — is inverted into a `CommMap` (`Map<communityId, files[]>`). If the graph has no edges at all, every file becomes its own singleton community as a degenerate fallback.
+`mulberry32(seed)` is passed as Louvain's `rng`, with `getEdgeWeight: "weight"` so weights drive modularity. The raw output — a `file → communityId` map — is inverted into a `CommMap` (`Map<communityId, files[]>`). `partitionFiles` retains the one-singleton-per-file fallback for an edgeless graph, but `computeAreas` bypasses that fallback and returns no Areas when the import-edge list is empty; bootstrap surfaces that as the `no-resolvable-imports` failure rather than fabricating an Area.
 
 ## Step 3 — Guardrail 1: split
 
@@ -216,7 +216,7 @@ Communities smaller than `minClusterSize` (default 3) are folded into their **st
 <Citation path="src/lib/wiki/code-graph/cluster.ts" symbol="mergeTiny" />
 </Tab>
 <Tab id="cap" label="capCount">
-While more than `maxAreas` (default 12) communities exist, the **single smallest** is repeatedly merged into its strongest neighbour (same fallback). This is the hard ceiling on how many Areas a wiki can have.
+While more than `maxAreas` (whose default is derived from the file count by `defaultMaxAreas`) communities exist, the **single smallest** is repeatedly merged into its strongest neighbour (same fallback). This is the hard ceiling on how many Areas a wiki can have.
 
 <Citation path="src/lib/wiki/code-graph/cluster.ts" symbol="capCount" />
 </Tab>
@@ -236,7 +236,7 @@ The partition is the source of truth for Area membership, and nothing downstream
   N --> O["overview ProposedPages\n(cite Area files)"]
   O -. "Area Planning recovers scope\nfrom page citations" .-> R["Planning Module"]`} />
 
-In **`bootstrapCodeGraph`**, the in-memory `Area[]` is fed straight to the naming agent, whose only job is to title each community. The agent may *propose merges* as a reviewable suggestion, but it cannot repartition — the file-to-Area mapping is fixed by the algorithm above. See <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" /> for the naming stage that consumes this partition.
+In **`bootstrapCodeGraph`**, a non-empty in-memory `Area[]` is persisted and then fed to the naming agent, whose only job is to title each community; an empty result returns a `no-resolvable-imports` error before persistence or naming. The agent may *propose merges* as a reviewable suggestion, but it cannot repartition — the file-to-Area mapping is fixed by the algorithm above. See <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" /> for the naming stage that consumes this partition.
 
 <Citation path="src/lib/wiki/code-graph/area-outline.ts" symbol="bootstrapCodeGraph" />
 

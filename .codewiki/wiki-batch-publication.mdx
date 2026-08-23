@@ -1,0 +1,224 @@
+---
+title: Wiki batch publication
+type: module
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-21T17:09:35.515Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: symbol
+    path: src/lib/wiki/batch-commit.ts
+    symbol: commitWikiBatch
+    body_hash: cd7093772ff68d46
+    signature_hash: 207923b46a632ffe
+  - kind: symbol
+    path: src/lib/wiki/batch-commit.ts
+    symbol: WikiBatchMutation
+    body_hash: 9793a9d566152c88
+    signature_hash: 2ca9d8fd1f114b15
+  - kind: symbol
+    path: src/lib/wiki/batch-commit.ts
+    symbol: WikiBatchMutationResult
+    body_hash: 12c5eeb405567a22
+    signature_hash: f0a8a62ee567509b
+  - kind: symbol
+    path: src/lib/wiki/batch-commit.ts
+    symbol: WikiBatchAfterMutations
+    body_hash: e3d071c109f5e334
+    signature_hash: 1f8192799e638b26
+  - kind: symbol
+    path: src/lib/wiki/batch-commit.ts
+    symbol: WikiBatchCommitResult
+    body_hash: 9142cb51b0de223a
+    signature_hash: 7b23c304b22fd596
+  - kind: symbol
+    path: src/lib/wiki/expand-lock.ts
+    symbol: withExpandLock
+    body_hash: a370a908bf247c3b
+    signature_hash: 046b9b5e1372e2e9
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: writeRoutingMap
+    body_hash: 016a68fd6c5a53fb
+    signature_hash: 15896cb96252c925
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: reportRoutingMapRebuildFailure
+    body_hash: cd6b44804db10e32
+    signature_hash: f016e98d47bc3485
+  - kind: symbol
+    path: src/lib/wiki/outline-batch.ts
+    symbol: runBatch
+    body_hash: bd468b69c5aec9ef
+    signature_hash: d51718a48b07b95e
+  - kind: symbol
+    path: src/lib/wiki/outline-batch.ts
+    symbol: reconcileBatchCrossLinks
+    body_hash: c7642e1949ef06ae
+    signature_hash: f862f5e107a79b18
+  - kind: symbol
+    path: src/lib/wiki/page-refresh.ts
+    symbol: refreshPages
+    body_hash: c2159ff9afdfd3c9
+    signature_hash: 459ce14b734604b7
+capabilities:
+  - path: src/lib/wiki/batch-commit.ts
+    symbol: commitWikiBatch
+    purpose: commit ordered wiki mutations under one lock, isolate failures, run a post-mutation hook, and publish the routing map once
+    status: exported
+    body_hash: cd7093772ff68d46
+    signature_hash: 207923b46a632ffe
+  - path: src/lib/wiki/expand-lock.ts
+    symbol: withExpandLock
+    purpose: run a wiki operation under the strict expansion lock and report lock contention as busy
+    status: exported
+    body_hash: a370a908bf247c3b
+    signature_hash: 046b9b5e1372e2e9
+  - path: src/lib/wiki/routing-map.ts
+    symbol: writeRoutingMap
+    purpose: rebuild and atomically publish the routing-map cache from page files
+    status: exported
+    body_hash: 016a68fd6c5a53fb
+    signature_hash: 15896cb96252c925
+  - path: src/lib/wiki/routing-map.ts
+    symbol: reportRoutingMapRebuildFailure
+    purpose: report a routing-map rebuild failure while keeping already-written page content successful
+    status: exported
+    body_hash: cd6b44804db10e32
+    signature_hash: f016e98d47bc3485
+  - path: src/lib/wiki/outline-batch.ts
+    symbol: runBatch
+    purpose: publish validated outline pages in deterministic batch order with per-page status updates
+    status: exported
+    body_hash: bd468b69c5aec9ef
+    signature_hash: d51718a48b07b95e
+  - path: src/lib/wiki/page-refresh.ts
+    symbol: refreshPages
+    purpose: publish multiple validated page refreshes together after grouped or individual proposals
+    status: exported
+    body_hash: c2159ff9afdfd3c9
+    signature_hash: 459ce14b734604b7
+id: 01M0JND7HY9YBZ067EX7M8RNPG
+provenance: outline
+purpose: Explains the reusable publication seam that applies prepared wiki mutations under one lock, isolates per-mutation failures, invokes optional post-mutation reconciliation, and publishes the routing map once with best-effort cache failure handling.
+parent: 01M06TJKST6414H2HC8Y1BR3B1
+---
+
+`commitWikiBatch` is the reusable publication seam for prepared wiki mutations: it acquires one strict wiki lock, executes mutations in caller order, optionally reconciles the resulting corpus, and publishes the routing map once. <Citation path="src/lib/wiki/batch-commit.ts" symbol="commitWikiBatch" />
+
+<AtAGlance
+  purpose="Apply prepared wiki mutations as one ordered publication batch."
+  inputs="A wiki directory, ordered mutations, and an optional after-mutations hook."
+  outputs="Per-mutation results, or a top-level busy or hook-error outcome."
+  guarantees="One lock, isolated mutation failures, one cache rebuild after successful reconciliation."
+  boundary="Generation, validation, and caller-owned rollback stay outside this seam."
+/>
+
+## Mutation and result contracts
+
+A `WikiBatchMutation<T>` is an async function returning `{ changed, value }`. The mutation owns the prepared page write; expensive Agent work, validation, and evidence assembly happen before this boundary. `changed` says whether the mutation dirtied the routing map, while `value` is passed through unchanged. <Citation path="src/lib/wiki/batch-commit.ts" symbol="WikiBatchMutation" />
+
+Each mutation becomes a `WikiBatchMutationResult<T>`. Success preserves `value` and `changed`; a thrown exception becomes `{ ok: false, error }` and does not stop later mutations. The results array therefore remains aligned with the input mutation array. <Citation path="src/lib/wiki/batch-commit.ts" symbol="WikiBatchMutationResult" />
+
+The optional `WikiBatchAfterMutations<T>` hook receives the `wikiDir` and the complete, readonly result list, including failed entries. It is a reconciliation hook rather than another mutation queue: it runs once after all mutations settle and before the routing map is rebuilt. <Citation path="src/lib/wiki/batch-commit.ts" symbol="WikiBatchAfterMutations" />
+
+<DataShape name="WikiBatchCommitResult" description="The top-level result returned by commitWikiBatch.">
+| Variant | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| Empty or completed batch | `{ ok: true; results: WikiBatchMutationResult<T>[] }` | The lock phase completed; individual entries still report their own failures. | `{ ok: true, results: [] }` |
+| Busy | `{ ok: false; reason: "busy" }` | The strict wiki lock was not acquired. No mutation or publication callback ran. | `{ ok: false, reason: "busy" }` |
+| Hook failure | `{ ok: false; reason: "hook-error"; error: unknown }` | Mutations ran, but reconciliation failed. Cache publication is skipped. | `{ ok: false, reason: "hook-error", error }` |
+</DataShape>
+
+`WikiBatchCommitResult<T>` deliberately separates batch-level failure from per-mutation failure. A batch with one failed mutation can still return `ok: true`; `ok: false` is reserved for lock acquisition or the after-hook. <Citation path="src/lib/wiki/batch-commit.ts" symbol="WikiBatchCommitResult" />
+
+## Publication sequence
+
+<Mermaid
+  title="Batch publication boundary"
+  caption="Prepared writes run in caller order under one lease; reconciliation precedes one best-effort routing-map rebuild."
+  chart={`sequenceDiagram
+  participant Caller
+  participant Batch as commitWikiBatch
+  participant Lock as Wiki lock
+  participant Files as Page files
+  participant Hook as afterMutations
+  participant Cache as Routing map
+  Caller->>Batch: submit ordered mutations
+  Batch->>Lock: acquire one strict lease
+  alt empty batch
+    Batch-->>Caller: success with empty results
+  else lock busy
+    Lock-->>Batch: busy
+    Batch-->>Caller: busy outcome
+  else lock acquired
+    loop each mutation in input order
+      Batch->>Files: invoke mutation
+      Files-->>Batch: changed and value or error
+    end
+    alt no successful change
+      Batch-->>Caller: success with per-mutation results
+    else at least one change
+      opt hook supplied
+        Batch->>Hook: reconcile with all results
+        Hook-->>Batch: success or error
+      end
+      alt hook fails
+        Batch-->>Caller: hook-error and no cache rebuild
+      else hook succeeds or absent
+        Batch->>Cache: rebuild once
+        Cache-->>Batch: success or reported failure
+        Batch-->>Caller: success with per-mutation results
+      end
+    end
+  end`}
+/>
+
+`commitWikiBatch` returns the empty success result before acquiring `withExpandLock`, so an empty list cannot become busy and cannot invoke the hook or routing-map writer. For a non-empty list, lock contention returns `{ ok: false, reason: "busy" }` without invoking any mutation. <Citation path="src/lib/wiki/expand-lock.ts" symbol="withExpandLock" />
+
+Once acquired, the lock covers the mutations, the hook, and the seam's cache publication. The loop awaits each mutation before starting the next one, preserving caller order; the nested routing-map write is re-entrant rather than a second competing publication lock.
+
+## Ordered partial-failure isolation
+
+Mutation exceptions are caught individually and appended at their original positions. A later sibling still runs, so successful page files can be published and indexed even when an earlier or middle mutation fails.
+
+<WorkedExample title="A failed middle mutation" takeaway="One local exception does not reorder or cancel its siblings.">
+Input order:
+
+1. Mutation A returns `{ changed: true, value: "A" }`.
+2. Mutation B throws `Error("disk full")`.
+3. Mutation C returns `{ changed: true, value: "C" }`.
+
+The result is ordered as:
+
+`[{ ok: true, value: "A", changed: true }, { ok: false, error }, { ok: true, value: "C", changed: true }]`
+
+Because A and C changed pages, the seam invokes the optional hook and then calls `writeRoutingMap` once.
+</WorkedExample>
+
+The aggregate `changed` flag is true only when a successful mutation reports `changed: true`. If every successful mutation reports `changed: false`, or every mutation fails, the seam returns the ordered results without invoking reconciliation or rebuilding the map.
+
+## After-hook behavior
+
+A supplied hook runs only after the mutation loop has completed and only when at least one page changed. Its failure is converted to `{ ok: false, reason: "hook-error", error }`; the routing map is not rebuilt after that failure.
+
+The seam does not invent a rollback policy. A hook that performs a compound reconciliation can compensate for its own writes before rethrowing, while a caller without compensation receives the hook error with the original mutation writes still under caller control.
+
+## Caller seams
+
+The outline caller, `runBatch`, defers each validated page publication, sorts completed candidates into approved batch order, and turns each deferred publisher into a `changed: true` mutation. Its `reconcileBatchCrossLinks` hook receives the same ordered result list, filters out failed pages, and reconciles title-only links while the batch lock remains held. A reconciliation exception can roll back fresh outline pages in that hook before `commitWikiBatch` returns `hook-error`. <Citation path="src/lib/wiki/outline-batch.ts" symbol="runBatch" /> <Citation path="src/lib/wiki/outline-batch.ts" symbol="reconcileBatchCrossLinks" />
+
+The broader outline lifecycle belongs to <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" />; this module only documents the publication seam that lifecycle calls.
+
+The page-refresh caller, `refreshPages`, keeps page snapshots, grouped Agent proposals, revision checks, and candidate validation outside the seam. It passes one deferred publication mutation per ready page, uses the returned result positions to map outcomes back to slugs, and lets the seam perform one routing-map publication for the changed set. <Citation path="src/lib/wiki/page-refresh.ts" symbol="refreshPages" />
+
+The end-to-end refresh protocol belongs to <CrossLink id="01KYHB003TTJ4GDXGDAACGH3GS" page="Page refresh and revalidation" />. Individual Page acceptance and writing belong to <CrossLink id="01M073F3YHJZ576XREGNEEDWB9" page="Page publication" />.
+
+## Authoritative files and derived cache
+
+The page files are authoritative content. `writeRoutingMap` rebuilds `.codewiki/index.json` from the page corpus, so the routing map is a materialized cache used for navigation and lookup rather than a second source of truth. <Citation path="src/lib/wiki/routing-map.ts" symbol="writeRoutingMap" />
+
+After a successful hook, `commitWikiBatch` attempts that rebuild once. If the write rejects, the seam calls `reportRoutingMapRebuildFailure("batch commit", error)` and still returns the successful per-mutation results; the cache failure is visible in diagnostics but does not turn already-written pages into failed mutations. <Citation path="src/lib/wiki/routing-map.ts" symbol="reportRoutingMapRebuildFailure" />
+
+This policy permits a temporarily stale or missing routing map while preserving authored pages. A later structural write or explicit rebuild can regenerate the cache from those authoritative files.

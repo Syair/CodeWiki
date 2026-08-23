@@ -1,8 +1,8 @@
 ---
 title: Plan page entry
 type: flow
-generated_at_sha: 202f104
-generated_at: 2026-08-03T01:30:32.661Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:12.029Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -15,7 +15,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/target.ts
     symbol: resolveAppWikiTarget
-    body_hash: fc8ec02d55f27cdd
+    body_hash: 134ba0478e48b1e5
     signature_hash: 5bcfef47f6da87a6
   - kind: symbol
     path: src/lib/wiki/wiki-pages.ts
@@ -40,12 +40,12 @@ references:
   - kind: symbol
     path: src/lib/wiki/proposal-backlog.ts
     symbol: refreshProposalBacklog
-    body_hash: de682abbf6e69e70
-    signature_hash: d2fe614344ff3319
+    body_hash: 3341de87c7b1acca
+    signature_hash: 2f175bd2f974d004
   - kind: symbol
     path: src/components/wiki/plan/PlanShell.tsx
     symbol: PlanShell
-    body_hash: 3fabe0c1b54a912d
+    body_hash: 011abac33c89f76e
     signature_hash: bbdf28b05e77f975
   - kind: symbol
     path: src/components/wiki/plan/PlanShell.tsx
@@ -69,12 +69,12 @@ capabilities:
     symbol: resolveAppWikiTarget
     purpose: resolve which codebase (cwd) and wiki directory (wikiDir) the app-facing UI should read/write for the current request
     status: exported
-    body_hash: fc8ec02d55f27cdd
+    body_hash: 134ba0478e48b1e5
     signature_hash: 5bcfef47f6da87a6
 id: 01KY309B60DN7PZGCXJF40WC5N
 provenance: outline
 purpose: "Every visit to /wiki/plan runs a small but consequential sequence before the client-side Plan shell ever mounts: the server component resolves which codebase/wiki is active, decides whether the wiki is fresh or established, and — for an established wiki — runs an agent-free 'wha…"
-parent: 01KY44PF627J60X1WF3SAWWGBM
+parent: 01M0K7WKFG9NGJF5B9FQ4SJX3G
 ---
 
 Every request to `/wiki/plan` is served by the server component `PlanPage`, which runs a short, synchronous-feeling sequence of decisions before handing off to the client-side `PlanShell`. Nothing the shell renders on first paint — whether it shows an idle "build initial wiki" screen, a "plan the next batch" screen with a live queue readout, or immediately starts a scoped run — is decided by the shell itself. It is all decided here, in the server component, from three pieces of route state: the URL's search params, the resolved wiki target, and the current page count.
@@ -102,7 +102,7 @@ This mirrors links that already exist elsewhere in the app: the Coverage dashboa
 
 ## Resolving the wiki target and counting pages
 
-`PlanPage` then calls <Citation path="src/lib/wiki/target.ts" symbol="resolveAppWikiTarget" />, which resolves the human-facing project selection (the app's multi-project registry) into a concrete `{ cwd, wikiDir }` pair — the same `WikiTarget` shape used across the app's server surfaces. Unlike its agent-facing sibling, this resolver tolerates a wiki directory that doesn't exist yet; it never throws for a not-yet-generated wiki, which is exactly the state a brand-new project is in. See <CrossLink id="01KWBD2EFZC94VR7PJ69E4ESYG" page="WikiTarget — { cwd, wikiDir }" /> for the full contract.
+`PlanPage` then calls <Citation path="src/lib/wiki/target.ts" symbol="resolveAppWikiTarget" />, which resolves the human-facing project selection (the app's multi-project registry) once at this request boundary and freezes a concrete `{ cwd, wikiDir }` pair — the same `WikiTarget` shape used across the app's server surfaces. Unlike its agent-facing sibling, this resolver tolerates a wiki directory that doesn't exist yet; it never throws for a not-yet-generated wiki, which is exactly the state a brand-new project is in. See <CrossLink id="01KWBD2EFZC94VR7PJ69E4ESYG" page="WikiTarget — { cwd, wikiDir }" /> for the full contract.
 
 With `wikiDir` in hand, the page calls <Citation path="src/lib/wiki/wiki-pages.ts" symbol="listPagesWithFrontmatter" /> and takes its `.length` as `pageCount`. This number is part of `initialWikiDescriptor` (so the shell can render "you have N existing pages" copy) and, after the two reads finish, determines whether the queue result is passed through: an established wiki receives the inspected summary (or `null` if inspection failed), while a fresh wiki keeps `queueSummary` as `null`.
 
@@ -122,7 +122,7 @@ When it does run, `inspectPlanningQueue` is explicitly documented in source as a
 
 1. Builds the coverage graph via `buildCoverageGraph`, then derives planning slices from the graph's gaps, edges, and areas with `buildPlanningSlices`.
 2. Loads and prunes planning decisions for the current map.
-3. Calls `refreshProposalBacklog` — the same backlog-refresh step `startPlanning` uses when preparing a real run — to bring every proposal's `ready`/`stale` status up to date against current gaps and slices.
+3. Calls `refreshProposalBacklog` — the same backlog-refresh step `startPlanning` uses when preparing a real run — to recompute each proposal's status against current source hashes, local evidence, decisions, parent assignments, and live gaps. It hashes a snapshot outside the write queue, then reapplies only status changes to a freshly read backlog so concurrent proposal additions are preserved.
 4. Folds the refreshed entries, the slice IDs considered eligible, the live gap files, and any slices currently being rescouted (`activeScoutAheadSliceIds`) into <Citation path="src/lib/wiki/planning-queue.ts" symbol="summarizePlanningQueue" />.
 
 <DataShape name="PlanningQueueSummary" description="The agent-free readout inspectPlanningQueue returns, unpacked field by field in summarizePlanningQueue.">
@@ -139,7 +139,7 @@ When it does run, `inspectPlanningQueue` is explicitly documented in source as a
 
 ## Handing props to `PlanShell`
 
-`PlanPage`'s final act is a single JSX return: `<PlanShell initialScopedLaunch={initialScopedLaunch} initialWikiDescriptor={{ pageCount, queueSummary }} />`. Both props are plain, already-resolved values — no promises, no server actions — because everything the shell needs to decide its first render has already been computed above. `initialScopedLaunch` tells the shell whether to auto-start a scoped run (coverage batch, one Area, or discovery) the moment it mounts, instead of waiting for a user click. `initialWikiDescriptor` gives the shell the two numbers it needs to choose between an empty-wiki bootstrap prompt and an established-wiki planning screen that can already show ready/stale proposal counts and remaining live gaps without waiting on a client-side fetch.
+`PlanPage`'s final act is a single JSX return: `<PlanShell initialScopedLaunch={initialScopedLaunch} initialWikiDescriptor={{ pageCount, queueSummary }} />`. Both props are plain, already-resolved values — no promises, no server actions — because everything the shell needs to decide its first render has already been computed above. `initialScopedLaunch` tells the shell whether to auto-start a scoped run (coverage batch, one Area, or discovery) once its outline state and agents are ready, instead of waiting for a user click. `initialWikiDescriptor` gives the shell the page count and queue summary it needs to choose between an empty-wiki bootstrap prompt and an established-wiki planning screen that can already show ready/stale proposal counts and remaining live gaps without waiting on a client-side fetch.
 
 <Mermaid
   title="PlanPage request sequence"

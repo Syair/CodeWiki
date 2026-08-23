@@ -1,8 +1,8 @@
 ---
 title: H2 heading anchors
 type: module
-generated_at_sha: bd550cc
-generated_at: 2026-08-01T08:42:02.790Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:03.400Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -30,12 +30,12 @@ references:
   - kind: symbol
     path: src/lib/wiki/read.ts
     symbol: extractH2Headings
-    body_hash: ffa71f835e4edc3e
+    body_hash: adb255bed859ae37
     signature_hash: 454d8f9c1c2b62bb
   - kind: symbol
     path: src/app/(app)/wiki/[slug]/page.tsx
     symbol: WikiPage
-    body_hash: 316390c905b7d6a2
+    body_hash: d704e2b23b63422b
     signature_hash: e09a60ca3ddf050f
   - kind: symbol
     path: src/lib/wiki/compile-cache.ts
@@ -55,8 +55,8 @@ references:
   - kind: symbol
     path: src/components/wiki/reader-shell.tsx
     symbol: ReaderShell
-    body_hash: 370cd0767d2adaf4
-    signature_hash: 5349e1f673c82eb8
+    body_hash: 980f38fa43d922fd
+    signature_hash: 2deb2841372927ed
   - kind: symbol
     path: src/components/mdx/index.ts
     symbol: MDX_COMPONENTS
@@ -96,7 +96,7 @@ capabilities:
     symbol: extractH2Headings
     purpose: extract level-two Markdown headings for a table of contents
     status: exported
-    body_hash: ffa71f835e4edc3e
+    body_hash: adb255bed859ae37
     signature_hash: 454d8f9c1c2b62bb
   - path: src/lib/wiki/compile-cache.ts
     symbol: compilePageCached
@@ -164,9 +164,9 @@ Renaming a heading changes its fragment, and repeating a heading does not create
 
 ## Server-rendered deep links
 
-`WikiPage` compiles the raw page source with `compilePageCached` and passes the resulting content into `ReaderShell`. The cached path delegates to `compilePage`, which supplies `MDX_COMPONENTS` to `compilePageWithComponents`; the MDX tree is therefore created on the server with the `h2` override available. <Citation path="src/app/(app)/wiki/[slug]/page.tsx" symbol="WikiPage" /> <Citation path="src/lib/wiki/compile-cache.ts" symbol="compilePageCached" /> <Citation path="src/lib/wiki/render.tsx" symbol="compilePage" /> <Citation path="src/lib/wiki/compile-core.tsx" symbol="compilePageWithComponents" /> <Citation path="src/components/wiki/reader-shell.tsx" symbol="ReaderShell" />
+`WikiPage` first runs `checkPageFormat` on the raw page source; invalid format returns `MalformedPageView`, while valid source is compiled with `compilePageCached` and passed into `ReaderShell`. The cached path delegates to `compilePage`, which supplies `MDX_COMPONENTS` to `compilePageWithComponents`; the MDX tree is therefore created on the server with the `h2` override available. <Citation path="src/app/(app)/wiki/[slug]/page.tsx" symbol="WikiPage" /> <Citation path="src/lib/wiki/compile-cache.ts" symbol="compilePageCached" /> <Citation path="src/lib/wiki/render.tsx" symbol="compilePage" /> <Citation path="src/lib/wiki/compile-core.tsx" symbol="compilePageWithComponents" /> <Citation path="src/components/wiki/reader-shell.tsx" symbol="ReaderShell" />
 
-The same route calls `extractH2Headings` on the raw source. `ReaderShell` uses `headingSlug` for each rail entry's fragment href and, after hydration, enhances clicks with smooth scrolling and active-state updates. <Citation path="src/lib/wiki/read.ts" symbol="extractH2Headings" /> Because the rendered HTML already contains `h2` IDs, a direct URL such as `/wiki/page#the-wikidir-contract-restated` can resolve before hydration; the rail's real href also remains usable for copying or opening in a new tab.
+The same route calls `extractH2Headings` on the raw source. `ReaderShell` uses `headingSlug` for each rail entry's fragment href; after hydration it resolves the matching id within the article before smooth scrolling and updating the active state. <Citation path="src/lib/wiki/read.ts" symbol="extractH2Headings" /> Because the rendered HTML already contains `h2` IDs, a direct URL such as `/wiki/page#the-wikidir-contract-restated` can resolve before hydration; the rail's real href also remains usable for copying or opening in a new tab.
 
 For the broader page compilation lifecycle, see <CrossLink id="01KXKQG9NYZMYFR8BXY97PVZBV" page="Page compile pipeline" />.
 

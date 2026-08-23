@@ -1,8 +1,8 @@
 ---
 title: Frontmatter split/join
 type: module
-generated_at_sha: 202f104
-generated_at: 2026-08-03T00:44:35.798Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:01.398Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -10,7 +10,7 @@ references:
   - kind: symbol
     path: src/lib/drift/frontmatter.ts
     symbol: splitPage
-    body_hash: cebcaf2fdd3013c9
+    body_hash: 81130407775362df
     signature_hash: ab38a34027e89067
   - kind: symbol
     path: src/lib/drift/frontmatter.ts
@@ -45,28 +45,28 @@ references:
     signature_hash: c0a5e2982c7cf69a
   - kind: file
     path: src/lib/wiki/save-page.ts
-    body_hash: 4727926461c57eab
+    body_hash: a20b44b33d7bb0ab
   - kind: file
     path: src/lib/wiki/routing-map.ts
-    body_hash: 1a69666b121810c6
+    body_hash: 943e9465bac36459
   - kind: file
     path: src/lib/wiki/generate-page.ts
-    body_hash: 0b758e599c62b62c
+    body_hash: 3b773ca9ec1828b2
   - kind: file
     path: src/lib/wiki/commit.ts
-    body_hash: e52c4a475fbe35de
+    body_hash: 1108a8a285e0f608
   - kind: file
     path: src/lib/mcp/operations.ts
-    body_hash: 7a8c446c3310ad20
+    body_hash: a9bafb708e5ef02e
   - kind: file
     path: src/app/api/drift/route.ts
-    body_hash: 1bcad91ecb65159e
+    body_hash: 537941fde39903fb
 capabilities:
   - path: src/lib/drift/frontmatter.ts
     symbol: splitPage
     purpose: parse an MDX page's YAML frontmatter block into a schema-validated view plus a raw mutable object, returning null (not throwing) when the frontmatter is missing or invalid
     status: exported
-    body_hash: cebcaf2fdd3013c9
+    body_hash: 81130407775362df
     signature_hash: ab38a34027e89067
   - path: src/lib/drift/frontmatter.ts
     symbol: joinPage
@@ -134,9 +134,9 @@ The same hazard applies to an all-digit sha or a numeric-looking `title` (e.g. `
     G -- yes --> H["{ frontmatter, data, body }"]`}
 />
 
-`splitPage` locates the frontmatter fence with two string scans: `source.startsWith("---")`, then `source.indexOf("\n---", 3)` for the closing fence. If either check fails, it returns `null` immediately — there's no frontmatter block to read.
+`splitPage` delegates raw frontmatter splitting to `splitPageRaw(source)`. If that helper returns `null`, `splitPage` returns `null` immediately — there is no raw frontmatter to validate. Otherwise it validates `raw.data` with `FrontmatterSchema.safeParse` and returns `{ frontmatter: parsed.data, data: raw.data, body: raw.body }` on success.
 
-Before parsing, it strips carriage returns (`rawYaml.replace(/\r/g, "")`): a CRLF-saved page keeps a trailing `\r` in the slice up to `\n---`, which the YAML parser would otherwise fold into the last scalar's value. Frontmatter is structural, so carriage returns are never meaningful content here. It then runs `requoteStringScalars` before handing the string to `parse` from the `yaml` package.
+`splitPageRaw` owns the low-level fence detection, carriage-return normalization, string-scalar requoting, YAML parsing, and leading-blank-line removal from the body. `splitPage` is therefore the schema-validation boundary, while the raw `data` object remains available to callers for mutation before `joinPage`.
 
 Any thrown parse error, a non-object result, or a `FrontmatterSchema.safeParse` failure all take the same exit: `return null`. This is a deliberate design choice — `splitPage` never throws and never distinguishes *why* frontmatter didn't validate. Callers treat `null` as **"drift unknown"**, not an error to surface, because a page with malformed frontmatter still exists and still has a body; it just can't be reasoned about structurally.
 

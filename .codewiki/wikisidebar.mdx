@@ -1,8 +1,8 @@
 ---
 title: WikiSidebar
 type: module
-generated_at_sha: 7f8ada2
-generated_at: 2026-08-03T06:22:24.249Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:26.122Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -10,7 +10,7 @@ references:
   - kind: symbol
     path: src/components/wiki/sidebar.tsx
     symbol: WikiSidebar
-    body_hash: 4d4ffe02d0d4e83f
+    body_hash: cc0f37e717912fc2
     signature_hash: 7f53976a5b5fe5a4
   - kind: symbol
     path: src/components/wiki/sidebar.tsx
@@ -65,7 +65,7 @@ references:
   - kind: symbol
     path: src/app/(app)/wiki/layout.tsx
     symbol: WikiLayout
-    body_hash: 9661fb01b6e8c0e0
+    body_hash: 2af829eed27dae9f
     signature_hash: 42f9fc4fa89aa740
 capabilities:
   - path: src/components/wiki/sidebar-selection.ts
@@ -86,7 +86,7 @@ purpose: Documents WikiSidebar, the resizable left rail that WikiLayout mounts b
 parent: 01KY3W0MQ3AHT9690ES01CPEYA
 ---
 
-`WikiSidebar` is the resizable left rail mounted by the Wiki view shell (`WikiLayout`) beside every page's content. It renders a fixed row of view links, the navigation forest of wiki pages, and two client-side effects: one refreshes freshness dots when page metadata changes, and the other keeps the Plan-pages label current with adaptive outline-state checks.
+`WikiSidebar` is the resizable left rail mounted by the Wiki view shell (`WikiLayout`) beside every page's content. It renders a fixed row of view links, the navigation forest of wiki pages, and two client-side refresh effects: one refreshes freshness dots when page metadata changes, and the other keeps the Plan-pages label current with adaptive outline-state checks. Separate presentation effects scroll the selected page into view and lock body scrolling while the mobile panel is open.
 
 <AtAGlance
   purpose="Render the wiki's left navigation rail: fixed view links, the page forest, freshness dots, and a resizable width."
@@ -101,11 +101,10 @@ parent: 01KY3W0MQ3AHT9690ES01CPEYA
 `WikiSidebar` takes no data-fetching responsibility itself. Its parent, the `WikiLayout` server component (`src/app/(app)/wiki/layout.tsx`), resolves the active `WikiTarget`, loads every page's frontmatter once via `loadWikiPagesCached`/`listPagesWithFrontmatter`, and loads the pending review queue, then passes both down as props:
 
 ```tsx
+const loaded = await loadWikiPagesCached(wikiDir);
 const [pages, reviewQueue] = await Promise.all([
-  loadWikiPagesCached(wikiDir).then((loaded) =>
-    listPagesWithFrontmatter(wikiDir, loaded),
-  ),
-  loadReviewQueue(wikiDir),
+  listPagesWithFrontmatter(wikiDir, loaded),
+  loadReviewQueue(wikiDir, loaded, target.project),
 ]);
 const reviewQueueCount = reviewQueue.length;
 <WikiSidebar pages={pages} reviewQueueCount={reviewQueueCount} />
@@ -117,6 +116,7 @@ Because this single page read is shared across the sidebar, the page's own relat
 
 Above the forest, `WikiSidebar` renders seven fixed links: **Plan pages**, **Graph**, **Catch up**, **Drift**, **Coverage**, **Consolidate**, and **Models**. Six of them (all but Plan pages) go through the shared `NavLink` helper, which draws a left accent bar and background tint when `active` is true. Route-active state is computed once per render by comparing Next's `usePathname()` against each route:
 
+- `onPlanRoute` — `pathname === "/wiki/plan"`
 - `onGraphRoute` — `pathname === "/wiki/graph"`
 - `onCatchupRoute` — `pathname === "/wiki/catchup"`
 - `onDriftRoute` — `pathname === "/wiki/drift"`
@@ -124,7 +124,7 @@ Above the forest, `WikiSidebar` renders seven fixed links: **Plan pages**, **Gra
 - `onConsolidateRoute` — `pathname === "/wiki/consolidate"`
 - `onModelsRoute` — `pathname === "/wiki/models"`
 
-The **Plan pages** link is written inline rather than through `NavLink` because it carries a third visual state beyond active/inactive: `planActive`. When the outline pipeline is mid-run (see below), the row switches to an indigo "in progress" treatment with a spinning `Loader2` icon and a phase-specific label, independent of whether the user is currently on `/wiki/plan`. The Catch up link also carries the `reviewQueueCount` badge (capped at "99+") supplied by `WikiLayout`.
+The **Plan pages** link is written inline rather than through `NavLink` because it combines the ordinary `/wiki/plan` route-active state (`onPlanRoute`) with a third visual state, `planActive`. When the outline pipeline is mid-run (see below), the row switches to an indigo "in progress" treatment with a spinning `Loader2` icon and a phase-specific label, independent of whether the user is currently on `/wiki/plan`. The Catch up link also carries the `reviewQueueCount` badge (capped at "99+") supplied by `WikiLayout`.
 
 ## The navigation forest: parent pointers, not type grouping
 
@@ -138,7 +138,7 @@ ADR-0013 replaced type-grouped sections ("all Overviews", "all Flows") with a si
 2. Walk `pages` once: a page becomes a **root** if it has no `parent`, or its `parent` doesn't resolve to a known id (this covers pre-migration pages, which all read as roots — the tree degrades to a flat list until the first migration/consolidation run). Otherwise it's pushed into `childrenByParent.get(parent)`.
 3. Sort `roots` and every array in `childrenByParent` with `byTypeThenTitle`, which compares `TYPE_ORDER[a.type] - TYPE_ORDER[b.type]` first (overview=0, flow=1, module=2, glossary=3) and falls back to `title.localeCompare`.
 
-`ForestNode` then recursively renders one `<li>` per page: an indent-guide rail per depth, an expand/collapse chevron when `childrenByParent` has entries for that page's id, and a `PageLink`. Collapse state is a `Set<string>` of slugs keyed by `toggle`; a node renders collapsed only if its slug is in that set **and** it isn't required open by the current filter or active-ancestor path. Filtering adds matching ancestors to `filterExpanded`, while `activeAncestorSlugs` (`sidebar-selection.ts`) walks up from the current page's `parent` chain so the branch containing the open page always stays expanded even if the user collapsed it earlier.
+`ForestNode` then recursively renders one `<li>` per page: an indent-guide rail per depth, an expand/collapse chevron when `childrenByParent` has entries for that page's id, and a `PageLink`. Collapse state is a `Set<string>` of slugs keyed by `toggle`; a node renders collapsed only if its slug is in that set **and** it isn't required open by the current filter or active-ancestor path. Filtering adds matching ancestors to `filterExpanded`; the bulk toggle operates on `branchSlugs`, the slugs of pages that have children, so it collapses or expands all branches without treating leaf pages as branches. The current page is resolved from a canonical `title--id` URL segment when available (falling back to the legacy segment), and `activeAncestorSlugs` (`sidebar-selection.ts`) walks up from that page's `parent` chain so the branch containing the open page always stays expanded even if the user collapsed it earlier.
 
 `PageLink` itself decides the leading glyph by `roleOf(page)` (ADR-0032): a `Boxes` icon for a Category-role page (a section header, not an ordinary page), otherwise a 3px `TYPE_ACCENT` tick colored by page type. It also renders the freshness dot — see below — and links via `pageUrl(page)`, which prefers the canonical `title--id` URL and falls back to the legacy storage slug for pre-id pages.
 
@@ -169,9 +169,13 @@ Result: the rail settles at 340px and reopens at that width on the next visit, c
 
 Loading the saved width is deliberately deferred to a post-mount `useEffect` rather than lazy `useState` initialization. The server has no `localStorage`, so if the client read it during render, the client's first paint (the saved width) would disagree with the server's (`SIDEBAR_DEFAULT_W`, 256) and React would flag a hydration mismatch on the inline `width` style. Reading in an effect means both the server and the client's first paint agree on 256, and the saved value applies one tick later without visibly flashing for most users.
 
+## Mobile presentation
+
+When the mobile sidebar is open, `useDialogPanel` receives the open state, close callback, and initial-focus ref. A companion effect locks `document.body` scrolling and restores its previous `overflow` value when the panel closes or unmounts.
+
 ## Two client-side refresh effects
 
-`WikiSidebar` runs two independent client-side effects. The freshness effect refreshes the drift rollup when page metadata changes; the outline effect schedules adaptive checks (5 seconds while active, 30 seconds while idle, and none while hidden). Both are scoped to this component instance and clean up their timers, listeners, and cancellation flags on unmount.
+`WikiSidebar` runs two independent client-side refresh effects, plus separate presentation effects for mobile scroll locking and selection scrolling. The freshness effect refreshes the drift rollup when page metadata changes; the outline effect schedules adaptive checks (5 seconds while active, 30 seconds while idle, and none while hidden). The refresh effects clean up their timers, listeners, and cancellation flags on unmount.
 
 ### Freshness dots: /api/drift?all=1
 
@@ -192,7 +196,7 @@ The effect's dependency, `driftKey`, is built from **both** each page's `slug` a
 
 ### Plan-pages label: /api/outline/state with adaptive cadence
 
-The second effect checks the outline pipeline's live state immediately, then schedules the next check for 5 seconds while a run is active or 30 seconds while idle. It pauses while the tab is hidden and checks immediately when the tab becomes visible:
+The second effect checks the outline pipeline's live phase immediately, requests only the `phase` field, and schedules the next check for 5 seconds while a run is active or 30 seconds while idle. It reuses a valid `ETag` with `If-None-Match` and prevents overlapping requests. It pauses while the tab is hidden and checks immediately when the tab becomes visible:
 
 ```tsx
 useEffect(() => {
@@ -207,24 +211,37 @@ useEffect(() => {
 
   const tick = async () => {
     if (cancelled || document.hidden) return;
+    if (outlineRequestRef.current) return;
+    outlineRequestRef.current = true;
     try {
-      const res = await fetch("/api/outline/state", { cache: "no-store" });
-      if (res.ok) {
-        const data = (await res.json()) as OutlineStateSnapshot;
-        if (cancelled) return;
-        active =
-          data.phase !== "idle" &&
-          data.phase !== "summary" &&
-          data.phase !== "error";
-        setOutlinePhase(data.phase);
-      }
+      const headers = outlineEtagRef.current
+        ? { "If-None-Match": outlineEtagRef.current }
+        : undefined;
+      const res = await fetch("/api/outline/state?fields=phase", {
+        cache: "no-store",
+        ...(headers ? { headers } : {}),
+      });
+      if (res.status !== 200) return;
+      if (cancelled) return;
+      const etag = res.headers.get("ETag");
+      if (etag && /^"[^"]+"$/.test(etag)) outlineEtagRef.current = etag;
+      const data = (await res.json()) as Pick<OutlineStateSnapshot, "phase">;
+      if (cancelled) return;
+      active =
+        data.phase !== "idle" &&
+        data.phase !== "summary" &&
+        data.phase !== "error";
+      setOutlinePhase(data.phase);
     } catch {
       // A failed check is not worth reporting in navigational chrome; the next
       // one will tell us.
+    } finally {
+      outlineRequestRef.current = false;
+      schedule();
     }
-    schedule();
   };
 
+  // Coming back to the tab is the moment the answer is most likely stale.
   const onVisible = () => {
     if (document.hidden) {
       clearTimeout(timer);
@@ -252,7 +269,7 @@ Both client-side refresh effects stay mounted for as long as `WikiSidebar` stays
 
 ## Scroll-to-selection
 
-A third, non-polling effect scrolls the selected `PageLink` into view whenever `currentSlug` changes, using `selectedPageRef` (attached only to the currently-selected link inside `ForestNode`/`PageLink`) and `block: "nearest"` to avoid needless movement if the row is already visible. This matters because `WikiLayout` persists across client-side navigation, so the sidebar's scroll position doesn't reset between page visits on its own.
+A third, non-polling effect scrolls the selected `PageLink` into view whenever `currentSlug` changes, using `selectedPageRef` (attached only to the currently-selected link inside `ForestNode`/`PageLink`) with `behavior: "smooth"` and `block: "nearest"` to avoid needless movement if the row is already visible. This matters because `WikiLayout` persists across client-side navigation, so the sidebar's scroll position doesn't reset between page visits on its own.
 
 <Citation path="src/components/wiki/sidebar.tsx" symbol="WikiSidebar" />
 <Citation path="src/components/wiki/sidebar.tsx" symbol="ForestNode" />

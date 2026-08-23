@@ -1,8 +1,8 @@
 ---
 title: Dissolve
 type: glossary
-generated_at_sha: 202f104
-generated_at: 2026-08-03T00:37:18.858Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:00.542Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -15,8 +15,8 @@ references:
   - kind: symbol
     path: src/lib/wiki/consolidate-apply.ts
     symbol: applyMerge
-    body_hash: 6a5872f0f2c691e9
-    signature_hash: f7b657a2cfe8267b
+    body_hash: 7aee7e5e76f87935
+    signature_hash: a7e42c3d69ece672
   - kind: symbol
     path: src/lib/wiki/wiki-pages.ts
     symbol: unionReferences
@@ -56,7 +56,7 @@ The two ids travel together as a <Citation path="src/lib/wiki/consolidate-apply.
 
 ## What dissolving does
 
-<Citation path="src/lib/wiki/consolidate-apply.ts" symbol="applyMerge" /> is where a page actually dissolves. Nothing about the loser is discarded silently — its content contributions are absorbed into the survivor first, and only then is the file removed:
+<Citation path="src/lib/wiki/consolidate-apply.ts" symbol="applyMerge" /> is the write boundary for a page merge: it loads the pages, applies the merge to a pending structural change, and commits that prepared change while holding the wiki write lock. Nothing about the loser is discarded silently — its content contributions are absorbed into the survivor first, and only then is the file removed:
 
 <StepList>
   <Step number={1} title="Union references">

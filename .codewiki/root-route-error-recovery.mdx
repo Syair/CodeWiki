@@ -25,7 +25,7 @@ references:
 id: 01KYY8WG57S3XV8WWYSDFR0YRG
 provenance: outline
 purpose: Documents how the root-segment error boundary logs route render failures and presents project-open recovery actions, including retrying the render, displaying diagnostic details, and navigating to the planning page.
-parent: 01KXHNWGXC713YC2YYDSJDR396
+parent: 01M0JE2Z89T0D85V0ZY0EM67V2
 ---
 
 The root route recovery path handles a render failure while `/` opens the selected project and chooses its landing page. `Home` resolves the active target, reads its pages, and redirects to an overview, the first page, or `/wiki/plan`; a failure before that redirect is handled by `RootError`. <Citation path="src/app/page.tsx" symbol="Home" /> <Citation path="src/app/error.tsx" symbol="RootError" />

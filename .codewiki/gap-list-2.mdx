@@ -1,16 +1,16 @@
 ---
 title: Gap list
 type: glossary
-generated_at_sha: d6fed8a
-generated_at: 2026-07-15T18:37:08.767Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:02.013Z
 generated_by:
-  agent_id: direct
-  version: null
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/lib/wiki/coverage.ts
     symbol: computeCoverage
-    body_hash: c53059bdbc260277
+    body_hash: c82b283b17890788
     signature_hash: 3911ea57659df62f
 capabilities:
   - path: src/lib/wiki/code-graph/god-nodes.ts
@@ -43,7 +43,7 @@ The Gap list is computed inside <Citation path="src/lib/wiki/coverage.ts" symbol
 
 </DataShape>
 
-`computeCoverage` classifies every file in the universe into one of three tiers — `documented`, `mapped`, or `unmapped` — by joining the file set against the routing map's citations. See <CrossLink id="01KXG5JWPMK74B78PK47CX4SM2" page="Live coverage computation" /> for how that classification works. The tiers are **flat counts**: a rollup of how many files fall into each bucket, with no notion of which unmapped or mapped file matters more than another.
+`computeCoverage` classifies every file in the universe into one of three tiers — `documented`, `mapped`, or `unmapped` — by joining the file set against the routing map. Citations from non-Area pages make a file `documented`; an Area overview's reference claims it as `mapped` when no non-Area page cites it; files with neither are `unmapped`. The first Area overview in routing-map order owns an overlapping claim for Area rollups. See <CrossLink id="01KXG5JWPMK74B78PK47CX4SM2" page="Live coverage computation" /> for how that classification works. The tiers are **flat counts**: a rollup of how many files fall into each bucket, with no notion of which unmapped or mapped file matters more than another.
 
 The Gap list takes the `mapped` and `unmapped` files — everything that isn't yet `documented` — and reorders them by **import-graph degree** instead of alphabetically or by tier. Each row is a `CoverageGap`:
 
@@ -73,5 +73,6 @@ fabricates an Area assignment.
 
 The list is recomputed from current files, references, and import edges whenever
 Coverage is requested. It is therefore a worklist, not stored backlog state:
-writing a page that cites a gap moves that file to `documented` on the next read,
-while new source files enter the list without a migration.
+writing a non-Area page that cites a gap moves that file to `documented` on the
+next read; adding the file only to an Area overview leaves it `mapped`, while
+new source files enter the list without a migration.

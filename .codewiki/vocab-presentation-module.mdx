@@ -1,11 +1,11 @@
 ---
 title: Vocab presentation module
 type: module
-generated_at_sha: 7f8ada2
-generated_at: 2026-08-03T06:01:28.959Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:23.738Z
 generated_by:
-  agent_id: direct
-  version: null
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/components/wiki/vocab.ts
@@ -20,8 +20,8 @@ references:
   - kind: symbol
     path: src/components/wiki/reader-shell.tsx
     symbol: ReaderShell
-    body_hash: 370cd0767d2adaf4
-    signature_hash: 5349e1f673c82eb8
+    body_hash: 980f38fa43d922fd
+    signature_hash: 2deb2841372927ed
   - kind: symbol
     path: src/lib/drift/classify.ts
     symbol: REF_STATUS_SEVERITY
@@ -79,7 +79,7 @@ capabilities:
     symbol: TYPE_ACCENT
     purpose: look up the sidebar accent-tick color for a PageType, kept visually disjoint from freshness colors
     status: exported
-    body_hash: 863d9b1e93f628c4
+    body_hash: f93e036b115a9e67
     signature_hash: a768362367950ccf
 id: 01KY53WBJW354DVRKYPXT4HJ1J
 provenance: outline
@@ -131,7 +131,7 @@ Output: amber dot, amber pill, and the tooltip "Stale — code changed since gen
 
 ### Where each map is consumed
 
-- **Reader shell** — <Citation path="src/components/wiki/reader-shell.tsx" symbol="ReaderShell" /> uses `STATE_BADGE` and `STATE_DOT` together for the page-level freshness pill in its header.
+- **Reader shell** — <Citation path="src/components/wiki/reader-shell.tsx" symbol="ReaderShell" /> uses `STATE_BADGE` and `STATE_DOT` together for the page-level freshness pill on ordinary Pages; a Category instead gets a violet Category badge and omits freshness and citation metadata.
 - **Repair panel** — <CrossLink id="01KXMSHJRAGH2W6CBJQZMQPT8G" page="Broken reference repair" /> imports only `refLabel`; the repair flow only needs to *name* references, not color them, since every reference it lists is already known to be broken.
 - **Drift dashboard** — <CrossLink id="01KXMSHZZGG5GQJE6D3QJYXHSN" page="Wiki-wide drift dashboard" /> uses `STATE_DOT` and `STATE_BADGE` for both the page-summary rows and the per-reference detail rows, plus `MALFORMED_BADGE` (below) for its format-health column.
 - **Sidebar** — <CrossLink id="01KY3VYSTGXNTGV4BRTSQSSHWD" page="WikiSidebar" /> uses `STATE_DOT` for the compact per-page dot in the navigation tree and pairs `STATE_DOT`/`STATE_LABEL` in its legend popover; it separately uses `TYPE_ACCENT`/`PAGE_TYPE_LABEL` for the type tick (see below).

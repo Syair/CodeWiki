@@ -1,8 +1,8 @@
 ---
 title: Repository content identity
 type: module
-generated_at_sha: 6f7ef35
-generated_at: 2026-08-06T17:12:19.115Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:17.513Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -28,7 +28,7 @@ references:
   - kind: symbol
     path: src/lib/git.ts
     symbol: GitPort
-    body_hash: 008bf71f9ebbd71e
+    body_hash: a99401c3404e22cf
     signature_hash: bb7bbe09941965b7
   - kind: symbol
     path: src/lib/wiki/code-graph/imports.ts
@@ -38,8 +38,8 @@ references:
   - kind: symbol
     path: src/lib/wiki/code-graph/imports.ts
     symbol: IMPORT_GRAPH_POLICY_VERSION
-    body_hash: f91d2b6c66d0ddca
-    signature_hash: 2dbfc10072f0fd8c
+    body_hash: 64140b6c3405f795
+    signature_hash: f18cc2a047ea8f00
 capabilities:
   - path: src/lib/wiki/repository-content.ts
     symbol: repositoryContentKey
@@ -55,7 +55,7 @@ capabilities:
     signature_hash: 6b00f553d43c7792
 id: 01KYYEMJ5H11PHB4AFTB7CEN7P
 provenance: outline
-parent: 01KXHNWGXC28JVG9X3Y6BKB3ZC
+parent: 01M074SDHBDNHSDGCM9BGBZB33
 purpose: The cache-validity contract used to decide whether repository-derived artifacts remain reusable while reflecting committed, dirty, and untracked source changes without hashing the entire repository.
 ---
 
@@ -73,7 +73,7 @@ A successful key contains the working directory, the current `HEAD`, and sorted 
 
 `importGraphContentIdentity` has a narrower boundary. It keys only the graph-node file set, each node’s content identity, and `<Citation path="src/lib/wiki/code-graph/imports.ts" symbol="IMPORT_GRAPH_POLICY_VERSION" />`. The shared `<Citation path="src/lib/wiki/code-graph/imports.ts" symbol="isGraphNodePath" />` predicate keeps the key’s eligible files aligned with the graph builder.
 
-Clean tracked files use `blob:<sha>`. Divergent tracked files and untracked node files are read and represented as `sha256:<hex>`; unreadable files are represented as `gone`. A documentation-only or wiki-only commit can therefore rotate `HEAD` without changing this key.
+Tracked files whose working tree is byte-identical to the indexed blob use `blob:<sha>`. Divergent tracked files and untracked node files are read and represented as `sha256:<hex>`; unreadable files are represented as `gone`. A documentation-only or wiki-only commit can therefore rotate `HEAD` without changing this key.
 
 <DataShape name="ImportGraphContentIdentity" description="The snapshot contract returned to import-graph callers.">
 | Field | Type | Meaning | Example |

@@ -1,8 +1,8 @@
 ---
 title: Deterministic merge plan
 type: module
-generated_at_sha: bd550cc
-generated_at: 2026-08-01T08:18:16.095Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T08:22:21.434Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -68,7 +68,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/expand.ts
     symbol: findDuplicate
-    body_hash: 3b73441a62bc6aaf
+    body_hash: 3011766fa0988c33
     signature_hash: 99c4cbddb925de93
   - kind: symbol
     path: src/lib/wiki/merge-run.ts
@@ -78,7 +78,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/merge-run.ts
     symbol: buildMergePrompt
-    body_hash: af04fc6aa1488fbf
+    body_hash: a8cb744a169b4fef
     signature_hash: 4fb3dc41342ee375
 capabilities:
   - path: src/lib/wiki/merge-plan.ts
@@ -127,7 +127,7 @@ capabilities:
     symbol: findDuplicate
     purpose: find an existing wiki page that duplicates a title or concept
     status: exported
-    body_hash: 3b73441a62bc6aaf
+    body_hash: 3011766fa0988c33
     signature_hash: 99c4cbddb925de93
   - path: src/lib/wiki/merge-run.ts
     symbol: mergeScoutProposals
@@ -274,7 +274,7 @@ The allowlists are plan-wide outer boundaries. For a particular semantic compone
 
 `mergeScoutProposals` first returns an empty result for empty scout candidate sets, without an Agent call. Otherwise it calls `planMerge`. If `plan.components` is empty, it finalizes `plan.resolved` mechanically with zero Agent calls: drafts are ordered by descending `uniqueGaps` and title, deduplicated by typed normalized identity, checked again with `findDuplicate`, capped by the page budget, and enriched with evidence. <Citation path="src/lib/wiki/merge-run.ts" symbol="mergeScoutProposals" />
 
-When ambiguity remains, the caller selects only the bounded component payload for one semantic merge stage: at most 16 components and 40,000 serialized component characters. The prompt contains the ambiguous candidates and joined context, plus resolved titles and other bounded context; it does not resend exact candidates as semantic work and sets repository access to `none`.
+When ambiguity remains, the caller selects only the bounded component payload for one semantic merge stage: at most 16 components and 40,000 serialized component characters. The prompt contains the ambiguous candidates and joined context, plus bounded resolved titles and existing-page titles, an optional Planning Brief, active decisions, and validation-error retry context; it does not resend exact candidates as semantic work and sets repository access to `none`.
 
 The semantic result is validated per component. Candidate ids, Handoff keys, and `canonicalReference` values must have been supplied by that component, and each output page must identify its component. Deferred components can fall back to conservative exact-identity alias drafts while Handoff work remains for a later bounded batch.
 

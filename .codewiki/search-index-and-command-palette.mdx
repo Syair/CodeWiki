@@ -1,27 +1,27 @@
 ---
 title: Search index and command palette
 type: flow
-generated_at_sha: 7f8ada2
-generated_at: 2026-08-03T06:01:28.235Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:19.581Z
 generated_by:
-  agent_id: direct
-  version: null
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/app/api/search-index/route.ts
     symbol: GET
-    body_hash: 345e6ea78ea79e68
+    body_hash: 8c02785a6c358dce
     signature_hash: a422f8e3cc2cd88c
   - kind: symbol
     path: src/lib/wiki/target.ts
     symbol: resolveAppWikiTarget
-    body_hash: fc8ec02d55f27cdd
+    body_hash: 134ba0478e48b1e5
     signature_hash: 5bcfef47f6da87a6
   - kind: symbol
     path: src/lib/wiki/search-index.ts
     symbol: buildSearchIndex
-    body_hash: 97eb764976878b57
-    signature_hash: 8e95b4c2c20b3c74
+    body_hash: 7b010c90265ec053
+    signature_hash: 2b7760ffdc914703
   - kind: symbol
     path: src/lib/wiki/wiki-pages.ts
     symbol: loadWikiPages
@@ -30,7 +30,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/read.ts
     symbol: extractH2Headings
-    body_hash: ffa71f835e4edc3e
+    body_hash: adb255bed859ae37
     signature_hash: 454d8f9c1c2b62bb
   - kind: symbol
     path: src/lib/wiki/search-payload.ts
@@ -48,7 +48,7 @@ references:
   - kind: symbol
     path: src/app/(app)/wiki/layout.tsx
     symbol: WikiLayout
-    body_hash: 9661fb01b6e8c0e0
+    body_hash: 2af829eed27dae9f
     signature_hash: 42f9fc4fa89aa740
   - kind: symbol
     path: src/components/wiki/command-palette.tsx
@@ -80,13 +80,13 @@ capabilities:
     symbol: buildSearchIndex
     purpose: build the flattened page/heading/reference search corpus for a wiki directory
     status: exported
-    body_hash: 97eb764976878b57
-    signature_hash: 8e95b4c2c20b3c74
+    body_hash: 7b010c90265ec053
+    signature_hash: 2b7760ffdc914703
   - path: src/lib/wiki/read.ts
     symbol: extractH2Headings
     purpose: pull the
     status: exported
-    body_hash: ffa71f835e4edc3e
+    body_hash: adb255bed859ae37
     signature_hash: 454d8f9c1c2b62bb
   - path: src/lib/wiki/page-url.ts
     symbol: pageUrl
@@ -97,10 +97,10 @@ capabilities:
 id: 01KY3W0MQ3AHT9690ES01CPEYA
 provenance: outline
 purpose: "Documents the full path of the /wiki command palette's search corpus: the GET /api/search-index Route Handler that assembles the wiki's page/heading/reference corpus via buildSearchIndex, and the CommandPalette overlay (mounted by WikiLayout) that fetches it fresh on every open,…"
-parent: 01M074SDHBDNHSDGCM9BGBZB33
+parent: 01M0JH6AEZBXDDK6S7HDJGZGNS
 ---
 
-The `/wiki` command palette (Cmd/Ctrl+K) searches the entire wiki — page titles, section headings, and cited code references — through one small round trip: a Route Handler assembles the whole corpus fresh, and the client fetches, ranks, and navigates it. There is no server-side query parameter and no cache; every keystroke matches locally against whatever the last fetch returned.
+The `/wiki` command palette (Cmd/Ctrl+K) searches the entire wiki — page titles, section headings, and cited code references — through a whole-corpus request: the Route Handler resolves the active wiki and returns a bounded JSON corpus, while the client fetches, ranks, and navigates it locally. The server fingerprints the page corpus and reuses an in-memory index, including same-key in-flight work, and HTTP ETag revalidation lets an unchanged response return `304`; there is still no server-side query parameter, and every keystroke matches locally against the last fetched entries.
 
 <AtAGlance
   purpose="Let a reader jump to any page, heading, or cited reference by typing a fuzzy query."
@@ -112,13 +112,13 @@ The `/wiki` command palette (Cmd/Ctrl+K) searches the entire wiki — page title
 
 ## The route: GET /api/search-index
 
-<Citation path="src/app/api/search-index/route.ts" symbol="GET" /> is a thin adapter. It resolves the active codebase and wiki directory with <Citation path="src/lib/wiki/target.ts" symbol="resolveAppWikiTarget" /> (the registry-aware app adapter — see <CrossLink id="01KWBD2EFZC94VR7PJ69E4ESYG" page="WikiTarget — { cwd, wikiDir }" />), passes `wikiDir` straight into <Citation path="src/lib/wiki/search-index.ts" symbol="buildSearchIndex" />, and returns `{ entries }` as JSON. The route is marked `runtime = "nodejs"` and `dynamic = "force-dynamic"` — Next.js must never statically cache this response, since the corpus changes whenever a page is generated, edited, or deleted.
+<Citation path="src/app/api/search-index/route.ts" symbol="GET" /> is a thin adapter. It resolves the active codebase and wiki directory with <Citation path="src/lib/wiki/target.ts" symbol="resolveAppWikiTarget" /> (the registry-aware app adapter — see <CrossLink id="01KWBD2EFZC94VR7PJ69E4ESYG" page="WikiTarget — { cwd, wikiDir }" />), passes `wikiDir` straight into <Citation path="src/lib/wiki/search-index.ts" symbol="buildSearchIndex" />, and returns `{ entries }` as JSON. The handler serializes a bounded response body and computes an ETag. A matching `If-None-Match` returns `304`; otherwise the JSON body includes `ETag` and `Cache-Control: private, no-cache`, so each request can revalidate while an unchanged corpus avoids retransmitting the full payload.
 
 `buildSearchIndex` does the real work:
 
 <StepList>
-<Step number={1} title="Load every page">
-It calls <Citation path="src/lib/wiki/wiki-pages.ts" symbol="loadWikiPages" /> (or accepts an already-loaded array, for callers that share a load) to read every MDX file in `wikiDir` and split it into frontmatter, body, and source.
+<Step number={1} title="Key and load pages">
+It fingerprints `wikiDir` (or derives a key from a caller-supplied page snapshot), returns a per-directory in-memory hit when the key matches, shares the same-target/key extraction Promise with concurrent requests, and on a miss calls <Citation path="src/lib/wiki/wiki-pages.ts" symbol="loadWikiPages" /> to read every MDX file and split it into frontmatter, body, and source.
 </Step>
 <Step number={2} title="Skip unparseable pages">
 A page whose frontmatter fence didn't parse is skipped entirely — the same rule the sidebar uses, so a malformed page silently disappears from search instead of breaking the response.
@@ -148,12 +148,12 @@ The tagged corpus union is defined by <Citation path="src/lib/wiki/search-payloa
 | label | `string` | Only on `reference` entries — the display string for a cited path/symbol | `"src/lib/wiki/read.ts # extractH2Headings"` |
 </DataShape>
 
-## Why no caching, no server-side query
+## Cache and query boundaries
 
-The doc comments on both the route and <Citation path="src/lib/wiki/search-index.ts" symbol="buildSearchIndex" /> point at the same design call: <Citation path="docs/adr/0005-reader-shape-is-docs-site.md" /> **ADR-0005** frames the reader as a docs site, and this endpoint is that docs site's search box. A wiki here is tens of pages, not thousands — small enough that shipping the *whole* corpus on every open and matching client-side is simpler and just as fast as building a server-side query API, an inverted index, or a stale cache that needs invalidating every time a page is generated, edited, expanded, or consolidated.
+The doc comments on both the route and <Citation path="src/lib/wiki/search-index.ts" symbol="buildSearchIndex" /> still point at the same design call: <Citation path="docs/adr/0005-reader-shape-is-docs-site.md" /> **ADR-0005** frames the reader as a docs site, and this endpoint remains that docs site's search box. A wiki here is tens of pages, not thousands — small enough that shipping the *whole* corpus and matching client-side remains simpler than a server-side query API or persisted inverted index. The implementation now avoids repeated extraction with a page-corpus-keyed in-memory cache and avoids retransmitting unchanged responses through ETag revalidation.
 
-<Note type="info" title="Rebuilt per request, by design">
-There is no cache layer between `buildSearchIndex` and disk, and the client fetches with `cache: "no-store"` on every open. The cost is a full page-load-and-split on each keystroke's *first* open, not per keystroke — matching against the already-fetched array is instant. The benefit is correctness: a page saved seconds ago always shows up, with no invalidation logic to get wrong.
+<Note type="info" title="Revalidated per open, cached when unchanged">
+The route still serves the whole corpus on every open, but `buildSearchIndex` reuses a fingerprint-matched in-memory index and the client request can use ETag revalidation; an unchanged corpus may therefore return `304` instead of retransmitting the blob. A cache hit skips page loading and extraction, while a changed corpus triggers a new extraction; once the response is available, matching against the array is local and instant. Revalidation keeps a recently saved page visible without a persisted invalidation scheme.
 </Note>
 
 ## Opening the palette

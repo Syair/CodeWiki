@@ -1,8 +1,8 @@
 ---
 title: Refresh Areas
 type: glossary
-generated_at_sha: 202f104
-generated_at: 2026-08-03T01:53:27.224Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:15.884Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -20,8 +20,8 @@ references:
   - kind: symbol
     path: src/lib/wiki/refresh-areas.ts
     symbol: buildAreaRefreshPlan
-    body_hash: da27640456ed5642
-    signature_hash: 16a4b6d80bae824e
+    body_hash: b6d1d62f943f4e62
+    signature_hash: bfced761815c2450
   - kind: symbol
     path: src/lib/wiki/refresh-areas-service.ts
     symbol: previewAreaRefresh
@@ -30,8 +30,8 @@ references:
   - kind: symbol
     path: src/lib/wiki/refresh-areas-apply.ts
     symbol: applyAreaRefresh
-    body_hash: ba819b46e96b970a
-    signature_hash: 99217ac7579c27b8
+    body_hash: c8a4d10ba74a52b5
+    signature_hash: ff8b593203f8f3ff
   - kind: lines
     path: CONTEXT.md
     lines:
@@ -49,7 +49,7 @@ references:
     lines:
       - 198
       - 199
-    body_hash: e4ff5a553381e955
+    body_hash: 701e64b537785542
 id: 01KXG64HG00VVK6Z5PQ1HM99AV
 provenance: outline
 parent: 01KYHE0H93E44PVDGBNQPC65DA
@@ -111,7 +111,7 @@ Because Area identity **is** the overview's <CrossLink id="01KX7S58SQ44W5XRXE3C3
 
 ### Entry point and review surface
 
-The Coverage view's Unmapped drift banner now carries a **"Refresh Areas"** action. It opens Consolidation pre-scoped to a partition delta: per file, "assign to Area X" with its import weight; per new Area, an Agent-suggested editable name and member list; and, in Re-cluster mode, the identity overlap and dissolve successor for each affected Area. Nothing is written until Apply.
+The Coverage view's Unmapped drift banner now carries a **"Refresh Areas"** action. It opens Consolidation pre-scoped to a partition delta: per file, "assign to Area X" with its import weight; per new Area, an Agent-suggested editable name and member list; and, in Re-cluster mode, the identity overlap and dissolve successor for each affected Area. Nothing is written until Apply; the apply step also accepts optional selections for assignments and new Areas.
 
 On completion, live Coverage is recomputed and the Unmapped before/after delta is shown, then newly-Mapped files hand off to the <CrossLink id="01KXG61QA0GZBG2JS340YQEJ8B" page="Gap list" /> and Area planning — Refresh Areas fixes jurisdiction, not documentation.
 

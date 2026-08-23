@@ -1,0 +1,150 @@
+---
+title: Drift dashboard payload rows
+type: flow
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T03:16:17.839Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: symbol
+    path: src/lib/wiki/drift-payload.ts
+    symbol: driftDashboardPages
+    body_hash: 02d0b97639afc529
+    signature_hash: 68c46532f0d5dd5a
+  - kind: symbol
+    path: src/lib/wiki/drift-payload.ts
+    symbol: displayRef
+    body_hash: ba5255afac8adda7
+    signature_hash: f4d7b408422f455e
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: PageDriftDetail
+    body_hash: d20b88ce213f1319
+    signature_hash: 8aa84b166d8c724f
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: checkAllPagesDetailedCached
+    body_hash: 5bff06e7d8da2c37
+    signature_hash: 582e8326805ffd7f
+  - kind: symbol
+    path: src/lib/drift/classify.ts
+    symbol: RefStatus
+    body_hash: 31887cbd28d5064d
+    signature_hash: 8021490f8b311695
+  - kind: symbol
+    path: src/lib/drift/classify.ts
+    symbol: RefDrift
+    body_hash: 94f0bf5894ec9121
+    signature_hash: 94725c5df5e07ca8
+  - kind: symbol
+    path: src/lib/drift/classify.ts
+    symbol: rollUpPageState
+    body_hash: 9d37fced32f26172
+    signature_hash: b95f24044186f721
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: Reference
+    body_hash: d42f95e4a527726a
+    signature_hash: 23e2a3fd95af366b
+  - kind: symbol
+    path: src/components/wiki/drift-dashboard.tsx
+    symbol: DriftDashboard
+    body_hash: 3e140d01d6e77c22
+    signature_hash: d9ef64df8c44efcc
+capabilities:
+  - path: src/lib/wiki/drift-payload.ts
+    symbol: driftDashboardPages
+    purpose: compact full drift sweep rows for dashboard rendering by removing fresh references and captured hash metadata
+    status: exported
+    body_hash: 02d0b97639afc529
+    signature_hash: 68c46532f0d5dd5a
+  - path: src/lib/drift/check.ts
+    symbol: checkAllPagesDetailedCached
+    purpose: read or reuse a complete page-by-page drift sweep for a wiki target
+    status: exported
+    body_hash: 5bff06e7d8da2c37
+    signature_hash: 582e8326805ffd7f
+  - path: src/lib/drift/classify.ts
+    symbol: rollUpPageState
+    purpose: roll per-reference freshness statuses into one page drift state
+    status: exported
+    body_hash: 9d37fced32f26172
+    signature_hash: b95f24044186f721
+id: 01M0KQRRBQ1SR3RGNCQAK64XPC
+provenance: outline
+purpose: Document the boundary between complete drift sweep rows and the compact dashboard payload, including which evidence is retained for rendering, why fresh references are omitted, and why page-level drift state and counts remain unchanged.
+parent: 01KYHE0H93E44PVDGBNQPC65DA
+---
+
+`driftDashboardPages` is the serialization projection between complete `PageDriftDetail` rows from `checkAllPagesDetailedCached` and the props consumed by `DriftDashboard`. It preserves page identity and roll-up state while retaining only the reference evidence the dashboard renders. <Citation path="src/lib/wiki/drift-payload.ts" symbol="driftDashboardPages" /> <Citation path="src/lib/drift/check.ts" symbol="PageDriftDetail" /> <Citation path="src/lib/drift/check.ts" symbol="checkAllPagesDetailedCached" /> <Citation path="src/components/wiki/drift-dashboard.tsx" symbol="DriftDashboard" />
+
+<AtAGlance
+  purpose="Project complete drift rows into compact dashboard payload rows."
+  inputs="Immutable PageDriftDetail rows from the cached sweep"
+  outputs="New rows containing only non-fresh, display-ready references"
+  guarantees="Page fields, statuses, reasons, page state, and visible counts remain equivalent"
+  boundary="Serialization projection only; it does not classify or roll up drift"
+/>
+
+<Mermaid
+  title="Full sweep to dashboard payload"
+  caption="Payload trimming happens after the full roll-up, so reducing evidence cannot change the page state."
+  chart={`sequenceDiagram
+  participant Sweep as Cached sweep
+  participant Route as Drift route
+  participant Projector as driftDashboardPages
+  participant View as DriftDashboard
+  Sweep->>Route: Full PageDriftDetail rows
+  Route->>Projector: Pass immutable rows
+  Projector->>Projector: Spread page fields
+  Projector->>Projector: Drop fresh references
+  Projector->>Projector: displayRef keeps render fields
+  Projector-->>Route: New compact rows
+  Route->>View: Send dashboard props
+  View->>View: Count and render non-fresh references`}
+/>
+
+## Full row and dashboard row
+
+A `PageDriftDetail` row contains page identity, metadata, the precomputed `state`, and every `RefDrift` result from the sweep. Each `RefDrift` combines a `RefStatus`, a human-readable reason, and a `Reference`, which may still carry captured `body_hash` or `signature_hash` evidence. <Citation path="src/lib/drift/check.ts" symbol="PageDriftDetail" /> <Citation path="src/lib/drift/classify.ts" symbol="RefDrift" /> <Citation path="src/lib/drift/classify.ts" symbol="RefStatus" /> <Citation path="src/lib/wiki/schema.ts" symbol="Reference" />
+
+<DataShape name="Dashboard page row" description="The page-level contract is preserved while refs is narrowed to display data.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| `id` | `string` or `null` | Stable page identity copied from the sweep row | `pg_1` |
+| `slug` | `string` | Page URL identity copied unchanged | `auth` |
+| `title` | `string` | Reader-facing title copied unchanged | `Auth` |
+| `type` | `string` or `null` | Page type copied unchanged | `module` |
+| `generated_at_sha` | `string` or `null` | Generation commit metadata copied unchanged | `abc123` |
+| `state` | `RefStatus` | Full-sweep page-level roll-up copied unchanged | `stale` |
+| `refs` | `RefDrift[]` | Non-fresh display evidence only | `stale reference at b.ts` |
+</DataShape>
+
+## Reference projection
+
+`driftDashboardPages` maps each page with `{ ...page, refs: ... }`. The spread preserves the page fields, including `id`, `slug`, `title`, `type`, `generated_at_sha`, and `state`; only `refs` is replaced with a new array.
+
+The reference pipeline filters first, keeping entries whose status is not `fresh`. It then maps each retained entry into a new wrapper containing the original `status` and `reason`, plus a display-shaped reference from `displayRef`. <Citation path="src/lib/wiki/drift-payload.ts" symbol="driftDashboardPages" /> <Citation path="src/lib/wiki/drift-payload.ts" symbol="displayRef" />
+
+| Reference kind | Fields retained by `displayRef` | Fields omitted |
+| --- | --- | --- |
+| `symbol` | `kind`, `path`, `symbol` | `body_hash`, `signature_hash` |
+| `lines` | `kind`, `path`, `lines` | `body_hash` |
+| `file` | `kind`, `path` | `body_hash` |
+
+The dashboard needs the path for every label, the symbol for symbol references, and the line range for line references. It also renders the retained drift reason. Captured hashes are classification evidence, not reader-facing display data.
+
+## State and count invariants
+
+The full sweep computes the page state with `rollUpPageState` over the complete checked reference set before the dashboard projection runs. `driftDashboardPages` copies that state and never invokes the classifier again, so filtering references cannot change the roll-up result. <Citation path="src/lib/drift/classify.ts" symbol="rollUpPageState" />
+
+`DriftDashboard` applies the same non-fresh predicate when it prepares its expandable reference list. After projection, every item in `page.refs` is already non-fresh, so the second filter is idempotent and the displayed reference count equals the original number of non-fresh references. The page identity, state badge, reasons, and visible labels remain unchanged. <Citation path="src/components/wiki/drift-dashboard.tsx" symbol="DriftDashboard" />
+
+The projector also creates fresh objects: a new page object, a new `refs` array, a new drift wrapper for each retained item, and a new display reference object. It never edits the shared sweep-cache row in place; the line tuple is only read and carried through as display data.
+
+## Serialized payload boundary
+
+The full sweep needs captured hashes to classify drift, but those hashes are not needed after classification. On a mostly fresh wiki, sending every fresh reference and its hash metadata across the React Server Components boundary wastes serialized, transferred, and parsed payload space.
+
+Removing fresh references and non-display hash fields therefore reduces the RSC payload while preserving every item the dashboard can show and every page-level result it reports. The broader capture and view-time drift lifecycle is documented in <CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" />; this page covers only the post-sweep payload projection.

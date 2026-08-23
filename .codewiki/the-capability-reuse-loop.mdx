@@ -1,11 +1,11 @@
 ---
 title: The capability reuse loop
 type: flow
-generated_at_sha: 7f8ada2
-generated_at: 2026-08-03T06:01:28.457Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:21.130Z
 generated_by:
-  agent_id: direct
-  version: null
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/lib/wiki/schema.ts
@@ -25,7 +25,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/routing-map.ts
     symbol: buildRoutingMap
-    body_hash: 69e0ebf5fdececdb
+    body_hash: e025aeb2eadbc6dc
     signature_hash: 7d6e8eca2a564316
   - kind: symbol
     path: src/lib/wiki/schema.ts
@@ -35,8 +35,8 @@ references:
   - kind: symbol
     path: src/lib/mcp/operations.ts
     symbol: capabilitySearchOp
-    body_hash: f0531064610b2e25
-    signature_hash: 7a4d34a04f6c9814
+    body_hash: 43f0cad5c9f53300
+    signature_hash: 11b7c1a3f5c6c31c
   - kind: symbol
     path: src/lib/wiki/capability-search.ts
     symbol: searchCapabilities
@@ -55,8 +55,8 @@ references:
   - kind: symbol
     path: src/lib/wiki/capability-search.ts
     symbol: capabilitySearchHits
-    body_hash: b154096447d3993c
-    signature_hash: d769d66e64a8b178
+    body_hash: b6f1841b1f9037a0
+    signature_hash: 0ea76ed9d7f271e1
 capabilities:
   - path: src/lib/wiki/capability-search.ts
     symbol: searchCapabilities
@@ -68,8 +68,8 @@ capabilities:
     symbol: capabilitySearchHits
     purpose: search the wiki for a function that already exists before writing a new one, drift-checked so dead pointers are dropped and changed ones flagged
     status: exported
-    body_hash: b154096447d3993c
-    signature_hash: d769d66e64a8b178
+    body_hash: b6f1841b1f9037a0
+    signature_hash: 0ea76ed9d7f271e1
   - path: src/lib/wiki/capability-search.ts
     symbol: capabilityTokens
     purpose: build the searchable word set for a reusable function from its description plus its split-apart symbol name
@@ -98,8 +98,8 @@ capabilities:
     symbol: capabilitySearchOp
     purpose: resolve the current project and run a capability search from an MCP call
     status: exported
-    body_hash: f0531064610b2e25
-    signature_hash: 7a4d34a04f6c9814
+    body_hash: 43f0cad5c9f53300
+    signature_hash: 11b7c1a3f5c6c31c
   - path: src/lib/wiki/title-match.ts
     symbol: tokenize
     purpose: break a string of prose into a lowercased set of word tokens for text matching
@@ -115,10 +115,6 @@ capabilities:
 id: 01KX7P5V6ZNAXH4YGWJHY0R1HE
 provenance: outline
 parent: 01KY2TZ2EWRWPDAZ9CDTW2FFEW
-verified_at_sha: f27be49
-verified_at: 2026-08-03T04:51:08.286Z
-verified_by: direct
-verified_source_clean: false
 ---
 
 An AI agent about to write a helper that already exists in the repo is the failure this loop exists to catch. The agent searches for the *concept* — `sum`, `total`, `prices` — but the existing function is named for its *implementation* — `computeCartValue`. grep is literal, so it returns nothing, and the agent writes a duplicate. The **Capability reuse loop** (ADR-0025, widened by ADR-0026) closes that gap by putting the *searcher's words* somewhere they can be matched: authored intent-prose over the reusable code surface, folded into the routing map, queried lexically through the Live endpoint.
@@ -168,12 +164,12 @@ Export is the common *signal* of reusability; portability is the *test*. That ke
 
 ## 2 · Capabilities fold into the routing map's Capability layer
 
-There is no second index universe. <Citation path="src/lib/wiki/routing-map.ts" symbol="buildRoutingMap" /> lifts each page's authored `capabilities` straight onto its routing-map entry, alongside the existing reverse indexes and citation units:
+There is no second index universe. <Citation path="src/lib/wiki/routing-map.ts" symbol="buildRoutingMap" /> lifts each page's authored `capabilities` onto its routing-map entry alongside the existing reverse indexes and citation units; the pure builder also de-duplicates and sorts those unit arrays for stable output:
 
 <CodeEmbed path="src/lib/wiki/routing-map.ts" symbol="buildRoutingMap">{`references: distinct(p.referencePaths),
-symbols: p.units?.symbols ?? [],
-files: p.units?.files ?? [],
-lines: p.units?.lines ?? [],
+symbols: distinct(p.units?.symbols ?? []).sort(),
+files: distinct(p.units?.files ?? []).sort(),
+lines: distinct(p.units?.lines ?? []).sort(),
 capabilities: p.capabilities ?? [],`}</CodeEmbed>
 
 The Capability layer materializes into `.codewiki/index.json` as one more field per page — see <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="The routing map: index.json & wiki-index" /> for the map as a whole. This is the first time code enters the model at *symbol* granularity as authored data; everything prior was file-level and page-centric.
@@ -191,7 +187,7 @@ See <CrossLink id="01KVX5X2Z2TT17DFQ05YT5M5Z7" page="Digest Computation" /> and 
 
 ## 3 · capability_search matches lexically over authored intent
 
-The calling agent queries through the Live endpoint's `capability_search` tool — a read-only operation registered in <Citation path="src/lib/mcp/operations.ts" symbol="capabilitySearchOp" /> and surfaced in the <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="The MCP live endpoint" />. Its tool description is written imperatively — *"Call this BEFORE writing any new function or helper"* — because the loop is pull-based: CodeWiki serves retrieval, it never enforces the call.
+The calling agent queries through the Live endpoint's `capability_search` tool — a read-only operation registered in <Citation path="src/lib/mcp/operations.ts" symbol="capabilitySearchOp" /> and surfaced in the <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="The MCP live endpoint" />. The operation resolves the current agent `WikiTarget` and clamps the requested result limit before calling `capabilitySearchHits`. Its tool description is written imperatively — *"Call this BEFORE writing any new function or helper"* — because the loop is pull-based: CodeWiki serves retrieval, it never enforces the call.
 
 Matching is **lexical over the authored intent-prose** (v1 — embeddings are a deferred recall upgrade, since the synonyms were already authored in). <Citation path="src/lib/wiki/capability-search.ts" symbol="searchCapabilities" /> is the pure ranker, reusing the same `tokenize` / `overlapCoefficient` primitives as the other text finds:
 
@@ -219,32 +215,36 @@ Dedup lives at the search layer, not in authoring — authors keep describing wh
 
 ## 4 · Drift governs what a match returns
 
-A pointer to code that no longer exists is worse than no result. <Citation path="src/lib/wiki/capability-search.ts" symbol="capabilitySearchHits" /> classifies each candidate through the one drift rule (`checkReference` → `classifyReference` — no parallel drift logic) and gates the result on its status.
+A pointer to code that no longer exists is worse than no result. <Citation path="src/lib/wiki/capability-search.ts" symbol="capabilitySearchHits" /> classifies each candidate through the one drift rule (`checkReference` → `classifyReference`), but shares a bounded source-file cache and resolver across the request; the checks run in parallel with indexed assignment preserving matcher order, and the result is gated on drift status.
 
 <StepList>
   <Step number={1} title="Over-fetch before suppression">
     It scores <code>limit * 2</code> candidates up front, so dropping the broken ones doesn't starve the result list when enough live candidates exist.
   </Step>
   <Step number={2} title="Suppress Broken">
-    A symbol that was renamed or deleted is <code>broken</code> — <code>continue</code>, it never appears. A map that makes an agent miscall a vanished function is the one failure worse than duplication.
+    A symbol that was renamed or deleted is <code>broken</code>; it is filtered out and never appears. A map that makes an agent miscall a vanished function is the one failure worse than duplication.
   </Step>
   <Step number={3} title="Flag Stale">
     A symbol whose body changed since the prose was written is <code>stale</code> — returned, but with <code>stale: true</code>, so the caller verifies against the live Source window (<code>get_source</code>) before reuse.
   </Step>
 </StepList>
 
-<CodeEmbed path="src/lib/wiki/capability-search.ts" symbol="capabilitySearchHits">{`if (drift.status === "broken") continue; // suppressed (ADR-0025)
-hits.push({
-  path: capability.path,
-  symbol: capability.symbol,
-  purpose: capability.purpose,
-  status: capability.status,
-  page: { slug: entry.slug, title: entry.title },
-  score,
-  stale: drift.status === "stale",
-});`}</CodeEmbed>
+<CodeEmbed path="src/lib/wiki/capability-search.ts" symbol="capabilitySearchHits">{`return scored
+  .map(({ entry, capability, score }, index) => ({
+    path: capability.path,
+    symbol: capability.symbol,
+    purpose: capability.purpose,
+    status: capability.status,
+    page: { slug: entry.slug, title: entry.title },
+    score,
+    driftState: drifts[index],
+    verifiable: drifts[index] === "fresh" || drifts[index] === "stale",
+    stale: drifts[index] === "stale",
+  }))
+  .filter((hit) => hit.driftState !== "broken")
+  .slice(0, limit);`}</CodeEmbed>
 
-The drift check uses **no git baseline** (`changed: null`): a capability search has no single `generated_at_sha` to diff against, and the captured hashes are the source of truth anyway — the classifier's hash-first rule. For how Fresh / Stale / Broken are derived, see <CrossLink id="01KVVYD46Z0A7WJ5WEDWNKY9S4" page="Drift Detection & the Reader Shell" />.
+Each surviving hit carries `driftState`; `verifiable` is true for fresh and stale references, while broken references are filtered out. The drift check uses **no git baseline** (`changed: null`): a capability search has no single `generated_at_sha` to diff against, and the captured hashes are the source of truth anyway — the classifier's hash-first rule. For how Fresh / Stale / Broken are derived, see <CrossLink id="01KVVYD46Z0A7WJ5WEDWNKY9S4" page="Drift Detection & the Reader Shell" />.
 
 ## What the caller gets back
 

@@ -1,8 +1,8 @@
 ---
 title: Page generation lifecycle
 type: flow
-generated_at_sha: 202f104
-generated_at: 2026-08-03T01:24:45.078Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:11.281Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -10,11 +10,11 @@ references:
   - kind: symbol
     path: src/lib/wiki/generate-page.ts
     symbol: generatePage
-    body_hash: 8574c1e15aa5b864
-    signature_hash: 446e67d21ca98495
+    body_hash: d52bb9a9c114a2b1
+    signature_hash: 8bf3884825300414
   - kind: file
     path: src/app/api/generate/page/route.ts
-    body_hash: a4ed9510880bd62e
+    body_hash: 229640bfc7ae0031
   - kind: symbol
     path: src/components/wiki/use-generation.ts
     symbol: useGeneration
@@ -30,7 +30,7 @@ references:
     lines:
       - 157
       - 182
-    body_hash: fe7e8a757773cbf1
+    body_hash: 3e0d3ef1419dd1d8
   - kind: symbol
     path: src/lib/wiki/generate-page.ts
     symbol: CancelledError
@@ -44,14 +44,14 @@ references:
   - kind: symbol
     path: src/lib/wiki/extract.ts
     symbol: extractFencedBlock
-    body_hash: 223090e4faa23667
+    body_hash: 10719f7caa2c8dd9
     signature_hash: 85d7cada187d59b1
   - kind: lines
     path: src/lib/wiki/generate-page.ts
     lines:
       - 315
       - 412
-    body_hash: c612f533c9676b63
+    body_hash: 214d0195878c62ff
   - kind: symbol
     path: src/lib/drift/capture.ts
     symbol: captureReferenceHashes
@@ -77,8 +77,8 @@ capabilities:
     symbol: generatePage
     purpose: generate one validated MDX wiki page from a topic — spawn agent, extract, validate with one retry, stamp identity, write to disk
     status: exported
-    body_hash: 8574c1e15aa5b864
-    signature_hash: 446e67d21ca98495
+    body_hash: d52bb9a9c114a2b1
+    signature_hash: 8bf3884825300414
   - path: src/lib/wiki/extract.ts
     symbol: extractMdx
     purpose: pull an MDX page body out of noisy agent stdout (fenced code block or raw frontmatter)
@@ -89,7 +89,7 @@ capabilities:
     symbol: extractFencedBlock
     purpose: generic fenced-code-block extraction shared by MDX and JSON payload parsing from agent output
     status: exported
-    body_hash: 223090e4faa23667
+    body_hash: 10719f7caa2c8dd9
     signature_hash: 85d7cada187d59b1
   - path: src/lib/wiki/validate.ts
     symbol: validateComponents
@@ -141,10 +141,10 @@ capabilities:
     signature_hash: 2f659752488160f9
 id: 01KWBCFNGSTZC2VHQZ77Z1T5WE
 provenance: outline
-parent: 01KVVYBRAN5G7VRZAWZ8GA52H4
+parent: 01M06QZPTZ65XJVVZQY5K00FNF
 ---
 
-One page is born from a single call to <Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" />. It normally spawns an agent against the source tree and pulls MDX out of the agent's stdout (or starts from `opts.initialOutput` when a caller supplies the first attempt), validates it (with exactly one retry), stamps identity and drift hashes, and writes the page plus a refreshed routing map to disk. The function knows nothing about HTTP — it reports progress through a caller-supplied `onEvent` callback, and every caller folds those **`GenEvent`**s its own way.
+One page is born from a single call to <Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" />. It first adopts `opts.anchor` or resolves the Freshness anchor before spawning; it normally spawns an agent against the source tree and pulls MDX out of the agent's stdout (or starts from `opts.initialOutput` when a caller supplies the first attempt), validates it (with exactly one retry), stamps identity and drift hashes, and, for ordinary callers, writes the page plus a refreshed routing map to disk; outline batching can set `deferPublish` and leave the short publication tail to its batch publisher. The function knows nothing about HTTP — it reports progress through a caller-supplied `onEvent` callback, and every caller folds those **`GenEvent`**s its own way.
 
 ## The seam
 
@@ -161,7 +161,7 @@ This is the lifecycle for an **agent-authored** page. A calling agent can also a
   participant V as Validators
   participant D as Disk
   C->>G: opts { agent, topic, cwd, wikiDir, onEvent }
-  G->>G: use opts.generatedAtSha or resolve git HEAD
+  G->>G: adopt opts.anchor or resolve the Freshness anchor before spawning
   G->>G: load routing map → existing pages
   G->>A: runOnce(prompt)  [phase: spawning]
   A-->>G: stdout stream  [agent-stdout]
@@ -186,7 +186,7 @@ Before any agent is spawned, `generatePage` rejects impossible requests and pins
     An `overwriteSlug` must pass `isValidSlug`; a `reformat` request must carry an `overwriteSlug` (there is no page to repair otherwise). Either failure returns a `validation`-phase error with **zero** attempts — nothing was spawned.
   </Step>
   <Step number={2} title="Git SHA is mandatory">
-    The `generated_at_sha` stamp anchors <CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" /> for the page's whole life. It defaults to git `HEAD` in `cwd`; a missing HEAD is a **hard error**, not an "unknown" stamp — a page stamped with a made-up value could never be drift-checked.
+    The `generated_at_sha` stamp anchors <CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" /> for the page's whole life. The run uses `opts.anchor` when supplied; otherwise it calls `resolveAnchor({ cwd, wikiDir, git: opts.git })` before spawning. An off-Trunk write is refused as a hard error with zero attempts, and a successful run stamps the anchor's `sha` and `at` as `generated_at_sha` and `generated_at`.
   </Step>
   <Step number={3} title="Load the routing map once">
     `loadRoutingMap(wikiDir)` is read a single time up front. It feeds three later decisions: the existing-pages context in the prompt (so this page cross-links instead of duplicating), auto-file parent inference, and cross-link id binding. On a fresh wiki it's `null` and every consumer degrades to "no other pages exist".
@@ -210,7 +210,7 @@ The agent tends to wrap its answer in a fenced block and sometimes adds stray co
 Validation runs in `tryValidate` through these gates (the title check is skipped on reformat):
 
 - **`validateComponents`** — only the allowed MDX component set may appear.
-- **`compilePage`** — the MDX must actually compile; failures surface as errors.
+- **`checkPageRenderability`** — the MDX must compile and yield frontmatter; failures surface as validation errors.
 - **`validateTitle`** — the topic-noun title gate (skipped on reformat).
 - **`validatePageCompleteness`** — the page must pass the completeness gate.
 - **`validatePageStructure`** — the page must pass the structural/readability gate; reformat runs this check too.
@@ -243,7 +243,7 @@ Once a source passes validation, the `writing` phase performs a fixed sequence b
 
 ## The event stream and its consumers
 
-Every phase transition is a `GenEvent`. The vocabulary — `spawning`, `agent-running`, `agent-exited`, `extracting`, `validating`, `writing`, plus terminal `done`/`error`/`cancelled` — is shared by every surface via <Citation path="src/lib/wiki/gen-events.ts" symbol="GEN_PHASE_LABELS" />.
+Every phase transition is a `GenEvent`. The stream begins with a `start` event carrying agent, model/effort, topic, type, target, and freshness-SHA metadata; after that, the shared phase vocabulary — `spawning`, `agent-running`, `agent-exited`, `extracting`, `validating`, `writing`, plus terminal `done`/`error`/`cancelled` — is exposed across every surface via <Citation path="src/lib/wiki/gen-events.ts" symbol="GEN_PHASE_LABELS" />.
 
 On the client, <Citation path="src/lib/wiki/gen-events.ts" symbol="readGenEvents" /> parses the SSE frames (buffering partial frames, skipping malformed ones so a single garbled agent write never kills the stream), <Citation path="src/lib/wiki/gen-events.ts" symbol="runGeneration" /> wraps that in a full POST-and-fold call, and <Citation path="src/lib/wiki/gen-events.ts" symbol="reduceGenEvent" /> folds each event into the `GenProgress` a modal renders. `useGeneration` wires all three into one React hook — `progress`/`running`/`run`/`cancel` — so every UI that drives a generation (the New-page modal, malformed-page repair, graph-health repair, bulk regen) shares one state machine instead of hand-rolling it.
 

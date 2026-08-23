@@ -1,8 +1,8 @@
 ---
 title: Page completeness checks
 type: module
-generated_at_sha: 202f104
-generated_at: 2026-08-03T01:08:24.276Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:08.461Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -30,12 +30,12 @@ references:
   - kind: symbol
     path: src/lib/wiki/generate-page.ts
     symbol: generatePage
-    body_hash: 8574c1e15aa5b864
-    signature_hash: 446e67d21ca98495
+    body_hash: d52bb9a9c114a2b1
+    signature_hash: 8bf3884825300414
   - kind: symbol
     path: src/lib/wiki/save-page.ts
     symbol: savePage
-    body_hash: 8881ca7709f59b72
+    body_hash: 350d5ebda2b1a00a
     signature_hash: 5adc49b116fbb5e2
   - kind: symbol
     path: src/lib/wiki/validate.ts
@@ -70,8 +70,8 @@ references:
   - kind: symbol
     path: src/lib/wiki/generate-page.ts
     symbol: generatePage
-    body_hash: 8574c1e15aa5b864
-    signature_hash: 446e67d21ca98495
+    body_hash: d52bb9a9c114a2b1
+    signature_hash: 8bf3884825300414
   - kind: symbol
     path: src/lib/wiki/prompts.ts
     symbol: buildReformatPrompt
@@ -80,12 +80,12 @@ references:
   - kind: symbol
     path: src/lib/wiki/save-page.ts
     symbol: savePage
-    body_hash: 8881ca7709f59b72
+    body_hash: 350d5ebda2b1a00a
     signature_hash: 5adc49b116fbb5e2
   - kind: symbol
     path: src/lib/wiki/authoring-guide.ts
     symbol: CONTENT_GUIDANCE
-    body_hash: c0d79a342f5b0ea7
+    body_hash: 1e9073a09ed30096
     signature_hash: e0f57a061159bfe8
 capabilities:
   - path: src/lib/wiki/page-completeness.ts
@@ -200,9 +200,9 @@ The returned `ExtractedMdx` carries `source` (the best-effort extracted body, ke
 
 ## The shared gate: generate-page.ts and save-page.ts
 
-Both places a page can be written call `validatePageCompleteness` as one of the last checks before accepting a body, and both feed its `errors` through the same `ValidationResult` shape used by component, title, and page-structure validation — there's no special-cased error channel for completeness failures.
+Both places a page can be written call `validatePageCompleteness` before accepting a body, and both feed its `errors` through the same `ValidationResult` shape used by component, title, and page-structure validation — there's no special-cased error channel for completeness failures.
 
-**`generatePage`** (`src/lib/wiki/generate-page.ts`) drives a spawned agent through the interactive per-page generator. Its `tryValidate` closure runs `validateComponents`, compiles the page to check its title, calls `validatePageCompleteness`, and then applies the page-structure and cross-link gates — each failure uses the same result shape and lands in the shared `errors` array. On the first failure, `generatePage` builds a retry prompt via `buildPageRetryPrompt`, which folds `errors` back into the next prompt verbatim (with an extra instruction appended specifically when a trailing-colon error is present) and re-runs the agent once. This is the same one-retry discipline the JSON-payload agent loop uses for schema errors — see <CrossLink id="01KX7PBETBKQ0ZNWTTBDRGR2XP" page="The shared agent JSON loop" />.
+**`generatePage`** (`src/lib/wiki/generate-page.ts`) drives a spawned agent through the interactive per-page generator. Its `tryValidate` closure first calls `checkPageRenderability`, whose shared gate covers component names, MDX/frontmatter compilation, and Mermaid grammar; after that passes, it applies the title rule (skipped for reformat), calls `validatePageCompleteness`, and then applies the page-structure and cross-link gates — each failure uses the same result shape and lands in the shared `errors` array. On the first failure, `generatePage` builds a retry prompt via `buildPageRetryPrompt` with the validation errors and rejected extracted source. When source was extracted, that prompt is repair-only: it asks for the smallest edits that preserve valid content rather than re-researching or broadly regenerating the page, with an extra trailing-colon instruction when relevant; if extraction failed, it falls back to the original generation contract, and the agent is retried once. This is the same one-retry discipline the JSON-payload agent loop uses for schema errors — see <CrossLink id="01KX7PBETBKQ0ZNWTTBDRGR2XP" page="The shared agent JSON loop" />.
 
 **`savePage`** (`src/lib/wiki/save-page.ts`) is the direct-authoring write path: no agent is spawned here, so there's no marker or `extractMdx` step — the caller already supplied a finished body. `savePage` still calls `validatePageCompleteness(body)` and appends its errors to the same flat `errors` array as title, component, page-structure, reference, and cross-link validation. If that array is non-empty, `savePage` returns `{ status: "invalid", errors }` rather than retrying in-process — the calling agent is expected to read the errors and resubmit, per the branchable result convention this write path already documents. See <CrossLink id="01KX7P4V30NTK9VN6P590NX758" page="Direct authoring write path" /> for the rest of that contract.
 

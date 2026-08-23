@@ -1,0 +1,210 @@
+---
+title: Routing-map MCP read surface
+type: flow
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-21T22:07:45.769Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: buildRoutingMap
+    body_hash: e025aeb2eadbc6dc
+    signature_hash: 7d6e8eca2a564316
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: forestNodes
+    body_hash: 7922675587dc5255
+    signature_hash: 076b9cbeb7ec4b96
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: loadOrBuildRoutingMapReadOnly
+    body_hash: 6ed7f74c09cf2f23
+    signature_hash: 44d64d96d11d5e31
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: slimRoutingMap
+    body_hash: 45b917a989d2ffb9
+    signature_hash: 50e4e6b96113e77c
+  - kind: symbol
+    path: src/lib/wiki/categories.ts
+    symbol: validateForest
+    body_hash: 0c7dc89509b791de
+    signature_hash: 4f57b649c29c6b97
+  - kind: symbol
+    path: src/lib/wiki/commit.ts
+    symbol: commitStructuralChange
+    body_hash: af9d5ce745d0cb76
+    signature_hash: f7ec6f5d905e683c
+  - kind: symbol
+    path: src/lib/wiki/target.ts
+    symbol: resolveAgentWikiTarget
+    body_hash: 9d063df0a54d2766
+    signature_hash: d3cdd8265c41b809
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: PaginatedSlimRoutingMap
+    body_hash: ffe3cbdb96951019
+    signature_hash: 3032d4100096268c
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: getRoutingMapOp
+    body_hash: fb304a23a914bb72
+    signature_hash: e8d73aa5b18c3bb8
+  - kind: symbol
+    path: src/lib/mcp/tools/read-tools.ts
+    symbol: registerReadTools
+    body_hash: 6dd9dcc7164c00ba
+    signature_hash: 87a02802a9fa46f5
+  - kind: symbol
+    path: src/lib/mcp/tool-registration.ts
+    symbol: guard
+    body_hash: b581e1efd3297931
+    signature_hash: 3f83fa69479d1143
+  - kind: symbol
+    path: src/lib/mcp/server.ts
+    symbol: createCodewikiMcpServer
+    body_hash: f265035b07924d35
+    signature_hash: e98514fe9c786419
+capabilities:
+  - path: src/lib/wiki/routing-map.ts
+    symbol: buildRoutingMap
+    purpose: build a deterministic wiki routing map from page metadata
+    status: exported
+    body_hash: e025aeb2eadbc6dc
+    signature_hash: 7d6e8eca2a564316
+  - path: src/lib/wiki/routing-map.ts
+    symbol: forestNodes
+    purpose: turn routing-map pages into navigation-forest validation nodes
+    status: exported
+    body_hash: 7922675587dc5255
+    signature_hash: 076b9cbeb7ec4b96
+  - path: src/lib/wiki/routing-map.ts
+    symbol: loadOrBuildRoutingMapReadOnly
+    purpose: read a fresh routing map without writing the wiki cache
+    status: exported
+    body_hash: 6ed7f74c09cf2f23
+    signature_hash: 44d64d96d11d5e31
+  - path: src/lib/wiki/routing-map.ts
+    symbol: slimRoutingMap
+    purpose: trim a full routing map for an agent navigation response
+    status: exported
+    body_hash: 45b917a989d2ffb9
+    signature_hash: 50e4e6b96113e77c
+  - path: src/lib/wiki/categories.ts
+    symbol: validateForest
+    purpose: check page parent cycles and Category or Area hierarchy rules
+    status: exported
+    body_hash: 0c7dc89509b791de
+    signature_hash: 4f57b649c29c6b97
+  - path: src/lib/wiki/commit.ts
+    symbol: commitStructuralChange
+    purpose: apply structural page changes and rebuild the navigation map safely
+    status: exported
+    body_hash: af9d5ce745d0cb76
+    signature_hash: f7ec6f5d905e683c
+  - path: src/lib/wiki/target.ts
+    symbol: resolveAgentWikiTarget
+    purpose: resolve and validate an MCP request's codebase and wiki directory
+    status: exported
+    body_hash: 9d063df0a54d2766
+    signature_hash: d3cdd8265c41b809
+  - path: src/lib/mcp/operations.ts
+    symbol: getRoutingMapOp
+    purpose: return a sorted filtered paginated routing map to an MCP caller
+    status: exported
+    body_hash: fb304a23a914bb72
+    signature_hash: e8d73aa5b18c3bb8
+  - path: src/lib/mcp/tools/read-tools.ts
+    symbol: registerReadTools
+    purpose: register CodeWiki read tools including get_routing_map
+    status: exported
+    body_hash: 6dd9dcc7164c00ba
+    signature_hash: 87a02802a9fa46f5
+  - path: src/lib/mcp/tool-registration.ts
+    symbol: guard
+    purpose: turn MCP operation failures into readable error results
+    status: exported
+    body_hash: b581e1efd3297931
+    signature_hash: 3f83fa69479d1143
+  - path: src/lib/mcp/server.ts
+    symbol: createCodewikiMcpServer
+    purpose: construct the CodeWiki MCP server with resources and tools
+    status: exported
+    body_hash: f265035b07924d35
+    signature_hash: e98514fe9c786419
+id: 01M0K6MN6WTYMWQAKQ4YSVMY3H
+provenance: outline
+purpose: Traces the validated navigation forest through routing-map projection to the MCP read surface, preserving the boundary between structural validation and transport registration.
+parent: 01M0K7WKFGKXVP0H3AM8PYT05D
+---
+
+`get_routing_map` is the narrow crossing from CodeWiki's navigation forest to the MCP read surface. Structural code builds and checks the full routing map, the domain operation resolves a target and creates a bounded projection, and the MCP adapter returns that projection as both readable JSON and structured data. The crossing carries navigation identity and parent pointers without exposing server-side reverse indexes or allowing a read to mutate the wiki.
+
+<AtAGlance
+  purpose="Expose the navigation forest as a bounded MCP read payload."
+  inputs="Committed wiki pages, routing-map cache, MCP target and query options"
+  outputs="Slim paginated data from get_routing_map and codewiki://routing-map"
+  guarantees="Stable identity, parent pointers, deterministic ordering, and bounded pagination"
+  boundary="Forest checks and map projection stay in domain code; MCP registration only adapts the read contract."
+/>
+
+## Crossing at a glance
+
+<Mermaid
+  title="Routing-map read crossing"
+  caption="Structural commits check the rebuilt forest; the read crossing validates cache shape, projects the map, and bounds the agent payload."
+  chart={`sequenceDiagram
+  participant Writer as Structural commit
+  participant Store as Routing-map cache
+  participant Adapter as MCP read adapter
+  participant Op as getRoutingMapOp
+  participant Client as MCP client
+  Writer->>Store: Rebuild index.json
+  Store-->>Writer: Full map
+  Writer->>Store: forestNodes then validateForest
+  Client->>Adapter: get_routing_map or routing-map resource
+  Adapter->>Op: Target and query options
+  Op->>Store: loadOrBuildRoutingMapReadOnly
+  Store-->>Op: Current coherent map
+  Op->>Store: slimRoutingMap
+  Op-->>Adapter: Sorted page slice and pagination
+  Adapter-->>Client: JSON text plus structuredContent`}
+/>
+
+## Structural precondition
+
+`buildRoutingMap` is the pure projection from parsed page metadata to the complete routing map. It emits entries in slug order, preserves each page's immutable identity and `parent` edge, derives canonical reader URLs, and materializes reverse indexes for server-side lookups. The forest is logical: flat `.codewiki` files do not determine navigation placement. <Citation path="src/lib/wiki/routing-map.ts" symbol="buildRoutingMap" /> <CrossLink id="01KWBD0M78DAZ7PTKXF46MTHV4" page="Link graph vs. navigation forest" />
+
+The shared `commitStructuralChange` tail writes changed pages before deletes, rebuilds the map, projects its entries through `forestNodes`, and passes those nodes to `validateForest`. The validator detects parent cycles and Category-tier violations such as references on Categories, nested or empty Categories, unfiled top-level Pages, and Areas filed under non-Categories. <Citation path="src/lib/wiki/commit.ts" symbol="commitStructuralChange" /> <Citation path="src/lib/wiki/routing-map.ts" symbol="forestNodes" /> <Citation path="src/lib/wiki/categories.ts" symbol="validateForest" />
+
+The post-rebuild check reports violations instead of throwing because the writes have already landed. Mutation-specific cycle guards remain the refusal point for approved merges and re-parent operations; the shared commit tail makes any surviving corruption visible. <CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" />
+
+<Note type="warning" title="The read operation is not a second forest validator">
+`getRoutingMapOp` does not call `validateForest`. Its read-side guarantee comes from `loadOrBuildRoutingMapReadOnly`, whose loader rejects malformed or incoherent persisted JSON and rebuilds a current map in memory when the cache is missing or stale. Structural invariants belong to mutation paths, while map shape, coherence, and freshness belong to the persisted-cache boundary.
+</Note>
+
+## Read-side operation
+
+`resolveAgentWikiTarget` fixes the request snapshot before any map work: an optional call `cwd` wins over `CODEWIKI_TARGET`, the wiki directory defaults to `.codewiki`, and a missing or invalid directory becomes a caller-facing target error. This keeps a headless MCP request independent from the GUI's multi-project selection. <Citation path="src/lib/wiki/target.ts" symbol="resolveAgentWikiTarget" />
+
+`getRoutingMapOp` then loads the map through the read-only seam, applies `slimRoutingMap`, sorts pages by slug and id, normalizes the optional filter, and returns one bounded slice. Filters search identity, path, title, type, and purpose. The projection keeps navigation and reuse information while dropping reverse indexes, citation-unit scaffolding, and capability drift hashes. <Citation path="src/lib/mcp/operations.ts" symbol="getRoutingMapOp" /> <Citation path="src/lib/wiki/routing-map.ts" symbol="loadOrBuildRoutingMapReadOnly" /> <Citation path="src/lib/wiki/routing-map.ts" symbol="slimRoutingMap" />
+
+The operation returns `PaginatedSlimRoutingMap`, so a client can consume a small first page and follow `pagination.nextOffset` without requesting the complete corpus at once. <Citation path="src/lib/mcp/operations.ts" symbol="PaginatedSlimRoutingMap" />
+
+<DataShape name="PaginatedSlimRoutingMap" description="The structured result shared by the routing-map tool and resource.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| version | number | Agent-facing routing-map format | `5` |
+| pages | array | Identity, URL, forest parent, references, and capabilities for each selected page | `2 entries` |
+| pagination | object | Limit, offset, total, filter, continuation state, and `hasMore` | `offset=0, total=2, hasMore=false` |
+</DataShape>
+
+## MCP read registration
+
+`registerReadTools` declares the `get_routing_map` tool with optional `limit`, `offset`, `filter`, and `cwd` inputs. Its handler delegates all domain work to `getRoutingMapOp` inside `guard`, then sends the same result twice: pretty-printed JSON in MCP `content` and the object in `structuredContent`. The registration does not recalculate parents, reverse indexes, or forest rules. <Citation path="src/lib/mcp/tools/read-tools.ts" symbol="registerReadTools" /> <Citation path="src/lib/mcp/tool-registration.ts" symbol="guard" />
+
+`createCodewikiMcpServer` registers the read tools regardless of `readOnly`; that flag only omits mutating tools. The server also registers `codewiki://routing-map` and bounded query-bearing resource templates. Their callbacks use the same `getRoutingMapOp`, so the resource mirror and `get_routing_map` share target resolution, projection, filtering, and pagination. <Citation path="src/lib/mcp/server.ts" symbol="createCodewikiMcpServer" />
+
+The crossing therefore ends at a deliberately narrow boundary: wiki code owns structural validity and cache recovery, the operation owns the agent-facing projection, and MCP registration owns schemas, error envelopes, and delivery. For the wider transport inventory, see <CrossLink id="01KX0CSNGJXK8F14YMVJGJ1WHW" page="MCP server request handling" /> and <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="The MCP live endpoint" />.

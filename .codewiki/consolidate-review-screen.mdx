@@ -1,8 +1,8 @@
 ---
 title: Consolidate review screen
 type: module
-generated_at_sha: 34a5086
-generated_at: 2026-08-02T23:48:17.449Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:42:55.375Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -95,12 +95,12 @@ references:
   - kind: symbol
     path: src/app/api/consolidate/route.ts
     symbol: GET
-    body_hash: c337a119ea7701d6
+    body_hash: 8d6aaa5a5a2fb613
     signature_hash: d374f5b7656e2eac
   - kind: symbol
     path: src/app/api/consolidate/route.ts
     symbol: POST
-    body_hash: 5111f1e6bc4bf63e
+    body_hash: c1de7b8acdeccc8a
     signature_hash: 33b4e7726a580bb2
 capabilities:
   - path: src/lib/http/action-result.ts
@@ -121,7 +121,7 @@ The consolidate screen is the review surface at `/wiki/consolidate`: its standar
   purpose="Dispatch the standard consolidation review or Refresh Areas flow, turning selected work into user-approved writes."
   inputs="Optional `?refresh=areas` mode; standard mode loads the GET /api/consolidate response"
   outputs="POST /api/consolidate actions for apply, mark-consolidated, and Refresh Areas preview/apply; router navigation"
-  guarantees="Standard proposal changes require an explicit apply action; standard dismiss only advances the baseline, and failures are surfaced rather than silently ignored."
+  guarantees="Standard proposal changes require an explicit apply action; dismiss advances the baseline without applying proposals, and the apply path records the post-apply baseline. Failures are surfaced rather than silently ignored."
   boundary="Mode dispatch, standard review state, and selection logic — proposal scoring lives in consolidate.ts; Refresh Areas planning is handled by its own flow"
 />
 

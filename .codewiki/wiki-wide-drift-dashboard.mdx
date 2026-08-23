@@ -1,37 +1,37 @@
 ---
 title: Wiki-wide drift dashboard
 type: flow
-generated_at_sha: 7f8ada2
-generated_at: 2026-08-03T06:01:29.064Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:25.204Z
 generated_by:
-  agent_id: direct
-  version: null
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/app/(app)/wiki/drift/page.tsx
     symbol: DriftPage
-    body_hash: 169b712269351d3d
+    body_hash: 43faf1e7ae2a9d96
     signature_hash: 56ceb791cacf5f0c
   - kind: symbol
     path: src/lib/git.ts
     symbol: GitPort
-    body_hash: 6f173a91f4b038aa
+    body_hash: a99401c3404e22cf
     signature_hash: bb7bbe09941965b7
   - kind: symbol
     path: src/lib/drift/check.ts
     symbol: checkAllPagesDetailed
-    body_hash: 77c974dd083e4945
-    signature_hash: 53fedb7425bf45ff
+    body_hash: 356c4d1f6b09c385
+    signature_hash: 682df4b5045864ea
   - kind: symbol
     path: src/lib/wiki/format-health.ts
     symbol: checkAllPagesFormat
-    body_hash: 8db31461f5abca57
-    signature_hash: 457fad54b9f13d64
+    body_hash: df5e806a1c84a67e
+    signature_hash: 89bd5dafa068347b
   - kind: symbol
     path: src/components/wiki/drift-dashboard.tsx
     symbol: DriftDashboard
-    body_hash: 21df79b0f00f3e4c
-    signature_hash: 5427dad4c155d5b7
+    body_hash: 3e140d01d6e77c22
+    signature_hash: d9ef64df8c44efcc
   - kind: symbol
     path: src/lib/drift/classify.ts
     symbol: REF_STATUS_SEVERITY
@@ -45,12 +45,12 @@ references:
   - kind: symbol
     path: src/lib/wiki/refresh-run.ts
     symbol: startRefreshRun
-    body_hash: 4b516ce3c0da1ddd
-    signature_hash: 06ed5a44efaae7b1
+    body_hash: 874db98ab9f53ecd
+    signature_hash: 399eda1cacd26eb2
   - kind: symbol
     path: src/lib/wiki/page-refresh.ts
     symbol: refreshPages
-    body_hash: 58e9840b12351beb
+    body_hash: c2159ff9afdfd3c9
     signature_hash: 459ce14b734604b7
   - kind: symbol
     path: src/components/wiki/use-agents.ts
@@ -62,8 +62,8 @@ capabilities:
     symbol: checkAllPagesDetailed
     purpose: roll every wiki page up to its per-reference drift state (fresh/stale/broken/unknown) for a dashboard-style sweep
     status: exported
-    body_hash: 77c974dd083e4945
-    signature_hash: 53fedb7425bf45ff
+    body_hash: 356c4d1f6b09c385
+    signature_hash: 682df4b5045864ea
   - path: src/lib/wiki/page-graph.ts
     symbol: checkPageGraph
     purpose: find dangling cross-links and orphan pages across the whole wiki's page graph
@@ -74,15 +74,15 @@ capabilities:
     symbol: checkAllPagesFormat
     purpose: sweep every page file for MDX/frontmatter format corruption independent of code drift
     status: exported
-    body_hash: 8db31461f5abca57
-    signature_hash: 457fad54b9f13d64
+    body_hash: df5e806a1c84a67e
+    signature_hash: 89bd5dafa068347b
 id: 01KXMSHZZGG5GQJE6D3QJYXHSN
 provenance: outline
 purpose: "Documents the /wiki/drift screen end to end: how DriftPage assembles per-page drift details, the page graph, malformed-file health, and the current HEAD sha into one server-rendered payload, and how DriftDashboard renders that payload as a sortable, severity-ranked list with per…"
 parent: 01KYHE0H93E44PVDGBNQPC65DA
 ---
 
-`/wiki/drift` is the wiki's single "is anything stale?" screen. A server component gathers four independent health signals in parallel; a client component renders them as one sorted, actionable list and starts a confirm-gated Page-refresh run for stale pages. The run is owned by the server process, so progress survives navigation and reload.
+`/wiki/drift` is the wiki's single "is anything stale?" screen. A server component loads one shared page corpus and then gathers four health signals in parallel; a client component renders them as one sorted, actionable list and starts a confirm-gated Page-refresh run for stale pages. The run is owned by the server process, so progress survives navigation and reload.
 
 <AtAGlance
   purpose="Show every page's freshness at a glance and let the user refresh stale pages through one confirmed, cancellable run."
@@ -94,14 +94,14 @@ parent: 01KYHE0H93E44PVDGBNQPC65DA
 
 ## Assembling the payload
 
-<Citation path="src/app/(app)/wiki/drift/page.tsx" symbol="DriftPage" /> is a Next.js server component marked `force-dynamic` — every visit re-computes freshness fresh, nothing is cached. It resolves the active `{ cwd, wikiDir }` via `resolveAppWikiTarget`, then fires four independent checks with `Promise.all`:
+<Citation path="src/app/(app)/wiki/drift/page.tsx" symbol="DriftPage" /> is a Next.js server component. It resolves the active `{ cwd, wikiDir }` via `resolveAppWikiTarget`, loads the shared page corpus once through `loadWikiPagesCached`, then fires four health checks with `Promise.all`:
 
-- **`checkAllPagesDetailed(cwd, wikiDir)`** — per-page, per-reference drift state (fresh/stale/broken/unknown), the data behind every row.
+- **`checkAllPagesDetailedCached(cwd, wikiDir, { pages: loaded })`** — per-page, per-reference drift state (fresh/stale/broken/unknown), the data behind every row, using the shared corpus.
 - **`checkPageGraph(wikiDir)`** — dangling `<CrossLink>`s and orphan pages, rendered by the page's `GraphHealthSection`.
-- **`checkAllPagesFormat(wikiDir)`** — pages whose `.mdx` file no longer renders safely (corrupt frontmatter, a disallowed component, a failed MDX compile, or invalid Mermaid grammar), rendered by `MalformedSection`.
+- **`checkAllPagesFormat(wikiDir, loaded)`** — pages whose `.mdx` file no longer renders safely (corrupt frontmatter, a disallowed component, a failed MDX compile, or invalid Mermaid grammar), plus page files skipped because their names are not canonical; rendered by `MalformedSection`.
 - **`systemGit.headSha(cwd)`** through the <Citation path="src/lib/git.ts" symbol="GitPort" /> adapter — the commit the check ran against, shown in the freshness banner.
 
-None of these four calls depend on each other, so they run concurrently rather than as four sequential awaits. The four results are handed straight into `<DriftDashboard>` as props — the server component does no filtering or sorting itself.
+Once the shared corpus is loaded, none of these four calls depend on one another, so they run concurrently rather than as four sequential awaits. The server narrows the drift rows with `driftDashboardPages` before passing them to `<DriftDashboard>`; the client still owns display sorting and count derivation.
 
 <Note type="info">
 Drift and format health are deliberately separate signals. <CrossLink id="01KXG5JWPMK74B78PK47CX4SM2" page="Live coverage computation" /> and <Citation path="src/lib/drift/check.ts" symbol="checkAllPagesDetailed" /> ask "did the code a page cites change?"; <Citation path="src/lib/wiki/format-health.ts" symbol="checkAllPagesFormat" /> asks "does this page's file still parse at all?" A page can be format-broken and drift-fresh at the same time, so the dashboard shows both independently rather than folding one into the other.
@@ -118,16 +118,16 @@ A single-row refresh is therefore not a second write path: single and bulk actio
 
 ## Bulk refresh: grouped proposals, independent publication
 
-The confirmation step remains because a refresh can spend several Agent calls and mutate multiple Page files. After confirmation, <Citation path="src/lib/wiki/page-refresh-client.ts" symbol="runPageBatchRefresh" /> asks the server to start a process-owned run; it does not keep the lifecycle inside React state.
+The confirmation step remains because a refresh can spend several Agent calls and mutate multiple Page files. After confirmation, <Citation path="src/lib/wiki/page-refresh-client.ts" symbol="runPageBatchRefresh" /> asks the server to start a process-owned run; React state observes the returned snapshot for display and reconnection, while the server owns the lifecycle.
 
 <Citation path="src/lib/wiki/refresh-run.ts" symbol="startRefreshRun" /> snapshots the chosen maintenance Agent, model, and effort, seeds every slug as `queued`, starts a heartbeat, and returns immediately. The browser polls that snapshot once per second, so leaving and returning to the route reconnects to the same run.
 
-<Citation path="src/lib/wiki/page-refresh.ts" symbol="refreshPages" /> prepares each Page against exact Page/source revisions, then groups up to three prepared Pages into one Agent assessment. Every member still re-enters `refreshPage` independently for anchored-edit application, validation, strict hash capture, revision re-checking under the wiki lock, and atomic publication. A malformed or omitted grouped proposal fails or retries only that Page; it cannot contaminate its siblings.
+<Citation path="src/lib/wiki/page-refresh.ts" symbol="refreshPages" /> prepares Pages with bounded concurrency, overlapping Page reads, source snapshots, drift probes, and evidence assembly while preserving input order, then groups up to three prepared Pages into one Agent assessment. Every member still enters the per-Page refresh path independently for anchored-edit application, validation, strict hash capture, and revision re-checking under the wiki lock; successful publications may be deferred and committed as a batch. A malformed or omitted grouped proposal fails or retries only that Page; it cannot contaminate its siblings.
 
 <WorkedExample title="Bulk refresh over 4 stale pages" takeaway="Agent assessment is shared in bounded groups, but every Page has an independent publish decision.">
 1. The run records all four slugs as `queued` and prepares their current evidence.
 2. Pages A–C become `running` and share one grouped Agent call; Page D forms the next one-Page group.
-3. A and B can publish localized edits while C returns `revalidation-required` because its prose was already accurate. C remains stale until an authorized Revalidation recaptures evidence.
+3. A and B can yield independently publishable localized edits while C returns `revalidation-required` because its prose was already accurate. The successful deferred publications commit for A and B; C remains stale until an authorized Revalidation recaptures evidence.
 4. If cancellation arrives before D starts, D finishes with a cancelled result while already-published siblings remain intact.
 </WorkedExample>
 

@@ -1,11 +1,11 @@
 ---
 title: Link graph vs. navigation forest
 type: glossary
-generated_at_sha: 7f8ada2
-generated_at: 2026-08-03T06:01:25.813Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:04.505Z
 generated_by:
-  agent_id: direct
-  version: null
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/lib/wiki/page-graph.ts
@@ -15,7 +15,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/page-graph.ts
     symbol: scanCrossLinks
-    body_hash: 946368fd53865a06
+    body_hash: 6c8c64f1274810b7
     signature_hash: 5fcff148f0b07f0e
   - kind: symbol
     path: src/lib/wiki/page-graph.ts
@@ -83,7 +83,7 @@ Edges are computed by <Citation path="src/lib/wiki/page-graph.ts" symbol="scanCr
 
 A separate, toggleable layer — `overlapEdges` (ADR-0018) — adds "related but unlinked" edges between pages that cite overlapping code but were never explicitly cross-linked. That signal is covered in <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="Page Relatedness: Citation-Derived Links" />; this page only notes that it, too, is part of the link graph, not the forest.
 
-Cross-link edges are **not persisted** anywhere — they're rescanned from page bodies at render time by <Citation path="src/lib/wiki/page-graph.ts" symbol="buildPageGraphData" /> on every request.
+Cross-link edges are **not persisted** anywhere — `scanCrossLinks` snapshots the page bodies and routing-map entries, keys the scan by that snapshot, and reuses an in-memory result when the key matches; <Citation path="src/lib/wiki/page-graph.ts" symbol="buildPageGraphData" /> consumes the scan for graph data.
 
 ## Navigation forest
 

@@ -1,0 +1,138 @@
+---
+title: Server discovery record
+type: module
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-21T15:48:36.844Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: file
+    path: bin/server-info.mjs
+    body_hash: ee5dfd3b3672189a
+  - kind: symbol
+    path: bin/server-info.mjs
+    symbol: writeServerInfoFile
+    body_hash: 4bf5dba41cbfaf90
+    signature_hash: af5ed67dcf02cf09
+  - kind: symbol
+    path: bin/server-info.mjs
+    symbol: clearOwnedServerInfoFile
+    body_hash: ef0c0b7ed3a955cb
+    signature_hash: 966941b5cb9ad7eb
+  - kind: file
+    path: bin/codewiki.mjs
+    body_hash: 80bb32a353d4ec30
+  - kind: symbol
+    path: bin/codewiki.mjs
+    symbol: waitForReady
+    body_hash: b8d6bc9a1a55ff72
+    signature_hash: 6d3c48311438535c
+  - kind: symbol
+    path: bin/codewiki.mjs
+    symbol: writeServerInfo
+    body_hash: 791f6eb94fa7ecec
+    signature_hash: 124ee96667c0fb36
+  - kind: symbol
+    path: bin/codewiki.mjs
+    symbol: clearServerInfo
+    body_hash: 6b5df4c0f05046ce
+    signature_hash: a2a4063a17bae3e0
+capabilities:
+  - path: bin/server-info.mjs
+    symbol: writeServerInfoFile
+    purpose: atomically publish a private server.json discovery record
+    status: exported
+    body_hash: 4bf5dba41cbfaf90
+    signature_hash: af5ed67dcf02cf09
+  - path: bin/server-info.mjs
+    symbol: clearOwnedServerInfoFile
+    purpose: delete server.json only when its owner token matches
+    status: exported
+    body_hash: ef0c0b7ed3a955cb
+    signature_hash: 966941b5cb9ad7eb
+id: 01M0JGWN5T40CCWZJJN2GEYVAK
+provenance: outline
+purpose: Documents the machine-local server.json contract and the atomic, permission-preserving publication and owner-safe cleanup rules that let external agent tooling discover the running CodeWiki server without exposing partial or stale records.
+parent: 01M074SDHBDNHSDGCM9BGBZB33
+---
+
+`bin/server-info.mjs` is the machine-local publication boundary for `~/.codewiki/server.json`. Its exported `writeServerInfoFile` publishes a complete private record <Citation path="bin/server-info.mjs" symbol="writeServerInfoFile" />, while `clearOwnedServerInfoFile` removes it only when the supplied owner token still matches <Citation path="bin/server-info.mjs" symbol="clearOwnedServerInfoFile" />. The single home-directory path is shared by CLI instances, so replacement and deletion are deliberately atomic or owner-aware. For the broader child-process boot sequence, see <CrossLink id="01KYHBG4J7XYM70V9GFY6YDTBK" page="CLI boot sequence" />.
+
+<DataShape name="ServerInfoRecord" description="The JSON object emitted after the bundled server becomes ready.">
+
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| `url` | string | Loopback URL of the running server | `"http://localhost:43127"` |
+| `port` | number | Port selected for the child server | `43127` |
+| `pid` | number | PID of the spawned bundled server | `18240` |
+| `target` | string | Resolved absolute codebase path | `"/workspace/project"` |
+| `localToken` | string | Token forwarded to the child as `CODEWIKI_LOCAL_TOKEN` | `"base64url-token..."` |
+| `ownerToken` | string | Per-process identity used to authorize cleanup | `"owner-token..."` |
+| `startedAt` | string | ISO timestamp captured when the record is written | `"2026-08-21T15:48:36.844Z"` |
+
+</DataShape>
+
+## Write-after-ready lifecycle
+
+Before spawning the child, `bin/codewiki.mjs` selects a port, constructs the URL, and generates independent random tokens for local requests and server-record ownership. It passes the target path and local token to the bundled server through its environment.
+
+`waitForReady()` polls the URL until it receives an HTTP response with a status below 500 <Citation path="bin/codewiki.mjs" symbol="waitForReady" />. Only after that await completes does the top-level sequence await `writeServerInfo()` <Citation path="bin/codewiki.mjs" symbol="writeServerInfo" />. Explicit target selection, status output, and optional browser opening follow the write.
+
+<Note type="info" title="Discovery is best effort">
+If directory creation, temporary-file creation, serialization, syncing, or publication fails, `writeServerInfo()` catches the error and lets the reader continue without a discovery record. The file is a convenience for local tooling, not a load-bearing dependency of the server.
+</Note>
+
+<Mermaid
+  title="Discovery publication and cleanup"
+  caption="The record is published only after readiness, while both child-exit and process-exit paths use owner-aware cleanup."
+  chart={`sequenceDiagram
+  participant CLI as codewiki.mjs
+  participant APP as bundled server
+  participant WRITER as server-info.mjs
+  participant DISK as server.json
+  CLI->>APP: spawn with target and local token
+  CLI->>APP: poll localhost URL
+  APP-->>CLI: response status below 500
+  CLI->>WRITER: writeServerInfo(record)
+  WRITER->>DISK: create same-directory temp with wx and 0600
+  WRITER->>DISK: write JSON, sync, close, rename
+  CLI->>APP: select target and continue
+  APP-->>CLI: child exits
+  CLI->>WRITER: clearServerInfo from child exit
+  CLI->>WRITER: clearServerInfo from process exit`}
+ />
+
+## Private temporary publication
+
+`writeServerInfoFile` creates the destination directory recursively, then derives a hidden temporary path in the same directory: `.<basename(destination)>.<id>.tmp`. Keeping the temporary file beside `server.json` makes the final rename stay on one filesystem. The default identifier is random, so concurrent writers normally receive different paths.
+
+The temporary file is opened with exclusive `"wx"` creation and mode `0o600`. Exclusive creation refuses to truncate an existing path, does not follow a pre-existing temporary symlink, and turns a reused-name collision into an error. The record is serialized as indented JSON and written as UTF-8 before publication.
+
+On POSIX, the writer tightens the open descriptor to `0o600` while it is still open, calls `sync()`, and closes it. If a custom file handle does not expose descriptor chmod, it applies path-level chmod before publication. The temporary file is therefore complete and private before `rename(temp, destination)` replaces the destination. Readers see either the previous complete JSON document or the new complete JSON document, never partially written JSON.
+
+The POSIX replacement also changes an existing destination from a broader mode such as `0644` to the new file's private `0600` mode at the visibility boundary. The code's explicit mode guarantee is POSIX-specific; on Windows it intentionally does not call `chmod`.
+
+## Windows replacement and concurrent writers
+
+On Windows, the writer first tries to rename the temporary file directly to the destination. If that fails with `EEXIST`, `EPERM`, or `ENOTEMPTY`, it enters the replacement fallback. If the destination has disappeared in the meantime, it retries the direct rename without moving any file that another writer may have installed. A destination directory is rejected rather than moved aside.
+
+When an old regular file remains, the fallback moves it to another same-directory hidden path, `.<basename(destination)>.<id>.old`, and then renames the new temporary file into place. If installation succeeds, the new record is authoritative and removal of the backup is best effort; a cleanup failure can leave only a hidden backup.
+
+If installation fails, the fallback checks the destination again. When it is absent, it attempts to restore the old record from the backup. When another writer has already installed a complete destination, it removes the backup instead of clobbering that writer's record. Restore and backup-removal failures are swallowed during recovery, while the original publication failure propagates to the caller.
+
+The same-directory `wx` temporary files and whole-file renames protect POSIX readers from partial output. A later successful rename wins, but each visible value is one complete record. If a writer loses an exclusive temporary-path collision, its cleanup does not remove the pre-existing temporary file belonging to another writer.
+
+## Temporary-artifact cleanup
+
+If writing or publication fails after the writer creates its temporary file, the outer catch closes any still-open handle, force-removes that writer's `.tmp` path, and rethrows. Cleanup errors are ignored so they do not hide the original failure. A failed `"wx"` open does not mark the path as created, so an existing colliding temporary file is left untouched.
+
+Windows `.old` backups are removed after successful installation, or after a failed installation when a competing destination is present. If restoration or backup removal itself fails, the operation remains best effort and a hidden artifact may remain.
+
+## Owner-safe deletion
+
+`clearOwnedServerInfoFile` is synchronous because the CLI calls it from process-exit handlers <Citation path="bin/server-info.mjs" symbol="clearOwnedServerInfoFile" />. It reads and parses `server.json`, compares `record.ownerToken` with the supplied token, and returns `false` without deleting when they differ. A matching token causes `rmSync(..., { force: true })` and returns `true`.
+
+The function catches missing, malformed, inaccessible, and deletion-failure cases and returns `false`, keeping shutdown from turning discovery cleanup into a process failure. Each CLI invocation has its own random owner token, so a newer invocation can replace the global record safely: when an older process exits, its token no longer matches and the newer record remains untouched.
+
+`clearServerInfo()` performs this owner-aware deletion from the child `exit` callback, before the parent exits <Citation path="bin/codewiki.mjs" symbol="clearServerInfo" />. The same function is also registered as the parent process's `exit` handler, so normal child shutdown attempts cleanup at both lifecycle points; the second attempt simply observes either the current owner's record or an already-missing file.

@@ -1,8 +1,8 @@
 ---
 title: Agent/model selection controls
 type: module
-generated_at_sha: 34a5086
-generated_at: 2026-08-02T23:31:09.000Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:42:50.185Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -60,8 +60,8 @@ references:
   - kind: symbol
     path: src/components/wiki/regenerate-modal.tsx
     symbol: RegenerateModal
-    body_hash: 476eac5bbe0d6ce6
-    signature_hash: 280583abf01700b2
+    body_hash: c198184de4ed75e1
+    signature_hash: fd563418c3916f91
   - kind: symbol
     path: src/app/(app)/layout.tsx
     symbol: AppLayout
@@ -202,7 +202,7 @@ None of the three controls own one universal preference — `useAgents()` in `sr
 | --- | --- | --- |
 | `GlobalAgentControl` | `src/app/(app)/layout.tsx` (app header) | one instance, always visible, summarizes the generation profile and links to feature-specific Model setup |
 | `AgentModelField` | `GenerateModal` (`generate-modal.tsx`) | default `availableOnly=false`; snapshotted when generation starts |
-| `AgentModelField` | `RegenerateModal` (`regenerate-modal.tsx`) | same field, warns that regeneration overwrites the page file on disk |
+| `AgentModelField` | `RegenerateModal` (`regenerate-modal.tsx`) | maintenance profile; offers localized refresh and explicit revalidation, with full overwrite as a separate rebuild action |
 | `AgentModelField` | `PlanShell` (`plan/PlanShell.tsx`) | `availableOnly` forced on — an outline run needs an actually-runnable agent |
 | `AgentModelBadge` | `MalformedPageView` (`malformed-page.tsx`) | reformat repair surface; prefers the in-progress run's recorded agent over the live default once one starts |
 | `AgentModelBadge` | `MalformedSection` (`malformed-section.tsx`) | drift dashboard's bulk/single reformat rows |

@@ -1,0 +1,183 @@
+---
+title: Runtime model compatibility
+type: module
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-21T15:47:21.935Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: file
+    path: src/lib/agents/model-compat.ts
+    body_hash: 5520c4de765b1f00
+  - kind: symbol
+    path: src/lib/agents/model-compat.ts
+    symbol: filterModelConfigForRuntime
+    body_hash: c5d6acd522e769a9
+    signature_hash: 42ee7e5159149444
+  - kind: symbol
+    path: src/lib/agents/model-compat.ts
+    symbol: RuntimeModelCompatibility
+    body_hash: d13944ac88e8e261
+    signature_hash: 10adf4ca538e60a9
+  - kind: symbol
+    path: src/lib/agents/model-compat.ts
+    symbol: ModelCompatibilitySource
+    body_hash: 282bcd645c3b967d
+    signature_hash: 732180ca5f61013d
+  - kind: file
+    path: src/lib/agents/catalog.ts
+    body_hash: 5dbc2b5587c26959
+  - kind: symbol
+    path: src/lib/agents/catalog.ts
+    symbol: AgentCatalogEntry
+    body_hash: abb8ec3c43488053
+    signature_hash: 3924376af0841e6c
+  - kind: symbol
+    path: src/lib/agents/catalog.ts
+    symbol: AgentModelConfig
+    body_hash: 2889af5757870451
+    signature_hash: ee8d44759974bbb4
+  - kind: symbol
+    path: src/lib/agents/catalog.ts
+    symbol: AgentModelDiscovery
+    body_hash: b637f01a06c58e7e
+    signature_hash: cae33ff8171a2c68
+  - kind: file
+    path: src/lib/agents/detect.ts
+    body_hash: 19e16d7b720264ba
+  - kind: symbol
+    path: src/lib/agents/detect.ts
+    symbol: detect
+    body_hash: 95222eec901f0d51
+    signature_hash: ef70d463a1ac64c4
+  - kind: symbol
+    path: src/lib/agents/detect.ts
+    symbol: AgentStatus
+    body_hash: 5223d82454a24801
+    signature_hash: 0cdb2720a54a181d
+capabilities:
+  - path: src/lib/agents/model-compat.ts
+    symbol: filterModelConfigForRuntime
+    purpose: filter fixed model and effort choices against an installed CLI catalog and fall back to the CLI default
+    status: exported
+    body_hash: c5d6acd522e769a9
+    signature_hash: 42ee7e5159149444
+  - path: src/lib/agents/detect.ts
+    symbol: detect
+    purpose: detect installed coding-agent CLIs and expose runtime-compatible model choices
+    status: exported
+    body_hash: 95222eec901f0d51
+    signature_hash: ef70d463a1ac64c4
+id: 01M0JGPMEZRZ7HZXCNJ0SPAS9Z
+provenance: outline
+purpose: Defines how CodeWiki intersects its fixed, argv-safe model catalog with the installed CLI's reported models and effort levels, including static compatibility, runtime filtering, and safe fallback to the CLI default.
+parent: 01KY44PY8FWM73B2HB4GT3MG76
+---
+
+`filterModelConfigForRuntime` is the boundary between CodeWiki's fixed, argv-safe model catalog and the models that an installed CLI can actually accept. <Citation path="src/lib/agents/model-compat.ts" symbol="filterModelConfigForRuntime" /> Runtime discovery can only remove catalog choices or effort levels; it never adds arbitrary model identifiers.
+
+For the larger agent configuration model, see <CrossLink id="01KYY74C0H768G42C9Z747NKJN" page="Agent model compatibility" />.
+
+<AtAGlance
+  purpose="Keep pinned model selections compatible with the installed CLI."
+  inputs="A catalog entry and raw model-discovery output."
+  outputs="A model configuration, compatibility source, and optional warning."
+  guarantees="Unsupported or undiscoverable pinned choices are not advertised."
+  boundary="Filtering only; process probing and invocation remain separate."
+/>
+
+## Result contract
+
+The function returns `RuntimeModelCompatibility`. <Citation path="src/lib/agents/model-compat.ts" symbol="RuntimeModelCompatibility" /> Its `source` field identifies whether the result came from the static catalog, a valid runtime intersection, or the CLI-default fallback.
+
+<DataShape name="RuntimeModelCompatibility" description="The compatibility result passed from runtime filtering into agent detection.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| `model` | `AgentModelConfig \| undefined` | The usable model configuration, possibly narrowed or emptied | `{ options: [] }` |
+| `source` | `ModelCompatibilitySource` | `static`, `runtime`, or `cli-default` | `"runtime"` |
+| `warning` | `string \| undefined` | Present when discovery is unavailable or no pinned option survives | `"CodeWiki will use the CLI default."` |
+</DataShape>
+
+## Compatibility sources
+
+An `AgentCatalogEntry` supplies the fixed model configuration and, optionally, an `AgentModelDiscovery` description. <Citation path="src/lib/agents/catalog.ts" symbol="AgentCatalogEntry" /> <Citation path="src/lib/agents/catalog.ts" symbol="AgentModelDiscovery" /> The function chooses one of three result sources.
+
+- `static`: when `modelDiscovery` is absent, the original `entry.model` is returned unchanged. The raw catalog argument is ignored. This preserves agents such as Claude that expose stable aliases without live model discovery.
+
+- `runtime`: when discovery is configured and a model configuration exists, a valid catalog response is intersected with the static options. If discovery is configured but `entry.model` is missing, the result is `{ model: undefined, source: "runtime" }`; there is no static configuration to filter.
+
+- `cli-default`: when discovery output is unavailable or invalid, the model configuration is cloned with `options: []`. A warning explains that pinned discovery is unavailable and that CodeWiki will use the CLI default.
+
+## Codex discovery data
+
+The Codex catalog declares the `codex-debug-models` format and two probes: `debug models`, followed by `debug models --bundled`. The detector tries those probes sequentially and keeps the first non-empty output. `filterModelConfigForRuntime` receives that output as a string; it does not execute the CLI or inspect the discovery format itself.
+
+Parsing requires valid JSON whose top-level `models` property is an array. Each array item must be an object with a string `slug`. Items with `visibility: "hide"` are discarded, as are missing, non-object, or non-string-slug entries. Visible rows are indexed by slug, so a runtime row can match only a model already present in the fixed `AgentModelConfig` options. <Citation path="src/lib/agents/catalog.ts" symbol="AgentModelConfig" />
+
+For effort support, each model's `supported_reasoning_levels` must be an array of objects containing string `effort` values. Those values become a set used to filter the static option's `efforts` list. The static order is retained. An option without an `efforts` property is preserved without an effort intersection.
+
+## Runtime option intersection
+
+The filter walks the static options and drops any option whose `id` is absent from the visible runtime map. A runtime model that is not in CodeWiki's fixed catalog is ignored, even if the CLI reports it. This keeps model tokens passed to argv inside the reviewed allowlist.
+
+For a matching option with effort levels, the result contains a cloned option with only the levels reported by both sides. The top-level provider effort configuration is not rewritten here; compatibility is attached to each concrete model option, where model-specific validation can use it.
+
+A matching model can survive with an empty effort list. The empty-options warning is based only on the number of surviving model options, not on whether every surviving option still has a supported effort.
+
+<WorkedExample title="Codex catalog intersection" takeaway="Runtime discovery narrows the fixed catalog and cannot introduce a new argv model.">
+The static Codex catalog contains `gpt-5.6-terra` and `gpt-5.4`, among other allowlisted choices.
+
+```json
+{
+  "models": [
+    {
+      "slug": "gpt-5.6-terra",
+      "visibility": "list",
+      "supported_reasoning_levels": [
+        { "effort": "low" },
+        { "effort": "medium" }
+      ]
+    },
+    {
+      "slug": "gpt-5.4",
+      "visibility": "hide",
+      "supported_reasoning_levels": [
+        { "effort": "low" }
+      ]
+    },
+    {
+      "slug": "provider-new-model",
+      "visibility": "list",
+      "supported_reasoning_levels": [
+        { "effort": "high" }
+      ]
+    }
+  ]
+}
+```
+
+The result has `source: "runtime"` and one option: `gpt-5.6-terra` with `low` and `medium` effort. `gpt-5.4` is hidden, while `provider-new-model` is ignored because it is not in the static CodeWiki catalog.
+</WorkedExample>
+
+## Discovery failure semantics
+
+A null or empty raw catalog, JSON parsing failure, or a parsed value whose `models` property is not an array produces `source: "cli-default"`. The fallback warning is:
+
+`Pinned model discovery is unavailable for this CLI. CodeWiki will use the CLI default; upgrade or restart the CLI to restore model choices.`
+
+This fallback differs from a valid response with no matching models. A syntactically valid response whose rows are all hidden, malformed, or absent from the static catalog returns `source: "runtime"` with `options: []` and the warning:
+
+`This CLI reports no compatible pinned models. CodeWiki will use the CLI default.`
+
+That distinction tells callers whether the runtime was successfully inspected but had no compatible pinned choices, or whether inspection itself was unavailable. In both cases no pinned model is advertised.
+
+## Detection result
+
+`detect` performs the compatibility step for each local CLI entry. <Citation path="src/lib/agents/detect.ts" symbol="detect" /> It locates the executable, then probes the version and model catalog concurrently when the binary is available. The model-discovery probes themselves remain sequential because each declared probe is a fallback for the previous one.
+
+The detector passes the complete catalog output, or `null` when the executable or probe is unavailable, to `filterModelConfigForRuntime`. It copies `compatibility.model` into `AgentStatus.model` and exposes the source plus any warning as `AgentStatus.modelCompatibility`. <Citation path="src/lib/agents/detect.ts" symbol="AgentStatus" /> The raw JSON is not returned in the status object.
+
+API agents do not run CLI discovery. Their detection branch retains the catalog model and marks compatibility as `static`. For a local Codex runtime with unavailable discovery, the binary's separate `available` status remains independent while its model options use the `cli-default` result.
+
+An empty runtime option list is therefore a capability signal, not a replacement model. Downstream selection sees no valid pinned choice, leaves model selection unset, and allows the CLI's own default to decide the model.

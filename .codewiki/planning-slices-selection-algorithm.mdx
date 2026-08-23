@@ -1,11 +1,11 @@
 ---
 title: Planning slices selection algorithm
 type: flow
-generated_at_sha: d6fed8a
-generated_at: 2026-07-15T18:37:08.624Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:13.682Z
 generated_by:
-  agent_id: direct
-  version: null
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/lib/wiki/planning-slices.ts
@@ -15,25 +15,25 @@ references:
   - kind: symbol
     path: src/lib/wiki/planning-slices.ts
     symbol: connectedComponents
-    body_hash: 92ff261c97617ac0
-    signature_hash: ff70a2d1f255eb2b
+    body_hash: 74095ec809638826
+    signature_hash: b4e095cc266c799a
   - kind: symbol
     path: src/lib/wiki/planning-slices.ts
     symbol: oneHopContext
-    body_hash: ff693adb66e6979e
-    signature_hash: b839564f32657faa
+    body_hash: a62624c8ea78f047
+    signature_hash: b3e07c8e7c60cb4a
 capabilities:
   - path: src/lib/wiki/planning-slices.ts
     symbol: buildPlanningSlices
     purpose: enumerate deterministic candidate planning slices (Area, Unmapped-community, and mechanical Boundary) from the live Gap list, import edges, and routing map
     status: exported
-    body_hash: ad373ec6d375273c
-    signature_hash: f961abd1f5b1bc90
+    body_hash: 50cd78299ec72b28
+    signature_hash: d5ff94b1e926b49d
   - path: src/lib/wiki/planning-slices.ts
     symbol: selectPlanningSlices
     purpose: bound a candidate slice list to a scout-call budget with an Area-diversity floor plus greedy novelty-penalized fill
     status: exported
-    body_hash: 14e8d032b23fa830
+    body_hash: 09da68cac7e7138e
     signature_hash: 67a78bbf000f78da
   - path: src/lib/wiki/planning-slices.ts
     symbol: progressByArea
@@ -62,7 +62,7 @@ This Page covers only the pure build/select core. The Agent-driven consumers —
 
 ## Why this code is pure
 
-`buildPlanningSlices` and `selectPlanningSlices` take plain data in and return plain data out — no I/O, no Agent call, no randomness, no persisted cursor. ADR-0031 draws the determinism boundary exactly here: everything up to and including slice construction and selection is fixture-tested against a synthetic ~1000-file repository (`src/lib/wiki/planning-slices.test.ts`), while scouting and merging — the Agent layer that turns a slice into page proposals — are tested only against mocked scout outputs, never against the fixture. The fixture can assert a hard structural guarantee (*"a hub-heavy Area cannot consume the whole budget"*) exactly because nothing downstream of it is probabilistic; an LLM-driven scout step could not offer that guarantee.
+`buildPlanningSlices` and `selectPlanningSlices` take planning data in and return plain data out — no repository I/O or Agent call, no randomness, and no persisted cursor; candidate-edge traversal may notify an optional observer for instrumentation. ADR-0031 draws the determinism boundary exactly here: everything up to and including slice construction and selection is fixture-tested against a synthetic ~1000-file repository (`src/lib/wiki/planning-slices.test.ts`), while scouting and merging — the Agent layer that turns a slice into page proposals — are tested only against mocked scout outputs, never against the fixture. The fixture can assert a hard structural guarantee (*"a hub-heavy Area cannot consume the whole budget"*) exactly because nothing downstream of it is probabilistic; an LLM-driven scout step could not offer that guarantee.
 
 ## Building the candidate set
 

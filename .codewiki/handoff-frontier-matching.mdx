@@ -1,8 +1,8 @@
 ---
 title: Handoff frontier matching
 type: flow
-generated_at_sha: bd550cc
-generated_at: 2026-08-01T07:52:28.475Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:03.996Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -10,8 +10,8 @@ references:
   - kind: symbol
     path: src/lib/wiki/frontier-update.ts
     symbol: updateFrontierAfterScouts
-    body_hash: 71e2a3f3b68d57e8
-    signature_hash: 88e32a3ae53b4419
+    body_hash: 9f495dc58e817886
+    signature_hash: 69da3a91087a4883
   - kind: symbol
     path: src/lib/wiki/frontier-update.ts
     symbol: buildAliasPrompt
@@ -27,26 +27,26 @@ references:
     lines:
       - 32
       - 39
-    body_hash: 7c5d16be5df28c7d
+    body_hash: 9d2c1024a8ad7969
   - kind: symbol
     path: src/lib/wiki/handoff-frontier.ts
     symbol: normalizeFrontierKey
-    body_hash: 87c59de1204d0462
+    body_hash: cf5e41a5300138c7
     signature_hash: 95177c96c21f1a54
   - kind: symbol
     path: src/lib/wiki/handoff-frontier.ts
     symbol: matchExactFrontier
-    body_hash: 384afa79a9d44067
+    body_hash: 2b190bdd31987343
     signature_hash: c2188863193b3547
   - kind: symbol
     path: src/lib/wiki/handoff-frontier.ts
     symbol: frontierMatchGroup
-    body_hash: 5a4f76ddc141c4be
+    body_hash: 9e66877372f3238c
     signature_hash: 5fa4753c931ef779
   - kind: symbol
     path: src/lib/wiki/handoff-frontier.ts
     symbol: aliasCandidatePairs
-    body_hash: 5c8a7c95d7ccbe16
+    body_hash: dae33fa5dd377327
     signature_hash: 27a330da9d5511bb
   - kind: symbol
     path: src/lib/wiki/handoff-frontier.ts
@@ -58,11 +58,11 @@ references:
     lines:
       - 42
       - 43
-    body_hash: c106de21f9bdc415
+    body_hash: 7860697224086e3f
   - kind: symbol
     path: src/lib/wiki/handoff-frontier.ts
     symbol: applyAliasMatches
-    body_hash: 1b26af0654772927
+    body_hash: 63d00ce760c3258f
     signature_hash: 1edb6191a94ec193
   - kind: symbol
     path: src/lib/wiki/handoff-frontier.ts
@@ -72,12 +72,12 @@ references:
   - kind: symbol
     path: src/lib/wiki/handoff-frontier.ts
     symbol: markStaleEvidence
-    body_hash: 2fb2eb2b9095fea2
+    body_hash: 37666c465972133e
     signature_hash: bd4489b30d5a4896
   - kind: symbol
     path: src/lib/wiki/handoff-frontier.ts
     symbol: reconcileFrontierSlices
-    body_hash: 8f56a2fdc05c09d5
+    body_hash: 0906f504e60d532c
     signature_hash: ed581a89261cc6f9
   - kind: symbol
     path: src/lib/wiki/agent-json.ts
@@ -94,31 +94,31 @@ capabilities:
     symbol: updateFrontierAfterScouts
     purpose: persist scout handoffs and run exact and semantic frontier matching after a planning batch
     status: exported
-    body_hash: 71e2a3f3b68d57e8
-    signature_hash: 88e32a3ae53b4419
+    body_hash: 9f495dc58e817886
+    signature_hash: 69da3a91087a4883
   - path: src/lib/wiki/handoff-frontier.ts
     symbol: normalizeFrontierKey
     purpose: normalize endpoint keys for exact matching, including HTTP verbs and whitespace
     status: exported
-    body_hash: 87c59de1204d0462
+    body_hash: cf5e41a5300138c7
     signature_hash: 95177c96c21f1a54
   - path: src/lib/wiki/handoff-frontier.ts
     symbol: frontierMatchGroup
     purpose: create a stable match-group ID for a frontier kind and key
     status: exported
-    body_hash: 5a4f76ddc141c4be
+    body_hash: 9e66877372f3238c
     signature_hash: 5fa4753c931ef779
   - path: src/lib/wiki/handoff-frontier.ts
     symbol: matchExactFrontier
     purpose: group unmatched frontier entries that emit and consume the same endpoint
     status: exported
-    body_hash: 384afa79a9d44067
+    body_hash: 2b190bdd31987343
     signature_hash: c2188863193b3547
   - path: src/lib/wiki/handoff-frontier.ts
     symbol: aliasCandidatePairs
     purpose: find bounded evidence-backed endpoint alias pairs across planning slices
     status: exported
-    body_hash: 5c8a7c95d7ccbe16
+    body_hash: dae33fa5dd377327
     signature_hash: 27a330da9d5511bb
   - path: src/lib/wiki/frontier-update.ts
     symbol: buildAliasPrompt
@@ -148,7 +148,7 @@ capabilities:
     symbol: applyAliasMatches
     purpose: apply confirmed endpoint aliases to a stable frontier match group
     status: exported
-    body_hash: 1b26af0654772927
+    body_hash: 63d00ce760c3258f
     signature_hash: 1edb6191a94ec193
   - path: src/lib/wiki/handoff-frontier.ts
     symbol: dissolveMatchGroups
@@ -160,13 +160,13 @@ capabilities:
     symbol: markStaleEvidence
     purpose: mark changed or missing frontier evidence stale and dissolve affected groups
     status: exported
-    body_hash: 2fb2eb2b9095fea2
+    body_hash: 37666c465972133e
     signature_hash: bd4489b30d5a4896
   - path: src/lib/wiki/handoff-frontier.ts
     symbol: reconcileFrontierSlices
     purpose: reconcile frontier entries after planning slices are refreshed, split, or removed
     status: exported
-    body_hash: 8f56a2fdc05c09d5
+    body_hash: 0906f504e60d532c
     signature_hash: ed581a89261cc6f9
 id: 01KYY5WHAFC336XR84EZMW2ACE
 provenance: outline
@@ -174,7 +174,7 @@ purpose: How frontier entries move from unmatched to matched. First exact, mecha
 parent: 01KYHBT230D9FX1Q7C2R3XWAWY
 ---
 
-The matching half of the Handoff frontier moves evidence-backed entries from `unmatched` to a stable group. <Citation path="src/lib/wiki/frontier-update.ts" symbol="updateFrontierAfterScouts" /> runs mechanical exact matching first, then offers a small set of semantic alias candidates to one bounded no-tools comparison.
+The matching half of the Handoff frontier moves evidence-backed entries from `unmatched` to a stable group. The public updater <Citation path="src/lib/wiki/frontier-update.ts" symbol="updateFrontierAfterScouts" /> delegates the ordered completion of a scout batch: exact matching runs first, then a small set of semantic alias candidates is offered to one bounded no-tools comparison.
 
 <AtAGlance
   purpose="Move compatible frontier entries to stable matched groups."

@@ -1,16 +1,16 @@
 ---
 title: Not-found boundary
 type: module
-generated_at_sha: 7f8ada2
-generated_at: 2026-08-03T06:01:26.508Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-23T00:04:25.874Z
 generated_by:
-  agent_id: direct
-  version: null
+  agent_id: claude
+  version: 2.1.238 (Claude Code)
 references:
   - kind: symbol
     path: src/app/(app)/wiki/[slug]/page.tsx
     symbol: WikiPage
-    body_hash: 316390c905b7d6a2
+    body_hash: d704e2b23b63422b
     signature_hash: e09a60ca3ddf050f
   - kind: symbol
     path: src/app/page.tsx
@@ -21,10 +21,6 @@ id: 01KY8R4WGCCHJNJ5K3HT2P1BQ6
 provenance: outline
 purpose: Documents the app-wide 404 fallback shown when a route (most commonly a /wiki/<slug> URL) doesn't resolve in the current project, and the recovery link it offers back into the app.
 parent: 01M07377J65QPQX4GZAB5V55QT
-verified_at_sha: f27be49
-verified_at: 2026-08-03T04:51:07.601Z
-verified_by: direct
-verified_source_clean: false
 ---
 
 `src/app/not-found.tsx` is the special Next.js file rendered whenever a request doesn't resolve to a page — either an unmatched URL anywhere in the app, or an explicit `notFound()` call thrown from a Server Component. It defines a single component, `NotFound`, with no props and no data fetching.
@@ -41,7 +37,7 @@ verified_source_clean: false
 
 Next.js falls back to `not-found.tsx` in two cases: a URL that matches no route segment at all, or a route handler that calls `notFound()`. In this codebase the practical trigger is almost always the second case, inside the wiki reader route.
 
-<Citation path="src/app/(app)/wiki/[slug]/page.tsx" symbol="WikiPage" /> resolves the requested slug against the current project's wiki via `resolvePageRequest` (see <CrossLink id="01KY541EPBQXTEFPWR5PKE9QN9" page="Page-route identity resolution" />). When that lookup returns nothing — the slug belongs to a different project, was never generated, or was deleted — `WikiPage` calls `notFound()`, and Next.js renders this component in its place:
+<Citation path="src/app/(app)/wiki/[slug]/page.tsx" symbol="WikiPage" /> resolves the requested slug against the current project's wiki via `resolveRequestedPage` (see <CrossLink id="01KY541EPBQXTEFPWR5PKE9QN9" page="Page-route identity resolution" />). When that lookup returns nothing — the slug belongs to a different project, was never generated, or was deleted — `WikiPage` calls `notFound()`, and Next.js renders this component in its place:
 
 ```tsx
 const resolved = await resolveRequestedPage(slug, wikiDir);

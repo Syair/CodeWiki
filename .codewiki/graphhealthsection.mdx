@@ -1,8 +1,8 @@
 ---
 title: GraphHealthSection
 type: module
-generated_at_sha: 202f104
-generated_at: 2026-08-03T00:53:36.479Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:02.881Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -50,7 +50,7 @@ references:
   - kind: symbol
     path: src/app/api/repair/crosslink/route.ts
     symbol: POST
-    body_hash: 25f20be314f6efc6
+    body_hash: 7b56083c515eb01e
     signature_hash: 33b4e7726a580bb2
   - kind: symbol
     path: src/lib/wiki/gen-events.ts
@@ -70,8 +70,8 @@ references:
   - kind: symbol
     path: src/components/wiki/drift-dashboard.tsx
     symbol: DriftDashboard
-    body_hash: 21df79b0f00f3e4c
-    signature_hash: 5427dad4c155d5b7
+    body_hash: 3e140d01d6e77c22
+    signature_hash: d9ef64df8c44efcc
 capabilities:
   - path: src/lib/http/action-result.ts
     symbol: readActionResponse
@@ -100,7 +100,7 @@ capabilities:
 id: 01KY3W4NWFT9NSM33KS3N05MF2
 provenance: outline
 purpose: Explains GraphHealthSection, the drift-dashboard subsection that reports page-to-page link integrity — dangling CrossLinks whose target title matches no page, and orphan pages with no inbound link — as distinct from code-citation drift. A reviewer should come away understanding…
-parent: 01KYHE0H93E44PVDGBNQPC65DA
+parent: 01M0JH6AEZBXDDK6S7HDJGZGNS
 ---
 
 **GraphHealthSection** is the "Page graph" subsection of the drift dashboard. Where drift tracks whether a page's *code citations* still point at real symbols, this section tracks whether a page's *links to other pages* still resolve — dangling `CrossLink`s whose target title matches no page, and orphan pages nothing links into. See <CrossLink id="01KXMSHZZGG5GQJE6D3QJYXHSN" page="Wiki-wide drift dashboard" /> for how this section is assembled alongside per-page drift and the page graph, and <CrossLink id="01KXMSHJRAGH2W6CBJQZMQPT8G" page="Broken reference repair" /> for the code-citation counterpart this section is *not*.
@@ -211,7 +211,7 @@ const applyGroup = async (g: DanglingGroup, to: string | null) => {
 
 ### The `/api/repair/crosslink` contract
 
-The route handler (<Citation path="src/app/api/repair/crosslink/route.ts" symbol="POST" />) takes `{ slug, from, to }`: a non-null `to` re-points every `<CrossLink page="from">` tag in `slug`'s source to the existing page titled `to` and re-binds it to that page's id (ADR-0013), so the fix survives future retitling; `to: null` unwraps the tag to plain text instead. It validates that a re-point target already exists — re-pointing to another missing title would just relocate the dangling link — and rewrites the page plus the routing map in place. Nothing is auto-committed; git remains the undo, same as consolidation.
+The route handler (<Citation path="src/app/api/repair/crosslink/route.ts" symbol="POST" />) is now an HTTP adapter around `repairCrossLink`: it parses `{ slug, from, to }`, resolves the active wiki target, and maps the repair result to an HTTP response. A non-null `to` re-points every `<CrossLink page="from">` tag in `slug`'s source to the existing page titled `to` and re-binds it to that page's id (ADR-0013), so the fix survives future retitling; `to: null` unwraps the tag to plain text instead. Successful repairs return `{ ok: true, count }`; invalid input or repair state returns 400, a missing source page returns 404, a link that changed underneath the action returns 409, and unexpected write failures are handled as internal errors. Nothing is auto-committed; git remains the undo, same as consolidation.
 
 ### Bulk re-point
 
@@ -227,4 +227,4 @@ The orphan list is plain: each `OrphanPage` (title, type, and a `pageUrl`-built 
 
 ## Where it's mounted
 
-`GraphHealthSection` is rendered by `DriftDashboard` after the per-page drift list, receiving `agents`, `agentId`, `model`, and `effort` from the dashboard's maintenance-profile `useAgents()` selection. When `canGenerate` is true (an agent is selected and available), the section's header shows <Citation path="src/components/wiki/agent-model-control.tsx" symbol="AgentModelBadge" /> next to the "Page graph" title — the same agent/model/effort selection the dashboard's other generation actions use, so a "Generate this page" click for a dangling target uses whichever agent, model, and effort the reviewer already has selected.
+`GraphHealthSection` is rendered by `DriftDashboard` after the per-page drift list when the dashboard has at least one page (`pages.length > 0`), receiving `agents`, `agentId`, `model`, and `effort` from the dashboard's maintenance-profile `useAgents()` selection. When `canGenerate` is true (an agent is selected and available), the section's header shows <Citation path="src/components/wiki/agent-model-control.tsx" symbol="AgentModelBadge" /> next to the "Page graph" title — the same agent/model/effort selection the dashboard's other generation actions use, so a "Generate this page" click for a dangling target uses whichever agent, model, and effort the reviewer already has selected.

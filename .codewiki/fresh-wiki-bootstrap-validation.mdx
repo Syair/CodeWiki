@@ -1,0 +1,264 @@
+---
+title: Fresh-wiki bootstrap validation
+type: flow
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T02:44:43.487Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: file
+    path: scripts/validate-area-bootstrap.ts
+    body_hash: 345cd8832fa71ae0
+  - kind: symbol
+    path: scripts/validate-area-bootstrap.ts
+    symbol: snapshot
+    body_hash: ef5788dd5a0f4f74
+    signature_hash: 9b1e2f8341c9429d
+  - kind: symbol
+    path: src/lib/agents/index.ts
+    symbol: detectAgents
+    body_hash: 5813f25163078c70
+    signature_hash: f3cc704e1df021c3
+  - kind: symbol
+    path: src/lib/agents/agent.ts
+    symbol: createCliAgent
+    body_hash: 67b0b9de7e3bdefe
+    signature_hash: 2e6791aef415023d
+  - kind: symbol
+    path: src/lib/wiki/code-graph/area-outline.ts
+    symbol: bootstrapCodeGraph
+    body_hash: 8d714e0aca11aa58
+    signature_hash: 02b03d6aa6aafd82
+  - kind: symbol
+    path: src/lib/wiki/code-graph/area-outline.ts
+    symbol: nameAreas
+    body_hash: 6cb18789ecf3f99b
+    signature_hash: 0653c15e014b7e99
+  - kind: symbol
+    path: src/lib/wiki/code-graph/build.ts
+    symbol: buildCodeGraphAreas
+    body_hash: 474034463ed98a63
+    signature_hash: e5321745bae579ec
+  - kind: symbol
+    path: src/lib/wiki/code-graph/build.ts
+    symbol: computeAreas
+    body_hash: 63937a4f452f0c09
+    signature_hash: 68d1dc4cd621ffb3
+  - kind: symbol
+    path: src/lib/wiki/code-graph/build.ts
+    symbol: writeClustersArtifact
+    body_hash: 3025a335c3d13e79
+    signature_hash: 701c4dc17af003b1
+  - kind: symbol
+    path: src/lib/wiki/code-graph/cluster.ts
+    symbol: partitionFiles
+    body_hash: 51206bcd0def0cc5
+    signature_hash: 28634c9f40de21ce
+  - kind: symbol
+    path: src/lib/wiki/code-graph/area-naming.ts
+    symbol: buildAreaNamingPrompt
+    body_hash: e953bbbd97983a17
+    signature_hash: f9641c0bbe5c947e
+  - kind: symbol
+    path: src/lib/wiki/code-graph/area-naming.ts
+    symbol: validateAreaNames
+    body_hash: 44122a3d1b4baa7e
+    signature_hash: 2c3c03740eb9b8ec
+  - kind: symbol
+    path: src/lib/wiki/code-graph/area-naming.ts
+    symbol: areasToProposedPages
+    body_hash: 8b01ea419387879d
+    signature_hash: 97242aa85c8ed67e
+  - kind: symbol
+    path: src/lib/wiki/title-rule.ts
+    symbol: flagRunbookTitle
+    body_hash: 6f04d53206e1d2a0
+    signature_hash: ed2f3bf1aee3a24a
+  - kind: symbol
+    path: src/lib/wiki/agent-json.ts
+    symbol: generateValidatedJson
+    body_hash: 48b14a1b5791185a
+    signature_hash: 368f940c5715a71c
+  - kind: symbol
+    path: src/lib/wiki/generate-page.ts
+    symbol: generatePage
+    body_hash: d52bb9a9c114a2b1
+    signature_hash: 8bf3884825300414
+capabilities:
+  - path: src/lib/agents/index.ts
+    symbol: detectAgents
+    purpose: discover available CLI agents with memoized detection
+    status: exported
+    body_hash: 5813f25163078c70
+    signature_hash: f3cc704e1df021c3
+  - path: src/lib/agents/agent.ts
+    symbol: createCliAgent
+    purpose: wrap an available CLI agent as an invokable coding-agent adapter
+    status: exported
+    body_hash: 67b0b9de7e3bdefe
+    signature_hash: 2e6791aef415023d
+  - path: src/lib/wiki/code-graph/area-outline.ts
+    symbol: bootstrapCodeGraph
+    purpose: run the fresh-wiki graph bootstrap and return named Area overview proposals
+    status: exported
+    body_hash: 8d714e0aca11aa58
+    signature_hash: 02b03d6aa6aafd82
+  - path: src/lib/wiki/code-graph/area-outline.ts
+    symbol: nameAreas
+    purpose: ask an agent for Area titles and convert validated names into overview proposals
+    status: exported
+    body_hash: 6cb18789ecf3f99b
+    signature_hash: 0653c15e014b7e99
+  - path: src/lib/wiki/code-graph/build.ts
+    symbol: buildCodeGraphAreas
+    purpose: build the repository import graph and return Areas plus graph insights
+    status: exported
+    body_hash: 474034463ed98a63
+    signature_hash: e5321745bae579ec
+  - path: src/lib/wiki/code-graph/build.ts
+    symbol: computeAreas
+    purpose: partition import-graph files and mine load-bearing files and import cycles
+    status: exported
+    body_hash: 63937a4f452f0c09
+    signature_hash: 68d1dc4cd621ffb3
+  - path: src/lib/wiki/code-graph/build.ts
+    symbol: writeClustersArtifact
+    purpose: persist the versioned file-to-Area cluster artifact
+    status: exported
+    body_hash: 3025a335c3d13e79
+    signature_hash: 701c4dc17af003b1
+  - path: src/lib/wiki/code-graph/cluster.ts
+    symbol: partitionFiles
+    purpose: split an import graph into deterministic Areas with size and count guardrails
+    status: exported
+    body_hash: 51206bcd0def0cc5
+    signature_hash: 28634c9f40de21ce
+  - path: src/lib/wiki/code-graph/area-naming.ts
+    symbol: buildAreaNamingPrompt
+    purpose: build the Area naming prompt from Survey text, file clusters, and graph signals
+    status: exported
+    body_hash: e953bbbd97983a17
+    signature_hash: f9641c0bbe5c947e
+  - path: src/lib/wiki/code-graph/area-naming.ts
+    symbol: validateAreaNames
+    purpose: check Area titles against the topic-noun title rule
+    status: exported
+    body_hash: 44122a3d1b4baa7e
+    signature_hash: 2c3c03740eb9b8ec
+  - path: src/lib/wiki/code-graph/area-naming.ts
+    symbol: areasToProposedPages
+    purpose: turn named Areas into overview proposals with bounded file references
+    status: exported
+    body_hash: 8b01ea419387879d
+    signature_hash: 97242aa85c8ed67e
+  - path: src/lib/wiki/title-rule.ts
+    symbol: flagRunbookTitle
+    purpose: detect process-style titles such as leading How or trailing flow
+    status: exported
+    body_hash: 6f04d53206e1d2a0
+    signature_hash: ed2f3bf1aee3a24a
+  - path: src/lib/wiki/agent-json.ts
+    symbol: generateValidatedJson
+    purpose: invoke an agent for fenced JSON and retry extraction, schema, and validation failures
+    status: exported
+    body_hash: 48b14a1b5791185a
+    signature_hash: 368f940c5715a71c
+  - path: src/lib/wiki/generate-page.ts
+    symbol: generatePage
+    purpose: generate and validate one wiki page's MDX
+    status: exported
+    body_hash: d52bb9a9c114a2b1
+    signature_hash: 8bf3884825300414
+id: 01M0KP6P3WM20TEH6VNBHE8C8J
+provenance: outline
+purpose: "Explains the non-destructive COD-41 harness: it snapshots a repository into a temporary Git checkout, selects an available CLI agent, passes an inline Survey fixture into the code-graph bootstrap, validates graph-derived Area naming and overview output, checks topic-noun titles,…"
+parent: 01KXHNWGXC28JVG9X3Y6BKB3ZC
+---
+
+The COD-41 harness validates the fresh-wiki code-graph bootstrap from `npx tsx scripts/validate-area-bootstrap.ts [sourceRepo]`. It snapshots tracked files from `HEAD`, runs the real Round 1 partition-and-naming path against that snapshot, checks the resulting Area proposals, removes the snapshot, and exits with an explicit result. <Citation path="scripts/validate-area-bootstrap.ts" />
+
+<AtAGlance
+  purpose="Validate fresh-wiki Areas and overview proposals against a disposable repository snapshot."
+  inputs="sourceRepo or the current working directory, plus an available CLI agent"
+  outputs="Graph Areas, a temporary .clusters.json artifact, overview proposals, and an exit code"
+  guarantees="The source checkout is not modified and structural acceptance checks are explicit."
+  boundary="Inline Survey fixture only; no Survey-cache load and no generatePage MDX compilation"
+/>
+
+<Mermaid
+  title="COD-41 bootstrap boundary"
+  caption="The harness validates the graph partition and naming proposals before deleting the isolated checkout."
+  chart={`sequenceDiagram
+  participant CLI as validation script
+  participant SNAP as temp HEAD checkout
+  participant DET as agent discovery
+  participant AG as CLI agent
+  participant BOOT as bootstrapCodeGraph
+  participant GRAPH as graph builder
+  participant NAME as nameAreas
+  participant GATE as acceptance gate
+  CLI->>SNAP: archive HEAD and create fresh Git repo
+  CLI->>DET: request memoized detection
+  DET-->>CLI: available agent statuses
+  CLI->>AG: construct CLI adapter
+  CLI->>BOOT: pass snapshot cwd and inline Survey
+  BOOT->>GRAPH: build import graph and Areas
+  GRAPH-->>BOOT: Areas plus naming signals
+  BOOT->>BOOT: persist .codewiki/.clusters.json
+  BOOT->>NAME: pass Survey, Areas, and graph signals
+  NAME->>AG: request fenced naming JSON
+  NAME-->>BOOT: overview proposals
+  BOOT-->>CLI: Round 1 result
+  CLI->>GATE: check titles, Area count, and page types
+  GATE->>SNAP: remove temporary checkout
+  GATE-->>CLI: print PASS or FAIL and exit
+`}
+/>
+
+## Snapshot and agent selection
+
+The optional `sourceRepo` argument defaults to `process.cwd()`. <Citation path="scripts/validate-area-bootstrap.ts" symbol="snapshot" /> creates a temporary directory, pipes `git archive HEAD` into it, removes `.codewiki` inside the temporary directory, initializes a fresh Git repository, stages the files, and commits them as `snap`. Because the source is archived from `HEAD`, uncommitted and untracked files are not part of the validation input.
+
+The bootstrap receives the temporary directory as `cwd` and `target/.codewiki` as `wikiDir`. The fresh commit makes the snapshot a normal Git checkout for tracked-file discovery, while the original checkout and its `.codewiki` directory remain untouched.
+
+`detectAgents` memoizes the in-flight or completed detection promise, so concurrent callers share one probe round; a rejected probe clears the cache for a later retry. The script prefers an available `claude` status, then falls back to the first available agent. If none is available, it throws. <Citation path="src/lib/agents/index.ts" symbol="detectAgents" />
+
+`createCliAgent` verifies that the selected status describes an available CLI transport and returns the invokable adapter used by the naming run. The adapter receives the snapshot `cwd`, so the agent operates against the isolated repository. <Citation path="src/lib/agents/agent.ts" symbol="createCliAgent" />
+
+## Graph partition and persistence
+
+`bootstrapCodeGraph` is the Round 1 facade. It calls `buildCodeGraphAreas`, which enumerates tracked files, resolves module configuration, reads source files, and delegates to `computeAreas`. The graph computation builds weighted import edges, partitions them, and mines load-bearing files and circular-import signals from the same graph. If no resolvable import edges exist, it returns no Areas and the bootstrap returns `ok: false` before persistence or naming. <Citation path="src/lib/wiki/code-graph/area-outline.ts" symbol="bootstrapCodeGraph" /> <Citation path="src/lib/wiki/code-graph/build.ts" symbol="buildCodeGraphAreas" /> <Citation path="src/lib/wiki/code-graph/build.ts" symbol="computeAreas" />
+
+The script passes `minClusterSize: 3` and `maxAreas: 12`. `partitionFiles` runs seeded Louvain clustering, recursively splits oversized or low-cohesion communities, merges undersized communities into stronger neighbors, caps the final count, sorts Areas largest-first, and assigns stable IDs. For algorithm detail, see <CrossLink id="01KWBCRZ4SDTJPMEAMWSX51ECK" page="Area clustering" />. <Citation path="src/lib/wiki/code-graph/cluster.ts" symbol="partitionFiles" />
+
+Once Areas exist, `bootstrapCodeGraph` writes the cluster artifact through `writeClustersArtifact` before it invokes `nameAreas`. The artifact is written under `target/.codewiki/.clusters.json`, so persistence is exercised inside the temporary checkout and is removed with it. <Citation path="src/lib/wiki/code-graph/build.ts" symbol="writeClustersArtifact" />
+
+## Naming context and title validation
+
+After persistence, `nameAreas` receives the fixed Areas, the inline Survey string, the load-bearing-file and import-cycle signals, the CLI agent, and the snapshot `cwd`. `buildAreaNamingPrompt` combines those inputs: it presents the Survey, each Area's bounded file list, and advisory import-graph signals, while making clear that the agent names the partition but does not repartition it. See <CrossLink id="01KY2T7JP62TFCGTYB7DFK77YF" page="Area naming" />. <Citation path="src/lib/wiki/code-graph/area-outline.ts" symbol="nameAreas" /> <Citation path="src/lib/wiki/code-graph/area-naming.ts" symbol="buildAreaNamingPrompt" />
+
+The naming call uses `generateValidatedJson` to extract fenced JSON, parse it, validate its schema, and retry extraction or validation failures. `validateAreaNames` applies `flagRunbookTitle`, rejecting leading process words such as `How` or `Generating`, trailing `flow` or `works`, and parenthetical qualifiers. Those errors are fed back into a later naming prompt. <Citation path="src/lib/wiki/agent-json.ts" symbol="generateValidatedJson" /> <Citation path="src/lib/wiki/code-graph/area-naming.ts" symbol="validateAreaNames" /> <Citation path="src/lib/wiki/title-rule.ts" symbol="flagRunbookTitle" />
+
+On valid names, `areasToProposedPages` creates overview proposals with `type: "overview"`, bounded candidate file references, and the full Area file set for later publication. The naming stage therefore ends at proposal objects; it does not generate or publish page MDX. <Citation path="src/lib/wiki/code-graph/area-naming.ts" symbol="areasToProposedPages" />
+
+## Acceptance, cleanup, and exit
+
+If the bootstrap result is not `ok`, the script throws a Round 1 error. Otherwise it logs the Area and file counts, checks every returned title again with `flagRunbookTitle`, and applies two structural gates:
+
+- the Area count must be at least 3 and no more than 12;
+- every returned proposal must have `type === "overview"`.
+
+A title violation, out-of-band Area count, or non-overview proposal sets the shared `ok` flag to false. The harness does not separately assert that proposal count equals Area count, that citations resolve, or that generated page content compiles.
+
+After the gates, `rm(target, { recursive: true, force: true })` removes the temporary checkout. The script prints `COD-41 PASS` and exits `0` when every gate passes; otherwise it prints `COD-41 FAIL` and exits `2`. A one-Area bootstrap can therefore be structurally valid while failing this harness's lower-bound gate.
+
+The current runner has no `finally` block. If agent discovery fails or `bootstrapCodeGraph` returns `ok: false`, execution throws before cleanup and before the final `COD-41 PASS` or `COD-41 FAIL` line. The printed `FAIL` result specifically represents an `ok` bootstrap whose acceptance flag was set false.
+
+## Explicit boundary
+
+<Note type="warning" title="What this harness does not prove">
+The script does not read the Survey cache: it assigns a literal Survey fixture and passes it directly into `bootstrapCodeGraph`; it never loads persistent Survey results. See <CrossLink id="01KYY74C0H285XNN6S33D60XH1" page="Survey cache" /> for that separate boundary.
+
+The script also does not call `generatePage`, so it does not exercise `generatePage` MDX compilation or renderability checks. See <CrossLink id="01KXKQG9NYZMYFR8BXY97PVZBV" page="Page compile pipeline" /> for the per-page compilation path. A PASS proves the temporary snapshot produced an acceptable Area partition, topic-noun titles, and overview proposal types, then was cleaned up. <Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" />
+</Note>

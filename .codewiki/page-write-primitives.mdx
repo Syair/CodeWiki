@@ -1,8 +1,8 @@
 ---
 title: Page write primitives
 type: module
-generated_at_sha: 202f104
-generated_at: 2026-08-03T01:24:16.610Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:10.830Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -35,31 +35,31 @@ references:
   - kind: symbol
     path: src/lib/wiki/category-write.ts
     symbol: applyCategoryPlan
-    body_hash: 473b0b2cae6cc916
-    signature_hash: 4ea8d06e11585ebf
+    body_hash: 4fbb79da26ad945d
+    signature_hash: 3abf40f41ec8ea40
   - kind: symbol
     path: src/lib/wiki/save-page.ts
     symbol: savePage
-    body_hash: 8881ca7709f59b72
+    body_hash: 350d5ebda2b1a00a
     signature_hash: 5adc49b116fbb5e2
   - kind: symbol
     path: src/lib/wiki/generate-page.ts
     symbol: generatePage
-    body_hash: 8574c1e15aa5b864
-    signature_hash: 446e67d21ca98495
+    body_hash: d52bb9a9c114a2b1
+    signature_hash: 8bf3884825300414
   - kind: symbol
     path: src/lib/wiki/commit.ts
     symbol: commitStructuralChange
-    body_hash: e68f448dba89fbf0
+    body_hash: af9d5ce745d0cb76
     signature_hash: f7ec6f5d905e683c
   - kind: symbol
     path: src/lib/drift/repair.ts
     symbol: applyRepair
-    body_hash: 4705adf2c0f72796
-    signature_hash: 68f64dbf5dcafd7a
+    body_hash: 38e73f650a06316d
+    signature_hash: fca44893b1b877d6
   - kind: file
     path: src/app/api/repair/crosslink/route.ts
-    body_hash: 16f5dbbabf6a138c
+    body_hash: ac69fd610c86da79
 capabilities:
   - path: src/lib/wiki/write.ts
     symbol: resolveSlug
@@ -184,7 +184,7 @@ These primitives have no page-generation or content logic of their own — every
 - <Citation path="src/lib/wiki/save-page.ts" symbol="savePage" /> is the direct-authoring entry point (<CrossLink id="01KX7P4V30NTK9VN6P590NX758" page="Direct authoring write path" />): overwrite when an id already resolves to an existing page, resolve-and-retry-on-`PageExistsError` when creating new; its integration and create-time dedup run under `withExpandLock`.
 - <Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" /> runs the same resolve-and-retry loop for freshly generated pages, or `overwriteSlug`-driven `overwrite: true` for regen-in-place and format repair (<CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" />).
 - <Citation path="src/lib/wiki/commit.ts" symbol="commitStructuralChange" /> runs consolidation's merge/re-parent/discard operations inside one `withWikiWrite` critical section, batching `writePage` (always `overwrite: true`) before `deletePage` and then rebuilding the routing map once (<CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" />).
-- <Citation path="src/lib/drift/repair.ts" symbol="applyRepair" /> overwrites a page in place after patching its reference list during broken-citation repair (<CrossLink id="01KXMSHJRAGH2W6CBJQZMQPT8G" page="Broken reference repair" />).
+- <Citation path="src/lib/drift/repair.ts" symbol="applyRepair" /> re-reads the page under `withExpandLock`, verifies that the proposed reference still matches, then republishes the in-place reference repair together with its routing-index update (<CrossLink id="01KXMSHJRAGH2W6CBJQZMQPT8G" page="Broken reference repair" />).
 - The crosslink repair route (`src/app/api/repair/crosslink/route.ts`) rewrites a page in place after repointing a title-drift link or unwrapping a genuinely missing target, then rebuilds the routing map in the same `withWikiWrite` critical section.
 
 None of these callers duplicate `write.ts`'s collision-avoidance or atomicity logic — they only decide *which* mode to call it in, and what to do with the routing map and inbound links afterward.

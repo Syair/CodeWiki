@@ -1,11 +1,11 @@
 ---
 title: Live coverage computation
 type: flow
-generated_at_sha: 7f8ada2
-generated_at: 2026-08-03T06:01:25.933Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:04.910Z
 generated_by:
-  agent_id: direct
-  version: null
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/lib/wiki/code-graph/build.ts
@@ -15,12 +15,12 @@ references:
   - kind: symbol
     path: src/lib/wiki/code-graph/imports.ts
     symbol: buildImportEdges
-    body_hash: 3fbf56dc961f8c35
-    signature_hash: 5b66d324745b22ef
+    body_hash: d4a63885695a0b39
+    signature_hash: aad54e880705515e
   - kind: symbol
     path: src/lib/wiki/code-graph/imports.ts
     symbol: DEFAULT_EXCLUDE
-    body_hash: 88283faa57d0000f
+    body_hash: dcf4e040b4d8e419
     signature_hash: d277a1b9b56b2118
   - kind: symbol
     path: src/lib/wiki/code-graph/god-nodes.ts
@@ -30,7 +30,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/coverage.ts
     symbol: computeCoverage
-    body_hash: c53059bdbc260277
+    body_hash: c82b283b17890788
     signature_hash: 3911ea57659df62f
   - kind: symbol
     path: src/lib/wiki/coverage.ts
@@ -55,7 +55,7 @@ references:
   - kind: symbol
     path: src/lib/mcp/tools/health-tools.ts
     symbol: registerHealthTools
-    body_hash: d40eac2adeeef347
+    body_hash: 00013c5dac12e054
     signature_hash: c18e082b5d3108d2
   - kind: symbol
     path: src/lib/mcp/tool-registration.ts
@@ -67,7 +67,7 @@ capabilities:
     symbol: computeCoverage
     purpose: classify a file universe into unmapped/mapped/documented tiers against a routing map, and rank the non-documented files into a degree-weighted gap list — the pure, IO-free core for any coverage accounting
     status: exported
-    body_hash: c53059bdbc260277
+    body_hash: c82b283b17890788
     signature_hash: 3911ea57659df62f
   - path: src/lib/wiki/coverage.ts
     symbol: buildCoverageReport
@@ -79,7 +79,7 @@ capabilities:
     symbol: buildCoverageGraph
     purpose: compute coverage plus return the underlying import edges and routing map in one pass, so a planning pipeline and its coverage accounting share one graph build instead of drifting apart
     status: exported
-    body_hash: c804b9c1cfa182a3
+    body_hash: 00f8661087d5a667
     signature_hash: 4e6160698d8ec3b3
 id: 01KXG5JWPMK74B78PK47CX4SM2
 provenance: outline
@@ -90,21 +90,21 @@ Coverage is CodeWiki's answer to "what does the wiki not cover?" — a tri-state
 
 ## Summary
 
-`buildCoverageReport` walks the same tracked-file universe the code-graph bootstrap uses, builds the import graph over it, loads the current routing map, and hands all three to `computeCoverage`. That pure function joins each universe file against the map's citations and assigns it exactly one of three tiers — **unmapped**, **mapped**, or **documented** — then ranks everything short of `documented` into a degree-weighted **Gap list**. The report is request-scoped and discarded after the call; only the import-graph half may be persisted in the content-keyed cache.
+`buildCoverageReport` walks the same tracked-file universe the code-graph bootstrap uses, builds the import graph over it, loads the current routing map, and hands all three to `computeCoverage`. That pure function joins each universe file against the map's citations and assigns it exactly one of three tiers — **unmapped**, **mapped**, or **documented** — then ranks everything short of `documented` into a degree-weighted **Gap list**. The report is request-scoped and discarded after the call; the import-graph half is the only persisted coverage artifact, keyed by the graph's node-eligible files, their content identities, and the import policy.
 
 <Mermaid chart={`sequenceDiagram
   participant Reader as /wiki/coverage route
   participant MCP as get_coverage tool
   participant Build as buildCoverageReport
-  participant Files as listTrackedFiles + DEFAULT_EXCLUDE
+  participant Files as tracked snapshot + DEFAULT_EXCLUDE
   participant Graph as buildImportEdges
   participant Map as loadOrBuildRoutingMap
   participant Core as computeCoverage
 
   Reader->>Build: await buildCoverageReport(target)
   MCP->>Build: await buildCoverageReport(target) (via coverageOp)
-  Build->>Files: listTrackedFiles(cwd)
-  Files-->>Build: tracked paths (git ls-files)
+  Build->>Files: graph identity (or listTrackedFiles fallback)
+  Files-->>Build: tracked snapshot
   Build->>Graph: buildImportEdges(tracked, read)
   Graph-->>Build: nodes (universe), edges
   Build->>Map: loadOrBuildRoutingMap(wikiDir)
@@ -116,12 +116,12 @@ Coverage is CodeWiki's answer to "what does the wiki not cover?" — a tri-state
 
 ## The File universe
 
-The denominator is deliberately mechanical, not judged. `buildCoverageReport` calls <Citation path="src/lib/wiki/code-graph/build.ts" symbol="listTrackedFiles" /> — the exact same `git ls-files` walk the code-graph bootstrap uses to seed clustering (`ADR-0022`) — and then feeds that list into <Citation path="src/lib/wiki/code-graph/imports.ts" symbol="buildImportEdges" />, which filters it down to graph **nodes** using the fixed <Citation path="src/lib/wiki/code-graph/imports.ts" symbol="DEFAULT_EXCLUDE" /> pattern set (tests, configs, `node_modules`, generated output, vendored code) plus a language check. Those surviving `nodes` — not the raw tracked-file list — become the coverage `universe`.
+The denominator is deliberately mechanical, not judged. `buildCoverageReport` obtains its tracked-file snapshot through the graph adapter; when no cache identity is available, that adapter calls <Citation path="src/lib/wiki/code-graph/build.ts" symbol="listTrackedFiles" /> — the exact same `git ls-files` walk the code-graph bootstrap uses to seed clustering (`ADR-0022`) — and feeds that snapshot into <Citation path="src/lib/wiki/code-graph/imports.ts" symbol="buildImportEdges" />, which filters it down to graph **nodes** using the fixed <Citation path="src/lib/wiki/code-graph/imports.ts" symbol="DEFAULT_EXCLUDE" /> pattern set (tests, configs, `node_modules`, generated output, vendored code) plus a language check. Those surviving `nodes` — not the raw tracked-file list — become the coverage `universe`.
 
 Reusing the bootstrap's own walk and exclude set is the point: coverage and the code-graph partition can never disagree about what counts as "a file," because they're the same computation. See <CrossLink id="01KVVYDKKCYH7BVQH2V7XA6S04" page="Code-graph area bootstrap" /> for how that walk feeds Area clustering, and <CrossLink id="01KVX83HFS3J9AFBHYNANP0YET" page="Standalone output & file tracing config" /> for how `DEFAULT_EXCLUDE` interacts with build-output tracing.
 
 <Note type="info">
-`buildImportEdges` also produces the `edges` array — every resolved intra-repo import. Coverage doesn't use edges for tiering; it uses them only to rank the Gap list (see below), via <Citation path="src/lib/wiki/code-graph/god-nodes.ts" symbol="rankLoadBearing" />.
+`buildImportEdges` produces the `edges` array — every resolved intra-repo import — and, when content identities are supplied, an extraction memo for reuse. Coverage doesn't use edges for tiering; it uses them only to rank the Gap list (see below), via <Citation path="src/lib/wiki/code-graph/god-nodes.ts" symbol="rankLoadBearing" />.
 </Note>
 
 ## Classifying a file at read time
@@ -169,9 +169,9 @@ Both callers go through <Citation path="src/lib/wiki/coverage.ts" symbol="buildC
 `buildCoverageGraph` is a third export that wraps the same walk-and-build steps but also returns the raw `edges` and `map` it computed. `buildPlanningSlices` (COD-94) uses it so a planning batch's slice choices and its coverage accounting are guaranteed to share one graph build — see <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" />.
 </Note>
 
-## Why nothing is ever written to disk
+## Why coverage tiers are never written to disk
 
-Every entry point classifies against the current routing map. `buildCoverageReport` obtains the tracked-file universe and import edges through a content-keyed graph cache: a changed HEAD or dirty-file digest invalidates the cache, while a matching target can reuse its in-process or machine-local graph. Coverage tiers themselves are never written into `index.json` or the routing map artifact.
+Every entry point classifies against the current routing map. `buildCoverageReport` obtains the tracked-file universe and import edges through an identity-keyed graph cache: its key covers the node-eligible file list, each node file's content identity, and the exclude/alias policy version. A node change, node add/delete/rename, or policy change invalidates the graph; wiki-only and docs-only commits can reuse it, while a matching target can reuse its in-process or machine-local graph. During a rebuild, a per-file extraction memo lets unchanged files skip reparsing, although import resolution reruns globally. Coverage tiers themselves are never written into `index.json` or the routing map artifact.
 
 The reason is the same asymmetry drift detection (<CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" />) is built around: the **numerator** (which files pages cite) only moves when a page is saved, but the **denominator** (the File universe) moves on every code commit — and nothing about a code commit triggers routing-map regeneration, because regen triggers are page-side. A materialized coverage number would go silently stale the moment someone adds a file without touching the wiki, which is precisely the failure mode Coverage exists to surface. `ADR-0029` lists "materialize tiers into the Routing map" explicitly among the rejected designs for this reason.
 

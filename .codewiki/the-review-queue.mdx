@@ -1,17 +1,17 @@
 ---
 title: The review queue
 type: flow
-generated_at_sha: 7f8ada2
-generated_at: 2026-08-03T06:01:28.630Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:22.079Z
 generated_by:
-  agent_id: direct
-  version: null
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/lib/catchup/review-queue.ts
     symbol: buildReviewQueue
-    body_hash: 9348561cbe08d6c5
-    signature_hash: 19880ea127790ef3
+    body_hash: c477d11b1d154ed5
+    signature_hash: 54621d480cd3d644
   - kind: symbol
     path: src/lib/catchup/review-queue.ts
     symbol: ReviewProvenance
@@ -30,7 +30,7 @@ references:
   - kind: symbol
     path: src/lib/projects/registry.ts
     symbol: Project
-    body_hash: 205875332149dc07
+    body_hash: 69b97a0c077d2f21
     signature_hash: 1913320916b73f0a
   - kind: symbol
     path: src/lib/projects/registry.ts
@@ -45,40 +45,40 @@ references:
   - kind: symbol
     path: src/app/api/catchup/route.ts
     symbol: POST
-    body_hash: e7b4b21f0341eade
+    body_hash: 9d357db5f0147cc3
     signature_hash: 33b4e7726a580bb2
   - kind: symbol
     path: src/lib/wiki/discard.ts
     symbol: inspectDiscard
-    body_hash: 799a49a92f5e9956
+    body_hash: b22dc669e89907c8
     signature_hash: 378b9eee931d0b4b
   - kind: symbol
     path: src/lib/wiki/discard.ts
     symbol: applyDiscard
-    body_hash: 2b835d507530be17
-    signature_hash: 3a2236e44acd3c0d
+    body_hash: a9142e7b86c3feed
+    signature_hash: 6f58bb5485f6399c
   - kind: symbol
     path: src/lib/projects/registry.ts
     symbol: markReviewed
-    body_hash: bdf5b94f3a1ec652
-    signature_hash: cb346aac62c57ac7
+    body_hash: 7a6d8adeb4858132
+    signature_hash: d08701a1b4d8bba8
   - kind: symbol
     path: src/lib/catchup/load.ts
     symbol: loadCatchup
-    body_hash: dd7f247bba5ff1ac
-    signature_hash: 15daf0ceb77ee482
+    body_hash: 2ee856369833fe88
+    signature_hash: da5e489944720bee
   - kind: symbol
     path: src/lib/catchup/load.ts
     symbol: loadReviewQueue
-    body_hash: 8b059911322e53da
-    signature_hash: b0e0ee2bee49e298
+    body_hash: bcb9aaeda5cf24d4
+    signature_hash: fcb27c1c1effae84
 capabilities:
   - path: src/lib/catchup/review-queue.ts
     symbol: buildReviewQueue
     purpose: build the list of autonomously-grown pages awaiting human review, filtered by provenance, baseline time, and per-user dismissals
     status: exported
-    body_hash: 9348561cbe08d6c5
-    signature_hash: 19880ea127790ef3
+    body_hash: c477d11b1d154ed5
+    signature_hash: 54621d480cd3d644
   - path: src/lib/catchup/review-queue.ts
     symbol: excerptFromBody
     purpose: extract a short plain-text preview snippet from the first prose paragraph of an MDX page body
@@ -89,8 +89,8 @@ capabilities:
     symbol: loadReviewQueue
     purpose: get the pending review-queue pages for a wiki without computing the full git catch-up delta (cheap badge/count path)
     status: exported
-    body_hash: 8b059911322e53da
-    signature_hash: b0e0ee2bee49e298
+    body_hash: bcb9aaeda5cf24d4
+    signature_hash: fcb27c1c1effae84
   - path: src/lib/projects/registry.ts
     symbol: markPageReviewed
     purpose: record that the current user accepted/dismissed one grown page by adding its id to the per-user reviewed-set
@@ -107,20 +107,20 @@ capabilities:
     symbol: markReviewed
     purpose: advance a project's catch-up baseline to a commit and clear the per-user reviewed dismissals (bulk accept)
     status: exported
-    body_hash: bdf5b94f3a1ec652
-    signature_hash: cb346aac62c57ac7
+    body_hash: 7a6d8adeb4858132
+    signature_hash: d08701a1b4d8bba8
   - path: src/lib/wiki/discard.ts
     symbol: inspectDiscard
     purpose: check how disruptive deleting a wiki page would be — count inbound cross-links that would dangle and children that would be re-parented
     status: exported
-    body_hash: 799a49a92f5e9956
+    body_hash: b22dc669e89907c8
     signature_hash: 378b9eee931d0b4b
   - path: src/lib/wiki/discard.ts
     symbol: applyDiscard
     purpose: delete a wiki page, re-parent its children up one level, and rebuild the routing map
     status: exported
-    body_hash: 2b835d507530be17
-    signature_hash: 3a2236e44acd3c0d
+    body_hash: a9142e7b86c3feed
+    signature_hash: 6f58bb5485f6399c
 id: 01KX7PAJWV3DCVMVEA8CCD8NG9
 provenance: outline
 parent: 01KVVYDD0YWJA7JY7GRH11WMQJ
@@ -161,18 +161,27 @@ Discard deletes a page and commits — a destructive act on the additive side. I
 Membership is computed purely by <Citation path="src/lib/catchup/review-queue.ts" symbol="buildReviewQueue" />. A page is in the queue when all three hold:
 
 - Its **provenance** is `selection`, `agent-expand`, or `direct` — the three ungated growth origins (<Citation path="src/lib/catchup/review-queue.ts" symbol="ReviewProvenance" />). `outline` pages are excluded: the Outline pass is gated at birth, so it needs no post-hoc review.
-- Its **id is not in the current user's reviewed-set** (untracked-id pages are always shown — accept can't dismiss what it can't key).
-- It was **generated after the baseline** timestamp — "since you were away."
+- Its **id is not in the current user's reviewed-set**; pages without ids still cannot be individually dismissed by `accept`, but a bulk baseline can represent them as `slug:<slug>`.
+- It is **not in the bulk-review identity baseline** when `reviewQueueBaselineIds` exists; older registries without that snapshot fall back to being generated after `lastReviewedAt` — "since you were away."
 
 Items are grouped by provenance: **agent-grown** (`agent-expand` + `direct`) sorts first as "grown while you were away," then `selection` as "grown by you but never approved." The split between the two bands is done by the `ReviewQueue` component (<Citation path="src/components/wiki/review-queue.tsx" symbol="ReviewQueue" />). The card for each carries a breadcrumb, a generated-at, and a prose excerpt pulled by <Citation path="src/lib/catchup/review-queue.ts" symbol="excerptFromBody" /> — provenance-review only, no drift state (new pages are almost always Fresh, so drift annotation would be near-noise).
 
-<CodeEmbed path="src/lib/catchup/review-queue.ts" symbol="buildReviewQueue">{`return metas
+<CodeEmbed path="src/lib/catchup/review-queue.ts" symbol="buildReviewQueue">{`const reviewed = new Set(reviewedPageIds);
+const hasIdentityBaseline = baselinePageIds !== undefined;
+const baseline = new Set(baselinePageIds ?? []);
+return metas
   .filter((m) => isReviewProvenance(m.provenance))
   .filter((m) => !(m.id && reviewed.has(m.id)))
   .filter(
-    (m) =>
-      !lastReviewedAt ||
-      (m.generatedAt != null && m.generatedAt > lastReviewedAt),
+    (m) => {
+      if (hasIdentityBaseline) {
+        const identity = reviewQueueIdentity(m);
+        const legacyIdentity = "slug:" + m.slug;
+        return !baseline.has(identity) && !baseline.has(legacyIdentity);
+      }
+      if (!lastReviewedAt) return true;
+      return legacyCreatedAfter(m, lastReviewedAt);
+    },
   )`}</CodeEmbed>
 
 ## The per-user Reviewed-set
@@ -237,13 +246,14 @@ On confirm (or when nothing links in), <Citation path="src/lib/wiki/discard.ts" 
 
 ## Two markers, coupled
 
-The queue is windowed by the same **baseline** (`lastReviewedSha` / `lastReviewedAt`) that drives Monday catch-up. The two personal markers compose: the baseline windows the queue ("since you were away"), and the Reviewed-set removes individual pages *within* that window.
+The queue is anchored to the same **bulk-review baseline** (`lastReviewedSha` / `lastReviewedAt`) that drives Monday catch-up. Current registries also store `reviewQueueBaselineIds`, the identity snapshot captured at that action; when present, it is the queue's authoritative window, while older registries fall back to the timestamp. The Reviewed-set removes individual pages *within* that window.
 
-They are deliberately coupled at bulk-accept. **"Mark as caught up"** (`op: "mark-reviewed"`) calls <Citation path="src/lib/projects/registry.ts" symbol="markReviewed" />, which advances the baseline to HEAD *and* deletes `reviewedPageIds` — everything before the new baseline is hidden anyway, so the per-page set becomes redundant. This keeps the Reviewed-set **bounded**: it is ephemeral by construction, garbage-collected on every bulk accept, and never grows into an all-pages-ever list.
+They are deliberately coupled at bulk-accept. **"Mark as caught up"** (`op: "mark-reviewed"`) calls <Citation path="src/lib/projects/registry.ts" symbol="markReviewed" />, which advances the baseline to HEAD, captures every current page identity in `reviewQueueBaselineIds` under the generation lock, and deletes `reviewedPageIds`. The identity snapshot keeps pages already present at the action hidden even if their generated timestamp later changes, so the per-page set becomes redundant for them. This keeps the Reviewed-set **bounded**: it is ephemeral by construction, garbage-collected on every bulk accept, and never grows into an all-pages-ever list.
 
 <CodeEmbed path="src/lib/projects/registry.ts" symbol="markReviewed">{`target.lastReviewedSha = sha;
 target.lastReviewedAt = new Date().toISOString();
-delete target.reviewedPageIds; // coupling: bulk-accept clears the granular set`}</CodeEmbed>
+target.reviewQueueBaselineIds = [...new Set(captured)];
+delete target.reviewedPageIds; // bulk-accept clears granular dismissals`}</CodeEmbed>
 
 ## How it relates to — but differs from — Monday catch-up
 
@@ -254,12 +264,12 @@ The difference is the axis they answer:
 | | Monday catch-up | Review queue |
 | --- | --- | --- |
 | Question | *What changed in the code?* | *What did the wiki grow?* |
-| Source | git diff HEAD vs. baseline → affected/drifting pages | page provenance (`selection` / `agent-expand` / `direct`) |
+| Source | git diff HEAD vs. baseline → affected/drifting pages | page provenance (`selection` / `agent-expand` / `direct`) filtered by reviewed ids and the bulk-review identity baseline |
 | Disposition | one bulk "Mark as caught up" | per-page accept / edit / merge / discard |
 | Concern | **drift** (freshness of existing pages) | **provenance** (new, ungated pages) |
 
 Drift stays where catch-up put it — the affected-pages band and the drift dashboard (<CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" />). The queue deliberately carries provenance only, not drift state. Folding a would-be separate "unreviewed pages" surface into the existing band avoids two competing "what happened while I was away" views fighting for the same moment. For the shared registry and baseline plumbing underneath both, see <CrossLink id="01KVVYDD0YWJA7JY7GRH11WMQJ" page="Catch-up & Project Registry" />.
 
 <Note type="warning" title="Discovery is proactive">
-The pending count is surfaced on a persistent nav element — computed as the routing map's grown-page provenances *minus* the Reviewed-set. Surfacing *that the codebase grew while you were away* is the product's whole job, so the number is pushed at you rather than waiting to be found. The home redirect is unchanged; promoting catch-up to the default landing is a separate follow-up.
+The pending count is surfaced on a persistent nav element — computed as the routing map's grown-page provenances *minus* the Reviewed-set and, when present, the bulk-review identity baseline. Surfacing *that the codebase grew while you were away* is the product's whole job, so the number is pushed at you rather than waiting to be found. The home redirect is unchanged; promoting catch-up to the default landing is a separate follow-up.
 </Note>

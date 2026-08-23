@@ -1,21 +1,21 @@
 ---
 title: Refresh proposal contract
 type: module
-generated_at_sha: 7f8ada2
-generated_at: 2026-08-03T06:01:27.470Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:17.046Z
 generated_by:
-  agent_id: direct
-  version: null
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/lib/wiki/page-refresh.ts
     symbol: refreshPage
-    body_hash: a467b2e285b4eaf0
+    body_hash: 8d3eb791553d0e64
     signature_hash: 69b93c24d07532a7
   - kind: symbol
     path: src/lib/wiki/page-refresh.ts
     symbol: refreshPages
-    body_hash: 58e9840b12351beb
+    body_hash: c2159ff9afdfd3c9
     signature_hash: 459ce14b734604b7
   - kind: symbol
     path: src/lib/wiki/refresh-proposal.ts
@@ -60,10 +60,6 @@ id: 01KYHB7HW2T5ZP4BNGPNGDTAYY
 provenance: outline
 purpose: "Explains refresh-proposal.ts, the adversarial half of the refresh seam that trusts nothing coming back from the Agent: parsing raw stdout into a typed proposal, applying its anchored find/replace edits to a Page body, and splitting a grouped response into independent per-slug pr…"
 parent: 01KYHE0H93E44PVDGBNQPC65DA
-verified_at_sha: f27be49
-verified_at: 2026-08-03T04:51:07.999Z
-verified_by: direct
-verified_source_clean: false
 ---
 
 `refresh-proposal.ts` is the adversarial half of Incremental Page refresh (ADR-0039): it decides what a spawned Agent is allowed to have said, and what applying that answer to a real Page body is allowed to do. Nothing here trusts its input — a proposal arrives as raw stdout, and every check below exists because the alternative is an unreviewed write.
@@ -205,7 +201,7 @@ A slug earns an entry in the result `Map<string, string>` only by clearing both 
 
 The manifest gate parses the *first* ```` ```json ```` fenced block anywhere in the response (there is only ever one — the shared manifest, not per-slug) into `{ pages: [{ slug }] }`; a missing fence or invalid JSON leaves `manifestSlugs` empty, so no slug clears gate one. The section gate builds a per-slug `RegExp` via <Citation path="src/lib/wiki/refresh-proposal.ts" symbol="escapeRegExp" /> — escaping the slug so it can't break out of the pattern — matches `<CODEWIKI_REFRESH slug="that-slug">(...)</CODEWIKI_REFRESH>`, and requires the captured, trimmed text to be non-empty.
 
-The two-gate design is about attribution, not just presence: a slug must appear in the manifest the Agent itself echoed back **and** own a delimited section, so a malformed response can't accidentally get one Page's edits attributed to another. Failing either gate is silent at this module's boundary — no error, no partial entry, just an absent key. The caller, <Citation path="src/lib/wiki/page-refresh.ts" symbol="refreshPages" />, is what turns that absence into something visible: a missing slug gets a synthetic placeholder string (`"Grouped response omitted this Page's independently extractable proposal."`) fed into `refreshPage` as its `seededProposal`, which fails `parseProposal` there and lands that one Page in `needs-full-repair` — without touching any sibling in the same group.
+The two-gate design is about attribution, not just presence: a slug must appear in the manifest the Agent itself echoed back **and** own a delimited section, so a malformed response can't accidentally get one Page's edits attributed to another. Failing either gate is silent at this module's boundary — no error, no partial entry, just an absent key. The caller, <Citation path="src/lib/wiki/page-refresh.ts" symbol="refreshPages" />, is what turns that absence into something visible: a missing slug gets a synthetic placeholder string (`"Grouped response omitted this Page's independently extractable proposal."`) fed into `runRefreshPage` as its `seededProposal`, which fails `parseProposal` there and lands that one Page in `needs-full-repair` — without touching any sibling in the same group.
 
 <Note type="warning" title="Silent by design, not by accident">
 Because omission is silent here, a caller that reads only `extractGroupedRefreshProposals`'s return value and ignores `expectedSlugs` has no way to tell "this Page was fine" from "this Page failed a gate." Always iterate the original slug list and treat a missing `Map` entry as its own failure case, the way `refreshPages` does.

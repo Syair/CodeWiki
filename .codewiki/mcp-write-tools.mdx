@@ -1,0 +1,235 @@
+---
+title: MCP write tools
+type: module
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-21T22:07:46.020Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: file
+    path: src/lib/mcp/tools/write-tools.ts
+    body_hash: d79eaad91579b570
+  - kind: symbol
+    path: src/lib/mcp/tools/write-tools.ts
+    symbol: registerWriteTools
+    body_hash: bd97a52cb272f8d0
+    signature_hash: c59b6219fb3a493c
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: savePageOp
+    body_hash: ba2b7e3721f88a53
+    signature_hash: beac1cba9a71e0eb
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: revalidatePageOp
+    body_hash: 1482df76b12041e6
+    signature_hash: e6630d5cd319c377
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: McpUserError
+    body_hash: 1e920f881c420751
+    signature_hash: 52275c5c443dabbf
+  - kind: symbol
+    path: src/lib/mcp/tool-registration.ts
+    symbol: guard
+    body_hash: b581e1efd3297931
+    signature_hash: 3f83fa69479d1143
+  - kind: symbol
+    path: src/lib/mcp/server.ts
+    symbol: createCodewikiMcpServer
+    body_hash: f265035b07924d35
+    signature_hash: e98514fe9c786419
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: PAGE_TYPES
+    body_hash: dc6fc77c456fa450
+    signature_hash: 5f949b3f0780bbfc
+  - kind: symbol
+    path: src/lib/wiki/target.ts
+    symbol: resolveAgentWikiTarget
+    body_hash: 9d063df0a54d2766
+    signature_hash: d3cdd8265c41b809
+  - kind: symbol
+    path: src/lib/wiki/target.ts
+    symbol: WikiNotGeneratedError
+    body_hash: 550dfe092f598fdd
+    signature_hash: b26615f7060d13e8
+  - kind: symbol
+    path: src/lib/wiki/save-page.ts
+    symbol: SavePageError
+    body_hash: 80086878e26a14e6
+    signature_hash: 8c0ef1b2c6d8aa54
+  - kind: symbol
+    path: src/lib/wiki/save-page.ts
+    symbol: savePage
+    body_hash: 350d5ebda2b1a00a
+    signature_hash: 5adc49b116fbb5e2
+  - kind: symbol
+    path: src/lib/wiki/page-refresh.ts
+    symbol: revalidatePage
+    body_hash: b5727940db25101b
+    signature_hash: 86ed264191fefea0
+capabilities:
+  - path: src/lib/mcp/tools/write-tools.ts
+    symbol: registerWriteTools
+    purpose: register the MCP write tools for a CodeWiki server
+    status: exported
+    body_hash: bd97a52cb272f8d0
+    signature_hash: c59b6219fb3a493c
+  - path: src/lib/mcp/operations.ts
+    symbol: savePageOp
+    purpose: save a directly authored wiki page through the MCP operation boundary
+    status: exported
+    body_hash: ba2b7e3721f88a53
+    signature_hash: beac1cba9a71e0eb
+  - path: src/lib/mcp/operations.ts
+    symbol: revalidatePageOp
+    purpose: revalidate an existing wiki page by slug or immutable id
+    status: exported
+    body_hash: 1482df76b12041e6
+    signature_hash: e6630d5cd319c377
+  - path: src/lib/mcp/tool-registration.ts
+    symbol: guard
+    purpose: turn tool callback exceptions into MCP error results
+    status: exported
+    body_hash: b581e1efd3297931
+    signature_hash: 3f83fa69479d1143
+  - path: src/lib/mcp/server.ts
+    symbol: createCodewikiMcpServer
+    purpose: construct a CodeWiki MCP server with read-only write-tool gating
+    status: exported
+    body_hash: f265035b07924d35
+    signature_hash: e98514fe9c786419
+  - path: src/lib/wiki/target.ts
+    symbol: resolveAgentWikiTarget
+    purpose: resolve the source and wiki directories for an MCP call
+    status: exported
+    body_hash: 9d063df0a54d2766
+    signature_hash: d3cdd8265c41b809
+  - path: src/lib/wiki/save-page.ts
+    symbol: savePage
+    purpose: create or update a directly authored wiki page with validated citations
+    status: exported
+    body_hash: 350d5ebda2b1a00a
+    signature_hash: 5adc49b116fbb5e2
+  - path: src/lib/wiki/page-refresh.ts
+    symbol: revalidatePage
+    purpose: recapture page evidence and publish verification without changing prose
+    status: exported
+    body_hash: b5727940db25101b
+    signature_hash: 86ed264191fefea0
+  - path: src/lib/mcp/operations.ts
+    symbol: McpUserError
+    purpose: surface a caller-facing MCP failure as an error result
+    status: exported
+    body_hash: 1e920f881c420751
+    signature_hash: 52275c5c443dabbf
+  - path: src/lib/wiki/target.ts
+    symbol: WikiNotGeneratedError
+    purpose: report that the selected repository has no usable CodeWiki wiki
+    status: exported
+    body_hash: 550dfe092f598fdd
+    signature_hash: b26615f7060d13e8
+  - path: src/lib/wiki/save-page.ts
+    symbol: SavePageError
+    purpose: report a directly authored page write failure to the MCP adapter
+    status: exported
+    body_hash: 80086878e26a14e6
+    signature_hash: 8c0ef1b2c6d8aa54
+id: 01M0K71N5H1K8J8XTGBPF077M8
+provenance: outline
+purpose: Describe the transport-facing write module that exposes direct page authoring and explicit verification, emphasizing its schemas, status outcomes, target forwarding, and read-only registration boundary while leaving the existing authoring and action-result pages to explain domai…
+parent: 01M0K7WKFGKXVP0H3AM8PYT05D
+---
+
+`registerWriteTools` is the transport-facing MCP write module. It binds `revalidate_page` for explicit verification and `save_page` for direct authoring to Zod input/output schemas, target forwarding, and MCP result mapping. <Citation path="src/lib/mcp/tools/write-tools.ts" symbol="registerWriteTools" /> The existing authoring and revalidation modules retain the domain behavior.
+
+<Mermaid
+  title="MCP write boundary"
+  caption="The tool layer validates and guards the call, while operation adapters forward the selected target into the existing wiki write seams."
+  chart={`sequenceDiagram
+  participant caller as MCP caller
+  participant tools as write tools
+  participant ops as operation adapters
+  participant wiki as wiki domain
+  caller->>tools: Zod-valid arguments
+  tools->>ops: input and optional cwd
+  ops->>wiki: savePage or revalidatePage
+  wiki-->>ops: status union
+  ops-->>tools: domain outcome
+  tools-->>caller: structuredContent or isError
+`}
+/>
+
+## Registration and target boundary
+
+`createCodewikiMcpServer` computes `readOnly` from `opts.readOnly` first, then from `Boolean(process.env.CODEWIKI_MCP_READONLY)`. It always registers read and health tools, but calls `registerWriteTools` only when `readOnly` is false. <Citation path="src/lib/mcp/server.ts" symbol="createCodewikiMcpServer" /> <Citation path="src/lib/mcp/tools/write-tools.ts" symbol="registerWriteTools" /> Read-only mode therefore omits both write tools rather than exposing disabled status values.
+
+Both tools accept an optional `cwd`, which the operation adapters forward to `resolveAgentWikiTarget`. Without a fixed wiki-directory configuration, the call target takes precedence over `CODEWIKI_TARGET` and `process.cwd()`; with `CODEWIKI_WIKI_DIR` configured, the call target must match its paired `CODEWIKI_TARGET`. The resolver also verifies that the target wiki directory exists. <Citation path="src/lib/wiki/target.ts" symbol="resolveAgentWikiTarget" />
+
+## `revalidate_page`
+
+The tool accepts an existing Page reference and an optional target directory.
+
+| Field | Zod schema | Meaning |
+| --- | --- | --- |
+| `ref` | `z.string().min(1)` | Existing Page slug or immutable Page id |
+| `cwd` | `z.string().optional()` | Source and wiki target for this call |
+
+The handler calls `revalidatePageOp(ref, cwd)`. <Citation path="src/lib/mcp/operations.ts" symbol="revalidatePageOp" /> The adapter accepts a slug directly, resolves an id through the routing map when necessary, and delegates with `authority: "direct"` to `revalidatePage`. <Citation path="src/lib/wiki/page-refresh.ts" symbol="revalidatePage" /> Page prose is retained while verification evidence and freshness metadata are recaptured.
+
+<DataShape name="revalidate_page result" description="The structured response for a completed revalidation decision.">
+| Field | Shape | Meaning |
+| --- | --- | --- |
+| `status` | enum | `revalidated`, `invalid`, `conflict`, or `busy` |
+| `slug` | optional string | Page slug involved in the result |
+| `url` | optional string | Canonical Page URL |
+| `verifiedAtSha` | optional string | Source revision used for verification |
+| `sourceClean` | optional boolean | Whether the verified source was clean |
+| `errors` | optional string array | Evidence or Page validation failures |
+| `target` | optional `source` | Conflict target, when source changed |
+| `message` | optional string | Conflict or caller-facing detail |
+</DataShape>
+
+`revalidated`, `invalid`, `conflict`, and `busy` are normal branchable outcomes returned in `structuredContent` with `isError` unset. A missing slug or id, or a domain `not-found` or `forbidden` result, is converted into a caller-facing error instead of being exposed as a status branch.
+
+## `save_page`
+
+The tool accepts the content fields for direct authoring, with an optional immutable id for replacement.
+
+| Field | Zod schema | Meaning |
+| --- | --- | --- |
+| `id` | `z.string().optional()` | Existing immutable Page id to update; omit to create |
+| `title` | `z.string().min(1)` | Topic-noun Page title |
+| `type` | `z.enum(PAGE_TYPES)` | Authored Page type |
+| `parentId` | `z.string().optional()` | Existing forest parent for a create |
+| `body` | `z.string().min(1)` | MDX body without frontmatter |
+| `capabilities` | `z.array(z.object(...)).optional()` | Reusable symbol anchors documented by the Page |
+| `cwd` | `z.string().optional()` | Source and wiki target for this call |
+
+`PAGE_TYPES` is the shared type vocabulary passed directly into the Zod schema. Its current values are `flow`, `overview`, `module`, and `glossary`, so arbitrary authored type strings cannot cross the MCP boundary. <Citation path="src/lib/wiki/schema.ts" symbol="PAGE_TYPES" />
+
+Each capability object requires `path`, `symbol`, and `purpose` strings with at least one character, plus `status` set to `exported` or `internal`. References are not a separate input field: the direct authoring path derives them from the body.
+
+The handler forwards the content fields to `savePageOp` together with `cwd`. <Citation path="src/lib/mcp/operations.ts" symbol="savePageOp" /> That adapter resolves `{ cwd, wikiDir }` and delegates to `savePage(input, { cwd, wikiDir })`. <Citation path="src/lib/wiki/save-page.ts" symbol="savePage" /> The <CrossLink id="01KX7P4V30NTK9VN6P590NX758" page="Direct authoring write path" /> explains the validation, stamping, citation derivation, deduplication, locking, and publication semantics owned by that domain path.
+
+<DataShape name="save_page result" description="The structured response for a completed direct-authoring decision.">
+| Field | Shape | Meaning |
+| --- | --- | --- |
+| `status` | enum | `created`, `updated`, `duplicate`, `invalid`, or `busy` |
+| `page` | optional object | `{ id, slug, title, url }` for created, updated, or duplicate results |
+| `score` | optional number | Duplicate-match score |
+| `errors` | optional string array | Input, citation, capability, or Page validation failures |
+| `warnings` | optional string array | Non-fatal warnings attached to a created Page |
+</DataShape>
+
+`created` and `updated` return the saved Page reference; `created` may also include warnings. `duplicate` returns the existing Page reference and score so the caller can update it by id. `invalid` carries fixable errors, while `busy` means the write lock was unavailable.
+
+## Branching versus caller errors
+
+The callbacks are wrapped in `guard`. <Citation path="src/lib/mcp/tool-registration.ts" symbol="guard" /> It maps recognized `McpUserError` and `WikiNotGeneratedError` exceptions to text results with `isError: true`, and maps any other thrown value to an `Unexpected error: ...` result. <Citation path="src/lib/mcp/operations.ts" symbol="McpUserError" /> <Citation path="src/lib/wiki/target.ts" symbol="WikiNotGeneratedError" />
+
+Malformed arguments fail Zod validation before the callback runs. Target-resolution failures and an unknown Page reference are caller errors. For `save_page`, unknown update ids, unparseable stored Pages, and publication environment refusals become `SavePageError`, which `savePageOp` translates into the recognized caller error. <Citation path="src/lib/wiki/save-page.ts" symbol="SavePageError" /> Normal status unions remain the caller's branching surface; `isError` means the requested operation could not complete.
+
+The <CrossLink id="01KX7PFTF5QT3WD73FKF16206N" page="The action-result envelope" /> covers the same branchable-versus-error convention across transports. This module is the narrower boundary where that convention is applied to the two MCP write tools.

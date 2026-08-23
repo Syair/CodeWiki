@@ -1,8 +1,8 @@
 ---
 title: Project selection
 type: flow
-generated_at_sha: 202f104
-generated_at: 2026-08-03T01:45:40.978Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:15.438Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -45,7 +45,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/target.ts
     symbol: resolveAppWikiTarget
-    body_hash: fc8ec02d55f27cdd
+    body_hash: 134ba0478e48b1e5
     signature_hash: 5bcfef47f6da87a6
   - kind: symbol
     path: src/app/(app)/layout.tsx
@@ -113,7 +113,7 @@ capabilities:
     symbol: resolveAppWikiTarget
     purpose: resolve which codebase and which wiki directory the GUI request should read
     status: exported
-    body_hash: fc8ec02d55f27cdd
+    body_hash: 134ba0478e48b1e5
     signature_hash: 5bcfef47f6da87a6
 id: 01KXKNXBJ6VT1H3TEFB8QDYNHS
 provenance: outline
@@ -196,7 +196,7 @@ Neither the layout nor the header receives the active project as a live prop fro
 
 **The header masthead** is built in `AppLayout`, which awaits `loadRegistry()` and passes the whole registry to `<ProjectSwitcher initial={registry} />`. The switcher derives its button label — `current?.name ?? "No project"` — from the project whose `path` matches `registry.currentPath`, falling back to `registry.projects[0]` and then `null` when there is no match. Because `router.refresh()` re-runs `AppLayout`, the freshly-loaded registry flows back in as a new `initial`, and the button relabels to the new project.
 
-**The wiki body** never sees the registry directly. Server routes that need "which codebase, which wiki dir" call <Citation path="src/lib/wiki/target.ts" symbol="resolveAppWikiTarget" />, which resolves `cwd` via `getTargetCwd()` → `getCurrentProject()` and derives `wikiDir` from `effectiveWikiDir(project)` (honouring a project's `outputPath` override). Read <CrossLink id="01KWBD2EFZC94VR7PJ69E4ESYG" page="WikiTarget — { cwd, wikiDir }" /> for that resolved shape and <CrossLink id="01KVX7S6KA3MNBGNRK2X2CTZJ1" page="Project APIs" /> for the full route surface.
+**The wiki body** never sees the registry directly. Server routes that need "which codebase, which wiki dir" call <Citation path="src/lib/wiki/target.ts" symbol="resolveAppWikiTarget" />, which resolves the project exactly once at the request/render boundary: an explicit `cwd` uses `getProjectByPath(cwd)`, while no override uses `getCurrentProject()`. It sets `cwd` to the override or selected project's path, falling back to `CODEWIKI_TARGET` or `process.cwd()`, and sets `wikiDir` to `effectiveWikiDir(project)` when a project exists or `join(cwd, WIKI_DIR)` otherwise. Read <CrossLink id="01KWBD2EFZC94VR7PJ69E4ESYG" page="WikiTarget — { cwd, wikiDir }" /> for that resolved shape and <CrossLink id="01KVX7S6KA3MNBGNRK2X2CTZJ1" page="Project APIs" /> for the full route surface.
 
 ## The landing page with and without a current project
 
@@ -212,6 +212,6 @@ Neither the layout nor the header receives the active project as a live prop fro
 - **No pages at all** (fresh or not-yet-generated project) → `landing` is `undefined` → redirect to `/wiki/plan`, the natural entry for an empty wiki.
 </WorkedExample>
 
-**"No current project" almost never reaches `page.tsx`.** `getTargetCwd` falls back to `CODEWIKI_TARGET` or `process.cwd()`, and `loadRegistry` auto-bootstraps a project from that fallback on first access. So a truly selection-less state resolves to *some* target with *some* wikiDir; if that dir has no pages, the reader simply lands on `/wiki/plan`. The GUI adapter tolerates an ungenerated wiki by design — it never throws `WikiNotGeneratedError` the way the agent adapter does.
+**"No current project" is handled by `resolveAppWikiTarget()`.** If no project is found, it uses `CODEWIKI_TARGET` or `process.cwd()` as `cwd` and `join(cwd, WIKI_DIR)` as `wikiDir`; if that dir has no pages, the reader simply lands on `/wiki/plan`. The GUI adapter tolerates an ungenerated wiki by design — it never throws `WikiNotGeneratedError` the way the agent adapter does.
 
 For the broader picture of where the switcher sits and how projects are registered, see <CrossLink id="01KVX7VWB4F86C0BWZD2EKVRKK" page="App shell and project switcher" /> and <CrossLink id="01KVVYDD0YWJA7JY7GRH11WMQJ" page="Catch-up & Project Registry" />.

@@ -1,0 +1,118 @@
+---
+title: Modal shell and focus management
+type: module
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-21T14:41:48.173Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: file
+    path: src/components/wiki/modal-shell.tsx
+    body_hash: 1f7d796d4d0d2942
+  - kind: symbol
+    path: src/components/wiki/modal-shell.tsx
+    symbol: ModalShell
+    body_hash: acef8a5e9185abce
+    signature_hash: 481cfcf513cc1a09
+  - kind: symbol
+    path: src/components/wiki/modal-shell.tsx
+    symbol: useDialogPanel
+    body_hash: 8a12d42c4f0f7f04
+    signature_hash: 97e8bed424a2acbc
+  - kind: symbol
+    path: src/components/wiki/modal-shell.tsx
+    symbol: trapTabTarget
+    body_hash: aa5ce0dc297ca7bf
+    signature_hash: f34989eb24f64dc7
+capabilities:
+  - path: src/components/wiki/modal-shell.tsx
+    symbol: ModalShell
+    purpose: render a labeled modal with a scrim, close control, scrollable body, and footer
+    status: exported
+    body_hash: acef8a5e9185abce
+    signature_hash: 481cfcf513cc1a09
+  - path: src/components/wiki/modal-shell.tsx
+    symbol: useDialogPanel
+    purpose: add dialog semantics, focus entry and restoration, Tab trapping, and Escape handling to an overlay
+    status: exported
+    body_hash: 8a12d42c4f0f7f04
+    signature_hash: 97e8bed424a2acbc
+  - path: src/components/wiki/modal-shell.tsx
+    symbol: trapTabTarget
+    purpose: choose the next or previous focus target in a wrapped Tab cycle
+    status: exported
+    body_hash: aa5ce0dc297ca7bf
+    signature_hash: f34989eb24f64dc7
+id: 01M0JCY43Q985F8HESA7Y3NTGC
+provenance: outline
+purpose: Document the shared modal, dialog, and focus-management primitives reused across wiki overlays.
+parent: 01KXHNWGXCKM89XA43QBFDN85W
+---
+
+The `modal-shell.tsx` module provides three reusable layers: `ModalShell` for the standard modal frame, `useDialogPanel` for shared dialog behavior, and `trapTabTarget` for the pure focus-cycle calculation. <Citation path="src/components/wiki/modal-shell.tsx" symbol="ModalShell" /> <Citation path="src/components/wiki/modal-shell.tsx" symbol="useDialogPanel" /> <Citation path="src/components/wiki/modal-shell.tsx" symbol="trapTabTarget" />
+
+<Mermaid
+  title="Dialog focus lifecycle"
+  caption="The hook enters the dialog, keeps keyboard focus inside it, and restores the opener when the dialog closes."
+  chart={`sequenceDiagram
+  participant U as User
+  participant O as Opener
+  participant C as Caller
+  participant H as Dialog hook
+  participant P as Panel
+  U->>O: activate opener
+  O->>C: request overlay
+  C->>H: render with open true
+  H->>P: focus initial control or panel
+  U->>H: press Tab or Shift+Tab
+  H->>P: focus next or wrapped control
+  U->>H: press Escape
+  H->>C: call onClose unless disabled
+  C->>H: close or unmount
+  H->>O: restore opener focus`}
+/>
+
+## Accessible labeling
+
+`useDialogPanel` returns the panel ref and a small dialog attribute contract. It sets `role="dialog"`, `aria-modal={true}`, and `tabIndex={-1}` so the panel can receive focus, but it deliberately does not choose the dialog's accessible name.
+
+<DataShape name="Dialog props" description="Attributes returned by useDialogPanel and applied to the dialog panel.">
+| Field | Value | Meaning |
+| --- | --- | --- |
+| `role` | `dialog` | Exposes the panel as a dialog |
+| `aria-modal` | `true` | Identifies the covered page as outside the modal interaction |
+| `tabIndex` | `-1` | Allows programmatic focus without adding the panel to normal Tab order |
+</DataShape>
+
+The caller must supply either `aria-labelledby` pointing at visible title content or an `aria-label`. `ModalShell` creates a `useId` value, applies it as `aria-labelledby` on the panel, and places the same ID on its title container. Its close button also has the explicit accessible name `Close`.
+
+## Focus entry and restoration
+
+When `open` becomes true, the hook records the current `document.activeElement`. It focuses `initialFocus.current` when supplied; otherwise it focuses the panel itself. `ModalShell` does not provide an initial control, so its panel receives focus first and the next Tab enters the first focusable descendant.
+
+The effect cleanup restores the recorded element when the dialog closes or unmounts. If a control has already claimed focus through `autoFocus` before the effect runs, the hook detects that focus is already inside the panel and leaves it there. Prefer `initialFocus` when the opener must be reliably restored.
+
+With `open={false}`, the focus-entry effect and document key listener are inactive. This lets mounted overlays such as search surfaces share the hook without trapping the page while hidden.
+
+## Tab trapping
+
+While the dialog is open, a document-level key listener handles both `Tab` and `Shift+Tab`. It collects visible descendants in document order: links with an `href`, enabled form controls, and elements whose explicit `tabindex` is not `-1`.
+
+`trapTabTarget` is the pure part of this behavior. It returns the next item for forward Tab and the previous item for reverse Tab, wrapping at both ends. If focus is outside the collected list, forward navigation enters at the first item and reverse navigation enters at the last. If the list is empty, it returns `null`, so the hook focuses the panel instead.
+
+For a cycle of `Close`, `Filter`, and `Apply`, forward Tab from `Apply` targets `Close`, while reverse Tab from `Close` targets `Apply`. The handler prevents the browser's default focus movement, so focus cannot escape onto the page behind the scrim.
+
+## Dismissal and closeDisabled
+
+Escape is handled at the document level, so it closes the dialog regardless of which descendant currently has focus. The hook calls `onClose` only when `closeDisabled` is false.
+
+`useDialogPanel` does not render a backdrop or close button. Each caller owns those dismissal surfaces and must apply the same guard. `ModalShell` supplies the standard implementation: its backdrop calls `onClose` only when enabled, and its `Close` button is natively disabled while `closeDisabled` is true.
+
+This flag is a dismissal lock, not a general interaction lock. It prevents Escape, backdrop dismissal, and the standard close button while a run is in flight; content and footer actions still need their own disabled or pending-state handling.
+
+## Choosing the primitive
+
+Use `ModalShell` when an overlay needs the shared icon-and-title header, scrollable body, and status/actions footer. Use `useDialogPanel` when the overlay has a different layout but still needs dialog semantics, focus management, Tab trapping, and Escape handling. Use `trapTabTarget` independently when testing or implementing the pure ordering rule without directly manipulating the DOM.
+
+Generation-specific modal states remain documented in <CrossLink id="01M06QZPTZ65XJVVZQY5K00FNF" page="Page generation controls" />, while the broader reader overlay context is covered by <CrossLink id="01M06QZPTZ9G0EZ35KK0S6NR1W" page="Wiki reader" />.

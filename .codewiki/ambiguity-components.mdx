@@ -1,8 +1,8 @@
 ---
 title: Ambiguity components
 type: glossary
-generated_at_sha: bd550cc
-generated_at: 2026-08-01T07:52:28.520Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:42:50.658Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -50,7 +50,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/merge-run.ts
     symbol: buildMergePrompt
-    body_hash: af04fc6aa1488fbf
+    body_hash: a8cb744a169b4fef
     signature_hash: 4fb3dc41342ee375
   - kind: symbol
     path: src/lib/wiki/merge-run.ts
@@ -70,12 +70,12 @@ references:
   - kind: symbol
     path: src/lib/wiki/frontier-update.ts
     symbol: updateFrontierAfterScouts
-    body_hash: 71e2a3f3b68d57e8
-    signature_hash: 88e32a3ae53b4419
+    body_hash: 9f495dc58e817886
+    signature_hash: 69da3a91087a4883
   - kind: symbol
     path: src/lib/wiki/handoff-frontier.ts
     symbol: planFlowLane
-    body_hash: edb700270a83b238
+    body_hash: fd8226d864ba3237
     signature_hash: 0a8ae98dbf428d96
 capabilities:
   - path: src/lib/wiki/merge-plan.ts
@@ -106,7 +106,7 @@ capabilities:
     symbol: buildMergePrompt
     purpose: render a bounded merge prompt from isolated candidates and allowed evidence
     status: exported
-    body_hash: af04fc6aa1488fbf
+    body_hash: a8cb744a169b4fef
     signature_hash: 4fb3dc41342ee375
   - path: src/lib/wiki/merge-run.ts
     symbol: mergeScoutProposals
@@ -118,13 +118,13 @@ capabilities:
     symbol: updateFrontierAfterScouts
     purpose: record scout handoffs and preserve exact cross-batch matches for later planning
     status: exported
-    body_hash: 71e2a3f3b68d57e8
-    signature_hash: 88e32a3ae53b4419
+    body_hash: 9f495dc58e817886
+    signature_hash: 69da3a91087a4883
   - path: src/lib/wiki/handoff-frontier.ts
     symbol: planFlowLane
     purpose: schedule persistent handoff matches as bounded cross-Area boundary slices
     status: exported
-    body_hash: edb700270a83b238
+    body_hash: fd8226d864ba3237
     signature_hash: 0a8ae98dbf428d96
 id: 01KYY67KX6TQVYC9AP026WZGQE
 provenance: outline
@@ -190,11 +190,11 @@ A singleton connected component resolves mechanically into a `MergedDraft` throu
 
 `mergeScoutProposals` sends only the remaining components to one no-tools semantic call. The greedy selector admits components in deterministic order until either `MAX_SEMANTIC_COMPONENTS` reaches 16 or serialized component evidence exceeds `MAX_SEMANTIC_COMPONENT_CHARS` at 40,000 characters. A component that fails either check is deferred; selection continues for later components that still fit. <Citation path="src/lib/wiki/merge-run.ts" symbol="mergeScoutProposals" /> <Citation path="src/lib/wiki/merge-run.ts" symbol="MAX_SEMANTIC_COMPONENTS" /> <Citation path="src/lib/wiki/merge-run.ts" symbol="MAX_SEMANTIC_COMPONENT_CHARS" />
 
-Deferred aliases receive conservative drafts, one per exact typed normalized-title group, so they remain separate rather than being guessed into a semantic merge. Deferred handoffs receive no fallback page: the exact key is retained as workflow evidence for a later bounded decision. The selected prompt is rendered by `buildMergePrompt`; output validation requires each page to cite one component's candidates, handoff keys, and references only. <Citation path="src/lib/wiki/merge-run.ts" symbol="buildMergePrompt" />
+Deferred aliases receive conservative drafts, one per exact typed normalized-title group, so they remain separate rather than being guessed into a semantic merge. Deferred handoffs receive no fallback page: the exact key is retained as workflow evidence for a later bounded decision. `buildMergePrompt` renders each component with its per-candidate reference ledger and can add the existing Planning Brief, active user decisions, resolved titles, existing titles, and bounded validation errors for a retry. Its output contract requires each page to carry a 1-based `component_index`, `source_candidate_ids`, `source_handoff_keys`, and `candidate_references` from exactly one component, with no invented references, and to stay within `pageBudget`. <Citation path="src/lib/wiki/merge-run.ts" symbol="buildMergePrompt" />
 
 ## Cross-batch frontier
 
-`merge-run.ts` does not itself write persistent frontier state. After a successful completed run, `updateFrontierAfterScouts` records the observed handoffs and exact matches in the cross-batch frontier. Later planning uses `planFlowLane` to schedule matched workflow groups as bounded boundary slices; work beyond that batch remains pending instead of being discarded. <Citation path="src/lib/wiki/frontier-update.ts" symbol="updateFrontierAfterScouts" /> <Citation path="src/lib/wiki/handoff-frontier.ts" symbol="planFlowLane" />
+`merge-run.ts` does not itself write persistent frontier state. `updateFrontierAfterScouts` delegates completed-batch persistence to `completeFrontierBatch`, supplying a default run id when needed and an agent-backed alias resolver. Later `planFlowLane` keeps valid matched emit/consume groups from at least two source slices as bounded boundary slices only when they still have live gaps; it marks fully documented groups exhausted, dissolves invalid match groups, and also considers unmatched imports whose far endpoint belongs to another current slice. Candidates beyond the requested budget remain in `pendingFlowSliceIds` instead of being discarded. <Citation path="src/lib/wiki/frontier-update.ts" symbol="updateFrontierAfterScouts" /> <Citation path="src/lib/wiki/handoff-frontier.ts" symbol="planFlowLane" />
 
 <WorkedExample title="Cross-Area login boundary" takeaway="The exact join is evidence; the flow page is a semantic decision.">
 A frontend scout reports candidate “Login screen” and consumes `POST /api/login`. An API scout reports candidate “Login endpoint” and emits the same key.

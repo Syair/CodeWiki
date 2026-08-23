@@ -1,0 +1,148 @@
+---
+title: Reserved wiki route slugs
+type: module
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-21T14:41:48.134Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: symbol
+    path: src/lib/wiki/static-routes.ts
+    symbol: STATIC_WIKI_ROUTE_SLUGS
+    body_hash: 131034711e8a661c
+    signature_hash: 4bc378340a6c0b88
+  - kind: symbol
+    path: src/lib/wiki/read.ts
+    symbol: RESERVED_SLUGS
+    body_hash: bd970f69598eba6a
+    signature_hash: 512c16190f719d82
+  - kind: symbol
+    path: src/lib/wiki/read.ts
+    symbol: isValidSlug
+    body_hash: f906c8196835dbe2
+    signature_hash: afd6c70f1cf5b800
+  - kind: symbol
+    path: src/lib/wiki/read.ts
+    symbol: readPage
+    body_hash: bc88d52c01bc31fb
+    signature_hash: 51615f5d04e366ba
+  - kind: symbol
+    path: src/lib/wiki/read.ts
+    symbol: listPageFiles
+    body_hash: 7c5b7a9f9ac81010
+    signature_hash: 22c6802a902532de
+  - kind: lines
+    path: src/lib/wiki/read.test.ts
+    lines:
+      - 36
+      - 53
+    body_hash: ba1c507559148059
+  - kind: lines
+    path: src/lib/wiki/read.test.ts
+    lines:
+      - 95
+      - 108
+    body_hash: a73a2edcdc422808
+  - kind: file
+    path: src/app/(app)/wiki/catchup/page.tsx
+    body_hash: dee39e11b77d28ab
+  - kind: file
+    path: src/app/(app)/wiki/consolidate/page.tsx
+    body_hash: 2da74867164b86b4
+  - kind: file
+    path: src/app/(app)/wiki/coverage/page.tsx
+    body_hash: 0338392c66891296
+  - kind: file
+    path: src/app/(app)/wiki/drift/page.tsx
+    body_hash: dc6d014318c2fa1d
+  - kind: file
+    path: src/app/(app)/wiki/graph/page.tsx
+    body_hash: aca3ca7b9354daa1
+  - kind: file
+    path: src/app/(app)/wiki/models/page.tsx
+    body_hash: 17aaa0a8c8a78eb5
+  - kind: file
+    path: src/app/(app)/wiki/plan/page.tsx
+    body_hash: d162f9b7c641a4c6
+capabilities:
+  - path: src/lib/wiki/read.ts
+    symbol: isValidSlug
+    purpose: validate a page slug against safe filename rules and reserved wiki routes
+    status: exported
+    body_hash: f906c8196835dbe2
+    signature_hash: afd6c70f1cf5b800
+  - path: src/lib/wiki/read.ts
+    symbol: readPage
+    purpose: read one validated wiki page by slug without allowing invalid path segments
+    status: exported
+    body_hash: bc88d52c01bc31fb
+    signature_hash: 51615f5d04e366ba
+  - path: src/lib/wiki/read.ts
+    symbol: listPageFiles
+    purpose: scan a wiki directory and report readable slugs plus skipped MDX files
+    status: exported
+    body_hash: 7c5b7a9f9ac81010
+    signature_hash: 22c6802a902532de
+id: 01M0JCSSK6GXWFN06J1NKCJ1TC
+provenance: outline
+purpose: Defines the route-name exclusion contract that prevents generated page files from shadowing first-level /wiki application routes, and shows how the reserved names become read-time validation and directory-scan diagnostics.
+parent: 01M0JE2Z89T0D85V0ZY0EM67V2
+---
+
+`STATIC_WIKI_ROUTE_SLUGS` is the exclusion list for first-level `/wiki/*` application routes that are not generated pages. It is a readonly tuple, so the same route vocabulary can be reused by the reader and validated against the application route tree. <Citation path="src/lib/wiki/static-routes.ts" symbol="STATIC_WIKI_ROUTE_SLUGS" />
+
+## Reserved names
+
+| Storage slug | Application route | Route page |
+| --- | --- | --- |
+| `catchup` | `/wiki/catchup` | <CrossLink id="01KY400A4384PNXVGQ9Z4JCRRB" page="Catch-up page entry" /> |
+| `consolidate` | `/wiki/consolidate` | <CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" /> |
+| `coverage` | `/wiki/coverage` | <CrossLink id="01KXG6CNV8A4C5QAS6A7W25KF9" page="Coverage dashboard" /> |
+| `drift` | `/wiki/drift` | <CrossLink id="01KVVYD46Z0A7WJ5WEDWNKY9S4" page="Drift Detection & the Reader Shell" /> |
+| `graph` | `/wiki/graph` | <CrossLink id="01KY402BA2KVY86F05JHWSQPFX" page="Graph route entry" /> |
+| `models` | `/wiki/models` | <CrossLink id="01KYY5NA63RYB88VVH0D260MRK" page="Model setup" /> |
+| `plan` | `/wiki/plan` | <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" /> |
+
+A generated page is stored as `<slug>.mdx`, and the slug is also the legacy URL segment in `/wiki/<slug>`. A file such as `plan.mdx` would therefore claim the same identity as the static `/wiki/plan` route; the application route would shadow the page URL. Reserving the names keeps route ownership and page storage disjoint.
+
+## Read-time validation
+
+`read.ts` converts the tuple into `RESERVED_SLUGS`, a `Set<string>` used as the read-time route guard. <Citation path="src/lib/wiki/read.ts" symbol="RESERVED_SLUGS" /> The validation chain is:
+
+`STATIC_WIKI_ROUTE_SLUGS` → `RESERVED_SLUGS` → `slug.toLowerCase()` → reserved-route rejection.
+
+`isValidSlug` performs that reserved check before applying the safe filename pattern. Consequently, `plan`, `Plan`, and `PLAN` all return `false`, even though the pattern itself is case-insensitive. The uppercase test protects against case-insensitive filesystems where `Plan.mdx` could resolve to the same file as `plan.mdx`. <Citation path="src/lib/wiki/read.ts" symbol="isValidSlug" />
+
+`readPage` calls `isValidSlug` before constructing the path or calling `readFile`. An invalid or reserved slug returns `null`, so a request cannot turn a route name or traversal-like value into a readable page file. <Citation path="src/lib/wiki/read.ts" symbol="readPage" />
+
+## Directory-scan diagnostics
+
+`listPageFiles` separates readable page slugs from `.mdx` files that exist on disk but no reader can open. It filters hidden and non-MDX entries, derives each slug, calls `isValidSlug`, and appends invalid files to `skipped` rather than discarding them. Reserved names receive the distinct `"reserved-slug"` reason through a second case-insensitive lookup in `RESERVED_SLUGS`; other invalid names receive `"invalid-characters"`. <Citation path="src/lib/wiki/read.ts" symbol="listPageFiles" />
+
+<DataShape name="Page file scan" description="The directory scan preserves both readable pages and actionable diagnostics.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| `slugs` | `string[]` | Valid page storage slugs, sorted | `["ok"]` |
+| `skipped` | `SkippedPageFile[]` | Existing files rejected by the reader, sorted by filename | `[{ name: "graph.mdx", reason: "reserved-slug" }]` |
+</DataShape>
+
+<WorkedExample title="A reserved file remains visible" takeaway="`graph.mdx` is excluded from readable slugs but reported as a reserved route collision.">
+Input files: `ok.mdx`, `graph.mdx`, and `auth_flow.mdx`.
+
+```json
+{
+  "slugs": ["ok"],
+  "skipped": [
+    { "name": "auth_flow.mdx", "reason": "invalid-characters" },
+    { "name": "graph.mdx", "reason": "reserved-slug" }
+  ]
+}
+```
+
+A canonical `Graph.mdx` is classified the same way because the slug comparison lowercases before checking the set. A mixed-case extension such as `Graph.MDX` is reported separately as `"noncanonical-extension"` before slug validation.
+</WorkedExample>
+
+## Route synchronization
+
+The read tests scan `src/app/(app)/wiki`, keep first-level directories, exclude dynamic names beginning with `[`, sort the result, and compare it with both `STATIC_WIKI_ROUTE_SLUGS` and `RESERVED_SLUGS`. Adding or renaming a sibling static route therefore requires the constant to change in the same update; otherwise the synchronization assertion fails. The dynamic `[slug]` page route is intentionally excluded because it is the storage-backed page route rather than a reserved application route.

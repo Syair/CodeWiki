@@ -1,8 +1,8 @@
 ---
 title: Digest Computation
 type: flow
-generated_at_sha: 202f104
-generated_at: 2026-08-03T00:14:49.895Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:00.129Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -31,7 +31,7 @@ references:
   - kind: symbol
     path: src/lib/drift/treesitter.ts
     symbol: hashTarget
-    body_hash: 60381834d85338bc
+    body_hash: 9ed384b7f5ea42ff
     signature_hash: 753e1c9b72689eac
   - kind: symbol
     path: src/lib/drift/capture.ts
@@ -67,7 +67,7 @@ capabilities:
     symbol: classifyReference
     purpose: decide a reference's fresh/stale/broken/unknown status by comparing its captured hash against a probed hash
     status: exported
-    body_hash: 02e1f34b87a58383
+    body_hash: f1a49fef01cd9890
     signature_hash: 19cfa882555a4890
   - path: src/lib/drift/treesitter.ts
     symbol: resolveSymbol
@@ -95,7 +95,7 @@ capabilities:
     signature_hash: 50e4e6b96113e77c
 id: 01KVX5X2Z2TT17DFQ05YT5M5Z7
 provenance: agent-expand
-parent: 01KWBCJE04AQZGX646JX055AN4
+parent: 01M06QZPTZVC236DKZ55V4JP2B
 ---
 
 A **digest** is a short content hash CodeWiki stamps onto a page's citations at generation time, then recomputes at view time to answer one question: has the cited code actually changed? This page covers the hash itself — the algorithm, what text goes into it, and how tree-sitter carves out exactly that text. For the surrounding fresh/stale/broken state machine and its capture-to-view timeline, see <CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" />.
@@ -159,7 +159,7 @@ For a `symbol` reference, two independent hashes are computed so drift can disti
   return firstLine === -1 ? node.text : node.text.slice(0, firstLine);
 }`}</CodeEmbed>
 
-For a function-like node this is everything up to the opening `{` of the body — the parameter list and return type, not the implementation. For declarations without a body field (a type alias, a const), it falls back to the first line. `hashTarget` (<Citation path="src/lib/drift/treesitter.ts" symbol="hashTarget" />) runs first to widen the node up to the full statement — e.g. from a bare `variable_declarator` up to the enclosing `export const x = …` — so the hash covers what a reader actually cited, not an inner AST fragment.
+For a function-like node this is everything up to the opening `{` of the body — the parameter list and return type, not the implementation. For declarations without a body field (a type alias, a const), it falls back to the first line. `hashTarget` (<Citation path="src/lib/drift/treesitter.ts" symbol="hashTarget" />) adjusts the parsed node to the intended declaration or statement boundary. A lone `variable_declarator` widens to its declaration, while a declaration with multiple declarators keeps the individual declarator; standalone versus grouped Go specs are handled similarly. Assignment expressions widen to their enclosing expression statement, and an exported target includes its enclosing export statement. This keeps the hash focused on the code a reader cited rather than an arbitrary inner AST fragment.
 
 <Mermaid chart={`sequenceDiagram
   participant Gen as Generation (capture)

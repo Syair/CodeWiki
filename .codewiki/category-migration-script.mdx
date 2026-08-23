@@ -1,36 +1,36 @@
 ---
 title: Category migration script
 type: module
-generated_at_sha: 7f8ada2
-generated_at: 2026-08-03T06:01:25.349Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:42:54.168Z
 generated_by:
-  agent_id: direct
-  version: null
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: file
     path: scripts/categorize-wiki.ts
-    body_hash: c1601eebff210687
+    body_hash: b887dae6e68d9a3f
   - kind: lines
     path: package.json
     lines:
       - 48
       - 48
-    body_hash: 183f4a90dc8536c8
+    body_hash: b85c521393ab931a
   - kind: symbol
     path: src/lib/agents/index.ts
     symbol: resolveAgent
-    body_hash: d3c514e57aa4fcbc
-    signature_hash: d50f22486cb9e64b
+    body_hash: f7d5a6771c37c06a
+    signature_hash: 1ff9bf857fc9d8e1
   - kind: symbol
     path: src/lib/wiki/routing-map.ts
     symbol: ensureRoles
-    body_hash: d9f98396e2576125
-    signature_hash: 115584d5a7bec327
+    body_hash: 59c68e167d9ef730
+    signature_hash: cb66b50b8901e5ab
   - kind: symbol
     path: src/lib/wiki/category-service.ts
     symbol: rebalanceCategories
-    body_hash: 1c97f4a5b3ff434d
-    signature_hash: 065fd2c05a28c63f
+    body_hash: d1ba89e2f41f03a4
+    signature_hash: 8d3711601b870049
   - kind: symbol
     path: src/lib/wiki/routing-map.ts
     symbol: writeRoutingMap
@@ -39,8 +39,8 @@ references:
   - kind: symbol
     path: src/lib/wiki/category-service.ts
     symbol: categorizeTopLevelPages
-    body_hash: 6dc3b70c41659711
-    signature_hash: 5e4a3c3a11de7159
+    body_hash: 1379030e3e79442c
+    signature_hash: 88fddebb6503b2a0
   - kind: symbol
     path: src/lib/wiki/categories-rebalance.ts
     symbol: matchCategories
@@ -49,27 +49,27 @@ references:
   - kind: symbol
     path: src/lib/wiki/outline-batch.ts
     symbol: runBatch
-    body_hash: 824e96f677571030
+    body_hash: bd468b69c5aec9ef
     signature_hash: d51718a48b07b95e
 capabilities:
   - path: src/lib/wiki/category-service.ts
     symbol: rebalanceCategories
     purpose: rebalance the Category tier over every current top-level Page while preserving matching Category ids
     status: exported
-    body_hash: 1c97f4a5b3ff434d
-    signature_hash: 065fd2c05a28c63f
+    body_hash: d1ba89e2f41f03a4
+    signature_hash: 8d3711601b870049
   - path: src/lib/wiki/category-service.ts
     symbol: categorizeTopLevelPages
     purpose: seed Category pages by grouping the current top-level Pages
     status: exported
-    body_hash: 6dc3b70c41659711
-    signature_hash: 5e4a3c3a11de7159
+    body_hash: 1379030e3e79442c
+    signature_hash: 88fddebb6503b2a0
   - path: src/lib/wiki/routing-map.ts
     symbol: ensureRoles
     purpose: stamp explicit role:area on legacy overview pages that predate the role field
     status: exported
-    body_hash: d9f98396e2576125
-    signature_hash: 115584d5a7bec327
+    body_hash: 59c68e167d9ef730
+    signature_hash: cb66b50b8901e5ab
   - path: src/lib/wiki/routing-map.ts
     symbol: writeRoutingMap
     purpose: rebuild and persist .codewiki/index.json from the pages currently on disk
@@ -80,8 +80,8 @@ capabilities:
     symbol: resolveAgent
     purpose: resolve a configured coding agent for an agent-drawn categorization run
     status: exported
-    body_hash: d3c514e57aa4fcbc
-    signature_hash: d50f22486cb9e64b
+    body_hash: f7d5a6771c37c06a
+    signature_hash: 1ff9bf857fc9d8e1
 id: 01KXKQV6VDFEJ4PDWAFHWF7FRH
 provenance: outline
 parent: 01KYYF3PBBTFNP4DHGM01KPY76
@@ -89,13 +89,13 @@ parent: 01KYYF3PBBTFNP4DHGM01KPY76
 
 <Citation path="scripts/categorize-wiki.ts" />
 
-`scripts/categorize-wiki.ts` is the one-shot script behind `pnpm categorize [wikiDir]` (the package script is <Citation path="package.json" lines={[48, 48]} />). It exists for a specific gap: a wiki that was generated **before** the Category tier (ADR-0032) existed has no `role` field and no Category pages at all, and nothing walks in later to add them on its own. Running the script brings that wiki up to date in one pass — and the same call also serves as a manual maintenance hatch for an already-categorized wiki.
+`scripts/categorize-wiki.ts` is the one-shot migration and maintenance script for the Category tier. Its usage comment documents `pnpm categorize [wikiDir]` (defaulting to `.codewiki`); the package.json line cited here — <Citation path="package.json" lines={[48, 48]} /> — currently shows the neighboring `build:mcp` entry rather than this command. It exists for a specific gap: a wiki that was generated **before** the Category tier (ADR-0032) existed has no `role` field and no Category pages at all, and nothing walks in later to add them on its own. Running the script brings that wiki up to date in one pass — and the same call also serves as a manual maintenance hatch for an already-categorized wiki.
 
 <AtAGlance
   purpose="Migrate a pre-Category-tier wiki into having Categories, or manually rebalance an existing Category tier."
-  inputs="A wikiDir (defaults to ./.codewiki), a coding agent on PATH, and a git HEAD sha"
+  inputs="A wikiDir (defaults to ./.codewiki), an available coding agent (local CLI or configured API transport), and a git HEAD sha"
   outputs="role:area stamped on legacy overview pages; top-level Pages grouped into Category shelves; index.json rebuilt"
-  guarantees="Idempotent-ish — a persisting Category keeps its id; below the size gate it's a no-op"
+  guarantees="Idempotent-ish — a persisting Category keeps its id; the size gate skips only a wiki with no existing Category tier"
   boundary="Structural — review the .codewiki/ git diff before committing, same as any Consolidation move"
 />
 
@@ -105,16 +105,16 @@ The script is a thin CLI wrapper: it resolves an agent and a sha, then calls two
 
 <StepList>
   <Step number={1} title="Resolve preconditions">
-    <Citation path="src/lib/agents/index.ts" symbol="resolveAgent" /> finds a coding agent (`claude`, `codex`, or another configured transport) on `PATH` — the grouping step needs one to draw the semantic clusters. `systemGit.headSha` reads the target directory's HEAD commit, used to stamp `generated_at_sha` on anything the run writes. Either missing preconditions abort the script before any file is touched.
+    <Citation path="src/lib/agents/index.ts" symbol="resolveAgent" /> resolves the first available configured coding agent, whether a local CLI or an enabled API transport — the grouping step needs one to draw the semantic clusters. `systemGit.headSha` verifies that the target directory has a HEAD commit before the write path can prepare Pages, whose publication step stamps `generated_at_sha`. Either missing preconditions abort the script before any file is touched.
   </Step>
   <Step number={2} title="Stamp explicit roles">
     <Citation path="src/lib/wiki/routing-map.ts" symbol="ensureRoles" /> walks every page and, for any legacy `type: overview` page with no `role` field, writes `role: area`. Other page types keep the inferred `content` role; this migration makes the legacy Area axis explicit before grouping.
   </Step>
   <Step number={3} title="Rebalance the Category tier">
-    <Citation path="src/lib/wiki/category-service.ts" symbol="rebalanceCategories" /> does the actual grouping — see below. It rolls up every current top-level Page (legacy Areas plus content), matches the fresh grouping against any existing Category pages, and applies the result.
+    <Citation path="src/lib/wiki/category-service.ts" symbol="rebalanceCategories" /> does the actual grouping — see below. It rolls up every current Category-tier candidate — unfiled roots plus Pages already directly under a Category — matches the fresh grouping against any existing Category pages, and applies the result.
   </Step>
   <Step number={4} title="Rebuild the routing map">
-    On success, <Citation path="src/lib/wiki/routing-map.ts" symbol="writeRoutingMap" /> rebuilds `.codewiki/index.json` from the pages now on disk, so the committed map reflects the new Category/Area forest immediately.
+    The script itself does not call <Citation path="src/lib/wiki/routing-map.ts" symbol="writeRoutingMap" />. `ensureRoles` rebuilds `.codewiki/index.json` when it stamps legacy roles, and `rebalanceCategories` rebuilds it when an applied result creates, reuses, or dissolves Categories; a skipped result or an applied result with no structural changes does not trigger that service-level rebuild.
   </Step>
 </StepList>
 
@@ -128,7 +128,7 @@ This changes parenting and mints/dissolves whole pages. The script prints a summ
 
 That reconciliation is exactly what makes `rebalanceCategories` the right primitive for both jobs the script does:
 
-- **On a wiki with no Categories yet**, `matchCategories` has nothing to match against, so every proposed grouping is new — the rebalance *reduces to* the create-only seed pass, just run over the full top-level Page set instead of only roots. That's what makes it the correct migration call.
+- **On a wiki with no Categories yet**, `matchCategories` has nothing to match against, so every proposed grouping is new — the rebalance *reduces to* the create-only seed pass over the current root set. That's what makes it the correct migration call.
 - **On an already-categorized wiki**, it's the same maintenance operation Consolidation is designed to run whenever the Area set changes — ADR-0032 calls this "rebalance on Refresh Areas." The script gives a maintainer manual access to that same code path.
 
 <WorkedExample title="Migrating a 25-Area pre-ADR-0032 wiki" takeaway="A migration run is a rebalance with nothing to match against — every grouping comes out new.">
@@ -169,7 +169,7 @@ ADR-0032 designs `rebalanceCategories` as a path <CrossLink id="01KWBCRCMDE2QMZM
 So run it manually when:
 
 - **Migrating an existing wiki** built before the Category tier existed — the primary reason this script exists.
-- **Rebalancing after a significant Area-set change** — merges, splits, or a burst of new Areas from <CrossLink id="01KXG64HG00VVK6Z5PQ1HM99AV" page="Refresh Areas" /> — since nothing currently does this automatically outside the one-time bootstrap seed.
+- **Rebalancing after a significant Area-set change** — merges, splits, or a burst of new Areas from <CrossLink id="01KXG64HG00VVK6Z5PQ1HM99AV" page="Refresh Areas" /> — since the live automatic hook is limited to bootstrap and other batches that can introduce root Pages.
 - **Recovering a dissolved or misfiled Category tier**, since the id-preserving match makes a re-run safe to retry without breaking existing links.
 
 You don't need it for an ordinary bootstrap or a batch that creates new roots — `runBatch` already invokes `rebalanceCategories` for that case as part of the Round-1 batch. See <CrossLink id="01KXKQA7NBYE51F3R847PF27KR" page="Role vs. type — the ADR-0032 split" /> for what `role: area` / `role: category` mean on disk, and <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="The routing map: index.json & wiki-index" /> for what `writeRoutingMap` regenerates.

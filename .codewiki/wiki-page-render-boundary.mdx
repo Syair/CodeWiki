@@ -1,11 +1,11 @@
 ---
 title: Wiki page render boundary
 type: module
-generated_at_sha: eeb7c2f
-generated_at: 2026-07-29T06:11:25.276Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:24.788Z
 generated_by:
   agent_id: codex
-  version: codex-cli 0.130.0
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/app/(app)/wiki/[slug]/error.tsx
@@ -15,7 +15,7 @@ references:
   - kind: symbol
     path: src/app/(app)/wiki/[slug]/page.tsx
     symbol: WikiPage
-    body_hash: 316390c905b7d6a2
+    body_hash: d704e2b23b63422b
     signature_hash: e09a60ca3ddf050f
   - kind: symbol
     path: src/components/wiki/malformed-page.tsx
@@ -30,7 +30,7 @@ references:
   - kind: symbol
     path: src/app/(app)/wiki/layout.tsx
     symbol: WikiLayout
-    body_hash: 9661fb01b6e8c0e0
+    body_hash: 2af829eed27dae9f
     signature_hash: 42f9fc4fa89aa740
   - kind: symbol
     path: src/app/(app)/layout.tsx
@@ -40,7 +40,7 @@ references:
 id: 01KYP814H849TDHKDYT6KS2RZK
 provenance: outline
 purpose: Explains the client-side error boundary that catches render-time throws inside an individual wiki page, distinguishing it from the compile-time gate that handles malformed pages before render, and how a reader recovers from a failed render without losing navigation.
-parent: 01KXHNWGXCKM89XA43QBFDN85W
+parent: 01M0JE2Z89T0D85V0ZY0EM67V2
 ---
 
 **`WikiPageError`** is the client-side Next.js error boundary for one `/wiki/[slug]` page. It catches a throw that occurs while React renders an already-compiled page, preserving the reader's ability to navigate elsewhere.
@@ -58,7 +58,7 @@ parent: 01KXHNWGXCKM89XA43QBFDN85W
 
 ## Render failures versus malformed pages
 
-`WikiPage` runs two pre-render gates: `validateComponents` checks that PascalCase MDX tags are in the allowed vocabulary, and `compilePageCached` compiles the source. If either fails, it returns `MalformedPageView` instead of attempting to render the page.
+`WikiPage` runs two pre-render gates: `checkPageFormat` validates the source's component vocabulary and Mermaid grammar, and `compilePageCached` compiles the source. If either fails, it returns `MalformedPageView` instead of attempting to render the page.
 
 <Citation path="src/app/(app)/wiki/[slug]/page.tsx" symbol="WikiPage" />
 <Citation path="src/lib/wiki/validate.ts" symbol="validateComponents" />

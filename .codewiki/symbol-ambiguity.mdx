@@ -1,0 +1,185 @@
+---
+title: Symbol ambiguity
+type: glossary
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-21T14:41:48.231Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: symbol
+    path: src/lib/drift/symbol.ts
+    symbol: ResolvedSymbol
+    body_hash: 1f954707db221008
+    signature_hash: bdb95eaaa9261d6d
+  - kind: symbol
+    path: src/lib/drift/treesitter.ts
+    symbol: indexSymbols
+    body_hash: 8be341088a1c93ea
+    signature_hash: 07488d69257f3b8c
+  - kind: symbol
+    path: src/lib/drift/treesitter.ts
+    symbol: selectDeclaration
+    body_hash: 8230d85f6de331b6
+    signature_hash: 946e0d7fce8eafa5
+  - kind: symbol
+    path: src/lib/drift/treesitter.ts
+    symbol: resolveSymbol
+    body_hash: 631949c31484c5a5
+    signature_hash: e953b3f34bf5a525
+  - kind: symbol
+    path: src/lib/drift/symbol.ts
+    symbol: symbolAmbiguityGuidance
+    body_hash: 5784903ee4091daf
+    signature_hash: f96616232ce3231d
+  - kind: symbol
+    path: src/lib/drift/capture.ts
+    symbol: captureReferenceHashes
+    body_hash: 21313f4758b493b2
+    signature_hash: 2f659752488160f9
+  - kind: symbol
+    path: src/lib/drift/capture.ts
+    symbol: captureReferenceHashesStrict
+    body_hash: ad29c28fa11e9a3f
+    signature_hash: 0a5aee9ec97ba735
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: checkReference
+    body_hash: c5582f5675fe45dd
+    signature_hash: d7a7ffc4fbaedc59
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: checkPageDrift
+    body_hash: abe864e7bdefbdc4
+    signature_hash: 1bc8984b00fa8330
+  - kind: symbol
+    path: src/lib/drift/classify.ts
+    symbol: classifyReference
+    body_hash: f1a49fef01cd9890
+    signature_hash: 19cfa882555a4890
+capabilities:
+  - path: src/lib/drift/symbol.ts
+    symbol: symbolAmbiguityGuidance
+    purpose: suggest container-qualified names for ambiguous symbol citations
+    status: exported
+    body_hash: 5784903ee4091daf
+    signature_hash: f96616232ce3231d
+  - path: src/lib/drift/treesitter.ts
+    symbol: indexSymbols
+    purpose: index all citable declarations in source by symbol name
+    status: exported
+    body_hash: 8be341088a1c93ea
+    signature_hash: 07488d69257f3b8c
+  - path: src/lib/drift/treesitter.ts
+    symbol: selectDeclaration
+    purpose: choose a declaration for a bare or qualified symbol citation
+    status: exported
+    body_hash: 8230d85f6de331b6
+    signature_hash: 946e0d7fce8eafa5
+  - path: src/lib/drift/treesitter.ts
+    symbol: resolveSymbol
+    purpose: resolve a source symbol and detect duplicate-name ambiguity
+    status: exported
+    body_hash: 631949c31484c5a5
+    signature_hash: e953b3f34bf5a525
+  - path: src/lib/drift/capture.ts
+    symbol: captureReferenceHashes
+    purpose: capture body and signature hashes for page citations
+    status: exported
+    body_hash: 21313f4758b493b2
+    signature_hash: 2f659752488160f9
+  - path: src/lib/drift/capture.ts
+    symbol: captureReferenceHashesStrict
+    purpose: strictly validate and hash citations before revalidation
+    status: exported
+    body_hash: ad29c28fa11e9a3f
+    signature_hash: 0a5aee9ec97ba735
+  - path: src/lib/drift/check.ts
+    symbol: checkReference
+    purpose: check one citation against current source and Drift evidence
+    status: exported
+    body_hash: c5582f5675fe45dd
+    signature_hash: d7a7ffc4fbaedc59
+  - path: src/lib/drift/check.ts
+    symbol: checkPageDrift
+    purpose: check all citations on a page for current Drift status
+    status: exported
+    body_hash: abe864e7bdefbdc4
+    signature_hash: 1bc8984b00fa8330
+  - path: src/lib/drift/classify.ts
+    symbol: classifyReference
+    purpose: turn symbol evidence into fresh stale broken or unknown status
+    status: exported
+    body_hash: f1a49fef01cd9890
+    signature_hash: 19cfa882555a4890
+id: 01M0JD3BE53C6DT5D74ZCYXRD2
+provenance: outline
+purpose: Defines the safe meaning of a symbol citation when multiple declarations share a bare name. Ambiguity preserves the competing container context, generates qualified citation guidance, and prevents Drift from comparing evidence against a declaration chosen by guesswork.
+parent: 01KXHNWGXC28JVG9X3Y6BKB3ZC
+---
+
+A symbol citation is ambiguous when its bare name matches multiple current declarations and resolution cannot identify one without guessing. CodeWiki treats this as an evidence-safety state: the returned candidate is not a valid hash target, and the citation must name its enclosing container before Drift can compare symbol evidence. The resolver represents this result as a `ResolvedSymbol` <Citation path="src/lib/drift/symbol.ts" symbol="ResolvedSymbol" />.
+
+For the surrounding capture and view lifecycle, see <CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" />. This page isolates the identity rule that keeps duplicate names from producing false freshness.
+
+## Bare and qualified names
+
+`indexSymbols` <Citation path="src/lib/drift/treesitter.ts" symbol="indexSymbols" /> parses the current source and groups every citable declaration under its final bare name. Each entry records `container`: the nearest enclosing named declaration, or `null` at file scope. `selectDeclaration` <Citation path="src/lib/drift/treesitter.ts" symbol="selectDeclaration" /> applies the citation's spelling instead of silently choosing the first match in document order.
+
+- **Bare name:** `handle` prefers a unique file-scope declaration over same-named nested methods.
+- **Qualified name:** `api.handle` uses `handle` as the name and `api` as the container qualifier, selecting that container when it produces one candidate.
+- **Ambiguous result:** if no rule leaves one candidate, resolution marks the result ambiguous instead of treating document order as identity.
+
+## Ambiguous metadata
+
+The ambiguity flag preserves the competing context while refusing to claim that the copied candidate is correct.
+
+<DataShape name="Ambiguous symbol metadata" description="Resolver fields that preserve competing declaration context.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| `container` | `string \| null` | Enclosing declaration for the returned candidate | `api` |
+| `ambiguous` | `boolean \| undefined` | `true` means no safe single declaration was selected | `true` |
+| `ambiguousContainers` | `string[] \| undefined` | Unique non-file-scope containers in the remaining candidate pool | `["api", "legacy"]` |
+</DataShape>
+
+An ambiguous result still carries the normal declaration fields because `selectDeclaration` returns the first candidate's shape. Its `text`, `signature`, and line range are diagnostic only; capture and Drift must not hash or compare them as though they identified the cited declaration. If the competing declarations are all at file scope, `ambiguousContainers` may be absent.
+
+## Qualification guidance
+
+`symbolAmbiguityGuidance` <Citation path="src/lib/drift/symbol.ts" symbol="symbolAmbiguityGuidance" /> reduces a citation to its final bare segment, removes duplicate container names, and formats the repair instruction. For `handle` with containers `["api", "legacy"]`, the exact output is `qualify it as api.handle or legacy.handle.` Without container metadata, it emits `qualify it with its enclosing container (for example Container.handle).`
+
+<WorkedExample title="Two handle declarations" takeaway="Qualification turns an uncertain name into a stable declaration identity.">
+Current source:
+
+```ts
+export const api = {
+  handle(req: string) { return req; },
+};
+
+export const legacy = {
+  handle(req: string) { return req.trim(); },
+};
+```
+
+`resolveSymbol` <Citation path="src/lib/drift/treesitter.ts" symbol="resolveSymbol" /> with `handle` returns `ambiguous: true` and `ambiguousContainers: ["api", "legacy"]`. The guidance is `qualify it as api.handle or legacy.handle.`
+
+Changing the citation to `api.handle` selects the `api` container, leaves `ambiguous` unset, and gives capture a single declaration whose body and signature can be hashed.
+</WorkedExample>
+
+## Source capture boundary
+
+`captureReferenceHashes` <Citation path="src/lib/drift/capture.ts" symbol="captureReferenceHashes" /> resolves each symbol before stamping `body_hash` from the declaration text and `signature_hash` from its signature. When resolution is ambiguous, it deletes both fields, including any stale values already present, and records an error containing the qualification guidance.
+
+This best-effort path still returns the page, but without a symbol baseline. It never creates evidence for the arbitrary first candidate. `captureReferenceHashesStrict` <Citation path="src/lib/drift/capture.ts" symbol="captureReferenceHashesStrict" /> instead returns `ok: false` with the same guidance, so refresh or revalidation cannot assert a new `Fresh` baseline until the citation is qualified.
+
+## Drift classification
+
+`checkReference` <Citation path="src/lib/drift/check.ts" symbol="checkReference" /> reads the current file, resolves the symbol, and passes the resulting probe to `classifyReference` <Citation path="src/lib/drift/classify.ts" symbol="classifyReference" />. When the resolver reports ambiguity, the check adapter carries `ambiguousContainers` forward as the resolution's `containers` metadata. `checkPageDrift` <Citation path="src/lib/drift/check.ts" symbol="checkPageDrift" /> then rolls that per-reference result into the page report.
+
+A detected ambiguous result is always `unknown`, even when `body_hash` exists. Its reason explains that the name matches more than one declaration, includes guidance such as `qualify it as api.handle or legacy.handle.`, and ends with `Drift cannot compare evidence until the citation is qualified.` This is `unknown`, not `stale`: no declaration was proven, so no content comparison occurred.
+
+<Note type="warning" title="Hashless Git shortcut">
+A hashless symbol in a Git-known unchanged file may be marked `fresh` before resolution runs. That shortcut only says the file did not change; it does not validate an ambiguous name. Whenever the current probe reports ambiguity, classification remains `unknown` until the citation is qualified and its evidence is captured again.
+</Note>
+
+The safe repair is to name the intended container, recapture the declaration hashes, and let the next Drift check compare that exact symbol. Broader source-evidence context is available through <CrossLink id="01M06QZPTZVC236DKZ55V4JP2B" page="Source intelligence" />.

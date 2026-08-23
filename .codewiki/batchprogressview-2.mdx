@@ -1,8 +1,8 @@
 ---
 title: BatchProgressView
 type: module
-generated_at_sha: 34a5086
-generated_at: 2026-08-02T23:36:42.224Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T08:22:20.911Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -50,7 +50,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/outline-state.ts
     symbol: BatchPageState
-    body_hash: 88b372fe10113c42
+    body_hash: 18989ee2a45f60f6
     signature_hash: 99dc5b88e004ebcd
   - kind: symbol
     path: src/lib/wiki/outline-state.ts
@@ -160,7 +160,7 @@ It shows a header (type badge, `STATUS_LABEL` pill, attempt count when `page.att
 
 ### stdout tail-scroll
 
-Below the status card, whenever `page.stdout` is non-empty or the page is `running`, a `<pre>` block renders the raw agent stdout. A `ref={stdoutRef}` (`useRef<HTMLPreElement>`) is attached to it, and a `useEffect` keyed on `page.stdout` sets `stdoutRef.current.scrollTop = stdoutRef.current.scrollHeight` on every stdout update — pinning the view to the bottom so new output is always visible without the reviewer scrolling manually. A pulsing `▊` cursor is appended while `status === "running"`.
+Below the status card, whenever `page.stdout` is non-empty or the page is `running`, a `<pre>` block renders the display-ready latest Agent output, which is globally budgeted across the batch rather than an unbounded raw log. A `ref={stdoutRef}` (`useRef<HTMLPreElement>`) is attached to it, and a `useEffect` keyed on `page.stdout` sets `stdoutRef.current.scrollTop = stdoutRef.current.scrollHeight` on every stdout update — pinning the view to the bottom so new output is always visible without the reviewer scrolling manually. A pulsing `▊` cursor is appended while `status === "running"`.
 
 ### Retry wiring
 

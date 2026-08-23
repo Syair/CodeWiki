@@ -1,8 +1,8 @@
 ---
 title: Find-related retrieval
 type: flow
-generated_at_sha: 202f104
-generated_at: 2026-08-03T00:37:19.041Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:00.958Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -10,13 +10,13 @@ references:
   - kind: symbol
     path: src/app/api/find-related/route.ts
     symbol: POST
-    body_hash: ddc1962d1eb8f584
+    body_hash: 66de9743153fb933
     signature_hash: 33b4e7726a580bb2
   - kind: symbol
     path: src/lib/wiki/find-related.ts
     symbol: findRelatedHits
-    body_hash: b8c6cf074f2a8c3e
-    signature_hash: 7a9c8e138158adc8
+    body_hash: 161e1b195f6d3a66
+    signature_hash: 28d27048814c6bf9
   - kind: symbol
     path: src/lib/wiki/find-related.ts
     symbol: findRelated
@@ -45,12 +45,12 @@ references:
   - kind: symbol
     path: src/lib/wiki/target.ts
     symbol: resolveAppWikiTarget
-    body_hash: fc8ec02d55f27cdd
+    body_hash: 134ba0478e48b1e5
     signature_hash: 5bcfef47f6da87a6
   - kind: symbol
     path: src/lib/wiki/routing-map.ts
     symbol: loadOrBuildRoutingMap
-    body_hash: 66d0e7630101c99b
+    body_hash: a778380f7f8c53fc
     signature_hash: d37183ce1b5be695
   - kind: symbol
     path: src/components/wiki/selection-toolbar.tsx
@@ -60,8 +60,8 @@ references:
   - kind: symbol
     path: src/lib/mcp/operations.ts
     symbol: findRelatedOp
-    body_hash: c64573ce7c8ea4b6
-    signature_hash: f6ca9c7694eeda6c
+    body_hash: 3a2eadb1ac7a1277
+    signature_hash: aae6f0e919b01c0e
   - kind: symbol
     path: src/lib/wiki/relevance.ts
     symbol: relatedPages
@@ -78,8 +78,8 @@ capabilities:
     symbol: findRelatedHits
     purpose: load a wiki's routing map and return the top related pages for a query, as ready-to-link page hits
     status: exported
-    body_hash: b8c6cf074f2a8c3e
-    signature_hash: 7a9c8e138158adc8
+    body_hash: 161e1b195f6d3a66
+    signature_hash: 28d27048814c6bf9
   - path: src/lib/wiki/title-match.ts
     symbol: tokenize
     purpose: turn a title or query string into a lowercase, stopword-stripped token set for overlap scoring
@@ -110,7 +110,7 @@ Selecting text in the reader and clicking **Find related**, or a coding agent ca
   purpose="Answer whether a query or selection is already covered by an existing page, without touching source or spawning an agent."
   inputs="A free-text query (a reader's selection or an MCP caller's phrase) plus a resolved WikiTarget"
   outputs="Up to 8 RelatedHit page refs (id, slug, title, url, score), ranked strongest match first"
-  guarantees="Page-authoring read-only — no source-code file is read for matching, no citation graph is traversed, no page is generated, and no agent runs; routing-map load-or-build may persist the map; ranking is deterministic (slug tiebreak)"
+  guarantees="Page-authoring read-only — no source-code file is read for matching, no citation graph is traversed, no page is generated, and no agent runs; the read-only routing-map load-or-build may build a map in memory but does not persist it; ranking is deterministic (slug tiebreak)"
   boundary="Text match of query against page titles only — it does not compare pages to each other by shared code"
 />
 
@@ -127,16 +127,16 @@ Selecting text in the reader and clicking **Find related**, or a coding agent ca
     It calls <Citation path="src/lib/wiki/find-related.ts" symbol="findRelatedHits" /> with `wikiDir` and `query`, and returns `{ related }` as JSON.
   </Step>
   <Step number={4} title="Load or build the routing map">
-    `findRelatedHits` calls <Citation path="src/lib/wiki/routing-map.ts" symbol="loadOrBuildRoutingMap" />, which reads the committed routing map if present or builds and persists it fresh by default — this is the same map every other read operation (capability search, coverage, MCP resources) shares.
+    `findRelatedHits` uses the read-only routing-map load/build path represented by <Citation path="src/lib/wiki/routing-map.ts" symbol="loadOrBuildRoutingMap" />, which reads the committed routing map when current or builds a stable map without persisting it — this is the same routing-map data every other read operation (capability search, coverage, MCP resources) shares.
   </Step>
   <Step number={5} title="Rank with the pure matcher">
-    It calls the pure <Citation path="src/lib/wiki/find-related.ts" symbol="findRelated" /> with `{ limit: 8 }`, then maps each hit's routing-map entry through <Citation path="src/lib/wiki/page-url.ts" symbol="canonicalPageUrl" /> to attach a URL before returning.
+    It calls the pure <Citation path="src/lib/wiki/find-related.ts" symbol="findRelated" /> with the effective limit (defaulting to 8) and optional minimum score, then maps each hit's routing-map entry through <Citation path="src/lib/wiki/page-url.ts" symbol="canonicalPageUrl" /> to attach a URL before returning.
   </Step>
 </StepList>
 
 <Mermaid
   title="Find-related request"
-  caption="No page-authoring occurs after target resolution; loadOrBuildRoutingMap may persist a missing routing map."
+  caption="No page-authoring occurs after target resolution; the read-only routing-map loader does not persist a missing map."
   chart={`sequenceDiagram
   participant Caller as Reader selection / MCP find_related
   participant Route as POST /api/find-related
@@ -148,7 +148,7 @@ Selecting text in the reader and clicking **Find related**, or a coding agent ca
   Route->>Route: validate body, trim query
   Route->>Route: requireProjectTarget (registered cwd)
   Route->>FRH: wikiDir, query
-  FRH->>Map: loadOrBuildRoutingMap
+  FRH->>Map: loadOrBuildRoutingMapReadOnly
   Map-->>FRH: RoutingMap
   FRH->>FR: map, query, limit 8
   FR->>FR: tokenize query and every page title
@@ -177,7 +177,7 @@ Both clear the default minimum score of 0.2, so both are returned, with the firs
 
 ## Defaults: limit and minScore
 
-`findRelated`'s signature defaults to a limit of 5 and a minimum score of 0.2 when its options argument omits them. `findRelatedHits` — the only caller of `findRelated` in the codebase — always passes a limit of 8 and never overrides the minimum score, so in practice **every** caller of `findRelatedHits` gets up to 8 hits, each scoring at least 0.2 overlap.
+`findRelated`'s signature defaults to a limit of 5 and a minimum score of 0.2 when its options argument omits them. `findRelatedHits` defaults its limit to 8, accepts optional `limit` and `minScore` options, and passes the effective limit and optional minimum score to `findRelated`; the HTTP route uses those defaults, while the MCP operation bounds its optional limit to 8. Thus the two shipped callers get up to 8 hits by default, each scoring at least 0.2 overlap unless a different minimum score is supplied.
 
 <Note type="info" title="Looser than dedup, by design">
 `findRelated`'s own comment calls this out directly: it is looser than `findDuplicate` (the expand-path's collision check) — a lower threshold and a ranked list instead of a single best match. `findDuplicate` exists to stop the wiki from generating a near-duplicate page; `findRelated` exists to surface a handful of plausible leads for a human or agent to skim, so it can afford to be generous.
@@ -185,7 +185,7 @@ Both clear the default minimum score of 0.2, so both are returned, with the firs
 
 ## Why page-authoring is read-only — and why that matters
 
-Every step from request validation through `canonicalPageUrl` stays page-authoring read-only: it reads the routing map already on disk, or builds and persists it when absent, and does not write a wiki page. Matching uses page titles only; no source file is opened for the query, no citation-overlap computation is performed, and no coding agent is spawned. That is the whole point of this half of the selection pair: **Find related** answers "is this already documented?" cheaply and instantly, so the far more expensive **Expand** action (a full agent run against the codebase) only runs when the reader actually decides the topic is missing. <CrossLink id="01KWBCV8R9T8SS16NFYF07AHYN" page="The shared expand path" /> covers what happens once a reader crosses that line.
+Every step from request validation through `canonicalPageUrl` stays page-authoring read-only: it reads a current routing map from disk, or builds a stable map in memory when the map is missing or stale, and does not persist it or write a wiki page. Matching uses page titles only; no source file is opened for the query, no citation-overlap computation is performed, and no coding agent is spawned. That is the whole point of this half of the selection pair: **Find related** answers "is this already documented?" cheaply and instantly, so the far more expensive **Expand** action (a full agent run against the codebase) only runs when the reader actually decides the topic is missing. <CrossLink id="01KWBCV8R9T8SS16NFYF07AHYN" page="The shared expand path" /> covers what happens once a reader crosses that line.
 
 ## A different "related" — and why they don't share code
 

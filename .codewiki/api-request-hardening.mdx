@@ -21,7 +21,7 @@ capabilities:
     signature_hash: 84fe8374ba34ebfa
 id: 01KXKQ50QJ0R6FTZTTWCW83P6S
 provenance: outline
-parent: 01KYHBG4J7XYM70V9GFY6YDTBK
+parent: 01KVVYE87WH82JZ5H6F9FZ3025
 ---
 
 Every request under `/api/*` passes through `src/proxy.ts` before it reaches a route handler. This is Next.js 16's `proxy.ts` convention — the renamed successor to `middleware.ts` — and CodeWiki uses it as a single choke point that delegates the rejection decision to `rejectUnsafeCrossOriginRequest`.

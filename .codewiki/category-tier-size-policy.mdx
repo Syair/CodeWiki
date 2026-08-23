@@ -1,0 +1,166 @@
+---
+title: Category tier size policy
+type: module
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-21T22:28:44.194Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: symbol
+    path: src/lib/wiki/categories.ts
+    symbol: DEFAULT_TARGET_ROOT_COUNT
+    body_hash: f211b3d266baba9d
+    signature_hash: e8341fe84c79a841
+  - kind: symbol
+    path: src/lib/wiki/categories.ts
+    symbol: DEFAULT_CATEGORY_BAND
+    body_hash: be742a93038a9878
+    signature_hash: b3e27e8acdccaa96
+  - kind: symbol
+    path: src/lib/wiki/categories.ts
+    symbol: shouldCategorize
+    body_hash: 7be844b17e854467
+    signature_hash: 86c275d7c900a354
+  - kind: symbol
+    path: src/lib/wiki/category-service.ts
+    symbol: categorizeTopLevelPages
+    body_hash: 1379030e3e79442c
+    signature_hash: 88fddebb6503b2a0
+  - kind: symbol
+    path: src/lib/wiki/category-service.ts
+    symbol: rebalanceCategories
+    body_hash: d1ba89e2f41f03a4
+    signature_hash: 8d3711601b870049
+  - kind: symbol
+    path: src/lib/wiki/category-rollup.ts
+    symbol: buildCategoryRollupPrompt
+    body_hash: 0ac5c7ff98ce66ea
+    signature_hash: e0d5ac61b68206f0
+  - kind: symbol
+    path: src/lib/wiki/category-rollup.ts
+    symbol: validateCategoryPlan
+    body_hash: ecf9cae6b9a13c13
+    signature_hash: 81b434e4bda7bed2
+  - kind: symbol
+    path: src/lib/wiki/category-rollup.ts
+    symbol: rollUpCategories
+    body_hash: f0ee1a919f56e615
+    signature_hash: c7160fdcad7b3332
+  - kind: symbol
+    path: src/lib/wiki/categories-rebalance.ts
+    symbol: matchCategories
+    body_hash: c4573da7773f6f58
+    signature_hash: 054262b9b591ed1e
+  - kind: symbol
+    path: src/lib/wiki/category-write.ts
+    symbol: applyRebalance
+    body_hash: 4971e688c562c4b3
+    signature_hash: 95898dc82aa090ad
+  - kind: symbol
+    path: src/lib/wiki/categories.ts
+    symbol: CategorizationPageSummary
+    body_hash: 8723bfbe32814e6a
+    signature_hash: a960610f00aec7bf
+  - kind: symbol
+    path: src/lib/wiki/category-service.ts
+    symbol: categorizationPages
+    body_hash: 5501b4fb35a27a52
+    signature_hash: b8e382fc0aebb7fa
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: roleOf
+    body_hash: ebd854270f9213d3
+    signature_hash: 8c999bc5893e4064
+  - kind: symbol
+    path: src/lib/wiki/category-write.ts
+    symbol: applyCategoryPlan
+    body_hash: 4fbb79da26ad945d
+    signature_hash: 3abf40f41ec8ea40
+capabilities:
+  - path: src/lib/wiki/categories.ts
+    symbol: shouldCategorize
+    purpose: decide whether a top-level Page set is large enough to activate Categories
+    status: exported
+    body_hash: 7be844b17e854467
+    signature_hash: 86c275d7c900a354
+  - path: src/lib/wiki/category-service.ts
+    symbol: categorizeTopLevelPages
+    purpose: seed Categories when the top-level Page count exceeds the activation threshold
+    status: exported
+    body_hash: 1379030e3e79442c
+    signature_hash: 88fddebb6503b2a0
+  - path: src/lib/wiki/category-service.ts
+    symbol: rebalanceCategories
+    purpose: recompute and reconcile Category groupings as top-level Pages change
+    status: exported
+    body_hash: d1ba89e2f41f03a4
+    signature_hash: 8d3711601b870049
+  - path: src/lib/wiki/category-rollup.ts
+    symbol: buildCategoryRollupPrompt
+    purpose: build an agent prompt for grouping Pages into Categories with a child-count band
+    status: exported
+    body_hash: 0ac5c7ff98ce66ea
+    signature_hash: e0d5ac61b68206f0
+  - path: src/lib/wiki/category-rollup.ts
+    symbol: validateCategoryPlan
+    purpose: validate a Category partition and enforce its maximum direct-child count
+    status: exported
+    body_hash: ecf9cae6b9a13c13
+    signature_hash: 81b434e4bda7bed2
+  - path: src/lib/wiki/category-rollup.ts
+    symbol: rollUpCategories
+    purpose: group top-level Pages into validated Category proposals
+    status: exported
+    body_hash: f0ee1a919f56e615
+    signature_hash: c7160fdcad7b3332
+  - path: src/lib/wiki/categories-rebalance.ts
+    symbol: matchCategories
+    purpose: match new Category memberships to existing Categories and identify dissolved shelves
+    status: exported
+    body_hash: c4573da7773f6f58
+    signature_hash: 054262b9b591ed1e
+  - path: src/lib/wiki/category-write.ts
+    symbol: applyRebalance
+    purpose: apply Category changes while reusing, creating, and dissolving shelves
+    status: exported
+    body_hash: 4971e688c562c4b3
+    signature_hash: 95898dc82aa090ad
+id: 01M0K7AXZCEAEYX69V0ZSNXF8W
+provenance: outline
+purpose: Defines when a flat root list becomes a Category tier and how many direct children a Category should carry, distinguishing the hard activation test from the soft lower band and enforced upper ceiling.
+parent: 01KYYF3PBBTFNP4DHGM01KPY76
+---
+
+The Category tier has two separate size policies: an activation threshold for the current top-level candidate set, and a direct-child band for each Category. The threshold is a hard structural gate; the band is an agent-facing target whose upper edge is enforced.
+
+## Activation threshold
+
+`DEFAULT_TARGET_ROOT_COUNT` is `7`. `shouldCategorize` uses a strict greater-than comparison: `pageCount > targetRootCount`. With the default, seven candidates remain flat, while eight candidates activate categorization. <Citation path="src/lib/wiki/categories.ts" symbol="DEFAULT_TARGET_ROOT_COUNT" /> <Citation path="src/lib/wiki/categories.ts" symbol="shouldCategorize" />
+
+The service counts non-Category root Pages plus Pages already filed directly under a Category. Nested descendants do not increase this count. `categorizeTopLevelPages` skips the agent call at or below the threshold; `rebalanceCategories` applies the same skip only when no Category tier exists. <Citation path="src/lib/wiki/category-service.ts" symbol="categorizeTopLevelPages" /> <Citation path="src/lib/wiki/category-service.ts" symbol="rebalanceCategories" />
+
+## Direct-child band
+
+`DEFAULT_CATEGORY_BAND` is `{ min: 2, max: 9 }`. The band measures direct child Pages per Category, including both Area and content Pages; it does not limit the number of Category shelves. <Citation path="src/lib/wiki/categories.ts" symbol="DEFAULT_CATEGORY_BAND" />
+
+`buildCategoryRollupPrompt` presents the range as two to nine Pages per Category and asks the agent to use the fewest shelves that respects it. `validateCategoryPlan` checks that every candidate is assigned exactly once and treats a Category above the ceiling as invalid. <Citation path="src/lib/wiki/category-rollup.ts" symbol="buildCategoryRollupPrompt" /> <Citation path="src/lib/wiki/category-rollup.ts" symbol="validateCategoryPlan" />
+
+<Note type="info" title="The floor is advisory">A Category below `min` is not rejected by rollup validation. The floor is a signal for later rebalance, while `max` is the hard ceiling.</Note>
+
+## Rollup versus rebalance
+
+`rollUpCategories` applies the default band when no custom band is supplied. A proposal with more than nine direct children produces a validation error, causing the agent-validation loop to retry and ultimately fail if the ceiling is not corrected. A one-Page Category can pass the size validation if its partition is otherwise valid. <Citation path="src/lib/wiki/category-rollup.ts" symbol="rollUpCategories" /> <Citation path="src/lib/wiki/category-rollup.ts" symbol="validateCategoryPlan" />
+
+`rebalanceCategories` reuses that same rollup and ceiling. An existing Category tier is maintained even when its candidate set has fallen to seven or fewer Pages, so the root-count gate does not dissolve the tier automatically. The resulting proposals are matched to existing Categories; unclaimed existing shelves are marked for dissolution and changed groupings may reuse one existing identity. <Citation path="src/lib/wiki/category-service.ts" symbol="rebalanceCategories" /> <Citation path="src/lib/wiki/categories-rebalance.ts" symbol="matchCategories" /> <Citation path="src/lib/wiki/category-write.ts" symbol="applyRebalance" />
+
+<WorkedExample title="Default boundary cases" takeaway="Activation starts at eight candidates, but shelf sizing rejects only the upper overflow.">
+With defaults:
+
+- `shouldCategorize(7)` returns `false`; the wiki stays flat.
+- `shouldCategorize(8)` returns `true`; the rollup may create Categories.
+- A proposed Category with ten direct child Pages violates the ceiling and is rejected for correction.
+- A proposed Category with one direct child is below the floor but is not rejected solely for that reason; rebalance decides whether the new grouping keeps, combines, or dissolves the shelf.
+</WorkedExample>
+
+The request lifecycle is covered by <CrossLink id="01KYYE93TFRK779Z21AE6E1PJV" page="Category rebalance request" />; the migration command is covered by <CrossLink id="01KXKQV6VDFEJ4PDWAFHWF7FRH" page="Category migration script" />.

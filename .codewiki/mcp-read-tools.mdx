@@ -1,0 +1,305 @@
+---
+title: MCP read tools
+type: module
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-21T22:38:59.823Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: file
+    path: src/lib/mcp/tools/read-tools.ts
+    body_hash: 2c1376a4ad0bcdcc
+  - kind: symbol
+    path: src/lib/mcp/tools/read-tools.ts
+    symbol: registerReadTools
+    body_hash: 6dd9dcc7164c00ba
+    signature_hash: 87a02802a9fa46f5
+  - kind: symbol
+    path: src/lib/mcp/server.ts
+    symbol: createCodewikiMcpServer
+    body_hash: f265035b07924d35
+    signature_hash: e98514fe9c786419
+  - kind: symbol
+    path: src/lib/mcp/tool-registration.ts
+    symbol: addTool
+    body_hash: 64bb59aa283c09b7
+    signature_hash: 7d8d3ad9a3ae8533
+  - kind: symbol
+    path: src/lib/mcp/tool-registration.ts
+    symbol: guard
+    body_hash: b581e1efd3297931
+    signature_hash: 3f83fa69479d1143
+  - kind: symbol
+    path: src/lib/mcp/tool-registration.ts
+    symbol: errorResult
+    body_hash: 80e92d859610edd9
+    signature_hash: 3e8460ce6236b91c
+  - kind: symbol
+    path: src/lib/mcp/tool-registration.ts
+    symbol: text
+    body_hash: cd039ea0f25eced7
+    signature_hash: c52ef1b9c2f6247d
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: resolveAgentWikiTarget
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: findRelatedOp
+    body_hash: 3a2eadb1ac7a1277
+    signature_hash: aae6f0e919b01c0e
+  - kind: symbol
+    path: src/lib/wiki/find-related.ts
+    symbol: findRelatedHits
+    body_hash: 161e1b195f6d3a66
+    signature_hash: 28d27048814c6bf9
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: capabilitySearchOp
+    body_hash: 43f0cad5c9f53300
+    signature_hash: 11b7c1a3f5c6c31c
+  - kind: symbol
+    path: src/lib/wiki/capability-search.ts
+    symbol: capabilitySearchHits
+    body_hash: b6f1841b1f9037a0
+    signature_hash: 0ea76ed9d7f271e1
+  - kind: symbol
+    path: src/lib/wiki/capability-search.ts
+    symbol: searchCapabilities
+    body_hash: 74bd80cfd1a90921
+    signature_hash: c047a45f50cc58b8
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: getPageOp
+    body_hash: ee59a21e30e952fe
+    signature_hash: dd892fcdb9ae4837
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: getRoutingMapOp
+    body_hash: fb304a23a914bb72
+    signature_hash: e8d73aa5b18c3bb8
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: slimRoutingMap
+    body_hash: 45b917a989d2ffb9
+    signature_hash: 50e4e6b96113e77c
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: loadOrBuildRoutingMapReadOnly
+    body_hash: 6ed7f74c09cf2f23
+    signature_hash: 44d64d96d11d5e31
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: getSourceOp
+    body_hash: e7ef90b9b3642fb5
+    signature_hash: 646bdd29b720f4e0
+  - kind: symbol
+    path: src/lib/source/window.ts
+    symbol: parseLineRange
+    body_hash: e3c582489aba7876
+    signature_hash: 48f97676febc9dc8
+  - kind: symbol
+    path: src/lib/source/window.ts
+    symbol: openSourceWindow
+    body_hash: 7c5157eb6d371ec3
+    signature_hash: 871584e0e0363b24
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: citingPagesFor
+    body_hash: 4d49547e12702385
+    signature_hash: 57e71c94cb87ca15
+  - kind: symbol
+    path: src/lib/wiki/authoring-guide.ts
+    symbol: buildAuthoringGuide
+    body_hash: 9fbeae1b3f9a75bc
+    signature_hash: 73ff073ecf3a590f
+capabilities:
+  - path: src/lib/mcp/tools/read-tools.ts
+    symbol: registerReadTools
+    purpose: register the MCP read tools on a CodeWiki server
+    status: exported
+    body_hash: 6dd9dcc7164c00ba
+    signature_hash: 87a02802a9fa46f5
+  - path: src/lib/mcp/server.ts
+    symbol: createCodewikiMcpServer
+    purpose: create the CodeWiki MCP server with read resources and tools
+    status: exported
+    body_hash: f265035b07924d35
+    signature_hash: e98514fe9c786419
+  - path: src/lib/mcp/tool-registration.ts
+    symbol: addTool
+    purpose: register a typed MCP tool with input and output schemas
+    status: exported
+    body_hash: 64bb59aa283c09b7
+    signature_hash: 7d8d3ad9a3ae8533
+  - path: src/lib/mcp/tool-registration.ts
+    symbol: guard
+    purpose: turn tool callback failures into isError results
+    status: exported
+    body_hash: b581e1efd3297931
+    signature_hash: 3f83fa69479d1143
+  - path: src/lib/mcp/tool-registration.ts
+    symbol: errorResult
+    purpose: create an MCP error result with a text message
+    status: exported
+    body_hash: 80e92d859610edd9
+    signature_hash: 3e8460ce6236b91c
+  - path: src/lib/mcp/tool-registration.ts
+    symbol: text
+    purpose: wrap a human-readable summary in MCP text content
+    status: exported
+    body_hash: cd039ea0f25eced7
+    signature_hash: c52ef1b9c2f6247d
+  - path: src/lib/mcp/operations.ts
+    symbol: resolveAgentWikiTarget
+    purpose: resolve a headless agent cwd and wiki directory
+    status: exported
+  - path: src/lib/mcp/operations.ts
+    symbol: findRelatedOp
+    purpose: route related-page search through a selected target
+    status: exported
+    body_hash: 3a2eadb1ac7a1277
+    signature_hash: aae6f0e919b01c0e
+  - path: src/lib/wiki/find-related.ts
+    symbol: findRelatedHits
+    purpose: rank existing wiki pages related to free-text query
+    status: exported
+    body_hash: 161e1b195f6d3a66
+    signature_hash: 28d27048814c6bf9
+  - path: src/lib/mcp/operations.ts
+    symbol: capabilitySearchOp
+    purpose: route capability search through a selected target
+    status: exported
+    body_hash: 43f0cad5c9f53300
+    signature_hash: 11b7c1a3f5c6c31c
+  - path: src/lib/wiki/capability-search.ts
+    symbol: capabilitySearchHits
+    purpose: find reusable code capabilities and classify source drift
+    status: exported
+    body_hash: b6f1841b1f9037a0
+    signature_hash: 0ea76ed9d7f271e1
+  - path: src/lib/wiki/capability-search.ts
+    symbol: searchCapabilities
+    purpose: rank and deduplicate reusable capabilities by intent words
+    status: exported
+    body_hash: 74bd80cfd1a90921
+    signature_hash: c047a45f50cc58b8
+  - path: src/lib/mcp/operations.ts
+    symbol: getPageOp
+    purpose: load a wiki page by slug or immutable id
+    status: exported
+    body_hash: ee59a21e30e952fe
+    signature_hash: dd892fcdb9ae4837
+  - path: src/lib/mcp/operations.ts
+    symbol: getRoutingMapOp
+    purpose: return a bounded slimmed wiki navigation map
+    status: exported
+    body_hash: fb304a23a914bb72
+    signature_hash: e8d73aa5b18c3bb8
+  - path: src/lib/wiki/routing-map.ts
+    symbol: slimRoutingMap
+    purpose: project routing data into the agent-facing navigation contract
+    status: exported
+    body_hash: 45b917a989d2ffb9
+    signature_hash: 50e4e6b96113e77c
+  - path: src/lib/wiki/routing-map.ts
+    symbol: loadOrBuildRoutingMapReadOnly
+    purpose: read or rebuild the routing map without persisting a cache
+    status: exported
+    body_hash: 6ed7f74c09cf2f23
+    signature_hash: 44d64d96d11d5e31
+  - path: src/lib/mcp/operations.ts
+    symbol: getSourceOp
+    purpose: route source-window reads and attach citing pages
+    status: exported
+    body_hash: e7ef90b9b3642fb5
+    signature_hash: 646bdd29b720f4e0
+  - path: src/lib/source/window.ts
+    symbol: parseLineRange
+    purpose: parse an inclusive source line range
+    status: exported
+    body_hash: e3c582489aba7876
+    signature_hash: 48f97676febc9dc8
+  - path: src/lib/source/window.ts
+    symbol: openSourceWindow
+    purpose: read a bounded current-source window around lines or a symbol
+    status: exported
+    body_hash: 7c5157eb6d371ec3
+    signature_hash: 871584e0e0363b24
+  - path: src/lib/wiki/routing-map.ts
+    symbol: citingPagesFor
+    purpose: find wiki pages that cite a source file
+    status: exported
+    body_hash: 4d49547e12702385
+    signature_hash: 57e71c94cb87ca15
+  - path: src/lib/wiki/authoring-guide.ts
+    symbol: buildAuthoringGuide
+    purpose: build the shared CodeWiki authoring guide
+    status: exported
+    body_hash: 9fbeae1b3f9a75bc
+    signature_hash: 73ff073ecf3a590f
+id: 01M0K7ZDFV096FVD6FHJY4QCWK
+provenance: outline
+purpose: Index the transport-facing read surface registered by registerReadTools, including its validated inputs, structured outputs, target selection, delegation boundaries, and error mapping without duplicating the existing navigation, capability, search, or Source window narratives.
+parent: 01M0K7WKFGKXVP0H3AM8PYT05D
+---
+
+`registerReadTools` is the transport-facing read module. It registers six MCP tools with validated schemas, delegates domain work to the operation layer, and converts each result into MCP content. <Citation path="src/lib/mcp/tools/read-tools.ts" symbol="registerReadTools" /> The server always calls it; read-only mode only suppresses the separate write registrations. <Citation path="src/lib/mcp/server.ts" symbol="createCodewikiMcpServer" /> See <CrossLink id="01KX0CSNGJXK8F14YMVJGJ1WHW" page="MCP server request handling" /> for the surrounding server lifecycle.
+
+<DataShape name="MCP read result" description="The common envelope returned by registered read callbacks.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| `content` | text blocks | Short human-readable summary | `No related pages.` |
+| `structuredContent` | object, when declared | Machine-readable tool contract | `{ related: [] }` |
+| `isError` | optional boolean | The operation could not complete | `true` |
+</DataShape>
+
+## Registration and target boundary
+
+`addTool` binds each name, schema, and handler to `server.registerTool`. Runtime schema validation happens at the MCP boundary, while `guard` catches failures from the handler. Caller-facing target errors and unexpected exceptions become `isError: true`; `errorResult` is also used for explicit misses and domain failures. <Citation path="src/lib/mcp/tool-registration.ts" symbol="addTool" /> <Citation path="src/lib/mcp/tool-registration.ts" symbol="guard" /> <Citation path="src/lib/mcp/tool-registration.ts" symbol="errorResult" /> Short summaries are wrapped by `text`. <Citation path="src/lib/mcp/tool-registration.ts" symbol="text" /> The shared branchable envelope is described in <CrossLink id="01KX7PFTF5QT3WD73FKF16206N" page="The action-result envelope" />.
+
+Five tools accept optional `cwd`: `find_related`, `capability_search`, `get_page`, `get_routing_map`, and `get_source`. Their handlers rename it to `callCwd` and pass it to the operation, which resolves `cwd ?? CODEWIKI_TARGET ?? process.cwd()` and pairs it with either an in-repository `.codewiki` directory or the absolute `CODEWIKI_TARGET` and `CODEWIKI_WIKI_DIR` configuration. The resolver validates that the wiki directory exists and rejects a per-call path that conflicts with the configured source root. <Citation path="src/lib/mcp/operations.ts" symbol="resolveAgentWikiTarget" />
+
+## `find_related`
+
+Inputs are a non-empty `query`, optional integer `limit` from 1 through 50, and optional `cwd`. The handler delegates to `findRelatedOp`, which resolves the selected wiki and calls `findRelatedHits`. <Citation path="src/lib/mcp/operations.ts" symbol="findRelatedOp" /> <Citation path="src/lib/wiki/find-related.ts" symbol="findRelatedHits" />
+
+The structured output is `{ related }`. Each item contains `id`, `slug`, `title`, `url`, and numeric `score`. The operation defaults to eight results, caps the request at 50, ranks title-token overlap deterministically, and returns an empty array when no page matches. This is retrieval-only; the broader selection and navigation narrative is in <CrossLink id="01KY2SYWS3HW2X7M9QV876EN4N" page="Find-related retrieval" />.
+
+## `capability_search`
+
+Inputs are a non-empty intent-word `query`, optional integer `limit` from 1 through 50, and optional `cwd`. `capabilitySearchOp` forwards both resolved paths: the wiki directory supplies capabilities, while the source root is used for drift verification. <Citation path="src/lib/mcp/operations.ts" symbol="capabilitySearchOp" /> <Citation path="src/lib/wiki/capability-search.ts" symbol="capabilitySearchHits" />
+
+The structured output is `{ capabilities }`. Each item contains `path`, `symbol`, `purpose`, `status`, owning `page`, `score`, `stale`, `driftState`, and `verifiable`. `searchCapabilities` matches the authored purpose plus a camel-case-split symbol name, ranks by overlap, and deduplicates by `path#symbol`. <Citation path="src/lib/wiki/capability-search.ts" symbol="searchCapabilities" />
+
+The default is eight results and the hard maximum is 50. Candidates are over-fetched before drift filtering, broken references are suppressed, and stale or unknown anchors remain visible with verification flags. `status: "internal"` means the caller should export and reuse the function rather than rewrite it. See <CrossLink id="01KX7P5V6ZNAXH4YGWJHY0R1HE" page="The capability reuse loop" />.
+
+## `get_page`
+
+Inputs are a non-empty `ref` and optional `cwd`. `getPageOp` first treats the reference as a slug, then consults the routing map to resolve an immutable page id. <Citation path="src/lib/mcp/operations.ts" symbol="getPageOp" />
+
+Success returns `slug`, nullable `id`, `title`, `type`, and the MDX `body`; the parsed frontmatter is used internally but is not emitted. The text content is a heading followed by the body. A missing page or an unreadable page artifact becomes an `isError` result with a caller-facing message. Page identity and forest placement belong to <CrossLink id="01M06QZPTZ4T9C99QDX94B18FP" page="Page context and navigation" />.
+
+## `get_routing_map`
+
+Inputs are optional integer `limit` from 1 through 50, optional `offset` from 0 through 1,000,000, optional `filter` up to 200 characters, and optional `cwd`. `getRoutingMapOp` reads the selected wiki through `loadOrBuildRoutingMapReadOnly`, projects it with `slimRoutingMap`, sorts pages by slug and id, then applies filtering and slicing. <Citation path="src/lib/mcp/operations.ts" symbol="getRoutingMapOp" /> <Citation path="src/lib/wiki/routing-map.ts" symbol="loadOrBuildRoutingMapReadOnly" /> <Citation path="src/lib/wiki/routing-map.ts" symbol="slimRoutingMap" />
+
+The structured output contains `version`, `pages`, and `pagination`. Each page preserves `id`, `slug`, `path`, `url`, `title`, `type`, `purpose`, optional `role`, `parent`, `provenance`, file-level `references`, and slimmed `capabilities`. Pagination reports `limit`, `offset`, filtered `total`, `hasMore`, `nextOffset`, and normalized `filter`.
+
+The filter is case-insensitive over page identity, path, title, type, and purpose. A missing or stale derived map is rebuilt in memory without publishing a cache. Reverse indexes, citation-unit arrays, and capability drift hashes are intentionally absent; source-to-page lookup belongs to `get_source`.
+
+## `get_source`
+
+Inputs are a required project-relative `path`, optional `symbol`, optional `lines` matching the inclusive `N-M` grammar, and optional `cwd`. `parseLineRange` converts the range before `getSourceOp` calls the shared source primitive. <Citation path="src/lib/source/window.ts" symbol="parseLineRange" /> <Citation path="src/lib/mcp/operations.ts" symbol="getSourceOp" />
+
+Success returns `path`, `ext`, `symbol`, nullable `symbolLine`, `startLine`, `endLine`, `totalLines`, raw `body`, `truncated`, `byteCapped`, and `citedBy` entries containing `slug` and `title`. `citedBy` comes from the routing map reverse index through `citingPagesFor`, without rescanning page references. <Citation path="src/lib/wiki/routing-map.ts" symbol="citingPagesFor" />
+
+`openSourceWindow` enforces the source boundary and applies the window rules: an explicit range wins over a symbol, a resolved symbol opens five lines above and 30 below, and a symbol miss or overlong symbol degrades to the capped file. The raw read is byte-capped at 200,000 bytes and the returned window is capped at 600 lines. `truncated` is always true when content is cut; `byteCapped` distinguishes an unreachable file tail from a pageable line window. <Citation path="src/lib/source/window.ts" symbol="openSourceWindow" />
+
+Domain failures use one of `not-found`, `is-directory`, `not-readable`, `extension-not-allowed`, or `escapes-root`. The handler turns a failed source result into an `isError` response containing the message and code; `guard` handles target-resolution and unexpected failures. The invariant-bearing primitive is documented in <CrossLink id="01KX7P7BH0MM7NP7BXM9SYFNJA" page="Source window primitive" />.
+
+## `get_authoring_guide`
+
+This tool takes an empty object and no `cwd`; the guide is target-independent. Its handler calls `buildAuthoringGuide` directly and returns only text `content`, with no `structuredContent` or output schema. <Citation path="src/lib/wiki/authoring-guide.ts" symbol="buildAuthoringGuide" /> `guard` still maps guide-generation failures into the common error envelope.
+
+Together, these registrations give an agent a stable read surface for orientation, page retrieval, capability reuse, and verification while leaving navigation, source safety, and authoring narratives to their dedicated pages.

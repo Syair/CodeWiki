@@ -1,8 +1,8 @@
 ---
 title: Graph route entry
 type: flow
-generated_at_sha: 202f104
-generated_at: 2026-08-03T00:44:36.031Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:02.429Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -21,7 +21,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/target.ts
     symbol: resolveAppWikiTarget
-    body_hash: fc8ec02d55f27cdd
+    body_hash: 134ba0478e48b1e5
     signature_hash: 5bcfef47f6da87a6
   - kind: symbol
     path: src/lib/wiki/page-graph.ts
@@ -58,7 +58,7 @@ capabilities:
     symbol: resolveAppWikiTarget
     purpose: resolve which codebase/wiki directory the running app process is currently pointed at, honouring the project switcher and outputPath overrides
     status: exported
-    body_hash: fc8ec02d55f27cdd
+    body_hash: 134ba0478e48b1e5
     signature_hash: 5bcfef47f6da87a6
   - path: src/lib/wiki/page-graph.ts
     symbol: buildPageGraphData
@@ -86,7 +86,7 @@ parent: 01KX7PFNH95EF42Y5ZBTCSN8FF
 
 <StepList>
 <Step number={1} title="Resolve the WikiTarget">
-`GraphPage` calls <Citation path="src/lib/wiki/target.ts" symbol="resolveAppWikiTarget" /> to get `{ cwd, wikiDir }` for whichever codebase the app process is currently pointed at — honouring the top-bar project switcher and any `outputPath` override. This is the same GUI-facing resolver every other `/wiki/*` route uses; see <CrossLink id="01KWBD2EFZC94VR7PJ69E4ESYG" page="WikiTarget — { cwd, wikiDir }" /> for the full resolution chain.
+`GraphPage` calls <Citation path="src/lib/wiki/target.ts" symbol="resolveAppWikiTarget" /> once at the request/render boundary to get a frozen `{ cwd, wikiDir }` snapshot for whichever codebase the app process is currently pointed at via the top-bar project switcher. In the no-override path, the resolver reads the current project once, so a later project-switcher change in another tab cannot move downstream readers onto a different target during this render; it still honours any `outputPath` override. This is the same GUI-facing resolver every other `/wiki/*` route uses; see <CrossLink id="01KWBD2EFZC94VR7PJ69E4ESYG" page="WikiTarget — { cwd, wikiDir }" /> for the full resolution chain.
 </Step>
 <Step number={2} title="Read the URL view state">
 In parallel with step 1, the component awaits `searchParams` as a `Record<string, string | string[] | undefined>`. It converts that record with `searchParamsFrom` and parses the complete URL state — `focus`, `file`, `query`, type filters, drift, overlap, and hull toggles — with `parseGraphState(..., TYPE_ORDER)`. Both awaits still run together via `Promise.all`, so target resolution and request-state reading are concurrent.

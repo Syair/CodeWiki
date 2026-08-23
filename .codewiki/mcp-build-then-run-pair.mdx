@@ -1,11 +1,11 @@
 ---
 title: MCP build-then-run pair
 type: module
-generated_at_sha: 7f8ada2
-generated_at: 2026-08-03T06:01:26.108Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T08:22:23.218Z
 generated_by:
-  agent_id: direct
-  version: null
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: scripts/build-mcp.mjs
@@ -27,7 +27,7 @@ references:
     body_hash: 423f61161fb5b1c1
   - kind: file
     path: package.json
-    body_hash: 3ec1741d1cea2365
+    body_hash: cc3d29f5e55f43ec
   - kind: symbol
     path: bin/codewiki-mcp.mjs
     symbol: fail
@@ -72,11 +72,7 @@ references:
 id: 01KYHBFEDAHEWMPT4QAGKJC1XV
 provenance: outline
 purpose: Documents how the standalone `codewiki-mcp` stdio server (ADR-0020) is built and started, spanning scripts/build-mcp.mjs and bin/codewiki-mcp.mjs. build-mcp.mjs esbuild-bundles src/lib/mcp/main.ts (with lib/wiki inlined) into a single ESM artifact at dist/mcp/server.mjs, keeps t…
-parent: 01KY44PY8FWM73B2HB4GT3MG76
-verified_at_sha: f27be49
-verified_at: 2026-08-03T04:51:07.348Z
-verified_by: direct
-verified_source_clean: false
+parent: 01M0K7WKFGKXVP0H3AM8PYT05D
 ---
 
 The `codewiki-mcp` binary an agent spawns over stdio is not built from source at run time — it is a single pre-bundled file. **scripts/build-mcp.mjs** produces that file, and **bin/codewiki-mcp.mjs** is the thin shim npm actually points its `bin` entry at, which loads it. Together they are the build-then-run pair behind ADR-0020's live endpoint.
@@ -93,7 +89,7 @@ The `codewiki-mcp` binary an agent spawns over stdio is not built from source at
 
 The Next.js app has its own standalone server build (`dist/server.js`, via `prepare-standalone.mjs`), but the MCP live endpoint has to run **without** the Next runtime — an agent spawning `codewiki-mcp` shouldn't have to boot a web server to get a stdio pipe. So `build-mcp.mjs` produces an independent artifact from the same source tree, inlining `src/lib/mcp/main.ts` and the whole `lib/wiki` subgraph it pulls in.
 
-This is the last step of the packaging pipeline, run via `build:dist`:
+This is the last step of the full packaging pipeline run via `build:dist`; the package also exposes `build:mcp` for invoking `scripts/build-mcp.mjs` directly:
 
 <Mermaid
   title="build:dist pipeline"

@@ -1,0 +1,186 @@
+---
+title: Agent output collection
+type: module
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-21T14:52:25.303Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: file
+    path: src/lib/agents/collect.ts
+    body_hash: 1144e3ab94cca7c6
+  - kind: symbol
+    path: src/lib/agents/collect.ts
+    symbol: collectAgentOutput
+    body_hash: 0269001cc735d5d9
+    signature_hash: 544ed7e4b3305698
+  - kind: symbol
+    path: src/lib/agents/collect.ts
+    symbol: CollectOptions
+    body_hash: 697d33685f1dd4d3
+    signature_hash: 5dff5dcb6b372231
+  - kind: symbol
+    path: src/lib/agents/collect.ts
+    symbol: CollectResult
+    body_hash: 1c4501f772669a3b
+    signature_hash: 9eb02bffd454d88f
+  - kind: symbol
+    path: src/lib/agents/collect.ts
+    symbol: AgentOutputLimitError
+    body_hash: 7d0d09f471725e0e
+    signature_hash: 265e877777074b57
+  - kind: symbol
+    path: src/lib/agents/collect.ts
+    symbol: MAX_STDOUT_CHARS
+    body_hash: 92f23f66832e9ed1
+    signature_hash: 022743e3f1f40643
+  - kind: symbol
+    path: src/lib/agents/collect.ts
+    symbol: MAX_STDERR_CHARS
+    body_hash: cfc921b9c0a62d5e
+    signature_hash: 79b1f00a4907a7b4
+  - kind: file
+    path: src/lib/agents/agent.ts
+    body_hash: 9e1f8ca43af24cab
+  - kind: symbol
+    path: src/lib/agents/agent.ts
+    symbol: createCliAgent
+    body_hash: 67b0b9de7e3bdefe
+    signature_hash: 2e6791aef415023d
+  - kind: symbol
+    path: src/lib/agents/agent.ts
+    symbol: AgentResult
+    body_hash: beecdba5187fd4c6
+    signature_hash: 50d77c5247cc3df1
+  - kind: file
+    path: src/lib/wiki/outline-run.ts
+    body_hash: e670d09d30aeca93
+  - kind: file
+    path: src/lib/wiki/generate-page.ts
+    body_hash: 3b773ca9ec1828b2
+capabilities:
+  - path: src/lib/agents/collect.ts
+    symbol: collectAgentOutput
+    purpose: collect bounded child-process stdout and stderr with live stdout delivery, cancellation, and a stable result
+    status: exported
+    body_hash: 0269001cc735d5d9
+    signature_hash: 544ed7e4b3305698
+  - path: src/lib/agents/collect.ts
+    symbol: AgentOutputLimitError
+    purpose: identify a child-process run rejected because stdout exceeded its output cap
+    status: exported
+    body_hash: 7d0d09f471725e0e
+    signature_hash: 265e877777074b57
+  - path: src/lib/agents/agent.ts
+    symbol: createCliAgent
+    purpose: create a CLI agent adapter that returns bounded process output and forwards progress and cancellation
+    status: exported
+    body_hash: 67b0b9de7e3bdefe
+    signature_hash: 2e6791aef415023d
+id: 01M0JDESCY6E0K19J5MXSDME20
+provenance: outline
+purpose: "Explains the shared bounded stdio collector used by outline and per-page generation: stdout is the product and streams to progress callbacks, stderr is retained only up to a diagnostic cap, cancellation terminates the child, and terminal events resolve or reject a stable result…"
+parent: 01KY44PY8FWM73B2HB4GT3MG76
+---
+
+`collectAgentOutput` is the shared bounded stdio collector for spawned CLI agents. <Citation path="src/lib/agents/collect.ts" symbol="collectAgentOutput" /> It retains stdout as the product, streams each stdout data chunk to progress consumers, keeps only a diagnostic-sized stderr head, and arbitrates cancellation, failure, and process completion without allowing runaway buffers.
+
+<AtAGlance
+  purpose="Collect a spawned CLI agent's output without unbounded memory growth."
+  inputs="A child process plus optional AbortSignal, onChunk callback, and stream caps"
+  outputs="CollectResult on close, or a rejection for child error or stdout overflow"
+  guarantees="One terminal outcome, SIGTERM on cancellation and stdout overflow, bounded stderr retention"
+  boundary="Transport collection only; exit-code interpretation and page validation stay with callers"
+/>
+
+## Boundary and call path
+
+The collector receives a `ChildProcess` and optional `CollectOptions`. <Citation path="src/lib/agents/collect.ts" symbol="CollectOptions" /> The outline and per-page generation pipelines reach it through `createCliAgent`, which forwards the caller's `signal` and `onChunk` options to the collector. <Citation path="src/lib/agents/agent.ts" symbol="createCliAgent" /> The caller files are <Citation path="src/lib/wiki/outline-run.ts" /> and <Citation path="src/lib/wiki/generate-page.ts" />.
+
+The collector does not schedule agents, validate MDX, interpret nonzero exit codes, or publish pages. Concurrency belongs to <CrossLink id="01KY3X2XCHH178DZBVGFABW9BJ" page="Agent capacity pool" />, while the broader planning and publication lifecycles belong to <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" /> and <CrossLink id="01M06TJKST6414H2HC8Y1BR3B1" page="Page generation & publication" />.
+
+<Mermaid
+  title="Collector terminal paths"
+  caption="Stdout stays live until a terminal event; overflow rejects, cancellation kills and waits for close, and ordinary close resolves the stable result."
+  chart={`sequenceDiagram
+  participant P as Outline or page pipeline
+  participant A as CLI adapter
+  participant C as Collector
+  participant X as Child CLI
+
+  P->>A: invoke prompt with signal and onChunk
+  A->>X: spawn and pipe stdin
+  A->>C: collectAgentOutput child and options
+  X-->>C: stdout data
+  C-->>P: onChunk stdout chunk
+  X-->>C: stderr data
+  Note over C: Retain only the stderr head
+  alt stdout cap crossed
+    C->>X: kill with SIGTERM
+    C-->>A: reject AgentOutputLimitError
+    A-->>P: propagate rejection
+  else signal aborts
+    C->>X: kill with SIGTERM
+    X-->>C: close with code or null
+    C-->>A: resolve CollectResult
+    A-->>P: caller maps cancellation
+  else child closes
+    X-->>C: close with code or null
+    C-->>A: resolve CollectResult
+    A-->>P: return AgentResult
+  end`}
+/>
+
+## Stream caps
+
+The default limits are `MAX_STDOUT_CHARS`, 10 MiB, and `MAX_STDERR_CHARS`, 1 MiB. <Citation path="src/lib/agents/collect.ts" symbol="MAX_STDOUT_CHARS" /> <Citation path="src/lib/agents/collect.ts" symbol="MAX_STDERR_CHARS" /> Callers can override either cap through `CollectOptions`.
+
+| Stream | Default | Contract |
+| --- | ---: | --- |
+| `stdout` | 10 MiB | Retain the product and reject if accumulated length crosses the cap |
+| `stderr` | 1 MiB | Retain the diagnostic head and append a truncation marker when the cap is crossed |
+
+The limits compare accumulated JavaScript string length after UTF-8 decoding. They are a rough byte-safety approximation rather than exact byte quotas, but they bound the memory held by the collector.
+
+### Stdout product and live chunks
+
+For every stdout `data` event, the collector decodes the buffer, appends it to `stdout`, and immediately calls `onChunk` with that same string. Callbacks receive process data chunks, not reconstructed lines, so progress UIs can update before the child exits.
+
+The cap check runs after the append and callback. A chunk that crosses the threshold is therefore delivered once, then the collector marks itself settled, sends `SIGTERM`, and rejects with `AgentOutputLimitError`. <Citation path="src/lib/agents/collect.ts" symbol="AgentOutputLimitError" /> No later stdout chunk is retained or delivered.
+
+### Stderr diagnostic head
+
+Stderr is not allowed to fail an otherwise completed run. Until the cap is crossed, each stderr data chunk is appended normally. When the accumulated length exceeds `maxStderrChars`, the collector keeps `stderr.slice(0, maxStderrChars)` and appends the marker `\n…[stderr truncated]`.
+
+A `stderrTruncated` flag then discards every later stderr chunk. The marker is diagnostic metadata beyond the retained head; stderr overflow still allows the child’s `close` event to resolve the result.
+
+## Cancellation and terminal events
+
+The local kill helper calls `child.kill("SIGTERM")` and ignores errors from a child that is already dead. If the supplied `AbortSignal` is already aborted, the collector kills immediately. Otherwise it registers a one-shot `abort` listener.
+
+Cancellation does not directly reject the promise. It requests termination and waits for the child’s `close` event, so the result still follows the normal terminal shape with whatever exit code the platform reports.
+
+The internal settled state makes all terminal paths single-shot. `settle()` sets `settled = true` and removes the abort listener; subsequent stdout, stderr, error, or close events become no-ops. This cleanup also prevents a late abort from trying to kill a process after the collector has already finished.
+
+A stdout overflow settles before killing and rejecting, so a later `close` event cannot resolve the same promise. A child `error` event settles and rejects with the original error. It does not synthesize a `CollectResult`, and any later `close` event is ignored.
+
+A child `close` event is the normal resolution path. It settles and resolves even when the exit code is nonzero; callers decide whether that code represents success, cancellation, or failure.
+
+## Result contract at the CLI boundary
+
+`CollectResult` is the stable three-field object returned after `close`. <Citation path="src/lib/agents/collect.ts" symbol="CollectResult" />
+
+<DataShape name="CollectResult" description="The bounded process result consumed by the CLI agent adapter.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| `stdout` | `string` | All retained product output, up to the stdout cap | `"partial MDX..."` |
+| `stderr` | `string` | Retained diagnostic head, possibly ending with the truncation marker | `"warning\n…[stderr truncated]"` |
+| `code` | `number \| null` | The `close` event's exit code; it may be nonzero or null | `0`, `143`, or `null` |
+</DataShape>
+
+`code` is nullable because a process terminated by a signal may not provide a normal numeric exit code. The collector preserves that distinction instead of converting it to an invented value.
+
+`createCliAgent` awaits the collector, spreads the three fields into `AgentResult`, and adds CLI invocation telemetry. <Citation path="src/lib/agents/agent.ts" symbol="AgentResult" /> <Citation path="src/lib/agents/agent.ts" symbol="createCliAgent" /> A collector rejection remains a rejected `invoke` promise, including `AgentOutputLimitError` and child errors; the adapter does not turn either into a misleading successful result.
+
+For resolved results, the CLI adapter maps code `0` to `completed`, code `143` to `cancelled`, and every other code, including `null`, to `error` in its telemetry. The outline and page-generation callers additionally inspect their own abort signal so a SIGTERM cancellation can be presented as cancellation rather than an ordinary agent failure.

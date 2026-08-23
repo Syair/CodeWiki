@@ -22,7 +22,7 @@ references:
 id: 01KYY8QV5YGNBC0QGMDGA7RCBV
 provenance: outline
 purpose: Documents how a root layout failure is converted into an isolated fallback document, including error logging, theme restoration, diagnostic rendering, and the retry action.
-parent: 01KXHNWGXC713YC2YYDSJDR396
+parent: 01M0JE2Z89T0D85V0ZY0EM67V2
 ---
 
 Root layout failure recovery is the last-resort path for when `RootLayout` cannot produce the application document. The client-side `GlobalError` receives the framework error and reset contract, constructs an isolated fallback document, restores the theme before paint, reports the failure, displays diagnostics, and delegates retry to the supplied callback. <Citation path="src/app/global-error.tsx" symbol="GlobalError" /> <Citation path="src/app/layout.tsx" symbol="RootLayout" />

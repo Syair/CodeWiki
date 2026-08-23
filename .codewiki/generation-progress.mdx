@@ -1,0 +1,194 @@
+---
+title: Generation progress
+type: module
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T10:15:04.398Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: symbol
+    path: src/components/wiki/generation-progress.tsx
+    symbol: GenerationProgress
+    body_hash: c52cac1b71c0371f
+    signature_hash: 9151aa99708794de
+  - kind: symbol
+    path: src/lib/wiki/gen-events.ts
+    symbol: GenProgress
+    body_hash: d85edce41b7bdff0
+    signature_hash: 69295f9dbd606cd5
+  - kind: symbol
+    path: src/lib/wiki/gen-events.ts
+    symbol: GenUiPhase
+    body_hash: 214cc27f59c0e76e
+    signature_hash: 8357340c64c6db5a
+  - kind: symbol
+    path: src/lib/wiki/gen-events.ts
+    symbol: GenResultSummary
+    body_hash: eacc5bb59708c2fb
+    signature_hash: 790d7de334e50561
+  - kind: symbol
+    path: src/lib/wiki/gen-events.ts
+    symbol: GenEvent
+    body_hash: 57d17dc46a9669ba
+    signature_hash: f39679949046ee05
+  - kind: symbol
+    path: src/lib/wiki/gen-events.ts
+    symbol: GEN_PHASE_LABELS
+    body_hash: 10b784b260be4d68
+    signature_hash: 55b1b933fa588c75
+  - kind: symbol
+    path: src/lib/wiki/gen-events.ts
+    symbol: readGenEvents
+    body_hash: 3f5c81f280c46474
+    signature_hash: c9788688769fde72
+  - kind: symbol
+    path: src/lib/wiki/gen-events.ts
+    symbol: reduceGenEvent
+    body_hash: c748eca6f33c2387
+    signature_hash: 6179441a924d336d
+  - kind: symbol
+    path: src/lib/wiki/gen-events.ts
+    symbol: genErrorMessage
+    body_hash: 9f4a0010ad54c6e3
+    signature_hash: e0da7fed7f103033
+  - kind: symbol
+    path: src/components/wiki/use-generation.ts
+    symbol: useGeneration
+    body_hash: eae7a780d490f852
+    signature_hash: 3188356e103068f0
+  - kind: symbol
+    path: src/components/wiki/agent-model-control.tsx
+    symbol: AgentModelBadge
+    body_hash: f1482bf9a022bf08
+    signature_hash: 94153df37f10d0ad
+  - kind: file
+    path: src/components/wiki/generate-modal.tsx
+    body_hash: 89b88c7f781e3139
+  - kind: file
+    path: src/components/wiki/regenerate-modal.tsx
+    body_hash: 209fc0d11a029f3a
+capabilities:
+  - path: src/components/wiki/generation-progress.tsx
+    symbol: GenerationProgress
+    purpose: Render generation phases, retries, validation errors, completion content, and live agent output
+    status: exported
+    body_hash: c52cac1b71c0371f
+    signature_hash: 9151aa99708794de
+  - path: src/lib/wiki/gen-events.ts
+    symbol: readGenEvents
+    purpose: Parse streamed generation events from SSE response chunks
+    status: exported
+    body_hash: 3f5c81f280c46474
+    signature_hash: c9788688769fde72
+  - path: src/lib/wiki/gen-events.ts
+    symbol: reduceGenEvent
+    purpose: Fold generation events into a renderable progress snapshot
+    status: exported
+    body_hash: c748eca6f33c2387
+    signature_hash: 6179441a924d336d
+  - path: src/lib/wiki/gen-events.ts
+    symbol: genErrorMessage
+    purpose: Format generation failure data as one user-facing error message
+    status: exported
+    body_hash: 9f4a0010ad54c6e3
+    signature_hash: e0da7fed7f103033
+  - path: src/components/wiki/use-generation.ts
+    symbol: useGeneration
+    purpose: Run a page generation stream and expose progress, cancellation, and reset controls
+    status: exported
+    body_hash: eae7a780d490f852
+    signature_hash: 3188356e103068f0
+  - path: src/components/wiki/agent-model-control.tsx
+    symbol: AgentModelBadge
+    purpose: Display the captured agent, model, and effort for a run
+    status: exported
+    body_hash: f1482bf9a022bf08
+    signature_hash: 94153df37f10d0ad
+id: 01M0MFTVTFJ461GZNK1XZ0B8PZ
+provenance: outline
+purpose: "Documents the shared GenerationProgress presentation component used by the generate and regenerate modals: phase labels and status styling, immutable run agent identity, retry attempts, validation errors, completion details, error messaging, and auto-scrolling agent output."
+parent: 01M0MG40NYWAQ8146V6KG0VHJF
+---
+
+`GenerationProgress` is the shared client-side presentation component used by the generate and regenerate modals. <Citation path="src/components/wiki/generate-modal.tsx" /> <Citation path="src/components/wiki/regenerate-modal.tsx" /> It accepts a `GenProgress` snapshot and renders a status card plus a live agent-output panel. <Citation path="src/components/wiki/generation-progress.tsx" symbol="GenerationProgress" /> <Citation path="src/lib/wiki/gen-events.ts" symbol="GenProgress" />
+
+## Progress contract
+
+`GenProgress` is the complete view model for one run. Its `phase` uses `GenUiPhase`, while `result` uses `GenResultSummary`. <Citation path="src/lib/wiki/gen-events.ts" symbol="GenUiPhase" /> <Citation path="src/lib/wiki/gen-events.ts" symbol="GenResultSummary" />
+
+<DataShape name="GenProgress" description="The reduced snapshot rendered by GenerationProgress.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| `phase` | `GenUiPhase` | Current idle, active, completed, or failed state | `validating` |
+| `runAgent` | `{ id, model, effort }` or null | Run-scoped agent identity and selected model and effort | `{ id: "codex", model: "gpt-5", effort: "high" }` |
+| `stdout` | `string` | Accumulated agent output, including retry separators | `... --- retry 2 --- ...` |
+| `validationErrors` | `string[]` | Current validation messages | `["Missing frontmatter"]` |
+| `attempts` | `number` | Current or terminal attempt count | `2` |
+| `result` | `GenResultSummary` or null | Completed slug, URL, attempt count, and filing result | `{ slug: "example", url: "/wiki/example", attempts: 2, autoFiledUnder: null }` |
+| `errorMessage` | `string` or null | User-facing terminal or transport failure text | `"Validation failed"` |
+</DataShape>
+
+## Event reduction boundary
+
+The component does not parse the response stream or reduce events. `readGenEvents` parses streamed frames into `GenEvent` values, `useGeneration` invokes `reduceGenEvent` for each value, and the resulting `GenProgress` becomes the modal's `progress` prop. <Citation path="src/lib/wiki/gen-events.ts" symbol="readGenEvents" /> <Citation path="src/lib/wiki/gen-events.ts" symbol="GenEvent" /> <Citation path="src/components/wiki/use-generation.ts" symbol="useGeneration" /> <Citation path="src/lib/wiki/gen-events.ts" symbol="reduceGenEvent" />
+
+<Mermaid
+  title="Event reduction boundary"
+  caption="Parsing and reduction happen before the component, which only formats the reduced progress snapshot."
+  chart={`sequenceDiagram
+  participant Stream as generation stream
+  participant Parser as readGenEvents
+  participant Hook as useGeneration
+  participant Reducer as reduceGenEvent
+  participant View as GenerationProgress
+  Stream->>Parser: data JSON frames
+  Parser->>Hook: GenEvent
+  Hook->>Reducer: previous progress plus event
+  Reducer-->>Hook: GenProgress
+  Hook->>View: progress prop`}
+/>
+
+The full request and publication lifecycle belongs to <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" />. The surrounding controls and modal state belong to <CrossLink id="01M06QZPTZ65XJVVZQY5K00FNF" page="Page generation controls" />.
+
+## Phase status
+
+`GEN_PHASE_LABELS` supplies the shared user-facing vocabulary for every generation surface. <Citation path="src/lib/wiki/gen-events.ts" symbol="GEN_PHASE_LABELS" />
+
+| Phase | Display label |
+| --- | --- |
+| `idle` | Idle |
+| `spawning` | Spawning agent… |
+| `agent-running` | Agent is reading the codebase… |
+| `agent-exited` | Agent finished, parsing output… |
+| `extracting` | Extracting MDX… |
+| `validating` | Validating components & frontmatter… |
+| `writing` | Writing page to disk… |
+| `done` | Done |
+| `error` | Error |
+
+The component uses neutral styling and a spinning loader for nonterminal phases. `done` switches the status card to emerald styling with a check icon, while `error` switches it to red styling with an alert icon. When `attempts` exceeds one, the phase label also shows the current attempt number.
+
+When `runAgent` exists, the component passes its captured `id`, `model`, and `effort` to `AgentModelBadge` with the `Run` prefix. <Citation path="src/components/wiki/agent-model-control.tsx" symbol="AgentModelBadge" /> This is run identity, not a fresh read of the global selector, so changing model preferences during a run does not rewrite the status card. Badge selection semantics are shared with <CrossLink id="01KY3W7ERDJ41J7TE05HR656M9" page="Agent/model selection controls" />.
+
+## Validation retries and failures
+
+`reduceGenEvent` owns retry semantics. A `validation-error` event replaces `validationErrors`, advances `attempts` to the next attempt, and appends a separator such as `--- retry 2 ---` to `stdout`. The component renders the current validation messages as an amber list while the phase is not `done`, so the failed attempt remains visible beside the live output.
+
+For an `error` event, `genErrorMessage` chooses an explicit message, otherwise joins the event's errors, and finally falls back to the failed phase. <Citation path="src/lib/wiki/gen-events.ts" symbol="genErrorMessage" /> `GenerationProgress` displays that value in red. Validation errors remain visible in a failed state, while a successful final state suppresses the validation list even though the output buffer still preserves the retry history.
+
+HTTP or transport failures that produce no error event are converted by `useGeneration` into the same `error` phase and `errorMessage`, so the presentation component needs only one failure rendering path.
+
+## Live agent output
+
+The output panel displays `progress.stdout` in a fixed-height, scrollable log area labelled Agent output. The reducer appends both agent stdout and agent stderr to this buffer, and agent stdout also moves the phase to `agent-running`.
+
+An effect watches `progress.stdout` and sets the log's scroll position to its scroll height after every update. New output therefore stays in view automatically, including the separator written when a validation retry begins.
+
+## Completion content
+
+When the phase is `done`, the optional `doneExtra` slot is rendered inside the status card. Its type is `React.ReactNode`; the shared component owns the success styling and placement, while the calling modal supplies context-specific completion prose.
+
+The generate modal passes a fragment containing the resulting page URL and either the auto-filed parent message or a top-level-page hint. <Citation path="src/components/wiki/generate-modal.tsx" /> The regenerate modal invokes `GenerationProgress` with only `progress`, so it uses the shared completed state while the modal owns its surrounding refresh and close actions. <Citation path="src/components/wiki/regenerate-modal.tsx" />
+
+The reuse boundary is therefore straightforward: feed `GenerationProgress` a reduced `GenProgress`, keep stream parsing and state semantics in `gen-events`, and put modal-specific success details in `doneExtra`.

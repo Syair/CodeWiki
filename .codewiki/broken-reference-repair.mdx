@@ -1,22 +1,22 @@
 ---
 title: Broken reference repair
 type: flow
-generated_at_sha: 7f8ada2
-generated_at: 2026-08-03T06:01:25.027Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:42:52.863Z
 generated_by:
-  agent_id: direct
-  version: null
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/lib/drift/repair.ts
     symbol: proposeRepairsForPage
-    body_hash: 5db0e965ab663d64
-    signature_hash: 45b76edf81bc89e5
+    body_hash: 3468a61b356cbde9
+    signature_hash: 69b0890da72cf71d
   - kind: symbol
     path: src/lib/drift/repair.ts
     symbol: proposeForSymbol
-    body_hash: 33c6cec655af91e4
-    signature_hash: 27d03ddd50041f08
+    body_hash: 61c66af721306fab
+    signature_hash: 2983ad1fcb8ea1dd
   - kind: symbol
     path: src/lib/drift/repair.ts
     symbol: rankFiles
@@ -25,8 +25,8 @@ references:
   - kind: symbol
     path: src/lib/drift/repair.ts
     symbol: proposeForLines
-    body_hash: 7da8085227a322f9
-    signature_hash: 225a5dea5734d124
+    body_hash: 38d54b08674ca819
+    signature_hash: e41ccd0315754525
   - kind: symbol
     path: src/lib/drift/repair.ts
     symbol: findLineBlock
@@ -45,13 +45,13 @@ references:
   - kind: symbol
     path: src/app/api/repair/apply/route.ts
     symbol: POST
-    body_hash: 9b98f9c11421684f
+    body_hash: 4d4cea96da51da5e
     signature_hash: 33b4e7726a580bb2
   - kind: symbol
     path: src/lib/drift/repair.ts
     symbol: applyRepair
-    body_hash: 4705adf2c0f72796
-    signature_hash: 68f64dbf5dcafd7a
+    body_hash: 38e73f650a06316d
+    signature_hash: fca44893b1b877d6
   - kind: symbol
     path: src/components/wiki/repair-panel.tsx
     symbol: RepairPanel
@@ -64,20 +64,20 @@ references:
     signature_hash: 6f5dcc539b518baf
   - kind: file
     path: src/lib/drift/index.ts
-    body_hash: 876d2b9974958c36
+    body_hash: 992cd422747a5c04
 capabilities:
   - path: src/lib/drift/repair.ts
     symbol: proposeRepairsForPage
     purpose: find candidate replacement anchors for every Broken reference on a page by searching the current source tree and git history
     status: exported
-    body_hash: 5db0e965ab663d64
-    signature_hash: 45b76edf81bc89e5
+    body_hash: 3468a61b356cbde9
+    signature_hash: 69b0890da72cf71d
   - path: src/lib/drift/repair.ts
     symbol: applyRepair
     purpose: re-point one reference's anchor in a page's frontmatter, rejecting the write if the page changed since the proposal was generated
     status: exported
-    body_hash: 4705adf2c0f72796
-    signature_hash: 68f64dbf5dcafd7a
+    body_hash: 38e73f650a06316d
+    signature_hash: fca44893b1b877d6
 id: 01KXMSHJRAGH2W6CBJQZMQPT8G
 provenance: outline
 purpose: "Traces the human-facing repair loop for a Broken citation: proposeRepairsForPage searches the current tree for where cited code went (symbol resolution ranked exact/signature/rename/name, git-recovered line-block search, git rename-detection for whole files), GET /api/repair/pro…"
@@ -126,7 +126,7 @@ A **Broken** reference doesn't resolve at all — the symbol isn't there anymore
 
 <Citation path="src/lib/drift/repair.ts" symbol="proposeForSymbol" /> is the strategy for `kind: "symbol"` references. It first recovers what was originally cited: the page's captured `body_hash`/`signature_hash` if present, or — for pre-capture pages — the original declaration read straight from git at `generated_at_sha` and hashed on the spot.
 
-It then walks the project's parseable files, ordered by <Citation path="src/lib/drift/repair.ts" symbol="rankFiles" /> — the git-rename target of the broken path first, then siblings of the old directory, then files sharing the old basename, then everything else — and skips any file whose text doesn't contain the bare symbol name (the last segment after a `.`) as a cheap pre-filter before paying for a tree-sitter parse. Each remaining file is resolved with `defaultSymbolResolver` and scored:
+It then walks the project's candidate files, ordered by <Citation path="src/lib/drift/repair.ts" symbol="rankFiles" /> — the git-rename target of the broken path first, then siblings of the old directory, then files sharing the old basename, then everything else — from a bounded shared corpus. It skips any file whose text doesn't contain the bare symbol name (the last segment after a `.`) and resolves the remaining candidates through the corpus-aware resolver before scoring them:
 
 <WorkedExample title="Ranking a resolved candidate" takeaway="Confidence answers 'how much of the original declaration is still there', not just 'does the name still exist'.">
 For a broken reference to `formatCurrency` in `src/lib/money.ts`:
@@ -161,7 +161,7 @@ When a broken reference produces zero candidates from its strategy — deleted c
 
 The two API routes split cleanly along that boundary. `GET /api/repair/propose` (<Citation path="src/app/api/repair/propose/route.ts" symbol="GET" />) takes a `slug` query parameter and calls `proposeRepairsForPage` directly — it never touches disk beyond reading the page and the project's git state, and returns the full `PageRepairs` object as JSON. `RepairPanel` fetches this on mount.
 
-`POST /api/repair/apply` (<Citation path="src/app/api/repair/apply/route.ts" symbol="POST" />) is the only route that writes. Its body — validated with a Zod schema requiring `slug`, `refIndex`, `original`, and `replacement` (a full `Reference`, not just an id) — is passed straight to <Citation path="src/lib/drift/repair.ts" symbol="applyRepair" />, which performs the actual frontmatter edit and calls `writePage`. `RepairPanel` sends the `original` reference back verbatim from the `RefRepair` it received from `propose` — it's not reconstructed client-side.
+`POST /api/repair/apply` (<Citation path="src/app/api/repair/apply/route.ts" symbol="POST" />) is the only route that writes. Its body — validated with a Zod schema requiring `slug`, `refIndex`, `original`, and `replacement` (a full `Reference`, not just an id) — is passed straight to <Citation path="src/lib/drift/repair.ts" symbol="applyRepair" />, which performs the frontmatter edit under the write lock and publishes the repaired page together with the routing-map update. `RepairPanel` sends the `original` reference back verbatim from the `RefRepair` it received from `propose` — it's not reconstructed client-side.
 
 <DataShape name="PageRepairs" description="What GET /api/repair/propose returns — one entry per Broken reference on the page.">
 | Field | Type | Meaning | Example |
@@ -204,10 +204,10 @@ Before writing anything, `applyRepair` re-reads the page fresh from disk and com
 4. `sameAnchor` returns false → `applyRepair` returns `{ kind: "mismatch", message: "The page changed since this repair was proposed — re-check drift." }`, and the route responds `409`. Nothing is written; the client's stale proposal is rejected outright rather than overwriting whatever reference now actually sits at index 2.
 </WorkedExample>
 
-When the anchor does match, `applyRepair` deletes the anchor-shaped keys (`kind`, `path`, `symbol`, `lines`, `body_hash`, `signature_hash`) from the raw frontmatter object at `refIndex` and assigns the validated replacement's fields in their place — mutating the raw (not schema-validated) frontmatter twin so any keys outside the `Reference` schema survive, the same pattern capture uses when it stamps hashes. The page is then rewritten atomically via `writePage`.
+When the anchor does match, `applyRepair` removes the old anchor and evidence keys from the raw frontmatter object at `refIndex`, takes only the validated replacement's anchor fields, and carries the existing persisted evidence forward. It then prepares and publishes the page under the lock, preserving unrelated frontmatter keys and rebuilding the routing map.
 
 <Note type="warning">
-`applyRepair` preserves whatever hashes travel on the `replacement` reference — it does not re-stamp them. A candidate from `proposeForSymbol` or `proposeForLines` carries the *original* cited hashes forward (see the two strategies above), so after the write, the ordinary drift check is what decides Fresh vs. Stale — repair itself makes no freshness claim.
+`applyRepair` does not re-stamp hashes: it takes the replacement's anchor fields while carrying the existing reference's persisted evidence forward. Candidates from `proposeForSymbol` or `proposeForLines` still carry the *original* cited hashes into the proposal (see the two strategies above), and the ordinary drift check decides Fresh vs. Stale after publication — repair itself makes no freshness claim.
 </Note>
 
 ## The drift barrel

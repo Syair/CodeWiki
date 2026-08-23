@@ -1,11 +1,11 @@
 ---
 title: CLI boot sequence
 type: flow
-generated_at_sha: b66cd9a
-generated_at: 2026-07-27T10:15:00.000Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T08:23:57.626Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: lines
     path: package.json
@@ -16,9 +16,9 @@ references:
   - kind: lines
     path: package.json
     lines:
-      - 36
-      - 38
-    body_hash: 2a2bc32c1ec4c1b8
+      - 39
+      - 40
+    body_hash: 59270971bb1b84ea
   - kind: symbol
     path: bin/codewiki.mjs
     symbol: fail
@@ -27,32 +27,9 @@ references:
   - kind: lines
     path: bin/codewiki.mjs
     lines:
-      - 40
-      - 43
-    body_hash: 38be8eef92eacedc
-  - kind: lines
-    path: bin/codewiki.mjs
-    lines:
-      - 51
-      - 70
-    body_hash: 7684f5616d85d0ab
-  - kind: lines
-    path: bin/codewiki.mjs
-    lines:
-      - 72
-      - 84
-    body_hash: 77167c95424fed8f
-  - kind: lines
-    path: bin/codewiki.mjs
-    lines:
-      - 86
-      - 93
-    body_hash: 2c0f102ab89b3c97
-  - kind: symbol
-    path: bin/codewiki.mjs
-    symbol: probePort
-    body_hash: 3db7322a840e5025
-    signature_hash: 69eea743346d8ab6
+      - 52
+      - 94
+    body_hash: 4e14f859bfb7ecb1
   - kind: symbol
     path: bin/codewiki.mjs
     symbol: findFreePort
@@ -61,15 +38,9 @@ references:
   - kind: lines
     path: bin/codewiki.mjs
     lines:
-      - 121
-      - 132
-    body_hash: 4fda93bad6c475bd
-  - kind: lines
-    path: bin/codewiki.mjs
-    lines:
+      - 118
       - 134
-      - 142
-    body_hash: 68913efb378f41ec
+    body_hash: 8107c668e2d01fdb
   - kind: symbol
     path: bin/codewiki.mjs
     symbol: waitForReady
@@ -78,8 +49,29 @@ references:
   - kind: symbol
     path: bin/codewiki.mjs
     symbol: selectTarget
-    body_hash: 0e64c6a35df9c990
+    body_hash: 8b5fc831cda0e104
     signature_hash: 800e90d8fbecb1b4
+  - kind: symbol
+    path: bin/select-target.mjs
+    symbol: selectExplicitTarget
+    body_hash: 38cfdba5444458b0
+    signature_hash: 5e712656ef9157db
+  - kind: lines
+    path: bin/codewiki.mjs
+    lines:
+      - 136
+      - 143
+    body_hash: bc0c37c8c0fa0e30
+  - kind: symbol
+    path: bin/codewiki.mjs
+    symbol: writeServerInfo
+    body_hash: 791f6eb94fa7ecec
+    signature_hash: 124ee96667c0fb36
+  - kind: symbol
+    path: bin/codewiki.mjs
+    symbol: clearServerInfo
+    body_hash: 6b5df4c0f05046ce
+    signature_hash: a2a4063a17bae3e0
   - kind: symbol
     path: bin/codewiki.mjs
     symbol: shouldOpenBrowser
@@ -90,331 +82,108 @@ references:
     symbol: openBrowser
     body_hash: 82c98120e49a7a5e
     signature_hash: f864901ac4cdd170
-  - kind: symbol
-    path: bin/codewiki.mjs
-    symbol: writeServerInfo
-    body_hash: 0b0c698b4f8de7d6
-    signature_hash: ce929e1325f5b492
-  - kind: symbol
-    path: bin/codewiki.mjs
-    symbol: clearServerInfo
-    body_hash: 9ece44c2d2469914
-    signature_hash: a2a4063a17bae3e0
-  - kind: lines
-    path: bin/codewiki.mjs
-    lines:
-      - 219
-      - 250
-    body_hash: 122f34d4ae50a9cf
-  - kind: symbol
-    path: src/lib/http/request-origin.ts
-    symbol: rejectUnsafeCrossOriginRequest
-    body_hash: b7b16d75bec852a2
-    signature_hash: 84fe8374ba34ebfa
-  - kind: symbol
-    path: src/app/api/projects/route.ts
-    symbol: POST
-    body_hash: fdf6b1484483eea1
-    signature_hash: 33b4e7726a580bb2
-  - kind: symbol
-    path: src/app/api/projects/current/route.ts
-    symbol: POST
-    body_hash: 8b60ec165032e92a
-    signature_hash: 33b4e7726a580bb2
-  - kind: file
-    path: docs/adr/0008-distribution-as-npm-package.md
-    body_hash: 6c4fb21c873c40a1
-  - kind: file
-    path: docs/adr/0009-multi-project-switcher.md
-    body_hash: baa1e01c7b9c026d
-  - kind: file
-    path: docs/adr/0014-demand-driven-expansion.md
-    body_hash: 12f7aad8cb6e943c
+capabilities:
+  - path: bin/codewiki.mjs
+    symbol: findFreePort
+    purpose: find a free loopback port within a bounded range
+    status: internal
+    body_hash: dcf175e0e8a7c6f5
+    signature_hash: 02cf5b47239d2817
+  - path: bin/select-target.mjs
+    symbol: selectExplicitTarget
+    purpose: register a target project and select it through local CodeWiki APIs
+    status: exported
+    body_hash: 38cfdba5444458b0
+    signature_hash: 5e712656ef9157db
 id: 01KYHBG4J7XYM70V9GFY6YDTBK
 provenance: outline
+parent: 01M074SDHBDNHSDGCM9BGBZB33
 purpose: "Documents bin/codewiki.mjs, the entry point installed as the `codewiki` bin (ADR-0008), which turns `npx codewiki [path]` into a running local server: it enforces the Node 20.9 floor, resolves and validates the target directory, checks for dist/server.js, finds a free port, spaw…"
-parent: 01KXHNWGXC713YC2YYDSJDR396
 ---
 
-`bin/codewiki.mjs` is the file `npm` installs as the `codewiki` command
-(`package.json`'s `bin` map, <Citation path="package.json" lines={[26, 30]} />). It is what actually runs when a
-developer types `npx codewiki [path]`. The script has one job: turn that
-command into a running local server pointed at a codebase, then get the
-user's browser in front of it. Everything else in CodeWiki — outline
-generation, drift detection, the reader UI — lives in the Next.js app this
-shim spawns as a child process (<CrossLink id="01KVVYE87WH82JZ5H6F9FZ3025" page="Build & Packaging Tooling" />).
+`npx codewiki [path]` enters through `bin/codewiki.mjs`, the npm `codewiki` bin mapping (<Citation path="package.json" lines={[26, 30]} />). The shim is a parent-process orchestrator: it validates inputs, starts the packaged server, waits for HTTP readiness, and hands the user a local URL. Wiki reads, writes, and project behavior remain inside the spawned server.
 
 <AtAGlance
-  purpose="Boot the bundled Next.js standalone server against a target codebase and hand the user a working URL."
-  inputs="argv ([path], --port, --no-open, --help), process.env, dist/server.js"
-  outputs="A running child process, an opened/printed browser URL, ~/.codewiki/server.json"
-  guarantees="Fails loudly with a codewiki: prefixed message and exit code 1 on any unmet precondition; never leaves a stale server.json behind"
-  boundary="Process orchestration only — no wiki logic; all reads/writes happen through the spawned server's HTTP API"
+  purpose="Turn npx codewiki into a ready local CodeWiki server."
+  inputs="CLI argv, environment, and the packaged server bundle"
+  outputs="A loopback server, printed URL, optional browser window, and discovery record"
+  guarantees="Invalid targets fail before spawn; readiness has a 30-second bound"
+  boundary="Process orchestration only; wiki behavior belongs to the child server"
 />
 
-## Sequence
-
 <Mermaid
-  title="Boot sequence, from invocation to shutdown"
-  caption="The shim never talks to the wiki directly — every mutation after spawn goes through the child's own HTTP API, gated by the same local token the shim generated for it."
+  title="CLI startup and shutdown"
+  caption="The shim owns process lifetime while the child owns all wiki behavior."
   chart={`sequenceDiagram
   participant User
   participant Shim as codewiki.mjs
-  participant FS as filesystem
-  participant Child as dist/server.js
-  participant Disc as ~/.codewiki/server.json
+  participant Probe as loopback probe
+  participant Server as dist/server.js
+  participant Registry as project APIs
+  participant Discovery as server.json
 
-  User->>Shim: npx codewiki [path] [--port N] [--no-open]
-  Shim->>Shim: check process.versions.node >= 20.9
-  Shim->>Shim: parse argv, resolve target = resolve(path or cwd)
-  Shim->>FS: existsSync(target), statSync isDirectory
-  Shim->>FS: existsSync(target/.git) — warn only if missing
-  Shim->>FS: existsSync(dist/server.js) — fail with pnpm build:dist hint
-  loop findFreePort
-    Shim->>Shim: probePort(port) via net.createServer
+  User->>Shim: npx codewiki path and flags
+  Shim->>Shim: Check Node floor and parse argv
+  Shim->>Shim: Resolve and validate target
+
+  loop Candidate ports
+    Shim->>Probe: Bind 127.0.0.1 port
+    Probe-->>Shim: Free or occupied
   end
-  Shim->>Child: spawn(node, [dist/server.js], env, stdio inherit)
-  Note over Shim,Child: env carries NODE_ENV, PORT, HOSTNAME,<br/>CODEWIKI_TARGET, CODEWIKI_LOCAL_TOKEN
-  loop waitForReady (250ms poll, 30s deadline)
-    Shim->>Child: fetch http://localhost:PORT
-    Child-->>Shim: status < 500 => ready
+  Shim->>Server: Spawn Node child with environment
+  Note over Shim,Server: PORT, HOSTNAME, CODEWIKI_TARGET, and local token
+  loop Readiness polling
+    Shim->>Server: GET localhost URL
+    Server-->>Shim: Response below status 500
   end
-  Shim->>Disc: writeServerInfo({url, pid, target, localToken})
-  opt explicit target arg
-    Shim->>Child: POST /api/projects (x-codewiki-local-token)
-    Shim->>Child: POST /api/projects/current (x-codewiki-local-token)
+  Shim->>Discovery: Best-effort write
+  opt Explicit target path
+    Shim->>Registry: POST /api/projects with token
+    Shim->>Registry: POST /api/projects/current with token
   end
-  Shim->>User: print URL, openBrowser() if allowed
-  User->>Shim: Ctrl+C (SIGINT)
-  Shim->>Child: child.kill(SIGINT)
-  Child-->>Shim: exit(code, signal)
-  Shim->>Disc: clearServerInfo()
-  Shim->>Shim: process.exit(signal ? 1 : code ?? 0)`}
+  Shim->>User: Print URL and optionally open browser
+  User->>Shim: SIGINT or SIGTERM
+  Shim->>Server: Forward signal
+  Server-->>Shim: Exit
+  Shim->>Discovery: Owner-checked cleanup`}
 />
 
-## Node version floor
+## Preconditions and target validation
 
-Before touching argv, the shim reads `process.versions.node` and calls
-<Citation path="bin/codewiki.mjs" symbol="fail" /> if it's below 20.9:
+The first gate checks for Node 20.9 or newer, matching the package engine declaration (<Citation path="package.json" lines={[39, 40]} />). The check runs before argument parsing because an older runtime can crash inside the standalone server; `fail` prints a `codewiki:` error and exits with status 1 (<Citation path="bin/codewiki.mjs" symbol="fail" />).
 
-```js
-const [nodeMajor, nodeMinor] = process.versions.node.split(".").map(Number);
-if (nodeMajor < 20 || (nodeMajor === 20 && nodeMinor < 9)) {
-  fail(`requires Node 20.9 or newer, found ${process.versions.node}`);
-}
-```
+The parser accepts one optional path, `--port N`, `--no-open`, and `--help` or `-h`. Invalid ports, unknown flags, and multiple paths fail immediately. Help prints usage and exits successfully without starting a child process (<Citation path="bin/codewiki.mjs" lines={[52, 94]} />).
 
-This check exists because `npm`'s `engines` field (also `>=20.9.0`, see
-<Citation path="package.json" lines={[36, 38]} />) is advisory — npm only
-*warns* on a mismatch, it doesn't block the install or the run. Without this
-guard, a user on an older Node would get past install and straight into
-`dist/server.js` crashing on boot, which `waitForReady()` can only ever
-report as the generic "server exited before becoming ready." The explicit
-check turns an opaque timeout into a one-line, actionable error.
+The target becomes an absolute path from the supplied argument or `process.cwd()`. It must exist and be a directory. A missing `.git` directory produces a warning only, while a missing `dist/server.js` is fatal and tells source-checkout users to build the distribution first. The bundle boundary is covered by <CrossLink id="01M074SDHBDNHSDGCM9BGBZB33" page="Project and server boundaries" />.
 
-## Argument parsing
+## Port selection and child environment
 
-The shim hand-rolls argv parsing rather than pulling in a CLI library — the
-surface is four flags. It walks `process.argv.slice(2)` once, left to right:
+`findFreePort` starts at `--port` or 3000 and probes up to 100 consecutive loopback ports before failing (<Citation path="bin/codewiki.mjs" symbol="findFreePort" />). Each probe briefly binds a `net` server to `127.0.0.1`, closes it on success, and returns the selected number to the parent.
 
-<StepList>
-<Step number={1} title="--no-open">
-Sets a boolean flag consumed later by `shouldOpenBrowser()`. Takes no value.
-</Step>
-<Step number={2} title="--port N">
-Consumes the *next* argv element as the port number. Validates it's an
-integer in `[1, 65535]` via `fail()` before continuing — a malformed value
-never reaches `findFreePort`.
-</Step>
-<Step number={3} title="--help / -h">
-Prints the one-line usage string and exits `0` immediately — the only
-success-path early exit in the file.
-</Step>
-<Step number={4} title="[path] / unknown flags">
-Anything starting with `-` that isn't a known flag fails with
-`unknown flag ... (try --help)`. The first bare token becomes `targetArg`;
-a second bare token fails with `only one target path may be given` — the
-shim only ever targets one codebase per invocation.
-</Step>
-</StepList>
+The parent then spawns `dist/server.js` with the current Node executable, a working directory inside `dist`, and inherited stdio (<Citation path="bin/codewiki.mjs" lines={[118, 134]} />).
 
-<Note type="info">
-`explicitTarget = targetArg !== null` is remembered separately from the
-resolved `target` path. It gates `selectTarget()` later: passing a path
-explicitly must force-switch the running server's active project even when
-the registry already has a different `currentPath` (<CrossLink id="01KXKNXBJ6VT1H3TEFB8QDYNHS" page="Project selection" />), while running bare `codewiki` with no path should never
-disturb whatever project the server already has open.
-</Note>
-
-## Target and dist validation
-
-`target` resolves to an absolute path (`resolve(targetArg ?? process.cwd())`,
-<Citation path="bin/codewiki.mjs" lines={[72, 84]} />) and must exist and be a
-directory, or the shim fails with `target is not a directory: <path>`. A
-missing `.git` inside it is only a `console.warn` — CodeWiki treats git as a
-v1 hard requirement for drift tracking (ADR-0002), but the reader is still
-useful, just degraded, without it.
-
-The next gate checks `dist/server.js` next to the package root
-(<Citation path="bin/codewiki.mjs" lines={[86, 93]} />). This file doesn't
-exist in a fresh source checkout — it's produced by
-`scripts/prepare-standalone.mjs` as part of `pnpm build:dist`
-(<CrossLink id="01KVVYE87WH82JZ5H6F9FZ3025" page="Build & Packaging Tooling" />), and published npm tarballs
-ship it pre-built. If it's missing, the shim fails with the exact
-remediation command:
-
-```
-codewiki: server bundle missing at <path>/dist/server.js.
-If you are running from a source checkout, build it first:
-  pnpm build:dist
-```
-
-## Finding a free port
-
-`findFreePort(start)` tries up to 100 consecutive ports beginning at
-`--port` or `3000`, delegating each attempt to
-<Citation path="bin/codewiki.mjs" symbol="probePort" />: it binds a throwaway
-`net.createServer()` to `127.0.0.1:<port>`, and the port is free exactly when
-`listen` succeeds (the server is immediately closed again). If the whole
-window is exhausted, the shim fails with `no free port found in <start>-<start+99>` — this is the shim's only capacity limit on port selection.
-
-<WorkedExample title="Port already in use" takeaway="The fallback is silent to the user until the URL is printed — 3000 busy just becomes 3001 in the final output.">
-Input: user runs `npx codewiki`, nothing else on 3000-3005, but something is
-already listening on 3000.
-
-1. `findFreePort(3000)` calls `probePort(3000)` — bind fails, resolves `false`.
-2. Loop advances to `probePort(3001)` — bind succeeds, server closes, resolves `true`.
-3. `port = 3001`, `url = "http://localhost:3001"`.
-
-Output: the child spawns with `PORT=3001`; the final printed URL is
-`http://localhost:3001`, and `~/.codewiki/server.json` records `3001` too.
-</WorkedExample>
-
-## Spawning the server
-
-The shim generates a fresh 32-byte, base64url `localToken` via
-`randomBytes(32).toString("base64url")` and spawns `dist/server.js` under the
-current Node binary (`process.execPath`), with `stdio: "inherit"` so the
-Next.js server's own logs print directly to the user's terminal
-(<Citation path="bin/codewiki.mjs" lines={[121, 132]} />).
-
-<DataShape name="Child process env" description="What the shim adds on top of a copy of its own process.env before spawning dist/server.js.">
+<DataShape name="Child environment" description="Environment values added or overridden by the CLI before spawning the standalone server.">
 | Field | Type | Meaning | Example |
 | --- | --- | --- | --- |
-| `NODE_ENV` | string | Forces production mode for the Next.js standalone server | `"production"` |
-| `PORT` | string | The port `findFreePort` selected | `"3001"` |
-| `HOSTNAME` | string | Bind address — always loopback, never exposed to the network | `"127.0.0.1"` |
-| `CODEWIKI_TARGET` | string | Absolute path to the codebase to document | `"C:\\repos\\my-app"` |
-| `CODEWIKI_LOCAL_TOKEN` | string | Per-process secret the server checks on unsafe cross-origin requests | `"kx8f...Q"` |
+| `NODE_ENV` | string | Forces production server behavior | `"production"` |
+| `PORT` | string | Selected loopback port | `"3001"` |
+| `HOSTNAME` | string | Server bind address | `"127.0.0.1"` |
+| `CODEWIKI_TARGET` | string | Absolute source root | `"C:\\repos\\app"` |
+| `CODEWIKI_LOCAL_TOKEN` | string | Per-process token for CLI API writes | `"kx8f...Q"` |
 </DataShape>
 
-`CODEWIKI_TARGET` seeds an *empty* project registry on the server's first
-boot (ADR-0009); it does not force-select an existing registry's current
-project — that's what the later `selectTarget()` call is for.
-`CODEWIKI_LOCAL_TOKEN` is read back by
-<Citation path="src/lib/http/request-origin.ts" symbol="rejectUnsafeCrossOriginRequest" />,
-which rejects any state-changing request that has neither a same-origin
-`Origin` header nor a matching `x-codewiki-local-token` — exactly the
-situation the shim itself is in when it calls into its own server from a
-plain Node `fetch` (<CrossLink id="01KXKQ50QJ0R6FTZTTWCW83P6S" page="API request hardening" />).
+## Readiness and target selection
 
-## Waiting for readiness
+`waitForReady` polls the local URL every 250 milliseconds for at most 30 seconds (<Citation path="bin/codewiki.mjs" symbol="waitForReady" />). Any response below status 500 counts as ready, including a redirect or an application-level 404. If the child exits first, the parent reports `server exited before becoming ready`; if the deadline expires, it reports `server did not become ready within 30s`.
 
-<Citation path="bin/codewiki.mjs" symbol="waitForReady" /> polls
-`fetch(url, { redirect: "manual" })` every 250ms for up to 30 seconds,
-treating any response status under 500 as "ready" (a redirect or a 404 still
-proves the HTTP server is listening and routing). Two distinct failure paths
-exist and produce different messages:
+After readiness, `selectTarget` checks whether the user supplied an explicit path (<Citation path="bin/codewiki.mjs" symbol="selectTarget" />). Bare `codewiki` skips this branch. An explicit path calls the exported `selectExplicitTarget` helper, which first registers the project and then selects it through `POST /api/projects` and `POST /api/projects/current` (<Citation path="bin/select-target.mjs" symbol="selectExplicitTarget" />). The detailed project-selection contract lives at <CrossLink id="01M0JG2QGHZKQJF8FDHPFHWZ22" page="Explicit target selection" />.
 
-- The child's `exitCode` becomes non-null *during* the poll loop → `server exited before becoming ready` (typically a boot-time crash in the Next.js server itself).
-- The 30-second deadline elapses with the child still running but never answering under 500 → `server did not become ready within 30s`.
+Both requests carry the per-process local token. A failed response aborts target selection, attempts to stop the child, and exits the CLI with a prefixed error; it is not silently downgraded to a warning. The server-side token boundary is covered by <CrossLink id="01KXKQ50QJ0R6FTZTTWCW83P6S" page="API request hardening" />.
 
-## Selecting the target project
+## Discovery, browser handoff, and shutdown
 
-<Citation path="bin/codewiki.mjs" symbol="selectTarget" /> only runs when the
-user passed an explicit path on argv. It makes two authenticated `POST`
-calls against the now-live server, both carrying the
-`x-codewiki-local-token` header:
+Once readiness succeeds, the shim writes `~/.codewiki/server.json` through `writeServerInfo` (<Citation path="bin/codewiki.mjs" symbol="writeServerInfo" />). The write is best effort and does not block the reader if discovery fails. Its record format and atomic ownership rules are covered by <CrossLink id="01M0JGWN5T40CCWZJJN2GEYVAK" page="Server discovery record" />.
 
-1. `POST /api/projects` with `{ path: target }` — registers the project if it isn't already known (<Citation path="src/app/api/projects/route.ts" symbol="POST" />).
-2. `POST /api/projects/current` with `{ path: target }` — switches the registry's active project to it (<Citation path="src/app/api/projects/current/route.ts" symbol="POST" />).
+The CLI then prints the target and URL. `shouldOpenBrowser` suppresses opening when `--no-open` or `CODEWIKI_NO_OPEN` is set, and also suppresses it on headless Linux without `DISPLAY` or `WAYLAND_DISPLAY` (<Citation path="bin/codewiki.mjs" symbol="shouldOpenBrowser" />). When allowed, `openBrowser` launches the platform opener detached from the terminal (<Citation path="bin/codewiki.mjs" symbol="openBrowser" />).
 
-Both calls round-trip through the server's own registry logic rather than
-the shim writing `~/.codewiki/config.json` itself, keeping registry
-invariants in one place (ADR-0009). If either call throws — server not
-actually reachable, network hiccup — the shim only warns
-(`could not select the target project`); it does not fail the whole run,
-since the server is already up and usable even if project selection didn't
-stick.
-
-## The discovery file
-
-Right after `waitForReady()` resolves, the shim writes
-`~/.codewiki/server.json` (<Citation path="bin/codewiki.mjs" symbol="writeServerInfo" />) so that an agent skill running elsewhere on the machine can
-find this exact live server without knowing its port in advance (ADR-0014).
-
-<DataShape name="server.json" description="Written with mode 0o600 — it carries the local auth token, so the file is deliberately owner-only.">
-| Field | Type | Meaning | Example |
-| --- | --- | --- | --- |
-| `url` | string | Base URL of the running server | `"http://localhost:3001"` |
-| `port` | number | Same port, as a number | `3001` |
-| `pid` | number | Child process id, for liveness checks | `48213` |
-| `target` | string | The resolved target path this invocation started with | `"C:\\repos\\my-app"` |
-| `localToken` | string | The same secret injected into the child's env | `"kx8f...Q"` |
-| `startedAt` | string | ISO timestamp of the write | `"2026-07-27T10:15:03.912Z"` |
-</DataShape>
-
-Both the write and the matching
-<Citation path="bin/codewiki.mjs" symbol="clearServerInfo" /> are best-effort
-— failures are swallowed, because discovery is "a convenience, not
-load-bearing for the reader" per the inline comment at
-<Citation path="bin/codewiki.mjs" lines={[219, 250]} />. Cleanup is wired
-twice: once in the child's `exit` handler, and once via `process.on("exit", clearServerInfo)` as a catch-all for exits that never go through the child
-handler (an early `fail()` call, for instance).
-
-## Signal forwarding and exit codes
-
-<Note type="warning">
-The shim does not exit immediately on `SIGINT`/`SIGTERM`. It forwards the
-signal to the child (`child.kill(sig)`) and waits for the child's own
-`exit` event to drive the parent's exit — so `Ctrl+C` in the terminal always
-waits for the Next.js server to actually shut down, and `server.json` is
-never cleared while the server is still listening.
-</Note>
-
-The child's `exit` handler is the single place that decides the shim's own
-exit code (<Citation path="bin/codewiki.mjs" lines={[134, 142]} />): if the
-child died from a forwarded signal, the shim exits `1`; otherwise it
-propagates the child's own exit code, defaulting to `0` if Node reports
-`null`. Either way, `clearServerInfo()` runs first, so a crashed or
-killed server never leaves a stale discovery file pointing at a dead
-process.
-
-## Opening the browser
-
-<Citation path="bin/codewiki.mjs" symbol="shouldOpenBrowser" /> decides
-whether to open anything at all, checking in order: the `--no-open` flag,
-the `CODEWIKI_NO_OPEN` env var, and — on any platform other than `win32`/
-`darwin` — whether `DISPLAY` or `WAYLAND_DISPLAY` is set. That last check is
-what suppresses auto-open on headless Linux and most WSL setups, where
-there's no browser to open and spawning one would just error out silently.
-
-If it returns `true`, <Citation path="bin/codewiki.mjs" symbol="openBrowser" />
-picks the platform opener — `cmd /c start "" <url>` on Windows, `open <url>`
-on macOS, `xdg-open <url>` everywhere else — spawned detached with
-`stdio: "ignore"` so a slow or missing browser binary can never block or
-crash the CLI. In every case, win or lose, the URL is printed to the
-terminal first:
-
-```
-  CodeWiki reading C:\repos\my-app
-  http://localhost:3001
-```
-
-## Related pages
-
-<CrossLink id="01KVVYE87WH82JZ5H6F9FZ3025" page="Build & Packaging Tooling" /> covers how `dist/server.js`
-itself is assembled by `scripts/prepare-standalone.mjs`. <CrossLink id="01KXKNXBJ6VT1H3TEFB8QDYNHS" page="Project selection" /> and <CrossLink id="01KXKNXXSR0B2AQ5E1JKSD7QA4" page="Projects API route handlers" />
-cover what `/api/projects` and `/api/projects/current` do once the shim's
-`POST` calls reach them. <CrossLink id="01KXKQ50QJ0R6FTZTTWCW83P6S" page="API request hardening" /> covers
-the full cross-origin/token check that `CODEWIKI_LOCAL_TOKEN` feeds into.
+`SIGINT` and `SIGTERM` are forwarded to the child. When the child exits, the parent calls `clearServerInfo` and exits with status 1 for signal termination or otherwise propagates the child's exit code (<Citation path="bin/codewiki.mjs" lines={[136, 143]} /><Citation path="bin/codewiki.mjs" symbol="clearServerInfo" />). The result is a clean separation: the CLI owns startup, discovery, browser handoff, and process lifetime; the Next server owns the CodeWiki application.

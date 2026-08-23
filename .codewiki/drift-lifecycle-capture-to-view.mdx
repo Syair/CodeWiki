@@ -1,175 +1,320 @@
 ---
 title: "Drift Lifecycle: Capture to View"
 type: flow
-generated_at_sha: 7f8ada2
-generated_at: 2026-08-03T06:01:25.542Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T08:36:10.637Z
 generated_by:
-  agent_id: direct
-  version: null
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/generate-page.ts
-    symbol: generatePage
-    body_hash: 8574c1e15aa5b864
-    signature_hash: 446e67d21ca98495
+    path: src/lib/wiki/publication.ts
+    symbol: PUBLICATION_POLICY
+    body_hash: 8cd953b8332c3012
+    signature_hash: fc0ed259e6e63455
+  - kind: symbol
+    path: src/lib/wiki/publication.ts
+    symbol: resolveAnchor
+    body_hash: 26e0c9d989ac7ac6
+    signature_hash: ccb2cca243763672
+  - kind: symbol
+    path: src/lib/wiki/publication.ts
+    symbol: PreparedPage
+    body_hash: 1f6d9f4737724ff9
+    signature_hash: bffcf721be0ab8f2
+  - kind: symbol
+    path: src/lib/wiki/publication.ts
+    symbol: prepare
+    body_hash: defe58c1fb97bd32
+    signature_hash: d5f42439a62c549a
+  - kind: symbol
+    path: src/lib/wiki/publication.ts
+    symbol: publish
+    body_hash: 8a245a7f3db02f37
+    signature_hash: 96a553581056c872
   - kind: symbol
     path: src/lib/drift/capture.ts
     symbol: captureReferenceHashes
     body_hash: 21313f4758b493b2
     signature_hash: 2f659752488160f9
   - kind: symbol
-    path: src/lib/drift/hash.ts
-    symbol: contentHash
-    body_hash: e5c668de1d691b5f
-    signature_hash: c0b8948945494537
+    path: src/lib/drift/capture.ts
+    symbol: captureReferenceHashesStrict
+    body_hash: ad29c28fa11e9a3f
+    signature_hash: 0a5aee9ec97ba735
   - kind: symbol
-    path: src/lib/drift/hash.ts
-    symbol: normalizeForHash
-    body_hash: 0c1456c498236ebf
-    signature_hash: 57e51041ea9bb6d2
+    path: src/lib/wiki/schema.ts
+    symbol: Frontmatter
+    body_hash: 60728b7fdcc2b236
+    signature_hash: 1b5fa29bb1472d50
   - kind: symbol
-    path: src/app/(app)/wiki/[slug]/page.tsx
-    symbol: WikiPage
-    body_hash: 316390c905b7d6a2
-    signature_hash: e09a60ca3ddf050f
+    path: src/lib/wiki/schema.ts
+    symbol: Reference
+    body_hash: d42f95e4a527726a
+    signature_hash: 23e2a3fd95af366b
   - kind: symbol
-    path: src/app/api/drift/route.ts
-    symbol: GET
-    body_hash: 4d20081e48f57cb4
-    signature_hash: a422f8e3cc2cd88c
+    path: src/lib/wiki/schema.ts
+    symbol: roleOf
+    body_hash: ebd854270f9213d3
+    signature_hash: 8c999bc5893e4064
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: DriftReport
+    body_hash: 7b501ead6e8bba1b
+    signature_hash: 5470dd45d27118e5
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: PageDriftDetail
+    body_hash: d20b88ce213f1319
+    signature_hash: 8aa84b166d8c724f
   - kind: symbol
     path: src/lib/drift/check.ts
     symbol: checkPageDrift
-    body_hash: 29d5f9369eb9a05a
-    signature_hash: 5a75cbcf3f8c63f7
-  - kind: symbol
-    path: src/lib/git.ts
-    symbol: GitPort
-    body_hash: 6f173a91f4b038aa
-    signature_hash: bb7bbe09941965b7
+    body_hash: abe864e7bdefbdc4
+    signature_hash: 1bc8984b00fa8330
   - kind: symbol
     path: src/lib/drift/check.ts
-    symbol: checkReference
-    body_hash: aff2ef4f8dfc03fc
-    signature_hash: 3fb6688fb0c0fa1b
-  - kind: symbol
-    path: src/lib/drift/read-source.ts
-    symbol: readProjectFile
-    body_hash: 2885def2f78cd282
-    signature_hash: 87792ab8194fe638
-  - kind: symbol
-    path: src/lib/drift/read-source.ts
-    symbol: sliceLines
-    body_hash: aec0acaa69777046
-    signature_hash: 4fcfaf120ed14610
+    symbol: driftBaselineSha
+    body_hash: f61e6600e75f7980
+    signature_hash: 021b3f7b71318bc6
   - kind: symbol
     path: src/lib/drift/check.ts
-    symbol: probeSymbol
-    body_hash: f6365c530ca23a2e
-    signature_hash: 6c6dc7da2fa58cdd
+    symbol: checkAllPagesDetailedCached
+    body_hash: 5bff06e7d8da2c37
+    signature_hash: 582e8326805ffd7f
   - kind: symbol
-    path: src/lib/drift/treesitter.ts
-    symbol: langForPath
-    body_hash: dd7c09ad004e619c
-    signature_hash: d34733ade9371c35
+    path: src/lib/drift/classify.ts
+    symbol: RefStatus
+    body_hash: 31887cbd28d5064d
+    signature_hash: 8021490f8b311695
   - kind: symbol
-    path: src/lib/drift/treesitter.ts
-    symbol: resolveSymbol
-    body_hash: 631949c31484c5a5
-    signature_hash: e953b3f34bf5a525
+    path: src/lib/drift/classify.ts
+    symbol: RefDrift
+    body_hash: 94f0bf5894ec9121
+    signature_hash: 94725c5df5e07ca8
   - kind: symbol
     path: src/lib/drift/classify.ts
     symbol: classifyReference
-    body_hash: 02e1f34b87a58383
+    body_hash: f1a49fef01cd9890
     signature_hash: 19cfa882555a4890
   - kind: symbol
     path: src/lib/drift/classify.ts
-    symbol: rollUpState
-    body_hash: d63b168c353b9d85
-    signature_hash: fbbddd0ab7e467da
+    symbol: rollUpPageState
+    body_hash: 9d37fced32f26172
+    signature_hash: b95f24044186f721
   - kind: symbol
-    path: src/lib/drift/check.ts
-    symbol: checkAllPagesDetailed
-    body_hash: 77c974dd083e4945
-    signature_hash: 53fedb7425bf45ff
+    path: src/lib/wiki/drift-payload.ts
+    symbol: driftDashboardPages
+    body_hash: 02d0b97639afc529
+    signature_hash: 68c46532f0d5dd5a
+  - kind: symbol
+    path: src/app/(app)/wiki/[slug]/page.tsx
+    symbol: WikiPage
+    body_hash: d704e2b23b63422b
+    signature_hash: e09a60ca3ddf050f
+  - kind: symbol
+    path: src/components/wiki/reader-shell.tsx
+    symbol: ReaderShell
+    body_hash: 980f38fa43d922fd
+    signature_hash: 2deb2841372927ed
+  - kind: symbol
+    path: src/components/wiki/drift-banner.tsx
+    symbol: DriftBanner
+    body_hash: 874a4d409a7713cc
+    signature_hash: 2f27ae66148b8ee8
+  - kind: symbol
+    path: src/app/(app)/wiki/drift/page.tsx
+    symbol: DriftPage
+    body_hash: 43faf1e7ae2a9d96
+    signature_hash: 56ceb791cacf5f0c
+  - kind: symbol
+    path: src/components/wiki/drift-dashboard.tsx
+    symbol: DriftDashboard
+    body_hash: 3e140d01d6e77c22
+    signature_hash: d9ef64df8c44efcc
+  - kind: symbol
+    path: src/app/api/drift/route.ts
+    symbol: GET
+    body_hash: cd9aedf83347fe8a
+    signature_hash: a422f8e3cc2cd88c
+capabilities:
+  - path: src/lib/wiki/publication.ts
+    symbol: resolveAnchor
+    purpose: resolve and verify the Git freshness anchor on the local trunk before a page write
+    status: exported
+    body_hash: 26e0c9d989ac7ac6
+    signature_hash: ccb2cca243763672
+  - path: src/lib/wiki/publication.ts
+    symbol: prepare
+    purpose: stamp page identity and drift evidence, validate the exact MDX bytes, and return an accepted page draft
+    status: exported
+    body_hash: defe58c1fb97bd32
+    signature_hash: d5f42439a62c549a
+  - path: src/lib/wiki/publication.ts
+    symbol: publish
+    purpose: write an accepted page under the wiki lock and rebuild the routing map
+    status: exported
+    body_hash: 8a245a7f3db02f37
+    signature_hash: 96a553581056c872
+  - path: src/lib/drift/capture.ts
+    symbol: captureReferenceHashes
+    purpose: stamp body and signature hashes onto page references and capability anchors at write time
+    status: exported
+    body_hash: 21313f4758b493b2
+    signature_hash: 2f659752488160f9
+  - path: src/lib/drift/capture.ts
+    symbol: captureReferenceHashesStrict
+    purpose: recapture every cited symbol, line range, or file hash and reject unresolved evidence
+    status: exported
+    body_hash: ad29c28fa11e9a3f
+    signature_hash: 0a5aee9ec97ba735
+  - path: src/lib/wiki/schema.ts
+    symbol: roleOf
+    purpose: derive the structural Area, Category, or content role from page frontmatter
+    status: exported
+    body_hash: ebd854270f9213d3
+    signature_hash: 8c999bc5893e4064
+  - path: src/lib/drift/check.ts
+    symbol: checkPageDrift
+    purpose: check one page's citations against current source and return per-reference and page drift state
+    status: exported
+    body_hash: abe864e7bdefbdc4
+    signature_hash: 1bc8984b00fa8330
+  - path: src/lib/drift/check.ts
+    symbol: driftBaselineSha
+    purpose: choose the Git baseline for hashless citations after generation or clean revalidation
+    status: exported
+    body_hash: f61e6600e75f7980
+    signature_hash: 021b3f7b71318bc6
+  - path: src/lib/drift/check.ts
+    symbol: checkAllPagesDetailedCached
+    purpose: reuse a complete cached drift sweep for dashboard and sidebar consumers
+    status: exported
+    body_hash: 5bff06e7d8da2c37
+    signature_hash: 582e8326805ffd7f
+  - path: src/lib/drift/classify.ts
+    symbol: classifyReference
+    purpose: classify one citation as fresh, stale, broken, or unknown from current evidence
+    status: exported
+    body_hash: f1a49fef01cd9890
+    signature_hash: 19cfa882555a4890
+  - path: src/lib/drift/classify.ts
+    symbol: rollUpPageState
+    purpose: combine citation statuses into one page-level drift state using the page role
+    status: exported
+    body_hash: 9d37fced32f26172
+    signature_hash: b95f24044186f721
+  - path: src/lib/wiki/drift-payload.ts
+    symbol: driftDashboardPages
+    purpose: project complete drift sweep rows into compact dashboard payload rows
+    status: exported
+    body_hash: 02d0b97639afc529
+    signature_hash: 68c46532f0d5dd5a
 id: 01KWBCJE04AQZGX646JX055AN4
 provenance: outline
-parent: 01M06QZPTZVC236DKZ55V4JP2B
+parent: 01M0KQRRBQ1SR3RGNCQAK64XPC
 ---
 
-Every wiki page carries a list of `references` — the symbols, line ranges, and files it cites. **Drift** is the question of whether those citations still describe the code as it exists *now*.
+Drift is a time-separated evidence protocol. At publication time, CodeWiki records what source a Page described; at view time, it tests that evidence against the current working tree. A Page's `Reference` list names the symbols, line ranges, and files that make this comparison possible. <Citation path="src/lib/wiki/schema.ts" symbol="Reference" />
 
-CodeWiki answers it in two halves separated in time: at **capture time** (page generation) `captureReferenceHashes` stamps a content hash into each resolvable reference, and at **view time** (page navigation or an explicit re-check) `checkPageDrift` re-resolves every reference against the live working tree and rolls the page up to one of four states — **fresh**, **stale**, **broken**, or **unknown**. The whole design (ADR-0002) keeps one invariant: a hash mismatch must mean the *code* changed, never that a parser, a line ending, or a git baseline disagreed between the two reads.
+<AtAGlance
+  purpose="Carry citation evidence from Page publication to current-source comparison."
+  inputs="Page draft, Git trunk, Reference frontmatter, and current working tree"
+  outputs="Published MDX with evidence hashes, then a DriftReport or dashboard rows"
+  guarantees="Capture precedes validation and publication; captured hashes outrank Git shortcuts; failed checks do not crash the reader"
+  boundary="Cited-code freshness only; semantic prose review, repair, and refresh are separate flows"
+/>
 
-## The lifecycle at a glance
+<Mermaid
+  title="Capture to view"
+  caption="Publication stamps evidence onto the exact bytes that land on disk; view-time checking reads current source and never trusts Git over a captured hash."
+  chart={`sequenceDiagram
+  participant Writer as Generation or direct write
+  participant Pub as Publication
+  participant Anchor as resolveAnchor
+  participant Cap as Hash capture
+  participant Disk as Published MDX
+  participant Route as Reader or drift route
+  participant Check as Drift checker
+  participant Rule as Classification and roll-up
+  Writer->>Pub: draft plus intent and cwd
+  Pub->>Anchor: verify HEAD on trunk
+  Anchor-->>Pub: generated_at_sha
+  Pub->>Cap: resolve References and stamp hashes
+  Cap-->>Pub: exact source bytes
+  Pub->>Disk: publish under wiki lock
+  Route->>Disk: load and compile frontmatter
+  Route->>Check: current page evidence plus cwd
+  Check->>Check: read files and use Git for hashless refs
+  Check->>Rule: one probe per Reference
+  Rule-->>Check: per-reference status
+  Check-->>Route: DriftReport or sweep rows
+  Route-->>Route: render badge, banner, or dashboard`}
+/>
 
-<Mermaid chart={`sequenceDiagram
-  participant Gen as generatePage
-  participant Cap as captureReferenceHashes
-  participant Disk as page .mdx
-  participant View as WikiPage / GET
-  participant Check as checkPageDrift
-  participant Classify as classifyReference
-  Note over Gen,Disk: capture time (generation)
-  Gen->>Cap: source + cwd
-  Cap->>Cap: resolve each ref, contentHash(text)
-  Cap->>Disk: write body_hash / signature_hash
-  Note over View,Classify: view time (navigation / re-check)
-  View->>Check: frontmatter + cwd
-  Check->>Check: git baseline (changedFilesSince)
-  Check->>Classify: Probe per reference
-  Classify-->>Check: fresh | stale | broken | unknown
-  Check->>Check: rollUpState (worst wins)
-  Check-->>View: DriftReport`} />
+## Publication acceptance
 
-The two halves share exactly one thing — the hash — and share it through one normalization function, which is what makes the comparison trustworthy across two reads that may be days and many edits apart.
+Generation, direct authoring, refresh, and Revalidation converge on the publication acceptance core. The closed `PUBLICATION_POLICY` table decides whether an intent captures an anchor, captures hashes strictly or leniently, clears or stamps verification metadata, and rebuilds the routing map. <Citation path="src/lib/wiki/publication.ts" symbol="PUBLICATION_POLICY" />
 
-## Capture time: stamping the hashes
+| Write intent | Freshness anchor | Evidence capture | Verification metadata |
+| --- | --- | --- | --- |
+| Generate, regenerate, direct create/update | Trunk-checked | Lenient | Clear prior `verified_*` fields |
+| Refresh | Trunk-checked | Strict | Clear prior verification |
+| Revalidation | Trunk-checked | Strict | Stamp `verified_at_*` without rewriting prose |
+| Link or structural writes | No new anchor | None | Preserve existing evidence |
 
-Capture happens once, as the last step before a generated page is written to disk. The generation pipeline `generatePage` calls `captureReferenceHashes` on the finished MDX source, best-effort: a failed capture writes the page as-is and lets the view-time check fall back to git. <Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" />
+`resolveAnchor` reads the repository `HEAD`, resolves the configured trunk, and verifies first-parent membership before an anchor-capturing write can proceed. A supplied anchor may be carried across a grouped generation run, but callers cannot fabricate one. <Citation path="src/lib/wiki/publication.ts" symbol="resolveAnchor" />
 
-`captureReferenceHashes` reads through the page's frontmatter references and stamps every resolvable citation against the current source: symbols get a `body_hash` plus `signature_hash`, while line ranges and whole-file references get a `body_hash` over their current text. That makes explicit Revalidation hash-authoritative even when the verified source snapshot contains uncommitted work. <Citation path="src/lib/drift/capture.ts" symbol="captureReferenceHashes" />
+`prepare` then stamps CodeWiki-owned identity and freshness fields, binds CrossLink ids, captures evidence, and runs the renderability gate over the final bytes. It returns a branded `PreparedPage`; `publish` accepts only that result, claims or overwrites the slug under the wiki lock, writes the page, and applies the intent's routing-map policy. <Citation path="src/lib/wiki/publication.ts" symbol="prepare" /> <Citation path="src/lib/wiki/publication.ts" symbol="PreparedPage" /> <Citation path="src/lib/wiki/publication.ts" symbol="publish" />
 
-### One hash function, two callers
+## Evidence capture
 
-Both the hash and its normalization live in `hash.ts` so capture and check compute bit-identical digests. `contentHash` is 16 hex chars of a sha256 over the normalized text; `normalizeForHash` is the invariant-keeper — it converts CRLF to LF, strips per-line trailing whitespace, and trims, so a reformatting diff or a Windows checkout never masquerades as a code change. <Citation path="src/lib/drift/hash.ts" symbol="contentHash" /> <Citation path="src/lib/drift/hash.ts" symbol="normalizeForHash" />
+`captureReferenceHashes` walks the draft's `references` and `capabilities`, resolves each target against the current source, and writes the resulting evidence fields into frontmatter. Symbol references receive a body hash and signature hash; line-range and whole-file references receive a body hash over the selected text. <Citation path="src/lib/drift/capture.ts" symbol="captureReferenceHashes" />
 
-<Note type="info" title="Why hashes, not line numbers">
-A citation anchored to a *symbol* survives edits above it — the symbol can slide up or down the file and still match, because the hash is computed over the resolved declaration text, not a fixed line window. Line-range citations are the exception, kept only where no enclosing symbol exists.
-</Note>
+Capture is intentionally lenient for ordinary generation. An unreadable file, unsupported language, ambiguous symbol, or invalid line range does not discard an otherwise valid Page; the affected evidence is not usable for a precise comparison, so the later check may need Git or report `unknown`.
 
-The capture-side machinery — normalization, digesting, and the symbol resolver it shares with the check side — is covered in depth by <CrossLink id="01KVX5X2Z2TT17DFQ05YT5M5Z7" page="Digest Computation" />.
+Refresh and Revalidation use `captureReferenceHashesStrict`. Any unresolved current reference becomes a preparation error, so the write cannot claim a new Fresh baseline without complete evidence. Revalidation additionally records who verified the Page, when, and whether the source snapshot was clean, while leaving the Page's prose authorship unchanged. <Citation path="src/lib/drift/capture.ts" symbol="captureReferenceHashesStrict" />
 
-## View time: re-resolving against the working tree
+The digest normalization and truncation rules are shared by capture and comparison but are deliberately documented separately in <CrossLink id="01KVX5X2Z2TT17DFQ05YT5M5Z7" page="Digest Computation" />.
 
-The reader computes drift server-side on navigation. The page server component `WikiPage` calls `checkPageDrift` inside a `Promise.all`, deliberately swallowing failures to `null` — drift must never block the read; a failed check renders as *unknown*, not an error page. <Citation path="src/app/(app)/wiki/[slug]/page.tsx" symbol="WikiPage" />
+## View-time comparison
 
-The same check is available on demand through the drift route's `GET` handler: `?all=1` rolls up every page for the sidebar's freshness dots, and `?slug=…` re-checks a single page without a full reload (also the command-line inspection surface). <Citation path="src/app/api/drift/route.ts" symbol="GET" />
+`checkPageDrift` receives validated Page `Frontmatter`, the repository root, and optional Git, resolver, and file caches. It checks the current working tree reference by reference and returns a `DriftReport`. <Citation path="src/lib/wiki/schema.ts" symbol="Frontmatter" /> <Citation path="src/lib/drift/check.ts" symbol="checkPageDrift" /> <Citation path="src/lib/drift/check.ts" symbol="DriftReport" />
 
-### The orchestrator
+For references without captured hashes, `driftBaselineSha` selects the clean Revalidation SHA when `verified_source_clean` is true; otherwise it selects `generated_at_sha`. The checker uses Git's changed-file and visible-untracked evidence only for these hashless references. A captured hash always forces current source resolution because it is more precise than a file-level Git answer. <Citation path="src/lib/drift/check.ts" symbol="driftBaselineSha" />
 
-`checkPageDrift` is the view-time orchestrator. Its git baseline is the clean `verified_at_sha` when explicit Revalidation recorded `verified_source_clean`; otherwise it remains `generated_at_sha`. It then classifies each reference and rolls the results up to a single page state. Git answers are memoized per baseline, and untracked files are unioned into the changed set whenever a hashless reference needs the fallback. <Citation path="src/lib/drift/check.ts" symbol="checkPageDrift" />
+Current source reads remain bounded and project-relative. File references compare whole-file text, line references compare their inclusive current slice, and symbol references are resolved against the current declaration. Git can skip work for an untouched hashless file, but it cannot turn an untracked or otherwise unknown path into proof of freshness.
 
-Git is an *optimization and a fallback, never the source of truth*. The changed-file set comes through the injectable <Citation path="src/lib/git.ts" symbol="GitPort" />: `changedFilesSince` returns touched paths (or `null` when git is unavailable), and `listFiles` supplies untracked evidence. An untouched file skips symbol resolution only for legacy hashless references; a captured hash always forces current resolution because it outranks git.
+## Classification and roll-up
 
-### Effects, then a pure rule
+The effects are separated from the verdict. `classifyReference` is a pure, total rule that receives a `Reference` and its current probe, then produces one `RefDrift` without performing I/O. Captured hashes take precedence; Git is only the fallback for evidence that has no captured hash. <Citation path="src/lib/drift/classify.ts" symbol="classifyReference" />
 
-`checkReference` does all the I/O for one reference — reading the file with `readProjectFile`, slicing a line range with `sliceLines`, or probing a symbol — and packages the result as a `Probe` for the classifier. It is exported because capability search re-uses it to drift-check a single symbol with no git baseline (`changed: null`), leaning entirely on the captured hash. <Citation path="src/lib/drift/check.ts" symbol="checkReference" /> <Citation path="src/lib/drift/read-source.ts" symbol="readProjectFile" /> <Citation path="src/lib/drift/read-source.ts" symbol="sliceLines" />
+| Status | Meaning |
+| --- | --- |
+| `fresh` | The citation resolves and its captured or Git-backed evidence matches |
+| `stale` | The citation still resolves, but its cited content changed |
+| `broken` | The file, symbol, path, or cited line range no longer resolves |
+| `unknown` | CodeWiki cannot establish a trustworthy comparison |
 
-For symbol references, `probeSymbol` skips tree-sitter only when git says the file is untouched *and* the reference has no captured hash. Hashed references always resolve so current text can be compared directly. Resolution uses `langForPath` to pick a grammar and `resolveSymbol` to walk the parse tree for the named declaration — returning its current text and signature, ambiguity, or absence (which is what *broken* means). <Citation path="src/lib/drift/check.ts" symbol="probeSymbol" /> <Citation path="src/lib/drift/treesitter.ts" symbol="langForPath" /> <Citation path="src/lib/drift/treesitter.ts" symbol="resolveSymbol" />
+The exported `DriftReport` contract contains the page-level state and every per-reference result. <Citation path="src/lib/drift/classify.ts" symbol="RefStatus" /> <Citation path="src/lib/drift/classify.ts" symbol="RefDrift" />
 
-## Classification: the drift rule
+<DataShape name="DriftReport" description="The single-page result returned by the view-time checker.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| `state` | `RefStatus` | Page-level roll-up | `stale` |
+| `refs` | `RefDrift[]` | Status, reason, and original Reference for each citation | `symbol changed` |
+</DataShape>
 
-The status decision is a single pure, total function. `classifyReference` takes a reference and its `Probe` and returns one of the four statuses with no I/O of its own — the orchestrator does the effects, the rule owns every verdict, broken cases included. It prefers the captured hash (the source of truth) and only falls back to the git baseline when a reference predates hash capture. <Citation path="src/lib/drift/classify.ts" symbol="classifyReference" />
+`rollUpPageState` applies the fixed severity order `fresh` < `unknown` < `stale` < `broken` and keeps the worst result. The policy is derived from `roleOf`, not from the reading `type`: an `area` Page softens citation-level `stale` to `fresh`, while structural `broken` evidence remains loud. Content Pages retain the fine-grained result. <Citation path="src/lib/drift/classify.ts" symbol="rollUpPageState" /> <Citation path="src/lib/wiki/schema.ts" symbol="roleOf" />
 
-The four statuses have a fixed severity order — **fresh** < **unknown** < **stale** < **broken** — and `rollUpState` takes the worst across a page's references. In *coarse* mode (overview and Area pages, ADR-0022) a per-citation *stale* is softened to *fresh*, so a subsystem overview that loosely cites many files doesn't sit perpetually amber; structural breakage still counts. <Citation path="src/lib/drift/classify.ts" symbol="rollUpState" />
+## Reader and dashboard surfaces
 
-<Note type="tip" title="The four states">
-**fresh** — every reference resolves and matches its captured hash. **stale** — everything still resolves, but cited content changed. **broken** — at least one reference no longer resolves at all. **unknown** — genuinely undecidable: no captured hash and no git baseline.
-</Note>
+On navigation, `WikiPage` validates and compiles the MDX first, then runs `checkPageDrift` alongside the page-corpus and Git-head work. A failed check becomes `null`, so a transient filesystem, parser, or Git failure cannot turn a readable Page into an error screen. `ReaderShell` renders the freshness badge, while `DriftBanner` exposes details for stale and broken results. <Citation path="src/app/(app)/wiki/[slug]/page.tsx" symbol="WikiPage" /> <Citation path="src/components/wiki/reader-shell.tsx" symbol="ReaderShell" /> <Citation path="src/components/wiki/drift-banner.tsx" symbol="DriftBanner" />
 
-## Sweeping the whole wiki
+The wiki-wide `DriftPage` loads one corpus and calls `checkAllPagesDetailedCached`, which shares in-flight work and reuses deterministic results by repository content, Page corpus, and cited-file stamps. This is a content-keyed computation cache, not a timer-based freshness cache: source or Page changes invalidate the result. <Citation path="src/app/(app)/wiki/drift/page.tsx" symbol="DriftPage" /> <Citation path="src/lib/drift/check.ts" symbol="checkAllPagesDetailedCached" />
 
-The dashboard and sidebar dots are driven by `checkAllPagesDetailed`, which runs `checkPageDrift` over every page with bounded concurrency. One sweep shares per-baseline git answers, one file read per distinct cited path, and one tree-sitter symbol index per distinct source file. A page whose frontmatter can't parse reports *unknown* rather than failing the entire run. <Citation path="src/lib/drift/check.ts" symbol="checkAllPagesDetailed" />
+The cached sweep returns complete `PageDriftDetail` rows. `driftDashboardPages` removes fresh references and hash metadata only after classification, then passes compact rows to `DriftDashboard`; the dashboard can therefore reduce payload size without changing the page state or counts. The projection boundary is covered in <CrossLink id="01M0KQRRBQ1SR3RGNCQAK64XPC" page="Drift dashboard payload rows" />. <Citation path="src/lib/drift/check.ts" symbol="PageDriftDetail" /> <Citation path="src/lib/wiki/drift-payload.ts" symbol="driftDashboardPages" /> <Citation path="src/components/wiki/drift-dashboard.tsx" symbol="DriftDashboard" />
 
-For the reader shell and repair surfaces that consume these reports, see <CrossLink id="01KVVYD46Z0A7WJ5WEDWNKY9S4" page="Drift Detection & the Reader Shell" />; for how the hashes are stamped as part of generation, see <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" />.
+The `GET` handler exposes the same lifecycle on demand. `?slug=...` returns one current report, while `?all=1` returns compact page states for sidebar freshness dots and graph overlays, with an ETag for repeat responses. <Citation path="src/app/api/drift/route.ts" symbol="GET" />
+
+The lifecycle ends at a status presentation, not at a repair decision. For the reader's repair and regeneration exits, see <CrossLink id="01KVVYD46Z0A7WJ5WEDWNKY9S4" page="Drift Detection & the Reader Shell" />; for localized refresh and explicit Revalidation, see <CrossLink id="01KYHB003TTJ4GDXGDAACGH3GS" page="Page refresh and revalidation" />.

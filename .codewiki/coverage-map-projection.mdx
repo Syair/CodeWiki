@@ -1,14 +1,15 @@
 ---
 title: Coverage Map projection
 type: module
-generated_at_sha: 8b5f093
-generated_at: 2026-07-22T14:35:26.362Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:42:57.021Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: file
     path: src/lib/wiki/coverage-map.ts
+    body_hash: 367bcba84cb1f050
   - kind: symbol
     path: src/lib/wiki/coverage-map.ts
     symbol: buildCoverageMapOverview
@@ -27,7 +28,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/coverage-map.ts
     symbol: communityGroups
-    body_hash: c7f7caf719bc6a7f
+    body_hash: 08eb10c8bb0aae0c
     signature_hash: 6f4d5b0ce71cbd4d
   - kind: symbol
     path: src/lib/wiki/coverage-map.ts
@@ -37,7 +38,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/coverage-map.ts
     symbol: areaNode
-    body_hash: a470d21fcecc7039
+    body_hash: 5517364646de4a0d
     signature_hash: 70d85be68b95172e
   - kind: symbol
     path: src/lib/wiki/coverage-map.ts
@@ -47,12 +48,12 @@ references:
   - kind: symbol
     path: src/lib/wiki/coverage-map.ts
     symbol: areaOrOutsideView
-    body_hash: b9802c2c1855b06a
+    body_hash: 687ab99d098b689f
     signature_hash: 21669af6c5c6f584
   - kind: symbol
     path: src/lib/wiki/coverage-map.ts
     symbol: communityView
-    body_hash: 887fec1704b32a04
+    body_hash: d5f801f99d8a5dc4
     signature_hash: 27d0c299e6713d37
   - kind: symbol
     path: src/lib/wiki/coverage-map.ts
@@ -77,7 +78,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/coverage.ts
     symbol: CoverageGraph
-    body_hash: c5f7546b97e3d2ca
+    body_hash: b5fe986b4056d4b7
     signature_hash: eb2fc4eb69167f1a
   - kind: symbol
     path: src/lib/wiki/code-graph/imports.ts
@@ -87,7 +88,7 @@ references:
   - kind: symbol
     path: src/app/api/coverage-map/route.ts
     symbol: GET
-    body_hash: 6fef718c4af79cbb
+    body_hash: f989ca649c986628
     signature_hash: 472493ae790a3bc2
 capabilities:
   - path: src/lib/wiki/coverage-map.ts
@@ -114,7 +115,7 @@ purpose: Explains buildCoverageMapOverview and buildCoverageMapView in src/lib/w
 parent: 01KWBCVHEZAJFWGD4V9XQKK929
 ---
 
-`src/lib/wiki/coverage-map.ts` turns the full `CoverageGraph` into something a browser can actually render: a small, bounded set of nodes and edges for whatever scope the reader just clicked into. Every export in this module is pure — no I/O, no network calls — and every function returns a `CoverageMapView` for exactly one level of a semantic-zoom hierarchy, never the whole file graph at once.
+`src/lib/wiki/coverage-map.ts` turns the full `CoverageGraph` into something a browser can actually render: a small, bounded set of nodes and edges for whatever scope the reader just clicked into. The production map projection path performs no I/O or network calls, and each map projection returns a `CoverageMapView` for exactly one level of a semantic-zoom hierarchy, never the whole file graph at once.
 
 <AtAGlance
   purpose="Project a full CoverageGraph plus the file-level import graph into a bounded, drill-down Coverage Map view."
@@ -132,7 +133,7 @@ This is the module behind the `/api/coverage-map` route; see <CrossLink id="01KY
 
 ## The three exported types
 
-`CoverageMapNode` is the shape of one box the client draws — whether that box represents a Category, an Area, an "Outside Areas" bucket, a path community, or a single file. `CoverageMapEdge` is a `{ source, target, weight }` triple between two node ids in the *same* view. `CoverageMapView` bundles a `level` (`repository | category | area | outside | community`), the clicked `focusId`, roll-up `totals`, and the bounded `nodes`/`edges` arrays.
+`CoverageMapNode` is the shape of one box the client draws — whether that box represents a Category, an Area, an "Outside Areas" bucket, a path community, or a single file. `CoverageMapEdge` is a `{ source, target, weight }` triple between two node ids in the *same* view. `CoverageMapView` bundles a `level` (`repository | category | area | outside | community`), the clicked `focusId`, roll-up `totals`, and the bounded `nodes`/`edges` arrays. The API may attach an opaque `snapshotToken` so subsequent drill-downs can reuse the same CoverageGraph snapshot.
 
 <DataShape name="CoverageMapNode" description="One box in a Coverage Map view — a group (Category/Area/Outside/community) or a leaf file.">
 | Field | Type | Meaning | Example |
@@ -231,7 +232,7 @@ The merged edges are then sorted by weight descending and sliced to `MAX_DRAWN_E
 `areaOrOutsideView` handles both `area:` ids and the fixed `outside:all` id, since both resolve to "one flat file set, possibly split into communities." It picks `communityGroups` or `fileNodes` based on the `DIRECT_FILE_LIMIT` check, and its description text reports which noun ("communities" or "files") the view actually opened as.
 </Tab>
 <Tab id="community-view" label="communityView">
-`communityView` is the one resolver that needs the caller's `parentId` argument — a community id alone doesn't say which Area it belongs to. It re-resolves the parent Area/Outside view, confirms the parent really did split into communities, recomputes `communityGroups` for the parent's full file set, finds the bucket matching `nodeId`, and returns its files as `fileNodes` (the map's leaf level).
+`communityView` is the one resolver that needs the caller's `parentId` argument — a community id alone doesn't say which Area it belongs to. It uses the parent id to fetch the already-indexed aggregate file set, confirms that it is larger than `DIRECT_FILE_LIMIT`, recomputes `communityGroups` once for that full set, finds the bucket matching `nodeId`, and returns its files as `fileNodes` (the map's leaf level).
 </Tab>
 </Tabs>
 
@@ -243,8 +244,8 @@ The merged edges are then sorted by weight descending and sliced to `MAX_DRAWN_E
 
 <Citation path="src/lib/wiki/coverage-map.ts" symbol="buildCoverageMapOverview" /> takes just a `CoverageGraph` and returns the fixed `"repository"` level — it's what the `/wiki/coverage/map` server page calls once, on load, to seed `CoverageMapPreview` with an initial view before any click happens.
 
-<Citation path="src/lib/wiki/coverage-map.ts" symbol="buildCoverageMapView" /> is the one the `/api/coverage-map` route calls on every subsequent click: given the same `CoverageGraph`, a `nodeId`, and an optional `parentId`, it returns the next bounded level or `null` for an unresolvable node. Both functions call the internal `context(graph)` helper first, which builds the file/degree/Area/Category lookup maps (`context`, <Citation path="src/lib/wiki/coverage-map.ts" symbol="areaNode" />'s home) that every resolver shares — `context` is rebuilt fresh per call since the module holds no state between requests.
+<Citation path="src/lib/wiki/coverage-map.ts" symbol="buildCoverageMapView" /> is the one the `/api/coverage-map` route calls on every subsequent click: given the same `CoverageGraph`, a `nodeId`, and an optional `parentId`, it returns the next bounded level or `null` for an unresolvable node. Both functions call the internal `context(graph)` helper first, which builds the file/degree/Area/Category lookup maps (`context`, <Citation path="src/lib/wiki/coverage-map.ts" symbol="areaNode" />'s home) that every resolver shares. When present, the `CoverageGraph`'s `degreeByFile` index supplies the same load-bearing degree values used by Coverage; hand-built fixtures fall back to `loadBearingDegreeFor`, and the lookup context is rebuilt fresh per call.
 
-Because both entry points are pure functions of their `CoverageGraph` argument, the freshness of a Coverage Map view is entirely inherited from however that graph was built — see <CrossLink id="01KXG5JWPMK74B78PK47CX4SM2" page="Live coverage computation" /> for how `CoverageGraph`/`CoverageReport` get computed, and <CrossLink id="01KY53WYP1NDT02332VC8SVJDS" page="Coverage Map viewer" /> for how the route wires a fresh graph into these two functions on every request.
+Because both entry points derive their result from their `CoverageGraph` argument, the freshness of a Coverage Map view is inherited from the graph snapshot supplied — see <CrossLink id="01KXG5JWPMK74B78PK47CX4SM2" page="Live coverage computation" /> for how `CoverageGraph`/`CoverageReport` get computed. The `/api/coverage-map` route reuses a valid `snapshotToken` across drill-down requests and creates a replacement snapshot when the handle is missing or expired, so the client stays on one exact graph snapshot until recovery is needed; see <CrossLink id="01KY53WYP1NDT02332VC8SVJDS" page="Coverage Map viewer" /> for the viewer flow.
 
 CODEWIKI_PAGE_COMPLETE

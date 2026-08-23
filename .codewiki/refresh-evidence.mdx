@@ -1,11 +1,11 @@
 ---
 title: Refresh evidence
 type: module
-generated_at_sha: b66cd9a
-generated_at: 2026-07-27T12:00:00.000Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:16.313Z
 generated_by:
-  agent_id: claude
-  version: 2.1.216 (Claude Code)
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/lib/wiki/refresh-evidence.ts
@@ -20,13 +20,13 @@ references:
   - kind: symbol
     path: src/lib/wiki/refresh-evidence.ts
     symbol: sourceSnapshot
-    body_hash: 60c6523c4ce8d5c2
-    signature_hash: 3e2caea570a84433
+    body_hash: a784bef91701ce30
+    signature_hash: 44c45b607ac55409
   - kind: symbol
     path: src/lib/wiki/refresh-evidence.ts
     symbol: evidenceFor
-    body_hash: 068cea09e950c142
-    signature_hash: df14fd7d2b2c5a2b
+    body_hash: 4660511b01549117
+    signature_hash: f43317a5c7864564
   - kind: symbol
     path: src/lib/wiki/refresh-evidence.ts
     symbol: SourceSnapshot
@@ -42,16 +42,16 @@ references:
     lines:
       - 44
       - 45
-    body_hash: 50ef4c8190f74e51
+    body_hash: df3982fd61017359
   - kind: symbol
     path: src/lib/drift/read-source.ts
     symbol: readProjectFile
-    body_hash: 2885def2f78cd282
+    body_hash: c8c43ceb471813db
     signature_hash: 87792ab8194fe638
   - kind: symbol
     path: src/lib/drift/read-source.ts
     symbol: sliceLines
-    body_hash: aec0acaa69777046
+    body_hash: ee6e2acb643ed5a7
     signature_hash: 4fcfaf120ed14610
   - kind: symbol
     path: src/lib/drift/treesitter.ts
@@ -76,12 +76,12 @@ references:
   - kind: symbol
     path: src/lib/wiki/page-refresh.ts
     symbol: prepareRefresh
-    body_hash: 4557efd60fe0da76
-    signature_hash: ab24d530ac0e9d30
+    body_hash: 4c1152d86bd96d42
+    signature_hash: f561a26da2eab1b7
   - kind: symbol
     path: src/lib/wiki/page-refresh.ts
     symbol: refreshPage
-    body_hash: a467b2e285b4eaf0
+    body_hash: 8d3eb791553d0e64
     signature_hash: 69b93c24d07532a7
   - kind: symbol
     path: src/lib/wiki/refresh-prompt.ts
@@ -105,25 +105,25 @@ capabilities:
     symbol: sourceSnapshot
     purpose: read every file a page references into one all-or-nothing snapshot with a joint revision hash
     status: exported
-    body_hash: 60c6523c4ce8d5c2
-    signature_hash: 3e2caea570a84433
+    body_hash: a784bef91701ce30
+    signature_hash: 44c45b607ac55409
   - path: src/lib/wiki/refresh-evidence.ts
     symbol: evidenceFor
     purpose: build a bounded, per-reference block of current source code to show an agent for each stale citation
     status: exported
-    body_hash: 068cea09e950c142
-    signature_hash: df14fd7d2b2c5a2b
+    body_hash: 4660511b01549117
+    signature_hash: f43317a5c7864564
   - path: src/lib/drift/read-source.ts
     symbol: readProjectFile
     purpose: read a project-relative file safely, refusing paths that escape the source root or point at symlinked targets outside it
     status: exported
-    body_hash: 2885def2f78cd282
+    body_hash: c8c43ceb471813db
     signature_hash: 87792ab8194fe638
   - path: src/lib/drift/read-source.ts
     symbol: sliceLines
     purpose: slice a 1-based inclusive line range out of source text, matching how a lines Reference cites code
     status: exported
-    body_hash: aec0acaa69777046
+    body_hash: ee6e2acb643ed5a7
     signature_hash: 4fcfaf120ed14610
   - path: src/lib/drift/treesitter.ts
     symbol: defaultSymbolResolver
@@ -170,16 +170,17 @@ The sorted, deduped output is what `sourceSnapshot` iterates, so the serializati
 
 ## `sourceSnapshot()`: all-or-nothing read
 
-<Citation path="src/lib/wiki/refresh-evidence.ts" symbol="sourceSnapshot" /> reads every path from `referencedPaths()` via <Citation path="src/lib/drift/read-source.ts" symbol="readProjectFile" />, which enforces containment — a path must resolve inside the target codebase's root, following symlinks, or it's rejected as unsafe. For each path, one of three things happens:
+<Citation path="src/lib/wiki/refresh-evidence.ts" symbol="sourceSnapshot" /> reads every path from `referencedPaths()` through its cache/read context, using <Citation path="src/lib/drift/read-source.ts" symbol="readProjectFile" /> by default. The default reader enforces containment — a path must resolve inside the target codebase's root, following symlinks, or it's rejected as unsafe. For each path, one of four things happens:
 
 - The file reads **ok** → its text goes into the `files` map.
 - The file is **missing** → an error string is pushed.
 - The path is **unsafe** (absolute, escapes the root, or resolves outside it through a symlink) → an error string is pushed.
+- The file is **oversized** (exceeds the cited-file byte budget) → an error string is pushed.
 
 If *any* path produced an error, `sourceSnapshot` returns `{ errors: string[] }` and throws away everything it read — no partial `files` map, no revision. The doc comment on the function is direct about why: a refresh proposed against partial evidence is a refresh proposed against the wrong thing. A caller that can't see one referenced file has no way to know whether the missing piece would have changed what the Agent should propose, so the whole snapshot fails rather than silently under-informing the Agent.
 
 <Note type="warning">
-`sourceSnapshot`'s all-or-nothing behavior is why a Page with even one broken Reference can't be locally refreshed. `prepareRefresh` in `page-refresh.ts` treats a `sourceSnapshot` error as `needs-full-repair`, routing the Page to a different repair path entirely rather than attempting a partial evidence-based edit.
+`sourceSnapshot`'s all-or-nothing behavior is why a Page can't be locally refreshed when even one referenced file is missing, unsafe, or oversized. `prepareRefresh` in `page-refresh.ts` treats a `sourceSnapshot` error as `needs-full-repair`, routing the Page to a different repair path entirely rather than attempting a partial evidence-based edit.
 </Note>
 
 When every file reads clean, the files are serialized as `path\0length\0text` joined by `\0` and hashed with `revision()`. Hashing **path and length alongside the text** — not just the text — is deliberate: two files with identical content at different paths, or a file whose length changed but whose visible slice didn't, still produce different revisions. A pure rename or move changes the source revision even though not a single byte of any file's content changed, because the Page's *evidence about that file* is now bound to a different identity.

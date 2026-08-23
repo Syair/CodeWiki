@@ -1,11 +1,11 @@
 ---
 title: Agent-driven drift repair
 type: flow
-generated_at_sha: 7f8ada2
-generated_at: 2026-08-03T06:01:24.157Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:42:49.727Z
 generated_by:
-  agent_id: direct
-  version: null
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/lib/mcp/operations.ts
@@ -15,7 +15,7 @@ references:
   - kind: symbol
     path: src/lib/mcp/operations.ts
     symbol: getPageOp
-    body_hash: 480133405cfdf43b
+    body_hash: ee59a21e30e952fe
     signature_hash: dd892fcdb9ae4837
   - kind: symbol
     path: src/lib/mcp/operations.ts
@@ -25,18 +25,18 @@ references:
   - kind: symbol
     path: src/lib/drift/affected.ts
     symbol: checkDriftForPaths
-    body_hash: 71923ebebcbe9cfd
-    signature_hash: d1df0a47cbffef3f
+    body_hash: dfffb17f00846098
+    signature_hash: b244743a5aa25903
   - kind: symbol
     path: src/lib/git.ts
     symbol: GitPort
-    body_hash: 6f173a91f4b038aa
+    body_hash: a99401c3404e22cf
     signature_hash: bb7bbe09941965b7
   - kind: symbol
     path: src/lib/drift/check.ts
     symbol: checkPageDrift
-    body_hash: 29d5f9369eb9a05a
-    signature_hash: 5a75cbcf3f8c63f7
+    body_hash: abe864e7bdefbdc4
+    signature_hash: 1bc8984b00fa8330
   - kind: symbol
     path: src/lib/drift/classify.ts
     symbol: RefStatus
@@ -50,8 +50,8 @@ capabilities:
     symbol: checkDriftForPaths
     purpose: find which wiki pages are affected by changed source files, with per-reference stale/broken verdicts
     status: exported
-    body_hash: 71923ebebcbe9cfd
-    signature_hash: d1df0a47cbffef3f
+    body_hash: dfffb17f00846098
+    signature_hash: b244743a5aa25903
   - path: src/lib/mcp/operations.ts
     symbol: checkDriftOp
     purpose: MCP operation that answers "what did my edits break?" for the dirty or given source paths
@@ -95,7 +95,7 @@ The whole workflow composes from existing MCP tools plus **one new read primitiv
 Called with no arguments, `check_drift` defaults to the files dirty against `HEAD`; pass `paths` to scope it. It returns every page whose References cite a changed file, each with a per-reference verdict: **fresh** (nothing to do), **stale** (cited content changed — the prose may now be wrong), or **broken** (a cited symbol or line range no longer resolves). Backed by <Citation path="src/lib/mcp/operations.ts" symbol="checkDriftOp" />.
 </Step>
 <Step number={2} title="get_page — read each affected page">
-For each affected page, <Citation path="src/lib/mcp/operations.ts" symbol="getPageOp" /> fetches it by immutable `id` (or slug), returning its `title`, `type`, `body`, and `capabilities` so the agent can read the prose against the change it just made.
+For each affected page, <Citation path="src/lib/mcp/operations.ts" symbol="getPageOp" /> fetches it by slug or by resolving an id through the routing map, returning its `slug`, `id`, `title`, `type`, `body`, and parsed `frontmatter` so the agent can read the prose against the change it just made.
 </Step>
 <Step number={3} title="Rewrite the prose">
 Keep the page's voice and structure; update only what the change invalidated, and fix citations to symbols that exist *now*. Even a no-op resubmit is valid — it just restamps the page Fresh.
@@ -112,9 +112,9 @@ Run `check_drift` on the same paths and confirm the repaired pages now report `f
 
 <Citation path="src/lib/drift/affected.ts" symbol="checkDriftForPaths" /> is the primitive behind `check_drift`. It is deliberately narrow: *which pages* and *which references*, with the same verdicts the reader's banners use.
 
-- **Path resolution.** With explicit `paths`, they are normalized to posix. Without them, it asks the injected <Citation path="src/lib/git.ts" symbol="GitPort" /> for the working set via `GitPort.dirtyFiles`. A missing git baseline with no explicit paths is a caller-facing error (`no-git`) — the agent is told to pass paths instead.
-- **Page filtering.** It loads every wiki page and keeps only those whose frontmatter `references` cite one of the changed paths (`targetSet` membership). Pages whose frontmatter won't parse have no references to match and are skipped — that failure mode belongs to the format-health sweep, not drift repair.
-- **Per-reference roll-up.** Each surviving page runs through <Citation path="src/lib/drift/check.ts" symbol="checkPageDrift" /> (coarse mode for `overview` pages), producing a whole-page `state` plus every reference's own verdict and reason. States come from the shared <Citation path="src/lib/drift/classify.ts" symbol="RefStatus" /> vocabulary: `fresh | stale | broken | unknown`.
+- **Path resolution.** With explicit `paths`, each path is resolved through a repository path resolver and only successfully resolved paths are kept. Without them, it asks the injected <Citation path="src/lib/git.ts" symbol="GitPort" /> for the working set via `GitPort.dirtyFiles`. A missing git baseline with no explicit paths is a caller-facing error (`no-git`) — the agent is told to pass paths instead.
+- **Page filtering.** It uses the read-only routing map's `byFile` reverse index to find candidate Page ids for the requested paths, reads only those candidate pages, and keeps each page's requested-path References. A candidate whose frontmatter won't parse is skipped — that failure mode belongs to the format-health sweep, not drift repair.
+- **Per-reference roll-up.** Each candidate page runs through <Citation path="src/lib/drift/check.ts" symbol="checkPageDrift" /> with its role-derived policy and a frontmatter copy containing only the references that match the requested paths, producing a whole-page `state` plus the selected references' own verdicts and reasons; an unrelated broken citation cannot make a targeted check report `broken`. States come from the shared <Citation path="src/lib/drift/classify.ts" symbol="RefStatus" /> vocabulary: `fresh | stale | broken | unknown`.
 
 The returned `AffectedPage` carries the immutable `id` — the exact handle a repair passes to `save_page`.
 

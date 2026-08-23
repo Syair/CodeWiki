@@ -1,0 +1,192 @@
+---
+title: Explicit target selection
+type: flow
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-21T15:37:35.685Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: symbol
+    path: bin/select-target.mjs
+    symbol: selectExplicitTarget
+    body_hash: 38cfdba5444458b0
+    signature_hash: 5e712656ef9157db
+  - kind: symbol
+    path: bin/select-target.mjs
+    symbol: checkedPost
+    body_hash: 02494cad423f39f0
+    signature_hash: bf16aebbeeeb1185
+  - kind: symbol
+    path: bin/select-target.mjs
+    symbol: responseDetail
+    body_hash: d7cff8ea0f9b108c
+    signature_hash: 418d8ea8619f54f2
+  - kind: symbol
+    path: bin/select-target.mjs
+    symbol: TargetSelectionError
+    body_hash: c49852d6e6381f58
+    signature_hash: bb97fbbd5d7423a7
+  - kind: symbol
+    path: bin/codewiki.mjs
+    symbol: selectTarget
+    body_hash: 8b5fc831cda0e104
+    signature_hash: 800e90d8fbecb1b4
+  - kind: symbol
+    path: bin/codewiki.mjs
+    symbol: waitForReady
+    body_hash: b8d6bc9a1a55ff72
+    signature_hash: 6d3c48311438535c
+  - kind: lines
+    path: bin/codewiki.mjs
+    lines:
+      - 73
+      - 74
+    body_hash: 2af96983a6bc0fec
+  - kind: lines
+    path: bin/codewiki.mjs
+    lines:
+      - 118
+      - 132
+    body_hash: 068ff2350518e681
+  - kind: file
+    path: src/proxy.ts
+    body_hash: 398f11b6f40a509b
+  - kind: symbol
+    path: src/lib/http/request-origin.ts
+    symbol: rejectUnsafeCrossOriginRequest
+    body_hash: b7b16d75bec852a2
+    signature_hash: 84fe8374ba34ebfa
+  - kind: symbol
+    path: src/app/api/projects/route.ts
+    symbol: POST
+    body_hash: fdf6b1484483eea1
+    signature_hash: 33b4e7726a580bb2
+  - kind: symbol
+    path: src/app/api/projects/current/route.ts
+    symbol: POST
+    body_hash: 8b60ec165032e92a
+    signature_hash: 33b4e7726a580bb2
+  - kind: symbol
+    path: src/lib/projects/registry.ts
+    symbol: loadRegistry
+    body_hash: 4f55a8c2085d2ca8
+    signature_hash: fd2db3a46b6e9a14
+capabilities:
+  - path: bin/select-target.mjs
+    symbol: selectExplicitTarget
+    purpose: register and select an explicit CLI project path through the local server API
+    status: exported
+    body_hash: 38cfdba5444458b0
+    signature_hash: 5e712656ef9157db
+  - path: bin/select-target.mjs
+    symbol: TargetSelectionError
+    purpose: report an HTTP failure while selecting an explicit CLI project target
+    status: exported
+    body_hash: c49852d6e6381f58
+    signature_hash: bb97fbbd5d7423a7
+  - path: bin/select-target.mjs
+    symbol: responseDetail
+    purpose: extract concise JSON or text error detail from a fetch response
+    status: internal
+    body_hash: d7cff8ea0f9b108c
+    signature_hash: 418d8ea8619f54f2
+  - path: src/lib/http/request-origin.ts
+    symbol: rejectUnsafeCrossOriginRequest
+    purpose: allow loopback API requests from the same origin or with the per-process local token
+    status: exported
+    body_hash: b7b16d75bec852a2
+    signature_hash: 84fe8374ba34ebfa
+  - path: src/lib/projects/registry.ts
+    symbol: loadRegistry
+    purpose: load the project registry and bootstrap a target from CODEWIKI_TARGET or the current directory when needed
+    status: exported
+    body_hash: 4f55a8c2085d2ca8
+    signature_hash: fd2db3a46b6e9a14
+id: 01M0JG2QGHZKQJF8FDHPFHWZ22
+provenance: outline
+purpose: Traces an explicitly supplied CLI path from the ready local server through project registration and current-project selection, including token authentication, response-detail extraction, sequencing, and first-failure abort behavior.
+parent: 01M074SDHBDNHSDGCM9BGBZB33
+---
+
+An explicit CLI path turns startup into a short CLI-to-server handshake. After the child server answers readiness, `selectTarget` dynamically imports and awaits `selectExplicitTarget`; the function registers the resolved path, selects that same path as current, and only then lets startup print the URL or open a browser. <Citation path="bin/codewiki.mjs" symbol="selectTarget" /> <Citation path="bin/select-target.mjs" symbol="selectExplicitTarget" />
+
+<AtAGlance
+  purpose="Make an explicitly supplied CLI path the server's current project."
+  inputs="A resolved target path, a ready local server, and its per-process token."
+  outputs="A registered project and a matching current-project selection."
+  guarantees="The two POSTs are ordered and any non-2xx response aborts startup."
+  boundary="CLI-to-server coordination only; broader API policy and registry internals stay elsewhere."
+/>
+
+<Mermaid
+  title="Explicit target handshake"
+  caption="The explicit branch runs after readiness, and browser startup is downstream of both successful POSTs."
+  chart={`sequenceDiagram
+  participant CLI as CLI
+  participant API as /api/* boundary
+  participant REG as project registry
+
+  CLI->>CLI: waitForReady()
+  CLI->>API: POST /api/projects<br/>token + { path }
+  API->>API: loopback and token check
+  API->>REG: register path
+  REG-->>API: 2xx or error
+  API-->>CLI: response
+  alt registration fails
+    CLI->>CLI: throw TargetSelectionError
+  else registration succeeds
+    CLI->>API: POST /api/projects/current<br/>token + { path }
+    API->>REG: select current path
+    REG-->>API: 2xx or error
+    API-->>CLI: response
+    alt selection fails
+      CLI->>CLI: kill child and abort
+    else selection succeeds
+      CLI->>CLI: print URL and maybe open browser
+    end
+  end`}
+/>
+
+## Readiness and mode selection
+
+`codewiki.mjs` sets `explicitTarget` from the presence of a positional argument, then resolves that argument—or `process.cwd()` when absent—into the absolute `target`. <Citation path="bin/codewiki.mjs" lines={[73, 74]} /> It starts the child server with `CODEWIKI_TARGET` and a generated `CODEWIKI_LOCAL_TOKEN`; the same token is later sent in the request header. <Citation path="bin/codewiki.mjs" lines={[118, 132]} />
+
+`waitForReady` polls the local root URL until it receives a status below 500 or the 30-second deadline expires. <Citation path="bin/codewiki.mjs" symbol="waitForReady" /> After readiness and server-info publication, `selectTarget` runs before the final startup messages and optional browser launch. The broader process boot contract is covered by <CrossLink id="01KYHBG4J7XYM70V9GFY6YDTBK" page="CLI boot sequence" />.
+
+## Explicit branch versus default bootstrap
+
+The caller begins with `if (!explicitTarget) return`. With no CLI path, neither project-selection request is sent. The server instead relies on `CODEWIKI_TARGET` or `process.cwd()` when `loadRegistry` needs to bootstrap a registry without a current project; an existing current project is not overwritten by the default startup. <Citation path="bin/codewiki.mjs" symbol="selectTarget" /> <Citation path="src/lib/projects/registry.ts" symbol="loadRegistry" />
+
+An explicit path has different authority: it must win even if the registry already points at another project. The CLI therefore registers the path through the server and then makes it current, keeping project normalization and persistence inside the server-side registry boundary.
+
+## Shared request contract
+
+`selectExplicitTarget` calls the internal `checkedPost` helper twice with the same resolved target and token. Successful response bodies are ignored; only the `Response.ok` status check controls whether the sequence continues. <Citation path="bin/select-target.mjs" symbol="checkedPost" />
+
+<DataShape name="ExplicitTargetRequest" description="The same request shape is sent to both project endpoints.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| method | string | Always uses `POST` | `POST` |
+| `content-type` | string | Declares the JSON request body | `application/json` |
+| `x-codewiki-local-token` | string | Per-process token accepted by the `/api/*` boundary | token created by the CLI |
+| body | object | Carries the resolved target path | `{ "path": "/absolute/repo" }` |
+</DataShape>
+
+The first request goes to `POST /api/projects`, whose handler validates `path` and registers or reuses the project entry. <Citation path="src/app/api/projects/route.ts" symbol="POST" /> Only after that request is accepted does the second request go to `POST /api/projects/current`, whose handler validates the same `path` and writes the current-project selection. <Citation path="src/app/api/projects/current/route.ts" symbol="POST" />
+
+## Proxy admission boundary
+
+Every `/api/*` request is matched by `src/proxy.ts` before route handling. The adapter delegates the decision to `rejectUnsafeCrossOriginRequest`. <Citation path="src/proxy.ts" /> <Citation path="src/lib/http/request-origin.ts" symbol="rejectUnsafeCrossOriginRequest" />
+
+The guard first requires a loopback `Host`: `localhost`, `127.0.0.1`, or `[::1]`. For an unsafe method such as `POST`, a request with an `Origin` must use HTTP or HTTPS and match that host exactly; an originless caller must instead provide `x-codewiki-local-token` matching the server's `CODEWIKI_LOCAL_TOKEN`. The CLI follows this originless token path. A rejected request receives HTTP 403 with a JSON error body before either project route runs.
+
+This page uses the guard only to explain why the CLI can reach the two mutation endpoints. The complete host, origin, and method policy lives in <CrossLink id="01KXKQ50QJ0R6FTZTTWCW83P6S" page="API request hardening" />.
+
+## Response detail and first-failure abort
+
+`checkedPost` treats every non-2xx response as a failure and throws `TargetSelectionError`, preserving the request label and numeric status. <Citation path="bin/select-target.mjs" symbol="TargetSelectionError" /> Its detail comes from `responseDetail`: read the body as text, use `statusText` when the body is empty, prefer a JSON object's `error` field and then `message`, or otherwise collapse whitespace and truncate plain text to 500 characters. <Citation path="bin/select-target.mjs" symbol="responseDetail" />
+
+For example, a 400 response containing `{ "error": "path is not registered" }` becomes `project registration failed with HTTP 400: path is not registered`. Because the first `checkedPost` is awaited, the current-project request is never attempted. If registration succeeds but selection returns a 409 plain-text body, the second error is reported with that text and no later startup action runs.
+
+`selectTarget` catches the thrown error, kills the child server, and reports that the target project could not be selected. Since the caller awaits this function before printing the URL or opening the browser, a failed handshake cannot launch the reader against an unselected or stale project.

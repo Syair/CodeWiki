@@ -1,8 +1,8 @@
 ---
 title: Source window primitive
 type: flow
-generated_at_sha: 202f104
-generated_at: 2026-08-03T02:11:26.333Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:20.090Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -10,7 +10,7 @@ references:
   - kind: symbol
     path: src/lib/source/window.ts
     symbol: openSourceWindow
-    body_hash: 9105b0cc8e5ff7b1
+    body_hash: 7c5157eb6d371ec3
     signature_hash: 871584e0e0363b24
   - kind: symbol
     path: src/app/api/source/route.ts
@@ -27,7 +27,7 @@ capabilities:
     symbol: openSourceWindow
     purpose: safely read a bounded slice of a source file by path and line range, enforcing repo containment and an extension allowlist
     status: exported
-    body_hash: 9105b0cc8e5ff7b1
+    body_hash: 7c5157eb6d371ec3
     signature_hash: 871584e0e0363b24
   - path: src/lib/source/window.ts
     symbol: parseLineRange
@@ -37,16 +37,16 @@ capabilities:
     signature_hash: 48f97676febc9dc8
 id: 01KX7P7BH0MM7NP7BXM9SYFNJA
 provenance: outline
-parent: 01KYHE0H93E44PVDGBNQPC65DA
+parent: 01KXHNWGXC28JVG9X3Y6BKB3ZC
 ---
 
-A **Source window** is the bounded slice of *current* source that a citation opens onto — never a stored snapshot, always re-read from disk at view time. **`openSourceWindow`** in `src/lib/source/window.ts` is the one function that turns a `{path, symbol, lines}` request into that slice. It resolves and canonicalizes the path, refuses anything that escapes the target repo (including through a symlink or junction) or isn't a source file, reads the canonical file, and returns raw line text with 1-based coordinates. Everything else — syntax highlighting, "also cited by" links, HTTP vs. MCP transport — is an adapter layered on top.
+A **Source window** is the bounded slice of *current* source that a citation opens onto — never a stored snapshot, always re-read from disk at view time. **`openSourceWindow`** in `src/lib/source/window.ts` is the public function that turns a `{path, symbol, lines}` request into that slice. It delegates the capped source read to `readCappedSourceFile(req.path, { cwd: opts.cwd })`; a failed read is returned unchanged, and a successful read supplies the raw text and line array for the windowing rules. Everything else — syntax highlighting, "also cited by" links, HTTP vs. MCP transport — is an adapter layered on top.
 
 <Citation path="src/lib/source/window.ts" symbol="openSourceWindow" />
 
 ## The pipeline
 
-The function is deliberately ordered so that its cheap lexical checks run **before any filesystem access**. The project-relative/NUL check, extension allowlist, and lexical containment check reject bad requests before the root and candidate are canonicalized; only then does it realpath both paths, re-check containment, and read the canonical file.
+The source-read step now sits behind `readCappedSourceFile`: `openSourceWindow` awaits that helper before it chooses a window. The helper returns either a failed read result or the capped raw text and line array; on success, the function proceeds to the same explicit-range, symbol-anchor, or whole-file precedence described below.
 
 <Mermaid chart={`flowchart TD
   A["req: path, symbol?, lines?"] --> B{absolute path<br/>or NUL byte?}
@@ -74,7 +74,7 @@ The lowercased extension must be in **`ALLOWED_SOURCE_EXTENSIONS`** — a fixed 
 The path is joined onto the resolved `cwd` root and must satisfy `abs === root || abs.startsWith(root + sep)`. This catches `../` traversal that survives normalization. A path that resolves outside the root is `escapes-root`. The function then realpaths both the root and candidate and applies the same containment rule to the canonical paths, rejecting symlinks or Windows junctions that point outside the root.
 </Step>
 <Step number={4} title="Read, mapping errno to domain codes">
-After canonical containment succeeds, `readFile(real, "utf8")` runs, so the file is read through the checked canonical path. Recognized filesystem errors map to domain codes — `ENOENT`/`ENOTDIR` → `not-found`, `EISDIR` → `is-directory`, `EACCES`/`EPERM` → `not-readable`. Any *other* errno is re-thrown as a genuine 500-class fault, not a domain outcome.
+`readCappedSourceFile` now owns the checked file read and returns its result to `openSourceWindow`; a failed result exits before window math. Recognized filesystem errors map to domain codes — `ENOENT`/`ENOTDIR` → `not-found`, `EISDIR` → `is-directory`, `EACCES`/`EPERM` → `not-readable`. Any *other* errno is re-thrown as a genuine 500-class fault, not a domain outcome.
 </Step>
 <Step number={5} title="Window math on the byte-capped text">
 The raw text is capped at `MAX_BYTES` (200 KB), split into lines, then windowed by precedence (below). The final window is clamped to `MAX_LINES` (600). The result carries `truncated` / `byteCapped` flags so a cut is **never silent**.

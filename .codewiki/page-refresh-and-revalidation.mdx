@@ -1,8 +1,8 @@
 ---
 title: Page refresh and revalidation
 type: flow
-generated_at_sha: 202f104
-generated_at: 2026-08-03T01:14:47.178Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:09.622Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -10,22 +10,22 @@ references:
   - kind: symbol
     path: src/lib/wiki/page-refresh.ts
     symbol: prepareRefresh
-    body_hash: 4557efd60fe0da76
-    signature_hash: ab24d530ac0e9d30
+    body_hash: 4c1152d86bd96d42
+    signature_hash: f561a26da2eab1b7
   - kind: symbol
     path: src/lib/wiki/page-refresh.ts
     symbol: refreshPage
-    body_hash: a467b2e285b4eaf0
+    body_hash: 8d3eb791553d0e64
     signature_hash: 69b93c24d07532a7
   - kind: symbol
     path: src/lib/wiki/page-refresh.ts
     symbol: refreshPages
-    body_hash: 58e9840b12351beb
+    body_hash: c2159ff9afdfd3c9
     signature_hash: 459ce14b734604b7
   - kind: symbol
     path: src/lib/wiki/page-refresh.ts
     symbol: revalidatePage
-    body_hash: f4bdfe581fec4b67
+    body_hash: b5727940db25101b
     signature_hash: 86ed264191fefea0
   - kind: symbol
     path: src/lib/wiki/page-refresh.ts
@@ -40,7 +40,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/page-refresh.ts
     symbol: validateCandidate
-    body_hash: ca8ccb60288eab16
+    body_hash: 9aa6033ab4a43d1b
     signature_hash: 46e45bef03cd2956
   - kind: symbol
     path: src/lib/wiki/page-refresh.ts
@@ -60,13 +60,13 @@ references:
   - kind: symbol
     path: src/lib/wiki/refresh-evidence.ts
     symbol: sourceSnapshot
-    body_hash: 60c6523c4ce8d5c2
-    signature_hash: 3e2caea570a84433
+    body_hash: a784bef91701ce30
+    signature_hash: 44c45b607ac55409
   - kind: symbol
     path: src/lib/wiki/refresh-evidence.ts
     symbol: evidenceFor
-    body_hash: 068cea09e950c142
-    signature_hash: df14fd7d2b2c5a2b
+    body_hash: 4660511b01549117
+    signature_hash: f43317a5c7864564
   - kind: symbol
     path: src/lib/wiki/refresh-evidence.ts
     symbol: PreparedRefresh
@@ -110,7 +110,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/expand-lock.ts
     symbol: withExpandLock
-    body_hash: 9e7984535ff9f878
+    body_hash: a370a908bf247c3b
     signature_hash: 046b9b5e1372e2e9
   - kind: symbol
     path: src/lib/wiki/write.ts
@@ -120,8 +120,8 @@ references:
   - kind: symbol
     path: src/lib/drift/check.ts
     symbol: checkPageDrift
-    body_hash: 29d5f9369eb9a05a
-    signature_hash: 5a75cbcf3f8c63f7
+    body_hash: abe864e7bdefbdc4
+    signature_hash: 1bc8984b00fa8330
   - kind: symbol
     path: src/lib/drift/capture.ts
     symbol: captureReferenceHashesStrict
@@ -145,8 +145,8 @@ references:
   - kind: symbol
     path: src/app/api/http.ts
     symbol: requireAgent
-    body_hash: 71d13176dc350eec
-    signature_hash: fce647654d9c6a27
+    body_hash: 8037b24125823ec7
+    signature_hash: f7ab1531fc097a11
   - kind: symbol
     path: src/app/api/http.ts
     symbol: requireProjectTarget
@@ -160,12 +160,12 @@ references:
   - kind: symbol
     path: src/app/api/refresh/page/route.ts
     symbol: POST
-    body_hash: 8fa4811361e8a3f7
+    body_hash: 42a90c6432479705
     signature_hash: 33b4e7726a580bb2
   - kind: symbol
     path: src/app/api/refresh/pages/route.ts
     symbol: POST
-    body_hash: cc6879ed99974768
+    body_hash: 1eca270075452467
     signature_hash: 33b4e7726a580bb2
   - kind: lines
     path: src/app/api/refresh/pages/route.ts
@@ -203,19 +203,19 @@ capabilities:
     symbol: refreshPage
     purpose: apply a small agent-proposed patch to one Stale wiki page instead of regenerating it, falling back to full repair if the patch fails or the page/source moved
     status: exported
-    body_hash: a467b2e285b4eaf0
+    body_hash: 8d3eb791553d0e64
     signature_hash: 69b93c24d07532a7
   - path: src/lib/wiki/page-refresh.ts
     symbol: refreshPages
     purpose: refresh a batch of Stale wiki pages in bounded, shared agent calls (e.g. a dashboard's "refresh all stale" action)
     status: exported
-    body_hash: 58e9840b12351beb
+    body_hash: c2159ff9afdfd3c9
     signature_hash: 459ce14b734604b7
   - path: src/lib/wiki/page-refresh.ts
     symbol: revalidatePage
     purpose: mark a wiki page as still accurate without regenerating it, re-stamping verified_* frontmatter under authority
     status: exported
-    body_hash: f4bdfe581fec4b67
+    body_hash: b5727940db25101b
     signature_hash: 86ed264191fefea0
   - path: src/lib/wiki/refresh-proposal.ts
     symbol: extractGroupedRefreshProposals
@@ -264,7 +264,7 @@ Every entry point starts by calling `prepareRefresh`, which reads the page once 
 1. Reads the page (`readPage`) and splits it into frontmatter and body (`splitPage`), returning `not-found` or `invalid` if either fails.
 2. Computes the page's revision — a SHA-256 hash of the raw source — via `revision`.
 3. Snapshots every file the page's `references` and `capabilities` cite (`sourceSnapshot`), hashing path, length, and text together into one source revision. A missing file or a path outside the source root fails the whole snapshot.
-4. Runs a **coarse** drift check (`checkPageDrift(..., { coarse: false })` is passed but the check itself is the cheap structural pass, not a full re-resolution) to classify each reference as fresh, stale, broken, or unknown.
+4. Runs `checkPageDrift` with the prepared git, file-cache, and symbol-resolver context to classify each reference as fresh, stale, broken, or unknown. The refresh path reads `report.refs` rather than an aggregate report state, so role-derived coarse policy does not decide which references enter the stale list.
 5. Builds bounded evidence text for the stale references (`evidenceFor`) — the resolved symbol, cited line range, or whole file behind each one, truncated to a fixed character budget.
 
 If any reference comes back `broken` or `unknown`, `prepareRefresh` does not attempt a patch — it returns `needs-full-repair` immediately, with one error line per bad reference. This seam only ever proposes edits against references it's confident still resolve; anything murkier is <CrossLink id="01KXMSHJRAGH2W6CBJQZMQPT8G" page="Broken reference repair" />'s job, not this one's.
@@ -273,7 +273,7 @@ The success case returns a `PreparedRefresh`: the raw source, the split page, th
 
 ## refreshPage: propose, validate, retry once, lock, publish
 
-`refreshPage` takes the `PreparedRefresh` and produces one of `RefreshPageResult`'s outcomes. The first branch point is whether it already has a proposal to work with.
+`refreshPage` receives refresh options, prepares the page, and produces one of `RefreshPageResult`'s outcomes. Its internal execution path can also receive a prepared snapshot and seeded proposal from `refreshPages`; the first branch point is whether it already has a proposal to work with.
 
 <Mermaid
   title="refreshPage control flow"
@@ -343,7 +343,7 @@ If `withExpandLock` cannot acquire the lock within its wait window, `refreshPage
 
 <StepList>
 <Step number={1} title="Per-slug prepare pass">
-For every deduplicated slug, `refreshPages` calls `prepareRefresh` up front. A slug that bails (not-found, invalid, needs-full-repair) is recorded in `results` immediately and never enters the batching below; only slugs with a successful `PreparedRefresh` become `PreparedBatchPage` entries.
+For every deduplicated slug, `refreshPages` runs `prepareRefresh` in a bounded-concurrency preparation pass with one shared refresh-evidence context. Page reads, source snapshots, drift probes, and evidence assembly may overlap while repeated source reads and symbol resolution are deduplicated; results are flushed in input order. A slug that bails (not-found, invalid, needs-full-repair) is recorded in `results` immediately and never enters the batching below; only slugs with a successful `PreparedRefresh` become `PreparedBatchPage` entries.
 </Step>
 <Step number={2} title="Grouped batches of MAX_GROUPED_REFRESH_PAGES">
 The prepared pages are sliced into groups of `MAX_GROUPED_REFRESH_PAGES` (currently 3). If the run was aborted before a group starts, every slug in it is marked `cancelled` and the loop moves on.
@@ -355,11 +355,11 @@ A group of exactly one page calls `refreshPage` directly with no `seededProposal
 A larger group calls `agent.invoke(groupedRefreshPrompt(group), ...)` once. `groupedRefreshPrompt` embeds every member's own single-page prompt (revisions, evidence, and rules included) under a shared response contract: an echoed JSON manifest of slugs, then one `&lt;CODEWIKI_REFRESH slug="..."&gt;` section per page.
 </Step>
 <Step number={5} title="Split the shared response, then re-enter refreshPage per slug">
-`extractGroupedRefreshProposals(response.stdout, slugs)` requires a slug to appear in **both** the echoed manifest and its own delimited section before attributing text to it; anything else is simply absent from the returned map. Each group member then calls `refreshPage` again — this time with `seededProposal: { raw, pageRevision, sourceRevision }` sourced from that page's own `PreparedRefresh` — so it re-enters exactly the single-page path: revision comparison, validation, the one-retry loop (starting fresh, since a seeded proposal that fails validation still gets its own retry), the lock re-check, and publish. A slug the extractor found no section for gets a placeholder "omitted" raw string, which predictably fails proposal parsing and falls back to `needs-full-repair` for that page alone — siblings are unaffected.
+`extractGroupedRefreshProposals(response.stdout, slugs)` requires a slug to appear in **both** the echoed manifest and its own delimited section before attributing text to it; anything else is simply absent from the returned map. Each group member then enters the same single-page execution path with `seededProposal: { raw, pageRevision, sourceRevision }` sourced from that page's own `PreparedRefresh`, so it re-enters exactly the single-page path: revision comparison, validation, the one-retry loop (starting fresh, since a seeded proposal that fails validation still gets its own retry), and deferred publication for the batch commit. A slug the extractor found no section for gets a placeholder "omitted" raw string, which predictably fails proposal parsing and falls back to `needs-full-repair` for that page alone — siblings are unaffected.
 </Step>
 </StepList>
 
-A non-zero exit or cancellation from the shared `agent.invoke` call marks every page in that group `needs-full-repair` (or `cancelled`), never partially — there is no shared response to split if the call itself failed. Any slug still missing a result after the whole loop (defensive, not expected in practice) gets a synthesized `needs-full-repair`.
+A non-zero exit or cancellation from the shared `agent.invoke` call marks every page in that group `needs-full-repair` (or `cancelled`), never partially — there is no shared response to split if the call itself failed. Deferred successful publications are committed together after all groups finish through the configured batch commit (`commitWikiBatch` by default): a failed batch commit records `busy` for every deferred page, while an individual commit failure records `needs-full-repair` for that page. Any slug still missing a result after the whole loop (defensive, not expected in practice) gets a synthesized `needs-full-repair`.
 
 <WorkedExample title="A five-page batch: one single group, one shared group" takeaway="Only the middle group of three pays for one Agent call; the lone page and the pair still get independent single-page treatment, and a mid-flight conflict costs exactly one page, not the batch.">
 Input: `refreshPages({ slugs: ["a","b","c","d","e"], ... })` with `MAX_GROUPED_REFRESH_PAGES = 3`.
@@ -367,7 +367,7 @@ Input: `refreshPages({ slugs: ["a","b","c","d","e"], ... })` with `MAX_GROUPED_R
 1. All five slugs pass `prepareRefresh` and become `PreparedBatchPage` entries.
 2. They slice into two groups: `[a, b, c]` (size 3) and `[d, e]` (size 2). Both are multi-page groups, so each makes exactly one shared `agent.invoke` call — two Agent calls cover five pages.
 3. For `[a, b, c]`, the shared response's manifest lists all three slugs and each has a delimited `CODEWIKI_REFRESH` section. `extractGroupedRefreshProposals` returns three proposals; each of `a`, `b`, `c` re-enters `refreshPage` seeded with its own revisions.
-4. Say page `b`'s source file was edited by someone else while the shared call was in flight. `refreshPage` for `b` re-derives `prepared.source.revision` from the *current* file, finds it no longer matches the seeded `sourceRevision`, and returns `{ status: "conflict", target: "source" }` — without ever parsing `b`'s seeded proposal. Pages `a` and `c` are unaffected and proceed to their own lock re-check and publish.
+4. Say page `b`'s source file was edited by someone else while the shared call was in flight. `refreshPage` for `b` re-derives `prepared.source.revision` from the *current* file, finds it no longer matches the seeded `sourceRevision`, and returns `{ status: "conflict", target: "source" }` — without ever parsing `b`'s seeded proposal. Pages `a` and `c` are unaffected and proceed to their own validation and deferred publication; the batch commit handles their staged writes after the groups finish.
 5. For `[d, e]`, say the Agent's manifest only echoes `d` (a malformed response). `extractGroupedRefreshProposals` returns a map with just `d`; `e` gets the placeholder "omitted" string, which fails `parseProposal`, retries once, still fails, and lands on `needs-full-repair` for `e` alone.
 
 Output: `pages` = `[a: updated, b: conflict, c: updated, d: updated-or-repair, e: needs-full-repair]`, and `metrics.agentCalls` is 3 when `d` updates — two shared calls plus one page-local retry Agent call for the omitted proposal on `e`.
@@ -397,11 +397,10 @@ Output: `pages` = `[a: updated, b: conflict, c: updated, d: updated-or-repair, e
 It first gates on `authority`: only `"human"` (a signed-in reader clicking Revalidate) or `"direct"` (an authorized direct-authoring Agent) may proceed; anything else is `forbidden` before the lock is even attempted. Inside `withExpandLock`, it:
 
 1. Re-reads the page and snapshots its current referenced source (`before`).
-2. Reads the current git HEAD sha and the repo's dirty-file list.
-3. Stamps `verified_at_sha`, `verified_at`, `verified_by` (the authority string itself), and `verified_source_clean` (`true` only if the working tree has zero dirty files) directly onto the frontmatter — no `generated_*` fields change, because nothing was regenerated.
-4. Runs `captureReferenceHashesStrict` and `validateCandidate` against the **unchanged** body, exactly as a refresh would, so a page can't be revalidated into an invalid state.
-5. Re-snapshots the source (`after`) and compares its revision to `before`. Source that changed *during* revalidation — a race, not a stale read — returns `{ status: "conflict", target: "source" }` and writes nothing.
-6. Compiles the final source, then `writePage`s it and rebuilds the routing map, exactly like `refreshPage`'s publish step.
+2. Passes the unchanged page through `prepare` with `intent: { kind: "revalidate", authority: opts.authority }`. That preparation performs the attestation stamping, including the Trunk check, and recaptures reference evidence strictly; if it fails, revalidation returns `invalid`.
+3. Runs `validateCandidate` against the **unchanged** body, so component contracts, renderability, completeness, and CrossLink targets are checked before publication.
+4. Re-snapshots the source (`after`) and compares its revision to `before`. If the snapshot errors or the source changed *during* revalidation — a race, not a stale read — it returns `{ status: "conflict", target: "source" }` and writes nothing.
+5. Publishes the accepted prepared page through `publishPrepared`, then returns the prepared attestation's `verifiedAtSha` and `sourceClean`.
 
 The result carries `verifiedAtSha` and `sourceClean` so the caller can show *when* and *how confidently* a page was last confirmed accurate — `sourceClean: false` means the confirmation happened against a working tree with local uncommitted changes, which the reader shell can surface as a caveat.
 

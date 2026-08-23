@@ -104,6 +104,56 @@ references:
     symbol: SavePageOutcome
     body_hash: 38d5829a725ea476
     signature_hash: 45fabb34bfaeb30f
+  - kind: symbol
+    path: src/lib/mcp/tools/read-tools.ts
+    symbol: registerReadTools
+    body_hash: 6dd9dcc7164c00ba
+    signature_hash: 87a02802a9fa46f5
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: findRelatedOp
+    body_hash: 3a2eadb1ac7a1277
+    signature_hash: aae6f0e919b01c0e
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: capabilitySearchOp
+    body_hash: 43f0cad5c9f53300
+    signature_hash: 11b7c1a3f5c6c31c
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: getPageOp
+    body_hash: ee59a21e30e952fe
+    signature_hash: dd892fcdb9ae4837
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: getRoutingMapOp
+    body_hash: fb304a23a914bb72
+    signature_hash: e8d73aa5b18c3bb8
+  - kind: symbol
+    path: src/lib/mcp/operations.ts
+    symbol: getSourceOp
+    body_hash: e7ef90b9b3642fb5
+    signature_hash: 646bdd29b720f4e0
+  - kind: symbol
+    path: src/lib/wiki/target.ts
+    symbol: resolveAgentWikiTarget
+    body_hash: 9d063df0a54d2766
+    signature_hash: d3cdd8265c41b809
+  - kind: symbol
+    path: src/lib/source/window.ts
+    symbol: SourceWindow
+    body_hash: 49ab36c6ac1f9d85
+    signature_hash: 5225547b6e1dd487
+  - kind: symbol
+    path: src/lib/source/window.ts
+    symbol: openSourceWindow
+    body_hash: 7c5157eb6d371ec3
+    signature_hash: 871584e0e0363b24
+  - kind: symbol
+    path: src/lib/wiki/authoring-guide.ts
+    symbol: buildAuthoringGuide
+    body_hash: 9fbeae1b3f9a75bc
+    signature_hash: 73ff073ecf3a590f
 capabilities:
   - path: src/lib/mcp/server.ts
     symbol: createCodewikiMcpServer
@@ -174,7 +224,7 @@ capabilities:
 id: 01KWBCYTBC6TSZMDKT09NVWG6F
 provenance: outline
 role: area
-parent: 01KY44PY8FWM73B2HB4GT3MG76
+parent: 01M0K7WKFGKXVP0H3AM8PYT05D
 ---
 
 The **MCP live endpoint** exposes a generated CodeWiki to a coding agent over the Model Context Protocol (ADR-0020, ADR-0027): a headless stdio server the agent spawns as `codewiki-mcp`, letting it read the wiki's pages, search reusable capabilities, open current source, and author new pages — all against whatever repo the agent is working in.

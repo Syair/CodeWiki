@@ -1,8 +1,8 @@
 ---
 title: Page prompt template
 type: module
-generated_at_sha: 202f104
-generated_at: 2026-08-03T01:14:46.872Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T08:22:24.883Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -65,7 +65,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/authoring-guide.ts
     symbol: CONTENT_GUIDANCE
-    body_hash: c0d79a342f5b0ea7
+    body_hash: 1e9073a09ed30096
     signature_hash: e0f57a061159bfe8
   - kind: symbol
     path: src/lib/wiki/authoring-guide.ts
@@ -75,12 +75,12 @@ references:
   - kind: symbol
     path: src/lib/wiki/generate-page.ts
     symbol: generatePage
-    body_hash: 8574c1e15aa5b864
-    signature_hash: 446e67d21ca98495
+    body_hash: d52bb9a9c114a2b1
+    signature_hash: 8bf3884825300414
   - kind: symbol
     path: src/lib/wiki/grouped-generation.ts
     symbol: generatePageGroup
-    body_hash: 1498d80f4314fb01
+    body_hash: 64f3d4a4cd802cb3
     signature_hash: aea34b4f64e479af
   - kind: file
     path: docs/adr/0007-generation-flow.md
@@ -125,7 +125,7 @@ capabilities:
 id: 01KY3W41KH92AEXSG11KV8DYRK
 provenance: outline
 purpose: Documents buildPagePrompt in src/lib/wiki/prompts.ts — the single agent-neutral prompt template (ADR-0007) that both the interactive per-page generator (generate-page.ts) and the batch growth path (grouped-generation.ts) call to ask an agent to write one new wiki page. The revie…
-parent: 01M06TJKST6414H2HC8Y1BR3B1
+parent: 01M0MG40NYWAQ8146V6KG0VHJF
 ---
 
 `buildPagePrompt` (`src/lib/wiki/prompts.ts`) assembles the single text prompt an AI agent receives when CodeWiki asks it to write one new wiki page. It takes a `PagePromptInput` describing the topic, and returns a fully composed instruction string — nothing else in the pipeline builds this text independently.
@@ -153,7 +153,7 @@ parent: 01M06TJKST6414H2HC8Y1BR3B1
 | `agentVersion` | `string \| null` (optional) | Agent version string, stamped into `generated_by.version` or `null`. |
 | `existingPages` | `ExistingPage[]` (optional) | Pages already in the wiki, for the cross-link/dedup block. Omitted or empty for a fresh wiki's first page. |
 | `purpose` | `string` (optional) | The approved one-line job of the page, when a planning step already decided it. |
-| `planningBrief` | `string` (optional) | Bounded, hierarchy-aware JSON context from the Planning Brief, for batch/growth generation. |
+| `planningBrief` | `string` (optional) | Bounded, hierarchy-aware JSON context from the Planning Brief, for single-page and batch/growth generation. |
 </DataShape>
 
 `ExistingPage` is the shape carried in `existingPages`: `{ title, type, purpose? }` — just enough to name and describe a page without re-sending its body.

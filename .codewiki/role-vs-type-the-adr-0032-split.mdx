@@ -1,11 +1,11 @@
 ---
 title: Role vs. type — the ADR-0032 split
 type: flow
-generated_at_sha: 7f8ada2
-generated_at: 2026-08-03T06:01:27.901Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:17.939Z
 generated_by:
-  agent_id: direct
-  version: null
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/lib/wiki/schema.ts
@@ -15,7 +15,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/coverage.ts
     symbol: computeCoverage
-    body_hash: c53059bdbc260277
+    body_hash: c82b283b17890788
     signature_hash: 3911ea57659df62f
   - kind: symbol
     path: src/lib/wiki/planning-slices.ts
@@ -25,23 +25,23 @@ references:
   - kind: symbol
     path: src/lib/wiki/planning-ops.ts
     symbol: startPlanning
-    body_hash: 07a9bfb6b88e490b
+    body_hash: 9b2650fb19e013e5
     signature_hash: e9bc2139e0fef0c3
   - kind: symbol
     path: src/lib/wiki/category-service.ts
     symbol: categorizeTopLevelPages
-    body_hash: 6dc3b70c41659711
-    signature_hash: 5e4a3c3a11de7159
+    body_hash: 1379030e3e79442c
+    signature_hash: 88fddebb6503b2a0
   - kind: symbol
     path: src/lib/wiki/category-service.ts
     symbol: rebalanceCategories
-    body_hash: 1c97f4a5b3ff434d
-    signature_hash: 065fd2c05a28c63f
+    body_hash: d1ba89e2f41f03a4
+    signature_hash: 8d3711601b870049
   - kind: symbol
     path: src/components/wiki/reader-shell.tsx
     symbol: ReaderShell
-    body_hash: 370cd0767d2adaf4
-    signature_hash: 5349e1f673c82eb8
+    body_hash: 980f38fa43d922fd
+    signature_hash: 2deb2841372927ed
 capabilities:
   - path: src/lib/wiki/schema.ts
     symbol: roleOf
@@ -53,7 +53,7 @@ capabilities:
     symbol: computeCoverage
     purpose: classify each file as Unmapped, Mapped, or Documented from live source and Page References
     status: exported
-    body_hash: c53059bdbc260277
+    body_hash: c82b283b17890788
     signature_hash: 3911ea57659df62f
 id: 01KXKQA7NBYE51F3R847PF27KR
 provenance: outline
@@ -112,7 +112,7 @@ The same predicate reappears in <Citation path="src/lib/wiki/planning-slices.ts"
 </Step>
 <Step number={2} title="Area Planning parent seeding">
 
-Before an Area can be deepened, <Citation path="src/lib/wiki/planning-ops.ts" symbol="startPlanning" /> loads the overview and rejects it unless `roleOf(page.frontmatter) === "area"` — a Category or ordinary Page cannot seed an Area plan. Once accepted, the overview's Page id flows into the tagged Area scope's `parentId`, which every approved detail Page inherits as its `parent`.
+Before an Area can be deepened, <Citation path="src/lib/wiki/planning-ops.ts" symbol="startPlanning" /> delegates the lookup to its role-aware `loadAreaOverview` helper, which returns no overview unless `roleOf(page.frontmatter) === "area"` — a Category or ordinary Page cannot seed an Area plan. Once accepted, the overview's Page id flows into the tagged Area scope's `parentId`, which every approved detail Page inherits as its `parent`.
 
 </Step>
 <Step number={3} title="Refresh-Areas overview matching">

@@ -1,0 +1,200 @@
+---
+title: CLI invocation boundary
+type: module
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-21T17:09:35.440Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: file
+    path: src/lib/agents/invoke.ts
+    body_hash: 943e9886a2f693b6
+  - kind: symbol
+    path: src/lib/agents/invoke.ts
+    symbol: invokeAgent
+    body_hash: cfa6d1e98f986f30
+    signature_hash: 17a9af44141aa39a
+  - kind: symbol
+    path: src/lib/agents/invoke.ts
+    symbol: buildInvokeArgs
+    body_hash: d6f1f98b9e20aec6
+    signature_hash: 53f477abf4cf757f
+  - kind: symbol
+    path: src/lib/agents/invoke.ts
+    symbol: InvokeOptions
+    body_hash: 7c7d9dd3afede06b
+    signature_hash: 8c7265bd6df82b83
+  - kind: symbol
+    path: src/lib/agents/invoke.ts
+    symbol: AgentProcess
+    body_hash: b67c05a2d57b013a
+    signature_hash: d5c6160b42b47039
+  - kind: file
+    path: src/lib/agents/catalog.ts
+    body_hash: 5dbc2b5587c26959
+  - kind: symbol
+    path: src/lib/agents/catalog.ts
+    symbol: AGENTS
+    body_hash: a563ccafa700c853
+    signature_hash: c567d1ee62e17c39
+  - kind: symbol
+    path: src/lib/agents/catalog.ts
+    symbol: modelArgsFor
+    body_hash: 7b53503c23d5ed60
+    signature_hash: 399df32561bbfeba
+  - kind: symbol
+    path: src/lib/agents/catalog.ts
+    symbol: effortArgsFor
+    body_hash: f5c4c287e49e9a17
+    signature_hash: d99c97ad3566883d
+  - kind: file
+    path: src/lib/agents/detect.ts
+    body_hash: 19e16d7b720264ba
+  - kind: symbol
+    path: src/lib/agents/detect.ts
+    symbol: AgentStatus
+    body_hash: 5223d82454a24801
+    signature_hash: 0cdb2720a54a181d
+  - kind: symbol
+    path: src/lib/agents/detect.ts
+    symbol: detect
+    body_hash: 95222eec901f0d51
+    signature_hash: ef70d463a1ac64c4
+  - kind: symbol
+    path: src/lib/agents/detect.ts
+    symbol: spawnSpecFor
+    body_hash: 543664e61dfeaefc
+    signature_hash: 17d2c8a7b6851d1a
+  - kind: symbol
+    path: src/lib/agents/agent.ts
+    symbol: createCliAgent
+    body_hash: 67b0b9de7e3bdefe
+    signature_hash: 2e6791aef415023d
+  - kind: file
+    path: src/lib/agents/collect.ts
+    body_hash: 1144e3ab94cca7c6
+  - kind: symbol
+    path: src/lib/agents/collect.ts
+    symbol: collectAgentOutput
+    body_hash: 0269001cc735d5d9
+    signature_hash: 544ed7e4b3305698
+capabilities:
+  - path: src/lib/agents/invoke.ts
+    symbol: invokeAgent
+    purpose: spawn an available coding-agent CLI, pipe a prompt over stdin, and return its child process
+    status: exported
+    body_hash: cfa6d1e98f986f30
+    signature_hash: 17a9af44141aa39a
+  - path: src/lib/agents/invoke.ts
+    symbol: buildInvokeArgs
+    purpose: assemble final CLI argv from fixed invocation arguments and validated model and effort choices
+    status: internal
+    body_hash: d6f1f98b9e20aec6
+    signature_hash: 53f477abf4cf757f
+  - path: src/lib/agents/catalog.ts
+    symbol: modelArgsFor
+    purpose: validate an allowlisted model and build its safe CLI argument fragment
+    status: exported
+    body_hash: 7b53503c23d5ed60
+    signature_hash: 399df32561bbfeba
+  - path: src/lib/agents/catalog.ts
+    symbol: effortArgsFor
+    purpose: validate a model-specific effort level and build its provider argument fragment
+    status: exported
+    body_hash: f5c4c287e49e9a17
+    signature_hash: d99c97ad3566883d
+  - path: src/lib/agents/detect.ts
+    symbol: spawnSpecFor
+    purpose: select shell mode and executable arguments for direct binaries and Windows cmd or bat shims
+    status: exported
+    body_hash: 543664e61dfeaefc
+    signature_hash: 17d2c8a7b6851d1a
+  - path: src/lib/agents/detect.ts
+    symbol: detect
+    purpose: find coding-agent executables on PATH and return availability and version status snapshots
+    status: exported
+    body_hash: 95222eec901f0d51
+    signature_hash: ef70d463a1ac64c4
+  - path: src/lib/agents/agent.ts
+    symbol: createCliAgent
+    purpose: wrap a detected CLI status and collect the result behind the Agent interface
+    status: exported
+    body_hash: 67b0b9de7e3bdefe
+    signature_hash: 2e6791aef415023d
+  - path: src/lib/agents/collect.ts
+    symbol: collectAgentOutput
+    purpose: collect child-process stdout and stderr until completion with cancellation and output limits
+    status: exported
+    body_hash: 0269001cc735d5d9
+    signature_hash: 544ed7e4b3305698
+id: 01M0JN6G4JET70M1GE4XPV197E
+provenance: outline
+purpose: Defines the safe process boundary that validates agent transport and availability, assembles allowlisted model and effort arguments, selects platform-specific spawn behavior, pipes stdio, and delivers prompts over stdin while leaving output collection to the caller.
+parent: 01KY44PY8FWM73B2HB4GT3MG76
+---
+
+The CLI invocation boundary is the process-facing module for local coding-agent CLIs. `invokeAgent` consumes a detected `AgentStatus`, validates transport and availability, assembles catalog-controlled arguments, starts a child with piped stdio, sends the prompt over stdin, and returns an `AgentProcess`. It neither discovers agents nor collects their output. <Citation path="src/lib/agents/invoke.ts" symbol="invokeAgent" />
+
+The reusable surface is `invokeAgent`; `InvokeOptions` supplies the working directory, model, and effort selections, while `AgentProcess` describes the returned piped child handle. <Citation path="src/lib/agents/invoke.ts" symbol="InvokeOptions" /> <Citation path="src/lib/agents/invoke.ts" symbol="AgentProcess" />
+
+<Mermaid
+  title="Invocation boundary"
+  caption="Detection supplies a status snapshot; invocation owns process setup, while the caller owns output and lifecycle collection."
+  chart={`sequenceDiagram
+  participant Caller
+  participant Boundary as invokeAgent
+  participant Platform as spawnSpecFor
+  participant Child as CLI child
+  Caller->>Boundary: AgentStatus, prompt, and options
+  Boundary->>Platform: path and assembled argv
+  Platform-->>Boundary: file, args, and shell mode
+  Boundary->>Child: spawn with cwd and three pipes
+  Boundary->>Child: write prompt to stdin and close it
+  Boundary-->>Caller: AgentProcess handle
+  Child-->>Caller: stdout, stderr, exit, and error events`}
+/>
+
+## Status validation and argument assembly
+
+`invokeAgent` performs three pre-spawn checks. The supplied `AgentStatus` must have `transport === "cli"`, `available === true`, and a non-null `path`; otherwise it throws before starting a process. It does not re-run PATH or version probes, so an API status cannot accidentally enter the CLI path. <Citation path="src/lib/agents/detect.ts" symbol="AgentStatus" /> <Citation path="src/lib/agents/invoke.ts" symbol="invokeAgent" />
+
+The exported `detect` function owns executable discovery and status construction. Its status may already carry runtime-compatible model metadata, but the live intersection and fallback policy are a separate concern covered by <CrossLink id="01M0JGPMEZRZ7HZXCNJ0SPAS9Z" page="Runtime model compatibility" />. <Citation path="src/lib/agents/detect.ts" symbol="detect" />
+
+`buildInvokeArgs` copies the catalog-provided `invokeArgs` tail, then calls `modelArgsFor` and `effortArgsFor`. A failed result from either helper becomes an exception before spawn. An omitted selection contributes no fragment; an unknown model, unsupported effort, missing pinned model, or API transport is rejected. <Citation path="src/lib/agents/invoke.ts" symbol="buildInvokeArgs" /> <Citation path="src/lib/agents/catalog.ts" symbol="modelArgsFor" /> <Citation path="src/lib/agents/catalog.ts" symbol="effortArgsFor" />
+
+`modelArgsFor` resolves only an `id` present in the agent's model options and returns the catalog's flag plus that canonical id. `effortArgsFor` additionally requires that the selected model advertises the effort and returns its provider-specific fixed fragment. Claude uses `--effort`; Codex uses a `--config` override. The splice positions are catalog data, so user-supplied strings never become arbitrary shell arguments.
+
+<WorkedExample title="Codex argv assembly" takeaway="The prompt remains on stdin and every argv value comes from the catalog.">
+Input: the Codex base invocation is `["exec", "-"]`, the model is `"gpt-5.6-terra"`, and the effort is `"low"`.
+
+`modelArgsFor` returns `["--model", "gpt-5.6-terra"]` at index `1`. `effortArgsFor` returns `["--config", "model_reasoning_effort=\"low\""]` at index `1`.
+
+Output argv:
+
+```text
+["exec", "--config", "model_reasoning_effort=\"low\"", "--model", "gpt-5.6-terra", "-"]
+```
+
+The prompt is then written separately to stdin.
+</WorkedExample>
+
+## Prompt transport and process configuration
+
+The `AGENTS` catalog defines fixed one-shot tails that tell each CLI to read its prompt from stdin: Claude uses `["-p"]`, while Codex uses `["exec", "-"]`. The prompt is never appended to argv, which avoids shell escaping hazards and command-line length limits for large survey or page-generation prompts. <Citation path="src/lib/agents/catalog.ts" symbol="AGENTS" />
+
+`invokeAgent` starts the process with `cwd: options.cwd ?? process.cwd()` and `stdio: ["pipe", "pipe", "pipe"]`. It writes the prompt as UTF-8, calls `stdin.end()`, and returns the child after stdin has been delivered. The returned `AgentProcess` therefore exposes writable stdin and readable stdout and stderr pipes. <Citation path="src/lib/agents/invoke.ts" symbol="invokeAgent" />
+
+## Windows shell selection
+
+`spawnSpecFor` normalizes the executable path for the platform. Direct binaries use the original path with `shell: false`; on Windows, a `.cmd` or `.bat` path is quoted and launched with `shell: true`, which is required for npm-installed command shims and preserves paths containing spaces. <Citation path="src/lib/agents/detect.ts" symbol="spawnSpecFor" />
+
+The shell-enabled branch remains constrained because its argument array is assembled only from fixed catalog fragments and allowlisted model ids. Arbitrary prompt text travels through stdin, never through the shell command line.
+
+## Failure and ownership boundaries
+
+The boundary attaches a no-op error handler to `child.stdin` before writing. If a child exits before consuming the prompt, the pending write can surface as `EPIPE`; swallowing that stream error prevents an unhandled write failure while the caller still observes the child's lifecycle result.
+
+`invokeAgent` does not attach stdout, stderr, exit, or process-error listeners. The normal adapter, `createCliAgent`, passes the returned child to `collectAgentOutput`, which owns bounded output capture, cancellation, and completion handling. See <CrossLink id="01M0JDESCY6E0K19J5MXSDME20" page="Agent output collection" />. <Citation path="src/lib/agents/agent.ts" symbol="createCliAgent" /> <Citation path="src/lib/agents/collect.ts" symbol="collectAgentOutput" />
+
+This split keeps detection, process setup, and output policy independently testable.

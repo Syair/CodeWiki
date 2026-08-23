@@ -1,8 +1,8 @@
 ---
 title: Planning throughput state
 type: module
-generated_at_sha: 202f104
-generated_at: 2026-08-03T01:36:48.660Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:14.679Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -105,7 +105,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/outline-state.ts
     symbol: transitionPhase
-    body_hash: c6d17234a95e0b7d
+    body_hash: 0aebd5024f7e6434
     signature_hash: 9925bb4f36f05041
   - kind: symbol
     path: src/lib/wiki/outline-state.ts
@@ -203,7 +203,7 @@ capabilities:
 id: 01KY3X4EXD1Z5GGSQEPPZQJQKD
 provenance: outline
 purpose: Explains the in-memory PlanningThroughput state machine in planning-throughput.ts that tracks a single planning run's timing and efficiency metrics as it moves through outline phases. Covers emptyPlanningThroughput's initial state, transitionPlanningThroughput's accumulation of…
-parent: 01KY44PF627J60X1WF3SAWWGBM
+parent: 01M0K7WKFG9NGJF5B9FQ4SJX3G
 ---
 
 **planning-throughput.ts** is the in-memory data model for one planning run's timing and efficiency metrics. It defines the live `PlanningThroughput` struct that <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" /> mutates as an outline run moves through phases, and the pure functions that accumulate durations and counters into it. It has no I/O and no knowledge of `outline-state.ts`'s per-project store — every function takes the struct (or a piece of it) as an argument and returns void or a derived value.
@@ -261,7 +261,7 @@ parent: 01KY44PF627J60X1WF3SAWWGBM
 
 ## Phase-duration accumulation
 
-`emptyPlanningThroughput` seeds a fresh struct with `currentPhase: "idle"`, an empty `phaseDurationsMs` map, an empty bounded invocation log, and `droppedInvocations: 0`. From there, every phase change goes through <Citation path="src/lib/wiki/planning-throughput.ts" symbol="transitionPlanningThroughput" />, which `outline-state.ts`'s `transitionPhase` and `setError` call on every legal move through the <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" /> phase machine (see `OutlinePhase` in <Citation path="src/lib/wiki/outline-phase.ts" symbol="OutlinePhase" />).
+`emptyPlanningThroughput` seeds a fresh struct with `currentPhase: "idle"`, an empty `phaseDurationsMs` map, an empty bounded invocation log, and `droppedInvocations: 0`. From there, every phase change goes through <Citation path="src/lib/wiki/planning-throughput.ts" symbol="transitionPlanningThroughput" />, which `outline-state.ts`'s `transitionPhase` and `setError` call on every legal move through the <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" /> phase machine; after a successful `transitionPhase`, `outline-state.ts` also calls `markTerminal` with `retentionNow()` to maintain terminal-state retention (see `OutlinePhase` in <Citation path="src/lib/wiki/outline-phase.ts" symbol="OutlinePhase" />).
 
 The accumulation is a close-then-open pattern: before switching `currentPhase`, it folds the time just spent in the *outgoing* phase into `phaseDurationsMs`, using the shared internal helper <Citation path="src/lib/wiki/planning-throughput.ts" symbol="addDuration" /> (which adds, never overwrites, so repeated visits to the same phase — e.g. `review → outlining → review` — sum correctly) and <Citation path="src/lib/wiki/planning-throughput.ts" symbol="elapsedMs" /> (which floors at zero, so clock skew can't produce a negative duration).
 

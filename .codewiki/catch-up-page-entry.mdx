@@ -1,8 +1,8 @@
 ---
 title: Catch-up page entry
 type: flow
-generated_at_sha: 34a5086
-generated_at: 2026-08-02T23:48:16.843Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:42:53.757Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -10,18 +10,18 @@ references:
   - kind: symbol
     path: src/app/(app)/wiki/catchup/page.tsx
     symbol: CatchupPage
-    body_hash: 43055ae25d79ea2b
+    body_hash: 72c9615ea0c6f88b
     signature_hash: e94778aafbc23264
   - kind: symbol
     path: src/lib/wiki/target.ts
     symbol: resolveAppWikiTarget
-    body_hash: fc8ec02d55f27cdd
+    body_hash: 134ba0478e48b1e5
     signature_hash: 5bcfef47f6da87a6
   - kind: symbol
     path: src/lib/catchup/load.ts
     symbol: loadCatchup
-    body_hash: dd7f247bba5ff1ac
-    signature_hash: 15daf0ceb77ee482
+    body_hash: 2ee856369833fe88
+    signature_hash: da5e489944720bee
   - kind: symbol
     path: src/lib/catchup/load.ts
     symbol: LoadedCatchup
@@ -42,14 +42,14 @@ capabilities:
     symbol: resolveAppWikiTarget
     purpose: resolve which codebase and wiki directory the running app is currently pointed at, honoring the project registry and outputPath overrides
     status: exported
-    body_hash: fc8ec02d55f27cdd
+    body_hash: 134ba0478e48b1e5
     signature_hash: 5bcfef47f6da87a6
   - path: src/lib/catchup/load.ts
     symbol: loadCatchup
     purpose: assemble the full catch-up report for a project — baseline selection, git delta, and the review queue — in one call
     status: exported
-    body_hash: dd7f247bba5ff1ac
-    signature_hash: 15daf0ceb77ee482
+    body_hash: 2ee856369833fe88
+    signature_hash: da5e489944720bee
 id: 01KY400A4384PNXVGQ9Z4JCRRB
 provenance: outline
 purpose: "Documents the /wiki/catchup server route (src/app/(app)/wiki/catchup/page.tsx) as the thin, force-dynamic entry point that assembles the catch-up surface: it resolves the active WikiTarget via resolveAppWikiTarget, loads the CatchupReport (including baseline selection and the re…"
@@ -73,8 +73,8 @@ parent: 01KVVYDD0YWJA7JY7GRH11WMQJ
 export const metadata = { title: "Catch up" };
 
 export default async function CatchupPage() {
-  const { cwd, wikiDir } = await resolveAppWikiTarget();
-  const report = await loadCatchup(cwd, wikiDir);
+  const target = await resolveAppWikiTarget();
+  const report = await loadCatchup(target.cwd, target.wikiDir, target.project);
   return <CatchupView report={report} />;
 }`}</CodeEmbed>
 
@@ -84,13 +84,13 @@ Three lines of real work, in sequence: resolve the target, load the report, rend
 
 CodeWiki runs as a single process that can be pointed at any codebase, switched via the top-bar project selector. Before the catch-up route can diff "what changed" or read a page's frontmatter, it has to answer a prior question: **which codebase, and which wiki directory?**
 
-<Citation path="src/lib/wiki/target.ts" symbol="resolveAppWikiTarget" /> is the app-side (GUI) resolver for that question. It reads the currently-selected project from the registry (falling back to `process.cwd()` in dev mode), then derives `wikiDir` — honoring a project's `outputPath` override, or falling back to the in-repo `.codewiki/` for an unregistered path. It returns a `{ cwd, wikiDir }` pair (a `WikiTarget`, detailed on <CrossLink id="01KWBD2EFZC94VR7PJ69E4ESYG" page="WikiTarget — { cwd, wikiDir }" />).
+<Citation path="src/lib/wiki/target.ts" symbol="resolveAppWikiTarget" /> is the app-side (GUI) resolver for that question. It reads the currently-selected project from the registry (falling back to `process.cwd()` in dev mode), then derives `wikiDir` — honoring a project's `outputPath` override, or falling back to the in-repo `.codewiki/` for an unregistered path. It returns a `WikiTarget` with `{ cwd, wikiDir }` plus the optional registry `project` snapshot (detailed on <CrossLink id="01KWBD2EFZC94VR7PJ69E4ESYG" page="WikiTarget — { cwd, wikiDir }" />).
 
-Everything downstream — the git diff, the page frontmatter scan, the review queue — is scoped to this one `{ cwd, wikiDir }` pair. Resolving it first means every subsequent read operates on the right codebase, even if the user switched projects moments before loading this page. The route does no validation here: unlike the MCP live endpoint's stricter adapter, the app path tolerates a project whose wiki hasn't been generated yet.
+Everything downstream — the git diff, the page frontmatter scan, and the review queue — is scoped to this target snapshot. `loadCatchup` also receives its optional `project` snapshot, so baseline and review state come from the same registry read. Resolving it first means every subsequent read operates on the right codebase and project state, even if the user switched projects moments before loading this page. The route does no validation here: unlike the MCP live endpoint's stricter adapter, the app path tolerates a project whose wiki hasn't been generated yet.
 
 ## What loadCatchup returns
 
-<Citation path="src/lib/catchup/load.ts" symbol="loadCatchup" /> takes the resolved `cwd` and `wikiDir` and returns a single `LoadedCatchup` object — everything `CatchupView` needs to render, computed by three internal steps the page itself never sees:
+<Citation path="src/lib/catchup/load.ts" symbol="loadCatchup" /> takes the resolved `cwd` and `wikiDir` plus the optional project snapshot and returns a single `LoadedCatchup` object — everything `CatchupView` needs to render, computed by three internal steps the page itself never sees:
 
 1. **Baseline selection** — read the current project's `lastReviewedSha` marker; if there is none, fall back to the modal `generated_at_sha` across all pages (the "everyone generated from roughly the same commit" heuristic for a first-ever visit).
 2. **The git delta** — hand that baseline to `computeCatchup`, which diffs the repo since the baseline and cross-references changed files against page citations. This is the <CrossLink id="01KY2STAFSGTAGJZJRH52X2NF9" page="Catch-up delta engine" />'s job, not this route's.

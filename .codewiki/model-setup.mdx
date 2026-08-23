@@ -1,8 +1,8 @@
 ---
 title: Model setup
 type: flow
-generated_at_sha: 202f104
-generated_at: 2026-08-03T01:03:26.229Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T08:22:24.393Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -30,7 +30,7 @@ references:
   - kind: symbol
     path: src/app/api/agents/route.ts
     symbol: GET
-    body_hash: 734530a8b53eef29
+    body_hash: 7a582e6ef09604e9
     signature_hash: adc400b9a5f719a7
   - kind: symbol
     path: src/lib/agents/preferences.ts
@@ -40,7 +40,7 @@ references:
   - kind: symbol
     path: src/components/wiki/deepseek-credential-control.tsx
     symbol: DeepSeekCredentialControl
-    body_hash: dea390168252c446
+    body_hash: b8d4dea2b4b58524
     signature_hash: b6a83a491bb63906
   - kind: symbol
     path: src/components/wiki/agent-model-control.tsx
@@ -141,7 +141,7 @@ When the initial request fails, the hook stores an empty agent list and a `loadE
 
 After loading settings, `ModelSetup` performs the lookup `` `agents?.find((agent) => agent.id === "deepseek") ?? null` ``. The result is passed to `DeepSeekCredentialControl` as `agent`, together with `onRefresh={refreshAgents}` and `loading={agents === null}`. <Citation path="src/components/wiki/model-setup.tsx" symbol="ModelSetup" /> <Citation path="src/components/wiki/deepseek-credential-control.tsx" symbol="DeepSeekCredentialControl" />
 
-The credential control handles its own save and remove mutations. After a successful mutation it invokes the supplied refresh callback, which calls the rescan form of `fetchAgents`; the returned list can therefore make the DeepSeek API Agent available or unavailable to every profile card.
+The credential control owns the local credential lifecycle: when no environment key is present it can save a new key or replace or remove a stored key; when `DEEPSEEK_API_KEY` is present, it shows an environment-managed state that takes precedence and must be changed outside CodeWiki before the app is restarted. Stored keys are kept in `~/.codewiki/secrets.json` with restricted permissions. After a successful mutation it invokes the supplied refresh callback, which calls the rescan form of `fetchAgents`; the returned list can therefore make the DeepSeek API Agent available or unavailable to every profile card.
 
 ## Profile cards
 

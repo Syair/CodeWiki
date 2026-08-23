@@ -1,8 +1,8 @@
 ---
 title: The shared agent JSON loop
 type: flow
-generated_at_sha: 202f104
-generated_at: 2026-08-03T02:24:39.202Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:22.819Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -20,12 +20,12 @@ references:
   - kind: symbol
     path: src/lib/wiki/extract.ts
     symbol: extractFencedBlock
-    body_hash: 223090e4faa23667
+    body_hash: 10719f7caa2c8dd9
     signature_hash: 85d7cada187d59b1
   - kind: symbol
     path: src/lib/wiki/code-graph/area-outline.ts
     symbol: nameAreas
-    body_hash: adea799440a004d8
+    body_hash: 6cb18789ecf3f99b
     signature_hash: 0653c15e014b7e99
   - kind: lines
     path: src/lib/wiki/outline-run.ts
@@ -50,7 +50,7 @@ capabilities:
     symbol: extractFencedBlock
     purpose: extract the requested fenced payload from Agent output
     status: exported
-    body_hash: 223090e4faa23667
+    body_hash: 10719f7caa2c8dd9
     signature_hash: 85d7cada187d59b1
   - path: src/lib/wiki/extract.ts
     symbol: extractMdx
@@ -62,7 +62,7 @@ capabilities:
     symbol: nameAreas
     purpose: ask an Agent to name code-graph Areas and turn them into validated overview proposals
     status: exported
-    body_hash: adea799440a004d8
+    body_hash: 6cb18789ecf3f99b
     signature_hash: 0653c15e014b7e99
   - path: src/lib/wiki/title-rule.ts
     symbol: flagRunbookTitle
@@ -175,8 +175,7 @@ unbounded loop.
 Extraction is its own reused piece, in `src/lib/wiki/extract.ts`. Agents wrap
 output in fenced code blocks — sometimes labelled, sometimes bare — and add
 commentary even when told not to. **`extractFencedBlock`** encodes one strategy for all of it. When
-`preferWholeDocumentEnvelope` is enabled, it first accepts a matching labelled
-outer fence; the normal fallback then prefers a fence with a known label, else
+`preferWholeDocumentEnvelope` is enabled, it first considers the first fence as a document envelope, using its last compatible closing fence only when its label is empty or accepted, its body looks like the payload, and no later independent payload fence would be swallowed; the normal fallback then prefers a fence with a known label, else
 the lone fence, else the largest fence whose body *looks like* the payload, else
 the raw output if it already looks right, else `null`.
 

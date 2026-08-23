@@ -1,8 +1,8 @@
 ---
 title: Coverage Map viewer
 type: flow
-generated_at_sha: 202f104
-generated_at: 2026-08-03T00:14:49.603Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:42:58.782Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -10,7 +10,7 @@ references:
   - kind: symbol
     path: src/app/api/coverage-map/route.ts
     symbol: GET
-    body_hash: 6fef718c4af79cbb
+    body_hash: f989ca649c986628
     signature_hash: 472493ae790a3bc2
   - kind: symbol
     path: src/lib/wiki/coverage-map.ts
@@ -25,7 +25,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/coverage-map.ts
     symbol: CoverageMapView
-    body_hash: fdf6533a3927d62a
+    body_hash: 25f5777c6c7250cc
     signature_hash: ba68034576cc8746
   - kind: symbol
     path: src/lib/wiki/coverage-map.ts
@@ -40,12 +40,12 @@ references:
   - kind: symbol
     path: src/lib/wiki/coverage.ts
     symbol: buildCoverageGraph
-    body_hash: c804b9c1cfa182a3
+    body_hash: 00f8661087d5a667
     signature_hash: 4e6160698d8ec3b3
   - kind: symbol
     path: src/lib/wiki/target.ts
     symbol: resolveAppWikiTarget
-    body_hash: fc8ec02d55f27cdd
+    body_hash: 134ba0478e48b1e5
     signature_hash: 5bcfef47f6da87a6
   - kind: symbol
     path: src/app/api/http.ts
@@ -55,7 +55,7 @@ references:
   - kind: symbol
     path: src/components/wiki/coverage-map/coverage-map-preview.tsx
     symbol: CoverageMapPreview
-    body_hash: 21c262969dfeef0a
+    body_hash: 4a0449184efd1cd0
     signature_hash: 00398fce5e3339c2
   - kind: symbol
     path: src/components/wiki/coverage-map/coverage-map-preview.tsx
@@ -70,7 +70,7 @@ references:
   - kind: symbol
     path: src/app/(app)/wiki/coverage/map/page.tsx
     symbol: CoverageMapPage
-    body_hash: cd98f9ad38617f7d
+    body_hash: 49303fe54ca84890
     signature_hash: 9f7e3c0303be33b0
 capabilities:
   - path: src/lib/wiki/coverage-map.ts
@@ -89,13 +89,13 @@ capabilities:
     symbol: buildCoverageGraph
     purpose: build the live coverage report plus import edges and routing map needed for coverage and planning views
     status: exported
-    body_hash: c804b9c1cfa182a3
+    body_hash: 00f8661087d5a667
     signature_hash: 4e6160698d8ec3b3
   - path: src/lib/wiki/target.ts
     symbol: resolveAppWikiTarget
     purpose: resolve which codebase/wiki directory the current request should read and write against
     status: exported
-    body_hash: fc8ec02d55f27cdd
+    body_hash: 134ba0478e48b1e5
     signature_hash: 5bcfef47f6da87a6
   - path: src/app/api/http.ts
     symbol: jsonError
@@ -105,7 +105,7 @@ capabilities:
     signature_hash: 2c38a42399a31626
 id: 01KY53WYP1NDT02332VC8SVJDS
 provenance: outline
-parent: 01KY44PF627J60X1WF3SAWWGBM
+parent: 01M0JH6AEZBXDDK6S7HDJGZGNS
 purpose: "Traces how the interactive Coverage Map reaches the reader: GET /api/coverage-map (src/app/api/coverage-map/route.ts) rebuilds the live CoverageGraph via buildCoverageGraph and resolves one bounded child level with buildCoverageMapView, returning 404 for an unknown node; the cli…"
 ---
 
@@ -121,14 +121,14 @@ The Coverage Map is a semantic-zoom viewer over the wiki's live `CoverageGraph`:
 
 ## Where a view comes from
 
-The **`CoverageMapPage`** server component (`src/app/(app)/wiki/coverage/map/page.tsx`) resolves the active `WikiTarget` via `resolveAppWikiTarget`, builds a fresh `CoverageGraph` via `buildCoverageGraph`, and calls `buildCoverageMapOverview` to compute the root **repository** level — Categories aggregating their Areas, unparented Areas at the root, and an "Outside Areas" bucket for files no Area claims. That `CoverageMapView` is passed as `initialView` into `CoverageMapPreview`, which owns every subsequent transition client-side.
+The **`CoverageMapPage`** server component (`src/app/(app)/wiki/coverage/map/page.tsx`) resolves the active `WikiTarget` via `resolveAppWikiTarget`, builds a fresh `CoverageGraph` via `buildCoverageGraph`, and calls `buildCoverageMapOverview` to compute the root **repository** level — Categories aggregating their Areas, unparented Areas at the root, and an "Outside Areas" bucket for files no Area claims. It then creates an opaque graph snapshot handle and passes the overview plus that `snapshotToken` as `initialView` into `CoverageMapPreview`, which owns every subsequent transition client-side.
 
 Every later level comes from the same **GET /api/coverage-map** route the client fetches on each click. The route:
 
-1. Reads `node` and `parent` from the query string, trimming whitespace; a missing or over-400-character `node` is rejected with a 400 via `jsonError`.
-2. Resolves the `WikiTarget` and rebuilds the `CoverageGraph` fresh (`resolveAppWikiTarget` + `buildCoverageGraph`) — coverage is never cached or persisted, so the map always reflects the current tree on disk.
+1. Reads `node`, `parent`, and the optional `snapshot` handle from the query string, trimming each value; a missing or over-400-character `node` is rejected with a 400 via `jsonError`.
+2. Resolves the `WikiTarget` and first looks up the requested `snapshot` handle. A valid handle reuses its exact `CoverageGraph`; a missing or expired handle triggers a fresh `buildCoverageGraph` and replacement snapshot token, so the drill-down sequence stays coherent while recovery reflects the current tree on disk.
 3. Calls `buildCoverageMapView(graph, nodeId, parentId)`, which dispatches on the `node` id's prefix (`category:`, `area:`/`outside:all`, `community:`) to compute just that node's children.
-4. Returns the resulting `CoverageMapView` as JSON, or a 404 `jsonError` if `buildCoverageMapView` returns `null` (unknown node id, or a `community:` node without its required `parent`).
+4. Returns the resulting `CoverageMapView` with the current opaque `snapshotToken` as JSON, or a 404 `jsonError` if `buildCoverageMapView` returns `null` (unknown node id, or a `community:` node without its required `parent`).
 
 <Mermaid
   title="One drill-down round trip"
@@ -139,16 +139,16 @@ Every later level comes from the same **GET /api/coverage-map** route the client
   participant Route as GET /api/coverage-map
   participant Map as buildCoverageMapView
 
-  Page->>Page: buildCoverageGraph + buildCoverageMapOverview
-  Page-->>Preview: initialView (repository level)
+  Page->>Page: buildCoverageGraph + buildCoverageMapOverview + create snapshot
+  Page-->>Preview: initialView + snapshotToken (repository level)
   Preview->>Preview: reader clicks a navigable node
-  Preview->>Preview: abort any in-flight AbortController, start a new one
-  Preview->>Route: fetch(?node=...&parent=...), phase="out"
-  Route->>Route: buildCoverageGraph (rebuilt fresh)
+  Preview->>Preview: ignore activation while busy, otherwise prepare a new AbortController
+  Preview->>Route: fetch(?node=...&parent=...&snapshot=...), phase="out"
+  Route->>Route: reuse snapshot or buildCoverageGraph
   Route->>Map: buildCoverageMapView(graph, nodeId, parentId)
   alt node resolves
     Map-->>Route: CoverageMapView
-    Route-->>Preview: 200 JSON
+    Route-->>Preview: 200 JSON + snapshotToken
     Preview->>Preview: settleNewView pushes previous view onto history, phase="in"→"idle"
   else node not found
     Map-->>Route: null
@@ -162,6 +162,7 @@ Every later level comes from the same **GET /api/coverage-map** route the client
 <DataShape name="CoverageMapView" description="The JSON body returned by GET /api/coverage-map for every level, including the server-computed initial view.">
 | Field | Type | Meaning | Example |
 | --- | --- | --- | --- |
+| snapshotToken | `string` (optional) | Opaque server snapshot handle for subsequent drill-down requests | `opaque-handle` |
 | level | `CoverageMapLevel` | Which layer this view represents | `"area"` |
 | focusId | `string \| null` | The node id this view drilled into (`null` at the repository root) | `"area:01KWB..."` |
 | title / description | `string` | Header text and the caption shown under the breadcrumb trail | `"Reader experience"` |
@@ -188,8 +189,8 @@ Every later level comes from the same **GET /api/coverage-map** route the client
 
 **`openNode`** is the activation handler passed down to `MapCanvas`; each SVG node is focusable, draws an in-map focus ring, and calls `openNode` on click or Enter/Space. If the activated node isn't `navigable` it takes the file-inspector branch described below and returns immediately — no network call. Otherwise:
 
-- Any in-flight request is aborted first (`requestRef.current?.abort()`), so a rapid second click always wins over a stale first one.
-- A new `AbortController` is created and stored before the `fetch`, with `params = { node: node.id }` plus `parent: node.parentId` when present.
+- If another navigation is already busy, the handler returns without starting a competing request. Otherwise any lingering controller is aborted (`requestRef.current?.abort()`) before the new `AbortController` is created.
+- A new `AbortController` is created and stored before the `fetch`, with `params = { node: node.id }`, plus `parent: node.parentId` and `snapshot: view.snapshotToken` when present.
 - The fetch is raced against a minimum 280ms `wait()` (via `Promise.all`) purely so the "out" transition animation and loading overlay always get a visible moment, even on a fast response.
 - A non-OK response throws with the server's `error` message (or a generic fallback); a thrown error only updates `error` state if the controller **wasn't** the one that aborted — so a superseded request's rejection is silently swallowed instead of flashing an error over the newer view.
 - A successful response calls `settleNewView`, which pushes the *previous* view onto `history`, adopts the new view, resets `selectedFile`/`query`/`tierFilter`, and drives the phase transition (`"out"` → `"in"` → `"idle"` on the next two animation frames).
@@ -197,7 +198,7 @@ Every later level comes from the same **GET /api/coverage-map** route the client
 **`restoreHistory(index)`** is the inverse: the back button and breadcrumb clicks in the `trail` (`[...history, view]`) pop back to an earlier `CoverageMapView` already held in memory — no fetch at all, just a `phase="out"` → wait(190ms) → swap → `phase="in"` sequence.
 
 <Note type="warning" title="Fetch failure vs. abort are handled differently">
-A genuine failure (network error, non-OK response) sets `error` and shows an inline banner above the canvas, leaving the reader on their current level. An **aborted** request (superseded by a newer click) is deliberately silent — `catch` checks `controller.signal.aborted` before touching `error` state, so navigating quickly never surfaces a spurious error for a request the user already abandoned.
+A genuine failure (network error, non-OK response) sets `error` and shows an inline banner above the canvas, leaving the reader on their current level. An **aborted** request is deliberately silent — `catch` checks `controller.signal.aborted` before touching `error` state, so an abandoned request never surfaces a spurious error over the current view.
 </Note>
 
 ## Tier colors, search, and the filter bar
@@ -216,7 +217,7 @@ Both `query` and `tierFilter` reset to their defaults on every level transition 
 Starting point: the reader is on an `"area"` level view for an Area with 52 tracked files — above `DIRECT_FILE_LIMIT` (36), so this level's nodes are `"community"` path buckets, not files directly.
 
 1. Reader clicks a community node titled `"src/lib/wiki"` (`kind: "community"`, `navigable: true`).
-   `openNode` fires: `GET /api/coverage-map?node=community:<hash>&parent=area:<id>`.
+   `openNode` fires: `GET /api/coverage-map?node=community:<hash>&parent=area:<id>&snapshot=<snapshotToken>`.
    The route calls `buildCoverageMapView`, which routes to `communityView` — it re-derives the same community buckets for the parent Area, finds the matching bucket, and returns a `"community"` level whose nodes are that bucket's files (via `fileNodes`).
    Response: 200, a fresh `CoverageMapView` with `level: "community"`; `settleNewView` pushes the Area view onto history and animates in the new level.
 2. Reader clicks a file node titled `coverage-map.ts` (`kind: "file"`, `navigable: false`).

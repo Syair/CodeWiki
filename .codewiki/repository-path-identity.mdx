@@ -1,0 +1,184 @@
+---
+title: Repository path identity
+type: module
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-21T14:50:03.523Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.146.0
+references:
+  - kind: file
+    path: src/lib/repository-path.ts
+    body_hash: 6a1318bf57f76664
+  - kind: symbol
+    path: src/lib/repository-path.ts
+    symbol: normalizeRepositoryPath
+    body_hash: 081b800842c253b2
+    signature_hash: fe0743d39957b922
+  - kind: symbol
+    path: src/lib/repository-path.ts
+    symbol: createRepositoryPathResolver
+    body_hash: 0e5bcc65ba3ee8f9
+    signature_hash: 32a26115da4377e3
+  - kind: symbol
+    path: src/lib/repository-path.ts
+    symbol: maskCode
+    body_hash: 84f46436c954ca18
+    signature_hash: 2df5bdab46028913
+  - kind: symbol
+    path: src/lib/repository-path.ts
+    symbol: canonicalizeCitationBody
+    body_hash: 728870f8dad36359
+    signature_hash: dd91ffa70715d4e6
+  - kind: symbol
+    path: src/lib/repository-path.ts
+    symbol: canonicalizePageReferences
+    body_hash: 41e633e8eebb73de
+    signature_hash: a559595821cd638a
+  - kind: symbol
+    path: src/lib/drift/frontmatter.ts
+    symbol: splitPage
+    body_hash: 81130407775362df
+    signature_hash: ab38a34027e89067
+  - kind: symbol
+    path: src/lib/drift/frontmatter.ts
+    symbol: joinPage
+    body_hash: d351b2aaa867b63d
+    signature_hash: 80969e887dfa90af
+capabilities:
+  - path: src/lib/repository-path.ts
+    symbol: normalizeRepositoryPath
+    purpose: normalize repository-relative file paths and reject unsafe absolute, traversal, empty, or NUL input
+    status: exported
+    body_hash: 081b800842c253b2
+    signature_hash: fe0743d39957b922
+  - path: src/lib/repository-path.ts
+    symbol: createRepositoryPathResolver
+    purpose: resolve a file path to canonical Git or filesystem spelling and reject case ambiguity
+    status: exported
+    body_hash: 0e5bcc65ba3ee8f9
+    signature_hash: 32a26115da4377e3
+  - path: src/lib/repository-path.ts
+    symbol: maskCode
+    purpose: mask fenced and inline code while preserving offsets for tag rewriting
+    status: internal
+    body_hash: 84f46436c954ca18
+    signature_hash: 2df5bdab46028913
+  - path: src/lib/repository-path.ts
+    symbol: canonicalizeCitationBody
+    purpose: rewrite quoted Citation path attributes to canonical repository file paths
+    status: exported
+    body_hash: 728870f8dad36359
+    signature_hash: dd91ffa70715d4e6
+  - path: src/lib/repository-path.ts
+    symbol: canonicalizePageReferences
+    purpose: synchronize frontmatter reference and capability paths with body Citation paths
+    status: exported
+    body_hash: 41e633e8eebb73de
+    signature_hash: a559595821cd638a
+  - path: src/lib/drift/frontmatter.ts
+    symbol: splitPage
+    purpose: split an MDX page into validated frontmatter data and body while retaining raw keys
+    status: exported
+    body_hash: 81130407775362df
+    signature_hash: ab38a34027e89067
+  - path: src/lib/drift/frontmatter.ts
+    symbol: joinPage
+    purpose: rebuild an MDX page from frontmatter data and body without dropping unknown keys
+    status: exported
+    body_hash: d351b2aaa867b63d
+    signature_hash: 80969e887dfa90af
+id: 01M0JDB5Q8Q0J3CC121GMAD7F5
+provenance: outline
+purpose: "Defines the canonical repository-relative path boundary: lexical safety checks, Git and filesystem spelling reconciliation, case ambiguity handling, Git-less and missing-file fallbacks, and synchronized citation-path rewriting. The page should distinguish path identity from cont…"
+parent: 01M074SDHBDNHSDGCM9BGBZB33
+---
+
+Repository path identity is the authoring boundary that turns agent-supplied path spellings into one safe repository-relative spelling before citations become frontmatter, routing keys, or drift targets. It owns path identity, not source-content identity: it never hashes file contents.
+
+<AtAGlance
+  purpose="Give every citation one safe, repository-relative path identity."
+  inputs="Agent-authored paths, Git listings, filesystem directory entries, MDX frontmatter and body"
+  outputs="Canonical path strings or structured validation errors"
+  guarantees="Unsafe paths and case ambiguity are rejected; missing paths can remain normalized"
+  boundary="Path identity only; content hashes, strict source validation, and page writes belong to surrounding flows"
+/>
+
+## Lexical normalization
+
+The first gate is <Citation path="src/lib/repository-path.ts" symbol="normalizeRepositoryPath" />. It converts backslashes to `/`, trims surrounding whitespace, removes empty and `.` segments, and joins the remaining segments. It does not resolve `..`; any traversal segment is rejected.
+
+| Input | Result |
+| --- | --- |
+| `.\src\./auth//login.ts` | `src/auth/login.ts` |
+| `../auth.ts` or `src/../auth.ts` | `null` |
+| `/etc/passwd` or `\\server\share` | `null` |
+| `C:\auth.ts` | `null` |
+| `a.ts\0` | `null` |
+| `""`, `"."`, or `"//"` | `null` |
+
+Absolute roots and drive-prefixed paths are rejected after separator normalization. NUL-containing input is rejected before any filesystem operation. Case is deliberately preserved here; case folding is a later lookup technique, and a missing path retains the caller's normalized spelling.
+
+## Repository spelling resolution
+
+<Citation path="src/lib/repository-path.ts" symbol="createRepositoryPathResolver" /> constructs one resolver for a repository. During construction it requests tracked files and a second listing containing tracked plus untracked-but-not-ignored files concurrently. Each usable listing is normalized and indexed by a case-folded key whose value is a set of distinct spellings.
+
+<Mermaid
+  title="Repository path resolution"
+  caption="Git is sampled once during resolver construction; each query reconciles Git spelling with filesystem spelling before choosing an identity."
+  chart={`sequenceDiagram
+  participant C as Caller
+  participant R as Resolver
+  participant N as normalizeRepositoryPath
+  participant G as Git listing
+  participant F as Filesystem
+  R->>G: list tracked files
+  R->>G: list tracked and visible untracked files
+  G-->>R: paths or null
+  C->>R: raw path
+  R->>N: normalize input
+  N-->>R: path or rejection
+  R->>F: walk directory entries by segment
+  F-->>R: spelling, unavailable, or ambiguous
+  R->>F: compare realpaths on disagreement
+  R-->>C: canonical path, error, or normalized fallback`}
+/>
+
+A folded key with multiple repository spellings is ambiguous and rejected. Duplicate appearances of the same spelling in the tracked and visible listings collapse into one set entry. A unique Git spelling wins, so a caller such as `SRC/auth.ts` resolves to the repository's actual `src/Auth.ts` spelling.
+
+Git visibility is not the whole boundary. For ignored files or Git-less working trees, the resolver walks directory entries one segment at a time, comparing names case-insensitively and retaining the spelling found on disk. Multiple matching entries at one level are rejected as a filesystem case collision; no match, `ENOENT`, or `ENOTDIR` produces an unavailable result rather than an immediate error.
+
+When Git has one spelling and the filesystem finds a different spelling, the resolver compares `realpath` results for both paths. Equal realpaths prove that the spellings reach the same target, so the Git spelling is retained. Different realpaths, or a realpath failure, are treated conservatively as ambiguity because a case-sensitive working tree could contain two distinct files.
+
+The Git-derived index is captured once, while filesystem spelling outcomes are memoized by normalized path in the resolver closure. If Git has no unique match but the filesystem has one, the filesystem spelling is returned. If neither source can see the path, the resolver returns the normalized spelling with `ok: true`; existence is intentionally left to later strict validation or best-effort generation.
+
+<WorkedExample title="Spelling reconciliation" takeaway="A unique target gets one spelling; an absent target keeps a safe normalized spelling.">
+- Git lists `src/Auth.ts`; input `.\\SRC\\auth.ts` produces `{ ok: true, path: "src/Auth.ts" }`.
+- Git lists both `src/Auth.ts` and `src/auth.ts`; input `src/AUTH.ts` produces an ambiguity error.
+- Git is unavailable, but the working tree contains `src/Ignored.ts`; input `./SRC/ignored.ts` produces `{ ok: true, path: "src/Ignored.ts" }`.
+- Neither Git nor the filesystem sees `./generated/schema.ts`; the result is `{ ok: true, path: "generated/schema.ts" }`.
+</WorkedExample>
+
+## Citation body rewriting
+
+<Citation path="src/lib/repository-path.ts" symbol="canonicalizeCitationBody" /> rewrites only string-literal `path=` attributes on body `<Citation>` tags. Before scanning, the private <Citation path="src/lib/repository-path.ts" symbol="maskCode" /> helper replaces fenced and inline code with spaces while preserving offsets, so examples inside code are not mistaken for live citations.
+
+The scanner accepts single- or double-quoted path values and sends each value through the shared resolver. Dynamic expressions, unquoted attributes, and tags inside fenced or inline code remain untouched. Successful replacements are applied from the end of the body toward the beginning, preserving offsets and every surrounding attribute or prose character.
+
+Resolver failures are collected instead of throwing at the first bad citation. If any error exists, the function returns `ok: false` with the errors and does not apply partial body replacements.
+
+## Frontmatter reference synchronization
+
+<Citation path="src/lib/repository-path.ts" symbol="canonicalizePageReferences" /> synchronizes the body with frontmatter `references` and `capabilities`. It first uses <Citation path="src/lib/drift/frontmatter.ts" symbol="splitPage" />; when the source has no parseable or schema-valid frontmatter, it returns the original source unchanged and leaves acceptance validation to the surrounding write path.
+
+For a valid page, each array-valued carrier is inspected for an object with a string `path`. Those paths are replaced in the raw parsed frontmatter data, and the body is passed through `canonicalizeCitationBody` using the same resolver. Errors from both frontmatter collections and the body are aggregated and deduplicated; any error returns `ok: false` rather than a partially rewritten page.
+
+On success, <Citation path="src/lib/drift/frontmatter.ts" symbol="joinPage" /> rebuilds the page from the mutated raw data and canonical body. Mutating raw data rather than only the schema projection preserves unknown frontmatter keys, while the body remains unchanged except for intended path replacements. This is semantic preservation rather than byte-preserving YAML formatting: the frontmatter fence and YAML block are re-emitted by `joinPage`. See <CrossLink id="01KY2TZ2EWRWPDAZ9CDTW2FFEW" page="Frontmatter split/join" /> for that broader primitive.
+
+## Boundary with surrounding flows
+
+The generation path uses page-level canonicalization for candidate MDX, while direct authoring canonicalizes citation bodies before deriving references and resolves capability paths with the same repository resolver. Their larger validation, publication, and locking behavior belongs to <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" /> and <CrossLink id="01KX7P4V30NTK9VN6P590NX758" page="Direct authoring write path" />.
+
+Agent file tools and source reads reuse the lexical boundary, but their access policy and containment behavior remain in <CrossLink id="01M06QZPTZTM52FQW0SFYF1XJH" page="Repository integration" />. Drift later compares these canonical path keys with changed-file sets and computes content freshness separately; see <CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" />.
+
+Canonical spelling therefore keeps authoring, routing, generation, and drift comparisons aligned while leaving content identity to the drift hash pipeline.

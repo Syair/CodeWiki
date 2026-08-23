@@ -1,8 +1,8 @@
 ---
 title: Agent capacity pool
 type: module
-generated_at_sha: 34a5086
-generated_at: 2026-08-02T23:31:08.686Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:42:49.201Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -46,12 +46,12 @@ references:
   - kind: symbol
     path: src/lib/wiki/outline-batch.ts
     symbol: runBatch
-    body_hash: 824e96f677571030
+    body_hash: bd468b69c5aec9ef
     signature_hash: d51718a48b07b95e
   - kind: symbol
     path: src/lib/wiki/outline-run.ts
     symbol: runOutlinePipeline
-    body_hash: e721de52cd7f98bd
+    body_hash: f0920220c5a179db
     signature_hash: 0e7d801cea84bdb4
   - kind: symbol
     path: src/lib/wiki/scout-ahead.ts
@@ -177,11 +177,11 @@ All three sites that fire concurrent agent calls wrap their base `Agent` with `c
 
 | Caller | File | Pool for |
 | --- | --- | --- |
-| `runBatch` | <Citation path="src/lib/wiki/outline-batch.ts" symbol="runBatch" /> | per-page generation calls in a batch |
-| `runOutlinePipeline` | <Citation path="src/lib/wiki/outline-run.ts" symbol="runOutlinePipeline" /> | survey/outline/scout/merge calls in one planning run |
+| `runBatch` | <Citation path="src/lib/wiki/outline-batch.ts" symbol="runBatch" /> | per-page or grouped generation calls in a batch |
+| `runOutlinePipeline` | <Citation path="src/lib/wiki/outline-run.ts" symbol="runOutlinePipeline" /> | survey when not skipped, plus outline/scout/merge calls in one planning run |
 | `runScoutAhead` | <Citation path="src/lib/wiki/scout-ahead.ts" symbol="runScoutAhead" /> | speculative scout calls run ahead of review |
 
-Each of these further wraps the capacity-limited agent in a `meteredAgent` for token telemetry — the composition is `meteredAgent(capacityLimitedAgent(baseAgent, { key: projectPath, ... }), recordCall)`, so every `invoke()` call first queues for a capacity slot, then runs the real CLI invocation, then records its metrics.
+Each of these further wraps the capacity-limited agent in a `meteredAgent` for token telemetry — the composition is `meteredAgent(capacityLimitedAgent(baseAgent, { key: projectPath, ... }), recordCall)`, so every `invoke()` call first queues for a capacity slot, then runs the real CLI invocation; current-run calls record metrics afterward, while a superseded planning run can skip its telemetry callback.
 
 Keying by **project path** rather than a single global pool is deliberate: CodeWiki's server process can have multiple projects' wikis in progress at once (a batch generation for project A running while project B's outline pipeline scouts ahead). A global semaphore would let a large batch on one project starve — or be starved by — unrelated work on another. Per-project keys give each project its own independent ceiling while still capping *within* a project, since `runBatch`, `runOutlinePipeline`, and `runScoutAhead` for the *same* `projectPath` share one pool and queue against each other.
 

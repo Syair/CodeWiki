@@ -1,8 +1,8 @@
 ---
 title: Wiki categorization control
 type: module
-generated_at_sha: 1789ea9
-generated_at: 2026-08-01T10:41:01.308Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:24.173Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -48,7 +48,7 @@ references:
   - kind: symbol
     path: src/app/api/categorize/route.ts
     symbol: POST
-    body_hash: ea22315721d63593
+    body_hash: 861d05c519cba090
     signature_hash: 33b4e7726a580bb2
 capabilities:
   - path: src/components/wiki/use-agents.ts
@@ -87,7 +87,7 @@ parent: 01KYYF3PBBTFNP4DHGM01KPY76
 
 ## Boundary and entry point
 
-The control is a client component mounted on the consolidation surface. Its responsibility ends at request construction, response decoding, local status, and router refresh. The endpoint owns project resolution, the Git `HEAD` precondition, role normalization, agent execution, page writes, and routing-map maintenance.
+The control is a client component mounted on the consolidation surface. Its responsibility ends at request construction, response decoding, local status, and router refresh. The endpoint owns project resolution, the Git `HEAD` precondition, role normalization, agent execution, page writes, routing-map maintenance, and forwarding the request signal into categorization. Before the categorization agent runs, it calls `ensureRoles` so legacy overview Pages become explicit Areas in the top-level candidate set.
 
 For the subsystem overview, see <CrossLink id="01KYYC1MGDTN6GT2BDGEH6TQ47" page="Category tier controls" />. The server-side request lifecycle belongs to <CrossLink id="01KYYE93TFRK779Z21AE6E1PJV" page="Category rebalance request" />. The shared agent/model picker and Model Setup surfaces belong to <CrossLink id="01KY3W7ERDJ41J7TE05HR656M9" page="Agent/model selection controls" /> and <CrossLink id="01KYY5NA63RYB88VVH0D260MRK" page="Model setup" />.
 
@@ -117,7 +117,7 @@ await fetch("/api/categorize", {
 });
 ```
 
-`agentId` is always required. Empty model or effort strings become `undefined`, so JSON serialization omits those optional fields and lets the server use its normal default behavior. The browser does not send a project path; the request route resolves the selected project server-side. <Citation path="src/app/api/categorize/route.ts" symbol="POST" />
+`agentId` is always required in the browser request, and the route validates that it is a non-empty string before resolving the agent, returning HTTP 400 with `Missing agentId` otherwise. Empty model or effort strings become `undefined`, so JSON serialization omits those optional fields and lets the server use its normal default behavior. The browser does not send a project path; the request route resolves the selected project server-side. <Citation path="src/app/api/categorize/route.ts" symbol="POST" />
 
 ## State transitions and decoding
 

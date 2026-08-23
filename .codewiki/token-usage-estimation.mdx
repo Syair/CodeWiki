@@ -1,11 +1,11 @@
 ---
 title: Token usage estimation
 type: module
-generated_at_sha: 7f8ada2
-generated_at: 2026-08-03T06:01:28.853Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:23.268Z
 generated_by:
-  agent_id: direct
-  version: null
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/lib/wiki/token-usage.ts
@@ -30,7 +30,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/outline-run.ts
     symbol: runOutlinePipeline
-    body_hash: e721de52cd7f98bd
+    body_hash: f0920220c5a179db
     signature_hash: 0e7d801cea84bdb4
   - kind: symbol
     path: src/lib/wiki/token-usage.ts
@@ -40,17 +40,17 @@ references:
   - kind: symbol
     path: src/lib/wiki/outline-state.ts
     symbol: OutlineState
-    body_hash: 2f44a5b0586f8f19
+    body_hash: 4463a7210f61b7fb
     signature_hash: 1ade88a22565d0d6
   - kind: symbol
     path: src/lib/wiki/outline-batch.ts
     symbol: runBatch
-    body_hash: 824e96f677571030
+    body_hash: bd468b69c5aec9ef
     signature_hash: d51718a48b07b95e
   - kind: symbol
     path: src/lib/wiki/planning-ops.ts
     symbol: startPlanning
-    body_hash: 07a9bfb6b88e490b
+    body_hash: 9b2650fb19e013e5
     signature_hash: e9bc2139e0fef0c3
   - kind: symbol
     path: src/lib/wiki/planning-slices.ts
@@ -126,7 +126,7 @@ That one function is the sole place the app touches a tokenizer. If a real CLI `
 Two independent tallies exist per run, held in the `TokenUsage` type:
 
 - **`planning`** — the survey / outline / scouts / merge passes driven by <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" />, including the scout fan-out over planning slices.
-- **`generation`** — the per-page `runBatch` fan-out that turns approved proposals into pages.
+- **`generation`** — the `runBatch` generation pump that turns approved proposals into pages, either as individual attempts or as multi-page groups when grouped generation is enabled.
 
 Each is a `TokenBucket`: `calls` (agent invocations, including validation retries — each retry spends tokens too), `promptTokens`, and `outputTokens`, both estimated. <Citation path="src/lib/wiki/token-usage.ts" symbol="bucketTotal" /> sums prompt + output into the one headline number the UI shows per bucket.
 
@@ -136,7 +136,7 @@ Each is a `TokenBucket`: `calls` (agent invocations, including validation retrie
 
 The estimator never talks to an agent directly. It is wired in through <CrossLink id="01KYY74C0H768G42C9Z747NKJN" page="The agent port" />'s metering decorator, <Citation path="src/lib/agents/metered.ts" symbol="meteredAgent" />, which wraps an `Agent` so every `invoke` call also reports its prompt and raw stdout to a sink — then returns the result untouched, preserving streaming, cancellation, and the exit-code contract callers already depend on. Metering is deliberately best-effort: a throwing sink is swallowed so it can never break a run.
 
-`runOutlinePipeline` and `runBatch` each wrap their base agent once, at the top, and route the sink into the matching bucket on the run's live `OutlineState`:
+`runOutlinePipeline` and `runBatch` each wrap a capacity-limited base agent once, at the top, route the sink into the matching bucket on the run's live `OutlineState`, and record per-invocation cost metadata:
 
 <Citation path="src/lib/wiki/outline-run.ts" symbol="runOutlinePipeline" />
 
@@ -150,8 +150,7 @@ the wrapped port.
 
 The approved-page path performs the same decoration inside
 <Citation path="src/lib/wiki/outline-batch.ts" symbol="runBatch" />, but records
-into `generation`. Each page attempt invokes through that wrapper, so retries are
-counted as real additional calls. The two buckets therefore describe pipeline
+into `generation`. The pump invokes through that wrapper either per page or in multi-page groups when grouped generation is enabled; a retry still consumes an additional Agent call. The two buckets therefore describe pipeline
 responsibility rather than CLI identity: one selected Agent can contribute to
 both without merging their totals.
 
@@ -159,8 +158,7 @@ Coverage planning does not estimate a hypothetical number of calls from the Gap
 list. <Citation path="src/lib/wiki/planning-ops.ts" symbol="startPlanning" />
 creates the run state, and the selected slices from
 <Citation path="src/lib/wiki/planning-slices.ts" symbol="selectPlanningSlices" />
-determine which scouts actually invoke the metered Agent. Only calls that run are
-folded into the bucket.
+determine which scouts actually invoke the metered Agent. Only calls that run are folded into the bucket; a scout-cache hit is recorded as avoided and contributes no Agent call or token estimate.
 
 ## UI totals
 

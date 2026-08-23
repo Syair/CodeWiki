@@ -1,8 +1,8 @@
 ---
 title: Planning throughput persistence
 type: module
-generated_at_sha: 202f104
-generated_at: 2026-08-03T01:36:10.672Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T07:43:14.149Z
 generated_by:
   agent_id: codex
   version: codex-cli 0.146.0
@@ -25,7 +25,7 @@ references:
   - kind: symbol
     path: src/lib/wiki/outline-state.ts
     symbol: getState
-    body_hash: c7419e45d91f24fd
+    body_hash: 1ecdc82e0baed7fe
     signature_hash: dc09d69a832aa544
   - kind: symbol
     path: src/lib/wiki/planning-throughput-history.ts
@@ -100,7 +100,7 @@ parent: 01KY3X4EXD1Z5GGSQEPPZQJQKD
 
 ## Status inference
 
-`persistPlanningThroughput` accepts an optional `status`. When the caller doesn't supply one, `inferredStatus` reads the run's live <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" /> state via `getState` and works out what happened:
+`persistPlanningThroughput` accepts an optional `status`. When the caller doesn't supply one, `inferredStatus` reads the run's live <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" /> state via `getState` and works out what happened. The lookup also prunes stale outline states and marks a newly created state or touches an existing state for terminal retention:
 
 <WorkedExample title="Deciding a run's terminal status" takeaway="The checks run in a fixed order — a cancellation signal always wins, even if the phase machine also recorded an error.">
 

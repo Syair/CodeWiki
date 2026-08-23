@@ -1,11 +1,11 @@
 ---
 title: Import cycle detection
 type: module
-generated_at_sha: 7f8ada2
-generated_at: 2026-08-03T06:01:25.646Z
+generated_at_sha: 8c2f17f
+generated_at: 2026-08-22T08:22:22.724Z
 generated_by:
-  agent_id: direct
-  version: null
+  agent_id: codex
+  version: codex-cli 0.146.0
 references:
   - kind: symbol
     path: src/lib/wiki/code-graph/cycles.ts
@@ -15,8 +15,8 @@ references:
   - kind: symbol
     path: src/lib/wiki/code-graph/build.ts
     symbol: computeAreas
-    body_hash: 813bdf970c83e979
-    signature_hash: afebac9404fff909
+    body_hash: 63937a4f452f0c09
+    signature_hash: 68d1dc4cd621ffb3
   - kind: symbol
     path: src/lib/wiki/code-graph/area-naming.ts
     symbol: buildAreaNamingPrompt
@@ -62,7 +62,7 @@ parent: 01KWBCVHEZAJFWGD4V9XQKK929
   boundary="Pure graph computation only — performs no new source extraction or parsing"
 />
 
-<Citation path="src/lib/wiki/code-graph/cycles.ts" symbol="findImportCycles" /> is a pure function: no I/O, no parsing, just a traversal over an adjacency map built from the edges it's handed. It runs inside <Citation path="src/lib/wiki/code-graph/build.ts" symbol="computeAreas" />, right alongside `partitionFiles` and `rankLoadBearing`, and its output is returned as advisory graph context for the Area bootstrap and <Citation path="src/lib/wiki/code-graph/area-naming.ts" symbol="buildAreaNamingPrompt" />.
+<Citation path="src/lib/wiki/code-graph/cycles.ts" symbol="findImportCycles" /> is a pure function: no I/O, no parsing, just a traversal over an adjacency map built from the edges it's handed. It runs inside <Citation path="src/lib/wiki/code-graph/build.ts" symbol="computeAreas" />, alongside `rankLoadBearing`; `partitionFiles` is called only when the graph has edges, so an edgeless bootstrap returns no Areas. Its output is returned as advisory graph context for the Area bootstrap and <Citation path="src/lib/wiki/code-graph/area-naming.ts" symbol="buildAreaNamingPrompt" />.
 
 <Note type="info" title="Provenance">
 The algorithm is adapted from graphify's `analyze.py::find_import_cycles` (MIT — Copyright (c) 2026 Safi Shamsi). It computes no new extraction over the codebase; it re-derives a signal from a graph <CrossLink id="01KWBCVHEZAJFWGD4V9XQKK929" page="Import-graph insight miners" /> already built for other purposes.
