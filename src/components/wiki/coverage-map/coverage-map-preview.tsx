@@ -444,8 +444,8 @@ export function CoverageMapPreview({ initialView }: { initialView: CoverageMapVi
     setPendingTitle(node.title);
     setPhase("out");
     try {
+      // The node id is the whole request: its Parent is the server's to derive.
       const params = new URLSearchParams({ node: node.id });
-      if (node.parentId) params.set("parent", node.parentId);
       if (view.snapshotToken) params.set("snapshot", view.snapshotToken);
       const responsePromise = fetch(`/api/coverage-map?${params}`, {
         cache: "no-store",

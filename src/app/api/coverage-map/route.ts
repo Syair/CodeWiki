@@ -14,10 +14,13 @@ export const dynamic = "force-dynamic";
  * Lazy semantic-zoom boundary for the Coverage Map. The client sends only the
  * aggregate it opened; the response contains one bounded child level, never the
  * repository's entire file topology.
+ *
+ * It sends the node id and nothing structural: the Parent a node hangs from is
+ * derived server-side from that id (COD-176), so a client cannot ask for one
+ * Area's community against another Area's file set.
  */
 export async function GET(request: NextRequest) {
   const nodeId = request.nextUrl.searchParams.get("node")?.trim();
-  const parentId = request.nextUrl.searchParams.get("parent")?.trim() || null;
   const snapshot = request.nextUrl.searchParams.get("snapshot")?.trim() || null;
   if (!nodeId || nodeId.length > 400) return jsonError("Missing or invalid map node", 400);
 
@@ -31,7 +34,7 @@ export async function GET(request: NextRequest) {
     graph = await buildCoverageGraph(target);
     snapshotToken = createCoverageGraphSnapshot(graph, target);
   }
-  const view = buildCoverageMapView(graph, nodeId, parentId);
+  const view = buildCoverageMapView(graph, nodeId);
   if (!view) return jsonError("Coverage map node not found", 404);
   return NextResponse.json({ ...view, snapshotToken });
 }
