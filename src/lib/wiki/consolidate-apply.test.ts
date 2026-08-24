@@ -161,6 +161,103 @@ describe("applyMerge — dissolving the survivor's own ancestor", () => {
     expect(child.frontmatter.parent).toBeUndefined();
   });
 
+  it("refuses to dissolve an Area — Refresh Areas owns Area lifecycle (ADR-0030)", async () => {
+    // An Area's `references:` are the partition record. Dissolving one here
+    // would destroy Area identity on reference-overlap evidence, when the call
+    // belongs to Refresh Areas' live Louvain partition.
+    dir = await seed({
+      hub: pageFile({
+        id: "ID_AREA",
+        title: "Auth",
+        type: "overview",
+        role: "area",
+        refs: [["file", "src/auth/session.ts"]],
+      }),
+      detail: pageFile({
+        id: "ID_C",
+        title: "Sessions",
+        type: "flow",
+        refs: [["file", "src/auth/session.ts"]],
+      }),
+    });
+    await expect(
+      applyMerge(join(dir, WIKI_DIR), { keep: "ID_C", dissolve: "ID_AREA" }),
+    ).rejects.toThrow(/Cannot dissolve "hub".*Area/);
+    expect(await readPage("hub", join(dir, WIKI_DIR))).not.toBeNull();
+  });
+
+  it("refuses to fold a Page into an Area — that silently re-draws jurisdiction", async () => {
+    dir = await seed({
+      hub: pageFile({
+        id: "ID_AREA",
+        title: "Auth",
+        type: "overview",
+        role: "area",
+        refs: [["file", "src/auth/session.ts"]],
+      }),
+      detail: pageFile({
+        id: "ID_C",
+        title: "Sessions",
+        type: "flow",
+        refs: [["file", "src/auth/tokens.ts"]],
+      }),
+    });
+    await expect(
+      applyMerge(join(dir, WIKI_DIR), { keep: "ID_AREA", dissolve: "ID_C" }),
+    ).rejects.toThrow(/Cannot merge into "hub".*Area/);
+    // The Area's claimed files are untouched — no file was added by stealth.
+    const hub = splitPage((await readPage("hub", join(dir, WIKI_DIR)))!.source)!;
+    expect(hub.frontmatter.references).toHaveLength(1);
+  });
+
+  it("refuses to merge a Category — the shelf tier belongs to the Category pass", async () => {
+    dir = await seed({
+      shelf: pageFile({ id: "ID_CAT", title: "Auth", type: "overview", role: "category" }),
+      detail: pageFile({
+        id: "ID_C",
+        title: "Sessions",
+        type: "flow",
+        refs: [["file", "src/auth/session.ts"]],
+      }),
+    });
+    await expect(
+      applyMerge(join(dir, WIKI_DIR), { keep: "ID_C", dissolve: "ID_CAT" }),
+    ).rejects.toThrow(/Category/);
+    expect(await readPage("shelf", join(dir, WIKI_DIR))).not.toBeNull();
+  });
+
+  it("still merges two content Pages parented by an Area", async () => {
+    // The rule is about the Pages being merged, not about where they live.
+    dir = await seed({
+      hub: pageFile({
+        id: "ID_AREA",
+        title: "Auth",
+        type: "overview",
+        role: "area",
+        refs: [["file", "src/auth/session.ts"]],
+      }),
+      keep: pageFile({
+        id: "ID_K",
+        title: "Sessions",
+        type: "flow",
+        parent: "ID_AREA",
+        refs: [["file", "src/auth/session.ts"]],
+      }),
+      gone: pageFile({
+        id: "ID_D",
+        title: "Session notes",
+        type: "flow",
+        parent: "ID_AREA",
+        refs: [["file", "src/auth/tokens.ts"]],
+      }),
+    });
+
+    const result = await applyMerge(join(dir, WIKI_DIR), { keep: "ID_K", dissolve: "ID_D" });
+
+    expect(result.dissolvedSlug).toBe("gone");
+    expect(await readPage("gone", join(dir, WIKI_DIR))).toBeNull();
+  });
+
   it("refuses a merge that would close a cycle (a deeper ancestor)", async () => {
     // Dissolving G into C would re-parent P (G's child) onto C, while C still
     // sits under P — a two-node loop no inheritance can repair.
@@ -341,5 +438,39 @@ describe("applyConsolidation", () => {
 
     const map = await loadRoutingMap(join(dir, WIKI_DIR));
     expect(map!.pages.find((p) => p.id === "ID_R")!.parent).toBe("ID_P");
+  });
+
+  it("reports a refused Area merge as a failed op, not a thrown request", async () => {
+    // The manual organize modal lets a user name any target by hand, so this
+    // refusal is reachable from the UI and has to read as a per-op failure.
+    dir = await seed({
+      hub: pageFile({
+        id: "ID_AREA",
+        title: "Auth",
+        type: "overview",
+        role: "area",
+        refs: [["file", "src/auth/session.ts"]],
+      }),
+      keep: pageFile({
+        id: "ID_K",
+        title: "Sessions",
+        type: "flow",
+        refs: [["file", "src/auth/session.ts"]],
+      }),
+      stray: pageFile({ id: "ID_R", title: "Stray", type: "flow" }),
+    });
+
+    const res = await applyConsolidation(join(dir, WIKI_DIR), {
+      merges: [{ keep: "ID_K", dissolve: "ID_AREA" }],
+      reparents: [{ page: "ID_R", newParent: "ID_K" }],
+    });
+
+    expect(res.merged).toEqual([]);
+    expect(res.failed).toHaveLength(1);
+    expect(res.failed[0].op).toBe("merge ID_AREA→ID_K");
+    expect(res.failed[0].error).toMatch(/Refresh Areas/);
+    // The approved rest still lands.
+    expect(res.reparented).toEqual([{ page: "ID_R", newParent: "ID_K" }]);
+    expect(await readPage("hub", join(dir, WIKI_DIR))).not.toBeNull();
   });
 });

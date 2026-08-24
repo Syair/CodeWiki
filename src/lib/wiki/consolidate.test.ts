@@ -47,6 +47,33 @@ describe("proposeConsolidation", () => {
     expect(merges[0].score).toBeGreaterThanOrEqual(0.5);
   });
 
+  it("never proposes merging an Area, however far its files overlap (ADR-0030)", () => {
+    // Two small Areas sharing five of six files: Jaccard 0.83, way over the bar.
+    // Dissolving one destroys Area identity and folding a Page into one re-draws
+    // jurisdiction — both are decided by Refresh Areas from a live partition,
+    // not by reference overlap.
+    const refs = Array.from({ length: 6 }, (_, i) => `src/${i}.ts`);
+    const m = buildRoutingMap([
+      { ...page("ID_A1", "area-one", "Area one", "overview", refs.slice(0, 5)), role: "area" },
+      { ...page("ID_A2", "area-two", "Area two", "overview", refs.slice(0, 6)), role: "area" },
+    ]);
+
+    expect(proposeConsolidation(m).merges).toEqual([]);
+  });
+
+  it("still merges two content Pages that sit under Areas", () => {
+    // The role rule is about the merged Pages, not about where they live.
+    const m = buildRoutingMap([
+      { ...page("ID_AREA", "hub", "Hub", "overview", ["a.ts", "b.ts", "c.ts"]), role: "area" },
+      { ...page("ID_P1", "one", "One", "flow", ["a.ts", "b.ts"]), parent: "ID_AREA" },
+      { ...page("ID_P2", "two", "Two", "module", ["a.ts", "b.ts", "c.ts"]), parent: "ID_AREA" },
+    ]);
+
+    const { merges } = proposeConsolidation(m);
+    expect(merges).toHaveLength(1);
+    expect(merges[0]).toMatchObject({ keep: "ID_P2", dissolve: "ID_P1" });
+  });
+
   it("proposes re-parenting an orphan under the hub it's a subset of", () => {
     const { reparents } = proposeConsolidation(map);
     expect(reparents).toHaveLength(1);

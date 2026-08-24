@@ -24,6 +24,7 @@ import {
   unionReferences,
   type PageDoc,
 } from "@/lib/wiki/wiki-pages";
+import { roleOf, type PageType, type Role } from "@/lib/wiki/schema";
 import { withStructuralChange } from "@/lib/wiki/commit";
 import {
   prepareStructural,
@@ -119,6 +120,44 @@ async function prepareChange(
   return { write: prepared.pages, delete: [...change.delete] };
 }
 
+/** A doc's structural role, read off the raw frontmatter it carries. */
+function docRole(doc: PageDoc): Role {
+  return roleOf({
+    type: doc.data.type as PageType,
+    role: doc.data.role as Role | undefined,
+  });
+}
+
+/**
+ * Consolidation merges **content** Pages only.
+ *
+ * An Area's `references:` are the partition record itself (ADR-0030: "editing
+ * an Area's jurisdiction is rewriting its overview's file citations"), so
+ * dissolving one destroys Area identity and folding a Page into one re-draws
+ * jurisdiction without the code graph ever being consulted. ADR-0030 *does*
+ * dissolve Areas "via a Consolidation merge" — but it decides that from a live
+ * Louvain partition matched by overlap, and it carries out its own dissolve
+ * (`refresh-areas-apply`), so nothing legitimate reaches here. A Category is
+ * likewise minted and dissolved by the rollup pass (ADR-0032).
+ *
+ * Refused at the op rather than only in the detector, per the rule the cycle
+ * guards follow: the manual organize modal lets a user name any target by hand,
+ * and an approved proposal can be applied against a corpus that has moved.
+ */
+function assertMergeableRole(doc: PageDoc, side: "keep" | "dissolve"): void {
+  const role = docRole(doc);
+  if (role === "content") return;
+  const owner =
+    role === "area"
+      ? "Area jurisdiction belongs to Refresh Areas"
+      : "the Category tier belongs to the Category pass";
+  throw new Error(
+    side === "dissolve"
+      ? `Cannot dissolve "${doc.slug}": it is ${role === "area" ? "an Area" : "a Category"} — ${owner}.`
+      : `Cannot merge into "${doc.slug}": it is ${role === "area" ? "an Area" : "a Category"} — ${owner}.`,
+  );
+}
+
 /** True if `ancestorId` is `nodeId` or any of its ancestors in the forest. */
 function isAncestor(
   pages: PageDoc[],
@@ -152,6 +191,8 @@ function applyMergeToPages(
   const dissolvePage = pages.find((p) => p.id === dissolve);
   if (!keepPage) throw new Error(`Merge keep page ${keep} not found`);
   if (!dissolvePage) throw new Error(`Merge dissolve page ${dissolve} not found`);
+  assertMergeableRole(keepPage, "keep");
+  assertMergeableRole(dissolvePage, "dissolve");
   // Dissolving a *deeper* ancestor of the survivor cannot be repaired by
   // inheritance: the ancestor's child that still sits above the survivor would
   // be re-parented onto it, closing a cycle. Refuse, as applyReparent does.

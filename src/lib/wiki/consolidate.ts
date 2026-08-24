@@ -196,12 +196,26 @@ export function proposeConsolidation(
     .map((p) => ({ entry: p, refs: new Set(p.references) }));
 
   // --- merge candidates ---------------------------------------------------
+  // Only content Pages merge — the same jurisdiction rule that excludes Areas
+  // from re-parenting below, applied to the destructive op. An Area's
+  // `references:` *are* the partition record (ADR-0030: "editing an Area's
+  // jurisdiction is rewriting its overview's file citations"), so dissolving one
+  // destroys Area identity and folding a Page *into* one silently re-draws
+  // jurisdiction. ADR-0030 does dissolve Areas "via a Consolidation merge", but
+  // on Refresh Areas' evidence — Louvain over the live File universe, matched by
+  // overlap — never on this reference-overlap heuristic. Two small Areas sharing
+  // half their files clear the Jaccard bar easily: the re-parent fixtures in
+  // this module's tests had to set an impossible `mergeThreshold` to stop such a
+  // pair being proposed. Categories never reach here (reference-less, so they
+  // fail the `withRefs` filter), but the role test states the rule instead of
+  // leaning on that.
+  const mergeable = withRefs.filter((r) => roleOf(r.entry) === "content");
   type Pair = { a: WithRefs; b: WithRefs; score: number };
   const pairs: Pair[] = [];
-  for (let i = 0; i < withRefs.length; i++) {
-    for (let j = i + 1; j < withRefs.length; j++) {
-      const score = jaccard(withRefs[i].refs, withRefs[j].refs);
-      if (score >= mergeThreshold) pairs.push({ a: withRefs[i], b: withRefs[j], score });
+  for (let i = 0; i < mergeable.length; i++) {
+    for (let j = i + 1; j < mergeable.length; j++) {
+      const score = jaccard(mergeable[i].refs, mergeable[j].refs);
+      if (score >= mergeThreshold) pairs.push({ a: mergeable[i], b: mergeable[j], score });
     }
   }
   pairs.sort((p, q) => q.score - p.score || p.a.entry.slug.localeCompare(q.a.entry.slug));
