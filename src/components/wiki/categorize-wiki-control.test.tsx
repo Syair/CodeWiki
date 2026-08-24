@@ -67,4 +67,53 @@ describe("CategorizeWikiControl", () => {
     });
     expect(router.refresh).toHaveBeenCalledOnce();
   });
+
+  it("tells a surface holding its own view of the forest to re-read", async () => {
+    // `router.refresh()` only re-renders server components. The Consolidate
+    // proposal is client-fetched, so without this callback it kept showing
+    // pre-categorize parents — and ADR-0050 changes which moves those Pages
+    // are even allowed once they sit on a shelf.
+    const user = userEvent.setup();
+    const onApplied = vi.fn();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          ok: true,
+          result: {
+            ok: true,
+            status: "applied",
+            created: [],
+            reused: ["cat-0"],
+            dissolved: [],
+          },
+        }),
+      ),
+    );
+
+    render(<CategorizeWikiControl onApplied={onApplied} />);
+    await user.click(screen.getByRole("button", { name: "Categorize wiki" }));
+
+    await waitFor(() => expect(onApplied).toHaveBeenCalledOnce());
+  });
+
+  it("does not ask for a re-read when the pass changed nothing", async () => {
+    const user = userEvent.setup();
+    const onApplied = vi.fn();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          ok: true,
+          result: { ok: true, status: "skipped-small", pageCount: 4 },
+        }),
+      ),
+    );
+
+    render(<CategorizeWikiControl onApplied={onApplied} />);
+    await user.click(screen.getByRole("button", { name: "Categorize wiki" }));
+
+    await waitFor(() => expect(screen.getByText(/No changes needed/)).toBeInTheDocument());
+    expect(onApplied).not.toHaveBeenCalled();
+  });
 });

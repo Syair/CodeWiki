@@ -439,6 +439,23 @@ export type OutlineState = {
 
   doneRedirectSlug?: string;
   errorMessage?: string;
+  /**
+   * The phase the run was in when it failed. {@link setError} overwrites
+   * `phase` with `error`, so without this the error view had to infer the phase
+   * from whatever artefacts state still held — an inference that can only name
+   * phases which leave artefacts, and so reported `batching` for every failure
+   * in `categorizing`.
+   */
+  errorPhase?: OutlinePhase;
+  /**
+   * A Category reconciliation (ADR-0032) that failed after the batch had
+   * already published its Pages. Deliberately *not* a run failure: ADR-0032
+   * settles that an unfiled Page "sits at root until the next pass files it —
+   * never a broken state, just an un-shelved one", so the Summary reports this
+   * and offers the pass again rather than hiding a finished batch behind an
+   * error screen.
+   */
+  categoryError?: string;
 };
 
 /**
@@ -1109,7 +1126,15 @@ export function setError(projectPath: string, message: string): OutlineState {
   const s = getState(projectPath);
   const now = nowIso();
   transitionPlanningThroughput(s.throughput, "error", now);
-  Object.assign(s, { phase: "error", errorMessage: message, updatedAt: now });
+  // Keep the phase that failed. A second `setError` on an already-failed run
+  // must not overwrite it with "error" — the first one named the real phase.
+  const errorPhase = s.phase === "error" ? s.errorPhase : s.phase;
+  Object.assign(s, {
+    phase: "error",
+    errorMessage: message,
+    ...(errorPhase ? { errorPhase } : {}),
+    updatedAt: now,
+  });
   markTerminal(projectPath, s, retentionNow());
   return s;
 }

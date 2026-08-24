@@ -84,6 +84,26 @@ export const ReferenceSchema = z.discriminatedUnion("kind", [
 export type Reference = z.infer<typeof ReferenceSchema>;
 
 /**
+ * A Reference's **identity** — the citation unit it names, independent of the
+ * drift evidence captured against it.
+ *
+ * `body_hash` and `signature_hash` are *evidence*, not identity: they change
+ * with every commit that touches the symbol, so two Pages citing the same
+ * symbol at different `generated_at_sha` hold the same reference carrying
+ * different proof. Anything that deduplicates, compares, or joins references
+ * must key on this and never on the whole object — structural equality treats
+ * one citation with two hashes as two citations.
+ *
+ * The format matches the routing map's citation units (`symbolUnit` /
+ * `linesUnit`), so a key means the same thing on both sides.
+ */
+export function referenceUnitKey(ref: Reference): string {
+  if (ref.kind === "symbol") return `${ref.path}#${ref.symbol}`;
+  if (ref.kind === "lines") return `${ref.path}#L${ref.lines[0]}-${ref.lines[1]}`;
+  return ref.path;
+}
+
+/**
  * A Capability's reuse status (ADR-0025): `exported` = call it as-is;
  * `internal` = it exists but is private — the corrective action is "export
  * this one and call it", not "rewrite it".

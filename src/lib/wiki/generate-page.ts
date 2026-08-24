@@ -15,7 +15,7 @@
  * stays thin.
  */
 
-import type { Agent } from "@/lib/agents";
+import { agentFailureDetail, type Agent } from "@/lib/agents";
 import {
   buildPagePrompt,
   buildPageRetryPrompt,
@@ -371,7 +371,12 @@ export async function _runRegeneration(
       if (abortSignal?.aborted || code === 143) {
         throw new CancelledError();
       }
-      throw new Error(`Agent exited with non-zero code ${code}`);
+      // The CLI prints provider errors to stdout, so the reason is picked
+      // from whichever stream carried it rather than assumed to be stderr.
+      const detail = agentFailureDetail({ stdout, stderr });
+      throw new Error(
+        `Agent exited with non-zero code ${code}${detail ? `: ${detail}` : ""}`,
+      );
     }
     emit({ kind: "phase", phase: "extracting" });
     const extracted = extractMdx(stdout);

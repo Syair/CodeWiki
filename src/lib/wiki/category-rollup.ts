@@ -182,6 +182,10 @@ export async function rollUpCategories(input: {
       return { value: { categories } };
     },
     maxAttempts: input.maxAttempts,
+    // The rollup is the last Agent call a bootstrap run makes; unlabelled, its
+    // cost and its failures landed in the telemetry "other" bucket, so the one
+    // stage that can redden a finished run was the one stage cost couldn't name.
+    attribution: { stage: "categorize" },
     cwd: input.cwd,
     signal: input.signal,
     onChunk: input.onChunk,

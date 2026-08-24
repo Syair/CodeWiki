@@ -54,6 +54,7 @@ import {
 import {
   CAPABILITY_STATUS,
   PAGE_TYPES,
+  referenceUnitKey,
   type CapabilityStatus,
   type PageType,
   type Reference,
@@ -129,13 +130,6 @@ export type SavePageOptions = {
   git?: GitPort;
   now?: () => Date;
 };
-
-/** A derived Reference's citation-unit key, for dedup within one body. */
-function unitKey(ref: Reference): string {
-  if (ref.kind === "symbol") return `${ref.path}#${ref.symbol}`;
-  if (ref.kind === "lines") return `${ref.path}#L${ref.lines[0]}-${ref.lines[1]}`;
-  return ref.path;
-}
 
 /** Read one string-literal attribute off a JSX tag's attribute region. */
 function readStringAttr(attrs: string, name: string): string | null {
@@ -213,7 +207,7 @@ export function deriveReferences(body: string): {
         ? { kind: "lines", path, lines }
         : { kind: "file", path };
 
-    const key = unitKey(ref);
+    const key = referenceUnitKey(ref);
     if (seen.has(key)) continue;
     seen.add(key);
     references.push(ref);

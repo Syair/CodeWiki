@@ -689,8 +689,10 @@ export async function runBatch(
   }
 
   // Category tier (ADR-0032): reconcile after bootstrap and after any batch
-  // that can introduce a root Page. A failed semantic pass is a structural
-  // gate failure, so the run must not report a successful Summary.
+  // that can introduce a root Page. A failed pass leaves the new Pages
+  // *un-shelved*, which ADR-0032 settles is "never a broken state" — so it is
+  // reported on the Summary next to the Pages that did land, not turned into a
+  // run failure that hides them (see the categoryError branch below).
   let categoryLanding: string | undefined;
   let categoryFailure: string | null = null;
   const afterBatch = getState(projectPath);
@@ -730,7 +732,15 @@ export async function runBatch(
     }
   }
 
-  if (categoryFailure) {
+  // Pick a done-landing slug: a freshly-created Category shelf if we made one,
+  // else any page that produced an overview, else the alphabetically-first
+  // generated page. Used by the Summary "Back to wiki" CTA per ADR-0011.
+  const final = getState(projectPath);
+  const done = final.batch.filter((p) => p.status === "done");
+
+  // Nothing published *and* the pass failed ⇒ the run really did fail, and
+  // there is no Summary worth showing.
+  if (categoryFailure && done.length === 0) {
     setError(
       projectPath,
       `Page generation completed, but Category reconciliation failed: ${categoryFailure}`,
@@ -739,16 +749,16 @@ export async function runBatch(
     return;
   }
 
-  // Pick a done-landing slug: a freshly-created Category shelf if we made one,
-  // else any page that produced an overview, else the alphabetically-first
-  // generated page. Used by the Summary "Back to wiki" CTA per ADR-0011.
-  const final = getState(projectPath);
-  const done = final.batch.filter((p) => p.status === "done");
   const overview = done.find((p) => p.type === "overview");
   const fallback = [...done].sort((a, b) => (a.slug ?? "").localeCompare(b.slug ?? ""))[0];
   const landing = categoryLanding ?? overview?.slug ?? fallback?.slug;
 
-  patchState(projectPath, { doneRedirectSlug: landing });
+  patchState(projectPath, {
+    doneRedirectSlug: landing,
+    // Set when the Pages landed but their shelving didn't; cleared on a run
+    // whose pass succeeded or was skipped, so it always describes *this* batch.
+    categoryError: categoryFailure ?? undefined,
+  });
   transitionPhase(projectPath, "summary");
   await persistPlanningThroughput({ projectPath, wikiDir, context: "outline-batch" });
 }

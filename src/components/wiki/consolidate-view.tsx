@@ -57,10 +57,19 @@ type Data = { status: ConsolidationStatus; proposal: EnrichedProposal };
 /** What POST {op:"apply"} returns. */
 type ApplyResult = { ok: boolean; results: ApplyResults };
 
-const mergeKey = (m: Merge) => `m:${m.dissolve.id}`;
-const reparentKey = (r: Reparent) => `r:${r.page.id}`;
+/**
+ * A row's key is the *move* it proposes — subject and destination — not the
+ * subject alone. The judge re-derives the proposal from live state, so a key
+ * that named only the page let a verdict about "file P under X" attach to a
+ * displayed row proposing "file P under Y". With the destination in the key, a
+ * candidate that changed underneath the view simply stays unjudged, which is
+ * what the surface always claimed to do.
+ */
+const mergeKey = (m: Merge) => `m:${m.dissolve.id}->${m.keep.id}`;
+const reparentKey = (r: Reparent) => `r:${r.page.id}->${r.newParent.id}`;
 /** Verdicts join to rows by the same key scheme the selection set uses. */
-const verdictKey = (v: CandidateVerdict) => (v.kind === "merge" ? `m:${v.id}` : `r:${v.id}`);
+const verdictKey = (v: CandidateVerdict) =>
+  `${v.kind === "merge" ? "m" : "r"}:${v.id}->${v.target}`;
 const pct = (s: number) => `${Math.round(s * 100)}%`;
 
 type JudgeState =
@@ -245,7 +254,12 @@ function StandardConsolidateView() {
         </Link>
       </div>
 
-      <CategorizeWikiControl />
+      {/* Categorizing re-parents top-level Pages, which is exactly the input
+          the proposal below is derived from — and under ADR-0050 it also
+          changes which moves are *legal* for those Pages (a direct Category
+          child may only descend within its own shelf). Re-read rather than
+          leave a proposal on screen that the wiki no longer supports. */}
+      <CategorizeWikiControl onApplied={() => void load()} />
 
       {state.kind === "loading" && (
         <div className="flex items-center gap-2 py-12 text-sm text-muted-foreground">

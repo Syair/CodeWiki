@@ -21,7 +21,7 @@
 
 import { mkdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
-import type { Agent } from "@/lib/agents";
+import { agentFailureDetail, type Agent } from "@/lib/agents";
 import { surveyPath } from "@/lib/wiki/layout";
 import {
   buildSurveyPrompt,
@@ -110,6 +110,16 @@ export type RunPipelineOptions = {
   /** The sink the resolved Agent reports through, so this run can claim it. */
   telemetry?: ProjectAgentTelemetry;
 };
+
+/**
+ * The reason half of an "exited with code N" message. CLI agents print API
+ * errors to stdout and exit 1 with an empty stderr, so the stream carrying the
+ * message is picked by `agentFailureDetail`, not assumed here.
+ */
+function detailSuffix(res: { stdout: string; stderr: string }): string {
+  const detail = agentFailureDetail(res);
+  return detail ? `: ${detail}` : "";
+}
 
 /**
  * Runs the Survey when the tagged scope requires it, then proposes Pages.
@@ -214,7 +224,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         }
         if (surveyResult.code !== 0) {
           failRun(
-            `Survey agent exited with code ${surveyResult.code}${surveyResult.stderr ? `: ${surveyResult.stderr.trim()}` : ""}`,
+            `Survey agent exited with code ${surveyResult.code}${detailSuffix(surveyResult)}`,
           );
           return;
         }
@@ -602,7 +612,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
       }
       if (collected.code !== 0) {
         failRun(
-          `Outline agent exited with code ${collected.code}${collected.stderr ? `: ${collected.stderr.trim()}` : ""}`,
+          `Outline agent exited with code ${collected.code}${detailSuffix(collected)}`,
         );
         return;
       }

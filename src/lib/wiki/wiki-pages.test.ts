@@ -76,6 +76,7 @@ import {
   setIdentity,
   setParent,
   unionReferences,
+  type PageDoc,
 } from "./wiki-pages";
 import { joinPage } from "@/lib/drift/frontmatter";
 import { loadOrBuildRoutingMap, loadRoutingMap } from "./routing-map";
@@ -275,6 +276,81 @@ describe("loadPageDocs + doc helpers", () => {
     expect(doc.id).toBe("NEW1");
     expect(doc.data.id).toBe("NEW1");
     expect(doc.data.provenance).toBe("outline");
+  });
+
+  /** A doc shaped like `loadPageDocs` returns, without the disk round-trip. */
+  const refDoc = (id: string, references: unknown[]) =>
+    ({ id, slug: id, path: `${id}.mdx`, data: { id, references }, body: "" }) as PageDoc;
+
+  it("dedupes by citation unit, not by the drift evidence attached to it", () => {
+    // The normal case for a merge: both Pages cite the same symbol, captured at
+    // different `generated_at_sha`. Structural equality kept both, and the stale
+    // twin then reported Drift forever on a symbol that was current.
+    const keep = refDoc("K", [
+      { kind: "symbol", path: "src/a.ts", symbol: "foo", body_hash: "KEEP" },
+    ]);
+    const dissolve = refDoc("D", [
+      { kind: "symbol", path: "src/a.ts", symbol: "foo", body_hash: "DISSOLVE" },
+      { kind: "symbol", path: "src/b.ts", symbol: "bar", body_hash: "NEW" },
+    ]);
+
+    unionReferences(keep, dissolve);
+
+    const refs = keep.data.references as { symbol: string; body_hash: string }[];
+    expect(refs).toHaveLength(2);
+    // The survivor keeps its *own* evidence: those hashes were captured against
+    // the sha its frontmatter claims, so they are the ones Drift can answer for.
+    expect(refs[0]).toMatchObject({ symbol: "foo", body_hash: "KEEP" });
+    expect(refs[1]).toMatchObject({ symbol: "bar", body_hash: "NEW" });
+  });
+
+  it("treats the same citation as one however its YAML keys were ordered", () => {
+    const keep = refDoc("K", [{ kind: "file", path: "src/a.ts" }]);
+    const dissolve = refDoc("D", [{ path: "src/a.ts", kind: "file" }]);
+
+    unionReferences(keep, dissolve);
+
+    expect(keep.data.references).toHaveLength(1);
+  });
+
+  it("distinguishes the citation units of one file", () => {
+    // A whole-file citation and a symbol citation of that file are different
+    // units, and two line ranges in one file are different units too.
+    const keep = refDoc("K", [{ kind: "file", path: "src/a.ts" }]);
+    const dissolve = refDoc("D", [
+      { kind: "symbol", path: "src/a.ts", symbol: "foo" },
+      { kind: "lines", path: "src/a.ts", lines: [1, 10] },
+      { kind: "lines", path: "src/a.ts", lines: [20, 30] },
+    ]);
+
+    unionReferences(keep, dissolve);
+
+    expect(keep.data.references).toHaveLength(4);
+  });
+
+  it("repairs a survivor already carrying duplicates from an earlier merge", () => {
+    const keep = refDoc("K", [
+      { kind: "file", path: "src/a.ts", body_hash: "ONE" },
+      { kind: "file", path: "src/a.ts", body_hash: "TWO" },
+    ]);
+    const dissolve = refDoc("D", []);
+
+    unionReferences(keep, dissolve);
+
+    const refs = keep.data.references as { body_hash: string }[];
+    expect(refs).toHaveLength(1);
+    expect(refs[0].body_hash).toBe("ONE");
+  });
+
+  it("falls back to structural equality for a shape that is not a Reference", () => {
+    // Nothing can be said about identity here, so the old behaviour stands
+    // rather than collapsing two unreadable entries into one.
+    const keep = refDoc("K", [{ note: "hand-written" }]);
+    const dissolve = refDoc("D", [{ note: "hand-written" }, { note: "other" }]);
+
+    unionReferences(keep, dissolve);
+
+    expect(keep.data.references).toHaveLength(2);
   });
 
   it("unionReferences folds dissolve's refs into keep, structurally deduped", async () => {

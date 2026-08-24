@@ -1,0 +1,109 @@
+import { describe, expect, it } from "vitest";
+import {
+  AGENT_FAILURE_DETAIL_CHARS,
+  agentFailureDetail,
+  isTransientAgentFailure,
+} from "./failure";
+
+/**
+ * The observed failure this module exists for: Claude Code prints an API error
+ * to stdout and exits 1 with an empty stderr. Both halves are pinned against
+ * that exact string.
+ */
+const OVERLOADED_529 =
+  "API Error: 529 Overloaded. This is a server-side issue, usually temporary — " +
+  "try again in a moment. If it persists, check https://status.claude.com.\n";
+
+describe("agentFailureDetail", () => {
+  it("prefers stderr when the process wrote any", () => {
+    expect(agentFailureDetail({ stdout: "product output", stderr: "  boom  " })).toBe(
+      "boom",
+    );
+  });
+
+  it("falls back to stdout, which is where a CLI prints provider errors", () => {
+    expect(agentFailureDetail({ stdout: OVERLOADED_529, stderr: "" })).toBe(
+      OVERLOADED_529.trim(),
+    );
+  });
+
+  it("returns null when the process said nothing at all", () => {
+    expect(agentFailureDetail({ stdout: "   ", stderr: "" })).toBeNull();
+    expect(agentFailureDetail({})).toBeNull();
+  });
+
+  it("keeps stderr's head and stdout's tail — where each puts its error", () => {
+    const long = "x".repeat(AGENT_FAILURE_DETAIL_CHARS * 2);
+    const fromStderr = agentFailureDetail({ stderr: `${long}END` });
+    expect(fromStderr?.endsWith("…")).toBe(true);
+    expect(fromStderr).not.toContain("END");
+
+    const fromStdout = agentFailureDetail({ stdout: `${long}END` });
+    expect(fromStdout?.startsWith("…")).toBe(true);
+    expect(fromStdout?.endsWith("END")).toBe(true);
+  });
+
+  it("bounds the detail so a diagnostic stays loggable", () => {
+    const detail = agentFailureDetail({ stderr: "y".repeat(10_000) });
+    expect(detail!.length).toBeLessThanOrEqual(AGENT_FAILURE_DETAIL_CHARS + 1);
+  });
+});
+
+describe("isTransientAgentFailure", () => {
+  it("recognises the 529 the CLI prints to stdout", () => {
+    expect(isTransientAgentFailure({ stdout: OVERLOADED_529, stderr: "", code: 1 })).toBe(
+      true,
+    );
+  });
+
+  it.each([
+    ["API Error: 429 rate limited", 1],
+    ["Error: socket hang up", 1],
+    ["request failed: ECONNRESET", 1],
+    ["upstream returned status 503", 1],
+    ['{"type":"error","error":{"type":"overloaded_error"}}', 1],
+    ["Too Many Requests", 1],
+    ["Service Unavailable", 1],
+  ])("treats %s as transient", (text, code) => {
+    expect(isTransientAgentFailure({ stdout: "", stderr: text, code })).toBe(true);
+  });
+
+  it.each([
+    "Invalid model name 'opus-9'",
+    "Error: prompt is too long",
+    "Claude AI usage limit reached|1787553600",
+    "no such file or directory",
+  ])("does not retry %s", (text) => {
+    expect(isTransientAgentFailure({ stdout: "", stderr: text, code: 1 })).toBe(false);
+  });
+
+  it("is never transient on a clean exit or a cancellation", () => {
+    expect(isTransientAgentFailure({ stdout: OVERLOADED_529, stderr: "", code: 0 })).toBe(
+      false,
+    );
+    // 143 is our own SIGTERM; null means a signal killed the child.
+    expect(isTransientAgentFailure({ stdout: OVERLOADED_529, stderr: "", code: 143 })).toBe(
+      false,
+    );
+    expect(isTransientAgentFailure({ stdout: OVERLOADED_529, stderr: "", code: null })).toBe(
+      false,
+    );
+  });
+
+  it("ignores the agent's own prose about rate limits", () => {
+    // A Page documenting `capacity.ts` legitimately says all of this. Only the
+    // *tail* of stdout is read, and only with error framing — so a crash that
+    // happens to have produced this text is not mistaken for a busy provider.
+    const page = [
+      "# Agent capacity pool",
+      "",
+      "The pool exists because providers return 529 when overloaded and 429 when",
+      "the account is over its rate limit. Callers see `Service unavailable` and",
+      "retry. See ECONNRESET handling below.",
+      "",
+      `${"filler. ".repeat(200)}`,
+      "The pool never widens its own limit.",
+    ].join("\n");
+    expect(isTransientAgentFailure({ stdout: page, stderr: "", code: 1 })).toBe(false);
+  });
+});

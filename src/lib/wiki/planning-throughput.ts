@@ -26,6 +26,7 @@ export const PLANNING_STAGES = [
   "merge",
   "frontier",
   "generation",
+  "categorize",
   "other",
 ] as const;
 export type PlanningStage = (typeof PLANNING_STAGES)[number];

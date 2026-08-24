@@ -25,8 +25,17 @@ import type { EnrichedMerge, EnrichedProposal, EnrichedReparent, PageRef } from 
 
 export type CandidateVerdict = {
   kind: "merge" | "reparent";
-  /** The candidate's stable id: `dissolve.id` for a merge, `page.id` for a re-parent. */
+  /** The candidate's subject: `dissolve.id` for a merge, `page.id` for a re-parent. */
   id: string;
+  /**
+   * The candidate's *destination*: `keep.id` for a merge, `newParent.id` for a
+   * re-parent. Identity is the pair, never the subject alone — the judge is
+   * asked about a specific move, and the detector re-runs against live state
+   * between the client's fetch and this pass. Keyed on `id` alone, a verdict
+   * about "file P under X" joined to a displayed row proposing "file P under
+   * Y" and read as if it had judged that move.
+   */
+  target: string;
   verdict: "endorse" | "flag";
   /** Present on every flag — the one-line, reviewer-actionable objection. */
   reason?: string;
@@ -51,7 +60,13 @@ function handleFor(index: number): string {
   return `C${index}`;
 }
 
-type Candidate = { handle: string; kind: "merge" | "reparent"; id: string; line: string };
+type Candidate = {
+  handle: string;
+  kind: "merge" | "reparent";
+  id: string;
+  target: string;
+  line: string;
+};
 
 function quoted(page: PageRef): string {
   return `"${page.title}" — ${page.purpose}`;
@@ -93,6 +108,7 @@ export function judgeCandidates(proposal: EnrichedProposal): Candidate[] {
       handle: handleFor(candidates.length),
       kind: "merge",
       id: m.dissolve.id,
+      target: m.keep.id,
       line: mergeLine(m),
     });
   }
@@ -101,6 +117,7 @@ export function judgeCandidates(proposal: EnrichedProposal): Candidate[] {
       handle: handleFor(candidates.length),
       kind: "reparent",
       id: r.page.id,
+      target: r.newParent.id,
       line: reparentLine(r),
     });
   }
@@ -231,6 +248,7 @@ export async function judgeConsolidation(input: {
         return {
           kind: c.kind,
           id: c.id,
+          target: c.target,
           verdict: j.verdict,
           ...(j.verdict === "flag" ? { reason: j.reason!.trim() } : {}),
         };

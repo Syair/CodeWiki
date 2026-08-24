@@ -29,6 +29,8 @@ export function SummaryView(props: {
   onRetry: (pageId: string) => Promise<void>;
   onStartOver: () => Promise<void>;
   onReplan?: () => Promise<void>;
+  /** Re-run the Category pass when this run's pass failed (ADR-0032). */
+  onRetryCategorize?: () => Promise<void>;
 }) {
   const { state, agent, onReplan, ...rest } = props;
   const batchProps = { state, agent, ...rest };

@@ -351,6 +351,7 @@ export function ErrorView({
         <p className="mt-3 text-sm text-red-700 dark:text-red-300">
           {state.errorMessage ?? "Unknown error"}
         </p>
+        <AgentLogTail state={state} phaseAtError={phaseAtError} />
       </div>
       <div className="flex gap-2">
         <button
@@ -371,5 +372,47 @@ export function ErrorView({
       </div>
       </div>
     </div>
+  );
+}
+
+/** How many trailing log lines the error screen shows before "see the terminal". */
+const ERROR_LOG_LINES = 12;
+
+/**
+ * The tail of the Agent stream for the phase that failed.
+ *
+ * A failing Agent usually says why — a provider 529, an exhausted quota, a
+ * refused model — and the run's error message carries only the summary. The log
+ * is already captured per phase; the error screen just had no way to show it,
+ * which is how a 529 Overloaded reached the user as "exited with code 1".
+ */
+function AgentLogTail({
+  state,
+  phaseAtError,
+}: {
+  state: OutlineStateSnapshot;
+  phaseAtError: OutlinePhase | null;
+}) {
+  const log =
+    phaseAtError === "categorizing"
+      ? state.categoryStdout
+      : phaseAtError === "surveying" || phaseAtError === "outlining"
+        ? state.outlineStdout
+        : "";
+  const lines = (log ?? "")
+    .split("\n")
+    .map((line) => line.trimEnd())
+    .filter((line) => line.length > 0);
+  if (lines.length === 0) return null;
+
+  return (
+    <details className="mt-4 text-left">
+      <summary className="cursor-pointer text-xs font-medium text-muted-foreground hover:text-foreground">
+        Agent output ({phaseAtError})
+      </summary>
+      <pre className="mt-2 max-h-64 w-full overflow-auto rounded-md border border-border bg-muted/30 p-3 font-mono text-[11px] leading-relaxed text-foreground/80">
+        {lines.slice(-ERROR_LOG_LINES).join("\n")}
+      </pre>
+    </details>
   );
 }

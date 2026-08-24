@@ -819,6 +819,7 @@ export {
   cancelOutlineWithThroughput,
   coveragePlanResult,
   editOutline,
+  retryOutlineCategorization,
   retryOutlinePage,
   type CoverageResultOp,
   type EditAction,

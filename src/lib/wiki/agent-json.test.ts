@@ -81,7 +81,7 @@ describe("generateValidatedJson", () => {
     expect(agent.calls[0].opts).not.toHaveProperty("repositoryAccess");
   });
 
-  it("fails immediately on a non-zero agent exit (no retry)", async () => {
+  it("fails immediately on a non-transient non-zero exit (no retry)", async () => {
     const agent = createFakeAgent({ respond: { stdout: "", code: 1, stderr: "boom" } });
     const r = await generateValidatedJson<S, number>({
       agent,
@@ -193,6 +193,140 @@ describe("generateValidatedJson", () => {
       { attempt: 1, errors: [] },
       { attempt: 2, errors: ["Could not extract a JSON block from the agent output."] },
     ]);
+  });
+
+  /* -------------------------------------------------------------------- */
+  /* Transient transport failures: a busy provider is not a bad answer.     */
+  /* -------------------------------------------------------------------- */
+
+  const OVERLOADED = {
+    stdout:
+      "API Error: 529 Overloaded. This is a server-side issue, usually temporary — " +
+      "try again in a moment.",
+    stderr: "",
+    code: 1,
+  };
+
+  it("reports the reason from stdout, which is where a CLI prints API errors", async () => {
+    const agent = createFakeAgent({ respond: OVERLOADED });
+    const r = await generateValidatedJson<S, number>({
+      agent,
+      label: "Categorizing",
+      buildPrompt: () => "p",
+      extract,
+      schema: Schema,
+      transform: (d) => ({ value: d.n }),
+      maxTransientRetries: 0,
+    });
+    expect(r.ok).toBe(false);
+    // The bug this fixes: the message was "exited with code 1" and nothing else.
+    if (!r.ok) expect(r.error).toBe(
+      "Categorizing agent exited with code 1: " + OVERLOADED.stdout,
+    );
+  });
+
+  it("retries a transient failure with the same prompt and succeeds", async () => {
+    const agent = createFakeAgent({ respond: [OVERLOADED, '{"n":7}'] });
+    const waits: number[] = [];
+    const r = await generateValidatedJson<S, number>({
+      agent,
+      label: "Categorizing",
+      buildPrompt: (errs) => (errs.length ? "retry" : "first"),
+      extract,
+      schema: Schema,
+      transform: (d) => ({ value: d.n }),
+      transientBackoffMs: 10,
+      sleep: async (ms) => {
+        waits.push(ms);
+      },
+    });
+    expect(r).toEqual({ ok: true, value: 7 });
+    expect(waits).toEqual([10]);
+    // Nothing about the request was wrong, so nothing about it changed — and the
+    // validation budget is untouched.
+    expect(agent.calls.map((c) => c.prompt)).toEqual(["first", "first"]);
+  });
+
+  it("does not spend the validation budget on transient retries", async () => {
+    const agent = createFakeAgent({
+      respond: [OVERLOADED, "no json here", OVERLOADED, '{"n":1}'],
+    });
+    const r = await generateValidatedJson<S, number>({
+      agent,
+      label: "Test",
+      buildPrompt: (errs) => (errs.length ? "retry" : "first"),
+      extract,
+      schema: Schema,
+      transform: (d) => ({ value: d.n }),
+      maxAttempts: 2,
+      sleep: async () => {},
+    });
+    expect(r).toEqual({ ok: true, value: 1 });
+    expect(agent.calls).toHaveLength(4);
+  });
+
+  it("backs off exponentially and gives up after maxTransientRetries", async () => {
+    const agent = createFakeAgent({ respond: OVERLOADED });
+    const waits: number[] = [];
+    const r = await generateValidatedJson<S, number>({
+      agent,
+      label: "Categorizing",
+      buildPrompt: () => "p",
+      extract,
+      schema: Schema,
+      transform: (d) => ({ value: d.n }),
+      maxAttempts: 1,
+      maxTransientRetries: 3,
+      transientBackoffMs: 100,
+      sleep: async (ms) => {
+        waits.push(ms);
+      },
+    });
+    expect(waits).toEqual([100, 200, 400]);
+    expect(agent.calls).toHaveLength(4);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toMatch(/exited with code 1: API Error: 529/);
+  });
+
+  it("stops retrying the moment the run is cancelled", async () => {
+    const ac = new AbortController();
+    const agent = createFakeAgent({ respond: OVERLOADED });
+    const r = await generateValidatedJson<S, number>({
+      agent,
+      label: "Test",
+      buildPrompt: () => "p",
+      extract,
+      schema: Schema,
+      transform: (d) => ({ value: d.n }),
+      maxTransientRetries: 5,
+      sleep: async () => {
+        ac.abort();
+      },
+      signal: ac.signal,
+    });
+    expect(r).toEqual({ ok: false, error: "Cancelled" });
+    // One invoke, one aborted backoff — never a second paid call.
+    expect(agent.calls).toHaveLength(1);
+  });
+
+  it("announces each transient wait with the provider's own words", async () => {
+    const seen: Array<{ retry: number; delayMs: number; detail: string | null }> = [];
+    const agent = createFakeAgent({ respond: [OVERLOADED, '{"n":2}'] });
+    await generateValidatedJson<S, number>({
+      agent,
+      label: "Test",
+      buildPrompt: () => "p",
+      extract,
+      schema: Schema,
+      transform: (d) => ({ value: d.n }),
+      transientBackoffMs: 5,
+      sleep: async () => {},
+      onTransientRetry: (info) => seen.push(info),
+    });
+    expect(seen).toHaveLength(1);
+    expect(seen[0].retry).toBe(1);
+    expect(seen[0].delayMs).toBe(5);
+    expect(seen[0].detail).toMatch(/529 Overloaded/);
   });
 
   it("reports each validation retry without counting the first attempt", async () => {

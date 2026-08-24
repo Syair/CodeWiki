@@ -6,6 +6,8 @@ import {
   XCircle,
   Loader2,
   Clock,
+  FolderTree,
+  TriangleAlert,
   X as XIcon,
   RefreshCw,
   ExternalLink,
@@ -47,6 +49,8 @@ type Props = {
   onCancel: () => Promise<void>;
   onRetry: (pageId: string) => Promise<void>;
   onStartOver?: () => Promise<void>;
+  /** Re-run a Category pass that failed after the Pages landed (ADR-0032). */
+  onRetryCategorize?: () => Promise<void>;
 };
 
 export function BatchProgressView({
@@ -55,6 +59,7 @@ export function BatchProgressView({
   onCancel,
   onRetry,
   onStartOver,
+  onRetryCategorize,
 }: Props) {
   const router = useRouter();
   // User's explicit focus, sticky once they click a row. Auto-pick falls
@@ -190,6 +195,14 @@ export function BatchProgressView({
         </div>
       )}
 
+      {isComplete && state.categoryError && (
+        <UnshelvedNotice
+          reason={state.categoryError}
+          canRetry={Boolean(agent && onRetryCategorize)}
+          onRetry={onRetryCategorize}
+        />
+      )}
+
       {/* Two-pane body */}
       <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
         {/* Left list */}
@@ -253,6 +266,70 @@ export function BatchProgressView({
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * The Pages landed; their shelving didn't (ADR-0032).
+ *
+ * This is a *warning*, not a failure: ADR-0032 settles that an unfiled Page
+ * "sits at root until the next pass files it — never a broken state, just an
+ * un-shelved one". The pass is the last Agent call a bootstrap run makes and so
+ * the one most exposed to a provider that has gone busy, which is exactly why it
+ * must not be able to hide a finished batch behind an error screen. The reason
+ * is shown verbatim — it is usually the provider naming itself.
+ */
+function UnshelvedNotice({
+  reason,
+  canRetry,
+  onRetry,
+}: {
+  reason: string;
+  canRetry: boolean;
+  onRetry?: () => Promise<void>;
+}) {
+  const [running, setRunning] = useState(false);
+
+  const run = async () => {
+    if (running || !onRetry) return;
+    setRunning(true);
+    try {
+      await onRetry();
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  return (
+    <div
+      role="status"
+      className="flex items-start gap-3 border-b border-amber-300 bg-amber-50/80 px-6 py-3 dark:border-amber-900 dark:bg-amber-950/30"
+    >
+      <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium text-amber-900 dark:text-amber-100">
+          Pages are written, but not filed into Categories
+        </p>
+        <p className="mt-0.5 text-xs text-amber-800 dark:text-amber-200">
+          They sit at the top level until a Category pass files them — nothing is
+          lost. Reason: {reason}
+        </p>
+      </div>
+      {canRetry ? (
+        <button
+          onClick={() => void run()}
+          disabled={running}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {running ? (
+            <Loader2 className="size-3 animate-spin" />
+          ) : (
+            <FolderTree className="size-3" />
+          )}
+          {running ? "Organizing…" : "Organize Categories"}
+        </button>
+      ) : null}
     </div>
   );
 }

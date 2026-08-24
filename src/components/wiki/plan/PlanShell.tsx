@@ -366,6 +366,31 @@ export function PlanShell({
     void fetchState();
   };
 
+  const handleRetryCategorize = async () => {
+    if (!writingAgent) {
+      setActionError("No Page writing Agent is available. Check Model setup.");
+      return;
+    }
+    setActionError(null);
+    const res = await fetch("/api/outline/categorize", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        agentId: writingAgent.id,
+        model: writingSelection.model || undefined,
+        effort: writingSelection.effort || undefined,
+      }),
+    });
+    const result = await readActionResponse<OutlineStateSnapshot>(res);
+    if (!result.ok) {
+      setActionError(result.error);
+      // The op records the new reason on the run; re-read so the notice matches.
+      void fetchState();
+      return;
+    }
+    setState(result.data);
+  };
+
   const handleStartOver = async () => {
     setActionError(null);
     const res = await fetch("/api/outline/cancel", { method: "POST" });
@@ -493,6 +518,7 @@ export function PlanShell({
             agent={writingAgent}
           onCancel={handleCancel}
           onRetry={handleRetry}
+          onRetryCategorize={handleRetryCategorize}
           onStartOver={handleStartOver}
           onReplan={
             areaReplanSlug
@@ -520,7 +546,15 @@ export function PlanShell({
   );
 }
 
+/**
+ * The phase the failed run was in. `setError` records it, so this reads it
+ * rather than inferring it — the inference below can only name phases that
+ * leave an artefact behind, which is why a failure in `categorizing` used to
+ * report `batching`. It stays as the fallback for runs that failed before the
+ * phase was recorded (a state carried across a dev hot reload).
+ */
 function describePriorPhase(state: OutlineStateSnapshot): OutlinePhase | null {
+  if (state.errorPhase) return state.errorPhase;
   if (state.batch.length > 0) return "batching";
   if (state.draftPages.length > 0) return "outlining";
   if (state.surveyMarkdown) return "surveying";

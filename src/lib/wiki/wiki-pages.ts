@@ -26,7 +26,13 @@
 
 import { createHash } from "node:crypto";
 import { splitPage } from "@/lib/drift/frontmatter";
-import { PAGE_TYPES, type PageType, type Role } from "@/lib/wiki/schema";
+import {
+  PAGE_TYPES,
+  ReferenceSchema,
+  referenceUnitKey,
+  type PageType,
+  type Role,
+} from "@/lib/wiki/schema";
 import type { Frontmatter } from "@/lib/wiki/schema";
 import {
   listSlugs,
@@ -226,21 +232,48 @@ export function setIdentity(
 }
 
 /**
- * Fold `dissolve`'s references into `keep`'s, deduplicating structurally —
+ * Identity key for a *raw* frontmatter reference. Whatever parses as a
+ * Reference keys on its citation unit; anything else falls back to structural
+ * equality, which is all that can safely be said about a shape we cannot read.
+ * The prefixes keep the two namespaces from colliding.
+ */
+function referenceIdentity(ref: unknown): string {
+  const parsed = ReferenceSchema.safeParse(ref);
+  return parsed.success
+    ? `unit:${referenceUnitKey(parsed.data)}`
+    : `raw:${JSON.stringify(ref)}`;
+}
+
+/**
+ * Fold `dissolve`'s references into `keep`'s, deduplicating by citation unit —
  * the merge half of Consolidation (ADR-0015).
+ *
+ * Deduplication keys on {@link referenceUnitKey}, never on the whole object.
+ * `body_hash`/`signature_hash` are drift evidence that moves with every
+ * commit, so structural equality kept one citation twice whenever the two
+ * Pages were generated at different SHAs — which is the *normal* case for a
+ * merge, since candidates are selected precisely for overlapping references.
+ * The stale twin then reported drift forever on a symbol that was current.
+ *
+ * First occurrence wins across `keep` then `dissolve`, so the survivor's own
+ * evidence is the evidence it keeps: those hashes were captured against the
+ * survivor's `generated_at_sha`, which is the snapshot its Drift status is
+ * answerable for. Running the pass over `keep`'s own list as well as
+ * `dissolve`'s also repairs a survivor already carrying duplicates from an
+ * earlier merge.
  */
 export function unionReferences(keep: PageDoc, dissolve: PageDoc): void {
   const a = Array.isArray(keep.data.references) ? keep.data.references : [];
   const b = Array.isArray(dissolve.data.references) ? dissolve.data.references : [];
-  const seen = new Set(a.map((r) => JSON.stringify(r)));
-  for (const r of b) {
-    const k = JSON.stringify(r);
-    if (!seen.has(k)) {
-      seen.add(k);
-      a.push(r);
-    }
+  const seen = new Set<string>();
+  const merged: unknown[] = [];
+  for (const r of [...a, ...b]) {
+    const key = referenceIdentity(r);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push(r);
   }
-  keep.data.references = a;
+  keep.data.references = merged;
 }
 
 /**

@@ -128,9 +128,11 @@ export async function POST(req: Request) {
     if (body.op === "judge") {
       // Recompute from the live map rather than trusting a browser-supplied
       // proposal (the refresh-areas principle: a proposal is a view over live
-      // state). Verdicts are keyed by candidate id, so the client joins them
-      // to whatever rows it is showing; rows that no longer match simply stay
-      // unjudged.
+      // state). Verdicts carry the *move* they judged — subject and
+      // destination — so the client joins them to whatever rows it is showing
+      // and a candidate the recompute changed stays unjudged. Keyed on the
+      // subject alone this silently mis-joined: a verdict about "file P under
+      // X" landed on a row proposing "file P under Y".
       const agent = await requireAgent(body.agentId, body.model, body.effort);
       const map = await loadOrBuildRoutingMapReadOnly(wikiDir);
       const proposal = enrichProposal(proposeConsolidation(map), map);

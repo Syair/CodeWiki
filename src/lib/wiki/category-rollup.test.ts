@@ -103,6 +103,14 @@ describe("rollUpCategories", () => {
     expect(agent.calls).toHaveLength(1);
   });
 
+  it("attributes its cost and failures to the categorize stage", async () => {
+    const agent = createFakeAgent({ respond: fence(JSON.stringify(goodPlan)) });
+    await rollUpCategories({ pages, agent });
+    // Unlabelled, the one stage that can redden a finished run landed in the
+    // telemetry "other" bucket — invisible in the cost breakdown.
+    expect(agent.calls[0].opts.attribution).toEqual({ stage: "categorize" });
+  });
+
   it("accepts a coherent 10-Page shelf with a technical gerund title", async () => {
     const tenPages: CategorizationPageSummary[] = Array.from({ length: 10 }, (_, i) => ({
       id: `ID_${i}`,

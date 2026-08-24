@@ -26,7 +26,17 @@ type State =
   | { kind: "error"; message: string }
   | { kind: "done"; result: CategorizeResult };
 
-export function CategorizeWikiControl() {
+export function CategorizeWikiControl({
+  onApplied,
+}: {
+  /**
+   * Called after a run that changed structure. `router.refresh()` alone only
+   * re-renders server components — a client surface holding its own fetched
+   * view of the forest (the Consolidate proposal) keeps showing pre-categorize
+   * parents until it is told to re-read.
+   */
+  onApplied?: () => void;
+} = {}) {
   const router = useRouter();
   const { agents, agentId, model, effort, loadError } = useAgents({
     profile: "maintenance",
@@ -50,6 +60,8 @@ export function CategorizeWikiControl() {
       if (!parsed.ok) throw new Error(parsed.error);
       setState({ kind: "done", result: parsed.data.result });
       router.refresh();
+      // Only an applied pass moved anything; a skipped-small run changed nothing.
+      if (parsed.data.result.status === "applied") onApplied?.();
     } catch (error) {
       setState({
         kind: "error",

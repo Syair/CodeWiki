@@ -22,6 +22,7 @@ import {
   coveragePlanResult,
   editOutline,
 
+  retryOutlineCategorization,
   retryOutlinePage,
 
   type PlanningLifecycleDeps,
@@ -77,10 +78,13 @@ type RetryArgs = {
   wikiDir: string;
 };
 
+type CategorizeArgs = Parameters<PlanningLifecycleDeps["runCategorization"]>[0];
+
 function makeDeps(over: Partial<PlanningLifecycleDeps> = {}) {
   const calls = {
     runBatch: [] as StartBatchOptions[],
     retryOnePage: [] as RetryArgs[],
+    runCategorization: [] as CategorizeArgs[],
   };
   const deps: PlanningLifecycleDeps = {
     resolveAgent: async () => ({ ok: true, agent: createFakeAgent({ respond: [] }) }),
@@ -92,6 +96,14 @@ function makeDeps(over: Partial<PlanningLifecycleDeps> = {}) {
     },
     buildCoverage: async () => coverageReport([]),
     buildCoverageGraph: async () => coverageGraph([]),
+    runCategorization: async (o) => {
+      calls.runCategorization.push(o);
+      return {
+        ok: true,
+        stamped: [],
+        rebalance: { ok: true, status: "skipped-small", pageCount: 1 },
+      };
+    },
     ...over,
   };
   return { deps, calls };
@@ -356,6 +368,134 @@ describe("outline-ops", () => {
       expect(
         errCode(await retryOutlinePage({ cwd, wikiDir, agentId: "c", pageId: "p" }, makeDeps().deps)),
       ).toBe("conflict");
+    });
+  });
+
+  describe("retryOutlineCategorization", () => {
+    const done = {
+      id: "p",
+      title: "P",
+      type: "overview" as const,
+      topic: "t",
+      status: "done" as const,
+      stdout: "",
+      attempts: 1,
+      slug: "p",
+    };
+
+    /** A run that finished with its Pages on disk but nothing shelved. */
+    const unshelved = () =>
+      patchState(cwd, {
+        phase: "summary",
+        batch: [done],
+        categoryError: "Categorizing agent exited with code 1: API Error: 529 Overloaded",
+        doneRedirectSlug: "p",
+      });
+
+    it("re-runs the pass and clears the notice", async () => {
+      unshelved();
+      const { deps } = makeDeps({
+        runCategorization: async () => ({
+          ok: true,
+          stamped: [],
+          rebalance: {
+            ok: true,
+            status: "applied",
+            created: [{ id: "C1", slug: "coverage-planning", title: "Coverage & planning" }],
+            reused: [],
+            dissolved: [],
+          },
+        }),
+      });
+
+      const r = await retryOutlineCategorization({ cwd, wikiDir, agentId: "c" }, deps);
+
+      expect(r.ok).toBe(true);
+      expect(getState(cwd).categoryError).toBeUndefined();
+      // The new shelf becomes the "Back to wiki" landing, as on a first pass.
+      expect(getState(cwd).doneRedirectSlug).toBe("coverage-planning");
+      // The run stays terminal — a finished run must not go live again.
+      expect(getState(cwd).phase).toBe("summary");
+    });
+
+    it("runs the whole operation, not just the rollup", async () => {
+      unshelved();
+      const { deps, calls } = makeDeps();
+
+      await retryOutlineCategorization({ cwd, wikiDir, agentId: "c" }, deps);
+
+      // The git precondition and the role stamping are as load-bearing on a
+      // retry as on the first pass, so the operation is the unit re-run.
+      expect(calls.runCategorization).toHaveLength(1);
+      expect(calls.runCategorization[0]).toMatchObject({ cwd, wikiDir });
+    });
+
+    it("keeps a skipped-small pass as success and still clears the notice", async () => {
+      unshelved();
+      const { deps } = makeDeps();
+
+      const r = await retryOutlineCategorization({ cwd, wikiDir, agentId: "c" }, deps);
+
+      expect(r.ok).toBe(true);
+      expect(getState(cwd).categoryError).toBeUndefined();
+      // No shelf was minted, so the landing is left where the batch put it.
+      expect(getState(cwd).doneRedirectSlug).toBe("p");
+    });
+
+    it("records the new reason when the pass fails again", async () => {
+      unshelved();
+      const { deps } = makeDeps({
+        runCategorization: async () => ({
+          ok: true,
+          stamped: [],
+          rebalance: { ok: false, error: "Categorizing agent exited with code 1: still busy" },
+        }),
+      });
+
+      const r = await retryOutlineCategorization({ cwd, wikiDir, agentId: "c" }, deps);
+
+      expect(errCode(r)).toBe("conflict");
+      expect(getState(cwd).categoryError).toContain("still busy");
+    });
+
+    it("reports the git precondition rather than throwing", async () => {
+      unshelved();
+      const { deps } = makeDeps({
+        runCategorization: async () => ({
+          ok: false,
+          reason: "no-git",
+          message: "Categorization requires a git repository with a HEAD commit",
+        }),
+      });
+
+      expect(errCode(await retryOutlineCategorization({ cwd, wikiDir, agentId: "c" }, deps))).toBe(
+        "conflict",
+      );
+      expect(getState(cwd).categoryError).toContain("requires a git repository");
+    });
+
+    it("records a crash as the reason instead of losing it", async () => {
+      unshelved();
+      const { deps } = makeDeps({
+        runCategorization: async () => {
+          throw new Error("wiki is busy");
+        },
+      });
+
+      expect(errCode(await retryOutlineCategorization({ cwd, wikiDir, agentId: "c" }, deps))).toBe(
+        "conflict",
+      );
+      expect(getState(cwd).categoryError).toBe("wiki is busy");
+    });
+
+    it("409s outside summary — a live run owns its own pass", async () => {
+      patchState(cwd, { phase: "batching", batch: [done] });
+      const { deps, calls } = makeDeps();
+
+      expect(errCode(await retryOutlineCategorization({ cwd, wikiDir, agentId: "c" }, deps))).toBe(
+        "conflict",
+      );
+      expect(calls.runCategorization).toHaveLength(0);
     });
   });
 

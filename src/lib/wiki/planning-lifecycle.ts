@@ -47,6 +47,7 @@ import {
   type BatchPageState,
 } from "./outline-state";
 import { runBatch, retryOnePage, type StartBatchOptions } from "./outline-batch";
+import { runCategorization } from "./categorize-run";
 import {
   buildCoverageReport,
   buildCoverageGraph,
@@ -82,6 +83,8 @@ export type PlanningLifecycleDeps = {
   /** Live Coverage + graph inputs (COD-94) — for planning-slice construction. */
   buildCoverageGraph: (target: WikiTarget) => Promise<CoverageGraph>;
   runScoutAhead?: typeof runScoutAhead;
+  /** The Categorization operation (COD-173) — injected for the Summary retry. */
+  runCategorization: typeof runCategorization;
 };
 
 const defaultDeps: PlanningLifecycleDeps = {
@@ -91,6 +94,7 @@ const defaultDeps: PlanningLifecycleDeps = {
   buildCoverage: buildCoverageReport,
   buildCoverageGraph,
   runScoutAhead,
+  runCategorization,
 };
 
 /* ------------------------------------------------------------------------ */
@@ -300,6 +304,77 @@ export async function retryOutlinePage(
       });
     });
 
+  return ok(cwd);
+}
+
+/**
+ * Re-run the Category pass for a finished batch whose pass failed (ADR-0032).
+ *
+ * The failure this exists for is a provider that was busy for the four minutes
+ * the rollup needed — the Pages are on disk and correct, only their shelving is
+ * missing, and the fix is to ask again. Valid only from `summary`: the run is
+ * terminal and stays terminal, so this deliberately does **not** transition
+ * back into `categorizing` (that would make a finished run live again, against
+ * the phase table's one-way exits) and instead runs to completion inside the
+ * request, the same way the wiki-level Categorize control does.
+ *
+ * `runCategorization` is the whole operation, not just the rollup — the git
+ * precondition and the role stamping are as load-bearing on a retry as they are
+ * on the first pass.
+ */
+export async function retryOutlineCategorization(
+  input: {
+    cwd: string;
+    wikiDir: string;
+    agentId: string;
+    model?: string;
+    effort?: string;
+    signal?: AbortSignal;
+  },
+  deps: PlanningLifecycleDeps = defaultDeps,
+): Promise<PlanningResult> {
+  const { cwd, wikiDir } = input;
+  const state = getState(cwd);
+  if (state.phase !== "summary") {
+    return fail("conflict", `Cannot organize Categories in phase "${state.phase}".`);
+  }
+  const telemetry = createProjectAgentTelemetry({ projectPath: cwd });
+  const resolved = await deps.resolveAgent({
+    agentId: input.agentId,
+    model: input.model,
+    effort: input.effort,
+    policy: { capacityKey: cwd, onCall: telemetry.onCall },
+  });
+  if (!resolved.ok) return agentError(resolved);
+
+  const failed = (message: string): PlanningResult => {
+    patchState(cwd, { categoryError: message });
+    return fail("conflict", message);
+  };
+
+  let run;
+  try {
+    run = await deps.runCategorization({
+      cwd,
+      wikiDir,
+      agent: resolved.agent,
+      ...(input.signal ? { signal: input.signal } : {}),
+    });
+  } catch (err) {
+    return failed(err instanceof Error ? err.message : String(err));
+  }
+  if (!run.ok) return failed(run.message);
+  if (!run.rebalance.ok) return failed(run.rebalance.error);
+
+  // Landed. Clear the notice, and point "Back to wiki" at a new shelf when the
+  // pass minted one — the same landing rule the first pass applies.
+  const created =
+    run.rebalance.status === "applied" ? run.rebalance.created[0]?.slug : undefined;
+  patchState(cwd, {
+    categoryError: undefined,
+    ...(created ? { doneRedirectSlug: created } : {}),
+  });
+  await persistPlanningThroughput({ projectPath: cwd, wikiDir, context: "categorize-retry" });
   return ok(cwd);
 }
 

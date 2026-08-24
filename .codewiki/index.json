@@ -11435,6 +11435,80 @@
       ]
     },
     {
+      "id": "01M0S6NR4HM7B73QN6SFFT1HKT",
+      "slug": "scout-pipeline-contract",
+      "path": "scout-pipeline-contract.mdx",
+      "url": "/wiki/scout-pipeline-contract--01M0S6NR4HM7B73QN6SFFT1HKT",
+      "title": "Scout pipeline contract",
+      "type": "module",
+      "purpose": "The spine observes exactly one difference between its callers — the ScoutLane tag, which only ever reaches a log line. Everything else that used to vary between the foreground and speculative lanes is now a required field on FoldScoutsInput. This page is the reviewer's map of th…",
+      "role": "content",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/lib/wiki/scout-pipeline.ts",
+        "src/lib/wiki/merge-run.ts",
+        "src/lib/wiki/frontier-update.ts",
+        "src/lib/wiki/proposal-backlog.ts",
+        "src/lib/wiki/scout-ahead.ts",
+        "src/lib/wiki/outline-run.ts",
+        "docs/adr/0036-scout-ahead-under-shared-agent-capacity.md"
+      ],
+      "symbols": [
+        "src/lib/wiki/frontier-update.ts#updateFrontierAfterScouts",
+        "src/lib/wiki/merge-run.ts#mergeScoutProposals",
+        "src/lib/wiki/proposal-backlog.ts#persistMergedProposals",
+        "src/lib/wiki/scout-ahead.ts#runScoutAhead",
+        "src/lib/wiki/scout-pipeline.ts#FoldScoutsInput",
+        "src/lib/wiki/scout-pipeline.ts#FoldScoutsResult",
+        "src/lib/wiki/scout-pipeline.ts#ScoutLane",
+        "src/lib/wiki/scout-pipeline.ts#ScoutPipelineDeps",
+        "src/lib/wiki/scout-pipeline.ts#foldScoutResults"
+      ],
+      "files": [
+        "src/lib/wiki/scout-pipeline.ts"
+      ],
+      "lines": [
+        "docs/adr/0036-scout-ahead-under-shared-agent-capacity.md#L13-22",
+        "src/lib/wiki/outline-run.ts#L346-382",
+        "src/lib/wiki/scout-pipeline.ts#L57-62"
+      ],
+      "capabilities": [
+        {
+          "path": "src/lib/wiki/scout-pipeline.ts",
+          "symbol": "foldScoutResults",
+          "purpose": "merge scout candidates into page proposals, fold their handoffs into the frontier, and save the proposals to the backlog in one call",
+          "status": "exported",
+          "body_hash": "bd7bae6717bb3c1f",
+          "signature_hash": "ba26fad00543130a"
+        },
+        {
+          "path": "src/lib/wiki/merge-run.ts",
+          "symbol": "mergeScoutProposals",
+          "purpose": "turn raw scout candidates into deduplicated page proposals, validating that each cites only files in its own slice",
+          "status": "exported",
+          "body_hash": "1b7da5c445abd2e7",
+          "signature_hash": "4be2a86d929decad"
+        },
+        {
+          "path": "src/lib/wiki/frontier-update.ts",
+          "symbol": "updateFrontierAfterScouts",
+          "purpose": "record a batch of scout handoffs into the cross-batch frontier and resolve alias matches",
+          "status": "exported",
+          "body_hash": "9f495dc58e817886",
+          "signature_hash": "69da3a91087a4883"
+        },
+        {
+          "path": "src/lib/wiki/proposal-backlog.ts",
+          "symbol": "persistMergedProposals",
+          "purpose": "write merged page proposals to the durable proposal backlog as reusable drafts",
+          "status": "exported",
+          "body_hash": "488122c3d44a8f40",
+          "signature_hash": "5805cbfe6bd296d0"
+        }
+      ]
+    },
+    {
       "id": "01KXG5VVGYFXZ5Q0BAV0V1C7GJ",
       "slug": "scout-result-caching",
       "path": "scout-result-caching.mdx",
@@ -13661,6 +13735,7 @@
       "01KYYE4PYJQQW02RPD495492NA",
       "01M0S2JHY80D2C0H7CDECD81F6",
       "01M0JNFGGQZHE7GRA6XDXR920G",
+      "01M0S6NR4HM7B73QN6SFFT1HKT",
       "01KXG5VVGYFXZ5Q0BAV0V1C7GJ",
       "01KYY74C0H285XNN6S33D60XH1",
       "01KX7PBETBKQ0ZNWTTBDRGR2XP",
@@ -13671,7 +13746,8 @@
       "01KXG6CNV8A4C5QAS6A7W25KF9",
       "01KY3WXA5NRJ1FG2H7FGZ8486F",
       "01KYHBEB75RR2HTGQJY7GY23RB",
-      "01KY3X0G6T932G2RKGZ71SZCEM"
+      "01KY3X0G6T932G2RKGZ71SZCEM",
+      "01M0S6NR4HM7B73QN6SFFT1HKT"
     ],
     "src/lib/agents/capacity.test.ts": [
       "01KY3X2XCHH178DZBVGFABW9BJ"
@@ -13903,13 +13979,15 @@
       "01KY3WXA5NRJ1FG2H7FGZ8486F",
       "01KY54437TJ6QACMZHWE3CZB0K",
       "01KY3X0G6T932G2RKGZ71SZCEM",
-      "01M0JNFGGQZHE7GRA6XDXR920G"
+      "01M0JNFGGQZHE7GRA6XDXR920G",
+      "01M0S6NR4HM7B73QN6SFFT1HKT"
     ],
     "src/lib/wiki/frontier-update.ts": [
       "01KYY67KX6TQVYC9AP026WZGQE",
       "01M06QZPTZ3A5XDTPFZQC1PRG5",
       "01KYY5WHAFC336XR84EZMW2ACE",
-      "01M0JNFGGQZHE7GRA6XDXR920G"
+      "01M0JNFGGQZHE7GRA6XDXR920G",
+      "01M0S6NR4HM7B73QN6SFFT1HKT"
     ],
     "src/lib/wiki/handoff-frontier.ts": [
       "01KYY67KX6TQVYC9AP026WZGQE",
@@ -14178,7 +14256,8 @@
       "01M06QZPTZ3A5XDTPFZQC1PRG5",
       "01KY309B60DN7PZGCXJF40WC5N",
       "01KYHBEB75RR2HTGQJY7GY23RB",
-      "01KY3X0G6T932G2RKGZ71SZCEM"
+      "01KY3X0G6T932G2RKGZ71SZCEM",
+      "01M0S6NR4HM7B73QN6SFFT1HKT"
     ],
     "src/lib/wiki/planning-throughput-history.ts": [
       "01KYHDHB20VQXZ38C3VKD1NYG5",
@@ -14893,7 +14972,8 @@
       "01M06QZPTZ3A5XDTPFZQC1PRG5"
     ],
     "src/lib/wiki/scout-pipeline.ts": [
-      "01M06QZPTZ3A5XDTPFZQC1PRG5"
+      "01M06QZPTZ3A5XDTPFZQC1PRG5",
+      "01M0S6NR4HM7B73QN6SFFT1HKT"
     ],
     "src/proxy.ts": [
       "01M0JG2QGHZKQJF8FDHPFHWZ22",
@@ -15533,6 +15613,9 @@
     "src/lib/wiki/read.test.ts": [
       "01M0JCSSK6GXWFN06J1NKCJ1TC"
     ],
+    "docs/adr/0036-scout-ahead-under-shared-agent-capacity.md": [
+      "01M0S6NR4HM7B73QN6SFFT1HKT"
+    ],
     "docs/adr/0005-reader-shape-is-docs-site.md": [
       "01KY3W0MQ3AHT9690ES01CPEYA"
     ],
@@ -15628,7 +15711,8 @@
     "src/lib/wiki/scout-ahead.ts#runScoutAhead": [
       "01KY3X2XCHH178DZBVGFABW9BJ",
       "01KY3WXA5NRJ1FG2H7FGZ8486F",
-      "01KY3X0G6T932G2RKGZ71SZCEM"
+      "01KY3X0G6T932G2RKGZ71SZCEM",
+      "01M0S6NR4HM7B73QN6SFFT1HKT"
     ],
     "src/lib/drift/affected.ts#checkDriftForPaths": [
       "01KX7P6G7Y1PB2GNNT7P5K5CAD",
@@ -15879,7 +15963,8 @@
     "src/lib/wiki/frontier-update.ts#updateFrontierAfterScouts": [
       "01KYY67KX6TQVYC9AP026WZGQE",
       "01KYY5WHAFC336XR84EZMW2ACE",
-      "01M0JNFGGQZHE7GRA6XDXR920G"
+      "01M0JNFGGQZHE7GRA6XDXR920G",
+      "01M0S6NR4HM7B73QN6SFFT1HKT"
     ],
     "src/lib/wiki/handoff-frontier.ts#planFlowLane": [
       "01KYY67KX6TQVYC9AP026WZGQE"
@@ -15932,7 +16017,8 @@
       "01KYY6TRGDWKX64M41SMTRDM0Z",
       "01KY3WXA5NRJ1FG2H7FGZ8486F",
       "01KY3X0G6T932G2RKGZ71SZCEM",
-      "01M0JNFGGQZHE7GRA6XDXR920G"
+      "01M0JNFGGQZHE7GRA6XDXR920G",
+      "01M0S6NR4HM7B73QN6SFFT1HKT"
     ],
     "src/lib/http/request-origin.ts#rejectUnsafeCrossOriginRequest": [
       "01KXKQ50QJ0R6FTZTTWCW83P6S",
@@ -19043,7 +19129,8 @@
       "01M0JNFGGQZHE7GRA6XDXR920G"
     ],
     "src/lib/wiki/proposal-backlog.ts#persistMergedProposals": [
-      "01KY3X0G6T932G2RKGZ71SZCEM"
+      "01KY3X0G6T932G2RKGZ71SZCEM",
+      "01M0S6NR4HM7B73QN6SFFT1HKT"
     ],
     "src/lib/wiki/scout-ahead.ts#activeScoutAheadSliceIds": [
       "01KY3X0G6T932G2RKGZ71SZCEM"
@@ -19100,6 +19187,21 @@
     ],
     "src/lib/wiki/scout-schema.ts#ScoutResultSchema": [
       "01M0JNFGGQZHE7GRA6XDXR920G"
+    ],
+    "src/lib/wiki/scout-pipeline.ts#FoldScoutsInput": [
+      "01M0S6NR4HM7B73QN6SFFT1HKT"
+    ],
+    "src/lib/wiki/scout-pipeline.ts#FoldScoutsResult": [
+      "01M0S6NR4HM7B73QN6SFFT1HKT"
+    ],
+    "src/lib/wiki/scout-pipeline.ts#ScoutLane": [
+      "01M0S6NR4HM7B73QN6SFFT1HKT"
+    ],
+    "src/lib/wiki/scout-pipeline.ts#ScoutPipelineDeps": [
+      "01M0S6NR4HM7B73QN6SFFT1HKT"
+    ],
+    "src/lib/wiki/scout-pipeline.ts#foldScoutResults": [
+      "01M0S6NR4HM7B73QN6SFFT1HKT"
     ],
     "src/lib/wiki/layout.ts#scoutCacheDir": [
       "01KXG5VVGYFXZ5Q0BAV0V1C7GJ"
@@ -19423,5 +19525,5 @@
       "01KYHDVCCWH24CX5RNN8QAG2VS"
     ]
   },
-  "corpusFingerprint": "24000e499d50e2c9692c0594491de33eec7a8714"
+  "corpusFingerprint": "a491eeaf9a1e975f2fc8d79467efa381cfccd009"
 }

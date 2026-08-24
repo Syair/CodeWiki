@@ -26,6 +26,11 @@ export {
   type CollectResult,
 } from "./collect";
 export {
+  agentFailureDetail,
+  isTransientAgentFailure,
+  AGENT_FAILURE_DETAIL_CHARS,
+} from "./failure";
+export {
   type Agent,
   type AgentAttribution,
   type AgentInvocationTelemetry,

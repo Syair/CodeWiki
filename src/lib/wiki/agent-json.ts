@@ -18,7 +18,38 @@
  */
 
 import type { ZodType } from "zod";
-import type { Agent, AgentAttribution, RepositoryAccessPolicy } from "@/lib/agents";
+import {
+  agentFailureDetail,
+  isTransientAgentFailure,
+  type Agent,
+  type AgentAttribution,
+  type AgentResult,
+  type RepositoryAccessPolicy,
+} from "@/lib/agents";
+
+/** Transport retries before a busy provider is reported as a failure. */
+export const DEFAULT_TRANSIENT_RETRIES = 2;
+/** First transient backoff; doubled per retry. */
+export const DEFAULT_TRANSIENT_BACKOFF_MS = 2_000;
+
+/** Abortable wait — a cancelled run must not sit out a backoff. */
+function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal?.aborted) {
+      resolve();
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
 
 export type AgentJsonOutcome<T> =
   | { ok: true; value: T }
@@ -44,6 +75,17 @@ export type GenerateValidatedJsonInput<S, T> = {
   transform: Transform<S, T>;
   /** Attempts before giving up. Default 2. */
   maxAttempts?: number;
+  /**
+   * Retries for a *transient* transport failure — a provider 529/429, a dropped
+   * socket — before it is reported. Held separately from `maxAttempts` on
+   * purpose: a busy provider is not a bad answer, so it must not consume the
+   * validation budget the next real attempt needs. Default 2.
+   */
+  maxTransientRetries?: number;
+  /** First transient backoff in ms, doubled per retry. Default 2000. */
+  transientBackoffMs?: number;
+  /** Injected so tests don't sit out the backoff. */
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   /** Working dir for the agent run (the target codebase). */
   cwd?: string;
   /** Repository access for every attempt (COD-105). Omitted ⇒ `full`. */
@@ -57,36 +99,71 @@ export type GenerateValidatedJsonInput<S, T> = {
   onAttempt?: (attempt: number, validationErrors: string[]) => void;
   /** Called when validation forces another paid Agent attempt. */
   onValidationRetry?: (validationErrors: string[]) => void;
+  /** Called before each transient backoff, so a progress UI can say why it waits. */
+  onTransientRetry?: (info: {
+    /** 1-based index of this transient retry within the current attempt. */
+    retry: number;
+    delayMs: number;
+    /** The provider's own words, when it gave any. */
+    detail: string | null;
+  }) => void;
 };
 
 /**
- * Run the agent-backed validate/retry loop. Non-zero exit fails immediately (a
- * crashed agent won't fix itself by retrying); extraction / parse / schema /
+ * Run the agent-backed validate/retry loop. Extraction / parse / schema /
  * transform failures retry with the errors folded into the next prompt; an
  * aborted signal short-circuits to "Cancelled".
+ *
+ * A non-zero exit still fails the pass — a crashed agent won't fix itself by
+ * retrying — with one exception the exit code alone can't see: a provider that
+ * answered "busy" (529/429) or a transport that broke. That is a *transient*
+ * failure, it is the failure most likely to end an otherwise-good run, and it
+ * gets its own bounded backoff before being reported (see
+ * `isTransientAgentFailure`). The reported message carries the agent's own
+ * words from whichever stream it used — CLI agents print API errors to stdout
+ * and exit 1 with an empty stderr, so reporting stderr alone said only
+ * "exited with code 1".
  */
 export async function generateValidatedJson<S, T>(
   input: GenerateValidatedJsonInput<S, T>,
 ): Promise<AgentJsonOutcome<T>> {
   const maxAttempts = input.maxAttempts ?? 2;
+  const maxTransientRetries = input.maxTransientRetries ?? DEFAULT_TRANSIENT_RETRIES;
+  const backoffMs = input.transientBackoffMs ?? DEFAULT_TRANSIENT_BACKOFF_MS;
+  const sleep = input.sleep ?? defaultSleep;
   let errors: string[] = [];
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     if (attempt > 1) input.onValidationRetry?.(errors);
     input.onAttempt?.(attempt, errors);
     const prompt = input.buildPrompt(errors);
-    const res = await input.agent.invoke(prompt, {
-      cwd: input.cwd,
-      signal: input.signal,
-      onChunk: input.onChunk,
-      ...(input.repositoryAccess ? { repositoryAccess: input.repositoryAccess } : {}),
-      ...(input.attribution ? { attribution: input.attribution } : {}),
-    });
+    const invoke = (): Promise<AgentResult> =>
+      input.agent.invoke(prompt, {
+        cwd: input.cwd,
+        signal: input.signal,
+        onChunk: input.onChunk,
+        ...(input.repositoryAccess ? { repositoryAccess: input.repositoryAccess } : {}),
+        ...(input.attribution ? { attribution: input.attribution } : {}),
+      });
+
+    let res = await invoke();
+    // Transient retries repeat the *same* prompt and don't advance `attempt`:
+    // nothing about the request was wrong, so nothing about it should change.
+    for (let retry = 1; retry <= maxTransientRetries; retry++) {
+      if (input.signal?.aborted || !isTransientAgentFailure(res)) break;
+      const delayMs = backoffMs * 2 ** (retry - 1);
+      input.onTransientRetry?.({ retry, delayMs, detail: agentFailureDetail(res) });
+      await sleep(delayMs, input.signal);
+      if (input.signal?.aborted) break;
+      res = await invoke();
+    }
+
     if (input.signal?.aborted) return { ok: false, error: "Cancelled" };
     if (res.code !== 0) {
+      const detail = agentFailureDetail(res);
       return {
         ok: false,
-        error: `${input.label} agent exited with code ${res.code}${res.stderr ? `: ${res.stderr.trim()}` : ""}`,
+        error: `${input.label} agent exited with code ${res.code}${detail ? `: ${detail}` : ""}`,
       };
     }
 

@@ -203,6 +203,20 @@ describe("outline-state store", () => {
     expect(getState(P).errorMessage).toBe("kaboom");
   });
 
+  it("setError records the phase that failed, since it overwrites `phase`", () => {
+    patchState(P, { phase: "categorizing" });
+    setError(P, "kaboom");
+    expect(getState(P).errorPhase).toBe("categorizing");
+  });
+
+  it("a second setError keeps the phase the first one named", () => {
+    patchState(P, { phase: "outlining" });
+    setError(P, "first");
+    setError(P, "second");
+    expect(getState(P).errorPhase).toBe("outlining");
+    expect(getState(P).errorMessage).toBe("second");
+  });
+
   it("newAbortController replaces and aborts the previous one", () => {
     const first = newAbortController(P);
     const second = newAbortController(P);

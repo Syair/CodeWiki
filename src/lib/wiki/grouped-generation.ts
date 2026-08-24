@@ -1,4 +1,4 @@
-import type { Agent } from "@/lib/agents";
+import { agentFailureDetail, type Agent } from "@/lib/agents";
 import { resolveAnchor, type ResolvedAnchor } from "./publication";
 import { extractMdx } from "./extract";
 import type { BatchPageState } from "./outline-state";
@@ -161,7 +161,10 @@ ${pagePrompts.map((page) => `## ${page.id}: ${page.title}\n\n${page.prompt}`).jo
   });
   if (input.signal?.aborted || result.code === 143) throw new Error("Cancelled");
   if (result.code !== 0) {
-    throw new Error(`Grouped generation agent exited with code ${result.code}`);
+    const detail = agentFailureDetail(result);
+    throw new Error(
+      `Grouped generation agent exited with code ${result.code}${detail ? `: ${detail}` : ""}`,
+    );
   }
   return {
     outputs: extractGroupedPageOutputs(result.stdout, input.pages.map((page) => page.id)),

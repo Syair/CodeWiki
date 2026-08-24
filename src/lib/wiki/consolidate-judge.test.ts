@@ -59,6 +59,11 @@ describe("judgeCandidates", () => {
       ["C1", "reparent", "ID_PAGE"],
     ]);
   });
+
+  it("carries the destination, so a candidate is the move and not just its subject", () => {
+    const candidates = judgeCandidates(proposal);
+    expect(candidates.map((c) => c.target)).toEqual(["ID_KEEP", "ID_NEW"]);
+  });
 });
 
 describe("buildJudgePrompt (the meaning-only firewall)", () => {
@@ -145,10 +150,11 @@ describe("judgeConsolidation (full loop)", () => {
     expect(outcome).toEqual({
       ok: true,
       verdicts: [
-        { kind: "merge", id: "ID_GONE", verdict: "endorse" },
+        { kind: "merge", id: "ID_GONE", target: "ID_KEEP", verdict: "endorse" },
         {
           kind: "reparent",
           id: "ID_PAGE",
+          target: "ID_NEW",
           verdict: "flag",
           reason: "Model setup belongs on the agent shelf.",
         },

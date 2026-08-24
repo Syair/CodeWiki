@@ -344,13 +344,13 @@ describe("runBatch", () => {
     expect(getState(PROJECT).phase).toBe("summary");
   });
 
-  it("surfaces Category reconciliation failure instead of reporting a valid summary", async () => {
+  it("keeps the Summary when Categorization fails but Pages landed (ADR-0032)", async () => {
     const wikiDir = await mkdtemp(join(tmpdir(), "codewiki-batch-rebalance-fail-"));
     try {
       seedBatch([queued("root-page")]);
       const categorize: CategorizeFn = async () => ({
         ok: false,
-        error: "category plan did not cover every Page",
+        error: "Categorizing agent exited with code 1: API Error: 529 Overloaded",
       });
       await runBatch({
         projectPath: PROJECT,
@@ -361,10 +361,74 @@ describe("runBatch", () => {
         categorize,
       });
 
+      // The Page is on disk, so hiding it behind an error screen would be a lie
+      // about the run. ADR-0032: an unfiled Page is un-shelved, not broken.
+      const state = getState(PROJECT);
+      expect(state.phase).toBe("summary");
+      expect(state.errorMessage).toBeUndefined();
+      expect(state.batch[0].status).toBe("done");
+      expect(state.doneRedirectSlug).toBe("topic-root-page");
+      expect(state.categoryError).toContain("529 Overloaded");
+    } finally {
+      await rm(wikiDir, { recursive: true, force: true });
+    }
+  });
+
+  it("fails the run when Categorization fails and nothing was published", async () => {
+    const wikiDir = await mkdtemp(join(tmpdir(), "codewiki-batch-nothing-landed-"));
+    try {
+      seedBatch([queued("root-page")]);
+      patchState(PROJECT, { scope: { kind: "bootstrap" } });
+      const failGenerate: GenerateFn = async () => ({
+        ok: false,
+        phase: "generate",
+        errors: ["boom"],
+        attempts: 1,
+        message: "boom",
+      });
+      const categorize: CategorizeFn = async () => ({
+        ok: false,
+        error: "category plan did not cover every Page",
+      });
+      await runBatch({
+        projectPath: PROJECT,
+        agent,
+        cwd: process.cwd(),
+        wikiDir,
+        generate: failGenerate,
+        categorize,
+      });
+
+      // Nothing landed, so there is no Summary worth showing.
       expect(getState(PROJECT).phase).toBe("error");
       expect(getState(PROJECT).errorMessage).toContain(
         "category plan did not cover every Page",
       );
+    } finally {
+      await rm(wikiDir, { recursive: true, force: true });
+    }
+  });
+
+  it("clears a stale Category notice on a batch whose pass succeeded", async () => {
+    const wikiDir = await mkdtemp(join(tmpdir(), "codewiki-batch-cat-clear-"));
+    try {
+      seedBatch([queued("root-page")]);
+      patchState(PROJECT, { categoryError: "left over from an earlier batch" });
+      const categorize: CategorizeFn = async () => ({
+        ok: true,
+        status: "skipped-small",
+        pageCount: 1,
+      });
+      await runBatch({
+        projectPath: PROJECT,
+        agent,
+        cwd: process.cwd(),
+        wikiDir,
+        generate: okGenerate,
+        categorize,
+      });
+
+      expect(getState(PROJECT).categoryError).toBeUndefined();
     } finally {
       await rm(wikiDir, { recursive: true, force: true });
     }
