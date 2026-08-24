@@ -1,0 +1,265 @@
+---
+title: In-place Page regeneration
+type: flow
+generated_at_sha: aaab295
+generated_at: 2026-08-24T05:04:26.788Z
+generated_by:
+  agent_id: claude
+  version: 2.1.238 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/regenerate-page.ts
+    symbol: regeneratePage
+    body_hash: 44de1fb801d76c62
+    signature_hash: 18a37e7bb923b236
+  - kind: symbol
+    path: src/lib/wiki/regenerate-page.ts
+    symbol: claimTarget
+    body_hash: 369c92a984d8bae9
+    signature_hash: 8d11ca34c82583e5
+  - kind: symbol
+    path: src/lib/wiki/regenerate-page.ts
+    symbol: RegenerateOptions
+    body_hash: 4838539a61ff01b6
+    signature_hash: db313fc140a0ec65
+  - kind: symbol
+    path: src/lib/wiki/regenerate-page.ts
+    symbol: RegenerateExecutionOptions
+    body_hash: 1d89a71978d9e5ce
+    signature_hash: 04d23b884cc1e390
+  - kind: lines
+    path: src/lib/wiki/regenerate-page.ts
+    lines:
+      - 1
+      - 17
+    body_hash: f78d014f1cef59d0
+  - kind: symbol
+    path: src/lib/wiki/generate-page.ts
+    symbol: RegenTarget
+    body_hash: c1744cf09126e493
+    signature_hash: c7f085de8a0dcf78
+  - kind: symbol
+    path: src/lib/wiki/generate-page.ts
+    symbol: _runRegeneration
+    body_hash: 6d7a5d2ced106ddc
+    signature_hash: 9614bc17998d2fcf
+  - kind: symbol
+    path: src/lib/wiki/generate-page.ts
+    symbol: generatePage
+    body_hash: d0327aa7dfe154d9
+    signature_hash: 8bf3884825300414
+  - kind: symbol
+    path: src/lib/wiki/generate-page.ts
+    symbol: GenerateOptions
+    body_hash: 0e6490c8306e4562
+    signature_hash: 5536fa421d19032b
+  - kind: symbol
+    path: src/lib/wiki/generate-page.ts
+    symbol: GenerateExecutionOptions
+    body_hash: a8b38bd17469ffce
+    signature_hash: 340253b103a5d994
+  - kind: symbol
+    path: src/lib/wiki/generate-page.ts
+    symbol: DeferredGenerateResult
+    body_hash: e976cb9c1831dfc4
+    signature_hash: 555e50be6b355862
+  - kind: symbol
+    path: src/lib/wiki/generate-page.ts
+    symbol: validateParentRequest
+    body_hash: 301328f91f13e243
+    signature_hash: cbc1af9e938998e7
+  - kind: symbol
+    path: src/lib/wiki/format-health.ts
+    symbol: salvageIdentity
+    body_hash: 28c53b2823d5ed5d
+    signature_hash: 1153a85c93d3baed
+  - kind: symbol
+    path: src/lib/wiki/read.ts
+    symbol: isValidSlug
+    body_hash: f906c8196835dbe2
+    signature_hash: afd6c70f1cf5b800
+  - kind: symbol
+    path: src/lib/wiki/read.ts
+    symbol: readPage
+    body_hash: bc88d52c01bc31fb
+    signature_hash: 51615f5d04e366ba
+  - kind: symbol
+    path: src/lib/wiki/expand-lock.ts
+    symbol: withWikiWrite
+    body_hash: 2bfa2ad7ef4ff41a
+    signature_hash: 6c1579512680adbf
+  - kind: symbol
+    path: src/lib/drift/frontmatter.ts
+    symbol: splitPage
+    body_hash: 81130407775362df
+    signature_hash: ab38a34027e89067
+  - kind: symbol
+    path: src/app/api/generate/page/route.ts
+    symbol: POST
+    body_hash: 8f1c6323ce43961c
+    signature_hash: 33b4e7726a580bb2
+  - kind: file
+    path: src/lib/wiki/regenerate-page.ts
+    body_hash: 41c2171bc65d0f63
+  - kind: symbol
+    path: src/lib/wiki/format-health.ts
+    symbol: SalvagedIdentity
+    body_hash: ca633c1d869cef67
+    signature_hash: d1a5da2fab0ba712
+  - kind: symbol
+    path: src/lib/wiki/publication.ts
+    symbol: PageIdentity
+    body_hash: b8e4988b3de892e8
+    signature_hash: 410d3c1e10054c6b
+  - kind: lines
+    path: src/lib/wiki/publication.ts
+    lines:
+      - 114
+      - 129
+    body_hash: 8cd953b8332c3012
+capabilities:
+  - path: src/lib/wiki/regenerate-page.ts
+    symbol: regeneratePage
+    purpose: regenerate / rewrite / overwrite an existing wiki page in place while keeping its id, parent and inbound links
+    status: exported
+    body_hash: 44de1fb801d76c62
+    signature_hash: 18a37e7bb923b236
+  - path: src/lib/wiki/format-health.ts
+    symbol: salvageIdentity
+    purpose: recover id, parent and provenance from a page whose frontmatter is too corrupt to parse strictly
+    status: exported
+    body_hash: 28c53b2823d5ed5d
+    signature_hash: 1153a85c93d3baed
+  - path: src/lib/wiki/expand-lock.ts
+    symbol: withWikiWrite
+    purpose: run a wiki read or write inside the shared wiki write lock so it never interleaves with a structural commit
+    status: exported
+    body_hash: 2bfa2ad7ef4ff41a
+    signature_hash: 6c1579512680adbf
+  - path: src/lib/wiki/read.ts
+    symbol: isValidSlug
+    purpose: check that a page slug is a safe, non-reserved wiki filename before touching disk
+    status: exported
+    body_hash: f906c8196835dbe2
+    signature_hash: afd6c70f1cf5b800
+  - path: src/lib/wiki/read.ts
+    symbol: readPage
+    purpose: read a wiki page's raw MDX source by slug, returning null when it does not exist
+    status: exported
+    body_hash: bc88d52c01bc31fb
+    signature_hash: 51615f5d04e366ba
+id: 01M0S2X74W8XRYEVEP9RPYZ2CG
+provenance: outline
+purpose: "Regeneration replaces a Page's content while its identity survives. This page traces the single entry point `regeneratePage` end to end: slug validation, the one-shot claim of the target under the wiki write lock, the strict-frontmatter versus salvaged-identity branch, and the h…"
+---
+
+Regeneration replaces a Page's content while its identity survives. `regeneratePage` in `src/lib/wiki/regenerate-page.ts` is the single entry point: it validates the slug, claims the existing Page once under the wiki write lock, decides between strict frontmatter and salvaged identity, and hands that claim to the shared generation engine.
+
+<AtAGlance
+  purpose="Replace one Page's body without changing who that Page is."
+  inputs="A slug, an Agent, the source root and wiki dir, and an optional reformat flag."
+  outputs="A GenerateResult, or a DeferredGenerateResult when deferPublish is set."
+  guarantees="The immutable id, Parent, Role, Provenance and Purpose of the claimed Page are preserved; the target is read exactly once, under the lock."
+  boundary="Claim and hand-off only — the generation engine, frontmatter parsing and the lock live elsewhere."
+/>
+
+## Why this is its own function (COD-174)
+
+Regeneration and fresh generation used to be one function behind an `overwriteSlug` flag. The flag selected which of two jobs ran, so an omitted argument was the difference between authoring a Page and replacing one — and fresh generation could clobber an existing Page.
+
+The flag also made the regeneration path read its target **three separate times**: once to validate the parent, once to build the repair prompt, once to re-stamp identity. A concurrent write landing between any two reads could have the parent checked against one revision and the id salvaged from another.
+
+COD-174 split the two jobs. <Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" /> now has no way to reach an existing Page, and regeneration takes one locked snapshot that every later decision reads.
+
+<Note type="info" title="What identity means here">
+The preserved set is exact: the immutable `id` (and with it every inbound CrossLink), the Parent, the Role, the Provenance, and the Purpose. Re-parenting is deliberately out of scope — that belongs to <CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" />, and <Citation path="src/lib/wiki/generate-page.ts" symbol="validateParentRequest" /> refuses a regeneration that requests a different parent than the claim persists.
+</Note>
+
+## The flow
+
+<Mermaid
+  title="regeneratePage from call to engine"
+  caption="The only disk read of the target happens inside the lock; both branches of the claim produce the same RegenTarget shape."
+  chart={`flowchart TD
+  A["regeneratePage(opts)"] --> B{"isValidSlug(opts.slug)"}
+  B -- "no" --> C["ok:false, phase validation, attempts 0"]
+  B -- "yes" --> D["claimTarget inside withWikiWrite"]
+  D --> E["readPage(slug, wikiDir)"]
+  E -- "null" --> F["onEvent error, phase read"]
+  F --> G["ok:false, phase read"]
+  E -- "source" --> H{"splitPage frontmatter"}
+  H -- "parsed" --> I["RegenTarget from strict frontmatter"]
+  H -- "corrupt" --> J["salvageIdentity: keep the id"]
+  I --> K["_runRegeneration(shared, target, reformat)"]
+  J --> K`}
+/>
+
+### 1. Slug validation, before any read
+
+<Citation path="src/lib/wiki/read.ts" symbol="isValidSlug" /> runs first. A rejected slug returns `{ ok: false, phase: "validation", errors: [...], attempts: 0 }` without touching the filesystem, the lock, or an Agent — `attempts: 0` records that nothing was ever run.
+
+### 2. The claim, under the write lock
+
+`claimTarget` wraps its whole body in <Citation path="src/lib/wiki/expand-lock.ts" symbol="withWikiWrite" />. The point is not to guard a write — it reads — but to guarantee the snapshot is never taken mid-way through someone else's structural commit. A half-applied merge or re-parent read as durable identity would be re-stamped as such.
+
+### 3. Strict frontmatter, or salvaged identity
+
+Inside the claim, <Citation path="src/lib/drift/frontmatter.ts" symbol="splitPage" /> tries the strict parse (see <CrossLink id="01KY2TZ2EWRWPDAZ9CDTW2FFEW" page="Frontmatter split/join" />). When it succeeds, the `RegenTarget` is built directly from those fields: `id`, `parent ?? null`, `provenance ?? null`, `purpose`, `role ?? null`.
+
+When the block is too corrupt for the strict parser, control falls through to <Citation path="src/lib/wiki/format-health.ts" symbol="salvageIdentity" />, a lenient scalar scan. The repaired Page keeps its id — and with it every inbound cross-link — instead of minting a new one. The cost is real: `purpose` and `role` come back `undefined`, so there is nothing to re-stamp for those fields.
+
+### 4. The missing-page path
+
+If <Citation path="src/lib/wiki/read.ts" symbol="readPage" /> returns null the claim is null. `regeneratePage` emits `{ kind: "error", phase: "read", message }` through `onEvent` so a streaming client sees the failure, then returns the matching failure result with `attempts: 0`.
+
+### 5. Hand-off to the engine
+
+<CodeEmbed path="src/lib/wiki/regenerate-page.ts" symbol="regeneratePage">{`  // \`slug\` and \`reformat\` are this operation's own arguments; the engine takes
+  // the claim instead, so neither reaches it as a flag.
+  const { reformat, ...rest } = opts;
+  const shared: GenerateExecutionOptions = rest;
+  return _runRegeneration(shared, target, reformat === true);`}</CodeEmbed>
+
+`slug` and `reformat` are destructured off precisely so the engine never sees them as options. <Citation path="src/lib/wiki/generate-page.ts" symbol="_runRegeneration" /> takes the claim as a positional `RegenTarget | null` — `null` from `generatePage`, the snapshot from here — and `reformat` as a separate positional boolean. The engine itself is documented in <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" />.
+
+## Reformat: format repair, not re-research
+
+`reformat` changes what the Agent is asked to do. Instead of researching the topic afresh, the engine feeds `target.source` — the exact revision claimed under the lock — back to the Agent together with its own validation errors, and asks for a content-preserving, format-only rewrite. The prompt shapes are covered in <CrossLink id="01KY3W41KH92AEXSG11KV8DYRK" page="Page prompt template" />.
+
+This is the case the salvage branch exists for: a Page that fails to compile also fails the strict frontmatter parse, so without salvage the repair would have no id to keep.
+
+<WorkedExample title="Repairing a page whose YAML block is broken" takeaway="Salvage keeps the id and parent; purpose and role are simply not re-stamped.">
+Input: `regeneratePage({ slug: "drift-sweep", reformat: true, agent, cwd, wikiDir })` against a page whose frontmatter has an unterminated list.
+
+1. `isValidSlug("drift-sweep")` passes — no early return.
+2. `claimTarget` takes the lock, reads the file, and `splitPage` returns no frontmatter.
+3. `salvageIdentity` recovers `id: "01KY…"`, `parent: "01KVV…"`, `provenance: "outline"`; `purpose` and `role` come back `undefined`.
+4. `_runRegeneration(shared, target, true)` builds the reformat prompt from `target.source` plus the format and structure errors.
+
+Output: a re-published Page at the same slug with the same `id`, so every inbound CrossLink still resolves. The ADR-0022 title gate is skipped on this path — forcing a retitle would dangle title-form links into a page that predates the rule.
+</WorkedExample>
+
+## The type surface
+
+<DataShape name="RegenerateOptions" description="GenerateOptions minus autoFileParent, plus this operation's own two arguments.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| slug | `string` | The Page being replaced; its identity survives, its content does not | `"drift-sweep"` |
+| reformat | `boolean \| undefined` | Ask for a format-only repair of the claimed source instead of fresh research | `true` |
+| autoFileParent | *removed* | Regeneration never files a parent — the claim already carries one | — |
+| …rest | `GenerateOptions` | agent, topic, type, cwd, wikiDir, provenance, parent, purpose, anchor, abortSignal, onEvent, … | — |
+</DataShape>
+
+`RegenerateExecutionOptions` adds `deferPublish?: boolean`, and the two overloads mirror it. Calling with `deferPublish: true` resolves to a `GenerateExecutionResult`, whose success arm is a `DeferredGenerateResult` carrying a `publish()` thunk — the validated Page is prepared but its short write tail belongs to an outer batch publisher. The ordinary overload resolves to a `GenerateResult` that has already been written; the disk mechanics are in <CrossLink id="01KY402KXATNCYQ2HZXBJW7Z5J" page="Page write primitives" />.
+
+## How callers reach it
+
+`POST /api/generate/page` is the one production caller. The route treats a supplied `overwriteSlug` as the choice between the two operations — naming a slug *is* the request to replace that Page — and enforces the precondition that `reformat` requires `overwriteSlug`, returning `400 reformat requires overwriteSlug` otherwise.
+
+Before the stream opens, the route also resolves a topic seed: on the reformat path it uses the lenient `parseFrontmatterScalars` (the page may not compile — that's the point), and otherwise a full `compilePage` of the existing source.
+
+The response is Server-Sent Events. The route's `emit` is passed in as `onEvent`, so every phase event — including the `phase: "read"` error from a missing target — reaches the browser as it happens; the client rendering of those events is covered by <CrossLink id="01M0RVYT1MXB0F2VBE8SHN012E" page="GenerationProgress" />.
+
+<Note type="warning" title="Cancellation is bound before the first await">
+The route builds its `AbortController` before parsing the body, because `ReadableStream.start()` only runs after the body parse, the page read and (on the regen path) a full MDX compile. A listener installed inside `start()` would miss a client that disconnected during that window, and the Agent would run to completion and write the page for a request nobody is listening to.
+</Note>

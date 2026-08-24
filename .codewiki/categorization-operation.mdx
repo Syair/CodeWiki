@@ -1,0 +1,217 @@
+---
+title: Categorization operation
+type: flow
+generated_at_sha: aaab295
+generated_at: 2026-08-24T05:10:52.815Z
+generated_by:
+  agent_id: claude
+  version: 2.1.238 (Claude Code)
+references:
+  - kind: symbol
+    path: src/lib/wiki/categorize-run.ts
+    symbol: runCategorization
+    body_hash: be76d73bf4d753a0
+    signature_hash: aedeca7deba6c3a3
+  - kind: symbol
+    path: src/lib/wiki/categorize-run.ts
+    symbol: CategorizationResult
+    body_hash: ef26a0fe9281fcf5
+    signature_hash: b92f3c44e5ad3f8b
+  - kind: symbol
+    path: src/lib/wiki/routing-map.ts
+    symbol: ensureRoles
+    body_hash: 59c68e167d9ef730
+    signature_hash: cb66b50b8901e5ab
+  - kind: symbol
+    path: src/lib/wiki/category-service.ts
+    symbol: rebalanceCategories
+    body_hash: d1ba89e2f41f03a4
+    signature_hash: 8d3711601b870049
+  - kind: symbol
+    path: src/lib/wiki/category-service.ts
+    symbol: RebalanceResult
+    body_hash: f918813c5f22f96b
+    signature_hash: 2e4e2c9a9ad22ba8
+  - kind: symbol
+    path: src/lib/git.ts
+    symbol: GitPort
+    body_hash: cf68327f02f89be0
+    signature_hash: bb7bbe09941965b7
+  - kind: symbol
+    path: src/app/api/categorize/route.ts
+    symbol: POST
+    body_hash: 511eb405730c3318
+    signature_hash: 33b4e7726a580bb2
+  - kind: lines
+    path: scripts/categorize-wiki.ts
+    lines:
+      - 19
+      - 55
+    body_hash: 8640570387865c59
+  - kind: symbol
+    path: src/lib/wiki/schema.ts
+    symbol: Role
+    body_hash: 489e2b166077591d
+    signature_hash: e73b1de3ce316bdc
+capabilities:
+  - path: src/lib/wiki/categorize-run.ts
+    symbol: runCategorization
+    purpose: run the whole categorize operation on a wiki — check git HEAD exists, stamp legacy roles, then let the agent group top-level pages into categories
+    status: exported
+    body_hash: be76d73bf4d753a0
+    signature_hash: aedeca7deba6c3a3
+  - path: src/lib/wiki/routing-map.ts
+    symbol: ensureRoles
+    purpose: migrate legacy pages by stamping an explicit role on every overview page that lacks one, and republish the routing map
+    status: exported
+    body_hash: 59c68e167d9ef730
+    signature_hash: cb66b50b8901e5ab
+  - path: src/lib/wiki/category-service.ts
+    symbol: rebalanceCategories
+    purpose: agent-driven regrouping of all top-level wiki pages into categories, creating, reusing, or dissolving category pages
+    status: exported
+    body_hash: d1ba89e2f41f03a4
+    signature_hash: 8d3711601b870049
+id: 01M0S32ZMWDJ6YB226G3ZBHBK4
+provenance: outline
+purpose: "`src/lib/wiki/categorize-run.ts` is the shared Categorization operation (COD-173, ADR-0032) that both the HTTP route and the `pnpm categorize` script are thin adapters over. It is small but load-bearing: before the Agent is allowed to draw a Category tier, it enforces a git HEAD…"
+parent: 01KWBCZBANEXPN4CHEKSN0NXC0
+---
+
+`runCategorization` is the operation layer around the Category rebalance engine: a short, ordered recipe that must run *before* an Agent is allowed to draw a Category tier, plus the two preconditions that make the run meaningful. It lives in `src/lib/wiki/categorize-run.ts` and is roughly forty lines of body — but it is the only place either caller expresses "what a Categorization run *is*".
+
+<AtAGlance
+  purpose="Enforce the git-HEAD precondition and the role migration, then delegate to the rebalance engine, returning one typed result both adapters can map."
+  inputs="{ cwd, wikiDir, agent } plus optional git, signal, onChunk"
+  outputs="CategorizationResult — { ok: false, reason: 'no-git' } or { ok: true, stamped, rebalance }"
+  guarantees="No Page is written and no Agent is invoked when HEAD is missing; legacy Areas are stamped before the Agent sees the candidate set."
+  boundary="Recipe and preconditions only — the grouping algorithm and size policy belong to the rebalance engine."
+/>
+
+## Why it is a module and not a comment
+
+The recipe used to exist twice: once inside `src/app/api/categorize/route.ts` and once inside `scripts/categorize-wiki.ts`, kept in step only by a comment on each side asking the author to remember the other. Two copies of an ordered precondition list is exactly the shape that drifts silently — dropping the role migration from one copy produces a *successful* run that groups over the wrong candidate set.
+
+COD-173 extracted it. Both callers are now thin adapters: they resolve an Agent and a `WikiTarget`, call <Citation path="src/lib/wiki/categorize-run.ts" symbol="runCategorization" />, and differ only in how they render the result.
+
+<Mermaid
+  title="The categorization recipe"
+  caption="Both preconditions are gates: a missing HEAD returns before ensureRoles, and ensureRoles completes before the Agent is invoked."
+  chart={`sequenceDiagram
+  participant Adapter as Route or script
+  participant Op as runCategorization
+  participant Git as GitPort
+  participant Roles as ensureRoles
+  participant Engine as rebalanceCategories
+  Adapter->>Op: cwd, wikiDir, agent
+  Op->>Git: headSha(cwd)
+  Git-->>Op: sha or null
+  alt no HEAD
+    Op-->>Adapter: ok false, reason no-git
+  else HEAD present
+    Op->>Roles: ensureRoles(wikiDir)
+    Roles-->>Op: stamped slug and role pairs
+    Op->>Engine: wikiDir, agent, cwd, optional git signal onChunk
+    Engine-->>Op: RebalanceResult
+    Op-->>Adapter: ok true, stamped, rebalance
+  end`}
+/>
+
+## Precondition 1 — a git HEAD to anchor to
+
+The operation takes an injectable `git?: GitPort` and defaults to `systemGit`, the same injection discipline the rest of the codebase uses at the <CrossLink id="01M06QZPTZTM52FQW0SFYF1XJH" page="Repository integration" /> boundary. It asks for `headSha(input.cwd)` first, before touching a single Page.
+
+A missing HEAD is not an exception — it is a typed result:
+
+```ts
+return {
+  ok: false,
+  reason: "no-git",
+  message: `Categorization requires a git repository with a HEAD commit (${input.cwd} has none).`,
+};
+```
+
+The reason is Freshness. Every Page the rebalance writes is stamped with `generated_at_sha`, the anchor that <CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" /> later compares against. With no commit, there is nothing honest to stamp — so the run is refused rather than half-completed.
+
+<Note type="info" title="Why a result and not a throw">
+This is an expected, user-caused, fully-recoverable state ("you haven't committed yet"), not a bug. Returning it as data lets the HTTP adapter answer 409 and the CLI adapter print one line — neither has to catch and classify an error. The message names `cwd` because in the multi-project app the failing directory is not obvious from the request.
+</Note>
+
+## Precondition 2 — the role migration, and why it runs first
+
+Next comes <Citation path="src/lib/wiki/routing-map.ts" symbol="ensureRoles" />, which walks every page doc in the wiki dir, and for any page with no `role` field whose `type` is `overview`, stamps `role: "area"`, rewrites the file, and — if anything was stamped — republishes the Routing map. It returns the audit trail of what it touched: `{ slug, role }[]`.
+
+Ordering is the whole point. Under the ADR-0032 <CrossLink id="01KXKQA7NBYE51F3R847PF27KR" page="Role vs. type — the ADR-0032 split" />, `role` is what identifies a top-level Area; `type` is only how the page reads. A legacy wiki predates the field. If the Agent ran first, it would group over whatever the migration had not yet reached — drawing Categories across an incomplete top-level candidate set and producing a tier that looks plausible and is wrong.
+
+So the migration is a *gate*, not a cleanup step: stamp, publish the map, then let the Agent see a complete candidate set. The operation's own test names this directly — "stamps explicit Areas before the Agent sees the candidate set".
+
+## Delegation to the rebalance engine
+
+With both preconditions satisfied, the operation hands off to <Citation path="src/lib/wiki/category-service.ts" symbol="rebalanceCategories" />, forwarding `wikiDir`, `agent`, and `cwd` unconditionally, and the three optional inputs by conditional spread:
+
+```ts
+...(input.git ? { git: input.git } : {}),
+...(input.signal ? { signal: input.signal } : {}),
+...(input.onChunk ? { onChunk: input.onChunk } : {}),
+```
+
+An unset option is *omitted* from the object rather than present-with-value-`undefined`. That distinction matters under `exactOptionalPropertyTypes`, where `{ signal: undefined }` is not assignable to `signal?: AbortSignal`; the repo's `tsconfig.json` does not currently enable that flag, so today this is convention rather than a compiler requirement — but it keeps the call site correct if it is turned on, and it keeps the engine's defaults (its own `git ?? systemGit`) reachable.
+
+The engine's algorithm and its activation gate are out of scope here — see <CrossLink id="01M0K7AXZCEAEYX69V0ZSNXF8W" page="Category tier size policy" />.
+
+## The result union and its two adapters
+
+<DataShape name="CategorizationResult" description="The discriminated result both adapters branch on.">
+| Variant | Field | Type | Meaning |
+| --- | --- | --- | --- |
+| refusal | `ok` | `false` | The precondition failed |
+| refusal | `reason` | `"no-git"` | The only refusal reason today |
+| refusal | `message` | `string` | Human-readable, names the `cwd` |
+| success | `ok` | `true` | Preconditions passed; the engine ran |
+| success | `stamped` | `{ slug, role }[]` | Areas the role migration stamped, e.g. `[{ slug: "planning-lifecycle", role: "area" }]` |
+| success | `rebalance` | `RebalanceResult` | The engine's own outcome, passed through untranslated |
+</DataShape>
+
+Note that `ok: true` says only "the recipe completed" — the engine's own success or failure is nested inside `rebalance`, so every caller has *two* discriminants to check.
+
+<Tabs>
+<Tab id="http" label="POST /api/categorize">
+The <Citation path="src/app/api/categorize/route.ts" symbol="POST" /> adapter validates `agentId`, resolves the Agent and the registered project target, then flattens both discriminants onto the same status code:
+
+```ts
+const run = await runCategorization({ cwd, wikiDir, agent, signal: req.signal });
+if (!run.ok) throw new HttpError(409, run.message);
+if (!run.rebalance.ok) throw new HttpError(409, run.rebalance.error);
+return NextResponse.json({ ok: true, result: run.rebalance });
+```
+
+409 Conflict for both: "the wiki is not in a state where this can run." `stamped` is dropped — the UI shows the rebalance outcome. See <CrossLink id="01KYYE93TFRK779Z21AE6E1PJV" page="Category rebalance request" /> for the request path around it.
+</Tab>
+<Tab id="cli" label="pnpm categorize">
+The script adapter resolves an agent itself, passes `onChunk: (s) => process.stdout.write(s)` so the Agent's output streams live, then reports both layers and exits non-zero on either failure. It is the only caller that surfaces `stamped`:
+
+```ts
+console.log(`  role:area stamped on ${run.stamped.length} overview page(s).`);
+```
+
+It then branches on the engine's `status`: `skipped-small` prints the top-level page count and returns cleanly; `applied` prints created/reused/dissolved counts and tells the operator to review the git diff. See <CrossLink id="01KXKQV6VDFEJ4PDWAFHWF7FRH" page="Category migration script" />.
+</Tab>
+</Tabs>
+
+<WorkedExample title="A legacy wiki, first categorization" takeaway="A clean exit code hides two independent outcomes — the migration count and the engine status.">
+Input: `pnpm categorize` in a repo at HEAD `abc1234`, wiki dir `./.codewiki`, 6 legacy `overview` pages with no `role`, 31 top-level pages.
+
+1. `headSha("/repo")` → `"abc1234"` — precondition 1 passes, nothing is refused.
+2. `ensureRoles("./.codewiki")` stamps `role: area` on all 6, rewrites those files, republishes the Routing map, returns 6 entries.
+3. `rebalanceCategories` runs with a complete 31-page candidate set (had it run at step 1, it would have seen far fewer Areas) and returns `{ ok: true, status: "applied", created: [...4], reused: [], dissolved: [] }`.
+
+Output: `role:area stamped on 6 overview page(s).` then `Done. created 4, reused 0, dissolved 0.`, exit 0. Change step 1 to a repo with no commits and the run stops there — exit 1, no file touched.
+</WorkedExample>
+
+## No transaction, only git
+
+There is no dry run and no rollback. `ensureRoles` rewrites Page files and the derived Routing map before the Agent is even invoked, and the rebalance writes more Pages after it. If the Agent fails mid-run, the role stamps stay — harmless and idempotent, but committed to disk.
+
+<Note type="warning" title="git is the undo">
+Both adapters say so: the route's header comment ("the operation writes Pages and the derived Routing map directly to the selected project's wiki; git remains the undo") and the script's closing line ("Review the git diff of `.codewiki/` before committing"). Treat a Categorization run as a structural edit you inspect as a diff, not as a reversible UI action.
+</Note>

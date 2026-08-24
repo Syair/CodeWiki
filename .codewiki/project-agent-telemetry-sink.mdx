@@ -1,0 +1,245 @@
+---
+title: Project Agent telemetry sink
+type: module
+generated_at_sha: aaab295
+generated_at: 2026-08-24T05:00:03.975Z
+generated_by:
+  agent_id: claude
+  version: 2.1.238 (Claude Code)
+references:
+  - kind: file
+    path: src/lib/wiki/agent-telemetry.ts
+    body_hash: b3ab99e398373c39
+  - kind: symbol
+    path: src/lib/wiki/agent-telemetry.ts
+    symbol: createProjectAgentTelemetry
+    body_hash: 50cf94dfd3e0865b
+    signature_hash: ce2670e7185fd19a
+  - kind: symbol
+    path: src/lib/wiki/agent-telemetry.ts
+    symbol: ProjectAgentTelemetry
+    body_hash: af9668cb49f0f411
+    signature_hash: 2276e2829b634271
+  - kind: symbol
+    path: src/lib/agents/agent.ts
+    symbol: AgentAttribution
+    body_hash: 634bbc7fc3955931
+    signature_hash: 004ecdd7070c5d02
+  - kind: lines
+    path: src/lib/agents/resolve.ts
+    lines:
+      - 58
+      - 82
+    body_hash: 80e14531fc53ec49
+  - kind: symbol
+    path: src/lib/wiki/outline-state.ts
+    symbol: currentRunId
+    body_hash: 8d9f3343ef952542
+    signature_hash: e620419275fe043c
+  - kind: symbol
+    path: src/lib/wiki/planning-throughput.ts
+    symbol: invocationRecordFromCall
+    body_hash: bd22ad9cb821b567
+    signature_hash: 166e56b2045a7a63
+  - kind: symbol
+    path: src/lib/wiki/token-usage.ts
+    symbol: recordCall
+    body_hash: f504ec1755322d9a
+    signature_hash: 3c43cb3c768d577e
+  - kind: symbol
+    path: src/lib/wiki/planning-lifecycle.ts
+    symbol: approveOutline
+    body_hash: adaaf9c75b79fd88
+    signature_hash: 479121b636460c6c
+  - kind: symbol
+    path: src/lib/wiki/planning-lifecycle.ts
+    symbol: retryOutlinePage
+    body_hash: 4d6516982c955c28
+    signature_hash: 7976a3dcdbb6f4f2
+  - kind: symbol
+    path: src/lib/wiki/planning-ops.ts
+    symbol: startPlanning
+    body_hash: d3aeccae80d25ef7
+    signature_hash: e9bc2139e0fef0c3
+  - kind: symbol
+    path: src/lib/wiki/planning-ops.ts
+    symbol: reproposePlanning
+    body_hash: 0d21a29a8436b3f1
+    signature_hash: 344f828363e31f98
+  - kind: symbol
+    path: src/lib/wiki/outline-run.ts
+    symbol: runOutlinePipeline
+    body_hash: c15cadca102564a4
+    signature_hash: 0e7d801cea84bdb4
+  - kind: symbol
+    path: src/lib/wiki/outline-batch.ts
+    symbol: runBatch
+    body_hash: 196c824273b08e76
+    signature_hash: d51718a48b07b95e
+  - kind: file
+    path: src/lib/wiki/agent-telemetry.test.ts
+    body_hash: a2e1c5acaa3c97f5
+capabilities:
+  - path: src/lib/wiki/agent-telemetry.ts
+    symbol: createProjectAgentTelemetry
+    purpose: create the telemetry sink that bills a project's agent/LLM calls — split token cost between generation and planning and log each invocation for throughput
+    status: exported
+    body_hash: 50cf94dfd3e0865b
+    signature_hash: ce2670e7185fd19a
+id: 01M0S2JHY80D2C0H7CDECD81F6
+provenance: outline
+purpose: agent-telemetry.ts is the single place a project's Agent invocations are billed (COD-172). Before it, every pipeline wrapped its own Agent, chose its own token bucket, and told the throughput log which stage it was in out of band. This module replaces that with one factory, crea…
+---
+
+`agent-telemetry.ts` is the single place a project's Agent invocations get
+billed (COD-172). It exports one factory,
+<Citation path="src/lib/wiki/agent-telemetry.ts" symbol="createProjectAgentTelemetry" />,
+plus the contract it returns.
+
+Before it, each pipeline wrapped the Agent it was handed in its own metering
+wrapper, picked its own token bucket, and told the throughput log which stage it
+was in out of band. This module collapses all three into one sink that reads the
+stage off the invocation.
+
+<AtAGlance
+  purpose="Bill every Agent invocation in a project exactly once, to the right bucket, and only while the run that claimed it is still current."
+  inputs="A projectPath; then each completed AgentCall plus the {id, model} that ran it, delivered by the resolution policy's onCall."
+  outputs="A token-bucket increment (generation or planning) and one 'invocation' throughput event on the project's outline state."
+  guarantees="A call is billed once, or dropped entirely when its owning run has been superseded. Stage is never supplied by the caller."
+  boundary="Routing cost only — it does not compute token estimates or advance the throughput state machine."
+/>
+
+## The contract
+
+`ProjectAgentTelemetry` has exactly two members, and they are used at different
+moments in a run's life.
+
+<DataShape name="ProjectAgentTelemetry" description="What a pipeline receives from the factory.">
+| Member | Type | Meaning | Used at |
+| --- | --- | --- | --- |
+| onCall | `(call, agent) => void` | Bills one completed invocation | Passed as the resolution policy's `onCall` |
+| ownedBy | `(runId: number) => void` | Fences billing to one run identity | Once, after the run identity exists |
+</DataShape>
+
+`onCall` is handed to
+<Citation path="src/lib/agents/resolve.ts" lines={[58, 82]} /> as part of the
+`AgentPolicy`, so the returned Agent is already metered by the time the pipeline
+touches it. Callers do this at resolution time:
+<Citation path="src/lib/wiki/planning-lifecycle.ts" symbol="approveOutline" />,
+<Citation path="src/lib/wiki/planning-ops.ts" symbol="startPlanning" />, and
+<Citation path="src/lib/wiki/planning-ops.ts" symbol="reproposePlanning" /> each
+build one sink and share it across the run and any lane running beside it. See
+<CrossLink id="01KYY74C0H768G42C9Z747NKJN" page="Agent resolution seam" /> for how the policy wraps the Agent
+and <CrossLink id="01KY3X2XCHH178DZBVGFABW9BJ" page="Agent capacity pool" /> for the other half of that policy.
+
+`ownedBy(runId)` is called later, from inside the pipeline that owns the run —
+<Citation path="src/lib/wiki/outline-run.ts" symbol="runOutlinePipeline" /> for
+the outline lane and
+<Citation path="src/lib/wiki/outline-batch.ts" symbol="runBatch" /> for the
+page-generation lane — because the run identity does not exist yet when the
+Agent is resolved.
+
+## The ownership guard
+
+The first line of `onCall` is the fence: if an owner was set and
+<Citation path="src/lib/wiki/outline-state.ts" symbol="currentRunId" /> no longer
+equals it, the call is dropped entirely — no bucket increment, no throughput
+event.
+
+The gap that makes this necessary is cancellation. Cancelling a run only aborts
+the signal; the SIGTERMed child still has to resolve, and it can resolve long
+after the user has started a fresh plan (which stamps a new `runId`). Without the
+guard, the old run's draining children would bill the new run's numbers.
+
+<Mermaid
+  title="Late child of a superseded run"
+  caption="The abort and the child's resolution are separated by a user action, so the sink must re-check ownership at billing time rather than trusting resolution time."
+  chart={`sequenceDiagram
+  participant U as User
+  participant R1 as Run 1 pipeline
+  participant C as Agent child
+  participant T as Telemetry sink
+  R1->>T: ownedBy(runId 1)
+  U->>R1: cancel
+  R1->>C: SIGTERM
+  U->>T: start a new plan (runId 2)
+  C-->>T: onCall resolves late
+  T->>T: owner 1 != currentRunId 2
+  T-->>C: dropped, nothing billed`}
+/>
+
+<Note type="info" title="Unset owner means bill always">
+Leaving `owner` undefined is the correct default, not an oversight. A one-shot
+operation — <Citation path="src/lib/wiki/planning-lifecycle.ts" symbol="retryOutlinePage" />
+resolves its sink inline and never calls `ownedBy` — has no run that a later run
+could supersede, so every call it makes should land. The test suite pins both
+halves of this: billing stops after a new controller is minted when an owner was
+claimed, and continues across one when it was not
+(<Citation path="src/lib/wiki/agent-telemetry.test.ts" />).
+</Note>
+
+## The cost split
+
+Past the guard, the sink reads `call.attribution?.stage` once and uses it to pick
+a bucket:
+
+```ts
+recordCall(
+  stage === "generation" ? state.tokenUsage.generation : state.tokenUsage.planning,
+  call,
+);
+```
+
+The split is deliberately binary rather than per-stage. `generation` is the wait
+a user actually sees — the time between approving a plan and a Page appearing.
+Everything else (survey, scout, merge, naming, an unlabelled call) is planning
+overhead, so it all lands in the planning bucket.
+
+Page invocations now label themselves `generation`, so the batch pump does not
+need to supply a fallback stage on the sink's behalf. For what
+<Citation path="src/lib/wiki/token-usage.ts" symbol="recordCall" /> does with a
+bucket — measured provider usage versus estimate — see
+<CrossLink id="01KXG5Z8MXKP5C73ZDP4061BE7" page="Token usage estimation" />.
+
+<WorkedExample title="Three calls, two buckets" takeaway="Stage selects the bucket, but every call reaches the throughput log with its own stage intact.">
+Feed the sink one scout call and two generation calls, all with `code: 0`:
+
+1. `{ attribution: { stage: "scout" } }` → planning bucket.
+2. `{ attribution: { stage: "generation" } }` → generation bucket.
+3. `{ attribution: { stage: "generation" } }` → generation bucket.
+
+Resulting state: `tokenUsage.planning.calls === 1`,
+`tokenUsage.generation.calls === 2`, and
+`throughput.invocations` reads `["scout", "generation", "generation"]` — the
+coarse two-way cost split does not flatten the fine-grained stage record.
+</WorkedExample>
+
+## The throughput hand-off
+
+The same call is then forwarded as a second, independent record. The sink builds
+it with
+<Citation path="src/lib/wiki/planning-throughput.ts" symbol="invocationRecordFromCall" />
+from `{call, agent}`, spreading in `speculative: true` only when
+`call.attribution?.speculative` is set, and passes the result to
+`recordPlanningThroughput` as a `kind: "invocation"` event.
+
+The conditional spread matters: an absent flag stays absent rather than becoming
+`speculative: false`, which is how a background lane's hidden cost stays
+separable from foreground cost while both draw on one sink. That is the property
+<CrossLink id="01KY3X0G6T932G2RKGZ71SZCEM" page="Scout-ahead speculation" /> relies on. What the event does once
+it lands belongs to <CrossLink id="01KY3X4EXD1Z5GGSQEPPZQJQKD" page="Planning throughput state" />.
+
+## Why the stage is read, not passed
+
+`AgentAttribution` (COD-106) puts `stage`, `unit`, and `speculative` on the
+invocation itself
+(<Citation path="src/lib/agents/agent.ts" symbol="AgentAttribution" />). Because
+the sink reads that instead of being told, it needs no per-lane configuration —
+and that is exactly what lets one sink serve both the outline lane and the
+page-generation lane, including a speculative lane running alongside them.
+
+A reviewer auditing cost in this project therefore has one file to read: which
+calls are billed (those whose owning run is still current, or that never claimed
+one), to which bucket (`generation` versus everything else), and when a call is
+silently dropped (a superseded owner). The wider run context lives in
+<CrossLink id="01KYHBEB75RR2HTGQJY7GY23RB" page="Planning lifecycle operations" />.
