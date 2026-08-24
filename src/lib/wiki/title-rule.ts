@@ -14,38 +14,11 @@
 
 import type { ValidationResult } from "./validate";
 
-/** Leading words that signal a process/how-to title rather than a topic. */
-const LEADING_PROCESS = new Set([
-  "how",
-  "from",
-  "finding",
-  "running",
-  "using",
-  "getting",
-  "setting",
-  "handling",
-  "managing",
-  "creating",
-  "building",
-  "generating",
-  "computing",
-  "parsing",
-  "rendering",
-  "detecting",
-  "booting",
-  "invoking",
-  "switching",
-  "spawning",
-  "configuring",
-  "adding",
-  "removing",
-  "writing",
-  "reading",
-  "loading",
-  "resolving",
-  "understanding",
-  "introducing",
-]);
+/** Unambiguous leading words that signal a process/how-to title. */
+const LEADING_PROCESS = new Set(["how", "from"]);
+
+/** Two coordinated gerunds name actions rather than one technical subject. */
+const LEADING_COORDINATED_ACTIONS = /^[a-z]+ing\s+and\s+[a-z]+ing\b/i;
 
 const firstWord = (t: string): string => t.split(/\s+/)[0] ?? "";
 const lastWord = (t: string): string => t.split(/\s+/).pop() ?? "";
@@ -59,7 +32,10 @@ export function flagRunbookTitle(title: string): string | null {
   if (!t) return null;
 
   const lead = firstWord(t).toLowerCase().replace(/[^a-z]/g, "");
-  if (LEADING_PROCESS.has(lead)) {
+  if (
+    LEADING_PROCESS.has(lead) ||
+    LEADING_COORDINATED_ACTIONS.test(t)
+  ) {
     return `Title starts with the process word "${firstWord(t)}" — name the subject (a noun phrase), not the action. e.g. "Boot sequence", not "How npx codewiki boots".`;
   }
 

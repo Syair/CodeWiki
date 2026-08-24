@@ -476,6 +476,71 @@
       ]
     },
     {
+      "id": "01M0RVS35CSJBJV37WA2ECN0XP",
+      "slug": "agent-resolution-seam",
+      "path": "agent-resolution-seam.mdx",
+      "url": "/wiki/agent-resolution-seam--01M0RVS35CSJBJV37WA2ECN0XP",
+      "title": "Agent resolution seam",
+      "type": "module",
+      "purpose": "resolve.ts is the single seam every caller crosses to turn a catalog id (or no id at all) into an invokable Agent. It picks the requested agent or the first available one, rejects unknown/unconfigured agents and out-of-allowlist model and effort selections with neutral reasons t…",
+      "role": "content",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/lib/agents/resolve.ts",
+        "src/lib/agents/catalog.ts",
+        "src/lib/agents/credentials.ts",
+        "src/lib/agents/deepseek.ts",
+        "src/lib/agents/agent.ts",
+        "src/lib/agents/capacity.ts",
+        "src/lib/agents/metered.ts",
+        "src/lib/agents/detect.ts",
+        "src/lib/agents/detect-cache.ts",
+        "src/app/api/http.ts"
+      ],
+      "symbols": [
+        "src/app/api/http.ts#requireAgent",
+        "src/lib/agents/agent.ts#createCliAgent",
+        "src/lib/agents/capacity.ts#capacityLimitedAgent",
+        "src/lib/agents/capacity.ts#configuredAgentCapacity",
+        "src/lib/agents/catalog.ts#effortArgsFor",
+        "src/lib/agents/catalog.ts#modelArgsFor",
+        "src/lib/agents/credentials.ts#getDeepSeekCredential",
+        "src/lib/agents/deepseek.ts#createDeepSeekAgent",
+        "src/lib/agents/detect-cache.ts#detectAgents",
+        "src/lib/agents/detect.ts#AgentStatus",
+        "src/lib/agents/metered.ts#meteredAgent",
+        "src/lib/agents/resolve.ts#AgentPolicy",
+        "src/lib/agents/resolve.ts#ResolveAgentInput",
+        "src/lib/agents/resolve.ts#ResolveAgentResult",
+        "src/lib/agents/resolve.ts#bind",
+        "src/lib/agents/resolve.ts#bounded",
+        "src/lib/agents/resolve.ts#resolveAgent"
+      ],
+      "files": [
+        "src/lib/agents/resolve.ts"
+      ],
+      "lines": [],
+      "capabilities": [
+        {
+          "path": "src/lib/agents/resolve.ts",
+          "symbol": "resolveAgent",
+          "purpose": "get a usable coding agent by id, or the first available one, with the model and effort choice validated and capacity plus metering already applied",
+          "status": "exported",
+          "body_hash": "4f1d503a880e7b1f",
+          "signature_hash": "7e0f8392c00120f8"
+        },
+        {
+          "path": "src/app/api/http.ts",
+          "symbol": "requireAgent",
+          "purpose": "resolve an agent inside an API route and throw the right HTTP status (404/400/409) when it can't be resolved",
+          "status": "exported",
+          "body_hash": "d1eafabff477c5ab",
+          "signature_hash": "f7ab1531fc097a11"
+        }
+      ]
+    },
+    {
       "id": "01KYY67KX6TQVYC9AP026WZGQE",
       "slug": "ambiguity-components",
       "path": "ambiguity-components.mdx",
@@ -2376,6 +2441,82 @@
       ]
     },
     {
+      "id": "01M0RVW3Q110HJ2ZXTZKR0DWFE",
+      "slug": "consolidation-judge",
+      "path": "consolidation-judge.mdx",
+      "url": "/wiki/consolidation-judge--01M0RVW3Q110HJ2ZXTZKR0DWFE",
+      "title": "Consolidation judge",
+      "type": "module",
+      "purpose": "The consolidation detector in `consolidate.ts` is deliberately dumb — pure reference-overlap arithmetic — which makes it auditable but blind to meaning. `consolidate-judge.ts` is the semantic layer between that heuristic and the human reviewer: it flattens an enriched proposal i…",
+      "role": "content",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/lib/wiki/consolidate-judge.ts",
+        "src/lib/wiki/consolidate.ts",
+        "src/lib/wiki/agent-json.ts",
+        "src/app/api/consolidate/route.ts"
+      ],
+      "symbols": [
+        "src/lib/wiki/agent-json.ts#generateValidatedJson",
+        "src/lib/wiki/consolidate-judge.ts#CandidateVerdict",
+        "src/lib/wiki/consolidate-judge.ts#JudgeOutcome",
+        "src/lib/wiki/consolidate-judge.ts#JudgePlanRawSchema",
+        "src/lib/wiki/consolidate-judge.ts#buildJudgePrompt",
+        "src/lib/wiki/consolidate-judge.ts#handleFor",
+        "src/lib/wiki/consolidate-judge.ts#judgeCandidates",
+        "src/lib/wiki/consolidate-judge.ts#judgeConsolidation",
+        "src/lib/wiki/consolidate-judge.ts#mergeLine",
+        "src/lib/wiki/consolidate-judge.ts#reparentLine",
+        "src/lib/wiki/consolidate-judge.ts#shelfPhrase",
+        "src/lib/wiki/consolidate-judge.ts#validateJudgePlan",
+        "src/lib/wiki/consolidate.ts#EnrichedMerge",
+        "src/lib/wiki/consolidate.ts#EnrichedProposal",
+        "src/lib/wiki/consolidate.ts#EnrichedReparent",
+        "src/lib/wiki/consolidate.ts#PageRef"
+      ],
+      "files": [
+        "src/lib/wiki/consolidate-judge.ts"
+      ],
+      "lines": [
+        "src/app/api/consolidate/route.ts#L128-144"
+      ],
+      "capabilities": [
+        {
+          "path": "src/lib/wiki/consolidate-judge.ts",
+          "symbol": "judgeConsolidation",
+          "purpose": "ask an AI agent to sanity-check proposed page merges and re-parents by meaning, returning endorse/flag verdicts",
+          "status": "exported",
+          "body_hash": "833bc65482c8f661",
+          "signature_hash": "91c4726211f38f1d"
+        },
+        {
+          "path": "src/lib/wiki/consolidate-judge.ts",
+          "symbol": "judgeCandidates",
+          "purpose": "flatten a consolidation proposal into a numbered candidate list with stable short handles for prompting",
+          "status": "exported",
+          "body_hash": "0126ab9ae50e16eb",
+          "signature_hash": "36063435a52a95ce"
+        },
+        {
+          "path": "src/lib/wiki/consolidate-judge.ts",
+          "symbol": "buildJudgePrompt",
+          "purpose": "build the semantic review prompt for consolidation candidates, including the retry block listing previous validation errors",
+          "status": "exported",
+          "body_hash": "6df26d5edf84c3c8",
+          "signature_hash": "2a55470852b9f011"
+        },
+        {
+          "path": "src/lib/wiki/consolidate-judge.ts",
+          "symbol": "validateJudgePlan",
+          "purpose": "check an agent's judgement list covers every candidate exactly once with a reason on each flag, returning readable error strings",
+          "status": "exported",
+          "body_hash": "a74ac5a257edacf6",
+          "signature_hash": "8e02b8e0c12f867b"
+        }
+      ]
+    },
+    {
       "id": "01KWBCRCMDE2QMZME7FGCYFB0D",
       "slug": "consolidation-merge-re-parent-discard",
       "path": "consolidation-merge-re-parent-discard.mdx",
@@ -3696,6 +3837,56 @@
       ]
     },
     {
+      "id": "01M0RVW1QWK4DH3BD6JWRTXZFK",
+      "slug": "drift-sweep-page-selection",
+      "path": "drift-sweep-page-selection.mdx",
+      "url": "/wiki/drift-sweep-page-selection--01M0RVW1QWK4DH3BD6JWRTXZFK",
+      "title": "Drift sweep Page selection",
+      "type": "module",
+      "purpose": "sweep.ts is the single entrance to the expensive part of drift detection: read every cited file once, parse it once, diff each distinct baseline once, and roll the verdicts up per Page. Before COD-170 that pipeline was reachable four ways, each caller assembling its own FileCach…",
+      "role": "content",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/lib/drift/sweep.ts",
+        "src/lib/drift/check.ts",
+        "src/lib/drift/affected.ts",
+        "src/lib/drift/index.ts"
+      ],
+      "symbols": [
+        "src/lib/drift/affected.ts#checkDriftForPaths",
+        "src/lib/drift/check.ts#FileCache",
+        "src/lib/drift/check.ts#checkAllPagesDetailed",
+        "src/lib/drift/check.ts#checkAllPagesDetailedCached",
+        "src/lib/drift/sweep.ts#DriftSelection",
+        "src/lib/drift/sweep.ts#DriftSweepInput",
+        "src/lib/drift/sweep.ts#DriftSweepResult",
+        "src/lib/drift/sweep.ts#citingSlugs",
+        "src/lib/drift/sweep.ts#narrowToPaths",
+        "src/lib/drift/sweep.ts#posix",
+        "src/lib/drift/sweep.ts#readSelected",
+        "src/lib/drift/sweep.ts#resolveTargets",
+        "src/lib/drift/sweep.ts#runSweep",
+        "src/lib/drift/sweep.ts#sweepDrift"
+      ],
+      "files": [
+        "src/lib/drift/sweep.ts"
+      ],
+      "lines": [
+        "src/lib/drift/index.ts#L18-23"
+      ],
+      "capabilities": [
+        {
+          "path": "src/lib/drift/sweep.ts",
+          "symbol": "sweepDrift",
+          "purpose": "run drift detection over a chosen set of wiki pages — all pages, named slugs, pages citing given source files, or pages citing uncommitted changes",
+          "status": "exported",
+          "body_hash": "d0962b6c8a7b9026",
+          "signature_hash": "c6c9d4b46b68af1d"
+        }
+      ]
+    },
+    {
       "id": "01KY8RM68ERTQ97SQXYV767NPP",
       "slug": "dropdownmenu-component-family",
       "path": "dropdownmenu-component-family.mdx",
@@ -4373,6 +4564,57 @@
           "status": "exported",
           "body_hash": "396a5eca0c4ad341",
           "signature_hash": "4f53b4c3e97d993e"
+        }
+      ]
+    },
+    {
+      "id": "01M0RVYT1MXB0F2VBE8SHN012E",
+      "slug": "generationprogress",
+      "path": "generationprogress.mdx",
+      "url": "/wiki/generationprogress--01M0RVYT1MXB0F2VBE8SHN012E",
+      "title": "GenerationProgress",
+      "type": "module",
+      "purpose": "GenerationProgress is the single progress body that both the generate and regenerate modals render while a page-generation run streams. It is a pure presentational client component over one GenProgress snapshot: a status card whose border, icon, and text colour switch on the err…",
+      "role": "content",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/components/wiki/generation-progress.tsx",
+        "src/lib/wiki/gen-events.ts",
+        "src/components/wiki/generate-modal.tsx",
+        "src/components/wiki/regenerate-modal.tsx"
+      ],
+      "symbols": [
+        "src/components/wiki/generate-modal.tsx#GenerateModal",
+        "src/components/wiki/generation-progress.tsx#GenerationProgress",
+        "src/lib/wiki/gen-events.ts#GEN_PHASE_LABELS",
+        "src/lib/wiki/gen-events.ts#GenProgress",
+        "src/lib/wiki/gen-events.ts#GenUiPhase",
+        "src/lib/wiki/gen-events.ts#INITIAL_GEN_PROGRESS",
+        "src/lib/wiki/gen-events.ts#reduceGenEvent"
+      ],
+      "files": [
+        "src/components/wiki/generation-progress.tsx"
+      ],
+      "lines": [
+        "src/components/wiki/regenerate-modal.tsx#L192-202"
+      ],
+      "capabilities": [
+        {
+          "path": "src/components/wiki/generation-progress.tsx",
+          "symbol": "GenerationProgress",
+          "purpose": "render live agent generation progress — phase status card, attempt count, error text and streaming stdout console with autoscroll",
+          "status": "exported",
+          "body_hash": "c52cac1b71c0371f",
+          "signature_hash": "9151aa99708794de"
+        },
+        {
+          "path": "src/lib/wiki/gen-events.ts",
+          "symbol": "reduceGenEvent",
+          "purpose": "fold one streamed generation event into the progress state used by a progress UI",
+          "status": "exported",
+          "body_hash": "c748eca6f33c2387",
+          "signature_hash": "6179441a924d336d"
         }
       ]
     },
@@ -5230,6 +5472,99 @@
         "vitest.config.ts#L24-31"
       ],
       "capabilities": []
+    },
+    {
+      "id": "01M0RVRHHH7548MG9W9SKYR5KD",
+      "slug": "lag",
+      "path": "lag.mdx",
+      "url": "/wiki/lag--01M0RVRHHH7548MG9W9SKYR5KD",
+      "title": "Lag",
+      "type": "flow",
+      "purpose": "Lag is CodeWiki's second freshness signal beside Drift: how many Trunk commits have touched a Page's cited files since its Freshness anchor, and over what span. This page follows the whole computation and documents the pure, client-safe surface every consumer depends on — TrunkO…",
+      "role": "content",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/lib/wiki/lag.ts",
+        "src/lib/git.ts",
+        "src/lib/wiki/lag-trunk.ts",
+        "src/lib/wiki/policy.ts",
+        "src/lib/wiki/freshness-verdict.ts"
+      ],
+      "symbols": [
+        "src/lib/git.ts#TrunkCommit",
+        "src/lib/wiki/freshness-verdict.ts#FreshnessVerdict",
+        "src/lib/wiki/lag-trunk.ts#buildTrunkOrder",
+        "src/lib/wiki/lag-trunk.ts#computeWikiLag",
+        "src/lib/wiki/lag.ts#PageLag",
+        "src/lib/wiki/lag.ts#TrunkOrder",
+        "src/lib/wiki/lag.ts#formatLag",
+        "src/lib/wiki/lag.ts#formatSpan",
+        "src/lib/wiki/lag.ts#indexTrunkOrder",
+        "src/lib/wiki/lag.ts#positionOf",
+        "src/lib/wiki/lag.ts#projectPageLag",
+        "src/lib/wiki/policy.ts#FreshnessThresholds"
+      ],
+      "files": [],
+      "lines": [],
+      "capabilities": [
+        {
+          "path": "src/lib/wiki/lag.ts",
+          "symbol": "projectPageLag",
+          "purpose": "count how many git commits touched a page's cited files since a given commit, and over what time span",
+          "status": "exported",
+          "body_hash": "f4da5b9dd983052f",
+          "signature_hash": "42d6e4d0e83bcc8a"
+        },
+        {
+          "path": "src/lib/wiki/lag.ts",
+          "symbol": "indexTrunkOrder",
+          "purpose": "build a newest-first commit list with a sha-to-position lookup map from raw git history",
+          "status": "exported",
+          "body_hash": "be3088972c412753",
+          "signature_hash": "380dad5d1fa8e5df"
+        },
+        {
+          "path": "src/lib/wiki/lag.ts",
+          "symbol": "positionOf",
+          "purpose": "find a short or full commit sha's index in a commit order, matching by prefix",
+          "status": "exported",
+          "body_hash": "bad2cc6ff9545088",
+          "signature_hash": "fa4ff9f5e4062614"
+        },
+        {
+          "path": "src/lib/wiki/lag.ts",
+          "symbol": "formatSpan",
+          "purpose": "turn a duration in milliseconds into a rough human label like \"3 weeks\" or \"5 months\"",
+          "status": "exported",
+          "body_hash": "c6ed3d877c976c6f",
+          "signature_hash": "a4591ad6eafe0400"
+        },
+        {
+          "path": "src/lib/wiki/lag.ts",
+          "symbol": "formatLag",
+          "purpose": "render a commit count plus time span as readable text such as \"47 commits over 3 weeks\"",
+          "status": "exported",
+          "body_hash": "c988a4a3585ab9f6",
+          "signature_hash": "4af00beaf0edeb36"
+        },
+        {
+          "path": "src/lib/wiki/lag-trunk.ts",
+          "symbol": "computeWikiLag",
+          "purpose": "compute commit churn since each page's anchor for a whole corpus in a single git pass",
+          "status": "exported",
+          "body_hash": "6ef0350e0b80fd7f",
+          "signature_hash": "3c43edcd49878bad"
+        },
+        {
+          "path": "src/lib/wiki/lag-trunk.ts",
+          "symbol": "buildTrunkOrder",
+          "purpose": "read the trunk branch's first-parent commit history deep enough to place a set of commit shas",
+          "status": "exported",
+          "body_hash": "190fbe48a3b0548d",
+          "signature_hash": "b742c688236e76dd"
+        }
+      ]
     },
     {
       "id": "01KWBD0M78DAZ7PTKXF46MTHV4",
@@ -6801,6 +7136,127 @@
           "status": "exported",
           "body_hash": "8642047f267456ed",
           "signature_hash": "62c3deb76ba33523"
+        }
+      ]
+    },
+    {
+      "id": "01M0RW0Y682TDS5V4ZX965STVX",
+      "slug": "page-body-prose-search",
+      "path": "page-body-prose-search.mdx",
+      "url": "/wiki/page-body-prose-search--01M0RW0Y682TDS5V4ZX965STVX",
+      "title": "Page-body prose search",
+      "type": "module",
+      "purpose": "Reader search in CodeWiki has two halves. The metadata half (titles, H2 headings, cited Reference labels) ships to the client and rescores per keystroke; the prose half cannot, because a wiki's authored bodies run several times larger than the 512 KB cap that makes shipping the…",
+      "role": "content",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/lib/wiki/body-search.ts",
+        "src/lib/wiki/search-index.ts",
+        "src/lib/wiki/text-fold.ts",
+        "src/lib/wiki/validate.ts",
+        "src/app/api/search-body/route.ts"
+      ],
+      "symbols": [
+        "src/lib/wiki/body-search.ts#bestBlock",
+        "src/lib/wiki/body-search.ts#bodyQueryTokens",
+        "src/lib/wiki/body-search.ts#boundaryTokens",
+        "src/lib/wiki/body-search.ts#compareScored",
+        "src/lib/wiki/body-search.ts#loadPageBodyCorpus",
+        "src/lib/wiki/body-search.ts#normalizeProse",
+        "src/lib/wiki/body-search.ts#occurrences",
+        "src/lib/wiki/body-search.ts#pageBodyDocument",
+        "src/lib/wiki/body-search.ts#pageBodyHits",
+        "src/lib/wiki/body-search.ts#passageAround",
+        "src/lib/wiki/body-search.ts#proseBlocks",
+        "src/lib/wiki/body-search.ts#searchPageBodies",
+        "src/lib/wiki/body-search.ts#stripMarkupOutsideCode",
+        "src/lib/wiki/body-search.ts#tightestWindow",
+        "src/lib/wiki/body-search.ts#withoutFencedCode",
+        "src/lib/wiki/search-index.ts#pageCorpusFingerprint",
+        "src/lib/wiki/text-fold.ts#foldCase",
+        "src/lib/wiki/validate.ts#scannableBodyLines"
+      ],
+      "files": [
+        "src/app/api/search-body/route.ts",
+        "src/lib/wiki/body-search.ts"
+      ],
+      "lines": [
+        "src/lib/wiki/body-search.ts#L34-55",
+        "src/lib/wiki/search-index.ts#L26-26"
+      ],
+      "capabilities": [
+        {
+          "path": "src/lib/wiki/body-search.ts",
+          "symbol": "pageBodyHits",
+          "purpose": "full-text search the wiki's page bodies for a query and get back the best matching passage per page",
+          "status": "exported",
+          "body_hash": "e8f5d37a7f65a920",
+          "signature_hash": "01e7f4dcf6067009"
+        },
+        {
+          "path": "src/lib/wiki/body-search.ts",
+          "symbol": "searchPageBodies",
+          "purpose": "rank already-parsed page documents against a query string and return snippets, no disk access",
+          "status": "exported",
+          "body_hash": "588f0e9a36147dd1",
+          "signature_hash": "91aa9cbe7d958f22"
+        },
+        {
+          "path": "src/lib/wiki/body-search.ts",
+          "symbol": "loadPageBodyCorpus",
+          "purpose": "load and cache every page's parsed prose for a wiki directory, rebuilding only when files change",
+          "status": "exported",
+          "body_hash": "3742a125f6d0e6a5",
+          "signature_hash": "e22c2c85bda98b57"
+        },
+        {
+          "path": "src/lib/wiki/body-search.ts",
+          "symbol": "proseBlocks",
+          "purpose": "split a Markdown/MDX body into plain-text paragraph blocks tagged with the heading they sit under",
+          "status": "exported",
+          "body_hash": "e7610205b047bc77",
+          "signature_hash": "7c099e673353017e"
+        },
+        {
+          "path": "src/lib/wiki/body-search.ts",
+          "symbol": "pageBodyDocument",
+          "purpose": "reduce a loaded wiki page to its searchable prose blocks, skipping unparseable pages",
+          "status": "exported",
+          "body_hash": "a4923b4eb005e97b",
+          "signature_hash": "475a985b944a47c7"
+        },
+        {
+          "path": "src/lib/wiki/body-search.ts",
+          "symbol": "bodyQueryTokens",
+          "purpose": "turn a raw search query into case-folded, length-bounded search tokens",
+          "status": "exported",
+          "body_hash": "de19e27b9c6f905d",
+          "signature_hash": "73200d473c17fb5c"
+        },
+        {
+          "path": "src/lib/wiki/body-search.ts",
+          "symbol": "stripMarkupOutsideCode",
+          "purpose": "remove JSX/HTML tags from Markdown text while keeping inline-code spans intact",
+          "status": "internal",
+          "body_hash": "bbae901b128e3c10",
+          "signature_hash": "702862d2d68d5217"
+        },
+        {
+          "path": "src/lib/wiki/body-search.ts",
+          "symbol": "normalizeProse",
+          "purpose": "strip Markdown syntax from one line to get clean readable plain text",
+          "status": "internal",
+          "body_hash": "5a35c252faa33209",
+          "signature_hash": "1417e95c1bdb9929"
+        },
+        {
+          "path": "src/lib/wiki/body-search.ts",
+          "symbol": "passageAround",
+          "purpose": "cut a snippet of text centered on a match, snapped to word boundaries with ellipses",
+          "status": "internal",
+          "body_hash": "b5d2ac079877382b",
+          "signature_hash": "850331dd9c826c1f"
         }
       ]
     },
@@ -11686,6 +12142,80 @@
       ]
     },
     {
+      "id": "01M0RVYP73QWQ8T770ZEESBN3H",
+      "slug": "the-freshness-verdict",
+      "path": "the-freshness-verdict.mdx",
+      "url": "/wiki/the-freshness-verdict--01M0RVYP73QWQ8T770ZEESBN3H",
+      "title": "The freshness verdict",
+      "type": "flow",
+      "purpose": "Every CodeWiki surface that talks about a Page's freshness — the reader banner, the drift dashboard, bulk-refresh eligibility — used to answer \"what should I do about it\" for itself, and they disagreed. This page documents the single pure decision function that now answers it on…",
+      "role": "content",
+      "parent": null,
+      "provenance": "outline",
+      "references": [
+        "src/lib/wiki/freshness-verdict.ts",
+        "src/lib/wiki/lag.ts",
+        "src/lib/wiki/policy.ts",
+        "src/lib/wiki/drift-payload.ts",
+        "src/lib/drift/classify.ts",
+        "src/app/(app)/wiki/[slug]/page.tsx"
+      ],
+      "symbols": [
+        "src/lib/drift/classify.ts#RefStatus",
+        "src/lib/wiki/drift-payload.ts#driftDashboardPages",
+        "src/lib/wiki/freshness-verdict.ts#FreshnessInput",
+        "src/lib/wiki/freshness-verdict.ts#FreshnessTone",
+        "src/lib/wiki/freshness-verdict.ts#FreshnessVerdict",
+        "src/lib/wiki/freshness-verdict.ts#RepairAction",
+        "src/lib/wiki/freshness-verdict.ts#churn",
+        "src/lib/wiki/freshness-verdict.ts#freshnessVerdict",
+        "src/lib/wiki/freshness-verdict.ts#others",
+        "src/lib/wiki/lag.ts#PageLag",
+        "src/lib/wiki/lag.ts#formatLag",
+        "src/lib/wiki/policy.ts#DEFAULT_FRESHNESS_THRESHOLDS",
+        "src/lib/wiki/policy.ts#FreshnessThresholds",
+        "src/lib/wiki/policy.ts#resolveFreshnessThresholds"
+      ],
+      "files": [],
+      "lines": [
+        "src/app/(app)/wiki/[slug]/page.tsx#L105-120"
+      ],
+      "capabilities": [
+        {
+          "path": "src/lib/wiki/freshness-verdict.ts",
+          "symbol": "freshnessVerdict",
+          "purpose": "decide what a user should do about a documentation page's staleness — turn drift status, stale citation ratio, and commit lag into a tone, headline, explanation, and recommended repair action",
+          "status": "exported",
+          "body_hash": "7d0ea63aa77e65d2",
+          "signature_hash": "8f3120c03c6ae432"
+        },
+        {
+          "path": "src/lib/wiki/lag.ts",
+          "symbol": "formatLag",
+          "purpose": "format a commit-lag count and time span as human prose like \"12 commits over 3 days\" or \"up to date with trunk\"",
+          "status": "exported",
+          "body_hash": "c988a4a3585ab9f6",
+          "signature_hash": "4af00beaf0edeb36"
+        },
+        {
+          "path": "src/lib/wiki/policy.ts",
+          "symbol": "resolveFreshnessThresholds",
+          "purpose": "read the wiki's configured stale-ratio and lag thresholds from policy.json, falling back to defaults",
+          "status": "exported",
+          "body_hash": "889526c9e9f6e5f1",
+          "signature_hash": "26914d61682841ea"
+        },
+        {
+          "path": "src/lib/wiki/drift-payload.ts",
+          "symbol": "driftDashboardPages",
+          "purpose": "build the compact drift dashboard rows, attaching each page's freshness verdict before dropping its fresh citations",
+          "status": "exported",
+          "body_hash": "f6135ed3304542c0",
+          "signature_hash": "33eb300da9b107e5"
+        }
+      ]
+    },
+    {
       "id": "01KX7PD0SN8MZES3NAE9PHAPDB",
       "slug": "the-global-write-lock",
       "path": "the-global-write-lock.mdx",
@@ -12934,6 +13464,7 @@
   "byFile": {
     "src/lib/agents/capacity.ts": [
       "01KY3X2XCHH178DZBVGFABW9BJ",
+      "01M0RVS35CSJBJV37WA2ECN0XP",
       "01KXG6CNV8A4C5QAS6A7W25KF9",
       "01KY3X0G6T932G2RKGZ71SZCEM"
     ],
@@ -12941,6 +13472,7 @@
       "01KY3X2XCHH178DZBVGFABW9BJ",
       "01KYY74C0H768G42C9Z747NKJN",
       "01M0JDESCY6E0K19J5MXSDME20",
+      "01M0RVS35CSJBJV37WA2ECN0XP",
       "01M0JN6G4JET70M1GE4XPV197E",
       "01KYY6E14JQ7JCWDMSCCMVZMZN",
       "01M0KP6P3WM20TEH6VNBHE8C8J"
@@ -12996,11 +13528,13 @@
     ],
     "src/lib/drift/affected.ts": [
       "01KX7P6G7Y1PB2GNNT7P5K5CAD",
+      "01M0RVW1QWK4DH3BD6JWRTXZFK",
       "01M06QZPTZTM52FQW0SFYF1XJH"
     ],
     "src/lib/git.ts": [
       "01KX7P6G7Y1PB2GNNT7P5K5CAD",
       "01KYYE93TFRK779Z21AE6E1PJV",
+      "01M0RVRHHH7548MG9W9SKYR5KD",
       "01KYYEMJ5H11PHB4AFTB7CEN7P",
       "01M06QZPTZTM52FQW0SFYF1XJH",
       "01KXMSHZZGG5GQJE6D3QJYXHSN"
@@ -13010,6 +13544,7 @@
       "01KVVYDD0YWJA7JY7GRH11WMQJ",
       "01M0KQRRBQ1SR3RGNCQAK64XPC",
       "01KWBCJE04AQZGX646JX055AN4",
+      "01M0RVW1QWK4DH3BD6JWRTXZFK",
       "01M07377J65QPQX4GZAB5V55QT",
       "01KYHB003TTJ4GDXGDAACGH3GS",
       "01M0JD3BE53C6DT5D74ZCYXRD2",
@@ -13022,6 +13557,7 @@
       "01KWBCJE04AQZGX646JX055AN4",
       "01KYHAZVP7PXXGBXGYKAZGMPEJ",
       "01M0JD3BE53C6DT5D74ZCYXRD2",
+      "01M0RVYP73QWQ8T770ZEESBN3H",
       "01KY53WBJW354DVRKYPXT4HJ1J",
       "01KXMSHZZGG5GQJE6D3QJYXHSN"
     ],
@@ -13045,15 +13581,18 @@
     ],
     "src/lib/agents/credentials.ts": [
       "01KYY74C0H768G42C9Z747NKJN",
+      "01M0RVS35CSJBJV37WA2ECN0XP",
       "01KYY6ACZ91J19E5S54F8GMYC1"
     ],
     "src/lib/agents/deepseek.ts": [
       "01KYY74C0H768G42C9Z747NKJN",
+      "01M0RVS35CSJBJV37WA2ECN0XP",
       "01KYY6E14JQ7JCWDMSCCMVZMZN",
       "01KYY6ACZ91J19E5S54F8GMYC1"
     ],
     "src/lib/agents/detect.ts": [
       "01KYY74C0H768G42C9Z747NKJN",
+      "01M0RVS35CSJBJV37WA2ECN0XP",
       "01M0JN6G4JET70M1GE4XPV197E",
       "01KYY6ACZ91J19E5S54F8GMYC1",
       "01M0JGPMEZRZ7HZXCNJ0SPAS9Z"
@@ -13070,6 +13609,7 @@
     ],
     "src/lib/agents/metered.ts": [
       "01KYY74C0H768G42C9Z747NKJN",
+      "01M0RVS35CSJBJV37WA2ECN0XP",
       "01KYHB003TTJ4GDXGDAACGH3GS",
       "01KY3X0G6T932G2RKGZ71SZCEM",
       "01KXG5Z8MXKP5C73ZDP4061BE7"
@@ -13077,16 +13617,19 @@
     "src/lib/agents/catalog.ts": [
       "01KYY74C0H768G42C9Z747NKJN",
       "01KY3W7ERDJ41J7TE05HR656M9",
+      "01M0RVS35CSJBJV37WA2ECN0XP",
       "01M0JN6G4JET70M1GE4XPV197E",
       "01KYY6ACZ91J19E5S54F8GMYC1",
       "01KVVYE87WH82JZ5H6F9FZ3025",
       "01M0JGPMEZRZ7HZXCNJ0SPAS9Z"
     ],
     "src/lib/agents/detect-cache.ts": [
-      "01KYY74C0H768G42C9Z747NKJN"
+      "01KYY74C0H768G42C9Z747NKJN",
+      "01M0RVS35CSJBJV37WA2ECN0XP"
     ],
     "src/lib/agents/resolve.ts": [
-      "01KYY74C0H768G42C9Z747NKJN"
+      "01KYY74C0H768G42C9Z747NKJN",
+      "01M0RVS35CSJBJV37WA2ECN0XP"
     ],
     "src/lib/agents/preferences.ts": [
       "01KY53ZTH3CF6JXJB9RA0NDF43",
@@ -13106,6 +13649,7 @@
     ],
     "src/lib/wiki/gen-events.ts": [
       "01KY53ZTH3CF6JXJB9RA0NDF43",
+      "01M0RVYT1MXB0F2VBE8SHN012E",
       "01KY3W4NWFT9NSM33KS3N05MF2",
       "01M06QZPTZ65XJVVZQY5K00FNF",
       "01KWBCFNGSTZC2VHQZ77Z1T5WE"
@@ -13143,11 +13687,13 @@
     ],
     "src/components/wiki/generate-modal.tsx": [
       "01KY3W7ERDJ41J7TE05HR656M9",
+      "01M0RVYT1MXB0F2VBE8SHN012E",
       "01M06QZPTZ65XJVVZQY5K00FNF",
       "01KXKNZBMNNMFZ63STM3RQ189V"
     ],
     "src/components/wiki/regenerate-modal.tsx": [
       "01KY3W7ERDJ41J7TE05HR656M9",
+      "01M0RVYT1MXB0F2VBE8SHN012E",
       "01M06QZPTZ65XJVVZQY5K00FNF"
     ],
     "src/app/(app)/layout.tsx": [
@@ -13172,6 +13718,16 @@
       "01KY402KXATNCYQ2HZXBJW7Z5J",
       "01KWBCFNGSTZC2VHQZ77Z1T5WE",
       "01M06QZPTZ4Z76YF8ABYC52NNP"
+    ],
+    "src/app/api/http.ts": [
+      "01M0RVS35CSJBJV37WA2ECN0XP",
+      "01KYYE93TFRK779Z21AE6E1PJV",
+      "01KY53WYP1NDT02332VC8SVJDS",
+      "01KY8RQR2F77RVVKAF153RSPEV",
+      "01KYHB003TTJ4GDXGDAACGH3GS",
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1",
+      "01KXKNXXSR0B2AQ5E1JKSD7QA4",
+      "01KX7PFTF5QT3WD73FKF16206N"
     ],
     "src/lib/wiki/merge-plan.ts": [
       "01KYY67KX6TQVYC9AP026WZGQE",
@@ -13229,6 +13785,7 @@
     ],
     "src/lib/wiki/search-index.ts": [
       "01KVX7VWB4F86C0BWZD2EKVRKK",
+      "01M0RW0Y682TDS5V4ZX965STVX",
       "01KY3W0MQ3AHT9690ES01CPEYA"
     ],
     "src/lib/wiki/search-payload.ts": [
@@ -13240,7 +13797,8 @@
       "01KVX7VWB4F86C0BWZD2EKVRKK"
     ],
     "src/lib/wiki/body-search.ts": [
-      "01KVX7VWB4F86C0BWZD2EKVRKK"
+      "01KVX7VWB4F86C0BWZD2EKVRKK",
+      "01M0RW0Y682TDS5V4ZX965STVX"
     ],
     "src/lib/wiki/code-graph/cluster.ts": [
       "01KWBCRZ4SDTJPMEAMWSX51ECK",
@@ -13562,7 +14120,8 @@
     ],
     "src/lib/drift/index.ts": [
       "01KXMSHJRAGH2W6CBJQZMQPT8G",
-      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4",
+      "01M0RVW1QWK4DH3BD6JWRTXZFK"
     ],
     "src/components/ui/button.tsx": [
       "01KXMYMSMH55YZQBJDS1FN5CNV",
@@ -13667,15 +14226,6 @@
       "01KWBCZBANEXPN4CHEKSN0NXC0",
       "01KYYEX1MDYJMHRFA2Q4W18TZK"
     ],
-    "src/app/api/http.ts": [
-      "01KYYE93TFRK779Z21AE6E1PJV",
-      "01KY53WYP1NDT02332VC8SVJDS",
-      "01KY8RQR2F77RVVKAF153RSPEV",
-      "01KYHB003TTJ4GDXGDAACGH3GS",
-      "01KVX7S6KA3MNBGNRK2X2CTZJ1",
-      "01KXKNXXSR0B2AQ5E1JKSD7QA4",
-      "01KX7PFTF5QT3WD73FKF16206N"
-    ],
     "src/lib/wiki/category-rollup.ts": [
       "01KYYE93TFRK779Z21AE6E1PJV",
       "01M0K7AXZCEAEYX69V0ZSNXF8W",
@@ -13683,6 +14233,7 @@
     ],
     "src/lib/wiki/agent-json.ts": [
       "01KYYE93TFRK779Z21AE6E1PJV",
+      "01M0RVW3Q110HJ2ZXTZKR0DWFE",
       "01M06QZPTZ3A5XDTPFZQC1PRG5",
       "01M0KP6P3WM20TEH6VNBHE8C8J",
       "01KYY5WHAFC336XR84EZMW2ACE",
@@ -13822,6 +14373,7 @@
     ],
     "src/lib/wiki/validate.ts": [
       "01KVVYDKKCYH7BVQH2V7XA6S04",
+      "01M0RW0Y682TDS5V4ZX965STVX",
       "01KXKQG9NYZMYFR8BXY97PVZBV",
       "01KY5427MA5HQ3DYVV3QVJAVBJ",
       "01M074G3PESJT52G9RM0RY5YD9",
@@ -13837,6 +14389,7 @@
     ],
     "src/lib/wiki/consolidate.ts": [
       "01KY3ZVYEA97ZTMSGQ36ZS0S32",
+      "01M0RVW3Q110HJ2ZXTZKR0DWFE",
       "01KWBCRCMDE2QMZME7FGCYFB0D",
       "01KXG64HG00VVK6Z5PQ1HM99AV",
       "01M06QZPTZ4Z76YF8ABYC52NNP"
@@ -13850,8 +14403,13 @@
     ],
     "src/app/api/consolidate/route.ts": [
       "01KY3ZVYEA97ZTMSGQ36ZS0S32",
+      "01M0RVW3Q110HJ2ZXTZKR0DWFE",
       "01KWBCRCMDE2QMZME7FGCYFB0D",
       "01KWBCVHEZAJFWGD4V9XQKK929"
+    ],
+    "src/lib/wiki/consolidate-judge.ts": [
+      "01M0RVW3Q110HJ2ZXTZKR0DWFE",
+      "01M06QZPTZ3A5XDTPFZQC1PRG5"
     ],
     "src/lib/wiki/discard.ts": [
       "01KWBCRCMDE2QMZME7FGCYFB0D",
@@ -14034,7 +14592,8 @@
     "src/lib/wiki/drift-payload.ts": [
       "01M0KQRRBQ1SR3RGNCQAK64XPC",
       "01KVVYD46Z0A7WJ5WEDWNKY9S4",
-      "01KWBCJE04AQZGX646JX055AN4"
+      "01KWBCJE04AQZGX646JX055AN4",
+      "01M0RVYP73QWQ8T770ZEESBN3H"
     ],
     "src/components/wiki/drift-dashboard.tsx": [
       "01M0KQRRBQ1SR3RGNCQAK64XPC",
@@ -14079,7 +14638,9 @@
       "01KY8R3278F9DVBCYAQNGC7KQA"
     ],
     "src/lib/wiki/lag.ts": [
-      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4",
+      "01M0RVRHHH7548MG9W9SKYR5KD",
+      "01M0RVYP73QWQ8T770ZEESBN3H"
     ],
     "src/app/(app)/wiki/[slug]/page.tsx": [
       "01KWBCJE04AQZGX646JX055AN4",
@@ -14090,12 +14651,17 @@
       "01KXKQG9NYZMYFR8BXY97PVZBV",
       "01M07377J65QPQX4GZAB5V55QT",
       "01KY541EPBQXTEFPWR5PKE9QN9",
+      "01M0RVYP73QWQ8T770ZEESBN3H",
       "01KYP814H849TDHKDYT6KS2RZK"
     ],
     "src/app/api/drift/route.ts": [
       "01KWBCJE04AQZGX646JX055AN4",
       "01KY2TZ2EWRWPDAZ9CDTW2FFEW",
       "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+    ],
+    "src/lib/drift/sweep.ts": [
+      "01M0RVW1QWK4DH3BD6JWRTXZFK",
+      "01M06QZPTZTM52FQW0SFYF1XJH"
     ],
     "src/components/ui/dropdown-menu.tsx": [
       "01KY8RM68ERTQ97SQXYV767NPP",
@@ -14142,9 +14708,6 @@
     "src/lib/wiki/scout-schema.ts": [
       "01M06QZPTZ3A5XDTPFZQC1PRG5",
       "01M0JNFGGQZHE7GRA6XDXR920G"
-    ],
-    "src/lib/wiki/consolidate-judge.ts": [
-      "01M06QZPTZ3A5XDTPFZQC1PRG5"
     ],
     "src/lib/wiki/proposal-status.ts": [
       "01M06QZPTZ3A5XDTPFZQC1PRG5"
@@ -14198,6 +14761,10 @@
       "01KVVYBRAN5G7VRZAWZ8GA52H4",
       "01KYHAZVP7PXXGBXGYKAZGMPEJ",
       "01M0JDB5Q8Q0J3CC121GMAD7F5"
+    ],
+    "src/components/wiki/generation-progress.tsx": [
+      "01M0RVYT1MXB0F2VBE8SHN012E",
+      "01M06QZPTZ65XJVVZQY5K00FNF"
     ],
     "src/app/(app)/wiki/graph/page.tsx": [
       "01KY402BA2KVY86F05JHWSQPFX",
@@ -14309,6 +14876,21 @@
       "01KY3VZ26G019TWVT4033J14W7",
       "01KY3VYSTGXNTGV4BRTSQSSHWD"
     ],
+    "src/lib/wiki/lag-trunk.ts": [
+      "01M0RVRHHH7548MG9W9SKYR5KD",
+      "01M06QZPTZTM52FQW0SFYF1XJH"
+    ],
+    "src/lib/wiki/policy.ts": [
+      "01M0RVRHHH7548MG9W9SKYR5KD",
+      "01M073F3YHJZ576XREGNEEDWB9",
+      "01M06QZPTZTM52FQW0SFYF1XJH",
+      "01M0RVYP73QWQ8T770ZEESBN3H"
+    ],
+    "src/lib/wiki/freshness-verdict.ts": [
+      "01M0RVRHHH7548MG9W9SKYR5KD",
+      "01M0RVYP73QWQ8T770ZEESBN3H",
+      "01M06QZPTZ9G0EZ35KK0S6NR1W"
+    ],
     "CONTEXT.md": [
       "01KWBD0M78DAZ7PTKXF46MTHV4",
       "01KXG64HG00VVK6Z5PQ1HM99AV"
@@ -14389,7 +14971,8 @@
       "01KX7PCYY8QTWB5N5RB4PSKZYM"
     ],
     "src/app/api/search-body/route.ts": [
-      "01KWBCYTBC6TSZMDKT09NVWG6F"
+      "01KWBCYTBC6TSZMDKT09NVWG6F",
+      "01M0RW0Y682TDS5V4ZX965STVX"
     ],
     "src/lib/wiki/capability-search.ts": [
       "01M0K7ZDFV096FVD6FHJY4QCWK",
@@ -14490,6 +15073,9 @@
       "01KYHBEB75RR2HTGQJY7GY23RB",
       "01KVX7S6KA3MNBGNRK2X2CTZJ1"
     ],
+    "src/lib/wiki/text-fold.ts": [
+      "01M0RW0Y682TDS5V4ZX965STVX"
+    ],
     "src/lib/wiki/prompts.ts": [
       "01KY5427MA5HQ3DYVV3QVJAVBJ",
       "01M06QZPTZ4T9C99QDX94B18FP",
@@ -14498,9 +15084,6 @@
     "src/components/wiki/sidebar-selection.ts": [
       "01M06QZPTZ4T9C99QDX94B18FP",
       "01KY3VYSTGXNTGV4BRTSQSSHWD"
-    ],
-    "src/components/wiki/generation-progress.tsx": [
-      "01M06QZPTZ65XJVVZQY5K00FNF"
     ],
     "src/components/wiki/use-generation.ts": [
       "01M06QZPTZ65XJVVZQY5K00FNF",
@@ -14538,10 +15121,6 @@
     ],
     "docs/adr/0007-generation-flow.md": [
       "01KY3W41KH92AEXSG11KV8DYRK"
-    ],
-    "src/lib/wiki/policy.ts": [
-      "01M073F3YHJZ576XREGNEEDWB9",
-      "01M06QZPTZTM52FQW0SFYF1XJH"
     ],
     "src/app/api/refresh/page/route.ts": [
       "01M06QZPTZ76DZ49KMX5567WM3",
@@ -14768,12 +15347,6 @@
       "01M06QZPTZTM52FQW0SFYF1XJH",
       "01M0JDB5Q8Q0J3CC121GMAD7F5"
     ],
-    "src/lib/drift/sweep.ts": [
-      "01M06QZPTZTM52FQW0SFYF1XJH"
-    ],
-    "src/lib/wiki/lag-trunk.ts": [
-      "01M06QZPTZTM52FQW0SFYF1XJH"
-    ],
     "src/lib/wiki/read.test.ts": [
       "01M0JCSSK6GXWFN06J1NKCJ1TC"
     ],
@@ -14821,9 +15394,6 @@
       "01KX7PFNH95EF42Y5ZBTCSN8FF",
       "01KYHDVCCWH24CX5RNN8QAG2VS"
     ],
-    "src/lib/wiki/freshness-verdict.ts": [
-      "01M06QZPTZ9G0EZ35KK0S6NR1W"
-    ],
     "src/lib/wiki/payload-budget.test.ts": [
       "01KYHDVCCWH24CX5RNN8QAG2VS"
     ]
@@ -14839,10 +15409,12 @@
     ],
     "src/lib/agents/capacity.ts#capacityLimitedAgent": [
       "01KY3X2XCHH178DZBVGFABW9BJ",
+      "01M0RVS35CSJBJV37WA2ECN0XP",
       "01KY3X0G6T932G2RKGZ71SZCEM"
     ],
     "src/lib/agents/capacity.ts#configuredAgentCapacity": [
-      "01KY3X2XCHH178DZBVGFABW9BJ"
+      "01KY3X2XCHH178DZBVGFABW9BJ",
+      "01M0RVS35CSJBJV37WA2ECN0XP"
     ],
     "src/lib/agents/capacity.ts#dispatch": [
       "01KY3X2XCHH178DZBVGFABW9BJ"
@@ -14874,7 +15446,8 @@
       "01KY3X0G6T932G2RKGZ71SZCEM"
     ],
     "src/lib/drift/affected.ts#checkDriftForPaths": [
-      "01KX7P6G7Y1PB2GNNT7P5K5CAD"
+      "01KX7P6G7Y1PB2GNNT7P5K5CAD",
+      "01M0RVW1QWK4DH3BD6JWRTXZFK"
     ],
     "src/lib/drift/check.ts#checkPageDrift": [
       "01KX7P6G7Y1PB2GNNT7P5K5CAD",
@@ -14887,6 +15460,7 @@
       "01KX7P6G7Y1PB2GNNT7P5K5CAD",
       "01M0KQRRBQ1SR3RGNCQAK64XPC",
       "01KWBCJE04AQZGX646JX055AN4",
+      "01M0RVYP73QWQ8T770ZEESBN3H",
       "01KY53WBJW354DVRKYPXT4HJ1J"
     ],
     "src/lib/git.ts#GitPort": [
@@ -15012,6 +15586,7 @@
     ],
     "src/components/wiki/generate-modal.tsx#GenerateModal": [
       "01KY3W7ERDJ41J7TE05HR656M9",
+      "01M0RVYT1MXB0F2VBE8SHN012E",
       "01M06QZPTZ65XJVVZQY5K00FNF",
       "01KXKNZBMNNMFZ63STM3RQ189V"
     ],
@@ -15042,6 +15617,7 @@
     ],
     "src/lib/agents/agent.ts#createCliAgent": [
       "01M0JDESCY6E0K19J5MXSDME20",
+      "01M0RVS35CSJBJV37WA2ECN0XP",
       "01M0JN6G4JET70M1GE4XPV197E",
       "01M0KP6P3WM20TEH6VNBHE8C8J"
     ],
@@ -15059,6 +15635,60 @@
     ],
     "src/lib/agents/collect.ts#MAX_STDOUT_CHARS": [
       "01M0JDESCY6E0K19J5MXSDME20"
+    ],
+    "src/app/api/http.ts#requireAgent": [
+      "01M0RVS35CSJBJV37WA2ECN0XP",
+      "01KYYE93TFRK779Z21AE6E1PJV",
+      "01KYHB003TTJ4GDXGDAACGH3GS"
+    ],
+    "src/lib/agents/catalog.ts#effortArgsFor": [
+      "01M0RVS35CSJBJV37WA2ECN0XP",
+      "01M0JN6G4JET70M1GE4XPV197E"
+    ],
+    "src/lib/agents/catalog.ts#modelArgsFor": [
+      "01M0RVS35CSJBJV37WA2ECN0XP",
+      "01M0JN6G4JET70M1GE4XPV197E"
+    ],
+    "src/lib/agents/credentials.ts#getDeepSeekCredential": [
+      "01M0RVS35CSJBJV37WA2ECN0XP",
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/lib/agents/deepseek.ts#createDeepSeekAgent": [
+      "01M0RVS35CSJBJV37WA2ECN0XP",
+      "01KYY6E14JQ7JCWDMSCCMVZMZN",
+      "01KYY6ACZ91J19E5S54F8GMYC1"
+    ],
+    "src/lib/agents/detect-cache.ts#detectAgents": [
+      "01M0RVS35CSJBJV37WA2ECN0XP"
+    ],
+    "src/lib/agents/detect.ts#AgentStatus": [
+      "01M0RVS35CSJBJV37WA2ECN0XP",
+      "01M0JN6G4JET70M1GE4XPV197E",
+      "01M0JGPMEZRZ7HZXCNJ0SPAS9Z"
+    ],
+    "src/lib/agents/metered.ts#meteredAgent": [
+      "01M0RVS35CSJBJV37WA2ECN0XP",
+      "01KYHB003TTJ4GDXGDAACGH3GS",
+      "01KY3X0G6T932G2RKGZ71SZCEM",
+      "01KXG5Z8MXKP5C73ZDP4061BE7"
+    ],
+    "src/lib/agents/resolve.ts#AgentPolicy": [
+      "01M0RVS35CSJBJV37WA2ECN0XP"
+    ],
+    "src/lib/agents/resolve.ts#ResolveAgentInput": [
+      "01M0RVS35CSJBJV37WA2ECN0XP"
+    ],
+    "src/lib/agents/resolve.ts#ResolveAgentResult": [
+      "01M0RVS35CSJBJV37WA2ECN0XP"
+    ],
+    "src/lib/agents/resolve.ts#bind": [
+      "01M0RVS35CSJBJV37WA2ECN0XP"
+    ],
+    "src/lib/agents/resolve.ts#bounded": [
+      "01M0RVS35CSJBJV37WA2ECN0XP"
+    ],
+    "src/lib/agents/resolve.ts#resolveAgent": [
+      "01M0RVS35CSJBJV37WA2ECN0XP"
     ],
     "src/lib/wiki/frontier-update.ts#updateFrontierAfterScouts": [
       "01KYY67KX6TQVYC9AP026WZGQE",
@@ -15536,10 +16166,6 @@
       "01KY8RQR2F77RVVKAF153RSPEV",
       "01KX7PFTF5QT3WD73FKF16206N"
     ],
-    "src/app/api/http.ts#requireAgent": [
-      "01KYYE93TFRK779Z21AE6E1PJV",
-      "01KYHB003TTJ4GDXGDAACGH3GS"
-    ],
     "src/app/api/http.ts#requireProjectTarget": [
       "01KYYE93TFRK779Z21AE6E1PJV",
       "01KY8RQR2F77RVVKAF153RSPEV",
@@ -15550,6 +16176,7 @@
     ],
     "src/lib/wiki/agent-json.ts#generateValidatedJson": [
       "01KYYE93TFRK779Z21AE6E1PJV",
+      "01M0RVW3Q110HJ2ZXTZKR0DWFE",
       "01M0KP6P3WM20TEH6VNBHE8C8J",
       "01KYY5WHAFC336XR84EZMW2ACE",
       "01KX7PBETBKQ0ZNWTTBDRGR2XP"
@@ -15714,16 +16341,6 @@
       "01M0JN6G4JET70M1GE4XPV197E",
       "01KYY6ACZ91J19E5S54F8GMYC1"
     ],
-    "src/lib/agents/catalog.ts#effortArgsFor": [
-      "01M0JN6G4JET70M1GE4XPV197E"
-    ],
-    "src/lib/agents/catalog.ts#modelArgsFor": [
-      "01M0JN6G4JET70M1GE4XPV197E"
-    ],
-    "src/lib/agents/detect.ts#AgentStatus": [
-      "01M0JN6G4JET70M1GE4XPV197E",
-      "01M0JGPMEZRZ7HZXCNJ0SPAS9Z"
-    ],
     "src/lib/agents/detect.ts#spawnSpecFor": [
       "01M0JN6G4JET70M1GE4XPV197E"
     ],
@@ -15809,13 +16426,52 @@
       "01KY3ZVYEA97ZTMSGQ36ZS0S32"
     ],
     "src/lib/wiki/consolidate.ts#EnrichedMerge": [
-      "01KY3ZVYEA97ZTMSGQ36ZS0S32"
+      "01KY3ZVYEA97ZTMSGQ36ZS0S32",
+      "01M0RVW3Q110HJ2ZXTZKR0DWFE"
     ],
     "src/lib/wiki/consolidate.ts#EnrichedProposal": [
-      "01KY3ZVYEA97ZTMSGQ36ZS0S32"
+      "01KY3ZVYEA97ZTMSGQ36ZS0S32",
+      "01M0RVW3Q110HJ2ZXTZKR0DWFE"
     ],
     "src/lib/wiki/consolidate.ts#EnrichedReparent": [
-      "01KY3ZVYEA97ZTMSGQ36ZS0S32"
+      "01KY3ZVYEA97ZTMSGQ36ZS0S32",
+      "01M0RVW3Q110HJ2ZXTZKR0DWFE"
+    ],
+    "src/lib/wiki/consolidate-judge.ts#CandidateVerdict": [
+      "01M0RVW3Q110HJ2ZXTZKR0DWFE"
+    ],
+    "src/lib/wiki/consolidate-judge.ts#JudgeOutcome": [
+      "01M0RVW3Q110HJ2ZXTZKR0DWFE"
+    ],
+    "src/lib/wiki/consolidate-judge.ts#JudgePlanRawSchema": [
+      "01M0RVW3Q110HJ2ZXTZKR0DWFE"
+    ],
+    "src/lib/wiki/consolidate-judge.ts#buildJudgePrompt": [
+      "01M0RVW3Q110HJ2ZXTZKR0DWFE"
+    ],
+    "src/lib/wiki/consolidate-judge.ts#handleFor": [
+      "01M0RVW3Q110HJ2ZXTZKR0DWFE"
+    ],
+    "src/lib/wiki/consolidate-judge.ts#judgeCandidates": [
+      "01M0RVW3Q110HJ2ZXTZKR0DWFE"
+    ],
+    "src/lib/wiki/consolidate-judge.ts#judgeConsolidation": [
+      "01M0RVW3Q110HJ2ZXTZKR0DWFE"
+    ],
+    "src/lib/wiki/consolidate-judge.ts#mergeLine": [
+      "01M0RVW3Q110HJ2ZXTZKR0DWFE"
+    ],
+    "src/lib/wiki/consolidate-judge.ts#reparentLine": [
+      "01M0RVW3Q110HJ2ZXTZKR0DWFE"
+    ],
+    "src/lib/wiki/consolidate-judge.ts#shelfPhrase": [
+      "01M0RVW3Q110HJ2ZXTZKR0DWFE"
+    ],
+    "src/lib/wiki/consolidate-judge.ts#validateJudgePlan": [
+      "01M0RVW3Q110HJ2ZXTZKR0DWFE"
+    ],
+    "src/lib/wiki/consolidate.ts#PageRef": [
+      "01M0RVW3Q110HJ2ZXTZKR0DWFE"
     ],
     "src/lib/wiki/commit.ts#commitStructuralChange": [
       "01KWBCRCMDE2QMZME7FGCYFB0D",
@@ -15998,10 +16654,6 @@
     "src/lib/agents/deepseek.ts#addUsage": [
       "01KYY6E14JQ7JCWDMSCCMVZMZN"
     ],
-    "src/lib/agents/deepseek.ts#createDeepSeekAgent": [
-      "01KYY6E14JQ7JCWDMSCCMVZMZN",
-      "01KYY6ACZ91J19E5S54F8GMYC1"
-    ],
     "src/lib/agents/deepseek.ts#providerError": [
       "01KYY6E14JQ7JCWDMSCCMVZMZN"
     ],
@@ -16063,9 +16715,6 @@
       "01KYY6ACZ91J19E5S54F8GMYC1"
     ],
     "src/lib/agents/credentials.ts#credentialStorePath": [
-      "01KYY6ACZ91J19E5S54F8GMYC1"
-    ],
-    "src/lib/agents/credentials.ts#getDeepSeekCredential": [
       "01KYY6ACZ91J19E5S54F8GMYC1"
     ],
     "src/lib/agents/credentials.ts#getDeepSeekCredentialStatus": [
@@ -16178,7 +16827,8 @@
     ],
     "src/lib/drift/check.ts#checkAllPagesDetailedCached": [
       "01M0KQRRBQ1SR3RGNCQAK64XPC",
-      "01KWBCJE04AQZGX646JX055AN4"
+      "01KWBCJE04AQZGX646JX055AN4",
+      "01M0RVW1QWK4DH3BD6JWRTXZFK"
     ],
     "src/lib/drift/classify.ts#RefDrift": [
       "01M0KQRRBQ1SR3RGNCQAK64XPC",
@@ -16194,7 +16844,8 @@
     ],
     "src/lib/wiki/drift-payload.ts#driftDashboardPages": [
       "01M0KQRRBQ1SR3RGNCQAK64XPC",
-      "01KWBCJE04AQZGX646JX055AN4"
+      "01KWBCJE04AQZGX646JX055AN4",
+      "01M0RVYP73QWQ8T770ZEESBN3H"
     ],
     "src/lib/wiki/schema.ts#Reference": [
       "01M0KQRRBQ1SR3RGNCQAK64XPC",
@@ -16264,6 +16915,43 @@
     ],
     "src/lib/wiki/schema.ts#Frontmatter": [
       "01KWBCJE04AQZGX646JX055AN4"
+    ],
+    "src/lib/drift/check.ts#FileCache": [
+      "01M0RVW1QWK4DH3BD6JWRTXZFK"
+    ],
+    "src/lib/drift/check.ts#checkAllPagesDetailed": [
+      "01M0RVW1QWK4DH3BD6JWRTXZFK",
+      "01KXMSHZZGG5GQJE6D3QJYXHSN"
+    ],
+    "src/lib/drift/sweep.ts#DriftSelection": [
+      "01M0RVW1QWK4DH3BD6JWRTXZFK"
+    ],
+    "src/lib/drift/sweep.ts#DriftSweepInput": [
+      "01M0RVW1QWK4DH3BD6JWRTXZFK"
+    ],
+    "src/lib/drift/sweep.ts#DriftSweepResult": [
+      "01M0RVW1QWK4DH3BD6JWRTXZFK"
+    ],
+    "src/lib/drift/sweep.ts#citingSlugs": [
+      "01M0RVW1QWK4DH3BD6JWRTXZFK"
+    ],
+    "src/lib/drift/sweep.ts#narrowToPaths": [
+      "01M0RVW1QWK4DH3BD6JWRTXZFK"
+    ],
+    "src/lib/drift/sweep.ts#posix": [
+      "01M0RVW1QWK4DH3BD6JWRTXZFK"
+    ],
+    "src/lib/drift/sweep.ts#readSelected": [
+      "01M0RVW1QWK4DH3BD6JWRTXZFK"
+    ],
+    "src/lib/drift/sweep.ts#resolveTargets": [
+      "01M0RVW1QWK4DH3BD6JWRTXZFK"
+    ],
+    "src/lib/drift/sweep.ts#runSweep": [
+      "01M0RVW1QWK4DH3BD6JWRTXZFK"
+    ],
+    "src/lib/drift/sweep.ts#sweepDrift": [
+      "01M0RVW1QWK4DH3BD6JWRTXZFK"
     ],
     "src/components/ui/dropdown-menu.tsx#DropdownMenu": [
       "01KY8RM68ERTQ97SQXYV767NPP"
@@ -16418,6 +17106,32 @@
       "01KXG61QA0GZBG2JS340YQEJ8B",
       "01KXG5JWPMK74B78PK47CX4SM2",
       "01KXKQA7NBYE51F3R847PF27KR"
+    ],
+    "src/components/wiki/generation-progress.tsx#GenerationProgress": [
+      "01M0RVYT1MXB0F2VBE8SHN012E",
+      "01M06QZPTZ65XJVVZQY5K00FNF"
+    ],
+    "src/lib/wiki/gen-events.ts#GEN_PHASE_LABELS": [
+      "01M0RVYT1MXB0F2VBE8SHN012E",
+      "01M06QZPTZ65XJVVZQY5K00FNF",
+      "01KWBCFNGSTZC2VHQZ77Z1T5WE"
+    ],
+    "src/lib/wiki/gen-events.ts#GenProgress": [
+      "01M0RVYT1MXB0F2VBE8SHN012E",
+      "01M06QZPTZ65XJVVZQY5K00FNF"
+    ],
+    "src/lib/wiki/gen-events.ts#GenUiPhase": [
+      "01M0RVYT1MXB0F2VBE8SHN012E",
+      "01M06QZPTZ65XJVVZQY5K00FNF"
+    ],
+    "src/lib/wiki/gen-events.ts#INITIAL_GEN_PROGRESS": [
+      "01M0RVYT1MXB0F2VBE8SHN012E",
+      "01M06QZPTZ65XJVVZQY5K00FNF"
+    ],
+    "src/lib/wiki/gen-events.ts#reduceGenEvent": [
+      "01M0RVYT1MXB0F2VBE8SHN012E",
+      "01M06QZPTZ65XJVVZQY5K00FNF",
+      "01KWBCFNGSTZC2VHQZ77Z1T5WE"
     ],
     "src/app/(app)/wiki/graph/page.tsx#GraphPage": [
       "01KY402BA2KVY86F05JHWSQPFX",
@@ -16671,6 +17385,46 @@
     ],
     "src/lib/wiki/code-graph/intent-markers.ts#scanIntentMarkers": [
       "01KY4047YVEKM1CJVWGKEC8PQX"
+    ],
+    "src/lib/git.ts#TrunkCommit": [
+      "01M0RVRHHH7548MG9W9SKYR5KD"
+    ],
+    "src/lib/wiki/freshness-verdict.ts#FreshnessVerdict": [
+      "01M0RVRHHH7548MG9W9SKYR5KD",
+      "01M0RVYP73QWQ8T770ZEESBN3H"
+    ],
+    "src/lib/wiki/lag-trunk.ts#buildTrunkOrder": [
+      "01M0RVRHHH7548MG9W9SKYR5KD"
+    ],
+    "src/lib/wiki/lag-trunk.ts#computeWikiLag": [
+      "01M0RVRHHH7548MG9W9SKYR5KD"
+    ],
+    "src/lib/wiki/lag.ts#PageLag": [
+      "01M0RVRHHH7548MG9W9SKYR5KD",
+      "01M0RVYP73QWQ8T770ZEESBN3H"
+    ],
+    "src/lib/wiki/lag.ts#TrunkOrder": [
+      "01M0RVRHHH7548MG9W9SKYR5KD"
+    ],
+    "src/lib/wiki/lag.ts#formatLag": [
+      "01M0RVRHHH7548MG9W9SKYR5KD",
+      "01M0RVYP73QWQ8T770ZEESBN3H"
+    ],
+    "src/lib/wiki/lag.ts#formatSpan": [
+      "01M0RVRHHH7548MG9W9SKYR5KD"
+    ],
+    "src/lib/wiki/lag.ts#indexTrunkOrder": [
+      "01M0RVRHHH7548MG9W9SKYR5KD"
+    ],
+    "src/lib/wiki/lag.ts#positionOf": [
+      "01M0RVRHHH7548MG9W9SKYR5KD"
+    ],
+    "src/lib/wiki/lag.ts#projectPageLag": [
+      "01M0RVRHHH7548MG9W9SKYR5KD"
+    ],
+    "src/lib/wiki/policy.ts#FreshnessThresholds": [
+      "01M0RVRHHH7548MG9W9SKYR5KD",
+      "01M0RVYP73QWQ8T770ZEESBN3H"
     ],
     "src/components/wiki/sidebar.tsx#ForestNode": [
       "01KWBD0M78DAZ7PTKXF46MTHV4",
@@ -17100,6 +17854,60 @@
       "01KY8RQR2F77RVVKAF153RSPEV",
       "01KYHBEB75RR2HTGQJY7GY23RB"
     ],
+    "src/lib/wiki/body-search.ts#bestBlock": [
+      "01M0RW0Y682TDS5V4ZX965STVX"
+    ],
+    "src/lib/wiki/body-search.ts#bodyQueryTokens": [
+      "01M0RW0Y682TDS5V4ZX965STVX"
+    ],
+    "src/lib/wiki/body-search.ts#boundaryTokens": [
+      "01M0RW0Y682TDS5V4ZX965STVX"
+    ],
+    "src/lib/wiki/body-search.ts#compareScored": [
+      "01M0RW0Y682TDS5V4ZX965STVX"
+    ],
+    "src/lib/wiki/body-search.ts#loadPageBodyCorpus": [
+      "01M0RW0Y682TDS5V4ZX965STVX"
+    ],
+    "src/lib/wiki/body-search.ts#normalizeProse": [
+      "01M0RW0Y682TDS5V4ZX965STVX"
+    ],
+    "src/lib/wiki/body-search.ts#occurrences": [
+      "01M0RW0Y682TDS5V4ZX965STVX"
+    ],
+    "src/lib/wiki/body-search.ts#pageBodyDocument": [
+      "01M0RW0Y682TDS5V4ZX965STVX"
+    ],
+    "src/lib/wiki/body-search.ts#pageBodyHits": [
+      "01M0RW0Y682TDS5V4ZX965STVX"
+    ],
+    "src/lib/wiki/body-search.ts#passageAround": [
+      "01M0RW0Y682TDS5V4ZX965STVX"
+    ],
+    "src/lib/wiki/body-search.ts#proseBlocks": [
+      "01M0RW0Y682TDS5V4ZX965STVX"
+    ],
+    "src/lib/wiki/body-search.ts#searchPageBodies": [
+      "01M0RW0Y682TDS5V4ZX965STVX"
+    ],
+    "src/lib/wiki/body-search.ts#stripMarkupOutsideCode": [
+      "01M0RW0Y682TDS5V4ZX965STVX"
+    ],
+    "src/lib/wiki/body-search.ts#tightestWindow": [
+      "01M0RW0Y682TDS5V4ZX965STVX"
+    ],
+    "src/lib/wiki/body-search.ts#withoutFencedCode": [
+      "01M0RW0Y682TDS5V4ZX965STVX"
+    ],
+    "src/lib/wiki/search-index.ts#pageCorpusFingerprint": [
+      "01M0RW0Y682TDS5V4ZX965STVX"
+    ],
+    "src/lib/wiki/text-fold.ts#foldCase": [
+      "01M0RW0Y682TDS5V4ZX965STVX"
+    ],
+    "src/lib/wiki/validate.ts#scannableBodyLines": [
+      "01M0RW0Y682TDS5V4ZX965STVX"
+    ],
     "src/lib/wiki/compile-cache.ts#_clearCompileCache": [
       "01KXKQG9NYZMYFR8BXY97PVZBV"
     ],
@@ -17179,14 +17987,7 @@
     "src/app/api/generate/page/route.ts#POST": [
       "01M06QZPTZ65XJVVZQY5K00FNF"
     ],
-    "src/components/wiki/generation-progress.tsx#GenerationProgress": [
-      "01M06QZPTZ65XJVVZQY5K00FNF"
-    ],
     "src/components/wiki/use-generation.ts#useGeneration": [
-      "01M06QZPTZ65XJVVZQY5K00FNF",
-      "01KWBCFNGSTZC2VHQZ77Z1T5WE"
-    ],
-    "src/lib/wiki/gen-events.ts#GEN_PHASE_LABELS": [
       "01M06QZPTZ65XJVVZQY5K00FNF",
       "01KWBCFNGSTZC2VHQZ77Z1T5WE"
     ],
@@ -17196,26 +17997,13 @@
     "src/lib/wiki/gen-events.ts#GenPhase": [
       "01M06QZPTZ65XJVVZQY5K00FNF"
     ],
-    "src/lib/wiki/gen-events.ts#GenProgress": [
-      "01M06QZPTZ65XJVVZQY5K00FNF"
-    ],
     "src/lib/wiki/gen-events.ts#GenResultSummary": [
-      "01M06QZPTZ65XJVVZQY5K00FNF"
-    ],
-    "src/lib/wiki/gen-events.ts#GenUiPhase": [
-      "01M06QZPTZ65XJVVZQY5K00FNF"
-    ],
-    "src/lib/wiki/gen-events.ts#INITIAL_GEN_PROGRESS": [
       "01M06QZPTZ65XJVVZQY5K00FNF"
     ],
     "src/lib/wiki/gen-events.ts#genErrorMessage": [
       "01M06QZPTZ65XJVVZQY5K00FNF"
     ],
     "src/lib/wiki/gen-events.ts#readGenEvents": [
-      "01M06QZPTZ65XJVVZQY5K00FNF",
-      "01KWBCFNGSTZC2VHQZ77Z1T5WE"
-    ],
-    "src/lib/wiki/gen-events.ts#reduceGenEvent": [
       "01M06QZPTZ65XJVVZQY5K00FNF",
       "01KWBCFNGSTZC2VHQZ77Z1T5WE"
     ],
@@ -17375,11 +18163,6 @@
     ],
     "src/app/api/revalidate/page/route.ts#POST": [
       "01KYHB003TTJ4GDXGDAACGH3GS"
-    ],
-    "src/lib/agents/metered.ts#meteredAgent": [
-      "01KYHB003TTJ4GDXGDAACGH3GS",
-      "01KY3X0G6T932G2RKGZ71SZCEM",
-      "01KXG5Z8MXKP5C73ZDP4061BE7"
     ],
     "src/lib/wiki/page-refresh-client.ts#runPageBatchRefresh": [
       "01KYHB003TTJ4GDXGDAACGH3GS",
@@ -18190,6 +18973,30 @@
     "src/lib/wiki/schema.ts#CapabilitySchema": [
       "01KX7P5V6ZNAXH4YGWJHY0R1HE"
     ],
+    "src/lib/wiki/freshness-verdict.ts#FreshnessInput": [
+      "01M0RVYP73QWQ8T770ZEESBN3H"
+    ],
+    "src/lib/wiki/freshness-verdict.ts#FreshnessTone": [
+      "01M0RVYP73QWQ8T770ZEESBN3H"
+    ],
+    "src/lib/wiki/freshness-verdict.ts#RepairAction": [
+      "01M0RVYP73QWQ8T770ZEESBN3H"
+    ],
+    "src/lib/wiki/freshness-verdict.ts#churn": [
+      "01M0RVYP73QWQ8T770ZEESBN3H"
+    ],
+    "src/lib/wiki/freshness-verdict.ts#freshnessVerdict": [
+      "01M0RVYP73QWQ8T770ZEESBN3H"
+    ],
+    "src/lib/wiki/freshness-verdict.ts#others": [
+      "01M0RVYP73QWQ8T770ZEESBN3H"
+    ],
+    "src/lib/wiki/policy.ts#DEFAULT_FRESHNESS_THRESHOLDS": [
+      "01M0RVYP73QWQ8T770ZEESBN3H"
+    ],
+    "src/lib/wiki/policy.ts#resolveFreshnessThresholds": [
+      "01M0RVYP73QWQ8T770ZEESBN3H"
+    ],
     "src/lib/wiki/expand-lock.ts#breakIfStale": [
       "01KX7PD0SN8MZES3NAE9PHAPDB"
     ],
@@ -18285,9 +19092,6 @@
     "src/app/(app)/wiki/[slug]/error.tsx#WikiPageError": [
       "01KYP814H849TDHKDYT6KS2RZK"
     ],
-    "src/lib/drift/check.ts#checkAllPagesDetailed": [
-      "01KXMSHZZGG5GQJE6D3QJYXHSN"
-    ],
     "src/lib/wiki/refresh-run.ts#startRefreshRun": [
       "01KXMSHZZGG5GQJE6D3QJYXHSN"
     ],
@@ -18359,5 +19163,5 @@
       "01KYHDVCCWH24CX5RNN8QAG2VS"
     ]
   },
-  "corpusFingerprint": "1f93d5a438ee0b6cf1ba2f52473d4284c1e2ba35"
+  "corpusFingerprint": "76dd17d630eb5a58c87d2c5f3217f8ee45523dba"
 }

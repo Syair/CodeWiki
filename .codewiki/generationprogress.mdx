@@ -1,0 +1,224 @@
+---
+title: GenerationProgress
+type: module
+generated_at_sha: 4b9619e
+generated_at: 2026-08-24T03:08:52.648Z
+generated_by:
+  agent_id: claude
+  version: 2.1.238 (Claude Code)
+references:
+  - kind: file
+    path: src/components/wiki/generation-progress.tsx
+    body_hash: d943abcae61e2ddd
+  - kind: symbol
+    path: src/components/wiki/generation-progress.tsx
+    symbol: GenerationProgress
+    body_hash: c52cac1b71c0371f
+    signature_hash: 9151aa99708794de
+  - kind: symbol
+    path: src/lib/wiki/gen-events.ts
+    symbol: GenProgress
+    body_hash: d85edce41b7bdff0
+    signature_hash: 69295f9dbd606cd5
+  - kind: symbol
+    path: src/lib/wiki/gen-events.ts
+    symbol: GEN_PHASE_LABELS
+    body_hash: 10b784b260be4d68
+    signature_hash: 55b1b933fa588c75
+  - kind: symbol
+    path: src/lib/wiki/gen-events.ts
+    symbol: reduceGenEvent
+    body_hash: c748eca6f33c2387
+    signature_hash: 6179441a924d336d
+  - kind: symbol
+    path: src/lib/wiki/gen-events.ts
+    symbol: GenUiPhase
+    body_hash: 214cc27f59c0e76e
+    signature_hash: 8357340c64c6db5a
+  - kind: symbol
+    path: src/lib/wiki/gen-events.ts
+    symbol: INITIAL_GEN_PROGRESS
+    body_hash: edc4c4427614beb1
+    signature_hash: 609a3eb33824b562
+  - kind: symbol
+    path: src/components/wiki/generate-modal.tsx
+    symbol: GenerateModal
+    body_hash: 60da7c59bf3c23bd
+    signature_hash: 98f9622f70942c53
+  - kind: lines
+    path: src/components/wiki/regenerate-modal.tsx
+    lines:
+      - 192
+      - 202
+    body_hash: d45029d5a67d6f83
+capabilities:
+  - path: src/components/wiki/generation-progress.tsx
+    symbol: GenerationProgress
+    purpose: render live agent generation progress — phase status card, attempt count, error text and streaming stdout console with autoscroll
+    status: exported
+    body_hash: c52cac1b71c0371f
+    signature_hash: 9151aa99708794de
+  - path: src/lib/wiki/gen-events.ts
+    symbol: reduceGenEvent
+    purpose: fold one streamed generation event into the progress state used by a progress UI
+    status: exported
+    body_hash: c748eca6f33c2387
+    signature_hash: 6179441a924d336d
+id: 01M0RVYT1MXB0F2VBE8SHN012E
+provenance: outline
+purpose: "GenerationProgress is the single progress body that both the generate and regenerate modals render while a page-generation run streams. It is a pure presentational client component over one GenProgress snapshot: a status card whose border, icon, and text colour switch on the err…"
+---
+
+`GenerationProgress` is the progress body both page-generation modals render
+while a run streams. It takes one snapshot of the run and draws it: a status
+card at the top, the live agent console below.
+
+<AtAGlance
+  purpose="Render one GenProgress snapshot as a status card plus a live agent-output console."
+  inputs="progress: GenProgress; doneExtra?: ReactNode"
+  outputs="A status card (icon, phase text, attempt suffix, run agent badge, error, validation errors) and a fixed-height autoscrolling stdout pane."
+  guarantees="Holds no run state of its own; the only local state is a ref used to pin the console to the bottom."
+  boundary="Presentation only — it does not open, read, cancel, or interpret the event stream."
+/>
+
+## Props and why it is stateless
+
+The component takes exactly two props: a `GenProgress` snapshot and an optional
+`doneExtra` node <Citation path="src/components/wiki/generation-progress.tsx" symbol="GenerationProgress" />.
+Everything it shows is derived from `progress` in render — there is no
+`useState` anywhere in the file.
+
+That is deliberate. The phase machine lives in `reduceGenEvent`
+<Citation path="src/lib/wiki/gen-events.ts" symbol="reduceGenEvent" />, a pure
+reducer that folds each streamed `GenEvent` into the next `GenProgress`, and
+the callers own the stream itself (the `useGeneration` hook drives the POST and
+feeds the reducer).
+
+So the component can be dropped into any generation surface without dragging a
+lifecycle with it, and the reducer stays unit-testable with no React in the
+loop. See <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" /> for what actually
+produces those events.
+
+## The GenProgress contract
+
+<DataShape name="GenProgress" description="The snapshot this component reads; produced by reduceGenEvent.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| phase | `GenUiPhase` | Run phase plus the UI resting states `idle`/`done`/`error` | `"validating"` |
+| runAgent | `{ id, model, effort } \| null` | Server-recorded identity of *this* run | `{ id: "claude", model: "opus", effort: null }` |
+| stdout | string | Accumulated agent stdout/stderr text | `"Reading src/lib/…"` |
+| validationErrors | string[] | Errors from the latest failed validation attempt | `["Unknown component <Foo>"]` |
+| attempts | number | Attempt counter, starts at 1 | `2` |
+| result | `GenResultSummary \| null` | Slug, URL, attempts, auto-filed parent on success | `{ slug: "x", url: "/wiki/x", … }` |
+| errorMessage | string \| null | One user-facing failure string | `"Failed in phase extracting"` |
+</DataShape>
+
+Note the split: `result` and `errorMessage` are read by the *callers* (the
+generate modal builds `doneExtra` out of `result`), while this component reads
+`phase`, `runAgent`, `stdout`, `validationErrors`, `attempts`, and
+`errorMessage` directly.
+
+## The status card
+
+Two booleans drive the whole card: `isError` and `isDone`, each a direct
+comparison against `progress.phase`. Everything else is in flight.
+
+The three branches are applied consistently to the icon, the border-and-
+background, and the heading colour:
+
+| State | Icon | Card styling |
+| --- | --- | --- |
+| `phase === "error"` | `AlertCircle`, red | red border + red tinted background |
+| `phase === "done"` | `CheckCircle2`, emerald | emerald border + emerald tinted background |
+| anything else | `Loader2` with `animate-spin` | neutral `border-border` + `bg-muted/30` |
+
+The spinning loader is the "in flight" signal — it covers `idle` and all six
+run phases alike, so the reader never has to know the phase list to tell a live
+run from a finished one.
+
+## Phase text and the attempt suffix
+
+The heading text is looked up in `GEN_PHASE_LABELS`
+<Citation path="src/lib/wiki/gen-events.ts" symbol="GEN_PHASE_LABELS" />, the
+shared `Record<GenUiPhase, string>` map — "Spawning agent…", "Agent is reading
+the codebase…", "Validating components & frontmatter…", and so on. Because
+every generation surface reads that same map, the whole app speaks one phase
+vocabulary rather than each modal inventing its own wording.
+
+Immediately after the label, a muted `(attempt N)` suffix renders **only when
+`progress.attempts > 1`**. Attempts start at 1 and are only bumped by the
+`validation-error` branch of the reducer, so that suffix is precisely the
+signal "the agent produced malformed output and we asked it again".
+
+<WorkedExample title="A run that retries once" takeaway="The attempt suffix and the amber list appear together, then the list disappears on success.">
+The stream emits `validation-error` with `attempt: 1` and one error string.
+
+1. `reduceGenEvent` sets `attempts` to `2`, stores `validationErrors`, and appends `--- retry 2 ---` to `stdout`.
+2. The card still shows the spinner; the heading reads `Validating components & frontmatter… (attempt 2)`.
+3. The amber validation-error list renders below the card text, because the run is not done.
+4. The retry succeeds; a `done` event flips `phase` to `done`.
+
+Output: emerald card, `Done (attempt 2)`, `doneExtra` in place of the amber
+list — the errors vanish because they describe an attempt that no longer
+matters.
+</WorkedExample>
+
+## Run agent badge, error line, and doneExtra
+
+When `progress.runAgent` is non-null the card renders an `AgentModelBadge` with
+`prefix="Run"`, passing the recorded `id`, `model`, and `effort`. The point is
+that this is the identity the *server* stamped on the `start` event, not the
+current global agent preference — changing the header selection mid-batch must
+not rewrite what a running job says about itself. The badge's own internals are
+covered in <CrossLink id="01KY3W7ERDJ41J7TE05HR656M9" page="Agent/model selection controls" />.
+
+`progress.errorMessage`, when present, renders as a small red line beneath the
+badge.
+
+Then `doneExtra` renders — inside the card, and only when `isDone`. That is the
+extension point: the component itself has nothing to say about a finished run
+beyond "Done", so success detail is the caller's to supply.
+
+<Note type="info" title="Validation errors are in-flight-only">
+The amber `validationErrors` list is guarded by `progress.validationErrors.length > 0 && !isDone`.
+On success the errors are historical noise about a superseded attempt, so they
+are dropped rather than left sitting next to a green checkmark. On `error` they
+remain, because the reducer's error branch keeps them as evidence.
+</Note>
+
+## The stdout pane
+
+Below the card, a `Terminal`-labelled section renders `progress.stdout` inside
+a `<pre>` fixed at `h-64` with `overflow-y-auto` — a stable-height scroll
+region, so the modal does not grow unboundedly as a chatty agent streams.
+
+A `useRef<HTMLPreElement>` plus a `useEffect` keyed on `progress.stdout` sets
+`scrollTop = scrollHeight` after every stdout change, pinning the view to the
+newest output. This is the component's only side effect and the only reason it
+is a client component beyond the modals' own needs.
+
+When `stdout` is still empty — before the first `agent-stdout` frame arrives —
+the pane shows a muted `Waiting for output…` placeholder instead of an empty
+box.
+
+## The two call sites
+
+<Tabs>
+<Tab id="generate" label="generate-modal.tsx">
+Renders it in the run view with a `doneExtra` fragment built from
+`progress.result`: the resulting page URL in mono type, and then either "Filed
+under **&lt;title&gt;**. Move it anytime from **Consolidate**." when the page
+was auto-filed (ADR-0015), or an "Added as a top-level page" hint when it was
+not <Citation path="src/components/wiki/generate-modal.tsx" symbol="GenerateModal" />.
+</Tab>
+<Tab id="regenerate" label="regenerate-modal.tsx">
+Renders `{generationActive && <GenerationProgress progress={progress} />}` with
+no `doneExtra`, where `generationActive` is simply `progress.phase !== "idle"`.
+Regeneration overwrites a page the reader is already looking at, so there is no
+new URL to announce and no filing decision to explain.
+</Tab>
+</Tabs>
+
+The contrast is the shape of the extension point: the same card, the same phase
+vocabulary, the same console — and one caller-owned slot for whatever "success"
+means on that surface.

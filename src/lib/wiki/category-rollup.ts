@@ -45,21 +45,18 @@ function handleFor(index: number): string {
 
 /**
  * Validate an agent's raw plan against the fixed Page set: it must be a true
- * *partition* — every Page assigned exactly once, no unknown handle — keep each
- * Category within the band's **ceiling**, and use topic-noun titles. Returns the
- * human-readable errors folded into the retry prompt (empty ⇒ valid).
+ * *partition* — every Page assigned exactly once, with no unknown handle — and
+ * use topic-noun titles. Returns the human-readable errors folded into the retry
+ * prompt (empty ⇒ valid).
  *
- * The band bounds **Pages per Category**, never the number of Categories — the
- * two readings are not the same constraint (the count follows from the band plus
- * the size of the Page set), and the prompt states the same reading this checks.
- * Only the ceiling is a hard error: per ADR-0032 a Category thinned below `min`
- * is a *gated dissolve/merge proposal* for the rebalance pass, not an invalid
- * plan, so the floor is stated to the agent as guidance and left unenforced here.
+ * Category size is a semantic-navigation preference, not a structural invariant.
+ * The prompt states the preferred band, but a coherent shelf outside that band is
+ * valid; ADR-0032 treats split/merge as gated rebalance proposals rather than a
+ * reason to reject an otherwise complete partition.
  */
 export function validateCategoryPlan(
   raw: z.infer<typeof CategoryPlanRawSchema>,
   handles: readonly string[],
-  band: { min: number; max: number } = DEFAULT_CATEGORY_BAND,
 ): string[] {
   const errors: string[] = [];
   const known = new Set(handles);
@@ -68,11 +65,7 @@ export function validateCategoryPlan(
   for (const cat of raw.categories) {
     const reason = flagRunbookTitle(cat.title);
     if (reason) errors.push(`Category "${cat.title}": ${reason}`);
-    if (cat.pages.length > band.max) {
-      errors.push(
-        `Category "${cat.title}" groups ${cat.pages.length} Pages; keep a Category to ${band.max} or fewer (split it).`,
-      );
-    }
+
     for (const h of cat.pages) {
       if (!known.has(h)) errors.push(`Category "${cat.title}" references unknown Page "${h}".`);
       seen.set(h, (seen.get(h) ?? 0) + 1);
@@ -89,11 +82,9 @@ export function validateCategoryPlan(
 
 /**
  * Build the rollup prompt: the Pages as a handle + role + title + purpose list,
- * and the instruction to partition them into reader-facing Categories of a
- * bounded size. The band it states is the one {@link validateCategoryPlan}
- * checks — Pages *per Category* — so an obeyed prompt cannot fail validation.
- * The partition contract (each Page exactly once) is stated explicitly so the
- * agent doesn't drop or duplicate one.
+ * and the instruction to partition them into reader-facing Categories. The band
+ * is a soft legibility target; semantic coherence may justify a larger or smaller
+ * shelf. The partition contract (each Page exactly once) remains strict.
  */
 export function buildCategoryRollupPrompt(input: {
   pages: readonly CategorizationPageSummary[];
@@ -121,7 +112,7 @@ ${pageBlocks}
 
 ## Your task
 
-Partition the Pages into Categories that each hold **${band.min}–${band.max} Pages** — use the fewest shelves that respects it, so the top level stays scannable. For **each** Category emit a JSON object with:
+Aim for **${band.min}–${band.max} Pages** per Category, but prefer semantic coherence over an artificial split: a Category may exceed that target when its Pages belong together. Use the fewest coherent shelves that keeps the top level scannable. For **each** Category emit a JSON object with:
 
 - **title** — ${TITLE_RULE_PROMPT}
 - **purpose** — one sentence: what unifies the Pages on this shelf.
@@ -181,7 +172,7 @@ export async function rollUpCategories(input: {
     extract: (stdout) => extractJson(stdout, { requiredKey: "categories" }),
     schema: CategoryPlanRawSchema,
     transform: (data) => {
-      const errors = validateCategoryPlan(data, handles, band);
+      const errors = validateCategoryPlan(data, handles);
       if (errors.length > 0) return { errors };
       const categories: CategoryProposal[] = data.categories.map((c) => ({
         title: c.title,

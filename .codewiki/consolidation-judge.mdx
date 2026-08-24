@@ -1,0 +1,331 @@
+---
+title: Consolidation judge
+type: module
+generated_at_sha: 4b9619e
+generated_at: 2026-08-24T03:06:58.830Z
+generated_by:
+  agent_id: claude
+  version: 2.1.238 (Claude Code)
+references:
+  - kind: file
+    path: src/lib/wiki/consolidate-judge.ts
+    body_hash: a397d010fbb95ff1
+  - kind: symbol
+    path: src/lib/wiki/consolidate-judge.ts
+    symbol: judgeConsolidation
+    body_hash: 833bc65482c8f661
+    signature_hash: 91c4726211f38f1d
+  - kind: symbol
+    path: src/lib/wiki/consolidate-judge.ts
+    symbol: judgeCandidates
+    body_hash: 0126ab9ae50e16eb
+    signature_hash: 36063435a52a95ce
+  - kind: symbol
+    path: src/lib/wiki/consolidate-judge.ts
+    symbol: buildJudgePrompt
+    body_hash: 6df26d5edf84c3c8
+    signature_hash: 2a55470852b9f011
+  - kind: symbol
+    path: src/lib/wiki/consolidate-judge.ts
+    symbol: validateJudgePlan
+    body_hash: a74ac5a257edacf6
+    signature_hash: 8e02b8e0c12f867b
+  - kind: symbol
+    path: src/lib/wiki/consolidate-judge.ts
+    symbol: shelfPhrase
+    body_hash: e10bb392294e807a
+    signature_hash: ad0d055448c8e917
+  - kind: symbol
+    path: src/lib/wiki/consolidate-judge.ts
+    symbol: mergeLine
+    body_hash: 86ca327ae47771a6
+    signature_hash: d4d1c201ba9d9fc9
+  - kind: symbol
+    path: src/lib/wiki/consolidate-judge.ts
+    symbol: reparentLine
+    body_hash: 2c67326259448c29
+    signature_hash: d3adc09a8586f0e0
+  - kind: symbol
+    path: src/lib/wiki/consolidate-judge.ts
+    symbol: handleFor
+    body_hash: 68924cfcbfa0b65e
+    signature_hash: bc08accb1dfdedb3
+  - kind: symbol
+    path: src/lib/wiki/consolidate-judge.ts
+    symbol: JudgePlanRawSchema
+    body_hash: 7f0c0de4412f6c8d
+    signature_hash: 5653f8bc1222fb33
+  - kind: symbol
+    path: src/lib/wiki/consolidate-judge.ts
+    symbol: CandidateVerdict
+    body_hash: 262ba593971c083f
+    signature_hash: 214d5b5a3b7ee456
+  - kind: symbol
+    path: src/lib/wiki/consolidate-judge.ts
+    symbol: JudgeOutcome
+    body_hash: cd6583663b1627eb
+    signature_hash: e47f18c14849dc00
+  - kind: symbol
+    path: src/lib/wiki/consolidate.ts
+    symbol: EnrichedProposal
+    body_hash: d5cedcd0b29f011f
+    signature_hash: 44d97121f037e6ec
+  - kind: symbol
+    path: src/lib/wiki/consolidate.ts
+    symbol: EnrichedMerge
+    body_hash: c2e06d7fc0ca146b
+    signature_hash: 1bf63a4b092cdedd
+  - kind: symbol
+    path: src/lib/wiki/consolidate.ts
+    symbol: EnrichedReparent
+    body_hash: f09101c8f00508aa
+    signature_hash: fb1d946f175f41c8
+  - kind: symbol
+    path: src/lib/wiki/consolidate.ts
+    symbol: PageRef
+    body_hash: 65fd6d21fb54082e
+    signature_hash: dbd2fe389b9e23a0
+  - kind: symbol
+    path: src/lib/wiki/agent-json.ts
+    symbol: generateValidatedJson
+    body_hash: 48b14a1b5791185a
+    signature_hash: 368f940c5715a71c
+  - kind: lines
+    path: src/app/api/consolidate/route.ts
+    lines:
+      - 128
+      - 144
+    body_hash: 17b980c167ed8bfb
+capabilities:
+  - path: src/lib/wiki/consolidate-judge.ts
+    symbol: judgeConsolidation
+    purpose: ask an AI agent to sanity-check proposed page merges and re-parents by meaning, returning endorse/flag verdicts
+    status: exported
+    body_hash: 833bc65482c8f661
+    signature_hash: 91c4726211f38f1d
+  - path: src/lib/wiki/consolidate-judge.ts
+    symbol: judgeCandidates
+    purpose: flatten a consolidation proposal into a numbered candidate list with stable short handles for prompting
+    status: exported
+    body_hash: 0126ab9ae50e16eb
+    signature_hash: 36063435a52a95ce
+  - path: src/lib/wiki/consolidate-judge.ts
+    symbol: buildJudgePrompt
+    purpose: build the semantic review prompt for consolidation candidates, including the retry block listing previous validation errors
+    status: exported
+    body_hash: 6df26d5edf84c3c8
+    signature_hash: 2a55470852b9f011
+  - path: src/lib/wiki/consolidate-judge.ts
+    symbol: validateJudgePlan
+    purpose: check an agent's judgement list covers every candidate exactly once with a reason on each flag, returning readable error strings
+    status: exported
+    body_hash: a74ac5a257edacf6
+    signature_hash: 8e02b8e0c12f867b
+id: 01M0RVW3Q110HJ2ZXTZKR0DWFE
+provenance: outline
+purpose: "The consolidation detector in `consolidate.ts` is deliberately dumb — pure reference-overlap arithmetic — which makes it auditable but blind to meaning. `consolidate-judge.ts` is the semantic layer between that heuristic and the human reviewer: it flattens an enriched proposal i…"
+---
+
+The detector in `consolidate.ts` is deliberately dumb — pure reference-overlap
+arithmetic. That makes it auditable, and blind to meaning: it will happily file
+a page under an unrelated sibling that happens to share its files, or park a
+broad concept under one of its narrow helpers. `consolidate-judge.ts` is
+ADR-0015's "an agent judges the proposal", finally wired, sitting between that
+heuristic and the human reviewer.
+
+<AtAGlance
+  purpose="Give an overlap-derived consolidation proposal a semantic sniff test before a human sees it."
+  inputs="An EnrichedProposal (titles, purposes, Category shelves) plus an Agent."
+  outputs="One endorse/flag verdict per candidate, keyed by page id; flags carry a one-line reason."
+  guarantees="Every candidate is judged exactly once; every flag has a reason; verdicts never delete a candidate."
+  boundary="No source access, no overlap re-computation, no mutation of the wiki."
+/>
+
+For the detector itself see
+<CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" />; for where these
+verdicts land see <CrossLink id="01KY3ZVYEA97ZTMSGQ36ZS0S32" page="Consolidate review screen" />.
+
+## The no-source firewall
+
+The judge is invoked with `repositoryAccess: { mode: 'none' }`, and its prompt
+carries **titles, purposes, and Category shelf names only** — never reference
+paths, never file contents. Nothing in `buildJudgePrompt` can reach the
+repository.
+
+The docstring states the rationale plainly: this is the same firewall that
+licenses the Category rollup under ADR-0032. A pass that cannot read files
+cannot smuggle anything into the coverage denominator, and the overlap numbers
+are already settled by the detector — so there is nothing the judge would gain
+from source anyway.
+
+<Note type="info" title="The prompt says so too">
+The prompt opens by telling the agent the overlap numbers "are settled and are
+not your concern", and that its job is *only* the semantic sniff test. The
+access policy enforces what the wording asks for.
+</Note>
+
+## Candidate handles
+
+<Citation path="src/lib/wiki/consolidate-judge.ts" symbol="judgeCandidates" />
+flattens an `EnrichedProposal` into a `Candidate[]`: **merges first, then
+re-parents**, each row carrying a handle, its `kind`, its stable id
+(`dissolve.id` for a merge, `page.id` for a re-parent) and a rendered
+description line.
+
+<Citation path="src/lib/wiki/consolidate-judge.ts" symbol="handleFor" /> mints
+those handles from the running array length — `C0`, `C1`, `C2`, … — so the
+agent references short tokens rather than 26-character page ids.
+
+That indirection buys two things. Validation gets a closed vocabulary: a
+returned handle is either in the known set or it is an error, with no fuzzy
+id matching. And mapping back is a `Map` lookup — `byHandle.get(j.candidate)`
+recovers the `kind`/`id` pair the UI keys on, so a hallucinated id can never
+become a verdict on a real page.
+
+## Description lines
+
+<Citation path="src/lib/wiki/consolidate-judge.ts" symbol="mergeLine" /> renders
+`Merge: dissolve "X" — purpose INTO "Y" — purpose.`, appending a `Category:`
+clause only when `crossCategory` holds *and* both shelves are known:
+`content MOVES OUT of "A" INTO "B"`.
+
+<Citation path="src/lib/wiki/consolidate-judge.ts" symbol="reparentLine" />
+renders `Re-parent: file "X" UNDER "Y" (currently under "P")` — or
+`currently a root` when `currentParent` is null — then closes with the shelf
+phrase.
+
+<Citation path="src/lib/wiki/consolidate-judge.ts" symbol="shelfPhrase" /> has
+exactly four branches:
+
+| Condition | Phrase |
+| --- | --- |
+| `!categoryChanged`, shelf known | `stays in "A"` |
+| `!categoryChanged`, no shelf | `no Category shelf involved` |
+| both shelves known | `MOVES OUT of "A" INTO "B"` |
+| only `newCategory` | `moves onto the "B" shelf` |
+| only `currentCategory` | `moves off the "A" shelf` |
+
+The uppercase is deliberate: shelf changes are the moves the prompt asks the
+agent to treat with extra suspicion, so they shout inside an otherwise flat
+list of lines.
+
+## The prompt
+
+<Citation path="src/lib/wiki/consolidate-judge.ts" symbol="buildJudgePrompt" />
+assembles a `## Candidates` block of `- [C0] <line>` entries, then states the
+task: endorse or flag each one. It names three flag criteria explicitly:
+
+1. Two pages on **unrelated topics that merely touch shared files** — the
+   example given is a credentials flow proposed as parent of a model-catalog
+   module.
+2. **Inversion** — a broad concept filed under one of its narrow helpers; the
+   helper belongs under the concept, not the reverse.
+3. A page **leaving a Category shelf where it plainly belongs**, with the
+   `Category:` note marking every shelf change for extra suspicion.
+
+It then counterweights: "Endorse freely when the pairing is natural: flags
+exist to catch real misfiles, not to veto tidy-up." The required output is a
+single fenced JSON block of `{ candidate, verdict, reason? }` objects, each
+handle appearing exactly once, with the reason capped at one actionable
+sentence under 140 characters.
+
+On a second attempt a `retryBlock` is appended — a bulleted list of the prior
+validation errors followed by "Regenerate the JSON, fixing them."
+
+## Schemas and validation
+
+`JudgementSchema` accepts `{ candidate, verdict: "endorse" | "flag", reason? }`;
+<Citation path="src/lib/wiki/consolidate-judge.ts" symbol="JudgePlanRawSchema" />
+wraps a non-empty `judgements` array. Zod checks shape only — coverage is a
+domain question, so it belongs to
+<Citation path="src/lib/wiki/consolidate-judge.ts" symbol="validateJudgePlan" />.
+
+That function runs three checks against the fixed handle list — unknown handle,
+unjudged handle, duplicate judgement — plus the reason-required-on-flag rule.
+It returns `string[]`, and the strings are written as sentences a model can
+act on ("Candidate \"C2\" was judged 2 times; judge each exactly once.")
+precisely because they are folded straight back into the retry prompt. An empty
+array means valid.
+
+<WorkedExample title="A three-candidate plan that fails once" takeaway="Errors are phrased for the retry prompt, so attempt 2 gets told exactly what to fix.">
+Handles: `C0`, `C1` (merges), `C2` (a re-parent).
+
+Attempt 1 returns:
+
+```json
+{ "judgements": [
+  { "candidate": "C0", "verdict": "endorse" },
+  { "candidate": "C1", "verdict": "flag" },
+  { "candidate": "C1", "verdict": "endorse" }
+] }
+```
+
+`validateJudgePlan` yields three errors: `C1` flagged without a reason, `C2`
+not judged, `C1` judged twice. `generateValidatedJson` re-invokes with those
+three lines in the retry block.
+
+Attempt 2 covers all three handles once, with a reason on the one flag →
+`{ ok: true, verdicts: [{ kind: "merge", id: "01K…", verdict: "endorse" }, …] }`.
+</WorkedExample>
+
+## Driving the agent
+
+<Citation path="src/lib/wiki/consolidate-judge.ts" symbol="judgeConsolidation" />
+short-circuits first: if `judgeCandidates` returns nothing, it answers
+`{ ok: true, verdicts: [] }` with **no agent invocation** — an empty proposal
+should never cost a paid call.
+
+Otherwise it hands everything to `generateValidatedJson` (see
+<CrossLink id="01KX7PBETBKQ0ZNWTTBDRGR2XP" page="The shared agent JSON loop" />) with label `"Judging"`,
+`extractJson(stdout, { requiredKey: "judgements" })`, `JudgePlanRawSchema`, and
+a `transform` that re-runs `validateJudgePlan` — returning `{ errors }` to
+trigger a retry, or mapping each handle back through `byHandle` into
+`{ kind, id, verdict, reason }`. `repositoryAccess: { mode: "none" }` is passed
+on the same call.
+
+<Mermaid
+  title="Judge invocation"
+  caption="The handle map is the only bridge between the agent's tokens and real page ids; validation failures loop rather than escaping."
+  chart={`sequenceDiagram
+  participant R as POST /api/consolidate
+  participant J as judgeConsolidation
+  participant L as generateValidatedJson
+  participant A as Agent
+  R->>J: EnrichedProposal + agent
+  J->>J: judgeCandidates then handles C0..Cn
+  alt no candidates
+    J-->>R: ok true with empty verdicts
+  else
+    J->>L: prompt, schema, transform, access none
+    L->>A: invoke without repository access
+    A-->>L: fenced JSON judgements
+    L->>L: extract, schema, validateJudgePlan
+    L-->>J: verdicts or error after retries
+    J-->>R: JudgeOutcome
+  end`}
+/>
+
+## Result shape
+
+<DataShape name="JudgeOutcome" description="What judgeConsolidation returns; the API maps the failure arm onto HTTP 502.">
+| Field | Type | Meaning | Example |
+| --- | --- | --- | --- |
+| ok | boolean | Success discriminant | true |
+| verdicts | `CandidateVerdict[]` | One entry per candidate, present when `ok` | `[{ kind: "merge", id: "01K…", verdict: "flag", reason: "…" }]` |
+| error | string | Loop failure message, present when `!ok` | "Judging agent exited…" |
+</DataShape>
+
+Each `CandidateVerdict` carries `kind` (`merge` \| `reparent`), the candidate's
+stable `id`, the `verdict`, and — on every flag — a trimmed `reason`.
+
+## Annotate, never delete
+
+Verdicts change no page and drop no candidate. `POST /api/consolidate` with
+`op: "judge"` recomputes the proposal from the live routing map rather than
+trusting a browser-supplied one, calls the judge, and returns the verdict list;
+rows the client is showing that no longer match simply stay unjudged.
+
+The review screen keys verdicts by `kind:id`, un-checks flagged rows, and
+renders the judge's objection beside them — the flagged candidate is still
+there, still applicable, just no longer pre-selected. The human stays the only
+actor who commits structural change (ADR-0003/0015).

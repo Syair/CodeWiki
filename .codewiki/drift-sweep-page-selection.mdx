@@ -1,0 +1,227 @@
+---
+title: Drift sweep Page selection
+type: module
+generated_at_sha: 4b9619e
+generated_at: 2026-08-24T03:07:15.698Z
+generated_by:
+  agent_id: claude
+  version: 2.1.238 (Claude Code)
+references:
+  - kind: file
+    path: src/lib/drift/sweep.ts
+    body_hash: f81f881e122d3a9a
+  - kind: symbol
+    path: src/lib/drift/sweep.ts
+    symbol: sweepDrift
+    body_hash: d0962b6c8a7b9026
+    signature_hash: c6c9d4b46b68af1d
+  - kind: symbol
+    path: src/lib/drift/sweep.ts
+    symbol: DriftSelection
+    body_hash: d5080563ad699897
+    signature_hash: e9fcd07ea0a74af7
+  - kind: symbol
+    path: src/lib/drift/sweep.ts
+    symbol: DriftSweepInput
+    body_hash: ff548660f1fd3b18
+    signature_hash: 8711c9c1ba797cb9
+  - kind: symbol
+    path: src/lib/drift/sweep.ts
+    symbol: DriftSweepResult
+    body_hash: 0f1cb6f2d6272205
+    signature_hash: 2162cedcaf2e5e60
+  - kind: symbol
+    path: src/lib/drift/sweep.ts
+    symbol: narrowToPaths
+    body_hash: 5e69fe4cea075974
+    signature_hash: 74269967ae3e68f1
+  - kind: symbol
+    path: src/lib/drift/sweep.ts
+    symbol: resolveTargets
+    body_hash: 94d2f2adcb8c869f
+    signature_hash: 2e1f1f9efbfe9035
+  - kind: symbol
+    path: src/lib/drift/sweep.ts
+    symbol: citingSlugs
+    body_hash: fd6621e32e31d3dc
+    signature_hash: e5e4d26908cf94d8
+  - kind: symbol
+    path: src/lib/drift/sweep.ts
+    symbol: readSelected
+    body_hash: 2f87b9e664c73dc6
+    signature_hash: 2a3b4dc4c35b3c90
+  - kind: symbol
+    path: src/lib/drift/sweep.ts
+    symbol: runSweep
+    body_hash: 1e2fdb8f3c3057a7
+    signature_hash: 6af0c6ae9d598cc1
+  - kind: symbol
+    path: src/lib/drift/sweep.ts
+    symbol: posix
+    body_hash: 0d5574f19c458941
+    signature_hash: 7a38bc90af1ea79c
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: checkAllPagesDetailed
+    body_hash: 356c4d1f6b09c385
+    signature_hash: 682df4b5045864ea
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: checkAllPagesDetailedCached
+    body_hash: 5bff06e7d8da2c37
+    signature_hash: 582e8326805ffd7f
+  - kind: symbol
+    path: src/lib/drift/check.ts
+    symbol: FileCache
+    body_hash: 067ebb69b75050fc
+    signature_hash: 58beaba978a95c59
+  - kind: symbol
+    path: src/lib/drift/affected.ts
+    symbol: checkDriftForPaths
+    body_hash: 11748295beea069c
+    signature_hash: d1df0a47cbffef3f
+  - kind: lines
+    path: src/lib/drift/index.ts
+    lines:
+      - 18
+      - 23
+    body_hash: 74ecb5a75ec0a7cd
+capabilities:
+  - path: src/lib/drift/sweep.ts
+    symbol: sweepDrift
+    purpose: run drift detection over a chosen set of wiki pages — all pages, named slugs, pages citing given source files, or pages citing uncommitted changes
+    status: exported
+    body_hash: d0962b6c8a7b9026
+    signature_hash: c6c9d4b46b68af1d
+id: 01M0RVW1QWK4DH3BD6JWRTXZFK
+provenance: outline
+purpose: "sweep.ts is the single entrance to the expensive part of drift detection: read every cited file once, parse it once, diff each distinct baseline once, and roll the verdicts up per Page. Before COD-170 that pipeline was reachable four ways, each caller assembling its own FileCach…"
+---
+
+`sweep.ts` is the one door into the expensive half of drift detection. Behind it sits a single pipeline: read every cited file once, parse each file once, diff each distinct baseline once, and roll the per-reference verdicts up per Page under bounded concurrency.
+
+## The problem the header states
+
+Before COD-170 that pipeline was reachable four ways. `checkAllPagesDetailed` swept everything and let the caller filter; `checkDriftForPaths` re-derived the narrowing, the changed-file map, the `FileCache` and the resolver by hand; the Live endpoint and the reader each threaded their own kit through.
+
+Four assemblies meant four chances to get a cache lifetime wrong — and a `FileCache` that outlives its working-tree snapshot answers from bytes that no longer exist on disk, while a resolver keyed on cited path does the same for parses.
+
+<Note type="info" title="The rule">
+Callers declare **which Pages**, never **which caches**. `FileCache` and `SymbolResolver` are private to the sweep; no caller has to know a resolver exists, let alone how long one may live.
+</Note>
+
+<AtAGlance
+  purpose="Turn a declarative Page selection into one run of the shared drift pipeline."
+  inputs="cwd, wikiDir, a closed DriftSelection, optional GitPort and pre-read Page corpus."
+  outputs="Resolved source paths plus one PageDriftDetail per selected Page, or a no-git failure."
+  guarantees="Every mode funnels through checkAllPagesDetailed with an explicit pages array, so caches, resolver and concurrency have exactly one implementation."
+  boundary="Selection and narrowing only — verdict semantics live in check.ts."
+/>
+
+## The closed selection union
+
+<Citation path="src/lib/drift/sweep.ts" symbol="DriftSelection" /> is closed on purpose: a fifth way to pick Pages is a variant here, reviewed against the narrowing rules, not a new caller assembling the pipeline for itself.
+
+<DataShape name="DriftSelection" description="The four ways a caller may name Pages.">
+| Variant | Fields | Selects | `paths` in the result |
+| --- | --- | --- | --- |
+| `all` | — | Every Page in the wiki | `[]` |
+| `slugs` | `slugs: readonly string[]` | Named Pages, whatever they cite | `[]` |
+| `citing` | `paths: readonly string[]` | Pages citing those source paths | resolved repo-relative paths |
+| `dirty` | — | Pages citing anything dirty against HEAD | dirty files |
+</DataShape>
+
+## What each mode does
+
+<Citation path="src/lib/drift/sweep.ts" symbol="sweepDrift" /> branches once on the variant.
+
+`all` delegates straight through to `checkAllPagesDetailed` — or `checkAllPagesDetailedCached` when `cached` is set — forwarding an optional pre-read corpus, and returns an empty `paths` because the mode is Page-shaped, not path-shaped.
+
+`slugs` dedupes the requested slugs into a `Set` first, so two requests naming the same slug are one Page swept once, not one Page swept twice and reported twice. Then it reads and sweeps.
+
+`citing` and `dirty` share a three-step path: `resolveTargets` produces a set of repository-relative posix paths, `citingSlugs` turns that set into candidate slugs, and `narrowToPaths` trims each read Page. An empty target set short-circuits to an empty result before any Page is read.
+
+<Mermaid
+  title="Selection to sweep"
+  caption="Only the path-shaped modes go through target resolution and narrowing; every mode converges on the same runSweep call."
+  chart={`flowchart TD
+  S["sweepDrift(selection)"] --> A{kind}
+  A -->|all| C["checkAllPagesDetailed<br/>or ...Cached"]
+  A -->|slugs| D["dedupe slugs"]
+  A -->|citing / dirty| E["resolveTargets"]
+  E --> F["citingSlugs via byFile"]
+  F --> G["readSelected"]
+  G --> H["narrowToPaths"]
+  D --> G2["readSelected"]
+  H --> R["runSweep"]
+  G2 --> R
+  R --> C`}
+/>
+
+## The narrowing contract
+
+<Citation path="src/lib/drift/sweep.ts" symbol="narrowToPaths" /> keeps only the References whose `path` is in the target set, and returns `null` — dropping the Page from the sweep entirely — when none match.
+
+That is what makes a targeted check an answer about the *requested* paths: an unrelated broken citation elsewhere on the same Page must not make a one-file check report `broken`.
+
+Narrowing applies to References only. The Page keeps its `type` and `role`, so the Role-derived coarse policy from COD-167 still applies to the roll-up exactly as it would in a whole-wiki sweep.
+
+<WorkedExample title="Check one file on a Page that cites three" takeaway="The verdict describes auth.ts, not the Page's other citations.">
+A Page cites `src/auth.ts` (fresh), `src/legacy.ts` (whose symbol was deleted — `broken`), and `README.md` (fresh).
+
+Caller: `{ kind: "citing", paths: ["src/auth.ts"] }`.
+
+1. `resolveTargets` → `{ "src/auth.ts" }`.
+2. `citingSlugs` → the Page's slug, via the routing map's `byFile`.
+3. `narrowToPaths` keeps one reference and discards the other two.
+
+Output: the Page rolls up `fresh`. The `legacy.ts` breakage is real and the whole-wiki dashboard still reports it — it just isn't an answer to the question that was asked.
+</WorkedExample>
+
+## Resolving targets
+
+<Citation path="src/lib/drift/sweep.ts" symbol="resolveTargets" /> is where the two path-shaped modes diverge.
+
+`dirty` asks the injected `GitPort` for `dirtyFiles(cwd)`. A `null` answer means there is no repository (or git is unavailable), and the function returns the `no-git` failure — the *only* `ok: false` shape in <Citation path="src/lib/drift/sweep.ts" symbol="DriftSweepResult" /> — carrying a message that names the directory and tells the caller to pass explicit paths instead.
+
+`citing` runs each caller path through `createRepositoryPathResolver`, since caller paths may be absolute or relative to somewhere other than the repository root. An unresolvable path is filtered out silently: it selects nothing rather than failing the whole sweep.
+
+Both branches dedupe through a `Set` after posix-normalizing.
+
+## Candidate slugs
+
+<Citation path="src/lib/drift/sweep.ts" symbol="citingSlugs" /> has two sources.
+
+When the caller supplied a pre-read corpus (COD-47's shared-read pattern), it is filtered in memory — the wiki is not read twice for one request.
+
+Otherwise the Routing map is loaded read-only and its `byFile` reverse index maps each target path to page ids, which `routingMapPageById` turns back into slugs. A one-file check therefore costs one map read plus a handful of Page reads, instead of parsing the whole wiki to throw most of it away.
+
+<Note type="info" title="Why read-only">
+The Routing map is a derivable cache (ADR-0013). This read never persists it, so a missing or stale map is simply rebuilt in memory for the duration of the sweep. See <CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" /> for how citation evidence gets into those pages in the first place.
+</Note>
+
+## Reading the selected Pages
+
+<Citation path="src/lib/drift/sweep.ts" symbol="readSelected" /> sorts slugs with `localeCompare` first, so output order is stable regardless of how the selection was assembled.
+
+If a caller corpus is present, Pages are picked out of it by slug and anything without frontmatter is dropped. Otherwise each slug is read and split via `splitPage`.
+
+A Page whose frontmatter fence does not parse is skipped, not reported. It cites nothing, and the format-health sweep owns that failure mode — drift does not. The split primitive itself is covered by <CrossLink id="01KY2TZ2EWRWPDAZ9CDTW2FFEW" page="Frontmatter split/join" />.
+
+## One pipeline at the bottom
+
+<Citation path="src/lib/drift/sweep.ts" symbol="runSweep" /> is the convergence point: it calls `checkAllPagesDetailed` with an explicit `pages` array (returning immediately for an empty corpus). Going through the shared entry rather than a private variant is precisely what keeps one implementation of the `FileCache`, the resolver and the concurrency limit.
+
+## The two seams
+
+`cached` selects `checkAllPagesDetailedCached` and is meaningful **only** for `all`. That result is the thing every reader wants and nobody mutates; a narrowed sweep's rows carry narrowed References, so storing one under the whole-wiki key would poison the dashboard.
+
+`_resolver` is an operation-count test seam. Production always lets the sweep build and scope its own resolver — that is the whole point of the module.
+
+<Note type="warning" title="Posix normalization">
+`posix()` replaces backslashes with forward slashes. Frontmatter reference paths are posix-style by construction, so on Windows every caller-supplied and git-supplied path must be forced into that spelling before any `Set` membership test — otherwise `src\auth.ts` would never match `src/auth.ts` and a targeted check would silently select nothing.
+</Note>
+
+## Consumers
+
+Two modules re-export or wrap this surface: `src/lib/drift/index.ts` publishes `sweepDrift` and its types as part of the drift package's public API, and <Citation path="src/lib/drift/affected.ts" symbol="checkDriftForPaths" /> is the thin path-shaped wrapper that chooses `citing` when given paths and `dirty` when not. The reader routes and the drift dashboard call `sweepDrift` directly — see <CrossLink id="01KXMSHZZGG5GQJE6D3QJYXHSN" page="Wiki-wide drift dashboard" />.

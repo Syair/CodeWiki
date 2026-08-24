@@ -58,15 +58,12 @@ describe("validateCategoryPlan (partition contract)", () => {
     expect(validateCategoryPlan(raw, handles).some((e) => e.includes("unknown Page"))).toBe(true);
   });
 
-  it("reads the band as Pages per Category, not number of Categories", () => {
-    // 10 Pages in one shelf breaks the ceiling; 10 shelves of one Page do not —
-    // the count of Categories is not what the band bounds. A thin shelf is a
-    // rebalance *proposal* (ADR-0032), so it must not fail the plan.
+  it("treats the Category band as guidance, not partition correctness", () => {
     const many = Array.from({ length: 10 }, (_, i) => `P${i}`);
     const oneBigShelf = parse({
       categories: [{ title: "Everything", purpose: "x", pages: many }],
     });
-    expect(validateCategoryPlan(oneBigShelf, many).some((e) => e.includes("9 or fewer"))).toBe(true);
+    expect(validateCategoryPlan(oneBigShelf, many)).toEqual([]);
     const shelfPerPage = parse({
       categories: many.map((h) => ({ title: `Shelf ${h}`, purpose: "x", pages: [h] })),
     });
@@ -85,11 +82,10 @@ describe("validateCategoryPlan (partition contract)", () => {
 });
 
 describe("buildCategoryRollupPrompt", () => {
-  it("states the band as Pages per Category — the same thing the validator checks", () => {
+  it("states the Page band as semantic guidance rather than a hard limit", () => {
     const prompt = buildCategoryRollupPrompt({ pages, band: { min: 2, max: 9 } });
-    expect(prompt).toContain("each hold **2–9 Pages**");
-    // The old wording bounded the *number of Categories*, which no validator
-    // checks and which contradicts the band on any large wiki.
+    expect(prompt).toContain("Aim for **2–9 Pages** per Category");
+    expect(prompt).toContain("semantic coherence");
     expect(prompt).not.toContain("2–9 Categories");
   });
 });
@@ -104,6 +100,33 @@ describe("rollUpCategories", () => {
       expect(r.plan.categories[0].pageIds).toEqual(["ID_A", "ID_B"]);
       expect(r.plan.categories[1].pageIds).toEqual(["ID_C", "ID_D"]);
     }
+    expect(agent.calls).toHaveLength(1);
+  });
+
+  it("accepts a coherent 10-Page shelf with a technical gerund title", async () => {
+    const tenPages: CategorizationPageSummary[] = Array.from({ length: 10 }, (_, i) => ({
+      id: `ID_${i}`,
+      title: `Page ${i}`,
+      purpose: `Documents UI concern ${i}.`,
+      role: "content" as const,
+    }));
+    const response = {
+      categories: [{
+        title: "Rendering & UI components",
+        purpose: "The rendering system and its reusable interface components.",
+        pages: tenPages.map((_, i) => `P${i}`),
+      }],
+    };
+    const agent = createFakeAgent({ respond: fence(JSON.stringify(response)) });
+
+    const result = await rollUpCategories({
+      pages: tenPages,
+      agent,
+      band: { min: 2, max: 9 },
+      maxAttempts: 1,
+    });
+
+    expect(result.ok).toBe(true);
     expect(agent.calls).toHaveLength(1);
   });
 

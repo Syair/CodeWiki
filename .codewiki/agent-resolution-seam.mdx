@@ -1,0 +1,212 @@
+---
+title: Agent resolution seam
+type: module
+generated_at_sha: 4b9619e
+generated_at: 2026-08-24T03:05:03.413Z
+generated_by:
+  agent_id: claude
+  version: 2.1.238 (Claude Code)
+references:
+  - kind: file
+    path: src/lib/agents/resolve.ts
+    body_hash: 639e3e5b2e63715d
+  - kind: symbol
+    path: src/lib/agents/resolve.ts
+    symbol: ResolveAgentResult
+    body_hash: 59d5929469f1ee53
+    signature_hash: 98c2167dda30e8c4
+  - kind: symbol
+    path: src/lib/agents/resolve.ts
+    symbol: AgentPolicy
+    body_hash: ccf2cb62316f56f2
+    signature_hash: 29b36cc1589e163c
+  - kind: symbol
+    path: src/lib/agents/resolve.ts
+    symbol: ResolveAgentInput
+    body_hash: 2616a2776e8d43f4
+    signature_hash: d0a377beffd97b6d
+  - kind: symbol
+    path: src/lib/agents/resolve.ts
+    symbol: resolveAgent
+    body_hash: 4f1d503a880e7b1f
+    signature_hash: 7e0f8392c00120f8
+  - kind: symbol
+    path: src/lib/agents/resolve.ts
+    symbol: bounded
+    body_hash: d584b6ddbd238dfc
+    signature_hash: b0e0259c12189bad
+  - kind: symbol
+    path: src/lib/agents/resolve.ts
+    symbol: bind
+    body_hash: 2e575caca9255382
+    signature_hash: 405a8c5c5531d46c
+  - kind: symbol
+    path: src/lib/agents/catalog.ts
+    symbol: modelArgsFor
+    body_hash: 7b53503c23d5ed60
+    signature_hash: 399df32561bbfeba
+  - kind: symbol
+    path: src/lib/agents/catalog.ts
+    symbol: effortArgsFor
+    body_hash: f5c4c287e49e9a17
+    signature_hash: d99c97ad3566883d
+  - kind: symbol
+    path: src/lib/agents/credentials.ts
+    symbol: getDeepSeekCredential
+    body_hash: f3ae586f3fcf2577
+    signature_hash: 4b9b0b1abd7ee221
+  - kind: symbol
+    path: src/lib/agents/deepseek.ts
+    symbol: createDeepSeekAgent
+    body_hash: ec329b10ff9aa813
+    signature_hash: b21c269a70a80ccd
+  - kind: symbol
+    path: src/lib/agents/agent.ts
+    symbol: createCliAgent
+    body_hash: 67b0b9de7e3bdefe
+    signature_hash: 2e6791aef415023d
+  - kind: symbol
+    path: src/lib/agents/capacity.ts
+    symbol: capacityLimitedAgent
+    body_hash: 98ff4d0f4a69e36b
+    signature_hash: 6f0ae4b30ed69839
+  - kind: symbol
+    path: src/lib/agents/capacity.ts
+    symbol: configuredAgentCapacity
+    body_hash: 79b2ab6223aa3eb2
+    signature_hash: a489e406dc24d21c
+  - kind: symbol
+    path: src/lib/agents/metered.ts
+    symbol: meteredAgent
+    body_hash: 83f65f92da4c69dd
+    signature_hash: 9404c5f6aad24143
+  - kind: symbol
+    path: src/lib/agents/detect.ts
+    symbol: AgentStatus
+    body_hash: 5223d82454a24801
+    signature_hash: 0cdb2720a54a181d
+  - kind: symbol
+    path: src/lib/agents/detect-cache.ts
+    symbol: detectAgents
+    body_hash: e8406ae11521cbc5
+    signature_hash: f3cc704e1df021c3
+  - kind: symbol
+    path: src/app/api/http.ts
+    symbol: requireAgent
+    body_hash: d1eafabff477c5ab
+    signature_hash: f7ab1531fc097a11
+capabilities:
+  - path: src/lib/agents/resolve.ts
+    symbol: resolveAgent
+    purpose: get a usable coding agent by id, or the first available one, with the model and effort choice validated and capacity plus metering already applied
+    status: exported
+    body_hash: 4f1d503a880e7b1f
+    signature_hash: 7e0f8392c00120f8
+  - path: src/app/api/http.ts
+    symbol: requireAgent
+    purpose: resolve an agent inside an API route and throw the right HTTP status (404/400/409) when it can't be resolved
+    status: exported
+    body_hash: d1eafabff477c5ab
+    signature_hash: f7ab1531fc097a11
+id: 01M0RVS35CSJBJV37WA2ECN0XP
+provenance: outline
+purpose: resolve.ts is the single seam every caller crosses to turn a catalog id (or no id at all) into an invokable Agent. It picks the requested agent or the first available one, rejects unknown/unconfigured agents and out-of-allowlist model and effort selections with neutral reasons t…
+---
+
+`resolve.ts` is the one seam every caller crosses to turn a catalog id — or no id at all — into an invokable `Agent`. It picks the agent, rejects bad input with neutral reasons, builds the right transport, and wraps the result so nothing unbounded or unobserved escapes.
+
+<AtAGlance
+  purpose="Turn a requested agent id, model, and effort into a bounded, metered Agent — or a neutral reason it can't be."
+  inputs="agentId?, model?, effort?, AgentPolicy, detected? (test injection)"
+  outputs="ResolveAgentResult — { ok: true, agent } or { ok: false, reason, message }"
+  guarantees="Model and effort are allowlist-checked before spawn; every returned Agent is capacity-limited and metered."
+  boundary="Selection and construction only — no transport internals, no HTTP status codes, no repository-access decisions."
+/>
+
+## The result union
+
+<Citation path="src/lib/agents/resolve.ts" symbol="ResolveAgentResult" /> is a plain success/failure union. Success carries the ready `Agent`; failure carries one of five `reason` values plus a human-readable `message`.
+
+<DataShape name="ResolveAgentResult failure reasons" description="The five neutral reasons a resolution can fail, and what each one means.">
+| Reason | Meaning | Example message |
+| --- | --- | --- |
+| `unknown` | No catalog entry has this id | `Unknown agentId "gemini"` |
+| `unavailable` | Found, but not configured — CLI off PATH, or no API credential | `Agent "codex" not on PATH` |
+| `none-available` | No id given and nothing is configured | `No configured Agent is available` |
+| `unknown-model` | Requested model isn't in this agent's allowlist | `Unknown model "gpt-9" for agent "deepseek"` |
+| `unknown-effort` | Effort isn't supported by the selected model | `Effort "max" is not supported by model "deepseek-chat"` |
+</DataShape>
+
+The reasons are deliberately transport-neutral: they name *what went wrong*, not what an HTTP response should say. Each caller maps them onto its own error surface — <Citation path="src/app/api/http.ts" symbol="requireAgent" /> maps `unknown` to 404, the two allowlist reasons to 400, and everything else to 409, while an MCP tool or a CLI path is free to map them differently.
+
+<Note type="info">
+Keeping the mapping out of `resolve.ts` is what lets the same function serve routes, planning pipelines, and the MCP server without any of them inheriting another's status-code vocabulary.
+</Note>
+
+## resolveAgent control flow
+
+<Citation path="src/lib/agents/resolve.ts" symbol="resolveAgent" /> takes <Citation path="src/lib/agents/resolve.ts" symbol="ResolveAgentInput" />. Detection normally comes from `detectAgents()` (memoized), but `detected` can be injected so tests never touch the machine's PATH.
+
+<Mermaid
+  title="Resolution branches"
+  caption="No id takes the first-available default; an id is checked for existence and availability before bind() ever runs."
+  chart={`flowchart TD
+  A["resolveAgent(input)"] --> B{"agentId given?"}
+  B -- no --> C{"any available agent?"}
+  C -- no --> D["reason: none-available"]
+  C -- yes --> E["bind(first)"]
+  B -- yes --> F{"id in detected list?"}
+  F -- no --> G["reason: unknown"]
+  F -- yes --> H{"status.available?"}
+  H -- no --> I["reason: unavailable"]
+  H -- yes --> J["bind(status)"]
+  E --> K["bounded(agent, policy)"]
+  J --> K`}
+/>
+
+The `unavailable` message is transport-aware even though the reason is not. For an API transport it points the user at the fix — `Configure <name> in Model Setup or set <credentialEnv>` — while a CLI that simply isn't installed gets `Agent "<id>" not on PATH`. See <CrossLink id="01KYY6ACZ91J19E5S54F8GMYC1" page="DeepSeek credential lifecycle" /> for where that credential comes from.
+
+## bind(): transport construction
+
+`bind()` is where the allowlist check happens, split by `status.transport`. Nothing invalid gets past it, so no bad `--model` argument ever reaches a spawn.
+
+<Tabs>
+<Tab id="api" label="transport: api">
+The model defaults to `status.api.defaultModel` when the caller passes none, then must match an entry in `status.model.options`; a missing or unmatched model is `unknown-model`. If an `effort` was requested, it must appear in that option's `efforts` list, else `unknown-effort`.
+
+Only then are the provider preconditions checked: `status.api.provider` must be `deepseek`, and <Citation path="src/lib/agents/credentials.ts" symbol="getDeepSeekCredential" /> must return a stored (or environment) key. Either failing yields `unavailable`. With both satisfied, <Citation path="src/lib/agents/deepseek.ts" symbol="createDeepSeekAgent" /> is constructed from the key, base URL, model, and effort — see <CrossLink id="01KYY6E14JQ7JCWDMSCCMVZMZN" page="DeepSeek agent adapter" />.
+</Tab>
+<Tab id="cli" label="transport: cli">
+Validation is delegated to the catalog: <Citation path="src/lib/agents/catalog.ts" symbol="modelArgsFor" /> then <Citation path="src/lib/agents/catalog.ts" symbol="effortArgsFor" />, whose failure messages pass through verbatim under `unknown-model` and `unknown-effort`. Only after both succeed does <Citation path="src/lib/agents/agent.ts" symbol="createCliAgent" /> build the spawn boundary described in <CrossLink id="01M0JN6G4JET70M1GE4XPV197E" page="CLI invocation boundary" />. Which models are actually offered is settled upstream by <CrossLink id="01M0JGPMEZRZ7HZXCNJ0SPAS9Z" page="Runtime model compatibility" />.
+</Tab>
+</Tabs>
+
+## AgentPolicy and bounded()
+
+<Citation path="src/lib/agents/resolve.ts" symbol="AgentPolicy" /> is the bounds-and-observation contract every resolved Agent carries (COD-172). It has three fields: `capacityKey`, optional `capacityLimit`, and optional `onCall`.
+
+`capacityKey` is the shared pool key. Every pipeline working on one project passes the same value — in practice the resolved project `cwd` — which is what makes the configured cap **global** across foreground planning, page generation, Page refresh, and scout-ahead rather than one cap per pipeline. `capacityLimit` defaults to `configuredAgentCapacity()`; see <CrossLink id="01KY3X2XCHH178DZBVGFABW9BJ" page="Agent capacity pool" />.
+
+`onCall` is where invocations are reported, supplied once here instead of by each caller wrapping what it was handed. Metering is applied **whether or not** a sink is given, so the returned Agent's shape never depends on whether anyone is listening.
+
+<WorkedExample title="Compose a resolved Agent" takeaway="Capacity inside, metering outside — so durationMs counts the queue wait a user actually experiences.">
+Input: a `createCliAgent` result plus `{ capacityKey: "/repo", onCall: telemetry.onCall }`.
+
+1. <Citation path="src/lib/agents/resolve.ts" symbol="bounded" /> calls <Citation path="src/lib/agents/capacity.ts" symbol="capacityLimitedAgent" /> with `{ key: "/repo", limit: configuredAgentCapacity() }` — the inner layer.
+2. It wraps that in <Citation path="src/lib/agents/metered.ts" symbol="meteredAgent" /> — the outer layer.
+3. An invocation queues 4s behind the cap, then runs for 11s.
+
+Output: `onCall` reports `durationMs ≈ 15000`. Had metering been on the inside, it would report 11000 and hide the wait entirely.
+</WorkedExample>
+
+Composition happens in one place — `resolveAgent`'s internal `wrap` helper applies `bounded()` to every success before returning it. That is the point of the seam: an unbounded, unobserved Agent is unreachable through the normal resolution API.
+
+## Why repository access isn't here
+
+Repository access is deliberately *not* part of `AgentPolicy`. ADR-0043 scopes it per invocation (`none` / `scoped` / `full`), not per Agent, so it stays an explicit argument to `invoke` — the same resolved Agent can read the repo for one call and be sandboxed for the next.
+
+## Related modules
+
+- <CrossLink id="01KY44PY8FWM73B2HB4GT3MG76" page="Agent runtime and model selection" /> — the surrounding subsystem.
+- <CrossLink id="01KY3X2XCHH178DZBVGFABW9BJ" page="Agent capacity pool" /> — the semaphore `bounded()` wraps inside.
+- <CrossLink id="01KXG5Z8MXKP5C73ZDP4061BE7" page="Token usage estimation" /> — what a downstream `onCall` sink does with the reported strings.

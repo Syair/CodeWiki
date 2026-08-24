@@ -24,6 +24,7 @@ describe("flagRunbookTitle", () => {
     "Boot sequence",
     "Agent detection",
     "Drift detection",
+    "Rendering & UI components",
     "Multi-project switching",
     "Page identity",
     "Local agents",
@@ -34,6 +35,10 @@ describe("flagRunbookTitle", () => {
     "Page relatedness",
   ])("accepts topic noun: %s", (title) => {
     expect(flagRunbookTitle(title)).toBeNull();
+  });
+
+  it("treats leading gerunds as guidance rather than a hard grammar verdict", () => {
+    expect(flagRunbookTitle("Rendering & UI components")).toBeNull();
   });
 
   it("does not false-positive on 'Workflow' (no trailing-flow boundary)", () => {
