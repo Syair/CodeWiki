@@ -171,7 +171,9 @@
         "src/lib/agents/index.ts",
         "src/lib/agents/invoke.ts",
         "src/lib/agents/metered.ts",
-        "src/lib/agents/catalog.ts"
+        "src/lib/agents/catalog.ts",
+        "src/lib/agents/detect-cache.ts",
+        "src/lib/agents/resolve.ts"
       ],
       "symbols": [
         "src/app/api/agents/route.ts#GET",
@@ -188,10 +190,12 @@
         "src/lib/agents/collect.ts",
         "src/lib/agents/credentials.ts",
         "src/lib/agents/deepseek.ts",
+        "src/lib/agents/detect-cache.ts",
         "src/lib/agents/detect.ts",
         "src/lib/agents/index.ts",
         "src/lib/agents/invoke.ts",
-        "src/lib/agents/metered.ts"
+        "src/lib/agents/metered.ts",
+        "src/lib/agents/resolve.ts"
       ],
       "lines": [
         "src/lib/agents/catalog.ts#L61-93"
@@ -642,13 +646,17 @@
         "src/components/wiki/command-palette.tsx",
         "src/components/wiki/header-actions.tsx",
         "src/lib/wiki/search-index.ts",
-        "src/lib/wiki/search-payload.ts"
+        "src/lib/wiki/search-payload.ts",
+        "src/components/wiki/highlight.ts",
+        "src/lib/wiki/body-search.ts"
       ],
       "symbols": [],
       "files": [
         "src/app/api/search-index/route.ts",
         "src/components/wiki/command-palette.tsx",
         "src/components/wiki/header-actions.tsx",
+        "src/components/wiki/highlight.ts",
+        "src/lib/wiki/body-search.ts",
         "src/lib/wiki/search-index.ts",
         "src/lib/wiki/search-payload.ts"
       ],
@@ -2493,11 +2501,13 @@
         "src/lib/wiki/planning-throughput-service.ts",
         "src/lib/wiki/planning-throughput.ts",
         "src/lib/wiki/scout-ahead.ts",
-        "src/lib/wiki/token-usage.ts"
+        "src/lib/wiki/token-usage.ts",
+        "src/lib/wiki/agent-telemetry.ts"
       ],
       "symbols": [],
       "files": [
         "src/lib/agents/capacity.ts",
+        "src/lib/wiki/agent-telemetry.ts",
         "src/lib/wiki/coverage-result.ts",
         "src/lib/wiki/grouped-generation.ts",
         "src/lib/wiki/outline-batch.ts",
@@ -3446,7 +3456,8 @@
         "src/lib/wiki/drift-payload.ts",
         "src/lib/wiki/format-health.ts",
         "src/lib/wiki/page-location-server.ts",
-        "src/lib/wiki/page-location.ts"
+        "src/lib/wiki/page-location.ts",
+        "src/lib/wiki/lag.ts"
       ],
       "symbols": [],
       "files": [
@@ -3458,6 +3469,7 @@
         "src/lib/drift/index.ts",
         "src/lib/wiki/drift-payload.ts",
         "src/lib/wiki/format-health.ts",
+        "src/lib/wiki/lag.ts",
         "src/lib/wiki/page-location-server.ts",
         "src/lib/wiki/page-location.ts"
       ],
@@ -3924,11 +3936,15 @@
         "src/lib/wiki/proposal-evidence.ts",
         "src/lib/wiki/scout-cache.ts",
         "src/lib/wiki/scout-run.ts",
-        "src/lib/wiki/scout-schema.ts"
+        "src/lib/wiki/scout-schema.ts",
+        "src/lib/wiki/consolidate-judge.ts",
+        "src/lib/wiki/proposal-status.ts",
+        "src/lib/wiki/scout-pipeline.ts"
       ],
       "symbols": [],
       "files": [
         "src/lib/wiki/agent-json.ts",
+        "src/lib/wiki/consolidate-judge.ts",
         "src/lib/wiki/expand.ts",
         "src/lib/wiki/extract.ts",
         "src/lib/wiki/frontier-update.ts",
@@ -3939,7 +3955,9 @@
         "src/lib/wiki/planning-slices.ts",
         "src/lib/wiki/proposal-backlog.ts",
         "src/lib/wiki/proposal-evidence.ts",
+        "src/lib/wiki/proposal-status.ts",
         "src/lib/wiki/scout-cache.ts",
+        "src/lib/wiki/scout-pipeline.ts",
         "src/lib/wiki/scout-run.ts",
         "src/lib/wiki/scout-schema.ts"
       ],
@@ -5400,7 +5418,8 @@
         "src/lib/source/window.ts",
         "src/lib/wiki/authoring-guide.ts",
         "src/lib/wiki/target.ts",
-        "src/lib/wiki/save-page.ts"
+        "src/lib/wiki/save-page.ts",
+        "src/app/api/search-body/route.ts"
       ],
       "symbols": [
         "src/lib/mcp/operations.ts#McpUserError",
@@ -5428,6 +5447,7 @@
         "src/lib/wiki/target.ts#resolveAgentWikiTarget"
       ],
       "files": [
+        "src/app/api/search-body/route.ts",
         "src/lib/mcp/main.ts",
         "src/lib/mcp/operations.ts",
         "src/lib/mcp/server.ts",
@@ -7086,7 +7106,8 @@
         "src/lib/wiki/publication.ts",
         "src/lib/wiki/refresh-areas-apply.ts",
         "src/lib/wiki/slug.ts",
-        "src/lib/wiki/write.ts"
+        "src/lib/wiki/write.ts",
+        "src/lib/wiki/regenerate-page.ts"
       ],
       "symbols": [],
       "files": [
@@ -7101,6 +7122,7 @@
         "src/lib/wiki/page-purpose.ts",
         "src/lib/wiki/publication.ts",
         "src/lib/wiki/refresh-areas-apply.ts",
+        "src/lib/wiki/regenerate-page.ts",
         "src/lib/wiki/slug.ts",
         "src/lib/wiki/write.ts"
       ],
@@ -7864,7 +7886,8 @@
         "src/lib/wiki/planning-decision-ops.ts",
         "src/lib/wiki/planning-decisions.ts",
         "src/lib/wiki/routing-map.ts",
-        "src/lib/wiki/title-match.ts"
+        "src/lib/wiki/title-match.ts",
+        "src/lib/wiki/categorize-run.ts"
       ],
       "symbols": [],
       "files": [
@@ -7872,6 +7895,7 @@
         "src/app/api/categorize/route.ts",
         "src/lib/wiki/categories-rebalance.ts",
         "src/lib/wiki/categories.ts",
+        "src/lib/wiki/categorize-run.ts",
         "src/lib/wiki/category-rollup.ts",
         "src/lib/wiki/category-service.ts",
         "src/lib/wiki/find-related.ts",
@@ -9891,14 +9915,18 @@
         "src/lib/drift/affected.ts",
         "src/lib/git.ts",
         "src/lib/repository-path.ts",
-        "src/lib/wiki/policy.ts"
+        "src/lib/wiki/policy.ts",
+        "src/lib/drift/sweep.ts",
+        "src/lib/wiki/lag-trunk.ts"
       ],
       "symbols": [],
       "files": [
         "src/lib/agents/repository-tools.ts",
         "src/lib/drift/affected.ts",
+        "src/lib/drift/sweep.ts",
         "src/lib/git.ts",
         "src/lib/repository-path.ts",
+        "src/lib/wiki/lag-trunk.ts",
         "src/lib/wiki/policy.ts"
       ],
       "lines": [],
@@ -12547,7 +12575,8 @@
         "src/components/wiki/reader-shell.tsx",
         "src/components/wiki/related-rail.tsx",
         "src/components/wiki/repair-panel.tsx",
-        "src/lib/source/wire.ts"
+        "src/lib/source/wire.ts",
+        "src/lib/wiki/freshness-verdict.ts"
       ],
       "symbols": [],
       "files": [
@@ -12560,7 +12589,8 @@
         "src/components/wiki/reader-shell.tsx",
         "src/components/wiki/related-rail.tsx",
         "src/components/wiki/repair-panel.tsx",
-        "src/lib/source/wire.ts"
+        "src/lib/source/wire.ts",
+        "src/lib/wiki/freshness-verdict.ts"
       ],
       "lines": [],
       "capabilities": []
@@ -13052,6 +13082,12 @@
       "01KVVYE87WH82JZ5H6F9FZ3025",
       "01M0JGPMEZRZ7HZXCNJ0SPAS9Z"
     ],
+    "src/lib/agents/detect-cache.ts": [
+      "01KYY74C0H768G42C9Z747NKJN"
+    ],
+    "src/lib/agents/resolve.ts": [
+      "01KYY74C0H768G42C9Z747NKJN"
+    ],
     "src/lib/agents/preferences.ts": [
       "01KY53ZTH3CF6JXJB9RA0NDF43",
       "01KYY5NA63RYB88VVH0D260MRK",
@@ -13199,6 +13235,12 @@
       "01KVX7VWB4F86C0BWZD2EKVRKK",
       "01KY3W0MQ3AHT9690ES01CPEYA",
       "01KYHDVCCWH24CX5RNN8QAG2VS"
+    ],
+    "src/components/wiki/highlight.ts": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK"
+    ],
+    "src/lib/wiki/body-search.ts": [
+      "01KVX7VWB4F86C0BWZD2EKVRKK"
     ],
     "src/lib/wiki/code-graph/cluster.ts": [
       "01KWBCRZ4SDTJPMEAMWSX51ECK",
@@ -13868,6 +13910,9 @@
       "01KY3X4EXD1Z5GGSQEPPZQJQKD",
       "01KXG5Z8MXKP5C73ZDP4061BE7"
     ],
+    "src/lib/wiki/agent-telemetry.ts": [
+      "01KXG6CNV8A4C5QAS6A7W25KF9"
+    ],
     "src/components/wiki/coverage-dashboard.tsx": [
       "01KXGRDZGE2831C4M2ZA7GYSK4",
       "01KWBCVHEZAJFWGD4V9XQKK929",
@@ -14033,6 +14078,9 @@
       "01M0748A17RS25AXPPPT9MDN64",
       "01KY8R3278F9DVBCYAQNGC7KQA"
     ],
+    "src/lib/wiki/lag.ts": [
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+    ],
     "src/app/(app)/wiki/[slug]/page.tsx": [
       "01KWBCJE04AQZGX646JX055AN4",
       "01M0748A17RS25AXPPPT9MDN64",
@@ -14094,6 +14142,15 @@
     "src/lib/wiki/scout-schema.ts": [
       "01M06QZPTZ3A5XDTPFZQC1PRG5",
       "01M0JNFGGQZHE7GRA6XDXR920G"
+    ],
+    "src/lib/wiki/consolidate-judge.ts": [
+      "01M06QZPTZ3A5XDTPFZQC1PRG5"
+    ],
+    "src/lib/wiki/proposal-status.ts": [
+      "01M06QZPTZ3A5XDTPFZQC1PRG5"
+    ],
+    "src/lib/wiki/scout-pipeline.ts": [
+      "01M06QZPTZ3A5XDTPFZQC1PRG5"
     ],
     "src/proxy.ts": [
       "01M0JG2QGHZKQJF8FDHPFHWZ22",
@@ -14331,6 +14388,9 @@
       "01KXMXEGW015EXKB0GRVB9WE31",
       "01KX7PCYY8QTWB5N5RB4PSKZYM"
     ],
+    "src/app/api/search-body/route.ts": [
+      "01KWBCYTBC6TSZMDKT09NVWG6F"
+    ],
     "src/lib/wiki/capability-search.ts": [
       "01M0K7ZDFV096FVD6FHJY4QCWK",
       "01M06QZPTZVC236DKZ55V4JP2B",
@@ -14465,6 +14525,9 @@
       "01KY402KXATNCYQ2HZXBJW7Z5J",
       "01KY3ZWDC2MZWGNC9SZ4T7ZDZ1"
     ],
+    "src/lib/wiki/regenerate-page.ts": [
+      "01KVVYBRAN5G7VRZAWZ8GA52H4"
+    ],
     "src/app/(app)/wiki/[slug]/loading.tsx": [
       "01M07377J65QPQX4GZAB5V55QT",
       "01KVVYE87WH82JZ5H6F9FZ3025"
@@ -14527,6 +14590,9 @@
       "01KWBCZBANEXPN4CHEKSN0NXC0",
       "01KY53X8A66XW6YMB3T0HCBCPQ",
       "01KY54437TJ6QACMZHWE3CZB0K"
+    ],
+    "src/lib/wiki/categorize-run.ts": [
+      "01KWBCZBANEXPN4CHEKSN0NXC0"
     ],
     "src/lib/wiki/page-route.test.ts": [
       "01KY541EPBQXTEFPWR5PKE9QN9"
@@ -14702,6 +14768,12 @@
       "01M06QZPTZTM52FQW0SFYF1XJH",
       "01M0JDB5Q8Q0J3CC121GMAD7F5"
     ],
+    "src/lib/drift/sweep.ts": [
+      "01M06QZPTZTM52FQW0SFYF1XJH"
+    ],
+    "src/lib/wiki/lag-trunk.ts": [
+      "01M06QZPTZTM52FQW0SFYF1XJH"
+    ],
     "src/lib/wiki/read.test.ts": [
       "01M0JCSSK6GXWFN06J1NKCJ1TC"
     ],
@@ -14748,6 +14820,9 @@
     "src/lib/wiki/graph-payload.ts": [
       "01KX7PFNH95EF42Y5ZBTCSN8FF",
       "01KYHDVCCWH24CX5RNN8QAG2VS"
+    ],
+    "src/lib/wiki/freshness-verdict.ts": [
+      "01M06QZPTZ9G0EZ35KK0S6NR1W"
     ],
     "src/lib/wiki/payload-budget.test.ts": [
       "01KYHDVCCWH24CX5RNN8QAG2VS"
@@ -18284,5 +18359,5 @@
       "01KYHDVCCWH24CX5RNN8QAG2VS"
     ]
   },
-  "corpusFingerprint": "34101dd06298f21d1153a83819511869ce44fb04"
+  "corpusFingerprint": "1f93d5a438ee0b6cf1ba2f52473d4284c1e2ba35"
 }

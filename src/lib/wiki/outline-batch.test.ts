@@ -133,6 +133,62 @@ describe("runBatch", () => {
     expect(s.batch.find((p) => p.id === "a")?.slug).toBe("topic-a");
   });
 
+  it("reports Category reconciliation after every Page is done", async () => {
+    seedBatch([queued("root")]);
+    patchState(PROJECT, { scope: { kind: "bootstrap" } });
+    let releaseCategorize!: () => void;
+    const categorizeStarted = new Promise<void>((resolve) => {
+      releaseCategorize = resolve;
+    });
+    let enteredCategorize!: () => void;
+    const categorizing = new Promise<void>((resolve) => {
+      enteredCategorize = resolve;
+    });
+
+    const running = runBatch({
+      projectPath: PROJECT,
+      agent,
+      cwd: "/repo",
+      wikiDir: "/repo/.codewiki",
+      generate: okGenerate,
+      categorize: async (input) => {
+        enteredCategorize();
+        input.onChunk?.("Grouping top-level Pages…");
+        await categorizeStarted;
+        return { ok: true, status: "skipped-small", pageCount: 1 };
+      },
+    });
+
+    await categorizing;
+    const inProgress = getState(PROJECT);
+    expect(inProgress.batch.every((page) => page.status === "done")).toBe(true);
+    expect(inProgress.phase).toBe("categorizing");
+    expect(inProgress.categoryStdout).toContain("Grouping top-level Pages");
+
+    releaseCategorize();
+    await running;
+    expect(getState(PROJECT).phase).toBe("summary");
+  });
+  it("treats cancellation during Category reconciliation as a completed stop", async () => {
+    seedBatch([queued("root")]);
+    patchState(PROJECT, { scope: { kind: "bootstrap" } });
+
+    await runBatch({
+      projectPath: PROJECT,
+      agent,
+      cwd: "/repo",
+      wikiDir: "/repo/.codewiki",
+      generate: okGenerate,
+      categorize: async () => {
+        getAbortController(PROJECT)!.abort();
+        throw new Error("Category Agent aborted");
+      },
+    });
+
+    expect(getState(PROJECT).phase).toBe("summary");
+    expect(getState(PROJECT).errorMessage).toBeUndefined();
+  });
+
   it("commits all prepared Pages in one routing-map batch", async () => {
     seedBatch([queued("a"), queued("b"), queued("c"), queued("d")]);
     const published: string[] = [];

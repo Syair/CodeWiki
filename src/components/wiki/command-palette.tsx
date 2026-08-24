@@ -2,13 +2,15 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { FileCode2, FileText, Hash, Loader2, Search } from "lucide-react";
+import { FileCode2, FileText, Hash, Loader2, Search, TextSearch } from "lucide-react";
 import {
   type SearchEntry,
   type SearchIndexPayload,
   unpackSearchIndex,
 } from "@/lib/wiki/search-payload";
+import type { BodyHit } from "@/lib/wiki/body-search";
 import { pageUrl } from "@/lib/wiki/page-url";
+import { highlightParts } from "./highlight";
 import { useDialogPanel } from "./modal-shell";
 
 /** Event other chrome (the sidebar's search button) fires to open us. */
@@ -16,7 +18,24 @@ export const OPEN_SEARCH_EVENT = "codewiki:open-search";
 /** Event the reader listens for to scroll to a heading on the current page. */
 export const SCROLL_HEADING_EVENT = "codewiki:scroll-heading";
 
-const MAX_RESULTS = 12;
+/** Metadata matches shown while a query is active. */
+const MAX_RESULTS = 8;
+/** Pages listed with no query at all. */
+const BROWSE_LIMIT = 12;
+/**
+ * Prose matches appended below them. One fewer than the route returns
+ * (`MAX_BODY_RESULTS`), deliberately: a Page already listed by title has its
+ * prose row dropped, so the spare hit is what keeps this group full when that
+ * happens rather than leaving a gap.
+ */
+const MAX_BODY_ROWS = 5;
+/**
+ * Idle time before a prose query goes to the server. Metadata matching is
+ * local and stays instant at every keystroke; this only paces the one part of
+ * search that costs a round trip.
+ */
+const BODY_SEARCH_DEBOUNCE_MS = 160;
+
 const KIND_ORDER: Record<SearchEntry["kind"], number> = {
   page: 0,
   heading: 1,
@@ -27,6 +46,18 @@ const GROUP_LABEL: Record<SearchEntry["kind"], string> = {
   heading: "Headings",
   reference: "Code references",
 };
+const BODY_GROUP_LABEL = "In page text";
+
+/**
+ * A rendered row. Metadata entries come from the client-held index; body hits
+ * come from `/api/search-body`. They stay separate types rather than being
+ * folded into {@link SearchEntry} because that type is the packed wire format
+ * of the metadata index — a fourth kind there would silently pack as a
+ * reference (see `search-payload.ts`).
+ */
+type PaletteRow =
+  | { kind: "entry"; entry: SearchEntry }
+  | { kind: "body"; hit: BodyHit };
 
 function searchText(e: SearchEntry): string {
   if (e.kind === "page") return e.title;
@@ -37,6 +68,17 @@ function searchText(e: SearchEntry): string {
 function contextText(e: SearchEntry): string {
   if (e.kind === "page") return e.type;
   return e.pageTitle;
+}
+
+function groupLabel(row: PaletteRow): string {
+  return row.kind === "body" ? BODY_GROUP_LABEL : GROUP_LABEL[row.entry.kind];
+}
+
+function rowKey(row: PaletteRow): string {
+  if (row.kind === "body") {
+    return `body-${row.hit.slug}-${row.hit.heading ?? ""}`;
+  }
+  return `${row.entry.kind}-${row.entry.slug}-${searchText(row.entry)}`;
 }
 
 /**
@@ -56,11 +98,17 @@ function matchScore(e: SearchEntry, tokens: string[]): number | null {
 }
 
 /**
- * Cmd/Ctrl-K search over the whole wiki: page titles, H2 headings, and cited
- * code references. The corpus comes from /api/search-index in one fetch per
- * open; matching and ranking happen here. Headings navigate with an `?h=`
- * param the reader scrolls to (plus an event for the same-page case, where
- * the reader never remounts).
+ * Cmd/Ctrl-K search over the whole wiki, from two sources that answer
+ * different questions.
+ *
+ * *Metadata* — page titles, H2 headings, and cited code references — arrives
+ * in one fetch per open and is matched here, so it stays instant per keystroke.
+ * *Prose* is matched server-side (`/api/search-body`): the bodies are an order
+ * of magnitude larger than the metadata index and cannot ship to the client, so
+ * this half is debounced and lands a moment later underneath.
+ *
+ * A page already listed by title is not repeated as a prose hit — the row would
+ * point at the same place the reader can already see.
  */
 export function CommandPalette() {
   const router = useRouter();
@@ -68,6 +116,16 @@ export function CommandPalette() {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
   const [entries, setEntries] = useState<SearchEntry[] | null>(null);
+  /**
+   * Prose results *and the query they answer*. Keeping the query alongside them
+   * is what makes a stale group impossible: results whose query no longer
+   * matches what is typed are simply not rendered, so the reader can never
+   * click a row that answers something they have already edited away.
+   */
+  const [bodyResult, setBodyResult] = useState<{
+    query: string;
+    hits: BodyHit[];
+  } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const close = useCallback(() => setOpen(false), []);
@@ -101,6 +159,7 @@ export function CommandPalette() {
     setEntries(null);
     setQuery("");
     setSelected(0);
+    setBodyResult(null);
     // `no-cache`, not `no-store`: both give a fresh corpus on every open, but
     // `no-store` skips the HTTP cache entirely, so the ETag the route goes to the
     // trouble of computing never gets used and every open re-downloads the whole
@@ -122,14 +181,59 @@ export function CommandPalette() {
     };
   }, [open]);
 
-  const results = useMemo(() => {
+  // Prose search. Every state write happens inside the timer so a keystroke
+  // never re-renders synchronously from the effect body; the abort keeps a
+  // superseded query from landing after the one that replaced it. Each result
+  // is stamped with the query that produced it — a failure stamps an empty
+  // result rather than leaving the previous query's rows standing.
+  useEffect(() => {
+    if (!open) return;
+    const q = query.trim();
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      if (!q) {
+        setBodyResult({ query: q, hits: [] });
+        return;
+      }
+      fetch(`/api/search-body?q=${encodeURIComponent(q)}`, {
+        cache: "no-cache",
+        signal: controller.signal,
+      })
+        .then((r) => (r.ok ? (r.json() as Promise<{ hits: BodyHit[] }>) : null))
+        .then((d) => setBodyResult({ query: q, hits: d?.hits ?? [] }))
+        .catch(() => {
+          if (controller.signal.aborted) return;
+          setBodyResult({ query: q, hits: [] });
+        });
+    }, BODY_SEARCH_DEBOUNCE_MS);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [open, query]);
+
+  const tokens = useMemo(
+    () => query.toLowerCase().split(/\s+/).filter(Boolean),
+    [query],
+  );
+
+  /** Prose results for the query as it stands now, or null while they lag. */
+  const prose = useMemo(
+    () => (bodyResult?.query === query.trim() ? bodyResult.hits : null),
+    [bodyResult, query],
+  );
+
+  const results = useMemo<PaletteRow[]>(() => {
     if (!entries) return [];
-    const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
     if (tokens.length === 0) {
       // Browse mode: just the pages, in sidebar order.
-      return entries.filter((e) => e.kind === "page").slice(0, MAX_RESULTS);
+      return entries
+        .filter((e) => e.kind === "page")
+        .slice(0, BROWSE_LIMIT)
+        .map((entry) => ({ kind: "entry", entry }));
     }
-    return entries
+
+    const matched = entries
       .map((entry) => ({ entry, score: matchScore(entry, tokens) }))
       .filter((r): r is { entry: SearchEntry; score: number } => r.score !== null)
       .sort(
@@ -140,10 +244,40 @@ export function CommandPalette() {
       )
       .slice(0, MAX_RESULTS)
       .map((r) => r.entry);
-  }, [entries, query]);
 
-  const navigate = (entry: SearchEntry) => {
+    const listedPages = new Set(
+      matched.filter((e) => e.kind === "page").map((e) => e.slug),
+    );
+    const proseRows = (prose ?? [])
+      .filter((hit) => !listedPages.has(hit.slug))
+      .slice(0, MAX_BODY_ROWS);
+
+    return [
+      ...matched.map((entry): PaletteRow => ({ kind: "entry", entry })),
+      ...proseRows.map((hit): PaletteRow => ({ kind: "body", hit })),
+    ];
+  }, [entries, tokens, prose]);
+
+  // Results shrink as a query narrows; clamp rather than tracking the cursor
+  // with an effect, so the highlighted row is always one that exists.
+  const active = Math.min(selected, Math.max(0, results.length - 1));
+
+  const navigate = (row: PaletteRow) => {
     setOpen(false);
+    if (row.kind === "body") {
+      const { hit } = row;
+      const url = pageUrl({ id: hit.id, title: hit.pageTitle, slug: hit.slug });
+      router.push(
+        hit.heading ? `${url}?h=${encodeURIComponent(hit.heading)}` : url,
+      );
+      if (hit.heading) {
+        window.dispatchEvent(
+          new CustomEvent(SCROLL_HEADING_EVENT, { detail: hit.heading }),
+        );
+      }
+      return;
+    }
+    const { entry } = row;
     if (entry.kind === "heading") {
       router.push(
         `${pageUrl({ id: entry.id, title: entry.pageTitle, slug: entry.slug })}?h=${encodeURIComponent(entry.heading)}`,
@@ -161,12 +295,12 @@ export function CommandPalette() {
   const onInputKey = (e: React.KeyboardEvent) => {
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      setSelected((s) => Math.min(s + 1, results.length - 1));
+      setSelected(Math.min(active + 1, results.length - 1));
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      setSelected((s) => Math.max(s - 1, 0));
-    } else if (e.key === "Enter" && results[selected]) {
-      navigate(results[selected]);
+      setSelected(Math.max(active - 1, 0));
+    } else if (e.key === "Enter" && results[active]) {
+      navigate(results[active]);
     }
     // Escape is handled at the document level by useDialogPanel, so it closes
     // the palette from a result row too — not only while the input has focus.
@@ -177,9 +311,13 @@ export function CommandPalette() {
     listRef.current
       ?.querySelector('[data-selected="true"]')
       ?.scrollIntoView({ block: "nearest" });
-  }, [selected]);
+  }, [active]);
 
   if (!open) return null;
+
+  // Unresolved covers both the debounce gap and the request itself, so the
+  // "no matches" line can never flash in the window before the spinner.
+  const searchingProse = tokens.length > 0 && prose === null;
 
   return (
     <>
@@ -204,7 +342,7 @@ export function CommandPalette() {
                 setSelected(0);
               }}
               onKeyDown={onInputKey}
-              placeholder="Search pages, headings, cited code…"
+              placeholder="Search pages, headings, cited code, page text…"
               className="h-12 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
             />
             <kbd className="rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground">
@@ -217,57 +355,98 @@ export function CommandPalette() {
               <Loader2 className="mr-2 size-3.5 animate-spin" />
               Indexing…
             </div>
-          ) : results.length === 0 ? (
+          ) : results.length === 0 && !searchingProse ? (
             <p className="px-4 py-6 text-center text-sm text-muted-foreground">
               {query ? <>No matches for &ldquo;{query}&rdquo;.</> : "No pages yet."}
             </p>
           ) : (
             <ul ref={listRef} className="max-h-[50vh] overflow-y-auto py-1">
-              {results.map((entry, i) => {
+              {results.map((row, i) => {
                 const group =
-                  i === 0 || results[i - 1].kind !== entry.kind
-                    ? GROUP_LABEL[entry.kind]
+                  i === 0 || groupLabel(results[i - 1]) !== groupLabel(row)
+                    ? groupLabel(row)
                     : null;
                 return (
-                  <li key={`${entry.kind}-${entry.slug}-${searchText(entry)}`}>
+                  <li key={rowKey(row)}>
                     {group && (
                       <p className="px-4 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                         {group}
                       </p>
                     )}
                     <button
-                      data-selected={i === selected}
-                      onClick={() => navigate(entry)}
+                      data-selected={i === active}
+                      onClick={() => navigate(row)}
                       onMouseMove={() => setSelected(i)}
-                      className={`flex w-full items-center gap-2.5 px-4 py-2 text-left text-sm ${
-                        i === selected ? "bg-muted" : ""
+                      className={`w-full px-4 py-2 text-left text-sm ${
+                        i === active ? "bg-muted" : ""
                       }`}
                     >
-                      {entry.kind === "page" ? (
-                        <FileText className="size-3.5 shrink-0 text-muted-foreground" />
-                      ) : entry.kind === "heading" ? (
-                        <Hash className="size-3.5 shrink-0 text-muted-foreground" />
+                      {row.kind === "body" ? (
+                        <>
+                          <span className="flex items-center gap-2.5">
+                            <TextSearch className="size-3.5 shrink-0 text-muted-foreground" />
+                            <span className="min-w-0 flex-1 truncate">
+                              {row.hit.pageTitle}
+                            </span>
+                            {row.hit.heading && (
+                              <span className="shrink-0 text-[11px] text-muted-foreground">
+                                {row.hit.heading}
+                              </span>
+                            )}
+                          </span>
+                          <span className="mt-0.5 block pl-6 text-xs leading-snug text-muted-foreground">
+                            {highlightParts(row.hit.passage, tokens).map(
+                              (part, index) =>
+                                part.match ? (
+                                  <mark
+                                    key={index}
+                                    className="bg-transparent font-semibold text-foreground"
+                                  >
+                                    {part.text}
+                                  </mark>
+                                ) : (
+                                  <span key={index}>{part.text}</span>
+                                ),
+                            )}
+                          </span>
+                        </>
                       ) : (
-                        <FileCode2 className="size-3.5 shrink-0 text-muted-foreground" />
+                        <span className="flex items-center gap-2.5">
+                          {row.entry.kind === "page" ? (
+                            <FileText className="size-3.5 shrink-0 text-muted-foreground" />
+                          ) : row.entry.kind === "heading" ? (
+                            <Hash className="size-3.5 shrink-0 text-muted-foreground" />
+                          ) : (
+                            <FileCode2 className="size-3.5 shrink-0 text-muted-foreground" />
+                          )}
+                          <span
+                            className={`min-w-0 flex-1 truncate ${
+                              row.entry.kind === "reference"
+                                ? "font-mono text-xs"
+                                : ""
+                            }`}
+                          >
+                            {searchText(row.entry)}
+                          </span>
+                          <span className="shrink-0 text-[11px] text-muted-foreground">
+                            {row.entry.kind === "page" ? (
+                              <span className="capitalize">{row.entry.type}</span>
+                            ) : (
+                              row.entry.pageTitle
+                            )}
+                          </span>
+                        </span>
                       )}
-                      <span
-                        className={`min-w-0 flex-1 truncate ${
-                          entry.kind === "reference" ? "font-mono text-xs" : ""
-                        }`}
-                      >
-                        {searchText(entry)}
-                      </span>
-                      <span className="shrink-0 text-[11px] text-muted-foreground">
-                        {entry.kind === "page" ? (
-                          <span className="capitalize">{entry.type}</span>
-                        ) : (
-                          entry.pageTitle
-                        )}
-                      </span>
                     </button>
                   </li>
                 );
               })}
+              {searchingProse && (
+                <li className="flex items-center gap-2 px-4 py-2 text-[11px] text-muted-foreground">
+                  <Loader2 className="size-3 animate-spin" />
+                  Searching page text…
+                </li>
+              )}
             </ul>
           )}
         </div>

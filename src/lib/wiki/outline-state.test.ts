@@ -9,11 +9,13 @@ import {
   patchBatchPage,
   appendBatchStdout,
   appendOutlineStdout,
+  appendCategoryStdout,
   appendSurveyMarkdown,
   publicSnapshot,
   BATCH_STDOUT_PAGE_BYTES,
   BATCH_STDOUT_RUN_BYTES,
   OUTLINE_STDOUT_BYTES,
+  CATEGORY_STDOUT_BYTES,
   SURVEY_MARKDOWN_BYTES,
   STDOUT_TRUNCATION_MARKER,
   transitionPhase,
@@ -150,6 +152,18 @@ describe("outline-state store", () => {
     expect(stdout.startsWith(STDOUT_TRUNCATION_MARKER)).toBe(true);
     expect(stdout.endsWith("LATEST-OUTLINE")).toBe(true);
   });
+  it("bounds Category Agent output exposed through polling", () => {
+    appendCategoryStdout(P, "old:" + "z".repeat(CATEGORY_STDOUT_BYTES));
+    appendCategoryStdout(P, "\nLATEST-CATEGORY");
+
+    const stdout = publicSnapshot(P).categoryStdout;
+    expect(Buffer.byteLength(stdout, "utf8")).toBeLessThanOrEqual(
+      CATEGORY_STDOUT_BYTES,
+    );
+    expect(stdout.startsWith(STDOUT_TRUNCATION_MARKER)).toBe(true);
+    expect(stdout.endsWith("LATEST-CATEGORY")).toBe(true);
+  });
+
 
   it("bounds Survey markdown with the same deterministic UTF-8 tail", () => {
     appendSurveyMarkdown(P, `old:${"🙂".repeat(SURVEY_MARKDOWN_BYTES)}`);

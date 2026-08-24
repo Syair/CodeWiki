@@ -44,6 +44,7 @@ export type { OutlinePhase };
 /** Display-ready log budgets. Bounds are UTF-8 bytes, matching HTTP payloads. */
 export const BATCH_STDOUT_PAGE_BYTES = 32 * 1024;
 export const BATCH_STDOUT_RUN_BYTES = 256 * 1024;
+export const CATEGORY_STDOUT_BYTES = 32 * 1024;
 export const OUTLINE_STDOUT_BYTES = 64 * 1024;
 /** Survey markdown shares the outline log's bounded-tail semantics. */
 export const SURVEY_MARKDOWN_BYTES = 64 * 1024;
@@ -356,6 +357,8 @@ export type OutlineState = {
 
   /** Display-ready tail of the planning Agent stream; capped for polling. */
   outlineStdout: string;
+  /** Display-ready tail of the post-generation Category Agent stream. */
+  categoryStdout: string;
   outlineAttempt: number;
   outlineErrors: string[];
 
@@ -581,6 +584,7 @@ function freshState(projectPath: string): OutlineState {
     surveyMarkdown: "",
     surveyDone: false,
     outlineStdout: "",
+    categoryStdout: "",
     outlineAttempt: 0,
     outlineErrors: [],
     existingPages: [],
@@ -1048,6 +1052,21 @@ export function appendOutlineStdout(
   );
   state.updatedAt = nowIso();
   return state.outlineStdout;
+}
+
+/** Append Category-reconciliation output as bounded, pollable liveness. */
+export function appendCategoryStdout(
+  projectPath: string,
+  chunk: string,
+): string {
+  const state = getState(projectPath);
+  state.categoryStdout = appendBoundedStdout(
+    state.categoryStdout ?? "",
+    chunk,
+    CATEGORY_STDOUT_BYTES,
+  );
+  state.updatedAt = nowIso();
+  return state.categoryStdout;
 }
 
 /** Append a streamed Survey chunk without allowing one response to dominate polling. */

@@ -39,6 +39,57 @@ test("closes on Escape without navigating", async ({ page }) => {
   expect(page.url()).toBe(startUrl);
 });
 
+/**
+ * A prose hit as `/api/search-body` returns it. Stubbed rather than drawn from
+ * the wiki: these specs run against whatever pages the repository happens to
+ * hold, so asserting that some real page contains some phrase would be exactly
+ * the content dependency this suite avoids. What is worth pinning here is the
+ * wiring — the palette asks, renders the answer under its own group, and opens
+ * the passage rather than the top of the page.
+ */
+const PROSE_HIT = {
+  id: "01ABCDEF0123456789ABCDEFGH",
+  slug: "prose-fixture",
+  pageTitle: "Prose fixture",
+  heading: "A section",
+  passage: "…a passage that only body search can reach…",
+};
+
+test("renders prose matches as their own group and opens the passage", async ({
+  page,
+}) => {
+  await page.route("**/api/search-body?*", (route) =>
+    route.fulfill({ json: { hits: [PROSE_HIT] } }),
+  );
+  await page.goto("/");
+
+  const palette = await openPalette(page);
+  // A query no title, heading, or citation can match, so the only rows left
+  // are the ones that came from the prose endpoint.
+  await palette.locator("input").fill("zzqqx");
+
+  await expect(palette.getByText("In page text")).toBeVisible();
+  const hit = palette.locator("li button", { hasText: PROSE_HIT.pageTitle });
+  await expect(hit).toContainText("only body search can reach");
+
+  await hit.click();
+
+  await expect(page.locator(PALETTE)).toBeHidden();
+  await expect(page).toHaveURL(/01ABCDEF0123456789ABCDEFGH\?h=A(\+|%20)section/);
+});
+
+test("asks the live prose endpoint as the reader types", async ({ page }) => {
+  await page.goto("/");
+  const palette = await openPalette(page);
+
+  const answered = page.waitForResponse(
+    (res) => res.url().includes("/api/search-body") && res.request().method() === "GET",
+  );
+  await palette.locator("input").fill("reference");
+
+  expect((await answered).status()).toBe(200);
+});
+
 test("the header search control opens the same palette", async ({ page }) => {
   // Below `sm` this button is icon-only (AUD-003), so its accessible name is the
   // only thing that names it — for a screen reader and for this test alike.

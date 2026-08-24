@@ -422,7 +422,10 @@ export function PlanShell({
           </div>
         )}
 
-      {state.phase !== "idle" && state.phase !== "batching" && state.runAgent ? (
+      {state.phase !== "idle" &&
+      state.phase !== "batching" &&
+      state.phase !== "categorizing" &&
+      state.runAgent ? (
         <div className="flex items-center gap-3 border-b border-border bg-muted/10 px-6 py-2">
           <RunModelBadge runAgent={state.runAgent} />
           <span className="text-[10px] text-muted-foreground">
@@ -475,7 +478,7 @@ export function PlanShell({
         />
       )}
 
-      {state.phase === "batching" && (
+      {(state.phase === "batching" || state.phase === "categorizing") && (
           <BatchProgressView
             state={state}
             agent={writingAgent}

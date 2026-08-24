@@ -306,7 +306,7 @@ export async function retryOutlinePage(
 /**
  * Hard cancel for the in-flight run. Behaviour depends on phase (ADR-0011):
  * surveying/outlining abort → error; review discards the draft → idle; batching
- * aborts in-flight + drops queued → summary. From summary/error it clears
+ * or categorizing aborts in-flight work → summary. From summary/error it clears
  * the finished run → idle so the Plan page can start again. Idle is a no-op.
  * Never fails.
  */
@@ -327,7 +327,8 @@ export function cancelOutline(input: { cwd: string }): PlanningResult {
       resetState(cwd);
       return ok(cwd);
     }
-    case "batching": {
+    case "batching":
+    case "categorizing": {
       getAbortController(cwd)?.abort();
       for (const p of getState(cwd).batch) {
         if (p.status === "queued" || p.status === "running") {
@@ -477,7 +478,12 @@ export async function cancelOutlineWithThroughput(input: {
     });
   }
   const result = cancelOutline({ cwd: input.cwd });
-  if (phase === "surveying" || phase === "outlining" || phase === "batching") {
+  if (
+    phase === "surveying" ||
+    phase === "outlining" ||
+    phase === "batching" ||
+    phase === "categorizing"
+  ) {
     await persistPlanningThroughput({
       projectPath: input.cwd,
       wikiDir: input.wikiDir,

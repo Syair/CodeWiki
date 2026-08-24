@@ -19,6 +19,7 @@ import {
 } from "@/lib/wiki/generate-page";
 import {
   appendBatchStdout,
+  appendCategoryStdout,
   currentRunId,
   getAbortController,
   getState,
@@ -701,20 +702,31 @@ export async function runBatch(
     afterBatch.areaBootstrap ||
     createdPotentialRoot;
   if (shouldReconcileCategories && !signal.aborted) {
+    transitionPhase(projectPath, "categorizing");
     try {
       {
         // Publication resolves and trunk-checks the anchor for every Category
         // page it stamps, so this no longer pre-reads HEAD to hand one over.
-        const res = await categorize({ wikiDir, agent, cwd, signal });
-        if (res.ok && res.status === "applied") {
-          await writeRoutingMap(wikiDir); // re-parents landed; rebuild the derived map
+        const res = await categorize({
+          wikiDir,
+          agent,
+          cwd,
+          signal,
+          onChunk: (chunk) => {
+            if (stillOurs()) appendCategoryStdout(projectPath, chunk);
+          },
+        });
+        if (!signal.aborted && res.ok && res.status === "applied") {
+          // category-service owns the one routing-map rebuild for its writes.
           categoryLanding = res.created[0]?.slug;
-        } else if (!res.ok) {
+        } else if (!signal.aborted && !res.ok) {
           categoryFailure = res.error;
         }
       }
     } catch (err) {
-      categoryFailure = err instanceof Error ? err.message : String(err);
+      if (!signal.aborted) {
+        categoryFailure = err instanceof Error ? err.message : String(err);
+      }
     }
   }
 

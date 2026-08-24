@@ -211,6 +211,7 @@ const PHASE_LABEL: Partial<Record<OutlinePhase, string>> = {
   outlining: "Outlining…",
   review: "Awaiting review",
   batching: "Generating pages…",
+  categorizing: "Organizing Categories…",
 };
 
 

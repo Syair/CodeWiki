@@ -81,3 +81,18 @@ test("desktop: coverage map node with a focus ring", async ({ page }) => {
   await node.focus();
   await page.screenshot({ path: shot("desktop-05-map-focus") });
 });
+
+test("desktop: palette with prose matches", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Search wiki" }).click();
+  const palette = page.locator(
+    "[role=dialog][aria-label='Search the wiki']",
+  );
+  await expect(palette.locator("input")).toBeFocused();
+  await palette.locator("input").fill("stale reference ratio");
+  await expect(palette.getByText("In page text")).toBeVisible();
+  await page.screenshot({
+    path: shot("desktop-06-palette-prose"),
+    clip: { x: 320, y: 90, width: 640, height: 420 },
+  });
+});

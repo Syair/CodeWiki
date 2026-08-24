@@ -17,6 +17,7 @@ export type OutlinePhase =
   | "outlining"
   | "review"
   | "batching"
+  | "categorizing"
   | "summary"
   | "error";
 
@@ -30,7 +31,9 @@ export type OutlinePhase =
  *   - review → outlining       re-propose
  *   - review → batching        approve
  *   - review → idle            cancel (discard the draft)
- *   - batching → summary       batch completes, or is cancelled
+ *   - batching → categorizing  generated roots need Category reconciliation
+ *   - batching → summary       batch completes without Category reconciliation
+ *   - categorizing → summary   navigation organization completes, or is cancelled
  *   - summary → surveying      start a fresh run
  *   - error → surveying        start a fresh run
  *   - error → outlining        re-propose from a failed outline pass
@@ -45,7 +48,8 @@ export const ALLOWED: Record<OutlinePhase, readonly OutlinePhase[]> = {
   surveying: ["outlining", "summary", "error"],
   outlining: ["review", "summary", "error"],
   review: ["outlining", "batching", "idle", "error"],
-  batching: ["summary", "error"],
+  batching: ["categorizing", "summary", "error"],
+  categorizing: ["summary", "error"],
   summary: ["surveying", "error"],
   error: ["surveying", "outlining", "error"],
 };

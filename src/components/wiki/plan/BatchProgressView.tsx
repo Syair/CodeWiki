@@ -82,6 +82,7 @@ export function BatchProgressView({
     failed: state.batch.filter((p) => p.status === "failed").length,
   };
   const isComplete = state.phase === "summary";
+  const isCategorizing = state.phase === "categorizing";
 
   const goToDoneLanding = () => {
     const slug = state.doneRedirectSlug;
@@ -99,7 +100,11 @@ export function BatchProgressView({
       {/* Progress strip */}
       <div className="flex items-center gap-4 border-b border-border bg-muted/20 px-6 py-2.5">
         <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          {isComplete ? "Generation complete" : "Generating wiki"}
+          {isComplete
+            ? "Generation complete"
+            : isCategorizing
+              ? "Organizing wiki"
+              : "Generating wiki"}
         </span>
         <ProgressBar pages={state.batch} />
         <div className="flex items-center gap-3 font-mono text-xs">
@@ -129,7 +134,7 @@ export function BatchProgressView({
               className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs hover:bg-muted"
             >
               <XIcon className="size-3" />
-              Cancel remaining
+              {isCategorizing ? "Cancel organizing" : "Cancel remaining"}
             </button>
           ) : (
             <>
@@ -151,6 +156,39 @@ export function BatchProgressView({
           )}
         </div>
       </div>
+      {isCategorizing && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center gap-3 border-b border-indigo-200 bg-indigo-50/70 px-6 py-3 dark:border-indigo-900 dark:bg-indigo-950/30"
+        >
+          <Loader2 className="size-4 shrink-0 animate-spin text-indigo-600" />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium">Organizing Categories…</p>
+            <p className="truncate text-xs text-muted-foreground">
+              {lastLine(state.categoryStdout) ??
+                "Page writing is complete. Grouping top-level Pages and rebuilding navigation."}
+            </p>
+          </div>
+          <ol
+            aria-label="Wiki generation stages"
+            className="hidden shrink-0 items-center gap-3 text-[10px] text-muted-foreground md:flex"
+          >
+            <li className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
+              <CheckCircle2 className="size-3" />
+              Pages written
+            </li>
+            <li aria-current="step" className="flex items-center gap-1 font-medium text-indigo-700 dark:text-indigo-400">
+              <Loader2 className="size-3 animate-spin" />
+              Categories
+            </li>
+            <li className="flex items-center gap-1">
+              <Clock className="size-3" />
+              Summary
+            </li>
+          </ol>
+        </div>
+      )}
 
       {/* Two-pane body */}
       <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">

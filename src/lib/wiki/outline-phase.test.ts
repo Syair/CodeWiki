@@ -7,6 +7,7 @@ const PHASES: OutlinePhase[] = [
   "outlining",
   "review",
   "batching",
+  "categorizing",
   "summary",
   "error",
 ];
@@ -25,8 +26,11 @@ describe("outline phase transition table", () => {
       "review->batching",
       "review->idle",
       "review->error",
+      "batching->categorizing",
       "batching->summary",
       "batching->error",
+      "categorizing->summary",
+      "categorizing->error",
       "summary->surveying",
       "summary->error",
       "error->surveying",
@@ -53,6 +57,7 @@ describe("outline phase transition table", () => {
       "outlining",
       "review",
       "batching",
+      "categorizing",
     ]);
   });
 

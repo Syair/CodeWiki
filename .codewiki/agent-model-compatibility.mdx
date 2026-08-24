@@ -5,8 +5,8 @@ type: overview
 role: area
 provenance: outline
 purpose: Explains how CodeWiki combines fixed model allowlists with live CLI capabilities and falls back safely when runtime discovery is unavailable.
-generated_at_sha: 3e754d6
-generated_at: 2026-08-17T02:14:38.175Z
+generated_at_sha: 84fdafc
+generated_at: 2026-08-23T22:34:40.368Z
 references:
   - kind: file
     path: src/app/api/agents/deepseek-credential/route.ts
@@ -16,7 +16,7 @@ references:
     body_hash: 94117ff0e0d72612
   - kind: file
     path: src/lib/agents/agent.ts
-    body_hash: 9e1f8ca43af24cab
+    body_hash: 6187bc8fb7195dea
   - kind: file
     path: src/lib/agents/collect.ts
     body_hash: 1144e3ab94cca7c6
@@ -31,7 +31,7 @@ references:
     body_hash: 19e16d7b720264ba
   - kind: file
     path: src/lib/agents/index.ts
-    body_hash: cfb4e1facc90bbe1
+    body_hash: af320057b44c998b
   - kind: file
     path: src/lib/agents/invoke.ts
     body_hash: 943e9886a2f693b6
@@ -46,12 +46,12 @@ references:
   - kind: symbol
     path: src/lib/agents/detect.ts
     symbol: detect
-    body_hash: 13f2dce14f9cf54f
-    signature_hash: 70f132e2e1ac0f96
+    body_hash: 95222eec901f0d51
+    signature_hash: ef70d463a1ac64c4
   - kind: symbol
     path: src/app/api/agents/route.ts
     symbol: GET
-    body_hash: 734530a8b53eef29
+    body_hash: 7a582e6ef09604e9
     signature_hash: adc400b9a5f719a7
   - kind: symbol
     path: src/lib/agents/index.ts
@@ -74,6 +74,12 @@ references:
     symbol: collectAgentOutput
     body_hash: 0269001cc735d5d9
     signature_hash: 544ed7e4b3305698
+  - kind: file
+    path: src/lib/agents/detect-cache.ts
+    body_hash: 7b85be7bd5a68b7c
+  - kind: file
+    path: src/lib/agents/resolve.ts
+    body_hash: 639e3e5b2e63715d
 capabilities:
   - path: src/lib/agents/model-compat.ts
     symbol: filterModelConfigForRuntime
