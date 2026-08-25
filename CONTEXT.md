@@ -116,6 +116,10 @@ _Avoid_: Method, function-map, helper, symbol (the symbol is the tree-sitter anc
 The **Live endpoint**'s read-only "does something already do X?" query — an Agent's intent-words matched against the **Capability** layer of the **Routing map**, returning candidate Capabilities with their reuse status and location. Each reusable function appears once even when several pages document it (deduplicated by `path#symbol`, ADR-0026). The retrieval counterpart to **Expansion**'s generation: it prevents duplicate logic the way dedup-at-source prevents duplicate pages. Distinct from query-based *find related* (which ranks **Pages** by text match against a **Selection**); Capability search ranks *code to reuse*, not pages to read.
 _Avoid_: Method search, symbol search, code search (it searches authored intent, not raw code — that is what grep is for)
 
+**Ask**:
+The read-only conversational overlay that answers questions no single **Page** answers — an **Agent** retrieves through the shared read operations (`search_wiki`, `get_page`, *find related*), quotes Page bodies verbatim, and lands every answer on **Page id**-validated links; when the wiki cannot answer, Ask says so and offers the miss to the **Gap list** instead of reading source. Strictly synthesis: recall belongs to body search. Grounding is checked server-side (slugs against the **Routing map**, quotes against the body), never trusted from the Agent (ADR-0052).
+_Avoid_: Chat, chatbot, wiki chat (too generic beside Agent conversations at large), assistant, Q&A
+
 ### Targeting
 
 **WikiTarget**:
