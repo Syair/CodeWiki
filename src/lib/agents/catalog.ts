@@ -74,6 +74,25 @@ export type AgentModelDiscovery = {
   probes: readonly (readonly string[])[];
 };
 
+/**
+ * How a CLI attaches a caller-supplied MCP toolset (ADR-0052). Flags are
+ * catalog constants; the two spliced *values* — a server-authored config
+ * path and a comma-joined allowlist of CodeWiki's own tool names — are
+ * validated in invoke.ts before they reach argv. Absent when the CLI has no
+ * stable restriction surface (codex today, per ADR-0043's deferral).
+ */
+export type AgentMcpConfig = {
+  /** Index in `invokeArgs` to splice the whole attachment fragment at. */
+  spliceAt: number;
+  /** e.g. `["--mcp-config"]`; the config path follows as its value. */
+  configFlag: readonly string[];
+  /** Fixed argv asserting only that config's servers exist, e.g.
+   *  `["--strict-mcp-config"]`. */
+  strictArgs: readonly string[];
+  /** e.g. `["--allowedTools"]`; the comma-joined tool names follow. */
+  allowedToolsFlag: readonly string[];
+};
+
 export type AgentCatalogEntry = {
   id: string;
   name: string;
@@ -85,6 +104,7 @@ export type AgentCatalogEntry = {
   model?: AgentModelConfig;
   modelDiscovery?: AgentModelDiscovery;
   effort?: AgentEffortConfig;
+  mcp?: AgentMcpConfig;
   api?: {
     provider: "deepseek";
     baseUrl: string;
@@ -124,6 +144,16 @@ export const AGENTS: readonly AgentCatalogEntry[] = [
         label: id === "xhigh" ? "Extra high" : `${id[0].toUpperCase()}${id.slice(1)}`,
         args: ["--effort", id],
       })),
+    },
+    // ADR-0052: `claude` offers the stable restriction flags ADR-0043's last
+    // rejection was waiting for. `--strict-mcp-config` keeps user-configured
+    // MCP servers out of the run; `--allowedTools` is a hard allowlist, so an
+    // attached toolset is enforced, not advisory.
+    mcp: {
+      spliceAt: 0,
+      configFlag: ["--mcp-config"],
+      strictArgs: ["--strict-mcp-config"],
+      allowedToolsFlag: ["--allowedTools"],
     },
   },
   {

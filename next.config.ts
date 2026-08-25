@@ -72,6 +72,9 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: Object.fromEntries(
     [
       "/wiki/[slug]",
+      // Ask's capability_search tool runs the drift-verified capability
+      // lookup, which resolves symbols (ADR-0052).
+      "/api/ask",
       "/api/drift",
       "/api/generate/page",
       "/api/generate/run",

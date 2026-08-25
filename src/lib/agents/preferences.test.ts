@@ -148,6 +148,7 @@ describe("Agent preferences", () => {
         planning: { agentId: "", models: {}, efforts: {} },
         generation: { agentId: "", models: {}, efforts: {} },
         maintenance: { agentId: "", models: {}, efforts: {} },
+        ask: { agentId: "", models: {}, efforts: {} },
       },
     });
   });

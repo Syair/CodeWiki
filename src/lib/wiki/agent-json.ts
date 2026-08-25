@@ -24,6 +24,7 @@ import {
   type Agent,
   type AgentAttribution,
   type AgentResult,
+  type AgentToolset,
   type RepositoryAccessPolicy,
 } from "@/lib/agents";
 
@@ -90,6 +91,9 @@ export type GenerateValidatedJsonInput<S, T> = {
   cwd?: string;
   /** Repository access for every attempt (COD-105). Omitted ⇒ `full`. */
   repositoryAccess?: RepositoryAccessPolicy;
+  /** Replacement toolset for every attempt (ADR-0052) — forwarded like the
+   * access policy so a validation retry cannot change what the agent may call. */
+  toolset?: AgentToolset;
   /** Cost-attribution labels forwarded to metering sinks (COD-106). */
   attribution?: AgentAttribution;
   signal?: AbortSignal;
@@ -143,6 +147,7 @@ export async function generateValidatedJson<S, T>(
         signal: input.signal,
         onChunk: input.onChunk,
         ...(input.repositoryAccess ? { repositoryAccess: input.repositoryAccess } : {}),
+        ...(input.toolset ? { toolset: input.toolset } : {}),
         ...(input.attribution ? { attribution: input.attribution } : {}),
       });
 

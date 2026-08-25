@@ -37,6 +37,8 @@ export {
   type AgentInvokeOptions,
   type AgentResult,
   type AgentTerminalReason,
+  type AgentToolDefinition,
+  type AgentToolset,
   type AgentUsage,
   type FakeResponse,
   type FakeAgentSpec,

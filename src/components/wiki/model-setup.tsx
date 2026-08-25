@@ -4,6 +4,7 @@ import {
   BrainCircuit,
   FileText,
   Loader2,
+  MessageCircleQuestion,
   Sparkles,
   Wrench,
   type LucideIcon,
@@ -21,6 +22,7 @@ const PROFILE_ICONS: Record<AgentFeatureProfile, LucideIcon> = {
   planning: BrainCircuit,
   generation: FileText,
   maintenance: Wrench,
+  ask: MessageCircleQuestion,
 };
 
 export function ModelSetup() {

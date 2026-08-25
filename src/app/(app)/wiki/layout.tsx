@@ -3,6 +3,7 @@ import { loadWikiPagesCached } from "@/lib/wiki/wiki-index";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { WikiSidebar } from "@/components/wiki/sidebar";
 import { CommandPalette } from "@/components/wiki/command-palette";
+import { AskOverlay } from "@/components/wiki/ask-overlay";
 
 export default async function WikiLayout({
   children,
@@ -24,6 +25,10 @@ export default async function WikiLayout({
       <WikiSidebar pages={pages} />
       <div className="flex min-w-0 flex-1 flex-col pt-11 md:pt-0">{children}</div>
       <CommandPalette />
+      {/* Mounted with the palette so Ask spans every reader route from one
+          instance — its transcript is client state that must outlive a
+          navigation (ADR-0052). */}
+      <AskOverlay />
     </div>
   );
 }

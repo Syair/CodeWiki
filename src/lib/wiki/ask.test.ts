@@ -1,0 +1,270 @@
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createFakeAgent } from "@/lib/agents/agent";
+import { _clearPageBodyCorpusCache } from "./body-search";
+import {
+  ASK_ALLOWED_MCP_TOOLS,
+  ASK_TRANSCRIPT_WINDOW,
+  askWindow,
+  buildAskPrompt,
+  buildAskToolset,
+  runAskTurn,
+  validateAskResponse,
+  type AskTurn,
+} from "./ask";
+
+/**
+ * A minimal on-disk wiki: two pages with distinct prose, plus the routing map
+ * the grounding checks resolve slugs against. The map mirrors only the fields
+ * validateAskResponse reads (pages[].{id,slug,title,url}).
+ */
+let cwd: string;
+let wikiDir: string;
+
+const PAGE_A = `---
+id: pg_aaaa1111
+title: Drift detection
+type: flow
+generated_at_sha: 0000000000000000000000000000000000000000
+references: []
+---
+
+Hashes are captured at generation time and compared at view time.
+
+## Repair
+
+A stale page is refreshed in place; a broken one asks for investigation.
+`;
+
+const PAGE_B = `---
+id: pg_bbbb2222
+title: Lag accounting
+type: flow
+generated_at_sha: 0000000000000000000000000000000000000000
+references: []
+---
+
+Lag counts trunk commits after the freshness anchor that touched cited files.
+`;
+
+function routingMap(): unknown {
+  return {
+    version: 6,
+    pages: [
+      {
+        id: "pg_aaaa1111",
+        slug: "drift-detection",
+        title: "Drift detection",
+        url: "/wiki/drift-detection--pg_aaaa1111",
+      },
+      {
+        id: "pg_bbbb2222",
+        slug: "lag-accounting",
+        title: "Lag accounting",
+        url: "/wiki/lag-accounting--pg_bbbb2222",
+      },
+    ],
+  };
+}
+
+beforeEach(async () => {
+  cwd = await mkdtemp(join(tmpdir(), "ask-test-"));
+  wikiDir = join(cwd, ".codewiki");
+  await mkdir(wikiDir, { recursive: true });
+  await writeFile(join(wikiDir, "drift-detection.mdx"), PAGE_A, "utf8");
+  await writeFile(join(wikiDir, "lag-accounting.mdx"), PAGE_B, "utf8");
+  _clearPageBodyCorpusCache();
+});
+
+afterEach(async () => {
+  await rm(cwd, { recursive: true, force: true });
+});
+
+/** The map shape validateAskResponse consumes; cast keeps the fixture honest
+ * about only stubbing what the checks read. */
+function mapForTests() {
+  return routingMap() as Parameters<typeof validateAskResponse>[2];
+}
+
+describe("askWindow", () => {
+  it("bounds the resent transcript to the window size", () => {
+    const turns: AskTurn[] = Array.from({ length: 10 }, (_, i) => ({
+      question: `q${i}`,
+      answer: `a${i}`,
+      pageSlugs: [],
+    }));
+    const window = askWindow(turns);
+    expect(window).toHaveLength(ASK_TRANSCRIPT_WINDOW);
+    expect(window[0].question).toBe("q4");
+    expect(window.at(-1)?.question).toBe("q9");
+  });
+});
+
+describe("buildAskPrompt", () => {
+  it("includes catalog, transcript, contract, and the question", () => {
+    const prompt = buildAskPrompt({
+      question: "how does repair work?",
+      window: [{ question: "prior q", answer: "prior a", pageSlugs: ["drift-detection"] }],
+      map: mapForTests() as never,
+    });
+    expect(prompt).toContain("drift-detection — Drift detection");
+    expect(prompt).toContain("prior q");
+    expect(prompt).toContain("(cited: drift-detection)");
+    expect(prompt).toContain('"answer"');
+    expect(prompt).toContain("how does repair work?");
+    // Tool-channel form: instructs tool use, carries no passages section.
+    expect(prompt).toContain("search_wiki");
+    expect(prompt).not.toContain("## Retrieved passages");
+  });
+
+  it("switches to the single-round form when passages are supplied", () => {
+    const prompt = buildAskPrompt({
+      question: "q",
+      window: [],
+      map: null,
+      passages: [
+        { slug: "drift-detection", pageTitle: "Drift detection", heading: null, passage: "…" },
+      ],
+    });
+    expect(prompt).toContain("You have NO tools");
+    expect(prompt).toContain("## Retrieved passages");
+  });
+});
+
+describe("buildAskToolset", () => {
+  it("exposes exactly the five read operations — no source, no writes", () => {
+    const toolset = buildAskToolset({ cwd, wikiDir });
+    const names = toolset.definitions.map((d) => d.function.name).sort();
+    expect(names).toEqual([
+      "capability_search",
+      "find_related",
+      "get_page",
+      "get_routing_map",
+      "search_wiki",
+    ]);
+    expect(names).not.toContain("get_source");
+    expect(names).not.toContain("save_page");
+    // The CLI allowlist names the same operations, fully qualified.
+    expect([...ASK_ALLOWED_MCP_TOOLS].sort()).toEqual(
+      names.map((n) => `mcp__codewiki__${n}`).sort(),
+    );
+  });
+
+  it("search_wiki returns passages from page prose", async () => {
+    const toolset = buildAskToolset({ cwd, wikiDir });
+    const raw = await toolset.execute(
+      "search_wiki",
+      JSON.stringify({ query: "stale refreshed" }),
+    );
+    const parsed = JSON.parse(raw) as { hits: { slug: string; passage: string }[] };
+    expect(parsed.hits.some((h) => h.slug === "drift-detection")).toBe(true);
+  });
+
+  it("get_page reads a full page by slug", async () => {
+    const toolset = buildAskToolset({ cwd, wikiDir });
+    const raw = await toolset.execute("get_page", JSON.stringify({ ref: "lag-accounting" }));
+    const parsed = JSON.parse(raw) as { title: string; body: string };
+    expect(parsed.title).toBe("Lag accounting");
+    expect(parsed.body).toContain("freshness anchor");
+  });
+
+  it("answers unknown tools and missing args with tool errors, not throws", async () => {
+    const toolset = buildAskToolset({ cwd, wikiDir });
+    expect(JSON.parse(await toolset.execute("get_source", "{}"))).toHaveProperty("error");
+    expect(JSON.parse(await toolset.execute("search_wiki", "{}"))).toHaveProperty("error");
+  });
+});
+
+describe("validateAskResponse", () => {
+  it("drops unresolvable slugs and deduplicates the rest", async () => {
+    const { pages } = await validateAskResponse(
+      {
+        answer: "a",
+        pages: [
+          { slug: "drift-detection" },
+          { slug: "drift-detection" },
+          { slug: "hallucinated-page" },
+        ],
+      },
+      { cwd, wikiDir },
+      mapForTests(),
+    );
+    expect(pages.map((p) => p.slug)).toEqual(["drift-detection"]);
+    expect(pages[0].url).toContain("--pg_aaaa1111");
+  });
+
+  it("verifies verbatim quotes and flags paraphrases", async () => {
+    const { quotes } = await validateAskResponse(
+      {
+        answer: "a",
+        pages: [{ slug: "drift-detection" }],
+        quotes: [
+          // Verbatim modulo whitespace folding.
+          { slug: "drift-detection", quote: "A stale page is  refreshed in place" },
+          // Paraphrase — one word changed.
+          { slug: "drift-detection", quote: "A stale page is rebuilt in place" },
+          // Valid text, hallucinated page — dropped with its slug.
+          { slug: "no-such-page", quote: "A stale page is refreshed in place" },
+          // Verbatim from the *raw* body (heading markup) — the get_page
+          // haystack, absent from the stripped prose corpus.
+          { slug: "drift-detection", quote: "## Repair" },
+        ],
+      },
+      { cwd, wikiDir },
+      mapForTests(),
+    );
+    expect(quotes).toHaveLength(3);
+    expect(quotes[0].verified).toBe(true);
+    expect(quotes[1].verified).toBe(false);
+    expect(quotes[2].verified).toBe(true);
+  });
+});
+
+describe("runAskTurn", () => {
+  const answered = JSON.stringify({
+    answer: "Refresh unless most citations drifted.",
+    pages: [{ slug: "drift-detection" }, { slug: "made-up" }],
+    quotes: [{ slug: "drift-detection", quote: "A stale page is refreshed in place" }],
+  });
+
+  it("passes the toolset on an api-channel agent and grounds the result", async () => {
+    const agent = createFakeAgent({ respond: answered, toolChannel: "api" });
+    const result = await runAskTurn({ agent, cwd, wikiDir, question: "refresh or regenerate?" });
+    expect(result.status).toBe("answered");
+    if (result.status !== "answered") return;
+    expect(result.degraded).toBe(false);
+    // Hallucinated slug dropped; real one resolved to a permalink.
+    expect(result.pages.map((p) => p.slug)).toEqual(["drift-detection"]);
+    expect(result.quotes[0]?.verified).toBe(true);
+    expect(agent.calls[0].opts.toolset).toBeDefined();
+    expect(agent.calls[0].opts.toolset?.cli).toBeUndefined();
+  });
+
+  it("falls back to the degraded single-round form when the agent has no channel", async () => {
+    const agent = createFakeAgent({ respond: answered, toolChannel: null });
+    const result = await runAskTurn({ agent, cwd, wikiDir, question: "stale refreshed repair" });
+    expect(result.status).toBe("answered");
+    if (result.status !== "answered") return;
+    expect(result.degraded).toBe(true);
+    // No toolset travels; the prompt carries pre-retrieved passages instead.
+    expect(agent.calls[0].opts.toolset).toBeUndefined();
+    expect(agent.calls[0].prompt).toContain("## Retrieved passages");
+  });
+
+  it("attaches the MCP channel for an mcp-capable agent and cleans up its config", async () => {
+    const agent = createFakeAgent({ respond: answered, toolChannel: "mcp" });
+    const result = await runAskTurn({ agent, cwd, wikiDir, question: "q", appRoot: cwd });
+    expect(result.status).toBe("answered");
+    const toolset = agent.calls[0].opts.toolset;
+    expect(toolset?.cli?.allowedTools).toEqual(ASK_ALLOWED_MCP_TOOLS);
+    expect(toolset?.cli?.mcpConfigPath).toMatch(/mcp-.*\.json$/);
+  });
+
+  it("reports a failure when the agent cannot produce valid JSON", async () => {
+    const agent = createFakeAgent({ respond: "not json at all", toolChannel: "api" });
+    const result = await runAskTurn({ agent, cwd, wikiDir, question: "q" });
+    expect(result.status).toBe("failed");
+  });
+});

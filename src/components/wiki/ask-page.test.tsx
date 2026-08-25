@@ -1,0 +1,108 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { AskAnswer } from "@/lib/wiki/ask";
+import { _resetAskConversation } from "./ask-store";
+import { AskPage } from "./ask-page";
+
+vi.mock("./use-agents", () => ({
+  useAgents: () => ({
+    agents: [],
+    agentId: "claude",
+    model: "sonnet",
+    effort: "medium",
+    setAgentId: () => {},
+    setModel: () => {},
+    setEffort: () => {},
+    loadError: null,
+  }),
+}));
+
+const PAGE_A = {
+  id: "p-a",
+  slug: "drift-detection",
+  title: "Drift detection",
+  url: "/wiki/drift-detection--p-a",
+};
+const PAGE_B = {
+  id: "p-b",
+  slug: "lag",
+  title: "Lag",
+  url: "/wiki/lag--p-b",
+};
+
+function stubAsk(pagesPerTurn: (typeof PAGE_A)[][]) {
+  let turn = 0;
+  const fetchMock = vi.fn(async () => {
+    const pages = pagesPerTurn[Math.min(turn, pagesPerTurn.length - 1)];
+    const body: AskAnswer & { agent: object } = {
+      status: "answered",
+      answer: `Answer ${turn++}`,
+      pages,
+      quotes: [{ quote: "Verbatim prose.", page: pages[0], verified: true }],
+      degraded: false,
+      agent: { id: "claude", model: "sonnet" },
+    };
+    return Response.json(body);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+beforeEach(() => {
+  _resetAskConversation();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+async function ask(user: ReturnType<typeof userEvent.setup>, text: string) {
+  await user.type(screen.getByLabelText("Question"), text);
+  await user.click(screen.getByLabelText("Send question"));
+}
+
+describe("AskPage", () => {
+  it("sends on Enter and renders quotes open by default", async () => {
+    const user = userEvent.setup();
+    stubAsk([[PAGE_A]]);
+    render(<AskPage />);
+
+    await user.type(screen.getByLabelText("Question"), "What is drift?{Enter}");
+    await screen.findByText("Answer 0");
+    // The full page has the room: sources are expanded without a click.
+    expect(screen.getByText(/Verbatim prose\./)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /sources/i }),
+    ).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("aggregates cited Pages into the rail with counts", async () => {
+    const user = userEvent.setup();
+    stubAsk([[PAGE_A], [PAGE_A, PAGE_B]]);
+    render(<AskPage />);
+
+    await ask(user, "First question");
+    await screen.findByText("Answer 0");
+    await ask(user, "Second question");
+    await screen.findByText("Answer 1");
+
+    // PAGE_A cited twice, PAGE_B once — the rail counts across turns.
+    expect(screen.getByText("cited in 2 answers")).toBeInTheDocument();
+    expect(screen.getByText("cited in 1 answer")).toBeInTheDocument();
+  });
+
+  it("clears the conversation", async () => {
+    const user = userEvent.setup();
+    stubAsk([[PAGE_A]]);
+    render(<AskPage />);
+
+    await ask(user, "First question");
+    await screen.findByText("Answer 0");
+
+    await user.click(screen.getByRole("button", { name: /clear conversation/i }));
+    expect(screen.queryByText("Answer 0")).not.toBeInTheDocument();
+    expect(screen.getByText(/Ask a question that spans several Pages/)).toBeInTheDocument();
+  });
+});

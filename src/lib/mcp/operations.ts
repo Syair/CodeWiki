@@ -35,6 +35,7 @@ import {
 } from "@/lib/wiki/coverage";
 import { findDuplicates } from "@/lib/wiki/expand";
 import { pageRef, type PageRef } from "@/lib/wiki/expand-service";
+import { pageBodyHits, type BodyHit } from "@/lib/wiki/body-search";
 import { findRelatedHits, type RelatedHit } from "@/lib/wiki/find-related";
 import { listSlugs, readPage } from "@/lib/wiki/read";
 import {
@@ -64,7 +65,7 @@ import {
   type SlimRoutingMap,
 } from "@/lib/wiki/routing-map";
 
-export type { CapabilityHit, RelatedHit };
+export type { BodyHit, CapabilityHit, RelatedHit };
 export { resolveAgentWikiTarget };
 
 export const MCP_QUERY_LIMIT_MAX = 50;
@@ -101,6 +102,22 @@ export async function capabilitySearchOp(
   return capabilitySearchHits(cwd, wikiDir, query, {
     limit: Math.min(CAPABILITY_SEARCH_MAX, boundedLimit(opts.limit, 8)),
   });
+}
+
+/**
+ * **Body search** over Page prose (read-only) — the Live endpoint binding of
+ * the palette's passage search (ADR-0052). Returns each matching Page's best
+ * passage so a caller can quote real prose instead of paraphrasing from
+ * titles. The corpus cache behind `pageBodyHits` is shared with the app
+ * route, so a chat turn costs a scan, not a reload.
+ */
+export async function searchWikiOp(
+  query: string,
+  callCwd?: string,
+  opts: { limit?: number } = {},
+): Promise<BodyHit[]> {
+  const { wikiDir } = await resolveAgentWikiTarget(callCwd);
+  return pageBodyHits(wikiDir, query, { limit: boundedLimit(opts.limit, 6) });
 }
 
 /** Query→page text search over the routing map (read-only). */

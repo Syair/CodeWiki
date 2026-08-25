@@ -8,6 +8,7 @@ import {
   getPageOp,
   getRoutingMapOp,
   getSourceOp,
+  searchWikiOp,
 } from "@/lib/mcp/operations";
 import {
   addTool,
@@ -44,6 +45,47 @@ export function registerReadTools(server: McpServer): void {
           ? `${related.length} related page(s): ${related.map((r) => r.title).join(", ")}`
           : "No related pages.";
         return { content: text(summary), structuredContent: { related } };
+      }),
+  );
+
+  addTool(server, "search_wiki",
+    {
+      title: "Search page bodies",
+      description:
+        "Passage-level search over wiki page *prose* — the recall tool. " +
+        "Returns each matching page's best passage with its enclosing " +
+        "heading, so answers can quote real page text. Complements " +
+        "find_related (title match) with body match; use plain words from " +
+        "the question, then get_page to read a promising page in full.",
+      inputSchema: {
+        query: z.string().min(1),
+        limit: z.number().int().min(1).max(50).optional(),
+        cwd: z.string().optional(),
+      },
+      outputSchema: {
+        hits: z.array(
+          z.object({
+            id: z.string().nullable(),
+            slug: z.string(),
+            pageTitle: z.string(),
+            heading: z.string().nullable(),
+            passage: z.string(),
+          }),
+        ),
+      },
+    },
+    async ({ query, limit, cwd: callCwd }) =>
+      guard(async () => {
+        const hits = await searchWikiOp(query, callCwd, { limit });
+        const summary = hits.length
+          ? hits
+              .map(
+                (h) =>
+                  `${h.pageTitle}${h.heading ? ` › ${h.heading}` : ""} (${h.slug}): ${h.passage}`,
+              )
+              .join("\n")
+          : "No page prose matches this query.";
+        return { content: text(summary), structuredContent: { hits } };
       }),
   );
 

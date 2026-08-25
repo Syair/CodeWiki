@@ -36,6 +36,15 @@ export const AGENT_FEATURE_PROFILES = [
     recommendation:
       "Use Low or Medium effort unless the repair requires structural judgment.",
   },
+  {
+    id: "ask",
+    label: "Ask",
+    shortLabel: "Ask",
+    description:
+      "The Ask overlay: conversational answers that span pages, quoting page bodies and linking to pages (ADR-0052).",
+    recommendation:
+      "A fast middle-tier model at Low or Medium effort keeps chat turns responsive.",
+  },
 ] as const;
 
 export type AgentFeatureProfile = (typeof AGENT_FEATURE_PROFILES)[number]["id"];
@@ -72,6 +81,7 @@ function emptyPreferences(): AgentPreferences {
       planning: emptyProfile(),
       generation: emptyProfile(),
       maintenance: emptyProfile(),
+      ask: emptyProfile(),
     },
   };
 }
@@ -134,6 +144,10 @@ export function parseAgentPreferences(raw: string | null): AgentPreferences {
           planning: parseProfile(profiles.planning),
           generation: parseProfile(profiles.generation),
           maintenance: parseProfile(profiles.maintenance),
+          // A stored v3 blob predating the Ask profile simply lacks the key;
+          // parseProfile(undefined) yields the empty profile, which resolves
+          // to "first available agent" — so no version bump (ADR-0052).
+          ask: parseProfile(profiles.ask),
         },
       };
     }
@@ -146,6 +160,7 @@ export function parseAgentPreferences(raw: string | null): AgentPreferences {
           planning: structuredCloneProfile(migrated),
           generation: structuredCloneProfile(migrated),
           maintenance: structuredCloneProfile(migrated),
+          ask: structuredCloneProfile(migrated),
         },
       };
     }

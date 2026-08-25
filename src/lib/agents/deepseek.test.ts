@@ -250,7 +250,7 @@ describe("createDeepSeekAgent", () => {
     const response = await agent.invoke("p", { repositoryAccess: { mode: "none" } });
 
     expect(response.code).toBe(1);
-    expect(response.stderr).toMatch(/no repository access/i);
+    expect(response.stderr).toMatch(/no tools/i);
     expect(execute).not.toHaveBeenCalled();
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(response.invocation).toMatchObject({ terminalReason: "policy-violation" });
@@ -393,5 +393,69 @@ describe("createDeepSeekAgent", () => {
     expect(await agent.invoke("p", { signal: controller.signal })).toMatchObject({
       code: 143,
     });
+  });
+
+  it("an injected toolset replaces the repository tools wholesale (ADR-0052)", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    let round = 0;
+    const fetchImpl = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      round += 1;
+      if (round === 1) {
+        return json({
+          choices: [
+            {
+              finish_reason: "tool_calls",
+              message: {
+                role: "assistant",
+                content: null,
+                tool_calls: [
+                  {
+                    id: "c1",
+                    type: "function",
+                    function: { name: "search_wiki", arguments: '{"query":"drift"}' },
+                  },
+                ],
+              },
+            },
+          ],
+        });
+      }
+      return completion('{"answer":"done"}');
+    }) as typeof fetch;
+
+    const execute = vi.fn(async () => '{"hits":[]}');
+    const createTools = vi.fn();
+    const agent = createDeepSeekAgent({ apiKey: "key", fetchImpl, createTools });
+
+    const response = await agent.invoke("q", {
+      toolset: {
+        definitions: [
+          {
+            type: "function",
+            function: {
+              name: "search_wiki",
+              description: "d",
+              parameters: { type: "object", properties: {} },
+            },
+          },
+        ],
+        systemInstruction: "Ask instruction",
+        execute,
+      },
+    });
+
+    expect(response.code).toBe(0);
+    // The toolset's definitions and system instruction travel; the repository
+    // executor is never constructed.
+    const declared = (bodies[0].tools as { function: { name: string } }[]).map(
+      (t) => t.function.name,
+    );
+    expect(declared).toEqual(["search_wiki"]);
+    const system = (bodies[0].messages as { role: string; content: string }[])[0];
+    expect(system.content).toBe("Ask instruction");
+    expect(createTools).not.toHaveBeenCalled();
+    expect(execute).toHaveBeenCalledWith("search_wiki", '{"query":"drift"}');
+    expect(response.invocation?.toolCalls).toEqual({ search_wiki: 1 });
   });
 });

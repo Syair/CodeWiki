@@ -79,6 +79,50 @@ export type AgentAttribution = {
   speculative?: boolean;
 };
 
+/**
+ * One OpenAI-style function definition an API adapter declares to its
+ * provider. Kept structural (no provider SDK types) so toolsets can be
+ * authored anywhere and injected through the port.
+ */
+export type AgentToolDefinition = {
+  type: "function";
+  function: {
+    name: string;
+    description: string;
+    parameters: Record<string, unknown>;
+  };
+};
+
+/**
+ * A caller-supplied replacement toolset for one invocation (ADR-0052).
+ *
+ * When present, the invocation's tools are *these operations, not the
+ * repository*: API adapters declare `definitions` and route calls through
+ * `execute` instead of constructing the repository-tool executor; CLI
+ * adapters attach the same operations over MCP when `cli` is provided and
+ * the catalog entry supports attachment (claude today) — a hard tool
+ * allowlist, unlike the advisory repository-access preamble. A CLI entry
+ * with no attachment support ignores `cli`; the caller decides its own
+ * degraded shape (Ask pre-retrieves passages instead).
+ *
+ * `repositoryAccess` is not consulted when a toolset is present — the
+ * toolset *is* the access decision, and Ask's contains no source reads.
+ */
+export type AgentToolset = {
+  definitions: readonly AgentToolDefinition[];
+  /** Executes one call; returns the tool-result text an adapter relays. */
+  execute(name: string, rawArguments: string): Promise<string>;
+  /** API-adapter system instruction while this toolset is active. */
+  systemInstruction?: string;
+  /** CLI attachment realizing the same operations over a stdio MCP server. */
+  cli?: {
+    /** Absolute path to a server-authored MCP config JSON. */
+    mcpConfigPath: string;
+    /** Fully-qualified tool names the CLI may call — nothing else. */
+    allowedTools: readonly string[];
+  };
+};
+
 export type AgentInvokeOptions = {
   /** Working directory for the run. Defaults to process.cwd(). */
   cwd?: string;
@@ -90,6 +134,8 @@ export type AgentInvokeOptions = {
    * {@link RepositoryAccessPolicy} for the default rationale and the CLI
    * enforcement limitation). */
   repositoryAccess?: RepositoryAccessPolicy;
+  /** Replacement toolset for this invocation (ADR-0052); see {@link AgentToolset}. */
+  toolset?: AgentToolset;
   /** Cost-attribution labels for metering sinks (COD-106). */
   attribution?: AgentAttribution;
 };
@@ -197,6 +243,14 @@ export interface Agent {
   readonly model: string | null;
   /** The bound effort level, or null when the CLI decides. */
   readonly effort: string | null;
+  /**
+   * How an injected {@link AgentToolset} reaches this agent, or null when it
+   * cannot: `"api"` — declared as provider function definitions and executed
+   * in-process; `"mcp"` — attached over a stdio MCP config with a hard tool
+   * allowlist. Null (codex today) means a toolset invocation would silently
+   * run without tools — callers pick their degraded shape instead (ADR-0052).
+   */
+  readonly toolChannel: "api" | "mcp" | null;
   invoke(prompt: string, opts?: AgentInvokeOptions): Promise<AgentResult>;
 }
 
@@ -225,12 +279,30 @@ export function createCliAgent(
     version: status.version,
     model: model ?? null,
     effort: effort ?? null,
+    toolChannel: status.mcp ? "mcp" : null,
     async invoke(prompt, opts = {}) {
       // Advisory-only: the CLI transport cannot hard-enforce a repository
-      // access policy (see RepositoryAccessPolicy).
-      const preamble = repositoryAccessPreamble(opts.repositoryAccess);
+      // access policy (see RepositoryAccessPolicy). A toolset attachment is
+      // the exception — `--allowedTools` is a hard allowlist (ADR-0052) —
+      // and it supersedes the policy preamble: the toolset is the access
+      // decision for that invocation.
+      const attachment =
+        opts.toolset?.cli && status.mcp
+          ? {
+              configPath: opts.toolset.cli.mcpConfigPath,
+              allowedTools: opts.toolset.cli.allowedTools,
+            }
+          : undefined;
+      const preamble = attachment
+        ? null
+        : repositoryAccessPreamble(opts.repositoryAccess);
       const effective = preamble ? `${preamble}\n\n${prompt}` : prompt;
-      const child = invokeAgent(status, effective, { cwd: opts.cwd, model, effort });
+      const child = invokeAgent(status, effective, {
+        cwd: opts.cwd,
+        model,
+        effort,
+        mcp: attachment,
+      });
       const res = await collectAgentOutput(child, {
         signal: opts.signal,
         onChunk: opts.onChunk,
@@ -258,6 +330,9 @@ export type FakeResponse = string | Partial<AgentResult>;
 export type FakeAgentSpec = {
   id?: string;
   version?: string | null;
+  /** Tool-channel capability to report; defaults to "api" so toolset callers
+   * exercise their full path under the fake. */
+  toolChannel?: "api" | "mcp" | null;
   /**
    * What each invocation returns:
    *   - a single {@link FakeResponse} reused for every call,
@@ -303,6 +378,7 @@ export function createFakeAgent(spec: FakeAgentSpec): FakeAgent {
     version: spec.version === undefined ? "fake-1.0" : spec.version,
     model: null,
     effort: null,
+    toolChannel: spec.toolChannel === undefined ? "api" : spec.toolChannel,
     calls,
     async invoke(prompt, opts = {}) {
       const i = index++;

@@ -70,6 +70,7 @@ describe("createCodewikiMcpServer", () => {
       "repair_crosslink",
       "revalidate_page",
       "save_page",
+      "search_wiki",
     ]);
     // expand is gone from the MCP surface entirely (ADR-0027): the caller is
     // itself an agent, so the write operation is save_page — never a nested

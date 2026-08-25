@@ -49,6 +49,7 @@ export function meteredAgent(
     version: agent.version,
     model: agent.model,
     effort: agent.effort,
+    toolChannel: agent.toolChannel,
     async invoke(prompt, opts) {
       const startedAt = Date.now();
       const res = await agent.invoke(prompt, opts);

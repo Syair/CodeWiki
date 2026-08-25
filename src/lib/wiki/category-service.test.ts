@@ -124,6 +124,7 @@ describe("categorizeTopLevelPages (orchestration seam, ADR-0032)", () => {
       version: "test",
       model: null,
       effort: null,
+      toolChannel: null,
       async invoke() {
         if (!edited) {
           edited = true;

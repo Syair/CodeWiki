@@ -6,6 +6,7 @@ import {
   AGENTS,
   type AgentCatalogEntry,
   type AgentEffortConfig,
+  type AgentMcpConfig,
   type AgentModelConfig,
   type AgentModelDiscovery,
 } from "./catalog";
@@ -41,6 +42,8 @@ export type AgentStatus = {
   };
   /** Provider-specific effort argv fragments (catalog-carried). */
   effort?: AgentEffortConfig;
+  /** MCP toolset-attachment argv (catalog-carried; ADR-0052). */
+  mcp?: AgentMcpConfig;
 };
 
 const VERSION_PROBE_TIMEOUT_MS = 3000;
@@ -243,6 +246,7 @@ export function detect(): Promise<AgentStatus[]> {
         ...(compatibility.warning ? { warning: compatibility.warning } : {}),
       },
       effort: agent.effort,
+      ...(agent.mcp ? { mcp: agent.mcp } : {}),
     };
     }),
   );

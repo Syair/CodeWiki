@@ -39,6 +39,7 @@ function blockingAgent(): Agent {
     version: null,
     model: null,
     effort: null,
+    toolChannel: null,
     invoke: () =>
       new Promise((resolve) => {
         inFlight += 1;

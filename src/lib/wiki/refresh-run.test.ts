@@ -17,6 +17,7 @@ const agent: Agent = {
   version: "1",
   model: "model",
   effort: "medium",
+  toolChannel: null,
   invoke: vi.fn(),
 };
 

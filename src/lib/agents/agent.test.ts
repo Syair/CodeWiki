@@ -111,6 +111,7 @@ describe("createCliAgent", () => {
       "version",
       "model",
       "effort",
+      "toolChannel",
       "invoke",
     ]);
   });

@@ -1,4 +1,5 @@
 import { spawn, type ChildProcessByStdio } from "node:child_process";
+import { isAbsolute } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import type { AgentStatus } from "./detect";
 import { spawnSpecFor } from "./detect";
@@ -15,7 +16,21 @@ export type InvokeOptions = {
   model?: string;
   /** Optional model-specific reasoning effort, validated against the catalog. */
   effort?: string;
+  /**
+   * Optional MCP toolset attachment (ADR-0052). Only honoured when the
+   * agent's catalog entry carries an `mcp` config; the flags are catalog
+   * constants and the two values are validated below before touching argv.
+   */
+  mcp?: { configPath: string; allowedTools: readonly string[] };
 };
+
+/**
+ * Tool names CodeWiki itself composes (`mcp__codewiki__search_wiki`). The
+ * check is defense-in-depth for the argv discipline: these values never come
+ * from a user or an agent, but argv additions are validated at the spawn
+ * boundary regardless (see catalog.ts).
+ */
+const MCP_TOOL_NAME = /^[A-Za-z0-9_]+$/;
 
 /**
  * Build the fixed invocation argv, splicing in a validated `--model` fragment
@@ -23,7 +38,12 @@ export type InvokeOptions = {
  * model token is allowlist-checked by `modelArgsFor`, so the result is still
  * entirely composed of catalog constants.
  */
-function buildInvokeArgs(agent: AgentStatus, model?: string, effort?: string): string[] {
+function buildInvokeArgs(
+  agent: AgentStatus,
+  model?: string,
+  effort?: string,
+  mcp?: InvokeOptions["mcp"],
+): string[] {
   const resolvedModel = modelArgsFor(agent, model);
   if (!resolvedModel.ok) throw new Error(resolvedModel.message);
   const resolvedEffort = effortArgsFor(agent, model, effort);
@@ -34,6 +54,31 @@ function buildInvokeArgs(agent: AgentStatus, model?: string, effort?: string): s
   }
   if (resolvedEffort.args.length > 0) {
     args.splice(resolvedEffort.spliceAt, 0, ...resolvedEffort.args);
+  }
+  // MCP attachment (ADR-0052). claude splices every fragment at index 0,
+  // where relative flag order is inert; a future entry with positional
+  // sensitivity must choose its `mcp.spliceAt` accordingly.
+  if (mcp && agent.mcp) {
+    if (!isAbsolute(mcp.configPath)) {
+      throw new Error(`MCP config path must be absolute: "${mcp.configPath}"`);
+    }
+    if (mcp.allowedTools.length === 0) {
+      throw new Error("MCP attachment requires a non-empty tool allowlist");
+    }
+    for (const name of mcp.allowedTools) {
+      if (!MCP_TOOL_NAME.test(name)) {
+        throw new Error(`Invalid MCP tool name for argv: "${name}"`);
+      }
+    }
+    args.splice(
+      agent.mcp.spliceAt,
+      0,
+      ...agent.mcp.configFlag,
+      mcp.configPath,
+      ...agent.mcp.strictArgs,
+      ...agent.mcp.allowedToolsFlag,
+      mcp.allowedTools.join(","),
+    );
   }
   return args;
 }
@@ -66,7 +111,7 @@ export function invokeAgent(
   }
   const spec = spawnSpecFor(
     agent.path,
-    buildInvokeArgs(agent, options.model, options.effort),
+    buildInvokeArgs(agent, options.model, options.effort, options.mcp),
   );
   const child = spawn(spec.file, spec.args, {
     cwd: options.cwd ?? process.cwd(),

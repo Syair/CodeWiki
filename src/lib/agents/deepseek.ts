@@ -141,6 +141,7 @@ export function createDeepSeekAgent(spec: DeepSeekAgentSpec): Agent {
     version: null,
     model,
     effort: spec.effort ?? null,
+    toolChannel: "api",
     async invoke(prompt, opts = {}): Promise<AgentResult> {
       // Counts and sizes only — never content (COD-106).
       let apiRounds = 0;
@@ -165,18 +166,33 @@ export function createDeepSeekAgent(spec: DeepSeekAgentSpec): Agent {
       }
       const cwd = opts.cwd ?? process.cwd();
       const policy = opts.repositoryAccess ?? { mode: "full" as const };
-      const withRepository = policy.mode !== "none";
+      // An injected toolset replaces the repository tools wholesale
+      // (ADR-0052): its definitions are declared instead of the repository
+      // set, its executor runs the calls, and `repositoryAccess` is not
+      // consulted — the toolset is the access decision.
+      const toolset = opts.toolset ?? null;
+      const withRepository = !toolset && policy.mode !== "none";
+      const withTools = Boolean(toolset) || withRepository;
+      const definitions = toolset ? toolset.definitions : DEEPSEEK_REPOSITORY_TOOLS;
+      const knownToolNames = toolset
+        ? new Set(toolset.definitions.map((tool) => tool.function.name))
+        : KNOWN_TOOL_NAMES;
       // Under `none` the executor is never constructed — a policy violation
       // would have nothing to execute against even if a tool call slipped in.
-      const tools = withRepository
-        ? makeTools(cwd, policy.mode === "scoped" ? policy.paths : undefined)
-        : null;
+      const tools = toolset
+        ? toolset
+        : withRepository
+          ? makeTools(cwd, policy.mode === "scoped" ? policy.paths : undefined)
+          : null;
       const messages: unknown[] = [
         {
           role: "system",
-          content: withRepository
-            ? "You are CodeWiki's repository-reading Agent. Use the provided read-only repository tools to verify every code claim and citation. Never invent a path or symbol. Return only the output requested by the user prompt."
-            : "You are CodeWiki's Agent. The user prompt is self-contained; work only from its content. Return only the output requested by the user prompt.",
+          content: toolset
+            ? (toolset.systemInstruction ??
+              "You are CodeWiki's Agent. Use only the provided tools. Return only the output requested by the user prompt.")
+            : withRepository
+              ? "You are CodeWiki's repository-reading Agent. Use the provided read-only repository tools to verify every code claim and citation. Never invent a path or symbol. Return only the output requested by the user prompt."
+              : "You are CodeWiki's Agent. The user prompt is self-contained; work only from its content. Return only the output requested by the user prompt.",
         },
         { role: "user", content: prompt },
       ];
@@ -199,9 +215,9 @@ export function createDeepSeekAgent(spec: DeepSeekAgentSpec): Agent {
       // them) so the budget ends in a real answer or an explicit failure,
       // never another repository call. Under `none` there is exactly one
       // round and no tools field at all.
-      const lastRound = withRepository ? MAX_TOOL_ROUNDS : 0;
+      const lastRound = withTools ? MAX_TOOL_ROUNDS : 0;
       for (let round = 0; round <= lastRound; round++) {
-        const finalNoToolsRound = withRepository && round === MAX_TOOL_ROUNDS;
+        const finalNoToolsRound = withTools && round === MAX_TOOL_ROUNDS;
         if (finalNoToolsRound) {
           messages.push({
             role: "user",
@@ -212,9 +228,9 @@ export function createDeepSeekAgent(spec: DeepSeekAgentSpec): Agent {
         const body = {
           model,
           messages,
-          ...(withRepository
+          ...(withTools
             ? {
-                tools: DEEPSEEK_REPOSITORY_TOOLS,
+                tools: definitions,
                 tool_choice: finalNoToolsRound ? "none" : "auto",
               }
             : {}),
@@ -320,9 +336,9 @@ export function createDeepSeekAgent(spec: DeepSeekAgentSpec): Agent {
             invocation: invocation("completed"),
           };
         }
-        if (!withRepository) {
+        if (!withTools) {
           return failure(
-            "DeepSeek attempted a tool call in an invocation with no repository access.",
+            "DeepSeek attempted a tool call in an invocation with no tools.",
             "policy-violation",
           );
         }
@@ -349,7 +365,7 @@ export function createDeepSeekAgent(spec: DeepSeekAgentSpec): Agent {
           ) {
             return failure("DeepSeek returned a malformed function call.", "malformed-response");
           }
-          const bucket = KNOWN_TOOL_NAMES.has(call.function.name)
+          const bucket = knownToolNames.has(call.function.name)
             ? call.function.name
             : "other";
           toolCallCounts[bucket] = (toolCallCounts[bucket] ?? 0) + 1;

@@ -1,0 +1,191 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { AskAnswer } from "@/lib/wiki/ask";
+import { _resetAskConversation } from "./ask-store";
+import { AskOverlay } from "./ask-overlay";
+
+const router = { push: vi.fn() };
+vi.mock("next/navigation", () => ({
+  useRouter: () => router,
+  usePathname: () => "/wiki/coverage",
+}));
+
+// The Agent selection is the "ask" feature profile's business, not this
+// overlay's — stubbed to a fixed choice so the cases below are about what gets
+// sent and rendered.
+vi.mock("./use-agents", () => ({
+  useAgents: () => ({
+    agents: [],
+    agentId: "claude",
+    model: "sonnet",
+    effort: "medium",
+    setAgentId: () => {},
+    setModel: () => {},
+    setEffort: () => {},
+    loadError: null,
+  }),
+}));
+
+const PAGE = {
+  id: "p-drift",
+  slug: "drift-detection",
+  title: "Drift detection",
+  url: "/wiki/drift-detection--p-drift",
+};
+
+function answer(overrides: Partial<AskAnswer> = {}): AskAnswer {
+  return {
+    status: "answered",
+    answer: "Repair rewrites the drifted symbol.",
+    pages: [PAGE],
+    quotes: [],
+    degraded: false,
+    ...overrides,
+  };
+}
+
+/** POST /api/ask as the overlay sees it; returns the mock for body assertions. */
+function stubAsk(
+  reply: (turn: number) => { body: unknown; status?: number } = () => ({
+    body: { ...answer(), agent: { id: "claude", model: "sonnet" } },
+  }),
+) {
+  let turn = 0;
+  const fetchMock = vi.fn<
+    (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
+  >(async () => {
+    const { body, status = 200 } = reply(turn++);
+    return Response.json(body, { status });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+/** Every request body the overlay has posted, parsed. */
+function postedBodies(fetchMock: ReturnType<typeof stubAsk>) {
+  return fetchMock.mock.calls.map(
+    ([, init]) => JSON.parse(String(init?.body)) as Record<string, unknown>,
+  );
+}
+
+async function openAndAsk(user: ReturnType<typeof userEvent.setup>, text: string) {
+  await user.type(screen.getByLabelText("Question"), text);
+  await user.click(screen.getByLabelText("Send question"));
+}
+
+beforeEach(() => {
+  // The conversation lives in a module store shared with /wiki/ask; reset it
+  // so turns don't leak between specs.
+  _resetAskConversation();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe("AskOverlay", () => {
+  it("posts the question with a transcript bounded to the last six turns", async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubAsk((turn) => ({
+      body: {
+        ...answer({ answer: `Answer ${turn}` }),
+        agent: { id: "claude", model: "sonnet" },
+      },
+    }));
+    render(<AskOverlay />);
+    await user.click(screen.getByLabelText("Ask the wiki"));
+
+    for (let i = 0; i < 8; i++) {
+      await openAndAsk(user, `Question ${i}`);
+      await screen.findByText(`Answer ${i}`);
+    }
+
+    const bodies = postedBodies(fetchMock);
+    expect(bodies).toHaveLength(8);
+    expect(bodies[0]).toMatchObject({ question: "Question 0", transcript: [] });
+    // Second turn carries the first, with the slugs the answer landed on.
+    expect(bodies[1].transcript).toEqual([
+      { question: "Question 0", answer: "Answer 0", pageSlugs: [PAGE.slug] },
+    ]);
+
+    // Eight asks means seven settled turns by the last one — the oldest falls
+    // out of the window.
+    const last = bodies[7].transcript as { question: string }[];
+    expect(last).toHaveLength(6);
+    expect(last[0].question).toBe("Question 1");
+    expect(last[5].question).toBe("Question 6");
+  });
+
+  it("renders the answer and its validated page links", async () => {
+    const user = userEvent.setup();
+    stubAsk();
+    render(<AskOverlay />);
+    await user.click(screen.getByLabelText("Ask the wiki"));
+    await openAndAsk(user, "How does repair interact with Lag?");
+
+    expect(
+      await screen.findByText("Repair rewrites the drifted symbol."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("How does repair interact with Lag?")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: PAGE.title })).toHaveAttribute(
+      "href",
+      PAGE.url,
+    );
+  });
+
+  it("badges an unverified quote and flags a degraded answer", async () => {
+    const user = userEvent.setup();
+    stubAsk(() => ({
+      body: {
+        ...answer({
+          degraded: true,
+          quotes: [
+            { quote: "Verbatim prose.", page: PAGE, verified: true },
+            { quote: "Paraphrased prose.", page: PAGE, verified: false },
+          ],
+        }),
+        agent: { id: "claude", model: "sonnet" },
+      },
+    }));
+    render(<AskOverlay />);
+    await user.click(screen.getByLabelText("Ask the wiki"));
+    await openAndAsk(user, "What is drift?");
+
+    // Quotes are collapsed behind the sources row; the row itself already
+    // carries the split ("1 verbatim · 1 unverified") before any click.
+    const toggle = await screen.findByRole("button", { name: /sources/i });
+    expect(toggle).toHaveTextContent("1 verbatim");
+    expect(screen.queryByText("Paraphrased prose.", { exact: false })).not.toBeInTheDocument();
+    await user.click(toggle);
+
+    const unverified = await screen.findByText("unverified", { selector: "footer *" });
+    expect(unverified).toBeInTheDocument();
+    expect(unverified.closest("blockquote")).toHaveTextContent("Paraphrased prose.");
+    expect(screen.getByText("verbatim").closest("blockquote")).toHaveTextContent(
+      "Verbatim prose.",
+    );
+    expect(
+      screen.getByText(/Answered without live retrieval/),
+    ).toBeInTheDocument();
+  });
+
+  it("renders a failed turn from the route's error shape", async () => {
+    const user = userEvent.setup();
+    stubAsk(() => ({ body: { error: "No current project" }, status: 409 }));
+    render(<AskOverlay />);
+    await user.click(screen.getByLabelText("Ask the wiki"));
+    await openAndAsk(user, "Why?");
+
+    expect(await screen.findByText("No current project")).toBeInTheDocument();
+    // The question stays on screen as the turn that failed…
+    expect(screen.getByText("Why?")).toBeInTheDocument();
+    // …and returns to the input, ready to re-send.
+    await waitFor(() => {
+      const input = screen.getByLabelText("Question");
+      expect(input).not.toBeDisabled();
+      expect(input).toHaveValue("Why?");
+    });
+  });
+});
