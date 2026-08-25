@@ -1,0 +1,127 @@
+/**
+ * Turning a generation request body into a resolved run target.
+ *
+ * Both generation entry points need the identical answer to "what is this run
+ * producing, on which project, with which agent": the streaming route
+ * (`/api/generate/page`) and the process-owned run route
+ * (`/api/generate/run`, COD-195). Validation lives here so the two cannot
+ * drift into accepting different bodies — a request the streaming route
+ * rejects must not become startable through the run store.
+ */
+
+import { HttpError, parseJson, requireAgent, requireProjectTarget } from "@/app/api/http";
+import type { Agent } from "@/lib/agents";
+import type { GenRunTarget } from "@/lib/wiki/gen-run";
+import { isValidSlug, parseFrontmatterScalars, readPage } from "@/lib/wiki/read";
+import { compilePage } from "@/lib/wiki/render";
+import { PAGE_TYPES, PROVENANCE, type PageType, type Provenance } from "@/lib/wiki/schema";
+
+export type GenerateBody = {
+  agentId: string;
+  /** Optional `--model` selection for the agent CLI (validated server-side). */
+  model?: string;
+  effort?: string;
+  topic?: string;
+  type?: PageType;
+  /**
+   * Optional target codebase. Defaults to the current project per the
+   * registry. Must name a *registered* project — it is where the agent is
+   * spawned and where the page is written — so an unknown path is a 409.
+   */
+  cwd?: string;
+  /**
+   * Regen-in-place. When set, skip slug resolution, overwrite the existing
+   * page. Topic may be omitted — falls back to the existing frontmatter
+   * title so the agent has a topic seed.
+   */
+  overwriteSlug?: string;
+  /** Provenance to stamp (ADR-0014). Defaults to "outline" when omitted. */
+  provenance?: Provenance;
+  /** Forest parent's page id (ADR-0013) for selection/agent expansion. */
+  parent?: string | null;
+  /**
+   * Format repair for a malformed page (requires overwriteSlug). The page may
+   * not compile — that's the point — so topic/type fall back to a lenient
+   * scalar parse instead of the strict compile the regen path uses.
+   */
+  reformat?: boolean;
+};
+
+export type ResolvedGeneration = {
+  agent: Agent;
+  cwd: string;
+  wikiDir: string;
+  target: GenRunTarget;
+};
+
+export async function resolveGenerationTarget(
+  req: Request,
+): Promise<ResolvedGeneration> {
+  const body = await parseJson<GenerateBody>(req);
+  if (!body.agentId || typeof body.agentId !== "string") {
+    throw new HttpError(400, "Missing agentId");
+  }
+  if (body.type && !PAGE_TYPES.includes(body.type)) {
+    throw new HttpError(400, `Unknown type "${body.type}"`);
+  }
+  if (body.provenance && !PROVENANCE.includes(body.provenance)) {
+    throw new HttpError(400, `Unknown provenance "${body.provenance}"`);
+  }
+  if (
+    body.parent !== undefined &&
+    body.parent !== null &&
+    typeof body.parent !== "string"
+  ) {
+    throw new HttpError(400, "Parent must be a Page id or null");
+  }
+  if (body.overwriteSlug && !isValidSlug(body.overwriteSlug)) {
+    throw new HttpError(400, `Invalid overwriteSlug "${body.overwriteSlug}"`);
+  }
+  if (body.reformat && !body.overwriteSlug) {
+    throw new HttpError(400, "reformat requires overwriteSlug");
+  }
+
+  const agent = await requireAgent(body.agentId, body.model, body.effort);
+  const { cwd, wikiDir } = await requireProjectTarget({ cwd: body.cwd });
+
+  let topic = body.topic?.trim();
+  let type: PageType | undefined = body.type;
+
+  if (body.overwriteSlug) {
+    const raw = await readPage(body.overwriteSlug, wikiDir);
+    if (!raw) {
+      throw new HttpError(404, `Page "${body.overwriteSlug}" not found at ${cwd}`);
+    }
+    if (body.reformat) {
+      // A malformed page won't compile; salvage topic/type leniently.
+      const scalars = parseFrontmatterScalars(raw.source);
+      if (!topic) topic = scalars.title || body.overwriteSlug;
+      if (!type && PAGE_TYPES.includes(scalars.type as PageType)) {
+        type = scalars.type as PageType;
+      }
+    } else {
+      const { frontmatter } = await compilePage(raw.source);
+      if (!topic) topic = frontmatter.title;
+      if (!type) type = frontmatter.type;
+    }
+  }
+
+  if (!topic) {
+    throw new HttpError(400, "Missing topic");
+  }
+
+  return {
+    agent,
+    cwd,
+    wikiDir,
+    target: {
+      topic,
+      type: type ?? null,
+      overwriteSlug: body.overwriteSlug ?? null,
+      reformat: body.reformat === true,
+      provenance: body.provenance ?? null,
+      // Preserve absent-vs-null: absent enables auto-filing (ADR-0015).
+      ...("parent" in body ? { parent: body.parent } : {}),
+    },
+  };
+}

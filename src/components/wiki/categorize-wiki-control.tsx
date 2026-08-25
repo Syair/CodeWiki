@@ -2,29 +2,48 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, FolderTree, Loader2 } from "lucide-react";
-import { readActionResponse } from "@/lib/http/action-result";
+import type {
+  CategorizeRunResult,
+  CategorizeRunSnapshot,
+} from "@/lib/wiki/categorize-run-store";
+import { createRunClient, isRunTransportError } from "@/lib/wiki/run-client";
+import { isRunInFlight } from "@/lib/wiki/run-store";
 import { AgentModelBadge } from "./agent-model-control";
 import { useAgents } from "./use-agents";
 
-type CategorizeResult =
-  | { ok: true; status: "skipped-small"; pageCount: number }
-  | {
-      ok: true;
-      status: "applied";
-      created: { id: string; slug: string; title: string }[];
-      reused: string[];
-      dissolved: string[];
-    };
+type CategorizeResult = CategorizeRunResult;
 
-type CategorizeResponse = { ok: true; result: CategorizeResult };
+const client = createRunClient<CategorizeRunSnapshot>("/api/categorize");
+
+/** Matches the cadence of the other process-owned run surfaces. */
+const POLL_MS = 1_000;
+
+/** Consecutive failed polls tolerated before the run is reported as lost. */
+const MAX_POLL_FAILURES = 5;
 
 type State =
   | { kind: "idle" }
   | { kind: "running" }
   | { kind: "error"; message: string }
   | { kind: "done"; result: CategorizeResult };
+
+/**
+ * The run lives on the server, so its snapshot — not this component's state —
+ * decides what the button says. Navigating away and back re-reads it.
+ */
+function stateFromSnapshot(snapshot: CategorizeRunSnapshot): State {
+  if (isRunInFlight(snapshot.phase)) return { kind: "running" };
+  if (snapshot.phase === "complete" && snapshot.result) {
+    return { kind: "done", result: snapshot.result };
+  }
+  if (snapshot.phase === "cancelled") return { kind: "idle" };
+  return {
+    kind: "error",
+    message: snapshot.error ?? "The categorization run ended without a result.",
+  };
+}
 
 export function CategorizeWikiControl({
   onApplied,
@@ -42,32 +61,97 @@ export function CategorizeWikiControl({
     profile: "maintenance",
   });
   const [state, setState] = useState<State>({ kind: "idle" });
+  const [running, setRunning] = useState(false);
+  const failuresRef = useRef(0);
+  /** Runs whose completion this client has already acted on. */
+  const settledRef = useRef<string | null>(null);
+
+  const onAppliedRef = useRef(onApplied);
+  useEffect(() => {
+    onAppliedRef.current = onApplied;
+  });
+
+  const apply = useCallback(
+    (snapshot: CategorizeRunSnapshot) => {
+      setRunning(isRunInFlight(snapshot.phase));
+      const next = stateFromSnapshot(snapshot);
+      setState(next);
+      if (isRunInFlight(snapshot.phase) || settledRef.current === snapshot.id) {
+        return;
+      }
+      settledRef.current = snapshot.id;
+      if (next.kind !== "done") return;
+      router.refresh();
+      // Only an applied pass moved anything; a skipped-small run changed nothing.
+      if (next.result.status === "applied") onAppliedRef.current?.();
+    },
+    [router],
+  );
+
+  // Reattach on mount: the run may have been started before this component
+  // last unmounted, which is the whole point of the store.
+  useEffect(() => {
+    let active = true;
+    void client.read().then((result) => {
+      if (!active || isRunTransportError(result) || !result.run) return;
+      // Only adopt an in-flight run. A finished one belongs to whoever was
+      // watching when it finished; replaying it here would refresh the router
+      // and re-fire `onApplied` on every page load.
+      if (!isRunInFlight(result.run.phase)) return;
+      apply(result.run);
+    });
+    return () => {
+      active = false;
+    };
+  }, [apply]);
+
+  useEffect(() => {
+    if (!running) return;
+    failuresRef.current = 0;
+    let active = true;
+    const interval = setInterval(() => {
+      void client.read().then((result) => {
+        if (!active) return;
+        if (isRunTransportError(result)) {
+          failuresRef.current += 1;
+          if (failuresRef.current < MAX_POLL_FAILURES) return;
+          setRunning(false);
+          setState({ kind: "error", message: result.message });
+          return;
+        }
+        failuresRef.current = 0;
+        if (!result.run) {
+          setRunning(false);
+          setState({
+            kind: "error",
+            message: "The categorization run is no longer available.",
+          });
+          return;
+        }
+        apply(result.run);
+      });
+    }, POLL_MS);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, [running, apply]);
 
   const run = async () => {
     if (!agentId) return;
     setState({ kind: "running" });
-    try {
-      const response = await fetch("/api/categorize", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          agentId,
-          model: model || undefined,
-          effort: effort || undefined,
-        }),
-      });
-      const parsed = await readActionResponse<CategorizeResponse>(response);
-      if (!parsed.ok) throw new Error(parsed.error);
-      setState({ kind: "done", result: parsed.data.result });
-      router.refresh();
-      // Only an applied pass moved anything; a skipped-small run changed nothing.
-      if (parsed.data.result.status === "applied") onApplied?.();
-    } catch (error) {
-      setState({
-        kind: "error",
-        message: error instanceof Error ? error.message : String(error),
-      });
+    setRunning(true);
+    const started = await client.start({
+      agentId,
+      model: model || undefined,
+      effort: effort || undefined,
+    });
+    if (isRunTransportError(started)) {
+      setRunning(false);
+      setState({ kind: "error", message: started.message });
+      return;
     }
+    apply(started);
   };
 
   const disabled = agents === null || !agentId || state.kind === "running";

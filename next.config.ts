@@ -74,6 +74,7 @@ const nextConfig: NextConfig = {
       "/wiki/[slug]",
       "/api/drift",
       "/api/generate/page",
+      "/api/generate/run",
       "/api/outline/approve",
       "/api/outline/retry",
     ].map((route) => [

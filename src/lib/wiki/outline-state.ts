@@ -17,6 +17,7 @@
  * docstring for why `Omit` alone cannot.
  */
 
+import { appendBoundedStdout } from "./bounded-stdout";
 import type { PageSummary } from "./read";
 import type { ProposedPage, CandidateReference } from "./outline-schema";
 import type { PageType } from "./schema";
@@ -48,45 +49,10 @@ export const CATEGORY_STDOUT_BYTES = 32 * 1024;
 export const OUTLINE_STDOUT_BYTES = 64 * 1024;
 /** Survey markdown shares the outline log's bounded-tail semantics. */
 export const SURVEY_MARKDOWN_BYTES = 64 * 1024;
-export const STDOUT_TRUNCATION_MARKER = "[... earlier agent output truncated ...]\n";
-
-function utf8Bytes(value: string): number {
-  return Buffer.byteLength(value, "utf8");
-}
-
-/** Keep a valid UTF-8 suffix without beginning in the middle of a code point. */
-function utf8Tail(value: string, maxBytes: number): string {
-  if (maxBytes <= 0) return "";
-  const bytes = Buffer.from(value, "utf8");
-  if (bytes.byteLength <= maxBytes) return value;
-  let start = bytes.byteLength - maxBytes;
-  while (start < bytes.byteLength && (bytes[start] & 0xc0) === 0x80) start++;
-  return bytes.subarray(start).toString("utf8");
-}
-
-function appendBoundedStdout(
-  current: string,
-  chunk: string,
-  maxBytes: number,
-): string {
-  if (maxBytes <= 0) return "";
-  const wasTruncated = current.startsWith(STDOUT_TRUNCATION_MARKER);
-  const tail = wasTruncated
-    ? current.slice(STDOUT_TRUNCATION_MARKER.length)
-    : current;
-  const combined = tail + chunk;
-  if (!wasTruncated && utf8Bytes(combined) <= maxBytes) return combined;
-
-  const shortMarker = "[truncated]\n";
-  const marker =
-    utf8Bytes(STDOUT_TRUNCATION_MARKER) <= maxBytes
-      ? STDOUT_TRUNCATION_MARKER
-      : utf8Bytes(shortMarker) <= maxBytes
-        ? shortMarker
-        : utf8Tail(shortMarker, maxBytes);
-  const tailBudget = Math.max(0, maxBytes - utf8Bytes(marker));
-  return marker + utf8Tail(combined, tailBudget);
-}
+// The tail rule itself lives in `bounded-stdout` so `gen-run` truncates
+// retained agent output exactly the way Planning does. Re-exported because
+// callers have always reached for the marker through this module.
+export { STDOUT_TRUNCATION_MARKER } from "./bounded-stdout";
 
 /** Deterministically cap a complete Survey value using the shared tail rule. */
 export function capSurveyMarkdown(value: string): string {

@@ -71,7 +71,14 @@ export function RegenerateModal({
     run: runGeneration,
     cancel: cancelGeneration,
     reset: resetGeneration,
-  } = useGeneration();
+  } = useGeneration({
+    // Reattach only to a run regenerating *this* Page (COD-195). A run started
+    // from another Page's modal is in flight for the same project, but showing
+    // its log here would attribute someone else's agent output to this Page.
+    attach: (snapshot) =>
+      snapshot.target.overwriteSlug === slug &&
+      (snapshot.phase === "running" || snapshot.phase === "cancelling"),
+  });
   const [local, setLocal] = useState<LocalState>({ phase: "idle" });
   const abortRef = useRef<AbortController | null>(null);
 

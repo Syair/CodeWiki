@@ -1,7 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  agent: { id: "codex" },
+  agent: { id: "codex", model: "gpt-5.6-sol", effort: "medium" },
   ensureRoles: vi.fn(),
   headSha: vi.fn(),
   rebalanceCategories: vi.fn(),
@@ -31,38 +31,70 @@ vi.mock("@/lib/wiki/routing-map", () => ({
   ensureRoles: mocks.ensureRoles,
 }));
 
-const { POST } = await import("./route");
+const { DELETE, GET, POST } = await import("./route");
+const { clearCategorizeRuns } = await import("@/lib/wiki/categorize-run-store");
+
+const CWD = "C:/repo";
+
+const applied = {
+  ok: true,
+  status: "applied",
+  created: [{ id: "cat-1", slug: "coverage", title: "Coverage" }],
+  reused: ["cat-0"],
+  dissolved: [],
+};
+
+function primeHappyPath() {
+  mocks.requireAgent.mockReturnValue(mocks.agent);
+  mocks.requireProjectTarget.mockResolvedValue({
+    cwd: CWD,
+    wikiDir: "C:/repo/.codewiki",
+  });
+  mocks.headSha.mockResolvedValue("abc123");
+  mocks.ensureRoles.mockResolvedValue([]);
+}
+
+function post() {
+  return POST(
+    new Request("http://localhost/api/categorize", {
+      method: "POST",
+      body: JSON.stringify({
+        agentId: "codex",
+        model: "gpt-5.6-sol",
+        effort: "medium",
+      }),
+      headers: { "content-type": "application/json" },
+    }),
+  );
+}
+
+function get() {
+  return GET(new Request("http://localhost/api/categorize"));
+}
+
+afterEach(() => {
+  clearCategorizeRuns();
+  vi.clearAllMocks();
+});
 
 describe("POST /api/categorize", () => {
-  it("uses the submitted maintenance selection; the service publishes the map", async () => {
-    mocks.requireAgent.mockReturnValue(mocks.agent);
-    mocks.requireProjectTarget.mockResolvedValue({
-      cwd: "C:/repo",
-      wikiDir: "C:/repo/.codewiki",
-    });
-    mocks.headSha.mockResolvedValue("abc123");
-    mocks.ensureRoles.mockResolvedValue([]);
-    mocks.rebalanceCategories.mockResolvedValue({
-      ok: true,
-      status: "applied",
-      created: [{ id: "cat-1", slug: "coverage", title: "Coverage" }],
-      reused: ["cat-0"],
-      dissolved: [],
-    });
-
-    const response = await POST(
-      new Request("http://localhost/api/categorize", {
-        method: "POST",
-        body: JSON.stringify({
-          agentId: "codex",
-          model: "gpt-5.6-sol",
-          effort: "medium",
-        }),
-        headers: { "content-type": "application/json" },
+  it("starts a run, returns immediately, and keeps the result pollable", async () => {
+    primeHappyPath();
+    let finish!: (value: unknown) => void;
+    mocks.rebalanceCategories.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
       }),
     );
 
-    expect(response.status).toBe(200);
+    const response = await post();
+    expect(response.status).toBe(202);
+    await expect(response.json()).resolves.toMatchObject({
+      phase: "running",
+      projectPath: CWD,
+      result: null,
+    });
+
     expect(mocks.requireAgent).toHaveBeenCalledWith(
       "codex",
       "gpt-5.6-sol",
@@ -71,20 +103,70 @@ describe("POST /api/categorize", () => {
     expect(mocks.rebalanceCategories).toHaveBeenCalledWith(
       expect.objectContaining({
         wikiDir: "C:/repo/.codewiki",
-        cwd: "C:/repo",
+        cwd: CWD,
         agent: mocks.agent,
         signal: expect.any(AbortSignal),
       }),
     );
-    await expect(response.json()).resolves.toEqual({
-      ok: true,
-      result: {
-        ok: true,
-        status: "applied",
-        created: [{ id: "cat-1", slug: "coverage", title: "Coverage" }],
-        reused: ["cat-0"],
-        dissolved: [],
-      },
+
+    // The client that started the run has navigated away by now; this is the
+    // reattach the control performs when it comes back.
+    finish(applied);
+    await vi.waitFor(async () => {
+      const polled = await (await get()).json();
+      expect(polled.run.phase).toBe("complete");
     });
+    const polled = await (await get()).json();
+    expect(polled.run.result).toEqual(applied);
+  });
+
+  it("refuses a second start while one is in flight", async () => {
+    primeHappyPath();
+    mocks.rebalanceCategories.mockReturnValue(new Promise(() => {}));
+
+    await post();
+    await expect(post()).rejects.toThrow(
+      "A categorization run is already in progress",
+    );
+  });
+
+  it("records a refused precondition as a terminal error, not a thrown 409", async () => {
+    primeHappyPath();
+    mocks.headSha.mockResolvedValue(null);
+
+    expect((await post()).status).toBe(202);
+    await vi.waitFor(async () => {
+      const polled = await (await get()).json();
+      expect(polled.run.phase).toBe("error");
+    });
+    const polled = await (await get()).json();
+    expect(polled.run.error).toContain("requires a git repository");
+  });
+
+  it("reports a failed rebalance as a terminal error", async () => {
+    primeHappyPath();
+    mocks.rebalanceCategories.mockResolvedValue({
+      ok: false,
+      error: "the Agent returned an unusable plan",
+    });
+
+    await post();
+    await vi.waitFor(async () => {
+      const polled = await (await get()).json();
+      expect(polled.run.phase).toBe("error");
+    });
+    const polled = await (await get()).json();
+    expect(polled.run.error).toBe("the Agent returned an unusable plan");
+  });
+
+  it("cancels an in-flight run through DELETE", async () => {
+    primeHappyPath();
+    mocks.rebalanceCategories.mockReturnValue(new Promise(() => {}));
+    await post();
+
+    const cancelled = await (
+      await DELETE(new Request("http://localhost/api/categorize", { method: "DELETE" }))
+    ).json();
+    expect(cancelled.run.phase).toBe("cancelling");
   });
 });

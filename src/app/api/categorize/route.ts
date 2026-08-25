@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
-import { runCategorization } from "@/lib/wiki/categorize-run";
+import {
+  cancelCategorizeRun,
+  getCategorizeRun,
+  startCategorizeRun,
+} from "@/lib/wiki/categorize-run-store";
 import {
   handle,
   HttpError,
@@ -22,10 +26,15 @@ type Body = {
 /**
  * POST /api/categorize
  *
- * HTTP adapter over `runCategorization` — the same operation `pnpm categorize`
- * runs, including its git precondition and the role migration that has to
- * precede the Agent (COD-173). The operation writes Pages and the derived
- * Routing map directly to the selected project's wiki; git remains the undo.
+ * Starts `runCategorization` — the same operation `pnpm categorize` runs,
+ * including its git precondition and the role migration that has to precede
+ * the Agent (COD-173) — as a process-owned run and returns immediately. The
+ * operation writes Pages and the derived Routing map directly to the selected
+ * project's wiki; git remains the undo.
+ *
+ * The run outlives this request, so navigating away no longer discards it: the
+ * control polls GET below and reattaches. The old synchronous response is gone
+ * because there was nowhere to put a result the caller might never collect.
  */
 export async function POST(req: Request) {
   return handle(async () => {
@@ -37,10 +46,35 @@ export async function POST(req: Request) {
     const agent = await requireAgent(body.agentId, body.model, body.effort);
     const { cwd, wikiDir } = await requireProjectTarget({ cwd: body.cwd });
 
-    const run = await runCategorization({ cwd, wikiDir, agent, signal: req.signal });
-    if (!run.ok) throw new HttpError(409, run.message);
-    if (!run.rebalance.ok) throw new HttpError(409, run.rebalance.error);
+    const started = startCategorizeRun({ cwd, wikiDir, agent });
+    if (!started.ok) {
+      throw new HttpError(409, "A categorization run is already in progress");
+    }
+    return NextResponse.json(started.snapshot, { status: 202 });
+  });
+}
 
-    return NextResponse.json({ ok: true, result: run.rebalance });
+/** Latest process-owned run for this project; survives navigation and reloads. */
+export async function GET(req: Request) {
+  return handle(async () => {
+    const url = new URL(req.url);
+    const { cwd } = await requireProjectTarget({
+      cwd: url.searchParams.get("cwd") ?? undefined,
+    });
+    return NextResponse.json({ run: getCategorizeRun(cwd) });
+  });
+}
+
+/**
+ * Cancels the Agent rollup. The apply phase takes no signal, so this either
+ * stops the run before it writes or lets a started write finish.
+ */
+export async function DELETE(req: Request) {
+  return handle(async () => {
+    const url = new URL(req.url);
+    const { cwd } = await requireProjectTarget({
+      cwd: url.searchParams.get("cwd") ?? undefined,
+    });
+    return NextResponse.json({ run: cancelCategorizeRun(cwd) });
   });
 }

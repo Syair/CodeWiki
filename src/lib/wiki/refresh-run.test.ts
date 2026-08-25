@@ -35,6 +35,33 @@ async function waitForPhase(projectPath: string, phase: RefreshRunSnapshot["phas
   await vi.waitFor(() => expect(getRefreshRun(projectPath)?.phase).toBe(phase));
 }
 
+type InternalRefreshStore = {
+  runs: Map<
+    string,
+    {
+      snapshot: RefreshRunSnapshot;
+      terminalAt?: number;
+      lastAccessOrder?: number;
+    }
+  >;
+  nextId?: number;
+  nextAccessOrder?: number;
+  retention?: unknown;
+};
+
+/**
+ * Retention and disposal are only observable from inside the store, so these
+ * tests reach for it directly. It lives in the shared `run-store` registry,
+ * keyed by operation.
+ */
+function internalStore(): InternalRefreshStore | undefined {
+  return (
+    globalThis as unknown as {
+      __codewikiRunStores?: Map<string, InternalRefreshStore>;
+    }
+  ).__codewikiRunStores?.get("refresh");
+}
+
 afterEach(() => {
   clearRefreshRuns();
   resetRefreshRunRetention();
@@ -163,14 +190,7 @@ describe("server-owned refresh runs", () => {
     );
     await waitForPhase(PROJECT, "complete");
 
-    const globalRunStore = (globalThis as unknown as {
-      __codewikiRefreshRunStore?: {
-        runs: Map<string, { terminalAt?: number; lastAccessOrder?: number }>;
-        nextId?: number;
-        nextAccessOrder?: number;
-        retention?: unknown;
-      };
-    }).__codewikiRefreshRunStore;
+    const globalRunStore = internalStore();
     const oldRun = globalRunStore?.runs.get(PROJECT);
     expect(oldRun).toBeDefined();
     if (oldRun) {
@@ -301,11 +321,7 @@ describe("server-owned refresh runs", () => {
     await done("/payload-1");
     await done("/payload-2");
 
-    const store = (globalThis as unknown as {
-      __codewikiRefreshRunStore?: {
-        runs: Map<string, { snapshot: RefreshRunSnapshot }>;
-      };
-    }).__codewikiRefreshRunStore;
+    const store = internalStore();
     const evicted = store?.runs.get("/payload-0");
     expect(evicted?.snapshot.pages).toHaveLength(slugs.length);
 
