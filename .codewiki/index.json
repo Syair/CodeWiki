@@ -175,7 +175,8 @@
         "src/lib/agents/detect-cache.ts",
         "src/lib/agents/resolve.ts",
         "src/lib/agents/capacity.ts",
-        "src/app/api/http.ts"
+        "src/app/api/http.ts",
+        "src/lib/agents/failure.ts"
       ],
       "symbols": [
         "src/app/api/agents/route.ts#GET",
@@ -211,6 +212,7 @@
         "src/lib/agents/deepseek.ts",
         "src/lib/agents/detect-cache.ts",
         "src/lib/agents/detect.ts",
+        "src/lib/agents/failure.ts",
         "src/lib/agents/index.ts",
         "src/lib/agents/invoke.ts",
         "src/lib/agents/metered.ts",
@@ -9922,7 +9924,8 @@
         "src/lib/projects/registry.ts",
         "src/lib/source/editor-uri.ts",
         "src/lib/wiki/planning-ops.ts",
-        "src/lib/wiki/target.ts"
+        "src/lib/wiki/target.ts",
+        "src/app/api/outline/categorize/route.ts"
       ],
       "symbols": [],
       "files": [
@@ -9933,6 +9936,7 @@
         "src/app/api/http.ts",
         "src/app/api/outline/approve/route.ts",
         "src/app/api/outline/cancel/route.ts",
+        "src/app/api/outline/categorize/route.ts",
         "src/app/api/outline/coverage-result/route.ts",
         "src/app/api/outline/decision/route.ts",
         "src/app/api/outline/edit/route.ts",
@@ -13877,6 +13881,9 @@
       "01KXKNXXSR0B2AQ5E1JKSD7QA4",
       "01KX7PFTF5QT3WD73FKF16206N"
     ],
+    "src/lib/agents/failure.ts": [
+      "01KYY74C0H768G42C9Z747NKJN"
+    ],
     "src/lib/agents/preferences.ts": [
       "01KY53ZTH3CF6JXJB9RA0NDF43",
       "01KYY5NA63RYB88VVH0D260MRK",
@@ -15593,6 +15600,9 @@
     "src/lib/source/editor-uri.ts": [
       "01KVX7S6KA3MNBGNRK2X2CTZJ1",
       "01KY8R35BT8375C7H2RGRDBXA4"
+    ],
+    "src/app/api/outline/categorize/route.ts": [
+      "01KVX7S6KA3MNBGNRK2X2CTZJ1"
     ],
     "src/lib/drift/read-source.ts": [
       "01KYHAZVP7PXXGBXGYKAZGMPEJ",
@@ -19525,5 +19535,5 @@
       "01KYHDVCCWH24CX5RNN8QAG2VS"
     ]
   },
-  "corpusFingerprint": "a491eeaf9a1e975f2fc8d79467efa381cfccd009"
+  "corpusFingerprint": "309faf10efd0c4083f5b6e634513d6fdd8640343"
 }
