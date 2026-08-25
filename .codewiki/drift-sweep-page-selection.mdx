@@ -96,6 +96,7 @@ capabilities:
 id: 01M0RVW1QWK4DH3BD6JWRTXZFK
 provenance: outline
 purpose: "sweep.ts is the single entrance to the expensive part of drift detection: read every cited file once, parse it once, diff each distinct baseline once, and roll the verdicts up per Page. Before COD-170 that pipeline was reachable four ways, each caller assembling its own FileCach…"
+parent: 01KYHE0H93E44PVDGBNQPC65DA
 ---
 
 `sweep.ts` is the one door into the expensive half of drift detection. Behind it sits a single pipeline: read every cited file once, parse each file once, diff each distinct baseline once, and roll the per-reference verdicts up per Page under bounded concurrency.

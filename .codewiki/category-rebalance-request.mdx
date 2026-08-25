@@ -147,7 +147,7 @@ capabilities:
 id: 01KYYE93TFRK779Z21AE6E1PJV
 provenance: outline
 purpose: "The web entrypoint for category-tier maintenance: it resolves the requested registered project and feature-scoped agent, requires a Git HEAD, makes legacy overview roles explicit, delegates the agent-backed rebalance, and rebuilds the routing map after an applied result."
-parent: 01KYYF3PBBTFNP4DHGM01KPY76
+parent: 01KWBCZBANEXPN4CHEKSN0NXC0
 ---
 
 `POST /api/categorize` is the web entrypoint for Category-tier maintenance. <Citation path="src/app/api/categorize/route.ts" symbol="POST" /> It accepts a feature-scoped agent selection and an optional registered project path, requires a Git `HEAD`, makes legacy roles explicit, delegates the semantic grouping, and delegates routing-map persistence to `ensureRoles` and `rebalanceCategories`; the handler itself performs no post-result map rebuild.

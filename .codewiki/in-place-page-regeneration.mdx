@@ -151,6 +151,7 @@ capabilities:
 id: 01M0S2X74W8XRYEVEP9RPYZ2CG
 provenance: outline
 purpose: "Regeneration replaces a Page's content while its identity survives. This page traces the single entry point `regeneratePage` end to end: slug validation, the one-shot claim of the target under the wiki write lock, the strict-frontmatter versus salvaged-identity branch, and the h…"
+parent: 01M06TJKST6414H2HC8Y1BR3B1
 ---
 
 Regeneration replaces a Page's content while its identity survives. `regeneratePage` in `src/lib/wiki/regenerate-page.ts` is the single entry point: it validates the slug, claims the existing Page once under the wiki write lock, decides between strict frontmatter and salvaged identity, and hands that claim to the shared generation engine.

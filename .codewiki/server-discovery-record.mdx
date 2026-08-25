@@ -54,7 +54,7 @@ capabilities:
 id: 01M0JGWN5T40CCWZJJN2GEYVAK
 provenance: outline
 purpose: Documents the machine-local server.json contract and the atomic, permission-preserving publication and owner-safe cleanup rules that let external agent tooling discover the running CodeWiki server without exposing partial or stale records.
-parent: 01M074SDHBDNHSDGCM9BGBZB33
+parent: 01M0K7WKFGKXVP0H3AM8PYT05D
 ---
 
 `bin/server-info.mjs` is the machine-local publication boundary for `~/.codewiki/server.json`. Its exported `writeServerInfoFile` publishes a complete private record <Citation path="bin/server-info.mjs" symbol="writeServerInfoFile" />, while `clearOwnedServerInfoFile` removes it only when the supplied owner token still matches <Citation path="bin/server-info.mjs" symbol="clearOwnedServerInfoFile" />. The single home-directory path is shared by CLI instances, so replacement and deletion are deliberately atomic or owner-aware. For the broader child-process boot sequence, see <CrossLink id="01KYHBG4J7XYM70V9GFY6YDTBK" page="CLI boot sequence" />.
